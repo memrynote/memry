@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { InlineCreateRow } from './inline-create-row'
 
@@ -14,13 +14,54 @@ describe('InlineCreateRow', () => {
   })
 
   it('creates a category on Enter', async () => {
-    const onCreateCategory = vi.fn().mockResolvedValue(undefined)
+    const onCreateCategory = vi.fn().mockResolvedValue(true)
     render(<InlineCreateRow onCreateCategory={onCreateCategory} onCreateTag={vi.fn()} />)
 
     await userEvent.click(screen.getByRole('button', { name: /new category/i }))
     await userEvent.type(screen.getByRole('textbox'), 'Blog{Enter}')
 
     expect(onCreateCategory).toHaveBeenCalledWith('Blog')
+  })
+
+  it('closes the input once the category is created', async () => {
+    const onCreateCategory = vi.fn().mockResolvedValue(true)
+    render(<InlineCreateRow onCreateCategory={onCreateCategory} onCreateTag={vi.fn()} />)
+
+    await userEvent.click(screen.getByRole('button', { name: /new category/i }))
+    await userEvent.type(screen.getByRole('textbox'), 'Blog{Enter}')
+
+    await waitFor(() => expect(screen.queryByRole('textbox')).not.toBeInTheDocument())
+  })
+
+  it('keeps the typed category name and focus when the create fails', async () => {
+    const onCreateCategory = vi.fn().mockResolvedValue(false)
+    render(<InlineCreateRow onCreateCategory={onCreateCategory} onCreateTag={vi.fn()} />)
+
+    await userEvent.click(screen.getByRole('button', { name: /new category/i }))
+    await userEvent.type(screen.getByRole('textbox'), 'Blog{Enter}')
+
+    await waitFor(() => expect(onCreateCategory).toHaveBeenCalledWith('Blog'))
+    const input = screen.getByRole('textbox')
+    expect(input).toHaveValue('Blog')
+    expect(input).toHaveFocus()
+  })
+
+  it('keeps the typed tag name and chosen colour when the create fails', async () => {
+    const onCreateTag = vi.fn().mockResolvedValue(false)
+    render(<InlineCreateRow onCreateCategory={vi.fn()} onCreateTag={onCreateTag} />)
+
+    await userEvent.click(screen.getByRole('button', { name: /new tag/i }))
+    await userEvent.click(screen.getByRole('button', { name: /choose color/i }))
+    await userEvent.click(screen.getByRole('button', { name: 'Select teal color' }))
+    await userEvent.type(screen.getByRole('textbox'), 'draft{Enter}')
+
+    await waitFor(() => expect(onCreateTag).toHaveBeenCalledWith('draft', 'teal', null))
+    expect(screen.getByRole('textbox')).toHaveValue('draft')
+
+    // Retrying sends the same colour: the failed attempt did not re-roll it.
+    await userEvent.type(screen.getByRole('textbox'), '{Enter}')
+    await waitFor(() => expect(onCreateTag).toHaveBeenCalledTimes(2))
+    expect(onCreateTag).toHaveBeenLastCalledWith('draft', 'teal', null)
   })
 
   it('cancels on Escape without creating', async () => {
@@ -77,7 +118,7 @@ describe('InlineCreateRow', () => {
   })
 
   it('creates a tag with a color without the user picking one', async () => {
-    const onCreateTag = vi.fn().mockResolvedValue(undefined)
+    const onCreateTag = vi.fn().mockResolvedValue(true)
     render(<InlineCreateRow onCreateCategory={vi.fn()} onCreateTag={onCreateTag} />)
 
     await userEvent.click(screen.getByRole('button', { name: /new tag/i }))
@@ -87,7 +128,7 @@ describe('InlineCreateRow', () => {
   })
 
   it('passes the owning category id when creating a tag', async () => {
-    const onCreateTag = vi.fn().mockResolvedValue(undefined)
+    const onCreateTag = vi.fn().mockResolvedValue(true)
     render(
       <InlineCreateRow onCreateCategory={vi.fn()} onCreateTag={onCreateTag} categoryId="cat-1" />
     )
@@ -99,7 +140,7 @@ describe('InlineCreateRow', () => {
   })
 
   it('hands the tag name over with the casing the user typed', async () => {
-    const onCreateTag = vi.fn().mockResolvedValue(undefined)
+    const onCreateTag = vi.fn().mockResolvedValue(true)
     render(<InlineCreateRow onCreateCategory={vi.fn()} onCreateTag={onCreateTag} />)
 
     await userEvent.click(screen.getByRole('button', { name: /new tag/i }))

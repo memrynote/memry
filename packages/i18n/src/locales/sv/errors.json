@@ -13,34 +13,42 @@
     "invalidPath": "Den valda sökvägen är inte en giltig valvplats.",
     "permissionDenied": "Behörighet nekad. Kontrollera att du har åtkomst till den här mappen.",
     "alreadyExists": "Det finns redan ett valv på den här platsen.",
-    "corrupted": "Det här valvet verkar vara skadat. Försök att återställa från en säkerhetskopia."
+    "corrupted": "Det här valvet verkar vara skadat. Försök att återställa från en säkerhetskopia.",
+    "journalFormatIncomplete": "Det här datumformatet kan inte namnge varje dag, så det sparades inte. Ta med år, månad och dag.",
+    "journalFolderInvalid": "Dagboken kan inte ligga i den här mappen, så ändringen sparades inte. Välj en synlig mapp som inte är undantagen och inte är en länk.",
+    "journalFolderRespelled": "Journalmappens namn skiljer sig bara i versaler och gemener, så ändringen sparades inte. Byt i stället namn på mappen i sidofältet.",
+    "journalDaysNotRenamed": "Ändringen sparades inte eftersom vissa dagboksdagar inte kunde flyttas dit ({count}). En fil har kanske redan en dags nya namn.",
+    "journalUnlisted": "Dagboksmappen kunde inte läsas, så ändringen sparades inte. Kontrollera att du har åtkomst till den.",
+    "excludeUnwatched": "De exkluderade mapparna sparades, men ändringar som görs utanför appen visas inte förrän du öppnar valvet igen.",
+    "journalChangeWaits": "En tidigare ändring av journalmappen eller datumformatet slutfördes inte. Öppna valvet igen för att slutföra den och försök sedan igen.",
+    "journalFolderHeld": "Journalmappen flyttades utanför appen och dess dagar kan inte följa med dit än. Flytta tillbaka mappen eller till en vanlig mapp i valvet och försök igen.",
+    "journalMovesWait": "En flytt av en anteckning eller mapp slutfördes inte. Öppna valvet igen för att slutföra den och ändra sedan journalinställningen igen.",
+    "journalChangeUnrecorded": "Journaländringen kunde inte förberedas, så ingen journaldag flyttades och din sparade inställning behålls. Försök igen.",
+    "settingsUnreadable": "Mappar kan inte flyttas medan valvets inställningsfil (.memry/config.json) inte kan läsas. Rätta filen och försök igen.",
+    "settingsUnreadableDelete": "Mappar kan inte tas bort medan valvets inställningsfil (.memry/config.json) inte kan läsas. Rätta filen och försök igen.",
+    "settingsUnreadableJournalDay": "Journaldagar kan inte skapas medan valvets inställningsfil (.memry/config.json) inte kan läsas. Rätta filen och försök igen.",
+    "electronNotImported": "Det här valvet innehåller data från den tidigare MemryNote-appen som inte har flyttats ännu, så det kan inte öppnas här. Starta MemryNote på datorn där du använde den tidigare appen så att den flyttar valvet, och kopiera eller synkronisera sedan mappen hit och öppna den igen. Om valvet synkroniseras med ditt konto kan du i stället välja Öppna från Memrynote Sync.",
+    "electronNotMoved": "Det här valvet innehåller data från den tidigare MemryNote-appen som inte har flyttats ännu, så det kan inte öppnas här. Flytta det nu för att öppna det i den här appen.",
+    "electronReimportUnavailable": "Det här valvet kan inte importeras igen: det har redan anteckningar, eller så innehåller mappen inte längre data från den tidigare MemryNote-appen. Inget ändrades.",
+    "electronReimportHeld": "Det här valvet har redan data i den här appen, så det kan inte importeras på nytt från den här mappen: en ny import skulle dölja dem. Dina filer och data förblir som de är."
   },
   "note": {
     "notFound": "Det gick inte att hitta den här anteckningen. Den kan ha raderats.",
+    "excluded": "Den här anteckningen ligger i en undantagen mapp, så den kan inte ändras.",
     "invalidFrontmatter": "Den här anteckningen har ogiltiga metadata och kan inte läsas.",
+    "invalidTitle": "En antecknings titel måste vara 1 till 200 tecken lång.",
     "duplicateId": "Det finns redan en anteckning med det här ID:t.",
     "writeFailed": "Det gick inte att spara anteckningen. Kontrollera diskutrymme och behörigheter.",
     "readFailed": "Det gick inte att läsa anteckningen. Filen kan vara låst eller skadad.",
     "deleteFailed": "Det gick inte att radera anteckningen. Kontrollera filbehörigheterna.",
     "invalidPath": "Sökvägen till anteckningen är ogiltig.",
     "createFailed": "Det gick inte att skapa anteckningen",
-    "updateFailed": "Det gick inte att uppdatera anteckningen",
     "renameFailed": "Det gick inte att byta namn på anteckningen",
-    "moveFailed": "Det gick inte att flytta anteckningen",
-    "applyTemplateFailed": "Det gick inte att använda mallen",
-    "appendBlocksFailed": "Det gick inte att flytta blocket till den anteckningen",
-    "appendIntoCaseTwin": "Den anteckningen delar fil med en anteckning vars namn bara skiljer sig i versaler och gemener. Byt namn på en av dem och flytta sedan blocket igen.",
-    "appendIntoBinary": "Ett block kan bara flyttas till en anteckning, inte till en bild, en PDF eller en ljud- eller videofil.",
     "appendToJournalFailed": "Det gick inte att flytta blocket till den journaldagen",
     "appendToSameJournalDay": "Blocket finns redan på den här dagen.",
-    "caseTwinMoveRefused": "Den här anteckningen delar fil med en anteckning vars namn bara skiljer sig i versaler och gemener, så den kan inte flyttas på det här sättet. Byt namn på eller flytta den andra anteckningen, eller ta bort kopian du inte behöver.",
     "exportPdfFailed": "Det gick inte att exportera till PDF",
-    "exportHtmlFailed": "Det gick inte att exportera till HTML",
-    "restoreVersionFailed": "Det gick inte att återställa versionen",
-    "deleteVersionFailed": "Det gick inte att radera versionen",
     "reorderFailed": "Det gick inte att ändra ordning på anteckningarna",
-    "importFilesFailed": "Det gick inte att importera filer",
-    "setLocalOnlyFailed": "Det gick inte att göra anteckningen endast lokal"
+    "tooLargeToSync": "Den här anteckningen är för stor för att synkroniseras, så den stannar på den här enheten. Dela upp den i mindre anteckningar så löser det sig."
   },
   "database": {
     "connectionFailed": "Det gick inte att ansluta till den lokala databasen. Försök att starta om appen.",
@@ -61,25 +69,24 @@
     "writeFailed": "Det gick inte att spara bilagan. Kontrollera diskutrymmet.",
     "diskFull": "Det finns inte tillräckligt med diskutrymme för att spara bilagan. Frigör utrymme så slutförs nedladdningen.",
     "deleteFailed": "Det gick inte att radera bilagan.",
-    "uploadFailed": "Uppladdningen av bilagan misslyckades",
-    "uploadProgressFailed": "Det gick inte att hämta uppladdningsförloppet",
-    "downloadFailed": "Nedladdningen av bilagan misslyckades",
     "downloadGone": "Den här filen finns inte längre på synkservern. Om en annan enhet fortfarande har den, lägg till den igen från den enheten.",
     "downloadMissing": "Den här filen finns inte på synkservern än. Öppna den igen i morgon för att kontrollera.",
     "downloadNeedsSync": "Synkroniseringen körs inte, så den här filen kan inte laddas ned. Den laddas ned automatiskt när synkroniseringen körs.",
-    "downloadProgressFailed": "Det gick inte att hämta nedladdningsförloppet",
     "exceedsMaxSize": "Filen är för stor: {size} överskrider gränsen på {limit}",
-    "exceedsPlanLimit": "Filen är större än din plan tillåter: {size} överskrider {limit}",
     "emptyFile": "Det går inte att ladda upp en tom fil",
-    "emptyNotAttached": "Den här filen är tom, så den bifogades inte. Om du klistrade in en bild kopierar du den igen och klistrar in den.",
     "textInMediaFile": "Den här filen innehåller text i stället för det medium som namnet anger"
   },
   "crdt": {
-    "persistenceDegradedTitle": "Redigeringshistoriken sparas inte på den här enheten",
-    "persistenceDegradedBody": "Dina anteckningar är säkra – de finns i ditt valv som vanliga filer och öppnas och sparas som vanligt. Det är bara den här enhetens lokala redigeringshistorik och sammanslagningsstatus som hålls i minnet, så de börjar om från början varje gång memrynote öppnas.",
+    "databaseReadOnlyTitle": "Den här enheten kan inte spara ändringar",
+    "databaseReadOnlyBody": "memrynote kan inte skriva till valvets .memry-mapp eller filerna i den, så anteckningar öppnas skrivskyddade. Gör dem skrivbara och starta sedan om memrynote.",
+    "editsNotSavedTitle": "Dina senaste ändringar i den här anteckningen kunde inte sparas",
+    "editsNotSavedBody": "memrynote fortsätter att försöka så länge anteckningen är öppen. Om du stänger den, kopiera först det du har skrivit.",
     "writebackFailedTitle": "En antecknings fil på disken kunde inte uppdateras",
     "writebackFailedTitleNamed": "”{title}” kunde inte uppdateras på disken",
-    "writebackFailedBody": "Filen på disken lämnades oförändrad. Din ändring förblir öppen i memrynote så länge appen körs; memrynote försöker igen vid din nästa ändring."
+    "writebackFailedTitleMany": "Filerna för {count} anteckningar på disken kunde inte uppdateras",
+    "writebackFailedBody": "Filen på disken lämnades oförändrad. Din ändring förblir öppen i memrynote så länge appen körs; memrynote försöker igen vid din nästa ändring.",
+    "writebackFailedFrontmatterBody": "Filens frontmatter (blocket mellan raderna med --- överst) kan inte läsas, så memrynote lämnar filen oförändrad. Dina ändringar finns kvar i memrynote. Om du rättar filen utanför memrynote ersätter filens text dem, så kopiera först det du behöver.",
+    "writebackFailedFrontmatterBodyMany": "Filernas frontmatter (blocket mellan raderna med --- överst) kan inte läsas, så memrynote lämnar filerna oförändrade. Dina ändringar finns kvar i memrynote. Om du rättar filerna utanför memrynote ersätter filernas text dem, så kopiera först det du behöver."
   },
   "encryption": {
     "failed": "Det gick inte att kryptera data. Dina nycklar kan behöva genereras om.",
@@ -105,6 +112,7 @@
     "noteTooLarge": "En anteckning är för stor för att synkroniseras. Dela upp den i mindre anteckningar så löser det sig.",
     "noteTooLargeNamed": "”{title}” är för stor för att synkroniseras. Dela upp den i mindre anteckningar så löser det sig.",
     "attachmentUploadFailed": "Det gick inte att synkronisera bilagan ”{filename}”. Den stannar på den här enheten.",
+    "attachmentDownloadFailed": "Bilagan \"{filename}\" kunde inte laddas ned till den här enheten.",
     "paymentRequired": "En betald synkplan krävs för krypterad synkronisering via våra servrar.",
     "vaultLimitExceeded": "Din plan synkroniserar färre valv än det här kontot har, så det här valvet stannar på den här enheten. Ta bort ett valv från kontot i Inställningar → Konto, eller uppgradera din plan.",
     "certificatePinFailed": "Det gick inte att upprätta en säker anslutning. Kontrollera din nätverksanslutning.",
@@ -125,12 +133,7 @@
     "securityQuarantinePermanent": "Ett synkroniseringsobjekt kunde inte verifieras och har satts i karantän av säkerhetsskäl.",
     "securityQuarantineRetry": "Signaturen för ett synkobjekt kunde inte verifieras. Ett nytt försök görs.",
     "certificatePinPaused": "Den säkra anslutningen till synkservern kunde inte verifieras. Synkroniseringen har pausats för att skydda dig.",
-    "vaultRecovered": "Valvnyckeln är återställd. Synkroniseringen återupptas.",
-    "serverUnreachable": "Det går inte att ansluta till synkservern. Kontrollera din internetanslutning.",
-    "keyPersistenceFailed": "Det gick inte att spara krypteringsnyckeln säkert. Enhetsregistreringen har ångrats. Försök igen.",
-    "historyFetchFailed": "Det gick inte att hämta synkhistoriken",
-    "updateSyncedSettingFailed": "Det gick inte att uppdatera den synkroniserade inställningen",
-    "requestTimedOut": "Synkroniseringsförfrågan tog för lång tid. Kontrollera din internetanslutning."
+    "vaultRecovered": "Valvnyckeln är återställd. Synkroniseringen återupptas."
   },
   "googleCalendar": {
     "requestRejected": "Google avvisade det här objektet. Kontrollera dess datum och klockslag och försök igen.",
@@ -143,8 +146,7 @@
     "temporarilyUnavailable": "Google Calendar är tillfälligt otillgängligt. Försök igen om en liten stund."
   },
   "agent": {
-    "runtimeStarting": "Agentens körmiljö startar. Försök igen.",
-    "conversationBusy": "Konversationen är upptagen"
+    "runtimeStarting": "Agentens körmiljö startar. Försök igen."
   },
   "ai": {
     "inlineDisabled": "AI-redigering direkt i texten är avstängd",
@@ -153,7 +155,8 @@
     "apiKeyMissing": "Lägg till din {provider}-API-nyckel i Inställningar → AI för att använda skrivverktygen.",
     "apiKeyInvalid": "Din {provider}-API-nyckel avvisades. Kontrollera den i Inställningar → AI.",
     "ollamaUnreachable": "Ollama körs inte. Starta det med ”ollama serve” eller välj en annan leverantör i Inställningar → AI.",
-    "providerUnreachable": "Det gick inte att nå {provider}. Kontrollera internetanslutningen och försök igen."
+    "providerUnreachable": "Det gick inte att nå {provider}. Kontrollera internetanslutningen och försök igen.",
+    "keychainUnavailable": "memrynote kommer inte åt systemets nyckelring, så AI-API-nyckeln lästes inte och sparades inte. Lås upp nyckelringen och försök igen."
   },
   "auth": {
     "notAuthenticated": "Inte inloggad",
@@ -161,27 +164,18 @@
     "setupSessionExpiredLinking": "Din inloggning gick ut innan den här enheten hann kopplas. Logga in igen och skanna sedan koden en gång till.",
     "linkAccountMismatch": "Den här enheten är inloggad på ett annat Memry-konto än enheten som visar koden. Logga in här med den enhetens konto, eller visa en kod på en enhet som är inloggad på det här kontot.",
     "invalidRecoveryPhraseFormat": "Ogiltigt format på återställningsfrasen",
+    "linkCodeExpired": "Den kopplingskoden har gått ut. Visa en ny kod på din andra enhet och skanna den.",
+    "linkSecretInvalid": "Den koden är inte den som din andra enhet visar. Visa en ny kod på din andra enhet och skanna den.",
+    "linkCodeTaken": "En annan enhet har redan använt den kopplingskoden. Visa en ny kod på din andra enhet och skanna den.",
+    "linkCodeInactive": "Den kopplingskoden är inte längre aktiv. Den har använts, avbrutits eller ersatts av en nyare. Visa en ny kod på din andra enhet och skanna den.",
     "recoveryPhraseMismatch": "Återställningsfrasen stämmer inte. Försök igen.",
     "cannotRemoveCurrentDevice": "Den aktuella enheten kan inte tas bort",
-    "requestOtpFailed": "Det gick inte att begära engångskod",
-    "verifyOtpFailed": "Det gick inte att verifiera engångskoden",
-    "resendOtpFailed": "Det gick inte att skicka engångskoden igen",
-    "linkDeviceQrFailed": "Det gick inte att koppla enheten via QR-kod",
-    "completeLinkingFailed": "Det gick inte att slutföra kopplingen",
-    "finalizeVaultChoiceFailed": "Det gick inte att slutföra valet av valv",
-    "pickFolderFailed": "Det gick inte att välja mapp",
-    "linkRecoveryPhraseFailed": "Det gick inte att koppla via återställningsfras",
-    "approveLinkingFailed": "Det gick inte att godkänna kopplingen",
-    "fetchSasCodeFailed": "Det gick inte att hämta SAS-koden",
-    "removeDeviceFailed": "Det gick inte att ta bort enheten",
-    "renameDeviceFailed": "Det gick inte att byta namn på enheten",
     "initiateOAuthFailed": "Det gick inte att starta OAuth",
     "retryOAuthFailed": "Det gick inte att öppna inloggningswebbläsaren igen. Starta inloggningen på nytt.",
     "oauthExpired": "Inloggningen har gått ut. Försök igen.",
     "oauthInvalidResponse": "Det gick inte att hämta en giltig inloggningslänk. Försök igen.",
     "oauthCancelled": "Inloggningen med Google avbröts. Försök igen.",
-    "setupFirstDeviceOAuthFailed": "Det gick inte att konfigurera den första enheten via OAuth",
-    "confirmRecoveryPhraseFailed": "Det gick inte att bekräfta återställningsfrasen"
+    "setupFirstDeviceOAuthFailed": "Det gick inte att konfigurera den första enheten via OAuth"
   },
   "bookmark": {
     "alreadyBookmarked": "Objektet är redan bokmärkt",
@@ -193,24 +187,7 @@
     "onlySourcesSelectable": "Endast kalenderkällor kan väljas",
     "onlyGoogleSourcesRetryable": "Nya försök kan bara göras för Google-kalenderkällor",
     "googleNotConnected": "Google Calendar är inte anslutet på den här enheten",
-    "syncFailed": "Synkroniseringen misslyckades",
-    "createEventFailed": "Det gick inte att skapa kalenderhändelsen",
-    "updateEventFailed": "Det gick inte att uppdatera kalenderhändelsen",
-    "deleteEventFailed": "Det gick inte att radera kalenderhändelsen",
-    "updateSourceSelectionFailed": "Det gick inte att uppdatera valet av kalenderkällor",
-    "updateSubscriptionFailed": "Det gick inte att uppdatera den prenumererade kalendern",
-    "connectProviderFailed": "Det gick inte att ansluta kalendertjänsten",
-    "disconnectProviderFailed": "Det gick inte att koppla från kalendertjänsten",
-    "refreshProviderFailed": "Det gick inte att uppdatera kalendertjänsten",
-    "listGoogleCalendarsFailed": "Det gick inte att lista Google-kalendrar",
-    "setDefaultGoogleCalendarFailed": "Det gick inte att ange standardkalender i Google",
-    "retryGoogleSourceSyncFailed": "Det gick inte att försöka synkronisera Google Calendar-källan igen",
-    "promoteExternalEventFailed": "Det gick inte att konvertera den externa kalenderhändelsen",
-    "onlyCalendarSourcesRetryable": "Nya försök kan bara göras för kalenderkällor",
-    "invalidProviderSettings": "Ogiltiga inställningar för kalendertjänsten",
-    "getExternalEventFailed": "Det gick inte att läsa in händelsen. Den finns kvar i din kalender – försök öppna den igen.",
-    "listLinkedNotesFailed": "Det gick inte att läsa in anteckningarna som är länkade till den här händelsen.",
-    "getSeriesScopesFailed": "Det gick inte att kontrollera vilka förekomster ändringen kan gälla. Din händelse är oförändrad."
+    "onlyCalendarSourcesRetryable": "Nya försök kan bara göras för kalenderkällor"
   },
   "canvasFolder": {
     "exists": "Det finns redan en canvasmapp med det namnet här.",
@@ -221,40 +198,20 @@
   },
   "folder": {
     "createFailed": "Det gick inte att skapa mappen",
-    "renameFailed": "Det gick inte att byta namn på mappen",
-    "renameCaseTwins": "Den här mappen innehåller anteckningar som delar fil med en anteckning vars mappnamn bara skiljer sig i versaler och gemener. Byt namn på eller flytta de anteckningarna först, och byt sedan namn på mappen.",
     "deleteFailed": "Det gick inte att radera mappen",
+    "keptNotPulled": "Den här mappen innehåller en anteckning vars fil raderades utanför memrynote, och dess text har ännu inte synkats till den här enheten, så den kan inte flyttas till papperskorgen. Inget raderades. Vänta tills den har synkats, eller radera den anteckningen separat först.",
+    "keptUnwritable": "Den här mappen innehåller en anteckning vars fil raderades utanför memrynote, och dess text kan inte sparas i en fil för papperskorgen. Inget raderades. Radera den anteckningen separat först.",
+    "trashUnavailable": "Mappen kunde inte flyttas till papperskorgen. Det som fortfarande finns i den raderades inte.",
     "deleteCaseTwins": "Den här mappen och en mapp med samma namn stavat annorlunda, till exempel med andra versaler och gemener, är samma mapp på disken, så om du tar bort den tas anteckningarna i båda bort. Ta i stället bort de anteckningar du inte behöver en i taget.",
-    "deleteWindowsName": "Den här mappens namn slutar med en punkt eller ett blanksteg, som Windows ignorerar, så om du tar bort den kan även en annan mapp tas bort. Ta i stället bort anteckningarna i den en i taget.",
-    "setConfigFailed": "Det gick inte att spara mappinställningarna"
-  },
-  "folderView": {
-    "setConfigFailed": "Det gick inte att spara inställningarna",
-    "setViewFailed": "Det gick inte att ställa in vyn",
-    "deleteViewFailed": "Det gick inte att radera vyn"
+    "recoveryUnresolved": "Den här mappen kunde inte verifieras på sin återställningsplats. Ingenting togs bort.",
+    "recoveryExpired": "Den här bekräftelsen för mappåterställning gäller inte längre. Försök ta bort mappen igen."
   },
   "importer": {
-    "fileSelectionFailed": "Filvalet misslyckades",
-    "importFailed": "Importen misslyckades",
-    "cancelFailed": "Det gick inte att avbryta",
-    "previewFailed": "Förhandsvisningen misslyckades",
-    "listFailed": "Det gick inte att lista importverktyg",
-    "appleNotesFoldersFailed": "Det gick inte att läsa dina mappar i Apple Notes",
-    "appleNotesPasswordFailed": "Det gick inte att kontrollera lösenordet för Notes.",
-    "onenoteStatusFailed": "Det gick inte att läsa anslutningsstatus för OneNote",
-    "onenoteConnectFailed": "Inloggningen till Microsoft misslyckades",
-    "onenoteDisconnectFailed": "Det gick inte att koppla från Microsoft-kontot",
-    "onenoteNotebooksFailed": "Det gick inte att läsa in OneNote-anteckningsböcker",
-    "readwiseStatusFailed": "Det gick inte att läsa Readwise-anslutningens status",
-    "readwiseConnectFailed": "Det gick inte att ansluta till Readwise",
     "readwiseInvalidToken": "Readwise godtog inte den här token. Kopiera den igen från readwise.io/access_token.",
     "readwiseRateLimited": "Readwise begränsar förfrågningar just nu. Försök igen om en minut.",
     "readwiseUnreachable": "Det gick inte att nå Readwise. Kontrollera anslutningen och försök igen.",
-    "readwiseDisconnectFailed": "Det gick inte att koppla från Readwise",
-    "readwiseSyncFailed": "Det gick inte att starta Readwise-synkroniseringen",
     "readwiseRunUnavailable": "Readwise synkroniseras inte på den här enheten.",
     "readwiseRunInProgress": "En Readwise-import pågår redan. Försök igen när den är klar.",
-    "readwiseOptionsFailed": "Det gick inte att spara Readwise-inställningarna",
     "readwiseNotConnected": "Readwise är inte anslutet. Klistra in din åtkomsttoken först.",
     "readwiseSyncsElsewhere": "Readwise synkroniseras på en annan enhet. Kör kommandot där.",
     "readwiseBookCommandFailed": "Det gick inte att slutföra Readwise-kommandot",
@@ -266,42 +223,27 @@
     "readwiseAnotherDevice": "en annan enhet",
     "readwiseNotReady": "Memry har inte synkroniserat klart med dina andra enheter ännu. Försök igen om en stund.",
     "readwiseNeedsSync": "Slå på synkronisering för att flytta Readwise mellan enheter.",
-    "readwiseClaimNotDelivered": "Det gick inte att meddela dina andra enheter ännu. Kontrollera anslutningen och försök igen.",
-    "readwiseTakeOverFailed": "Det gick inte att flytta Readwise till den här enheten",
-    "readwiseCancelFailed": "Det gick inte att avbryta Readwise-synkroniseringen"
+    "readwiseClaimNotDelivered": "Det gick inte att meddela dina andra enheter ännu. Kontrollera anslutningen och försök igen."
   },
   "project": {
     "createFailed": "Det gick inte att skapa projektet",
-    "updateFailed": "Det gick inte att uppdatera projektet",
-    "deleteFailed": "Det gick inte att radera projektet",
-    "archiveFailed": "Det gick inte att arkivera projektet",
-    "reorderFailed": "Det gick inte att ändra ordning på projekten",
-    "linkItemFailed": "Det gick inte att länka objektet",
-    "unlinkItemFailed": "Det gick inte att ta bort länken till objektet",
-    "captureLinkFailed": "Det gick inte att fånga länken",
-    "importFilesFailed": "Det gick inte att importera filer",
-    "updatePinnedFailed": "Det gick inte att uppdatera fäststatusen",
-    "setHomeNoteFailed": "Det gick inte att ange startanteckning",
-    "listForItemFailed": "Det gick inte att lista projekt för objektet"
+    "reorderFailed": "Det gick inte att ändra ordning på projekten"
   },
   "property": {
-    "entityNotFound": "Objektet hittades inte",
     "notFound": "Egenskapen ”{name}” hittades inte",
     "alreadyExists": "Egenskapen ”{name}” finns redan",
     "setFailed": "Det gick inte att spara egenskaperna",
     "renameFailed": "Det gick inte att byta namn på egenskapen",
-    "createDefinitionFailed": "Det gick inte att skapa egenskapsdefinitionen",
-    "updateDefinitionFailed": "Det gick inte att uppdatera egenskapsdefinitionen",
-    "setCalendarVisibilityFailed": "Det gick inte att ställa in egenskapens synlighet i kalendern",
-    "definitionsFileUnreadable": "Det går inte att spara egenskapsändringar eftersom .memry/properties.md inte kan läsas. Åtgärda eller ta bort filen och försök igen."
+    "definitionsFileUnreadable": "Det går inte att spara egenskapsändringar eftersom .memry/properties.md inte kan läsas. Åtgärda eller ta bort filen och försök igen.",
+    "definitionsFileWriteFailed": "Det går inte att spara egenskapsändringar eftersom .memry/properties.md inte kan skrivas.",
+    "noteChanged": "Den här anteckningen ändrades medan dess egenskaper sparades. Försök igen.",
+    "noteNotPulled": "Texten i den här anteckningen är inte färdigsynkroniserad, så dess egenskaper kan inte ändras än.",
+    "optionExists": "”{value}” är redan ett alternativ för den här egenskapen. Välj ett annat namn.",
+    "optionRenameUnfinished": "Namnbytet från ”{from}” till ”{to}” i {property} ändrade inte {count, plural, one {# anteckning} other {# anteckningar}}. De innehåller fortfarande ”{from}”: ange dem manuellt."
   },
   "reminder": {
     "notFound": "Påminnelsen hittades inte",
-    "createFailed": "Det gick inte att skapa påminnelsen",
-    "updateFailed": "Det gick inte att uppdatera påminnelsen",
-    "dismissFailed": "Det gick inte att avfärda påminnelsen",
-    "snoozeFailed": "Det gick inte att skjuta upp påminnelsen",
-    "dismissAllFailed": "Det gick inte att avfärda påminnelserna"
+    "createFailed": "Det gick inte att skapa påminnelsen"
   },
   "savedFilter": {
     "notFound": "Det sparade filtret hittades inte"
@@ -312,28 +254,18 @@
   "settings": {
     "unknownVault": "Okänt valv",
     "modelAlreadyLoading": "Modellen läses redan in",
-    "modelLoadFailed": "Det gick inte att läsa in modellen",
-    "voiceModelDownloadFailed": "Det gick inte att ladda ner röstmodellen",
-    "terminalCommandInstallFailed": "Det gick inte att installera terminalkommandot",
-    "terminalCommandUninstallFailed": "Det gick inte att avinstallera terminalkommandot"
+    "modelLoadFailed": "Det gick inte att läsa in modellen"
   },
   "tag": {
     "renameInProgress": "Ett namnbyte från #{from} till #{to} pågår fortfarande. Försök igen när det är klart.",
+    "editInProgress": "En annan taggändring pågår fortfarande. Försök igen när den är klar.",
+    "renameUnfinished": "Namnbytet från #{from} till #{to} slutfördes inte för {count, plural, one {# anteckning} other {# anteckningar}}. Byt namn från #{from} till #{to} igen för att slutföra det.",
     "mergeSameTag": "Käll- och måltaggen är samma",
     "categoryNameRequired": "Kategorinamn krävs",
     "pinNoteFailed": "Det gick inte att fästa anteckningen",
     "unpinNoteFailed": "Det gick inte att lossa anteckningen",
     "renameFailed": "Det gick inte att byta namn på taggen",
-    "updateColorFailed": "Det gick inte att uppdatera taggfärgen",
-    "updateIconFailed": "Det gick inte att uppdatera taggikonen",
-    "deleteFailed": "Det gick inte att radera taggen",
-    "removeFromNoteFailed": "Det gick inte att ta bort taggen från anteckningen",
-    "mergeFailed": "Det gick inte att slå ihop taggarna",
-    "reorderFailed": "Det gick inte att ändra ordning på taggarna",
-    "listCategoriesFailed": "Det gick inte att lista taggkategorier",
-    "createCategoryFailed": "Det gick inte att skapa taggkategorin",
-    "renameCategoryFailed": "Det gick inte att byta namn på taggkategorin",
-    "deleteCategoryFailed": "Det gick inte att radera taggkategorin"
+    "deleteFailed": "Det gick inte att radera taggen"
   },
   "task": {
     "createFailed": "Det gick inte att skapa uppgiften",
@@ -341,31 +273,16 @@
     "deleteFailed": "Det gick inte att radera uppgiften",
     "completeFailed": "Det gick inte att slutföra uppgiften",
     "uncompleteFailed": "Det gick inte att återöppna uppgiften",
-    "archiveFailed": "Det gick inte att arkivera uppgiften",
-    "unarchiveFailed": "Det gick inte att ta uppgiften ur arkivet",
-    "moveFailed": "Det gick inte att flytta uppgiften",
     "reorderFailed": "Det gick inte att ändra ordning på uppgifterna",
-    "duplicateFailed": "Det gick inte att duplicera uppgiften",
-    "convertToSubtaskFailed": "Det gick inte att omvandla till deluppgift",
-    "convertToTaskFailed": "Det gick inte att omvandla till uppgift",
-    "completeManyFailed": "Det gick inte att slutföra uppgifterna",
-    "deleteManyFailed": "Det gick inte att radera uppgifterna",
     "moveManyFailed": "Det gick inte att flytta uppgifterna",
-    "archiveManyFailed": "Det gick inte att arkivera uppgifterna",
     "projectMissing": "Det projektet finns inte längre",
     "invalidParent": "En uppgift kan inte placeras där"
   },
   "taskStatus": {
-    "createFailed": "Det gick inte att skapa statusen",
-    "updateFailed": "Det gick inte att uppdatera statusen",
-    "deleteFailed": "Det gick inte att radera statusen",
-    "reorderFailed": "Det gick inte att ändra ordning på statusarna"
+    "createFailed": "Det gick inte att skapa statusen"
   },
   "template": {
     "createFailed": "Det gick inte att skapa mallen",
-    "updateFailed": "Det gick inte att uppdatera mallen",
-    "deleteFailed": "Det gick inte att radera mallen",
-    "duplicateFailed": "Det gick inte att duplicera mallen",
     "nameTaken": "En mall med namnet ”{name}” finns redan. Välj ett annat namn."
   },
   "customIcon": {
@@ -393,6 +310,7 @@
     "cycle": "#{parent} ärver redan sina fält från den här taggen",
     "unreadableSchema": "En nyare version av Memry har ändrat den här taggen. Uppdatera Memry för att redigera den",
     "relationTargetRequired": "Välj vilken tagg den här relationen pekar på",
-    "renameRunning": "Ett annat namnbyte av fält pågår fortfarande ({from} till {to}). Försök igen när det är klart."
+    "renameRunning": "Ett annat namnbyte av fält pågår fortfarande ({from} till {to}). Försök igen när det är klart.",
+    "renameTaskUnreadable": "Namnbytet av fältet {from} till {to} kan inte fortsätta: den här versionen av Memry kan inte läsa de här uppgifterna: {tasks}. Uppdatera Memry och försök igen."
   }
 }

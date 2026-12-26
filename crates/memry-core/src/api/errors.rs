@@ -218,8 +218,8 @@ pub enum StorageError {
     #[error("this SQLite build has no fts5")]
     MissingFts5,
 
-    /// `index.db` is missing, corrupt, or at an unexpected version. Not fatal:
-    /// the file is deleted and rebuilt from `data.db`, which is the whole
+    /// `index.db` is missing, damaged, or written by a newer build. Not fatal:
+    /// the file is set aside and rebuilt from `data.db`, which is the whole
     /// reason the index lives in its own file (data-model §A.0).
     #[error("index database must be rebuilt: {what}")]
     IndexRebuildRequired { what: String },
@@ -244,6 +244,51 @@ pub enum StorageError {
     /// for the log, not for the user.
     #[error("refused: {what}")]
     Invalid { what: String },
+
+    /// The file at `path` is not a readable SQLite database, or `quick_check`
+    /// found damage. The file's contents were not changed. The shell offers
+    /// recovery, which
+    /// quarantines the file and salvages its rows (`storage::recovery`).
+    #[error("database is corrupt: {path}")]
+    Corrupt { path: String },
+
+    /// The file at `path` was written by the Electron app's drizzle schema,
+    /// which shares table names with the core's and not their columns. Opening
+    /// it would run `IF NOT EXISTS` migrations over it and produce a broken
+    /// hybrid, so the core refuses and leaves the file untouched.
+    #[error("{path} is an Electron database, not a core database")]
+    ForeignSchema { path: String },
+}
+
+impl StorageError {
+    /// Whether this failure says the database file itself is damaged:
+    /// `SQLITE_CORRUPT*` (`database disk image is malformed`, which also covers
+    /// `CORRUPT_VTAB`) or `SQLITE_NOTADB` (`file is not a database`).
+    ///
+    /// Storage errors carry SQLite's message and not its code, so the signal is
+    /// read from the text. The shell asks "is this corruption?" here rather
+    /// than matching strings itself.
+    pub fn is_corrupt(&self) -> bool {
+        const SIGNALS: [&str; 2] = ["database disk image is malformed", "file is not a database"];
+        match self {
+            Self::Corrupt { .. } => true,
+            Self::Failed { what } | Self::Migration { what, .. } => {
+                SIGNALS.iter().any(|signal| what.contains(signal))
+            }
+            _ => false,
+        }
+    }
+
+    /// Whether another connection held the database past the busy timeout: `SQLITE_BUSY`
+    /// (`database is locked`) or `SQLITE_LOCKED` (`database table is locked`), read from the
+    /// text as [`Self::is_corrupt`] reads its signal. Retrying later can succeed.
+    pub fn is_busy(&self) -> bool {
+        const SIGNALS: [&str; 2] = ["database is locked", "database table is locked"];
+        match self {
+            Self::Failed { what } => SIGNALS.iter().any(|signal| what.contains(signal)),
+            _ => false,
+        }
+    }
 }
 
 /// Failures of the `Notifications` seam.
@@ -400,6 +445,28 @@ pub enum SyncError {
     /// refused and does not retry them.
     #[error("the attachment bytes failed their integrity check: {what}")]
     AttachmentCorrupt { what: String },
+
+    /// A pulled record envelope declared a `cryptoVersion` newer than this
+    /// build supports (chapter 00 §0.2.1). Rejected before signature
+    /// verification; the pull cursor holds so the record is never skipped and
+    /// never silently verified as v1.
+    #[error("crypto version {version} is not supported; please update the app")]
+    UnsupportedCryptoVersion { version: u64 },
+}
+
+impl SyncError {
+    /// A request the caller cut ([`TransportError::Cancelled`]): a paused
+    /// driver's, never a failure of the pass.
+    pub fn is_cancelled(&self) -> bool {
+        matches!(
+            self,
+            Self::Api {
+                source: ApiError::Transport {
+                    source: TransportError::Cancelled
+                }
+            }
+        )
+    }
 }
 
 /// Why a property write was refused, as the shell meets it.

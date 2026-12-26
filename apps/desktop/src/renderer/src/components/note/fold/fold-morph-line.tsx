@@ -1,12 +1,12 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import type { FoldLevel } from '@memry/contracts/note-fold'
+import { prefersReducedMotion } from '@/lib/scroll-behavior'
 import {
   chunkTokens,
   FOLD_MORPH_EASING,
   FOLD_MORPH_MS,
   isSpace,
   planMorph,
-  prefersReducedMotion,
   type MorphPlan,
   type OutgoingMotion,
   type MorphToken

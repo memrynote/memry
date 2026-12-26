@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { useT } from '@memry/i18n/renderer'
 import { Calendar } from '@/lib/icons'
-import type { ProjectLinkedEvent } from '@memry/rpc/tasks'
+import type { ProjectLinkedEvent } from '@memry/contracts/tasks-api'
 import { HubRow, HUB_ROW_TITLE } from './hub-row'
 import { useGeneralSettings } from '@/hooks/use-general-settings'
 import { isHour12 } from '@/lib/time-format'

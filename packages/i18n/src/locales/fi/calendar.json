@@ -89,32 +89,22 @@
     "color": "Väri",
     "default-color": "Oletusväri",
     "reminders": "Reminders",
-    "remindersAdd": "Add reminder",
-    "remindersNone": "No reminder",
-    "remindersRemove": "Remove {label} reminder",
-    "reminderPreset": {
-      "0": "At time of event",
-      "5": "5 min before",
-      "10": "10 min before",
-      "15": "15 min before",
-      "30": "30 min before",
-      "60": "1 hour before",
-      "1440": "1 day before"
-    },
-    "reminderCustomMinutes": "{minutes, plural, one {# min before} other {# min before}}",
-    "reminderCustomHours": "{hours, plural, one {# hour before} other {# hours before}}",
-    "reminderCustomDays": "{days, plural, one {# day before} other {# days before}}"
+    "add-reminder": "Add reminder",
+    "remove-reminder": "Remove reminder",
+    "no-reminder": "No reminder",
+    "reminder-at-start": "At time of event",
+    "reminder-minutes-before": "{minutes, plural, one {# minute before} other {# minutes before}}",
+    "reminder-hours-before": "{hours, plural, one {# hour before} other {# hours before}}",
+    "reminder-days-before": "{days, plural, one {# day before} other {# days before}}"
   },
   "alert": {
     "startingNow": "Starting now",
-    "started": "In progress",
-    "startsInMinutes": "Starts in {minutes} min",
+    "startsInMinutes": "Starts in {minutes, plural, one {# minute} other {# minutes}}",
     "startsInHours": "Starts in {hours, plural, one {# hour} other {# hours}}",
     "startsInDays": "Starts in {days, plural, one {# day} other {# days}}",
-    "allDayToday": "All day today",
-    "allDayUpcoming": "All-day event",
-    "moreDue": "{count, plural, one {# more calendar alert} other {# more calendar alerts}}",
-    "moreDueHint": "Open Calendar to see upcoming events"
+    "view": "View",
+    "snooze": "Snooze",
+    "dismiss": "Dismiss"
   },
   "delete-dialog": {
     "title": "Poistetaanko tapahtuma?",
@@ -258,10 +248,7 @@
       "could-not-reschedule": "Tehtävän ajankohdan muuttaminen epäonnistui",
       "could-not-remove-due-date": "Eräpäivän poistaminen epäonnistui",
       "could-not-open-note": "Muistiinpanon avaaminen epäonnistui"
-    },
-    "change-due": "Määräaika {due}. Vaihda päivä tai aika",
-    "change-series-time": "Määräaika {due}. Vaihda kaikkien esiintymien aika",
-    "series-time-hint": "Tämä on myöhempi esiintymä. Sen aika koskee kaikkia tehtävän esiintymiä."
+    }
   },
   "eventNotes": {
     "heading": "Muistiinpanot",
@@ -415,6 +402,37 @@
       "other": "Toistuu"
     }
   },
+  "series": {
+    "repeat": "Toisto",
+    "customRule": "Asetettu toisessa sovelluksessa. Korvaa se valitsemalla uusi toisto.",
+    "scope": {
+      "editTitle": "Muokkaa toistuvaa tapahtumaa",
+      "moveTitle": "Siirrä toistuva tapahtuma",
+      "deleteTitle": "Poista toistuva tapahtuma",
+      "editDescription": "Käytä muutokset kohteisiin",
+      "deleteDescription": "Poista",
+      "this": "Tämä tapahtuma",
+      "following": "Tämä ja seuraavat tapahtumat",
+      "all": "Kaikki tapahtumat",
+      "thisUnavailable": {
+        "repeatChanged": "Uusi toisto koskee tätä ja seuraavia tapahtumia tai kaikkia tapahtumia.",
+        "provider": "Tämä tapahtuma on Google- tai CalDAV-kalenterissa, joka ei voi muuttaa yksittäistä sarjan tapahtumaa erikseen. Käytä muutosta tähän ja seuraaviin tapahtumiin tai kaikkiin tapahtumiin."
+      }
+    },
+    "errors": {
+      "saveFailed": "Toistuvaa tapahtumaa ei voitu tallentaa. Yritä uudelleen.",
+      "deleteFailed": "Toistuvaa tapahtumaa ei voitu poistaa. Yritä uudelleen."
+    }
+  },
+  "taskOccurrence": {
+    "changeDateTime": "Muuta määräpäivää ja aikaa: {when}",
+    "changeTime": "Muuta aikaa: {when}",
+    "timeOnlyHint": "Aika koskee tämän tehtävän jokaista toistoa.",
+    "undo": "Aikatauluta toistuva tehtävä uudelleen",
+    "errors": {
+      "couldNotSchedule": "Toistuvaa tehtävää ei voitu aikatauluttaa uudelleen. Yritä uudelleen."
+    }
+  },
   "providers": {
     "google": {
       "name": "Google Calendar"
@@ -422,16 +440,5 @@
     "caldav": {
       "name": "CalDAV"
     }
-  },
-  "event-scope": {
-    "edit-title": "Muokkaa toistuvaa tapahtumaa",
-    "delete-title": "Poista toistuva tapahtuma",
-    "description": "Valitse, mihin tämän toistuvan tapahtuman esiintymiin muutos vaikuttaa.",
-    "this": "Tämä tapahtuma",
-    "following": "Tämä ja seuraavat tapahtumat",
-    "all": "Kaikki tapahtumat",
-    "confirm": "OK",
-    "move-failed": "Toistuvaa tapahtumaa ei voitu siirtää. Se on ennallaan.",
-    "this-unavailable": "{provider} ei vielä voi tallentaa muutosta vain yhteen esiintymään."
   }
 }

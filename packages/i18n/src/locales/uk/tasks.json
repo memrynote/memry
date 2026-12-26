@@ -92,7 +92,14 @@
     },
     "groups": {
       "vaultRoot": "Корінь сховища",
-      "noNote": "Без нотатки"
+      "noNote": "Без нотатки",
+      "thisWeek": "Цього тижня",
+      "later": "Пізніше",
+      "noDueDate": "Без терміну",
+      "noProject": "Без проєкту",
+      "yesterday": "Учора",
+      "earlier": "Раніше",
+      "uncategorized": "Без категорії"
     },
     "dueDate": {
       "any": "Будь-який термін",
@@ -291,7 +298,8 @@
         "title": "Нічого не заплановано",
         "subtitle": "Перетягніть завдання сюди, щоб перепланувати"
       }
-    }
+    },
+    "columnRegion": "Стовпець {title}, {count, plural, one {# завдання} few {# завдання} many {# завдань} other {# завдання}}"
   },
   "toasts": {
     "projectUpdated": "Проєкт оновлено",
@@ -452,7 +460,10 @@
       "removeDate": "Прибрати дату",
       "clearTime": "Очистити час",
       "addTime": "Додати час",
-      "time": "Час"
+      "time": "Час",
+      "today": "Сьогодні",
+      "tomorrow": "Завтра",
+      "nextWeek": "Наступного тижня"
     },
     "componentsTasksDeleteProjectDialog": {
       "delete": "Видалити \"",
@@ -540,9 +551,6 @@
     "componentsTasksDragDropMultiDragOverlay": {
       "moreTask": "завдання",
       "task": "завдання"
-    },
-    "componentsTasksDragDropSidebarDropZones": {
-      "dropHere": "Відпустіть тут"
     },
     "componentsTasksDragDropTaskRow": {
       "priority": "пріоритет: "
@@ -638,10 +646,6 @@
       "search": "Шукати…",
       "selected": "вибрано"
     },
-    "componentsTasksFiltersPriorityFilter": {
-      "filterByPriority": "Фільтрувати за пріоритетом",
-      "priority": "Пріоритет"
-    },
     "componentsTasksFiltersQuickFilters": {
       "quickFilters": "Швидкі фільтри:"
     },
@@ -729,11 +733,18 @@
       "exampleBuyMilkTomorrowHighPersonal": "Приклад: «Купити молоко !tomorrow !!high #personal»"
     },
     "componentsTasksQuickAddQuickOptionsBar": {
-      "quickOptions": "Швидкі параметри:"
+      "quickOptions": "Швидкі параметри:",
+      "insertOption": "Вставити {option}: {description}",
+      "dueToday": "Термін сьогодні",
+      "dueTomorrow": "Термін завтра",
+      "highPriority": "Високий пріоритет",
+      "lowPriority": "Низький пріоритет",
+      "setProject": "Указати проєкт"
     },
     "componentsTasksRepeatIndicator": {
       "of": "з ",
-      "completed": "виконано"
+      "completed": "виконано",
+      "ariaLabel": "Повторюване: {rule}"
     },
     "componentsTasksRepeatPicker": {
       "selectRepeatFrequency": "Вибрати частоту повторення",
@@ -824,6 +835,14 @@
       "noUpcomingTasks": "Немає найближчих завдань",
       "tasksDueInTheNext7DaysWillAppearHerePlanYourWeekByAdding": "Тут з’являться завдання з терміном у найближчі 7 днів. Сплануйте тиждень — додайте кілька завдань.",
       "addTask2": "Додати завдання"
+    },
+    "componentsTasksTaskRow": {
+      "ariaLabel": "Завдання: {title}",
+      "ariaLabelCompleted": "Завдання: {title}, виконано",
+      "selectTask": "Вибрати {title}"
+    },
+    "componentsTasksSectionDivider": {
+      "addTaskTo": "Додати завдання до розділу {section}"
     }
   },
   "phaseI": {
@@ -879,8 +898,7 @@
       "placeholder": "Напишіть огляд цього проєкту…",
       "createError": "Не вдалося створити нотатку огляду",
       "clearError": "Не вдалося очистити нотатку огляду",
-      "loadError": "Не вдалося завантажити нотатку огляду",
-      "saveError": "Не вдалося зберегти нотатку огляду"
+      "loadError": "Не вдалося завантажити нотатку огляду"
     }
   },
   "itemProjects": {

@@ -6,11 +6,11 @@
 //! and a `/sync/push` that the pull preceded, signed as the device the server
 //! registered (the access token's `device_id`), never the local clock id.
 
-mod http_fakes;
+#[allow(unused_imports)]
+use crate::http_fakes;
 
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
@@ -33,15 +33,12 @@ const BASE: &str = "https://sync.example.com";
 const MASTER_KEY: [u8; 32] = [7u8; 32];
 const SIGNING_SEED: [u8; 32] = [11u8; 32];
 
-static SCRATCH: AtomicU64 = AtomicU64::new(0);
-
 fn scratch_vault() -> Vault {
-    let unique = SCRATCH.fetch_add(1, Ordering::Relaxed);
-    let dir: PathBuf = std::env::temp_dir().join(format!(
-        "memry-api-sync-pass-{}-{unique}",
-        std::process::id()
-    ));
-    let _ = std::fs::remove_dir_all(&dir);
+    let dir: PathBuf = tempfile::Builder::new()
+        .prefix("memry-api-sync-pass-")
+        .tempdir()
+        .expect("the scratch directory")
+        .keep();
     std::fs::create_dir_all(&dir).expect("the scratch directory");
     Vault::open("vault-1".to_string(), dir.display().to_string()).expect("open")
 }
@@ -103,6 +100,7 @@ async fn a_local_write_is_pulled_over_then_pushed_and_leaves_the_outbox() {
                 app_version: "1.0.0".to_string(),
                 vault_id: None,
             },
+            None,
         )
         .expect("a session"),
     );
@@ -186,6 +184,7 @@ async fn an_attachment_manifest_is_signed_as_the_registered_device() {
                 app_version: "1.0.0".to_string(),
                 vault_id: None,
             },
+            None,
         )
         .expect("a session"),
     );
@@ -277,6 +276,7 @@ async fn overlapping_passes_over_one_vault_push_a_row_once() {
                 app_version: "1.0.0".to_string(),
                 vault_id: None,
             },
+            None,
         )
         .expect("a session"),
     );
@@ -319,12 +319,11 @@ async fn the_pass_pulls_owed_bodies_and_settles_only_the_merged_ones() {
         .set(SecureStoreKey::DeviceSigningKey, secret.to_vec())
         .expect("plant the signing key");
 
-    let unique = SCRATCH.fetch_add(1, Ordering::Relaxed);
-    let dir: PathBuf = std::env::temp_dir().join(format!(
-        "memry-api-sync-pass-owed-{}-{unique}",
-        std::process::id()
-    ));
-    let _ = std::fs::remove_dir_all(&dir);
+    let dir: PathBuf = tempfile::Builder::new()
+        .prefix("memry-api-sync-pass-owed-")
+        .tempdir()
+        .expect("the scratch directory")
+        .keep();
     std::fs::create_dir_all(&dir).expect("the scratch directory");
     let vault = Vault::open("vault-1".to_string(), dir.display().to_string()).expect("open");
     let side = memry_core::storage::open_data(&dir.join("data.db")).expect("a second handle");
@@ -370,6 +369,7 @@ async fn the_pass_pulls_owed_bodies_and_settles_only_the_merged_ones() {
                 app_version: "1.0.0".to_string(),
                 vault_id: None,
             },
+            None,
         )
         .expect("a session"),
     );
@@ -401,12 +401,11 @@ fn vault_with_side(
     store
         .set(SecureStoreKey::DeviceSigningKey, secret.to_vec())
         .expect("plant the signing key");
-    let unique = SCRATCH.fetch_add(1, Ordering::Relaxed);
-    let dir: PathBuf = std::env::temp_dir().join(format!(
-        "memry-api-sync-pass-{label}-{}-{unique}",
-        std::process::id()
-    ));
-    let _ = std::fs::remove_dir_all(&dir);
+    let dir: PathBuf = tempfile::Builder::new()
+        .prefix(&format!("memry-api-sync-pass-{label}-"))
+        .tempdir()
+        .expect("the scratch directory")
+        .keep();
     std::fs::create_dir_all(&dir).expect("the scratch directory");
     let vault = Vault::open("vault-1".to_string(), dir.display().to_string()).expect("open");
     let side = memry_core::storage::open_data(&dir.join("data.db")).expect("a second handle");
@@ -424,6 +423,7 @@ fn vault_with_side(
                 app_version: "1.0.0".to_string(),
                 vault_id: None,
             },
+            None,
         )
         .expect("a session"),
     );
@@ -952,6 +952,7 @@ async fn a_pushed_delete_is_attested_v1_until_the_v2_flip() {
                 app_version: "1.0.0".to_string(),
                 vault_id: None,
             },
+            None,
         )
         .expect("a session"),
     );

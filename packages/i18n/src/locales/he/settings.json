@@ -96,9 +96,9 @@
       "languageRegion": "שפה ואזור",
       "privacy": "פרטיות",
       "startupWindows": "הפעלה וחלונות",
-      "notifications": "Notifications",
       "newNotes": "פתקים חדשים",
-      "sticky": "פתק דביק"
+      "sticky": "פתק דביק",
+      "notifications": "Notifications"
     },
     "startup": {
       "launchAtLogin": {
@@ -199,6 +199,30 @@
         "error": "עדכון הגדרת המזעור למגש נכשל"
       }
     },
+    "notifications": {
+      "enabled": {
+        "label": "Desktop notifications",
+        "description": "Show system banners when reminders and calendar alerts are due."
+      },
+      "repeat": {
+        "label": "Repeat notifications",
+        "description": "Re-notify until you dismiss, snooze, or handle the item.",
+        "options": {
+          "off": "Off",
+          "minutes": "Every {minutes} minutes",
+          "hour": "Every hour"
+        }
+      },
+      "test": {
+        "label": "Test notification",
+        "description": "Send a sample reminder banner to check system permissions.",
+        "button": "Send test",
+        "sent": "Test notification sent",
+        "sentHint": "If you didn't see it, check your system notification settings.",
+        "unsupported": "Desktop notifications are not supported on this system."
+      },
+      "error": "Failed to update notification settings"
+    },
     "fileCreation": {
       "createInSelectedFolder": {
         "label": "יצירה בתוך התיקייה שנבחרה"
@@ -253,34 +277,6 @@
         "left": "הקצה השמאלי",
         "right": "הקצה הימני"
       }
-    },
-    "notifications": {
-      "enabled": {
-        "label": "Reminder notifications",
-        "description": "Show desktop notifications when reminders and calendar alerts are due."
-      },
-      "repeat": {
-        "label": "Repeat missed reminders",
-        "description": "Keep notifying until you dismiss or snooze the reminder.",
-        "options": {
-          "5": "Every 5 minutes",
-          "10": "Every 10 minutes",
-          "15": "Every 15 minutes",
-          "30": "Every 30 minutes",
-          "60": "Every 1 hour",
-          "off": "Off"
-        }
-      },
-      "test": {
-        "label": "Test notification",
-        "description": "Send a test notification to verify system delivery.",
-        "button": "Send test",
-        "sent": "Test notification sent.",
-        "sentHint": "If nothing appears, allow notifications for MemryNote in your system settings.",
-        "unsupported": "This device can't show desktop notifications."
-      },
-      "error": "Failed to update notification settings",
-      "loadError": "Failed to load notification settings"
     }
   },
   "appearance": {
@@ -728,28 +724,15 @@
       "description": "הצגת כל פתק בלוח השנה כפריט לכל היום, ביום שבו נוצר",
       "error": "עדכון הצגת הפתקים בלוח השנה נכשל"
     },
-    "notifications": {
-      "group": "Notifications",
-      "defaultReminder": {
-        "label": "Default event reminder",
-        "description": "Applied automatically to new calendar events.",
-        "error": "Failed to update default event reminder",
-        "options": {
-          "0": "At time of event",
-          "5": "5 minutes before",
-          "10": "10 minutes before",
-          "15": "15 minutes before",
-          "30": "30 minutes before",
-          "60": "1 hour before",
-          "1440": "1 day before",
-          "none": "None"
-        }
-      },
-      "notifyExternalEvents": {
-        "label": "External calendar reminders",
-        "description": "Notify for events synced from Google Calendar, CalDAV, and Apple Calendar.",
-        "error": "Failed to update external calendar reminders"
-      }
+    "defaultEventReminder": {
+      "label": "Default event reminder",
+      "description": "Pre-filled alert for new calendar events.",
+      "error": "Failed to update default event reminder"
+    },
+    "notifyExternalEvents": {
+      "label": "External calendar alerts",
+      "description": "Show Memry notifications for events synced from external calendars.",
+      "error": "Failed to update external calendar alerts"
     },
     "options": {
       "openJournal": "פתיחת היומן",
@@ -978,6 +961,7 @@
     "v2": {
       "groups": {
         "layout": "פריסה",
+        "notifications": "Notifications",
         "connected": "לוחות שנה מחוברים"
       },
       "addCalendar": "הוספת לוח שנה",
@@ -1019,6 +1003,8 @@
         "offline": "לא מקוון",
         "connecting": "מתחבר…",
         "localOnly": "מקומי בלבד",
+        "setupRequired": "Setup required",
+        "unlockRequired": "Unlock required",
         "pushed": "{count, plural, one {# נשלח} other {# נשלחו}}",
         "pulled": "{count, plural, one {# התקבל} other {# התקבלו}}",
         "pushedPulled": "{parts}",
@@ -1279,15 +1265,59 @@
       "vaultPickerConfirm": "הורדת הנבחרות"
     }
   },
+  "encryptionSetup": {
+    "intro": {
+      "titleWithPlan": "Your {plan} is active",
+      "titleDefault": "Set up your recovery key",
+      "description": "Create a 24-word recovery key to encrypt your notes end-to-end. Memry never sees your key and cannot reset it.",
+      "detail": "Keep it somewhere safe. You'll use it to unlock your vault on a new device if you ever lose access to this one.",
+      "create": "Create recovery key",
+      "creating": "Preparing recovery key…",
+      "notNow": "Not now",
+      "beginFailed": "Couldn't prepare your recovery key. Try again."
+    },
+    "confirm": {
+      "saving": "Finishing setup…",
+      "failed": "Couldn't finish recovery key setup. Your words haven't changed — try again.",
+      "retry": "Try again"
+    },
+    "done": {
+      "title": "Encrypted sync is ready",
+      "description": "Your notes now sync end-to-end encrypted across your devices.",
+      "done": "Done",
+      "linkAnotherDevice": "Link another device (QR)"
+    },
+    "unlock": {
+      "title": "Unlock encrypted sync",
+      "description": "This account already has a recovery key. Unlock sync on this device by linking another device or entering your 24-word recovery phrase.",
+      "conflictNotice": "Another device already created the recovery key for this account. Unlock this device with your existing key or link via QR.",
+      "notNow": "Not now",
+      "qrOption": "Link via QR code",
+      "qrOptionDescription": "Transfer keys from a device that is already unlocked",
+      "recoveryOption": "Enter recovery phrase",
+      "recoveryOptionDescription": "Enter your 24-word recovery phrase",
+      "failed": "Couldn't unlock encrypted sync. Check your recovery phrase and try again."
+    },
+    "card": {
+      "setupTitle": "Finish setting up encrypted sync",
+      "setupDescription": "Your plan is active, but sync is paused until you create your 24-word recovery key.",
+      "setupAction": "Set up recovery key",
+      "unlockTitle": "Unlock encrypted sync on this device",
+      "unlockDescription": "This account already has a recovery key. Link another device or enter your 24-word phrase to start syncing here.",
+      "unlockAction": "Unlock sync"
+    },
+    "popover": {
+      "setupDescription": "Your plan is active. Create your 24-word recovery key to start end-to-end encrypted sync.",
+      "setupAction": "Set up recovery key",
+      "unlockDescription": "This account already has a recovery key. Unlock this device to start syncing.",
+      "unlockAction": "Unlock sync"
+    }
+  },
   "devices": {
     "loading": "טוען מכשירים…",
     "loadingAria": "טוען מכשירים",
     "none": "אין מכשירים מקושרים עדיין",
     "linkNew": "קישור מכשיר חדש",
-    "linkNeedsPlan": {
-      "title": "קישור מחייב תוכנית סנכרון",
-      "description": "מכשיר מקושר רואה את הפתקים שלך רק כשהסנכרון פועל. ללא תוכנית, היכנסו בו עם ביטוי השחזור שלך והוא ישמור על כספת משלו."
-    },
     "thisDevice": "המכשיר הזה",
     "lastSeen": "נראה לאחרונה לפני {time}",
     "notSyncedYet": "התחבר לפני {time}, עדיין לא סונכרן",
@@ -1370,11 +1400,8 @@
       "failed": "ההרצה האחרונה נכשלה ·",
       "retry": "ניסיון חוזר",
       "retryError": "לא ניתן לנסות שוב את הסיכום",
-      "agentLabel": "הסוכן שכותב סיכומים",
-      "agentAuto": "אוטומטי",
-      "agentError": "שינוי סוכן הסיכום נכשל",
       "noAgent": "לא נמצא סוכן ·",
-      "openAgents": "פתיחת הסוכנים"
+      "openProviders": "Open Providers"
     },
     "imageSearch": {
       "label": "חיפוש תמונות לפי תוכן",
@@ -1383,6 +1410,8 @@
       "disabled": "חיפוש התמונות כובה"
     },
     "unknownError": "שגיאה לא ידועה",
+    "showApiKey": "Show API key",
+    "hideApiKey": "Hide API key",
     "voice": {
       "providerDescription": "ספק דיבור לטקסט עבור תזכירים קוליים",
       "memoNameModeDescription": "כיצד תזכירים קוליים מקבלים שם לאחר תמלול",
@@ -1406,6 +1435,7 @@
         "notDownloaded": "לא הורד"
       },
       "cacheHint": "לא כלול באפליקציה · הורדה דרך ההגדרות · נשמר במכשיר הזה",
+      "redownloadNotice": "גרסה זו משתמשת במנוע קול חדש, ולכן יש להוריד שוב את Whisper Small (כ-490 MB).",
       "preparing": "מכין את Whisper Small…",
       "download": "הורדת Whisper Small",
       "apiKey": "מפתח API של OpenAI",
@@ -1453,7 +1483,7 @@
       "modelDescription": "מודל שפה לשכתוב וסיכום",
       "selectModel": "בחירת מודל",
       "apiKey": "מפתח API",
-      "apiKeyDescription": "מאוחסן באופן מקומי, נשלח רק לספק",
+      "apiKeyKeychainDescription": "מאוחסן במחזיק מפתחות מערכת ההפעלה שלך, נשלח רק לספק",
       "apiKeyPlaceholder": "הזנת מפתח API של {provider}",
       "ollamaUrl": "כתובת URL של Ollama",
       "ollamaUrlDescription": "כתובת שרת מקומי",
@@ -1463,17 +1493,20 @@
       "customApiKeyPlaceholder": "מפתח API (אופציונלי)",
       "customModelPlaceholder": "מזהה מודל",
       "connection": "חיבור",
-      "activePort": "פעיל ביציאה {port}",
       "notConnected": "לא מחובר",
       "test": "בדיקה",
       "connected": "החיבור הצליח! השרת פועל ביציאה {port}",
+      "connectedProvider": "מחובר ל-{provider}",
       "connectFailed": "החיבור נכשל",
       "testFailed": "בדיקת החיבור נכשלה",
-      "updateFailed": "עדכון ההגדרה נכשל"
+      "updateFailed": "עדכון ההגדרה נכשל",
+      "useLocalModel": "Use local model",
+      "useLocalModelApplied": "Inline editing now uses your local model server",
+      "useLocalModelApiKeyHint": "Local endpoint copied — add its API key here if the server requires one"
     },
     "tabs": {
-      "models": "מודלים",
-      "agents": "סוכנים",
+      "providers": "Providers",
+      "onDevice": "On-device",
       "connect": "חיבור"
     },
     "v2": {
@@ -2072,8 +2105,10 @@
     "dialogs": {
       "deleteTitle": "מחיקת תגית",
       "deleteDescription": "להסיר את \"{name}\" {count, plural, one {מפריט אחד} other {מ-# פריטים}}? אי אפשר לבטל את הפעולה.",
+      "deleteTasks": "גם משימות עם #{tag} יאבדו אותה.",
       "mergeTitle": "מיזוג תגית",
-      "mergeDescription": "כל הפריטים שמתויגים ב-\"{source}\" יתויגו מחדש בתגית היעד. תגית המקור תימחק.",
+      "mergeRetags": "פתקים, ימים ומשימות שמתויגים ב-\"{source}\" יקבלו במקומה את תגית היעד.",
+      "mergeBodyTagsStay": "#{source} שכתובה בטקסט של פתקים נשארת, ולכן הפתקים האלה שומרים עליה.",
       "targetPlaceholder": "בחירת תגית יעד…",
       "colorTitle": "שינוי הצבע של \"{name}\""
     },
@@ -2083,6 +2118,15 @@
       "renaming": "משנה את השם של #{oldName}: {done} / {total} פתקים",
       "renamedBodySkipped": "את \"{newName}\" אי אפשר להקליד כתגית בתוך הטקסט, ולכן #{oldName} בטקסט הפתקים נשאר כפי שנכתב",
       "renamedSomeFailed": "לא ניתן לעדכן {count, plural, one {פתק אחד} other {# פתקים}}. כדאי לפתוח {count, plural, one {אותו} other {אותם}} ולהוסיף את התגית שוב",
+      "mergedSomeKept": "לא ניתן לעדכן {count, plural, one {פתק אחד} other {# פתקים}}. כדאי למזג שוב את #{tag} כדי לסיים.",
+      "deletedSomeKept": "לא ניתן לעדכן {count, plural, one {פתק אחד} other {# פתקים}}. כדאי למחוק שוב את #{tag} כדי לסיים.",
+      "mergedSomeStuck": "לא ניתן לעדכן {count, plural, one {פתק אחד} other {# פתקים}}. כדאי לתקן את הפתקים שלמטה ואז למזג שוב את #{tag}.",
+      "deletedSomeStuck": "לא ניתן לעדכן {count, plural, one {פתק אחד} other {# פתקים}}. כדאי לתקן את הפתקים שלמטה ואז למחוק שוב את #{tag}.",
+      "renameUnfinished": "שינוי השם של #{oldName} ל-#{newName} לא הושלם עבור {count, plural, one {פתק אחד} other {# פתקים}}. כדי להשלים אותו, יש לשנות שוב את השם של #{oldName} ל-#{newName}.",
+      "renameUnfinishedMore": "{names} ועוד {count, plural, one {אחד} other {#}}",
+      "stopRename": "עצירת שינוי השם הזה",
+      "renameStopped": "שינוי השם של #{oldName} ל-#{newName} נעצר. פתקים שלא ניתן היה לעדכן שומרים על #{oldName}.",
+      "stopRenameFailed": "לא ניתן לעצור את שינוי השם",
       "deleteFailed": "מחיקת התגית נכשלה",
       "deleted": "\"{name}\" נמחקה {count, plural, one {מפריט אחד} other {מ-# פריטים}}",
       "mergeFailed": "מיזוג התגיות נכשל",
@@ -2281,6 +2325,10 @@
         "prevVault": {
           "label": "הכספת הקודמת",
           "description": "מעבר לכספת הקודמת בסרגל הצד"
+        },
+        "todayJournal": {
+          "label": "היומן של היום",
+          "description": "פתיחת היומן ברשומה של היום"
         }
       },
       "tabs": {
@@ -2474,8 +2522,11 @@
         "vault-binding": "מפתחות המכשיר הזה שוחזרו, אבל הכספת הזו עדיין לא מוגדרת להסתנכרן עם החשבון שלך. אפשר לבחור איך לסנכרן אותה מתפריט הסנכרון.",
         "vault-foreign": "מפתחות המכשיר הזה שוחזרו, אבל הכספת הזו שייכת לחשבון אחר. היא נשארת מקומית במכשיר הזה.",
         "entitlement": "מפתחות המכשיר הזה שוחזרו, אבל הסנכרון דורש תוכנית Sync פעילה.",
-        "unavailable": "מפתחות המכשיר הזה שוחזרו, אבל הסנכרון לא הצליח להתחיל. הוא ינסה שוב; אם זה לא קורה, יש להפעיל מחדש את Memry."
-      }
+        "encryption-setup-required": "This device's keys are restored, but encrypted sync needs a recovery key before it can start.",
+        "unavailable": "מפתחות המכשיר הזה שוחזרו, אבל הסנכרון לא הצליח להתחיל. הוא ינסה שוב; אם זה לא קורה, יש להפעיל מחדש את Memry.",
+        "unavailable-restart": "מפתחות המכשיר הזה שוחזרו, אבל הסנכרון לא הצליח להתחיל. יש להפעיל מחדש את Memry; אם הסנכרון עדיין לא מתחיל, יש להתנתק ולהתחבר שוב."
+      },
+      "statusLabel": "מצב סנכרון: {status}"
     },
     "pagesSettingsAiInlineSection": {
       "httpLocalhost11434V1": "http://localhost:11434/v1"
@@ -2486,7 +2537,6 @@
       "failedToUpdateTagColor": "עדכון צבע התגית נכשל",
       "failedToSendVerificationCode": "שליחת קוד האימות נכשלה",
       "invalidVerificationCode": "קוד אימות לא חוקי",
-      "accountSetupFailed": "הגדרת החשבון נכשלה",
       "failedToResendCode": "השליחה מחדש של הקוד נכשלה",
       "failedToSetUpDevice": "הגדרת המכשיר נכשלה",
       "failedToConfirmRecoveryPhrase": "אימות ביטוי השחזור נכשל",
@@ -2557,6 +2607,12 @@
     "header": {
       "title": "הרשאות הסוכן",
       "subtitle": "בחירת גישת ברירת המחדל, האישורים והספקים המקומיים עבור צ׳אט הסוכן."
+    },
+    "defaultAgent": {
+      "label": "Default agent",
+      "description": "Used for new Agent chats and summarizing long notes.",
+      "auto": "Auto",
+      "saveError": "Failed to update the default agent"
     },
     "cliAgents": {
       "claude": {
@@ -2658,7 +2714,8 @@
         "group": "הרשאות",
         "hint": "חל על כל צ׳אט עם הסוכן",
         "access": "גישה",
-        "changes": "שינויים"
+        "changes": "שינויים",
+        "saveFailed": "השינוי לא נשמר. ההגדרה המוצגת היא זו שבתוקף."
       },
       "runtimes": {
         "group": "סביבות ריצה של סוכנים",
@@ -2669,7 +2726,8 @@
         "hint": "שרת תואם OpenAI במחשב הזה",
         "notChecked": "לא נבדק",
         "optional": "אופציונלי",
-        "fetchModels": "אחזור מודלים"
+        "fetchModels": "אחזור מודלים",
+        "saveFailed": "Could not save local model settings"
       },
       "alwaysAllowed": {
         "group": "כלים שמותרים תמיד"

@@ -14,10 +14,24 @@ import {
   addYears,
   endOfMonth,
   isAfter,
+  isBefore,
+  parseDateKey,
   startOfDay,
   subDays
 } from './dates.ts'
 import type { RepeatAnchor, RepeatConfig } from './types.ts'
+
+const DATE_KEY = /^\d{4}-\d{2}-\d{2}$/
+
+/**
+ * The stored `endDate` of a repeat rule. A `YYYY-MM-DD` key is the end day's
+ * local midnight: `new Date(key)` would be UTC midnight, the day before west of
+ * UTC. A value with a time part keeps `new Date(value)`.
+ */
+export const parseRepeatEndDate = (value: string | null | undefined): Date | null => {
+  if (!value) return null
+  return DATE_KEY.test(value) ? parseDateKey(value) : new Date(value)
+}
 
 export const getWeekOfMonth = (date: Date): number => Math.ceil(date.getDate() / 7)
 
@@ -180,8 +194,10 @@ export const shouldCreateNextOccurrence = (config: RepeatConfig, now: Date): boo
     return config.completedCount < config.endCount
   }
 
+  // The series runs through the whole end day: completing the previous
+  // occurrence late on the end day still creates the end day's occurrence.
   if (config.endType === 'date' && config.endDate) {
-    return !isAfter(now, config.endDate)
+    return isBefore(now, addDays(startOfDay(config.endDate), 1))
   }
 
   return true

@@ -4,6 +4,7 @@
  * Tests for the InfoSection component with property editors.
  */
 
+import { commands } from '../../../../../generated/bindings'
 import { describe, it, expect, vi, beforeEach, beforeAll } from 'vitest'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -19,23 +20,9 @@ import { PROPERTY_TYPE_CONFIG, PROPERTY_TYPES } from './types'
 let i18nEn: I18nInstance
 let i18nTr: I18nInstance
 
-const vaultApi = {
-  getPropertyDefinitions: vi.fn(),
-  getAvailableProperties: vi.fn()
-}
-
 beforeAll(async () => {
   i18nEn = await createRendererI18n({ locale: 'en' })
   i18nTr = await createRendererI18n({ locale: 'tr' })
-})
-
-beforeEach(() => {
-  vaultApi.getPropertyDefinitions.mockResolvedValue([])
-  vaultApi.getAvailableProperties.mockResolvedValue({ builtIn: [], properties: [] })
-  Object.assign(window.api.notes, { getPropertyDefinitions: vaultApi.getPropertyDefinitions })
-  Object.assign(window.api, {
-    folderView: { getAvailableProperties: vaultApi.getAvailableProperties }
-  })
 })
 
 const renderWithI18n = (ui: React.ReactElement, i18n = i18nEn) =>
@@ -377,6 +364,21 @@ describe('AddPropertyPopup - project type', () => {
     expect(onAdd).toHaveBeenCalledWith({ name: 'project', type: 'project' })
   })
 
+  it('reserves only the exact project key for the project picker', async () => {
+    const user = userEvent.setup()
+    renderWithI18n(
+      <AddPropertyPopup open onAdd={vi.fn()}>
+        <button type="button">add</button>
+      </AddPropertyPopup>
+    )
+    const input = screen.getByLabelText(/property name/i)
+    await user.type(input, 'project')
+    expect(screen.getByRole('option', { name: /^text$/i })).toBeDisabled()
+    await user.clear(input)
+    await user.type(input, 'Project')
+    expect(screen.getByRole('option', { name: /^text$/i })).toBeEnabled()
+  })
+
   it('disables the project entry when the note already has one', () => {
     renderWithI18n(
       <AddPropertyPopup open onAdd={vi.fn()} existingNames={['project']}>
@@ -390,11 +392,19 @@ describe('AddPropertyPopup - project type', () => {
 
 describe('AddPropertyPopup - existing vault properties', () => {
   beforeEach(() => {
-    vaultApi.getPropertyDefinitions.mockResolvedValue([
-      { name: 'Stage', type: 'select', options: null }
+    vi.mocked(commands.notesGetPropertyDefinitions).mockResolvedValue([
+      {
+        name: 'Stage',
+        type: 'select',
+        options: null,
+        defaultValue: null,
+        color: null,
+        createdAt: ''
+      }
     ])
-    vaultApi.getAvailableProperties.mockResolvedValue({
+    vi.mocked(commands.folderViewAvailableProperties).mockResolvedValue({
       builtIn: [],
+      formulas: [],
       properties: [
         { name: 'Source', type: 'url', usageCount: 30 },
         { name: 'Stage', type: 'select', usageCount: 12 },

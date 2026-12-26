@@ -46,7 +46,7 @@ struct NoteChoiceOptions: DynamicOptionsProvider {
     var intent
 
     func results() async throws -> ItemCollection<String> {
-        let file = store.read(NotesSnapshot.self).value
+        let file = store.readCatalog(NotesSnapshot.self, requiresContent: true).file
         return ItemCollection(sections: Self.sections(file, matching: intent?.find).map { section in
             ItemSection(
                 .verbatim(section.title ?? ""),

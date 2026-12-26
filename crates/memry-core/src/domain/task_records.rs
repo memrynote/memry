@@ -10,8 +10,10 @@
 //! exist (FR-032's rule).
 
 use std::collections::HashMap;
+use std::fmt;
 
 use rusqlite::{Connection, OptionalExtension, params};
+use serde::de::{Deserialize, Deserializer, IgnoredAny, MapAccess, Visitor};
 use serde_json::{Map, Value};
 
 use crate::api::errors::StorageError;
@@ -20,6 +22,7 @@ use crate::domain::notes::failed;
 use crate::domain::projects::{self, StatusType};
 use crate::domain::task_filter::{FilterTask, Priority};
 use crate::domain::task_views::{self, ViewTask};
+use crate::sync::versioned;
 
 /// One task, every field the shell shows.
 #[derive(Debug, Clone, PartialEq)]
@@ -34,6 +37,7 @@ pub struct TaskRecord {
     pub position: i64,
     pub due_date: Option<String>,
     pub due_time: Option<String>,
+    pub duration_minutes: Option<i64>,
     pub start_date: Option<String>,
     /// The raw `repeatConfig` JSON, verbatim (`None` for absent or null).
     pub repeat_config: Option<Value>,
@@ -44,6 +48,8 @@ pub struct TaskRecord {
     pub tags: Vec<String>,
     pub linked_note_ids: Vec<String>,
     pub linked_canvas_ids: Vec<String>,
+    /// The plain values of the stored `fields` map (`plainVersionedMap`).
+    pub fields: Map<String, Value>,
     pub created_at: Option<String>,
     pub modified_at: Option<String>,
     /// Resolved status type within the task's own project; `None` when the
@@ -134,6 +140,103 @@ pub fn all(conn: &Connection) -> Result<Vec<TaskRecord>, StorageError> {
     Ok(tasks)
 }
 
+/// The live tasks among `ids`, in `ids` order; an id that is not a live task
+/// is skipped. One query for the rows, one for the statuses.
+pub fn by_ids(conn: &Connection, ids: &[String]) -> Result<Vec<TaskRecord>, StorageError> {
+    if ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    let status_types = status_types(conn)?;
+    let wanted = serde_json::to_string(ids).map_err(|error| StorageError::Failed {
+        what: format!("task ids will not encode: {error}"),
+    })?;
+    let mut statement = conn
+        .prepare(
+            "SELECT s.item_id, s.payload
+               FROM sync_items s
+               JOIN tasks t ON t.id = s.item_id
+              WHERE s.item_type = 'task'
+                AND s.item_id IN (SELECT value FROM json_each(?1))
+                AND s.deleted_at IS NULL
+                AND t.deleted_at IS NULL
+                AND s.payload IS NOT NULL",
+        )
+        .map_err(failed)?;
+    let rows = statement
+        .query_map(params![wanted], |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+        })
+        .map_err(failed)?;
+    let mut found = HashMap::new();
+    for row in rows {
+        let (id, payload) = row.map_err(failed)?;
+        found.insert(id, payload);
+    }
+    ids.iter()
+        .filter_map(|id| {
+            found
+                .get(id)
+                .map(|payload| record(id, payload, &status_types))
+        })
+        .collect()
+}
+
+/// A live task's tags as stored, and the names of its fields that hold a value: a value removed
+/// holds none (`plainVersionedMap`). What a tag schema change reaches on tasks.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TaskFieldHolder {
+    pub id: String,
+    pub tags: Vec<String>,
+    pub fields: Vec<String>,
+}
+
+/// [`field_holders`]' answer.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct FieldHolders {
+    pub holders: Vec<TaskFieldHolder>,
+    /// Live tasks whose payload is not a JSON object: in neither count, for the caller to report.
+    pub unreadable: Vec<String>,
+}
+
+/// Every live task's tags and filled fields, live as [`all`] reads it.
+pub fn field_holders(conn: &Connection) -> Result<FieldHolders, StorageError> {
+    let mut statement = conn
+        .prepare(
+            "SELECT s.item_id, s.payload
+               FROM sync_items s
+               JOIN tasks t ON t.id = s.item_id
+              WHERE s.item_type = 'task'
+                AND s.deleted_at IS NULL
+                AND t.deleted_at IS NULL
+                AND s.payload IS NOT NULL
+              ORDER BY t.position, t.id",
+        )
+        .map_err(failed)?;
+    let rows = statement
+        .query_map(params![], |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+        })
+        .map_err(failed)?;
+    let mut out = FieldHolders::default();
+    for row in rows {
+        let (id, payload) = row.map_err(failed)?;
+        let Ok(Value::Object(object)) = serde_json::from_str::<Value>(&payload) else {
+            out.unreadable.push(id);
+            continue;
+        };
+        let fields = versioned::plain(object.get("fields"))
+            .into_iter()
+            .map(|(name, _)| name)
+            .collect();
+        out.holders.push(TaskFieldHolder {
+            tags: strings(&object, "tags"),
+            fields,
+            id,
+        });
+    }
+    Ok(out)
+}
+
 /// One live task, or `None`. Reads that one row and its own project's
 /// statuses, not the whole vault.
 pub fn get(conn: &Connection, task_id: &str) -> Result<Option<TaskRecord>, StorageError> {
@@ -189,15 +292,87 @@ fn status_types(conn: &Connection) -> Result<HashMap<(String, String), StatusTyp
     Ok(map)
 }
 
+/// The payload keys [`record`] reads. A payload is mostly its `clock` and
+/// `fieldClocks` vectors, which no record field shows, so [`Read`] skips every
+/// other key without building its value.
+const READ_KEYS: [&str; 22] = [
+    "title",
+    "description",
+    "projectId",
+    "statusId",
+    "parentId",
+    "priority",
+    "position",
+    "dueDate",
+    "dueTime",
+    "durationMinutes",
+    "startDate",
+    "repeatConfig",
+    "repeatFrom",
+    "sourceNoteId",
+    "completedAt",
+    "archivedAt",
+    "tags",
+    "linkedNoteIds",
+    "linkedCanvasIds",
+    "fields",
+    "createdAt",
+    "modifiedAt",
+];
+
+/// A payload object's [`READ_KEYS`] entries, each as the whole object parsed
+/// to a [`Value`] would hold it (a repeated key keeps its last value).
+struct Read(Map<String, Value>);
+
+impl<'de> Deserialize<'de> for Read {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        deserializer.deserialize_map(ReadVisitor)
+    }
+}
+
+struct ReadVisitor;
+
+impl<'de> Visitor<'de> for ReadVisitor {
+    type Value = Read;
+
+    fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
+        formatter.write_str("a task payload object")
+    }
+
+    fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Read, A::Error> {
+        let mut read = Map::new();
+        while let Some(key) = map.next_key::<String>()? {
+            if READ_KEYS.contains(&key.as_str()) {
+                read.insert(key, map.next_value()?);
+            } else {
+                map.next_value::<IgnoredAny>()?;
+            }
+        }
+        Ok(Read(read))
+    }
+}
+
+/// The payload's [`READ_KEYS`] entries. A payload that is not an object reads
+/// as none, and one that is not JSON is the parse error of the whole payload.
+fn read_keys(id: &str, payload: &str) -> Result<Map<String, Value>, StorageError> {
+    if let Ok(Read(read)) = serde_json::from_str(payload) {
+        return Ok(read);
+    }
+    match serde_json::from_str::<Value>(payload) {
+        Ok(Value::Object(object)) => Ok(object),
+        Ok(_) => Ok(Map::new()),
+        Err(error) => Err(StorageError::Failed {
+            what: format!("task {id} payload will not read: {error}"),
+        }),
+    }
+}
+
 fn record(
     id: &str,
     payload: &str,
     status_types: &HashMap<(String, String), StatusType>,
 ) -> Result<TaskRecord, StorageError> {
-    let value: Value = serde_json::from_str(payload).map_err(|error| StorageError::Failed {
-        what: format!("task {id} payload will not read: {error}"),
-    })?;
-    let object = value.as_object().cloned().unwrap_or_default();
+    let object = read_keys(id, payload)?;
     let project_id = string(&object, "projectId").unwrap_or_default();
     let status_id = string(&object, "statusId");
     let status_type = status_id
@@ -211,12 +386,19 @@ fn record(
         project_id,
         status_id,
         parent_id: string(&object, "parentId"),
-        priority: object.get("priority").and_then(Value::as_i64).unwrap_or(0),
-        position: object.get("position").and_then(Value::as_i64).unwrap_or(0),
+        priority: field(&object, "priority")
+            .and_then(Value::as_i64)
+            .unwrap_or(0),
+        position: field(&object, "position")
+            .and_then(Value::as_i64)
+            .unwrap_or(0),
         due_date: string(&object, "dueDate"),
         due_time: string(&object, "dueTime"),
+        duration_minutes: field(&object, "durationMinutes").and_then(Value::as_i64),
         start_date: string(&object, "startDate"),
-        repeat_config: object.get("repeatConfig").filter(|v| !v.is_null()).cloned(),
+        repeat_config: field(&object, "repeatConfig")
+            .filter(|v| !v.is_null())
+            .cloned(),
         repeat_from: string(&object, "repeatFrom"),
         source_note_id: string(&object, "sourceNoteId"),
         completed_at: string(&object, "completedAt"),
@@ -224,23 +406,28 @@ fn record(
         tags: strings(&object, "tags"),
         linked_note_ids: strings(&object, "linkedNoteIds"),
         linked_canvas_ids: strings(&object, "linkedCanvasIds"),
+        fields: versioned::plain(field(&object, "fields")),
         created_at: timestamp(&object, "createdAt"),
         modified_at: timestamp(&object, "modifiedAt"),
         status_type,
     })
 }
 
+/// A key of the payload; [`read_keys`] kept only [`READ_KEYS`].
+fn field<'a>(object: &'a Map<String, Value>, key: &str) -> Option<&'a Value> {
+    debug_assert!(READ_KEYS.contains(&key), "{key} is not in READ_KEYS");
+    object.get(key)
+}
+
 fn string(object: &Map<String, Value>, key: &str) -> Option<String> {
-    object
-        .get(key)
+    field(object, key)
         .and_then(Value::as_str)
         .filter(|text| !text.is_empty())
         .map(str::to_owned)
 }
 
 fn strings(object: &Map<String, Value>, key: &str) -> Vec<String> {
-    object
-        .get(key)
+    field(object, key)
         .and_then(Value::as_array)
         .map(|items| {
             items
@@ -254,7 +441,7 @@ fn strings(object: &Map<String, Value>, key: &str) -> Vec<String> {
 
 /// §13.5: a timestamp may be a string or an epoch number; both read as text.
 fn timestamp(object: &Map<String, Value>, key: &str) -> Option<String> {
-    match object.get(key)? {
+    match field(object, key)? {
         Value::String(text) => Some(text.clone()),
         Value::Number(number) => number
             .as_i64()
@@ -262,3 +449,7 @@ fn timestamp(object: &Map<String, Value>, key: &str) -> Option<String> {
         _ => None,
     }
 }
+
+#[cfg(test)]
+#[path = "task_records_tests.rs"]
+mod tests;

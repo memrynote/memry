@@ -89,32 +89,22 @@
     "color": "Farge",
     "default-color": "Standardfarge",
     "reminders": "Reminders",
-    "remindersAdd": "Add reminder",
-    "remindersNone": "No reminder",
-    "remindersRemove": "Remove {label} reminder",
-    "reminderPreset": {
-      "0": "At time of event",
-      "5": "5 min before",
-      "10": "10 min before",
-      "15": "15 min before",
-      "30": "30 min before",
-      "60": "1 hour before",
-      "1440": "1 day before"
-    },
-    "reminderCustomMinutes": "{minutes, plural, one {# min before} other {# min before}}",
-    "reminderCustomHours": "{hours, plural, one {# hour before} other {# hours before}}",
-    "reminderCustomDays": "{days, plural, one {# day before} other {# days before}}"
+    "add-reminder": "Add reminder",
+    "remove-reminder": "Remove reminder",
+    "no-reminder": "No reminder",
+    "reminder-at-start": "At time of event",
+    "reminder-minutes-before": "{minutes, plural, one {# minute before} other {# minutes before}}",
+    "reminder-hours-before": "{hours, plural, one {# hour before} other {# hours before}}",
+    "reminder-days-before": "{days, plural, one {# day before} other {# days before}}"
   },
   "alert": {
     "startingNow": "Starting now",
-    "started": "In progress",
-    "startsInMinutes": "Starts in {minutes} min",
+    "startsInMinutes": "Starts in {minutes, plural, one {# minute} other {# minutes}}",
     "startsInHours": "Starts in {hours, plural, one {# hour} other {# hours}}",
     "startsInDays": "Starts in {days, plural, one {# day} other {# days}}",
-    "allDayToday": "All day today",
-    "allDayUpcoming": "All-day event",
-    "moreDue": "{count, plural, one {# more calendar alert} other {# more calendar alerts}}",
-    "moreDueHint": "Open Calendar to see upcoming events"
+    "view": "View",
+    "snooze": "Snooze",
+    "dismiss": "Dismiss"
   },
   "delete-dialog": {
     "title": "Vil du slette hendelsen?",
@@ -258,10 +248,7 @@
       "could-not-reschedule": "Kunne ikke omplanlegge oppgaven",
       "could-not-remove-due-date": "Kunne ikke fjerne forfallsdatoen",
       "could-not-open-note": "Kunne ikke åpne notatet"
-    },
-    "change-due": "Frist {due}. Endre dato eller klokkeslett",
-    "change-series-time": "Frist {due}. Endre klokkeslettet for alle forekomster",
-    "series-time-hint": "Dette er en senere forekomst. Klokkeslettet gjelder for alle forekomster av oppgaven."
+    }
   },
   "eventNotes": {
     "heading": "Notater",
@@ -415,6 +402,37 @@
       "other": "Gjentas"
     }
   },
+  "series": {
+    "repeat": "Gjenta",
+    "customRule": "Angitt i en annen app. Velg en ny gjentakelse for å erstatte den.",
+    "scope": {
+      "editTitle": "Rediger gjentakende hendelse",
+      "moveTitle": "Flytt gjentakende hendelse",
+      "deleteTitle": "Slett gjentakende hendelse",
+      "editDescription": "Bruk endringene på",
+      "deleteDescription": "Slett",
+      "this": "Denne hendelsen",
+      "following": "Denne og følgende hendelser",
+      "all": "Alle hendelser",
+      "thisUnavailable": {
+        "repeatChanged": "En ny gjentakelse gjelder for denne og følgende hendelser, eller for alle.",
+        "provider": "Denne hendelsen ligger i en Google- eller CalDAV-kalender, som ikke kan endre én enkelt hendelse i en serie. Bruk endringen på denne og følgende hendelser, eller på alle."
+      }
+    },
+    "errors": {
+      "saveFailed": "Kunne ikke lagre den gjentakende hendelsen. Prøv igjen.",
+      "deleteFailed": "Kunne ikke slette den gjentakende hendelsen. Prøv igjen."
+    }
+  },
+  "taskOccurrence": {
+    "changeDateTime": "Endre frist og klokkeslett: {when}",
+    "changeTime": "Endre klokkeslett: {when}",
+    "timeOnlyHint": "Klokkeslettet gjelder for hver gjentakelse av denne oppgaven.",
+    "undo": "Planlegg gjentakende oppgave på nytt",
+    "errors": {
+      "couldNotSchedule": "Kunne ikke planlegge den gjentakende oppgaven på nytt. Prøv igjen."
+    }
+  },
   "providers": {
     "google": {
       "name": "Google Calendar"
@@ -422,16 +440,5 @@
     "caldav": {
       "name": "CalDAV"
     }
-  },
-  "event-scope": {
-    "edit-title": "Rediger gjentakende hendelse",
-    "delete-title": "Slett gjentakende hendelse",
-    "description": "Velg hvilke forekomster av denne gjentakende hendelsen endringen gjelder for.",
-    "this": "Denne hendelsen",
-    "following": "Denne og følgende hendelser",
-    "all": "Alle hendelser",
-    "confirm": "OK",
-    "move-failed": "Kunne ikke flytte den gjentakende hendelsen. Den er uendret.",
-    "this-unavailable": "{provider} kan ennå ikke lagre en endring for bare én forekomst."
   }
 }

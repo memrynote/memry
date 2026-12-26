@@ -196,8 +196,7 @@
     "fileNotFound": "File not found: {target}",
     "openLinkedItemFailed": "Failed to open linked item",
     "errorPrefix": "Error:",
-    "deleteFailed": "Failed to delete journal entry",
-    "bookmarkFailed": "Failed to update bookmark"
+    "deleteFailed": "Failed to delete journal entry"
   },
   "export": {
     "noteTitle": "Journal - {month} {day}, {year}"

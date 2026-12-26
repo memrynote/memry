@@ -77,7 +77,12 @@
       "openExternalFailed": "Gagal membuka nota",
       "moved": "Nota dialihkan",
       "moveFailed": "Gagal mengalihkan nota",
-      "deleteFailed": "Gagal memadamkan nota"
+      "deleteFailed": "Gagal memadamkan nota",
+      "outsideEditReplaced": "Taipan anda menggantikan perubahan dari luar. Ia disimpan dalam sejarah versi.",
+      "showVersions": "Tunjukkan versi",
+      "notSaved": "Perubahan anda pada nota ini tidak disimpan. Ia kekal dalam editor, dan suntingan anda yang seterusnya akan mencuba lagi.",
+      "notSavedClosed": "Perubahan terkini anda pada nota ini tidak dapat disimpan selepas editornya ditutup.",
+      "readOnlyUnsaved": "Nota ini menjadi baca sahaja sebelum perubahan terkini anda disimpan. Ia kekal dalam editor, tidak disimpan."
     },
     "deleteDialogTitle": "{count, plural, one {Padam nota} other {Padam # nota}}",
     "itemsCount": "{count, plural, other {# item}}",
@@ -196,10 +201,9 @@
   },
   "editor": {
     "bodySyncPending": "Menyegerakkan — kandungan nota ini mungkin masih dalam perjalanan",
+    "databaseReadOnly": "Baca sahaja. Peranti ini tidak dapat menyimpan perubahan.",
     "remoteBodyStuck": "Menunggu penyegerakan — baca sahaja sehingga kandungan nota yang disegerakkan tiba",
-    "remoteBodyOffline": "Luar talian — baca sahaja sehingga nota ini disegerakkan",
     "remoteBodySignedOut": "Telah log keluar — baca sahaja sehingga anda log masuk dan nota ini disegerakkan",
-    "remoteBodyVaultLocked": "Kunci penyulitan bilik kebal ini tidak dapat dibaca — baca sahaja sehingga nota ini disegerakkan",
     "taskRemoval": {
       "title": "{count, plural, one {Tugas dialih keluar daripada nota ini} other {# tugas dialih keluar daripada nota ini}}",
       "description": "{count, plural, one {Kekalkan tugas ini dalam Tugas, atau padamkannya di semua tempat?} other {Kekalkan tugas ini dalam Tugas, atau padamkannya di semua tempat?}}",
@@ -234,6 +238,12 @@
       "sizePicker": {
         "aria": "Saiz jadual. Gunakan kekunci anak panah untuk memilih baris dan lajur, kemudian tekan Enter.",
         "size": "{rows, plural, other {# baris}} × {columns, plural, other {# lajur}}"
+      },
+      "reorder": {
+        "rowUp": "Alih baris ke atas",
+        "rowDown": "Alih baris ke bawah",
+        "columnLeft": "Alih lajur ke kiri",
+        "columnRight": "Alih lajur ke kanan"
       },
       "lines": {
         "deleteRows": "{count, plural, other {Padam # baris}}",
@@ -570,7 +580,8 @@
     },
     "paste": {
       "attachmentMissing": "Lampiran yang ditampal tiada lagi dalam bilik kebal asal salinannya, jadi bloknya tidak disertakan",
-      "attachmentFailed": "Lampiran yang ditampal tidak dapat dibawa ke nota ini, jadi bloknya tidak disertakan"
+      "attachmentFailed": "Lampiran yang ditampal tidak dapat dibawa ke nota ini, jadi bloknya tidak disertakan",
+      "filesUnreadable": "Fail yang disalin tidak dapat dibaca. Salin semula dalam pengurus fail anda."
     },
     "checkboxTask": {
       "converted": "Kotak semak ditukar menjadi tugas",
@@ -616,7 +627,8 @@
         "title": "Alihkan blok ke nota",
         "searchPlaceholder": "Cari nota…",
         "noResults": "Tiada nota yang sepadan",
-        "failed": "Tidak dapat mengalihkan blok"
+        "failed": "Tidak dapat mengalihkan blok",
+        "targetNotTaken": "Nota ini terlalu besar atau mengandungi teks yang tidak dapat diterima oleh aplikasi, jadi blok kekal di tempat asalnya."
       },
       "moveToJournal": {
         "title": "Alih ke hari jurnal",
@@ -834,6 +846,7 @@
     "expandSection": "Kembangkan bahagian pautan balik",
     "showMore": "Tunjukkan {count} lagi pautan balik",
     "more": "{count} lagi",
+    "moreInNote": "{count} lagi pautan dalam nota ini",
     "viaProperty": "{property} → {title}",
     "viaPortal": "Ditunjukkan dalam portal"
   },
@@ -1104,6 +1117,8 @@
     "selectPageSize": "Pilih saiz halaman",
     "options": "Pilihan",
     "includeMetadata": "Sertakan metadata (teg, tarikh)",
+    "includeProperties": "Sertakan sifat",
+    "includeComments": "Sertakan komen",
     "exporting": "Mengeksport…",
     "exported": "Dieksport!",
     "export": "Eksport",
@@ -1157,7 +1172,9 @@
     },
     "toast": {
       "createFailed": "Gagal membuat templat",
-      "saveFailed": "Gagal menyimpan templat"
+      "saveFailed": "Gagal menyimpan templat",
+      "duplicateFailed": "Gagal menduplikasi templat",
+      "deleteFailed": "Gagal memadam templat"
     }
   },
   "reminders": {
@@ -1248,7 +1265,8 @@
       "cancel": "Batal",
       "namePlaceholder": "hari_hingga_tarikh_akhir",
       "expressionPlaceholder": "dateDiff(due_date, today(), \"days\")",
-      "usingNoteTitle": "Menggunakan nota: “{title}”"
+      "usingNoteTitle": "Menggunakan nota: “{title}”",
+      "functionHelp": "Fungsi formula"
     },
     "componentsFolderViewGroupBySelector": {
       "clearGrouping": "Kosongkan pengumpulan",
@@ -1280,8 +1298,6 @@
       "moveItems": "Alih {count} item"
     },
     "componentsFolderViewRowContextMenu": {
-      "delete": "Padam ",
-      "notes": "nota",
       "open": "Buka",
       "openInExternalEditor": "Buka dalam editor luaran",
       "revealInSidebar": "Tunjukkan dalam bar sisi",
@@ -1320,19 +1336,20 @@
       "resizeHtml": "Ubah saiz benaman HTML",
       "alignLeft": "Jajarkan ke kiri",
       "alignCenter": "Jajarkan ke tengah",
-      "alignRight": "Jajarkan ke kanan"
+      "alignRight": "Jajarkan ke kanan",
+      "hashProgress": "Mengesahkan... {percent}%",
+      "encryptProgress": "Menyulitkan... {percent}%",
+      "uploadProgress": "Memuat naik {percent}%",
+      "downloadProgress": "Memuat turun {percent}%",
+      "uploadDone": "Dimuat naik",
+      "downloadDone": "Dimuat turun",
+      "transferFailed": "Gagal"
     },
     "componentsNoteContentAreaTaskBlockTaskBlockRenderer": {
       "openInTaskPanel": "Buka dalam panel tugas",
       "taskName": "Nama tugas…",
       "taskDeleted": "Tugas dipadam",
       "loading": "Memuatkan…"
-    },
-    "componentsNoteContentAreaTaskBlockTaskCreationPopover": {
-      "project": "Projek",
-      "priority": "Keutamaan",
-      "dueDate": "Tarikh akhir",
-      "cancel": "Batal"
     },
     "componentsNoteContentAreaYoutubeEmbedBlock": {
       "noVideoUrl": "Tiada URL video"
@@ -1471,10 +1488,6 @@
       "failedToToggleBookmark": "Gagal menogol penanda halaman",
       "failedToRemoveBookmark": "Gagal mengalih keluar penanda halaman",
       "failedToReorderBookmarks": "Gagal menyusun semula penanda halaman",
-      "failedToSave": "Gagal menyimpan",
-      "failedToRename": "Gagal menamakan semula",
-      "failedToUpdateEmoji": "Gagal mengemas kini emoji",
-      "failedToUpdateTags": "Gagal mengemas kini teg",
       "failedToSnoozeReminder": "Gagal menunda peringatan",
       "failedToCreateFolder": "Gagal membuat folder",
       "failedToLoadProperties": "Gagal memuatkan sifat",
@@ -1724,8 +1737,11 @@
     "unlockNote": "Buka kunci nota",
     "lockFolder": "Kunci folder",
     "unlockFolder": "Buka kunci folder",
+    "lockingFolder": "Mengunci folder…",
+    "unlockingFolder": "Membuka kunci folder…",
     "toggleFailed": "Tidak dapat menukar kunci",
     "readOnlyIndicator": "Dikunci. Baca sahaja untuk anda dan untuk ejen.",
+    "excludedIndicator": "Nota ini berada dalam folder yang dikecualikan.",
     "externalEditRestored": "“{title}” dikunci, jadi suntingan luarnya dibuat asal",
     "externalEditRestoredHint": "Teks yang disunting disimpan dalam sejarah versi nota."
   },
@@ -1969,7 +1985,8 @@
         "confirm": "Namakan semula",
         "taken": "Teg ini sudah mempunyai {name}.",
         "done": "{from} dinamakan semula kepada {to} dalam {count, plural, other {# item}}.",
-        "skipped": "{from} dinamakan semula kepada {to} dalam {count, plural, other {# item}}. {locked, plural, =0 {} other {# nota berkunci selesai apabila dibuka kuncinya.}} {existing, plural, =0 {} other {# nota sudah mempunyai {to} dan mengekalkan kedua-duanya.}}"
+        "skipped": "{from} dinamakan semula kepada {to} dalam {count, plural, other {# item}}. {locked, plural, =0 {} other {# nota berkunci selesai apabila dibuka kuncinya.}} {existing, plural, =0 {} other {# nota sudah mempunyai {to} dan mengekalkan kedua-duanya.}}",
+        "kept": "{from} dinamakan semula kepada {to} dalam {count, plural, other {# item}}. {kept, plural, =0 {} other {# nota berubah semasa penamaan semula dan mengekalkan {from} sehingga peti besi dibuka semula.}} {existing, plural, =0 {} other {# nota sudah mempunyai {to} dan mengekalkan kedua-duanya.}}"
       },
       "delete": {
         "button": "Padam teg",
@@ -1979,7 +1996,8 @@
         "bodyPlain": "#{tag} akan dibuang daripada setiap nota yang mempunyai teg ini.",
         "statNotes": "nota mengekalkan teksnya",
         "statValues": "nilai kekal sebagai sifat",
-        "plainText": "Nota yang menyebut #{tag} dalam teksnya mengekalkannya sebagai teks biasa.",
+        "alsoTasks": "#{tag} juga dibuang daripada {tasks, plural, other {# tugas}}.",
+        "bodyTagsStay": "#{tag} yang ditulis dalam teks nota kekal, jadi nota itu masih dipaparkan di bawah teg.",
         "confirm": "Padam teg",
         "done": "#{tag} dipadamkan."
       },
@@ -2273,5 +2291,29 @@
         "other": "… {count, plural, other {# blok lagi}}"
       }
     }
+  },
+  "trashUnavailable": {
+    "title": "Tidak dapat dialihkan ke tong sampah",
+    "description": "“{title}” tidak dapat dialihkan ke tong sampah. Padam secara kekal? Tindakan ini tidak boleh dibuat asal.",
+    "keep": "Simpan nota",
+    "deletePermanently": "Padam secara kekal",
+    "kept": "Nota telah disimpan. Ia tidak dapat dialihkan ke tong sampah."
+  },
+  "movedRefsKept": {
+    "changing": "“{title}” telah dialihkan, tetapi ia sedang berubah pada masa itu, jadi pautannya ke imej dan fail masih menghala ke folder lamanya. Semak dalam nota.",
+    "unreadable": "“{title}” telah dialihkan, tetapi Memry tidak dapat mengedit failnya, jadi pautannya ke imej dan fail masih menghala ke folder lamanya. Kemas kini secara manual.",
+    "several": "{count, plural, other {# nota telah dialihkan, tetapi pautannya ke imej dan fail masih menghala ke folder lama. Semak dalam setiap nota.}}",
+    "severalUnreadable": "{count, plural, other {# nota telah dialihkan, tetapi pautannya ke imej dan fail masih menghala ke folder lama. Memry tidak dapat mengedit sebahagian failnya. Kemas kini secara manual.}}"
+  },
+  "folderRecovery": {
+    "title": "Tidak dapat memindahkan folder ke sampah",
+    "description": "“{folder}” tidak dapat dipindahkan ke sampah. Pindahkan keseluruhan folder ke {recoveryRoot} sebaliknya? Memry tidak pernah memadamkan folder pemulihan secara automatik.",
+    "keep": "Simpan folder",
+    "confirm": "Pindahkan ke folder pemulihan",
+    "kept": "Folder disimpan. Ia tidak dapat dipindahkan ke sampah.",
+    "moved": "Memindahkan “{folder}” ke {path}",
+    "retained": "“{folder}” disimpan di {path}, tetapi pemadaman tidak selesai.",
+    "displaced": "Fail tidak dijangka ditemui di {path}. Tiada apa-apa yang dipadamkan.",
+    "reveal": "Tunjukkan lokasi"
   }
 }

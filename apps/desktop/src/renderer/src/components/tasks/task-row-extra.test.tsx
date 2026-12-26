@@ -19,21 +19,10 @@ vi.mock('@/hooks/use-general-settings', () => ({
 }))
 
 vi.mock('@/components/tasks/inline-status-popover', () => ({
-  InlineStatusPopover: ({
-    onStatusChange,
-    onToggleComplete
-  }: {
-    onStatusChange: (statusId: string) => void
-    onToggleComplete: () => void
-  }) => (
-    <span>
-      <button type="button" onClick={onToggleComplete}>
-        status toggle
-      </button>
-      <button type="button" onClick={() => onStatusChange('done')}>
-        status done
-      </button>
-    </span>
+  InlineStatusPopover: ({ onStatusChange }: { onStatusChange: (statusId: string) => void }) => (
+    <button type="button" onClick={() => onStatusChange('done')}>
+      status done
+    </button>
   )
 }))
 
@@ -136,7 +125,6 @@ describe('task row and badge major states', () => {
 
   it('handles row click, keyboard, selection modifiers, and inline edits', () => {
     const onClick = vi.fn()
-    const onToggleComplete = vi.fn()
     const onUpdateTask = vi.fn()
     const onToggleSelect = vi.fn()
     const onShiftSelect = vi.fn()
@@ -150,7 +138,6 @@ describe('task row and badge major states', () => {
         isCompleted={false}
         showProjectBadge
         onClick={onClick}
-        onToggleComplete={onToggleComplete}
         onUpdateTask={onUpdateTask}
         onToggleSelect={onToggleSelect}
         onShiftSelect={onShiftSelect}
@@ -158,7 +145,7 @@ describe('task row and badge major states', () => {
       />
     )
 
-    const row = screen.getByRole('button', { name: /task: write launch plan/i })
+    const row = screen.getByRole('button', { name: 'phaseF.componentsTasksTaskRow.ariaLabel' })
     fireEvent.click(row)
     fireEvent.keyDown(row, { key: 'Enter' })
     expect(onClick).toHaveBeenCalledTimes(2)
@@ -166,12 +153,10 @@ describe('task row and badge major states', () => {
     fireEvent.click(row, { metaKey: true })
     expect(onToggleSelect).toHaveBeenCalledWith('task-a')
 
-    fireEvent.click(screen.getByText('status toggle'))
     fireEvent.click(screen.getByText('status done'))
     fireEvent.click(screen.getByText('priority urgent'))
     fireEvent.click(screen.getByText('project change'))
 
-    expect(onToggleComplete).toHaveBeenCalledWith('task-a')
     expect(onUpdateTask).toHaveBeenCalledWith('task-a', { statusId: 'done' })
     expect(onUpdateTask).toHaveBeenCalledWith('task-a', { priority: 'urgent' })
     expect(onProjectChange).toHaveBeenCalledWith('project-b')
@@ -187,7 +172,6 @@ describe('task row and badge major states', () => {
         isSelected
         showProjectBadge
         onClick={onClick}
-        onToggleComplete={onToggleComplete}
         onToggleSelect={onToggleSelect}
         renderTitle={() => <strong>Custom title</strong>}
       />
@@ -205,16 +189,20 @@ describe('task row and badge major states', () => {
         isSelectionMode
         isCheckedForSelection
         onClick={onClick}
-        onToggleComplete={onToggleComplete}
         onToggleSelect={onToggleSelect}
         onShiftSelect={onShiftSelect}
       />
     )
-    fireEvent.click(screen.getByRole('button', { name: /task: write launch plan/i }), {
-      shiftKey: true
-    })
+    fireEvent.click(
+      screen.getByRole('button', { name: 'phaseF.componentsTasksTaskRow.ariaLabel' }),
+      {
+        shiftKey: true
+      }
+    )
     expect(onShiftSelect).toHaveBeenCalledWith('task-a')
-    fireEvent.click(screen.getByRole('button', { name: /select write launch plan/i }))
+    fireEvent.click(
+      screen.getByRole('button', { name: 'phaseF.componentsTasksTaskRow.selectTask' })
+    )
     expect(onToggleSelect).toHaveBeenCalledWith('task-a')
   })
 
@@ -242,11 +230,11 @@ describe('task row and badge major states', () => {
     expect(screen.getByText('2d late')).toBeInTheDocument()
 
     rerender(<TaskCheckbox checked={false} onChange={onChange} />)
-    fireEvent.click(screen.getByRole('button', { name: 'Mark as complete' }))
+    fireEvent.click(screen.getByRole('button', { name: 'timeline.actions.complete' }))
     expect(onChange).toHaveBeenCalledTimes(1)
 
     rerender(<TaskCheckbox checked onChange={onChange} disabled size="sm" />)
-    fireEvent.click(screen.getByRole('button', { name: 'Mark as incomplete' }))
+    fireEvent.click(screen.getByRole('button', { name: 'timeline.actions.uncomplete' }))
     expect(onChange).toHaveBeenCalledTimes(1)
 
     rerender(<StatusBadge label="Done" color="#228855" type="done" />)

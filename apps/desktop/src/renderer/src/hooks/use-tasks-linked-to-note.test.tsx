@@ -3,6 +3,7 @@
  * Tests for tasks hooks: list linked tasks and refresh functionality.
  */
 
+import { commands, events } from '../../../generated/bindings'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { renderHook, waitFor, act } from '@testing-library/react'
 import type { QueryClient } from '@tanstack/react-query'
@@ -19,6 +20,26 @@ import {
 // ============================================================================
 // Test Setup
 // ============================================================================
+
+function taskView(overrides: Parameters<typeof createMockTask>[0]) {
+  return {
+    ...createMockTask(overrides),
+    parentId: null,
+    dueTime: null,
+    durationMinutes: null,
+    startDate: null,
+    isRepeating: false,
+    repeatConfig: null,
+    repeatFrom: null,
+    sourceNoteId: null,
+    createdAt: '2026-04-28T00:00:00Z',
+    modifiedAt: '2026-04-28T00:00:00Z',
+    tags: [],
+    linkedNoteIds: ['note-1'],
+    linkedCanvasIds: [],
+    fields: {}
+  }
+}
 
 describe('useTasksLinkedToNote', () => {
   let queryClient: QueryClient
@@ -45,11 +66,11 @@ describe('useTasksLinkedToNote', () => {
   describe('list linked tasks', () => {
     it('should load tasks linked to a note', async () => {
       const mockTasks = [
-        createMockTask({ id: 'task-1', title: 'Task 1' }),
-        createMockTask({ id: 'task-2', title: 'Task 2' })
+        taskView({ id: 'task-1', title: 'Task 1' }),
+        taskView({ id: 'task-2', title: 'Task 2' })
       ]
 
-      ;(window.api.tasks.getLinkedTasks as ReturnType<typeof vi.fn>).mockResolvedValue(mockTasks)
+      vi.mocked(commands.tasksGetLinkedTasks).mockResolvedValue(mockTasks)
 
       const { result } = renderHook(() => useTasksLinkedToNote('note-1'), { wrapper })
 
@@ -62,7 +83,7 @@ describe('useTasksLinkedToNote', () => {
 
       expect(result.current.tasks).toHaveLength(2)
       expect(result.current.tasks[0].id).toBe('task-1')
-      expect(window.api.tasks.getLinkedTasks).toHaveBeenCalledWith('note-1')
+      expect(commands.tasksGetLinkedTasks).toHaveBeenCalledWith('note-1')
     })
 
     it('should return empty array when noteId is null', async () => {
@@ -71,11 +92,11 @@ describe('useTasksLinkedToNote', () => {
       // Should not be loading when noteId is null
       expect(result.current.isLoading).toBe(false)
       expect(result.current.tasks).toEqual([])
-      expect(window.api.tasks.getLinkedTasks).not.toHaveBeenCalled()
+      expect(commands.tasksGetLinkedTasks).not.toHaveBeenCalled()
     })
 
     it('should handle loading errors gracefully', async () => {
-      ;(window.api.tasks.getLinkedTasks as ReturnType<typeof vi.fn>).mockRejectedValue(
+      vi.mocked(commands.tasksGetLinkedTasks).mockRejectedValue(
         new Error('Failed to load linked tasks')
       )
 
@@ -90,10 +111,10 @@ describe('useTasksLinkedToNote', () => {
     })
 
     it('should reload when noteId changes', async () => {
-      const tasks1 = [createMockTask({ id: 'task-1' })]
-      const tasks2 = [createMockTask({ id: 'task-2' })]
+      const tasks1 = [taskView({ id: 'task-1' })]
+      const tasks2 = [{ ...taskView({ id: 'task-2' }), linkedNoteIds: ['note-2'] }]
 
-      ;(window.api.tasks.getLinkedTasks as ReturnType<typeof vi.fn>)
+      vi.mocked(commands.tasksGetLinkedTasks)
         .mockResolvedValueOnce(tasks1)
         .mockResolvedValueOnce(tasks2)
 
@@ -115,7 +136,7 @@ describe('useTasksLinkedToNote', () => {
         expect(result.current.tasks[0]?.id).toBe('task-2')
       })
 
-      expect(window.api.tasks.getLinkedTasks).toHaveBeenCalledWith('note-2')
+      expect(commands.tasksGetLinkedTasks).toHaveBeenCalledWith('note-2')
     })
   })
 
@@ -125,9 +146,9 @@ describe('useTasksLinkedToNote', () => {
 
   describe('refresh functionality', () => {
     it('should refresh tasks when refresh is called', async () => {
-      const tasks = [createMockTask({ id: 'task-1' })]
+      const tasks = [taskView({ id: 'task-1' })]
 
-      ;(window.api.tasks.getLinkedTasks as ReturnType<typeof vi.fn>).mockResolvedValue(tasks)
+      vi.mocked(commands.tasksGetLinkedTasks).mockResolvedValue(tasks)
 
       const { result } = renderHook(() => useTasksLinkedToNote('note-1'), { wrapper })
 
@@ -135,7 +156,7 @@ describe('useTasksLinkedToNote', () => {
         expect(result.current.isLoading).toBe(false)
       })
 
-      expect(window.api.tasks.getLinkedTasks).toHaveBeenCalledTimes(1)
+      expect(commands.tasksGetLinkedTasks).toHaveBeenCalledTimes(1)
 
       // Call refresh
       act(() => {
@@ -143,7 +164,7 @@ describe('useTasksLinkedToNote', () => {
       })
 
       await waitFor(() => {
-        expect(window.api.tasks.getLinkedTasks).toHaveBeenCalledTimes(2)
+        expect(commands.tasksGetLinkedTasks).toHaveBeenCalledTimes(2)
       })
     })
 
@@ -156,7 +177,7 @@ describe('useTasksLinkedToNote', () => {
       })
 
       // Should not have been called
-      expect(window.api.tasks.getLinkedTasks).not.toHaveBeenCalled()
+      expect(commands.tasksGetLinkedTasks).not.toHaveBeenCalled()
     })
   })
 
@@ -166,9 +187,9 @@ describe('useTasksLinkedToNote', () => {
 
   describe('event subscriptions', () => {
     it('should subscribe to task events and refresh when tasks change', async () => {
-      const tasks = [createMockTask({ id: 'task-1' })]
+      const tasks = [taskView({ id: 'task-1' })]
 
-      ;(window.api.tasks.getLinkedTasks as ReturnType<typeof vi.fn>).mockResolvedValue(tasks)
+      vi.mocked(commands.tasksGetLinkedTasks).mockResolvedValue(tasks)
 
       const { result } = renderHook(() => useTasksLinkedToNote('note-1'), { wrapper })
 
@@ -176,21 +197,26 @@ describe('useTasksLinkedToNote', () => {
         expect(result.current.isLoading).toBe(false)
       })
 
-      // Verify event subscriptions were set up
-      expect(window.api.onTaskCreated).toHaveBeenCalled()
-      expect(window.api.onTaskUpdated).toHaveBeenCalled()
-      expect(window.api.onTaskDeleted).toHaveBeenCalled()
+      expect(events.taskCreatedEvent.listen).toHaveBeenCalled()
+      expect(events.taskUpdatedEvent.listen).toHaveBeenCalled()
+      expect(events.taskDeletedEvent.listen).toHaveBeenCalled()
+      expect(result.current.tasks.map((task) => task.id)).toEqual(['task-1'])
+      vi.mocked(commands.tasksGetLinkedTasks).mockResolvedValue([])
+      const [notify] = vi.mocked(events.taskDeletedEvent.listen).mock.calls[0]
+      await act(async () =>
+        notify({ event: 'task-deleted-event', id: 1, payload: { id: 'task-1' } })
+      )
+      await waitFor(() => expect(result.current.tasks).toEqual([]))
+      expect(commands.tasksGetLinkedTasks).toHaveBeenCalledTimes(2)
     })
 
-    it('should not subscribe to events when noteId is null', async () => {
+    it('should not subscribe to events when noteId is null', () => {
       renderHook(() => useTasksLinkedToNote(null), { wrapper })
 
-      // Wait a tick
-      await new Promise((resolve) => setTimeout(resolve, 50))
-
-      // Events should not have been called for subscription (initial call may exist)
-      // The subscriptions happen inside useEffect which depends on noteId
-      expect(window.api.tasks.getLinkedTasks).not.toHaveBeenCalled()
+      expect(events.taskCreatedEvent.listen).not.toHaveBeenCalled()
+      expect(events.taskUpdatedEvent.listen).not.toHaveBeenCalled()
+      expect(events.taskDeletedEvent.listen).not.toHaveBeenCalled()
+      expect(commands.tasksGetLinkedTasks).not.toHaveBeenCalled()
     })
   })
 
@@ -200,9 +226,9 @@ describe('useTasksLinkedToNote', () => {
 
   describe('clear state', () => {
     it('should clear tasks when noteId becomes null', async () => {
-      const tasks = [createMockTask({ id: 'task-1' })]
+      const tasks = [taskView({ id: 'task-1' })]
 
-      ;(window.api.tasks.getLinkedTasks as ReturnType<typeof vi.fn>).mockResolvedValue(tasks)
+      vi.mocked(commands.tasksGetLinkedTasks).mockResolvedValue(tasks)
       const initialProps: { noteId: string | null } = { noteId: 'note-1' }
 
       const { result, rerender } = renderHook(({ noteId }) => useTasksLinkedToNote(noteId), {

@@ -14,15 +14,17 @@ use crate::api::calendar_records::{CalendarZone, CalendarZoneTransition};
 use crate::api::errors::StorageError;
 use crate::domain::calendar_items::projection::{self, ProjectionItem, RangeInput};
 use crate::domain::calendar_items::write::{self, EventPatch, NewEvent};
+use crate::domain::reminders;
 use crate::storage::Db;
 use crate::storage::migrations;
+use crate::storage::repositories::projectors::reminders::local_fire_time;
 use crate::storage::repositories::sync_items::InboundRecord;
 use crate::storage::repositories::{instants, sync_items};
 use crate::sync::apply::apply_inbound;
 
 fn fresh() -> Result<Db, StorageError> {
     let db = Db::open_in_memory()?;
-    db.call_blocking(|conn| migrations::run(conn, migrations::DATA_MIGRATIONS))?;
+    db.call_blocking(migrations::run_data)?;
     Ok(db)
 }
 
@@ -212,6 +214,7 @@ fn input(query: &Value, timezone: &str) -> RangeInput {
         start_at: query["startAt"].as_str().unwrap_or_default().to_owned(),
         end_at: query["endAt"].as_str().unwrap_or_default().to_owned(),
         include_unselected_sources: query["includeUnselectedSources"].as_bool().unwrap_or(false),
+        include_completed_tasks: query["includeCompletedTasks"].as_bool().unwrap_or(false),
         include_external: true,
         external_providers: None,
         enabled_property_names: query["enabledPropertyNames"]
@@ -227,6 +230,7 @@ fn input(query: &Value, timezone: &str) -> RangeInput {
         local_timezone: timezone.to_owned(),
         include_task_occurrences: query["includeTaskOccurrences"].as_bool().unwrap_or(false),
         now_ms: query["nowMs"].as_i64().unwrap_or(0),
+        event_zones: None,
     }
 }
 
@@ -270,6 +274,7 @@ pub fn item_json(item: &ProjectionItem) -> Value {
     if item.visual_type == "event" || item.visual_type == "external_event" {
         object.insert("color".to_owned(), json!(item.color));
         object.insert("displayColor".to_owned(), json!(item.display_color));
+        object.insert("responseStatus".to_owned(), json!(item.response_status));
     }
     if item.visual_type == "note_date" {
         object.insert("noteId".to_owned(), json!(item.note_id));
@@ -291,16 +296,24 @@ fn projection_section(section: &Value) -> Result<Value, StorageError> {
     let searches = section["searches"].as_array().cloned().unwrap_or_default();
     db.call_blocking(move |conn| {
         for row in &rows {
-            apply_inbound(
-                conn,
-                &record(
-                    row["type"].as_str().unwrap_or_default(),
-                    row["id"].as_str().unwrap_or_default(),
-                    &row["payload"],
-                    None,
-                ),
-                1_000,
-            )?;
+            let (item_type, id) = (
+                row["type"].as_str().unwrap_or_default(),
+                row["id"].as_str().unwrap_or_default(),
+            );
+            apply_inbound(conn, &record(item_type, id, &row["payload"], None), 1_000)?;
+            // The vector's rows are desktop's own `reminders` rows, so an anchored
+            // note date row's `remindAt` is the time this device derived. Sync never
+            // carries it (chapter 13 §13.7.12), so it is seeded on the device.
+            let payload = &row["payload"];
+            if item_type == reminders::ITEM_TYPE
+                && local_fire_time(
+                    payload["targetType"].as_str().unwrap_or_default(),
+                    payload["anchorId"].as_str(),
+                )
+                && let Some(at) = payload["remindAt"].as_str()
+            {
+                reminders::set_local_fire_time(conn, id, at)?;
+            }
         }
         let mut query_out = Vec::new();
         for query in &queries {
@@ -369,7 +382,8 @@ fn writes_section(section: &Value) -> Result<Value, StorageError> {
             is_all_day: create["isAllDay"].as_bool().unwrap_or(false),
             target_calendar_id: create["targetCalendarId"].as_str().map(str::to_owned),
             color: create["color"].as_str().map(str::to_owned),
-            reminders_json: None,
+            recurrence_rule: None,
+            reminders: None,
         };
         let created_id = write::create_event(conn, &draft, &device, now)?;
         let created = normalise(
@@ -405,7 +419,7 @@ fn writes_section(section: &Value) -> Result<Value, StorageError> {
                 is_all_day: input.get("isAllDay").and_then(Value::as_bool),
                 target_calendar_id: text_patch(input, "targetCalendarId"),
                 color: text_patch(input, "color"),
-                reminders_json: None,
+                ..EventPatch::default()
             };
             write::update_event(conn, &scratch_id, &patch, &device, now)?;
             updates.push(normalise(

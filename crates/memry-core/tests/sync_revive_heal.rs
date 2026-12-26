@@ -3,7 +3,7 @@
 //! (§7.15), so it holds only the new update, and every fresh device keeps it
 //! pending and shows the day empty. The author re-pushes its full state once,
 //! and a fresh device then reads the day: the old text and the new text.
-mod http_fakes;
+use crate::http_fakes;
 
 use std::sync::{Arc, Mutex};
 
@@ -36,10 +36,7 @@ impl CrdtCipher for PassThrough {
 }
 
 fn scratch(label: &str) -> Db {
-    let dir =
-        std::env::temp_dir().join(format!("memry-revive-heal-{label}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
+    let dir = crate::support::scratch_dir(&format!("revive-heal-{label}")).keep();
     open_data(&dir.join("data.db")).unwrap()
 }
 

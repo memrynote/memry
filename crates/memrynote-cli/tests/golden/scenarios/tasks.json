@@ -1,0 +1,189 @@
+{
+  "name": "tasks",
+  "registry": {
+    "vaults": [
+      {
+        "path": "{vault}",
+        "name": "Vault",
+        "noteCount": 0,
+        "taskCount": 0,
+        "lastOpened": "2026-01-02T03:04:05.678Z",
+        "isDefault": true
+      }
+    ]
+  },
+  "files": {
+    "appdata/device-id.pub": "11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=\n"
+  },
+  "steps": [
+    {
+      "argv": ["--json", "tasks", "list"]
+    },
+    {
+      "argv": [
+        "--json",
+        "tasks",
+        "create",
+        "Write report",
+        "--priority",
+        "2",
+        "--due",
+        "2026-03-01",
+        "--tag",
+        "home",
+        "--tag",
+        "work",
+        "--description",
+        "Quarterly numbers"
+      ],
+      "capture": {
+        "a": "id"
+      },
+      "sleepMs": 20
+    },
+    {
+      "argv": [
+        "--json",
+        "tasks",
+        "create",
+        "Call back",
+        "--due",
+        "2026-02-01",
+        "--due-time",
+        "09:30",
+        "--duration",
+        "30",
+        "--field",
+        "effort=3"
+      ],
+      "capture": {
+        "c": "id"
+      },
+      "sleepMs": 20
+    },
+    {
+      "argv": ["--json", "tasks", "create"]
+    },
+    {
+      "argv": ["--json", "tasks", "create", "Bad", "--duration", "0"]
+    },
+    {
+      "argv": ["--json", "tasks", "get", "{a}"]
+    },
+    {
+      "argv": ["--json", "tasks", "get", "missing"]
+    },
+    {
+      "argv": ["tasks", "get"]
+    },
+    {
+      "argv": ["--json", "tasks", "list"]
+    },
+    {
+      "argv": ["--json", "tasks", "list", "--tag", "work"]
+    },
+    {
+      "argv": ["--json", "tasks", "list", "--search", "REPORT"]
+    },
+    {
+      "argv": ["--json", "tasks", "list", "--limit", "1", "--offset", "1"]
+    },
+    {
+      "argv": ["--json", "tasks", "list", "--sort-by", "priority", "--sort-order", "desc"]
+    },
+    {
+      "argv": ["--json", "tasks", "list", "--due-before", "2026-02-15"]
+    },
+    {
+      "argv": ["--json", "tasks", "list", "--parent", "null", "--status", "inbox-todo"]
+    },
+    {
+      "argv": ["tasks", "list", "--tag", "work"]
+    },
+    {
+      "argv": [
+        "--json",
+        "tasks",
+        "update",
+        "{a}",
+        "--title",
+        "Write the report",
+        "--priority",
+        "3"
+      ],
+      "sleepMs": 20
+    },
+    {
+      "argv": ["--json", "tasks", "update", "missing", "--title", "x"]
+    },
+    {
+      "argv": ["--json", "tasks", "complete", "missing"]
+    },
+    {
+      "argv": ["--json", "tasks", "done", "missing"]
+    },
+    {
+      "argv": ["--json", "tasks", "reopen", "{c}"],
+      "sleepMs": 20
+    },
+    {
+      "argv": ["--json", "tasks", "reopen", "missing"]
+    },
+    {
+      "argv": ["--json", "tasks", "duplicate", "missing"]
+    },
+    {
+      "argv": ["--json", "tasks", "tags"]
+    },
+    {
+      "argv": ["tasks", "tags"]
+    },
+    {
+      "argv": ["--json", "tasks", "get-linked-tasks", "nothing"]
+    },
+    {
+      "argv": ["tasks", "get-linked-tasks"]
+    },
+    {
+      "argv": ["--json", "tasks", "get-subtasks", "{a}"]
+    },
+    {
+      "argv": ["tasks", "get-subtasks"]
+    },
+    {
+      "argv": ["--json", "tasks", "convert-to-subtask"]
+    },
+    {
+      "argv": ["--json", "tasks", "convert-to-subtask", "{c}", "{a}"],
+      "sleepMs": 20
+    },
+    {
+      "argv": ["--json", "tasks", "convert-to-task", "{c}"],
+      "sleepMs": 20
+    },
+    {
+      "argv": ["--json", "tasks", "convert-to-task", "missing"]
+    },
+    {
+      "argv": ["--json", "tasks", "delete", "{a}"]
+    },
+    {
+      "argv": ["--json", "tasks", "delete"]
+    },
+    {
+      "argv": ["--json", "tasks", "delete", "{c}", "--yes"]
+    },
+    {
+      "argv": ["--json", "tasks", "delete", "{a}", "--yes", "--keep-subtasks"]
+    },
+    {
+      "argv": ["--json", "tasks", "list", "--completed", "--archived"]
+    },
+    {
+      "argv": ["tasks"]
+    },
+    {
+      "argv": ["tasks", "nope"]
+    }
+  ]
+}

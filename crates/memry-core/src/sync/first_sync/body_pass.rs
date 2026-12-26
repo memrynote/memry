@@ -12,7 +12,6 @@
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
 
 use tokio::task::JoinSet;
 use tokio::time::Instant;
@@ -20,12 +19,15 @@ use tokio::time::Instant;
 use crate::api::errors::StorageError;
 use crate::protocol::http::HttpClient;
 use crate::seams::diagnostics::CoreDiagnostic;
-use crate::storage::nested_tx;
+use crate::storage::{Db, nested_tx};
 use crate::sync::body_debt;
-use crate::sync::body_pull::{BodyPull, BodyPullError, BodyPullReport, PROBE_CHUNK, Probed};
+use crate::sync::body_pull::{
+    BodyPull, BodyPullError, BodyPullReport, MAX_RATE_LIMIT_PAUSES, PROBE_CHUNK, Probed,
+    RateLimitPauses, ceil_ms,
+};
 use crate::sync::diagnostics::RunDiagnostics;
 use crate::sync::first_sync_store::{
-    owe_out_of_window, read_meta, recent_document_ids, write_meta,
+    owe_live_documents, read_meta, recent_document_ids, write_meta,
 };
 use crate::sync::note_body_feed;
 
@@ -48,15 +50,6 @@ pub const BODY_CONCURRENCY_ELEVATED: usize = 4;
 /// so a second one would only buy 429s.
 pub const BODY_CONCURRENCY_STEADY: usize = 1;
 
-/// The longest `Retry-After` the bodies pass waits out itself. `crdt_pull` is a
-/// sixty-second fixed window, so anything longer is not this limiter and is
-/// returned to the caller instead of sat through.
-pub const MAX_RATE_LIMIT_PAUSE_S: u64 = 60;
-
-/// How many 429 pauses one bodies pass takes before it gives up and returns
-/// the error. The run is resumable, so giving up loses no work; the bound only
-/// stops a server that keeps refusing from holding the pass open forever.
-pub const MAX_RATE_LIMIT_PAUSES: u32 = 8;
 impl FirstSync {
     /// Bodies from packs, once (`pack_bootstrap/bodies.rs`). Answers whether
     /// the phase settled or owed every live document, which makes the debts
@@ -106,7 +99,9 @@ impl FirstSync {
             completed: 0,
             total: Some(live),
         });
+        self.progress.packs(None);
         report.body_packs = packs.run_bodies(now_ms() / 1_000).await?;
+        self.progress.packs(Some(&report.body_packs));
         if !report.body_packs.ran {
             // The phase writes `1` in the transaction that settles; `0` sends
             // a resumed run straight to the item-granular bodies.
@@ -126,8 +121,8 @@ impl FirstSync {
     ///
     /// After the body pack phase every live document is settled or owed, so
     /// the window is the owed documents in it, and each one that reaches its
-    /// head is settled. Otherwise the window is pulled and everything outside
-    /// it is owed. Either way a window document that stops short of its head
+    /// head is settled. Otherwise every live document is owed and the window
+    /// is pulled. Either way a window document that stops short of its head
     /// is owed ([`settle_or_owe`]).
     pub(super) async fn bodies_pass(
         &self,
@@ -135,16 +130,19 @@ impl FirstSync {
         body_packs_used: bool,
         report: &mut FirstSyncReport,
     ) -> Result<(), FirstSyncError> {
+        let limit = self.limits.recent_body_limit;
+        // The window's reads, as the probe's, go to the pool: the write-back
+        // a pack phase starts keeps the writer busy (#5350).
         let window = self
             .db
-            .call(move |conn| recent_document_ids(conn, window_start))
+            .read(move |conn| recent_document_ids(conn, window_start, limit))
             .await?;
         // §7.15: a tombstoned document is excluded by the query above. The
         // server still answers with the surviving log, and applying it would
         // resurrect a body the record feed says is deleted.
         let window = if body_packs_used {
             self.db
-                .call(move |conn| {
+                .read(move |conn| {
                     let mut owed = Vec::new();
                     for doc_id in window {
                         if body_debt::is_owed(conn, &doc_id)? {
@@ -155,11 +153,10 @@ impl FirstSync {
                 })
                 .await?
         } else {
-            // Owed before the pull; every later pass's body step sweeps the rest.
-            let pulled = window.clone();
-            (self.db)
-                .call(move |conn| owe_out_of_window(conn, &pulled))
-                .await?;
+            // Every live document is owed before any pull, the window included
+            // (a merged pull settles it), and so is a record an older build's
+            // interrupted run applied without a debt.
+            self.db.call(|conn| owe_live_documents(conn)).await?;
             window
         };
 
@@ -171,17 +168,13 @@ impl FirstSync {
             Some(bootstrap) => bootstrap.renew_if_due(now_ms() / 1_000).await,
             None => false,
         };
-        // Every live document not owed and not in this window is done: a
-        // window document is owed after packs and not owed without them.
-        let (live, owed) = read_body_counts(&self.db).await?;
-        let pending = if body_packs_used {
-            0
-        } else {
-            window.len() as u64
-        };
-        let done = live.saturating_sub(owed).saturating_sub(pending);
+        // Every live document not owed is done: the window's documents are
+        // owed by now, after packs or by the sweep above.
+        let (live, owed) = super::progress::read_body_counts_pooled(&self.db).await?;
+        let done = live.saturating_sub(owed);
         let pulled = pull_parallel(
             &self.bodies,
+            &self.db,
             window.clone(),
             elevated,
             (done, live),
@@ -230,6 +223,7 @@ fn settle_or_owe(
 /// count, so the bar reads documents of the vault.
 async fn pull_parallel(
     bodies: &Arc<BodyPull>,
+    db: &Db,
     window: Vec<String>,
     elevated: bool,
     (done, live): (u64, u64),
@@ -237,9 +231,16 @@ async fn pull_parallel(
     diagnostics: &Arc<RunDiagnostics>,
 ) -> Result<BodyPullReport, BodyPullError> {
     let mut report = BodyPullReport::default();
+    // One budget for the whole pass (#5423): the probes and the document
+    // pulls wait out the same 429s in a row, never a budget per chunk.
+    let mut pauses = RateLimitPauses::new(MAX_RATE_LIMIT_PAUSES);
     let mut probed = HashMap::new();
     for chunk in window.chunks(PROBE_CHUNK) {
-        probed.extend(bodies.probe(chunk, &mut report.requests).await?);
+        probed.extend(
+            bodies
+                .probe(chunk, &mut report.requests, &mut pauses)
+                .await?,
+        );
     }
     let (current, pending): (Vec<String>, Vec<String>) = window
         .into_iter()
@@ -266,12 +267,17 @@ async fn pull_parallel(
         total,
         completed,
         probed,
+        pauses,
         Arc::clone(progress),
         Arc::clone(bodies.http()),
     ));
     let mut running = JoinSet::new();
     for _ in 0..workers {
-        running.spawn(body_worker(Arc::clone(bodies), Arc::clone(&queue)));
+        running.spawn(body_worker(
+            Arc::clone(bodies),
+            db.clone(),
+            Arc::clone(&queue),
+        ));
     }
     while let Some(joined) = running.join_next().await {
         match joined {
@@ -306,7 +312,7 @@ struct QueueState {
     pending: VecDeque<String>,
     completed: u64,
     paused_until: Option<Instant>,
-    pauses: u32,
+    pauses: RateLimitPauses,
 }
 
 impl BodyQueue {
@@ -317,6 +323,7 @@ impl BodyQueue {
         total: u64,
         completed: u64,
         probed: HashMap<String, Probed>,
+        pauses: RateLimitPauses,
         progress: Arc<dyn ProgressSink>,
         http: Arc<HttpClient>,
     ) -> Self {
@@ -332,7 +339,7 @@ impl BodyQueue {
                 pending: pending.into(),
                 completed,
                 paused_until: None,
-                pauses: 0,
+                pauses,
             }),
             total,
             probed: Mutex::new(probed),
@@ -356,12 +363,20 @@ impl BodyQueue {
             .remove(doc_id)
     }
 
-    /// The next document, after any pause another worker's 429 set.
+    /// The next document, after any pause a 429 set. The wait sleeps on the
+    /// client's sleeper, which a paused driver cuts; a cut wait is not slept
+    /// again for the same pause, and the next request answers the driver's
+    /// pause. [`Self::rate_limited`] reported it to the client's observer.
     async fn next(&self) -> Option<String> {
+        let mut waited = None;
         loop {
             let until = self.lock().paused_until;
             match until {
-                Some(until) if until > Instant::now() => tokio::time::sleep_until(until).await,
+                Some(until) if until > Instant::now() && waited != Some(until) => {
+                    waited = Some(until);
+                    let wait = until.saturating_duration_since(Instant::now());
+                    self.http.sleep_ms(ceil_ms(wait)).await;
+                }
                 _ => return self.lock().pending.pop_front(),
             }
         }
@@ -369,8 +384,13 @@ impl BodyQueue {
 
     /// Counted and reported under the lock, so two workers finishing together
     /// can never report their counts out of order and move the bar backwards.
-    fn finished(&self) {
+    /// `answered`: the pull sent a request the server answered, so the 429s
+    /// in a row start again.
+    fn finished(&self, answered: bool) {
         let mut state = self.lock();
+        if answered {
+            state.pauses.answered();
+        }
         state.completed += 1;
         self.progress.progress(FirstSyncProgress {
             phase: FirstSyncPhase::Bodies,
@@ -380,15 +400,18 @@ impl BodyQueue {
     }
 
     /// Puts a rate-limited document back at the front and pauses every worker
-    /// until the window turns. `false` once the pass has paused too often.
-    fn rate_limited(&self, doc_id: String, retry_after_s: u64) -> bool {
-        let mut state = self.lock();
-        state.pauses += 1;
-        if state.pauses > MAX_RATE_LIMIT_PAUSES {
+    /// until the window turns. `false` for any other error, and once the pass
+    /// has waited out [`MAX_RATE_LIMIT_PAUSES`] 429s in a row.
+    fn rate_limited(&self, doc_id: String, error: &BodyPullError) -> bool {
+        let BodyPullError::Api { source } = error else {
             return false;
-        }
+        };
+        let mut state = self.lock();
+        let Some(wait) = state.pauses.take(source) else {
+            return false;
+        };
         let now = Instant::now();
-        let until = now + Duration::from_secs(retry_after_s);
+        let until = now + wait;
         let held_until = state.paused_until.filter(|held| *held > now);
         let paused_until = held_until.map_or(until, |held| held.max(until));
         state.paused_until = Some(paused_until);
@@ -411,33 +434,36 @@ impl BodyQueue {
 /// every stream waits out the `Retry-After`.
 async fn body_worker(
     bodies: Arc<BodyPull>,
+    db: Db,
     queue: Arc<BodyQueue>,
 ) -> Result<BodyPullReport, BodyPullError> {
     let mut report = BodyPullReport::default();
     while let Some(doc_id) = queue.next().await {
         match bodies.pull_with(&doc_id, queue.take_probed(&doc_id)).await {
             Ok(part) => {
+                // The bodies pass owed this document before the pull; only a
+                // merged pull settles it (`body_debt`'s invariant).
+                let outcome = part.clone();
+                let settled = doc_id.clone();
+                db.call(move |conn| body_debt::after_pull(conn, &settled, &outcome))
+                    .await?;
+                // A settle that stored nothing has no tell of its own (#5570):
+                // the pull tells only a document whose log grew, and a write-back
+                // that kept the file while the body was owed waits for a tell.
+                // An empty server body is that case on every first install.
+                if part.merged() && part.baselines + part.updates == 0 {
+                    bodies.tell_observers_of(vec![doc_id]).await;
+                }
+                let answered = part.requests > 0;
                 report.absorb(part);
-                queue.finished();
+                queue.finished(answered);
             }
             Err(error) => {
-                let Some(wait_s) = rate_limit_pause(&error) else {
-                    return Err(error);
-                };
-                if !queue.rate_limited(doc_id, wait_s) {
+                if !queue.rate_limited(doc_id, &error) {
                     return Err(error);
                 }
             }
         }
     }
     Ok(report)
-}
-
-/// The pause a 429 asks for, when it is one the pass may wait out itself.
-fn rate_limit_pause(error: &BodyPullError) -> Option<u64> {
-    let BodyPullError::Api { source } = error else {
-        return None;
-    };
-    let wait_s = source.rate_limit_wait_s()?;
-    (wait_s <= MAX_RATE_LIMIT_PAUSE_S).then_some(wait_s)
 }

@@ -33,9 +33,29 @@ describe('DiagnosticLogBatchSchema', () => {
       }).success
     ).toBe(false)
   })
-  it('rejects an info level (warn/error only)', () => {
+  it('accepts info, warn, and error levels', () => {
+    for (const level of ['info', 'warn', 'error'] as const) {
+      expect(
+        DiagnosticLogBatchSchema.safeParse({ ...batchBase, lines: [{ ...line, level }] }).success
+      ).toBe(true)
+    }
+  })
+  it('rejects a debug level', () => {
     expect(
-      DiagnosticLogBatchSchema.safeParse({ ...batchBase, lines: [{ ...line, level: 'info' }] })
+      DiagnosticLogBatchSchema.safeParse({ ...batchBase, lines: [{ ...line, level: 'debug' }] })
+        .success
+    ).toBe(false)
+  })
+  it('accepts main, worker, and renderer origins', () => {
+    for (const origin of ['main', 'worker', 'renderer'] as const) {
+      expect(
+        DiagnosticLogBatchSchema.safeParse({ ...batchBase, lines: [{ ...line, origin }] }).success
+      ).toBe(true)
+    }
+  })
+  it('rejects an unknown origin', () => {
+    expect(
+      DiagnosticLogBatchSchema.safeParse({ ...batchBase, lines: [{ ...line, origin: 'preload' }] })
         .success
     ).toBe(false)
   })
@@ -44,6 +64,26 @@ describe('DiagnosticLogBatchSchema', () => {
       DiagnosticLogBatchSchema.safeParse({
         ...batchBase,
         lines: [{ ...line, message: 'a'.repeat(2001) }]
+      }).success
+    ).toBe(false)
+  })
+  it('accepts optional runtime on log batches', () => {
+    expect(
+      DiagnosticLogBatchSchema.safeParse({ ...batchBase, runtime: 'tauri', lines: [line] }).success
+    ).toBe(true)
+  })
+  it('rejects UUID-shaped values in SafeToken fields', () => {
+    const uuid = '550e8400-e29b-41d4-a716-446655440000'
+    expect(
+      DiagnosticLogBatchSchema.safeParse({
+        ...batchBase,
+        lines: [{ ...line, scope: uuid }]
+      }).success
+    ).toBe(false)
+    expect(
+      DiagnosticLogBatchSchema.safeParse({
+        ...batchBase,
+        lines: [{ ...line, errorCode: `err_${uuid}` }]
       }).success
     ).toBe(false)
   })

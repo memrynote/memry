@@ -1,0 +1,598 @@
+{
+  "multipart": [
+    {
+      "input": "<html><body><p>plain</p></body></html>",
+      "output": {
+        "html": "<html><body><p>plain</p></body></html>",
+        "inkml": ""
+      }
+    },
+    {
+      "input": "--b1\r\nContent-Type: text/html\r\n\r\n<html><body><p>Hi</p></body></html>\r\n--b1\r\nContent-Type: application/inkml+xml\r\n\r\n<inkml:ink></inkml:ink>\r\n--b1--",
+      "output": {
+        "html": "<html><body><p>Hi</p></body></html>",
+        "inkml": "<inkml:ink></inkml:ink>"
+      }
+    },
+    {
+      "input": "--b2\nContent-Type: text/html; charset=utf-8\n\n<p>only html</p>\n--b2--\n",
+      "output": {
+        "html": "<p>only html</p>",
+        "inkml": ""
+      }
+    },
+    {
+      "input": "--b3\nContent-Type: image/png\n\nxxx\n--b3--",
+      "output": {
+        "html": "--b3\nContent-Type: image/png\n\nxxx\n--b3--",
+        "inkml": ""
+      }
+    },
+    {
+      "input": "--b4\nContent-Type: application/inkml+xml\n\n<ink/>\n--b4--",
+      "output": {
+        "html": "",
+        "inkml": "<ink/>"
+      }
+    },
+    {
+      "input": "--b5\nX-Other: 1\ncontent-type: TEXT/HTML\n\n<p>a</p>\n\n<p>b</p>\n--b5\n--b5--",
+      "output": {
+        "html": "<p>a</p>\n\n<p>b</p>",
+        "inkml": ""
+      }
+    },
+    {
+      "input": "--b6\nContent-Type: text/html\n<p>no blank line</p>\n--b6--",
+      "output": {
+        "html": "--b6\nContent-Type: text/html\n<p>no blank line</p>\n--b6--",
+        "inkml": ""
+      }
+    },
+    {
+      "input": "--b7\nContent-Type: text/html\n\n<p>first</p>\n--b7\nContent-Type: text/html\n\n<p>second</p>\n--b7--",
+      "output": {
+        "html": "<p>second</p>",
+        "inkml": ""
+      }
+    },
+    {
+      "input": "--\nContent-Type: text/html\n\n<p>bare</p>",
+      "output": {
+        "html": "<p>bare</p>",
+        "inkml": ""
+      }
+    },
+    {
+      "input": "  --b8\nContent-Type: text/html\n\n<p>indented</p>",
+      "output": {
+        "html": "<p>indented</p>",
+        "inkml": ""
+      }
+    },
+    {
+      "input": "",
+      "output": {
+        "html": "",
+        "inkml": ""
+      }
+    },
+    {
+      "input": "--b9",
+      "output": {
+        "html": "--b9",
+        "inkml": ""
+      }
+    },
+    {
+      "input": "--b10\r\nContent-Type:text/html\r\n\r\n<p>x</p>--b10--",
+      "output": {
+        "html": "<p>x</p>",
+        "inkml": ""
+      }
+    }
+  ],
+  "prepare": [
+    {
+      "input": "<object data-attachment=\"a.pdf\" data=\"x\"/><p>after</p>",
+      "output": "<object data-attachment=\"a.pdf\" data=\"x\"></object><p>after</p>"
+    },
+    {
+      "input": "<IFRAME src=\"v\"/><p>after</p>",
+      "output": "<IFRAME src=\"v\"></IFRAME><p>after</p>"
+    },
+    {
+      "input": "<object a=\"1\" b=2 />",
+      "output": "<object a=\"1\" b=2 ></object>"
+    },
+    {
+      "input": "<object data=\"<x\"/>",
+      "output": "<object data=\"<x\"/>"
+    },
+    {
+      "input": "<p></p><p> </p><p>&nbsp;</p><p><br/></p><p><br></p><p>keep</p>",
+      "output": "<p>keep</p>"
+    },
+    {
+      "input": "<p data-tag=\"to-do\"></p><p style=\"x\"> &nbsp; <BR /> </p>",
+      "output": "<p data-tag=\"to-do\"></p>"
+    },
+    {
+      "input": "<P></P><pre></p><param x></p>",
+      "output": ""
+    },
+    {
+      "input": "<p>\n  \n</p>",
+      "output": ""
+    },
+    {
+      "input": "<div>\n  \n\t\n</div>",
+      "output": "<div>\n\t\n</div>"
+    },
+    {
+      "input": "<p>a</p>\n \t \n<p>b</p>",
+      "output": "<p>a</p>\n<p>b</p>"
+    },
+    {
+      "input": "<p> </p><p>﻿</p><p> </p>",
+      "output": ""
+    },
+    {
+      "input": "<p data-tagx=\"1\"></p><p xdata-tag=\"1\"></p><p data-tag =\"1\"></p><p class=\"a-data-tag=\">  </p>",
+      "output": "<p class=\"a-data-tag=\">  </p>"
+    }
+  ],
+  "extractImages": [
+    {
+      "input": "<img src=\"data:image/png;base64,AAAA\" alt=\"x\">",
+      "output": {
+        "html": "<img src=\"onenote-img-0\" alt=\"x\">",
+        "images": [
+          {
+            "placeholder": "onenote-img-0",
+            "base64": "AAAA",
+            "mime": "image/png"
+          }
+        ]
+      }
+    },
+    {
+      "input": "<img alt=\"y\" src='data:image/JPEG;base64, BBBB ' width=\"5\"><img src=\"data:image/svg+xml;base64,CC\">",
+      "output": {
+        "html": "<img alt=\"y\" src=\"onenote-img-0\" width=\"5\"><img src=\"onenote-img-1\">",
+        "images": [
+          {
+            "placeholder": "onenote-img-0",
+            "base64": "BBBB",
+            "mime": "image/jpeg"
+          },
+          {
+            "placeholder": "onenote-img-1",
+            "base64": "CC",
+            "mime": "image/svg+xml"
+          }
+        ]
+      }
+    },
+    {
+      "input": "<IMG SRC=\"data:image/x-emf;base64,DD\"/>",
+      "output": {
+        "html": "<img src=\"onenote-img-0\"/>",
+        "images": [
+          {
+            "placeholder": "onenote-img-0",
+            "base64": "DD",
+            "mime": "image/x-emf"
+          }
+        ]
+      }
+    },
+    {
+      "input": "<img src=\"https://example.com/a.png\"><img src=\"data:text/plain;base64,EE\">",
+      "output": {
+        "html": "<img src=\"https://example.com/a.png\"><img src=\"data:text/plain;base64,EE\">",
+        "images": []
+      }
+    },
+    {
+      "input": "<img data-src=\"data:image/png;base64,FF\">",
+      "output": {
+        "html": "<img data-src=\"onenote-img-0\">",
+        "images": [
+          {
+            "placeholder": "onenote-img-0",
+            "base64": "FF",
+            "mime": "image/png"
+          }
+        ]
+      }
+    },
+    {
+      "input": "<img src=\"data:image/png;base64,\">",
+      "output": {
+        "html": "<img src=\"data:image/png;base64,\">",
+        "images": []
+      }
+    },
+    {
+      "input": "<img src=\"data:image/png;base64,GG'>\"><p>x</p>",
+      "output": {
+        "html": "<img src=\"data:image/png;base64,GG'>\"><p>x</p>",
+        "images": []
+      }
+    },
+    {
+      "input": "<imgx src=\"data:image/png;base64,HH\">",
+      "output": {
+        "html": "<imgx src=\"data:image/png;base64,HH\">",
+        "images": []
+      }
+    }
+  ],
+  "extensionForMime": [
+    {
+      "input": "image/png",
+      "output": "png"
+    },
+    {
+      "input": "image/jpeg",
+      "output": "jpg"
+    },
+    {
+      "input": "image/JPEG",
+      "output": "jpg"
+    },
+    {
+      "input": "image/svg+xml",
+      "output": "svg"
+    },
+    {
+      "input": "image/x-emf",
+      "output": "emf"
+    },
+    {
+      "input": "image/x-wmf",
+      "output": "wmf"
+    },
+    {
+      "input": "image/tiff",
+      "output": "tiff"
+    },
+    {
+      "input": "image",
+      "output": "png"
+    },
+    {
+      "input": "image/",
+      "output": ""
+    },
+    {
+      "input": "",
+      "output": "png"
+    },
+    {
+      "input": "application/x-x-thing",
+      "output": "x-thing"
+    },
+    {
+      "input": "a/b/c",
+      "output": "b"
+    }
+  ],
+  "mapTree": [
+    {
+      "name": "flat",
+      "notebooks": [
+        {
+          "id": "nb1",
+          "displayName": "Work"
+        },
+        {
+          "id": "nb2",
+          "displayName": "  ../Secret:Plans?  "
+        },
+        {
+          "id": "nb3",
+          "displayName": "..."
+        }
+      ],
+      "sections": [
+        {
+          "id": "s1",
+          "displayName": "Meetings",
+          "notebookId": "nb1"
+        },
+        {
+          "id": "s2",
+          "displayName": "Ideas",
+          "notebookId": "nb2",
+          "groupPath": [
+            "Group A",
+            "Sub/Group"
+          ]
+        },
+        {
+          "id": "s3",
+          "displayName": "Empty",
+          "notebookId": "nb1"
+        },
+        {
+          "id": "s4",
+          "displayName": "Orphan",
+          "notebookId": "missing"
+        }
+      ],
+      "pages": [
+        {
+          "id": "p1",
+          "title": "Kickoff",
+          "sectionId": "s1",
+          "createdDateTime": "2026-01-01T10:00:00Z",
+          "lastModifiedDateTime": "2026-01-02T10:00:00Z"
+        },
+        {
+          "id": "p2",
+          "title": "   ",
+          "sectionId": "s1"
+        },
+        {
+          "id": "p3",
+          "title": "Idea",
+          "sectionId": "s2",
+          "createdDateTime": ""
+        },
+        {
+          "id": "p4",
+          "title": "Lost",
+          "sectionId": "s4"
+        },
+        {
+          "id": "p5",
+          "title": "Nowhere",
+          "sectionId": "none"
+        }
+      ],
+      "output": [
+        {
+          "pageId": "p1",
+          "title": "Kickoff",
+          "folder": "OneNote/Work/Meetings",
+          "created": "2026-01-01T10:00:00Z",
+          "modified": "2026-01-02T10:00:00Z"
+        },
+        {
+          "pageId": "p2",
+          "title": "Untitled",
+          "folder": "OneNote/Work/Meetings"
+        },
+        {
+          "pageId": "p3",
+          "title": "Idea",
+          "folder": "OneNote/SecretPlans/Group A/SubGroup/Ideas"
+        }
+      ]
+    },
+    {
+      "name": "subpages",
+      "notebooks": [
+        {
+          "id": "nb",
+          "displayName": "NB"
+        }
+      ],
+      "sections": [
+        {
+          "id": "s",
+          "displayName": "Sec",
+          "notebookId": "nb"
+        }
+      ],
+      "pages": [
+        {
+          "id": "a",
+          "title": "Parent",
+          "sectionId": "s",
+          "level": 0
+        },
+        {
+          "id": "b",
+          "title": "Child",
+          "sectionId": "s",
+          "level": 1
+        },
+        {
+          "id": "c",
+          "title": "Grand child",
+          "sectionId": "s",
+          "level": 2
+        },
+        {
+          "id": "d",
+          "title": "Child 2",
+          "sectionId": "s",
+          "level": 1
+        },
+        {
+          "id": "e",
+          "title": "Top",
+          "sectionId": "s"
+        },
+        {
+          "id": "f",
+          "title": "Deep jump",
+          "sectionId": "s",
+          "level": 2
+        },
+        {
+          "id": "g",
+          "title": "a/b",
+          "sectionId": "s",
+          "level": 0
+        },
+        {
+          "id": "h",
+          "title": ".hidden",
+          "sectionId": "s",
+          "level": 1
+        },
+        {
+          "id": "i",
+          "title": "Last",
+          "sectionId": "s",
+          "level": 1
+        }
+      ],
+      "output": [
+        {
+          "pageId": "a",
+          "title": "Parent",
+          "folder": "OneNote/NB/Sec/Parent"
+        },
+        {
+          "pageId": "b",
+          "title": "Child",
+          "folder": "OneNote/NB/Sec/Parent/Child"
+        },
+        {
+          "pageId": "c",
+          "title": "Grand child",
+          "folder": "OneNote/NB/Sec/Parent/Child"
+        },
+        {
+          "pageId": "d",
+          "title": "Child 2",
+          "folder": "OneNote/NB/Sec/Parent"
+        },
+        {
+          "pageId": "e",
+          "title": "Top",
+          "folder": "OneNote/NB/Sec/Top"
+        },
+        {
+          "pageId": "f",
+          "title": "Deep jump",
+          "folder": "OneNote/NB/Sec/Top"
+        },
+        {
+          "pageId": "g",
+          "title": "a/b",
+          "folder": "OneNote/NB/Sec/ab"
+        },
+        {
+          "pageId": "h",
+          "title": ".hidden",
+          "folder": "OneNote/NB/Sec/ab"
+        },
+        {
+          "pageId": "i",
+          "title": "Last",
+          "folder": "OneNote/NB/Sec/ab"
+        }
+      ]
+    },
+    {
+      "name": "interleaved",
+      "notebooks": [
+        {
+          "id": "n1",
+          "displayName": "One"
+        },
+        {
+          "id": "n1",
+          "displayName": "Dup"
+        }
+      ],
+      "sections": [
+        {
+          "id": "x",
+          "displayName": "X",
+          "notebookId": "n1",
+          "groupPath": [
+            "",
+            "  ",
+            ".."
+          ]
+        },
+        {
+          "id": "y",
+          "displayName": "Y\tZ",
+          "notebookId": "n1"
+        },
+        {
+          "id": "x",
+          "displayName": "X again",
+          "notebookId": "n1"
+        }
+      ],
+      "pages": [
+        {
+          "id": "1",
+          "title": "x1",
+          "sectionId": "x",
+          "level": 1
+        },
+        {
+          "id": "2",
+          "title": "y1",
+          "sectionId": "y"
+        },
+        {
+          "id": "3",
+          "title": "x2",
+          "sectionId": "x",
+          "level": 2
+        },
+        {
+          "id": "4",
+          "title": "x3",
+          "sectionId": "x",
+          "level": 0
+        }
+      ],
+      "output": [
+        {
+          "pageId": "1",
+          "title": "x1",
+          "folder": "OneNote/Dup/Untitled/Untitled/Untitled/X/x1"
+        },
+        {
+          "pageId": "3",
+          "title": "x2",
+          "folder": "OneNote/Dup/Untitled/Untitled/Untitled/X/x1"
+        },
+        {
+          "pageId": "4",
+          "title": "x3",
+          "folder": "OneNote/Dup/Untitled/Untitled/Untitled/X"
+        },
+        {
+          "pageId": "2",
+          "title": "y1",
+          "folder": "OneNote/Dup/Y Z"
+        },
+        {
+          "pageId": "1",
+          "title": "x1",
+          "folder": "OneNote/Dup/X again/x1"
+        },
+        {
+          "pageId": "3",
+          "title": "x2",
+          "folder": "OneNote/Dup/X again/x1"
+        },
+        {
+          "pageId": "4",
+          "title": "x3",
+          "folder": "OneNote/Dup/X again"
+        }
+      ]
+    },
+    {
+      "name": "empty",
+      "notebooks": [],
+      "sections": [],
+      "pages": [],
+      "output": []
+    }
+  ]
+}

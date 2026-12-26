@@ -2,6 +2,7 @@ import { memo, useEffect, useRef, useState, type RefObject } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { useT } from '@memry/i18n/renderer'
 import { useFileActionLabels } from '@/hooks/use-file-action-labels'
+import { useNoteFileActions } from '@/hooks/use-note-file-actions'
 import { cn } from '@/lib/utils'
 import { formatBytes } from '@/lib/format'
 import { Button } from '@/components/ui/button'
@@ -9,6 +10,8 @@ import { FindBar } from '@/components/find-bar/find-bar'
 import { useLargeFileSession } from '@/hooks/use-large-file-session'
 import { useLargeFileSearch, type LargeFileSearch } from '@/hooks/use-large-file-search'
 import { LargeFileNotice, largeFileReasonArgs } from './large-file-notice'
+import { ScaledLines } from './large-file-scaled-lines'
+import { LARGE_FILE_SCALED_LINES } from './large-file-scroll'
 import type { NoteLargeFileReason } from '@memry/contracts/notes-api'
 
 /**
@@ -86,16 +89,22 @@ export const LargeFileViewer = memo(function LargeFileViewer({
 }: LargeFileViewerProps) {
   const { t } = useT('notes')
   const fileActions = useFileActionLabels()
+  // The file actions with their failure toasts; a large file holds no lock of its own here.
+  const fileOps = useNoteFileActions({ noteId, hasOwnLock: false })
   const { state, sessionId, getLine, isTruncated, ensureRange } = useLargeFileSession(noteId)
   const scrollRef = useRef<HTMLDivElement>(null)
   const search = useLargeFileSearch(sessionId)
 
   const lineCount = state.status === 'ready' ? state.lineCount : 0
+  // Past the cap, a slot per line is more than the WebView can lay out and
+  // TanStack's per-row array more than it can hold (#4048): ScaledLines takes
+  // over, and the virtualizer is left with nothing to count.
+  const scaled = lineCount > LARGE_FILE_SCALED_LINES
   // TanStack Virtual's `useVirtualizer()` returns unstable function refs, a
   // known library limitation the React Compiler can't memoize around.
   // oxlint-disable-next-line react/incompatible-library
   const virtualizer = useVirtualizer({
-    count: lineCount,
+    count: scaled ? 0 : lineCount,
     getScrollElement: () => scrollRef.current,
     estimateSize: () => LARGE_FILE_LINE_HEIGHT,
     overscan: OVERSCAN_ROWS
@@ -106,8 +115,8 @@ export const LargeFileViewer = memo(function LargeFileViewer({
   const lastRow = rows[rows.length - 1]?.index ?? 0
 
   useEffect(() => {
-    if (lineCount > 0) ensureRange(firstRow, lastRow)
-  }, [ensureRange, firstRow, lastRow, lineCount])
+    if (lineCount > 0 && !scaled) ensureRange(firstRow, lastRow)
+  }, [ensureRange, firstRow, lastRow, lineCount, scaled])
 
   const isReady = state.status === 'ready'
   const showRows = isReady && lineCount > 0
@@ -174,13 +183,44 @@ export const LargeFileViewer = memo(function LargeFileViewer({
   }, [openFindRef, canFind, openFind])
 
   const currentHit = search.currentHit
+  // Where the hit's row sits and how tall it is, once drawn. Rows between the viewport and the
+  // hit are still on the estimate when the jump lands, and each one that is then measured and
+  // wraps taller pushes the hit down: centering it again as they settle keeps Next on the hit
+  // rather than short of it. Rows are measured by a ResizeObserver, after TanStack's own
+  // reconcile has already found the first landing stable.
+  const hitRow = currentHit ? rows.find((row) => row.index === currentHit.line) : undefined
+  const hitStart = hitRow?.start
+  const hitSize = hitRow?.size
+  // The hit being kept centered, until the user moves the viewport themselves.
+  const followedHitRef = useRef<{ hit: typeof currentHit; moved: boolean } | null>(null)
   useEffect(() => {
-    if (!currentHit) return
+    const element = scrollRef.current
+    if (!element) return undefined
+    const markMoved = (): void => {
+      if (followedHitRef.current) followedHitRef.current.moved = true
+    }
+    const events = ['wheel', 'touchstart', 'pointerdown', 'keydown'] as const
+    for (const name of events) element.addEventListener(name, markMoved, { passive: true })
+    return () => {
+      for (const name of events) element.removeEventListener(name, markMoved)
+    }
+  }, [showRows, scaled])
+  useEffect(() => {
+    if (!currentHit || scaled) return
+    if (followedHitRef.current?.hit !== currentHit) {
+      followedHitRef.current = { hit: currentHit, moved: false }
+    } else if (followedHitRef.current.moved || hitStart === undefined) {
+      // A hit whose row left the window was scrolled away from (a scrollbar drag raises none of
+      // the events above), not still being settled: centering it again would snap the view back,
+      // also when the drag carries on back over the row.
+      if (hitStart === undefined) followedHitRef.current.moved = true
+      return
+    }
     virtualizer.scrollToIndex(currentHit.line, { align: 'center' })
-    // The virtualizer identity changes every render; the hit is what moves the
-    // viewport.
+    // The virtualizer identity changes every render; the hit, and where its row
+    // lands as the rows around it are measured, are what move the viewport.
     // oxlint-disable-next-line react/exhaustive-deps
-  }, [currentHit])
+  }, [currentHit, hitStart, hitSize])
 
   if (state.status === 'too-large') {
     return (
@@ -195,18 +235,10 @@ export const LargeFileViewer = memo(function LargeFileViewer({
           maxBytes={state.maxBytes}
           actions={
             <>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => void window.api.notes.openExternal(noteId)}
-              >
+              <Button variant="outline" size="sm" onClick={() => void fileOps.openExternal()}>
                 {fileActions.openInDefaultApp}
               </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => void window.api.notes.revealInFinder(noteId)}
-              >
+              <Button variant="ghost" size="sm" onClick={() => void fileOps.revealInFinder()}>
                 {fileActions.revealInFolder}
               </Button>
             </>
@@ -217,9 +249,13 @@ export const LargeFileViewer = memo(function LargeFileViewer({
   }
 
   return (
+    // A definite height, so the rows' own box is what scrolls. Inside the note page, which
+    // grows with its content, `h-full` resolved to the rows' whole height: the virtualizer then
+    // saw every row as on screen and mounted all of them (110 000 rows of a 2 GB file held the
+    // webview at 4 GB).
     <div
       data-testid="large-file-viewer"
-      className={cn('relative flex h-full min-h-[60vh] flex-col', className)}
+      className={cn('relative flex h-[80vh] min-h-[60vh] flex-col', className)}
     >
       {canFind && (
         <FindBar
@@ -257,7 +293,30 @@ export const LargeFileViewer = memo(function LargeFileViewer({
         <CenteredMessage text={t('page.largeFile.viewer.empty')} />
       )}
 
-      {showRows && (
+      {showRows && scaled && (
+        <ScaledLines
+          lineCount={lineCount}
+          rowHeight={LARGE_FILE_LINE_HEIGHT}
+          overscan={OVERSCAN_ROWS}
+          target={currentHit}
+          label={t('page.largeFile.viewer.lines', { count: lineCount })}
+          ensureRange={ensureRange}
+          active={active}
+          renderRow={(line) => (
+            <LineRow
+              line={line}
+              text={getLine(line)}
+              truncated={isTruncated(line)}
+              truncatedLabel={t('page.largeFile.viewer.lineTruncated')}
+              showRestLabel={t('page.largeFile.viewer.showRestOfLine')}
+              query={search.isOpen ? search.query : ''}
+              activeOrdinal={currentHit?.line === line ? currentHit.ordinal : null}
+            />
+          )}
+        />
+      )}
+
+      {showRows && !scaled && (
         <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto">
           <div className="relative w-full" style={{ height: virtualizer.getTotalSize() }}>
             {rows.map((row) => (
@@ -465,14 +524,15 @@ const LineRow = memo(function LineRow({
   measureRef
 }: {
   line: number
-  offset: number
+  /** Px from the top of the virtualizer's box; absent when the row is laid out in flow. */
+  offset?: number
   text: string | undefined
   truncated: boolean
   truncatedLabel: string
   showRestLabel: string
   query: string
   activeOrdinal: number | null
-  measureRef: (node: HTMLElement | null) => void
+  measureRef?: (node: HTMLElement | null) => void
 }) {
   const [expanded, setExpanded] = useState(false)
 
@@ -488,8 +548,8 @@ const LineRow = memo(function LineRow({
     <div
       data-index={line}
       ref={measureRef}
-      className="absolute top-0 start-0 w-full"
-      style={{ transform: `translateY(${offset}px)` }}
+      className={offset === undefined ? 'w-full' : 'absolute top-0 start-0 w-full'}
+      style={offset === undefined ? undefined : { transform: `translateY(${offset}px)` }}
     >
       {/* `whitespace-pre-wrap` keeps the file's own spacing while letting the
           line wrap; `break-words` is what lets it break at all, because a

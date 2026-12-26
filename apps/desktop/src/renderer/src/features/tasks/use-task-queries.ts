@@ -1,20 +1,22 @@
 import { useCallback, useEffect } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import type { Project, ProjectWithStats, Status, Task } from '@memry/rpc/tasks'
+import { parseRepeatEndDate } from '@memry/domain-tasks/parsing'
 import { formatDateKey, parseDueDate } from '@/lib/task-utils'
 import type { Task as UiTask, RepeatConfig as UiRepeatConfig } from '@/data/task-model'
 import type { Project as UiProject, Status as UiStatus, StatusType } from '@/data/tasks-data'
 import {
+  deleteTaskKeepingSubtasks,
+  onProjectChange,
+  onTaskChange,
   tasksService,
-  onTaskCreated,
-  onTaskUpdated,
-  onTaskDeleted,
-  onTaskCompleted,
-  onProjectCreated,
-  onProjectUpdated,
-  onProjectDeleted
+  type Project,
+  type ProjectWithStats,
+  type Status,
+  type Task,
+  type TaskSubtasks
 } from '@/services/tasks-service'
 import { createLogger } from '@/lib/logger'
+import { onSyncedRecords, onSyncStatusChanged } from '@/services/sync-service'
 import { applyTaskUpdate } from '@/contexts/tasks/apply-task-update'
 import {
   applyFieldsPatch,
@@ -30,12 +32,77 @@ const log = createLogger('Tasks:Queries')
 // envelope, so `await tasksService.x(...)` alone never rejects on them — the
 // failure would vanish untracked while invalidateWorkspace() silently reverts
 // the optimistic edit.
-function reportEnvelopeFailure(action: string, result: { success: boolean; error?: string }): void {
-  if (result.success) return
+/** Logs a failed envelope; returns whether the write succeeded. */
+function reportEnvelopeFailure(
+  action: string,
+  result: { success: boolean; error?: string }
+): boolean {
+  if (result.success) return true
   const error = new Error(result.error ?? `${action} failed`)
   log.error(`Mutation failed: ${action}`, error)
   trackRendererError(action, error)
+  return false
 }
+
+/** The cache without `taskId`; with `promote`, its direct subtasks moved up into its place. */
+function withoutTask(tasks: UiTask[], taskId: string, promote: boolean): UiTask[] {
+  const task = tasks.find((candidate) => candidate.id === taskId)
+  const rest = tasks.filter((candidate) => candidate.id !== taskId)
+  if (!promote || !task) return rest
+  return rest.map((candidate) => {
+    if (candidate.parentId === taskId) return { ...candidate, parentId: task.parentId }
+    if (candidate.id !== task.parentId) return candidate
+    const kept = candidate.subtaskIds.filter((id) => id !== taskId)
+    return { ...candidate, subtaskIds: [...kept, ...task.subtaskIds] }
+  })
+}
+
+/** `tasks_delete`; false when it was refused or failed, each logged. */
+async function sendDelete(taskId: string, subtasks: TaskSubtasks): Promise<boolean> {
+  try {
+    const result =
+      subtasks === 'promote'
+        ? await deleteTaskKeepingSubtasks(taskId)
+        : await tasksService.delete(taskId)
+    return reportEnvelopeFailure('task_delete', result)
+  } catch (error) {
+    log.error('Failed to delete task:', { taskId, subtasks, error })
+    trackRendererError('task_delete', error)
+    return false
+  }
+}
+
+/** `tasks_list` refuses a page over 1000, and 1000 is the page the perf_tasks p95 budget covers. */
+const TASK_PAGE_SIZE = 1000
+
+/**
+ * Every live task, read 1000 at a time until `hasMore` is false. Tauri-only departure: Electron
+ * reads one page and stops at 1000 (`apps/desktop/src/renderer/src/features/tasks/use-task-queries.ts:232`).
+ * Every consumer (Tasks view groups, tab and sidebar counts, bulk select, a reminder's task) reads
+ * this one list, so it holds every task rather than the pages scrolled so far. Ids already read are
+ * skipped. A run TanStack cancelled stops before its next page.
+ */
+async function listEveryTask(signal: AbortSignal): Promise<Task[]> {
+  const byId = new Map<string, Task>()
+  for (let offset = 0; ; offset += TASK_PAGE_SIZE) {
+    signal.throwIfAborted()
+    const page = await tasksService.list({
+      includeCompleted: true,
+      includeArchived: true,
+      limit: TASK_PAGE_SIZE,
+      offset
+    })
+    for (const task of page.tasks) if (!byId.has(task.id)) byId.set(task.id, task)
+    if (!page.hasMore || page.tasks.length === 0) return [...byId.values()]
+  }
+}
+
+/**
+ * Bumped by every task invalidation. A write between two pages can shift the offsets and drop a live
+ * task from the read. On a refetch TanStack cancels the run and starts a new one, but during the
+ * first load the invalidation joins the run in flight and is lost, so the read checks this instead.
+ */
+let taskInvalidations = 0
 
 const EMPTY_TASKS: UiTask[] = []
 const EMPTY_PROJECTS: UiProject[] = []
@@ -105,7 +172,7 @@ function dbRepeatConfigToUiRepeatConfig(dbConfig: unknown): UiRepeatConfig | nul
     weekOfMonth: config.weekOfMonth,
     dayOfWeekForMonth: config.dayOfWeekForMonth,
     endType: config.endType,
-    endDate: config.endDate ? new Date(config.endDate) : null,
+    endDate: parseRepeatEndDate(config.endDate),
     endCount: config.endCount,
     completedCount: config.completedCount ?? 0,
     createdAt: config.createdAt ? new Date(config.createdAt) : new Date()
@@ -198,6 +265,9 @@ export function useTaskWorkspaceData({ enabled = true }: { enabled?: boolean }) 
       const projectsResponse = await tasksService.listProjects()
       const baseProjects = projectsResponse.projects.map(dbProjectToUiProject)
 
+      // A failed statuses read fails the whole query. Caching the project with no
+      // statuses as a success would drop its kanban columns until the next
+      // invalidation; an error keeps the last good list on screen and retries.
       return Promise.all(
         baseProjects.map(async (project) => {
           try {
@@ -209,7 +279,7 @@ export function useTaskWorkspaceData({ enabled = true }: { enabled?: boolean }) 
           } catch (error) {
             log.warn(`Failed to load statuses for project ${project.id}:`, error)
             trackRendererLog('warn', 'load_statuses', 'TaskQueries')
-            return project
+            throw error
           }
         })
       )
@@ -220,19 +290,17 @@ export function useTaskWorkspaceData({ enabled = true }: { enabled?: boolean }) 
     queryKey: taskKeys.tasks(),
     enabled,
     // This list is refreshed purely by events, and a pull on a second machine
-    // is the only writer the user cannot see. One dropped ITEM_SYNCED leaves it
-    // stale forever, because the app-wide default is `refetchOnWindowFocus:
-    // false` and there is no interval. Coming back to the window is the cheapest
-    // reconcile point we have; the query reads local SQLite.
+    // is the only writer the user cannot see. One dropped page of synced
+    // records leaves it stale forever, because the app-wide default is
+    // `refetchOnWindowFocus: false` and there is no interval. Coming back to
+    // the window is the cheapest reconcile point we have; the query reads
+    // local SQLite.
     refetchOnWindowFocus: true,
-    queryFn: async (): Promise<UiTask[]> => {
-      const tasksResponse = await tasksService.list({
-        includeCompleted: true,
-        includeArchived: true,
-        limit: 1000
-      })
-
-      return attachSubtaskIds(tasksResponse.tasks.map(dbTaskToUiTask))
+    queryFn: async ({ signal }): Promise<UiTask[]> => {
+      const invalidationsBefore = taskInvalidations
+      let tasks = await listEveryTask(signal)
+      if (taskInvalidations !== invalidationsBefore) tasks = await listEveryTask(signal)
+      return attachSubtaskIds(tasks.map(dbTaskToUiTask))
     }
   })
 
@@ -240,6 +308,7 @@ export function useTaskWorkspaceData({ enabled = true }: { enabled?: boolean }) 
     if (!enabled) return undefined
 
     const invalidateTasks = (): void => {
+      taskInvalidations += 1
       void queryClient.invalidateQueries({ queryKey: taskKeys.tasks() })
     }
 
@@ -252,26 +321,24 @@ export function useTaskWorkspaceData({ enabled = true }: { enabled?: boolean }) 
       invalidateProjects()
     }
 
-    const unsubscribeItemSynced =
-      typeof window.api.onItemSynced === 'function'
-        ? window.api.onItemSynced((event) => {
-            if (event.type === 'task') {
-              invalidateTasks()
-              return
-            }
-
-            if (event.type === 'project') {
-              invalidateProjects()
-            }
-          })
-        : () => {}
+    // A page of synced records sent before the listener went live names nobody, so the lists
+    // are read again once it is.
+    const unsubscribeSyncedRecords = onSyncedRecords(
+      ['task', 'project'],
+      (items) => {
+        if (items.some((item) => item.type === 'task')) invalidateTasks()
+        if (items.some((item) => item.type === 'project')) invalidateProjects()
+      },
+      invalidateAll
+    )
 
     // A window that never loses focus never reaches the refetchOnWindowFocus
-    // reconcile above, so a dropped ITEM_SYNCED would still strand the list
-    // until restart. A sync leaving the `syncing` state is the other reconcile
-    // point, and it fires at most once per sync rather than once per item.
+    // reconcile above, so a dropped page of synced records would still strand
+    // the list until restart. A sync leaving the `syncing` state is the other
+    // reconcile point, and it fires at most once per sync rather than once per
+    // page.
     let wasSyncing = false
-    const unsubscribeSyncSettled = window.api.onSyncStatusChanged((event) => {
+    const unsubscribeSyncSettled = onSyncStatusChanged((event) => {
       const syncing = event.status === 'syncing'
       if (wasSyncing && !syncing) invalidateAll()
       wasSyncing = syncing
@@ -279,14 +346,10 @@ export function useTaskWorkspaceData({ enabled = true }: { enabled?: boolean }) 
 
     const unsubscribers = [
       unsubscribeSyncSettled,
-      onTaskCreated(invalidateAll),
-      onTaskUpdated(invalidateAll),
-      onTaskDeleted(invalidateAll),
-      onTaskCompleted(invalidateAll),
-      onProjectCreated(invalidateProjects),
-      onProjectUpdated(invalidateProjects),
-      onProjectDeleted(invalidateProjects),
-      unsubscribeItemSynced
+      onTaskChange(['created', 'updated', 'deleted', 'completed'], invalidateAll),
+      onTaskChange(['reordered'], invalidateTasks),
+      onProjectChange(['created', 'updated', 'deleted'], invalidateProjects),
+      unsubscribeSyncedRecords
     ]
 
     return () => {
@@ -441,17 +504,17 @@ export function useTaskWorkspaceMutations() {
     [invalidateWorkspace, setTasks]
   )
 
+  /**
+   * Deletes a task, its subtasks with it or, with `'promote'`, its direct subtasks moved up into
+   * its place ("Keep subtasks") in the same write. Resolves false when the write failed; it
+   * never rejects. A delete of a task whose promote is in flight waits for it in the service.
+   */
   const deleteTask = useCallback(
-    async (taskId: string) => {
-      setTasks((prev) => prev.filter((task) => task.id !== taskId))
-
-      try {
-        reportEnvelopeFailure('task_delete', await tasksService.delete(taskId))
-        invalidateWorkspace()
-      } catch (error) {
-        log.error('Failed to delete task:', error)
-        trackRendererError('task_delete', error)
-      }
+    async (taskId: string, subtasks: TaskSubtasks = 'delete'): Promise<boolean> => {
+      setTasks((prev) => withoutTask(prev, taskId, subtasks === 'promote'))
+      const ok = await sendDelete(taskId, subtasks)
+      invalidateWorkspace()
+      return ok
     },
     [invalidateWorkspace, setTasks]
   )

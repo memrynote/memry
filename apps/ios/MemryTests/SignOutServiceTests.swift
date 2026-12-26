@@ -131,6 +131,30 @@ extension KeyWindowSuites {
             #expect(wipe.isComplete)
         }
 
+        @Test("C2: sign-out and revocation clear AccountKeyConfirmationStore")
+        func signOutAndRevocationClearKeyConfirmation() async throws {
+            let confirmation = AccountKeyConfirmationStore(
+                defaults: try #require(UserDefaults(suiteName: "signout-confirm-\(UUID().uuidString)"))
+            )
+            confirmation.markConfirmed(keyVerifier: "v1")
+            let log = OrderLog()
+            let service = SignOutService(
+                session: ScriptedSession(log: log),
+                content: ScriptedContent(log: log),
+                executor: executor(),
+                keyConfirmation: confirmation
+            )
+
+            _ = try await service.signOut()
+            #expect(!confirmation.isConfirmed)
+            #expect(confirmation.confirmedVerifier == nil)
+
+            confirmation.markConfirmed(keyVerifier: "v2")
+            _ = try await service.markRevoked()
+            #expect(!confirmation.isConfirmed)
+            #expect(confirmation.confirmedVerifier == nil)
+        }
+
         @Test("a sign-out erases the keys typed after ⌘N that were not stored yet")
         @MainActor
         func signOutErasesTheNewNoteKeys() async throws {

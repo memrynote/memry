@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
 import { screen } from '@testing-library/react'
 import type { SameDayEntry } from '@memry/contracts/journal-api'
-import { renderWithProviders, getMockApi, userEvent } from '@tests/utils/render'
+import { renderWithProviders, userEvent } from '@tests/utils/render'
+import { commands } from '../../../../generated/bindings'
 import { JournalPastYears } from './journal-past-years'
 
 // The full-year layout's read-only bodies pull BlockNote and react-pdf, which need DOMMatrix jsdom lacks.
@@ -9,12 +10,8 @@ vi.mock('@/pages/canvas/canvas-note-body', () => ({
   CanvasNoteBody: ({ markdown }: { markdown: string }) => <div>{markdown}</div>
 }))
 
-function seedSameDay(entries: SameDayEntry[]): ReturnType<typeof vi.fn> {
-  const api = getMockApi() as unknown as {
-    journal: { getSameDayEntries: ReturnType<typeof vi.fn> }
-  }
-  api.journal.getSameDayEntries.mockResolvedValue(entries)
-  return api.journal.getSameDayEntries
+function seedSameDay(entries: SameDayEntry[]) {
+  return vi.mocked(commands.journalGetSameDayEntries).mockResolvedValue(entries)
 }
 
 const entry = (date: string, content: string): SameDayEntry => ({

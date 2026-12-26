@@ -3,7 +3,7 @@ import { getI18n } from 'react-i18next'
  * ExportDialog Component
  *
  * Dialog for exporting a note to PDF or HTML format.
- * Provides format selection, page size options (for PDF), and metadata toggle.
+ * Provides format selection, page size options (for PDF), and optional note details.
  *
  * @module components/note/export-dialog
  */
@@ -32,7 +32,7 @@ import {
 } from '@/components/ui/select'
 import { Checkbox } from '@/components/ui/checkbox'
 import { FileText, FileCode, Loader2, CheckCircle } from '@/lib/icons'
-import { notesService, type ExportNoteResponse } from '@/services/notes-service'
+import { notesService, type ExportNoteResult } from '@/services/notes-service'
 import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
 import { useT } from '@memry/i18n/renderer'
@@ -59,7 +59,11 @@ type PageSize = 'A4' | 'Letter' | 'Legal'
 // Component
 // ============================================================================
 
-export function ExportDialog({
+export function ExportDialog(props: ExportDialogProps): React.ReactElement | null {
+  return props.open ? <ExportForm key={props.noteId} {...props} /> : null
+}
+
+function ExportForm({
   open,
   onOpenChange,
   noteId,
@@ -72,6 +76,9 @@ export function ExportDialog({
   const [format, setFormat] = useState<ExportFormat>('pdf')
   const [pageSize, setPageSize] = useState<PageSize>('A4')
   const [includeMetadata, setIncludeMetadata] = useState(true)
+
+  const [includeProperties, setIncludeProperties] = useState(false)
+  const [includeComments, setIncludeComments] = useState(false)
 
   // Export state
   const [isExporting, setIsExporting] = useState(false)
@@ -102,20 +109,11 @@ export function ExportDialog({
     setExportSuccess(false)
 
     try {
-      let result: ExportNoteResponse
-
-      if (format === 'pdf') {
-        result = await notesService.exportPdf({
-          noteId,
-          includeMetadata,
-          pageSize
-        })
-      } else {
-        result = await notesService.exportHtml({
-          noteId,
-          includeMetadata
-        })
-      }
+      const input = { noteId, includeMetadata, includeProperties, includeComments }
+      const result: ExportNoteResult =
+        format === 'pdf'
+          ? await notesService.exportPdf({ ...input, pageSize })
+          : await notesService.exportHtml(input)
 
       if (result.success) {
         setExportSuccess(true)
@@ -133,18 +131,8 @@ export function ExportDialog({
           }
         )
 
-        // Close dialog after short delay to show success state
-        setTimeout(() => {
-          onOpenChange(false)
-          // Reset state after dialog closes
-          setTimeout(() => {
-            setExportSuccess(false)
-            setFormat('pdf')
-            setPageSize('A4')
-            setIncludeMetadata(true)
-          }, 200)
-        }, 800)
-      } else if (result.error === 'Export cancelled') {
+        setTimeout(() => onOpenChange(false), 800)
+      } else if (result.code === 'cancelled') {
         // User cancelled - do nothing
       } else {
         trackRendererError('note_export_failed', result.error)
@@ -166,30 +154,20 @@ export function ExportDialog({
     } finally {
       setIsExporting(false)
     }
-  }, [format, noteId, includeMetadata, pageSize, onOpenChange, t])
-
-  /**
-   * Handle dialog close - reset state
-   */
-  const handleOpenChange = useCallback(
-    (newOpen: boolean) => {
-      if (!newOpen) {
-        // Reset state when closing
-        setTimeout(() => {
-          setExportSuccess(false)
-          setFormat('pdf')
-          setPageSize('A4')
-          setIncludeMetadata(true)
-        }, 200)
-      }
-      onOpenChange(newOpen)
-    },
-    [onOpenChange]
-  )
+  }, [
+    format,
+    noteId,
+    includeMetadata,
+    includeProperties,
+    includeComments,
+    pageSize,
+    onOpenChange,
+    t
+  ])
 
   return (
-    <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="sm:max-w-[425px]">
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-[425px]">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             {exportSuccess ? (
@@ -304,25 +282,45 @@ export function ExportDialog({
           {/* Options */}
           <div className="space-y-3">
             <Label className="text-sm font-medium">{t('exportDialog.options')}</Label>
-            <div className="flex items-center space-x-2">
-              <Checkbox
-                id="include-metadata"
-                checked={includeMetadata}
-                onCheckedChange={(checked) => setIncludeMetadata(checked === true)}
-                disabled={isExporting}
-              />
-              <Label
-                htmlFor="include-metadata"
-                className="text-sm text-muted-foreground cursor-pointer"
-              >
-                {t('exportDialog.includeMetadata')}
-              </Label>
-            </div>
+            {(
+              [
+                [
+                  'include-metadata',
+                  t('exportDialog.includeMetadata'),
+                  includeMetadata,
+                  setIncludeMetadata
+                ],
+                [
+                  'include-properties',
+                  t('exportDialog.includeProperties'),
+                  includeProperties,
+                  setIncludeProperties
+                ],
+                [
+                  'include-comments',
+                  t('exportDialog.includeComments'),
+                  includeComments,
+                  setIncludeComments
+                ]
+              ] as const
+            ).map(([id, label, checked, setChecked]) => (
+              <div key={id} className="flex items-center gap-2">
+                <Checkbox
+                  id={id}
+                  checked={checked}
+                  onCheckedChange={(value) => setChecked(value === true)}
+                  disabled={isExporting}
+                />
+                <Label htmlFor={id} className="text-sm text-muted-foreground cursor-pointer">
+                  {label}
+                </Label>
+              </div>
+            ))}
           </div>
         </div>
 
         <DialogFooter>
-          <Button variant="outline" onClick={() => handleOpenChange(false)} disabled={isExporting}>
+          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={isExporting}>
             {tCommon('button.cancel')}
           </Button>
           <Button onClick={() => void handleExport()} disabled={isExporting || exportSuccess}>

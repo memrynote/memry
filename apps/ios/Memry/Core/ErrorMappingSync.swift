@@ -20,7 +20,7 @@ import MemryCore
 // content, and a string that reaches an alert can reach a screenshot.
 
 extension ErrorMapping {
-    /// `SyncError`'s nine variants (`crates/memry-core/src/api/errors.rs`).
+    /// `SyncError`'s ten variants (`crates/memry-core/src/api/errors.rs`).
     ///
     /// Four are forwarded, and that is the whole reason they are nested rather
     /// than flattened: an `ApiError` reaching the shell inside a sync is the
@@ -50,8 +50,23 @@ extension ErrorMapping {
         case .UnknownNote: unknownNote
         case .AttachmentUnverified: attachmentUnverified
         case .AttachmentCorrupt: attachmentCorrupt
+        case .UnsupportedCryptoVersion: unsupportedCryptoVersion
         }
     }
+
+    /// Chapter 00 §0.2.1. A pulled record declared a `cryptoVersion` newer
+    /// than this build understands. The core refuses it before signature
+    /// verification and holds the pull cursor so nothing is skipped.
+    ///
+    /// **`.blocked`, and deliberately not retryable.** Repeating the pull hits
+    /// the same envelope; updating Memry is the only fix.
+    static let unsupportedCryptoVersion = UserFacingError(
+        code: "sync.unsupportedCryptoVersion",
+        title: "This version of Memry is too old to read your synced data.",
+        guidance: "Update Memry from the App Store to continue syncing.",
+        recourse: .blocked,
+        isUserVisible: true
+    )
 
     /// Chapter 14 §14.4.1. The manifest is the only thing naming an
     /// attachment — chunks are opaque ciphertext addressed by hash — so a

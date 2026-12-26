@@ -1,7 +1,7 @@
 //! `[[target]]` and `[[target|alias]]` text made `wikiLink` nodes once the
-//! blocks exist, as desktop's seed does (`normalizeWikiLinks`,
+//! blocks exist, as Electron 100f1d33f9 does (`normalizeWikiLinks`,
 //! `editor-schema/src/inline/wiki-link-normalize.ts`, run by
-//! `prepareFragmentSeed`; chapter 12 §12.1.1.4).
+//! `prepareFragmentSeed`).
 //!
 //! BlockNote holds a run as one text item, its line breaks as `\n` and adjacent
 //! runs of one style merged, so the pieces of one style are read as one run
@@ -17,9 +17,12 @@ use super::{SeedBlock, SeedInline, SeedKind, SeedMarks};
 
 pub(super) fn promote(blocks: &mut [SeedBlock]) {
     for block in blocks {
+        if block.literal {
+            continue;
+        }
         match &mut block.kind {
             SeedKind::CodeBlock { .. } | SeedKind::Diagram => {}
-            SeedKind::Table { rows } => {
+            SeedKind::Table { rows, .. } => {
                 for cell in rows.iter_mut().flat_map(|row| row.cells.iter_mut()) {
                     promote_content(&mut cell.content);
                 }
@@ -41,7 +44,7 @@ fn run_piece(piece: &SeedInline) -> Option<(&str, &SeedMarks)> {
 fn promote_content(content: &mut Vec<SeedInline>) {
     if !content
         .iter()
-        .any(|piece| matches!(piece, SeedInline::Text { text, .. } if text.contains("[[")))
+        .any(|piece| matches!(piece, SeedInline::Text { text, .. } if text.contains('[')))
     {
         return;
     }
@@ -78,30 +81,15 @@ enum Segment<'a> {
 /// stays as it is.
 fn split<'a>(text: &'a str, marks: &SeedMarks) -> Option<Vec<Segment<'a>>> {
     let whole_run_only = marks.bold || marks.italic || marks.strike || marks.code;
-    let mut scanner = Scanner::new(text);
     let mut segments = Vec::new();
     let mut last = 0;
-    let mut from = 0;
-    while let Some(found) = text[from..].find("[[") {
-        let start = from + found;
-        let Some((end, target, alias)) = scanner.link_at(start) else {
-            from = start + 1;
-            continue;
-        };
-        from = end;
-        let target = js_trim(target);
-        if target.is_empty() {
-            continue;
-        }
-        if whole_run_only && (start, end) != (0, text.len()) {
-            return None;
-        }
+    for (start, end, target, alias) in matches(text, whole_run_only) {
         if start > last {
             segments.push(Segment::Text(&text[last..start]));
         }
         segments.push(Segment::Link(WikiLink {
             target: target.to_owned(),
-            alias: js_trim(alias).to_owned(),
+            alias: alias.to_owned(),
             marks: marks.clone(),
             size: LinkSize::None,
             cover: false,
@@ -116,6 +104,34 @@ fn split<'a>(text: &'a str, marks: &SeedMarks) -> Option<Vec<Segment<'a>>> {
         segments.push(Segment::Text(&text[last..]));
     }
     Some(segments)
+}
+
+/// Both seed representations use the same ranges and mark-preservation rule.
+pub(crate) fn matches(
+    text: &str,
+    whole_run_only: bool,
+) -> impl Iterator<Item = (usize, usize, &str, &str)> {
+    let mut scanner = Scanner::new(text);
+    let mut from = 0;
+    std::iter::from_fn(move || {
+        while let Some(found) = text[from..].find("[[") {
+            let start = from + found;
+            from = start + 1;
+            let Some((end, target, alias)) = scanner.link_at(start) else {
+                continue;
+            };
+            from = end;
+            let target = js_trim(target);
+            if target.is_empty() {
+                continue;
+            }
+            if whole_run_only && (start, end) != (0, text.len()) {
+                return None;
+            }
+            return Some((start, end, target, js_trim(alias)));
+        }
+        None
+    })
 }
 
 /// `[[target]]` or `[[target|alias]]`, the target holding no `]`, `|` or
@@ -138,6 +154,11 @@ struct Next {
     at: Option<usize>,
 }
 
+#[cfg(test)]
+thread_local! {
+    static SCANNED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 impl Next {
     fn from(&mut self, text: &str, from: usize) -> usize {
         match self.at {
@@ -147,6 +168,8 @@ impl Next {
                     .iter()
                     .position(|&byte| byte == self.byte)
                     .map_or(text.len(), |offset| from + offset);
+                #[cfg(test)]
+                SCANNED.set(SCANNED.get() + at - from + usize::from(at < text.len()));
                 self.at = Some(at);
                 at
             }
@@ -227,6 +250,24 @@ mod tests {
         SeedInline::Text {
             text: text.to_owned(),
             marks,
+        }
+    }
+
+    #[test]
+    fn each_delimiter_search_reads_each_byte_at_most_once() {
+        for input in [
+            "[[a".repeat(2048),
+            "[[a|b".repeat(2048),
+            "[[a|b".repeat(2048) + "]]",
+        ] {
+            memry_test_kit::assert_steps_at_most(
+                "wiki delimiters",
+                || SCANNED.get(),
+                3 * input.len(),
+                || {
+                    let _ = split(&input, &SeedMarks::default());
+                },
+            );
         }
     }
 

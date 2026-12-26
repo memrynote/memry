@@ -20,12 +20,7 @@ import { useT } from '@memry/i18n/renderer'
 type PickerTab = 'emoji' | 'icons' | 'custom'
 type PickerView = 'icon' | 'color'
 
-interface ContentSize {
-  width: number
-  height: number
-}
-
-const EMOJI_CATEGORIES = [
+const EMOJI_PICKER_CATEGORIES = [
   'frequent',
   'people',
   'nature',
@@ -78,37 +73,10 @@ interface EmojiData {
   shortcodes: string
 }
 
-function useEmojiContentSize(
-  contentRef: RefObject<HTMLDivElement | null>,
-  isOpen: boolean,
-  activeTab: PickerTab,
-  view: PickerView
-): ContentSize | null {
-  const [contentSize, setContentSize] = useState<ContentSize | null>(null)
-
-  useLayoutEffect(() => {
-    const el = contentRef.current
-    if (!el || !isOpen || view !== 'icon') return undefined
-
-    const observer = new ResizeObserver((entries) => {
-      const entry = entries[0]
-      if (!entry || activeTab !== 'emoji') return
-      const { width, height } = entry.contentRect
-      if (width > 0 && height > 0) {
-        setContentSize({ width, height })
-      }
-    })
-    observer.observe(el)
-    return () => observer.disconnect()
-  }, [contentRef, isOpen, activeTab, view])
-
-  return contentSize
-}
-
 interface EmojiPickerTabBarProps {
   activeTab: PickerTab
   allowCustom: boolean
-  showColorButton: boolean
+  showColorSwatch: boolean
   activeColorId: IconColorId
   onSelectTab: (tab: PickerTab) => void
   onOpenColor: () => void
@@ -117,38 +85,34 @@ interface EmojiPickerTabBarProps {
 function EmojiPickerTabBar({
   activeTab,
   allowCustom,
-  showColorButton,
+  showColorSwatch,
   activeColorId,
   onSelectTab,
   onOpenColor
 }: EmojiPickerTabBarProps) {
   const { t } = useT('notes')
-  const tabs: Array<{ id: PickerTab; label: string }> = [
-    { id: 'emoji', label: t('menus.emoji.emojiTab') },
-    { id: 'icons', label: t('menus.emoji.iconsTab') }
-  ]
-  if (allowCustom) {
-    tabs.push({ id: 'custom', label: t('menus.emoji.customTab') })
-  }
+  const tabClass = (tab: PickerTab) =>
+    cn(
+      'flex-1 px-4 py-2 text-sm font-medium transition-colors',
+      activeTab === tab
+        ? 'text-foreground border-b-2 border-foreground'
+        : 'text-muted-foreground hover:text-foreground'
+    )
 
   return (
     <div className="flex shrink-0 items-center border-b border-border">
-      {tabs.map((tab) => (
-        <button
-          key={tab.id}
-          type="button"
-          onClick={() => onSelectTab(tab.id)}
-          className={cn(
-            'flex-1 px-4 py-2 text-sm font-medium transition-colors',
-            activeTab === tab.id
-              ? 'text-foreground border-b-2 border-foreground'
-              : 'text-muted-foreground hover:text-foreground'
-          )}
-        >
-          {tab.label}
+      <button type="button" onClick={() => onSelectTab('emoji')} className={tabClass('emoji')}>
+        {t('menus.emoji.emojiTab')}
+      </button>
+      <button type="button" onClick={() => onSelectTab('icons')} className={tabClass('icons')}>
+        {t('menus.emoji.iconsTab')}
+      </button>
+      {allowCustom && (
+        <button type="button" onClick={() => onSelectTab('custom')} className={tabClass('custom')}>
+          {t('menus.emoji.customTab')}
         </button>
-      ))}
-      {showColorButton && (
+      )}
+      {showColorSwatch && (
         <div className="flex shrink-0 items-center pe-2 ps-1">
           <button
             type="button"
@@ -165,17 +129,17 @@ function EmojiPickerTabBar({
   )
 }
 
-interface EmojiPickerBodyProps {
+interface EmojiPickerTabContentProps {
   activeTab: PickerTab
   contentRef: RefObject<HTMLDivElement | null>
-  contentSize: ContentSize | null
+  contentSize: { width: number; height: number } | null
   theme: 'dark' | 'light'
   onEmojiSelect: (emoji: EmojiData) => void
   onIconSelect: (iconName: string) => void
   onCustomIconSelect: (iconId: string) => void
 }
 
-function EmojiPickerBody({
+function EmojiPickerTabContent({
   activeTab,
   contentRef,
   contentSize,
@@ -183,15 +147,18 @@ function EmojiPickerBody({
   onEmojiSelect,
   onIconSelect,
   onCustomIconSelect
-}: EmojiPickerBodyProps) {
-  const lockedStyle =
-    activeTab !== 'emoji' && contentSize
-      ? { width: contentSize.width, height: contentSize.height, overflow: 'hidden' }
-      : undefined
-
+}: EmojiPickerTabContentProps) {
   return (
-    <div ref={contentRef} className="min-h-0 overflow-y-auto" style={lockedStyle}>
-      {activeTab === 'emoji' && (
+    <div
+      ref={contentRef}
+      className="min-h-0 overflow-y-auto"
+      style={
+        activeTab !== 'emoji' && contentSize
+          ? { width: contentSize.width, height: contentSize.height, overflow: 'hidden' }
+          : undefined
+      }
+    >
+      {activeTab === 'emoji' ? (
         <Picker
           data={data}
           onEmojiSelect={onEmojiSelect}
@@ -204,18 +171,19 @@ function EmojiPickerBody({
           searchPosition="sticky"
           emojiSize={28}
           emojiButtonSize={36}
-          categories={[...EMOJI_CATEGORIES]}
+          categories={EMOJI_PICKER_CATEGORIES}
         />
+      ) : activeTab === 'icons' ? (
+        <HugeIconGrid onSelect={onIconSelect} />
+      ) : (
+        <CustomIconGrid onSelect={onCustomIconSelect} />
       )}
-      {activeTab === 'icons' && <HugeIconGrid onSelect={onIconSelect} />}
-      {activeTab === 'custom' && <CustomIconGrid onSelect={onCustomIconSelect} />}
     </div>
   )
 }
 
 function EmojiPickerRemoveFooter({ onRemove }: { onRemove: () => void }) {
   const { t: tCommon } = useT('common')
-
   return (
     <div className="shrink-0 border-t border-border p-2">
       <button
@@ -259,11 +227,27 @@ function EmojiPickerPanel({
   const [activeTab, setActiveTab] = useState<PickerTab>('emoji')
   const [view, setView] = useState<PickerView>('icon')
   const [pickedIcon, setPickedIcon] = useState<string | null>(null)
+  const [contentSize, setContentSize] = useState<{ width: number; height: number } | null>(null)
   const { resolvedTheme } = useTheme()
 
   const activeIcon = pickedIcon ?? currentIcon
   const effectiveHasEmoji = hasEmoji || pickedIcon !== null
-  const contentSize = useEmojiContentSize(contentRef, isOpen, activeTab, view)
+
+  useLayoutEffect(() => {
+    const el = contentRef.current
+    if (!el || !isOpen || view !== 'icon') return undefined
+
+    const observer = new ResizeObserver((entries) => {
+      const entry = entries[0]
+      if (!entry || activeTab !== 'emoji') return
+      const { width, height } = entry.contentRect
+      if (width > 0 && height > 0) {
+        setContentSize({ width, height })
+      }
+    })
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [isOpen, activeTab, view])
 
   // When embedded, the host (Popover) owns dismissal — avoid a double handler.
   useClickOutside(pickerRef, onClose, isOpen && !embedded)
@@ -320,8 +304,6 @@ function EmojiPickerPanel({
   )
 
   const activeColorId = normalizeIconColor(iconColor) ?? DEFAULT_ICON_COLOR
-  const showColorStep = allowColor && view === 'color' && Boolean(activeIcon)
-  const showColorButton = allowColor && effectiveHasEmoji && Boolean(activeIcon)
 
   return (
     // oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- handler only stops propagation or handles pointer for an enclosing widget; keyboard path is on the child control
@@ -344,7 +326,7 @@ function EmojiPickerPanel({
         'animate-in fade-in-0 zoom-in-95 duration-150'
       )}
     >
-      {showColorStep && activeIcon ? (
+      {allowColor && view === 'color' && activeIcon ? (
         <IconColorPicker
           currentIcon={activeIcon}
           selectedColor={iconColor}
@@ -357,12 +339,12 @@ function EmojiPickerPanel({
           <EmojiPickerTabBar
             activeTab={activeTab}
             allowCustom={allowCustom}
-            showColorButton={showColorButton}
+            showColorSwatch={allowColor && effectiveHasEmoji && Boolean(activeIcon)}
             activeColorId={activeColorId}
             onSelectTab={setActiveTab}
             onOpenColor={() => setView('color')}
           />
-          <EmojiPickerBody
+          <EmojiPickerTabContent
             activeTab={activeTab}
             contentRef={contentRef}
             contentSize={contentSize}

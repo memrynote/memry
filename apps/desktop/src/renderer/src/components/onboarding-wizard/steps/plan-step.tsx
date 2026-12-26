@@ -4,8 +4,11 @@ import { Button } from '@/components/ui/button'
 import { useAuth } from '@/contexts/auth-context'
 import { Loader2, Lock } from '@/lib/icons'
 import { createLogger } from '@/lib/logger'
+import { hasActivePaidSync } from '@/lib/paid-sync'
 import { cn } from '@/lib/utils'
-import type { PlanCadence, PlanId } from '../wizard-model'
+import { authService } from '@/services/auth-service'
+import { commands, type BillingStatusResult } from '../../../../../generated/bindings'
+import { PAID_PLANS, toPlanId, type PlanCadence, type PlanId } from '../wizard-model'
 import {
   ContinueButton,
   OptionCard,
@@ -27,21 +30,11 @@ const PRICES: Record<PlanId, { monthly: number; annual: number } | { lifetime: n
   believer: { lifetime: 500 }
 }
 
-const PLANS: PlanId[] = ['plus', 'pro', 'believer']
 const BADGE: Partial<Record<PlanId, string>> = { pro: 'popular', believer: 'founding' }
 
-interface BillingSnapshot {
-  plan: string
-  status: string
-  expiresAt: number | null
-}
-
-function paidPlanOf(status: unknown): PlanId | null {
-  if (!status || typeof status !== 'object' || !('plan' in status)) return null
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- IPC payload; shape is only partially checked above
-  const { plan, status: state, expiresAt } = status as BillingSnapshot
-  const active = state === 'active' && (expiresAt === null || expiresAt > Date.now())
-  return active ? (PLANS.find((id) => id === plan) ?? null) : null
+function paidPlanOf(result: BillingStatusResult): PlanId | null {
+  if (!('plan' in result) || !hasActivePaidSync(result)) return null
+  return toPlanId(result.plan)
 }
 
 export function PlanStep({ state, dispatch }: StepProps): React.JSX.Element {
@@ -52,8 +45,8 @@ export function PlanStep({ state, dispatch }: StepProps): React.JSX.Element {
   const [error, setError] = useState<string | null>(null)
   const { plan, cadence } = state.draft.plan
 
-  const finish = (paidPlan: PlanId | null): void => {
-    dispatch({ type: 'update', patch: { paidPlan } })
+  const finish = (paidPlan: PlanId | null, needsRecovery = false): void => {
+    dispatch({ type: 'update', patch: { paidPlan, needsRecovery } })
     dispatch({ type: 'next' })
   }
 
@@ -62,8 +55,23 @@ export function PlanStep({ state, dispatch }: StepProps): React.JSX.Element {
     let cancelled = false
     const check = async (): Promise<void> => {
       try {
-        const paid = paidPlanOf(await window.api.account.refreshBillingStatus())
-        if (!cancelled && paid) finish(paid)
+        const result = await commands.accountRefreshBillingStatus(null)
+        const paid = paidPlanOf(result)
+        if (cancelled || !paid) return
+        let needsRecovery = false
+        if ('plan' in result) {
+          if (result.encryptionKeyState === 'unconfigured') {
+            needsRecovery = true
+          } else if (result.encryptionKeyState == null) {
+            try {
+              const info = await authService.getAccountInfo()
+              needsRecovery = info.encryptionState === 'setup-needed'
+            } catch {
+              needsRecovery = false
+            }
+          }
+        }
+        if (!cancelled) finish(paid, needsRecovery)
       } catch (err) {
         log.warn('Checking billing status failed', err)
       }
@@ -82,11 +90,11 @@ export function PlanStep({ state, dispatch }: StepProps): React.JSX.Element {
   const checkout = async (): Promise<void> => {
     setError(null)
     try {
-      const result = await window.api.account.startCheckout({
+      const result = await commands.accountStartCheckout({
         plan,
         cadence: plan === 'believer' ? 'lifetime' : cadence
       })
-      if (!result.success) throw new Error(result.error)
+      if (!result.success) throw new Error(result.error ?? '')
       setWaiting(true)
     } catch (err) {
       log.warn('Starting checkout failed', err)
@@ -176,7 +184,7 @@ export function PlanStep({ state, dispatch }: StepProps): React.JSX.Element {
         label={t(`${K}.title`)}
         className="w-full max-w-[520px] gap-2.5 pt-4"
       >
-        {PLANS.map((id) => {
+        {PAID_PLANS.map((id) => {
           const price = PRICES[id]
           const amount =
             'lifetime' in price

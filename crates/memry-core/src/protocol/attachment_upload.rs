@@ -33,8 +33,12 @@
 //! uploads cleanly and fails every reader's integrity check.
 
 use crate::protocol::attachment_manifest::{AttachmentChunkRef, AttachmentManifest};
+use crate::protocol::attachment_stream::frame_one;
 use crate::protocol::attachments::{AttachmentError, hex_sha256};
 use crate::protocol::http::{ApiRequest, Auth, HttpClient, RetryPolicy, VAULT_ID_HEADER};
+
+mod chunk_body;
+pub use chunk_body::ChunkBody;
 
 /// This port's chunk size, and **not** a contract constant (§14.9).
 ///
@@ -51,7 +55,7 @@ pub const DEREFERENCE_CAP: usize = 4096;
 /// The AEAD nonce every chunk is framed with.
 const CHUNK_NONCE_LEN: usize = 24;
 /// The AEAD tag every chunk carries.
-const CHUNK_TAG_LEN: usize = 16;
+pub(crate) const CHUNK_TAG_LEN: usize = 16;
 
 /// One chunk, framed and addressed, ready to put.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -78,7 +82,9 @@ pub fn frame_chunks(
     chunk_size: usize,
     mut nonce_for: impl FnMut(u32) -> Vec<u8>,
 ) -> Result<Vec<FramedChunk>, AttachmentError> {
-    let chunk_size = chunk_size.max(1);
+    if chunk_size == 0 {
+        return Err(AttachmentError::ZeroChunkSize);
+    }
     // An empty file is one empty chunk rather than none: a manifest with no
     // chunks has nothing to address, and a reader assembling zero chunks
     // cannot tell it from a file that failed to upload.
@@ -95,33 +101,14 @@ pub fn frame_chunks(
         });
     }
 
-    let mut out = Vec::with_capacity(slices.len());
-    for (index, slice) in slices.into_iter().enumerate() {
-        let index = index as u32;
-        let nonce = nonce_for(index);
-        let ciphertext = crate::crypto::sodium::aead_encrypt(slice, None, &nonce, file_key)
-            .map_err(|_| AttachmentError::Undecryptable)?;
-
-        let mut framed = nonce;
-        framed.extend_from_slice(&ciphertext);
-
-        out.push(FramedChunk {
-            index,
-            reference: AttachmentChunkRef {
-                index,
-                // The PLAINTEXT hash: the reader's integrity check after
-                // decrypt (§14.3).
-                hash: hex_sha256(slice),
-                // The FRAMED CIPHERTEXT hash: how R2 addresses it. Swapping
-                // these two produces a file that uploads cleanly and fails
-                // every reader.
-                encrypted_hash: hex_sha256(&framed),
-                size: slice.len() as u64,
-            },
-            framed,
-        });
-    }
-    Ok(out)
+    slices
+        .into_iter()
+        .enumerate()
+        .map(|(index, slice)| {
+            let index = index as u32;
+            frame_one(index, slice, file_key, nonce_for(index))
+        })
+        .collect()
 }
 
 /// The manifest describing a framed file (§14.4).
@@ -192,7 +179,9 @@ pub struct UploadStatus {
 ///
 /// The chunk hashes go up front because the client finishes encrypting
 /// **before** initiating, so it knows them; a deployment that presigns answers
-/// with one PUT url per chunk and the bytes go direct to R2.
+/// with one PUT url per chunk and the bytes go direct to R2. It takes the
+/// manifest entries rather than the frames, so a streamed upload can initiate
+/// without holding every frame (#3535).
 ///
 /// `retry` is the caller's: a note attach tries once and leaves the rest to
 /// the sync pass, so an offline phone inserts the picture at once (#5510).
@@ -202,7 +191,7 @@ pub async fn initiate(
     attachment_id: &str,
     filename: &str,
     plaintext_len: u64,
-    chunks: &[FramedChunk],
+    chunks: &[AttachmentChunkRef],
     retry: RetryPolicy,
 ) -> Result<UploadSession, AttachmentError> {
     #[derive(serde::Serialize)]
@@ -236,10 +225,13 @@ pub async fn initiate(
                     filename,
                     total_size: plaintext_len.max(1),
                     chunk_count: chunks.len(),
-                    encrypted_size: encrypted_size(chunks),
+                    encrypted_size: chunks
+                        .iter()
+                        .map(|chunk| chunk.size + (CHUNK_NONCE_LEN + CHUNK_TAG_LEN) as u64)
+                        .sum(),
                     chunk_hashes: chunks
                         .iter()
-                        .map(|chunk| chunk.reference.encrypted_hash.clone())
+                        .map(|chunk| chunk.encrypted_hash.clone())
                         .collect(),
                 })
                 .retry(retry),
@@ -258,21 +250,21 @@ pub async fn put_chunk(
     client: &HttpClient,
     vault_id: &str,
     session_id: &str,
-    chunk: &FramedChunk,
+    chunk: &dyn ChunkBody,
 ) -> Result<(), AttachmentError> {
     client
-        .send(
+        .send_with(
             ApiRequest::new(
                 "PUT",
                 &format!(
                     "/sync/attachments/upload/{session_id}/chunk/{}",
-                    chunk.index
+                    chunk.index()
                 ),
             )
-            .body(chunk.framed.clone())
             .auth(Auth::Session)
             .header(VAULT_ID_HEADER, vault_id)
             .retry(RetryPolicy::polled()),
+            chunk,
         )
         .await?;
     Ok(())
@@ -286,14 +278,14 @@ pub async fn put_chunk(
 pub async fn put_chunk_presigned(
     client: &HttpClient,
     url: &str,
-    chunk: &FramedChunk,
+    chunk: &dyn ChunkBody,
 ) -> Result<(), AttachmentError> {
     client
-        .send(
+        .send_with(
             ApiRequest::new("PUT", url)
-                .body(chunk.framed.clone())
                 .auth(Auth::None)
                 .retry(RetryPolicy::never()),
+            chunk,
         )
         .await?;
     Ok(())
@@ -312,10 +304,15 @@ pub struct DirectChunk {
 
 impl DirectChunk {
     pub fn of(chunk: &FramedChunk) -> Self {
+        Self::framed(&chunk.reference)
+    }
+
+    /// The chunk `reference` names, framed: its nonce and tag on its bytes.
+    pub fn framed(reference: &AttachmentChunkRef) -> Self {
         Self {
-            i: chunk.index,
-            h: chunk.reference.encrypted_hash.clone(),
-            b: chunk.framed.len() as u64,
+            i: reference.index,
+            h: reference.encrypted_hash.clone(),
+            b: reference.size + (CHUNK_NONCE_LEN + CHUNK_TAG_LEN) as u64,
         }
     }
 }

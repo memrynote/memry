@@ -18,5 +18,5 @@ export type {
   MonthStats,
   DayContext,
   DayTask
-} from '../../../preload/index.d'
+} from '@memry/contracts/journal-api'
 export type { AIConnection } from '@/components/journal/ai-connections-panel'

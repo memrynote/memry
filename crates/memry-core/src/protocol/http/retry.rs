@@ -70,13 +70,18 @@ impl RetryPolicy {
         }
     }
 
-    /// Chapter 05 §5.6: `retryOn5xx: false` on `/sync/push`. An oversized push
-    /// is terminated at the edge with an empty 503 before any handler runs, so
-    /// an identical resend fails identically; the caller halves the batch
-    /// instead.
-    pub fn push() -> Self {
+    /// Chapter 05 §5.6: `retryOn5xx: false` on a `/sync/push` batch that can
+    /// still split. An oversized push is terminated at the edge with an empty
+    /// 503 before any handler runs, so an identical resend fails identically;
+    /// the caller halves the batch instead. A batch that cannot split has no
+    /// smaller shape, so its 5xx is a transient fault and rides the ladder.
+    /// The ladder is the Electron desktop's: five retries from 1 s, about
+    /// 31 s in all (`packages/sync-client/src/retry.ts:40-45`).
+    pub fn push(splittable: bool) -> Self {
         Self {
-            retry_on_5xx: false,
+            max_retries: 5,
+            base_delay_ms: 1_000,
+            retry_on_5xx: !splittable,
             ..Self::default()
         }
     }

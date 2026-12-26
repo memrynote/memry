@@ -1,3 +1,4 @@
+import { commands } from '../../../../generated/bindings'
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { renderWithProviders, userEvent } from '@tests/utils/render'
@@ -298,7 +299,7 @@ describe('Google Calendar connection (Settings → Calendar)', () => {
   it('marks the calendar new memrynote events go to as the default', async () => {
     mockGetGoogleCalendarStatus.mockResolvedValue(CONNECTED_STATUS)
     mockListSources.mockResolvedValue({ sources: CONNECTED_SOURCES })
-    vi.mocked(window.api.settings.getCalendarGoogleSettings).mockResolvedValue({
+    vi.mocked(commands.settingsGetGroup).mockResolvedValue({
       defaultTargetCalendarId: 'work',
       onboardingCompleted: true,
       promoteConfirmDismissed: false,
@@ -456,7 +457,7 @@ describe('Google Calendar connection (Settings → Calendar)', () => {
   it('#given consent was granted #then the AI access switch reads as on', async () => {
     mockGetGoogleCalendarStatus.mockResolvedValue(CONNECTED_STATUS)
     mockListSources.mockResolvedValue({ sources: CONNECTED_SOURCES })
-    vi.mocked(window.api.settings.getCalendarGoogleSettings).mockResolvedValue({
+    vi.mocked(commands.settingsGetGroup).mockResolvedValue({
       defaultTargetCalendarId: null,
       onboardingCompleted: true,
       promoteConfirmDismissed: false,
@@ -474,7 +475,7 @@ describe('Google Calendar connection (Settings → Calendar)', () => {
   it('#given consent is unanswered #then the AI access switch reads as off', async () => {
     mockGetGoogleCalendarStatus.mockResolvedValue(CONNECTED_STATUS)
     mockListSources.mockResolvedValue({ sources: CONNECTED_SOURCES })
-    vi.mocked(window.api.settings.getCalendarGoogleSettings).mockResolvedValue({
+    vi.mocked(commands.settingsGetGroup).mockResolvedValue({
       defaultTargetCalendarId: null,
       onboardingCompleted: true,
       promoteConfirmDismissed: false,
@@ -493,7 +494,7 @@ describe('Google Calendar connection (Settings → Calendar)', () => {
     const user = userEvent.setup()
     mockGetGoogleCalendarStatus.mockResolvedValue(CONNECTED_STATUS)
     mockListSources.mockResolvedValue({ sources: CONNECTED_SOURCES })
-    vi.mocked(window.api.settings.getCalendarGoogleSettings).mockResolvedValue({
+    vi.mocked(commands.settingsGetGroup).mockResolvedValue({
       defaultTargetCalendarId: null,
       onboardingCompleted: true,
       promoteConfirmDismissed: false,
@@ -508,7 +509,7 @@ describe('Google Calendar connection (Settings → Calendar)', () => {
     )
     await user.click(screen.getByRole('switch', { name: AGENT_ACCESS_LABEL }))
 
-    expect(window.api.settings.setCalendarGoogleSettings).toHaveBeenCalledWith({
+    expect(commands.settingsSetGroup).toHaveBeenCalledWith('calendar.google', {
       agentReadEventsConsent: true
     })
   })
@@ -517,7 +518,7 @@ describe('Google Calendar connection (Settings → Calendar)', () => {
     const user = userEvent.setup()
     mockGetGoogleCalendarStatus.mockResolvedValue(CONNECTED_STATUS)
     mockListSources.mockResolvedValue({ sources: CONNECTED_SOURCES })
-    vi.mocked(window.api.settings.getCalendarGoogleSettings).mockResolvedValue({
+    vi.mocked(commands.settingsGetGroup).mockResolvedValue({
       defaultTargetCalendarId: null,
       onboardingCompleted: true,
       promoteConfirmDismissed: false,
@@ -532,7 +533,7 @@ describe('Google Calendar connection (Settings → Calendar)', () => {
     )
     await user.click(screen.getByRole('switch', { name: AGENT_ACCESS_LABEL }))
 
-    expect(window.api.settings.setCalendarGoogleSettings).toHaveBeenCalledWith({
+    expect(commands.settingsSetGroup).toHaveBeenCalledWith('calendar.google', {
       agentReadEventsConsent: false
     })
   })
@@ -540,7 +541,7 @@ describe('Google Calendar connection (Settings → Calendar)', () => {
   it('#given an existing Google connection + onboardingCompleted=false #when the row mounts #then the onboarding dialog opens automatically (M2 review fix)', async () => {
     mockGetGoogleCalendarStatus.mockResolvedValue(CONNECTED_STATUS)
     mockListSources.mockResolvedValue({ sources: CONNECTED_SOURCES })
-    vi.mocked(window.api.settings.getCalendarGoogleSettings).mockResolvedValue({
+    vi.mocked(commands.settingsGetGroup).mockResolvedValue({
       defaultTargetCalendarId: null,
       onboardingCompleted: false,
       promoteConfirmDismissed: false,
@@ -595,7 +596,7 @@ describe('Google Calendar connection (Settings → Calendar)', () => {
   it('renders one chip per connected Google account with status + email (M6 T3)', async () => {
     mockGetGoogleCalendarStatus.mockResolvedValue(TWO_ACCOUNT_STATUS)
     mockListSources.mockResolvedValue({ sources: CONNECTED_SOURCES })
-    vi.mocked(window.api.settings.getCalendarGoogleSettings).mockResolvedValue({
+    vi.mocked(commands.settingsGetGroup).mockResolvedValue({
       defaultTargetCalendarId: 'primary@example.com',
       onboardingCompleted: true,
       promoteConfirmDismissed: false,
@@ -624,7 +625,7 @@ describe('Google Calendar connection (Settings → Calendar)', () => {
       success: true,
       status: CONNECTED_STATUS
     })
-    vi.mocked(window.api.settings.getCalendarGoogleSettings).mockResolvedValue({
+    vi.mocked(commands.settingsGetGroup).mockResolvedValue({
       defaultTargetCalendarId: 'primary@example.com',
       onboardingCompleted: true,
       promoteConfirmDismissed: false,
@@ -647,7 +648,7 @@ describe('Google Calendar connection (Settings → Calendar)', () => {
   it('#given an existing Google connection + onboardingCompleted=true #when the row mounts #then the onboarding dialog stays closed', async () => {
     mockGetGoogleCalendarStatus.mockResolvedValue(CONNECTED_STATUS)
     mockListSources.mockResolvedValue({ sources: CONNECTED_SOURCES })
-    vi.mocked(window.api.settings.getCalendarGoogleSettings).mockResolvedValue({
+    vi.mocked(commands.settingsGetGroup).mockResolvedValue({
       defaultTargetCalendarId: 'primary@example.com',
       onboardingCompleted: true,
       promoteConfirmDismissed: false,

@@ -2,6 +2,8 @@ import { renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { registerCommands, resetCommandStoreForTests } from './store'
 import { useCommandDispatcher } from './use-command-dispatcher'
+import { registerPaneChordRunner } from '@/hooks/pane-chord'
+import { isMac } from '@/hooks/use-keyboard-shortcuts-base'
 
 vi.mock('@/lib/logger', () => ({
   createLogger: () => ({ error: vi.fn(), warn: vi.fn(), info: vi.fn(), debug: vi.fn() })
@@ -65,5 +67,24 @@ describe('the command dispatcher and a focused widget that handles the key', () 
 
     expect(zoomIn).toHaveBeenCalledTimes(1)
     expect(event.defaultPrevented).toBe(true)
+  })
+})
+
+describe('the pane chord off macOS, where ⌘ is Ctrl', () => {
+  it('runs Ctrl+K Ctrl+M as a pane chord and never opens search', () => {
+    expect(isMac).toBe(false)
+    const openSearch = vi.fn()
+    registerCommands('shell', 'shell', () => ({ 'nav.search': { run: openSearch } }))
+    const runChord = vi.fn((key: string) => key === 'm')
+    const unregister = registerPaneChordRunner(runChord)
+    const plain = document.createElement('div')
+    document.body.append(plain)
+
+    press(plain, { key: 'k' })
+    press(plain, { key: 'm' })
+    unregister()
+
+    expect(runChord).toHaveBeenCalledWith('m', false)
+    expect(openSearch).not.toHaveBeenCalled()
   })
 })

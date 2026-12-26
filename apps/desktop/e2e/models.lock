@@ -1,0 +1,10 @@
+# The model files the e2e model leg (Desktop Tauri CI `e2e-models`) downloads from huggingface.co, one
+# per line: sha256, size in bytes, repository, revision, path in the repository. The pins are the
+# app's own: memry-ml/src/files.rs (the embedding text group) and memry-desktop's
+# services/voice/model.rs (Whisper); e2e/scripts/e2e-scripts.test.mjs checks that they agree. The CI
+# cache key is this file's hash, and every file is checked against its sha256 after a download and
+# after a cache restore.
+4d777ef5bdc1aa36227abdfb77c3e49e7b9c892d16e1b6bda41c393504828be4 32170510 onnx-community/embeddinggemma-2-ONNX daa72c51243991dfcaf9f9137d2c573d8f7790c0 tokenizer.json
+f9eeba97acddf139b8ee2ddf04bc30dceafa88de93fadf74d7644e0d61a477a9 490742 onnx-community/embeddinggemma-2-ONNX daa72c51243991dfcaf9f9137d2c573d8f7790c0 onnx/model_q4.onnx
+c3975f2d1ab7a1878ae31a7d7a9b7804a827aff3800b60dfceafce21cac3df49 174028800 onnx-community/embeddinggemma-2-ONNX daa72c51243991dfcaf9f9137d2c573d8f7790c0 onnx/model_q4.onnx_data
+1be3a9b2063867b937e64e2ec7483364a79917e157fa98c5d94b5c1fffea987b 487601967 ggerganov/whisper.cpp 5359861c739e955e79d9a303bcbc70fb988958b1 ggml-small.bin

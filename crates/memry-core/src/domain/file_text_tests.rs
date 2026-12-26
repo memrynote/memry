@@ -298,6 +298,26 @@ fn finish_never_resurrects_a_deleted_job_and_rejects_invalid_inputs() {
 }
 
 #[test]
+fn a_part_over_the_limit_fits_as_unreadable_and_saves() {
+    let at_limit = "a".repeat(MAX_PART_TEXT_BYTES);
+    assert_eq!(
+        fit_part(ExtractedTextMethod::PdfText, at_limit.clone()),
+        (ExtractedTextMethod::PdfText, at_limit)
+    );
+    let (method, text) = fit_part(
+        ExtractedTextMethod::PdfText,
+        "a".repeat(MAX_PART_TEXT_BYTES + 1),
+    );
+    assert_eq!(
+        (method, text.as_str()),
+        (ExtractedTextMethod::Unreadable, "")
+    );
+    index()
+        .call_blocking(move |conn| save_part(conn, &note_src("n1", "a.pdf"), 1, method, &text))
+        .expect("a fitted part saves");
+}
+
+#[test]
 fn retry_drops_only_unreadable_parts_and_requeues_the_job_like_desktop() {
     let db = index();
     let pdf = note_src("n1", "scan.pdf");

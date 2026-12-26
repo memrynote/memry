@@ -46,25 +46,30 @@
 //! different axis from null tolerance, and widening one of those is a protocol
 //! question rather than a projector's call.
 //!
-//! `custom_icon` and `canvas` are the two subscribed types with a reader and
-//! no table. §A.4 lists no projection for `custom_icon` and `0002` creates
-//! none: the icon bytes ride in the payload (§13.7.11) and the device's icon
-//! directory is re-derived from `sync_items.payload`, which is what keeps it
-//! self-healing. A canvas scene is its payload in the same way. Both readers
-//! still run, so a malformed payload is recorded corrupt like any other.
+//! `custom_icon` is the one subscribed type with a reader and no table. §A.4
+//! lists no projection for it and `0002` creates none: the icon bytes ride in
+//! the payload (§13.7.11) and the device's icon directory is re-derived from
+//! `sync_items.payload`, which is what keeps it self-healing. Its reader still
+//! runs, so a malformed payload is recorded corrupt like any other. `canvas`
+//! projects every field but its scene, which stays in the payload.
 
+pub mod agent;
 pub mod bookmarks;
 pub mod calendar;
 pub mod canvas;
+pub mod canvas_folders;
 pub mod filters;
+pub mod home_pages;
 pub mod inbox;
 pub mod notes;
 pub mod projects;
 pub mod reminders;
 pub mod settings;
+pub mod sticky_drafts;
 pub mod tasks;
 pub mod taxonomy;
 pub mod templates;
+pub mod vault_locks;
 
 use rusqlite::{Connection, params};
 use serde_json::Value;
@@ -115,6 +120,12 @@ pub fn read(item_type: &str, parsed: &Object) -> Result<Object, ProjectionError>
         "calendar_binding" => calendar::read_binding(parsed),
         "bookmark" => bookmarks::read_bookmark(parsed),
         "canvas" => canvas::read_canvas(parsed),
+        "vault_lock" => vault_locks::read_vault_lock(parsed),
+        "canvas_folder" => canvas_folders::read_canvas_folder(parsed),
+        "home_page" => home_pages::read_home_page(parsed),
+        "sticky_draft" => sticky_drafts::read_sticky_draft(parsed),
+        agent::CONVERSATION => agent::read_agent_conversation(parsed),
+        agent::MESSAGE => agent::read_agent_message(parsed),
         other => Err(ProjectionError::UnknownType {
             item_type: other.to_owned(),
         }),
@@ -138,7 +149,10 @@ pub fn project(
         "tag_category" => taxonomy::project_tag_category(conn, item, view),
         "property_definition" => taxonomy::project_property_definition(conn, item, view),
         "template" => templates::project_template(conn, item, view),
-        "task" => tasks::project_task(conn, item, view),
+        "task" => {
+            crate::storage::task_writes::noted(item.item_id);
+            tasks::project_task(conn, item, view)
+        }
         "project" => projects::project_project(conn, item, view),
         "task_activity" => tasks::project_task_activity(conn, item, view),
         "reminder" => reminders::project_reminder(conn, item, view),
@@ -151,6 +165,12 @@ pub fn project(
         "calendar_binding" => calendar::project_binding(conn, item, view),
         "bookmark" => bookmarks::project_bookmark(conn, item, view),
         "canvas" => canvas::project_canvas(conn, item, view),
+        "vault_lock" => vault_locks::project_vault_lock(conn, item, view),
+        "canvas_folder" => canvas_folders::project_canvas_folder(conn, item, view),
+        "home_page" => home_pages::project_home_page(conn, item, view),
+        "sticky_draft" => sticky_drafts::project_sticky_draft(conn, item, view),
+        agent::CONVERSATION => agent::project_agent_conversation(conn, item, view),
+        agent::MESSAGE => agent::project_agent_message(conn, item, view),
         // Unreachable: `read` refused the type before the caller got here.
         other => Err(StorageError::Failed {
             what: format!("no projector for item type `{other}`"),
@@ -200,6 +220,9 @@ pub fn delete(
         }
         .map_err(failed)?;
     }
+    if item_type == "task" {
+        crate::storage::task_writes::noted(item_id);
+    }
     if item_type == "note" {
         // A deleted note wants none of its pictures (#5675).
         crate::domain::attachment_refs::merge_note_references(conn, item_id, Some(&[]))?;
@@ -208,63 +231,9 @@ pub fn delete(
         item_type,
         "note" | "folder_config" | "canvas" | "canvas_folder"
     ) {
-        conn.execute(
-            "DELETE FROM item_icon_colors WHERE item_type = ?1 AND item_id = ?2",
-            params![item_type, item_id],
-        )
-        .map_err(failed)?;
-    }
-    Ok(())
-}
-
-/// Projects `iconColor` into `item_icon_colors` per protocol §13.4:
-/// - string: store verbatim (empty clears)
-/// - explicit `null`: delete row (clears to default gray)
-/// - absent: if `icon_key` is explicit `null`, delete row; otherwise keep local row
-/// - tombstoned item (`deleted_at.is_some()`): delete row
-pub(super) fn project_icon_color(
-    conn: &Connection,
-    item_type: &str,
-    item_id: &str,
-    icon_key: &str,
-    deleted_at: Option<i64>,
-    view: &Object,
-) -> Result<(), StorageError> {
-    if deleted_at.is_some() {
-        conn.execute(
-            "DELETE FROM item_icon_colors WHERE item_type = ?1 AND item_id = ?2",
-            params![item_type, item_id],
-        )
-        .map_err(failed)?;
-        return Ok(());
-    }
-    match view.get("iconColor") {
-        Some(serde_json::Value::String(color)) if !color.is_empty() => {
-            conn.execute(
-                "INSERT INTO item_icon_colors (item_type, item_id, icon_color)
-                 VALUES (?1, ?2, ?3)
-                 ON CONFLICT(item_type, item_id) DO UPDATE SET icon_color = excluded.icon_color",
-                params![item_type, item_id, color],
-            )
+        conn.prepare_cached("DELETE FROM item_icon_colors WHERE item_type = ?1 AND item_id = ?2")
+            .and_then(|mut statement| statement.execute(params![item_type, item_id]))
             .map_err(failed)?;
-        }
-        Some(serde_json::Value::Null) | Some(serde_json::Value::String(_)) => {
-            conn.execute(
-                "DELETE FROM item_icon_colors WHERE item_type = ?1 AND item_id = ?2",
-                params![item_type, item_id],
-            )
-            .map_err(failed)?;
-        }
-        None => {
-            if matches!(view.get(icon_key), Some(serde_json::Value::Null)) {
-                conn.execute(
-                    "DELETE FROM item_icon_colors WHERE item_type = ?1 AND item_id = ?2",
-                    params![item_type, item_id],
-                )
-                .map_err(failed)?;
-            }
-        }
-        Some(_) => {}
     }
     Ok(())
 }
@@ -309,6 +278,13 @@ fn delete_targets(item_type: &str) -> &'static [(&'static str, Option<&'static s
         "calendar_external_event" => &[("calendar_external_events", Some("id"))],
         "calendar_binding" => &[("calendar_bindings", Some("id"))],
         "bookmark" => &[("bookmarks", Some("id"))],
+        "vault_lock" => &[("vault_locks", Some("id"))],
+        "canvas" => &[("canvases", Some("id"))],
+        "canvas_folder" => &[("canvas_folders", Some("id"))],
+        "home_page" => &[("home_pages", Some("id"))],
+        "sticky_draft" => &[("sticky_drafts", Some("id"))],
+        agent::CONVERSATION => &[("agent_conversations", Some("id"))],
+        agent::MESSAGE => &[("agent_messages", Some("id"))],
         _ => &[],
     }
 }
@@ -403,4 +379,86 @@ pub(crate) fn clock_text(view: &Object) -> Option<String> {
 /// The `field_clocks` column, on the two field-merged types only (§13.9).
 pub(crate) fn field_clocks_text(view: &Object) -> Option<String> {
     json(view, "fieldClocks")
+}
+
+/// Caches `iconColor` in `item_icon_colors` for `note`, `folder_config`, `canvas`, and
+/// `canvas_folder` items, deleting the row when the item is deleted, has no icon, or
+/// `iconColor` is absent, null, or empty.
+pub(crate) fn project_icon_color(
+    conn: &Connection,
+    item_type: &str,
+    item: ItemContext<'_>,
+    view: &Object,
+) -> Result<(), StorageError> {
+    let deleted = item.deleted_at.is_some() || number(view, "deletedAt").is_some();
+    let icon_key = if item_type == "note" { "emoji" } else { "icon" };
+    let has_icon = text(view, icon_key).is_some_and(|icon| !icon.is_empty());
+    let color = (!deleted && has_icon)
+        .then(|| text(view, "iconColor").filter(|color| !color.is_empty()))
+        .flatten();
+    match color {
+        Some(color) => conn
+            .prepare_cached(
+                "INSERT INTO item_icon_colors (item_type, item_id, icon_color)
+                 VALUES (?1, ?2, ?3)
+                 ON CONFLICT(item_type, item_id) DO UPDATE SET icon_color = excluded.icon_color",
+            )
+            .and_then(|mut statement| statement.execute(params![item_type, item.item_id, color]))
+            .map_err(failed)?,
+        None => conn
+            .prepare_cached("DELETE FROM item_icon_colors WHERE item_type = ?1 AND item_id = ?2")
+            .and_then(|mut statement| statement.execute(params![item_type, item.item_id]))
+            .map_err(failed)?,
+    };
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[cfg(feature = "markdown")]
+    use crate::protocol::types::Declaration;
+
+    /// Declaring a type with no reader makes the server send rows this build
+    /// records corrupt (`protocol::types`), and one with no projector fails
+    /// its apply, so desktop's declaration is only as wide as both matches.
+    #[cfg(feature = "markdown")]
+    #[test]
+    fn every_type_the_desktop_declaration_names_has_a_reader_and_a_projector() {
+        // No tables: a projector reached fails on its table, not on its type.
+        let conn = Connection::open_in_memory().expect("a connection");
+        let item = ItemContext {
+            item_id: "id-1",
+            synced_at: 0,
+            deleted_at: None,
+        };
+        for item_type in Declaration::desktop().types() {
+            assert!(
+                !matches!(
+                    read(item_type, &Object::new()),
+                    Err(ProjectionError::UnknownType { .. })
+                ),
+                "{item_type} has no reader"
+            );
+            let projected = project(&conn, item_type, item, &Object::new());
+            assert!(
+                !projected
+                    .as_ref()
+                    .is_err_and(|error| error.to_string().contains("no projector")),
+                "{item_type} has no projector: {projected:?}"
+            );
+        }
+        assert!(
+            project(&conn, "hologram", item, &Object::new())
+                .is_err_and(|error| error.to_string().contains("no projector"))
+        );
+    }
+
+    #[test]
+    fn an_unknown_type_has_no_reader() {
+        assert!(matches!(
+            read("hologram", &Object::new()),
+            Err(ProjectionError::UnknownType { .. })
+        ));
+    }
 }

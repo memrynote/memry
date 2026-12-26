@@ -6,11 +6,11 @@
 //! record (§5.14) and is read only for its `bodyStateVector` (#3037); one that
 //! opens to an empty payload is a delete without one.
 
-mod http_fakes;
+#[allow(unused_imports)]
+use crate::http_fakes;
 
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
@@ -41,15 +41,12 @@ const DEVICE: &str = "device-core";
 /// The deleting device's time, in ms as the core sends it.
 const DELETED_AT: i64 = 1_791_547_200_000;
 
-static SCRATCH: AtomicU64 = AtomicU64::new(0);
-
 fn scratch_db(label: &str) -> Db {
-    let unique = SCRATCH.fetch_add(1, Ordering::Relaxed);
-    let dir: PathBuf = std::env::temp_dir().join(format!(
-        "memry-delete-keep-{label}-{}-{unique}",
-        std::process::id()
-    ));
-    let _ = std::fs::remove_dir_all(&dir);
+    let dir: PathBuf = tempfile::Builder::new()
+        .prefix(&format!("memry-delete-keep-{label}-"))
+        .tempdir()
+        .expect("the scratch directory")
+        .keep();
     std::fs::create_dir_all(&dir).expect("create the scratch directory");
     open_data(&dir.join("data.db")).expect("open data.db")
 }
@@ -467,6 +464,44 @@ fn a_local_note_delete_carries_its_body_vector() {
             .expect("base64");
         let vector = yrs::StateVector::decode_v1(&vector).expect("a state vector");
         assert!(vector.iter().any(|(_, clock)| *clock > 0));
+        Ok(())
+    })
+    .expect("check");
+}
+
+/// A compaction folds the edit's row into the local snapshot: its time still
+/// tells (Step 14i).
+#[tokio::test]
+async fn an_edit_made_after_the_delete_and_then_compacted_is_kept() {
+    let db = scratch_db("compacted");
+    db.call_blocking(|conn| {
+        for n in 0..20 {
+            type_on_the_day(
+                conn,
+                &format!("Paragraph {n} written after the delete"),
+                DELETED_AT + 5_000 + n,
+            );
+        }
+        conn.execute("DELETE FROM outbox", []).expect("ack");
+        assert!(
+            memry_core::crdt::compact::fold_compacted(conn, DAY)
+                .expect("the fold")
+                .is_some()
+        );
+        assert!(
+            update_log::updates_after(conn, update_log::Namespace::Local, DAY, 0)
+                .expect("rows")
+                .is_empty()
+        );
+        Ok(())
+    })
+    .expect("seed");
+
+    deliver_the_delete(&db, json!({"device-desktop": 5, DEVICE: 1})).await;
+
+    db.call_blocking(|conn| {
+        assert_eq!(inbox(conn).0.len(), 1);
+        assert!(day_is_deleted(conn));
         Ok(())
     })
     .expect("check");

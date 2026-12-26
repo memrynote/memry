@@ -238,6 +238,10 @@
     "voiceMemo": "Notatka głosowa",
     "play": "Odtwórz",
     "pause": "Pauza",
+    "mute": "Wycisz",
+    "unmute": "Wyłącz wyciszenie",
+    "seek": "Przewijanie",
+    "volume": "Głośność",
     "audioPosition": "Pozycja audio",
     "transcription": "Transkrypcja",
     "processing": "przetwarzanie",
@@ -573,12 +577,14 @@
     },
     "errors": {
       "empty": "Najpierw coś napisz.",
-      "taskFailed": "Nie udało się utworzyć zadania.",
       "tasksOff": "Zadania są wyłączone w Ustawieniach.",
       "journalOff": "Dziennik jest wyłączony w Ustawieniach.",
       "sendFailed": "Nie udało się wysłać karteczki.",
       "undoExpired": "Na cofnięcie jest już za późno.",
-      "undoFailed": "Nie udało się cofnąć wysyłki."
+      "undoFailed": "Nie udało się cofnąć wysyłki.",
+      "journalBusy": "Dzisiejszy wpis w dzienniku wciąż się zapisuje. Spróbuj ponownie za chwilę.",
+      "folderExcluded": "Folder Sticky jest wykluczony. Usuń go z wykluczonych folderów w Ustawieniach, aby wysyłać notatki.",
+      "projectMissing": "Projekt tego zadania nie istnieje. Wybierz domyślny projekt w Ustawieniach albo wyślij to jako notatkę."
     },
     "inputLabel": "Tekst karteczki",
     "dismissError": "Zamknij"

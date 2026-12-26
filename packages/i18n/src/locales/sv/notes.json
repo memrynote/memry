@@ -77,7 +77,12 @@
       "openExternalFailed": "Det gick inte att öppna anteckningen",
       "moved": "Anteckningen flyttades",
       "moveFailed": "Det gick inte att flytta anteckningen",
-      "deleteFailed": "Det gick inte att radera anteckningen"
+      "deleteFailed": "Det gick inte att radera anteckningen",
+      "outsideEditReplaced": "Det du skrev ersatte en ändring utifrån. Den finns sparad i versionshistoriken.",
+      "showVersions": "Visa versioner",
+      "notSaved": "Dina ändringar i den här anteckningen sparades inte. De finns kvar i redigeraren, och nästa ändring försöker igen.",
+      "notSavedClosed": "Dina senaste ändringar i den här anteckningen kunde inte sparas efter att redigeraren stängdes.",
+      "readOnlyUnsaved": "Den här anteckningen blev skrivskyddad innan dina senaste ändringar sparades. De finns kvar i redigeraren, osparade."
     },
     "deleteDialogTitle": "{count, plural, one {Radera anteckning} other {Radera # anteckningar}}",
     "itemsCount": "{count, plural, one {# objekt} other {# objekt}}",
@@ -196,10 +201,9 @@
   },
   "editor": {
     "bodySyncPending": "Synkroniserar – innehållet i anteckningen kan fortfarande vara på väg",
+    "databaseReadOnly": "Skrivskyddad. Den här enheten kan inte spara ändringar.",
     "remoteBodyStuck": "Väntar på synkronisering — skrivskyddad tills anteckningens synkroniserade innehåll kommer",
-    "remoteBodyOffline": "Offline — skrivskyddad tills anteckningen har synkroniserats",
     "remoteBodySignedOut": "Utloggad — skrivskyddad tills du loggar in och anteckningen har synkroniserats",
-    "remoteBodyVaultLocked": "Valvets krypteringsnyckel kan inte läsas — skrivskyddad tills anteckningen har synkroniserats",
     "taskRemoval": {
       "title": "{count, plural, one {Uppgift borttagen från anteckningen} other {# uppgifter borttagna från anteckningen}}",
       "description": "{count, plural, one {Vill du behålla den i Uppgifter eller radera den överallt?} other {Vill du behålla dem i Uppgifter eller radera dem överallt?}}",
@@ -234,6 +238,12 @@
       "sizePicker": {
         "aria": "Tabellstorlek. Använd piltangenterna för att välja rader och kolumner och tryck sedan på Enter.",
         "size": "{rows, plural, one {# rad} other {# rader}} × {columns, plural, one {# kolumn} other {# kolumner}}"
+      },
+      "reorder": {
+        "rowUp": "Flytta raden uppåt",
+        "rowDown": "Flytta raden nedåt",
+        "columnLeft": "Flytta kolumnen åt vänster",
+        "columnRight": "Flytta kolumnen åt höger"
       },
       "lines": {
         "deleteRows": "{count, plural, one {Radera rad} other {Radera # rader}}",
@@ -570,7 +580,8 @@
     },
     "paste": {
       "attachmentMissing": "En inklistrad bilaga finns inte längre i valvet den kopierades från, så dess block utelämnades",
-      "attachmentFailed": "En inklistrad bilaga kunde inte hämtas till den här anteckningen, så dess block utelämnades"
+      "attachmentFailed": "En inklistrad bilaga kunde inte hämtas till den här anteckningen, så dess block utelämnades",
+      "filesUnreadable": "De kopierade filerna kunde inte läsas. Kopiera dem igen i filhanteraren."
     },
     "checkboxTask": {
       "converted": "Kryssrutan blev en uppgift",
@@ -616,7 +627,8 @@
         "title": "Flytta block till anteckning",
         "searchPlaceholder": "Sök anteckningar…",
         "noResults": "Inga matchande anteckningar",
-        "failed": "Det gick inte att flytta blocket"
+        "failed": "Det gick inte att flytta blocket",
+        "targetNotTaken": "Den här anteckningen är för stor eller innehåller text som appen inte kan ta emot, så blocken blev kvar där de var."
       },
       "moveToJournal": {
         "title": "Flytta till journaldag",
@@ -834,6 +846,7 @@
     "expandSection": "Expandera avsnittet med bakåtlänkar",
     "showMore": "Visa {count} fler bakåtlänkar",
     "more": "{count} till",
+    "moreInNote": "{count, plural, one {# länk till i den här anteckningen} other {# länkar till i den här anteckningen}}",
     "viaProperty": "{property} → {title}",
     "viaPortal": "Visas i en portal"
   },
@@ -1104,6 +1117,8 @@
     "selectPageSize": "Välj sidstorlek",
     "options": "Alternativ",
     "includeMetadata": "Inkludera metadata (taggar, datum)",
+    "includeProperties": "Inkludera egenskaper",
+    "includeComments": "Inkludera kommentarer",
     "exporting": "Exporterar…",
     "exported": "Exporterad!",
     "export": "Exportera",
@@ -1157,7 +1172,9 @@
     },
     "toast": {
       "createFailed": "Det gick inte att skapa mallen",
-      "saveFailed": "Det gick inte att spara mallen"
+      "saveFailed": "Det gick inte att spara mallen",
+      "duplicateFailed": "Det gick inte att duplicera mallen",
+      "deleteFailed": "Det gick inte att ta bort mallen"
     }
   },
   "reminders": {
@@ -1248,7 +1265,8 @@
       "cancel": "Avbryt",
       "namePlaceholder": "days_until_due",
       "expressionPlaceholder": "dateDiff(due_date, today(), \"days\")",
-      "usingNoteTitle": "Använder anteckning: ”{title}”"
+      "usingNoteTitle": "Använder anteckning: ”{title}”",
+      "functionHelp": "Formelfunktioner"
     },
     "componentsFolderViewGroupBySelector": {
       "clearGrouping": "Rensa gruppering",
@@ -1280,8 +1298,6 @@
       "moveItems": "Flytta {count} objekt"
     },
     "componentsFolderViewRowContextMenu": {
-      "delete": "Radera ",
-      "notes": "anteckningar",
       "open": "Öppna",
       "openInExternalEditor": "Öppna i extern redigerare",
       "revealInSidebar": "Visa i sidofältet",
@@ -1320,19 +1336,20 @@
       "resizeHtml": "Ändra storlek på HTML-inbäddning",
       "alignLeft": "Vänsterjustera",
       "alignCenter": "Centrera",
-      "alignRight": "Högerjustera"
+      "alignRight": "Högerjustera",
+      "hashProgress": "Verifierar... {percent}%",
+      "encryptProgress": "Krypterar... {percent}%",
+      "uploadProgress": "Laddar upp {percent} %",
+      "downloadProgress": "Laddar ner {percent} %",
+      "uploadDone": "Uppladdad",
+      "downloadDone": "Nedladdad",
+      "transferFailed": "Misslyckades"
     },
     "componentsNoteContentAreaTaskBlockTaskBlockRenderer": {
       "openInTaskPanel": "Öppna i uppgiftspanel",
       "taskName": "Uppgiftsnamn…",
       "taskDeleted": "Uppgift raderad",
       "loading": "Läser in…"
-    },
-    "componentsNoteContentAreaTaskBlockTaskCreationPopover": {
-      "project": "Projekt",
-      "priority": "Prioritet",
-      "dueDate": "Förfallodatum",
-      "cancel": "Avbryt"
     },
     "componentsNoteContentAreaYoutubeEmbedBlock": {
       "noVideoUrl": "Ingen video-URL"
@@ -1471,10 +1488,6 @@
       "failedToToggleBookmark": "Det gick inte att lägga till eller ta bort bokmärket",
       "failedToRemoveBookmark": "Det gick inte att ta bort bokmärket",
       "failedToReorderBookmarks": "Det gick inte att ändra ordning på bokmärkena",
-      "failedToSave": "Det gick inte att spara",
-      "failedToRename": "Det gick inte att byta namn",
-      "failedToUpdateEmoji": "Det gick inte att uppdatera emojin",
-      "failedToUpdateTags": "Det gick inte att uppdatera taggarna",
       "failedToSnoozeReminder": "Det gick inte att skjuta upp påminnelsen",
       "failedToCreateFolder": "Det gick inte att skapa mappen",
       "failedToLoadProperties": "Det gick inte att läsa in egenskaperna",
@@ -1724,8 +1737,11 @@
     "unlockNote": "Lås upp anteckning",
     "lockFolder": "Lås mapp",
     "unlockFolder": "Lås upp mapp",
+    "lockingFolder": "Låser mappen…",
+    "unlockingFolder": "Låser upp mappen…",
     "toggleFailed": "Det gick inte att ändra låset",
     "readOnlyIndicator": "Låst. Skrivskyddad för dig och för agenter.",
+    "excludedIndicator": "Den här anteckningen ligger i en undantagen mapp.",
     "externalEditRestored": "”{title}” är låst, så ändringen utifrån ångrades",
     "externalEditRestoredHint": "Den ändrade texten sparas i anteckningens versionshistorik."
   },
@@ -1969,7 +1985,8 @@
         "confirm": "Byt namn",
         "taken": "Den här taggen har redan {name}.",
         "done": "Bytte namn på {from} till {to} i {count, plural, one {# objekt} other {# objekt}}.",
-        "skipped": "Bytte namn på {from} till {to} i {count, plural, one {# objekt} other {# objekt}}. {locked, plural, =0 {} one {# låst anteckning slutförs när den låses upp.} other {# låsta anteckningar slutförs när de låses upp.}} {existing, plural, =0 {} one {# anteckning hade redan {to} och behåller båda.} other {# anteckningar hade redan {to} och behåller båda.}}"
+        "skipped": "Bytte namn på {from} till {to} i {count, plural, one {# objekt} other {# objekt}}. {locked, plural, =0 {} one {# låst anteckning slutförs när den låses upp.} other {# låsta anteckningar slutförs när de låses upp.}} {existing, plural, =0 {} one {# anteckning hade redan {to} och behåller båda.} other {# anteckningar hade redan {to} och behåller båda.}}",
+        "kept": "Bytte namn på {from} till {to} i {count, plural, one {# objekt} other {# objekt}}. {kept, plural, =0 {} one {# anteckning ändrades under namnbytet och behåller {from} tills valvet öppnas igen.} other {# anteckningar ändrades under namnbytet och behåller {from} tills valvet öppnas igen.}} {existing, plural, =0 {} one {# anteckning hade redan {to} och behåller båda.} other {# anteckningar hade redan {to} och behåller båda.}}"
       },
       "delete": {
         "button": "Radera tagg",
@@ -1979,7 +1996,8 @@
         "bodyPlain": "#{tag} tas bort från varje anteckning som har den bland sina taggar.",
         "statNotes": "anteckningar behåller sin text",
         "statValues": "värden finns kvar som egenskaper",
-        "plainText": "Anteckningar som nämner #{tag} i sin text behåller den som vanlig text.",
+        "alsoTasks": "{tasks, plural, one {# uppgift förlorar} other {# uppgifter förlorar}} också #{tag}.",
+        "bodyTagsStay": "#{tag} skriven i anteckningarnas text står kvar, så de anteckningarna visas fortfarande under taggen.",
         "confirm": "Radera tagg",
         "done": "Raderade #{tag}."
       },
@@ -2273,5 +2291,29 @@
         "other": "… {count, plural, one {# block till} other {# block till}}"
       }
     }
+  },
+  "trashUnavailable": {
+    "title": "Kan inte flyttas till papperskorgen",
+    "description": "”{title}” kan inte flyttas till papperskorgen. Radera den permanent? Det går inte att ångra.",
+    "keep": "Behåll anteckning",
+    "deletePermanently": "Radera permanent",
+    "kept": "Anteckningen behölls. Den kunde inte flyttas till papperskorgen."
+  },
+  "movedRefsKept": {
+    "changing": "”{title}” flyttades, men den ändrades just då, så dess länkar till bilder och filer pekar fortfarande på den gamla mappen. Kontrollera dem i anteckningen.",
+    "unreadable": "”{title}” flyttades, men Memry kan inte redigera filen, så dess länkar till bilder och filer pekar fortfarande på den gamla mappen. Uppdatera dem manuellt.",
+    "several": "{count, plural, one {# anteckning flyttades, men dess länkar till bilder och filer pekar fortfarande på den gamla mappen. Kontrollera dem i anteckningen.} other {# anteckningar flyttades, men deras länkar till bilder och filer pekar fortfarande på de gamla mapparna. Kontrollera dem i varje anteckning.}}",
+    "severalUnreadable": "{count, plural, one {# anteckning flyttades, men dess länkar till bilder och filer pekar fortfarande på den gamla mappen. Memry kan inte redigera vissa av filerna. Uppdatera dem manuellt.} other {# anteckningar flyttades, men deras länkar till bilder och filer pekar fortfarande på de gamla mapparna. Memry kan inte redigera vissa av filerna. Uppdatera dem manuellt.}}"
+  },
+  "folderRecovery": {
+    "title": "Kan inte flytta mappen till papperskorgen",
+    "description": "”{folder}” kan inte flyttas till papperskorgen. Vill du flytta hela mappen till {recoveryRoot} i stället? Memry raderar aldrig återställningsmappar automatiskt.",
+    "keep": "Behåll mapp",
+    "confirm": "Flytta till återställningsmapp",
+    "kept": "Mappen behölls. Den kunde inte flyttas till papperskorgen.",
+    "moved": "Flyttade ”{folder}” till {path}",
+    "retained": "”{folder}” behölls på {path}, men borttagningen slutfördes inte.",
+    "displaced": "Oväntade filer hittades på {path}. Ingenting togs bort.",
+    "reveal": "Visa plats"
   }
 }

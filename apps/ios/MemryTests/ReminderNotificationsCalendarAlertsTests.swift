@@ -32,9 +32,7 @@ struct ReminderNotificationsCalendarAlertsTests {
             targetTitle: title,
             targetExists: true,
             targetCompleted: false,
-            targetDueDate: nil,
-            targetDueTime: nil,
-            targetProject: nil
+            targetDueDate: nil, targetDueTime: nil, targetProject: nil
         )
     }
 
@@ -74,19 +72,6 @@ struct ReminderNotificationsCalendarAlertsTests {
 
     @Test func disabled_notifications_schedule_zero_items_and_clear_pending() async throws {
         let now = Date(timeIntervalSince1970: 1_790_000_000)
-        let due = [Self.makeDueReminder(id: "r1", fireAt: now.addingTimeInterval(600))]
-        let alerts = [Self.makeAlert(id: "ev1", startAt: now.addingTimeInterval(1800))]
-
-        let plan = ReminderSchedulePlan.make(
-            due: due,
-            calendarAlerts: alerts,
-            now: now,
-            notificationsEnabled: false,
-            repeatIntervalMinutes: 10
-        )
-        #expect(plan.notifications.isEmpty)
-        #expect(plan.beyondWindow == 0)
-
         let (_, settingsCore, _) = try Self.openTestVault()
         let settingsStore = SettingsStore(core: settingsCore)
         await settingsStore.load()
@@ -119,7 +104,6 @@ struct ReminderNotificationsCalendarAlertsTests {
         let partial = ReminderSchedulePlan.make(
             due: fiftyFive,
             now: now,
-            notificationsEnabled: true,
             repeatIntervalMinutes: 10
         )
         #expect(partial.notifications.count == 60)
@@ -139,7 +123,6 @@ struct ReminderNotificationsCalendarAlertsTests {
         let saturated = ReminderSchedulePlan.make(
             due: sixtyFive,
             now: now,
-            notificationsEnabled: true,
             repeatIntervalMinutes: 10
         )
         #expect(saturated.notifications.count == 60)
@@ -162,7 +145,6 @@ struct ReminderNotificationsCalendarAlertsTests {
             due: [],
             calendarAlerts: [alert],
             now: now,
-            notificationsEnabled: true,
             repeatIntervalMinutes: 10
         )
         let ids = plan.notifications.map(\.identifier)
@@ -232,13 +214,13 @@ struct ReminderNotificationsCalendarAlertsTests {
         """
         let parsed = try #require(CalendarEventRemindersValue(json: raw))
         #expect(parsed.popupMinutes == [5, 30])
-        #expect(parsed.emailOverrides == [CalendarEventReminderOverride(method: "email", minutes: 60)])
+        #expect(parsed.overrides.filter { $0.method == "email" } == [CalendarEventReminderOverride(method: "email", minutes: 60)])
 
         // Adding up to max 5 total overrides (1 email + 4 popup)
         let added = parsed.addingPopup(10).addingPopup(15).addingPopup(1440)
         #expect(added.overrides.count == 5)
         #expect(added.popupMinutes == [5, 10, 15, 30]) // 1440 capped out because count reached 5
-        #expect(added.emailOverrides.count == 1)
+        #expect(added.overrides.filter { $0.method == "email" }.count == 1)
 
         // Round-trip encode/decode
         let encoded = try #require(added.encodedJson)
@@ -250,7 +232,7 @@ struct ReminderNotificationsCalendarAlertsTests {
         #expect(single.removingPopup(15) == nil)
     }
 
-    @Test func settings_store_reminder_and_calendar_notifications_round_trip_and_sync() async throws {
+    @Test func notification_preferences_persist_and_refresh_after_another_write() async throws {
         let (vault, core, _) = try Self.openTestVault()
         let store = SettingsStore(core: core)
         var callbackCount = 0
@@ -273,15 +255,15 @@ struct ReminderNotificationsCalendarAlertsTests {
         #expect(try core.get(path: "calendar.defaultEventReminderMinutes") == "30")
         #expect(try core.get(path: "calendar.notifyExternalEvents") == "true")
 
-        // Peer write visible after refreshIfChanged()
+        // A second writer to the same vault is visible after refreshIfChanged().
         let peer = try vault.settings(store: TaskTestKeychain())
         _ = try peer.setCalendarNotifications(defaultEventReminderMinutes: nil, notifyExternalEvents: false)
         await store.refreshIfChanged()
         #expect(store.calendarNotifications == CalendarNotificationSettings(defaultEventReminderMinutes: nil, notifyExternalEvents: false))
     }
 
-    @Test func notification_response_router_handles_calendar_tap_dismiss_and_snooze() async {
-        let now = Date(timeIntervalSince1970: 1_790_000_000)
+    @Test func notification_response_router_handles_calendar_tap_and_dismiss() async {
+        let now = Date()
         let alert = Self.makeAlert(id: "ev-tap", title: "Sync call", startAt: now.addingTimeInterval(900), minutesBefore: 15)
         let notif = CalendarAlertFormat.notification(for: alert, fireAt: now)
 
@@ -303,22 +285,80 @@ struct ReminderNotificationsCalendarAlertsTests {
         #expect(link?.date == CalendarDates.key(Date(timeIntervalSince1970: TimeInterval(alert.startAtMs) / 1000)))
         #expect(center.pending[r1Id] == nil)
 
-        // Snooze 5m schedules snoozed notification
-        await NotificationResponseRouter.handle(
-            actionIdentifier: NotificationCategories.snoozeCalendarAction,
-            userInfo: notif.userInfo,
-            scheduler: scheduler,
-            calendarLinks: calendarLinks
-        )
-        #expect(center.pending["\(notif.identifier).snooze"] != nil)
-
         // Dismiss removes snoozed & follow-ups
+        center.preload("\(notif.identifier).snooze", notif)
+        center.preload(r1Id, notif)
         await NotificationResponseRouter.handle(
             actionIdentifier: NotificationCategories.dismissAction,
             userInfo: notif.userInfo,
             scheduler: scheduler,
             calendarLinks: calendarLinks
         )
+        #expect(center.pending.isEmpty)
+    }
+
+    @Test func event_alarm_refill_retains_pending_repeat_and_clears_it_after_removal() async throws {
+        let (vault, core, calendar) = try Self.openTestVault()
+        let settings = SettingsStore(core: core, vaultId: vault.id())
+        await settings.load()
+        await settings.setReminderNotifications(enabled: true, repeatIntervalMinutes: 10)
+        let now = Date(timeIntervalSince1970: 1_790_000_000)
+        let nowMs = Int64((now.timeIntervalSince1970 * 1000).rounded(.down))
+        let start = now.addingTimeInterval(3600)
+        let end = start.addingTimeInterval(1800)
+        let reminders = CalendarEventRemindersValue.singlePopup(minutes: 15)
+        let duplicateOverrides = #"{"useDefault":false,"overrides":[{"method":"popup","minutes":15},{"method":"popup","minutes":15}]}"#
+
+        let created = try calendar.createEvent(draft: CalendarEventDraft(
+            title: "Architecture sync",
+            description: "PRIVATE AGENDA TEXT",
+            location: nil,
+            startAt: CalendarDates.iso(start),
+            endAt: CalendarDates.iso(end),
+            timezone: "UTC",
+            isAllDay: false,
+            targetCalendarId: nil,
+            color: nil,
+            remindersJson: duplicateOverrides
+        ))
+        #expect(CalendarEventRemindersValue(json: created.remindersJson) == reminders)
+
+        let zones = SeriesZoneTables(device: CalendarZone(identifier: "UTC", baseOffsetMs: 0, transitions: []), named: [:])
+        let alerts = try calendar.upcomingAlerts(nowMs: nowMs, horizonMs: 86_400_000, zones: zones)
+        #expect(alerts.count == 1)
+        let alert = try #require(alerts.first)
+        #expect(alert.eventId == created.id)
+        #expect(alert.minutesBefore == 15)
+
+        let center = FakeReminderCenter(authorization: .allowed)
+        let scheduler = ReminderScheduler(center: center)
+        let calendarStore = CalendarStore(core: calendar, vaultId: vault.id(), filler: nil, tasks: nil)
+        calendarStore.clock = { now }
+        scheduler.attach(calendar: calendarStore, settings: settings)
+        await scheduler.refill()
+        await scheduler.refill()
+        let prefix = "memry.cal.\(alert.alertId)"
+        #expect(Set(center.pending.keys) == Set([prefix, prefix + ".r1", prefix + ".r2", prefix + ".r3"]))
+        for notification in center.pending.values {
+            #expect(!notification.body.contains("PRIVATE AGENDA TEXT"))
+            #expect(!notification.userInfo.values.contains("PRIVATE AGENDA TEXT"))
+        }
+
+        // Simulate delivery of the primary, then a refill after foregrounding.
+        center.removePending([prefix])
+        calendarStore.clock = { now.addingTimeInterval(46 * 60) }
+        await scheduler.refill()
+        #expect(Set(center.pending.keys) == Set([prefix + ".r1", prefix + ".r2", prefix + ".r3"]))
+
+        // Clear reminders via updateEvent
+        let updated = try calendar.updateEvent(id: created.id, changes: CalendarEventChanges(
+            title: nil, description: .keep, location: .keep, startAt: nil, endAt: .keep,
+            timezone: nil, isAllDay: nil, targetCalendarId: .keep, color: .keep,
+            remindersJson: .clear
+        ))
+        #expect(updated.remindersJson == nil)
+        #expect(try calendar.upcomingAlerts(nowMs: nowMs, horizonMs: 86_400_000, zones: zones).isEmpty)
+        await scheduler.refill()
         #expect(center.pending.isEmpty)
     }
 
@@ -345,7 +385,7 @@ struct ReminderNotificationsCalendarAlertsTests {
         #expect(CalendarEventRemindersValue(json: created.remindersJson) == reminders)
 
         let zone = CalendarZone(identifier: "UTC", baseOffsetMs: 0, transitions: [])
-        let alerts = try calendar.upcomingAlerts(nowMs: nowMs, horizonMs: 86_400_000, zone: zone)
+        let alerts = try calendar.upcomingAlerts(nowMs: nowMs, horizonMs: 86_400_000, zones: SeriesZoneTables(device: zone, named: [:]))
         #expect(alerts.count == 1)
         #expect(alerts[0].eventId == created.id)
         #expect(alerts[0].minutesBefore == 15)
@@ -357,6 +397,6 @@ struct ReminderNotificationsCalendarAlertsTests {
             remindersJson: .clear
         ))
         #expect(updated.remindersJson == nil)
-        #expect(try calendar.upcomingAlerts(nowMs: nowMs, horizonMs: 86_400_000, zone: zone).isEmpty)
+        #expect(try calendar.upcomingAlerts(nowMs: nowMs, horizonMs: 86_400_000, zones: SeriesZoneTables(device: zone, named: [:])).isEmpty)
     }
 }

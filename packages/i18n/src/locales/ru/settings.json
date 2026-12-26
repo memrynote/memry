@@ -96,9 +96,9 @@
       "languageRegion": "Язык и регион",
       "privacy": "Конфиденциальность",
       "startupWindows": "Запуск и окна",
-      "notifications": "Notifications",
       "newNotes": "Новые заметки",
-      "sticky": "Стикер"
+      "sticky": "Стикер",
+      "notifications": "Notifications"
     },
     "startup": {
       "launchAtLogin": {
@@ -199,6 +199,30 @@
         "error": "Не удалось изменить настройку сворачивания в трей"
       }
     },
+    "notifications": {
+      "enabled": {
+        "label": "Desktop notifications",
+        "description": "Show system banners when reminders and calendar alerts are due."
+      },
+      "repeat": {
+        "label": "Repeat notifications",
+        "description": "Re-notify until you dismiss, snooze, or handle the item.",
+        "options": {
+          "off": "Off",
+          "minutes": "Every {minutes} minutes",
+          "hour": "Every hour"
+        }
+      },
+      "test": {
+        "label": "Test notification",
+        "description": "Send a sample reminder banner to check system permissions.",
+        "button": "Send test",
+        "sent": "Test notification sent",
+        "sentHint": "If you didn't see it, check your system notification settings.",
+        "unsupported": "Desktop notifications are not supported on this system."
+      },
+      "error": "Failed to update notification settings"
+    },
     "fileCreation": {
       "createInSelectedFolder": {
         "label": "Создавать в выбранной папке"
@@ -253,34 +277,6 @@
         "left": "Левому краю",
         "right": "Правому краю"
       }
-    },
-    "notifications": {
-      "enabled": {
-        "label": "Reminder notifications",
-        "description": "Show desktop notifications when reminders and calendar alerts are due."
-      },
-      "repeat": {
-        "label": "Repeat missed reminders",
-        "description": "Keep notifying until you dismiss or snooze the reminder.",
-        "options": {
-          "5": "Every 5 minutes",
-          "10": "Every 10 minutes",
-          "15": "Every 15 minutes",
-          "30": "Every 30 minutes",
-          "60": "Every 1 hour",
-          "off": "Off"
-        }
-      },
-      "test": {
-        "label": "Test notification",
-        "description": "Send a test notification to verify system delivery.",
-        "button": "Send test",
-        "sent": "Test notification sent.",
-        "sentHint": "If nothing appears, allow notifications for MemryNote in your system settings.",
-        "unsupported": "This device can't show desktop notifications."
-      },
-      "error": "Failed to update notification settings",
-      "loadError": "Failed to load notification settings"
     }
   },
   "appearance": {
@@ -728,28 +724,15 @@
       "description": "Показывать каждую заметку в календаре как элемент на весь день в дату её создания",
       "error": "Не удалось обновить показ заметок в календаре"
     },
-    "notifications": {
-      "group": "Notifications",
-      "defaultReminder": {
-        "label": "Default event reminder",
-        "description": "Applied automatically to new calendar events.",
-        "error": "Failed to update default event reminder",
-        "options": {
-          "0": "At time of event",
-          "5": "5 minutes before",
-          "10": "10 minutes before",
-          "15": "15 minutes before",
-          "30": "30 minutes before",
-          "60": "1 hour before",
-          "1440": "1 day before",
-          "none": "None"
-        }
-      },
-      "notifyExternalEvents": {
-        "label": "External calendar reminders",
-        "description": "Notify for events synced from Google Calendar, CalDAV, and Apple Calendar.",
-        "error": "Failed to update external calendar reminders"
-      }
+    "defaultEventReminder": {
+      "label": "Default event reminder",
+      "description": "Pre-filled alert for new calendar events.",
+      "error": "Failed to update default event reminder"
+    },
+    "notifyExternalEvents": {
+      "label": "External calendar alerts",
+      "description": "Show Memry notifications for events synced from external calendars.",
+      "error": "Failed to update external calendar alerts"
     },
     "options": {
       "openJournal": "Открыть журнал",
@@ -978,6 +961,7 @@
     "v2": {
       "groups": {
         "layout": "Макет",
+        "notifications": "Notifications",
         "connected": "Подключённые календари"
       },
       "addCalendar": "Добавить календарь",
@@ -1019,6 +1003,8 @@
         "offline": "Офлайн",
         "connecting": "Подключение…",
         "localOnly": "Только локально",
+        "setupRequired": "Setup required",
+        "unlockRequired": "Unlock required",
         "pushed": "{count, plural, one {# отправлено} few {# отправлено} many {# отправлено} other {# отправлено}}",
         "pulled": "{count, plural, one {# получено} few {# получено} many {# получено} other {# получено}}",
         "pushedPulled": "{parts}",
@@ -1279,15 +1265,59 @@
       "vaultPickerConfirm": "Скачать выбранное"
     }
   },
+  "encryptionSetup": {
+    "intro": {
+      "titleWithPlan": "Your {plan} is active",
+      "titleDefault": "Set up your recovery key",
+      "description": "Create a 24-word recovery key to encrypt your notes end-to-end. Memry never sees your key and cannot reset it.",
+      "detail": "Keep it somewhere safe. You'll use it to unlock your vault on a new device if you ever lose access to this one.",
+      "create": "Create recovery key",
+      "creating": "Preparing recovery key…",
+      "notNow": "Not now",
+      "beginFailed": "Couldn't prepare your recovery key. Try again."
+    },
+    "confirm": {
+      "saving": "Finishing setup…",
+      "failed": "Couldn't finish recovery key setup. Your words haven't changed — try again.",
+      "retry": "Try again"
+    },
+    "done": {
+      "title": "Encrypted sync is ready",
+      "description": "Your notes now sync end-to-end encrypted across your devices.",
+      "done": "Done",
+      "linkAnotherDevice": "Link another device (QR)"
+    },
+    "unlock": {
+      "title": "Unlock encrypted sync",
+      "description": "This account already has a recovery key. Unlock sync on this device by linking another device or entering your 24-word recovery phrase.",
+      "conflictNotice": "Another device already created the recovery key for this account. Unlock this device with your existing key or link via QR.",
+      "notNow": "Not now",
+      "qrOption": "Link via QR code",
+      "qrOptionDescription": "Transfer keys from a device that is already unlocked",
+      "recoveryOption": "Enter recovery phrase",
+      "recoveryOptionDescription": "Enter your 24-word recovery phrase",
+      "failed": "Couldn't unlock encrypted sync. Check your recovery phrase and try again."
+    },
+    "card": {
+      "setupTitle": "Finish setting up encrypted sync",
+      "setupDescription": "Your plan is active, but sync is paused until you create your 24-word recovery key.",
+      "setupAction": "Set up recovery key",
+      "unlockTitle": "Unlock encrypted sync on this device",
+      "unlockDescription": "This account already has a recovery key. Link another device or enter your 24-word phrase to start syncing here.",
+      "unlockAction": "Unlock sync"
+    },
+    "popover": {
+      "setupDescription": "Your plan is active. Create your 24-word recovery key to start end-to-end encrypted sync.",
+      "setupAction": "Set up recovery key",
+      "unlockDescription": "This account already has a recovery key. Unlock this device to start syncing.",
+      "unlockAction": "Unlock sync"
+    }
+  },
   "devices": {
     "loading": "Загрузка устройств…",
     "loadingAria": "Загрузка устройств",
     "none": "Привязанных устройств пока нет",
     "linkNew": "Привязать новое устройство",
-    "linkNeedsPlan": {
-      "title": "Для привязки нужен тариф синхронизации",
-      "description": "Привязанное устройство видит ваши заметки, только когда синхронизация включена. Без тарифа войдите на нём с помощью фразы восстановления — у него будет собственное хранилище."
-    },
     "thisDevice": "Это устройство",
     "lastSeen": "Последняя активность: {time} назад",
     "notSyncedYet": "Вход выполнен {time} назад, ещё не синхронизировано",
@@ -1370,11 +1400,8 @@
       "failed": "Последний запуск не удался ·",
       "retry": "Повторить",
       "retryError": "Не удалось повторить составление сводок",
-      "agentLabel": "Агент, который пишет сводки",
-      "agentAuto": "Авто",
-      "agentError": "Не удалось сменить агента сводок",
       "noAgent": "Агент не найден ·",
-      "openAgents": "Открыть агентов"
+      "openProviders": "Open Providers"
     },
     "imageSearch": {
       "label": "Поиск изображений по содержимому",
@@ -1383,6 +1410,8 @@
       "disabled": "Поиск изображений отключён"
     },
     "unknownError": "Неизвестная ошибка",
+    "showApiKey": "Show API key",
+    "hideApiKey": "Hide API key",
     "voice": {
       "providerDescription": "Провайдер распознавания речи для голосовых заметок",
       "memoNameModeDescription": "Как называются голосовые заметки после расшифровки",
@@ -1406,6 +1435,7 @@
         "notDownloaded": "Не скачано"
       },
       "cacheHint": "Не входит в состав приложения · Скачивается из настроек · Хранится в кэше на этом устройстве",
+      "redownloadNotice": "В этой версии новый голосовой движок, поэтому Whisper Small нужно скачать заново (около 490 МБ).",
       "preparing": "Подготовка Whisper Small…",
       "download": "Скачать Whisper Small",
       "apiKey": "API-ключ OpenAI",
@@ -1453,7 +1483,7 @@
       "modelDescription": "Языковая модель для переписывания и краткого изложения",
       "selectModel": "Выберите модель",
       "apiKey": "API-ключ",
-      "apiKeyDescription": "Хранится локально, отправляется только провайдеру",
+      "apiKeyKeychainDescription": "Хранится в связке ключей вашей ОС, отправляется только провайдеру",
       "apiKeyPlaceholder": "Введите API-ключ {provider}",
       "ollamaUrl": "URL Ollama",
       "ollamaUrlDescription": "Адрес локального сервера",
@@ -1463,17 +1493,20 @@
       "customApiKeyPlaceholder": "Ключ API (необязательно)",
       "customModelPlaceholder": "ID модели",
       "connection": "Подключение",
-      "activePort": "Активен на порту {port}",
       "notConnected": "Не подключено",
       "test": "Проверить",
       "connected": "Подключено! Сервер работает на порту {port}",
+      "connectedProvider": "Подключено к {provider}",
       "connectFailed": "Не удалось подключиться",
       "testFailed": "Проверка соединения не удалась",
-      "updateFailed": "Не удалось обновить настройку"
+      "updateFailed": "Не удалось обновить настройку",
+      "useLocalModel": "Use local model",
+      "useLocalModelApplied": "Inline editing now uses your local model server",
+      "useLocalModelApiKeyHint": "Local endpoint copied — add its API key here if the server requires one"
     },
     "tabs": {
-      "models": "Модели",
-      "agents": "Агенты",
+      "providers": "Providers",
+      "onDevice": "On-device",
       "connect": "Подключение"
     },
     "v2": {
@@ -2072,8 +2105,10 @@
     "dialogs": {
       "deleteTitle": "Удалить тег",
       "deleteDescription": "Убрать тег «{name}» из {count, plural, one {# элемента} few {# элементов} many {# элементов} other {# элемента}}? Это действие нельзя отменить.",
+      "deleteTasks": "Задачи с тегом #{tag} тоже его потеряют.",
       "mergeTitle": "Объединить тег",
-      "mergeDescription": "Все элементы с тегом «{source}» получат целевой тег. Исходный тег будет удалён.",
+      "mergeRetags": "Заметки, дни и задачи с тегом «{source}» получают вместо него целевой тег.",
+      "mergeBodyTagsStay": "#{source} в тексте заметок остаётся, поэтому эти заметки его сохранят.",
       "targetPlaceholder": "Выберите целевой тег…",
       "colorTitle": "Изменить цвет для «{name}»"
     },
@@ -2083,6 +2118,15 @@
       "renaming": "Переименование #{oldName}: {done} / {total} заметок",
       "renamedBodySkipped": "«{newName}» нельзя набрать как встроенный тег, поэтому #{oldName} в тексте заметок остаётся как есть",
       "renamedSomeFailed": "Не удалось обновить {count, plural, one {# заметку} few {# заметки} many {# заметок} other {# заметки}}. Откройте {count, plural, one {её} other {их}} и добавьте тег снова",
+      "mergedSomeKept": "Не удалось обновить {count, plural, one {# заметку} few {# заметки} many {# заметок} other {# заметки}}. Объедините #{tag} ещё раз, чтобы завершить.",
+      "deletedSomeKept": "Не удалось обновить {count, plural, one {# заметку} few {# заметки} many {# заметок} other {# заметки}}. Удалите #{tag} ещё раз, чтобы завершить.",
+      "mergedSomeStuck": "Не удалось обновить {count, plural, one {# заметку} few {# заметки} many {# заметок} other {# заметки}}. Исправьте заметки ниже, затем снова объедините #{tag}.",
+      "deletedSomeStuck": "Не удалось обновить {count, plural, one {# заметку} few {# заметки} many {# заметок} other {# заметки}}. Исправьте заметки ниже, затем снова удалите #{tag}.",
+      "renameUnfinished": "Переименование #{oldName} в #{newName} не завершилось для {count, plural, one {# заметки} few {# заметок} many {# заметок} other {# заметки}}. Переименуйте #{oldName} в #{newName} ещё раз, чтобы завершить его.",
+      "renameUnfinishedMore": "{names} и ещё {count, plural, one {#} few {#} many {#} other {#}}",
+      "stopRename": "Остановить это переименование",
+      "renameStopped": "Переименование #{oldName} в #{newName} остановлено. Заметки, которые не удалось обновить, сохраняют #{oldName}.",
+      "stopRenameFailed": "Не удалось остановить переименование",
       "deleteFailed": "Не удалось удалить тег",
       "deleted": "Тег «{name}» удалён из {count, plural, one {# элемента} few {# элементов} many {# элементов} other {# элемента}}",
       "mergeFailed": "Не удалось объединить теги",
@@ -2281,6 +2325,10 @@
         "prevVault": {
           "label": "Предыдущее хранилище",
           "description": "Перейти к предыдущему хранилищу на боковой панели"
+        },
+        "todayJournal": {
+          "label": "Сегодняшний журнал",
+          "description": "Открыть журнал на сегодняшней записи"
         }
       },
       "tabs": {
@@ -2474,8 +2522,11 @@
         "vault-binding": "Ключи этого устройства восстановлены, но это хранилище ещё не настроено на синхронизацию с вашим аккаунтом. Выберите способ синхронизации в меню синхронизации.",
         "vault-foreign": "Ключи этого устройства восстановлены, но это хранилище принадлежит другому аккаунту. Оно остаётся локальным на этом устройстве.",
         "entitlement": "Ключи этого устройства восстановлены, но для синхронизации нужен активный тариф Sync.",
-        "unavailable": "Ключи этого устройства восстановлены, но синхронизацию запустить не удалось. Она повторит попытку; если нет — перезапустите Memry."
-      }
+        "encryption-setup-required": "This device's keys are restored, but encrypted sync needs a recovery key before it can start.",
+        "unavailable": "Ключи этого устройства восстановлены, но синхронизацию запустить не удалось. Она повторит попытку; если нет — перезапустите Memry.",
+        "unavailable-restart": "Ключи этого устройства восстановлены, но синхронизацию запустить не удалось. Перезапустите Memry; если синхронизация всё равно не запустится, выйдите из аккаунта и войдите снова."
+      },
+      "statusLabel": "Статус синхронизации: {status}"
     },
     "pagesSettingsAiInlineSection": {
       "httpLocalhost11434V1": "http://localhost:11434/v1"
@@ -2486,7 +2537,6 @@
       "failedToUpdateTagColor": "Не удалось обновить цвет тега",
       "failedToSendVerificationCode": "Не удалось отправить код подтверждения",
       "invalidVerificationCode": "Неверный код подтверждения",
-      "accountSetupFailed": "Не удалось настроить аккаунт",
       "failedToResendCode": "Не удалось повторно отправить код",
       "failedToSetUpDevice": "Не удалось настроить устройство",
       "failedToConfirmRecoveryPhrase": "Не удалось подтвердить фразу восстановления",
@@ -2557,6 +2607,12 @@
     "header": {
       "title": "Разрешения агента",
       "subtitle": "Выберите доступ по умолчанию, подтверждения и локальных провайдеров для чата с агентом."
+    },
+    "defaultAgent": {
+      "label": "Default agent",
+      "description": "Used for new Agent chats and summarizing long notes.",
+      "auto": "Auto",
+      "saveError": "Failed to update the default agent"
     },
     "cliAgents": {
       "claude": {
@@ -2658,7 +2714,8 @@
         "group": "Разрешения",
         "hint": "Применяется ко всем чатам с агентом",
         "access": "Доступ",
-        "changes": "Изменения"
+        "changes": "Изменения",
+        "saveFailed": "Изменение не сохранено. Показана действующая настройка."
       },
       "runtimes": {
         "group": "Среды выполнения агентов",
@@ -2669,7 +2726,8 @@
         "hint": "Сервер, совместимый с OpenAI, на этом компьютере",
         "notChecked": "Не проверено",
         "optional": "Необязательно",
-        "fetchModels": "Получить список моделей"
+        "fetchModels": "Получить список моделей",
+        "saveFailed": "Could not save local model settings"
       },
       "alwaysAllowed": {
         "group": "Всегда разрешённые инструменты"

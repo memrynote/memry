@@ -93,24 +93,24 @@ struct MonthTimelineTests {
     func sixRows() throws {
         // August 2026 starts on a Saturday and has 31 days.
         let file = file(first: "2026-08-10", marks: [:])
-        let page = try #require(page(MonthTimeline.entry(
+        let shown = try #require(page(MonthTimeline.entry(
             file: file, meta: meta(weekStartsOn: 1), at: at("2026-08-10", hour: 9), zone: zone
         )))
-        let weeks = CalendarDates.weeks(page.grid)
+        let weeks = CalendarDates.weeks(shown.grid)
         #expect(weeks.count == 6 && weeks.allSatisfy { $0.count == 7 })
-        #expect(page.grid.first == "2026-07-27" && page.grid.last == "2026-09-06")
-        #expect(page.grid.filter(page.isInMonth).count == 31)
+        #expect(shown.grid.first == "2026-07-27" && shown.grid.last == "2026-09-06")
+        #expect(shown.grid.filter(shown.isInMonth).count == 31)
     }
 
     @Test("only the days of the month with items are marked")
     func marksStayInTheMonth() throws {
         let marks = ["2026-08-03": 1, "2026-08-31": 4, "2026-09-01": 2, "2026-08-05": 0]
-        let page = try #require(page(MonthTimeline.entry(
+        let shown = try #require(page(MonthTimeline.entry(
             file: file(first: "2026-08-10", marks: marks), meta: meta(), at: at("2026-08-10", hour: 9), zone: zone
         )))
-        #expect(page.marks == ["2026-08-03": 1, "2026-08-31": 4])
-        #expect(page.grid.contains("2026-09-01"))
-        #expect(page.url("2026-08-03") == AppLink(
+        #expect(shown.marks == ["2026-08-03": 1, "2026-08-31": 4])
+        #expect(shown.grid.contains("2026-09-01"))
+        #expect(shown.url("2026-08-03") == AppLink(
             destination: .calendar(date: "2026-08-03", event: nil), vaultId: "vault-1"
         ).url)
     }
@@ -141,13 +141,13 @@ struct MonthTimelineTests {
 
     @Test("with content hidden the grid and marks stay and the agenda has no title")
     func contentHidden() throws {
-        let page = try #require(page(MonthTimeline.entry(
+        let shown = try #require(page(MonthTimeline.entry(
             file: file(first: "2026-08-10", marks: ["2026-08-10": 1]), meta: meta(showContent: false),
             at: at("2026-08-10", hour: 9), zone: zone
         )))
-        #expect(page.marks == ["2026-08-10": 1])
-        #expect(page.todayAgenda.rows.map(\.item.title) == [nil])
-        #expect(page.todayAgenda.rows.first?.item.displayTitle == "Event")
+        #expect(shown.marks == ["2026-08-10": 1])
+        #expect(shown.todayAgenda.rows.map(\.item.title) == [nil])
+        #expect(shown.todayAgenda.rows.first?.item.displayTitle == "Event")
     }
 
     @Test("the timeline has an entry at each midnight of the file and ends stale")

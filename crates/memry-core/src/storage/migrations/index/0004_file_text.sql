@@ -3,10 +3,15 @@
 --
 -- Same names and columns as Electron's index database: `extracted_text` and
 -- `file_text_jobs` of `drizzle-index/0023_extracted_text.sql`, with the
--- `ocr_languages` column of `0024_file_text_ocr_languages.sql`, and
--- `origin/feat/tauri-v2`'s `0010_file_text.sql`. Electron's foreign keys to
--- `note_cache` are left out because this index has no `note_cache`; callers
--- prune rows of deleted notes and inbox items through `file_text::prune_orphans`.
+-- `ocr_languages` column of `0024_file_text_ocr_languages.sql`. Electron's
+-- foreign keys to `note_cache` are left out because this index has no
+-- `note_cache`; callers prune rows of deleted notes and inbox items through
+-- `file_text::prune_orphans` and `file_text::delete_notes`.
+--
+-- The only creator of these tables. feat/tauri-v2 builds before #6112 created
+-- them as their own migration 10, with this schema, after their 4..9;
+-- `index_db` repairs a file such a build left at 4..9 (it lacks only these):
+-- it runs this migration and moves the counter up by one.
 --
 -- The rows are per device and derived, never synced. Every statement is
 -- `IF NOT EXISTS`: an index that already holds these tables keeps them and their

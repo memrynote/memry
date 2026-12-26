@@ -134,6 +134,26 @@ async fn an_unusable_method_never_reaches_the_network() {
     assert!(matches!(error, TransportError::Failed { .. }));
 }
 
+/// A presigned URL's query is a credential: a failed request never echoes it.
+#[tokio::test]
+async fn a_failure_never_carries_the_presigned_query() {
+    let error = NativeTransport::new()
+        .expect("a transport")
+        .send(HttpRequest {
+            method: "GET".to_string(),
+            url: "http://127.0.0.1:1/p?X-Amz-Signature=s".to_string(),
+            headers: HashMap::new(),
+            body: None,
+            timeout_ms: 30_000,
+        })
+        .await
+        .expect_err("port 1 refuses the connection");
+    let TransportError::Failed { what } = &error else {
+        panic!("{error:?}");
+    };
+    assert!(!what.contains("X-Amz"), "{what}");
+}
+
 /// An 8 MiB pack, the size #5331 names.
 const PACK_BYTES: usize = 8 * 1024 * 1024;
 /// `PACK_TARGET_BYTES`, the size the server fills packs toward
@@ -256,12 +276,20 @@ async fn three_target_size_packs_sharing_half_a_megabit_all_arrive() {
 async fn a_pack_that_stalls_mid_body_fails_at_the_idle_limit() {
     let half = PACK_BYTES / 2;
     let url = slow_packs(1, PACK_BYTES, Some(half)).await;
+    let last_byte = SLOW_EVERY * half.div_ceil(SLOW_WRITE) as u32;
+    let idle = Duration::from_millis(IDLE_TIMEOUT_MS);
     let started = tokio::time::Instant::now();
-    let error = NativeTransport::new()
-        .expect("a transport")
-        .send(pack_get(&url, PACK_BYTES))
-        .await
-        .expect_err("the stall is cut off");
+    // The paused clock is the bound: a send still running one write interval
+    // past the idle limit is cut off by this timeout, on any runner.
+    let error = tokio::time::timeout(
+        last_byte + idle + SLOW_EVERY,
+        NativeTransport::new()
+            .expect("a transport")
+            .send(pack_get(&url, PACK_BYTES)),
+    )
+    .await
+    .expect("the stall fails within one write interval of the idle limit")
+    .expect_err("the stall is cut off");
     let elapsed = started.elapsed();
     assert_eq!(
         error,
@@ -269,10 +297,8 @@ async fn a_pack_that_stalls_mid_body_fails_at_the_idle_limit() {
             elapsed_ms: IDLE_TIMEOUT_MS
         }
     );
-    let last_byte = SLOW_EVERY * half.div_ceil(SLOW_WRITE) as u32;
-    let idle = Duration::from_millis(IDLE_TIMEOUT_MS);
     assert!(
-        elapsed >= last_byte + idle && elapsed < last_byte + idle + SLOW_EVERY,
+        elapsed >= last_byte + idle,
         "failed after {elapsed:?}; the last byte left at {last_byte:?}"
     );
 }
@@ -444,5 +470,33 @@ async fn a_refused_handshake_reports_its_status() {
         recorder.events(),
         [TransportError::HandshakeRejected { status: 426 }.to_string()]
             .map(|error| format!("error:{error}"))
+    );
+}
+
+#[test]
+fn the_dependency_tree_has_no_aws_lc_rs() {
+    let manifest = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml");
+    let output = std::process::Command::new(env!("CARGO"))
+        .args([
+            "tree",
+            "--locked",
+            "--offline",
+            "-p",
+            "memry-cli",
+            "--all-features",
+            "-e",
+            "features",
+            "-i",
+            "aws-lc-rs",
+            "--manifest-path",
+        ])
+        .arg(manifest)
+        .output()
+        .expect("cargo tree runs");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        !output.status.success() && stderr.contains("did not match any packages"),
+        "aws-lc-rs is in the tree.\nstdout: {}\nstderr: {stderr}",
+        String::from_utf8_lossy(&output.stdout)
     );
 }

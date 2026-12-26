@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { Check, Copy, X } from '@/lib/icons'
 import { useT } from '@memry/i18n/renderer'
+import { getActiveLocale } from '@/lib/active-locale'
 
 interface CaptureSuccessProps {
   onAutoClose: () => void
@@ -61,7 +62,7 @@ export function CaptureDuplicate({
   onClose
 }: CaptureDuplicateProps): React.JSX.Element {
   const { t: tPhaseF } = useT('inbox')
-  const dateStr = new Date(createdAt).toLocaleDateString(undefined, {
+  const dateStr = new Date(createdAt).toLocaleDateString(getActiveLocale(), {
     month: 'short',
     day: 'numeric'
   })

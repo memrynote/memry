@@ -97,7 +97,8 @@ describe('HostedTaskDetailDrawer delete (#2854)', () => {
     fireEvent.click(screen.getByText('drawer-delete'))
     fireEvent.click(screen.getByText('subtaskTree.deleteParent.keepSubtasks'))
 
-    expect(mocks.updateTask).toHaveBeenCalledWith('child', { parentId: null })
-    expect(mocks.deleteTask.mock.calls.map(([id]) => id)).toEqual(['root'])
+    // One write: the core promotes the subtasks in the delete's transaction (#6763).
+    expect(mocks.deleteTask.mock.calls).toEqual([['root', 'promote']])
+    expect(mocks.updateTask).not.toHaveBeenCalled()
   })
 })

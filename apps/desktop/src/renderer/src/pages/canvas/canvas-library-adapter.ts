@@ -6,8 +6,7 @@
  * until the first tab switch and then vanishes. This routes load/save to the
  * canvas library IPC surface, which stores one encrypted row per item.
  *
- * Dependency-injected (no `window.api` import) so the adapter is testable
- * without the preload bridge or the Excalidraw runtime.
+ * Dependency injection lets tests run without Tauri or the Excalidraw runtime.
  */
 
 import type { LibraryPersistenceAdapter } from '@excalidraw/excalidraw/data/library'

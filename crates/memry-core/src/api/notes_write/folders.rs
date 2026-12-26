@@ -5,46 +5,10 @@
 
 use super::{NotesWriter, now_ms};
 use crate::api::errors::StorageError;
-use crate::domain::{folders, notes, reminders};
+use crate::domain::{folders, reminders};
 
 #[uniffi::export]
 impl NotesWriter {
-    /// Sets or clears a note's icon background color (`iconColor`, §13.4).
-    /// `nil` or `"default"` writes an explicit `null`.
-    pub fn set_icon_color(
-        &self,
-        id: String,
-        icon_color: Option<String>,
-    ) -> Result<(), StorageError> {
-        let device_id = self.device_id.clone();
-        self.db.call_blocking(move |conn| {
-            notes::set_icon_color(conn, &id, icon_color.as_deref(), &device_id, now_ms())?;
-            Ok(())
-        })
-    }
-
-    /// Sets or clears a note's icon and background color in one edit.
-    /// Clearing `icon` (`nil`) clears `iconColor` too.
-    pub fn set_icon_with_color(
-        &self,
-        id: String,
-        icon: Option<String>,
-        icon_color: Option<String>,
-    ) -> Result<(), StorageError> {
-        let device_id = self.device_id.clone();
-        self.db.call_blocking(move |conn| {
-            notes::set_icon_and_color(
-                conn,
-                &id,
-                icon.as_deref(),
-                icon_color.as_deref(),
-                &device_id,
-                now_ms(),
-            )?;
-            Ok(())
-        })
-    }
-
     // MARK: - Reminders (N804)
 
     /// Sets a reminder on a note and returns its id.
@@ -116,40 +80,6 @@ impl NotesWriter {
         let device_id = self.device_id.clone();
         self.db.call_blocking(move |conn| {
             folders::set_icon(conn, &path, icon.as_deref(), &device_id, now_ms())?;
-            Ok(())
-        })
-    }
-
-    /// Sets or clears a folder's icon background color (`iconColor`, §13.4).
-    pub fn set_folder_icon_color(
-        &self,
-        path: String,
-        icon_color: Option<String>,
-    ) -> Result<(), StorageError> {
-        let device_id = self.device_id.clone();
-        self.db.call_blocking(move |conn| {
-            folders::set_icon_color(conn, &path, icon_color.as_deref(), &device_id, now_ms())?;
-            Ok(())
-        })
-    }
-
-    /// Sets or clears a folder's icon and background color in one edit.
-    pub fn set_folder_icon_with_color(
-        &self,
-        path: String,
-        icon: Option<String>,
-        icon_color: Option<String>,
-    ) -> Result<(), StorageError> {
-        let device_id = self.device_id.clone();
-        self.db.call_blocking(move |conn| {
-            folders::set_icon_and_color(
-                conn,
-                &path,
-                icon.as_deref(),
-                icon_color.as_deref(),
-                &device_id,
-                now_ms(),
-            )?;
             Ok(())
         })
     }

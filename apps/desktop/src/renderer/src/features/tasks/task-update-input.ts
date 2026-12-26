@@ -1,4 +1,4 @@
-import type { TaskUpdateInput } from '@memry/rpc/tasks'
+import type { TaskUpdateInput } from '@/services/tasks-service'
 import { formatDateKey } from '@/lib/task-utils'
 import type { Task as UiTask, RepeatConfig as UiRepeatConfig } from '@/data/task-model'
 

@@ -76,8 +76,73 @@ describe('POST /telemetry/batch', () => {
 
     // #then the route accepts the event without authentication
     expect(response.status).toBe(202)
-    const body = (await response.json()) as { accepted: number }
-    expect(body.accepted).toBe(1)
+    const body = (await response.json()) as { accepted: number; rejected: number }
+    expect(body).toEqual({ accepted: 1, rejected: 0 })
+  })
+
+  // #7981: both the strip warning and the validation error can contain client keys.
+  it('validates events individually without copying dimension names into logs or events', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const fetchSpy = vi.fn().mockResolvedValue(new Response('{}', { status: 200 }))
+    vi.stubGlobal('fetch', fetchSpy)
+    const { env } = createEnv({
+      POSTHOG_KEY: 'phc_test',
+      POSTHOG_HOST: 'https://us.i.posthog.com'
+    })
+
+    const request = new Request('http://localhost/telemetry/batch', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        ...sampleBatch,
+        runtime: 'tauri',
+        events: [
+          { ...sampleEvent, dimensions: { SyntheticTitleCanary: 'ok' } },
+          {
+            ...sampleEvent,
+            id: 'not-a-uuid',
+            action: 'opened/secret',
+            dimensions: { SyntheticTitleCanary: 'not/valid' }
+          },
+          {
+            ...sampleEvent,
+            id: '550e8400-e29b-41d4-a716-446655440099',
+            name: 'note_save_recovered',
+            surface: 'notes',
+            action: 'writeback_recovered',
+            result: 'success',
+            dimensions: { save_stage: 'writeback', recovery_state: 'recovered_after_retry' }
+          }
+        ]
+      })
+    })
+
+    const response = await app.request(request, {}, env)
+
+    expect(response.status).toBe(202)
+    expect(await response.json()).toEqual({ accepted: 2, rejected: 1 })
+    const logged = warnSpy.mock.calls.map((call) => String(call[0])).join('\n')
+    expect(logged).toContain('events.1.id')
+    expect(logged).not.toContain('opened/secret')
+    expect(logged).toContain('dimension_stripped')
+    expect(JSON.stringify(warnSpy.mock.calls)).not.toContain('SyntheticTitleCanary')
+
+    await vi.waitFor(() => expect(fetchSpy).toHaveBeenCalled())
+    const captureCall = fetchSpy.mock.calls.find(([url]) => String(url).endsWith('/batch/'))
+    const body = JSON.parse((captureCall?.[1] as RequestInit | undefined)?.body as string)
+    expect(body.batch.map((e: { event: string }) => e.event)).toEqual([
+      'app_started',
+      'note_save_recovered'
+    ])
+    expect(JSON.stringify(body)).not.toContain('SyntheticTitleCanary')
+    expect(body.batch[0].uuid).toBe(VALID_EVENT_ID)
+    expect(body.batch[0].properties).toMatchObject({
+      $session_id: VALID_SESSION_ID,
+      install_hash: expect.stringMatching(/^[a-f0-9]{64}$/),
+      ingest_delay_ms: expect.any(Number)
+    })
+    expect(body.batch[1].properties.runtime).toBe('tauri')
+    warnSpy.mockRestore()
   })
 
   it('accepts a batch from the iOS app', async () => {
@@ -277,18 +342,46 @@ describe('POST /telemetry/logs', () => {
 })
 
 describe('telemetry route + rate limiter', () => {
-  it('uses createRateLimiter with the telemetry key prefix', async () => {
+  it('uses createRateLimiter with the telemetry key prefix and install-hash identifier', async () => {
     const { createRateLimiter } = await import('../middleware/rate-limit')
     expect(createRateLimiter).toHaveBeenCalledWith(
-      expect.objectContaining({ keyPrefix: 'telemetry' })
+      expect.objectContaining({ keyPrefix: 'telemetry', identifier: expect.any(Function) })
     )
   })
 
-  it('uses createRateLimiter with the telemetry-logs key prefix', async () => {
+  it('uses createRateLimiter with the telemetry-logs key prefix and install-hash identifier', async () => {
     const { createRateLimiter } = await import('../middleware/rate-limit')
     expect(createRateLimiter).toHaveBeenCalledWith(
-      expect.objectContaining({ keyPrefix: 'telemetry-logs' })
+      expect.objectContaining({ keyPrefix: 'telemetry-logs', identifier: expect.any(Function) })
     )
+  })
+
+  it('keys telemetryInstallRateLimitIdentifier on HMAC-hashed installId and falls back to null on invalid body', async () => {
+    const { hashTelemetryId, telemetryInstallRateLimitIdentifier } =
+      await import('../services/telemetry')
+    const validCtx = {
+      env: { TELEMETRY_HMAC_KEY: 'test-hmac-key' },
+      req: {
+        raw: new Request('http://localhost/telemetry/batch', {
+          method: 'POST',
+          body: JSON.stringify({ installId: VALID_INSTALL_ID })
+        })
+      }
+    }
+    const key = await telemetryInstallRateLimitIdentifier(validCtx as never)
+    expect(key).toBe(`install:${await hashTelemetryId('test-hmac-key', VALID_INSTALL_ID)}`)
+    expect(key).not.toContain(VALID_INSTALL_ID)
+
+    const invalidCtx = {
+      env: { TELEMETRY_HMAC_KEY: 'test-hmac-key' },
+      req: {
+        raw: new Request('http://localhost/telemetry/batch', {
+          method: 'POST',
+          body: 'not-json'
+        })
+      }
+    }
+    expect(await telemetryInstallRateLimitIdentifier(invalidCtx as never)).toBeNull()
   })
 })
 

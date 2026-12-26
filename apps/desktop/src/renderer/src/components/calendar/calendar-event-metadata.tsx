@@ -1,9 +1,9 @@
 import type {
-  CalendarAttendee,
-  CalendarConferenceData,
-  CalendarReminders,
-  CalendarVisibility
-} from '@memry/db-schema/schema/calendar-events'
+  CalendarEventAttendeeRecord as CalendarAttendee,
+  CalendarEventConferenceDataRecord as CalendarConferenceData,
+  CalendarEventRemindersRecord as CalendarReminders,
+  CalendarEventVisibility as CalendarVisibility
+} from '@memry/contracts/calendar-api'
 import type { ReactNode } from 'react'
 import { useT } from '@memry/i18n/renderer'
 import { Bell, Lock, Users, Video } from '@/lib/icons'

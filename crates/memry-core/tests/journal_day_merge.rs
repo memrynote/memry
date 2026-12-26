@@ -5,10 +5,10 @@
 //! the two ciphers are fakes. The body cipher hands packed bytes back as the
 //! plaintext.
 
-mod http_fakes;
+#[allow(unused_imports)]
+use crate::http_fakes;
 
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use base64::Engine as _;
@@ -39,15 +39,12 @@ const CANONICAL: &str = "j2026-06-09";
 const FOREIGN: &str = "vcpzueguep8y";
 const OTHER_FOREIGN: &str = "wxudm2oo4rci";
 
-static SCRATCH: AtomicU64 = AtomicU64::new(0);
-
 fn scratch_db(label: &str) -> Db {
-    let unique = SCRATCH.fetch_add(1, Ordering::Relaxed);
-    let dir: PathBuf = std::env::temp_dir().join(format!(
-        "memry-journal-day-merge-{label}-{}-{unique}",
-        std::process::id()
-    ));
-    let _ = std::fs::remove_dir_all(&dir);
+    let dir: PathBuf = tempfile::Builder::new()
+        .prefix(&format!("memry-journal-day-merge-{label}-"))
+        .tempdir()
+        .expect("the scratch directory")
+        .keep();
     std::fs::create_dir_all(&dir).expect("create the scratch directory");
     open_data(&dir.join("data.db")).expect("open data.db")
 }
@@ -503,12 +500,14 @@ async fn two_devices_merging_the_same_foreign_day_converge_on_one_copy() {
 }
 
 /// Applies typed journal tombstones with no clock through the real pull loop.
-async fn pull_tombstones(db: &Db, ids: &[&str]) {
-    pull_tombstones_at(db, ids, None).await;
+/// `live` is how many of `ids` hold a live row here: the rest count as skipped (S17-5).
+async fn pull_tombstones(db: &Db, ids: &[&str], live: usize) {
+    pull_tombstones_at(db, ids, live, None).await;
 }
 
 /// Applies typed journal tombstones through the real pull loop.
-async fn pull_tombstones_at(db: &Db, ids: &[&str], clock: Option<Json>) {
+/// `live` is how many of `ids` hold a live row here: the rest count as skipped (S17-5).
+async fn pull_tombstones_at(db: &Db, ids: &[&str], live: usize, clock: Option<Json>) {
     let refs: Vec<Json> = ids
         .iter()
         .map(|id| json!({"id": id, "type": "journal"}))
@@ -541,7 +540,7 @@ async fn pull_tombstones_at(db: &Db, ids: &[&str], clock: Option<Json>) {
     .pull_page()
     .await
     .expect("the page");
-    assert_eq!(report.deleted, ids.len());
+    assert_eq!((report.deleted, report.skipped), (live, ids.len() - live));
 }
 
 #[tokio::test]
@@ -557,7 +556,7 @@ async fn a_foreign_id_another_device_already_deleted_is_not_pulled_and_settles_w
         Ok(())
     })
     .unwrap();
-    pull_tombstones(&db, &[FOREIGN]).await;
+    pull_tombstones(&db, &[FOREIGN], 0).await;
 
     // The deleting device merged the server body: nothing is fetched (an
     // empty script fails any request), and nothing held here is left.
@@ -596,7 +595,7 @@ async fn a_tombstone_for_a_live_foreign_row_keeps_its_unpushed_edits_for_the_mer
     .unwrap();
 
     // Another device merged FOREIGN and deleted it before this device did.
-    pull_tombstones(&db, &[FOREIGN]).await;
+    pull_tombstones(&db, &[FOREIGN], 1).await;
     db.call_blocking(|conn| {
         assert_eq!(text_of(conn, FOREIGN), "unpushed", "not purged");
         assert_eq!(
@@ -640,7 +639,7 @@ async fn a_deleted_day_is_not_recreated_and_the_foreign_id_stays_live() {
         Ok(())
     })
     .unwrap();
-    pull_tombstones(&db, &[CANONICAL]).await;
+    pull_tombstones(&db, &[CANONICAL], 1).await;
     db.call_blocking(|conn| {
         let foreign = record(FOREIGN, &journal_payload(json!({"device-b": 1})));
         assert_eq!(
@@ -784,7 +783,7 @@ async fn a_foreign_id_deleted_elsewhere_is_not_built_from_its_text_again() {
         Ok(())
     })
     .unwrap();
-    pull_tombstones(&db, &[FOREIGN]).await;
+    pull_tombstones(&db, &[FOREIGN], 0).await;
 
     let report = journal_day_merge::drain(&db, &bodies_for(&db, &[None]), "device-a")
         .await
@@ -1060,7 +1059,7 @@ async fn a_deleted_merge_adds_only_the_holder_tags_this_device_never_pushed() {
         })
         .unwrap();
 
-        pull_tombstones_at(&db, &[FOREIGN], Some(json!({"device-b": 3}))).await;
+        pull_tombstones_at(&db, &[FOREIGN], 1, Some(json!({"device-b": 3}))).await;
         db.call_blocking(|conn| {
             let day = record(
                 CANONICAL,
@@ -1121,7 +1120,7 @@ async fn a_deleted_blank_holder_still_brings_its_offline_tag_to_the_day() {
         Ok(())
     })
     .unwrap();
-    pull_tombstones_at(&db, &[FOREIGN], Some(json!({"device-b": 3}))).await;
+    pull_tombstones_at(&db, &[FOREIGN], 1, Some(json!({"device-b": 3}))).await;
 
     let report = journal_day_merge::drain(&db, &bodies_for(&db, &[]), "device-a")
         .await
@@ -1204,7 +1203,7 @@ async fn a_tag_removed_before_the_day_arrived_ahead_of_the_tombstone_stays_remov
         Ok(())
     })
     .unwrap();
-    pull_tombstones_at(&db, &[FOREIGN], Some(json!({"device-b": 3}))).await;
+    pull_tombstones_at(&db, &[FOREIGN], 1, Some(json!({"device-b": 3}))).await;
 
     let report = journal_day_merge::drain(&db, &bodies_for(&db, &[]), "device-a")
         .await
@@ -1248,7 +1247,7 @@ fn upsert_ids(conn: &Connection, id: &str) -> Result<Vec<i64>, StorageError> {
 
 /// B's tombstone for `F`, then B's `j<D>` with `day_tags`, then the drain.
 async fn delete_merge_and_drain(db: &Db, tombstone: Json, tags_of_day: &[&str]) -> Vec<String> {
-    pull_tombstones_at(db, &[FOREIGN], Some(tombstone)).await;
+    pull_tombstones_at(db, &[FOREIGN], 1, Some(tombstone)).await;
     let day = record(
         CANONICAL,
         &tagged_payload("", tags_of_day, json!({"device-b": 4})),
@@ -1370,7 +1369,7 @@ async fn a_tag_edit_on_a_held_day_after_its_tombstone_is_what_the_drain_merges()
             metadata::set_tags(conn, DATE, &tags, "device-a", 2)
         })
         .unwrap();
-        pull_tombstones_at(&db, &[FOREIGN], Some(json!({"device-b": 3}))).await;
+        pull_tombstones_at(&db, &[FOREIGN], 1, Some(json!({"device-b": 3}))).await;
         let edit: Vec<String> = edit.iter().map(|tag| tag.to_string()).collect();
         db.call_blocking(move |conn| {
             assert_eq!(day_holder(conn).as_deref(), Some(FOREIGN), "still held");
@@ -1408,7 +1407,7 @@ async fn two_edits_of_a_held_day_after_its_tombstone_keep_its_unpushed_text() {
         Ok(())
     })
     .unwrap();
-    pull_tombstones_at(&db, &[FOREIGN], Some(json!({"device-b": 3}))).await;
+    pull_tombstones_at(&db, &[FOREIGN], 1, Some(json!({"device-b": 3}))).await;
     db.call_blocking(|conn| {
         metadata::set_tags(conn, DATE, &["x".to_owned()], "device-a", 2)?;
         assert_eq!(day_holder(conn).as_deref(), Some(FOREIGN), "still held");
@@ -1443,7 +1442,7 @@ async fn a_tag_added_to_a_blank_held_day_after_its_tombstone_is_merged() {
         Ok(())
     })
     .unwrap();
-    pull_tombstones_at(&db, &[FOREIGN], Some(json!({"device-b": 3}))).await;
+    pull_tombstones_at(&db, &[FOREIGN], 1, Some(json!({"device-b": 3}))).await;
     db.call_blocking(|conn| {
         let tags = ["a", "c"].map(str::to_owned);
         metadata::set_tags(conn, DATE, &tags, "device-a", 3)
@@ -1471,7 +1470,7 @@ async fn a_tag_removed_from_a_held_day_after_an_unclocked_tombstone_stays_remove
         metadata::set_tags(conn, DATE, &tags, "device-a", 2)
     })
     .unwrap();
-    pull_tombstones(&db, &[FOREIGN]).await;
+    pull_tombstones(&db, &[FOREIGN], 1).await;
     db.call_blocking(|conn| {
         let tags = ["a", "b"].map(str::to_owned);
         metadata::set_tags(conn, DATE, &tags, "device-a", 3)
@@ -1609,9 +1608,10 @@ async fn hold_unpushed(db: &Db, dropped: bool) {
     })
     .unwrap();
     if dropped {
-        pull_tombstones_at(db, &[CANONICAL], Some(json!({"device-c": 1}))).await;
+        // No `j<D>` row here: its tombstone counts as skipped (S17-5).
+        pull_tombstones_at(db, &[CANONICAL], 0, Some(json!({"device-c": 1}))).await;
     }
-    pull_tombstones_at(db, &[FOREIGN], Some(json!({"device-b": 3}))).await;
+    pull_tombstones_at(db, &[FOREIGN], 1, Some(json!({"device-b": 3}))).await;
     if dropped {
         let report = journal_day_merge::drain(db, &bodies_for(db, &[]), "device-a")
             .await
@@ -1778,7 +1778,7 @@ async fn a_user_delete_of_a_held_day_deletes_it_and_builds_no_day() {
         db.call_blocking(|conn| hold_foreign_tagged(conn, &["a"]))
             .unwrap();
         if tombstoned {
-            pull_tombstones_at(&db, &[FOREIGN], Some(json!({"device-b": 3}))).await;
+            pull_tombstones_at(&db, &[FOREIGN], 1, Some(json!({"device-b": 3}))).await;
         } else {
             let record = tagged_payload("theirs", &["a"], json!({"device-b": 3}));
             assert_eq!(pull_one(&db, FOREIGN, &record).await.skipped, 1);
@@ -1819,7 +1819,7 @@ async fn a_user_delete_during_the_body_fetch_builds_no_day() {
         })
     })
     .unwrap();
-    pull_tombstones_at(&db, &[OTHER_FOREIGN], Some(json!({"device-b": 3}))).await;
+    pull_tombstones_at(&db, &[OTHER_FOREIGN], 1, Some(json!({"device-b": 3}))).await;
     let record = tagged_payload("theirs", &["a"], json!({"device-b": 3}));
     assert_eq!(pull_one(&db, FOREIGN, &record).await.skipped, 1);
     let updates = [
@@ -1874,6 +1874,91 @@ async fn a_user_delete_during_the_body_fetch_builds_no_day() {
         let deletes = [FOREIGN, OTHER_FOREIGN].map(|id| (id.to_owned(), "delete".to_owned()));
         assert_eq!(queued(conn), deletes.to_vec());
         assert!(journal_day_merge::owed(conn)?.is_empty());
+        Ok(())
+    })
+    .unwrap();
+}
+
+/// N3 (case 2): `journal_day_merge::forget` (reached via both `Forget` and
+/// `settle`) drops queued CRDT body updates for the foreign journal id alongside
+/// purging its update log, so purged foreign rows never remain in `outbox`.
+#[tokio::test]
+async fn forgetting_a_foreign_journal_drops_its_queued_crdt_body_updates() {
+    use memry_core::sync::outbox::{self, Change};
+
+    // Case A: Forget (empty foreign journal with no body/tags).
+    let db = scratch_db("forget-drops-crdt");
+    db.call_blocking(|conn| {
+        journal::open_day(conn, DATE, "device-a", 1)?;
+        let foreign = record(FOREIGN, &journal_payload(json!({"device-b": 1})));
+        assert_eq!(
+            apply_inbound_on(conn, &foreign, 1, Some("device-a"))?,
+            ApplyOutcome::Skipped
+        );
+        outbox::commit(
+            conn,
+            &Change::crdt_update("journal", FOREIGN, text_update(4, "stale")),
+            2,
+            |_| Ok(()),
+        )?;
+        Ok(())
+    })
+    .unwrap();
+    let report = journal_day_merge::drain(&db, &bodies_for(&db, &[None]), "device-a")
+        .await
+        .unwrap();
+    assert_eq!(report.settled, vec![FOREIGN.to_owned()]);
+    db.call_blocking(|conn| {
+        let foreign_crdt: Vec<_> = outbox(conn)
+            .into_iter()
+            .filter(|(id, op, _)| id == FOREIGN && op == outbox::OP_CRDT_UPDATE)
+            .collect();
+        assert!(
+            foreign_crdt.is_empty(),
+            "Forget must drop queued CRDT updates for foreign id: {foreign_crdt:?}"
+        );
+        Ok(())
+    })
+    .unwrap();
+
+    // Case B: settle (foreign holder with local body folded into canonical day).
+    let db = scratch_db("settle-drops-crdt");
+    db.call_blocking(|conn| {
+        let foreign = record(FOREIGN, &journal_payload(json!({"device-b": 1})));
+        assert_eq!(
+            apply_inbound_on(conn, &foreign, 1, Some("device-a"))?,
+            ApplyOutcome::Skipped
+        );
+        let update = text_update(5, "local edit on foreign");
+        outbox::commit(
+            conn,
+            &Change::crdt_update("journal", FOREIGN, update.clone()),
+            2,
+            |tx| {
+                update_log::append_local_update_in(tx, FOREIGN, &update, 2).map_err(|e| {
+                    StorageError::Failed {
+                        what: e.to_string(),
+                    }
+                })
+            },
+        )?;
+        Ok(())
+    })
+    .unwrap();
+    let report = journal_day_merge::drain(&db, &bodies_for(&db, &[None]), "device-a")
+        .await
+        .unwrap();
+    assert_eq!(report.settled, vec![FOREIGN.to_owned()]);
+    db.call_blocking(|conn| {
+        assert_eq!(text_of(conn, CANONICAL), "local edit on foreign");
+        let foreign_crdt: Vec<_> = outbox(conn)
+            .into_iter()
+            .filter(|(id, op, _)| id == FOREIGN && op == outbox::OP_CRDT_UPDATE)
+            .collect();
+        assert!(
+            foreign_crdt.is_empty(),
+            "settle/forget must drop queued CRDT updates for foreign id: {foreign_crdt:?}"
+        );
         Ok(())
     })
     .unwrap();

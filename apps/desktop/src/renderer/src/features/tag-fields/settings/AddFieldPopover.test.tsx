@@ -1,7 +1,9 @@
+import { commands } from '../../../../../generated/bindings'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { notesService } from '@/services/notes-service'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { FieldType, ResolvedField, ResolvedTag } from '@memry/contracts/tag-schema'
 import type { TagSchemaSnapshot } from '@memry/contracts/tag-schema-api'
 import { AddFieldPopover } from './AddFieldPopover'
@@ -49,13 +51,6 @@ const snapshot: TagSchemaSnapshot = {
   presetStripDismissed: false
 }
 
-const api = {
-  editSchema: vi.fn(),
-  getAllWithCounts: vi.fn(),
-  getPropertyDefinitions: vi.fn(),
-  getAvailableProperties: vi.fn()
-}
-
 beforeAll(() => {
   Element.prototype.hasPointerCapture = vi.fn(() => false)
   Element.prototype.setPointerCapture = vi.fn()
@@ -63,36 +58,67 @@ beforeAll(() => {
   Element.prototype.scrollIntoView = vi.fn()
 })
 
+afterEach(() => vi.restoreAllMocks())
+
 beforeEach(() => {
   vi.clearAllMocks()
-  api.editSchema.mockResolvedValue({ snapshot })
-  api.getAllWithCounts.mockResolvedValue({
-    tags: [
-      { name: 'company', color: 'blue', count: 4, icon: null },
-      { name: 'person', color: 'rose', count: 9, icon: null }
-    ]
-  })
-  api.getPropertyDefinitions.mockResolvedValue([
-    { name: 'Stage', type: 'select', options: JSON.stringify([{ value: 'Idea', color: 'blue' }]) },
-    { name: 'Score', type: 'rating', options: null },
-    { name: 'Mood', type: 'multiselect', options: JSON.stringify(['Calm', 'Busy']) },
-    { name: 'Weird', type: 'text', options: '{not json' },
-    { name: 'tags', type: 'multiselect', options: null }
+  vi.mocked(commands.tagsEditSchema).mockResolvedValue({ snapshot })
+  vi.mocked(commands.tagsGetAllWithCounts).mockResolvedValue([
+    { name: 'company', color: 'blue', count: 4, icon: null, categoryId: null, sortOrder: 0 },
+    { name: 'person', color: 'rose', count: 9, icon: null, categoryId: null, sortOrder: 1 }
   ])
-  api.getAvailableProperties.mockResolvedValue({
+  // The service also reads legacy rating definitions, outside the native definition union.
+  vi.spyOn(notesService, 'getPropertyDefinitions').mockResolvedValue([
+    {
+      name: 'Stage',
+      type: 'select',
+      options: JSON.stringify([{ value: 'Idea', color: 'blue' }]),
+      defaultValue: null,
+      color: null,
+      createdAt: ''
+    },
+    {
+      name: 'Score',
+      type: 'rating',
+      options: null,
+      defaultValue: null,
+      color: null,
+      createdAt: ''
+    },
+    {
+      name: 'Mood',
+      type: 'multiselect',
+      options: JSON.stringify(['Calm', 'Busy']),
+      defaultValue: null,
+      color: null,
+      createdAt: ''
+    },
+    {
+      name: 'Weird',
+      type: 'text',
+      options: '{not json',
+      defaultValue: null,
+      color: null,
+      createdAt: ''
+    },
+    {
+      name: 'tags',
+      type: 'multiselect',
+      options: null,
+      defaultValue: null,
+      color: null,
+      createdAt: ''
+    }
+  ])
+  vi.mocked(commands.folderViewAvailableProperties).mockResolvedValue({
     builtIn: [],
+    formulas: [],
     properties: [
       { name: 'Stage', type: 'select', usageCount: 12 },
       { name: 'Source', type: 'url', usageCount: 30 },
       { name: 'Aliases', type: 'multiselect', usageCount: 99 }
     ]
   })
-  Object.assign(window.api.tags, {
-    getAllWithCounts: api.getAllWithCounts,
-    editSchema: api.editSchema
-  })
-  Object.assign(window.api.notes, { getPropertyDefinitions: api.getPropertyDefinitions })
-  Object.assign(window.api, { folderView: { getAvailableProperties: api.getAvailableProperties } })
 })
 
 function renderPopover(
@@ -161,7 +187,7 @@ describe('AddFieldPopover new fields', () => {
       await user.click(within(popover).getByRole('button', { name: label }))
 
       await waitFor(() =>
-        expect(api.editSchema).toHaveBeenCalledWith({
+        expect(commands.tagsEditSchema).toHaveBeenCalledWith({
           kind: 'add-field',
           tag: 'person',
           field: { name: 'Birthday', type }
@@ -179,7 +205,7 @@ describe('AddFieldPopover new fields', () => {
     await user.type(within(popover).getByRole('textbox', { name: 'Field name' }), 'Nickname{Enter}')
 
     await waitFor(() =>
-      expect(api.editSchema).toHaveBeenCalledWith({
+      expect(commands.tagsEditSchema).toHaveBeenCalledWith({
         kind: 'add-field',
         tag: 'person',
         field: { name: 'Nickname', type: 'text' }
@@ -194,7 +220,7 @@ describe('AddFieldPopover new fields', () => {
     const popover = await openPopover(user)
     await user.type(within(popover).getByRole('textbox', { name: 'Field name' }), '{Enter}')
 
-    expect(api.editSchema).not.toHaveBeenCalled()
+    expect(commands.tagsEditSchema).not.toHaveBeenCalled()
   })
 
   it.each([
@@ -212,11 +238,11 @@ describe('AddFieldPopover new fields', () => {
     expect(within(popover).getByText(message)).toBeInTheDocument()
     expect(within(popover).getByRole('button', { name: 'Text' })).toBeDisabled()
     await user.type(input, '{Enter}')
-    expect(api.editSchema).not.toHaveBeenCalled()
+    expect(commands.tagsEditSchema).not.toHaveBeenCalled()
   })
 
   it('keeps the popover open and reports the failure when adding is rejected', async () => {
-    api.editSchema.mockRejectedValue(new Error('schema conflict'))
+    vi.mocked(commands.tagsEditSchema).mockRejectedValue(new Error('schema conflict'))
     const user = userEvent.setup()
     renderPopover()
 
@@ -251,7 +277,7 @@ describe('AddFieldPopover relation fields', () => {
     await user.type(within(popover).getByRole('textbox', { name: 'Field name' }), 'Employer')
     await user.click(within(popover).getByRole('button', { name: /^Relation/ }))
 
-    expect(api.editSchema).not.toHaveBeenCalled()
+    expect(commands.tagsEditSchema).not.toHaveBeenCalled()
     const submit = within(popover).getByRole('button', { name: 'Add field' })
     expect(submit).toBeDisabled()
 
@@ -262,7 +288,7 @@ describe('AddFieldPopover relation fields', () => {
     await user.click(submit)
 
     await waitFor(() =>
-      expect(api.editSchema).toHaveBeenCalledWith({
+      expect(commands.tagsEditSchema).toHaveBeenCalledWith({
         kind: 'add-field',
         tag: 'person',
         field: {
@@ -285,7 +311,7 @@ describe('AddFieldPopover relation fields', () => {
     await user.click(within(popover).getByRole('button', { name: 'Cancel' }))
 
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
-    expect(api.editSchema).not.toHaveBeenCalled()
+    expect(commands.tagsEditSchema).not.toHaveBeenCalled()
   })
 })
 
@@ -333,7 +359,7 @@ describe('AddFieldPopover reusing vault properties', () => {
     await user.click(await within(popover).findByRole('button', { name: /^SourceURL/ }))
 
     await waitFor(() =>
-      expect(api.editSchema).toHaveBeenCalledWith({
+      expect(commands.tagsEditSchema).toHaveBeenCalledWith({
         kind: 'add-field',
         tag: 'person',
         field: { name: 'Source', type: 'url' }
@@ -350,7 +376,7 @@ describe('AddFieldPopover reusing vault properties', () => {
     await user.click(await within(popover).findByRole('button', { name: /^ScoreNumber/ }))
 
     await waitFor(() =>
-      expect(api.editSchema).toHaveBeenCalledWith({
+      expect(commands.tagsEditSchema).toHaveBeenCalledWith({
         kind: 'add-field',
         tag: 'person',
         field: { name: 'Score', type: 'number' }
@@ -362,8 +388,8 @@ describe('AddFieldPopover reusing vault properties', () => {
     renderPopover()
 
     await Promise.resolve()
-    expect(api.getPropertyDefinitions).not.toHaveBeenCalled()
-    expect(api.getAvailableProperties).not.toHaveBeenCalled()
+    expect(notesService.getPropertyDefinitions).not.toHaveBeenCalled()
+    expect(commands.folderViewAvailableProperties).not.toHaveBeenCalled()
   })
 })
 
@@ -393,7 +419,7 @@ describe('AddFieldPopover shared property step', () => {
         'Stage already exists in this vault with Idea. #person will share it with your company notes.'
       )
     ).toBeInTheDocument()
-    expect(api.editSchema).not.toHaveBeenCalled()
+    expect(commands.tagsEditSchema).not.toHaveBeenCalled()
   })
 
   it('lists options stored as bare strings, and ignores options that are not valid JSON', async () => {
@@ -438,7 +464,7 @@ describe('AddFieldPopover shared property step', () => {
     await user.click(within(popover).getByRole('button', { name: 'Share Source' }))
 
     await waitFor(() =>
-      expect(api.editSchema).toHaveBeenCalledWith({
+      expect(commands.tagsEditSchema).toHaveBeenCalledWith({
         kind: 'add-field',
         tag: 'person',
         field: { name: 'Source', type: 'number' }
@@ -457,7 +483,7 @@ describe('AddFieldPopover shared property step', () => {
     await user.click(within(popover).getByRole('button', { name: 'Add field' }))
 
     await waitFor(() =>
-      expect(api.editSchema).toHaveBeenCalledWith({
+      expect(commands.tagsEditSchema).toHaveBeenCalledWith({
         kind: 'add-field',
         tag: 'person',
         field: { name: 'Person stage', type: 'select' }
@@ -466,7 +492,9 @@ describe('AddFieldPopover shared property step', () => {
   })
 
   it('routes a shared relation through the relation card', async () => {
-    api.getPropertyDefinitions.mockResolvedValue([{ name: 'Owner', type: 'text', options: null }])
+    vi.mocked(notesService.getPropertyDefinitions).mockResolvedValue([
+      { name: 'Owner', type: 'text', options: null, defaultValue: null, color: null, createdAt: '' }
+    ])
     const user = userEvent.setup()
     renderPopover()
 
@@ -476,7 +504,7 @@ describe('AddFieldPopover shared property step', () => {
     expect(
       await within(popover).findByRole('combobox', { name: 'Points to notes tagged' })
     ).toBeInTheDocument()
-    expect(api.editSchema).not.toHaveBeenCalled()
+    expect(commands.tagsEditSchema).not.toHaveBeenCalled()
   })
 
   it('leaves without adding anything when cancelled', async () => {
@@ -487,7 +515,7 @@ describe('AddFieldPopover shared property step', () => {
     await user.click(within(popover).getByRole('button', { name: 'Cancel' }))
 
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
-    expect(api.editSchema).not.toHaveBeenCalled()
+    expect(commands.tagsEditSchema).not.toHaveBeenCalled()
   })
 
   it('blocks sharing once the edited name collides with a field the tag has', async () => {

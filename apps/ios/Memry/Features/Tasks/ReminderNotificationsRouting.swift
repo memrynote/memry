@@ -95,13 +95,13 @@ enum NotificationResponseRouter {
     ) async {
         switch actionIdentifier {
         case NotificationCategories.dismissAction:
-            scheduler.forgetCalendarAlert(alertId: tap.alertId)
+            await scheduler.forgetCalendarAlert(alertId: tap.alertId)
         case NotificationCategories.snoozeCalendarAction:
             await scheduler.snoozeCalendarAlert(tap, minutes: 5)
         case UNNotificationDefaultActionIdentifier:
-            scheduler.forgetCalendarAlert(alertId: tap.alertId)
+            await scheduler.forgetCalendarAlert(alertId: tap.alertId)
             let day = tap.dayKey.isEmpty ? nil : tap.dayKey
-            calendarLinks.request(CalendarLink(date: day, event: tap.eventId))
+            calendarLinks.request(CalendarLink(date: day, event: tap.routeEventId))
         default:
             break
         }
@@ -113,6 +113,7 @@ enum NotificationResponseRouter {
         scheduler: ReminderScheduler,
         reminderTaps: ReminderTaps
     ) async {
+        guard tap.reminderId != "test" else { return }
         if !tap.reminderId.isEmpty {
             scheduler.forget(reminderId: tap.reminderId)
         }
@@ -127,9 +128,7 @@ enum NotificationResponseRouter {
                 _ = await tasksStore.snoozeReminder(tap.reminderId, until: until, scheduler: scheduler)
             }
         case UNNotificationDefaultActionIdentifier:
-            if tap.reminderId != "test" {
-                reminderTaps.receive(tap)
-            }
+            reminderTaps.receive(tap)
         default:
             break
         }

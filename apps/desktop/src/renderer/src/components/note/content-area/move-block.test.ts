@@ -22,6 +22,10 @@ vi.mock('mermaid', () => ({
   }
 }))
 
+const { journalAppendBlocks } = vi.hoisted(() => ({ journalAppendBlocks: vi.fn() }))
+vi.mock('../../../../../generated/bindings', () => ({ commands: { journalAppendBlocks } }))
+vi.mock('@/lib/journal-template-seed', () => ({ journalDaySeed: () => Promise.resolve(undefined) }))
+
 beforeAll(() => {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = false
 })
@@ -29,7 +33,7 @@ beforeAll(() => {
 import { editorSchema } from './editor-schema'
 import { parseMarkdownPreservingBlanks, serializeBlocksPreservingBlanks } from './markdown-utils'
 import { normalizeNoteBlocks } from './normalize-note-blocks'
-import { moveBlockOut } from './move-block'
+import { moveBlockOut, moveBlockToJournalDay } from './move-block'
 
 const editor = BlockNoteEditor.create({ schema: editorSchema, _headless: true } as never)
 const live = editor as unknown as {
@@ -84,11 +88,7 @@ describe('moveBlockOut', () => {
 
     const moving = moveBlockOut(editor, id, 'src', append)
     await vi.waitFor(() => expect(append).toHaveBeenCalled())
-    ;(
-      editor as unknown as { updateBlock: (id: string, update: { content: string }) => void }
-    ).updateBlock(id, {
-      content: 'Move me, edited'
-    })
+    editor.updateBlock(id, { content: 'Move me, edited' })
     land('target')
 
     expect(await moving).toBe('copied')
@@ -96,9 +96,7 @@ describe('moveBlockOut', () => {
   })
 
   it('touches nothing in an editor closed while the append was in flight', async () => {
-    const closing = BlockNoteEditor.create({
-      schema: editorSchema
-    } as never) as unknown as BlockNoteEditor
+    const closing = BlockNoteEditor.create({ schema: editorSchema } as never)
     const el = document.createElement('div')
     document.body.appendChild(el)
     closing.mount(el)
@@ -122,5 +120,28 @@ describe('moveBlockOut', () => {
 
     expect(append).toHaveBeenCalledWith('- [ ] Move me {canceled}\n  - [ ] Nested {check}')
     expect(await save()).toBe('- [ ] Keep me')
+  })
+})
+
+describe('moveBlockToJournalDay', () => {
+  // The Rust refusal's text is English, for the logs: the toast shows the app's own text, as
+  // Electron's handler answers it (`errors:note.appendToJournalFailed`), the same day its own.
+  it.each([
+    ['invalid_append', 'the block is already on that day', 'errors:note.appendToSameJournalDay'],
+    [
+      'journal_day_busy',
+      "the day's typing is still being saved",
+      'errors:note.appendToJournalFailed'
+    ],
+    ['journal_day_unwritable', 'the day holds an edit', 'errors:note.appendToJournalFailed']
+  ])('keeps the block and names a %s refusal in the app text', async (code, message, shown) => {
+    await open(SOURCE)
+    journalAppendBlocks.mockRejectedValueOnce({ kind: 'invalid', code, message })
+
+    await expect(
+      moveBlockToJournalDay(editor, live.document[1].id, 'src', '2026-05-10')
+    ).rejects.toThrow(shown)
+
+    expect(await save()).toBe(SOURCE)
   })
 })

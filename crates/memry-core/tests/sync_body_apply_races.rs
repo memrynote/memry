@@ -65,9 +65,12 @@ impl CrdtCipher for Interleaving {
 }
 
 fn scratch(label: &str) -> Db {
-    let dir = std::env::temp_dir().join(format!("memry-body-race-{label}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).expect("create the scratch directory");
+    // Kept on disk: the database outlives this function.
+    let dir = tempfile::Builder::new()
+        .prefix(&format!("memry-body-race-{label}-"))
+        .tempdir()
+        .expect("create the scratch directory")
+        .keep();
     open_data(&dir.join("data.db")).expect("open data.db")
 }
 
@@ -204,6 +207,29 @@ async fn updates_pulled_mid_chunk_are_not_shadowed_by_an_older_baseline() {
     assert_eq!(seeded, PackSeed::Stale);
     assert_eq!(snapshot(&db), None);
     assert_eq!(cursor(&db, DOC).as_deref(), Some("7"));
+}
+
+/// §7.5: a baseline a body pull stored mid-chunk at the pack's own revision is
+/// the same blob, so the pack entry is stale even though the stored cursor is
+/// below its `sequenceNum`: the held snapshot and cursor stay as they are.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_baseline_at_the_packs_revision_stored_mid_chunk_is_kept() {
+    let (db, seeded) = seed_with(
+        "same-revision",
+        Box::new(|db| {
+            db.call_blocking(|conn| {
+                HeldBody::never_purged(conn, DOC)
+                    .and_then(|held| held.put_server_snapshot(b"HELD", 3, Some("rev-pack"), 1))
+                    .expect("the held snapshot");
+                store::write_cursor(conn, &format!("crdt:{DOC}"), Some("3"), 1)
+            })
+            .expect("store the held baseline");
+        }),
+    )
+    .await;
+    assert_eq!(seeded, PackSeed::Stale);
+    assert_eq!(snapshot(&db).as_deref(), Some(&b"HELD"[..]));
+    assert_eq!(cursor(&db, DOC).as_deref(), Some("3"));
 }
 
 /// The production open: chapter 04 §4.12 against one desktop device.

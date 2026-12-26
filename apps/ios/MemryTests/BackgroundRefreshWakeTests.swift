@@ -167,7 +167,7 @@ struct BackgroundRefreshWakeTests {
         let writer = WidgetSnapshotWriter(
             vault: vault.vault, secureStore: TaskTestKeychain(), exporters: [WidgetMetaExporter(), tasks],
             files: group.store, executor: CoreExecutor(label: "refresh-wake-tests"),
-            reload: { reloads.kinds.append($0) }, placed: { nil }
+            reload: { reloads.kinds.append($0) }, discover: { nil }
         )
         let shell = RefreshShell(filler: passes, writer: writer, host: nil)
         let refresh = CalendarBackgroundRefresh(activities: FakeActivityCenter(), activitySettings: { liveActivityOff })
@@ -198,7 +198,7 @@ struct BackgroundRefreshWakeTests {
         func writer(_ exporters: [any WidgetSnapshotExporter]) -> WidgetSnapshotWriter {
             WidgetSnapshotWriter(
                 vault: vault.vault, secureStore: TaskTestKeychain(), exporters: exporters, files: group.store,
-                executor: executor, reload: { _ in }, placed: { nil }
+                executor: executor, reload: { _ in }, discover: { nil }
             )
         }
         await writer([WidgetMetaExporter(), tasks]).write()

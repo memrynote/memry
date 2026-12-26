@@ -1,3 +1,4 @@
+import MemryCore
 import SwiftUI
 import WidgetKit
 import XCTest
@@ -12,6 +13,123 @@ import XCTest
 
 @MainActor
 final class WidgetRenderTests: XCTestCase {
+    func testNoteIconBadgesPersistResetAndReopen() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        let group = try TemporaryGroup()
+        let keychain = TaskTestKeychain()
+        let executor = CoreExecutor(label: "note-icon-badges")
+        let vaultId = "icon-appearance-test"
+        let tag = "fieldwork"
+        let folder = "Field notes"
+        let glyph = "icon:Book01Icon"
+        let fallback = "icon:UnknownFixtureIcon"
+        let now = Date()
+
+        func open() throws -> Vault { try Vault.open(vaultId: vaultId, directory: directory.path) }
+
+        func seed() async throws -> String {
+            let vault = try open()
+            let writer = try vault.notesWriter(store: keychain)
+            let note = try writer.create(title: "Reading list", folderPath: folder)
+            let other = try writer.create(title: "Unrecognized icon", folderPath: folder)
+            let metadata = CoreNoteMetadataWriter(vault: vault, store: keychain, executor: executor)
+            try await metadata.setIcon(id: note, icon: glyph, iconColor: "coral")
+            try await metadata.setIcon(id: other, icon: fallback, iconColor: "teal")
+            try await metadata.setTags(id: note, tags: [tag])
+            try await metadata.setTags(id: other, tags: [tag])
+            let notes = CoreNotesWriter(vault: vault, store: keychain, executor: executor)
+            try await notes.setFolderIcon(path: folder, icon: "📚", iconColor: "teal")
+            return note
+        }
+
+        let id = try await seed()
+
+        func snapshot(_ vault: Vault, showContent: Bool = true) throws -> NotesSnapshot {
+            let context = WidgetExportContext(
+                vault: vault, secureStore: keychain, device: .init(features: .allOn, showContent: showContent),
+                now: now, placed: .init(noteSources: [.tag(name: tag), .folder(path: folder)], notes: [id])
+            )
+            _ = NotesWidgetExporter().export(context, to: group.store, generation: group.store.generation)
+            return try XCTUnwrap(group.store.read(NotesSnapshot.self).value)
+        }
+
+        do {
+            let vault = try open()
+            let reader = try vault.notes()
+            let note = try XCTUnwrap(reader.notesTagged(tag: tag).first { $0.id == id })
+            XCTAssertEqual(note.emoji, glyph)
+            XCTAssertEqual(note.iconColor, "coral")
+            XCTAssertEqual(try reader.metadata(id: id)?.iconColor, "coral")
+            XCTAssertEqual(try reader.folders().first { $0.path == folder }?.iconColor, "teal")
+            let row = BrowseRow(kind: .note(note), title: note.title, isPlaceholderTitle: false, depth: 0)
+            try renderWidget(
+                NoteRowLabel(row: row, note: note), kind: "notes-list", family: .systemMedium, state: "saved",
+                variants: [.light, .dark, .largestType]
+            )
+
+            let file = try snapshot(vault)
+            XCTAssertEqual(file.folders?.first { $0.path == folder }?.iconColor, "teal")
+            let meta: SnapshotRead<WidgetMeta> = .found(sampleMeta(vaultId: vaultId))
+            let tagEntry = NotesTimeline.entry(.tag(name: tag), file: .found(file), meta: meta, at: now)
+            guard case let .content(page) = tagEntry.state else { return XCTFail("Expected tagged notes") }
+            XCTAssertEqual(page.rows.first { $0.target == .note(id: id) }?.iconColor, "coral")
+            let unknown = try XCTUnwrap(page.rows.first { $0.title == "Unrecognized icon" })
+            XCTAssertNil(unknown.emoji)
+            XCTAssertEqual(unknown.symbol, "doc")
+            try renderWidget(
+                NotesWidgetView(family: .systemMedium, entry: tagEntry),
+                kind: WidgetKind.notes, family: .systemMedium, state: "tag-icons"
+            )
+
+            let pin = NoteTimeline.entry(id, file: .found(file), meta: meta, at: now)
+            guard case let .content(card) = pin.state else { return XCTFail("Expected pinned note") }
+            XCTAssertEqual(card.emoji, glyph)
+            XCTAssertEqual(card.iconColor, "coral")
+            try renderWidget(
+                NoteWidgetView(family: .systemSmall, entry: pin),
+                kind: WidgetKind.note, family: .systemSmall, state: "saved-icon"
+            )
+
+            let hidden = try snapshot(vault, showContent: false)
+            XCTAssertNil(hidden.notes[id]?.emoji)
+            XCTAssertNil(hidden.notes[id]?.iconColor)
+            XCTAssertNil(hidden.folders)
+            XCTAssertNil(hidden.pinned?[id]?.iconColor)
+
+            let metadata = CoreNoteMetadataWriter(vault: vault, store: keychain, executor: executor)
+            try await metadata.setIcon(id: id, icon: glyph, iconColor: nil)
+        }
+
+        do {
+            let vault = try open()
+            let reader = try vault.notes()
+            XCTAssertEqual(try reader.metadata(id: id)?.icon, glyph)
+            XCTAssertNil(try reader.metadata(id: id)?.iconColor)
+            let file = try snapshot(vault)
+            XCTAssertEqual(file.notes[id]?.emoji, glyph)
+            XCTAssertNil(file.notes[id]?.iconColor)
+            XCTAssertNil(file.pinned?[id]?.iconColor)
+
+            let metadata = CoreNoteMetadataWriter(vault: vault, store: keychain, executor: executor)
+            try await metadata.setIcon(id: id, icon: nil, iconColor: nil)
+            let notes = CoreNotesWriter(vault: vault, store: keychain, executor: executor)
+            try await notes.setFolderIcon(path: folder, icon: nil, iconColor: nil)
+        }
+
+        let vault = try open()
+        let reader = try vault.notes()
+        XCTAssertNil(try reader.metadata(id: id)?.icon)
+        XCTAssertNil(try reader.metadata(id: id)?.iconColor)
+        XCTAssertNil(try reader.folders().first { $0.path == folder }?.icon)
+        XCTAssertNil(try reader.folders().first { $0.path == folder }?.iconColor)
+        let reset = try snapshot(vault)
+        XCTAssertNil(reset.notes[id]?.emoji)
+        XCTAssertNil(reset.pinned?[id]?.emoji)
+    }
+
     func testQuickActions() throws {
         let actions = QuickActionsConfigurationIntent().actions
         for family in [WidgetFamily.systemSmall, .systemMedium] {
@@ -118,6 +236,22 @@ final class WidgetRenderTests: XCTestCase {
                 let view = TasksWidgetView(family: family, entry: render.entry)
                 try renderWidget(view, kind: WidgetKind.tasks, family: family, state: render.state)
             }
+        }
+    }
+
+    func testTasksRectangularCompleted() throws {
+        let family = WidgetFamily.accessoryRectangular
+        let size = try WidgetCanvas.current().size(family)
+        for open in [0, 1] {
+            func rendered(_ showCompleted: Bool) throws -> Data {
+                let entry = TasksWidgetRenderPages.project(showCompleted: showCompleted, open: open)
+                let view = TasksWidgetView(family: family, entry: entry)
+                try renderWidget(view, kind: WidgetKind.tasks, family: family,
+                                 state: "open-\(open)-completed-\(showCompleted)")
+                let renderer = ImageRenderer(content: view.frame(width: size.width, height: size.height))
+                return try XCTUnwrap(renderer.uiImage?.pngData())
+            }
+            XCTAssertNotEqual(try rendered(false), try rendered(true), "open rows: \(open)")
         }
     }
 

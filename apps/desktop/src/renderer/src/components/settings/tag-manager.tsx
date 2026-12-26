@@ -35,8 +35,16 @@ import {
 } from '@/components/ui/select'
 import { Search, MoreHorizontal, Pencil, Merge, Trash2, Palette, Tag } from '@/lib/icons'
 import { toast } from 'sonner'
-import { renameTagWithProgress, toastTagRenamed } from '@/features/tag-fields/rename-toasts'
+import {
+  RENAME_UNFINISHED,
+  renameTagWithProgress,
+  toastTagChangeFailed,
+  toastTagRenamed,
+  toastTagsKept,
+  toastUnfinishedRename
+} from '@/features/tag-fields/rename-toasts'
 import { useTags } from '@/hooks/use-tags'
+import { tagsService } from '@/services/tags-service'
 import { extractErrorMessage } from '@/lib/ipc-error'
 import { trackRendererError } from '@/lib/telemetry-diagnostics'
 import { getTagColors, COLOR_ROWS, TAG_COLORS } from '@/components/note/tags-row/tag-colors'
@@ -49,6 +57,7 @@ import { useT } from '@memry/i18n/renderer'
 export function TagManager() {
   const { t } = useT('settings')
   const { t: tCommon } = useT('common')
+  const { t: tNotes } = useT('notes')
   const { tags, isLoading, error, mergeTag, deleteTag } = useTags()
   const [search, setSearch] = useState('')
   const [editingTag, setEditingTag] = useState<string | null>(null)
@@ -81,7 +90,9 @@ export function TagManager() {
         toastTagRenamed(result, editingTag, newName)
       } else {
         trackRendererError('tag_rename', result.error ?? 'rename failed')
-        toast.error(result.error ?? t('tags.toasts.renameFailed'))
+        if (result.code !== RENAME_UNFINISHED || !(await toastUnfinishedRename())) {
+          toast.error(result.error ?? t('tags.toasts.renameFailed'))
+        }
       }
     } catch (err) {
       trackRendererError('tag_rename', err)
@@ -99,15 +110,17 @@ export function TagManager() {
     try {
       const result = await deleteTag(deleteTarget.name)
       if (result.success) {
-        toast.success(
-          t('tags.toasts.deleted', {
-            name: deleteTarget.name,
-            count: result.affectedNotes ?? 0
-          })
-        )
+        if (!toastTagsKept(result, deleteTarget.name, 'delete')) {
+          toast.success(
+            t('tags.toasts.deleted', {
+              name: deleteTarget.name,
+              count: result.affectedNotes ?? 0
+            })
+          )
+        }
       } else {
         trackRendererError('tag_delete', result.error ?? 'delete failed')
-        toast.error(result.error ?? t('tags.toasts.deleteFailed'))
+        await toastTagChangeFailed(result.error ?? t('tags.toasts.deleteFailed'), result.code)
       }
     } catch (err) {
       trackRendererError('tag_delete', err)
@@ -121,16 +134,18 @@ export function TagManager() {
     try {
       const result = await mergeTag(mergeSource, mergeTarget)
       if (result.success) {
-        toast.success(
-          t('tags.toasts.merged', {
-            source: mergeSource,
-            target: mergeTarget,
-            count: result.affectedItems ?? 0
-          })
-        )
+        if (!toastTagsKept(result, mergeSource, 'merge')) {
+          toast.success(
+            t('tags.toasts.merged', {
+              source: mergeSource,
+              target: mergeTarget,
+              count: result.affectedItems ?? 0
+            })
+          )
+        }
       } else {
         trackRendererError('tag_merge', result.error ?? 'merge failed')
-        toast.error(result.error ?? t('tags.toasts.mergeFailed'))
+        await toastTagChangeFailed(result.error ?? t('tags.toasts.mergeFailed'), result.code)
       }
     } catch (err) {
       trackRendererError('tag_merge', err)
@@ -144,8 +159,9 @@ export function TagManager() {
     async (colorName: string) => {
       if (!colorTarget) return
       try {
-        await window.api.tags.updateTagColor({ tag: colorTarget, color: colorName })
-        toast.success(t('tags.toasts.colorUpdated', { name: colorTarget }))
+        const result = await tagsService.updateTagColor({ tag: colorTarget, color: colorName })
+        if (result.success) toast.success(t('tags.toasts.colorUpdated', { name: colorTarget }))
+        else toast.error(result.error ?? t('tags.toasts.colorFailed'))
       } catch (err) {
         toast.error(extractErrorMessage(err, t('tags.toasts.colorFailed')))
       }
@@ -157,7 +173,8 @@ export function TagManager() {
   const handleIconChange = useCallback(
     async (tagName: string, icon: string | null) => {
       try {
-        await window.api.tags.updateTagIcon({ tag: tagName, icon })
+        const result = await tagsService.updateTagIcon({ tag: tagName, icon })
+        if (!result.success) toast.error(result.error ?? t('tags.toasts.iconFailed'))
       } catch (err) {
         toast.error(extractErrorMessage(err, t('tags.toasts.iconFailed')))
       }
@@ -212,6 +229,7 @@ export function TagManager() {
                       ref={editInputRef}
                       // oxlint-disable-next-line jsx-a11y/no-autofocus -- deliberate: focus moves here when this field/dialog appears (keyboard users land on the primary input)
                       autoFocus
+                      aria-label={tNotes('phaseF.componentsSidebarTagRenameDialog.renameTag')}
                       value={editValue}
                       onChange={(e) => setEditValue(e.target.value)}
                       onFocus={(e) => e.currentTarget.select()}
@@ -281,7 +299,9 @@ export function TagManager() {
               {t('tags.dialogs.deleteDescription', {
                 name: deleteTarget?.name ?? '',
                 count: deleteTarget?.count ?? 0
-              })}
+              })}{' '}
+              {t('tags.dialogs.deleteTasks', { tag: deleteTarget?.name ?? '' })}{' '}
+              {tNotes('tagFields.settings.delete.bodyTagsStay', { tag: deleteTarget?.name ?? '' })}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -301,7 +321,8 @@ export function TagManager() {
           <DialogHeader>
             <DialogTitle>{t('tags.dialogs.mergeTitle')}</DialogTitle>
             <DialogDescription>
-              {t('tags.dialogs.mergeDescription', { source: mergeSource ?? '' })}
+              {t('tags.dialogs.mergeRetags', { source: mergeSource ?? '' })}{' '}
+              {t('tags.dialogs.mergeBodyTagsStay', { source: mergeSource ?? '' })}
             </DialogDescription>
           </DialogHeader>
           <div className="py-4 space-y-3">

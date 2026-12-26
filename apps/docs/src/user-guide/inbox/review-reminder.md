@@ -8,7 +8,7 @@ Open **Settings → Inbox → Daily review reminder** and toggle it on. It's **o
 
 ## What it does
 
-- At your chosen time, if the inbox has items to review, you get a single desktop notification (e.g. _"Time to review your inbox — 4 items"_).
+- At your chosen time, if the inbox has items to review, you get a single desktop notification. Its title is _"Time to review your inbox"_ and its body gives the count, for example _"You have 4 items to review."_ (or _"You have 1 item to review."_).
 - Clicking the notification focuses MemryNote and opens the Inbox.
 - If the inbox is empty at that time, nothing happens.
 
@@ -16,7 +16,7 @@ The count it reacts to matches the sidebar Inbox badge: unfiled items, excluding
 
 ## Send a test notification
 
-Use **Settings → Inbox → Test notification → Send test** to fire the reminder right now, without waiting for the scheduled time. It looks exactly like the real daily nudge, and clicking it opens the Inbox the same way.
+Use **Settings → Inbox → Test notification → Send test** to fire the reminder right now, without waiting for the scheduled time. It has the same title as the real daily nudge, _"Time to review your inbox"_, but its body reads _"This is a test — your daily review reminders will look like this."_ instead of the item count. Clicking it opens the Inbox the same way.
 
 This is the quickest way to confirm your operating system is allowed to show MemryNote's notifications. On first use, your OS may ask you to allow notifications — accept it. If nothing appears, notifications are turned off for MemryNote (or Do Not Disturb / Focus is on); enable them in your system notification settings and try again.
 

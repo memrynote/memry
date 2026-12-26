@@ -1,0 +1,388 @@
+{
+  "sanitizeOcrText": [
+    {
+      "input": "Hello, world!",
+      "output": "Hello, world!"
+    },
+    {
+      "input": "Merhaba dünya: [x](y) ğüşöç",
+      "output": "Merhaba dünya xy ğüşöç"
+    },
+    {
+      "input": "こんにちは世界 テスト",
+      "output": "こんにちは世界 テスト"
+    },
+    {
+      "input": "a\n\nb\t c",
+      "output": "a b c"
+    },
+    {
+      "input": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxé",
+      "output": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxé"
+    },
+    {
+      "input": "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+      "output": "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy…"
+    },
+    {
+      "input": "😀 emoji (dropped) {}",
+      "output": "emoji dropped"
+    },
+    {
+      "input": "  ",
+      "output": ""
+    }
+  ],
+  "isGraphResourceUrl": [
+    {
+      "input": "https://graph.microsoft.com/v1.0/me/onenote/resources/0-abc/$value",
+      "output": true
+    },
+    {
+      "input": "https://GRAPH.microsoft.com/x",
+      "output": true
+    },
+    {
+      "input": "http://graph.microsoft.com/x",
+      "output": false
+    },
+    {
+      "input": "https://graph.microsoft.com.evil.com/x",
+      "output": false
+    },
+    {
+      "input": "https://evil.com/?graph.microsoft.com",
+      "output": false
+    },
+    {
+      "input": "https://user@graph.microsoft.com/x",
+      "output": true
+    },
+    {
+      "input": "https://graph.microsoft.com:8443/x",
+      "output": true
+    },
+    {
+      "input": "graph.microsoft.com/x",
+      "output": false
+    },
+    {
+      "input": "",
+      "output": false
+    },
+    {
+      "input": "data:image/png;base64,AA",
+      "output": false
+    }
+  ],
+  "pages": [
+    {
+      "input": "<html><body><p data-tag=\"to-do\">Buy milk</p><p data-tag=\"to-do:completed\">Done</p><p data-tag=\"important,project-a\">Note</p><p data-tag=\"to-do:priority:high\">x</p><p data-tag=\"a:b, ,important\">y</p><p data-tag=\"\">z</p><ul><li data-tag=\"to-do\">item</li><li data-tag=\"to-do:completed\">done item</li></ul><p data-tag=\"to-do\"></p></body></html>",
+      "output": {
+        "html": "<html><body><p data-tag=\"to-do\">Buy milk</p><p data-tag=\"to-do:completed\">Done</p><p data-tag=\"important,project-a\">Note</p><p data-tag=\"to-do:priority:high\">x</p><p data-tag=\"a:b, ,important\">y</p><p data-tag=\"\">z</p><ul><li data-tag=\"to-do\">item</li><li data-tag=\"to-do:completed\">done item</li></ul><p data-tag=\"to-do\"></p></body></html>",
+        "inkml": "",
+        "prepared": "<html><body><p data-tag=\"to-do\">Buy milk</p><p data-tag=\"to-do:completed\">Done</p><p data-tag=\"important,project-a\">Note</p><p data-tag=\"to-do:priority:high\">x</p><p data-tag=\"a:b, ,important\">y</p><p data-tag=\"\">z</p><ul><li data-tag=\"to-do\">item</li><li data-tag=\"to-do:completed\">done item</li></ul><p data-tag=\"to-do\"></p></body></html>",
+        "dataImages": [],
+        "placed": [],
+        "tags": [
+          "important",
+          "project-a",
+          "a-b"
+        ],
+        "files": [],
+        "images": [],
+        "markdown": "- [ ] Buy milk\n\n- [x] Done\n\nNote\n\n- [ ] x\n\ny\n\nz\n\n- [ ] item\n- [x] done item\n\n- [ ]"
+      }
+    },
+    {
+      "input": "<p><a href=\"onenote:https://d.docs.live.net/x#page-id={1}&end\">My page</a> and <a href=\"https://example.com\">web</a> <a href=\"OneNote:x\"><b>bold</b> link</a></p><iframe src=\"https://www.youtube.com/embed/abc\"/><iframe src=\"https://other.example/v/1\"></iframe><iframe></iframe><p>Formula: <math display=\"block\"><mfrac><mi>a</mi><mi>b</mi></mfrac></math> end</p><p><math><mi>x</mi><mi>y</mi></math></p>",
+      "output": {
+        "html": "<p><a href=\"onenote:https://d.docs.live.net/x#page-id={1}&end\">My page</a> and <a href=\"https://example.com\">web</a> <a href=\"OneNote:x\"><b>bold</b> link</a></p><iframe src=\"https://www.youtube.com/embed/abc\"/><iframe src=\"https://other.example/v/1\"></iframe><iframe></iframe><p>Formula: <math display=\"block\"><mfrac><mi>a</mi><mi>b</mi></mfrac></math> end</p><p><math><mi>x</mi><mi>y</mi></math></p>",
+        "inkml": "",
+        "prepared": "<p><a href=\"onenote:https://d.docs.live.net/x#page-id={1}&end\">My page</a> and <a href=\"https://example.com\">web</a> <a href=\"OneNote:x\"><b>bold</b> link</a></p><iframe src=\"https://www.youtube.com/embed/abc\"></iframe><iframe src=\"https://other.example/v/1\"></iframe><iframe></iframe><p>Formula: <math display=\"block\"><mfrac><mi>a</mi><mi>b</mi></mfrac></math> end</p><p><math><mi>x</mi><mi>y</mi></math></p>",
+        "dataImages": [],
+        "placed": [],
+        "tags": [],
+        "files": [],
+        "images": [],
+        "markdown": "My page and [web](https://example.com) bold link\n\n[Embedded video](https://www.youtube.com/embed/abc)[https://other.example/v/1](https://other.example/v/1)\n\nFormula: $\\frac{a}{b}$ end\n\n$xy$"
+      }
+    },
+    {
+      "input": "<p><span style=\"font-family:Consolas\">const x = 1</span></p><br><p><span style=\"font-family:Consolas\">const y = 2</span></p><p>Use <span style=\"font-family:Consolas;font-size:11pt\">npm i</span> now</p><p><span style=\"font-family:Consolas\">a</span><br><span style=\"font-family:Consolas\">b</span><br></p><div style=\"font-family:Consolas\">block div</div><p><span style=\"font-family:'Consolas'\">quoted</span></p><p><span style=\"font:11pt Consolas\">shorthand</span></p><p><span style=\"font-family:consolas\">lower</span></p>",
+      "output": {
+        "html": "<p><span style=\"font-family:Consolas\">const x = 1</span></p><br><p><span style=\"font-family:Consolas\">const y = 2</span></p><p>Use <span style=\"font-family:Consolas;font-size:11pt\">npm i</span> now</p><p><span style=\"font-family:Consolas\">a</span><br><span style=\"font-family:Consolas\">b</span><br></p><div style=\"font-family:Consolas\">block div</div><p><span style=\"font-family:'Consolas'\">quoted</span></p><p><span style=\"font:11pt Consolas\">shorthand</span></p><p><span style=\"font-family:consolas\">lower</span></p>",
+        "inkml": "",
+        "prepared": "<p><span style=\"font-family:Consolas\">const x = 1</span></p><br><p><span style=\"font-family:Consolas\">const y = 2</span></p><p>Use <span style=\"font-family:Consolas;font-size:11pt\">npm i</span> now</p><p><span style=\"font-family:Consolas\">a</span><br><span style=\"font-family:Consolas\">b</span><br></p><div style=\"font-family:Consolas\">block div</div><p><span style=\"font-family:'Consolas'\">quoted</span></p><p><span style=\"font:11pt Consolas\">shorthand</span></p><p><span style=\"font-family:consolas\">lower</span></p>",
+        "dataImages": [],
+        "placed": [],
+        "tags": [],
+        "files": [],
+        "images": [],
+        "markdown": "```\nconst x = 1\nconst y = 2\n```\n\nUse `npm i` now\n\na\nb\n\n```\nblock div\n```\n\n`quoted`\n\n`shorthand`\n\nlower"
+      }
+    },
+    {
+      "input": "<p><span style=\"font-weight:bold\">B</span> <span style=\"font-style: italic\">I</span> <span style=\"text-decoration:line-through\">S</span> <span style=\"background-color:yellow\">H</span> <span style=\"background-color:#FFFFFF\">W</span> <span style=\"font-weight:bold;background-color:lime\">BH</span> <span style=\"color:red\">plain</span></p><ul><li style=\"font-weight:bold\">bold item</li></ul><p><a href=\"https://x.test\" style=\"font-style:italic\">it link</a></p><table><tr><td style=\"font-weight:bold\">cell</td></tr></table>",
+      "output": {
+        "html": "<p><span style=\"font-weight:bold\">B</span> <span style=\"font-style: italic\">I</span> <span style=\"text-decoration:line-through\">S</span> <span style=\"background-color:yellow\">H</span> <span style=\"background-color:#FFFFFF\">W</span> <span style=\"font-weight:bold;background-color:lime\">BH</span> <span style=\"color:red\">plain</span></p><ul><li style=\"font-weight:bold\">bold item</li></ul><p><a href=\"https://x.test\" style=\"font-style:italic\">it link</a></p><table><tr><td style=\"font-weight:bold\">cell</td></tr></table>",
+        "inkml": "",
+        "prepared": "<p><span style=\"font-weight:bold\">B</span> <span style=\"font-style: italic\">I</span> <span style=\"text-decoration:line-through\">S</span> <span style=\"background-color:yellow\">H</span> <span style=\"background-color:#FFFFFF\">W</span> <span style=\"font-weight:bold;background-color:lime\">BH</span> <span style=\"color:red\">plain</span></p><ul><li style=\"font-weight:bold\">bold item</li></ul><p><a href=\"https://x.test\" style=\"font-style:italic\">it link</a></p><table><tr><td style=\"font-weight:bold\">cell</td></tr></table>",
+        "dataImages": [],
+        "placed": [],
+        "tags": [],
+        "files": [],
+        "images": [],
+        "markdown": "**B** *I* ~~S~~ ==H== W **==BH==** plain\n\n- **bold item**\n\n[*it link*](https://x.test)\n\n| cell |\n| --- |"
+      }
+    },
+    {
+      "input": "<p>Before<object data-attachment=\"Report.pdf\" type=\"application/pdf\" data=\"https://graph.microsoft.com/v1.0/me/onenote/resources/1/$value\"></object>After</p><object data-attachment=\"evil.pdf\" data=\"https://evil.com/a.pdf\"><p>kept</p></object><object data=\"https://graph.microsoft.com/v1.0/me/onenote/resources/2/$value\"/><p>tail</p><p><img src=\"https://graph.microsoft.com/v1.0/me/onenote/resources/3/$value\" data-src-type=\"image/png\" alt=\"OCR: [text] here\" data-fullres-src=\"https://graph.microsoft.com/v1.0/me/onenote/resources/3f/$value\" data-fullres-src-type=\"image/jpeg\"></p><img src=\"https://elsewhere.com/i.png\" alt=\"ext\"><img src=\"https://graph.microsoft.com/v1.0/me/onenote/resources/4/$value\" alt=\"data:image/png;base64,xx\"><p><img alt=\"pasted [1]\" src=\"data:image/png;base64,QUJD\"></p><span><b><object data-attachment=\"deep.docx\" data=\"https://graph.microsoft.com/v1.0/me/onenote/resources/5/$value\"></object></b></span>",
+      "output": {
+        "html": "<p>Before<object data-attachment=\"Report.pdf\" type=\"application/pdf\" data=\"https://graph.microsoft.com/v1.0/me/onenote/resources/1/$value\"></object>After</p><object data-attachment=\"evil.pdf\" data=\"https://evil.com/a.pdf\"><p>kept</p></object><object data=\"https://graph.microsoft.com/v1.0/me/onenote/resources/2/$value\"/><p>tail</p><p><img src=\"https://graph.microsoft.com/v1.0/me/onenote/resources/3/$value\" data-src-type=\"image/png\" alt=\"OCR: [text] here\" data-fullres-src=\"https://graph.microsoft.com/v1.0/me/onenote/resources/3f/$value\" data-fullres-src-type=\"image/jpeg\"></p><img src=\"https://elsewhere.com/i.png\" alt=\"ext\"><img src=\"https://graph.microsoft.com/v1.0/me/onenote/resources/4/$value\" alt=\"data:image/png;base64,xx\"><p><img alt=\"pasted [1]\" src=\"data:image/png;base64,QUJD\"></p><span><b><object data-attachment=\"deep.docx\" data=\"https://graph.microsoft.com/v1.0/me/onenote/resources/5/$value\"></object></b></span>",
+        "inkml": "",
+        "prepared": "<p>Before<object data-attachment=\"Report.pdf\" type=\"application/pdf\" data=\"https://graph.microsoft.com/v1.0/me/onenote/resources/1/$value\"></object>After</p><object data-attachment=\"evil.pdf\" data=\"https://evil.com/a.pdf\"><p>kept</p></object><object data=\"https://graph.microsoft.com/v1.0/me/onenote/resources/2/$value\"></object><p>tail</p><p><img src=\"https://graph.microsoft.com/v1.0/me/onenote/resources/3/$value\" data-src-type=\"image/png\" alt=\"OCR: [text] here\" data-fullres-src=\"https://graph.microsoft.com/v1.0/me/onenote/resources/3f/$value\" data-fullres-src-type=\"image/jpeg\"></p><img src=\"https://elsewhere.com/i.png\" alt=\"ext\"><img src=\"https://graph.microsoft.com/v1.0/me/onenote/resources/4/$value\" alt=\"data:image/png;base64,xx\"><p><img alt=\"pasted [1]\" src=\"data:image/png;base64,QUJD\"></p><span><b><object data-attachment=\"deep.docx\" data=\"https://graph.microsoft.com/v1.0/me/onenote/resources/5/$value\"></object></b></span>",
+        "dataImages": [
+          {
+            "placeholder": "onenote-img-0",
+            "base64": "QUJD",
+            "mime": "image/png"
+          }
+        ],
+        "placed": [
+          true
+        ],
+        "tags": [],
+        "files": [
+          {
+            "originalName": "Report.pdf",
+            "url": "https://graph.microsoft.com/v1.0/me/onenote/resources/1/$value"
+          },
+          {
+            "originalName": "deep.docx",
+            "url": "https://graph.microsoft.com/v1.0/me/onenote/resources/5/$value"
+          }
+        ],
+        "images": [
+          {
+            "url": "https://graph.microsoft.com/v1.0/me/onenote/resources/3f/$value",
+            "mime": "image/jpeg",
+            "alt": "OCR text here"
+          },
+          {
+            "url": "https://graph.microsoft.com/v1.0/me/onenote/resources/4/$value",
+            "mime": null,
+            "alt": ""
+          }
+        ],
+        "markdown": "BeforeAfter\n\n{{file:Report.pdf}}\n\nkept\n\ntail\n\n![OCR text here](memry-file://att/image%201.jpg)\n\n![ext](https://elsewhere.com/i.png)\n\n![image](memry-file://att/image%202.png)\n\n![pasted 1](memry-file://att/onenote-img-0.png)\n\n****\n\n{{file:deep.docx}}"
+      }
+    },
+    {
+      "input": "--bnd\r\nContent-Type: text/html\r\n\r\n<html><head><title>T</title></head><body><p>Hand</p><p></p></body></html>\r\n--bnd\r\nContent-Type: application/inkml+xml\r\n\r\n<inkml:ink><inkml:trace>0 0, 10 10</inkml:trace></inkml:ink>\r\n--bnd--",
+      "output": {
+        "html": "<html><head><title>T</title></head><body><p>Hand</p><p></p></body></html>",
+        "inkml": "<inkml:ink><inkml:trace>0 0, 10 10</inkml:trace></inkml:ink>",
+        "prepared": "<html><head><title>T</title></head><body><p>Hand</p></body></html>",
+        "dataImages": [],
+        "placed": [],
+        "tags": [],
+        "files": [],
+        "images": [],
+        "markdown": "Hand"
+      }
+    },
+    {
+      "input": "<h1>Title</h1><p>Para with <i>it</i></p><ol><li>one</li><li>two<ul><li>nested</li></ul></li></ol><table><tr><th>A</th><th>B</th></tr><tr><td>1</td><td>2</td></tr></table>",
+      "output": {
+        "html": "<h1>Title</h1><p>Para with <i>it</i></p><ol><li>one</li><li>two<ul><li>nested</li></ul></li></ol><table><tr><th>A</th><th>B</th></tr><tr><td>1</td><td>2</td></tr></table>",
+        "inkml": "",
+        "prepared": "<h1>Title</h1><p>Para with <i>it</i></p><ol><li>one</li><li>two<ul><li>nested</li></ul></li></ol><table><tr><th>A</th><th>B</th></tr><tr><td>1</td><td>2</td></tr></table>",
+        "dataImages": [],
+        "placed": [],
+        "tags": [],
+        "files": [],
+        "images": [],
+        "markdown": "# Title\n\nPara with *it*\n\n1. one\n2. two\n   - nested\n\n| A | B |\n| --- | --- |\n| 1 | 2 |"
+      }
+    },
+    {
+      "input": "<p><span style=\"font-family:Consolas;font-family:Arial\">font-family:Consolas;font-family:Arial</span></p><p><span style=\"font-family:Arial;font:11pt Consolas\">font-family:Arial;font:11pt Consolas</span></p><p><span style=\"font:bold 11pt/12pt Consolas, monospace\">font:bold 11pt/12pt Consolas, monospace</span></p><p><span style=\"font-family:Consolas !important\">font-family:Consolas !important</span></p><p><span style=\"font-family:Consolas,\">font-family:Consolas,</span></p><p><span style=\"font-family:1Consolas\">font-family:1Consolas</span></p><p><span style=\"font-family:Consolas 2\">font-family:Consolas 2</span></p><p><span style=\"font-family:Consolas;font-family:bad(((\">font-family:Consolas;font-family:bad(((</span></p><p><span style=\"font: Consolas\">font: Consolas</span></p><p><span style=\"font-family:/*c*/Consolas\">font-family:/*c*/Consolas</span></p><p><span style=\"FONT-FAMILY: \"Consolas\", monospace\">FONT-FAMILY: \"Consolas\", monospace</span></p><p><span style=\"font:italic small-caps 700 12px Consolas\">font:italic small-caps 700 12px Consolas</span></p><p><span style=\"font:12px / 2 Consolas\">font:12px / 2 Consolas</span></p><p><span style=\"font:12px Arial;font-family:Consolas\">font:12px Arial;font-family:Consolas</span></p><p><span style=\"font:12px consolas;font-family:Consolas\">font:12px consolas;font-family:Consolas</span></p><p><span style=\"font-family:Consolas !important;font:12px Arial\">font-family:Consolas !important;font:12px Arial</span></p><p><span style=\"font-family:Consolas !important;font-family:Arial\">font-family:Consolas !important;font-family:Arial</span></p><p><span style=\"font-family:Arial !important;font-family:Consolas !important\">font-family:Arial !important;font-family:Consolas !important</span></p><p><span style=\"font-family:Arial;font-family:Consolas ! IMPORTANT;font-family:Mono\">font-family:Arial;font-family:Consolas ! IMPORTANT;font-family:Mono</span></p><p><span style=\"font:12px Consolas !important;font:12px Arial\">font:12px Consolas !important;font:12px Arial</span></p><p><span style=\"font-family:Consolas !important, monospace\">font-family:Consolas !important, monospace</span></p><p><span style=\"font-family:Consolas;font:italic small-caps 12px Arial\">font-family:Consolas;font:italic small-caps 12px Arial</span></p><p><span style=\"font:12px Consolas;font:normal small-caps 12px Arial\">font:12px Consolas;font:normal small-caps 12px Arial</span></p><p><span style=\"Font:12px Consolas;font-family:Arial\">Font:12px Consolas;font-family:Arial</span></p><p><span style=\"font:950 11pt Consolas\">font:950 11pt Consolas</span></p><p><span style=\"font:1 11pt Consolas\">font:1 11pt Consolas</span></p><p><span style=\"font:450.5 11pt Consolas\">font:450.5 11pt Consolas</span></p><p><span style=\"font:1e3 11pt Consolas\">font:1e3 11pt Consolas</span></p><p><span style=\"font:1001 11pt Consolas\">font:1001 11pt Consolas</span></p><p><span style=\"font:.5 11pt Consolas\">font:.5 11pt Consolas</span></p><p><span style=\"font:12px/ 2 Consolas\">font:12px/ 2 Consolas</span></p><p><span style=\"font:12px/ normal Consolas\">font:12px/ normal Consolas</span></p><p><span style=\"font:12px Consolas;font:12px/ 2 Arial\">font:12px Consolas;font:12px/ 2 Arial</span></p><p><span style=\"font:12px Consolas;font:inherit\">font:12px Consolas;font:inherit</span></p><p><span style=\"font:12px Consolas;font:UNSET\">font:12px Consolas;font:UNSET</span></p><p><span style=\"font:12px Consolas;font:revert\">font:12px Consolas;font:revert</span></p><p><span style=\"font-family:Consolas;font:inherit\">font-family:Consolas;font:inherit</span></p><p><span style=\"font:12px Consolas;font:caption\">font:12px Consolas;font:caption</span></p><p><span style=\"font-family:Consolas;font:status-bar\">font-family:Consolas;font:status-bar</span></p><p><span style=\"font:1e1px Consolas\">font:1e1px Consolas</span></p><p><span style=\"font:1.2E1px Consolas\">font:1.2E1px Consolas</span></p><p><span style=\"font:12px/1e1 Consolas\">font:12px/1e1 Consolas</span></p><p><span style=\"font:12px/-2 Consolas\">font:12px/-2 Consolas</span></p><p><span style=\"font:0e1 Consolas\">font:0e1 Consolas</span></p><p><span style=\"font:5.px Consolas\">font:5.px Consolas</span></p>",
+      "output": {
+        "html": "<p><span style=\"font-family:Consolas;font-family:Arial\">font-family:Consolas;font-family:Arial</span></p><p><span style=\"font-family:Arial;font:11pt Consolas\">font-family:Arial;font:11pt Consolas</span></p><p><span style=\"font:bold 11pt/12pt Consolas, monospace\">font:bold 11pt/12pt Consolas, monospace</span></p><p><span style=\"font-family:Consolas !important\">font-family:Consolas !important</span></p><p><span style=\"font-family:Consolas,\">font-family:Consolas,</span></p><p><span style=\"font-family:1Consolas\">font-family:1Consolas</span></p><p><span style=\"font-family:Consolas 2\">font-family:Consolas 2</span></p><p><span style=\"font-family:Consolas;font-family:bad(((\">font-family:Consolas;font-family:bad(((</span></p><p><span style=\"font: Consolas\">font: Consolas</span></p><p><span style=\"font-family:/*c*/Consolas\">font-family:/*c*/Consolas</span></p><p><span style=\"FONT-FAMILY: \"Consolas\", monospace\">FONT-FAMILY: \"Consolas\", monospace</span></p><p><span style=\"font:italic small-caps 700 12px Consolas\">font:italic small-caps 700 12px Consolas</span></p><p><span style=\"font:12px / 2 Consolas\">font:12px / 2 Consolas</span></p><p><span style=\"font:12px Arial;font-family:Consolas\">font:12px Arial;font-family:Consolas</span></p><p><span style=\"font:12px consolas;font-family:Consolas\">font:12px consolas;font-family:Consolas</span></p><p><span style=\"font-family:Consolas !important;font:12px Arial\">font-family:Consolas !important;font:12px Arial</span></p><p><span style=\"font-family:Consolas !important;font-family:Arial\">font-family:Consolas !important;font-family:Arial</span></p><p><span style=\"font-family:Arial !important;font-family:Consolas !important\">font-family:Arial !important;font-family:Consolas !important</span></p><p><span style=\"font-family:Arial;font-family:Consolas ! IMPORTANT;font-family:Mono\">font-family:Arial;font-family:Consolas ! IMPORTANT;font-family:Mono</span></p><p><span style=\"font:12px Consolas !important;font:12px Arial\">font:12px Consolas !important;font:12px Arial</span></p><p><span style=\"font-family:Consolas !important, monospace\">font-family:Consolas !important, monospace</span></p><p><span style=\"font-family:Consolas;font:italic small-caps 12px Arial\">font-family:Consolas;font:italic small-caps 12px Arial</span></p><p><span style=\"font:12px Consolas;font:normal small-caps 12px Arial\">font:12px Consolas;font:normal small-caps 12px Arial</span></p><p><span style=\"Font:12px Consolas;font-family:Arial\">Font:12px Consolas;font-family:Arial</span></p><p><span style=\"font:950 11pt Consolas\">font:950 11pt Consolas</span></p><p><span style=\"font:1 11pt Consolas\">font:1 11pt Consolas</span></p><p><span style=\"font:450.5 11pt Consolas\">font:450.5 11pt Consolas</span></p><p><span style=\"font:1e3 11pt Consolas\">font:1e3 11pt Consolas</span></p><p><span style=\"font:1001 11pt Consolas\">font:1001 11pt Consolas</span></p><p><span style=\"font:.5 11pt Consolas\">font:.5 11pt Consolas</span></p><p><span style=\"font:12px/ 2 Consolas\">font:12px/ 2 Consolas</span></p><p><span style=\"font:12px/ normal Consolas\">font:12px/ normal Consolas</span></p><p><span style=\"font:12px Consolas;font:12px/ 2 Arial\">font:12px Consolas;font:12px/ 2 Arial</span></p><p><span style=\"font:12px Consolas;font:inherit\">font:12px Consolas;font:inherit</span></p><p><span style=\"font:12px Consolas;font:UNSET\">font:12px Consolas;font:UNSET</span></p><p><span style=\"font:12px Consolas;font:revert\">font:12px Consolas;font:revert</span></p><p><span style=\"font-family:Consolas;font:inherit\">font-family:Consolas;font:inherit</span></p><p><span style=\"font:12px Consolas;font:caption\">font:12px Consolas;font:caption</span></p><p><span style=\"font-family:Consolas;font:status-bar\">font-family:Consolas;font:status-bar</span></p><p><span style=\"font:1e1px Consolas\">font:1e1px Consolas</span></p><p><span style=\"font:1.2E1px Consolas\">font:1.2E1px Consolas</span></p><p><span style=\"font:12px/1e1 Consolas\">font:12px/1e1 Consolas</span></p><p><span style=\"font:12px/-2 Consolas\">font:12px/-2 Consolas</span></p><p><span style=\"font:0e1 Consolas\">font:0e1 Consolas</span></p><p><span style=\"font:5.px Consolas\">font:5.px Consolas</span></p>",
+        "inkml": "",
+        "prepared": "<p><span style=\"font-family:Consolas;font-family:Arial\">font-family:Consolas;font-family:Arial</span></p><p><span style=\"font-family:Arial;font:11pt Consolas\">font-family:Arial;font:11pt Consolas</span></p><p><span style=\"font:bold 11pt/12pt Consolas, monospace\">font:bold 11pt/12pt Consolas, monospace</span></p><p><span style=\"font-family:Consolas !important\">font-family:Consolas !important</span></p><p><span style=\"font-family:Consolas,\">font-family:Consolas,</span></p><p><span style=\"font-family:1Consolas\">font-family:1Consolas</span></p><p><span style=\"font-family:Consolas 2\">font-family:Consolas 2</span></p><p><span style=\"font-family:Consolas;font-family:bad(((\">font-family:Consolas;font-family:bad(((</span></p><p><span style=\"font: Consolas\">font: Consolas</span></p><p><span style=\"font-family:/*c*/Consolas\">font-family:/*c*/Consolas</span></p><p><span style=\"FONT-FAMILY: \"Consolas\", monospace\">FONT-FAMILY: \"Consolas\", monospace</span></p><p><span style=\"font:italic small-caps 700 12px Consolas\">font:italic small-caps 700 12px Consolas</span></p><p><span style=\"font:12px / 2 Consolas\">font:12px / 2 Consolas</span></p><p><span style=\"font:12px Arial;font-family:Consolas\">font:12px Arial;font-family:Consolas</span></p><p><span style=\"font:12px consolas;font-family:Consolas\">font:12px consolas;font-family:Consolas</span></p><p><span style=\"font-family:Consolas !important;font:12px Arial\">font-family:Consolas !important;font:12px Arial</span></p><p><span style=\"font-family:Consolas !important;font-family:Arial\">font-family:Consolas !important;font-family:Arial</span></p><p><span style=\"font-family:Arial !important;font-family:Consolas !important\">font-family:Arial !important;font-family:Consolas !important</span></p><p><span style=\"font-family:Arial;font-family:Consolas ! IMPORTANT;font-family:Mono\">font-family:Arial;font-family:Consolas ! IMPORTANT;font-family:Mono</span></p><p><span style=\"font:12px Consolas !important;font:12px Arial\">font:12px Consolas !important;font:12px Arial</span></p><p><span style=\"font-family:Consolas !important, monospace\">font-family:Consolas !important, monospace</span></p><p><span style=\"font-family:Consolas;font:italic small-caps 12px Arial\">font-family:Consolas;font:italic small-caps 12px Arial</span></p><p><span style=\"font:12px Consolas;font:normal small-caps 12px Arial\">font:12px Consolas;font:normal small-caps 12px Arial</span></p><p><span style=\"Font:12px Consolas;font-family:Arial\">Font:12px Consolas;font-family:Arial</span></p><p><span style=\"font:950 11pt Consolas\">font:950 11pt Consolas</span></p><p><span style=\"font:1 11pt Consolas\">font:1 11pt Consolas</span></p><p><span style=\"font:450.5 11pt Consolas\">font:450.5 11pt Consolas</span></p><p><span style=\"font:1e3 11pt Consolas\">font:1e3 11pt Consolas</span></p><p><span style=\"font:1001 11pt Consolas\">font:1001 11pt Consolas</span></p><p><span style=\"font:.5 11pt Consolas\">font:.5 11pt Consolas</span></p><p><span style=\"font:12px/ 2 Consolas\">font:12px/ 2 Consolas</span></p><p><span style=\"font:12px/ normal Consolas\">font:12px/ normal Consolas</span></p><p><span style=\"font:12px Consolas;font:12px/ 2 Arial\">font:12px Consolas;font:12px/ 2 Arial</span></p><p><span style=\"font:12px Consolas;font:inherit\">font:12px Consolas;font:inherit</span></p><p><span style=\"font:12px Consolas;font:UNSET\">font:12px Consolas;font:UNSET</span></p><p><span style=\"font:12px Consolas;font:revert\">font:12px Consolas;font:revert</span></p><p><span style=\"font-family:Consolas;font:inherit\">font-family:Consolas;font:inherit</span></p><p><span style=\"font:12px Consolas;font:caption\">font:12px Consolas;font:caption</span></p><p><span style=\"font-family:Consolas;font:status-bar\">font-family:Consolas;font:status-bar</span></p><p><span style=\"font:1e1px Consolas\">font:1e1px Consolas</span></p><p><span style=\"font:1.2E1px Consolas\">font:1.2E1px Consolas</span></p><p><span style=\"font:12px/1e1 Consolas\">font:12px/1e1 Consolas</span></p><p><span style=\"font:12px/-2 Consolas\">font:12px/-2 Consolas</span></p><p><span style=\"font:0e1 Consolas\">font:0e1 Consolas</span></p><p><span style=\"font:5.px Consolas\">font:5.px Consolas</span></p>",
+        "dataImages": [],
+        "placed": [],
+        "tags": [],
+        "files": [],
+        "images": [],
+        "markdown": "font-family:Consolas;font-family:Arial\n\n`font-family:Arial;font:11pt Consolas`\n\n`font:bold 11pt/12pt Consolas, monospace`\n\n`font-family:Consolas !important`\n\nfont-family:Consolas,\n\nfont-family:1Consolas\n\nfont-family:Consolas 2\n\n`font-family:Consolas;font-family:bad(((`\n\nfont: Consolas\n\n`font-family:/*c*/Consolas`\n\nFONT-FAMILY: \"Consolas\", monospace\n\nfont:italic small-caps 700 12px Consolas\n\n`font:12px / 2 Consolas`\n\nfont:12px Arial;font-family:Consolas\n\nfont:12px consolas;font-family:Consolas\n\nfont-family:Consolas !important;font:12px Arial\n\n`font-family:Consolas !important;font-family:Arial`\n\nfont-family:Arial !important;font-family:Consolas !important\n\n`font-family:Arial;font-family:Consolas ! IMPORTANT;font-family:Mono`\n\n`font:12px Consolas !important;font:12px Arial`\n\nfont-family:Consolas !important, monospace\n\n`font-family:Consolas;font:italic small-caps 12px Arial`\n\nfont:12px Consolas;font:normal small-caps 12px Arial\n\nFont:12px Consolas;font-family:Arial\n\n`font:950 11pt Consolas`\n\n`font:1 11pt Consolas`\n\n`font:450.5 11pt Consolas`\n\n`font:1e3 11pt Consolas`\n\nfont:1001 11pt Consolas\n\nfont:.5 11pt Consolas\n\n`font:12px/ 2 Consolas`\n\n`font:12px/ normal Consolas`\n\nfont:12px Consolas;font:12px/ 2 Arial\n\nfont:12px Consolas;font:inherit\n\nfont:12px Consolas;font:UNSET\n\nfont:12px Consolas;font:revert\n\nfont-family:Consolas;font:inherit\n\nfont:12px Consolas;font:caption\n\n`font-family:Consolas;font:status-bar`\n\n`font:1e1px Consolas`\n\n`font:1.2E1px Consolas`\n\n`font:12px/1e1 Consolas`\n\nfont:12px/-2 Consolas\n\nfont:0e1 Consolas\n\nfont:5.px Consolas"
+      }
+    },
+    {
+      "input": "<p><span style=\"font-family:Consolas\">a</span></p>\n<br>\n<p><span style=\"font-family:Consolas\">b</span></p><br><p><span style=\"font-family:Consolas\">c</span></p><br><p>plain</p><br><p><span style=\"font-family:Consolas\">d</span></p>",
+      "output": {
+        "html": "<p><span style=\"font-family:Consolas\">a</span></p>\n<br>\n<p><span style=\"font-family:Consolas\">b</span></p><br><p><span style=\"font-family:Consolas\">c</span></p><br><p>plain</p><br><p><span style=\"font-family:Consolas\">d</span></p>",
+        "inkml": "",
+        "prepared": "<p><span style=\"font-family:Consolas\">a</span></p>\n<br>\n<p><span style=\"font-family:Consolas\">b</span></p><br><p><span style=\"font-family:Consolas\">c</span></p><br><p>plain</p><br><p><span style=\"font-family:Consolas\">d</span></p>",
+        "dataImages": [],
+        "placed": [],
+        "tags": [],
+        "files": [],
+        "images": [],
+        "markdown": "```\na\nb\nc\n```\n\nplain\n\n`d`"
+      }
+    },
+    {
+      "input": "<p><span style=\"background-color:;background-color:red\">h</span><span style=\"background-color: Transparent\">t</span></p><svg><td style=\"font-weight:bold\">svg cell</td></svg><p data-tag=\"to-do,to-do:completed,idea\">both</p><object data-attachment=\"outer.pdf\" data=\"https://graph.microsoft.com/v1.0/me/onenote/resources/6/$value\"><object data-attachment=\"inner.pdf\" data=\"https://graph.microsoft.com/v1.0/me/onenote/resources/7/$value\"><b>in</b></object></object>",
+      "output": {
+        "html": "<p><span style=\"background-color:;background-color:red\">h</span><span style=\"background-color: Transparent\">t</span></p><svg><td style=\"font-weight:bold\">svg cell</td></svg><p data-tag=\"to-do,to-do:completed,idea\">both</p><object data-attachment=\"outer.pdf\" data=\"https://graph.microsoft.com/v1.0/me/onenote/resources/6/$value\"><object data-attachment=\"inner.pdf\" data=\"https://graph.microsoft.com/v1.0/me/onenote/resources/7/$value\"><b>in</b></object></object>",
+        "inkml": "",
+        "prepared": "<p><span style=\"background-color:;background-color:red\">h</span><span style=\"background-color: Transparent\">t</span></p><svg><td style=\"font-weight:bold\">svg cell</td></svg><p data-tag=\"to-do,to-do:completed,idea\">both</p><object data-attachment=\"outer.pdf\" data=\"https://graph.microsoft.com/v1.0/me/onenote/resources/6/$value\"><object data-attachment=\"inner.pdf\" data=\"https://graph.microsoft.com/v1.0/me/onenote/resources/7/$value\"><b>in</b></object></object>",
+        "dataImages": [],
+        "placed": [],
+        "tags": [
+          "idea"
+        ],
+        "files": [
+          {
+            "originalName": "outer.pdf",
+            "url": "https://graph.microsoft.com/v1.0/me/onenote/resources/6/$value"
+          },
+          {
+            "originalName": "inner.pdf",
+            "url": "https://graph.microsoft.com/v1.0/me/onenote/resources/7/$value"
+          }
+        ],
+        "images": [],
+        "markdown": "==h==t\n\n**svg cell**\n\n- [x] - [ ] both\n\n{{file:outer.pdf}}\n\n{{file:inner.pdf}}\n\n**in**"
+      }
+    },
+    {
+      "input": "<p><math><mi>a b</mi></math> <math><mtext>x<br>y</mtext></math> <math a=\"<b>&amp;\"><mi>c</mi><mo>&lt;</mo></math> <svg><math><mi>s</mi></math></svg></p>",
+      "output": {
+        "html": "<p><math><mi>a b</mi></math> <math><mtext>x<br>y</mtext></math> <math a=\"<b>&amp;\"><mi>c</mi><mo>&lt;</mo></math> <svg><math><mi>s</mi></math></svg></p>",
+        "inkml": "",
+        "prepared": "<p><math><mi>a b</mi></math> <math><mtext>x<br>y</mtext></math> <math a=\"<b>&amp;\"><mi>c</mi><mo>&lt;</mo></math> <svg><math><mi>s</mi></math></svg></p>",
+        "dataImages": [],
+        "placed": [],
+        "tags": [],
+        "files": [],
+        "images": [],
+        "markdown": "$a&nbsp;b$ xy $c<$ $s$"
+      }
+    },
+    {
+      "input": "<img src=\"https://graph.microsoft.com/v1.0/me/onenote/resources/8/$value\" data-fullres-src=\"https://other.com/f.png\"><img src=\"https://graph.microsoft.com/v1.0/me/onenote/resources/9/$value\" data-src-type=\"\"><iframe src=\"https://YOUTU.BE/x\"></iframe>",
+      "output": {
+        "html": "<img src=\"https://graph.microsoft.com/v1.0/me/onenote/resources/8/$value\" data-fullres-src=\"https://other.com/f.png\"><img src=\"https://graph.microsoft.com/v1.0/me/onenote/resources/9/$value\" data-src-type=\"\"><iframe src=\"https://YOUTU.BE/x\"></iframe>",
+        "inkml": "",
+        "prepared": "<img src=\"https://graph.microsoft.com/v1.0/me/onenote/resources/8/$value\" data-fullres-src=\"https://other.com/f.png\"><img src=\"https://graph.microsoft.com/v1.0/me/onenote/resources/9/$value\" data-src-type=\"\"><iframe src=\"https://YOUTU.BE/x\"></iframe>",
+        "dataImages": [],
+        "placed": [],
+        "tags": [],
+        "files": [],
+        "images": [
+          {
+            "url": "https://graph.microsoft.com/v1.0/me/onenote/resources/8/$value",
+            "mime": null,
+            "alt": ""
+          },
+          {
+            "url": "https://graph.microsoft.com/v1.0/me/onenote/resources/9/$value",
+            "mime": "",
+            "alt": ""
+          }
+        ],
+        "markdown": "![image](memry-file://att/image%201.png)\n\n![image](memry-file://att/image%202.png)\n\n[Embedded video](https://YOUTU.BE/x)"
+      }
+    },
+    {
+      "input": "<p><img src=\"data:image/png;base64,QUJD\" alt=\"one\"></p><p>t</p><img alt=\"b\" src=\"data:image/jpeg;base64,/9j/\">",
+      "output": {
+        "html": "<p><img src=\"data:image/png;base64,QUJD\" alt=\"one\"></p><p>t</p><img alt=\"b\" src=\"data:image/jpeg;base64,/9j/\">",
+        "inkml": "",
+        "prepared": "<p><img src=\"data:image/png;base64,QUJD\" alt=\"one\"></p><p>t</p><img alt=\"b\" src=\"data:image/jpeg;base64,/9j/\">",
+        "dataImages": [
+          {
+            "placeholder": "onenote-img-0",
+            "base64": "QUJD",
+            "mime": "image/png"
+          },
+          {
+            "placeholder": "onenote-img-1",
+            "base64": "/9j/",
+            "mime": "image/jpeg"
+          }
+        ],
+        "placed": [
+          true,
+          true
+        ],
+        "tags": [],
+        "files": [],
+        "images": [],
+        "markdown": "![one](memry-file://att/onenote-img-0.png)\n\nt\n\n![b](memry-file://att/onenote-img-1.jpg)"
+      }
+    },
+    {
+      "input": "<img src=\"onenote-img-0\" alt=\"first\"><img src=\"data:image/png;base64,QUJD\" alt=\"real\">",
+      "output": {
+        "html": "<img src=\"onenote-img-0\" alt=\"first\"><img src=\"data:image/png;base64,QUJD\" alt=\"real\">",
+        "inkml": "",
+        "prepared": "<img src=\"onenote-img-0\" alt=\"first\"><img src=\"data:image/png;base64,QUJD\" alt=\"real\">",
+        "dataImages": [
+          {
+            "placeholder": "onenote-img-0",
+            "base64": "QUJD",
+            "mime": "image/png"
+          }
+        ],
+        "placed": [
+          true
+        ],
+        "tags": [],
+        "files": [],
+        "images": [],
+        "markdown": "![first](memry-file://att/onenote-img-0.png)\n\n![real](onenote-img-0)"
+      }
+    },
+    {
+      "input": "<p><a href=\"onenote:x\"><img src=\"data:image/gif;base64,R0lG\"></a></p><p><span style=\"font-family:Consolas\">line1\nline2</span></p>",
+      "output": {
+        "html": "<p><a href=\"onenote:x\"><img src=\"data:image/gif;base64,R0lG\"></a></p><p><span style=\"font-family:Consolas\">line1\nline2</span></p>",
+        "inkml": "",
+        "prepared": "<p><a href=\"onenote:x\"><img src=\"data:image/gif;base64,R0lG\"></a></p><p><span style=\"font-family:Consolas\">line1\nline2</span></p>",
+        "dataImages": [
+          {
+            "placeholder": "onenote-img-0",
+            "base64": "R0lG",
+            "mime": "image/gif"
+          }
+        ],
+        "placed": [
+          false
+        ],
+        "tags": [],
+        "files": [],
+        "images": [],
+        "markdown": "```\nline1\nline2\n```"
+      }
+    },
+    {
+      "input": "",
+      "output": {
+        "html": "",
+        "inkml": "",
+        "prepared": "",
+        "dataImages": [],
+        "placed": [],
+        "tags": [],
+        "files": [],
+        "images": [],
+        "markdown": ""
+      }
+    }
+  ]
+}

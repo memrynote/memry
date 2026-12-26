@@ -138,6 +138,17 @@ impl ApiRequest {
     }
 }
 
+/// A body made again for each attempt of a request ([`HttpClient::send_with`]).
+///
+/// The seam takes each attempt's body by value, so a body kept for the
+/// retries is a second copy beside the one on the wire. An attachment upload
+/// has four 8 MiB chunks on the wire at once (#3535 "Memory"); its chunks are
+/// framed again from the file instead of kept.
+#[async_trait::async_trait]
+pub trait RequestBody: Send + Sync {
+    async fn bytes(&self) -> Result<Vec<u8>, ApiError>;
+}
+
 /// Where the core's sleeps go, so a test can assert the ladder's delays
 /// without living through them.
 #[async_trait::async_trait]
@@ -236,10 +247,29 @@ impl HttpClient {
     /// Sends a request, running the ladder. Returns the 2xx response or the
     /// classified failure.
     pub async fn send(&self, request: ApiRequest) -> Result<HttpResponse, ApiError> {
+        self.send_made(request, None).await
+    }
+
+    /// [`Self::send`], with each attempt's body made by `body` rather than
+    /// copied from `request` (which carries none). A failure to make it ends
+    /// the request with that error.
+    pub async fn send_with(
+        &self,
+        request: ApiRequest,
+        body: &dyn RequestBody,
+    ) -> Result<HttpResponse, ApiError> {
+        self.send_made(request, Some(body)).await
+    }
+
+    async fn send_made(
+        &self,
+        request: ApiRequest,
+        body: Option<&dyn RequestBody>,
+    ) -> Result<HttpResponse, ApiError> {
         let mut attempt: u32 = 0;
         let mut refreshed = false;
         loop {
-            let (wire, sent_token) = self.build(&request).await;
+            let (wire, sent_token) = self.build(&request, body).await?;
             let started = Instant::now();
             let sent = self.transport.send(wire).await;
             let answered = sent.as_ref().ok().map(|response| response.status);
@@ -343,7 +373,11 @@ impl HttpClient {
 
     /// Builds the wire request, returning the access token it attached so a
     /// refresh knows which one went stale.
-    async fn build(&self, request: &ApiRequest) -> (HttpRequest, Option<String>) {
+    async fn build(
+        &self,
+        request: &ApiRequest,
+        body: Option<&dyn RequestBody>,
+    ) -> Result<(HttpRequest, Option<String>), ApiError> {
         let mut headers = HashMap::new();
         // Chapter 00 §0.6: JSON both ways on every request.
         headers.insert("content-type".to_string(), "application/json".to_string());
@@ -381,10 +415,13 @@ impl HttpClient {
                 format!("{}{}", self.base_url, request.path)
             },
             headers,
-            body: request.body.clone(),
+            body: match body {
+                Some(body) => Some(body.bytes().await?),
+                None => request.body.clone(),
+            },
             timeout_ms: request.timeout_ms,
         };
-        (wire, sent_token)
+        Ok((wire, sent_token))
     }
 
     fn classify(&self, request: &ApiRequest, response: HttpResponse) -> Outcome {
@@ -477,10 +514,12 @@ impl HttpClient {
                     Outcome::Fatal(error)
                 }
             }
-            // Chapter 00 §0.5: `INTERNAL_ERROR` is 500, 502 or 503 and is the
-            // only status set the table calls retryable. 501 is a capability
-            // statement, and 4xx is the client's own fault either way.
-            (500 | 502 | 503, _) if request.retry.retry_on_5xx => Outcome::Retry {
+            // Chapter 00 §0.6.1: §0.5's `INTERNAL_ERROR` (500, 502, 503), a
+            // gateway timeout and Cloudflare's origin errors (520-527) are
+            // transient. Electron retries every 5xx (`retry.ts:105-111`), but
+            // 501 is a capability statement (chapter 10 §10.12), and 4xx is
+            // the client's own fault either way.
+            (500 | 502..=504 | 520..=527, _) if request.retry.retry_on_5xx => Outcome::Retry {
                 error: ApiError::Status {
                     status,
                     code: body.code,

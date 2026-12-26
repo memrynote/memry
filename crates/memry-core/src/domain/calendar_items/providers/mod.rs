@@ -15,15 +15,22 @@
 
 pub mod bindings;
 pub mod caldav;
+pub mod caldav_bound;
 pub mod google;
+pub mod google_conflict;
+pub mod google_discover;
+pub mod google_incremental;
+pub mod google_memry;
+pub mod google_series;
 pub mod ical_write;
+pub mod series_recurrence;
 
 use std::collections::HashMap;
 
 use rusqlite::{Connection, OptionalExtension, params};
 use serde_json::{Value, json};
 
-use super::zone::{LocalZone, local_date, local_to_utc};
+use super::zone::{LocalZone, local_to_utc};
 use crate::api::calendar_records::CalendarZone;
 use crate::api::errors::StorageError;
 use crate::domain::calendar::CivilDate;
@@ -68,7 +75,9 @@ pub fn live_binding(
     .map_err(failed)
 }
 
-/// `findCalendarByRemoteId`: Google wins a collision.
+/// `findCalendarByRemoteId`: Google wins a collision. Desktop keeps a device-only provider's
+/// calendars (macOS Calendar) as source rows that never sync; here they are
+/// `calendar_device_sources`, and `calendar_device_calendars` for the ones the Electron import kept.
 fn calendar_provider_for(
     conn: &Connection,
     remote_calendar_id: &str,
@@ -76,7 +85,12 @@ fn calendar_provider_for(
     let mut stmt = conn
         .prepare(
             "SELECT provider FROM calendar_sources WHERE kind = 'calendar' AND remote_id = ?1
-               AND archived_at IS NULL AND deleted_at IS NULL",
+               AND archived_at IS NULL AND deleted_at IS NULL
+             UNION ALL
+             SELECT provider FROM calendar_device_sources WHERE kind = 'calendar' AND remote_id = ?1
+               AND archived_at IS NULL
+             UNION ALL
+             SELECT provider FROM calendar_device_calendars WHERE remote_id = ?1",
         )
         .map_err(failed)?;
     let providers: Vec<String> = stmt
@@ -202,16 +216,18 @@ fn json_column(value: Option<String>) -> Value {
         .unwrap_or(Value::Null)
 }
 
-/// `buildExdateLine` + `toGoogleRecurrenceWithExceptions`: the event's RRULE
-/// and its exceptions as Google `recurrence` lines.
-/// `toGoogleRecurrenceWithExceptions`: RRULE plus one EXDATE per exception,
-/// in the event's zone (`isoToZonedIcalStamp`). The event's zone comes from
-/// `named`, or is the device's; a zone the shell did not resolve writes a UTC
-/// EXDATE, which names the same instant.
+/// `buildExdateLine` + `toGoogleRecurrenceWithExceptions`: the event's RRULE plus one EXDATE
+/// per exception, as Google `recurrence` lines (CalDAV writes the same lines). A timed EXDATE
+/// names the wall time in the event's zone (`isoToZonedIcalStamp`), the zone from `named` or
+/// the device's; a zone the shell did not resolve writes a UTC EXDATE, which names the same
+/// instant. An all-day series excludes days (`VALUE=DATE`), as its DTSTART is a date (#7731).
+/// A rule ended on this build (`{}`) is an empty list, so the writers clear the remote's
+/// recurrence; no rule at all is `null` and leaves it alone.
 pub fn recurrence_lines(
     rule: &Value,
     exceptions: &Value,
     timezone: &str,
+    all_day: bool,
     device: (&dyn LocalZone, &str),
     named: &HashMap<String, CalendarZone>,
 ) -> Value {
@@ -220,16 +236,28 @@ pub fn recurrence_lines(
     } else {
         named.get(timezone).map(|z| z as &dyn LocalZone)
     };
-    let mut lines: Vec<String> = Vec::new();
-    if let Some(rrule) = rule.get("rrule").and_then(Value::as_str) {
-        lines.push(format!("RRULE:{rrule}"));
-    }
+    let Some(rrule) = super::event_series::rule_text(rule) else {
+        // A rule without a string `rrule` (`{}` when the repeat was ended) does not repeat: a
+        // pushed series stops repeating, and no EXDATE goes out without an RRULE.
+        return if rule.is_object() {
+            json!([])
+        } else {
+            Value::Null
+        };
+    };
+    let mut lines = vec![format!("RRULE:{rrule}")];
     for exception in exceptions
         .as_array()
         .into_iter()
         .flatten()
         .filter_map(Value::as_str)
     {
+        if all_day {
+            if let Some(day) = super::zone::all_day_date(device.0, exception) {
+                lines.push(format!("EXDATE;VALUE=DATE:{}", day.key().replace('-', "")));
+            }
+            continue;
+        }
         let Some(ms) = instants::to_epoch_ms(exception) else {
             continue;
         };
@@ -250,11 +278,7 @@ pub fn recurrence_lines(
             lines.push(format!("EXDATE:{stamp}"));
         }
     }
-    if lines.is_empty() {
-        Value::Null
-    } else {
-        json!(lines)
-    }
+    json!(lines)
 }
 
 /// `shouldSourceBeOnCalendar` + `loadSourceAsGoogleEvent`: the item as the
@@ -298,6 +322,7 @@ pub fn upsert_input(
                 [id],
                 |row| {
                     let timezone: String = row.get(6)?;
+                    let all_day: bool = row.get(5)?;
                     let rule = json_column(row.get(7)?);
                     let exceptions = json_column(row.get(8)?);
                     Ok(json!({
@@ -310,7 +335,7 @@ pub fn upsert_input(
                         "endAt": text(row.get(4)?),
                         "isAllDay": row.get::<_, bool>(5)?,
                         "timezone": timezone,
-                        "recurrence": recurrence_lines(&rule, &exceptions, &timezone, (zone, zone_id), named),
+                        "recurrence": recurrence_lines(&rule, &exceptions, &timezone, all_day, (zone, zone_id), named),
                         "attendees": json_column(row.get(9)?),
                         "reminders": json_column(row.get(10)?),
                         "visibility": text(row.get(11)?),
@@ -343,33 +368,18 @@ pub fn upsert_input(
                 };
                 Some(base(title, description, start, end, all_day))
             }),
-        "reminder" => conn
-            .query_row(
-                "SELECT title, note, highlight_text, remind_at, status, snoozed_until FROM reminders
-                  WHERE id = ?1 AND deleted_at IS NULL",
-                [id],
-                |row| {
-                    Ok((
-                        row.get::<_, Option<String>>(0)?,
-                        row.get::<_, Option<String>>(1)?,
-                        row.get::<_, Option<String>>(2)?,
-                        row.get::<_, String>(3)?,
-                        row.get::<_, String>(4)?,
-                        row.get::<_, Option<String>>(5)?,
-                    ))
-                },
-            )
-            .optional()
-            .map_err(failed)?
-            .and_then(|(title, note, highlight, remind_at, status, snoozed)| {
-                let start = match status.as_str() {
-                    "dismissed" | "triggered" => return None,
-                    "snoozed" => snoozed?,
-                    _ => remind_at,
-                };
-                let title = title.map(|t| t.trim().to_owned()).filter(|t| !t.is_empty()).unwrap_or_else(|| "Reminder".to_owned());
-                Some(base(title, note.or(highlight), start, None, false))
-            }),
+        // A fired reminder is off the calendar, as desktop's `triggered` status is.
+        "reminder" => crate::domain::reminders::get(conn, id)?.and_then(|reminder| {
+            if reminder.status == "dismissed" || reminder.is_fired() {
+                return None;
+            }
+            let start = match reminder.status.as_str() {
+                "snoozed" => reminder.snoozed_until?,
+                _ => reminder.remind_at,
+            };
+            let title = reminder.title.map(|t| t.trim().to_owned()).filter(|t| !t.is_empty()).unwrap_or_else(|| "Reminder".to_owned());
+            Some(base(title, reminder.note.or(reminder.highlight_text), start, None, false))
+        }),
         "inbox_snooze" => conn
             .query_row(
                 "SELECT title, content, snoozed_until FROM inbox_items
@@ -386,23 +396,21 @@ pub fn upsert_input(
     Ok(found)
 }
 
-/// The local day key an instant falls on (all-day pushes send days).
-pub fn local_day(zone: &dyn LocalZone, iso_text: &str) -> Option<String> {
-    instants::to_epoch_ms(iso_text).map(|ms| local_date(zone, ms).key())
-}
-
 /// One queued push.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Queued {
     pub target: Target,
     pub attempts: i64,
+    /// When the change was queued; a later change re-stamps the row.
+    pub queued_at: i64,
 }
 
 /// The items this device changed and still has to write out.
 pub fn queue(conn: &Connection) -> Result<Vec<Queued>, StorageError> {
     let mut stmt = conn
         .prepare(
-            "SELECT source_type, source_id, attempts FROM calendar_push_queue ORDER BY queued_at",
+            "SELECT source_type, source_id, attempts, queued_at FROM calendar_push_queue
+              ORDER BY queued_at",
         )
         .map_err(failed)?;
     stmt.query_map([], |row| {
@@ -412,10 +420,23 @@ pub fn queue(conn: &Connection) -> Result<Vec<Queued>, StorageError> {
                 source_id: row.get(1)?,
             },
             attempts: row.get(2)?,
+            queued_at: row.get(3)?,
         })
     })
     .map_err(failed)?
     .collect::<Result<_, _>>()
+    .map_err(failed)
+}
+
+/// The item has a local change still to write out. A Google pull leaves such an item alone: its
+/// push carries the old ETag, meets the 412 and merges Google's copy then, so neither side's
+/// change is lost.
+pub fn queued(conn: &Connection, target: &Target) -> Result<bool, StorageError> {
+    conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM calendar_push_queue WHERE source_type = ?1 AND source_id = ?2)",
+        params![target.source_type, target.source_id],
+        |row| row.get(0),
+    )
     .map_err(failed)
 }
 
@@ -427,6 +448,50 @@ pub fn dequeue(conn: &Connection, target: &Target) -> Result<(), StorageError> {
     )
     .map_err(failed)?;
     Ok(())
+}
+
+/// A push landed: the binding records `written`, `body` (CalDAV) as `caldavRaw`, and the item
+/// leaves the queue. `queued_at` is the queue stamp the push was planned from: a change queued
+/// since (an edit made during the request) re-stamped the row, so the row stays and the snapshot
+/// keeps only `caldavRaw`, which makes the next plan send that change.
+#[allow(clippy::too_many_arguments)]
+pub fn push_landed(
+    conn: &Connection,
+    provider: &str,
+    target: &Target,
+    written: &bindings::Written,
+    body: Option<String>,
+    queued_at: i64,
+    zone: &dyn LocalZone,
+    zone_id: &str,
+    named: &HashMap<String, CalendarZone>,
+    device_id: &str,
+    now_ms: i64,
+) -> Result<(), StorageError> {
+    let stamp: Option<i64> = conn
+        .query_row(
+            "SELECT queued_at FROM calendar_push_queue WHERE source_type = ?1 AND source_id = ?2",
+            params![target.source_type, target.source_id],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(failed)?;
+    let changed_since = stamp.is_some_and(|at| at != queued_at);
+    let mut snapshot = if changed_since {
+        json!({})
+    } else {
+        upsert_input(conn, target, zone, zone_id, named)?.unwrap_or_else(|| json!({}))
+    };
+    if provider == CALDAV
+        && let Some(body) = body
+    {
+        snapshot["caldavRaw"] = json!(body);
+    }
+    bindings::record_push(conn, provider, target, written, snapshot, device_id, now_ms)?;
+    if changed_since {
+        return Ok(());
+    }
+    dequeue(conn, target)
 }
 
 /// A failed attempt stays queued with its reason.
@@ -442,14 +507,16 @@ pub fn mark_failed(conn: &Connection, target: &Target, error: &str) -> Result<()
 
 /// `applyProviderDelete`: the remote event of a bound item is gone. The
 /// Memry event is deleted, a task unscheduled; the binding retires. Bound
-/// reminders and inbox snoozes are left to desktop (§6 CL074).
+/// reminders and inbox snoozes are left to desktop (§6 CL074). True when a
+/// live Memry event was deleted.
 pub fn apply_remote_delete(
     conn: &Connection,
     target: &Target,
     binding_id: &str,
     device_id: &str,
     now_ms: i64,
-) -> Result<(), StorageError> {
+) -> Result<bool, StorageError> {
+    let mut deleted = false;
     match target.source_type.as_str() {
         "event" => {
             if crate::domain::calendar_items::write::live_payload(
@@ -465,6 +532,7 @@ pub fn apply_remote_delete(
                     device_id,
                     now_ms,
                 )?;
+                deleted = true;
             }
         }
         "task" => {
@@ -474,5 +542,6 @@ pub fn apply_remote_delete(
         _ => {}
     }
     bindings::record_delete(conn, binding_id, device_id, now_ms)?;
-    dequeue(conn, target)
+    dequeue(conn, target)?;
+    Ok(deleted)
 }

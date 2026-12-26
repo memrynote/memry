@@ -185,6 +185,7 @@ final class VaultBrowseViewModel {
         do {
             let rows = try await reader.listDetails()
             // One row per note id: the core reads them from `notes`' key.
+            try Task.checkCancellation()
             details = Dictionary(rows.map { ($0.noteId, NoteRowDetail($0)) }, uniquingKeysWith: { first, _ in first })
         } catch is CancellationError {
             return

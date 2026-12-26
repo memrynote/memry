@@ -7,6 +7,7 @@
 //! | Test                                              | Rule                                  |
 //! | ------------------------------------------------- | ------------------------------------- |
 //! | a created note is readable and queued             | data-model §C.4, durable before shown |
+//! | a note created with a project joins it            | desktop's note-project-links projector |
 //! | two creates never collide                         | the core mints the id                 |
 //! | the root is an explicit null, not an absent key   | chapter 13 §13.4                      |
 //! | a rename moves only the title                     | field-level merge, chapter 06 §6.1    |
@@ -18,7 +19,6 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use memry_core::api::errors::{AuthError, SecureStoreError, StorageError};
@@ -28,8 +28,6 @@ use memry_core::crdt::body_edit::BlockEdit;
 use memry_core::seams::secure_store::{SecureStore, SecureStoreKey};
 use memry_core::storage::{Db, open_data};
 use rusqlite::Connection;
-
-static SCRATCH: AtomicU64 = AtomicU64::new(0);
 
 /// A secure store held in memory, answering exactly what it was given.
 struct MemoryStore {
@@ -101,12 +99,11 @@ impl SecureStore for MemoryStore {
 }
 
 fn vault(label: &str) -> (PathBuf, Vault) {
-    let unique = SCRATCH.fetch_add(1, Ordering::Relaxed);
-    let dir = std::env::temp_dir().join(format!(
-        "memry-notes-write-{label}-{}-{unique}",
-        std::process::id()
-    ));
-    let _ = std::fs::remove_dir_all(&dir);
+    let dir = tempfile::Builder::new()
+        .prefix(&format!("memry-notes-write-{label}-"))
+        .tempdir()
+        .expect("the scratch directory")
+        .keep();
     std::fs::create_dir_all(&dir).expect("the scratch directory");
     let opened = Vault::open("vault-1".to_string(), dir.display().to_string()).expect("open");
     (dir, opened)
@@ -162,6 +159,45 @@ fn a_created_note_is_readable_and_queued() {
         1,
         "the create must leave an outbox row behind"
     );
+}
+
+/// A note made with a `project` property joins that project, as a found file's does and as
+/// desktop's projector links it (`note-project-links-projector.ts`). The CLI's `notes create
+/// --properties` and the app's own creates go through `create_with`.
+#[cfg(feature = "markdown")]
+#[test]
+fn a_note_created_with_a_project_property_joins_the_project() {
+    use memry_core::domain::projects::{self, NewProject};
+    use serde_json::json;
+
+    let (dir, vault) = vault("create-project");
+    let writer = vault
+        .notes_writer(MemoryStore::registered())
+        .expect("writer");
+    let project = NewProject {
+        id: Some("p-work"),
+        name: "Work",
+        description: None,
+        color: None,
+        icon: None,
+        statuses: None,
+    };
+    behind(&dir)
+        .call_blocking(|conn: &mut Connection| {
+            projects::create(conn, &project, "device-a", 1).map(drop)
+        })
+        .expect("the project");
+    let values = json!({ "project": ["Work"] }).as_object().cloned().unwrap();
+
+    let id = writer
+        .create_with("Plan", None, &[], Some(&values), None)
+        .expect("create");
+
+    let links = behind(&dir)
+        .call_blocking(|conn: &mut Connection| projects::links(conn, "p-work"))
+        .expect("the links");
+    let linked: Vec<_> = links.iter().map(|link| link.item_id.as_str()).collect();
+    assert_eq!(linked, [id.as_str()]);
 }
 
 #[test]
@@ -445,6 +481,8 @@ fn a_note_made_from_a_template_carries_its_seed() {
                 name: "Meeting",
                 description: Some("Agenda and actions"),
                 icon: Some("📋"),
+                tags: &[],
+                properties: &[],
                 content: "## Agenda\n\n## Actions",
             },
             &device,
@@ -573,6 +611,8 @@ fn vault_templates_apply_and_list_like_desktop() {
                         name,
                         description: None,
                         icon,
+                        tags: &[],
+                        properties: &[],
                         content,
                     },
                     &device,

@@ -27,7 +27,7 @@ describe('FolderIconButton custom icons', () => {
       />
     )
 
-    const badge = container.querySelector('[data-icon-badge]') as HTMLElement | null
+    const badge = container.querySelector<HTMLElement>('[data-icon-badge]')
     expect(badge).not.toBeNull()
     expect(badge?.getAttribute('data-icon-color')).toBe('orange')
     const img = container.querySelector('img')

@@ -159,10 +159,3 @@ export function paragraphTokens(
   if (level === 'takeaway' && paragraph.takeaway) return paragraph.morph.takeaway
   return briefTokens(paragraph, joiner)
 }
-
-export function prefersReducedMotion(): boolean {
-  return (
-    typeof window.matchMedia === 'function' &&
-    window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  )
-}

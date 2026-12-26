@@ -83,9 +83,11 @@ vi.mock('@/services/tasks-service', () => ({
     bulkMove: vi.fn().mockResolvedValue({ success: true }),
     bulkArchive: vi.fn().mockResolvedValue({ success: true }),
     bulkDelete: vi.fn().mockResolvedValue({ success: true })
-  }
+  },
+  bulkDeleteTasks: vi.fn(),
+  restoreTasks: vi.fn()
 }))
-import { tasksService } from '@/services/tasks-service'
+import { bulkDeleteTasks, restoreTasks, tasksService } from '@/services/tasks-service'
 
 vi.mock('@/lib/task-utils', () => ({
   getDefaultTodoStatus: (project: Project) => project.statuses.find((s) => s.type === 'todo'),
@@ -191,6 +193,12 @@ describe('useBulkActions — i18n toast contract', () => {
     vi.mocked(tasksService.bulkMove).mockResolvedValue({ success: true })
     vi.mocked(tasksService.bulkArchive).mockResolvedValue({ success: true })
     vi.mocked(tasksService.bulkDelete).mockResolvedValue({ success: true })
+    vi.mocked(bulkDeleteTasks).mockResolvedValue({
+      success: true,
+      count: 2,
+      deletedIds: ['task-1-sub', 'task-1', 'task-2']
+    })
+    vi.mocked(restoreTasks).mockResolvedValue({ success: true, count: 3 })
 
     project = createProject({ id: 'project-1' })
     tasks = [
@@ -910,9 +918,13 @@ describe('useBulkActions — i18n toast contract', () => {
 
       expectLookup('toasts.bulk.deleted', 'tasks', { count: 1 })
       expectLookup('toasts.bulk.deletedDescription', 'tasks', undefined)
-      expect(toast.success).toHaveBeenCalledWith('1 task deleted', {
-        description: 'This action can be undone for a short time.'
-      })
+      expect(toast.success).toHaveBeenCalledWith(
+        '1 task deleted',
+        expect.objectContaining({
+          description: 'This action can be undone for a short time.',
+          action: expect.objectContaining({ label: 'Undo' })
+        })
+      )
     })
 
     it('resolves the plural arm with the real selection count', async () => {
@@ -926,7 +938,7 @@ describe('useBulkActions — i18n toast contract', () => {
       expect(toast.success).toHaveBeenCalledWith('3 tasks deleted', expect.any(Object))
     })
 
-    it('describes the undo entry with the count and re-adds the deleted tasks', async () => {
+    it('describes the undo entry with the count and restores the same tasks', async () => {
       const { result } = setup(['task-1', 'task-2'])
 
       await act(async () => {
@@ -936,17 +948,57 @@ describe('useBulkActions — i18n toast contract', () => {
       expectLookup('toasts.bulk.undoDelete', 'tasks', { count: 2 })
       expect(registerUndo).toHaveBeenCalledWith('Delete 2 tasks', expect.any(Function))
 
-      registerUndo.mock.calls[0][1]()
+      await act(async () => {
+        registerUndo.mock.calls[0][1]()
+      })
 
-      expect(onAddTask).toHaveBeenCalledTimes(2)
-      expect(onAddTask).toHaveBeenCalledWith(expect.objectContaining({ id: 'task-1' }))
-      expect(onAddTask).toHaveBeenCalledWith(expect.objectContaining({ id: 'task-2' }))
+      // #3538: every id the delete took, subtasks included, in its order; nothing re-created.
+      expect(restoreTasks).toHaveBeenCalledExactlyOnceWith(['task-1-sub', 'task-1', 'task-2'])
+      expect(onAddTask).not.toHaveBeenCalled()
+      expect(toast.error).not.toHaveBeenCalled()
+    })
+
+    it('runs the same restore from the toast Undo button and reports a failed one', async () => {
+      vi.mocked(restoreTasks).mockResolvedValueOnce({ success: false, count: 0, error: 'x' })
+      const { result } = setup(['task-1', 'task-2'])
+
+      await act(async () => {
+        await result.current.bulkDelete()
+      })
+      const calls = vi.mocked(toast.success).mock.calls
+      const opts = calls[calls.length - 1][1] as { action: { onClick: () => void } }
+      await act(async () => {
+        opts.action.onClick()
+      })
+
+      expect(restoreTasks).toHaveBeenCalledExactlyOnceWith(['task-1-sub', 'task-1', 'task-2'])
+      expect(toast.error).toHaveBeenCalledWith('Failed to undo action')
+    })
+
+    // The toast and Mod+Z hold the same undo: after one ran, the other must not revive a later
+    // delete of the same ids.
+    it('restores once when both the toast Undo and Mod+Z run', async () => {
+      const { result } = setup(['task-1', 'task-2'])
+
+      await act(async () => {
+        await result.current.bulkDelete()
+      })
+      const calls = vi.mocked(toast.success).mock.calls
+      const opts = calls[calls.length - 1][1] as { action: { onClick: () => void } }
+      await act(async () => {
+        opts.action.onClick()
+        registerUndo.mock.calls[0][1]()
+      })
+
+      expect(restoreTasks).toHaveBeenCalledTimes(1)
     })
 
     it('surfaces the backend error message and keeps the fallback key wired', async () => {
-      vi.mocked(tasksService.bulkDelete).mockResolvedValueOnce({
+      vi.mocked(bulkDeleteTasks).mockResolvedValueOnce({
         success: false,
-        error: 'db locked'
+        count: 0,
+        error: 'db locked',
+        deletedIds: []
       })
       const { result } = setup(['task-1'])
 
@@ -962,7 +1014,7 @@ describe('useBulkActions — i18n toast contract', () => {
     })
 
     it('reports the translated failure when the delete throws', async () => {
-      vi.mocked(tasksService.bulkDelete).mockRejectedValueOnce(new Error('ipc exploded'))
+      vi.mocked(bulkDeleteTasks).mockRejectedValueOnce(new Error('ipc exploded'))
       const { result } = setup(['task-1'])
 
       await act(async () => {
@@ -984,7 +1036,7 @@ describe('useBulkActions — i18n toast contract', () => {
       })
 
       expect(tCalls).toHaveLength(0)
-      expect(tasksService.bulkDelete).not.toHaveBeenCalled()
+      expect(bulkDeleteTasks).not.toHaveBeenCalled()
       expect(onDeleteTask).not.toHaveBeenCalled()
     })
   })

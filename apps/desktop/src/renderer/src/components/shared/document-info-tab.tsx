@@ -11,6 +11,7 @@ import { FileText, Type, Clock, Calendar, Pencil } from '@/lib/icons'
 import { parseISO, isValid } from 'date-fns'
 import { formatDate as applyDateFormat, type DateFormat } from '@/lib/format-date'
 import { useDateFormat } from '@/hooks/use-date-format'
+import { getActiveLocale } from '@/lib/active-locale'
 import { useT } from '@memry/i18n/renderer'
 
 export interface DocumentStats {
@@ -64,7 +65,7 @@ function formatDate(date: string | Date | null, df: DateFormat): string {
  * Format a number with thousand separators
  */
 function formatNumber(num: number): string {
-  return num.toLocaleString()
+  return num.toLocaleString(getActiveLocale())
 }
 
 interface StatRowProps {

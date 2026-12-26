@@ -7,6 +7,7 @@
  */
 
 import { useCallback } from 'react'
+import { settingsService } from '@/services/settings-service'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { MAX_SAVED_TAG_SEARCHES, type TagSearch } from '@memry/contracts/tag-searches-api'
 
@@ -27,14 +28,14 @@ export function useTagSearches(): UseTagSearchesResult {
 
   const { data, isLoading } = useQuery({
     queryKey: TAG_SEARCHES_KEY,
-    queryFn: () => window.api.settings.getTagSearches(),
+    queryFn: () => settingsService.getTagSearches(),
     staleTime: Infinity
   })
 
   const searches = data ?? EMPTY
 
   const mutation = useMutation({
-    mutationFn: (next: TagSearch[]) => window.api.settings.setTagSearches(next),
+    mutationFn: (next: TagSearch[]) => settingsService.setTagSearches(next),
     onMutate: async (next) => {
       await queryClient.cancelQueries({ queryKey: TAG_SEARCHES_KEY })
       const previous = queryClient.getQueryData<TagSearch[]>(TAG_SEARCHES_KEY)

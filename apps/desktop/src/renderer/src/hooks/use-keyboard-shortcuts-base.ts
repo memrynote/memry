@@ -7,6 +7,7 @@ import { useEffect, useRef } from 'react'
 import { hintModeActiveRef } from '@/contexts/hint-mode'
 import { getVaultSwitchState } from '@/lib/vault-switch-state'
 import { isInputFocused } from '@/hooks/use-keyboard-shortcuts'
+import { chordKeyFromEvent, isComposedKey, physicalKey } from '@/lib/keyboard-event-key'
 import type { ShortcutBinding } from '@memry/contracts/settings-schemas'
 
 // =============================================================================
@@ -48,6 +49,8 @@ export interface KeyboardShortcut {
  */
 export const isMac = typeof navigator !== 'undefined' && /Mac/.test(navigator.platform)
 
+export const isLinux = typeof navigator !== 'undefined' && /Linux/.test(navigator.platform)
+
 /**
  * Get platform-specific modifier key label
  */
@@ -69,41 +72,6 @@ export const getModifierSymbol = (modifier: 'meta' | 'ctrl' | 'shift' | 'alt'): 
 // MATCHING
 // =============================================================================
 
-const PUNCTUATION_BY_CODE: Record<string, string> = {
-  Backslash: '\\',
-  BracketLeft: '[',
-  BracketRight: ']',
-  Minus: '-',
-  Equal: '=',
-  Slash: '/',
-  Comma: ',',
-  Period: '.',
-  Semicolon: ';',
-  Quote: "'",
-  Backquote: '`'
-}
-
-/** The US-layout character printed on a physical key, e.g. `KeyW` -> `w`. */
-export const physicalKey = (code: string): string | null => {
-  if (/^Key[A-Z]$/.test(code)) return code.slice(3).toLowerCase()
-  if (/^Digit\d$/.test(code)) return code.slice(5)
-  return PUNCTUATION_BY_CODE[code] ?? null
-}
-
-/**
- * `e.key` that no chord could name: an Option-composed character on macOS
- * (⌥⌘W reports `∑`), a dead key, or a letter from a non-Latin layout.
- */
-export const isComposedKey = (key: string): boolean =>
-  key === 'Dead' || (key.length === 1 && (key < ' ' || key > '~'))
-
-/**
- * The key a recorded chord should store: `e.key`, unless the layout composed
- * it into a character that would only ever match on the same layout.
- */
-export const chordKeyFromEvent = (e: KeyboardEvent): string =>
-  isComposedKey(e.key) ? (physicalKey(e.code) ?? e.key) : e.key
-
 /**
  * The chord a keystroke records in Settings → Shortcuts. `meta` is the
  * platform's command key (⌘ on macOS, Ctrl elsewhere), exactly as
@@ -124,7 +92,7 @@ const keyMatches = (e: KeyboardEvent, key: string, modifiers: ShortcutModifiers)
   const wanted = key.toLowerCase()
   if (e.key.toLowerCase() === wanted) return true
   const physical = physicalKey(e.code)
-  if (physical !== wanted) return false
+  if (physical?.toLowerCase() !== wanted) return false
   // Fall back to the physical key only where `e.key` cannot carry the chord's
   // key: a composed character, or a Shift-ed punctuation key (⌘⇧\ reports `|`).
   // A plain ASCII letter always wins, so ⌘Z on AZERTY (physical W) stays undo.

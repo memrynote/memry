@@ -25,7 +25,8 @@ import {
   AlertDialogHeader,
   AlertDialogTitle
 } from '@/components/ui/alert-dialog'
-import { useTabs, useActiveTab } from '@/contexts/tabs'
+import { useTabs } from '@/contexts/tabs'
+import { useTabIdentity } from '@/contexts/tabs/tab-identity'
 import { sidebarItemForRow } from '@/lib/folder-row-navigation'
 import { useOpenPage } from '@/hooks/use-open-target'
 import { useNoteTasks } from '@/hooks/use-note-tasks'
@@ -561,21 +562,21 @@ export function FolderViewPage({ scope }: FolderViewPageProps): React.JSX.Elemen
 
   // ============================================================================
   // Tag scope: rename/delete + lifecycle subscriptions (ported from
-  // tag-view.tsx:193-273, verbatim in behaviour). This page is only ever
-  // mounted as the active tab of some group, so the currently active tab is
-  // this page's own tab. The tab's identity is the tag name at open time and
+  // tag-view.tsx:193-273, verbatim in behaviour). The page closes its own tab
+  // by id and group: in split view the globally active tab may sit in the
+  // other pane. The tab's identity is the tag name at open time and
   // there's no tabs-context action to repoint an existing tab's `entityId`,
   // so a rename (from this tab or another window) closes the tab, same as a
   // delete — otherwise it would keep resolving color/items against a name
   // that no longer exists while the tab strip shows the new one.
   // ============================================================================
 
-  const activeTab = useActiveTab()
+  const ownTab = useTabIdentity()
   const closeThisTab = useCallback(() => {
-    if (activeTab) {
-      closeTab(activeTab.id)
+    if (ownTab) {
+      closeTab(ownTab.tabId, ownTab.groupId)
     }
-  }, [activeTab, closeTab])
+  }, [ownTab, closeTab])
 
   const activeTagName = scope.kind === 'tag' ? scope.tag : null
 
@@ -797,17 +798,22 @@ export function FolderViewPage({ scope }: FolderViewPageProps): React.JSX.Elemen
         notesToDelete.map((noteId) => notesService.delete(noteId))
       )
 
-      // Check for failures
-      const failures = results.filter((r): r is PromiseRejectedResult => r.status === 'rejected')
-
+      // A note that stayed (its delete failed, or the user kept it) comes back, told why.
+      const failures = results.filter((r) => r.status === 'rejected' || !r.value.success)
       if (failures.length > 0) {
         log.error(`${failures.length} notes failed to delete:`, failures)
         await refresh() // Restore correct state on failure
+        const [first] = failures
+        const fallback = t('page.toast.deleteFailed')
+        toast.error(
+          first.status === 'rejected'
+            ? extractErrorMessage(first.reason, fallback)
+            : (first.value.error ?? fallback)
+        )
+      } else {
+        // The tasks go only if every note they came from did.
+        await deleteNoteTasks(taskIds)
       }
-
-      // The tasks go only if every note they came from did.
-      const everyDeleteSucceeded = results.every((r) => r.status === 'fulfilled' && r.value.success)
-      if (everyDeleteSucceeded) await deleteNoteTasks(taskIds)
     } catch (err) {
       log.error('Failed to delete notes:', err)
       await refresh() // Restore correct state on error
@@ -823,7 +829,8 @@ export function FolderViewPage({ scope }: FolderViewPageProps): React.JSX.Elemen
     carriedTaskIdsToDelete,
     removeNotesOptimistically,
     refresh,
-    EXIT_ANIMATION_DURATION
+    EXIT_ANIMATION_DURATION,
+    t
   ])
 
   // Navigate to a breadcrumb ancestor folder
@@ -962,13 +969,22 @@ export function FolderViewPage({ scope }: FolderViewPageProps): React.JSX.Elemen
   )
 
   // ponytail: per-note native save dialog (cancel aborts the run). A single-folder
-  // bulk export needs a directory-picker IPC that confines its writes (#7292) — add then.
+  // bulk export needs a Rust-side directory picker that names each file; a webview never
+  // supplies the path to write.
   const handleBulkExport = useCallback(async () => {
     for (const id of Array.from(selectedRowIds)) {
-      const result = await notesService.exportHtml({ noteId: id })
-      if (result.error === 'Export cancelled') break
+      try {
+        const result = await notesService.exportHtml({ noteId: id })
+        if (result.code === 'cancelled') break
+        if (!result.success) throw new Error(result.error)
+      } catch (err) {
+        log.warn('Failed to export selected note', { noteId: id, error: err })
+        toast.error(t('exportDialog.toast.failed'), {
+          description: extractErrorMessage(err, '') || undefined
+        })
+      }
     }
-  }, [selectedRowIds])
+  }, [selectedRowIds, t])
 
   const page = (
     <div className="relative flex flex-col h-full w-full min-w-0 max-w-full overflow-hidden">

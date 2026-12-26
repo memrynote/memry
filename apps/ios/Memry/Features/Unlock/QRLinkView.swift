@@ -40,6 +40,7 @@ struct QRLinkView: View {
         }
         .calmAnimation(.normal, value: model.phase)
         .task { model.begin() }
+        .onDisappear { model.stopScanning() }
     }
 
     private var scanScreen: some View {

@@ -1,0 +1,1871 @@
+{
+  "source": "apple-notes",
+  "cases": [
+    {
+      "name": "library",
+      "sources": [
+        "group.com.apple.notes"
+      ],
+      "exactCreated": true,
+      "timeline": [
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "scanning",
+          "status": "",
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 0,
+          "total": 0,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "scanning",
+          "status": {
+            "code": "status.appleNotes.copyingDatabase",
+            "message": "Copying Apple Notes database…"
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 0,
+          "total": 0,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.appleNotes.copyingDatabase",
+            "message": "Copying Apple Notes database…"
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 0,
+          "total": 0,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Formatted",
+            "params": {
+              "title": "Formatted"
+            }
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 0,
+          "total": 0,
+          "done": false
+        },
+        {
+          "op": "createNote",
+          "id": "note-1",
+          "title": "Formatted",
+          "folder": "Apple Notes/iCloud/Work",
+          "tags": [],
+          "properties": [],
+          "created": "2023-03-08T20:27:10.000Z",
+          "modified": "2023-03-10T00:13:50.500Z",
+          "content": "# Formatted\n## Section\n### Sub\nplain **bold** *italic* ***both*** ~~gone~~ [site](https://example.com/a) café 😀\n- dot\n\t- dash\n1. first\n2. second\n- [x] done\n- [ ] todo\n> quoted\n\n```\nlet x = 1\nlet y = 2\n```\ntag  and  *(unsupported attachment: com.apple.notes.gallery)* \nlast"
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Formatted",
+            "params": {
+              "title": "Formatted"
+            }
+          },
+          "imported": 1,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 0,
+          "total": 0,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Formatted",
+            "params": {
+              "title": "Formatted"
+            }
+          },
+          "imported": 1,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 1,
+          "total": 9,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Attachments",
+            "params": {
+              "title": "Attachments"
+            }
+          },
+          "imported": 1,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 1,
+          "total": 9,
+          "done": false
+        },
+        {
+          "op": "saveAttachment",
+          "noteId": "note-2",
+          "name": "Pasted Graphic.png",
+          "size": 70,
+          "sha256": "6b7fa434f92a8b80aab02d9bf1a12e49ffcae424e4013a1c4f68b67e3d2bbcd0"
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Attachments",
+            "params": {
+              "title": "Attachments"
+            }
+          },
+          "imported": 1,
+          "attachments": 1,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 1,
+          "total": 9,
+          "done": false
+        },
+        {
+          "op": "saveAttachment",
+          "noteId": "note-2",
+          "name": "report.pdf",
+          "size": 15,
+          "sha256": "14bcd090baf31edba64e9cbd8cdfc15f943344aa72cb3675ad8e91bfcbce03ad"
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Attachments",
+            "params": {
+              "title": "Attachments"
+            }
+          },
+          "imported": 1,
+          "attachments": 2,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 1,
+          "total": 9,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Attachments",
+            "params": {
+              "title": "Attachments"
+            }
+          },
+          "imported": 1,
+          "attachments": 2,
+          "skipped": 1,
+          "failed": 0,
+          "completed": 1,
+          "total": 9,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Attachments",
+            "params": {
+              "title": "Attachments"
+            }
+          },
+          "imported": 1,
+          "attachments": 2,
+          "skipped": 2,
+          "failed": 0,
+          "completed": 1,
+          "total": 9,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Attachments",
+            "params": {
+              "title": "Attachments"
+            }
+          },
+          "imported": 1,
+          "attachments": 2,
+          "skipped": 3,
+          "failed": 0,
+          "completed": 1,
+          "total": 9,
+          "done": false
+        },
+        {
+          "op": "saveAttachment",
+          "noteId": "note-2",
+          "name": "run.exe",
+          "refused": true
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Attachments",
+            "params": {
+              "title": "Attachments"
+            }
+          },
+          "imported": 1,
+          "attachments": 2,
+          "skipped": 4,
+          "failed": 0,
+          "completed": 1,
+          "total": 9,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Attachments",
+            "params": {
+              "title": "Attachments"
+            }
+          },
+          "imported": 1,
+          "attachments": 2,
+          "skipped": 5,
+          "failed": 0,
+          "completed": 1,
+          "total": 9,
+          "done": false
+        },
+        {
+          "op": "createNote",
+          "id": "note-2",
+          "title": "Attachments",
+          "folder": "Apple Notes/iCloud/Work/Clients - 2026",
+          "tags": [],
+          "properties": [],
+          "created": "2023-03-08T20:27:11.000Z",
+          "modified": "2023-03-10T00:13:51.500Z",
+          "content": "# Attachments\nimage: ![Pasted Graphic.png](attachments/note-2/Pasted%20Graphic.png)\n[Example](https://example.com/card)\n[https://example.com/bare](https://example.com/bare)\n\n| Name | Qty |\n| --- | --- |\n| a \\| b | 2 |\n| line break |  |\n\n<!-- file:{\"url\":\"attachments/note-2/report.pdf\",\"name\":\"report.pdf\",\"size\":15,\"mimeType\":\"application/pdf\"} -->\n![](apple-notes-attachment:ATT-MISSING)![](apple-notes-attachment:ATT-NOFILE)![](apple-notes-attachment:ATT-GONE)![](apple-notes-attachment:ATT-EXE)\n\nagain ![Pasted Graphic.png](attachments/note-2/Pasted%20Graphic.png)"
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Attachments",
+            "params": {
+              "title": "Attachments"
+            }
+          },
+          "imported": 2,
+          "attachments": 2,
+          "skipped": 5,
+          "failed": 0,
+          "completed": 1,
+          "total": 9,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Attachments",
+            "params": {
+              "title": "Attachments"
+            }
+          },
+          "imported": 2,
+          "attachments": 2,
+          "skipped": 5,
+          "failed": 0,
+          "completed": 2,
+          "total": 9,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Unfiled",
+            "params": {
+              "title": "Unfiled"
+            }
+          },
+          "imported": 2,
+          "attachments": 2,
+          "skipped": 5,
+          "failed": 0,
+          "completed": 2,
+          "total": 9,
+          "done": false
+        },
+        {
+          "op": "createNote",
+          "id": "note-3",
+          "title": "Unfiled",
+          "folder": "Apple Notes",
+          "tags": [],
+          "properties": [],
+          "created": "2023-03-08T20:27:12.000Z",
+          "modified": "2023-03-10T00:13:52.500Z",
+          "content": "Unfiled\nloose text"
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Unfiled",
+            "params": {
+              "title": "Unfiled"
+            }
+          },
+          "imported": 3,
+          "attachments": 2,
+          "skipped": 5,
+          "failed": 0,
+          "completed": 2,
+          "total": 9,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Unfiled",
+            "params": {
+              "title": "Unfiled"
+            }
+          },
+          "imported": 3,
+          "attachments": 2,
+          "skipped": 5,
+          "failed": 0,
+          "completed": 3,
+          "total": 9,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Smart note",
+            "params": {
+              "title": "Smart note"
+            }
+          },
+          "imported": 3,
+          "attachments": 2,
+          "skipped": 5,
+          "failed": 0,
+          "completed": 3,
+          "total": 9,
+          "done": false
+        },
+        {
+          "op": "createNote",
+          "id": "note-4",
+          "title": "Smart note",
+          "folder": "Apple Notes/iCloud",
+          "tags": [],
+          "properties": [],
+          "created": "2023-03-08T20:27:14.000Z",
+          "modified": "2023-03-10T00:13:54.500Z",
+          "content": "Smart note"
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Smart note",
+            "params": {
+              "title": "Smart note"
+            }
+          },
+          "imported": 4,
+          "attachments": 2,
+          "skipped": 5,
+          "failed": 0,
+          "completed": 3,
+          "total": 9,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Smart note",
+            "params": {
+              "title": "Smart note"
+            }
+          },
+          "imported": 4,
+          "attachments": 2,
+          "skipped": 5,
+          "failed": 0,
+          "completed": 4,
+          "total": 9,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Home",
+            "params": {
+              "title": "Home"
+            }
+          },
+          "imported": 4,
+          "attachments": 2,
+          "skipped": 5,
+          "failed": 0,
+          "completed": 4,
+          "total": 9,
+          "done": false
+        },
+        {
+          "op": "saveAttachment",
+          "noteId": "note-5",
+          "name": "flat.png",
+          "size": 70,
+          "sha256": "6b7fa434f92a8b80aab02d9bf1a12e49ffcae424e4013a1c4f68b67e3d2bbcd0"
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Home",
+            "params": {
+              "title": "Home"
+            }
+          },
+          "imported": 4,
+          "attachments": 3,
+          "skipped": 5,
+          "failed": 0,
+          "completed": 4,
+          "total": 9,
+          "done": false
+        },
+        {
+          "op": "createNote",
+          "id": "note-5",
+          "title": "Home",
+          "folder": "Apple Notes/On My Mac/Home",
+          "tags": [],
+          "properties": [],
+          "created": "2023-03-08T20:27:15.000Z",
+          "modified": null,
+          "content": "Home\n![flat.png](attachments/note-5/flat.png)"
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Home",
+            "params": {
+              "title": "Home"
+            }
+          },
+          "imported": 5,
+          "attachments": 3,
+          "skipped": 5,
+          "failed": 0,
+          "completed": 4,
+          "total": 9,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Home",
+            "params": {
+              "title": "Home"
+            }
+          },
+          "imported": 5,
+          "attachments": 3,
+          "skipped": 5,
+          "failed": 0,
+          "completed": 5,
+          "total": 9,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Empty",
+            "params": {
+              "title": "Empty"
+            }
+          },
+          "imported": 5,
+          "attachments": 3,
+          "skipped": 5,
+          "failed": 0,
+          "completed": 5,
+          "total": 9,
+          "done": false
+        },
+        {
+          "op": "createNote",
+          "id": "note-6",
+          "title": "Empty",
+          "folder": "Apple Notes/iCloud",
+          "tags": [],
+          "properties": [],
+          "created": null,
+          "modified": null,
+          "content": ""
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Empty",
+            "params": {
+              "title": "Empty"
+            }
+          },
+          "imported": 6,
+          "attachments": 3,
+          "skipped": 5,
+          "failed": 0,
+          "completed": 5,
+          "total": 9,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Empty",
+            "params": {
+              "title": "Empty"
+            }
+          },
+          "imported": 6,
+          "attachments": 3,
+          "skipped": 5,
+          "failed": 0,
+          "completed": 6,
+          "total": 9,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Under trash",
+            "params": {
+              "title": "Under trash"
+            }
+          },
+          "imported": 6,
+          "attachments": 3,
+          "skipped": 5,
+          "failed": 0,
+          "completed": 6,
+          "total": 9,
+          "done": false
+        },
+        {
+          "op": "createNote",
+          "id": "note-7",
+          "title": "Under trash",
+          "folder": "Apple Notes/iCloud/Old",
+          "tags": [],
+          "properties": [],
+          "created": "2023-03-08T20:27:17.000Z",
+          "modified": "2023-03-10T00:13:57.500Z",
+          "content": "Under trash"
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Under trash",
+            "params": {
+              "title": "Under trash"
+            }
+          },
+          "imported": 7,
+          "attachments": 3,
+          "skipped": 5,
+          "failed": 0,
+          "completed": 6,
+          "total": 9,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Under trash",
+            "params": {
+              "title": "Under trash"
+            }
+          },
+          "imported": 7,
+          "attachments": 3,
+          "skipped": 5,
+          "failed": 0,
+          "completed": 7,
+          "total": 9,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Work notes",
+            "params": {
+              "title": "Work notes"
+            }
+          },
+          "imported": 7,
+          "attachments": 3,
+          "skipped": 5,
+          "failed": 0,
+          "completed": 7,
+          "total": 9,
+          "done": false
+        },
+        {
+          "op": "createNote",
+          "id": "note-8",
+          "title": "Work notes",
+          "folder": "Apple Notes/iCloud/Work/Notes",
+          "tags": [],
+          "properties": [],
+          "created": "2023-03-08T20:27:18.000Z",
+          "modified": "2023-03-10T00:13:58.500Z",
+          "content": "Work notes"
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Work notes",
+            "params": {
+              "title": "Work notes"
+            }
+          },
+          "imported": 8,
+          "attachments": 3,
+          "skipped": 5,
+          "failed": 0,
+          "completed": 7,
+          "total": 9,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Work notes",
+            "params": {
+              "title": "Work notes"
+            }
+          },
+          "imported": 8,
+          "attachments": 3,
+          "skipped": 5,
+          "failed": 0,
+          "completed": 8,
+          "total": 9,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Work notes",
+            "params": {
+              "title": "Work notes"
+            }
+          },
+          "imported": 8,
+          "attachments": 3,
+          "skipped": 6,
+          "failed": 0,
+          "completed": 8,
+          "total": 9,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Work notes",
+            "params": {
+              "title": "Work notes"
+            }
+          },
+          "imported": 8,
+          "attachments": 3,
+          "skipped": 6,
+          "failed": 0,
+          "completed": 9,
+          "total": 9,
+          "done": false
+        }
+      ],
+      "summary": {
+        "imported": 8,
+        "attachments": 3,
+        "skipped": 6,
+        "failed": [],
+        "skippedReasons": [
+          {
+            "reason": "attachment not found",
+            "count": 1
+          },
+          {
+            "reason": "attachment file not found",
+            "count": 1
+          },
+          {
+            "reason": "attachment bytes unreadable",
+            "count": 1
+          },
+          {
+            "reason": "unsupported attachment type .exe",
+            "count": 1
+          },
+          {
+            "reason": "table could not be decoded",
+            "count": 1
+          },
+          {
+            "reason": {
+              "code": "appleNotes.lockedNote",
+              "message": "Locked notes were not imported; Memry cannot read them without your Notes password"
+            },
+            "count": 1
+          }
+        ]
+      }
+    },
+    {
+      "name": "picked",
+      "sources": [
+        "group.com.apple.notes"
+      ],
+      "exactCreated": true,
+      "options": {
+        "folderIds": [
+          "FOLDER-CLIENTS",
+          "FOLDER-HOME",
+          7
+        ],
+        "includeUnfiledNotes": true
+      },
+      "timeline": [
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "scanning",
+          "status": "",
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 0,
+          "total": 0,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "scanning",
+          "status": {
+            "code": "status.appleNotes.copyingDatabase",
+            "message": "Copying Apple Notes database…"
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 0,
+          "total": 0,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.appleNotes.copyingDatabase",
+            "message": "Copying Apple Notes database…"
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 0,
+          "total": 0,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Attachments",
+            "params": {
+              "title": "Attachments"
+            }
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 0,
+          "total": 0,
+          "done": false
+        },
+        {
+          "op": "saveAttachment",
+          "noteId": "note-1",
+          "name": "Pasted Graphic.png",
+          "size": 70,
+          "sha256": "6b7fa434f92a8b80aab02d9bf1a12e49ffcae424e4013a1c4f68b67e3d2bbcd0"
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Attachments",
+            "params": {
+              "title": "Attachments"
+            }
+          },
+          "imported": 0,
+          "attachments": 1,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 0,
+          "total": 0,
+          "done": false
+        },
+        {
+          "op": "saveAttachment",
+          "noteId": "note-1",
+          "name": "report.pdf",
+          "size": 15,
+          "sha256": "14bcd090baf31edba64e9cbd8cdfc15f943344aa72cb3675ad8e91bfcbce03ad"
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Attachments",
+            "params": {
+              "title": "Attachments"
+            }
+          },
+          "imported": 0,
+          "attachments": 2,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 0,
+          "total": 0,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Attachments",
+            "params": {
+              "title": "Attachments"
+            }
+          },
+          "imported": 0,
+          "attachments": 2,
+          "skipped": 1,
+          "failed": 0,
+          "completed": 0,
+          "total": 0,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Attachments",
+            "params": {
+              "title": "Attachments"
+            }
+          },
+          "imported": 0,
+          "attachments": 2,
+          "skipped": 2,
+          "failed": 0,
+          "completed": 0,
+          "total": 0,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Attachments",
+            "params": {
+              "title": "Attachments"
+            }
+          },
+          "imported": 0,
+          "attachments": 2,
+          "skipped": 3,
+          "failed": 0,
+          "completed": 0,
+          "total": 0,
+          "done": false
+        },
+        {
+          "op": "saveAttachment",
+          "noteId": "note-1",
+          "name": "run.exe",
+          "refused": true
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Attachments",
+            "params": {
+              "title": "Attachments"
+            }
+          },
+          "imported": 0,
+          "attachments": 2,
+          "skipped": 4,
+          "failed": 0,
+          "completed": 0,
+          "total": 0,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Attachments",
+            "params": {
+              "title": "Attachments"
+            }
+          },
+          "imported": 0,
+          "attachments": 2,
+          "skipped": 5,
+          "failed": 0,
+          "completed": 0,
+          "total": 0,
+          "done": false
+        },
+        {
+          "op": "createNote",
+          "id": "note-1",
+          "title": "Attachments",
+          "folder": "Apple Notes/iCloud/Work/Clients - 2026",
+          "tags": [],
+          "properties": [],
+          "created": "2023-03-08T20:27:11.000Z",
+          "modified": "2023-03-10T00:13:51.500Z",
+          "content": "# Attachments\nimage: ![Pasted Graphic.png](attachments/note-1/Pasted%20Graphic.png)\n[Example](https://example.com/card)\n[https://example.com/bare](https://example.com/bare)\n\n| Name | Qty |\n| --- | --- |\n| a \\| b | 2 |\n| line break |  |\n\n<!-- file:{\"url\":\"attachments/note-1/report.pdf\",\"name\":\"report.pdf\",\"size\":15,\"mimeType\":\"application/pdf\"} -->\n![](apple-notes-attachment:ATT-MISSING)![](apple-notes-attachment:ATT-NOFILE)![](apple-notes-attachment:ATT-GONE)![](apple-notes-attachment:ATT-EXE)\n\nagain ![Pasted Graphic.png](attachments/note-1/Pasted%20Graphic.png)"
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Attachments",
+            "params": {
+              "title": "Attachments"
+            }
+          },
+          "imported": 1,
+          "attachments": 2,
+          "skipped": 5,
+          "failed": 0,
+          "completed": 0,
+          "total": 0,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Attachments",
+            "params": {
+              "title": "Attachments"
+            }
+          },
+          "imported": 1,
+          "attachments": 2,
+          "skipped": 5,
+          "failed": 0,
+          "completed": 1,
+          "total": 3,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Unfiled",
+            "params": {
+              "title": "Unfiled"
+            }
+          },
+          "imported": 1,
+          "attachments": 2,
+          "skipped": 5,
+          "failed": 0,
+          "completed": 1,
+          "total": 3,
+          "done": false
+        },
+        {
+          "op": "createNote",
+          "id": "note-2",
+          "title": "Unfiled",
+          "folder": "Apple Notes",
+          "tags": [],
+          "properties": [],
+          "created": "2023-03-08T20:27:12.000Z",
+          "modified": "2023-03-10T00:13:52.500Z",
+          "content": "Unfiled\nloose text"
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Unfiled",
+            "params": {
+              "title": "Unfiled"
+            }
+          },
+          "imported": 2,
+          "attachments": 2,
+          "skipped": 5,
+          "failed": 0,
+          "completed": 1,
+          "total": 3,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Unfiled",
+            "params": {
+              "title": "Unfiled"
+            }
+          },
+          "imported": 2,
+          "attachments": 2,
+          "skipped": 5,
+          "failed": 0,
+          "completed": 2,
+          "total": 3,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Home",
+            "params": {
+              "title": "Home"
+            }
+          },
+          "imported": 2,
+          "attachments": 2,
+          "skipped": 5,
+          "failed": 0,
+          "completed": 2,
+          "total": 3,
+          "done": false
+        },
+        {
+          "op": "saveAttachment",
+          "noteId": "note-3",
+          "name": "flat.png",
+          "size": 70,
+          "sha256": "6b7fa434f92a8b80aab02d9bf1a12e49ffcae424e4013a1c4f68b67e3d2bbcd0"
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Home",
+            "params": {
+              "title": "Home"
+            }
+          },
+          "imported": 2,
+          "attachments": 3,
+          "skipped": 5,
+          "failed": 0,
+          "completed": 2,
+          "total": 3,
+          "done": false
+        },
+        {
+          "op": "createNote",
+          "id": "note-3",
+          "title": "Home",
+          "folder": "Apple Notes/On My Mac/Home",
+          "tags": [],
+          "properties": [],
+          "created": "2023-03-08T20:27:15.000Z",
+          "modified": null,
+          "content": "Home\n![flat.png](attachments/note-3/flat.png)"
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Home",
+            "params": {
+              "title": "Home"
+            }
+          },
+          "imported": 3,
+          "attachments": 3,
+          "skipped": 5,
+          "failed": 0,
+          "completed": 2,
+          "total": 3,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Home",
+            "params": {
+              "title": "Home"
+            }
+          },
+          "imported": 3,
+          "attachments": 3,
+          "skipped": 5,
+          "failed": 0,
+          "completed": 3,
+          "total": 3,
+          "done": false
+        }
+      ],
+      "summary": {
+        "imported": 3,
+        "attachments": 3,
+        "skipped": 5,
+        "failed": [],
+        "skippedReasons": [
+          {
+            "reason": "attachment not found",
+            "count": 1
+          },
+          {
+            "reason": "attachment file not found",
+            "count": 1
+          },
+          {
+            "reason": "attachment bytes unreadable",
+            "count": 1
+          },
+          {
+            "reason": "unsupported attachment type .exe",
+            "count": 1
+          },
+          {
+            "reason": "table could not be decoded",
+            "count": 1
+          }
+        ]
+      }
+    },
+    {
+      "name": "unfiled-only",
+      "sources": [
+        "group.com.apple.notes"
+      ],
+      "exactCreated": true,
+      "options": {
+        "folderIds": "FOLDER-WORK",
+        "includeUnfiledNotes": true
+      },
+      "timeline": [
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "scanning",
+          "status": "",
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 0,
+          "total": 0,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "scanning",
+          "status": {
+            "code": "status.appleNotes.copyingDatabase",
+            "message": "Copying Apple Notes database…"
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 0,
+          "total": 0,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.appleNotes.copyingDatabase",
+            "message": "Copying Apple Notes database…"
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 0,
+          "total": 0,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Unfiled",
+            "params": {
+              "title": "Unfiled"
+            }
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 0,
+          "total": 0,
+          "done": false
+        },
+        {
+          "op": "createNote",
+          "id": "note-1",
+          "title": "Unfiled",
+          "folder": "Apple Notes",
+          "tags": [],
+          "properties": [],
+          "created": "2023-03-08T20:27:12.000Z",
+          "modified": "2023-03-10T00:13:52.500Z",
+          "content": "Unfiled\nloose text"
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Unfiled",
+            "params": {
+              "title": "Unfiled"
+            }
+          },
+          "imported": 1,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 0,
+          "total": 0,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Unfiled",
+            "params": {
+              "title": "Unfiled"
+            }
+          },
+          "imported": 1,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 1,
+          "total": 1,
+          "done": false
+        }
+      ],
+      "summary": {
+        "imported": 1,
+        "attachments": 0,
+        "skipped": 0,
+        "failed": []
+      }
+    },
+    {
+      "name": "unlocked",
+      "sources": [
+        "group.com.apple.notes/NoteStore.sqlite"
+      ],
+      "exactCreated": true,
+      "options": {
+        "folderIds": [
+          "FOLDER-WORK"
+        ],
+        "notesPassword": "correct horse"
+      },
+      "timeline": [
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "scanning",
+          "status": "",
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 0,
+          "total": 0,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "scanning",
+          "status": {
+            "code": "status.appleNotes.copyingDatabase",
+            "message": "Copying Apple Notes database…"
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 0,
+          "total": 0,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.appleNotes.copyingDatabase",
+            "message": "Copying Apple Notes database…"
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 0,
+          "total": 0,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Formatted",
+            "params": {
+              "title": "Formatted"
+            }
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 0,
+          "total": 0,
+          "done": false
+        },
+        {
+          "op": "createNote",
+          "id": "note-1",
+          "title": "Formatted",
+          "folder": "Apple Notes/iCloud/Work",
+          "tags": [],
+          "properties": [],
+          "created": "2023-03-08T20:27:10.000Z",
+          "modified": "2023-03-10T00:13:50.500Z",
+          "content": "# Formatted\n## Section\n### Sub\nplain **bold** *italic* ***both*** ~~gone~~ [site](https://example.com/a) café 😀\n- dot\n\t- dash\n1. first\n2. second\n- [x] done\n- [ ] todo\n> quoted\n\n```\nlet x = 1\nlet y = 2\n```\ntag  and  *(unsupported attachment: com.apple.notes.gallery)* \nlast"
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Formatted",
+            "params": {
+              "title": "Formatted"
+            }
+          },
+          "imported": 1,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 0,
+          "total": 0,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Formatted",
+            "params": {
+              "title": "Formatted"
+            }
+          },
+          "imported": 1,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 1,
+          "total": 2,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Locked",
+            "params": {
+              "title": "Locked"
+            }
+          },
+          "imported": 1,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 1,
+          "total": 2,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Locked",
+            "params": {
+              "title": "Locked"
+            }
+          },
+          "imported": 1,
+          "attachments": 0,
+          "skipped": 1,
+          "failed": 0,
+          "completed": 1,
+          "total": 2,
+          "done": false
+        },
+        {
+          "op": "createNote",
+          "id": "note-2",
+          "title": "Locked",
+          "folder": "Apple Notes/iCloud/Work",
+          "tags": [],
+          "properties": [],
+          "created": "2023-03-08T20:27:19.000Z",
+          "modified": "2023-03-10T00:13:59.000Z",
+          "content": "# Locked\nsecret text"
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Locked",
+            "params": {
+              "title": "Locked"
+            }
+          },
+          "imported": 2,
+          "attachments": 0,
+          "skipped": 1,
+          "failed": 0,
+          "completed": 1,
+          "total": 2,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Locked",
+            "params": {
+              "title": "Locked"
+            }
+          },
+          "imported": 2,
+          "attachments": 0,
+          "skipped": 1,
+          "failed": 0,
+          "completed": 2,
+          "total": 2,
+          "done": false
+        }
+      ],
+      "summary": {
+        "imported": 2,
+        "attachments": 0,
+        "skipped": 1,
+        "failed": [],
+        "skippedReasons": [
+          {
+            "reason": {
+              "code": "appleNotes.lockedAttachment",
+              "message": "Attachments in locked notes were not imported"
+            },
+            "count": 1
+          }
+        ]
+      }
+    },
+    {
+      "name": "wrong-password",
+      "sources": [
+        "group.com.apple.notes"
+      ],
+      "exactCreated": true,
+      "options": {
+        "folderIds": [
+          "FOLDER-WORK"
+        ],
+        "notesPassword": "not it"
+      },
+      "timeline": [
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "scanning",
+          "status": "",
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 0,
+          "total": 0,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "scanning",
+          "status": {
+            "code": "status.appleNotes.copyingDatabase",
+            "message": "Copying Apple Notes database…"
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 0,
+          "total": 0,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.appleNotes.copyingDatabase",
+            "message": "Copying Apple Notes database…"
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 0,
+          "total": 0,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Formatted",
+            "params": {
+              "title": "Formatted"
+            }
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 0,
+          "total": 0,
+          "done": false
+        },
+        {
+          "op": "createNote",
+          "id": "note-1",
+          "title": "Formatted",
+          "folder": "Apple Notes/iCloud/Work",
+          "tags": [],
+          "properties": [],
+          "created": "2023-03-08T20:27:10.000Z",
+          "modified": "2023-03-10T00:13:50.500Z",
+          "content": "# Formatted\n## Section\n### Sub\nplain **bold** *italic* ***both*** ~~gone~~ [site](https://example.com/a) café 😀\n- dot\n\t- dash\n1. first\n2. second\n- [x] done\n- [ ] todo\n> quoted\n\n```\nlet x = 1\nlet y = 2\n```\ntag  and  *(unsupported attachment: com.apple.notes.gallery)* \nlast"
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Formatted",
+            "params": {
+              "title": "Formatted"
+            }
+          },
+          "imported": 1,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 0,
+          "total": 0,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Formatted",
+            "params": {
+              "title": "Formatted"
+            }
+          },
+          "imported": 1,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 1,
+          "total": 2,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Formatted",
+            "params": {
+              "title": "Formatted"
+            }
+          },
+          "imported": 1,
+          "attachments": 0,
+          "skipped": 1,
+          "failed": 0,
+          "completed": 1,
+          "total": 2,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Formatted",
+            "params": {
+              "title": "Formatted"
+            }
+          },
+          "imported": 1,
+          "attachments": 0,
+          "skipped": 1,
+          "failed": 0,
+          "completed": 2,
+          "total": 2,
+          "done": false
+        }
+      ],
+      "summary": {
+        "imported": 1,
+        "attachments": 0,
+        "skipped": 1,
+        "failed": [],
+        "skippedReasons": [
+          {
+            "reason": {
+              "code": "appleNotes.lockedWrongPassword",
+              "message": "Locked notes use a different password than the one you entered"
+            },
+            "count": 1
+          }
+        ]
+      }
+    }
+  ]
+}

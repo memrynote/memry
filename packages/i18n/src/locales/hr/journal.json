@@ -196,8 +196,7 @@
     "fileNotFound": "Datoteka nije pronađena: {target}",
     "openLinkedItemFailed": "Otvaranje povezane stavke nije uspjelo",
     "errorPrefix": "Greška:",
-    "deleteFailed": "Brisanje zapisa u dnevniku nije uspjelo",
-    "bookmarkFailed": "Ažuriranje favorita nije uspjelo"
+    "deleteFailed": "Brisanje zapisa u dnevniku nije uspjelo"
   },
   "export": {
     "noteTitle": "Dnevnik – {day}.{month, select, siječanj { siječnja} veljača { veljače} ožujak { ožujka} travanj { travnja} svibanj { svibnja} lipanj { lipnja} srpanj { srpnja} kolovoz { kolovoza} rujan { rujna} listopad { listopada} studeni { studenoga} prosinac { prosinca} other { {month}}} {year}."

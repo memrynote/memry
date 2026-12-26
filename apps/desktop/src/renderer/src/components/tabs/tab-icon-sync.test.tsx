@@ -1,117 +1,174 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, waitFor } from '@testing-library/react'
-import type { FolderConfigUpdatedEvent, NoteUpdatedEvent } from '@memry/rpc/notes'
-import type { CanvasUpdatedEvent } from '@memry/contracts/canvas-api'
+import { act, render, waitFor } from '@testing-library/react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { TabProvider, useTabs } from '@/contexts/tabs/context'
+import type { Tab, TabGroup, TabSystemState } from '@/contexts/tabs/types'
+import { TabIconSync } from './tab-icon-sync'
+
+interface NoteUpdatedPayload {
+  id?: string
+  changes?: { emoji?: string | null; iconColor?: string | null }
+}
+
+interface CanvasUpdatedPayload {
+  canvas?: { id?: string; icon?: string | null; iconColor?: string | null }
+}
+
+interface FolderConfigUpdatedPayload {
+  path?: string
+}
 
 const mocks = vi.hoisted(() => ({
-  updateTabIconByEntityId: vi.fn(),
-  getFolderConfig: vi.fn(),
-  noteHandlers: [] as Array<(event: NoteUpdatedEvent) => void>,
-  canvasHandlers: [] as Array<(event: CanvasUpdatedEvent) => void>,
-  folderHandlers: [] as Array<(event: FolderConfigUpdatedEvent) => void>
-}))
-
-vi.mock('@/contexts/tabs', () => ({
-  useTabActions: () => ({
-    updateTabIconByEntityId: mocks.updateTabIconByEntityId
-  })
+  onNoteUpdated: vi.fn(),
+  onCanvasUpdated: vi.fn(),
+  onFolderConfigUpdated: vi.fn(),
+  getFolderConfig: vi.fn()
 }))
 
 vi.mock('@/services/notes-service', () => ({
-  notesService: {
-    getFolderConfig: mocks.getFolderConfig
-  },
-  onNoteUpdated: (cb: (event: NoteUpdatedEvent) => void) => {
-    mocks.noteHandlers.push(cb)
-    return () => {
-      const idx = mocks.noteHandlers.indexOf(cb)
-      if (idx >= 0) mocks.noteHandlers.splice(idx, 1)
-    }
-  },
-  onFolderConfigUpdated: (cb: (event: FolderConfigUpdatedEvent) => void) => {
-    mocks.folderHandlers.push(cb)
-    return () => {
-      const idx = mocks.folderHandlers.indexOf(cb)
-      if (idx >= 0) mocks.folderHandlers.splice(idx, 1)
-    }
-  }
+  notesService: { getFolderConfig: mocks.getFolderConfig },
+  onNoteUpdated: mocks.onNoteUpdated,
+  onFolderConfigUpdated: mocks.onFolderConfigUpdated
 }))
 
 vi.mock('@/services/canvas-service', () => ({
-  onCanvasUpdated: (cb: (event: CanvasUpdatedEvent) => void) => {
-    mocks.canvasHandlers.push(cb)
-    return () => {
-      const idx = mocks.canvasHandlers.indexOf(cb)
-      if (idx >= 0) mocks.canvasHandlers.splice(idx, 1)
-    }
-  }
+  onCanvasUpdated: mocks.onCanvasUpdated
 }))
 
-import { TabIconSync } from './tab-icon-sync'
+let emitNoteUpdated: ((event: NoteUpdatedPayload) => void) | null = null
+let emitCanvasUpdated: ((event: CanvasUpdatedPayload) => void) | null = null
+let emitFolderConfigUpdated: ((event: FolderConfigUpdatedPayload) => void) | null = null
+const unsubNote = vi.fn()
+const unsubCanvas = vi.fn()
+const unsubFolder = vi.fn()
+
+const makeTab = (overrides: Partial<Tab> & Pick<Tab, 'id' | 'type' | 'entityId'>): Tab => ({
+  title: overrides.title ?? overrides.id,
+  icon: overrides.icon ?? 'file-text',
+  path: overrides.path ?? `/${overrides.type}/${overrides.entityId}`,
+  isPinned: false,
+  isModified: false,
+  isPreview: false,
+  isDeleted: false,
+  openedAt: 1,
+  lastAccessedAt: 1,
+  ...overrides
+})
+
+const makeGroup = (id: string, tabs: Tab[]): TabGroup => ({
+  id,
+  tabs,
+  activeTabId: tabs[0]?.id ?? null,
+  isActive: true,
+  back: [],
+  forward: []
+})
+
+const makeState = (groups: TabGroup[]): TabSystemState => ({
+  tabGroups: Object.fromEntries(groups.map((group) => [group.id, group])),
+  layout: { type: 'leaf', tabGroupId: groups[0].id },
+  activeGroupId: groups[0].id,
+  settings: { restoreSessionOnStart: true, tabCloseButton: 'hover' },
+  recentlyClosed: []
+})
+
+function mount(initialState: TabSystemState) {
+  let latest: ReturnType<typeof useTabs> | null = null
+
+  const Probe = (): null => {
+    // oxlint-disable-next-line react/globals -- test probe captures hook state for assertions
+    latest = useTabs()
+    return null
+  }
+
+  const view = render(
+    <TabProvider initialState={initialState}>
+      <TabIconSync />
+      <Probe />
+    </TabProvider>
+  )
+
+  return {
+    ...view,
+    tabOf: (groupId: string, tabId: string): Tab | undefined =>
+      latest?.state.tabGroups[groupId]?.tabs.find((tab) => tab.id === tabId)
+  }
+}
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  emitNoteUpdated = null
+  emitCanvasUpdated = null
+  emitFolderConfigUpdated = null
+
+  mocks.onNoteUpdated.mockImplementation((cb: (event: NoteUpdatedPayload) => void) => {
+    emitNoteUpdated = cb
+    return unsubNote
+  })
+  mocks.onCanvasUpdated.mockImplementation((cb: (event: CanvasUpdatedPayload) => void) => {
+    emitCanvasUpdated = cb
+    return unsubCanvas
+  })
+  mocks.onFolderConfigUpdated.mockImplementation(
+    (cb: (event: FolderConfigUpdatedPayload) => void) => {
+      emitFolderConfigUpdated = cb
+      return unsubFolder
+    }
+  )
+})
 
 describe('TabIconSync', () => {
-  beforeEach(() => {
-    vi.clearAllMocks()
-    mocks.noteHandlers.length = 0
-    mocks.canvasHandlers.length = 0
-    mocks.folderHandlers.length = 0
-    mocks.getFolderConfig.mockResolvedValue({ icon: '📁', iconColor: 'amber' })
+  it('syncs note tab emoji and iconColor and clears iconColor when emoji is removed', () => {
+    const view = mount(
+      makeState([makeGroup('main', [makeTab({ id: 't-note', type: 'note', entityId: 'n1' })])])
+    )
+
+    act(() => emitNoteUpdated?.({ id: 'n1', changes: { emoji: '🚀', iconColor: 'sky' } }))
+    expect(view.tabOf('main', 't-note')).toMatchObject({ emoji: '🚀', iconColor: 'sky' })
+
+    act(() => emitNoteUpdated?.({ id: 'n1', changes: { emoji: null } }))
+    expect(view.tabOf('main', 't-note')).toMatchObject({ emoji: null, iconColor: null })
   })
 
-  it('updates folder tabs directly from event payload without reading .folder.md when icon/iconColor are carried', () => {
-    render(<TabIconSync />)
+  it('syncs canvas tab icon and iconColor on canvas:updated', () => {
+    const view = mount(
+      makeState([makeGroup('main', [makeTab({ id: 't-canvas', type: 'canvas', entityId: 'c1' })])])
+    )
 
-    mocks.folderHandlers[0]({ path: 'work', icon: '🚀', iconColor: 'teal' })
-
-    expect(mocks.getFolderConfig).not.toHaveBeenCalled()
-    expect(mocks.updateTabIconByEntityId).toHaveBeenCalledWith('work', 'folder', {
-      emoji: '🚀',
-      iconColor: 'teal'
-    })
+    act(() => emitCanvasUpdated?.({ canvas: { id: 'c1', icon: '🎨', iconColor: 'lavender' } }))
+    expect(view.tabOf('main', 't-canvas')).toMatchObject({ emoji: '🎨', iconColor: 'lavender' })
   })
 
-  it('falls back to getFolderConfig when folder config event omits icon and iconColor', async () => {
-    render(<TabIconSync />)
+  it('updates only the folder tab and never collides with a tag tab sharing the same entityId', async () => {
+    mocks.getFolderConfig.mockResolvedValueOnce({ icon: '📚', iconColor: 'sage' })
 
-    mocks.folderHandlers[0]({ path: 'work' })
+    const view = mount(
+      makeState([
+        makeGroup('main', [
+          makeTab({ id: 't-folder', type: 'folder', entityId: 'work', icon: 'folder' }),
+          makeTab({ id: 't-tag', type: 'tag', entityId: 'work', icon: 'hash', emoji: '🏷️' })
+        ])
+      ])
+    )
 
-    expect(mocks.getFolderConfig).toHaveBeenCalledWith('work')
+    act(() => emitFolderConfigUpdated?.({ path: 'work' }))
+
     await waitFor(() => {
-      expect(mocks.updateTabIconByEntityId).toHaveBeenCalledWith('work', 'folder', {
-        emoji: '📁',
-        iconColor: 'amber'
-      })
+      expect(view.tabOf('main', 't-folder')).toMatchObject({ emoji: '📚', iconColor: 'sage' })
     })
+    expect(view.tabOf('main', 't-tag')?.emoji).toBe('🏷️')
+    expect(view.tabOf('main', 't-tag')?.iconColor).toBeUndefined()
   })
 
-  it('scopes note and canvas updates to their respective tab types', () => {
-    render(<TabIconSync />)
+  it('unsubscribes all listeners on unmount', () => {
+    const view = mount(
+      makeState([makeGroup('main', [makeTab({ id: 't-note', type: 'note', entityId: 'n1' })])])
+    )
 
-    mocks.noteHandlers[0]({
-      id: 'note-1',
-      changes: { emoji: '🔥', iconColor: 'coral' },
-      source: 'internal'
-    })
-    mocks.canvasHandlers[0]({
-      canvas: {
-        id: 'canvas-1',
-        title: 'Board',
-        folder: null,
-        icon: '🎨',
-        iconColor: 'sky',
-        ownerNoteId: null,
-        createdAt: 1,
-        updatedAt: 2
-      }
-    })
+    view.unmount()
 
-    expect(mocks.updateTabIconByEntityId).toHaveBeenCalledWith('note-1', 'note', {
-      emoji: '🔥',
-      iconColor: 'coral'
-    })
-    expect(mocks.updateTabIconByEntityId).toHaveBeenCalledWith('canvas-1', 'canvas', {
-      emoji: '🎨',
-      iconColor: 'sky'
-    })
+    expect(unsubNote).toHaveBeenCalledTimes(1)
+    expect(unsubCanvas).toHaveBeenCalledTimes(1)
+    expect(unsubFolder).toHaveBeenCalledTimes(1)
   })
 })

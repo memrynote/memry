@@ -29,6 +29,25 @@ extension InboxCopy {
     static let copyTranscription = String(localized: "Copy transcription")
     static let transcribingAudio = String(localized: "Transcribing audio...")
     static let noTranscription = String(localized: "No transcription available")
+    static let openSettings = String(localized: "Open Settings")
+    static let transcriptionPermissionDenied = String(
+        localized: "Speech recognition access is off. Allow Memry to use Speech Recognition in Settings, then try again."
+    )
+    static let transcriptionOnDeviceUnavailable = String(
+        localized: "On-device transcription isn't ready for this language. Turn on Dictation for this language in Settings to download its model, then try again."
+    )
+    static let transcriptionUnsupportedLanguage = String(
+        localized: "On-device transcription isn't supported for this language. Your recording is still saved."
+    )
+
+    static func transcriptionFailureMessage(_ failure: InboxTranscriptionFailure?) -> String {
+        switch failure {
+        case .permissionDenied: transcriptionPermissionDenied
+        case .onDeviceUnavailable: transcriptionOnDeviceUnavailable
+        case .unsupportedLanguage: transcriptionUnsupportedLanguage
+        case .recognitionFailed, nil: transcriptionFailed
+        }
+    }
     static let play = String(localized: "Play")
     static let pause = String(localized: "Pause")
     static let audioPosition = String(localized: "Audio position")

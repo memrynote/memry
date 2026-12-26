@@ -7,7 +7,7 @@
 //! the tag, each through its own writer so each ticks the clock its type
 //! merges on ([`tags::set`] for the document types, [`tasks::set_tags`] for
 //! tasks) and each lands in the outbox. The `tag_definition` item (id = the
-//! trimmed name, folded: [`definition_id`]; older desktops keyed it by the
+//! spelling it was first written with: [`definition_id`]; older desktops keyed it by the
 //! lowercased name, so lookups go through [`definitions`], never the id) is moved the way desktop's
 //! `syncTagDefinitionRename` / `syncMergedTagDefinitions` move it: the old id
 //! is tombstoned and the new one created carrying the old colour and icon.
@@ -18,9 +18,11 @@ use rusqlite::Connection;
 use serde_json::{Value, json};
 
 use crate::api::errors::StorageError;
-use crate::domain::notes::{self, edit, failed, iso, object, tombstone_local};
+use crate::domain::notes::{self, edit_in, failed, iso, object, tombstone_local};
 use crate::domain::recreate::write_over_tombstone;
-use crate::domain::{body_tags, tag_schema_refs, tags, tasks};
+use crate::domain::tag_retag::{delete_shared, merge_shared, merge_target, retagged_list};
+use crate::domain::{body_tags, tag_identity, tags, tasks};
+use crate::storage::nested_tx;
 use crate::storage::repositories::{Change, sync_items};
 use crate::sync::outbox;
 
@@ -61,9 +63,9 @@ pub fn default_color(tag: &str) -> &'static str {
     PALETTE[(i64::from(hash).unsigned_abs() % 20) as usize]
 }
 
-/// The id a new definition is written under: the tag's key.
+/// The id a new definition is written under: the trimmed spelling (desktop `getOrCreateTag`).
 pub fn definition_id(tag: &str) -> String {
-    tags::tag_key(tag)
+    tag.trim().to_owned()
 }
 
 /// One live `tag_definition`, as the reads need it.
@@ -72,18 +74,23 @@ pub struct Definition {
     pub id: String,
     pub color: String,
     pub icon: Option<String>,
-    schema_t: Option<f64>,
+    /// The tag hub's category and slot.
+    pub category_id: Option<String>,
+    pub sort_order: i64,
+    /// Someone decided something about the tag (desktop's `isAuthored`): a colour picked, an
+    /// icon, a category or a schema. A definition only minted on the way past is not.
+    pub authored: bool,
+    schema_rank: i64,
     created_at: Option<i64>,
 }
 
 /// Whether `a` survives `b` among definitions whose ids fold equal, as
-/// desktop's merge picks: higher schema `t`, then older `createdAt`, then the
-/// smaller id by UTF-16 code unit.
-fn survives(a: &Definition, b: &Definition) -> bool {
-    let t = |d: &Definition| d.schema_t.unwrap_or(f64::NEG_INFINITY);
+/// desktop's merge picks: higher schema rank ([`tag_identity::schema_rank`]), then older
+/// `createdAt`, then the smaller id by UTF-16 code unit.
+pub(crate) fn survives(a: &Definition, b: &Definition) -> bool {
     let created = |d: &Definition| d.created_at.unwrap_or(i64::MAX);
-    t(a).total_cmp(&t(b))
-        .reverse()
+    b.schema_rank
+        .cmp(&a.schema_rank)
         .then_with(|| created(a).cmp(&created(b)))
         .then_with(|| a.id.encode_utf16().cmp(b.id.encode_utf16()))
         .is_lt()
@@ -91,13 +98,28 @@ fn survives(a: &Definition, b: &Definition) -> bool {
 
 /// Every live definition by key, one per key. Two whose ids fold equal
 /// (`ünal` and `Ünal`, `i̇ş` and `iş`) are one tag; the survivor answers for it
-/// and desktop deletes the other.
+/// until the next open merges the other into it ([`super::tag_identity`]).
 pub fn definitions(conn: &Connection) -> Result<BTreeMap<String, Definition>, StorageError> {
+    let mut out: BTreeMap<String, Definition> = BTreeMap::new();
+    for definition in live_definitions(conn)? {
+        let key = tags::tag_key(&definition.id);
+        if out.get(&key).is_none_or(|kept| survives(&definition, kept)) {
+            out.insert(key, definition);
+        }
+    }
+    Ok(out)
+}
+
+/// Every live definition, those whose ids fold equal included.
+pub(crate) fn live_definitions(conn: &Connection) -> Result<Vec<Definition>, StorageError> {
     let mut statement = conn
         .prepare(
             "SELECT d.name, d.color, d.icon, d.created_at,
-                    CASE WHEN json_type(s.payload, '$.schema.t') IN ('integer', 'real')
-                         THEN json_extract(s.payload, '$.schema.t') END
+                    CASE WHEN json_type(s.payload, '$.schema') <> 'null'
+                         THEN s.payload -> '$.schema' END,
+                    d.category_id, d.sort_order,
+                    d.color_authored <> 0 OR d.icon IS NOT NULL OR d.category_id IS NOT NULL
+                      OR COALESCE(json_type(s.payload, '$.schema'), 'null') <> 'null'
                FROM tag_definitions d
                LEFT JOIN sync_items s ON s.item_type = ?1 AND s.item_id = d.name
                 AND json_valid(s.payload)
@@ -111,24 +133,47 @@ pub fn definitions(conn: &Connection) -> Result<BTreeMap<String, Definition>, St
                 color: row.get(1)?,
                 icon: row.get(2)?,
                 created_at: row.get(3)?,
-                schema_t: row.get(4)?,
+                schema_rank: tag_identity::schema_rank(row.get(4)?),
+                category_id: row.get(5)?,
+                sort_order: row.get(6)?,
+                authored: row.get(7)?,
             })
         })
         .map_err(failed)?;
-    let mut out: BTreeMap<String, Definition> = BTreeMap::new();
-    for row in rows {
-        let definition = row.map_err(failed)?;
-        let key = tags::tag_key(&definition.id);
-        if out.get(&key).is_none_or(|kept| survives(&definition, kept)) {
-            out.insert(key, definition);
-        }
-    }
-    Ok(out)
+    rows.collect::<Result<_, _>>().map_err(failed)
 }
 
 /// The surviving live definition's id for `tag`, if any.
 pub(crate) fn definition_for(conn: &Connection, tag: &str) -> Result<Option<String>, StorageError> {
     Ok(definitions(conn)?.remove(&tags::tag_key(tag)).map(|d| d.id))
+}
+
+/// Whether `tag` was renamed away or deleted: a deleted definition answers to it and no live
+/// one does. The note index defines every tag a note uses ([`super::tag_mint`]) and keeps a
+/// definition when the tag's last note lets go of it, so a tag with no notes left still has a
+/// live one. A tag with no definition yet (not minted) is not deleted.
+pub fn definition_deleted(conn: &Connection, tag: &str) -> Result<bool, StorageError> {
+    let key = tags::tag_key(tag);
+    let mut statement = conn
+        .prepare("SELECT name, deleted_at IS NOT NULL FROM tag_definitions")
+        .map_err(failed)?;
+    let rows = statement
+        .query_map([], |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, bool>(1)?))
+        })
+        .map_err(failed)?;
+    let mut deleted = false;
+    for row in rows {
+        let (name, gone) = row.map_err(failed)?;
+        if tags::tag_key(&name) != key {
+            continue;
+        }
+        if !gone {
+            return Ok(false);
+        }
+        deleted = true;
+    }
+    Ok(deleted)
 }
 
 /// Every live definition id for `tag`: all of them answer to one tag.
@@ -146,6 +191,31 @@ fn definition_ids(conn: &Connection, tag: &str) -> Result<Vec<String>, StorageEr
         .into_iter()
         .filter(|id| tags::tag_key(id) == key)
         .collect())
+}
+
+/// The id a new definition of `tag` is written under when the tag was deleted before: the
+/// projection's deleted row first, else a deleted `tag_definition` item, which is all a device
+/// holds of a remote delete for a tag it never had live. Writing over it keeps one item per tag:
+/// the projection keys `tag_definitions.name` without ASCII case, so a second spelling would
+/// land on the deleted row's name.
+fn deleted_id(conn: &Connection, tag: &str) -> Result<Option<String>, StorageError> {
+    let key = tags::tag_key(tag);
+    let mut statement = conn
+        .prepare(
+            "SELECT name FROM (
+               SELECT name, 0 AS source FROM tag_definitions WHERE deleted_at IS NOT NULL
+               UNION ALL
+               SELECT item_id, 1 FROM sync_items
+                WHERE item_type = ?1 AND deleted_at IS NOT NULL)
+             ORDER BY source, name COLLATE BINARY",
+        )
+        .map_err(failed)?;
+    let ids = statement
+        .query_map([DEFINITION_TYPE], |row| row.get::<_, String>(0))
+        .map_err(failed)?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(failed)?;
+    Ok(ids.into_iter().find(|id| tags::tag_key(id) == key))
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -284,35 +354,35 @@ pub(crate) fn rewrite(
     device_id: &str,
     now_ms: i64,
 ) -> Result<Vec<(String, String)>, StorageError> {
+    rewrite_of(
+        conn,
+        &["note", "journal", "task"],
+        source,
+        target,
+        device_id,
+        now_ms,
+    )
+}
+
+/// [`rewrite`] over the items of `types` only.
+pub(crate) fn rewrite_of(
+    conn: &Connection,
+    types: &[&str],
+    source: &str,
+    target: Option<&str>,
+    device_id: &str,
+    now_ms: i64,
+) -> Result<Vec<(String, String)>, StorageError> {
     let mut items: Vec<(String, String)> = carriers(conn, Some(source))?
         .into_iter()
+        .filter(|(item_type, _, _)| types.contains(&item_type.as_str()))
         .map(|(t, id, _)| (t, id))
         .collect();
     items.dedup();
     for (item_type, item_id) in &items {
         let current = current_tags(conn, item_type, item_id)?;
-        let mut next: Vec<String> = Vec::with_capacity(current.len() + 1);
-        for tag in current {
-            if tags::same_tag(&tag, source) {
-                if let Some(target) = target
-                    && !next.iter().any(|t| tags::same_tag(t, target))
-                {
-                    next.push(target.to_owned());
-                }
-            } else if !target.is_some_and(|t| {
-                tags::same_tag(&tag, t) && next.iter().any(|n| tags::same_tag(n, t))
-            }) {
-                next.push(tag);
-            }
-        }
-        write_tags(
-            conn,
-            item_type,
-            item_id,
-            &tags::dedupe(next),
-            device_id,
-            now_ms,
-        )?;
+        let next = retagged_list(&current, source, target);
+        write_tags(conn, item_type, item_id, &next, device_id, now_ms)?;
     }
     Ok(items)
 }
@@ -350,7 +420,8 @@ pub(crate) fn delete_definitions(
     Ok(())
 }
 
-/// Creates the definition when it is missing, or edits `changes` into it.
+/// Creates the definition when it is missing, or edits `changes` into it, in
+/// its own transaction.
 pub(crate) fn upsert_definition(
     conn: &Connection,
     name: &str,
@@ -359,13 +430,40 @@ pub(crate) fn upsert_definition(
     device_id: &str,
     now_ms: i64,
 ) -> Result<(), StorageError> {
-    if let Some(id) = definition_for(conn, name)? {
+    let tx = nested_tx::begin(conn).map_err(failed)?;
+    upsert_definition_in(&tx, name, template, changes, device_id, now_ms)?;
+    tx.commit().map_err(failed)
+}
+
+/// [`upsert_definition`] inside the caller's transaction, so several
+/// definitions change together (a category delete, a drag in the tag hub).
+pub(crate) fn upsert_definition_in(
+    tx: &Connection,
+    name: &str,
+    template: Option<&Value>,
+    changes: Vec<(&'static str, Change)>,
+    device_id: &str,
+    now_ms: i64,
+) -> Result<(), StorageError> {
+    if let Some(id) = definition_for(tx, name)? {
         if !changes.is_empty() {
-            edit(conn, DEFINITION_TYPE, &id, changes, device_id, now_ms)?.acknowledge();
+            edit_in(tx, DEFINITION_TYPE, &id, changes, device_id, now_ms)?;
+            outbox::enqueue(tx, &outbox::Change::upsert(DEFINITION_TYPE, &id), now_ms)?;
         }
         return Ok(());
     }
-    let id = definition_id(name);
+    let id = match deleted_id(tx, name)? {
+        Some(id) => id,
+        None => definition_id(name),
+    };
+    // A delete of another spelling's item marks this item's projection row deleted too (the
+    // row matches names without ASCII case), while the item itself lives on: the tag is that
+    // item, so the create edits it, which projects it live again.
+    if sync_items::load(tx, DEFINITION_TYPE, &id)?.is_some_and(|row| row.deleted_at.is_none()) {
+        edit_in(tx, DEFINITION_TYPE, &id, changes, device_id, now_ms)?;
+        outbox::enqueue(tx, &outbox::Change::upsert(DEFINITION_TYPE, &id), now_ms)?;
+        return Ok(());
+    }
     let mut payload = template.cloned().unwrap_or_else(|| json!({}));
     let map = payload
         .as_object_mut()
@@ -374,7 +472,10 @@ pub(crate) fn upsert_definition(
         })?;
     map.insert("name".into(), json!(id));
     if !map.get("color").is_some_and(Value::is_string) {
+        // The palette's colour, not a person's: a peer holding the tag keeps its own colour
+        // (desktop `getOrCreateTag`). A colour the changes set says otherwise below.
         map.insert("color".into(), json!(default_color(&id)));
+        map.insert("colorAuthored".into(), json!(false));
     }
     for (key, change) in changes {
         match change {
@@ -387,19 +488,14 @@ pub(crate) fn upsert_definition(
         }
     }
     // A template is another name's definition: its clock is not this id's
-    // lineage. The id is deterministic, so a name deleted before is created
-    // over its own tombstone with a clock past the delete (#2409).
+    // lineage. A name deleted before is created over its own tombstone, in
+    // the spelling it had, with a clock past the delete (#2409).
     map.remove("clock");
     map.insert("createdAt".into(), json!(iso(now_ms)?));
     map.remove("modifiedAt");
     let payload = object(payload);
-    outbox::commit(
-        conn,
-        &outbox::Change::upsert(DEFINITION_TYPE, &id),
-        now_ms,
-        |tx| write_over_tombstone(tx, DEFINITION_TYPE, &id, payload, device_id, now_ms),
-    )?
-    .acknowledge();
+    write_over_tombstone(tx, DEFINITION_TYPE, &id, payload, device_id, now_ms)?;
+    outbox::enqueue(tx, &outbox::Change::upsert(DEFINITION_TYPE, &id), now_ms)?;
     Ok(())
 }
 
@@ -409,8 +505,9 @@ pub(crate) fn refuse(what: &str) -> StorageError {
     }
 }
 
-/// Merges `source` into `target` (desktop `tags:merge`). Returns the number of
-/// items rewritten.
+/// Merges `source` into `target` (desktop `tags:merge`) in every note, journal day and task:
+/// the records of the notes and days, then [`merge_shared`]. Returns the number of items
+/// rewritten.
 pub fn merge(
     conn: &Connection,
     source: &str,
@@ -418,28 +515,27 @@ pub fn merge(
     device_id: &str,
     now_ms: i64,
 ) -> Result<u32, StorageError> {
-    let target = target.trim();
-    if target.is_empty() || tags::same_tag(source.trim(), target) {
-        return Err(refuse("merge needs two different tags"));
-    }
-    let count = item_count(rewrite(conn, source, Some(target), device_id, now_ms)?.len());
-    delete_definitions(conn, source, device_id, now_ms)?;
-    upsert_definition(conn, target, None, Vec::new(), device_id, now_ms)?;
-    tag_schema_refs::rewrite_definitions(conn, source, Some(target), device_id, now_ms)?;
-    Ok(count)
+    let target = merge_target(source, target)?;
+    let docs = rewrite_of(conn, &DOCUMENTS, source, Some(target), device_id, now_ms)?;
+    let tasks = merge_shared(conn, source, target, device_id, now_ms)?;
+    Ok(item_count(docs.len()).saturating_add(tasks))
 }
 
-/// Removes a tag from every item and deletes its definition.
+/// Removes a tag from every item and deletes its definition: the records of the notes and
+/// days, then [`delete_shared`].
 pub fn delete(
     conn: &Connection,
     tag: &str,
     device_id: &str,
     now_ms: i64,
 ) -> Result<u32, StorageError> {
-    let count = item_count(rewrite(conn, tag, None, device_id, now_ms)?.len());
-    delete_definitions(conn, tag, device_id, now_ms)?;
-    Ok(count)
+    let docs = rewrite_of(conn, &DOCUMENTS, tag, None, device_id, now_ms)?;
+    let tasks = delete_shared(conn, tag, device_id, now_ms)?;
+    Ok(item_count(docs.len()).saturating_add(tasks))
 }
+
+/// The item types whose tags a file holds too on desktop.
+const DOCUMENTS: [&str; 2] = ["note", "journal"];
 
 /// A colour picked by a person (`colorAuthored: true`).
 pub fn set_color(
@@ -479,6 +575,19 @@ pub fn set_icon(
         device_id,
         now_ms,
     )
+}
+
+/// A tag's saved folder views (`saveTagViews`), whole: an empty list is pushed, so peers clear
+/// theirs too. Creates the tag's definition when it has none, inside the caller's transaction.
+pub fn set_views(
+    tx: &Connection,
+    tag: &str,
+    views: Vec<Value>,
+    device_id: &str,
+    now_ms: i64,
+) -> Result<(), StorageError> {
+    let changes = vec![("views", Change::Set(Value::Array(views)))];
+    upsert_definition_in(tx, tag, None, changes, device_id, now_ms)
 }
 
 #[cfg(test)]

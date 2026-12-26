@@ -19,16 +19,9 @@ final class CoreDiagnostics: DiagnosticsSink {
     func record(event: CoreDiagnostic) {
         switch event {
         case let .unopenedItems(cause, itemType, count):
-            let code = Self.reason(cause)
-            let kind = Self.kind(itemType)
-            log.notice("first sync unopened", .code(code), .metric(kind, UInt64(count)))
-            Telemetry.shared.track(
-                .syncBootstrap, surface: .sync, action: "unopened_items", source: "vault_download",
-                result: .skipped, errorCode: code, dimension: (.itemType, kind.description),
-                metrics: TelemetryMetrics(itemCount: Double(count))
-            )
+            recordUnopened(cause: cause, itemType: itemType, count: count)
         case .unopenedInventoryFailed:
-            log.error("first sync unopened inventory failed")
+            log.error("post-sync unopened inventory sample failed")
         case let .bootstrapOpened(outcome, status):
             log.notice(Self.message(for: outcome), .status(Int(status)))
         case let .bodyPassStarted(elevated, concurrency, documents, upToDate):
@@ -81,6 +74,23 @@ final class CoreDiagnostics: DiagnosticsSink {
         }
     }
 
+    private func recordUnopened(cause: UnopenedCause, itemType: DiagnosticItemType, count: UInt32) {
+        let code = Self.reason(cause)
+        let kind = Self.kind(itemType)
+        let isInventory = itemType != .bodySnapshot && itemType != .bodyUpdate
+        let message: StaticString = isInventory ? "post-sync unopened inventory sample" : "first sync unopened"
+        log.notice(message, .code(code), .metric(kind, UInt64(count)))
+        // Keep the existing event selectors; only detached metadata samples carry this marker.
+        Telemetry.shared.track(
+            .syncBootstrap, surface: .sync, action: "unopened_items",
+            objectType: isInventory ? "post_sync_inventory_sample" : nil, source: "vault_download",
+            result: .skipped, errorCode: code, dimension: (.itemType, kind.description),
+            metrics: TelemetryMetrics(itemCount: Double(count))
+        )
+    }
+
+    // Exhaustive mappings restrict logs and telemetry to fixed tokens.
+    // swiftlint:disable:next cyclomatic_complexity
     private static func reason(_ cause: UnopenedCause) -> ErrorCode {
         switch cause {
         case .unknownSigner: "unknown_signer"
@@ -101,6 +111,7 @@ final class CoreDiagnostics: DiagnosticsSink {
         }
     }
 
+    // swiftlint:disable:next cyclomatic_complexity
     private static func kind(_ type: DiagnosticItemType) -> MetricName {
         switch type {
         case .note: "note"

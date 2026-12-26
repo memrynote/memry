@@ -17,7 +17,7 @@ import { useVault } from '@/hooks/use-vault'
 import { useWeekStartsOn } from '@/hooks/use-calendar-preferences'
 import { orderedWeekdays, weekdayLabel } from '@/lib/journal-template-resolution'
 import { getI18n } from 'react-i18next'
-import { formatJournalFilename } from '@memry/storage-vault/journal-format'
+import { formatJournalFilename } from '@/lib/journal-format'
 import { toLocalDateString } from '@/components/calendar/date-utils'
 import { toast } from 'sonner'
 import { useT } from '@memry/i18n/renderer'
@@ -60,20 +60,31 @@ export function JournalSettings() {
   // a collapsed row.
   const [perDayOverride, setPerDayOverride] = useState<boolean | null>(null)
 
+  const savedFolder = config?.journalFolder
+  const savedFormat = config?.journalDateFormat
   const [journalFolder, setJournalFolder] = useState('')
   const [journalDateFormat, setJournalDateFormat] = useState('')
 
-  // Sync editable copies whenever the persisted vault config loads or changes.
   useEffect(() => {
-    if (!config) return
-    // oxlint-disable-next-line react/set-state-in-effect -- editable drafts resync from the persisted vault config, which loads asynchronously from main
-    setJournalFolder(config.journalFolder)
-    setJournalDateFormat(config.journalDateFormat)
-  }, [config])
+    if (savedFolder === undefined) return
+    // oxlint-disable-next-line react/set-state-in-effect -- only a saved folder change replaces this editable draft
+    setJournalFolder(savedFolder)
+  }, [savedFolder])
 
-  const handleJournalFolderBlur = useCallback(() => {
-    if (config && journalFolder !== config.journalFolder) {
-      void updateConfig({ journalFolder })
+  useEffect(() => {
+    if (savedFormat === undefined) return
+    // oxlint-disable-next-line react/set-state-in-effect -- keep the draft through unrelated config events until blur
+    setJournalDateFormat(savedFormat)
+  }, [savedFormat])
+
+  // A refused change (a folder the days cannot live in or move into) keeps the saved folder,
+  // so the field goes back to it, as the date format's does. Electron saves every folder.
+  const handleJournalFolderBlur = useCallback(async () => {
+    if (!config || journalFolder === config.journalFolder) return
+    const error = await updateConfig({ journalFolder })
+    if (error) {
+      toast.error(error)
+      setJournalFolder(config.journalFolder)
     }
   }, [config, journalFolder, updateConfig])
 
@@ -279,7 +290,7 @@ export function JournalSettings() {
           <Input
             value={journalFolder}
             onChange={(e) => setJournalFolder(e.target.value)}
-            onBlur={handleJournalFolderBlur}
+            onBlur={() => void handleJournalFolderBlur()}
             placeholder={t('journal.folder.placeholder')}
             className="h-7 w-40 font-mono text-xs/4"
           />

@@ -20,7 +20,7 @@ use crate::api::errors::StorageError;
 use crate::crypto::sodium;
 use crate::domain::notes::{insert_local, iso, next_clock, object, require_payload};
 use crate::storage::repositories::schema::Object;
-use crate::storage::repositories::{Change, sync_items};
+use crate::storage::repositories::{Change, instants, sync_items};
 use crate::sync::outbox::{self, Durable};
 
 use super::{ITEM_TYPE, InboxItem, attachments, queries, urls};
@@ -106,6 +106,8 @@ pub struct NewCapture {
     pub thumbnail_path: Option<String>,
     pub transcription_status: Option<String>,
     pub tags: Vec<String>,
+    /// The capture's `createdAt` as given; `None` is now.
+    pub created_at: Option<String>,
 }
 
 /// A capture, or the live one it duplicates.
@@ -170,7 +172,7 @@ fn insert_capture(
         "type": capture.item_type,
         "title": capture.title,
         "content": capture.content,
-        "createdAt": at,
+        "createdAt": capture.created_at.as_deref().unwrap_or(&at),
         "modifiedAt": at,
         "filedAt": null,
         "filedTo": null,
@@ -212,6 +214,31 @@ pub fn capture_text(
     device_id: &str,
     now_ms: i64,
 ) -> Result<Captured, StorageError> {
+    capture_text_tagged(
+        conn,
+        content,
+        title,
+        capture_source,
+        &[],
+        force,
+        device_id,
+        now_ms,
+    )
+}
+
+/// [`capture_text`] with desktop's `tags`, written in the capture's transaction
+/// (`insertItemWithTags`).
+#[allow(clippy::too_many_arguments)]
+pub fn capture_text_tagged(
+    conn: &Connection,
+    content: &str,
+    title: Option<&str>,
+    capture_source: Option<&str>,
+    tags: &[String],
+    force: bool,
+    device_id: &str,
+    now_ms: i64,
+) -> Result<Captured, StorageError> {
     if content.trim().is_empty() {
         return Err(StorageError::Invalid {
             what: "a text capture needs content".to_owned(),
@@ -232,6 +259,7 @@ pub fn capture_text(
             content: Some(content.to_owned()),
             capture_source: capture_source.map(str::to_owned),
             processing_status: "complete".to_owned(),
+            tags: tags.to_vec(),
             ..NewCapture::default()
         },
         device_id,
@@ -256,6 +284,21 @@ pub fn capture_link(
     conn: &Connection,
     url: &str,
     capture_source: Option<&str>,
+    force: bool,
+    device_id: &str,
+    now_ms: i64,
+) -> Result<Captured, StorageError> {
+    capture_link_tagged(conn, url, capture_source, &[], force, device_id, now_ms)
+}
+
+/// [`capture_link`] with `tags` written in the same transaction, as desktop's
+/// `insertItemWithTags` does.
+#[allow(clippy::too_many_arguments)]
+pub fn capture_link_tagged(
+    conn: &Connection,
+    url: &str,
+    capture_source: Option<&str>,
+    tags: &[String],
     force: bool,
     device_id: &str,
     now_ms: i64,
@@ -299,6 +342,7 @@ pub fn capture_link(
             source_url: Some(url.to_owned()),
             capture_source: capture_source.map(str::to_owned),
             processing_status: status.to_owned(),
+            tags: tags.to_vec(),
             ..NewCapture::default()
         },
         device_id,
@@ -306,6 +350,53 @@ pub fn capture_link(
     )?
     .acknowledge();
     Ok(Captured::Created(item))
+}
+
+/// A link an import brings in (`insertItemWithTags` of Raindrop's `saveBookmark`,
+/// `raindrop-importer.ts:42-56`).
+#[derive(Debug, Clone, Default)]
+pub struct ImportedLink {
+    pub title: String,
+    pub content: Option<String>,
+    pub source_url: String,
+    /// The source's ISO 8601 instant, stored as given; `None`, or one that does not parse, is
+    /// now.
+    pub created_at: Option<String>,
+    pub metadata: Value,
+    pub tags: Vec<String>,
+    pub capture_source: String,
+}
+
+/// An imported link with its tags, in one transaction with its outbox row: `complete`, since
+/// the import holds its title and text, and never checked against the live links' URLs, as
+/// `insertItemWithTags` checks none.
+pub fn import_link(
+    conn: &Connection,
+    link: &ImportedLink,
+    device_id: &str,
+    now_ms: i64,
+) -> Result<Durable<InboxItem>, StorageError> {
+    let created_at = link
+        .created_at
+        .as_deref()
+        .filter(|at| instants::to_epoch_ms(at).is_some());
+    capture(
+        conn,
+        &NewCapture {
+            item_type: "link".to_owned(),
+            title: link.title.clone(),
+            content: link.content.clone(),
+            metadata: Some(link.metadata.clone()),
+            source_url: Some(link.source_url.clone()),
+            capture_source: Some(link.capture_source.clone()),
+            processing_status: "complete".to_owned(),
+            tags: link.tags.clone(),
+            created_at: created_at.map(str::to_owned),
+            ..NewCapture::default()
+        },
+        device_id,
+        now_ms,
+    )
 }
 
 /// Checks a file against desktop's limits before the shell stores it.

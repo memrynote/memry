@@ -34,12 +34,24 @@ use crate::api::errors::StorageError;
 use crate::storage::nested_tx;
 use crate::storage::repositories::{Change, sync_items};
 use crate::sync::outbox::{self, Durable};
+use crate::sync::store;
 
+use super::folder_disk_seen;
 use super::journal::not_a_journal_day;
+use super::note_positions;
 use super::notes::link_rewrite::{self, LinkNames, Renamed};
 use super::notes::{self, failed, iso, object, stamp, tombstone_local};
 use super::recreate::write_over_tombstone;
 use serde_json::json;
+
+pub(crate) mod merge;
+mod outside;
+mod write;
+pub use outside::{
+    create_all_unless_deleted, create_all_unless_deleted_with_color, create_unless_deleted,
+    create_unless_deleted_with_color, delete_seen_unless_held, delete_unless_held,
+};
+pub use write::{create_with_color, set_icon_and_color};
 
 /// The `(type, _)` half of every key this module writes.
 pub const ITEM_TYPE: &str = "folder_config";
@@ -77,39 +89,16 @@ pub fn create(
     create_with_color(conn, path, icon, None, device_id, now_ms)
 }
 
-pub fn create_with_color(
-    conn: &Connection,
-    path: &str,
-    icon: Option<&str>,
-    icon_color: Option<&str>,
-    device_id: &str,
-    now_ms: i64,
-) -> Result<Durable<String>, StorageError> {
-    let path = valid_path(path)?.to_owned();
-    let color = if icon.is_some() {
-        notes::icon_color_value(icon_color)
-    } else {
-        serde_json::Value::Null
-    };
-    outbox::commit(
-        conn,
-        &outbox::Change::upsert(ITEM_TYPE, &path),
-        now_ms,
-        |tx| {
-            let at = iso(now_ms)?;
-            let payload = object(json!({
-                "icon": icon,
-                "iconColor": color,
-                "createdAt": at,
-                "modifiedAt": at,
-            }));
-            // A path deleted before is created over its tombstone (#2409).
-            write_over_tombstone(tx, ITEM_TYPE, &path, payload, device_id, now_ms)
-        },
-    )
-}
-
-/// Sets or clears a folder's icon. Clearing the icon also clears `iconColor`.
+/// Sets or clears a folder's icon.
+///
+/// A folder that holds notes exists on desktop with no `folder_config`, so a
+/// folder without a live row gets one created here, carrying the icon. A
+/// folder with a row is edited in place: only `icon` and `modifiedAt` change
+/// (plus `iconColor: null` when clearing the icon), so a key this build does
+/// not model survives (FR-033).
+///
+/// `None` writes an explicit **`null`**, never an absent key (§13.7.10, §13.4):
+/// an absent key reads as "this sender does not know", not "cleared".
 pub fn set_icon(
     conn: &Connection,
     path: &str,
@@ -117,96 +106,7 @@ pub fn set_icon(
     device_id: &str,
     now_ms: i64,
 ) -> Result<Durable<String>, StorageError> {
-    let path = valid_path(path)?;
-    if !folder_row_exists(conn, path)? {
-        return create(conn, path, icon, device_id, now_ms);
-    }
-    let mut changes = vec![
-        (
-            "icon",
-            match icon {
-                Some(icon) => Change::set(icon),
-                None => Change::Set(serde_json::Value::Null),
-            },
-        ),
-        ("modifiedAt", Change::set(iso(now_ms)?)),
-    ];
-    if icon.is_none() {
-        changes.push(("iconColor", Change::Set(serde_json::Value::Null)));
-    }
-    notes::edit(conn, ITEM_TYPE, path, changes, device_id, now_ms)
-}
-
-/// Sets or clears a folder's icon background color (`iconColor`, §13.4).
-pub fn set_icon_color(
-    conn: &Connection,
-    path: &str,
-    icon_color: Option<&str>,
-    device_id: &str,
-    now_ms: i64,
-) -> Result<Durable<String>, StorageError> {
-    let path = valid_path(path)?;
-    if !folder_row_exists(conn, path)? {
-        return create_with_color(conn, path, None, icon_color, device_id, now_ms);
-    }
-    notes::edit(
-        conn,
-        ITEM_TYPE,
-        path,
-        vec![
-            (
-                "iconColor",
-                Change::Set(notes::icon_color_value(icon_color)),
-            ),
-            ("modifiedAt", Change::set(iso(now_ms)?)),
-        ],
-        device_id,
-        now_ms,
-    )
-}
-
-/// Atomically sets or clears a folder's icon and background color.
-pub fn set_icon_and_color(
-    conn: &Connection,
-    path: &str,
-    icon: Option<&str>,
-    icon_color: Option<&str>,
-    device_id: &str,
-    now_ms: i64,
-) -> Result<Durable<String>, StorageError> {
-    let path = valid_path(path)?;
-    if !folder_row_exists(conn, path)? {
-        return create_with_color(conn, path, icon, icon_color, device_id, now_ms);
-    }
-    let changes = match icon {
-        Some(icon) => vec![
-            ("icon", Change::set(icon)),
-            (
-                "iconColor",
-                Change::Set(notes::icon_color_value(icon_color)),
-            ),
-            ("modifiedAt", Change::set(iso(now_ms)?)),
-        ],
-        None => vec![
-            ("icon", Change::Set(serde_json::Value::Null)),
-            ("iconColor", Change::Set(serde_json::Value::Null)),
-            ("modifiedAt", Change::set(iso(now_ms)?)),
-        ],
-    };
-    notes::edit(conn, ITEM_TYPE, path, changes, device_id, now_ms)
-}
-
-fn folder_row_exists(conn: &Connection, path: &str) -> Result<bool, StorageError> {
-    conn.query_row(
-        "SELECT 1 FROM folders WHERE path = ?1 AND deleted_at IS NULL",
-        [path],
-        |_| Ok(()),
-    )
-    .map(|()| true)
-    .or_else(|error| match error {
-        rusqlite::Error::QueryReturnedNoRows => Ok(false),
-        other => Err(failed(other)),
-    })
+    set_icon_and_color(conn, path, Some(icon), None, device_id, now_ms)
 }
 
 /// Renames a folder in place, keeping its parent.
@@ -273,12 +173,76 @@ pub fn delete(
             what: format!("no folder `{path}` to delete"),
         });
     }
-    for folder in &folders {
-        tombstone_local(&tx, ITEM_TYPE, folder, device_id, now_ms)?;
-        outbox::enqueue(&tx, &outbox::Change::delete(ITEM_TYPE, folder), now_ms)?;
-    }
+    tombstone_all(&tx, &folders, device_id, now_ms)?;
+    note_positions::drop_folder(&tx, path)?;
+    folder_disk_seen::unmark_tree(&tx, path)?;
     tx.commit().map_err(failed)?;
     Ok(Removal { folders })
+}
+
+/// Whether the folder at `path` was deleted, here or on another device: it has
+/// no live record and a `folder_config` tombstone (`isDeletedFolder` of
+/// Electron's `deleted-folder-prune.ts`). A folder made in a file manager has
+/// neither and is not deleted.
+pub fn deleted(conn: &Connection, path: &str) -> Result<bool, StorageError> {
+    let live: bool = conn
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM folders WHERE path = ?1 AND deleted_at IS NULL)",
+            [path],
+            |row| row.get(0),
+        )
+        .map_err(failed)?;
+    Ok(!live && store::tombstone_clock(conn, ITEM_TYPE, path)?.is_some())
+}
+
+/// Tombstones a folder's whole subtree, for a shell whose folders are
+/// directories (desktop): deleting the directory deletes everything in it, and
+/// the notes follow through their own deletes. The shell removes the files
+/// and deletes the notes; this removes the folder records and the manual order
+/// of the subtree, in one transaction.
+///
+/// Unlike [`delete`] it neither refuses a subtree that still holds notes nor
+/// fails on a folder that has no `folder_config` row: a folder made in a file
+/// manager has none, and deleting it must still work. A note left live under a
+/// deleted folder is the caller's to delete, and is not touched here.
+pub fn delete_tree(
+    conn: &Connection,
+    path: &str,
+    device_id: &str,
+    now_ms: i64,
+) -> Result<Removal, StorageError> {
+    let path = valid_path(path)?;
+    let tx = nested_tx::begin(conn).map_err(failed)?;
+    let removal = delete_tree_in(&tx, path, device_id, now_ms)?;
+    tx.commit().map_err(failed)?;
+    Ok(removal)
+}
+
+/// [`delete_tree`] in the caller's transaction, for a path [`valid_path`] accepted.
+pub(crate) fn delete_tree_in(
+    tx: &Connection,
+    path: &str,
+    device_id: &str,
+    now_ms: i64,
+) -> Result<Removal, StorageError> {
+    let folders = folders_within(tx, path)?;
+    tombstone_all(tx, &folders, device_id, now_ms)?;
+    note_positions::drop_folder(tx, path)?;
+    folder_disk_seen::unmark_tree(tx, path)?;
+    Ok(Removal { folders })
+}
+
+fn tombstone_all(
+    tx: &Connection,
+    folders: &[String],
+    device_id: &str,
+    now_ms: i64,
+) -> Result<(), StorageError> {
+    for folder in folders {
+        tombstone_local(tx, ITEM_TYPE, folder, device_id, now_ms)?;
+        outbox::enqueue(tx, &outbox::Change::delete(ITEM_TYPE, folder), now_ms)?;
+    }
+    Ok(())
 }
 
 /// The prefix rewrite both [`rename`] and [`move_to`] are.
@@ -340,6 +304,10 @@ fn relocate(
         moved.push(note_id);
     }
 
+    // The manual order follows the folder, in the same transaction, so a
+    // rename or a move never leaves a row at a path that no longer exists.
+    note_positions::carry_folder(&tx, from, to)?;
+    folder_disk_seen::rekey_tree(&tx, from, to)?;
     tx.commit().map_err(failed)?;
     // After the commit, as a note rename does: the links follow a folder that
     // really moved, and a link that fails to follow does not unmove it.
@@ -350,6 +318,28 @@ fn relocate(
         folders,
         notes: moved,
     })
+}
+
+/// The `folder_config` records at and under `from` re-keyed to `to`, and the
+/// subtree's manual order carried, in the caller's transaction: what a folder
+/// the desktop app moved on disk leaves to its records once its notes followed
+/// it (`notes::app_move::folder_moved_by_app`). `from` may be a folder no record
+/// can name (it then has none); `to` must be one.
+#[cfg(feature = "markdown")]
+pub(crate) fn rekey_subtree(
+    tx: &Connection,
+    from: &str,
+    to: &str,
+    device_id: &str,
+    now_ms: i64,
+) -> Result<(), StorageError> {
+    let to = valid_path(to)?;
+    for folder in folders_within(tx, from)? {
+        let target = rewritten(&folder, from, to);
+        move_config(tx, &folder, &target, device_id, now_ms)?;
+    }
+    note_positions::carry_folder(tx, from, to)?;
+    folder_disk_seen::rekey_tree(tx, from, to)
 }
 
 /// Re-keys one `folder_config`: the same payload under the new id, and a
@@ -454,7 +444,7 @@ pub(crate) fn within(path: &str, root: &str) -> bool {
 }
 
 /// `path` with the `from` prefix replaced by `to`.
-fn rewritten(path: &str, from: &str, to: &str) -> String {
+pub(crate) fn rewritten(path: &str, from: &str, to: &str) -> String {
     match path.strip_prefix(from) {
         Some(rest) => format!("{to}{rest}"),
         None => path.to_owned(),

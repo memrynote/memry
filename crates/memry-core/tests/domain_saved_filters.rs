@@ -13,8 +13,6 @@
 //! | a reorder rewrites only the filters that moved         | desktop `reorderSavedFilters` |
 //! | `expression` is replaced whole and survives other edits | §13.7.14                     |
 
-use std::sync::atomic::{AtomicU64, Ordering};
-
 use memry_core::domain::saved_filters::{self, NewSavedFilter};
 use memry_core::domain::task_filter::{CompletionFilter, SortDirection, SortField};
 use memry_core::protocol::types::{ArrivingItemType, Declaration};
@@ -27,15 +25,12 @@ use serde_json::{Value, json};
 const NOW: i64 = 1_760_000_000_000;
 const DEVICE: &str = "device-a";
 
-static SCRATCH: AtomicU64 = AtomicU64::new(0);
-
 fn open(label: &str) -> Db {
-    let unique = SCRATCH.fetch_add(1, Ordering::Relaxed);
-    let dir = std::env::temp_dir().join(format!(
-        "memry-saved-filters-{label}-{}-{unique}",
-        std::process::id()
-    ));
-    let _ = std::fs::remove_dir_all(&dir);
+    let dir = tempfile::Builder::new()
+        .prefix(&format!("memry-saved-filters-{label}-"))
+        .tempdir()
+        .expect("the scratch directory")
+        .keep();
     std::fs::create_dir_all(&dir).expect("the scratch directory");
     open_data(&dir.join("data.db")).expect("open data.db")
 }
@@ -190,7 +185,7 @@ fn a_dominating_local_clock_skips_a_stale_remote() {
             saved_filters::get(conn, "f1")?.expect("live").name,
             "Due this week"
         );
-        // §6.5.2 P3: the inbound path never enqueues.
+        // §6.5.2 P3: only a concurrent merge re-queues, and a skip is not one.
         assert!(outbox(conn).is_empty());
         Ok(())
     })

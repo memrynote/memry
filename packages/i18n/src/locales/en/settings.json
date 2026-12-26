@@ -96,9 +96,9 @@
       "languageRegion": "Language & region",
       "privacy": "Privacy",
       "startupWindows": "Startup & windows",
-      "notifications": "Notifications",
       "newNotes": "New notes",
-      "sticky": "Sticky"
+      "sticky": "Sticky",
+      "notifications": "Notifications"
     },
     "startup": {
       "launchAtLogin": {
@@ -199,6 +199,30 @@
         "error": "Failed to update minimize to tray"
       }
     },
+    "notifications": {
+      "enabled": {
+        "label": "Desktop notifications",
+        "description": "Show system banners when reminders and calendar alerts are due."
+      },
+      "repeat": {
+        "label": "Repeat notifications",
+        "description": "Re-notify until you dismiss, snooze, or handle the item.",
+        "options": {
+          "off": "Off",
+          "minutes": "Every {minutes} minutes",
+          "hour": "Every hour"
+        }
+      },
+      "test": {
+        "label": "Test notification",
+        "description": "Send a sample reminder banner to check system permissions.",
+        "button": "Send test",
+        "sent": "Test notification sent",
+        "sentHint": "If you didn't see it, check your system notification settings.",
+        "unsupported": "Desktop notifications are not supported on this system."
+      },
+      "error": "Failed to update notification settings"
+    },
     "fileCreation": {
       "createInSelectedFolder": {
         "label": "Create inside the selected folder"
@@ -253,34 +277,6 @@
         "left": "Left edge",
         "right": "Right edge"
       }
-    },
-    "notifications": {
-      "enabled": {
-        "label": "Reminder notifications",
-        "description": "Show desktop notifications when reminders and calendar alerts are due."
-      },
-      "repeat": {
-        "label": "Repeat missed reminders",
-        "description": "Keep notifying until you dismiss or snooze the reminder.",
-        "options": {
-          "off": "Off",
-          "5": "Every 5 minutes",
-          "10": "Every 10 minutes",
-          "15": "Every 15 minutes",
-          "30": "Every 30 minutes",
-          "60": "Every 1 hour"
-        }
-      },
-      "test": {
-        "label": "Test notification",
-        "description": "Send a test notification to verify system delivery.",
-        "button": "Send test",
-        "sent": "Test notification sent.",
-        "sentHint": "If nothing appears, allow notifications for MemryNote in your system settings.",
-        "unsupported": "This device can't show desktop notifications."
-      },
-      "error": "Failed to update notification settings",
-      "loadError": "Failed to load notification settings"
     }
   },
   "appearance": {
@@ -728,28 +724,15 @@
       "description": "Show every note on the calendar as an all-day item on the day it was created",
       "error": "Failed to update show notes on calendar"
     },
-    "notifications": {
-      "group": "Notifications",
-      "defaultReminder": {
-        "label": "Default event reminder",
-        "description": "Applied automatically to new calendar events.",
-        "error": "Failed to update default event reminder",
-        "options": {
-          "none": "None",
-          "0": "At time of event",
-          "5": "5 minutes before",
-          "10": "10 minutes before",
-          "15": "15 minutes before",
-          "30": "30 minutes before",
-          "60": "1 hour before",
-          "1440": "1 day before"
-        }
-      },
-      "notifyExternalEvents": {
-        "label": "External calendar reminders",
-        "description": "Notify for events synced from Google Calendar, CalDAV, and Apple Calendar.",
-        "error": "Failed to update external calendar reminders"
-      }
+    "defaultEventReminder": {
+      "label": "Default event reminder",
+      "description": "Pre-filled alert for new calendar events.",
+      "error": "Failed to update default event reminder"
+    },
+    "notifyExternalEvents": {
+      "label": "External calendar alerts",
+      "description": "Show Memry notifications for events synced from external calendars.",
+      "error": "Failed to update external calendar alerts"
     },
     "options": {
       "openJournal": "Open Journal",
@@ -978,6 +961,7 @@
     "v2": {
       "groups": {
         "layout": "Layout",
+        "notifications": "Notifications",
         "connected": "Connected calendars"
       },
       "addCalendar": "Add calendar",
@@ -1019,6 +1003,8 @@
         "offline": "Offline",
         "connecting": "Connecting...",
         "localOnly": "Local only",
+        "setupRequired": "Setup required",
+        "unlockRequired": "Unlock required",
         "pushed": "{count, plural, one {# pushed} other {# pushed}}",
         "pulled": "{count, plural, one {# pulled} other {# pulled}}",
         "pushedPulled": "{parts}",
@@ -1279,15 +1265,59 @@
       "vaultPickerConfirm": "Pull selected"
     }
   },
+  "encryptionSetup": {
+    "intro": {
+      "titleWithPlan": "Your {plan} is active",
+      "titleDefault": "Set up your recovery key",
+      "description": "Create a 24-word recovery key to encrypt your notes end-to-end. Memry never sees your key and cannot reset it.",
+      "detail": "Keep it somewhere safe. You'll use it to unlock your vault on a new device if you ever lose access to this one.",
+      "create": "Create recovery key",
+      "creating": "Preparing recovery key…",
+      "notNow": "Not now",
+      "beginFailed": "Couldn't prepare your recovery key. Try again."
+    },
+    "confirm": {
+      "saving": "Finishing setup…",
+      "failed": "Couldn't finish recovery key setup. Your words haven't changed — try again.",
+      "retry": "Try again"
+    },
+    "done": {
+      "title": "Encrypted sync is ready",
+      "description": "Your notes now sync end-to-end encrypted across your devices.",
+      "done": "Done",
+      "linkAnotherDevice": "Link another device (QR)"
+    },
+    "unlock": {
+      "title": "Unlock encrypted sync",
+      "description": "This account already has a recovery key. Unlock sync on this device by linking another device or entering your 24-word recovery phrase.",
+      "conflictNotice": "Another device already created the recovery key for this account. Unlock this device with your existing key or link via QR.",
+      "notNow": "Not now",
+      "qrOption": "Link via QR code",
+      "qrOptionDescription": "Transfer keys from a device that is already unlocked",
+      "recoveryOption": "Enter recovery phrase",
+      "recoveryOptionDescription": "Enter your 24-word recovery phrase",
+      "failed": "Couldn't unlock encrypted sync. Check your recovery phrase and try again."
+    },
+    "card": {
+      "setupTitle": "Finish setting up encrypted sync",
+      "setupDescription": "Your plan is active, but sync is paused until you create your 24-word recovery key.",
+      "setupAction": "Set up recovery key",
+      "unlockTitle": "Unlock encrypted sync on this device",
+      "unlockDescription": "This account already has a recovery key. Link another device or enter your 24-word phrase to start syncing here.",
+      "unlockAction": "Unlock sync"
+    },
+    "popover": {
+      "setupDescription": "Your plan is active. Create your 24-word recovery key to start end-to-end encrypted sync.",
+      "setupAction": "Set up recovery key",
+      "unlockDescription": "This account already has a recovery key. Unlock this device to start syncing.",
+      "unlockAction": "Unlock sync"
+    }
+  },
   "devices": {
     "loading": "Loading devices...",
     "loadingAria": "Loading devices",
     "none": "No devices linked yet",
     "linkNew": "Link new device",
-    "linkNeedsPlan": {
-      "title": "Linking needs a sync plan",
-      "description": "A linked device only sees your notes when sync is on. Without a plan, sign in there with your recovery phrase and it keeps its own vault."
-    },
     "thisDevice": "This device",
     "lastSeen": "Last seen {time} ago",
     "notSyncedYet": "Signed in {time} ago, not synced yet",
@@ -1370,11 +1400,8 @@
       "failed": "Last run failed ·",
       "retry": "Retry",
       "retryError": "Could not retry summarizing",
-      "agentLabel": "Agent that writes summaries",
-      "agentAuto": "Auto",
-      "agentError": "Failed to change the summary agent",
       "noAgent": "No agent found ·",
-      "openAgents": "Open Agents"
+      "openProviders": "Open Providers"
     },
     "imageSearch": {
       "label": "Search images by content",
@@ -1383,6 +1410,8 @@
       "disabled": "Image search disabled"
     },
     "unknownError": "Unknown error",
+    "showApiKey": "Show API key",
+    "hideApiKey": "Hide API key",
     "voice": {
       "providerDescription": "Speech-to-text provider for voice memos",
       "memoNameModeDescription": "How voice memos are named after transcription",
@@ -1406,6 +1435,7 @@
         "notDownloaded": "Not downloaded"
       },
       "cacheHint": "Not bundled with the app · Downloaded from Settings · Cached on this device",
+      "redownloadNotice": "This version uses a new voice engine, so Whisper Small needs to be downloaded again (about 490 MB).",
       "preparing": "Preparing Whisper Small...",
       "download": "Download Whisper Small",
       "apiKey": "OpenAI API Key",
@@ -1453,7 +1483,7 @@
       "modelDescription": "Language model for rewrite and summarize",
       "selectModel": "Select a model",
       "apiKey": "API Key",
-      "apiKeyDescription": "Stored locally, sent only to the provider",
+      "apiKeyKeychainDescription": "Stored in your OS keychain, sent only to the provider",
       "apiKeyPlaceholder": "Enter {provider} API key",
       "ollamaUrl": "Ollama URL",
       "ollamaUrlDescription": "Local server address",
@@ -1463,17 +1493,20 @@
       "customApiKeyPlaceholder": "API key (optional)",
       "customModelPlaceholder": "Model ID",
       "connection": "Connection",
-      "activePort": "Active on port {port}",
       "notConnected": "Not connected",
       "test": "Test",
       "connected": "Connected! Server running on port {port}",
+      "connectedProvider": "Connected to {provider}",
       "connectFailed": "Failed to connect",
       "testFailed": "Connection test failed",
-      "updateFailed": "Failed to update setting"
+      "updateFailed": "Failed to update setting",
+      "useLocalModel": "Use local model",
+      "useLocalModelApplied": "Inline editing now uses your local model server",
+      "useLocalModelApiKeyHint": "Local endpoint copied — add its API key here if the server requires one"
     },
     "tabs": {
-      "models": "Models",
-      "agents": "Agents",
+      "providers": "Providers",
+      "onDevice": "On-device",
       "connect": "Connect"
     },
     "v2": {
@@ -2072,8 +2105,10 @@
     "dialogs": {
       "deleteTitle": "Delete tag",
       "deleteDescription": "Remove \"{name}\" from {count, plural, one {# item} other {# items}}? This cannot be undone.",
+      "deleteTasks": "Tasks tagged #{tag} lose it too.",
       "mergeTitle": "Merge tag",
-      "mergeDescription": "All items tagged with \"{source}\" will be re-tagged with the target tag. The source tag will be deleted.",
+      "mergeRetags": "Notes, days and tasks tagged \"{source}\" get the target tag instead.",
+      "mergeBodyTagsStay": "#{source} written in note text stays, so those notes keep it.",
       "targetPlaceholder": "Select target tag...",
       "colorTitle": "Change color for \"{name}\""
     },
@@ -2083,6 +2118,15 @@
       "renaming": "Renaming #{oldName}: {done} / {total} notes",
       "renamedBodySkipped": "\"{newName}\" can't be typed as an inline tag, so #{oldName} in note text stays as written",
       "renamedSomeFailed": "Couldn't update {count, plural, one {# note} other {# notes}}. Open {count, plural, one {it} other {them}} and add the tag again",
+      "mergedSomeKept": "Couldn't update {count, plural, one {# note} other {# notes}}. Merge #{tag} again to finish.",
+      "deletedSomeKept": "Couldn't update {count, plural, one {# note} other {# notes}}. Delete #{tag} again to finish.",
+      "mergedSomeStuck": "Couldn't update {count, plural, one {# note} other {# notes}}. Fix the notes below, then merge #{tag} again.",
+      "deletedSomeStuck": "Couldn't update {count, plural, one {# note} other {# notes}}. Fix the notes below, then delete #{tag} again.",
+      "renameUnfinished": "Renaming #{oldName} to #{newName} didn't finish for {count, plural, one {# note} other {# notes}}. Rename #{oldName} to #{newName} again to finish it.",
+      "renameUnfinishedMore": "{names} and {count, plural, one {# more} other {# more}}",
+      "stopRename": "Stop this rename",
+      "renameStopped": "Stopped renaming #{oldName} to #{newName}. Notes it couldn't update keep #{oldName}.",
+      "stopRenameFailed": "Couldn't stop the rename",
       "deleteFailed": "Failed to delete tag",
       "deleted": "Deleted \"{name}\" from {count, plural, one {# item} other {# items}}",
       "mergeFailed": "Failed to merge tags",
@@ -2281,6 +2325,10 @@
         "prevVault": {
           "label": "Previous Vault",
           "description": "Move to the previous vault in the sidebar"
+        },
+        "todayJournal": {
+          "label": "Today's Journal",
+          "description": "Open the journal on today's entry"
         }
       },
       "tabs": {
@@ -2474,8 +2522,11 @@
         "vault-binding": "This device's keys are restored, but this vault isn't set to sync with your account yet. Choose how to sync it from the sync menu.",
         "vault-foreign": "This device's keys are restored, but this vault belongs to another account. It stays local on this device.",
         "entitlement": "This device's keys are restored, but sync needs an active Sync plan.",
-        "unavailable": "This device's keys are restored, but sync couldn't start. It will retry; restart Memry if it doesn't."
-      }
+        "encryption-setup-required": "This device's keys are restored, but encrypted sync needs a recovery key before it can start.",
+        "unavailable": "This device's keys are restored, but sync couldn't start. It will retry; restart Memry if it doesn't.",
+        "unavailable-restart": "This device's keys are restored, but sync couldn't start. Restart Memry; if sync still doesn't start, sign out and sign in again."
+      },
+      "statusLabel": "Sync status: {status}"
     },
     "pagesSettingsAiInlineSection": {
       "httpLocalhost11434V1": "http://localhost:11434/v1"
@@ -2486,7 +2537,6 @@
       "failedToUpdateTagColor": "Failed to update tag color",
       "failedToSendVerificationCode": "Failed to send verification code",
       "invalidVerificationCode": "Invalid verification code",
-      "accountSetupFailed": "Account setup failed",
       "failedToResendCode": "Failed to resend code",
       "failedToSetUpDevice": "Failed to set up device",
       "failedToConfirmRecoveryPhrase": "Failed to confirm recovery phrase",
@@ -2557,6 +2607,12 @@
     "header": {
       "title": "Agent Permissions",
       "subtitle": "Choose default access, confirmations, and local providers for Agent Chat."
+    },
+    "defaultAgent": {
+      "label": "Default agent",
+      "description": "Used for new Agent chats and summarizing long notes.",
+      "auto": "Auto",
+      "saveError": "Failed to update the default agent"
     },
     "cliAgents": {
       "claude": {
@@ -2658,7 +2714,8 @@
         "group": "Permissions",
         "hint": "Applies to every agent chat",
         "access": "Access",
-        "changes": "Changes"
+        "changes": "Changes",
+        "saveFailed": "The change was not saved. The setting shown is the one in effect."
       },
       "runtimes": {
         "group": "Agent runtimes",
@@ -2669,7 +2726,8 @@
         "hint": "OpenAI-compatible server on this machine",
         "notChecked": "Not checked",
         "optional": "Optional",
-        "fetchModels": "Fetch models"
+        "fetchModels": "Fetch models",
+        "saveFailed": "Could not save local model settings"
       },
       "alwaysAllowed": {
         "group": "Always allowed tools"

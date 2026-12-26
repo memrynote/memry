@@ -19,6 +19,7 @@
 use serde::Serialize;
 use serde_json::Value as Json;
 
+use super::provider_auth::ProviderAuthBlock;
 use super::{LinkingError, MasterKeyBlock};
 use crate::api::errors::ApiError;
 use crate::protocol::auth::DevicePlatform;
@@ -49,10 +50,11 @@ pub const LINKING_INVALID_TRANSITION: &str = "LINKING_INVALID_TRANSITION";
 /// `400 VALIDATION_ERROR` before any crypto is looked at. The core sent six
 /// until this was found on a physical phone.
 ///
-/// Neither field is stored: the server forwards them to the approving device
-/// as the `linking_request` notification's `newDeviceName` and
-/// `newDevicePlatform` (`apps/sync-server/src/routes/linking.ts:155-160`), so
-/// they are the label a human reads before approving — nothing routes on them.
+/// The server stores both on `linking_sessions` (`GET /auth/linking/session/:id`)
+/// and forwards them to the approving device in the `linking_request`
+/// notification (`apps/sync-server/src/routes/linking.ts`), so they are the
+/// label a human reads before approving — whether the approver learns of the
+/// scan over its sync socket or by polling. Nothing routes on them.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ScanRequest {
@@ -98,6 +100,9 @@ pub struct ApprovedLink {
     /// with an empty vault list. Present and failing is a **hard** failure, and
     /// that decision belongs to the caller, not to this reader.
     pub vault_transfer: Option<EncryptedBlock>,
+    /// §3.10's soft-fail block, the Electron desktop's Google refresh tokens. Absent unless all
+    /// four of its fields are present.
+    pub provider_auth: Option<ProviderAuthBlock>,
 }
 
 /// The answer to one `complete`.
@@ -190,6 +195,14 @@ fn read_approved(body: &Json) -> Result<ApprovedLink, LinkingError> {
             "encryptedVaultTransferNonce",
             "vaultTransferConfirm",
         ),
+        provider_auth: read_block(
+            body,
+            "encryptedProviderAuth",
+            "encryptedProviderAuthNonce",
+            "providerAuthConfirm",
+        )
+        .zip(body.get("providerAuthVersion").and_then(Json::as_u64))
+        .map(|(sealed, version)| ProviderAuthBlock { sealed, version }),
     })
 }
 
@@ -241,11 +254,10 @@ mod tests {
     }
 
     /// Spec 007 CL072: a desktop initiator also sends its Google refresh
-    /// tokens (`encryptedProviderAuth`). They are bound to the desktop's OAuth
-    /// client, so the phone leaves the block unread and signs in itself; the
-    /// link still completes.
+    /// tokens (`encryptedProviderAuth`). The block is read, and only a desktop
+    /// opens it (`DeviceLink::accept_provider_auth`); the link completes either way.
     #[test]
-    fn a_provider_auth_block_from_desktop_is_left_unread() {
+    fn a_provider_auth_block_from_desktop_is_read_whole() {
         let link = read_approved(&json!({
             "success": true,
             "encryptedMasterKey": "Y3Q=",
@@ -258,6 +270,42 @@ mod tests {
         }))
         .expect("approved");
         assert_eq!(link.master_key.encrypted_master_key_b64, "Y3Q=");
+        assert_eq!(
+            link.provider_auth,
+            Some(ProviderAuthBlock {
+                sealed: EncryptedBlock {
+                    ciphertext_b64: "cGE=".into(),
+                    nonce_b64: "bm9uY2U=".into(),
+                    confirm_b64: "dGFn".into(),
+                },
+                version: 1,
+            })
+        );
+    }
+
+    /// §3.10: all four fields or none, the version included.
+    #[test]
+    fn a_provider_auth_block_missing_a_field_reads_as_absent() {
+        let whole = json!({
+            "encryptedMasterKey": "Y3Q=",
+            "encryptedKeyNonce": "bm9uY2U=",
+            "keyConfirm": "dGFn",
+            "encryptedProviderAuth": "cGE=",
+            "encryptedProviderAuthNonce": "bm9uY2U=",
+            "providerAuthConfirm": "dGFn",
+            "providerAuthVersion": 1,
+        });
+        for missing in [
+            "encryptedProviderAuth",
+            "encryptedProviderAuthNonce",
+            "providerAuthConfirm",
+            "providerAuthVersion",
+        ] {
+            let mut body = whole.clone();
+            body.as_object_mut().expect("object").remove(missing);
+            let link = read_approved(&body).expect("approved");
+            assert_eq!(link.provider_auth, None, "without {missing}");
+        }
     }
 
     #[test]

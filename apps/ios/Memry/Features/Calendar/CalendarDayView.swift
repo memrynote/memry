@@ -201,13 +201,8 @@ struct CalendarWeekSpanRow: View {
                     ForEach(bars) { bar in
                         CalendarChip(item: bar.item, now: now)
                             .frame(width: column * CGFloat(bar.endColumn - bar.startColumn + 1) - 2, height: 22)
-                            .pointerHover(.card(radius: Tokens.Calendar.chipRadius))
                             .offset(x: column * CGFloat(bar.startColumn) + 1, y: CGFloat(bar.row) * 25)
-                            .onTapGesture { actions.open(bar.item) }
-                            .accessibilityElement(children: .ignore)
-                            .accessibilityLabel(CalendarItemStyle.accessibilityLabel(bar.item))
-                            .accessibilityAddTraits(.isButton)
-                            .accessibilityAction { actions.open(bar.item) }
+                            .calendarChipOpen(bar.item, action: actions.open)
                     }
                 }
                 .frame(height: CGFloat(rows) * 25)

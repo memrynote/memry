@@ -147,6 +147,12 @@ final class VaultSearchViewModel {
     private let index: VaultSearchIndex?
     /// The trimmed query on screen, run again after each reindex.
     private var query = ""
+    /// The last reindex the query on screen has seen. Set when the model is
+    /// made and when a query starts, not when following starts: the sheet loads
+    /// its recents first, and a reindex finishing in between must still re-run
+    /// the query (#5484), while one that finished before the query started must
+    /// not cancel it (#5423).
+    private var followed: Int
 
     init(
         search: any VaultSearching,
@@ -156,6 +162,7 @@ final class VaultSearchViewModel {
     ) {
         self.search = search
         self.index = index
+        self.followed = index?.completed ?? 0
         self.debounce = debounce
         self.source = source
     }
@@ -183,9 +190,8 @@ final class VaultSearchViewModel {
     func followIndex() async {
         guard let index else { return }
         defer { running?.cancel() }
-        var seen = index.completed
-        for await completed in Observations({ index.completed }) where completed != seen {
-            seen = completed
+        for await completed in Observations({ index.completed }) where completed != followed {
+            followed = completed
             rerun()
         }
     }
@@ -205,6 +211,7 @@ final class VaultSearchViewModel {
         guard !query.isEmpty else { return }
         running?.cancel()
         phase = .searching
+        followed = index?.completed ?? followed
         running = start(query, after: .zero, source: source)
     }
 
@@ -225,6 +232,7 @@ final class VaultSearchViewModel {
             Telemetry.shared.track(.searchOpened, surface: .search, action: "opened")
         }
         phase = .searching
+        followed = index?.completed ?? followed
         running = start(trimmed, after: debounce, source: source)
     }
 

@@ -6,6 +6,7 @@ use crate::api::errors::StorageError;
 use crate::api::inbox::Inbox;
 use crate::api::inbox_records::InboxItemRecord;
 use crate::api::inbox_write::metadata_object;
+use crate::domain::inbox::enrich::{self, StalledTranscriptions, VoiceMemoName};
 use crate::domain::inbox::write;
 
 #[uniffi::export]
@@ -57,6 +58,88 @@ impl Inbox {
     ) -> Result<InboxItemRecord, StorageError> {
         self.item(move |conn, device, now| {
             write::set_transcription(conn, &id, transcription.as_deref(), &status, device, now)
+        })
+    }
+}
+
+impl Inbox {
+    /// [`Inbox::complete_link`] with the hero image the desktop metadata job
+    /// stored under `attachments/inbox/<id>/` as the thumbnail, in one write.
+    /// Rust only: iOS stores its hero before the capture exists.
+    pub fn complete_link_with_thumbnail(
+        &self,
+        id: String,
+        title: Option<String>,
+        description: Option<String>,
+        metadata_json: String,
+        thumbnail_path: Option<String>,
+    ) -> Result<InboxItemRecord, StorageError> {
+        let patch = metadata_object(Some(&metadata_json))?;
+        self.item(move |conn, device, now| {
+            let preview = write::LinkPreview {
+                title: title.as_deref(),
+                description: description.as_deref(),
+                patch: &patch,
+                thumbnail_path: thumbnail_path.as_deref(),
+            };
+            write::complete_link_preview(conn, &id, &preview, device, now)
+        })
+    }
+
+    /// The desktop metadata job's last failure for `url` (`write::fail_link`).
+    pub fn fail_link(
+        &self,
+        id: String,
+        url: String,
+        error: String,
+    ) -> Result<InboxItemRecord, StorageError> {
+        self.item(move |conn, device, now| write::fail_link(conn, &id, &url, &error, device, now))
+    }
+}
+
+/// Desktop's transcription writes (`apps/desktop/src/main/inbox/transcription.ts`), which keep
+/// the failure reason in `processingError` and name the memo as `memoNameMode` says. Not exported:
+/// iOS writes through [`Inbox::set_transcription`].
+impl Inbox {
+    /// `processing` when a run starts, `pending` when a retry resets the item.
+    pub fn start_transcription(
+        &self,
+        id: String,
+        status: String,
+    ) -> Result<InboxItemRecord, StorageError> {
+        self.item(move |conn, device, now| {
+            write::start_transcription(conn, &id, &status, device, now)
+        })
+    }
+
+    pub fn fail_transcription(
+        &self,
+        id: String,
+        error: String,
+    ) -> Result<InboxItemRecord, StorageError> {
+        self.item(move |conn, device, now| {
+            write::fail_transcription(conn, &id, &error, device, now)
+        })
+    }
+
+    /// At vault open: [`enrich::fail_stalled_transcriptions`], decided inside one write.
+    pub fn fail_stalled_transcriptions(
+        &self,
+        error: String,
+    ) -> Result<StalledTranscriptions, StorageError> {
+        self.write(move |conn, device, now| {
+            enrich::fail_stalled_transcriptions(conn, &error, device, now)
+        })
+    }
+
+    pub fn complete_transcription(
+        &self,
+        id: String,
+        transcription: String,
+        name: VoiceMemoName,
+    ) -> Result<InboxItemRecord, StorageError> {
+        self.item(move |conn, device, now| {
+            write::complete_transcription(conn, &id, &transcription, &name, device, now)
         })
     }
 }

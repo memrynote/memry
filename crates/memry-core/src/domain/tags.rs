@@ -36,10 +36,14 @@
 //! which wins. The record payload is where §13.7.1 puts `tags`, so that is the
 //! only copy this core writes.
 
+use std::cell::Cell;
+use std::collections::HashSet;
+
 use rusqlite::Connection;
 use serde_json::Value;
 
 use crate::api::errors::StorageError;
+use crate::domain::tag_body_rename::renamed_tag;
 use crate::storage::nested_tx;
 use crate::storage::repositories::instants;
 use crate::storage::repositories::schema::Object;
@@ -59,6 +63,7 @@ pub const TAGGABLE_TYPES: [&str; 2] = ["note", "journal"];
 /// module comment. `fold(fold(s)) == fold(s)` and
 /// `fold(&s.to_lowercase()) == fold(s)`.
 pub fn fold(tag: &str) -> String {
+    FOLDS.with(|folds| folds.set(folds.get() + 1));
     let mut out = String::with_capacity(tag.len());
     let mut after_i = false;
     for c in tag.chars() {
@@ -74,6 +79,17 @@ pub fn fold(tag: &str) -> String {
         after_i = c == '\u{0130}' || (folded.next() == Some('i') && folded.next().is_none());
     }
     out
+}
+
+thread_local! {
+    static FOLDS: Cell<usize> = const { Cell::new(0) };
+}
+
+/// The folds this thread has run, for the complexity tests: a pairwise compare of a list's
+/// tags folds quadratically many times.
+#[doc(hidden)]
+pub fn folds() -> usize {
+    FOLDS.with(Cell::get)
 }
 
 /// A tag's key: the trimmed spelling, folded. `tag_definition` ids and schema
@@ -97,13 +113,10 @@ pub fn dedupe<I>(tags: I) -> Vec<String>
 where
     I: IntoIterator<Item = String>,
 {
-    let mut kept: Vec<String> = Vec::new();
-    for tag in tags {
-        if !kept.iter().any(|existing| same_tag(existing, &tag)) {
-            kept.push(tag);
-        }
-    }
-    kept
+    let mut seen = HashSet::new();
+    tags.into_iter()
+        .filter(|tag| seen.insert(fold(tag)))
+        .collect()
 }
 
 /// The tags on an item, exactly as the payload spells them.
@@ -196,6 +209,111 @@ pub fn set(
     )
 }
 
+/// Renames `old` and every `old/…` child in the `tags` and `pinnedTags` of the live note or
+/// journal day `item_id` (a tag rename, one item at a time on desktop, whose files hold the
+/// tags too), a name that lands on one the list holds collapsing into the first spelling: one
+/// transaction and one outbox row, or nothing written when neither list changes or the item
+/// is not live. `pinnedTags` is written only when the key is there (see [`remove`]). Returns
+/// whether it wrote.
+pub fn rename(
+    conn: &Connection,
+    item_id: &str,
+    old: &str,
+    new: &str,
+    device_id: &str,
+    now_ms: i64,
+) -> Result<bool, StorageError> {
+    rename_with(
+        conn,
+        item_id,
+        |tags, pins| renamed_lists(tags, pins, old, new),
+        device_id,
+        now_ms,
+    )
+}
+
+/// [`rename`] with the lists `next` makes of the item's `tags` and `pinnedTags`.
+pub fn rename_with(
+    conn: &Connection,
+    item_id: &str,
+    next: impl FnOnce(&[String], Option<&[String]>) -> (Vec<String>, Option<Vec<String>>),
+    device_id: &str,
+    now_ms: i64,
+) -> Result<bool, StorageError> {
+    let item_type = match live_type(conn, item_id) {
+        Ok(item_type) => item_type,
+        Err(StorageError::NotFound { .. }) => return Ok(false),
+        Err(error) => return Err(error),
+    };
+    let payload = require(conn, item_type, item_id)?;
+    let object = payload.object();
+    let tags = read_tags(object, "tags", item_type, item_id)?;
+    let pins = match object.contains_key("pinnedTags") {
+        true => Some(read_tags(object, "pinnedTags", item_type, item_id)?),
+        false => None,
+    };
+    let (next, next_pins) = next(&tags, pins.as_deref());
+    let pinned = next_pins.filter(|next_pins| Some(next_pins) != pins.as_ref());
+    if next == tags && pinned.is_none() {
+        return Ok(false);
+    }
+    write(
+        conn, item_type, item_id, &payload, next, pinned, device_id, now_ms,
+    )?;
+    Ok(true)
+}
+
+/// The lists [`rename`] makes of `tags` and `pins`: each pin in the spelling the renamed list
+/// holds it in, which the projection matches a pin by.
+pub fn renamed_lists(
+    tags: &[String],
+    pins: Option<&[String]>,
+    old: &str,
+    new: &str,
+) -> (Vec<String>, Option<Vec<String>>) {
+    let next = renamed_list(tags, old, new);
+    let pins = pins.map(|pins| spelled_in(renamed_list(pins, old, new), &next));
+    (next, pins)
+}
+
+/// `pins` each in the spelling `tags` holds it in, deduped.
+pub fn spelled_in(pins: Vec<String>, tags: &[String]) -> Vec<String> {
+    dedupe(pins.into_iter().map(|pin| {
+        let kept = tags.iter().find(|tag| same_tag(tag, &pin));
+        kept.cloned().unwrap_or(pin)
+    }))
+}
+
+/// The live note or journal day's `tags` and `pinnedTags` (`None` without the key), `None`
+/// when it is not live.
+#[allow(clippy::type_complexity)]
+pub fn lists(
+    conn: &Connection,
+    item_id: &str,
+) -> Result<Option<(Vec<String>, Option<Vec<String>>)>, StorageError> {
+    let item_type = match live_type(conn, item_id) {
+        Ok(item_type) => item_type,
+        Err(StorageError::NotFound { .. }) => return Ok(None),
+        Err(error) => return Err(error),
+    };
+    let payload = require(conn, item_type, item_id)?;
+    let object = payload.object();
+    let tags = read_tags(object, "tags", item_type, item_id)?;
+    let pins = match object.contains_key("pinnedTags") {
+        true => Some(read_tags(object, "pinnedTags", item_type, item_id)?),
+        false => None,
+    };
+    Ok(Some((tags, pins)))
+}
+
+/// `tags` with `old` and its children renamed to `new`, deduped first spelling first.
+pub fn renamed_list(tags: &[String], old: &str, new: &str) -> Vec<String> {
+    dedupe(
+        tags.iter()
+            .map(|tag| renamed_tag(tag, old, new).unwrap_or_else(|| tag.clone())),
+    )
+}
+
 /// Keyed payload changes for [`sync_items::apply_local_edit_in`].
 pub type PayloadChanges = Vec<(&'static str, Change)>;
 
@@ -241,6 +359,83 @@ fn unpin(
     Ok((kept != pinned).then_some(kept))
 }
 
+/// Pins `tag` on the live note or journal day `item_id` (`tags:pin-note-to-tag`), or unpins it
+/// (`tags:unpin-note-from-tag`). A pin adds the record's spelling of the tag to `pinnedTags`;
+/// an unpin drops every spelling of it. Returns whether anything was written: a pin already
+/// there in the record's spelling, or an unpin of a tag not pinned, writes nothing, as [`add`]
+/// does.
+///
+/// Only a tag in the record's `tags` can be pinned, and anything else is refused rather than
+/// written unseen: the projection keeps a pin on the tag's `note_tags` row, which a tag carried
+/// only by the body, or by a file header the record never took (an adopted file, #3825), does
+/// not have. `modifiedAt` is kept, as Electron's pin leaves the note's file alone.
+pub fn set_pinned(
+    conn: &Connection,
+    item_id: &str,
+    tag: &str,
+    pinned: bool,
+    device_id: &str,
+    now_ms: i64,
+) -> Result<bool, StorageError> {
+    let item_type = live_type(conn, item_id)?;
+    let payload = require(conn, item_type, item_id)?;
+    let object = payload.object();
+    let mut pins = read_tags(object, "pinnedTags", item_type, item_id)?;
+    let before = pins.len();
+    if pinned {
+        let tags = read_tags(object, "tags", item_type, item_id)?;
+        let Some(spelling) = tags.into_iter().find(|kept| same_tag(kept, tag)) else {
+            return Err(StorageError::Invalid {
+                what: format!("{item_type}/{item_id}: its record does not carry the tag to pin"),
+            });
+        };
+        // The projection matches the exact spelling, so a pin in another case reads unpinned
+        // and is rewritten rather than taken as already pinned.
+        if pins.contains(&spelling) {
+            return Ok(false);
+        }
+        pins.retain(|pin| !same_tag(pin, tag));
+        pins.push(spelling);
+    } else {
+        pins.retain(|pin| !same_tag(pin, tag));
+        if pins.len() == before {
+            return Ok(false);
+        }
+    }
+    let ticked = clock::increment(&document_clock(object, item_type, item_id)?, device_id);
+    let changes = vec![
+        ("pinnedTags", Change::set(pins)),
+        ("clock", Change::set(clock_value(&ticked))),
+    ];
+    publish(conn, item_type, item_id, changes, now_ms)?;
+    Ok(true)
+}
+
+/// Writes `changes` to the item and queues it, in one transaction, the caller's when it holds
+/// one. A journal day sends no `content`: only its create carries text (§13.7.2), and an
+/// Electron pull writes a non-null one over the day file's body.
+fn publish(
+    conn: &Connection,
+    item_type: &str,
+    item_id: &str,
+    mut changes: PayloadChanges,
+    now_ms: i64,
+) -> Result<(), StorageError> {
+    if item_type == "journal" {
+        changes.push(("content", Change::Set(Value::Null)));
+    }
+    let write = |tx: &Connection| {
+        sync_items::apply_local_edit_in(tx, item_type, item_id, &changes, now_ms)?;
+        outbox::enqueue(tx, &outbox::Change::upsert(item_type, item_id), now_ms).map(drop)
+    };
+    if !conn.is_autocommit() {
+        return write(conn);
+    }
+    let tx = nested_tx::begin(conn).map_err(failed)?;
+    write(&tx)?;
+    tx.commit().map_err(failed)
+}
+
 /// Merges the new arrays into the payload and publishes the item, in one
 /// transaction.
 ///
@@ -274,11 +469,7 @@ fn write(
     if let Some(pinned) = pinned {
         changes.push(("pinnedTags", Change::set(pinned)));
     }
-
-    let tx = nested_tx::begin(conn).map_err(failed)?;
-    sync_items::apply_local_edit_in(&tx, item_type, item_id, &changes, now_ms)?;
-    outbox::enqueue(&tx, &outbox::Change::upsert(item_type, item_id), now_ms)?;
-    tx.commit().map_err(failed)?;
+    publish(conn, item_type, item_id, changes, now_ms)?;
     Ok(tags)
 }
 
@@ -306,6 +497,19 @@ fn stored(
         })
 }
 
+/// Which of [`TAGGABLE_TYPES`] the live item `item_id` is.
+fn live_type(conn: &Connection, item_id: &str) -> Result<&'static str, StorageError> {
+    for item_type in TAGGABLE_TYPES {
+        let row = sync_items::load(conn, item_type, item_id)?;
+        if row.is_some_and(|row| row.deleted_at.is_none()) {
+            return Ok(item_type);
+        }
+    }
+    Err(StorageError::NotFound {
+        what: format!("no note or journal day {item_id}"),
+    })
+}
+
 /// The stored payload of an item an edit is about to change. Absent is an
 /// error here, unlike in [`stored`]: there is nothing to merge into.
 fn require(
@@ -319,7 +523,7 @@ fn require(
 }
 
 /// One of the payload's string arrays, or an error. Never a silent empty.
-fn read_tags(
+pub(crate) fn read_tags(
     object: &Object,
     key: &str,
     item_type: &str,

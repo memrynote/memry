@@ -1,7 +1,8 @@
 import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { renderWithProviders, getMockApi } from '@tests/utils/render'
+import { renderWithProviders } from '@tests/utils/render'
+import { commands } from '../../../../generated/bindings'
 
 import { AISettingsProvider } from '@/contexts/ai-settings-context'
 import { MoveToFolderDialog } from './move-to-folder-dialog'
@@ -57,15 +58,12 @@ describe('MoveToFolderDialog', () => {
       { path: 'Writing', icon: null }
     ])
     vi.mocked(notesService.createFolder).mockResolvedValue({ success: true })
-    const api = getMockApi() as any
-    api.folderView = {
-      getFolderSuggestions: vi.fn().mockResolvedValue({
-        suggestions: [
-          { path: 'Projects/memrynote', confidence: 0.92, reason: 'similar note' },
-          { path: 'Archive', confidence: 0.75, reason: 'current folder skipped' }
-        ]
-      })
-    }
+    vi.mocked(commands.folderViewGetFolderSuggestions).mockResolvedValue({
+      suggestions: [
+        { path: 'Projects/memrynote', confidence: 0.92, reason: 'similar note' },
+        { path: 'Archive', confidence: 0.75, reason: 'current folder skipped' }
+      ]
+    })
   })
 
   it('renders suggestions and moves to a selected suggested folder', async () => {
@@ -95,9 +93,33 @@ describe('MoveToFolderDialog', () => {
     expect(onOpenChange).toHaveBeenCalledWith(false)
   })
 
+  it('shows the folders folder_view_get_folder_suggestions ranks', async () => {
+    const suggest = vi.mocked(commands.folderViewGetFolderSuggestions).mockResolvedValue({
+      suggestions: [{ path: 'Archive', confidence: 0.92, reason: 'Similar to "Plan" in Archive' }]
+    })
+
+    renderWithProviders(
+      <MoveToFolderDialog
+        open
+        onOpenChange={vi.fn()}
+        noteIds={['note-1']}
+        currentFolder="Writing"
+        noteTitle="Launch plan"
+        onMove={vi.fn()}
+      />
+    )
+
+    expect(await screen.findByText('bestMatch')).toBeInTheDocument()
+    expect(suggest).toHaveBeenCalledWith('note-1')
+  })
+
   it('does not request or render AI folder suggestions when AI is disabled', async () => {
-    const api = getMockApi() as any
-    api.settings.getAISettings.mockResolvedValue({ enabled: false })
+    vi.mocked(commands.settingsGetAi).mockResolvedValue({
+      enabled: false,
+      imageEmbeddings: false,
+      summarizeLongNotes: false,
+      summarizeAgent: 'auto'
+    })
     const onMove = vi.fn()
 
     renderWithProviders(
@@ -114,7 +136,7 @@ describe('MoveToFolderDialog', () => {
     )
 
     expect(await screen.findByText('Archive')).toBeInTheDocument()
-    expect(api.folderView.getFolderSuggestions).not.toHaveBeenCalled()
+    expect(commands.folderViewGetFolderSuggestions).not.toHaveBeenCalled()
     expect(screen.queryByText('bestMatch')).not.toBeInTheDocument()
   })
 

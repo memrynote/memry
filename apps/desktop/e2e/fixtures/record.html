@@ -1,0 +1,16 @@
+<!doctype html>
+<!--
+  The e2e-only record page (#3541): only the `e2e` renderer build (VITE_MEMRY_E2E=1) emits it,
+  as `record.html` next to `index.html` (vite.config.ts `e2eRecordPage`). Vite reads it as
+  `src/renderer/record.html`, so the script path is relative to `src/renderer/`.
+-->
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Record</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="../../e2e/fixtures/record.tsx"></script>
+  </body>
+</html>

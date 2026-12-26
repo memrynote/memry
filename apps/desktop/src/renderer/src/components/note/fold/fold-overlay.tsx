@@ -1,6 +1,7 @@
 import { Fragment, useLayoutEffect, useRef, useState } from 'react'
 import type { FoldLevel, FoldSkipped } from '@memry/contracts/note-fold'
 import { useT } from '@memry/i18n/renderer'
+import { prefersReducedMotion } from '@/lib/scroll-behavior'
 import { cn } from '@/lib/utils'
 import {
   type FoldedView,
@@ -9,7 +10,7 @@ import {
   type TopicCard
 } from './fold-display'
 import { InlineMarkdown } from './fold-inline-text'
-import { FOLD_MORPH_EASING, prefersReducedMotion } from './fold-morph'
+import { FOLD_MORPH_EASING } from './fold-morph'
 import { MorphLine } from './fold-morph-line'
 import type { FoldAction } from './fold-state'
 

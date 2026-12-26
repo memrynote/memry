@@ -1,6 +1,7 @@
+import { changeLanguage } from 'i18next'
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import type { Task, Priority } from '@/data/task-model'
-import type { Project, Status, StatusType } from '@/data/tasks-data'
+import type { Project, SortField, Status, StatusType } from '@/data/tasks-data'
 import { buildColumnConfig } from './kanban-columns'
 import { resolveColumnDrop } from '@/lib/kanban-drop-resolver'
 
@@ -215,6 +216,40 @@ describe('buildColumnConfig', () => {
     })
   })
 
+  describe('tasks whose status was deleted (#7053)', () => {
+    // Statuses listed out of order: the lowest order, not the first entry,
+    // adopts the task, as in the list view (resolveTaskStatus).
+    const project = createProject({
+      id: 'project-c',
+      statuses: [
+        createStatus({ id: 'pc-done', name: 'Done', type: 'done', order: 2 }),
+        createStatus({ id: 'pc-backlog', name: 'Backlog', type: 'todo', order: 0 }),
+        createStatus({ id: 'pc-progress', name: 'Doing', type: 'in_progress', order: 1 })
+      ]
+    })
+
+    it.each(['status', 'createdAt'] as SortField[])(
+      'puts them in the lowest-order status column under %s sort',
+      (sortField) => {
+        const orphan = createTask({ id: 'orphan', projectId: 'project-c', statusId: 'deleted' })
+        const doing = createTask({ id: 'doing', projectId: 'project-c', statusId: 'pc-progress' })
+        const other = createTask({ id: 'other', projectId: 'project-a', statusId: 'deleted' })
+
+        const config = buildColumnConfig(
+          [orphan, doing, other],
+          [project, projectA],
+          'project',
+          'project-c',
+          sortField
+        )
+
+        expect(config.tasksByColumn.get('pc-backlog')!.map((t) => t.id)).toEqual(['orphan'])
+        expect(config.tasksByColumn.get('pc-progress')!.map((t) => t.id)).toEqual(['doing'])
+        expect(config.tasksByColumn.get('pc-done')).toEqual([])
+      }
+    )
+  })
+
   describe('all columns always visible', () => {
     it('shows all priority columns even when no tasks match', () => {
       // #given
@@ -358,5 +393,44 @@ describe('buildColumnConfig', () => {
         expect(result!.type).toBe('projectStatus')
       }
     })
+  })
+})
+
+describe('built-in column titles follow the active language', () => {
+  afterEach(async () => {
+    await changeLanguage('en')
+  })
+
+  const titles = (sortField: SortField) =>
+    buildColumnConfig([], [createProject()], 'view', null, sortField).columns.map((c) => c.title)
+
+  it('shows English titles under en', () => {
+    expect(titles('status')).toEqual(['To Do', 'In Progress', 'Done'])
+    expect(titles('priority')).toEqual(['Urgent', 'High', 'Medium', 'Low', 'No Priority'])
+    expect(titles('dueDate')).toEqual([
+      'Overdue',
+      'Today',
+      'Tomorrow',
+      'This week',
+      'Later',
+      'No due date'
+    ])
+  })
+
+  it('translates status, priority and due date titles, including columns built before the switch', async () => {
+    const canonical = buildColumnConfig([], [createProject()], 'view', null, 'status').columns
+
+    await changeLanguage('de')
+
+    expect(canonical.map((c) => c.title)).toEqual(['Zu erledigen', 'In Arbeit', 'Erledigt'])
+    expect(titles('priority')).toEqual(['Dringend', 'Hoch', 'Mittel', 'Niedrig', 'Keine Priorität'])
+    expect(titles('dueDate')).toEqual([
+      'Überfällig',
+      'Heute',
+      'Morgen',
+      'Diese Woche',
+      'Später',
+      'Kein Fälligkeitsdatum'
+    ])
   })
 })

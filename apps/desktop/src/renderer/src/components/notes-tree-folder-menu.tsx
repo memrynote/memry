@@ -24,7 +24,7 @@ export interface FolderContextMenuItemsProps {
   folder: FolderNode
   templateName?: string
   onCreateNote: (folderPath: string) => void
-  onCreateFolder: (folderPath: string) => void
+  onCreateSubfolder: (folderPath: string) => void
   onSetSubtreeExpanded: (folderPath: string, expanded: boolean) => void
   onSetTemplate: (folderPath: string) => void
   onClearTemplate: (folderPath: string) => void
@@ -35,12 +35,12 @@ export interface FolderContextMenuItemsProps {
   onDelete: (folderPath: string) => void
 }
 
-/** Context-menu rows for a single unpaired folder in the sidebar tree. */
+/** Context-menu rows for an unpaired folder in the sidebar notes tree. */
 export function FolderContextMenuItems({
   folder,
   templateName,
   onCreateNote,
-  onCreateFolder,
+  onCreateSubfolder,
   onSetSubtreeExpanded,
   onSetTemplate,
   onClearTemplate,
@@ -63,7 +63,7 @@ export function FolderContextMenuItems({
         <FilePlus className="me-2 h-4 w-4" />
         {t('tree.actions.newNote')}
       </ContextMenuItem>
-      <ContextMenuItem onClick={() => onCreateFolder(folder.path)}>
+      <ContextMenuItem onClick={() => onCreateSubfolder(folder.path)}>
         <FolderPlus className="me-2 h-4 w-4" />
         {t('tree.actions.newFolder')}
       </ContextMenuItem>

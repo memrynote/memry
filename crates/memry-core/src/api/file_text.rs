@@ -10,36 +10,6 @@ use crate::domain::file_text::{
 use crate::domain::file_text_attachments::{self, IndexableAttachment};
 use crate::domain::search as domain_search;
 
-/// UniFFI record mirroring [`FileTextJob`].
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct FileTextJobRecord {
-    pub owner: FileTextOwner,
-    pub source: String,
-    pub signature: String,
-    pub status: FileTextJobStatus,
-    pub page_count: Option<u32>,
-    pub error: Option<String>,
-    pub app_version: String,
-    pub updated_at: String,
-    pub ocr_languages: Option<String>,
-}
-
-impl From<FileTextJob> for FileTextJobRecord {
-    fn from(job: FileTextJob) -> Self {
-        Self {
-            owner: job.owner,
-            source: job.source,
-            signature: job.signature,
-            status: job.status,
-            page_count: job.page_count,
-            error: job.error,
-            app_version: job.app_version,
-            updated_at: job.updated_at,
-            ocr_languages: job.ocr_languages,
-        }
-    }
-}
-
 /// One locally-cached image or PDF attachment eligible for on-device text
 /// extraction.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -74,10 +44,10 @@ impl Search {
         &self,
         owner: FileTextOwner,
         source: String,
-    ) -> Result<Option<FileTextJobRecord>, StorageError> {
+    ) -> Result<Option<FileTextJob>, StorageError> {
         let target = TextSource::new(owner, source);
         self.index
-            .call_blocking(move |index| Ok(file_text::job(index, &target)?.map(Into::into)))
+            .read_blocking(move |index| file_text::job(index, &target))
     }
 
     /// Clears stale parts for `(owner, source)` and queues a `pending` job for
@@ -154,7 +124,7 @@ impl Search {
     /// `(source, part)` and separated by `\n\n`.
     pub fn extracted_text_for(&self, owner: FileTextOwner) -> Result<String, StorageError> {
         self.index
-            .call_blocking(move |index| file_text::extracted_text_for(index, &owner))
+            .read_blocking(move |index| file_text::extracted_text_for(index, &owner))
     }
 
     /// Returns the 1-based part numbers already saved for `(owner, source)` so
@@ -165,7 +135,7 @@ impl Search {
         source: String,
     ) -> Result<Vec<u32>, StorageError> {
         let target = TextSource::new(owner, source);
-        self.index.call_blocking(move |index| {
+        self.index.read_blocking(move |index| {
             Ok(file_text::stored_parts(index, &target, None)?
                 .into_iter()
                 .collect())
@@ -182,7 +152,7 @@ impl Search {
     ) -> Result<bool, StorageError> {
         let target = TextSource::new(owner, source);
         self.index
-            .call_blocking(move |index| file_text::has_parts_read_as(index, &target, method))
+            .read_blocking(move |index| file_text::has_parts_read_as(index, &target, method))
     }
 
     /// Removes all extracted parts and job state for `(owner, source)`.
@@ -200,10 +170,12 @@ impl Search {
     /// extracted text becomes searchable immediately without waiting for a
     /// full vault reindex.
     pub fn refresh_owner_fts(&self, owner: FileTextOwner) -> Result<(), StorageError> {
-        let index = self.index.clone();
+        let (index, files) = (self.index.clone(), self.files.clone());
         let now = now_ms();
         self.data.call_blocking(move |data| {
-            index.call_blocking(|index| domain_search::refresh_owner_fts(data, index, &owner, now))
+            index.call_blocking(|index| {
+                domain_search::refresh_owner_fts(data, index, files.as_deref(), &owner, now)
+            })
         })
     }
 

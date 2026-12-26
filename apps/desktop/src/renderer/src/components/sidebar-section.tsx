@@ -49,7 +49,8 @@ function SectionChevron({ expanded }: { expanded: boolean }): React.JSX.Element 
         // paints no global focus ring, so a chevron that stayed at `opacity-0`
         // would leave a keyboard user with nothing on screen at all.
         'shrink-0 text-sidebar-muted transition-transform duration-200 ease-in-out opacity-0 group-hover/section:opacity-100 group-focus-within/section:opacity-100',
-        expanded && 'rotate-90'
+        // Closed, it points toward the inline end, which is left in RTL.
+        expanded ? 'rotate-90' : 'rtl:rotate-180'
       )}
       aria-hidden="true"
     />
@@ -108,25 +109,20 @@ export const SidebarSection = ({
     handleOpenChange(!isExpanded)
   }
 
-  const handleKeyDown = (e: React.KeyboardEvent): void => {
-    switch (e.key) {
-      case 'Enter':
-      case ' ':
-        e.preventDefault()
-        handleToggle()
-        break
-      case 'ArrowRight':
-        if (!isExpanded) {
-          e.preventDefault()
-          handleOpenChange(true)
-        }
-        break
-      case 'ArrowLeft':
-        if (isExpanded) {
-          e.preventDefault()
-          handleOpenChange(false)
-        }
-        break
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>): void => {
+    // The arrows are spatial: the chevron points from the start edge, so the
+    // key toward the inline end opens. In RTL that is ArrowLeft.
+    const rtl = getComputedStyle(e.currentTarget).direction === 'rtl'
+    const [openKey, closeKey] = rtl ? ['ArrowLeft', 'ArrowRight'] : ['ArrowRight', 'ArrowLeft']
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault()
+      handleToggle()
+    } else if (e.key === openKey && !isExpanded) {
+      e.preventDefault()
+      handleOpenChange(true)
+    } else if (e.key === closeKey && isExpanded) {
+      e.preventDefault()
+      handleOpenChange(false)
     }
   }
 

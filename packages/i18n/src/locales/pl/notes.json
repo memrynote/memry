@@ -77,7 +77,12 @@
       "openExternalFailed": "Nie udało się otworzyć notatki",
       "moved": "Przeniesiono notatkę",
       "moveFailed": "Nie udało się przenieść notatki",
-      "deleteFailed": "Nie udało się usunąć notatki"
+      "deleteFailed": "Nie udało się usunąć notatki",
+      "outsideEditReplaced": "Twoje pisanie zastąpiło zmianę z zewnątrz. Jest zapisana w historii wersji.",
+      "showVersions": "Pokaż wersje",
+      "notSaved": "Zmiany w tej notatce nie zostały zapisane. Pozostają w edytorze, a przy następnej edycji zapis zostanie ponowiony.",
+      "notSavedClosed": "Nie udało się zapisać ostatnich zmian w tej notatce po zamknięciu jej edytora.",
+      "readOnlyUnsaved": "Ta notatka stała się tylko do odczytu, zanim zapisano Twoje ostatnie zmiany. Pozostają w edytorze, niezapisane."
     },
     "deleteDialogTitle": "{count, plural, one {Usuń notatkę} few {Usuń # notatki} many {Usuń # notatek} other {Usuń # notatki}}",
     "itemsCount": "{count, plural, one {# element} few {# elementy} many {# elementów} other {# elementu}}",
@@ -196,10 +201,9 @@
   },
   "editor": {
     "bodySyncPending": "Synchronizowanie – treść tej notatki może być jeszcze w drodze",
+    "databaseReadOnly": "Tylko do odczytu. To urządzenie nie może zapisywać zmian.",
     "remoteBodyStuck": "Oczekiwanie na synchronizację — tylko do odczytu, dopóki nie dotrze zsynchronizowana treść notatki",
-    "remoteBodyOffline": "Offline — tylko do odczytu, dopóki notatka się nie zsynchronizuje",
     "remoteBodySignedOut": "Wylogowano — tylko do odczytu, dopóki się nie zalogujesz i notatka się nie zsynchronizuje",
-    "remoteBodyVaultLocked": "Nie można odczytać klucza szyfrowania sejfu — tylko do odczytu, dopóki notatka się nie zsynchronizuje",
     "taskRemoval": {
       "title": "{count, plural, one {Usunięto zadanie z tej notatki} few {Usunięto # zadania z tej notatki} many {Usunięto # zadań z tej notatki} other {Usunięto # zadania z tej notatki}}",
       "description": "{count, plural, one {Zachować je w Zadaniach czy usunąć wszędzie?} few {Zachować je w Zadaniach czy usunąć wszędzie?} many {Zachować je w Zadaniach czy usunąć wszędzie?} other {Zachować je w Zadaniach czy usunąć wszędzie?}}",
@@ -234,6 +238,12 @@
       "sizePicker": {
         "aria": "Rozmiar tabeli. Strzałkami wybierz wiersze i kolumny, a potem naciśnij Enter.",
         "size": "{rows, plural, one {# wiersz} few {# wiersze} many {# wierszy} other {# wiersza}} × {columns, plural, one {# kolumna} few {# kolumny} many {# kolumn} other {# kolumny}}"
+      },
+      "reorder": {
+        "rowUp": "Przenieś wiersz w górę",
+        "rowDown": "Przenieś wiersz w dół",
+        "columnLeft": "Przenieś kolumnę w lewo",
+        "columnRight": "Przenieś kolumnę w prawo"
       },
       "lines": {
         "deleteRows": "{count, plural, one {Usuń wiersz} few {Usuń # wiersze} many {Usuń # wierszy} other {Usuń # wiersza}}",
@@ -570,7 +580,8 @@
     },
     "paste": {
       "attachmentMissing": "Wklejonego załącznika nie ma już w sejfie, z którego został skopiowany, więc jego blok pominięto",
-      "attachmentFailed": "Nie udało się przenieść wklejonego załącznika do tej notatki, więc jego blok pominięto"
+      "attachmentFailed": "Nie udało się przenieść wklejonego załącznika do tej notatki, więc jego blok pominięto",
+      "filesUnreadable": "Nie udało się odczytać skopiowanych plików. Skopiuj je ponownie w menedżerze plików."
     },
     "checkboxTask": {
       "converted": "Zamieniono pole wyboru na zadanie",
@@ -616,7 +627,8 @@
         "title": "Przenieś blok do notatki",
         "searchPlaceholder": "Szukaj notatek…",
         "noResults": "Brak pasujących notatek",
-        "failed": "Nie udało się przenieść bloku"
+        "failed": "Nie udało się przenieść bloku",
+        "targetNotTaken": "Ta notatka jest zbyt duża lub zawiera tekst, którego aplikacja nie może przyjąć, więc bloki zostały tam, gdzie były."
       },
       "moveToJournal": {
         "title": "Przenieś do dnia dziennika",
@@ -834,6 +846,7 @@
     "expandSection": "Rozwiń sekcję linków zwrotnych",
     "showMore": "Pokaż więcej linków zwrotnych: {count}",
     "more": "Jeszcze {count}",
+    "moreInNote": "{count, plural, one {Jeszcze # link w tej notatce} few {Jeszcze # linki w tej notatce} many {Jeszcze # linków w tej notatce} other {Jeszcze # linku w tej notatce}}",
     "viaProperty": "{property} → {title}",
     "viaPortal": "Pokazane w portalu"
   },
@@ -1104,6 +1117,8 @@
     "selectPageSize": "Wybierz rozmiar strony",
     "options": "Opcje",
     "includeMetadata": "Dołącz metadane (tagi, daty)",
+    "includeProperties": "Dołącz właściwości",
+    "includeComments": "Dołącz komentarze",
     "exporting": "Eksportowanie…",
     "exported": "Wyeksportowano!",
     "export": "Eksportuj",
@@ -1157,7 +1172,9 @@
     },
     "toast": {
       "createFailed": "Nie udało się utworzyć szablonu",
-      "saveFailed": "Nie udało się zapisać szablonu"
+      "saveFailed": "Nie udało się zapisać szablonu",
+      "duplicateFailed": "Nie udało się zduplikować szablonu",
+      "deleteFailed": "Nie udało się usunąć szablonu"
     }
   },
   "reminders": {
@@ -1248,7 +1265,8 @@
       "cancel": "Anuluj",
       "namePlaceholder": "dni_do_terminu",
       "expressionPlaceholder": "dateDiff(due_date, today(), \"days\")",
-      "usingNoteTitle": "Na przykładzie notatki: „{title}”"
+      "usingNoteTitle": "Na przykładzie notatki: „{title}”",
+      "functionHelp": "Funkcje formuł"
     },
     "componentsFolderViewGroupBySelector": {
       "clearGrouping": "Wyczyść grupowanie",
@@ -1280,8 +1298,6 @@
       "moveItems": "Przenieś elementy ({count})"
     },
     "componentsFolderViewRowContextMenu": {
-      "delete": "Usuń notatki: ",
-      "notes": "szt.",
       "open": "Otwórz",
       "openInExternalEditor": "Otwórz w edytorze zewnętrznym",
       "revealInSidebar": "Pokaż na pasku bocznym",
@@ -1320,19 +1336,20 @@
       "resizeHtml": "Zmień rozmiar osadzonego pliku HTML",
       "alignLeft": "Wyrównaj do lewej",
       "alignCenter": "Wyrównaj do środka",
-      "alignRight": "Wyrównaj do prawej"
+      "alignRight": "Wyrównaj do prawej",
+      "hashProgress": "Weryfikowanie... {percent}%",
+      "encryptProgress": "Szyfrowanie... {percent}%",
+      "uploadProgress": "Przesyłanie {percent}%",
+      "downloadProgress": "Pobieranie {percent}%",
+      "uploadDone": "Przesłano",
+      "downloadDone": "Pobrano",
+      "transferFailed": "Niepowodzenie"
     },
     "componentsNoteContentAreaTaskBlockTaskBlockRenderer": {
       "openInTaskPanel": "Otwórz w panelu zadań",
       "taskName": "Nazwa zadania…",
       "taskDeleted": "Usunięto zadanie",
       "loading": "Ładowanie…"
-    },
-    "componentsNoteContentAreaTaskBlockTaskCreationPopover": {
-      "project": "Projekt",
-      "priority": "Priorytet",
-      "dueDate": "Termin",
-      "cancel": "Anuluj"
     },
     "componentsNoteContentAreaYoutubeEmbedBlock": {
       "noVideoUrl": "Brak adresu URL filmu"
@@ -1471,10 +1488,6 @@
       "failedToToggleBookmark": "Nie udało się zaktualizować zakładki",
       "failedToRemoveBookmark": "Nie udało się usunąć zakładki",
       "failedToReorderBookmarks": "Nie udało się zmienić kolejności zakładek",
-      "failedToSave": "Nie udało się zapisać",
-      "failedToRename": "Nie udało się zmienić nazwy",
-      "failedToUpdateEmoji": "Nie udało się zaktualizować emoji",
-      "failedToUpdateTags": "Nie udało się zaktualizować tagów",
       "failedToSnoozeReminder": "Nie udało się odłożyć przypomnienia",
       "failedToCreateFolder": "Nie udało się utworzyć folderu",
       "failedToLoadProperties": "Nie udało się załadować właściwości",
@@ -1724,8 +1737,11 @@
     "unlockNote": "Odblokuj notatkę",
     "lockFolder": "Zablokuj folder",
     "unlockFolder": "Odblokuj folder",
+    "lockingFolder": "Blokowanie folderu…",
+    "unlockingFolder": "Odblokowywanie folderu…",
     "toggleFailed": "Nie udało się zmienić blokady",
     "readOnlyIndicator": "Zablokowane. Tylko do odczytu dla Ciebie i agentów.",
+    "excludedIndicator": "Ta notatka znajduje się w wykluczonym folderze.",
     "externalEditRestored": "Notatka „{title}” jest zablokowana, więc zewnętrzna edycja została cofnięta",
     "externalEditRestoredHint": "Edytowany tekst zapisano w historii wersji notatki."
   },
@@ -1969,7 +1985,8 @@
         "confirm": "Zmień nazwę",
         "taken": "Ten tag ma już {name}.",
         "done": "Zmieniono nazwę {from} na {to} w {count, plural, one {# elemencie} few {# elementach} many {# elementach} other {# elementach}}.",
-        "skipped": "Zmieniono nazwę {from} na {to} w {count, plural, one {# elemencie} few {# elementach} many {# elementach} other {# elementach}}. {locked, plural, =0 {} one {# zablokowana notatka zostanie dokończona po odblokowaniu.} few {# zablokowane notatki zostaną dokończone po odblokowaniu.} many {# zablokowanych notatek zostanie dokończonych po odblokowaniu.} other {# zablokowanej notatki zostanie dokończone po odblokowaniu.}} {existing, plural, =0 {} one {# notatka już miała {to} i zachowuje oba pola.} few {# notatki już miały {to} i zachowują oba pola.} many {# notatek już miało {to} i zachowuje oba pola.} other {# notatki już miało {to} i zachowuje oba pola.}}"
+        "skipped": "Zmieniono nazwę {from} na {to} w {count, plural, one {# elemencie} few {# elementach} many {# elementach} other {# elementach}}. {locked, plural, =0 {} one {# zablokowana notatka zostanie dokończona po odblokowaniu.} few {# zablokowane notatki zostaną dokończone po odblokowaniu.} many {# zablokowanych notatek zostanie dokończonych po odblokowaniu.} other {# zablokowanej notatki zostanie dokończone po odblokowaniu.}} {existing, plural, =0 {} one {# notatka już miała {to} i zachowuje oba pola.} few {# notatki już miały {to} i zachowują oba pola.} many {# notatek już miało {to} i zachowuje oba pola.} other {# notatki już miało {to} i zachowuje oba pola.}}",
+        "kept": "Zmieniono nazwę {from} na {to} w {count, plural, one {# elemencie} few {# elementach} many {# elementach} other {# elementach}}. {kept, plural, =0 {} one {# notatka zmieniła się podczas zmiany nazwy i zachowa {from}, dopóki sejf nie zostanie ponownie otwarty.} few {# notatki zmieniły się podczas zmiany nazwy i zachowają {from}, dopóki sejf nie zostanie ponownie otwarty.} many {# notatek zmieniło się podczas zmiany nazwy i zachowa {from}, dopóki sejf nie zostanie ponownie otwarty.} other {# notatki zmieniło się podczas zmiany nazwy i zachowa {from}, dopóki sejf nie zostanie ponownie otwarty.}} {existing, plural, =0 {} one {# notatka już miała {to} i zachowuje oba pola.} few {# notatki już miały {to} i zachowują oba pola.} many {# notatek już miało {to} i zachowuje oba pola.} other {# notatki już miało {to} i zachowuje oba pola.}}"
       },
       "delete": {
         "button": "Usuń tag",
@@ -1979,7 +1996,8 @@
         "bodyPlain": "#{tag} zostanie usunięty z każdej notatki, która ma go w tagach.",
         "statNotes": "notatki zachowują tekst",
         "statValues": "wartości zostają jako właściwości",
-        "plainText": "Notatki wspominające #{tag} w tekście zachowają go jako zwykły tekst.",
+        "alsoTasks": "{tasks, plural, one {# zadanie też traci} few {# zadania też tracą} many {# zadań też traci} other {# zadania też traci}} #{tag}.",
+        "bodyTagsStay": "#{tag} wpisany w treści notatek zostaje, więc te notatki nadal są widoczne pod tagiem.",
         "confirm": "Usuń tag",
         "done": "Usunięto #{tag}."
       },
@@ -2273,5 +2291,29 @@
         "other": "… {count, plural, one {# kolejny blok} few {# kolejne bloki} many {# kolejnych bloków} other {# kolejnego bloku}}"
       }
     }
+  },
+  "trashUnavailable": {
+    "title": "Nie można przenieść do kosza",
+    "description": "Nie można przenieść „{title}” do kosza. Usunąć trwale? Tej operacji nie można cofnąć.",
+    "keep": "Zachowaj notatkę",
+    "deletePermanently": "Usuń trwale",
+    "kept": "Notatka została zachowana. Nie udało się przenieść jej do kosza."
+  },
+  "movedRefsKept": {
+    "changing": "Notatka „{title}” została przeniesiona, ale w tym czasie się zmieniała, więc jej linki do obrazów i plików nadal wskazują stary folder. Sprawdź je w notatce.",
+    "unreadable": "Notatka „{title}” została przeniesiona, ale Memry nie może edytować jej pliku, więc jej linki do obrazów i plików nadal wskazują stary folder. Zaktualizuj je ręcznie.",
+    "several": "{count, plural, one {# notatka została przeniesiona, ale jej linki do obrazów i plików nadal wskazują stary folder. Sprawdź je w notatce.} few {# notatki zostały przeniesione, ale ich linki do obrazów i plików nadal wskazują stare foldery. Sprawdź je w każdej notatce.} many {# notatek zostało przeniesionych, ale ich linki do obrazów i plików nadal wskazują stare foldery. Sprawdź je w każdej notatce.} other {# notatki zostało przeniesione, ale ich linki do obrazów i plików nadal wskazują stare foldery. Sprawdź je w każdej notatce.}}",
+    "severalUnreadable": "{count, plural, one {# notatka została przeniesiona, ale jej linki do obrazów i plików nadal wskazują stary folder. Memry nie może edytować niektórych ich plików. Zaktualizuj je ręcznie.} few {# notatki zostały przeniesione, ale ich linki do obrazów i plików nadal wskazują stare foldery. Memry nie może edytować niektórych ich plików. Zaktualizuj je ręcznie.} many {# notatek zostało przeniesionych, ale ich linki do obrazów i plików nadal wskazują stare foldery. Memry nie może edytować niektórych ich plików. Zaktualizuj je ręcznie.} other {# notatki zostało przeniesione, ale ich linki do obrazów i plików nadal wskazują stare foldery. Memry nie może edytować niektórych ich plików. Zaktualizuj je ręcznie.}}"
+  },
+  "folderRecovery": {
+    "title": "Nie można przenieść folderu do kosza",
+    "description": "Nie można przenieść folderu „{folder}” do kosza. Czy przenieść cały folder do {recoveryRoot}? Memry nigdy nie usuwa automatycznie folderów odzyskiwania.",
+    "keep": "Zachowaj folder",
+    "confirm": "Przenieś do folderu odzyskiwania",
+    "kept": "Folder został zachowany. Nie udało się go przenieść do kosza.",
+    "moved": "Przeniesiono „{folder}” do {path}",
+    "retained": "Folder „{folder}” pozostał w {path}, ale usuwanie nie zostało ukończone.",
+    "displaced": "W lokalizacji {path} znaleziono nieoczekiwane pliki. Nic nie zostało usunięte.",
+    "reveal": "Pokaż lokalizację"
   }
 }

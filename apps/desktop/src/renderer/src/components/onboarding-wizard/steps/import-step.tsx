@@ -6,6 +6,7 @@ import { hasSourceLogo, ImportSourceIcon } from '@/components/import/import-sour
 import { ChevronRight, Lock, Plus } from '@/lib/icons'
 import { createLogger } from '@/lib/logger'
 import { cn } from '@/lib/utils'
+import { importService } from '@/services/import-service'
 import { activeImports, isImporterVisible, type ImportChoice } from '../wizard-model'
 import {
   CheckMark,
@@ -19,6 +20,7 @@ import {
   useDeviceLabel
 } from '../wizard-ui'
 import type { StepProps } from './basic-steps'
+import { commands } from '../../../../../generated/bindings'
 
 const log = createLogger('Onboarding:Import')
 const K = 'onboardingWizard.import'
@@ -38,12 +40,12 @@ function useImportSources(): { importers: ImporterMeta[]; sources: OnboardingSou
   const [sources, setSources] = useState<OnboardingSources | null>(null)
   useEffect(() => {
     let cancelled = false
-    window.api.import
+    importService
       .list()
       .then((list) => !cancelled && setImporters(list.filter((meta) => !meta.accountBased)))
       .catch((error: unknown) => log.warn('Listing importers failed', error))
-    window.api.onboarding
-      .detectSources()
+    commands
+      .onboardingDetectSources()
       .then((found) => !cancelled && setSources(found))
       .catch((error: unknown) => {
         log.warn('Detecting import sources failed', error)
@@ -100,7 +102,7 @@ export function ImportStep({ state, dispatch }: StepProps): React.JSX.Element {
       return
     }
     try {
-      const result = await window.api.import.pickFiles({
+      const result = await importService.pickFiles({
         label: meta.fileSpec.label,
         extensions: meta.fileSpec.extensions,
         allowMultiple: meta.fileSpec.allowMultiple,
@@ -108,7 +110,8 @@ export function ImportStep({ state, dispatch }: StepProps): React.JSX.Element {
         defaultPath: meta.fileSpec.defaultPath,
         message: meta.fileSpec.message
       })
-      if (result.canceled) return
+      // A failed picker answers `{ success: false, error }`; its service logged it.
+      if ('error' in result || result.canceled) return
       setImports([
         ...chosen,
         { key: meta.id, importerId: meta.id, label: meta.name, sourcePaths: result.filePaths }
@@ -212,7 +215,7 @@ export function ImportStep({ state, dispatch }: StepProps): React.JSX.Element {
                   <span className="min-w-[76px] max-w-[160px] shrink-0 truncate text-[13px] font-medium text-foreground">
                     {vault.name}
                   </span>
-                  <span className={cn('truncate font-mono text-[11.5px]', MUTED)}>
+                  <span dir="ltr" className={cn('truncate font-mono text-[11.5px]', MUTED)}>
                     {vault.path}
                   </span>
                 </button>

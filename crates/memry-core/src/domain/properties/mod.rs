@@ -47,9 +47,17 @@ use serde_json::{Map, Value};
 use thiserror::Error;
 
 use crate::api::errors::StorageError;
+use crate::storage::nested_tx;
+use crate::storage::repositories::sync_items;
 
+mod file;
 mod store;
 
+use file::file_changes;
+pub(crate) use file::{
+    baseline as file_baseline, forget as forget_file_baseline, taken_without_projection,
+};
+pub use file::{retaken, taken, written as file_written};
 pub use store::read_values;
 use store::{failed, require, stored, write};
 
@@ -306,6 +314,113 @@ fn reordered(values: &Map<String, Value>, ordered: &[String]) -> Map<String, Val
         }
     }
     next
+}
+
+/// Gives a note's or a journal day's record the values an edit of the desktop app's file of it
+/// just wrote: `changed` set (a key the record holds keeps its place, a new one goes last) and
+/// `removed` dropped. Every other key keeps the record's value. The file is not the record's
+/// copy: a value a sync pull brought in is in the record and not in the file yet, so taking the
+/// file's whole map would send the stale file value back over it.
+///
+/// `before` and `after` are the file's values as the record stores them, read before and after
+/// the edit. A value whose type the edit changed is taken rather than refused as [`set`] refuses
+/// it: the file already holds it, and a refusal would leave the record and the file apart for
+/// good. An edit that leaves the record as it was writes nothing. `after` becomes the file's
+/// baseline ([`taken`]), and a day takes none of the [`RESERVED_DAY_KEYS`]. `Ok(false)` when no
+/// live note or day has that id.
+pub fn mirror_file(
+    conn: &Connection,
+    item_id: &str,
+    before: &Map<String, Value>,
+    after: Map<String, Value>,
+    device_id: &str,
+    now_ms: i64,
+) -> Result<bool, StorageError> {
+    let tx = nested_tx::begin(conn).map_err(failed)?;
+    let before = file::own(&tx, item_id, before.clone())?;
+    let after = file::own(&tx, item_id, after)?;
+    let (changed, removed) = file_changes(&before, &after);
+    let found = edit_file(&tx, item_id, device_id, now_ms, |next| {
+        mirrored(next, changed, &removed);
+    })?;
+    if found {
+        file::record(&tx, item_id, &after)?;
+        crate::domain::note_status::file_debt::author_edit(&tx, item_id, &before, &after)?;
+    }
+    tx.commit().map_err(failed)?;
+    Ok(found)
+}
+
+/// `values` with `removed` dropped and `changed` set: a key held keeps its place, a new one goes
+/// last.
+fn mirrored(values: &mut Map<String, Value>, changed: Map<String, Value>, removed: &[String]) {
+    for name in removed {
+        // `shift_remove` keeps the other keys' order, which is the property order.
+        values.shift_remove(name);
+    }
+    for (name, value) in changed {
+        match values.get_mut(&name) {
+            Some(held) => *held = value,
+            None => {
+                values.insert(name, value);
+            }
+        }
+    }
+}
+
+/// The frontmatter keys of a journal day's file that are not its properties
+/// (`RESERVED_JOURNAL_KEYS` of desktop's `vault/journal.ts`; `tags` and `properties` are never
+/// a file's property values).
+pub const RESERVED_DAY_KEYS: [&str; 5] = ["id", "date", "created", "modified", "emoji"];
+
+/// Gives a note's or a journal day's record the values of a file the desktop app holds no
+/// earlier reading of, so no edit of it can be told apart: each key the record lacks is set,
+/// last, and a key it holds keeps the record's value. That value may be one a sync pull
+/// brought in that the file does not hold yet, and the server's record wins it. `Ok(false)` as
+/// [`mirror_file`].
+fn fill_file(
+    conn: &Connection,
+    item_id: &str,
+    values: Map<String, Value>,
+    device_id: &str,
+    now_ms: i64,
+) -> Result<bool, StorageError> {
+    edit_file(conn, item_id, device_id, now_ms, |next| {
+        for (name, value) in values {
+            next.entry(name).or_insert(value);
+        }
+    })
+}
+
+/// The record's values changed by `edit`, written when they changed.
+///
+/// A journal day owns its file even when a peer's attachment-ref `note` row shares its id
+/// (#5731, #6766), so `journal` is checked before `note`.
+fn edit_file(
+    conn: &Connection,
+    item_id: &str,
+    device_id: &str,
+    now_ms: i64,
+    edit: impl FnOnce(&mut Map<String, Value>),
+) -> Result<bool, StorageError> {
+    for item_type in ["journal", "note"] {
+        let Some(payload) = stored(conn, item_type, item_id)? else {
+            continue;
+        };
+        if sync_items::load(conn, item_type, item_id)?.is_some_and(|row| row.deleted_at.is_some()) {
+            // A deleted note or day takes no edit: its queued delete must not become an upsert.
+            return Ok(false);
+        }
+        let current = read_values(payload.object(), item_type, item_id)?;
+        let mut next = current.clone();
+        edit(&mut next);
+        // A map compares without its order, which is the property order here.
+        if current != next || !current.keys().eq(next.keys()) {
+            write(conn, item_type, item_id, &payload, next, device_id, now_ms)?;
+        }
+        return Ok(true);
+    }
+    Ok(false)
 }
 
 /// The rule FR-048 names. See the module comment for what is exempt and why.

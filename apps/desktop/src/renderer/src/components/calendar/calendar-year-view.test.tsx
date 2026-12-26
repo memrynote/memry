@@ -45,6 +45,7 @@ const eventItem: CalendarProjectionItem = {
     kind: null,
     isMemryManaged: true
   },
+  snoozeOffsetMinutes: null,
   binding: null
 }
 

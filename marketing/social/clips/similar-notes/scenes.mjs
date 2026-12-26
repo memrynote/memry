@@ -8,6 +8,7 @@ import {
   openNote,
   vaultFile
 } from '../graph-edit/ui.mjs'
+import { invoke } from '../../engine/kit.mjs'
 import { NOTE } from './vault.mjs'
 
 const BOARD = 'Fall planning'
@@ -20,7 +21,7 @@ async function waitForEmbeddings(page) {
   let last = -1
   let stable = 0
   for (let i = 0; i < 180 && stable < 3; i++) {
-    const { embeddingCount } = await page.evaluate(() => window.api.settings.getAIModelStatus())
+    const { embeddingCount } = await invoke(page, 'ai_get_model_status')
     stable = embeddingCount > 40 && embeddingCount === last ? stable + 1 : 0
     last = embeddingCount
     await page.waitForTimeout(1000)
@@ -111,7 +112,7 @@ export const scenes = {
     unzoom()
     // Off camera: the model sleeps after 30 s idle and Settings would then read "Not downloaded"
     // (its label for any unloaded model); load it from the on-disk cache, as any embedding would.
-    await page.evaluate(() => window.api.settings.loadAIModel())
+    await invoke(page, 'ai_load_model')
     await sleep(700)
     // Toward the rail's Settings button, over the new frames.
     await rec.glide(110, 800, 1100)

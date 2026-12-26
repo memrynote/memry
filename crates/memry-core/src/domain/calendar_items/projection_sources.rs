@@ -10,79 +10,62 @@ use serde_json::Value;
 use crate::api::errors::StorageError;
 use crate::domain::journal;
 use crate::domain::notes::failed;
+use crate::domain::reminders::{self, Reminder};
 use crate::storage::repositories::instants;
 
 use super::colors::display_hex;
+use super::device_sources::ALL_SOURCES;
 use super::projection::{
     Editability, ProjectionItem, RangeInput, SourceMeta, bindings_by_source, description_preview,
-    event_colors, iso, local_all_day_end, local_day_of, local_instant, native_source,
+    event_colors, iso, local_all_day_end, local_all_day_span, local_day_of, local_instant,
+    native_source, overlaps_range,
 };
 use super::zone::{LocalZone, local_date};
 
-struct ReminderRow {
-    id: String,
-    target_id: String,
-    remind_at: String,
-    anchor_id: Option<String>,
-    highlight_text: Option<String>,
-    title: Option<String>,
-    note: Option<String>,
-    status: String,
-    snoozed_until: Option<String>,
-}
-
+/// The live reminders a range shows. Regular ones: `pending` by `remindAt` or
+/// `snoozed` by `snoozedUntil`, and not fired, as desktop's `triggered` status
+/// is neither. `note_date` ones persist after firing: snoozed by
+/// `snoozedUntil`, every other shown status (fired included) by `remindAt`.
+/// Bounds compare as text, as desktop's do.
 fn reminder_rows(
     conn: &Connection,
     note_date: bool,
     input: &RangeInput,
-) -> Result<Vec<ReminderRow>, StorageError> {
-    // Regular reminders: pending by remindAt or snoozed by snoozedUntil.
-    // `note_date` ones: every non-snoozed status by remindAt, snoozed by
-    // snoozedUntil (they persist after firing).
-    let sql = if note_date {
-        "SELECT id, target_id, remind_at, anchor_id, highlight_text, title, note, status, snoozed_until
-           FROM reminders
-          WHERE deleted_at IS NULL AND target_type = 'note_date'
-            AND ((status != 'snoozed' AND remind_at >= ?1 AND remind_at < ?2)
-              OR (status = 'snoozed' AND snoozed_until IS NOT NULL
-                  AND snoozed_until >= ?1 AND snoozed_until < ?2))
-          ORDER BY remind_at"
+) -> Result<Vec<Reminder>, StorageError> {
+    let condition = if note_date {
+        "r.target_type = 'note_date'
+            AND ((r.remind_at >= ?1 AND r.remind_at < ?2)
+              OR (r.snoozed_until IS NOT NULL AND r.snoozed_until >= ?1 AND r.snoozed_until < ?2))"
     } else {
-        "SELECT id, target_id, remind_at, anchor_id, highlight_text, title, note, status, snoozed_until
-           FROM reminders
-          WHERE deleted_at IS NULL AND target_type != 'note_date'
-            AND ((status = 'pending' AND remind_at >= ?1 AND remind_at < ?2)
-              OR (status = 'snoozed' AND snoozed_until IS NOT NULL
-                  AND snoozed_until >= ?1 AND snoozed_until < ?2))
-          ORDER BY remind_at"
+        "r.target_type != 'note_date'
+            AND ((r.status = 'pending' AND r.remind_at >= ?1 AND r.remind_at < ?2)
+              OR (r.status = 'snoozed' AND r.snoozed_until IS NOT NULL
+                  AND r.snoozed_until >= ?1 AND r.snoozed_until < ?2))"
     };
-    let mut stmt = conn.prepare(sql).map_err(failed)?;
-    let rows = stmt
-        .query_map([&input.start_at, &input.end_at], |row| {
-            Ok(ReminderRow {
-                id: row.get(0)?,
-                target_id: row.get(1)?,
-                remind_at: row.get(2)?,
-                anchor_id: row.get(3)?,
-                highlight_text: row.get(4)?,
-                title: row.get(5)?,
-                note: row.get(6)?,
-                status: row.get(7)?,
-                snoozed_until: row.get(8)?,
-            })
+    let (start, end) = (input.start_at.as_str(), input.end_at.as_str());
+    let rows = reminders::select_where(conn, condition, [start, end])?;
+    Ok(rows
+        .into_iter()
+        .filter(|row| {
+            if !note_date {
+                return !row.is_fired();
+            }
+            let at = if row.shown_status() == "snoozed" {
+                row.snoozed_until.as_deref()
+            } else {
+                Some(row.remind_at.as_str())
+            };
+            at.is_some_and(|at| at >= start && at < end)
         })
-        .map_err(failed)?
-        .collect::<Result<_, _>>()
-        .map_err(failed)?;
-    Ok(rows)
+        .collect())
 }
 
 /// `(effectiveStartAt, snoozeOffsetMinutes)`.
-fn snooze_position(row: &ReminderRow) -> (String, Option<i64>) {
+fn snooze_position(row: &Reminder) -> (String, Option<i64>) {
     match row
         .snoozed_until
         .as_deref()
-        .filter(|_| row.status == "snoozed")
+        .filter(|_| row.shown_status() == "snoozed")
     {
         Some(until) if !until.is_empty() => {
             let offset = match (
@@ -136,10 +119,13 @@ pub(crate) fn reminders(
                 snooze_offset_minutes: offset,
                 color: None,
                 display_color: None,
+                response_status: None,
                 note_id: None,
                 anchor_id: None,
                 is_triggered: None,
                 is_occurrence: false,
+                task: None,
+                occurrence: None,
             }
         })
         .collect())
@@ -191,8 +177,10 @@ pub(crate) fn note_date_reminders(
                 projection_id: format!("note_date:{}", row.id),
                 source_type: "note_date".to_owned(),
                 description_preview: description_preview(row.note.as_deref()),
-                is_triggered: Some(row.status == "triggered" || row.status == "dismissed"),
+                is_triggered: Some(row.is_fired() || row.status == "dismissed"),
                 is_occurrence: false,
+                task: None,
+                occurrence: None,
                 source_id: row.id,
                 title,
                 start_at: start,
@@ -206,6 +194,7 @@ pub(crate) fn note_date_reminders(
                 snooze_offset_minutes: offset,
                 color: None,
                 display_color: None,
+                response_status: None,
                 note_id: Some(row.target_id),
                 anchor_id: row.anchor_id,
             }
@@ -274,12 +263,29 @@ pub(crate) fn inbox_snoozes(
             snooze_offset_minutes: None,
             color: None,
             display_color: None,
+            response_status: None,
             note_id: None,
             anchor_id: None,
             is_triggered: None,
             is_occurrence: false,
+            task: None,
+            occurrence: None,
         })
         .collect())
+}
+
+/// The user's reply to an invite (`projection.ts` `ownResponseStatus`): the
+/// attendee marked `self`. The organiser's own event is not an invite, so it
+/// has none, and neither has a row whose attendees are not a JSON array.
+pub(crate) fn own_response_status(attendees: Option<&str>) -> Option<String> {
+    let attendees: Vec<Value> = serde_json::from_str(attendees?).ok()?;
+    let me = attendees
+        .iter()
+        .find(|a| a.get("self").and_then(Value::as_bool) == Some(true))?;
+    if me.get("organizer").and_then(Value::as_bool) == Some(true) {
+        return None;
+    }
+    me.get("responseStatus")?.as_str().map(str::to_owned)
 }
 
 /// Providers with a write path (`provider/capabilities.ts` `supportsWrite`).
@@ -287,28 +293,58 @@ pub fn provider_supports_write(provider: &str) -> bool {
     matches!(provider, "google" | "caldav")
 }
 
+/// Google's roles for a calendar the account can only read: one shared read-only, a subscribed
+/// or holiday calendar (#7367). Google refuses every write to it.
+const READ_ONLY_ACCESS_ROLES: [&str; 2] = ["reader", "freeBusyReader"];
+
+/// `sourceCapabilities(source).supportsWrite`: the provider writes and the calendar's synced
+/// `metadata` (its row's JSON text) records no read-only `accessRole`. Compat: a row without the
+/// key, written by an older build or the phone, stays writable.
+pub fn source_supports_write(provider: &str, metadata: Option<&str>) -> bool {
+    let role = metadata
+        .and_then(|text| serde_json::from_str::<Value>(text).ok())
+        .and_then(|m| m.get("accessRole")?.as_str().map(str::to_owned));
+    provider_supports_write(provider)
+        && !role.is_some_and(|role| READ_ONLY_ACCESS_ROLES.contains(&role.as_str()))
+}
+
+/// A Google instance (`recurringEventId`) of a memrynote event bound in its calendar: the event
+/// shows it already. An earlier pull mirrored those; the pull now archives them (#7731).
+const GOOGLE_INSTANCE_OF_OWN_EVENT: &str = "AND NOT (s.provider = 'google' AND EXISTS (
+    SELECT 1 FROM calendar_bindings b
+      JOIN calendar_events m ON m.id = b.source_id AND m.deleted_at IS NULL
+     WHERE b.provider = 'google' AND b.source_type = 'event'
+       AND b.archived_at IS NULL AND b.deleted_at IS NULL
+       AND b.remote_calendar_id = s.remote_id
+       AND b.remote_event_id = json_extract(
+             CASE WHEN json_valid(e.raw_payload) THEN e.raw_payload END, '$.recurringEventId')))";
+
 pub(crate) fn external_events(
     conn: &Connection,
+    zone: &dyn LocalZone,
     input: &RangeInput,
 ) -> Result<Vec<ProjectionItem>, StorageError> {
     let mut items = Vec::new();
-    // Synced mirrors, then the device-local ones (ICS), same rules.
+    // Synced mirrors, then the device-local ones (ICS, and macOS Calendar on its device-local
+    // sources), same rules.
     for table in ["calendar_external_events", "calendar_local_events"] {
         let synced = table == "calendar_external_events";
         let sql =
             format!(
             "SELECT e.id, e.title, e.description, e.start_at, e.end_at, e.is_all_day, e.timezone,
                     {color}, s.id, s.provider, s.title, s.color, s.kind, s.is_memry_managed,
-                    s.timezone
+                    s.timezone, e.attendees, s.metadata
                FROM {table} e
-               JOIN calendar_sources s ON s.id = e.source_id
+               JOIN {sources} s ON s.id = e.source_id
               WHERE {live} s.deleted_at IS NULL AND s.archived_at IS NULL
                 AND e.start_at < ?1 AND coalesce(e.end_at, e.start_at) >= ?2
-                {selected}
+                {selected} {own_instance}
               ORDER BY e.start_at",
             color = if synced { "e.color_id" } else { "NULL" },
+            sources = if synced { "calendar_sources" } else { ALL_SOURCES },
             live = if synced { "e.deleted_at IS NULL AND e.archived_at IS NULL AND" } else { "" },
             selected = if input.include_unselected_sources { "" } else { "AND s.is_selected = 1" },
+            own_instance = if synced { GOOGLE_INSTANCE_OF_OWN_EVENT } else { "" },
         );
         let mut stmt = conn.prepare(&sql).map_err(failed)?;
         let rows = stmt
@@ -329,6 +365,8 @@ pub(crate) fn external_events(
                     row.get::<_, String>(12)?,
                     row.get::<_, i64>(13)? != 0,
                     row.get::<_, Option<String>>(14)?,
+                    row.get::<_, Option<String>>(15)?,
+                    row.get::<_, Option<String>>(16)?,
                 ))
             })
             .map_err(failed)?;
@@ -349,6 +387,8 @@ pub(crate) fn external_events(
                 kind,
                 managed,
                 source_tz,
+                attendees,
+                metadata,
             ) = row.map_err(failed)?;
             if let Some(providers) = &input.external_providers
                 && !providers.contains(&provider)
@@ -357,7 +397,12 @@ pub(crate) fn external_events(
             }
             let source_hex = display_hex(source_color.as_deref());
             let (color, display_color) = event_colors(color_id.as_deref(), source_hex.as_ref());
-            items.push(ProjectionItem {
+            let (start, end) = if all_day {
+                local_all_day_span(zone, start, end)
+            } else {
+                (start, end)
+            };
+            let item = ProjectionItem {
                 projection_id: format!("external_event:{id}"),
                 source_type: "external_event".to_owned(),
                 source_id: id,
@@ -370,7 +415,7 @@ pub(crate) fn external_events(
                     .or(source_tz)
                     .unwrap_or_else(|| input.local_timezone.clone()),
                 visual_type: "external_event".to_owned(),
-                editability: if synced && provider_supports_write(&provider) {
+                editability: if synced && source_supports_write(&provider, metadata.as_deref()) {
                     Editability::ALL
                 } else {
                     Editability::NONE
@@ -387,11 +432,17 @@ pub(crate) fn external_events(
                 snooze_offset_minutes: None,
                 color,
                 display_color,
+                response_status: own_response_status(attendees.as_deref()),
                 note_id: None,
                 anchor_id: None,
                 is_triggered: None,
                 is_occurrence: false,
-            });
+                task: None,
+                occurrence: None,
+            };
+            if overlaps_range(&item, input) {
+                items.push(item);
+            }
         }
     }
     Ok(items)
@@ -473,10 +524,13 @@ pub(crate) fn note_items(
                 snooze_offset_minutes: None,
                 color: None,
                 display_color: None,
+                response_status: None,
                 note_id: None,
                 anchor_id: None,
                 is_triggered: None,
                 is_occurrence: false,
+                task: None,
+                occurrence: None,
             });
         }
     }
@@ -515,10 +569,13 @@ pub(crate) fn note_items(
                 snooze_offset_minutes: None,
                 color: None,
                 display_color: None,
+                response_status: None,
                 note_id: None,
                 anchor_id: None,
                 is_triggered: None,
                 is_occurrence: false,
+                task: None,
+                occurrence: None,
             });
         }
     }

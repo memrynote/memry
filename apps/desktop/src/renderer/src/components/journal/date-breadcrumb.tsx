@@ -121,7 +121,7 @@ function DayNavArrow({ direction, onClick, label }: DayNavArrowProps) {
         'focus-visible:outline-none'
       )}
     >
-      <Icon className="size-3.5" />
+      <Icon className="size-3.5 rtl:rotate-180" />
     </button>
   )
 }
@@ -152,7 +152,7 @@ function BackButton({ onClick, className }: BackButtonProps) {
         className
       )}
     >
-      <ChevronLeft className="size-4" />
+      <ChevronLeft className="size-4 rtl:rotate-180" />
     </button>
   )
 }

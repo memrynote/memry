@@ -1,0 +1,54 @@
+{
+  "name": "tasks-clear-dates",
+  "steps": [
+    {
+      "argv": [
+        "--json",
+        "tasks",
+        "create",
+        "Call back",
+        "--due",
+        "2026-03-01",
+        "--due-time",
+        "09:30",
+        "--duration",
+        "30",
+        "--start",
+        "2026-02-20"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id1>\",\"projectId\":\"inbox\",\"statusId\":\"inbox-todo\",\"parentId\":null,\"title\":\"Call back\",\"description\":null,\"priority\":0,\"position\":0,\"dueDate\":\"2026-03-01\",\"dueTime\":\"09:30\",\"durationMinutes\":30,\"startDate\":\"2026-02-20\",\"repeatConfig\":null,\"repeatFrom\":null,\"sourceNoteId\":null,\"completedAt\":null,\"archivedAt\":null,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"tags\":[],\"linkedNoteIds\":[],\"linkedCanvasIds\":[],\"fields\":{}}\n",
+      "stderr": ""
+    },
+    {
+      "argv": ["--json", "tasks", "update", "{t}", "--due", "null"],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id1>\",\"projectId\":\"inbox\",\"statusId\":\"inbox-todo\",\"parentId\":null,\"title\":\"Call back\",\"description\":null,\"priority\":0,\"position\":0,\"dueDate\":null,\"dueTime\":\"09:30\",\"durationMinutes\":30,\"startDate\":\"2026-02-20\",\"repeatConfig\":null,\"repeatFrom\":null,\"sourceNoteId\":null,\"completedAt\":null,\"archivedAt\":null,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"tags\":[],\"linkedNoteIds\":[],\"linkedCanvasIds\":[],\"fields\":{}}\n",
+      "stderr": ""
+    },
+    {
+      "argv": ["--json", "tasks", "update", "{t}", "--due-time", "null"],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id1>\",\"projectId\":\"inbox\",\"statusId\":\"inbox-todo\",\"parentId\":null,\"title\":\"Call back\",\"description\":null,\"priority\":0,\"position\":0,\"dueDate\":null,\"dueTime\":null,\"durationMinutes\":null,\"startDate\":\"2026-02-20\",\"repeatConfig\":null,\"repeatFrom\":null,\"sourceNoteId\":null,\"completedAt\":null,\"archivedAt\":null,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"tags\":[],\"linkedNoteIds\":[],\"linkedCanvasIds\":[],\"fields\":{}}\n",
+      "stderr": ""
+    },
+    {
+      "argv": ["--json", "--stdin-json", "tasks", "update", "{t}"],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id1>\",\"projectId\":\"inbox\",\"statusId\":\"inbox-todo\",\"parentId\":null,\"title\":\"Call back\",\"description\":null,\"priority\":0,\"position\":0,\"dueDate\":null,\"dueTime\":null,\"durationMinutes\":null,\"startDate\":null,\"repeatConfig\":null,\"repeatFrom\":null,\"sourceNoteId\":null,\"completedAt\":null,\"archivedAt\":null,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"tags\":[],\"linkedNoteIds\":[],\"linkedCanvasIds\":[],\"fields\":{}}\n",
+      "stderr": ""
+    },
+    {
+      "argv": ["--json", "tasks", "update", "{t}", "--due", ""],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "refused: dueDate must be a real calendar date in YYYY-MM-DD form\n"
+    },
+    {
+      "argv": ["--json", "tasks", "get", "{t}"],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id1>\",\"projectId\":\"inbox\",\"statusId\":\"inbox-todo\",\"parentId\":null,\"title\":\"Call back\",\"description\":null,\"priority\":0,\"position\":0,\"dueDate\":null,\"dueTime\":null,\"durationMinutes\":null,\"startDate\":null,\"repeatConfig\":null,\"repeatFrom\":null,\"sourceNoteId\":null,\"completedAt\":null,\"archivedAt\":null,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"tags\":[],\"linkedNoteIds\":[],\"linkedCanvasIds\":[],\"fields\":{}}\n",
+      "stderr": ""
+    }
+  ]
+}

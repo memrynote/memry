@@ -1,6 +1,6 @@
 import type { Task } from '@/data/task-model'
 import type { Project } from '@/data/tasks-data'
-import type { ProjectLinkedEvent, ProjectLinkedNote } from '@memry/rpc/tasks'
+import type { ProjectLinkedEvent, ProjectLinkedNote } from '@memry/contracts/tasks-api'
 
 export type AllRowType = 'note' | 'task' | 'event'
 

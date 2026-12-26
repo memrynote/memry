@@ -1,6 +1,6 @@
 import { useCallback, useRef } from 'react'
 import { useT } from '@memry/i18n/renderer'
-import type { ProjectLinkedNote } from '@memry/rpc/tasks'
+import type { ProjectLinkedNote } from '@memry/contracts/tasks-api'
 import { useTabScrollRestore } from '@/hooks/use-tab-scroll-restore'
 import type { ProjectProgress } from './use-project-hub'
 import { PROJECT_SCROLL_KEYS } from './project-view-state'

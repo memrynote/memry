@@ -29,12 +29,16 @@ extension NotesWidgetExporter {
     /// One entry per pinned note; with the content switch off, each holds its
     /// state and date alone.
     static func pinned(
-        _ ids: Set<String>, reader: Notes, byId: [String: NoteSummary], folderNames: [String: String],
+        _ ids: Set<String>, known: Set<String>, reader: Notes, byId: [String: NoteSummary], folderNames: [String: String],
         showContent: Bool
     ) -> [String: NotesSnapshot.Pinned] {
         var pinned: [String: NotesSnapshot.Pinned] = [:]
         for id in ids.sorted() {
-            var entry = read(id, reader: reader, live: byId[id], showContent: showContent)
+            guard let live = byId[id] else {
+                if known.contains(id) { pinned[id] = NotesSnapshot.Pinned(state: .missing) }
+                continue
+            }
+            var entry = read(id, reader: reader, live: live, showContent: showContent)
             entry.folder = entry.folder.flatMap { folderNames[$0] }
             if !showContent {
                 (entry.title, entry.emoji, entry.iconColor, entry.folder, entry.excerpt) = (nil, nil, nil, nil, nil)
@@ -46,7 +50,7 @@ extension NotesWidgetExporter {
 
     /// The note's entry, its `folder` still a path.
     private static func read(
-        _ id: String, reader: Notes, live: NoteSummary?, showContent: Bool
+        _ id: String, reader: Notes, live: NoteSummary, showContent: Bool
     ) -> NotesSnapshot.Pinned {
         func entry(
             _ state: NotesSnapshot.PinState, _ note: NoteSummary?, excerpt: String? = nil
@@ -59,7 +63,7 @@ extension NotesWidgetExporter {
             )
         }
         do {
-            if let live, try reader.file(id: id) != nil { return entry(.readable, live) }
+            if try reader.file(id: id) != nil { return entry(.readable, live) }
             guard let detail = try reader.read(id: id) else { return entry(.missing, nil) }
             switch NoteBodyPreview.of(detail.body) {
             case let .text(text):

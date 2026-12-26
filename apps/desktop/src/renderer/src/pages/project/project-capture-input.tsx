@@ -76,11 +76,11 @@ export const ProjectCaptureInput = ({
   )
 
   const handleAttach = useCallback(async (): Promise<void> => {
-    const picked = await notesService.showImportDialog()
-    if (picked.canceled || picked.filePaths.length === 0) return
-
-    setIsBusy(true)
     try {
+      const picked = await notesService.showImportDialog()
+      if (picked.canceled || picked.filePaths.length === 0) return
+
+      setIsBusy(true)
       const result = await tasksService.importFilesToProject({
         projectId: project.id,
         sourcePaths: picked.filePaths

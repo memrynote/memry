@@ -108,9 +108,9 @@ struct WidgetMetaTests {
 
     /// The content switch's `.onChange` asks the open vault's writer for a
     /// write (`WidgetSnapshotScope`). That write runs at once, not after the
-    /// sync debounce, reads the switch as it is now, and reloads only the kinds
-    /// that read `meta.json`.
-    @Test("turning content off rewrites meta.json at once and reloads only its kinds")
+    /// sync debounce, reads the switch as it is now, and reloads only the
+    /// affected kinds from meta.json and notes.json.
+    @Test("turning content off rewrites meta.json at once and reloads only the affected kinds")
     func contentOffRewritesMetaAtOnce() async throws {
         let opened = try openVault()
         let (vault, keychain, directory) = (opened.vault, opened.keychain, opened.directory)

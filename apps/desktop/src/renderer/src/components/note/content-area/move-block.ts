@@ -4,13 +4,19 @@
  *
  * The block's markdown is appended to the target BEFORE the block is removed
  * here. A failed append throws and leaves the block where it was, so a move
- * never loses content.
+ * never loses content. The target half runs in Rust (`notes_append_blocks`,
+ * `journal_append_blocks`), which feeds the target's document before its file,
+ * so the target never gets a write from this renderer.
  *
  * @module note/content-area/move-block
  */
 
+import { getI18n } from 'react-i18next'
+import { commands, type Value } from '../../../../../generated/bindings'
+import { commandErrorCode } from '@/lib/ipc-error'
 import { createLogger } from '@/lib/logger'
 import { journalDaySeed } from '@/lib/journal-template-seed'
+import { notesService } from '@/services/notes-service'
 import { serializeBlocksPreservingBlanks } from './markdown-utils'
 import { beginBlockMove } from './moving-blocks'
 import { markTaskRemovalsHandled, relinkTaskNotes, taskIdsInBlocks } from './task-removal'
@@ -83,17 +89,23 @@ export function moveBlockToNote(
   targetNoteId: string
 ): Promise<MoveOutcome> {
   return moveBlockOut(editor, blockId, sourceNoteId, async (markdown) => {
-    const result = await window.api.notes.appendBlocks({ sourceNoteId, targetNoteId, markdown })
-    if (!result?.success) throw new Error(result?.error ?? 'append failed')
+    const result = await notesService.appendBlocks({ sourceNoteId, targetNoteId, markdown })
+    if (!result?.success) {
+      throw new Error(
+        result?.errorCode === 'target_not_taken'
+          ? getI18n().getFixedT(null, 'notes')('editor.blockMenu.moveDialog.targetNotTaken')
+          : (result?.error ?? 'append failed')
+      )
+    }
     return targetNoteId
   })
 }
 
 /**
  * "Move to journal day": the block goes to the end of `date`'s entry, through
- * the main-process journal owner, which creates the day when it has none. A
- * day with no entry gets its template's text above the block, as on iOS
- * (`JournalStore+Move.swift`); main writes that seed only if the day still has
+ * the Rust journal owner, which creates the day when it has none. A day with
+ * no entry gets its template's text above the block, as on iOS
+ * (`JournalStore+Move.swift`); Rust writes that seed only if the day still has
  * no entry when it appends, so a write that lands meanwhile is never replaced.
  */
 export function moveBlockToJournalDay(
@@ -109,13 +121,28 @@ export function moveBlockToJournalDay(
       log.warn('Failed to resolve the target journal day template', { date, err })
       return undefined
     })
-    const result = await window.api.notes.appendBlocksToJournal({
-      sourceNoteId,
-      date,
-      markdown,
-      ...(seed ? { seed } : {})
-    })
-    if (!result?.success || !result.entryId) throw new Error(result?.error ?? 'append failed')
-    return result.entryId
+    const entry = await commands
+      .journalAppendBlocks({
+        sourceNoteId,
+        date,
+        markdown,
+        seed: seed && {
+          content: seed.content,
+          tags: seed.tags,
+          // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- property values are the JSON the command carries as is
+          properties: seed.properties as Record<string, Value>
+        }
+      })
+      .catch((err: unknown) => {
+        // The refusal's text is English, for the log; the toast shows the app's own text, as
+        // Electron's `notes:append-blocks-to-journal` handler answers it.
+        log.warn('The journal day refused the moved block', { date, err })
+        throw new Error(
+          commandErrorCode(err) === 'invalid_append'
+            ? 'errors:note.appendToSameJournalDay'
+            : 'errors:note.appendToJournalFailed'
+        )
+      })
+    return entry.id
   })
 }

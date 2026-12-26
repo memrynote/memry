@@ -170,6 +170,47 @@ describe('useProjectHub', () => {
     expect(result.current.notes).toEqual([])
   })
 
+  /**
+   * A refresh after a capture, a pin or PROJECT_UPDATED that fails must not
+   * blank a hub that already loaded: an empty payload hid every note and
+   * offered "create overview note", which overwrote the real homeNoteId.
+   */
+  it('keeps the loaded notes and overview note when a refresh fails', async () => {
+    const note = {
+      id: 'note-1',
+      title: 'Plan',
+      emoji: null,
+      modifiedAt: '2026-03-02T00:00:00.000Z',
+      pinned: true
+    }
+    vi.mocked(tasksService.listProjectContents)
+      .mockResolvedValueOnce({
+        ...emptyContents,
+        notes: [note],
+        counts: { notes: 1, files: 0, events: 0 }
+      })
+      .mockRejectedValueOnce(new Error('db busy'))
+    vi.mocked(tasksService.getProject).mockResolvedValue({
+      homeNoteId: 'home-1',
+      createdAt: '2026-03-02T00:00:00.000Z',
+      modifiedAt: '2026-03-02T00:00:00.000Z'
+    } as never)
+
+    const { result } = renderHook(() => useProjectHub('p1'))
+    await waitFor(() => expect(result.current.notes).toEqual([note]))
+    expect(result.current.homeNoteId).toBe('home-1')
+
+    act(() => result.current.refresh())
+    await waitFor(() => expect(tasksService.listProjectContents).toHaveBeenCalledTimes(2))
+    await act(async () => {})
+
+    expect(result.current.notes).toEqual([note])
+    expect(result.current.pinnedNotes).toEqual([note])
+    expect(result.current.counts.notes).toBe(1)
+    expect(result.current.homeNoteId).toBe('home-1')
+    expect(result.current.isLoading).toBe(false)
+  })
+
   it('applies a new overview note id before the refetch lands', async () => {
     vi.mocked(tasksService.listProjectContents).mockResolvedValue(emptyContents)
     vi.mocked(tasksService.getProject).mockResolvedValue({

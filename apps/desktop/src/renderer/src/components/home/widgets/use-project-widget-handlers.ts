@@ -9,7 +9,7 @@ import { notesService } from '@/services/notes-service'
 import { tasksService } from '@/services/tasks-service'
 import { extractErrorMessage, unwrapIpcResult } from '@/lib/ipc-error'
 import { createLogger } from '@/lib/logger'
-import type { ProjectLinkedEvent } from '@memry/rpc/tasks'
+import type { ProjectLinkedEvent } from '@memry/contracts/tasks-api'
 import type { ProjectHubData, ProjectTabKey } from '@/pages/project/use-project-hub'
 import type { HubHandlers } from '@/pages/project/tabs/hub-handlers'
 import { toast } from 'sonner'
@@ -56,7 +56,7 @@ export function useProjectWidgetHandlers({
     projects,
     addTask: (...args) => void addTask(...args),
     updateTask: (...args) => void updateTask(...args),
-    deleteTask: (...args) => void deleteTask(...args),
+    deleteTask: (...args) => deleteTask(...args),
     registerUndo,
     removeUndoEntry
   })
@@ -105,18 +105,6 @@ export function useProjectWidgetHandlers({
         })
     },
     [hub]
-  )
-
-  const handleToggleComplete = useCallback(
-    (taskId: string) => {
-      const task = tasks.find((candidate) => candidate.id === taskId)
-      if (!task || !project) return
-      const status = project.statuses.find((candidate) => candidate.id === task.statusId)
-      if (!status) return
-      if (status.type === 'done') undoable.uncompleteTask(taskId)
-      else undoable.completeTask(taskId)
-    },
-    [tasks, project, undoable]
   )
 
   // Same destination as the project page: the Tasks page with the detail drawer
@@ -184,8 +172,7 @@ export function useProjectWidgetHandlers({
     () => ({
       onGoToTab,
       onOpenTask: handleOpenTask,
-      onStatusChange: (taskId, statusId) => void updateTask(taskId, { statusId }),
-      onToggleComplete: handleToggleComplete,
+      onStatusChange: (taskId, statusId) => undoable.updateTaskWithUndo(taskId, { statusId }),
       onPriorityChange: (taskId, priority) => void updateTask(taskId, { priority }),
       onOpenNote: handleOpenNote,
       onNoteIconChange: handleNoteIconChange,
@@ -202,7 +189,7 @@ export function useProjectWidgetHandlers({
       onOpenProjectPage,
       updateTask,
       handleOpenTask,
-      handleToggleComplete,
+      undoable,
       handleOpenNote,
       handleNoteIconChange,
       handleNoteIconColorChange,

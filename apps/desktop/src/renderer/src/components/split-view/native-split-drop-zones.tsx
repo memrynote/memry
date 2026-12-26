@@ -6,8 +6,10 @@
 
 import { useEffect, useState } from 'react'
 import { useTabActions } from '@/contexts/tabs'
+import type { TabType } from '@/contexts/tabs/types'
 import { MEMRY_TAB_DRAG_MIME, readTabDragData } from '@/lib/drag-mime'
 import { cn } from '@/lib/utils'
+import { CANVAS_ITEM_DRAG_MIME } from '@/pages/canvas/canvas-cards'
 import type { DropZonePosition } from './drop-zone'
 import { getDropZoneLabel } from './drop-zone-label'
 import { SplitPreview } from './split-preview'
@@ -15,22 +17,26 @@ import { SplitPreview } from './split-preview'
 const hasTabPayload = (event: DragEvent | React.DragEvent): boolean =>
   event.dataTransfer?.types.includes(MEMRY_TAB_DRAG_MIME) ?? false
 
-/** True from the moment a sidebar row is dragged over the window until the drag ends. */
-const useSidebarRowDrag = (): boolean => {
-  const [dragging, setDragging] = useState(false)
+/**
+ * The drag's data types from the moment a sidebar row is dragged over the
+ * window until the drag ends, and null otherwise.
+ */
+const useSidebarRowDrag = (): readonly string[] | null => {
+  const [dragTypes, setDragTypes] = useState<readonly string[] | null>(null)
 
   useEffect(() => {
     const start = (event: DragEvent): void => {
-      if (hasTabPayload(event)) setDragging(true)
+      const types = event.dataTransfer?.types
+      // dragenter fires at every element boundary; one drag keeps one list.
+      if (types && hasTabPayload(event)) setDragTypes((current) => current ?? [...types])
     }
     // Deferred: a real (user-driven) drop flushes React updates between the
     // window's capture listener and React's own root listener, so ending the
     // drag synchronously here unmounts the zones before their onDrop runs.
     const stop = (): void => {
-      setTimeout(() => setDragging(false), 0)
+      setTimeout(() => setDragTypes(null), 0)
     }
 
-    window.addEventListener('dragenter', start, true)
     // `dragend` never fires when the dragged row unmounts mid-drag. The
     // pointer does not move during a native drag, so pointer input means the
     // drag is over; without this the overlay would swallow every click.
@@ -44,8 +50,18 @@ const useSidebarRowDrag = (): boolean => {
     }
   }, [])
 
-  return dragging
+  return dragTypes
 }
+
+/**
+ * Whether the pane's content takes a drop in its centre itself, so the centre
+ * zone stays out of its way and only the edges split. A note's editor takes any
+ * row (a link, or an embedded file). A canvas takes an item it can make a card
+ * of (`canvas-card-overlay.tsx`); a row it cannot, such as another canvas, still
+ * opens in the pane.
+ */
+const contentOwnsCenter = (tabType: TabType | undefined, dragTypes: readonly string[]): boolean =>
+  tabType === 'note' || (tabType === 'canvas' && dragTypes.includes(CANVAS_ITEM_DRAG_MIME))
 
 const ZONE_CLASSES: Record<DropZonePosition, string> = {
   left: 'absolute start-0 inset-y-0 w-1/4',
@@ -57,25 +73,21 @@ const ZONE_CLASSES: Record<DropZonePosition, string> = {
 
 interface NativeSplitDropZonesProps {
   groupId: string
-  /**
-   * Whether the pane's centre belongs to the editor. A note's editor takes the
-   * drop itself (a link, or an embedded file), so the centre zone stays out of
-   * its way and only the edges split.
-   */
-  editorOwnsCenter: boolean
+  /** The type of the pane's active tab, whose content may own the centre. */
+  activeTabType: TabType | undefined
 }
 
 export const NativeSplitDropZones = ({
   groupId,
-  editorOwnsCenter
+  activeTabType
 }: NativeSplitDropZonesProps): React.JSX.Element | null => {
   const { openTab, splitView } = useTabActions()
-  const dragging = useSidebarRowDrag()
+  const dragTypes = useSidebarRowDrag()
   const [hovered, setHovered] = useState<DropZonePosition | null>(null)
 
-  if (!dragging) return null
+  if (!dragTypes) return null
 
-  const zones: DropZonePosition[] = editorOwnsCenter
+  const zones: DropZonePosition[] = contentOwnsCenter(activeTabType, dragTypes)
     ? ['left', 'right', 'top', 'bottom']
     : ['left', 'right', 'top', 'bottom', 'center']
 

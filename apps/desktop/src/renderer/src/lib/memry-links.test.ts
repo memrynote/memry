@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest'
+import { afterEach, describe, it, expect, vi } from 'vitest'
 import { isBlockReference, splitWikiTarget } from '@memry/shared/wiki-target'
 import { buildMemryHref, parseMemryHref, tabFromMemryHref } from './memry-links'
 
@@ -48,6 +48,94 @@ describe('parseMemryHref', () => {
     ['a calendar event with no id', 'memry://calendar/event/']
   ])('rejects %s', (_label, href) => {
     expect(parseMemryHref(href)).toBeNull()
+  })
+})
+
+/**
+ * `URL` as an engine without standard non-special-scheme parsing shapes a
+ * `memry://` link: no host, and the whole text between the scheme and the query
+ * kept as an opaque path, unnormalized (`memry://calendar/event/e1` is hostname
+ * '' and pathname '//calendar/event/e1'). Chromium before 130 parses that way,
+ * and so does WebView2 131 on Windows. Such an engine reads only the scheme,
+ * query and fragment, so it accepts any authority: the base parser sees a
+ * placeholder path and never throws on the link's userinfo or port.
+ */
+class OpaquePathURL extends URL {
+  readonly #path: string
+  constructor(url: string | URL, base?: string | URL) {
+    super(
+      String(url)
+        .trim()
+        .replace(/^([^:]*:)[^?#]*/, '$1/x'),
+      base
+    )
+    this.#path = /^[^:]*:([^?#]*)/.exec(String(url).trim())?.[1] ?? ''
+  }
+  override get hostname(): string {
+    return ''
+  }
+  override get host(): string {
+    return ''
+  }
+  override get pathname(): string {
+    return this.#path
+  }
+}
+
+describe.each([
+  ['a standard URL parser', URL],
+  ['an opaque-path URL parser (WebView2)', OpaquePathURL]
+])('memry links under %s', (_engine, Parser) => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('opens a calendar event link on the Calendar, on its day', () => {
+    vi.stubGlobal('URL', Parser)
+    const href = buildMemryHref({ kind: 'calendar_event', id: 'e 1', date: '2026-08-08' })
+    expect(href && tabFromMemryHref(href, { now: 7 })).toMatchObject({
+      type: 'calendar',
+      viewState: { focusCalendarEventId: 'e 1', focusDate: '2026-08-08', focusedAt: 7 }
+    })
+  })
+
+  it.each([
+    ['memry://note/n1?label=Plan#Goals', { kind: 'note', id: 'n1', label: 'Plan' }],
+    ['memry://folder/Work%2FNotes', { kind: 'folder', id: 'Work/Notes', label: null }],
+    ['memry://task/t1', { kind: 'task', id: 't1', label: null }]
+  ])('reads the kind and the id of %s', (href, expected) => {
+    vi.stubGlobal('URL', Parser)
+    expect(parseMemryHref(href)).toMatchObject(expected)
+  })
+
+  it.each([
+    ['an unknown host', 'memry://widget/abc'],
+    ['an empty id', 'memry://note/'],
+    ['a host with no path', 'memry://note'],
+    ['a calendar path that is not an event', 'memry://calendar/day/2026-08-17'],
+    ['an empty authority', 'memry:////note/n1'],
+    ['an empty authority on a calendar link', 'memry:////calendar/event/e1?date=2026-08-17'],
+    ['a port that is not a number', 'memry://note:x/n1'],
+    ['a port out of range', 'memry://note:65536/n1'],
+    ['an id that dot segments remove', 'memry://note/n1/..'],
+    ['a malformed percent escape in an id', 'memry://note/%E0%A4%A'],
+    ['a malformed percent escape in an event id', 'memry://calendar/event/%E0%A4%A?date=2026-08-17']
+  ])('rejects %s, as Electron does', (_label, href) => {
+    vi.stubGlobal('URL', Parser)
+    expect(parseMemryHref(href)).toBeNull()
+  })
+
+  it.each([
+    ['memry://user:pw@note/n1', 'n1'],
+    ['memry://@note/n1', 'n1'],
+    ['memry://note:80/n1', 'n1'],
+    ['memry://note:/n1', 'n1'],
+    ['memry://note/a/../n1', 'n1'],
+    ['memry://note/./a/%2E%2e/n1', 'n1'],
+    ['memry://note/n1/.', 'n1/']
+  ])('reads %s as Electron does', (href, id) => {
+    vi.stubGlobal('URL', Parser)
+    expect(parseMemryHref(href)).toEqual({ kind: 'note', id, label: null })
   })
 })
 

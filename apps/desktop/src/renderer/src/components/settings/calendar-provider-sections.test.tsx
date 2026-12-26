@@ -1,3 +1,4 @@
+import { settingsService } from '@/services/settings-service'
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { screen, waitFor, within } from '@testing-library/react'
 import { I18nextProvider } from 'react-i18next'
@@ -24,8 +25,11 @@ const mocks = vi.hoisted(() => ({
   retrySourceSync: vi.fn(),
   listProviderCalendars: vi.fn(),
   setDefaultProviderCalendar: vi.fn(),
-  openOsCalendarSettings: vi.fn()
+  openOsCalendarSettings: vi.fn(),
+  toastError: vi.fn()
 }))
+
+vi.mock('sonner', () => ({ toast: { error: mocks.toastError } }))
 
 vi.mock('@/services/calendar-service', () => ({
   onCalendarChanged: vi.fn(() => () => {}),
@@ -122,17 +126,11 @@ describe('provider-aware Settings → Calendar shell (#1395)', () => {
       currentDefaultId: null
     })
     mocks.setDefaultProviderCalendar.mockResolvedValue({ success: true })
-    window.api = {
-      ...window.api,
-      settings: {
-        ...window.api.settings,
-        getCalendarProviderSettings: vi.fn(async () => ({
-          agentReadEventsConsent: null,
-          pushEventsToProvider: true
-        })),
-        setCalendarProviderSettings: vi.fn(async () => ({ success: true }))
-      }
-    }
+    vi.spyOn(settingsService, 'getCalendarProviderSettings').mockResolvedValue({
+      agentReadEventsConsent: null,
+      pushEventsToProvider: true
+    })
+    vi.spyOn(settingsService, 'setCalendarProviderSettings').mockResolvedValue({ success: true })
   })
 
   it('renders one section per provider main offers, Google and ICS with their own components', async () => {
@@ -212,6 +210,47 @@ describe('provider-aware Settings → Calendar shell (#1395)', () => {
       provider: 'writable-single',
       calendarId: 'https://dav.example.com/work/'
     })
+  })
+
+  it('Retry on a calendar in error retries that source and shows a failed retry', async () => {
+    const failing: CalendarSourceRecord = {
+      id: 'dav:work',
+      provider: 'read-only-dav',
+      kind: 'calendar',
+      accountId: 'read-only-dav-account',
+      remoteId: 'https://dav.example.com/work/',
+      title: 'Work',
+      timezone: null,
+      color: null,
+      isPrimary: false,
+      isSelected: true,
+      isMemryManaged: false,
+      syncCursor: null,
+      syncStatus: 'error',
+      lastSyncedAt: null,
+      lastError: 'offline',
+      metadata: null,
+      archivedAt: null,
+      syncedAt: null,
+      createdAt: '2026-09-24T08:00:00.000Z',
+      modifiedAt: '2026-09-24T08:00:00.000Z'
+    }
+    mocks.listSources.mockImplementation(async ({ provider }: { provider: string }) => ({
+      sources: provider === 'read-only-dav' ? [failing] : []
+    }))
+    mocks.retrySourceSync.mockResolvedValue({
+      success: false,
+      source: failing,
+      error: 'The server did not answer'
+    })
+    const user = userEvent.setup()
+    renderSections()
+    await expandProvider(user, 'read-only-dav')
+
+    const panel = await screen.findByTestId('calendar-provider-panel-read-only-dav')
+    await user.click(await within(panel).findByRole('button', { name: 'Retry now' }))
+    expect(mocks.retrySourceSync).toHaveBeenCalledWith({ sourceId: 'dav:work' })
+    expect(await within(panel).findByText('The server did not answer')).toBeInTheDocument()
   })
 
   it('multi-account providers list accounts with Add account; single-connection ones do not', async () => {
@@ -297,6 +336,28 @@ describe('provider-aware Settings → Calendar shell (#1395)', () => {
       })
     )
   })
+
+  it('a refused connect on a provider without its own form shows the error and stays disconnected', async () => {
+    mocks.listProviders.mockResolvedValue({
+      providers: [{ id: 'oauth-dav', capabilities: { ...BASE, authFlow: 'oauth2' } }]
+    })
+    mocks.getProviderStatus.mockImplementation(async ({ provider }: { provider: string }) =>
+      status(provider, false)
+    )
+    mocks.connectProvider.mockRejectedValue(new Error('The sign-in was cancelled.'))
+    const user = userEvent.setup()
+    renderSections()
+    await expandProvider(user, 'oauth-dav')
+    await waitFor(() => expect(mocks.getProviderStatus).toHaveBeenCalled())
+    const statusReads = mocks.getProviderStatus.mock.calls.length
+
+    await user.click(await screen.findByRole('button', { name: 'Connect' }))
+
+    await waitFor(() => expect(mocks.toastError).toHaveBeenCalledWith('The sign-in was cancelled.'))
+    expect(mocks.connectProvider).toHaveBeenCalledWith({ provider: 'oauth-dav' })
+    expect(mocks.getProviderStatus).toHaveBeenCalledTimes(statusReads)
+    expect(screen.getByRole('button', { name: 'Connect' })).toBeInTheDocument()
+  })
 })
 
 describe('Settings → Calendar → Add calendar', () => {
@@ -317,14 +378,10 @@ describe('Settings → Calendar → Add calendar', () => {
       primary: null,
       currentDefaultId: null
     })
-    window.api = {
-      ...window.api,
-      settings: {
-        ...window.api.settings,
-        getCalendarProviderSettings: vi.fn(async () => ({ agentReadEventsConsent: null })),
-        setCalendarProviderSettings: vi.fn(async () => ({ success: true }))
-      }
-    }
+    vi.spyOn(settingsService, 'getCalendarProviderSettings').mockResolvedValue({
+      agentReadEventsConsent: null
+    })
+    vi.spyOn(settingsService, 'setCalendarProviderSettings').mockResolvedValue({ success: true })
   })
 
   it('opens a disconnected provider on its connect form', async () => {
@@ -423,14 +480,10 @@ describe('Settings → Calendar → This Mac (#2374)', () => {
     mocks.getProviderStatus.mockResolvedValue(macStatus(false))
     mocks.listSources.mockResolvedValue({ sources: [] })
     mocks.openOsCalendarSettings.mockResolvedValue({ success: true })
-    window.api = {
-      ...window.api,
-      settings: {
-        ...window.api.settings,
-        getCalendarProviderSettings: vi.fn(async () => ({ agentReadEventsConsent: null })),
-        setCalendarProviderSettings: vi.fn(async () => ({ success: true }))
-      }
-    }
+    vi.spyOn(settingsService, 'getCalendarProviderSettings').mockResolvedValue({
+      agentReadEventsConsent: null
+    })
+    vi.spyOn(settingsService, 'setCalendarProviderSettings').mockResolvedValue({ success: true })
   })
 
   it('has no entry when main does not list it (Windows, Linux)', async () => {

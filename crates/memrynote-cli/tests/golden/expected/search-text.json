@@ -1,0 +1,329 @@
+{
+  "name": "search-text",
+  "steps": [
+    {
+      "argv": [
+        "--json",
+        "search"
+      ],
+      "exit": 0,
+      "stdout": "[]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "search",
+        "   "
+      ],
+      "exit": 0,
+      "stdout": "[]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "search",
+        "--type",
+        "bogus"
+      ],
+      "exit": 0,
+      "stdout": "[]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "tasks",
+        "create",
+        "alpha task"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id1>\",\"projectId\":\"inbox\",\"statusId\":\"inbox-todo\",\"parentId\":null,\"title\":\"alpha task\",\"description\":null,\"priority\":0,\"position\":0,\"dueDate\":null,\"dueTime\":null,\"durationMinutes\":null,\"startDate\":null,\"repeatConfig\":null,\"repeatFrom\":null,\"sourceNoteId\":null,\"completedAt\":null,\"archivedAt\":null,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"tags\":[],\"linkedNoteIds\":[],\"linkedCanvasIds\":[],\"fields\":{}}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "tasks",
+        "create",
+        "beta task"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id2>\",\"projectId\":\"inbox\",\"statusId\":\"inbox-todo\",\"parentId\":null,\"title\":\"beta task\",\"description\":null,\"priority\":0,\"position\":1,\"dueDate\":null,\"dueTime\":null,\"durationMinutes\":null,\"startDate\":null,\"repeatConfig\":null,\"repeatFrom\":null,\"sourceNoteId\":null,\"completedAt\":null,\"archivedAt\":null,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"tags\":[],\"linkedNoteIds\":[],\"linkedCanvasIds\":[],\"fields\":{}}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "search",
+        "alpha"
+      ],
+      "exit": 0,
+      "stdout": "[{\"kind\":\"task\",\"id\":\"<id1>\",\"title\":\"alpha task\"}]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "search",
+        "alpha"
+      ],
+      "exit": 0,
+      "stdout": "[\n  {\n    \"kind\": \"task\",\n    \"id\": \"<id1>\",\n    \"title\": \"alpha task\"\n  }\n]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "search",
+        "zzz",
+        "nothing"
+      ],
+      "exit": 0,
+      "stdout": "[]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "search",
+        "alpha",
+        "--type",
+        "inbox"
+      ],
+      "exit": 0,
+      "stdout": "[]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "search",
+        "alpha",
+        "--type",
+        "inbox,task"
+      ],
+      "exit": 0,
+      "stdout": "[{\"kind\":\"task\",\"id\":\"<id1>\",\"title\":\"alpha task\"}]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "search",
+        "alpha",
+        "--offset",
+        "1"
+      ],
+      "exit": 0,
+      "stdout": "[]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "search",
+        "alpha",
+        "--limit",
+        "1"
+      ],
+      "exit": 0,
+      "stdout": "[{\"kind\":\"task\",\"id\":\"<id1>\",\"title\":\"alpha task\"}]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "search",
+        "alpha",
+        "--type",
+        "reminder,template,calendar"
+      ],
+      "exit": 0,
+      "stdout": "[]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "search",
+        "alpha",
+        "--type",
+        "bogus"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Invalid --type: bogus (use note|journal|task|inbox|reminder|template|calendar)\n"
+    },
+    {
+      "argv": [
+        "search",
+        "alpha",
+        "--limit",
+        "0"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "--limit must be at least 1\n"
+    },
+    {
+      "argv": [
+        "search",
+        "alpha",
+        "--limit",
+        "1.5"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "--limit must be a non-negative integer\n"
+    },
+    {
+      "argv": [
+        "search",
+        "alpha",
+        "--offset",
+        "-1"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "--offset must be a non-negative integer\n"
+    },
+    {
+      "argv": [
+        "search",
+        "alpha",
+        "--limit",
+        "x"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Invalid number: x\n"
+    },
+    {
+      "argv": [
+        "search",
+        "alpha",
+        "--from"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "--from needs a value\n"
+    },
+    {
+      "argv": [
+        "search",
+        "alpha",
+        "--project"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "--project needs a value\n"
+    },
+    {
+      "argv": [
+        "folders",
+        "template"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing folder path (use . for the vault root)\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "folders",
+        "template",
+        "."
+      ],
+      "exit": 0,
+      "stdout": "{\"folder\":\"\",\"template\":null}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "folders",
+        "template",
+        ".",
+        "nope"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Template not found: nope\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "templates",
+        "create",
+        "Daily"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id3>\",\"name\":\"Daily\",\"icon\":null,\"isBuiltIn\":false,\"tags\":[],\"properties\":[],\"content\":\"\",\"path\":\"\",\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\"}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "folders",
+        "create",
+        "Work/Deep"
+      ],
+      "exit": 0,
+      "stdout": "{\"path\":\"Work/Deep\"}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "folders",
+        "template",
+        "Work",
+        "{d}"
+      ],
+      "exit": 0,
+      "stdout": "{\"folder\":\"Work\",\"template\":\"<id3>\"}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "folders",
+        "template",
+        "Work/Deep"
+      ],
+      "exit": 0,
+      "stdout": "{\"folder\":\"Work/Deep\",\"template\":\"<id3>\"}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "folders",
+        "template",
+        "/Work/"
+      ],
+      "exit": 0,
+      "stdout": "{\n  \"folder\": \"Work\",\n  \"template\": \"<id3>\"\n}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "folders",
+        "template",
+        "Work",
+        "--clear"
+      ],
+      "exit": 0,
+      "stdout": "{\"folder\":\"Work\",\"template\":null}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "folders",
+        "template",
+        "Work/Deep"
+      ],
+      "exit": 0,
+      "stdout": "{\"folder\":\"Work/Deep\",\"template\":null}\n",
+      "stderr": ""
+    }
+  ]
+}

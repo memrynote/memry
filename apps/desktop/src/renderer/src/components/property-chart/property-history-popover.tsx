@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { toast } from 'sonner'
+import { getPropertyLabel } from '@/lib/contract-display-names'
 import { useT } from '@memry/i18n/renderer'
 import { VIEW_BLOCK_LANGUAGE, serializeViewBlockDefinition } from '@memry/shared/view-block'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -57,7 +58,7 @@ function HistoryBody({
       <div className="flex flex-col gap-3 px-4 pb-3 pt-3.5">
         <div className="flex items-baseline justify-between gap-3">
           <span className="truncate text-[13px] font-semibold text-foreground">
-            {t('editor.chart.history.title', { property })}
+            {t('editor.chart.history.title', { property: getPropertyLabel(property) })}
           </span>
           <span className="shrink-0 text-xs text-text-tertiary">
             {t('editor.chart.history.range')}
@@ -123,7 +124,7 @@ export function PropertyHistoryButton({
       <PopoverTrigger asChild>
         <button
           type="button"
-          aria-label={`${t('editor.chart.history.show')}: ${property}`}
+          aria-label={`${t('editor.chart.history.show')}: ${getPropertyLabel(property)}`}
           title={t('editor.chart.history.show')}
           className={cn(
             'ms-1 flex h-6 w-6 shrink-0 items-center justify-center rounded text-text-tertiary transition-opacity duration-150 hover:bg-surface hover:text-muted-foreground focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40',

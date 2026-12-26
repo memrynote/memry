@@ -12,11 +12,11 @@ The sticky opens next to the pointer. If you have an unsent draft, it opens on y
 
 Pick where the text goes in the bar at the top, or with the keyboard:
 
-| Key                | Sends as                                                                                                                                                |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Cmd`/`Ctrl` + `1` | **Note** — a new note in the vault's `Sticky` folder. The first line is the title, the rest is the body.                                                |
-| `Cmd`/`Ctrl` + `2` | **Task** — the first line uses the same quick-add grammar as the task bar (`@tomorrow`, `!high`, `#tag`, `+project`); the rest becomes the description. |
-| `Cmd`/`Ctrl` + `3` | **Journal** — appended as a new paragraph to today's journal entry.                                                                                     |
+| Key                | Sends as                                                                                                                                                                                                  |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Cmd`/`Ctrl` + `1` | **Note** — a new note in the vault's `Sticky` folder. A short first line becomes the title and the rest becomes the body; a long first line gets a shortened title while the full text stays in the body. |
+| `Cmd`/`Ctrl` + `2` | **Task** — the first line uses the same quick-add grammar as the task bar (`@tomorrow`, `!high`, `#tag`, `+project`); the rest becomes the description.                                                   |
+| `Cmd`/`Ctrl` + `3` | **Journal** — appended as a new paragraph to today's journal entry.                                                                                                                                       |
 
 Task and Journal only appear when those modules are turned on in [Settings → Modules](/user-guide/settings).
 
@@ -28,6 +28,16 @@ Press `Cmd`/`Ctrl` + `Enter` (or **Send**) to send. A confirmation shows what wa
 `Option`/`Alt` + `Cmd`/`Ctrl` + `Enter` sends and closes the sticky at once.
 
 If a send fails (for example a locked note folder), the sticky says why and keeps your text.
+
+### When a send is refused
+
+Some sends are refused before anything is written. The sticky shows the reason, keeps the draft and its text, and you can send again once the cause is gone:
+
+| Sending as | Refused when                                                                                                       | What to do                                                                                                                                                                                   |
+| ---------- | ------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Note       | The `Sticky` folder is in the vault's exclude list, so a note there would be hidden from the app.                  | Take `Sticky` out of the exclude list. The app has no setting for the list; change it with [`memrynote vault update-config`](/user-guide/cli#vault) (`vault config` shows the current list). |
+| Task       | The task would go to the Inbox project, and the vault has none (another device or a newer app version removed it). | Choose a **Default Project** under [Settings → Tasks](/user-guide/settings#tasks), name a project in the text with `+project`, or send it as a note.                                         |
+| Journal    | Typing in an open editor is still being saved to its file.                                                         | Wait a moment and send again. The sticky first waits up to two seconds for pending saves, so its paragraph never lands over typing that today's file does not hold yet.                      |
 
 ### Links, files and voice memos
 

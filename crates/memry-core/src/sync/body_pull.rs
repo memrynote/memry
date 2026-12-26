@@ -56,36 +56,45 @@
 //! snapshot are replays.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use serde_json::Value as Json;
 
 use crate::api::errors::{ApiError, StorageError};
-use crate::crdt::update_log::{self, Namespace};
 use crate::protocol::envelope::EnvelopeError;
 use crate::protocol::http::{
     ApiRequest, Auth, HttpClient, RetryPolicy, SYNC_TYPES_HEADER, VAULT_ID_HEADER,
 };
 use crate::protocol::types::Declaration;
+use crate::seams::diagnostics::{DiagnosticItemType, UnopenedCause};
 use crate::storage::Db;
 
 use super::bootstrap::BootstrapClient;
-use super::crdt_wire::{SnapshotMeta, UpdatePage, read_update_page};
+use super::crdt_wire::{SnapshotMeta, UpdateEntry, UpdatePage, read_update_page};
+use super::crypto_batch::off_runtime;
+use super::driver::observer::Observers;
 
+mod baseline;
 mod log_writes;
 mod manifest;
 mod pack_seed;
 mod probe;
+mod rate_limit;
 mod report;
-use crate::seams::diagnostics::{DiagnosticItemType, UnopenedCause};
-pub use report::BodyPullReport;
 mod server_body;
+use probe::ProbeAnswer;
 
 pub use log_writes::BodyEpochs;
 pub use manifest::{CRDT_MANIFEST_PAGE_LIMIT, MANIFEST_READ_DEADLINE};
 pub use pack_seed::{PACK_SEED_CHUNK, PackEntrySeed, PackSeed, PackUpdateSeed};
 pub(super) use probe::Probed;
+pub use rate_limit::{MAX_RATE_LIMIT_PAUSE_S, MAX_RATE_LIMIT_PAUSES};
+pub(super) use rate_limit::{RateLimitPauses, ceil_ms};
+pub use report::BodyPullReport;
+
+type OpenedUpdate = (UpdateEntry, Option<Result<Vec<u8>, UnopenedCause>>);
 
 /// §7.3: the client's own page size for a sweep, matching the reference's
 /// `CRDT_UPDATES_PAGE_LIMIT`.
@@ -159,6 +168,7 @@ pub struct BodyPull {
     cipher: Arc<dyn CrdtCipher>,
     vault_id: Option<String>,
     bootstrap: Option<Arc<BootstrapClient>>,
+    observers: Option<Arc<Observers>>,
 }
 
 impl BodyPull {
@@ -175,6 +185,27 @@ impl BodyPull {
             cipher,
             vault_id: None,
             bootstrap: None,
+            observers: None,
+        }
+    }
+
+    /// Tells `observers` of each document whose stored body changed, once
+    /// the write has committed: a pull that stored a baseline or an update,
+    /// and the body pack phase's settled documents.
+    pub fn with_observers(mut self, observers: Arc<Observers>) -> Self {
+        self.observers = Some(observers);
+        self
+    }
+
+    async fn tell_observers(&self, doc_id: &str) {
+        self.tell_observers_of(vec![doc_id.to_owned()]).await;
+    }
+
+    /// One call for every document: a pack phase settles about 17k on a
+    /// large vault, and the desktop observer only queues each write-back.
+    pub(crate) async fn tell_observers_of(&self, doc_ids: Vec<String>) {
+        if let Some(observers) = &self.observers {
+            observers.bodies_applied(doc_ids).await;
         }
     }
 
@@ -196,6 +227,15 @@ impl BodyPull {
         self
     }
 
+    /// A 429's wait ([`RateLimitPauses::take`]), reported to the client's
+    /// observer and slept on the client's sleeper, as the retry ladder's waits
+    /// are: a paused driver cuts it as it cuts a retry's sleep (#5423).
+    pub(super) async fn wait(&self, wait: Duration) {
+        let wait_ms = ceil_ms(wait);
+        self.http.paused(wait_ms);
+        self.http.sleep_ms(wait_ms).await;
+    }
+
     /// Pulls every document in `doc_ids`, in order.
     ///
     /// **Callers must not pass a tombstoned id** (§7.15): the server still
@@ -207,7 +247,9 @@ impl BodyPull {
     ) -> Result<BodyPullReport, BodyPullError> {
         let mut total = BodyPullReport::default();
         for chunk in doc_ids.chunks(PROBE_CHUNK) {
-            let mut probed = self.probe(chunk, &mut total.requests).await?;
+            let mut probed = self
+                .probe(chunk, &mut total.requests, &mut RateLimitPauses::new(0))
+                .await?;
             for doc_id in chunk {
                 total.absorb(self.pull_with(doc_id, probed.remove(doc_id)).await?);
             }
@@ -218,7 +260,13 @@ impl BodyPull {
     /// One document: baseline if §7.8 says so, then incrementals.
     pub async fn pull_document(&self, doc_id: &str) -> Result<BodyPullReport, BodyPullError> {
         let mut probes = 0;
-        let mut probed = self.probe(&[doc_id.to_owned()], &mut probes).await?;
+        let mut probed = self
+            .probe(
+                &[doc_id.to_owned()],
+                &mut probes,
+                &mut RateLimitPauses::new(0),
+            )
+            .await?;
         let mut report = self.pull_with(doc_id, probed.remove(doc_id)).await?;
         report.requests += probes;
         Ok(report)
@@ -243,7 +291,24 @@ impl BodyPull {
         if current {
             return Ok(report);
         }
-        let meta = meta.as_ref();
+        // Told on the error path too: a page that fails after earlier pages
+        // committed leaves those updates stored.
+        let pulled = self
+            .pull_stored(doc_id, meta.as_ref(), answer, &mut report)
+            .await;
+        if report.baselines + report.updates > 0 {
+            self.tell_observers(doc_id).await;
+        }
+        pulled.map(|()| report)
+    }
+
+    async fn pull_stored(
+        &self,
+        doc_id: &str,
+        meta: Option<&SnapshotMeta>,
+        answer: Option<ProbeAnswer>,
+        report: &mut BodyPullReport,
+    ) -> Result<(), BodyPullError> {
         let epoch = self.body_epoch(doc_id).await?;
         let mut cursor = self.read_cursor(doc_id).await?;
         let mut first_page = None;
@@ -266,17 +331,14 @@ impl BodyPull {
             // is fetched afresh (REVIEW-5311, VERIFY-5311).
             let mut held = !due;
             if due {
-                if self
-                    .fetch_baseline(doc_id, epoch, cursor, &mut report)
-                    .await?
-                {
+                if self.fetch_baseline(doc_id, epoch, cursor, report).await? {
                     cursor = self.read_cursor(doc_id).await?;
                     held = match meta {
                         Some(meta) => !self.baseline_due(doc_id, meta).await?,
                         None => true,
                     };
                 } else if !report.merged() {
-                    return Ok(report);
+                    return Ok(());
                 }
             }
             // #5293: the answer is this document's first page already. The
@@ -295,16 +357,13 @@ impl BodyPull {
             // it, because everything at or below the watermark is answered
             // with silence.
             if cursor == 0 {
-                if self
-                    .fetch_baseline(doc_id, epoch, cursor, &mut report)
-                    .await?
-                {
+                if self.fetch_baseline(doc_id, epoch, cursor, report).await? {
                     cursor = self.read_cursor(doc_id).await?;
                 } else if !report.merged() {
                     // A baseline that exists and could not be used: paging on
                     // from 0 would store the updates above the watermark and
                     // move the cursor past the state below it for good.
-                    return Ok(report);
+                    return Ok(());
                 }
             }
             // §7.8, second clause, from a probe whose meta is all it gave: a
@@ -315,13 +374,10 @@ impl BodyPull {
                 && let Some(meta) = meta
                 && self.baseline_due(doc_id, meta).await?
             {
-                if self
-                    .fetch_baseline(doc_id, epoch, cursor, &mut report)
-                    .await?
-                {
+                if self.fetch_baseline(doc_id, epoch, cursor, report).await? {
                     cursor = self.read_cursor(doc_id).await?;
                 } else if !report.merged() {
-                    return Ok(report);
+                    return Ok(());
                 }
             }
         }
@@ -330,7 +386,7 @@ impl BodyPull {
         for _ in 0..MAX_PAGES_PER_DOCUMENT {
             let page = match first_page.take() {
                 Some(page) => page,
-                None => self.fetch_page(doc_id, cursor, &mut report).await?,
+                None => self.fetch_page(doc_id, cursor, report).await?,
             };
 
             // §7.8, second clause, widened by #2299: the server advertises a
@@ -338,46 +394,27 @@ impl BodyPull {
             if let Some(meta) = page.snapshot_meta.as_ref()
                 && self.baseline_due(doc_id, meta).await?
             {
-                if self
-                    .fetch_baseline(doc_id, epoch, cursor, &mut report)
-                    .await?
-                {
+                if self.fetch_baseline(doc_id, epoch, cursor, report).await? {
                     cursor = self.read_cursor(doc_id).await?;
                 } else if !report.merged() {
-                    return Ok(report);
+                    return Ok(());
                 }
             }
 
             let mut stopped = false;
+            let has_more_here = page.has_more;
             let mut opened_page = Vec::new();
-            for entry in page.updates {
+            for (entry, opened) in self.open_page(doc_id, cursor, page.updates).await? {
                 // §7.9: a replay, already applied.
                 let last = opened_page.last().map_or(cursor, |(seq, _)| *seq);
-                if entry.sequence_num <= last {
+                let Some(opened) = opened.filter(|_| entry.sequence_num > last) else {
                     report.replays += 1;
                     continue;
-                }
-                let opened = BASE64
-                    .decode(&entry.data)
-                    .map_err(|_| UnopenedCause::InvalidBase64)
-                    .and_then(|packed| {
-                        self.cipher
-                            .open(&PackedUpdate {
-                                doc_id,
-                                signer_device_id: entry.signer_device_id.as_deref(),
-                                packed: &packed,
-                            })
-                            .map_err(|error| {
-                                UnopenedCause::body(error, entry.signer_device_id.as_deref())
-                            })
-                    });
+                };
                 let update = match opened {
                     Ok(update) => update,
                     Err(cause) => {
-                        // §7.9's stop-at-gap. The watermark stays where it is and
-                        // a later pass retries from here; advancing past the gap
-                        // is the one behaviour under which an update can be lost
-                        // permanently.
+                        // §7.9: do not advance the watermark past the gap.
                         report.stop(doc_id, DiagnosticItemType::BodyUpdate, cause);
                         stopped = true;
                         break;
@@ -390,7 +427,7 @@ impl BodyPull {
                 let count = opened_page.len();
                 if !self.store_updates(doc_id, epoch, opened_page).await? {
                     report.incomplete.push(doc_id.to_owned());
-                    return Ok(report);
+                    return Ok(());
                 }
                 report.updates += count;
                 cursor = last;
@@ -399,8 +436,8 @@ impl BodyPull {
                 }
             }
 
-            has_more = page.has_more;
-            if stopped || !page.has_more {
+            has_more = has_more_here;
+            if stopped || !has_more_here {
                 break;
             }
         }
@@ -414,103 +451,43 @@ impl BodyPull {
             self.hold_empty_body(doc_id, epoch).await?;
         }
 
-        Ok(report)
+        Ok(())
     }
 
-    /// `GET /sync/crdt/snapshot/:noteId` and the store that follows it (§7.8,
-    /// §7.11). Answers whether a baseline was actually taken.
-    async fn fetch_baseline(
+    /// Opens every update of a page past `cursor` in one batch on
+    /// `spawn_blocking` (#3534); a replay is not opened. `None` is an update
+    /// that does not decode or open, where §7.9 stops the document.
+    async fn open_page(
         &self,
         doc_id: &str,
-        epoch: crate::crdt::epoch::Epoch,
         cursor: i64,
-        report: &mut BodyPullReport,
-    ) -> Result<bool, BodyPullError> {
-        report.requests += 1;
-        let body: Json = self
-            .http
-            .send_json(
-                self.request("GET", &format!("/sync/crdt/snapshot/{doc_id}"))
-                    .retry(RetryPolicy::polled()),
-            )
-            .await?;
-
-        // §7.11: `snapshot` is null when there is none. That is not a failure
-        // and it is the ordinary answer for a document nobody has snapshotted.
-        let Some(encoded) = body.get("snapshot").and_then(Json::as_str) else {
-            return Ok(false);
-        };
-        let Ok(packed) = BASE64.decode(encoded) else {
-            report.stop(
-                doc_id,
-                DiagnosticItemType::BodySnapshot,
-                UnopenedCause::InvalidBase64,
-            );
-            return Ok(false);
-        };
-        let sequence_num = body
-            .get("sequenceNum")
-            .and_then(Json::as_i64)
-            .unwrap_or_default();
-        let signer = body
-            .get("signerDeviceId")
-            .and_then(Json::as_str)
-            .map(str::to_owned);
-        // §7.11.1: the client MUST resolve the snapshot response's signer and
-        // fail the baseline when it cannot.
-        let snapshot = match self.cipher.open(&PackedUpdate {
-            doc_id,
-            signer_device_id: signer.as_deref(),
-            packed: &packed,
-        }) {
-            Ok(snapshot) => snapshot,
-            Err(error) => {
-                report.stop(
-                    doc_id,
-                    DiagnosticItemType::BodySnapshot,
-                    UnopenedCause::body(error, signer.as_deref()),
-                );
-                return Ok(false);
-            }
-        };
-        let revision = body
-            .get("revision")
-            .and_then(Json::as_str)
-            .map(str::to_owned);
-
-        if !self
-            .store_baseline(doc_id, epoch, snapshot, sequence_num, revision, cursor)
-            .await?
-        {
-            report.incomplete.push(doc_id.to_owned());
-            return Ok(false);
-        }
-        report.baselines += 1;
-        Ok(true)
-    }
-
-    /// §7.8's second clause, against the locally stored revision.
-    async fn baseline_due(&self, doc_id: &str, meta: &SnapshotMeta) -> Result<bool, BodyPullError> {
-        // #2299: a coversThrough push moves the watermark over rows it prunes,
-        // and a cursor between the old and the new one never re-reads them.
-        // Any snapshot whose revision this device does not hold is taken,
-        // whatever its sequence; a held one never is.
-        let doc = doc_id.to_owned();
-        let stored = self
-            .db
-            .call(move |conn| {
-                update_log::snapshot(conn, Namespace::Server, &doc)
-                    .map_err(|error| StorageError::Failed {
-                        what: error.to_string(),
+        updates: Vec<UpdateEntry>,
+    ) -> Result<Vec<OpenedUpdate>, BodyPullError> {
+        let cipher = Arc::clone(&self.cipher);
+        let doc_id = doc_id.to_owned();
+        let open = move || {
+            let open_one = |entry: &UpdateEntry| {
+                let packed = BASE64
+                    .decode(&entry.data)
+                    .map_err(|_| UnopenedCause::InvalidBase64)?;
+                let signer = entry.signer_device_id.as_deref();
+                cipher
+                    .open(&PackedUpdate {
+                        doc_id: &doc_id,
+                        signer_device_id: signer,
+                        packed: &packed,
                     })
-                    .map(|row| row.and_then(|row| row.server_revision))
-            })
-            .await?;
-        // §7.5: compared for equality and for nothing else. A local NULL —
-        // which is what a snapshot this device pushed stores, §7.13.4 — never
-        // equals a server token, so it always yields to a baseline rather
-        // than suppressing one.
-        Ok(stored.as_deref() != Some(meta.revision.as_str()))
+                    .map_err(|error| UnopenedCause::body(error, signer))
+            };
+            updates
+                .into_iter()
+                .map(|entry| {
+                    let opened = (entry.sequence_num > cursor).then(|| open_one(&entry));
+                    (entry, opened)
+                })
+                .collect()
+        };
+        Ok(off_runtime("opening a body page", open).await?)
     }
 
     async fn fetch_page(

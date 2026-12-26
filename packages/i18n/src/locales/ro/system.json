@@ -1,8 +1,7 @@
 {
   "dialog": {
     "vault": {
-      "title": "Selectați dosarul seifului",
-      "button": "Selectează seiful"
+      "title": "Selectați dosarul seifului"
     },
     "exportPdf": {
       "title": "Exportă ca PDF",
@@ -17,6 +16,7 @@
       "filterAll": "Toate fișierele"
     },
     "exportCancelled": "Export anulat",
+    "exportVaultChanged": "S-a deschis alt seif în timp ce alegeai unde să salvezi. Exportă din nou notița.",
     "dataDbRecovery": {
       "title": "Repară baza de date a seifului",
       "message": "Baza de date Memry a acestui seif este deteriorată.",
@@ -57,16 +57,14 @@
       "default": "Memento",
       "due": "Termen: {date}",
       "testTitle": "Test reminder",
-      "testBody": "This is how your Memry reminder notifications will look."
+      "testBody": "This is a test — your reminder notifications will look like this."
     },
     "calendarAlert": {
       "startingNow": "Starting now",
-      "started": "In progress",
       "startsInMinutes": "Starts in {minutes, plural, one {# minute} other {# minutes}}",
       "startsInHours": "Starts in {hours, plural, one {# hour} other {# hours}}",
       "startsInDays": "Starts in {days, plural, one {# day} other {# days}}",
-      "allDayToday": "All day today",
-      "allDayUpcoming": "All-day event"
+      "allDay": "All-day event"
     }
   },
   "error": {
@@ -77,9 +75,93 @@
     "updateReadOnlyVolume": "Actualizările nu pot fi instalate cât timp memrynote rulează din această locație. Mutați memrynote în dosarul Aplicații și deschideți-l din nou."
   },
   "startup": {
+    "installingUpdate": {
+      "title": "Se instalează actualizarea…",
+      "subtitleOpenAgain": "Redeschideți MemryNote peste câteva momente."
+    },
+    "webview2Missing": {
+      "title": "MemryNote nu poate porni",
+      "body": "MemryNote are nevoie de Microsoft Edge WebView2 Runtime pentru a-și afișa fereastra, iar acest computer nu îl are. Descărcați programul de instalare de la Microsoft ({url}), rulați-l, apoi redeschideți MemryNote.\n\nDeschideți acum pagina de descărcare?",
+      "bodyInstallFailed": "MemryNote are nevoie de Microsoft Edge WebView2 Runtime pentru a-și afișa fereastra, iar instalarea acestuia nu a reușit. Descărcați programul de instalare de la Microsoft ({url}), rulați-l, apoi redeschideți MemryNote.\n\nDeschideți acum pagina de descărcare?"
+    },
+    "webview2Installing": {
+      "body": "MemryNote instalează Microsoft Edge WebView2 Runtime, de care are nevoie pentru a-și afișa fereastra. Poate dura până la două minute."
+    },
     "failed": {
       "title": "MemryNote nu a putut porni complet",
       "body": "Acest lucru se poate întâmpla când discul are foarte puțin spațiu liber sau când driverele grafice sunt vechi. Încercați să eliberați spațiu pe disc, apoi redeschideți MemryNote. Dacă se repetă, reinstalarea rezolvă de obicei problema."
+    },
+    "crashed": {
+      "title": "MemryNote nu mai funcționează",
+      "body": "Pagina se oprea în mod repetat, așa că MemryNote nu o mai reîncarcă. Închide această fereastră pentru a ieși, apoi redeschide MemryNote. Dacă se tot întâmplă, reinstalarea rezolvă de obicei problema.",
+      "details": "Procesul paginii s-a încheiat de {count} ori într-un minut ({reason})."
+    },
+    "logFolder": "Jurnale: {path}",
+    "reloaded": "MemryNote s-a reîncărcat după o eroare gravă. Este posibil ca modificările recente să se fi pierdut."
+  },
+  "migration": {
+    "running": {
+      "title": "Se mută datele tale",
+      "note": "Se întâmplă o singură dată. Ține MemryNote deschis până termină."
+    },
+    "phase": {
+      "preparing": "Se pregătește…",
+      "secrets": "Se mută secretele tale…",
+      "vault": "Se mută seiful {current} din {total}…",
+      "checking": "Se verifică datele tale…"
+    },
+    "failed": {
+      "title": "Datele tale nu au fost mutate",
+      "note": "Nu s-a pierdut nimic. Aplicația MemryNote anterioară și datele ei sunt neschimbate.",
+      "check": "Verificare nereușită: {check}",
+      "electronRunning": "Aplicația MemryNote anterioară este încă deschisă. Închide-o, apoi încearcă din nou.",
+      "diskSpace": "Nu există suficient spațiu liber pe disc pentru a muta datele. Eliberează spațiu, apoi încearcă din nou.",
+      "electronSchema": "Aplicația MemryNote anterioară nu a terminat de actualizat un seif. Actualizează acea aplicație, deschide seiful în ea o dată, închide-o, apoi încearcă din nou.",
+      "sharedStore": "Unele seifuri au același istoric de sincronizare, așa că nu pot fi mutate. Folosește în continuare aplicația MemryNote anterioară pentru ele.",
+      "vaultUnreachable": "Un seif nu poate fi citit acum. Verifică dacă unitatea lui este conectată, apoi încearcă din nou.",
+      "secrets": "Unele date de conectare salvate nu au putut fi citite. Încearcă din nou. Dacă se repetă, verifică dacă brelocul de chei este deblocat.",
+      "secretsSignInAgain": "Unele date de conectare salvate nu au putut fi citite. Încearcă din nou și verifică dacă brelocul de chei este deblocat. Sau alege Conectează-te din nou: notițele și setările tale se mută acum, iar pentru sincronizare te conectezi după ce MemryNote se deschide. Introdu din nou cheile de furnizor care nu au putut fi citite.",
+      "verification": "O verificare a datelor mutate nu a trecut, așa că MemryNote a lăsat totul cum era.",
+      "io": "Un fișier nu a putut fi citit sau scris în timpul mutării datelor. Verifică dacă discul are spațiu liber și dacă se poate scrie în folderele seifurilor tale, apoi încearcă din nou.",
+      "sourceChanged": "Aplicația MemryNote anterioară și-a modificat datele în timpul mutării. Închide-o, apoi încearcă din nou.",
+      "coreFileExists": "Un seif conține deja date din această versiune MemryNote, așa că nu a fost înlocuit. Folosește în continuare aplicația anterioară și trimite asistenței raportul din Afișează detaliile.",
+      "malformedRow": "O parte din datele aplicației anterioare are o formă care nu poate fi mutată. Folosește în continuare aplicația anterioară și trimite asistenței raportul din Afișează detaliile.",
+      "deleteWithoutDevice": "O ștergere dintr-un seif nu a fost încă sincronizată. Deschide aplicația MemryNote anterioară, conectează-te, deschide seiful în care a avut loc ștergerea, las-o să termine sincronizarea, închide-o, apoi încearcă din nou.",
+      "unreadableJournalDay": "Un fișier al unei zile din jurnal nu poate fi citit, așa că textul lui nu a fost încă sincronizat: {file}. Corectează sau elimină blocul de proprietăți dintre liniile --- de la începutul acelui fișier. Dacă este un link către un fișier din afara seifului sau este prea mare pentru a fi deschis, înlocuiește-l cu un fișier obișnuit din seif. Apoi deschide aplicația MemryNote anterioară cât timp ești online, las-o să termine sincronizarea, închide-o, apoi încearcă din nou.",
+      "unreadableJournalDayAny": "Un fișier al unei zile din jurnal nu poate fi citit, așa că textul lui nu a fost încă sincronizat. Corectează sau elimină blocul de proprietăți dintre liniile --- de la începutul acelui fișier. Dacă este un link către un fișier din afara seifului sau este prea mare pentru a fi deschis, înlocuiește-l cu un fișier obișnuit din seif. Apoi deschide aplicația MemryNote anterioară cât timp ești online, las-o să termine sincronizarea, închide-o, apoi încearcă din nou.",
+      "undrainedJournalDay": "O zi din jurnal are modificări care nu au fost încă sincronizate: {file}. Deschide aplicația MemryNote anterioară cât timp ești online, las-o să termine sincronizarea, închide-o, apoi încearcă din nou.",
+      "undrainedJournalDayAny": "O zi din jurnal are modificări care nu au fost încă sincronizate. Deschide aplicația MemryNote anterioară cât timp ești online, las-o să termine sincronizarea, închide-o, apoi încearcă din nou.",
+      "andMore": "{files} {count, plural, one {și încă #} few {și încă #} other {și încă #}}",
+      "deviceKeyMismatch": "Cheia de dispozitiv a aplicației anterioare nu corespunde înregistrării de sincronizare a acestui dispozitiv, așa că autentificarea ta nu a fost mutată. Folosește în continuare aplicația anterioară și trimite asistenței raportul din Afișează detaliile.",
+      "keyVerifierMismatch": "Cheia de criptare a aplicației anterioare nu corespunde contului tău, așa că autentificarea ta nu a fost mutată. Folosește în continuare aplicația anterioară și trimite asistenței raportul din Afișează detaliile.",
+      "targetOccupied": "Această versiune MemryNote este deja autentificată, așa că autentificarea aplicației anterioare nu a fost mutată peste ea. Folosește în continuare aplicația anterioară și trimite asistenței raportul din Afișează detaliile."
+    },
+    "done": {
+      "title": "Datele tale sunt gata",
+      "body": "Se deschide MemryNote…"
+    },
+    "retry": "Încearcă din nou",
+    "signInAgain": "Conectează-te din nou",
+    "showDetails": "Afișează detaliile",
+    "reportMissing": "Nu există încă un raport.",
+    "completed": {
+      "title": "Datele tale sunt în această versiune",
+      "body": "Notițele, setările și conectarea ta sunt acum în această versiune MemryNote. Datele aplicației anterioare rămân neatinse în {path}."
+    },
+    "completedKept": {
+      "body": "Notițele, setările și conectarea ta sunt acum în această versiune MemryNote. Datele aplicației anterioare rămân neatinse în {path}.\n\n{count, plural, one {Acest seif păstrează copia mutată mai devreme, pentru că MemryNote l-a deschis deja:} few {Aceste seifuri păstrează copia mutată mai devreme, pentru că MemryNote le-a deschis deja:} other {Aceste seifuri păstrează copia mutată mai devreme, pentru că MemryNote le-a deschis deja:}}\n{vaults}\n\nModificările făcute după aceea în aplicația MemryNote anterioară nu au fost mutate. Sunt încă acolo: fă-le din nou în MemryNote."
+    },
+    "completedPartial": {
+      "omitted": "Unele date din aceste categorii nu au fost importate:\n{categories}",
+      "held": "Unele planșe au fost importate, dar sunt prea mari pentru sincronizare.",
+      "metadata": "Metadate",
+      "calendar": "Calendar",
+      "navigation": "Navigare",
+      "settings": "Setări"
+    },
+    "notice": {
+      "title": "Modificări făcute în aplicația anterioară",
+      "body": "Un seif a fost modificat în aplicația MemryNote anterioară după ce a fost mutat în această versiune. Acele modificări nu sunt aici: rămân în datele aplicației anterioare, în {path}. Modificările sincronizate sosesc prin sincronizare."
     }
   }
 }

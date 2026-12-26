@@ -8,6 +8,7 @@
  */
 
 import { useState, useCallback, useMemo } from 'react'
+import { isTabKey } from '@/lib/keyboard-event-key'
 
 // ============================================================================
 // Types
@@ -129,7 +130,11 @@ function filterSuggestions(
   if (!word) return []
 
   const lowerWord = word.toLowerCase()
-  return suggestions.filter((s) => s.label.toLowerCase().startsWith(lowerWord))
+  return suggestions.filter(
+    (s) =>
+      s.label.toLowerCase().startsWith(lowerWord) ||
+      s.insertText.toLowerCase().startsWith(lowerWord)
+  )
 }
 
 // ============================================================================
@@ -251,7 +256,7 @@ export function useAutocomplete({
         return false
       }
 
-      switch (e.key) {
+      switch (isTabKey(e) ? 'Tab' : e.key) {
         case 'ArrowDown':
           setSelectedIndex((i) => Math.min(i + 1, filteredSuggestions.length - 1))
           return true

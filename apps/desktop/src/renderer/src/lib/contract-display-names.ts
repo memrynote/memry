@@ -12,6 +12,7 @@
  */
 
 import { getI18n } from 'react-i18next'
+import { PROJECT_PROPERTY_KEY } from '@memry/contracts/property-types'
 import { DEFAULT_VIEW } from '@memry/contracts/folder-view-api'
 
 /** Translate a `notes` namespace key, falling back to `fallback` when missing. */
@@ -26,11 +27,22 @@ function translate(key: string, fallback: string): string {
 // Built-in folder-view columns
 // ============================================================================
 
-/** Capitalize first letter and add spaces before capitals (for camelCase). */
+/**
+ * Capitalize first letter and split camelCase words, keeping acronyms whole:
+ * `dueDate` → "Due Date", `myURL` → "My URL", `URLField` → "URL Field".
+ */
 export function formatColumnId(str: string): string {
   if (!str) return str
-  const spaced = str.replace(/([A-Z])/g, ' $1').trim()
+  const spaced = str
+    .replace(/([\p{Ll}\p{Nd}])(\p{Lu})/gu, '$1 $2')
+    .replace(/(\p{Lu})(\p{Lu}\p{Ll})/gu, '$1 $2')
+    .trim()
   return spaced.charAt(0).toUpperCase() + spaced.slice(1)
+}
+
+/** Only the exact frontmatter key carries membership. Custom names are user text. */
+export function getPropertyLabel(name: string): string {
+  return name === PROJECT_PROPERTY_KEY ? translate('properties.types.project', 'Project') : name
 }
 
 /** Built-in column id → `notes` namespace key. Ids come from BUILT_IN_COLUMNS. */
@@ -49,12 +61,14 @@ const BUILT_IN_COLUMN_KEYS: Record<string, string> = {
  * Display label for a folder-view column id.
  *
  * @param columnId - Column id from the view config (built-in id, property name, or `formula.x`)
- * @param fallback - Used when the id has no built-in mapping; defaults to the formatted id
+ * @param fallback - Used when the id has no built-in mapping; defaults to the property label
  */
 export function getColumnLabel(columnId: string, fallback?: string): string {
-  const raw = fallback ?? formatColumnId(columnId)
-  const key = BUILT_IN_COLUMN_KEYS[columnId]
-  return key ? translate(key, raw) : raw
+  if (Object.hasOwn(BUILT_IN_COLUMN_KEYS, columnId)) {
+    return translate(BUILT_IN_COLUMN_KEYS[columnId], fallback ?? formatColumnId(columnId))
+  }
+  if (columnId.startsWith('formula.')) return fallback ?? formatColumnId(columnId)
+  return fallback ?? getPropertyLabel(columnId)
 }
 
 // ============================================================================

@@ -1,0 +1,25 @@
+{
+  "name": "folders-config-unusable",
+  "steps": [
+    {
+      "argv": [
+        "folders",
+        "list"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "<vault>/.memry/config.json cannot be read (not a JSON object); the folders it excludes are unknown. Fix the file and retry.\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "folders",
+        "create",
+        "kept"
+      ],
+      "exit": 0,
+      "stdout": "{\"path\":\"kept\"}\n",
+      "stderr": ""
+    }
+  ]
+}

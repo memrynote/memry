@@ -95,7 +95,7 @@ export const ZoomedBranchView = ({
             aria-label={t('subtaskTree.zoom.up')}
             title={t('subtaskTree.zoom.upShortcut')}
           >
-            <ChevronLeft className="size-3.5" />
+            <ChevronLeft className="size-3.5 rtl:rotate-180" />
           </button>
           <button
             type="button"

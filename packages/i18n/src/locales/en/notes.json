@@ -77,7 +77,12 @@
       "openExternalFailed": "Failed to open note",
       "moved": "Note moved",
       "moveFailed": "Failed to move note",
-      "deleteFailed": "Failed to delete note"
+      "deleteFailed": "Failed to delete note",
+      "outsideEditReplaced": "An outside change was replaced by your typing. It's saved in version history.",
+      "showVersions": "Show versions",
+      "notSaved": "Your changes to this note were not saved. They stay in the editor, and your next edit tries again.",
+      "notSavedClosed": "Your latest changes to this note could not be saved after its editor closed.",
+      "readOnlyUnsaved": "This note became read-only before your latest changes were saved. They stay in the editor, unsaved."
     },
     "deleteDialogTitle": "{count, plural, one {Delete Note} other {Delete # Notes}}",
     "itemsCount": "{count, plural, one {# item} other {# items}}",
@@ -196,10 +201,9 @@
   },
   "editor": {
     "bodySyncPending": "Syncing — this note's contents may still be on their way",
+    "databaseReadOnly": "Read-only. This device can't save changes.",
     "remoteBodyStuck": "Waiting for sync — read-only until this note's synced contents arrive",
-    "remoteBodyOffline": "Offline — read-only until this note syncs",
     "remoteBodySignedOut": "Signed out — read-only until you sign in and this note syncs",
-    "remoteBodyVaultLocked": "Can't read this vault's encryption key — read-only until this note syncs",
     "taskRemoval": {
       "title": "{count, plural, one {Task removed from this note} other {# tasks removed from this note}}",
       "description": "{count, plural, one {Keep it in Tasks, or delete it everywhere?} other {Keep them in Tasks, or delete them everywhere?}}",
@@ -234,6 +238,12 @@
       "sizePicker": {
         "aria": "Table size. Use the arrow keys to choose rows and columns, then press Enter.",
         "size": "{rows, plural, one {# row} other {# rows}} × {columns, plural, one {# column} other {# columns}}"
+      },
+      "reorder": {
+        "rowUp": "Move row up",
+        "rowDown": "Move row down",
+        "columnLeft": "Move column left",
+        "columnRight": "Move column right"
       },
       "lines": {
         "deleteRows": "{count, plural, one {Delete row} other {Delete # rows}}",
@@ -570,7 +580,8 @@
     },
     "paste": {
       "attachmentMissing": "A pasted attachment is no longer in the vault it was copied from, so its block was left out",
-      "attachmentFailed": "Could not bring a pasted attachment into this note, so its block was left out"
+      "attachmentFailed": "Could not bring a pasted attachment into this note, so its block was left out",
+      "filesUnreadable": "The copied files could not be read. Copy them again in your file manager."
     },
     "checkboxTask": {
       "converted": "Checkbox turned into a task",
@@ -616,7 +627,8 @@
         "title": "Move block to note",
         "searchPlaceholder": "Search notes…",
         "noResults": "No matching notes",
-        "failed": "Could not move the block"
+        "failed": "Could not move the block",
+        "targetNotTaken": "This note is too large or has text the app can't take in, so the blocks stayed where they were."
       },
       "moveToJournal": {
         "title": "Move to journal day",
@@ -750,7 +762,6 @@
       "searchPlaceholder": "Search",
       "noIcons": "No icons found",
       "clearSearch": "Clear search",
-      "customTab": "Custom",
       "colorButton": "Color",
       "colorBack": "Back to icons",
       "colorTitle": "Background color",
@@ -777,6 +788,7 @@
         "orange": "Orange",
         "red": "Red"
       },
+      "customTab": "Custom",
       "custom": {
         "searchPlaceholder": "Search your icons",
         "dropHint": "Drop an image or click to upload",
@@ -834,6 +846,7 @@
     "expandSection": "Expand backlinks section",
     "showMore": "Show {count} more backlinks",
     "more": "{count} more",
+    "moreInNote": "{count, plural, one {# more link in this note} other {# more links in this note}}",
     "viaProperty": "{property} → {title}",
     "viaPortal": "Shown in a portal"
   },
@@ -1104,6 +1117,8 @@
     "selectPageSize": "Select page size",
     "options": "Options",
     "includeMetadata": "Include metadata (tags, dates)",
+    "includeProperties": "Include properties",
+    "includeComments": "Include comments",
     "exporting": "Exporting...",
     "exported": "Exported!",
     "export": "Export",
@@ -1157,7 +1172,9 @@
     },
     "toast": {
       "createFailed": "Failed to create template",
-      "saveFailed": "Failed to save template"
+      "saveFailed": "Failed to save template",
+      "duplicateFailed": "Failed to duplicate template",
+      "deleteFailed": "Failed to delete template"
     }
   },
   "reminders": {
@@ -1248,7 +1265,8 @@
       "cancel": "Cancel",
       "namePlaceholder": "days_until_due",
       "expressionPlaceholder": "dateDiff(due_date, today(), \"days\")",
-      "usingNoteTitle": "Using note: \"{title}\""
+      "usingNoteTitle": "Using note: \"{title}\"",
+      "functionHelp": "Formula functions"
     },
     "componentsFolderViewGroupBySelector": {
       "clearGrouping": "Clear grouping",
@@ -1280,8 +1298,6 @@
       "moveItems": "Move {count} items"
     },
     "componentsFolderViewRowContextMenu": {
-      "delete": "Delete ",
-      "notes": "Notes",
       "open": "Open",
       "openInExternalEditor": "Open in External Editor",
       "revealInSidebar": "Reveal in Sidebar",
@@ -1320,19 +1336,20 @@
       "resizeHtml": "Resize HTML embed",
       "alignLeft": "Align left",
       "alignCenter": "Align center",
-      "alignRight": "Align right"
+      "alignRight": "Align right",
+      "hashProgress": "Verifying... {percent}%",
+      "encryptProgress": "Encrypting... {percent}%",
+      "uploadProgress": "Uploading... {percent}%",
+      "downloadProgress": "Downloading... {percent}%",
+      "uploadDone": "Uploaded",
+      "downloadDone": "Downloaded",
+      "transferFailed": "Failed"
     },
     "componentsNoteContentAreaTaskBlockTaskBlockRenderer": {
       "openInTaskPanel": "Open in task panel",
       "taskName": "Task name...",
       "taskDeleted": "Task deleted",
       "loading": "Loading..."
-    },
-    "componentsNoteContentAreaTaskBlockTaskCreationPopover": {
-      "project": "Project",
-      "priority": "Priority",
-      "dueDate": "Due date",
-      "cancel": "Cancel"
     },
     "componentsNoteContentAreaYoutubeEmbedBlock": {
       "noVideoUrl": "No video URL"
@@ -1471,10 +1488,6 @@
       "failedToToggleBookmark": "Failed to toggle bookmark",
       "failedToRemoveBookmark": "Failed to remove bookmark",
       "failedToReorderBookmarks": "Failed to reorder bookmarks",
-      "failedToSave": "Failed to save",
-      "failedToRename": "Failed to rename",
-      "failedToUpdateEmoji": "Failed to update emoji",
-      "failedToUpdateTags": "Failed to update tags",
       "failedToSnoozeReminder": "Failed to snooze reminder",
       "failedToCreateFolder": "Failed to create folder",
       "failedToLoadProperties": "Failed to load properties",
@@ -1724,8 +1737,11 @@
     "unlockNote": "Unlock note",
     "lockFolder": "Lock folder",
     "unlockFolder": "Unlock folder",
+    "lockingFolder": "Locking folder…",
+    "unlockingFolder": "Unlocking folder…",
     "toggleFailed": "Could not change the lock",
     "readOnlyIndicator": "Locked. Read-only for you and for agents.",
+    "excludedIndicator": "This note is in an excluded folder.",
     "externalEditRestored": "“{title}” is locked, so its outside edit was undone",
     "externalEditRestoredHint": "The edited text is saved in the note's version history."
   },
@@ -1969,7 +1985,8 @@
         "confirm": "Rename",
         "taken": "This tag already has {name}.",
         "done": "Renamed {from} to {to} in {count, plural, one {# item} other {# items}}.",
-        "skipped": "Renamed {from} to {to} in {count, plural, one {# item} other {# items}}. {locked, plural, =0 {} one {# locked note finishes when it is unlocked.} other {# locked notes finish when they are unlocked.}} {existing, plural, =0 {} one {# note already had {to} and keeps both.} other {# notes already had {to} and keep both.}}"
+        "skipped": "Renamed {from} to {to} in {count, plural, one {# item} other {# items}}. {locked, plural, =0 {} one {# locked note finishes when it is unlocked.} other {# locked notes finish when they are unlocked.}} {existing, plural, =0 {} one {# note already had {to} and keeps both.} other {# notes already had {to} and keep both.}}",
+        "kept": "Renamed {from} to {to} in {count, plural, one {# item} other {# items}}. {kept, plural, =0 {} one {# note changed during the rename and keeps {from} until the vault opens again.} other {# notes changed during the rename and keep {from} until the vault opens again.}} {existing, plural, =0 {} one {# note already had {to} and keeps both.} other {# notes already had {to} and keep both.}}"
       },
       "delete": {
         "button": "Delete tag",
@@ -1979,7 +1996,8 @@
         "bodyPlain": "#{tag} will be removed from every note that has it in its tags.",
         "statNotes": "notes keep their text",
         "statValues": "values stay as properties",
-        "plainText": "Notes that mention #{tag} in their text keep it as plain text.",
+        "alsoTasks": "{tasks, plural, one {# task loses} other {# tasks lose}} #{tag} too.",
+        "bodyTagsStay": "#{tag} written in note text stays, so those notes still show under the tag.",
         "confirm": "Delete tag",
         "done": "Deleted #{tag}."
       },
@@ -2273,5 +2291,29 @@
         "other": "… {count, plural, one {# more block} other {# more blocks}}"
       }
     }
+  },
+  "trashUnavailable": {
+    "title": "Can't move to trash",
+    "description": "“{title}” can't be moved to the trash. Delete it permanently? This can't be undone.",
+    "keep": "Keep note",
+    "deletePermanently": "Delete permanently",
+    "kept": "The note was kept. It could not be moved to the trash."
+  },
+  "movedRefsKept": {
+    "changing": "“{title}” moved, but it was changing at the time, so its links to images and files still point to its old folder. Check them in the note.",
+    "unreadable": "“{title}” moved, but Memry can't edit its file, so its links to images and files still point to its old folder. Update them by hand.",
+    "several": "{count, plural, one {# note moved, but its links to images and files still point to its old folder. Check them in the note.} other {# notes moved, but their links to images and files still point to their old folders. Check them in each note.}}",
+    "severalUnreadable": "{count, plural, one {# note moved, but its links to images and files still point to its old folder. Memry can't edit some of their files. Update them by hand.} other {# notes moved, but their links to images and files still point to their old folders. Memry can't edit some of their files. Update them by hand.}}"
+  },
+  "folderRecovery": {
+    "title": "Can't move folder to trash",
+    "description": "“{folder}” can't be moved to the trash. Move the whole folder to {recoveryRoot} instead? Memry never deletes recovery folders automatically.",
+    "keep": "Keep folder",
+    "confirm": "Move to recovery folder",
+    "kept": "The folder was kept. It could not be moved to the trash.",
+    "moved": "Moved “{folder}” to {path}",
+    "retained": "“{folder}” was kept at {path}, but the delete did not finish.",
+    "displaced": "Unexpected files were found at {path}. Nothing was deleted.",
+    "reveal": "Show location"
   }
 }

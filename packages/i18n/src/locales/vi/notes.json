@@ -77,7 +77,12 @@
       "openExternalFailed": "Không thể mở ghi chú",
       "moved": "Đã di chuyển ghi chú",
       "moveFailed": "Không thể di chuyển ghi chú",
-      "deleteFailed": "Không thể xóa ghi chú"
+      "deleteFailed": "Không thể xóa ghi chú",
+      "outsideEditReplaced": "Nội dung bạn gõ đã thay thế một thay đổi từ bên ngoài. Thay đổi đó được lưu trong lịch sử phiên bản.",
+      "showVersions": "Hiện các phiên bản",
+      "notSaved": "Các thay đổi của bạn trong ghi chú này chưa được lưu. Chúng vẫn ở trong trình soạn thảo, và lần chỉnh sửa tiếp theo sẽ thử lại.",
+      "notSavedClosed": "Không thể lưu các thay đổi mới nhất của bạn trong ghi chú này sau khi trình soạn thảo đóng.",
+      "readOnlyUnsaved": "Ghi chú này đã chuyển sang chỉ đọc trước khi các thay đổi mới nhất của bạn được lưu. Chúng vẫn ở trong trình soạn thảo, chưa được lưu."
     },
     "deleteDialogTitle": "{count, plural, other {Xóa # ghi chú}}",
     "itemsCount": "{count, plural, other {# mục}}",
@@ -196,10 +201,9 @@
   },
   "editor": {
     "bodySyncPending": "Đang đồng bộ — nội dung ghi chú này có thể vẫn đang được tải về",
+    "databaseReadOnly": "Chỉ đọc. Thiết bị này không thể lưu thay đổi.",
     "remoteBodyStuck": "Đang chờ đồng bộ — chỉ đọc cho đến khi nội dung đã đồng bộ của ghi chú này đến",
-    "remoteBodyOffline": "Ngoại tuyến — chỉ đọc cho đến khi ghi chú này được đồng bộ",
     "remoteBodySignedOut": "Đã đăng xuất — chỉ đọc cho đến khi bạn đăng nhập và ghi chú này được đồng bộ",
-    "remoteBodyVaultLocked": "Không đọc được khóa mã hóa của kho này — chỉ đọc cho đến khi ghi chú này được đồng bộ",
     "taskRemoval": {
       "title": "{count, plural, other {Đã gỡ # công việc khỏi ghi chú này}}",
       "description": "{count, plural, other {Giữ lại trong Công việc hay xóa ở mọi nơi?}}",
@@ -234,6 +238,12 @@
       "sizePicker": {
         "aria": "Kích thước bảng. Dùng phím mũi tên để chọn số hàng và cột, rồi nhấn Enter.",
         "size": "{rows, plural, other {# hàng}} × {columns, plural, other {# cột}}"
+      },
+      "reorder": {
+        "rowUp": "Di chuyển hàng lên",
+        "rowDown": "Di chuyển hàng xuống",
+        "columnLeft": "Di chuyển cột sang trái",
+        "columnRight": "Di chuyển cột sang phải"
       },
       "lines": {
         "deleteRows": "{count, plural, other {Xóa # hàng}}",
@@ -570,7 +580,8 @@
     },
     "paste": {
       "attachmentMissing": "Tệp đính kèm đã dán không còn trong kho mà nó được sao chép từ đó, nên khối của nó đã bị bỏ qua",
-      "attachmentFailed": "Không thể đưa tệp đính kèm đã dán vào ghi chú này, nên khối của nó đã bị bỏ qua"
+      "attachmentFailed": "Không thể đưa tệp đính kèm đã dán vào ghi chú này, nên khối của nó đã bị bỏ qua",
+      "filesUnreadable": "Không thể đọc các tệp đã sao chép. Hãy sao chép lại trong trình quản lý tệp."
     },
     "checkboxTask": {
       "converted": "Đã chuyển hộp kiểm thành công việc",
@@ -616,7 +627,8 @@
         "title": "Di chuyển khối sang ghi chú",
         "searchPlaceholder": "Tìm kiếm ghi chú…",
         "noResults": "Không có ghi chú phù hợp",
-        "failed": "Không thể di chuyển khối"
+        "failed": "Không thể di chuyển khối",
+        "targetNotTaken": "Ghi chú này quá lớn hoặc có văn bản mà ứng dụng không thể tiếp nhận, nên các khối vẫn ở nguyên chỗ cũ."
       },
       "moveToJournal": {
         "title": "Chuyển đến ngày nhật ký",
@@ -834,6 +846,7 @@
     "expandSection": "Mở rộng phần liên kết ngược",
     "showMore": "Hiển thị thêm {count} liên kết ngược",
     "more": "{count} mục khác",
+    "moreInNote": "Thêm {count} liên kết trong ghi chú này",
     "viaProperty": "{property} → {title}",
     "viaPortal": "Hiển thị trong một portal"
   },
@@ -1104,6 +1117,8 @@
     "selectPageSize": "Chọn kích thước trang",
     "options": "Tùy chọn",
     "includeMetadata": "Bao gồm siêu dữ liệu (thẻ, ngày)",
+    "includeProperties": "Bao gồm thuộc tính",
+    "includeComments": "Bao gồm bình luận",
     "exporting": "Đang xuất…",
     "exported": "Đã xuất!",
     "export": "Xuất",
@@ -1157,7 +1172,9 @@
     },
     "toast": {
       "createFailed": "Không thể tạo mẫu",
-      "saveFailed": "Không thể lưu mẫu"
+      "saveFailed": "Không thể lưu mẫu",
+      "duplicateFailed": "Không thể nhân bản mẫu",
+      "deleteFailed": "Không thể xóa mẫu"
     }
   },
   "reminders": {
@@ -1248,7 +1265,8 @@
       "cancel": "Hủy",
       "namePlaceholder": "so_ngay_den_han",
       "expressionPlaceholder": "dateDiff(due_date, today(), \"days\")",
-      "usingNoteTitle": "Đang dùng ghi chú: “{title}”"
+      "usingNoteTitle": "Đang dùng ghi chú: “{title}”",
+      "functionHelp": "Hàm công thức"
     },
     "componentsFolderViewGroupBySelector": {
       "clearGrouping": "Bỏ nhóm",
@@ -1280,8 +1298,6 @@
       "moveItems": "Di chuyển {count} mục"
     },
     "componentsFolderViewRowContextMenu": {
-      "delete": "Xóa ",
-      "notes": "ghi chú",
       "open": "Mở",
       "openInExternalEditor": "Mở bằng trình soạn thảo bên ngoài",
       "revealInSidebar": "Hiển thị trong thanh bên",
@@ -1320,19 +1336,20 @@
       "resizeHtml": "Đổi kích thước nội dung nhúng HTML",
       "alignLeft": "Căn trái",
       "alignCenter": "Căn giữa",
-      "alignRight": "Căn phải"
+      "alignRight": "Căn phải",
+      "hashProgress": "Đang xác minh... {percent}%",
+      "encryptProgress": "Đang mã hóa... {percent}%",
+      "uploadProgress": "Đang tải lên {percent}%",
+      "downloadProgress": "Đang tải xuống {percent}%",
+      "uploadDone": "Đã tải lên",
+      "downloadDone": "Đã tải xuống",
+      "transferFailed": "Thất bại"
     },
     "componentsNoteContentAreaTaskBlockTaskBlockRenderer": {
       "openInTaskPanel": "Mở trong bảng công việc",
       "taskName": "Tên công việc…",
       "taskDeleted": "Đã xóa công việc",
       "loading": "Đang tải…"
-    },
-    "componentsNoteContentAreaTaskBlockTaskCreationPopover": {
-      "project": "Dự án",
-      "priority": "Mức ưu tiên",
-      "dueDate": "Ngày đến hạn",
-      "cancel": "Hủy"
     },
     "componentsNoteContentAreaYoutubeEmbedBlock": {
       "noVideoUrl": "Không có URL video"
@@ -1471,10 +1488,6 @@
       "failedToToggleBookmark": "Không thể cập nhật dấu trang",
       "failedToRemoveBookmark": "Không thể xóa dấu trang",
       "failedToReorderBookmarks": "Không thể sắp xếp lại dấu trang",
-      "failedToSave": "Không thể lưu",
-      "failedToRename": "Không thể đổi tên",
-      "failedToUpdateEmoji": "Không thể cập nhật biểu tượng cảm xúc",
-      "failedToUpdateTags": "Không thể cập nhật thẻ",
       "failedToSnoozeReminder": "Không thể hoãn lời nhắc",
       "failedToCreateFolder": "Không thể tạo thư mục",
       "failedToLoadProperties": "Không thể tải thuộc tính",
@@ -1724,8 +1737,11 @@
     "unlockNote": "Mở khóa ghi chú",
     "lockFolder": "Khóa thư mục",
     "unlockFolder": "Mở khóa thư mục",
+    "lockingFolder": "Đang khóa thư mục…",
+    "unlockingFolder": "Đang mở khóa thư mục…",
     "toggleFailed": "Không thể thay đổi khóa",
     "readOnlyIndicator": "Đã khóa. Chỉ đọc đối với bạn và các tác nhân.",
+    "excludedIndicator": "Ghi chú này nằm trong một thư mục bị loại trừ.",
     "externalEditRestored": "“{title}” đã bị khóa, nên chỉnh sửa từ bên ngoài đã được hoàn tác",
     "externalEditRestoredHint": "Văn bản đã chỉnh sửa được lưu trong lịch sử phiên bản của ghi chú."
   },
@@ -1969,7 +1985,8 @@
         "confirm": "Đổi tên",
         "taken": "Thẻ này đã có {name}.",
         "done": "Đã đổi tên {from} thành {to} trong {count, plural, other {# mục}}.",
-        "skipped": "Đã đổi tên {from} thành {to} trong {count, plural, other {# mục}}. {locked, plural, =0 {} other {# ghi chú bị khóa sẽ hoàn tất khi được mở khóa.}} {existing, plural, =0 {} other {# ghi chú đã có {to} và giữ cả hai.}}"
+        "skipped": "Đã đổi tên {from} thành {to} trong {count, plural, other {# mục}}. {locked, plural, =0 {} other {# ghi chú bị khóa sẽ hoàn tất khi được mở khóa.}} {existing, plural, =0 {} other {# ghi chú đã có {to} và giữ cả hai.}}",
+        "kept": "Đã đổi tên {from} thành {to} trong {count, plural, other {# mục}}. {kept, plural, =0 {} other {# ghi chú đã thay đổi trong lúc đổi tên và giữ {from} cho đến khi kho được mở lại.}} {existing, plural, =0 {} other {# ghi chú đã có {to} và giữ cả hai.}}"
       },
       "delete": {
         "button": "Xóa thẻ",
@@ -1979,7 +1996,8 @@
         "bodyPlain": "#{tag} sẽ bị xóa khỏi mọi ghi chú có nó trong thẻ.",
         "statNotes": "ghi chú giữ nguyên văn bản",
         "statValues": "giá trị được giữ lại dưới dạng thuộc tính",
-        "plainText": "Các ghi chú nhắc đến #{tag} trong văn bản sẽ giữ nó dưới dạng văn bản thuần.",
+        "alsoTasks": "#{tag} cũng bị gỡ khỏi {tasks, plural, other {# công việc}}.",
+        "bodyTagsStay": "#{tag} viết trong nội dung ghi chú vẫn giữ nguyên, nên các ghi chú đó vẫn hiện dưới thẻ.",
         "confirm": "Xóa thẻ",
         "done": "Đã xóa #{tag}."
       },
@@ -2273,5 +2291,29 @@
         "other": "… {count, plural, other {# khối nữa}}"
       }
     }
+  },
+  "trashUnavailable": {
+    "title": "Không thể chuyển vào thùng rác",
+    "description": "Không thể chuyển “{title}” vào thùng rác. Xóa vĩnh viễn? Thao tác này không thể hoàn tác.",
+    "keep": "Giữ ghi chú",
+    "deletePermanently": "Xóa vĩnh viễn",
+    "kept": "Đã giữ ghi chú. Không thể chuyển ghi chú vào thùng rác."
+  },
+  "movedRefsKept": {
+    "changing": "Đã di chuyển “{title}”, nhưng ghi chú đang thay đổi vào lúc đó nên các liên kết tới hình ảnh và tệp vẫn trỏ về thư mục cũ. Hãy kiểm tra trong ghi chú.",
+    "unreadable": "Đã di chuyển “{title}”, nhưng Memry không thể chỉnh sửa tệp của ghi chú nên các liên kết tới hình ảnh và tệp vẫn trỏ về thư mục cũ. Hãy cập nhật thủ công.",
+    "several": "{count, plural, other {Đã di chuyển # ghi chú, nhưng các liên kết tới hình ảnh và tệp vẫn trỏ về thư mục cũ. Hãy kiểm tra trong từng ghi chú.}}",
+    "severalUnreadable": "{count, plural, other {Đã di chuyển # ghi chú, nhưng các liên kết tới hình ảnh và tệp vẫn trỏ về thư mục cũ. Memry không thể chỉnh sửa một số tệp. Hãy cập nhật thủ công.}}"
+  },
+  "folderRecovery": {
+    "title": "Không thể chuyển thư mục vào thùng rác",
+    "description": "Không thể chuyển “{folder}” vào thùng rác. Chuyển toàn bộ thư mục sang {recoveryRoot} thay thế? Memry không bao giờ tự động xóa thư mục khôi phục.",
+    "keep": "Giữ lại thư mục",
+    "confirm": "Chuyển vào thư mục khôi phục",
+    "kept": "Thư mục đã được giữ lại. Không thể chuyển vào thùng rác.",
+    "moved": "Đã chuyển “{folder}” tới {path}",
+    "retained": "“{folder}” được giữ tại {path}, nhưng quá trình xóa chưa hoàn tất.",
+    "displaced": "Phát hiện tệp không mong muốn tại {path}. Không có gì bị xóa.",
+    "reveal": "Hiển thị vị trí"
   }
 }

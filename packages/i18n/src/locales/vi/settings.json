@@ -96,9 +96,9 @@
       "languageRegion": "Ngôn ngữ và khu vực",
       "privacy": "Quyền riêng tư",
       "startupWindows": "Khởi động và cửa sổ",
-      "notifications": "Notifications",
       "newNotes": "Ghi chú mới",
-      "sticky": "Sticky"
+      "sticky": "Sticky",
+      "notifications": "Notifications"
     },
     "startup": {
       "launchAtLogin": {
@@ -199,6 +199,30 @@
         "error": "Không thể cập nhật cài đặt thu nhỏ xuống khay"
       }
     },
+    "notifications": {
+      "enabled": {
+        "label": "Desktop notifications",
+        "description": "Show system banners when reminders and calendar alerts are due."
+      },
+      "repeat": {
+        "label": "Repeat notifications",
+        "description": "Re-notify until you dismiss, snooze, or handle the item.",
+        "options": {
+          "off": "Off",
+          "minutes": "Every {minutes} minutes",
+          "hour": "Every hour"
+        }
+      },
+      "test": {
+        "label": "Test notification",
+        "description": "Send a sample reminder banner to check system permissions.",
+        "button": "Send test",
+        "sent": "Test notification sent",
+        "sentHint": "If you didn't see it, check your system notification settings.",
+        "unsupported": "Desktop notifications are not supported on this system."
+      },
+      "error": "Failed to update notification settings"
+    },
     "fileCreation": {
       "createInSelectedFolder": {
         "label": "Tạo trong thư mục đang chọn"
@@ -253,34 +277,6 @@
         "left": "Mép trái",
         "right": "Mép phải"
       }
-    },
-    "notifications": {
-      "enabled": {
-        "label": "Reminder notifications",
-        "description": "Show desktop notifications when reminders and calendar alerts are due."
-      },
-      "repeat": {
-        "label": "Repeat missed reminders",
-        "description": "Keep notifying until you dismiss or snooze the reminder.",
-        "options": {
-          "5": "Every 5 minutes",
-          "10": "Every 10 minutes",
-          "15": "Every 15 minutes",
-          "30": "Every 30 minutes",
-          "60": "Every 1 hour",
-          "off": "Off"
-        }
-      },
-      "test": {
-        "label": "Test notification",
-        "description": "Send a test notification to verify system delivery.",
-        "button": "Send test",
-        "sent": "Test notification sent.",
-        "sentHint": "If nothing appears, allow notifications for MemryNote in your system settings.",
-        "unsupported": "This device can't show desktop notifications."
-      },
-      "error": "Failed to update notification settings",
-      "loadError": "Failed to load notification settings"
     }
   },
   "appearance": {
@@ -728,28 +724,15 @@
       "description": "Hiện mọi ghi chú trên lịch dưới dạng mục cả ngày vào ngày tạo ghi chú",
       "error": "Không thể cập nhật cài đặt hiện ghi chú trên lịch"
     },
-    "notifications": {
-      "group": "Notifications",
-      "defaultReminder": {
-        "label": "Default event reminder",
-        "description": "Applied automatically to new calendar events.",
-        "error": "Failed to update default event reminder",
-        "options": {
-          "0": "At time of event",
-          "5": "5 minutes before",
-          "10": "10 minutes before",
-          "15": "15 minutes before",
-          "30": "30 minutes before",
-          "60": "1 hour before",
-          "1440": "1 day before",
-          "none": "None"
-        }
-      },
-      "notifyExternalEvents": {
-        "label": "External calendar reminders",
-        "description": "Notify for events synced from Google Calendar, CalDAV, and Apple Calendar.",
-        "error": "Failed to update external calendar reminders"
-      }
+    "defaultEventReminder": {
+      "label": "Default event reminder",
+      "description": "Pre-filled alert for new calendar events.",
+      "error": "Failed to update default event reminder"
+    },
+    "notifyExternalEvents": {
+      "label": "External calendar alerts",
+      "description": "Show Memry notifications for events synced from external calendars.",
+      "error": "Failed to update external calendar alerts"
     },
     "options": {
       "openJournal": "Mở nhật ký",
@@ -978,6 +961,7 @@
     "v2": {
       "groups": {
         "layout": "Bố cục",
+        "notifications": "Notifications",
         "connected": "Lịch đã kết nối"
       },
       "addCalendar": "Thêm lịch",
@@ -1019,6 +1003,8 @@
         "offline": "Ngoại tuyến",
         "connecting": "Đang kết nối…",
         "localOnly": "Chỉ cục bộ",
+        "setupRequired": "Setup required",
+        "unlockRequired": "Unlock required",
         "pushed": "{count, plural, other {# đã tải lên}}",
         "pulled": "{count, plural, other {# đã tải về}}",
         "pushedPulled": "{parts}",
@@ -1279,15 +1265,59 @@
       "vaultPickerConfirm": "Tải về mục đã chọn"
     }
   },
+  "encryptionSetup": {
+    "intro": {
+      "titleWithPlan": "Your {plan} is active",
+      "titleDefault": "Set up your recovery key",
+      "description": "Create a 24-word recovery key to encrypt your notes end-to-end. Memry never sees your key and cannot reset it.",
+      "detail": "Keep it somewhere safe. You'll use it to unlock your vault on a new device if you ever lose access to this one.",
+      "create": "Create recovery key",
+      "creating": "Preparing recovery key…",
+      "notNow": "Not now",
+      "beginFailed": "Couldn't prepare your recovery key. Try again."
+    },
+    "confirm": {
+      "saving": "Finishing setup…",
+      "failed": "Couldn't finish recovery key setup. Your words haven't changed — try again.",
+      "retry": "Try again"
+    },
+    "done": {
+      "title": "Encrypted sync is ready",
+      "description": "Your notes now sync end-to-end encrypted across your devices.",
+      "done": "Done",
+      "linkAnotherDevice": "Link another device (QR)"
+    },
+    "unlock": {
+      "title": "Unlock encrypted sync",
+      "description": "This account already has a recovery key. Unlock sync on this device by linking another device or entering your 24-word recovery phrase.",
+      "conflictNotice": "Another device already created the recovery key for this account. Unlock this device with your existing key or link via QR.",
+      "notNow": "Not now",
+      "qrOption": "Link via QR code",
+      "qrOptionDescription": "Transfer keys from a device that is already unlocked",
+      "recoveryOption": "Enter recovery phrase",
+      "recoveryOptionDescription": "Enter your 24-word recovery phrase",
+      "failed": "Couldn't unlock encrypted sync. Check your recovery phrase and try again."
+    },
+    "card": {
+      "setupTitle": "Finish setting up encrypted sync",
+      "setupDescription": "Your plan is active, but sync is paused until you create your 24-word recovery key.",
+      "setupAction": "Set up recovery key",
+      "unlockTitle": "Unlock encrypted sync on this device",
+      "unlockDescription": "This account already has a recovery key. Link another device or enter your 24-word phrase to start syncing here.",
+      "unlockAction": "Unlock sync"
+    },
+    "popover": {
+      "setupDescription": "Your plan is active. Create your 24-word recovery key to start end-to-end encrypted sync.",
+      "setupAction": "Set up recovery key",
+      "unlockDescription": "This account already has a recovery key. Unlock this device to start syncing.",
+      "unlockAction": "Unlock sync"
+    }
+  },
   "devices": {
     "loading": "Đang tải thiết bị…",
     "loadingAria": "Đang tải thiết bị",
     "none": "Chưa có thiết bị nào được liên kết",
     "linkNew": "Liên kết thiết bị mới",
-    "linkNeedsPlan": {
-      "title": "Liên kết cần gói đồng bộ",
-      "description": "Thiết bị đã liên kết chỉ thấy ghi chú của bạn khi bật đồng bộ. Nếu không có gói, hãy đăng nhập trên thiết bị đó bằng cụm từ khôi phục và thiết bị sẽ giữ kho riêng."
-    },
     "thisDevice": "Thiết bị này",
     "lastSeen": "Hoạt động lần cuối {time} trước",
     "notSyncedYet": "Đã đăng nhập {time} trước, chưa đồng bộ",
@@ -1370,11 +1400,8 @@
       "failed": "Lần chạy gần nhất thất bại ·",
       "retry": "Thử lại",
       "retryError": "Không thể thử tóm tắt lại",
-      "agentLabel": "Tác nhân viết bản tóm tắt",
-      "agentAuto": "Tự động",
-      "agentError": "Không thể đổi tác nhân tóm tắt",
       "noAgent": "Không tìm thấy tác nhân ·",
-      "openAgents": "Mở Tác nhân"
+      "openProviders": "Open Providers"
     },
     "imageSearch": {
       "label": "Tìm hình ảnh theo nội dung",
@@ -1383,6 +1410,8 @@
       "disabled": "Đã tắt tìm kiếm hình ảnh"
     },
     "unknownError": "Lỗi không xác định",
+    "showApiKey": "Show API key",
+    "hideApiKey": "Hide API key",
     "voice": {
       "providerDescription": "Nhà cung cấp dịch vụ chuyển giọng nói thành văn bản cho bản ghi âm",
       "memoNameModeDescription": "Cách đặt tên bản ghi âm sau khi chuyển thành văn bản",
@@ -1406,6 +1435,7 @@
         "notDownloaded": "Chưa tải xuống"
       },
       "cacheHint": "Không kèm theo ứng dụng · Tải xuống từ Cài đặt · Lưu đệm trên thiết bị này",
+      "redownloadNotice": "Phiên bản này dùng công cụ giọng nói mới, nên cần tải lại Whisper Small (khoảng 490 MB).",
       "preparing": "Đang chuẩn bị Whisper Small…",
       "download": "Tải xuống Whisper Small",
       "apiKey": "Khóa API OpenAI",
@@ -1453,7 +1483,7 @@
       "modelDescription": "Mô hình ngôn ngữ để viết lại và tóm tắt",
       "selectModel": "Chọn một mô hình",
       "apiKey": "Khóa API",
-      "apiKeyDescription": "Lưu cục bộ, chỉ gửi đến nhà cung cấp",
+      "apiKeyKeychainDescription": "Lưu trong chuỗi khóa của hệ điều hành, chỉ gửi đến nhà cung cấp",
       "apiKeyPlaceholder": "Nhập khóa API {provider}",
       "ollamaUrl": "URL Ollama",
       "ollamaUrlDescription": "Địa chỉ máy chủ cục bộ",
@@ -1463,17 +1493,20 @@
       "customApiKeyPlaceholder": "Khóa API (không bắt buộc)",
       "customModelPlaceholder": "ID mô hình",
       "connection": "Kết nối",
-      "activePort": "Hoạt động trên cổng {port}",
       "notConnected": "Chưa kết nối",
       "test": "Kiểm tra",
       "connected": "Đã kết nối! Máy chủ đang chạy trên cổng {port}",
+      "connectedProvider": "Đã kết nối với {provider}",
       "connectFailed": "Không thể kết nối",
       "testFailed": "Kiểm tra kết nối không thành công",
-      "updateFailed": "Không thể cập nhật cài đặt"
+      "updateFailed": "Không thể cập nhật cài đặt",
+      "useLocalModel": "Use local model",
+      "useLocalModelApplied": "Inline editing now uses your local model server",
+      "useLocalModelApiKeyHint": "Local endpoint copied — add its API key here if the server requires one"
     },
     "tabs": {
-      "models": "Mô hình",
-      "agents": "Tác nhân",
+      "providers": "Providers",
+      "onDevice": "On-device",
       "connect": "Kết nối"
     },
     "v2": {
@@ -2072,8 +2105,10 @@
     "dialogs": {
       "deleteTitle": "Xóa thẻ",
       "deleteDescription": "Gỡ “{name}” khỏi {count, plural, other {# mục}}? Không thể hoàn tác thao tác này.",
+      "deleteTasks": "Các công việc gắn #{tag} cũng mất thẻ này.",
       "mergeTitle": "Gộp thẻ",
-      "mergeDescription": "Tất cả các mục được gắn thẻ “{source}” sẽ được gắn lại bằng thẻ đích. Thẻ nguồn sẽ bị xóa.",
+      "mergeRetags": "Các ghi chú, ngày và công việc gắn thẻ “{source}” sẽ nhận thẻ đích thay thế.",
+      "mergeBodyTagsStay": "#{source} viết trong nội dung ghi chú vẫn giữ nguyên, nên các ghi chú đó vẫn giữ thẻ này.",
       "targetPlaceholder": "Chọn thẻ đích…",
       "colorTitle": "Đổi màu cho “{name}”"
     },
@@ -2083,6 +2118,15 @@
       "renaming": "Đang đổi tên #{oldName}: {done} / {total} ghi chú",
       "renamedBodySkipped": "\"{newName}\" không thể gõ làm thẻ nội tuyến, nên #{oldName} trong nội dung ghi chú được giữ nguyên như đã viết",
       "renamedSomeFailed": "Không thể cập nhật {count, plural, other {# ghi chú}}. Hãy mở và thêm lại thẻ",
+      "mergedSomeKept": "Không thể cập nhật {count, plural, other {# ghi chú}}. Hãy gộp #{tag} lại lần nữa để hoàn tất.",
+      "deletedSomeKept": "Không thể cập nhật {count, plural, other {# ghi chú}}. Hãy xóa #{tag} lại lần nữa để hoàn tất.",
+      "mergedSomeStuck": "Không thể cập nhật {count, plural, other {# ghi chú}}. Hãy sửa các ghi chú bên dưới, rồi gộp #{tag} lại lần nữa.",
+      "deletedSomeStuck": "Không thể cập nhật {count, plural, other {# ghi chú}}. Hãy sửa các ghi chú bên dưới, rồi xóa #{tag} lại lần nữa.",
+      "renameUnfinished": "Việc đổi tên #{oldName} thành #{newName} chưa hoàn tất với {count, plural, other {# ghi chú}}. Hãy đổi tên #{oldName} thành #{newName} lần nữa để hoàn tất.",
+      "renameUnfinishedMore": "{names} và {count, plural, other {# ghi chú khác}}",
+      "stopRename": "Dừng đổi tên này",
+      "renameStopped": "Đã dừng đổi tên #{oldName} thành #{newName}. Các ghi chú không cập nhật được vẫn giữ #{oldName}.",
+      "stopRenameFailed": "Không thể dừng đổi tên",
       "deleteFailed": "Không thể xóa thẻ",
       "deleted": "Đã xóa “{name}” khỏi {count, plural, other {# mục}}",
       "mergeFailed": "Không thể gộp các thẻ",
@@ -2281,6 +2325,10 @@
         "prevVault": {
           "label": "Kho trước",
           "description": "Chuyển sang kho trước trong thanh bên"
+        },
+        "todayJournal": {
+          "label": "Nhật ký hôm nay",
+          "description": "Mở nhật ký ở mục hôm nay"
         }
       },
       "tabs": {
@@ -2474,8 +2522,11 @@
         "vault-binding": "Khóa của thiết bị này đã được khôi phục, nhưng kho này chưa được đặt để đồng bộ với tài khoản của bạn. Hãy chọn cách đồng bộ từ menu đồng bộ.",
         "vault-foreign": "Khóa của thiết bị này đã được khôi phục, nhưng kho này thuộc về tài khoản khác. Kho vẫn chỉ nằm trên thiết bị này.",
         "entitlement": "Khóa của thiết bị này đã được khôi phục, nhưng đồng bộ cần một gói Sync đang hoạt động.",
-        "unavailable": "Khóa của thiết bị này đã được khôi phục, nhưng đồng bộ không thể bắt đầu. Nó sẽ thử lại; hãy khởi động lại Memry nếu không được."
-      }
+        "encryption-setup-required": "This device's keys are restored, but encrypted sync needs a recovery key before it can start.",
+        "unavailable": "Khóa của thiết bị này đã được khôi phục, nhưng đồng bộ không thể bắt đầu. Nó sẽ thử lại; hãy khởi động lại Memry nếu không được.",
+        "unavailable-restart": "Khóa của thiết bị này đã được khôi phục, nhưng đồng bộ không thể bắt đầu. Hãy khởi động lại Memry; nếu đồng bộ vẫn không bắt đầu, hãy đăng xuất rồi đăng nhập lại."
+      },
+      "statusLabel": "Trạng thái đồng bộ: {status}"
     },
     "pagesSettingsAiInlineSection": {
       "httpLocalhost11434V1": "http://localhost:11434/v1"
@@ -2486,7 +2537,6 @@
       "failedToUpdateTagColor": "Không thể cập nhật màu thẻ",
       "failedToSendVerificationCode": "Không thể gửi mã xác minh",
       "invalidVerificationCode": "Mã xác minh không hợp lệ",
-      "accountSetupFailed": "Không thể thiết lập tài khoản",
       "failedToResendCode": "Không thể gửi lại mã",
       "failedToSetUpDevice": "Không thể thiết lập thiết bị",
       "failedToConfirmRecoveryPhrase": "Không thể xác nhận cụm từ khôi phục",
@@ -2557,6 +2607,12 @@
     "header": {
       "title": "Quyền của tác nhân",
       "subtitle": "Chọn quyền truy cập mặc định, xác nhận và nhà cung cấp cục bộ cho Trò chuyện tác nhân."
+    },
+    "defaultAgent": {
+      "label": "Default agent",
+      "description": "Used for new Agent chats and summarizing long notes.",
+      "auto": "Auto",
+      "saveError": "Failed to update the default agent"
     },
     "cliAgents": {
       "claude": {
@@ -2658,7 +2714,8 @@
         "group": "Quyền",
         "hint": "Áp dụng cho mọi cuộc trò chuyện với tác nhân",
         "access": "Truy cập",
-        "changes": "Thay đổi"
+        "changes": "Thay đổi",
+        "saveFailed": "Thay đổi chưa được lưu. Cài đặt đang hiển thị là cài đặt có hiệu lực."
       },
       "runtimes": {
         "group": "Môi trường chạy tác nhân",
@@ -2669,7 +2726,8 @@
         "hint": "Máy chủ tương thích OpenAI trên máy này",
         "notChecked": "Chưa kiểm tra",
         "optional": "Không bắt buộc",
-        "fetchModels": "Tải danh sách mô hình"
+        "fetchModels": "Tải danh sách mô hình",
+        "saveFailed": "Could not save local model settings"
       },
       "alwaysAllowed": {
         "group": "Công cụ luôn được cho phép"

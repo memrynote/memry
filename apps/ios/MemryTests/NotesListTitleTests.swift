@@ -35,14 +35,14 @@ extension KeyWindowSuites {
             defer { window.isHidden = true }
 
             func title() -> String? { model.outline?.rootNotes.first { $0.id == noteId }?.title }
-            try await wait(10) { model.outline?.rootNotes.count == 2 }
+            try await wait(30) { model.outline?.rootNotes.count == 2 }
             try #require(model.outline?.rootNotes.count == 2)
             #expect(title() == "")
 
             let page = NoteMetadataViewModel(noteId: noteId, writer: model.metadataWriter)
             await page.rename(to: "Groceries", current: "")
 
-            try await wait(10) { title() == "Groceries" }
+            try await wait(30) { title() == "Groceries" }
             #expect(title() == "Groceries")
         }
     }

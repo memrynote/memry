@@ -1,8 +1,7 @@
 {
   "dialog": {
     "vault": {
-      "title": "Välj valvmapp",
-      "button": "Välj valv"
+      "title": "Välj valvmapp"
     },
     "exportPdf": {
       "title": "Exportera som PDF",
@@ -17,6 +16,7 @@
       "filterAll": "Alla filer"
     },
     "exportCancelled": "Export avbruten",
+    "exportVaultChanged": "Ett annat valv öppnades medan du valde var du skulle spara. Exportera anteckningen igen.",
     "dataDbRecovery": {
       "title": "Reparera valvets databas",
       "message": "Memrys databas för det här valvet är skadad.",
@@ -57,16 +57,14 @@
       "default": "Påminnelse",
       "due": "Förfaller {date}",
       "testTitle": "Test reminder",
-      "testBody": "This is how your Memry reminder notifications will look."
+      "testBody": "This is a test — your reminder notifications will look like this."
     },
     "calendarAlert": {
       "startingNow": "Starting now",
-      "started": "In progress",
       "startsInMinutes": "Starts in {minutes, plural, one {# minute} other {# minutes}}",
       "startsInHours": "Starts in {hours, plural, one {# hour} other {# hours}}",
       "startsInDays": "Starts in {days, plural, one {# day} other {# days}}",
-      "allDayToday": "All day today",
-      "allDayUpcoming": "All-day event"
+      "allDay": "All-day event"
     }
   },
   "error": {
@@ -77,9 +75,93 @@
     "updateReadOnlyVolume": "Uppdateringar kan inte installeras när memrynote körs från den här platsen. Flytta memrynote till mappen Program och öppna appen igen."
   },
   "startup": {
+    "installingUpdate": {
+      "title": "Installerar uppdatering…",
+      "subtitleOpenAgain": "Öppna MemryNote igen om en liten stund."
+    },
+    "webview2Missing": {
+      "title": "MemryNote kan inte starta",
+      "body": "MemryNote behöver Microsoft Edge WebView2 Runtime för att visa sitt fönster, och den här datorn har det inte. Hämta installationsprogrammet från Microsoft ({url}), kör det och öppna sedan MemryNote igen.\n\nVill du öppna nedladdningssidan nu?",
+      "bodyInstallFailed": "MemryNote behöver Microsoft Edge WebView2 Runtime för att visa sitt fönster, och installationen misslyckades. Hämta installationsprogrammet från Microsoft ({url}), kör det och öppna sedan MemryNote igen.\n\nVill du öppna nedladdningssidan nu?"
+    },
+    "webview2Installing": {
+      "body": "MemryNote installerar Microsoft Edge WebView2 Runtime, som behövs för att visa fönstret. Det kan ta upp till två minuter."
+    },
     "failed": {
       "title": "MemryNote kunde inte slutföra starten",
       "body": "Det här kan hända när disken har mycket lite ledigt utrymme, eller med äldre grafikdrivrutiner. Försök frigöra diskutrymme och öppna sedan MemryNote igen. Om det fortsätter hända brukar en ominstallation lösa det."
+    },
+    "crashed": {
+      "title": "MemryNote slutade fungera",
+      "body": "Sidan stannade gång på gång, så MemryNote slutade läsa in den igen. Stäng det här fönstret för att avsluta och öppna sedan MemryNote igen. Om det fortsätter hjälper det oftast att installera om.",
+      "details": "Sidans process avslutades {count} gånger på en minut ({reason})."
+    },
+    "logFolder": "Loggar: {path}",
+    "reloaded": "MemryNote lästes in igen efter en krasch. Senaste ändringar kan ha gått förlorade."
+  },
+  "migration": {
+    "running": {
+      "title": "Dina data flyttas",
+      "note": "Det här händer bara en gång. Låt MemryNote vara öppet tills det är klart."
+    },
+    "phase": {
+      "preparing": "Förbereder…",
+      "secrets": "Dina hemligheter flyttas…",
+      "vault": "Valv {current} av {total} flyttas…",
+      "checking": "Dina data kontrolleras…"
+    },
+    "failed": {
+      "title": "Dina data flyttades inte",
+      "note": "Inget har gått förlorat. Den tidigare MemryNote-appen och dess data är oförändrade.",
+      "check": "Kontroll som misslyckades: {check}",
+      "electronRunning": "Den tidigare MemryNote-appen är fortfarande öppen. Avsluta den och försök igen.",
+      "diskSpace": "Det finns inte tillräckligt med ledigt diskutrymme för att flytta dina data. Frigör utrymme och försök igen.",
+      "electronSchema": "Den tidigare MemryNote-appen har inte uppdaterat ett valv klart. Uppdatera den appen, öppna valvet i den en gång, avsluta den och försök igen.",
+      "sharedStore": "Vissa valv delar samma synkhistorik och kan därför inte flyttas. Fortsätt använda den tidigare MemryNote-appen för dem.",
+      "vaultUnreachable": "Ett valv kan inte läsas just nu. Kontrollera att dess enhet är ansluten och försök igen.",
+      "secrets": "Vissa sparade inloggningsuppgifter kunde inte läsas. Försök igen. Om det fortsätter, kontrollera att nyckelringen är upplåst.",
+      "secretsSignInAgain": "Vissa sparade inloggningsuppgifter kunde inte läsas. Försök igen och kontrollera att nyckelringen är upplåst. Eller välj Logga in igen: dina anteckningar och inställningar flyttas nu, och du loggar in för synkronisering när MemryNote öppnas. Ange igen de leverantörsnycklar som inte kunde läsas.",
+      "verification": "En kontroll av dina flyttade data godkändes inte, så MemryNote lät allt vara som det var.",
+      "io": "En fil kunde inte läsas eller skrivas medan dina data flyttades. Kontrollera att disken har ledigt utrymme och att det går att skriva till dina valvmappar, och försök igen.",
+      "sourceChanged": "Den tidigare MemryNote-appen ändrade sina data under flytten. Avsluta den och försök igen.",
+      "coreFileExists": "Ett valv har redan data från den här versionen av MemryNote, så det ersattes inte. Fortsätt använda den tidigare appen och skicka rapporten under Visa detaljer till supporten.",
+      "malformedRow": "En del av den tidigare appens data har en form som inte kan flyttas. Fortsätt använda den tidigare appen och skicka rapporten under Visa detaljer till supporten.",
+      "deleteWithoutDevice": "En borttagning i ett valv har inte synkats än. Öppna den tidigare MemryNote-appen, logga in, öppna valvet där borttagningen gjordes, låt den synka klart, avsluta den och försök igen.",
+      "unreadableJournalDay": "En journaldagsfil kan inte läsas, så dess text har inte synkats än: {file}. Rätta eller ta bort egenskapsblocket mellan raderna med --- överst i filen. Om den är en länk till en fil utanför valvet eller är för stor för att öppnas, ersätt den med en vanlig fil i valvet. Öppna sedan den tidigare MemryNote-appen medan du är online, låt den synka klart, avsluta den och försök igen.",
+      "unreadableJournalDayAny": "En journaldagsfil kan inte läsas, så dess text har inte synkats än. Rätta eller ta bort egenskapsblocket mellan raderna med --- överst i filen. Om den är en länk till en fil utanför valvet eller är för stor för att öppnas, ersätt den med en vanlig fil i valvet. Öppna sedan den tidigare MemryNote-appen medan du är online, låt den synka klart, avsluta den och försök igen.",
+      "undrainedJournalDay": "En journaldag har ändringar som inte har synkats än: {file}. Öppna den tidigare MemryNote-appen medan du är online, låt den synka klart, avsluta den och försök igen.",
+      "undrainedJournalDayAny": "En journaldag har ändringar som inte har synkats än. Öppna den tidigare MemryNote-appen medan du är online, låt den synka klart, avsluta den och försök igen.",
+      "andMore": "{files} {count, plural, one {och # till} other {och # till}}",
+      "deviceKeyMismatch": "Den tidigare appens enhetsnyckel stämmer inte med den här enhetens synkregistrering, så din inloggning flyttades inte. Fortsätt använda den tidigare appen och skicka rapporten under Visa detaljer till supporten.",
+      "keyVerifierMismatch": "Den tidigare appens krypteringsnyckel stämmer inte med ditt konto, så din inloggning flyttades inte. Fortsätt använda den tidigare appen och skicka rapporten under Visa detaljer till supporten.",
+      "targetOccupied": "Den här versionen av MemryNote är redan inloggad, så den tidigare appens inloggning flyttades inte över den. Fortsätt använda den tidigare appen och skicka rapporten under Visa detaljer till supporten."
+    },
+    "done": {
+      "title": "Dina data är klara",
+      "body": "MemryNote öppnas…"
+    },
+    "retry": "Försök igen",
+    "signInAgain": "Logga in igen",
+    "showDetails": "Visa detaljer",
+    "reportMissing": "Det finns ingen rapport än.",
+    "completed": {
+      "title": "Dina data finns nu i den här versionen",
+      "body": "Dina anteckningar, inställningar och din inloggning finns nu i den här versionen av MemryNote. Den tidigare appens data ligger orörda i {path}."
+    },
+    "completedKept": {
+      "body": "Dina anteckningar, inställningar och din inloggning finns nu i den här versionen av MemryNote. Den tidigare appens data ligger orörda i {path}.\n\n{count, plural, one {Det här valvet behåller kopian som flyttades tidigare, eftersom MemryNote redan har öppnat det:} other {De här valven behåller kopian som flyttades tidigare, eftersom MemryNote redan har öppnat dem:}}\n{vaults}\n\nÄndringar som gjordes i den tidigare MemryNote-appen efter det flyttades inte. De finns kvar där: gör dem igen i MemryNote."
+    },
+    "completedPartial": {
+      "omitted": "Vissa data i de här kategorierna importerades inte:\n{categories}",
+      "held": "Vissa arbetsytor importerades, men är för stora för att synkronisera.",
+      "metadata": "Metadata",
+      "calendar": "Kalender",
+      "navigation": "Navigering",
+      "settings": "Inställningar"
+    },
+    "notice": {
+      "title": "Ändringar i den tidigare appen",
+      "body": "Ett valv ändrades i den tidigare MemryNote-appen efter att det flyttats till den här versionen. De ändringarna finns inte här: de ligger kvar i den tidigare appens data i {path}. Synkade ändringar kommer via synkningen."
     }
   }
 }

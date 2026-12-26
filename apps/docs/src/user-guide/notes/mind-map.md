@@ -280,5 +280,5 @@ is labelled with the note's name and how many nodes it holds.
 
 ## Turning It Off
 
-The mind map rides on the **Spatial Canvas** feature. Turn that off in
+The mind map rides on the **Canvas** feature. Turn that off in
 **Settings → Features** and the toggle disappears from the note header.

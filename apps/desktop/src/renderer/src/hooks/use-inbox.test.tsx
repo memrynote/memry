@@ -23,14 +23,47 @@ import {
 } from './use-inbox'
 import {
   createTestQueryClient,
-  createMockInboxItem,
   setupHookTestEnvironment,
   cleanupHookTestEnvironment
 } from '@tests/utils/hook-test-wrapper'
+import { commands, type InboxItemView, type InboxStatsView } from '../../../generated/bindings'
 
 // ============================================================================
 // Test Setup
 // ============================================================================
+
+function inboxItem(overrides: Partial<InboxItemView> = {}): InboxItemView {
+  return {
+    id: 'item-1',
+    type: 'note',
+    title: 'Test Item',
+    content: 'Test content',
+    createdAt: '2026-05-12T12:00:00.000Z',
+    modifiedAt: '2026-05-12T13:00:00.000Z',
+    filedAt: null,
+    filedTo: null,
+    filedAction: null,
+    snoozedUntil: null,
+    snoozeReason: null,
+    viewedAt: null,
+    archivedAt: null,
+    processingStatus: 'complete',
+    processingError: null,
+    metadata: null,
+    attachmentPath: null,
+    attachmentUrl: null,
+    thumbnailPath: null,
+    thumbnailUrl: null,
+    transcription: null,
+    transcriptionStatus: null,
+    sourceUrl: null,
+    sourceTitle: null,
+    captureSource: 'quick-capture',
+    tags: [],
+    isStale: false,
+    ...overrides
+  }
+}
 
 describe('useInboxList', () => {
   let queryClient: QueryClient
@@ -57,11 +90,11 @@ describe('useInboxList', () => {
   describe('T497: load and filter items', () => {
     it('should load inbox items', async () => {
       const mockItems = [
-        createMockInboxItem({ id: 'item-1', title: 'Item 1' }),
-        createMockInboxItem({ id: 'item-2', title: 'Item 2' })
+        inboxItem({ id: 'item-1', title: 'Item 1' }),
+        inboxItem({ id: 'item-2', title: 'Item 2' })
       ]
 
-      ;(window.api.inbox.list as ReturnType<typeof vi.fn>).mockResolvedValue({
+      vi.mocked(commands.inboxList).mockResolvedValue({
         items: mockItems,
         total: 2,
         hasMore: false
@@ -81,8 +114,8 @@ describe('useInboxList', () => {
     })
 
     it('should filter by type', async () => {
-      ;(window.api.inbox.list as ReturnType<typeof vi.fn>).mockResolvedValue({
-        items: [createMockInboxItem({ type: 'link' })],
+      vi.mocked(commands.inboxList).mockResolvedValue({
+        items: [inboxItem({ type: 'link' })],
         total: 1,
         hasMore: false
       })
@@ -93,14 +126,14 @@ describe('useInboxList', () => {
         expect(result.current.isLoading).toBe(false)
       })
 
-      expect(window.api.inbox.list).toHaveBeenCalledWith(expect.objectContaining({ type: 'link' }))
+      expect(commands.inboxList).toHaveBeenCalledWith(expect.objectContaining({ type: 'link' }))
     })
 
     it('should support infinite scroll (loadMore)', async () => {
-      const firstPage = [createMockInboxItem({ id: 'item-1' })]
-      const secondPage = [createMockInboxItem({ id: 'item-2' })]
+      const firstPage = [inboxItem({ id: 'item-1' })]
+      const secondPage = [inboxItem({ id: 'item-2' })]
 
-      ;(window.api.inbox.list as ReturnType<typeof vi.fn>)
+      vi.mocked(commands.inboxList)
         .mockResolvedValueOnce({ items: firstPage, total: 2, hasMore: true })
         .mockResolvedValueOnce({ items: secondPage, total: 2, hasMore: false })
 
@@ -124,9 +157,7 @@ describe('useInboxList', () => {
     })
 
     it('should handle load errors', async () => {
-      ;(window.api.inbox.list as ReturnType<typeof vi.fn>).mockRejectedValue(
-        new Error('Failed to load inbox')
-      )
+      vi.mocked(commands.inboxList).mockRejectedValue(new Error('Failed to load inbox'))
 
       const { result } = renderHook(() => useInboxList(), { wrapper })
 
@@ -139,7 +170,7 @@ describe('useInboxList', () => {
     })
 
     it('should refetch items', async () => {
-      ;(window.api.inbox.list as ReturnType<typeof vi.fn>).mockResolvedValue({
+      vi.mocked(commands.inboxList).mockResolvedValue({
         items: [],
         total: 0,
         hasMore: false
@@ -151,14 +182,14 @@ describe('useInboxList', () => {
         expect(result.current.isLoading).toBe(false)
       })
 
-      expect(window.api.inbox.list).toHaveBeenCalledTimes(1)
+      expect(commands.inboxList).toHaveBeenCalledTimes(1)
 
       act(() => {
         result.current.refetch()
       })
 
       await waitFor(() => {
-        expect(window.api.inbox.list).toHaveBeenCalledTimes(2)
+        expect(commands.inboxList).toHaveBeenCalledTimes(2)
       })
     })
   })
@@ -187,9 +218,11 @@ describe('useInboxItem', () => {
   )
 
   it('should load a single inbox item', async () => {
-    const mockItem = createMockInboxItem({ id: 'item-1', title: 'Test Item' })
+    // `inbox_get` answers the command's view (ISO dates); the hook gets Electron's `InboxItem`.
+    const view = inboxItem()
+    const { archivedAt: _archivedAt, ...fields } = view
 
-    ;(window.api.inbox.get as ReturnType<typeof vi.fn>).mockResolvedValue(mockItem)
+    vi.mocked(commands.inboxGet).mockResolvedValue(view)
 
     const { result } = renderHook(() => useInboxItem('item-1'), { wrapper })
 
@@ -197,8 +230,12 @@ describe('useInboxItem', () => {
       expect(result.current.isLoading).toBe(false)
     })
 
-    expect(result.current.item).toEqual(mockItem)
-    expect(window.api.inbox.get).toHaveBeenCalledWith('item-1')
+    expect(result.current.item).toEqual({
+      ...fields,
+      createdAt: new Date('2026-05-12T12:00:00.000Z'),
+      modifiedAt: new Date('2026-05-12T13:00:00.000Z')
+    })
+    expect(commands.inboxGet).toHaveBeenCalledWith('item-1')
   })
 
   it('should not fetch when id is null', async () => {
@@ -207,7 +244,7 @@ describe('useInboxItem', () => {
     // Wait a tick
     await new Promise((resolve) => setTimeout(resolve, 50))
 
-    expect(window.api.inbox.get).not.toHaveBeenCalled()
+    expect(commands.inboxGet).not.toHaveBeenCalled()
     expect(result.current.item).toBeNull()
   })
 })
@@ -228,6 +265,7 @@ describe('useInboxStats', () => {
     queryClient.clear()
     cleanupHookTestEnvironment()
     vi.clearAllMocks()
+    vi.restoreAllMocks()
   })
 
   const wrapper = ({ children }: { children: React.ReactNode }) => (
@@ -235,9 +273,23 @@ describe('useInboxStats', () => {
   )
 
   it('should load inbox stats', async () => {
-    const mockStats = { total: 10, unread: 5, stale: 2 }
+    const mockStats: InboxStatsView = {
+      totalItems: 10,
+      itemsByType: { link: 6, note: 4 },
+      staleCount: 2,
+      snoozedCount: 1,
+      processedToday: 3,
+      capturedToday: 4,
+      avgTimeToProcess: 15,
+      capturedThisWeek: 8,
+      processedThisWeek: 5,
+      captureProcessRatio: 1.6,
+      ageDistribution: { fresh: 5, aging: 3, stale: 2 },
+      oldestItemDays: 12,
+      currentStreak: 2
+    }
 
-    ;(window.api.inbox.getStats as ReturnType<typeof vi.fn>).mockResolvedValue(mockStats)
+    vi.spyOn(commands, 'inboxGetStats').mockResolvedValue(mockStats)
 
     const { result } = renderHook(() => useInboxStats(), { wrapper })
 
@@ -273,9 +325,9 @@ describe('useCaptureText', () => {
 
   describe('T498: capture text', () => {
     it('should capture text content', async () => {
-      ;(window.api.inbox.captureText as ReturnType<typeof vi.fn>).mockResolvedValue({
+      vi.mocked(commands.inboxCaptureText).mockResolvedValue({
         success: true,
-        item: createMockInboxItem({ type: 'text', content: 'Captured text' })
+        item: inboxItem({ type: 'text', content: 'Captured text' })
       })
 
       const { result } = renderHook(() => useCaptureText(), { wrapper })
@@ -284,13 +336,11 @@ describe('useCaptureText', () => {
         await result.current.mutateAsync({ content: 'Captured text' })
       })
 
-      expect(window.api.inbox.captureText).toHaveBeenCalledWith({ content: 'Captured text' })
+      expect(commands.inboxCaptureText).toHaveBeenCalledWith({ content: 'Captured text' })
     })
 
     it('should handle capture errors', async () => {
-      ;(window.api.inbox.captureText as ReturnType<typeof vi.fn>).mockRejectedValue(
-        new Error('Capture failed')
-      )
+      vi.mocked(commands.inboxCaptureText).mockRejectedValue(new Error('Capture failed'))
 
       const { result } = renderHook(() => useCaptureText(), { wrapper })
 
@@ -323,9 +373,9 @@ describe('useCaptureLink', () => {
 
   describe('T498: capture link', () => {
     it('should capture a link', async () => {
-      ;(window.api.inbox.captureLink as ReturnType<typeof vi.fn>).mockResolvedValue({
+      vi.mocked(commands.inboxCaptureLink).mockResolvedValue({
         success: true,
-        item: createMockInboxItem({ type: 'link', url: 'https://example.com' })
+        item: inboxItem({ type: 'link', sourceUrl: 'https://example.com' })
       })
 
       const { result } = renderHook(() => useCaptureLink(), { wrapper })
@@ -334,7 +384,7 @@ describe('useCaptureLink', () => {
         await result.current.mutateAsync({ url: 'https://example.com' })
       })
 
-      expect(window.api.inbox.captureLink).toHaveBeenCalledWith({ url: 'https://example.com' })
+      expect(commands.inboxCaptureLink).toHaveBeenCalledWith({ url: 'https://example.com' })
     })
   })
 })
@@ -363,33 +413,38 @@ describe('useFileInboxItem', () => {
 
   describe('T499: file item to folder', () => {
     it('should file an item to a folder', async () => {
-      ;(window.api.inbox.file as ReturnType<typeof vi.fn>).mockResolvedValue({
+      vi.mocked(commands.inboxFile).mockResolvedValue({
         success: true,
+        filedTo: 'projects',
         noteId: 'note-123'
       })
 
       const { result } = renderHook(() => useFileInboxItem(), { wrapper })
 
       await act(async () => {
-        await result.current.mutateAsync({ itemId: 'item-1', folder: 'projects' })
+        await result.current.mutateAsync({
+          itemId: 'item-1',
+          destination: { type: 'folder', path: 'projects' }
+        })
       })
 
-      expect(window.api.inbox.file).toHaveBeenCalledWith({
+      expect(commands.inboxFile).toHaveBeenCalledWith({
         itemId: 'item-1',
-        folder: 'projects'
+        destination: { type: 'folder', path: 'projects' }
       })
     })
 
     it('should handle filing errors', async () => {
-      ;(window.api.inbox.file as ReturnType<typeof vi.fn>).mockRejectedValue(
-        new Error('Filing failed')
-      )
+      vi.mocked(commands.inboxFile).mockRejectedValue(new Error('Filing failed'))
 
       const { result } = renderHook(() => useFileInboxItem(), { wrapper })
 
       await expect(
         act(async () => {
-          await result.current.mutateAsync({ itemId: 'item-1', folder: 'projects' })
+          await result.current.mutateAsync({
+            itemId: 'item-1',
+            destination: { type: 'folder', path: 'projects' }
+          })
         })
       ).rejects.toThrow('Filing failed')
     })
@@ -415,7 +470,7 @@ describe('useArchiveInboxItem', () => {
   )
 
   it('should archive an item', async () => {
-    ;(window.api.inbox.archive as ReturnType<typeof vi.fn>).mockResolvedValue({ success: true })
+    vi.mocked(commands.inboxArchive).mockResolvedValue({ success: true })
 
     const { result } = renderHook(() => useArchiveInboxItem(), { wrapper })
 
@@ -423,7 +478,7 @@ describe('useArchiveInboxItem', () => {
       await result.current.mutateAsync('item-1')
     })
 
-    expect(window.api.inbox.archive).toHaveBeenCalledWith('item-1')
+    expect(commands.inboxArchive).toHaveBeenCalledWith('item-1')
   })
 })
 
@@ -447,17 +502,17 @@ describe('useSnoozeInboxItem', () => {
 
   describe('T499: snooze item', () => {
     it('should snooze an item until a specific date', async () => {
-      ;(window.api.inbox.snooze as ReturnType<typeof vi.fn>).mockResolvedValue({ success: true })
+      vi.mocked(commands.inboxSnooze).mockResolvedValue({ success: true, item: null })
 
       const { result } = renderHook(() => useSnoozeInboxItem(), { wrapper })
 
-      const snoozedUntil = '2026-01-10T09:00:00Z'
+      const snoozeUntil = '2026-01-10T09:00:00Z'
 
       await act(async () => {
-        await result.current.mutateAsync({ itemId: 'item-1', snoozedUntil })
+        await result.current.mutateAsync({ itemId: 'item-1', snoozeUntil })
       })
 
-      expect(window.api.inbox.snooze).toHaveBeenCalledWith({ itemId: 'item-1', snoozedUntil })
+      expect(commands.inboxSnooze).toHaveBeenCalledWith({ itemId: 'item-1', snoozeUntil })
     })
   })
 })
@@ -482,7 +537,7 @@ describe('useUnsnoozeInboxItem', () => {
 
   describe('T499: unsnooze item', () => {
     it('should unsnooze an item', async () => {
-      ;(window.api.inbox.unsnooze as ReturnType<typeof vi.fn>).mockResolvedValue({ success: true })
+      vi.mocked(commands.inboxUnsnooze).mockResolvedValue({ success: true, item: null })
 
       const { result } = renderHook(() => useUnsnoozeInboxItem(), { wrapper })
 
@@ -490,7 +545,7 @@ describe('useUnsnoozeInboxItem', () => {
         await result.current.mutateAsync('item-1')
       })
 
-      expect(window.api.inbox.unsnooze).toHaveBeenCalledWith('item-1')
+      expect(commands.inboxUnsnooze).toHaveBeenCalledWith('item-1')
     })
   })
 })
@@ -535,9 +590,9 @@ describe('useInboxOperations', () => {
   })
 
   it('should capture text through operations hook', async () => {
-    ;(window.api.inbox.captureText as ReturnType<typeof vi.fn>).mockResolvedValue({
+    vi.mocked(commands.inboxCaptureText).mockResolvedValue({
       success: true,
-      item: createMockInboxItem()
+      item: inboxItem()
     })
 
     const { result } = renderHook(() => useInboxOperations(), { wrapper })
@@ -546,11 +601,11 @@ describe('useInboxOperations', () => {
       await result.current.captureText({ content: 'Test' })
     })
 
-    expect(window.api.inbox.captureText).toHaveBeenCalled()
+    expect(commands.inboxCaptureText).toHaveBeenCalled()
   })
 
   it('should archive item through operations hook', async () => {
-    ;(window.api.inbox.archive as ReturnType<typeof vi.fn>).mockResolvedValue({ success: true })
+    vi.mocked(commands.inboxArchive).mockResolvedValue({ success: true })
 
     const { result } = renderHook(() => useInboxOperations(), { wrapper })
 
@@ -558,6 +613,6 @@ describe('useInboxOperations', () => {
       await result.current.archiveItem('item-1')
     })
 
-    expect(window.api.inbox.archive).toHaveBeenCalledWith('item-1')
+    expect(commands.inboxArchive).toHaveBeenCalledWith('item-1')
   })
 })

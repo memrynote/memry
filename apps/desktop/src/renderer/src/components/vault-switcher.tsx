@@ -2,7 +2,17 @@
 
 import { useState, useCallback, useEffect, useRef, type ReactElement } from 'react'
 import { toast } from 'sonner'
-import { Plus, Check, Loader2, X, Cloud, Trash2, Codesandbox, RotateCcw } from '@/lib/icons'
+import {
+  Plus,
+  Check,
+  Loader2,
+  X,
+  Cloud,
+  Trash2,
+  Codesandbox,
+  RotateCcw,
+  FolderOpen
+} from '@/lib/icons'
 
 import { Picker, PICKER_ROW_SELECTOR } from '@/components/ui/picker'
 import {
@@ -22,6 +32,8 @@ import {
   AlertDialogTitle
 } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
+import { CreateVaultForm } from '@/components/onboarding/create-vault-form'
 import { cn } from '@/lib/utils'
 import { useVault, useVaultList } from '@/hooks/use-vault'
 import { useAccountVaults } from '@/hooks/use-account-vaults'
@@ -31,10 +43,14 @@ import { extractErrorMessage } from '@/lib/ipc-error'
 import { vaultService } from '@/services/vault-service'
 import { useVaultSwitcherOpenRequest } from '@/lib/vault-switcher-open'
 import { getVaultSwitchState } from '@/lib/vault-switch-state'
+import { sharedNameVaultIds } from '@/lib/vault-short-ids'
 import { resolveVaultAccent } from '@/components/sidebar/vault-title-row'
 import { VaultGlyph } from '@/components/sidebar/vault-glyph'
-import { SANDBOX_VAULT_ICON } from '@memry/contracts/vault-api'
-import type { AccountVaultInfo, VaultInfo } from '../../../preload/index.d'
+import {
+  SANDBOX_VAULT_ICON,
+  type AccountVaultInfo,
+  type VaultInfo
+} from '@memry/contracts/vault-api'
 import { useT } from '@memry/i18n/renderer'
 
 interface VaultSwitcherProps {
@@ -50,7 +66,7 @@ interface VaultSwitcherProps {
 export function VaultSwitcher({ renderTrigger, placement }: VaultSwitcherProps = {}) {
   const { t: tPhaseF } = useT('common')
   const { isMobile, open: sidebarOpen, setOpen: setSidebarOpen, setOpenMobile } = useSidebar()
-  const { status, isLoading, selectVault, switchVault } = useVault()
+  const { status, isLoading, selectVault, switchVault, createVault } = useVault()
   const { vaults, sandbox, removeVault, refresh: refreshVaults } = useVaultList()
   const { state: authState } = useAuth()
   const { accountVaults, refresh: refreshAccountVaults } = useAccountVaults()
@@ -61,6 +77,7 @@ export function VaultSwitcher({ renderTrigger, placement }: VaultSwitcherProps =
   const [deleting, setDeleting] = useState(false)
   const [deleteError, setDeleteError] = useState<string | null>(null)
   const [sandboxBusy, setSandboxBusy] = useState(false)
+  const [creatingVault, setCreatingVault] = useState(false)
 
   /** Element focused when ⌘⇧O opened the switcher, so Escape can hand it back. */
   const restoreFocusRef = useRef<HTMLElement | null>(null)
@@ -69,6 +86,9 @@ export function VaultSwitcher({ renderTrigger, placement }: VaultSwitcherProps =
 
   const isAuthenticated = authState.status === 'authenticated'
   const remoteOnlyVaults = accountVaults.filter((vault) => !vault.localPath)
+  // Two account vaults can share a name ("iPhone" from two phones); those rows add the short id
+  // the linking picker shows, so the user can tell them apart (#7418).
+  const remoteIds = sharedNameVaultIds(remoteOnlyVaults)
 
   // The known-vaults list changes outside this component: a delete from the
   // account in Settings prunes it, and folders can vanish from disk. Reload on
@@ -79,7 +99,7 @@ export function VaultSwitcher({ renderTrigger, placement }: VaultSwitcherProps =
   }, [isAuthenticated, refreshVaults, refreshAccountVaults])
 
   const currentVaultName = status?.path
-    ? status.path.split('/').pop() || 'Vault'
+    ? status.path.split(/[\\/]/).pop() || 'Vault'
     : 'No Vault Selected'
 
   // ⌘⇧O (`nav.switchVault`, see `use-vault-pager-commands.ts`) opens this same picker rather
@@ -123,10 +143,13 @@ export function VaultSwitcher({ renderTrigger, placement }: VaultSwitcherProps =
 
   // The popover renders in a portal outside the inert workspace, so it stays
   // clickable while a switch runs. Only one switch may be in flight.
-  const handleSelectNewVault = useCallback(async () => {
-    if (getVaultSwitchState().pending) return
-    await selectVault()
-  }, [selectVault])
+  const handleSelectNewVault = useCallback(
+    async (path?: string) => {
+      if (getVaultSwitchState().pending) return
+      await selectVault(path)
+    },
+    [selectVault]
+  )
 
   const handleSwitchVault = useCallback(
     async (vault: VaultInfo) => {
@@ -204,7 +227,7 @@ export function VaultSwitcher({ renderTrigger, placement }: VaultSwitcherProps =
     if (!vaultToDelete) return
     setDeleting(true)
     try {
-      await window.api.vault.deleteFromAccount(vaultToDelete.uuid)
+      await vaultService.deleteFromAccount(vaultToDelete.uuid)
       setVaultToDelete(null)
       await Promise.all([refreshAccountVaults(), refreshVaults()])
     } catch (err) {
@@ -222,6 +245,7 @@ export function VaultSwitcher({ renderTrigger, placement }: VaultSwitcherProps =
         <Picker
           value={null}
           onValueChange={(action) => {
+            if (action === 'create-vault') setCreatingVault(true)
             if (action === 'open-vault') void handleSelectNewVault()
           }}
           open={open}
@@ -315,7 +339,9 @@ export function VaultSwitcher({ renderTrigger, placement }: VaultSwitcherProps =
                         <span
                           className={cn(
                             'flex items-center gap-0.5 transition-all',
-                            isMissing ? 'opacity-100' : 'opacity-0 group-hover/vault:opacity-100'
+                            isMissing
+                              ? 'opacity-100'
+                              : 'opacity-0 group-hover/vault:opacity-100 focus-within:opacity-100'
                           )}
                         >
                           <span
@@ -374,6 +400,11 @@ export function VaultSwitcher({ renderTrigger, placement }: VaultSwitcherProps =
                       <span className="flex-1 truncate text-start text-muted-foreground">
                         {vault.name ?? tPhaseF('phaseF.componentsVaultSwitcher.untitledVault')}
                       </span>
+                      {remoteIds.has(vault.vaultUuid) && (
+                        <span className="shrink-0 font-mono text-[10px] text-muted-foreground/60">
+                          {remoteIds.get(vault.vaultUuid)}
+                        </span>
+                      )}
                       <span className="text-[10px] text-muted-foreground/60">
                         {tPhaseF('phaseF.componentsVaultSwitcher.itemsCount', {
                           count: vault.itemCount
@@ -477,16 +508,45 @@ export function VaultSwitcher({ renderTrigger, placement }: VaultSwitcherProps =
               <Picker.Separator />
 
               <Picker.Item
-                value="open-vault"
-                label={tPhaseF('phaseF.componentsVaultSwitcher.openVault')}
+                value="create-vault"
+                label={tPhaseF('phaseF.componentsVaultSwitcher.createVault')}
                 icon={<Plus className="size-3.5" />}
+              />
+              <Picker.Item
+                value="open-vault"
+                label={tPhaseF('phaseF.componentsVaultSwitcher.openFolderAsVault')}
+                icon={<FolderOpen className="size-3.5" />}
               />
             </Picker.List>
           </Picker.Content>
         </Picker>
       </SidebarMenuItem>
 
-      <DownloadVaultDialog vault={vaultToDownload} onClose={() => setVaultToDownload(null)} />
+      <DownloadVaultDialog
+        vault={vaultToDownload}
+        shortId={vaultToDownload ? remoteIds.get(vaultToDownload.vaultUuid) : undefined}
+        onClose={() => setVaultToDownload(null)}
+      />
+
+      <Dialog open={creatingVault} onOpenChange={setCreatingVault}>
+        <DialogContent
+          aria-describedby={undefined}
+          className="flex h-[min(480px,85vh)] max-w-[440px] flex-col gap-0 p-0"
+        >
+          <DialogTitle className="sr-only">
+            {tPhaseF('phaseF.componentsVaultSwitcher.createVault')}
+          </DialogTitle>
+          <CreateVaultForm
+            create={createVault}
+            onCancel={() => setCreatingVault(false)}
+            onCreated={() => setCreatingVault(false)}
+            onOpenExisting={(path) => {
+              setCreatingVault(false)
+              void handleSelectNewVault(path)
+            }}
+          />
+        </DialogContent>
+      </Dialog>
 
       <AlertDialog open={!!vaultToRemove} onOpenChange={(o) => !o && setVaultToRemove(null)}>
         <AlertDialogContent>

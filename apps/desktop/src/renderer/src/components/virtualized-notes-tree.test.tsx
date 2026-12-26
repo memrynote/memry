@@ -1,5 +1,5 @@
 import type React from 'react'
-import { createRef } from 'react'
+import { createRef, useEffect, type Dispatch, type SetStateAction } from 'react'
 import { act, createEvent, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -10,6 +10,7 @@ import {
   type MoveOperation
 } from './virtualized-notes-tree'
 import type { TreeStructure } from '@/lib/virtualized-tree-utils'
+import { useSidebarTreeExpanded } from '@/hooks/use-sidebar-tree-expanded'
 import { isRevealed } from '@tests/utils/reveal'
 import { MEMRY_NOTE_DRAG_MIME } from '@/lib/drag-mime'
 
@@ -248,8 +249,30 @@ const dragOverAt = (row: HTMLElement, clientY: number, dataTransfer: unknown) =>
   fireEvent(row, event)
 }
 
-const renderTree = (overrides: Partial<React.ComponentProps<typeof VirtualizedNotesTree>> = {}) => {
-  const props: React.ComponentProps<typeof VirtualizedNotesTree> = {
+type HarnessProps = Omit<
+  React.ComponentProps<typeof VirtualizedNotesTree>,
+  'expandedIds' | 'onExpandedIdsChange'
+>
+
+// NotesTree owns the expanded set in the app; the harness owns it the same way, under the
+// storage key a tree outside a vault workspace uses.
+let setExpandedIds: Dispatch<SetStateAction<Set<string>>> = () => {}
+function Harness(props: HarnessProps) {
+  const [expandedIds, onExpandedIdsChange] = useSidebarTreeExpanded('sidebar-tree-expanded')
+  useEffect(() => {
+    setExpandedIds = onExpandedIdsChange
+  }, [onExpandedIdsChange])
+  return (
+    <VirtualizedNotesTree
+      {...props}
+      expandedIds={expandedIds}
+      onExpandedIdsChange={onExpandedIdsChange}
+    />
+  )
+}
+
+const renderTree = (overrides: Partial<HarnessProps> = {}) => {
+  const props: HarnessProps = {
     tree,
     selectedIds: [],
     onSelectionChange: vi.fn(),
@@ -279,7 +302,7 @@ const renderTree = (overrides: Partial<React.ComponentProps<typeof VirtualizedNo
     ...overrides
   }
 
-  render(<VirtualizedNotesTree {...props} />)
+  render(<Harness {...props} />)
   return props
 }
 
@@ -410,10 +433,9 @@ describe('VirtualizedNotesTree', () => {
     expect(props.selectionActions.onMoveSelection).toHaveBeenCalledTimes(1)
   })
 
-  it('supports folder actions, imperative expansion, and bulk delete keyboard shortcuts', async () => {
+  it('supports folder actions, owner-driven expansion, and bulk delete keyboard shortcuts', async () => {
     const user = userEvent.setup()
-    const actionsRef = createRef<VirtualizedTreeActions | null>()
-    const props = renderTree({ selectedIds: ['note-work', 'note-root'], actionsRef })
+    const props = renderTree({ selectedIds: ['note-work', 'note-root'] })
 
     await user.click(screen.getByRole('button', { name: /open folder view/i }))
     expect(mocks.openTab).toHaveBeenCalledWith(
@@ -429,10 +451,10 @@ describe('VirtualizedNotesTree', () => {
     fireEvent.keyDown(screen.getByRole('tree'), { key: 'Delete' })
     expect(props.onBulkDelete).toHaveBeenCalledTimes(1)
 
-    act(() => actionsRef.current?.collapseAll())
+    act(() => setExpandedIds(new Set()))
     expect(screen.queryByText('Alpha')).not.toBeInTheDocument()
 
-    act(() => actionsRef.current?.expandAll())
+    act(() => setExpandedIds(new Set(['folder-Work'])))
     expect(screen.getByText('Alpha')).toBeInTheDocument()
   })
 
@@ -440,7 +462,7 @@ describe('VirtualizedNotesTree', () => {
     const actionsRef = createRef<VirtualizedTreeActions | null>()
     renderTree({ actionsRef })
 
-    act(() => actionsRef.current?.collapseAll())
+    act(() => setExpandedIds(new Set()))
     expect(screen.queryByText('Alpha')).not.toBeInTheDocument()
 
     act(() => actionsRef.current?.revealNote('note-work'))
@@ -876,7 +898,7 @@ describe('VirtualizedNotesTree', () => {
     })
   })
 
-  it('handles external scroll, imperative node expansion, ctrl selection, and folder drop edges', () => {
+  it('handles external scroll, owner-driven node expansion, ctrl selection, and folder drop edges', () => {
     const observed: Element[] = []
     class ResizeObserverStub {
       observe = vi.fn((element: Element) => {
@@ -904,10 +926,8 @@ describe('VirtualizedNotesTree', () => {
       toJSON: () => ({})
     })
 
-    const actionsRef = createRef<VirtualizedTreeActions | null>()
     const onMove = vi.fn<(operation: MoveOperation) => void>()
     const props = renderTree({
-      actionsRef,
       onMove,
       selectedIds: ['note-work'],
       scrollContainerRef: { current: externalScroll }
@@ -915,10 +935,10 @@ describe('VirtualizedNotesTree', () => {
 
     expect(observed.length).toBeGreaterThan(0)
 
-    act(() => actionsRef.current?.expandNodes([]))
+    act(() => setExpandedIds(new Set()))
     expect(screen.queryByText('Alpha')).not.toBeInTheDocument()
 
-    act(() => actionsRef.current?.expandNode('folder-Work'))
+    act(() => setExpandedIds(new Set(['folder-Work'])))
     expect(screen.getByText('Alpha')).toBeInTheDocument()
 
     fireEvent.click(screen.getByText('Root'), { ctrlKey: true })
@@ -1125,42 +1145,50 @@ describe('VirtualizedNotesTree', () => {
     })
   })
 
-  describe('F2 inline rename', () => {
-    it('triggers note and folder rename from the focused row', () => {
+  describe('F2 rename', () => {
+    const row = (label: string) =>
+      screen.getByText(label).closest('[role="treeitem"]') as HTMLElement
+
+    it('renames the focused note and focused folder with unmodified F2', () => {
       const props = renderTree()
 
-      const noteRow = screen.getByText('Alpha').closest('[role="treeitem"]') as HTMLElement
-      fireEvent.keyDown(noteRow, { key: 'F2' })
+      fireEvent.keyDown(row('Alpha'), { key: 'F2' })
       expect(props.onRenameNote).toHaveBeenCalledWith(workNote)
 
-      const folderRow = screen.getByText('Work').closest('[role="treeitem"]') as HTMLElement
-      fireEvent.keyDown(folderRow, { key: 'F2' })
+      fireEvent.keyDown(row('Work'), { key: 'F2' })
       expect(props.onRenameFolder).toHaveBeenCalledWith('Work')
     })
 
-    it('falls back to a single selected item when focus is on the tree container', () => {
+    it('falls back to a single selection when F2 lands on the tree container', () => {
       const props = renderTree({ selectedIds: ['note-root'] })
 
       fireEvent.keyDown(screen.getByRole('tree'), { key: 'F2' })
       expect(props.onRenameNote).toHaveBeenCalledWith(rootNote)
     })
 
-    it('ignores multi-selection, modified F2 chords, and active renames', () => {
-      const multiProps = renderTree({ selectedIds: ['note-work', 'note-root'] })
-      const noteRow = screen.getByText('Alpha').closest('[role="treeitem"]') as HTMLElement
-      fireEvent.keyDown(noteRow, { key: 'F2' })
-      expect(multiProps.onRenameNote).not.toHaveBeenCalled()
+    it('ignores F2 when multiple items are selected', () => {
+      const props = renderTree({ selectedIds: ['note-work', 'note-root'] })
+      fireEvent.keyDown(row('Alpha'), { key: 'F2' })
+      expect(props.onRenameNote).not.toHaveBeenCalled()
+    })
 
-      const modProps = renderTree({ selectedIds: ['note-work'] })
-      const modRow = screen.getAllByText('Alpha')[1].closest('[role="treeitem"]') as HTMLElement
-      fireEvent.keyDown(modRow, { key: 'F2', shiftKey: true })
-      fireEvent.keyDown(modRow, { key: 'F2', ctrlKey: true })
-      expect(modProps.onRenameNote).not.toHaveBeenCalled()
+    it('ignores modified F2 chords', () => {
+      const props = renderTree({ selectedIds: ['note-work'] })
+      fireEvent.keyDown(row('Alpha'), { key: 'F2', metaKey: true })
+      fireEvent.keyDown(row('Alpha'), { key: 'F2', ctrlKey: true })
+      fireEvent.keyDown(row('Alpha'), { key: 'F2', shiftKey: true })
+      fireEvent.keyDown(row('Alpha'), { key: 'F2', altKey: true })
+      expect(props.onRenameNote).not.toHaveBeenCalled()
+    })
 
-      const activeProps = renderTree({ renamingNoteId: 'note-work', renameValue: 'Alpha' })
-      const folderRow = screen.getAllByText('Work')[2].closest('[role="treeitem"]') as HTMLElement
-      fireEvent.keyDown(folderRow, { key: 'F2' })
-      expect(activeProps.onRenameFolder).not.toHaveBeenCalled()
+    it('ignores F2 while another item is already renaming', () => {
+      const props = renderTree({
+        selectedIds: ['note-work'],
+        renamingFolderPath: 'Work',
+        folderRenameValue: 'Work'
+      })
+      fireEvent.keyDown(row('Alpha'), { key: 'F2' })
+      expect(props.onRenameNote).not.toHaveBeenCalled()
     })
   })
 })

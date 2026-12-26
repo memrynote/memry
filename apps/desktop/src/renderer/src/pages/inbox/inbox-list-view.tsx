@@ -41,10 +41,11 @@ import {
 import { useUndoableAction } from '@/hooks/use-undoable-action'
 import { notesKeys } from '@/hooks/use-notes-query'
 import { useInboxKeyboard } from '@/hooks/use-inbox-keyboard'
-import type { FilingTarget, ImageFilingMode } from '@memry/domain-inbox'
+import type { FilingTarget, ImageFilingMode } from '@/lib/inbox-client'
 import { toast } from 'sonner'
 import { createLogger } from '@/lib/logger'
 import { isHour12 } from '@/lib/time-format'
+import { openLink } from '@/lib/external-link-guard'
 
 const log = createLogger('Page:InboxListView')
 
@@ -110,6 +111,7 @@ export function InboxListView({
   useTabScrollRestore({ getScrollElement, key: INBOX_SCROLL_KEYS.list })
   const [isBulkFilePanelOpen, setIsBulkFilePanelOpen] = useState(false)
   const [isBulkTagPopoverOpen, setIsBulkTagPopoverOpen] = useState(false)
+  const [isBulkSnoozeOpen, setIsBulkSnoozeOpen] = useState(false)
   const [isArchiveDialogOpen, setIsArchiveDialogOpen] = useState(false)
   const [focusedItemIdState, setFocusedItemIdState] = useState<string | null>(null)
   const emptyStateDelayRef = useRef<number | null>(null)
@@ -118,6 +120,18 @@ export function InboxListView({
 
   const isInBulkMode = selectedItemIds.size > 0
   const selectedCount = selectedItemIds.size
+  // The snooze menu lives in the bulk bar, which unmounts without reporting a
+  // close when the selection empties; a stale flag would block every inbox key.
+  if (!isInBulkMode && isBulkSnoozeOpen) setIsBulkSnoozeOpen(false)
+
+  // A pending id hides its row until the list stops returning it. Dropping it then lets the row
+  // show again when an Undo puts it back; kept, it hid the restored row until a remount.
+  const stalePendingIds = [...pendingArchiveIds].filter(
+    (id) => !backendItems.some((item) => item.id === id)
+  )
+  if (!isLoading && stalePendingIds.length > 0) {
+    setPendingArchiveIds((prev) => new Set([...prev].filter((id) => !stalePendingIds.includes(id))))
+  }
 
   // Filtered items
   const items = useMemo(() => {
@@ -280,14 +294,18 @@ export function InboxListView({
   useInboxKeyboard({
     enabled: true,
     isDetailPanelOpen,
-    isBulkFilePanelOpen,
+    isBulkOverlayOpen:
+      isBulkFilePanelOpen || isBulkTagPopoverOpen || isBulkSnoozeOpen || isArchiveDialogOpen,
     isInBulkMode,
     focusedItemId,
     items,
     onRefresh: () => refetch(),
     onArchiveFocusedItem: (itemId, nextItemId) => void archiveWithAnimation(itemId, nextItemId),
+    onOpenBulkFile: () => setIsBulkFilePanelOpen(true),
+    onOpenBulkTag: () => setIsBulkTagPopoverOpen(true),
+    onOpenBulkSnooze: () => setIsBulkSnoozeOpen(true),
     onOpenBulkArchiveDialog: () => setIsArchiveDialogOpen(true),
-    onOpenSourceUrl: (url) => window.open(url, '_blank', 'noopener,noreferrer')
+    onOpenSourceUrl: (url) => openLink(url)
   })
 
   // === HANDLERS ===
@@ -440,8 +458,17 @@ export function InboxListView({
       }
 
       // A fired reminder row carries the inbox item id — mark it viewed on open.
-      if (entry.inboxItemId) {
-        void inboxService.markViewed(entry.inboxItemId)
+      // The tab opens either way; a failed write is logged, never left unhandled.
+      const viewedId = entry.inboxItemId
+      if (viewedId) {
+        inboxService.markViewed(viewedId).then(
+          (result) => {
+            if (!result.success) {
+              log.warn(`Failed to mark reminder ${viewedId} viewed: ${result.error ?? 'unknown'}`)
+            }
+          },
+          (caught: unknown) => log.warn(`Failed to mark reminder ${viewedId} viewed`, caught)
+        )
       }
 
       const tab = buildReminderTargetTab({
@@ -586,7 +613,7 @@ export function InboxListView({
       setSelectedItemIds(new Set())
 
       try {
-        const result = await window.api.inbox.bulkFile({
+        const result = await inboxService.bulkFile({
           itemIds,
           destination: { type: 'folder', path: folderId },
           tags
@@ -624,7 +651,7 @@ export function InboxListView({
     async (tags: string[]): Promise<void> => {
       const itemIds = Array.from(selectedItemIds)
       try {
-        const result = await window.api.inbox.bulkTag({ itemIds, tags })
+        const result = await inboxService.bulkTag({ itemIds, tags })
         if (result.success || result.processedCount > 0) {
           void queryClient.invalidateQueries({ queryKey: inboxKeys.lists() })
           toast.success(
@@ -726,7 +753,7 @@ export function InboxListView({
           if (willBeEmpty) scheduleEmptyStateReveal()
 
           try {
-            const result = await window.api.inbox.bulkSnooze({ itemIds: idsToSnooze, snoozeUntil })
+            const result = await inboxService.bulkSnooze({ itemIds: idsToSnooze, snoozeUntil })
             if (result.success || result.processedCount > 0) {
               setPendingArchiveIds((prev) => {
                 const next = new Set(prev)
@@ -992,6 +1019,8 @@ export function InboxListView({
           onTagAll={() => setIsBulkTagPopoverOpen(true)}
           onArchiveAll={() => setIsArchiveDialogOpen(true)}
           onSnoozeAll={(...args) => void handleBulkSnoozeAll(...args)}
+          isSnoozeOpen={isBulkSnoozeOpen}
+          onSnoozeOpenChange={setIsBulkSnoozeOpen}
           aiSuggestion={aiSuggestion}
           onAddSuggestionToSelection={handleAddSuggestionToSelection}
           onDismissSuggestion={handleDismissSuggestion}

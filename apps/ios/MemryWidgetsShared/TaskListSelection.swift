@@ -63,25 +63,48 @@ struct TaskListOptions: DynamicOptionsProvider {
     }
 
     func results() async throws -> ItemCollection<String> {
-        ItemCollection(sections: Self.sections(store.read(TasksSnapshot.self).value).map { section in
+        let (file, showContent) = store.readCatalog(TaskListCatalog.self, module: .tasks)
+        let sections = Self.sections(projects: file?.projects, filters: file?.filters, showContent: showContent)
+        return ItemCollection(sections: sections.map { section in
             let items = section.items.map { IntentItem($0.id, title: .verbatim($0.title)) }
             guard let title = section.title else { return ItemSection(items: items) }
             return ItemSection(.verbatim(title), items: items)
         })
     }
 
-    static func sections(_ file: TasksSnapshot?) -> [Section] {
+    static func sections(
+        projects: [TasksSnapshot.Project]?, filters: [TasksSnapshot.Filter]?, showContent: Bool
+    ) -> [Section] {
         var sections = [Section(title: nil, items: TaskListKey.allCases.map { Item(id: $0.rawValue, title: $0.title) })]
-        if let projects = file?.projects, !projects.isEmpty {
-            sections.append(Section(title: TasksWidgetCopy.projectsSection, items: projects.map {
-                Item(id: TaskListSelection.project(id: $0.id).id, title: $0.name ?? TasksWidgetCopy.projectFallback)
+        if let projects, !projects.isEmpty {
+            sections.append(Section(title: TasksWidgetCopy.projectsSection, items: projects.prefix(TasksSnapshot.projectLimit).map {
+                Item(
+                    id: TaskListSelection.project(id: $0.id).id,
+                    title: (showContent ? $0.name : nil) ?? TasksWidgetCopy.projectFallback
+                )
             }))
         }
-        if let filters = file?.filters, !filters.isEmpty {
-            sections.append(Section(title: TasksWidgetCopy.filtersSection, items: filters.map {
-                Item(id: TaskListSelection.filter(id: $0.id).id, title: $0.name ?? TasksWidgetCopy.filterFallback)
+        if let filters, !filters.isEmpty {
+            sections.append(Section(title: TasksWidgetCopy.filtersSection, items: filters.prefix(TasksSnapshot.filterLimit).map {
+                Item(
+                    id: TaskListSelection.filter(id: $0.id).id,
+                    title: (showContent ? $0.name : nil) ?? TasksWidgetCopy.filterFallback
+                )
             }))
         }
         return sections
     }
+}
+
+/// A read-only projection of tasks.json: the picker never decodes rows or
+/// daily lists. The store caps the file before either decoder sees it.
+private struct TaskListCatalog: WidgetSnapshotFile {
+    static let fileName = TasksSnapshot.fileName
+    static let supportedSchema = TasksSnapshot.supportedSchema
+    static let byteLimit = TasksSnapshot.byteLimit
+    let schema: Int
+    let vaultId: String
+    var writtenAt: Date
+    let projects: [TasksSnapshot.Project]?
+    let filters: [TasksSnapshot.Filter]?
 }

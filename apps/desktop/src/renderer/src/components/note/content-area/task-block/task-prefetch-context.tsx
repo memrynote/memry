@@ -10,7 +10,7 @@ import {
 } from 'react'
 import {
   tasksService,
-  onProjectUpdated,
+  onProjectChange,
   onTaskCreated,
   onTaskMoved,
   onTaskUpdated,
@@ -185,7 +185,7 @@ export function TaskPrefetchProvider({
     // The `project` property is stored as project links, so editing it lands
     // here as a project update. Without this subscription a draft row keeps
     // showing the project the note had when it was opened.
-    const unsubscribe = onProjectUpdated(load)
+    const unsubscribe = onProjectChange(['updated'], load)
 
     return () => {
       cancelled = true

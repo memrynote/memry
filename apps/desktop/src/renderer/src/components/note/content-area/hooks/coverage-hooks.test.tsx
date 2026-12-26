@@ -1,3 +1,4 @@
+import { commands } from '../../../../../../generated/bindings'
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -313,12 +314,9 @@ describe('coverage hooks around note editing', () => {
   })
 
   it('fetches, caches, refetches, and reports folder suggestions', async () => {
-    const api: { folderView: { getFolderSuggestions: ReturnType<typeof vi.fn> } } = window.api
-    api.folderView = {
-      getFolderSuggestions: vi.fn().mockResolvedValue({
-        suggestions: [{ path: 'Work', reason: 'Recent related notes', confidence: 0.9 }]
-      })
-    }
+    const suggest = vi.mocked(commands.folderViewGetFolderSuggestions).mockResolvedValue({
+      suggestions: [{ path: 'Work', reason: 'Recent related notes', confidence: 0.9 }]
+    })
 
     const { result, rerender, unmount } = renderHook(({ noteId }) => useFolderSuggestions(noteId), {
       initialProps: { noteId: 'note-1' }
@@ -328,7 +326,7 @@ describe('coverage hooks around note editing', () => {
     await waitFor(() => expect(result.current.suggestions).toHaveLength(1))
     expect(result.current.isLoading).toBe(false)
     expect(result.current.error).toBeNull()
-    expect(api.folderView.getFolderSuggestions).toHaveBeenCalledTimes(1)
+    expect(suggest).toHaveBeenCalledTimes(1)
 
     rerender({ noteId: null })
     void act(() => vi.runOnlyPendingTimers())
@@ -337,9 +335,9 @@ describe('coverage hooks around note editing', () => {
     rerender({ noteId: 'note-1' })
     void act(() => vi.runOnlyPendingTimers())
     await waitFor(() => expect(result.current.suggestions).toHaveLength(1))
-    expect(api.folderView.getFolderSuggestions).toHaveBeenCalledTimes(1)
+    expect(suggest).toHaveBeenCalledTimes(1)
 
-    api.folderView.getFolderSuggestions.mockRejectedValueOnce(new Error('offline'))
+    suggest.mockRejectedValueOnce(new Error('offline'))
     void act(() => result.current.refetch())
     await waitFor(() => expect(result.current.error).toEqual(expect.any(Error)))
     expect(result.current.suggestions).toEqual([])

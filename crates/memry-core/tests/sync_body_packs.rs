@@ -6,7 +6,7 @@
 //! fake is the `Transport`, answering every route from one server state
 //! (`body_pack_server`).
 
-mod body_pack_server;
+use crate::body_pack_server;
 
 use std::future::Future;
 use std::path::Path;
@@ -16,11 +16,12 @@ use std::time::Duration;
 
 use body_pack_server::{
     BodyPack, MANIFEST_RETRY_AFTER_S, Manifest, NOW_MS, Routes, Server, ServerDoc, bootstrap,
-    first_sync, has_snapshot, holds_exactly, is_owed, seed_records, snapshot_item_as,
-    snapshot_items, update_item, update_items, update_seqs,
+    bootstrap_observed, cursor_of, first_sync, has_snapshot, holds_exactly, is_owed, seed_records,
+    snapshot_item_as, snapshot_items, update_item, update_items, update_seqs,
 };
 use memry_core::storage::Db;
 use memry_core::sync::body_pull::MANIFEST_READ_DEADLINE;
+use memry_core::sync::driver::observer::{ApplyObserver, Observers};
 use memry_core::sync::first_sync::META_FIRST_SYNC_BODY_PACKS;
 use memry_core::sync::first_sync_store::read_meta;
 use memry_core::sync::pack_bootstrap::BodyPackReport;
@@ -782,4 +783,132 @@ async fn a_resume_that_finds_no_body_pack_removes_the_old_spill() {
 
     assert!(!report.ran);
     assert!(!dir.join("pack-spill").exists(), "the old spill is removed");
+}
+
+/// Records each `bodies_applied` call with the document's cursor and debt read
+/// at that moment: a told document's change is already committed.
+struct BodyWatcher {
+    db: Db,
+    heard: std::sync::Mutex<Vec<(String, Option<i64>, bool)>>,
+}
+
+impl ApplyObserver for BodyWatcher {
+    fn name(&self) -> &str {
+        "body-watcher"
+    }
+
+    fn bodies_applied(&self, doc_ids: &[String]) {
+        let mut heard = self.heard.lock().unwrap();
+        for doc_id in doc_ids {
+            heard.push((
+                doc_id.clone(),
+                cursor_of(&self.db, doc_id),
+                is_owed(&self.db, doc_id),
+            ));
+        }
+    }
+}
+
+/// The desktop writes a note's file from `bodies_applied` and keeps it while
+/// the body is owed, so every body the pack phase settles is told after the
+/// settle committed (tauri, #5133, REVIEW-5339).
+#[tokio::test]
+async fn every_body_a_pack_applies_is_told_to_the_observers_after_it_commits() {
+    let (db, dir) = body_pack_server::scratch("observers");
+    let (docs, packs) = three_shapes();
+    seed_records(&db, &SHAPES.map(|(id, _)| id), &[]);
+    let routes = Routes::new(Server::new(docs, packs));
+    let observers = Arc::new(Observers::default());
+    let watcher = Arc::new(BodyWatcher {
+        db: db.clone(),
+        heard: std::sync::Mutex::default(),
+    });
+    observers.register(watcher.clone());
+
+    let report = bootstrap_observed(&db, &routes, &dir, observers)
+        .run_bodies(NOW_MS / 1_000)
+        .await
+        .expect("the body pack phase");
+
+    assert!(report.ran, "{report:?}");
+    holds_the_three_shapes(&db, &routes);
+    let heard = watcher.heard.lock().unwrap().clone();
+    for (id, _) in SHAPES {
+        let last = heard
+            .iter()
+            .rev()
+            .find(|(told, ..)| told == id)
+            .unwrap_or_else(|| panic!("{id} was never told: {heard:?}"));
+        assert_eq!(
+            last.1,
+            cursor_of(&db, id),
+            "{id}: told after its last commit"
+        );
+        assert!(!last.2, "{id}: told once its debt settled: {heard:?}");
+    }
+}
+
+/// A snapshot entry and an update entry sealed under a key outside the
+/// account, both naming the account's device as signer, are confirmed by the
+/// manifest but fail the signature (§7.9's stop-at-gap): neither is stored
+/// or counted, `forgedupd001` keeps its update 1 and nothing past the forged
+/// update 2, both documents stay owed, and no observer hears of a forged
+/// entry. The honest document in the same pack settles.
+#[tokio::test]
+async fn a_forged_snapshot_or_update_in_a_body_pack_is_not_seeded_told_or_settled() {
+    let (db, dir) = body_pack_server::scratch("forged");
+    let good = ServerDoc::new("gooddoc00001", 3);
+    let forged_snapshot = ServerDoc::new("forgedsnap01", 3)
+        .snapshot_only()
+        .snapshot_forged();
+    let forged_update = ServerDoc::new("forgedupd001", 3).update_forged(2);
+    let packs = vec![
+        BodyPack::new("s1", snapshot_items(&[&forged_snapshot])),
+        BodyPack::new("u1", update_items(&[&good, &forged_update])),
+    ];
+    let mut server = Server::new(vec![good, forged_snapshot, forged_update], packs);
+    server.records = true;
+    let routes = Routes::new(server);
+    let observers = Arc::new(Observers::default());
+    let watcher = Arc::new(BodyWatcher {
+        db: db.clone(),
+        heard: std::sync::Mutex::default(),
+    });
+    observers.register(watcher.clone());
+
+    let report = body_pack_server::first_sync_observed(&db, &routes, &dir, observers)
+        .run(NOW_MS)
+        .await
+        .expect("the first sync");
+
+    // The honest document's three updates and `forgedupd001`'s first.
+    let packs = &report.body_packs;
+    assert!(packs.ran && packs.manifest, "{packs:?}");
+    assert_eq!(
+        (packs.snapshots_applied, packs.updates_applied),
+        (0, 4),
+        "{packs:?}"
+    );
+    holds_exactly(&db, routes.server.lock().unwrap().doc("gooddoc00001"), 3);
+    assert!(!is_owed(&db, "gooddoc00001"));
+
+    let heard = watcher.heard.lock().unwrap().clone();
+    assert!(!has_snapshot(&db, "forgedsnap01"));
+    assert_eq!(update_seqs(&db, "forgedsnap01"), Vec::<i64>::new());
+    assert!(is_owed(&db, "forgedsnap01"));
+    assert!(
+        heard.iter().all(|(told, ..)| told != "forgedsnap01"),
+        "{heard:?}"
+    );
+
+    assert_eq!(update_seqs(&db, "forgedupd001"), [1]);
+    assert_eq!(cursor_of(&db, "forgedupd001"), Some(1));
+    assert!(is_owed(&db, "forgedupd001"));
+    assert!(
+        heard
+            .iter()
+            .filter(|(told, ..)| told == "forgedupd001")
+            .all(|(_, cursor, _)| *cursor == Some(1)),
+        "told only of update 1: {heard:?}"
+    );
 }

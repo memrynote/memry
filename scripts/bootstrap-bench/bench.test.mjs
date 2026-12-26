@@ -9,15 +9,16 @@ import os from 'node:os'
 import path from 'node:path'
 import zlib from 'node:zlib'
 
-import { electronMarks, followLog, parseMainLog } from './electron-log.mjs'
 import { busyMs, endpointOf, formatReport, limiterOf, maxInFlight, summarize } from './metrics.mjs'
-import { assertAllowedUpstream, isAllowedR2, startProxy, throughProxy } from './proxy.mjs'
+import { assertAllowedUpstream, isAllowedR2, startProxy } from './proxy.mjs'
 import {
   bodyDebt,
   existingDbs,
   findBootstrapDb,
+  followLog,
   noBootstrapDbWarning,
   NO_DB_WARN_MS,
+  catchUpHeadMs,
   feedHeadMs,
   iosMarks,
   tauriStartMs
@@ -266,53 +267,6 @@ describe('endpointOf', () => {
   })
 })
 
-describe('electron main.log', () => {
-  const log = [
-    '2026-11-19 12:00:00.000 [info]  [ (Auth)        ] Device registered',
-    "2026-11-19 12:00:10.000 [info]  [ (BootstrapMetrics) ] Bootstrap window opened { source: 'vault_download' }",
-    '2026-11-19 12:00:15.000 [debug] [ (PullCoordinator) ] Pull records applied { pulled: 150 }',
-    '2026-11-19 12:00:20.000 [debug] [ (CrdtSyncCoordinator) ] pullCrdtForNotes completed { count: 100, snapshotGets: 100, batchPosts: 1 }',
-    '2026-11-19 12:00:30.000 [debug] [ (CrdtSyncCoordinator) ] pullCrdtForNotes completed { count: 50, snapshotGets: 40, batchPosts: 1 }',
-    '2026-11-19 12:01:00.000 [info]  [ (PullCoordinator) ] Pull timing { totalMs: 50000 }',
-    '2026-11-19 12:01:01.000 [error] [ (SyncEngine) ] Sync lock held past stale threshold — force releasing { heldForMs: 900000 }',
-    '2026-11-19 12:02:00.000 [info]  [ (BootstrapMetrics) ] Bootstrap window closed { durationMs: 110000 }'
-  ].join('\n')
-
-  it('reads the three marks and the shell-only counts', () => {
-    const parsed = electronMarks(parseMainLog(log))
-    // Records end when the last record applies, not at `Pull timing`, which
-    // waits for the run's last body batch.
-    assert.equal(parsed.marks.recordsMs - parsed.marks.startMs, 5_000)
-    assert.equal(parsed.marks.bodiesMs - parsed.marks.startMs, 110_000)
-    assert.equal(parsed.staleLockReleases, 1)
-    assert.equal(parsed.shell.snapshotGets, 140)
-    assert.equal(parsed.shell.crdtGroups, 2)
-  })
-
-  it('keeps the first lines when the logger rotates main.log', () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bench-log-'))
-    const live = path.join(dir, 'main.log')
-    const [, opened, applied, , , , , closed] = log.split('\n')
-    try {
-      fs.writeFileSync(live, `${opened}\n`)
-      const read = followLog(live, fs)
-      read()
-      fs.appendFileSync(live, `${applied}\nnoise line\n`)
-      fs.renameSync(live, path.join(dir, 'main.1.log'))
-      fs.writeFileSync(live, `${closed}\n`)
-      const parsed = electronMarks(parseMainLog(read().join('\n')))
-      assert.equal(parsed.marks.recordsMs - parsed.marks.startMs, 5_000)
-      assert.equal(parsed.marks.bodiesMs - parsed.marks.startMs, 110_000)
-    } finally {
-      fs.rmSync(dir, { recursive: true, force: true })
-    }
-  })
-
-  it('has no marks before a vault download starts', () => {
-    assert.equal(electronMarks(parseMainLog(log.split('\n')[0])), null)
-  })
-})
-
 describe('proxy', () => {
   it('records each request and rewrites pack urls to come back through it', async () => {
     // A plain-HTTP upstream is enough to prove the R2 rewrite round trip.
@@ -328,11 +282,21 @@ describe('proxy', () => {
     })
     await new Promise((resolve) => upstream.listen(0, '127.0.0.1', resolve))
     const port = upstream.address().port
+    // An absolute request target names this decoy; the proxy must never reach it.
+    const decoyHits = []
+    const decoy = http.createServer((req, res) => {
+      decoyHits.push(req.url)
+      res.end(JSON.stringify({ packs: [] }))
+    })
+    await new Promise((resolve) => decoy.listen(0, '127.0.0.1', resolve))
     const proxy = await startProxy({ upstream: `http://127.0.0.1:${port}` })
     try {
       const listed = await (await fetch(`${proxy.url}/sync/packs?limit=50`)).json()
       assert.ok(listed.packs[0].url.startsWith(`${proxy.url}/__r2/`))
       assert.equal(await (await fetch(listed.packs[0].url)).text(), 'pack-bytes')
+      const named = Buffer.from(`http://127.0.0.1:${port}/r2/p1`).toString('base64url')
+      assert.equal((await fetch(`${proxy.url}/__r2/${named}`)).status, 404)
+      assert.equal((await fetch(`${proxy.url}/__r2/9`)).status, 404)
       assert.deepEqual(
         proxy.requests.map((r) => [r.host, r.path, r.resBytes]),
         [
@@ -340,9 +304,28 @@ describe('proxy', () => {
           ['r2', '/r2/p1?sig=a', 10]
         ]
       )
+      const absolute = await new Promise((resolve, reject) => {
+        const req = http.request(
+          {
+            host: '127.0.0.1',
+            port: new URL(proxy.url).port,
+            path: `http://127.0.0.1:${decoy.address().port}/sync/packs?limit=50`
+          },
+          (res) => {
+            const chunks = []
+            res.on('data', (c) => chunks.push(c))
+            res.on('end', () => resolve(JSON.parse(Buffer.concat(chunks).toString('utf8'))))
+          }
+        )
+        req.on('error', reject)
+        req.end()
+      })
+      assert.deepEqual(decoyHits, [])
+      assert.ok(absolute.packs[0].url.startsWith(`${proxy.url}/__r2/`))
     } finally {
       await proxy.close()
       upstream.close()
+      decoy.close()
     }
   })
 })
@@ -476,8 +459,8 @@ describe('proxy guards', () => {
     await new Promise((resolve) => upstream.listen(0, '127.0.0.1', resolve))
     const port = upstream.address().port
     const proxy = await startProxy({ upstream: `http://127.0.0.1:${port}` })
-    const send = async (method, url) =>
-      (await fetch(throughProxy(proxy.url, url), { method })).status
+    // A registered route still takes only GET or HEAD, and only to an R2 host.
+    const send = async (method, url) => (await fetch(proxy.route(url), { method })).status
     try {
       for (const method of ['POST', 'PUT', 'DELETE']) {
         assert.equal(await send(method, `http://127.0.0.1:${port}/sync/push`), 403, method)
@@ -716,6 +699,27 @@ describe('rust-core shells', () => {
     ]
     assert.equal(feedHeadMs(requests, 1_000), 2_600)
     assert.equal(feedHeadMs(requests.slice(1, 3), 1_000), null)
+  })
+
+  it('waits past the first sync for the pass that reads the feed to its head (#5880)', () => {
+    const page = (startMs, hasMore) =>
+      request({ path: '/sync/changes?cursor=1', startMs, endMs: startMs + 100, hasMore })
+    const close = request({
+      method: 'POST',
+      path: '/sync/bootstrap/close',
+      startMs: 3_000,
+      endMs: 3_050
+    })
+    // The first sync's own feed head, then its bodies, then the close.
+    const firstSync = [page(500, false), request({ path: '/sync/crdt/snapshot/n', startMs: 2_000 })]
+    assert.equal(catchUpHeadMs([...firstSync, close], 2_500), null)
+    assert.equal(catchUpHeadMs([...firstSync, close, page(3_100, true)], 2_500), null)
+    assert.equal(
+      catchUpHeadMs([...firstSync, close, page(3_100, true), page(3_400, false)], 2_500),
+      3_500
+    )
+    // No close sent: the first head page after the bodies mark.
+    assert.equal(catchUpHeadMs([...firstSync, page(2_600, false)], 2_500), 2_700)
   })
 
   it('reads hasMore off a compressed feed page', async () => {

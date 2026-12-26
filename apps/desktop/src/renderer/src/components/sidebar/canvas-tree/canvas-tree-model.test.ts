@@ -376,18 +376,46 @@ describe('collectFolderPaths', () => {
 
 describe('rewriteExpandedFolderPaths', () => {
   it('re-keys the renamed folder and its descendants', () => {
-    const next = rewriteExpandedFolderPaths(new Set(['Work', 'Work/Q3']), 'Work', 'Studio')
+    const next = rewriteExpandedFolderPaths(new Set(['Work', 'Work/Q3']), [
+      { from: 'Work', to: 'Studio' }
+    ])
     expect([...next].toSorted()).toEqual(['Studio', 'Studio/Q3'])
   })
 
   it('leaves prefix lookalikes and unrelated folders alone', () => {
-    const next = rewriteExpandedFolderPaths(new Set(['Workshop', 'Personal']), 'Work', 'Studio')
+    const next = rewriteExpandedFolderPaths(new Set(['Workshop', 'Personal']), [
+      { from: 'Work', to: 'Studio' }
+    ])
     expect([...next].toSorted()).toEqual(['Personal', 'Workshop'])
   })
 
   it('re-keys a move onto a new parent', () => {
-    const next = rewriteExpandedFolderPaths(new Set(['Work/Q3']), 'Work/Q3', 'Personal/Q3')
+    const next = rewriteExpandedFolderPaths(new Set(['Work/Q3']), [
+      { from: 'Work/Q3', to: 'Personal/Q3' }
+    ])
     expect([...next]).toEqual(['Personal/Q3'])
+  })
+
+  it('maps each key once, so a chain of renames in either order lands on the renamed folder', () => {
+    const chain = [
+      { from: 'Inbox', to: 'Notes' },
+      { from: 'Notes', to: 'Notes 2024' }
+    ]
+    for (const changes of [chain, chain.toReversed()]) {
+      const next = rewriteExpandedFolderPaths(new Set(['Inbox', 'Inbox/Q3']), changes)
+      expect([...next].toSorted()).toEqual(['Notes', 'Notes/Q3'])
+    }
+  })
+
+  it('takes the deepest moved ancestor, so a child moved elsewhere is not dragged by its parent', () => {
+    const changes = [
+      { from: 'a', to: 'b' },
+      { from: 'a/c', to: 'x/c' }
+    ]
+    for (const order of [changes, changes.toReversed()]) {
+      const next = rewriteExpandedFolderPaths(new Set(['a', 'a/c', 'a/c/d', 'a/e']), order)
+      expect([...next].toSorted()).toEqual(['b', 'b/e', 'x/c', 'x/c/d'])
+    }
   })
 })
 

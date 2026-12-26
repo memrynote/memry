@@ -15,6 +15,34 @@ const FIXED_MESSAGE_KEYS = new Map<string, string>([
   [VAULT_LOCKED_FOLDER_MESSAGE, 'errors:vaultLock.folderReadOnly']
 ])
 
+/**
+ * The text of a Tauri command's failure, by its `code`, for the failures the user acts on. The
+ * Rust message stays English for the logs.
+ */
+const COMMAND_CODE_KEYS = new Map<string, string>([
+  ['canvas_write_refused', 'common:canvas.actionFailed'],
+  ['frontmatter_failed', 'errors:note.invalidFrontmatter'],
+  ['linking_account_mismatch', 'errors:auth.linkAccountMismatch'],
+  ['linking_code_inactive', 'errors:auth.linkCodeInactive'],
+  ['linking_code_taken', 'errors:auth.linkCodeTaken'],
+  ['linking_secret_invalid', 'errors:auth.linkSecretInvalid'],
+  ['linking_session_expired', 'errors:auth.linkCodeExpired'],
+  ['invalid_title', 'errors:note.invalidTitle'],
+  ['note_body_not_pulled', 'errors:property.noteNotPulled'],
+  ['note_excluded', 'errors:note.excluded'],
+  ['note_edit_kept', 'errors:property.noteChanged'],
+  ['note_not_representable', 'errors:property.setFailed'],
+  ['note_too_large_to_sync', 'errors:note.tooLargeToSync'],
+  ['property_exists', 'errors:property.alreadyExists'],
+  ['property_not_found', 'errors:property.notFound'],
+  ['property_option_exists', 'errors:property.optionExists'],
+  ['property_definitions_unreadable', 'errors:property.definitionsFileUnreadable'],
+  ['property_definitions_write_failed', 'errors:property.definitionsFileWriteFailed'],
+  ['template_name_taken', 'errors:template.nameTaken']
+])
+
+const COMMAND_KEYS = new Set(COMMAND_CODE_KEYS.values())
+
 const IPC_PREFIX_PATTERNS = [
   /^Error occurred in handler for ['"][^'"]+['"]:\s*(?:Error:\s*)?/i,
   /^Error invoking remote method ['"][^'"]+['"]:\s*(?:Error:\s*)?/i,
@@ -86,25 +114,65 @@ export function unwrapIpcResult<T>(
 }
 
 /**
- * The fixed English lock refusal an error carries, or null. Agent replies use
+ * The rejection of a Tauri command: the serialized `CommandError` of the Rust side, a plain
+ * object rather than an `Error`.
+ */
+function isCommandError(error: unknown): error is { kind: string; code: string; message: string } {
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    'kind' in error &&
+    typeof error.kind === 'string' &&
+    'code' in error &&
+    typeof error.code === 'string' &&
+    'message' in error &&
+    typeof error.message === 'string'
+  )
+}
+
+/** The `code` of a rejected Tauri command, or undefined for any other failure. */
+export function commandErrorCode(error: unknown): string | undefined {
+  return isCommandError(error) ? error.code : undefined
+}
+
+/**
+ * The fixed English text of a lock refusal, for callers that hand the message
+ * to an agent rather than to the user; null for any other failure. Agents use
  * this so the model reads the same text in every locale (#2606).
  */
 export function getVaultLockRefusal(error: unknown): string | null {
-  const raw = error instanceof Error ? error.message : typeof error === 'string' ? error : ''
+  let raw = ''
+  if (error instanceof Error || isCommandError(error)) raw = error.message
+  else if (typeof error === 'string') raw = error
   const message = stripKnownPrefixes(raw)
   return FIXED_MESSAGE_KEYS.has(message) ? message : null
 }
 
-export function extractErrorMessage(error: unknown, fallback = 'Something went wrong'): string {
-  const raw = error instanceof Error ? error.message : typeof error === 'string' ? error : ''
+function rawMessage(error: unknown): string {
+  if (error instanceof Error) return error.message
+  if (typeof error === 'string') return error
+  if (!isCommandError(error)) return ''
+  return COMMAND_CODE_KEYS.get(error.code) ?? error.message
+}
+
+/**
+ * The display text of a failure. `values` fills the placeholders of the text a command code
+ * names, such as the property name of `errors:property.notFound`.
+ */
+export function extractErrorMessage(
+  error: unknown,
+  fallback = 'Something went wrong',
+  values?: Record<string, string>
+): string {
+  const raw = rawMessage(error)
   if (!raw) return fallback
 
   const stripped = stripKnownPrefixes(raw)
   if (!stripped) return fallback
   const message = FIXED_MESSAGE_KEYS.get(stripped) ?? stripped
 
-  if (message.startsWith(I18N_KEY_PREFIX)) {
-    const translated = getI18n()?.t(message)
+  if (message.startsWith(I18N_KEY_PREFIX) || COMMAND_KEYS.has(message)) {
+    const translated = getI18n()?.t(message, values)
     if (typeof translated === 'string' && translated !== message) return translated
   }
 

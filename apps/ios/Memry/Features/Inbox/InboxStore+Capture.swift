@@ -182,8 +182,7 @@ extension InboxStore {
             return .failed
         }
         let size = UInt64((try? FileManager.default.attributesOfItem(atPath: target.path)[.size] as? NSNumber)??.uint64Value ?? 0)
-        let available = transcribe && transcription.isAvailable()
-        let status: String? = transcribe ? (available ? "pending" : "failed") : nil
+        let status: String? = transcribe ? "pending" : nil
         let item = await write {
             try $0.captureVoice(
                 id: id, durationSeconds: duration, format: "m4a", size: size, attachmentPath: relative,
@@ -201,7 +200,7 @@ extension InboxStore {
         trackCaptured(.voice, source: "inline", ok: true)
         markFresh(item.id)
         showToast(InboxCopy.itemCaptured)
-        if available { await transcribeVoice(item.id, file: target) }
+        if transcribe { await transcribeVoice(item.id, file: target) }
         return .captured(item.id)
     }
 
@@ -212,14 +211,26 @@ extension InboxStore {
         defer { transcribing.remove(id) }
         var path = items.first { $0.id == id }?.attachmentPath
         if path == nil { path = await fetch(id)?.attachmentPath }
-        let url = file ?? localFile(path)
-        guard let url, transcription.isAvailable() else {
+        guard let url = file ?? localFile(path) else {
+            transcriptionFailures[id] = nil
             await write { try $0.setTranscription(id: id, transcription: nil, status: "failed") }
             return
         }
-        await write { try $0.setTranscription(id: id, transcription: nil, status: "pending") }
+        transcriptionFailures[id] = nil
+        if items.first(where: { $0.id == id })?.transcriptionStatus != "pending" {
+            await write { try $0.setTranscription(id: id, transcription: nil, status: "pending") }
+        }
         let started = ContinuousClock.now
-        let text = await transcription.transcribe(url)
+        let outcome = await transcription.transcribe(url)
+        let text: String?
+        switch outcome {
+        case let .transcribed(value):
+            transcriptionFailures[id] = nil
+            text = value
+        case let .failed(reason):
+            transcriptionFailures[id] = reason
+            text = nil
+        }
         Telemetry.shared.track(
             .transcriptionCompleted, surface: .voice, action: "completed", result: text == nil ? .failed : .success,
             metrics: TelemetryMetrics(

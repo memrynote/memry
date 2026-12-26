@@ -13,6 +13,8 @@
 //! would be a mark desktop does not have — the two clients would disagree
 //! about which comments exist. This port drops exactly what that one drops.
 
+pub(crate) mod anchors;
+
 use yrs::{Any, Array, ArrayRef, Map, ReadTxn};
 
 use crate::crdt::errors::CrdtError;
@@ -48,10 +50,8 @@ impl CommentKind {
 
 /// One review mark.
 ///
-/// `start` and `end` are **byte offsets into the note's flattened text**, not
-/// block ids: a mark spans whatever text it covers, which may cross blocks.
-/// Binding one to a block is the shell's job and is why those offsets are
-/// carried verbatim rather than resolved here.
+/// Legacy offsets are carried verbatim. Anchored suggestions project to
+/// UTF-16 positions in the writer's Markdown layout, not block ids.
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct ReviewComment {
     pub id: String,
@@ -90,16 +90,22 @@ pub fn extract_comments(document: &Document) -> Result<Vec<ReviewComment>, CrdtE
     })
 }
 
+/// One mark per id, the first valid copy winning (§12.5.1): two devices that
+/// edit one mark offline leave two copies, which Yjs orders the same on every
+/// replica.
 fn read_marks<T: ReadTxn>(array: &ArrayRef, txn: &T) -> Vec<ReviewComment> {
     let mut seen = std::collections::HashSet::new();
+    let layout = std::cell::OnceCell::new();
     array
         .iter(txn)
-        .filter_map(|value| {
+        .enumerate()
+        .filter_map(|(slot, value)| {
             // A mark is a Y.Map in a live document and a plain `Any::Map`
             // when it arrived as JSON-ish data. Both shapes are read, because
             // the reference writer pushes plain objects.
-            match value {
-                yrs::Out::Any(Any::Map(fields)) => mark_from(&fields),
+            let anchored = anchors::has_endpoint(&value, txn);
+            let fields = match value {
+                yrs::Out::Any(Any::Map(fields)) => fields,
                 yrs::Out::YMap(map) => {
                     let fields = map
                         .iter(txn)
@@ -108,12 +114,32 @@ fn read_marks<T: ReadTxn>(array: &ArrayRef, txn: &T) -> Vec<ReviewComment> {
                             _ => None,
                         })
                         .collect();
-                    mark_from(&fields)
+                    std::sync::Arc::new(fields)
                 }
-                _ => None,
+                _ => return None,
+            };
+            let mut mark = mark_from(&fields)?;
+            if !seen.insert(mark.id.clone()) {
+                return None;
             }
+            if mark.kind != CommentKind::Comment && anchored {
+                let Some(range) = layout
+                    .get_or_init(|| anchors::Layout::read(txn))
+                    .as_ref()
+                    .and_then(|layout| layout.resolve(slot as u32))
+                else {
+                    tracing::warn!(slot, "unresolved review suggestion");
+                    return None;
+                };
+                mark.start = range.start;
+                mark.end = range.end;
+                if mark.kind == CommentKind::Deletion {
+                    mark.original_text = Some(range.visible.clone());
+                }
+                mark.visible_text = range.visible;
+            }
+            Some(mark)
         })
-        .filter(|mark| seen.insert(mark.id.clone()))
         .collect()
 }
 

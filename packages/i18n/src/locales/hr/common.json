@@ -187,19 +187,21 @@
     "moreRemindersDue": "{count, plural, one {Još # podsjetnik na čekanju} few {Još # podsjetnika na čekanju} other {Još # podsjetnika na čekanju}}",
     "moreRemindersDueHint": "Pojedinosti potražite u panelu podsjetnika",
     "reminderView": "View",
-    "reminderDismiss": "Dismiss",
-    "reminderSnooze5m": "Snooze 5m",
     "reminderSnooze15m": "Snooze 15m",
-    "reminderSnoozeFailed": "Could not snooze reminder",
-    "reminderFallbackTitle": "Reminder",
-    "reminderTypeNote": "Note reminder",
-    "reminderTypeJournal": "Journal reminder",
-    "reminderTypeHighlight": "Highlight reminder",
-    "reminderTypeTask": "Task reminder",
-    "reminderTypeFallback": "Reminder due",
-    "calendarTitle": "Calendar",
     "searchIndexRepaired": "Indeks pretraživanja popravljen",
-    "searchIndexRepairedHint": "Dio indeksa pretraživanja bio je oštećen pa ga je Memry ponovno izgradio. Vaše bilješke nisu mijenjane."
+    "searchIndexRepairedHint": "Dio indeksa pretraživanja bio je oštećen pa ga je Memry ponovno izgradio. Vaše bilješke nisu mijenjane.",
+    "folderMoveUndone": "Prekinuto premještanje mape je poništeno",
+    "folderMoveUndoneHint": "Bilješke su ponovno u mapi iz koje su premještene.",
+    "folderMoveShown": "Bilješke iz prekinutog premještanja mape ponovno su vidljive",
+    "folderMoveConflictCopies": "Bilješke čiji je naziv u međuvremenu zauzet završavaju s „{suffix}”.",
+    "folderMoveIncomplete": "Neke su bilješke u mapama čiji naziv završava s „{suffix}”.",
+    "folderMoveNothingDeleted": "Ništa nije izbrisano.",
+    "drop": {
+      "tooLarge": "Ispuštena datoteka veća je od 2 GB.",
+      "tooMany": "Previše datoteka čeka na uvoz. Ispustite manje datoteka i pokušajte ponovno.",
+      "notAFile": "Mape se ne mogu ispustiti ovdje. Umjesto toga ispustite datoteke iz njih.",
+      "unreadable": "Ispuštene datoteke nije moguće pročitati. Pokušajte ih ponovno ispustiti."
+    }
   },
   "dateRelative": {
     "today": "Danas",
@@ -209,7 +211,11 @@
     "daysOverdue": "{count, plural, one {kasni # dan} few {kasni # dana} other {kasni # dana}}",
     "daysLate": "{count, plural, one {kasni #d} few {kasni #d} other {kasni #d}}",
     "inDays": "{count, plural, one {za # dan} few {za # dana} other {za # dana}}",
-    "inWeeks": "{count, plural, one {za # tjedan} few {za # tjedna} other {za # tjedana}}"
+    "inWeeks": "{count, plural, one {za # tjedan} few {za # tjedna} other {za # tjedana}}",
+    "now": "sada",
+    "minutesShort": "{count} min",
+    "hoursShort": "{count} h",
+    "daysShort": "{count} d"
   },
   "recurrence": {
     "everyNDays": "{count, plural, =1 {Svaki dan} one {Svaki # dan} few {Svaka # dana} other {Svakih # dana}}",
@@ -432,7 +438,8 @@
         "label": "Pretraživanje weba"
       },
       "models": {
-        "default": "Zadano",
+        "providerDefault": "{provider} default",
+        "refresh": "Refresh models",
         "label": "Model",
         "search": "Pretraži modele…",
         "useCustom": "Koristi „{query}”",
@@ -536,7 +543,8 @@
       "resolveWindow": "Nije moguće odrediti izvorni prozor agenta",
       "detectCli": "Nije moguće otkriti pozadinske sustave agenta",
       "loadDisclosure": "Nije moguće učitati prihvaćanje obavijesti",
-      "turnFailed": "Odgovor se zaustavio zbog pogreške. Vaša poruka je sačuvana pa je možete ponovno poslati."
+      "turnFailed": "Odgovor se zaustavio zbog pogreške. Vaša poruka je sačuvana pa je možete ponovno poslati.",
+      "modelRejected": "This model isn't available for your current account. Choose another model from the model menu and try again."
     },
     "actions": {
       "copy": "Kopiraj",
@@ -729,7 +737,7 @@
       "feedbackDescription": "Recite nam što radi, što je pokvareno ili što biste željeli da Memry radi. Čitamo svaku poruku.",
       "feedbackPlaceholder": "Vaše povratne informacije…",
       "feedbackEmailLabel": "E-adresa (neobavezno)",
-      "feedbackEmailHint": "Odgovaramo na svaku poruku. Dodajte svoju e-adresu kako biste dobili odgovor.",
+      "feedbackReplyExplanation": "Odgovaramo na svaku poruku. Dodajte svoju e-adresu kako biste dobili odgovor.",
       "feedbackPrivacyTitle": "Što se šalje",
       "feedbackPrivacyMessage": "Vaša poruka, točno onako kako ste je napisali",
       "feedbackPrivacyEmailOptional": "Vaša e-adresa – samo ako je upišete i samo kako bismo mogli odgovoriti",
@@ -781,7 +789,8 @@
       "searchIcons": "Pretraži ikone…",
       "all": "Sve",
       "clearIcon": "Očisti ikonu",
-      "noIconsFoundFor": "Nisu pronađene ikone za \""
+      "noIconsFoundFor": "Nisu pronađene ikone za \"",
+      "selectNamedIcon": "Odaberi ikonu {icon}"
     },
     "componentsKeyboardShortcutsModal": {
       "keyboardShortcuts": "Tipkovnički prečaci",
@@ -832,7 +841,8 @@
       "unknownTabType": "Nepoznata vrsta kartice: "
     },
     "componentsTabsAccessibleTab": {
-      "unsavedChanges": "nespremljene promjene"
+      "unsavedChanges": "nespremljene promjene",
+      "closeTab": "Zatvori karticu {title}"
     },
     "componentsTabsNewTabMenu": {
       "newTab": "Nova kartica",
@@ -924,6 +934,7 @@
         "openFolderDesc": "Koristite mapu s Markdown datotekama koje već imate.",
         "openFromSync": "Otvori iz usluge Memrynote Sync",
         "openFromSyncDesc": "Prijavite se i preuzmite trezor sa svojeg računa.",
+        "moveVaultNow": "Premjesti ovaj trezor sada",
         "back": "Natrag",
         "createTitle": "Stvorite novi trezor",
         "createSubtitle": "Trezor je mapa s Markdown datotekama. Kasnije ga možete premjestiti.",
@@ -960,6 +971,8 @@
     "componentsVaultSwitcher": {
       "noVaultsYet": "Još nema trezora",
       "openVault": "Otvori trezor",
+      "createVault": "Stvori trezor",
+      "openFolderAsVault": "Otvori mapu kao trezor",
       "settings": "Postavke",
       "remove": "Ukloni „",
       "removeVaultTitle": "Ukloniti „{name}” s popisa?",
@@ -1173,7 +1186,8 @@
       "tabs": {
         "focusPane": "Fokusiraj drugo okno",
         "moveTabToPane": "Premjesti karticu u okno",
-        "maximizePane": "Maksimiziraj trenutno okno"
+        "maximizePane": "Maksimiziraj trenutno okno",
+        "resetPaneSizes": "Vrati veličine okna"
       },
       "inbox": {
         "nextItem": "Sljedeća stavka",
@@ -1271,7 +1285,8 @@
     "resetIcon": "Vrati zadanu ikonu",
     "iconButton": "Promijeni ikonu trezora {name}",
     "leaveSandbox": "Natrag na {name}",
-    "iconFailed": "Nije moguće promijeniti ikonu trezora"
+    "iconFailed": "Nije moguće promijeniti ikonu trezora",
+    "iconPickerFailed": "Nije moguće učitati odabir ikona"
   },
   "sidebarHelp": {
     "label": "Pomoć i povratne informacije",
@@ -1552,6 +1567,14 @@
       "checkoutFailed": "Plaćanje nije bilo moguće otvoriti. Provjerite vezu i pokušajte ponovno.",
       "price": "{amount} $"
     },
+    "recovery": {
+      "preparing": "Preparing your recovery key…",
+      "beginFailed": "Couldn't prepare your recovery key. Try again.",
+      "retry": "Try again",
+      "notNow": "Not now, set up later",
+      "conflictNotice": "Another device already created the recovery key for this account. Enter your 24-word recovery phrase to unlock sync on {device}.",
+      "completeFailed": "Couldn't finish recovery key setup. Your words haven't changed — try again."
+    },
     "ready": {
       "title": "Vaš prostor je spreman",
       "body": "Posljednji pogled prije otvaranja MemryNotea.",
@@ -1663,6 +1686,46 @@
       "date": "13. listopada"
     }
   },
+  "vaultNotice": {
+    "missingQuarantine": "Nedostaje datoteka u karanteni i nema odgovarajućeg zapisa o oporavku.",
+    "configUnreadable": "Memry ne može pročitati postavke ovog trezora",
+    "configUnreadableHint": "Dok se .memry/config.json ne popravi, Memry ne može pretvarati datoteke u bilješke ni pratiti premještanja. Popravite datoteku, a zatim ponovno pokrenite Memry. Vaše bilješke su sigurne.",
+    "watchLimit": "Promjene iz drugih aplikacija pojavljuju se sa zakašnjenjem",
+    "watchLimitHint": "Linux dopušta premalo praćenja datoteka za ovaj trezor, pa Memry vidi vanjske promjene tek kad ponovno skenira. Pokrenite ovu naredbu, a zatim ponovno pokrenite Memry:",
+    "copyCommand": "Kopiraj naredbu",
+    "commandCopied": "Naredba je kopirana. Zalijepite je u terminal.",
+    "copyFailed": "Naredbu nije moguće kopirati. Prepišite je iz obavijesti.",
+    "undecidedFiles": "Neke datoteke nisu postale bilješke",
+    "undecidedFilesHint": "Bilješka ili unos u dnevnik s istim nazivom ima drugačiji tekst ili još nije sinkroniziran na ovaj uređaj. Memry ostavlja te datoteke nepromijenjenima i ponovno ih provjerava pri sljedećem otvaranju ovog trezora.",
+    "keptRemovals": "Memry je zadržao bilješke čije su datoteke izbrisane",
+    "keptRemovalsHint": "Te su datoteke izbrisane izvan Memryja, ali njihove su bilješke imale tekst koji datoteke nikad nisu dobile. Memry je zadržao bilješke umjesto da taj tekst izbriše na vašim drugim uređajima.",
+    "moreUnlisted": "Ostali ovdje nisu navedeni.",
+    "keptReview": "Pregledaj",
+    "keptReviewTitle": "Bilješke zadržane nakon brisanja njihovih datoteka",
+    "keptReviewHint": "Vratite datoteku bilješke iz teksta koji je Memry zadržao ili izbrišite bilješku na svim svojim uređajima.",
+    "keptRestore": "Vrati datoteku",
+    "keptDelete": "Izbriši bilješku",
+    "keptDeleteConfirm": "Izbrisati ovu bilješku na svim vašim uređajima? Njezin tekst ide u smeće.",
+    "keptRestored": "Datoteka vraćena",
+    "keptDeleted": "Bilješka izbrisana",
+    "keptActionFailed": "Nešto nije u redu. Bilješka je i dalje zadržana.",
+    "journalDaysHeld": "Unosi dnevnika čekaju u premještenoj mapi",
+    "journalDaysHeldHint": "Mapa dnevnika premještena je ili preimenovana izvan Memryja, a postavka mape dnevnika još je ne može pratiti. Do tada Memry ne stvara unose dnevnika niti mijenja postavke dnevnika, a te se mape ne mogu premjestiti ni izbrisati. Stavite sve unose dnevnika u jednu mapu ili vratite mapu na staro mjesto. Vaši su unosi sigurni.",
+    "journalChangeWaits": "Promjena postavki dnevnika nije dovršena",
+    "journalChangeWaitsSettingsHint": "Memry se zatvorio dok je premještao unose dnevnika zbog promjene postavki i ne može ih vratiti dok ne pročita .memry/config.json. Popravite datoteku, a zatim ponovno pokrenite Memry. Vaši su unosi sigurni.",
+    "journalChangeWaitsTakenHint": "Memry se zatvorio dok je premještao unose dnevnika zbog promjene postavki. Na mjestu na koje se unos treba vratiti nalazi se druga datoteka ili mapa. Maknite je s puta, a zatim ponovno pokrenite Memry. Vaši su unosi sigurni.",
+    "journalChangeWaitsHint": "Memry se zatvorio dok je premještao unose dnevnika zbog promjene postavki i nije ih uspio vratiti. Pokušat će ponovno sljedeći put kad otvori ovaj trezor. Do tada se mape dnevnika ne mogu premjestiti ni izbrisati. Vaši su unosi sigurni.",
+    "journalChangeWaitsRefusedHint": "Memry nije uspio dovršiti premještanje unosa dnevnika zbog promjene postavki niti ih sve vratiti. Pokušat će ponovno sljedeći put kad otvori ovaj trezor. Do tada se mape dnevnika ne mogu premjestiti ni izbrisati. Vaši su unosi sigurni.",
+    "movesWait": "Neke se bilješke još ne mogu premjestiti",
+    "movesWaitHint": "Memry se zatvorio dok je premještao ili preimenovao ove bilješke i nije uspio završiti. Dok to ne učini, ne mogu se premjestiti ni preimenovati. Memry će pokušati ponovno sljedeći put kad otvori ovaj trezor.",
+    "journalDaysRenamed": "Neki unosi dnevnika više nemaju datum kao naziv",
+    "journalDaysRenamedHint": "Ovi unosi dnevnika preimenovani su izvan Memryja dok je njihova mapa čekala postavku mape dnevnika, pa im nazivi više nisu datumi. Ostaju unosi dnevnika dok im ne vratite nazive. Pretvaranjem unosa u bilješku njegov se unos dnevnika uklanja sa svih vaših uređaja, a tekst ostaje kao bilješka. Njegove se oznake ne zadržavaju.",
+    "turnIntoNotes": "Pretvori u bilješke",
+    "electronNotImported": "Vaše bilješke iz prethodne aplikacije MemryNote još nisu ovdje",
+    "electronNotImportedHint": "Ova mapa sadrži podatke iz prethodne aplikacije MemryNote koje Memry nije premjestio pa njezine datoteke još nisu bilješke. Ponovno je uvezite da biste vratili svoje bilješke. Vaše datoteke ostaju nepromijenjene.",
+    "electronReimport": "Ponovno uvezi iz ove mape",
+    "electronReimported": "Bilješke su ponovno uvezene iz ove mape"
+  },
   "iosBeta": {
     "badge": "Novo · TestFlight",
     "title": "Memry za iPhone je u beta fazi",
@@ -1686,5 +1749,19 @@
     "entryJoin": "Pridruži se betai",
     "entrySent": "Pozivnica poslana na {email}",
     "sendAgain": "Pošalji ponovno"
+  },
+  "externalLink": {
+    "title": "Nije moguće otvoriti vaš preglednik.",
+    "body": "Kopirajte poveznicu i otvorite je u pregledniku na ovom računalu. Neka memrynote ostane otvoren dok ne završite.",
+    "label": "Poveznica",
+    "copy": "Kopiraj poveznicu",
+    "copied": "Poveznica je kopirana.",
+    "copyFailed": "Kopiranje poveznice nije uspjelo. Odaberite je u polju iznad i kopirajte."
+  },
+  "encryptionSetup": {
+    "sidebar": {
+      "setupNeeded": "Set up recovery key",
+      "unlockNeeded": "Unlock encrypted sync"
+    }
   }
 }

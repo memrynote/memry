@@ -29,15 +29,12 @@ use rusqlite::trace::{TraceEvent, TraceEventCodes};
 const DEVICE: &str = "device-a";
 const NOW: i64 = 1_760_000_000_000;
 
-static SCRATCH: AtomicU64 = AtomicU64::new(0);
-
 fn vault(label: &str) -> Db {
-    let unique = SCRATCH.fetch_add(1, Ordering::Relaxed);
-    let dir = std::env::temp_dir().join(format!(
-        "memry-attachments-{label}-{}-{unique}",
-        std::process::id()
-    ));
-    let _ = std::fs::remove_dir_all(&dir);
+    let dir = tempfile::Builder::new()
+        .prefix(&format!("memry-attachments-{label}-"))
+        .tempdir()
+        .expect("the scratch directory")
+        .keep();
     std::fs::create_dir_all(&dir).expect("the scratch directory");
     Vault::open("vault-1".to_string(), dir.display().to_string()).expect("open");
     open_data(&dir.join("data.db")).expect("second open")
@@ -770,13 +767,11 @@ fn two_renames_with_different_prefixes_both_bind() {
 /// binding the row whose file the body still names.
 #[test]
 fn another_connections_body_edit_is_seen_by_the_next_resolve() {
-    let dir = std::env::temp_dir().join(format!(
-        "memry-attachments-other-writer-{}-{}",
-        std::process::id(),
-        SCRATCH.fetch_add(1, Ordering::Relaxed)
-    ));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).expect("the scratch directory");
+    let scratch = tempfile::Builder::new()
+        .prefix("memry-attachments-other-writer-")
+        .tempdir()
+        .expect("scratch directory");
+    let dir = scratch.path();
     Vault::open("vault-1".to_string(), dir.display().to_string()).expect("open");
     let reader = open_data(&dir.join("data.db")).expect("the reader");
     let writer = open_data(&dir.join("data.db")).expect("the writer");

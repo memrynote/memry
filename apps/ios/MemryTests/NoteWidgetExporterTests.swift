@@ -21,10 +21,10 @@ private struct PinVault {
 
     var writer: NotesWriter { get throws { try vault.notesWriter(store: keychain) } }
 
-    init() throws {
+    init(vaultId: String = "vault-note-test") throws {
         directory = FileManager.default.temporaryDirectory.appendingPathComponent("widget-note-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        vault = try Vault.open(vaultId: "vault-note-test", directory: directory.path)
+        vault = try Vault.open(vaultId: vaultId, directory: directory.path)
     }
 
     /// A note with `body` as its one paragraph.
@@ -59,7 +59,8 @@ private struct PinVault {
 private func write(
     _ vault: PinVault, to group: TemporaryGroup, pinned: Set<String>?, showContent: Bool = true
 ) async -> NotesSnapshot? {
-    await WidgetSnapshotWriter(
+    let (discovered, signal) = AsyncStream<Void>.makeStream()
+    let writer = WidgetSnapshotWriter(
         vault: vault.vault,
         secureStore: vault.keychain,
         exporters: [WidgetMetaExporter(), NotesWidgetExporter()],
@@ -68,8 +69,16 @@ private func write(
         device: { WidgetDeviceSettings(features: .allOn, showContent: showContent) },
         reload: { _ in },
         now: { Date() },
-        placed: { pinned.map { WidgetPlacements.Placed(notes: $0) } }
-    ).write()
+        discover: {
+            signal.yield(())
+            return pinned.map { WidgetPlacements(notes: .init(notes: $0)) }
+        }
+    )
+    await writer.write()
+    var events = discovered.makeAsyncIterator()
+    _ = await events.next()
+    await writer.write()
+    signal.finish()
     return group.store.read(NotesSnapshot.self).value
 }
 
@@ -135,7 +144,7 @@ struct NoteWidgetExporterTests {
             var pinned: [String: NotesSnapshot.Pinned] = [:]
             let elapsed = ContinuousClock().measure {
                 pinned = NotesWidgetExporter.pinned(
-                    [id], reader: reader, byId: byId, folderNames: [:], showContent: showContent
+                    [id], known: [], reader: reader, byId: byId, folderNames: [:], showContent: showContent
                 )
             }
 
@@ -193,20 +202,47 @@ struct NoteWidgetExporterTests {
         let away = try vault.note("Away", body: "Written on the laptop.")
         let gone = try vault.note("Gone", body: "Soon deleted.")
         try vault.unpull(away)
+        let before = try #require(await write(vault, to: group, pinned: [away, gone]))
+        try #require(before.pinned?[gone]?.state == .readable)
         try vault.writer.delete(id: gone)
-        let never = String(repeating: "ab", count: 16)
 
-        let file = try #require(await write(vault, to: group, pinned: [away, gone, never]))
+        let file = try #require(await write(vault, to: group, pinned: [away, gone]))
 
         #expect(file.pinned?[away]?.state == .notPulled && file.pinned?[away]?.title == "Away")
         #expect(file.pinned?[away]?.excerpt == nil)
         #expect(file.pinned?[gone]?.state == .missing && file.pinned?[gone]?.title == nil)
-        #expect(file.pinned?[never]?.state == .missing)
+        #expect(file.removalsVerified == true)
         let awayCard = try #require(card(group, away))
         let goneCard = try #require(card(group, gone))
         #expect(awayCard.heading == "Away" && awayCard.detail == JournalCopy.notOnThisPhone)
         #expect(goneCard.message == "This note is no longer available")
         #expect(awayCard.message == nil && goneCard.detail == nil)
+    }
+
+    @Test("a pin seen only in the previous vault stays out of the snapshot, even after discovery fails")
+    func foreignPinIsNotMissing() async throws {
+        let previous = try PinVault(vaultId: "previous-note-vault")
+        defer { try? FileManager.default.removeItem(at: previous.directory) }
+        let vault = try PinVault()
+        defer { try? FileManager.default.removeItem(at: vault.directory) }
+        let group = try TemporaryGroup()
+        let foreign = try previous.note("Previous private note", body: "Previous private body")
+        let local = try vault.note("Local", body: "Here")
+        let old = try #require(await write(previous, to: group, pinned: [foreign]))
+        try #require(old.pinned?[foreign]?.state == .readable)
+        #expect(WidgetPlacements.Placed(old, vaultId: vault.vault.id()) == WidgetPlacements.Placed())
+
+        for placements: Set<String>? in [[local, foreign], nil] {
+            let file = try #require(await write(vault, to: group, pinned: placements))
+            #expect(file.vaultId == vault.vault.id())
+            #expect(file.pinned?[local]?.state == .readable)
+            #expect(file.pinned?[foreign] == nil)
+            #expect(card(group, foreign)?.status == .notLoaded)
+            let bytes = try group.allBytes()
+            for value in [foreign, "Previous private note", "Previous private body"] {
+                #expect(bytes.range(of: Data(value.utf8)) == nil)
+            }
+        }
     }
 
     @Test("a file note is ok with no excerpt, even with no body on this device")
@@ -280,15 +316,16 @@ struct NoteWidgetExporterTests {
         defer { try? FileManager.default.removeItem(at: vault.directory) }
         let group = try TemporaryGroup()
         let id = try vault.note("Kept", body: "First.")
-        _ = try #require(await write(vault, to: group, pinned: [id]))
+        let before = try #require(await write(vault, to: group, pinned: [id]))
+        try #require(before.pinned?[id]?.state == .readable)
         try vault.writer.delete(id: id)
 
         let file = try #require(await write(vault, to: group, pinned: nil))
 
         #expect(file.pinned?[id]?.state == .missing)
-        var other = file
-        other.vaultId = "another-vault"
-        #expect(WidgetPlacements.Placed(other, vaultId: "vault-note-test") == WidgetPlacements.Placed())
+        #expect(file.removalsVerified == true)
+        let reopened = try #require(await write(vault, to: group, pinned: nil))
+        #expect(reopened.pinned?[id]?.state == .missing)
         #expect(WidgetSnapshotWriter.exporters.last is NotesWidgetExporter)
         #expect(NotesWidgetExporter().kinds.contains(WidgetKind.note))
         #expect(WidgetMetaExporter().kinds.contains(WidgetKind.note))

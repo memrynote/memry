@@ -40,6 +40,7 @@
 //! it is a 19.93-bit fingerprint of a shared secret that is itself discarded.
 
 use std::collections::VecDeque;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
@@ -48,12 +49,13 @@ use base64::engine::general_purpose::STANDARD as BASE64_STANDARD;
 use zeroize::Zeroizing;
 
 use crate::api::auth::{AuthSession, AuthState};
-use crate::api::errors::ApiError;
-use crate::api::errors::AuthError;
+use crate::api::errors::{ApiError, AuthError};
 use crate::protocol::account::VaultSummary;
 use crate::protocol::auth::{DevicePlatform, TokenClaims};
 use crate::protocol::http::{Auth, ClientIdentity, HttpClient};
+use crate::protocol::linking::provider_auth::{ProviderAuthRefused, open_provider_auth};
 use crate::protocol::linking::routes::{self, CompleteOutcome, ScanRequest};
+use crate::protocol::linking::transfer::TransferredVault;
 use crate::protocol::linking::{
     self, LinkingError, LinkingSubkeys, confirm_mac, linking_proof_message, scan_confirm_message,
     scan_mac,
@@ -172,7 +174,16 @@ pub struct DeviceLink {
     device_name: String,
     device_platform: DevicePlatform,
     pending: Mutex<Option<Pending>>,
+    /// Whether the shell can use §3.10's provider-auth block: only a desktop can, because the
+    /// tokens are bound to its OAuth client. Off unless [`DeviceLink::accept_provider_auth`].
+    accepts_provider_auth: AtomicBool,
+    /// The opened block of the last link, or why it was refused, until
+    /// [`DeviceLink::take_provider_auth`].
+    provider_auth: Mutex<Option<ProviderAuthOutcome>>,
 }
+
+/// §3.10's provider-auth block as the link left it: the plaintext, or why it was dropped.
+pub type ProviderAuthOutcome = Result<Zeroizing<Vec<u8>>, ProviderAuthRefused>;
 
 #[uniffi::export(async_runtime = "tokio")]
 impl DeviceLink {
@@ -235,6 +246,8 @@ impl DeviceLink {
             device_name: truncate_chars(&device_name, DEVICE_NAME_MAX_CHARS),
             device_platform,
             pending: Mutex::new(None),
+            accepts_provider_auth: AtomicBool::new(false),
+            provider_auth: Mutex::new(None),
         })
     }
 
@@ -266,6 +279,8 @@ impl DeviceLink {
             }
         }
 
+        // A block an earlier link left behind is not this link's.
+        self.take_provider_auth();
         let invitation = linking::parse_invitation(&qr_payload)?;
         linking::assert_not_expired(invitation.expires_at_s, now_epoch_s())?;
 
@@ -339,6 +354,36 @@ impl DeviceLink {
     /// session, so the next poll says [`LinkingError::NotScanned`] rather than
     /// retrying against a secret that did not agree.
     pub async fn poll_once(&self) -> Result<LinkingPoll, LinkingError> {
+        Ok(match self.poll_transfer().await? {
+            None => LinkingPoll::AwaitingApproval,
+            Some(rows) => LinkingPoll::Linked {
+                vaults: rows.into_iter().map(|row| row.summary).collect(),
+            },
+        })
+    }
+
+    /// Abandons a pending link, zeroing the shared secret's three subkeys.
+    ///
+    /// Blocking, and safe to call with nothing pending: a user who backs out of
+    /// the screen is not an error.
+    pub fn cancel(&self) {
+        *self.pending.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    }
+
+    /// Whether a scanned session is still pending. Blocking.
+    pub fn is_pending(&self) -> bool {
+        self.pending
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .is_some()
+    }
+}
+
+impl DeviceLink {
+    /// [`Self::poll_once`] with §3.10's rows whole, their item count and creation time included,
+    /// for the desktop's vault picker: `None` until the approval. Rust-only, so the FFI record
+    /// stays as iOS reads it.
+    pub async fn poll_transfer(&self) -> Result<Option<Vec<TransferredVault>>, LinkingError> {
         let (session_id, subkeys) = {
             let mut guard = self.pending.lock().unwrap_or_else(|e| e.into_inner());
             let pending = guard.as_mut().ok_or(LinkingError::NotScanned)?;
@@ -370,34 +415,31 @@ impl DeviceLink {
         };
 
         let CompleteOutcome::Approved(link) = outcome else {
-            return Ok(LinkingPoll::AwaitingApproval);
+            return Ok(None);
         };
 
         // Everything below fails the link rather than half-completing it, so
         // the session is cleared on the way out either way.
-        let result = self.adopt(&session_id, &link, &subkeys);
+        let result = self.adopt(&session_id, &link, &subkeys).map(Some);
         *self.pending.lock().unwrap_or_else(|e| e.into_inner()) = None;
         result
     }
 
-    /// Abandons a pending link, zeroing the shared secret's three subkeys.
-    ///
-    /// Blocking, and safe to call with nothing pending: a user who backs out of
-    /// the screen is not an error.
-    pub fn cancel(&self) {
-        *self.pending.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    /// Opens §3.10's provider-auth block on the next approval. Rust-only: the desktop shell uses
+    /// the Google tokens, and no token crosses the FFI.
+    pub fn accept_provider_auth(&self) {
+        self.accepts_provider_auth.store(true, Ordering::Relaxed);
     }
 
-    /// Whether a scanned session is still pending. Blocking.
-    pub fn is_pending(&self) -> bool {
-        self.pending
+    /// The provider-auth block the last approval carried: its plaintext, or why it was dropped.
+    /// `None` when there was none or the shell never accepted it. Rust-only.
+    pub fn take_provider_auth(&self) -> Option<ProviderAuthOutcome> {
+        self.provider_auth
             .lock()
             .unwrap_or_else(|e| e.into_inner())
-            .is_some()
+            .take()
     }
-}
 
-impl DeviceLink {
     /// Which client and credential name this device's account on `scan`.
     fn scan_auth(&self) -> Result<(Arc<HttpClient>, Auth), LinkingError> {
         let Some(session) = &self.session else {
@@ -428,7 +470,7 @@ impl DeviceLink {
         session_id: &str,
         link: &routes::ApprovedLink,
         subkeys: &LinkingSubkeys,
-    ) -> Result<LinkingPoll, LinkingError> {
+    ) -> Result<Vec<TransferredVault>, LinkingError> {
         let master_key = linking::receive_master_key(
             session_id,
             &link.master_key,
@@ -436,20 +478,27 @@ impl DeviceLink {
             subkeys,
         )?;
 
-        // §3.10: vault transfer is **hard-fail**; provider auth is soft and is
-        // ignored entirely, which that section explicitly permits — the refresh
-        // tokens transited the server as ciphertext either way, so the only
-        // effect is that Google Calendar is not pre-connected.
+        // §3.10: vault transfer is **hard-fail**; provider auth is soft. A shell
+        // that cannot use the tokens (iOS) never opens the block, which that
+        // section permits — the refresh tokens transited the server as
+        // ciphertext either way, so the only effect is that Google Calendar is
+        // not pre-connected. A block that fails to open never fails the link.
         let vaults = match &link.vault_transfer {
             Some(block) => linking::open_vault_transfer(session_id, block, subkeys)?,
             None => Vec::new(),
         };
+        if self.accepts_provider_auth.load(Ordering::Relaxed)
+            && let Some(block) = &link.provider_auth
+        {
+            *self.provider_auth.lock().unwrap_or_else(|e| e.into_inner()) =
+                Some(open_provider_auth(session_id, block, subkeys));
+        }
 
         // The last step, and the only one that leaves a trace: a key stored
         // before the transfer was checked would survive a link that failed.
         self.store
             .set(SecureStoreKey::MasterKey, master_key.to_vec())?;
-        Ok(LinkingPoll::Linked { vaults })
+        Ok(vaults)
     }
 }
 

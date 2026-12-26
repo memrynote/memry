@@ -6,6 +6,8 @@ import { FolderField } from '@/components/onboarding/folder-field'
 import { useAccountVaults, useOpenAccountVault } from '@/components/onboarding/use-account-vaults'
 import { useAuth } from '@/contexts/auth-context'
 import { Loader2 } from '@/lib/icons'
+import { vaultService } from '@/services/vault-service'
+import { sharedNameVaultIds } from '@/lib/vault-short-ids'
 import { applyReturningUser } from '../apply-onboarding'
 import { ContinueButton, OptionCard, OptionList, StepHeading, useDeviceLabel } from '../wizard-ui'
 import type { StepProps } from './basic-steps'
@@ -18,7 +20,23 @@ export function VaultStep({ dispatch }: StepProps): React.JSX.Element {
   const device = useDeviceLabel()
   const email = useAuth().state.email ?? ''
   const { load, reload } = useAccountVaults()
-  const { opening, openError, open } = useOpenAccountVault(applyReturningUser)
+  const [pending, setPending] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
+  const finish = async (path: string): Promise<void> => {
+    setSaving(true)
+    try {
+      if (pending) {
+        const current = await vaultService.getStatus()
+        if (!current.isOpen || current.path !== path) return
+      }
+      await applyReturningUser(path)
+    } catch {
+      setPending(path)
+    } finally {
+      setSaving(false)
+    }
+  }
+  const { opening, openError, open } = useOpenAccountVault(finish)
   const [selected, setSelected] = useState<string | null>(null)
   const [parent, setParent] = useState<string | null>(null)
   const [pickError, setPickError] = useState<string | null>(null)
@@ -26,6 +44,7 @@ export function VaultStep({ dispatch }: StepProps): React.JSX.Element {
 
   const vaults = load.kind === 'ready' ? load.vaults : []
   const defaultParent = load.kind === 'ready' ? load.defaultParent : null
+  const sharedIds = sharedNameVaultIds(vaults)
   const selectedVault: AccountVaultInfo | undefined =
     vaults.find((vault) => vault.vaultUuid === selected) ?? vaults[0]
 
@@ -37,6 +56,22 @@ export function VaultStep({ dispatch }: StepProps): React.JSX.Element {
   }, [load, open])
 
   const heading = <StepHeading title={t(`${K}.title`)} body={t(`${K}.body`, { email, device })} />
+
+  if (pending) {
+    return (
+      <>
+        {heading}
+        <p role="alert" className="pt-6 text-xs text-destructive">
+          {t('inbox:sticky.saveFailed')}
+        </p>
+        <ContinueButton
+          label={t('button.retry')}
+          loading={saving}
+          onClick={() => void finish(pending)}
+        />
+      </>
+    )
+  }
 
   if (load.kind === 'loading' || (vaults.length === 1 && !openError)) {
     return (
@@ -73,11 +108,15 @@ export function VaultStep({ dispatch }: StepProps): React.JSX.Element {
         <p className="max-w-[440px] pt-6 text-center text-[13px] leading-[19px] text-text-secondary">
           {t(`${K}.noVaults`, { device })}
         </p>
-        <div className="pt-6">
+        {/* A list read before the account answered is empty too; offer a fresh read (#7420). */}
+        <div className="flex flex-col items-center gap-3 pt-6">
           <ContinueButton
             label={t(`${K}.startNew`)}
             onClick={() => dispatch({ type: 'switch-to-new' })}
           />
+          <Button variant="outline" size="sm" onClick={reload}>
+            {t(`${K}.retry`)}
+          </Button>
         </div>
       </>
     )
@@ -101,6 +140,11 @@ export function VaultStep({ dispatch }: StepProps): React.JSX.Element {
             onSelect={() => setSelected(vault.vaultUuid)}
             title={vault.name ?? vault.vaultUuid.slice(0, 8)}
             description={t(`${K}.items`, { count: vault.itemCount })}
+            trailing={
+              sharedIds.has(vault.vaultUuid) && (
+                <span className="font-mono">{sharedIds.get(vault.vaultUuid)}</span>
+              )
+            }
           />
         ))}
       </OptionList>

@@ -1,0 +1,146 @@
+{
+  "name": "readwise",
+  "registry": {
+    "vaults": [
+      {
+        "path": "{vault}",
+        "name": "Vault",
+        "noteCount": 0,
+        "taskCount": 0,
+        "lastOpened": "2026-01-02T03:04:05.678Z",
+        "isDefault": true
+      }
+    ]
+  },
+  "files": {
+    "appdata/device-id.pub": "11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=\n"
+  },
+  "steps": [
+    {
+      "argv": ["readwise"]
+    },
+    {
+      "argv": ["--json", "readwise", "frob"]
+    },
+    {
+      "argv": ["--json", "readwise", "status"]
+    },
+    {
+      "argv": ["readwise", "status"]
+    },
+    {
+      "argv": ["--json", "readwise", "list-deleted"]
+    },
+    {
+      "argv": ["readwise", "list-deleted"]
+    },
+    {
+      "argv": ["readwise", "set-options"]
+    },
+    {
+      "argv": ["readwise", "set-options", "--category", "bogus=on"]
+    },
+    {
+      "argv": ["readwise", "set-options", "--category", "=on"]
+    },
+    {
+      "argv": ["readwise", "set-options", "--category", "books"]
+    },
+    {
+      "argv": ["readwise", "set-options", "--category", "books=maybe", "--journal", "no"]
+    },
+    {
+      "argv": ["readwise", "set-options", "--category", "books=on", "--reader-documents", "maybe"]
+    },
+    {
+      "argv": ["readwise", "set-options", "--reader-full-text", "1"]
+    },
+    {
+      "argv": ["readwise", "set-options", "--journal", "maybe"]
+    },
+    {
+      "argv": ["readwise", "set-options", "--folder-layout", "grid"]
+    },
+    {
+      "argv": ["readwise", "set-options", "--cadence", "weekly"]
+    },
+    {
+      "argv": ["readwise", "set-options", "--root-folder", "/../x"]
+    },
+    {
+      "argv": ["readwise", "set-options", "--root-folder", "  //  "]
+    },
+    {
+      "argv": [
+        "readwise",
+        "set-options",
+        "--cadence",
+        "weekly",
+        "--folder-layout",
+        "grid",
+        "--root-folder",
+        "a//b"
+      ]
+    },
+    {
+      "argv": ["--json", "readwise", "status"]
+    },
+    {
+      "argv": [
+        "--json",
+        "readwise",
+        "set-options",
+        "--root-folder",
+        "  /Reading/Notes/ ",
+        "--cadence",
+        "daily",
+        "--folder-layout",
+        "flat",
+        "--category",
+        "tweets=off",
+        "--category",
+        "supplementals=on=x",
+        "--category",
+        "tweets=no",
+        "--reader-documents",
+        "on",
+        "--reader-full-text",
+        "yes",
+        "--journal",
+        "true"
+      ]
+    },
+    {
+      "argv": ["--json", "readwise", "status"]
+    },
+    {
+      "argv": [
+        "readwise",
+        "set-options",
+        "--category",
+        "tweets=on",
+        "--reader-documents",
+        "--cadence",
+        "manual"
+      ]
+    },
+    {
+      "argv": ["readwise", "set-options", "--journal", "off", "--reader-full-text", "false"]
+    },
+    {
+      "argv": ["readwise", "sync-now"]
+    },
+    {
+      "argv": ["readwise", "restore-book", "12"]
+    },
+    {
+      "argv": ["readwise", "reimport-book"]
+    },
+    {
+      "argv": ["readwise", "refresh-book"]
+    },
+    {
+      "argv": ["--json", "readwise", "take-over"]
+    }
+  ]
+}

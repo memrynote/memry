@@ -55,6 +55,54 @@ import { isF2RenameEvent } from '@/lib/inline-rename-focus'
 
 const CANVAS_ICON_SPACER = <div className="h-4 w-4" />
 
+interface CanvasRowIconProps {
+  canvas: CanvasSummary
+  unreadable: boolean
+  ariaLabel: string
+  pickerOpen: boolean
+  onPickerOpenChange: (open: boolean) => void
+  onSetIcon: (canvas: CanvasSummary, icon: string | null) => void
+  onSetIconColor?: (canvas: CanvasSummary, iconColor: string | null) => void
+}
+
+function CanvasRowIcon({
+  canvas,
+  unreadable,
+  ariaLabel,
+  pickerOpen,
+  onPickerOpenChange,
+  onSetIcon,
+  onSetIconColor
+}: CanvasRowIconProps): React.JSX.Element {
+  if (unreadable) {
+    return (
+      <span className="flex h-5 w-5 shrink-0 items-center justify-center">
+        <AlertTriangle className="h-4 w-4 text-destructive" aria-hidden="true" />
+      </span>
+    )
+  }
+  return (
+    <IconPickerButton
+      leading={CANVAS_ICON_SPACER}
+      hasIcon={!!canvas.icon}
+      onIconChange={(icon) => onSetIcon(canvas, icon)}
+      allowColor={Boolean(onSetIconColor)}
+      currentIcon={canvas.icon}
+      iconColor={canvas.iconColor}
+      onColorChange={onSetIconColor ? (color) => onSetIconColor(canvas, color) : undefined}
+      ariaLabel={ariaLabel}
+      pickerOpen={pickerOpen}
+      onPickerOpenChange={onPickerOpenChange}
+    >
+      {canvas.icon ? (
+        <NoteIconDisplay value={canvas.icon} badge iconColor={canvas.iconColor} />
+      ) : (
+        <PenTool className="h-4 w-4 text-sidebar-foreground" />
+      )}
+    </IconPickerButton>
+  )
+}
+
 export interface CanvasRowProps {
   canvas: CanvasSummary
   /** Identity the tree uses to put focus back on this row. */
@@ -299,36 +347,25 @@ export function CanvasRow({
           }}
           onDragEnd={onDragEnd}
         >
-          {unreadable ? (
-            <span className="flex h-5 w-5 shrink-0 items-center justify-center">
-              <AlertTriangle className="h-4 w-4 text-destructive" aria-hidden="true" />
-            </span>
-          ) : (
-            <IconPickerButton
-              leading={CANVAS_ICON_SPACER}
-              hasIcon={!!canvas.icon}
-              onIconChange={(icon) => onSetIcon(canvas, icon)}
-              allowColor={Boolean(onSetIconColor)}
-              currentIcon={canvas.icon}
-              iconColor={canvas.iconColor}
-              onColorChange={onSetIconColor ? (color) => onSetIconColor(canvas, color) : undefined}
-              ariaLabel={t('canvas.actions.setIcon')}
-              pickerOpen={menus.pickerOpen}
-              onPickerOpenChange={menus.setPickerOpen}
-            >
-              {canvas.icon ? (
-                <NoteIconDisplay value={canvas.icon} badge iconColor={canvas.iconColor} />
-              ) : (
-                <PenTool className="h-4 w-4 text-sidebar-foreground" />
-              )}
-            </IconPickerButton>
-          )}
+          <CanvasRowIcon
+            canvas={canvas}
+            unreadable={unreadable}
+            ariaLabel={t('canvas.actions.setIcon')}
+            pickerOpen={menus.pickerOpen}
+            onPickerOpenChange={menus.setPickerOpen}
+            onSetIcon={onSetIcon}
+            onSetIconColor={onSetIconColor}
+          />
 
           {/* The field REPLACES the label button rather than sitting inside it:
               an <input> nested in a <button> is invalid, and the button would
               swallow the clicks that place the caret. */}
           {edit ? (
-            <CanvasRowNameInput edit={edit} ariaLabel={t('canvas.renameLabel')} />
+            <CanvasRowNameInput
+              key={edit.session}
+              edit={edit}
+              ariaLabel={t('canvas.renameLabel')}
+            />
           ) : (
             <SidebarMenuButton isActive={isActive} className="flex-1">
               <span

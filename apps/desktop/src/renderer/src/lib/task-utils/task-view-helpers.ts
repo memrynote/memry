@@ -215,42 +215,6 @@ export const getTaskCounts = (
   return { total, dueToday, overdue, completed }
 }
 
-export const formatTaskSubtitle = (
-  counts: TaskCounts,
-  selectedId: string,
-  selectedType: 'view' | 'project'
-): string => {
-  if (selectedType === 'view') {
-    switch (selectedId) {
-      case 'all': {
-        const parts = [`${counts.total} tasks`]
-        if (counts.dueToday > 0) parts.push(`${counts.dueToday} due today`)
-        if (counts.overdue > 0) parts.push(`${counts.overdue} overdue`)
-        return parts.join(' · ')
-      }
-
-      case 'today': {
-        const parts = [`${counts.total + counts.overdue} tasks due`]
-        if (counts.overdue > 0) parts.push(`${counts.overdue} overdue`)
-        return parts.join(' · ')
-      }
-
-      case 'upcoming':
-        return `${counts.total} tasks in the next 7 days`
-
-      case 'completed':
-        return `${counts.completed} tasks completed`
-
-      default:
-        return `${counts.total} tasks`
-    }
-  }
-
-  const parts = [`${counts.total} tasks`]
-  if (counts.dueToday > 0) parts.push(`${counts.dueToday} due today`)
-  return parts.join(' · ')
-}
-
 // ============================================================================
 // TODAY & UPCOMING VIEW HELPERS
 // ============================================================================
@@ -272,50 +236,33 @@ export const getCompletedTasksInDueWindow = (
   now = new Date()
 ): Task[] => getCompletedTasksInDueWindowAt(tasks, window, now)
 
-export interface DayHeaderText {
-  primary: string
-  secondary: string
-}
-
-export const getDayHeaderText = (date: Date): DayHeaderText => {
-  const now = new Date()
-  const todayStart = startOfDay(now)
-  const tomorrowStart = addDays(todayStart, 1)
-
-  const secondary = date.toLocaleDateString('en-US', {
-    weekday: 'long',
-    month: 'short',
-    day: 'numeric'
-  })
-
-  if (isSameDay(date, todayStart)) {
-    return {
-      primary: 'TODAY',
-      secondary
-    }
-  }
-
-  if (isSameDay(date, tomorrowStart)) {
-    return {
-      primary: 'TOMORROW',
-      secondary
-    }
-  }
-
-  const dayName = date.toLocaleDateString('en-US', { weekday: 'long' }).toUpperCase()
-  const shortDate = date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
-
-  return {
-    primary: dayName,
-    secondary: shortDate
-  }
-}
-
 // ============================================================================
 // COMPLETED VIEW HELPERS
 // ============================================================================
 
 export const getCompletedTasks = (tasks: Task[]): Task[] => getCompletedTasksAt(tasks)
+
+/**
+ * The "All" tab's Done section: every completed top-level task, plus the
+ * unarchived subtasks under them at any depth. The section draws top-level
+ * rows only; the subtasks are there so a done parent's row resolves its branch
+ * (`getSubtasks`) instead of reading as a parent of "0 subtasks" with no
+ * progress. Electron's Done section drops them (`pages/tasks.tsx` doneTasks).
+ */
+export const getCompletedTasksWithBranches = (tasks: Task[]): Task[] => {
+  const byId = new Map(tasks.map((task) => [task.id, task]))
+  const done = getCompletedTasks(tasks)
+  const seen = new Set(done.map((task) => task.id))
+  for (let index = 0; index < done.length; index++) {
+    for (const id of done[index].subtaskIds) {
+      const subtask = byId.get(id)
+      if (!subtask || subtask.archivedAt || seen.has(id)) continue
+      seen.add(id)
+      done.push(subtask)
+    }
+  }
+  return done
+}
 
 export const getCompletedTodayTasks = (tasks: Task[], now = new Date()): Task[] =>
   getCompletedTodayTasksAt(tasks, now)

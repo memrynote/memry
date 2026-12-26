@@ -11,10 +11,10 @@
 //! | the weekday template wins over the default             | D9, D4                   |
 
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
 
 use memry_core::api::errors::StorageError;
 use memry_core::crdt::blocks::extract_blocks;
+use memry_core::crdt::canonical::canonical_fragment;
 use memry_core::crdt::epoch::HeldBody;
 use memry_core::crdt::markdown_seed::seed_document;
 use memry_core::crdt::registry::{Document, UpdateSink};
@@ -34,15 +34,12 @@ const DEVICE: &str = "device-a";
 /// A Monday.
 const DAY: &str = "2099-06-15";
 
-static SCRATCH: AtomicU64 = AtomicU64::new(0);
-
 fn open(label: &str) -> Db {
-    let unique = SCRATCH.fetch_add(1, Ordering::Relaxed);
-    let dir = std::env::temp_dir().join(format!(
-        "memry-journal-seed-{label}-{}-{unique}",
-        std::process::id()
-    ));
-    let _ = std::fs::remove_dir_all(&dir);
+    let dir = tempfile::Builder::new()
+        .prefix(&format!("memry-journal-seed-{label}-"))
+        .tempdir()
+        .expect("the scratch directory")
+        .keep();
     std::fs::create_dir_all(&dir).expect("the scratch directory");
     open_data(&dir.join("data.db")).expect("open data.db")
 }
@@ -78,7 +75,7 @@ fn daily_template(conn: &Connection) -> Result<(), StorageError> {
                 "name": "Daily",
                 "description": "Morning pages",
                 "icon": null,
-                "content": "# {{date}}\n\n## Morning\n- [ ] \n\n## Gratitude\n1. \n2. \n",
+                "content": "<!-- colors:{\"textColor\":\"orange\"} -->\n# {{date}}\n\n## Morning\n- [ ] \n\n## Gratitude\n1. \n2. \n",
                 "tags": ["journal", "daily"],
                 "properties": [
                     {"name": "mood", "type": "select", "value": "calm", "options": ["calm", "busy"]},
@@ -131,7 +128,7 @@ fn a_new_day_is_created_with_the_substituted_template_and_its_document() {
             }
         );
 
-        let markdown = "# Monday, June 15, 2099\n\n## Morning\n- [ ] \n\n## Gratitude\n1. \n2. \n";
+        let markdown = "<!-- colors:{\"textColor\":\"orange\"} -->\n# Monday, June 15, 2099\n\n## Morning\n- [ ] \n\n## Gratitude\n1. \n2. \n";
         let stored = payload_of(conn, "j2099-06-15");
         assert_eq!(stored["date"], json!(DAY));
         assert_eq!(stored["content"], json!(markdown));
@@ -167,11 +164,12 @@ fn a_new_day_is_created_with_the_substituted_template_and_its_document() {
         assert_eq!(count(conn, "SELECT count(*) FROM yjs_updates"), 2);
 
         let document = body(conn, "j2099-06-15");
-        let kinds: Vec<String> = extract_blocks(&document)
-            .expect("blocks")
-            .into_iter()
-            .map(|block| block.kind)
-            .collect();
+        let blocks = extract_blocks(&document).expect("blocks");
+        let kinds: Vec<&str> = blocks.iter().map(|block| block.kind.as_str()).collect();
+        assert!(
+            blocks[0].props.iter().any(|prop| prop.name == "textColor" && prop.value == "orange"),
+            "the persisted first heading lost its template colour: {blocks:?}"
+        );
         assert_eq!(
             kinds,
             [
@@ -183,6 +181,89 @@ fn a_new_day_is_created_with_the_substituted_template_and_its_document() {
                 "numberedListItem"
             ]
         );
+        Ok(())
+    })
+    .expect("the scenario");
+}
+
+#[test]
+fn a_later_literal_block_does_not_take_the_templates_heading_colour() {
+    let db = open("marker-and-literal");
+    db.call_blocking(|conn| {
+        sync_items::apply_remote(
+            conn,
+            &inbound(
+                "template",
+                "tpl-styled",
+                json!({
+                    "name": "Styled",
+                    "content": "<!-- colors:{\"textColor\":\"red\"} -->\n# Daily\n\n<b>later</b>"
+                }),
+            ),
+            NOW,
+        )?;
+        open_day_from_template(conn, DAY, "tpl-styled", &formatted(), DEVICE, NOW)?;
+        let blocks = extract_blocks(&body(conn, "j2099-06-15")).expect("blocks");
+        let [heading, literal] = blocks.as_slice() else {
+            panic!("expected a heading and a literal paragraph: {blocks:?}");
+        };
+        assert_eq!(heading.kind, "heading");
+        assert_eq!(heading.inline[0].text, "Daily");
+        assert!(
+            heading
+                .props
+                .iter()
+                .any(|prop| prop.name == "textColor" && prop.value == "red")
+        );
+        assert_eq!(literal.kind, "paragraph");
+        assert_eq!(literal.inline[0].text, "<b>later</b>");
+        Ok(())
+    })
+    .expect("the scenario");
+}
+
+#[test]
+fn a_new_day_replays_template_table_sidecars_from_the_durable_body() {
+    let db = open("table-sidecars");
+    db.call_blocking(|conn| {
+        sync_items::apply_remote(
+            conn,
+            &inbound(
+                "template",
+                "tpl-table",
+                json!({
+                    "name": "Table",
+                    "content": concat!(
+                        "<!-- table-layout:{\"columnWidths\":[120.5,null]} -->\n",
+                        "<!-- table-colors:{\"0:0\":{\"textColor\":\"red\"},\"1:1\":{\"backgroundColor\":\"blue\"},\"9:0\":{\"colspan\":2}} -->\n",
+                        "<!-- table-align:{\"1:1\":\"right\"} -->\n",
+                        "| Name | Task |\n| --- | --- |\n| {{date}} | Plan |\n\n",
+                        "<!-- link-card:{\"size\":\"medium\",\"cover\":true} -->\n",
+                        "**[[Plan|{{day-of-week}}]]**"
+                    )
+                }),
+            ),
+            NOW,
+        )?;
+        open_day_from_template(conn, DAY, "tpl-table", &formatted(), DEVICE, NOW)?;
+        let canonical = canonical_fragment(&body(conn, "j2099-06-15")).expect("canonical");
+        assert!(canonical.lines().any(|line| line == r#"3 element wikiLink alias="Monday" backgroundColor="default" bold=true code=false cover=true italic=false preview=false size="medium" strike=false target="Plan" textColor="default" underline=false"#), "{canonical}");
+        let cells: Vec<_> = canonical
+            .lines()
+            .filter(|line| line.starts_with("4 element tableHeader ") || line.starts_with("4 element tableCell "))
+            .collect();
+        assert_eq!(
+            cells,
+            [
+                "4 element tableHeader backgroundColor=\"default\" colspan=1 colwidth=[120.5] rowspan=1 textAlignment=\"left\" textColor=\"red\"",
+                "4 element tableHeader backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"",
+                "4 element tableCell backgroundColor=\"default\" colspan=1 colwidth=[120.5] rowspan=1 textAlignment=\"left\" textColor=\"default\"",
+                "4 element tableCell backgroundColor=\"blue\" colspan=1 rowspan=1 textAlignment=\"right\" textColor=\"default\"",
+            ],
+            "{canonical}"
+        );
+        assert!(canonical.contains(r#"6 text "Monday, June 15, 2099""#), "{canonical}");
+        assert!(!canonical.contains("<!-- table-"), "{canonical}");
         Ok(())
     })
     .expect("the scenario");
@@ -285,11 +366,9 @@ fn a_deleted_day_revives_under_its_id_and_merges_the_template() {
             }
         );
         let stored = payload_of(conn, "legacy-day");
-        assert!(
-            stored["content"]
-                .as_str()
-                .is_some_and(|c| c.starts_with("# Monday"))
-        );
+        assert!(stored["content"].as_str().is_some_and(|c| {
+            c.starts_with("<!-- colors:{\"textColor\":\"orange\"} -->\n# Monday")
+        }));
         assert_eq!(stored["tags"], json!(["old", "journal", "daily"]));
         assert_eq!(
             stored["properties"],

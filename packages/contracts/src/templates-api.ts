@@ -70,7 +70,7 @@ export interface TemplateListItem {
 export interface FolderConfig {
   /** Emoji or icon identifier (raw emoji or prefixed "icon:StarIcon") */
   icon?: string | null
-  /** Background/tint color id for the icon badge */
+  /** Icon badge background color id (null or 'default' for default neutral badge) */
   iconColor?: string | null
   /** Default template ID for new notes in this folder */
   template?: string

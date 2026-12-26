@@ -96,9 +96,9 @@
       "languageRegion": "語言與地區",
       "privacy": "隱私",
       "startupWindows": "啟動與視窗",
-      "notifications": "Notifications",
       "newNotes": "新筆記",
-      "sticky": "便利貼"
+      "sticky": "便利貼",
+      "notifications": "Notifications"
     },
     "startup": {
       "launchAtLogin": {
@@ -199,6 +199,30 @@
         "error": "無法更新最小化至系統匣的設定"
       }
     },
+    "notifications": {
+      "enabled": {
+        "label": "Desktop notifications",
+        "description": "Show system banners when reminders and calendar alerts are due."
+      },
+      "repeat": {
+        "label": "Repeat notifications",
+        "description": "Re-notify until you dismiss, snooze, or handle the item.",
+        "options": {
+          "off": "Off",
+          "minutes": "Every {minutes} minutes",
+          "hour": "Every hour"
+        }
+      },
+      "test": {
+        "label": "Test notification",
+        "description": "Send a sample reminder banner to check system permissions.",
+        "button": "Send test",
+        "sent": "Test notification sent",
+        "sentHint": "If you didn't see it, check your system notification settings.",
+        "unsupported": "Desktop notifications are not supported on this system."
+      },
+      "error": "Failed to update notification settings"
+    },
     "fileCreation": {
       "createInSelectedFolder": {
         "label": "在選定的資料夾中建立"
@@ -253,34 +277,6 @@
         "left": "左側邊緣",
         "right": "右側邊緣"
       }
-    },
-    "notifications": {
-      "enabled": {
-        "label": "Reminder notifications",
-        "description": "Show desktop notifications when reminders and calendar alerts are due."
-      },
-      "repeat": {
-        "label": "Repeat missed reminders",
-        "description": "Keep notifying until you dismiss or snooze the reminder.",
-        "options": {
-          "5": "Every 5 minutes",
-          "10": "Every 10 minutes",
-          "15": "Every 15 minutes",
-          "30": "Every 30 minutes",
-          "60": "Every 1 hour",
-          "off": "Off"
-        }
-      },
-      "test": {
-        "label": "Test notification",
-        "description": "Send a test notification to verify system delivery.",
-        "button": "Send test",
-        "sent": "Test notification sent.",
-        "sentHint": "If nothing appears, allow notifications for MemryNote in your system settings.",
-        "unsupported": "This device can't show desktop notifications."
-      },
-      "error": "Failed to update notification settings",
-      "loadError": "Failed to load notification settings"
     }
   },
   "appearance": {
@@ -728,28 +724,15 @@
       "description": "在行事曆上，將每則筆記以全天項目顯示於其建立當天",
       "error": "無法更新「在行事曆上顯示筆記」設定"
     },
-    "notifications": {
-      "group": "Notifications",
-      "defaultReminder": {
-        "label": "Default event reminder",
-        "description": "Applied automatically to new calendar events.",
-        "error": "Failed to update default event reminder",
-        "options": {
-          "0": "At time of event",
-          "5": "5 minutes before",
-          "10": "10 minutes before",
-          "15": "15 minutes before",
-          "30": "30 minutes before",
-          "60": "1 hour before",
-          "1440": "1 day before",
-          "none": "None"
-        }
-      },
-      "notifyExternalEvents": {
-        "label": "External calendar reminders",
-        "description": "Notify for events synced from Google Calendar, CalDAV, and Apple Calendar.",
-        "error": "Failed to update external calendar reminders"
-      }
+    "defaultEventReminder": {
+      "label": "Default event reminder",
+      "description": "Pre-filled alert for new calendar events.",
+      "error": "Failed to update default event reminder"
+    },
+    "notifyExternalEvents": {
+      "label": "External calendar alerts",
+      "description": "Show Memry notifications for events synced from external calendars.",
+      "error": "Failed to update external calendar alerts"
     },
     "options": {
       "openJournal": "開啟日誌",
@@ -978,6 +961,7 @@
     "v2": {
       "groups": {
         "layout": "版面配置",
+        "notifications": "Notifications",
         "connected": "已連結的行事曆"
       },
       "addCalendar": "新增行事曆",
@@ -1019,6 +1003,8 @@
         "offline": "離線",
         "connecting": "連線中…",
         "localOnly": "僅限本機",
+        "setupRequired": "Setup required",
+        "unlockRequired": "Unlock required",
         "pushed": "{count, plural, other {已推送 # 項}}",
         "pulled": "{count, plural, other {已拉取 # 項}}",
         "pushedPulled": "{parts}",
@@ -1279,15 +1265,59 @@
       "vaultPickerConfirm": "拉取所選項目"
     }
   },
+  "encryptionSetup": {
+    "intro": {
+      "titleWithPlan": "Your {plan} is active",
+      "titleDefault": "Set up your recovery key",
+      "description": "Create a 24-word recovery key to encrypt your notes end-to-end. Memry never sees your key and cannot reset it.",
+      "detail": "Keep it somewhere safe. You'll use it to unlock your vault on a new device if you ever lose access to this one.",
+      "create": "Create recovery key",
+      "creating": "Preparing recovery key…",
+      "notNow": "Not now",
+      "beginFailed": "Couldn't prepare your recovery key. Try again."
+    },
+    "confirm": {
+      "saving": "Finishing setup…",
+      "failed": "Couldn't finish recovery key setup. Your words haven't changed — try again.",
+      "retry": "Try again"
+    },
+    "done": {
+      "title": "Encrypted sync is ready",
+      "description": "Your notes now sync end-to-end encrypted across your devices.",
+      "done": "Done",
+      "linkAnotherDevice": "Link another device (QR)"
+    },
+    "unlock": {
+      "title": "Unlock encrypted sync",
+      "description": "This account already has a recovery key. Unlock sync on this device by linking another device or entering your 24-word recovery phrase.",
+      "conflictNotice": "Another device already created the recovery key for this account. Unlock this device with your existing key or link via QR.",
+      "notNow": "Not now",
+      "qrOption": "Link via QR code",
+      "qrOptionDescription": "Transfer keys from a device that is already unlocked",
+      "recoveryOption": "Enter recovery phrase",
+      "recoveryOptionDescription": "Enter your 24-word recovery phrase",
+      "failed": "Couldn't unlock encrypted sync. Check your recovery phrase and try again."
+    },
+    "card": {
+      "setupTitle": "Finish setting up encrypted sync",
+      "setupDescription": "Your plan is active, but sync is paused until you create your 24-word recovery key.",
+      "setupAction": "Set up recovery key",
+      "unlockTitle": "Unlock encrypted sync on this device",
+      "unlockDescription": "This account already has a recovery key. Link another device or enter your 24-word phrase to start syncing here.",
+      "unlockAction": "Unlock sync"
+    },
+    "popover": {
+      "setupDescription": "Your plan is active. Create your 24-word recovery key to start end-to-end encrypted sync.",
+      "setupAction": "Set up recovery key",
+      "unlockDescription": "This account already has a recovery key. Unlock this device to start syncing.",
+      "unlockAction": "Unlock sync"
+    }
+  },
   "devices": {
     "loading": "正在載入裝置…",
     "loadingAria": "正在載入裝置",
     "none": "尚未連結任何裝置",
     "linkNew": "連結新裝置",
-    "linkNeedsPlan": {
-      "title": "連結裝置需要同步方案",
-      "description": "已連結的裝置只有在開啟同步時才能看到你的筆記。沒有方案時，請在該裝置上以復原片語登入，它會保留自己的儲存庫。"
-    },
     "thisDevice": "此裝置",
     "lastSeen": "上次上線：{time} 前",
     "notSyncedYet": "{time}前登入，尚未同步",
@@ -1370,11 +1400,8 @@
       "failed": "上次執行失敗 ·",
       "retry": "重試",
       "retryError": "無法重試摘要",
-      "agentLabel": "撰寫摘要的代理程式",
-      "agentAuto": "自動",
-      "agentError": "無法變更摘要代理程式",
       "noAgent": "找不到代理程式 ·",
-      "openAgents": "開啟代理程式"
+      "openProviders": "Open Providers"
     },
     "imageSearch": {
       "label": "依內容搜尋圖片",
@@ -1383,6 +1410,8 @@
       "disabled": "已停用圖片搜尋"
     },
     "unknownError": "未知錯誤",
+    "showApiKey": "Show API key",
+    "hideApiKey": "Hide API key",
     "voice": {
       "providerDescription": "語音備忘錄的語音轉文字供應商",
       "memoNameModeDescription": "轉錄後語音備忘錄的命名方式",
@@ -1406,6 +1435,7 @@
         "notDownloaded": "未下載"
       },
       "cacheHint": "未隨附於應用程式 · 從設定下載 · 快取在這部裝置上",
+      "redownloadNotice": "此版本使用新的語音引擎，因此需要重新下載 Whisper Small（約 490 MB）。",
       "preparing": "正在準備 Whisper Small…",
       "download": "下載 Whisper Small",
       "apiKey": "OpenAI API 金鑰",
@@ -1453,7 +1483,7 @@
       "modelDescription": "用於重寫和摘要的語言模型",
       "selectModel": "選擇模型",
       "apiKey": "API 金鑰",
-      "apiKeyDescription": "儲存在本機，只會傳送給供應商",
+      "apiKeyKeychainDescription": "儲存在作業系統的鑰匙圈中，只會傳送給供應商",
       "apiKeyPlaceholder": "輸入 {provider} API 金鑰",
       "ollamaUrl": "Ollama URL",
       "ollamaUrlDescription": "本機伺服器位址",
@@ -1463,17 +1493,20 @@
       "customApiKeyPlaceholder": "API 金鑰（選填）",
       "customModelPlaceholder": "模型 ID",
       "connection": "連線",
-      "activePort": "在連接埠 {port} 上執行中",
       "notConnected": "未連線",
       "test": "測試",
       "connected": "已連線！伺服器在連接埠 {port} 上執行",
+      "connectedProvider": "已連線至 {provider}",
       "connectFailed": "連線失敗",
       "testFailed": "連線測試失敗",
-      "updateFailed": "無法更新設定"
+      "updateFailed": "無法更新設定",
+      "useLocalModel": "Use local model",
+      "useLocalModelApplied": "Inline editing now uses your local model server",
+      "useLocalModelApiKeyHint": "Local endpoint copied — add its API key here if the server requires one"
     },
     "tabs": {
-      "models": "模型",
-      "agents": "代理程式",
+      "providers": "Providers",
+      "onDevice": "On-device",
       "connect": "連結"
     },
     "v2": {
@@ -2072,8 +2105,10 @@
     "dialogs": {
       "deleteTitle": "刪除標籤",
       "deleteDescription": "要從 {count, plural, other {# 個項目}}中移除「{name}」嗎？此動作無法復原。",
+      "deleteTasks": "帶有 #{tag} 的任務也會失去此標籤。",
       "mergeTitle": "合併標籤",
-      "mergeDescription": "所有標有「{source}」的項目都會改為目標標籤。來源標籤將會被刪除。",
+      "mergeRetags": "標有「{source}」的筆記、日記和任務都會改為目標標籤。",
+      "mergeBodyTagsStay": "筆記內文中寫的 #{source} 會保留，因此這些筆記仍帶有它。",
       "targetPlaceholder": "選擇目標標籤…",
       "colorTitle": "變更「{name}」的顏色"
     },
@@ -2083,6 +2118,15 @@
       "renaming": "正在重新命名 #{oldName}：{done} / {total} 則筆記",
       "renamedBodySkipped": "「{newName}」無法作為行內標籤輸入，因此筆記文字中的 #{oldName} 維持原樣",
       "renamedSomeFailed": "無法更新 {count, plural, other {# 則筆記}}。請開啟{count, plural, other {這些筆記}}並重新加入標籤",
+      "mergedSomeKept": "無法更新 {count, plural, other {# 則筆記}}。再次合併 #{tag} 即可完成。",
+      "deletedSomeKept": "無法更新 {count, plural, other {# 則筆記}}。再次刪除 #{tag} 即可完成。",
+      "mergedSomeStuck": "無法更新 {count, plural, other {# 則筆記}}。請修正下方的筆記，然後再次合併 #{tag}。",
+      "deletedSomeStuck": "無法更新 {count, plural, other {# 則筆記}}。請修正下方的筆記，然後再次刪除 #{tag}。",
+      "renameUnfinished": "將 #{oldName} 重新命名為 #{newName} 的作業有 {count, plural, other {# 則筆記}}未完成。再次將 #{oldName} 重新命名為 #{newName} 即可完成。",
+      "renameUnfinishedMore": "{names} 等{count, plural, other {另外 # 則}}",
+      "stopRename": "停止這次重新命名",
+      "renameStopped": "已停止將 #{oldName} 重新命名為 #{newName}。無法更新的筆記保留 #{oldName}。",
+      "stopRenameFailed": "無法停止重新命名",
       "deleteFailed": "無法刪除標籤",
       "deleted": "已從 {count, plural, other {# 個項目}}中刪除「{name}」",
       "mergeFailed": "無法合併標籤",
@@ -2281,6 +2325,10 @@
         "prevVault": {
           "label": "上一個儲存庫",
           "description": "移至側邊欄中的上一個儲存庫"
+        },
+        "todayJournal": {
+          "label": "今日日誌",
+          "description": "在今天的條目開啟日誌"
         }
       },
       "tabs": {
@@ -2474,8 +2522,11 @@
         "vault-binding": "這部裝置的金鑰已還原，但此儲存庫尚未設定與你的帳號同步。請從同步選單選擇同步方式。",
         "vault-foreign": "這部裝置的金鑰已還原，但此儲存庫屬於另一個帳號，因此僅保留在這部裝置上。",
         "entitlement": "這部裝置的金鑰已還原，但同步需要有效的同步方案。",
-        "unavailable": "這部裝置的金鑰已還原，但同步無法啟動。系統會自動重試；若仍未恢復，請重新啟動 Memry。"
-      }
+        "encryption-setup-required": "This device's keys are restored, but encrypted sync needs a recovery key before it can start.",
+        "unavailable": "這部裝置的金鑰已還原，但同步無法啟動。系統會自動重試；若仍未恢復，請重新啟動 Memry。",
+        "unavailable-restart": "這部裝置的金鑰已還原，但同步無法啟動。請重新啟動 Memry；若同步仍未啟動，請登出後再重新登入。"
+      },
+      "statusLabel": "同步狀態：{status}"
     },
     "pagesSettingsAiInlineSection": {
       "httpLocalhost11434V1": "http://localhost:11434/v1"
@@ -2486,7 +2537,6 @@
       "failedToUpdateTagColor": "無法更新標籤顏色",
       "failedToSendVerificationCode": "無法傳送驗證碼",
       "invalidVerificationCode": "驗證碼無效",
-      "accountSetupFailed": "帳號設定失敗",
       "failedToResendCode": "無法重新傳送驗證碼",
       "failedToSetUpDevice": "無法設定裝置",
       "failedToConfirmRecoveryPhrase": "無法確認復原片語",
@@ -2557,6 +2607,12 @@
     "header": {
       "title": "代理程式權限",
       "subtitle": "為代理程式對話選擇預設存取權、確認方式與本機供應商。"
+    },
+    "defaultAgent": {
+      "label": "Default agent",
+      "description": "Used for new Agent chats and summarizing long notes.",
+      "auto": "Auto",
+      "saveError": "Failed to update the default agent"
     },
     "cliAgents": {
       "claude": {
@@ -2658,7 +2714,8 @@
         "group": "權限",
         "hint": "套用至所有代理程式對話",
         "access": "存取權",
-        "changes": "變更"
+        "changes": "變更",
+        "saveFailed": "變更未儲存。顯示的設定為目前生效的設定。"
       },
       "runtimes": {
         "group": "代理程式執行環境",
@@ -2669,7 +2726,8 @@
         "hint": "這部電腦上的 OpenAI 相容伺服器",
         "notChecked": "尚未檢查",
         "optional": "選填",
-        "fetchModels": "取得模型"
+        "fetchModels": "取得模型",
+        "saveFailed": "Could not save local model settings"
       },
       "alwaysAllowed": {
         "group": "一律允許的工具"

@@ -24,21 +24,26 @@ interface PaneProps {
   note: Note
   dialog: DialogState<NoteDialog>
   isLocked?: boolean
+  fieldsReadOnly?: boolean
   isDeleted?: boolean
   isBookmarked?: boolean
+  setLocalOnly?: (value: boolean) => Promise<void>
 }
 
 function NotePane({
   note,
   dialog,
   isLocked = false,
+  fieldsReadOnly = isLocked,
   isDeleted = false,
-  isBookmarked = false
+  isBookmarked = false,
+  setLocalOnly = vi.fn().mockResolvedValue(undefined)
 }: PaneProps): null {
   useNoteCommands({
     note,
     isDeleted,
     isLocked,
+    fieldsReadOnly,
     hasOwnLock: false,
     isFullWidth: false,
     isLocalGraphOpen: false,
@@ -50,7 +55,7 @@ function NotePane({
     isBookmarked,
     toggleBookmark: vi.fn().mockResolvedValue(true),
     mindMap: { isAvailable: false, isOpen: false, toggle: vi.fn() },
-    setLocalOnly: vi.fn().mockResolvedValue(undefined),
+    setLocalOnly,
     setFullWidth: vi.fn().mockResolvedValue(undefined)
   })
   return null
@@ -133,6 +138,45 @@ describe('note commands', () => {
       </>
     )
     expect(available.find((c) => c.id === 'note.toggleBookmark')?.label).toBe('Remove bookmark')
+  })
+
+  it('turns local-only off for a local-only note, whatever its frontmatter holds', async () => {
+    const setLocalOnly = vi.fn().mockResolvedValue(undefined)
+    const pane = (note: Note): ReactNode => (
+      <>
+        <Probe />
+        {inTab('t', <NotePane note={note} dialog={dialogSpy()} setLocalOnly={setLocalOnly} />)}
+      </>
+    )
+    const label = (): string | undefined =>
+      available.find((c) => c.id === 'note.toggleLocalOnly')?.label
+    const { rerender } = render(pane(noteOf('a', { localOnly: true })))
+    activate('t')
+    expect(label()).toBe('Disable local only')
+    await runCommand('note.toggleLocalOnly', 'palette')
+    expect(setLocalOnly).toHaveBeenLastCalledWith(false)
+
+    // A `localOnly` key in the file is a user property (the frontmatter diet, #697).
+    rerender(pane(noteOf('a', { localOnly: false, frontmatter: { localOnly: true } })))
+    expect(label()).toBe('Set local only')
+    await runCommand('note.toggleLocalOnly', 'palette')
+    expect(setLocalOnly).toHaveBeenLastCalledWith(true)
+  })
+
+  // #4271: on a read-only database the title and names take no edit, so the commands that
+  // would focus them are not offered.
+  it('offers no rename or name on a note whose fields are read-only', () => {
+    render(
+      <>
+        <Probe />
+        {inTab('t', <NotePane note={noteOf('a')} dialog={dialogSpy()} fieldsReadOnly />)}
+      </>
+    )
+    activate('t')
+    const ids = available.map((c) => c.id)
+    expect(ids).toContain('note.moveToFolder')
+    expect(ids).not.toContain('note.rename')
+    expect(ids).not.toContain('note.addName')
   })
 
   it('leaves a locked note read-only but movable, and offers nothing on a deleted one', () => {

@@ -22,7 +22,7 @@ const PRIORITY_NUM_TO_KEY: Record<number, Priority> = {
 const COMPLETED_COLOR = '#7B9E87'
 
 export interface TaskRowHandlers {
-  onToggleComplete: (id: string, isCompleted: boolean) => void
+  /** A status pick: main completes or reopens when it crosses done. */
   onStatusChange: (id: string, statusId: string) => void
   onPriorityChange: (id: string, priority: Priority) => void
   onNavigate: (taskId: string, projectId: string) => void
@@ -38,7 +38,6 @@ function TaskRow({
   task,
   statuses,
   draggable,
-  onToggleComplete,
   onStatusChange,
   onPriorityChange,
   onNavigate
@@ -77,7 +76,6 @@ function TaskRow({
             statuses={statuses}
             isCompleted={isCompleted}
             onStatusChange={(sid) => onStatusChange(task.id, sid)}
-            onToggleComplete={() => onToggleComplete(task.id, isCompleted)}
           />
         </div>
         {/* oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- dnd-kit attributes/listeners spread above supply the role and keyboard handlers */}

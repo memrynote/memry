@@ -109,11 +109,13 @@ function DraftEditor({
 /**
  * Fired on pointerdown: Accept and Reject disable themselves while the
  * decision is in flight, and a button that disables between pointerdown and
- * click loses the click. `onClick` stays as the keyboard path.
+ * click loses the click. `onClick` runs only for keyboard activation
+ * (`detail === 0`): a mouse press already decided on pointerdown, and a
+ * decision that settles before its click would otherwise run a second time.
  */
 function pressHandlers(run: () => void): {
   onPointerDown: (event: React.PointerEvent) => void
-  onClick: () => void
+  onClick: (event: React.MouseEvent) => void
 } {
   return {
     onPointerDown: (event) => {
@@ -121,7 +123,9 @@ function pressHandlers(run: () => void): {
       event.preventDefault()
       run()
     },
-    onClick: run
+    onClick: (event) => {
+      if (event.detail === 0) run()
+    }
   }
 }
 
@@ -190,7 +194,7 @@ function AgentReviewBar({ review }: { review: AgentBodyReview }): React.JSX.Elem
         </Button>
         <Button
           size="sm"
-          disabled={review.submitting || (!loaded && !review.error)}
+          disabled={review.submitting || !loaded}
           {...pressHandlers(() => void review.accept())}
         >
           {edited ? t('agentChat.inPageReview.acceptEdits') : t('agentChat.inPageReview.accept')}

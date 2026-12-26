@@ -196,8 +196,7 @@
     "fileNotFound": "Dosya bulunamadı: {target}",
     "openLinkedItemFailed": "Bağlantılı öğe açılamadı",
     "errorPrefix": "Hata:",
-    "deleteFailed": "Günlük girdisi silinemedi",
-    "bookmarkFailed": "Yer imi güncellenemedi"
+    "deleteFailed": "Günlük girdisi silinemedi"
   },
   "export": {
     "noteTitle": "Günlük - {day} {month} {year}"

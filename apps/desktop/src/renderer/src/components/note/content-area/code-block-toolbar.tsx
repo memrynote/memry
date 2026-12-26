@@ -1,11 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FC } from 'react'
 import { createPortal } from 'react-dom'
 import { Check, ChevronDown, Copy } from 'lucide-react'
+import { toast } from 'sonner'
 import { useBlockNoteEditor, useEditorSelectionChange } from '@blocknote/react'
 import { memryCodeBlockOptions } from '@memry/editor-schema/code-block'
 import { useT } from '@memry/i18n/renderer'
 import { PORTAL_BLOCK_LANGUAGE } from '@memry/shared/portal-block'
 import { VIEW_BLOCK_LANGUAGE } from '@memry/shared/view-block'
+import { extractErrorMessage } from '@/lib/ipc-error'
+import { createLogger } from '@/lib/logger'
+
+const log = createLogger('CodeBlockToolbar')
 
 /**
  * One toolbar in a code block's block-start / inline-end corner: the language
@@ -153,12 +158,18 @@ export const CodeBlockToolbar: FC<CodeBlockToolbarProps> = ({ containerEl }) => 
     const code = placement?.block.querySelector('pre')?.textContent
     if (code === null || code === undefined) return
 
-    void navigator.clipboard.writeText(code).then(() => {
-      setCopied(true)
-      if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current)
-      copiedTimerRef.current = setTimeout(() => setCopied(false), COPIED_FEEDBACK_MS)
-    })
-  }, [placement])
+    navigator.clipboard
+      .writeText(code)
+      .then(() => {
+        setCopied(true)
+        if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current)
+        copiedTimerRef.current = setTimeout(() => setCopied(false), COPIED_FEEDBACK_MS)
+      })
+      .catch((err: unknown) => {
+        log.warn('Copying the code block to the clipboard failed', err)
+        toast.error(extractErrorMessage(err, t('writingTools.menu.clipboardFailed')))
+      })
+  }, [placement, t])
 
   const handleLanguageChange = useCallback(
     (language: string): void => {

@@ -234,44 +234,55 @@ struct CalendarAgendaRow: View {
     let actions: CalendarGridActions
 
     var body: some View {
-        let hue = CalendarItemStyle.hue(item)
-        Button { actions.open(item) } label: {
-            HStack(alignment: .top, spacing: Tokens.Space.medium) {
-                RoundedRectangle(cornerRadius: 2).fill(hue.rail.color).frame(width: 4)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(item.title)
-                        .font(Tokens.Typography.body.font)
-                        .foregroundStyle(Tokens.Text.primary.color)
-                        .multilineTextAlignment(.leading)
-                    Text(meta)
-                        .font(Tokens.Typography.caption.font)
-                        .foregroundStyle(Tokens.Text.secondary.color)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                if item.isCompletableTask {
-                    Button { actions.complete(item) } label: {
-                        Image(systemName: "circle.dashed")
-                            .font(Tokens.Typography.body.font)
-                            .foregroundStyle(Tokens.Text.tertiary.color)
-                            .frame(width: Tokens.Size.minimumHitArea, height: Tokens.Size.minimumHitArea)
-                    }
+        Group {
+            if item.isOccurrence {
+                content
+                    .background(CalendarItemStyle.hue(item).surface.color, in: .rect(cornerRadius: Tokens.Calendar.chipRadius))
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityAddTraits(.isStaticText)
+            } else {
+                Button { actions.open(item) } label: { content }
                     .buttonStyle(.plain)
-                    .pointerHover(.glyph)
-                    .accessibilityLabel(CalendarCopy.completeTask(item.title))
-                }
+                    .pointerHover(.row)
+                    .modifier(TaskDragSource(id: item.isCompletableTask ? item.sourceId : nil))
+                    .calendarItemMenu(actions.contextMenu, item: item)
             }
-            .padding(.vertical, Tokens.Space.small)
-            .padding(.horizontal, Tokens.Space.inset + Tokens.Space.tight)
-            .frame(minHeight: Tokens.Size.minimumHitArea)
-            .opacity(item.isEnded(now: now) ? Tokens.Calendar.endedOpacity : 1)
-            .contentShape(.rect)
         }
-        .buttonStyle(.plain)
-        .pointerHover(.row)
-        .modifier(TaskDragSource(id: item.isCompletableTask ? item.sourceId : nil))
-        .calendarItemMenu(actions.contextMenu, item: item)
         .accessibilityLabel(CalendarItemStyle.accessibilityLabel(item))
         .accessibilityIdentifier("calendar.row.\(item.projectionId)")
+    }
+
+    private var content: some View {
+        let hue = CalendarItemStyle.hue(item)
+        return HStack(alignment: .top, spacing: Tokens.Space.medium) {
+            CalendarItemStyle.marker(RoundedRectangle(cornerRadius: 2), item: item).frame(width: 4)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(item.title)
+                    .font(Tokens.Typography.body.font)
+                    .foregroundStyle(Tokens.Text.primary.color)
+                    .multilineTextAlignment(.leading)
+                Text(meta)
+                    .font(Tokens.Typography.caption.font)
+                    .foregroundStyle(item.isOccurrence ? hue.meta.color : Tokens.Text.secondary.color)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if item.isCompletableTask {
+                Button { actions.complete(item) } label: {
+                    Image(systemName: "circle.dashed")
+                        .font(Tokens.Typography.body.font)
+                        .foregroundStyle(Tokens.Text.tertiary.color)
+                        .frame(width: Tokens.Size.minimumHitArea, height: Tokens.Size.minimumHitArea)
+                }
+                .buttonStyle(.plain)
+                .pointerHover(.glyph)
+                .accessibilityLabel(CalendarCopy.completeTask(item.title))
+            }
+        }
+        .padding(.vertical, Tokens.Space.small)
+        .padding(.horizontal, Tokens.Space.inset + Tokens.Space.tight)
+        .frame(minHeight: Tokens.Size.minimumHitArea)
+        .opacity(item.isEnded(now: now) ? Tokens.Calendar.endedOpacity : 1)
+        .contentShape(.rect)
     }
 
     private var meta: String {

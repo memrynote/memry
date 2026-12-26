@@ -4,7 +4,7 @@ import { X } from '@/lib/icons'
 import { cn } from '@/lib/utils'
 import {
   tasksService,
-  onProjectUpdated,
+  onProjectChange,
   type ProjectItemType,
   type ProjectRef
 } from '@/services/tasks-service'
@@ -84,7 +84,7 @@ export const ItemProjectChips = ({
     void load()
   }, [load])
 
-  useEffect(() => onProjectUpdated(() => void load()), [load])
+  useEffect(() => onProjectChange(['updated'], () => void load()), [load])
 
   // The main side answers a failed unlink with an error envelope rather than a
   // rejection, so the envelope has to be checked before the reload; and the

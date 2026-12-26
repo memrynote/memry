@@ -4,11 +4,11 @@
 //! pusher onto the single-note route, and a document with unmerged remote
 //! state never reaches the wire.
 
-mod http_fakes;
+#[allow(unused_imports)]
+use crate::http_fakes;
 
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
 
 use http_fakes::{FakeTransport, error_response, response};
 use memry_core::api::errors::StorageError;
@@ -27,18 +27,15 @@ use memry_core::sync::body_debt;
 use serde_json::json;
 use yrs::{ReadTxn as _, StateVector, Transact as _, XmlFragment as _, XmlTextPrelim};
 
-static SCRATCH: AtomicU64 = AtomicU64::new(0);
-
 const A: &str = "aaaaaaaaaaa1";
 const B: &str = "bbbbbbbbbbb2";
 
 fn scratch_db(label: &str) -> Db {
-    let unique = SCRATCH.fetch_add(1, Ordering::Relaxed);
-    let dir: PathBuf = std::env::temp_dir().join(format!(
-        "memry-snapshot-batch-{label}-{}-{unique}",
-        std::process::id()
-    ));
-    let _ = std::fs::remove_dir_all(&dir);
+    let dir: PathBuf = tempfile::Builder::new()
+        .prefix(&format!("memry-snapshot-batch-{label}-"))
+        .tempdir()
+        .expect("the scratch directory")
+        .keep();
     std::fs::create_dir_all(&dir).expect("create the scratch directory");
     open_data(&dir.join("data.db")).expect("open data.db")
 }

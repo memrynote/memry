@@ -1,8 +1,14 @@
 import { useEffect, useCallback } from 'react'
 import { extractErrorMessage } from '@/lib/ipc-error'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import type { DayContext, DayTask } from '../../../preload/index.d'
+import type { DayContext, DayTask } from '@memry/contracts/journal-api'
 import { journalService } from '@/services/journal-service'
+import {
+  onTaskCompleted,
+  onTaskCreated,
+  onTaskDeleted,
+  onTaskUpdated
+} from '@/services/tasks-service'
 import { journalKeys, ENTRY_STALE_TIME, ENTRY_GC_TIME } from './journal-query-keys'
 
 export interface UseDayContextResult {
@@ -31,25 +37,34 @@ export function useDayContext(date: string): UseDayContextResult {
   })
 
   useEffect(() => {
-    const unsubscribeTaskUpdated = window.api.onTaskUpdated((event) => {
-      if (event.task.dueDate === date || event.changes?.dueDate === date) {
-        void queryClient.invalidateQueries({ queryKey: journalKeys.dayContextForDate(date) })
+    const queryKey = journalKeys.dayContextForDate(date)
+    // Task events carry only the new task, so a task leaving the day is found in the cached
+    // list, and any task due before the day may change `overdueCount`.
+    const touchesDay = (task: { id: string; dueDate: string | null }): boolean =>
+      task.dueDate === date ||
+      (task.dueDate !== null && task.dueDate < date) ||
+      (queryClient.getQueryData<DayContext>(queryKey)?.tasks.some(({ id }) => id === task.id) ??
+        false)
+
+    const unsubscribeTaskUpdated = onTaskUpdated((event) => {
+      if (touchesDay(event.task)) {
+        void queryClient.invalidateQueries({ queryKey })
       }
     })
 
-    const unsubscribeTaskCreated = window.api.onTaskCreated((event) => {
-      if (event.task.dueDate === date) {
-        void queryClient.invalidateQueries({ queryKey: journalKeys.dayContextForDate(date) })
+    const unsubscribeTaskCreated = onTaskCreated((event) => {
+      if (touchesDay(event.task)) {
+        void queryClient.invalidateQueries({ queryKey })
       }
     })
 
-    const unsubscribeTaskDeleted = window.api.onTaskDeleted(() => {
-      void queryClient.invalidateQueries({ queryKey: journalKeys.dayContextForDate(date) })
+    const unsubscribeTaskDeleted = onTaskDeleted(() => {
+      void queryClient.invalidateQueries({ queryKey })
     })
 
-    const unsubscribeTaskCompleted = window.api.onTaskCompleted((event) => {
-      if (event.task.dueDate === date) {
-        void queryClient.invalidateQueries({ queryKey: journalKeys.dayContextForDate(date) })
+    const unsubscribeTaskCompleted = onTaskCompleted((event) => {
+      if (touchesDay(event.task)) {
+        void queryClient.invalidateQueries({ queryKey })
       }
     })
 

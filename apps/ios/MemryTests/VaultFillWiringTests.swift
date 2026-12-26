@@ -243,7 +243,7 @@ private struct OneVault: VaultRegistry {
 
 @Suite("T237 SyncError copy")
 struct ErrorMappingSyncTests {
-    /// Every one of the nine variants, and none of them reaches the
+    /// Every one of the ten variants, and none of them reaches the
     /// unrecognised arm. `LinkingError` shipped uncovered and fell through to
     /// it until somebody noticed; this is the test that would have caught it.
     @Test("every SyncError variant has copy of its own")
@@ -257,6 +257,7 @@ struct ErrorMappingSyncTests {
             .UnknownNote(id: "n"),
             .AttachmentUnverified(deviceId: "device-a"),
             .AttachmentCorrupt(what: "chunk 2 failed its hash"),
+            .UnsupportedCryptoVersion(version: 2),
             .Auth(source: .MalformedToken(what: "device signing key is not 64 bytes"))
         ]
         for error in cases {
@@ -289,7 +290,15 @@ struct ErrorMappingSyncTests {
     func permanentRefusalsAreNotRetryable() {
         #expect(ErrorMapping.userFacing(SyncError.UnknownNote(id: "n")).recourse == .blocked)
         #expect(ErrorMapping.userFacing(SyncError.Locked).recourse == .blocked)
-        for copy in [ErrorMapping.unknownNote, ErrorMapping.locked] {
+        #expect(
+            ErrorMapping.userFacing(SyncError.UnsupportedCryptoVersion(version: 2)).recourse
+                == .blocked
+        )
+        for copy in [
+            ErrorMapping.unknownNote,
+            ErrorMapping.locked,
+            ErrorMapping.unsupportedCryptoVersion
+        ] {
             #expect(!copy.text.lowercased().contains("try again"))
         }
     }

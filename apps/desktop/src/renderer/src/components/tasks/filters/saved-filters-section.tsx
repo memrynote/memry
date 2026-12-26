@@ -54,6 +54,7 @@ export const SavedFiltersSection = ({
             value={filterName}
             onChange={(e) => setFilterName(e.target.value)}
             onKeyDown={handleKeyDown}
+            maxLength={100}
             placeholder={hasActiveFilters ? 'Save current filter...' : 'Set filters first'}
             disabled={!hasActiveFilters}
             aria-label={tPhaseF('phaseF.componentsTasksFiltersSavedFiltersSection.filterName')}

@@ -196,8 +196,7 @@
     "fileNotFound": "File tidak ditemukan: {target}",
     "openLinkedItemFailed": "Gagal membuka item tertaut",
     "errorPrefix": "Kesalahan:",
-    "deleteFailed": "Gagal menghapus entri jurnal",
-    "bookmarkFailed": "Gagal memperbarui markah"
+    "deleteFailed": "Gagal menghapus entri jurnal"
   },
   "export": {
     "noteTitle": "Jurnal - {day} {month} {year}"

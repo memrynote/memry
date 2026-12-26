@@ -187,19 +187,21 @@
     "moreRemindersDue": "{count, plural, one {# påmindelse mere forfalder} other {# påmindelser mere forfalder}}",
     "moreRemindersDueHint": "Se detaljer i påmindelsespanelet",
     "reminderView": "View",
-    "reminderDismiss": "Dismiss",
-    "reminderSnooze5m": "Snooze 5m",
     "reminderSnooze15m": "Snooze 15m",
-    "reminderSnoozeFailed": "Could not snooze reminder",
-    "reminderFallbackTitle": "Reminder",
-    "reminderTypeNote": "Note reminder",
-    "reminderTypeJournal": "Journal reminder",
-    "reminderTypeHighlight": "Highlight reminder",
-    "reminderTypeTask": "Task reminder",
-    "reminderTypeFallback": "Reminder due",
-    "calendarTitle": "Calendar",
     "searchIndexRepaired": "Søgeindeks repareret",
-    "searchIndexRepairedHint": "En del af søgeindekset var beskadiget, så Memry genopbyggede det. Dine noter blev ikke berørt."
+    "searchIndexRepairedHint": "En del af søgeindekset var beskadiget, så Memry genopbyggede det. Dine noter blev ikke berørt.",
+    "folderMoveUndone": "En afbrudt flytning af en mappe blev fortrudt",
+    "folderMoveUndoneHint": "Noterne er tilbage i den mappe, de blev flyttet fra.",
+    "folderMoveShown": "Noter fra en afbrudt flytning af en mappe er synlige igen",
+    "folderMoveConflictCopies": "Noter, hvis navn blev optaget i mellemtiden, ender på »{suffix}«.",
+    "folderMoveIncomplete": "Nogle noter ligger i mapper, der ender på »{suffix}«.",
+    "folderMoveNothingDeleted": "Intet blev slettet.",
+    "drop": {
+      "tooLarge": "En trukket fil er større end 2 GB.",
+      "tooMany": "For mange filer venter på at blive importeret. Træk færre filer, og prøv igen.",
+      "notAFile": "Mapper kan ikke slippes her. Slip filerne i dem i stedet.",
+      "unreadable": "De trukne filer kunne ikke læses. Prøv at slippe dem igen."
+    }
   },
   "dateRelative": {
     "today": "I dag",
@@ -209,7 +211,11 @@
     "daysOverdue": "{count, plural, one {forfalden for # dag siden} other {forfalden for # dage siden}}",
     "daysLate": "{count, plural, one {# d. over tid} other {# d. over tid}}",
     "inDays": "{count, plural, one {om # dag} other {om # dage}}",
-    "inWeeks": "{count, plural, one {om # uge} other {om # uger}}"
+    "inWeeks": "{count, plural, one {om # uge} other {om # uger}}",
+    "now": "nu",
+    "minutesShort": "{count} min.",
+    "hoursShort": "{count} t.",
+    "daysShort": "{count} d."
   },
   "recurrence": {
     "everyNDays": "{count, plural, one {Hver dag} other {Hver #. dag}}",
@@ -432,7 +438,8 @@
         "label": "Websøgning"
       },
       "models": {
-        "default": "Standard",
+        "providerDefault": "{provider} default",
+        "refresh": "Refresh models",
         "label": "Model",
         "search": "Søg i modeller…",
         "useCustom": "Brug »{query}«",
@@ -536,7 +543,8 @@
       "resolveWindow": "Kunne ikke bestemme agentens kildevindue",
       "detectCli": "Kunne ikke finde agent-backends",
       "loadDisclosure": "Kunne ikke indlæse, om du har accepteret oplysningerne",
-      "turnFailed": "Svaret stoppede med en fejl. Din besked er bevaret, så du kan sende den igen."
+      "turnFailed": "Svaret stoppede med en fejl. Din besked er bevaret, så du kan sende den igen.",
+      "modelRejected": "This model isn't available for your current account. Choose another model from the model menu and try again."
     },
     "actions": {
       "copy": "Kopiér",
@@ -729,7 +737,7 @@
       "feedbackDescription": "Fortæl os, hvad der virker, hvad der ikke virker, eller hvad du ønsker, at MemryNote kunne. Vi læser alle beskeder.",
       "feedbackPlaceholder": "Din feedback…",
       "feedbackEmailLabel": "E-mail (valgfri)",
-      "feedbackEmailHint": "Vi svarer på alle beskeder. Tilføj din e-mail for at få svar.",
+      "feedbackReplyExplanation": "Vi svarer på alle beskeder. Tilføj din e-mail for at få svar.",
       "feedbackPrivacyTitle": "Hvad der sendes",
       "feedbackPrivacyMessage": "Din besked, præcis som du skrev den",
       "feedbackPrivacyEmailOptional": "Din e-mail – kun hvis du tilføjer den, og kun så vi kan svare",
@@ -781,7 +789,8 @@
       "searchIcons": "Søg efter ikoner…",
       "all": "Alle",
       "clearIcon": "Ryd ikon",
-      "noIconsFoundFor": "Ingen ikoner fundet for \""
+      "noIconsFoundFor": "Ingen ikoner fundet for \"",
+      "selectNamedIcon": "Vælg ikonet {icon}"
     },
     "componentsKeyboardShortcutsModal": {
       "keyboardShortcuts": "Tastaturgenveje",
@@ -832,7 +841,8 @@
       "unknownTabType": "Ukendt fanetype: "
     },
     "componentsTabsAccessibleTab": {
-      "unsavedChanges": "ikke-gemte ændringer"
+      "unsavedChanges": "ikke-gemte ændringer",
+      "closeTab": "Luk fanen {title}"
     },
     "componentsTabsNewTabMenu": {
       "newTab": "Ny fane",
@@ -924,6 +934,7 @@
         "openFolderDesc": "Brug en mappe med Markdown-filer, du allerede har.",
         "openFromSync": "Åbn fra Memrynote Sync",
         "openFromSyncDesc": "Log ind, og hent en boks fra din konto.",
+        "moveVaultNow": "Flyt denne boks nu",
         "back": "Tilbage",
         "createTitle": "Opret en ny boks",
         "createSubtitle": "En boks er en mappe med Markdown-filer. Du kan flytte den senere.",
@@ -960,6 +971,8 @@
     "componentsVaultSwitcher": {
       "noVaultsYet": "Ingen bokse endnu",
       "openVault": "Åbn boks",
+      "createVault": "Opret boks",
+      "openFolderAsVault": "Åbn mappe som boks",
       "settings": "Indstillinger",
       "remove": "Fjern \"",
       "removeVaultTitle": "Vil du fjerne »{name}« fra listen?",
@@ -1173,7 +1186,8 @@
       "tabs": {
         "focusPane": "Fokusér på en anden rude",
         "moveTabToPane": "Flyt fane til rude",
-        "maximizePane": "Maksimér den aktuelle rude"
+        "maximizePane": "Maksimér den aktuelle rude",
+        "resetPaneSizes": "Nulstil rudestørrelser"
       },
       "inbox": {
         "nextItem": "Næste element",
@@ -1271,7 +1285,8 @@
     "resetIcon": "Nulstil ikon",
     "iconButton": "Skift ikonet for {name}",
     "leaveSandbox": "Tilbage til {name}",
-    "iconFailed": "Kunne ikke ændre boksens ikon"
+    "iconFailed": "Kunne ikke ændre boksens ikon",
+    "iconPickerFailed": "Kunne ikke indlæse ikonvælgeren"
   },
   "sidebarHelp": {
     "label": "Hjælp og feedback",
@@ -1552,6 +1567,14 @@
       "checkoutFailed": "Kunne ikke åbne betalingen. Tjek din forbindelse, og prøv igen.",
       "price": "${amount}"
     },
+    "recovery": {
+      "preparing": "Preparing your recovery key…",
+      "beginFailed": "Couldn't prepare your recovery key. Try again.",
+      "retry": "Try again",
+      "notNow": "Not now, set up later",
+      "conflictNotice": "Another device already created the recovery key for this account. Enter your 24-word recovery phrase to unlock sync on {device}.",
+      "completeFailed": "Couldn't finish recovery key setup. Your words haven't changed — try again."
+    },
     "ready": {
       "title": "Dit rum er klart",
       "body": "Et sidste kig, før MemryNote åbner.",
@@ -1663,6 +1686,46 @@
       "date": "13. oktober"
     }
   },
+  "vaultNotice": {
+    "missingQuarantine": "Karantænefilen mangler, og der er ingen tilsvarende gendannelsespost.",
+    "configUnreadable": "Memry kan ikke læse denne boks' indstillinger",
+    "configUnreadableHint": "Indtil .memry/config.json er rettet, kan Memry ikke gøre filer til noter eller følge flytninger. Ret filen, og genstart derefter Memry. Dine noter er i sikkerhed.",
+    "watchLimit": "Ændringer fra andre apps vises sent",
+    "watchLimitHint": "Linux tillader for få filovervågninger til denne boks, så Memry ser kun ændringer udefra, når den scanner igen. Kør denne kommando, og genstart derefter Memry:",
+    "copyCommand": "Kopiér kommando",
+    "commandCopied": "Kommandoen er kopieret. Indsæt den i en terminal.",
+    "copyFailed": "Kunne ikke kopiere kommandoen. Skriv den af fra meddelelsen i stedet.",
+    "undecidedFiles": "Nogle filer blev ikke til noter",
+    "undecidedFilesHint": "En note eller dagbogsside med samme navn har en anden tekst eller er ikke synkroniseret til denne enhed endnu. Memry lader filerne være uændrede og tjekker dem igen, næste gang denne boks åbnes.",
+    "keptRemovals": "Memry beholdt noter, hvis filer blev slettet",
+    "keptRemovalsHint": "Disse filer blev slettet uden for Memry, men deres noter havde tekst, som filerne aldrig fik. Memry beholdt noterne i stedet for at slette teksten på dine andre enheder.",
+    "moreUnlisted": "Andre er ikke vist her.",
+    "keptReview": "Gennemse",
+    "keptReviewTitle": "Noter beholdt, efter at deres filer blev slettet",
+    "keptReviewHint": "Gendan en notes fil ud fra den tekst, Memry beholdt, eller slet noten på alle dine enheder.",
+    "keptRestore": "Gendan fil",
+    "keptDelete": "Slet note",
+    "keptDeleteConfirm": "Vil du slette denne note på alle dine enheder? Teksten flyttes til papirkurven.",
+    "keptRestored": "Filen er gendannet",
+    "keptDeleted": "Noten er slettet",
+    "keptActionFailed": "Noget gik galt. Noten er stadig bevaret.",
+    "journalDaysHeld": "Dagbogsindlæg venter i en flyttet mappe",
+    "journalDaysHeldHint": "Dagbogsmappen blev flyttet eller omdøbt uden for Memry, og indstillingen for dagbogsmappen kan ikke følge med endnu. Indtil da opretter Memry ikke dagbogsindlæg og ændrer ikke dagbogsindstillinger, og disse mapper kan ikke flyttes eller slettes. Læg alle dagbogsindlæg i én mappe, eller flyt mappen tilbage. Dine indlæg er i sikkerhed.",
+    "journalChangeWaits": "En ændring af dagbogsindstillingerne blev ikke færdig",
+    "journalChangeWaitsSettingsHint": "Memry lukkede, mens dagbogsindlæg blev flyttet for en ændring af indstillingerne, og kan ikke lægge dem tilbage, før .memry/config.json kan læses. Ret filen, og genstart derefter Memry. Dine indlæg er i sikkerhed.",
+    "journalChangeWaitsTakenHint": "Memry lukkede, mens dagbogsindlæg blev flyttet for en ændring af indstillingerne. En anden fil eller mappe ligger, hvor et indlæg skal tilbage. Flyt den af vejen, og genstart derefter Memry. Dine indlæg er i sikkerhed.",
+    "journalChangeWaitsHint": "Memry lukkede, mens dagbogsindlæg blev flyttet for en ændring af indstillingerne, og kunne ikke lægge dem tilbage. Det prøver igen, næste gang denne boks åbnes. Indtil da kan dagbogsmapperne ikke flyttes eller slettes. Dine indlæg er i sikkerhed.",
+    "journalChangeWaitsRefusedHint": "Memry kunne ikke gøre flytningen af dagbogsindlæg for en ændring af indstillingerne færdig, og kunne ikke lægge dem alle tilbage. Det prøver igen, næste gang denne boks åbnes. Indtil da kan dagbogsmapperne ikke flyttes eller slettes. Dine indlæg er i sikkerhed.",
+    "movesWait": "Nogle noter kan ikke flyttes endnu",
+    "movesWaitHint": "Memry lukkede, mens disse noter blev flyttet eller omdøbt, og kunne ikke gøre det færdigt. De kan ikke flyttes eller omdøbes, før det er sket. Memry prøver igen, næste gang denne boks åbnes.",
+    "journalDaysRenamed": "Nogle dagbogsindlæg har ikke længere en dato som navn",
+    "journalDaysRenamedHint": "Disse dagbogsindlæg blev omdøbt uden for Memry, mens deres mappe ventede på indstillingen for dagbogsmappen, så deres navne er ikke længere datoer. De forbliver dagbogsindlæg, indtil du giver dem deres navne tilbage. Gøres et til en note, fjernes dets dagbogsindlæg på alle dine enheder, og teksten bevares som en note. Dets tags bevares ikke.",
+    "turnIntoNotes": "Gør til noter",
+    "electronNotImported": "Dine noter fra den tidligere MemryNote-app er her ikke endnu",
+    "electronNotImportedHint": "Denne mappe indeholder data fra den tidligere MemryNote-app, som Memry ikke har flyttet, så dens filer er ikke noter endnu. Genimportér den for at få dine noter tilbage. Dine filer forbliver uændrede.",
+    "electronReimport": "Genimportér fra denne mappe",
+    "electronReimported": "Noterne er genimporteret fra denne mappe"
+  },
   "iosBeta": {
     "badge": "Nyt · TestFlight",
     "title": "Memry til iPhone er i beta",
@@ -1686,5 +1749,19 @@
     "entryJoin": "Deltag i betaen",
     "entrySent": "Invitation sendt til {email}",
     "sendAgain": "Send igen"
+  },
+  "externalLink": {
+    "title": "Kunne ikke åbne din browser.",
+    "body": "Kopiér linket, og åbn det i en browser på denne computer. Lad memrynote være åben, indtil du er færdig.",
+    "label": "Link",
+    "copy": "Kopiér link",
+    "copied": "Link kopieret.",
+    "copyFailed": "Kunne ikke kopiere linket. Markér og kopiér det fra feltet ovenfor."
+  },
+  "encryptionSetup": {
+    "sidebar": {
+      "setupNeeded": "Set up recovery key",
+      "unlockNeeded": "Unlock encrypted sync"
+    }
   }
 }

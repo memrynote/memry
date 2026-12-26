@@ -1,4 +1,4 @@
-import type { SettingsSection } from '@/contexts/settings-modal-context'
+import type { SettingsFocusTarget, SettingsSection } from '@/contexts/settings-modal-context'
 import { getSettingsPage, getSettingsParent, type SettingsPageId } from './settings-navigation'
 
 /**
@@ -16,6 +16,8 @@ export interface SettingsSearchEntry {
   extraKeys?: string[]
   /** Group entries highlight the heading; page entries only navigate. */
   kind?: 'row' | 'group' | 'page'
+  /** Optional sub-tab/anchor target for merged pages (e.g. AI On-device tab). */
+  focusTarget?: SettingsFocusTarget
 }
 
 type EntrySpec = [labelKey: string, extraKeys?: string[]]
@@ -23,16 +25,24 @@ type EntrySpec = [labelKey: string, extraKeys?: string[]]
 function group(
   section: SettingsSection,
   groupKey: string,
-  rows: EntrySpec[]
+  rows: EntrySpec[],
+  focusTarget?: SettingsFocusTarget
 ): SettingsSearchEntry[] {
   return [
-    { id: `${section}:${groupKey}`, section, labelKey: groupKey, kind: 'group' },
+    {
+      id: `${section}:${groupKey}`,
+      section,
+      labelKey: groupKey,
+      kind: 'group',
+      ...(focusTarget ? { focusTarget } : {})
+    },
     ...rows.map(([labelKey, extraKeys]) => ({
       id: `${section}:${labelKey}`,
       section,
       labelKey,
       groupKey,
-      extraKeys
+      extraKeys,
+      ...(focusTarget ? { focusTarget } : {})
     }))
   ]
 }
@@ -51,14 +61,14 @@ export const SETTINGS_SEARCH_INDEX: SettingsSearchEntry[] = [
     ['general.tabs.closeButton.label'],
     ['general.window.minimizeToTray.label']
   ]),
-  ...group('general', 'general.groups.notifications', [
-    ['general.notifications.enabled.label', ['general.notifications.enabled.description']],
-    ['general.notifications.repeat.label', ['general.notifications.repeat.description']],
-    ['general.notifications.test.label', ['general.notifications.test.description']]
-  ]),
   ...group('general', 'general.groups.sticky', [
     ['general.sticky.defaultKind.label'],
     ['general.sticky.tuckEdge.label']
+  ]),
+  ...group('general', 'general.groups.notifications', [
+    ['general.notifications.enabled.label', ['general.notifications.enabled.description']],
+    ['general.notifications.repeat.label', ['general.notifications.repeat.description']],
+    ['general.notifications.test.label']
   ]),
   ...group('general', 'general.groups.newNotes', [
     ['general.fileCreation.defaultNoteFolder.label'],
@@ -138,15 +148,9 @@ export const SETTINGS_SEARCH_INDEX: SettingsSearchEntry[] = [
     ['calendar.pageOverride.label'],
     ['calendar.showNotesOnCalendar.label']
   ]),
-  ...group('calendar', 'calendar.notifications.group', [
-    [
-      'calendar.notifications.defaultReminder.label',
-      ['calendar.notifications.defaultReminder.description']
-    ],
-    [
-      'calendar.notifications.notifyExternalEvents.label',
-      ['calendar.notifications.notifyExternalEvents.description']
-    ]
+  ...group('calendar', 'calendar.v2.groups.notifications', [
+    ['calendar.defaultEventReminder.label', ['calendar.defaultEventReminder.description']],
+    ['calendar.notifyExternalEvents.label', ['calendar.notifyExternalEvents.description']]
   ]),
   ...group('account', 'account.groups.sync', [['account.sync.attachmentAutoDownload.label']]),
   {
@@ -167,11 +171,18 @@ export const SETTINGS_SEARCH_INDEX: SettingsSearchEntry[] = [
     ['ai.inline.apiKey'],
     ['ai.inline.ollamaUrl']
   ]),
-  ...group('ai', 'ai.v2.voice.group', [
-    ['ai.v2.voice.transcribeWith'],
-    ['ai.v2.voice.nameBy'],
-    ['ai.voice.apiKey']
-  ]),
+  ...group(
+    'ai',
+    'ai.v2.voice.group',
+    [['ai.v2.voice.transcribeWith'], ['ai.v2.voice.nameBy'], ['ai.voice.apiKey']],
+    'ai-on-device'
+  ),
+  {
+    id: 'agent-providers:defaultAgent',
+    section: 'agent-providers',
+    labelKey: 'agentProviders.defaultAgent.label',
+    extraKeys: ['agentProviders.defaultAgent.description']
+  },
   {
     id: 'agent-providers:access',
     section: 'agent-providers',

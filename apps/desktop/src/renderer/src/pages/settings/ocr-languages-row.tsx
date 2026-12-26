@@ -20,6 +20,8 @@ import { SettingRow, COMPACT_SELECT } from '@/components/settings/settings-primi
 import { extractErrorMessage } from '@/lib/ipc-error'
 import { createLogger } from '@/lib/logger'
 import { cn } from '@/lib/utils'
+import { subscribeToEvent } from '@/services/tauri-event'
+import { commands, events } from '../../../../generated/bindings'
 
 const log = createLogger('OcrLanguagesRow')
 
@@ -38,13 +40,16 @@ function useOcrLanguages(): OcrLanguagesState | null {
   const [state, setState] = useState<OcrLanguagesState | null>(null)
   useEffect(() => {
     let live = true
-    window.api.ocrLanguages
-      .get()
-      .then((languages) => {
-        if (live) setState(languages)
-      })
-      .catch((error: unknown) => log.error('Failed to read OCR languages', error))
-    const unsubscribe = window.api.onOcrLanguagesChanged(setState)
+    // Read once the listener is live: a download that finishes before that sends its event to
+    // no one, and a read made earlier would keep the row at its old progress.
+    const unsubscribe = subscribeToEvent(events.ocrLanguagesChangedEvent, setState, () => {
+      commands
+        .ocrLanguagesGetState()
+        .then((languages) => {
+          if (live) setState(languages)
+        })
+        .catch((error: unknown) => log.error('Failed to read OCR languages', error))
+    })
     return () => {
       live = false
       unsubscribe()
@@ -57,7 +62,28 @@ function useOcrLanguages(): OcrLanguagesState | null {
 export function OcrLanguagesRow() {
   const { t } = useT('settings')
   const state = useOcrLanguages()
-  if (!state) return null
+  // The row keeps its place while the state loads: rendering nothing until then pushed the
+  // groups below down on every open of Settings > General (#3967).
+  if (!state) {
+    return (
+      <div data-testid="ocr-languages-setting">
+        <SettingRow
+          label={t('general.ocrLanguages.label')}
+          description={t('general.ocrLanguages.helper')}
+        >
+          <Button
+            variant="outline"
+            disabled
+            aria-busy
+            aria-label={t('general.ocrLanguages.label')}
+            className={cn(COMPACT_SELECT, 'max-w-48')}
+          >
+            <span className="invisible">{LANGUAGE_NAMES[BUNDLED_OCR_LANGUAGE]}</span>
+          </Button>
+        </SettingRow>
+      </div>
+    )
+  }
 
   const selected = new Set(state.selected)
   const names = state.selected.map((lang) => LANGUAGE_NAMES[lang])
@@ -72,7 +98,7 @@ export function OcrLanguagesRow() {
   const choose = async (lang: OcrLanguage, checked: boolean): Promise<void> => {
     const next = state.selected.filter((code) => code !== lang)
     try {
-      await window.api.ocrLanguages.set({ languages: checked ? [...next, lang] : next })
+      await commands.ocrLanguagesSet(checked ? [...next, lang] : next)
     } catch (error) {
       log.error('Failed to set OCR languages', error)
       toast.error(extractErrorMessage(error, t('general.ocrLanguages.saveFailed')))
@@ -81,7 +107,7 @@ export function OcrLanguagesRow() {
 
   const retry = async (): Promise<void> => {
     try {
-      await window.api.ocrLanguages.retry()
+      await commands.ocrLanguagesRetry()
     } catch (error) {
       log.error('Failed to retry OCR language downloads', error)
       toast.error(extractErrorMessage(error, t('general.ocrLanguages.saveFailed')))

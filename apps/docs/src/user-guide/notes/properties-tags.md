@@ -45,7 +45,7 @@ shows and opens as a tag on iPhone too.
 
 Manage tags globally from [Settings → Tags](/user-guide/settings#tags), or open a tag's own
 page and use its header menu to rename, recolor, or delete it directly. Renames apply across
-every note instantly.
+every note.
 
 A rename changes the `tags:` list of each note and every `#tag` written in the text of your
 notes and journal entries, including notes you have open. Only whole tags change: renaming
@@ -55,9 +55,18 @@ the `tags:` list only, so a `#tag` in the text stays until you edit it.
 If the new name can't be typed as a `#tag` (it has a space or punctuation, or holds no letter
 at all, like `2024`), the rename still changes the `tags:` lists, but `#tags` in the text
 keep the old name, and Memry tells you so. A rename runs one note at a time, and a toast
-counts the notes as it goes; if Memry quits
-partway, it finishes the rename the next time the vault opens, and it doesn't start another
-rename until then. If a note can't be updated, Memry tells you how many were skipped.
+counts the notes as it goes. If Memry quits partway, it finishes the rename the next time the
+vault opens.
+
+A note the rename can't update, for example one whose frontmatter doesn't parse, keeps the old
+name. A warning names the first of those notes and offers **Stop this rename**. Renaming the same
+tag to the same name again tries them once more. Until that rename finishes or you stop it,
+Memry refuses every other rename, merge and delete and shows the same warning. Stopping keeps
+the new name on the notes the rename updated and the old name on the ones it left.
+
+A merge or a delete that can't update a note leaves the tag on that note and warns, naming the
+first notes it left. Merging or deleting the tag again finishes them. When a note's file has to
+be fixed first, the warning says so.
 
 Tag names match ignoring letter case in every language: `Work` and `work` are one tag, and so
 are `Ünal` and `ünal`, or `İş` and `iş`. The dotless `ı` stays its own letter, so `ışık` and
@@ -69,9 +78,9 @@ Renaming a tag renames its child tags too: `person` to `people` also turns `pers
 name, already exists, the two merge as they do with **Merge**: the existing tag keeps its color
 and fields, and the renamed tag's notes and tasks join it.
 
-Renaming or merging a tag carries across your **tasks** too: a task tagged `MIT` becomes
-`focus` when you rename `MIT` to `focus`. Deleting a tag updates your **notes** only, so tasks
-keep the deleted tag. To retag a task directly, edit it in the task detail drawer.
+Renaming, merging or deleting a tag carries across your **tasks** too: a task tagged `MIT`
+becomes `focus` when you rename `MIT` to `focus`, and loses the tag when you delete `MIT`. To
+retag a task directly, edit it in the task detail drawer.
 
 A rename or merge also updates every other tag that points at the renamed one: a tag that
 [extends](/user-guide/notes/tags-with-fields#extends) it, or a relation field that offers its
@@ -127,10 +136,11 @@ A collapsible section under the title for **structured** metadata. Properties ar
 | ------------ | ----------------------------------------------------------- | ----------------------------- |
 | Text         | Free-form short strings                                     | "Author"                      |
 | Number       | Numeric values                                              | "Pages"                       |
-| Date         | Dates and date ranges                                       | "Started", "Due"              |
+| Date         | A single date                                               | "Started", "Due"              |
 | Select       | One value from a defined set                                | "Status: Draft / Live"        |
 | Multi-select | Many values from a defined set                              | "Topics: Coding, Health"      |
 | Checkbox     | Boolean                                                     | "Archived"                    |
+| URL          | Web addresses, opened as links                              | "Website"                     |
 | Status       | Workflow stage with color                                   | "Todo / In progress / Done"   |
 | Relation     | Links to notes, tasks, events, canvases, or journal entries | "Related to: Project Kickoff" |
 | Project      | Link to one or more projects                                | "Project: Website Redesign"   |
@@ -302,7 +312,7 @@ lookups.
 
 In the vault's markdown files, a note's frontmatter contains only your own properties (plus `tags` and `aliases`). MemryNote keeps its internal bookkeeping — the note id and created/modified dates — in the local database and never writes its own keys into your files; a note with no properties has no frontmatter block at all.
 
-Frontmatter in your `.md` files is treated as yours: memrynote re-emits the original block byte-for-byte (comments, key order, and quoting included) unless you actually edit a property, tag, or alias in the app. Saving a note without changing anything writes nothing to disk at all.
+Frontmatter in your `.md` files is treated as yours: memrynote re-emits the original block byte-for-byte (comments, key order, and quoting included) unless you actually edit a property, tag, or alias in the app. Saving a note without changing anything writes nothing to disk at all. The one exception: when the block's closing `---` is the very end of the file, the first text written below it gets a line break after the `---`, so the block stays frontmatter.
 
 When you or an agent do edit a property, tag, or alias, only the lines of that key change. Every other key keeps its line byte for byte, in its place, with its quoting, comments and line endings. A plain date such as `due: 2026-10-07` stays a plain date, also when you change it. A key you remove loses its lines, and a new key goes at the end of the block. The same holds for journal entries.
 

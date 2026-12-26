@@ -1,0 +1,234 @@
+{
+  "name": "import",
+  "steps": [
+    {
+      "argv": [
+        "import"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Usage: memrynote import <sources|preview|start> [args]\n"
+    },
+    {
+      "argv": [
+        "import",
+        "sources"
+      ],
+      "exit": 0,
+      "stdout": "[\n  {\n    \"id\": \"apple-journal\",\n    \"name\": \"Apple Journal\",\n    \"extensions\": [\n      \"html\",\n      \"htm\"\n    ],\n    \"directory\": false,\n    \"cli\": false,\n    \"reason\": \"Needs the desktop app: it imports entries through desktop's note and attachment writer.\"\n  },\n  {\n    \"id\": \"apple-notes\",\n    \"name\": \"Apple Notes\",\n    \"extensions\": [\n      \"sqlite\"\n    ],\n    \"directory\": true,\n    \"cli\": false,\n    \"reason\": \"Needs the desktop app: it reads the macOS Notes container, which the OS grants through the file picker, and unlocks password-protected notes with a password the app asks for.\"\n  },\n  {\n    \"id\": \"bear\",\n    \"name\": \"Bear\",\n    \"extensions\": [\n      \"bear2bk\",\n      \"zip\"\n    ],\n    \"directory\": false,\n    \"cli\": false,\n    \"reason\": \"Needs the desktop app: it imports attachments from the archive.\"\n  },\n  {\n    \"id\": \"csv\",\n    \"name\": \"CSV\",\n    \"extensions\": [\n      \"csv\"\n    ],\n    \"directory\": false,\n    \"cli\": true\n  },\n  {\n    \"id\": \"evernote\",\n    \"name\": \"Evernote\",\n    \"extensions\": [\n      \"enex\"\n    ],\n    \"directory\": false,\n    \"cli\": false,\n    \"reason\": \"Needs the desktop app: it imports attachments from the export.\"\n  },\n  {\n    \"id\": \"google-keep\",\n    \"name\": \"Google Keep\",\n    \"extensions\": [\n      \"json\",\n      \"zip\"\n    ],\n    \"directory\": false,\n    \"cli\": false,\n    \"reason\": \"Needs the desktop app: it imports attachments and checklists as tasks.\"\n  },\n  {\n    \"id\": \"html\",\n    \"name\": \"HTML\",\n    \"extensions\": [\n      \"html\",\n      \"htm\"\n    ],\n    \"directory\": false,\n    \"cli\": false,\n    \"reason\": \"Needs the desktop app: it imports linked assets.\"\n  },\n  {\n    \"id\": \"markdown\",\n    \"name\": \"Markdown\",\n    \"extensions\": [\n      \"md\",\n      \"markdown\"\n    ],\n    \"directory\": true,\n    \"cli\": true\n  },\n  {\n    \"id\": \"noteplan\",\n    \"name\": \"NotePlan\",\n    \"extensions\": [],\n    \"directory\": true,\n    \"cli\": false,\n    \"reason\": \"Needs the desktop app: it imports journals, tasks and attachments.\"\n  },\n  {\n    \"id\": \"notion\",\n    \"name\": \"Notion\",\n    \"extensions\": [\n      \"zip\"\n    ],\n    \"directory\": false,\n    \"cli\": false,\n    \"reason\": \"Needs the desktop app: it imports attachments from the export.\"\n  },\n  {\n    \"id\": \"onenote\",\n    \"name\": \"OneNote\",\n    \"extensions\": [],\n    \"directory\": false,\n    \"cli\": false,\n    \"reason\": \"Needs the desktop app: it signs in to a Microsoft account in the browser.\"\n  },\n  {\n    \"id\": \"raindrop\",\n    \"name\": \"Raindrop\",\n    \"extensions\": [\n      \"csv\"\n    ],\n    \"directory\": false,\n    \"cli\": false,\n    \"reason\": \"Needs the desktop app: it files bookmarks into the inbox.\"\n  },\n  {\n    \"id\": \"readwise\",\n    \"name\": \"Readwise\",\n    \"extensions\": [],\n    \"directory\": false,\n    \"cli\": false,\n    \"reason\": \"Needs the desktop app: it pulls through the desktop app's Readwise connection. See `readwise status`.\"\n  },\n  {\n    \"id\": \"roam\",\n    \"name\": \"Roam\",\n    \"extensions\": [\n      \"json\"\n    ],\n    \"directory\": false,\n    \"cli\": true\n  },\n  {\n    \"id\": \"ticktick\",\n    \"name\": \"TickTick\",\n    \"extensions\": [\n      \"csv\"\n    ],\n    \"directory\": false,\n    \"cli\": false,\n    \"reason\": \"Needs the desktop app: it creates tasks and projects through the tasks domain.\"\n  },\n  {\n    \"id\": \"todoist\",\n    \"name\": \"Todoist\",\n    \"extensions\": [\n      \"csv\"\n    ],\n    \"directory\": false,\n    \"cli\": false,\n    \"reason\": \"Needs the desktop app: it creates tasks and projects through the tasks domain.\"\n  }\n]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "import",
+        "sources"
+      ],
+      "exit": 0,
+      "stdout": "[{\"id\":\"apple-journal\",\"name\":\"Apple Journal\",\"extensions\":[\"html\",\"htm\"],\"directory\":false,\"cli\":false,\"reason\":\"Needs the desktop app: it imports entries through desktop's note and attachment writer.\"},{\"id\":\"apple-notes\",\"name\":\"Apple Notes\",\"extensions\":[\"sqlite\"],\"directory\":true,\"cli\":false,\"reason\":\"Needs the desktop app: it reads the macOS Notes container, which the OS grants through the file picker, and unlocks password-protected notes with a password the app asks for.\"},{\"id\":\"bear\",\"name\":\"Bear\",\"extensions\":[\"bear2bk\",\"zip\"],\"directory\":false,\"cli\":false,\"reason\":\"Needs the desktop app: it imports attachments from the archive.\"},{\"id\":\"csv\",\"name\":\"CSV\",\"extensions\":[\"csv\"],\"directory\":false,\"cli\":true},{\"id\":\"evernote\",\"name\":\"Evernote\",\"extensions\":[\"enex\"],\"directory\":false,\"cli\":false,\"reason\":\"Needs the desktop app: it imports attachments from the export.\"},{\"id\":\"google-keep\",\"name\":\"Google Keep\",\"extensions\":[\"json\",\"zip\"],\"directory\":false,\"cli\":false,\"reason\":\"Needs the desktop app: it imports attachments and checklists as tasks.\"},{\"id\":\"html\",\"name\":\"HTML\",\"extensions\":[\"html\",\"htm\"],\"directory\":false,\"cli\":false,\"reason\":\"Needs the desktop app: it imports linked assets.\"},{\"id\":\"markdown\",\"name\":\"Markdown\",\"extensions\":[\"md\",\"markdown\"],\"directory\":true,\"cli\":true},{\"id\":\"noteplan\",\"name\":\"NotePlan\",\"extensions\":[],\"directory\":true,\"cli\":false,\"reason\":\"Needs the desktop app: it imports journals, tasks and attachments.\"},{\"id\":\"notion\",\"name\":\"Notion\",\"extensions\":[\"zip\"],\"directory\":false,\"cli\":false,\"reason\":\"Needs the desktop app: it imports attachments from the export.\"},{\"id\":\"onenote\",\"name\":\"OneNote\",\"extensions\":[],\"directory\":false,\"cli\":false,\"reason\":\"Needs the desktop app: it signs in to a Microsoft account in the browser.\"},{\"id\":\"raindrop\",\"name\":\"Raindrop\",\"extensions\":[\"csv\"],\"directory\":false,\"cli\":false,\"reason\":\"Needs the desktop app: it files bookmarks into the inbox.\"},{\"id\":\"readwise\",\"name\":\"Readwise\",\"extensions\":[],\"directory\":false,\"cli\":false,\"reason\":\"Needs the desktop app: it pulls through the desktop app's Readwise connection. See `readwise status`.\"},{\"id\":\"roam\",\"name\":\"Roam\",\"extensions\":[\"json\"],\"directory\":false,\"cli\":true},{\"id\":\"ticktick\",\"name\":\"TickTick\",\"extensions\":[\"csv\"],\"directory\":false,\"cli\":false,\"reason\":\"Needs the desktop app: it creates tasks and projects through the tasks domain.\"},{\"id\":\"todoist\",\"name\":\"Todoist\",\"extensions\":[\"csv\"],\"directory\":false,\"cli\":false,\"reason\":\"Needs the desktop app: it creates tasks and projects through the tasks domain.\"}]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "import",
+        "preview"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Usage: memrynote import preview <source> <path...>\n"
+    },
+    {
+      "argv": [
+        "import",
+        "start"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Usage: memrynote import start <source> <path...>\n"
+    },
+    {
+      "argv": [
+        "import",
+        "preview",
+        "nope",
+        "x"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Unknown import source: nope. Run `memrynote import sources` to list them.\n"
+    },
+    {
+      "argv": [
+        "import",
+        "start",
+        "bear",
+        "x"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "The Bear importer is not available from the CLI. Needs the desktop app: it imports attachments from the archive.\n"
+    },
+    {
+      "argv": [
+        "import",
+        "preview",
+        "markdown"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing source path\n"
+    },
+    {
+      "argv": [
+        "import",
+        "preview",
+        "markdown",
+        "x",
+        "--folder",
+        "a/../b"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Invalid import folder: a/../b\n"
+    },
+    {
+      "argv": [
+        "import",
+        "preview",
+        "csv",
+        "x",
+        "--folder",
+        "/"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Invalid import folder: /\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "import",
+        "preview",
+        "markdown",
+        "{tmp}/src/md",
+        "{tmp}/src/Lone.md",
+        "{tmp}/src/data.txt",
+        "{tmp}/src/missing.md"
+      ],
+      "exit": 0,
+      "stdout": "{\"groups\":[{\"label\":\"md\",\"counts\":[{\"labelKey\":\"import.stats.notes\",\"value\":1}],\"sampleTitles\":[\"Inner Note\"],\"warnings\":[\"2 image/file reference(s) point at local files. The CLI does not copy them into the vault; import from the desktop app to bring attachments along.\"]},{\"label\":\"Lone.md\",\"counts\":[{\"labelKey\":\"import.stats.notes\",\"value\":1}],\"sampleTitles\":[\"Custom Title\"]},{\"label\":\"data.txt\",\"counts\":[{\"labelKey\":\"import.stats.notes\",\"value\":0}],\"sampleTitles\":[],\"error\":{\"code\":\"readFileFailed\",\"message\":\"Not a markdown file or folder\"}},{\"label\":\"missing.md\",\"counts\":[{\"labelKey\":\"import.stats.notes\",\"value\":0}],\"sampleTitles\":[],\"error\":{\"code\":\"readFileFailed\",\"message\":\"ENOENT: no such file or directory, stat '<tmp>/src/missing.md'\"}}]}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "import",
+        "preview",
+        "csv",
+        "{tmp}/src/people.csv",
+        "{tmp}/src/missing.csv"
+      ],
+      "exit": 0,
+      "stdout": "{\n  \"groups\": [\n    {\n      \"label\": \"people.csv\",\n      \"counts\": [\n        {\n          \"labelKey\": \"import.stats.notes\",\n          \"value\": 2\n        }\n      ],\n      \"sampleTitles\": [\n        \"Ada\",\n        \"Bob\"\n      ],\n      \"warnings\": [\n        \"people.csv: Skipped row with empty title (column \\\"name\\\")\"\n      ]\n    },\n    {\n      \"label\": \"missing.csv\",\n      \"counts\": [\n        {\n          \"labelKey\": \"import.stats.notes\",\n          \"value\": 0\n        }\n      ],\n      \"sampleTitles\": [],\n      \"error\": {\n        \"code\": \"readFileFailed\",\n        \"message\": \"ENOENT: no such file or directory, open '<tmp>/src/missing.csv'\"\n      }\n    }\n  ]\n}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "import",
+        "preview",
+        "roam",
+        "{tmp}/src/graph.json",
+        "{tmp}/src/bad.json"
+      ],
+      "exit": 0,
+      "stdout": "{\"groups\":[{\"label\":\"graph.json\",\"counts\":[{\"labelKey\":\"import.stats.notes\",\"value\":2}],\"sampleTitles\":[\"Page A\",\"Page B\"],\"warnings\":[\"Page created/edited times are not carried over by the CLI import.\"]},{\"label\":\"bad.json\",\"counts\":[{\"labelKey\":\"import.stats.notes\",\"value\":0}],\"sampleTitles\":[],\"error\":{\"code\":\"readFileFailed\",\"message\":\"Not a Roam JSON export (expected an array of pages)\"}}]}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "import",
+        "start",
+        "markdown",
+        "{tmp}/src/md",
+        "{tmp}/src/Lone.md",
+        "{tmp}/src/data.txt"
+      ],
+      "exit": 0,
+      "stdout": "{\"importer\":\"markdown\",\"imported\":2,\"attachments\":0,\"skipped\":0,\"failed\":[{\"item\":\"<tmp>/src/data.txt\",\"error\":\"Not a markdown file or folder\"}],\"warnings\":[\"2 image/file reference(s) point at local files. The CLI does not copy them into the vault; import from the desktop app to bring attachments along.\",\"1 note(s) contain checklists. The CLI keeps them as plain markdown; the desktop import turns them into tasks.\"],\"notes\":[{\"id\":\"<id1>\",\"title\":\"Inner Note\",\"path\":\"Markdown/inner/Inner Note.md\"},{\"id\":\"<id2>\",\"title\":\"Custom Title\",\"path\":\"Markdown/Custom Title.md\"}]}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "import",
+        "start",
+        "csv",
+        "{tmp}/src/people.csv",
+        "--folder",
+        "/Imported/"
+      ],
+      "exit": 0,
+      "stdout": "{\"importer\":\"csv\",\"imported\":2,\"attachments\":0,\"skipped\":1,\"failed\":[],\"warnings\":[\"people.csv: Skipped row with empty title (column \\\"name\\\")\"],\"notes\":[{\"id\":\"<id3>\",\"title\":\"Ada\",\"path\":\"Imported/Ada.md\"},{\"id\":\"<id4>\",\"title\":\"Bob\",\"path\":\"Imported/Bob.md\"}]}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "import",
+        "start",
+        "roam",
+        "{tmp}/src/graph.json",
+        "--folder",
+        "Roamed"
+      ],
+      "exit": 0,
+      "stdout": "{\"importer\":\"roam\",\"imported\":2,\"attachments\":0,\"skipped\":0,\"failed\":[],\"warnings\":[\"Page created/edited times are not carried over by the CLI import.\"],\"notes\":[{\"id\":\"<id5>\",\"title\":\"Page A\",\"path\":\"Roamed/Page A.md\"},{\"id\":\"<id6>\",\"title\":\"Page B\",\"path\":\"Roamed/Folder/Page B.md\"}]}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "notes",
+        "exists",
+        "Markdown/inner/Inner Note"
+      ],
+      "exit": 0,
+      "stdout": "{\"exists\":true}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "notes",
+        "exists",
+        "Markdown/Custom Title"
+      ],
+      "exit": 0,
+      "stdout": "{\"exists\":true}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "notes",
+        "exists",
+        "Imported/Bob"
+      ],
+      "exit": 0,
+      "stdout": "{\"exists\":true}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "notes",
+        "exists",
+        "Roamed/Folder/Page B"
+      ],
+      "exit": 0,
+      "stdout": "{\"exists\":true}\n",
+      "stderr": ""
+    }
+  ]
+}

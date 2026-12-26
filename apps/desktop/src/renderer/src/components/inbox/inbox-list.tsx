@@ -39,8 +39,8 @@ import {
   ContextMenuTrigger
 } from '@/components/ui/context-menu'
 import { metadataAs } from '@/components/inbox-detail/item-metadata'
-import { isF2RenameEvent } from '@/lib/inline-rename-focus'
 import { InboxRowNameInput } from './inbox-row-name-input'
+import { isF2RenameEvent } from '@/lib/inline-rename-focus'
 import {
   formatDuration,
   formatCompactRelativeTime,
@@ -48,6 +48,8 @@ import {
   type TimePeriod
 } from '@/lib/inbox-utils'
 import { cn } from '@/lib/utils'
+import { getActiveLocale } from '@/lib/active-locale'
+import { toWebviewUrl } from '@/lib/memry-file-url'
 import {
   type DisplayDensity,
   DENSITY_CONFIG,
@@ -234,7 +236,7 @@ const ThumbnailImage = ({ thumbnailUrl }: { thumbnailUrl: string }): React.JSX.E
   return (
     <div className="w-9 h-9 rounded-md overflow-hidden bg-muted shrink-0 ring-1 ring-border/50">
       <img
-        src={thumbnailUrl}
+        src={toWebviewUrl(thumbnailUrl)}
         alt=""
         className="w-full h-full object-cover"
         onError={() => setImageError(true)}
@@ -478,10 +480,10 @@ export function InboxListItem({
   }
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>): void => {
-    if (canRename && !isRenaming && !isQuickFileActive && !contextMenuOpen && isF2RenameEvent(e)) {
-      e.preventDefault()
-      setIsRenaming(true)
-    }
+    if (!canRename || isRenaming || isQuickFileActive || contextMenuOpen) return
+    if (!isF2RenameEvent(e)) return
+    e.preventDefault()
+    setIsRenaming(true)
   }
 
   const row = (
@@ -635,7 +637,7 @@ export function InboxListItem({
             {item.snoozedUntil && (
               <Pill variant="filled" color="gray">
                 {t('list.snoozedUntilShort', {
-                  date: new Date(item.snoozedUntil).toLocaleDateString('en-US', {
+                  date: new Date(item.snoozedUntil).toLocaleDateString(getActiveLocale(), {
                     month: 'short',
                     day: 'numeric'
                   })

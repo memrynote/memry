@@ -9,6 +9,7 @@
  */
 
 import { useEffect, useRef, useCallback } from 'react'
+import { isTabKey } from '@/lib/keyboard-event-key'
 
 /**
  * Focusable element selector
@@ -81,7 +82,7 @@ export function useFocusTrap({
     }
 
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== 'Tab') return
+      if (!isTabKey(e)) return
 
       const focusableElements = getFocusableElements()
       if (focusableElements.length === 0) return

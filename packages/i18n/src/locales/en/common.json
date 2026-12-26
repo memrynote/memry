@@ -187,19 +187,21 @@
     "moreRemindersDue": "{count, plural, one {# more reminder due} other {# more reminders due}}",
     "moreRemindersDueHint": "Check the reminders panel for details",
     "reminderView": "View",
-    "reminderDismiss": "Dismiss",
-    "reminderSnooze5m": "Snooze 5m",
     "reminderSnooze15m": "Snooze 15m",
-    "reminderSnoozeFailed": "Could not snooze reminder",
-    "reminderFallbackTitle": "Reminder",
-    "reminderTypeNote": "Note reminder",
-    "reminderTypeJournal": "Journal reminder",
-    "reminderTypeHighlight": "Highlight reminder",
-    "reminderTypeTask": "Task reminder",
-    "reminderTypeFallback": "Reminder due",
-    "calendarTitle": "Calendar",
     "searchIndexRepaired": "Search index repaired",
-    "searchIndexRepairedHint": "Part of the search index was damaged, so Memry rebuilt it. Your notes were not touched."
+    "searchIndexRepairedHint": "Part of the search index was damaged, so Memry rebuilt it. Your notes were not touched.",
+    "folderMoveUndone": "An interrupted folder move was undone",
+    "folderMoveUndoneHint": "Its notes are back in the folder they were moved from.",
+    "folderMoveShown": "Notes from an interrupted folder move are visible again",
+    "folderMoveConflictCopies": "Notes whose name was taken in the meantime end in “{suffix}”.",
+    "folderMoveIncomplete": "Some notes are in folders ending in “{suffix}”.",
+    "folderMoveNothingDeleted": "Nothing was deleted.",
+    "drop": {
+      "tooLarge": "A dropped file is larger than 2 GB.",
+      "tooMany": "Too many files are waiting to import. Drop fewer files and try again.",
+      "notAFile": "Folders can't be dropped here. Drop the files inside instead.",
+      "unreadable": "The dropped files could not be read. Try dropping them again."
+    }
   },
   "dateRelative": {
     "today": "Today",
@@ -209,7 +211,11 @@
     "daysOverdue": "{count, plural, one {# day overdue} other {# days overdue}}",
     "daysLate": "{count, plural, one {#d late} other {#d late}}",
     "inDays": "{count, plural, one {in # day} other {in # days}}",
-    "inWeeks": "{count, plural, one {in # week} other {in # weeks}}"
+    "inWeeks": "{count, plural, one {in # week} other {in # weeks}}",
+    "now": "now",
+    "minutesShort": "{count}m",
+    "hoursShort": "{count}h",
+    "daysShort": "{count}d"
   },
   "recurrence": {
     "everyNDays": "{count, plural, one {Every day} other {Every # days}}",
@@ -432,7 +438,8 @@
         "label": "Web search"
       },
       "models": {
-        "default": "Default",
+        "providerDefault": "{provider} default",
+        "refresh": "Refresh models",
         "label": "Model",
         "search": "Search models…",
         "useCustom": "Use \"{query}\"",
@@ -536,7 +543,8 @@
       "resolveWindow": "Could not resolve agent source window",
       "detectCli": "Could not detect agent backends",
       "loadDisclosure": "Could not load disclosure state",
-      "turnFailed": "The reply stopped with an error. Your message is kept, so you can send it again."
+      "turnFailed": "The reply stopped with an error. Your message is kept, so you can send it again.",
+      "modelRejected": "This model isn't available for your current account. Choose another model from the model menu and try again."
     },
     "actions": {
       "copy": "Copy",
@@ -729,7 +737,7 @@
       "feedbackDescription": "Tell us what's working, what's broken, or what you wish MemryNote did. We read every message.",
       "feedbackPlaceholder": "Your feedback…",
       "feedbackEmailLabel": "Email (optional)",
-      "feedbackEmailHint": "We reply to every message. Add your email to hear back.",
+      "feedbackReplyExplanation": "We reply to every message. Add your email to hear back.",
       "feedbackPrivacyTitle": "What gets sent",
       "feedbackPrivacyMessage": "Your message, exactly as you wrote it",
       "feedbackPrivacyEmailOptional": "Your email — only if you add it, and only so we can reply",
@@ -781,7 +789,8 @@
       "searchIcons": "Search icons...",
       "all": "All",
       "clearIcon": "Clear Icon",
-      "noIconsFoundFor": "No icons found for \""
+      "noIconsFoundFor": "No icons found for \"",
+      "selectNamedIcon": "Select {icon} icon"
     },
     "componentsKeyboardShortcutsModal": {
       "keyboardShortcuts": "Keyboard Shortcuts",
@@ -832,7 +841,8 @@
       "unknownTabType": "Unknown tab type: "
     },
     "componentsTabsAccessibleTab": {
-      "unsavedChanges": "unsaved changes"
+      "unsavedChanges": "unsaved changes",
+      "closeTab": "Close {title} tab"
     },
     "componentsTabsNewTabMenu": {
       "newTab": "New Tab",
@@ -924,6 +934,7 @@
         "openFolderDesc": "Use a folder of Markdown files you already keep.",
         "openFromSync": "Open from Memrynote Sync",
         "openFromSyncDesc": "Sign in and download a vault from your account.",
+        "moveVaultNow": "Move this vault now",
         "back": "Back",
         "createTitle": "Create a new vault",
         "createSubtitle": "A vault is a folder of Markdown files. You can move it later.",
@@ -960,6 +971,8 @@
     "componentsVaultSwitcher": {
       "noVaultsYet": "No vaults yet",
       "openVault": "Open vault",
+      "createVault": "Create vault",
+      "openFolderAsVault": "Open folder as vault",
       "settings": "Settings",
       "remove": "Remove “",
       "removeVaultTitle": "Remove “{name}” from list?",
@@ -1173,7 +1186,8 @@
       "tabs": {
         "focusPane": "Focus another pane",
         "moveTabToPane": "Move tab to pane",
-        "maximizePane": "Maximize current pane"
+        "maximizePane": "Maximize current pane",
+        "resetPaneSizes": "Reset pane sizes"
       },
       "inbox": {
         "nextItem": "Next item",
@@ -1271,7 +1285,8 @@
     "resetIcon": "Reset icon",
     "iconButton": "Change the icon of {name}",
     "leaveSandbox": "Back to {name}",
-    "iconFailed": "Could not change the vault icon"
+    "iconFailed": "Could not change the vault icon",
+    "iconPickerFailed": "Could not load the icon picker"
   },
   "sidebarHelp": {
     "label": "Help and feedback",
@@ -1552,6 +1567,14 @@
       "checkoutFailed": "Couldn't open checkout. Check your connection and try again.",
       "price": "${amount}"
     },
+    "recovery": {
+      "preparing": "Preparing your recovery key…",
+      "beginFailed": "Couldn't prepare your recovery key. Try again.",
+      "retry": "Try again",
+      "notNow": "Not now, set up later",
+      "conflictNotice": "Another device already created the recovery key for this account. Enter your 24-word recovery phrase to unlock sync on {device}.",
+      "completeFailed": "Couldn't finish recovery key setup. Your words haven't changed — try again."
+    },
     "ready": {
       "title": "Your space is ready",
       "body": "One last look before MemryNote opens.",
@@ -1663,6 +1686,46 @@
       "date": "October 13"
     }
   },
+  "vaultNotice": {
+    "missingQuarantine": "The quarantine file is missing and has no matching recovery record.",
+    "configUnreadable": "Memry can't read this vault's settings",
+    "configUnreadableHint": "Until .memry/config.json is fixed, Memry can't turn files into notes or follow moves. Fix the file, then restart Memry. Your notes are safe.",
+    "watchLimit": "Changes from other apps show up late",
+    "watchLimitHint": "Linux allows too few file watches for this vault, so Memry sees outside changes only when it rescans. Run this command, then restart Memry:",
+    "copyCommand": "Copy command",
+    "commandCopied": "Command copied. Paste it into a terminal.",
+    "copyFailed": "Couldn't copy the command. Type it from the notice instead.",
+    "undecidedFiles": "Some files didn't become notes",
+    "undecidedFilesHint": "A note or journal entry with the same name has different text, or hasn't synced to this device yet. Memry leaves these files unchanged and checks them again the next time it opens this vault.",
+    "keptRemovals": "Memry kept notes whose files were deleted",
+    "keptRemovalsHint": "These files were deleted outside Memry, but their notes had text the files never got. Memry kept the notes rather than delete that text on your other devices.",
+    "moreUnlisted": "Others aren't listed here.",
+    "keptReview": "Review",
+    "keptReviewTitle": "Notes kept after their files were deleted",
+    "keptReviewHint": "Restore a note's file from the text Memry kept, or delete the note on all your devices.",
+    "keptRestore": "Restore file",
+    "keptDelete": "Delete note",
+    "keptDeleteConfirm": "Delete this note on all your devices? Its text goes to the trash.",
+    "keptRestored": "File restored",
+    "keptDeleted": "Note deleted",
+    "keptActionFailed": "Something went wrong. The note is still kept.",
+    "journalDaysHeld": "Journal entries are waiting in a moved folder",
+    "journalDaysHeldHint": "The journal folder was moved or renamed outside Memry, and the journal folder setting can't follow it yet. Until it can, Memry won't create journal entries or change journal settings, and these folders can't be moved or deleted. Put all journal entries in one folder, or move the folder back. Your entries are safe.",
+    "journalChangeWaits": "A journal settings change didn't finish",
+    "journalChangeWaitsSettingsHint": "Memry closed while moving journal entries for a settings change, and can't put them back until it can read .memry/config.json. Fix the file, then restart Memry. Your entries are safe.",
+    "journalChangeWaitsTakenHint": "Memry closed while moving journal entries for a settings change. Another file or folder is where an entry needs to go back. Move it out of the way, then restart Memry. Your entries are safe.",
+    "journalChangeWaitsHint": "Memry closed while moving journal entries for a settings change, and couldn't put them back. It tries again the next time it opens this vault. Until then, the journal folders can't be moved or deleted. Your entries are safe.",
+    "journalChangeWaitsRefusedHint": "Memry couldn't finish moving journal entries for a settings change, and couldn't move all of them back. It tries again the next time it opens this vault. Until then, the journal folders can't be moved or deleted. Your entries are safe.",
+    "movesWait": "Some notes can't be moved yet",
+    "movesWaitHint": "Memry closed while moving or renaming these notes, and couldn't finish. They can't be moved or renamed until it does. Memry tries again the next time it opens this vault.",
+    "journalDaysRenamed": "Some journal entries no longer have a date name",
+    "journalDaysRenamedHint": "These journal entries were renamed outside Memry while their folder waited for the journal folder setting, so their names are no longer dates. They stay journal entries until you rename them back. Turning one into a note removes its journal entry on all your devices and keeps its text as a note. Its tags aren't kept.",
+    "turnIntoNotes": "Turn into notes",
+    "electronNotImported": "Your notes from the previous MemryNote app aren't here yet",
+    "electronNotImportedHint": "This folder holds data from the previous MemryNote app that Memry didn't move, so its files aren't notes yet. Re-import it to bring your notes back. Your files stay as they are.",
+    "electronReimport": "Re-import from this folder",
+    "electronReimported": "Notes re-imported from this folder"
+  },
   "iosBeta": {
     "badge": "New · TestFlight",
     "title": "Memry for iPhone is in beta",
@@ -1686,5 +1749,19 @@
     "entryJoin": "Join the beta",
     "entrySent": "Invite sent to {email}",
     "sendAgain": "Send again"
+  },
+  "externalLink": {
+    "title": "Could not open your browser.",
+    "body": "Copy the link and open it in a browser on this computer. Keep memrynote open until you finish.",
+    "label": "Link",
+    "copy": "Copy link",
+    "copied": "Link copied.",
+    "copyFailed": "Could not copy the link. Select and copy it from the field above."
+  },
+  "encryptionSetup": {
+    "sidebar": {
+      "setupNeeded": "Set up recovery key",
+      "unlockNeeded": "Unlock encrypted sync"
+    }
   }
 }

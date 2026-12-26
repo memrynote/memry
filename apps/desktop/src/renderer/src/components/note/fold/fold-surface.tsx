@@ -2,6 +2,7 @@ import { useEffect, useRef, type KeyboardEvent, type ReactNode } from 'react'
 import { useT } from '@memry/i18n/renderer'
 import { useAvailableCommands } from '@/commands'
 import { useTabIdentity } from '@/contexts/tabs/tab-identity'
+import { prefersReducedMotion } from '@/lib/scroll-behavior'
 import { cn } from '@/lib/utils'
 import { findParagraph } from './fold-display'
 import { paragraphPosition } from './fold-anchor'
@@ -150,7 +151,7 @@ export function FoldSurface({ fold, children }: FoldSurfaceProps) {
       if (block) insertTypedText(root, block, typed)
     }
     if (block && flash !== null && flash === anchor) {
-      flashBlock(block, window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+      flashBlock(block, prefersReducedMotion())
       dispatch({ type: 'clearFlash' })
     }
   }, [folded, layers, anchor, flash, dispatch])

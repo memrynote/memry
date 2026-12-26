@@ -104,16 +104,15 @@ struct VaultTabsView<Notes: View, Tasks: View, Journal: View, More: View>: View 
             // outlive it on the lock screen. The next vault refills its own window.
             .onDisappear {
                 Task {
-                    await ReminderScheduler.shared.clearAll()
+                    await ReminderScheduler.shared.clearAll(vaultId: vaultId)
                     await InboxNotifications.clearAll()
                 }
             }
             // Turning a module off stops its reminders on this phone (flow lane 06).
-            .onChange(of: local.isOn(.tasks)) { _, isOn in
-                if !isOn { Task { await ReminderScheduler.shared.clearAll() } }
-            }
-            .onChange(of: local.isOn(.inbox)) { _, isOn in
-                if !isOn { Task { await InboxNotifications.clearAll() } }
+            .onChange(of: local.isOn(.tasks)) { _, _ in ReminderScheduler.shared.scheduleRefill() }
+            .onChange(of: local.isOn(.calendar)) { _, _ in ReminderScheduler.shared.scheduleRefill() }
+            .onChange(of: local.isOn(.inbox)) { _, on in
+                if !on { Task { await InboxNotifications.clearAll() } }
             }
             // Sign out lives on Settings › Account (F1), so the shell stops
             // drawing it over every screen of the vault.

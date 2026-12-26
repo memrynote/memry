@@ -153,9 +153,13 @@ function DaySummaryContent({ summary }: { summary: DaySummary }): React.JSX.Elem
   )
 }
 
-const ChevronLeftIcon = (): React.JSX.Element => <ChevronLeft size={14} />
+const ChevronLeftIcon = (): React.JSX.Element => (
+  <ChevronLeft size={14} className="rtl:rotate-180" />
+)
 
-const ChevronRightIcon = (): React.JSX.Element => <ChevronRight size={14} />
+const ChevronRightIcon = (): React.JSX.Element => (
+  <ChevronRight size={14} className="rtl:rotate-180" />
+)
 
 export function DatePickerCalendar({
   selected,

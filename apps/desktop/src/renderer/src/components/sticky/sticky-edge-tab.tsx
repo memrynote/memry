@@ -4,6 +4,8 @@ import { useT } from '@memry/i18n/renderer'
 import { Plus, StickyNote } from '@/lib/icons'
 import { createLogger } from '@/lib/logger'
 import { cn } from '@/lib/utils'
+import { settingsService } from '@/services/settings-service'
+import { stickyService } from '@/services/sticky-service'
 
 const log = createLogger('Component:StickyEdgeTab')
 
@@ -27,8 +29,8 @@ export function StickyEdgeTab(): React.JSX.Element {
   const load = useCallback(async () => {
     try {
       const [list, settings] = await Promise.all([
-        window.api.sticky.listDrafts(),
-        window.api.settings.getStickySettings()
+        stickyService.listDrafts(),
+        settingsService.getStickySettings()
       ])
       setDrafts(list)
       setEdge(settings.tuckEdge)
@@ -40,13 +42,21 @@ export function StickyEdgeTab(): React.JSX.Element {
   useEffect(() => {
     // oxlint-disable-next-line react/set-state-in-effect -- IPC read on mount and on drafts-changed subscription
     void load()
-    return window.api.sticky.onDraftsChanged(() => void load())
+    return stickyService.onDraftsChanged(() => void load())
   }, [load])
 
-  const peek = (open: boolean): void => {
-    setPeeking(open)
-    void window.api.sticky.peek(open)
-  }
+  // Main holds the peek: on macOS it hears the hover, which this page never sees. A peek made
+  // before this page listened is read once it listens.
+  useEffect(
+    () =>
+      stickyService.onPeekChanged(setPeeking, () => {
+        stickyService
+          .peekState()
+          .then(setPeeking)
+          .catch((err: unknown) => log.error('Failed to read the edge tab peek', err))
+      }),
+    []
+  )
 
   const tab = (
     <button
@@ -110,5 +120,11 @@ export function StickyEdgeTab(): React.JSX.Element {
 }
 
 function unfold(draftId: string | null): void {
-  void window.api.sticky.unfold(draftId)
+  stickyService
+    .unfold(draftId)
+    .catch((err: unknown) => log.error('Failed to unfold the sticky', err))
+}
+
+function peek(open: boolean): void {
+  stickyService.peek(open).catch((err: unknown) => log.error('Failed to peek the edge tab', err))
 }

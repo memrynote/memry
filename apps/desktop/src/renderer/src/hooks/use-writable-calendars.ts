@@ -4,6 +4,7 @@ import {
   type ProviderCalendarDescriptorRecord
 } from '@memry/contracts/calendar-api'
 import { createLogger } from '@/lib/logger'
+import { calendarService } from '@/services/calendar-service'
 
 const log = createLogger('WritableCalendars')
 
@@ -19,13 +20,13 @@ export interface WritableCalendarGroup {
  * form reads exactly what it always did when Google is the only writer.
  */
 async function listOtherWritableCalendars(): Promise<WritableCalendarGroup[]> {
-  const { providers } = await window.api.calendar.listProviders()
+  const { providers } = await calendarService.listProviders()
   const writable = providers.filter(
     (provider) => provider.id !== GOOGLE_CALENDAR_PROVIDER && provider.capabilities.supportsWrite
   )
   const groups = await Promise.all(
     writable.map(async ({ id }) => {
-      const listed = await window.api.calendar.listProviderCalendars({ provider: id })
+      const listed = await calendarService.listProviderCalendars({ provider: id })
       return {
         provider: id,
         calendars: listed.calendars,

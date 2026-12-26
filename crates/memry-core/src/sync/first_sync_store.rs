@@ -6,12 +6,12 @@
 //! the pass sequencing around them. Nothing here does I/O beyond one
 //! statement; the ordering decisions are the caller's.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use rusqlite::{Connection, OptionalExtension as _, params};
 
 use crate::api::errors::StorageError;
-use crate::crdt::update_log::Namespace;
+use crate::crdt::update_log;
 use crate::domain::journal::not_a_journal_day;
 use crate::storage::nested_tx;
 
@@ -20,7 +20,7 @@ use super::body_pull::crdt_cursor_scope;
 use super::pack_bootstrap::body_plan::{BodyCheck, current};
 use super::store;
 
-use super::first_sync::{META_FIRST_SYNC_BODY_PACKS, RECENT_BODY_LIMIT};
+use super::first_sync::META_FIRST_SYNC_BODY_PACKS;
 
 /// Pass two's work list: everything the refs pass recorded that still has no
 /// payload, **newest first**.
@@ -43,9 +43,23 @@ pub(super) fn pending_metadata_ids(conn: &Connection) -> Result<Vec<String>, Sto
     Ok(ids)
 }
 
+/// Whether pass two left a row it can still fill: `metadata-only`, live, and not
+/// held corrupt or refused (`corrupt_reason`), which a re-read would not fix.
+pub(super) fn metadata_left_behind(conn: &Connection) -> Result<bool, StorageError> {
+    conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM sync_items
+                        WHERE payload_state = 'metadata-only' AND deleted_at IS NULL
+                          AND corrupt_reason IS NULL)",
+        [],
+        |row| row.get(0),
+    )
+    .map_err(sqlite_failed)
+}
+
 /// Pass three's work list: the note and journal documents inside the window,
-/// newest first, capped. A journal day's `notes` row (desktop's picture
-/// record under the day's id) is the day's, so it takes no second slot.
+/// newest first, capped at `limit` (`None`: every one). A journal day's
+/// `notes` row (desktop's picture record under the day's id) is the day's,
+/// so it takes no second slot.
 ///
 /// Read from the **projections**, not from `sync_items.updated_at`: the latter
 /// is the instant this device applied the row, which pass two rewrites to
@@ -54,7 +68,10 @@ pub(super) fn pending_metadata_ids(conn: &Connection) -> Result<Vec<String>, Sto
 pub(super) fn recent_document_ids(
     conn: &Connection,
     window_start: i64,
+    limit: Option<usize>,
 ) -> Result<Vec<String>, StorageError> {
+    // SQLite reads a negative `LIMIT` as none.
+    let limit = limit.map_or(-1, |limit| i64::try_from(limit).unwrap_or(i64::MAX));
     let mut statement = conn
         .prepare(&format!(
             "SELECT id FROM (
@@ -69,9 +86,7 @@ pub(super) fn recent_document_ids(
         ))
         .map_err(sqlite_failed)?;
     let ids = statement
-        .query_map(params![window_start, RECENT_BODY_LIMIT as i64], |row| {
-            row.get::<_, String>(0)
-        })
+        .query_map(params![window_start, limit], |row| row.get::<_, String>(0))
         .map_err(sqlite_failed)?
         .collect::<Result<Vec<String>, _>>()
         .map_err(sqlite_failed)?;
@@ -79,16 +94,14 @@ pub(super) fn recent_document_ids(
 }
 
 /// The background sweep (#3253): owes a body pull for every live note and
-/// journal document outside `pulled`, so each later pass's body step fetches
-/// them within its request budget. Desktop's paced catch-up queue is the
-/// reference; opening a note still fetches it at once.
-pub(super) fn owe_out_of_window(conn: &Connection, pulled: &[String]) -> Result<(), StorageError> {
+/// journal document, so each later pass's body step fetches the ones the
+/// bodies pass did not merge within its request budget. Desktop's paced
+/// catch-up queue is the reference; opening a note still fetches it at once.
+pub(super) fn owe_live_documents(conn: &Connection) -> Result<(), StorageError> {
     let live = live_document_ids(conn)?;
-    let pulled: HashSet<&str> = pulled.iter().map(String::as_str).collect();
-    // One transaction for the whole sweep (#5231): about 9,500 rows on a
-    // large vault, and a failure part way owes none of them rather than some.
+    // One transaction: one commit for a vault of ten thousand notes, not one each.
     let txn = nested_tx::begin(conn).map_err(sqlite_failed)?;
-    for id in live.iter().filter(|id| !pulled.contains(id.as_str())) {
+    for id in &live {
         body_debt::owe(&txn, id)?;
     }
     txn.commit().map_err(sqlite_failed)
@@ -202,16 +215,7 @@ pub(super) fn body_states(
 fn body_state(conn: &Connection, doc_id: &str) -> Result<BodyState, StorageError> {
     let cursor = store::read_cursor(conn, &crdt_cursor_scope(doc_id))?
         .and_then(|text| text.parse::<i64>().ok());
-    let revision: Option<String> = conn
-        .prepare_cached("SELECT server_revision FROM yjs_snapshots WHERE doc_id = ?1")
-        .and_then(|mut statement| {
-            statement
-                .query_row(params![Namespace::Server.row_id(doc_id)], |row| row.get(0))
-                .optional()
-        })
-        .map_err(sqlite_failed)?
-        .flatten();
-    Ok((cursor, revision))
+    Ok((cursor, update_log::server_revision(conn, doc_id)?))
 }
 
 /// The body pack phase's last step (chapter 08 §8.10, #5232), in one
@@ -223,24 +227,24 @@ fn body_state(conn: &Connection, doc_id: &str) -> Result<BodyState, StorageError
 /// list: its paging can skip a document created behind its cursor during the
 /// read, and an absent document takes its baseline through the route
 /// (§8.10). Without a manifest every document is owed: the batch route
-/// answers no head. Answers `(settled, owed)`.
+/// answers no head. Answers the settled documents and the count owed.
 pub(super) fn settle_pack_bodies(
     conn: &Connection,
     checks: Option<&HashMap<String, BodyCheck>>,
-) -> Result<(usize, usize), StorageError> {
+) -> Result<(Vec<String>, usize), StorageError> {
     let live = live_document_ids(conn)?;
     let txn = nested_tx::begin(conn).map_err(sqlite_failed)?;
-    let (mut settled, mut owed) = (0, 0);
-    for doc_id in &live {
-        let (cursor, revision) = body_state(&txn, doc_id)?;
+    let (mut settled, mut owed) = (Vec::new(), 0);
+    for doc_id in live {
+        let (cursor, revision) = body_state(&txn, &doc_id)?;
         let is_current = checks
-            .and_then(|checks| checks.get(doc_id))
+            .and_then(|checks| checks.get(&doc_id))
             .is_some_and(|check| current(check, cursor, revision.as_deref()));
         if is_current {
-            body_debt::settle(&txn, doc_id)?;
-            settled += 1;
+            body_debt::settle(&txn, &doc_id)?;
+            settled.push(doc_id);
         } else {
-            body_debt::owe(&txn, doc_id)?;
+            body_debt::owe(&txn, &doc_id)?;
             owed += 1;
         }
     }
@@ -275,7 +279,7 @@ pub fn read_meta(conn: &Connection, key: &str) -> Result<Option<String>, Storage
     .map_err(sqlite_failed)
 }
 
-pub(super) fn write_meta(conn: &Connection, key: &str, value: &str) -> Result<(), StorageError> {
+pub(crate) fn write_meta(conn: &Connection, key: &str, value: &str) -> Result<(), StorageError> {
     conn.execute(
         "INSERT INTO meta (key, value) VALUES (?1, ?2)
          ON CONFLICT(key) DO UPDATE SET value = excluded.value",
@@ -294,7 +298,31 @@ fn sqlite_failed(error: rusqlite::Error) -> StorageError {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::storage::open_data;
+    use crate::storage::{open_data, test_support::temp_dir};
+
+    /// Desktop's first sync passes no cap: past [`super::super::first_sync::RECENT_BODY_LIMIT`],
+    /// every live document is in the bodies pass's work list, newest first.
+    #[test]
+    fn no_limit_lists_every_live_document_past_the_phone_cap() {
+        let dir = temp_dir("first-sync-no-limit");
+        let db = open_data(&dir.path().join("data.db")).expect("open data.db");
+        let ids = db
+            .call_blocking(|conn| {
+                for n in 0..601i64 {
+                    conn.execute(
+                        "INSERT INTO notes (id, title, modified_at) VALUES (?1, 't', ?2)",
+                        params![format!("note{n:08}"), n],
+                    )
+                    .map_err(sqlite_failed)?;
+                }
+                let capped = recent_document_ids(conn, i64::MIN, Some(500))?;
+                assert_eq!(capped.len(), 500);
+                recent_document_ids(conn, i64::MIN, None)
+            })
+            .unwrap();
+        assert_eq!(ids.len(), 601);
+        assert_eq!(ids[0], "note00000600");
+    }
 
     fn notes(conn: &Connection, count: usize) {
         for index in 0..count {
@@ -318,11 +346,9 @@ mod tests {
     /// #5231: the sweep's debts land in one transaction, so a failure part way
     /// leaves none rather than some, and the next pass owes them all again.
     #[test]
-    fn the_out_of_window_debts_land_all_or_none() {
-        let dir = std::env::temp_dir().join(format!("memry-owe-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).expect("scratch");
-        let db = open_data(&dir.join("data.db")).expect("open");
+    fn the_live_document_debts_land_all_or_none() {
+        let dir = temp_dir("owe-live");
+        let db = open_data(&dir.path().join("data.db")).expect("open");
         db.call_blocking(|conn| {
             notes(conn, 100);
             conn.execute_batch(
@@ -330,11 +356,11 @@ mod tests {
                  BEGIN SELECT RAISE(ABORT, 'refused'); END",
             )
             .expect("trigger");
-            assert!(owe_out_of_window(conn, &["n0001".to_owned()]).is_err());
+            assert!(owe_live_documents(conn).is_err());
             assert_eq!(owed(conn), 0, "a failed sweep owes nothing");
             conn.execute_batch("DROP TRIGGER refuse").expect("drop");
-            owe_out_of_window(conn, &["n0001".to_owned()])?;
-            assert_eq!(owed(conn), 99, "every note outside the window is owed once");
+            owe_live_documents(conn)?;
+            assert_eq!(owed(conn), 100, "every live note is owed once");
             Ok(())
         })
         .expect("the sweep");

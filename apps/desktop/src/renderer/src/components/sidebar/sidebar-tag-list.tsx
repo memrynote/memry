@@ -1,42 +1,46 @@
 import * as React from 'react'
 import { getI18n } from 'react-i18next'
-import { toast } from 'sonner'
-import { Search, X, ChevronRight, ChevronDown, Tags } from '@/lib/icons'
+import { Search, X, ChevronRight, ChevronDown, Pencil, Tags } from '@/lib/icons'
 
 import { cn } from '@/lib/utils'
+import { isF2RenameEvent } from '@/lib/inline-rename-focus'
+import { IpcFailureError, extractErrorMessage, getIpcErrorCode } from '@/lib/ipc-error'
 import { createLogger } from '@/lib/logger'
-import { extractErrorMessage } from '@/lib/ipc-error'
 import {
-  handleInlineRenameBlur,
-  isF2RenameEvent,
-  stopInlineRenameKeyPropagation
-} from '@/lib/inline-rename-focus'
-import { renameTagWithProgress, toastTagRenamed } from '@/features/tag-fields/rename-toasts'
-import { TagRenameDialog } from '@/components/sidebar/tag-rename-dialog'
-import { TagTreeItem } from '@/components/sidebar/sidebar-tag-tree-item'
+  renameTagWithProgress,
+  toastTagChangeFailed,
+  toastTagRenamed
+} from '@/features/tag-fields/rename-toasts'
 import { useNoteTagsQuery } from '@/hooks/use-notes-query'
 import { useSidebarNavigation } from '@/hooks/use-sidebar-navigation'
 import { useToggleTagOnActiveTagTab } from '@/hooks/use-tag-and-tags'
 import { useTagCategories, type HubTag } from '@/hooks/use-tag-categories'
+import { getTagColors, tagLabelColor } from '@/components/note/tags-row/tag-colors'
 import { buildTagTree, type TagTreeNode } from '@/lib/tag-tree'
+import { NoteIconDisplay } from '@/lib/render-note-icon'
 import { Button } from '@/components/ui/button'
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuSeparator,
+  ContextMenuTrigger
+} from '@/components/ui/context-menu'
+import { BookmarkMenuItem } from '@/components/sidebar/bookmark-menu-item'
+import { OpenTargetMenuItems } from '@/components/sidebar/open-target-menu-items'
+import { SidebarTagCategoryHeader } from '@/components/sidebar/sidebar-tag-category-header'
+import { TagRenameDialog } from '@/components/sidebar/tag-rename-dialog'
+import { useOpenTarget } from '@/hooks/use-open-target'
+import { createTabFromSidebarItem } from '@/contexts/tabs/helpers'
 import { useT } from '@memry/i18n/renderer'
 import { SIDEBAR_SORT_DEFAULTS, type SidebarSortMode } from '@memry/contracts/sidebar-sort'
 import { useSidebarSortMode } from '@/hooks/use-sidebar-sort-mode'
 import { SidebarSortPicker } from '@/components/sidebar/sidebar-sort-picker'
 import { useSidebarSortLabels } from '@/components/sidebar/use-sidebar-sort-labels'
 
-type TagSortOption = 'manual' | 'count-desc' | 'count-asc' | 'alpha-asc' | 'alpha-desc'
-
 const log = createLogger('Component:SidebarTagList')
 
-function focusRenameInput(el: HTMLInputElement | null): void {
-  if (!el) return
-  requestAnimationFrame(() => {
-    el.focus()
-    el.select()
-  })
-}
+type TagSortOption = 'manual' | 'count-desc' | 'count-asc' | 'alpha-asc' | 'alpha-desc'
 
 const SORT_STORAGE_KEY = 'sidebar-tags-sort'
 const EXPANDED_STORAGE_KEY = 'sidebar-tags-expanded'
@@ -168,6 +172,198 @@ function buildGroupNodes(
 }
 
 // =============================================================================
+// TagTreeItem — recursive tree node
+// =============================================================================
+
+interface TagTreeItemProps {
+  node: TagTreeNode
+  expanded: Set<string>
+  onToggle: (fullPath: string) => void
+  onTagClick: (tag: string, color: string, additive: boolean) => void
+  onRenameTag: (tag: string) => void
+}
+
+function TagTreeItem({
+  node,
+  expanded,
+  onToggle,
+  onTagClick,
+  onRenameTag
+}: TagTreeItemProps): React.JSX.Element {
+  const { t } = useT('common')
+  const { t: tNotes } = useT('notes')
+  const [menuOpen, setMenuOpen] = React.useState(false)
+  const hasChildren = node.children.length > 0
+  const isExpanded = expanded.has(node.fullPath)
+  const colors = getTagColors(node.color ?? '', node.fullPath)
+
+  // The tag pill shrink-wraps its label, so the fade mask must only apply when
+  // the name is actually clipped — otherwise short names fade with room to spare.
+  const labelRef = React.useRef<HTMLSpanElement>(null)
+  const [isLabelTruncated, setIsLabelTruncated] = React.useState(false)
+
+  React.useLayoutEffect(() => {
+    const el = labelRef.current
+    if (!el) return undefined
+    const measure = (): void => setIsLabelTruncated(el.scrollWidth > el.clientWidth)
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(el)
+    return () => observer.disconnect()
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- node.name/inputs re-measure or re-render the external action slot
+  }, [node.name])
+
+  const handleChevronClick = (e: React.MouseEvent) => {
+    e.stopPropagation()
+    onToggle(node.fullPath)
+  }
+
+  // Ctrl (Windows/Linux) or Cmd (macOS) toggles this tag in the active tag
+  // page's AND filter instead of navigating. A plain click is untouched.
+  const handleTagClick = (e: React.MouseEvent) => {
+    e.preventDefault()
+    onTagClick(node.fullPath, node.color ?? '', e.metaKey || e.ctrlKey)
+  }
+
+  const handleTagKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>): void => {
+    if (menuOpen || node.isVirtual || !isF2RenameEvent(e)) return
+    e.preventDefault()
+    onRenameTag(node.fullPath)
+  }
+
+  // Middle-click opens the tag in a background tab — the row's "Open in New
+  // Tab" as a gesture (mousedown: middle never produces `click`).
+  const { openInNewTab } = useOpenTarget()
+  const handleTagMiddleClick = (e: React.MouseEvent): void => {
+    if (e.button !== 1) return
+    e.preventDefault()
+    openInNewTab(
+      createTabFromSidebarItem({
+        type: 'tag',
+        title: node.name,
+        path: '/tags/' + node.fullPath,
+        entityId: node.fullPath,
+        color: node.color ?? ''
+      }),
+      { background: true }
+    )
+  }
+
+  return (
+    <>
+      <div
+        className="flex items-center group rounded-md transition-colors hover:bg-muted"
+        style={{ paddingInlineStart: `${node.depth * 14 + 8}px` }}
+      >
+        {hasChildren ? (
+          <button
+            type="button"
+            onClick={handleChevronClick}
+            className="shrink-0 size-4 flex items-center justify-center rounded-sm hover:bg-foreground/5 transition-colors"
+            aria-label={isExpanded ? t('action.collapse') : t('action.expand')}
+          >
+            {isExpanded ? (
+              <ChevronDown className="size-2.5 text-muted-foreground" />
+            ) : (
+              <ChevronRight className="size-2.5 text-muted-foreground rtl:rotate-180" />
+            )}
+          </button>
+        ) : (
+          <span className="shrink-0 size-4" />
+        )}
+
+        <ContextMenu onOpenChange={setMenuOpen}>
+          <ContextMenuTrigger asChild>
+            <button
+              type="button"
+              onClick={handleTagClick}
+              onMouseDown={handleTagMiddleClick}
+              onKeyDown={handleTagKeyDown}
+              title={`${node.fullPath} (${node.totalCount})`}
+              className={cn(
+                'flex items-center gap-1.5 rounded-sm py-0.5 px-1.5 text-[11px] font-medium leading-3.5 min-w-0',
+                node.isVirtual && 'opacity-60'
+              )}
+              style={
+                colors
+                  ? { backgroundColor: `${colors.text}1A`, color: tagLabelColor(colors.text) }
+                  : { backgroundColor: 'var(--muted)', color: 'var(--muted-foreground)' }
+              }
+            >
+              {node.icon ? (
+                <NoteIconDisplay
+                  value={node.icon}
+                  className="size-3 shrink-0 text-[11px] leading-none"
+                />
+              ) : (
+                <span
+                  className="size-1.5 rounded-full shrink-0"
+                  style={
+                    colors
+                      ? { backgroundColor: colors.text }
+                      : { backgroundColor: 'var(--muted-foreground)' }
+                  }
+                />
+              )}
+              <span
+                ref={labelRef}
+                className={cn('min-w-0 truncate', isLabelTruncated && 'sidebar-label-fade-mask')}
+              >
+                {node.name}
+              </span>
+            </button>
+          </ContextMenuTrigger>
+          <ContextMenuContent className="w-48">
+            <OpenTargetMenuItems
+              tab={createTabFromSidebarItem({
+                type: 'tag',
+                title: node.name,
+                path: '/tags/' + node.fullPath,
+                entityId: node.fullPath,
+                color: node.color ?? ''
+              })}
+            />
+            {!node.isVirtual && (
+              <>
+                <ContextMenuSeparator />
+                <ContextMenuItem onClick={() => onRenameTag(node.fullPath)}>
+                  <Pencil className="me-2 h-4 w-4" />
+                  {tNotes('tree.actions.rename')}
+                </ContextMenuItem>
+              </>
+            )}
+            <ContextMenuSeparator />
+            <BookmarkMenuItem itemType="tag" itemId={node.fullPath} />
+          </ContextMenuContent>
+        </ContextMenu>
+
+        {/* The note count is information, not chrome, and 10px is small text
+            under WCAG AA. `--muted-foreground` at 40% was 1.95:1 on the row's
+            hover background; the sidebar heading token holds 5.06:1 there. */}
+        <span className="ms-auto pe-2.5 text-[10px] text-sidebar-section-heading tabular-nums opacity-0 group-hover:opacity-100 transition-opacity">
+          {node.totalCount}
+        </span>
+      </div>
+
+      {hasChildren && isExpanded && (
+        <div className="flex flex-col gap-0.5">
+          {node.children.map((child) => (
+            <TagTreeItem
+              key={child.fullPath}
+              node={child}
+              expanded={expanded}
+              onToggle={onToggle}
+              onTagClick={onTagClick}
+              onRenameTag={onRenameTag}
+            />
+          ))}
+        </div>
+      )}
+    </>
+  )
+}
+
+// =============================================================================
 // SidebarTagList
 // =============================================================================
 
@@ -195,10 +391,6 @@ export function SidebarTagList({
   } = useTagCategories()
   const isLoading = isLoadingTags || isLoadingCategories
   const [renamingTag, setRenamingTag] = React.useState<string | null>(null)
-  const [renamingCategoryId, setRenamingCategoryId] = React.useState<string | null>(null)
-  const [categoryRenameValue, setCategoryRenameValue] = React.useState('')
-  const [isRenamingCategory, setIsRenamingCategory] = React.useState(false)
-  const categorySubmittingRef = React.useRef(false)
   const [showAllByGroup, setShowAllByGroup] = React.useState<Record<string, boolean>>({})
   const [searchOpen, setSearchOpen] = React.useState(false)
   const [searchQuery, setSearchQuery] = React.useState('')
@@ -364,6 +556,13 @@ export function SidebarTagList({
     setShowAllByGroup((prev) => ({ ...prev, [groupId]: !prev[groupId] }))
   }, [])
 
+  const handleSearchKeyDown = (e: React.KeyboardEvent): void => {
+    if (e.key === 'Escape') {
+      setSearchOpen(false)
+      setSearchQuery('')
+    }
+  }
+
   const handleTagRenameSubmit = React.useCallback(
     async (newName: string) => {
       if (renamingTag === null) return
@@ -371,57 +570,21 @@ export function SidebarTagList({
       try {
         const result = await renameTagWithProgress(renamingTag, newName)
         if (!result.success) {
-          throw new Error(result.error ?? tSettings('tags.toasts.renameFailed'))
+          throw new IpcFailureError(
+            result.error ?? tSettings('tags.toasts.renameFailed'),
+            result.code
+          )
         }
         toastTagRenamed(result, renamingTag, newName)
       } catch (err) {
         log.error('Failed to rename tag', err)
         const message = extractErrorMessage(err, tSettings('tags.toasts.renameFailed'))
-        toast.error(message)
+        await toastTagChangeFailed(message, getIpcErrorCode(err))
         throw err instanceof Error ? err : new Error(message)
       }
     },
     [renamingTag]
   )
-
-  const startCategoryRename = (group: TagGroup): void => {
-    categorySubmittingRef.current = false
-    setRenamingCategoryId(group.id)
-    setCategoryRenameValue(group.name)
-  }
-
-  const cancelCategoryRename = (): void => {
-    if (categorySubmittingRef.current) return
-    categorySubmittingRef.current = true
-    setRenamingCategoryId(null)
-    setCategoryRenameValue('')
-  }
-
-  const commitCategoryRename = async (group: TagGroup): Promise<void> => {
-    if (categorySubmittingRef.current) return
-    categorySubmittingRef.current = true
-    const trimmed = categoryRenameValue.trim()
-    if (!trimmed || trimmed === group.name) {
-      setRenamingCategoryId(null)
-      setCategoryRenameValue('')
-      return
-    }
-    setIsRenamingCategory(true)
-    try {
-      await renameCategory(group.id, trimmed)
-    } finally {
-      setIsRenamingCategory(false)
-      setRenamingCategoryId(null)
-      setCategoryRenameValue('')
-    }
-  }
-
-  const handleSearchKeyDown = (e: React.KeyboardEvent): void => {
-    if (e.key === 'Escape') {
-      setSearchOpen(false)
-      setSearchQuery('')
-    }
-  }
 
   if (isLoading) {
     return (
@@ -493,58 +656,13 @@ export function SidebarTagList({
                     4.5:1 AA floor for small text. The colour no longer changes
                     on hover — `bg-muted` carries the affordance, and the token
                     clears AA on that surface too. */}
-                {renamingCategoryId === group.id ? (
-                  <div className="flex items-center gap-1 px-2 py-0.5">
-                    {isGroupExpanded ? (
-                      <ChevronDown className="size-2.5 shrink-0 text-sidebar-section-heading" />
-                    ) : (
-                      <ChevronRight className="size-2.5 shrink-0 text-sidebar-section-heading" />
-                    )}
-                    <input
-                      ref={focusRenameInput}
-                      type="text"
-                      aria-label={tPhaseF('tagsHub.category.rename')}
-                      value={categoryRenameValue}
-                      onChange={(e) => setCategoryRenameValue(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') {
-                          e.preventDefault()
-                          void commitCategoryRename(group)
-                        } else if (e.key === 'Escape') {
-                          e.preventDefault()
-                          cancelCategoryRename()
-                        }
-                        stopInlineRenameKeyPropagation(e)
-                      }}
-                      onBlur={(e) =>
-                        handleInlineRenameBlur(e, () => void commitCategoryRename(group))
-                      }
-                      onClick={(e) => e.stopPropagation()}
-                      disabled={isRenamingCategory}
-                      className="flex-1 h-5 min-w-0 px-1 text-[11px] bg-background border border-input rounded focus:outline-none"
-                    />
-                  </div>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => handleToggle(`${CATEGORY_KEY_PREFIX}${group.id}`)}
-                    onKeyDown={(e) => {
-                      if (group.id !== UNCATEGORIZED_GROUP_ID && isF2RenameEvent(e)) {
-                        e.preventDefault()
-                        startCategoryRename(group)
-                      }
-                    }}
-                    className="flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold uppercase tracking-wide text-sidebar-section-heading hover:bg-muted transition-colors"
-                    aria-label={isGroupExpanded ? t('action.collapse') : t('action.expand')}
-                  >
-                    {isGroupExpanded ? (
-                      <ChevronDown className="size-2.5 shrink-0" />
-                    ) : (
-                      <ChevronRight className="size-2.5 shrink-0" />
-                    )}
-                    <span className="truncate">{group.name}</span>
-                  </button>
-                )}
+                <SidebarTagCategoryHeader
+                  name={group.name}
+                  isExpanded={isGroupExpanded}
+                  canRename={group.id !== UNCATEGORIZED_GROUP_ID}
+                  onToggle={() => handleToggle(`${CATEGORY_KEY_PREFIX}${group.id}`)}
+                  onRename={(nextName) => renameCategory(group.id, nextName)}
+                />
 
                 {isGroupExpanded && (
                   <div data-testid={`tag-group-${group.id}`} className="flex flex-col gap-0.5">
@@ -583,11 +701,10 @@ export function SidebarTagList({
           })
         )}
       </div>
-
       {renamingTag !== null && (
         <TagRenameDialog
           tag={renamingTag}
-          open
+          open={true}
           onOpenChange={(open) => {
             if (!open) setRenamingTag(null)
           }}

@@ -27,7 +27,7 @@ struct TaskListLayoutSection: Equatable {
 enum TaskListRules {
     /// The core question a view state asks.
     static func query(
-        _ view: TasksViewState, now: Date, zone: TimeZone = .current, weekStartsOn: UInt32
+        _ view: TasksViewState, now: Date, zone: TimeZone, weekStartsOn: UInt32
     ) -> TaskViewQuery {
         TaskViewQuery(
             tab: view.tab.rawValue,
@@ -35,36 +35,31 @@ enum TaskListRules {
             filtersJson: view.filters.json,
             sortJson: view.sort.json,
             now: TaskDates.localInstant(now, zone: zone),
-            today: today(now, zone: zone),
+            todayBounds: view.tab == .today ? dayBounds(now, zone: zone) : nil,
             weekStartsOn: weekStartsOn
         )
     }
 
     /// #4924. The project hub's question: every task of the project on All,
     /// in the core's default order, with no page filter.
-    static func projectQuery(
-        _ projectId: String, now: Date, zone: TimeZone = .current, weekStartsOn: UInt32
-    ) -> TaskViewQuery {
+    static func projectQuery(_ projectId: String, now: String, weekStartsOn: UInt32) -> TaskViewQuery {
         TaskViewQuery(
             tab: TasksTab.all.rawValue,
             projectId: projectId,
             filtersJson: nil,
             sortJson: TaskSortSpec().json,
-            now: TaskDates.localInstant(now, zone: zone),
-            today: today(now, zone: zone),
+            now: now,
+            todayBounds: nil,
             weekStartsOn: weekStartsOn
         )
     }
 
-    /// #6189. Today in `zone` as UTC instants, `[start, end)`, the range the
-    /// core reads `completedAt` in. A day with a clock change is 23 or 25
-    /// hours long, so only the calendar draws it.
-    static func today(_ now: Date, zone: TimeZone) -> TaskDayBounds? {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = zone
-        guard let day = calendar.dateInterval(of: .day, for: now) else { return nil }
-        let epochMs = { (date: Date) in Int64((date.timeIntervalSince1970 * 1000).rounded()) }
-        return TaskDayBounds(startMs: epochMs(day.start), endMs: epochMs(day.end))
+    private static func dayBounds(_ date: Date, zone: TimeZone) -> TaskDayBounds? {
+        guard let day = TaskDates.calendar(in: zone).dateInterval(of: .day, for: date) else { return nil }
+        return TaskDayBounds(
+            startMs: Int64((day.start.timeIntervalSince1970 * 1000).rounded()),
+            endMs: Int64((day.end.timeIntervalSince1970 * 1000).rounded())
+        )
     }
 
     /// #4924. The project hub's top-level rows of `ids`, in order: each task
@@ -179,7 +174,7 @@ enum TaskListRules {
         var titles: [String] = []
         var seen: Set<String> = [task.id]
         var parentId = task.parentId
-        while let id = parentId, seen.insert(id).inserted {
+        while titles.count < 3, let id = parentId, seen.insert(id).inserted {
             titles.insert(items[id]?.title ?? "", at: 0)
             parentId = items[id]?.parentId
         }

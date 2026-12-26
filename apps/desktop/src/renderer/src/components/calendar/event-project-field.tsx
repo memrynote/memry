@@ -8,7 +8,7 @@ import { extractErrorMessage } from '@/lib/ipc-error'
 import { X } from '@/lib/icons'
 import { createLogger } from '@/lib/logger'
 import type { Project } from '@/data/tasks-data'
-import { onProjectUpdated, tasksService, type ProjectRef } from '@/services/tasks-service'
+import { onProjectChange, tasksService, type ProjectRef } from '@/services/tasks-service'
 
 const log = createLogger('EventProjectField')
 
@@ -103,15 +103,30 @@ export function EventProjectField({
       pendingLoadsRef.current -= 1
     }
     const guardTimer = setTimeout(release, LOAD_GUARD_TIMEOUT_MS)
-    try {
-      const result = await tasksService.listForItem('calendar_event', eventId)
-      // `listForItem` runs through the main-side `withDb` wrapper: on a DB
-      // error it resolves `{ success: false, error }` instead of rejecting.
+    // A failed load says nothing about the stored links. Wiping them would show
+    // a linked event as "No project" and invite a re-link, so the last good
+    // links for this event stay; only a first load falls back to none.
+    const keepLinksAfterFailure = (error: string): void => {
+      log.error('Failed to load event projects', { eventId, error })
       if (loadTokenRef.current !== token) return
-      setLinkState({ eventId, links: Array.isArray(result) ? result : NO_LINKS })
+      setLinkState((prev) => (prev.eventId === eventId ? prev : { eventId, links: NO_LINKS }))
+    }
+    try {
+      // An error envelope (`{ success: false, error }`) is handled like a
+      // rejection, so a non-array answer never reaches `links`.
+      const result = await tasksService.listForItem('calendar_event', eventId)
+      if (Array.isArray(result)) {
+        if (loadTokenRef.current === token) setLinkState({ eventId, links: result })
+      } else {
+        const failure: unknown = result
+        const error =
+          typeof failure === 'object' && failure !== null && 'error' in failure
+            ? failure.error
+            : failure
+        keepLinksAfterFailure(extractErrorMessage(error))
+      }
     } catch (error) {
-      log.error('Failed to load event projects', extractErrorMessage(error))
-      if (loadTokenRef.current === token) setLinkState({ eventId, links: NO_LINKS })
+      keepLinksAfterFailure(extractErrorMessage(error))
     } finally {
       clearTimeout(guardTimer)
       release()
@@ -128,7 +143,7 @@ export function EventProjectField({
     // per event card — subscribing there would buy a listener per idle card
     // whose callback can only ever no-op.
     if (!isEdit || !eventId) return undefined
-    return onProjectUpdated(() => {
+    return onProjectChange(['updated'], () => {
       // `linkItemToProject` / `unlinkItemFromProject` publish `projectUpdated`
       // *before* they resolve, so reloading on our own writes would fetch the
       // half-written state between the two calls of a swap — a visible "No

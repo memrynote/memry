@@ -96,9 +96,9 @@
       "languageRegion": "Γλώσσα και περιοχή",
       "privacy": "Απόρρητο",
       "startupWindows": "Εκκίνηση και παράθυρα",
-      "notifications": "Notifications",
       "newNotes": "Νέες σημειώσεις",
-      "sticky": "Sticky"
+      "sticky": "Sticky",
+      "notifications": "Notifications"
     },
     "startup": {
       "launchAtLogin": {
@@ -199,6 +199,30 @@
         "error": "Αποτυχία ενημέρωσης της ρύθμισης παραμονής στη γραμμή μενού"
       }
     },
+    "notifications": {
+      "enabled": {
+        "label": "Desktop notifications",
+        "description": "Show system banners when reminders and calendar alerts are due."
+      },
+      "repeat": {
+        "label": "Repeat notifications",
+        "description": "Re-notify until you dismiss, snooze, or handle the item.",
+        "options": {
+          "off": "Off",
+          "minutes": "Every {minutes} minutes",
+          "hour": "Every hour"
+        }
+      },
+      "test": {
+        "label": "Test notification",
+        "description": "Send a sample reminder banner to check system permissions.",
+        "button": "Send test",
+        "sent": "Test notification sent",
+        "sentHint": "If you didn't see it, check your system notification settings.",
+        "unsupported": "Desktop notifications are not supported on this system."
+      },
+      "error": "Failed to update notification settings"
+    },
     "fileCreation": {
       "createInSelectedFolder": {
         "label": "Δημιουργία στον επιλεγμένο φάκελο"
@@ -253,34 +277,6 @@
         "left": "Αριστερό άκρο",
         "right": "Δεξιό άκρο"
       }
-    },
-    "notifications": {
-      "enabled": {
-        "label": "Reminder notifications",
-        "description": "Show desktop notifications when reminders and calendar alerts are due."
-      },
-      "repeat": {
-        "label": "Repeat missed reminders",
-        "description": "Keep notifying until you dismiss or snooze the reminder.",
-        "options": {
-          "5": "Every 5 minutes",
-          "10": "Every 10 minutes",
-          "15": "Every 15 minutes",
-          "30": "Every 30 minutes",
-          "60": "Every 1 hour",
-          "off": "Off"
-        }
-      },
-      "test": {
-        "label": "Test notification",
-        "description": "Send a test notification to verify system delivery.",
-        "button": "Send test",
-        "sent": "Test notification sent.",
-        "sentHint": "If nothing appears, allow notifications for MemryNote in your system settings.",
-        "unsupported": "This device can't show desktop notifications."
-      },
-      "error": "Failed to update notification settings",
-      "loadError": "Failed to load notification settings"
     }
   },
   "appearance": {
@@ -728,28 +724,15 @@
       "description": "Εμφάνιση κάθε σημείωσης στο ημερολόγιο ως ολοήμερο στοιχείο την ημέρα που δημιουργήθηκε",
       "error": "Αποτυχία ενημέρωσης εμφάνισης σημειώσεων στο ημερολόγιο"
     },
-    "notifications": {
-      "group": "Notifications",
-      "defaultReminder": {
-        "label": "Default event reminder",
-        "description": "Applied automatically to new calendar events.",
-        "error": "Failed to update default event reminder",
-        "options": {
-          "0": "At time of event",
-          "5": "5 minutes before",
-          "10": "10 minutes before",
-          "15": "15 minutes before",
-          "30": "30 minutes before",
-          "60": "1 hour before",
-          "1440": "1 day before",
-          "none": "None"
-        }
-      },
-      "notifyExternalEvents": {
-        "label": "External calendar reminders",
-        "description": "Notify for events synced from Google Calendar, CalDAV, and Apple Calendar.",
-        "error": "Failed to update external calendar reminders"
-      }
+    "defaultEventReminder": {
+      "label": "Default event reminder",
+      "description": "Pre-filled alert for new calendar events.",
+      "error": "Failed to update default event reminder"
+    },
+    "notifyExternalEvents": {
+      "label": "External calendar alerts",
+      "description": "Show Memry notifications for events synced from external calendars.",
+      "error": "Failed to update external calendar alerts"
     },
     "options": {
       "openJournal": "Άνοιγμα ημερολογίου γραφής",
@@ -978,6 +961,7 @@
     "v2": {
       "groups": {
         "layout": "Διάταξη",
+        "notifications": "Notifications",
         "connected": "Συνδεδεμένα ημερολόγια"
       },
       "addCalendar": "Προσθήκη ημερολογίου",
@@ -1019,6 +1003,8 @@
         "offline": "Εκτός σύνδεσης",
         "connecting": "Σύνδεση…",
         "localOnly": "Μόνο τοπικά",
+        "setupRequired": "Setup required",
+        "unlockRequired": "Unlock required",
         "pushed": "{count, plural, one {# στάλθηκε} other {# στάλθηκαν}}",
         "pulled": "{count, plural, one {# ελήφθη} other {# ελήφθησαν}}",
         "pushedPulled": "{parts}",
@@ -1279,15 +1265,59 @@
       "vaultPickerConfirm": "Λήψη επιλεγμένων"
     }
   },
+  "encryptionSetup": {
+    "intro": {
+      "titleWithPlan": "Your {plan} is active",
+      "titleDefault": "Set up your recovery key",
+      "description": "Create a 24-word recovery key to encrypt your notes end-to-end. Memry never sees your key and cannot reset it.",
+      "detail": "Keep it somewhere safe. You'll use it to unlock your vault on a new device if you ever lose access to this one.",
+      "create": "Create recovery key",
+      "creating": "Preparing recovery key…",
+      "notNow": "Not now",
+      "beginFailed": "Couldn't prepare your recovery key. Try again."
+    },
+    "confirm": {
+      "saving": "Finishing setup…",
+      "failed": "Couldn't finish recovery key setup. Your words haven't changed — try again.",
+      "retry": "Try again"
+    },
+    "done": {
+      "title": "Encrypted sync is ready",
+      "description": "Your notes now sync end-to-end encrypted across your devices.",
+      "done": "Done",
+      "linkAnotherDevice": "Link another device (QR)"
+    },
+    "unlock": {
+      "title": "Unlock encrypted sync",
+      "description": "This account already has a recovery key. Unlock sync on this device by linking another device or entering your 24-word recovery phrase.",
+      "conflictNotice": "Another device already created the recovery key for this account. Unlock this device with your existing key or link via QR.",
+      "notNow": "Not now",
+      "qrOption": "Link via QR code",
+      "qrOptionDescription": "Transfer keys from a device that is already unlocked",
+      "recoveryOption": "Enter recovery phrase",
+      "recoveryOptionDescription": "Enter your 24-word recovery phrase",
+      "failed": "Couldn't unlock encrypted sync. Check your recovery phrase and try again."
+    },
+    "card": {
+      "setupTitle": "Finish setting up encrypted sync",
+      "setupDescription": "Your plan is active, but sync is paused until you create your 24-word recovery key.",
+      "setupAction": "Set up recovery key",
+      "unlockTitle": "Unlock encrypted sync on this device",
+      "unlockDescription": "This account already has a recovery key. Link another device or enter your 24-word phrase to start syncing here.",
+      "unlockAction": "Unlock sync"
+    },
+    "popover": {
+      "setupDescription": "Your plan is active. Create your 24-word recovery key to start end-to-end encrypted sync.",
+      "setupAction": "Set up recovery key",
+      "unlockDescription": "This account already has a recovery key. Unlock this device to start syncing.",
+      "unlockAction": "Unlock sync"
+    }
+  },
   "devices": {
     "loading": "Φόρτωση συσκευών…",
     "loadingAria": "Φόρτωση συσκευών",
     "none": "Καμία συσκευή δεν έχει συνδεθεί ακόμη",
     "linkNew": "Σύνδεση νέας συσκευής",
-    "linkNeedsPlan": {
-      "title": "Η σύνδεση απαιτεί πακέτο συγχρονισμού",
-      "description": "Μια συνδεδεμένη συσκευή βλέπει τις σημειώσεις σας μόνο όταν ο συγχρονισμός είναι ενεργός. Χωρίς πακέτο, συνδεθείτε εκεί με τη φράση ανάκτησής σας και θα διατηρεί το δικό της θησαυροφυλάκιο."
-    },
     "thisDevice": "Αυτή η συσκευή",
     "lastSeen": "Τελευταία εμφάνιση πριν από {time}",
     "notSyncedYet": "Συνδέθηκε στον λογαριασμό πριν από {time}, δεν έχει συγχρονιστεί ακόμη",
@@ -1370,11 +1400,8 @@
       "failed": "Η τελευταία εκτέλεση απέτυχε ·",
       "retry": "Δοκιμάστε ξανά",
       "retryError": "Δεν ήταν δυνατή η επανάληψη της περίληψης",
-      "agentLabel": "Πράκτορας που γράφει τις περιλήψεις",
-      "agentAuto": "Αυτόματα",
-      "agentError": "Αποτυχία αλλαγής του πράκτορα περιλήψεων",
       "noAgent": "Δεν βρέθηκε πράκτορας ·",
-      "openAgents": "Άνοιγμα πρακτόρων"
+      "openProviders": "Open Providers"
     },
     "imageSearch": {
       "label": "Αναζήτηση εικόνων βάσει περιεχομένου",
@@ -1383,6 +1410,8 @@
       "disabled": "Η αναζήτηση εικόνων απενεργοποιήθηκε"
     },
     "unknownError": "Άγνωστο σφάλμα",
+    "showApiKey": "Show API key",
+    "hideApiKey": "Hide API key",
     "voice": {
       "providerDescription": "Πάροχος μετατροπής ομιλίας σε κείμενο για φωνητικά σημειώματα",
       "memoNameModeDescription": "Πώς ονομάζονται τα φωνητικά σημειώματα μετά τη μεταγραφή",
@@ -1406,6 +1435,7 @@
         "notDownloaded": "Δεν έχει γίνει λήψη"
       },
       "cacheHint": "Δεν περιλαμβάνεται στην εφαρμογή · Λήψη από τις Ρυθμίσεις · Αποθηκεύεται στην κρυφή μνήμη αυτής της συσκευής",
+      "redownloadNotice": "Αυτή η έκδοση χρησιμοποιεί νέα μηχανή φωνής, γι’ αυτό το Whisper Small πρέπει να ληφθεί ξανά (περίπου 490 MB).",
       "preparing": "Προετοιμασία Whisper Small…",
       "download": "Λήψη Whisper Small",
       "apiKey": "Κλειδί API OpenAI",
@@ -1453,7 +1483,7 @@
       "modelDescription": "Γλωσσικό μοντέλο για επανεγγραφή και περίληψη",
       "selectModel": "Επιλέξτε ένα μοντέλο",
       "apiKey": "Κλειδί API",
-      "apiKeyDescription": "Αποθηκεύεται τοπικά, αποστέλλεται μόνο στον πάροχο",
+      "apiKeyKeychainDescription": "Αποθηκεύεται στην κλειδοθήκη του λειτουργικού συστήματος, αποστέλλεται μόνο στον πάροχο",
       "apiKeyPlaceholder": "Κλειδί API {provider}",
       "ollamaUrl": "Διεύθυνση URL Ollama",
       "ollamaUrlDescription": "Διεύθυνση τοπικού διακομιστή",
@@ -1463,17 +1493,20 @@
       "customApiKeyPlaceholder": "Κλειδί API (προαιρετικό)",
       "customModelPlaceholder": "Αναγνωριστικό μοντέλου",
       "connection": "Σύνδεση",
-      "activePort": "Ενεργό στη θύρα {port}",
       "notConnected": "Δεν είναι συνδεδεμένο",
       "test": "Δοκιμή",
       "connected": "Συνδέθηκε! Ο διακομιστής εκτελείται στη θύρα {port}",
+      "connectedProvider": "Συνδέθηκε με {provider}",
       "connectFailed": "Αποτυχία σύνδεσης",
       "testFailed": "Η δοκιμή σύνδεσης απέτυχε",
-      "updateFailed": "Αποτυχία ενημέρωσης ρύθμισης"
+      "updateFailed": "Αποτυχία ενημέρωσης ρύθμισης",
+      "useLocalModel": "Use local model",
+      "useLocalModelApplied": "Inline editing now uses your local model server",
+      "useLocalModelApiKeyHint": "Local endpoint copied — add its API key here if the server requires one"
     },
     "tabs": {
-      "models": "Μοντέλα",
-      "agents": "Πράκτορες",
+      "providers": "Providers",
+      "onDevice": "On-device",
       "connect": "Σύνδεση"
     },
     "v2": {
@@ -2072,8 +2105,10 @@
     "dialogs": {
       "deleteTitle": "Διαγραφή ετικέτας",
       "deleteDescription": "Αφαίρεση του «{name}» από {count, plural, one {# στοιχείο} other {# στοιχεία}}; Η ενέργεια δεν μπορεί να αναιρεθεί.",
+      "deleteTasks": "Οι εργασίες με την #{tag} τη χάνουν επίσης.",
       "mergeTitle": "Συγχώνευση ετικέτας",
-      "mergeDescription": "Όλα τα στοιχεία με την ετικέτα «{source}» θα λάβουν την ετικέτα προορισμού. Η ετικέτα προέλευσης θα διαγραφεί.",
+      "mergeRetags": "Οι σημειώσεις, οι ημέρες και οι εργασίες με την ετικέτα «{source}» παίρνουν στη θέση της την ετικέτα προορισμού.",
+      "mergeBodyTagsStay": "Η #{source} που είναι γραμμένη στο κείμενο σημειώσεων παραμένει, οπότε αυτές οι σημειώσεις την κρατούν.",
       "targetPlaceholder": "Επιλογή ετικέτας προορισμού…",
       "colorTitle": "Αλλαγή χρώματος για «{name}»"
     },
@@ -2083,6 +2118,15 @@
       "renaming": "Μετονομασία #{oldName}: {done} / {total} σημειώσεις",
       "renamedBodySkipped": "Το «{newName}» δεν μπορεί να πληκτρολογηθεί ως ετικέτα εντός κειμένου, οπότε το #{oldName} στο κείμενο των σημειώσεων μένει όπως γράφτηκε",
       "renamedSomeFailed": "Δεν ήταν δυνατή η ενημέρωση {count, plural, one {# σημείωσης} other {# σημειώσεων}}. Ανοίξτε {count, plural, one {την} other {τις}} και προσθέστε ξανά την ετικέτα",
+      "mergedSomeKept": "Δεν ήταν δυνατή η ενημέρωση {count, plural, one {# σημείωσης} other {# σημειώσεων}}. Συγχωνεύστε ξανά την #{tag} για να ολοκληρωθεί.",
+      "deletedSomeKept": "Δεν ήταν δυνατή η ενημέρωση {count, plural, one {# σημείωσης} other {# σημειώσεων}}. Διαγράψτε ξανά την #{tag} για να ολοκληρωθεί.",
+      "mergedSomeStuck": "Δεν ήταν δυνατή η ενημέρωση {count, plural, one {# σημείωσης} other {# σημειώσεων}}. Διορθώστε τις παρακάτω σημειώσεις και μετά συγχωνεύστε ξανά την #{tag}.",
+      "deletedSomeStuck": "Δεν ήταν δυνατή η ενημέρωση {count, plural, one {# σημείωσης} other {# σημειώσεων}}. Διορθώστε τις παρακάτω σημειώσεις και μετά διαγράψτε ξανά την #{tag}.",
+      "renameUnfinished": "Η μετονομασία του #{oldName} σε #{newName} δεν ολοκληρώθηκε για {count, plural, one {# σημείωση} other {# σημειώσεις}}. Μετονομάστε ξανά το #{oldName} σε #{newName} για να ολοκληρωθεί.",
+      "renameUnfinishedMore": "{names} και {count, plural, one {# ακόμη} other {# ακόμη}}",
+      "stopRename": "Διακοπή αυτής της μετονομασίας",
+      "renameStopped": "Η μετονομασία του #{oldName} σε #{newName} διακόπηκε. Οι σημειώσεις που δεν ενημερώθηκαν κρατούν το #{oldName}.",
+      "stopRenameFailed": "Δεν ήταν δυνατή η διακοπή της μετονομασίας",
       "deleteFailed": "Αποτυχία διαγραφής ετικέτας",
       "deleted": "Το «{name}» διαγράφηκε από {count, plural, one {# στοιχείο} other {# στοιχεία}}",
       "mergeFailed": "Αποτυχία συγχώνευσης ετικετών",
@@ -2281,6 +2325,10 @@
         "prevVault": {
           "label": "Προηγούμενο θησαυροφυλάκιο",
           "description": "Μεταβείτε στο προηγούμενο θησαυροφυλάκιο της πλαϊνής στήλης"
+        },
+        "todayJournal": {
+          "label": "Σημερινό ημερολόγιο γραφής",
+          "description": "Άνοιγμα του ημερολογίου γραφής στη σημερινή καταχώριση"
         }
       },
       "tabs": {
@@ -2474,8 +2522,11 @@
         "vault-binding": "Τα κλειδιά αυτής της συσκευής επαναφέρθηκαν, αλλά αυτό το θησαυροφυλάκιο δεν έχει ρυθμιστεί ακόμη να συγχρονίζεται με τον λογαριασμό σας. Επιλέξτε πώς θα συγχρονιστεί από το μενού συγχρονισμού.",
         "vault-foreign": "Τα κλειδιά αυτής της συσκευής επαναφέρθηκαν, αλλά αυτό το θησαυροφυλάκιο ανήκει σε άλλον λογαριασμό. Μένει τοπικό σε αυτήν τη συσκευή.",
         "entitlement": "Τα κλειδιά αυτής της συσκευής επαναφέρθηκαν, αλλά ο συγχρονισμός απαιτεί ενεργό πακέτο Sync.",
-        "unavailable": "Τα κλειδιά αυτής της συσκευής επαναφέρθηκαν, αλλά ο συγχρονισμός δεν μπόρεσε να ξεκινήσει. Θα δοκιμάσει ξανά· κάντε επανεκκίνηση του Memry αν δεν γίνει."
-      }
+        "encryption-setup-required": "This device's keys are restored, but encrypted sync needs a recovery key before it can start.",
+        "unavailable": "Τα κλειδιά αυτής της συσκευής επαναφέρθηκαν, αλλά ο συγχρονισμός δεν μπόρεσε να ξεκινήσει. Θα δοκιμάσει ξανά· κάντε επανεκκίνηση του Memry αν δεν γίνει.",
+        "unavailable-restart": "Τα κλειδιά αυτής της συσκευής επαναφέρθηκαν, αλλά ο συγχρονισμός δεν μπόρεσε να ξεκινήσει. Κάντε επανεκκίνηση του Memry· αν ο συγχρονισμός εξακολουθεί να μην ξεκινά, αποσυνδεθείτε και συνδεθείτε ξανά."
+      },
+      "statusLabel": "Κατάσταση συγχρονισμού: {status}"
     },
     "pagesSettingsAiInlineSection": {
       "httpLocalhost11434V1": "http://localhost:11434/v1"
@@ -2486,7 +2537,6 @@
       "failedToUpdateTagColor": "Αποτυχία ενημέρωσης χρώματος ετικέτας",
       "failedToSendVerificationCode": "Αποτυχία αποστολής κωδικού επαλήθευσης",
       "invalidVerificationCode": "Μη έγκυρος κωδικός επαλήθευσης",
-      "accountSetupFailed": "Η ρύθμιση του λογαριασμού απέτυχε",
       "failedToResendCode": "Αποτυχία εκ νέου αποστολής κωδικού",
       "failedToSetUpDevice": "Αποτυχία ρύθμισης συσκευής",
       "failedToConfirmRecoveryPhrase": "Αποτυχία επιβεβαίωσης φράσης ανάκτησης",
@@ -2557,6 +2607,12 @@
     "header": {
       "title": "Δικαιώματα πράκτορα",
       "subtitle": "Επιλέξτε προεπιλεγμένη πρόσβαση, επιβεβαιώσεις και τοπικούς παρόχους για τη συνομιλία με πράκτορα."
+    },
+    "defaultAgent": {
+      "label": "Default agent",
+      "description": "Used for new Agent chats and summarizing long notes.",
+      "auto": "Auto",
+      "saveError": "Failed to update the default agent"
     },
     "cliAgents": {
       "claude": {
@@ -2658,7 +2714,8 @@
         "group": "Δικαιώματα",
         "hint": "Ισχύει για κάθε συνομιλία με πράκτορα",
         "access": "Πρόσβαση",
-        "changes": "Αλλαγές"
+        "changes": "Αλλαγές",
+        "saveFailed": "Η αλλαγή δεν αποθηκεύτηκε. Η ρύθμιση που εμφανίζεται είναι αυτή που ισχύει."
       },
       "runtimes": {
         "group": "Περιβάλλοντα εκτέλεσης πράκτορα",
@@ -2669,7 +2726,8 @@
         "hint": "Διακομιστής συμβατός με OpenAI σε αυτόν τον υπολογιστή",
         "notChecked": "Δεν έχει ελεγχθεί",
         "optional": "Προαιρετικό",
-        "fetchModels": "Ανάκτηση μοντέλων"
+        "fetchModels": "Ανάκτηση μοντέλων",
+        "saveFailed": "Could not save local model settings"
       },
       "alwaysAllowed": {
         "group": "Πάντα επιτρεπόμενα εργαλεία"

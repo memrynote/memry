@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, within } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { commands } from '../../../../../../generated/bindings'
 
 import { CheckboxEditor } from './CheckboxEditor'
 import { DateEditor } from './DateEditor'
@@ -102,6 +103,131 @@ describe('note info property editors', () => {
     vi.clearAllMocks()
     mocks.pickerValueChange = null
   })
+  afterEach(() => vi.restoreAllMocks())
+
+  // The same window blur ended a property value edit before the user typed (#3967): the row
+  // closes the editor on its `onBlur`, and the field left the DOM. The draft is still saved, so
+  // quitting from the taskbar after an alt-tab keeps it.
+  it.each([
+    [
+      'text',
+      (onChange: (value: unknown) => void, onBlur: () => void) => (
+        <TextEditor value="" onChange={onChange} onBlur={onBlur} />
+      ),
+      'textbox',
+      'movie series',
+      'movie series'
+    ],
+    [
+      'number',
+      (onChange: (value: unknown) => void, onBlur: () => void) => (
+        <NumberEditor value={null} onChange={onChange} onBlur={onBlur} />
+      ),
+      'spinbutton',
+      '4.5',
+      4.5
+    ],
+    [
+      'url',
+      (onChange: (value: unknown) => void, onBlur: () => void) => (
+        <UrlEditor value="" onChange={onChange} onBlur={onBlur} />
+      ),
+      'textbox',
+      'memrynote.com',
+      'memrynote.com'
+    ]
+  ])(
+    'the %s value editor saves its draft and stays open when the app window loses focus',
+    (_kind, editor, role, typed, saved) => {
+      const onChange = vi.fn()
+      const onBlur = vi.fn()
+      render(editor(onChange, onBlur))
+      fireEvent.change(screen.getByRole(role), { target: { value: typed } })
+
+      const windowFocused = vi.spyOn(document, 'hasFocus').mockReturnValue(false)
+      fireEvent.blur(screen.getByRole(role))
+      expect(onChange).toHaveBeenCalledExactlyOnceWith(saved)
+      expect(onBlur).not.toHaveBeenCalled()
+      expect(screen.getByRole(role)).toHaveValue(saved)
+
+      windowFocused.mockReturnValue(true)
+      fireEvent.blur(screen.getByRole(role))
+      expect(onChange.mock.calls).toEqual([[saved], [saved]])
+      expect(onBlur).toHaveBeenCalledOnce()
+    }
+  )
+
+  it('keeps an invalid url draft unsaved and open when the app window loses focus', () => {
+    const onChange = vi.fn()
+    const onBlur = vi.fn()
+    render(<UrlEditor value="https://memrynote.com" onChange={onChange} onBlur={onBlur} />)
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'not-a-url' } })
+
+    vi.spyOn(document, 'hasFocus').mockReturnValue(false)
+    fireEvent.blur(screen.getByRole('textbox'))
+    expect(onChange).not.toHaveBeenCalled()
+    expect(onBlur).not.toHaveBeenCalled()
+    expect(screen.getByRole('textbox')).toHaveValue('not-a-url')
+  })
+
+  // WebView2 blurs the focused field when the window is deactivated (#3919). An empty option
+  // field closes on blur, so another window opening used to close it before the user typed.
+  it.each([
+    [
+      'select',
+      () => (
+        <SelectEditor
+          value={null}
+          options={options}
+          defaultOpen
+          onChange={vi.fn()}
+          onAddOption={vi.fn()}
+        />
+      ),
+      'properties.newOption'
+    ],
+    [
+      'multiselect',
+      () => (
+        <MultiselectEditor
+          value={[]}
+          options={options}
+          defaultOpen
+          onChange={vi.fn()}
+          onAddOption={vi.fn()}
+        />
+      ),
+      'properties.newOption'
+    ],
+    [
+      'status',
+      () => (
+        <StatusEditor
+          value={null}
+          categories={categories}
+          defaultOpen
+          onChange={vi.fn()}
+          onAddOption={vi.fn()}
+        />
+      ),
+      'button.add'
+    ]
+  ])(
+    'the %s option name field stays open when the app window loses focus',
+    (_kind, editor, opener) => {
+      render(editor())
+      fireEvent.click(screen.getAllByRole('button', { name: opener })[0])
+      const field = () => screen.queryByPlaceholderText('properties.optionName')
+
+      const windowFocused = vi.spyOn(document, 'hasFocus').mockReturnValue(false)
+      fireEvent.blur(field()!)
+      expect(field()).toBeInTheDocument()
+
+      windowFocused.mockReturnValue(true)
+      fireEvent.blur(field()!)
+      expect(field()).not.toBeInTheDocument()
+    }
+  )
 
   it('edits text, long text, numbers, dates, and urls through keyboard and blur paths', () => {
     const onTextChange = vi.fn()
@@ -144,7 +270,7 @@ describe('note info property editors', () => {
     fireEvent.keyDown(dateInput, { key: 'Enter' })
     expect(onDateChange.mock.calls.at(-1)?.[0]).toEqual(new Date(2026, 4, 10))
 
-    const open = vi.spyOn(window, 'open').mockImplementation(() => null)
+    const open = vi.spyOn(commands, 'shellOpenLink').mockResolvedValue(null)
     rerender(
       <UrlEditor
         value="https://memrynote.com"
@@ -154,7 +280,7 @@ describe('note info property editors', () => {
       />
     )
     fireEvent.click(screen.getByRole('button', { name: 'properties.openUrlAria' }))
-    expect(open).toHaveBeenCalledWith('https://memrynote.com', '_blank', 'noopener,noreferrer')
+    expect(open).toHaveBeenCalledWith('https://memrynote.com')
     fireEvent.change(screen.getByDisplayValue('https://memrynote.com'), {
       target: { value: 'not-a-url' }
     })
@@ -180,13 +306,25 @@ describe('note info property editors', () => {
     expect(onChange).not.toHaveBeenCalled()
   })
 
+  it('lets the Shift+Tab WebKitGTK reports as an unidentified key move focus out of a number field (#7379)', () => {
+    render(<NumberEditor value={3} onChange={vi.fn()} autoFocus={false} />)
+
+    const notPrevented = fireEvent.keyDown(screen.getByLabelText('properties.types.number'), {
+      key: 'Unidentified',
+      code: 'Tab',
+      shiftKey: true
+    })
+
+    expect(notPrevented).toBe(true)
+  })
+
   it('toggles checkbox and rating values with mouse and keyboard', () => {
     const onCheck = vi.fn()
     const onRating = vi.fn()
 
-    render(<CheckboxEditor value={false} onChange={onCheck} />)
-    fireEvent.click(screen.getByRole('checkbox'))
-    fireEvent.keyDown(screen.getByRole('checkbox'), { key: ' ' })
+    render(<CheckboxEditor value={false} onChange={onCheck} ariaLabel="Done" />)
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Done' }))
+    fireEvent.keyDown(screen.getByRole('checkbox', { name: 'Done' }), { key: ' ' })
     expect(onCheck).toHaveBeenCalledWith(true)
 
     const { rerender } = render(<RatingEditor value={2} onChange={onRating} />)
@@ -259,6 +397,56 @@ describe('note info property editors', () => {
     fireEvent.keyDown(screen.getByPlaceholderText('properties.optionName'), { key: 'Enter' })
     expect(onAdd).toHaveBeenCalledWith(expect.objectContaining({ value: 'Soon' }))
     expect(onMultiChange).toHaveBeenCalledWith(['Todo', 'Unknown', 'Soon'])
+  })
+
+  // The per-option delete buttons are icon-only, so a screen reader needs a name for each one.
+  it('names every option delete button and removes the option it belongs to', () => {
+    const onRemove = vi.fn()
+    const pickers = [
+      {
+        element: (
+          <SelectEditor
+            value={null}
+            options={options}
+            onChange={vi.fn()}
+            onRemoveOption={onRemove}
+          />
+        ),
+        values: ['Todo', 'Done']
+      },
+      {
+        element: (
+          <MultiselectEditor
+            value={[]}
+            options={options}
+            onChange={vi.fn()}
+            onRemoveOption={onRemove}
+          />
+        ),
+        values: ['Todo', 'Done']
+      },
+      {
+        element: (
+          <StatusEditor
+            value={null}
+            categories={categories}
+            onChange={vi.fn()}
+            onRemoveOption={onRemove}
+          />
+        ),
+        values: ['Backlog', 'Working', 'Shipped']
+      }
+    ]
+
+    for (const { element, values } of pickers) {
+      onRemove.mockClear()
+      const { unmount } = render(element)
+      const deleteButtons = screen.getAllByRole('button', { name: 'button.delete' })
+      expect(deleteButtons).toHaveLength(values.length)
+      deleteButtons.forEach((button) => fireEvent.click(button))
+      expect(onRemove.mock.calls).toEqual(values.map((value) => [value]))
+      unmount()
+    }
   })
 
   it('drives status categories, selection, creation, removal, and orphan display', () => {

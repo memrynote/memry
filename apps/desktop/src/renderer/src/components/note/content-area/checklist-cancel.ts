@@ -14,6 +14,7 @@
  */
 
 import { Plugin } from 'prosemirror-state'
+import type { EditorView } from 'prosemirror-view'
 import { isMac } from '@/lib/shortcut-catalog'
 
 /* oxlint-disable typescript/no-explicit-any -- the note editor's BlockNote
@@ -44,14 +45,33 @@ function isCancelChord(event: KeyboardEvent): boolean {
 const CANCELED_BOX =
   '.bn-block-content[data-content-type="checkListItem"][data-canceled="true"] input[type="checkbox"]'
 
+/** ProseMirror's DOM observer: internal to prosemirror-view, with no hook for this. */
+interface ObservedView {
+  domObserver?: { stop: () => void; start: () => void }
+}
+
 /**
  * Names the canceled state on each canceled item's checkbox, which the strike
  * through shows only to sighted users, and takes the name off a restored one.
+ * Written with ProseMirror's DOM observer paused: it reads a write it did not
+ * make back from the DOM and draws the block again, without the name.
  */
-function labelCanceledBoxes(root: HTMLElement, label: string): void {
-  for (const box of root.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')) {
-    if (box.matches(CANCELED_BOX)) box.setAttribute('aria-label', label)
-    else if (box.getAttribute('aria-label') === label) box.removeAttribute('aria-label')
+function labelCanceledBoxes(view: EditorView, label: string): void {
+  const edits: Array<() => void> = []
+  for (const box of view.dom.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')) {
+    const named = box.getAttribute('aria-label') === label
+    if (box.matches(CANCELED_BOX)) {
+      if (!named) edits.push(() => box.setAttribute('aria-label', label))
+    } else if (named) edits.push(() => box.removeAttribute('aria-label'))
+  }
+  if (edits.length === 0) return
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion, anti-slop/no-chained-type-assertions -- prosemirror-view declares no `domObserver`; see `ObservedView`
+  const observer = (view as unknown as ObservedView).domObserver
+  observer?.stop()
+  try {
+    for (const edit of edits) edit()
+  } finally {
+    observer?.start()
   }
 }
 
@@ -84,11 +104,10 @@ export function createChecklistCancelPlugin(editor: any, labels: { canceled: str
     },
     view: (view) => {
       view.dom.addEventListener('click', onClick, true)
-      labelCanceledBoxes(view.dom, labels.canceled)
+      labelCanceledBoxes(view, labels.canceled)
       return {
-        update: (next, prev) => {
-          if (next.state.doc !== prev.doc) labelCanceledBoxes(next.dom, labels.canceled)
-        },
+        // Every update: one that keeps the document can still draw a box again.
+        update: (next) => labelCanceledBoxes(next, labels.canceled),
         destroy: () => view.dom.removeEventListener('click', onClick, true)
       }
     }

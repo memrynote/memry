@@ -158,10 +158,7 @@ export function useRelationSearch(query: string): RelationSearchState {
           }
         )
       const lowered = trimmed.toLowerCase()
-      // Wrapped rather than called bare: the window-api forwarder throws
-      // SYNCHRONOUSLY when the canvas bridge is not on `window.api` yet, and a
-      // synchronous throw here would escape the rejection handler below and
-      // surface as an unhandled error instead of an empty canvas group.
+      // A synchronous failure should also yield an empty canvas group.
       const searchingCanvases = Promise.resolve()
         .then(() => canvasService.list())
         .then(

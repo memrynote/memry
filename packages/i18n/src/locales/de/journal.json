@@ -196,8 +196,7 @@
     "fileNotFound": "Datei nicht gefunden: {target}",
     "openLinkedItemFailed": "Verlinktes Element konnte nicht geöffnet werden",
     "errorPrefix": "Fehler:",
-    "deleteFailed": "Journaleintrag konnte nicht gelöscht werden",
-    "bookmarkFailed": "Lesezeichen konnte nicht aktualisiert werden"
+    "deleteFailed": "Journaleintrag konnte nicht gelöscht werden"
   },
   "export": {
     "noteTitle": "Journal – {day}. {month} {year}"

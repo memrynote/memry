@@ -87,6 +87,7 @@ describe('sync-server app entry point', () => {
         PADDLE_CHECKOUT_TOKEN_SECRET: 'test-checkout-token-secret',
         PADDLE_API_KEY: 'test-paddle-api-key',
         TELEMETRY_HMAC_KEY: 'test-telemetry-hmac-key',
+        POSTHOG_KEY: 'phc_test_key',
         ALLOWED_ORIGIN: 'https://app.memry.test'
       })
     )
@@ -114,21 +115,64 @@ describe('sync-server app entry point', () => {
         PADDLE_WEBHOOK_SECRET: 'test-paddle-webhook-secret',
         PADDLE_CHECKOUT_TOKEN_SECRET: 'test-checkout-token-secret',
         PADDLE_API_KEY: 'test-paddle-api-key',
-        TELEMETRY_HMAC_KEY: ''
+        TELEMETRY_HMAC_KEY: '',
+        POSTHOG_KEY: 'phc_test_key'
       })
     )
 
     expect(response.status).toBe(500)
   })
 
-  it('rejects oversized telemetry bodies above 128KB', async () => {
-    const request = new Request('http://localhost/telemetry/batch', {
+  it('fails fast in production when POSTHOG_KEY is missing', async () => {
+    const response = await app.request(
+      'http://localhost/health',
+      {},
+      createEnv({
+        ENVIRONMENT: 'production',
+        JWT_PUBLIC_KEY: 'public-key',
+        JWT_PRIVATE_KEY: 'private-key',
+        RESEND_API_KEY: 'resend-key',
+        OTP_HMAC_KEY: 'test-hmac-key',
+        RECOVERY_DUMMY_SECRET: 'test-dummy-secret',
+        WEBHOOK_HMAC_KEY: 'test-webhook-hmac-key',
+        PADDLE_WEBHOOK_SECRET: 'test-paddle-webhook-secret',
+        PADDLE_CHECKOUT_TOKEN_SECRET: 'test-checkout-token-secret',
+        PADDLE_API_KEY: 'test-paddle-api-key',
+        TELEMETRY_HMAC_KEY: 'test-telemetry-hmac-key',
+        POSTHOG_KEY: ''
+      })
+    )
+
+    expect(response.status).toBe(500)
+  })
+
+  it('allows telemetry bodies up to 512KB and rejects oversized ones above 512KB with a health log', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const rateLimiter = {
+      idFromName: () => 'id',
+      get: () => ({
+        fetch: async () => Response.json({ count: 1, windowStart: Math.floor(Date.now() / 1000) })
+      })
+    } as unknown as DurableObjectNamespace
+    const withinLimit = new Request('http://localhost/telemetry/batch', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: new Uint8Array(128 * 1024 + 1)
+      body: new Uint8Array(256 * 1024)
     })
+    const withinResponse = await app.request(
+      withinLimit,
+      {},
+      createEnv({ RATE_LIMITER: rateLimiter })
+    )
+    // Reaches route validation (400), not 413.
+    expect(withinResponse.status).toBe(400)
 
-    const response = await app.request(request, {}, createEnv())
+    const oversized = new Request('http://localhost/telemetry/batch', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: new Uint8Array(512 * 1024 + 1)
+    })
+    const response = await app.request(oversized, {}, createEnv())
 
     expect(response.status).toBe(413)
     const body = await response.json()
@@ -138,6 +182,8 @@ describe('sync-server app entry point', () => {
         message: 'Request body too large'
       }
     })
+    const logged = warnSpy.mock.calls.map(([line]) => String(line)).join('\n')
+    expect(logged).toContain('body_too_large')
   })
 
   it('rejects oversized API bodies even when Content-Length is omitted', async () => {

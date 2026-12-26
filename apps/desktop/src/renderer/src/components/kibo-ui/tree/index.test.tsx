@@ -1,6 +1,6 @@
 import { act, createEvent, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { forwardRef } from 'react'
+import { forwardRef, useState } from 'react'
 
 import {
   TreeExpander,
@@ -98,13 +98,10 @@ function Controls() {
       <span data-testid="selected">{tree.selectedIds.join(',')}</span>
       <span data-testid="focused">{tree.focusedId ?? 'none'}</span>
       <span data-testid="root-icon">{tree.getEffectiveIcon('root') ?? 'none'}</span>
-      <button type="button" onClick={() => tree.expandAll()}>
-        expand all
-      </button>
-      <button type="button" onClick={() => tree.collapseAll()}>
+      <button type="button" onClick={() => tree.setNodesExpanded(['root', 'child-a'], false)}>
         collapse all
       </button>
-      <button type="button" onClick={() => tree.expandNodes(['root'])}>
+      <button type="button" onClick={() => tree.setNodesExpanded(['root'], true)}>
         expand root
       </button>
       <button type="button" onClick={() => tree.setNodeIcon('missing', 'Star')}>
@@ -114,8 +111,21 @@ function Controls() {
   )
 }
 
+type ExpandedTreeProps = Omit<
+  React.ComponentProps<typeof TreeProvider>,
+  'expandedIds' | 'onExpandedIdsChange'
+> & { initialExpandedIds?: string[] }
+
+const NO_IDS: string[] = []
+
+// The tree's caller owns the expanded set (NotesTree in the app).
+function ExpandedTree({ initialExpandedIds = NO_IDS, ...props }: ExpandedTreeProps) {
+  const [expandedIds, setExpandedIds] = useState(() => new Set(initialExpandedIds))
+  return <TreeProvider expandedIds={expandedIds} onExpandedIdsChange={setExpandedIds} {...props} />
+}
+
 function renderTree(
-  props: Partial<React.ComponentProps<typeof TreeProvider>> = {},
+  props: Partial<ExpandedTreeProps> = {},
   rootProps: Partial<React.ComponentProps<typeof TreeNodeTrigger>> = {}
 ) {
   const onSelectionChange = vi.fn()
@@ -123,9 +133,8 @@ function renderTree(
   const onIconChange = vi.fn()
 
   render(
-    <TreeProvider
-      defaultExpandedIds={['root']}
-      persistKey="tree-test"
+    <ExpandedTree
+      initialExpandedIds={['root']}
       multiSelect
       draggable
       onSelectionChange={onSelectionChange}
@@ -166,7 +175,7 @@ function renderTree(
           </TreeNodeContent>
         </TreeNode>
       </TreeView>
-    </TreeProvider>
+    </ExpandedTree>
   )
 
   return { onSelectionChange, onMove, onIconChange }
@@ -204,14 +213,13 @@ function dragOverAt(row: HTMLElement, clientY: number, transfer: unknown) {
 describe('TreeProvider and tree primitives', () => {
   beforeEach(() => {
     vi.useFakeTimers()
-    localStorage.clear()
   })
 
   afterEach(() => {
     vi.useRealTimers()
   })
 
-  it('selects, multi-selects, expands, collapses, and persists expanded ids', () => {
+  it('selects, multi-selects, expands, and collapses', () => {
     const { onSelectionChange } = renderTree()
 
     fireEvent.click(screen.getByText('Root'))
@@ -231,12 +239,9 @@ describe('TreeProvider and tree primitives', () => {
     fireEvent.click(screen.getByRole('button', { name: 'collapse all' }))
     expect(screen.queryByText('Child A')).not.toBeInTheDocument()
 
-    fireEvent.click(screen.getByRole('button', { name: 'expand all' }))
+    fireEvent.click(screen.getByRole('button', { name: 'expand root' }))
     fireEvent.click(screen.getByText('Child A'))
     expect(screen.getByText('Grandchild')).toBeInTheDocument()
-
-    vi.advanceTimersByTime(500)
-    expect(localStorage.getItem('tree-test')).toContain('root')
   })
 
   it('handles keyboard navigation, drag/drop, icon menu, and icon inheritance', () => {
@@ -302,13 +307,33 @@ describe('TreeProvider and tree primitives', () => {
     fireEvent.dragEnd(root)
   })
 
+  it('mirrors the expand and parent arrows in RTL, where nesting runs leftward', () => {
+    renderTree()
+    const childA = screen.getByText('Child A').closest('[data-tree-node-id]') as HTMLElement
+    // jsdom does not inherit `direction` from an ancestor's `dir`, so set it on the row.
+    childA.style.direction = 'rtl'
+    childA.focus()
+
+    fireEvent.keyDown(childA, { key: 'ArrowLeft' })
+    expect(screen.getByText('Grandchild')).toBeInTheDocument()
+
+    fireEvent.keyDown(childA, { key: 'ArrowLeft' })
+    expect(screen.getByTestId('selected')).toHaveTextContent('grandchild')
+
+    fireEvent.keyDown(childA, { key: 'ArrowRight' })
+    expect(screen.queryByText('Grandchild')).not.toBeInTheDocument()
+
+    fireEvent.keyDown(childA, { key: 'ArrowRight' })
+    expect(screen.getByTestId('selected')).toHaveTextContent('root')
+  })
+
   it('drops a node inside an empty folder row', () => {
     // #given — a folder with nothing in it yet. The virtualized copy of this
     // tree used to infer "takes children" from "has children" and refused the
     // drop; both trees now share `resolveDropPosition`.
     const onMove = vi.fn()
     render(
-      <TreeProvider persistKey="tree-empty-folder" draggable onMove={onMove}>
+      <ExpandedTree draggable onMove={onMove}>
         <TreeView>
           <TreeNode nodeId="note">
             <TreeNodeTrigger>
@@ -321,7 +346,7 @@ describe('TreeProvider and tree primitives', () => {
             </TreeNodeTrigger>
           </TreeNode>
         </TreeView>
-      </TreeProvider>
+      </ExpandedTree>
     )
 
     const source = screen.getByText('Loose Note').closest('[data-tree-node-id]') as HTMLElement
@@ -352,7 +377,7 @@ describe('TreeProvider and tree primitives', () => {
     // dispatches reproduces exactly that: no render in between.
     const onMove = vi.fn()
     render(
-      <TreeProvider persistKey="tree-uncommitted-hover" draggable onMove={onMove}>
+      <ExpandedTree draggable onMove={onMove}>
         <TreeView>
           <TreeNode nodeId="note">
             <TreeNodeTrigger>
@@ -365,7 +390,7 @@ describe('TreeProvider and tree primitives', () => {
             </TreeNodeTrigger>
           </TreeNode>
         </TreeView>
-      </TreeProvider>
+      </ExpandedTree>
     )
 
     const source = screen.getByText('Loose Note').closest('[data-tree-node-id]') as HTMLElement
@@ -399,7 +424,7 @@ describe('TreeProvider and tree primitives', () => {
     // recover it — even if the row that started the drag was unmounted since.
     const onMove = vi.fn()
     render(
-      <TreeProvider persistKey="tree-recovered-id" draggable onMove={onMove}>
+      <ExpandedTree draggable onMove={onMove}>
         <TreeView>
           <TreeNode nodeId="folder-empty" acceptsDropInside>
             <TreeNodeTrigger>
@@ -407,7 +432,7 @@ describe('TreeProvider and tree primitives', () => {
             </TreeNodeTrigger>
           </TreeNode>
         </TreeView>
-      </TreeProvider>
+      </ExpandedTree>
     )
 
     const target = screen.getByText('Empty Folder').closest('[data-tree-node-id]') as HTMLElement
@@ -428,25 +453,37 @@ describe('TreeProvider and tree primitives', () => {
     })
   })
 
-  it('lets a file dragged in from the OS reach the sidebar instead of swallowing it', () => {
-    // #given — the row's drop handler runs in the capture phase, so stopping
-    // propagation there cancels the bubble phase and the sidebar importer with it
+  it.each([
+    ['OS file', ['Files'], ''],
+    ['WebKitGTK file', ['text/uri-list', 'text/html'], ''],
+    ['web link', ['text/uri-list', 'text/html'], 'https://example.com/']
+  ] as const)('leaves a %s to the sidebar and link guard', (_, types, uriList) => {
     const { onMove } = renderTree()
+    const folder = screen.getByText('Child A')
+    const transfer = {
+      ...dataTransfer([...types], {
+        'text/uri-list': uriList,
+        'text/html': '<a href="#">file</a>'
+      }),
+      files: [],
+      items: []
+    }
     const sidebarDrop = vi.fn()
-    const childB = screen.getByText('Child B').closest('[data-tree-node-id]') as HTMLElement
     document.body.addEventListener('drop', sidebarDrop)
+    try {
+      const over = createEvent.dragOver(folder, { dataTransfer: transfer })
+      fireEvent(folder, over)
+      const drop = createEvent.drop(folder, { dataTransfer: transfer })
+      fireEvent(folder, drop)
 
-    const transfer = dataTransfer(['Files'])
-
-    // #when
-    fireEvent.dragOver(childB, { dataTransfer: transfer, clientY: 20 })
-    fireEvent.drop(childB, { dataTransfer: transfer })
-
-    // #then — no reorder claimed, and the event still bubbles out of the tree
-    expect(onMove).not.toHaveBeenCalled()
-    expect(sidebarDrop).toHaveBeenCalled()
-
-    document.body.removeEventListener('drop', sidebarDrop)
+      expect(sidebarDrop).toHaveBeenCalledOnce()
+      expect(over.defaultPrevented).toBe(false)
+      expect(transfer.dropEffect).not.toBe('move')
+      expect(drop.defaultPrevented).toBe(false)
+      expect(onMove).not.toHaveBeenCalled()
+    } finally {
+      document.body.removeEventListener('drop', sidebarDrop)
+    }
   })
 
   it('supports controlled selection, disabled selection, hidden chrome, and outside-context errors', () => {
@@ -477,7 +514,7 @@ describe('TreeProvider and tree primitives', () => {
 describe('canvas drag payload', () => {
   function renderNode(canvasNoteId?: string) {
     render(
-      <TreeProvider persistKey="tree-canvas-test" draggable>
+      <ExpandedTree draggable>
         <TreeView>
           <TreeNode nodeId="note-1" canvasNoteId={canvasNoteId}>
             <TreeNodeTrigger>
@@ -485,7 +522,7 @@ describe('canvas drag payload', () => {
             </TreeNodeTrigger>
           </TreeNode>
         </TreeView>
-      </TreeProvider>
+      </ExpandedTree>
     )
     return screen.getByText('Note One').closest('[draggable]') as HTMLElement
   }

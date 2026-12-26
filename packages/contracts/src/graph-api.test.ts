@@ -63,6 +63,25 @@ describe('GraphNodeSchema', () => {
     expect(withEmoji.success).toBe(true)
   })
 
+  it('accepts optional iconColor string or null', () => {
+    for (const iconColor of ['orange', null, undefined]) {
+      const result = GraphNodeSchema.safeParse({
+        id: 'n1',
+        type: 'note',
+        label: 'L',
+        tags: [],
+        wordCount: 1,
+        connectionCount: 0,
+        emoji: '🚀',
+        ...(iconColor !== undefined ? { iconColor } : {}),
+        color: '#ff0',
+        isOrphan: true,
+        isUnresolved: false
+      })
+      expect(result.success).toBe(true)
+    }
+  })
+
   it('rejects invalid type', () => {
     const result = GraphNodeSchema.safeParse({
       id: 'n1',

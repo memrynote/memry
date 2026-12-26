@@ -106,7 +106,14 @@ const getFixedShortcuts = (
           combos: [[mod, 'K', 'then', mod, shift, '←/→']],
           description: t('shortcuts.items.tabs.moveTabToPane')
         },
-        { combos: [[mod, 'K', 'then', 'M']], description: t('shortcuts.items.tabs.maximizePane') }
+        {
+          combos: [[mod, 'K', 'then', mod, 'M']],
+          description: t('shortcuts.items.tabs.maximizePane')
+        },
+        {
+          combos: [[mod, 'K', 'then', mod, '=']],
+          description: t('shortcuts.items.tabs.resetPaneSizes')
+        }
       ],
       editor: [
         { combos: [[mod, 'F']], description: t('shortcuts.items.notes.find') },

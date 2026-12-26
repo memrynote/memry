@@ -27,14 +27,25 @@ pub fn is_calendar_type(item_type: &str) -> bool {
 
 pub mod alerts;
 pub mod colors;
+pub mod device_sources;
+pub mod event_search;
+pub mod event_series;
 pub mod ical;
 pub mod ics;
 pub(crate) mod ics_url;
+pub mod linked_notes;
 pub mod projection;
+mod projection_events;
 pub mod projection_sources;
 pub mod providers;
 pub mod reads;
+pub mod rows;
 pub mod selection;
+pub mod series_delete;
+pub mod series_push;
+pub mod series_write;
+mod task_occurrences;
+pub mod writer_compat;
 pub mod zone;
 
 use std::cmp::Ordering;

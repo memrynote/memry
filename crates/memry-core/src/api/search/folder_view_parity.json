@@ -1,0 +1,708 @@
+{
+  "listings": [
+    {
+      "scope": {
+        "kind": "folder",
+        "path": "Projects"
+      },
+      "limit": 500,
+      "pages": [
+        {
+          "offset": 0,
+          "response": {
+            "notes": [
+              {
+                "id": "p-deep",
+                "path": "Projects/2024/Deep.md",
+                "title": "Deep",
+                "emoji": null,
+                "cover": null,
+                "folder": "/2024",
+                "tags": ["archive/2024"],
+                "created": "2024-06-01T00:00:00.000Z",
+                "modified": "2025-01-01T00:00:00.000Z",
+                "wordCount": 0,
+                "properties": {
+                  "due": "2024-12-31T09:30:00.000Z",
+                  "labels": [],
+                  "priority": -2,
+                  "project": ["memry://project/p1"]
+                },
+                "fileType": "markdown"
+              },
+              {
+                "id": "p-beta",
+                "path": "Projects/Beta.md",
+                "title": "Beta",
+                "emoji": null,
+                "cover": null,
+                "folder": "/",
+                "tags": ["work"],
+                "created": "2025-12-01T08:00:00.000Z",
+                "modified": "2026-01-15T12:30:00.000Z",
+                "wordCount": 7,
+                "properties": {
+                  "done": true,
+                  "due": "2026-13-40",
+                  "labels": ["solo"],
+                  "notes": null,
+                  "priority": 1.5,
+                  "rating": "good",
+                  "related": ["memry://note/p-deep"],
+                  "site": "not a url"
+                },
+                "fileType": "markdown"
+              },
+              {
+                "id": "p-alpha",
+                "path": "Projects/Alpha.md",
+                "title": "Alpha",
+                "emoji": "🚀",
+                "cover": "attachments/alpha-cover.png",
+                "folder": "/",
+                "tags": ["focus", "work"],
+                "created": "2026-01-01T09:00:00.000Z",
+                "modified": "2026-02-01T10:00:00.000Z",
+                "wordCount": 120,
+                "properties": {
+                  "done": false,
+                  "due": "2026-03-01",
+                  "labels": ["red", "blue"],
+                  "priority": 3,
+                  "site": "https://memrynote.com/docs",
+                  "stage": "build",
+                  "status": "In Progress",
+                  "summary": "First of the folder"
+                },
+                "fileType": "markdown"
+              },
+              {
+                "id": "p-spec",
+                "path": "Projects/Spec.pdf",
+                "title": "Spec",
+                "emoji": null,
+                "cover": null,
+                "folder": "/",
+                "tags": [],
+                "created": "2026-01-20T00:00:00.000Z",
+                "modified": "2026-03-01T00:00:00.000Z",
+                "wordCount": 0,
+                "properties": {},
+                "fileType": "pdf"
+              },
+              {
+                "id": "p-own",
+                "path": "Projects.md",
+                "title": "Projects",
+                "emoji": null,
+                "cover": null,
+                "folder": "/",
+                "tags": ["work"],
+                "created": "2025-11-01T00:00:00.000Z",
+                "modified": "2025-11-02T00:00:00.000Z",
+                "wordCount": 3,
+                "properties": {
+                  "status": "Not started",
+                  "summary": "The hub"
+                },
+                "fileType": "markdown"
+              }
+            ],
+            "total": 5,
+            "hasMore": false
+          }
+        }
+      ]
+    },
+    {
+      "scope": {
+        "kind": "folder",
+        "path": "Projects"
+      },
+      "limit": 2,
+      "pages": [
+        {
+          "offset": 0,
+          "response": {
+            "notes": [
+              {
+                "id": "p-deep",
+                "path": "Projects/2024/Deep.md",
+                "title": "Deep",
+                "emoji": null,
+                "cover": null,
+                "folder": "/2024",
+                "tags": ["archive/2024"],
+                "created": "2024-06-01T00:00:00.000Z",
+                "modified": "2025-01-01T00:00:00.000Z",
+                "wordCount": 0,
+                "properties": {
+                  "due": "2024-12-31T09:30:00.000Z",
+                  "labels": [],
+                  "priority": -2,
+                  "project": ["memry://project/p1"]
+                },
+                "fileType": "markdown"
+              },
+              {
+                "id": "p-beta",
+                "path": "Projects/Beta.md",
+                "title": "Beta",
+                "emoji": null,
+                "cover": null,
+                "folder": "/",
+                "tags": ["work"],
+                "created": "2025-12-01T08:00:00.000Z",
+                "modified": "2026-01-15T12:30:00.000Z",
+                "wordCount": 7,
+                "properties": {
+                  "done": true,
+                  "due": "2026-13-40",
+                  "labels": ["solo"],
+                  "notes": null,
+                  "priority": 1.5,
+                  "rating": "good",
+                  "related": ["memry://note/p-deep"],
+                  "site": "not a url"
+                },
+                "fileType": "markdown"
+              }
+            ],
+            "total": 3,
+            "hasMore": true
+          }
+        },
+        {
+          "offset": 2,
+          "response": {
+            "notes": [
+              {
+                "id": "p-alpha",
+                "path": "Projects/Alpha.md",
+                "title": "Alpha",
+                "emoji": "🚀",
+                "cover": "attachments/alpha-cover.png",
+                "folder": "/",
+                "tags": ["focus", "work"],
+                "created": "2026-01-01T09:00:00.000Z",
+                "modified": "2026-02-01T10:00:00.000Z",
+                "wordCount": 120,
+                "properties": {
+                  "done": false,
+                  "due": "2026-03-01",
+                  "labels": ["red", "blue"],
+                  "priority": 3,
+                  "site": "https://memrynote.com/docs",
+                  "stage": "build",
+                  "status": "In Progress",
+                  "summary": "First of the folder"
+                },
+                "fileType": "markdown"
+              },
+              {
+                "id": "p-spec",
+                "path": "Projects/Spec.pdf",
+                "title": "Spec",
+                "emoji": null,
+                "cover": null,
+                "folder": "/",
+                "tags": [],
+                "created": "2026-01-20T00:00:00.000Z",
+                "modified": "2026-03-01T00:00:00.000Z",
+                "wordCount": 0,
+                "properties": {},
+                "fileType": "pdf"
+              },
+              {
+                "id": "p-own",
+                "path": "Projects.md",
+                "title": "Projects",
+                "emoji": null,
+                "cover": null,
+                "folder": "/",
+                "tags": ["work"],
+                "created": "2025-11-01T00:00:00.000Z",
+                "modified": "2025-11-02T00:00:00.000Z",
+                "wordCount": 3,
+                "properties": {
+                  "status": "Not started",
+                  "summary": "The hub"
+                },
+                "fileType": "markdown"
+              }
+            ],
+            "total": 5,
+            "hasMore": false
+          }
+        }
+      ]
+    },
+    {
+      "scope": {
+        "kind": "folder",
+        "path": "Projects"
+      },
+      "limit": 4,
+      "pages": [
+        {
+          "offset": 0,
+          "response": {
+            "notes": [
+              {
+                "id": "p-deep",
+                "path": "Projects/2024/Deep.md",
+                "title": "Deep",
+                "emoji": null,
+                "cover": null,
+                "folder": "/2024",
+                "tags": ["archive/2024"],
+                "created": "2024-06-01T00:00:00.000Z",
+                "modified": "2025-01-01T00:00:00.000Z",
+                "wordCount": 0,
+                "properties": {
+                  "due": "2024-12-31T09:30:00.000Z",
+                  "labels": [],
+                  "priority": -2,
+                  "project": ["memry://project/p1"]
+                },
+                "fileType": "markdown"
+              },
+              {
+                "id": "p-beta",
+                "path": "Projects/Beta.md",
+                "title": "Beta",
+                "emoji": null,
+                "cover": null,
+                "folder": "/",
+                "tags": ["work"],
+                "created": "2025-12-01T08:00:00.000Z",
+                "modified": "2026-01-15T12:30:00.000Z",
+                "wordCount": 7,
+                "properties": {
+                  "done": true,
+                  "due": "2026-13-40",
+                  "labels": ["solo"],
+                  "notes": null,
+                  "priority": 1.5,
+                  "rating": "good",
+                  "related": ["memry://note/p-deep"],
+                  "site": "not a url"
+                },
+                "fileType": "markdown"
+              },
+              {
+                "id": "p-alpha",
+                "path": "Projects/Alpha.md",
+                "title": "Alpha",
+                "emoji": "🚀",
+                "cover": "attachments/alpha-cover.png",
+                "folder": "/",
+                "tags": ["focus", "work"],
+                "created": "2026-01-01T09:00:00.000Z",
+                "modified": "2026-02-01T10:00:00.000Z",
+                "wordCount": 120,
+                "properties": {
+                  "done": false,
+                  "due": "2026-03-01",
+                  "labels": ["red", "blue"],
+                  "priority": 3,
+                  "site": "https://memrynote.com/docs",
+                  "stage": "build",
+                  "status": "In Progress",
+                  "summary": "First of the folder"
+                },
+                "fileType": "markdown"
+              },
+              {
+                "id": "p-spec",
+                "path": "Projects/Spec.pdf",
+                "title": "Spec",
+                "emoji": null,
+                "cover": null,
+                "folder": "/",
+                "tags": [],
+                "created": "2026-01-20T00:00:00.000Z",
+                "modified": "2026-03-01T00:00:00.000Z",
+                "wordCount": 0,
+                "properties": {},
+                "fileType": "pdf"
+              },
+              {
+                "id": "p-own",
+                "path": "Projects.md",
+                "title": "Projects",
+                "emoji": null,
+                "cover": null,
+                "folder": "/",
+                "tags": ["work"],
+                "created": "2025-11-01T00:00:00.000Z",
+                "modified": "2025-11-02T00:00:00.000Z",
+                "wordCount": 3,
+                "properties": {
+                  "status": "Not started",
+                  "summary": "The hub"
+                },
+                "fileType": "markdown"
+              }
+            ],
+            "total": 5,
+            "hasMore": false
+          }
+        }
+      ]
+    },
+    {
+      "scope": {
+        "kind": "folder",
+        "path": "Projects/2024"
+      },
+      "limit": 500,
+      "pages": [
+        {
+          "offset": 0,
+          "response": {
+            "notes": [
+              {
+                "id": "p-deep",
+                "path": "Projects/2024/Deep.md",
+                "title": "Deep",
+                "emoji": null,
+                "cover": null,
+                "folder": "/",
+                "tags": ["archive/2024"],
+                "created": "2024-06-01T00:00:00.000Z",
+                "modified": "2025-01-01T00:00:00.000Z",
+                "wordCount": 0,
+                "properties": {
+                  "due": "2024-12-31T09:30:00.000Z",
+                  "labels": [],
+                  "priority": -2,
+                  "project": ["memry://project/p1"]
+                },
+                "fileType": "markdown"
+              }
+            ],
+            "total": 1,
+            "hasMore": false
+          }
+        }
+      ]
+    },
+    {
+      "scope": {
+        "kind": "folder",
+        "path": ""
+      },
+      "limit": 500,
+      "pages": [
+        {
+          "offset": 0,
+          "response": {
+            "notes": [
+              {
+                "id": "p-deep",
+                "path": "Projects/2024/Deep.md",
+                "title": "Deep",
+                "emoji": null,
+                "cover": null,
+                "folder": "/Projects/2024",
+                "tags": ["archive/2024"],
+                "created": "2024-06-01T00:00:00.000Z",
+                "modified": "2025-01-01T00:00:00.000Z",
+                "wordCount": 0,
+                "properties": {
+                  "due": "2024-12-31T09:30:00.000Z",
+                  "labels": [],
+                  "priority": -2,
+                  "project": ["memry://project/p1"]
+                },
+                "fileType": "markdown"
+              },
+              {
+                "id": "p-loose",
+                "path": "Inbox/Loose.md",
+                "title": "Loose",
+                "emoji": null,
+                "cover": null,
+                "folder": "/Inbox",
+                "tags": ["focus"],
+                "created": "2025-09-01T00:00:00.000Z",
+                "modified": "2025-09-02T00:00:00.000Z",
+                "wordCount": 2,
+                "properties": {},
+                "fileType": "markdown"
+              },
+              {
+                "id": "p-old",
+                "path": "Projects-old/Out.md",
+                "title": "Out",
+                "emoji": null,
+                "cover": null,
+                "folder": "/Projects-old",
+                "tags": ["work"],
+                "created": "2025-10-01T00:00:00.000Z",
+                "modified": "2025-10-02T00:00:00.000Z",
+                "wordCount": 1,
+                "properties": {},
+                "fileType": "markdown"
+              },
+              {
+                "id": "p-own",
+                "path": "Projects.md",
+                "title": "Projects",
+                "emoji": null,
+                "cover": null,
+                "folder": "/",
+                "tags": ["work"],
+                "created": "2025-11-01T00:00:00.000Z",
+                "modified": "2025-11-02T00:00:00.000Z",
+                "wordCount": 3,
+                "properties": {
+                  "status": "Not started",
+                  "summary": "The hub"
+                },
+                "fileType": "markdown"
+              },
+              {
+                "id": "p-beta",
+                "path": "Projects/Beta.md",
+                "title": "Beta",
+                "emoji": null,
+                "cover": null,
+                "folder": "/Projects",
+                "tags": ["work"],
+                "created": "2025-12-01T08:00:00.000Z",
+                "modified": "2026-01-15T12:30:00.000Z",
+                "wordCount": 7,
+                "properties": {
+                  "done": true,
+                  "due": "2026-13-40",
+                  "labels": ["solo"],
+                  "notes": null,
+                  "priority": 1.5,
+                  "rating": "good",
+                  "related": ["memry://note/p-deep"],
+                  "site": "not a url"
+                },
+                "fileType": "markdown"
+              },
+              {
+                "id": "p-alpha",
+                "path": "Projects/Alpha.md",
+                "title": "Alpha",
+                "emoji": "🚀",
+                "cover": "attachments/alpha-cover.png",
+                "folder": "/Projects",
+                "tags": ["focus", "work"],
+                "created": "2026-01-01T09:00:00.000Z",
+                "modified": "2026-02-01T10:00:00.000Z",
+                "wordCount": 120,
+                "properties": {
+                  "done": false,
+                  "due": "2026-03-01",
+                  "labels": ["red", "blue"],
+                  "priority": 3,
+                  "site": "https://memrynote.com/docs",
+                  "stage": "build",
+                  "status": "In Progress",
+                  "summary": "First of the folder"
+                },
+                "fileType": "markdown"
+              },
+              {
+                "id": "p-spec",
+                "path": "Projects/Spec.pdf",
+                "title": "Spec",
+                "emoji": null,
+                "cover": null,
+                "folder": "/Projects",
+                "tags": [],
+                "created": "2026-01-20T00:00:00.000Z",
+                "modified": "2026-03-01T00:00:00.000Z",
+                "wordCount": 0,
+                "properties": {},
+                "fileType": "pdf"
+              }
+            ],
+            "total": 7,
+            "hasMore": false
+          }
+        }
+      ]
+    },
+    {
+      "scope": {
+        "kind": "tag",
+        "tag": "work"
+      },
+      "limit": 500,
+      "pages": [
+        {
+          "offset": 0,
+          "response": {
+            "notes": [
+              {
+                "id": "p-alpha",
+                "path": "Projects/Alpha.md",
+                "title": "Alpha",
+                "emoji": "🚀",
+                "folder": "Projects",
+                "tags": ["focus", "work"],
+                "created": "2026-01-01T09:00:00.000Z",
+                "modified": "2026-02-01T10:00:00.000Z",
+                "wordCount": 0,
+                "properties": {
+                  "done": false,
+                  "due": "2026-03-01",
+                  "labels": ["red", "blue"],
+                  "priority": 3,
+                  "site": "https://memrynote.com/docs",
+                  "stage": "build",
+                  "status": "In Progress",
+                  "summary": "First of the folder"
+                },
+                "kind": "note",
+                "fileType": "markdown"
+              },
+              {
+                "id": "p-beta",
+                "path": "Projects/Beta.md",
+                "title": "Beta",
+                "emoji": null,
+                "folder": "Projects",
+                "tags": ["work"],
+                "created": "2025-12-01T08:00:00.000Z",
+                "modified": "2026-01-15T12:30:00.000Z",
+                "wordCount": 0,
+                "properties": {
+                  "done": true,
+                  "due": "2026-13-40",
+                  "labels": ["solo"],
+                  "notes": null,
+                  "priority": 1.5,
+                  "rating": "good",
+                  "related": ["memry://note/p-deep"],
+                  "site": "not a url"
+                },
+                "kind": "note",
+                "fileType": "markdown"
+              },
+              {
+                "id": "p-old",
+                "path": "Projects-old/Out.md",
+                "title": "Out",
+                "emoji": null,
+                "folder": "Projects-old",
+                "tags": ["work"],
+                "created": "2025-10-01T00:00:00.000Z",
+                "modified": "2025-10-02T00:00:00.000Z",
+                "wordCount": 0,
+                "properties": {},
+                "kind": "note",
+                "fileType": "markdown"
+              },
+              {
+                "id": "p-own",
+                "path": "Projects.md",
+                "title": "Projects",
+                "emoji": null,
+                "folder": "",
+                "tags": ["work"],
+                "created": "2025-11-01T00:00:00.000Z",
+                "modified": "2025-11-02T00:00:00.000Z",
+                "wordCount": 0,
+                "properties": {
+                  "status": "Not started",
+                  "summary": "The hub"
+                },
+                "kind": "note",
+                "fileType": "markdown"
+              }
+            ],
+            "total": 4,
+            "hasMore": false
+          }
+        }
+      ]
+    },
+    {
+      "scope": {
+        "kind": "tag",
+        "tag": "archive"
+      },
+      "limit": 500,
+      "pages": [
+        {
+          "offset": 0,
+          "response": {
+            "notes": [
+              {
+                "id": "p-deep",
+                "path": "Projects/2024/Deep.md",
+                "title": "Deep",
+                "emoji": null,
+                "folder": "Projects/2024",
+                "tags": ["archive/2024"],
+                "created": "2024-06-01T00:00:00.000Z",
+                "modified": "2025-01-01T00:00:00.000Z",
+                "wordCount": 0,
+                "properties": {
+                  "due": "2024-12-31T09:30:00.000Z",
+                  "labels": [],
+                  "priority": -2,
+                  "project": ["memry://project/p1"]
+                },
+                "kind": "note",
+                "fileType": "markdown"
+              }
+            ],
+            "total": 1,
+            "hasMore": false
+          }
+        }
+      ]
+    },
+    {
+      "scope": {
+        "kind": "tag",
+        "tag": "work",
+        "andTags": ["focus"]
+      },
+      "limit": 500,
+      "pages": [
+        {
+          "offset": 0,
+          "response": {
+            "notes": [
+              {
+                "id": "p-alpha",
+                "path": "Projects/Alpha.md",
+                "title": "Alpha",
+                "emoji": "🚀",
+                "folder": "Projects",
+                "tags": ["focus", "work"],
+                "created": "2026-01-01T09:00:00.000Z",
+                "modified": "2026-02-01T10:00:00.000Z",
+                "wordCount": 0,
+                "properties": {
+                  "done": false,
+                  "due": "2026-03-01",
+                  "labels": ["red", "blue"],
+                  "priority": 3,
+                  "site": "https://memrynote.com/docs",
+                  "stage": "build",
+                  "status": "In Progress",
+                  "summary": "First of the folder"
+                },
+                "kind": "note",
+                "fileType": "markdown"
+              }
+            ],
+            "total": 1,
+            "hasMore": false
+          }
+        }
+      ]
+    }
+  ]
+}

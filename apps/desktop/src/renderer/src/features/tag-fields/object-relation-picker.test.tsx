@@ -1,3 +1,4 @@
+import { commands } from '../../../../generated/bindings'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -11,12 +12,6 @@ import { ObjectRelationPicker } from './object-relation-picker'
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }))
 
 type Fn = ReturnType<typeof vi.fn>
-const api = window.api as unknown as {
-  tags: Record<string, Fn>
-  notes: Record<string, Fn>
-  onTagsChanged: Fn
-  onPropertyDefinitionChanged: Fn
-}
 
 const person: ResolvedTag = {
   name: 'person',
@@ -52,7 +47,7 @@ const match = (id: string, title: string, subtitle: string[] = []): ObjectMatch 
 })
 
 function mockSearch(matches: ObjectMatch[]): void {
-  api.tags.searchObjects = vi.fn().mockResolvedValue({ matches, complete: true })
+  vi.mocked(commands.tagsSearchObjects).mockResolvedValue({ matches, complete: true })
 }
 
 function renderPicker(selected: string[] = []): { onSelect: Fn } {
@@ -69,10 +64,8 @@ function renderPicker(selected: string[] = []): { onSelect: Fn } {
 
 beforeEach(() => {
   vi.mocked(toast.error).mockClear()
-  api.onTagsChanged = vi.fn().mockReturnValue(() => {})
-  api.onPropertyDefinitionChanged = vi.fn().mockReturnValue(() => {})
-  api.tags.getSchemaSnapshot = vi.fn().mockResolvedValue(snapshot)
-  api.notes.create = vi.fn().mockResolvedValue({ success: true, note: { id: 'new-1', title: 'x' } })
+  vi.mocked(commands.tagsGetSchemaSnapshot).mockResolvedValue(snapshot)
+  vi.mocked(commands.notesCreate, { partial: true }).mockResolvedValue({ id: 'new-1', title: 'x' })
 })
 
 describe('ObjectRelationPicker', () => {
@@ -85,7 +78,7 @@ describe('ObjectRelationPicker', () => {
     expect(await screen.findByText('Ada Lovelace')).toBeInTheDocument()
     expect(screen.getByText('Mathematician · Acme')).toBeInTheDocument()
     await waitFor(() =>
-      expect(api.tags.searchObjects).toHaveBeenLastCalledWith({
+      expect(commands.tagsSearchObjects).toHaveBeenLastCalledWith({
         query: 'a',
         limit: 12,
         tag: 'person'
@@ -164,7 +157,7 @@ describe('ObjectRelationPicker', () => {
     expect(await screen.findByText('No matches')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: /New person “Grace Hopper”/ }))
 
-    expect(api.notes.create).toHaveBeenCalledWith({
+    expect(commands.notesCreate).toHaveBeenCalledWith({
       title: 'Grace Hopper',
       content: '',
       tags: ['person']
@@ -175,11 +168,11 @@ describe('ObjectRelationPicker', () => {
   it('creates an untitled object with Enter when nothing matches and the query is empty', async () => {
     mockSearch([])
     const { onSelect } = renderPicker()
-    await waitFor(() => expect(api.tags.searchObjects).toHaveBeenCalled())
+    await waitFor(() => expect(commands.tagsSearchObjects).toHaveBeenCalled())
 
     await userEvent.type(screen.getByRole('textbox'), '{Enter}')
 
-    expect(api.notes.create).toHaveBeenCalledWith({
+    expect(commands.notesCreate).toHaveBeenCalledWith({
       title: 'New person',
       content: '',
       tags: ['person']
@@ -189,7 +182,7 @@ describe('ObjectRelationPicker', () => {
 
   it('tells the user when creating fails and selects nothing', async () => {
     mockSearch([])
-    api.notes.create = vi.fn().mockResolvedValue({ success: false, error: 'vault locked' })
+    vi.mocked(commands.notesCreate).mockRejectedValue(new Error('vault locked'))
     const { onSelect } = renderPicker()
 
     await userEvent.click(screen.getByRole('button', { name: /New person/ }))
@@ -199,7 +192,7 @@ describe('ObjectRelationPicker', () => {
   })
 
   it('shows no results, not a crash, when the search call fails', async () => {
-    api.tags.searchObjects = vi.fn().mockRejectedValue(new Error('index offline'))
+    vi.mocked(commands.tagsSearchObjects).mockRejectedValue(new Error('index offline'))
     renderPicker()
 
     await userEvent.type(screen.getByRole('textbox'), 'zz')

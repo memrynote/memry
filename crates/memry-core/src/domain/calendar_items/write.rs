@@ -26,10 +26,9 @@ use crate::storage::repositories::{Change, sync_items};
 use crate::sync::clock::{self, VectorClock};
 use crate::sync::outbox;
 
-use super::alerts::parse_reminders_json;
 use super::colors::{color_id_for_event_color, event_color_from_id};
 use super::merge::{EVENT_SYNCABLE_FIELDS, field_clocks_or_seed};
-use super::projection::provider_supports_write;
+use super::projection::source_supports_write;
 use super::{BINDING_TYPE, EVENT_TYPE, EXTERNAL_TYPE};
 
 /// `CreateCalendarEventSchema`.
@@ -45,8 +44,10 @@ pub struct NewEvent {
     pub target_calendar_id: Option<String>,
     /// An event colour name (`CalendarEventColor`), or none.
     pub color: Option<String>,
-    /// Serialised `CalendarEventRemindersSchema` JSON, or none.
-    pub reminders_json: Option<String>,
+    /// `{ "rrule": "FREQ=…" }`, or none for a single event ([`super::event_series`]).
+    pub recurrence_rule: Option<Value>,
+    /// `{ "useDefault": bool, "overrides": [...] }`, or none.
+    pub reminders: Option<Value>,
 }
 
 /// `UpdateCalendarEventSchema`: `None` = key absent; `Some(None)` = clear.
@@ -61,7 +62,17 @@ pub struct EventPatch {
     pub is_all_day: Option<bool>,
     pub target_calendar_id: Option<Option<String>>,
     pub color: Option<Option<String>>,
-    pub reminders_json: Option<Option<String>>,
+    /// Attendee and reminder JSON as the event stores it (`Value::Null` clears).
+    pub attendees: Option<Value>,
+    pub reminders: Option<Value>,
+    pub visibility: Option<Option<String>>,
+    /// `recurrenceRule` and `recurrenceExceptions` as stored. A remote `null` keeps the field
+    /// (`merge::EVENT_NULL_KEEPS`), so ending a repeat writes `{}` (any rule without a string
+    /// `rrule` reads as no repeat) and exceptions `[]`.
+    pub recurrence_rule: Option<Value>,
+    pub recurrence_exceptions: Option<Value>,
+    /// An override's occurrence, re-keyed when its series moves. Routing, so no field clock.
+    pub original_start_time: Option<String>,
 }
 
 /// `nanoid()` (desktop's `generateId`).
@@ -111,17 +122,41 @@ pub fn create_event(
     device_id: &str,
     now_ms: i64,
 ) -> Result<String, StorageError> {
-    if input.title.trim().is_empty() {
+    let color_id = valid_color(input.color.as_deref())?;
+    let fields = crate::domain::notes::object(json!({
+        "title": input.title,
+        "description": input.description,
+        "location": input.location,
+        "startAt": input.start_at,
+        "endAt": input.end_at,
+        "timezone": input.timezone,
+        "isAllDay": input.is_all_day,
+        "recurrenceRule": input.recurrence_rule,
+        "reminders": input.reminders,
+        "colorId": color_id,
+        "targetCalendarId": input.target_calendar_id,
+    }));
+    insert_event(conn, fields, device_id, now_ms)
+}
+
+/// Inserts a new event row: every schema key, `fields` over nulls, the clock `{dev: 1}` and
+/// every field clock ticked. Returns its id.
+pub(super) fn insert_event(
+    conn: &Connection,
+    fields: Map<String, Value>,
+    device_id: &str,
+    now_ms: i64,
+) -> Result<String, StorageError> {
+    let text = |key: &str| fields.get(key).and_then(Value::as_str);
+    if text("title").is_none_or(|t| t.trim().is_empty()) {
         return Err(StorageError::Invalid {
             what: "an event needs a title".to_owned(),
         });
     }
-    valid_range(&input.start_at, input.end_at.as_deref())?;
-    let color_id = valid_color(input.color.as_deref())?;
-    let reminders = match input.reminders_json.as_deref() {
-        Some(raw) => parse_reminders_json(raw)?,
-        None => Value::Null,
-    };
+    valid_range(text("startAt").unwrap_or_default(), text("endAt"))?;
+    if let Some(rule) = fields.get("recurrenceRule") {
+        valid_rule(rule)?;
+    }
     let id = mint_id();
     let durable = outbox::commit(
         conn,
@@ -136,38 +171,59 @@ pub fn create_event(
                     .iter()
                     .map(|field| ((*field).to_owned(), doc_clock.clone()))
                     .collect();
-            let payload = crate::domain::notes::object(json!({
+            let mut payload = crate::domain::notes::object(json!({
                 "id": id,
-                "title": input.title,
-                "description": input.description,
-                "location": input.location,
-                "startAt": input.start_at,
-                "endAt": input.end_at,
-                "timezone": input.timezone,
-                "isAllDay": input.is_all_day,
+                "title": null,
+                "description": null,
+                "location": null,
+                "startAt": null,
+                "endAt": null,
+                "timezone": null,
+                "isAllDay": false,
                 "recurrenceRule": null,
                 "recurrenceExceptions": null,
                 "attendees": null,
-                "reminders": reminders,
+                "reminders": null,
                 "visibility": null,
-                "colorId": color_id,
+                "colorId": null,
                 "conferenceData": null,
                 "parentEventId": null,
                 "originalStartTime": null,
-                "targetCalendarId": input.target_calendar_id,
+                "targetCalendarId": null,
                 "archivedAt": null,
+                "syncedAt": null,
+            }));
+            payload.extend(fields);
+            payload.extend(crate::domain::notes::object(json!({
+                "id": id,
                 "clock": clock,
                 "fieldClocks": field_clocks_value(&field_clocks)?,
-                "syncedAt": null,
                 "createdAt": at,
                 "modifiedAt": at,
-            }));
+            })));
             insert_local(tx, EVENT_TYPE, &id, payload, now_ms)?;
             Ok(())
         },
     )?;
     durable.acknowledge();
     Ok(id)
+}
+
+/// A stored `recurrenceRule` the expander reads: `{}` (no repeat) or a rule with a FREQ.
+fn valid_rule(rule: &Value) -> Result<(), StorageError> {
+    if rule.is_null() {
+        return Ok(());
+    }
+    let invalid = || StorageError::Invalid {
+        what: "that repeat rule is not one memrynote can read".to_owned(),
+    };
+    if !rule.is_object() {
+        return Err(invalid());
+    }
+    match super::event_series::rule_text(rule) {
+        Some(text) if !super::event_series::rule_reads(text) => Err(invalid()),
+        _ => Ok(()),
+    }
 }
 
 /// Applies a patch. Returns the fields whose clocks ticked.
@@ -222,8 +278,35 @@ pub fn update_event(
                 changes.push(("isAllDay", Change::Set(json!(all_day))));
                 changed.push("isAllDay");
             }
+            if let Some(rule) = &patch.recurrence_rule {
+                valid_rule(rule)?;
+            }
+            // Ending a repeat (a rule without a string `rrule`) empties its exceptions too: a
+            // synced `null` keeps the peer's value (§13.7.17), so both go out as values.
+            let exceptions = match &patch.recurrence_rule {
+                Some(rule) if super::event_series::rule_text(rule).is_none() => Some(json!([])),
+                _ => patch.recurrence_exceptions.clone(),
+            };
+            for (field, value) in [
+                ("recurrenceRule", patch.recurrence_rule.clone()),
+                ("recurrenceExceptions", exceptions),
+                ("attendees", patch.attendees.clone()),
+                ("reminders", patch.reminders.clone()),
+                (
+                    "visibility",
+                    patch.visibility.clone().map(|v| set(v.as_deref())),
+                ),
+            ] {
+                if let Some(value) = value {
+                    changes.push((field, Change::Set(value)));
+                    changed.push(field);
+                }
+            }
             if let Some(target) = &patch.target_calendar_id {
                 changes.push(("targetCalendarId", Change::Set(set(target.as_deref()))));
+            }
+            if let Some(original) = &patch.original_start_time {
+                changes.push(("originalStartTime", Change::Set(json!(original))));
             }
             if let Some(color) = &patch.color {
                 let current = event_color_from_id(object.get("colorId").and_then(Value::as_str));
@@ -233,39 +316,20 @@ pub fn update_event(
                     changed.push("colorId");
                 }
             }
-            if let Some(reminders_patch) = &patch.reminders_json {
-                let next_value = match reminders_patch.as_deref() {
-                    Some(raw) => parse_reminders_json(raw)?,
-                    None => Value::Null,
-                };
-                changes.push(("reminders", Change::Set(next_value)));
-                changed.push("reminders");
-            }
-            let start = changes
-                .iter()
-                .find(|(k, _)| *k == "startAt")
-                .and_then(|(_, c)| {
-                    if let Change::Set(v) = c {
-                        v.as_str().map(str::to_owned)
-                    } else {
-                        None
-                    }
-                })
-                .or_else(|| {
-                    object
-                        .get("startAt")
-                        .and_then(Value::as_str)
-                        .map(str::to_owned)
-                })
-                .unwrap_or_default();
-            let end = match changes.iter().find(|(k, _)| *k == "endAt") {
-                Some((_, Change::Set(v))) => v.as_str().map(str::to_owned),
-                _ => object
-                    .get("endAt")
-                    .and_then(Value::as_str)
-                    .map(str::to_owned),
+            let str_of = |key: &str| {
+                changes
+                    .iter()
+                    .find(|(k, _)| *k == key)
+                    .map(|(_, c)| match c {
+                        Change::Set(v) => v.as_str().map(str::to_owned),
+                        Change::Remove => None,
+                    })
+                    .unwrap_or_else(|| object.get(key).and_then(Value::as_str).map(str::to_owned))
             };
-            valid_range(&start, end.as_deref())?;
+            valid_range(
+                &str_of("startAt").unwrap_or_default(),
+                str_of("endAt").as_deref(),
+            )?;
 
             let mut clocks = field_clocks_or_seed(object, "stored")?;
             for field in &changed {
@@ -276,6 +340,7 @@ pub fn update_event(
             changes.push(("fieldClocks", Change::Set(field_clocks_value(&clocks)?)));
             changes.push(("modifiedAt", Change::Set(json!(iso(now_ms)?))));
             sync_items::apply_local_edit_in(tx, EVENT_TYPE, id, &changes, now_ms)?;
+            super::alerts::clear_if_timing_changed(tx, id, &changed)?;
             Ok(changed.iter().map(|f| (*f).to_owned()).collect::<Vec<_>>())
         },
     )?;
@@ -295,6 +360,7 @@ pub fn delete_event(
         now_ms,
         |tx| {
             require_live(tx, EVENT_TYPE, id)?;
+            super::alerts::clear_event_alerts(tx, id)?;
             tombstone_local(tx, EVENT_TYPE, id, device_id, now_ms)
         },
     )?;
@@ -326,18 +392,18 @@ pub fn promote(
         .and_then(Value::as_str)
         .unwrap_or_default()
         .to_owned();
-    let source: Option<(String, String)> = tx
+    let source: Option<(String, String, Option<String>)> = tx
         .query_row(
-            "SELECT provider, remote_id FROM calendar_sources WHERE id = ?1 AND deleted_at IS NULL",
+            "SELECT provider, remote_id, metadata FROM calendar_sources WHERE id = ?1 AND deleted_at IS NULL",
             [&source_id],
-            |row| Ok((row.get(0)?, row.get(1)?)),
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
         )
         .optional()
         .map_err(failed)?;
-    let Some((provider, remote_calendar_id)) = source else {
+    let Some((provider, remote_calendar_id, metadata)) = source else {
         return Ok(Err(PromoteRefusal::SourceMissing));
     };
-    if !provider_supports_write(&provider) {
+    if !source_supports_write(&provider, metadata.as_deref()) {
         return Ok(Err(PromoteRefusal::ReadOnly));
     }
     let at = iso(now_ms)?;

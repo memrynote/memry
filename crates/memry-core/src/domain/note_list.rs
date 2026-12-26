@@ -1,0 +1,346 @@
+//! The desktop's note list (`listNotes`, `vault/notes-queries.ts`): the live note records that
+//! have a vault file, with the file's row and the note's tags, in one read. No file is opened;
+//! the list is what the records and the rows say.
+//!
+//! A note is listed only once a `note_files` row names its file, as Electron lists only what
+//! its file cache holds: a synced note whose file is not written yet has no path to show. The
+//! tags are the frontmatter's and the body's together, spelled as stored, in the order
+//! Electron's `getNoteTags` gives (`setNoteTags`): the frontmatter's by position, then each
+//! body tag the frontmatter lacks by tag fold, in body order.
+//!
+//! With `include_journals` the live journal days that have a file are listed too
+//! (`includeJournals`), titled by their file's name as Electron's index titles them, with their
+//! date. Their tags are the record's and the body's, read as a note's.
+//!
+//! Every tag read here is keyed by the listed note's id, so it searches the tag tables'
+//! `(note_id, tag)` keys instead of scanning every tag in the vault per listed note.
+
+use rusqlite::{Connection, Row, params_from_iter, types::Value as SqlValue};
+
+use crate::api::errors::StorageError;
+use crate::domain::note_files;
+use crate::domain::notes::failed;
+use crate::domain::notes::names::parse_stored;
+
+/// One listed note.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ListedNote {
+    pub id: String,
+    /// Vault-relative, `/`-separated.
+    pub path: String,
+    pub title: String,
+    pub emoji: Option<String>,
+    pub icon_color: Option<String>,
+    /// Epoch milliseconds; `None` when the record carries no such instant.
+    pub created_at: Option<i64>,
+    pub modified_at: Option<i64>,
+    pub aliases: Vec<String>,
+    pub tags: Vec<String>,
+    /// The record's properties; empty when it holds none or a value that does not parse.
+    pub properties: serde_json::Map<String, serde_json::Value>,
+    pub file_type: String,
+    pub mime_type: Option<String>,
+    pub file_size: Option<i64>,
+    pub local_only: bool,
+    /// The day of a journal entry, `YYYY-MM-DD`; `None` for a note.
+    pub journal_date: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum NoteSort {
+    #[default]
+    Modified,
+    Created,
+    Title,
+}
+
+/// What to list. A note is in `folder` when its path is under it at any depth.
+#[derive(Debug, Clone, Default)]
+pub struct NoteListQuery {
+    pub folder: Option<String>,
+    /// Every one of these, by tag fold.
+    pub tags: Vec<String>,
+    pub sort: NoteSort,
+    pub ascending: bool,
+    pub limit: u32,
+    pub offset: u32,
+    /// The journal days with a file too.
+    pub include_journals: bool,
+}
+
+/// One page, and how many notes the query matches in all.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NoteListPage {
+    pub notes: Vec<ListedNote>,
+    pub total: u32,
+    pub has_more: bool,
+}
+
+const COLUMNS: &str = "n.id, f.path, n.title, n.emoji, n.created_at, n.modified_at, n.aliases, \
+     f.file_type, f.mime_type, f.file_size, f.local_only, n.properties";
+
+const ICON_COLOR_COLUMN: &str = "(SELECT ic.icon_color FROM item_icon_colors ic \
+     WHERE ic.item_type = 'note' AND ic.item_id = n.id)";
+
+/// The listed items with `include_journals`: the notes and the days, in the notes' columns. A
+/// day's title is its file's name without `.md` (`extractTitleFromPath`): the name is what
+/// `rtrim` leaves of the path after its folder, which `rtrim` takes off the non-`/` tail of.
+const WITH_DAYS: &str = "(SELECT n.id, n.title, n.emoji, n.created_at, n.modified_at, n.aliases, \
+     n.properties, n.deleted_at, NULL AS date FROM notes n \
+     UNION ALL \
+     SELECT j.id, CASE WHEN substr(name, -3) = '.md' AND length(name) > 3 \
+     THEN substr(name, 1, length(name) - 3) ELSE name END, NULL, j.created_at, j.modified_at, \
+     NULL, j.properties, j.deleted_at, j.date FROM journal_entries j \
+     JOIN (SELECT note_id, substr(path, length(rtrim(path, replace(path, '/', ''))) + 1) AS name \
+     FROM note_files) d ON d.note_id = j.id)";
+
+/// The listed note's tags as a JSON array. `note_body_tags`' rowid is its insertion order,
+/// which `body_tags::write` keeps as the body's.
+const TAGS_COLUMN: &str = "(SELECT json_group_array(tag) FROM (\
+     SELECT h.tag AS tag, 0 AS half, h.position AS rank FROM note_tags h \
+     WHERE h.note_id = n.id AND h.deleted_at IS NULL \
+     UNION ALL \
+     SELECT b.tag, 1, b.rowid FROM note_body_tags b WHERE b.note_id = n.id \
+     AND NOT EXISTS (SELECT 1 FROM note_tags h WHERE h.note_id = n.id \
+     AND h.deleted_at IS NULL AND tag_fold(h.tag) = tag_fold(b.tag)) \
+     ORDER BY half, rank))";
+
+/// The `FROM ... WHERE` of the notes `query` matches, and its arguments.
+fn matching(query: &NoteListQuery) -> (String, Vec<SqlValue>) {
+    let mut filters = vec!["n.deleted_at IS NULL".to_owned()];
+    let mut args: Vec<SqlValue> = Vec::new();
+    if let Some(folder) = query.folder.as_deref().filter(|f| !f.is_empty()) {
+        // An exact prefix, so `_` and `%` in a folder name match only themselves.
+        args.push(SqlValue::Text(format!("{folder}/")));
+        filters.push(format!(
+            "substr(f.path, 1, length(?{0})) = ?{0}",
+            args.len()
+        ));
+    }
+    for tag in &query.tags {
+        args.push(SqlValue::Text(tag.clone()));
+        filters.push(format!(
+            "(EXISTS (SELECT 1 FROM note_tags t WHERE t.note_id = n.id \
+             AND t.deleted_at IS NULL AND tag_fold(t.tag) = tag_fold(?{0})) \
+             OR EXISTS (SELECT 1 FROM note_body_tags t WHERE t.note_id = n.id \
+             AND tag_fold(t.tag) = tag_fold(?{0})))",
+            args.len()
+        ));
+    }
+    let items = if query.include_journals {
+        WITH_DAYS
+    } else {
+        "notes"
+    };
+    let from = format!(
+        "FROM {items} n JOIN note_files f ON f.note_id = n.id WHERE {}",
+        filters.join(" AND ")
+    );
+    (from, args)
+}
+
+/// The two statements a list runs, the match count and the page, and their shared arguments.
+fn statements(query: &NoteListQuery) -> (String, String, Vec<SqlValue>) {
+    let (from, args) = matching(query);
+    let date = if query.include_journals {
+        "n.date"
+    } else {
+        "NULL"
+    };
+    let order = match query.sort {
+        NoteSort::Modified => "n.modified_at",
+        NoteSort::Created => "n.created_at",
+        NoteSort::Title => "n.title",
+    };
+    let direction = if query.ascending { "ASC" } else { "DESC" };
+    // One past the page tells whether more follow.
+    let fetch = i64::from(query.limit) + 1;
+    let page = format!(
+        "SELECT {COLUMNS}, {TAGS_COLUMN}, {date}, {ICON_COLOR_COLUMN} {from} ORDER BY {order} {direction}, n.id \
+         LIMIT {fetch} OFFSET {}",
+        query.offset
+    );
+    (format!("SELECT COUNT(*) {from}"), page, args)
+}
+
+/// The page `query` asks for.
+pub fn list(conn: &Connection, query: &NoteListQuery) -> Result<NoteListPage, StorageError> {
+    let (count, page, args) = statements(query);
+    let total: i64 = conn
+        .query_row(&count, params_from_iter(args.iter()), |row| row.get(0))
+        .map_err(failed)?;
+    let mut statement = conn.prepare(&page).map_err(failed)?;
+    let mut notes = statement
+        .query_map(params_from_iter(args.iter()), read)
+        .map_err(failed)?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(failed)?;
+    let has_more = notes.len() > query.limit as usize;
+    notes.truncate(query.limit as usize);
+    Ok(NoteListPage {
+        notes,
+        total: u32::try_from(total).unwrap_or(u32::MAX),
+        has_more,
+    })
+}
+
+/// The ids of every note with a file under `folder` (every note without one), unordered.
+pub fn ids(conn: &Connection, folder: Option<&str>) -> Result<Vec<String>, StorageError> {
+    let query = NoteListQuery {
+        folder: folder.map(str::to_owned),
+        ..NoteListQuery::default()
+    };
+    let (from, args) = matching(&query);
+    let mut statement = conn
+        .prepare(&format!("SELECT n.id {from}"))
+        .map_err(failed)?;
+    let ids = statement
+        .query_map(params_from_iter(args.iter()), |row| row.get(0))
+        .map_err(failed)?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(failed)?;
+    Ok(ids)
+}
+
+/// The live note `id`, when it has a file.
+pub fn by_id(conn: &Connection, id: &str) -> Result<Option<ListedNote>, StorageError> {
+    one(conn, false, "n.id = ?1", id)
+}
+
+/// The live note whose file is at `path` (exactly as stored).
+pub fn by_path(conn: &Connection, path: &str) -> Result<Option<ListedNote>, StorageError> {
+    one(conn, false, "f.path = ?1", path)
+}
+
+/// The live note or journal day `id`, when it has a file, listed as with `include_journals`.
+pub fn entry_by_id(conn: &Connection, id: &str) -> Result<Option<ListedNote>, StorageError> {
+    one(conn, true, "n.id = ?1", id)
+}
+
+/// The live note or journal day whose file is at `path` (exactly as stored), listed as with
+/// `include_journals`. Found by the file's id first: a path filter on the days' union would
+/// read every note and day.
+pub fn entry_by_path(conn: &Connection, path: &str) -> Result<Option<ListedNote>, StorageError> {
+    match note_files::by_path(conn, path)? {
+        Some(file) => entry_by_id(conn, &file.note_id),
+        None => Ok(None),
+    }
+}
+
+fn one(
+    conn: &Connection,
+    include_journals: bool,
+    filter: &str,
+    value: &str,
+) -> Result<Option<ListedNote>, StorageError> {
+    let mut statement = conn
+        .prepare(&one_sql(include_journals, filter))
+        .map_err(failed)?;
+    let mut rows = statement.query_map([value], read).map_err(failed)?;
+    rows.next().transpose().map_err(failed)
+}
+
+fn one_sql(include_journals: bool, filter: &str) -> String {
+    let (items, date) = if include_journals {
+        (WITH_DAYS, "n.date")
+    } else {
+        ("notes", "NULL")
+    };
+    format!(
+        "SELECT {COLUMNS}, {TAGS_COLUMN}, {date}, {ICON_COLOR_COLUMN} FROM {items} n JOIN note_files f \
+         ON f.note_id = n.id WHERE n.deleted_at IS NULL AND {filter}"
+    )
+}
+
+fn read(row: &Row<'_>) -> rusqlite::Result<ListedNote> {
+    let aliases: Option<String> = row.get(6)?;
+    let properties: Option<String> = row.get(11)?;
+    let tags: Option<String> = row.get(12)?;
+    Ok(ListedNote {
+        id: row.get(0)?,
+        path: row.get(1)?,
+        title: row.get(2)?,
+        emoji: row.get(3)?,
+        icon_color: row.get(14)?,
+        created_at: row.get(4)?,
+        modified_at: row.get(5)?,
+        // A stored list that does not parse lists no aliases rather than failing the list.
+        aliases: parse_stored(aliases).unwrap_or_default(),
+        tags: tags
+            .and_then(|json| serde_json::from_str(&json).ok())
+            .unwrap_or_default(),
+        properties: properties
+            .and_then(|json| serde_json::from_str(&json).ok())
+            .unwrap_or_default(),
+        file_type: row.get(7)?,
+        mime_type: row.get(8)?,
+        file_size: row.get(9)?,
+        local_only: row.get::<_, i64>(10)? != 0,
+        journal_date: row.get(13)?,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::storage::Db;
+    use crate::storage::migrations::{DATA_MIGRATIONS, run};
+
+    fn plan(db: &Db, sql: &str, args: &[SqlValue]) -> Vec<String> {
+        db.call_blocking(|conn| {
+            let mut statement = conn
+                .prepare(&format!("EXPLAIN QUERY PLAN {sql}"))
+                .map_err(failed)?;
+            statement
+                .query_map(params_from_iter(args.iter()), |row| row.get::<_, String>(3))
+                .map_err(failed)?
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(failed)
+        })
+        .expect("plan")
+    }
+
+    // A lookup of one note or day searches its keys. A scan of a table would read every note,
+    // day or file in the vault per lookup; `SCAN n` reads the one-row union the keys found.
+    #[test]
+    fn an_entry_lookup_by_id_searches_by_its_key() {
+        let db = Db::open_in_memory().expect("open");
+        db.call_blocking(|conn| run(conn, DATA_MIGRATIONS))
+            .expect("migrate");
+        let sql = one_sql(true, "n.id = ?1");
+        let steps = plan(&db, &sql, &[SqlValue::Text("x".into())]);
+        let scans: Vec<&String> = steps
+            .iter()
+            .filter(|s| s.starts_with("SCAN") && *s != "SCAN n" && !s.starts_with("SCAN ("))
+            .collect();
+        assert!(scans.is_empty(), "{steps:#?}");
+    }
+
+    // A tag read that is not keyed by the listed note scans every tag in the vault once per
+    // listed note. The plan proves each one searches the `(note_id, tag)` keys.
+    #[test]
+    fn reads_tags_by_the_listed_note_key() {
+        let db = Db::open_in_memory().expect("open");
+        db.call_blocking(|conn| run(conn, DATA_MIGRATIONS))
+            .expect("migrate");
+        let query = NoteListQuery {
+            tags: vec!["Work".to_owned()],
+            limit: 10,
+            ..NoteListQuery::default()
+        };
+        let (count, page, args) = statements(&query);
+        let steps = [plan(&db, &count, &args), plan(&db, &page, &args)].concat();
+
+        let tag_tables = ["note_tags", "note_body_tags", " h", " b", " t"];
+        let scans: Vec<&String> = steps
+            .iter()
+            .filter(|step| step.starts_with("SCAN") && tag_tables.iter().any(|t| step.contains(t)))
+            .collect();
+        assert!(scans.is_empty(), "{steps:#?}");
+        let searches = steps
+            .iter()
+            .filter(|step| step.starts_with("SEARCH") && step.contains("sqlite_autoindex_note_"))
+            .count();
+        assert!(searches >= 5, "{steps:#?}");
+    }
+}

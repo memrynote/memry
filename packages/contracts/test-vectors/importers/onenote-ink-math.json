@@ -1,0 +1,406 @@
+{
+  "mathml": [
+    {
+      "input": "<math><mfrac><mn>1</mn><mn>2</mn></mfrac></math>",
+      "output": "\\frac{1}{2}"
+    },
+    {
+      "input": "<math><msup><mi>x</mi><mn>2</mn></msup></math>",
+      "output": "{x}^{2}"
+    },
+    {
+      "input": "<math><msub><mi>a</mi><mi>i</mi></msub></math>",
+      "output": "{a}_{i}"
+    },
+    {
+      "input": "<math><msubsup><mi>x</mi><mn>0</mn><mn>2</mn></msubsup></math>",
+      "output": "{x}_{0}^{2}"
+    },
+    {
+      "input": "<math><munderover><mo>∑</mo><mrow><mi>i</mi><mo>=</mo><mn>1</mn></mrow><mi>n</mi></munderover></math>",
+      "output": "\\sum_{i=1}^{n}"
+    },
+    {
+      "input": "<math><msqrt><mi>x</mi><mi>y</mi></msqrt></math>",
+      "output": "\\sqrt{xy}"
+    },
+    {
+      "input": "<math><mroot><mi>x</mi><mn>3</mn></mroot></math>",
+      "output": "\\sqrt[3]{x}"
+    },
+    {
+      "input": "<math><mi>α</mi><mo>×</mo><mi>β</mi><mo>≤</mo><mi>π</mi><mo>°</mo><mi>Ω</mi></math>",
+      "output": "\\alpha \\times \\beta \\le \\pi ^{\\circ}\\Omega"
+    },
+    {
+      "input": "<math><mi>sin</mi><mi>x</mi><mi>ln</mi><mi>Sin</mi></math>",
+      "output": "\\sin x\\ln Sin"
+    },
+    {
+      "input": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\">\n      <mi>x</mi><mo>=</mo>\n      <mfrac>\n        <mrow><mo>−</mo><mi>b</mi><mo>±</mo><msqrt><mrow><msup><mi>b</mi><mn>2</mn></msup><mo>−</mo><mn>4</mn><mi>a</mi><mi>c</mi></mrow></msqrt></mrow>\n        <mrow><mn>2</mn><mi>a</mi></mrow>\n      </mfrac>\n    </math>",
+      "output": "x=\\frac{-b\\pm \\sqrt{{b}^{2}-4ac}}{2a}"
+    },
+    {
+      "input": "<math><mfenced open=\"[\" close=\"]\"><mi>a</mi><mi>b</mi></mfenced></math>",
+      "output": "\\left[a,b\\right]"
+    },
+    {
+      "input": "<math><mfenced><mi>a</mi><mi>b</mi></mfenced></math>",
+      "output": "\\left(a,b\\right)"
+    },
+    {
+      "input": "<math><mfenced open=\"{\" close=\"}\" separators=\";,\"><mi>a</mi><mi>b</mi><mi>c</mi></mfenced></math>",
+      "output": "\\left\\{a;b;c\\right\\}"
+    },
+    {
+      "input": "<math><mfenced separators=\"  \"><mi>a</mi><mi>b</mi></mfenced></math>",
+      "output": "\\left(a,b\\right)"
+    },
+    {
+      "input": "<math><mtable><mtr><mtd><mn>1</mn></mtd><mtd><mn>2</mn></mtd></mtr><mtr><mtd><mn>3</mn></mtd><mtd><mn>4</mn></mtd></mtr></mtable></math>",
+      "output": "\\begin{matrix}1 & 2 \\\\ 3 & 4\\end{matrix}"
+    },
+    {
+      "input": "<math><mtable><mtr><mtd><mn>1</mn></mtd><mi>z</mi></mtr><mi>w</mi></mtable></math>",
+      "output": "\\begin{matrix}1\\end{matrix}"
+    },
+    {
+      "input": "<math><mtext>speed %</mtext><mtext>  </mtext><mtext>a#b&amp;c</mtext></math>",
+      "output": "\\text{speed \\%} \\text{a\\#b\\&c}"
+    },
+    {
+      "input": "<math><mover><mi>v</mi><mo>→</mo></mover><mover><mi>x</mi><mo>‾</mo></mover><mover><mi>y</mi><mo>*</mo></mover></math>",
+      "output": "\\vec{v}\\overline{x}\\overset{*}{y}"
+    },
+    {
+      "input": "<math><munder><mi>x</mi><mo>_</mo></munder><munder><mi>lim</mi><mi>n</mi></munder></math>",
+      "output": "\\underline{x}\\underset{n}{\\lim}"
+    },
+    {
+      "input": "<math><mover><mi>v</mi></mover><mfrac><mn>1</mn></mfrac><msup/></math>",
+      "output": "\\overset{}{v}\\frac{1}{}{}^{}"
+    },
+    {
+      "input": "<math><semantics><mrow><mi>x</mi></mrow><annotation encoding=\"TeX\">ignored</annotation><annotation-xml>z</annotation-xml></semantics></math>",
+      "output": "x"
+    },
+    {
+      "input": "<math><mweird><mi>y</mi></mweird><mstyle><mspace/><ms>s</ms></mstyle></math>",
+      "output": "y s"
+    },
+    {
+      "input": "<math><mi>x</math>",
+      "output": null
+    },
+    {
+      "input": "<math></math>",
+      "output": null
+    },
+    {
+      "input": "<math><mi> </mi></math>",
+      "output": null
+    },
+    {
+      "input": "<m:math xmlns:m=\"http://www.w3.org/1998/Math/MathML\"><m:mi>q</m:mi></m:math>",
+      "output": "q"
+    },
+    {
+      "input": "<math><mi>&lt;&gt;&amp;&quot;&apos;&#60;&#x3C;&nbsp;</mi></math>",
+      "output": "<>&\"'&#60;&#x3C;&nbsp;"
+    },
+    {
+      "input": "<math><mi>a</mi></math><math><mi>b</mi></math>",
+      "output": null
+    },
+    {
+      "input": "<math><mi>a</mi></math>tail",
+      "output": null
+    },
+    {
+      "input": "<?xml version=\"1.0\"?><math><mi>a</mi></math>",
+      "output": "a"
+    },
+    {
+      "input": "<math><!-- c --><mi>a</mi><![CDATA[<b>]]></math>",
+      "output": "a<b>"
+    },
+    {
+      "input": "<math><mi a=\"1\" a=\"2\">x</mi></math>",
+      "output": null
+    },
+    {
+      "input": "<math><mi a=1>x</mi></math>",
+      "output": null
+    },
+    {
+      "input": "<math><mi>x</mi >y z</math>",
+      "output": "xy z"
+    },
+    {
+      "input": "<math>&bogus</math>",
+      "output": null
+    },
+    {
+      "input": "<math><mi> x </mi></math>",
+      "output": "x"
+    },
+    {
+      "input": "plain text",
+      "output": null
+    },
+    {
+      "input": "",
+      "output": null
+    },
+    {
+      "input": "<math><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mi>x</mi></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></math>",
+      "output": "x"
+    },
+    {
+      "input": "<math><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mrow><mi>x</mi></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></mrow></math>",
+      "output": null
+    },
+    {
+      "input": "<math><mi>&amp;lt;</mi></math>",
+      "output": "&lt;"
+    },
+    {
+      "input": "<math><mi>a</mi><?pi x?><mi>b</mi></math>",
+      "output": "ab"
+    },
+    {
+      "input": " <?xml version=\"1.0\"?><math><mi>a</mi></math>",
+      "output": null
+    },
+    {
+      "input": "<math><mi __proto__=\"1\" __proto__=\"2\">x</mi></math>",
+      "output": "x"
+    },
+    {
+      "input": "<math\n><mi>x</mi></math >",
+      "output": "x"
+    },
+    {
+      "input": "<math/>",
+      "output": null
+    },
+    {
+      "input": "<math><mi>x</mi></math><!-- after -->",
+      "output": "x"
+    },
+    {
+      "input": "<math><__proto__>x</__proto__></math>",
+      "output": null
+    },
+    {
+      "input": "<math><mi>&#;</mi><mi>&abcdefghijklmnopqrstuvwxyz;</mi></math>",
+      "output": null
+    },
+    {
+      "input": "<math><mfenced open=\"\" close=\"\" separators=\"|\"><mi>a</mi><mi>b</mi></mfenced></math>",
+      "output": "\\lefta|b\\right"
+    },
+    {
+      "input": "<math><mfenced separators=\"𝑥;\"><mi>a</mi><mi>b</mi></mfenced></math>",
+      "output": "\\left(a�b\\right)"
+    },
+    {
+      "input": "<math><mi><![x[a]]>y</mi></math>",
+      "output": "]]>y"
+    },
+    {
+      "input": "<math><mi><![CDATA[]]>y</mi></math>",
+      "output": "y"
+    },
+    {
+      "input": "<math><mi><![𝑥[]]>y</mi></math>",
+      "output": "]]>y"
+    },
+    {
+      "input": "<math><mi><![abcdefgh[ij]]>y</mi></math>",
+      "output": "gh[ijy"
+    }
+  ],
+  "inkml": [
+    {
+      "input": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<inkml:ink xmlns:inkml=\"http://www.w3.org/2003/InkML\">\n  <inkml:definitions>\n    <inkml:brush xml:id=\"br1\">\n      <inkml:brushProperty name=\"color\" value=\"#FF0000\"/>\n      <inkml:brushProperty name=\"width\" value=\"100\"/>\n      <inkml:brushProperty name=\"height\" value=\"100\"/>\n      <inkml:brushProperty name=\"transparency\" value=\"0.5\"/>\n    </inkml:brush>\n  </inkml:definitions>\n  <inkml:trace brushRef=\"#br1\">100 200, 300 400, 500 600</inkml:trace>\n</inkml:ink>",
+      "output": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"420\" height=\"420\" viewBox=\"0 0 420 420\"><path d=\"M 10 10 L 210 210 L 410 410\" stroke=\"#FF0000\" stroke-width=\"100\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\" opacity=\"0.50\"/></svg>"
+    },
+    {
+      "input": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<inkml:ink xmlns:inkml=\"http://www.w3.org/2003/InkML\">\n  <inkml:definitions>\n    <inkml:brush xml:id=\"br1\">\n      <inkml:brushProperty name=\"color\" value=\"#FF0000\"/>\n      <inkml:brushProperty name=\"width\" value=\"100\"/>\n      <inkml:brushProperty name=\"height\" value=\"100\"/>\n      <inkml:brushProperty name=\"transparency\" value=\"0.5\"/>\n    </inkml:brush>\n  </inkml:definitions>\n  <inkml:trace brushRef=\"#br1\">100 200, 300 400, 500 600</inkml:trace>\n</inkml:ink>\n--MultipartBoundary--",
+      "output": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"420\" height=\"420\" viewBox=\"0 0 420 420\"><path d=\"M 10 10 L 210 210 L 410 410\" stroke=\"#FF0000\" stroke-width=\"100\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\" opacity=\"0.50\"/></svg>"
+    },
+    {
+      "input": "<ink xmlns=\"http://www.w3.org/2003/InkML\"><trace>5 5</trace></ink>",
+      "output": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"20\" height=\"20\" viewBox=\"0 0 20 20\"><circle cx=\"10\" cy=\"10\" r=\"35\" fill=\"#000000\"/></svg>"
+    },
+    {
+      "input": "<ink><trace brushRef=\"#missing\">0 0, 10 10</trace></ink>",
+      "output": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"30\" height=\"30\" viewBox=\"0 0 30 30\"><path d=\"M 10 10 L 20 20\" stroke=\"#000000\" stroke-width=\"70\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>"
+    },
+    {
+      "input": "<ink><trace>0.5 0.5, 1 1</trace></ink>",
+      "output": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"5019\" height=\"5019\" viewBox=\"0 0 5019 5019\"><path d=\"M 5009 5009 L 10 10\" stroke=\"#000000\" stroke-width=\"70\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>"
+    },
+    {
+      "input": "<ink><trace>0.125 7.5e-1, 2.5 3</trace></ink>",
+      "output": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"23770\" height=\"7517\" viewBox=\"0 0 23770 7517\"><path d=\"M 10 7507 L 23760 10\" stroke=\"#000000\" stroke-width=\"70\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>"
+    },
+    {
+      "input": "",
+      "output": null
+    },
+    {
+      "input": "   ",
+      "output": null
+    },
+    {
+      "input": "<ink></ink>",
+      "output": null
+    },
+    {
+      "input": "<ink><trace></trace></ink>",
+      "output": null
+    },
+    {
+      "input": "not xml <<<",
+      "output": null
+    },
+    {
+      "input": "<ink xmlns=\"http://www.w3.org/2003/InkML\"><definitions><brush xml:id=\"b\"><brushProperty name=\"transparency\" value=\"160\"/></brush></definitions><trace brushRef=\"#b\">0 0, 10 10</trace></ink>",
+      "output": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"30\" height=\"30\" viewBox=\"0 0 30 30\"><path d=\"M 10 10 L 20 20\" stroke=\"#000000\" stroke-width=\"70\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\" opacity=\"0.37\"/></svg>"
+    },
+    {
+      "input": "<ink><definitions><brush xml:id=\"b\"><brushProperty name=\"color\" value=\"#000&quot; onload=&quot;alert(1)\"/></brush></definitions><trace brushRef=\"#b\">0 0, 5 5</trace></ink>",
+      "output": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"25\" height=\"25\" viewBox=\"0 0 25 25\"><path d=\"M 10 10 L 15 15\" stroke=\"#000 onloadalert(1)\" stroke-width=\"70\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>"
+    },
+    {
+      "input": "<ink><trace>0 0, 'x y, 10 10</trace></ink>",
+      "output": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"30\" height=\"30\" viewBox=\"0 0 30 30\"><path d=\"M 10 10 L 20 20\" stroke=\"#000000\" stroke-width=\"70\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>"
+    },
+    {
+      "input": "<ink><definitions><brush xml:id=\"b\"><brushProperty name=\"width\" value=\"thick\"/></brush></definitions><trace brushRef=\"#b\">0 0, 5 5</trace></ink>",
+      "output": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"25\" height=\"25\" viewBox=\"0 0 25 25\"><path d=\"M 10 10 L 15 15\" stroke=\"#000000\" stroke-width=\"70\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>"
+    },
+    {
+      "input": "<ink><definitions><brush id=\"b\"><brushProperty name=\"width\" value=\"0.05\"/><brushProperty name=\"transparency\" value=\"0.375\"/><brushProperty name=\"color\" value=\" rgb(1, 2, 3) \"/></brush></definitions><trace brushRef=\"b\">1 2 3, 4 5 6, 7</trace></ink>",
+      "output": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"23\" height=\"23\" viewBox=\"0 0 23 23\"><path d=\"M 10 10 L 13 13\" stroke=\"rgb(1, 2, 3)\" stroke-width=\"0.05\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\" opacity=\"0.63\"/></svg>"
+    },
+    {
+      "input": "<ink><trace>1 1</trace><traceGroup><trace>2 2, 3 3</trace></traceGroup><trace>4 4, 5 5</trace></ink>",
+      "output": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\"><circle cx=\"10\" cy=\"10\" r=\"35\" fill=\"#000000\"/>\n<path d=\"M 13 13 L 14 14\" stroke=\"#000000\" stroke-width=\"70\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>\n<path d=\"M 11 11 L 12 12\" stroke=\"#000000\" stroke-width=\"70\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>"
+    },
+    {
+      "input": "<ink><traceGroup><trace>2 2</trace></traceGroup><trace>4 4</trace><traceGroup><trace>9 9</trace></traceGroup></ink>",
+      "output": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"27\" height=\"27\" viewBox=\"0 0 27 27\"><circle cx=\"10\" cy=\"10\" r=\"35\" fill=\"#000000\"/>\n<circle cx=\"17\" cy=\"17\" r=\"35\" fill=\"#000000\"/>\n<circle cx=\"12\" cy=\"12\" r=\"35\" fill=\"#000000\"/></svg>"
+    },
+    {
+      "input": "<ink><trace>12abc 3, -4 +5, 1e3 2E2, .5 5., Infinity 1</trace></ink>",
+      "output": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"5024\" height=\"217\" viewBox=\"0 0 5024 217\"><path d=\"M 26 10 L 10 12 L 1014 207 L 5014 12\" stroke=\"#000000\" stroke-width=\"70\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>"
+    },
+    {
+      "input": "<ink><trace>-2.5 -0.00005, 2.5 0.00015</trace></ink>",
+      "output": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"50020\" height=\"21\" viewBox=\"0 0 50020 21\"><path d=\"M 10 10 L 50010 11\" stroke=\"#000000\" stroke-width=\"70\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>"
+    },
+    {
+      "input": "<ink><trace>99999999999999999999999 1, 0 0</trace></ink>",
+      "output": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1e+23\" height=\"21\" viewBox=\"0 0 1e+23 21\"><path d=\"M 1e+23 11 L 10 10\" stroke=\"#000000\" stroke-width=\"70\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>"
+    },
+    {
+      "input": "<ink><trace>1\n2,\n3 4</trace></ink>",
+      "output": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"20\" height=\"20\" viewBox=\"0 0 20 20\"><circle cx=\"10\" cy=\"10\" r=\"35\" fill=\"#000000\"/></svg>"
+    },
+    {
+      "input": "<ink><trace>1\t2, 3 4</trace></ink>",
+      "output": null
+    },
+    {
+      "input": "<ink><definitions><brush xml:id=\"a\"><brushProperty name=\"width\" value=\"10\"/></brush><brush xml:id=\"a\"><brushProperty name=\"width\" value=\"20\"/></brush><brush><brushProperty name=\"width\" value=\"30\"/></brush></definitions><trace brushRef=\"#a\">0 0, 1 1</trace></ink>",
+      "output": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"21\" height=\"21\" viewBox=\"0 0 21 21\"><path d=\"M 10 10 L 11 11\" stroke=\"#000000\" stroke-width=\"20\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>"
+    },
+    {
+      "input": "<ink><definitions><brush xml:id=\"b\"><brushProperty name=\"transparency\" value=\"-3\"/><brushProperty name=\"height\" value=\"x\"/><brushProperty name=\"color\" value=\"&lt;&gt;\"/></brush></definitions><trace brushRef=\"#b\">0 0, 1 1</trace></ink>",
+      "output": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"21\" height=\"21\" viewBox=\"0 0 21 21\"><path d=\"M 10 10 L 11 11\" stroke=\"#000000\" stroke-width=\"70\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>"
+    },
+    {
+      "input": "<ink><definitions><brush xml:id=\"b\"><brushProperty name=\"transparency\" value=\"300\"/><brushProperty value=\"1\"/><brushProperty name=\"width\"/></brush></definitions><trace brushRef=\"#b\" xml:id=\"t\">0 0, 1 1</trace></ink>",
+      "output": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"21\" height=\"21\" viewBox=\"0 0 21 21\"><path d=\"M 10 10 L 11 11\" stroke=\"#000000\" stroke-width=\"70\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\" opacity=\"0.00\"/></svg>"
+    },
+    {
+      "input": "<ink><trace>0 0, 1 1</trace></ink>--boundary\n<ink><trace>5 5</trace></ink>",
+      "output": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"21\" height=\"21\" viewBox=\"0 0 21 21\"><path d=\"M 10 10 L 11 11\" stroke=\"#000000\" stroke-width=\"70\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>"
+    },
+    {
+      "input": "<inkml:ink><inkml:trace>1 1, 2 2</inkml:trace></inkml:ink>",
+      "output": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"21\" height=\"21\" viewBox=\"0 0 21 21\"><path d=\"M 10 10 L 11 11\" stroke=\"#000000\" stroke-width=\"70\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>"
+    },
+    {
+      "input": "<ink><trace><![CDATA[1 1, 2 2]]></trace></ink>",
+      "output": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"21\" height=\"21\" viewBox=\"0 0 21 21\"><path d=\"M 10 10 L 11 11\" stroke=\"#000000\" stroke-width=\"70\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>"
+    },
+    {
+      "input": "<ink><trace>1 1, 2 2<!-- c --></trace></ink>",
+      "output": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"21\" height=\"21\" viewBox=\"0 0 21 21\"><path d=\"M 10 10 L 11 11\" stroke=\"#000000\" stroke-width=\"70\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>"
+    },
+    {
+      "input": "<ink><trace>1 1, 2 2</ink>",
+      "output": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"21\" height=\"21\" viewBox=\"0 0 21 21\"><path d=\"M 10 10 L 11 11\" stroke=\"#000000\" stroke-width=\"70\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>"
+    },
+    {
+      "input": "<ink><trace>3 3, 4 4</trace>",
+      "output": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"21\" height=\"21\" viewBox=\"0 0 21 21\"><path d=\"M 10 10 L 11 11\" stroke=\"#000000\" stroke-width=\"70\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>"
+    },
+    {
+      "input": "<ink><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><trace>1 1, 2 2</trace></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></ink>",
+      "output": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"21\" height=\"21\" viewBox=\"0 0 21 21\"><path d=\"M 10 10 L 11 11\" stroke=\"#000000\" stroke-width=\"70\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>"
+    },
+    {
+      "input": "<ink><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><trace>1 1, 2 2</trace></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></ink>",
+      "output": null
+    },
+    {
+      "input": "<ink><b2><trace>1 1</trace></b2><x><trace>5 5</trace></x><2><trace>3 3, 4 4</trace></2><10><trace>7 7</trace></10><1><trace>2 2, 9 9</trace></1><01><trace>8 8</trace></01></ink>",
+      "output": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"28\" height=\"28\" viewBox=\"0 0 28 28\"><path d=\"M 11 11 L 18 18\" stroke=\"#000000\" stroke-width=\"70\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>\n<path d=\"M 12 12 L 13 13\" stroke=\"#000000\" stroke-width=\"70\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>\n<circle cx=\"16\" cy=\"16\" r=\"35\" fill=\"#000000\"/>\n<circle cx=\"10\" cy=\"10\" r=\"35\" fill=\"#000000\"/>\n<circle cx=\"14\" cy=\"14\" r=\"35\" fill=\"#000000\"/>\n<circle cx=\"17\" cy=\"17\" r=\"35\" fill=\"#000000\"/></svg>"
+    },
+    {
+      "input": "<ink><__proto__><trace>1 1</trace></__proto__></ink>",
+      "output": null
+    },
+    {
+      "input": "<ink><trace>1 1, 2 2</trace><?pi a=\"b\"?></ink>",
+      "output": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"21\" height=\"21\" viewBox=\"0 0 21 21\"><path d=\"M 10 10 L 11 11\" stroke=\"#000000\" stroke-width=\"70\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>"
+    },
+    {
+      "input": "<inkml:ink xmlns:inkml=\"x\"><inkml:definitions><inkml:brush xml:id=\"b\"><inkml:brushProperty name=\"color\" value=\"#00FF00\"/></inkml:brush></inkml:definitions><inkml:trace\tinkml:brushRef=\"#b\">1 1, 2 2</inkml:trace><trace a:b:brushRef=\"#b\">3 3, 4 4</trace></inkml:ink>",
+      "output": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"23\" height=\"23\" viewBox=\"0 0 23 23\"><path d=\"M 10 10 L 11 11\" stroke=\"#00FF00\" stroke-width=\"70\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>\n<path d=\"M 12 12 L 13 13\" stroke=\"#000000\" stroke-width=\"70\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>"
+    },
+    {
+      "input": "<ink><trace>1 1, <x/>2 2</trace><trace a=\"1\">3 3<x/>, 4 4</trace></ink>",
+      "output": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"23\" height=\"23\" viewBox=\"0 0 23 23\"><path d=\"M 10 10 L 11 11\" stroke=\"#000000\" stroke-width=\"70\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>\n<path d=\"M 12 12 L 13 13\" stroke=\"#000000\" stroke-width=\"70\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>"
+    },
+    {
+      "input": "<ink><trace brushRef='#b' brushRef=\"#c\">1 1, 2 2</trace><brush id=\"c\"><brushProperty name=\"width\" value=\"5\"/></brush></ink>",
+      "output": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"21\" height=\"21\" viewBox=\"0 0 21 21\"><path d=\"M 10 10 L 11 11\" stroke=\"#000000\" stroke-width=\"5\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>"
+    },
+    {
+      "input": "<ink><trace>1 1, 2 2</trace",
+      "output": null
+    },
+    {
+      "input": "<ink><trace>1 1, 2 2</trace><!-- open",
+      "output": null
+    },
+    {
+      "input": "<ink><trace a=\"1>1 1, 2 2</trace></ink>",
+      "output": null
+    },
+    {
+      "input": "<ink><trace>1 1, 2 2</trace><![CDATA[x</ink>",
+      "output": null
+    },
+    {
+      "input": "<ink><trace><![x[]]>1 1, 2 2</trace></ink>",
+      "output": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"20\" height=\"20\" viewBox=\"0 0 20 20\"><circle cx=\"10\" cy=\"10\" r=\"35\" fill=\"#000000\"/></svg>"
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "name": "version",
+  "registry": null,
+  "files": {},
+  "steps": [
+    {
+      "argv": ["--json", "version"]
+    },
+    {
+      "argv": ["version"]
+    },
+    {
+      "argv": ["version", "--vault", "{tmp}/missing", "--json"]
+    },
+    {
+      "argv": ["--json", "--stdin-json", "version"],
+      "stdin": "{\"positionals\":[\"ignored\"]}"
+    },
+    {
+      "argv": ["--json", "notes", "list"]
+    }
+  ]
+}

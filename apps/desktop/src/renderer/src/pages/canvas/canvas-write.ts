@@ -20,6 +20,8 @@ import { cardDefaultSize, entityKey, extractEntityRefs, getCardRefs } from './ca
 import type { DrawPlanOptions } from './canvas-draw-plan'
 import { getLiveCanvas } from './canvas-live-registry'
 import { planCardPlacements, type SceneEditElement } from './canvas-scene-edit'
+import { canvasService } from '@/services/canvas-service'
+import { notesService } from '@/services/notes-service'
 
 export interface CanvasMutation {
   elements: SceneEditElement[]
@@ -44,7 +46,7 @@ export interface CanvasWriteResult<M extends CanvasMutation> {
 async function sizeFor(ref: CanvasEntityRef): Promise<{ width: number; height: number }> {
   if (ref.entityType !== 'note') return cardDefaultSize(ref.entityType)
   try {
-    const note = await window.api.notes.get(ref.entityId)
+    const note = await notesService.get(ref.entityId)
     return cardDefaultSize('note', note?.content ?? '')
   } catch {
     return cardDefaultSize('note')
@@ -86,16 +88,24 @@ export async function applyAdd(
   return { elements: [...elements, ...created], applied, skipped }
 }
 
-async function readStoredScene(
-  canvasId: string
-): Promise<{ updatedAt: number; scene: Record<string, unknown>; elements: SceneEditElement[] }> {
-  const canvas = await window.api.canvas.get(canvasId)
+async function readStoredScene(canvasId: string): Promise<{
+  updatedAt: number
+  sha256: string | null
+  scene: Record<string, unknown>
+  elements: SceneEditElement[]
+}> {
+  const canvas = await canvasService.get(canvasId)
   if (!canvas) throw new Error(`Canvas ${canvasId} not found`)
   const scene = canvas.scene
     ? // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- untyped JSON or persisted data narrowed at its boundary; fields are read defensively after
       (JSON.parse(canvas.scene) as Record<string, unknown> & { elements?: SceneEditElement[] })
     : {}
-  return { updatedAt: canvas.updatedAt, scene, elements: scene.elements ?? [] }
+  return {
+    updatedAt: canvas.updatedAt,
+    sha256: canvas.sha256,
+    scene,
+    elements: scene.elements ?? []
+  }
 }
 
 /**
@@ -131,12 +141,14 @@ export async function writeCanvas<M extends CanvasMutation>(
     // it, and this write would then silently discard that change. Guarding on
     // the original read means anything that landed in between is rejected,
     // which is the entire point.
-    const result = await window.api.canvas.update({
+    const result = await canvasService.update({
       id: canvasId,
       scene: JSON.stringify({ ...stored.scene, elements: mutation.elements }),
       // Never trust the caller's view of what is on the canvas.
       entityRefs: extractEntityRefs(mutation.elements),
-      expectedUpdatedAt: stored.updatedAt
+      expectedUpdatedAt: stored.updatedAt,
+      // The document scene of that same read: anything written over it since is kept.
+      expectedSha256: stored.sha256
     })
     updatedAt = result.updatedAt
     tooLarge = result.tooLarge

@@ -95,6 +95,9 @@ final class AccountModel {
     private(set) var pending: UInt32 = 0
     private(set) var failure: UserFacingError?
     private(set) var isOffline = false
+    /// Notified whenever `load()` or `refreshBilling()` reads a fresh status
+    /// from the server so the root encryption gate stays in sync.
+    var onBillingUpdated: (@MainActor (BillingStatus) async -> Void)?
 
     init(session: (any AuthSessionProtocol)?, filler: (any VaultFilling)?, local: LocalSettings = .shared) {
         self.session = session
@@ -125,8 +128,10 @@ final class AccountModel {
         await refreshPending()
         guard let session = signedIn else { return }
         do {
-            billing = try await session.billing()
+            let status = try await session.billing()
+            billing = status
             isOffline = false
+            await onBillingUpdated?(status)
         } catch {
             record(error)
         }
@@ -135,7 +140,13 @@ final class AccountModel {
     /// Desktop's "Refresh status": re-reads the entitlement from the store.
     func refreshBilling() async {
         guard let session else { return }
-        do { billing = try await session.refreshBilling() } catch { record(error) }
+        do {
+            let status = try await session.refreshBilling()
+            billing = status
+            await onBillingUpdated?(status)
+        } catch {
+            record(error)
+        }
     }
 
     /// A status the server returned for a purchase made on this phone.

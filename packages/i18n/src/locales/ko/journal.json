@@ -196,8 +196,7 @@
     "fileNotFound": "파일을 찾을 수 없습니다: {target}",
     "openLinkedItemFailed": "링크된 항목을 열지 못했습니다",
     "errorPrefix": "오류:",
-    "deleteFailed": "저널 항목을 삭제하지 못했습니다",
-    "bookmarkFailed": "북마크를 업데이트하지 못했습니다"
+    "deleteFailed": "저널 항목을 삭제하지 못했습니다"
   },
   "export": {
     "noteTitle": "저널 - {year}년 {month} {day}일"

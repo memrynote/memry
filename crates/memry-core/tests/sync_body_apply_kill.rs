@@ -158,10 +158,12 @@ fn update_script(since: i64) -> Vec<String> {
 }
 
 fn scratch(label: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("memry-body-kill-{label}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).expect("create the scratch directory");
-    dir
+    // Kept on disk: the database outlives this function.
+    tempfile::Builder::new()
+        .prefix(&format!("memry-body-kill-{label}-"))
+        .tempdir()
+        .expect("create the scratch directory")
+        .keep()
 }
 
 fn count(db: &Db, sql: &'static str) -> i64 {

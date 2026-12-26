@@ -187,19 +187,21 @@
     "moreRemindersDue": "{count, plural, one {# weitere Erinnerung fällig} other {# weitere Erinnerungen fällig}}",
     "moreRemindersDueHint": "Details findest du im Erinnerungsbereich",
     "reminderView": "View",
-    "reminderDismiss": "Dismiss",
-    "reminderSnooze5m": "Snooze 5m",
     "reminderSnooze15m": "Snooze 15m",
-    "reminderSnoozeFailed": "Could not snooze reminder",
-    "reminderFallbackTitle": "Reminder",
-    "reminderTypeNote": "Note reminder",
-    "reminderTypeJournal": "Journal reminder",
-    "reminderTypeHighlight": "Highlight reminder",
-    "reminderTypeTask": "Task reminder",
-    "reminderTypeFallback": "Reminder due",
-    "calendarTitle": "Calendar",
     "searchIndexRepaired": "Suchindex repariert",
-    "searchIndexRepairedHint": "Ein Teil des Suchindex war beschädigt, deshalb hat Memry ihn neu aufgebaut. Deine Notizen wurden nicht verändert."
+    "searchIndexRepairedHint": "Ein Teil des Suchindex war beschädigt, deshalb hat Memry ihn neu aufgebaut. Deine Notizen wurden nicht verändert.",
+    "folderMoveUndone": "Ein unterbrochenes Verschieben eines Ordners wurde rückgängig gemacht",
+    "folderMoveUndoneHint": "Die Notizen sind wieder in dem Ordner, aus dem sie verschoben wurden.",
+    "folderMoveShown": "Notizen aus einem unterbrochenen Verschieben eines Ordners sind wieder sichtbar",
+    "folderMoveConflictCopies": "Notizen, deren Name inzwischen vergeben war, enden auf „{suffix}“.",
+    "folderMoveIncomplete": "Einige Notizen liegen in Ordnern, die auf „{suffix}“ enden.",
+    "folderMoveNothingDeleted": "Es wurde nichts gelöscht.",
+    "drop": {
+      "tooLarge": "Eine abgelegte Datei ist größer als 2 GB.",
+      "tooMany": "Zu viele Dateien warten auf den Import. Lege weniger Dateien ab und versuche es erneut.",
+      "notAFile": "Ordner können hier nicht abgelegt werden. Lege stattdessen die Dateien darin ab.",
+      "unreadable": "Die abgelegten Dateien konnten nicht gelesen werden. Lege sie erneut ab."
+    }
   },
   "dateRelative": {
     "today": "Heute",
@@ -209,7 +211,11 @@
     "daysOverdue": "{count, plural, one {# Tag überfällig} other {# Tage überfällig}}",
     "daysLate": "{count, plural, one {# Tag überfällig} other {# Tage überfällig}}",
     "inDays": "{count, plural, one {in # Tag} other {in # Tagen}}",
-    "inWeeks": "{count, plural, one {in # Woche} other {in # Wochen}}"
+    "inWeeks": "{count, plural, one {in # Woche} other {in # Wochen}}",
+    "now": "jetzt",
+    "minutesShort": "{count} Min.",
+    "hoursShort": "{count} Std.",
+    "daysShort": "{count} T."
   },
   "recurrence": {
     "everyNDays": "{count, plural, one {Jeden Tag} other {Alle # Tage}}",
@@ -432,7 +438,8 @@
         "label": "Websuche"
       },
       "models": {
-        "default": "Standard",
+        "providerDefault": "{provider} default",
+        "refresh": "Refresh models",
         "label": "Modell",
         "search": "Modelle durchsuchen…",
         "useCustom": "„{query}“ verwenden",
@@ -536,7 +543,8 @@
       "resolveWindow": "Quellfenster des Agenten konnte nicht ermittelt werden",
       "detectCli": "Agent-Backends konnten nicht erkannt werden",
       "loadDisclosure": "Zustimmungsstatus konnte nicht geladen werden",
-      "turnFailed": "Die Antwort wurde mit einem Fehler abgebrochen. Deine Nachricht bleibt erhalten, du kannst sie erneut senden."
+      "turnFailed": "Die Antwort wurde mit einem Fehler abgebrochen. Deine Nachricht bleibt erhalten, du kannst sie erneut senden.",
+      "modelRejected": "This model isn't available for your current account. Choose another model from the model menu and try again."
     },
     "actions": {
       "copy": "Kopieren",
@@ -729,7 +737,7 @@
       "feedbackDescription": "Sag uns, was funktioniert, was kaputt ist oder was du dir von MemryNote wünschst. Wir lesen jede Nachricht.",
       "feedbackPlaceholder": "Dein Feedback…",
       "feedbackEmailLabel": "E-Mail (optional)",
-      "feedbackEmailHint": "Wir antworten auf jede Nachricht. Gib deine E-Mail-Adresse für eine Antwort an.",
+      "feedbackReplyExplanation": "Wir antworten auf jede Nachricht. Gib deine E-Mail-Adresse für eine Antwort an.",
       "feedbackPrivacyTitle": "Was gesendet wird",
       "feedbackPrivacyMessage": "Deine Nachricht, genau so, wie du sie geschrieben hast",
       "feedbackPrivacyEmailOptional": "Deine E-Mail-Adresse – nur wenn du sie angibst, und nur damit wir antworten können",
@@ -781,7 +789,8 @@
       "searchIcons": "Symbole durchsuchen…",
       "all": "Alle",
       "clearIcon": "Symbol entfernen",
-      "noIconsFoundFor": "Keine Symbole gefunden für \""
+      "noIconsFoundFor": "Keine Symbole gefunden für \"",
+      "selectNamedIcon": "Symbol {icon} auswählen"
     },
     "componentsKeyboardShortcutsModal": {
       "keyboardShortcuts": "Tastenkürzel",
@@ -832,7 +841,8 @@
       "unknownTabType": "Unbekannter Tab-Typ: "
     },
     "componentsTabsAccessibleTab": {
-      "unsavedChanges": "nicht gespeicherte Änderungen"
+      "unsavedChanges": "nicht gespeicherte Änderungen",
+      "closeTab": "Tab {title} schließen"
     },
     "componentsTabsNewTabMenu": {
       "newTab": "Neuer Tab",
@@ -924,6 +934,7 @@
         "openFolderDesc": "Verwende einen Ordner mit Markdown-Dateien, die du bereits hast.",
         "openFromSync": "Aus Memrynote Sync öffnen",
         "openFromSyncDesc": "Melde dich an und lade einen Tresor aus deinem Konto herunter.",
+        "moveVaultNow": "Diesen Tresor jetzt übernehmen",
         "back": "Zurück",
         "createTitle": "Neuen Tresor erstellen",
         "createSubtitle": "Ein Tresor ist ein Ordner mit Markdown-Dateien. Du kannst ihn später verschieben.",
@@ -960,6 +971,8 @@
     "componentsVaultSwitcher": {
       "noVaultsYet": "Noch keine Tresore",
       "openVault": "Tresor öffnen",
+      "createVault": "Tresor erstellen",
+      "openFolderAsVault": "Ordner als Tresor öffnen",
       "settings": "Einstellungen",
       "remove": "Entfernen „",
       "removeVaultTitle": "„{name}“ aus der Liste entfernen?",
@@ -1173,7 +1186,8 @@
       "tabs": {
         "focusPane": "Anderen Bereich fokussieren",
         "moveTabToPane": "Tab in Bereich verschieben",
-        "maximizePane": "Aktuellen Bereich maximieren"
+        "maximizePane": "Aktuellen Bereich maximieren",
+        "resetPaneSizes": "Bereichsgrößen zurücksetzen"
       },
       "inbox": {
         "nextItem": "Nächstes Element",
@@ -1271,7 +1285,8 @@
     "resetIcon": "Symbol zurücksetzen",
     "iconButton": "Symbol von {name} ändern",
     "leaveSandbox": "Zurück zu {name}",
-    "iconFailed": "Tresorsymbol konnte nicht geändert werden"
+    "iconFailed": "Tresorsymbol konnte nicht geändert werden",
+    "iconPickerFailed": "Symbolauswahl konnte nicht geladen werden"
   },
   "sidebarHelp": {
     "label": "Hilfe und Feedback",
@@ -1552,6 +1567,14 @@
       "checkoutFailed": "Die Kasse ließ sich nicht öffnen. Prüfe deine Verbindung und versuche es erneut.",
       "price": "{amount} $"
     },
+    "recovery": {
+      "preparing": "Preparing your recovery key…",
+      "beginFailed": "Couldn't prepare your recovery key. Try again.",
+      "retry": "Try again",
+      "notNow": "Not now, set up later",
+      "conflictNotice": "Another device already created the recovery key for this account. Enter your 24-word recovery phrase to unlock sync on {device}.",
+      "completeFailed": "Couldn't finish recovery key setup. Your words haven't changed — try again."
+    },
     "ready": {
       "title": "Dein Bereich ist bereit",
       "body": "Ein letzter Blick, bevor MemryNote sich öffnet.",
@@ -1663,6 +1686,46 @@
       "date": "13. Oktober"
     }
   },
+  "vaultNotice": {
+    "missingQuarantine": "Die Quarantänedatei fehlt. Es gibt keinen passenden Wiederherstellungseintrag.",
+    "configUnreadable": "Memry kann die Einstellungen dieses Tresors nicht lesen",
+    "configUnreadableHint": "Solange .memry/config.json nicht repariert ist, kann Memry keine Dateien zu Notizen machen und Verschiebungen nicht verfolgen. Repariere die Datei und starte Memry dann neu. Deine Notizen sind sicher.",
+    "watchLimit": "Änderungen aus anderen Apps erscheinen verzögert",
+    "watchLimitHint": "Linux erlaubt für diesen Tresor zu wenige Dateiüberwachungen, daher sieht Memry Änderungen von außen nur beim erneuten Scannen. Führe diesen Befehl aus und starte Memry dann neu:",
+    "copyCommand": "Befehl kopieren",
+    "commandCopied": "Befehl kopiert. Füge ihn in ein Terminal ein.",
+    "copyFailed": "Der Befehl konnte nicht kopiert werden. Tippe ihn stattdessen aus der Meldung ab.",
+    "undecidedFiles": "Einige Dateien wurden nicht zu Notizen",
+    "undecidedFilesHint": "Eine Notiz oder ein Journaleintrag mit demselben Namen hat einen anderen Text oder ist noch nicht mit diesem Gerät synchronisiert. Memry lässt diese Dateien unverändert und prüft sie erneut, wenn dieser Tresor das nächste Mal geöffnet wird.",
+    "keptRemovals": "Memry hat Notizen behalten, deren Dateien gelöscht wurden",
+    "keptRemovalsHint": "Diese Dateien wurden außerhalb von Memry gelöscht, aber ihre Notizen hatten Text, den die Dateien nie bekommen haben. Memry hat die Notizen behalten, statt diesen Text auf deinen anderen Geräten zu löschen.",
+    "moreUnlisted": "Weitere werden hier nicht aufgeführt.",
+    "keptReview": "Prüfen",
+    "keptReviewTitle": "Behaltene Notizen, deren Dateien gelöscht wurden",
+    "keptReviewHint": "Stelle die Datei einer Notiz aus dem Text wieder her, den Memry behalten hat, oder lösche die Notiz auf allen deinen Geräten.",
+    "keptRestore": "Datei wiederherstellen",
+    "keptDelete": "Notiz löschen",
+    "keptDeleteConfirm": "Diese Notiz auf allen deinen Geräten löschen? Ihr Text kommt in den Papierkorb.",
+    "keptRestored": "Datei wiederhergestellt",
+    "keptDeleted": "Notiz gelöscht",
+    "keptActionFailed": "Etwas ist schiefgelaufen. Die Notiz bleibt erhalten.",
+    "journalDaysHeld": "Journaleinträge warten in einem verschobenen Ordner",
+    "journalDaysHeldHint": "Der Journalordner wurde außerhalb von Memry verschoben oder umbenannt, und die Journalordner-Einstellung kann ihm noch nicht folgen. Bis dahin erstellt Memry keine Journaleinträge und ändert keine Journaleinstellungen, und diese Ordner können nicht verschoben oder gelöscht werden. Lege alle Journaleinträge in einen Ordner oder verschiebe den Ordner zurück. Deine Einträge sind sicher.",
+    "journalChangeWaits": "Eine Änderung der Journaleinstellungen wurde nicht abgeschlossen",
+    "journalChangeWaitsSettingsHint": "Memry wurde beendet, während es Journaleinträge für eine Einstellungsänderung verschob, und kann sie erst zurücklegen, wenn es .memry/config.json lesen kann. Korrigiere die Datei und starte Memry dann neu. Deine Einträge sind sicher.",
+    "journalChangeWaitsTakenHint": "Memry wurde beendet, während es Journaleinträge für eine Einstellungsänderung verschob. Eine andere Datei oder ein anderer Ordner liegt dort, wohin ein Eintrag zurück muss. Räume sie aus dem Weg und starte Memry dann neu. Deine Einträge sind sicher.",
+    "journalChangeWaitsHint": "Memry wurde beendet, während es Journaleinträge für eine Einstellungsänderung verschob, und konnte sie nicht zurücklegen. Es versucht es erneut, wenn dieser Tresor das nächste Mal geöffnet wird. Bis dahin können die Journalordner nicht verschoben oder gelöscht werden. Deine Einträge sind sicher.",
+    "journalChangeWaitsRefusedHint": "Memry konnte das Verschieben von Journaleinträgen für eine Einstellungsänderung nicht abschließen und nicht alle zurücklegen. Es versucht es erneut, wenn dieser Tresor das nächste Mal geöffnet wird. Bis dahin können die Journalordner nicht verschoben oder gelöscht werden. Deine Einträge sind sicher.",
+    "movesWait": "Einige Notizen können noch nicht verschoben werden",
+    "movesWaitHint": "Memry wurde beendet, während es diese Notizen verschob oder umbenannte, und konnte das nicht abschließen. Bis dahin können sie nicht verschoben oder umbenannt werden. Memry versucht es erneut, wenn dieser Tresor das nächste Mal geöffnet wird.",
+    "journalDaysRenamed": "Einige Journaleinträge haben kein Datum mehr als Namen",
+    "journalDaysRenamedHint": "Diese Journaleinträge wurden außerhalb von Memry umbenannt, während ihr Ordner auf die Einstellung des Journalordners wartete, daher sind ihre Namen keine Daten mehr. Sie bleiben Journaleinträge, bis du sie zurückbenennst. Wird einer in eine Notiz umgewandelt, wird sein Journaleintrag auf allen deinen Geräten entfernt und sein Text als Notiz behalten. Seine Tags bleiben nicht erhalten.",
+    "turnIntoNotes": "In Notizen umwandeln",
+    "electronNotImported": "Deine Notizen aus der vorherigen MemryNote-App sind noch nicht hier",
+    "electronNotImportedHint": "Dieser Ordner enthält Daten aus der vorherigen MemryNote-App, die Memry nicht übernommen hat, daher sind seine Dateien noch keine Notizen. Importiere ihn erneut, um deine Notizen zurückzuholen. Deine Dateien bleiben unverändert.",
+    "electronReimport": "Aus diesem Ordner erneut importieren",
+    "electronReimported": "Notizen aus diesem Ordner erneut importiert"
+  },
   "iosBeta": {
     "badge": "Neu · TestFlight",
     "title": "Memry für iPhone ist in der Beta",
@@ -1686,5 +1749,19 @@
     "entryJoin": "Der Beta beitreten",
     "entrySent": "Einladung an {email} gesendet",
     "sendAgain": "Erneut senden"
+  },
+  "externalLink": {
+    "title": "Dein Browser konnte nicht geöffnet werden.",
+    "body": "Kopiere den Link und öffne ihn in einem Browser auf diesem Computer. Lass memrynote geöffnet, bis du fertig bist.",
+    "label": "Link",
+    "copy": "Link kopieren",
+    "copied": "Link kopiert.",
+    "copyFailed": "Der Link konnte nicht kopiert werden. Markiere ihn im Feld oben und kopiere ihn von dort."
+  },
+  "encryptionSetup": {
+    "sidebar": {
+      "setupNeeded": "Set up recovery key",
+      "unlockNeeded": "Unlock encrypted sync"
+    }
   }
 }

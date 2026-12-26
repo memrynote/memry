@@ -3,7 +3,7 @@
  * Date generation, formatting, and opacity calculation for journal day cards
  */
 
-import { monthActivity, monthDays } from '@memry/domain-notes/journal'
+import type { ActivityLevel } from '@memry/contracts/journal-api'
 
 // =============================================================================
 // TYPES
@@ -292,12 +292,49 @@ export function formatDateParts(
   }
 }
 
-/**
- * Get all days in a specific month. The day walk lives in
- * `@memry/domain-notes/journal` (`monthDays`), shared with the iOS core.
- */
+const LEAP_DAY = '02-29'
+const DAY_BEFORE_LEAP_DAY = '02-28'
+
+function isLeapYear(year: number): boolean {
+  return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0
+}
+
+function splitDate(date: string): { year: number; monthDay: string } {
+  return { year: Number(date.slice(0, 4)), monthDay: date.slice(5) }
+}
+
+/** True when `candidate` is in another year and shows as the same day as `date`. */
+export function isSameDayInOtherYear(date: string, candidate: string): boolean {
+  const target = splitDate(date)
+  const other = splitDate(candidate)
+  if (other.year === target.year) return false
+  if (other.monthDay === target.monthDay) return true
+  if (target.monthDay === LEAP_DAY) {
+    return other.monthDay === DAY_BEFORE_LEAP_DAY && !isLeapYear(other.year)
+  }
+  if (target.monthDay === DAY_BEFORE_LEAP_DAY && !isLeapYear(target.year)) {
+    return other.monthDay === LEAP_DAY
+  }
+  return false
+}
+
+const pad2 = (value: number): string => String(value).padStart(2, '0')
+
+/** Days in a month, `month` 0-11. */
+function daysInMonth(year: number, month: number): number {
+  return new Date(Date.UTC(year, month + 1, 0)).getUTCDate()
+}
+
+/** Every day of `month` (0-11), flagged against `today`. */
 export function getDaysInMonth(year: number, month: number): DayData[] {
-  return monthDays(year, month, formatDateToISO(new Date()))
+  const today = getTodayString()
+  const days: DayData[] = []
+  const count = daysInMonth(year, month)
+  for (let day = 1; day <= count; day++) {
+    const date = `${year}-${pad2(month + 1)}-${pad2(day)}`
+    days.push({ date, isToday: date === today, isFuture: date > today })
+  }
+  return days
 }
 
 export interface MonthStat {
@@ -310,7 +347,7 @@ export interface MonthStat {
   /** Total character count for the month */
   totalChars: number
   /** Activity levels for mini heatmap (up to 5 dots) */
-  activityDots: (0 | 1 | 2 | 3 | 4)[]
+  activityDots: ActivityLevel[]
 }
 
 /**
@@ -318,15 +355,37 @@ export interface MonthStat {
  */
 export function getMonthStats(
   year: number,
-  heatmapData: Array<{ date: string; characterCount: number; level: 0 | 1 | 2 | 3 | 4 }>,
+  heatmapData: Array<{ date: string; characterCount: number; level: ActivityLevel }>,
   labels: JournalDateLabels = ENGLISH_JOURNAL_DATE_LABELS
 ): MonthStat[] {
-  // The arithmetic lives in `@memry/domain-notes/journal` (`monthActivity`),
-  // shared with the iOS core through vectors; only the month name is added here.
-  return monthActivity(year, heatmapData).map((stat) => ({
-    ...stat,
-    monthName: labels.months[stat.month]
-  }))
+  const stats: MonthStat[] = []
+  for (let month = 0; month < 12; month++) {
+    const monthPrefix = `${year}-${pad2(month + 1)}`
+    const monthEntries = heatmapData.filter((entry) => entry.date.startsWith(monthPrefix))
+
+    const entryCount = monthEntries.filter((e) => e.characterCount > 0).length
+    const totalChars = monthEntries.reduce((sum, e) => sum + e.characterCount, 0)
+
+    const count = daysInMonth(year, month)
+    const weekCount = Math.ceil(count / 7)
+    const activityDots: ActivityLevel[] = []
+    for (let week = 0; week < Math.min(weekCount, 5); week++) {
+      const weekStart = week * 7 + 1
+      const weekEnd = Math.min(weekStart + 6, count)
+      let maxLevel: ActivityLevel = 0
+      for (let day = weekStart; day <= weekEnd; day++) {
+        const dateStr = `${year}-${pad2(month + 1)}-${pad2(day)}`
+        const entry = monthEntries.find((e) => e.date === dateStr)
+        if (entry && entry.level > maxLevel) {
+          maxLevel = entry.level
+        }
+      }
+      activityDots.push(maxLevel)
+    }
+
+    stats.push({ month, monthName: labels.months[month], entryCount, totalChars, activityDots })
+  }
+  return stats
 }
 
 /**

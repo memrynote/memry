@@ -92,7 +92,14 @@
     },
     "groups": {
       "vaultRoot": "Kasa kökü",
-      "noNote": "Not yok"
+      "noNote": "Not yok",
+      "thisWeek": "Bu hafta",
+      "later": "Daha sonra",
+      "noDueDate": "Son tarih yok",
+      "noProject": "Proje yok",
+      "yesterday": "Dün",
+      "earlier": "Daha önce",
+      "uncategorized": "Kategorisiz"
     },
     "dueDate": {
       "any": "Herhangi bir son tarih",
@@ -291,7 +298,8 @@
         "title": "Planlanmış bir şey yok",
         "subtitle": "Yeniden planlamak için görevleri buraya sürükleyin"
       }
-    }
+    },
+    "columnRegion": "{title} sütunu, {count, plural, one {# görev} other {# görev}}"
   },
   "toasts": {
     "projectUpdated": "Proje güncellendi",
@@ -452,7 +460,10 @@
       "removeDate": "Tarihi kaldır",
       "clearTime": "Saati kaldır",
       "addTime": "Saat ekle",
-      "time": "Saat"
+      "time": "Saat",
+      "today": "Bugün",
+      "tomorrow": "Yarın",
+      "nextWeek": "Gelecek hafta"
     },
     "componentsTasksDeleteProjectDialog": {
       "delete": "Sil \"",
@@ -540,9 +551,6 @@
     "componentsTasksDragDropMultiDragOverlay": {
       "moreTask": "görev daha",
       "task": "görev"
-    },
-    "componentsTasksDragDropSidebarDropZones": {
-      "dropHere": "Buraya bırak"
     },
     "componentsTasksDragDropTaskRow": {
       "priority": "öncelik: "
@@ -638,10 +646,6 @@
       "search": "Ara…",
       "selected": "seçili"
     },
-    "componentsTasksFiltersPriorityFilter": {
-      "filterByPriority": "Önceliğe göre filtrele",
-      "priority": "Öncelik"
-    },
     "componentsTasksFiltersQuickFilters": {
       "quickFilters": "Hızlı filtreler:"
     },
@@ -729,11 +733,18 @@
       "exampleBuyMilkTomorrowHighPersonal": "Örnek: “Süt al !tomorrow !!high #kişisel”"
     },
     "componentsTasksQuickAddQuickOptionsBar": {
-      "quickOptions": "Hızlı seçenekler:"
+      "quickOptions": "Hızlı seçenekler:",
+      "insertOption": "{option} ekle: {description}",
+      "dueToday": "Bugün teslim",
+      "dueTomorrow": "Yarın teslim",
+      "highPriority": "Yüksek öncelik",
+      "lowPriority": "Düşük öncelik",
+      "setProject": "Proje belirle"
     },
     "componentsTasksRepeatIndicator": {
       "of": "/ ",
-      "completed": "tamamlandı"
+      "completed": "tamamlandı",
+      "ariaLabel": "Tekrarlanan: {rule}"
     },
     "componentsTasksRepeatPicker": {
       "selectRepeatFrequency": "Tekrar sıklığını seçin",
@@ -824,6 +835,14 @@
       "noUpcomingTasks": "Yaklaşan görev yok",
       "tasksDueInTheNext7DaysWillAppearHerePlanYourWeekByAdding": "Son tarihi önümüzdeki 7 gün içinde olan görevler burada görünür. Birkaç görev ekleyerek haftanızı planlayın.",
       "addTask2": "Görev ekle"
+    },
+    "componentsTasksTaskRow": {
+      "ariaLabel": "Görev: {title}",
+      "ariaLabelCompleted": "Görev: {title}, tamamlandı",
+      "selectTask": "{title} görevini seç"
+    },
+    "componentsTasksSectionDivider": {
+      "addTaskTo": "{section} bölümüne görev ekle"
     }
   },
   "phaseI": {
@@ -879,8 +898,7 @@
       "placeholder": "Bu proje için bir genel bakış yazın…",
       "createError": "Genel bakış notu oluşturulamadı",
       "clearError": "Genel bakış notu temizlenemedi",
-      "loadError": "Genel bakış notu yüklenemedi",
-      "saveError": "Genel bakış notu kaydedilemedi"
+      "loadError": "Genel bakış notu yüklenemedi"
     }
   },
   "itemProjects": {

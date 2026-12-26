@@ -11,12 +11,13 @@ Switch between Day, Week, Month, Year, and Timeline from the calendar toolbar.
 | View     | Best for                                       |
 | -------- | ---------------------------------------------- |
 | Day      | Hour-by-hour detail; appointments back-to-back |
-| Week     | Default; one screen of context                 |
+| Week     | One screen of context                          |
 | Month    | Bird's-eye plan                                |
 | Year     | Capacity / planning view                       |
 | Timeline | Scheduled work as a Gantt chart                |
 
-The current view persists per tab.
+The current view persists per tab. A new Calendar tab opens on the view you used last, or on
+Month on a fresh install.
 
 Opening Calendar always lands on today, in that view. The date you navigate to is kept for as long as the app stays open — switch to another tab and back and you return to it — but it is not carried over to the next launch, and no dialog is ever open for you when the page appears. Earlier versions restored the last date you had visited along with the last **New event** click, so Calendar could open on a day weeks in the past with the event-creation dialog already up.
 
@@ -179,17 +180,12 @@ that item's day and opens its detail popover. Press `Enter` to jump to the top m
 
 ## Quick Create
 
-Click an empty time slot (day / week views) or a date cell (month) to create an event inline. The popover lets you set:
+Click an empty time slot (day / week views) or a date cell (month) to create an event inline. The
+popover shows the date and time you clicked and one field for the title. Type a title and press
+**Enter** or click **Save** to create the event; **Cancel** or **Esc** closes it without saving.
 
-- Title
-- Start and end times
-- All-day toggle
-- Notes / description
-- Recurrence (one-off, daily, weekly, monthly)
-
-The start and end fields open a date picker with presets, a month calendar, and a time row. When
-the event popover sits low in the grid there may not be room for the whole picker; the presets and
-calendar scroll and the time row stays pinned below them.
+The popover sets only the title. To change the times, make the event all-day, or add notes, click
+the saved event to open its card (see [Event Detail Popover](#event-detail-popover)).
 
 On the day and week timelines you can also drag across a range of hours instead of clicking.
 Drag to the top or bottom edge of the grid and it scrolls on its own, so a selection can run
@@ -202,6 +198,10 @@ Click an event to open its card. Edit the title, time, and notes in place. The s
 times read as one line (`Wed, Sep 23 · 10:00 AM – 11:30 AM`) followed by the event's length;
 click either time to change it. Project, Google calendar, color, and notes sit below as rows,
 and a Google Meet link appears as a **Join meeting** button.
+
+The start and end fields open a date picker with presets, a month calendar, and a time row. When
+the event popover sits low in the grid there may not be room for the whole picker; the presets and
+calendar scroll and the time row stays pinned below them.
 
 The bar at the bottom shows the keys: press **Enter** in the title, or **⌘ Enter** (Ctrl Enter
 on Windows and Linux) from any field, to save. **Esc** closes the card without saving.
@@ -457,7 +457,16 @@ an account whose sign-in it cannot read. See
 
 ### Promote External Events
 
-Right-click an external event → **Promote to vault** to copy it into your encrypted vault. Useful when you want to attach notes, tags, or reminders that wouldn't survive on the source calendar.
+There is no menu command for promotion. It happens when you open an external event to edit it.
+Click an event from a calendar memrynote can write to, such as Google or CalDAV, and memrynote
+asks **Edit this event in memrynote?** Editing the event creates a linked copy in memrynote, and
+changes sync both ways. Choose **Edit in memrynote**, and the edit popover opens on the copy. Events
+from [subscribed calendars](#subscribed-calendars) are read-only and can't be promoted.
+
+Tick **Don't ask again** in the dialog, and the next external event you open is copied and opened
+without the question. While AI access to that calendar's events is off, the dialog also says the AI
+agent can read the copy, and it asks every time even after **Don't ask again**. See
+[Google Data and AI Features](#google-data-and-ai-features).
 
 ### Google Data and AI Features
 
@@ -651,6 +660,40 @@ manages the Mac can allow it.
 - Open the calendar's day view
 
 Per-page override is available so the calendar tab itself can behave differently from clicks elsewhere.
+
+## From Raycast and the Command Line
+
+The MemryNote Raycast extension has two calendar commands. **Show Agenda** lists today and the
+six days after it. **Create Event** adds an event. Both read and write through the
+[command line](/user-guide/cli), on the same vault as the app.
+
+- **What the agenda lists.** It lists everything `memrynote calendar range` returns for those
+  days: your memrynote events, tasks with a due date, reminders, snoozed inbox items, notes with a
+  calendar date, and events from the calendars you turned on. Each day lists all-day items first,
+  then the rest by start time. An event that began on an earlier day is listed under Today.
+- **Repeating items.** Events you create in memrynote do not repeat. A repeating event from
+  Google, CalDAV, macOS Calendar or a subscribed calendar is stored one occurrence at a time, so
+  the agenda lists each occurrence. A repeating task is listed on its current due date and on its
+  upcoming due dates, as the week view shows it. An upcoming date is read-only, and **Open in
+  MemryNote** opens the task. Completed tasks are not listed.
+- **What you can change.** Edit Event and Delete Event appear only on events you created in
+  memrynote. Delete asks first. Tasks, reminders, notes and events from other calendars are
+  read-only in the agenda. **Open in MemryNote** opens them in the app. A reminder opens the
+  calendar on its day with nothing selected, because the app has no link to a single reminder. An
+  event's end can be removed only in the app.
+- **Times and days.** The agenda and new events use your Mac's time zone, so an event at 23:30 is
+  listed on that day, as in the app.
+- **Connected calendars.** Events from Google, CalDAV and macOS Calendar are as fresh as the
+  app's last calendar sync, and the command line cannot refresh them. An event you create or
+  change from Raycast is queued for your connected calendar like one you make in the app. The app
+  sends it at its next calendar sync, within about 5 minutes while it is open, or the next time
+  you open it. Where it goes follows [Where New Events Go](#where-new-events-go). In one-way mode
+  it stays in memrynote.
+- **Menu bar.** **Show Today in Menu Bar** shows how many open tasks are overdue or due today,
+  or only the icon when none are. Its menu lists your next timed event of today that has not
+  ended, up to ten of those tasks with the overdue ones first, **Show All Tasks**, **Capture to
+  Inbox** and **Open MemryNote**. It refreshes every 10 minutes after you first run it. When a
+  refresh fails it keeps the last menu.
 
 ## See Also
 

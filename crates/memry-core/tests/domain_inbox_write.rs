@@ -4,8 +4,13 @@
 //! | ------------------------------------------------------ | ----------------------------------- |
 //! | a text capture writes desktop's full row and queues it | `captureTextItem`, full-row push    |
 //! | a duplicate text or link comes back unless forced      | `findDuplicateBy*`, `force`         |
+//! | a tagged text capture writes its tags in the capture   | `insertItemWithTags`                |
+//! | an imported link keeps the export's fields and instant | Raindrop's `insertItemWithTags`     |
 //! | a link capture awaits enrichment; x.com is social      | `captureLink`, `storeSocialMetadata`|
 //! | snooze, unsnooze, archive, unarchive push explicit null| `snooze.ts`, `crud.ts`              |
+//! | a resurface pass that cannot clear one clears none     | `processDueItems`, one transaction  |
+//! | a resurface pass queues one push per cleared snooze    | `processDueItems`, push per item    |
+//! | a snooze is due from its instant, whatever its offset  | `getDueSnoozeItems` (`<=`)          |
 //! | a delete tombstones and queues a delete                | `handleDeletePermanent`             |
 //! | filing to a folder makes a bodied note and files it    | `fileToFolder`, `markItemAsFiled`   |
 //! | an extracted article files from its markdown            | `ingestArticleCapture`, `generateNoteContent` |
@@ -14,8 +19,6 @@
 //! | bulk counts partial failures                           | `BulkResponse`                      |
 //! | the lifecycle payloads match the committed fixture     | IB028, desktop handler test         |
 
-use std::sync::atomic::{AtomicU64, Ordering};
-
 use memry_core::domain::inbox::convert::{self, LinkTarget, TaskInput};
 use memry_core::domain::inbox::filing::{self, LocalStamp};
 use memry_core::domain::inbox::write::{self, Captured, NewCapture};
@@ -23,21 +26,19 @@ use memry_core::domain::inbox::{self};
 use memry_core::domain::{reads, reminders};
 use memry_core::storage::repositories::sync_items;
 use memry_core::storage::{Db, open_data};
+use memry_core::sync::apply::apply_inbound;
 use rusqlite::Connection;
 use serde_json::{Value, json};
 
 const NOW: i64 = 1_790_251_200_000;
 const DEVICE: &str = "phone";
 
-static SCRATCH: AtomicU64 = AtomicU64::new(0);
-
 fn open(label: &str) -> Db {
-    let unique = SCRATCH.fetch_add(1, Ordering::Relaxed);
-    let dir = std::env::temp_dir().join(format!(
-        "memry-inbox-write-{label}-{}-{unique}",
-        std::process::id()
-    ));
-    let _ = std::fs::remove_dir_all(&dir);
+    let dir = tempfile::Builder::new()
+        .prefix(&format!("memry-inbox-write-{label}-"))
+        .tempdir()
+        .expect("the scratch directory")
+        .keep();
     std::fs::create_dir_all(&dir).expect("the scratch directory");
     open_data(&dir.join("data.db")).expect("open data.db")
 }
@@ -172,6 +173,43 @@ fn a_duplicate_text_or_link_comes_back_unless_forced() {
     .expect("dup");
 }
 
+/// Raindrop's `insertItemWithTags`: the export's fields as given, `complete`, no URL duplicate
+/// check; a creation instant that does not parse is now.
+#[test]
+fn an_imported_link_keeps_the_exports_fields_and_instant() {
+    let db = open("import");
+    db.call_blocking(|conn| {
+        let link = |created_at: &str| write::ImportedLink {
+            title: "Saved".to_owned(),
+            content: Some("a note".to_owned()),
+            source_url: "https://example.com/saved".to_owned(),
+            created_at: Some(created_at.to_owned()),
+            metadata: json!({ "folder": "Reading" }),
+            tags: vec!["rust".to_owned()],
+            capture_source: "api".to_owned(),
+        };
+        let first =
+            write::import_link(conn, &link("2023-05-01T10:00:00Z"), DEVICE, NOW)?.acknowledge();
+        let second = write::import_link(conn, &link("yesterday"), DEVICE, NOW)?.acknowledge();
+        assert_ne!(first.id, second.id);
+        let row = payload(conn, &first.id);
+        assert_eq!(row["createdAt"], json!("2023-05-01T10:00:00Z"));
+        assert_eq!(row["type"], json!("link"));
+        assert_eq!(row["processingStatus"], json!("complete"));
+        assert_eq!(row["captureSource"], json!("api"));
+        assert_eq!(row["content"], json!("a note"));
+        assert_eq!(row["metadata"], json!({ "folder": "Reading" }));
+        assert_ne!(row["modifiedAt"], row["createdAt"]);
+        let later = payload(conn, &second.id);
+        assert_eq!(later["createdAt"], later["modifiedAt"]);
+        assert_eq!(first.tags, ["rust"]);
+        let queued: Vec<String> = outbox(conn).into_iter().map(|(_, id, _)| id).collect();
+        assert_eq!(queued, [first.id, second.id]);
+        Ok(())
+    })
+    .expect("import");
+}
+
 #[test]
 fn a_link_capture_awaits_enrichment_and_x_is_social() {
     let db = open("link");
@@ -270,6 +308,140 @@ fn snooze_unsnooze_archive_unarchive_push_explicit_nulls() {
         Ok(())
     })
     .expect("states");
+}
+
+/// The pass is one transaction: a capture it cannot clear leaves every
+/// snooze in place and queues nothing, so no capture is back without its
+/// push and the next tick retries the whole pass.
+#[test]
+fn a_resurface_pass_that_cannot_clear_one_capture_clears_none() {
+    let db = open("resurface-atomic");
+    db.call_blocking(|conn| {
+        let first = created(write::capture_text(
+            conn, "first", None, None, false, DEVICE, NOW,
+        )?);
+        let second = created(write::capture_text(
+            conn, "second", None, None, false, DEVICE, NOW,
+        )?);
+        write::snooze(conn, &first.id, NOW + 1_000, None, DEVICE, NOW)?.acknowledge();
+        write::snooze(conn, &second.id, NOW + 2_000, None, DEVICE, NOW)?.acknowledge();
+        let queued = outbox(conn).len();
+        // The second capture's record is tombstoned under a live projection, so
+        // the pass fails on it after it has cleared the first.
+        conn.execute(
+            "UPDATE sync_items SET deleted_at = ?1 WHERE item_id = ?2",
+            rusqlite::params![NOW, second.id],
+        )
+        .expect("tombstone the record");
+
+        assert!(write::resurface_due(conn, DEVICE, NOW + 3_000).is_err());
+        let first = inbox::get(conn, &first.id)?.expect("live");
+        assert_eq!(first.snoozed_until, Some(NOW + 1_000), "still snoozed");
+        assert_eq!(
+            payload(conn, &first.id)["snoozedUntil"],
+            json!("2026-09-24T12:00:01.000Z")
+        );
+        assert_eq!(outbox(conn).len(), queued, "nothing queued");
+        Ok(())
+    })
+    .expect("atomic pass");
+}
+
+/// A pass that clears N snoozes queues N pushes, one per item, and each push
+/// carries the cleared fields as explicit nulls so a peer clears too. The
+/// outbox is drained first: an enqueue supersedes the item's earlier rows, so
+/// the snooze's own row would otherwise stand in for the pass's.
+#[test]
+fn a_resurface_pass_queues_one_push_per_cleared_snooze_with_explicit_nulls() {
+    let db = open("resurface-queue");
+    db.call_blocking(|conn| {
+        let mut ids = Vec::new();
+        for (title, until, reason) in [
+            ("first", NOW + 1_000, "later"),
+            ("second", NOW + 2_000, "soon"),
+            ("not due", NOW + 10_000, "much later"),
+        ] {
+            let item = created(write::capture_text(
+                conn, title, None, None, false, DEVICE, NOW,
+            )?);
+            write::snooze(conn, &item.id, until, Some(reason), DEVICE, NOW)?.acknowledge();
+            ids.push(item.id);
+        }
+        conn.execute("DELETE FROM outbox", []).expect("drain");
+
+        let back = write::resurface_due(conn, DEVICE, NOW + 3_000)?;
+
+        let due = &ids[..2];
+        assert_eq!(
+            back.iter().map(|item| item.id.as_str()).collect::<Vec<_>>(),
+            [due[0].as_str(), due[1].as_str()]
+        );
+        assert_eq!(
+            outbox(conn),
+            due.iter()
+                .map(|id| ("inbox".to_owned(), id.clone(), "upsert".to_owned()))
+                .collect::<Vec<_>>(),
+            "one upsert per cleared snooze, none for the one still snoozed"
+        );
+        for id in due {
+            let p = payload(conn, id);
+            for key in ["snoozedUntil", "snoozeReason"] {
+                assert_eq!(p.get(key), Some(&Value::Null), "{key} is an explicit null");
+            }
+        }
+        assert_eq!(
+            payload(conn, &ids[2])["snoozedUntil"],
+            json!("2026-09-24T12:00:10.000Z")
+        );
+        Ok(())
+    })
+    .expect("queued pass");
+}
+
+/// Due at the instant itself (`lte`), and an instant a peer wrote with an
+/// offset is the same instant: the device's zone and DST never move it.
+#[test]
+fn a_snooze_is_due_from_its_instant_whatever_offset_wrote_it() {
+    let db = open("resurface-boundary");
+    db.call_blocking(|conn| {
+        let local = created(write::capture_text(
+            conn, "local", None, None, false, DEVICE, NOW,
+        )?);
+        let peer = created(write::capture_text(
+            conn, "peer", None, None, false, DEVICE, NOW,
+        )?);
+        write::snooze(conn, &local.id, NOW + 1_000, None, DEVICE, NOW)?.acknowledge();
+        // 15:01 at +03:00 is 12:01Z, NOW + 60 s.
+        let mut remote = payload(conn, &peer.id);
+        remote["snoozedUntil"] = json!("2026-09-24T15:01:00+03:00");
+        remote["clock"]["peer"] = json!(1);
+        let record = sync_items::InboundRecord {
+            item_type: "inbox".into(),
+            item_id: peer.id.clone(),
+            payload_json: remote.to_string(),
+            server_cursor: Some(1),
+            signer_device_id: Some("peer".into()),
+            updated_at: NOW,
+            deleted_at: None,
+        };
+        apply_inbound(conn, &record, NOW)?;
+
+        let ids = |items: Vec<inbox::InboxItem>| -> Vec<String> {
+            items.into_iter().map(|item| item.id).collect()
+        };
+        assert!(write::resurface_due(conn, DEVICE, NOW + 999)?.is_empty());
+        assert_eq!(
+            ids(write::resurface_due(conn, DEVICE, NOW + 1_000)?),
+            [local.id]
+        );
+        assert!(write::resurface_due(conn, DEVICE, NOW + 59_999)?.is_empty());
+        assert_eq!(
+            ids(write::resurface_due(conn, DEVICE, NOW + 60_000)?),
+            [peer.id]
+        );
+        Ok(())
+    })
+    .expect("boundary");
 }
 
 #[test]
@@ -714,8 +886,41 @@ fn filing_merges_tags_by_the_tag_fold() {
         )?);
         item.tags = vec!["İş".into(), "ΟΔΟΣ".into()];
         let extra = ["iş".to_owned(), "οδοσ".to_owned(), "INBOX".to_owned()];
-        assert_eq!(filing::merged_tags(&item, &extra), ["İş", "ΟΔΟΣ", "INBOX"]);
+        assert_eq!(
+            filing::merged_tags(&item.tags, &extra),
+            ["İş", "ΟΔΟΣ", "INBOX"]
+        );
         Ok(())
     })
     .expect("merge");
+}
+
+/// `insertItemWithTags`: a text capture's tags land with it, one per tag identity, and stay off
+/// the push (tags never sync).
+#[test]
+fn a_tagged_text_capture_writes_its_tags_in_the_capture() {
+    let db = open("tagged");
+    db.call_blocking(|conn| {
+        let tags = ["work".to_owned(), "Work".to_owned(), "ideas".to_owned()];
+        let item = created(write::capture_text_tagged(
+            conn,
+            "[agent] tagged at capture",
+            Some("Tagged"),
+            Some("api"),
+            &tags,
+            true,
+            DEVICE,
+            NOW,
+        )?);
+        let mut stored = inbox::get(conn, &item.id)?.expect("the capture").tags;
+        stored.sort();
+        assert_eq!(stored, ["ideas", "work"]);
+        assert_eq!(item.title, "Tagged");
+        assert_eq!(
+            outbox(conn),
+            [("inbox".to_owned(), item.id.clone(), "upsert".to_owned())]
+        );
+        Ok(())
+    })
+    .expect("tagged");
 }

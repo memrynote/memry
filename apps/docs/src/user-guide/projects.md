@@ -26,20 +26,24 @@ You can also create a project without leaving the task you're working on. Every 
 Each project owns its own ordered list of statuses. A status has:
 
 - **Name**
-- **Type** — `todo`, `in-progress`, `done`, or `custom` (used for grouping and progress)
+- **Type** — **To Do**, **In Progress**, or **Done** (used for grouping and progress)
 - **Color** — used in chips, kanban columns, and progress bars
 
 Status types matter for cross-project views: "All Tasks → kanban grouped by status" maps `memrynote's status type`, not raw status names.
 
 ### Editing Statuses
 
-Open the project's **⋯** menu and choose **Edit statuses**. From there you can:
+Statuses live in the **Statuses** section of the project's edit dialog. Open it with **Edit project** in the project hub's **⋯** menu, or with the project's edit gear in the sidebar. From there you can:
 
 - Add new statuses
 - Rename / recolor
-- Change type (e.g. promote a custom status to `done` so it counts in progress bars)
+- Change type (for example, set a status to **Done** so its tasks count as finished in progress bars)
 - Reorder by drag
-- Delete (with a confirmation; memrynote asks where to move tasks currently in that status)
+- Delete with the row's **×** button
+
+Changes apply when you click **Save**.
+
+Deleting a status asks for no confirmation and does not move its tasks. Those tasks show in the project's first status (see [Task Counts](#task-counts)). The **×** button is greyed out, with a tooltip saying why, when deleting the status would leave the project with fewer than two statuses, or without a **To Do** or a **Done** status.
 
 ## Task Counts
 
@@ -53,7 +57,7 @@ If a task points at a status the project no longer has — after the status was 
 
 ## Default Project
 
-[Settings → Tasks → Default Project](/user-guide/settings#tasks) sets which project new tasks go to when you quick-add outside any project view. "(No project)" is a valid default.
+[Settings → Tasks → Default Project](/user-guide/settings#tasks) sets which project new tasks go to when you quick-add outside any project view. Every task belongs to a project, so there is no "no project" choice. With the option labelled **No default (use Personal)**, those tasks go to your **Inbox** project.
 
 The same setting decides which project a new Tasks tab opens on. You can also set it without opening Settings:
 

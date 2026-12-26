@@ -1,8 +1,7 @@
 {
   "dialog": {
     "vault": {
-      "title": "選擇儲存庫資料夾",
-      "button": "選擇儲存庫"
+      "title": "選擇儲存庫資料夾"
     },
     "exportPdf": {
       "title": "匯出為 PDF",
@@ -17,6 +16,7 @@
       "filterAll": "所有檔案"
     },
     "exportCancelled": "匯出已取消",
+    "exportVaultChanged": "在你選擇儲存位置時開啟了另一個儲存庫。請重新匯出筆記。",
     "dataDbRecovery": {
       "title": "修復儲存庫資料庫",
       "message": "Memry 此儲存庫的資料庫已損壞。",
@@ -57,16 +57,14 @@
       "default": "提醒",
       "due": "{date} 到期",
       "testTitle": "Test reminder",
-      "testBody": "This is how your Memry reminder notifications will look."
+      "testBody": "This is a test — your reminder notifications will look like this."
     },
     "calendarAlert": {
       "startingNow": "Starting now",
-      "started": "In progress",
       "startsInMinutes": "Starts in {minutes, plural, one {# minute} other {# minutes}}",
       "startsInHours": "Starts in {hours, plural, one {# hour} other {# hours}}",
       "startsInDays": "Starts in {days, plural, one {# day} other {# days}}",
-      "allDayToday": "All day today",
-      "allDayUpcoming": "All-day event"
+      "allDay": "All-day event"
     }
   },
   "error": {
@@ -77,9 +75,93 @@
     "updateReadOnlyVolume": "memrynote 從目前位置執行時無法安裝更新。請將 memrynote 移至「應用程式」資料夾，然後再次開啟。"
   },
   "startup": {
+    "installingUpdate": {
+      "title": "正在安裝更新…",
+      "subtitleOpenAgain": "請稍後重新開啟 MemryNote。"
+    },
+    "webview2Missing": {
+      "title": "MemryNote 無法啟動",
+      "body": "MemryNote 需要 Microsoft Edge WebView2 Runtime 才能顯示視窗，但這台電腦上沒有。請從 Microsoft 下載安裝程式（{url}），執行後重新開啟 MemryNote。\n\n要現在開啟下載頁面嗎？",
+      "bodyInstallFailed": "MemryNote 需要 Microsoft Edge WebView2 Runtime 才能顯示視窗，但未能安裝。請從 Microsoft 下載安裝程式（{url}），執行後重新開啟 MemryNote。\n\n要現在開啟下載頁面嗎？"
+    },
+    "webview2Installing": {
+      "body": "MemryNote 正在安裝顯示視窗所需的 Microsoft Edge WebView2 Runtime，最多可能需要兩分鐘。"
+    },
     "failed": {
       "title": "MemryNote 無法完成啟動",
       "body": "當磁碟可用空間過低，或顯示卡驅動程式較舊時，可能會發生這種情況。請試著釋放一些磁碟空間，然後重新開啟 MemryNote。若持續發生，重新安裝通常就能解決。"
+    },
+    "crashed": {
+      "title": "MemryNote 已停止運作",
+      "body": "頁面反覆停止，因此 MemryNote 不再重新載入它。關閉此視窗以結束，然後重新開啟 MemryNote。如果問題持續發生，重新安裝通常可以解決。",
+      "details": "頁面處理程序在一分鐘內結束了 {count} 次（{reason}）。"
+    },
+    "logFolder": "記錄檔：{path}",
+    "reloaded": "MemryNote 在當機後已重新載入。最近的編輯可能已遺失。"
+  },
+  "migration": {
+    "running": {
+      "title": "正在移轉你的資料",
+      "note": "此程序只會進行一次。完成前請保持 MemryNote 開啟。"
+    },
+    "phase": {
+      "preparing": "正在準備…",
+      "secrets": "正在移轉你的密鑰…",
+      "vault": "正在移轉儲存庫 {current}/{total}…",
+      "checking": "正在檢查你的資料…"
+    },
+    "failed": {
+      "title": "你的資料未移轉",
+      "note": "沒有遺失任何內容。先前的 MemryNote 應用程式及其資料維持不變。",
+      "check": "未通過的檢查：{check}",
+      "electronRunning": "先前的 MemryNote 應用程式仍在執行。請結束它，然後再試一次。",
+      "diskSpace": "磁碟可用空間不足，無法移轉你的資料。請釋出一些空間，然後再試一次。",
+      "electronSchema": "先前的 MemryNote 應用程式尚未完成儲存庫更新。請更新該應用程式，在其中開啟一次該儲存庫，結束後再試一次。",
+      "sharedStore": "部分儲存庫共用同一份同步紀錄，因此無法移轉。請繼續使用先前的 MemryNote 應用程式開啟它們。",
+      "vaultUnreachable": "目前無法讀取某個儲存庫。請確認其所在磁碟已連接，然後再試一次。",
+      "secrets": "無法讀取部分已儲存的登入資訊。請再試一次。如果問題持續，請確認鑰匙圈已解鎖。",
+      "secretsSignInAgain": "無法讀取部分已儲存的登入資訊。請再試一次，並確認鑰匙圈已解鎖。或選擇「重新登入」：你的筆記和設定會立即移轉，MemryNote 開啟後再登入以同步。請重新輸入無法讀取的服務商金鑰。",
+      "verification": "移轉後的資料未通過檢查，因此 MemryNote 保持原樣。",
+      "io": "移轉資料時無法讀取或寫入某個檔案。請確認磁碟有可用空間，且儲存庫資料夾可以寫入，然後再試一次。",
+      "sourceChanged": "先前的 MemryNote 應用程式在移轉過程中變更了資料。請結束它，然後再試一次。",
+      "coreFileExists": "某個儲存庫已有此版本 MemryNote 的資料，因此沒有取代。請繼續使用先前的應用程式，並將「顯示詳細資訊」中的報告傳送給支援團隊。",
+      "malformedRow": "先前應用程式的部分資料格式無法移轉。請繼續使用先前的應用程式，並將「顯示詳細資訊」中的報告傳送給支援團隊。",
+      "deleteWithoutDevice": "某個儲存庫中的刪除動作尚未同步。請開啟先前的 MemryNote 應用程式並登入，開啟發生刪除的儲存庫，等它完成同步後結束，然後再試一次。",
+      "unreadableJournalDay": "無法讀取某個日記日期檔案，因此其文字尚未同步：{file}。請修正或刪除該檔案頂端 --- 行之間的屬性區塊。如果它是指向儲存庫外檔案的連結，或太大而無法開啟，請以儲存庫內的一般檔案取代它。接著在連網狀態下開啟先前的 MemryNote 應用程式，等它完成同步後結束，然後再試一次。",
+      "unreadableJournalDayAny": "無法讀取某個日記日期檔案，因此其文字尚未同步。請修正或刪除該檔案頂端 --- 行之間的屬性區塊。如果它是指向儲存庫外檔案的連結，或太大而無法開啟，請以儲存庫內的一般檔案取代它。接著在連網狀態下開啟先前的 MemryNote 應用程式，等它完成同步後結束，然後再試一次。",
+      "undrainedJournalDay": "某個日記日期有尚未同步的變更：{file}。請在連網狀態下開啟先前的 MemryNote 應用程式，等它完成同步後結束，然後再試一次。",
+      "undrainedJournalDayAny": "某個日記日期有尚未同步的變更。請在連網狀態下開啟先前的 MemryNote 應用程式，等它完成同步後結束，然後再試一次。",
+      "andMore": "{files}，{count, plural, other {以及另外 # 個}}",
+      "deviceKeyMismatch": "先前應用程式的裝置金鑰與此裝置的同步註冊不符，因此沒有移轉你的登入資訊。請繼續使用先前的應用程式，並將「顯示詳細資訊」中的報告傳送給支援團隊。",
+      "keyVerifierMismatch": "先前應用程式的加密金鑰與你的帳號不符，因此沒有移轉你的登入資訊。請繼續使用先前的應用程式，並將「顯示詳細資訊」中的報告傳送給支援團隊。",
+      "targetOccupied": "此版本 MemryNote 已經登入，因此沒有用先前應用程式的登入資訊覆寫它。請繼續使用先前的應用程式，並將「顯示詳細資訊」中的報告傳送給支援團隊。"
+    },
+    "done": {
+      "title": "你的資料已準備就緒",
+      "body": "正在開啟 MemryNote…"
+    },
+    "retry": "再試一次",
+    "signInAgain": "重新登入",
+    "showDetails": "顯示詳細資訊",
+    "reportMissing": "尚無報告。",
+    "completed": {
+      "title": "你的資料已移轉到此版本",
+      "body": "你的筆記、設定和登入現在都在此版本的 MemryNote 中。先前應用程式的資料完整保留在 {path}。"
+    },
+    "completedKept": {
+      "body": "你的筆記、設定和登入現在都在此版本的 MemryNote 中。先前應用程式的資料完整保留在 {path}。\n\n{count, plural, other {以下儲存庫已在 MemryNote 中開啟過，因此保留先前移轉的副本：}}\n{vaults}\n\n之後在先前的 MemryNote 應用程式中所做的變更沒有移轉。這些變更仍在那裡：請在 MemryNote 中重新進行。"
+    },
+    "completedPartial": {
+      "omitted": "下列類別中的部分資料未匯入：\n{categories}",
+      "held": "部分畫布已匯入，但因檔案過大而無法同步。",
+      "metadata": "中繼資料",
+      "calendar": "行事曆",
+      "navigation": "導覽",
+      "settings": "設定"
+    },
+    "notice": {
+      "title": "在先前應用程式中所做的變更",
+      "body": "某個儲存庫在移轉到此版本後，又在先前的 MemryNote 應用程式中被變更。這些變更不在這裡，而是保留在先前應用程式的資料中（{path}）。已同步的變更會透過同步送達。"
     }
   }
 }

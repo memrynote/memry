@@ -24,7 +24,9 @@ vi.mock('@/components/ui/popover', async () => {
         React.Fragment,
         null,
         React.Children.map(children, (child: any) =>
-          React.isValidElement(child) ? React.cloneElement(child, { open, onOpenChange }) : child
+          React.isValidElement<{ open?: boolean; onOpenChange?: (open: boolean) => void }>(child)
+            ? React.cloneElement(child, { open, onOpenChange })
+            : child
         )
       ),
     PopoverTrigger: ({ children, onOpenChange }: any) =>

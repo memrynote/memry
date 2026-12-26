@@ -40,7 +40,16 @@ A grid of squares — one per day — with intensity reflecting entry length.
 - A short preview pops on hover for non-empty days
 - The current day is outlined
 
-The heatmap uses raw word count, normalized within the visible month, so a quiet month doesn't look identical to a busy one.
+The shade comes from the number of characters in the entry, measured against fixed steps:
+
+| Characters      | Shade    |
+| --------------- | -------- |
+| 0 to 100        | Lightest |
+| 101 to 500      | Light    |
+| 501 to 1,000    | Dark     |
+| More than 1,000 | Darkest  |
+
+The steps are the same for every month, so a quiet month looks lighter than a busy one.
 
 Every day that has an entry shows as one, even an empty entry or one whose length has not been counted yet; those get the lightest shade instead of reading "No entry". Moving to a month in another year shows that year's entries, whichever day you had selected.
 

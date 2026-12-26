@@ -703,7 +703,10 @@ final class BlockField: NSObject, UITextViewDelegate, UIGestureRecognizerDelegat
         }
         let changed = block != next || restyled
         let behind = BlockText.shown(next.inline) != base
+        let repurposed = next.kind != "checkListItem"
+            || (value("plain") != "true" && next.props.contains { $0.name == "plain" && $0.value == "true" })
         block = next
+        if repurposed { session?.taskDrafts.remove(blockId) }
         if changed { session?.readFocusedBlock(of: self) }
         if changed || stale || behind, !dirty { render() }
         return changed
@@ -913,6 +916,10 @@ final class BlockField: NSObject, UITextViewDelegate, UIGestureRecognizerDelegat
 
     // MARK: UITextViewDelegate
 
+    func textViewShouldBeginEditing(_ textView: UITextView) -> Bool {
+        session?.pendingTaskCommands.contains(blockId) != true
+    }
+
     func textViewDidBeginEditing(_ textView: UITextView) {
         // The old row has resigned by now, so nothing more lands in it.
         if let old = session?.shortcutField {
@@ -938,20 +945,22 @@ final class BlockField: NSObject, UITextViewDelegate, UIGestureRecognizerDelegat
     /// as desktop's editor does when the caret leaves it.
     func commitTyping() {
         let blockId = blockId
+        if session?.pendingTaskCommands.contains(blockId) == true { return }
         var then: (@MainActor () async -> Void)?
         let isCanceled = block.props.contains { $0.name == "canceled" && $0.value == "true" }
-        if typed, block.kind == "checkListItem", !isCanceled {
-            if let session, session.taskDrafts.contains(blockId), let convert = session.convertChecklist {
+        let wasTyped = typed
+        // A row a shortcut is redrawing hands `typed` on (`takeOver`).
+        if session?.shortcutField !== self { typed = false }
+        if wasTyped, block.kind == "checkListItem", !isCanceled {
+            if let session, session.taskDrafts.contains(blockId) {
                 if !textView.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    session.taskDrafts.remove(blockId)
-                    then = { await convert(blockId) }
+                    session.finishTaskDraft(self)
+                    return
                 }
             } else if let convert = session?.convertTypedChecklist {
                 then = { await convert(blockId) }
             }
         }
-        // A row a shortcut is redrawing hands `typed` on (`takeOver`).
-        if session?.shortcutField !== self { typed = false }
         session?.commit(self, then: then)
     }
 
@@ -981,6 +990,7 @@ final class BlockField: NSObject, UITextViewDelegate, UIGestureRecognizerDelegat
     }
 
     func textView(_ textView: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {
+        if session?.pendingTaskCommands.contains(blockId) == true { return false }
         // The camera's preview opens no menu and runs no shortcut.
         if self.textView.cameraScanning { return true }
         if let session, session.dropsLateKeys(text, in: self) { return false }

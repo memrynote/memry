@@ -1,4 +1,5 @@
 import { foldTag } from '@memry/shared/tag-fold'
+import { extractInlineTagsFromMarkdown } from '@memry/shared/inline-tags'
 import { getI18n } from 'react-i18next'
 /**
  * NotePage Component
@@ -7,8 +8,17 @@ import { getI18n } from 'react-i18next'
  * Loads real note data via useNotes() hook and saves changes via updateNote().
  */
 
-import { useState, useCallback, useEffect, useLayoutEffect, useRef, useMemo } from 'react'
+import {
+  useState,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useMemo,
+  useSyncExternalStore
+} from 'react'
 import { cn } from '@/lib/utils'
+import { openLink } from '@/lib/external-link-guard'
 import { useReducedMotion } from 'motion/react'
 import { useQueryClient } from '@tanstack/react-query'
 import { ExportDialog } from '@/components/note/export-dialog'
@@ -53,18 +63,17 @@ import {
   BacklinksSection,
   OutgoingLinksSection,
   UnlinkedMentionsSection,
-  backlinkId
+  toBacklink
 } from '@/components/note/backlinks'
 import { LinkedTasksSection } from '@/components/note/linked-tasks'
 import { LinkedHereOrBacklinks } from '@/features/tag-fields/linked-here-section'
 import { useOpenTaskDetail } from '@/components/tasks/task-detail-host'
 import { NoteSimilarNotes } from '@/components/note/similar-notes'
 import {
-  useNote,
+  notesKeys,
   useNoteMutations,
   useNoteLinksQuery,
-  useNoteTagsQuery,
-  type Note
+  useNoteTagsQuery
 } from '@/hooks/use-notes-query'
 import { usePropertySection, type PropertySectionAction } from '@/hooks/use-property-section'
 import { useHeaderTags } from '@/features/tag-fields/use-header-tags'
@@ -76,7 +85,16 @@ import { TemplateOffers } from '@/features/tag-fields/TemplateOfferRow'
 import { useNoteProjectTaskMove } from '@/hooks/use-note-project-task-move'
 import { usePropertiesCollapsed } from '@/hooks/use-properties-collapsed'
 import { useTasksLinkedToNote } from '@/hooks/use-tasks-linked-to-note'
-import { notesService, onNoteDeleted, onNoteUpdated, onNoteRenamed } from '@/services/notes-service'
+import {
+  getNoteListItem,
+  notesService,
+  onNoteCreated,
+  onNoteDeleted,
+  onNoteMoved,
+  onNoteRenamed,
+  type Note
+} from '@/services/notes-service'
+import { subscribeToEvents } from '@/services/tauri-event'
 import { resolveWikiLink } from '@/lib/wikilink-resolver'
 import { journalDayTab } from '@/lib/memry-links'
 import { scrollToHeadingBlock, scrollToHeadingWhenReady } from '@/lib/scroll-to-heading'
@@ -84,7 +102,8 @@ import { RESTORE_MAX_MS } from '@/hooks/use-tab-scroll-restore'
 import { useBlockRefScroll } from '@/hooks/use-block-ref-scroll'
 import type { BlockRef } from '@/lib/block-ref'
 import { splitWikiTarget, normalizeHeading } from '@memry/shared/wiki-target'
-import { useTabs, useActiveTab } from '@/contexts/tabs'
+import { useTabs, useActiveTab, useIsTabActive } from '@/contexts/tabs'
+import { useTabIdentity } from '@/contexts/tabs/tab-identity'
 import { useOpenPage, useOpenTarget } from '@/hooks/use-open-target'
 import { useNoteDeleteGuard } from '@/components/note/content-area/portal-flows/use-note-delete-guard'
 import type { WikiLinkOpenTarget } from '@/components/note/content-area/types'
@@ -140,13 +159,13 @@ import {
   AlertDialogTitle
 } from '@/components/ui/alert-dialog'
 import { toast } from 'sonner'
-import { registerPendingSave, unregisterPendingSave } from '@/lib/save-registry'
 import { useIsBookmarked } from '@/hooks/use-bookmarks'
 import { useEditorSettings, EDITOR_NORMAL_CONTENT_WIDTH } from '@/hooks/use-editor-settings'
-import { extractErrorMessage, unwrapIpcResult } from '@/lib/ipc-error'
-import { useHasOwnNoteLock, useIsNoteLocked } from '@/lib/vault-locks-store'
+import { extractErrorMessage } from '@/lib/ipc-error'
+import { useHasOwnNoteLock } from '@/lib/vault-locks-store'
 import { LockedNoteNotice } from '@/components/note/locked-note-notice'
 import { NoteFilesDownloadNotice } from '@/components/note/note-files-download-notice'
+import type { DocReadOnly } from '@/sync/yjs-ipc-provider'
 import { createLogger } from '@/lib/logger'
 import { markLaunchNoteReadable } from '@/lib/launch-restore'
 import { LocalGraphPanel } from '@/components/graph/local-graph-panel'
@@ -164,7 +183,11 @@ import { FIND_REQUEST_KEY, readFindRequest } from '@/lib/find-request'
 import { ReadwiseMenuGroup } from '@/components/note/readwise-menu-group'
 import { ReadwiseReimportDialog } from '@/components/note/readwise-reimport-dialog'
 import { useNoteCommands, type NoteCommandId, type NoteDialog } from './note/use-note-commands'
+import { useNoteBody } from './note/use-note-body'
+import { VERSION_HISTORY_REQUEST_KEY } from './note/use-replaced-outside-edit'
+import { useTabViewState } from '@/hooks/use-tab-view-state'
 import { useDialogState } from '@/hooks/use-dialog-state'
+import { useDatabaseReadOnly } from '@/hooks/use-database-read-only'
 import { ReviewBadgeLayer, ReviewRail, useCriticMarkupReview } from '@/components/note/review'
 import { AgentReviewSurface, useAgentBodyReview } from '@/components/note/agent-review'
 import { WritingChrome, WritingRail, useWritingTools } from '@/components/note/writing-tools'
@@ -173,6 +196,7 @@ import { useNoteFold } from '@/components/note/fold/use-note-fold'
 
 import { useT } from '@memry/i18n/renderer'
 import { getTabIconForFileType } from '@memry/shared/file-types'
+import * as trashQuestion from '@/lib/permanent-delete-question'
 
 const log = createLogger('Page:Note')
 
@@ -230,11 +254,61 @@ function NoteEmptyState() {
 
 export function NotePage({ noteId }: NotePageProps) {
   const { t } = useT('notes')
-  // TanStack Query hooks for data fetching with caching
-  const { note, isLoading, error: noteError, refetch: refetchNote } = useNote(noteId ?? null)
+  const [isDeleted, setIsDeleted] = useState(false)
+  const dialog = useDialogState<NoteDialog>()
+  const [isLocalGraphOpen, setIsLocalGraphOpen] = useState(false)
+  const queryClient = useQueryClient()
+  const body = useNoteBody(noteId, {
+    surface: 'note-page',
+    showVersionHistory: () => dialog.show('versionHistory'),
+    deleted: isDeleted,
+    onSaved: () => {
+      if (isLocalGraphOpen && noteId) {
+        void queryClient.invalidateQueries({ queryKey: graphKeys.local(noteId) })
+      }
+    }
+  })
+  const { note, isLoading, error: noteError, refetch: refetchNote } = body.query
+  // The replaced-outside-edit toast of an editor that has moved on opens the note here, with its
+  // version history (#4088). Taken once, and dropped when the note does not open: kept, it would
+  // open history on a retry or when the closed tab reopens.
+  const [versionsRequested, setVersionsRequested] = useTabViewState<boolean>({
+    key: VERSION_HISTORY_REQUEST_KEY,
+    defaultValue: false,
+    parse: (raw) => (raw === true ? true : undefined)
+  })
+  const showDialog = dialog.show
+  useEffect(() => {
+    /* oxlint-disable react-you-might-not-need-an-effect/no-event-handler -- the request arrives via tab state from another surface; the effect takes it once */
+    if (!versionsRequested || (!note && isLoading)) return
+    if (note) showDialog('versionHistory')
+    /* oxlint-enable react-you-might-not-need-an-effect/no-event-handler */
+    setVersionsRequested(false)
+  }, [versionsRequested, note, isLoading, showDialog, setVersionsRequested])
   // The owner locked this note or a folder above it (#2606): read-only here
   // and for every agent write path.
-  const isLocked = useIsNoteLocked(noteId ?? null, note?.path ?? null)
+  const isLocked = body.locked
+  const isExcluded = body.excluded
+  // The editor host's own answer (open header or a refused `note_locked`), which can come before
+  // the lock store hears of the lock: the notice shows for either. Kept per note: the page stays
+  // mounted when the tab shows another note, and a large file mounts no editor to clear it.
+  const [docReadOnlyOf, setDocReadOnlyOf] = useState<{
+    noteId: string | undefined
+    readOnly: DocReadOnly | null
+  } | null>(null)
+  const docReadOnly =
+    docReadOnlyOf && docReadOnlyOf.noteId === noteId ? docReadOnlyOf.readOnly : null
+  const handleReadOnlyChange = useCallback(
+    (readOnly: DocReadOnly | null) => setDocReadOnlyOf({ noteId, readOnly }),
+    [noteId]
+  )
+  // This device can't save (#4268): the note's fields take no edit, as its editor takes none.
+  // The vault's own answer covers a large file, which mounts no editor. It also covers the moment
+  // before the editor's host answers, once its first health ask has returned: until then the
+  // fields still take an edit, and a refused save shows its own error (#4271).
+  const vaultReadOnly = useDatabaseReadOnly()
+  const databaseReadOnly = docReadOnly === 'database-read-only' || vaultReadOnly
+  const fieldsReadOnly = isLocked || databaseReadOnly
   const hasOwnLock = useHasOwnNoteLock(noteId ?? null)
   const { createNote, updateNote, renameNote, deleteNote } = useNoteMutations()
   const {
@@ -248,7 +322,6 @@ export function NotePage({ noteId }: NotePageProps) {
   const openTaskDetail = useOpenTaskDetail()
   const activeTab = useActiveTab()
   const { openSidebarItem } = useSidebarNavigation()
-  const queryClient = useQueryClient()
   const prefersReducedMotion = useReducedMotion()
 
   // Extract highlight info from tab viewState (from reminder navigation)
@@ -290,13 +363,12 @@ export function NotePage({ noteId }: NotePageProps) {
 
   // Local state (UI-only, not data loading)
   const [headings, setHeadings] = useState<HeadingItem[]>([])
-  const [isDeleted, setIsDeleted] = useState(false)
-  const dialog = useDialogState<NoteDialog>()
-  const [isLocalGraphOpen, setIsLocalGraphOpen] = useState(false)
   // The unresolved wiki-link title awaiting the user's create/cancel (#1716).
   const [pendingWikiLinkCreate, setPendingWikiLinkCreate] = useState<string | null>(null)
   const [moreMenuOpen, setMoreMenuOpen] = useState(false)
   const [coverPickerAnchor, setCoverPickerAnchor] = useState<CoverPickerAnchor | null>(null)
+  // A picker opened before the database turned read-only would fail on pick: close it.
+  if (fieldsReadOnly && coverPickerAnchor) setCoverPickerAnchor(null)
   const { vaultPath } = useVault()
   const uploadFailedMessage = t('cover.picker.uploadFailed')
   // `noteId` is always set by the time the picker renders; hooks run before the
@@ -315,20 +387,6 @@ export function NotePage({ noteId }: NotePageProps) {
     setFreshTitleNoteId(noteId)
   }
   const isFreshTitle = !!noteId && freshTitleNoteId === noteId
-  const hasNote = !!note
-  useEffect(() => {
-    if (!isFreshTitle || !hasNote || !noteId) return undefined
-    clearNewNoteTitlePending(noteId)
-    // Deferred past the tab switch and the editor mount, which focus on their own.
-    const frame = requestAnimationFrame(() => titleInputRef.current?.focus())
-    return () => cancelAnimationFrame(frame)
-  }, [isFreshTitle, hasNote, noteId])
-  const [externalUpdateCount, setExternalUpdateCount] = useState(0)
-  const [eventContentOverride, setEventContentOverride] = useState<{
-    noteId: string
-    content: string
-  } | null>(null)
-  const [storedNoteIdForContent, setStoredNoteIdForContent] = useState(noteId)
 
   // #800 belt-and-suspenders: a filed binary (image/PDF/…) mis-opened as a note
   // tab must never mount the markdown editor — raw bytes render as junk tag
@@ -344,6 +402,16 @@ export function NotePage({ noteId }: NotePageProps) {
     status: 'note'
   })
   const fileProbeStatus = fileProbe.id === noteId ? fileProbe.status : 'pending'
+  // The title renders once the note is loaded and the probe said it is a note,
+  // whichever answers last.
+  const isTitleShown = !!note && fileProbeStatus === 'note'
+  useEffect(() => {
+    if (!isFreshTitle || !isTitleShown || !noteId) return undefined
+    clearNewNoteTitlePending(noteId)
+    // Deferred past the tab switch and the editor mount, which focus on their own.
+    const frame = requestAnimationFrame(() => titleInputRef.current?.focus())
+    return () => cancelAnimationFrame(frame)
+  }, [isFreshTitle, isTitleShown, noteId])
   useEffect(() => {
     if (!noteId) return undefined
     let cancelled = false
@@ -392,7 +460,11 @@ export function NotePage({ noteId }: NotePageProps) {
   const handlePropertyBlocked = useCallback(
     (action: PropertySectionAction) => {
       if (isLocked) {
-        toast.error(t('errors:vaultLock.noteReadOnly'))
+        toast.error(t(isExcluded ? 'errors:note.excluded' : 'errors:vaultLock.noteReadOnly'))
+        return
+      }
+      if (databaseReadOnly) {
+        toast.error(t('editor.databaseReadOnly'))
         return
       }
       const messages: Record<PropertySectionAction, string> = {
@@ -404,7 +476,7 @@ export function NotePage({ noteId }: NotePageProps) {
       }
       toast.error(messages[action])
     },
-    [isLocked, t]
+    [databaseReadOnly, isExcluded, isLocked, t]
   )
 
   const {
@@ -419,7 +491,7 @@ export function NotePage({ noteId }: NotePageProps) {
     handlePropertyOrderChange
   } = usePropertySection({
     entityId: noteId ?? null,
-    canEdit: () => !isDeleted && !isLocked,
+    canEdit: () => !isDeleted && !fieldsReadOnly,
     onBlocked: handlePropertyBlocked,
     includeExplicitType: true
   })
@@ -525,7 +597,11 @@ export function NotePage({ noteId }: NotePageProps) {
     return () => marqueeZoneEl.removeEventListener('mousedown', handler)
   }, [marqueeZoneEl])
 
-  const isActiveNote = activeTab?.entityId === noteId
+  // The same note can be open in two split groups, and `activeTab` is only the focused one:
+  // comparing the entity alone would make both pages active, and one key would move both.
+  const tabIdentity = useTabIdentity()
+  const isOwnTabActive = useIsTabActive(tabIdentity?.tabId ?? '', tabIdentity?.groupId)
+  const isActiveNote = activeTab?.entityId === noteId && (!tabIdentity || isOwnTabActive)
   // A large file has no editor DOM to walk, and what is mounted is a few dozen
   // virtualized rows out of millions — searching them would answer confidently
   // about the wrong thing. The viewer owns find on that surface instead.
@@ -542,22 +618,16 @@ export function NotePage({ noteId }: NotePageProps) {
   const findRequest = useMemo(() => readFindRequest(activeTab?.viewState), [activeTab?.viewState])
   const openFindAt = findInPage.openAt
   useEffect(() => {
+    // The lint plugin traces `note` back through `useNoteBody`'s options (page state) and misreads
+    // this effect as an event handler forwarding live state; it takes a find request once.
+    // oxlint-disable-next-line react-you-might-not-need-an-effect/no-event-handler -- see above
     if (!findRequest || !activeTab || !note || !isActiveNote || isLargeFile) return
-    // oxlint-disable-next-line react-you-might-not-need-an-effect/no-pass-ref-to-parent -- effect only calls openFindAt on a find request; no ref is passed
+    // oxlint-disable-next-line react-you-might-not-need-an-effect/no-pass-ref-to-parent, react-you-might-not-need-an-effect/no-pass-live-state-to-parent -- effect only calls openFindAt on a find request; no ref or state is passed up
     openFindAt(findRequest.query, findRequest.index)
     saveTabState(activeTab.id, { viewState: { [FIND_REQUEST_KEY]: undefined } })
   }, [findRequest, activeTab, note, isActiveNote, isLargeFile, openFindAt, saveTabState])
 
-  // Content tracking for change detection
-  if (storedNoteIdForContent !== noteId) {
-    setStoredNoteIdForContent(noteId)
-    setEventContentOverride(null)
-  }
-
-  let editorInitialContent = note?.content ?? ''
-  if (eventContentOverride !== null && eventContentOverride.noteId === noteId) {
-    editorInitialContent = eventContentOverride.content
-  }
+  const editorInitialContent = body.content
 
   const documentStats = useMemo(() => {
     if (!note) return undefined
@@ -569,30 +639,6 @@ export function NotePage({ noteId }: NotePageProps) {
     }
   }, [editorInitialContent.length, note])
 
-  const lastSavedContent = useRef<string>('')
-
-  // Refs for debouncing
-  const saveTimeoutRef = useRef<NodeJS.Timeout | null>(null)
-  const pendingMarkdownRef = useRef<string | null>(null)
-  // The note whose save lifecycle is running: registered below, cleared when
-  // its cleanup has flushed. The editor's teardown flush reports its last edit
-  // after that cleanup (#1900), so an edit for a note that is no longer live
-  // must not land in the refs above, which now belong to the next note.
-  const liveNoteIdRef = useRef<string | null>(null)
-
-  // ============================================================================
-  // Sync lastSavedContent with note data from query
-  // ============================================================================
-
-  const noteContentForLastSaved = note?.content
-
-  // Update lastSavedContent when note data changes (from cache or fresh fetch)
-  useEffect(() => {
-    if (noteContentForLastSaved !== undefined) {
-      lastSavedContent.current = noteContentForLastSaved
-    }
-  }, [noteContentForLastSaved])
-
   // Reset deleted state during render when switching to a new note.
   const [storedNoteIdForDelete, setStoredNoteIdForDelete] = useState(note?.id)
   if (storedNoteIdForDelete !== note?.id) {
@@ -600,111 +646,68 @@ export function NotePage({ noteId }: NotePageProps) {
     setIsDeleted(false)
   }
 
-  // Stable ref so cleanup can always call the latest mutateAsync
-  const updateNoteRef = useRef(updateNote.mutateAsync)
-  // oxlint-disable-next-line react/refs -- latest-value ref (callbacks/state mirrored for stable handlers); not render output
-  updateNoteRef.current = updateNote.mutateAsync
-
-  // Register with save registry + flush on unmount
+  // A deleted note marks its tab (strikethrough); a renamed one retitles it. A delete or rename
+  // before the listeners went live sent its event to nobody: once they are live, the note's
+  // row is read again, which opens nothing (`notes_get` would count another `note_opened`).
+  // A delete, rename or move that arrives during the read is newer than its answer.
   useEffect(() => {
     if (!noteId) return undefined
-
-    const registryKey = `note-page:${noteId}`
-    liveNoteIdRef.current = noteId
-
-    registerPendingSave(registryKey, async () => {
-      const pending = pendingMarkdownRef.current
-      if (pending !== null) {
-        pendingMarkdownRef.current = null
-        await updateNoteRef.current({ id: noteId, content: pending })
+    let live = true
+    let changes = 0
+    const markDeleted = (): void => {
+      setIsDeleted(true)
+      setTabDeleted(noteId, true)
+    }
+    const stop = subscribeToEvents(
+      [
+        // A note opened before it reached this device has no row yet, and the read below marks it
+        // deleted; its arrival takes that back (#3517).
+        (listening) =>
+          onNoteCreated((event) => {
+            if (event.note.id !== noteId) return
+            changes += 1
+            setIsDeleted(false)
+            setTabDeleted(noteId, false)
+            updateTabTitleByEntityId(noteId, event.note.title)
+          }, listening),
+        (listening) =>
+          onNoteDeleted((event) => {
+            if (event.id !== noteId) return
+            changes += 1
+            markDeleted()
+          }, listening),
+        (listening) =>
+          onNoteRenamed((event) => {
+            if (event.id !== noteId) return
+            changes += 1
+            updateTabTitleByEntityId(noteId, event.newTitle)
+          }, listening),
+        (listening) =>
+          onNoteMoved((event) => {
+            if (event.id === noteId) changes += 1
+          }, listening)
+      ],
+      () => {
+        const asked = changes
+        getNoteListItem(noteId)
+          .then((item) => {
+            if (!live || changes !== asked) return
+            if (!item) return markDeleted()
+            updateTabTitleByEntityId(noteId, item.title)
+            queryClient.setQueryData<Note | null>(notesKeys.note(noteId), (cached) =>
+              cached && (cached.title !== item.title || cached.path !== item.path)
+                ? { ...cached, title: item.title, path: item.path }
+                : cached
+            )
+          })
+          .catch((readError: unknown) => log.warn('the note was not read again', readError))
       }
-    })
-
+    )
     return () => {
-      if (saveTimeoutRef.current) {
-        clearTimeout(saveTimeoutRef.current)
-        saveTimeoutRef.current = null
-      }
-
-      const pending = pendingMarkdownRef.current
-      if (pending !== null) {
-        pendingMarkdownRef.current = null
-        void updateNoteRef.current({ id: noteId, content: pending })
-      }
-
-      unregisterPendingSave(registryKey)
-      liveNoteIdRef.current = null
+      live = false
+      stop()
     }
-  }, [noteId])
-
-  // Listen for note deletion events
-  useEffect(() => {
-    if (!noteId) return undefined
-
-    const handleDeleted = (event: { id: string }) => {
-      if (event.id === noteId) {
-        setIsDeleted(true)
-        // Mark tab as deleted with strikethrough (using entityId)
-        setTabDeleted(noteId, true)
-      }
-    }
-
-    const unsubDeleted = onNoteDeleted(handleDeleted)
-
-    return () => {
-      unsubDeleted()
-    }
-  }, [noteId, setTabDeleted])
-
-  // Listen for sync-driven rename events to update tab title
-  useEffect(() => {
-    if (!noteId) return undefined
-
-    const unsub = onNoteRenamed((event) => {
-      if (event.id === noteId) {
-        updateTabTitleByEntityId(noteId, event.newTitle)
-      }
-    })
-
-    return unsub
-  }, [noteId, updateTabTitleByEntityId])
-
-  // Listen for note updates that did not originate from this editor instance.
-  // Track if we're currently saving to ignore our own updates
-  const isSavingRef = useRef(false)
-
-  useEffect(() => {
-    if (!noteId) return undefined
-
-    const handleUpdated = (event: { id: string; changes: Partial<Note>; source?: string }) => {
-      if (event.id !== noteId) return
-
-      if (isSavingRef.current) return
-
-      // `sync` means the CRDT write-back rewrote the file from the Y.Doc. The
-      // IPC CRDT provider has already applied those bytes to this editor, so a
-      // remount here would add nothing — and write-back also fires for local
-      // typing (500ms debounce, ahead of the 1000ms save), where it would blow
-      // away the editor mid-keystroke.
-      if (event.source === 'sync') return
-
-      // TanStack Query will handle the cache invalidation and refetch.
-      // We just need to update lastSavedContent and force editor remount.
-      if (typeof event.changes.content !== 'string') return
-      if (event.changes.content === lastSavedContent.current) return
-
-      lastSavedContent.current = event.changes.content
-      setEventContentOverride({ noteId, content: event.changes.content })
-
-      setExternalUpdateCount((c) => c + 1)
-    }
-
-    const unsubUpdated = onNoteUpdated(handleUpdated)
-
-    return () => {
-      unsubUpdated()
-    }
-  }, [noteId])
+  }, [noteId, setTabDeleted, updateTabTitleByEntityId, queryClient])
 
   // ============================================================================
   // Tags - Convert between string[] and Tag[]
@@ -755,6 +758,22 @@ export function NotePage({ noteId }: NotePageProps) {
     // oxlint-disable-next-line react/memo-dependencies -- dependency list is intentional; compiler trace misreads indirect closure
   }, [note?.headerTags, tagColorMap, tagIconMap])
 
+  // The editor shows a tag as a chip only when it is in this list, and reads it once, when it
+  // binds. The index adds the body's `#tags` to `note.tags` on its own schedule, so a note just
+  // added to the vault would open with plain `#tag` text; the journal page passes the same union.
+  // Folded by `foldTag`, header spelling first, as Electron's `mergeTagLists` builds the index list.
+  const editorTags = useMemo(() => {
+    const byKey = new Map<string, string>()
+    for (const tag of [
+      ...(note?.tags ?? []),
+      ...extractInlineTagsFromMarkdown(editorInitialContent)
+    ]) {
+      const key = foldTag(tag)
+      if (!byKey.has(key)) byKey.set(key, tag)
+    }
+    return [...byKey.values()]
+  }, [note?.tags, editorInitialContent])
+
   const availableTags: Tag[] = useMemo(() => {
     return allAvailableTags.map((tagInfo) => ({
       id: tagInfo.tag,
@@ -777,23 +796,8 @@ export function NotePage({ noteId }: NotePageProps) {
       const withoutNotesPrefix = pathParts[0] === 'notes' ? pathParts.slice(1) : pathParts
       const folderPath = withoutNotesPrefix.slice(0, -1).join('/')
 
-      return {
-        id: backlinkId(bl.sourceId, bl.via),
-        noteId: bl.sourceId,
-        noteTitle: bl.sourceTitle,
-        folder: folderPath,
-        // oxlint-disable-next-line react/purity -- wall-clock read is intentional; recomputed only when memo inputs change
-        date: new Date(),
-        mentions: (bl.contexts ?? []).map((ctx, i) => ({
-          id: `mention-${bl.sourceId}-${i}`,
-          snippet: ctx.snippet,
-          linkStart: ctx.linkStart,
-          linkEnd: ctx.linkEnd
-        })),
-        via: bl.via,
-        sourceJournalDate: bl.sourceJournalDate,
-        sourceTags: bl.sourceTags
-      }
+      // oxlint-disable-next-line react/purity -- wall-clock read is intentional; recomputed only when memo inputs change
+      return toBacklink(bl, folderPath, new Date())
     })
   }, [rawBacklinks])
 
@@ -883,67 +887,13 @@ export function NotePage({ noteId }: NotePageProps) {
     )
   }, [])
 
-  // Debounced save on markdown content change
-  const handleMarkdownChange = useCallback(
-    (markdown: string) => {
-      if (!noteId || !note) return
-
-      // A late edit from an editor torn down after this note's save lifecycle
-      // ended. Nothing is left to debounce it or flush it on quit, so it is
-      // saved now, to the note it was typed in.
-      if (liveNoteIdRef.current !== noteId) {
-        if (isDeleted) return
-        updateNoteRef.current({ id: noteId, content: markdown }).catch((err: unknown) => {
-          log.error('Failed to save note after its editor closed:', err)
-        })
-        return
-      }
-
-      // Block saves if note was deleted
-      if (isDeleted) {
-        toast.error(t('page.toast.cannotSaveDeleted'))
-        return
-      }
-
-      // Skip if content hasn't changed
-      if (markdown === lastSavedContent.current) return
-
-      pendingMarkdownRef.current = markdown
-
-      // Clear previous timeout
-      if (saveTimeoutRef.current) {
-        clearTimeout(saveTimeoutRef.current)
-      }
-
-      // Debounce save (fixed 1000ms)
-      saveTimeoutRef.current = setTimeout(() => {
-        void (async () => {
-          isSavingRef.current = true
-          try {
-            await updateNote.mutateAsync({ id: noteId, content: markdown })
-            lastSavedContent.current = markdown
-            setEventContentOverride(null)
-            pendingMarkdownRef.current = null
-            if (isLocalGraphOpen) {
-              void queryClient.invalidateQueries({ queryKey: graphKeys.local(noteId) })
-            }
-          } catch (err) {
-            log.error('Failed to save note:', err)
-          } finally {
-            isSavingRef.current = false
-          }
-        })()
-      }, 1000)
-    },
-    [noteId, note, isDeleted, t, updateNote, isLocalGraphOpen, queryClient]
-  )
+  const handleMarkdownChange = body.onMarkdownChange
 
   const handleContentChange = useCallback((_blocks: Block[]) => {
     // Content change is handled via onMarkdownChange
   }, [])
 
   const review = useCriticMarkupReview({
-    documentKey: noteId,
     markdown: editorInitialContent,
     onMarkdownChange: handleMarkdownChange
   })
@@ -1016,7 +966,7 @@ export function NotePage({ noteId }: NotePageProps) {
   // that chain and misreads it as this effect forwarding a ref or live state
   // to a parent — it does neither; it only calls `refreshMindMap()`.
   useEffect(() => {
-    // oxlint-disable-next-line react-you-might-not-need-an-effect/no-pass-live-state-to-parent, react-you-might-not-need-an-effect/no-pass-ref-to-parent, react-you-might-not-need-an-effect/no-derived-state
+    // oxlint-disable-next-line react-you-might-not-need-an-effect/no-pass-live-state-to-parent, react-you-might-not-need-an-effect/no-pass-ref-to-parent, react-you-might-not-need-an-effect/no-derived-state, react-you-might-not-need-an-effect/no-pass-data-to-parent
     refreshMindMap()
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- dependency is an intentional re-run trigger (token/identity), not read by the effect
   }, [headings, refreshMindMap])
@@ -1132,7 +1082,7 @@ export function NotePage({ noteId }: NotePageProps) {
     const own = new Set(fieldGroups.rest.map((entry) => entry.name))
     return properties.filter((property) => own.has(property.name))
   }, [fieldGroups.rest, properties])
-  const fieldFill = useNoteFieldFill(noteId ?? null, isDeleted || isLocked)
+  const fieldFill = useNoteFieldFill(noteId ?? null, isDeleted || fieldsReadOnly)
   const fieldSlotCount = fieldGroups.groups.reduce((sum, group) => sum + group.slots.length, 0)
   const noteBodyEmpty = !(note?.content ?? '').trim()
   const tagFieldHints = useMemo(
@@ -1244,10 +1194,8 @@ export function NotePage({ noteId }: NotePageProps) {
     async (value: boolean) => {
       if (!noteId || isDeleted) return
       try {
-        unwrapIpcResult(
-          await notesService.update({ id: noteId, frontmatter: { fullWidth: value } }),
-          t('page.toast.toggleFullWidthFailed')
-        )
+        const result = await notesService.update({ id: noteId, frontmatter: { fullWidth: value } })
+        if (!result.success) throw new Error(result.error)
         refetchNote()
       } catch (err) {
         toast.error(extractErrorMessage(err, t('page.toast.toggleFullWidthFailed')))
@@ -1259,6 +1207,16 @@ export function NotePage({ noteId }: NotePageProps) {
   const noteDeleteGuard = useNoteDeleteGuard()
   const deleteTasksChoice = useNoteTasksChoice(dialog.is('delete'), noteId ? [noteId] : [])
   const carriedTaskIdsToDelete = deleteTasksChoice.taskIdsToDelete
+
+  // The trash refused this note's file and the user is asked whether it goes for good: that
+  // question replaces the delete dialog, which a Keep would otherwise leave open (#3813).
+  const askedAboutThisNote = useSyncExternalStore(
+    trashQuestion.subscribe,
+    () => trashQuestion.current()?.noteId === noteId
+  )
+  useEffect(() => {
+    if (askedAboutThisNote && dialog.is('delete')) dialog.close()
+  }, [askedAboutThisNote, dialog])
 
   // Delete the current note, then close its tab
   const handleDeleteConfirm = useCallback(async () => {
@@ -1299,7 +1257,7 @@ export function NotePage({ noteId }: NotePageProps) {
 
   // Link handlers
   const handleLinkClick = useCallback((href: string) => {
-    window.open(href, '_blank', 'noopener,noreferrer')
+    openLink(href)
   }, [])
 
   // "Clicking a page opens a new tab" (#1644) covers in-note navigation too:
@@ -1573,6 +1531,7 @@ export function NotePage({ noteId }: NotePageProps) {
     note,
     isDeleted,
     isLocked,
+    fieldsReadOnly,
     hasOwnLock,
     isFullWidth,
     isLocalGraphOpen,
@@ -1591,6 +1550,21 @@ export function NotePage({ noteId }: NotePageProps) {
   // ============================================================================
   // Render
   // ============================================================================
+
+  // E2E builds only: what the render gates below saw last, read by the harness when a spec
+  // waits in vain for the page (`e2e/harness/page-diagnostics.ts`).
+  useEffect(() => {
+    if (import.meta.env.VITE_MEMRY_E2E !== '1' || !noteId) return
+    Object.assign(window, {
+      __memryE2eNotePage: {
+        noteId,
+        fileProbe: fileProbeStatus,
+        isLoading,
+        hasNote: !!note,
+        error
+      }
+    })
+  })
 
   // No note ID - show empty state
   if (!noteId) {
@@ -1791,11 +1765,15 @@ export function NotePage({ noteId }: NotePageProps) {
               value="note.rename"
               label={noteLabels['note.rename']}
               icon={<Pencil className="size-4" />}
+              disabled={fieldsReadOnly}
+              className="disabled:pointer-events-none disabled:opacity-50"
             />
             <Picker.Item
               value="note.addName"
               label={noteLabels['note.addName']}
               icon={<Type className="size-4" />}
+              disabled={fieldsReadOnly}
+              className="disabled:pointer-events-none disabled:opacity-50"
             />
             <Picker.Item
               value="note.moveToFolder"
@@ -1833,7 +1811,7 @@ export function NotePage({ noteId }: NotePageProps) {
               value="note.toggleLocalOnly"
               label={noteLabels['note.toggleLocalOnly']}
               icon={<Monitor className="size-4" />}
-              disabled={isLocked}
+              disabled={fieldsReadOnly}
               className="disabled:pointer-events-none disabled:opacity-50"
             />
             {(hasOwnLock || !isLocked) && (
@@ -1922,7 +1900,7 @@ export function NotePage({ noteId }: NotePageProps) {
             onFramingChange={(changes) => void setCoverFraming(changes)}
             repositioning={isRepositioningCover}
             onRepositioningChange={setIsRepositioningCover}
-            disabled={isDeleted}
+            disabled={isDeleted || fieldsReadOnly}
           />
         )
       }
@@ -1951,15 +1929,15 @@ export function NotePage({ noteId }: NotePageProps) {
           data-testid="note-metadata"
           data-marquee-ignore
         >
-          {isLocked && <LockedNoteNotice />}
+          {(isLocked || docReadOnly === 'locked') && <LockedNoteNotice excluded={isExcluded} />}
           <NoteFilesDownloadNotice key={note.id} noteId={note.id} />
           <NoteTitle
-            disabled={isLocked}
+            disabled={fieldsReadOnly}
             noteId={note.id}
             emoji={note.emoji ?? null}
             iconColor={note.iconColor ?? null}
             title={note.title}
-            onTitleChange={(...args) => void handleTitleChange(...args)}
+            onTitleChange={handleTitleChange}
             onIconChange={(icon) => void handleIconChange(icon)}
             onIconColorChange={(color) => void handleIconColorChange(color)}
             placeholder={isFreshTitle ? NEW_NOTE_TITLE : t('editor.title.untitled')}
@@ -1971,7 +1949,7 @@ export function NotePage({ noteId }: NotePageProps) {
             noteId={note.id}
             title={note.title}
             aliases={note.aliases ?? []}
-            disabled={isDeleted || isLocked}
+            disabled={isDeleted || fieldsReadOnly}
           />
 
           {/* Tags: visible when tags exist */}
@@ -1994,7 +1972,7 @@ export function NotePage({ noteId }: NotePageProps) {
               })
             }
             hideWhenEmpty
-            disabled={isLocked}
+            disabled={fieldsReadOnly}
           />
 
           {(ownProperties.length > 0 || fieldGroups.groups.length > 0) && (
@@ -2016,7 +1994,7 @@ export function NotePage({ noteId }: NotePageProps) {
                         color: tag.color
                       })
                     }
-                    disabled={isDeleted || isLocked}
+                    disabled={isDeleted || fieldsReadOnly}
                   />
                 ) : undefined
               }
@@ -2028,7 +2006,7 @@ export function NotePage({ noteId }: NotePageProps) {
               onPropertyOrderChange={handlePropertyOrderChange}
               onAddProperty={handleAddPropertyWithExpand}
               onDeleteProperty={handleDeleteProperty}
-              disabled={isDeleted || isLocked}
+              disabled={isDeleted || fieldsReadOnly}
               variant="embedded"
             />
           )}
@@ -2041,7 +2019,7 @@ export function NotePage({ noteId }: NotePageProps) {
             notePath={note.path}
             headerTags={note.headerTags}
             getEditor={getAttachmentsEditor}
-            disabled={isDeleted || isLocked}
+            disabled={isDeleted || fieldsReadOnly}
           />
 
           <GhostAffordanceRow
@@ -2057,7 +2035,7 @@ export function NotePage({ noteId }: NotePageProps) {
             hideAddTag={headerTags.length > 0}
             onAddCover={cover ? undefined : setCoverPickerAnchor}
             onAddName={note.aliases?.length ? undefined : () => requestNoteNameInput(note.id)}
-            disabled={isDeleted || isLocked}
+            disabled={isDeleted || fieldsReadOnly}
           />
         </div>
 
@@ -2108,7 +2086,7 @@ export function NotePage({ noteId }: NotePageProps) {
                   className={cn(agentReview && 'hidden')}
                   inert={Boolean(agentReview) || undefined}
                 >
-                  {/* `externalUpdateCount` is deliberately NOT part of the key: an
+                  {/* `body.revision` is deliberately NOT part of the key: an
                 update that did not originate here is handed to the live editor
                 via `externalContentRevision` instead of destroying and
                 rebuilding the editor for every remote change. `noteId` stays —
@@ -2117,10 +2095,11 @@ export function NotePage({ noteId }: NotePageProps) {
                     key={noteId}
                     noteId={noteId}
                     editable={!isLocked}
+                    onReadOnlyChange={handleReadOnlyChange}
                     notePath={note.path}
                     initialContent={review.editorInitialContent}
                     contentType="markdown"
-                    externalContentRevision={externalUpdateCount}
+                    externalContentRevision={body.revision}
                     placeholder={t('editor.content.placeholder')}
                     stickyToolbar={editorSettings.toolbarMode === 'sticky'}
                     onStickyToolbarChange={(sticky) =>
@@ -2134,7 +2113,7 @@ export function NotePage({ noteId }: NotePageProps) {
                     onInternalLinkClick={(...args) => void handleInternalLinkClick(...args)}
                     initialHighlight={initialHighlight}
                     initialAnchorId={initialAnchorId}
-                    noteTags={note.tags}
+                    noteTags={editorTags}
                     onInlineTagsChange={handleInlineTagsChange}
                     tagColorMap={tagColorMap}
                     tagIconMap={tagIconMap}
@@ -2152,11 +2131,13 @@ export function NotePage({ noteId }: NotePageProps) {
                         review.getMarkdownSourceOffsetForEditorOffset,
                       getEditorOffsetForMarkdownSourceOffset:
                         review.getEditorOffsetForMarkdownSourceOffset,
+                      onPersistCurrentMarkdown: review.persistCurrentMarkdown,
                       onPlainMarkdownChange: review.handlePlainMarkdownChange,
+                      onLivePlainMarkdownChange: review.followLivePlainMarkdown,
                       onHoveredMarkChange: review.setHoveredMarkId,
                       onMarkPositionsChange: review.setMarkPositions,
                       onReplaceMarksFromYjs: review.replaceMarksFromYjs,
-                      onDocBindingChange: review.setDocBinding
+                      onMarksDocBound: review.setMarksDocBound
                     }}
                   />
                 </div>
@@ -2276,10 +2257,7 @@ export function NotePage({ noteId }: NotePageProps) {
         noteId={noteId}
         noteTitle={note.title}
         onRestore={() => {
-          if (saveTimeoutRef.current) {
-            clearTimeout(saveTimeoutRef.current)
-            saveTimeoutRef.current = null
-          }
+          body.dropTyping()
           refetchNote()
         }}
       />

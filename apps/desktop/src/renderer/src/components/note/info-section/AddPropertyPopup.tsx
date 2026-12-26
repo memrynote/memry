@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react'
 import { Picker } from '@/components/ui/picker'
 import { useVaultProperties } from '@/hooks/use-vault-properties'
 import { type PropertyType, PROPERTY_TYPE_CONFIG, PROPERTY_TYPES, type NewProperty } from './types'
+import { getPropertyLabel } from '@/lib/contract-display-names'
 import { useT } from '@memry/i18n/renderer'
 import { PROJECT_PROPERTY_KEY } from '@memry/contracts/property-types'
 
@@ -92,7 +93,9 @@ function AddPropertyForm({
     )
     .slice(0, MAX_EXISTING)
   // A typed name that is already a vault property is that property, so its stored type wins.
-  const nameTaken = matches.some((property) => property.name.toLowerCase() === query)
+  const nameTaken =
+    propertyName.trim() === PROJECT_PROPERTY_KEY ||
+    matches.some((property) => property.name.toLowerCase() === query)
 
   const addOfType = (type: PropertyType): void => {
     // The project link is keyed off one reserved frontmatter key, so the name is
@@ -154,7 +157,7 @@ function AddPropertyForm({
                   <Picker.Item
                     key={property.name}
                     value={`existing:${property.name}`}
-                    label={property.name}
+                    label={getPropertyLabel(property.name)}
                     description={t('properties.existingUsage', {
                       type: propertyTypeLabels[property.type],
                       count: property.usage

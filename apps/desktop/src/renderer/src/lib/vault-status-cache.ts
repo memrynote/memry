@@ -12,7 +12,8 @@
  * imports so the test setup can reset it without loading the hooks.
  */
 
-import type { GetVaultsResponse, VaultStatus } from '../../../preload/index.d'
+import type { GetVaultsResponse } from '@memry/contracts/vault-api'
+import type { VaultStatus } from '@/services/vault-service'
 
 let status: VaultStatus | null = null
 let vaultList: GetVaultsResponse | null = null

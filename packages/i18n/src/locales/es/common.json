@@ -187,19 +187,21 @@
     "moreRemindersDue": "{count, plural, one {Vence # recordatorio más} other {Vencen # recordatorios más}}",
     "moreRemindersDueHint": "Consulta el panel de recordatorios para ver los detalles",
     "reminderView": "View",
-    "reminderDismiss": "Dismiss",
-    "reminderSnooze5m": "Snooze 5m",
     "reminderSnooze15m": "Snooze 15m",
-    "reminderSnoozeFailed": "Could not snooze reminder",
-    "reminderFallbackTitle": "Reminder",
-    "reminderTypeNote": "Note reminder",
-    "reminderTypeJournal": "Journal reminder",
-    "reminderTypeHighlight": "Highlight reminder",
-    "reminderTypeTask": "Task reminder",
-    "reminderTypeFallback": "Reminder due",
-    "calendarTitle": "Calendar",
     "searchIndexRepaired": "Índice de búsqueda reparado",
-    "searchIndexRepairedHint": "Parte del índice de búsqueda estaba dañada, así que Memry lo ha reconstruido. Tus notas están intactas."
+    "searchIndexRepairedHint": "Parte del índice de búsqueda estaba dañada, así que Memry lo ha reconstruido. Tus notas están intactas.",
+    "folderMoveUndone": "Se deshizo un movimiento de carpeta interrumpido",
+    "folderMoveUndoneHint": "Sus notas volvieron a la carpeta de la que se movieron.",
+    "folderMoveShown": "Las notas de un movimiento de carpeta interrumpido vuelven a estar visibles",
+    "folderMoveConflictCopies": "Las notas cuyo nombre se ocupó mientras tanto terminan en «{suffix}».",
+    "folderMoveIncomplete": "Algunas notas están en carpetas que terminan en «{suffix}».",
+    "folderMoveNothingDeleted": "No se eliminó nada.",
+    "drop": {
+      "tooLarge": "Un archivo soltado ocupa más de 2 GB.",
+      "tooMany": "Hay demasiados archivos esperando para importarse. Suelta menos archivos e inténtalo de nuevo.",
+      "notAFile": "Aquí no se pueden soltar carpetas. Suelta los archivos que contienen.",
+      "unreadable": "No se pudieron leer los archivos soltados. Intenta soltarlos de nuevo."
+    }
   },
   "dateRelative": {
     "today": "Hoy",
@@ -209,7 +211,11 @@
     "daysOverdue": "{count, plural, one {# día de retraso} many {# días de retraso} other {# días de retraso}}",
     "daysLate": "{count, plural, one {#d de retraso} many {#d de retraso} other {#d de retraso}}",
     "inDays": "{count, plural, one {en # día} other {en # días}}",
-    "inWeeks": "{count, plural, one {en # semana} other {en # semanas}}"
+    "inWeeks": "{count, plural, one {en # semana} other {en # semanas}}",
+    "now": "ahora",
+    "minutesShort": "{count} min",
+    "hoursShort": "{count} h",
+    "daysShort": "{count} d"
   },
   "recurrence": {
     "everyNDays": "{count, plural, one {Todos los días} other {Cada # días}}",
@@ -432,7 +438,8 @@
         "label": "Búsqueda web"
       },
       "models": {
-        "default": "Predeterminado",
+        "providerDefault": "{provider} default",
+        "refresh": "Refresh models",
         "label": "Modelo",
         "search": "Buscar modelos…",
         "useCustom": "Usar «{query}»",
@@ -536,7 +543,8 @@
       "resolveWindow": "No se pudo resolver la ventana de origen del agente",
       "detectCli": "No se pudieron detectar los backends del agente",
       "loadDisclosure": "No se pudo cargar el estado del aviso",
-      "turnFailed": "La respuesta se detuvo con un error. Tu mensaje se conserva, así que puedes enviarlo de nuevo."
+      "turnFailed": "La respuesta se detuvo con un error. Tu mensaje se conserva, así que puedes enviarlo de nuevo.",
+      "modelRejected": "This model isn't available for your current account. Choose another model from the model menu and try again."
     },
     "actions": {
       "copy": "Copiar",
@@ -729,7 +737,7 @@
       "feedbackDescription": "Cuéntanos qué funciona, qué falla o qué te gustaría que hiciera MemryNote. Leemos todos los mensajes.",
       "feedbackPlaceholder": "Tus comentarios…",
       "feedbackEmailLabel": "Correo (opcional)",
-      "feedbackEmailHint": "Respondemos a todos los mensajes. Añade tu correo para recibir respuesta.",
+      "feedbackReplyExplanation": "Respondemos a todos los mensajes. Añade tu correo para recibir respuesta.",
       "feedbackPrivacyTitle": "Qué se envía",
       "feedbackPrivacyMessage": "Tu mensaje, tal y como lo has escrito",
       "feedbackPrivacyEmailOptional": "Tu correo (solo si lo añades, y solo para que podamos responderte)",
@@ -781,7 +789,8 @@
       "searchIcons": "Buscar iconos…",
       "all": "Todos",
       "clearIcon": "Quitar icono",
-      "noIconsFoundFor": "No se encontraron iconos para \""
+      "noIconsFoundFor": "No se encontraron iconos para \"",
+      "selectNamedIcon": "Seleccionar icono {icon}"
     },
     "componentsKeyboardShortcutsModal": {
       "keyboardShortcuts": "Atajos de teclado",
@@ -832,7 +841,8 @@
       "unknownTabType": "Tipo de pestaña desconocido: "
     },
     "componentsTabsAccessibleTab": {
-      "unsavedChanges": "cambios no guardados"
+      "unsavedChanges": "cambios no guardados",
+      "closeTab": "Cerrar pestaña {title}"
     },
     "componentsTabsNewTabMenu": {
       "newTab": "Nueva pestaña",
@@ -924,6 +934,7 @@
         "openFolderDesc": "Usa una carpeta de archivos Markdown que ya tengas.",
         "openFromSync": "Abrir desde Memrynote Sync",
         "openFromSyncDesc": "Inicia sesión y descarga una bóveda de tu cuenta.",
+        "moveVaultNow": "Trasladar esta bóveda ahora",
         "back": "Atrás",
         "createTitle": "Crear una bóveda nueva",
         "createSubtitle": "Una bóveda es una carpeta de archivos Markdown. Puedes moverla más adelante.",
@@ -960,6 +971,8 @@
     "componentsVaultSwitcher": {
       "noVaultsYet": "Aún no hay bóvedas",
       "openVault": "Abrir bóveda",
+      "createVault": "Crear bóveda",
+      "openFolderAsVault": "Abrir carpeta como bóveda",
       "settings": "Ajustes",
       "remove": "Quitar “",
       "removeVaultTitle": "¿Quitar «{name}» de la lista?",
@@ -1173,7 +1186,8 @@
       "tabs": {
         "focusPane": "Enfocar otro panel",
         "moveTabToPane": "Mover la pestaña a otro panel",
-        "maximizePane": "Maximizar el panel actual"
+        "maximizePane": "Maximizar el panel actual",
+        "resetPaneSizes": "Restablecer el tamaño de los paneles"
       },
       "inbox": {
         "nextItem": "Elemento siguiente",
@@ -1271,7 +1285,8 @@
     "resetIcon": "Restablecer icono",
     "iconButton": "Cambiar el icono de {name}",
     "leaveSandbox": "Volver a {name}",
-    "iconFailed": "No se pudo cambiar el icono de la bóveda"
+    "iconFailed": "No se pudo cambiar el icono de la bóveda",
+    "iconPickerFailed": "No se pudo cargar el selector de iconos"
   },
   "sidebarHelp": {
     "label": "Ayuda y comentarios",
@@ -1552,6 +1567,14 @@
       "checkoutFailed": "No se pudo abrir el pago. Revisa tu conexión e inténtalo de nuevo.",
       "price": "{amount} $"
     },
+    "recovery": {
+      "preparing": "Preparing your recovery key…",
+      "beginFailed": "Couldn't prepare your recovery key. Try again.",
+      "retry": "Try again",
+      "notNow": "Not now, set up later",
+      "conflictNotice": "Another device already created the recovery key for this account. Enter your 24-word recovery phrase to unlock sync on {device}.",
+      "completeFailed": "Couldn't finish recovery key setup. Your words haven't changed — try again."
+    },
     "ready": {
       "title": "Tu espacio está listo",
       "body": "Un último vistazo antes de que se abra MemryNote.",
@@ -1663,6 +1686,46 @@
       "date": "13 de octubre"
     }
   },
+  "vaultNotice": {
+    "missingQuarantine": "Falta el archivo en cuarentena y no hay un registro de recuperación correspondiente.",
+    "configUnreadable": "Memry no puede leer la configuración de esta bóveda",
+    "configUnreadableHint": "Hasta que se corrija .memry/config.json, Memry no puede convertir archivos en notas ni seguir sus movimientos. Corrige el archivo y reinicia Memry. Tus notas están a salvo.",
+    "watchLimit": "Los cambios de otras apps aparecen con retraso",
+    "watchLimitHint": "Linux permite muy pocas vigilancias de archivos para esta bóveda, así que Memry solo ve los cambios externos cuando vuelve a escanear. Ejecuta este comando y reinicia Memry:",
+    "copyCommand": "Copiar comando",
+    "commandCopied": "Comando copiado. Pégalo en una terminal.",
+    "copyFailed": "No se pudo copiar el comando. Escríbelo a partir del aviso.",
+    "undecidedFiles": "Algunos archivos no se convirtieron en notas",
+    "undecidedFilesHint": "Una nota o entrada del diario con el mismo nombre tiene otro texto, o aún no se ha sincronizado con este dispositivo. Memry deja estos archivos sin cambios y los vuelve a comprobar la próxima vez que abra esta bóveda.",
+    "keptRemovals": "Memry conservó notas cuyos archivos se eliminaron",
+    "keptRemovalsHint": "Estos archivos se eliminaron fuera de Memry, pero sus notas tenían texto que los archivos nunca recibieron. Memry conservó las notas en lugar de borrar ese texto en tus otros dispositivos.",
+    "moreUnlisted": "Hay otros que no aparecen aquí.",
+    "keptReview": "Revisar",
+    "keptReviewTitle": "Notas conservadas tras eliminarse sus archivos",
+    "keptReviewHint": "Restaura el archivo de una nota a partir del texto que Memry conservó, o elimina la nota en todos tus dispositivos.",
+    "keptRestore": "Restaurar archivo",
+    "keptDelete": "Eliminar nota",
+    "keptDeleteConfirm": "¿Eliminar esta nota en todos tus dispositivos? Su texto irá a la papelera.",
+    "keptRestored": "Archivo restaurado",
+    "keptDeleted": "Nota eliminada",
+    "keptActionFailed": "Algo salió mal. La nota se sigue conservando.",
+    "journalDaysHeld": "Hay entradas del diario esperando en una carpeta movida",
+    "journalDaysHeldHint": "La carpeta del diario se movió o se renombró fuera de Memry, y el ajuste de la carpeta del diario aún no puede seguirla. Hasta entonces, Memry no creará entradas del diario ni cambiará los ajustes del diario, y estas carpetas no se pueden mover ni eliminar. Pon todas las entradas del diario en una sola carpeta o devuelve la carpeta a su sitio. Tus entradas están a salvo.",
+    "journalChangeWaits": "Un cambio en los ajustes del diario no terminó",
+    "journalChangeWaitsSettingsHint": "Memry se cerró mientras movía entradas del diario por un cambio de ajustes, y no puede devolverlas hasta que pueda leer .memry/config.json. Corrige el archivo y luego reinicia Memry. Tus entradas están a salvo.",
+    "journalChangeWaitsTakenHint": "Memry se cerró mientras movía entradas del diario por un cambio de ajustes. Hay otro archivo o carpeta donde una entrada debe volver. Quítalo de en medio y luego reinicia Memry. Tus entradas están a salvo.",
+    "journalChangeWaitsHint": "Memry se cerró mientras movía entradas del diario por un cambio de ajustes, y no pudo devolverlas. Lo intentará de nuevo la próxima vez que abra esta bóveda. Hasta entonces, las carpetas del diario no se pueden mover ni eliminar. Tus entradas están a salvo.",
+    "journalChangeWaitsRefusedHint": "Memry no pudo terminar de mover entradas del diario por un cambio de ajustes, ni devolverlas todas. Lo intentará de nuevo la próxima vez que abra esta bóveda. Hasta entonces, las carpetas del diario no se pueden mover ni eliminar. Tus entradas están a salvo.",
+    "movesWait": "Algunas notas aún no se pueden mover",
+    "movesWaitHint": "Memry se cerró mientras movía o renombraba estas notas, y no pudo terminar. No se pueden mover ni renombrar hasta que lo haga. Memry lo intentará de nuevo la próxima vez que abra esta bóveda.",
+    "journalDaysRenamed": "Algunas entradas del diario ya no tienen una fecha como nombre",
+    "journalDaysRenamedHint": "Estas entradas del diario se renombraron fuera de Memry mientras su carpeta esperaba al ajuste de la carpeta del diario, así que sus nombres ya no son fechas. Seguirán siendo entradas del diario hasta que les devuelvas su nombre. Al convertir una en nota, su entrada del diario se elimina en todos tus dispositivos y su texto se conserva como nota. Sus etiquetas no se conservan.",
+    "turnIntoNotes": "Convertir en notas",
+    "electronNotImported": "Tus notas de la app anterior de MemryNote aún no están aquí",
+    "electronNotImportedHint": "Esta carpeta contiene datos de la app anterior de MemryNote que Memry no trasladó, así que sus archivos aún no son notas. Vuelve a importarla para recuperar tus notas. Tus archivos no cambian.",
+    "electronReimport": "Volver a importar desde esta carpeta",
+    "electronReimported": "Notas importadas de nuevo desde esta carpeta"
+  },
   "iosBeta": {
     "badge": "Nuevo · TestFlight",
     "title": "Memry para iPhone está en beta",
@@ -1686,5 +1749,19 @@
     "entryJoin": "Unirme a la beta",
     "entrySent": "Invitación enviada a {email}",
     "sendAgain": "Enviar de nuevo"
+  },
+  "externalLink": {
+    "title": "No se pudo abrir tu navegador.",
+    "body": "Copia el enlace y ábrelo en un navegador de este ordenador. Mantén memrynote abierto hasta que termines.",
+    "label": "Enlace",
+    "copy": "Copiar enlace",
+    "copied": "Enlace copiado.",
+    "copyFailed": "No se pudo copiar el enlace. Selecciónalo y cópialo desde el campo de arriba."
+  },
+  "encryptionSetup": {
+    "sidebar": {
+      "setupNeeded": "Set up recovery key",
+      "unlockNeeded": "Unlock encrypted sync"
+    }
   }
 }

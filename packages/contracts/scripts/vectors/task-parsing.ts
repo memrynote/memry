@@ -32,6 +32,7 @@ import {
   parseDateKey,
   parseNaturalDate,
   parseQuickAdd,
+  parseRepeatEndDate,
   parseRepeatPhrase,
   predictDateCompletion,
   predictRepeatCompletion,
@@ -91,7 +92,7 @@ function toWire(config: RepeatConfig | null): WireRepeat | null {
 function fromWire(wire: WireRepeat): RepeatConfig {
   return {
     ...wire,
-    endDate: wire.endDate ? new Date(wire.endDate) : null,
+    endDate: parseRepeatEndDate(wire.endDate),
     createdAt: new Date(wire.createdAt)
   }
 }

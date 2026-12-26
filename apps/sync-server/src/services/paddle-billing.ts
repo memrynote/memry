@@ -1,3 +1,4 @@
+import type { EncryptionKeyState } from '@memry/contracts/auth-api'
 import { AppError, ErrorCodes } from '../lib/errors'
 import { createLogger } from '../lib/logger'
 import { writePaddleGrant } from './billing-grants'
@@ -15,6 +16,7 @@ import {
   type SubscriptionPlan
 } from './paddle-prices'
 import { getUserById } from './user'
+import { resolveEncryptionKeyState } from './user-encryption'
 import type { Bindings } from '../types'
 
 const logger = createLogger('PaddleBilling')
@@ -45,6 +47,8 @@ export interface BillingStatusResponse {
   willRenew: boolean | null
   /** UUID the iOS app passes to StoreKit as `appAccountToken`. */
   appAccountToken: string
+  /** Whether the account has a confirmed or in-use E2EE recovery key. */
+  encryptionKeyState: EncryptionKeyState
 }
 
 export const APP_STORE_MANAGE_URL = 'https://apps.apple.com/account/subscriptions'
@@ -69,7 +73,8 @@ interface PaddleResponse<T> {
 export function formatBillingStatus(
   entitlement: SyncEntitlement,
   appAccountToken: string,
-  email: string | null = null
+  email: string | null = null,
+  encryptionKeyState: EncryptionKeyState = 'unconfigured'
 ): BillingStatusResponse {
   const store =
     entitlement.source === 'paddle' || entitlement.source === 'app_store'
@@ -96,7 +101,8 @@ export function formatBillingStatus(
     store,
     manageUrl: store === 'app_store' ? APP_STORE_MANAGE_URL : null,
     willRenew: willRenew === null ? null : willRenew === 1,
-    appAccountToken
+    appAccountToken,
+    encryptionKeyState
   }
 }
 
@@ -109,7 +115,8 @@ export async function getBillingStatus(
     getUserById(db, userId),
     appAccountTokenForUser(userId)
   ])
-  return formatBillingStatus(entitlement, appAccountToken, user?.email ?? null)
+  const encryptionKeyState = user ? await resolveEncryptionKeyState(db, user) : 'unconfigured'
+  return formatBillingStatus(entitlement, appAccountToken, user?.email ?? null, encryptionKeyState)
 }
 
 export async function reconcilePaddleTransaction(

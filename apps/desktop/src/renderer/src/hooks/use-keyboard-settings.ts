@@ -1,11 +1,11 @@
+import { onSettingsChanged, settingsService } from '@/services/settings-service'
 import { useState, useEffect, useCallback } from 'react'
 import { extractErrorMessage } from '@/lib/ipc-error'
 import { mergeSettingsPatch } from '@/lib/settings-patch'
-import type { KeyboardShortcutsDTO } from '../../../preload/index.d'
 import { getI18n } from 'react-i18next'
-import { DEFAULT_STICKY_SHORTCUT } from '@memry/contracts/settings-schemas'
+import { DEFAULT_STICKY_SHORTCUT, type KeyboardShortcuts } from '@memry/contracts/settings-schemas'
 
-const DEFAULTS: KeyboardShortcutsDTO = {
+const DEFAULTS: KeyboardShortcuts = {
   overrides: {},
   globalCapture: null,
   folderNoteShortcuts: [],
@@ -13,15 +13,15 @@ const DEFAULTS: KeyboardShortcutsDTO = {
 }
 
 interface UseKeyboardSettingsReturn {
-  settings: KeyboardShortcutsDTO
+  settings: KeyboardShortcuts
   isLoading: boolean
   error: string | null
-  updateSettings: (updates: Partial<KeyboardShortcutsDTO>) => Promise<boolean>
+  updateSettings: (updates: Partial<KeyboardShortcuts>) => Promise<boolean>
   resetToDefaults: () => Promise<boolean>
 }
 
 export function useKeyboardSettings(): UseKeyboardSettingsReturn {
-  const [settings, setSettings] = useState<KeyboardShortcutsDTO>(DEFAULTS)
+  const [settings, setSettings] = useState<KeyboardShortcuts>(DEFAULTS)
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
@@ -29,7 +29,7 @@ export function useKeyboardSettings(): UseKeyboardSettingsReturn {
     let mounted = true
     const load = async (): Promise<void> => {
       try {
-        const result = await window.api.settings.getKeyboardSettings()
+        const result = await settingsService.getKeyboardSettings()
         if (mounted) setSettings(result)
       } catch (err) {
         if (mounted)
@@ -50,11 +50,11 @@ export function useKeyboardSettings(): UseKeyboardSettingsReturn {
   }, [])
 
   useEffect(() => {
-    const unsubscribe = window.api.onSettingsChanged((event) => {
+    const unsubscribe = onSettingsChanged((event) => {
       if (event.key === 'keyboard') {
         setSettings((prev) =>
           // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- settings:changed event.value is unknown; the patch shape is fixed by the settings key this listener filtered on
-          mergeSettingsPatch(prev, event.value as Partial<KeyboardShortcutsDTO>)
+          mergeSettingsPatch(prev, event.value as Partial<KeyboardShortcuts>)
         )
       }
     })
@@ -62,9 +62,9 @@ export function useKeyboardSettings(): UseKeyboardSettingsReturn {
   }, [])
 
   const updateSettings = useCallback(
-    async (updates: Partial<KeyboardShortcutsDTO>): Promise<boolean> => {
+    async (updates: Partial<KeyboardShortcuts>): Promise<boolean> => {
       try {
-        const result = await window.api.settings.setKeyboardSettings(updates)
+        const result = await settingsService.setKeyboardSettings(updates)
         if (result.success) {
           setSettings((prev) => ({ ...prev, ...updates }))
           return true
@@ -86,7 +86,7 @@ export function useKeyboardSettings(): UseKeyboardSettingsReturn {
 
   const resetToDefaults = useCallback(async (): Promise<boolean> => {
     try {
-      const result = await window.api.settings.resetKeyboardSettings()
+      const result = await settingsService.resetKeyboardSettings()
       if (result.success) {
         setSettings((prev) => ({ ...DEFAULTS, folderNoteShortcuts: prev.folderNoteShortcuts }))
         return true

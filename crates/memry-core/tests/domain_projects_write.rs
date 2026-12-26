@@ -15,8 +15,6 @@
 //! | a delete can move the tasks to the Inbox               | `getEquivalentStatus`        |
 //! | a summary counts open, done and overdue tasks          | `getProjectsWithStats`       |
 
-use std::sync::atomic::{AtomicU64, Ordering};
-
 use memry_core::domain::projects::{
     self, NewProject, ProjectEdit, StatusInput, StatusType, TaskDisposition,
 };
@@ -29,15 +27,12 @@ const NOW: i64 = 1_760_000_000_000;
 const NOW_ISO: &str = "2025-10-09T08:53:20.000Z";
 const DEVICE: &str = "device-a";
 
-static SCRATCH: AtomicU64 = AtomicU64::new(0);
-
 fn open(label: &str) -> Db {
-    let unique = SCRATCH.fetch_add(1, Ordering::Relaxed);
-    let dir = std::env::temp_dir().join(format!(
-        "memry-domain-{label}-{}-{unique}",
-        std::process::id()
-    ));
-    let _ = std::fs::remove_dir_all(&dir);
+    let dir = tempfile::Builder::new()
+        .prefix(&format!("memry-domain-{label}-"))
+        .tempdir()
+        .expect("the scratch directory")
+        .keep();
     std::fs::create_dir_all(&dir).expect("the scratch directory");
     open_data(&dir.join("data.db")).expect("open data.db")
 }
@@ -388,6 +383,45 @@ fn an_edit_resending_an_unchanged_field_leaves_its_clock_alone() {
         Ok(())
     })
     .expect("the edit");
+}
+
+#[test]
+fn a_no_op_edit_or_a_re_archive_stamps_and_queues_nothing() {
+    // An editor save that changes nothing must not move the document clock:
+    // a concurrent clock makes the merge keep this device's unmerged arrays
+    // (RCA-STATUSNOOP).
+    let db = open("projects-edit-noop");
+    db.call_blocking(|conn| {
+        seed(
+            conn,
+            "project",
+            "proj-z",
+            json!({
+                "name": "Agent Test Same", "description": "Same", "color": "#0ea5e9",
+                "icon": "📦", "position": 1, "archivedAt": "2025-01-01T00:00:00.000Z",
+                "clock": {"device-b": 3}, "fieldClocks": {"name": {"device-b": 3}},
+                "modifiedAt": "2025-01-01T00:00:00.000Z"
+            }),
+        );
+        let before = payload_of(conn, "project", "proj-z");
+        let edit = ProjectEdit {
+            name: Some("Agent Test Same"),
+            description: Some(Some("Same")),
+            color: Some("#0ea5e9"),
+            icon: Some(Some("📦")),
+            statuses: None,
+        };
+        let _ = projects::update(conn, "proj-z", &edit, DEVICE, NOW)?;
+        let _ = projects::set_archived(conn, "proj-z", true, DEVICE, NOW)?;
+
+        let after = payload_of(conn, "project", "proj-z");
+        for key in ["clock", "fieldClocks", "modifiedAt"] {
+            assert_eq!(after[key], before[key], "{key}");
+        }
+        assert_eq!(outbox_total(conn), 0);
+        Ok(())
+    })
+    .expect("the no-op");
 }
 
 #[test]

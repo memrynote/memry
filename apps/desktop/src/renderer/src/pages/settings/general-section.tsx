@@ -1,5 +1,6 @@
 import { useCallback, useState } from 'react'
 import type { AppUpdateState } from '@memry/contracts/ipc-updater'
+import { localeService } from '@/services/app-services'
 import { type Locale } from '@memry/contracts/locale-api'
 import { useT } from '@memry/i18n/renderer'
 import { LOCALE_DISPLAY_NAMES, SUPPORTED_LOCALES } from '@memry/i18n/shared'
@@ -170,7 +171,7 @@ export function GeneralSettings() {
     async (locale: Locale) => {
       setIsChangingLocale(true)
       try {
-        await window.api.locale.set(locale)
+        await localeService.set(locale)
         await i18n.changeLanguage(locale)
         toast.success(
           i18n.getFixedT(locale, 'settings')('general.language.changed', {
@@ -426,9 +427,9 @@ export function GeneralSettings() {
         </SettingRow>
       </SettingsGroup>
 
-      <ReminderNotificationsGroup />
-
       <StickySettingsGroup />
+
+      <ReminderNotificationsGroup />
 
       <SettingsGroup label={t('general.groups.newNotes')}>
         <SettingRow
@@ -548,7 +549,8 @@ export function GeneralSettings() {
           description={t('general.privacy.autoSendDiagnostics.description')}
         >
           <Switch
-            checked={autoSendDiagnostics}
+            checked={telemetryEnabled && autoSendDiagnostics}
+            disabled={!telemetryEnabled}
             onCheckedChange={(checked) => void handleAutoSendDiagnosticsChange(checked)}
             aria-label={t('general.privacy.autoSendDiagnostics.label')}
             className={ACCENT_SWITCH}

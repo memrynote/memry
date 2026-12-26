@@ -5,11 +5,29 @@ import type {
   UnsplashSearchResult
 } from '@memry/contracts/unsplash-api'
 
+import { commands } from '../../../generated/bindings'
+
 export const unsplashService = {
-  search(input: UnsplashSearchInput): Promise<UnsplashSearchResult> {
-    return window.api.unsplash.search(input)
+  async search(input: UnsplashSearchInput): Promise<UnsplashSearchResult> {
+    const response = await commands.unsplashSearch(input.query, input.page ?? null)
+    if (response.status === 'photos') {
+      return {
+        ok: true,
+        photos: response.photos,
+        rateLimitRemaining: response.rateLimitRemaining
+      }
+    }
+    return { ok: false, reason: response.reason }
   },
-  download(input: UnsplashDownloadInput): Promise<UnsplashDownloadResult> {
-    return window.api.unsplash.download(input)
+  // Saves a picked photo as an attachment of the note (`notes_download_unsplash_photo`).
+  async download(input: UnsplashDownloadInput): Promise<UnsplashDownloadResult> {
+    const response = await commands.notesDownloadUnsplashPhoto(input.noteId, input.photo)
+    if (response.status === 'saved') {
+      return { ok: true, ref: response.ref, credit: response.credit }
+    }
+    return {
+      ok: false,
+      reason: response.status === 'unavailable' ? response.reason : 'write-failed'
+    }
   }
 }

@@ -47,10 +47,7 @@ vi.mock('@/services/tasks-service', () => ({
     update: mocks.update,
     get: mocks.get
   },
-  onTaskCreated: () => () => {},
-  onTaskUpdated: () => () => {},
-  onTaskDeleted: () => () => {},
-  onTaskCompleted: () => () => {}
+  onTaskChange: () => () => {}
 }))
 
 vi.mock('@/contexts/tasks', () => ({

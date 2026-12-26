@@ -1,0 +1,9 @@
+[
+  {
+    "case": "`saved-filters create|update|reorder`: the config a filter keeps",
+    "typescript": "Stored any `--config` value, `{}` when none was given; an update replaced the config whole; an update with neither `--name` nor `--config` exited 1 with drizzle's `No values to set`; positions could be fractions (packages/app-core/src/saved-filters.ts:66-116).",
+    "rust": "The app's task service (memry_desktop::tasks::saved_filters) decides: a create without `--config` keeps `{\"filters\":{}}` (no rules, as the app writes it), a config without a `filters` object exits 1 with `refused: a saved filter's config needs a `filters` object`, an update merges `--config` into the stored config so a key a newer build wrote survives (as the app's own edit does; a key left out is kept, so remove one by sending it as `null` or `[]`), an update with nothing to change prints the filter unchanged, and a fractional `--position` exits 1 with `--position must be a whole number: <x>`. A name is 1 to 100 characters, as the app checks.",
+    "approval": "#3552 audit comment 7632370563 section 2 (each command calls the app's owner, never SQL against core tables); one owner per operation (root AGENTS.md). Accepted on review REVIEW-7496 (#7496 comment 7642115595; orchestrator decision logged).",
+    "test": "crates/memrynote-cli/tests/reminders.rs saved_filter_configs_take_the_apps_rules"
+  }
+]

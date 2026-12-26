@@ -1,13 +1,9 @@
 //! Tasks-page queries through the exported API (#4924): many queries over one
 //! read of the vault (`Tasks::views`), and a filtered list's Done section.
 
-mod http_fakes;
-
-use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
 
-use http_fakes::FakeSecureStore;
+use crate::http_fakes::FakeSecureStore;
 use memry_core::api::projects::ProjectDraft;
 use memry_core::api::tasks::{TaskDayBounds, TaskViewQuery, Tasks};
 use memry_core::api::tasks_write::NewTaskInput;
@@ -16,24 +12,16 @@ use memry_core::crypto::sodium;
 use memry_core::domain::calendar::LocalDateTime;
 use memry_core::seams::secure_store::{SecureStore as _, SecureStoreKey};
 
-static SCRATCH: AtomicU64 = AtomicU64::new(0);
 const NOW: &str = "2026-01-14T12:00:00";
 const URGENT: &str = r#"{"priorities":["urgent"]}"#;
 
-fn vault() -> Vault {
-    vault_at().0
-}
-
-fn vault_at() -> (Vault, PathBuf) {
-    let unique = SCRATCH.fetch_add(1, Ordering::Relaxed);
-    let dir: PathBuf = std::env::temp_dir().join(format!(
-        "memry-api-task-views-{}-{unique}",
-        std::process::id()
-    ));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).expect("the scratch directory");
-    let vault = Vault::open("vault-1".to_string(), dir.display().to_string()).expect("open");
-    (vault, dir)
+fn vault() -> (tempfile::TempDir, Vault) {
+    let dir = tempfile::Builder::new()
+        .prefix("memry-api-task-views")
+        .tempdir()
+        .expect("scratch directory");
+    let vault = Vault::open("vault-1".to_string(), dir.path().display().to_string()).expect("open");
+    (dir, vault)
 }
 
 fn tasks(vault: &Vault) -> Arc<Tasks> {
@@ -98,7 +86,7 @@ fn query(
         filters_json: filters.map(str::to_string),
         sort_json: sort.map(str::to_string),
         now: NOW.to_string(),
-        today: None,
+        today_bounds: None,
         week_starts_on: 1,
     }
 }
@@ -145,7 +133,7 @@ fn seed(tasks: &Tasks) -> Seeded {
 
 #[test]
 fn a_batch_answers_every_query_as_one_view_each() {
-    let vault = vault();
+    let (_dir, vault) = vault();
     let tasks = tasks(&vault);
     let seeded = seed(&tasks);
     let mut queries: Vec<TaskViewQuery> = ["all", "today", "tomorrow", "next7", "archived"]
@@ -184,7 +172,7 @@ fn a_batch_answers_every_query_as_one_view_each() {
 
 #[test]
 fn a_filtered_lists_done_rows_are_the_completed_tasks_its_filter_matches() {
-    let vault = vault();
+    let (_dir, vault) = vault();
     let tasks = tasks(&vault);
     let seeded = seed(&tasks);
 
@@ -294,9 +282,9 @@ fn utc_ms(instant: &str) -> i64 {
 /// change is 23 or 25 hours long, so no single offset reads it right.
 #[test]
 fn done_today_is_the_shells_local_day_across_clock_changes() {
-    let (vault, dir) = vault_at();
+    let (dir, vault) = vault();
     let tasks = tasks(&vault);
-    let data = rusqlite::Connection::open(dir.join("data.db")).expect("data.db");
+    let data = rusqlite::Connection::open(dir.path().join("data.db")).expect("data.db");
     let mut wrong = Vec::new();
     for day in &DST_DAYS {
         let scope = project(&tasks, day.zone);
@@ -315,7 +303,7 @@ fn done_today_is_the_shells_local_day_across_clock_changes() {
 
         let today = TaskViewQuery {
             now: day.now.to_string(),
-            today: Some(TaskDayBounds {
+            today_bounds: Some(TaskDayBounds {
                 start_ms: utc_ms(day.start),
                 end_ms: utc_ms(day.end),
             }),
@@ -338,7 +326,7 @@ fn done_today_is_the_shells_local_day_across_clock_changes() {
 /// with a project picked too.
 #[test]
 fn a_views_badge_counts_the_tasks_it_lists() {
-    let vault = vault();
+    let (_dir, vault) = vault();
     let tasks = tasks(&vault);
     let work = project(&tasks, "Counts");
     let parent = task(&tasks, "Parent", &work, None, 0, None);
@@ -406,7 +394,8 @@ fn a_badge_matches_its_list_over_generated_vaults() {
         usize::try_from(state % n as u64).expect("small")
     };
     for round in 0..20 {
-        let vault = vault();
+        let (dir, vault) = vault();
+        let data = rusqlite::Connection::open(dir.path().join("data.db")).expect("data.db");
         let tasks = tasks(&vault);
         let projects = [project(&tasks, "A"), project(&tasks, "B")];
         let mut ids: Vec<String> = Vec::new();
@@ -420,14 +409,23 @@ fn a_badge_matches_its_list_over_generated_vaults() {
             };
             let due = dues[next(dues.len())];
             let title = format!("t{i}");
-            ids.push(task(
+            let id = task(
                 &tasks,
                 &title,
                 &projects[owner],
-                due,
+                due.filter(|date| !date.contains('T')),
                 0,
                 parent.as_deref(),
-            ));
+            );
+            // Current writes accept day keys only; older vaults can still hold timestamps.
+            if let Some(stamp) = due.filter(|date| date.contains('T')) {
+                let changed = data.execute(
+                    "UPDATE sync_items SET payload = json_set(payload, '$.dueDate', ?1) WHERE item_id = ?2",
+                    rusqlite::params![stamp, id],
+                ).expect("seed legacy dueDate");
+                assert_eq!(changed, 1);
+            }
+            ids.push(id);
             owners.push(owner);
         }
         // Each write may refuse a shape (a loop, an archived target); what

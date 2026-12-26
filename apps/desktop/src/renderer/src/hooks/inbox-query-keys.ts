@@ -1,4 +1,4 @@
-import type { InboxListInput } from '@memry/rpc/inbox'
+import type { InboxListInput } from '@/lib/inbox-client'
 
 export const DEFAULT_PAGE_SIZE = 50
 export const ITEM_STALE_TIME = 30 * 1000

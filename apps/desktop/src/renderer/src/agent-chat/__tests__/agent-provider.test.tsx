@@ -15,6 +15,14 @@ vi.mock('@memry/i18n/renderer', () => ({
   useT: () => ({ t })
 }))
 
+const service = vi.hoisted(() => ({ current: null as unknown }))
+
+vi.mock('@/services/agent-service', () => ({
+  get agentService() {
+    return service.current
+  }
+}))
+
 import { AgentProvider, useAgent } from '../agent-context'
 
 const claudeStatus: AgentBackendStatus = {
@@ -34,6 +42,14 @@ const backendStatuses: BackendStatusesResponse = {
     version: '0.130.0',
     minimumRequired: '0.130.0',
     reason: null,
+    detail: null
+  },
+  antigravity_cli: {
+    backend: 'antigravity_cli',
+    available: false,
+    version: null,
+    minimumRequired: '1.2.7',
+    reason: 'missing_binary',
     detail: null
   },
   local_openai_compatible: {
@@ -95,6 +111,7 @@ describe('AgentProvider', () => {
     getWindowId: ReturnType<typeof vi.fn>
     setStreamTarget: ReturnType<typeof vi.fn>
     onEvent: ReturnType<typeof vi.fn>
+    onConversationsChanged: ReturnType<typeof vi.fn>
   }
 
   beforeEach(() => {
@@ -119,14 +136,10 @@ describe('AgentProvider', () => {
       onEvent: vi.fn((callback: (event: unknown) => void) => {
         eventHandler = callback
         return unsubscribe
-      })
+      }),
+      onConversationsChanged: vi.fn(() => () => {})
     }
-    Object.assign(window, {
-      api: {
-        ...window.api,
-        agent: agentApi
-      }
-    })
+    service.current = agentApi
   })
 
   it('bootstraps state from the agent IPC API', async () => {
@@ -147,7 +160,10 @@ describe('AgentProvider', () => {
     const { result } = renderHook(() => useAgent(), { wrapper })
 
     await waitFor(() =>
-      expect(agentApi.setStreamTarget).toHaveBeenCalledWith({ conversationId: null })
+      expect(agentApi.setStreamTarget).toHaveBeenCalledWith(
+        { conversationId: null },
+        expect.any(Function)
+      )
     )
 
     await act(async () => {
@@ -155,8 +171,56 @@ describe('AgentProvider', () => {
     })
 
     await waitFor(() =>
-      expect(agentApi.setStreamTarget).toHaveBeenCalledWith({ conversationId: conversation.id })
+      expect(agentApi.setStreamTarget).toHaveBeenCalledWith(
+        { conversationId: conversation.id },
+        expect.any(Function)
+      )
     )
+  })
+
+  it('reports a new conversation before its creator can send the first turn', async () => {
+    const { result } = renderHook(() => useAgent(), { wrapper })
+    await waitFor(() => expect(result.current.state.sourceWindowId).toBe('window-1'))
+
+    let accept: (value: { ok: boolean }) => void = () => {}
+    const report = new Promise<{ ok: boolean }>((resolve) => {
+      accept = resolve
+    })
+    agentApi.setStreamTarget.mockReturnValueOnce(report)
+
+    let created = false
+    const creating = (async () => {
+      await result.current.createConversation({ backend: 'codex_cli' })
+      created = true
+    })()
+    await waitFor(() =>
+      expect(agentApi.setStreamTarget).toHaveBeenCalledWith(
+        { conversationId: 'conversation-2' },
+        expect.any(Function)
+      )
+    )
+    expect(created).toBe(false)
+
+    await act(async () => {
+      accept({ ok: true })
+      await creating
+    })
+    expect(created).toBe(true)
+  })
+
+  it('creates the conversation even when its stream-target report fails', async () => {
+    const { result } = renderHook(() => useAgent(), { wrapper })
+    await waitFor(() => expect(result.current.state.sourceWindowId).toBe('window-1'))
+    agentApi.setStreamTarget.mockRejectedValue(new Error('stream target unavailable'))
+
+    let created: Conversation | undefined
+    await act(async () => {
+      created = await result.current.createConversation({ backend: 'codex_cli' })
+    })
+
+    expect(created?.id).toBe('conversation-2')
+    await waitFor(() => expect(result.current.state.activeConversationId).toBe('conversation-2'))
+    expect(result.current.state.error).toBeNull()
   })
 
   it('keeps bootstrapping when the stream-target report fails', async () => {
@@ -264,7 +328,8 @@ describe('AgentProvider', () => {
         name: 'vault_create_task',
         args: { title: 'Task' },
         requiresDiff: false,
-        previewKind: 'none'
+        previewKind: 'none',
+        canAlwaysAllow: true
       })
     })
     expect(result.current.state.pendingApprovals).toHaveLength(1)
@@ -453,6 +518,18 @@ describe('AgentProvider', () => {
 
       return { renders, result }
     }
+
+    it("applies the deltas that arrive over this window's stream channel", async () => {
+      const { result } = await mountStreamingConversation()
+      const [, onStream] = agentApi.setStreamTarget.mock.lastCall ?? []
+
+      act(() => {
+        ;(onStream as (event: unknown) => void)(delta('streamed'))
+      })
+      runFrame()
+
+      expect(streamedText(result.current.state)).toBe('Readystreamed')
+    })
 
     it('coalesces a burst of deltas into a single commit without dropping a token', async () => {
       const { renders, result } = await mountStreamingConversation()

@@ -77,7 +77,12 @@
       "openExternalFailed": "Hindi mabuksan ang tala",
       "moved": "Nailipat ang tala",
       "moveFailed": "Hindi mailipat ang tala",
-      "deleteFailed": "Hindi matanggal ang tala"
+      "deleteFailed": "Hindi matanggal ang tala",
+      "outsideEditReplaced": "Napalitan ng iyong pag-type ang isang pagbabago mula sa labas. Naka-save ito sa kasaysayan ng bersyon.",
+      "showVersions": "Ipakita ang mga bersyon",
+      "notSaved": "Hindi na-save ang mga pagbabago mo sa note na ito. Nananatili ang mga ito sa editor, at susubukan ulit ng susunod mong edit.",
+      "notSavedClosed": "Hindi na-save ang mga huling pagbabago mo sa note na ito matapos isara ang editor nito.",
+      "readOnlyUnsaved": "Naging read-only ang note na ito bago na-save ang mga huling pagbabago mo. Nananatili ang mga ito sa editor, hindi naka-save."
     },
     "deleteDialogTitle": "{count, plural, one {Tanggalin ang tala} other {Tanggalin ang # tala}}",
     "itemsCount": "{count, plural, one {# item} other {# item}}",
@@ -196,10 +201,9 @@
   },
   "editor": {
     "bodySyncPending": "Sini-sync — maaaring parating pa ang nilalaman ng talang ito",
+    "databaseReadOnly": "Read-only. Hindi makakapag-save ng mga pagbabago ang device na ito.",
     "remoteBodyStuck": "Naghihintay ng sync — read-only hanggang dumating ang na-sync na nilalaman ng note na ito",
-    "remoteBodyOffline": "Offline — read-only hanggang mag-sync ang note na ito",
     "remoteBodySignedOut": "Naka-sign out — read-only hanggang mag-sign in ka at mag-sync ang note na ito",
-    "remoteBodyVaultLocked": "Hindi mabasa ang encryption key ng vault na ito — read-only hanggang mag-sync ang note na ito",
     "taskRemoval": {
       "title": "{count, plural, one {Inalis ang gawain sa talang ito} other {Inalis ang # gawain sa talang ito}}",
       "description": "{count, plural, one {Panatilihin ito sa Mga gawain, o tanggalin ito sa lahat ng lugar?} other {Panatilihin ang mga ito sa Mga gawain, o tanggalin ang mga ito sa lahat ng lugar?}}",
@@ -234,6 +238,12 @@
       "sizePicker": {
         "aria": "Laki ng talahanayan. Gamitin ang mga arrow key para pumili ng mga row at column, tapos pindutin ang Enter.",
         "size": "{rows, plural, one {# row} other {# row}} × {columns, plural, one {# column} other {# column}}"
+      },
+      "reorder": {
+        "rowUp": "Ilipat ang row pataas",
+        "rowDown": "Ilipat ang row pababa",
+        "columnLeft": "Ilipat ang column pakaliwa",
+        "columnRight": "Ilipat ang column pakanan"
       },
       "lines": {
         "deleteRows": "{count, plural, one {Tanggalin ang row} other {Tanggalin ang # row}}",
@@ -570,7 +580,8 @@
     },
     "paste": {
       "attachmentMissing": "Wala na sa vault na pinagkopyahan ang na-paste na attachment, kaya hindi isinama ang block nito",
-      "attachmentFailed": "Hindi maidala sa note na ito ang na-paste na attachment, kaya hindi isinama ang block nito"
+      "attachmentFailed": "Hindi maidala sa note na ito ang na-paste na attachment, kaya hindi isinama ang block nito",
+      "filesUnreadable": "Hindi mabasa ang mga kinopyang file. Kopyahin ulit ang mga ito sa iyong file manager."
     },
     "checkboxTask": {
       "converted": "Ginawang gawain ang checkbox",
@@ -616,7 +627,8 @@
         "title": "Ilipat ang block sa tala",
         "searchPlaceholder": "Maghanap ng mga tala…",
         "noResults": "Walang tumutugmang tala",
-        "failed": "Hindi mailipat ang block"
+        "failed": "Hindi mailipat ang block",
+        "targetNotTaken": "Masyadong malaki ang tala na ito o may teksto na hindi matanggap ng app, kaya nanatili ang mga block sa kinaroroonan nila."
       },
       "moveToJournal": {
         "title": "Ilipat sa araw ng journal",
@@ -834,6 +846,7 @@
     "expandSection": "I-expand ang seksyon ng mga backlink",
     "showMore": "Ipakita ang {count} pang backlink",
     "more": "{count} pa",
+    "moreInNote": "{count, plural, one {# pang link sa talang ito} other {# pang link sa talang ito}}",
     "viaProperty": "{property} → {title}",
     "viaPortal": "Ipinapakita sa isang portal"
   },
@@ -1104,6 +1117,8 @@
     "selectPageSize": "Piliin ang laki ng pahina",
     "options": "Mga pagpipilian",
     "includeMetadata": "Isama ang metadata (mga tag, petsa)",
+    "includeProperties": "Isama ang mga katangian",
+    "includeComments": "Isama ang mga komento",
     "exporting": "Ine-export…",
     "exported": "Na-export!",
     "export": "I-export",
@@ -1157,7 +1172,9 @@
     },
     "toast": {
       "createFailed": "Hindi magawa ang template",
-      "saveFailed": "Hindi ma-save ang template"
+      "saveFailed": "Hindi ma-save ang template",
+      "duplicateFailed": "Hindi ma-duplicate ang template",
+      "deleteFailed": "Hindi ma-delete ang template"
     }
   },
   "reminders": {
@@ -1248,7 +1265,8 @@
       "cancel": "Kanselahin",
       "namePlaceholder": "days_until_due",
       "expressionPlaceholder": "dateDiff(due_date, today(), \"days\")",
-      "usingNoteTitle": "Gamit ang tala: “{title}”"
+      "usingNoteTitle": "Gamit ang tala: “{title}”",
+      "functionHelp": "Mga function ng formula"
     },
     "componentsFolderViewGroupBySelector": {
       "clearGrouping": "I-clear ang pagpapangkat",
@@ -1280,8 +1298,6 @@
       "moveItems": "Ilipat ang {count} item"
     },
     "componentsFolderViewRowContextMenu": {
-      "delete": "Tanggalin ang ",
-      "notes": "tala",
       "open": "Buksan",
       "openInExternalEditor": "Buksan sa panlabas na editor",
       "revealInSidebar": "Ipakita sa sidebar",
@@ -1320,19 +1336,20 @@
       "resizeHtml": "Baguhin ang laki ng HTML embed",
       "alignLeft": "Ihanay sa kaliwa",
       "alignCenter": "Ihanay sa gitna",
-      "alignRight": "Ihanay sa kanan"
+      "alignRight": "Ihanay sa kanan",
+      "hashProgress": "Bineberipika... {percent}%",
+      "encryptProgress": "Ine-encrypt... {percent}%",
+      "uploadProgress": "Ina-upload {percent}%",
+      "downloadProgress": "Dina-download {percent}%",
+      "uploadDone": "Na-upload",
+      "downloadDone": "Na-download",
+      "transferFailed": "Nabigo"
     },
     "componentsNoteContentAreaTaskBlockTaskBlockRenderer": {
       "openInTaskPanel": "Buksan sa panel ng gawain",
       "taskName": "Pangalan ng gawain…",
       "taskDeleted": "Tinanggal ang gawain",
       "loading": "Naglo-load…"
-    },
-    "componentsNoteContentAreaTaskBlockTaskCreationPopover": {
-      "project": "Proyekto",
-      "priority": "Priyoridad",
-      "dueDate": "Takdang petsa",
-      "cancel": "Kanselahin"
     },
     "componentsNoteContentAreaYoutubeEmbedBlock": {
       "noVideoUrl": "Walang URL ng video"
@@ -1471,10 +1488,6 @@
       "failedToToggleBookmark": "Hindi mabago ang bookmark",
       "failedToRemoveBookmark": "Hindi maalis ang bookmark",
       "failedToReorderBookmarks": "Hindi mabago ang pagkakasunod ng mga bookmark",
-      "failedToSave": "Hindi ma-save",
-      "failedToRename": "Hindi mapalitan ang pangalan",
-      "failedToUpdateEmoji": "Hindi ma-update ang emoji",
-      "failedToUpdateTags": "Hindi ma-update ang mga tag",
       "failedToSnoozeReminder": "Hindi ma-snooze ang paalala",
       "failedToCreateFolder": "Hindi magawa ang folder",
       "failedToLoadProperties": "Hindi ma-load ang mga property",
@@ -1724,8 +1737,11 @@
     "unlockNote": "I-unlock ang tala",
     "lockFolder": "I-lock ang folder",
     "unlockFolder": "I-unlock ang folder",
+    "lockingFolder": "Nila-lock ang folder…",
+    "unlockingFolder": "Ina-unlock ang folder…",
     "toggleFailed": "Hindi mabago ang lock",
     "readOnlyIndicator": "Naka-lock. Read-only para sa iyo at sa mga agent.",
+    "excludedIndicator": "Nasa isang hindi isinasamang folder ang talang ito.",
     "externalEditRestored": "Naka-lock ang “{title}”, kaya binawi ang pag-edit mula sa labas",
     "externalEditRestoredHint": "Naka-save ang na-edit na teksto sa kasaysayan ng bersyon ng tala."
   },
@@ -1969,7 +1985,8 @@
         "confirm": "Palitan ang pangalan",
         "taken": "May {name} na ang tag na ito.",
         "done": "Napalitan ang pangalan ng {from} ng {to} sa {count, plural, one {# item} other {# item}}.",
-        "skipped": "Napalitan ang pangalan ng {from} ng {to} sa {count, plural, one {# item} other {# item}}. {locked, plural, =0 {} one {Matatapos ang # naka-lock na tala kapag na-unlock ito.} other {Matatapos ang # naka-lock na tala kapag na-unlock ang mga ito.}} {existing, plural, =0 {} one {# tala ang may {to} na at itinatago ang dalawa.} other {# tala ang may {to} na at itinatago ang dalawa.}}"
+        "skipped": "Napalitan ang pangalan ng {from} ng {to} sa {count, plural, one {# item} other {# item}}. {locked, plural, =0 {} one {Matatapos ang # naka-lock na tala kapag na-unlock ito.} other {Matatapos ang # naka-lock na tala kapag na-unlock ang mga ito.}} {existing, plural, =0 {} one {# tala ang may {to} na at itinatago ang dalawa.} other {# tala ang may {to} na at itinatago ang dalawa.}}",
+        "kept": "Napalitan ang pangalan ng {from} ng {to} sa {count, plural, one {# item} other {# item}}. {kept, plural, =0 {} one {Nagbago ang # tala habang pinapalitan ang pangalan at mananatili ang {from} hanggang mabuksan muli ang vault.} other {Nagbago ang # tala habang pinapalitan ang pangalan at mananatili ang {from} hanggang mabuksan muli ang vault.}} {existing, plural, =0 {} one {# tala ang may {to} na at itinatago ang dalawa.} other {# tala ang may {to} na at itinatago ang dalawa.}}"
       },
       "delete": {
         "button": "Tanggalin ang tag",
@@ -1979,7 +1996,8 @@
         "bodyPlain": "Aalisin ang #{tag} sa bawat talang may ganito sa mga tag nito.",
         "statNotes": "nananatili ang teksto ng mga tala",
         "statValues": "nananatili ang mga value bilang property",
-        "plainText": "Ang mga talang bumabanggit ng #{tag} sa teksto nila ay itinatago ito bilang karaniwang teksto.",
+        "alsoTasks": "Mawawala rin ang #{tag} sa {tasks, plural, one {# gawain} other {# gawain}}.",
+        "bodyTagsStay": "Mananatili ang #{tag} na nakasulat sa teksto ng tala, kaya lalabas pa rin ang mga talang iyon sa ilalim ng tag.",
         "confirm": "Tanggalin ang tag",
         "done": "Natanggal ang #{tag}."
       },
@@ -2273,5 +2291,29 @@
         "other": "… {count, plural, one {# pang block} other {# pang block}}"
       }
     }
+  },
+  "trashUnavailable": {
+    "title": "Hindi mailipat sa basurahan",
+    "description": "Hindi mailipat ang “{title}” sa basurahan. Burahin ito nang permanente? Hindi na ito maibabalik.",
+    "keep": "Panatilihin ang tala",
+    "deletePermanently": "Burahin nang permanente",
+    "kept": "Pinanatili ang tala. Hindi ito mailipat sa basurahan."
+  },
+  "movedRefsKept": {
+    "changing": "Nailipat ang “{title}”, pero nagbabago ito noon, kaya nakaturo pa rin sa lumang folder ang mga link nito sa mga larawan at file. Tingnan ang mga ito sa note.",
+    "unreadable": "Nailipat ang “{title}”, pero hindi ma-edit ng Memry ang file nito, kaya nakaturo pa rin sa lumang folder ang mga link nito sa mga larawan at file. I-update ang mga ito nang mano-mano.",
+    "several": "{count, plural, one {Nailipat ang # note, pero nakaturo pa rin sa lumang folder ang mga link nito sa mga larawan at file. Tingnan ang mga ito sa note.} other {Nailipat ang # na note, pero nakaturo pa rin sa mga lumang folder ang mga link nila sa mga larawan at file. Tingnan ang mga ito sa bawat note.}}",
+    "severalUnreadable": "{count, plural, one {Nailipat ang # note, pero nakaturo pa rin sa lumang folder ang mga link nito sa mga larawan at file. Hindi ma-edit ng Memry ang ilan sa mga file nila. I-update ang mga ito nang mano-mano.} other {Nailipat ang # na note, pero nakaturo pa rin sa mga lumang folder ang mga link nila sa mga larawan at file. Hindi ma-edit ng Memry ang ilan sa mga file nila. I-update ang mga ito nang mano-mano.}}"
+  },
+  "folderRecovery": {
+    "title": "Hindi mailipat ang folder sa trash",
+    "description": "Hindi mailipat ang “{folder}” sa trash. Ilipat na lang ang buong folder sa {recoveryRoot}? Hindi kailanman awtomatikong binubura ng Memry ang mga recovery folder.",
+    "keep": "Panatilihin ang folder",
+    "confirm": "Ilipat sa recovery folder",
+    "kept": "Pinanatili ang folder. Hindi ito nailipat sa trash.",
+    "moved": "Inilipat ang “{folder}” sa {path}",
+    "retained": "Pinanatili ang “{folder}” sa {path}, ngunit hindi natapos ang pagbura.",
+    "displaced": "May nakitang hindi inaasahang mga file sa {path}. Walang binura.",
+    "reveal": "Ipakita ang lokasyon"
   }
 }

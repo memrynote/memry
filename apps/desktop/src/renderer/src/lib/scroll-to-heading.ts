@@ -1,3 +1,5 @@
+import { scrollBehavior } from './scroll-behavior'
+
 /**
  * Scrolling a heading block into view inside ONE editor pane.
  *
@@ -9,6 +11,9 @@
  *
  * `scrollIntoView` is guarded: jsdom does not implement it, and a renderer test
  * that merely renders a note should not throw on that account.
+ *
+ * `smooth` asks for an animated scroll; `scrollBehavior()` still turns it into a
+ * jump under either reduced-motion source (the OS query or the app setting).
  */
 export function scrollToHeadingBlock(
   container: HTMLElement | null,
@@ -19,7 +24,7 @@ export function scrollToHeadingBlock(
   const element = root.querySelector(`[data-id="${headingId}"]`)
   if (!element) return false
   element.scrollIntoView?.({
-    behavior: options.smooth ? 'smooth' : 'auto',
+    behavior: options.smooth ? scrollBehavior() : 'auto',
     block: 'start'
   })
   return true
@@ -90,7 +95,7 @@ export function scrollToHeadingWhenReady(options: {
       const root: ParentNode = container ?? document
       const element = root.querySelector(`[data-id="${headingId}"]`)
       if (element) {
-        element.scrollIntoView?.({ behavior: smooth ? 'smooth' : 'auto', block: 'start' })
+        element.scrollIntoView?.({ behavior: smooth ? scrollBehavior() : 'auto', block: 'start' })
 
         const offset = element.getBoundingClientRect().top
         settledFrames =

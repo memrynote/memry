@@ -262,6 +262,29 @@ describe('captureServerError → PostHog', () => {
     expect(logged.vault_id).toBe('vault-1')
   })
 
+  it('preserves static telemetry and diagnostics route paths in server_error_seen', async () => {
+    const fetchSpy = stubFetch()
+
+    for (const path of ['/telemetry/batch', '/telemetry/logs', '/diagnostics/report']) {
+      await captureServerError(posthogEnv, {
+        error: new Error('bad payload'),
+        method: 'POST',
+        path,
+        source: 'ErrorHandler',
+        action: 'request_failed',
+        statusCode: 400,
+        errorCode: 'VALIDATION_ERROR',
+        handled: true
+      })
+    }
+
+    const eventPaths = fetchSpy.mock.calls
+      .filter(([url]) => String(url).endsWith('/batch/'))
+      .map(([, init]) => JSON.parse((init as RequestInit).body as string).batch[0].properties.path)
+
+    expect(eventPaths).toEqual(['/telemetry/batch', '/telemetry/logs', '/diagnostics/report'])
+  })
+
   it('never throws and still logs locally when TELEMETRY_HMAC_KEY is missing', async () => {
     stubFetch()
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})

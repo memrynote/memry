@@ -22,77 +22,39 @@ const nonNodeClientRoots = [
   { label: 'apps/extension', dir: path.resolve(repoRoot, 'apps/extension/src') },
   { label: 'apps/landing', dir: path.resolve(repoRoot, 'apps/landing/src') }
 ]
+
 const desktopRoot = path.resolve(repoRoot, 'apps/desktop')
-const mainRoot = path.resolve(desktopRoot, 'src/main')
-const rendererRoot = path.resolve(desktopRoot, 'src/renderer/src')
-const ipcRoot = path.resolve(mainRoot, 'ipc')
-const generatedIpcInvokeMapPath = path.resolve(ipcRoot, 'generated-ipc-invoke-map.ts')
-const databaseRoot = path.resolve(mainRoot, 'database')
-const queriesRoot = path.resolve(databaseRoot, 'queries')
-const notesQueriesRoot = path.resolve(queriesRoot, 'notes')
-const mainSyncRoot = path.resolve(mainRoot, 'sync')
-const blockedFeatureSyncImports = [
-  path.resolve(mainSyncRoot, 'offline-clock'),
-  path.resolve(mainSyncRoot, 'task-sync'),
-  path.resolve(mainSyncRoot, 'project-sync'),
-  path.resolve(mainSyncRoot, 'inbox-sync'),
-  path.resolve(mainSyncRoot, 'filter-sync'),
-  path.resolve(mainSyncRoot, 'canvas-sync'),
-  path.resolve(mainSyncRoot, 'note-sync'),
-  path.resolve(mainSyncRoot, 'journal-sync'),
-  path.resolve(mainSyncRoot, 'settings-sync'),
-  path.resolve(mainSyncRoot, 'tag-definition-sync')
-]
-const projectionsRoot = path.resolve(mainRoot, 'projections')
-const notesFeatureRoot = path.resolve(mainRoot, 'notes')
-const journalFeatureRoot = path.resolve(mainRoot, 'journal')
-const noteSyncPath = path.resolve(mainRoot, 'vault/note-sync')
-const notesStorePath = path.resolve(mainRoot, 'notes/store')
-const noteCrudPath = path.resolve(queriesRoot, 'notes/note-crud')
-const notePropertyQueriesPath = path.resolve(queriesRoot, 'notes/property-queries')
-const noteTagQueriesPath = path.resolve(queriesRoot, 'notes/tag-queries')
-const noteLinkQueriesPath = path.resolve(queriesRoot, 'notes/link-queries')
-const canonicalWriteFeatureRoots = [ipcRoot, notesFeatureRoot, journalFeatureRoot]
-const syncBoundaryExemptIpcFiles = new Set([
-  'apps/desktop/src/main/ipc/account-handlers.ts',
-  'apps/desktop/src/main/ipc/crypto-handlers.ts',
-  // Phase 2 split: these four files compose what sync-handlers.ts used to
-  // register. They legitimately drive the sync runtime from the IPC boundary
-  // (OAuth loopback, OTP flows, attachment chunking, sync engine control),
-  // so they inherit the exemption the old god-module held.
-  'apps/desktop/src/main/ipc/sync-core-handlers.ts',
-  'apps/desktop/src/main/ipc/auth-oauth-handlers.ts',
-  'apps/desktop/src/main/ipc/auth-device-handlers.ts',
-  'apps/desktop/src/main/ipc/sync-attachment-handlers.ts',
-  // Thin IPC wrapper that registers crdt:* handlers at app bootstrap. Handlers
-  // delegate to getCrdtProvider() lazily so they survive sign-out teardown
-  // (provider destroy + reset) without unregistering.
-  'apps/desktop/src/main/ipc/crdt-handlers.ts',
-  // Posts feedback straight to the sync server via postToServer; no sync
-  // runtime involvement beyond the shared HTTP client.
-  'apps/desktop/src/main/ipc/feedback-handlers.ts'
+const desktopSrcRoot = path.resolve(desktopRoot, 'src')
+const desktopGeneratedRoot = path.resolve(desktopSrcRoot, 'generated')
+const rendererRoots = [path.resolve(desktopSrcRoot, 'renderer/src')]
+
+// Renderer files explicitly permitted to import `@tauri-apps/api/*` directly
+// (streaming Channels, binary invokes, current webview window handle, bootstrap).
+// All other renderer code goes through `src/generated/bindings.ts`.
+const allowedTauriApiFiles = new Set([
+  'apps/desktop/src/renderer/src/agent-mcp/agent-requests.ts',
+  'apps/desktop/src/renderer/src/hooks/use-large-file-search.ts',
+  'apps/desktop/src/renderer/src/hooks/use-large-file-session.ts',
+  'apps/desktop/src/renderer/src/lib/ai/provider-fetch.ts',
+  'apps/desktop/src/renderer/src/lib/ipc-binary.ts',
+  'apps/desktop/src/renderer/src/main.tsx',
+  'apps/desktop/src/renderer/src/services/agent-service.ts',
+  'apps/desktop/src/renderer/src/services/sticky-service.ts',
+  'apps/desktop/src/renderer/src/sync/yjs-ipc-provider.ts'
 ])
-const dataOnlySchemaSpecifiers = new Map([
-  ['@memry/db-schema/schema/tag-definitions', 'data-db schema import'],
-  ['@memry/db-schema/schema/note-positions', 'data-db schema import']
-])
-const dataOnlyQueryTargets = [
-  path.resolve(queriesRoot, 'tasks'),
-  path.resolve(queriesRoot, 'projects'),
-  path.resolve(queriesRoot, 'note-positions')
-]
-const databaseModuleTargets = [
-  databaseRoot,
-  path.resolve(databaseRoot, 'index'),
-  path.resolve(databaseRoot, 'client')
-]
 
 function normalizeRepoPath(filePath) {
   return filePath.replace(/\\/g, '/')
 }
 
 async function walk(dir) {
-  const entries = await fs.readdir(dir, { recursive: true, withFileTypes: true })
+  let entries
+  try {
+    entries = await fs.readdir(dir, { recursive: true, withFileTypes: true })
+  } catch (error) {
+    if (error.code === 'ENOENT') return []
+    throw error
+  }
   return entries
     .filter((entry) => !entry.isDirectory())
     .map((entry) => path.join(entry.parentPath, entry.name))
@@ -106,16 +68,15 @@ function isSourceFile(filePath) {
   return /\.(ts|tsx|js|jsx|mjs|cjs)$/.test(filePath)
 }
 
-// Test-only code, by either convention this repo uses: a `.test.`/`.spec.` suffix
-// or any file under a `__tests__` / `__mocks__` directory. Both are excluded from
-// every boundary walk below, because the rules are about what SHIPS. A shared
-// test harness under `__tests__` is not shipped, and it may reach for a node
-// builtin such as `node:sqlite` on purpose.
+// Test-only code, by either convention this repo uses: a `.test.`/`.spec.`/`.test-helper.`
+// suffix or any file under a `__tests__` / `__mocks__` / `test-support` directory.
 function isTestFile(filePath) {
-  if (/\.(test|spec)\.(ts|tsx|js|jsx|mjs|cjs)$/.test(filePath)) return true
+  if (/\.(test|spec|test-helper)\.(ts|tsx|js|jsx|mjs|cjs)$/.test(filePath)) return true
   return filePath
     .split(path.sep)
-    .some((segment) => segment === '__tests__' || segment === '__mocks__')
+    .some(
+      (segment) => segment === '__tests__' || segment === '__mocks__' || segment === 'test-support'
+    )
 }
 
 function stripSourceExtension(filePath) {
@@ -131,178 +92,37 @@ function isInside(targetPath, rootPath) {
   )
 }
 
-function matchesTarget(targetPath, candidatePath) {
-  return stripSourceExtension(targetPath) === stripSourceExtension(candidatePath)
-}
-
-function resolveImport(fromFile, specifier) {
-  if (specifier.startsWith('.')) {
-    return path.resolve(path.dirname(fromFile), specifier)
-  }
-
-  if (specifier.startsWith('@main/')) {
-    return path.resolve(mainRoot, specifier.slice('@main/'.length))
-  }
-
-  return null
-}
+// `from` clauses, then side-effect `import 'x'` and dynamic `import('x')`, then
+// `require('x')`.
+const importPatterns = [
+  /\b(?:import|export)\b[\s\S]*?\bfrom\s+['"]([^'"]+)['"]/g,
+  /\bimport\s*\(?\s*['"]([^'"]+)['"]/g,
+  /\brequire\s*\(\s*['"]([^'"]+)['"]/g
+]
 
 function scanImports(source) {
-  return Array.from(
-    source.matchAll(/\b(?:import|export)\b[\s\S]*?\bfrom\s+['"]([^'"]+)['"]/g),
-    (match) => ({
-      statement: match[0],
-      specifier: match[1]
-    })
+  return importPatterns.flatMap((pattern) =>
+    Array.from(source.matchAll(pattern), (match) => ({ statement: match[0], specifier: match[1] }))
   )
+}
+
+// Build-time configs (vite, vitest, wxt) run under Node by definition and never
+// reach a client bundle, so a node builtin there is tooling,
+// not a reachability violation.
+function isToolingConfig(filePath) {
+  return /\.config\.[cm]?[jt]s$/.test(path.basename(filePath))
 }
 
 function getFilesForRoot(rootPath) {
   return walk(rootPath).then((files) =>
-    files.filter(isSourceFile).filter((filePath) => !isTestFile(filePath))
+    files
+      .filter(isSourceFile)
+      .filter((filePath) => !isTestFile(filePath) && !isToolingConfig(filePath))
   )
 }
 
 function formatViolation(filePath, specifier, reason) {
   return `${normalizeRepoPath(path.relative(repoRoot, filePath))} -> ${specifier} (${reason})`
-}
-
-function isBlockedDataSchemaImport(specifier) {
-  for (const [blockedSpecifier, reason] of dataOnlySchemaSpecifiers) {
-    if (specifier === blockedSpecifier || specifier.startsWith(`${blockedSpecifier}/`)) {
-      return reason
-    }
-  }
-
-  return null
-}
-
-function isDataOnlyQueryImport(specifier, resolvedPath) {
-  if (
-    specifier === '@main/database/queries/tasks' ||
-    specifier.startsWith('@main/database/queries/tasks/')
-  ) {
-    return 'data-db task query import'
-  }
-
-  if (
-    specifier === '@main/database/queries/projects' ||
-    specifier.startsWith('@main/database/queries/projects/')
-  ) {
-    return 'data-db project query import'
-  }
-
-  if (
-    specifier === '@main/database/queries/note-positions' ||
-    specifier.startsWith('@main/database/queries/note-positions/')
-  ) {
-    return 'data-db note-position query import'
-  }
-
-  if (!resolvedPath) {
-    return null
-  }
-
-  if (matchesTarget(resolvedPath, dataOnlyQueryTargets[0])) {
-    return 'data-db task query import'
-  }
-
-  if (matchesTarget(resolvedPath, dataOnlyQueryTargets[1])) {
-    return 'data-db project query import'
-  }
-
-  if (matchesTarget(resolvedPath, dataOnlyQueryTargets[2])) {
-    return 'data-db note-position query import'
-  }
-
-  return null
-}
-
-function isGetDatabaseImport(statement, specifier, resolvedPath) {
-  if (!/\bgetDatabase\b/.test(statement)) {
-    return false
-  }
-
-  if (specifier === '@main/database') {
-    return true
-  }
-
-  if (!resolvedPath) {
-    return false
-  }
-
-  return databaseModuleTargets.some((targetPath) => matchesTarget(resolvedPath, targetPath))
-}
-
-function matchesAnyImportedSymbol(statement, symbols) {
-  return symbols.some((symbol) => new RegExp(`\\b${symbol}\\b`).test(statement))
-}
-
-function getCanonicalIndexWriteImportReason(statement, resolvedPath) {
-  if (!resolvedPath) {
-    return null
-  }
-
-  if (matchesTarget(resolvedPath, noteSyncPath)) {
-    return 'canonical index write import'
-  }
-
-  if (
-    matchesTarget(resolvedPath, notesStorePath) &&
-    matchesAnyImportedSymbol(statement, [
-      'updateNoteCache',
-      'insertPropertyDefinition',
-      'updatePropertyDefinition',
-      'deletePropertyDefinition'
-    ])
-  ) {
-    return 'canonical index write import'
-  }
-
-  if (
-    matchesTarget(resolvedPath, noteCrudPath) &&
-    matchesAnyImportedSymbol(statement, ['insertNoteCache', 'updateNoteCache', 'deleteNoteCache'])
-  ) {
-    return 'canonical index write import'
-  }
-
-  if (
-    matchesTarget(resolvedPath, notePropertyQueriesPath) &&
-    matchesAnyImportedSymbol(statement, [
-      'setNoteProperties',
-      'deleteNoteProperties',
-      'insertPropertyDefinition',
-      'updatePropertyDefinition',
-      'deletePropertyDefinition',
-      'ensurePropertyDefinition'
-    ])
-  ) {
-    return 'canonical index write import'
-  }
-
-  if (
-    matchesTarget(resolvedPath, noteTagQueriesPath) &&
-    matchesAnyImportedSymbol(statement, ['setNoteTags'])
-  ) {
-    return 'canonical index write import'
-  }
-
-  if (
-    matchesTarget(resolvedPath, noteLinkQueriesPath) &&
-    matchesAnyImportedSymbol(statement, ['setNoteLinks', 'deleteLinksToNote'])
-  ) {
-    return 'canonical index write import'
-  }
-
-  return null
-}
-
-function isBlockedFeatureSyncImport(resolvedPath) {
-  if (!resolvedPath) {
-    return false
-  }
-
-  return blockedFeatureSyncImports.some((targetPath) => matchesTarget(resolvedPath, targetPath))
 }
 
 function isNodeBuiltinSpecifier(specifier) {
@@ -318,6 +138,14 @@ function isElectronSpecifier(specifier) {
   return specifier === 'electron' || specifier.startsWith('electron/')
 }
 
+function isBetterSqliteSpecifier(specifier) {
+  return specifier === 'better-sqlite3' || specifier.startsWith('better-sqlite3/')
+}
+
+function isTauriApiSpecifier(specifier) {
+  return specifier === '@tauri-apps/api' || specifier.startsWith('@tauri-apps/api/')
+}
+
 let workspacePackageDirsCache = null
 
 async function getWorkspacePackageDirs() {
@@ -326,7 +154,13 @@ async function getWorkspacePackageDirs() {
   }
 
   const dirs = new Map()
-  const entries = await fs.readdir(packagesRoot, { withFileTypes: true })
+  let entries
+  try {
+    entries = await fs.readdir(packagesRoot, { withFileTypes: true })
+  } catch (error) {
+    if (error.code === 'ENOENT') return dirs
+    throw error
+  }
   for (const entry of entries) {
     if (!entry.isDirectory()) {
       continue
@@ -400,13 +234,6 @@ function resolveWorkspaceImport(specifier, workspacePackages) {
   return resolveSourceFile(path.resolve(packageInfo.dir, 'src', match[2]))
 }
 
-// Build-time configs (vite, vitest, wxt) run under Node by definition and never
-// reach a client bundle, so a node builtin there is tooling,
-// not a reachability violation. Same reasoning that already skips `scripts`.
-function isToolingConfig(filePath) {
-  return /\.config\.[cm]?[jt]s$/.test(path.basename(filePath))
-}
-
 async function walkClientSources(dir) {
   const files = []
   const entries = await fs.readdir(dir, { withFileTypes: true })
@@ -427,11 +254,6 @@ async function walkClientSources(dir) {
   return files
 }
 
-// Test-only modules are skipped as walk SEEDS, so excluding them here would be a
-// hole rather than a skip: shipping code that imports one would escape the walk
-// entirely, and the node builtin it reaches would go unreported. Only shipping
-// files are ever walked, so anything resolving to a test file got there from
-// shipping code, which is itself the violation.
 function enqueueReachable(filePath, specifier, resolved, queue, blockingViolations) {
   if (!isTestFile(resolved)) {
     queue.push(resolved)
@@ -442,12 +264,6 @@ function enqueueReachable(filePath, specifier, resolved, queue, blockingViolatio
   )
 }
 
-// Non-Node reachability rule (first spec 001-mobile-app T003, Constitution I):
-// nothing reachable from a non-Node client — including transitively through
-// workspace packages — may import a node builtin or electron. Walks the real
-// import graph: the seed roots first, then every workspace package file they
-// reach. The seeds share one visited set, so a package reached from two
-// clients is walked once; the violation names the file, not the seed.
 async function checkNonNodeReachability(blockingViolations) {
   const roots = nonNodeClientRoots.filter((root) => fsSync.existsSync(root.dir))
   if (roots.length === 0) {
@@ -508,47 +324,18 @@ async function checkNonNodeReachability(blockingViolations) {
 }
 
 // --- iOS shell reachability (spec 002, Constitution I, data-model §D.4) ------
-//
-// The Swift shell owns no networking of its own: the Rust core drives every
-// request through the Transport foreign trait, and the ONE implementation of
-// that trait lives in apps/ios/Memry/Seams/. A URLSession anywhere else is a
-// second network path the core cannot see, cannot retry and cannot kill-switch.
 const iosAppRoot = path.resolve(repoRoot, 'apps/ios/Memry')
 const iosTransportSeamRoot = path.resolve(iosAppRoot, 'Seams')
-// The widget extension and the code it shares with the app (#4920) have no
-// network path at all: no folder there is a seam.
 const iosSwiftRoots = [
   iosAppRoot,
   path.resolve(repoRoot, 'apps/ios/MemryWidgets'),
   path.resolve(repoRoot, 'apps/ios/MemryWidgetsShared')
 ]
-// Matched as whole identifiers, longest first. A plain substring match is wrong
-// in one specific and recurring way: the ONE permitted implementation of the
-// Transport seam is a type whose own name begins with `URLSession`, so every
-// composition root that merely *names* it — which is exactly what a correctly
-// layered shell does — reported as a network path outside the seam. The rule is
-// about reaching the platform API, not about the letters in an identifier.
-// `URLSessionTransport` is a type from Seams/; `URLSession.shared` is the API.
 const iosNetworkSymbols = ['URLSessionWebSocketTask', 'URLSession']
-
-// `(?<![A-Za-z0-9_])SYMBOL(?![A-Za-z0-9_])` — a Swift identifier continuing
-// past the symbol is a different identifier. Longest candidate first so
-// `URLSessionWebSocketTask` is not shadowed by `URLSession`.
 const iosNetworkPatterns = [...iosNetworkSymbols]
   .toSorted((a, b) => b.length - a.length)
   .map((symbol) => ({ symbol, pattern: new RegExp(`(?<![A-Za-z0-9_])${symbol}(?![A-Za-z0-9_])`) }))
 
-// Both directions, asserted on every run. The matcher was loosened once, to
-// stop a composition root that merely NAMES the seam type from reporting as a
-// network path — and loosening a rule without proving it still catches the real
-// thing is how a gate quietly stops gating. These run here, rather than in a
-// test file, because nothing under scripts/ is wired into `pnpm test`: a test
-// nobody runs is worse than none.
-// A comment cannot make a network call, and prose about the seam is exactly
-// what a well-documented composition root contains. Strip the comment before
-// matching — but only when no string literal opens first, so a `//` inside a
-// URL string cannot truncate real code out of view. Erring toward scanning more
-// is the right direction for a rule about reaching the network.
 function codeOnly(line) {
   const marker = line.indexOf('//')
   if (marker === -1) return line
@@ -647,151 +434,66 @@ async function main() {
 
   await checkNonNodeReachability(blockingViolations)
 
-  const rendererFiles = await getFilesForRoot(rendererRoot)
-  for (const filePath of rendererFiles) {
-    const source = await fs.readFile(filePath, 'utf8')
-
-    for (const { specifier } of scanImports(source)) {
-      if (specifier.startsWith('@main/')) {
-        blockingViolations.add(
-          formatViolation(filePath, specifier, 'renderer import of @main/* is not allowed')
-        )
-        continue
-      }
-
-      const resolvedPath = resolveImport(filePath, specifier)
-      if (!resolvedPath) {
-        continue
-      }
-
-      if (isInside(resolvedPath, mainSyncRoot)) {
-        blockingViolations.add(
-          formatViolation(filePath, specifier, 'renderer import of main sync code is not allowed')
-        )
-        continue
-      }
-
-      if (isInside(resolvedPath, mainRoot)) {
-        blockingViolations.add(
-          formatViolation(filePath, specifier, 'renderer import of main code is not allowed')
-        )
-      }
-    }
-  }
-
-  const ipcFiles = (await getFilesForRoot(ipcRoot)).filter(
-    (filePath) => !matchesTarget(filePath, generatedIpcInvokeMapPath)
-  )
-  for (const filePath of ipcFiles) {
+  // Tauri desktop boundary rules over apps/desktop/src (non-test, non-config):
+  // 1. No electron, better-sqlite3, or Node builtins anywhere under apps/desktop/src.
+  // 2. No direct @tauri-apps/api imports outside src/generated/** + explicit allowlist.
+  const desktopFiles = await getFilesForRoot(desktopSrcRoot)
+  for (const filePath of desktopFiles) {
     const source = await fs.readFile(filePath, 'utf8')
     const relativeFilePath = normalizeRepoPath(path.relative(repoRoot, filePath))
-    const syncBoundaryExempt = syncBoundaryExemptIpcFiles.has(relativeFilePath)
+    const inGenerated = isInside(filePath, desktopGeneratedRoot)
 
-    for (const { statement, specifier } of scanImports(source)) {
-      const resolvedPath = resolveImport(filePath, specifier)
-      const isDirectQueryImport =
-        specifier === '@main/database/queries' ||
-        specifier.startsWith('@main/database/queries/') ||
-        (resolvedPath ? isInside(resolvedPath, queriesRoot) : false)
-
-      if (isDirectQueryImport) {
-        blockingViolations.add(formatViolation(filePath, specifier, 'direct IPC query import'))
+    for (const { specifier } of scanImports(source)) {
+      if (isElectronSpecifier(specifier)) {
+        blockingViolations.add(
+          formatViolation(filePath, specifier, 'electron import is not allowed in desktop src')
+        )
         continue
       }
 
-      if (!syncBoundaryExempt && resolvedPath && isInside(resolvedPath, mainSyncRoot)) {
+      if (isBetterSqliteSpecifier(specifier)) {
         blockingViolations.add(
-          formatViolation(filePath, specifier, 'feature IPC import of sync module')
+          formatViolation(
+            filePath,
+            specifier,
+            'better-sqlite3 import is not allowed in desktop src'
+          )
+        )
+        continue
+      }
+
+      if (isNodeBuiltinSpecifier(specifier)) {
+        blockingViolations.add(
+          formatViolation(filePath, specifier, 'node builtin import is not allowed in desktop src')
         )
         continue
       }
 
       if (
-        !syncBoundaryExempt &&
-        /\bpublishProjectionEvent\b/.test(statement) &&
-        resolvedPath &&
-        isInside(resolvedPath, projectionsRoot)
+        !inGenerated &&
+        isTauriApiSpecifier(specifier) &&
+        !allowedTauriApiFiles.has(relativeFilePath)
       ) {
         blockingViolations.add(
-          formatViolation(filePath, specifier, 'feature IPC import of projection publisher')
+          formatViolation(
+            filePath,
+            specifier,
+            'direct @tauri-apps/api import outside src/generated/** or allowlist'
+          )
         )
-        continue
-      }
-
-      if (resolvedPath && matchesTarget(resolvedPath, noteSyncPath)) {
-        blockingViolations.add(formatViolation(filePath, specifier, 'canonical write path import'))
       }
     }
   }
 
-  const canonicalWriteFeatureFiles = [
-    ...new Set(
-      (
-        await Promise.all(canonicalWriteFeatureRoots.map((rootPath) => getFilesForRoot(rootPath)))
-      ).flat()
-    )
-  ].filter((filePath) => !matchesTarget(filePath, generatedIpcInvokeMapPath))
-
-  const featureFiles = (await getFilesForRoot(mainRoot)).filter(
-    (filePath) =>
-      !matchesTarget(filePath, generatedIpcInvokeMapPath) && !isInside(filePath, mainSyncRoot)
-  )
-
-  for (const filePath of featureFiles) {
+  // Keep renderer free of stale @main/* imports.
+  const rendererFiles = (await Promise.all(rendererRoots.map(getFilesForRoot))).flat()
+  for (const filePath of rendererFiles) {
     const source = await fs.readFile(filePath, 'utf8')
-    const relativeFilePath = normalizeRepoPath(path.relative(repoRoot, filePath))
-    const syncBoundaryExempt = syncBoundaryExemptIpcFiles.has(relativeFilePath)
-
     for (const { specifier } of scanImports(source)) {
-      const resolvedPath = resolveImport(filePath, specifier)
-      if (!resolvedPath) {
-        continue
-      }
-
-      if (syncBoundaryExempt && isInside(filePath, ipcRoot)) {
-        continue
-      }
-
-      if (isBlockedFeatureSyncImport(resolvedPath)) {
+      if (specifier.startsWith('@main/')) {
         blockingViolations.add(
-          formatViolation(filePath, specifier, 'feature import of sync adapter internals')
+          formatViolation(filePath, specifier, 'renderer import of @main/* is not allowed')
         )
-      }
-    }
-  }
-
-  for (const filePath of canonicalWriteFeatureFiles) {
-    const source = await fs.readFile(filePath, 'utf8')
-
-    for (const { statement, specifier } of scanImports(source)) {
-      const resolvedPath = resolveImport(filePath, specifier)
-      const canonicalWriteReason = getCanonicalIndexWriteImportReason(statement, resolvedPath)
-      if (canonicalWriteReason) {
-        blockingViolations.add(formatViolation(filePath, specifier, canonicalWriteReason))
-      }
-    }
-  }
-
-  const noteQueryFiles = await getFilesForRoot(notesQueriesRoot)
-  for (const filePath of noteQueryFiles) {
-    const source = await fs.readFile(filePath, 'utf8')
-
-    for (const { statement, specifier } of scanImports(source)) {
-      const resolvedPath = resolveImport(filePath, specifier)
-      const blockedSchemaReason = isBlockedDataSchemaImport(specifier)
-      if (blockedSchemaReason) {
-        blockingViolations.add(formatViolation(filePath, specifier, blockedSchemaReason))
-        continue
-      }
-
-      const blockedQueryReason = isDataOnlyQueryImport(specifier, resolvedPath)
-      if (blockedQueryReason) {
-        blockingViolations.add(formatViolation(filePath, specifier, blockedQueryReason))
-        continue
-      }
-
-      if (isGetDatabaseImport(statement, specifier, resolvedPath)) {
-        blockingViolations.add(formatViolation(filePath, specifier, 'getDatabase import'))
       }
     }
   }
@@ -806,12 +508,9 @@ async function main() {
   }
 
   console.error('architecture boundary check failed:')
-  for (const violation of [...blockingViolations].toSorted((a, b) =>
-    a < b ? -1 : a > b ? 1 : 0
-  )) {
+  for (const violation of Array.from(blockingViolations).toSorted((a, b) => a.localeCompare(b))) {
     console.error(`- ${violation}`)
   }
-
   process.exit(1)
 }
 

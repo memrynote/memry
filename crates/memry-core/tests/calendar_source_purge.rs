@@ -6,31 +6,26 @@
 //! CalDAV.
 
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicU64, Ordering};
 
 use memry_core::api::calendar_records::CalendarZone;
 use memry_core::domain::calendar_items::SOURCE_TYPE;
 use memry_core::domain::calendar_items::ical::{IcalWindow, IcalZones};
-use memry_core::domain::calendar_items::providers::{caldav, google};
+use memry_core::domain::calendar_items::providers::{caldav, google, google_incremental};
 use memry_core::domain::calendar_items::selection::set_source_selection;
 use memry_core::domain::calendar_items::zone::FixedZone;
+use memry_core::storage::Db;
 use memry_core::storage::migrations::{self, DATA_MIGRATIONS};
 use memry_core::storage::repositories::{Change, sync_items};
-use memry_core::storage::{Db, open_data};
 use rusqlite::Connection;
 use serde_json::json;
+
+use crate::support::{ScratchDb, scratch_data_db};
 
 const NOW: i64 = 1_773_000_000_000;
 const WORK: &str = "google-calendar:work@group.calendar.google.com";
 const PRIMARY: &str = "google-calendar:me@example.com";
-static SCRATCH: AtomicU64 = AtomicU64::new(0);
-
-fn open() -> Db {
-    let unique = SCRATCH.fetch_add(1, Ordering::Relaxed);
-    let dir = std::env::temp_dir().join(format!("memry-cal-purge-{}-{unique}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).expect("scratch");
-    open_data(&dir.join("data.db")).expect("open data.db")
+fn open() -> ScratchDb {
+    scratch_data_db("cal-purge")
 }
 
 fn calendar(id: &str, title: &str, is_primary: bool) -> google::GoogleCalendar {
@@ -40,6 +35,7 @@ fn calendar(id: &str, title: &str, is_primary: bool) -> google::GoogleCalendar {
         timezone: Some("UTC".into()),
         color: None,
         is_primary,
+        access_role: None,
     }
 }
 
@@ -65,7 +61,7 @@ fn pull(db: &Db, source_id: &'static str, calendar_id: &'static str, cursor: &'s
         "start": {"dateTime": "2026-03-10T09:00:00Z"}, "end": {"dateTime": "2026-03-10T09:30:00Z"},
     })];
     db.call_blocking(move |conn| {
-        google::apply_pull(
+        google_incremental::apply_pull(
             conn,
             source_id,
             calendar_id,
@@ -120,6 +116,8 @@ fn select(db: &Db, source_id: &'static str, selected: bool, at: i64) {
 fn turning_a_calendar_off_and_on_pulls_it_in_full() {
     let db = open();
     connect(&db, NOW);
+    // The pull takes a shown calendar only.
+    select(&db, WORK, true, NOW + 1);
     pull(&db, WORK, "work@group.calendar.google.com", "sync-token:a");
     assert_eq!(live_events(&db), 1);
 
@@ -157,6 +155,8 @@ fn reconnecting_an_account_pulls_every_calendar_in_full() {
 fn connecting_pulls_the_primary_in_full_but_keeps_a_live_calendars_progress() {
     let db = open();
     connect(&db, NOW);
+    // The pull takes a shown calendar only.
+    select(&db, WORK, true, NOW + 1);
     pull(&db, PRIMARY, "me@example.com", "sync-token:p");
     pull(&db, WORK, "work@group.calendar.google.com", "sync-token:w");
 
@@ -169,6 +169,8 @@ fn connecting_pulls_the_primary_in_full_but_keeps_a_live_calendars_progress() {
 fn discovery_pulls_in_full_a_calendar_an_older_build_archived_with_its_cursor() {
     let db = open();
     connect(&db, NOW);
+    // The pull takes a shown calendar only.
+    select(&db, WORK, true, NOW + 1);
     pull(&db, WORK, "work@group.calendar.google.com", "sync-token:w");
     // What a build before the fix left behind: archived, events gone, cursor kept.
     db.call_blocking(|conn| {

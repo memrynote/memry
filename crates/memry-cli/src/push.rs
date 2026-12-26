@@ -57,7 +57,7 @@ pub async fn push(cli: &Cli, vault: Option<&str>) -> Result<(), CliError> {
     let db = cli.open_vault(&vault)?;
 
     let policy = PolicyTier::new(http.identity().app_version());
-    let gate = policy::poll(&http, &policy, now_ms()).await;
+    let gate = policy::poll(&http, &policy, Some(&vault), now_ms).await;
 
     let pending = db.call_blocking(|conn| outbox::pending(conn, now_ms()))?;
     let mut outcome = Outcome {
@@ -187,9 +187,9 @@ pub fn format_push(outcome: &Outcome) -> String {
 
 /// The wave's coordinator. A `SYNC_DELETE_WINS` is checked by pulling the id,
 /// and the signer directory verifies its signed delete or attested marker
-/// (§5.8, #5406). Without the directory the coordinator gets no pull, so a
-/// delete-wins item is deferred with its upsert queued and every other item
-/// pushes. A §11.9 refusal (`403`, `426`, `402`) is returned instead, so the
+/// (§5.8, #5406). Without the directory the coordinator gets no pull and
+/// defers what it cannot check, so a delete-wins item stays queued with its
+/// upsert and every other item pushes. A §11.9 refusal (`403`, `426`, `402`) is returned instead, so the
 /// policy learns it as from a mid-wave refusal.
 async fn coordinator(
     http: Arc<HttpClient>,
@@ -226,7 +226,7 @@ async fn coordinator(
                 .with_clock_device(device_id);
             coordinator.with_pull(Arc::new(pull))
         }
-        None => coordinator,
+        None => coordinator.deferring_unchecked_delete_wins(),
     })
 }
 
@@ -521,6 +521,7 @@ mod tests {
             accepted: 7,
             rejected: 1,
             retired: 1,
+            held: 0,
             crdt_updates: 3,
             batch_ceiling: 50,
             halvings: 1,
@@ -535,9 +536,9 @@ mod tests {
             "rejected 1",
             "retired 1",
             "crdt-updates 3",
-            // §5.6: a halved ceiling is a property of the run and stays down,
-            // so a transcript that omitted it would hide why the next wave
-            // sends fifty.
+            // §5.6: a halved ceiling outlives its wave until clean pushes
+            // raise it, so a transcript that omitted it would hide why the
+            // next wave sends fifty.
             "batch-ceiling 50",
             "halvings 1",
             "deleted-locally 2",

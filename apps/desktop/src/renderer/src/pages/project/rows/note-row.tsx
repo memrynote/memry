@@ -2,7 +2,7 @@ import { useT } from '@memry/i18n/renderer'
 import { FileText, X } from '@/lib/icons'
 import { NoteIconDisplay } from '@/lib/render-note-icon'
 import { IconPickerButton } from '@/components/icon-picker-button'
-import type { ProjectLinkedNote } from '@memry/rpc/tasks'
+import type { ProjectLinkedNote } from '@memry/contracts/tasks-api'
 import { HubRow, HUB_ROW_TITLE } from './hub-row'
 import { useRelativeTime } from '../use-relative-time'
 
@@ -24,6 +24,7 @@ export const NoteRow = ({
 }: NoteRowProps): React.JSX.Element => {
   const { t, i18n } = useT('tasks')
   const relative = useRelativeTime(note.modifiedAt, i18n.language)
+  const noteIconColor = note.iconColor ?? null
 
   return (
     <HubRow
@@ -33,7 +34,7 @@ export const NoteRow = ({
           onIconChange={(icon) => onIconChange(note.id, icon)}
           allowColor={Boolean(onColorChange)}
           currentIcon={note.emoji}
-          iconColor={note.iconColor}
+          iconColor={noteIconColor}
           onColorChange={onColorChange ? (color) => onColorChange(note.id, color) : undefined}
           ariaLabel={t('projectHub.rows.setNoteIcon', { title: note.title })}
         >
@@ -41,7 +42,7 @@ export const NoteRow = ({
             <NoteIconDisplay
               value={note.emoji}
               badge
-              iconColor={note.iconColor}
+              iconColor={noteIconColor}
               badgeClassName="size-[18px] rounded-[5px] text-[11px]"
             />
           ) : (

@@ -41,9 +41,22 @@ export const DeviceRegisterRequestSchema = z.object({
   vaultId: z.string().min(1).max(128).optional()
 })
 
+/**
+ * Whether an account has a confirmed or in-use E2EE recovery key.
+ * A legacy free account with an unconfirmed key and zero synced cloud data
+ * reports `'unconfigured'` so paid activation can safely replace it once.
+ */
+export const EncryptionKeyStateSchema = z.enum(['unconfigured', 'configured'])
+
 export const FirstDeviceSetupRequestSchema = z.object({
   kdfSalt: z.string().min(1),
-  keyVerifier: z.string().min(1)
+  keyVerifier: z.string().min(1),
+  /**
+   * Set to `true` when the client explicitly confirmed a recovery key on paid
+   * activation. Stamps `key_confirmed_at` and may atomically replace a legacy
+   * unconfirmed key only when zero synced cloud rows exist.
+   */
+  confirmed: z.boolean().optional()
 })
 
 export const RefreshTokenRequestSchema = z.object({
@@ -101,7 +114,11 @@ export const VerifyOtpResponseSchema = z.object({
   isNewUser: z.boolean().optional(),
   needsSetup: z.boolean().optional(),
   /** The account still lists this device's signing key. Absent from older servers. */
-  knownDevice: z.boolean().optional()
+  knownDevice: z.boolean().optional(),
+  /** Whether the account currently has an active paid sync entitlement. Absent from older servers. */
+  isPaid: z.boolean().optional(),
+  /** Resolved E2EE recovery key state. Absent from older servers. */
+  encryptionKeyState: EncryptionKeyStateSchema.optional()
 })
 
 export const DeviceRegisterResponseSchema = z.object({
@@ -134,12 +151,18 @@ export const OAuthCallbackResponseSchema = z.object({
   needsSetup: z.boolean().optional(),
   /** The account still lists this device's signing key. Absent from older servers. */
   knownDevice: z.boolean().optional(),
+  /** Whether the account currently has an active paid sync entitlement. Absent from older servers. */
+  isPaid: z.boolean().optional(),
+  /** Resolved E2EE recovery key state. Absent from older servers. */
+  encryptionKeyState: EncryptionKeyStateSchema.optional(),
   setupToken: z.string().optional()
 })
 
 export const RecoveryDataResponseSchema = z.object({
   kdfSalt: z.string(),
-  keyVerifier: z.string()
+  keyVerifier: z.string(),
+  /** Resolved E2EE recovery key state on `GET /auth/key-verifier`. Absent on older servers and unauthenticated recovery routes. */
+  encryptionKeyState: EncryptionKeyStateSchema.optional()
 })
 
 export const RefreshTokenResponseSchema = z.object({
@@ -165,6 +188,7 @@ export type EmailChangeRequest = z.infer<typeof EmailChangeRequestSchema>
 export type EmailChangeVerify = z.infer<typeof EmailChangeVerifySchema>
 export type DeleteAccountRequest = z.infer<typeof DeleteAccountRequestSchema>
 
+export type EncryptionKeyState = z.infer<typeof EncryptionKeyStateSchema>
 export type RequestOtpRequest = z.infer<typeof RequestOtpRequestSchema>
 export type VerifyOtpRequest = z.infer<typeof VerifyOtpRequestSchema>
 export type ResendOtpRequest = z.infer<typeof ResendOtpRequestSchema>

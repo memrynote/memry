@@ -1,5 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { FALLBACK_LOCALE } from '@memry/i18n/shared'
+
+import { setActiveLocale } from '@/lib/active-locale'
+
 import {
   formatSnoozeDuration,
   formatSnoozeReturn,
@@ -22,6 +26,7 @@ describe('snooze-presets', () => {
 
   afterEach(() => {
     vi.useRealTimers()
+    setActiveLocale(FALLBACK_LOCALE)
   })
 
   it('computes standard and quick snooze dates from the local clock', () => {
@@ -82,5 +87,11 @@ describe('snooze-presets', () => {
     expect(formatSnoozeReturn(new Date(2026, 4, 6, 12, 30))).toBe('2h left')
     expect(formatSnoozeReturn(new Date(2026, 4, 8, 10, 30))).toBe('2d left')
     expect(formatSnoozeReturn(new Date(2026, 4, 20, 10, 30))).toBe('2w left')
+  })
+
+  it('formats preset weekday and short date in the app language, not the OS locale', () => {
+    setActiveLocale('tr')
+    expect(formatSnoozeTime(new Date(2026, 4, 9, 8, 0), '24h')).toMatch(/^Cumartesi at /)
+    expect(formatSnoozeTime(new Date(2026, 5, 20, 8, 0), '24h')).toMatch(/^20 Haz, /)
   })
 })

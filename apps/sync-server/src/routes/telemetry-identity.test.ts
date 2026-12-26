@@ -171,8 +171,13 @@ describe('POST /telemetry/batch — account identity', () => {
     // #then every distinct_id is the HMAC of the account id...
     expect(response.status).toBe(202)
     const expectedHash = await hashTelemetryId(HMAC_KEY, ACCOUNT_ID)
+    const expectedInstallHash = await hashTelemetryId(HMAC_KEY, INSTALL_ID)
     const events = captureEvents(fetchSpy)
     for (const event of events) expect(event.distinct_id).toBe(expectedHash)
+    // #and product events still carry the distinct opaque install_hash so
+    // installation-level counts do not collapse across multi-device accounts.
+    const product = events.filter((e) => e.event !== '$identify')
+    for (const event of product) expect(event.properties.install_hash).toBe(expectedInstallHash)
 
     // #and the raw account id appears nowhere in the payload. This is the
     // regression guard for the one-way door — a $identify merge onto a raw
@@ -458,5 +463,112 @@ describe('POST /diagnostics/report — account identity', () => {
     expect(response.status).toBe(202)
     expect(await reportDistinctId(fetchSpy)).toBe(await hashTelemetryId(HMAC_KEY, INSTALL_ID))
     expect(sentBytes(fetchSpy)).not.toContain(spoofed)
+  })
+})
+
+describe('POST /telemetry/logs — account identity', () => {
+  const logsBody = () => ({
+    schemaVersion: 1,
+    installId: INSTALL_ID,
+    sessionId: SESSION_ID,
+    appVersion: '2026.7.1',
+    buildChannel: 'production',
+    platform: 'darwin',
+    arch: 'arm64',
+    lines: [
+      {
+        ts: '2026-07-22T10:00:00.000Z',
+        level: 'info',
+        scope: 'Editor',
+        message: 'tab focused',
+        origin: 'renderer'
+      },
+      {
+        ts: '2026-07-22T10:00:01.000Z',
+        level: 'error',
+        scope: 'Sync',
+        message: 'push failed',
+        origin: 'main'
+      }
+    ]
+  })
+
+  const postLogs = (env: ReturnType<typeof createEnv>, bearer?: string) =>
+    app.request(
+      new Request('http://localhost/telemetry/logs', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(bearer ? { Authorization: `Bearer ${bearer}` } : {})
+        },
+        body: JSON.stringify(logsBody())
+      }),
+      {},
+      env
+    )
+
+  const logsDistinctIds = async (fetchSpy: ReturnType<typeof vi.fn>): Promise<string[]> => {
+    await vi.waitFor(() =>
+      expect(fetchSpy.mock.calls.some(([url]) => String(url).endsWith('/v1/logs'))).toBe(true)
+    )
+    const call = fetchSpy.mock.calls.find(([url]) => String(url).endsWith('/v1/logs'))
+    const records = JSON.parse((call?.[1] as RequestInit | undefined)?.body as string)
+      .resourceLogs[0].scopeLogs[0].logRecords as Array<{
+      attributes: Array<{ key: string; value: { stringValue: string } }>
+    }>
+    return records.map(
+      (record) => record.attributes.find((a) => a.key === 'posthogDistinctId')!.value.stringValue
+    )
+  }
+
+  it('resolves a verified bearer to the hashed account id and never leaks the raw id', async () => {
+    const fetchSpy = vi.fn().mockResolvedValue(new Response('{}', { status: 200 }))
+    vi.stubGlobal('fetch', fetchSpy)
+    const { db } = createDb()
+
+    const response = await postLogs(createEnv(db), await signAccessToken())
+
+    expect(response.status).toBe(202)
+    const expectedHash = await hashTelemetryId(HMAC_KEY, ACCOUNT_ID)
+    const expectedInstallHash = await hashTelemetryId(HMAC_KEY, INSTALL_ID)
+    expect(await logsDistinctIds(fetchSpy)).toEqual([expectedHash, expectedHash])
+    const call = fetchSpy.mock.calls.find(([url]) => String(url).endsWith('/v1/logs'))
+    const logRecords = JSON.parse((call?.[1] as RequestInit | undefined)?.body as string)
+      .resourceLogs[0].scopeLogs[0].logRecords as Array<{ body: { stringValue: string } }>
+    for (const rec of logRecords) {
+      const line = JSON.parse(rec.body.stringValue) as { install_hash: string; session_id: string }
+      expect(line.install_hash).toBe(expectedInstallHash)
+      expect(line.session_id).toBe(SESSION_ID)
+    }
+    expectNoRawAccountId(fetchSpy)
+  })
+
+  it('falls back to the install hash when no bearer is sent', async () => {
+    const fetchSpy = vi.fn().mockResolvedValue(new Response('{}', { status: 200 }))
+    vi.stubGlobal('fetch', fetchSpy)
+    const { db } = createDb()
+
+    const response = await postLogs(createEnv(db))
+
+    expect(response.status).toBe(202)
+    const installHash = await hashTelemetryId(HMAC_KEY, INSTALL_ID)
+    expect(await logsDistinctIds(fetchSpy)).toEqual([installHash, installHash])
+  })
+
+  it('falls back to the install hash when the bearer is invalid or expired', async () => {
+    const fetchSpy = vi.fn().mockResolvedValue(new Response('{}', { status: 200 }))
+    vi.stubGlobal('fetch', fetchSpy)
+    const { db } = createDb()
+    const env = createEnv(db)
+    const installHash = await hashTelemetryId(HMAC_KEY, INSTALL_ID)
+
+    const badRes = await postLogs(env, 'not-a-jwt')
+    expect(badRes.status).toBe(202)
+    expect(await logsDistinctIds(fetchSpy)).toEqual([installHash, installHash])
+
+    fetchSpy.mockClear()
+    const expiredRes = await postLogs(env, await signAccessToken({ expiresIn: '-1h' }))
+    expect(expiredRes.status).toBe(202)
+    expect(await logsDistinctIds(fetchSpy)).toEqual([installHash, installHash])
   })
 })

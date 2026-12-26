@@ -196,8 +196,7 @@
     "fileNotFound": "Fail tidak ditemui: {target}",
     "openLinkedItemFailed": "Gagal membuka item terpaut",
     "errorPrefix": "Ralat:",
-    "deleteFailed": "Gagal memadam entri jurnal",
-    "bookmarkFailed": "Gagal mengemas kini penanda halaman"
+    "deleteFailed": "Gagal memadam entri jurnal"
   },
   "export": {
     "noteTitle": "Jurnal - {day} {month} {year}"

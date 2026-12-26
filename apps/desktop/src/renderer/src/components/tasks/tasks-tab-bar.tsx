@@ -208,7 +208,7 @@ export const TasksTabBar = ({
                       e.stopPropagation()
                       onProjectEdit(project)
                     }}
-                    className="flex items-center justify-center rounded-sm p-0.5 opacity-0 transition-opacity hover:bg-accent group-hover:opacity-100"
+                    className="flex items-center justify-center rounded-sm p-0.5 opacity-0 transition-opacity hover:bg-accent group-hover:opacity-100 focus-visible:opacity-100"
                     aria-label={t('page.projectScope.editProject', { name: project.name })}
                   >
                     <Settings className="size-3 text-text-tertiary" />

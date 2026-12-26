@@ -1,0 +1,52 @@
+[package]
+name = "memrynote-cli"
+version = "0.0.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+description = "The memrynote command line: a port of apps/cli on the desktop services"
+
+[lib]
+name = "memrynote_cli"
+
+# The command line on its own, for the crate's tests and `scripts/cli-bench.mjs`. Releases ship no
+# copy of it: the terminal command runs the app binary with `--cli` (#7590).
+[[bin]]
+name = "memrynote-cli"
+path = "src/main.rs"
+
+[dependencies]
+memry-core = { path = "../memry-core", default-features = false, features = ["markdown", "vec"] }
+memry-desktop = { path = "../memry-desktop" }
+regex = "1"
+# The app installs its TLS provider at boot; `notes attach --url` installs it here.
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+serde = { workspace = true }
+serde_json = { workspace = true }
+# `CancellationToken` for the Roam mapper (`memry_desktop::import::roam::map_pages`).
+tokio-util = "0.7.19"
+# `notes attach --url` runs the app's async image fetch to its end, and `agent backends|local-models|test-local`
+# run the app's async probes on a runtime of their own.
+tokio = { workspace = true }
+
+[target.'cfg(unix)'.dependencies]
+# `O_NOFOLLOW` and `access(W_OK)` for the terminal command shim.
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_System_Console"] }
+
+[build-dependencies]
+serde_json = { workspace = true }
+static_vcruntime = "3.0.0"
+
+[dev-dependencies]
+rusqlite = { workspace = true }
+tempfile = "3"
+# `tests/agent.rs` writes agent conversations the way the app does, under a vault key.
+zeroize = { workspace = true }
+base64 = { workspace = true }
+# `tests/golden.rs` holds a file a step writes to the SHA-256 the TypeScript run recorded.
+hex = { workspace = true }
+sha2 = { workspace = true }

@@ -29,23 +29,52 @@
 //! individually if the batch is rejected, and the server acks CRDT rows
 //! against the sequence it assigned to each specific update.
 
-use std::collections::HashMap;
-
-use rusqlite::{Connection, OptionalExtension as _, params};
+use rusqlite::{Connection, params};
 
 use crate::api::errors::StorageError;
-use crate::domain::settings::SETTINGS_ITEM_TYPE;
+use crate::protocol::crdt_envelope::{MAX_REQUEST_PAYLOAD_CHARS, max_payload_chars};
 use crate::storage::nested_tx;
 
-/// The three `op` spellings data-model §A.2 defines.
+mod claim;
+mod collapse;
+mod probe;
+mod settle;
+pub use claim::{CrdtCaps, claim, crdt_docs, crdt_docs_without_delete};
+pub use collapse::{Collapsed, collapse_records};
+pub use probe::{RecordStats, queued_for, record_stats};
+#[cfg(test)]
+use settle::truncate;
+pub use settle::{ack, defer, retire, retire_in};
+pub(crate) use settle::{
+    drop_body_updates, drop_body_updates_if_purged, drop_body_updates_if_purged_in,
+    drop_orphaned_body_updates, drop_upserts, is_document_purged, release_parked,
+};
+
+/// The three `op` spellings data-model §A.2 defines, and `create`.
 pub const OP_UPSERT: &str = "upsert";
 pub const OP_DELETE: &str = "delete";
 pub const OP_CRDT_UPDATE: &str = "crdt-update";
+/// A record a user created, pushed as `create` (#4025): over a purged tombstone the server
+/// re-creates only a `create` (chapter 05 §5.12.3). A build before #4025 has no such op and
+/// retires the row unsent (`unknown outbox op`), so on a downgrade a queued create is not pushed
+/// until its record is edited again.
+pub const OP_CREATE: &str = "create";
 
 /// §A.2 calls `last_error` truncated without naming a length. This is the
 /// core's ceiling: long enough to carry a server reason, short enough that a
 /// pathological error body cannot grow the one table whose loss loses work.
 pub const MAX_LAST_ERROR_CHARS: usize = 500;
+
+/// `next_attempt_at` of a batch parked until its document changes: never due,
+/// released on the next local edit (throttled by [`DEFERRED_BACKOFF_MAX_MS`]),
+/// when a remote body update or snapshot lands, or when `local_only` is cleared.
+pub const PARKED_UNTIL_EDIT: i64 = i64::MAX;
+
+/// The longest a transiently deferred CRDT batch waits before its next try,
+/// and the throttle window before a parked batch retries after a local edit.
+/// Desktop's note-body outbox caps its backoff the same way
+/// (`apps/desktop/src/main/sync/note-body-outbox.ts:30`).
+pub const DEFERRED_BACKOFF_MAX_MS: i64 = 60_000;
 
 /// §7.3: at most 100 updates ride one `POST /sync/crdt/updates`.
 pub const MAX_CRDT_UPDATES_PER_BATCH: usize = 100;
@@ -61,6 +90,7 @@ fn failed(error: rusqlite::Error) -> StorageError {
 /// widening this enum is how the two sets of rules get confused.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RecordOp {
+    Create,
     Upsert,
     Delete,
 }
@@ -68,6 +98,7 @@ pub enum RecordOp {
 impl RecordOp {
     pub fn as_str(self) -> &'static str {
         match self {
+            RecordOp::Create => OP_CREATE,
             RecordOp::Upsert => OP_UPSERT,
             RecordOp::Delete => OP_DELETE,
         }
@@ -96,6 +127,14 @@ pub enum Change {
 }
 
 impl Change {
+    pub fn create(item_type: &str, item_id: &str) -> Self {
+        Change::Record {
+            item_type: item_type.to_owned(),
+            item_id: item_id.to_owned(),
+            op: RecordOp::Create,
+        }
+    }
+
     pub fn upsert(item_type: &str, item_id: &str) -> Self {
         Change::Record {
             item_type: item_type.to_owned(),
@@ -172,12 +211,13 @@ impl OutboxRow {
 #[derive(Debug)]
 pub struct Durable<T> {
     value: T,
-    outbox_id: i64,
+    outbox_id: Option<i64>,
 }
 
 impl<T> Durable<T> {
-    /// The `outbox.id` the change was queued under.
-    pub fn outbox_id(&self) -> i64 {
+    /// The `outbox.id` the change was queued under; `None` for a change of a
+    /// local-only note, which is never queued.
+    pub fn outbox_id(&self) -> Option<i64> {
         self.outbox_id
     }
 
@@ -189,7 +229,9 @@ impl<T> Durable<T> {
 }
 
 /// Writes the source row and the outbox row in **one** transaction and
-/// acknowledges only after it commits (FR-030, §C.4).
+/// acknowledges only after it commits (FR-030, §C.4). A change [`enqueue`]
+/// withholds (a local-only note's) still commits its source row and carries no
+/// outbox id.
 ///
 /// `source` runs **first** and receives the open transaction; the outbox
 /// insert follows it. The order is load-bearing in one direction only — a
@@ -212,12 +254,43 @@ where
 }
 
 /// Inserts one outbox row **inside a transaction the caller already holds**.
+/// Returns `None` when the change belongs to a local-only note and nothing was
+/// queued.
 ///
 /// Refusing autocommit is the structural guarantee: an outbox row written on
 /// its own is a change acknowledged before its source row is durable, which
 /// is the edge FR-030 exists to close. Use [`commit`] when there is no
 /// transaction yet.
-pub fn enqueue(tx: &Connection, change: &Change, now_ms: i64) -> Result<i64, StorageError> {
+///
+/// **This is the one place a local-only note is kept off the server**, for its
+/// record rows and its body updates alike (both are `item_type` `note`, and a
+/// body's `doc_id` is the note id). Every writer reaches the outbox through
+/// here, so a writer cannot forget the rule, and the note's own `sync_items`
+/// row is still written: local state is complete, only the push is withheld.
+/// The flag is [`crate::domain::note_files`]'s; clearing it queues the whole
+/// note ([`crate::domain::notes::local_only`]).
+pub fn enqueue(tx: &Connection, change: &Change, now_ms: i64) -> Result<Option<i64>, StorageError> {
+    insert(tx, change, now_ms, true)
+}
+
+/// [`enqueue`] of a merged row's upsert (§6.5.2 P3,
+/// [`super::hardening::requeue`]). A merge is not a local edit, so it queues
+/// no calendar provider push.
+pub(crate) fn enqueue_merged(
+    tx: &Connection,
+    item_type: &str,
+    item_id: &str,
+    now_ms: i64,
+) -> Result<Option<i64>, StorageError> {
+    insert(tx, &Change::upsert(item_type, item_id), now_ms, false)
+}
+
+fn insert(
+    tx: &Connection,
+    change: &Change,
+    now_ms: i64,
+    local_edit: bool,
+) -> Result<Option<i64>, StorageError> {
     if tx.is_autocommit() {
         return Err(StorageError::Failed {
             what: "an outbox row must be written in the same transaction as its source row \
@@ -226,17 +299,41 @@ pub fn enqueue(tx: &Connection, change: &Change, now_ms: i64) -> Result<i64, Sto
         });
     }
 
+    if change.item_type() == crate::domain::notes::ITEM_TYPE
+        && crate::domain::note_files::is_local_only(tx, change.item_id())?
+    {
+        return Ok(None);
+    }
+
     // A record enqueue supersedes: the payload is the whole item, so an older
     // row says nothing new, and a row sitting in backoff is invisible to a
     // per-id collapse and later re-pushes a stale payload. Scoped to
     // `op != 'crdt-update'` — collapsing CRDT rows drops updates a peer has
-    // not seen.
+    // not seen. An upsert over a queued `create` stays a create, which the server re-creates over
+    // a purged tombstone (§5.12.3) and an update does not.
+    let mut op = change.op();
     if let Change::Record {
-        item_type, item_id, ..
+        item_type,
+        item_id,
+        op: record_op,
     } = change
     {
-        if change.op() == RecordOp::Delete.as_str() {
+        let created: bool = tx
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM outbox
+                  WHERE item_type = ?1 AND item_id = ?2 AND op = ?3)",
+                params![item_type, item_id, OP_CREATE],
+                |row| row.get(0),
+            )
+            .map_err(failed)?;
+        if created && *record_op == RecordOp::Upsert {
+            op = OP_CREATE;
+        }
+        if *record_op == RecordOp::Delete {
             super::delete_wins::forget(tx, item_type, item_id)?;
+            if settle::is_document_type(item_type) {
+                settle::drop_parked_body_updates(tx, item_type, item_id)?;
+            }
         }
         tx.execute(
             "DELETE FROM outbox
@@ -253,37 +350,39 @@ pub fn enqueue(tx: &Connection, change: &Change, now_ms: i64) -> Result<i64, Sto
         Change::CrdtUpdate { update, .. } => Some(update),
     };
 
-    super::calendar_push::queue(tx, change, now_ms)?;
+    if local_edit {
+        super::calendar_push::queue(tx, change, now_ms)?;
+    }
+
+    // An edit releases a parked batch with a backoff cap so rapid edits on an
+    // oversized note do not trigger a full-document snapshot replay per pause.
+    if let Change::CrdtUpdate { doc_id, .. } = change {
+        release_parked(
+            tx,
+            doc_id,
+            Some(now_ms.saturating_add(DEFERRED_BACKOFF_MAX_MS)),
+        )?;
+    }
 
     tx.execute(
         "INSERT INTO outbox (item_type, item_id, op, payload, enqueued_at)
          VALUES (?1, ?2, ?3, ?4, ?5)",
-        params![
-            change.item_type(),
-            change.item_id(),
-            change.op(),
-            payload,
-            now_ms
-        ],
+        params![change.item_type(), change.item_id(), op, payload, now_ms],
     )
     .map_err(failed)?;
-    Ok(tx.last_insert_rowid())
+    crate::storage::outbox_writes::noted();
+    Ok(Some(tx.last_insert_rowid()))
 }
 
 /// How many rows are claimable now. Never removes one.
 ///
 /// Rows parked in backoff are excluded: `next_attempt_at` NULL means
 /// claimable now (§A.2), and a pass that entered `Pushing` for a row it
-/// cannot yet send would report a push that never happened.
+/// cannot yet send would report a push that never happened. So are the rows
+/// [`claim`] holds back (a document's rows behind a deferred one, a parent's
+/// held delete), for the same reason.
 pub fn pending(conn: &Connection, now_ms: i64) -> Result<usize, StorageError> {
-    conn.query_row(
-        "SELECT count(*) FROM outbox
-          WHERE next_attempt_at IS NULL OR next_attempt_at <= ?1",
-        params![now_ms],
-        |row| row.get::<_, i64>(0),
-    )
-    .map_err(failed)
-    .map(|count| count as usize)
+    claim::claimable_count(conn, now_ms)
 }
 
 /// Every row, claimable or not. The queue depth a UI would show.
@@ -293,28 +392,6 @@ pub fn depth(conn: &Connection) -> Result<usize, StorageError> {
     })
     .map_err(failed)
     .map(|count| count as usize)
-}
-
-/// One record row to send, plus the older rows it stands for.
-///
-/// The push response is per item id, so two rows sharing an id cannot be told
-/// apart in a mixed accept-and-reject response (§A.2). The newest row is sent
-/// and the rest ride its verdict.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Collapsed {
-    pub row: OutboxRow,
-    /// Older rows for the same `(item_type, item_id)`. Acked with `row`,
-    /// never sent.
-    pub superseded: Vec<i64>,
-}
-
-impl Collapsed {
-    /// Every outbox id this push item accounts for.
-    pub fn ids(&self) -> Vec<i64> {
-        let mut ids = vec![self.row.id];
-        ids.extend_from_slice(&self.superseded);
-        ids
-    }
 }
 
 /// The next wave of work, already ordered and grouped.
@@ -353,57 +430,48 @@ impl Batch {
     }
 }
 
-/// Reads the claimable rows in send order: **CRDT rows first, grouped by
-/// document, then record rows** (§A.2).
-///
-/// The order is what stops a body edit landing after its own note's delete.
-/// It is expressed in SQL rather than sorted afterwards so that `limit`
-/// truncates the tail of the wave and never its head.
-pub fn claim(conn: &Connection, now_ms: i64, limit: usize) -> Result<Vec<OutboxRow>, StorageError> {
-    let mut statement = conn
-        .prepare(
-            "SELECT id, item_type, item_id, op, payload, enqueued_at,
-                    attempt_count, last_error, next_attempt_at
-               FROM outbox
-              WHERE next_attempt_at IS NULL OR next_attempt_at <= ?1
-              ORDER BY (op <> ?2),
-                       CASE WHEN op = ?2 THEN item_id ELSE '' END,
-                       id
-              LIMIT ?3",
-        )
-        .map_err(failed)?;
-    let rows = statement
-        .query_map(params![now_ms, OP_CRDT_UPDATE, limit as i64], |row| {
-            Ok(OutboxRow {
-                id: row.get(0)?,
-                item_type: row.get(1)?,
-                item_id: row.get(2)?,
-                op: row.get(3)?,
-                payload: row.get(4)?,
-                enqueued_at: row.get(5)?,
-                attempt_count: row.get(6)?,
-                last_error: row.get(7)?,
-                next_attempt_at: row.get(8)?,
-            })
-        })
-        .map_err(failed)?
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(failed)?;
-    Ok(rows)
-}
-
 /// The next batch to send, or `None` when nothing is claimable.
 ///
 /// One batch is either one document's CRDT updates or a run of record rows,
 /// never both: they go to different routes, and §A.2's ordering puts every
-/// CRDT row ahead of every record row within a pass.
+/// CRDT row ahead of every record row within a pass. `skip_docs` and
+/// `skip_rows` are [`claim`]'s.
 pub fn next_batch(
     conn: &Connection,
     now_ms: i64,
     limit: usize,
+    skip_docs: &[String],
+    skip_rows: &[i64],
+) -> Result<Option<Batch>, StorageError> {
+    next_batch_capped(
+        conn,
+        now_ms,
+        limit,
+        CrdtCaps::default(),
+        skip_docs,
+        skip_rows,
+    )
+}
+
+/// [`next_batch`], with a CRDT batch of at most `caps`; a record batch is
+/// still at most `limit` rows.
+pub fn next_batch_capped(
+    conn: &Connection,
+    now_ms: i64,
+    limit: usize,
+    caps: CrdtCaps,
+    skip_docs: &[String],
+    skip_rows: &[i64],
 ) -> Result<Option<Batch>, StorageError> {
     let limit = limit.max(1);
-    let rows = claim(conn, now_ms, limit)?;
+    // The default claims within the wave's ceiling, a halved one included; a
+    // flush claims its own row cap.
+    let wanted = if caps == CrdtCaps::default() {
+        limit
+    } else {
+        limit.max(caps.rows)
+    };
+    let rows = claim(conn, now_ms, wanted, skip_docs, skip_rows)?;
     let Some(head) = rows.first() else {
         return Ok(None);
     };
@@ -411,10 +479,25 @@ pub fn next_batch(
     if head.is_crdt() {
         let item_type = head.item_type.clone();
         let doc_id = head.item_id.clone();
+        // A request carries at most `MAX_REQUEST_PAYLOAD_CHARS` of base64, or
+        // the server answers 413 before any route runs. The cost is an upper
+        // bound taken without compressing. The first row always rides, so a
+        // batch is never empty.
         let rows: Vec<OutboxRow> = rows
             .into_iter()
             .take_while(|row| row.is_crdt() && row.item_id == doc_id)
-            .take(MAX_CRDT_UPDATES_PER_BATCH)
+            .take(caps.rows)
+            .scan((0usize, 0usize), |(chars, bytes), row| {
+                let raw = row.payload.as_deref().map_or(0, <[u8]>::len);
+                let cost = row.payload.as_deref().map_or(0, |_| max_payload_chars(raw));
+                let past_raw = caps.raw_bytes.is_some_and(|cap| *bytes + raw > cap);
+                if *chars > 0 && (*chars + cost > MAX_REQUEST_PAYLOAD_CHARS || past_raw) {
+                    return None;
+                }
+                *chars += cost;
+                *bytes += raw;
+                Some(row)
+            })
             .collect();
         return Ok(Some(Batch::Crdt {
             item_type,
@@ -424,138 +507,8 @@ pub fn next_batch(
     }
 
     Ok(Some(Batch::Records {
-        items: collapse_records(rows),
+        items: collapse_records(rows.into_iter().take(limit).collect()),
     }))
-}
-
-/// Collapses record rows to one per `(item_type, item_id)`, keeping the
-/// newest — the highest `id`, which is the insertion order (§A.2).
-///
-/// CRDT rows are returned untouched and uncollapsed; collapsing them would
-/// drop updates a peer has not seen.
-pub fn collapse_records(rows: Vec<OutboxRow>) -> Vec<Collapsed> {
-    let mut order: Vec<(String, String)> = Vec::new();
-    let mut grouped: HashMap<(String, String), Vec<OutboxRow>> = HashMap::new();
-    for row in rows {
-        if row.is_crdt() {
-            continue;
-        }
-        let key = (row.item_type.clone(), row.item_id.clone());
-        if !grouped.contains_key(&key) {
-            order.push(key.clone());
-        }
-        grouped.entry(key).or_default().push(row);
-    }
-
-    order
-        .into_iter()
-        .filter_map(|key| {
-            let mut rows = grouped.remove(&key)?;
-            rows.sort_by_key(|row| row.id);
-            let newest = rows.pop()?;
-            Ok::<_, ()>(Collapsed {
-                row: newest,
-                superseded: rows.into_iter().map(|row| row.id).collect(),
-            })
-            .ok()
-        })
-        .collect()
-}
-
-/// Ack is delete, per id, and **only for ids the server accepted** (§A.2).
-pub fn ack(conn: &Connection, ids: &[i64]) -> Result<usize, StorageError> {
-    let mut removed = 0;
-    for id in ids {
-        let acked: Option<(String, String, String)> = conn
-            .query_row(
-                "DELETE FROM outbox WHERE id = ?1 RETURNING item_type, item_id, op",
-                params![id],
-                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
-            )
-            .optional()
-            .map_err(failed)?;
-        if let Some((item_type, item_id, op)) = acked {
-            removed += 1;
-            super::journal_day_merge::note_acked(conn, &item_type, &item_id, &op)?;
-        }
-    }
-    Ok(removed)
-}
-
-/// Drops a purged document's queued body updates (chapter 07 §7.15.1, #5379).
-pub(crate) fn drop_body_updates(tx: &Connection, kind: &str, id: &str) -> Result<(), StorageError> {
-    let sql = "DELETE FROM outbox WHERE item_type = ?1 AND item_id = ?2 AND op = ?3";
-    tx.execute(sql, params![kind, id, OP_CRDT_UPDATE])
-        .map_err(failed)?;
-    Ok(())
-}
-
-/// Drops the queued record edits of an item a pulled delete just removed
-/// (chapter 05 §5.8). The delete wins: pushed, the edit is an `update` the
-/// server stores over its tombstone, which undeletes the item. A note or
-/// journal's unsent text is already kept as an inbox copy (#3029).
-pub(crate) fn drop_upserts(tx: &Connection, kind: &str, id: &str) -> Result<(), StorageError> {
-    // A settings edit is never retired by a delete (#5433, `sync::apply`).
-    let sql = "DELETE FROM outbox WHERE item_type = ?1 AND item_id = ?2
-               AND op = ?3 AND item_type <> ?4";
-    tx.execute(sql, params![kind, id, OP_UPSERT, SETTINGS_ITEM_TYPE])
-        .map_err(failed)?;
-    Ok(())
-}
-
-/// Records a rejection against rows that stay queued: one attempt, the
-/// truncated reason, and the earliest time to try again.
-///
-/// **Never called on the parked path.** A `403 PLATFORM_WRITES_DISABLED` or a
-/// `426 CLIENT_UPGRADE_REQUIRED` stops the pass without touching
-/// `attempt_count`, so no backoff accrues against a condition the user cannot
-/// fix (§11.9, §A.2) and a parked queue drains at full speed the moment the
-/// policy clears.
-pub fn defer(
-    conn: &Connection,
-    ids: &[i64],
-    reason: &str,
-    next_attempt_at: Option<i64>,
-) -> Result<(), StorageError> {
-    let reason = truncate(reason);
-    for id in ids {
-        conn.execute(
-            "UPDATE outbox
-                SET attempt_count = attempt_count + 1,
-                    last_error = ?2,
-                    next_attempt_at = ?3
-              WHERE id = ?1",
-            params![id, reason, next_attempt_at],
-        )
-        .map_err(failed)?;
-    }
-    Ok(())
-}
-
-/// Retires rows that will never succeed: an unparseable payload, and a row
-/// rejected as too large (§A.2). Acked locally, with the reason recorded on
-/// the row first so a crash inside the window leaves the reason behind rather
-/// than a silent disappearance.
-pub fn retire(conn: &Connection, ids: &[i64], reason: &str) -> Result<(), StorageError> {
-    let transaction = nested_tx::begin(conn).map_err(failed)?;
-    let truncated = truncate(reason);
-    for id in ids {
-        transaction
-            .execute(
-                "UPDATE outbox SET last_error = ?2 WHERE id = ?1",
-                params![id, truncated],
-            )
-            .map_err(failed)?;
-        transaction
-            .execute("DELETE FROM outbox WHERE id = ?1", params![id])
-            .map_err(failed)?;
-    }
-    transaction.commit().map_err(failed)?;
-    Ok(())
-}
-
-fn truncate(reason: &str) -> String {
-    reason.chars().take(MAX_LAST_ERROR_CHARS).collect()
 }
 
 #[cfg(test)]

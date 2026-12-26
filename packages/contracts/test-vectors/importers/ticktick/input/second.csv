@@ -1,0 +1,3 @@
+"Folder Name","List Name","Title","Kind","Tags","Content","Is Check list","Start Date","Due Date","Reminder","Repeat","Priority","Status","Created Time","Completed Time","Order","Timezone","Is All Day","Is Floating","Column Name","Column Order","View Mode","taskId","parentId","projectKind"
+"","Inbox","Second file","TEXT","","","N","","","","","0","0","","","0","UTC","false","false","","","list","1","","TASK"
+"","Errands","Groceries","TEXT","","","N","","2026-06-16","-PT1H","","3","0","","","0","UTC","true","false","","","list","2","","TASK"

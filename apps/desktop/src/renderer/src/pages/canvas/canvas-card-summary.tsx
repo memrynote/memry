@@ -11,6 +11,7 @@
 import React from 'react'
 import { CheckCircle, Circle, CalendarClock } from '@/lib/icons'
 import { cn } from '@/lib/utils'
+import { getActiveLocale } from '@/lib/active-locale'
 import { NoteIconDisplay } from '@/lib/render-note-icon'
 import { renderTaskDescriptionMarkdown } from '@/components/tasks/task-description-preview'
 import { useT } from '@memry/i18n/renderer'
@@ -22,7 +23,7 @@ function formatDueDate(dueDate: string | null): string | null {
   if (!dueDate) return null
   const parsed = new Date(`${dueDate}T00:00:00`)
   if (Number.isNaN(parsed.getTime())) return dueDate
-  return parsed.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+  return parsed.toLocaleDateString(getActiveLocale(), { month: 'short', day: 'numeric' })
 }
 
 interface CanvasCardSummaryProps {

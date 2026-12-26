@@ -149,7 +149,7 @@ extension TasksStore {
     func kanbanLoadDueBuckets() async -> [String: String] {
         var view = state
         view.sort = TaskSortSpec(field: "dueDate", direction: "asc")
-        let query = TaskListRules.query(view, now: clock(), zone: zone(), weekStartsOn: weekStartsOn)
+        let query = TaskListRules.query(view, now: clock(), zone: timeZone(), weekStartsOn: weekStartsOn)
         guard let answer = await read({ try $0.view(query: query) }) else { return [:] }
         var buckets: [String: String] = [:]
         for group in answer.groups {

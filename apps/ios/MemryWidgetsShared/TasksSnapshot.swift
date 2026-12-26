@@ -54,6 +54,9 @@ struct TasksSnapshot: WidgetSnapshotFile, Equatable {
     static let rowLimit = 12
     /// Days the file covers, starting with the day it was written.
     static let dayCount = 7
+    static let projectLimit = 32
+    static let filterLimit = 12
+    static let byteLimit: Int? = 8 * 1024 * 1024
 
     /// A section header the page draws over an open row.
     struct Header: Codable, Equatable, Sendable {
@@ -93,6 +96,19 @@ struct TasksSnapshot: WidgetSnapshotFile, Equatable {
         /// Keyed by `TaskListKey` raw value (`today`, `tomorrow`, `next7`) and
         /// `filter:<id>`.
         var lists: [String: List]
+        /// The UTC interval that Today's Done rows were counted in.
+        /// Older files have UTC-based counts and no interval.
+        var completionDay: CompletionDay?
+    }
+
+    struct CompletionDay: Codable, Equatable, Sendable {
+        let start: Date
+        let end: Date
+
+        init(_ interval: DateInterval) {
+            start = interval.start
+            end = interval.end
+        }
     }
 
     /// One task a list refers to.
@@ -144,6 +160,20 @@ struct TasksSnapshot: WidgetSnapshotFile, Equatable {
     var projects: [Project]?
     /// #4924. Saved filters in the app's order; absent like `projects`.
     var filters: [Filter]?
+    /// Absent in older files, whose catalogs were complete.
+    var projectsArePartial: Bool?
+    var filtersArePartial: Bool?
+    /// Installed selections confirmed to be archived in this vault. When
+    /// present, even empty, other absent choices may belong to another vault.
+    var missingInstalledLists: [String]?
+
+    func mayBeOmitted(_ selection: TaskListSelection) -> Bool {
+        switch selection {
+        case .tab: return false
+        case .project: return missingInstalledLists.map { !$0.contains(selection.id) } ?? (projectsArePartial == true)
+        case .filter: return missingInstalledLists.map { !$0.contains(selection.id) } ?? (filtersArePartial == true)
+        }
+    }
 
     /// The list `key` on the local day `date`, or nil when the file does not
     /// cover that day.
@@ -162,7 +192,9 @@ struct TasksSnapshot: WidgetSnapshotFile, Equatable {
         }
     }
 
-    func covers(_ date: String) -> Bool {
-        days.contains { $0.date == date }
+    func covers(_ date: String, matchingCompletionDay interval: DateInterval?) -> Bool {
+        guard let day = days.first(where: { $0.date == date }) else { return false }
+        if let interval, let saved = day.completionDay { return CompletionDay(interval) == saved }
+        return true
     }
 }

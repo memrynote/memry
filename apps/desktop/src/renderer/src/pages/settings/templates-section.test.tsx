@@ -24,6 +24,7 @@ vi.mock('@memry/i18n/renderer', () => ({
   useT: () => ({
     t: (key: string, values?: Record<string, unknown>) => {
       if (key === 'templates.copySuffix') return `${String(values?.name)} Copy`
+      if (key === 'properties.v2.actionsAria') return `Actions for ${String(values?.name)}`
       return key
     }
   })
@@ -78,34 +79,6 @@ vi.mock('@/components/settings/settings-primitives', () => ({
   SETTINGS_CARD: 'settings-card'
 }))
 
-vi.mock('@/components/ui/dropdown-menu', () => ({
-  DropdownMenu: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
-  DropdownMenuTrigger: ({ children }: { children: React.ReactNode }) => <>{children}</>,
-  // Faithful to production: the real DropdownMenuContent carries the stopPropagation
-  // that keeps menu-item clicks (which bubble through the React tree even when portaled)
-  // from reaching the row's onSelect. The mock applies the same onClick so the test
-  // exercises the real guard rather than a fabricated one in DropdownMenuItem.
-  DropdownMenuContent: ({
-    children,
-    onClick
-  }: {
-    children: React.ReactNode
-    onClick?: (e: React.MouseEvent) => void
-    // oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- test mock of a menu surface; only click delegation matters
-  }) => <div onClick={onClick}>{children}</div>,
-  DropdownMenuItem: ({
-    children,
-    onClick
-  }: {
-    children: React.ReactNode
-    onClick?: () => void
-  }) => (
-    <button type="button" onClick={onClick}>
-      {children}
-    </button>
-  )
-}))
-
 vi.mock('@/components/ui/alert-dialog', () => ({
   AlertDialog: ({ open, children }: { open: boolean; children: React.ReactNode }) =>
     open ? <div role="alertdialog">{children}</div> : null,
@@ -129,6 +102,10 @@ vi.mock('@/components/ui/alert-dialog', () => ({
     </button>
   )
 }))
+
+async function openRowMenu(user: ReturnType<typeof userEvent.setup>, name = 'Meeting Notes') {
+  await user.click(screen.getByRole('button', { name: `Actions for ${name}` }))
+}
 
 describe('TemplatesSettings', () => {
   beforeEach(() => {
@@ -201,7 +178,8 @@ describe('TemplatesSettings', () => {
       })
     )
 
-    await user.click(screen.getByRole('button', { name: /templates.actions.edit/ }))
+    await openRowMenu(user)
+    await user.click(await screen.findByRole('menuitem', { name: /templates.actions.edit/ }))
     expect(openTab).toHaveBeenCalledWith(
       expect.objectContaining({
         type: 'template-editor',
@@ -216,7 +194,8 @@ describe('TemplatesSettings', () => {
     const user = userEvent.setup()
     render(<TemplatesSettings />)
 
-    await user.click(screen.getByRole('button', { name: /templates.actions.duplicate/ }))
+    await openRowMenu(user)
+    await user.click(await screen.findByRole('menuitem', { name: /templates.actions.duplicate/ }))
     expect(screen.getByRole('alertdialog')).toBeInTheDocument()
     expect(screen.getByDisplayValue('Meeting Notes Copy')).toBeInTheDocument()
     await user.click(screen.getAllByRole('button', { name: 'templates.actions.duplicate' }).at(-1)!)
@@ -231,7 +210,8 @@ describe('TemplatesSettings', () => {
     const user = userEvent.setup()
     const { rerender } = render(<TemplatesSettings />)
 
-    await user.click(screen.getByRole('button', { name: /templates.actions.delete/ }))
+    await openRowMenu(user)
+    await user.click(await screen.findByRole('menuitem', { name: /templates.actions.delete/ }))
     await user.click(screen.getByRole('button', { name: 'button.delete' }))
     await waitFor(() => expect(deleteTemplate).toHaveBeenCalledWith('custom'))
     expect(toastSuccess).toHaveBeenCalledWith('templates.toasts.deleted')
@@ -240,11 +220,13 @@ describe('TemplatesSettings', () => {
     duplicateTemplate.mockResolvedValue(null)
     rerender(<TemplatesSettings />)
 
-    await user.click(screen.getByRole('button', { name: /templates.actions.delete/ }))
+    await openRowMenu(user)
+    await user.click(await screen.findByRole('menuitem', { name: /templates.actions.delete/ }))
     await user.click(screen.getByRole('button', { name: 'button.delete' }))
     await waitFor(() => expect(toastError).toHaveBeenCalledWith('templates.toasts.deleteFailed'))
 
-    await user.click(screen.getByRole('button', { name: /templates.actions.duplicate/ }))
+    await openRowMenu(user)
+    await user.click(await screen.findByRole('menuitem', { name: /templates.actions.duplicate/ }))
     await user.clear(screen.getByDisplayValue('Meeting Notes Copy'))
     await user.click(screen.getAllByRole('button', { name: 'templates.actions.duplicate' }).at(-1)!)
     expect(duplicateTemplate).not.toHaveBeenCalled()
@@ -252,6 +234,22 @@ describe('TemplatesSettings', () => {
     await user.type(screen.getByRole('textbox'), 'Copy')
     await user.click(screen.getAllByRole('button', { name: 'templates.actions.duplicate' }).at(-1)!)
     await waitFor(() => expect(toastError).toHaveBeenCalledWith('templates.toasts.duplicateFailed'))
+  })
+
+  it('names the custom-row actions trigger, which opens Edit, Duplicate and Delete', async () => {
+    const user = userEvent.setup()
+    render(<TemplatesSettings />)
+
+    expect(screen.queryByRole('button', { name: 'Actions for Daily Journal' })).toBeNull()
+    await openRowMenu(user)
+
+    const menu = await screen.findByRole('menu')
+    expect(
+      within(menu)
+        .getAllByRole('menuitem')
+        .map((item) => item.textContent)
+    ).toEqual(['templates.actions.edit', 'templates.actions.duplicate', 'templates.actions.delete'])
+    expect(openTab).not.toHaveBeenCalled()
   })
 
   it('closes settings modal when creating a template', async () => {
@@ -267,7 +265,8 @@ describe('TemplatesSettings', () => {
   it('closes settings modal when editing a template', async () => {
     const user = userEvent.setup()
     render(<TemplatesSettings />)
-    await user.click(screen.getByRole('button', { name: /templates.actions.edit/ }))
+    await openRowMenu(user)
+    await user.click(await screen.findByRole('menuitem', { name: /templates.actions.edit/ }))
     expect(closeSettings).toHaveBeenCalledTimes(1)
     expect(openTab).toHaveBeenCalledWith(
       expect.objectContaining({ type: 'template-editor', path: '/templates/custom' })
@@ -303,8 +302,9 @@ describe('TemplatesSettings — row click', () => {
     const user = userEvent.setup()
     render(<TemplatesSettings />)
     // DropdownMenuContent's stopPropagation keeps the menu-item click from reaching
-    // the row's onSelect (matches production); Duplicate must not open a tab.
-    await user.click(screen.getByRole('button', { name: /templates.actions.duplicate/ }))
+    // the row's onSelect; Duplicate must not open a tab.
+    await openRowMenu(user)
+    await user.click(await screen.findByRole('menuitem', { name: /templates.actions.duplicate/ }))
     expect(openTab).not.toHaveBeenCalled()
   })
 })

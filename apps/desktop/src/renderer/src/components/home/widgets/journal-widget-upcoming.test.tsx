@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { HeatmapEntry, JournalEntry } from '../../../../../preload/index.d'
+import type { HeatmapEntry, JournalEntry } from '@memry/contracts/journal-api'
 import { useJournalChangeEvents } from '@/hooks/use-journal-change-events'
 import { APP_QUERY_DEFAULT_OPTIONS } from '@/lib/query-client-options'
 import { JournalWidget } from './journal-widget'
@@ -23,7 +23,8 @@ vi.mock('@/services/journal-service', () => ({
   },
   onJournalEntryUpdated: () => () => {},
   onJournalEntryDeleted: () => () => {},
-  onJournalExternalChange: () => () => {}
+  onJournalExternalChange: () => () => {},
+  onJournalEventsDropped: () => () => {}
 }))
 
 vi.mock('@/hooks/use-general-settings', () => ({

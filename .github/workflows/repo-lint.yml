@@ -1,0 +1,90 @@
+# Repo lint: the root `pnpm lint` (oxlint over the repo, held by scripts/lint-baseline.json) for the
+# pull requests that do not start Desktop CI's `Static checks`, the only other job that runs it.
+# to merge with a lint error and fail `Lint` for every other PR (#7711, fixed by #7722 for apps/raycast
+# only). Not a required check, so the `paths` filter on pull requests is safe. Pushes need no run:
+# Desktop CI lints the merged tree. scripts/repo-lint-ci.test.mjs fails when a file oxlint lints is
+# left without a lint job.
+name: Repo lint
+
+on:
+  pull_request:
+    paths:
+      - 'apps/sync-server/**'
+      - 'apps/marketing-emails/**'
+      - 'apps/docs/**'
+      - 'apps/landing/**'
+      - 'tests/**'
+      - 'marketing/**'
+      - 'config/**'
+      # Root-level files oxlint lints.
+      - 'doctor.config.ts'
+      - 'lint-staged.config.mjs'
+      # Root lint inputs.
+      - 'oxlint.config.mts'
+      - 'scripts/lint-baseline.json'
+      - 'tools/oxlint/**'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - '.github/workflows/repo-lint.yml'
+      - 'scripts/repo-lint-ci.test.mjs'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: repo-lint-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    name: Repo lint (oxlint)
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    steps:
+      # The lean checkout of Desktop CI's Static checks: marketing/ keeps only the text types lint covers.
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 1
+          filter: blob:none
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/marketing/**
+            /marketing/**/*.js
+            /marketing/**/*.jsx
+            /marketing/**/*.mjs
+            /marketing/**/*.cjs
+            /marketing/**/*.ts
+            /marketing/**/*.tsx
+            /marketing/**/*.mts
+            /marketing/**/*.cts
+            /marketing/**/*.json
+            /marketing/**/*.jsonc
+            /marketing/**/*.md
+            /marketing/**/*.mdx
+            /marketing/**/*.yml
+            /marketing/**/*.yaml
+            /marketing/**/*.css
+            /marketing/**/*.html
+
+      - name: Setup pnpm
+        uses: ./.github/actions/setup-pnpm
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile --ignore-scripts
+
+      # The step Desktop CI's Lint runs: apps/extension/tsconfig.json extends a file `wxt prepare`
+      # generates, and type-aware lint rejects a project it cannot load. `--ignore-scripts` skipped it.
+      - name: Lint
+        run: |
+          pnpm --filter @memry/extension exec wxt prepare
+          pnpm lint
+
+      - name: Test the lint coverage
+        run: node --test scripts/repo-lint-ci.test.mjs

@@ -3,6 +3,7 @@ import { toast } from 'sonner'
 
 import type { IosBetaSource } from '@memry/contracts/ios-beta-api'
 import { useT } from '@memry/i18n/renderer'
+import { commands } from '../../../../generated/bindings'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -57,7 +58,7 @@ function IosBetaJoinForm({ source, onJoined, children }: IosBetaJoinFormProps) {
 
     setSubmitting(true)
     try {
-      const result = await window.api.iosBeta.join({ email: trimmed, source })
+      const result = await commands.iosBetaJoin({ email: trimmed, source })
       if (result.success) {
         markIosBetaJoined(trimmed)
         onJoined(trimmed)

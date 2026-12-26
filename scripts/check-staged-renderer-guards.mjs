@@ -2,7 +2,11 @@
 
 import { execFileSync } from 'node:child_process'
 
+import { isMain } from './release/is-main.mjs'
+
 const rendererSourcePattern = /^apps\/desktop\/src\/renderer\/src\/.*\.[cm]?[jt]sx?$/
+// Step 09 (#3526) owns forwarding renderer logs to Rust; until then the logger wraps console.
+const ignoredPathPattern = /^apps\/desktop\/src\/renderer\/src\/lib\/logger\.ts$/
 const ignoredTestPattern = /(?:\.test|\.spec)\.[cm]?[jt]sx?$/
 const rawConsolePattern = /\bconsole\.(?:debug|error|info|log|trace|warn)\s*\(/g
 const physicalTailwindPattern =
@@ -15,7 +19,11 @@ const COMMENT = 1
 const STRING = 2
 
 function shouldScanPath(filePath) {
-  return rendererSourcePattern.test(filePath) && !ignoredTestPattern.test(filePath)
+  return (
+    rendererSourcePattern.test(filePath) &&
+    !ignoredTestPattern.test(filePath) &&
+    !ignoredPathPattern.test(filePath)
+  )
 }
 
 function lineNumberAt(text, index) {
@@ -276,7 +284,8 @@ function runCli() {
       continue
     }
 
-    findings.push(...scanRendererText(filePath, readStagedFile(filePath)))
+    const text = readStagedFile(filePath)
+    findings.push(...scanRendererText(filePath, text))
   }
 
   if (findings.length === 0) {
@@ -291,6 +300,6 @@ function runCli() {
   process.exit(1)
 }
 
-if (process.argv[1]?.endsWith('/check-staged-renderer-guards.mjs')) {
+if (isMain(import.meta)) {
   runCli()
 }

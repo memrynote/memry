@@ -12,6 +12,10 @@ vi.mock('@/services/tasks-service', () => ({
   tasksService: { listForItem: mocks.listForItem }
 }))
 
+vi.mock('@/services/settings-service', () => ({
+  settingsService: { getTaskSettings: mocks.getTaskSettings }
+}))
+
 const projects: ProjectChoice[] = [
   { id: 'work', archivedAt: null },
   { id: 'inbox', isInbox: true, archivedAt: null },
@@ -102,8 +106,6 @@ describe('resolveNoteTaskProjectId', () => {
 function stubTaskSettings(): void {
   mocks.listForItem.mockReset()
   mocks.getTaskSettings.mockReset()
-  const settingsMock = window.api.settings as unknown as Record<string, unknown>
-  settingsMock.getTaskSettings = mocks.getTaskSettings
 }
 
 describe('loadNoteTaskProjectContext', () => {

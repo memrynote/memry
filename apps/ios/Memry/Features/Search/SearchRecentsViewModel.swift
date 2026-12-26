@@ -21,7 +21,7 @@ struct CoreSearchRecents: SearchRecentsStoring {
     private let executor: CoreExecutor
 
     init(vault: Vault, executor: CoreExecutor) {
-        recents = vault.searchRecents()
+        recents = vault.searchRecents(cap: 10)
         self.executor = executor
     }
 

@@ -187,19 +187,21 @@
     "moreRemindersDue": "{count, plural, one {Takda na rin ang # iba pang paalala} other {Takda na rin ang # iba pang paalala}}",
     "moreRemindersDueHint": "Tingnan ang panel ng mga paalala para sa mga detalye",
     "reminderView": "View",
-    "reminderDismiss": "Dismiss",
-    "reminderSnooze5m": "Snooze 5m",
     "reminderSnooze15m": "Snooze 15m",
-    "reminderSnoozeFailed": "Could not snooze reminder",
-    "reminderFallbackTitle": "Reminder",
-    "reminderTypeNote": "Note reminder",
-    "reminderTypeJournal": "Journal reminder",
-    "reminderTypeHighlight": "Highlight reminder",
-    "reminderTypeTask": "Task reminder",
-    "reminderTypeFallback": "Reminder due",
-    "calendarTitle": "Calendar",
     "searchIndexRepaired": "Naayos ang index ng paghahanap",
-    "searchIndexRepairedHint": "Nasira ang bahagi ng index ng paghahanap, kaya binuo ito ulit ng Memry. Hindi ginalaw ang mga tala mo."
+    "searchIndexRepairedHint": "Nasira ang bahagi ng index ng paghahanap, kaya binuo ito ulit ng Memry. Hindi ginalaw ang mga tala mo.",
+    "folderMoveUndone": "Binawi ang naantalang paglipat ng folder",
+    "folderMoveUndoneHint": "Bumalik ang mga tala sa folder na pinanggalingan nila.",
+    "folderMoveShown": "Nakikita na muli ang mga tala mula sa naantalang paglipat ng folder",
+    "folderMoveConflictCopies": "Nagtatapos sa “{suffix}” ang mga talang nagamit na ang pangalan habang naantala ito.",
+    "folderMoveIncomplete": "Nasa mga folder na nagtatapos sa “{suffix}” ang ilang tala.",
+    "folderMoveNothingDeleted": "Walang nabura.",
+    "drop": {
+      "tooLarge": "Mas malaki sa 2 GB ang isang file na idinrop.",
+      "tooMany": "Masyadong maraming file ang naghihintay na ma-import. Mag-drop ng mas kaunting file at subukang muli.",
+      "notAFile": "Hindi maaaring mag-drop ng folder dito. I-drop na lang ang mga file sa loob nito.",
+      "unreadable": "Hindi mabasa ang mga idinrop na file. Subukang i-drop muli ang mga ito."
+    }
   },
   "dateRelative": {
     "today": "Ngayong araw",
@@ -209,7 +211,11 @@
     "daysOverdue": "{count, plural, one {Lampas nang # araw} other {Lampas nang # araw}}",
     "daysLate": "{count, plural, one {Huli nang # araw} other {Huli nang # araw}}",
     "inDays": "{count, plural, one {sa loob ng # araw} other {sa loob ng # araw}}",
-    "inWeeks": "{count, plural, one {sa loob ng # linggo} other {sa loob ng # linggo}}"
+    "inWeeks": "{count, plural, one {sa loob ng # linggo} other {sa loob ng # linggo}}",
+    "now": "ngayon",
+    "minutesShort": "{count}m",
+    "hoursShort": "{count}h",
+    "daysShort": "{count}d"
   },
   "recurrence": {
     "everyNDays": "{count, plural, one {Araw-araw} other {Tuwing # araw}}",
@@ -432,7 +438,8 @@
         "label": "Paghahanap sa web"
       },
       "models": {
-        "default": "Default",
+        "providerDefault": "{provider} default",
+        "refresh": "Refresh models",
         "label": "Modelo",
         "search": "Maghanap ng mga modelo…",
         "useCustom": "Gamitin ang “{query}”",
@@ -536,7 +543,8 @@
       "resolveWindow": "Hindi matukoy ang window na pinagmulan ng agent",
       "detectCli": "Hindi matukoy ang mga backend ng agent",
       "loadDisclosure": "Hindi ma-load ang katayuan ng paunawa",
-      "turnFailed": "Huminto ang sagot dahil sa error. Nananatili ang mensahe mo, kaya maaari mo itong ipadala ulit."
+      "turnFailed": "Huminto ang sagot dahil sa error. Nananatili ang mensahe mo, kaya maaari mo itong ipadala ulit.",
+      "modelRejected": "This model isn't available for your current account. Choose another model from the model menu and try again."
     },
     "actions": {
       "copy": "Kopyahin",
@@ -729,7 +737,7 @@
       "feedbackDescription": "Sabihin sa amin kung ano ang gumagana, ano ang sira, o ano ang gusto mong gawin ng MemryNote. Binabasa namin ang bawat mensahe.",
       "feedbackPlaceholder": "Ang iyong feedback…",
       "feedbackEmailLabel": "Email (opsyonal)",
-      "feedbackEmailHint": "Sinasagot namin ang bawat mensahe. Idagdag ang iyong email para makatanggap ng sagot.",
+      "feedbackReplyExplanation": "Sinasagot namin ang bawat mensahe. Idagdag ang iyong email para makatanggap ng sagot.",
       "feedbackPrivacyTitle": "Ano ang ipinapadala",
       "feedbackPrivacyMessage": "Ang iyong mensahe, tulad mismo ng pagkakasulat mo",
       "feedbackPrivacyEmailOptional": "Ang iyong email — kung idadagdag mo lang ito, at para lang makasagot kami",
@@ -781,7 +789,8 @@
       "searchIcons": "Maghanap ng mga icon…",
       "all": "Lahat",
       "clearIcon": "I-clear ang icon",
-      "noIconsFoundFor": "Walang nakitang icon para sa \""
+      "noIconsFoundFor": "Walang nakitang icon para sa \"",
+      "selectNamedIcon": "Piliin ang icon na {icon}"
     },
     "componentsKeyboardShortcutsModal": {
       "keyboardShortcuts": "Mga keyboard shortcut",
@@ -832,7 +841,8 @@
       "unknownTabType": "Hindi kilalang uri ng tab: "
     },
     "componentsTabsAccessibleTab": {
-      "unsavedChanges": "hindi na-save na mga pagbabago"
+      "unsavedChanges": "hindi na-save na mga pagbabago",
+      "closeTab": "Isara ang tab na {title}"
     },
     "componentsTabsNewTabMenu": {
       "newTab": "Bagong tab",
@@ -924,6 +934,7 @@
         "openFolderDesc": "Gumamit ng folder ng mga Markdown file na mayroon ka na.",
         "openFromSync": "Buksan mula sa Memrynote Sync",
         "openFromSyncDesc": "Mag-sign in at mag-download ng vault mula sa account mo.",
+        "moveVaultNow": "Ilipat ang vault na ito ngayon",
         "back": "Bumalik",
         "createTitle": "Gumawa ng bagong vault",
         "createSubtitle": "Folder ng mga Markdown file ang vault. Puwede mo itong ilipat mamaya.",
@@ -960,6 +971,8 @@
     "componentsVaultSwitcher": {
       "noVaultsYet": "Wala pang vault",
       "openVault": "Buksan ang vault",
+      "createVault": "Gumawa ng vault",
+      "openFolderAsVault": "Buksan ang folder bilang vault",
       "settings": "Mga setting",
       "remove": "Alisin ang “",
       "removeVaultTitle": "Alisin ang “{name}” sa listahan?",
@@ -1173,7 +1186,8 @@
       "tabs": {
         "focusPane": "I-focus ang ibang pane",
         "moveTabToPane": "Ilipat ang tab sa pane",
-        "maximizePane": "I-maximize ang kasalukuyang pane"
+        "maximizePane": "I-maximize ang kasalukuyang pane",
+        "resetPaneSizes": "I-reset ang laki ng mga pane"
       },
       "inbox": {
         "nextItem": "Susunod na item",
@@ -1271,7 +1285,8 @@
     "resetIcon": "I-reset ang icon",
     "iconButton": "Palitan ang icon ng {name}",
     "leaveSandbox": "Bumalik sa {name}",
-    "iconFailed": "Hindi mapalitan ang icon ng vault"
+    "iconFailed": "Hindi mapalitan ang icon ng vault",
+    "iconPickerFailed": "Hindi ma-load ang icon picker"
   },
   "sidebarHelp": {
     "label": "Tulong at feedback",
@@ -1552,6 +1567,14 @@
       "checkoutFailed": "Hindi mabuksan ang checkout. Suriin ang koneksyon mo at subukan muli.",
       "price": "${amount}"
     },
+    "recovery": {
+      "preparing": "Preparing your recovery key…",
+      "beginFailed": "Couldn't prepare your recovery key. Try again.",
+      "retry": "Try again",
+      "notNow": "Not now, set up later",
+      "conflictNotice": "Another device already created the recovery key for this account. Enter your 24-word recovery phrase to unlock sync on {device}.",
+      "completeFailed": "Couldn't finish recovery key setup. Your words haven't changed — try again."
+    },
     "ready": {
       "title": "Handa na ang espasyo mo",
       "body": "Huling tingin bago magbukas ang MemryNote.",
@@ -1663,6 +1686,46 @@
       "date": "Oktubre 13"
     }
   },
+  "vaultNotice": {
+    "missingQuarantine": "Nawawala ang file sa quarantine at walang katugmang tala ng pagbawi.",
+    "configUnreadable": "Hindi mabasa ng Memry ang mga setting ng vault na ito",
+    "configUnreadableHint": "Hangga't hindi naaayos ang .memry/config.json, hindi magagawang tala ng Memry ang mga file o masusundan ang mga paglipat. Ayusin ang file, pagkatapos ay i-restart ang Memry. Ligtas ang iyong mga tala.",
+    "watchLimit": "Huling lumalabas ang mga pagbabago mula sa ibang app",
+    "watchLimitHint": "Masyadong kaunti ang pinapayagan ng Linux na file watch para sa vault na ito, kaya nakikita lang ng Memry ang mga pagbabago mula sa labas kapag nag-rescan ito. Patakbuhin ang command na ito, pagkatapos ay i-restart ang Memry:",
+    "copyCommand": "Kopyahin ang command",
+    "commandCopied": "Nakopya ang command. I-paste ito sa isang terminal.",
+    "copyFailed": "Hindi makopya ang command. I-type na lang ito mula sa abiso.",
+    "undecidedFiles": "Hindi naging tala ang ilang file",
+    "undecidedFilesHint": "May tala o entry sa talaarawan na kapareho ang pangalan pero iba ang teksto, o hindi pa ito naka-sync sa device na ito. Hinahayaan ng Memry ang mga file na ito at susuriin muli sa susunod na pagbukas nito sa vault na ito.",
+    "keptRemovals": "Itinago ng Memry ang mga talang binura ang file",
+    "keptRemovalsHint": "Binura ang mga file na ito sa labas ng Memry, pero may tekstong hindi kailanman napunta sa mga file ang kanilang mga tala. Itinago ng Memry ang mga tala sa halip na burahin ang tekstong iyon sa iba mong device.",
+    "moreUnlisted": "May iba pang hindi nakalista rito.",
+    "keptReview": "Suriin",
+    "keptReviewTitle": "Mga tala na itinago matapos burahin ang kanilang mga file",
+    "keptReviewHint": "Ibalik ang file ng tala mula sa tekstong itinago ng Memry, o burahin ang tala sa lahat ng iyong device.",
+    "keptRestore": "Ibalik ang file",
+    "keptDelete": "Burahin ang tala",
+    "keptDeleteConfirm": "Burahin ang talang ito sa lahat ng iyong device? Mapupunta sa basurahan ang teksto nito.",
+    "keptRestored": "Naibalik ang file",
+    "keptDeleted": "Nabura ang tala",
+    "keptActionFailed": "May nangyaring mali. Nakatago pa rin ang tala.",
+    "journalDaysHeld": "May mga journal entry na naghihintay sa inilipat na folder",
+    "journalDaysHeldHint": "Inilipat o pinalitan ng pangalan ang journal folder sa labas ng Memry, at hindi pa ito masundan ng setting ng journal folder. Hanggang doon, hindi gagawa ang Memry ng mga journal entry o magbabago ng mga setting ng journal, at hindi maililipat o mabubura ang mga folder na ito. Ilagay ang lahat ng journal entry sa iisang folder, o ibalik ang folder. Ligtas ang mga entry mo.",
+    "journalChangeWaits": "Hindi natapos ang isang pagbabago sa mga setting ng journal",
+    "journalChangeWaitsSettingsHint": "Nagsara ang Memry habang inililipat ang mga journal entry para sa isang pagbabago sa setting, at hindi nito maibabalik ang mga ito hangga't hindi nito nababasa ang .memry/config.json. Ayusin ang file, pagkatapos ay i-restart ang Memry. Ligtas ang mga entry mo.",
+    "journalChangeWaitsTakenHint": "Nagsara ang Memry habang inililipat ang mga journal entry para sa isang pagbabago sa setting. May ibang file o folder sa lugar na dapat balikan ng isang entry. Alisin ito sa daan, pagkatapos ay i-restart ang Memry. Ligtas ang mga entry mo.",
+    "journalChangeWaitsHint": "Nagsara ang Memry habang inililipat ang mga journal entry para sa isang pagbabago sa setting, at hindi nito naibalik ang mga ito. Susubukan nito ulit sa susunod na pagbukas sa vault na ito. Hanggang doon, hindi maililipat o mabubura ang mga journal folder. Ligtas ang mga entry mo.",
+    "journalChangeWaitsRefusedHint": "Hindi natapos ng Memry ang paglilipat ng mga journal entry para sa isang pagbabago sa setting, at hindi nito naibalik ang lahat ng ito. Susubukan nito ulit sa susunod na pagbukas sa vault na ito. Hanggang doon, hindi maililipat o mabubura ang mga journal folder. Ligtas ang mga entry mo.",
+    "movesWait": "Hindi pa maililipat ang ilang note",
+    "movesWaitHint": "Nagsara ang Memry habang inililipat o pinapalitan ang pangalan ng mga note na ito, at hindi ito natapos. Hindi maililipat o mapapalitan ang pangalan ng mga ito hangga't hindi ito natatapos. Susubukan ulit ng Memry sa susunod na pagbukas sa vault na ito.",
+    "journalDaysRenamed": "Hindi na petsa ang pangalan ng ilang journal entry",
+    "journalDaysRenamedHint": "Pinalitan ang pangalan ng mga journal entry na ito sa labas ng Memry habang naghihintay ang folder nila sa setting ng journal folder, kaya hindi na petsa ang mga pangalan nila. Mananatili silang journal entry hanggang ibalik mo ang pangalan nila. Kapag ginawang note ang isa, mabubura ang journal entry nito sa lahat ng device mo at mananatili ang teksto nito bilang note. Hindi pinananatili ang mga tag nito.",
+    "turnIntoNotes": "Gawing mga note",
+    "electronNotImported": "Wala pa rito ang mga tala mo mula sa naunang MemryNote app",
+    "electronNotImportedHint": "May data ang folder na ito mula sa naunang MemryNote app na hindi inilipat ng Memry, kaya hindi pa tala ang mga file nito. I-import itong muli para maibalik ang mga tala mo. Hindi mababago ang mga file mo.",
+    "electronReimport": "I-import muli mula sa folder na ito",
+    "electronReimported": "Na-import muli ang mga tala mula sa folder na ito"
+  },
   "iosBeta": {
     "badge": "Bago · TestFlight",
     "title": "Nasa beta na ang Memry para sa iPhone",
@@ -1686,5 +1749,19 @@
     "entryJoin": "Sumali sa beta",
     "entrySent": "Naipadala ang invite sa {email}",
     "sendAgain": "Ipadala ulit"
+  },
+  "externalLink": {
+    "title": "Hindi mabuksan ang browser mo.",
+    "body": "Kopyahin ang link at buksan ito sa browser sa computer na ito. Panatilihing bukas ang memrynote hanggang matapos ka.",
+    "label": "Link",
+    "copy": "Kopyahin ang link",
+    "copied": "Nakopya ang link.",
+    "copyFailed": "Hindi nakopya ang link. Piliin at kopyahin ito mula sa field sa itaas."
+  },
+  "encryptionSetup": {
+    "sidebar": {
+      "setupNeeded": "Set up recovery key",
+      "unlockNeeded": "Unlock encrypted sync"
+    }
   }
 }

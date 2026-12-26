@@ -10,7 +10,7 @@
 
 mod http_fakes;
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Command;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -132,11 +132,11 @@ fn pull_loop(db: &Db, first_page: usize, bodies: bool) -> PullLoop {
     }
 }
 
-fn scratch(label: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("memry-apply-kill-{label}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).expect("create the scratch directory");
-    dir
+fn scratch(label: &str) -> tempfile::TempDir {
+    tempfile::Builder::new()
+        .prefix(&format!("memry-apply-kill-{label}-"))
+        .tempdir()
+        .expect("create the scratch directory")
 }
 
 fn count(db: &Db, sql: &'static str) -> i64 {
@@ -207,7 +207,7 @@ async fn killed_then_resumed(label: &str, at_cursor: bool) {
             "--ignored",
             "--nocapture",
         ])
-        .env(CHILD_DIR, &dir);
+        .env(CHILD_DIR, dir.path());
     if at_cursor {
         child.env(CHILD_AT_CURSOR, "1");
     }
@@ -217,7 +217,7 @@ async fn killed_then_resumed(label: &str, at_cursor: bool) {
         "the child must die mid-chunk, got {status}"
     );
 
-    let db = open_data(&dir.join("data.db")).expect("reopen data.db");
+    let db = open_data(&dir.path().join("data.db")).expect("reopen data.db");
     assert_eq!(
         cursor(&db).as_deref(),
         Some("100"),
@@ -265,7 +265,8 @@ async fn killed_then_resumed(label: &str, at_cursor: bool) {
 /// the cursor where it was; it never commits a cursor past rolled-back rows.
 #[tokio::test]
 async fn a_rollback_of_the_whole_page_never_moves_the_cursor_past_lost_rows() {
-    let db = open_data(&scratch("rollback").join("data.db")).expect("open data.db");
+    let dir = scratch("rollback");
+    let db = open_data(&dir.path().join("data.db")).expect("open data.db");
     let trigger = format!(
         "CREATE TEMP TRIGGER probe BEFORE INSERT ON notes WHEN NEW.id = '{}' \
          BEGIN SELECT RAISE(ROLLBACK, 'probe'); END",

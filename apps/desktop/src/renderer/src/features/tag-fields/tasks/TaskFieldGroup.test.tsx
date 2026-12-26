@@ -1,3 +1,4 @@
+import { commands } from '../../../../../generated/bindings'
 import { useState } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, render, screen, within } from '@testing-library/react'
@@ -37,9 +38,6 @@ vi.mock('@/components/note/info-section/editors', async (importOriginal) => ({
     </div>
   )
 }))
-
-type Fn = ReturnType<typeof vi.fn>
-const api = window.api as unknown as { tags: Record<string, Fn>; onPropertyDefinitionChanged: Fn }
 
 const field = (
   name: string,
@@ -142,13 +140,12 @@ const cardOf = (title: string): HTMLElement =>
   screen.getByText(title).closest('section') as HTMLElement
 
 async function snapshotLoaded(): Promise<void> {
-  await vi.waitFor(() => expect(api.tags.getSchemaSnapshot).toHaveBeenCalled())
+  await vi.waitFor(() => expect(commands.tagsGetSchemaSnapshot).toHaveBeenCalled())
   await act(() => new Promise((resolve) => setTimeout(resolve, 20)))
 }
 
 beforeEach(() => {
-  api.onPropertyDefinitionChanged = vi.fn().mockReturnValue(() => {})
-  api.tags.getSchemaSnapshot = vi.fn().mockResolvedValue(snapshot)
+  vi.mocked(commands.tagsGetSchemaSnapshot).mockResolvedValue(snapshot)
 })
 
 describe('task field groups', () => {

@@ -3,6 +3,22 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AppUpdateState } from '@memry/contracts/ipc-updater'
 import type * as UseAppUpdaterModule from './use-app-updater'
 
+const mocks = vi.hoisted(() => ({
+  commands: {} as Record<string, unknown>,
+  listen: (() => Promise.resolve(() => undefined)) as (
+    handler: (event: { payload: unknown }) => void
+  ) => Promise<() => void>
+}))
+
+vi.mock('../../../generated/bindings', () => ({
+  commands: mocks.commands,
+  events: {
+    updaterStateChangedEvent: {
+      listen: (handler: (event: { payload: unknown }) => void) => mocks.listen(handler)
+    }
+  }
+}))
+
 vi.mock('react-i18next', () => ({
   getI18n: () => ({
     getFixedT: () => (key: string) => key,
@@ -46,7 +62,7 @@ let updaterApi: {
   setAutoCheck: ReturnType<typeof vi.fn>
 }
 
-/** Push a main-process broadcast through every registered renderer listener. */
+/** Push a Rust state event through every registered renderer listener. */
 async function broadcast(next: AppUpdateState): Promise<void> {
   await act(async () => {
     for (const listener of Array.from(listeners)) listener(next)
@@ -90,11 +106,12 @@ function InstallConsumer({ log }: { log: InstallSample[] }): null {
 beforeEach(async () => {
   vi.resetModules()
   listeners = []
-  onUpdaterStateChanged = vi.fn((callback: (next: AppUpdateState) => void) => {
+  onUpdaterStateChanged = vi.fn((handler: (event: { payload: unknown }) => void) => {
+    const callback = (next: AppUpdateState): void => handler({ payload: next })
     listeners.push(callback)
-    return () => {
+    return Promise.resolve(() => {
       listeners = listeners.filter((entry) => entry !== callback)
-    }
+    })
   })
   updaterApi = {
     getState: vi.fn().mockResolvedValue(makeState()),
@@ -105,7 +122,16 @@ beforeEach(async () => {
     setAutoDownload: vi.fn().mockResolvedValue(makeState({ autoDownloadEnabled: true })),
     setAutoCheck: vi.fn().mockResolvedValue(makeState({ autoCheckEnabled: false }))
   }
-  ;(window as unknown as { api: unknown }).api = { updater: updaterApi, onUpdaterStateChanged }
+  mocks.listen = onUpdaterStateChanged
+  Object.assign(mocks.commands, {
+    updaterGetState: updaterApi.getState,
+    updaterCheckForUpdates: updaterApi.checkForUpdates,
+    updaterDownloadUpdate: updaterApi.downloadUpdate,
+    updaterQuitAndInstall: updaterApi.quitAndInstall,
+    updaterSkipVersion: updaterApi.skipVersion,
+    updaterSetAutoDownload: updaterApi.setAutoDownload,
+    updaterSetAutoCheck: updaterApi.setAutoCheck
+  })
   hooks = await import('./use-app-updater')
 })
 
@@ -250,6 +276,47 @@ describe('useAppUpdater shared store', () => {
 
     await broadcast(makeState({ status: 'available', availableVersion: '3.0.0' }))
     expect(log.at(-1)).toMatchObject({ status: 'available', version: '3.0.0' })
+  })
+
+  // Main may change state (the startup check, an escalated install failure) while the first
+  // read is in flight; that read answers with the state before the change.
+  it('a first read answered after a broadcast does not overwrite it', async () => {
+    let answer: (state: AppUpdateState) => void = () => undefined
+    updaterApi.getState.mockReturnValue(
+      new Promise<AppUpdateState>((resolve) => {
+        answer = resolve
+      })
+    )
+    const log: FullSample[] = []
+
+    await act(async () => {
+      render(<FullConsumer log={log} />)
+    })
+    await broadcast(makeState({ status: 'up-to-date', availableVersion: '3.0.0' }))
+    await act(async () => {
+      answer(makeState({ status: 'idle' }))
+    })
+
+    expect(log.at(-1)).toMatchObject({ status: 'up-to-date', version: '3.0.0', isLoading: false })
+  })
+
+  it('reads state only once the broadcast listener is registered', async () => {
+    let registered: (unlisten: () => void) => void = () => undefined
+    mocks.listen = (handler) => {
+      listeners.push((next) => handler({ payload: next }))
+      return new Promise((resolve) => {
+        registered = resolve
+      })
+    }
+    await act(async () => {
+      render(<FullConsumer log={[]} />)
+    })
+    expect(updaterApi.getState).not.toHaveBeenCalled()
+
+    await act(async () => {
+      registered(() => undefined)
+    })
+    expect(updaterApi.getState).toHaveBeenCalledTimes(1)
   })
 
   it('re-reads state from main when the last consumer unmounts and a new one mounts', async () => {

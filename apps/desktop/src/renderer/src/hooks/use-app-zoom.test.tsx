@@ -1,3 +1,4 @@
+import { commands } from '../../../generated/bindings'
 import { act, renderHook } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -17,7 +18,6 @@ const mocks = vi.hoisted(() => {
   })
 
   return {
-    setZoomFactor: vi.fn(),
     updateSettings: vi.fn(),
     settings: { zoomFactor: 1 },
     isLoading: false
@@ -58,7 +58,6 @@ describe('useAppZoom', () => {
     mocks.settings = { zoomFactor: 1 }
     mocks.isLoading = false
     mocks.updateSettings.mockResolvedValue(true)
-    window.api = { setZoomFactor: mocks.setZoomFactor } as unknown as typeof window.api
     __setShortcutOverridesForTests({})
   })
 
@@ -68,7 +67,7 @@ describe('useAppZoom', () => {
 
     press('-')
 
-    expect(mocks.setZoomFactor).toHaveBeenCalledWith(1.1)
+    expect(commands.appSetZoomFactor).toHaveBeenCalledWith(1.1)
     expect(mocks.updateSettings).toHaveBeenCalledWith({ zoomFactor: 1.1 })
   })
 
@@ -78,7 +77,7 @@ describe('useAppZoom', () => {
 
     press('=')
 
-    expect(mocks.setZoomFactor).toHaveBeenCalledWith(1.3)
+    expect(commands.appSetZoomFactor).toHaveBeenCalledWith(1.3)
     expect(mocks.updateSettings).toHaveBeenCalledWith({ zoomFactor: 1.3 })
   })
 
@@ -88,7 +87,7 @@ describe('useAppZoom', () => {
 
     press('+', { shiftKey: true })
 
-    expect(mocks.setZoomFactor).toHaveBeenCalledWith(1.3)
+    expect(commands.appSetZoomFactor).toHaveBeenCalledWith(1.3)
     expect(mocks.updateSettings).toHaveBeenCalledWith({ zoomFactor: 1.3 })
   })
 
@@ -98,7 +97,7 @@ describe('useAppZoom', () => {
 
     press('0')
 
-    expect(mocks.setZoomFactor).toHaveBeenCalledWith(1)
+    expect(commands.appSetZoomFactor).toHaveBeenCalledWith(1)
     expect(mocks.updateSettings).toHaveBeenCalledWith({ zoomFactor: 1 })
   })
 
@@ -113,8 +112,44 @@ describe('useAppZoom', () => {
       new KeyboardEvent('keydown', { key: '-', metaKey: true, bubbles: true, cancelable: true })
     )
 
-    expect(mocks.setZoomFactor).toHaveBeenCalledWith(0.9)
+    expect(commands.appSetZoomFactor).toHaveBeenCalledWith(0.9)
     input.remove()
+  })
+
+  it('#given a second step while the first write is in flight #then it steps from the pending zoom', async () => {
+    mocks.settings = { zoomFactor: 1 }
+    const writes: Array<(saved: boolean) => void> = []
+    mocks.updateSettings.mockImplementation(
+      () => new Promise<boolean>((resolve) => writes.push(resolve))
+    )
+    mountZoom()
+
+    press('=')
+    press('+', { shiftKey: true })
+    press('-')
+
+    expect(vi.mocked(commands.appSetZoomFactor).mock.calls).toEqual([[1.1], [1.2], [1.1]])
+    expect(mocks.updateSettings.mock.calls).toEqual([
+      [{ zoomFactor: 1.1 }],
+      [{ zoomFactor: 1.2 }],
+      [{ zoomFactor: 1.1 }]
+    ])
+    await act(async () => writes.forEach((resolve) => resolve(true)))
+  })
+
+  it('#given the writes settled #then the next step follows the saved zoom, also one set elsewhere', async () => {
+    mocks.settings = { zoomFactor: 1 }
+    const { rerender } = mountZoom()
+
+    await act(async () => press('='))
+    expect(commands.appSetZoomFactor).toHaveBeenLastCalledWith(1.1)
+
+    // Settings → Appearance sets 150%; the hook re-renders with the saved value.
+    mocks.settings = { zoomFactor: 1.5 }
+    rerender()
+    press('=')
+
+    expect(commands.appSetZoomFactor).toHaveBeenLastCalledWith(1.6)
   })
 
   it('#given the settings read has not resolved #then the keystroke is dropped', () => {
@@ -123,7 +158,7 @@ describe('useAppZoom', () => {
 
     press('=')
 
-    expect(mocks.setZoomFactor).not.toHaveBeenCalled()
+    expect(commands.appSetZoomFactor).not.toHaveBeenCalled()
     expect(mocks.updateSettings).not.toHaveBeenCalled()
   })
 
@@ -133,7 +168,7 @@ describe('useAppZoom', () => {
 
     press('=')
 
-    expect(mocks.setZoomFactor).toHaveBeenCalledWith(2)
+    expect(commands.appSetZoomFactor).toHaveBeenCalledWith(2)
     expect(mocks.updateSettings).toHaveBeenCalledWith({ zoomFactor: 2 })
   })
 
@@ -143,7 +178,7 @@ describe('useAppZoom', () => {
 
     press('-')
 
-    expect(mocks.setZoomFactor).toHaveBeenCalledWith(0.5)
+    expect(commands.appSetZoomFactor).toHaveBeenCalledWith(0.5)
     expect(mocks.updateSettings).toHaveBeenCalledWith({ zoomFactor: 0.5 })
   })
 
@@ -152,7 +187,7 @@ describe('useAppZoom', () => {
 
     press('-', { metaKey: false })
 
-    expect(mocks.setZoomFactor).not.toHaveBeenCalled()
+    expect(commands.appSetZoomFactor).not.toHaveBeenCalled()
   })
 
   it('#given the menu items #then they run the same actions as the keystrokes', async () => {
@@ -160,13 +195,13 @@ describe('useAppZoom', () => {
     mountZoom()
 
     await act(() => runCommand('view.zoomIn', 'menu'))
-    expect(mocks.setZoomFactor).toHaveBeenLastCalledWith(1.3)
+    expect(commands.appSetZoomFactor).toHaveBeenLastCalledWith(1.3)
 
     await act(() => runCommand('view.zoomOut', 'menu'))
-    expect(mocks.setZoomFactor).toHaveBeenLastCalledWith(1.1)
+    expect(commands.appSetZoomFactor).toHaveBeenLastCalledWith(1.2)
 
     await act(() => runCommand('view.actualSize', 'menu'))
-    expect(mocks.setZoomFactor).toHaveBeenLastCalledWith(1)
+    expect(commands.appSetZoomFactor).toHaveBeenLastCalledWith(1)
   })
 
   it('#given no zoom owner mounted #then the keystroke is not consumed', () => {
@@ -177,7 +212,7 @@ describe('useAppZoom', () => {
     )
 
     expect(notConsumed).toBe(true)
-    expect(mocks.setZoomFactor).not.toHaveBeenCalled()
+    expect(commands.appSetZoomFactor).not.toHaveBeenCalled()
   })
 
   it('#given zoom in rebound to ⌘⌥I #then the new chord zooms and ⌘= / ⌘⇧+ no longer do', () => {
@@ -189,10 +224,10 @@ describe('useAppZoom', () => {
 
     press('=')
     press('+', { shiftKey: true })
-    expect(mocks.setZoomFactor).not.toHaveBeenCalled()
+    expect(commands.appSetZoomFactor).not.toHaveBeenCalled()
 
     press('ˆ', { code: 'KeyI', altKey: true })
-    expect(mocks.setZoomFactor).toHaveBeenCalledWith(1.3)
+    expect(commands.appSetZoomFactor).toHaveBeenCalledWith(1.3)
   })
 
   it('#given zoom out and actual size rebound #then they follow the new chords', () => {
@@ -205,11 +240,11 @@ describe('useAppZoom', () => {
 
     press('-')
     press('0')
-    expect(mocks.setZoomFactor).not.toHaveBeenCalled()
+    expect(commands.appSetZoomFactor).not.toHaveBeenCalled()
 
     press('J', { shiftKey: true })
-    expect(mocks.setZoomFactor).toHaveBeenCalledWith(1.1)
+    expect(commands.appSetZoomFactor).toHaveBeenCalledWith(1.1)
     press('9')
-    expect(mocks.setZoomFactor).toHaveBeenLastCalledWith(1)
+    expect(commands.appSetZoomFactor).toHaveBeenLastCalledWith(1)
   })
 })

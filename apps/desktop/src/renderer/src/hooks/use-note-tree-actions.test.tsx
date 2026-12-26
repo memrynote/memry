@@ -56,7 +56,7 @@ vi.mock('@/lib/logger', () => ({
 
 vi.mock('@/lib/ipc-error', () => ({
   extractErrorMessage: (error: unknown, fallback: string) =>
-    error instanceof Error ? error.message : typeof error === 'string' ? error : fallback
+    error instanceof Error ? error.message : fallback
 }))
 
 vi.mock('@/hooks/use-general-settings', () => ({
@@ -76,6 +76,8 @@ vi.mock('@/contexts/tabs', () => ({
   })
 }))
 
+const templates = vi.hoisted(() => ({ list: vi.fn() }))
+vi.mock('@/services/templates-service', () => ({ templatesService: templates }))
 vi.mock('@/services/notes-service', () => ({
   notesService: {
     create: vi.fn(),
@@ -187,7 +189,7 @@ describe('useNoteTreeActions', () => {
     vi.clearAllMocks()
     mocks.createInSelectedFolder = true
     mocks.openPagesInNewTab = true
-    window.api.templates.list.mockResolvedValue({
+    templates.list.mockResolvedValue({
       success: true,
       templates: [{ id: 'tpl-1', name: 'Meeting note' }]
     })
@@ -196,7 +198,7 @@ describe('useNoteTreeActions', () => {
       success: true,
       note: createNote('created', 'Other/New note.md')
     })
-    vi.mocked(notesService.renameFolder).mockResolvedValue(true)
+    vi.mocked(notesService.renameFolder).mockResolvedValue({ success: true })
     vi.mocked(notesService.checkFolderDelete).mockResolvedValue({ success: true })
     vi.mocked(notesService.deleteFolder).mockResolvedValue({ success: true })
     vi.mocked(notesService.setFolderConfig).mockResolvedValue({ success: true })
@@ -340,19 +342,48 @@ describe('useNoteTreeActions', () => {
     expect(notesService.revealInFinder).toHaveBeenCalledWith('work-a')
   })
 
-  it('shows why a folder delete was refused', async () => {
-    vi.mocked(notesService.deleteFolder).mockResolvedValue({
-      success: false,
-      error: 'errors:folder.deleteCaseTwins'
-    })
-    const { result } = renderActions()
+  it('deletes a folder once when a folder inside it is selected too', async () => {
+    const { result } = renderActions({ selectedIds: ['folder-Work', 'folder-Work/Nested'] })
 
-    act(() => result.current.handleDeleteFolderClick('Work'))
+    act(() => result.current.handleBulkDelete())
     await act(async () => {
       await result.current.handleDeleteConfirm()
     })
 
-    expect(toast.error).toHaveBeenCalledWith('errors:folder.deleteCaseTwins')
+    expect(notesService.deleteFolder).toHaveBeenCalledTimes(1)
+    expect(notesService.deleteFolder).toHaveBeenCalledWith('Work')
+  })
+
+  it('refreshes the tree and clears the selection when a folder delete throws', async () => {
+    const { result, deps } = renderActions()
+    vi.mocked(notesService.deleteFolder).mockRejectedValueOnce(new Error('The disk went away'))
+
+    act(() => result.current.handleBulkDelete())
+    await act(async () => {
+      await result.current.handleDeleteConfirm()
+    })
+
+    expect(toast.error).toHaveBeenCalledWith('The disk went away')
+    expect(result.current.isDeleteDialogOpen).toBe(false)
+    // What went before the throw is unknown: the tree reads the disk again.
+    expect(deps.refreshFolders).toHaveBeenCalled()
+    expect(deps.setSelectedIds).toHaveBeenLastCalledWith([])
+    expect(result.current.foldersToDelete).toEqual([])
+  })
+
+  it('says why a note stayed when its delete did not happen', async () => {
+    const { result, mutations } = renderActions()
+    mutations.deleteNote.mutateAsync.mockResolvedValueOnce({
+      success: false,
+      error: 'The note was kept.'
+    })
+
+    act(() => result.current.handleDeleteClick(workA))
+    await act(async () => {
+      await result.current.handleDeleteConfirm()
+    })
+    expect(toast.error).toHaveBeenCalledWith('The note was kept.')
+    expect(mocks.closeTab).not.toHaveBeenCalledWith('/notes/work-a')
   })
 
   it('reveals a folder in the OS file manager and swallows a failed reveal (#2205)', async () => {
@@ -523,8 +554,33 @@ describe('useNoteTreeActions', () => {
     expect(mutations.moveNote.mutateAsync).not.toHaveBeenCalled()
   })
 
+  it('says so when the reorder write is refused, and keeps the old positions', async () => {
+    const { result, deps, mutations } = renderActions()
+    const drop = { draggedId: 'work-a', targetId: 'work-b', position: 'after' as const }
+
+    vi.mocked(notesService.reorder).mockResolvedValueOnce({ success: false, error: 'x' })
+    await act(async () => {
+      await result.current.handleMove(drop)
+    })
+    expect(toast.error).toHaveBeenCalledWith('x')
+    expect(notesService.getAllPositions).not.toHaveBeenCalled()
+    expect(deps.setNotePositions).not.toHaveBeenCalled()
+    expect(mutations.moveNote.mutateAsync).not.toHaveBeenCalled()
+
+    vi.mocked(notesService.reorder).mockResolvedValueOnce({ success: false })
+    await act(async () => {
+      await result.current.handleMove(drop)
+    })
+    expect(toast.error).toHaveBeenLastCalledWith('note.reorderFailed')
+    expect(toast.error).toHaveBeenCalledTimes(2)
+  })
+
   it('says so when a dropped folder cannot be moved (#2206)', async () => {
-    vi.mocked(notesService.renameFolder).mockRejectedValueOnce(new Error('Failed to rename folder'))
+    // A refusal answers in Electron's shape, `{ success: false, error }`.
+    vi.mocked(notesService.renameFolder).mockResolvedValueOnce({
+      success: false,
+      error: 'Failed to rename folder'
+    })
     const { result, deps } = renderActions()
 
     await act(async () => {
@@ -645,18 +701,28 @@ describe('useNoteTreeActions', () => {
     })
     expect(result.current.folderToConfigureTemplate).toBeNull()
 
-    vi.mocked(notesService.setFolderConfig).mockRejectedValueOnce(new Error('template failed'))
+    // A failed save (the command rejects with a CommandError) comes back from
+    // notesService as `{ success: false, error }`, not a rejection (#3905).
+    vi.mocked(notesService.setFolderConfig).mockResolvedValueOnce({
+      success: false,
+      error: 'template failed'
+    })
     act(() => result.current.handleSetFolderTemplate('Work'))
     await act(async () => {
       await result.current.handleFolderTemplateSelect('tpl-1')
     })
-    expect(toast.error).toHaveBeenCalledWith('phaseI.toasts.failedToSetDefaultTemplate')
+    expect(toast.error).toHaveBeenCalledWith('template failed')
 
-    vi.mocked(notesService.setFolderConfig).mockRejectedValueOnce(new Error('clear failed'))
+    vi.mocked(notesService.setFolderConfig).mockResolvedValueOnce({
+      success: false,
+      error: 'clear failed'
+    })
     await act(async () => {
       await result.current.handleClearFolderTemplate('Work')
     })
-    expect(toast.error).toHaveBeenCalledWith('phaseI.toasts.failedToClearDefaultTemplate')
+    expect(toast.error).toHaveBeenCalledWith('clear failed')
+    expect(toast.success).not.toHaveBeenCalled()
+    expect(setFolderTemplateNames).not.toHaveBeenCalled()
 
     await act(async () => {
       await result.current.handleMove({
@@ -827,6 +893,8 @@ describe('useNoteTreeActions', () => {
       expect(mocks.confirmNoteDelete).toHaveBeenCalledWith([{ id: entry.id, title: entry.title }])
       expect(mocks.deleteJournalEntry).not.toHaveBeenCalled()
       expect(mutations.deleteNote.mutateAsync).not.toHaveBeenCalled()
+      // The dialog leaves closing to the delete, so a declined one closes it here.
+      expect(result.current.isDeleteDialogOpen).toBe(false)
     })
 
     it('deletes a journal entry as a journal, by date', async () => {
@@ -839,6 +907,18 @@ describe('useNoteTreeActions', () => {
       expect(mocks.deleteJournalEntry).toHaveBeenCalledWith('2026-10-01')
       expect(mutations.deleteNote.mutateAsync).not.toHaveBeenCalled()
       expect(result.current.journalFolder).toBe('Daily')
+    })
+
+    it('says why when a delete throws, and closes the dialog', async () => {
+      const { result } = renderJournalActions()
+      mocks.deleteJournalEntry.mockRejectedValueOnce(new Error('The day could not be deleted'))
+
+      act(() => result.current.handleDeleteClick(entry))
+      await act(async () => {
+        await result.current.handleDeleteConfirm()
+      })
+      expect(toast.error).toHaveBeenCalledWith('The day could not be deleted')
+      expect(result.current.isDeleteDialogOpen).toBe(false)
     })
   })
   // `Note A.md` beside `Note A/` is one sidebar row: the row stands for both.
@@ -905,6 +985,7 @@ describe('useNoteTreeActions', () => {
       expect(mutations.renameNote.mutateAsync).not.toHaveBeenCalled()
     })
 
+    // `notesService.move` answers a refused move with an envelope.
     it('says so and refreshes the tree when the note cannot follow a folder move', async () => {
       const mutations = createMutations()
       mutations.moveNote.mutateAsync.mockResolvedValue({
@@ -926,13 +1007,10 @@ describe('useNoteTreeActions', () => {
       expect(deps.refreshFolders).toHaveBeenCalled()
     })
 
+    // The `renameNote` mutation rejects a refused rename (`unwrapIpcResult`).
     it('says so and refreshes the tree when the note cannot follow a folder rename', async () => {
       const mutations = createMutations()
-      mutations.renameNote.mutateAsync.mockResolvedValue({
-        success: false,
-        note: null,
-        error: 'Note is locked'
-      })
+      mutations.renameNote.mutateAsync.mockRejectedValue(new Error('Note is locked'))
       const { result, deps } = renderPaired({ mutations })
 
       act(() => result.current.handleRenameFolderClick('Work/Note A'))
@@ -980,10 +1058,11 @@ describe('useNoteTreeActions', () => {
       expect(notesService.deleteFolder).toHaveBeenCalledWith('Work/Note A')
     })
 
+    // A folder that is one folder on disk with a case twin's other spelling (#5642).
     it('deletes nothing in the selection when its folder delete would be refused', async () => {
       vi.mocked(notesService.checkFolderDelete).mockResolvedValue({
         success: false,
-        error: 'errors:folder.deleteCaseTwins'
+        error: 'This folder and a folder with the same name spelled differently'
       })
       const { result, mutations } = renderPaired({ selectedIds: ['work-a', 'folder-Work/Note A'] })
 
@@ -993,9 +1072,13 @@ describe('useNoteTreeActions', () => {
         await result.current.handleDeleteConfirm()
       })
 
+      expect(notesService.checkFolderDelete).toHaveBeenCalledWith('Work/Note A')
       expect(mutations.deleteNote.mutateAsync).not.toHaveBeenCalled()
       expect(notesService.deleteFolder).not.toHaveBeenCalled()
-      expect(toast.error).toHaveBeenCalledWith('errors:folder.deleteCaseTwins')
+      expect(toast.error).toHaveBeenCalledWith(
+        'This folder and a folder with the same name spelled differently'
+      )
+      expect(result.current.isDeleteDialogOpen).toBe(false)
     })
   })
 })

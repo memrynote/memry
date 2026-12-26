@@ -196,8 +196,7 @@
     "fileNotFound": "File non trovato: {target}",
     "openLinkedItemFailed": "Impossibile aprire l'elemento collegato",
     "errorPrefix": "Errore:",
-    "deleteFailed": "Impossibile eliminare la pagina del diario",
-    "bookmarkFailed": "Impossibile aggiornare il segnalibro"
+    "deleteFailed": "Impossibile eliminare la pagina del diario"
   },
   "export": {
     "noteTitle": "Diario – {day} {month} {year}"

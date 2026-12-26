@@ -56,6 +56,10 @@ use crate::domain::notes::names;
 use crate::domain::search::body_version;
 use crate::domain::{properties, tags};
 
+mod calendar;
+
+pub use calendar::{CalendarDay, DayHeld, calendar_days, same_day_calendar_days};
+
 /// The device id bodies are rebuilt under. A read never authors an update.
 const READER_DEVICE_ID: &str = "memry-core-journal-reader";
 
@@ -193,6 +197,50 @@ pub fn day(conn: &Connection, date: &str) -> Result<Option<JournalDay>, CrdtErro
         body_state: body.state,
         date: date.to_owned(),
         id,
+    }))
+}
+
+/// What desktop reads of a live day besides its file (`findStoredJournalEntry`): the record's
+/// id, tags and instants, and the path of the day's file when a row names it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct DayStamp {
+    pub id: String,
+    /// Vault-relative; `None` for a day with no file yet.
+    pub path: Option<String>,
+    pub tags: Vec<String>,
+    pub created_at: Option<i64>,
+    pub modified_at: Option<i64>,
+}
+
+/// The live day for `date` as [`DayStamp`], `None` without one. Never replays a body.
+pub fn stamp(conn: &Connection, date: &str) -> Result<Option<DayStamp>, StorageError> {
+    let date = journal::valid_date(date)?;
+    let row = conn
+        .query_row(
+            "SELECT j.id, f.path, j.created_at, j.modified_at FROM journal_entries j
+               LEFT JOIN note_files f ON f.note_id = j.id
+              WHERE j.date = ?1 AND j.deleted_at IS NULL",
+            params![date],
+            |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get(1)?,
+                    row.get(2)?,
+                    row.get(3)?,
+                ))
+            },
+        )
+        .optional()
+        .map_err(failed)?;
+    let Some((id, path, created_at, modified_at)) = row else {
+        return Ok(None);
+    };
+    Ok(Some(DayStamp {
+        tags: tags::list(conn, ITEM_TYPE, &id)?,
+        id,
+        path,
+        created_at,
+        modified_at,
     }))
 }
 

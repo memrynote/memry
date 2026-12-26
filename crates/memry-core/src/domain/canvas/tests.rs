@@ -6,7 +6,9 @@
 use rusqlite::Connection;
 use serde_json::{Value, json};
 
-use super::{EMPTY_SCENE, ITEM_TYPE, NewCanvas, canonical_scene, create, get, set_scene};
+use super::{
+    CanvasEdit, EMPTY_SCENE, ITEM_TYPE, NewCanvas, Updated, canonical_scene, create, get, update,
+};
 use crate::storage::repositories::sync_items::{self, ApplyOutcome, InboundRecord};
 use crate::storage::{Db, open_data, test_support::temp_dir};
 use crate::sync::apply::{Pending, apply_inbound, apply_inbound_on, apply_page};
@@ -135,6 +137,46 @@ fn a_payload_without_a_scene_or_a_create_without_a_vault_is_skipped() {
         Ok(())
     })
     .expect("skips");
+}
+
+/// `CanvasSyncPayloadSchema` refuses each of these, so desktop never applies
+/// them; nor may core, even where a kept local key would mask the bad one.
+#[test]
+fn a_newer_remote_desktops_schema_refuses_leaves_the_local_canvas_alone() {
+    let (db, _dir) = open("canvas-refused");
+    db.call_blocking(|conn| {
+        seed(
+            conn,
+            "c1",
+            &scene_with("note-keep"),
+            json!({ "A": 1 }),
+            json!({}),
+        );
+        let before = stored(conn, "c1");
+        let scene = scene_with("note-remote");
+        for bad in [
+            json!({ "vaultId": 7 }),
+            json!({ "vaultId": null }),
+            json!({ "title": 7 }),
+            json!({ "folder": ["Work"] }),
+            json!({ "icon": false }),
+            json!({ "id": null }),
+        ] {
+            let mut payload = json!({ "id": "c1", "vaultId": VAULT_ID, "scene": scene,
+                                      "clock": { "A": 1, "B": 2 } });
+            for (key, value) in bad.as_object().expect("keys") {
+                payload[key] = value.clone();
+            }
+            assert_eq!(
+                apply_inbound(conn, &inbound("c1", payload), NOW)?,
+                ApplyOutcome::Refused,
+                "{bad}"
+            );
+            assert_eq!(stored(conn, "c1"), before, "{bad}");
+        }
+        Ok(())
+    })
+    .expect("refused");
 }
 
 #[test]
@@ -267,14 +309,19 @@ fn a_concurrent_edit_over_a_different_scene_keeps_both_drawings() {
             stored(conn, copy_id),
             json!({
                 "id": copy_id, "vaultId": VAULT_ID, "title": "My Canvas (conflict copy)",
-                "scene": scene_with("note-local"), "folder": null, "icon": null, "iconColor": null,
+                "scene": scene_with("note-local"), "folder": null, "icon": null,
                 "ownerNoteId": "note-1", "clock": { LOCAL_DEVICE: 1 }, "deletedAt": null,
             })
         );
-        assert_eq!(
-            outbox(conn),
-            [(ITEM_TYPE.to_owned(), copy_id.clone(), "upsert".to_owned())]
-        );
+        // The copy, and the merged original re-queued (§6.5.2 P3).
+        let mut queued = outbox(conn);
+        queued.sort();
+        let mut expected = [
+            (ITEM_TYPE.to_owned(), copy_id.clone(), "upsert".to_owned()),
+            (ITEM_TYPE.to_owned(), "c1".to_owned(), "upsert".to_owned()),
+        ];
+        expected.sort();
+        assert_eq!(queued, expected);
         Ok(())
     })
     .expect("conflict");
@@ -327,7 +374,11 @@ fn a_concurrent_edit_over_an_identical_scene_merges_clocks_only() {
             ApplyOutcome::Applied
         );
         assert_eq!(canvas_ids(conn), ["c1"]);
-        assert_eq!(outbox(conn), []);
+        // No copy; the merged row is re-queued at the union (§6.5.2 P3).
+        assert_eq!(
+            outbox(conn),
+            [(ITEM_TYPE.to_owned(), "c1".to_owned(), "upsert".to_owned())]
+        );
         assert_eq!(stored(conn, "c1")["clock"], json!({ "A": 2, "B": 3 }));
         Ok(())
     })
@@ -385,6 +436,7 @@ fn a_delete_beats_a_concurrent_edit_and_loses_to_a_later_one() {
             vec![delete("c1", clock_of([("B", 1)]))],
             NOW,
             Some(LOCAL_DEVICE),
+            &crate::crypto::agent_envelope::AtRestKey::default(),
         )?;
         assert_eq!(concurrent.deleted, 1);
         assert_eq!(get(conn, "c1")?, None);
@@ -401,6 +453,7 @@ fn a_delete_beats_a_concurrent_edit_and_loses_to_a_later_one() {
             vec![delete("c2", clock_of([("A", 2)]))],
             NOW,
             Some(LOCAL_DEVICE),
+            &crate::crypto::agent_envelope::AtRestKey::default(),
         )?;
         assert_eq!((older.deleted, older.skipped), (0, 1));
         assert!(get(conn, "c2")?.is_some());
@@ -419,17 +472,18 @@ fn a_local_create_writes_desktops_push_shape_and_queues_it() {
                 title: Some("MB live board"),
                 owner_note_id: Some("note-1"),
                 scene: None,
+                ..NewCanvas::default()
             },
             VAULT_ID,
             LOCAL_DEVICE,
             NOW,
         )?
-        .acknowledge();
+        .canvas;
         let raw = sync_items::push_payload(conn, ITEM_TYPE, &canvas.id)?.expect("a payload");
         assert_eq!(
             raw,
             format!(
-                r#"{{"id":"{}","vaultId":"vault-1","title":"MB live board","scene":"{{\"type\":\"excalidraw\",\"version\":2,\"source\":\"memry\",\"elements\":[],\"appState\":{{}},\"files\":{{}}}}","folder":null,"icon":null,"iconColor":null,"ownerNoteId":"note-1","clock":{{"device-LOCAL":1}},"deletedAt":null}}"#,
+                r#"{{"id":"{}","vaultId":"vault-1","title":"MB live board","scene":"{{\"type\":\"excalidraw\",\"version\":2,\"source\":\"memry\",\"elements\":[],\"appState\":{{}},\"files\":{{}}}}","folder":null,"icon":null,"ownerNoteId":"note-1","clock":{{"device-LOCAL":1}},"deletedAt":null}}"#,
                 canvas.id
             )
         );
@@ -448,7 +502,14 @@ fn a_scene_edit_is_canonicalized_and_ticks_the_clock() {
     db.call_blocking(|conn| {
         seed(conn, "c1", &scene_with("note-1"), json!({ "B": 3 }), json!({}));
         let pretty = "{\n  \"elements\": [],\n  \"type\": \"excalidraw\",\n  \"memry\": {\"id\": \"c1\"}\n}";
-        let canvas = set_scene(conn, "c1", pretty, LOCAL_DEVICE, NOW)?.acknowledge();
+        let edit = CanvasEdit {
+            scene: Some(pretty),
+            ..CanvasEdit::default()
+        };
+        let Updated::Saved(saved) = update(conn, "c1", &edit, LOCAL_DEVICE, NOW)? else {
+            panic!("no conflict was asked for");
+        };
+        let canvas = saved.canvas;
         assert_eq!(
             canvas.scene,
             r#"{"type":"excalidraw","version":2,"source":"memry","elements":[],"appState":{},"files":{}}"#

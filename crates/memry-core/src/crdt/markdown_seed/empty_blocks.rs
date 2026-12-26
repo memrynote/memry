@@ -75,7 +75,7 @@ pub(super) fn leaks_placeholder(blocks: &[SeedBlock]) -> bool {
     };
     blocks.iter().any(|block| {
         let cells = match &block.kind {
-            SeedKind::Table { rows } => rows
+            SeedKind::Table { rows, .. } => rows
                 .iter()
                 .flat_map(|row| &row.cells)
                 .any(|cell| text_holds(&cell.content)),

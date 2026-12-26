@@ -10,11 +10,11 @@ import { CalendarEventNotes } from './calendar-event-notes'
 import { CALENDAR_CARD_CLASS, CARD_ICON_BUTTON_CLASS, CalendarCardHeader } from './calendar-card'
 import type { AnchorRect, CalendarEventDraft } from './types'
 import type {
-  CalendarAttendee,
-  CalendarConferenceData,
-  CalendarReminders,
-  CalendarVisibility
-} from '@memry/db-schema/schema/calendar-events'
+  CalendarEventAttendeeRecord as CalendarAttendee,
+  CalendarEventConferenceDataRecord as CalendarConferenceData,
+  CalendarEventRemindersRecord as CalendarReminders,
+  CalendarEventVisibility as CalendarVisibility
+} from '@memry/contracts/calendar-api'
 
 export interface CalendarEventReadOnlyMetadata {
   attendees: CalendarAttendee[] | null
@@ -41,9 +41,16 @@ interface CalendarEventPopoverProps {
 
 const EVENT_POPOVER_WIDTH = 320
 
+/**
+ * A save of a repeating event's occurrence asks for its scope in an alert dialog, and custom
+ * repeat opens a dialog; interacting with either is not a click away from the editor, which
+ * keeps the draft if the user cancels.
+ */
 const isNestedOverlayInteraction = (target: HTMLElement | null): boolean =>
   Boolean(
-    target?.closest('[data-radix-popper-content-wrapper], [role="alertdialog"], [role="dialog"]')
+    target?.closest(
+      '[data-radix-popper-content-wrapper], [role="alertdialog"], [role="dialog"], dialog'
+    )
   ) || document.querySelector('[role="alertdialog"]') !== null
 
 export function CalendarEventPopover({

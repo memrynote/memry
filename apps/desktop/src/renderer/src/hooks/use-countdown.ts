@@ -11,6 +11,12 @@ export function useCountdown(expiresAt: number): CountdownResult {
     const now = Math.floor(Date.now() / 1000)
     return Math.max(0, expiresAt - now)
   })
+  const [countedExpiresAt, setCountedExpiresAt] = useState(expiresAt)
+  if (countedExpiresAt !== expiresAt) {
+    setCountedExpiresAt(expiresAt)
+    // oxlint-disable-next-line react/purity -- a new expiry must show its remaining time on the render that receives it
+    setSecondsLeft(Math.max(0, expiresAt - Math.floor(Date.now() / 1000)))
+  }
 
   useEffect(() => {
     const remaining = Math.max(0, expiresAt - Math.floor(Date.now() / 1000))

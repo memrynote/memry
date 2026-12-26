@@ -60,37 +60,60 @@
 //! The core owns no markdown here either. `content` comes from
 //! `extract_text` over the body document (chapter 12 §12.1), which is the
 //! core's only document-to-text operation; this module writes no second
-//! extractor.
+//! extractor. A desktop note whose file the app has not fed into its empty
+//! document yet is read, through the shell's vault-file reader, by the feed's
+//! converter into a scratch document first ([`unfed_file`], #7697).
 
 use std::collections::HashSet;
 
-use rusqlite::{Connection, OptionalExtension as _, ToSql, params};
+use rusqlite::{Connection, OptionalExtension as _, params};
 
 use crate::api::errors::StorageError;
 use crate::domain::file_text::FileTextOwner;
+use crate::sync::attachments::queue::VaultFiles;
 
+#[cfg(feature = "markdown")]
+pub mod block_refs;
 mod body_cache;
+#[cfg(feature = "markdown")]
+mod embed_links;
 mod filter;
+pub(crate) mod fts_repair;
 mod fuzzy;
-mod inbox;
+pub mod grouped;
+pub mod inbox;
 mod links;
 mod literal_links;
 mod maintenance;
 mod names;
 pub mod opens;
-mod pass;
+#[cfg(feature = "markdown")]
+pub mod portal_reads;
 mod query;
+mod ranked;
 pub mod recents;
+mod reindex_pass;
 pub mod semantic;
 mod snippet;
 pub(crate) mod source;
+#[cfg(feature = "markdown")]
+mod unfed_file;
 
-pub(crate) use body_cache::body_version;
+pub use links::LinkChanges;
+#[doc(hidden)]
+pub use literal_links::steps as literal_link_steps;
+
+pub(crate) use body_cache::{body_document, body_version, crdt_failed};
 pub use filter::{ModifiedRange, SearchFilter, SearchType};
-pub use inbox::{INBOX_RANK, INBOX_WATERMARK_KEY, refresh_inbox_fts};
+pub use inbox::{INBOX_RANK, INBOX_WATERMARK_KEY};
+#[cfg(feature = "markdown")]
+pub use maintenance::refresh_note_text;
 pub use maintenance::{
     DATA_VERSION_KEY, NOTES_WATERMARK_KEY, Reindexed, STAMPS_KEY, TASKS_WATERMARK_KEY,
-    refresh_note_fts, reindex,
+    refresh_note_fts, refresh_tasks,
+};
+pub use reindex_pass::{
+    BATCH_NOTES, BATCH_TIME, RESUME_KEY, ReindexPass, Step as ReindexStep, reindex, reindex_until,
 };
 
 /// Refreshes a single note/journal or inbox capture's FTS row without touching
@@ -98,15 +121,16 @@ pub use maintenance::{
 pub fn refresh_owner_fts(
     data: &Connection,
     index: &Connection,
+    files: Option<&dyn VaultFiles>,
     owner: &FileTextOwner,
     now_ms: i64,
 ) -> Result<(), StorageError> {
+    crate::domain::file_text::validate_owner(owner)?;
     match owner {
-        FileTextOwner::Note { id } => refresh_note_fts(data, index, id, now_ms),
-        FileTextOwner::Inbox { id } => refresh_inbox_fts(data, index, id),
+        FileTextOwner::Note { id } => refresh_note_fts(data, index, files, id, now_ms),
+        FileTextOwner::Inbox { id } => inbox::upsert(data, index, id),
     }
 }
-pub use pass::{CATCH_UP_ROUNDS, PASS_KEY, REINDEX_BATCH, ReindexPass, ReindexStep};
 pub use snippet::SnippetSegment;
 
 /// The `fts_notes` ranking expression. Part of the contract (§A.5).
@@ -199,14 +223,11 @@ pub fn search(
     limit: usize,
 ) -> Result<Groups, StorageError> {
     let mut groups = Groups::default();
-    let Some(parsed) = query::parse(query) else {
-        return Ok(groups);
-    };
     for kind in SearchType::ALL
         .into_iter()
         .filter(|kind| filter.wants(*kind))
     {
-        let hits = search_type(data, index, query, &parsed, filter, kind, limit)?;
+        let hits = search_type(data, index, query, filter, kind, None, limit)?;
         *match kind {
             SearchType::Note => &mut groups.notes,
             SearchType::Journal => &mut groups.journals,
@@ -220,26 +241,47 @@ pub fn search(
 /// One group: the index's hits the filter keeps, then fuzzy title matches
 /// when fewer than three are left, then, for notes and journals, alias
 /// matches. A query with operators or a quoted phrase takes the index's hits
-/// alone.
-fn search_type(
+/// alone, and one with no searchable term finds nothing.
+///
+/// The index query and the alias leg read the first 500 UTF-16 units of `raw`
+/// (`query::truncated`), and the fuzzy fallback reads all of it, as desktop's
+/// do (`search.ts:554,605,632,644`).
+///
+/// `only`, when set, holds the ids the group may return. Unlike the filter's
+/// date and tags it narrows the index query itself, so `limit` counts the rows
+/// it keeps (desktop's note file type filter, `search.ts:93-101,120`).
+pub(super) fn search_type(
     data: &Connection,
     index: &Connection,
     raw: &str,
-    query: &query::FtsQuery,
     filter: &SearchFilter,
     kind: SearchType,
+    only: Option<&HashSet<String>>,
     limit: usize,
 ) -> Result<Vec<SearchHit>, StorageError> {
+    let cut = query::truncated(raw);
+    let Some(query) = query::parse(cut) else {
+        return Ok(Vec::new());
+    };
     let kept = filter.kept(data, kind)?;
-    let keeps = |id: &str| kept.as_ref().is_none_or(|kept| kept.contains(id));
-    let mut hits = body_hits(data, index, query, kind, filter.fetch_limit(limit))?;
+    let keeps = |id: &str| {
+        kept.as_ref().is_none_or(|kept| kept.contains(id))
+            && only.is_none_or(|only| only.contains(id))
+    };
+    let mut hits = ranked::body_hits(data, index, &query, kind, only, filter.fetch_limit(limit))?;
     hits.retain(|hit| keeps(&hit.id));
     hits.truncate(limit);
     if query.explicit {
         return Ok(hits);
     }
-    if hits.len() < FUZZY_FALLBACK_BELOW {
-        let live = live_ids(data, item_type(kind))?;
+    // A type with no live items has no titles to match, and journals share
+    // `fts_notes` with every note: skip reading the whole table for nothing.
+    let live = if hits.len() < FUZZY_FALLBACK_BELOW {
+        live_ids(data, item_type(kind))?
+    } else {
+        HashSet::new()
+    };
+    if !live.is_empty() {
         let candidates: Vec<_> = titles(index, table(kind))?
             .into_iter()
             .filter(|(id, _)| live.contains(id) && keeps(id))
@@ -248,7 +290,7 @@ fn search_type(
     }
     match kind {
         SearchType::Note | SearchType::Journal => {
-            names::merge_aliases(data, index, raw, hits, kind, limit, &keeps)
+            names::merge_aliases(data, index, cut, hits, kind, limit, &keeps)
         }
         SearchType::Task | SearchType::Inbox => Ok(hits),
     }
@@ -271,64 +313,6 @@ fn item_type(kind: SearchType) -> &'static str {
         SearchType::Task => "task",
         SearchType::Inbox => "inbox",
     }
-}
-
-/// The index's best `limit` hits of `kind` that `data.db` holds live.
-fn body_hits(
-    data: &Connection,
-    index: &Connection,
-    query: &query::FtsQuery,
-    kind: SearchType,
-    limit: usize,
-) -> Result<Vec<SearchHit>, StorageError> {
-    let table = table(kind);
-    let rank = match kind {
-        SearchType::Note | SearchType::Journal => NOTES_RANK,
-        SearchType::Task => TASKS_RANK,
-        SearchType::Inbox => INBOX_RANK,
-    };
-    let limit = limit as i64;
-    let mut parameters: Vec<&dyn ToSql> = vec![&query.expression, &limit];
-    let journals;
-    let (mut only, mut phrase_first) = (String::new(), "");
-    if matches!(kind, SearchType::Note | SearchType::Journal) {
-        // `fts_notes` holds both, told apart by the live journal days.
-        journals = serde_json::to_string(&live_ids(data, "journal")?).map_err(|error| {
-            StorageError::Failed {
-                what: error.to_string(),
-            }
-        })?;
-        parameters.push(&journals);
-        let not = if kind == SearchType::Note { "NOT" } else { "" };
-        only = format!(" AND id {not} IN (SELECT value FROM json_each(?3))");
-        // Rows holding the words side by side first. This only reorders the
-        // matching rows; which rows match is the expression's alone.
-        if let Some(phrase) = &query.phrase {
-            parameters.push(phrase);
-            phrase_first = "id NOT IN (SELECT id FROM fts_notes WHERE fts_notes MATCH ?4),";
-        }
-    }
-    let sql = format!(
-        "SELECT id, title, {rank} AS score, {}
-         FROM {table} WHERE {table} MATCH ?1{only} ORDER BY {phrase_first} score LIMIT ?2",
-        snippet::snippet_sql(table, 2)
-    );
-    let mut hits = Vec::new();
-    for (id, title, score, snippet) in scored(index, &sql, &parameters)? {
-        let Some(kind) = hit_kind(data, kind, &id)? else {
-            continue;
-        };
-        hits.push(SearchHit {
-            id,
-            title,
-            kind,
-            score,
-            snippet,
-            match_kind: MatchKind::Body,
-            matched_name: None,
-        });
-    }
-    Ok(hits)
 }
 
 /// The hit's kind when `data.db` holds it live as a `kind`, else `None`.
@@ -479,36 +463,8 @@ fn is_live(data: &Connection, item_type: &str, item_id: &str) -> Result<bool, St
     .map(|row| row.is_some())
 }
 
-/// One ranked row: id, title, bm25 score, snippet.
-type Scored = (String, String, f64, Vec<SnippetSegment>);
-
-/// One ranked page from `sql` and its `parameters`. Every row is collected
-/// through `?`: a row that will not read stops the search rather than
-/// vanishing from the results.
-fn scored(
-    index: &Connection,
-    sql: &str,
-    parameters: &[&dyn ToSql],
-) -> Result<Vec<Scored>, StorageError> {
-    let mut statement = index.prepare(sql).map_err(failed)?;
-    let rows = statement
-        .query_map(parameters, |row| {
-            // The title is read null-tolerantly. Nothing this module inserts
-            // writes a NULL there, but an index written by another build might,
-            // and a NULL title is a hit with no label rather than a lost note.
-            Ok((
-                row.get::<_, String>(0)?,
-                row.get::<_, Option<String>>(1)?.unwrap_or_default(),
-                row.get::<_, f64>(2)?,
-                snippet::segments(&row.get::<_, Option<String>>(3)?.unwrap_or_default()),
-            ))
-        })
-        .map_err(failed)?;
-    rows.map(|row| row.map_err(failed)).collect()
-}
-
 /// The one `rusqlite::Error` conversion both halves of this module use.
-pub(super) fn failed(error: rusqlite::Error) -> StorageError {
+pub(crate) fn failed(error: rusqlite::Error) -> StorageError {
     StorageError::Failed {
         what: error.to_string(),
     }

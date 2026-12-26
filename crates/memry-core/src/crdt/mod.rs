@@ -27,8 +27,11 @@
 
 pub mod blocks;
 pub mod body_edit;
+pub mod body_writes;
 pub mod canonical;
 pub mod comments;
+pub mod compact;
+pub mod editor_resident;
 pub mod epoch;
 pub mod errors;
 pub mod inline_tokens;
@@ -40,8 +43,11 @@ pub(crate) mod resident;
 pub mod snapshot_batch;
 pub mod snapshot_cadence;
 pub mod snapshots;
+#[cfg(feature = "markdown")]
+pub(crate) mod table_order;
 pub mod text_extract;
 pub mod update_log;
+pub(crate) mod utf16;
 
 pub use canonical::canonical_fragment;
 pub use errors::CrdtError;

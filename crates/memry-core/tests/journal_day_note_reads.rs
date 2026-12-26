@@ -8,10 +8,10 @@
 //! day's, not as a note. Real first sync and pull, real chapter 04 crypto,
 //! real SQLite; only the transport and the secure store are fakes.
 
-mod http_fakes;
+use crate::http_fakes;
+use crate::support;
 
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use base64::Engine as _;
@@ -57,14 +57,8 @@ const OLD: &str = "2020-01-01T00:00:00.000Z";
 
 type Scripted = Result<HttpResponse, TransportError>;
 
-static SCRATCH: AtomicU64 = AtomicU64::new(0);
-
 fn scratch_vault() -> Vault {
-    let unique = SCRATCH.fetch_add(1, Ordering::Relaxed);
-    let dir = std::env::temp_dir().join(format!(
-        "memry-journal-day-reads-{}-{unique}",
-        std::process::id()
-    ));
+    let dir = support::scratch_dir("journal-day-note-reads").keep();
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("the scratch directory");
     Vault::open("vault-1".to_string(), dir.display().to_string()).expect("open")
@@ -93,6 +87,7 @@ fn session(transport: Arc<dyn Transport>) -> Arc<AuthSession> {
                 app_version: "1.0.0".to_string(),
                 vault_id: None,
             },
+            None,
         )
         .expect("a session"),
     )
@@ -448,6 +443,7 @@ async fn the_calendar_does_not_show_the_day_as_a_note() {
         start_at: "2019-12-01T00:00:00.000Z".to_owned(),
         end_at: "2020-02-01T00:00:00.000Z".to_owned(),
         include_unselected_sources: true,
+        include_completed_tasks: false,
         include_external: false,
         external_providers: None,
         enabled_property_names: Vec::new(),
@@ -455,6 +451,7 @@ async fn the_calendar_does_not_show_the_day_as_a_note() {
         local_timezone: "UTC".to_owned(),
         include_task_occurrences: false,
         now_ms: 0,
+        event_zones: None,
     };
     let items = vault
         .db_handle()
@@ -558,6 +555,11 @@ async fn a_null_journal_id_does_not_hide_every_note() {
     vault
         .db_handle()
         .call_blocking(|conn| {
+            // A row written before data migration 0025, whose insert trigger
+            // queues the id in `wiki_names_owed` (`NOT NULL`), so no NULL id
+            // is written after it.
+            conn.execute("DROP TRIGGER wiki_names_day_insert", [])
+                .expect("drop the trigger");
             conn.execute(
                 "INSERT INTO journal_entries (id, date) VALUES (NULL, '1999-01-01')",
                 [],

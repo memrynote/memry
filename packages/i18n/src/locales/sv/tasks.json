@@ -92,7 +92,14 @@
     },
     "groups": {
       "vaultRoot": "Valvets rot",
-      "noNote": "Ingen anteckning"
+      "noNote": "Ingen anteckning",
+      "thisWeek": "Den här veckan",
+      "later": "Senare",
+      "noDueDate": "Inget förfallodatum",
+      "noProject": "Inget projekt",
+      "yesterday": "Igår",
+      "earlier": "Tidigare",
+      "uncategorized": "Okategoriserat"
     },
     "dueDate": {
       "any": "Valfritt förfallodatum",
@@ -291,7 +298,8 @@
         "title": "Inget schemalagt",
         "subtitle": "Dra uppgifter hit för att planera om"
       }
-    }
+    },
+    "columnRegion": "Kolumnen {title}, {count, plural, one {# uppgift} other {# uppgifter}}"
   },
   "toasts": {
     "projectUpdated": "Projekt uppdaterat",
@@ -452,7 +460,10 @@
       "removeDate": "Ta bort datum",
       "clearTime": "Rensa tid",
       "addTime": "Lägg till tid",
-      "time": "Tid"
+      "time": "Tid",
+      "today": "Idag",
+      "tomorrow": "Imorgon",
+      "nextWeek": "Nästa vecka"
     },
     "componentsTasksDeleteProjectDialog": {
       "delete": "Radera \"",
@@ -540,9 +551,6 @@
     "componentsTasksDragDropMultiDragOverlay": {
       "moreTask": "ytterligare uppgift",
       "task": "uppgift"
-    },
-    "componentsTasksDragDropSidebarDropZones": {
-      "dropHere": "Släpp här"
     },
     "componentsTasksDragDropTaskRow": {
       "priority": "prioritet: "
@@ -638,10 +646,6 @@
       "search": "Sök…",
       "selected": "valda"
     },
-    "componentsTasksFiltersPriorityFilter": {
-      "filterByPriority": "Filtrera efter prioritet",
-      "priority": "Prioritet"
-    },
     "componentsTasksFiltersQuickFilters": {
       "quickFilters": "Snabbfilter:"
     },
@@ -729,11 +733,18 @@
       "exampleBuyMilkTomorrowHighPersonal": "Exempel: ”Köp mjölk !tomorrow !!high #personal”"
     },
     "componentsTasksQuickAddQuickOptionsBar": {
-      "quickOptions": "Snabbval:"
+      "quickOptions": "Snabbval:",
+      "insertOption": "Infoga {option}: {description}",
+      "dueToday": "Förfaller i dag",
+      "dueTomorrow": "Förfaller i morgon",
+      "highPriority": "Hög prioritet",
+      "lowPriority": "Låg prioritet",
+      "setProject": "Ange projekt"
     },
     "componentsTasksRepeatIndicator": {
       "of": "av ",
-      "completed": "klara"
+      "completed": "klara",
+      "ariaLabel": "Återkommande: {rule}"
     },
     "componentsTasksRepeatPicker": {
       "selectRepeatFrequency": "Välj upprepningsfrekvens",
@@ -824,6 +835,14 @@
       "noUpcomingTasks": "Inga kommande uppgifter",
       "tasksDueInTheNext7DaysWillAppearHerePlanYourWeekByAdding": "Uppgifter som förfaller inom de kommande 7 dagarna visas här. Planera din vecka genom att lägga till några uppgifter.",
       "addTask2": "Lägg till uppgift"
+    },
+    "componentsTasksTaskRow": {
+      "ariaLabel": "Uppgift: {title}",
+      "ariaLabelCompleted": "Uppgift: {title}, slutförd",
+      "selectTask": "Välj {title}"
+    },
+    "componentsTasksSectionDivider": {
+      "addTaskTo": "Lägg till uppgift i {section}"
     }
   },
   "phaseI": {
@@ -879,8 +898,7 @@
       "placeholder": "Skriv en översikt för det här projektet…",
       "createError": "Det gick inte att skapa översiktsanteckningen",
       "clearError": "Det gick inte att rensa översiktsanteckningen",
-      "loadError": "Det gick inte att läsa in översiktsanteckningen",
-      "saveError": "Det gick inte att spara översiktsanteckningen"
+      "loadError": "Det gick inte att läsa in översiktsanteckningen"
     }
   },
   "itemProjects": {

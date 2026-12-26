@@ -92,7 +92,14 @@
     },
     "groups": {
       "vaultRoot": "Rădăcina seifului",
-      "noNote": "Fără notiță"
+      "noNote": "Fără notiță",
+      "thisWeek": "Săptămâna aceasta",
+      "later": "Mai târziu",
+      "noDueDate": "Fără termen",
+      "noProject": "Fără proiect",
+      "yesterday": "Ieri",
+      "earlier": "Mai devreme",
+      "uncategorized": "Fără categorie"
     },
     "dueDate": {
       "any": "Orice termen",
@@ -291,7 +298,8 @@
         "title": "Nimic programat",
         "subtitle": "Trageți sarcini aici pentru a le reprograma"
       }
-    }
+    },
+    "columnRegion": "Coloana {title}, {count, plural, one {# sarcină} few {# sarcini} other {# de sarcini}}"
   },
   "toasts": {
     "projectUpdated": "Proiect actualizat",
@@ -452,7 +460,10 @@
       "removeDate": "Elimină data",
       "clearTime": "Șterge ora",
       "addTime": "Adaugă ora",
-      "time": "Ora"
+      "time": "Ora",
+      "today": "Astăzi",
+      "tomorrow": "Mâine",
+      "nextWeek": "Săptămâna viitoare"
     },
     "componentsTasksDeleteProjectDialog": {
       "delete": "Ștergeți \"",
@@ -540,9 +551,6 @@
     "componentsTasksDragDropMultiDragOverlay": {
       "moreTask": "sarcină",
       "task": "sarcină"
-    },
-    "componentsTasksDragDropSidebarDropZones": {
-      "dropHere": "Plasează aici"
     },
     "componentsTasksDragDropTaskRow": {
       "priority": "prioritate: "
@@ -638,10 +646,6 @@
       "search": "Caută…",
       "selected": "selectate"
     },
-    "componentsTasksFiltersPriorityFilter": {
-      "filterByPriority": "Filtrează după prioritate",
-      "priority": "Prioritate"
-    },
     "componentsTasksFiltersQuickFilters": {
       "quickFilters": "Filtre rapide:"
     },
@@ -729,11 +733,18 @@
       "exampleBuyMilkTomorrowHighPersonal": "Exemplu: „Cumpără lapte !tomorrow !!high #personal”"
     },
     "componentsTasksQuickAddQuickOptionsBar": {
-      "quickOptions": "Opțiuni rapide:"
+      "quickOptions": "Opțiuni rapide:",
+      "insertOption": "Inserează {option}: {description}",
+      "dueToday": "Scadentă azi",
+      "dueTomorrow": "Scadentă mâine",
+      "highPriority": "Prioritate ridicată",
+      "lowPriority": "Prioritate scăzută",
+      "setProject": "Setează proiectul"
     },
     "componentsTasksRepeatIndicator": {
       "of": "din ",
-      "completed": "finalizate"
+      "completed": "finalizate",
+      "ariaLabel": "Recurentă: {rule}"
     },
     "componentsTasksRepeatPicker": {
       "selectRepeatFrequency": "Selectează frecvența de repetare",
@@ -824,6 +835,14 @@
       "noUpcomingTasks": "Nicio sarcină viitoare",
       "tasksDueInTheNext7DaysWillAppearHerePlanYourWeekByAdding": "Sarcinile cu termen în următoarele 7 zile vor apărea aici. Planificați-vă săptămâna adăugând câteva sarcini.",
       "addTask2": "Adaugă o sarcină"
+    },
+    "componentsTasksTaskRow": {
+      "ariaLabel": "Sarcină: {title}",
+      "ariaLabelCompleted": "Sarcină: {title}, finalizată",
+      "selectTask": "Selectează {title}"
+    },
+    "componentsTasksSectionDivider": {
+      "addTaskTo": "Adaugă o sarcină în {section}"
     }
   },
   "phaseI": {
@@ -879,8 +898,7 @@
       "placeholder": "Scrie o prezentare generală pentru acest proiect…",
       "createError": "Nu s-a putut crea notița de prezentare generală",
       "clearError": "Nu s-a putut elimina notița de prezentare generală",
-      "loadError": "Nu s-a putut încărca notița de prezentare generală",
-      "saveError": "Nu s-a putut salva notița de prezentare generală"
+      "loadError": "Nu s-a putut încărca notița de prezentare generală"
     }
   },
   "itemProjects": {

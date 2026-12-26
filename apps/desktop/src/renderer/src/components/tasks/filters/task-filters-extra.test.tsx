@@ -5,7 +5,6 @@ import type { Project, Status, TaskFilters } from '@/data/tasks-data'
 import { defaultFilters } from '@/data/tasks-data'
 import { FilterEmptyState } from './filter-empty-state'
 import { FilterDropdown } from './filter-dropdown'
-import { PriorityFilter } from './priority-filter'
 import { QuickFilters } from './quick-filters'
 import { SaveFilterDialog } from './save-filter-dialog'
 import { SearchInput } from './search-input'
@@ -193,24 +192,6 @@ describe('task filter surfaces', () => {
     expect(onClose).toHaveBeenCalledTimes(1)
   })
 
-  it('toggles priorities from picker content', () => {
-    const onChange = vi.fn()
-    render(
-      <PriorityFilter
-        selectedPriorities={['urgent']}
-        onChange={onChange}
-        taskCountByPriority={{ urgent: 2, high: 3, medium: 0, low: 1, none: 4 }}
-      />
-    )
-
-    fireEvent.click(screen.getByRole('button', { name: /filterByPriority/ }))
-    fireEvent.click(screen.getByRole('option', { name: /High/ }))
-    expect(onChange).toHaveBeenCalledWith(['urgent', 'high'])
-
-    fireEvent.click(screen.getByRole('option', { name: /Urgent/ }))
-    expect(onChange).toHaveBeenLastCalledWith([])
-  })
-
   it('navigates the full filter dropdown panels and emits filter updates', () => {
     const onOpenChange = vi.fn()
     const onUpdateFilters = vi.fn()
@@ -273,7 +254,7 @@ describe('task filter surfaces', () => {
     expect(onUpdateFilters).toHaveBeenCalledWith({ priorities: ['urgent', 'high'] })
     fireEvent.click(screen.getByText('Urgent'))
     expect(onUpdateFilters).toHaveBeenLastCalledWith({ priorities: [] })
-    fireEvent.click(screen.getByText('Apply'))
+    fireEvent.click(screen.getByText('phaseF.componentsTasksDialogsBulkPriorityDialog.apply'))
     expect(onOpenChange).toHaveBeenCalledWith(false)
   })
 
@@ -390,7 +371,7 @@ describe('task filter surfaces', () => {
     )
 
     fireEvent.click(screen.getByText('Due date'))
-    fireEvent.click(screen.getByText('Today'))
+    fireEvent.click(screen.getByText('phaseF.componentsTasksDatePickerContent.today'))
     expect(onUpdateFilters).toHaveBeenCalledWith({
       dueDate: { type: 'today', customStart: null, customEnd: null }
     })

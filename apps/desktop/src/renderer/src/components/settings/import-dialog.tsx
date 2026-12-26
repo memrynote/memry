@@ -12,6 +12,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
 import { useImportRun } from '@/hooks/use-import-run'
+import { importService } from '@/services/import-service'
 import { notesKeys } from '@/hooks/use-notes-query'
 import { formatImportMessage, formatSkippedReason } from '@/lib/import-message'
 import {
@@ -80,7 +81,7 @@ export function ImportDialog({ item, open, onOpenChange }: ImportDialogProps) {
 
   const choose = async (directory = false) => {
     if (!item) return
-    const result = await window.api.import.pickFiles({
+    const result = await importService.pickFiles({
       label: item.fileSpec.label,
       extensions: item.fileSpec.extensions,
       allowMultiple: item.fileSpec.allowMultiple,
@@ -88,7 +89,8 @@ export function ImportDialog({ item, open, onOpenChange }: ImportDialogProps) {
       defaultPath: item.fileSpec.defaultPath,
       message: item.fileSpec.message
     })
-    if (result.canceled || result.filePaths.length === 0) return
+    // A failed picker answers `{ success: false, error }`; its service logged it.
+    if ('error' in result || result.canceled || result.filePaths.length === 0) return
     setPaths(result.filePaths)
     setAppleNotesState({ ready: false, options: {} })
     if (item.supportsPreview) void run.runPreview(item.id, result.filePaths)
@@ -118,12 +120,17 @@ export function ImportDialog({ item, open, onOpenChange }: ImportDialogProps) {
       return
     }
     if (paths.length === 0) return
-    void run.start(
-      item.id,
-      paths,
-      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the importer's options payload is a plain JSON object forwarded as-is
-      appleNotesSourcePath ? (appleNotesState.options as Record<string, unknown>) : undefined
-    )
+    void run
+      .start(
+        item.id,
+        paths,
+        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the importer's options payload is a plain JSON object forwarded as-is
+        appleNotesSourcePath ? (appleNotesState.options as Record<string, unknown>) : undefined
+      )
+      .then((imported) => {
+        // A run reads its picks once, so a retry needs a new pick, never the spent paths.
+        if (!imported) setPaths([])
+      })
   }
 
   const summary = run.summary

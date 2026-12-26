@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { notesService } from '@/services/notes-service'
 
 /**
  * Resolves an item's own icon straight from the vault, keyed by the id inside
@@ -33,7 +34,7 @@ type VaultIconKind = 'note'
 
 async function fetchAppearance(kind: VaultIconKind, id: string): Promise<VaultItemAppearance> {
   if (kind === 'note') {
-    const note = await window.api?.notes?.get?.(id)
+    const note = await notesService.get(id)
     return {
       icon: note?.emoji ?? null,
       iconColor: note?.iconColor ?? null

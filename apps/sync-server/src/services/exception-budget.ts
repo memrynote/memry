@@ -49,11 +49,20 @@ export const claimExceptionBudget = async (
     // `used` already includes this batch; grant the part of it that still fits.
     const granted = Math.min(requested, Math.max(0, EXCEPTION_BUDGET_PER_HOUR - (used - requested)))
     if (granted < requested) {
-      logger.warn('Exception budget exhausted, trimming batch', { requested, granted, used })
+      logger.warn('Exception budget exhausted, trimming batch', {
+        metric: 'telemetry_health',
+        outcome: 'exception_budget_trimmed',
+        requested,
+        granted,
+        trimmed: requested - granted,
+        used
+      })
     }
     return granted
   } catch (error) {
     logger.warn('Exception budget claim failed, forwarding untrimmed', {
+      metric: 'telemetry_health',
+      outcome: 'exception_budget_error',
       error: error instanceof Error ? error.message : String(error)
     })
     return requested

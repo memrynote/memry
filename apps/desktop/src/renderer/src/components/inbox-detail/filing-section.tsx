@@ -7,6 +7,7 @@ import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { Folder, Sparkles, Loader2, Check, Search, Plus, Image as ImageIcon } from '@/lib/icons'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useT } from '@memry/i18n/renderer'
+import { toast } from 'sonner'
 
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Input } from '@/components/ui/input'
@@ -17,9 +18,12 @@ import { DRAWER_ROW, DrawerSectionHeading } from '@/components/tasks/drawer-sect
 import { cn } from '@/lib/utils'
 import { confidenceBand } from '@/lib/confidence-band'
 import { useAISettingsContext } from '@/contexts/ai-settings-context'
+import { inboxService } from '@/services/inbox-service'
 import type { InboxItem, InboxItemListItem, Folder as FolderType, LinkedNote } from '@/types'
-import type { ImageFilingMode } from '@memry/domain-inbox'
+import type { ImageFilingMode } from '@/lib/inbox-client'
 import { createLogger } from '@/lib/logger'
+import { extractErrorMessage } from '@/lib/ipc-error'
+import { notesService } from '@/services/notes-service'
 
 const log = createLogger('Component:FilingSection')
 
@@ -77,6 +81,7 @@ export const FilingSection = ({
   className
 }: FilingSectionProps): React.JSX.Element => {
   const { t } = useT('inbox')
+  const { t: tNotes } = useT('notes')
   const { enabled: aiEnabled } = useAISettingsContext()
   const queryClient = useQueryClient()
   const [showAllFolders, setShowAllFolders] = useState(false)
@@ -87,7 +92,7 @@ export const FilingSection = ({
   const { data: vaultFolders = [] } = useQuery({
     queryKey: ['vault', 'folders'],
     queryFn: async () => {
-      const folderInfos = await window.api.notes.getFolders()
+      const folderInfos = await notesService.getFolders()
       const folders: FolderType[] = [{ id: '', name: t('detail.notesRootLabel'), path: '' }]
       for (const fi of folderInfos) {
         const normalizedPath = normalizeFolderPath(fi.path)
@@ -115,7 +120,7 @@ export const FilingSection = ({
     queryFn: async () => {
       if (!item?.id) return []
       try {
-        const response = await window.api.inbox.getSuggestions(item.id)
+        const response = await inboxService.getSuggestions(item.id)
         return response.suggestions || []
       } catch (error) {
         log.error('Failed to fetch AI suggestions', error)
@@ -129,8 +134,9 @@ export const FilingSection = ({
   // Convert AI suggestions to folder objects with confidence metadata
   const suggestedFolders = useMemo((): SuggestedFolder[] => {
     if (aiEnabled && aiSuggestions.length > 0) {
+      // The vault root is a folder suggestion too, with the path "".
       return aiSuggestions
-        .filter((s) => s.destination.type === 'folder' && s.destination.path)
+        .filter((s) => s.destination.type === 'folder' && s.destination.path !== undefined)
         .slice(0, 3)
         .map((s) => {
           const path = normalizeFolderPath(s.destination.path || '')
@@ -234,9 +240,11 @@ export const FilingSection = ({
     if (!trimmedSearch || isCreatingFolder) return
     setIsCreatingFolder(true)
     try {
-      const result = await window.api.notes.createFolder(trimmedSearch)
+      const result = await notesService.createFolder(trimmedSearch)
       if (!result.success) {
-        log.error('Failed to create folder', { path: trimmedSearch })
+        const error = 'error' in result ? result.error : undefined
+        log.error('Failed to create folder', { path: trimmedSearch, error })
+        toast.error(extractErrorMessage(error, tNotes('phaseI.errors.failedToCreateFolder')))
         return
       }
 
@@ -269,11 +277,12 @@ export const FilingSection = ({
       setShowAllFolders(false)
       setFolderSearch('')
     } catch (error) {
-      log.error('Failed to create folder', error)
+      log.error('Failed to create folder', { path: trimmedSearch, error })
+      toast.error(extractErrorMessage(error, tNotes('phaseI.errors.failedToCreateFolder')))
     } finally {
       setIsCreatingFolder(false)
     }
-  }, [trimmedSearch, isCreatingFolder, queryClient, onFolderSelect, t])
+  }, [trimmedSearch, isCreatingFolder, queryClient, onFolderSelect, t, tNotes])
 
   // Embedding stores the image under the owning note's attachments, so there is
   // no folder for the user to choose — showing "File to" there would promise a

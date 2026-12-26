@@ -23,11 +23,11 @@
 //! | a body fetch for an unknown note is refused     | chapter 07 §7.15                      |
 //! | a locked device refuses before the first request | no key, no network                   |
 
-mod http_fakes;
+#[allow(unused_imports)]
+use crate::http_fakes;
 
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
@@ -68,15 +68,12 @@ const OLD: &str = "2020-01-01T00:00:00.000Z";
 /// test's premise can quietly invert on some future afternoon (defect 133).
 const RECENT: &str = "2099-01-01T00:00:00.000Z";
 
-static SCRATCH: AtomicU64 = AtomicU64::new(0);
-
 fn scratch_vault(label: &str) -> Vault {
-    let unique = SCRATCH.fetch_add(1, Ordering::Relaxed);
-    let dir: PathBuf = std::env::temp_dir().join(format!(
-        "memry-api-vault-sync-{label}-{}-{unique}",
-        std::process::id()
-    ));
-    let _ = std::fs::remove_dir_all(&dir);
+    let dir: PathBuf = tempfile::Builder::new()
+        .prefix(&format!("memry-api-vault-sync-{label}-"))
+        .tempdir()
+        .expect("the scratch directory")
+        .keep();
     std::fs::create_dir_all(&dir).expect("the scratch directory");
     Vault::open("vault-1".to_string(), dir.display().to_string()).expect("open")
 }
@@ -112,6 +109,7 @@ fn session(transport: Arc<FakeTransport>, unlocked: bool) -> Arc<AuthSession> {
             BASE.to_string(),
             "ios".to_string(),
             descriptor(),
+            None,
         )
         .expect("a session"),
     )
@@ -509,19 +507,45 @@ async fn a_device_that_has_never_unlocked_refuses_before_it_asks_anything() {
     assert_eq!(transport.call_count(), 0);
 }
 
+/// A first sync and a pass over one vault run one at a time. The pass's body
+/// step and the first sync's bodies pass both settle debts, so a pass running
+/// inside a first sync could see a merged pull settle a debt the pass's own
+/// feed page had just owed past a gap.
+#[tokio::test]
+async fn a_first_sync_and_a_pass_over_one_vault_run_one_at_a_time() {
+    let vault = scratch_vault("one-at-a-time");
+    let (public, secret) = keypair();
+    let mut script = first_sync_script(&public, secret, OLD);
+    let first_sync_requests = script.len();
+    // The pass's first request, answered once the first sync is done.
+    script.push(Err(memry_core::api::errors::TransportError::Cancelled));
+    let transport = FakeTransport::slow(script, 20);
+    let session = session(transport.clone(), true);
+    let first = vault.sync(Arc::clone(&session));
+    let pass = vault.sync(session);
+
+    let (synced, passed) = tokio::join!(first.first_sync(None), pass.sync_now());
+    synced.expect("the first sync was not interleaved with the pass");
+    assert!(
+        passed.is_err(),
+        "the pass ran after it, into the scripted failure"
+    );
+    let urls: Vec<String> = transport.calls().iter().map(|c| c.url.clone()).collect();
+    assert_eq!(urls.len(), first_sync_requests + 1, "{urls:?}");
+    assert!(urls[first_sync_requests].contains("/devices"), "{urls:?}");
+}
+
 /// A first sync pulls every live body it holds to the head, so the first pass
 /// after it owes nothing. That pass's feed page serves `noteBodies` (empty), the
 /// one-time legacy pull's trigger (chapter 07 §7.17), and owing every held
 /// document there re-pulled the whole vault one document at a time.
 #[tokio::test]
 async fn the_first_pass_after_a_first_sync_owes_no_body_it_already_pulled() {
-    let dir: PathBuf = std::env::temp_dir().join(format!(
-        "memry-api-vault-sync-no-reowe-{}-{}",
-        std::process::id(),
-        SCRATCH.fetch_add(1, Ordering::Relaxed)
-    ));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).expect("the scratch directory");
+    let dir: PathBuf = tempfile::Builder::new()
+        .prefix("memry-api-vault-sync-no-reowe-")
+        .tempdir()
+        .expect("the scratch directory")
+        .keep();
     let vault = Vault::open("vault-1".to_string(), dir.display().to_string()).expect("open");
     let side = memry_core::storage::open_data(&dir.join("data.db")).expect("a second handle");
     let owed = || {
@@ -587,13 +611,11 @@ async fn the_first_pass_after_a_first_sync_owes_no_body_it_already_pulled() {
 /// merged, and nothing would pull it again.
 #[tokio::test]
 async fn a_window_document_whose_first_sync_pull_stopped_is_owed() {
-    let dir: PathBuf = std::env::temp_dir().join(format!(
-        "memry-api-vault-sync-stopped-{}-{}",
-        std::process::id(),
-        SCRATCH.fetch_add(1, Ordering::Relaxed)
-    ));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).expect("the scratch directory");
+    let dir: PathBuf = tempfile::Builder::new()
+        .prefix("memry-api-vault-sync-stopped-")
+        .tempdir()
+        .expect("the scratch directory")
+        .keep();
     let vault = Vault::open("vault-1".to_string(), dir.display().to_string()).expect("open");
     let side = memry_core::storage::open_data(&dir.join("data.db")).expect("a second handle");
     let (public, secret) = keypair();

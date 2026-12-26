@@ -1,0 +1,120 @@
+{
+  "voice": "i5OXFdxBvUlXYUxpwQgy",
+  "model": "eleven_v4",
+  "settings": {
+    "stability": 0.5,
+    "similarity_boost": 0.8
+  },
+  "brand": "Memree note",
+  "endCard": {
+    "at": "Try this",
+    "url": "memrynote.com",
+    "headline": ["Try it with", "a screenshot."],
+    "lines": []
+  },
+  "youtube": {
+    "title": "How I Find a Screenshot When I Only Remember Two Words",
+    "summary": "I remember “retry later,” but not the filename. Here’s how I search the words inside a screenshot in MemryNote and open either the image or the note that holds it.",
+    "docs": "user-guide/search",
+    "playlist": "tutorials",
+    "tags": ["screenshot search", "search text in images", "OCR", "local search", "note taking app"]
+  },
+  "thumbnails": [
+    {
+      "text": "Two words.\nOne file.",
+      "shot": {
+        "scene": "file",
+        "at": 9,
+        "x": 510,
+        "y": 214,
+        "w": 240,
+        "h": 174
+      }
+    },
+    {
+      "text": "Retry\nlater.",
+      "shot": {
+        "scene": "find",
+        "at": 9,
+        "x": 953,
+        "y": 423,
+        "w": 973,
+        "h": 547
+      }
+    },
+    {
+      "text": "Inside\na note?",
+      "shot": {
+        "scene": "question",
+        "at": 1.2,
+        "x": 950,
+        "y": 314,
+        "w": 640,
+        "h": 560
+      }
+    }
+  ],
+  "scenes": [
+    {
+      "id": "find",
+      "title": "Find the screenshot",
+      "text": "Three screenshots. No filename. All I remember is “retry later.” There it is. “Payment unavailable. Retry later.” That’s the one I’d bring to the meeting.",
+      "lead": 0.12,
+      "tail": 1.6
+    },
+    {
+      "id": "review",
+      "title": "The checkout review",
+      "text": "I’m Kaan. I build {brand}. Here’s a little example I put together. Maya’s a designer. She’s got a checkout review at four, and there’s one question she wants to ask. If a payment fails, do we actually tell people how long to wait?",
+      "tail": 1.75
+    },
+    {
+      "id": "screens",
+      "title": "Three checkout screens",
+      "text": "Here’s what she’s testing. You’re at the pier, trying to buy two passes for the ferry. You tap once, and you get this message. Your wallet wasn’t charged. A few minutes later, the purchase goes through. Both screens show thirty-six dollars. Both have the same little lighthouse.",
+      "tail": 1.75
+    },
+    {
+      "id": "where",
+      "title": "Where the images live",
+      "text": "Now look at the names. The only difference is that last digit. Those two are image files in the Harbor folder. There’s one more screenshot from an earlier test with a single ticket. That one’s inside a note called Checkout review, right below the steps Maya took to get there.",
+      "tail": 1.75
+    },
+    {
+      "id": "words",
+      "title": "Use the words in the picture",
+      "text": "So how did I know which file to open? I’ll go back to the error for a second. Look at the second line. Those two words aren’t in the filename. I didn’t type them into a note, either. They’re part of the picture. And that’s enough to search for them.",
+      "tail": 1.75
+    },
+    {
+      "id": "ocr",
+      "title": "Let text recognition finish",
+      "text": "The app reads the letters in the picture and adds them to a search index on this Mac. That’s called optical character recognition, or O C R. It’s free, and English comes with the app, so it works offline. If you’ve just added a folder full of screenshots, give it some time. A new image might not show up until the app finishes reading it.",
+      "tail": 1.75
+    },
+    {
+      "id": "file",
+      "title": "Open a standalone image",
+      "text": "Let’s do that first search again. I’ll press Command K. This time, watch the list as I type “retry later.” There’s just one match. I’ll press Return, and the image opens in the file viewer. Now I can read the whole message. It says “later,” but it never says when.",
+      "tail": 1.75
+    },
+    {
+      "id": "note",
+      "title": "Open the note behind a picture",
+      "text": "Now for the other case. Remember the single ticket? The message on that screen was “balance pending.” I’ll type those two words into the very same search box. Look what comes up instead of a filename. It’s Checkout review. When I open it, I get the note, the test steps, and the screenshot together.",
+      "tail": 1.75
+    },
+    {
+      "id": "question",
+      "title": "Bring a question to the meeting",
+      "text": "That first test was on a slow connection. The money was still on its way. That’s different from a payment that never went through. Under Follow-up, I’ll add a question for the failed payment. “How long should someone wait before trying again?” Now Maya has both examples and a specific question to take into the call.",
+      "tail": 1.75
+    },
+    {
+      "id": "try",
+      "title": "Try it yourself",
+      "text": "Try this with a screenshot you already have.",
+      "tail": 3.3
+    }
+  ]
+}

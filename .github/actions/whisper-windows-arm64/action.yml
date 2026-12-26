@@ -1,0 +1,23 @@
+name: Windows ARM64 Whisper toolchain
+description: Use the runner's native LLVM to build ggml with the MSVC ABI.
+runs:
+  using: composite
+  steps:
+    - shell: pwsh
+      run: |
+        $ErrorActionPreference = 'Stop'
+        $llvm = Join-Path $env:ProgramFiles 'LLVM/bin'
+        $clang = (Get-Item (Join-Path $llvm 'clang-cl.exe')).FullName.Replace('\', '/')
+        $null = Get-Item (Join-Path $llvm 'libclang.dll')
+        Get-Command ninja -ErrorAction Stop | Out-Null
+
+        # cmake-rs otherwise chooses a Visual Studio project with cl.exe. whisper-rs-sys
+        # forwards the compiler settings to CMake; the Rust target and MSVC runtime stay the same.
+        @(
+          'CMAKE_GENERATOR=Ninja'
+          "CMAKE_C_COMPILER=$clang"
+          "CMAKE_CXX_COMPILER=$clang"
+          "LIBCLANG_PATH=$llvm"
+        ) >> $env:GITHUB_ENV
+        & $clang --version
+        exit $LASTEXITCODE

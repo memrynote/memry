@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useT } from '@memry/i18n/renderer'
 import type { TFunction } from 'i18next'
-import type { TaskActivityEntry } from '@memry/rpc/tasks'
+import type { TaskActivityEntry } from '@memry/contracts/tasks-api'
 import {
   Sheet,
   SheetContent,
@@ -18,9 +18,11 @@ import {
   SelectTrigger,
   SelectValue
 } from '@/components/ui/select'
-import { TASK_ACTIVITY_RETENTION_DAYS } from '@memry/db-schema/schema/task-activity'
 import { useTaskActivity } from '@/hooks/use-task-activity'
 import { TaskActivityRow, actionLabel } from './task-activity-row'
+
+// Matches the activity cutoff in memry-core's tasks projector.
+const TASK_ACTIVITY_RETENTION_DAYS = 90
 
 const FILTERABLE_ACTIONS = [
   'created',

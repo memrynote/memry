@@ -58,6 +58,17 @@ struct EditorUndoStep: Sendable, Equatable {
     /// at the pane's offsets: each finds the chip where the block holds it
     /// then (`NoteEditorViewModel.rewriteDate`).
     var date: DateRewrite?
+    /// A task-producing edit must replay through the task and note owner.
+    var taskCommand: NoteTaskCommand?
+
+    static func task(_ command: NoteTaskCommand) -> EditorUndoStep {
+        EditorUndoStep(
+            name: "Task",
+            backward: .restoreBlock(snapshot: command.beforeSnapshot),
+            forward: .restoreBlock(snapshot: command.afterSnapshot),
+            taskCommand: command
+        )
+    }
 
     struct DateRewrite: Sendable, Equatable {
         let blockId: String
@@ -124,9 +135,9 @@ final class EditorUndoStack {
     }
 
     /// Takes the next step to undo, moving it onto the redo stack.
-    func popUndo() -> EditorUndoStep? {
+    func popUndo(replayed: EditorUndoStep? = nil) -> EditorUndoStep? {
         guard let step = undoable.popLast() else { return nil }
-        redoable.append(step)
+        redoable.append(replayed ?? step)
         return step
     }
 
@@ -138,9 +149,9 @@ final class EditorUndoStack {
         redoable = [step]
     }
 
-    func popRedo() -> EditorUndoStep? {
+    func popRedo(replayed: EditorUndoStep? = nil) -> EditorUndoStep? {
         guard let step = redoable.popLast() else { return nil }
-        undoable.append(step)
+        undoable.append(replayed ?? step)
         return step
     }
 

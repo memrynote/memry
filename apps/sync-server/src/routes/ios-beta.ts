@@ -69,9 +69,10 @@ iosBeta.post('/join', async (c) => {
 
   const segment = await addToIosBetaSegment(c.env.RESEND_API_KEY, email)
   if (segment.ok) {
+    // Do not tag Resend contacts (keyed by plaintext email) with `install_hash`:
+    // that creates a cross-system join between customer email and PostHog telemetry (#7981).
     const tagged = await tagIosBetaContact(c.env.RESEND_API_KEY, email, {
-      signup_source: 'desktop',
-      ...(installHash ? { install_hash: installHash } : {})
+      signup_source: 'desktop'
     })
     if (!tagged.ok) {
       logger.warn('Resend contact properties not set', {
@@ -98,6 +99,7 @@ iosBeta.post('/join', async (c) => {
         event: 'ios_beta_joined',
         distinct_id: resolveDistinctId({ installHash, accountHash, environment }),
         properties: {
+          install_hash: installHash,
           source,
           app_version: appVersion,
           platform,

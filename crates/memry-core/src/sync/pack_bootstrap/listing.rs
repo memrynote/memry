@@ -20,7 +20,7 @@ const MAX_PACK_LIST_PAGES: usize = 20;
 const PRESIGN_EXPIRY_SAFETY_SECONDS: i64 = 30;
 
 /// One listed pack with a live presigned URL.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct PackSummary {
     pub id: String,
     pub kind: PackKind,
@@ -33,6 +33,26 @@ pub struct PackSummary {
     /// `(coverFrom, coverThrough]` on the `server_cursor` axis (§8.10).
     /// `None` on a pack written before §8.10, which is a cache only.
     pub cover: Option<(i64, i64)>,
+}
+
+/// Prints the URL without its query: the presigned signature is a credential.
+impl std::fmt::Debug for PackSummary {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let url = self
+            .url
+            .split_once('?')
+            .map_or(&*self.url, |(path, _)| path);
+        f.debug_struct("PackSummary")
+            .field("id", &self.id)
+            .field("kind", &self.kind)
+            .field("max_cursor", &self.max_cursor)
+            .field("item_count", &self.item_count)
+            .field("byte_size", &self.byte_size)
+            .field("url", &url)
+            .field("expires_at", &self.expires_at)
+            .field("cover", &self.cover)
+            .finish()
+    }
 }
 
 impl PackSummary {
@@ -231,6 +251,19 @@ mod tests {
             )
             .is_none()
         );
+    }
+
+    #[test]
+    fn debug_keeps_the_presigned_query_out() {
+        let pack = listed_pack(
+            &serde_json::json!({"id": "p", "itemKind": "record", "maxCursor": 5,
+                "url": "https://r2.example/p?X-Amz-Signature=s", "expiresAt": 1_000}),
+            900,
+        )
+        .expect("a record pack");
+        let printed = format!("{pack:?}");
+        assert!(printed.contains("https://r2.example/p"), "{printed}");
+        assert!(!printed.contains("X-Amz"), "{printed}");
     }
 
     #[test]

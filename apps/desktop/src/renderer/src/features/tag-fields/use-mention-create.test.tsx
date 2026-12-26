@@ -1,3 +1,4 @@
+import { commands } from '../../../../generated/bindings'
 import { useRef } from 'react'
 import { render, screen, waitFor, fireEvent } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -9,15 +10,6 @@ import type { PresetOffer, TagSchemaSnapshot } from '@memry/contracts/tag-schema
 import { useMentionCreate } from './use-mention-create'
 
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }))
-
-type Fn = ReturnType<typeof vi.fn>
-const api = window.api as unknown as {
-  tags: Record<string, Fn>
-  notes: Record<string, Fn>
-  properties: Record<string, Fn>
-  onTagsChanged: Fn
-  onPropertyDefinitionChanged: Fn
-}
 
 const textField = (name: string): ResolvedField => ({
   name,
@@ -89,7 +81,7 @@ function Host(): React.JSX.Element {
 }
 
 async function openMenu(snap: TagSchemaSnapshot = snapshot()): Promise<void> {
-  api.tags.getSchemaSnapshot = vi.fn().mockResolvedValue(snap)
+  vi.mocked(commands.tagsGetSchemaSnapshot).mockResolvedValue(snap)
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   client.setQueryData(['tags', 'schema-snapshot'], snap)
   render(
@@ -108,13 +100,11 @@ beforeEach(() => {
   editor.insertInlineContent.mockClear()
   editor.focus.mockClear()
   vi.mocked(toast.error).mockClear()
-  api.onTagsChanged = vi.fn().mockReturnValue(() => {})
-  api.onPropertyDefinitionChanged = vi.fn().mockReturnValue(() => {})
-  api.notes.create = vi.fn().mockImplementation(async ({ title }: { title: string }) => ({
-    success: true,
-    note: { id: 'new-1', title }
+  vi.mocked(commands.notesCreate, { partial: true }).mockImplementation(async ({ title }) => ({
+    id: 'new-1',
+    title: title ?? ''
   }))
-  api.properties.merge = vi.fn().mockResolvedValue({ success: true })
+  vi.mocked(commands.propertiesMerge).mockResolvedValue({ properties: {}, removed: [] })
 })
 
 describe('mention create menu', () => {
@@ -146,7 +136,7 @@ describe('mention create menu', () => {
     await userEvent.keyboard('{Enter}')
 
     await waitFor(() =>
-      expect(api.notes.create).toHaveBeenCalledWith({
+      expect(commands.notesCreate).toHaveBeenCalledWith({
         title: 'Ada Lovelace',
         content: '',
         tags: ['person']
@@ -176,7 +166,9 @@ describe('mention create menu', () => {
     await userEvent.keyboard('{ArrowDown}{ArrowDown}{Tab}')
 
     await waitFor(() =>
-      expect(api.notes.create).toHaveBeenCalledWith(expect.objectContaining({ tags: ['company'] }))
+      expect(commands.notesCreate).toHaveBeenCalledWith(
+        expect.objectContaining({ tags: ['company'] })
+      )
     )
   })
 
@@ -186,7 +178,7 @@ describe('mention create menu', () => {
     fireEvent.mouseDown(option(/Plain note/))
 
     await waitFor(() =>
-      expect(api.notes.create).toHaveBeenCalledWith({ title: 'Ada Lovelace', content: '' })
+      expect(commands.notesCreate).toHaveBeenCalledWith({ title: 'Ada Lovelace', content: '' })
     )
     expect(editor.insertInlineContent).toHaveBeenCalledWith(
       [expect.objectContaining({ type: 'wikiLink' }), ' '],
@@ -200,18 +192,18 @@ describe('mention create menu', () => {
     const updated = snapshot({
       tags: { ...snapshot().tags, book: tag('book', [textField('Author')], { preset: 'book' }) }
     })
-    api.tags.editSchema = vi.fn().mockResolvedValue({ snapshot: updated, tag: 'Book' })
+    vi.mocked(commands.tagsEditSchema).mockResolvedValue({ snapshot: updated, tag: 'Book' })
 
     fireEvent.mouseDown(option(/Book/))
 
     await waitFor(() =>
-      expect(api.notes.create).toHaveBeenCalledWith({
+      expect(commands.notesCreate).toHaveBeenCalledWith({
         title: 'Ada Lovelace',
         content: '',
         tags: ['book']
       })
     )
-    expect(api.tags.editSchema).toHaveBeenCalledWith({ kind: 'add-preset', preset: 'book' })
+    expect(commands.tagsEditSchema).toHaveBeenCalledWith({ kind: 'add-preset', preset: 'book' })
     expect(await screen.findByTestId('quick-fields-card')).toBeInTheDocument()
   })
 
@@ -221,7 +213,7 @@ describe('mention create menu', () => {
     await userEvent.keyboard('{Escape}')
 
     expect(editor.insertInlineContent).toHaveBeenCalledWith('Ada Lovelace')
-    expect(api.notes.create).not.toHaveBeenCalled()
+    expect(commands.notesCreate).not.toHaveBeenCalled()
     expect(screen.queryByRole('listbox', { name: /Create/ })).not.toBeInTheDocument()
   })
 
@@ -247,7 +239,7 @@ describe('mention create menu', () => {
   })
 
   it('tells the user when creating fails and inserts no link', async () => {
-    api.notes.create = vi.fn().mockResolvedValue({ success: false, error: 'disk full' })
+    vi.mocked(commands.notesCreate).mockRejectedValue(new Error('disk full'))
     await openMenu()
 
     await userEvent.keyboard('{Enter}')
@@ -267,7 +259,9 @@ describe('mention create menu', () => {
     await userEvent.type(input, '  Mathematician {Enter}')
 
     await waitFor(() =>
-      expect(api.properties.merge).toHaveBeenCalledWith('new-1', { 'Job title': 'Mathematician' })
+      expect(commands.propertiesMerge).toHaveBeenCalledWith('new-1', {
+        'Job title': 'Mathematician'
+      })
     )
     expect(screen.queryByTestId('quick-fields-card')).not.toBeInTheDocument()
     expect(editor.focus).toHaveBeenCalled()
@@ -281,7 +275,7 @@ describe('mention create menu', () => {
 
     await userEvent.keyboard('{Enter}')
 
-    await waitFor(() => expect(api.notes.create).toHaveBeenCalled())
+    await waitFor(() => expect(commands.notesCreate).toHaveBeenCalled())
     expect(screen.queryByTestId('quick-fields-card')).not.toBeInTheDocument()
   })
 })

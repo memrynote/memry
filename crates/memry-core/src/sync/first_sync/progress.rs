@@ -51,6 +51,13 @@ pub(crate) async fn read_body_counts(db: &Db) -> Result<(u64, u64), StorageError
     db.call(|conn| body_counts(conn)).await
 }
 
+/// [`read_body_counts`] on the read pool, for the bodies pass's progress: the
+/// write-back a pack phase starts keeps the writer busy (#5350). Progress
+/// only; the pool does not see an open sync transaction.
+pub(super) async fn read_body_counts_pooled(db: &Db) -> Result<(u64, u64), StorageError> {
+    db.read(body_counts).await
+}
+
 /// The items this device could not open: one per corrupt row (#6169). Read
 /// from the rows, not summed per pull, because the manifest reconcile and the
 /// metadata pass can pull the same corrupt item and each would count it.
@@ -68,33 +75,6 @@ pub(super) async fn read_corrupt_count(db: &Db) -> Result<usize, StorageError> {
 }
 
 impl FirstSync {
-    pub(super) async fn report_unopened(&self, report: &super::FirstSyncReport) {
-        use crate::seams::diagnostics::CoreDiagnostic;
-        if report.metadata_corrupt > 0 {
-            match self
-                .db
-                .call(|conn| crate::sync::unopened::inventory(conn))
-                .await
-            {
-                Ok(events) => {
-                    for event in events {
-                        self.diagnostics.emit(event);
-                    }
-                }
-                Err(_) => self
-                    .diagnostics
-                    .emit(CoreDiagnostic::UnopenedInventoryFailed),
-            }
-        }
-        for (&(item_type, cause), &count) in &report.bodies.causes {
-            self.diagnostics.emit(CoreDiagnostic::UnopenedItems {
-                item_type,
-                cause,
-                count,
-            });
-        }
-    }
-
     /// One records tick from the tables. `inventory_complete` is whether the
     /// feed has been read to its end: before that the vault's total is not
     /// known, and the tick says so rather than inventing one.

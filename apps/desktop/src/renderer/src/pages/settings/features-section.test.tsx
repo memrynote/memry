@@ -1,12 +1,10 @@
+import { commands } from '../../../../generated/bindings'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { FeaturesSection } from './features-section'
 
-const setFeaturesSettings = vi.fn().mockResolvedValue({ success: true })
-
 beforeEach(() => {
-  const settingsMock = window.api.settings as Record<string, unknown>
-  settingsMock.getFeaturesSettings = vi.fn().mockResolvedValue({
+  vi.mocked(commands.settingsGetGroup).mockResolvedValue({
     home: true,
     inbox: true,
     journal: true,
@@ -14,7 +12,6 @@ beforeEach(() => {
     calendar: true,
     graph: true
   })
-  settingsMock.setFeaturesSettings = setFeaturesSettings
 })
 
 describe('FeaturesSection', () => {
@@ -22,6 +19,8 @@ describe('FeaturesSection', () => {
     render(<FeaturesSection />)
     const tasksSwitch = await screen.findByRole('switch', { name: /tasks/i })
     fireEvent.click(tasksSwitch)
-    await waitFor(() => expect(setFeaturesSettings).toHaveBeenCalledWith({ tasks: false }))
+    await waitFor(() =>
+      expect(commands.settingsSetGroup).toHaveBeenCalledWith('features', { tasks: false })
+    )
   })
 })

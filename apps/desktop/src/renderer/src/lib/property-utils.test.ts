@@ -18,11 +18,12 @@ describe('property utilities', () => {
 
   it('returns defaults for each property type', () => {
     vi.useFakeTimers()
-    vi.setSystemTime(new Date('2026-05-12T10:20:30.000Z'))
+    vi.setSystemTime(new Date(2026, 4, 12, 10, 20, 30))
 
     expect(getDefaultValueForType('checkbox')).toBe(false)
     expect(getDefaultValueForType('number')).toBe(0)
-    expect(getDefaultValueForType('date')).toBe('2026-05-12T10:20:30.000Z')
+    // A new date property starts on today's local day, in the `YYYY-MM-DD` shape the picker stores.
+    expect(getDefaultValueForType('date')).toBe('2026-05-12')
     expect(getDefaultValueForType('multiselect')).toEqual([])
     expect(getDefaultValueForType('relation')).toEqual([])
     expect(getDefaultValueForType('status')).toBeNull()

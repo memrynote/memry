@@ -1,7 +1,6 @@
 //! `vectors.db` on real SQLite files: the open policy and `VectorStore`.
 
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
 
 use memry_core::api::errors::StorageError;
 use memry_core::storage::migrations::{INDEX_MIGRATIONS, latest_version, user_version};
@@ -15,15 +14,7 @@ struct Scratch(PathBuf);
 
 impl Scratch {
     fn new(label: &str) -> Self {
-        static COUNTER: AtomicU64 = AtomicU64::new(0);
-        let unique = COUNTER.fetch_add(1, Ordering::Relaxed);
-        let dir = std::env::temp_dir().join(format!(
-            "memry-vector-store-{label}-{}-{unique}",
-            std::process::id()
-        ));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).expect("scratch dir");
-        Self(dir)
+        Self(crate::support::scratch_dir(&format!("vector-store-{label}")).keep())
     }
 
     fn vectors(&self) -> PathBuf {
@@ -374,6 +365,7 @@ fn a_vault_with_vectors_keeps_index_db_at_its_schema_version() {
     assert!(with(&data, user_version) >= 17);
 }
 
+#[cfg(unix)]
 fn one_note(path: &Path) {
     let db = opened(path);
     with(&db, |conn| {

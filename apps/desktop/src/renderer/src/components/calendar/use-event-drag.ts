@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import { parseLocalDate, toLocalDateKey } from './date-utils'
 import type { CalendarProjectionItem } from '@/services/calendar-service'
 import { HOUR_HEIGHT, SNAP_MINUTES } from './time-grid-constants'
+import { isTaskOccurrence, isTaskOccurrenceResizable } from './task-occurrence-schedule'
 
 const MOVE_THRESHOLD_PX = 4
 const DEFAULT_DURATION_MINUTES = 60
@@ -81,11 +82,14 @@ export function computeResizedTimes(
  */
 export function isEventMovable(item: CalendarProjectionItem): boolean {
   const isDraggableSource = item.sourceType === 'event' || item.sourceType === 'task'
-  return isDraggableSource && item.editability?.canMove && !item.isAllDay
+  // A repeating task's future occurrence is read-only in the core, but the
+  // renderer lets it move: the gesture writes the series' time, not a date.
+  const canMove = item.editability?.canMove || isTaskOccurrence(item)
+  return isDraggableSource && canMove && !item.isAllDay
 }
 
 export function isEventResizable(item: CalendarProjectionItem): boolean {
-  return isEventMovable(item) && item.editability?.canResize
+  return isEventMovable(item) && (item.editability?.canResize || isTaskOccurrenceResizable(item))
 }
 
 function minutesOfDay(iso: string): number {
@@ -223,7 +227,10 @@ export function useEventDrag({
       let times: DragTimes
       let columnIndex: number
       if (state.mode.kind === 'move') {
-        columnIndex = columnIndexAtClientX?.(e.clientX) ?? state.originColumnIndex
+        // An occurrence stays on its day: only its time of day can change.
+        columnIndex = isTaskOccurrence(state.item)
+          ? state.originColumnIndex
+          : (columnIndexAtClientX?.(e.clientX) ?? state.originColumnIndex)
         const targetDate = dateForColumn(columnIndex)
         times = computeMovedTimes(
           state.originStartMin,

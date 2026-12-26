@@ -1,0 +1,369 @@
+{
+  "name": "sync",
+  "steps": [
+    {
+      "argv": [
+        "sync"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Usage: memrynote [--vault <path>] sync status|queue-size|history|devices|storage|quarantine|check-device|pause|resume|settings|update-setting|trigger|note-state|large-notes|unsent-notes|binding|progress|rename-device|remove-device\n"
+    },
+    {
+      "argv": [
+        "sync",
+        "bogus"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Usage: memrynote [--vault <path>] sync status|queue-size|history|devices|storage|quarantine|check-device|pause|resume|settings|update-setting|trigger|note-state|large-notes|unsent-notes|binding|progress|rename-device|remove-device\n"
+    },
+    {
+      "argv": [
+        "sync",
+        "status"
+      ],
+      "exit": 0,
+      "stdout": "{\n  \"status\": \"idle\",\n  \"pendingCount\": 0\n}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "sync",
+        "status"
+      ],
+      "exit": 0,
+      "stdout": "{\"status\":\"idle\",\"pendingCount\":0}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "sync",
+        "queue-size"
+      ],
+      "exit": 0,
+      "stdout": "{\n  \"pending\": 0,\n  \"failed\": 0,\n  \"deadLetter\": 0,\n  \"total\": 0\n}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "sync",
+        "queue-size"
+      ],
+      "exit": 0,
+      "stdout": "{\"pending\":0,\"failed\":0,\"deadLetter\":0,\"total\":0}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "sync",
+        "history"
+      ],
+      "exit": 0,
+      "stdout": "{\n  \"entries\": [],\n  \"total\": 0\n}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "sync",
+        "history",
+        "--limit",
+        "5",
+        "--offset",
+        "2"
+      ],
+      "exit": 0,
+      "stdout": "{\"entries\":[],\"total\":0}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "sync",
+        "history",
+        "--limit",
+        "abc"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Invalid number: abc\n"
+    },
+    {
+      "argv": [
+        "sync",
+        "quarantine"
+      ],
+      "exit": 0,
+      "stdout": "[]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "sync",
+        "quarantine"
+      ],
+      "exit": 0,
+      "stdout": "[]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "sync",
+        "check-device"
+      ],
+      "exit": 0,
+      "stdout": "{\n  \"status\": \"unknown\"\n}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "sync",
+        "pause"
+      ],
+      "exit": 0,
+      "stdout": "{\"success\":true,\"wasPaused\":false}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "sync",
+        "status"
+      ],
+      "exit": 0,
+      "stdout": "{\"status\":\"paused\",\"pendingCount\":0}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "sync",
+        "pause"
+      ],
+      "exit": 0,
+      "stdout": "{\"success\":true,\"wasPaused\":true}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "sync",
+        "resume"
+      ],
+      "exit": 0,
+      "stdout": "{\"success\":true,\"pendingCount\":0}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "sync",
+        "status"
+      ],
+      "exit": 0,
+      "stdout": "{\"status\":\"idle\",\"pendingCount\":0}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "sync",
+        "update-setting"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing synced setting path\n"
+    },
+    {
+      "argv": [
+        "sync",
+        "trigger"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Sync now needs the Memry desktop app: it holds the sync session and keys.\n"
+    },
+    {
+      "argv": [
+        "sync",
+        "progress"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Attachment transfer progress is held in memory by the running Memry desktop app. Use `sync status` and `sync queue-size` for what is waiting.\n"
+    },
+    {
+      "argv": [
+        "sync",
+        "binding"
+      ],
+      "exit": 0,
+      "stdout": "{\n  \"status\": \"unbound\",\n  \"mode\": null\n}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "sync",
+        "binding"
+      ],
+      "exit": 0,
+      "stdout": "{\"status\":\"unbound\",\"mode\":null}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "sync",
+        "large-notes"
+      ],
+      "exit": 0,
+      "stdout": "{\n  \"maxBytes\": 3826919,\n  \"notes\": []\n}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "sync",
+        "large-notes"
+      ],
+      "exit": 0,
+      "stdout": "{\"maxBytes\":3826919,\"notes\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "sync",
+        "unsent-notes"
+      ],
+      "exit": 0,
+      "stdout": "{\n  \"total\": 0,\n  \"notes\": []\n}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "sync",
+        "unsent-notes"
+      ],
+      "exit": 0,
+      "stdout": "{\"total\":0,\"notes\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "sync",
+        "note-state"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing note id or path\n"
+    },
+    {
+      "argv": [
+        "sync",
+        "note-state",
+        "missing"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Note not found: missing\n"
+    },
+    {
+      "argv": [
+        "sync",
+        "rename-device"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing device id\n"
+    },
+    {
+      "argv": [
+        "sync",
+        "rename-device",
+        "d1"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing new name\n"
+    },
+    {
+      "argv": [
+        "sync",
+        "rename-device",
+        "d1",
+        "Laptop"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Renaming a device needs the Memry desktop app: it holds the sync session and keys.\n"
+    },
+    {
+      "argv": [
+        "sync",
+        "remove-device",
+        "d1"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Pass --yes to remove a device\n"
+    },
+    {
+      "argv": [
+        "sync",
+        "remove-device",
+        "--yes"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing device id\n"
+    },
+    {
+      "argv": [
+        "sync",
+        "remove-device",
+        "d1",
+        "--yes"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Removing a device needs the Memry desktop app: it holds the sync session and keys.\n"
+    },
+    {
+      "argv": [
+        "--vault",
+        "{tmp}/appdata/memry-config.json",
+        "sync",
+        "devices"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "ENOTDIR: not a directory, mkdir '<tmp>/appdata/memry-config.json/.memry'\n"
+    },
+    {
+      "argv": [
+        "--vault",
+        "{tmp}/appdata/memry-config.json",
+        "sync",
+        "storage"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "ENOTDIR: not a directory, mkdir '<tmp>/appdata/memry-config.json/.memry'\n"
+    },
+    {
+      "argv": [
+        "--vault",
+        "{tmp}/appdata/memry-config.json",
+        "sync",
+        "settings"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "ENOTDIR: not a directory, mkdir '<tmp>/appdata/memry-config.json/.memry'\n"
+    }
+  ]
+}

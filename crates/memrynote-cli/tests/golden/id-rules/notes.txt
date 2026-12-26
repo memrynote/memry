@@ -1,0 +1,2 @@
+# A TypeScript note id (`createId`: the prefix and 12).
+note_[A-Za-z0-9_-]{12}

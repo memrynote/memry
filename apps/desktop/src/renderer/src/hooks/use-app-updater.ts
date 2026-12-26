@@ -3,6 +3,7 @@ import { extractErrorMessage } from '@/lib/ipc-error'
 import type { AppUpdateState } from '@memry/contracts/ipc-updater'
 import { getI18n } from 'react-i18next'
 import { createLogger } from '@/lib/logger'
+import { commands, events } from '../../../generated/bindings'
 import {
   DEMO_RELEASE_NOTES,
   DEMO_RELEASE_NOTES_HTML
@@ -44,8 +45,7 @@ interface AppUpdaterSnapshot {
 
 /**
  * One renderer-wide updater store. Every consumer used to keep its own state, fire
- * its own `getState()` on mount and register its own `onUpdaterStateChanged`
- * listener — so a download-progress broadcast (several per second) fanned out into
+ * its own `getState()` on mount and register its own state-changed listener — so a download-progress broadcast (several per second) fanned out into
  * one setState per consumer, one of which sits at the App root and re-rendered the
  * whole tree. Now a single subscription feeds a shared snapshot, and consumers that
  * only need a slice (see `useAppUpdaterSelector`) stay put while the percent moves.
@@ -61,6 +61,7 @@ let snapshot: AppUpdaterSnapshot = {
   error: null
 }
 
+const subscriptionLog = createLogger('AppUpdater')
 const listeners = new Set<() => void>()
 let unsubscribeFromMain: (() => void) | null = null
 
@@ -108,10 +109,25 @@ function subscribe(listener: () => void): () => void {
   listeners.add(listener)
 
   if (listeners.size === 1) {
-    unsubscribeFromMain = window.api.onUpdaterStateChanged(publishState)
-    void window.api.updater
-      .getState()
-      .then(publishState)
+    // The first read waits for the listener, so no change falls between the two, and a read
+    // answered after a broadcast is older than it and dropped.
+    let active = true
+    let heard = false
+    const registered = events.updaterStateChangedEvent.listen(({ payload }) => {
+      if (!active) return
+      heard = true
+      publishState(payload)
+    })
+    unsubscribeFromMain = () => {
+      active = false
+      void registered.then((unlisten) => unlisten()).catch(() => undefined)
+    }
+    void registered
+      .catch((err: unknown) => subscriptionLog.warn('updater state subscription failed', err))
+      .then(() => commands.updaterGetState())
+      .then((state) => {
+        if (active && !heard) publishState(state)
+      })
       .catch((err: unknown) => {
         publishError(
           extractErrorMessage(
@@ -245,7 +261,7 @@ export function useAppUpdater(): UseAppUpdaterResult {
 
   const checkForUpdates = useCallback(async (): Promise<AppUpdateState> => {
     try {
-      return await invokeWithSnapshot(() => window.api.updater.checkForUpdates())
+      return await invokeWithSnapshot(() => commands.updaterCheckForUpdates())
     } catch (err) {
       const message = extractErrorMessage(
         err,
@@ -258,7 +274,7 @@ export function useAppUpdater(): UseAppUpdaterResult {
 
   const downloadUpdate = useCallback(async (): Promise<AppUpdateState> => {
     try {
-      return await invokeWithSnapshot(() => window.api.updater.downloadUpdate())
+      return await invokeWithSnapshot(() => commands.updaterDownloadUpdate())
     } catch (err) {
       const message = extractErrorMessage(
         err,
@@ -271,7 +287,7 @@ export function useAppUpdater(): UseAppUpdaterResult {
 
   const quitAndInstall = useCallback(async (): Promise<void> => {
     try {
-      await window.api.updater.quitAndInstall()
+      await commands.updaterQuitAndInstall()
       // Install returns no state of its own; just drop any error the UI is showing.
       emit({ ...snapshot, error: null })
     } catch (err) {
@@ -286,7 +302,7 @@ export function useAppUpdater(): UseAppUpdaterResult {
 
   const skipVersion = useCallback(async (version: string): Promise<AppUpdateState> => {
     try {
-      return await invokeWithSnapshot(() => window.api.updater.skipVersion(version))
+      return await invokeWithSnapshot(() => commands.updaterSkipVersion(version))
     } catch (err) {
       const message = extractErrorMessage(
         err,
@@ -299,7 +315,7 @@ export function useAppUpdater(): UseAppUpdaterResult {
 
   const setAutoDownload = useCallback(async (enabled: boolean): Promise<AppUpdateState> => {
     try {
-      return await invokeWithSnapshot(() => window.api.updater.setAutoDownload(enabled))
+      return await invokeWithSnapshot(() => commands.updaterSetAutoDownload(enabled))
     } catch (err) {
       const message = extractErrorMessage(
         err,
@@ -312,7 +328,7 @@ export function useAppUpdater(): UseAppUpdaterResult {
 
   const setAutoCheck = useCallback(async (enabled: boolean): Promise<AppUpdateState> => {
     try {
-      return await invokeWithSnapshot(() => window.api.updater.setAutoCheck(enabled))
+      return await invokeWithSnapshot(() => commands.updaterSetAutoCheck(enabled))
     } catch (err) {
       const message = extractErrorMessage(
         err,

@@ -25,6 +25,7 @@ import { DateMention } from './date-mention'
 import { InlineImage } from './inline-image'
 import { InlineCheckbox } from './inline-checkbox'
 import { HtmlComment } from './html-comment'
+import './diagram-block.css'
 
 // Built through the shared factory so the main process gets a schema with the
 // same node types. Main converts the shared Y.Doc through y-prosemirror, which
@@ -77,6 +78,7 @@ export const editorSchema = createMemrySchema({
     // for those two, and the parity gate in `editor-schema.test.ts` compares
     // the two configs field by field, so an upstream prop added here and
     // missing there fails the suite instead of being stripped on write-back.
+    // `diagram-block.css` keeps its preview sized under the shadcn theme (#6048).
     diagram: createReactDiagramBlockSpec(),
     // Upstream's column, for its resize handles and its drag-to-the-edge drop
     // handler. Same node as the factory's headless one (blocks/column-specs.ts);

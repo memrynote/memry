@@ -89,32 +89,22 @@
     "color": "Renk",
     "default-color": "Varsayılan renk",
     "reminders": "Hatırlatıcılar",
-    "remindersAdd": "Hatırlatıcı ekle",
-    "remindersNone": "Hatırlatıcı yok",
-    "remindersRemove": "{label} hatırlatıcısını kaldır",
-    "reminderPreset": {
-      "0": "Etkinlik zamanında",
-      "5": "5 dk önce",
-      "10": "10 dk önce",
-      "15": "15 dk önce",
-      "30": "30 dk önce",
-      "60": "1 saat önce",
-      "1440": "1 gün önce"
-    },
-    "reminderCustomMinutes": "{minutes, plural, one {# dk önce} other {# dk önce}}",
-    "reminderCustomHours": "{hours, plural, one {# saat önce} other {# saat önce}}",
-    "reminderCustomDays": "{days, plural, one {# gün önce} other {# gün önce}}"
+    "add-reminder": "Hatırlatıcı ekle",
+    "remove-reminder": "Hatırlatıcıyı kaldır",
+    "no-reminder": "Hatırlatıcı yok",
+    "reminder-at-start": "Etkinlik saatinde",
+    "reminder-minutes-before": "{minutes, plural, one {# dakika önce} other {# dakika önce}}",
+    "reminder-hours-before": "{hours, plural, one {# saat önce} other {# saat önce}}",
+    "reminder-days-before": "{days, plural, one {# gün önce} other {# gün önce}}"
   },
   "alert": {
     "startingNow": "Şimdi başlıyor",
-    "started": "Devam ediyor",
-    "startsInMinutes": "{minutes} dk içinde başlıyor",
+    "startsInMinutes": "{minutes, plural, one {# dakika içinde başlıyor} other {# dakika içinde başlıyor}}",
     "startsInHours": "{hours, plural, one {# saat içinde başlıyor} other {# saat içinde başlıyor}}",
     "startsInDays": "{days, plural, one {# gün içinde başlıyor} other {# gün içinde başlıyor}}",
-    "allDayToday": "Bugün tüm gün",
-    "allDayUpcoming": "Tüm gün süren etkinlik",
-    "moreDue": "{count, plural, one {# takvim uyarısı daha} other {# takvim uyarısı daha}}",
-    "moreDueHint": "Yaklaşan etkinlikleri görmek için Takvim'i açın"
+    "view": "Görüntüle",
+    "snooze": "Ertele",
+    "dismiss": "Kapat"
   },
   "delete-dialog": {
     "title": "Etkinlik silinsin mi?",
@@ -258,10 +248,7 @@
       "could-not-reschedule": "Görev yeniden planlanamadı",
       "could-not-remove-due-date": "Son tarih kaldırılamadı",
       "could-not-open-note": "Not açılamadı"
-    },
-    "change-due": "Son tarih {due}. Tarihi veya saati değiştir",
-    "change-series-time": "Son tarih {due}. Tüm tekrarların saatini değiştir",
-    "series-time-hint": "Bu sonraki bir tekrar. Saati görevin tüm tekrarları için geçerlidir."
+    }
   },
   "eventNotes": {
     "heading": "Notlar",
@@ -415,6 +402,37 @@
       "other": "Tekrarlanır"
     }
   },
+  "series": {
+    "repeat": "Tekrarla",
+    "customRule": "Başka bir uygulamada ayarlanmış. Değiştirmek için yeni bir tekrar seçin.",
+    "scope": {
+      "editTitle": "Yinelenen etkinliği düzenle",
+      "moveTitle": "Yinelenen etkinliği taşı",
+      "deleteTitle": "Yinelenen etkinliği sil",
+      "editDescription": "Değişiklikleri şuna uygula",
+      "deleteDescription": "Silinecek",
+      "this": "Bu etkinlik",
+      "following": "Bu ve sonraki etkinlikler",
+      "all": "Tüm etkinlikler",
+      "thisUnavailable": {
+        "repeatChanged": "Yeni tekrar, bu ve sonraki etkinliklere ya da tüm etkinliklere uygulanır.",
+        "provider": "Bu etkinlik, serideki tek bir etkinliği ayrı olarak değiştiremeyen bir Google veya CalDAV takviminde. Değişikliği bu ve sonraki etkinliklere ya da tüm etkinliklere uygulayın."
+      }
+    },
+    "errors": {
+      "saveFailed": "Yinelenen etkinlik kaydedilemedi. Tekrar deneyin.",
+      "deleteFailed": "Yinelenen etkinlik silinemedi. Tekrar deneyin."
+    }
+  },
+  "taskOccurrence": {
+    "changeDateTime": "Bitiş tarihini ve saatini değiştir: {when}",
+    "changeTime": "Saati değiştir: {when}",
+    "timeOnlyHint": "Saat, bu görevin her tekrarına uygulanır.",
+    "undo": "Yinelenen görevi yeniden planla",
+    "errors": {
+      "couldNotSchedule": "Yinelenen görev yeniden planlanamadı. Tekrar deneyin."
+    }
+  },
   "providers": {
     "google": {
       "name": "Google Calendar"
@@ -422,16 +440,5 @@
     "caldav": {
       "name": "CalDAV"
     }
-  },
-  "event-scope": {
-    "edit-title": "Yinelenen etkinliği düzenle",
-    "delete-title": "Yinelenen etkinliği sil",
-    "description": "Değişikliğin bu yinelenen etkinliğin hangi tekrarlarına uygulanacağını seçin.",
-    "this": "Bu etkinlik",
-    "following": "Bu ve sonraki etkinlikler",
-    "all": "Tüm etkinlikler",
-    "confirm": "Tamam",
-    "move-failed": "Yinelenen etkinlik taşınamadı. Etkinlik değişmedi.",
-    "this-unavailable": "{provider} henüz yalnızca tek bir tekrarda yapılan değişikliği kaydedemiyor."
   }
 }

@@ -1,6 +1,7 @@
 import { useRef, useEffect, useState, memo } from 'react'
 import { TaskRelationChip } from '@/features/tag-fields/tasks/TaskRelationChip'
 import { cn } from '@/lib/utils'
+import { scrollBehavior } from '@/lib/scroll-behavior'
 import { formatDueDate, formatDateShort, formatTime } from '@/lib/task-utils'
 import { useGeneralSettings } from '@/hooks/use-general-settings'
 import { PriorityBars } from '@/components/tasks/task-icons'
@@ -32,7 +33,6 @@ interface TaskRowProps {
   isCompleted: boolean
   isSelected?: boolean
   showProjectBadge?: boolean
-  onToggleComplete: (taskId: string) => void
   onUpdateTask?: (taskId: string, updates: Partial<Task>) => void
   onNoteClick?: (noteId: string) => void
   onClick?: (taskId: string) => void
@@ -121,7 +121,6 @@ const TaskRowComponent = ({
   isCompleted,
   isSelected = false,
   showProjectBadge = false,
-  onToggleComplete,
   onUpdateTask,
   onNoteClick,
   onClick,
@@ -155,7 +154,7 @@ const TaskRowComponent = ({
 
   useEffect(() => {
     if (isSelected && rowRef.current) {
-      rowRef.current.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+      rowRef.current.scrollIntoView({ behavior: scrollBehavior(), block: 'nearest' })
     }
   }, [isSelected])
 
@@ -298,10 +297,15 @@ const TaskRowComponent = ({
             statusId={task.statusId}
             statuses={project.statuses}
             isCompleted={isCompleted}
-            onStatusChange={(statusId) => onUpdateTask?.(task.id, { statusId })}
-            onToggleComplete={() => {
+            onStatusChange={(statusId) => {
+              const pickedDone = project.statuses.find((s) => s.id === statusId)?.type === 'done'
+              if (pickedDone === isCompleted) {
+                onUpdateTask?.(task.id, { statusId })
+                return
+              }
+              // Crossing done completes or reopens the row, which leaves this list.
               setIsExiting(true)
-              setTimeout(() => onToggleComplete(task.id), EXIT_ANIMATION_DURATION)
+              setTimeout(() => onUpdateTask?.(task.id, { statusId }), EXIT_ANIMATION_DURATION)
             }}
             disabled={isDragging}
           />

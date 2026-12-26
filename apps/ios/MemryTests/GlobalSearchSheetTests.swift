@@ -13,14 +13,16 @@ import UIKit
 
 extension KeyWindowSuites {
     @MainActor
-    @Suite("Global search sheet", .serialized)
+    @Suite("Global search sheet", .serialized, .timeLimit(.minutes(1)))
     struct GlobalSearchSheetTests {
         /// Answers nothing and counts the queries it was asked.
         private final class CountedSearch: VaultSearching, @unchecked Sendable {
             let queries = Mutex(0)
+            let changes = Changes()
 
             func search(query: String, filter: SearchFilter?, limit: UInt32) async throws -> SearchGroups {
                 queries.withLock { $0 += 1 }
+                changes.changed()
                 return SearchGroups(notes: [], journals: [], tasks: [], inbox: [])
             }
             func semanticModelLoaded() async -> Bool { false }
@@ -36,7 +38,11 @@ extension KeyWindowSuites {
         }
 
         /// The real palette in a scene's window.
-        private func hostSheet(search: CountedSearch, index: VaultSearchIndex, vault: TasksTestVault) throws -> UIWindow {
+        private func hostSheet(
+            search: CountedSearch,
+            index: VaultSearchIndex,
+            vault: TasksTestVault
+        ) throws -> UIWindow {
             let browse = VaultBrowseViewModel(
                 reader: CoreNotesReader(vault: vault.vault, executor: .shared), search: search
             )
@@ -44,7 +50,11 @@ extension KeyWindowSuites {
             let window = UIWindow(windowScene: scene)
             window.rootViewController = UIHostingController(
                 rootView: GlobalSearchSheet(
-                    browse: browse, openNote: { _ in }, openTask: { _ in }, openInboxItem: { _ in }, openJournalDay: { _ in }
+                    browse: browse,
+                    openNote: { _ in },
+                    openTask: { _ in },
+                    openInboxItem: { _ in },
+                    openJournalDay: { _ in }
                 )
                 .environment(\.vaultSearchIndex, index)
             )
@@ -62,14 +72,14 @@ extension KeyWindowSuites {
 
             var found: UITextField?
             try await wait { found = field(in: window); return found != nil }
-            let field = try #require(found)
-            field.text = "dune"
-            field.sendActions(for: .editingChanged)
+            let searchField = try #require(found)
+            searchField.text = "dune"
+            searchField.sendActions(for: .editingChanged)
             try await wait { search.queries.withLock { $0 } >= 1 }
             #expect(search.queries.withLock { $0 } == 1, "the typed query never ran")
 
             index.schedule()
-            try await wait { search.queries.withLock { $0 } >= 2 }
+            await search.changes.until { search.queries.withLock { $0 } >= 2 }
 
             #expect(search.queries.withLock { $0 } == 2, "the reindex never reached the open palette")
         }

@@ -52,19 +52,6 @@ export function TabIconSync(): null {
 
     const unsubFolder = onFolderConfigUpdated((event) => {
       if (!event?.path) return
-      if (event.icon !== undefined || event.iconColor !== undefined) {
-        const patch: { emoji?: string | null; iconColor?: string | null } = {}
-        if (event.icon !== undefined) {
-          patch.emoji = event.icon
-        }
-        if (event.iconColor !== undefined) {
-          patch.iconColor = event.iconColor
-        } else if (event.icon === null) {
-          patch.iconColor = null
-        }
-        updateTabIconByEntityId(event.path, 'folder', patch)
-        return
-      }
       void notesService
         .getFolderConfig(event.path)
         .then((config) => {

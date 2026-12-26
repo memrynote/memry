@@ -157,11 +157,17 @@ private func kind(of work: () async throws -> HttpResponse) async -> TransportEr
     }
 }
 
+/// The stub answers at once, so a request that is meant to succeed never waits for this
+/// ceiling. It has to outlast anything a loaded runner does: the stubbed answer took 6 to 9
+/// seconds to arrive under a 5 s ceiling (#3967), and with a 30 s ceiling a shard-wide stall
+/// still put this suite's requests at 29.3 s. 120 s is past the suite's one-minute time limit,
+/// so a request that really hangs fails that limit, never this ceiling. The tests of the
+/// ceiling itself pass their own short `timeoutMs`.
 private func request(
     _ method: String = "GET",
     path: String = "/sync/pull",
     headers: [String: String] = [:],
-    timeoutMs: UInt64 = 5_000
+    timeoutMs: UInt64 = 120_000
 ) -> HttpRequest {
     HttpRequest(
         method: method,
@@ -318,13 +324,23 @@ struct TransportHTTPTests {
     @Test("the ceiling is the request's own, and it beats a dribbling server")
     func perRequestCeilingBeatsADribblingServer() async throws {
         StubURLProtocol.script(.dribble(status: 200))
-        let started = ContinuousClock.now
+        let subject = transport()
 
-        let outcome = await kind { try await transport().send(request: request(timeoutMs: 400)) }
-        let elapsed = ContinuousClock.now - started
+        // The exchange's own interval, from the seam starting it to the error.
+        // Timing the whole call also counted building the session and the
+        // test's actor hops, which a loaded runner stretches (#5484).
+        var elapsedMs: UInt64?
+        do {
+            _ = try await subject.send(request: request(timeoutMs: 400))
+        } catch let TransportError.Timeout(measured) {
+            elapsedMs = measured
+        } catch {
+            Issue.record("expected Timeout, got \(error)")
+        }
 
-        #expect(outcome == .timeout)
-        #expect(elapsed < .seconds(5))
+        let elapsed = try #require(elapsedMs, "the dribbling request ended without a Timeout")
+        #expect(elapsed >= 400, "ended before its ceiling")
+        #expect(elapsed < 5_000, "ended long after its ceiling, so the ceiling did not end it")
     }
 
     /// #5331: a pack GET's deadline runs to minutes, and the idle timer stays

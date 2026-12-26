@@ -62,7 +62,9 @@ Shows the current sync plan, activation state, storage limit, max file size, syn
 version-history window. **Upgrade** (labelled **Unlock Sync** on the free plan) opens the plan
 picker at `memrynote.com/account/sync` in your browser — no separate web login needed — where you
 choose a plan (Plus, Pro, or Believer) and billing frequency (monthly or yearly) before continuing
-to Paddle checkout. **Refresh status** asks the sync server to reconcile the latest Paddle transaction, and
+to Paddle checkout. When the payment goes through, the success page's **Open Memrynote** link
+(`memry://billing/complete`) brings Memry to the front on Settings > Account; Memry checks the plan
+with the sync server and starts sync without a restart. **Refresh status** asks the sync server to reconcile the latest Paddle transaction, and
 **Manage billing** opens Paddle's hosted customer portal when the account has a Paddle customer id.
 If Memry has no billing account for you yet, it says so; right after paying, choose **Refresh status**
 and try again.
@@ -80,7 +82,13 @@ refunds, chargebacks, or manual help.
 
 ### Storage
 
-A breakdown of vault size by category — notes, attachments, CRDT data, and other. The refresh button recomputes totals on demand. Visible only when signed in.
+The **Storage** figure at the top of the Account page shows how much synced storage your account
+uses, as used of your plan's limit (for example `1.2 GB of 10 GB used`), above a thin bar split into
+notes, attachments, CRDT data, and other. Hover a segment to see its category and size. The totals
+come from the sync server and cover the encrypted data of every synced vault in your account, not
+the size of the vault folder on this device. On the free plan the figure shows a dash. **Refresh
+status** under Billing reloads it. [Vault → Storage Usage](#storage-usage) shows the same totals
+with a legend and a refresh button.
 
 ### Devices
 
@@ -88,9 +96,10 @@ A list of devices that have been linked to your account. Rename or revoke from t
 
 ### Security
 
-- **Recovery Key** — re-display the recovery phrase after passphrase confirmation
-- **Rotate Keys** — re-encrypt the vault key with a new master key and reseal it for each linked device
 - **Sign Out** — clears the session (with a confirmation dialog)
+
+No setting shows your recovery phrase again. memrynote shows it only during setup, until you
+confirm you saved it, so save it then.
 
 The Account page footer links to the memrynote GitHub repository and issue tracker for starring the
 project or sending product feedback.
@@ -101,33 +110,43 @@ project or sending product feedback.
 
 ### Startup
 
-**Launch at Login** auto-starts memrynote when you log in.
+**Launch at Login** auto-starts memrynote when you log in. Turning it on or off registers or removes one login item, and an item an older version of memrynote created is replaced, never duplicated:
+
+- On **macOS** it is a login item you can see under System Settings → General → Login Items.
+- On **Windows** it is one value named `MemryNote` under the current user's `Run` key.
+- On **Linux** it is a `MemryNote.desktop` file in `~/.config/autostart`. Other files in that folder are left alone.
 
 ### Updates
 
-Shows the installed version. If a newer version is available, a button lets you check, download, and install.
+The first row shows where updates stand, such as **Up to date · checked 2 min. ago** or **Version v2026-11-01 ready to install**, with one button for the next step: **Check now**, **Download Update** or **Restart to Install**. Two switches follow:
 
-An update never takes the window. It announces itself as one quiet row at the foot of the sidebar panel, beside the Settings gear on the rail, and nothing else happens until you act on it.
+- **Automatically check for updates** — on by default. memrynote checks 10 seconds after its window opens, then every 4 hours.
+- **Automatically download updates** — off by default. Turn it on and a release found by a check downloads in the background.
 
-With **Automatically download & install updates** on, which is the default, you never see the download at all. The first thing you meet is **Update ready**, meaning the new version is already on disk and only needs a restart. Turn the setting off and an earlier **Update available** row appears instead, with a **Download** action, and a thin progress line along the bottom edge of the row while it fetches. memrynote only shows progress for a download you started; one it started on your own behalf stays silent.
+When an update waits on you, one more row says so in the same words as the gear: **Update available** with **Download**, **Update ready** with **Restart now**, or **Update failed**.
 
-Hover the row for a moment, or click it, and a small panel opens with the version, up to three highlights from the release, and two ways out:
+An update never takes the window. When one waits on you, the Settings gear at the foot of the rail gets a dot, and its label reads **Update available** or **Update ready**. Clicking the gear then opens a small panel instead of Settings. The panel shows the new version, the version you run, up to three lines of the release notes and **All changes**, which opens the full notes on GitHub in your browser. Its buttons depend on the state:
 
-- **Restart now** — quit and install immediately. Your tabs, scroll position, and cursor come back where they were.
-- **On next quit** — close the panel and carry on. The update installs the next time you quit on your own. memrynote does not ask again, and there is no toast or reminder.
-- **All changes** — opens the full release notes on GitHub in your browser.
+- **Download** and **Not now**, when the update is available but not downloaded.
+- **Restart now** — quit and install immediately. The window shows **Installing v2026-11-01** while memrynote closes, then the installer replaces the app and opens the new version. Your tabs, scroll position, and cursor come back where they were.
+- **On next quit** — close the panel and carry on. The update installs, without reopening memrynote, the next time you quit on your own. memrynote does not ask again, and there is no toast or reminder.
+
+**Open settings** at the bottom of the panel opens Settings as the gear does otherwise. A **⋯** menu in the same panel holds the rarer choices: skip this version, turn off automatic updates, or copy your version details for a bug report.
+
+A download you started shows a row with a progress line above the gear. One that memrynote started on its own stays silent.
 
 After the restart, the new version's release notes open as one extra read-only tab in the background. Nothing you had open is replaced or taken over — close the tab and you are exactly where you left off. It is never saved to your vault or synced, so it does not come back after the next restart.
 
-A **⋯** menu in the same panel holds the rarer choices: skip this version, turn off automatic updates, or copy your version details for a bug report.
+On macOS the app's Dock icon disappears while the installer swaps the app. If you open memrynote during those seconds, a small window says **Installing update…** and **Open MemryNote again in a moment**, then closes by itself. Open it again once the install is done.
 
-If an install fails, the row turns red and a dialog explains what happened. Your vault is never involved — an update replaces the app, not your notes — so a failed install leaves you on your current version with everything intact. The dialog shows the installer's own error and offers a manual download.
+If an install fails, memrynote opens on the version you already had and shows **MemryNote couldn't finish installing** with the version. Your vault is never involved — an update replaces the app, not your notes — so you keep working as before. The dialog offers **Download manually**, **Try again** and **Copy details**. Close it and an **Update failed** row with **Details** stays above the gear until an update installs. A check that fails because you are offline only puts its error in the first row of this section, with no dialog and no red row, and memrynote checks again 4 hours later or when you press **Check now**.
 
-You can also run a check from the menu bar without opening Settings: **memrynote → Check for Updates…** on macOS, **Help → Check for Updates…** on Windows and Linux. The result is reported as a toast. In a development build the toast says updates are packaged-release only.
+You can also run a check from the menu bar without opening Settings: **MemryNote → Check for Updates…** on macOS, **Help → Check for Updates…** on Windows and Linux. The result is reported as a toast. A copy of memrynote that the installer did not set up, such as a development build or the Linux `.deb` package, does not update itself: Settings shows **Available in packaged releases**, and the menu check says so in its toast. To update a `.deb` install, install the new `.deb` from the release page.
 
 ### Language & Region
 
 - **Language** — UI locale dropdown, 32 languages
+- **Text recognition** — the languages OCR reads in scanned PDFs, photos and screenshots, so search finds their words. English is built in and works offline. The other languages download once from Memry's server and stay on this device. While a language downloads the row shows its progress, and when a download fails it shows the reason and a **Retry** button. See [Text in PDFs and images](/user-guide/search#text-in-pdfs-and-images).
 - **Clock Format** — 12-hour or 24-hour. Every time the app shows follows it, including reminder and snooze presets ("Tomorrow at 09:00"), task due times, calendar events, and version history.
 - **Date Format** — how calendar dates display throughout the app (`MM/DD/YYYY`, `DD/MM/YYYY`, `YYYY-MM-DD`, or `DD.MM.YYYY`). This preference is per device and isn't synced.
 
@@ -166,6 +185,16 @@ Platform differences:
 - On **Linux** the icon appears in the system tray if your desktop provides one. Use its menu, since click handling varies between desktops. A session with no system tray leaves the setting without effect and the window closes as usual, so the app can never end up hidden with no way to bring it back.
 
 The setting syncs across your devices.
+
+### System Notifications
+
+memrynote shows reminders and a few alerts as system notifications. Clicking one brings the main window forward.
+
+- On **macOS** the system asks for permission the first time. If you said no, turn **MemryNote** on in System Settings → Notifications.
+- On **Windows** the name and icon on the notification come from the app's Start Menu shortcut, which the installer creates. A copy of the program run without that shortcut shows no notification, or one headed by a raw identifier instead of MemryNote.
+- On **Linux** a notification service has to be running (a desktop shell such as GNOME or KDE Plasma provides one, and so do `xfce4-notifyd` and `dunst`). Without one nothing is shown. Some services, such as the XFCE one, show the click as a small button on the notification instead of making the whole notification clickable.
+
+**Send test** in the reminder settings fires one right away to check all of this.
 
 ### Sticky
 
@@ -366,7 +395,7 @@ Show or hide journal sidebar panes:
 
 **Stale Inbox Days** — number of days a task can sit in the inbox before being flagged stale (1–90).
 
-**Images** — how an image lands in a note you file it to. _Embed in the note_ keeps it inside the note and out of the sidebar; _File in the sidebar_ moves the file into the folder you pick and links to it. **Ask every time** turns the prompt in the filing panel back on after you have answered it once. See [Triage](/user-guide/inbox/triage#filing-an-image-into-a-note).
+**Images** — how an image lands in a note you file it to. _Embed in the note_ keeps it inside the note and out of the sidebar; _File in the sidebar_ moves the file into the folder you pick and links to it. **Ask every time** turns the prompt in the filing panel back on after you have answered it once. See [Processing the Inbox](/user-guide/inbox/triage#filing-an-image-into-a-note).
 
 ---
 
@@ -497,6 +526,8 @@ Zoom is the one Appearance setting that does **not** sync to your other devices,
 Set a system-wide hotkey that opens quick capture from any app. No extra system permission is needed, including Accessibility on macOS.
 
 Until you set one, the built-in hotkey `Cmd`/`Ctrl` + `Shift` + `Space` opens quick capture. memrynote releases it once your own hotkey registers.
+
+On **Linux with a Wayland session** the desktop gives apps no way to register a system-wide hotkey, so Global Capture cannot be set there: every combination is refused with "can't be used as a global shortcut", and nothing else changes. Under X11 the hotkey works as on the other systems. To check which session you have, run `echo $XDG_SESSION_TYPE`.
 
 If another app already holds the combination you press, the Global Capture row says so, nothing is saved, and your previous hotkey keeps working. The row also tells you when another app holds the built-in hotkey at launch, or when a saved hotkey cannot be used as a global shortcut. macOS does not report conflicts with other apps, so on a Mac a conflicting hotkey can register and still fire in the other app.
 

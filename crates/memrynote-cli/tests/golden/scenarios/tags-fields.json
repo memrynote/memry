@@ -1,0 +1,206 @@
+{
+  "name": "tags-fields",
+  "registry": {
+    "vaults": [
+      {
+        "path": "{vault}",
+        "name": "Vault",
+        "noteCount": 0,
+        "taskCount": 0,
+        "lastOpened": "2026-01-02T03:04:05.678Z",
+        "isDefault": true
+      }
+    ]
+  },
+  "files": {
+    "appdata/device-id.pub": "11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=\n"
+  },
+  "steps": [
+    {
+      "argv": ["tags", "fill-status", "Person"]
+    },
+    {
+      "argv": ["tags", "fill-fields", "Person"]
+    },
+    {
+      "argv": ["tags", "impact"]
+    },
+    {
+      "argv": ["tags", "impact", "nope"]
+    },
+    {
+      "argv": ["tags", "impact", "remove-field", "Person"]
+    },
+    {
+      "argv": ["tags", "impact", "rename-field"]
+    },
+    {
+      "argv": ["tags", "impact", "delete-tag"]
+    },
+    {
+      "argv": ["tags", "impact", "set-extends", "Person"]
+    },
+    {
+      "argv": ["tags", "impact", "become-objects"]
+    },
+    {
+      "argv": ["--json", "tags", "color", "Company", "--color", "#111111"]
+    },
+    {
+      "argv": ["--json", "tags", "color", "Person", "--color", "#222222"]
+    },
+    {
+      "argv": ["--json", "tags", "schema", "add-field", "Company", "Industry", "--type", "text"]
+    },
+    {
+      "argv": [
+        "--json",
+        "tags",
+        "schema",
+        "add-field",
+        "Person",
+        "Employer",
+        "--type",
+        "relation",
+        "--target",
+        "Company"
+      ]
+    },
+    {
+      "argv": ["--json", "tags", "schema", "add-field", "Person", "Born", "--type", "date"]
+    },
+    {
+      "argv": ["--json", "notes", "create", "Lone", "--content", "Nothing links here"],
+      "capture": {
+        "n": "id"
+      },
+      "sleepMs": 20
+    },
+    {
+      "argv": ["--json", "tags", "impact", "remove-field", "Person", "Born"]
+    },
+    {
+      "argv": ["tags", "impact", "remove-field", "Person", "Born"]
+    },
+    {
+      "argv": ["--json", "tags", "impact", "rename-field", "Industry"]
+    },
+    {
+      "argv": ["--json", "tags", "impact", "rename-field", "Nothing"]
+    },
+    {
+      "argv": ["--json", "tags", "impact", "delete-tag", "Company"]
+    },
+    {
+      "argv": ["--json", "tags", "impact", "delete-tag", "Nobody"]
+    },
+    {
+      "argv": ["--json", "tags", "impact", "set-extends", "Person", "Company"]
+    },
+    {
+      "argv": ["--json", "tags", "impact", "set-extends", "Person", "none"]
+    },
+    {
+      "argv": ["--json", "tags", "impact", "become-objects", "person"]
+    },
+    {
+      "argv": ["--json", "tags", "objects"]
+    },
+    {
+      "argv": ["tags", "objects", "--query", "ac"]
+    },
+    {
+      "argv": ["--json", "tags", "objects", "Company"]
+    },
+    {
+      "argv": ["--json", "tags", "objects", "Nobody", "--query", "x"]
+    },
+    {
+      "argv": ["--json", "tags", "objects", "--limit", "0"]
+    },
+    {
+      "argv": ["tags", "objects", "--limit", "many"]
+    },
+    {
+      "argv": ["--json", "tags", "linked-here", "{n}"]
+    },
+    {
+      "argv": ["tags", "linked-here", "Lone.md", "--limit", "1"]
+    },
+    {
+      "argv": ["--json", "tags", "linked-here", "missing"]
+    },
+    {
+      "argv": ["tags", "linked-here"]
+    },
+    {
+      "argv": ["tags", "linked-here", "{n}", "--limit"]
+    },
+    {
+      "argv": ["--json", "tags", "set-icon", "Person", "icon:User"]
+    },
+    {
+      "argv": ["tags", "set-icon", "Company", "🏢"]
+    },
+    {
+      "argv": ["--json", "tags", "set-icon", "person", "--clear"]
+    },
+    {
+      "argv": ["tags", "set-icon", "Person"]
+    },
+    {
+      "argv": ["tags", "set-icon"]
+    },
+    {
+      "argv": ["tags", "pin", "Person", "{n}"]
+    },
+    {
+      "argv": ["tags", "pin", "Person", "nope"]
+    },
+    {
+      "argv": ["tags", "pin", "Person"]
+    },
+    {
+      "argv": ["tags", "pin"]
+    },
+    {
+      "argv": ["tags", "unpin", "Company", "{n}"]
+    },
+    {
+      "argv": ["tags", "unpin", "Company", "nope"]
+    },
+    {
+      "argv": ["tags", "unpin"]
+    },
+    {
+      "argv": ["tags", "reorder"]
+    },
+    {
+      "argv": ["--json", "tags", "reorder", "Person", "Company"]
+    },
+    {
+      "argv": ["--json", "tags", "categories", "create", "People"],
+      "capture": {
+        "p": "id"
+      }
+    },
+    {
+      "argv": ["--json", "tags", "reorder", "Person", "Company", "--category", "{p}"]
+    },
+    {
+      "argv": ["--json", "tags", "categories", "list"]
+    },
+    {
+      "argv": ["--json", "tags", "reorder", "Company", "Person"]
+    },
+    {
+      "argv": ["tags", "reorder", "Person", "--category", "none"]
+    },
+    {
+      "argv": ["tags", "reorder", "Person", "--category", "missing"]
+    },
+    {
+      "argv": ["--json", "tags", "categories", "list"]
+    }
+  ]
+}

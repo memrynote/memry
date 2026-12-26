@@ -8,27 +8,30 @@
 //! | a folder with no config still moves its notes | §13.7.10                       |
 //! | a move into itself and onto a used path fail | one transaction, nothing written |
 //! | a delete refuses a subtree that holds notes  | no chapter defines a cascade     |
+//! | a tree delete takes the subtree, notes stay  | desktop `rm -rf`, caller deletes notes |
+//! | a tree delete drops the subtree's order rows | no inherited slot                |
+//! | a tree delete of a folder with no config     | a folder made in a file manager  |
+//! | a folder is deleted with no record and a tombstone | `isDeletedFolder`, the prune |
+//! | a found folder is recorded unless named or deleted | a delete in any case, one transaction |
+//! | a found folder a clockless pulled delete names gets no record | the delete, not a window |
+//! | a gone folder's records are kept for a note in it | the note is still in that folder |
 
-use std::sync::atomic::{AtomicU64, Ordering};
-
-use memry_core::domain::{folders, notes};
-use memry_core::storage::repositories::sync_items;
+use memry_core::domain::{folders, note_positions, notes};
+use memry_core::storage::repositories::{projectors, sync_items};
 use memry_core::storage::{Db, open_data};
+use memry_core::sync::store;
 use rusqlite::{Connection, params};
 use serde_json::{Value, json};
 
 const NOW: i64 = 1_760_000_000_000;
 const DEVICE: &str = "device-a";
 
-static SCRATCH: AtomicU64 = AtomicU64::new(0);
-
 fn open(label: &str) -> Db {
-    let unique = SCRATCH.fetch_add(1, Ordering::Relaxed);
-    let dir = std::env::temp_dir().join(format!(
-        "memry-domain-{label}-{}-{unique}",
-        std::process::id()
-    ));
-    let _ = std::fs::remove_dir_all(&dir);
+    let dir = tempfile::Builder::new()
+        .prefix(&format!("memry-domain-{label}-"))
+        .tempdir()
+        .expect("the scratch directory")
+        .keep();
     std::fs::create_dir_all(&dir).expect("the scratch directory");
     open_data(&dir.join("data.db")).expect("open data.db")
 }
@@ -304,6 +307,106 @@ fn a_delete_refuses_while_the_subtree_still_holds_a_note_and_then_takes_the_subt
     .expect("delete");
 }
 
+#[test]
+fn a_rename_and_a_delete_carry_the_manual_order_in_their_own_transaction() {
+    let db = open("folders-positions");
+    db.call_blocking(|conn| {
+        folders::create(conn, "Notes", None, DEVICE, NOW)?;
+        folders::create(conn, "Other", None, DEVICE, NOW)?;
+        note_positions::reorder(
+            conn,
+            "Notes",
+            &["Notes/a.md".to_owned(), "Notes/b.md".to_owned()],
+        )?;
+        note_positions::reorder(conn, "Other", &["Other/c.md".to_owned()])?;
+
+        folders::rename(conn, "Notes", "Archive", DEVICE, NOW + 1)?;
+        let paths =
+            |conn: &Connection| -> Result<Vec<String>, memry_core::api::errors::StorageError> {
+                Ok(note_positions::all(conn)?
+                    .into_iter()
+                    .map(|row| row.path)
+                    .collect())
+            };
+        assert_eq!(paths(conn)?, ["Archive/a.md", "Archive/b.md", "Other/c.md"]);
+
+        // A rename that is refused leaves the order rows where they were.
+        assert!(folders::rename(conn, "Archive", "Other", DEVICE, NOW + 2).is_err());
+        assert_eq!(paths(conn)?, ["Archive/a.md", "Archive/b.md", "Other/c.md"]);
+
+        folders::delete(conn, "Other", DEVICE, NOW + 3)?;
+        assert_eq!(paths(conn)?, ["Archive/a.md", "Archive/b.md"]);
+        Ok(())
+    })
+    .expect("positions follow the folder");
+}
+
+#[test]
+fn a_tree_delete_takes_the_folder_records_and_order_rows_and_leaves_the_notes_to_the_caller() {
+    let db = open("folders-delete-tree");
+    db.call_blocking(|conn| {
+        folders::create(conn, "Notes", None, DEVICE, NOW)?;
+        folders::create(conn, "Notes/Protocol", None, DEVICE, NOW)?;
+        folders::create(conn, "Notes2", None, DEVICE, NOW)?;
+        note_in(conn, "note1", "Notes/Protocol")?;
+        note_positions::reorder(conn, "Notes", &["Notes/a.md".to_owned()])?;
+        note_positions::reorder(conn, "Notes2", &["Notes2/b.md".to_owned()])?;
+        conn.execute("DELETE FROM outbox", []).map_err(|error| {
+            memry_core::api::errors::StorageError::Failed {
+                what: error.to_string(),
+            }
+        })?;
+
+        let removed = folders::delete_tree(conn, "Notes", DEVICE, NOW + 1)?;
+
+        assert_eq!(
+            removed.folders,
+            vec!["Notes".to_owned(), "Notes/Protocol".to_owned()]
+        );
+        assert_eq!(live_folders(conn), vec!["Notes2".to_owned()]);
+        assert_eq!(
+            queued_keys(conn),
+            vec![
+                (
+                    "folder_config".to_owned(),
+                    "Notes".to_owned(),
+                    "delete".to_owned()
+                ),
+                (
+                    "folder_config".to_owned(),
+                    "Notes/Protocol".to_owned(),
+                    "delete".to_owned()
+                ),
+            ]
+        );
+        assert_eq!(folder_of(conn, "note1").as_deref(), Some("Notes/Protocol"));
+        let rows = note_positions::all(conn)?;
+        assert_eq!(
+            rows.iter().map(|row| row.path.as_str()).collect::<Vec<_>>(),
+            ["Notes2/b.md"],
+            "the sibling that shares the prefix keeps its order"
+        );
+        Ok(())
+    })
+    .expect("delete tree");
+}
+
+#[test]
+fn a_tree_delete_of_a_folder_with_no_config_row_is_not_an_error() {
+    let db = open("folders-delete-tree-bare");
+    db.call_blocking(|conn| {
+        note_positions::reorder(conn, "Made in Finder", &["Made in Finder/a.md".to_owned()])?;
+
+        let removed = folders::delete_tree(conn, "Made in Finder", DEVICE, NOW)?;
+
+        assert!(removed.folders.is_empty());
+        assert!(note_positions::all(conn)?.is_empty());
+        assert!(queued_keys(conn).is_empty());
+        Ok(())
+    })
+    .expect("delete tree");
+}
+
 // #2409: a folder re-created at a deleted path is a create over its own
 // tombstone, and its clock happens strictly after the delete's.
 #[test]
@@ -366,4 +469,136 @@ fn setting_a_folder_icon_edits_in_place_creates_when_missing_and_clears_with_nul
         Ok(())
     })
     .expect("icon");
+}
+
+/// The prune removes only a folder deleted somewhere (`isDeletedFolder`): no live record and a
+/// tombstone. A folder that never had a record, or one made again over its tombstone, is not.
+#[test]
+fn a_folder_is_deleted_with_no_record_and_a_tombstone() {
+    let db = open("folders-deleted");
+    db.call_blocking(|conn| {
+        folders::create(conn, "Gone", None, DEVICE, NOW)?.acknowledge();
+        folders::create(conn, "Gone/Sub", None, DEVICE, NOW)?.acknowledge();
+        folders::create(conn, "Back", None, DEVICE, NOW)?.acknowledge();
+        assert!(!folders::deleted(conn, "Gone")?);
+
+        folders::delete_tree(conn, "Gone", DEVICE, NOW + 1)?;
+        folders::delete_tree(conn, "Back", DEVICE, NOW + 1)?;
+        folders::create(conn, "Back", None, DEVICE, NOW + 2)?.acknowledge();
+
+        assert!(folders::deleted(conn, "Gone")?);
+        assert!(folders::deleted(conn, "Gone/Sub")?);
+        assert!(!folders::deleted(conn, "Back")?);
+        assert!(!folders::deleted(conn, "Never")?);
+        Ok(())
+    })
+    .unwrap();
+}
+
+/// A folder found on disk is recorded unless a live record is at its path or a tombstone names
+/// it in any case or Unicode form with no live record in any: the check and the write are one
+/// transaction, so a delete committed meanwhile is never written over.
+#[test]
+fn a_found_folder_is_recorded_unless_a_record_or_a_delete_names_it() {
+    let db = open("folders-found");
+    db.call_blocking(|conn| {
+        folders::create(conn, "Work", None, DEVICE, NOW)?.acknowledge();
+        folders::delete_tree(conn, "Work", DEVICE, NOW + 1)?;
+        folders::create(conn, "Live", None, DEVICE, NOW)?.acknowledge();
+        let decomposed = "Cafe\u{301}";
+        folders::create(conn, decomposed, None, DEVICE, NOW)?.acknowledge();
+        folders::delete_tree(conn, decomposed, DEVICE, NOW + 1)?;
+
+        let found = |path, icon| folders::create_unless_deleted(conn, path, icon, DEVICE, NOW + 2);
+        assert!(!found("work", None)?);
+        assert!(!found("café", None)?);
+        assert!(!found("Live", None)?);
+        assert!(found("live", None)?);
+        assert!(found("New", Some("x"))?);
+        assert_eq!(live_folders(conn), ["Live", "New", "live"]);
+        assert_eq!(payload_of(conn, "folder_config", "New")["icon"], "x");
+        Ok(())
+    })
+    .unwrap();
+}
+
+/// A pulled delete that carries no clock marks the record deleted and keeps no tombstone clock
+/// (`apply_tombstone`). A folder found after it, in any case or Unicode form, gets no record: the
+/// record would push the folder back over the delete to every device.
+#[test]
+fn a_found_folder_a_clockless_pulled_delete_names_gets_no_record() {
+    let db = open("folders-found-clockless");
+    db.call_blocking(|conn| {
+        let pulled_delete = |path: &str| {
+            store::mark_deleted(conn, folders::ITEM_TYPE, path, NOW + 1, Some(7), NOW + 1)?;
+            projectors::delete(conn, folders::ITEM_TYPE, path, NOW + 1)
+        };
+        folders::create(conn, "Old", None, DEVICE, NOW)?.acknowledge();
+        pulled_delete("Old")?;
+        pulled_delete("Cafe\u{301}")?;
+
+        let found = |path| folders::create_unless_deleted(conn, path, None, DEVICE, NOW + 2);
+        assert!(!found("Old")?);
+        assert!(!found("old")?);
+        assert!(!found("café")?);
+        assert!(found("Older")?);
+        assert_eq!(live_folders(conn), ["Older"]);
+        Ok(())
+    })
+    .unwrap();
+}
+
+/// A batch answers each folder as one call would, a folder created earlier in it counting as
+/// live: `Work` deleted, then `work` and `WORK` found together on a case-sensitive disk, gives
+/// none a record, while `New` and `new` both get one. A path no record can hold writes nothing.
+#[test]
+fn a_batch_of_found_folders_is_answered_as_one_call_per_folder() {
+    let db = open("folders-found-batch");
+    db.call_blocking(|conn| {
+        folders::create(conn, "Work", None, DEVICE, NOW)?.acknowledge();
+        folders::delete_tree(conn, "Work", DEVICE, NOW + 1)?;
+        let found = |paths: &[&str]| {
+            let found: Vec<(String, Option<String>)> = paths
+                .iter()
+                .map(|path| ((*path).to_owned(), None))
+                .collect();
+            folders::create_all_unless_deleted(conn, &found, DEVICE, NOW + 2)
+        };
+        assert_eq!(
+            found(&["work", "New", "new", "WORK", "New"])?,
+            [false, true, true, false, false]
+        );
+        assert_eq!(live_folders(conn), ["New", "new"]);
+        assert!(found(&["Other", " bad"]).is_err());
+        assert_eq!(live_folders(conn), ["New", "new"]);
+        Ok(())
+    })
+    .unwrap();
+}
+
+/// A folder removed from disk keeps its records while a live note is in it, without an error,
+/// and loses them, its subtree's included, once none is.
+#[test]
+fn a_gone_folders_records_are_kept_while_a_note_is_in_it() {
+    let db = open("folders-gone");
+    db.call_blocking(|conn| {
+        folders::create(conn, "Gone", None, DEVICE, NOW)?.acknowledge();
+        folders::create(conn, "Gone/Sub", None, DEVICE, NOW)?.acknowledge();
+        note_in(conn, "n1", "Gone/Sub")?;
+        assert_eq!(
+            folders::delete_unless_held(conn, "Gone", DEVICE, NOW + 1)?,
+            None
+        );
+        assert_eq!(live_folders(conn), ["Gone", "Gone/Sub"]);
+
+        notes::delete(conn, "n1", DEVICE, NOW + 2)?.acknowledge();
+        let removal = folders::delete_unless_held(conn, "Gone", DEVICE, NOW + 3)?;
+        assert_eq!(
+            removal.map(|removal| removal.folders),
+            Some(vec!["Gone".to_owned(), "Gone/Sub".to_owned()])
+        );
+        assert_eq!(live_folders(conn), Vec::<String>::new());
+        Ok(())
+    })
+    .unwrap();
 }

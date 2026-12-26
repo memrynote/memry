@@ -298,6 +298,7 @@ function TemplateRow({ template, onSelect, onEdit, onDuplicate, onDelete }: Temp
               <button
                 type="button"
                 onClick={(e) => e.stopPropagation()}
+                aria-label={t('properties.v2.actionsAria', { name: template.name })}
                 className="p-1 rounded-sm text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100 hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
               >
                 <MoreHorizontal className="size-3.5" />

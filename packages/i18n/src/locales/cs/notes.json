@@ -77,7 +77,12 @@
       "openExternalFailed": "Poznámku se nepodařilo otevřít",
       "moved": "Poznámka přesunuta",
       "moveFailed": "Poznámku se nepodařilo přesunout",
-      "deleteFailed": "Poznámku se nepodařilo smazat"
+      "deleteFailed": "Poznámku se nepodařilo smazat",
+      "outsideEditReplaced": "Vaše psaní nahradilo změnu provedenou mimo aplikaci. Je uložena v historii verzí.",
+      "showVersions": "Zobrazit verze",
+      "notSaved": "Změny této poznámky se neuložily. Zůstávají v editoru a při další úpravě se uložení zkusí znovu.",
+      "notSavedClosed": "Poslední změny této poznámky se po zavření jejího editoru nepodařilo uložit.",
+      "readOnlyUnsaved": "Tato poznámka se stala jen pro čtení dřív, než se uložily vaše poslední změny. Zůstávají v editoru neuložené."
     },
     "deleteDialogTitle": "{count, plural, one {Smazat poznámku} few {Smazat # poznámky} other {Smazat # poznámek}}",
     "itemsCount": "{count, plural, one {# položka} few {# položky} many {# položky} other {# položek}}",
@@ -196,10 +201,9 @@
   },
   "editor": {
     "bodySyncPending": "Synchronizace – obsah této poznámky možná ještě nedorazil",
+    "databaseReadOnly": "Jen pro čtení. Toto zařízení nemůže ukládat změny.",
     "remoteBodyStuck": "Čeká se na synchronizaci — jen pro čtení, dokud nedorazí synchronizovaný obsah poznámky",
-    "remoteBodyOffline": "Offline — jen pro čtení, dokud se poznámka nesynchronizuje",
     "remoteBodySignedOut": "Odhlášeno — jen pro čtení, dokud se nepřihlásíte a poznámka se nesynchronizuje",
-    "remoteBodyVaultLocked": "Šifrovací klíč trezoru nelze načíst — jen pro čtení, dokud se poznámka nesynchronizuje",
     "taskRemoval": {
       "title": "{count, plural, one {Úkol byl z této poznámky odebrán} few {# úkoly byly z této poznámky odebrány} other {# úkolů bylo z této poznámky odebráno}}",
       "description": "{count, plural, one {Ponechat ho v úkolech, nebo ho smazat všude?} few {Ponechat je v úkolech, nebo je smazat všude?} other {Ponechat je v úkolech, nebo je smazat všude?}}",
@@ -234,6 +238,12 @@
       "sizePicker": {
         "aria": "Velikost tabulky. Šipkami vyberte řádky a sloupce a stiskněte Enter.",
         "size": "{rows, plural, one {# řádek} few {# řádky} many {# řádku} other {# řádků}} × {columns, plural, one {# sloupec} few {# sloupce} many {# sloupce} other {# sloupců}}"
+      },
+      "reorder": {
+        "rowUp": "Přesunout řádek nahoru",
+        "rowDown": "Přesunout řádek dolů",
+        "columnLeft": "Přesunout sloupec doleva",
+        "columnRight": "Přesunout sloupec doprava"
       },
       "lines": {
         "deleteRows": "{count, plural, one {Smazat řádek} few {Smazat # řádky} many {Smazat # řádku} other {Smazat # řádků}}",
@@ -570,7 +580,8 @@
     },
     "paste": {
       "attachmentMissing": "Vložená příloha už není v trezoru, ze kterého byla zkopírována, proto byl její blok vynechán",
-      "attachmentFailed": "Vloženou přílohu se nepodařilo přenést do této poznámky, proto byl její blok vynechán"
+      "attachmentFailed": "Vloženou přílohu se nepodařilo přenést do této poznámky, proto byl její blok vynechán",
+      "filesUnreadable": "Zkopírované soubory nebylo možné přečíst. Zkopírujte je znovu ve správci souborů."
     },
     "checkboxTask": {
       "converted": "Zaškrtávací políčko převedeno na úkol",
@@ -616,7 +627,8 @@
         "title": "Přesunout blok do poznámky",
         "searchPlaceholder": "Hledat poznámky…",
         "noResults": "Žádné odpovídající poznámky",
-        "failed": "Blok se nepodařilo přesunout"
+        "failed": "Blok se nepodařilo přesunout",
+        "targetNotTaken": "Tato poznámka je příliš velká nebo obsahuje text, který aplikace nezvládne, proto bloky zůstaly tam, kde byly."
       },
       "moveToJournal": {
         "title": "Přesunout do dne deníku",
@@ -834,6 +846,7 @@
     "expandSection": "Rozbalit sekci zpětných odkazů",
     "showMore": "{count, plural, one {Zobrazit # další zpětný odkaz} few {Zobrazit # další zpětné odkazy} other {Zobrazit # dalších zpětných odkazů}}",
     "more": "{count, plural, one {# další} few {# další} other {# dalších}}",
+    "moreInNote": "{count, plural, one {Ještě # odkaz v této poznámce} few {Ještě # odkazy v této poznámce} many {Ještě # odkazu v této poznámce} other {Ještě # odkazů v této poznámce}}",
     "viaProperty": "{property} → {title}",
     "viaPortal": "Zobrazeno v portálu"
   },
@@ -1104,6 +1117,8 @@
     "selectPageSize": "Vyberte velikost stránky",
     "options": "Možnosti",
     "includeMetadata": "Zahrnout metadata (štítky, data)",
+    "includeProperties": "Zahrnout vlastnosti",
+    "includeComments": "Zahrnout komentáře",
     "exporting": "Exportování…",
     "exported": "Exportováno!",
     "export": "Exportovat",
@@ -1157,7 +1172,9 @@
     },
     "toast": {
       "createFailed": "Šablonu se nepodařilo vytvořit",
-      "saveFailed": "Šablonu se nepodařilo uložit"
+      "saveFailed": "Šablonu se nepodařilo uložit",
+      "duplicateFailed": "Šablonu se nepodařilo duplikovat",
+      "deleteFailed": "Šablonu se nepodařilo smazat"
     }
   },
   "reminders": {
@@ -1248,7 +1265,8 @@
       "cancel": "Zrušit",
       "namePlaceholder": "dny_do_terminu",
       "expressionPlaceholder": "dateDiff(due_date, today(), \"days\")",
-      "usingNoteTitle": "Použitá poznámka: „{title}“"
+      "usingNoteTitle": "Použitá poznámka: „{title}“",
+      "functionHelp": "Funkce vzorců"
     },
     "componentsFolderViewGroupBySelector": {
       "clearGrouping": "Zrušit seskupení",
@@ -1280,8 +1298,6 @@
       "moveItems": "Přesunout položky ({count})"
     },
     "componentsFolderViewRowContextMenu": {
-      "delete": "Smazat ",
-      "notes": "poznámky",
       "open": "Otevřít",
       "openInExternalEditor": "Otevřít v externím editoru",
       "revealInSidebar": "Zobrazit v bočním panelu",
@@ -1320,19 +1336,20 @@
       "resizeHtml": "Změnit velikost vloženého HTML",
       "alignLeft": "Zarovnat doleva",
       "alignCenter": "Zarovnat na střed",
-      "alignRight": "Zarovnat doprava"
+      "alignRight": "Zarovnat doprava",
+      "hashProgress": "Ověřování... {percent}%",
+      "encryptProgress": "Šifrování... {percent}%",
+      "uploadProgress": "Nahrávání {percent} %",
+      "downloadProgress": "Stahování {percent} %",
+      "uploadDone": "Nahráno",
+      "downloadDone": "Staženo",
+      "transferFailed": "Selhalo"
     },
     "componentsNoteContentAreaTaskBlockTaskBlockRenderer": {
       "openInTaskPanel": "Otevřít v panelu úkolu",
       "taskName": "Název úkolu…",
       "taskDeleted": "Úkol smazán",
       "loading": "Načítání…"
-    },
-    "componentsNoteContentAreaTaskBlockTaskCreationPopover": {
-      "project": "Projekt",
-      "priority": "Priorita",
-      "dueDate": "Termín",
-      "cancel": "Zrušit"
     },
     "componentsNoteContentAreaYoutubeEmbedBlock": {
       "noVideoUrl": "Žádná adresa URL videa"
@@ -1471,10 +1488,6 @@
       "failedToToggleBookmark": "Záložku se nepodařilo změnit",
       "failedToRemoveBookmark": "Záložku se nepodařilo odebrat",
       "failedToReorderBookmarks": "Pořadí záložek se nepodařilo změnit",
-      "failedToSave": "Uložení se nezdařilo",
-      "failedToRename": "Přejmenování se nezdařilo",
-      "failedToUpdateEmoji": "Emoji se nepodařilo aktualizovat",
-      "failedToUpdateTags": "Štítky se nepodařilo aktualizovat",
       "failedToSnoozeReminder": "Připomenutí se nepodařilo odložit",
       "failedToCreateFolder": "Složku se nepodařilo vytvořit",
       "failedToLoadProperties": "Vlastnosti se nepodařilo načíst",
@@ -1724,8 +1737,11 @@
     "unlockNote": "Odemknout poznámku",
     "lockFolder": "Zamknout složku",
     "unlockFolder": "Odemknout složku",
+    "lockingFolder": "Zamykání složky…",
+    "unlockingFolder": "Odemykání složky…",
     "toggleFailed": "Zámek se nepodařilo změnit",
     "readOnlyIndicator": "Zamčeno. Jen pro čtení, pro vás i pro agenty.",
+    "excludedIndicator": "Tato poznámka je ve vyloučené složce.",
     "externalEditRestored": "Poznámka „{title}“ je zamčená, proto byla její úprava zvenčí vrácena",
     "externalEditRestoredHint": "Upravený text je uložen v historii verzí poznámky."
   },
@@ -1969,7 +1985,8 @@
         "confirm": "Přejmenovat",
         "taken": "Tento štítek už pole {name} má.",
         "done": "Pole {from} přejmenováno na {to} v {count, plural, one {# položce} few {# položkách} many {# položky} other {# položkách}}.",
-        "skipped": "Pole {from} přejmenováno na {to} v {count, plural, one {# položce} few {# položkách} many {# položky} other {# položkách}}. {locked, plural, =0 {} one {# zamčená poznámka se dokončí po odemknutí.} few {# zamčené poznámky se dokončí po odemknutí.} many {# zamčené poznámky se dokončí po odemknutí.} other {# zamčených poznámek se dokončí po odemknutí.}} {existing, plural, =0 {} one {# poznámka už pole {to} měla a ponechá obě.} few {# poznámky už pole {to} měly a ponechají obě.} many {# poznámky už pole {to} mělo a ponechá obě.} other {# poznámek už pole {to} mělo a ponechá obě.}}"
+        "skipped": "Pole {from} přejmenováno na {to} v {count, plural, one {# položce} few {# položkách} many {# položky} other {# položkách}}. {locked, plural, =0 {} one {# zamčená poznámka se dokončí po odemknutí.} few {# zamčené poznámky se dokončí po odemknutí.} many {# zamčené poznámky se dokončí po odemknutí.} other {# zamčených poznámek se dokončí po odemknutí.}} {existing, plural, =0 {} one {# poznámka už pole {to} měla a ponechá obě.} few {# poznámky už pole {to} měly a ponechají obě.} many {# poznámky už pole {to} mělo a ponechá obě.} other {# poznámek už pole {to} mělo a ponechá obě.}}",
+        "kept": "Pole {from} přejmenováno na {to} v {count, plural, one {# položce} few {# položkách} many {# položky} other {# položkách}}. {kept, plural, =0 {} one {# poznámka se během přejmenování změnila a ponechá si {from}, dokud se trezor znovu neotevře.} few {# poznámky se během přejmenování změnily a ponechají si {from}, dokud se trezor znovu neotevře.} many {# poznámky se během přejmenování změnilo a ponechá si {from}, dokud se trezor znovu neotevře.} other {# poznámek se během přejmenování změnilo a ponechá si {from}, dokud se trezor znovu neotevře.}} {existing, plural, =0 {} one {# poznámka už pole {to} měla a ponechá obě.} few {# poznámky už pole {to} měly a ponechají obě.} many {# poznámky už pole {to} mělo a ponechá obě.} other {# poznámek už pole {to} mělo a ponechá obě.}}"
       },
       "delete": {
         "button": "Smazat štítek",
@@ -1979,7 +1996,8 @@
         "bodyPlain": "Štítek #{tag} bude odebrán ze všech poznámek, které ho mají ve svých štítcích.",
         "statNotes": "poznámky si ponechají text",
         "statValues": "hodnoty zůstanou jako vlastnosti",
-        "plainText": "Poznámky, které #{tag} zmiňují v textu, si ho ponechají jako prostý text.",
+        "alsoTasks": "{tasks, plural, one {# úkol ztratí} few {# úkoly ztratí} many {# úkolu ztratí} other {# úkolů ztratí}} také štítek #{tag}.",
+        "bodyTagsStay": "#{tag} napsaný v textu poznámek zůstane, takže se tyto poznámky pod štítkem dál zobrazí.",
         "confirm": "Smazat štítek",
         "done": "Štítek #{tag} smazán."
       },
@@ -2273,5 +2291,29 @@
         "other": "… {count, plural, one {# další blok} few {# další bloky} many {# dalšího bloku} other {# dalších bloků}}"
       }
     }
+  },
+  "trashUnavailable": {
+    "title": "Nelze přesunout do koše",
+    "description": "„{title}“ nelze přesunout do koše. Smazat trvale? Tuto akci nelze vrátit.",
+    "keep": "Ponechat poznámku",
+    "deletePermanently": "Smazat trvale",
+    "kept": "Poznámka byla ponechána. Nešlo ji přesunout do koše."
+  },
+  "movedRefsKept": {
+    "changing": "„{title}“ byla přesunuta, ale v tu chvíli se měnila, takže její odkazy na obrázky a soubory stále míří do původní složky. Zkontrolujte je v poznámce.",
+    "unreadable": "„{title}“ byla přesunuta, ale Memry nemůže upravit její soubor, takže její odkazy na obrázky a soubory stále míří do původní složky. Upravte je ručně.",
+    "several": "{count, plural, one {# poznámka byla přesunuta, ale její odkazy na obrázky a soubory stále míří do původní složky. Zkontrolujte je v poznámce.} few {# poznámky byly přesunuty, ale jejich odkazy na obrázky a soubory stále míří do původních složek. Zkontrolujte je v každé poznámce.} many {# poznámky bylo přesunuto, ale jejich odkazy na obrázky a soubory stále míří do původních složek. Zkontrolujte je v každé poznámce.} other {# poznámek bylo přesunuto, ale jejich odkazy na obrázky a soubory stále míří do původních složek. Zkontrolujte je v každé poznámce.}}",
+    "severalUnreadable": "{count, plural, one {# poznámka byla přesunuta, ale její odkazy na obrázky a soubory stále míří do původní složky. Memry nemůže upravit některé jejich soubory. Upravte je ručně.} few {# poznámky byly přesunuty, ale jejich odkazy na obrázky a soubory stále míří do původních složek. Memry nemůže upravit některé jejich soubory. Upravte je ručně.} many {# poznámky bylo přesunuto, ale jejich odkazy na obrázky a soubory stále míří do původních složek. Memry nemůže upravit některé jejich soubory. Upravte je ručně.} other {# poznámek bylo přesunuto, ale jejich odkazy na obrázky a soubory stále míří do původních složek. Memry nemůže upravit některé jejich soubory. Upravte je ručně.}}"
+  },
+  "folderRecovery": {
+    "title": "Složku nelze přesunout do koše",
+    "description": "Složku „{folder}“ nelze přesunout do koše. Přesunout celou složku místo toho do {recoveryRoot}? Memry složky pro obnovení nikdy automaticky nemaže.",
+    "keep": "Ponechat složku",
+    "confirm": "Přesunout do složky pro obnovení",
+    "kept": "Složka byla ponechána. Nepodařilo se ji přesunout do koše.",
+    "moved": "Složka „{folder}“ byla přesunuta do {path}",
+    "retained": "Složka „{folder}“ zůstala v {path}, ale smazání se nedokončilo.",
+    "displaced": "V umístění {path} byly nalezeny neočekávané soubory. Nic nebylo smazáno.",
+    "reveal": "Zobrazit umístění"
   }
 }

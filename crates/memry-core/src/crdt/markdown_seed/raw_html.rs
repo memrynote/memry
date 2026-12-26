@@ -36,7 +36,7 @@ use super::handled::{
     Scan, VOID, is_handled, names_handled_tag, opens_within_cap, reads_as_markup,
 };
 use super::html_nesting::HtmlNesting;
-use super::html_tag::{Closers, Line, Tag, is_blank, opens_construct, read_construct};
+use super::html_tag::{Closers, Line, Tag, is_blank, opens_construct, read, read_construct};
 use super::markers::FenceTracker;
 use super::mask_word::mask_word;
 use super::mentions;
@@ -53,13 +53,13 @@ fn token_prefix() -> &'static str {
 /// `[start, end)` of a hidden range, in characters of the scanned text: one
 /// character for a lone `<`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) struct Span {
-    pub(super) start: usize,
-    pub(super) end: usize,
+pub(crate) struct Span {
+    pub(crate) start: usize,
+    pub(crate) end: usize,
     /// A tag the editor handles that the text spells literally: its `<` is
     /// escaped. In a note a backslash stands at `start - 1` and is no part of
     /// the text; in the text of a run, the writer puts one there.
-    pub(super) escaped: bool,
+    pub(crate) escaped: bool,
 }
 
 impl Span {
@@ -111,10 +111,12 @@ fn code_span_end(chars: &[char], at: usize) -> usize {
             end += 1;
         }
         if end - tick == length {
+            read(end - at);
             return end;
         }
         from = end;
     }
+    read(chars.len() - at);
     run
 }
 
@@ -145,6 +147,7 @@ fn scan_line(
     let mut closers = Closers::new();
     let mut at = 0;
     while at < n {
+        read(1);
         let ch = chars[at];
         if ch == '<' {
             if opens_construct(&line, at) && address != Some(at) {
@@ -262,7 +265,7 @@ fn scan_line(
 /// The hidden ranges of `text`, in order. In `markdown` mode `text` is a note
 /// and its fences, code spans, backslash escapes and link addresses are read;
 /// in text mode it is the characters of a text run, which the writer spells.
-pub(super) fn scan(text: &str, markdown: bool) -> Vec<Span> {
+pub(crate) fn scan(text: &str, markdown: bool) -> Vec<Span> {
     let mut spans = Vec::new();
     if !text.contains('<') {
         return spans;
@@ -317,7 +320,7 @@ pub(super) fn fallback(line: &str) -> Option<&'static str> {
 
 /// The tags `text` spells whole, which the writer must leave as they are, and
 /// the `<` of each one the editor handles, which it escapes.
-pub(super) fn spelled_tags(text: &str) -> Vec<Span> {
+pub(crate) fn spelled_tags(text: &str) -> Vec<Span> {
     scan(text, false)
         .into_iter()
         .filter(|span| span.end - span.start > 1 || span.escaped)

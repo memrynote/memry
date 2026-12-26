@@ -35,6 +35,88 @@ pub fn list_active(
     )
 }
 
+/// The column `handleList` sorts on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ListSort {
+    Created,
+    /// `modified_at`, or `created_at` when a capture has none.
+    Modified,
+    Title,
+}
+
+/// One page of `handleList`: its filters, order and window.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ListPage {
+    pub item_type: Option<String>,
+    pub include_snoozed: bool,
+    pub sort: ListSort,
+    pub ascending: bool,
+    pub limit: u32,
+    pub offset: u32,
+}
+
+/// `handleList` (`apps/desktop/src/main/inbox/queries.ts:61-117`): one page of [`list_active`]'s
+/// rows, of `page.item_type` when given, in `page.sort` order, and how many rows it pages over.
+///
+/// Equal sort values keep [`list_active`]'s order (`created_at` newest first, then `id`), as the
+/// in-memory stable sort this replaced did; Electron's `ORDER BY` has no tie-break.
+///
+/// The page's ids come from `inbox_items` alone, so SQLite reads only that page's rows through
+/// `inbox_view` and its payload. The unary `+` keeps the planner off the `filed_at` and
+/// `archived_at` indexes: without it, it reads every unarchived row through
+/// `inbox_items_archived` and sorts them all before the LIMIT, where the default sort instead
+/// walks `inbox_items_created` and stops after the page (#7586).
+pub fn list_page(
+    conn: &Connection,
+    page: &ListPage,
+) -> Result<(Vec<InboxItem>, i64), StorageError> {
+    let (rows, count) = list_page_sql(page);
+    let items = select_items(conn, &rows, &[&page.item_type, &page.limit, &page.offset])?;
+    let total = conn
+        .query_row(&count, [&page.item_type], |row| row.get(0))
+        .map_err(failed)?;
+    Ok((items, total))
+}
+
+/// [`list_page`]'s page select (`?1` type, `?2` limit, `?3` offset) and its count (`?1`).
+fn list_page_sql(page: &ListPage) -> (String, String) {
+    let snooze = if page.include_snoozed {
+        ""
+    } else {
+        "AND +snoozed_until IS NULL"
+    };
+    // Electron's `handleList` filters (`apps/desktop/src/main/inbox/queries.ts:65-77`) and this
+    // schema's tombstone.
+    let matching = format!(
+        "+deleted_at IS NULL AND +filed_at IS NULL AND +archived_at IS NULL {snooze}
+           AND (?1 IS NULL OR +type = ?1)"
+    );
+    // `inbox_view`'s rows: a capture whose payload is not valid JSON is not listed.
+    let listed =
+        format!("{matching} AND EXISTS (SELECT 1 FROM inbox_view v WHERE v.id = inbox_items.id)");
+    let direction = if page.ascending { "ASC" } else { "DESC" };
+    let order = match page.sort {
+        ListSort::Created => format!("created_at {direction}, id"),
+        ListSort::Modified => {
+            format!("COALESCE(modified_at, created_at, 0) {direction}, created_at DESC, id")
+        }
+        ListSort::Title => format!("title {direction}, created_at DESC, id"),
+    };
+    (
+        format!(
+            "SELECT {COLUMNS} FROM inbox_view
+              WHERE id IN (SELECT id FROM inbox_items WHERE {listed}
+                            ORDER BY {order} LIMIT ?2 OFFSET ?3)
+              ORDER BY {order}"
+        ),
+        // Electron's count (`apps/desktop/src/main/inbox/queries.ts:98-103`): the filtered
+        // `inbox_items` rows, without `inbox_view`'s payload check, whose `json_valid` over every
+        // active capture cost 6 ms of the page (#7586). A capture with an invalid payload is
+        // counted in `total` and `hasMore` but not listed, as Kaan accepted on #7587.
+        format!("SELECT count(*) FROM inbox_items WHERE {matching}"),
+    )
+}
+
 /// Active captures per type (`handleGetStats().itemsByType`), every known
 /// type present, zero included, in the filter menu's order; a type a newer
 /// build wrote is appended.
@@ -68,18 +150,27 @@ pub fn type_counts(conn: &Connection) -> Result<Vec<(String, i64)>, StorageError
     Ok(counts)
 }
 
-/// `handleListArchived`: archived rows, most recently archived first, with
-/// desktop's `LIKE %search%` over title and content.
+/// Archived rows, most recently archived first, with desktop's `LIKE %search%`
+/// over title and content; a blank `search` matches every row.
 pub fn archived(
     conn: &Connection,
     search: Option<&str>,
     limit: i64,
     offset: i64,
 ) -> Result<Vec<InboxItem>, StorageError> {
-    let pattern = search
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(|s| format!("%{s}%"));
+    let search = search.map(str::trim).filter(|s| !s.is_empty());
+    archived_matching(conn, search, limit, offset)
+}
+
+/// `handleListArchived`'s page: `search` goes into `'%' + search + '%'` as
+/// given, untrimmed, as desktop's does; `None` matches every archived row.
+pub fn archived_matching(
+    conn: &Connection,
+    search: Option<&str>,
+    limit: i64,
+    offset: i64,
+) -> Result<Vec<InboxItem>, StorageError> {
+    let pattern = search.map(|s| format!("%{s}%"));
     select_items(
         conn,
         &format!(
@@ -91,6 +182,19 @@ pub fn archived(
         ),
         &[&pattern, &limit, &offset],
     )
+}
+
+/// `handleListArchived`'s `count(*)`: the rows [`archived_matching`] pages over.
+pub fn archived_count(conn: &Connection, search: Option<&str>) -> Result<i64, StorageError> {
+    let pattern = search.map(|s| format!("%{s}%"));
+    conn.query_row(
+        "SELECT count(*) FROM inbox_view
+          WHERE deleted_at IS NULL AND archived_at IS NOT NULL
+            AND (?1 IS NULL OR title LIKE ?1 OR content LIKE ?1)",
+        [&pattern],
+        |row| row.get(0),
+    )
+    .map_err(failed)
 }
 
 /// `getSnoozedItems`: every snoozed, unfiled capture, soonest first. Past-due
@@ -272,4 +376,92 @@ pub fn exists(conn: &Connection, item_id: &str) -> Result<bool, StorageError> {
     )
     .map(|n| n > 0)
     .map_err(failed)
+}
+
+/// Whether `device_id` is the only device that ever wrote the live capture `item_id`: its entry
+/// is the one on the capture's clock. Clock entries are never dropped, so once false it stays false.
+pub fn written_only_by(
+    conn: &Connection,
+    item_id: &str,
+    device_id: &str,
+) -> Result<bool, StorageError> {
+    conn.query_row(
+        "SELECT EXISTS (
+           SELECT 1 FROM sync_items s,
+                  json_each(CASE WHEN json_valid(s.payload) THEN s.payload ELSE '{}' END, '$.clock') c
+            WHERE s.item_type = 'inbox' AND s.item_id = ?1 AND s.deleted_at IS NULL
+            GROUP BY s.item_id
+           HAVING count(*) > 0 AND count(*) = sum(c.key = ?2))",
+        params![item_id, device_id],
+        |row| row.get(0),
+    )
+    .map_err(failed)
+}
+
+/// The voice capture last filed to a vault file (`getFileById`): its transcription and the
+/// transcription's status, as desktop stored them.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct FiledVoice {
+    pub transcription: Option<String>,
+    pub status: Option<String>,
+}
+
+/// The live voice capture last filed to the vault file at `path`, when one was.
+pub fn filed_voice(conn: &Connection, path: &str) -> Result<Option<FiledVoice>, StorageError> {
+    let mut statement = conn
+        .prepare(
+            "SELECT transcription, transcription_status FROM inbox_view
+              WHERE type = 'voice' AND filed_to = ?1 AND deleted_at IS NULL
+              ORDER BY filed_at DESC LIMIT 1",
+        )
+        .map_err(failed)?;
+    let mut rows = statement
+        .query_map(params![path], |row| {
+            Ok(FiledVoice {
+                transcription: row.get(0)?,
+                status: row.get(1)?,
+            })
+        })
+        .map_err(failed)?;
+    rows.next().transpose().map_err(failed)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::storage::open_data;
+
+    /// The default page walks `inbox_items_created` and stops after the page, instead of reading
+    /// every unarchived row through `inbox_items_archived` and sorting them all (#7586).
+    #[test]
+    fn the_default_page_walks_the_created_index() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = open_data(&dir.path().join("data.db")).unwrap();
+        let (rows, _) = list_page_sql(&ListPage {
+            item_type: None,
+            include_snoozed: false,
+            sort: ListSort::Created,
+            ascending: false,
+            limit: 100,
+            offset: 0,
+        });
+        let plan: Vec<String> = db
+            .read_blocking(|conn| {
+                let mut statement = conn
+                    .prepare(&format!("EXPLAIN QUERY PLAN {rows}"))
+                    .map_err(failed)?;
+                statement
+                    .query_map(params![None::<String>, 100, 0], |row| row.get(3))
+                    .map_err(failed)?
+                    .collect::<rusqlite::Result<_>>()
+                    .map_err(failed)
+            })
+            .unwrap();
+        assert!(
+            plan.iter().any(|step| step.contains("inbox_items_created"))
+                && !plan.iter().any(|step| step.contains("inbox_items_archived")
+                    || step.contains("inbox_items_filed")),
+            "{plan:?}"
+        );
+    }
 }

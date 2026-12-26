@@ -1,12 +1,18 @@
 /**
  * The block side menu's "Move to" picker offers only notes a block can land
- * in: an image, PDF, audio or video file is refused by main, so it is not
- * offered (#5607 item 4).
+ * in: an image, PDF, audio or video file cannot take a block, so it is not
+ * offered (Electron #5620, apps/desktop/.../move-block-dialog.tsx:62).
  */
 
 import { render, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { MoveBlockDialog } from './move-block-dialog'
+
+const list = vi.hoisted(() => vi.fn())
+
+vi.mock('@/services/notes-service', () => ({
+  notesService: { list }
+}))
 
 vi.mock('@memry/i18n/renderer', () => ({
   useT: () => ({ t: (key: string) => key })
@@ -14,8 +20,6 @@ vi.mock('@memry/i18n/renderer', () => ({
 
 // The picker keeps the highlighted row in view; jsdom has no scroller.
 Element.prototype.scrollIntoView = vi.fn()
-
-const list = vi.fn()
 
 afterEach(() => {
   list.mockReset()
@@ -34,8 +38,6 @@ const row = (id: string, path: string, fileType?: string) => ({
 
 describe('MoveBlockDialog', () => {
   it('offers markdown notes and leaves out binary files and the source note', async () => {
-    const api = window.api as unknown as Record<string, Record<string, unknown> | undefined>
-    api.notes = { ...api.notes, list }
     list.mockResolvedValue({
       notes: [
         row('source', 'notes/source.md', 'markdown'),

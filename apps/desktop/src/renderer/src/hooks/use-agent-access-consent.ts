@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { settingsService } from '@/services/settings-service'
 import { getI18n } from 'react-i18next'
 import { GOOGLE_CALENDAR_PROVIDER } from '@memry/contracts/calendar-api'
 
@@ -20,9 +21,9 @@ export interface AgentAccessConsentState {
 // read path for existing installs are exactly what they were.
 async function readConsent(provider: string): Promise<boolean | null | undefined> {
   if (provider === GOOGLE_CALENDAR_PROVIDER) {
-    return (await window.api.settings.getCalendarGoogleSettings()).agentReadEventsConsent
+    return (await settingsService.getCalendarGoogleSettings()).agentReadEventsConsent
   }
-  const settings = await window.api.settings.getCalendarProviderSettings({ provider })
+  const settings = await settingsService.getCalendarProviderSettings({ provider })
   return settings?.agentReadEventsConsent
 }
 
@@ -31,9 +32,9 @@ async function writeConsent(
   granted: boolean
 ): Promise<{ success: boolean; error?: string }> {
   if (provider === GOOGLE_CALENDAR_PROVIDER) {
-    return await window.api.settings.setCalendarGoogleSettings({ agentReadEventsConsent: granted })
+    return await settingsService.setCalendarGoogleSettings({ agentReadEventsConsent: granted })
   }
-  return await window.api.settings.setCalendarProviderSettings({
+  return await settingsService.setCalendarProviderSettings({
     provider,
     updates: { agentReadEventsConsent: granted }
   })

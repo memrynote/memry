@@ -1,10 +1,30 @@
+import { commands } from '../../../../generated/bindings'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { createMockApi } from '@tests/setup-dom'
 import { createTestQueryClient } from '@tests/utils/render'
 
+const mocks = vi.hoisted(() => ({ quick: vi.fn() }))
+
+vi.mock('@/services/search-service', () => ({
+  searchService: { quick: (...args: unknown[]) => mocks.quick(...args) }
+}))
+
 import { LinkInput } from './link-input'
+
+const noteHit = (id: string, title: string, emoji: string | null) => ({
+  id,
+  type: 'note',
+  title,
+  metadata: { type: 'note', path: `${title}.md`, tags: [], emoji }
+})
+
+const VAULT_HITS = [
+  noteHit('note-1', 'Project Alpha', 'A'),
+  noteHit('note-2', 'Project Beta', null),
+  noteHit('note-3', 'Other', null),
+  { id: 'task-1', type: 'task', title: 'Project task', metadata: { type: 'task' } }
+]
 
 vi.mock('@memry/i18n/renderer', () => ({
   useT: () => ({ t: (key: string, params?: Record<string, unknown>) => params?.title ?? key })
@@ -28,17 +48,51 @@ function renderInput(props: Partial<React.ComponentProps<typeof LinkInput>> = {}
 describe('LinkInput', () => {
   beforeEach(() => {
     vi.useFakeTimers()
-    const api = createMockApi()
-    api.notes.list = vi.fn().mockResolvedValue({
-      notes: [
-        { id: 'note-1', title: 'Project Alpha', emoji: 'A' },
-        { id: 'note-2', title: 'Project Beta', emoji: null },
-        { id: 'note-3', title: 'Other', emoji: null }
-      ],
-      total: 3,
-      hasMore: false
+    mocks.quick.mockReset().mockImplementation(async (text: string) => ({
+      results: VAULT_HITS.filter((hit) => hit.title.toLowerCase().includes(text.toLowerCase())),
+      queryTimeMs: 0
+    }))
+  })
+
+  it('finds a note outside the 50 most recently modified, and offers no duplicate create', async () => {
+    // The recent-notes list is full of unrelated notes; only the vault-wide
+    // search knows the old note.
+    vi.mocked(commands.notesList).mockResolvedValue({
+      notes: Array.from({ length: 50 }, (_, i) => ({
+        created: 0,
+        modified: 0,
+        tags: [],
+        emoji: null,
+        iconColor: null,
+        localOnly: false,
+        wordCount: null,
+        path: `Recent ${i}.md`,
+        id: `recent-${i}`,
+        title: `Recent ${i}`
+      })),
+      total: 51,
+      hasMore: true
     })
-    ;(window as Window & { api: unknown }).api = api
+    mocks.quick.mockResolvedValue({
+      results: [noteHit('old-plan', 'Old Plan', null)],
+      queryTimeMs: 0
+    })
+    const { onLinkedNotesChange } = renderInput()
+    const input = screen.getByLabelText('detail.searchNotesAria')
+
+    fireEvent.change(input, { target: { value: 'old plan' } })
+    act(() => {
+      vi.advanceTimersByTime(200)
+    })
+
+    await screen.findByRole('option', { name: /Old Plan/ })
+    expect(mocks.quick).toHaveBeenCalledWith('old plan')
+    expect(screen.queryByTestId('link-input-create-note')).not.toBeInTheDocument()
+
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(onLinkedNotesChange).toHaveBeenCalledWith([
+      { id: 'old-plan', title: 'Old Plan', type: 'note', emoji: null }
+    ])
   })
 
   it('searches notes, filters linked matches, selects with keyboard and mouse, and removes links', async () => {
@@ -60,6 +114,8 @@ describe('LinkInput', () => {
       expect(screen.getByRole('option', { name: /Project Beta/ })).toBeInTheDocument()
     })
     expect(screen.queryByRole('option', { name: /Project Alpha/ })).not.toBeInTheDocument()
+    // Only note hits are linkable; a task matching the query is not offered.
+    expect(screen.queryByRole('option', { name: /Project task/ })).not.toBeInTheDocument()
 
     fireEvent.keyDown(input, { key: 'Enter' })
     expect(onLinkedNotesChange).toHaveBeenLastCalledWith([
@@ -137,7 +193,7 @@ describe('LinkInput', () => {
     expect(onLinkedNotesChange).toHaveBeenCalledWith([
       { id: 'pending:Trip notes', title: 'Trip notes', type: 'note', isPending: true }
     ])
-    expect(window.api.notes.create).not.toHaveBeenCalled()
+    expect(commands.notesCreate).not.toHaveBeenCalled()
 
     onLinkedNotesChange.mockClear()
     fireEvent.change(input, { target: { value: 'Project' } })
@@ -153,6 +209,25 @@ describe('LinkInput', () => {
     expect(onLinkedNotesChange).toHaveBeenCalledWith([
       { id: 'note-1', title: 'Project Alpha', type: 'note', emoji: 'A' }
     ])
+  })
+
+  it('offers no create row, and Enter stages nothing, until the typed title has been searched', async () => {
+    const { onLinkedNotesChange } = renderInput()
+    const input = screen.getByLabelText('detail.searchNotesAria')
+
+    // Inside the debounce the search has not run, so an existing note's title must not be
+    // offered for creation: a click there was lost when the row turned into the spinner, and
+    // Enter staged a duplicate of the note.
+    fireEvent.change(input, { target: { value: 'Project Alpha' } })
+    expect(screen.queryByTestId('link-input-create-note')).not.toBeInTheDocument()
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(onLinkedNotesChange).not.toHaveBeenCalled()
+
+    act(() => {
+      vi.advanceTimersByTime(200)
+    })
+    await screen.findByRole('option', { name: /Project Alpha/ })
+    expect(screen.queryByTestId('link-input-create-note')).not.toBeInTheDocument()
   })
 
   it('does not offer to create a note whose title already exists (#807)', async () => {

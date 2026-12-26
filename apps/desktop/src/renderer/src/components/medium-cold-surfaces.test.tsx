@@ -12,8 +12,7 @@ const toastMock = vi.hoisted(() => ({
   base: vi.fn(),
   success: vi.fn(),
   error: vi.fn(),
-  info: vi.fn(),
-  dismiss: vi.fn()
+  info: vi.fn()
 }))
 const openTab = vi.hoisted(() => vi.fn())
 const dismissMutate = vi.hoisted(() => vi.fn())
@@ -37,8 +36,7 @@ vi.mock('sonner', () => ({
   toast: Object.assign(toastMock.base, {
     success: toastMock.success,
     error: toastMock.error,
-    info: toastMock.info,
-    dismiss: toastMock.dismiss
+    info: toastMock.info
   })
 }))
 
@@ -55,8 +53,8 @@ vi.mock('@/contexts/tabs', () => ({
 }))
 
 vi.mock('@/hooks/use-reminders', () => ({
-  useDismissReminder: () => ({ mutate: dismissMutate, isPending: false }),
-  useSnoozeReminder: () => ({ mutate: snoozeMutate, isPending: false })
+  useDismissReminder: () => ({ mutate: dismissMutate }),
+  useSnoozeReminder: () => ({ mutate: snoozeMutate })
 }))
 
 vi.mock('@/components/ui/dialog', () => ({
@@ -176,16 +174,14 @@ vi.mock('@/components/note/note-title/HugeIconGrid', () => ({
   )
 }))
 
-function installWindowApi(overrides: Partial<typeof window.api> = {}) {
-  ;(window as Window & { api: unknown }).api = {
-    syncLinking: {
-      completeLinkingQr: vi.fn()
-    },
-    onReminderDue: vi.fn(),
-    onReminderClicked: vi.fn(),
-    ...overrides
-  }
-}
+const linking = vi.hoisted(() => ({}) as Record<string, ReturnType<typeof vi.fn>>)
+vi.mock('@/services/linking-service', () => ({ linkingService: linking }))
+
+const reminderEvents = vi.hoisted(() => ({ onReminderDue: vi.fn(), onReminderClicked: vi.fn() }))
+vi.mock('@/services/reminder-service', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  ...reminderEvents
+}))
 
 describe('medium cold renderer surfaces', () => {
   beforeEach(() => {
@@ -208,7 +204,8 @@ describe('medium cold renderer surfaces', () => {
       configurable: true,
       value: ResizeObserverStub
     })
-    installWindowApi()
+
+    Object.assign(linking, { completeLinkingQr: vi.fn() })
   })
 
   it('polls linking sessions, formats verification code, completes, and handles failures', async () => {
@@ -216,7 +213,7 @@ describe('medium cold renderer surfaces', () => {
     const onComplete = vi.fn()
     const onError = vi.fn()
     const onCancel = vi.fn()
-    window.api.syncLinking.completeLinkingQr = vi.fn().mockResolvedValueOnce({
+    linking.completeLinkingQr = vi.fn().mockResolvedValueOnce({
       success: false,
       error: 'Session not yet approved'
     })
@@ -226,6 +223,7 @@ describe('medium cold renderer surfaces', () => {
         sessionId="session-1"
         verificationCode="123456"
         onComplete={onComplete}
+        onPickVaults={vi.fn()}
         onError={onError}
         onCancel={onCancel}
       />
@@ -235,11 +233,11 @@ describe('medium cold renderer surfaces', () => {
     await act(async () => {
       await vi.runOnlyPendingTimersAsync()
     })
-    expect(window.api.syncLinking.completeLinkingQr).toHaveBeenCalledWith({
+    expect(linking.completeLinkingQr).toHaveBeenCalledWith({
       sessionId: 'session-1'
     })
 
-    window.api.syncLinking.completeLinkingQr = vi.fn().mockResolvedValueOnce({ success: true })
+    linking.completeLinkingQr = vi.fn().mockResolvedValueOnce({ success: true })
     await act(async () => {
       await vi.advanceTimersByTimeAsync(3000)
     })
@@ -249,9 +247,15 @@ describe('medium cold renderer surfaces', () => {
     vi.useRealTimers()
 
     const failing = render(
-      <LinkingPending sessionId="bad" onComplete={vi.fn()} onError={onError} onCancel={onCancel} />
+      <LinkingPending
+        sessionId="bad"
+        onComplete={vi.fn()}
+        onPickVaults={vi.fn()}
+        onError={onError}
+        onCancel={onCancel}
+      />
     )
-    window.api.syncLinking.completeLinkingQr = vi
+    linking.completeLinkingQr = vi
       .fn()
       .mockResolvedValueOnce({ success: false, error: 'Expired session' })
     await waitFor(() => expect(onError).toHaveBeenCalledWith('Expired session'))
@@ -347,11 +351,11 @@ describe('medium cold renderer surfaces', () => {
     const unsubClicked = vi.fn()
     const dueCallbacks: Array<(event: unknown) => void> = []
     const clickCallbacks: Array<(event: unknown) => void> = []
-    window.api.onReminderDue = vi.fn((callback) => {
+    reminderEvents.onReminderDue.mockImplementation((callback: (event: unknown) => void) => {
       dueCallbacks.push(callback)
       return unsubDue
     })
-    window.api.onReminderClicked = vi.fn((callback) => {
+    reminderEvents.onReminderClicked.mockImplementation((callback: (event: unknown) => void) => {
       clickCallbacks.push(callback)
       return unsubClicked
     })
@@ -395,8 +399,8 @@ describe('medium cold renderer surfaces', () => {
     })
 
     const firstToastOptions = toastMock.base.mock.calls[0][1]
-    firstToastOptions.action.props.onView()
-    firstToastOptions.action.props.onDismiss()
+    firstToastOptions.action.onClick()
+    firstToastOptions.cancel.onClick()
     expect(openTab).toHaveBeenCalledWith(
       expect.objectContaining({
         type: 'note',
@@ -404,7 +408,12 @@ describe('medium cold renderer surfaces', () => {
         entityId: 'note-1'
       })
     )
-    expect(dismissMutate).toHaveBeenCalledWith('rem-1')
+    expect(snoozeMutate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: 'rem-1',
+        snoozeUntil: expect.any(String)
+      })
+    )
 
     // #2071: the OS-notification click opens the reminder's OWN day. The date
     // must ride `viewState.date` — the journal page reads it there and nowhere
@@ -423,7 +432,7 @@ describe('medium cold renderer surfaces', () => {
 
     // The in-app toast's "View" is the same navigation, not a second one.
     openTab.mockClear()
-    toastMock.base.mock.calls[1][1].action.props.onView()
+    toastMock.base.mock.calls[1][1].action.onClick()
     expect(openTab).toHaveBeenCalledWith(
       expect.objectContaining({
         type: 'journal',

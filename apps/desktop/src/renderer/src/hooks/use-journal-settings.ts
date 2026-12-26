@@ -1,3 +1,8 @@
+import {
+  onSettingsChanged,
+  settingsService,
+  type JournalSettings
+} from '@/services/settings-service'
 import { getI18n } from 'react-i18next'
 import { mergeSettingsPatch } from '@/lib/settings-patch'
 /**
@@ -11,7 +16,6 @@ import { mergeSettingsPatch } from '@/lib/settings-patch'
 
 import { useState, useEffect, useCallback } from 'react'
 import { extractErrorMessage } from '@/lib/ipc-error'
-import type { JournalSettings } from '../../../preload/index.d'
 
 interface UseJournalSettingsReturn {
   /** Current journal settings */
@@ -65,7 +69,7 @@ export function useJournalSettings(): UseJournalSettingsReturn {
 
     const loadSettings = async (): Promise<void> => {
       try {
-        const result = await window.api.settings.getJournalSettings()
+        const result = await settingsService.getJournalSettings()
         if (mounted) {
           setSettings(result)
         }
@@ -94,7 +98,7 @@ export function useJournalSettings(): UseJournalSettingsReturn {
 
   // Listen for settings changes
   useEffect(() => {
-    const unsubscribe = window.api.onSettingsChanged((event) => {
+    const unsubscribe = onSettingsChanged((event) => {
       if (event.key === 'journal') {
         // Full journal settings update
         // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- settings:changed event.value is unknown; the patch shape is fixed by the settings key this listener filtered on
@@ -109,7 +113,7 @@ export function useJournalSettings(): UseJournalSettingsReturn {
   const updateSettings = useCallback(
     async (updates: Partial<JournalSettings>): Promise<boolean> => {
       try {
-        const result = await window.api.settings.setJournalSettings(updates)
+        const result = await settingsService.setJournalSettings(updates)
         if (result.success) {
           // Optimistically update local state. The weekday map is patched a day
           // at a time — main merges it into the stored map and broadcasts the

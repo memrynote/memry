@@ -1,6 +1,24 @@
 [workspace]
 resolver = "3"
-members = ["memry-core", "memry-cli", "uniffi-bindgen-swift"]
+members = [
+    "memry-core",
+    "memry-cli",
+    "memry-desktop",
+    "memry-desktop-kernel",
+    "memry-media",
+    "memry-ml",
+    "memry-ml-worker",
+    "memry-test-kit",
+    "memry-web",
+    "memrynote-cli",
+    "uniffi-bindgen-swift",
+    "xtask",
+    "../apps/desktop/src-tauri",
+    "../apps/desktop/src-tauri/export-bindings",
+]
+# cargo-fuzz targets: nightly only, built on their own (`memry-core/fuzz`).
+# `patches/` holds crates that `[patch.crates-io]` replaces; they are not ours to lint or test.
+exclude = ["memry-core/fuzz", "patches/tauri-codegen"]
 
 [workspace.package]
 edition = "2024"
@@ -17,6 +35,10 @@ libsodium-sys-stable = "1.24.0"
 zeroize = "1.8"
 bip39 = { version = "2.2.2", default-features = false, features = ["std"] }
 rusqlite = { version = "0.40.2", features = ["bundled", "backup", "functions", "trace", "limits"] }
+# The vec0 virtual table of index.db (`memry-core` feature `vec`). Compiled from C
+# against its own vendored `sqlite3.h` with `SQLITE_CORE`; only its SQLite symbols
+# resolve to the bundled engine above. Registered with `sqlite3_auto_extension`.
+sqlite-vec = "0.1.9"
 ciborium = "0.2.2"
 # Stock zlib, not the default `miniz_oxide` and not `zlib-rs`. Chapter 04 §4.1
 # pins the frame's bytes to `pako.deflate`, and pako is a port of stock zlib.
@@ -43,20 +65,94 @@ time = "0.3"
 # `name_key` composes to NFC before folding (chapter 12 §12.3), as desktop's
 # `String.prototype.normalize` does.
 unicode-normalization = "0.1.25"
+# ONNX Runtime 1.31.0 for `memry-ml`, linked statically with the CPU execution provider only.
+# Linking is per target (crates/AGENTS.md, ONNX Runtime); `memry-ml` adds the target features.
+# `=` because each ort-sys release pins one ONNX Runtime version and its prebuilt archives.
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "tracing", "api-31"] }
+# The EmbeddingGemma 2 tokenizer (`tokenizer.json`, BPE with byte fallback).
+tokenizers = { version = "0.23.2", default-features = false, features = ["onig"] }
+# Decoders of the formats a vault image note can hold (packages/shared file-types.ts, minus SVG),
+# pure Rust (Kaan, 2026-11-13): JPEG is zune-jpeg.
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp"] }
+# Pinned with `vpk` (same version): the pack format and the client must agree.
+velopack = "=1.2.161"
 
+# `strip = "symbols"`: the symbol table was 19.7 MB of the 162.8 MB Linux app binary, over the
+# 150 MiB per-file payload cap (scripts/release/payload-manifest.json, #7383). Without it 143.0 MB.
+# Panic backtraces in release logs lose their function names (Windows, which ships no PDB, never had
+# them); the panic message keeps its file and line.
 [profile.release]
 lto = true
 codegen-units = 1
-strip = "debuginfo"
+strip = "symbols"
+# `opt-level = "s"` (Kaan, 10 Dec, #7414): the Windows x64 `Memrynote.exe` was 166.8 MB, over
+# the same 150 MiB cap. On Linux x64 it shrank `.text` from 76.1 to 50.2 MiB. Most of that came
+# from inlining in the app's glue (tokio and std code inlined into the app crates went from 19.9
+# to 2.7 MiB). The crates below stay at 3. Each one runs a hot path whose time `perf/hot-paths.json`
+# budgets, or builds native code with the opt-level of its package. The worker sidecar builds
+# entirely at 3 (`apps/desktop/scripts/build-sidecars.mjs`).
+opt-level = "s"
+
+# Crypto, storage and the CRDT: every sync record and every keystroke goes through them. The C
+# libraries build with their package's opt-level (`cc` and `cmake` read `OPT_LEVEL`).
+[profile.release.package.libsodium-sys-stable]
+opt-level = 3
+[profile.release.package.libsqlite3-sys]
+opt-level = 3
+[profile.release.package.sqlite-vec]
+opt-level = 3
+[profile.release.package.libz-sys]
+opt-level = 3
+[profile.release.package.sha2]
+opt-level = 3
+[profile.release.package.yrs]
+opt-level = 3
+[profile.release.package.memry-core]
+opt-level = 3
+# Search, the markdown converter and the large-file viewer.
+[profile.release.package.regex]
+opt-level = 3
+[profile.release.package.regex-automata]
+opt-level = 3
+[profile.release.package.regex-syntax]
+opt-level = 3
+[profile.release.package.aho-corasick]
+opt-level = 3
+[profile.release.package.memchr]
+opt-level = 3
+# Per-pixel image work: decoders and custom icons.
+[profile.release.package.memry-media]
+opt-level = 3
+[profile.release.package.image]
+opt-level = 3
+[profile.release.package.zune-jpeg]
+opt-level = 3
+[profile.release.package.png]
+opt-level = 3
+[profile.release.package.image-webp]
+opt-level = 3
+[profile.release.package.fdeflate]
+opt-level = 3
+[profile.release.package.moxcms]
+opt-level = 3
+# iOS's semantic search (memry-core `semantic`) tokenizes every query.
+[profile.release.package.tokenizers]
+opt-level = 3
 
 # Dev and test builds carry no debug info. With Cargo's default (full), DWARF
 # was about 70% of the object files of our own crates, and every feature set a
 # crate is built with keeps its own copy: nine target directories reached
 # 206 GB on one Mac. Panic messages keep file:line; backtrace frames show
-# function names only, and lldb cannot step through Rust. For a session that
-# needs a debugger: `CARGO_PROFILE_DEV_DEBUG=2 cargo build`.
+# function names only, and lldb cannot step through Rust.
 [profile.dev]
 debug = 0
+incremental = false
+
+# The bootstrap benchmark needs optimized code and the debug-only e2e controls.
+# Keep its app and sidecar together, outside the normal dev target directory.
+[profile.bootstrap]
+inherits = "dev"
+opt-level = 3
 
 # libsodium compiles from C source with the package's opt-level (`cc` reads
 # `OPT_LEVEL`), so the dev profile built it at -O0. A first sync verifies an
@@ -75,3 +171,76 @@ opt-level = 3
 
 [profile.dev.package.sha2]
 opt-level = 3
+
+# The image decoders and memry-ml's preprocessing work per pixel: unoptimised, the pixel-tensors
+# vectors take minutes in the dev profile tests use. Integer and IEEE float results do not depend
+# on the optimisation level.
+[profile.dev.package.memry-ml]
+opt-level = 3
+[profile.dev.package.memry-media]
+opt-level = 3
+[profile.dev.package.image]
+opt-level = 3
+[profile.dev.package.zune-jpeg]
+opt-level = 3
+[profile.dev.package.png]
+opt-level = 3
+[profile.dev.package.image-webp]
+opt-level = 3
+[profile.dev.package.fdeflate]
+opt-level = 3
+[profile.dev.package.moxcms]
+opt-level = 3
+
+# The markdown converter's regexes: unoptimised, regex-automata's lazy DFA was almost all of the CPU
+# of markdown_depth::deep_spaced_quotes_and_lists_fail_closed, the slowest Rust test (187-339 s on
+# ubuntu-22.04; 167 s -> 56 s on an M-series Mac with these). Match results do not depend on the
+# optimisation level. memry-core stays unoptimised, so the depth tests still run its debug-build
+# frames on a 2 MiB stack.
+[profile.dev.package.regex]
+opt-level = 3
+[profile.dev.package.regex-automata]
+opt-level = 3
+[profile.dev.package.regex-syntax]
+opt-level = 3
+[profile.dev.package.aho-corasick]
+opt-level = 3
+[profile.dev.package.memchr]
+opt-level = 3
+
+# WebView2 runs every init script in every frame, so an HTML embed got Tauri's IPC globals on
+# Windows (#4150). This fork is wry 0.57.1 plus one commit that starts each main-frame-only script
+# with a check that stops it outside the main frame.
+# Upstream: https://github.com/tauri-apps/wry/pull/1929. Remove when wry ships it.
+[patch.crates-io]
+# tauri-codegen 2.7.4 as published, plus one line: release builds compress the embedded frontend
+# at brotli quality 11 instead of 9 (`src/embedded_assets.rs`, `compression_settings`). The
+# frontend is 1.1 MB smaller, about 1 % of each installer (#7590); Tauri has no setting for it.
+# Copy the new release's sources over this one with the same line when Tauri moves past 2.7.4,
+# or remove the patch when upstream raises the quality.
+tauri-codegen = { path = "patches/tauri-codegen" }
+wry = { git = "https://github.com/memrynote/wry", rev = "f73aedfa757b988436a4efffff37b5c0be2259e1" }
+# Tauri clones and drops tao's `EventLoopWindowTarget` on worker threads, and on Windows upstream
+# tao counts the event loop runner it holds with a non-atomic `Rc`: lost updates freed the runner
+# under the running loop and the app died with 0xC0000005 (#3967). This fork is tao 0.37.2 plus
+# one commit that makes the count an `Arc`; tao-macros comes from the same tree so only one copy
+# builds. `memry-tauri`'s `tests/event_loop_runner.rs` is red without it.
+# Upstream: https://github.com/tauri-apps/tauri/issues/15408. Remove when tao ships it.
+tao = { git = "https://github.com/memrynote/tao", rev = "317b55792617af0cb7a4aab908c04df0008040b1" }
+tao-macros = { git = "https://github.com/memrynote/tao", rev = "317b55792617af0cb7a4aab908c04df0008040b1" }
+# image-webp builds the Huffman tables of every group a lossless WebP names, used or not, and
+# counted none against its memory limit: a 3.8 MB 1x1 file built 1.3 GB (#4719). This fork is
+# image-webp 0.2.4 plus one commit that charges them to `WebPDecoder::set_memory_limit`, which
+# memry-media sets. `memry-media`'s `tests/peak_memory.rs` is red without it.
+# Upstream: https://github.com/image-rs/image-webp/pull/213. Remove when released.
+image-webp = { git = "https://github.com/memrynote/image-webp", rev = "4bbebaf8cd17864f1a89891ce680a2c881654a12" }
+# wreq's BoringSSL (`services/web_fetch`). btls-sys 0.5.6 disables BoringSSL's assembly only for
+# Windows cross builds, so a native aarch64-pc-windows-msvc build hands the GNU `.S` sources to
+# MSVC, which builds no objects, and the link fails (LNK1181 on `aes-gcm-avx2-x86_64-apple.obj`).
+# This fork is v0.5.6 (the commit crates.io's 0.5.6 was published from) plus upstream's 4-line fix
+# that sets `OPENSSL_NO_ASM` there. NASM plays no part: BoringSSL uses it only on x86 Windows.
+# Upstream: https://github.com/0x676e67/btls/pull/256. Remove when btls-sys > 0.5.6 ships it.
+# The fork also removes the copied BoringSSL `.git` on ReFS (read-only pack files) and fails when
+# `git apply` skips a patch: a leftover `.git` there built unpatched bindings that lack
+# `SSL_OP_NO_PSK_DHE_KE` (windows-2022 D: drive moved to ReFS on 2026-11-30). Not upstream yet.
+btls-sys = { git = "https://github.com/memrynote/btls", rev = "6652eb302cca6cb987520d113650813896695a5a" }

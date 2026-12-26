@@ -13,6 +13,7 @@ Default shortcuts. Navigation, tab, split-view (except the <kbd>⌘</kbd>+<kbd>K
 | Action                   | Shortcut                                              |
 | ------------------------ | ----------------------------------------------------- |
 | New note                 | <kbd>⌘</kbd>+<kbd>N</kbd>                             |
+| Today's journal          | <kbd>⌘</kbd>+<kbd>⌥</kbd>+<kbd>T</kbd>                |
 | Go to sidebar section    | <kbd>⌘</kbd>+<kbd>1</kbd> … <kbd>⌘</kbd>+<kbd>6</kbd> |
 | Open search              | <kbd>⌘</kbd>+<kbd>K</kbd>                             |
 | Open the command palette | <kbd>⌘</kbd>+<kbd>P</kbd>                             |
@@ -21,6 +22,8 @@ Default shortcuts. Navigation, tab, split-view (except the <kbd>⌘</kbd>+<kbd>K
 | Next / previous vault    | <kbd>⌘</kbd>+<kbd>⌃</kbd>+<kbd>→</kbd> / <kbd>←</kbd> |
 
 > **Switch vault** opens the vault switcher at the top of the sidebar panel from anywhere — if the sidebar is hidden it slides open for the duration, and <kbd>Esc</kbd> closes the switcher and puts the sidebar back without changing vaults. It opens on the vault you are in: <kbd>↓</kbd> and <kbd>↑</kbd> move through the list (wrapping at either end) and <kbd>Enter</kbd> switches to the highlighted vault, so a switch never needs the mouse. It works from anywhere, including while you are typing in a field or in the note editor.
+
+> **Today's journal** opens the Journal on today's entry, from anywhere in the app (<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>T</kbd> on Windows, <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>J</kbd> on Linux, where Ubuntu and other GNOME desktops open a terminal on <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>T</kbd>). <kbd>⌘</kbd>+<kbd>T</kbd> stays **New tab**.
 
 > **Next / previous vault** moves the sidebar to the neighbouring vault with the same slide as a trackpad swipe (<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+arrow on Windows and Linux). The arrows follow the page layout, so in right-to-left languages the next vault is to the left. See [Switching vaults](/guide/tour#switching-vaults).
 
@@ -247,6 +250,8 @@ The <kbd>⌘</kbd>+<kbd>+</kbd> alias for zoom in only applies while Zoom In kee
 Editor formatting rows (Bold, Italic, Underline, Strikethrough, Inline code) are shown for reference and cannot be reassigned: the note editor owns those keys.
 
 You can also set a **Global Capture** hotkey there to open quick capture from any app, and a **Sticky** hotkey (`Cmd`/`Ctrl` + `Shift` + `M` by default) to open the [Sticky](/user-guide/sticky). Both sit under **System-wide** and need no extra system permission.
+
+On **Linux with a Wayland session**, neither hotkey works, and neither does the built-in quick capture hotkey (`Cmd`/`Ctrl` + `Shift` + `Space`). Under Wayland the desktop, not the app, controls the keyboard, so apps cannot register system-wide hotkeys. A row with a hotkey set says it "can't be used as a global shortcut", and a new combination is not saved. Shortcuts inside the app work as usual. Under an X11 (Xorg) session both hotkeys work as on macOS and Windows. To check which session you have, run `echo $XDG_SESSION_TYPE`. See [Settings → Global Capture](/user-guide/settings#global-capture).
 
 ### New note in a folder
 

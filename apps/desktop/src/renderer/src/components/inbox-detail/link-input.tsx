@@ -15,6 +15,8 @@ import { DRAWER_ROW } from '@/components/tasks/drawer-section'
 import type { LinkedNote } from '@/types'
 
 import { useDebouncedValue } from '@/hooks/use-task-filters'
+import { searchService } from '@/services/search-service'
+import { isTabKey } from '@/lib/keyboard-event-key'
 
 // =============================================================================
 // LinkedNoteRow Component
@@ -86,7 +88,9 @@ const SearchResultItem = ({
       onClick={() => onSelect(note)}
       onMouseEnter={onMouseEnter}
       className={cn(
-        'w-full flex items-center gap-2 px-3 py-2 mx-1 my-0.5 rounded-sm text-start',
+        // The inset (mx-1) comes out of the width: `w-full` plus margins overflowed the list, which then
+        // scrolled sideways and on Linux and Windows drew a scrollbar over the one-row list.
+        'w-[calc(100%-0.5rem)] flex items-center gap-2 px-3 py-2 mx-1 my-0.5 rounded-sm text-start',
         'transition-colors duration-75',
         isHighlighted ? 'bg-foreground/[0.03]' : 'hover:bg-foreground/[0.03]'
       )}
@@ -137,30 +141,38 @@ export const LinkInput = ({
   // Debounced search query
   const debouncedQuery = useDebouncedValue(searchQuery, 200)
 
-  // Fetch notes for search (by title only)
-  const { data: searchResults = [], isLoading: isSearching } = useQuery({
-    queryKey: ['notes', 'search', 'title', debouncedQuery],
+  // Searches the whole vault's index. Electron listed the 50 most recently
+  // modified notes and filtered titles here, so an older note was never found
+  // and the create row offered a duplicate of it.
+  const { data: searchResults = [], isLoading } = useQuery({
+    queryKey: ['notes', 'search', 'quick', debouncedQuery],
     queryFn: async () => {
-      if (!debouncedQuery || debouncedQuery.length < 2) return []
-      const response = await window.api.notes.list({
-        limit: 50,
-        sortBy: 'modified',
-        sortOrder: 'desc'
-      })
-      const query = debouncedQuery.trim().toLowerCase()
-      return response.notes
-        .filter((n) => n.title.toLowerCase().includes(query))
+      const query = debouncedQuery.trim()
+      if (query.length < 2) return []
+      const response = await searchService.quick(query)
+      return response.results
+        .flatMap((r) =>
+          r.metadata.type === 'note'
+            ? [
+                {
+                  id: r.id,
+                  title: r.title,
+                  type: 'note' as const,
+                  emoji: r.metadata.emoji,
+                  iconColor: r.metadata.iconColor
+                }
+              ]
+            : []
+        )
         .slice(0, 10)
-        .map((note) => ({
-          id: note.id,
-          title: note.title,
-          type: 'note' as const,
-          emoji: note.emoji,
-          iconColor: note.iconColor
-        }))
     },
     enabled: debouncedQuery.length >= 2
   })
+  // Inside the debounce the typed text has not been searched yet. Electron showed the create row
+  // there (`apps/desktop/src/renderer/src/components/inbox-detail/link-input.tsx:131`), so a click
+  // on it was lost when the row turned into the spinner, and Enter staged a duplicate of an
+  // existing note.
+  const isSearching = isLoading || debouncedQuery !== searchQuery
 
   // Filter out already linked notes
   const availableResults = searchResults.filter(
@@ -170,6 +182,7 @@ export const LinkInput = ({
   // Offer creation unless the typed title is already on the board — as a search
   // hit or as a note already staged — so Enter never silently makes a duplicate.
   const canCreateNote =
+    !isSearching &&
     trimmedQuery.length >= 2 &&
     !searchResults.some((note) => note.title.toLowerCase() === trimmedQuery.toLowerCase()) &&
     !linkedNotes.some((note) => note.title.toLowerCase() === trimmedQuery.toLowerCase())
@@ -271,7 +284,7 @@ export const LinkInput = ({
       return
     }
 
-    switch (e.key) {
+    switch (isTabKey(e) ? 'Tab' : e.key) {
       case 'ArrowDown':
         e.preventDefault()
         setHighlightedIndex((prev) => (prev < options.length - 1 ? prev + 1 : 0))

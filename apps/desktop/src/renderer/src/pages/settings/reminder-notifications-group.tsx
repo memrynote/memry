@@ -1,10 +1,10 @@
 import { useCallback, useState } from 'react'
-import { toast } from 'sonner'
-import { useT } from '@memry/i18n/renderer'
 import {
   REMINDER_REPEAT_INTERVAL_OPTIONS,
   type ReminderRepeatIntervalMinutes
 } from '@memry/contracts/settings-schemas'
+import { useT } from '@memry/i18n/renderer'
+import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import {
   Select,
@@ -14,13 +14,14 @@ import {
   SelectValue
 } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
-import { useReminderPreferences } from '@/hooks/use-reminder-preferences'
 import {
   ACCENT_SWITCH,
   COMPACT_SELECT,
-  SettingsGroup,
-  SettingRow
+  SettingRow,
+  SettingsGroup
 } from '@/components/settings/settings-primitives'
+import { useReminderPreferences } from '@/hooks/use-reminder-preferences'
+import { settingsService } from '@/services/settings-service'
 
 const REPEAT_OFF_VALUE = 'off'
 
@@ -29,7 +30,7 @@ export function ReminderNotificationsGroup(): React.JSX.Element {
   const { settings, updateSettings } = useReminderPreferences()
   const [isSendingTest, setIsSendingTest] = useState(false)
 
-  const handleToggleEnabled = useCallback(
+  const handleEnabledChange = useCallback(
     async (enabled: boolean) => {
       const ok = await updateSettings({ notificationsEnabled: enabled })
       if (!ok) toast.error(t('general.notifications.error'))
@@ -39,12 +40,12 @@ export function ReminderNotificationsGroup(): React.JSX.Element {
 
   const handleRepeatChange = useCallback(
     async (value: string) => {
-      const next: ReminderRepeatIntervalMinutes | null =
+      const repeatIntervalMinutes: ReminderRepeatIntervalMinutes | null =
         value === REPEAT_OFF_VALUE
           ? null
-          : // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- SelectItem values are exclusively REMINDER_REPEAT_INTERVAL_OPTIONS stringified
+          : // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Radix onValueChange yields string; options are exactly REMINDER_REPEAT_INTERVAL_OPTIONS
             (Number(value) as ReminderRepeatIntervalMinutes)
-      const ok = await updateSettings({ repeatIntervalMinutes: next })
+      const ok = await updateSettings({ repeatIntervalMinutes })
       if (!ok) toast.error(t('general.notifications.error'))
     },
     [t, updateSettings]
@@ -53,7 +54,7 @@ export function ReminderNotificationsGroup(): React.JSX.Element {
   const handleSendTest = useCallback(async () => {
     setIsSendingTest(true)
     try {
-      const { supported } = await window.api.settings.sendTestReminderNotification()
+      const { supported } = await settingsService.sendTestReminderNotification()
       if (supported) {
         toast.success(t('general.notifications.test.sent'), {
           description: t('general.notifications.test.sentHint')
@@ -68,7 +69,7 @@ export function ReminderNotificationsGroup(): React.JSX.Element {
     }
   }, [t])
 
-  const repeatSelectValue =
+  const repeatValue =
     settings.repeatIntervalMinutes === null
       ? REPEAT_OFF_VALUE
       : String(settings.repeatIntervalMinutes)
@@ -82,7 +83,7 @@ export function ReminderNotificationsGroup(): React.JSX.Element {
         <Switch
           data-testid="reminder-notifications-toggle"
           checked={settings.notificationsEnabled}
-          onCheckedChange={(checked) => void handleToggleEnabled(checked)}
+          onCheckedChange={(checked) => void handleEnabledChange(checked)}
           aria-label={t('general.notifications.enabled.label')}
           className={ACCENT_SWITCH}
         />
@@ -93,12 +94,9 @@ export function ReminderNotificationsGroup(): React.JSX.Element {
           label={t('general.notifications.repeat.label')}
           description={t('general.notifications.repeat.description')}
         >
-          <Select
-            value={repeatSelectValue}
-            onValueChange={(value) => void handleRepeatChange(value)}
-          >
+          <Select value={repeatValue} onValueChange={(value) => void handleRepeatChange(value)}>
             <SelectTrigger
-              data-testid="reminder-repeat-select"
+              data-testid="reminder-repeat-interval"
               aria-label={t('general.notifications.repeat.label')}
               className={COMPACT_SELECT}
             >
@@ -110,7 +108,9 @@ export function ReminderNotificationsGroup(): React.JSX.Element {
               </SelectItem>
               {REMINDER_REPEAT_INTERVAL_OPTIONS.map((minutes) => (
                 <SelectItem key={minutes} value={String(minutes)}>
-                  {t(`general.notifications.repeat.options.${minutes}`)}
+                  {minutes === 60
+                    ? t('general.notifications.repeat.options.hour')
+                    : t('general.notifications.repeat.options.minutes', { minutes })}
                 </SelectItem>
               ))}
             </SelectContent>

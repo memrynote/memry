@@ -196,6 +196,7 @@ struct BlockActionRunner {
         guard let blockId = target.blockId else { return }
         let previous = target.block.kind
         session.runBlockAction { model in
+            session.taskDrafts.remove(blockId)
             session.history.record(await model.turnIntoStep(blockId, into: choice, from: previous))
         }
     }
@@ -273,6 +274,7 @@ struct BlockActionRunner {
         // before the delete rather than after it.
         if isFocused { session.dismissKeyboard() }
         session.runBlockAction { model in
+            session.taskDrafts.remove(blockId)
             let snapshot = await model.snapshot(blockId)
             await model.delete(blockId)
             if let snapshot {

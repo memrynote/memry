@@ -10,16 +10,9 @@ import MemryCore
 // widget lists the page's rows in the page's order. The page's project scope
 // is left out: a tab list names a tab, not a project.
 //
-// #4924. Each live project gets the project hub's list (`project:<id>`), and
-// each saved filter, on each day, the page's All with that filter applied
-// (`filter:<id>`), with the names the edit sheet lists. Every list is one
-// question in a single `Tasks.views` call, which reads the vault once: a read
-// per list made a large vault's export seconds long.
-//
-// #4932. A tap the app has not applied yet is drawn over the vault with the
-// tap's own patch (`TasksSnapshot.toggling`), so a write made before the
-// action host applies it (the write when the vault opens, before its first
-// pull) does not undo what the widget drew.
+// #4924. Export the project hub's list and a daily list per saved filter,
+// up to the catalog limits, with installed choices first. Only those lists
+// become queries in the core batch.
 
 struct TasksWidgetExporter: WidgetSnapshotExporter {
     let kinds = [WidgetKind.tasks, WidgetKind.taskProgress, WidgetKind.today]
@@ -47,29 +40,48 @@ struct TasksWidgetExporter: WidgetSnapshotExporter {
         let showContent = context.device.showContent
         let table = TaskTable(tasks: try core.all(), projects: projects, showContent: showContent)
         var plan = TaskListPlan(
-            view: view, orders: TaskListOrders(defaults: defaults, vaultId: file.vaultId), table: table
+            view: view, orders: TaskListOrders(defaults: defaults, vaultId: file.vaultId), table: table,
+            timeZone: context.timeZone
         )
         let live = projects.filter { $0.archivedAt == nil }
-        file.projects = live.map {
-            TasksSnapshot.Project(id: $0.id, name: showContent ? $0.name : nil, color: $0.color)
+        let installed = context.installedTaskLists
+        let projectCatalog = boundedCatalog(live, limit: TasksSnapshot.projectLimit, installed: installed) {
+            .project(id: $0.id)
         }
-        file.filters = savedFilters.map { TasksSnapshot.Filter(id: $0.id, name: showContent ? $0.name : nil) }
-        let calendar = Calendar.current
+        let filterCatalog = boundedCatalog(savedFilters, limit: TasksSnapshot.filterLimit, installed: installed) {
+            .filter(id: $0.id)
+        }
+        file.projects = projectCatalog.map {
+            TasksSnapshot.Project(id: $0.id, name: showContent ? widgetText($0.name) : nil, color: $0.color)
+        }
+        file.filters = filterCatalog.map {
+            TasksSnapshot.Filter(id: $0.id, name: showContent ? widgetText($0.name) : nil)
+        }
+        file.projectsArePartial = projectCatalog.count < live.count
+        file.filtersArePartial = filterCatalog.count < savedFilters.count
+        file.missingInstalledLists = Array(projects.lazy.filter { $0.archivedAt != nil }
+            .map { TaskListSelection.project(id: $0.id) }
+            .filter { installed.contains($0) }
+            .prefix(TasksSnapshot.projectLimit).map(\.id)).sorted()
+        let calendar = TaskDates.calendar(in: context.timeZone)
         let midnight = calendar.startOfDay(for: context.now)
         for offset in 0 ..< TasksSnapshot.dayCount {
             let day = offset == 0
                 ? context.now
                 : calendar.date(byAdding: .day, value: offset, to: midnight) ?? midnight
-            file.days.append(TasksSnapshot.Day(date: TaskDates.key(day), lists: [:]))
+            file.days.append(TasksSnapshot.Day(
+                date: TaskDates.key(day, zone: context.timeZone), lists: [:],
+                completionDay: calendar.dateInterval(of: .day, for: day).map(TasksSnapshot.CompletionDay.init)
+            ))
             for key in TaskListKey.allCases where key.isDaily {
                 plan.tab(TasksTab(key), now: day, into: .day(offset, key.rawValue))
             }
-            for filter in savedFilters {
+            for filter in filterCatalog {
                 plan.filter(filter, now: day, into: .day(offset, TaskListSelection.filter(id: filter.id).id))
             }
         }
         plan.tab(.all, now: context.now, into: .file(TaskListKey.all.rawValue))
-        for project in live {
+        for project in projectCatalog {
             plan.project(project.id, now: context.now, into: .file(TaskListSelection.project(id: project.id).id))
         }
         for (slot, list) in try plan.answer(core) {
@@ -77,7 +89,7 @@ struct TasksWidgetExporter: WidgetSnapshotExporter {
             case let .day(offset, key): file.days[offset].lists[key] = list
             case let .file(key): file.lists[key] = list
             }
-            for id in list.rows + list.done {
+            for id in list.rows + list.done where file.tasks[id] == nil {
                 file.tasks[id] = table.row(id)
             }
         }
@@ -87,6 +99,30 @@ struct TasksWidgetExporter: WidgetSnapshotExporter {
         }
         return file
     }
+}
+
+/// Prefer live installed choices, then fill in core order. Preserve that
+/// order in the picker, even when a later option displaces an earlier one.
+private func boundedCatalog<Item>(
+    _ items: [Item], limit: Int, installed: Set<TaskListSelection>, selection: @escaping (Item) -> TaskListSelection
+) -> [Item] {
+    let pinned = items.lazy.filter { installed.contains(selection($0)) }.prefix(limit).map(selection)
+    var remaining = limit - pinned.count
+    let selected = Set(pinned)
+    return items.filter {
+        let key = selection($0)
+        if selected.contains(key) { return true }
+        guard remaining > 0 else { return false }
+        remaining -= 1
+        return true
+    }
+}
+
+/// Bound display text, not identifiers or vault data. Scalars bound encoded
+/// bytes even for a single grapheme with many combining marks.
+private func widgetText(_ text: String) -> String {
+    let prefix = text.unicodeScalars.prefix(128)
+    return prefix.endIndex == text.unicodeScalars.endIndex ? text : String(prefix) + "…"
 }
 
 /// The lists of one export: each one's place in the file, its core question,
@@ -110,8 +146,10 @@ private struct TaskListPlan {
     let table: TaskTable
     private var requests: [Request] = []
 
-    init(view: TasksViewState, orders: TaskListOrders, table: TaskTable) {
-        (self.view, self.orders, self.table) = (view, orders, table)
+    let timeZone: TimeZone
+
+    init(view: TasksViewState, orders: TaskListOrders, table: TaskTable, timeZone: TimeZone) {
+        (self.view, self.orders, self.table, self.timeZone) = (view, orders, table, timeZone)
     }
 
     /// A tab of the page, with the page's sort, filters and manual order.
@@ -135,7 +173,7 @@ private struct TaskListPlan {
         requests.append(Request(
             slot: slot,
             query: TaskListRules.projectQuery(
-                id, now: now, weekStartsOn: TasksWidgetExporter.weekStartsOn
+                id, now: TaskDates.localInstant(now, zone: timeZone), weekStartsOn: TasksWidgetExporter.weekStartsOn
             ),
             layout: { result in
                 TasksSnapshot.List(
@@ -154,16 +192,20 @@ private struct TaskListPlan {
 
     private mutating func page(_ view: TasksViewState, now: Date, into slot: Slot) {
         let (items, orders, showContent) = (table.items, orders, table.showContent)
+        let today = TaskDates.key(now, zone: timeZone)
         requests.append(Request(
             slot: slot,
             query: TaskListRules.query(
-                view, now: now, weekStartsOn: TasksWidgetExporter.weekStartsOn
+                view, now: now, zone: timeZone, weekStartsOn: TasksWidgetExporter.weekStartsOn
             ),
             layout: { result in
                 let sections = TaskListRules.sections(
-                    result, view: view, items: items, today: TaskDates.key(now), orders: orders
+                    result, view: view, items: items, today: today, orders: orders
                 )
-                return TasksSnapshot.List(sections, showContent: showContent)
+                return TasksSnapshot.List(
+                    sections, showContent: showContent,
+                    archivedItems: view.filters.completion == "archived" ? items : [:]
+                )
             }
         ))
     }
@@ -171,14 +213,14 @@ private struct TaskListPlan {
 
 /// The task table one export reads, and the page's row facts over it.
 private struct TaskTable {
-    let tasks: [TaskItem]
     let items: [String: TaskItem]
+    let parentsWithOpenSubtasks: Set<String>
     let projects: [String: ProjectItem]
     let showContent: Bool
 
     init(tasks: [TaskItem], projects: [ProjectItem], showContent: Bool) {
-        self.tasks = tasks
         items = Dictionary(tasks.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        parentsWithOpenSubtasks = Set(tasks.lazy.filter { !$0.isDone && $0.archivedAt == nil }.compactMap(\.parentId))
         self.projects = Dictionary(projects.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         self.showContent = showContent
     }
@@ -186,18 +228,17 @@ private struct TaskTable {
     func row(_ id: String) -> TasksSnapshot.Row? {
         guard let task = items[id] else { return nil }
         let project = projects[task.projectId]
-        let subtasks = TaskListRules.subtasks(of: id, in: tasks)
         return TasksSnapshot.Row(
-            title: showContent ? task.title : nil,
+            title: showContent ? widgetText(task.title) : nil,
             priority: Int(task.priority),
             dueDate: task.dueDate,
             dueTime: task.dueTime,
             isDone: task.isDone,
             isRepeating: task.isRepeating,
-            hasOpenSubtasks: subtasks.contains { !$0.isDone },
+            hasOpenSubtasks: parentsWithOpenSubtasks.contains(id),
             projectId: task.projectId,
             projectColor: project?.color,
-            path: showContent ? TaskListRules.path(task, items: items, projectName: project?.name) : nil
+            path: showContent ? TaskListRules.path(task, items: items, projectName: project?.name)?.map(widgetText) : nil
         )
     }
 }
@@ -208,31 +249,33 @@ private extension TasksSnapshot.List {
     /// leading Overdue section's count (a flat list's or the due-date sort's
     /// group), and the Done section. A header naming vault text is left out
     /// with the content switch off.
-    init(_ sections: [TaskListLayoutSection], showContent: Bool) {
-        let openSections = sections.filter { $0.kind != .done }
-        let open = openSections.flatMap(\.ids)
-        let done = sections.filter { $0.kind == .done }.flatMap(\.ids)
-        let rows = Array(open.prefix(TasksSnapshot.rowLimit))
-        var headers: [TasksSnapshot.Header] = []
-        var start = 0
-        for section in openSections {
-            if let title = section.title, !section.ids.isEmpty, start < rows.count,
-               showContent || !section.titleIsContent {
+    init(_ sections: [TaskListLayoutSection], showContent: Bool, archivedItems: [String: TaskItem]) {
+        let limit = TasksSnapshot.rowLimit
+        var rows: [String] = [], done: [String] = [], headers: [TasksSnapshot.Header] = []
+        var openCount = 0, doneCount = 0, overdue = 0
+        for section in sections {
+            let start = rows.count
+            for id in section.ids {
+                // Archived app views return completed and unfinished tasks together.
+                if section.kind == .done || archivedItems[id]?.isDone == true {
+                    doneCount += 1
+                    if done.count < limit { done.append(id) }
+                } else {
+                    openCount += 1
+                    if rows.count < limit { rows.append(id) }
+                }
+            }
+            let isOverdue = section.id == "overdue"
+            if start == 0 && isOverdue { overdue = rows.count }
+            if start < rows.count, let title = section.title, showContent || !section.titleIsContent {
                 headers.append(TasksSnapshot.Header(
-                    row: start, title: title, isOverdue: section.id == "overdue", isContent: section.titleIsContent
+                    row: start, title: widgetText(title), isOverdue: isOverdue, isContent: section.titleIsContent
                 ))
             }
-            start += section.ids.count
         }
-        let overdue = sections.first.flatMap { $0.id == "overdue" ? $0.ids.count : nil } ?? 0
         self.init(
-            rows: rows,
-            overdue: min(overdue, rows.count),
-            headers: headers,
-            openCount: open.count,
-            done: Array(done.prefix(TasksSnapshot.rowLimit - rows.count)),
-            doneCount: done.count,
-            total: open.count + done.count
+            rows: rows, overdue: overdue, headers: headers, openCount: openCount,
+            done: Array(done.prefix(limit - rows.count)), doneCount: doneCount, total: openCount + doneCount
         )
     }
 }

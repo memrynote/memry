@@ -1,3 +1,4 @@
+import { commands, type Value } from '../../../../generated/bindings'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -15,16 +16,15 @@ const storedModes: Record<string, string> = {}
 
 beforeEach(() => {
   for (const key of Object.keys(storedModes)) delete storedModes[key]
-  ;(window as unknown as { api: unknown }).api = {
-    settings: {
-      getSidebarSortModes: async () => ({ ...storedModes }),
-      setSidebarSortMode: async (surface: string, mode: string) => {
-        storedModes[surface] = mode
-        return { success: true }
-      }
-    },
-    onSettingsChanged: () => () => {}
-  }
+  vi.mocked(commands.settingsGetGroup).mockImplementation(async (group): Promise<Value> =>
+    group === 'sidebar' ? { sortModes: { ...storedModes } } : {}
+  )
+  vi.mocked(commands.settingsSetGroup).mockImplementation(async (group, patch) => {
+    if (group === 'sidebar' && patch && typeof patch === 'object' && 'sortModes' in patch) {
+      Object.assign(storedModes, patch.sortModes)
+    }
+    return null
+  })
 })
 
 const mocks = vi.hoisted(() => ({
@@ -43,12 +43,14 @@ const mocks = vi.hoisted(() => ({
   openSidebarItem: vi.fn(),
   renameCategory: vi.fn(),
   renameTagWithProgress: vi.fn(),
-  toastTagRenamed: vi.fn()
+  toastTagRenamed: vi.fn(),
+  toastTagChangeFailed: vi.fn()
 }))
 
 vi.mock('@/features/tag-fields/rename-toasts', () => ({
   renameTagWithProgress: (...args: unknown[]) => mocks.renameTagWithProgress(...args),
-  toastTagRenamed: (...args: unknown[]) => mocks.toastTagRenamed(...args)
+  toastTagRenamed: (...args: unknown[]) => mocks.toastTagRenamed(...args),
+  toastTagChangeFailed: (...args: unknown[]) => mocks.toastTagChangeFailed(...args)
 }))
 
 // The row-level middle-click / preference hooks reach useTabActions, which
@@ -258,11 +260,10 @@ describe('SidebarTagList', () => {
     mocks.query.error = null
     mocks.categoryRows = []
     mocks.openSidebarItem.mockClear()
-    mocks.renameCategory.mockReset()
-    mocks.renameCategory.mockResolvedValue(undefined)
-    mocks.renameTagWithProgress.mockReset()
-    mocks.renameTagWithProgress.mockResolvedValue({ success: true, affectedNotes: 2 })
+    mocks.renameCategory.mockReset().mockResolvedValue(undefined)
+    mocks.renameTagWithProgress.mockReset().mockResolvedValue({ success: true })
     mocks.toastTagRenamed.mockClear()
+    mocks.toastTagChangeFailed.mockClear()
   })
 
   it('renders loading, error, and empty states', () => {
@@ -365,6 +366,31 @@ describe('SidebarTagList', () => {
     }
   })
 
+  // jsdom applies no Tailwind, so the mirror is asserted as the class the
+  // `rtl:` variant keys on; the live `ar` screenshot pass checks the look.
+  it('mirrors the closed disclosure chevrons in RTL and keeps the open ones pointing down', async () => {
+    mocks.query.tags = [
+      { tag: 'work', count: 5, color: 'blue', categoryId: null },
+      { tag: 'work/project', count: 3, color: 'green', categoryId: null }
+    ]
+    render(
+      <div dir="rtl">
+        <SidebarTagList />
+      </div>
+    )
+    const heading = screen.getByText('Uncategorized').closest('button')!
+    const tagToggle = screen.getByRole('button', { name: 'expand' })
+
+    expect(tagToggle.querySelector('svg')).toHaveClass('rtl:rotate-180')
+    expect(heading.querySelector('svg')).not.toHaveClass('rtl:rotate-180')
+
+    await userEvent.click(tagToggle)
+    expect(tagToggle.querySelector('svg')).not.toHaveClass('rtl:rotate-180')
+
+    await userEvent.click(heading)
+    expect(heading.querySelector('svg')).toHaveClass('rtl:rotate-180')
+  })
+
   it('groups tags under their category heading', () => {
     renderSidebarTagList()
     expect(screen.getByText('Work')).toBeInTheDocument()
@@ -423,61 +449,55 @@ describe('SidebarTagList', () => {
   })
 
   it('opens TagRenameDialog on F2 for a real tag and submits the rename', async () => {
-    const user = userEvent.setup()
     renderSidebarTagList()
 
     const tagButton = screen.getByTitle('meetings (4)')
-    fireEvent.keyDown(tagButton, { key: 'F2', shiftKey: true })
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-
+    tagButton.focus()
     fireEvent.keyDown(tagButton, { key: 'F2' })
-    const dialog = await screen.findByRole('dialog')
-    const input = within(dialog).getByLabelText('newName')
-    expect(input).toHaveValue('meetings')
 
-    await user.clear(input)
-    await user.type(input, 'standups{Enter}')
+    const input = await screen.findByDisplayValue('meetings')
+    fireEvent.change(input, { target: { value: 'standups' } })
+    fireEvent.keyDown(input, { key: 'Enter' })
 
-    await waitFor(() => {
+    await waitFor(() =>
       expect(mocks.renameTagWithProgress).toHaveBeenCalledWith('meetings', 'standups')
-      expect(mocks.toastTagRenamed).toHaveBeenCalledWith(
-        { success: true, affectedNotes: 2 },
-        'meetings',
-        'standups'
-      )
-    })
+    )
+    expect(mocks.toastTagRenamed).toHaveBeenCalledWith({ success: true }, 'meetings', 'standups')
   })
 
   it('ignores F2 on a virtual parent tag segment', () => {
-    mocks.query.tags = [{ tag: 'parent/child', count: 2, color: 'blue' }]
-    render(<SidebarTagList />)
+    mocks.query.tags = [{ tag: 'work/project', count: 3, color: 'green', categoryId: null }]
+    renderWithActions()
 
-    const virtualButton = screen.getByTitle('parent (2)')
-    fireEvent.keyDown(virtualButton, { key: 'F2' })
+    const virtualTag = screen.getByTitle('work (3)')
+    virtualTag.focus()
+    fireEvent.keyDown(virtualTag, { key: 'F2' })
 
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
-  it('starts inline rename on F2 for a tag category and commits via renameCategory', async () => {
+  it('starts inline rename on F2 for a category heading and commits via renameCategory', async () => {
     renderSidebarTagList()
 
-    const categoryButton = screen.getByText('Work').closest('button') as HTMLElement
-    fireEvent.keyDown(categoryButton, { key: 'F2' })
+    const heading = screen.getByText('Work').closest('button')!
+    heading.focus()
+    fireEvent.keyDown(heading, { key: 'F2' })
 
     const input = screen.getByRole('textbox', { name: 'rename' })
     expect(input).toHaveValue('Work')
 
-    fireEvent.change(input, { target: { value: '  Engineering  ' } })
+    fireEvent.change(input, { target: { value: '  Company  ' } })
     fireEvent.keyDown(input, { key: 'Enter' })
 
-    await waitFor(() => expect(mocks.renameCategory).toHaveBeenCalledWith('work', 'Engineering'))
+    await waitFor(() => expect(mocks.renameCategory).toHaveBeenCalledWith('work', 'Company'))
   })
 
-  it('ignores F2 on the Uncategorized heading', () => {
+  it('ignores F2 on the Uncategorized category heading', () => {
     renderSidebarTagList()
 
-    const uncategorizedButton = screen.getByText('Uncategorized').closest('button') as HTMLElement
-    fireEvent.keyDown(uncategorizedButton, { key: 'F2' })
+    const uncategorized = screen.getByText('Uncategorized').closest('button')!
+    uncategorized.focus()
+    fireEvent.keyDown(uncategorized, { key: 'F2' })
 
     expect(screen.queryByRole('textbox', { name: 'rename' })).not.toBeInTheDocument()
   })

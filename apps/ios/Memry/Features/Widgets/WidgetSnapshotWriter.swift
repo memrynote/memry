@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import MemryCore
 import WidgetKit
@@ -35,11 +36,11 @@ struct WidgetExportContext: Sendable {
     let secureStore: any SecureStore
     let device: WidgetDeviceSettings
     let now: Date
-    /// #4932. The taps not applied yet, which the Tasks file draws.
     var outbox = WidgetOutbox()
-    /// #4928, #4929. What the placed Notes and Note widgets are set to: the
-    /// folder and tag lists and the pinned notes are exported for these alone.
+    var timeZone: TimeZone = .current
+    var installedTaskLists: Set<TaskListSelection> = []
     var placed = WidgetPlacements.Placed()
+    var knownNotes = WidgetPlacements.Placed()
 }
 
 /// Builds one snapshot file.
@@ -80,6 +81,8 @@ extension WidgetSnapshotExporter {
 
 @MainActor
 final class WidgetSnapshotWriter {
+    private enum WriteScope { case tasks, full }
+
     /// The open vault's writer, for code outside the vault's views (widget
     /// intents, outbox replay, background refresh). Nil until a vault opens.
     static weak var current: WidgetSnapshotWriter?
@@ -99,12 +102,21 @@ final class WidgetSnapshotWriter {
     private let device: @MainActor () -> WidgetDeviceSettings
     private let reload: @MainActor (String) -> Void
     private let now: @Sendable () -> Date
-    private let placed: @Sendable () async -> WidgetPlacements.Placed?
+    private let timeZone: @MainActor () -> TimeZone
     private let sleep: @Sendable (Duration) async throws -> Void
+    private let discover: @MainActor () async -> WidgetPlacements?
+    private let hasNotes: Bool
+    private let taskExporters: [any WidgetSnapshotExporter]
 
+    private var discovery: Task<Void, Never>?
+    private var installedTaskLists: Set<TaskListSelection> = []
+    private var installedNotes: WidgetPlacements.Placed?
+    private var knownNotes = WidgetPlacements.Placed()
     private var run: Task<Void, Never>?
-    private var requested = false
+    private var requested: WriteScope?
     private var debounce: Task<Void, Never>?
+    private var exportedTimeZone: TimeZone?
+    private var timeZoneChanges: AnyCancellable?
 
     /// How long after a foreground sync pass the snapshot is rewritten, so a
     /// burst of passes costs one write.
@@ -119,8 +131,9 @@ final class WidgetSnapshotWriter {
         device: @escaping @MainActor () -> WidgetDeviceSettings = { .current() },
         reload: @escaping @MainActor (String) -> Void = { WidgetCenter.shared.reloadTimelines(ofKind: $0) },
         now: @escaping @Sendable () -> Date = { Date() },
-        placed: @escaping @Sendable () async -> WidgetPlacements.Placed? = { await WidgetPlacements.read() },
-        sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
+        timeZone: @escaping @MainActor () -> TimeZone = { .current },
+        sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
+        discover: @escaping @MainActor () async -> WidgetPlacements? = { await WidgetPlacements.read() }
     ) {
         self.vault = vault
         self.secureStore = secureStore
@@ -131,8 +144,14 @@ final class WidgetSnapshotWriter {
         self.device = device
         self.reload = reload
         self.now = now
-        self.placed = placed
+        self.timeZone = timeZone
         self.sleep = sleep
+        self.discover = discover
+        hasNotes = exporters.contains { $0.kinds.contains(WidgetKind.notes) }
+        taskExporters = exporters.filter { $0 is TasksWidgetExporter }
+        timeZoneChanges = NotificationCenter.default.publisher(for: .NSSystemTimeZoneDidChange)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.refreshTimeZone() }
     }
 
     /// Writes the snapshot and returns when it is on disk.
@@ -144,17 +163,51 @@ final class WidgetSnapshotWriter {
     /// collapse into a single further run.
     @discardableResult
     func request() -> Task<Void, Never> {
-        requested = true
+        let write = enqueueWrite(.full)
+        if discovery == nil, hasNotes || (!taskExporters.isEmpty && device().features.tasks) {
+            let discover = discover
+            // Publish current settings and content without waiting for WidgetKit.
+            discovery = Task { [weak self] in
+                await write.value
+                guard self?.isCurrent == true else { return }
+                let placements = await discover()
+                guard let self else { return }
+                discovery = nil
+                guard isCurrent else { return }
+                let tasks = taskExporters.isEmpty ? [] : placements?.taskLists ?? []
+                let notes = hasNotes ? placements?.notes ?? installedNotes : nil
+                guard installedTaskLists != tasks || installedNotes != notes else { return }
+                installedTaskLists = tasks
+                installedNotes = notes
+                enqueueWrite(.full)
+            }
+        }
+        return write
+    }
+
+    private var isCurrent: Bool { files.generation == generation }
+
+    @discardableResult
+    private func enqueueWrite(_ scope: WriteScope) -> Task<Void, Never> {
+        // A zone change must not replace a pending settings or vault write.
+        if requested != .full { requested = scope }
         if let run { return run }
         let task = Task {
-            while requested {
-                requested = false
-                await runOnce()
+            while let scope = requested {
+                requested = nil
+                await runOnce(scope)
             }
             run = nil
         }
         run = task
         return task
+    }
+
+    func refreshTimeZone() {
+        guard isCurrent, !taskExporters.isEmpty, device().features.tasks,
+              let exportedTimeZone, exportedTimeZone != timeZone()
+        else { return }
+        enqueueWrite(.tasks)
     }
 
     /// A sync pass finished: write once the passes settle.
@@ -177,18 +230,24 @@ final class WidgetSnapshotWriter {
         debounce = nil
     }
 
-    private func runOnce() async {
-        guard files.generation == generation else { return }
+    private func runOnce(_ scope: WriteScope) async {
+        guard isCurrent else { return }
         if let prepare { await prepare() }
-        // A failed read of the placed widgets keeps the lists and pinned
-        // notes the last file of this vault holds.
-        let placed = await placed()
-            ?? WidgetPlacements.Placed(files.read(NotesSnapshot.self).value, vaultId: vault.id())
+        guard isCurrent else { return }
+        var placed = WidgetPlacements.Placed()
+        if scope == .full, hasNotes {
+            let last = files.read(NotesSnapshot.self).value
+            let sameVault = last.flatMap { $0.vaultId == vault.id() ? $0 : nil }
+            placed = installedNotes ?? WidgetPlacements.Placed(sameVault, vaultId: vault.id())
+            knownNotes.remember(sameVault, keeping: placed)
+        }
         let context = WidgetExportContext(
-            vault: vault, secureStore: secureStore, device: device(), now: now(), outbox: WidgetOutbox(files),
-            placed: placed
+            vault: vault, secureStore: secureStore, device: device(), now: now(),
+            outbox: WidgetOutbox(files), timeZone: timeZone(), installedTaskLists: installedTaskLists, placed: placed, knownNotes: knownNotes
         )
-        let exporters = exporters
+        let zoneChanged = exportedTimeZone.map { $0 != context.timeZone } ?? false
+        exportedTimeZone = context.timeZone
+        let exporters = scope == .full ? self.exporters : taskExporters
         let files = files
         let generation = generation
         // One job on the core queue: no app write made through the queue (a
@@ -203,7 +262,15 @@ final class WidgetSnapshotWriter {
         } catch {
             return
         }
-        for kind in Set(changed).sorted() { reload(kind) }
+        guard isCurrent else { return }
+        var kinds = Set(changed)
+        if zoneChanged, context.device.features.tasks {
+            // Even if export failed, let the provider reject the old day bounds.
+            for exporter in taskExporters {
+                kinds.formUnion(exporter.kinds)
+            }
+        }
+        for kind in kinds.sorted() { reload(kind) }
     }
 }
 
@@ -218,9 +285,8 @@ enum WidgetSnapshots {
     /// open. Writes started before the failed removal are dropped either way:
     /// the store's generation moved.
     static func clear(_ files: WidgetSnapshotStore = .shared) {
-        defer { WidgetCenter.shared.reloadAllTimelines() }
-        // The Live Activity shows the same vault's event.
         Task { await EventActivities.endAll() }
+        defer { WidgetCenter.shared.reloadAllTimelines() }
         let marker = files.failedClearMarker
         do {
             try files.clear()
@@ -253,5 +319,75 @@ extension WidgetSnapshotStore {
     /// not run since. App-only; the extension never reads it.
     var failedClearMarker: URL? {
         folder?.deletingLastPathComponent().appendingPathComponent("widgets.clear-failed")
+    }
+}
+
+/// The configurations WidgetKit reports for the installed widget kinds.
+struct WidgetPlacements: Sendable {
+    var notes = Placed()
+    var taskLists: Set<TaskListSelection> = []
+
+    struct Placed: Equatable, Sendable {
+        /// The sources the placed Notes widgets are set to.
+        var noteSources: Set<NoteSource> = []
+        /// The note ids the placed Note widgets are set to.
+        var notes: Set<String> = []
+    }
+
+    /// Nil when WidgetKit cannot report configurations.
+    static func read(
+        _ read: @Sendable () async throws -> [WidgetInfo] = { try await WidgetCenter.shared.currentConfigurations() }
+    ) async -> WidgetPlacements? {
+        do {
+            let placed = try await read()
+            return WidgetPlacements(
+                notes: Placed(
+                    noteSources: Set(placed.lazy.filter { $0.kind == WidgetKind.notes }.compactMap {
+                        $0.widgetConfigurationIntent(of: NotesConfigurationIntent.self)?.selection
+                    }),
+                    notes: Set(placed.lazy.filter { $0.kind == WidgetKind.note }.compactMap {
+                        $0.widgetConfigurationIntent(of: NoteConfigurationIntent.self)?.noteId
+                    })
+                ),
+                taskLists: Set(placed.lazy.filter { $0.kind == WidgetKind.tasks }.compactMap {
+                    $0.widgetConfigurationIntent(of: TasksConfigurationIntent.self)?.selection
+                })
+            )
+        } catch {
+            Log.storage.error("the placed widgets could not be read", .code(ErrorMapping.userFacing(error).code))
+            return nil
+        }
+    }
+}
+
+extension WidgetPlacements.Placed {
+    /// What the last file for this vault was written for.
+    init(_ last: NotesSnapshot?, vaultId: String) {
+        guard let last, last.vaultId == vaultId else {
+            self.init()
+            return
+        }
+        self.init(noteSources: last.placedSources, notes: Set((last.pinned ?? [:]).keys))
+    }
+
+    /// Keep evidence for still-installed choices across writes. Only reuse
+    /// removal markers when the same-vault snapshot certifies them.
+    mutating func remember(_ last: NotesSnapshot?, keeping placed: Self) {
+        noteSources.formIntersection(placed.noteSources)
+        notes.formIntersection(placed.notes)
+        guard let last else { return }
+        noteSources.formUnion(last.lists.keys.map { NoteSource($0) })
+        noteSources.formUnion((last.folders ?? []).map { .folder(path: $0.path) })
+        noteSources.formUnion((last.tags ?? []).map { .tag(name: $0.name) })
+        notes.formUnion(last.notes.keys)
+        if last.removalsVerified == true {
+            noteSources.formUnion(last.gone.map { NoteSource($0) })
+        }
+        for (id, pin) in last.pinned ?? [:] {
+            let verified = pin.state == .missing
+                ? last.removalsVerified == true
+                : pin.state == .readable || pin.title != nil || pin.modifiedAt != nil
+            if verified { notes.insert(id) }
+        }
     }
 }

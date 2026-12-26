@@ -23,25 +23,37 @@ use super::prepare::{fence_indented_code, line_fallback};
 use super::raw_html;
 use super::runs::block_content;
 use super::table::{escape_wiki_link_pipes_in_table_rows, table_block};
+use super::table_style::TablePatch;
 use super::tokens::{ListType, Token, TokenKind, tokenize};
-use super::{SeedBlock, SeedFallback, SeedInline, SeedKind, SeedMarks, SeedStyle, Unsupported};
+use super::{SeedBlock, SeedFallback, SeedInline, SeedKind, SeedMarks, Unsupported};
 
 /// One content chunk: `parseContentWithMarkers` with nothing claimed, then
 /// `parseMarkdownToBlocksRepaired`. A token that holds an unsupported
-/// construct keeps its source lines as literal paragraphs.
+/// construct keeps its source lines as literal paragraphs. Returns whether
+/// the first block emitted for this chunk came from a fallback.
 pub(super) fn parse_chunk(
     chunk: &str,
     out: &mut Vec<SeedBlock>,
     fallbacks: &mut Vec<SeedFallback>,
-) {
+) -> bool {
+    parse_chunk_with_table_sidecars(chunk, out, fallbacks, &[])
+}
+
+pub(super) fn parse_chunk_with_table_sidecars(
+    chunk: &str,
+    out: &mut Vec<SeedBlock>,
+    fallbacks: &mut Vec<SeedFallback>,
+    table_sidecars: &[&TablePatch],
+) -> bool {
     if js_trim(chunk).is_empty() {
-        return;
+        return false;
     }
     // `parseMarkdownToBlocksRepaired` masks its own text again: a chunk is
     // trimmed and cut from the lines around it, so what it holds can differ.
     let chunk = comments::mask(chunk).text;
     let first_block = out.len();
     let first_fallback = fallbacks.len();
+    let mut first_is_literal = false;
     let fenced = fence_indented_code(&escape_wiki_link_pipes_in_table_rows(&chunk));
     let (masked, breaks) = mask_hard_breaks(&fenced);
     let lines: Vec<&str> = masked.split('\n').collect();
@@ -61,8 +73,8 @@ pub(super) fn parse_chunk(
     // The parser holds a placeholder on each empty item or heading line; the
     // source lines a fallback keeps are the ones without it.
     for token in tokenize(&mask_empty_block_lines(&tokens_masked)) {
-        let converted =
-            check_lines(&token, &lines, &masked_lines).and_then(|()| match &token.kind {
+        let converted = check_lines(&token, &lines, &masked_lines)
+            .and_then(|()| match &token.kind {
                 TokenKind::Paragraph { content } => {
                     list = ListState::default();
                     text_block(SeedKind::Paragraph, content, &breaks)
@@ -72,6 +84,18 @@ pub(super) fn parse_chunk(
                     text_block(SeedKind::Heading { level: *level }, content, &breaks)
                 }
                 _ => convert(&token, &breaks, &mut list, 0).map(|block| vec![block]),
+            })
+            .and_then(|mut blocks| {
+                // A rejected patch uses this token's literal fallback, not
+                // the rest of the chunk or a later table.
+                if out.len() == first_block
+                    && let Some(first) = blocks.first_mut()
+                {
+                    for patch in table_sidecars {
+                        patch.apply(&mut first.kind)?;
+                    }
+                }
+                Ok(blocks)
             });
         match converted {
             Ok(blocks) => out.extend(blocks),
@@ -80,6 +104,7 @@ pub(super) fn parse_chunk(
                 // A list-item join is a line split again here: one literal
                 // paragraph per source line.
                 let kept = source_text(&lines[token.start..token.end.min(lines.len())], &breaks);
+                first_is_literal |= out.len() == first_block && !kept.is_empty();
                 out.extend(kept.iter().map(|line| SeedBlock::literal(line)));
                 fallbacks.push(SeedFallback {
                     reason,
@@ -98,6 +123,7 @@ pub(super) fn parse_chunk(
         out.truncate(first_block);
         fallbacks.truncate(first_fallback);
         let kept = source_text(&lines, &breaks);
+        first_is_literal = !kept.is_empty();
         out.extend(kept.iter().map(|line| SeedBlock::literal(line)));
         fallbacks.push(SeedFallback {
             reason,
@@ -106,6 +132,7 @@ pub(super) fn parse_chunk(
     }
     into_nodes(&mut out[first_block..]);
     trim_blocks(&mut out[first_block..]);
+    first_is_literal
 }
 
 /// The source lines of masked `lines`, hard-break spelling restored: a
@@ -275,7 +302,8 @@ fn convert(
         kind,
         content,
         children: convert_all(&child_tokens, breaks, depth + 1)?,
-        style: SeedStyle::default(),
+        style: Default::default(),
+        literal: false,
     })
 }
 

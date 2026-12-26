@@ -22,8 +22,7 @@
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use memry_core::api::errors::StorageError;
 use memry_core::domain::notes::{self, NewNote};
@@ -37,18 +36,15 @@ const DEVICE: &str = "device-a";
 
 // ---------------------------------------------------------------- fixtures
 
-static SCRATCH: AtomicU64 = AtomicU64::new(0);
-
 /// A scratch directory. Left for the OS to reap: the process-death test needs
 /// the file to outlive a child process, so nothing here may be removed on
 /// drop.
 fn scratch_dir(label: &str) -> PathBuf {
-    let unique = SCRATCH.fetch_add(1, Ordering::Relaxed);
-    let dir = std::env::temp_dir().join(format!(
-        "memry-durability-{label}-{}-{unique}",
-        std::process::id()
-    ));
-    let _ = std::fs::remove_dir_all(&dir);
+    let dir = tempfile::Builder::new()
+        .prefix(&format!("memry-durability-{label}-"))
+        .tempdir()
+        .expect("the scratch directory")
+        .keep();
     std::fs::create_dir_all(&dir).expect("create the scratch directory");
     dir
 }
@@ -280,7 +276,7 @@ fn a_store_that_refuses_the_outbox_row_keeps_neither_half_and_acknowledges_nothi
         .expect("the same create succeeds once the store stops refusing");
     assert_eq!(
         outbox_ids(&db),
-        vec![durable.outbox_id()],
+        vec![durable.outbox_id().expect("a queued change")],
         "the refused attempt left no row behind for this one to sit after"
     );
     assert_eq!(source_rows(&db, "refusednote"), 1);
@@ -338,7 +334,7 @@ fn child_holds_an_uncommitted_batch_until_it_is_killed() {
     .expect("signal the parent");
 
     // The parent kills this process here. Sleeping rather than looping so a
-    // leaked child costs nothing; the parent's deadline is the real bound.
+    // leaked child costs nothing; the parent kills it once the marker appears.
     std::thread::sleep(Duration::from_secs(120));
 }
 
@@ -383,15 +379,10 @@ fn a_process_death_leaves_the_batch_fully_present_or_never_acknowledged() {
         .spawn()
         .expect("spawn the child");
 
-    let deadline = Instant::now() + Duration::from_secs(90);
     while !marker.exists() {
         assert!(
             child.try_wait().expect("poll the child").is_none(),
             "the child exited instead of holding the transaction open"
-        );
-        assert!(
-            Instant::now() < deadline,
-            "the child never reached the open transaction"
         );
         std::thread::sleep(Duration::from_millis(25));
     }

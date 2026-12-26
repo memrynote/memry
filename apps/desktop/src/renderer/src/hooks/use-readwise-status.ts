@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { onReadwiseStatusChanged, readwiseService } from '@/services/readwise-service'
 import { useT } from '@memry/i18n/renderer'
 import type { ReadwiseStatusResult } from '@memry/contracts/import-channels'
 import { unwrapIpcResult } from '@/lib/ipc-error'
@@ -18,10 +19,10 @@ export function useReadwiseStatus(enabled: boolean): {
   useEffect(() => {
     if (!enabled) return undefined
     let active = true
-    void window.api.import.readwise
+    void readwiseService
       .status()
       .then((raw) => {
-        if (active) setStatus(unwrapIpcResult(raw, t('import.dialog.error')))
+        if (active) setStatus(unwrapIpcResult<ReadwiseStatusResult>(raw, t('import.dialog.error')))
       })
       .catch(() => {
         // The row falls back to its plain "Account" label.
@@ -36,7 +37,7 @@ export function useReadwiseStatus(enabled: boolean): {
   // A run starting, moving on or ending changes what the row says.
   useEffect(() => {
     if (!enabled) return undefined
-    return window.api.onReadwiseStatusChanged(() => setNonce((n) => n + 1))
+    return onReadwiseStatusChanged(() => setNonce((n) => n + 1))
   }, [enabled])
 
   const refresh = useCallback(() => setNonce((n) => n + 1), [])

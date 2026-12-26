@@ -11,7 +11,7 @@ use super::html_tag::{Line, Tag, is_blank, is_name_char};
 use crate::domain::journal_rules::is_js_whitespace;
 /// The tags the editor turns into a mark, a node or a line break, by name
 /// (`HANDLED_TAGS` of `raw-html.ts`).
-const HANDLED: [&str; 39] = [
+pub(crate) const HANDLED: [&str; 39] = [
     "b",
     "strong",
     "i",

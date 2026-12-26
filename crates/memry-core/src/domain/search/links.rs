@@ -10,8 +10,16 @@
 //! to a note that does not exist yet survives until it is created. The target
 //! is always stored, so the link is still a link in the meantime.
 //!
+//! On desktop an image embed is a link too, to the file's vault path
+//! ([`super::embed_links`]), as Electron's scan of the file finds the `[[...]]` in it.
+//!
 //! `target_key` is the target's `name_key`, so [`reresolve`] can find the rows
 //! a changed title, alias or path could move.
+//!
+//! A pass reports what it changed ([`LinkChanges`]): desktop tells the renderer once the pass
+//! committed, so a links panel refetches what the pass wrote rather than what it replaced. The
+//! relation values the note index writes report theirs the same way
+//! ([`crate::domain::tag_objects::linked_here::relation_changes`]).
 
 use std::collections::BTreeSet;
 
@@ -19,22 +27,87 @@ use rusqlite::{Connection, params};
 
 use crate::api::errors::StorageError;
 use crate::crdt::blocks::Block;
+use crate::domain::journal_rules::canonical_journal_id;
 use crate::domain::note_meta;
 use crate::domain::notes::names::name_key;
 use crate::domain::wiki_target::{self, WikiNames};
 
 use super::failed;
 
+/// The links one search reindex changed (`NoteLinksChangedEvent`): the notes and days whose
+/// `note_links` rows changed, and every note or day that gained or lost a link to it. A note
+/// whose relation values gained or lost a note is a source too, that note a target.
+/// `usage` names the notes whose portal or block-link readers changed (`portals:usage-changed`).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct LinkChanges {
+    pub sources: BTreeSet<String>,
+    pub targets: BTreeSet<String>,
+    pub usage: BTreeSet<String>,
+}
+
+impl LinkChanges {
+    pub fn is_empty(&self) -> bool {
+        self.sources.is_empty() && self.targets.is_empty() && self.usage.is_empty()
+    }
+
+    /// Joins `other`'s changes into these.
+    pub fn extend(&mut self, other: LinkChanges) {
+        self.sources.extend(other.sources);
+        self.targets.extend(other.targets);
+        self.usage.extend(other.usage);
+    }
+
+    /// `id`'s rows went from `before` to `after` ([`rows`]). A row is a spelling and the id it
+    /// resolved to, so a link respelled to the same note (`[[Plan]]` to `[[plan]]`) changes the
+    /// source though no target moved: its panel refetches, since its snippets did change.
+    pub(super) fn note(&mut self, id: &str, before: &Rows, after: &Rows) {
+        if before == after {
+            return;
+        }
+        self.sources.insert(id.to_owned());
+        let moved = before.symmetric_difference(after);
+        self.targets
+            .extend(moved.filter_map(|(title, target_id)| announced(title, target_id)));
+    }
+}
+
+/// The note or day a row's change is announced to: its resolved target, or for a link left
+/// unresolved under a date, the unwritten day by its `j<date>` id, whose backlinks list it
+/// (`link_reads::incoming`).
+fn announced(title: &str, target_id: &Option<String>) -> Option<String> {
+    target_id
+        .clone()
+        .or_else(|| match note_meta::journal_date_of(title) {
+            Some((date, false)) => Some(canonical_journal_id(&date)),
+            _ => None,
+        })
+}
+
+/// One source's links: each target title and the id it resolved to.
+pub(super) type Rows = BTreeSet<(String, Option<String>)>;
+
+pub(super) fn rows(index: &Connection, id: &str) -> Result<Rows, StorageError> {
+    let mut statement = index
+        .prepare_cached("SELECT target_title, target_id FROM note_links WHERE source_id = ?1")
+        .map_err(failed)?;
+    statement
+        .query_map(params![id], |row| Ok((row.get(0)?, row.get(1)?)))
+        .map_err(failed)?
+        .collect::<Result<_, _>>()
+        .map_err(failed)
+}
+
 pub(super) fn write(
     names: &WikiNames,
     index: &Connection,
     id: &str,
     blocks: &[Block],
+    embeds: Vec<String>,
 ) -> Result<(), StorageError> {
     // One row per distinct target: the primary key is (source_id,
     // target_title) and a note linking to the same place twice is still one
     // link between two notes. The mention count belongs to the reader.
-    let mut seen: BTreeSet<String> = BTreeSet::new();
+    let mut seen: BTreeSet<String> = embeds.into_iter().collect();
     for block in blocks {
         let nodes = block.inline.iter().filter_map(|run| {
             let is_link = run
@@ -79,6 +152,7 @@ pub(super) fn reresolve(
     names: &WikiNames,
     index: &Connection,
     changed: &BTreeSet<String>,
+    changes: &mut LinkChanges,
 ) -> Result<(), StorageError> {
     let mut keys = BTreeSet::new();
     let mut prefixes = BTreeSet::new();
@@ -129,17 +203,45 @@ pub(super) fn reresolve(
                     params![source_id, title, now],
                 )
                 .map_err(failed)?;
+            changes
+                .targets
+                .extend(announced(&title, &stored).into_iter().chain(now));
+            changes.sources.insert(source_id);
         }
     }
     Ok(())
 }
 
-fn target_id(names: &WikiNames, title: &str) -> Option<String> {
+pub(super) fn target_id(names: &WikiNames, title: &str) -> Option<String> {
     if let Some(found) = names.resolve(title) {
         return Some(found.id);
     }
     match note_meta::journal_date_of(title) {
         Some((date, true)) => names.journal_on(&date).map(str::to_owned),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn rows(links: &[(&str, Option<&str>)]) -> Rows {
+        links
+            .iter()
+            .map(|(title, id)| ((*title).to_owned(), id.map(str::to_owned)))
+            .collect()
+    }
+
+    #[test]
+    fn a_link_to_an_unwritten_day_names_the_day_as_a_target() {
+        let mut changes = LinkChanges::default();
+        let after = rows(&[("2036-05-08", None), ("Ghost", None)]);
+        changes.note("n1", &Rows::new(), &after);
+        assert_eq!(changes.targets, BTreeSet::from(["j2036-05-08".to_owned()]));
+
+        let mut changes = LinkChanges::default();
+        changes.note("n1", &after, &Rows::new());
+        assert_eq!(changes.targets, BTreeSet::from(["j2036-05-08".to_owned()]));
     }
 }

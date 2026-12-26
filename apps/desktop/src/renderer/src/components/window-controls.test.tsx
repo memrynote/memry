@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, vi, beforeAll, beforeEach } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { WindowControls } from './window-controls'
@@ -21,16 +21,6 @@ const tabs = vi.hoisted(() => ({
 vi.mock('@/contexts/tabs/context', () => ({
   useTabs: () => tabs.value
 }))
-
-// Mock the electron preload bridge — TrafficLights calls window.api.*
-const windowApiMock = {
-  windowClose: vi.fn(),
-  windowMinimize: vi.fn(),
-  windowMaximize: vi.fn()
-}
-
-type WindowWithApi = Window & { api?: unknown }
-let originalApi: unknown
 
 const mkTab = (id: string): Tab => ({
   id,
@@ -92,18 +82,6 @@ beforeEach(() => {
   vi.clearAllMocks()
   setTabs()
   setPlatform('MacIntel') // TrafficLights only render on macOS
-  const w = window as WindowWithApi
-  originalApi = w.api
-  w.api = windowApiMock
-})
-
-afterEach(() => {
-  const w = window as WindowWithApi
-  if (originalApi === undefined) {
-    delete w.api
-  } else {
-    w.api = originalApi
-  }
 })
 
 function renderWithSidebar(ui: React.ReactElement) {

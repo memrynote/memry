@@ -92,7 +92,14 @@
     },
     "groups": {
       "vaultRoot": "Korijen trezora",
-      "noNote": "Bez bilješke"
+      "noNote": "Bez bilješke",
+      "thisWeek": "Ovaj tjedan",
+      "later": "Kasnije",
+      "noDueDate": "Bez roka",
+      "noProject": "Nema projekta",
+      "yesterday": "Jučer",
+      "earlier": "Ranije",
+      "uncategorized": "Bez kategorije"
     },
     "dueDate": {
       "any": "Bilo koji rok",
@@ -291,7 +298,8 @@
         "title": "Ništa nije planirano",
         "subtitle": "Povucite zadatke ovamo za promjenu rasporeda"
       }
-    }
+    },
+    "columnRegion": "Stupac {title}, {count, plural, one {# zadatak} few {# zadatka} other {# zadataka}}"
   },
   "toasts": {
     "projectUpdated": "Projekt ažuriran",
@@ -452,7 +460,10 @@
       "removeDate": "Ukloni datum",
       "clearTime": "Očisti vrijeme",
       "addTime": "Dodaj vrijeme",
-      "time": "Vrijeme"
+      "time": "Vrijeme",
+      "today": "Danas",
+      "tomorrow": "Sutra",
+      "nextWeek": "Sljedeći tjedan"
     },
     "componentsTasksDeleteProjectDialog": {
       "delete": "Izbrisati \"",
@@ -540,9 +551,6 @@
     "componentsTasksDragDropMultiDragOverlay": {
       "moreTask": "zadataka",
       "task": "zadatak"
-    },
-    "componentsTasksDragDropSidebarDropZones": {
-      "dropHere": "Ispusti ovdje"
     },
     "componentsTasksDragDropTaskRow": {
       "priority": "prioritet: "
@@ -638,10 +646,6 @@
       "search": "Pretraži…",
       "selected": "odabrano"
     },
-    "componentsTasksFiltersPriorityFilter": {
-      "filterByPriority": "Filtriraj po prioritetu",
-      "priority": "Prioritet"
-    },
     "componentsTasksFiltersQuickFilters": {
       "quickFilters": "Brzi filtri:"
     },
@@ -729,11 +733,18 @@
       "exampleBuyMilkTomorrowHighPersonal": "Primjer: „Kupi mlijeko !tomorrow !!high #osobno”"
     },
     "componentsTasksQuickAddQuickOptionsBar": {
-      "quickOptions": "Brze mogućnosti:"
+      "quickOptions": "Brze mogućnosti:",
+      "insertOption": "Umetni {option}: {description}",
+      "dueToday": "Rok danas",
+      "dueTomorrow": "Rok sutra",
+      "highPriority": "Visoki prioritet",
+      "lowPriority": "Niski prioritet",
+      "setProject": "Postavi projekt"
     },
     "componentsTasksRepeatIndicator": {
       "of": "od ",
-      "completed": "dovršeno"
+      "completed": "dovršeno",
+      "ariaLabel": "Ponavljajući: {rule}"
     },
     "componentsTasksRepeatPicker": {
       "selectRepeatFrequency": "Odaberite učestalost ponavljanja",
@@ -824,6 +835,14 @@
       "noUpcomingTasks": "Nema nadolazećih zadataka",
       "tasksDueInTheNext7DaysWillAppearHerePlanYourWeekByAdding": "Ovdje će se prikazati zadaci s rokom u sljedećih 7 dana. Planirajte tjedan dodavanjem zadataka.",
       "addTask2": "Dodaj zadatak"
+    },
+    "componentsTasksTaskRow": {
+      "ariaLabel": "Zadatak: {title}",
+      "ariaLabelCompleted": "Zadatak: {title}, dovršen",
+      "selectTask": "Odaberi {title}"
+    },
+    "componentsTasksSectionDivider": {
+      "addTaskTo": "Dodaj zadatak u odjeljak {section}"
     }
   },
   "phaseI": {
@@ -879,8 +898,7 @@
       "placeholder": "Napišite pregled ovog projekta…",
       "createError": "Nije moguće stvoriti bilješku pregleda",
       "clearError": "Nije moguće ukloniti bilješku pregleda",
-      "loadError": "Nije moguće učitati bilješku pregleda",
-      "saveError": "Nije moguće spremiti bilješku pregleda"
+      "loadError": "Nije moguće učitati bilješku pregleda"
     }
   },
   "itemProjects": {

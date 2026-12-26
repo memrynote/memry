@@ -126,8 +126,14 @@ export function WhiteboardBlockRenderer({
         setBoard((current) => {
           if (current.status !== 'ready') return { status: 'ready', canvas, revision: 0 }
           // A rename, or bytes this board already shows, needs no fresh editor.
-          const { scene, unreadable } = current.canvas
-          if (scene === canvas.scene && unreadable === canvas.unreadable) return current
+          const { scene, sha256, unreadable } = current.canvas
+          if (
+            scene === canvas.scene &&
+            sha256 === canvas.sha256 &&
+            unreadable === canvas.unreadable
+          ) {
+            return current
+          }
           return { status: 'ready', canvas, revision: current.revision + 1 }
         })
       } catch (err) {
@@ -197,8 +203,8 @@ export function WhiteboardBlockRenderer({
   const displayTitle = title || t('editor.whiteboard.untitled')
 
   const openInTab = async (): Promise<void> => {
-    // Two live editors on one canvas are last-write-wins, so the tab takes
-    // over from this one rather than racing it.
+    // The tab takes over from this board: its last strokes are saved first,
+    // so the tab opens on them.
     if (editingRef.current) await finishEditing()
     const href = whiteboardUrl(canvasId)
     const tab = tabFromMemryHref(href, { title: displayTitle, now: Date.now() })
@@ -355,6 +361,8 @@ export function WhiteboardBlockRenderer({
             ref={editorRef}
             canvasId={ready.canvas.id}
             initialScene={ready.canvas.scene}
+            initialSha256={ready.canvas.sha256}
+            initialUpdatedAt={ready.canvas.updatedAt}
             embed={{ editing }}
           />
         </React.Suspense>

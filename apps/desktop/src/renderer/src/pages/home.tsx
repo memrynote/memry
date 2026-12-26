@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
 import '@/components/home/widgets'
 import { HomeHeader } from '@/components/home/home-header'
 import { BoardGrid } from '@/components/home/board-grid'
@@ -16,6 +16,7 @@ import type { HomePage, WidgetType } from '@/lib/home/types'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useT } from '@memry/i18n/renderer'
 import { useOpenPage } from '@/hooks/use-open-target'
+import { homePagesService } from '@/services/home-pages-service'
 import { notesService } from '@/services/notes-service'
 import { NEW_NOTE_TITLE, markNewNoteTitlePending } from '@/lib/new-note-title'
 import { createLogger } from '@/lib/logger'
@@ -79,6 +80,8 @@ export default function HomePage(): React.JSX.Element {
     activeBoardId,
     setActiveBoardId,
     isLoading,
+    isSuccess,
+    seedBoard,
     createBoard,
     renameBoard,
     deleteBoard,
@@ -96,27 +99,38 @@ export default function HomePage(): React.JSX.Element {
   // runs before the `if (!flags.home)` early return, so without it a device with
   // Home disabled would seed a board and push it to every other device.
   const seeded = useRef(false)
-  useEffect(() => {
-    if (!flags.home || !seedAllowed || isLoading || boards.length > 0 || seeded.current) return
+  const seedDefault = useEffectEvent(async () => {
+    if (!flags.home || !seedAllowed || !isSuccess || boards.length > 0 || seeded.current) return
     seeded.current = true
-    void (async () => {
-      const board = await createBoard(t('home.board.defaultName'))
-      // Accumulate so each seeded widget stacks below the previous one.
-      const seed: ReturnType<typeof makeWidget>[] = []
-      for (const type of DEFAULT_WIDGETS) seed.push(makeWidget(type, seed))
-      await updateWidgets(board.id, seed)
-      setActiveBoardId(board.id)
-    })()
-  }, [
-    flags.home,
-    seedAllowed,
-    isLoading,
-    boards.length,
-    createBoard,
-    updateWidgets,
-    setActiveBoardId,
-    t
-  ])
+    try {
+      const widgets: ReturnType<typeof makeWidget>[] = []
+      for (const type of DEFAULT_WIDGETS) widgets.push(makeWidget(type, widgets))
+      const id = await seedBoard(t('home.board.defaultName'), widgets)
+      if (id) setActiveBoardId(id)
+    } catch (error) {
+      seeded.current = false
+      log.error('Could not seed the first Home board', error)
+    }
+  })
+
+  useEffect(() => {
+    if (!flags.home || !seedAllowed || !isSuccess || boards.length > 0 || seeded.current) {
+      return undefined
+    }
+
+    // Sync can complete before the coalesced pull notification refreshes the list.
+    // Use a fresh committed read, not the empty snapshot that started this effect.
+    let active = true
+    void homePagesService.list().then(
+      (committed) => {
+        if (active && committed.length === 0) void seedDefault()
+      },
+      (error: unknown) => log.warn('Could not check for Home boards before seeding', error)
+    )
+    return () => {
+      active = false
+    }
+  }, [flags.home, seedAllowed, isSuccess, boards])
 
   if (!flags.home) {
     return <HomeDisabledLauncher onCreateNote={() => void handleCreateNote()} />

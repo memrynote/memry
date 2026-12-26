@@ -92,7 +92,14 @@
     },
     "groups": {
       "vaultRoot": "Koreňový priečinok trezora",
-      "noNote": "Bez poznámky"
+      "noNote": "Bez poznámky",
+      "thisWeek": "Tento týždeň",
+      "later": "Neskôr",
+      "noDueDate": "Bez termínu",
+      "noProject": "Žiadny projekt",
+      "yesterday": "Včera",
+      "earlier": "Skôr",
+      "uncategorized": "Nezaradené"
     },
     "dueDate": {
       "any": "Ľubovoľný termín",
@@ -291,7 +298,8 @@
         "title": "Nič naplánované",
         "subtitle": "Presuňte sem úlohy na preplánovanie"
       }
-    }
+    },
+    "columnRegion": "Stĺpec {title}, {count, plural, one {# úloha} few {# úlohy} many {# úlohy} other {# úloh}}"
   },
   "toasts": {
     "projectUpdated": "Projekt aktualizovaný",
@@ -452,7 +460,10 @@
       "removeDate": "Odstrániť dátum",
       "clearTime": "Vymazať čas",
       "addTime": "Pridať čas",
-      "time": "Čas"
+      "time": "Čas",
+      "today": "Dnes",
+      "tomorrow": "Zajtra",
+      "nextWeek": "Budúci týždeň"
     },
     "componentsTasksDeleteProjectDialog": {
       "delete": "Odstrániť „",
@@ -540,9 +551,6 @@
     "componentsTasksDragDropMultiDragOverlay": {
       "moreTask": "ďalšie",
       "task": "úlohy"
-    },
-    "componentsTasksDragDropSidebarDropZones": {
-      "dropHere": "Pustite sem"
     },
     "componentsTasksDragDropTaskRow": {
       "priority": "priorita: "
@@ -638,10 +646,6 @@
       "search": "Hľadať…",
       "selected": "vybrané"
     },
-    "componentsTasksFiltersPriorityFilter": {
-      "filterByPriority": "Filtrovať podľa priority",
-      "priority": "Priorita"
-    },
     "componentsTasksFiltersQuickFilters": {
       "quickFilters": "Rýchle filtre:"
     },
@@ -729,11 +733,18 @@
       "exampleBuyMilkTomorrowHighPersonal": "Príklad: „Kúpiť mlieko !tomorrow !!high #osobné“"
     },
     "componentsTasksQuickAddQuickOptionsBar": {
-      "quickOptions": "Rýchle možnosti:"
+      "quickOptions": "Rýchle možnosti:",
+      "insertOption": "Vložiť {option}: {description}",
+      "dueToday": "Termín dnes",
+      "dueTomorrow": "Termín zajtra",
+      "highPriority": "Vysoká priorita",
+      "lowPriority": "Nízka priorita",
+      "setProject": "Nastaviť projekt"
     },
     "componentsTasksRepeatIndicator": {
       "of": "z ",
-      "completed": "dokončených"
+      "completed": "dokončených",
+      "ariaLabel": "Opakujúca sa: {rule}"
     },
     "componentsTasksRepeatPicker": {
       "selectRepeatFrequency": "Vybrať frekvenciu opakovania",
@@ -824,6 +835,14 @@
       "noUpcomingTasks": "Žiadne nadchádzajúce úlohy",
       "tasksDueInTheNext7DaysWillAppearHerePlanYourWeekByAdding": "Úlohy s termínom v nasledujúcich 7 dňoch sa zobrazia tu. Naplánujte si týždeň pridaním niekoľkých úloh.",
       "addTask2": "Pridať úlohu"
+    },
+    "componentsTasksTaskRow": {
+      "ariaLabel": "Úloha: {title}",
+      "ariaLabelCompleted": "Úloha: {title}, dokončená",
+      "selectTask": "Vybrať {title}"
+    },
+    "componentsTasksSectionDivider": {
+      "addTaskTo": "Pridať úlohu do sekcie {section}"
     }
   },
   "phaseI": {
@@ -879,8 +898,7 @@
       "placeholder": "Napíšte prehľad tohto projektu…",
       "createError": "Poznámku s prehľadom sa nepodarilo vytvoriť",
       "clearError": "Poznámku s prehľadom sa nepodarilo vymazať",
-      "loadError": "Poznámku s prehľadom sa nepodarilo načítať",
-      "saveError": "Poznámku s prehľadom sa nepodarilo uložiť"
+      "loadError": "Poznámku s prehľadom sa nepodarilo načítať"
     }
   },
   "itemProjects": {

@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { toast } from 'sonner'
 import type {
   CalendarProviderAccountStatus,
   CalendarProviderDescriptor,
@@ -9,6 +10,7 @@ import type {
 } from '@memry/contracts/calendar-api'
 import { useT } from '@memry/i18n/renderer'
 import { extractErrorMessage } from '@/lib/ipc-error'
+import { settingsService } from '@/services/settings-service'
 import { calendarService } from '@/services/calendar-service'
 import {
   CALENDAR_BORDERED_BUTTON,
@@ -95,7 +97,7 @@ export function GenericCalendarProviderPanel({
   })
   const { data: settings } = useQuery({
     queryKey: providerSettingsQueryKey(id),
-    queryFn: () => window.api.settings.getCalendarProviderSettings({ provider: id }),
+    queryFn: () => settingsService.getCalendarProviderSettings({ provider: id }),
     enabled: capabilities.supportsWrite
   })
 
@@ -139,7 +141,7 @@ export function GenericCalendarProviderPanel({
   })
   const pushMutation = useMutation({
     mutationFn: async (pushEventsToProvider: boolean) => {
-      const result = await window.api.settings.setCalendarProviderSettings({
+      const result = await settingsService.setCalendarProviderSettings({
         provider: id,
         updates: { pushEventsToProvider }
       })
@@ -495,7 +497,11 @@ function DefaultConnectForm({
       type="button"
       className={`${CALENDAR_BORDERED_BUTTON} w-fit`}
       onClick={() => {
-        void calendarService.connectProvider({ provider: provider.id }).then(onConnected)
+        void calendarService
+          .connectProvider({ provider: provider.id })
+          .then(onConnected, (err: unknown) => {
+            toast.error(extractErrorMessage(err, t('calendar.providers.connectFailed')))
+          })
       }}
     >
       {t('calendar.providers.connect')}

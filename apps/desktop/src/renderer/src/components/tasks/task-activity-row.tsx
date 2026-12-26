@@ -1,7 +1,7 @@
 import { memo } from 'react'
 import { useT } from '@memry/i18n/renderer'
 import type { TFunction } from 'i18next'
-import type { TaskActivityEntry } from '@memry/rpc/tasks'
+import type { TaskActivityEntry } from '@memry/contracts/tasks-api'
 import { TASK_FIELD_ACTIVITY_PREFIX } from '@memry/contracts/tasks-api'
 import { cn } from '@/lib/utils'
 import { isHour12 } from '@/lib/time-format'

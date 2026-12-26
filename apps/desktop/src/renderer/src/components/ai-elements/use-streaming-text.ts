@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { useReducedMotion } from 'motion/react'
+import { useReducedMotionConfig } from 'motion/react'
 
 /**
  * AICSS Streaming Text cadence: 2 characters every 9ms.
@@ -17,10 +17,11 @@ const MAX_LAG_MS = 400
 /**
  * Typewriter reveal over a growing string. Text present at mount is shown in
  * full, so reopening a conversation never re-types history; only characters
- * that arrive afterwards are revealed. Reduced motion shows everything at once.
+ * that arrive afterwards are revealed. Reduced motion (the app setting through
+ * `<MotionConfig>`, or the OS preference) shows everything at once.
  */
 export function useStreamingText(text: string): { shown: string; typing: boolean } {
-  const reducedMotion = useReducedMotion()
+  const reducedMotion = useReducedMotionConfig()
   const target = text.length
   const positionRef = useRef(target)
   const [length, setLength] = useState(target)

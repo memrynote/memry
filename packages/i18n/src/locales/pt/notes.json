@@ -77,7 +77,12 @@
       "openExternalFailed": "Não foi possível abrir a nota",
       "moved": "Nota movida",
       "moveFailed": "Não foi possível mover a nota",
-      "deleteFailed": "Não foi possível excluir a nota"
+      "deleteFailed": "Não foi possível excluir a nota",
+      "outsideEditReplaced": "O que você digitou substituiu uma alteração externa. Ela está salva no histórico de versões.",
+      "showVersions": "Mostrar versões",
+      "notSaved": "Suas alterações nesta nota não foram salvas. Elas continuam no editor, e sua próxima edição tentará novamente.",
+      "notSavedClosed": "Suas últimas alterações nesta nota não puderam ser salvas depois que o editor foi fechado.",
+      "readOnlyUnsaved": "Esta nota passou a ser somente leitura antes de suas últimas alterações serem salvas. Elas continuam no editor, sem salvar."
     },
     "deleteDialogTitle": "{count, plural, one {Excluir nota} other {Excluir # notas}}",
     "itemsCount": "{count, plural, =0 {Nenhum item} one {# item} many {# itens} other {# itens}}",
@@ -196,10 +201,9 @@
   },
   "editor": {
     "bodySyncPending": "Sincronizando — o conteúdo desta nota ainda pode estar a caminho",
+    "databaseReadOnly": "Somente leitura. Este dispositivo não consegue salvar alterações.",
     "remoteBodyStuck": "Aguardando sincronização — somente leitura até o conteúdo sincronizado desta nota chegar",
-    "remoteBodyOffline": "Offline — somente leitura até esta nota sincronizar",
     "remoteBodySignedOut": "Sessão encerrada — somente leitura até você entrar e esta nota sincronizar",
-    "remoteBodyVaultLocked": "Não é possível ler a chave de criptografia deste cofre — somente leitura até esta nota sincronizar",
     "taskRemoval": {
       "title": "{count, plural, one {Tarefa removida desta nota} other {# tarefas removidas desta nota}}",
       "description": "{count, plural, one {Mantê-la em Tarefas ou excluí-la de todos os lugares?} other {Mantê-las em Tarefas ou excluí-las de todos os lugares?}}",
@@ -234,6 +238,12 @@
       "sizePicker": {
         "aria": "Tamanho da tabela. Use as setas para escolher linhas e colunas e pressione Enter.",
         "size": "{rows, plural, one {# linha} other {# linhas}} × {columns, plural, one {# coluna} other {# colunas}}"
+      },
+      "reorder": {
+        "rowUp": "Mover linha para cima",
+        "rowDown": "Mover linha para baixo",
+        "columnLeft": "Mover coluna para a esquerda",
+        "columnRight": "Mover coluna para a direita"
       },
       "lines": {
         "deleteRows": "{count, plural, one {Excluir linha} other {Excluir # linhas}}",
@@ -570,7 +580,8 @@
     },
     "paste": {
       "attachmentMissing": "Um anexo colado já não está no cofre de onde foi copiado, por isso o bloco foi omitido",
-      "attachmentFailed": "Não foi possível trazer um anexo colado para esta nota, por isso o bloco foi omitido"
+      "attachmentFailed": "Não foi possível trazer um anexo colado para esta nota, por isso o bloco foi omitido",
+      "filesUnreadable": "Não foi possível ler os ficheiros copiados. Copie-os novamente no seu gestor de ficheiros."
     },
     "checkboxTask": {
       "converted": "Caixa de seleção convertida em tarefa",
@@ -616,7 +627,8 @@
         "title": "Mover bloco para nota",
         "searchPlaceholder": "Pesquisar notas…",
         "noResults": "Nenhuma nota correspondente",
-        "failed": "Não foi possível mover o bloco"
+        "failed": "Não foi possível mover o bloco",
+        "targetNotTaken": "Esta nota é grande demais ou tem texto que o app não consegue receber, por isso os blocos ficaram onde estavam."
       },
       "moveToJournal": {
         "title": "Mover para um dia do diário",
@@ -834,6 +846,7 @@
     "expandSection": "Expandir seção de backlinks",
     "showMore": "Mostrar mais {count} backlinks",
     "more": "mais {count}",
+    "moreInNote": "{count, plural, one {Mais # link nesta nota} other {Mais # links nesta nota}}",
     "viaProperty": "{property} → {title}",
     "viaPortal": "Exibido em um portal"
   },
@@ -1104,6 +1117,8 @@
     "selectPageSize": "Selecione o tamanho da página",
     "options": "Opções",
     "includeMetadata": "Incluir metadados (tags, datas)",
+    "includeProperties": "Incluir propriedades",
+    "includeComments": "Incluir comentários",
     "exporting": "Exportando…",
     "exported": "Exportado!",
     "export": "Exportar",
@@ -1157,7 +1172,9 @@
     },
     "toast": {
       "createFailed": "Não foi possível criar o modelo",
-      "saveFailed": "Não foi possível salvar o modelo"
+      "saveFailed": "Não foi possível salvar o modelo",
+      "duplicateFailed": "Não foi possível duplicar o modelo",
+      "deleteFailed": "Não foi possível excluir o modelo"
     }
   },
   "reminders": {
@@ -1248,7 +1265,8 @@
       "cancel": "Cancelar",
       "namePlaceholder": "dias_ate_prazo",
       "expressionPlaceholder": "dateDiff(prazo, today(), \"days\")",
-      "usingNoteTitle": "Usando nota: “{title}”"
+      "usingNoteTitle": "Usando nota: “{title}”",
+      "functionHelp": "Funções de fórmula"
     },
     "componentsFolderViewGroupBySelector": {
       "clearGrouping": "Limpar agrupamento",
@@ -1280,8 +1298,6 @@
       "moveItems": "Mover {count} itens"
     },
     "componentsFolderViewRowContextMenu": {
-      "delete": "Excluir ",
-      "notes": "notas",
       "open": "Abrir",
       "openInExternalEditor": "Abrir no editor externo",
       "revealInSidebar": "Mostrar na barra lateral",
@@ -1320,19 +1336,20 @@
       "resizeHtml": "Redimensionar HTML incorporado",
       "alignLeft": "Alinhar à esquerda",
       "alignCenter": "Alinhar ao centro",
-      "alignRight": "Alinhar à direita"
+      "alignRight": "Alinhar à direita",
+      "hashProgress": "Verificando... {percent}%",
+      "encryptProgress": "Criptografando... {percent}%",
+      "uploadProgress": "Enviando {percent}%",
+      "downloadProgress": "Baixando {percent}%",
+      "uploadDone": "Enviado",
+      "downloadDone": "Baixado",
+      "transferFailed": "Falhou"
     },
     "componentsNoteContentAreaTaskBlockTaskBlockRenderer": {
       "openInTaskPanel": "Abrir no painel de tarefas",
       "taskName": "Nome da tarefa…",
       "taskDeleted": "Tarefa excluída",
       "loading": "Carregando…"
-    },
-    "componentsNoteContentAreaTaskBlockTaskCreationPopover": {
-      "project": "Projeto",
-      "priority": "Prioridade",
-      "dueDate": "Prazo",
-      "cancel": "Cancelar"
     },
     "componentsNoteContentAreaYoutubeEmbedBlock": {
       "noVideoUrl": "Nenhuma URL de vídeo"
@@ -1471,10 +1488,6 @@
       "failedToToggleBookmark": "Não foi possível atualizar os favoritos",
       "failedToRemoveBookmark": "Não foi possível remover dos favoritos",
       "failedToReorderBookmarks": "Não foi possível reordenar os favoritos",
-      "failedToSave": "Não foi possível salvar",
-      "failedToRename": "Não foi possível renomear",
-      "failedToUpdateEmoji": "Não foi possível atualizar o emoji",
-      "failedToUpdateTags": "Não foi possível atualizar as tags",
       "failedToSnoozeReminder": "Não foi possível adiar o lembrete",
       "failedToCreateFolder": "Não foi possível criar a pasta",
       "failedToLoadProperties": "Não foi possível carregar as propriedades",
@@ -1724,8 +1737,11 @@
     "unlockNote": "Desbloquear nota",
     "lockFolder": "Bloquear pasta",
     "unlockFolder": "Desbloquear pasta",
+    "lockingFolder": "Bloqueando pasta…",
+    "unlockingFolder": "Desbloqueando pasta…",
     "toggleFailed": "Não foi possível alterar o bloqueio",
     "readOnlyIndicator": "Bloqueada. Somente leitura para você e para os agentes.",
+    "excludedIndicator": "Esta nota está em uma pasta excluída.",
     "externalEditRestored": "“{title}” está bloqueada, então a edição externa foi desfeita",
     "externalEditRestoredHint": "O texto editado foi salvo no histórico de versões da nota."
   },
@@ -1969,7 +1985,8 @@
         "confirm": "Renomear",
         "taken": "Esta tag já tem {name}.",
         "done": "{from} renomeado para {to} em {count, plural, one {# item} other {# itens}}.",
-        "skipped": "{from} renomeado para {to} em {count, plural, one {# item} other {# itens}}. {locked, plural, =0 {} one {# nota bloqueada será concluída quando for desbloqueada.} other {# notas bloqueadas serão concluídas quando forem desbloqueadas.}} {existing, plural, =0 {} one {# nota já tinha {to} e mantém ambos.} other {# notas já tinham {to} e mantêm ambos.}}"
+        "skipped": "{from} renomeado para {to} em {count, plural, one {# item} other {# itens}}. {locked, plural, =0 {} one {# nota bloqueada será concluída quando for desbloqueada.} other {# notas bloqueadas serão concluídas quando forem desbloqueadas.}} {existing, plural, =0 {} one {# nota já tinha {to} e mantém ambos.} other {# notas já tinham {to} e mantêm ambos.}}",
+        "kept": "{from} renomeado para {to} em {count, plural, one {# item} other {# itens}}. {kept, plural, =0 {} one {# nota mudou durante a renomeação e mantém {from} até o cofre ser aberto novamente.} other {# notas mudaram durante a renomeação e mantêm {from} até o cofre ser aberto novamente.}} {existing, plural, =0 {} one {# nota já tinha {to} e mantém ambos.} other {# notas já tinham {to} e mantêm ambos.}}"
       },
       "delete": {
         "button": "Excluir tag",
@@ -1979,7 +1996,8 @@
         "bodyPlain": "#{tag} será removida de todas as notas que a têm em suas tags.",
         "statNotes": "notas mantêm o texto",
         "statValues": "valores permanecem como propriedades",
-        "plainText": "As notas que mencionam #{tag} no texto o mantêm como texto simples.",
+        "alsoTasks": "{tasks, plural, one {# tarefa também perde} other {# tarefas também perdem}} #{tag}.",
+        "bodyTagsStay": "#{tag} escrita no texto das notas permanece, então essas notas continuam aparecendo sob a tag.",
         "confirm": "Excluir tag",
         "done": "#{tag} excluída."
       },
@@ -2273,5 +2291,29 @@
         "other": "… {count, plural, one {# bloco a mais} other {# blocos a mais}}"
       }
     }
+  },
+  "trashUnavailable": {
+    "title": "Não é possível mover para a lixeira",
+    "description": "“{title}” não pode ser movida para a lixeira. Excluir permanentemente? Isso não pode ser desfeito.",
+    "keep": "Manter nota",
+    "deletePermanently": "Excluir permanentemente",
+    "kept": "A nota foi mantida. Não foi possível movê-la para a lixeira."
+  },
+  "movedRefsKept": {
+    "changing": "“{title}” foi movida, mas estava mudando naquele momento, então seus links para imagens e arquivos ainda apontam para a pasta antiga. Confira na nota.",
+    "unreadable": "“{title}” foi movida, mas o Memry não consegue editar o arquivo, então seus links para imagens e arquivos ainda apontam para a pasta antiga. Atualize-os manualmente.",
+    "several": "{count, plural, one {# nota foi movida, mas seus links para imagens e arquivos ainda apontam para a pasta antiga. Confira na nota.} many {# notas foram movidas, mas seus links para imagens e arquivos ainda apontam para as pastas antigas. Confira em cada nota.} other {# notas foram movidas, mas seus links para imagens e arquivos ainda apontam para as pastas antigas. Confira em cada nota.}}",
+    "severalUnreadable": "{count, plural, one {# nota foi movida, mas seus links para imagens e arquivos ainda apontam para a pasta antiga. O Memry não consegue editar alguns dos arquivos. Atualize-os manualmente.} many {# notas foram movidas, mas seus links para imagens e arquivos ainda apontam para as pastas antigas. O Memry não consegue editar alguns dos arquivos. Atualize-os manualmente.} other {# notas foram movidas, mas seus links para imagens e arquivos ainda apontam para as pastas antigas. O Memry não consegue editar alguns dos arquivos. Atualize-os manualmente.}}"
+  },
+  "folderRecovery": {
+    "title": "Não é possível mover a pasta para a lixeira",
+    "description": "Não foi possível mover “{folder}” para a lixeira. Deseja mover a pasta inteira para {recoveryRoot}? O Memry nunca exclui pastas de recuperação automaticamente.",
+    "keep": "Manter pasta",
+    "confirm": "Mover para pasta de recuperação",
+    "kept": "A pasta foi mantida. Não foi possível movê-la para a lixeira.",
+    "moved": "“{folder}” movida para {path}",
+    "retained": "“{folder}” foi mantida em {path}, mas a exclusão não foi concluída.",
+    "displaced": "Arquivos inesperados foram encontrados em {path}. Nada foi excluído.",
+    "reveal": "Mostrar local"
   }
 }

@@ -3,8 +3,10 @@ import { File, FileText } from '@/lib/icons'
 import { ImageViewer } from '@/components/viewers/image-viewer'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { formatBytes } from '@/lib/format'
+import { toWebviewUrl } from '@/lib/memry-file-url'
 import { useT } from '@memry/i18n/renderer'
 import type { CriticMarkupCommentAttachmentRef, CriticMarkupMark } from '@memry/shared'
+import { openLink } from '@/lib/external-link-guard'
 
 // react-pdf is heavy and hard-crashes at module load outside a real DOM
 // (pdf.js needs DOMMatrix), so lazy-load it — it only mounts when a PDF is
@@ -68,7 +70,7 @@ export function CommentAttachments({ mark }: { mark: CriticMarkupMark }): React.
               onClick={() => setActive(attachment)}
             >
               <img
-                src={attachment.path}
+                src={toWebviewUrl(attachment.path)}
                 alt={attachment.name}
                 loading="lazy"
                 className="max-h-32 max-w-full object-cover"
@@ -87,7 +89,7 @@ export function CommentAttachments({ mark }: { mark: CriticMarkupMark }): React.
               if (kind === 'pdf') {
                 setActive(attachment)
               } else {
-                window.open(attachment.path, '_blank', 'noopener,noreferrer')
+                openLink(attachment.path)
               }
             }}
           >

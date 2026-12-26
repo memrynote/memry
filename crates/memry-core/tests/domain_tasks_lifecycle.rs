@@ -8,14 +8,13 @@
 //! | uncomplete reopens into todo; undo restores the status | `uncompleteTaskWithUndo`           |
 //! | a repeating completion closes it and creates the next  | `completeTaskWithUndo` repeat arm  |
 //! | a series at its end creates no next occurrence         | `shouldCreateNextOccurrence`       |
+//! | a late end-day completion creates its occurrence       | `shouldCreateNextOccurrence`       |
 //! | repeat-from-completion anchors on the completion day   | `completeRepeatingTask`            |
 //! | the next occurrence's start moves with its due date    | `rollRepeatingSeries`              |
 //! | a foreign repeatConfig completes as a plain task       | `dbRepeatConfigToUiRepeatConfig`   |
 //! | undo reverts a repeating completion                    | the registered undo                |
 //! | the subtask bulk menu                                  | `subtask-bulk-utils.ts`            |
 //! | the multi-select bulk bar                              | `use-bulk-actions.ts`              |
-
-use std::sync::atomic::{AtomicU64, Ordering};
 
 use memry_core::domain::calendar::LocalDateTime;
 use memry_core::domain::tasks::{self, NewTask, TaskDetails};
@@ -29,15 +28,12 @@ const NOW: i64 = 1_760_000_000_000;
 const AT: &str = "2025-10-09T08:53:21.000Z";
 const DEVICE: &str = "device-a";
 
-static SCRATCH: AtomicU64 = AtomicU64::new(0);
-
 fn open(label: &str) -> Db {
-    let unique = SCRATCH.fetch_add(1, Ordering::Relaxed);
-    let dir = std::env::temp_dir().join(format!(
-        "memry-domain-{label}-{}-{unique}",
-        std::process::id()
-    ));
-    let _ = std::fs::remove_dir_all(&dir);
+    let dir = tempfile::Builder::new()
+        .prefix(&format!("memry-domain-{label}-"))
+        .tempdir()
+        .expect("the scratch directory")
+        .keep();
     std::fs::create_dir_all(&dir).expect("the scratch directory");
     open_data(&dir.join("data.db")).expect("open data.db")
 }
@@ -327,6 +323,38 @@ fn a_series_at_its_end_creates_no_next_occurrence() {
         Ok(())
     })
     .expect("the series end");
+}
+
+#[test]
+fn a_late_completion_on_the_end_day_creates_the_end_day_occurrence() {
+    let db = open("tl-repeat-end-day");
+    db.call_blocking(|conn| {
+        seed_project(conn, "pa");
+        // Due Thursday, the series ends Friday, completed Friday morning.
+        let until_friday = daily(json!({"endType": "date", "endDate": "2026-04-17"}));
+        create(conn, "t1", None, Some("2026-04-16"), Some(&until_friday));
+
+        let done = tasks::complete(
+            conn,
+            "t1",
+            local("2026-04-17T09:00:00"),
+            DEVICE,
+            NOW + 1_000,
+        )?;
+        let friday = done.next_occurrence.expect("the end day's occurrence");
+        assert_eq!(friday.due_date, "2026-04-17");
+
+        let last = tasks::complete(
+            conn,
+            &friday.id,
+            local("2026-04-17T21:00:00"),
+            DEVICE,
+            NOW + 2_000,
+        )?;
+        assert!(last.next_occurrence.is_none(), "nothing after the end day");
+        Ok(())
+    })
+    .expect("the end-day completion");
 }
 
 #[test]

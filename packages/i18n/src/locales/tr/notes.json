@@ -77,7 +77,12 @@
       "openExternalFailed": "Not açılamadı",
       "moved": "Not taşındı",
       "moveFailed": "Not taşınamadı",
-      "deleteFailed": "Not silinemedi"
+      "deleteFailed": "Not silinemedi",
+      "outsideEditReplaced": "Yazdıkların dışarıdan yapılan bir değişikliğin yerini aldı. Değişiklik sürüm geçmişinde saklanıyor.",
+      "showVersions": "Sürümleri göster",
+      "notSaved": "Bu nottaki değişiklikler kaydedilmedi. Düzenleyicide duruyorlar; bir sonraki düzenlemende yeniden denenecek.",
+      "notSavedClosed": "Bu nottaki son değişikliklerin, düzenleyicisi kapandıktan sonra kaydedilemedi.",
+      "readOnlyUnsaved": "Bu not, son değişikliklerin kaydedilmeden önce salt okunur oldu. Değişiklikler kaydedilmeden düzenleyicide duruyor."
     },
     "deleteDialogTitle": "{count, plural, one {Notu sil} other {# notu sil}}",
     "itemsCount": "{count, plural, one {# öğe} other {# öğe}}",
@@ -196,10 +201,9 @@
   },
   "editor": {
     "bodySyncPending": "Eşitleniyor — bu notun içeriği hâlâ yolda olabilir",
+    "databaseReadOnly": "Salt okunur. Bu cihaz değişiklikleri kaydedemiyor.",
     "remoteBodyStuck": "Eşitleme bekleniyor — bu notun eşitlenmiş içeriği gelene kadar salt okunur",
-    "remoteBodyOffline": "Çevrimdışı — bu not eşitlenene kadar salt okunur",
     "remoteBodySignedOut": "Oturum kapalı — oturum açıp bu not eşitlenene kadar salt okunur",
-    "remoteBodyVaultLocked": "Bu kasanın şifreleme anahtarı okunamıyor — bu not eşitlenene kadar salt okunur",
     "taskRemoval": {
       "title": "{count, plural, one {Görev bu nottan kaldırıldı} other {# görev bu nottan kaldırıldı}}",
       "description": "{count, plural, one {Görevler sayfasında kalsın mı, yoksa her yerden silinsin mi?} other {Görevler sayfasında kalsınlar mı, yoksa her yerden silinsinler mi?}}",
@@ -234,6 +238,12 @@
       "sizePicker": {
         "aria": "Tablo boyutu. Satır ve sütunları seçmek için ok tuşlarını kullanın, ardından Enter'a basın.",
         "size": "{rows, plural, one {# satır} other {# satır}} × {columns, plural, one {# sütun} other {# sütun}}"
+      },
+      "reorder": {
+        "rowUp": "Satırı yukarı taşı",
+        "rowDown": "Satırı aşağı taşı",
+        "columnLeft": "Sütunu sola taşı",
+        "columnRight": "Sütunu sağa taşı"
       },
       "lines": {
         "deleteRows": "{count, plural, one {Satırı sil} other {# satırı sil}}",
@@ -570,7 +580,8 @@
     },
     "paste": {
       "attachmentMissing": "Yapıştırılan ek, kopyalandığı kasada artık yok, bu yüzden bloğu eklenmedi",
-      "attachmentFailed": "Yapıştırılan ek bu nota getirilemedi, bu yüzden bloğu eklenmedi"
+      "attachmentFailed": "Yapıştırılan ek bu nota getirilemedi, bu yüzden bloğu eklenmedi",
+      "filesUnreadable": "Kopyalanan dosyalar okunamadı. Dosya yöneticisinde yeniden kopyalayın."
     },
     "checkboxTask": {
       "converted": "Onay kutusu göreve dönüştürüldü",
@@ -616,7 +627,8 @@
         "title": "Bloğu nota taşı",
         "searchPlaceholder": "Notlarda ara…",
         "noResults": "Eşleşen not yok",
-        "failed": "Blok taşınamadı"
+        "failed": "Blok taşınamadı",
+        "targetNotTaken": "Bu not çok büyük veya uygulamanın kabul edemediği metin içeriyor, bu yüzden bloklar bulundukları yerde kaldı."
       },
       "moveToJournal": {
         "title": "Günlükte bir güne taşı",
@@ -750,13 +762,12 @@
       "searchPlaceholder": "Ara",
       "noIcons": "Hiçbir simge bulunamadı",
       "clearSearch": "Aramayı temizle",
-      "customTab": "Özel",
       "colorButton": "Renk",
       "colorBack": "Simgelere dön",
       "colorTitle": "Arka plan rengi",
       "colorSearchPlaceholder": "Ara",
       "colorNoMatches": "Eşleşen renk yok",
-      "colorDone": "Bitti",
+      "colorDone": "Tamam",
       "colors": {
         "default": "Varsayılan",
         "coral": "Mercan",
@@ -768,15 +779,16 @@
         "blue": "Mavi",
         "sky": "Gök mavisi",
         "cyan": "Camgöbeği",
-        "teal": "Petrol yeşili",
+        "teal": "Deniz mavisi",
         "emerald": "Zümrüt",
         "green": "Yeşil",
-        "lime": "Misket limonu",
+        "lime": "Limon yeşili",
         "yellow": "Sarı",
         "amber": "Kehribar",
         "orange": "Turuncu",
         "red": "Kırmızı"
       },
+      "customTab": "Özel",
       "custom": {
         "searchPlaceholder": "Simgelerinizde ara",
         "dropHint": "Bir görsel bırakın veya yüklemek için tıklayın",
@@ -834,6 +846,7 @@
     "expandSection": "Geri bağlantılar bölümünü genişlet",
     "showMore": "{count} geri bağlantı daha göster",
     "more": "{count} tane daha",
+    "moreInNote": "{count, plural, one {Bu notta # bağlantı daha} other {Bu notta # bağlantı daha}}",
     "viaProperty": "{property} → {title}",
     "viaPortal": "Bir portalda gösteriliyor"
   },
@@ -1104,6 +1117,8 @@
     "selectPageSize": "Sayfa boyutunu seçin",
     "options": "Seçenekler",
     "includeMetadata": "Meta verileri dahil et (etiketler, tarihler)",
+    "includeProperties": "Özellikleri dahil et",
+    "includeComments": "Yorumları dahil et",
     "exporting": "Dışa aktarılıyor…",
     "exported": "Dışa aktarıldı!",
     "export": "Dışa aktar",
@@ -1157,7 +1172,9 @@
     },
     "toast": {
       "createFailed": "Şablon oluşturulamadı",
-      "saveFailed": "Şablon kaydedilemedi"
+      "saveFailed": "Şablon kaydedilemedi",
+      "duplicateFailed": "Şablon çoğaltılamadı",
+      "deleteFailed": "Şablon silinemedi"
     }
   },
   "reminders": {
@@ -1248,7 +1265,8 @@
       "cancel": "İptal",
       "namePlaceholder": "son_tarihe_kalan_gun",
       "expressionPlaceholder": "dateDiff(due_date, today(), \"days\")",
-      "usingNoteTitle": "Not kullanılıyor: “{title}”"
+      "usingNoteTitle": "Not kullanılıyor: “{title}”",
+      "functionHelp": "Formül işlevleri"
     },
     "componentsFolderViewGroupBySelector": {
       "clearGrouping": "Gruplandırmayı temizle",
@@ -1280,8 +1298,6 @@
       "moveItems": "{count} öğeyi taşı"
     },
     "componentsFolderViewRowContextMenu": {
-      "delete": "Sil: ",
-      "notes": "not",
       "open": "Aç",
       "openInExternalEditor": "Harici düzenleyicide aç",
       "revealInSidebar": "Kenar çubuğunda göster",
@@ -1320,19 +1336,20 @@
       "resizeHtml": "Gömülü HTML'yi yeniden boyutlandır",
       "alignLeft": "Sola hizala",
       "alignCenter": "Ortaya hizala",
-      "alignRight": "Sağa hizala"
+      "alignRight": "Sağa hizala",
+      "hashProgress": "Doğrulanıyor... {percent}%",
+      "encryptProgress": "Şifreleniyor... {percent}%",
+      "uploadProgress": "Yükleniyor %{percent}",
+      "downloadProgress": "İndiriliyor %{percent}",
+      "uploadDone": "Yüklendi",
+      "downloadDone": "İndirildi",
+      "transferFailed": "Başarısız"
     },
     "componentsNoteContentAreaTaskBlockTaskBlockRenderer": {
       "openInTaskPanel": "Görev panelinde aç",
       "taskName": "Görev adı…",
       "taskDeleted": "Görev silindi",
       "loading": "Yükleniyor…"
-    },
-    "componentsNoteContentAreaTaskBlockTaskCreationPopover": {
-      "project": "Proje",
-      "priority": "Öncelik",
-      "dueDate": "Son tarih",
-      "cancel": "İptal"
     },
     "componentsNoteContentAreaYoutubeEmbedBlock": {
       "noVideoUrl": "Video URL'si yok"
@@ -1471,10 +1488,6 @@
       "failedToToggleBookmark": "Yer imi durumu değiştirilemedi",
       "failedToRemoveBookmark": "Yer imi kaldırılamadı",
       "failedToReorderBookmarks": "Yer imleri yeniden sıralanamadı",
-      "failedToSave": "Kaydedilemedi",
-      "failedToRename": "Yeniden adlandırılamadı",
-      "failedToUpdateEmoji": "Emoji güncellenemedi",
-      "failedToUpdateTags": "Etiketler güncellenemedi",
       "failedToSnoozeReminder": "Hatırlatıcı ertelenemedi",
       "failedToCreateFolder": "Klasör oluşturulamadı",
       "failedToLoadProperties": "Özellikler yüklenemedi",
@@ -1724,8 +1737,11 @@
     "unlockNote": "Notun kilidini aç",
     "lockFolder": "Klasörü kilitle",
     "unlockFolder": "Klasörün kilidini aç",
+    "lockingFolder": "Klasör kilitleniyor…",
+    "unlockingFolder": "Klasörün kilidi açılıyor…",
     "toggleFailed": "Kilit değiştirilemedi",
     "readOnlyIndicator": "Kilitli. Sizin ve ajanlar için salt okunur.",
+    "excludedIndicator": "Bu not hariç tutulan bir klasörde.",
     "externalEditRestored": "“{title}” kilitli olduğundan dışarıdan yapılan düzenleme geri alındı",
     "externalEditRestoredHint": "Düzenlenen metin, notun sürüm geçmişinde kayıtlı."
   },
@@ -1969,7 +1985,8 @@
         "confirm": "Yeniden adlandır",
         "taken": "Bu etiket zaten {name} alanına sahip.",
         "done": "{from}, {count, plural, one {# öğede} other {# öğede}} {to} olarak yeniden adlandırıldı.",
-        "skipped": "{from}, {count} öğede {to} olarak yeniden adlandırıldı. {locked, plural, =0 {} other {Kilitli # not, kilidi açılınca tamamlanır.}} {existing, plural, =0 {} other {# notta zaten {to} vardı; ikisi de korunur.}}"
+        "skipped": "{from}, {count} öğede {to} olarak yeniden adlandırıldı. {locked, plural, =0 {} other {Kilitli # not, kilidi açılınca tamamlanır.}} {existing, plural, =0 {} other {# notta zaten {to} vardı; ikisi de korunur.}}",
+        "kept": "{from}, {count} öğede {to} olarak yeniden adlandırıldı. {kept, plural, =0 {} other {# not yeniden adlandırma sırasında değişti; kasa yeniden açılana kadar {from} adını korur.}} {existing, plural, =0 {} other {# notta zaten {to} vardı; ikisi de korunur.}}"
       },
       "delete": {
         "button": "Etiketi sil",
@@ -1979,7 +1996,8 @@
         "bodyPlain": "#{tag} etiketlerinde onu taşıyan her nottan kaldırılacak.",
         "statNotes": "not metnini korur",
         "statValues": "değer özellik olarak kalır",
-        "plainText": "Metninde #{tag} geçen notlar onu düz metin olarak korur.",
+        "alsoTasks": "#{tag} etiketi {tasks, plural, one {# görevden} other {# görevden}} de kaldırılır.",
+        "bodyTagsStay": "Not metnine yazılan #{tag} kalır, bu yüzden o notlar etiketin altında görünmeye devam eder.",
         "confirm": "Etiketi sil",
         "done": "#{tag} silindi."
       },
@@ -2273,5 +2291,29 @@
         "other": "… {count, plural, one {# blok daha} other {# blok daha}}"
       }
     }
+  },
+  "trashUnavailable": {
+    "title": "Çöp kutusuna taşınamıyor",
+    "description": "“{title}” çöp kutusuna taşınamıyor. Kalıcı olarak silinsin mi? Bu işlem geri alınamaz.",
+    "keep": "Notu tut",
+    "deletePermanently": "Kalıcı olarak sil",
+    "kept": "Not tutuldu. Çöp kutusuna taşınamadı."
+  },
+  "movedRefsKept": {
+    "changing": "“{title}” taşındı, ancak o sırada değişiyordu; bu yüzden görsellere ve dosyalara olan bağlantıları hâlâ eski klasörünü gösteriyor. Notta kontrol edin.",
+    "unreadable": "“{title}” taşındı, ancak Memry dosyasını düzenleyemiyor; bu yüzden görsellere ve dosyalara olan bağlantıları hâlâ eski klasörünü gösteriyor. Elle güncelleyin.",
+    "several": "{count, plural, one {# not taşındı, ancak görsellere ve dosyalara olan bağlantıları hâlâ eski klasörünü gösteriyor. Notta kontrol edin.} other {# not taşındı, ancak görsellere ve dosyalara olan bağlantıları hâlâ eski klasörlerini gösteriyor. Her notta kontrol edin.}}",
+    "severalUnreadable": "{count, plural, one {# not taşındı, ancak görsellere ve dosyalara olan bağlantıları hâlâ eski klasörünü gösteriyor. Memry bazı dosyalarını düzenleyemiyor. Elle güncelleyin.} other {# not taşındı, ancak görsellere ve dosyalara olan bağlantıları hâlâ eski klasörlerini gösteriyor. Memry bazı dosyalarını düzenleyemiyor. Elle güncelleyin.}}"
+  },
+  "folderRecovery": {
+    "title": "Klasör çöp kutusuna taşınamıyor",
+    "description": "“{folder}” çöp kutusuna taşınamıyor. Bunun yerine tüm klasör {recoveryRoot} konumuna taşınsın mı? Memry kurtarma klasörlerini asla otomatik olarak silmez.",
+    "keep": "Klasörü koru",
+    "confirm": "Kurtarma klasörüne taşı",
+    "kept": "Klasör korundu. Çöp kutusuna taşınamadı.",
+    "moved": "“{folder}” şuraya taşındı: {path}",
+    "retained": "“{folder}” {path} konumunda korundu ancak silme işlemi tamamlanmadı.",
+    "displaced": "{path} konumunda beklenmeyen dosyalar bulundu. Hiçbir şey silinmedi.",
+    "reveal": "Konumu göster"
   }
 }

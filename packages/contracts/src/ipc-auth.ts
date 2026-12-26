@@ -38,6 +38,8 @@ export interface VerifyOtpInput {
   code: string
 }
 
+export type EncryptionState = 'not-required' | 'setup-needed' | 'unlock-needed' | 'ready'
+
 export interface VerifyOtpResult {
   success: boolean
   isNewUser?: boolean
@@ -46,6 +48,8 @@ export interface VerifyOtpResult {
   needsRecoveryInput?: boolean
   recoveryPhrase?: string
   deviceId?: string
+  isPaid?: boolean | null
+  encryptionState?: EncryptionState
   error?: string
 }
 
@@ -96,6 +100,8 @@ export interface SetupFirstDeviceResult {
   needsRecoverySetup?: boolean
   needsRecoveryInput?: boolean
   deviceId?: string
+  isPaid?: boolean | null
+  encryptionState?: EncryptionState
   error?: string
 }
 

@@ -44,6 +44,7 @@ use crate::crdt::text_extract::extract_text;
 use crate::crdt::update_log;
 use crate::domain::body_tags::ALL_NOTE_TAGS;
 use crate::domain::notes::names::parse_stored;
+use crate::domain::task_filter::locale_compare;
 use crate::domain::{tag_admin, tags, template_admin};
 
 /// The device id the read-only document registry runs under.
@@ -264,7 +265,8 @@ pub struct TemplateSummary {
 }
 
 /// Every template a note can be made from, as desktop's `listTemplates`
-/// lists them: the built-ins by name, then the vault's own by name. A synced
+/// lists them: the built-ins by name, then the vault's own by name, each half in
+/// `localeCompare` order (`task_filter::locale_compare`). A synced
 /// template whose id collides with a built-in is skipped; the built-in wins.
 pub fn templates(conn: &Connection) -> Result<Vec<TemplateSummary>, StorageError> {
     let mut built_ins: Vec<TemplateSummary> = template_admin::BUILT_INS
@@ -276,12 +278,10 @@ pub fn templates(conn: &Connection) -> Result<Vec<TemplateSummary>, StorageError
             icon: Some(b.icon.to_owned()),
         })
         .collect();
-    built_ins.sort_by_key(|t| t.name.to_lowercase());
+    // Desktop sorts both halves with `localeCompare`.
+    built_ins.sort_by(|a, b| locale_compare(&a.name, &b.name));
     let mut statement = conn
-        .prepare(
-            "SELECT id, name, description, icon FROM templates \
-             WHERE deleted_at IS NULL ORDER BY name COLLATE NOCASE, id",
-        )
+        .prepare("SELECT id, name, description, icon FROM templates WHERE deleted_at IS NULL")
         .map_err(failed)?;
     let rows = statement
         .query_map([], |row| {
@@ -293,12 +293,15 @@ pub fn templates(conn: &Connection) -> Result<Vec<TemplateSummary>, StorageError
             })
         })
         .map_err(failed)?;
+    let mut custom = Vec::new();
     for row in rows {
         let template = row.map_err(failed)?;
         if !template_admin::is_built_in(&template.id) {
-            built_ins.push(template);
+            custom.push(template);
         }
     }
+    custom.sort_by(|a, b| locale_compare(&a.name, &b.name).then_with(|| a.id.cmp(&b.id)));
+    built_ins.extend(custom);
     Ok(built_ins)
 }
 
@@ -570,9 +573,7 @@ pub fn note_comments(conn: &Connection, id: &str) -> Result<Vec<ReviewComment>, 
 
 /// The body of one document, from whatever the update log already holds.
 ///
-/// A read, never a fetch: chapter 07's downward body feed is the sync tier's,
-/// and a read path that reached for the network would be a second sync client
-/// the core cannot see.
+/// Chapter 07's downward body feed belongs to the sync tier, not this read.
 fn body(conn: &Connection, doc_id: &str) -> Result<NoteBody, CrdtError> {
     let present = !update_log::load_plan(conn, doc_id)?.is_empty();
     let document = document_of(conn, doc_id)?;
@@ -587,7 +588,7 @@ fn body(conn: &Connection, doc_id: &str) -> Result<NoteBody, CrdtError> {
 /// Shared by [`body`] and [`note_blocks`], so the text preview and the rendered
 /// blocks are two readings of the **same** document rather than two loads that
 /// could disagree about which updates had arrived.
-fn document_of(conn: &Connection, doc_id: &str) -> Result<Arc<Document>, CrdtError> {
+pub(crate) fn document_of(conn: &Connection, doc_id: &str) -> Result<Arc<Document>, CrdtError> {
     // The document id of a note body is the note record's id (chapter 07 §7.1).
     let plan = update_log::load_plan(conn, doc_id)?;
     let sink: UpdateSink = Arc::new(|_, _| {});

@@ -91,6 +91,32 @@ describe('resolveTreeNavIntent', () => {
     })
   })
 
+  it('mirrors Left and Right in RTL, where nesting runs leftward', () => {
+    expect(resolveTreeNavIntent(rows, 'folder-work/specs', 'ArrowLeft', 'rtl')).toEqual({
+      type: 'expand',
+      id: 'folder-work/specs'
+    })
+    expect(resolveTreeNavIntent(rows, 'folder-work', 'ArrowLeft', 'rtl')).toEqual({
+      type: 'move',
+      id: 'folder-work/specs',
+      index: 1
+    })
+    expect(resolveTreeNavIntent(rows, 'folder-work', 'ArrowRight', 'rtl')).toEqual({
+      type: 'collapse',
+      id: 'folder-work'
+    })
+    expect(resolveTreeNavIntent(rows, 'note-a', 'ArrowRight', 'rtl')).toEqual({
+      type: 'move',
+      id: 'folder-work',
+      index: 0
+    })
+    expect(resolveTreeNavIntent(rows, 'folder-empty', 'ArrowDown', 'rtl')).toEqual({
+      type: 'move',
+      id: 'note-root',
+      index: 4
+    })
+  })
+
   it('has nothing to do for Left on a root-level leaf', () => {
     expect(resolveTreeNavIntent(rows, 'note-root', 'ArrowLeft')).toBeNull()
   })

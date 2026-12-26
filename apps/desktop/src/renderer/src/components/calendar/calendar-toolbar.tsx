@@ -115,7 +115,7 @@ export function CalendarToolbar({
           onClick={onPrevious}
           aria-label={t('toolbar.previous-period')}
         >
-          <ChevronLeft className="size-4" />
+          <ChevronLeft className="size-4 rtl:rotate-180" />
         </Button>
         <button
           type="button"
@@ -132,7 +132,7 @@ export function CalendarToolbar({
           onClick={onNext}
           aria-label={t('toolbar.next-period')}
         >
-          <ChevronRight className="size-4" />
+          <ChevronRight className="size-4 rtl:rotate-180" />
         </Button>
       </div>
 

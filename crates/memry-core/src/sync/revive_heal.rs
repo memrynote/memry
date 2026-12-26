@@ -158,7 +158,14 @@ fn settle(
         // Bytes that do not decode or apply cannot be judged; a push of
         // them would not help either.
         Err(CrdtError::Undecodable { .. } | CrdtError::NotApplicable { .. }) => Verdict::Unhealable,
-        // Transient (`DocumentBusy`): a later pass judges it.
+        // Transient (`DocumentBusy`), or a note its owner made read-only, which
+        // takes no heal until unlocked: a later pass judges it.
+        #[cfg(feature = "markdown")]
+        Err(CrdtError::Locked { .. }) => {
+            mark_tried(&txn, doc_id, now_ms)?;
+            txn.commit().map_err(failed)?;
+            return Ok(None);
+        }
         Err(CrdtError::DocumentBusy { .. }) => {
             mark_tried(&txn, doc_id, now_ms)?;
             txn.commit().map_err(failed)?;

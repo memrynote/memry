@@ -1,3 +1,4 @@
+import { commands } from '../../../../generated/bindings'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -7,6 +8,8 @@ import type { InboxItemListItem } from '@/types'
 import type * as ReactModule from 'react'
 
 const invalidateQueries = vi.fn()
+// useQueryClient returns one client for the app's lifetime.
+const queryClient = { invalidateQueries }
 const retryMutate = vi.fn()
 const updateMutate = vi.fn()
 const isInputFocusedMock = vi.fn()
@@ -27,7 +30,7 @@ vi.mock('@memry/i18n/renderer', () => ({
 }))
 
 vi.mock('@tanstack/react-query', () => ({
-  useQueryClient: () => ({ invalidateQueries }),
+  useQueryClient: () => queryClient,
   useQuery: (options: { enabled?: boolean; queryFn: () => Promise<unknown> }) => {
     if (options.enabled) void options.queryFn()
     return { data: querySuggestions }
@@ -41,6 +44,20 @@ vi.mock('@/contexts/day-panel-context', () => ({
 vi.mock('@/hooks/use-inbox', () => ({
   useRetryTranscription: () => ({ mutate: retryMutate, isPending: false }),
   useUpdateInboxItem: () => ({ mutate: updateMutate })
+}))
+
+// The panel reads the image filing preference (#807) through the inbox settings hook.
+vi.mock('@/services/settings-service', () => ({
+  settingsService: {
+    getInboxSettings: vi.fn().mockResolvedValue({
+      reviewReminderEnabled: false,
+      reviewReminderTime: '18:00',
+      imageFilingMode: 'embed',
+      imageFilingModeRemembered: false
+    }),
+    setInboxSettings: vi.fn().mockResolvedValue({ success: true })
+  },
+  onSettingsChanged: vi.fn(() => () => {})
 }))
 
 vi.mock('@/hooks/use-keyboard-shortcuts', () => ({
@@ -205,24 +222,6 @@ describe('InboxDetailPanel', () => {
         suggestedTags: ['suggested']
       }
     ]
-    ;(window as any).api = {
-      inbox: {
-        getSuggestions: vi.fn().mockResolvedValue({ suggestions: [] }),
-        trackSuggestion: vi.fn().mockResolvedValue(undefined)
-      },
-      // The panel reads the image filing preference (#807); without these the
-      // settings hook throws before anything renders.
-      settings: {
-        getInboxSettings: vi.fn().mockResolvedValue({
-          reviewReminderEnabled: false,
-          reviewReminderTime: '18:00',
-          imageFilingMode: 'embed',
-          imageFilingModeRemembered: false
-        }),
-        setInboxSettings: vi.fn().mockResolvedValue({ success: true })
-      },
-      onSettingsChanged: vi.fn(() => () => {})
-    }
   })
 
   it('shows the type selector for text items but hides it for note-only ones', () => {
@@ -250,7 +249,7 @@ describe('InboxDetailPanel', () => {
     await user.click(screen.getByRole('button', { name: 'link note' }))
     await user.click(screen.getByRole('button', { name: /file/ }))
 
-    expect((window as any).api.inbox.trackSuggestion).toHaveBeenCalledWith({
+    expect(commands.inboxTrackSuggestion).toHaveBeenCalledWith({
       itemId: 'inbox-1',
       itemType: 'note',
       suggestedTo: 'Projects/memrynote',
@@ -284,6 +283,19 @@ describe('InboxDetailPanel', () => {
 
     await userEvent.click(screen.getByRole('button', { name: /archive/ }))
     expect(props.onArchive).toHaveBeenCalledWith('inbox-1')
+  })
+
+  // #7567: the vault root comes back as a folder suggestion with the path "".
+  it('binds a root folder suggestion to its number shortcut', async () => {
+    querySuggestions = [
+      { destination: { type: 'folder', path: '' }, confidence: 0.8, suggestedTags: [] }
+    ]
+    const props = renderPanel()
+
+    fireEvent.keyDown(document, { key: '1' })
+    fireEvent.keyDown(document, { key: 'Enter', ctrlKey: true })
+
+    await waitFor(() => expect(props.onFile).toHaveBeenCalledWith('inbox-1', '', [], [], undefined))
   })
 
   it('saves note content after debounce and invalidates suggestions', async () => {
@@ -395,7 +407,7 @@ describe('InboxDetailPanel', () => {
   it('handles focused-input escape, reminder archive, and suggestion fetch failures', async () => {
     const user = userEvent.setup()
     isInputFocusedMock.mockReturnValue(true)
-    ;(window as any).api.inbox.getSuggestions.mockRejectedValueOnce(new Error('offline'))
+    vi.mocked(commands.inboxGetSuggestions).mockRejectedValueOnce(new Error('offline'))
 
     const props = renderPanel({
       item: {
@@ -413,7 +425,7 @@ describe('InboxDetailPanel', () => {
     await user.click(screen.getByRole('button', { name: /archive/ }))
     expect(props.onArchive).toHaveBeenCalledWith('reminder-1')
 
-    await waitFor(() => expect((window as any).api.inbox.getSuggestions).toHaveBeenCalled())
+    await waitFor(() => expect(vi.mocked(commands.inboxGetSuggestions)).toHaveBeenCalled())
   })
 
   it('resizes content, clears resize state, and resets manual height on item changes', () => {
@@ -459,7 +471,66 @@ describe('InboxDetailPanel', () => {
     expect(screen.getByText(/note detail Second note/)).toBeInTheDocument()
   })
 
-  it('skips unchanged voice titles and clears pending content timers on unmount', async () => {
+  it('saves a pending note edit when the panel unmounts inside the debounce window', async () => {
+    vi.useFakeTimers()
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    const { unmount } = render(
+      <InboxDetailPanel
+        isOpen
+        item={baseItem}
+        onClose={vi.fn()}
+        onFile={vi.fn()}
+        onArchive={vi.fn()}
+      />
+    )
+
+    await user.click(screen.getByRole('button', { name: 'rename note' }))
+    await user.click(screen.getByRole('button', { name: 'update note body' }))
+    vi.advanceTimersByTime(1000)
+    expect(updateMutate).not.toHaveBeenCalled()
+
+    unmount()
+    expect(updateMutate).toHaveBeenCalledTimes(1)
+    expect(updateMutate).toHaveBeenCalledWith(
+      { id: 'inbox-1', content: 'body update', title: 'Renamed note' },
+      expect.objectContaining({ onSuccess: expect.any(Function) })
+    )
+
+    vi.advanceTimersByTime(1500)
+    expect(updateMutate).toHaveBeenCalledTimes(1)
+  })
+
+  it('saves the pending edit of the previous item when the item changes', async () => {
+    vi.useFakeTimers()
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    const props = {
+      isOpen: true,
+      onClose: vi.fn(),
+      onFile: vi.fn(),
+      onArchive: vi.fn()
+    }
+    const { rerender } = render(<InboxDetailPanel {...props} item={baseItem} />)
+
+    await user.click(screen.getByRole('button', { name: 'rename note' }))
+    await user.click(screen.getByRole('button', { name: 'update note body' }))
+
+    rerender(<InboxDetailPanel {...props} item={{ ...baseItem, id: 'inbox-2' }} />)
+    expect(updateMutate).toHaveBeenCalledTimes(1)
+    expect(updateMutate).toHaveBeenCalledWith(
+      { id: 'inbox-1', content: 'body update', title: 'Renamed note' },
+      expect.anything()
+    )
+
+    await user.click(screen.getByRole('button', { name: 'update note body' }))
+    vi.advanceTimersByTime(1500)
+    expect(updateMutate).toHaveBeenCalledTimes(2)
+    expect(updateMutate).toHaveBeenLastCalledWith(
+      { id: 'inbox-2', content: 'body update' },
+      expect.anything()
+    )
+  })
+
+  it('skips unchanged voice titles and saves a pending content edit on unmount', async () => {
     vi.useFakeTimers()
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
     const { unmount } = render(
@@ -478,7 +549,11 @@ describe('InboxDetailPanel', () => {
 
     await user.click(screen.getByRole('button', { name: 'edit content' }))
     unmount()
+    expect(updateMutate).toHaveBeenCalledWith(
+      { id: 'voice-2', content: 'edited content' },
+      expect.anything()
+    )
     vi.advanceTimersByTime(1500)
-    expect(updateMutate).not.toHaveBeenCalled()
+    expect(updateMutate).toHaveBeenCalledTimes(1)
   })
 })

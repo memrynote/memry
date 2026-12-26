@@ -159,6 +159,33 @@ struct TasksWidgetExporterListsTests {
         }
     }
 
+    @Test("the widget separates completed archived tasks without changing the app Archived view")
+    func archivedRowsRespectCompletion() async throws {
+        let vault = try TasksTestVault()
+        defer { try? FileManager.default.removeItem(at: vault.directory) }
+        let work = try vault.project("Archive")
+        let open = try vault.task("Archived open", project: work)
+        let done = try vault.task("Archived completed", project: work)
+        _ = try vault.tasks.complete(id: done, localNow: "2026-01-14T09:00:00")
+        _ = try vault.tasks.bulkArchive(ids: [open, done])
+        await vault.store.load()
+        await vault.store.update { $0.filters.completion = "archived" }
+
+        let app = try vault.tasks.view(query: TaskListRules.query(
+            vault.store.state, now: TasksTestVault.referenceNow, zone: .current, weekStartsOn: 1
+        ))
+        #expect(Set(app.taskIds) == [open, done])
+        #expect(app.doneIds.isEmpty)
+
+        let file = try TasksWidgetExporter(defaultsSuite: vault.defaultsSuite).build(context(vault))
+        let list = try #require(file.list(.all, on: "2026-01-14"))
+        #expect(list.rows == [open])
+        #expect(list.done == [done])
+        #expect(list.openCount == 1)
+        #expect(list.doneCount == 1)
+        #expect(list.total == 2)
+    }
+
     @Test("an archived project leaves the file, and restoring it brings its list back")
     func archivedProjectIsGoneUntilRestored() throws {
         let vault = try TasksTestVault()
@@ -202,11 +229,14 @@ struct TasksWidgetExporterListsTests {
             for secret in ["Widget Work", "Widget Home", "Urgent Calls"] {
                 #expect((bytes.range(of: Data(secret.utf8)) != nil) == showContent, "\(secret) with \(showContent)")
             }
-            let options = TaskListOptions.sections(file).flatMap(\.items).map(\.title)
+            let options = TaskListOptions.sections(
+                projects: file.projects, filters: file.filters, showContent: showContent
+            ).flatMap(\.items).map(\.title)
             #expect(options.contains("Widget Work") == showContent)
             #expect(options.contains(TasksWidgetCopy.projectFallback) == !showContent)
         }
     }
+
 
     @Test("the page applies a saved filter through the rule the exporter uses")
     func pageAppliesTheSharedRule() async throws {

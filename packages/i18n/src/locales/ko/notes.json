@@ -77,7 +77,12 @@
       "openExternalFailed": "노트를 열지 못했습니다",
       "moved": "노트를 이동했습니다",
       "moveFailed": "노트를 이동하지 못했습니다",
-      "deleteFailed": "노트를 삭제하지 못했습니다"
+      "deleteFailed": "노트를 삭제하지 못했습니다",
+      "outsideEditReplaced": "입력한 내용이 외부 변경 사항을 대체했습니다. 변경 사항은 버전 기록에 저장되어 있습니다.",
+      "showVersions": "버전 보기",
+      "notSaved": "이 노트의 변경 사항이 저장되지 않았습니다. 변경 사항은 편집기에 남아 있으며 다음 편집 때 다시 시도합니다.",
+      "notSavedClosed": "편집기가 닫힌 후 이 노트의 최근 변경 사항을 저장하지 못했습니다.",
+      "readOnlyUnsaved": "최근 변경 사항이 저장되기 전에 이 노트가 읽기 전용이 되었습니다. 변경 사항은 저장되지 않은 채 편집기에 남아 있습니다."
     },
     "deleteDialogTitle": "{count, plural, other {노트 #개 삭제}}",
     "itemsCount": "{count, plural, other {항목 #개}}",
@@ -196,10 +201,9 @@
   },
   "editor": {
     "bodySyncPending": "동기화 중 — 이 노트의 내용이 아직 도착하지 않았을 수 있습니다",
+    "databaseReadOnly": "읽기 전용입니다. 이 기기에서 변경 사항을 저장할 수 없습니다.",
     "remoteBodyStuck": "동기화 대기 중 — 동기화된 내용이 도착할 때까지 읽기 전용입니다",
-    "remoteBodyOffline": "오프라인 — 이 노트가 동기화될 때까지 읽기 전용입니다",
     "remoteBodySignedOut": "로그아웃됨 — 로그인하고 이 노트가 동기화될 때까지 읽기 전용입니다",
-    "remoteBodyVaultLocked": "이 보관함의 암호화 키를 읽을 수 없습니다 — 이 노트가 동기화될 때까지 읽기 전용입니다",
     "taskRemoval": {
       "title": "{count, plural, other {이 노트에서 작업 #개가 제거됨}}",
       "description": "{count, plural, other {작업 페이지에 남겨 두시겠습니까, 아니면 모든 곳에서 삭제하시겠습니까?}}",
@@ -234,6 +238,12 @@
       "sizePicker": {
         "aria": "표 크기. 화살표 키로 행과 열을 선택한 뒤 Enter를 누르세요.",
         "size": "{rows, plural, other {#행}} × {columns, plural, other {#열}}"
+      },
+      "reorder": {
+        "rowUp": "행을 위로 이동",
+        "rowDown": "행을 아래로 이동",
+        "columnLeft": "열을 왼쪽으로 이동",
+        "columnRight": "열을 오른쪽으로 이동"
       },
       "lines": {
         "deleteRows": "{count, plural, other {행 #개 삭제}}",
@@ -570,7 +580,8 @@
     },
     "paste": {
       "attachmentMissing": "붙여넣은 첨부 파일이 복사한 볼트에 더 이상 없어 해당 블록을 제외했습니다",
-      "attachmentFailed": "붙여넣은 첨부 파일을 이 노트로 가져올 수 없어 해당 블록을 제외했습니다"
+      "attachmentFailed": "붙여넣은 첨부 파일을 이 노트로 가져올 수 없어 해당 블록을 제외했습니다",
+      "filesUnreadable": "복사한 파일을 읽을 수 없습니다. 파일 관리자에서 다시 복사하세요."
     },
     "checkboxTask": {
       "converted": "체크박스를 작업으로 바꿨습니다",
@@ -616,7 +627,8 @@
         "title": "블록을 노트로 이동",
         "searchPlaceholder": "노트 검색…",
         "noResults": "일치하는 노트 없음",
-        "failed": "블록을 이동하지 못했습니다"
+        "failed": "블록을 이동하지 못했습니다",
+        "targetNotTaken": "이 노트가 너무 크거나 앱이 받아들일 수 없는 텍스트가 있어서 블록은 원래 자리에 그대로 있습니다."
       },
       "moveToJournal": {
         "title": "저널 날짜로 이동",
@@ -834,6 +846,7 @@
     "expandSection": "백링크 섹션 펼치기",
     "showMore": "백링크 {count}개 더 보기",
     "more": "{count}개 더 보기",
+    "moreInNote": "이 노트의 링크 {count}개 더",
     "viaProperty": "{property} → {title}",
     "viaPortal": "포털에 표시됨"
   },
@@ -1104,6 +1117,8 @@
     "selectPageSize": "페이지 크기 선택",
     "options": "옵션",
     "includeMetadata": "메타데이터(태그, 날짜) 포함",
+    "includeProperties": "속성 포함",
+    "includeComments": "댓글 포함",
     "exporting": "내보내는 중…",
     "exported": "내보냈습니다!",
     "export": "내보내기",
@@ -1157,7 +1172,9 @@
     },
     "toast": {
       "createFailed": "템플릿을 만들지 못했습니다",
-      "saveFailed": "템플릿을 저장하지 못했습니다"
+      "saveFailed": "템플릿을 저장하지 못했습니다",
+      "duplicateFailed": "템플릿을 복제하지 못했습니다",
+      "deleteFailed": "템플릿을 삭제하지 못했습니다"
     }
   },
   "reminders": {
@@ -1248,7 +1265,8 @@
       "cancel": "취소",
       "namePlaceholder": "days_until_due",
       "expressionPlaceholder": "dateDiff(due_date, today(), \"days\")",
-      "usingNoteTitle": "사용 중인 노트: “{title}”"
+      "usingNoteTitle": "사용 중인 노트: “{title}”",
+      "functionHelp": "수식 함수"
     },
     "componentsFolderViewGroupBySelector": {
       "clearGrouping": "그룹화 해제",
@@ -1280,8 +1298,6 @@
       "moveItems": "항목 {count}개 이동"
     },
     "componentsFolderViewRowContextMenu": {
-      "delete": "노트 ",
-      "notes": "개 삭제",
       "open": "열기",
       "openInExternalEditor": "외부 편집기에서 열기",
       "revealInSidebar": "사이드바에서 보기",
@@ -1320,19 +1336,20 @@
       "resizeHtml": "HTML 임베드 크기 조정",
       "alignLeft": "왼쪽 정렬",
       "alignCenter": "가운데 정렬",
-      "alignRight": "오른쪽 정렬"
+      "alignRight": "오른쪽 정렬",
+      "hashProgress": "확인 중... {percent}%",
+      "encryptProgress": "암호화 중... {percent}%",
+      "uploadProgress": "업로드 중 {percent}%",
+      "downloadProgress": "다운로드 중 {percent}%",
+      "uploadDone": "업로드됨",
+      "downloadDone": "다운로드됨",
+      "transferFailed": "실패"
     },
     "componentsNoteContentAreaTaskBlockTaskBlockRenderer": {
       "openInTaskPanel": "작업 패널에서 열기",
       "taskName": "작업 이름…",
       "taskDeleted": "작업이 삭제됨",
       "loading": "불러오는 중…"
-    },
-    "componentsNoteContentAreaTaskBlockTaskCreationPopover": {
-      "project": "프로젝트",
-      "priority": "우선순위",
-      "dueDate": "마감일",
-      "cancel": "취소"
     },
     "componentsNoteContentAreaYoutubeEmbedBlock": {
       "noVideoUrl": "동영상 URL 없음"
@@ -1471,10 +1488,6 @@
       "failedToToggleBookmark": "북마크를 변경하지 못했습니다",
       "failedToRemoveBookmark": "북마크를 제거하지 못했습니다",
       "failedToReorderBookmarks": "북마크 순서를 바꾸지 못했습니다",
-      "failedToSave": "저장하지 못했습니다",
-      "failedToRename": "이름을 바꾸지 못했습니다",
-      "failedToUpdateEmoji": "이모티콘을 업데이트하지 못했습니다",
-      "failedToUpdateTags": "태그를 업데이트하지 못했습니다",
       "failedToSnoozeReminder": "리마인더를 다시 알림으로 설정하지 못했습니다",
       "failedToCreateFolder": "폴더를 만들지 못했습니다",
       "failedToLoadProperties": "속성을 불러오지 못했습니다",
@@ -1724,8 +1737,11 @@
     "unlockNote": "노트 잠금 해제",
     "lockFolder": "폴더 잠금",
     "unlockFolder": "폴더 잠금 해제",
+    "lockingFolder": "폴더 잠그는 중…",
+    "unlockingFolder": "폴더 잠금 해제 중…",
     "toggleFailed": "잠금을 변경하지 못했습니다",
     "readOnlyIndicator": "잠겨 있습니다. 나와 에이전트 모두 읽기 전용입니다.",
+    "excludedIndicator": "이 노트는 제외된 폴더에 있습니다.",
     "externalEditRestored": "“{title}”이(가) 잠겨 있어 외부 편집을 되돌렸습니다",
     "externalEditRestoredHint": "편집된 텍스트는 노트의 버전 기록에 저장되어 있습니다."
   },
@@ -1969,7 +1985,8 @@
         "confirm": "이름 바꾸기",
         "taken": "이 태그에는 이미 {name}이(가) 있습니다.",
         "done": "{count, plural, other {항목 #개}}에서 {from}을(를) {to}(으)로 바꿨습니다.",
-        "skipped": "{count, plural, other {항목 #개}}에서 {from}을(를) {to}(으)로 바꿨습니다. {locked, plural, =0 {} other {잠긴 노트 #개는 잠금을 해제하면 마무리됩니다.}} {existing, plural, =0 {} other {노트 #개에는 이미 {to}이(가) 있어 둘 다 유지합니다.}}"
+        "skipped": "{count, plural, other {항목 #개}}에서 {from}을(를) {to}(으)로 바꿨습니다. {locked, plural, =0 {} other {잠긴 노트 #개는 잠금을 해제하면 마무리됩니다.}} {existing, plural, =0 {} other {노트 #개에는 이미 {to}이(가) 있어 둘 다 유지합니다.}}",
+        "kept": "{count, plural, other {항목 #개}}에서 {from}을(를) {to}(으)로 바꿨습니다. {kept, plural, =0 {} other {이름을 바꾸는 동안 노트 #개가 변경되어 보관함을 다시 열 때까지 {from}을(를) 유지합니다.}} {existing, plural, =0 {} other {노트 #개에는 이미 {to}이(가) 있어 둘 다 유지합니다.}}"
       },
       "delete": {
         "button": "태그 삭제",
@@ -1979,7 +1996,8 @@
         "bodyPlain": "태그에 #{tag}이(가) 있는 모든 노트에서 제거됩니다.",
         "statNotes": "노트의 텍스트는 유지됨",
         "statValues": "값은 속성으로 유지됨",
-        "plainText": "텍스트에 #{tag}을(를) 언급한 노트에서는 일반 텍스트로 남습니다.",
+        "alsoTasks": "{tasks, plural, other {작업 #개}}에서도 #{tag}이(가) 제거됩니다.",
+        "bodyTagsStay": "노트 본문에 쓴 #{tag}은(는) 그대로 남으므로 해당 노트는 계속 이 태그 아래에 표시됩니다.",
         "confirm": "태그 삭제",
         "done": "#{tag}을(를) 삭제했습니다."
       },
@@ -2273,5 +2291,29 @@
         "other": "… {count, plural, other {블록 #개 더}}"
       }
     }
+  },
+  "trashUnavailable": {
+    "title": "휴지통으로 이동할 수 없음",
+    "description": "“{title}”을(를) 휴지통으로 이동할 수 없습니다. 영구적으로 삭제할까요? 되돌릴 수 없습니다.",
+    "keep": "노트 유지",
+    "deletePermanently": "영구 삭제",
+    "kept": "노트를 유지했습니다. 휴지통으로 이동할 수 없었습니다."
+  },
+  "movedRefsKept": {
+    "changing": "“{title}”을(를) 옮겼지만 그 순간 변경 중이어서 이미지와 파일 링크가 아직 이전 폴더를 가리킵니다. 노트에서 확인하세요.",
+    "unreadable": "“{title}”을(를) 옮겼지만 Memry가 파일을 편집할 수 없어 이미지와 파일 링크가 아직 이전 폴더를 가리킵니다. 직접 업데이트하세요.",
+    "several": "{count, plural, other {노트 #개를 옮겼지만 이미지와 파일 링크가 아직 이전 폴더를 가리킵니다. 각 노트에서 확인하세요.}}",
+    "severalUnreadable": "{count, plural, other {노트 #개를 옮겼지만 이미지와 파일 링크가 아직 이전 폴더를 가리킵니다. Memry가 일부 파일을 편집할 수 없습니다. 직접 업데이트하세요.}}"
+  },
+  "folderRecovery": {
+    "title": "폴더를 휴지통으로 이동할 수 없습니다",
+    "description": "“{folder}” 폴더를 휴지통으로 이동할 수 없습니다. 대신 폴더 전체를 {recoveryRoot}(으)로 이동할까요? Memry는 복구 폴더를 자동으로 삭제하지 않습니다.",
+    "keep": "폴더 유지",
+    "confirm": "복구 폴더로 이동",
+    "kept": "폴더가 유지되었습니다. 휴지통으로 이동할 수 없었습니다.",
+    "moved": "“{folder}”을(를) {path}(으)로 이동했습니다",
+    "retained": "“{folder}”이(가) {path}에 보관되었지만 삭제가 완료되지 않았습니다.",
+    "displaced": "{path}에서 예상치 못한 파일이 발견되었습니다. 아무것도 삭제되지 않았습니다.",
+    "reveal": "위치 보기"
   }
 }

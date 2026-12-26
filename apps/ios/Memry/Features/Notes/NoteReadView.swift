@@ -51,7 +51,8 @@ struct NoteReadView: View {
         search: (any VaultSearching)? = nil,
         open: ((NoteRoute) -> Void)? = nil,
         openTag: ((String) -> Void)? = nil,
-        noteTasks: (any NoteTaskWriting)? = nil
+        noteTasks: (any NoteTaskWriting)? = nil,
+        notifications: NotificationCenter = .default
     ) {
         self.open = open
         self.openTag = openTag
@@ -86,7 +87,9 @@ struct NoteReadView: View {
             initialValue: NoteAttachmentComposer(noteId: route.id, filler: filler)
         )
         _editorModel = State(
-            initialValue: NoteEditorViewModel(noteId: route.id, editor: editor, notes: writer, vaultEditor: editor)
+            initialValue: NoteEditorViewModel(
+                noteId: route.id, editor: editor, notes: writer, vaultEditor: editor, notifications: notifications
+            )
         )
         _metadataModel = State(
             initialValue: NoteMetadataViewModel(noteId: route.id, writer: metadataWriter)
@@ -101,7 +104,8 @@ struct NoteReadView: View {
         search: (any VaultSearching)? = nil,
         open: ((NoteRoute) -> Void)? = nil,
         openTag: ((String) -> Void)? = nil,
-        noteTasks: (any NoteTaskWriting)? = nil
+        noteTasks: (any NoteTaskWriting)? = nil,
+        notifications: NotificationCenter = .default
     ) {
         self.open = open
         self.openTag = openTag
@@ -127,9 +131,7 @@ struct NoteReadView: View {
             initialValue: NoteTaskActions(noteId: model.route.id, tasks: noteTasks)
         )
         _model = State(initialValue: model)
-        _composer = State(
-            initialValue: NoteAttachmentComposer(noteId: model.route.id, filler: model.filler)
-        )
+        _composer = State(initialValue: NoteAttachmentComposer(noteId: model.route.id, filler: model.filler))
         // A fresh session counts writes from 0 while `model` may keep a
         // `blocksGeneration` from an earlier page's session (#4738). The
         // stamp only holds back a read older than a row's own write, and
@@ -137,7 +139,8 @@ struct NoteReadView: View {
         // `loadBlocks` stamps from this session from its next read on.
         _editorModel = State(
             initialValue: NoteEditorViewModel(
-                noteId: model.route.id, editor: editor, notes: writer, vaultEditor: editor
+                noteId: model.route.id, editor: editor, notes: writer, vaultEditor: editor,
+                notifications: notifications
             )
         )
         _metadataModel = State(
@@ -323,6 +326,7 @@ struct NoteReadView: View {
             .padding(.horizontal, Tokens.Space.screenInline)
             .padding(.vertical, Tokens.Space.screenBlock)
         }
+        .environment(\.appLifecycle, editorModel.notifications)
         .pullToQuickOpen()
         .restoresScroll(scrollKey, ready: model.phase != .loading, skip: model.route.heading != nil)
         .accessibilityIdentifier("note.read")
@@ -331,8 +335,7 @@ struct NoteReadView: View {
         .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { topInset = $0 }
         // A cover runs under the navigation bar; the edge blur would smear it.
         .scrollEdgeEffectHidden(model.hasCover, for: .top)
-        .modifier(NoteFindScroll(target: .note(model.route.id), blocks: model.blocks,
-                                 blocksRead: model.blocksRead, finding: $finding))
+        .modifier(NoteFindScroll(target: .note(model.route.id), blocks: model.blocks, blocksRead: model.blocksRead, finding: $finding))
         // The keyboard accessory is floating glass: paint the page colour under
         // it and drop the bottom edge blur, or the strip behind the toolbar reads
         // as a black band with a shadow over it.

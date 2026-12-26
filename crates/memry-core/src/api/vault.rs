@@ -38,10 +38,13 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use zeroize::Zeroizing;
+
 use crate::api::auth::AuthSession;
 use crate::api::calendar::VaultCalendar;
 use crate::api::canvas::Canvases;
 use crate::api::errors::{AuthError, StorageError};
+use crate::api::home_pages::HomePages;
 use crate::api::inbox::Inbox;
 use crate::api::journal::Journal;
 use crate::api::note_opens::NoteOpens;
@@ -51,7 +54,11 @@ use crate::api::search::{Search, SharedPass};
 use crate::api::search_recents::SearchRecents;
 use crate::api::semantic::SemanticSearch;
 use crate::api::sync::VaultSync;
+use crate::api::task_store::StatusFollow;
 use crate::api::tasks::Tasks;
+use crate::crypto::agent_envelope::AtRestKey;
+use crate::domain::agent_records;
+use crate::protocol::types::Declaration;
 use crate::seams::secure_store::SecureStore;
 use crate::storage::{Db, open_data};
 
@@ -66,21 +73,334 @@ use crate::storage::{Db, open_data};
 pub struct Vault {
     id: String,
     db: Db,
-    /// The search reindex pass in progress, shared by every `Search` of this
-    /// vault: the batches of two passes must not interleave (#5842).
     reindexing: SharedPass,
     /// Kept because `index.db` lives beside `data.db` and is opened later, on
     /// demand: the index is a cache of the vault (data-model §A.5) and a
     /// vault that is never searched must not pay for it at open.
     directory: String,
+    /// The one editor host of this vault, made on the first [`Vault::editor`].
+    #[cfg(feature = "markdown")]
+    editor: std::sync::OnceLock<Arc<crate::api::editor::Editor>>,
+    /// The files no write of the app reaches, shared with the editor.
+    #[cfg(feature = "markdown")]
+    excluded: crate::api::excluded_paths::ExcludedPaths,
+    /// The vault key the agent stores seal under, once a shell installs it.
+    at_rest_key: AtRestKey,
+    /// The shell's follower of the notes a task write reaches ([`Vault::follow_task_status`]).
+    task_status: StatusFollow,
 }
 
+// The desktop tag hub's accessors (Step 13j), kept apart for the line ceiling.
+mod tags;
+// The desktop sync driver and the server vault binding (#3534).
+mod sync_driver;
+// The desktop sticky drafts' accessor (Step 31).
+mod sticky;
+// The desktop's and the command line's `Search` opens, kept apart for the line ceiling.
+mod desktop_open;
+mod desktop_search;
+// The local writers under a `LocalDevice`, for the command line (#3552).
+mod local_device;
+// The desktop task store and the follower of the notes its writes reach (#6727).
+mod task_status;
+
 impl Vault {
+    /// [`Vault::sync`] under another declaration (chapter 13 §13.1): desktop
+    /// declares the six desktop-only types too. Not on the FFI surface, so
+    /// iOS keeps [`Vault::sync`] and the twenty-one.
+    pub fn sync_with_declaration(
+        &self,
+        session: Arc<AuthSession>,
+        declaration: Declaration,
+    ) -> Arc<VaultSync> {
+        Arc::new(VaultSync::over(
+            self.id.clone(),
+            self.db.clone(),
+            session,
+            self.directory.clone(),
+            declaration,
+            self.at_rest_key.clone(),
+        ))
+    }
+
+    /// Installs the vault key the agent conversation and message stores seal
+    /// their text under (chapter 04 §4.17), or removes it with `None`. Desktop
+    /// calls it at sync start and at agent bootstrap. Not on the FFI surface:
+    /// a key never crosses it.
+    ///
+    /// The first key installed binds this vault's local key verifier
+    /// (chapter 01 §1.4.2, `meta` key `vault.crypto.verifier.v1`) when none is
+    /// stored. A key that does not match the stored verifier is refused and
+    /// not installed: sealing under it would leave records no later key
+    /// opens. Records already sealed under another key stay held. Installing a key seals every sealed-pending agent
+    /// record (one a pull stored while none was installed); removing it seals
+    /// nothing.
+    pub fn set_at_rest_key(
+        &self,
+        key: Option<Zeroizing<[u8; 32]>>,
+    ) -> Result<agent_records::Sealed, StorageError> {
+        let Some(key) = key else {
+            self.at_rest_key.set(None);
+            return Ok(Default::default());
+        };
+        let candidate = crate::crypto::keys::local_vault_key_verifier(key.as_slice(), &self.id)
+            .map_err(|error| StorageError::Failed {
+                what: format!("the vault key verifier will not compute: {error}"),
+            })?;
+        self.db
+            .call_blocking(move |conn| agent_records::check_verifier(conn, &candidate))?;
+        self.at_rest_key.set(Some(key));
+        let key = self.at_rest_key.clone();
+        self.db.call_blocking(move |conn| {
+            agent_records::seal_pending(conn, &key, crate::api::tasks_write::now_ms()).map_err(
+                |error| match error {
+                    agent_records::AgentError::Storage(error) => error,
+                    other => StorageError::Failed {
+                        what: other.to_string(),
+                    },
+                },
+            )
+        })
+    }
+
+    /// The installed at-rest key, shared with the agent writers that seal
+    /// under it. Not on the FFI surface.
+    #[doc(hidden)]
+    pub fn at_rest_key(&self) -> AtRestKey {
+        self.at_rest_key.clone()
+    }
+
     /// The database handle, for integration tests that seed a peer's records
     /// through the real apply path. Not on the FFI surface.
     #[doc(hidden)]
     pub fn db_handle(&self) -> Db {
         self.db.clone()
+    }
+
+    /// Desktop's bookmark list and lookups (Step 30a). Not part of the FFI
+    /// surface: the Rust desktop shell is its only caller. The writes are on
+    /// [`Vault::notes_writer`], which carries the device identity.
+    #[doc(hidden)]
+    pub fn bookmarks(&self) -> crate::api::bookmarks::Bookmarks {
+        crate::api::bookmarks::Bookmarks::over(self.db.clone())
+    }
+
+    /// Desktop's device-local "recently opened" trail (Step 30a). Not part of
+    /// the FFI surface: the Rust desktop shell is its only caller.
+    #[doc(hidden)]
+    pub fn recently_opened(&self) -> crate::api::recently_opened::RecentlyOpened {
+        crate::api::recently_opened::RecentlyOpened::over(self.db.clone())
+    }
+
+    /// Path identity and file state of this vault's files (desktop Step 12).
+    /// Not part of the FFI surface: the Rust desktop shell is its only caller.
+    #[doc(hidden)]
+    pub fn note_files(&self) -> crate::api::note_files::NoteFiles {
+        crate::api::note_files::NoteFiles::over(self.db.clone())
+    }
+
+    /// The records relation chips name, read without a device identity (desktop Step 13q).
+    /// Not part of the FFI surface: the Rust desktop shell is its only caller.
+    #[doc(hidden)]
+    pub fn relation_targets(&self) -> crate::api::relation_targets::RelationTargets {
+        crate::api::relation_targets::RelationTargets::over(self.db.clone())
+    }
+
+    /// The sidebar's manual order, for the desktop vault tier's own file moves (Step 12).
+    /// Not part of the FFI surface: the Rust desktop shell is its only caller.
+    #[doc(hidden)]
+    pub fn note_positions(&self) -> crate::api::note_positions::NotePositions {
+        crate::api::note_positions::NotePositions::over(self.db.clone())
+    }
+
+    /// Readwise's links and run state (desktop Step 33).
+    /// Not part of the FFI surface: the Rust desktop shell is its only caller.
+    #[doc(hidden)]
+    pub fn readwise(&self) -> crate::api::readwise::ReadwiseStore {
+        crate::api::readwise::ReadwiseStore::over(self.db.clone())
+    }
+
+    /// Outside edits of note files, fed into note bodies (desktop Step 12e).
+    /// Not part of the FFI surface: the Rust desktop shell is its only caller.
+    #[cfg(feature = "markdown")]
+    #[doc(hidden)]
+    pub fn external_feed(
+        &self,
+        store: Arc<dyn SecureStore>,
+    ) -> Result<crate::api::external_feed::ExternalFeed, AuthError> {
+        crate::api::external_feed::ExternalFeed::over(
+            self.db.clone(),
+            &store,
+            self.task_status.clone(),
+        )
+    }
+
+    /// The documents editor windows type into (desktop Step 14): one host per open vault,
+    /// shared by every caller, so an edit reaches every window and core writer of the vault.
+    /// `store` gives the device identity on the first call. Not part of the FFI surface:
+    /// iOS edits bodies through its own path.
+    #[cfg(feature = "markdown")]
+    #[doc(hidden)]
+    pub fn editor(
+        &self,
+        store: Arc<dyn SecureStore>,
+    ) -> Result<Arc<crate::api::editor::Editor>, AuthError> {
+        if let Some(editor) = self.editor.get() {
+            return Ok(Arc::clone(editor));
+        }
+        let built = Arc::new(crate::api::editor::Editor::over(
+            self.db.clone(),
+            &store,
+            self.excluded.clone(),
+        )?);
+        Ok(Arc::clone(self.editor.get_or_init(|| {
+            // Every other writer of a body log reaches the editor's documents.
+            let observer: Arc<dyn crate::crdt::body_writes::BodyObserver> = built.clone();
+            self.db.observe(Arc::downgrade(&observer));
+            built
+        })))
+    }
+
+    /// The files no write of the app reaches: the editor opens their notes read-only and
+    /// refuses their edits (desktop #3530 13m-7b-3b). Not part of the FFI surface.
+    #[cfg(feature = "markdown")]
+    #[doc(hidden)]
+    pub fn excluded(&self) -> &crate::api::excluded_paths::ExcludedPaths {
+        &self.excluded
+    }
+
+    /// The exclude patterns the shell last applied on this device, kept in `meta` (#4118); a
+    /// read. Not part of the FFI surface.
+    #[cfg(feature = "markdown")]
+    #[doc(hidden)]
+    pub fn remembered_exclude_patterns(&self) -> Result<Option<Vec<String>>, StorageError> {
+        self.db
+            .read_blocking(crate::api::excluded_paths::remembered)
+    }
+
+    /// Keeps `patterns` as the exclude patterns the shell applies now, unless they are already
+    /// kept. Not part of the FFI surface: the Rust desktop shell is its only caller.
+    #[cfg(feature = "markdown")]
+    #[doc(hidden)]
+    pub fn remember_exclude_patterns(&self, patterns: &[String]) -> Result<(), StorageError> {
+        let patterns = patterns.to_vec();
+        self.db.call_blocking(
+            move |conn| match crate::api::excluded_paths::remembered(conn) {
+                Ok(Some(kept)) if kept == patterns => Ok(()),
+                _ => crate::api::excluded_paths::remember(conn, &patterns),
+            },
+        )
+    }
+
+    /// The kept versions of this vault's notes and days (desktop Step 14d).
+    /// Not part of the FFI surface: iOS keeps no versions.
+    #[cfg(feature = "markdown")]
+    #[doc(hidden)]
+    pub fn versions(&self) -> crate::api::versions::Versions {
+        crate::api::versions::Versions::over(self.db.clone())
+    }
+
+    /// The editor of [`Self::editor`] when a caller built it, without building one: a caller
+    /// that must not read the device identity (the quit) asks this. `None`: no document is
+    /// open.
+    #[cfg(feature = "markdown")]
+    #[doc(hidden)]
+    pub fn built_editor(&self) -> Option<Arc<crate::api::editor::Editor>> {
+        self.editor.get().cloned()
+    }
+
+    /// The read-only locks on this vault's notes and folders (desktop Step 14e).
+    /// Not part of the FFI surface: iOS keeps no vault files to lock.
+    #[cfg(feature = "markdown")]
+    #[doc(hidden)]
+    pub fn locks(&self) -> crate::api::vault_locks::LockStore {
+        crate::api::vault_locks::LockStore::over(self.db.clone())
+    }
+
+    /// Records what this vault's core database was created over, once (desktop
+    /// Step 13d): each open says whether Electron's `data.db` is beside it, and
+    /// the first answer recorded stays. See
+    /// [`crate::domain::notes::identity::record_origin`].
+    /// Not part of the FFI surface: the Rust desktop shell is its only caller.
+    #[cfg(feature = "markdown")]
+    #[doc(hidden)]
+    pub fn record_origin(
+        &self,
+        origin: crate::domain::notes::identity::Origin,
+    ) -> Result<(), StorageError> {
+        self.db
+            .call_blocking(|conn| crate::domain::notes::identity::record_origin(conn, origin))
+    }
+
+    /// What the vault write-back puts in note files (desktop Step 12e-3).
+    /// Not part of the FFI surface: the Rust desktop shell is its only caller.
+    #[cfg(feature = "markdown")]
+    #[doc(hidden)]
+    pub fn write_back(&self) -> crate::api::write_back::WriteBackReader {
+        crate::api::write_back::WriteBackReader::over(self.db.clone())
+    }
+
+    /// Every settings group of this vault, local and synced (desktop Step 09).
+    /// Not part of the FFI surface: the Rust desktop shell is its only caller.
+    #[doc(hidden)]
+    pub fn app_settings(
+        &self,
+        store: Arc<dyn SecureStore>,
+    ) -> Result<crate::domain::app_settings::AppSettings, AuthError> {
+        crate::domain::app_settings::AppSettings::over(self.db.clone(), &store)
+    }
+
+    /// This vault's custom icon library, written under this device's identity (desktop
+    /// Step 13o). Not part of the FFI surface: the Rust desktop shell is its only caller.
+    #[doc(hidden)]
+    pub fn custom_icons(
+        &self,
+        store: Arc<dyn SecureStore>,
+    ) -> Result<crate::domain::custom_icons::CustomIconStore, AuthError> {
+        crate::domain::custom_icons::CustomIconStore::over(self.db.clone(), &store)
+    }
+
+    /// This vault's property definition records, written under this device's identity (desktop
+    /// Step 13k). Not part of the FFI surface: the Rust desktop shell is its only caller.
+    #[doc(hidden)]
+    pub fn property_definition_records(
+        &self,
+        store: Arc<dyn SecureStore>,
+    ) -> Result<crate::domain::property_admin::records::DefinitionRecords, AuthError> {
+        crate::domain::property_admin::records::DefinitionRecords::over(self.db.clone(), &store)
+    }
+
+    /// This vault's templates, written under this device's identity (desktop Step 13l). Not
+    /// part of the FFI surface: the Rust desktop shell is its only caller.
+    #[doc(hidden)]
+    pub fn templates(
+        &self,
+        store: Arc<dyn SecureStore>,
+    ) -> Result<crate::domain::template_store::TemplateStore, AuthError> {
+        crate::domain::template_store::TemplateStore::over(self.db.clone(), &store)
+    }
+
+    /// The body of every live stored template, by id, read without a device identity, for
+    /// desktop's attachment reference scan. Not part of the FFI surface.
+    #[doc(hidden)]
+    pub fn template_contents(&self) -> Result<Vec<(String, String)>, StorageError> {
+        self.db
+            .read_blocking(crate::domain::template_admin::contents)
+    }
+
+    /// Every Home board read and write over this vault (Step 30c). Needs the
+    /// keychain for the same reason [`Vault::tasks`] does.
+    pub fn home_pages(&self, store: Arc<dyn SecureStore>) -> Result<HomePages, AuthError> {
+        HomePages::over(self.db.clone(), &store)
+    }
+
+    /// This vault's custom icons, read without a device identity, for desktop's note export.
+    /// Not part of the FFI surface.
+    #[doc(hidden)]
+    pub fn custom_icon_list(
+        &self,
+    ) -> Result<crate::domain::custom_icons::CustomIcons, StorageError> {
+        self.db.read_blocking(crate::domain::custom_icons::list)
     }
 
     pub(crate) fn directory(&self) -> &Path {
@@ -112,6 +432,12 @@ impl Vault {
             db,
             reindexing: Arc::default(),
             directory,
+            #[cfg(feature = "markdown")]
+            editor: std::sync::OnceLock::new(),
+            #[cfg(feature = "markdown")]
+            excluded: Default::default(),
+            at_rest_key: AtRestKey::default(),
+            task_status: StatusFollow::default(),
         })
     }
 
@@ -126,8 +452,13 @@ impl Vault {
     /// `apps/desktop/src/main/sync/initial-seed.ts`). Returns how many it
     /// queued.
     ///
-    /// **Always 0 here, by construction.** Desktop needs the seed because its
-    /// items predate sync and carry no clock. Every core write commits its
+    /// **Always 0 here.** Desktop needs the seed because its items predate
+    /// sync and carry no clock. Two kinds of row have no outbox row, and the
+    /// sync pass seeds both itself, not here: a lock row written before Step
+    /// 16 (`VaultSync::seed_vault_locks`, at the pass's start), and a record an
+    /// Electron vault import staged with no clock (Step 36,
+    /// `domain::unclocked_seed`, after a pull that reached the feed head, so a
+    /// version another device pushed first wins). Every core write commits its
     /// outbox row in the same transaction as the row it changes
     /// (`sync::outbox`, FR-030), whether or not an account exists, and an
     /// outbox row leaves only when the server acknowledges it or it is retired
@@ -148,12 +479,7 @@ impl Vault {
     ///
     /// Building this makes no request and takes no lock.
     pub fn sync(&self, session: Arc<AuthSession>) -> Arc<VaultSync> {
-        Arc::new(VaultSync::over(
-            self.id.clone(),
-            self.db.clone(),
-            session,
-            self.directory.clone(),
-        ))
+        self.sync_with_declaration(session, Declaration::subscribed())
     }
 
     /// The note and folder reads over **this** vault's database.
@@ -244,14 +570,14 @@ impl Vault {
         )?))
     }
 
-    /// The search sheet's recently opened results, device-local (#4322).
-    pub fn search_recents(&self) -> Arc<SearchRecents> {
-        Arc::new(SearchRecents::over(self.db.clone()))
-    }
-
-    /// The notes and journal days this device opened, device-local: Quick
-    /// Open's list before anything is typed.
+    /// Notes and journal days opened on this device, for iOS Quick Open.
     pub fn note_opens(&self) -> Arc<NoteOpens> {
         Arc::new(NoteOpens::over(self.db.clone()))
+    }
+
+    /// The search sheet's recently opened results, device-local (#4322),
+    /// keeping the newest `cap` (iOS 10, desktop 20).
+    pub fn search_recents(&self, cap: u32) -> Arc<SearchRecents> {
+        Arc::new(SearchRecents::over(self.db.clone(), cap))
     }
 }

@@ -18,12 +18,12 @@
 //! | a write newer than the marker pushes normally           | §5.12.3, #5406        |
 //! | a local delete forgets the marker                       | §5.8 re-create, #5406 |
 //! | a marker with no vault id to check it in defers         | §4.8.4, #5247         |
+//! | a by-id pull with no vault id holds an attested marker  | §4.8.4, #5247         |
 
-mod http_fakes;
+use crate::http_fakes;
 
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
 
 use http_fakes::{FakeTransport, response};
 use memry_core::api::errors::StorageError;
@@ -39,16 +39,8 @@ use memry_core::sync::push::{PendingRecord, PushCoordinator, PushSealer};
 use rusqlite::params;
 use serde_json::{Value as Json, json};
 
-static SCRATCH: AtomicU64 = AtomicU64::new(0);
-
 fn scratch_db(label: &str) -> Db {
-    let unique = SCRATCH.fetch_add(1, Ordering::Relaxed);
-    let dir: PathBuf = std::env::temp_dir().join(format!(
-        "memry-delete-wins-{label}-{}-{unique}",
-        std::process::id()
-    ));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).expect("create the scratch directory");
+    let dir: PathBuf = crate::support::scratch_dir(&format!("delete-wins-{label}")).keep();
     open_data(&dir.join("data.db")).expect("open data.db")
 }
 
@@ -403,6 +395,32 @@ async fn a_marker_with_no_vault_id_to_check_it_in_defers_the_item() {
         ),
         1
     );
+}
+
+/// #5247 on the by-id pull without marker declaration (the first sync's
+/// metadata pass): a v2-attested marker with no vault id to check it in holds
+/// the ids as a failed pull does, and is never refused as a forgery.
+#[tokio::test]
+async fn a_by_id_pull_with_no_vault_id_holds_an_attested_marker() {
+    let db = scratch_db("no-vault-by-id");
+    edited_task(&db, "t1", 5);
+    let transport = FakeTransport::new(vec![response(
+        200,
+        &pull_answer(vec![marker_in("t1", 9, false, Some(VAULT))]),
+    )]);
+    let http = Arc::new(HttpClient::new(
+        transport,
+        "https://sync.example",
+        ClientIdentity::new("ios", "1.2.3").expect("a valid identity"),
+    ));
+    let pull = PullLoop::new(
+        http,
+        db.clone(),
+        Declaration::subscribed(),
+        Arc::new(Directory),
+    );
+    assert!(pull.fetch_ids(&["t1".to_owned()]).await.is_err());
+    assert!(!task_deleted(&db, "t1"));
 }
 
 /// A remembered marker that will not parse: logged and deferred, the row

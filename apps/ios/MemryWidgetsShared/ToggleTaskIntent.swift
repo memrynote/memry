@@ -21,8 +21,10 @@ struct ToggleTaskIntent: AppIntent {
     /// it next runs.
     @MainActor static var host: (@MainActor () async -> Void)?
 
+    #if compiler(>=6.4)
     @available(iOS 27.0, *)
     static var allowedExecutionTargets: IntentExecutionTargets { .main }
+    #endif
 
     @Parameter(title: "Task")
     var taskId: String

@@ -1,7 +1,16 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { toast } from 'sonner'
 import { describe, expect, it, vi } from 'vitest'
 
 import { ColumnSelector } from './column-selector'
+
+vi.mock('sonner', () => ({
+  toast: { error: vi.fn() }
+}))
+
+vi.mock('@/lib/logger', () => ({
+  createLogger: () => ({ error: vi.fn() })
+}))
 
 vi.mock('@memry/i18n/renderer', () => ({
   useT: () => ({
@@ -90,7 +99,7 @@ vi.mock('@/components/ui/alert-dialog', () => ({
     onClick
   }: {
     children: React.ReactNode
-    onClick?: () => void
+    onClick?: React.MouseEventHandler<HTMLButtonElement>
   }) => (
     <button type="button" onClick={onClick}>
       {children}
@@ -135,6 +144,19 @@ const availableProperties = [
 ]
 
 describe('ColumnSelector', () => {
+  // The trigger is an icon; without a name, assistive tech and the e2e spec cannot find it.
+  it('names its icon trigger Properties', () => {
+    render(
+      <ColumnSelector
+        columns={[{ id: 'title', width: 250 }]}
+        builtInColumns={builtInColumns}
+        availableProperties={availableProperties}
+        onColumnsChange={vi.fn()}
+      />
+    )
+    expect(screen.getByRole('button', { name: 'properties' })).toBeInTheDocument()
+  })
+
   it('filters columns, toggles visibility, and updates summaries', () => {
     const onColumnsChange = vi.fn()
     const onSearchChange = vi.fn()
@@ -204,16 +226,78 @@ describe('ColumnSelector', () => {
     await waitFor(() => expect(onFormulaAdd).toHaveBeenCalledWith('createdFormula', '1 + 2'))
 
     const formulaRow = screen.getByText('Score').closest('div')!
-    fireEvent.click(within(formulaRow).getAllByRole('button')[0])
+    // Icon-only row actions: the tooltip text is their accessible name.
+    fireEvent.click(within(formulaRow).getByRole('button', { name: 'edit' }))
     expect(screen.getByText('formula editor Score')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'save formula' }))
     await waitFor(() => expect(onFormulaEdit).toHaveBeenCalledWith('Score', 'priority * 2'))
 
-    fireEvent.click(within(formulaRow).getAllByRole('button')[1])
+    fireEvent.click(within(formulaRow).getByRole('button', { name: 'delete2' }))
     fireEvent.click(screen.getByRole('button', { name: 'delete' }))
 
     await waitFor(() => expect(onFormulaDelete).toHaveBeenCalledWith('Score'))
     expect(onColumnsChange).toHaveBeenCalledWith([{ id: 'title', width: 250 }])
     expect(container).toHaveTextContent('formulas')
+  })
+
+  // The row actions are hidden until hover, so keyboard focus must reveal them too.
+  it('reveals formula row actions when keyboard focus lands on them', () => {
+    render(
+      <ColumnSelector
+        columns={[{ id: 'title', width: 250 }]}
+        builtInColumns={builtInColumns}
+        availableProperties={availableProperties}
+        formulas={[{ id: 'Score', expression: 'priority * 2' }]}
+        onColumnsChange={vi.fn()}
+        onFormulaAdd={vi.fn().mockResolvedValue(undefined)}
+        onFormulaEdit={vi.fn().mockResolvedValue(undefined)}
+        onFormulaDelete={vi.fn().mockResolvedValue(undefined)}
+      />
+    )
+
+    const formulaRow = screen.getByText('Score').closest('div')!
+    const edit = within(formulaRow).getByRole('button', { name: 'edit' })
+    edit.focus()
+    expect(edit).toHaveFocus()
+
+    const del = within(formulaRow).getByRole('button', { name: 'delete2' })
+    let actions = edit.parentElement!
+    while (!actions.contains(del)) actions = actions.parentElement!
+    expect(actions).toHaveClass(
+      'opacity-0',
+      'group-hover:opacity-100',
+      'group-focus-within:opacity-100'
+    )
+  })
+
+  // A failed delete leaves the formula in .folder.md, so its column stays and the user is told.
+  it('keeps the formula column and shows an error when the delete fails', async () => {
+    const onColumnsChange = vi.fn()
+    const onFormulaDelete = vi.fn().mockRejectedValue(new Error('disk full'))
+
+    render(
+      <ColumnSelector
+        columns={[
+          { id: 'title', width: 250 },
+          { id: 'formula.Score', width: 120 }
+        ]}
+        builtInColumns={builtInColumns}
+        availableProperties={availableProperties}
+        formulas={[{ id: 'Score', expression: 'priority * 2' }]}
+        onColumnsChange={onColumnsChange}
+        onFormulaAdd={vi.fn().mockResolvedValue(undefined)}
+        onFormulaEdit={vi.fn().mockResolvedValue(undefined)}
+        onFormulaDelete={onFormulaDelete}
+      />
+    )
+
+    const formulaRow = screen.getByText('Score').closest('div')!
+    fireEvent.click(within(formulaRow).getByRole('button', { name: 'delete2' }))
+    fireEvent.click(screen.getByRole('button', { name: 'delete' }))
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('disk full'))
+    expect(onFormulaDelete).toHaveBeenCalledWith('Score')
+    expect(onColumnsChange).not.toHaveBeenCalled()
+    expect(screen.getByRole('alertdialog')).toBeInTheDocument()
   })
 })

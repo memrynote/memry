@@ -57,8 +57,8 @@ export interface BookmarkItemMeta {
   path?: string
   /** Emoji icon for notes */
   emoji?: string
-  /** Background/tint color id for the icon badge */
-  iconColor?: string
+  /** Icon badge background color id */
+  iconColor?: string | null
   /** Tags for notes/tasks */
   tags?: string[]
 }

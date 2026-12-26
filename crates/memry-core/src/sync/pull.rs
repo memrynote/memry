@@ -40,29 +40,31 @@
 //! one dispatch lives there, so that a route added later cannot forget it.
 
 use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 
 use serde_json::{Value as Json, json};
 
 use rusqlite::Connection;
 
 use crate::api::errors::StorageError;
-use crate::protocol::account::UNKNOWN_SIGNER;
+use crate::crypto::agent_envelope::AtRestKey;
 use crate::protocol::envelope::{EnvelopeError, RecordEnvelope};
 use crate::protocol::http::{ApiRequest, Auth, HttpClient, SYNC_TYPES_HEADER, VAULT_ID_HEADER};
 use crate::protocol::types::Declaration;
 use crate::storage::Db;
-use crate::storage::nested_tx;
-use crate::storage::repositories::sync_items;
 
-use super::apply::{self, ApplyTotals, Pending};
-use super::body_debt;
+use super::apply::{self, Pending};
 use super::body_pull::CrdtCipher;
 use super::changes_page::{ChangesPage, read_changes_page, requested_ids, uncovered_ids};
+use super::driver::Observers;
+use super::driver::observer::AppliedFeed;
 use super::feed_restart;
-use super::note_body_feed::{self, FeedClient, FetchedBodies, NOTE_BODY_SYNC_TYPE};
-use super::pull_decode::{Decoder, Decoding, now_ms, server_cursor};
+use super::hardening::orphans::OrphanRepair;
+use super::hardening::purged::{self, SignerKeys};
+use super::hardening::stale_cursor::{self, StaleCursor};
+use super::note_body_feed::NOTE_BODY_SYNC_TYPE;
+
 use super::store::{self, RECORD_CURSOR_SCOPE};
-use super::unknown_signer;
 
 /// §5.10.2: a new client SHOULD request the server's ceiling. Five times fewer
 /// round trips against the same rate-limit budget, and chapter 10 §10.6's
@@ -75,7 +77,7 @@ pub const MAX_PULL_IDS: usize = 100;
 
 /// Opens one pulled envelope.
 ///
-/// A seam rather than a direct call to [`envelope::decrypt`] because opening a
+/// A seam rather than a direct call to [`crate::protocol::envelope::decrypt`] because opening a
 /// record needs the vault key **and** the signer's Ed25519 public key resolved
 /// by `signerDeviceId` (chapter 04 §4.8, chapter 01 §1.4), and the key
 /// directory is not this task's. The loop's job is to decide what a failure
@@ -95,9 +97,16 @@ pub trait RecordCipher: Send + Sync {
 
 pub use super::pull_report::{PullError, PullReport};
 
+mod apply_step;
+mod items;
+mod socket_items;
+pub use socket_items::{SOCKET_ITEMS_MAX, SocketApplied};
+
 pub use super::feed_restart::{META_CURSOR_SKIP_REPAIR, META_RECORD_DECLARATION};
 
 mod shared_apply;
+
+use shared_apply::IdItems;
 
 /// The pull loop. One per vault; cheap to clone through the `Arc`s it holds.
 pub struct PullLoop {
@@ -110,6 +119,24 @@ pub struct PullLoop {
     vault_id: Option<String>,
     /// This device's clock id, which a canvas conflict copy is clocked under.
     clock_device: Option<String>,
+    /// The vault key agent records are sealed under at apply (chapter 04 §4.17).
+    at_rest: AtRestKey,
+    /// Told what each page applied, after it commits ([`Observers`]).
+    observers: Option<Arc<Observers>>,
+    /// The desktop ledgers run ([`PullLoop::with_hardening`]).
+    hardened: bool,
+    /// Whether this loop printed the quarantine cap's log line
+    /// ([`super::hardening::quarantine`]), as Electron's per-manager
+    /// `evictionLogged`.
+    eviction_logged: Arc<AtomicBool>,
+    /// The extended-offline reset ([`PullLoop::with_stale_cursor`]).
+    stale_cursor: Option<Arc<StaleCursor>>,
+    /// The parents this loop fetched for orphan repair.
+    orphans: Arc<OrphanRepair>,
+    /// The keys purged tombstones verify under ([`PullLoop::with_signer_keys`]).
+    signer_keys: Option<Arc<dyn SignerKeys>>,
+    /// The vault a delete reads a note's file in ([`PullLoop::with_vault_files`]).
+    vault_files: Option<super::delete_keep::VaultFiles>,
 }
 
 impl PullLoop {
@@ -127,7 +154,48 @@ impl PullLoop {
             bodies: None,
             vault_id: None,
             clock_device: None,
+            at_rest: AtRestKey::default(),
+            observers: None,
+            hardened: false,
+            eviction_logged: Arc::default(),
+            stale_cursor: None,
+            orphans: Arc::default(),
+            signer_keys: None,
+            vault_files: None,
         }
+    }
+
+    /// Applies the purged tombstones the declaration makes visible, verified
+    /// under `keys` ([`super::hardening::purged`]). Without keys every marker
+    /// is refused, never applied.
+    pub fn with_signer_keys(mut self, keys: Arc<dyn SignerKeys>) -> Self {
+        self.signer_keys = Some(keys);
+        self
+    }
+
+    /// Runs the desktop ledgers (decision K2, #3534): a permanently
+    /// quarantined item is skipped undecoded and a bad signature counts
+    /// toward its quarantine ([`super::hardening::quarantine`]), and a run
+    /// starts by refetching the rows marked corrupt an hour ago or more
+    /// ([`super::hardening::corrupt`]). `SyncDriver` builds its pulls with
+    /// it; iOS's `VaultSync::sync_now` does not, so its pull is unchanged.
+    pub fn with_hardening(mut self) -> Self {
+        self.hardened = true;
+        self
+    }
+
+    /// Resets the record cursor before the first page of the run after a
+    /// reconnect more than a day after the last successful pull
+    /// ([`super::hardening::stale_cursor`]). Only the driver's feed pull.
+    pub fn with_stale_cursor(mut self, stale: Arc<StaleCursor>) -> Self {
+        self.stale_cursor = Some(stale);
+        self
+    }
+
+    /// Tells `observers` what each page applied, once the page has committed.
+    pub fn with_observers(mut self, observers: Arc<Observers>) -> Self {
+        self.observers = Some(observers);
+        self
     }
 
     /// Declares `note_body` on the feed's `GET /sync/changes` and lands the
@@ -140,11 +208,31 @@ impl PullLoop {
         self
     }
 
+    /// The data database this loop applies into.
+    pub fn db(&self) -> &Db {
+        &self.db
+    }
+
+    /// The declaration every request of this loop carries.
+    pub fn declaration(&self) -> &Declaration {
+        &self.declaration
+    }
+
+    /// This device's clock id, when the loop was given one.
+    pub fn clock_device(&self) -> Option<&str> {
+        self.clock_device.as_deref()
+    }
+
     /// The client every record call goes out through. Public for the same
     /// reason [`PullLoop::request`] is: the first-sync sub-sequence drives
     /// `/sync/changes` itself and must not build a second client.
     pub fn http(&self) -> &HttpClient {
         &self.http
+    }
+
+    /// The keys a delete's signer resolves under ([`PullLoop::with_signer_keys`]).
+    pub(crate) fn signer_keys(&self) -> Option<&dyn SignerKeys> {
+        self.signer_keys.as_deref()
     }
 
     /// This device's clock id (chapter 01 §1.5), so a diverged canvas can keep
@@ -154,15 +242,22 @@ impl PullLoop {
         self
     }
 
+    /// The vault key the apply seals agent records under. Without one they are
+    /// stored plain and pending until `Vault::set_at_rest_key` seals them.
+    pub fn with_at_rest_key(mut self, key: AtRestKey) -> Self {
+        self.at_rest = key;
+        self
+    }
+
     /// The `X-Memry-Vault-Id` header's value, when a vault is selected (§5.2).
     pub fn with_vault(mut self, vault_id: &str) -> Self {
         self.vault_id = Some(vault_id.to_owned());
         self
     }
 
-    /// The vault this loop pulls, which a purged marker's attestation must
-    /// name (chapter 04 §4.8.4, #5247).
-    pub(crate) fn vault_id(&self) -> Option<&str> {
+    /// The vault [`PullLoop::with_vault`] selected, which a purged marker's
+    /// attestation must name (chapter 04 §4.8.4, #5247).
+    pub fn vault_id(&self) -> Option<&str> {
         self.vault_id.as_deref()
     }
 
@@ -174,7 +269,7 @@ impl PullLoop {
     /// run that skipped it. After a non-envelope pull body the cursor held, and
     /// continuing would re-read the same page.
     pub async fn run(&self, max_pages: u32) -> Result<PullReport, PullError> {
-        let repairing = self.restart_feed().await?;
+        let repairing = self.begin_run().await?;
         let mut total = PullReport::default();
         for index in 0..max_pages {
             let page = if index == 0 {
@@ -202,12 +297,38 @@ impl PullLoop {
                 break;
             }
         }
-        if repairing && !total.refused && !total.has_more {
+        self.end_run(&total, repairing).await?;
+        Ok(total)
+    }
+
+    /// What a run does after its last page, when it reached the head of the
+    /// feed unrefused: records the cursor-skip repair done when `repairing`,
+    /// then, hardened and when the run delivered, the orphan repair
+    /// ([`super::hardening::orphans`]), now that the deletes and moves pushed
+    /// before it have all landed. An orphan-repair failure is logged, not
+    /// returned: the pages have committed, and the next delivering run
+    /// repairs again. The run's signer misses end here, so a fetch after it
+    /// (the manifest check) looks a missing signer up again.
+    pub async fn end_run(&self, total: &PullReport, repairing: bool) -> Result<(), PullError> {
+        if total.refused || total.has_more {
+            return Ok(());
+        }
+        if let Some(keys) = &self.signer_keys {
+            keys.forget_absent();
+        }
+        if repairing {
             self.db
                 .call(|conn| feed_restart::finish_cursor_skip_repair(conn))
                 .await?;
         }
-        Ok(total)
+        let delivered = total.applied + total.deleted > 0;
+        if self.hardened
+            && delivered
+            && let Err(error) = self.orphans.run(self).await
+        {
+            eprintln!("memry-core: the orphan repair failed; the next run repairs again: {error}");
+        }
+        Ok(())
     }
 
     /// Whether the stored record cursor is at or past `cursor`. `false` when
@@ -224,37 +345,22 @@ impl PullLoop {
         applied.is_some_and(|applied| cursor <= applied)
     }
 
-    /// Runs [`feed_restart`]'s two rules before the first page, and answers
-    /// whether the cursor-skip repair is pending.
-    async fn restart_feed(&self) -> Result<bool, PullError> {
+    /// What a run does before its first page: [`feed_restart`]'s two rules,
+    /// after the stale-cursor reset when a reconnect armed it. Answers whether
+    /// the cursor-skip repair is pending, for [`PullLoop::end_run`]. Public
+    /// because [`super::engine::SyncEngine`] walks the pages itself.
+    pub async fn begin_run(&self) -> Result<bool, PullError> {
         let current = self.declaration.header_value();
+        let reconnected = self.stale_cursor.as_ref().is_some_and(|stale| stale.take());
         Ok(self
             .db
             .call(move |conn| {
                 let now = now_ms();
+                if reconnected {
+                    stale_cursor::reset_if_stale(conn, now)?;
+                }
                 feed_restart::restart_on_new_declaration(conn, &current, now)?;
                 feed_restart::begin_cursor_skip_repair(conn, now)
-            })
-            .await?)
-    }
-
-    /// A first sync, before its first page: on a device with no record cursor
-    /// yet, records today's declaration and the repair `done`, as
-    /// [`PullLoop::run`] would. A first sync reads the feed outside `run`, and
-    /// without these the next pass read it all again (#5840). A refs page that
-    /// later reopens the repair still does so. Desktop records `done` at the
-    /// same moment (`full-sync-runner.ts`, `LAST_CURSOR == null`).
-    pub(super) async fn claim_fresh_feed(&self) -> Result<(), PullError> {
-        let current = self.declaration.header_value();
-        Ok(self
-            .db
-            .call(move |conn| {
-                if store::read_cursor(conn, RECORD_CURSOR_SCOPE)?.is_some() {
-                    return Ok(());
-                }
-                let now = now_ms();
-                feed_restart::restart_on_new_declaration(conn, &current, now)?;
-                feed_restart::begin_cursor_skip_repair(conn, now).map(|_| ())
             })
             .await?)
     }
@@ -270,16 +376,23 @@ impl PullLoop {
     /// With no cursor the feed is read from the start, which is backlog and
     /// keeps 500-ref pages. A server that ignores the query sends no `inline`
     /// and the page is pulled exactly as [`PullLoop::pull_page`] pulls it.
+    ///
+    /// Every run starts here, so it first refetches what another app version
+    /// refused and, hardened, the rows held corrupt
+    /// ([`PullLoop::retry_refused`], #4453).
     pub async fn pull_first_page(&self) -> Result<PullReport, PullError> {
+        self.retry_refused().await?;
+        if let Some(keys) = &self.signer_keys {
+            keys.forget_absent();
+        }
         self.page(true).await
     }
 
     async fn page(&self, ask_inline: bool) -> Result<PullReport, PullError> {
-        let cursor = self
+        let (cursor, from_zero) = self
             .db
-            .call(|conn| store::read_cursor(conn, RECORD_CURSOR_SCOPE))
+            .call(|conn| purged::cursor_and_from_zero(conn))
             .await?;
-
         let inline = ask_inline && cursor.is_some();
         let mut page = self.fetch_changes(cursor.as_deref(), inline).await?;
         let mut report = PullReport {
@@ -293,27 +406,28 @@ impl PullLoop {
 
         let fetch = uncovered_ids(&page, &ids);
 
-        let decoder = self.decoder();
-        let inline = decoder.spawn(std::mem::take(&mut page.inline));
-        self.take_items(inline, &mut report, &mut pending).await?;
-        let mut decoding = Vec::with_capacity(fetch.len().div_ceil(MAX_PULL_IDS));
+        // Each chunk decodes while the next one's request is out (#5231).
+        let inline = std::mem::take(&mut page.inline);
+        let mut decoding = vec![self.start_items(inline, &mut report).await?];
+        let mut markers = purged::Entries::default();
         for chunk in fetch.chunks(MAX_PULL_IDS) {
             let mut body = self.fetch_bodies(chunk).await?;
-            let Some(items) = body.get_mut("items").and_then(Json::as_array_mut) else {
+            markers.read(&body, chunk);
+            let Some(items) = Self::pulled_items(&mut body) else {
                 // §5.14 (#2285): not a pull envelope at all, which is a server
                 // contract regression. Nothing from the page is applied and the
                 // cursor holds, so the page is still there to re-pull once the
                 // server is fixed; the run is refused so no success is written.
+                self.take_decoded(decoding, &mut report).await?;
                 report.dropped_pages += 1;
                 report.refused = true;
                 report.cursor = cursor;
                 return Ok(report);
             };
-            decoding.push(decoder.spawn(std::mem::take(items)));
+            decoding.push(self.start_items(items, &mut report).await?);
         }
-        for chunk in decoding {
-            self.take_items(chunk, &mut report, &mut pending).await?;
-        }
+        pending.extend(self.take_decoded(decoding, &mut report).await?);
+        let named = self.take_markers(markers, from_zero, &mut pending).await?;
 
         // §5.13: rank, then a **stable** sort, so two items of the same rank
         // keep the order the server sent them in. `sort_by_key` is stable.
@@ -326,7 +440,7 @@ impl PullLoop {
         let bare = page
             .deleted
             .iter()
-            .filter(|id| !typed_covers(&pending, id))
+            .filter(|id| !typed_covers(&pending, id) && !named.contains(*id))
             .count();
         if bare > 0 {
             eprintln!(
@@ -338,27 +452,16 @@ impl PullLoop {
         // Only a loop that lands bodies owes them: its caller is the one that
         // settles the debts (#2297 review A-7).
         let owe_bodies = self.bodies.is_some();
-        let clock_device = self.clock_device.clone();
+        let mut feed = AppliedFeed::default();
+        let requested = !ids.is_empty();
         let advanced = page.next_cursor.clone().or(cursor);
-        let stored = advanced.clone();
-        // Invariant (§5.11, #5231): a page's applied records and its cursor commit in
-        // one transaction or not at all.
+        let advance = apply_step::Advance {
+            bodies,
+            cursor: advanced.clone(),
+            at_head: !report.has_more,
+        };
         let (outcomes, advanced_documents) = self
-            .db
-            .call(move |conn| {
-                // #5849: stamped inside the hold that writes the rows, so no
-                // search watermark written while this page waited for the
-                // lock can pass them.
-                let now = now_ms();
-                let txn = nested_tx::begin(conn).map_err(sqlite_failed)?;
-                let totals = apply_items(&txn, pending, owe_bodies, now, clock_device.as_deref())?;
-                still_open(&txn)?;
-                let advanced =
-                    note_body_feed::land_and_advance(&txn, bodies, stored.as_deref(), now)?;
-                still_open(&txn)?;
-                txn.commit().map_err(sqlite_failed)?;
-                Ok((totals, advanced))
-            })
+            .apply_all(pending, owe_bodies, Some(advance), &mut feed)
             .await?;
         report.applied += outcomes.applied;
         report.deleted += outcomes.deleted;
@@ -366,85 +469,48 @@ impl PullLoop {
         report.corrupt += outcomes.corrupt;
         report.expired += outcomes.expired;
         report.purged_documents.extend(outcomes.purged_documents);
+        // §5.14's breaker, all three conditions or none.
+        report.refused = breaker(
+            report.applied + report.deleted + report.skipped + report.expired,
+            report.corrupt,
+            requested,
+        );
         report.advanced_documents = advanced_documents;
         report.cursor = advanced;
-
-        // §5.14's breaker, all three conditions or none.
-        let yielded = report.applied + report.deleted + report.skipped + report.expired;
-        report.refused = yielded == 0 && report.corrupt > 0 && !ids.is_empty();
+        // Told after the page committed, never inside it: an observer reads the row.
+        self.tell(feed).await;
+        if let Some(observers) = &self.observers {
+            observers
+                .bodies_applied(report.advanced_documents.clone())
+                .await;
+        }
 
         Ok(report)
     }
 
-    fn decoder(&self) -> Arc<Decoder> {
-        Arc::new(Decoder {
-            declaration: self.declaration.clone(),
-            cipher: Arc::clone(&self.cipher),
-        })
-    }
-
-    /// Takes one decoded chunk per item (§5.14): each one is pending or one
-    /// recorded corrupt item.
-    async fn take_items(
-        &self,
-        chunk: Decoding,
-        report: &mut PullReport,
-        pending: &mut Vec<Pending>,
-    ) -> Result<(), PullError> {
-        for (item, decoded) in chunk.finish().await? {
-            match decoded {
-                Ok(decoded) => pending.push(decoded),
-                Err(corrupt) => {
-                    report.corrupt += 1;
-                    self.record_corrupt(&item, &corrupt).await?;
-                }
-            }
-        }
-        Ok(())
-    }
-
-    /// [`note_body_feed::fetch`] for this page, when bodies are declared.
+    /// Fetches, decodes and applies a named set of ids, **without touching
+    /// the record cursor**.
     ///
-    /// The bodies dropped unfetched are those of a note or journal this page
-    /// deletes: a typed tombstone of a document type. An id in `deleted` with
-    /// no typed item deletes nothing (§5.12.1), so its note stays alive and
-    /// its bodies apply, as Electron fetches them (`note-body-feed.ts:168-176`).
-    /// A tag that shares a note's id deletes no body.
-    async fn fetch_note_bodies(
-        &self,
-        page: &ChangesPage,
-        pending: &[Pending],
-    ) -> Result<FetchedBodies, PullError> {
-        let Some(cipher) = self.bodies.as_deref() else {
-            return Ok(FetchedBodies::default());
-        };
-        let dropped: Vec<String> = page
-            .deleted
-            .iter()
-            .filter(|id| {
-                let typed: Vec<&Pending> = pending
-                    .iter()
-                    .filter(|item| item.item_id() == *id)
-                    .collect();
-                typed.iter().any(|item| {
-                    matches!(item, Pending::Tombstone { .. })
-                        && apply::DOCUMENT_TYPES.contains(&item.item_type())
-                })
-            })
-            .cloned()
-            .collect();
-        let entries = page.note_bodies.clone();
-        let held = self
-            .db
-            .call(move |conn| note_body_feed::held_bodies(conn, entries.as_deref()))
-            .await?;
-        let request = |method: &str, path: &str| self.request(method, path);
-        let client = FeedClient {
-            http: &self.http,
-            request: &request,
-            cipher,
-        };
-        Ok(note_body_feed::fetch(&client, page.note_bodies.as_deref(), &dropped, &held).await)
+    /// The first sync's metadata pass (T122) drives this: its work list is
+    /// the `payload_state = 'metadata-only'` rows the refs pass recorded, not
+    /// a position in the feed, so there is no cursor to move and §5.14's page
+    /// breaker — which is about a page of the feed — does not apply. Every
+    /// other rule does: per-item validation, the §5.13 apply order, and one
+    /// corrupt item never poisoning its chunk mates.
+    pub async fn fetch_ids(&self, ids: &[String]) -> Result<PullReport, PullError> {
+        let IdItems {
+            mut report,
+            mut pending,
+            markers,
+            answered,
+            ..
+        } = self.fetch_id_items(ids, false).await?;
+        let named = self.take_markers(markers, false, &mut pending).await?;
+        // A chunk with no envelope is a server fault counted in
+        // `dropped_pages`, so only the answered chunks' ids can be uncovered
+        // (#5492).
+        shared_apply::tally_unserved(&mut report, &answered, &pending, &named);
+        self.apply_fetched(report, pending).await
     }
 
     async fn fetch_changes(
@@ -462,7 +528,9 @@ impl PullLoop {
         }
         let mut request = self.request("GET", &path);
         if self.bodies.is_some() {
-            let declared = format!("{},{NOTE_BODY_SYNC_TYPE}", self.declaration.header_value());
+            let declared = self
+                .declaration
+                .header_value_with(Some(NOTE_BODY_SYNC_TYPE));
             request = request.header(SYNC_TYPES_HEADER, &declared);
         }
         let body: Json = self.http.send_json(request).await?;
@@ -490,69 +558,6 @@ impl PullLoop {
         }
         request
     }
-
-    /// Records a corrupt item against its row when the wire told us enough to
-    /// find one (§5.14, chapter 13 §13.2 rule 5).
-    ///
-    /// An item so malformed that neither its id nor its type is readable is
-    /// counted and nothing else: there is no row to flag, and inventing a key
-    /// for it would put an unaddressable row in `sync_items` forever.
-    async fn record_corrupt(&self, item: &Json, reason: &str) -> Result<(), PullError> {
-        let (Some(item_id), Some(item_type)) = (
-            item.get("id").and_then(Json::as_str),
-            item.get("type").and_then(Json::as_str),
-        ) else {
-            return Ok(());
-        };
-        let item_id = item_id.to_owned();
-        let item_type = item_type.to_owned();
-        let reason = reason.to_owned();
-        let cursor = server_cursor(item);
-        let now = now_ms();
-        self.db
-            .call(move |conn| {
-                sync_items::upsert_metadata_only(conn, &item_type, &item_id, now, cursor)?;
-                sync_items::mark_corrupt(conn, &item_type, &item_id, &reason, now)?;
-                if reason.ends_with(UNKNOWN_SIGNER) {
-                    unknown_signer::refused(conn, &item_type, &item_id)?;
-                }
-                Ok(())
-            })
-            .await?;
-        Ok(())
-    }
-}
-
-/// Hands the page to [`apply`], which owns every decision about what an
-/// item's type means. The loop's only remaining job is the clock it is
-/// applied at, and on a feed page the body debt of its documents. Runs inside
-/// the caller's transaction.
-///
-/// The debt is written **before** the apply (#2294): a page re-pulled after a
-/// crash skips its identical records (chapter 06 §6.5.2 P4), so a debt
-/// written after them would be lost with the crash. A debt this page created
-/// for a record it then skipped is taken back; one an earlier page left is
-/// kept.
-fn apply_items(
-    conn: &Connection,
-    pending: Vec<Pending>,
-    owe_bodies: bool,
-    now: i64,
-    clock_device: Option<&str>,
-) -> Result<ApplyTotals, StorageError> {
-    unknown_signer::resolve_verified(conn, &pending)?;
-    let owed_here = if owe_bodies {
-        body_debt::owe_page(conn, &pending)?
-    } else {
-        Vec::new()
-    };
-    let totals = apply::apply_page(conn, pending, now, clock_device)?;
-    for doc_id in &owed_here {
-        if !totals.applied_documents.contains(doc_id) {
-            body_debt::settle(conn, doc_id)?;
-        }
-    }
-    Ok(totals)
 }
 
 /// Fails the page when SQLite rolled its transaction back on its own: writing
@@ -566,12 +571,19 @@ pub(crate) fn still_open(conn: &Connection) -> Result<(), StorageError> {
     Ok(())
 }
 
-fn sqlite_failed(error: rusqlite::Error) -> StorageError {
-    StorageError::Failed {
-        what: error.to_string(),
-    }
+/// §5.14's breaker: a page that requested items, yielded none and met
+/// corruption is refused.
+fn breaker(yielded: usize, corrupt: usize, requested: bool) -> bool {
+    yielded == 0 && corrupt > 0 && requested
 }
 
 fn typed_covers(pending: &[Pending], id: &str) -> bool {
     pending.iter().any(|item| item.item_id() == id)
+}
+
+pub(super) fn now_ms() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|elapsed| elapsed.as_millis() as i64)
+        .unwrap_or_default()
 }

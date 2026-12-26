@@ -32,10 +32,8 @@
 //!
 //! ## What this file does **not** do
 //!
-//! It does not push. §6.5.2 P3: after a merge apply the merging device stores
-//! the union clock and **does not re-push**. There is no enqueue anywhere in
-//! this module, and a reviewer should treat one appearing as the reintroduction
-//! of §6.5.1 case 3c.
+//! It does not push. §6.5.2 P3's requeue of the merged row is the storage
+//! layer's ([`crate::sync::hardening::requeue`]), in the transaction that stores the merge.
 
 use std::collections::BTreeMap;
 
@@ -84,7 +82,7 @@ pub const PROJECT_SYNCABLE_FIELDS: [&str; 9] = [
 /// The three values are `Option` because **absent is not `null`**: a field the
 /// remote did not send has no `remoteValue` at all, and the distinction is what
 /// `null-versus-undefined` pins.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FieldConflict {
     pub field: String,
     pub local_value: Option<Json>,

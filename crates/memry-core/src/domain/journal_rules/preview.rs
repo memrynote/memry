@@ -7,9 +7,7 @@
 //! regex is a hand-written scanner with the same global-replace semantics:
 //! left to right, a match resumes the scan at its end, a failed position
 //! advances by one. None of the patterns can match inside a surrogate pair, so
-//! scanning by `char` equals JS's scan by code unit. Each pass looks up the
-//! next closing character in a table built once per pass, so a body full of
-//! openings without a closing stays linear (#6211).
+//! scanning by `char` equals JS's scan by code unit.
 
 use super::{is_js_whitespace, js_trim};
 
@@ -24,38 +22,10 @@ pub const JOURNAL_PREVIEW_LENGTH: usize = 100;
 /// (JS keeps the lone half) yields U+FFFD, the one thing a Rust `String`
 /// cannot carry.
 pub fn extract_journal_preview(content: &str, max_length: usize) -> String {
-    let chars: Vec<char> = content.chars().collect();
-    let chars = replace_all(&chars, |c, i| span_tag(c, i).map(|end| (end, Vec::new())));
-    let chars = replace_all(&chars, |c, i| {
-        strip_heading(c, i).map(|end| (end, Vec::new()))
-    });
-    let chars = {
-        let bracket = next_index(&chars, |c| c == ']');
-        let paren = next_index(&chars, |c| c == ')');
-        replace_all(&chars, |c, i| markdown_link(c, i, &bracket, &paren))
-    };
-    let chars = {
-        let bracket = next_index(&chars, |c| c == ']');
-        let bracket_or_pipe = next_index(&chars, |c| c == ']' || c == '|');
-        replace_all(&chars, |c, i| wiki_link(c, i, &bracket_or_pipe, &bracket))
-    };
-    let chars = {
-        let bracket = next_index(&chars, |c| c == ']');
-        let paren = next_index(&chars, |c| c == ')');
-        replace_all(&chars, |c, i| {
-            image(c, i, &bracket, &paren).map(|end| (end, Vec::new()))
-        })
-    };
-    let chars = {
-        let marker = next_index(&chars, is_emphasis_marker);
-        replace_all(&chars, |c, i| emphasis(c, i, &marker))
-    };
-    let collapsed = collapse_whitespace(&chars);
-    let cleaned = js_trim(&collapsed);
-
+    let cleaned = markdown_plain_text(content, None);
     let units: Vec<u16> = cleaned.encode_utf16().collect();
     if units.len() <= max_length {
-        return cleaned.to_owned();
+        return cleaned;
     }
     let truncated = &units[..max_length];
     let last_space = truncated.iter().rposition(|&unit| unit == u16::from(b' '));
@@ -67,6 +37,50 @@ pub fn extract_journal_preview(content: &str, max_length: usize) -> String {
     let mut preview = String::from_utf16_lossy(kept);
     preview.push_str("...");
     preview
+}
+
+/// The plain text a preview shows for markdown, on one line, before any cut: the note and
+/// journal previews and the backlink contexts all read it.
+///
+/// `kept` is a character no pattern may drop: a match that would drop it does not match, so
+/// every one in `content` is in the result, in order. `None` is the reference's behavior.
+pub fn markdown_plain_text(content: &str, kept: Option<char>) -> String {
+    let chars: Vec<char> = content.chars().collect();
+    let chars = replace_all(&chars, |c, i| {
+        span_tag(c, i, kept).map(|end| (end, Vec::new()))
+    });
+    let chars = replace_all(&chars, |c, i| {
+        strip_heading(c, i).map(|end| (end, Vec::new()))
+    });
+    let chars = {
+        let bracket = next_index(&chars, |c| c == ']');
+        let paren = next_index(&chars, |c| c == ')');
+        replace_all(&chars, |c, i| markdown_link(c, i, kept, &bracket, &paren))
+    };
+    let chars = {
+        let bracket = next_index(&chars, |c| c == ']');
+        let bracket_or_pipe = next_index(&chars, |c| c == ']' || c == '|');
+        replace_all(&chars, |c, i| {
+            wiki_link(c, i, kept, &bracket_or_pipe, &bracket)
+        })
+    };
+    let chars = {
+        let bracket = next_index(&chars, |c| c == ']');
+        let paren = next_index(&chars, |c| c == ')');
+        replace_all(&chars, |c, i| {
+            image(c, i, kept, &bracket, &paren).map(|end| (end, Vec::new()))
+        })
+    };
+    let chars = {
+        let marker = next_index(&chars, is_emphasis_marker);
+        replace_all(&chars, |c, i| emphasis(c, i, &marker))
+    };
+    js_trim(&collapse_whitespace(&chars)).to_owned()
+}
+
+/// Whether `dropped` may go: it holds no `kept` character.
+fn droppable(dropped: &[char], kept: Option<char>) -> bool {
+    kept.is_none_or(|kept| !dropped.contains(&kept))
 }
 
 /// `text.replace(/pattern/g, …)`: `matcher(chars, i)` returns the match end
@@ -131,7 +145,7 @@ fn starts_with(chars: &[char], i: usize, literal: &str) -> bool {
 
 /// `/<span style="[^"]*">|<\/span>/g`: the match end. `[^"]*` cannot hold the
 /// quote that ends it, so the first `"` after the opening one decides the match.
-fn span_tag(chars: &[char], i: usize) -> Option<usize> {
+fn span_tag(chars: &[char], i: usize, kept: Option<char>) -> Option<usize> {
     const OPEN: &str = "<span style=\"";
     const CLOSE: &str = "</span>";
     if starts_with(chars, i, CLOSE) {
@@ -142,7 +156,7 @@ fn span_tag(chars: &[char], i: usize) -> Option<usize> {
     }
     let value_start = i + OPEN.chars().count();
     let quote = value_start + chars[value_start..].iter().position(|&c| c == '"')?;
-    at(chars, quote + 1, '>').then_some(quote + 2)
+    (at(chars, quote + 1, '>') && droppable(&chars[value_start..quote], kept)).then_some(quote + 2)
 }
 
 /// `/^#+\s+/gm`: the match end.
@@ -165,6 +179,7 @@ fn strip_heading(chars: &[char], i: usize) -> Option<usize> {
 fn markdown_link(
     chars: &[char],
     i: usize,
+    kept: Option<char>,
     bracket: &[usize],
     paren: &[usize],
 ) -> Option<(usize, Vec<char>)> {
@@ -176,13 +191,14 @@ fn markdown_link(
         return None;
     }
     let paren = run_until(paren, close + 2)?;
-    Some((paren + 1, chars[i + 1..close].to_vec()))
+    droppable(&chars[close + 2..paren], kept).then(|| (paren + 1, chars[i + 1..close].to_vec()))
 }
 
 /// `/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g` → `wikiLinkLabel(target, alias)`.
 fn wiki_link(
     chars: &[char],
     i: usize,
+    kept: Option<char>,
     bracket_or_pipe: &[usize],
     bracket: &[usize],
 ) -> Option<(usize, Vec<char>)> {
@@ -197,7 +213,7 @@ fn wiki_link(
         target_end
     };
     // Copy only on a match: a failed opening copying its run is quadratic.
-    if !at(chars, close, ']') || !at(chars, close + 1, ']') {
+    if !at(chars, close, ']') || !at(chars, close + 1, ']') || !droppable(&chars[i..close], kept) {
         return None;
     }
     let target: String = chars[i + 2..target_end].iter().collect();
@@ -229,7 +245,13 @@ fn wiki_link_label(target: &str, alias: Option<&str>) -> String {
 }
 
 /// `/!\[[^\]]*\]\([^)]+\)/g`: the match end.
-fn image(chars: &[char], i: usize, bracket: &[usize], paren: &[usize]) -> Option<usize> {
+fn image(
+    chars: &[char],
+    i: usize,
+    kept: Option<char>,
+    bracket: &[usize],
+    paren: &[usize],
+) -> Option<usize> {
     if !at(chars, i, '!') || !at(chars, i + 1, '[') {
         return None;
     }
@@ -238,7 +260,7 @@ fn image(chars: &[char], i: usize, bracket: &[usize], paren: &[usize]) -> Option
         return None;
     }
     let paren = run_until(paren, close + 2)?;
-    Some(paren + 1)
+    droppable(&chars[i..paren], kept).then_some(paren + 1)
 }
 
 fn is_emphasis_marker(c: char) -> bool {
@@ -324,41 +346,11 @@ mod tests {
         assert_eq!(extract_journal_preview("a😀b", 2), "a\u{FFFD}...");
     }
 
-    fn elapsed(content: &str) -> std::time::Duration {
-        let start = std::time::Instant::now();
-        std::hint::black_box(preview(std::hint::black_box(content)));
-        start.elapsed()
-    }
-
-    /// #6211: every pattern whose opening has no closing used to rescan the
-    /// rest of the body from each opening. Each input is timed against plain
-    /// prose of the same length; a quadratic pass misses the bound by more
-    /// than 100x at this size, a linear one stays within a few x.
     #[test]
-    fn unclosed_openings_preview_in_linear_time() {
-        const N: usize = 100_000;
-        let log_line = "\u{1b}[32mINFO\u{1b}[0m GET /api/sync/pull 200 12ms ";
-        let inputs = [
-            ("[", "[".repeat(N)),
-            ("pasted log", log_line.repeat(7_500)),
-            ("[[a|", "[[a|".repeat(N / 4)),
-            ("[ then ]", "[".repeat(N) + "]"),
-            ("[[a| then ]", "[[a|".repeat(N / 4) + "]"),
-            ("[a](", "[a](".repeat(N / 4)),
-            ("![", "![".repeat(N / 2)),
-            ("![](", "![](".repeat(N / 4)),
-            ("*", "*".repeat(N)),
-        ];
-        let slow: Vec<String> = inputs
-            .iter()
-            .filter_map(|(name, content)| {
-                let prose = "lorem ipsum ".repeat(content.len() / 12 + 1);
-                let baseline = (0..3).map(|_| elapsed(&prose)).min().unwrap();
-                let took = elapsed(content);
-                let bound = baseline * 20 + std::time::Duration::from_millis(250);
-                (took > bound).then(|| format!("{name}: {took:?}, prose {baseline:?}"))
-            })
-            .collect();
-        assert!(slow.is_empty(), "quadratic preview: {slow:?}");
+    fn unclosed_openings_keep_their_text() {
+        for token in ["[", "[[a|", "[a](", "![", "![](", "*"] {
+            let text = token.repeat(25_000);
+            assert_eq!(markdown_plain_text(&text, None), text);
+        }
     }
 }

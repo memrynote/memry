@@ -63,6 +63,8 @@ export interface Note {
   wordCount: number
   emoji?: string | null // Emoji icon for visual identification
   iconColor?: string | null
+  /** The note's changes never leave this device. Absent where a read does not report it. */
+  localOnly?: boolean
   /**
    * Absent on notes written by older app versions, which is read as `'note'`.
    * `'large-file'` means the file is too big, or holds too large a single block,
@@ -169,6 +171,13 @@ export interface Backlink extends ReferenceSourceFacets {
   sourceTitle: string
   contexts: BacklinkContext[]
   via?: LinkVia
+  /**
+   * Every link to the note in the source, when it is more than `contexts`
+   * holds. Absent means `contexts.length` (Electron sends none).
+   */
+  mentionCount?: number
+  /** Some links have no context: the source's snippets stopped at a size bound. */
+  truncated?: boolean
 }
 
 // ============================================================================
@@ -667,7 +676,16 @@ export interface NoteUpdateResponse {
   success: boolean
   note: Note | null
   error?: string
+  /** The refusal's machine-readable code, when the failure carried one (`note_locked`). */
+  code?: string
   tagTemplate?: NoteTagTemplateOutcome
+  /** The save went over an outside edit the editor had no event for, kept as a version. */
+  keptOutsideEdit?: boolean
+  /**
+   * The body the save left in the file, as the note's event reads it. `note` is read after the
+   * save and can hold a later edit (a tag's template, an outside edit).
+   */
+  savedContent?: string
 }
 
 export interface UndoTagTemplateResponse {

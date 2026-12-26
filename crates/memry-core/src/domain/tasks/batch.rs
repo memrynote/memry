@@ -14,27 +14,27 @@
 use std::collections::HashMap;
 
 use rusqlite::Connection;
-use serde_json::Value;
+use serde_json::{Map, Value};
 
 use crate::api::errors::StorageError;
 use crate::storage::nested_tx;
-use crate::storage::repositories::Change;
 use crate::storage::repositories::schema::Object;
+use crate::storage::repositories::{Change, StoredPayload, sync_items};
+use crate::sync::clock::clock_total;
 use crate::sync::field_merge::TASK_SYNCABLE_FIELDS;
-use crate::sync::outbox;
+use crate::sync::{outbox, versioned};
 
-use super::super::notes::{failed, insert_local, tombstone_local};
+use super::super::notes::{clock_in, failed, insert_local, iso, tombstone_local};
+use super::super::recreate::write_over_tombstone;
 use super::create::seeded;
 use super::model::{find_live, new_task_id};
-use super::{ITEM_TYPE, edit_merged_in};
-
-/// The fields outside `TASK_SYNCABLE_FIELDS` a task write may change. They
-/// merge by no field clock (§6.7), but they are still user data an undo
-/// restores.
-const UNCLOCKED_FIELDS: [&str; 3] = ["tags", "linkedNoteIds", "linkedCanvasIds"];
+use super::structure::{SubtaskDisposal, delete_in};
+use super::{ITEM_TYPE, UNCLOCKED_LISTS, edit_merged_in};
 
 /// What one task looked like before a write changed it: each changed field
 /// with its **prior** value (`null` when the key was absent or null).
+/// `fields` holds only the entries the write changed, each with its prior
+/// plain value (`null` when absent), never the stamped `{v,t}` entries.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Prior {
     pub task_id: String,
@@ -51,7 +51,8 @@ pub struct TaskWrite {
     /// actually changed. A field already holding the target value is not a
     /// change and is neither written nor listed.
     pub changed: Vec<Prior>,
-    /// Ids of the tasks the write created, in creation order.
+    /// Ids of the tasks the write created or restored ([`restore`]), in write
+    /// order: what an undo of this write tombstones.
     pub created: Vec<String>,
     /// Ids of the tasks the write tombstoned.
     pub deleted: Vec<String>,
@@ -115,10 +116,16 @@ impl<'c> Batch<'c> {
         self.now_ms
     }
 
+    pub(super) fn device_id(&self) -> &str {
+        &self.device_id
+    }
+
     /// Edits one task: drops every change that would not change the stored
     /// value, then — when anything is left — ticks the document clock and the
     /// changed fields' clocks, merges, and queues the outbox row. Returns
-    /// whether anything was written.
+    /// whether anything was written. A `fields` change is the whole stamped
+    /// map; its record is the cut of the entries it changed ([`fields_cut`]),
+    /// so an update's and an undo's records have one shape.
     pub(super) fn edit(
         &mut self,
         task_id: &str,
@@ -136,6 +143,11 @@ impl<'c> Batch<'c> {
             if before == value {
                 continue;
             }
+            let before = if key == "fields" {
+                fields_cut(stored.object.get("fields"), &value)
+            } else {
+                before
+            };
             prior.push((key.to_owned(), before));
             effective.push((key, Change::Set(value)));
         }
@@ -197,6 +209,49 @@ impl<'c> Batch<'c> {
         Ok(())
     }
 
+    /// Brings one tombstoned task back under its own id from the payload the
+    /// delete kept, and queues the upsert. A live or unknown id is left alone;
+    /// a tombstone without a readable payload is skipped with a log line.
+    ///
+    /// The clock is [`write_over_tombstone`]'s, strictly after every delete
+    /// clock this device knows for the id, so the server takes the upsert over
+    /// its tombstone (chapter 05 §5.8) and a peer that applied the delete
+    /// applies it. Field clocks keep their pre-delete values: a peer's
+    /// concurrent field edit still wins that field (§6.3).
+    pub(super) fn restore(&mut self, task_id: &str) -> Result<(), StorageError> {
+        let Some(row) = sync_items::load(&self.tx, ITEM_TYPE, task_id)? else {
+            return Ok(());
+        };
+        if row.deleted_at.is_none() {
+            return Ok(());
+        }
+        let parsed = row.payload.as_deref().map(StoredPayload::parse);
+        let Some(Ok(stored)) = parsed else {
+            eprintln!(
+                "memry-core: tasks: restore of {task_id} skipped: its tombstone kept no readable payload"
+            );
+            return Ok(());
+        };
+        let mut payload = stored.object().clone();
+        payload.remove("deletedAt");
+        payload.insert("modifiedAt".to_owned(), Value::String(iso(self.now_ms)?));
+        write_over_tombstone(
+            &self.tx,
+            ITEM_TYPE,
+            task_id,
+            payload,
+            &self.device_id,
+            self.now_ms,
+        )?;
+        outbox::enqueue(
+            &self.tx,
+            &outbox::Change::upsert(ITEM_TYPE, task_id),
+            self.now_ms,
+        )?;
+        self.write.created.push(task_id.to_owned());
+        Ok(())
+    }
+
     /// Commits, and only then reports (§C.4: durable before acknowledged).
     pub(super) fn commit(self) -> Result<TaskWrite, StorageError> {
         self.tx.commit().map_err(failed)?;
@@ -206,15 +261,18 @@ impl<'c> Batch<'c> {
 
 /// Reverts a [`TaskWrite`] as one new local write: every deleted task comes
 /// back, every changed field is set back to its prior value (newest change
-/// first) and every created task is tombstoned.
+/// first) and every created task is tombstoned with its subtasks, as
+/// desktop's `deleteTask` takes the branch (#2854).
 ///
 /// A new write, not a rollback: the clocks tick again, so the revert syncs
 /// like any other edit. A task that has since been deleted is skipped.
+/// `fields` comes back entry by entry, only the entries the write changed,
+/// with fresh stamps ([`restamped`]).
 ///
-/// **A deleted task returns under a new id.** A tombstone is final on the wire
-/// (a peer that saw the delete never resurrects the id), so this recreates
-/// the task from its last payload, as desktop's undo does (`addTask(snapshot)`
-/// in `use-undoable-task-actions.ts`). Subtasks deleted with their parent come
+/// **A deleted task returns under a new id.** A same-id revive is legal
+/// (chapter 05 §5.8, #2409) and is [`restore`]; this undo still re-creates
+/// the task from its last payload under a new id, as Electron's undo does
+/// (`addTask(snapshot)`). Subtasks deleted with their parent come
 /// back under the parent's new id, and a prior `parentId` that named a
 /// deleted task is rewritten to its new id.
 pub fn undo(
@@ -261,24 +319,38 @@ pub fn undo(
         batch.create(id, seeded(fields, device_id, now_ms)?)?;
     }
     for prior in write.changed.iter().rev() {
-        if find_live(batch.conn(), &prior.task_id)?.is_none() {
+        let Some(stored) = find_live(batch.conn(), &prior.task_id)? else {
             continue;
-        }
+        };
         let mut changes = Vec::new();
         for (field, value) in &prior.fields {
-            let value = if field == "parentId" {
-                remap(value)
-            } else {
-                value.clone()
-            };
-            changes.push((restorable_field(field)?, value));
+            changes.push(match field.as_str() {
+                "fields" => ("fields", restamped(&stored.object, value)?),
+                "parentId" => ("parentId", remap(value)),
+                _ => (restorable_field(field)?, value.clone()),
+            });
         }
         batch.edit(&prior.task_id, changes)?;
     }
     for task_id in &write.created {
-        if find_live(batch.conn(), task_id)?.is_some() {
-            batch.delete(task_id)?;
-        }
+        delete_in(&mut batch, task_id, SubtaskDisposal::Delete)?;
+    }
+    batch.commit()
+}
+
+/// Undoes a delete: each tombstoned task in `task_ids` comes back under its
+/// own id, position, parent, project and links, in one transaction
+/// ([`Batch::restore`]). The caller names every id the delete took, subtasks
+/// included (a bulk delete's [`TaskWrite::deleted`]).
+pub fn restore(
+    conn: &Connection,
+    task_ids: &[String],
+    device_id: &str,
+    now_ms: i64,
+) -> Result<TaskWrite, StorageError> {
+    let mut batch = Batch::open(conn, device_id, now_ms)?;
+    for task_id in task_ids {
+        batch.restore(task_id)?;
     }
     batch.commit()
 }
@@ -288,6 +360,8 @@ pub fn undo(
 ///
 /// Only task fields are accepted (the same list an undo may restore); a field
 /// already holding the value is skipped with no clock tick and no outbox row.
+/// `fields` is refused: its entries are stamped and undone one by one, which
+/// [`super::update::apply`] owns.
 pub fn write_fields(
     conn: &Connection,
     task_id: &str,
@@ -298,10 +372,53 @@ pub fn write_fields(
     let mut batch = Batch::open(conn, device_id, now_ms)?;
     let mut typed = Vec::new();
     for (field, value) in changes {
+        if field == "fields" {
+            return Err(StorageError::Invalid {
+                what: "`fields` is written through a task update".to_owned(),
+            });
+        }
         typed.push((restorable_field(&field)?, value));
     }
     batch.edit(task_id, typed)?;
     batch.commit()
+}
+
+/// The entries of a `fields` map an edit changes, each with its prior plain
+/// value (`null` when absent): the undo of `fields` touches only these. An
+/// entry the edit did not change keeps any later local or peer value; a later
+/// edit to an entry the edit did change is overwritten, as by any undo
+/// (desktop's undo, `use-undoable-task-actions.ts:379`, checks no clock either)
+/// (§6.11.3).
+fn fields_cut(before: Option<&Value>, after: &Value) -> Value {
+    let old = versioned::read_map(before).unwrap_or_default();
+    let new = versioned::read_map(Some(after)).unwrap_or_default();
+    let values = versioned::plain(before);
+    let cut: Map<String, Value> = old
+        .keys()
+        .chain(new.keys())
+        .filter(|name| old.get(*name) != new.get(*name))
+        .map(|name| {
+            (
+                name.clone(),
+                values.get(name).cloned().unwrap_or(Value::Null),
+            )
+        })
+        .collect();
+    Value::Object(cut)
+}
+
+/// The prior values of the `fields` entries a write changed (`null` for one
+/// that was absent), as [`Batch::edit`] recorded them, laid over the
+/// stored map as a new local edit: each of those entries that differs gets
+/// one fresh stamp, so it overwrites a later edit to that entry, and every
+/// other entry is left alone, so a later local or peer value there survives.
+/// Writing the old entries back verbatim would restore
+/// their old `t` stamps, which lose to every peer that saw the edit (§6.11.3).
+fn restamped(stored: &Object, prior: &Value) -> Result<Value, StorageError> {
+    let patch = prior.as_object().cloned().unwrap_or_default();
+    // `_offline` is part of the total (§6.11.3), and a total is never negative.
+    let total = u64::try_from(clock_total(&clock_in(stored)?)).unwrap_or(0);
+    Ok(versioned::stamp_map(stored.get("fields"), &patch, total))
 }
 
 /// The static spelling of a field an undo may write, or an error for any
@@ -310,7 +427,7 @@ pub fn write_fields(
 fn restorable_field(field: &str) -> Result<&'static str, StorageError> {
     TASK_SYNCABLE_FIELDS
         .iter()
-        .chain(UNCLOCKED_FIELDS.iter())
+        .chain(UNCLOCKED_LISTS.iter())
         .copied()
         .find(|known| *known == field)
         .ok_or_else(|| StorageError::Invalid {
@@ -328,6 +445,19 @@ mod tests {
         assert_eq!(restorable_field("tags").ok(), Some("tags"));
         assert!(restorable_field("clock").is_err());
         assert!(restorable_field("fieldClocks").is_err());
+    }
+
+    #[test]
+    fn write_fields_refuses_the_fields_map() {
+        let conn = Connection::open_in_memory().expect("open");
+        let refused = write_fields(
+            &conn,
+            "t1",
+            vec![("fields".to_owned(), Value::Object(serde_json::Map::new()))],
+            "device-a",
+            0,
+        );
+        assert!(matches!(refused, Err(StorageError::Invalid { .. })));
     }
 
     #[test]

@@ -18,6 +18,8 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import { isMain } from './release/is-main.mjs'
+
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const baselinePath = resolve(repoRoot, 'scripts/lint-baseline.json')
 
@@ -201,7 +203,7 @@ function main(argv) {
   return result.exitCode
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMain(import.meta)) {
   try {
     process.exitCode = main(process.argv.slice(2))
   } catch (error) {

@@ -1,3 +1,4 @@
+import { commands, type Value } from '../../../generated/bindings'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { forwardRef, useEffect, useImperativeHandle, type ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -23,7 +24,9 @@ const mocks = vi.hoisted(() => ({
   notesTreeCreateFolder: vi.fn(),
   canvasTreeCreateFolder: vi.fn(),
   fileDrop: {
-    onDrop: null as ((paths: string[], targetFolder: string) => Promise<void> | void) | null
+    onDrop: null as
+      | ((dropped: { files: File[] }, targetFolder: string) => Promise<void> | void)
+      | null
   },
   // Keyless calls collapse to the last key segment; interpolated ones append
   // their values so a test can prove the caller passed them through.
@@ -240,7 +243,7 @@ vi.mock('@/contexts/tabs', () => ({
       activeGroupId: 'pane-1'
     }
   }),
-  useTabActions: () => ({ openTab: mocks.openTab, updateTabTitleByEntityId: vi.fn() })
+  useTabActions: () => ({ openTab: mocks.openTab })
 }))
 
 vi.mock('@/contexts/settings-modal-context', () => ({
@@ -269,10 +272,18 @@ vi.mock('@/hooks/use-inbox', () => ({
   useInboxList: () => ({ items: mocks.inboxItems })
 }))
 
+// A drop has no path: the real helper stages each file in the shell and hands the import the copies.
+vi.mock('@/lib/drop-stage', () => ({
+  dropErrorMessage: (error: Error) => error.message,
+  droppedNames: (dropped: { files: File[] }) => dropped.files.map((file) => file.name),
+  withStagedFiles: (dropped: { files: File[] }, run: (paths: string[]) => Promise<unknown>) =>
+    run(dropped.files.map((file) => `/staged/${file.name}`))
+}))
+
 vi.mock('@/hooks/use-file-drop', () => ({
   FILE_DROP_FOLDER_ATTR: 'data-file-drop-folder',
   useFileDrop: (options: {
-    onDrop: (paths: string[], targetFolder: string) => Promise<void> | void
+    onDrop: (dropped: { files: File[] }, targetFolder: string) => Promise<void> | void
   }) => {
     mocks.fileDrop.onDrop = options.onDrop
     return { isDraggingFiles: false, dropFolder: null, dropHandlers: {} }
@@ -359,6 +370,8 @@ function ShellOwner(): null {
   return null
 }
 
+const dropped = (...names: string[]) => ({ files: names.map((name) => new File(['x'], name)) })
+
 describe('AppSidebar', () => {
   beforeEach(() => {
     vi.clearAllMocks()
@@ -425,9 +438,11 @@ describe('AppSidebar', () => {
     fireEvent.click(screen.getByTitle('newNoteN'))
     expect(mocks.newNote).toHaveBeenCalledWith({ source: 'ui' })
 
-    fireEvent.click(screen.getByRole('button', { name: 'Expand all folders' }))
+    // The folders toggle is named by the View menu's commands.expandFolders /
+    // commands.collapseFolders keys, so its name and tooltip follow the locale.
+    fireEvent.click(screen.getByRole('button', { name: 'expandFolders' }))
     expect(mocks.notesTreeExpandAll).toHaveBeenCalled()
-    fireEvent.click(screen.getByRole('button', { name: 'Collapse all folders' }))
+    fireEvent.click(screen.getByRole('button', { name: 'collapseFolders' }))
     expect(mocks.notesTreeCollapseAll).toHaveBeenCalled()
     fireEvent.click(screen.getByRole('button', { name: 'newNote' }))
     expect(mocks.notesTreeCreateNote).toHaveBeenCalled()
@@ -493,7 +508,7 @@ describe('AppSidebar', () => {
     })
 
     await act(async () => {
-      await mocks.fileDrop.onDrop?.(['a.md', 'b.md', 'bad.zip'], '')
+      await mocks.fileDrop.onDrop?.(dropped('a.md', 'b.md', 'bad.zip'), '')
     })
 
     expect(toast.success).toHaveBeenCalledWith('filesImported:{"count":2}')
@@ -502,12 +517,12 @@ describe('AppSidebar', () => {
     })
   })
 
-  it('reports an import that throws through the IPC error message', async () => {
+  it('reports an import that throws through the drop error message', async () => {
     render(<AppSidebar currentPage="inbox" viewCounts={{}} />, { wrapper: DndWrapper })
     mocks.importFiles.mockRejectedValueOnce(new Error('vault is read-only'))
 
     await act(async () => {
-      await mocks.fileDrop.onDrop?.(['a.pdf'], '')
+      await mocks.fileDrop.onDrop?.(dropped('a.pdf'), '')
     })
 
     expect(toast.success).not.toHaveBeenCalled()
@@ -517,61 +532,48 @@ describe('AppSidebar', () => {
   // With "Show files" off a dropped PDF lands and then does not appear in the
   // tree, so the toast has to say why instead of reading as a failed import.
   it('explains a file import the sidebar hides while files are off', async () => {
-    const realSettings = window.api.settings
-    window.api.settings = {
-      ...realSettings,
-      getSidebarShowFiles: vi.fn(() => Promise.resolve(false))
-    }
-    try {
-      render(<AppSidebar currentPage="inbox" viewCounts={{}} />, { wrapper: DndWrapper })
-      await waitFor(() => expect(window.api.settings.getSidebarShowFiles).toHaveBeenCalled())
-      mocks.importFiles.mockResolvedValue({ imported: 1, failed: 0, errors: [] })
+    vi.mocked(commands.settingsGetGroup).mockImplementation(async (group): Promise<Value> =>
+      group === 'sidebar' ? { showFiles: false } : {}
+    )
+    render(<AppSidebar currentPage="inbox" viewCounts={{}} />, { wrapper: DndWrapper })
+    await waitFor(() => expect(commands.settingsGetGroup).toHaveBeenCalledWith('sidebar'))
+    mocks.importFiles.mockResolvedValue({ imported: 1, failed: 0, errors: [] })
 
-      await act(async () => {
-        await mocks.fileDrop.onDrop?.(['note.md'], '')
-      })
-      expect(toast.success).toHaveBeenLastCalledWith('filesImported:{"count":1}')
+    await act(async () => {
+      await mocks.fileDrop.onDrop?.(dropped('note.md'), '')
+    })
+    expect(toast.success).toHaveBeenLastCalledWith('filesImported:{"count":1}')
 
-      await act(async () => {
-        await mocks.fileDrop.onDrop?.(['/tmp/scan.PDF'], '')
-      })
-      expect(toast.success).toHaveBeenLastCalledWith('filesImported:{"count":1}', {
-        description: 'filesHiddenInSidebar'
-      })
-    } finally {
-      window.api.settings = realSettings
-    }
+    await act(async () => {
+      await mocks.fileDrop.onDrop?.(dropped('scan.PDF'), '')
+    })
+    expect(toast.success).toHaveBeenLastCalledWith('filesImported:{"count":1}', {
+      description: 'filesHiddenInSidebar'
+    })
   })
 
   // Only Collections has a tree to reorder or filter; every other section keeps
   // exactly the sort menu it had.
   it('offers the two tree view options in the Collections sort menu only', async () => {
-    const setSidebarNotesFirst = vi.fn(() => Promise.resolve({ success: true }))
-    const realSettings = window.api.settings
-    window.api.settings = { ...realSettings, setSidebarNotesFirst }
-    try {
-      render(<AppSidebar currentPage="inbox" viewCounts={{}} />, { wrapper: DndWrapper })
+    render(<AppSidebar currentPage="inbox" viewCounts={{}} />, { wrapper: DndWrapper })
 
-      for (const surface of ['projects', 'bookmarks']) {
-        fireEvent.click(screen.getByTestId(`sidebar-sort-${surface}`))
-      }
-      expect(screen.queryByTestId('sidebar-view-option-notes-first')).not.toBeInTheDocument()
-      expect(screen.queryByTestId('sidebar-view-option-show-files')).not.toBeInTheDocument()
-
-      fireEvent.click(screen.getByTestId('sidebar-sort-collections'))
-      const notesFirst = screen.getByTestId('sidebar-view-option-notes-first')
-      expect(notesFirst).toHaveAttribute('aria-pressed', 'false')
-      expect(screen.getByTestId('sidebar-view-option-show-files')).toHaveAttribute(
-        'aria-pressed',
-        'true'
-      )
-
-      fireEvent.click(notesFirst)
-      expect(setSidebarNotesFirst).toHaveBeenCalledWith(true)
-      await waitFor(() => expect(notesFirst).toHaveAttribute('aria-pressed', 'true'))
-    } finally {
-      window.api.settings = realSettings
+    for (const surface of ['projects', 'bookmarks']) {
+      fireEvent.click(screen.getByTestId(`sidebar-sort-${surface}`))
     }
+    expect(screen.queryByTestId('sidebar-view-option-notes-first')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('sidebar-view-option-show-files')).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByTestId('sidebar-sort-collections'))
+    const notesFirst = screen.getByTestId('sidebar-view-option-notes-first')
+    expect(notesFirst).toHaveAttribute('aria-pressed', 'false')
+    expect(screen.getByTestId('sidebar-view-option-show-files')).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    )
+
+    fireEvent.click(notesFirst)
+    expect(commands.settingsSetGroup).toHaveBeenCalledWith('sidebar', { notesFirst: true })
+    await waitFor(() => expect(notesFirst).toHaveAttribute('aria-pressed', 'true'))
   })
 
   it('imports into the folder the drop landed on, ignoring the selected folder', async () => {
@@ -582,10 +584,10 @@ describe('AppSidebar', () => {
 
     // #when — the file is dropped over a different folder row
     await act(async () => {
-      await mocks.fileDrop.onDrop?.(['/tmp/sample.pdf'], 'movies')
+      await mocks.fileDrop.onDrop?.(dropped('sample.pdf'), 'movies')
     })
 
     // #then — the drop wins over the selection
-    expect(mocks.importFiles).toHaveBeenCalledWith(['/tmp/sample.pdf'], 'movies')
+    expect(mocks.importFiles).toHaveBeenCalledWith(['/staged/sample.pdf'], 'movies')
   })
 })

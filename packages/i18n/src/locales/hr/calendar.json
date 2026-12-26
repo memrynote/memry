@@ -89,32 +89,22 @@
     "color": "Boja",
     "default-color": "Zadana boja",
     "reminders": "Reminders",
-    "remindersAdd": "Add reminder",
-    "remindersNone": "No reminder",
-    "remindersRemove": "Remove {label} reminder",
-    "reminderPreset": {
-      "0": "At time of event",
-      "5": "5 min before",
-      "10": "10 min before",
-      "15": "15 min before",
-      "30": "30 min before",
-      "60": "1 hour before",
-      "1440": "1 day before"
-    },
-    "reminderCustomMinutes": "{minutes, plural, one {# min before} other {# min before}}",
-    "reminderCustomHours": "{hours, plural, one {# hour before} other {# hours before}}",
-    "reminderCustomDays": "{days, plural, one {# day before} other {# days before}}"
+    "add-reminder": "Add reminder",
+    "remove-reminder": "Remove reminder",
+    "no-reminder": "No reminder",
+    "reminder-at-start": "At time of event",
+    "reminder-minutes-before": "{minutes, plural, one {# minute before} other {# minutes before}}",
+    "reminder-hours-before": "{hours, plural, one {# hour before} other {# hours before}}",
+    "reminder-days-before": "{days, plural, one {# day before} other {# days before}}"
   },
   "alert": {
     "startingNow": "Starting now",
-    "started": "In progress",
-    "startsInMinutes": "Starts in {minutes} min",
+    "startsInMinutes": "Starts in {minutes, plural, one {# minute} other {# minutes}}",
     "startsInHours": "Starts in {hours, plural, one {# hour} other {# hours}}",
     "startsInDays": "Starts in {days, plural, one {# day} other {# days}}",
-    "allDayToday": "All day today",
-    "allDayUpcoming": "All-day event",
-    "moreDue": "{count, plural, one {# more calendar alert} other {# more calendar alerts}}",
-    "moreDueHint": "Open Calendar to see upcoming events"
+    "view": "View",
+    "snooze": "Snooze",
+    "dismiss": "Dismiss"
   },
   "delete-dialog": {
     "title": "Izbrisati događaj?",
@@ -258,10 +248,7 @@
       "could-not-reschedule": "Nije moguće promijeniti rok zadatka",
       "could-not-remove-due-date": "Nije moguće ukloniti rok",
       "could-not-open-note": "Nije moguće otvoriti bilješku"
-    },
-    "change-due": "Rok {due}. Promijeni datum ili vrijeme",
-    "change-series-time": "Rok {due}. Promijeni vrijeme svih ponavljanja",
-    "series-time-hint": "Ovo je kasnije ponavljanje. Njegovo vrijeme vrijedi za sva ponavljanja zadatka."
+    }
   },
   "eventNotes": {
     "heading": "Bilješke",
@@ -415,6 +402,37 @@
       "other": "Ponavlja se"
     }
   },
+  "series": {
+    "repeat": "Ponavljanje",
+    "customRule": "Postavljeno u drugoj aplikaciji. Odaberite novo ponavljanje da ga zamijenite.",
+    "scope": {
+      "editTitle": "Uredi ponavljajući događaj",
+      "moveTitle": "Premjesti ponavljajući događaj",
+      "deleteTitle": "Izbriši ponavljajući događaj",
+      "editDescription": "Primijeni promjene na",
+      "deleteDescription": "Izbriši",
+      "this": "Ovaj događaj",
+      "following": "Ovaj i sljedeći događaji",
+      "all": "Svi događaji",
+      "thisUnavailable": {
+        "repeatChanged": "Novo ponavljanje primjenjuje se na ovaj i sljedeće događaje ili na sve.",
+        "provider": "Ovaj događaj je u Google ili CalDAV kalendaru, koji ne može promijeniti jedan događaj u nizu. Primijenite promjenu na ovaj i sljedeće događaje ili na sve."
+      }
+    },
+    "errors": {
+      "saveFailed": "Ponavljajući događaj nije moguće spremiti. Pokušajte ponovno.",
+      "deleteFailed": "Ponavljajući događaj nije moguće izbrisati. Pokušajte ponovno."
+    }
+  },
+  "taskOccurrence": {
+    "changeDateTime": "Promijeni rok i vrijeme: {when}",
+    "changeTime": "Promijeni vrijeme: {when}",
+    "timeOnlyHint": "Vrijeme vrijedi za svako ponavljanje ovog zadatka.",
+    "undo": "Ponovno zakaži ponavljajući zadatak",
+    "errors": {
+      "couldNotSchedule": "Ponavljajući zadatak nije moguće ponovno zakazati. Pokušajte ponovno."
+    }
+  },
   "providers": {
     "google": {
       "name": "Google Calendar"
@@ -422,16 +440,5 @@
     "caldav": {
       "name": "CalDAV"
     }
-  },
-  "event-scope": {
-    "edit-title": "Uredi događaj koji se ponavlja",
-    "delete-title": "Izbriši događaj koji se ponavlja",
-    "description": "Odaberite na koja se ponavljanja ovog događaja promjena odnosi.",
-    "this": "Ovaj događaj",
-    "following": "Ovaj i sljedeći događaji",
-    "all": "Svi događaji",
-    "confirm": "U redu",
-    "move-failed": "Događaj koji se ponavlja nije moguće premjestiti. Nije promijenjen.",
-    "this-unavailable": "{provider} još ne može spremiti promjenu samo za jedno ponavljanje."
   }
 }

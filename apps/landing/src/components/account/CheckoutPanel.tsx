@@ -373,7 +373,8 @@ function OrderSummary({
       {status === 'success' && (
         // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- live status region; output element would change inline layout
         <p role="status" className="mt-4 text-sm text-sage">
-          Payment complete. Return to Memrynote to finish activation.
+          Payment complete. Return to Memrynote to create your 24-word recovery key and start
+          encrypted sync.
         </p>
       )}
       {status === 'canceled' && (

@@ -1,0 +1,41 @@
+{
+  "name": "home-pages",
+  "registry": {
+    "vaults": [
+      {
+        "path": "{vault}",
+        "name": "Vault",
+        "noteCount": 0,
+        "taskCount": 0,
+        "lastOpened": "2026-01-02T03:04:05.678Z",
+        "isDefault": true
+      }
+    ]
+  },
+  "files": {
+    "appdata/device-id.pub": "11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=\n"
+  },
+  "steps": [
+    {
+      "argv": ["--json", "home-pages", "list"]
+    },
+    {
+      "argv": ["home-pages", "list"]
+    },
+    {
+      "argv": ["home-pages"]
+    },
+    {
+      "argv": ["home-pages", "frob"]
+    },
+    {
+      "argv": ["home-pages", "get"]
+    },
+    {
+      "argv": ["home-pages", "get", "board-1"]
+    },
+    {
+      "argv": ["--json", "home-pages", "get", "board-1"]
+    }
+  ]
+}

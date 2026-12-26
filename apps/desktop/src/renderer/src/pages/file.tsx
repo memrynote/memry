@@ -19,6 +19,7 @@ import {
 import { extractErrorMessage } from '@/lib/ipc-error'
 import { toMemryFileUrl } from '@/lib/memry-file-url'
 import { notesService } from '@/services/notes-service'
+import { onSyncStatusChanged, syncService } from '@/services/sync-service'
 import { PdfViewer, ImageViewer, AudioPlayer, VideoPlayer } from '@/components/viewers'
 import { Button } from '@/components/ui/button'
 import {
@@ -28,7 +29,7 @@ import {
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/utils'
-import type { FileMetadata } from '@memry/rpc/notes'
+import type { FileMetadata } from '@/services/notes-service'
 import type { NoteFilesRetry } from '@memry/contracts/ipc-attachments'
 import { useT } from '@memry/i18n/renderer'
 import { useFileActionLabels } from '@/hooks/use-file-action-labels'
@@ -63,8 +64,8 @@ function formatFileSize(bytes: number | null): string {
 class FileDownloadError extends Error {
   readonly retry: NoteFilesRetry
 
-  constructor(message: string | undefined, retry: NoteFilesRetry) {
-    super(message)
+  constructor(message: string | null | undefined, retry: NoteFilesRetry) {
+    super(message ?? undefined)
     this.retry = retry
   }
 }
@@ -294,7 +295,7 @@ export function FilePage({ fileId }: FilePageProps) {
     queryFn: async () => {
       // With attachment auto-download off, the file stays on the server until
       // it is opened (#5616): fetch it before reading where it is.
-      const downloaded = await window.api.syncAttachments.downloadNoteFiles({ noteId: fileId! })
+      const downloaded = await syncService.downloadNoteFiles(fileId!)
       if (!downloaded.success) {
         throw new FileDownloadError(downloaded.error, downloaded.retry ?? 'now')
       }
@@ -302,7 +303,7 @@ export function FilePage({ fileId }: FilePageProps) {
     },
     enabled: !!fileId,
     staleTime: 60_000, // 1 minute
-    // Main paces the server's 404s for a missing file (#5616); Try again asks again.
+    // Rust paces the server's 404s for a missing file (#5616); Try again asks again.
     retry: false
   })
 
@@ -310,7 +311,7 @@ export function FilePage({ fileId }: FilePageProps) {
   const waitsForSync = error instanceof FileDownloadError && error.retry === 'whenSyncRuns'
   useEffect(() => {
     if (!waitsForSync) return undefined
-    return window.api.onSyncStatusChanged(() => void refetch({ cancelRefetch: false }))
+    return onSyncStatusChanged(() => void refetch({ cancelRefetch: false }))
   }, [waitsForSync, refetch])
 
   const { runCommand } = useFileCommands({

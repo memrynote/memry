@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { onSettingsChanged, settingsService } from '@/services/settings-service'
 import {
   SIDEBAR_SORT_DEFAULTS,
   resolveSortMode,
@@ -43,7 +44,7 @@ export function useSidebarSortMode(surface: SidebarSortSurface): UseSidebarSortM
     let mounted = true
     const load = async (): Promise<void> => {
       try {
-        const modes = await trackWorkspaceLoad(window.api?.settings?.getSidebarSortModes?.())
+        const modes = await trackWorkspaceLoad(settingsService.getSidebarSortModes())
         if (mounted && modes) setModeState(resolveSortMode(surface, modes[surface]))
       } catch (err) {
         log.error('Failed to load sidebar sort mode', err)
@@ -62,13 +63,12 @@ export function useSidebarSortMode(surface: SidebarSortSurface): UseSidebarSortM
     // Guarded: a host that does not expose the settings channel must leave the
     // section rendering in its default order, not tear the sidebar down.
     try {
-      const unsubscribe = window.api?.onSettingsChanged?.((event) => {
+      return onSettingsChanged((event) => {
         if (event.key !== SIDEBAR_SORT_SETTINGS_KEY) return
         // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- settings-changed IPC event value is untyped; resolveSortMode validates each entry
         const modes = event.value as Partial<Record<SidebarSortSurface, SidebarSortMode>>
         setModeState(resolveSortMode(surface, modes?.[surface]))
       })
-      return typeof unsubscribe === 'function' ? unsubscribe : undefined
     } catch (err) {
       log.error('Failed to subscribe to sidebar sort mode changes', err)
       return undefined
@@ -86,7 +86,7 @@ export function useSidebarSortMode(surface: SidebarSortSurface): UseSidebarSortM
       setModeState(next)
       setError(null)
       try {
-        const result = await window.api.settings.setSidebarSortMode(surface, next)
+        const result = await settingsService.setSidebarSortMode(surface, next)
         if (!result.success) {
           setModeState(previous)
           setError(result.error ?? failureMessage)

@@ -187,33 +187,7 @@ pub fn convert_checklist_to_task(
         let conversion = checklist_conversion(&blocks, block_id)
             .ok_or_else(|| refused(block_id, "this block is not a checkbox desktop converts"))?;
 
-        body_edit::apply(
-            document,
-            &BlockEdit::TurnInto {
-                block_id: block_id.to_owned(),
-                kind: TASK_BLOCK.to_owned(),
-            },
-        )?;
-        let mut props = vec![
-            ("taskId", task_id.to_owned()),
-            ("title", conversion.text.clone()),
-        ];
-        if conversion.checked {
-            props.push(("checked", "true".to_owned()));
-        }
-        if let Some(parent) = &conversion.parent_task_id {
-            props.push(("parentTaskId", parent.clone()));
-        }
-        for (name, value) in props {
-            body_edit::apply(
-                document,
-                &BlockEdit::SetProp {
-                    block_id: block_id.to_owned(),
-                    name: name.to_owned(),
-                    value,
-                },
-            )?;
-        }
+        write_task_line(document, &conversion, task_id)?;
 
         let blocks = extract_blocks(document)?;
         task_lines(&blocks)
@@ -221,6 +195,42 @@ pub fn convert_checklist_to_task(
             .find(|line| line.block_id == block_id)
             .ok_or_else(|| refused(block_id, "the converted line did not read back"))
     })
+}
+
+pub(crate) fn write_task_line(
+    document: &Document,
+    conversion: &super::ChecklistConversion,
+    task_id: &str,
+) -> Result<(), CrdtError> {
+    let block_id = &conversion.block_id;
+    body_edit::apply(
+        document,
+        &BlockEdit::TurnInto {
+            block_id: block_id.to_owned(),
+            kind: TASK_BLOCK.to_owned(),
+        },
+    )?;
+    let mut props = vec![
+        ("taskId", task_id.to_owned()),
+        ("title", conversion.text.clone()),
+    ];
+    if conversion.checked {
+        props.push(("checked", "true".to_owned()));
+    }
+    if let Some(parent) = &conversion.parent_task_id {
+        props.push(("parentTaskId", parent.clone()));
+    }
+    for (name, value) in props {
+        body_edit::apply(
+            document,
+            &BlockEdit::SetProp {
+                block_id: block_id.to_owned(),
+                name: name.to_owned(),
+                value,
+            },
+        )?;
+    }
+    Ok(())
 }
 
 /// Rewrites `parentTaskId` on every task line whose place in the note no
@@ -299,7 +309,7 @@ fn refused(block_id: &str, what: &str) -> CrdtError {
 /// `None` when this vault holds no live note by that id — the same answer
 /// [`crate::domain::body_write::edit_block`] gives. A plan that authored
 /// nothing commits nothing: an edit that changed nothing must not ship a clock.
-fn write_body<R, P>(
+pub(crate) fn write_body<R, P>(
     conn: &Connection,
     note_id: &str,
     device_id: &str,

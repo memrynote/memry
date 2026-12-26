@@ -196,8 +196,7 @@
     "fileNotFound": "Fișierul nu a fost găsit: {target}",
     "openLinkedItemFailed": "Nu s-a putut deschide elementul legat",
     "errorPrefix": "Eroare:",
-    "deleteFailed": "Nu s-a putut șterge înregistrarea din jurnal",
-    "bookmarkFailed": "Nu s-a putut actualiza marcajul"
+    "deleteFailed": "Nu s-a putut șterge înregistrarea din jurnal"
   },
   "export": {
     "noteTitle": "Jurnal – {day} {month} {year}"

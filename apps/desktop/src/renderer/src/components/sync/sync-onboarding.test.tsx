@@ -16,7 +16,25 @@ const mocks = vi.hoisted(() => ({
   syncState: {
     initialSyncProgress: null as null | { phase: string; current: number; total: number }
   },
-  clipboardWrite: vi.fn()
+  clipboardWrite: vi.fn(),
+  clipboardWriteSensitive: vi.fn<(text: string) => Promise<null>>(),
+  clipboardClearSensitive: vi.fn<() => Promise<null>>(),
+  otpDetected: undefined as undefined | ((event: { payload: { code: string } }) => void)
+}))
+
+vi.mock('../../../../generated/bindings', () => ({
+  commands: {
+    clipboardWriteSensitive: mocks.clipboardWriteSensitive,
+    clipboardClearSensitive: mocks.clipboardClearSensitive
+  },
+  events: {
+    authOtpDetectedEvent: {
+      listen: vi.fn(async (handler: (event: { payload: { code: string } }) => void) => {
+        mocks.otpDetected = handler
+        return () => undefined
+      })
+    }
+  }
 }))
 
 vi.mock('@memry/i18n/renderer', () => ({
@@ -60,14 +78,8 @@ vi.mock('@/components/ui/input-otp', () => ({
 
 const phrase = Array.from({ length: 24 }, (_, i) => `word${i + 1}`).join(' ')
 
-const setOtpDetected = () => {
-  let detectedCallback: ((event: { code?: string }) => void) | undefined
-  ;(window.api as any).onOtpDetected = vi.fn((callback: (event: { code?: string }) => void) => {
-    detectedCallback = callback
-    return vi.fn()
-  })
-  return () => detectedCallback
-}
+const setOtpDetected = () => () => (event: { code: string }) =>
+  mocks.otpDetected?.({ payload: event })
 
 describe('sync onboarding components', () => {
   beforeEach(() => {
@@ -75,6 +87,8 @@ describe('sync onboarding components', () => {
     vi.clearAllMocks()
     mocks.syncState.initialSyncProgress = null
     mocks.clipboardWrite.mockResolvedValue(undefined)
+    mocks.clipboardWriteSensitive.mockResolvedValue(null)
+    mocks.clipboardClearSensitive.mockResolvedValue(null)
     const navigatorWithClipboard = new Proxy(window.navigator, {
       get(target, property) {
         if (property === 'clipboard') {
@@ -201,17 +215,20 @@ describe('sync onboarding components', () => {
     expect(screen.getAllByRole('listitem')).toHaveLength(24)
     fireEvent.click(screen.getByRole('button', { name: 'setup.recovery.copyAria' }))
     await act(async () => {})
-    expect(mocks.clipboardWrite).toHaveBeenCalledWith(phrase)
+    expect(mocks.clipboardWriteSensitive).toHaveBeenCalledWith(phrase)
     expect(screen.getByRole('button', { name: 'setup.recovery.copiedAria' })).toBeInTheDocument()
 
     void act(() => vi.advanceTimersByTime(2000))
     expect(screen.getByRole('button', { name: 'setup.recovery.copyAria' })).toBeInTheDocument()
+    // The shell owns the 30 s clear; the page clears only when the phrase screen closes.
+    expect(mocks.clipboardClearSensitive).not.toHaveBeenCalled()
 
     await user.click(screen.getByRole('button', { name: 'setup.recovery.saved' }))
     expect(onContinue).toHaveBeenCalledTimes(1)
+    expect(mocks.clipboardClearSensitive).toHaveBeenCalledTimes(1)
 
     unmount()
-    expect(mocks.clipboardWrite).toHaveBeenCalledWith('')
+    expect(mocks.clipboardClearSensitive).toHaveBeenCalledTimes(2)
     vi.useRealTimers()
   })
 

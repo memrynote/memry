@@ -1,12 +1,25 @@
-import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { renderWithProviders as render } from '@tests/utils/render'
-import { useSyncExternalStore } from 'react'
+import { useLayoutEffect, useState, useSyncExternalStore } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { commands } from '../../../../../generated/bindings'
 import * as Y from 'yjs'
 import { getDefaultReactSlashMenuItems } from '@blocknote/react'
-import { serializeCriticMarkup } from '@memry/shared'
+import {
+  parseCriticMarkup,
+  readCriticMarkupMarksFromYDoc,
+  serializeCriticMarkup,
+  writeCriticMarkupMarksToYDoc,
+  type CriticMarkupMark
+} from '@memry/shared'
 import { WIKI_LINK_EDIT_PLUGIN_KEY } from './wiki-link-edit-plugin'
+import type * as SettingsServiceModule from '@/services/settings-service'
 import type * as AttachmentPickerDialogModule from './attachment-picker-dialog'
+import type * as BlockSideMenuModule from './block-side-menu'
+import type { ReviewDocBinding } from './types'
+
+type NoteEventHandler = (event: { id: string }) => void
+const noteEvents = vi.hoisted(() => new Set<NoteEventHandler>())
 
 const contentAreaMocks = vi.hoisted(() => ({
   editor: null as any,
@@ -14,11 +27,13 @@ const contentAreaMocks = vi.hoisted(() => ({
   blocks: new Map<string, any>(),
   suggestionControllers: [] as any[],
   sideMenuControllers: [] as any[],
+  requestBlockMove: null as null | ((blockId: string) => void),
   pasteSelect: null as
     | null
     | ((option: 'url' | 'mention' | 'embed' | 'bookmark', url: string) => void),
   handleChange: vi.fn(),
   flushPendingMarkdown: vi.fn(async (_deliver?: (markdown: string) => void) => {}),
+  readMarkdown: vi.fn(async () => ''),
   retryAI: vi.fn(),
   openSidebarItem: vi.fn(),
   analyzeTaskIntents: vi.fn(),
@@ -42,7 +57,8 @@ const contentAreaMocks = vi.hoisted(() => ({
   getTaskSettings: vi.fn(),
   notesService: {
     uploadAttachment: vi.fn(),
-    get: vi.fn()
+    get: vi.fn(),
+    appendBlocks: vi.fn()
   },
   templatesService: {
     list: vi.fn(),
@@ -64,6 +80,9 @@ const contentAreaMocks = vi.hoisted(() => ({
   ),
   useSyncState: { status: 'error' },
   editorChanges: [] as unknown[],
+  getChanges: vi.fn(function (this: { editorChanges: unknown[] }) {
+    return this.editorChanges
+  }),
   yjsState: {
     // oxlint-disable-next-line typescript/no-unnecessary-type-assertion -- the compiler needs it: removing it fails typecheck because BlockNote's generic block types differ from what lint infers
     fragment: undefined as unknown,
@@ -72,10 +91,11 @@ const contentAreaMocks = vi.hoisted(() => ({
     // oxlint-disable-next-line typescript/no-unnecessary-type-assertion -- the compiler needs it: removing it fails typecheck because BlockNote's generic block types differ from what lint infers
     provider: null as unknown,
     isReady: true,
+    readOnly: null as string | null,
     isRemoteUpdateRef: { current: false }
   },
   aiContext: {
-    port: 4315,
+    ready: true,
     error: null as string | null,
     retry: null as null | (() => void)
   },
@@ -99,8 +119,37 @@ vi.mock('./attachment-picker-dialog', async (importOriginal) => ({
   )
 }))
 
+// The block menu's "Move to" is reached through the side menu, which needs layout jsdom does
+// not have: the controller keeps its real render and hands its move request to the tests, and
+// the note picker stands in as one row naming the target.
+vi.mock('./block-side-menu', async (importOriginal) => {
+  const actual = await importOriginal<typeof BlockSideMenuModule>()
+  return {
+    ...actual,
+    BlockSideMenuController: (props: Parameters<typeof actual.BlockSideMenuController>[0]) => {
+      contentAreaMocks.requestBlockMove = props.onRequestMove ?? null
+      return actual.BlockSideMenuController(props)
+    }
+  }
+})
+
+vi.mock('./move-block-dialog', () => ({
+  MoveBlockDialog: ({ onSelect }: { onSelect: (targetNoteId: string) => void }) => (
+    <button type="button" onClick={() => onSelect('note-2')}>
+      move to note-2
+    </button>
+  )
+}))
+
 vi.mock('./toolbar-block-type-select', () => ({
   ToolbarBlockTypeSelect: () => <button type="button">block type</button>
+}))
+
+vi.mock('./slash-menu-controller', () => ({
+  SlashMenuController: (props: Record<string, unknown>) => {
+    contentAreaMocks.suggestionControllers.push({ ...props, triggerCharacter: '/' })
+    return <div data-testid="suggestion-/" />
+  }
 }))
 
 vi.mock('@blocknote/react', () => ({
@@ -200,16 +249,15 @@ vi.mock('sonner', () => ({
 vi.mock('@blocknote/shadcn', () => ({
   BlockNoteView: ({
     children,
+    editable,
     onChange
   }: {
     children: React.ReactNode
+    editable?: boolean
     onChange: (editor: unknown, context: { getChanges: () => unknown[] }) => void
   }) => (
-    <div data-testid="blocknote-view">
-      <button
-        type="button"
-        onClick={() => onChange(null, { getChanges: () => contentAreaMocks.editorChanges })}
-      >
+    <div data-testid="blocknote-view" data-editable={String(editable)}>
+      <button type="button" onClick={() => onChange(null, contentAreaMocks)}>
         change
       </button>
       {/* BlockNote's shape: the id is on the block, the type on its content. */}
@@ -244,14 +292,36 @@ vi.mock('@blocknote/xl-ai', () => ({
 }))
 
 vi.mock('@blocknote/xl-ai/locales', () => ({ en: {} }))
-vi.mock('@blocknote/core/locales', () => ({ en: {} }))
 
 vi.mock('next-themes', () => ({
   useTheme: () => ({ resolvedTheme: 'dark' })
 }))
 
+let materialized: (event: { noteId: string }) => void
+vi.mock('@/services/attachment-events', () => ({
+  onAttachmentMaterialized: (callback: typeof materialized) => {
+    materialized = callback
+    return () => undefined
+  }
+}))
+vi.mock('@/services/settings-service', async (importOriginal) => {
+  const real = await importOriginal<typeof SettingsServiceModule>()
+  return {
+    ...real,
+    settingsService: { ...real.settingsService, getTaskSettings: contentAreaMocks.getTaskSettings }
+  }
+})
+
 vi.mock('@/services/notes-service', () => ({
-  notesService: contentAreaMocks.notesService
+  notesService: contentAreaMocks.notesService,
+  onNoteMoved: (handler: NoteEventHandler) => {
+    noteEvents.add(handler)
+    return () => noteEvents.delete(handler)
+  },
+  onNoteRenamed: (handler: NoteEventHandler) => {
+    noteEvents.add(handler)
+    return () => noteEvents.delete(handler)
+  }
 }))
 
 vi.mock('@/features/tag-fields/use-tag-schemas', () => ({
@@ -276,7 +346,7 @@ vi.mock('@/services/tasks-service', () => ({
   tasksService: contentAreaMocks.tasksService,
   // The task prefetch provider re-reads the note's project links whenever a
   // project changes, so the editor mounts a subscription here.
-  onProjectUpdated: () => vi.fn(),
+  onProjectChange: () => vi.fn(),
   // And it follows task parents, which set how deep a listed task shows.
   onTaskCreated: () => vi.fn(),
   onTaskUpdated: () => vi.fn(),
@@ -351,7 +421,8 @@ vi.mock('./hooks', () => ({
   useBlockNoteSetup: vi.fn(() => ({ aiReady: true })),
   useEditorSync: vi.fn(() => ({
     handleChange: contentAreaMocks.handleChange,
-    flushPendingMarkdown: contentAreaMocks.flushPendingMarkdown
+    flushPendingMarkdown: contentAreaMocks.flushPendingMarkdown,
+    readMarkdown: contentAreaMocks.readMarkdown
   })),
   useWikiLinkSuggestions: vi.fn(() => ({
     getWikiLinkItems: vi.fn(async () => [{ title: 'Wiki' }]),
@@ -368,7 +439,7 @@ vi.mock('./hooks', () => ({
     handleDragLeave: vi.fn(),
     handleDrop: vi.fn()
   })),
-  useEditorFileUpload: vi.fn(),
+  useEditorFileUpload: vi.fn(() => ({ pasteClipboardFiles: vi.fn() })),
   useTableCellImage: vi.fn(() => ({
     pickImageForCell: contentAreaMocks.pickImageForCell
   })),
@@ -462,10 +533,9 @@ import { ContentArea } from './ContentArea'
 import type * as ScanTaskIntents from './scan-task-intents'
 import { markTaskRemovalsHandled } from './task-removal'
 import { useYjsCollaboration } from '@/sync/use-yjs-collaboration'
-import { useSyncOptional } from '@/contexts/sync-context'
 import { useAuthOptional } from '@/contexts/auth-context'
-import type { CrdtRemoteBodyWait } from '@memry/contracts/ipc-crdt'
 import { useEditorSync } from './hooks'
+import { useCriticMarkupReview } from '../review/use-critic-markup-review'
 
 function createBlock(id: string, overrides: Record<string, unknown> = {}) {
   const block = {
@@ -563,6 +633,7 @@ function resetEditor(): void {
       if ('props' in update) block.props = { ...block.props, ...(update.props as object) }
     }),
     insertBlocks: vi.fn(),
+    removeBlocks: vi.fn(),
     // The portal flows watch the change stream for deleted source blocks.
     onChange: vi.fn(() => () => {}),
     // Plain text runs only: every checkbox built above is one.
@@ -651,7 +722,7 @@ describe('ContentArea', () => {
       isReady: true,
       isRemoteUpdateRef: { current: false }
     }
-    contentAreaMocks.aiContext = { port: 4315, error: null, retry: null }
+    contentAreaMocks.aiContext = { ready: true, error: null, retry: null }
     contentAreaMocks.wikiHover = {
       isVisible: false,
       preview: null,
@@ -671,8 +742,6 @@ describe('ContentArea', () => {
     })
     contentAreaMocks.tasksService.listForItem.mockResolvedValue([])
     contentAreaMocks.getTaskSettings.mockResolvedValue({ defaultProjectId: null })
-    ;(window.api.settings as unknown as Record<string, unknown>).getTaskSettings =
-      contentAreaMocks.getTaskSettings
     contentAreaMocks.tasksService.get.mockResolvedValue({
       id: 'parent-task',
       projectId: 'project-1'
@@ -757,7 +826,7 @@ describe('ContentArea', () => {
     const requestAnimationFrame = window.requestAnimationFrame
     const cancelAnimationFrame = window.cancelAnimationFrame
 
-    const live = new Set<string>()
+    const live = new Map<string, AbortSignal | undefined>()
     const key = (target: EventTarget, type: string, listener: unknown, options: unknown): string =>
       `${(target as { tagName?: string }).tagName ?? target.constructor.name}:${type}:${
         (listener as { name?: string })?.name ?? 'anon'
@@ -773,9 +842,12 @@ describe('ContentArea', () => {
       this: EventTarget,
       type: string,
       listener: never,
-      options?: never
+      options?: boolean | AddEventListenerOptions
     ) {
-      if (!isReactRootListener(listener)) live.add(key(this, type, listener, options))
+      if (!isReactRootListener(listener)) {
+        const signal = typeof options === 'object' ? options.signal : undefined
+        live.set(key(this, type, listener, options), signal)
+      }
       return addEventListener.call(this, type, listener, options)
     }
     EventTarget.prototype.removeEventListener = function (
@@ -809,7 +881,10 @@ describe('ContentArea', () => {
       unmountTracked()
       unmount()
 
-      expect([...live]).toEqual([])
+      // The browser also removes listeners when their signal aborts.
+      expect(
+        [...live].filter(([, signal]) => !signal?.aborted).map(([listener]) => listener)
+      ).toEqual([])
       expect([...liveFrames]).toEqual([])
     } finally {
       EventTarget.prototype.addEventListener = addEventListener
@@ -848,7 +923,7 @@ describe('ContentArea', () => {
   // BBF-112: BlockNote's own link click opened the raw href next to the
   // address the `onLinkClick` listener opens, so a titled link opened twice.
   it('leaves a link click to onLinkClick when it is given', () => {
-    const open = vi.spyOn(window, 'open').mockReturnValue(null)
+    const open = vi.spyOn(commands, 'shellOpenLink').mockResolvedValue(null)
     render(<ContentArea noteId="note-1" onLinkClick={vi.fn()} />)
 
     expect(contentAreaMocks.blockNoteOptions.links.onClick(new MouseEvent('click'))).toBe(true)
@@ -896,6 +971,128 @@ describe('ContentArea', () => {
     expect(contentAreaMocks.blockNoteOptions.collaboration.fragment).toBe(fragment)
   })
 
+  it.each(['locked', 'large-file', 'purged', 'database-read-only'])(
+    'takes no edits of a note the host opened read-only (%s)',
+    (readOnly) => {
+      const doc = new Y.Doc()
+      contentAreaMocks.yjsState = {
+        fragment: doc.getXmlFragment('blocks'),
+        doc,
+        provider: { doc, isSynced: true },
+        isReady: true,
+        readOnly,
+        isRemoteUpdateRef: { current: false }
+      }
+
+      const onReadOnlyChange = vi.fn()
+      render(<ContentArea noteId="note-1" onReadOnlyChange={onReadOnlyChange} />)
+
+      expect(screen.getByTestId('blocknote-view')).toHaveAttribute('data-editable', 'false')
+      // The page shows the lock notice by it.
+      expect(onReadOnlyChange).toHaveBeenLastCalledWith(readOnly)
+    }
+  )
+
+  // The page shows a lock's notice; this device-wide reason has none there, so the editor says
+  // why it takes no typing (#4190).
+  it('says this device cannot save when the host opened the note over a read-only database', () => {
+    const doc = new Y.Doc()
+    contentAreaMocks.yjsState = {
+      fragment: doc.getXmlFragment('blocks'),
+      doc,
+      provider: { doc, isSynced: true },
+      isReady: true,
+      readOnly: 'database-read-only',
+      isRemoteUpdateRef: { current: false }
+    }
+
+    render(<ContentArea noteId="note-1" />)
+
+    expect(screen.getByTestId('note-database-read-only')).toHaveTextContent(
+      "Read-only. This device can't save changes."
+    )
+    expect(screen.getByTestId('blocknote-view')).toHaveAttribute('data-editable', 'false')
+  })
+
+  // Typing into the empty body would start a second body beside the server's (#2536).
+  it('says why a note waiting for its server body takes no typing', () => {
+    const doc = new Y.Doc()
+    contentAreaMocks.yjsState = {
+      fragment: doc.getXmlFragment('blocks'),
+      doc,
+      provider: { doc, isSynced: true },
+      isReady: true,
+      readOnly: 'body-not-pulled',
+      isRemoteUpdateRef: { current: false }
+    }
+
+    render(<ContentArea noteId="note-1" />)
+
+    expect(screen.getByTestId('note-body-not-pulled')).toHaveTextContent(
+      "Waiting for sync — read-only until this note's synced contents arrive"
+    )
+    expect(screen.getByTestId('blocknote-view')).toHaveAttribute('data-editable', 'false')
+  })
+
+  // No pull runs as this user until they sign in again (#5342).
+  describe('waiting for its server body while signed out', () => {
+    function waitForBody(): void {
+      const doc = new Y.Doc()
+      contentAreaMocks.yjsState = {
+        fragment: doc.getXmlFragment('blocks'),
+        doc,
+        provider: { doc, isSynced: true },
+        isReady: true,
+        readOnly: 'body-not-pulled',
+        isRemoteUpdateRef: { current: false }
+      }
+    }
+
+    afterEach(() => {
+      vi.mocked(useAuthOptional).mockReturnValue(null)
+    })
+
+    it('says to sign in once the session ended', () => {
+      waitForBody()
+      vi.mocked(useAuthOptional).mockReturnValue({ state: { status: 'unauthenticated' } } as never)
+
+      render(<ContentArea noteId="note-1" />)
+
+      expect(screen.getByTestId('note-body-not-pulled')).toHaveTextContent(
+        'Signed out — read-only until you sign in and this note syncs'
+      )
+      expect(screen.getByTestId('blocknote-view')).toHaveAttribute('data-editable', 'false')
+    })
+
+    it('goes back to waiting for sync once the window is signed in again', () => {
+      waitForBody()
+      vi.mocked(useAuthOptional).mockReturnValue({ state: { status: 'authenticated' } } as never)
+
+      render(<ContentArea noteId="note-1" />)
+
+      expect(screen.getByTestId('note-body-not-pulled')).toHaveTextContent(
+        "Waiting for sync — read-only until this note's synced contents arrive"
+      )
+      expect(screen.getByTestId('blocknote-view')).toHaveAttribute('data-editable', 'false')
+    })
+  })
+
+  it('shows no read-only notice for a lock, which the page shows', () => {
+    const doc = new Y.Doc()
+    contentAreaMocks.yjsState = {
+      fragment: doc.getXmlFragment('blocks'),
+      doc,
+      provider: { doc, isSynced: true },
+      isReady: true,
+      readOnly: 'locked',
+      isRemoteUpdateRef: { current: false }
+    }
+
+    render(<ContentArea noteId="note-1" />)
+
+    expect(screen.queryByTestId('note-database-read-only')).toBeNull()
+  })
+
   it('waits for the local Y.Doc binding with no sync session instead of opening a markdown editor', () => {
     // `useCreateBlockNote` builds its collaboration extension exactly once, so a
     // fragment that arrives after the editor exists can never attach. Rendering
@@ -913,6 +1110,33 @@ describe('ContentArea', () => {
 
     expect(container.querySelector('.animate-pulse')).toBeTruthy()
     expect(screen.queryByTestId('blocknote-view')).not.toBeInTheDocument()
+  })
+
+  // BlockNote sets a built-in media block's `src` once. A video fetched on demand
+  // at first open errors before its bytes land; a changed `src` is what makes the
+  // element run its load algorithm again and drop that error (#3537).
+  it('re-points vault media at the revisioned URL when an attachment for the note lands', () => {
+    render(<ContentArea noteId="note-media-arrival" />)
+    const view = screen.getByTestId('blocknote-view')
+    const base = 'memry-file://localhost/vault/attachments/note-media-arrival'
+    const media = (['img', 'video', 'audio'] as const).map((tag) => {
+      const element = document.createElement(tag)
+      element.src = `${base}/clip-${tag}`
+      view.append(element)
+      return element
+    })
+    const remote = document.createElement('video')
+    remote.src = 'https://example.com/clip.mp4'
+    view.append(remote)
+
+    act(() => materialized({ noteId: 'note-media-arrival' }))
+
+    expect(media.map((element) => element.src)).toEqual([
+      `${base}/clip-img?v=1`,
+      `${base}/clip-video?v=1`,
+      `${base}/clip-audio?v=1`
+    ])
+    expect(remote.src).toBe('https://example.com/clip.mp4')
   })
 
   // An empty journal day mounts with no note id; the first save creates the
@@ -938,7 +1162,7 @@ describe('ContentArea', () => {
   })
 
   it('renders editor chrome, suggestions, wiki preview, and context-menu conversion', async () => {
-    contentAreaMocks.aiContext = { port: 4315, error: 'AI offline', retry: null }
+    contentAreaMocks.aiContext = { ready: false, error: 'AI offline', retry: null }
     contentAreaMocks.wikiHover = {
       isVisible: true,
       preview: { id: 'note-b', title: 'Beta' },
@@ -995,10 +1219,7 @@ describe('ContentArea', () => {
     )
   })
 
-  // The doc owns the marks while the editor is bound to it. The review state
-  // can still hold the previous note's marks when the next note's editor binds,
-  // and copying them into the doc put one note's comments into another.
-  it("shows the doc's review marks, and only the user's own change reaches the doc", async () => {
+  it('persists review marks into Yjs metadata while collaboration is active', async () => {
     const doc = new Y.Doc()
     const fragment = doc.getXmlFragment('blocks')
     contentAreaMocks.useSyncState = { status: 'idle' }
@@ -1009,37 +1230,495 @@ describe('ContentArea', () => {
       isReady: true,
       isRemoteUpdateRef: { current: false }
     }
-    const onReplaceMarksFromYjs = vi.fn()
-    const onDocBindingChange = vi.fn()
-    const comment = (id: string) => ({
-      id,
-      kind: 'comment' as const,
-      visibleText: 'words',
-      start: 0,
-      end: 5
-    })
 
+    const text = new Y.XmlText()
+    fragment.push([text])
+    text.insert(0, 'Keep added')
+    const bind = vi.fn<(binding: ReviewDocBinding | null) => void>()
+    const replace = vi.fn()
+    const added = {
+      id: 'add-1',
+      kind: 'addition',
+      visibleText: 'added',
+      start: 5,
+      end: 10
+    } as const
+    render(
+      <ContentArea
+        noteId="note-1"
+        review={{
+          plainMarkdown: 'Keep added',
+          marks: [added],
+          hoveredMarkId: null,
+          onReplaceMarksFromYjs: replace,
+          onMarksDocBound: bind
+        }}
+      />
+    )
+    await waitFor(() => expect(bind).toHaveBeenCalled())
+    expect(doc.getArray('criticMarkupMarks').toArray()).toEqual([])
+    expect(replace).toHaveBeenCalledWith([])
+    const binding = bind.mock.calls.at(-1)?.[0]
+    act(() => binding!.writeMarks({ upsert: [added], remove: [] }))
+    expect(doc.getArray('criticMarkupMarks').toArray()).toEqual([
+      expect.objectContaining({
+        ...added,
+        anchorStart: expect.objectContaining({ assoc: 0 }),
+        anchorEnd: expect.objectContaining({ assoc: -1 })
+      })
+    ])
+    const peer = new Y.Doc()
+    Y.applyUpdate(peer, Y.encodeStateAsUpdate(doc))
+    const item = Y.createRelativePositionFromTypeIndex(peer.getArray('criticMarkupMarks'), 0).item!
+    const key = `${item.client}:${item.clock}`
+    const { anchorStart, anchorEnd } = doc
+      .getArray<Record<string, unknown>>('criticMarkupMarks')
+      .get(0)
+    peer.getMap('criticMarkupUndoAnchors').set(key, { anchorStart, anchorEnd })
+    act(() => Y.applyUpdate(doc, Y.encodeStateAsUpdate(peer, Y.encodeStateVector(doc))))
+    expect(replace).toHaveBeenLastCalledWith([{ ...added, anchorStart, anchorEnd }])
+  })
+
+  // #3967: the observer set a "skip the next write" flag on every array event,
+  // the echo of this editor's own write included. The echo changed no marks, so
+  // nothing cleared the flag, and the next local change (deleting a comment)
+  // never reached the doc. The deleted comment stayed in the CRDT and came back
+  // on the next apply from the doc, here and on every other device.
+  it('writes a deleted comment out of the Y.Doc, so the doc cannot bring it back', async () => {
+    const doc = new Y.Doc()
+    contentAreaMocks.useSyncState = { status: 'idle' }
+    contentAreaMocks.yjsState = {
+      fragment: doc.getXmlFragment('blocks'),
+      doc,
+      provider: { doc, isSynced: true },
+      isReady: true,
+      isRemoteUpdateRef: { current: false }
+    }
+    const comment: CriticMarkupMark = {
+      id: 'c-1',
+      kind: 'comment',
+      visibleText: 'x',
+      start: 5,
+      end: 6,
+      body: 'b'
+    }
+    const remoteComment: CriticMarkupMark = { ...comment, id: 'c-2', start: 7, end: 8 }
+    const marksArray = doc.getArray<CriticMarkupMark>('criticMarkupMarks')
+    // The review owner re-renders only when the doc's marks differ from its
+    // own (`useCriticMarkupReview.replaceMarksFromYjs`), so the echo of this
+    // editor's write renders nothing.
+    const replaceMarksFromYjs = vi.fn()
+    let binding: ReviewDocBinding | null = null
     render(
       <ContentArea
         noteId="note-1"
         review={{
           plainMarkdown: '',
-          marks: [comment('previous-note')],
+          marks: [],
           hoveredMarkId: null,
-          onReplaceMarksFromYjs,
-          onDocBindingChange
+          onReplaceMarksFromYjs: replaceMarksFromYjs,
+          onMarksDocBound: (bound) => {
+            binding = bound
+          }
         }}
       />
     )
+    await waitFor(() => expect(binding).not.toBeNull())
+    // The body a comment is placed on is the editor's, read now, not the debounced copy.
+    expect(binding!.readBody).toBe(contentAreaMocks.readMarkdown)
+    const { writeMarks } = binding!
 
-    await waitFor(() => expect(onReplaceMarksFromYjs).toHaveBeenCalledWith([]))
-    expect(doc.getArray('criticMarkupMarks').toArray()).toEqual([])
+    act(() => writeMarks({ upsert: [comment], remove: [] }))
+    expect(marksArray.toArray().map((mark) => mark.id)).toEqual(['c-1'])
+    act(() => writeMarks({ upsert: [], remove: ['c-1'] }))
+    expect(marksArray.toArray()).toEqual([])
+    expect(replaceMarksFromYjs).toHaveBeenCalledTimes(1)
 
-    const binding = onDocBindingChange.mock.calls.at(-1)?.[0]
-    binding.updateMarks({ upsert: [comment('added-here')], remove: [] })
-    expect(doc.getArray('criticMarkupMarks').toArray()).toEqual([comment('added-here')])
-    expect(onReplaceMarksFromYjs).toHaveBeenLastCalledWith([comment('added-here')])
+    // Another device adds a comment: the doc hands the review its marks, and
+    // the deleted one is not among them.
+    act(() => doc.transact(() => marksArray.push([remoteComment]), 'remote'))
+    expect(replaceMarksFromYjs).toHaveBeenLastCalledWith([remoteComment])
   })
+
+  // The review's marks reach the doc only through its writer, one action at a
+  // time. A render whose marks lag the doc (another device's comment arrived
+  // after the render committed) must not write that copy back: a rewrite of
+  // the array deleted the other device's comment, and the delete synced.
+  it("keeps another device's new comment when this window renders marks that lack it", async () => {
+    const doc = new Y.Doc()
+    contentAreaMocks.useSyncState = { status: 'idle' }
+    contentAreaMocks.yjsState = {
+      fragment: doc.getXmlFragment('blocks'),
+      doc,
+      provider: { doc, isSynced: true },
+      isReady: true,
+      readOnly: null,
+      isRemoteUpdateRef: { current: false }
+    }
+    const ours: CriticMarkupMark = {
+      id: 'c-here',
+      kind: 'comment',
+      visibleText: 'x',
+      start: 5,
+      end: 6,
+      body: 'b'
+    }
+    const theirs: CriticMarkupMark = { ...ours, id: 'c-there', start: 7, end: 8 }
+    const marksArray = doc.getArray<CriticMarkupMark>('criticMarkupMarks')
+    writeCriticMarkupMarksToYDoc(doc, [ours])
+    // The owner has not taken the doc's marks yet when this window renders.
+    const renderMarks = (marks: CriticMarkupMark[]) => (
+      <ContentArea
+        noteId="note-1"
+        review={{
+          plainMarkdown: '',
+          marks,
+          hoveredMarkId: null,
+          onReplaceMarksFromYjs: vi.fn()
+        }}
+      />
+    )
+    const { rerender } = render(renderMarks([ours]))
+    await waitFor(() => expect(marksArray.toArray().map((mark) => mark.id)).toEqual(['c-here']))
+
+    act(() => doc.transact(() => marksArray.push([theirs]), 'remote'))
+    // Typing here moves this window's mark: a new marks array without theirs.
+    rerender(renderMarks([{ ...ours, start: 6, end: 7 }]))
+    await act(async () => {})
+
+    expect(marksArray.toArray().map((mark) => mark.id)).toEqual(['c-here', 'c-there'])
+  })
+
+  // #4425: the window owns an open note's marks, and the host no longer rewrites
+  // them from each save. The window writes the doc's marks only when the user
+  // adds, edits, resolves, deletes or undoes one: a rewrite of the whole array
+  // on typing made it a concurrent writer of every mark, so a comment another
+  // device resolved came back, and two typing devices doubled every comment.
+  function bindReviewWindow(doc: Y.Doc, markdown: string) {
+    contentAreaMocks.useSyncState = { status: 'idle' }
+    // The editor's text now, which a comment is placed on (`readMarkdown`).
+    const parsed = parseCriticMarkup(markdown)
+    writeCriticMarkupMarksToYDoc(doc, parsed.marks)
+    let editorText = parsed.plainText
+    contentAreaMocks.readMarkdown.mockImplementation(async () => editorText)
+    contentAreaMocks.yjsState = {
+      fragment: doc.getXmlFragment('blocks'),
+      doc,
+      provider: { doc, isSynced: true },
+      isReady: true,
+      isRemoteUpdateRef: { current: false }
+    }
+    const shown: {
+      review?: ReturnType<typeof useCriticMarkupReview>
+      showText?: (markdown: string) => void
+    } = {}
+    const onMarkdownChange = vi.fn()
+    // The note's file text the window saves as the editor's markdown changes.
+    const windowSaves = vi.fn()
+    function Window() {
+      const [text, setText] = useState(markdown)
+      const review = useCriticMarkupReview({ markdown: text, onMarkdownChange })
+      useLayoutEffect(() => {
+        shown.review = review
+        shown.showText = setText
+      }, [review])
+      return (
+        <ContentArea
+          noteId="note-1"
+          onMarkdownChange={windowSaves}
+          review={{
+            plainMarkdown: review.plainMarkdown,
+            marks: review.marks,
+            hoveredMarkId: null,
+            onPlainMarkdownChange: review.handlePlainMarkdownChange,
+            onLivePlainMarkdownChange: review.followLivePlainMarkdown,
+            onReplaceMarksFromYjs: review.replaceMarksFromYjs,
+            onMarksDocBound: review.setMarksDocBound
+          }}
+        />
+      )
+    }
+    render(<Window />)
+    // What the editor's sync hears on each change of the live editor's text.
+    const liveText = (text: string, local: boolean) => {
+      editorText = text
+      act(() => vi.mocked(useEditorSync).mock.lastCall![0].onLiveMarkdownChange!(text, local))
+    }
+    const windowMarks = () => shown.review!.marks.map(({ id, start, end }) => [id, start, end])
+    const editorSaves = (text: string) =>
+      act(() => vi.mocked(useEditorSync).mock.lastCall![0].onMarkdownChange!(text))
+    return { shown, liveText, windowMarks, editorSaves, windowSaves }
+  }
+
+  const docMarks = (doc: Y.Doc) =>
+    doc
+      .getArray<CriticMarkupMark>('criticMarkupMarks')
+      .toArray()
+      .map(({ id, start, end }) => [id, start, end])
+
+  it('moves the window marks with the text typed before them, and leaves the doc marks', async () => {
+    const doc = new Y.Doc()
+    const plain = 'beta and beta.'
+    const comment: CriticMarkupMark = {
+      id: 'c-1',
+      kind: 'comment',
+      visibleText: 'beta',
+      start: 9,
+      end: 13,
+      body: 'the second beta'
+    }
+    const { liveText, windowMarks } = bindReviewWindow(doc, serializeCriticMarkup(plain, [comment]))
+    await waitFor(() => expect(docMarks(doc)).toEqual([['c-1', 9, 13]]))
+    const writes: unknown[] = []
+    doc.on('update', (update: Uint8Array) => writes.push(update))
+
+    liveText(`Intro. ${plain}`, true)
+    expect(windowMarks()).toEqual([['c-1', 16, 20]])
+
+    // A remote change brings its own marks through the doc: these do not move.
+    liveText(`Hi. Intro. ${plain}`, false)
+    liveText(`Hi. Intro. ${plain}!`, true)
+    expect(windowMarks()).toEqual([['c-1', 16, 20]])
+    expect(docMarks(doc)).toEqual([['c-1', 9, 13]])
+    expect(writes).toEqual([])
+  })
+
+  it('saves the comment where the window moved it after typing', async () => {
+    const doc = new Y.Doc()
+    const plain = 'beta and beta.'
+    const comment: CriticMarkupMark = {
+      id: 'c-1',
+      kind: 'comment',
+      visibleText: 'beta',
+      start: 9,
+      end: 13,
+      body: 'the second beta'
+    }
+    const { liveText, editorSaves, windowSaves } = bindReviewWindow(
+      doc,
+      serializeCriticMarkup(plain, [comment])
+    )
+    await waitFor(() => expect(docMarks(doc)).toEqual([['c-1', 9, 13]]))
+
+    liveText(`Intro. ${plain}`, true)
+    editorSaves(`Intro. ${plain}`)
+
+    expect(windowSaves).toHaveBeenLastCalledWith(
+      serializeCriticMarkup(`Intro. ${plain}`, [{ ...comment, start: 16, end: 20 }])
+    )
+  })
+
+  it("keeps the window's offsets of a comment when another device edits its body", async () => {
+    const doc = new Y.Doc()
+    const plain = 'beta and beta.'
+    const comment: CriticMarkupMark = {
+      id: 'c-1',
+      kind: 'comment',
+      visibleText: 'beta',
+      start: 9,
+      end: 13,
+      body: 'the second beta'
+    }
+    const { shown, liveText, windowMarks } = bindReviewWindow(
+      doc,
+      serializeCriticMarkup(plain, [comment])
+    )
+    await waitFor(() => expect(docMarks(doc)).toEqual([['c-1', 9, 13]]))
+    liveText(`Intro. ${plain}`, true)
+    expect(windowMarks()).toEqual([['c-1', 16, 20]])
+
+    // The other device's write carries the doc's offsets, which the window never moved.
+    act(() =>
+      doc.transact(
+        () => writeCriticMarkupMarksToYDoc(doc, [{ ...comment, body: 'edited there' }]),
+        'remote'
+      )
+    )
+
+    await waitFor(() => expect(shown.review!.marks[0]?.body).toBe('edited there'))
+    expect(windowMarks()).toEqual([['c-1', 16, 20]])
+  })
+
+  it("takes the device's offsets when the window's no longer cover the quote", async () => {
+    const doc = new Y.Doc()
+    const plain = 'beta and beta.'
+    const comment: CriticMarkupMark = {
+      id: 'c-1',
+      kind: 'comment',
+      visibleText: 'beta',
+      start: 9,
+      end: 13,
+      body: 'the second beta'
+    }
+    const { shown, liveText, windowMarks } = bindReviewWindow(
+      doc,
+      serializeCriticMarkup(plain, [comment])
+    )
+    await waitFor(() => expect(docMarks(doc)).toEqual([['c-1', 9, 13]]))
+
+    // The other device typed before the comment, then edited it: its write carries its offsets.
+    liveText(`Intro. ${plain}`, false)
+    act(() =>
+      doc.transact(
+        () =>
+          writeCriticMarkupMarksToYDoc(doc, [
+            { ...comment, start: 16, end: 20, body: 'edited there' }
+          ]),
+        'remote'
+      )
+    )
+
+    await waitFor(() => expect(shown.review!.marks[0]?.body).toBe('edited there'))
+    expect(windowMarks()).toEqual([['c-1', 16, 20]])
+  })
+
+  it('leaves a comment another device resolved out after typing here, with one copy of each other', async () => {
+    const here = new Y.Doc()
+    const plain = 'alpha and gamma.'
+    const marks: CriticMarkupMark[] = [
+      { id: 'c-1', kind: 'comment', visibleText: 'alpha', start: 0, end: 5, body: 'one' },
+      { id: 'c-2', kind: 'comment', visibleText: 'gamma', start: 10, end: 15, body: 'two' }
+    ]
+    const { shown, liveText } = bindReviewWindow(here, serializeCriticMarkup(plain, marks))
+    await waitFor(() => expect(docMarks(here).map(([id]) => id)).toEqual(['c-1', 'c-2']))
+    const there = new Y.Doc()
+    Y.applyUpdate(there, Y.encodeStateAsUpdate(here))
+
+    // Offline: this window types before both comments, the other device resolves c-1.
+    liveText(`Intro. ${plain}`, true)
+    there.transact(() =>
+      writeCriticMarkupMarksToYDoc(
+        there,
+        readCriticMarkupMarksFromYDoc(there).filter((mark) => mark.id !== 'c-1')
+      )
+    )
+    const toThere = Y.encodeStateAsUpdate(here, Y.encodeStateVector(there))
+    const toHere = Y.encodeStateAsUpdate(there, Y.encodeStateVector(here))
+    act(() => {
+      Y.applyUpdate(here, toHere, 'remote')
+      Y.applyUpdate(there, toThere, 'remote')
+    })
+
+    expect(docMarks(here).map(([id]) => id)).toEqual(['c-2'])
+    expect(docMarks(there).map(([id]) => id)).toEqual(['c-2'])
+    await waitFor(() => expect(shown.review!.marks.map((mark) => mark.id)).toEqual(['c-2']))
+  })
+
+  it("keeps another device's comment edit when this window edits a comment after typing", async () => {
+    for (const [hereId, thereId] of [
+      [1, 2],
+      [2, 1]
+    ]) {
+      const here = new Y.Doc()
+      here.clientID = hereId
+      const plain = 'alpha and gamma.'
+      const marks: CriticMarkupMark[] = [
+        { id: 'c-1', kind: 'comment', visibleText: 'alpha', start: 0, end: 5, body: 'one' },
+        { id: 'c-2', kind: 'comment', visibleText: 'gamma', start: 10, end: 15, body: 'two' }
+      ]
+      const { shown, liveText } = bindReviewWindow(here, serializeCriticMarkup(plain, marks))
+      await waitFor(() => expect(docMarks(here).map(([id]) => id)).toEqual(['c-1', 'c-2']))
+      const there = new Y.Doc()
+      there.clientID = thereId
+      Y.applyUpdate(there, Y.encodeStateAsUpdate(here))
+
+      // Offline: this window types before both comments (its offsets move) and
+      // edits c-2; the other device edits c-1.
+      liveText(`Intro. ${plain}`, true)
+      act(() => shown.review!.updateComment('c-2', { body: 'two, edited here' }))
+      there.transact(() =>
+        writeCriticMarkupMarksToYDoc(
+          there,
+          readCriticMarkupMarksFromYDoc(there).map((mark) =>
+            mark.id === 'c-1' ? { ...mark, body: 'one, edited there' } : mark
+          )
+        )
+      )
+      act(() => Y.applyUpdate(here, Y.encodeStateAsUpdate(there, Y.encodeStateVector(here))))
+
+      expect(readCriticMarkupMarksFromYDoc(here).map((mark) => mark.body)).toEqual([
+        'one, edited there',
+        'two, edited here'
+      ])
+      cleanup()
+    }
+  })
+
+  // A comment's write to the doc waited for the render after it: another
+  // device's marks arriving first replaced the window's marks with the doc's,
+  // which lacked the new comment, so it was never written and was gone.
+  it('writes a new comment that another device changed the marks before it rendered', async () => {
+    const doc = new Y.Doc()
+    const plain = 'alpha and gamma.'
+    const theirs: CriticMarkupMark = {
+      id: 'c-there',
+      kind: 'comment',
+      visibleText: 'alpha',
+      start: 0,
+      end: 5,
+      body: 'from there'
+    }
+    const { shown, windowMarks } = bindReviewWindow(doc, plain)
+    act(() => shown.review!.openCommentComposer({ text: 'gamma', isEmpty: false }))
+
+    act(() => {
+      shown.review!.submitComment({
+        body: 'from here',
+        mentions: [],
+        attachments: [],
+        formatRanges: []
+      })
+      doc.transact(() => doc.getArray('criticMarkupMarks').push([theirs]), 'remote')
+    })
+
+    const here = (marks: Array<Array<string | number>>) =>
+      marks.filter(([id]) => id !== 'c-there').map(([, start, end]) => [start, end])
+    await waitFor(() => expect(here(docMarks(doc))).toEqual([[10, 15]]))
+    expect(docMarks(doc).map(([id]) => id)).toContain('c-there')
+    expect(here(windowMarks())).toEqual([[10, 15]])
+  })
+
+  // A save from another editor of the note (a canvas card, a project overview:
+  // no review, so its text carries no marks) comes back as a content event.
+  it("takes the text of another editor's save and leaves the marks to the doc", async () => {
+    const doc = new Y.Doc()
+    const plain = 'beta and beta.'
+    const comment: CriticMarkupMark = {
+      id: 'c-1',
+      kind: 'comment',
+      visibleText: 'beta',
+      start: 9,
+      end: 13,
+      body: 'b'
+    }
+    const { shown, windowMarks } = bindReviewWindow(doc, serializeCriticMarkup(plain, [comment]))
+    await waitFor(() => expect(docMarks(doc)).toEqual([['c-1', 9, 13]]))
+
+    act(() => shown.showText!(`${plain} More.`))
+
+    expect(shown.review!.plainMarkdown).toBe(`${plain} More.`)
+    expect(windowMarks()).toEqual([['c-1', 9, 13]])
+    expect(docMarks(doc)).toEqual([['c-1', 9, 13]])
+  })
+
+  it.each([
+    { owner: true, remote: false },
+    { owner: false, remote: true }
+  ])(
+    'syncs without a task diff for local typing or non-owners (owner: $owner, remote: $remote)',
+    async ({ owner, remote }) => {
+      render(<ContentArea noteId="note-1" runSideEffects={owner} />)
+      contentAreaMocks.yjsState.isRemoteUpdateRef.current = remote
+      contentAreaMocks.editorChanges = [{ type: 'update', block: { id: 'para' } }]
+
+      await act(async () => {
+        fireEvent.click(screen.getByText('change'))
+      })
+
+      expect(contentAreaMocks.handleChange).toHaveBeenCalled()
+      expect(contentAreaMocks.getChanges).not.toHaveBeenCalled()
+    }
+  )
 
   // The note is open on two devices. The checkbox typed on one reaches the
   // other as a Yjs update; converting it there too made two rows for one line,
@@ -1548,6 +2227,26 @@ describe('ContentArea', () => {
     )
   })
 
+  it('takes a refused paste out of the note instead of leaving its Loading image block', async () => {
+    render(<ContentArea noteId="note-upload" />)
+    await waitFor(() => expect(contentAreaMocks.blockNoteOptions).toBeTruthy())
+    createBlock('pasted-image', { type: 'image', props: {} })
+
+    contentAreaMocks.notesService.uploadAttachment.mockResolvedValueOnce({
+      success: false,
+      error: 'File too large'
+    })
+    await expect(
+      contentAreaMocks.blockNoteOptions.uploadFile(
+        new File(['i'], 'huge.png', { type: 'image/png' }),
+        'pasted-image'
+      )
+    ).rejects.toThrow('File too large')
+
+    expect(contentAreaMocks.toastError).toHaveBeenCalledWith('File too large')
+    expect(contentAreaMocks.editor.removeBlocks).toHaveBeenCalledWith(['pasted-image'])
+  })
+
   it('returns full file-block props for a file block and a bare url for an image block', async () => {
     render(<ContentArea noteId="note-upload" />)
     await waitFor(() => expect(contentAreaMocks.blockNoteOptions).toBeTruthy())
@@ -1981,6 +2680,38 @@ describe('ContentArea', () => {
           subtext: 'Agenda and actions'
         })
       ])
+    )
+  })
+
+  it('#3981: a template inserted after the note moved takes its new path', async () => {
+    render(<ContentArea noteId="note-1" />)
+    await waitFor(async () => expect(await templateRowTitles('meeting')).toEqual(['Meeting Notes']))
+    const insert = async (): Promise<void> => {
+      const [row] = await slashItems('meeting')
+      await act(async () => {
+        row.onItemClick()
+      })
+    }
+    await insert()
+    await waitFor(() =>
+      expect(contentAreaMocks.insertTemplateBlocks).toHaveBeenLastCalledWith(
+        expect.objectContaining({ notePath: 'Notes/My note.md' })
+      )
+    )
+
+    contentAreaMocks.notesService.get.mockResolvedValue({
+      id: 'note-1',
+      path: 'Archive/Deep/My note.md',
+      title: 'My note'
+    })
+    act(() => {
+      for (const handler of noteEvents) handler({ id: 'note-1' })
+    })
+    await insert()
+    await waitFor(() =>
+      expect(contentAreaMocks.insertTemplateBlocks).toHaveBeenLastCalledWith(
+        expect.objectContaining({ notePath: 'Archive/Deep/My note.md' })
+      )
     )
   })
 
@@ -2997,65 +3728,62 @@ describe('ContentArea', () => {
     expect(clickSpy).toHaveBeenCalledTimes(1)
   })
 
-  describe('waiting for its server body (#5290)', () => {
-    const yjs = (): typeof contentAreaMocks.yjsState & {
-      remoteWait?: CrdtRemoteBodyWait | null
-    } => contentAreaMocks.yjsState
-
-    afterEach(() => {
-      yjs().isReady = true
-      yjs().remoteWait = null
-      vi.mocked(useSyncOptional).mockReturnValue(null)
-      vi.mocked(useAuthOptional).mockReturnValue(null)
+  // "Move to" removes the block here only once the target took it: a refused move keeps it.
+  async function moveParaToNote2(): Promise<void> {
+    render(<ContentArea noteId="note-1" />)
+    await waitFor(() => expect(contentAreaMocks.requestBlockMove).not.toBeNull())
+    act(() => contentAreaMocks.requestBlockMove?.('para'))
+    fireEvent.click(await screen.findByRole('button', { name: 'move to note-2' }))
+    await waitFor(() => expect(contentAreaMocks.notesService.appendBlocks).toHaveBeenCalled())
+    expect(contentAreaMocks.notesService.appendBlocks.mock.calls[0][0]).toMatchObject({
+      sourceNoteId: 'note-1',
+      targetNoteId: 'note-2'
     })
+  }
 
-    function waitOn(remoteWait: CrdtRemoteBodyWait, status: string): void {
-      yjs().isReady = false
-      yjs().remoteWait = remoteWait
-      vi.mocked(useSyncOptional).mockReturnValue({ state: { status } } as never)
-    }
-
-    it('shows the loading state while the merge is under way online', () => {
-      waitOn('merging', 'idle')
-
-      render(<ContentArea noteId="note-1" initialContent="# File" onMarkdownChange={vi.fn()} />)
-
-      expect(screen.queryByTestId('blocknote-view')).not.toBeInTheDocument()
-      expect(screen.queryByText('editor.remoteBodyStuck')).not.toBeInTheDocument()
+  it('keeps the block when the target refuses the move', async () => {
+    contentAreaMocks.notesService.appendBlocks.mockResolvedValue({
+      success: false,
+      error: 'the note changed while it was being edited; try again'
     })
+    await moveParaToNote2()
 
-    it.each([
-      { remoteWait: 'stuck' as const, status: 'idle', notice: /Waiting for sync/ },
-      { remoteWait: 'merging' as const, status: 'offline', notice: /Offline/ },
-      { remoteWait: 'signed-out' as const, status: 'error', notice: /Signed out/ },
-      { remoteWait: 'vault-locked' as const, status: 'error', notice: /encryption key/ }
-    ])(
-      'shows the file read-only, unbound and unsaved, when $remoteWait and $status',
-      ({ remoteWait, status, notice }) => {
-        waitOn(remoteWait, status)
-        vi.mocked(useEditorSync).mockClear()
-
-        render(<ContentArea noteId="note-1" initialContent="# File" onMarkdownChange={vi.fn()} />)
-
-        expect(screen.getByRole('status')).toHaveTextContent(notice)
-        expect(screen.getByTestId('blocknote-view')).toBeInTheDocument()
-        expect(vi.mocked(useEditorSync).mock.lastCall?.[0]).toMatchObject({
-          initialContent: '# File',
-          yjsFragment: undefined,
-          onMarkdownChange: undefined,
-          onContentChange: undefined
-        })
-      }
+    await waitFor(() =>
+      expect(contentAreaMocks.toastError).toHaveBeenCalledWith(
+        'the note changed while it was being edited; try again'
+      )
     )
+    expect(contentAreaMocks.editor.removeBlocks).not.toHaveBeenCalled()
+  })
 
-    it('goes back to the loading state once the window is signed in again (#5342)', () => {
-      waitOn('signed-out', 'idle')
-      vi.mocked(useAuthOptional).mockReturnValue({ state: { status: 'authenticated' } } as never)
-
-      render(<ContentArea noteId="note-1" initialContent="# File" onMarkdownChange={vi.fn()} />)
-
-      expect(screen.queryByTestId('blocknote-view')).not.toBeInTheDocument()
-      expect(screen.queryByRole('status')).not.toBeInTheDocument()
+  it('tells the user in their language when the target never took its file', async () => {
+    contentAreaMocks.notesService.appendBlocks.mockResolvedValue({
+      success: false,
+      error: "the target note's file is too large or holds text the app cannot take in",
+      errorCode: 'target_not_taken'
     })
+    await moveParaToNote2()
+
+    await waitFor(() =>
+      expect(contentAreaMocks.toastError).toHaveBeenCalledWith(
+        "This note is too large or has text the app can't take in, so the blocks stayed where they were."
+      )
+    )
+    expect(contentAreaMocks.editor.removeBlocks).not.toHaveBeenCalled()
+  })
+
+  it('removes the block once the target took it', async () => {
+    contentAreaMocks.notesService.appendBlocks.mockResolvedValue({
+      success: true,
+      targetPath: 'Target.md'
+    })
+    await moveParaToNote2()
+
+    await waitFor(() =>
+      expect(contentAreaMocks.editor.removeBlocks).toHaveBeenCalledWith([
+        contentAreaMocks.blocks.get('para')
+      ])
+    )
+    expect(contentAreaMocks.toastError).not.toHaveBeenCalled()
   })
 })

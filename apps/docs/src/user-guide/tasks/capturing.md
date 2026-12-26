@@ -15,12 +15,12 @@ Every task list has a quick-add input at the top.
 
 The new task is created in the current view's scope:
 
-| Where you quick-add             | Goes to                                                          |
-| ------------------------------- | ---------------------------------------------------------------- |
-| All Tasks                       | No project, status defaults to your `Default Sort Order` setting |
-| Today                           | Today as due date                                                |
-| Inside a project                | That project, with the project's first status                    |
-| Inside a status column (kanban) | That column                                                      |
+| Where you quick-add             | Goes to                                                                          |
+| ------------------------------- | -------------------------------------------------------------------------------- |
+| All Tasks                       | Your **Default Project** setting, else Inbox, with that project's default status |
+| Today                           | Today as due date                                                                |
+| Inside a project                | That project, with the project's first status                                    |
+| Inside a status column (kanban) | That column                                                                      |
 
 In the Tasks page's capture bar, a task is due **Today** unless you change it — see [Setting Properties Before You Press Enter](#setting-properties-before-you-press-enter).
 
@@ -177,7 +177,7 @@ Subtasks inherit nothing automatically — give them their own due dates and pri
 
 ## From a Note
 
-Selecting a checklist item in a note offers a "Convert to task" action in the inline menu. The task is created with the note as a back-reference.
+A checklist line in a note becomes a task on its own while **Turn checklist items into tasks** is on, which is the default. With it off, right-click the checkbox or pick **Turn into > Task** from the block menu (see [Keeping a Checkbox a Checkbox](#keeping-a-checkbox-a-checkbox)). The task is created with the note as a back-reference.
 
 A checklist item that is already ticked becomes a task that is already done — so a note you imported with `- [x] Book flights` in it does not reopen work you finished elsewhere.
 

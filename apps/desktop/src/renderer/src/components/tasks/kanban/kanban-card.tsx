@@ -1,6 +1,8 @@
 import React, { forwardRef } from 'react'
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
+import type { TFunction } from 'i18next'
+import { useT } from '@memry/i18n/renderer'
 import { CornerDownRight, Link2 } from '@/lib/icons'
 
 import { cn } from '@/lib/utils'
@@ -61,6 +63,7 @@ export const KanbanCardContent = forwardRef<HTMLDivElement, KanbanCardContentPro
     },
     ref
   ) => {
+    const { t } = useT('inbox')
     const { dragState } = useDragContext()
     const isJustDropped = dragState.lastDroppedId === task.id
 
@@ -214,7 +217,7 @@ export const KanbanCardContent = forwardRef<HTMLDivElement, KanbanCardContentPro
             {/* Completion time for done cards */}
             {isDone && task.completedAt && (
               <span className="text-text-tertiary text-[11px]">
-                {formatCompletionTime(task.completedAt)}
+                {formatCompletionTime(task.completedAt, t)}
               </span>
             )}
           </div>
@@ -240,16 +243,16 @@ const PriorityPill = ({ priority }: { priority: Priority }): React.JSX.Element |
   )
 }
 
-const formatCompletionTime = (date: Date): string => {
+const formatCompletionTime = (date: Date, t: TFunction<'inbox'>): string => {
   const now = new Date()
   const diffMs = now.getTime() - date.getTime()
   const diffMins = Math.floor(diffMs / 60000)
-  if (diffMins < 1) return 'Just now'
-  if (diffMins < 60) return `${diffMins}m ago`
+  if (diffMins < 1) return t('insights.now')
+  if (diffMins < 60) return t('insights.timeAgoMinutes', { count: diffMins })
   const diffHours = Math.floor(diffMins / 60)
-  if (diffHours < 24) return `${diffHours}h ago`
+  if (diffHours < 24) return t('insights.timeAgoHours', { count: diffHours })
   const diffDays = Math.floor(diffHours / 24)
-  return `${diffDays}d ago`
+  return t('insights.timeAgoDays', { count: diffDays })
 }
 
 export const SortableKanbanCard = (props: KanbanCardProps): React.JSX.Element => {

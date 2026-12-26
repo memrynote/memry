@@ -39,6 +39,14 @@ describe('journalPathForDate', () => {
     expect(journalPathForDate('2026-10-01', { ...flat, journalFolder: '' })).toBe('2026-10-01.md')
   })
 
+  it('recognizes the English weekday and repeated month in a custom vault layout', () => {
+    const layout = { journalFolder: 'Daily', journalDateFormat: 'YYYY\\MMM\\ddd DD-MM-YY' }
+    expect(journalPathForDate('2024-02-29', layout)).toBe('Daily/2024/Feb/Thu 29-02-24.md')
+    expect(journalDateForPath('Daily/2024/Feb/Thu 29-02-24.md', layout)).toBe('2024-02-29')
+    expect(journalDateForPath('Daily/2024/Mar/Thu 29-02-24.md', layout)).toBeNull()
+    expect(journalDateForPath('Daily/2024/Feb/Fri 29-02-24.md', layout)).toBeNull()
+  })
+
   it('round-trips with journalDateForPath', () => {
     const path = journalPathForDate('2026-02-03', nested)
     expect(journalDateForPath(path, nested)).toBe('2026-02-03')

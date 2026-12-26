@@ -18,106 +18,65 @@
 //! **A reindex is the caller's to schedule.** It is idempotent and safe at any
 //! time, but it walks the vault, so it is not hidden inside a keystroke.
 
+#[cfg(feature = "markdown")]
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::{Duration, Instant};
 
 use rusqlite::OptionalExtension as _;
 
 use crate::api::errors::StorageError;
 use crate::api::semantic::SemanticSearch;
 use crate::domain::journal_ops::links::{self, BacklinkRow, OutgoingLink};
-use crate::domain::search::{self, HitKind, MatchKind, SearchFilter, SearchHit, SnippetSegment};
+#[cfg(feature = "markdown")]
+use crate::domain::note_properties::{self, NoteWithProperty, PropertyUse, StoredProperty};
+#[cfg(feature = "markdown")]
+use crate::domain::note_stats::{self, MeasuredFile, NoteStatsRow, StoredStats, Unindexed};
+#[cfg(feature = "markdown")]
+use crate::domain::notes::journal_day;
+use crate::domain::search::{self, LinkChanges, SearchFilter, SearchHit};
+use crate::domain::task_filter::locale_compare;
 use crate::domain::unlinked_mentions::{self, UnlinkedMention};
-use crate::domain::{journal, wiki_target};
+use crate::domain::wiki_target;
 use crate::storage::{Db, open_index};
+use crate::sync::attachments::queue::VaultFiles;
 
-/// One search result.
-///
-/// Flattened from [`SearchHit`] because uniffi has no enum-with-payload that
-/// reads well in Swift here: `journal_date` is `Some` exactly when `kind` is
-/// `journal`, and `emoji` and `folder_path` are `None` for anything but a
-/// note.
-#[derive(Debug, Clone, PartialEq, uniffi::Record)]
-pub struct SearchResult {
-    pub id: String,
-    pub title: String,
-    /// `note`, `journal`, `task` or `inbox`.
-    pub kind: String,
-    /// The journal's calendar date, and `None` for everything else. A journal
-    /// entry has no title of its own (§A.5), so this is what names it.
-    pub journal_date: Option<String>,
-    /// The note's stored icon value verbatim (an emoji, or a desktop icon
-    /// reference the shell may not draw), and `None` for everything else.
-    pub emoji: Option<String>,
-    /// The note's icon background color (`iconColor`, §13.4), and `None` for
-    /// everything else.
-    #[uniffi(default = None)]
-    pub icon_color: Option<String>,
-    /// The note's vault folder (`Work/Accounts`), `None` at the vault root and
-    /// for everything that is not a note.
-    pub folder_path: Option<String>,
-    /// A per-kind diagnostic value, never re-sorted: the order returned is
-    /// already the ranking. The bm25 score for a body hit (negative, more
-    /// negative is better), zero for a fuzzy or alias hit, and the cosine for
-    /// a semantic hit.
-    pub score: f64,
-    /// The body text around the match, highlighted runs marked (#4316). Plain
-    /// runs only when the hit matched its title alone; empty when the body
-    /// (a task's description) is.
-    pub snippet: Vec<SnippetSegment>,
-    /// Whether the index, the fuzzy title fallback, an alias (#4319) or the
-    /// on-device embedding (#4505) found the hit. Only a body hit carries a
-    /// snippet.
-    pub match_kind: MatchKind,
-    /// The alias the query matched, for a note or journal whose title does
-    /// not hold the query. The row shows it as "also: <name>".
-    pub matched_name: Option<String>,
-}
+// Desktop folds notes and reads block references; iOS links none of it.
+#[cfg(feature = "markdown")]
+mod block_refs;
+mod desktop_links;
+#[cfg(feature = "vec")]
+mod embeddings;
+#[cfg(feature = "markdown")]
+mod file_text;
+#[cfg(feature = "markdown")]
+mod fold;
+#[cfg(feature = "markdown")]
+mod folder_view;
+mod graph;
+#[cfg(feature = "vec")]
+mod grouped;
+#[cfg(feature = "vec")]
+mod image_embeddings;
+// Desktop indexes a capture at write time.
+mod inbox;
+// The command line's index open and reindex beside a running app, kept apart for the line ceiling.
+mod keeping;
+#[cfg(feature = "markdown")]
+mod objects;
+mod reindex;
+#[cfg(test)]
+mod reindex_tests;
+mod results;
+#[cfg(feature = "vec")]
+mod similarity;
+#[cfg(feature = "markdown")]
+mod tags;
+mod tasks;
+#[cfg(feature = "vec")]
+mod voice_embeddings;
 
-impl From<SearchHit> for SearchResult {
-    fn from(hit: SearchHit) -> Self {
-        let (kind, journal_date, emoji, icon_color, folder_path) = match hit.kind {
-            HitKind::Note {
-                emoji,
-                icon_color,
-                folder_path,
-            } => ("note", None, emoji, icon_color, folder_path),
-            HitKind::Journal { date } => ("journal", Some(date), None, None, None),
-            HitKind::Task => ("task", None, None, None, None),
-            HitKind::Inbox => ("inbox", None, None, None, None),
-        };
-        Self {
-            id: hit.id,
-            title: hit.title,
-            kind: kind.to_owned(),
-            journal_date,
-            emoji,
-            icon_color,
-            folder_path,
-            score: hit.score,
-            snippet: hit.snippet,
-            match_kind: hit.match_kind,
-            matched_name: hit.matched_name,
-        }
-    }
-}
-
-/// One search's results by type. Each group is ranked on its own, because a
-/// bm25 score is relative to the table it was computed over.
-#[derive(Debug, Clone, PartialEq, uniffi::Record)]
-pub struct SearchGroups {
-    pub notes: Vec<SearchResult>,
-    pub journals: Vec<SearchResult>,
-    pub tasks: Vec<SearchResult>,
-    /// Captures in every state: filed, archived and snoozed ones too (#4320).
-    pub inbox: Vec<SearchResult>,
-    /// The query wanted semantic hits and got FTS alone because the model
-    /// was loading (#4615). Run it once more after
-    /// [`Search::semantic_model_loaded`] returns.
-    #[uniffi(default = false)]
-    pub semantic_pending: bool,
-}
+pub use results::{SearchGroups, SearchResult};
 
 /// What a reindex did.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -170,6 +129,8 @@ pub struct Search {
     pub(crate) directory: PathBuf,
     /// `None` searches FTS alone.
     semantic: Option<Arc<SemanticSearch>>,
+    /// Desktop reads unfed notes through this vault reader. iOS has no vault folder.
+    pub(crate) files: Option<Arc<dyn VaultFiles>>,
 }
 
 impl Search {
@@ -181,14 +142,168 @@ impl Search {
         directory: &str,
         semantic: Option<Arc<SemanticSearch>>,
     ) -> Result<Self, StorageError> {
+        Self::over_reporting(data, pass, directory, semantic, None).map(|(search, _)| search)
+    }
+
+    /// [`Search::over`] with a vault reader and the reason `index.db` was rebuilt, if any.
+    pub(crate) fn over_reporting(
+        data: Db,
+        pass: SharedPass,
+        directory: &str,
+        semantic: Option<Arc<SemanticSearch>>,
+        files: Option<Arc<dyn VaultFiles>>,
+    ) -> Result<(Self, Option<String>), StorageError> {
         let directory = PathBuf::from(directory);
         let opened = open_index(&directory.join("index.db"))?;
-        Ok(Self {
-            data,
-            index: opened.db,
-            pass,
-            directory,
-            semantic,
+        Ok((
+            Self {
+                data,
+                index: opened.db,
+                pass,
+                directory,
+                semantic,
+                files,
+            },
+            opened.rebuild_reason,
+        ))
+    }
+
+    /// The `index.db` handle, for the desktop e2e debug query. Not on the FFI surface.
+    #[doc(hidden)]
+    pub fn index_handle(&self) -> Db {
+        self.index.clone()
+    }
+}
+
+/// The desktop note index (`note_stats`, [`note_stats`]): measured from vault files, which
+/// iOS does not keep, so none of it is on the FFI surface.
+#[cfg(feature = "markdown")]
+impl Search {
+    /// Measures each file on the caller's thread, then stores the rows in one transaction:
+    /// the index writer is not held while a large file is measured. Each row takes the
+    /// journal day of its record ([`journal_day::file_date`]). Returns the notes whose relation
+    /// values gained or lost a note, and those notes ([`note_stats::write`]).
+    pub fn index_note_files(&self, files: Vec<MeasuredFile>) -> Result<LinkChanges, StorageError> {
+        let ids: Vec<String> = files.iter().map(|file| file.note_id.clone()).collect();
+        let dates = self.data.read_blocking(move |data| {
+            ids.iter()
+                .map(|id| journal_day::file_date(data, id))
+                .collect::<Result<Vec<_>, _>>()
+        })?;
+        let rows: Vec<NoteStatsRow> = files
+            .into_iter()
+            .zip(dates)
+            .map(|(file, date)| NoteStatsRow::measured(file, date))
+            .collect();
+        self.index
+            .call_blocking(move |index| note_stats::write(index, &rows, now_ms()))
+    }
+
+    pub fn forget_note_stats(&self, note_id: &str) -> Result<bool, StorageError> {
+        let note_id = note_id.to_owned();
+        self.index
+            .call_blocking(move |index| note_stats::forget(index, &note_id))
+    }
+
+    pub fn note_stats(&self, note_id: &str) -> Result<Option<StoredStats>, StorageError> {
+        let note_id = note_id.to_owned();
+        self.index
+            .read_blocking(move |index| note_stats::read(index, &note_id))
+    }
+
+    /// The task ids of each note among `note_ids` with a row ([`note_stats::task_ids_of`]).
+    pub fn note_task_ids(
+        &self,
+        note_ids: Vec<String>,
+    ) -> Result<HashMap<String, Vec<String>>, StorageError> {
+        self.index
+            .read_blocking(move |index| note_stats::task_ids_of(index, &note_ids))
+    }
+
+    /// The note's `note_properties` rows ([`note_properties::read`]).
+    pub fn note_properties(&self, note_id: &str) -> Result<Vec<StoredProperty>, StorageError> {
+        let note_id = note_id.to_owned();
+        self.index
+            .read_blocking(move |index| note_properties::read(index, &note_id))
+    }
+
+    /// Drops the `note_properties` rows of `note_ids`: notes the index could not read.
+    pub fn forget_note_properties(&self, note_ids: Vec<String>) -> Result<(), StorageError> {
+        if note_ids.is_empty() {
+            return Ok(());
+        }
+        self.index.call_blocking(move |index| {
+            note_ids
+                .iter()
+                .try_for_each(|note_id| note_properties::forget(index, note_id))
+        })
+    }
+
+    /// The notes with a `note_properties` row of any of `names`.
+    pub fn notes_holding_properties(
+        &self,
+        names: Vec<String>,
+    ) -> Result<Vec<String>, StorageError> {
+        self.index
+            .read_blocking(move |index| note_properties::holding(index, &names))
+    }
+
+    /// [`note_properties::usage`].
+    pub fn property_usage(&self) -> Result<Vec<PropertyUse>, StorageError> {
+        self.index.read_blocking(note_properties::usage)
+    }
+
+    /// [`note_properties::values_named`].
+    pub fn property_values(&self, name: &str) -> Result<Vec<(String, String)>, StorageError> {
+        let name = name.to_owned();
+        self.index
+            .read_blocking(move |index| note_properties::values_named(index, &name))
+    }
+
+    /// [`note_properties::named`].
+    pub fn notes_with_property(&self, name: &str) -> Result<Vec<NoteWithProperty>, StorageError> {
+        let index = self.index.clone();
+        self.data.read_blocking(move |data| {
+            index.read_blocking(|index| note_properties::named(data, index, name))
+        })
+    }
+
+    /// [`note_properties::unfit`].
+    pub fn unfit_property_types(
+        &self,
+        types: BTreeMap<String, String>,
+    ) -> Result<BTreeSet<String>, StorageError> {
+        self.index
+            .read_blocking(move |index| note_properties::unfit(index, &types))
+    }
+
+    /// The definitions' types the `note_properties` rows were typed with
+    /// ([`note_properties::typed_with`]).
+    pub fn properties_typed_with(&self) -> Result<Option<BTreeMap<String, String>>, StorageError> {
+        self.index.read_blocking(note_properties::typed_with)
+    }
+
+    pub fn set_properties_typed_with(
+        &self,
+        types: BTreeMap<String, String>,
+    ) -> Result<(), StorageError> {
+        self.index
+            .call_blocking(move |index| note_properties::set_typed_with(index, &types))
+    }
+
+    /// Drops the rows of notes with no markdown file row ([`note_stats::prune`]). Holds the
+    /// index writer while it reads the rows, so no row measured meanwhile is dropped.
+    pub fn prune_note_stats(&self) -> Result<usize, StorageError> {
+        let data = self.data.clone();
+        self.index
+            .call_blocking(move |index| data.read_blocking(|data| note_stats::prune(data, index)))
+    }
+
+    /// The markdown notes to measure, smallest file first ([`note_stats::unindexed`]).
+    pub fn unindexed_notes(&self, all: bool) -> Result<Vec<Unindexed>, StorageError> {
+        let index = self.index.clone();
+        self.data.read_blocking(move |data| {
+            index.read_blocking(|index| note_stats::unindexed(data, index, all))
         })
     }
 }
@@ -213,7 +328,7 @@ impl Search {
         order: BacklinkOrder,
     ) -> Result<Vec<Backlink>, StorageError> {
         let index = self.index.clone();
-        self.data.call_blocking(move |data| {
+        self.data.read_blocking(move |data| {
             let note: Option<(String, Option<String>)> = data
                 .query_row(
                     "SELECT title, folder_path FROM notes WHERE id = ?1 AND deleted_at IS NULL",
@@ -235,7 +350,7 @@ impl Search {
                         what: error.to_string(),
                     })?;
 
-            let sources: Vec<(String, String)> = index.call_blocking(|index| {
+            let sources: Vec<(String, String)> = index.read_blocking(|index| {
                 let mut statement = index
                     .prepare(
                         "SELECT source_id, target_title FROM note_links \
@@ -261,41 +376,32 @@ impl Search {
             // The source's own title and timestamps live in `data.db`, so the
             // two halves are joined here rather than in SQL: the index and the
             // data are separate databases on purpose.
+            // One read of every source, not one per source.
+            let live = links::live_items(data, sources.iter().map(|(id, _)| id.as_str()))?;
             let mut out = Vec::new();
             for (source_id, target_title) in sources {
                 if source_id == note_id {
                     // A note linking to itself is not a backlink.
                     continue;
                 }
-                let row = data
-                    .query_row(
-                        &format!(
-                            "SELECT title, COALESCE(modified_at, created_at, 0) FROM notes \
-                             WHERE id = ?1 AND deleted_at IS NULL AND {}",
-                            journal::not_a_journal_day("id")
-                        ),
-                        rusqlite::params![&source_id],
-                        |row| Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?)),
-                    )
-                    .optional()
-                    .map_err(|error| StorageError::Failed {
-                        what: error.to_string(),
-                    })?;
-                // A tombstoned source is skipped: its link is gone with it.
-                let Some((source_title, stamp)) = row else {
+                // A tombstoned source is skipped: its link is gone with it. So is a journal
+                // day: this list is notes only ([`Self::links_to`] has both).
+                let Some(links::Item::Note { title, stamp }) =
+                    live.get(&source_id).map(|source| &source.item)
+                else {
                     continue;
                 };
                 out.push((
                     Backlink {
                         source_id,
-                        source_title,
+                        source_title: title.clone(),
                         target_title,
                         // Nothing writes property-sourced links yet, so this
                         // is honestly false rather than guessed: see
                         // `research.md`.
                         via_property: false,
                     },
-                    stamp,
+                    *stamp,
                 ));
             }
 
@@ -309,9 +415,7 @@ impl Search {
                         .then_with(|| a.0.source_id.cmp(&b.0.source_id))
                 }),
                 BacklinkOrder::Title => out.sort_by(|a, b| {
-                    a.0.source_title
-                        .to_lowercase()
-                        .cmp(&b.0.source_title.to_lowercase())
+                    locale_compare(&a.0.source_title, &b.0.source_title)
                         .then_with(|| a.0.source_id.cmp(&b.0.source_id))
                 }),
             }
@@ -329,8 +433,8 @@ impl Search {
         order: BacklinkOrder,
     ) -> Result<Vec<BacklinkRow>, StorageError> {
         let index = self.index.clone();
-        self.data.call_blocking(move |data| {
-            index.call_blocking(|index| links::backlinks(data, index, &target_id, order))
+        self.data.read_blocking(move |data| {
+            index.read_blocking(|index| links::backlinks(data, index, &target_id, order))
         })
     }
 
@@ -338,8 +442,8 @@ impl Search {
     /// journal day, or nothing (a broken link).
     pub fn links_from(&self, source_id: String) -> Result<Vec<OutgoingLink>, StorageError> {
         let index = self.index.clone();
-        self.data.call_blocking(move |data| {
-            index.call_blocking(|index| links::outgoing_links(data, index, &source_id))
+        self.data.read_blocking(move |data| {
+            index.read_blocking(|index| links::outgoing_links(data, index, &source_id))
         })
     }
 
@@ -351,8 +455,8 @@ impl Search {
         target_id: String,
     ) -> Result<Vec<UnlinkedMention>, StorageError> {
         let index = self.index.clone();
-        self.data.call_blocking(move |data| {
-            index.call_blocking(|index| {
+        self.data.read_blocking(move |data| {
+            index.read_blocking(|index| {
                 unlinked_mentions::unlinked_mentions(data, index, &target_id)
             })
         })
@@ -388,8 +492,15 @@ impl Search {
             Some(Some(hits)) => (hits, false),
             None => (Vec::new(), false),
         };
-        self.data.call_blocking(move |data| {
-            index.call_blocking(|index| {
+        // Two pooled readers, so two snapshots: one of `data.db` and one of
+        // `index.db`, each the last commit when its reader started the call. A
+        // write landing between them can show a hit whose note was just edited
+        // or deleted; the next search sees both sides. `index.db` is derived and
+        // trails `data.db` by design (a reindex moves it forward), so the ranking
+        // was never a single-snapshot promise. A caller that needs one view
+        // routes through the writer, as the pre-pool code did.
+        self.data.read_blocking(move |data| {
+            index.read_blocking(|index| {
                 let mut groups = search::search(data, index, &query, &filter, limit)?;
                 if let Err(error) =
                     search::semantic::fuse(data, index, &mut groups, &hits, &filter, limit)
@@ -427,16 +538,12 @@ impl Search {
     /// belongs on an explicit moment — a screen appearing, a sync finishing —
     /// and never on a keystroke.
     pub fn reindex(&self) -> Result<ReindexSummary, StorageError> {
-        // A full rebuild of a large vault is minutes of work. It holds
-        // `data.db` one batch at a time, so the sync pass started beside it
-        // and every write wait one batch, not the pass (#5842).
-        loop {
-            let held = Instant::now();
-            if let Some(summary) = self.reindex_step()? {
-                return Ok(summary);
-            }
-            self.let_waiters_in(held.elapsed());
-        }
+        // One pass per vault at a time (#5842): a step through another `Search` waits for it.
+        let _slot = self.pass.lock().unwrap_or_else(PoisonError::into_inner);
+        Ok(summary(
+            self.reindex_in_batches(&|| false, &mut LinkChanges::default())?
+                .unwrap_or_default(),
+        ))
     }
 
     /// One batch of [`Search::reindex`]: `Some` when it ended the pass, `None`
@@ -445,43 +552,38 @@ impl Search {
     /// For a shell that runs core calls on one serial queue: a call per batch
     /// lets the queue's other calls run between batches (#5842). The pass
     /// belongs to the vault, so a step through any of its `Search`es goes on
-    /// with it. A step that fails drops the pass; the next one starts over.
+    /// with it. A step that fails, or finds the pass stale, drops it; the next
+    /// step plans again and resumes after the batches already committed.
     pub fn reindex_step(&self) -> Result<Option<ReindexSummary>, StorageError> {
         let mut slot = self.pass.lock().unwrap_or_else(PoisonError::into_inner);
-        let mut pass = slot.take().unwrap_or_default();
-        let now = now_ms();
-        let step = self.data.call_blocking(|data| {
-            self.index
-                .call_blocking(|index| pass.step(data, index, now, search::REINDEX_BATCH))
-        })?;
+        let mut pass = match slot.take() {
+            Some(pass) => pass,
+            None => self.plan_reindex()?,
+        };
+        let (step, _rest) =
+            self.reindex_batch(&mut pass, &|| false, &mut LinkChanges::default())?;
         Ok(match step {
-            search::ReindexStep::Done(done) => Some(ReindexSummary {
-                full: done.full,
-                notes_indexed: done.notes_indexed as u32,
-                tasks_indexed: done.tasks_indexed as u32,
-                corrupt_skipped: done.corrupt_skipped as u32,
-            }),
+            search::ReindexStep::Done(done) => Some(summary(done)),
             search::ReindexStep::More => {
                 *slot = Some(pass);
                 None
             }
+            search::ReindexStep::Stopped | search::ReindexStep::Stale => None,
         })
     }
 }
 
-impl Search {
-    /// Waits while calls are queued on `data.db`, for about as long as the
-    /// batch held it (10 ms to a second), so they run before the next batch.
-    /// The time bounds only the wait, never what the pass indexes.
-    fn let_waiters_in(&self, held: Duration) {
-        let until = Instant::now() + held.clamp(Duration::from_millis(10), Duration::from_secs(1));
-        while self.data.waiting() > 0 && Instant::now() < until {
-            std::thread::sleep(Duration::from_millis(1));
-        }
+fn summary(done: search::Reindexed) -> ReindexSummary {
+    ReindexSummary {
+        full: done.full,
+        notes_indexed: done.notes_indexed as u32,
+        tasks_indexed: done.tasks_indexed as u32,
+        corrupt_skipped: done.corrupt_skipped as u32,
     }
 }
 
-/// A vault's reindex pass in progress, shared by its `Search`es.
+/// A vault's reindex pass in progress, shared by its `Search`es so two passes never
+/// interleave their batches (#5842).
 pub(crate) type SharedPass = Arc<Mutex<Option<search::ReindexPass>>>;
 
 /// Wall clock, in epoch milliseconds (data-model §A.6).

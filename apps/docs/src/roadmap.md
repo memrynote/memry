@@ -16,13 +16,11 @@ promise.
 
 ## Later
 
-- Mobile apps
-- Browser extension for quick capture
-- Local-first AI search
 - Shared vaults
 - Plugin system
 - Self-hosted sync server option
-- **Canvas** — shipping as an opt-in feature (Settings → Features). Canvas-wide card search and filtering, and real-time co-editing of a single board, are not available yet.
+- Canvas-wide card search and filtering
+- Real-time co-editing of a single canvas
 
 ## Release Notes
 

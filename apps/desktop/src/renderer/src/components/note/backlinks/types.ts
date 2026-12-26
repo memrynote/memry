@@ -1,4 +1,8 @@
-import type { LinkVia, ReferenceSourceFacets } from '@memry/contracts/notes-api'
+import type {
+  Backlink as WireBacklink,
+  LinkVia,
+  ReferenceSourceFacets
+} from '@memry/contracts/notes-api'
 
 export interface Mention {
   id: string
@@ -13,7 +17,9 @@ export interface Backlink extends ReferenceSourceFacets {
   noteTitle: string
   folder?: string // Parent folder name
   date: Date // When link was created or note updated
-  mentions: Mention[] // All mentions of current note
+  mentions: Mention[] // The text around each link, up to the source's snippet bound
+  mentionCount: number // Every link in the source, past the bound too
+  truncated: boolean // Some links have no `mentions` entry
   via?: LinkVia // Set for relation-property, canvas-arrow and portal entries
 }
 
@@ -47,21 +53,30 @@ export interface BacklinksSectionProps {
   onShowMore?: () => void // For lazy loading
 }
 
-// Format date for display
-export function formatBacklinkDate(date: Date): string {
-  const now = new Date()
-  const diffMs = now.getTime() - date.getTime()
-  const diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24))
-
-  if (diffDays === 0) return 'Today'
-  if (diffDays === 1) return 'Yesterday'
-  if (diffDays < 7) return `${diffDays}d ago`
-
-  // Format as "Dec 3" or "Dec 3, 2023" if different year
-  const options: Intl.DateTimeFormatOptions = {
-    month: 'short',
-    day: 'numeric',
-    ...(date.getFullYear() !== now.getFullYear() && { year: 'numeric' })
+/**
+ * The card for a backlink as `notes:get-links` sends it, in `folder`. The count is every link in
+ * the source, which the card shows and the panel sorts and totals by; a source whose snippets
+ * stopped at the size bound sends it with `truncated`. Electron sends neither: its count is the
+ * snippets it sent. note.tsx and journal.tsx both map through this.
+ */
+export function toBacklink(wire: WireBacklink, folder: string, date: Date): Backlink {
+  const contexts = wire.contexts ?? []
+  return {
+    id: backlinkId(wire.sourceId, wire.via),
+    noteId: wire.sourceId,
+    noteTitle: wire.sourceTitle,
+    sourceJournalDate: wire.sourceJournalDate,
+    sourceTags: wire.sourceTags,
+    folder,
+    date,
+    mentions: contexts.map((ctx, i) => ({
+      id: `mention-${wire.sourceId}-${i}`,
+      snippet: ctx.snippet,
+      linkStart: ctx.linkStart,
+      linkEnd: ctx.linkEnd
+    })),
+    mentionCount: wire.mentionCount ?? contexts.length,
+    truncated: wire.truncated ?? false,
+    via: wire.via
   }
-  return date.toLocaleDateString('en-US', options)
 }

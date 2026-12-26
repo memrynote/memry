@@ -1,3 +1,5 @@
+import { assertHumanizedReleaseNotesForPublish } from './release-notes-utils.mjs'
+
 const defaultReleaseTimeZone = 'Europe/Istanbul'
 const releaseListFields = ['tagName', 'name', 'isDraft', 'isPrerelease', 'createdAt']
 
@@ -21,10 +23,18 @@ export function buildDateReleaseVersion({
 }
 
 export function appVersionFromReleaseTag(tag) {
-  const match = /^v([1-9]\d{3})-(\d{2})-(\d{2})(?:\.([1-9]\d*))?$/.exec(tag)
-  const invalidTag = 'Invalid calendar release tag; use vYYYY-MM-DD or vYYYY-MM-DD.N (N ≥ 2).'
-  if (!match || match[0] !== tag) throw new Error(invalidTag)
+  const version = calendarVersion(tag)
+  if (!version) {
+    throw new Error(
+      'Invalid calendar release tag; input is not a release tag (vYYYY-MM-DD or vYYYY-MM-DD.N, N ≥ 2).'
+    )
+  }
+  return version
+}
 
+export function calendarVersion(tag) {
+  const match = /^v([1-9]\d{3})-(\d{2})-(\d{2})(?:\.([1-9]\d*))?$/.exec(tag)
+  if (!match || match[0] !== tag) return null
   const [, year, month, day, suffix] = match
   const isoDate = `${year}-${month}-${day}`
   const date = new Date(`${isoDate}T00:00:00Z`)
@@ -33,9 +43,8 @@ export function appVersionFromReleaseTag(tag) {
     !date.toISOString().startsWith(isoDate) ||
     (suffix && (suffix === '1' || !Number.isSafeInteger(Number(suffix))))
   ) {
-    throw new Error(invalidTag)
+    return null
   }
-
   return `${year}.${Number(`${month}${day}`)}.${suffix ?? '1'}`
 }
 
@@ -68,9 +77,12 @@ export function selectDraftRelease(releases, tag) {
 
 export function parseReleaseArgs(argv) {
   const options = {
+    canary: false,
+    candidateOnly: false,
     dryRun: false,
     help: false,
     humanize: false,
+    promote: undefined,
     restart: false,
     smoke: false,
     tag: undefined,
@@ -85,14 +97,33 @@ export function parseReleaseArgs(argv) {
       continue
     }
 
-    if (arg === '--tag') {
-      options.tag = readRequiredValue(argv, index, arg)
-      index += 1
+    const selector = /^(--tag|--promote)(?:=(.*))?$/s.exec(arg)
+    if (selector) {
+      const [, flag, inline] = selector
+      const key = flag.slice(2)
+      if (options[key] !== undefined) throw new Error(`Duplicate ${flag}`)
+      const value = inline ?? argv[++index]
+      const trimmed = value?.trim()
+      if (
+        !trimmed ||
+        trimmed !== value ||
+        trimmed.startsWith('-') ||
+        trimmed === '.' ||
+        trimmed === '..'
+      ) {
+        throw new Error(`${flag} requires a value`)
+      }
+      options[key] = value
       continue
     }
 
-    if (arg.startsWith('--tag=')) {
-      options.tag = arg.slice('--tag='.length)
+    if (arg === '--candidate-only') {
+      options.candidateOnly = true
+      continue
+    }
+
+    if (arg === '--canary') {
+      options.canary = true
       continue
     }
 
@@ -134,7 +165,186 @@ export function parseReleaseArgs(argv) {
     throw new Error(`Unknown argument: ${arg}`)
   }
 
+  // A dry run of the humanizer leaves the draft untouched, so the humanized-notes check that
+  // follows could never pass.
+  if (options.dryRun && options.humanize) {
+    throw new Error(
+      '--dry-run cannot be combined with --humanize: a dry run does not edit the draft. Run `pnpm release:humanize -- --tag <draft>` first, then `pnpm release --dry-run`.'
+    )
+  }
+
+  // Promotion publishes nothing new: it flips a published canary, so no build or draft flag applies.
+  if (options.promote !== undefined) {
+    appVersionFromReleaseTag(options.promote)
+    const rejected = [
+      ['--candidate-only', options.candidateOnly],
+      ['--canary', options.canary],
+      ['--dry-run', options.dryRun],
+      ['--humanize', options.humanize],
+      ['--no-watch', !options.watch],
+      ['--restart', options.restart],
+      ['--smoke', options.smoke],
+      ['--tag', options.tag !== undefined]
+    ].filter(([, set]) => set)
+
+    if (rejected.length > 0) {
+      throw new Error(
+        `--promote takes no ${rejected.map(([flag]) => flag).join(', ')}: it promotes a published canary and accepts only --yes.`
+      )
+    }
+  }
+
+  if (options.dryRun && !options.watch) {
+    throw new Error('--dry-run needs to watch the build to download artifacts; omit --no-watch')
+  }
+  if (options.smoke && (options.dryRun || !options.watch)) {
+    throw new Error('--smoke requires publishing; omit --dry-run and --no-watch')
+  }
+  if (options.candidateOnly) {
+    if (options.canary || options.dryRun || options.smoke || !options.watch) {
+      throw new Error(
+        '--candidate-only cannot be combined with --canary, --dry-run, --smoke or --no-watch'
+      )
+    }
+    // Persist the safer channel so an unflagged resume cannot publish a candidate as latest.
+    options.canary = true
+  }
+
   return options
+}
+
+const promoteDispatches = ['cask', 'discord']
+
+/**
+ * What `pnpm release -- --promote <tag>` does. A fresh promotion verifies, PATCHes and dispatches
+ * the cask and Discord workflows. When this Mac recorded that the PATCH landed (`progress`), a rerun
+ * runs only the dispatches still owed. Refused: a draft; a release that is not a prerelease, naming
+ * the dispatches an interrupted promotion may still owe; a canary older than the latest release,
+ * which would move the cask and the landing download back to it.
+ */
+export function planPromotion({ progress, release, releases }) {
+  const tag = release.tagName
+
+  if (release.isDraft) {
+    throw new Error(
+      `Release ${tag} is a draft. Publish it as a canary first: pnpm release -- --canary`
+    )
+  }
+
+  const appVersion = appVersionFromReleaseTag(tag)
+
+  if (!release.isPrerelease) {
+    if (progress?.promoted) {
+      return {
+        appVersion,
+        dispatches: promoteDispatches.filter((step) => progress[step] !== true),
+        promote: false
+      }
+    }
+
+    const commands = [
+      buildHomebrewCaskDispatchArgs({ appVersion, tag }),
+      buildDiscordReleaseDispatchArgs({ tag })
+    ].map((args) => `  gh ${args.join(' ')}`)
+    throw new Error(
+      `Release ${tag} is not a prerelease. Only a canary is promoted.\nIf a --promote of it stopped after the release became latest, the cask and Discord dispatches may still be owed:\n${commands.join('\n')}`
+    )
+  }
+
+  const latest = releases.find((candidate) => candidate.isLatest && candidate.tagName !== tag)
+
+  if (latest) {
+    const latestVersion = releaseTagVersionOrThrow(latest.tagName, tag)
+    if (compareAppVersions(latestVersion, appVersion) > 0) {
+      throw new Error(
+        `The latest release ${latest.tagName} (${latestVersion}) is newer than ${tag} (${appVersion}). Promoting ${tag} would move the cask and the download back to it.`
+      )
+    }
+  }
+
+  return { appVersion, dispatches: [...promoteDispatches], promote: true }
+}
+
+function releaseTagVersionOrThrow(latestTag, tag) {
+  try {
+    return appVersionFromReleaseTag(latestTag)
+  } catch (error) {
+    throw new Error(`Cannot tell whether ${tag} is newer than the latest release ${latestTag}.`, {
+      cause: error
+    })
+  }
+}
+
+function compareAppVersions(left, right) {
+  const a = left.split('.').map(Number)
+  const b = right.split('.').map(Number)
+  const index = a.findIndex((part, position) => part !== b[position])
+  return index === -1 ? 0 : a[index] - b[index]
+}
+
+/**
+ * A resumed release keeps the channel it was dispatched with. Otherwise a canary resumed without
+ * `--canary` would publish as the latest release and bump the Homebrew cask.
+ */
+export function assertSameChannel(state, { canary }) {
+  if (!state.completed.includes('dispatch') || state.canary === canary) {
+    return
+  }
+
+  const started = state.canary ? 'as a canary' : 'as a release'
+  const rerun = state.canary ? 'with --canary' : 'without --canary'
+  throw new Error(
+    `${state.draftTag} was dispatched ${started}. Rerun ${rerun}, or add --restart to start over.`
+  )
+}
+
+export function buildPromoteReleaseArgs({ releaseId, repo }) {
+  return [
+    'api',
+    '--method',
+    'PATCH',
+    '--silent',
+    `repos/${repo}/releases/${releaseId}`,
+    '-F',
+    'prerelease=false',
+    '-f',
+    'make_latest=true'
+  ]
+}
+
+export function buildHomebrewCaskDispatchArgs({ appVersion, tag }) {
+  return [
+    'workflow',
+    'run',
+    'publish-homebrew-cask.yml',
+    '--ref',
+    'main',
+    '-f',
+    `tag=${tag}`,
+    '-f',
+    `app_version=${appVersion}`
+  ]
+}
+
+// Flipping a prerelease to a release emits `released`, not `published`, so discord-release.yml
+// never runs on its own for a promoted canary.
+export function buildDiscordReleaseDispatchArgs({ tag }) {
+  return ['workflow', 'run', 'discord-release.yml', '--ref', 'main', '-f', `tag=${tag}`]
+}
+
+/**
+ * The draft check before `release.mjs` dispatches the workflow. Dry runs included: the workflow's
+ * `setup-release` packs the draft's humanized notes and fails without them.
+ */
+export function assertDraftReadyForDispatch({ body = '', draftTag, dryRun, expectedTag }) {
+  try {
+    assertHumanizedReleaseNotesForPublish({ body, draftTag, expectedTag })
+  } catch (error) {
+    if (!dryRun) throw error
+    throw new Error(`${error.message}\nA dry run needs them too: the workflow packs these notes.`, {
+      cause: error
+    })
+  }
 }
 
 export function buildHumanizeReleaseArgs({ dryRun, tag, yes }) {
@@ -153,40 +363,6 @@ export function buildHumanizeReleaseArgs({ dryRun, tag, yes }) {
 
 export function getReleaseListFields() {
   return [...releaseListFields]
-}
-
-/**
- * Point `latest.yml` at the installer as it exists after Authenticode signing.
- *
- * electron-updater refuses a download whose bytes do not match the `sha512` and
- * `size` in this manifest, and signing rewrites the file, so every existing NSIS
- * install would stop updating if the manifest kept the unsigned CI values.
- *
- * The Windows manifest describes exactly one file, and its digest appears twice
- * (once under `files[0]`, once at the top level). Anything else means the shape
- * changed and the caller must look before this rewrites the wrong field.
- */
-export function rewriteWindowsUpdateManifest(yaml, { sha512, size }) {
-  const fileEntries = yaml.match(/^\s*-\s+url:/gm) ?? []
-
-  if (fileEntries.length !== 1) {
-    throw new Error(
-      `latest.yml should describe exactly one Windows file, found ${fileEntries.length}.`
-    )
-  }
-
-  const shaLines = yaml.match(/^\s*sha512: .*$/gm) ?? []
-  const sizeLines = yaml.match(/^\s*size: .*$/gm) ?? []
-
-  if (shaLines.length !== 2 || sizeLines.length !== 1) {
-    throw new Error(
-      `latest.yml should carry two sha512 lines and one size line, found ${shaLines.length} and ${sizeLines.length}.`
-    )
-  }
-
-  return yaml
-    .replace(/^(\s*sha512: ).*$/gm, `$1${sha512}`)
-    .replace(/^(\s*size: ).*$/gm, `$1${size}`)
 }
 
 export function extractWorkflowRunId(output) {
@@ -253,14 +429,6 @@ function nextReleaseIndex(baseTag, existingTags, ignoreTag) {
   }
 
   return highestIndex + 1
-}
-
-function readRequiredValue(argv, index, flag) {
-  const value = argv[index + 1]
-  if (!value) {
-    throw new Error(`${flag} requires a value`)
-  }
-  return value
 }
 
 function escapeRegExp(value) {

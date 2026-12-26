@@ -11,11 +11,14 @@
     "./shared/direction": "./src/shared/direction.ts",
     "./locales": "./src/locales/index.ts",
     "./locales/en-errors": "./src/locales/en-errors.ts",
-    "./locales/en-bundle": "./src/locales/en-bundle.ts"
+    "./locales/en-bundle": "./src/locales/en-bundle.ts",
+    "./locales/load": "./src/locales/load.ts"
   },
   "scripts": {
     "test": "vitest run",
-    "typecheck": "node ../../scripts/typecheck.mjs"
+    "typecheck": "node ../../scripts/typecheck.mjs",
+    "vectors:generate": "tsx scripts/gen-i18n-vectors.ts",
+    "vectors:check": "tsx scripts/gen-i18n-vectors.ts --check"
   },
   "devDependencies": {
     "@memry/typescript-config": "workspace:*",
@@ -24,7 +27,7 @@
   },
   "dependencies": {
     "@memry/contracts": "workspace:*",
-    "i18next": "^23.16.8",
+    "i18next": "^26.7.2",
     "react-i18next": "^15.4.0",
     "i18next-icu": "^2.3.0",
     "i18next-resources-to-backend": "^1.2.1",

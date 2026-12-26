@@ -132,7 +132,7 @@ describe('createUser', () => {
     expect(user.auth_provider_id).toBe('google-123')
   })
 
-  it('should default kdf_salt and key_verifier to null', async () => {
+  it('should default kdf_salt, key_verifier, and key_confirmed_at to null', async () => {
     // #when
     const user = await createUser(db as unknown as D1Database, {
       email: 'alice@example.com',
@@ -142,6 +142,7 @@ describe('createUser', () => {
     // #then
     expect(user.kdf_salt).toBeNull()
     expect(user.key_verifier).toBeNull()
+    expect(user.key_confirmed_at).toBeNull()
   })
 
   it('should default storage_used to 0 and storage_limit to 0 until paid', async () => {

@@ -360,26 +360,6 @@ export function CalendarEventForm({
       </div>
 
       <CalendarCardSection className="flex flex-col gap-0.5 px-1.5 py-1.5">
-        {draft.rrule !== undefined && (
-          <DetailRow icon={<RefreshCw />}>
-            <EventRepeatField
-              rrule={draft.rrule}
-              startAt={draft.startAt}
-              isAllDay={draft.isAllDay}
-              onChange={(rrule) => onDraftChange({ ...draft, rrule })}
-              disabled={isSaving}
-            />
-          </DetailRow>
-        )}
-
-        <DetailRow icon={<Bell />} align="start">
-          <EventRemindersField
-            value={draft.reminders}
-            onChange={(reminders) => onDraftChange({ ...draft, reminders })}
-            disabled={isSaving}
-          />
-        </DetailRow>
-
         {/* EventProjectField renders nothing for an unsaved edit (canvas cards
             mount the form without an id), so skip its row too. */}
         {(mode === 'create' || eventId) && (
@@ -394,6 +374,24 @@ export function CalendarEventForm({
             />
           </DetailRow>
         )}
+
+        <DetailRow icon={<RefreshCw />} align="start">
+          <EventRepeatField
+            value={draft.recurrenceRule ?? null}
+            onChange={(recurrenceRule) => onDraftChange({ ...draft, recurrenceRule })}
+            startDate={draftValueToDate(draft.startAt, draft.isAllDay)}
+            isAllDay={draft.isAllDay}
+            disabled={isSaving}
+          />
+        </DetailRow>
+
+        <DetailRow icon={<Bell />} align="start">
+          <EventRemindersField
+            value={draft.reminders ?? null}
+            onChange={(reminders) => onDraftChange({ ...draft, reminders })}
+            disabled={isSaving}
+          />
+        </DetailRow>
 
         <TargetCalendarField
           value={draft.targetCalendarId}

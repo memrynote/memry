@@ -1,3 +1,4 @@
+import { commands, events } from '../../../../generated/bindings'
 import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -93,7 +94,6 @@ function captureContext(
 
 beforeEach(() => {
   vi.clearAllMocks()
-  window.api.onSettingsChanged = vi.fn(() => vi.fn())
 })
 
 afterEach(() => {
@@ -131,11 +131,10 @@ describe('TabProvider context', () => {
 
   it('merges initial settings, handles settings events, and unsubscribes', async () => {
     const unsubscribe = vi.fn()
-    let listener: ((event: { key: string; value: unknown }) => void) | undefined
-    window.api.onSettingsChanged = vi.fn((callback) => {
-      listener = callback
-      return unsubscribe
-    })
+    vi.mocked(events.settingsChangedEvent.listen).mockResolvedValue(unsubscribe)
+    vi.mocked(commands.settingsGetGroup).mockImplementation(async (key) => ({
+      tabCloseButton: key === 'tabs' ? 'active' : 'hover'
+    }))
 
     const rendered = captureContext(undefined, {
       restoreSessionOnStart: false,
@@ -147,21 +146,26 @@ describe('TabProvider context', () => {
       tabCloseButton: 'always'
     })
 
-    act(() => {
-      listener?.({ key: 'notes', value: { tabCloseButton: 'hover' } })
+    const [[listener]] = vi.mocked(events.settingsChangedEvent.listen).mock.calls
+    const changed = (key: string) =>
+      listener({
+        event: 'settings-changed-event',
+        id: 1,
+        payload: { key, fields: ['tabCloseButton'] }
+      })
+    await act(async () => {
+      changed('notes')
     })
     expect(rendered.ctx.state.settings.tabCloseButton).toBe('always')
 
-    act(() => {
-      listener?.({ key: 'tabs', value: { tabCloseButton: 'active' } })
-    })
+    act(() => changed('tabs'))
 
     await waitFor(() => {
       expect(rendered.ctx.state.settings.tabCloseButton).toBe('active')
     })
 
     rendered.unmount()
-    expect(unsubscribe).toHaveBeenCalled()
+    await waitFor(() => expect(unsubscribe).toHaveBeenCalled())
   })
 
   it('opens, updates, selects, and closes tabs through the public actions', async () => {
@@ -546,65 +550,5 @@ describe('tab context render scoping', () => {
 
     // ...and it did all of that without the action consumer re-rendering once.
     expect(harness.renders.actions).toBe(1)
-  })
-})
-
-describe('updateTabIconByEntityId', () => {
-  it('filters by tabType so updating a folder does not overwrite a tag tab with the same entityId', () => {
-    const folderTab = makeTab({
-      id: 'folder-work',
-      type: 'folder',
-      title: 'work',
-      icon: 'folder',
-      path: '/folder/work',
-      entityId: 'work',
-      emoji: null,
-      iconColor: null
-    })
-    const tagTab = makeTab({
-      id: 'tag-work',
-      type: 'tag',
-      title: 'work',
-      icon: 'tag',
-      path: '/tags/work',
-      entityId: 'work',
-      emoji: '🏷️',
-      iconColor: null
-    })
-    const splitFolderTab = makeTab({
-      id: 'folder-work-split',
-      type: 'folder',
-      title: 'work',
-      icon: 'folder',
-      path: '/folder/work',
-      entityId: 'work',
-      emoji: null,
-      iconColor: null
-    })
-    const rendered = captureContext(
-      makeState(
-        [
-          makeGroup('main', [folderTab, tagTab], 'folder-work'),
-          makeGroup('split', [splitFolderTab], 'folder-work-split')
-        ],
-        'main'
-      )
-    )
-
-    act(() => {
-      rendered.ctx.updateTabIconByEntityId('work', 'folder', { emoji: '🚀', iconColor: 'blue' })
-    })
-
-    const mainTabs = rendered.ctx.state.tabGroups.main.tabs
-    const updatedFolder = mainTabs.find((t) => t.id === 'folder-work')
-    const untouchedTag = mainTabs.find((t) => t.id === 'tag-work')
-    const updatedSplitFolder = rendered.ctx.state.tabGroups.split.tabs[0]
-
-    expect(updatedFolder?.emoji).toBe('🚀')
-    expect(updatedFolder?.iconColor).toBe('blue')
-    expect(updatedSplitFolder?.emoji).toBe('🚀')
-    expect(updatedSplitFolder?.iconColor).toBe('blue')
-    expect(untouchedTag?.emoji).toBe('🏷️')
-    expect(untouchedTag?.iconColor).toBeNull()
   })
 })

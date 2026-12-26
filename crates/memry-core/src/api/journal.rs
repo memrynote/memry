@@ -15,6 +15,7 @@ use std::sync::Arc;
 
 use serde_json::Value;
 
+use crate::api::auth::LocalDevice;
 use crate::api::errors::{AuthError, PropertyWriteError, StorageError};
 use crate::api::journal_records::{
     JournalDayRecord, JournalEditResult, JournalHeatmapEntry, JournalMonthDayRecord,
@@ -23,7 +24,6 @@ use crate::api::journal_records::{
 };
 use crate::crdt::body_edit::BlockEdit;
 use crate::crdt::errors::CrdtError;
-use crate::crypto::keys;
 use crate::domain::calendar::LocalDateTime;
 use crate::domain::journal;
 use crate::domain::journal_ops::{body, metadata, reads, seed, settings};
@@ -32,7 +32,7 @@ use crate::domain::note_meta::{self, WikiTargetMatch};
 use crate::domain::note_tasks;
 use crate::domain::reminders::{self, ReminderUpdate};
 use crate::domain::tasks;
-use crate::seams::secure_store::{SecureStore, SecureStoreKey};
+use crate::seams::secure_store::SecureStore;
 use crate::storage::Db;
 
 pub use crate::domain::journal_ops::seed::SeedOutcome;
@@ -48,23 +48,19 @@ impl Journal {
     /// Built by [`crate::api::vault::Vault::journal`]. A write ticks this
     /// device's clock, so the identity is derived here, as `NotesWriter` does.
     pub(crate) fn over(db: Db, store: &Arc<dyn SecureStore>) -> Result<Self, AuthError> {
-        let secret =
-            store
-                .get(SecureStoreKey::DeviceSigningKey)?
-                .ok_or(AuthError::MalformedToken {
-                    what: "this device has no signing key, so it has no identity to write under"
-                        .to_string(),
-                })?;
-        let public = secret
-            .get(32..64)
-            .ok_or(AuthError::MalformedToken {
-                what: "device signing key is not 64 bytes".to_string(),
-            })?
-            .to_vec();
-        Ok(Self {
+        Ok(Self::for_device(
             db,
-            device_id: keys::local_device_id_hex(&public)?,
-        })
+            &LocalDevice::from_store(store.as_ref())?,
+        ))
+    }
+
+    /// Built by [`crate::api::vault::Vault`]'s `_for` accessors, for a process that holds only
+    /// the public half of the device key.
+    pub(crate) fn for_device(db: Db, device: &LocalDevice) -> Self {
+        Self {
+            db,
+            device_id: device.device_id().to_owned(),
+        }
     }
 }
 
@@ -75,7 +71,7 @@ impl Journal {
     /// The live entry for `date`, or `nil` when the day has none.
     pub fn day(&self, date: String) -> Result<Option<JournalDayRecord>, CrdtError> {
         self.db
-            .call_blocking(move |conn| Ok(reads::day(conn, &date)))
+            .read_blocking(move |conn| Ok(reads::day(conn, &date)))
             .map_err(CrdtError::from)?
             .map(|day| day.map(Into::into))
     }
@@ -83,7 +79,7 @@ impl Journal {
     /// The record id the day's entry has, or `nil` when it has no live one.
     pub fn entry_id(&self, date: String) -> Result<Option<String>, StorageError> {
         self.db
-            .call_blocking(move |conn| journal::live_entry(conn, &date))
+            .read_blocking(move |conn| journal::live_entry(conn, &date))
     }
 
     /// Every day of a month (1-12), newest first, flagged against `today`.
@@ -94,7 +90,7 @@ impl Journal {
         today: String,
     ) -> Result<JournalMonthRecord, CrdtError> {
         self.db
-            .call_blocking(move |conn| Ok(reads::month(conn, year, month, &today)))
+            .read_blocking(move |conn| Ok(reads::month(conn, year, month, &today)))
             .map_err(CrdtError::from)?
             .map(Into::into)
     }
@@ -117,7 +113,7 @@ impl Journal {
     /// Twelve month cards, totals and the streak.
     pub fn year(&self, year: i64, today: String) -> Result<JournalYearRecord, CrdtError> {
         self.db
-            .call_blocking(move |conn| Ok(reads::year(conn, year, &today)))
+            .read_blocking(move |conn| Ok(reads::year(conn, year, &today)))
             .map_err(CrdtError::from)?
             .map(Into::into)
     }
@@ -125,7 +121,7 @@ impl Journal {
     /// Every live day of `year`, oldest first, with its activity level.
     pub fn heatmap(&self, year: i64) -> Result<Vec<JournalHeatmapEntry>, CrdtError> {
         self.db
-            .call_blocking(move |conn| Ok(reads::heatmap(conn, year)))
+            .read_blocking(move |conn| Ok(reads::heatmap(conn, year)))
             .map_err(CrdtError::from)?
             .map(|days| days.into_iter().map(Into::into).collect())
     }
@@ -133,14 +129,14 @@ impl Journal {
     /// Current and longest streak counted from the shell's local today (D3).
     pub fn streak(&self, today: String) -> Result<JournalStreakRecord, StorageError> {
         self.db
-            .call_blocking(move |conn| reads::streak(conn, &today))
+            .read_blocking(move |conn| reads::streak(conn, &today))
             .map(Into::into)
     }
 
     /// Dates in `from..=to` that have a live entry, oldest first.
     pub fn days_with_entries(&self, from: String, to: String) -> Result<Vec<String>, StorageError> {
         self.db
-            .call_blocking(move |conn| reads::days_with_entries(conn, &from, &to))
+            .read_blocking(move |conn| reads::days_with_entries(conn, &from, &to))
     }
 
     /// What a `[[wiki link]]` points at: a note by title or alias first, then
@@ -151,7 +147,7 @@ impl Journal {
         target: String,
     ) -> Result<Option<WikiTargetMatch>, StorageError> {
         self.db
-            .call_blocking(move |conn| note_meta::resolve_wiki_target_kind(conn, &target))
+            .read_blocking(move |conn| note_meta::resolve_wiki_target_kind(conn, &target))
     }
 
     // MARK: - Body
@@ -363,7 +359,7 @@ impl Journal {
     /// else `nil`.
     pub fn template_for(&self, date: String) -> Result<Option<String>, StorageError> {
         self.db
-            .call_blocking(move |conn| seed::resolve_template_for(conn, &date))
+            .read_blocking(move |conn| seed::resolve_template_for(conn, &date))
     }
 
     /// Seeds an empty day from a template with the shell's locale strings.
@@ -398,7 +394,7 @@ impl Journal {
     /// `journal.defaultTemplate` and the seven weekday templates.
     pub fn settings(&self) -> Result<JournalSettingsRecord, StorageError> {
         self.db
-            .call_blocking(|conn| settings::journal_settings(conn))
+            .read_blocking(settings::journal_settings)
             .map(Into::into)
     }
 
@@ -434,7 +430,7 @@ impl Journal {
     /// The day's reminders, every status, sorted by time.
     pub fn reminders(&self, date: String) -> Result<Vec<JournalReminder>, StorageError> {
         self.db
-            .call_blocking(move |conn| reminders::journal::for_journal(conn, &date))
+            .read_blocking(move |conn| reminders::journal::for_journal(conn, &date))
             .map(|list| list.into_iter().map(Into::into).collect())
     }
 
@@ -510,6 +506,9 @@ impl Journal {
         })
     }
 }
+
+#[path = "journal_desktop.rs"]
+mod desktop;
 
 /// The weekday of a calendar date, 0 = Sunday; `nil` for a date that does not
 /// parse. The shell uses it to label a day and to bind weekday templates.

@@ -1,9 +1,11 @@
 // A year of Maya's journal with a `sleep` property (hours), so a chart has twelve months to draw:
 // longer nights on weekends and over the holidays, short ones in deadline weeks, and August, the
-// month she stopped writing. The days the base vault already has get theirs through the CLI. The
-// other ~300 are written as journal files with frontmatter, byte for byte what the app writes for a
-// journal entry with properties (see `properties set`), and the app indexes them when it opens the
-// vault, like days written in any other editor. A CLI call per day would take ten minutes.
+// month she stopped writing. Every day carries it in its file's frontmatter, as the app writes a
+// journal entry with properties (`day_frontmatter`, crates/memry-desktop/src/journal/write.rs):
+// the days the base vault already has get a `sleep:` line after their `date:` (the CLI refuses
+// property writes to journal days), and the other ~300 are new files. The app indexes them when it
+// opens the vault, like days written in any other editor. A CLI call per day would take ten
+// minutes. The full-width editor is a setting, which scenes.mjs sets in the app.
 import * as fs from 'node:fs'
 import * as path from 'node:path'
 
@@ -63,17 +65,23 @@ export default function ({ cli, vault, day }) {
     const date = day(offset)
     const sleep = sleepOn(date)
     if (existing.has(date)) {
-      const entry = cli('journal', 'get', date)
-      cli('properties', 'set', entry.id, JSON.stringify({ sleep }))
+      const file = path.join(dir, `${date}.md`)
+      fs.writeFileSync(
+        file,
+        fs.readFileSync(file, 'utf8').replace('\n---\n', `\nsleep: ${sleep}\n---\n`)
+      )
       continue
     }
     // August: the month she stopped writing. And the odd day off, like anyone's journal.
     if (date.slice(5, 7) === '08' && date.slice(8) >= '03') continue
     if (rand() < 0.07) continue
     const text = LINES[Math.floor(rand() * LINES.length)]
-    fs.writeFileSync(path.join(dir, `${date}.md`), `---\nsleep: ${sleep}\n---\n${text}\n`)
+    fs.writeFileSync(
+      path.join(dir, `${date}.md`),
+      `---\ndate: '${date}'\nsleep: ${sleep}\n---\n${text}\n`
+    )
   }
-  // The note the chart goes into, on camera. Full-width editor, so a year of squares has room.
+  // The note the chart goes into, on camera.
   cli(
     'notes',
     'create',
@@ -83,5 +91,4 @@ export default function ({ cli, vault, day }) {
     '--content',
     'How the year went, straight from the journal.'
   )
-  cli('settings', 'set-group', 'editor', JSON.stringify({ width: 'full' }))
 }

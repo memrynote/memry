@@ -30,14 +30,14 @@
 //!
 //! [`apply_remote`] is §6.3.1's document gate followed by §6.3's per-field
 //! rule, and it lives in [`task_merge`] because `project` runs the identical
-//! path. It **never enqueues**: §6.5.2's P3 says the merging device stores the
-//! union clock and does not re-push, and a re-push there reintroduces the
-//! §6.5.1 case-3c divergence.
+//! path. Only its concurrent branch enqueues: §6.5.2's P3 re-queues the
+//! merged row at the union clock, untouched, so it dominates the server's row
+//! ([`crate::sync::hardening::requeue`]).
 //!
-//! It also does not write `task_activity`. Desktop mints a `superseded` row per
-//! conflict; nothing in chapter 06 makes that an obligation on this core, and
-//! those rows sync to every device, so the conflicts are **returned** to the
-//! caller and written nowhere.
+//! It also does not write `task_activity`. The conflicts are **returned** to
+//! the applied-record feed, and the desktop driver's observer writes the
+//! `superseded` rows after the page commits
+//! ([`crate::domain::task_activity::superseded`]).
 //!
 //! `_offline` never reaches a payload written here:
 //! `notes::next_clock` and `task_merge::next_field_clocks` both
@@ -58,6 +58,7 @@
 //! - [`bulk`]: the subtask and multi-select bulk actions.
 //! - [`batch`]: the one-transaction writer behind every multi-task write, and
 //!   [`undo`].
+//! - [`undo_done`]: the command line's undo of a completion it no longer holds.
 //! - [`model`]: status types, status pickers, positions and id minting.
 
 use rusqlite::Connection;
@@ -68,6 +69,7 @@ use crate::storage::repositories::Change;
 use crate::storage::repositories::sync_items::{self, InboundRecord};
 use crate::sync::field_merge::TASK_SYNCABLE_FIELDS;
 use crate::sync::outbox::{self, Durable};
+use crate::sync::versioned_apply::TASK_FIELDS;
 
 use super::notes::{iso, next_clock, require_payload};
 use super::task_merge;
@@ -76,20 +78,25 @@ pub mod batch;
 pub mod bulk;
 pub mod create;
 pub mod fields;
-mod fields_apply;
 pub mod lifecycle;
+pub mod list;
 pub mod model;
+pub mod stats;
 pub mod structure;
+pub mod undo_done;
+pub mod update;
 
-pub use batch::{Prior, Removed, TaskWrite, undo, write_fields};
+pub use batch::{Prior, Removed, TaskWrite, restore, undo, write_fields};
 pub use bulk::*;
 pub use create::{TaskDetails, create_detailed, duplicate};
 pub use fields::*;
-pub use lifecycle::{Completion, NextOccurrence, complete, uncomplete};
+pub use lifecycle::{Completing, Completion, NextOccurrence, complete, complete_with, uncomplete};
 pub use model::{StatusKind, TASK_ID_LEN, new_task_id, status_kind};
 pub use structure::{
     SubtaskDisposal, delete_with_subtasks, reorder, set_parent, set_project, set_status,
 };
+pub use undo_done::{UndoDone, undo_done};
+pub use update::{Patch, TaskPatch, TaskUpdate, UpdateRefusal, create_refusal};
 
 /// The `(type, _)` half of every key this module writes.
 pub const ITEM_TYPE: &str = "task";
@@ -98,6 +105,11 @@ pub const ITEM_TYPE: &str = "task";
 /// claim made here is that it is a non-empty string a `(type, id)` key can
 /// hold.
 pub const MAX_ITEM_ID_LEN: usize = 128;
+
+/// A task's three list fields. They are outside `TASK_SYNCABLE_FIELDS`, so
+/// they tick no field clock (§6.7); a concurrent merge unions them (§6.7.1)
+/// and an undo restores them.
+pub(crate) const UNCLOCKED_LISTS: [&str; 3] = ["tags", "linkedNoteIds", "linkedCanvasIds"];
 
 /// What a new task carries.
 ///
@@ -130,15 +142,25 @@ pub enum Inbound {
     /// entirely and the caller still advances its cursor.
     Skipped,
     /// §6.3.1: concurrent. Merged field by field, the union clock stored, and
-    /// **not re-pushed** (§6.5.2 P3).
+    /// the row re-queued at that clock (§6.5.2 P3).
     ///
     /// `conflicted_fields` is in field-list order (§6.5.3) and is empty
     /// whenever no field met §6.3 step 6 — a concurrent pair with unequal
     /// totals is resolved by the larger total and is deliberately **not** a
     /// conflict (§6.5.4).
-    Merged { conflicted_fields: Vec<String> },
+    ///
+    /// `conflicts` carries those fields' values for the applied-record feed
+    /// ([`crate::sync::driver::observer`]).
+    Merged {
+        conflicted_fields: Vec<String>,
+        conflicts: Vec<crate::sync::field_merge::FieldConflict>,
+    },
     /// §13.2 rule 5: stored, flagged, never silently skipped.
     Corrupt { reason: String },
+    /// The type's schema refused the remote (desktop's `schema_invalid`):
+    /// nothing is written, and the pull records it in the refused-items
+    /// ledger for a later build ([`crate::sync::refused_items`], §13.2 rule 5).
+    Refused,
 }
 
 /// Creates a task, its payload and its outbox row.
@@ -282,10 +304,11 @@ pub fn set_archived(
 /// Replaces the task's tags, deduped case-insensitively.
 ///
 /// **`tags` is not in `TASK_SYNCABLE_FIELDS`** (§6.7), so no field clock ticks
-/// for it and it is not merged at all: on a concurrent apply the local list
-/// survives, and on the wholesale-apply branch the remote's does. That is the
-/// rule as written, and it is why [`super::tags`] excludes `task` from
-/// `TAGGABLE_TYPES` rather than treating it like a note.
+/// for it: on a concurrent apply both lists are unioned (§6.7.1, so a tag
+/// removed here comes back while a concurrent peer still holds it), and on the
+/// wholesale-apply branch the remote's list replaces this one. It is why
+/// [`super::tags`] excludes `task` from `TAGGABLE_TYPES` rather than treating
+/// it like a note.
 pub fn set_tags(
     conn: &Connection,
     task_id: &str,
@@ -347,9 +370,17 @@ pub fn apply_remote(
     now_ms: i64,
     clock_device: Option<&str>,
 ) -> Result<Inbound, StorageError> {
-    let local = fields_apply::local_fields(conn, record)?;
-    let inbound = task_merge::apply_remote_merged(conn, record, &TASK_SYNCABLE_FIELDS, now_ms)?;
-    fields_apply::join_after_apply(conn, record, local, &inbound, clock_device, now_ms)?;
+    let local = TASK_FIELDS.local(conn, record)?;
+    let inbound = task_merge::apply_remote_merged(
+        conn,
+        record,
+        &TASK_SYNCABLE_FIELDS,
+        &UNCLOCKED_LISTS,
+        task_merge::Carry::Union,
+        now_ms,
+        clock_device,
+    )?;
+    TASK_FIELDS.join_after_apply(conn, record, local, &inbound, clock_device, now_ms)?;
     Ok(inbound)
 }
 

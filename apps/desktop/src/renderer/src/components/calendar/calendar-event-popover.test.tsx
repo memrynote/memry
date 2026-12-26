@@ -4,7 +4,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { CalendarEventPopover } from './calendar-event-popover'
 import type { CalendarEventDraft } from './types'
 
-const mocks = vi.hoisted(() => ({
+interface GoogleCalendarsMock {
+  data: { calendars: { id: string; title: string }[]; currentDefaultId: string | null } | undefined
+  isLoading: boolean
+}
+
+const mocks = vi.hoisted((): { googleCalendars: GoogleCalendarsMock } => ({
   googleCalendars: {
     data: {
       calendars: [
@@ -104,8 +109,7 @@ const baseDraft: CalendarEventDraft = {
   isAllDay: false,
   targetCalendarId: null,
   projectId: null,
-  color: null,
-  reminders: null
+  color: null
 }
 
 describe('CalendarEventPopover', () => {
@@ -313,7 +317,7 @@ describe('CalendarEventPopover', () => {
     expect(onSave).not.toHaveBeenCalled()
   })
 
-  it('stays open when focus moves into a sibling scope alertdialog', () => {
+  it('stays open when focus moves into a sibling scope alertdialog or custom repeat dialog', () => {
     const onDismiss = vi.fn()
 
     render(
@@ -328,15 +332,15 @@ describe('CalendarEventPopover', () => {
           onSave={vi.fn()}
           onDismiss={onDismiss}
         />
-        <div role="alertdialog">
-          <button type="button">confirm scope</button>
-        </div>
+        <dialog open>
+          <button type="button">custom repeat</button>
+        </dialog>
       </>
     )
 
-    const scopeButton = screen.getByRole('button', { name: 'confirm scope' })
-    fireEvent.focusIn(scopeButton)
-    fireEvent.pointerDown(scopeButton)
+    const dialogButton = screen.getByRole('button', { name: 'custom repeat' })
+    fireEvent.focusIn(dialogButton)
+    fireEvent.pointerDown(dialogButton)
     expect(onDismiss).not.toHaveBeenCalled()
   })
 })

@@ -1,0 +1,94 @@
+# Verify that the Tauri import reads the frozen electron-final migrations (#7484).
+# Runs on the main schedule and on dispatch. publish-release.yml also runs this gate before building.
+name: Electron import migrations
+
+on:
+  schedule:
+    - cron: '53 */6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: electron-import-migrations
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: Electron import reads the final Electron schema
+    runs-on: ubuntu-22.04
+    timeout-minutes: 5
+    outputs:
+      report: ${{ steps.compare.outputs.report }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 1
+          filter: blob:none
+          sparse-checkout: |
+            scripts
+            crates/memry-desktop/src/electron_import/vault_db/tables
+            crates/memry-desktop/tests/fixtures/electron-schema
+
+      - name: Fetch the final Electron source
+        run: |
+          git fetch --no-tags --depth=1 --filter=blob:none origin refs/tags/electron-final:refs/tags/electron-final
+
+      - name: Compare
+        id: compare
+        run: |
+          set -euo pipefail
+          status=0
+          node scripts/check-electron-import-migrations.mjs refs/tags/electron-final 2>&1 | tee "$RUNNER_TEMP/report.txt" || status=$?
+          {
+            echo 'report<<REPORT_EOF'
+            cat "$RUNNER_TEMP/report.txt"
+            echo 'REPORT_EOF'
+          } >> "$GITHUB_OUTPUT"
+          exit "$status"
+
+  # Write access to issues only, and no checkout, so nothing from the repo runs with it.
+  report:
+    name: Open, update or close the issue
+    needs: check
+    if: ${{ always() && (needs.check.result == 'failure' || needs.check.result == 'success') }}
+    runs-on: ubuntu-22.04
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      LABEL: electron-import-migrations
+      RESULT: ${{ needs.check.result }}
+      REPORT: ${{ needs.check.outputs.report }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      SHA: ${{ github.sha }}
+    steps:
+      - name: Open, update or close the issue
+        run: |
+          set -euo pipefail
+          existing=$(gh issue list --label "$LABEL" --state open --json number --jq '.[0].number // empty')
+          if [ "$RESULT" = success ]; then
+            if [ -n "$existing" ]; then
+              gh issue close "$existing" --comment "The Electron import reads every migration in electron-final again: $RUN_URL"
+            fi
+            exit 0
+          fi
+          {
+            echo "The Electron import migration check against \`electron-final\` failed at \`$SHA\`: $RUN_URL"
+            echo
+            echo "The final Electron migration ledger could not be verified against the Tauri importer. Publish Release also requires this check to pass (#7484)."
+            echo
+            echo '```'
+            echo "$REPORT"
+            echo '```'
+          } > body.md
+          gh label create "$LABEL" --description "Could not verify the final Electron migration ledger" --color D93F0B 2>/dev/null || true
+          if [ -n "$existing" ]; then
+            gh issue edit "$existing" --body-file body.md
+          else
+            gh issue create --label "$LABEL" --title "The Electron import could not verify the final migration ledger" --body-file body.md
+          fi

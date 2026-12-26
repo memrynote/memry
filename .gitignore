@@ -18,9 +18,9 @@ test-index.db
 
 # Environment & secrets
 .env*
+*.env
 !.env.example
 !**/.env.example
-electron-builder.env
 .dev.vars
 private.pem
 public.pem
@@ -57,6 +57,9 @@ Thumbs.db
 # Worktrees
 .worktrees/
 
+# Update bridge rehearsal downloads and packs (scripts/rehearsal/rehearse.mjs)
+.rehearsal-state/
+
 # Agent / AI tooling
 .social
 
@@ -67,7 +70,6 @@ Thumbs.db
 !.pi/multi-pass.json
 !.pi/settings.json
 
-!docs/agents/
 .env*.local
 
 .feedback
@@ -122,3 +124,7 @@ buildServer.json
 # Built by apps/desktop/scripts/build-eventkit-helper.mjs on macOS only (#1405).
 apps/desktop/native/eventkit/bin/
 .reddit
+
+# Captured Electron profiles read byte for byte by electron_import tests (LevelDB write-ahead logs).
+!crates/memry-desktop/tests/fixtures/electron/**
+!crates/memry-desktop/tests/fixtures/electron-profile/**/*.log

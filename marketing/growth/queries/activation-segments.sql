@@ -1,15 +1,19 @@
 -- Activation by segment, for the analysis in ../activation-drop.md (issue #3457). Read-only.
--- Same cohorts and activation rule as activation-weekly.sql. Each install lands in one period:
+-- Same cohorts and activation rule as activation-weekly.sql (incl. general.onboardingCompleted
+-- exclusion and desktop platform filter). Each installation lands in one period:
 --   A  cohort weeks 2026-08-09 to 2026-09-20, before the drop
 --   B  cohort weeks 2026-09-27 to 2026-10-11, the cohorts the issue flagged
 --   C  cohort weeks 2026-10-18 to the latest complete week
 -- One row per period, segment and value. `machine` rows are installs that no person made: builds
 -- without a release version, and the batch of 2026.928.1 test installs first seen on 2026-10-23
--- and 2026-10-24. Every other segment row counts only the remaining installs.
+-- and 2026-10-24. Every other segment row counts only the remaining installations.
+-- Electron-vs-Tauri cutover note (#7981): `runtime` separates historical Electron cohorts
+-- (`coalesce(runtime, 'electron')`) from Tauri (`runtime = 'tauri'`).
 WITH firsts AS (
   SELECT person_id, min(timestamp) AS first_ts,
     argMin(properties.platform, timestamp) AS platform,
-    argMin(properties.app_version, timestamp) AS version
+    argMin(properties.app_version, timestamp) AS version,
+    coalesce(argMin(properties.runtime, timestamp), 'electron') AS runtime
   FROM events
   WHERE timestamp >= toDateTime('2026-06-01 00:00:00') AND properties.environment = 'production'
     AND properties.platform IN ('darwin', 'win32', 'linux')
@@ -17,13 +21,15 @@ WITH firsts AS (
       'journal_updated','search_performed','command_palette_opened','task_created','task_updated',
       'task_completed','canvas_opened','graph_opened','project_opened','inbox_captured',
       'agent_chat_message_sent','setting_changed')
+    AND NOT (event = 'setting_changed'
+      AND ifNull(properties.setting = 'general.onboardingCompleted', 0))
   GROUP BY person_id
 ),
 cohort AS (
-  SELECT person_id, first_ts, platform, version,
+  SELECT person_id, first_ts, platform, version, runtime,
     multiIf(first_ts < toDateTime('2026-09-27 00:00:00'), 'A',
       first_ts < toDateTime('2026-10-18 00:00:00'), 'B', 'C') AS period,
-    NOT match(version, '^\\d{4}\\.\\d+\\.\\d+$')
+    NOT match(coalesce(version, ''), '^\\d{4}\\.\\d+\\.\\d+$')
       OR (version = '2026.928.1' AND toDate(first_ts) IN (toDate('2026-10-23'), toDate('2026-10-24'))) AS machine
   FROM firsts
   WHERE first_ts >= toDateTime('2026-08-09 00:00:00')
@@ -39,12 +45,14 @@ week1 AS (
     uniqIf(toDate(e.timestamp), e.event = 'app_started') AS launch_days
   FROM events e INNER JOIN cohort c ON e.person_id = c.person_id
   WHERE e.timestamp >= toDateTime('2026-08-01 00:00:00') AND e.properties.environment = 'production'
+    AND e.properties.platform IN ('darwin', 'win32', 'linux')
+    AND e.timestamp >= c.first_ts
     AND e.timestamp < c.first_ts + INTERVAL 7 DAY
   GROUP BY pid
 ),
 installs AS (
   SELECT c.period AS period, c.machine AS machine, w.writes >= 3 AS is_activated, w.writes >= 1 AS is_edited,
-    if(c.platform = 'darwin', 'macos', 'windows_linux') AS os_group, c.platform AS platform,
+    if(c.platform = 'darwin', 'macos', 'windows_linux') AS os_group, c.platform AS platform, c.runtime AS runtime,
     multiIf(toInt64OrZero(splitByChar('.', c.version)[2]) < 928, 'up_to_2026.919',
       toInt64OrZero(splitByChar('.', c.version)[2]) = 928, '2026.928',
       toInt64OrZero(splitByChar('.', c.version)[2]) IN (1014, 1015), '2026.1014_1015',
@@ -61,6 +69,7 @@ SELECT period, seg.1 AS segment, seg.2 AS value,
 FROM installs
 ARRAY JOIN [
   ('machine', toString(machine)),
+  ('runtime', if(machine, '-', runtime)),
   ('platform', if(machine, '-', platform)),
   ('release_family', if(machine, '-', release_family)),
   ('os_by_release', if(machine, '-', concat(os_group, ' ', release_family))),

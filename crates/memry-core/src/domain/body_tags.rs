@@ -15,8 +15,10 @@ use unicode_normalization::char::is_combining_mark;
 
 use crate::api::errors::StorageError;
 use crate::crdt::blocks::Block;
+use crate::domain::journal_rules::is_js_whitespace;
 use crate::domain::notes::failed;
 use crate::domain::tags;
+use crate::storage::nested_tx;
 
 /// `note_tags` and `note_body_tags` as one `(note_id, tag)` relation. `UNION`
 /// compares with the columns' `NOCASE`, which folds ASCII only, so one note can
@@ -45,6 +47,56 @@ pub fn extract(blocks: &[Block]) -> Vec<String> {
         scan(&line, &mut found);
     }
     tags::dedupe(found)
+}
+
+/// The `#tags` of a markdown body, as desktop's `extractInlineTagsFromMarkdown` reads them: every
+/// fenced span (three backticks to the next three) and inline code span removed, then the tags
+/// of the text left. Deduped case-insensitively, first spelling kept.
+pub fn extract_markdown(markdown: &str) -> Vec<String> {
+    let text = without_inline_code(&without_fences(markdown));
+    let mut found = Vec::new();
+    scan(&text, &mut found);
+    tags::dedupe(found)
+}
+
+/// `/```[\s\S]*?```/g` replaced with nothing: an opening run with no closing one ends the
+/// removals, since no later opening has one either.
+fn without_fences(text: &str) -> String {
+    const FENCE: &str = "```";
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(open) = rest.find(FENCE) {
+        let Some(close) = rest[open + FENCE.len()..].find(FENCE) else {
+            break;
+        };
+        out.push_str(&rest[..open]);
+        rest = &rest[open + FENCE.len() + close + FENCE.len()..];
+    }
+    out.push_str(rest);
+    out
+}
+
+/// `` /`[^`]+`/g `` replaced with nothing.
+fn without_inline_code(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(open) = rest.find('`') {
+        let after = &rest[open + 1..];
+        match after.find('`') {
+            // At least one character between the two backticks.
+            Some(close) if close > 0 => {
+                out.push_str(&rest[..open]);
+                rest = &after[close + 1..];
+            }
+            Some(_) => {
+                out.push_str(&rest[..=open]);
+                rest = after;
+            }
+            None => break,
+        }
+    }
+    out.push_str(rest);
+    out
 }
 
 fn scan(line: &str, found: &mut Vec<String>) {
@@ -104,7 +156,8 @@ pub(crate) fn tag_spans(line: &str, char_before_line: Option<char>) -> Vec<(usiz
         } else {
             chars.get(at - 1).copied()
         };
-        let len = (chars[at] == '#' && preceding.is_none_or(char::is_whitespace))
+        // JavaScript's `\s`, which the desktop grammar tests: U+FEFF starts a tag, U+0085 does not.
+        let len = (chars[at] == '#' && preceding.is_none_or(is_js_whitespace))
             .then(|| tag_len(&chars[at + 1..]))
             .flatten();
         match len {
@@ -139,6 +192,21 @@ pub fn clear(data: &Connection, doc_id: &str) -> Result<(), StorageError> {
     )
     .map_err(failed)?;
     Ok(())
+}
+
+/// Runs `rewrite`, which replaces a document's cached body tags, as one commit. The tag readers
+/// (`used_tags`, `tag_counts`, `tags::gone`) run on their own connections and see the last
+/// commit, so a [`clear`] and a [`write`] in autocommit show a body that carries no tags between
+/// them. A [`nested_tx`], so it nests in the caller's transaction, and a failed rewrite or a
+/// failed commit rolls back instead of leaving the shared writer inside the transaction.
+pub(crate) fn replaced_as_one<T>(
+    data: &Connection,
+    rewrite: impl FnOnce() -> Result<T, StorageError>,
+) -> Result<T, StorageError> {
+    let transaction = nested_tx::begin(data).map_err(failed)?;
+    let value = rewrite()?;
+    transaction.commit().map_err(failed)?;
+    Ok(value)
 }
 
 /// `(item_type, item_id, tag)` for each body tag on a live note or journal.
@@ -224,5 +292,45 @@ mod tests {
                 "2024년"
             ]
         );
+    }
+
+    fn carried(data: &Connection) -> Vec<String> {
+        let mut statement = data
+            .prepare("SELECT tag FROM note_body_tags WHERE note_id = 'n-plan' ORDER BY tag")
+            .expect("prepare");
+        let rows = statement.query_map([], |row| row.get(0)).expect("query");
+        rows.collect::<Result<_, _>>().expect("rows")
+    }
+
+    #[test]
+    fn a_rewrite_whose_commit_fails_leaves_the_writer_outside_a_transaction() {
+        let mut data = Connection::open_in_memory().expect("data.db");
+        crate::storage::migrations::run(&mut data, crate::storage::migrations::DATA_MIGRATIONS)
+            .expect("data migrations");
+        write(&data, "n-plan", &["job".to_owned()]).expect("seed");
+        // A deferred foreign key is checked when the transaction commits, so it fails the commit
+        // and SQLite keeps the transaction open, as a full disk or an I/O error can.
+        data.execute_batch(
+            "PRAGMA foreign_keys = ON;
+             CREATE TABLE parent (id TEXT PRIMARY KEY);
+             CREATE TABLE child (parent_id TEXT REFERENCES parent (id)
+                 DEFERRABLE INITIALLY DEFERRED);",
+        )
+        .expect("deferred key");
+
+        let rewritten = replaced_as_one(&data, || {
+            write(&data, "n-plan", &["job".to_owned(), "work".to_owned()])?;
+            data.execute("INSERT INTO child (parent_id) VALUES ('gone')", [])
+                .map_err(failed)
+        });
+
+        assert!(rewritten.is_err(), "the commit failed: {rewritten:?}");
+        assert!(
+            data.is_autocommit(),
+            "the shared writer was left inside the rewrite's transaction"
+        );
+        assert_eq!(carried(&data), ["job"]);
+        write(&data, "n-plan", &["plan".to_owned()]).expect("the next write");
+        assert_eq!(carried(&data), ["plan"]);
     }
 }

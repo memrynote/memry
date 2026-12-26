@@ -8,6 +8,7 @@ import {
   type RefObject
 } from 'react'
 import { useVirtualizer, type Virtualizer } from '@tanstack/react-virtual'
+import { scrollBehavior } from '@/lib/scroll-behavior'
 import { dateFromDayIndex, dayIndexFromDate } from './date-utils'
 
 const COLUMNS_PER_PAGE = 7
@@ -155,7 +156,7 @@ export function useWeekInfiniteScroll({
       const distance = Math.abs(target - el.scrollLeft)
       const wantSmooth = opts?.smooth ?? true
       const farJump = distance > INSTANT_JUMP_THRESHOLD_DAYS * columnWidth
-      const behavior: ScrollBehavior = wantSmooth && !farJump ? 'smooth' : 'auto'
+      const behavior: ScrollBehavior = wantSmooth && !farJump ? scrollBehavior() : 'auto'
       el.scrollTo({ left: target, behavior })
       if (behavior === 'auto') {
         notifyVisibleDayStart(dayIndex)

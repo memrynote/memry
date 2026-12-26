@@ -1,0 +1,249 @@
+{
+  "name": "reminders",
+  "registry": {
+    "vaults": [
+      {
+        "path": "{vault}",
+        "name": "Vault",
+        "noteCount": 0,
+        "taskCount": 0,
+        "lastOpened": "2026-01-02T03:04:05.678Z",
+        "isDefault": true
+      }
+    ]
+  },
+  "files": {
+    "appdata/device-id.pub": "11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=\n"
+  },
+  "steps": [
+    {
+      "argv": ["--json", "reminders", "list"]
+    },
+    {
+      "argv": ["--json", "reminders", "count-pending"]
+    },
+    {
+      "argv": ["--json", "reminders", "due"]
+    },
+    {
+      "argv": [
+        "--json",
+        "reminders",
+        "create",
+        "note",
+        "note-1",
+        "--at",
+        "2099-01-02T09:00:00.000Z",
+        "--title",
+        "Call",
+        "--note",
+        "bring docs"
+      ],
+      "capture": {
+        "call": "id"
+      }
+    },
+    {
+      "argv": [
+        "--json",
+        "reminders",
+        "create",
+        "task",
+        "task-1",
+        "--at",
+        "2099-01-01T09:00:00.000Z"
+      ],
+      "capture": {
+        "task": "id"
+      }
+    },
+    {
+      "argv": [
+        "--json",
+        "reminders",
+        "create",
+        "highlight",
+        "note-1",
+        "--at",
+        "2099-01-03T09:00:00.000Z",
+        "--highlight-text",
+        "a quote",
+        "--highlight-start",
+        "4",
+        "--highlight-end",
+        "11"
+      ],
+      "capture": {
+        "quote": "id"
+      }
+    },
+    {
+      "argv": ["reminders", "create", "highlight", "note-1", "--at", "2099-01-03T09:00:00.000Z"]
+    },
+    {
+      "argv": ["reminders", "create", "note", "  ", "--at", "2099-01-03T09:00:00.000Z"]
+    },
+    {
+      "argv": ["reminders", "create", "note"]
+    },
+    {
+      "argv": ["reminders", "create", "bogus", "x", "--at", "2099-01-03T09:00:00.000Z"]
+    },
+    {
+      "argv": ["--json", "reminders", "get", "{call}"]
+    },
+    {
+      "argv": ["reminders", "get", "{call}"]
+    },
+    {
+      "argv": ["--json", "reminders", "get", "missing"]
+    },
+    {
+      "argv": ["reminders", "get", "missing"]
+    },
+    {
+      "argv": ["reminders", "get"]
+    },
+    {
+      "argv": ["--json", "reminders", "list"]
+    },
+    {
+      "argv": ["reminders", "list", "--target-type", "task"]
+    },
+    {
+      "argv": ["--json", "reminders", "list", "--target-type", "task"]
+    },
+    {
+      "argv": ["reminders", "list", "--target-type", "bogus"]
+    },
+    {
+      "argv": ["--json", "reminders", "list", "--target-id", "note-1"]
+    },
+    {
+      "argv": [
+        "--json",
+        "reminders",
+        "list",
+        "--status",
+        "pending",
+        "--limit",
+        "1",
+        "--offset",
+        "1"
+      ]
+    },
+    {
+      "argv": ["reminders", "list", "--status", "bogus"]
+    },
+    {
+      "argv": [
+        "--json",
+        "reminders",
+        "list",
+        "--from",
+        "2099-01-02T00:00:00.000Z",
+        "--to",
+        "2099-01-02T23:00:00.000Z"
+      ]
+    },
+    {
+      "argv": ["reminders", "list", "--limit", "x"]
+    },
+    {
+      "argv": ["--json", "reminders", "for-target", "note", "note-1"]
+    },
+    {
+      "argv": ["--json", "reminders", "for-target", "task", "nothing"]
+    },
+    {
+      "argv": ["reminders", "for-target", "bogus", "x"]
+    },
+    {
+      "argv": ["--json", "reminders", "update", "{call}", "--title", "Call back", "--note", "null"]
+    },
+    {
+      "argv": ["--json", "reminders", "update", "{call}", "--at", "2099-02-01T09:00:00.000Z"]
+    },
+    {
+      "argv": ["--json", "reminders", "update", "missing", "--title", "x"]
+    },
+    {
+      "argv": ["reminders", "update"]
+    },
+    {
+      "argv": ["--json", "reminders", "snooze", "{task}", "--until", "2099-01-05T09:00:00.000Z"]
+    },
+    {
+      "argv": ["--json", "reminders", "snooze", "{quote}", "2099-01-06T09:00:00.000Z"]
+    },
+    {
+      "argv": ["reminders", "snooze", "missing", "--until", "2099-01-05T09:00:00.000Z"]
+    },
+    {
+      "argv": ["reminders", "snooze"]
+    },
+    {
+      "argv": ["--json", "reminders", "due"]
+    },
+    {
+      "argv": ["--json", "reminders", "upcoming"]
+    },
+    {
+      "argv": ["--json", "reminders", "upcoming", "--days", "3"]
+    },
+    {
+      "argv": ["--json", "reminders", "count-pending"]
+    },
+    {
+      "argv": ["reminders", "count-pending"]
+    },
+    {
+      "argv": ["--json", "reminders", "dismiss", "{call}"]
+    },
+    {
+      "argv": ["reminders", "dismiss", "missing"]
+    },
+    {
+      "argv": ["reminders", "dismiss"]
+    },
+    {
+      "argv": ["--json", "reminders", "count-pending"]
+    },
+    {
+      "argv": ["--json", "reminders", "bulk-dismiss", "{task}", "missing"]
+    },
+    {
+      "argv": ["--json", "reminders", "bulk-dismiss"]
+    },
+    {
+      "argv": ["--json", "reminders", "bulk-dismiss", "", "missing"]
+    },
+    {
+      "argv": ["--json", "reminders", "list", "--status", "dismissed"]
+    },
+    {
+      "argv": ["reminders", "delete", "{quote}"]
+    },
+    {
+      "argv": ["--json", "reminders", "delete", "{quote}", "--yes"]
+    },
+    {
+      "argv": ["--json", "reminders", "delete", "missing", "--yes"]
+    },
+    {
+      "argv": ["reminders", "delete", "--yes"]
+    },
+    {
+      "argv": ["--json", "reminders", "get", "{quote}"]
+    },
+    {
+      "argv": ["--json", "reminders", "list"]
+    },
+    {
+      "argv": ["reminders"]
+    },
+    {
+      "argv": ["reminders", "bogus"]
+    }
+  ]
+}

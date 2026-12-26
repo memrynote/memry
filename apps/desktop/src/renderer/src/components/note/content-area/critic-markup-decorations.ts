@@ -1,6 +1,7 @@
 import { Plugin, PluginKey } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
-import type { CriticMarkupMark } from '@memry/shared'
+import * as Y from 'yjs'
+import { editorSuggestionRanges, type CriticMarkupMark } from '@memry/shared'
 import {
   editorOffsetToProseMirrorDocPos,
   markdownSliceEditorText,
@@ -21,7 +22,8 @@ const PLUGIN_KEY = new PluginKey('criticMarkupDecorations')
 export function createCriticMarkupDecorationPlugin(
   getMarks: () => CriticMarkupMark[],
   getPlainMarkdown: () => string,
-  getEditorOffsetForMarkdownSourceOffset: (sourceOffset: number) => number | null
+  getEditorOffsetForMarkdownSourceOffset: (sourceOffset: number) => number | null,
+  fragment?: Y.XmlFragment | null
 ): Plugin {
   return new Plugin({
     key: PLUGIN_KEY,
@@ -30,37 +32,23 @@ export function createCriticMarkupDecorationPlugin(
         const decorations: Decoration[] = []
         const fullText = proseMirrorVisibleText(state.doc)
         const plain = getPlainMarkdown()
+        const marks = getMarks()
+        const ranges =
+          fragment && marks.some((mark) => mark.kind !== 'comment')
+            ? editorSuggestionRanges(Y, fragment, fullText)
+            : null
 
-        for (const mark of getMarks()) {
+        for (const mark of marks) {
           if (!mark.visibleText) continue
-          const sourceStart = sourceRangeStart(plain, mark)
-          const sourceEnd = sourceStart === null ? mark.end : sourceStart + mark.visibleText.length
-          const shown =
-            (sourceStart === null
-              ? null
-              : markdownSourceRangeEditorText(plain, sourceStart, sourceEnd)) ??
-            (fullText.includes(mark.visibleText)
-              ? mark.visibleText
-              : markdownSliceEditorText(mark.visibleText))
-          if (!shown) continue
-          let offset = getEditorOffsetForMarkdownSourceOffset(sourceStart ?? mark.start)
-          let endOffset = getEditorOffsetForMarkdownSourceOffset(sourceEnd)
-          const matchesMappedRange =
-            offset !== null && endOffset !== null && fullText.slice(offset, endOffset) === shown
-
-          if (!matchesMappedRange) {
-            const fallback = nearestVisibleTextEditorRange(
-              fullText,
-              shown,
-              offset ?? endOffset ?? 0
-            )
-            if (!fallback) continue
-            offset = fallback.offset
-            endOffset = fallback.endOffset
-          }
-
-          if (offset === null || endOffset === null || offset < 0) continue
-
+          const anchored = ranges?.get(mark.id)
+          const range =
+            anchored !== undefined
+              ? anchored
+              : 'anchorStart' in mark || 'anchorEnd' in mark
+                ? null
+                : legacyRange(mark, plain, fullText, getEditorOffsetForMarkdownSourceOffset)
+          if (!range) continue
+          const { offset, endOffset } = range
           const from = editorOffsetToProseMirrorDocPos(state.doc, offset)
           const to = editorOffsetToProseMirrorDocPos(state.doc, endOffset)
           if (from === null || to === null || to <= from) continue
@@ -88,6 +76,35 @@ export function createCriticMarkupDecorationPlugin(
 function sourceRangeStart(plain: string, mark: CriticMarkupMark): number | null {
   if (plain.slice(mark.start, mark.end) === mark.visibleText) return mark.start
   return nearestOccurrence(plain, mark.visibleText, mark.start)
+}
+
+function legacyRange(
+  mark: CriticMarkupMark,
+  plain: string,
+  fullText: string,
+  getEditorOffsetForMarkdownSourceOffset: (offset: number) => number | null
+) {
+  const sourceStart = sourceRangeStart(plain, mark)
+  const sourceEnd = sourceStart === null ? mark.end : sourceStart + mark.visibleText.length
+  const shown =
+    (sourceStart === null ? null : markdownSourceRangeEditorText(plain, sourceStart, sourceEnd)) ??
+    (fullText.includes(mark.visibleText)
+      ? mark.visibleText
+      : markdownSliceEditorText(mark.visibleText))
+  if (!shown) return null
+  let offset = getEditorOffsetForMarkdownSourceOffset(sourceStart ?? mark.start)
+  let endOffset = getEditorOffsetForMarkdownSourceOffset(sourceEnd)
+  const matchesMappedRange =
+    offset !== null && endOffset !== null && fullText.slice(offset, endOffset) === shown
+
+  if (!matchesMappedRange) {
+    const fallback = nearestVisibleTextEditorRange(fullText, shown, offset ?? endOffset ?? 0)
+    if (!fallback) return null
+    offset = fallback.offset
+    endOffset = fallback.endOffset
+  }
+
+  return offset === null || endOffset === null || offset < 0 ? null : { offset, endOffset }
 }
 
 function nearestVisibleTextEditorRange(

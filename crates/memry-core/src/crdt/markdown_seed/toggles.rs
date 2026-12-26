@@ -7,11 +7,11 @@ use std::sync::LazyLock;
 
 use crate::domain::journal_rules::{is_js_whitespace, js_trim};
 
+use super::Unsupported;
 use super::comments::encode_html_comments;
 use super::mask_word::mask_word;
 use super::prepare::fence_line;
-use super::sidecars::block_colors;
-use super::{SeedStyle, Unsupported};
+use super::style::SeedStyle;
 
 /// The `<` of a `<details>` markup line no toggle claimed, while it crosses
 /// the parser (`DETAILS_LT_TOKEN`), with the process's mask word. Restored in
@@ -27,7 +27,6 @@ pub(super) enum Segment {
         summary: String,
         body: String,
         open: bool,
-        /// The colours of the marker line above the toggle.
         style: SeedStyle,
     },
     Markdown(String),
@@ -51,9 +50,9 @@ pub(super) fn split_by_toggles(markdown: &str) -> Result<Vec<Segment>, Unsupport
             .and_then(|open| {
                 let closers = closers.get_or_insert_with(|| Closers::new(&lines));
                 let (summary, body, end) = toggle_region(&lines, index, closers)?;
-                Some((open, summary, body, end))
+                Some((summary, body, open, end))
             });
-        let Some((open, summary, body, end)) = region else {
+        let Some((summary, body, open, end)) = region else {
             buffer.push(if inside_fence {
                 line.to_owned()
             } else {
@@ -76,20 +75,16 @@ pub(super) fn split_by_toggles(markdown: &str) -> Result<Vec<Segment>, Unsupport
     Ok(segments)
 }
 
-/// `flushMarkdown(true)`'s pop: the colours marker that is the last non-blank
-/// line before a toggle leaves the buffer and is the toggle's props. The blank
-/// lines after it stay, as the gap against the toggle. A line that starts like
-/// the marker and is not one the seed reads (`block_colors`) keeps the whole
-/// text literal.
 fn pop_colors_marker(buffer: &mut Vec<String>) -> Result<SeedStyle, Unsupported> {
     let Some(at) = buffer.iter().rposition(|line| !js_trim(line).is_empty()) else {
         return Ok(SeedStyle::default());
     };
-    let trimmed = js_trim(&buffer[at]);
-    if !trimmed.starts_with("<!-- colors:") {
+    let line = js_trim(&buffer[at]);
+    if !line.starts_with("<!-- colors:") {
         return Ok(SeedStyle::default());
     }
-    let style = block_colors(trimmed).ok_or(Unsupported("coloured toggle"))?;
+    // Only pop the marker, not the blank lines between it and the toggle.
+    let style = SeedStyle::colors_from_line(line).ok_or(Unsupported("coloured toggle"))?;
     buffer.remove(at);
     Ok(style)
 }
@@ -124,7 +119,7 @@ fn flush(buffer: &mut Vec<String>, segments: &mut Vec<Segment>) {
 
 /// `TOGGLE_OPEN_LINE_REGEX`, `/^<details\s+data-memry-toggle(\s+open)?>$/`:
 /// whether the toggle is open.
-fn open_line(line: &str) -> Option<bool> {
+pub(crate) fn open_line(line: &str) -> Option<bool> {
     let rest = line.strip_prefix("<details")?;
     let rest = rest.trim_start_matches(is_js_whitespace);
     if rest.len() == line.len() - "<details".len() {
@@ -139,12 +134,12 @@ fn open_line(line: &str) -> Option<bool> {
 }
 
 /// `TOGGLE_SUMMARY_LINE_REGEX`, `/^<summary>(.*)<\/summary>$/`.
-fn summary_line(line: &str) -> Option<&str> {
+pub(crate) fn summary_line(line: &str) -> Option<&str> {
     line.strip_prefix("<summary>")?.strip_suffix("</summary>")
 }
 
 /// `DETAILS_OPEN_LINE_REGEX`, `/^<details(?:\s[^>]*)?>$/`.
-fn details_open_line(line: &str) -> bool {
+pub(crate) fn details_open_line(line: &str) -> bool {
     let Some(rest) = line
         .strip_prefix("<details")
         .and_then(|rest| rest.strip_suffix('>'))
@@ -154,8 +149,7 @@ fn details_open_line(line: &str) -> bool {
     rest.is_empty() || (rest.starts_with(is_js_whitespace) && !rest.contains('>'))
 }
 
-/// `readToggleRegion`: the toggle's summary and body, and the index of its
-/// `</details>` line.
+/// `readToggleRegion`: the summary, body, and index of its `</details>` line.
 fn toggle_region(
     lines: &[&str],
     open_index: usize,
@@ -308,7 +302,7 @@ mod tests {
                     summary: "More".to_owned(),
                     body: "body".to_owned(),
                     open: true,
-                    style: SeedStyle::default()
+                    style: SeedStyle::default(),
                 }
             ]
         );

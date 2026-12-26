@@ -20,6 +20,7 @@ import { getColumnIcon } from './column-icons'
 import { type AppIcon } from '@/lib/icons'
 import { cn } from '@/lib/utils'
 import type { OrderConfig } from '@memry/contracts/folder-view-api'
+import { getPropertyLabel } from '@/lib/contract-display-names'
 import { useT } from '@memry/i18n/renderer'
 
 // ============================================================================
@@ -75,17 +76,17 @@ export function SortSelector({
   const filteredProperties = useMemo(() => {
     if (!searchQuery) return availableProperties
     const query = searchQuery.toLowerCase()
-    return availableProperties.filter((prop) => prop.name.toLowerCase().includes(query))
+    return availableProperties.filter((prop) =>
+      getPropertyLabel(prop.name).toLowerCase().includes(query)
+    )
   }, [availableProperties, searchQuery])
 
   const currentPropertyName = useMemo(() => {
     if (!primary?.property) return null
     const builtIn = builtInColumns.find((col) => col.id === primary.property)
     if (builtIn) return builtIn.displayName
-    const custom = availableProperties.find((prop) => prop.name === primary.property)
-    if (custom) return capitalizeFirst(custom.name)
-    return capitalizeFirst(primary.property)
-  }, [primary, builtInColumns, availableProperties])
+    return getPropertyLabel(primary.property)
+  }, [primary, builtInColumns])
 
   // Select a property: same property toggles direction, new property starts asc.
   const handleSelectProperty = useCallback(
@@ -201,7 +202,7 @@ export function SortSelector({
                 {filteredProperties.map((prop) => (
                   <PropertyRow
                     key={prop.name}
-                    name={capitalizeFirst(prop.name)}
+                    name={getPropertyLabel(prop.name)}
                     icon={getColumnIcon(prop.name)}
                     isSelected={primary?.property === prop.name}
                     onClick={() => handleSelectProperty(prop.name)}
@@ -304,16 +305,6 @@ function PropertyRow({
       {isSelected && <Check className="size-3.5 shrink-0 text-[var(--tint)]" />}
     </button>
   )
-}
-
-// ============================================================================
-// Utilities
-// ============================================================================
-
-function capitalizeFirst(str: string): string {
-  if (!str) return str
-  const spaced = str.replace(/([A-Z])/g, ' $1').trim()
-  return spaced.charAt(0).toUpperCase() + spaced.slice(1)
 }
 
 export default SortSelector

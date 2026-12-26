@@ -13,11 +13,13 @@
 //! | an unopenable update stops the document  | §7.9's stop-at-gap                  |
 //! | a baseline is taken only when §7.8 says  | §7.8, §7.5                          |
 //! | a tombstoned document is not body-pulled | §7.15                               |
+//! | refs progress counts items, not cursors  | §10.11; FR-028                      |
 //! | elevated bodies run in parallel          | §10.7; the body pass's concurrency  |
 //! | a 429 in the bodies pass is paused out   | §7.10 `retryOn429: false`           |
 //! | a resumed bodies pass skips finished docs | §7.8 via the batch probe           |
 
-mod http_fakes;
+#[allow(unused_imports)]
+use crate::http_fakes;
 
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -35,7 +37,8 @@ use memry_core::protocol::envelope::{EnvelopeError, RecordEnvelope};
 use memry_core::protocol::http::{BOOTSTRAP_TOKEN_HEADER, ClientIdentity, HttpClient};
 use memry_core::protocol::types::Declaration;
 use memry_core::seams::diagnostics::{
-    BootstrapOutcome, CoreDiagnostic, DiagnosticPhase, DiagnosticsSink, RequestStats,
+    BootstrapOutcome, CoreDiagnostic, DiagnosticItemType, DiagnosticPhase, DiagnosticsSink,
+    RequestStats, UnopenedCause,
 };
 use memry_core::storage::repositories::{instants, sync_items};
 use memry_core::storage::{Db, open_data};
@@ -43,7 +46,8 @@ use memry_core::sync::body_pull::{BodyPull, CrdtCipher, PackedUpdate, crdt_curso
 use memry_core::sync::bootstrap::BootstrapClient;
 use memry_core::sync::diagnostics::RunDiagnostics;
 use memry_core::sync::first_sync::{
-    BODY_CONCURRENCY_ELEVATED, FirstSync, FirstSyncPhase, FirstSyncProgress, ProgressSink,
+    BODY_CONCURRENCY_ELEVATED, FirstSync, FirstSyncLimits, FirstSyncPhase, FirstSyncProgress,
+    ProgressSink,
 };
 use memry_core::sync::first_sync_store::read_meta;
 use memry_core::sync::note_body_feed::META_NOTE_BODY_LEGACY_PULL;
@@ -58,19 +62,16 @@ use yrs::{
 
 // ---------------------------------------------------------------- fixtures
 
-static SCRATCH: AtomicU64 = AtomicU64::new(0);
-
 const NOTE: &str = "abc123def456";
 const VAULT_KEY: [u8; 32] = [3u8; 32];
 const MODIFIED_AT: &str = "2026-09-10T00:00:00.000Z";
 
 fn scratch_db(label: &str) -> Db {
-    let unique = SCRATCH.fetch_add(1, Ordering::Relaxed);
-    let dir: PathBuf = std::env::temp_dir().join(format!(
-        "memry-first-sync-{label}-{}-{unique}",
-        std::process::id()
-    ));
-    let _ = std::fs::remove_dir_all(&dir);
+    let dir: PathBuf = tempfile::Builder::new()
+        .prefix(&format!("memry-first-sync-{label}-"))
+        .tempdir()
+        .expect("the scratch directory")
+        .keep();
     std::fs::create_dir_all(&dir).expect("create the scratch directory");
     open_data(&dir.join("data.db")).expect("open data.db")
 }
@@ -1025,6 +1026,162 @@ async fn a_forged_delete_for_a_deleted_id_leaves_the_note_live() {
     assert_eq!(text_of(&db, NOTE), "Still here");
 }
 
+/// §10.11: the records phase counts this device's own note and journal rows,
+/// with no total until the feed has been read to its end. The server cursor is
+/// a per-user sequence over every vault and every edit, so it is never a count.
+#[tokio::test]
+async fn the_refs_pass_reports_items_listed_not_server_cursors() {
+    let db = scratch_db("refs-progress");
+    let (public_key, _secret) =
+        memry_core::crypto::sodium::sign_seed_keypair(&[23u8; 32]).expect("keypair");
+
+    let transport = FakeTransport::new(vec![
+        response(
+            200,
+            &changes_page(
+                &[(NOTE, "note"), ("def456abc789", "note")],
+                &["aaa111bbb222"],
+                50_000,
+                true,
+            ),
+        ),
+        response(
+            200,
+            &changes_page(
+                &[("ccc333ddd444", "note")],
+                &["eee555fff666"],
+                50_002,
+                false,
+            ),
+        ),
+        // The pages' deleted ids are pulled together (§5.12.1, C62.1); none
+        // is served.
+        response(200, r#"{"items": []}"#),
+        // The metadata pass never answers: only the refs pass is under test.
+        Err(memry_core::api::errors::TransportError::Cancelled),
+    ]);
+    let progress = RecordedProgress::new();
+    let run = first_sync(&db, transport, public_key, progress.clone())
+        .run(epoch(MODIFIED_AT) + 1_000)
+        .await;
+    assert!(run.is_err(), "the run stops in the metadata pass");
+
+    // Page one has more: three rows are not yet known to be the vault. The
+    // feed's end makes the total known; no body is held yet.
+    let records: Vec<(u64, Option<u64>)> = progress
+        .seen()
+        .iter()
+        .filter(|p| p.phase == FirstSyncPhase::Records)
+        .map(|p| (p.completed, p.total))
+        .collect();
+    assert_eq!(records, vec![(0, None), (0, Some(3))]);
+    assert!(
+        progress
+            .seen()
+            .iter()
+            .all(|p| p.completed < 50_000 && p.total.is_none_or(|total| total < 50_000)),
+        "{:?}",
+        progress.seen()
+    );
+}
+
+/// The `itemIds` of every `/sync/pull` a transport saw, in order.
+fn pulled_ids(transport: &FakeTransport) -> Vec<Vec<String>> {
+    transport
+        .calls_to("/sync/pull")
+        .iter()
+        .map(|call| {
+            let body: Json =
+                serde_json::from_slice(call.body.as_deref().expect("a pull body")).expect("json");
+            serde_json::from_value(body["itemIds"].clone()).expect("itemIds")
+        })
+        .collect()
+}
+
+/// §5.12.1, §10.6.1 (C62.1): the refs pass queues each page's `deleted` ids
+/// and pulls them together, not once per page. The queue is durable, so a
+/// run killed between pages still pulls the ids of the pages it read.
+#[tokio::test]
+async fn deleted_ids_are_pulled_together_across_pages_and_survive_a_kill() {
+    let db = scratch_db("deleted-batch");
+    let (public_key, _secret) =
+        memry_core::crypto::sodium::sign_seed_keypair(&[23u8; 32]).expect("keypair");
+
+    let killed = FakeTransport::new(vec![
+        response(200, &changes_page(&[], &["aaa111bbb222"], 10, true)),
+        response(200, &changes_page(&[], &["bbb222ccc333"], 11, true)),
+        Err(memry_core::api::errors::TransportError::Cancelled),
+    ]);
+    let run = first_sync(
+        &db,
+        killed.clone(),
+        public_key.clone(),
+        RecordedProgress::new(),
+    )
+    .run(epoch(MODIFIED_AT) + 1_000)
+    .await;
+    assert!(run.is_err(), "the run is killed in the refs pass");
+    assert!(
+        pulled_ids(&killed).is_empty(),
+        "under a full chunk, nothing is pulled yet"
+    );
+
+    let resumed = FakeTransport::new(vec![
+        response(200, &changes_page(&[], &["ccc333ddd444"], 12, false)),
+        response(200, r#"{"items": []}"#),
+        // Whatever follows the refs pass is not under test.
+        Err(memry_core::api::errors::TransportError::Cancelled),
+    ]);
+    let _ = first_sync(&db, resumed.clone(), public_key, RecordedProgress::new())
+        .run(epoch(MODIFIED_AT) + 2_000)
+        .await;
+    assert_eq!(
+        pulled_ids(&resumed),
+        vec![vec![
+            "aaa111bbb222".to_owned(),
+            "bbb222ccc333".to_owned(),
+            "ccc333ddd444".to_owned()
+        ]],
+        "one pull carries the ids of every page, the killed run's too"
+    );
+}
+
+/// C62.1: the queue never holds a full chunk past its page. A page with 150
+/// deleted ids pulls 100 at once and the other 50 with the last page.
+#[tokio::test]
+async fn a_full_chunk_of_deleted_ids_is_pulled_before_the_feed_ends() {
+    let db = scratch_db("deleted-chunks");
+    let (public_key, _secret) =
+        memry_core::crypto::sodium::sign_seed_keypair(&[23u8; 32]).expect("keypair");
+    let ids: Vec<String> = (0..150).map(|n| format!("{n:012}")).collect();
+    let listed: Vec<&str> = ids.iter().map(String::as_str).collect();
+
+    let transport = FakeTransport::new(vec![
+        response(200, &changes_page(&[], &listed, 10, true)),
+        response(200, r#"{"items": []}"#),
+        response(200, &changes_page(&[], &[], 11, false)),
+        response(200, r#"{"items": []}"#),
+        Err(memry_core::api::errors::TransportError::Cancelled),
+    ]);
+    let _ = first_sync(&db, transport.clone(), public_key, RecordedProgress::new())
+        .run(epoch(MODIFIED_AT) + 1_000)
+        .await;
+    let pulls = pulled_ids(&transport);
+    assert_eq!(
+        pulls.iter().map(Vec::len).collect::<Vec<_>>(),
+        vec![100, 50]
+    );
+    assert_eq!(
+        pulls.concat(),
+        ids,
+        "every id is pulled once, in feed order"
+    );
+    assert!(
+        transport.calls()[1].url.contains("/sync/pull"),
+        "the full chunk is pulled before the next page is read"
+    );
+}
+
 /// §5.14 (#5411 review): the pull of a refs page's `deleted` ids answered with
 /// no pull envelope reopens the cursor-skip repair, so the next pull re-reads
 /// the feed and retries those deletes. The page's refs are still recorded and
@@ -1260,6 +1417,23 @@ fn first_sync_with(
     FirstSync::new(pull, bodies, db.clone()).with_progress(progress)
 }
 
+fn bootstrap_opened()
+-> Result<memry_core::seams::transport::HttpResponse, memry_core::api::errors::TransportError> {
+    response(
+        200,
+        &json!({"session": {"token": "boot-token", "expiresAt": 4_000_000_000i64}, "tailCursor": 10})
+            .to_string(),
+    )
+}
+
+fn closed_with_token(transport: &FakeTransport) -> Vec<Option<String>> {
+    transport
+        .calls_to("/sync/bootstrap/close")
+        .iter()
+        .map(|call| call.headers.get(BOOTSTRAP_TOKEN_HEADER).cloned())
+        .collect()
+}
+
 #[tokio::test]
 async fn a_first_sync_that_fails_mid_run_still_closes_its_bootstrap_session() {
     // #5281: an early error return used to skip the close, so the session
@@ -1268,11 +1442,7 @@ async fn a_first_sync_that_fails_mid_run_still_closes_its_bootstrap_session() {
     let (public_key, _secret) =
         memry_core::crypto::sodium::sign_seed_keypair(&[37u8; 32]).expect("keypair");
     let transport = FakeTransport::new(vec![
-        response(
-            200,
-            &json!({"session": {"token": "boot-token", "expiresAt": 4_000_000_000i64}, "tailCursor": 10})
-                .to_string(),
-        ),
+        bootstrap_opened(),
         error_response(400, "VALIDATION_ERROR", "the change feed refused"),
         response(200, &json!({"success": true}).to_string()),
     ]);
@@ -1284,15 +1454,46 @@ async fn a_first_sync_that_fails_mid_run_still_closes_its_bootstrap_session() {
         .await;
 
     assert!(failed.is_err(), "the change feed failure fails the run");
-    let close = transport.calls_to("/sync/bootstrap/close");
-    assert_eq!(close.len(), 1);
     assert_eq!(
-        close[0]
-            .headers
-            .get(BOOTSTRAP_TOKEN_HEADER)
-            .map(String::as_str),
-        Some("boot-token")
+        closed_with_token(&transport),
+        [Some("boot-token".to_string())]
     );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_first_sync_cancelled_mid_run_still_closes_its_bootstrap_session() {
+    // A shell cancels by dropping the run (a foreign future, an aborted
+    // task), which no `.await` after the passes survives.
+    let db = scratch_db("close-on-cancel");
+    let (public_key, _secret) =
+        memry_core::crypto::sodium::sign_seed_keypair(&[38u8; 32]).expect("keypair");
+    let transport = FakeTransport::slow(
+        vec![
+            bootstrap_opened(),
+            response(200, &changes_page(&[(NOTE, "note")], &[], 10, false)),
+            response(200, &json!({"success": true}).to_string()),
+        ],
+        50,
+    );
+    let bootstrap = Arc::new(BootstrapClient::new(http(transport.clone())));
+    let run = first_sync(&db, transport.clone(), public_key, RecordedProgress::new())
+        .with_bootstrap(Arc::clone(&bootstrap));
+
+    // The open answers at 50 ms; at 75 ms the change feed is still in flight.
+    let cancelled = tokio::time::timeout(
+        std::time::Duration::from_millis(75),
+        run.run(epoch(MODIFIED_AT) + 1_000),
+    )
+    .await;
+    assert!(cancelled.is_err(), "the run was dropped mid-feed");
+    assert_eq!(transport.call_count(), 2, "the open and the change feed");
+
+    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    assert_eq!(
+        closed_with_token(&transport),
+        [Some("boot-token".to_string())]
+    );
+    assert_eq!(bootstrap.header(0), None);
 }
 
 #[tokio::test]
@@ -1514,6 +1715,24 @@ async fn an_elevated_first_sync_pulls_bodies_in_parallel_with_the_session_token(
     assert!(crdt.iter().all(|call| {
         call.headers.get(BOOTSTRAP_TOKEN_HEADER).map(String::as_str) == Some("boot-token")
     }));
+    // The close names its session, or the server answers 401 and the user's
+    // concurrent-session slot stays held until the token expires (§10.2).
+    let closes: Vec<_> = transport
+        .calls
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|call| call.url.ends_with("/sync/bootstrap/close"))
+        .cloned()
+        .collect();
+    assert_eq!(closes.len(), 1);
+    assert_eq!(
+        closes[0]
+            .headers
+            .get(BOOTSTRAP_TOKEN_HEADER)
+            .map(String::as_str),
+        Some("boot-token")
+    );
 
     // Overlapping, and never wider than the elevated cap.
     let widest = transport.max_in_flight.load(Ordering::SeqCst) as usize;
@@ -1594,6 +1813,61 @@ impl DiagnosticsSink for CapturedDiagnostics {
     fn record(&self, event: CoreDiagnostic) {
         self.0.lock().unwrap().push(event);
     }
+}
+
+#[tokio::test]
+async fn a_completed_first_sync_reports_a_stopped_body_without_advancing_its_cursor() {
+    let db = scratch_db("stopped-body-diagnostic");
+    let (public_key, _) =
+        memry_core::crypto::sodium::sign_seed_keypair(&[44u8; 32]).expect("keypair");
+    let transport = FakeTransport::new(vec![
+        response(200, &changes_page(&[(NOTE, "note")], &[], 10, false)),
+        response(200, &json!({"items": [record_envelope(NOTE, "note")]}).to_string()),
+        response(200, &json!({"notes": {
+            NOTE: {"updates": [{"sequenceNum": 1, "data": "!", "signerDeviceId": "device-a"}], "hasMore": false, "floor": 0}
+        }, "snapshotMeta": {}}).to_string()),
+    ]);
+    let sink = Arc::new(CapturedDiagnostics::default());
+    let fill = first_sync(&db, transport, public_key, RecordedProgress::new())
+        .with_diagnostics(RunDiagnostics::new(sink.clone()));
+    let report = fill
+        .run(epoch(MODIFIED_AT) + 1_000)
+        .await
+        .expect("partial first sync is interactive");
+
+    assert!(fill.is_complete().await.expect("durable completion"));
+    assert_eq!(report.metadata_applied, 1);
+    assert_eq!(report.metadata_corrupt, 0);
+    assert_eq!(report.bodies.stopped, [NOTE]);
+    assert_eq!(report.bodies_owed, 1);
+    let cursor = db
+        .call_blocking(|conn| store::read_cursor(conn, &crdt_cursor_scope(NOTE)))
+        .expect("body cursor");
+    assert!(
+        cursor.is_none(),
+        "the next pass must still see the stopped update"
+    );
+    let events: Vec<_> = sink
+        .0
+        .lock()
+        .unwrap()
+        .iter()
+        .copied()
+        .filter(|event| {
+            matches!(
+                event,
+                CoreDiagnostic::UnopenedItems { .. } | CoreDiagnostic::UnopenedInventoryFailed
+            )
+        })
+        .collect();
+    assert_eq!(
+        events,
+        [CoreDiagnostic::UnopenedItems {
+            cause: UnopenedCause::InvalidBase64,
+            item_type: DiagnosticItemType::BodyUpdate,
+            count: 1
+        },]
+    );
 }
 
 /// #5215: the incident's first sync. The bootstrap open is refused 409, so the
@@ -1749,6 +2023,333 @@ async fn a_note_outside_the_window_is_owed_a_body_pull() {
         .call_blocking(|conn| memry_core::sync::body_debt::owed(conn))
         .expect("debts");
     assert_eq!(owed, vec![NOTE.to_owned()]);
+}
+
+/// Desktop's first sync ([`FirstSyncLimits::ALL`]) has no window: a sixty-day-old note's body
+/// is pulled with the rest, as Electron's is.
+#[tokio::test]
+async fn an_unwindowed_first_sync_pulls_a_note_older_than_the_window() {
+    let db = scratch_db("unwindowed");
+    let (public_key, secret_key) =
+        memry_core::crypto::sodium::sign_seed_keypair(&[29u8; 32]).expect("keypair");
+    let transport = FakeTransport::new(vec![
+        response(200, &changes_page(&[(NOTE, "note")], &[], 10, false)),
+        response(
+            200,
+            &json!({"items": [record_envelope(NOTE, "note")]}).to_string(),
+        ),
+        http_fakes::probe_refused(),
+        response(200, &json!({"snapshot": Json::Null}).to_string()),
+        response(
+            200,
+            &json!({"updates": [{
+                "sequenceNum": 1,
+                "data": packed_base64(NOTE, &body_update("Old words"), &secret_key),
+                "createdAt": 1_700_000_000_000i64,
+                "signerDeviceId": "device-a"
+            }], "hasMore": false})
+            .to_string(),
+        ),
+    ]);
+    let sixty_days_ms = 60 * 24 * 60 * 60 * 1_000;
+    let report = first_sync(&db, transport, public_key, RecordedProgress::new())
+        .with_limits(FirstSyncLimits::ALL)
+        .run(epoch(MODIFIED_AT) + sixty_days_ms)
+        .await
+        .expect("the first sync");
+
+    assert_eq!(report.bodies.documents, 1, "no window");
+    assert_eq!(text_of(&db, NOTE), "Old words");
+}
+
+// ------------------------------------------- "owed" means "awaits its body"
+//
+// `body_debt`'s invariant: a live note or journal whose record came from the
+// server and whose server body this device's log does not wholly hold is owed.
+// The external feed and the snapshot push trust it, so every door the first
+// sync opens has a test: the metadata pass's apply, a run that dies before its
+// bodies, and a body pull that stopped in a run that still completed.
+
+fn is_owed(db: &Db, doc_id: &str) -> bool {
+    let id = doc_id.to_owned();
+    db.call_blocking(move |conn| memry_core::sync::body_debt::is_owed(conn, &id))
+        .expect("the debt")
+}
+
+const OTHER: &str = "def456abc789";
+const OLDER: &str = "2026-09-09T00:00:00.000Z";
+
+#[tokio::test]
+async fn a_document_record_the_metadata_pass_applies_is_owed_in_the_same_step() {
+    let db = scratch_db("metadata-owes");
+    let transport = FakeTransport::new(vec![response(
+        200,
+        &json!({"items": [record_envelope(NOTE, "note")]}).to_string(),
+    )]);
+    let pull = PullLoop::new(
+        http(transport),
+        db.clone(),
+        Declaration::subscribed(),
+        ScriptedCipher::new(&[(NOTE, &note_payload())]),
+    );
+    let report = pull.fetch_ids(&[NOTE.to_owned()]).await.expect("the fetch");
+    assert_eq!(report.applied, 1);
+    assert!(
+        is_owed(&db, NOTE),
+        "the record is here and its body is not: nothing may build on the empty document"
+    );
+}
+
+#[tokio::test]
+async fn a_first_sync_that_dies_before_a_body_arrives_leaves_its_document_owed() {
+    let db = scratch_db("dies-before-body");
+    let (public_key, _secret) =
+        memry_core::crypto::sodium::sign_seed_keypair(&[29u8; 32]).expect("keypair");
+    let transport = FakeTransport::new(vec![
+        response(200, &changes_page(&[(NOTE, "note")], &[], 10, false)),
+        response(
+            200,
+            &json!({"items": [record_envelope(NOTE, "note")]}).to_string(),
+        ),
+        // The bodies pass: the network is gone.
+        Err(memry_core::api::errors::TransportError::Cancelled),
+        Err(memry_core::api::errors::TransportError::Cancelled),
+    ]);
+    let run = first_sync(&db, transport, public_key, RecordedProgress::new())
+        .run(epoch(MODIFIED_AT) + 1_000)
+        .await;
+    assert!(run.is_err(), "the run died in its bodies pass");
+    assert!(is_owed(&db, NOTE), "inside the window, and not merged");
+}
+
+/// A run an older build began applied its records without debts. The resumed
+/// run's bodies pass owes them before it pulls, so one that dies there still
+/// leaves the document owed.
+#[tokio::test]
+async fn a_record_applied_without_a_debt_is_owed_by_the_bodies_pass_before_it_pulls() {
+    let db = scratch_db("older-build-resume");
+    let (public_key, _secret) =
+        memry_core::crypto::sodium::sign_seed_keypair(&[41u8; 32]).expect("keypair");
+    let older_build = FakeTransport::new(vec![
+        response(200, &changes_page(&[(NOTE, "note")], &[], 10, false)),
+        response(
+            200,
+            &json!({"items": [record_envelope(NOTE, "note")]}).to_string(),
+        ),
+        Err(memry_core::api::errors::TransportError::Cancelled),
+        Err(memry_core::api::errors::TransportError::Cancelled),
+    ]);
+    let run = first_sync(
+        &db,
+        older_build,
+        public_key.clone(),
+        RecordedProgress::new(),
+    )
+    .run(epoch(MODIFIED_AT) + 1_000)
+    .await;
+    assert!(run.is_err());
+    // What a build before this invariant left behind: the record, no debt.
+    db.call_blocking(|conn| memry_core::sync::body_debt::settle(conn, NOTE))
+        .expect("settle");
+
+    let resumed = FakeTransport::new(vec![
+        response(200, &changes_page(&[], &[], 10, false)),
+        Err(memry_core::api::errors::TransportError::Cancelled),
+        Err(memry_core::api::errors::TransportError::Cancelled),
+    ]);
+    let run = first_sync(&db, resumed, public_key, RecordedProgress::new())
+        .run(epoch(MODIFIED_AT) + 2_000)
+        .await;
+    assert!(run.is_err(), "the resumed run died in its bodies pass");
+    assert!(is_owed(&db, NOTE));
+}
+
+#[tokio::test]
+async fn a_window_document_whose_pull_stopped_stays_owed_and_a_merged_one_is_settled() {
+    let db = scratch_db("window-settle");
+    let (public_key, secret_key) =
+        memry_core::crypto::sodium::sign_seed_keypair(&[31u8; 32]).expect("keypair");
+    let older = json!({"title": "Other", "modifiedAt": OLDER}).to_string();
+    let transport = FakeTransport::new(vec![
+        response(
+            200,
+            &changes_page(&[(NOTE, "note"), (OTHER, "note")], &[], 10, false),
+        ),
+        response(
+            200,
+            &json!({"items": [record_envelope(NOTE, "note"), record_envelope(OTHER, "note")]})
+                .to_string(),
+        ),
+        // Newest first: NOTE merges to the server's head.
+        http_fakes::probe_refused(),
+        response(200, &json!({"snapshot": Json::Null}).to_string()),
+        response(
+            200,
+            &json!({"updates": [{
+                "sequenceNum": 1,
+                "data": packed_base64(NOTE, &body_update("merged"), &secret_key),
+                "signerDeviceId": "device-a"
+            }], "hasMore": false})
+            .to_string(),
+        ),
+        // OTHER stops at an update whose signer this device cannot resolve.
+        response(200, &json!({"snapshot": Json::Null}).to_string()),
+        response(
+            200,
+            &json!({"updates": [
+                {"sequenceNum": 1, "data": packed_base64(OTHER, &body_update("first"), &secret_key), "signerDeviceId": "device-a"},
+                {"sequenceNum": 2, "data": packed_base64(OTHER, &body_update("second"), &secret_key), "signerDeviceId": "device-unknown"}
+            ], "hasMore": false})
+            .to_string(),
+        ),
+    ]);
+    let http = http(transport);
+    let pull = Arc::new(PullLoop::new(
+        Arc::clone(&http),
+        db.clone(),
+        Declaration::subscribed(),
+        ScriptedCipher::new(&[(NOTE, &note_payload()), (OTHER, &older)]),
+    ));
+    let bodies = Arc::new(BodyPull::new(
+        http,
+        db.clone(),
+        Declaration::subscribed(),
+        RealCrdtCipher::with("device-a", public_key),
+    ));
+    let report = FirstSync::new(pull, bodies, db.clone())
+        .run(epoch(MODIFIED_AT) + 1_000)
+        .await
+        .expect("a stop does not fail the run");
+    assert_eq!(report.bodies.stopped, vec![OTHER.to_owned()]);
+    assert!(
+        !is_owed(&db, NOTE),
+        "its pull reached the head and stored it all"
+    );
+    assert!(
+        is_owed(&db, OTHER),
+        "its log holds update 1 and not update 2: a partial body is still owed"
+    );
+}
+
+/// The end of the chain the invariant protects: an outside edit of a note the
+/// first sync has typed but not given its body yet is held, and once the body
+/// has merged the same edit lands on top of it, so the text appears once.
+#[cfg(feature = "markdown")]
+#[tokio::test]
+async fn an_outside_edit_waits_for_the_body_the_first_sync_has_not_pulled_yet() {
+    use memry_core::domain::external_feed::{
+        FeedInput, FeedOutcome, feed_external_edit, seed_body_if_empty,
+    };
+    use memry_core::markdown::convert::api::Converter;
+    use memry_core::markdown::schema::callout_types::CalloutTypes;
+
+    let db = scratch_db("feed-waits");
+    let (public_key, secret_key) =
+        memry_core::crypto::sodium::sign_seed_keypair(&[37u8; 32]).expect("keypair");
+    let dying = FakeTransport::new(vec![
+        response(200, &changes_page(&[(NOTE, "note")], &[], 10, false)),
+        response(
+            200,
+            &json!({"items": [record_envelope(NOTE, "note")]}).to_string(),
+        ),
+        Err(memry_core::api::errors::TransportError::Cancelled),
+        Err(memry_core::api::errors::TransportError::Cancelled),
+    ]);
+    let run = first_sync(&db, dying, public_key.clone(), RecordedProgress::new())
+        .run(epoch(MODIFIED_AT) + 1_000)
+        .await;
+    assert!(run.is_err());
+
+    let converter = Converter::new(CalloutTypes::new(Vec::new()));
+    let file = "Hello from the server\n\nA line typed in another editor";
+    let write = |seed: bool| {
+        db.call_blocking(|conn| {
+            let input = FeedInput {
+                note_id: NOTE,
+                markdown: file,
+                note_path: Some("A note.md"),
+                writing: None,
+                frontmatter: None,
+                embeds: None,
+            };
+            Ok(if seed {
+                seed_body_if_empty(conn, &converter, input, "device-local", 5)
+            } else {
+                feed_external_edit(conn, &converter, input, "device-local", 5)
+            })
+        })
+        .expect("storage")
+        .expect("the feed itself does not fail")
+    };
+    let local_updates = || {
+        db.call_blocking(|conn| {
+            Ok(conn
+                .query_row(
+                    "SELECT COUNT(*) FROM outbox WHERE item_id = ?1",
+                    [NOTE],
+                    |row| row.get::<_, i64>(0),
+                )
+                .expect("count"))
+        })
+        .expect("count")
+    };
+    assert_eq!(
+        write(true),
+        FeedOutcome::Owed,
+        "the seed of an adopted file"
+    );
+    assert_eq!(
+        write(false),
+        FeedOutcome::Owed,
+        "the feed of a changed file"
+    );
+    assert_eq!(local_updates(), 0, "no second copy of the body to push");
+
+    // The server body as a peer's editor wrote it (the converter's layout).
+    let authored: Arc<Mutex<Vec<Vec<u8>>>> = Arc::default();
+    let sink: UpdateSink = {
+        let authored = Arc::clone(&authored);
+        Arc::new(move |_, bytes: &[u8]| authored.lock().unwrap().push(bytes.to_vec()))
+    };
+    let peer = DocumentRegistry::new("device-a", sink)
+        .get_or_open(NOTE)
+        .expect("open");
+    assert!(converter.seed_body(
+        &peer,
+        "Hello from the server",
+        None,
+        None,
+        &memry_core::markdown::convert::NoEmbeds
+    ));
+    let seeded = authored.lock().unwrap().remove(0);
+    let resumed = FakeTransport::new(vec![
+        response(200, &changes_page(&[], &[], 10, false)),
+        http_fakes::probe_refused(),
+        response(200, &json!({"snapshot": Json::Null}).to_string()),
+        response(
+            200,
+            &json!({"updates": [{
+                "sequenceNum": 1,
+                "data": packed_base64(NOTE, &seeded, &secret_key),
+                "signerDeviceId": "device-a"
+            }], "hasMore": false})
+            .to_string(),
+        ),
+    ]);
+    first_sync(&db, resumed, public_key, RecordedProgress::new())
+        .run(epoch(MODIFIED_AT) + 2_000)
+        .await
+        .expect("the resumed run");
+    assert!(!is_owed(&db, NOTE));
+
+    assert_eq!(write(false), FeedOutcome::Fed);
+    let text = text_of(&db, NOTE);
+    assert_eq!(
+        text.matches("Hello from the server").count(),
+        1,
+        "the edit landed on the server body, not beside it: {text:?}"
+    );
+    assert!(text.contains("A line typed in another editor"), "{text:?}");
 }
 
 /// A first sync iOS killed in the bodies pass resumes without pulling the

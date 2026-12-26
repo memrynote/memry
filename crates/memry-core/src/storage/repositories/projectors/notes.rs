@@ -16,12 +16,17 @@
 //! optional field is `opt_null`, because a projector substitutes and never
 //! refuses (§13.3, §A.4, spec-defect 53).
 
+use std::collections::HashMap;
+
 use rusqlite::{Connection, params};
 
 use crate::api::errors::StorageError;
 
 use super::super::schema::{Field, Kind, Object, ProjectionError, read_fields};
-use super::{ItemContext, clock_text, failed, instant, json, strings, text, text_or_default};
+use super::{
+    ItemContext, clock_text, failed, instant, json, project_icon_color, strings, text,
+    text_or_default,
+};
 
 /// §13.7.1. `markdown | pdf | image | audio | video`; a binary type has no CRDT
 /// body.
@@ -71,7 +76,6 @@ const JOURNAL_FIELDS: &[Field] = &[
     Field::opt_null("tags", Kind::TextArray),
     Field::opt_null("pinnedTags", Kind::TextArray),
     Field::opt_null("emoji", Kind::Text),
-    Field::opt_null("iconColor", Kind::Text),
     Field::opt_null("properties", Kind::Object),
     Field::opt_null("aliases", Kind::TextArray),
     Field::opt_null("clock", Kind::Clock),
@@ -112,7 +116,17 @@ pub fn project_note(
              aliases = COALESCE(excluded.aliases, notes.aliases),
              properties = excluded.properties,
              created_at = excluded.created_at,
-             modified_at = excluded.modified_at,
+             -- A body edit moves `modifiedAt` with no clock tick (chapter 06
+             -- §6.4, #2616), so a record reaching a live note can carry an
+             -- older time than the row's: the later one stays.
+             modified_at = CASE
+                 WHEN notes.deleted_at IS NOT NULL
+                   OR excluded.deleted_at IS NOT NULL
+                   OR notes.modified_at IS NULL
+                   OR excluded.modified_at > notes.modified_at
+                 THEN excluded.modified_at
+                 ELSE notes.modified_at
+             END,
              clock = excluded.clock,
              synced_at = excluded.synced_at,
              deleted_at = excluded.deleted_at",
@@ -138,7 +152,7 @@ pub fn project_note(
     })
     .map_err(failed)?;
 
-    super::project_icon_color(conn, "note", item.item_id, "emoji", item.deleted_at, view)?;
+    project_icon_color(conn, "note", item, view)?;
     project_tags(conn, item, view)
 }
 
@@ -207,12 +221,24 @@ pub fn project_journal(
 ///
 /// `pinned_at` records membership of `pinnedTags`, not an instant the payload
 /// carries — the payload has no such instant — so it holds the apply time of
-/// the payload that pinned it.
+/// the payload that pinned it. A tag pinned before keeps its instant through
+/// later payloads (`applyPinnedTags`), so editing a pinned note does not move it
+/// to the end of the pinned list.
 fn project_tags(
     conn: &Connection,
     item: ItemContext<'_>,
     view: &Object,
 ) -> Result<(), StorageError> {
+    let was_pinned: HashMap<String, i64> = conn
+        .prepare_cached(
+            "SELECT tag, pinned_at FROM note_tags WHERE note_id = ?1 AND pinned_at IS NOT NULL",
+        )
+        .and_then(|mut statement| {
+            statement
+                .query_map(params![item.item_id], |row| Ok((row.get(0)?, row.get(1)?)))?
+                .collect()
+        })
+        .map_err(failed)?;
     conn.prepare_cached("DELETE FROM note_tags WHERE note_id = ?1")
         .and_then(|mut statement| statement.execute(params![item.item_id]))
         .map_err(failed)?;
@@ -220,7 +246,9 @@ fn project_tags(
     let pinned = strings(view, "pinnedTags");
     let clock = clock_text(view);
     for (position, tag) in strings(view, "tags").into_iter().enumerate() {
-        let pinned_at = pinned.contains(&tag).then_some(item.synced_at);
+        let pinned_at = pinned
+            .contains(&tag)
+            .then(|| was_pinned.get(&tag).copied().unwrap_or(item.synced_at));
         conn.prepare_cached(
             "INSERT INTO note_tags (note_id, tag, position, pinned_at, clock, synced_at, deleted_at)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)

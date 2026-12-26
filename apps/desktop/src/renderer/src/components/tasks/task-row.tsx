@@ -13,6 +13,7 @@ import { TaskTitleText } from '@/components/tasks/task-title-text'
 import { replaceWikiLinks } from '@memry/shared/wiki-target'
 import { TaskRowReminder, TaskRowStartDate } from '@/components/tasks/task-row-schedule'
 import type { Task } from '@/data/task-model'
+import { useT } from '@memry/i18n/renderer'
 import type { Project, Status } from '@/data/tasks-data'
 
 // ============================================================================
@@ -26,7 +27,6 @@ interface TaskRowProps {
   isCompleted: boolean
   isSelected?: boolean
   showProjectBadge?: boolean
-  onToggleComplete: (taskId: string) => void
   onUpdateTask?: (taskId: string, updates: Partial<Task>) => void
   onClick?: (taskId: string) => void
   className?: string
@@ -103,7 +103,6 @@ export const TaskRow = ({
   isCompleted,
   isSelected = false,
   showProjectBadge = false,
-  onToggleComplete,
   onUpdateTask,
   onClick,
   className,
@@ -118,6 +117,7 @@ export const TaskRow = ({
   meta,
   pickerControl
 }: TaskRowProps): React.JSX.Element => {
+  const { t: tPhaseF } = useT('tasks')
   const {
     settings: { clockFormat }
   } = useGeneralSettings()
@@ -183,7 +183,12 @@ export const TaskRow = ({
         isSelected && !isCheckedForSelection && 'bg-primary/10 ring-1 ring-inset ring-primary/30',
         className
       )}
-      aria-label={`Task: ${titleLabel}${isCompleted ? ', completed' : ''}`}
+      aria-label={tPhaseF(
+        isCompleted
+          ? 'phaseF.componentsTasksTaskRow.ariaLabelCompleted'
+          : 'phaseF.componentsTasksTaskRow.ariaLabel',
+        { title: titleLabel }
+      )}
       aria-busy={!interactive || undefined}
     >
       {isSelectionMode && showSelection && (
@@ -193,7 +198,7 @@ export const TaskRow = ({
             checked={isCheckedForSelection}
             onChange={() => onToggleSelect?.(task.id)}
             onClick={(e: React.MouseEvent) => e.stopPropagation()}
-            aria-label={`Select ${titleLabel}`}
+            aria-label={tPhaseF('phaseF.componentsTasksTaskRow.selectTask', { title: titleLabel })}
           />
         </div>
       )}
@@ -203,7 +208,6 @@ export const TaskRow = ({
         statuses={project.statuses}
         isCompleted={isCompleted}
         onStatusChange={(statusId) => onUpdateTask?.(task.id, { statusId })}
-        onToggleComplete={() => onToggleComplete(task.id)}
         disabled={!interactive}
         {...pickerProps(pickerControl, 'status')}
       />

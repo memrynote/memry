@@ -1,5 +1,6 @@
 import Foundation
 import MemryCore
+import SwiftUI
 import Synchronization
 import Testing
 
@@ -278,6 +279,7 @@ struct VaultFillTests {
         // The run finished, so the last thing the screen holds is `.filled` —
         // the ticks are asserted on the way through by the guard test below.
         #expect(fill.phase == .filled)
+        #expect(fill.banner == .none)
     }
 
     /// **The failure must not read as an empty vault.** The notes that landed
@@ -288,7 +290,7 @@ struct VaultFillTests {
         let browse = VaultBrowseViewModel(reader: StoreNotes(store: store))
         let filler = StoreFiller(
             store: store, fills: 40,
-            failure: SyncError.Api(source: .Status(status: 503, code: nil, message: "")),
+            failure: SyncError.Api(source: .Transport(source: .Timeout(elapsedMs: 10_000))),
             summary: .none
         )
 
@@ -301,7 +303,13 @@ struct VaultFillTests {
         }
         #expect(error.code != ErrorMapping.unrecognised.code)
         #expect(fill.banner == .failure(error))
+        #expect(error.recourse == .retry)
         #expect(!fill.isPending, "a stopped run holds no pass back")
+        try recordFill(fill, named: "retryable-failure")
+
+        await fill.retry()
+        #expect(filler.history == [.gate, .first, .first])
+        #expect(fill.banner == .failure(error), "the retry also failed and must remain visible")
 
         // The forty that arrived are real and are still listed.
         await browse.loadIfNeeded()
@@ -349,15 +357,37 @@ struct VaultFillTests {
         #expect(filler.history == [.gate, .first, .drain])
     }
 
-    @Test("unopened items never cover the vault, even after a foreground")
-    func unopenedItemsStayQuiet() async {
-        for summary in [FirstSyncSummary.applied(2, corrupt: 1), .applied(2, stopped: 1), .applied(2, corrupt: 1, stopped: 1)] {
-            let fill = VaultFillViewModel(filler: StoreFiller(store: VaultStore(), fills: 2, summary: summary))
-            await fill.begin()
-            #expect(fill.phase == .filled)
-            #expect(fill.banner == .none)
-            await fill.sceneChanged(active: true)
-            #expect(fill.banner == .none)
+    @Test("a successful fill with unopened items shows no banner", arguments: [
+        FirstSyncSummary.applied(2, corrupt: 1),
+        FirstSyncSummary.applied(2, stopped: 1)
+    ])
+    func unopenedItemsDoNotShowABanner(summary: FirstSyncSummary) async throws {
+        let filler = StoreFiller(store: VaultStore(), fills: 2, summary: summary)
+        let fill = VaultFillViewModel(filler: filler)
+        await fill.begin()
+        #expect(fill.phase == .filled)
+        #expect(fill.banner == .none)
+        #expect(filler.history == [.gate, .first, .drain])
+        if summary.metadataCorrupt > 0 { try recordFill(fill, named: "unopened") }
+    }
+
+    private func recordFill(_ model: VaultFillViewModel, named name: String) throws {
+        for (variant, scheme, size, direction) in [
+            ("light", ColorScheme.light, DynamicTypeSize.large, LayoutDirection.leftToRight),
+            ("dark", .dark, .large, .leftToRight),
+            ("largest-rtl", .light, .accessibility5, .rightToLeft)
+        ] {
+            let view = VaultFillView(model: model) {
+                Text("Fixture note").frame(maxWidth: .infinity, alignment: .leading).padding()
+            }
+            .environment(\.colorScheme, scheme)
+            .environment(\.dynamicTypeSize, size)
+            .environment(\.layoutDirection, direction)
+            let renderer = ImageRenderer(content: view)
+            renderer.proposedSize = ProposedViewSize(width: 402, height: nil)
+            renderer.scale = 2
+            let png = try #require(renderer.uiImage?.pngData())
+            Attachment.record(png, named: "first-sync-\(name)-\(variant).png")
         }
     }
 
@@ -426,8 +456,11 @@ struct SyncProgressRelayTests {
     /// by the semaphore wait below, which is what makes the assertion mean
     /// something: a relay that hopped synchronously could not return until the
     /// main actor was free, so `signal()` would never be reached and the wait
-    /// would time out. The wait is bounded at two seconds, so this **fails**
-    /// rather than hangs (spec-defect 99).
+    /// would time out. The wait is bounded, so this **fails** rather than hangs
+    /// (spec-defect 99). The bound only breaks that deadlock; it is not a
+    /// latency budget. At 2 s it timed out on loaded CI runners, where a
+    /// global-queue block can wait seconds for a thread (#5484), so the caller
+    /// gets a thread of its own and the bound is far past any scheduling delay.
     @Test("the relay returns without waiting for the main actor")
     @MainActor
     func theRelayDoesNotWaitForTheMainActor() {
@@ -435,12 +468,15 @@ struct SyncProgressRelayTests {
         let relay = SyncProgressRelay { progress in seen.withLock { $0.append(progress) } }
         let returned = DispatchSemaphore(value: 0)
 
-        DispatchQueue.global().async {
+        // The core calls the relay from the executor's `.userInitiated` queue.
+        let caller = Thread {
             relay.progress(progress: tick(.records, 7, 94))
             returned.signal()
         }
+        caller.qualityOfService = .userInitiated
+        caller.start()
 
-        #expect(returned.wait(timeout: .now() + 2) == .success)
+        #expect(returned.wait(timeout: .now() + 30) == .success)
         // And it really had not delivered yet — the main actor was busy in the
         // wait above, so the hop cannot have run. This is the half that proves
         // the relay enqueued rather than blocked.

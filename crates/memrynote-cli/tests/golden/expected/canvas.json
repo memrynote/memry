@@ -1,0 +1,324 @@
+{
+  "name": "canvas",
+  "steps": [
+    {
+      "argv": [
+        "--json",
+        "canvas",
+        "list"
+      ],
+      "exit": 0,
+      "stdout": "[]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "canvas",
+        "create",
+        "--title",
+        "Plan",
+        "--folder",
+        "Work",
+        "--icon",
+        "star",
+        "--scene-file",
+        "{tmp}/scene.json"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id1>\",\"title\":\"Plan\",\"folder\":\"Work\",\"icon\":\"star\",\"ownerNoteId\":null,\"createdAt\":<ms>,\"updatedAt\":<ms>,\"scene\":\"{\\\"type\\\":\\\"excalidraw\\\",\\\"version\\\":2,\\\"source\\\":\\\"https://excalidraw.com\\\",\\\"elements\\\":[{\\\"id\\\":\\\"card-a\\\",\\\"type\\\":\\\"rectangle\\\",\\\"x\\\":10.5,\\\"y\\\":20,\\\"width\\\":200,\\\"height\\\":80,\\\"isDeleted\\\":false,\\\"customData\\\":{\\\"entityType\\\":\\\"note\\\",\\\"entityId\\\":\\\"note-one\\\"}},{\\\"id\\\":\\\"card-b\\\",\\\"type\\\":\\\"rectangle\\\",\\\"x\\\":300,\\\"y\\\":20.75,\\\"width\\\":200,\\\"height\\\":80,\\\"isDeleted\\\":false,\\\"customData\\\":{\\\"entityType\\\":\\\"task\\\",\\\"entityId\\\":\\\"task-two\\\"}},{\\\"id\\\":\\\"arrow-1\\\",\\\"type\\\":\\\"arrow\\\",\\\"x\\\":210,\\\"y\\\":60,\\\"startBinding\\\":{\\\"elementId\\\":\\\"card-a\\\"},\\\"endBinding\\\":{\\\"elementId\\\":\\\"card-b\\\"},\\\"startArrowhead\\\":null,\\\"endArrowhead\\\":\\\"arrow\\\"},{\\\"id\\\":\\\"text-1\\\",\\\"type\\\":\\\"text\\\",\\\"x\\\":0,\\\"y\\\":0,\\\"text\\\":\\\"Plan \\\\\\\"Q3\\\\\\\" — ünïcode\\\"}],\\\"appState\\\":{\\\"viewBackgroundColor\\\":\\\"#ffffff\\\",\\\"gridSize\\\":null},\\\"files\\\":{},\\\"alpha\\\":true,\\\"zeta\\\":{\\\"b\\\":1,\\\"a\\\":[1.5,-0.25]}}\"}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "canvas",
+        "create"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id2>\",\"title\":null,\"folder\":null,\"icon\":null,\"ownerNoteId\":null,\"createdAt\":<ms>,\"updatedAt\":<ms>,\"scene\":\"{\\\"type\\\":\\\"excalidraw\\\",\\\"version\\\":2,\\\"source\\\":\\\"memry\\\",\\\"elements\\\":[],\\\"appState\\\":{},\\\"files\\\":{}}\"}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "canvas",
+        "create",
+        "--title",
+        "Empty",
+        "--scene-file",
+        "{tmp}/blank.json"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id3>\",\"title\":\"Empty\",\"folder\":null,\"icon\":null,\"ownerNoteId\":null,\"createdAt\":<ms>,\"updatedAt\":<ms>,\"scene\":\"{\\\"type\\\":\\\"excalidraw\\\",\\\"version\\\":2,\\\"source\\\":\\\"memry\\\",\\\"elements\\\":[],\\\"appState\\\":{},\\\"files\\\":{}}\"}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "canvas",
+        "create",
+        "--scene-file",
+        "{tmp}/bad.json"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Canvas scene is not valid JSON\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "canvas",
+        "create",
+        "--scene-file",
+        "{tmp}/missing.json"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "ENOENT: no such file or directory, open '<tmp>/missing.json'\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "canvas",
+        "create",
+        "--folder",
+        "a/b/c/d/e/f/g/h/i"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Canvas folders cannot nest deeper than 8 levels\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "canvas",
+        "list"
+      ],
+      "exit": 0,
+      "stdout": "[{\"id\":\"<id3>\",\"title\":\"Empty\",\"folder\":null,\"icon\":null,\"ownerNoteId\":null,\"createdAt\":<ms>,\"updatedAt\":<ms>,\"itemCount\":0,\"unreadable\":false},{\"id\":\"<id2>\",\"title\":null,\"folder\":null,\"icon\":null,\"ownerNoteId\":null,\"createdAt\":<ms>,\"updatedAt\":<ms>,\"itemCount\":0,\"unreadable\":false},{\"id\":\"<id1>\",\"title\":\"Plan\",\"folder\":\"Work\",\"icon\":\"star\",\"ownerNoteId\":null,\"createdAt\":<ms>,\"updatedAt\":<ms>,\"itemCount\":2,\"unreadable\":false}]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "canvas",
+        "list",
+        "--folder",
+        "Work"
+      ],
+      "exit": 0,
+      "stdout": "[\n  {\n    \"id\": \"<id1>\",\n    \"title\": \"Plan\",\n    \"folder\": \"Work\",\n    \"icon\": \"star\",\n    \"ownerNoteId\": null,\n    \"createdAt\": <ms>,\n    \"updatedAt\": <ms>,\n    \"itemCount\": 2,\n    \"unreadable\": false\n  }\n]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "canvas",
+        "list",
+        "--folder",
+        "Nope"
+      ],
+      "exit": 0,
+      "stdout": "[]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "canvas",
+        "get",
+        "{a}"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id1>\",\"title\":\"Plan\",\"folder\":\"Work\",\"icon\":\"star\",\"ownerNoteId\":null,\"createdAt\":<ms>,\"updatedAt\":<ms>,\"scene\":\"{\\\"type\\\":\\\"excalidraw\\\",\\\"version\\\":2,\\\"source\\\":\\\"https://excalidraw.com\\\",\\\"elements\\\":[{\\\"id\\\":\\\"card-a\\\",\\\"type\\\":\\\"rectangle\\\",\\\"x\\\":10.5,\\\"y\\\":20,\\\"width\\\":200,\\\"height\\\":80,\\\"isDeleted\\\":false,\\\"customData\\\":{\\\"entityType\\\":\\\"note\\\",\\\"entityId\\\":\\\"note-one\\\"}},{\\\"id\\\":\\\"card-b\\\",\\\"type\\\":\\\"rectangle\\\",\\\"x\\\":300,\\\"y\\\":20.75,\\\"width\\\":200,\\\"height\\\":80,\\\"isDeleted\\\":false,\\\"customData\\\":{\\\"entityType\\\":\\\"task\\\",\\\"entityId\\\":\\\"task-two\\\"}},{\\\"id\\\":\\\"arrow-1\\\",\\\"type\\\":\\\"arrow\\\",\\\"x\\\":210,\\\"y\\\":60,\\\"startBinding\\\":{\\\"elementId\\\":\\\"card-a\\\"},\\\"endBinding\\\":{\\\"elementId\\\":\\\"card-b\\\"},\\\"startArrowhead\\\":null,\\\"endArrowhead\\\":\\\"arrow\\\"},{\\\"id\\\":\\\"text-1\\\",\\\"type\\\":\\\"text\\\",\\\"x\\\":0,\\\"y\\\":0,\\\"text\\\":\\\"Plan \\\\\\\"Q3\\\\\\\" — ünïcode\\\"}],\\\"appState\\\":{\\\"viewBackgroundColor\\\":\\\"#ffffff\\\",\\\"gridSize\\\":null},\\\"files\\\":{},\\\"alpha\\\":true,\\\"zeta\\\":{\\\"b\\\":1,\\\"a\\\":[1.5,-0.25]}}\"}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "canvas",
+        "get",
+        "{a}",
+        "--no-scene"
+      ],
+      "exit": 0,
+      "stdout": "{\n  \"id\": \"<id1>\",\n  \"title\": \"Plan\",\n  \"folder\": \"Work\",\n  \"icon\": \"star\",\n  \"ownerNoteId\": null,\n  \"createdAt\": <ms>,\n  \"updatedAt\": <ms>\n}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "canvas",
+        "get",
+        "missing-id"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Canvas not found: missing-id\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "canvas",
+        "get"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing canvas id\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "canvas",
+        "duplicate",
+        "{a}"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id4>\",\"title\":\"Plan 2\",\"folder\":\"Work\",\"icon\":\"star\",\"ownerNoteId\":null,\"createdAt\":<ms>,\"updatedAt\":<ms>,\"scene\":\"{\\\"type\\\":\\\"excalidraw\\\",\\\"version\\\":2,\\\"source\\\":\\\"https://excalidraw.com\\\",\\\"elements\\\":[{\\\"id\\\":\\\"card-a\\\",\\\"type\\\":\\\"rectangle\\\",\\\"x\\\":10.5,\\\"y\\\":20,\\\"width\\\":200,\\\"height\\\":80,\\\"isDeleted\\\":false,\\\"customData\\\":{\\\"entityType\\\":\\\"note\\\",\\\"entityId\\\":\\\"note-one\\\"}},{\\\"id\\\":\\\"card-b\\\",\\\"type\\\":\\\"rectangle\\\",\\\"x\\\":300,\\\"y\\\":20.75,\\\"width\\\":200,\\\"height\\\":80,\\\"isDeleted\\\":false,\\\"customData\\\":{\\\"entityType\\\":\\\"task\\\",\\\"entityId\\\":\\\"task-two\\\"}},{\\\"id\\\":\\\"arrow-1\\\",\\\"type\\\":\\\"arrow\\\",\\\"x\\\":210,\\\"y\\\":60,\\\"startBinding\\\":{\\\"elementId\\\":\\\"card-a\\\"},\\\"endBinding\\\":{\\\"elementId\\\":\\\"card-b\\\"},\\\"startArrowhead\\\":null,\\\"endArrowhead\\\":\\\"arrow\\\"},{\\\"id\\\":\\\"text-1\\\",\\\"type\\\":\\\"text\\\",\\\"x\\\":0,\\\"y\\\":0,\\\"text\\\":\\\"Plan \\\\\\\"Q3\\\\\\\" — ünïcode\\\"}],\\\"appState\\\":{\\\"viewBackgroundColor\\\":\\\"#ffffff\\\",\\\"gridSize\\\":null},\\\"files\\\":{},\\\"alpha\\\":true,\\\"zeta\\\":{\\\"b\\\":1,\\\"a\\\":[1.5,-0.25]}}\"}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "canvas",
+        "get",
+        "{c}",
+        "--no-scene"
+      ],
+      "exit": 0,
+      "stdout": "{\n  \"id\": \"<id4>\",\n  \"title\": \"Plan 2\",\n  \"folder\": \"Work\",\n  \"icon\": \"star\",\n  \"ownerNoteId\": null,\n  \"createdAt\": <ms>,\n  \"updatedAt\": <ms>\n}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "canvas",
+        "duplicate",
+        "missing-id"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Canvas not found or its document is unreadable: missing-id\n"
+    },
+    {
+      "argv": [
+        "canvas",
+        "export",
+        "{a}"
+      ],
+      "exit": 0,
+      "stdout": "{\n  \"type\": \"excalidraw\",\n  \"version\": 2,\n  \"source\": \"https://excalidraw.com\",\n  \"elements\": [\n    {\n      \"id\": \"card-a\",\n      \"type\": \"rectangle\",\n      \"x\": 10.5,\n      \"y\": 20,\n      \"width\": 200,\n      \"height\": 80,\n      \"isDeleted\": false,\n      \"customData\": {\n        \"entityType\": \"note\",\n        \"entityId\": \"note-one\"\n      }\n    },\n    {\n      \"id\": \"card-b\",\n      \"type\": \"rectangle\",\n      \"x\": 300,\n      \"y\": 20.75,\n      \"width\": 200,\n      \"height\": 80,\n      \"isDeleted\": false,\n      \"customData\": {\n        \"entityType\": \"task\",\n        \"entityId\": \"task-two\"\n      }\n    },\n    {\n      \"id\": \"arrow-1\",\n      \"type\": \"arrow\",\n      \"x\": 210,\n      \"y\": 60,\n      \"startBinding\": {\n        \"elementId\": \"card-a\"\n      },\n      \"endBinding\": {\n        \"elementId\": \"card-b\"\n      },\n      \"startArrowhead\": null,\n      \"endArrowhead\": \"arrow\"\n    },\n    {\n      \"id\": \"text-1\",\n      \"type\": \"text\",\n      \"x\": 0,\n      \"y\": 0,\n      \"text\": \"Plan \\\"Q3\\\" — ünïcode\"\n    }\n  ],\n  \"appState\": {\n    \"viewBackgroundColor\": \"#ffffff\",\n    \"gridSize\": null\n  },\n  \"files\": {},\n  \"alpha\": true,\n  \"zeta\": {\n    \"b\": 1,\n    \"a\": [\n      1.5,\n      -0.25\n    ]\n  }\n}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "canvas",
+        "export",
+        "{b}"
+      ],
+      "exit": 0,
+      "stdout": "{\n  \"type\": \"excalidraw\",\n  \"version\": 2,\n  \"source\": \"memry\",\n  \"elements\": [],\n  \"appState\": {},\n  \"files\": {}\n}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "canvas",
+        "export",
+        "{a}",
+        "--out",
+        "{tmp}/out/plan.excalidraw"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id1>\",\"path\":\"<tmp>/out/plan.excalidraw\",\"bytes\":1186}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "canvas",
+        "export",
+        "{a}",
+        "--out",
+        "{tmp}/out/plan.excalidraw"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Refusing to overwrite existing file: <tmp>/out/plan.excalidraw\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "canvas",
+        "export",
+        "missing-id"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Canvas not found: missing-id\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "canvas",
+        "delete",
+        "{b}"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Pass --yes to delete a canvas. The document file is removed from the vault.\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "canvas",
+        "delete",
+        "{b}",
+        "--yes"
+      ],
+      "exit": 0,
+      "stdout": "{\"deleted\":true,\"syncPending\":false}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "canvas",
+        "delete",
+        "{b}",
+        "--yes"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Canvas not found: <id2>\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "canvas",
+        "get",
+        "{b}"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Canvas not found: <id2>\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "canvas",
+        "bogus"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Usage: memrynote canvas <list|get|create|duplicate|delete|export> [args]\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "canvas",
+        "list"
+      ],
+      "exit": 0,
+      "stdout": "[{\"id\":\"<id4>\",\"title\":\"Plan 2\",\"folder\":\"Work\",\"icon\":\"star\",\"ownerNoteId\":null,\"createdAt\":<ms>,\"updatedAt\":<ms>,\"itemCount\":2,\"unreadable\":false},{\"id\":\"<id3>\",\"title\":\"Empty\",\"folder\":null,\"icon\":null,\"ownerNoteId\":null,\"createdAt\":<ms>,\"updatedAt\":<ms>,\"itemCount\":0,\"unreadable\":false},{\"id\":\"<id1>\",\"title\":\"Plan\",\"folder\":\"Work\",\"icon\":\"star\",\"ownerNoteId\":null,\"createdAt\":<ms>,\"updatedAt\":<ms>,\"itemCount\":2,\"unreadable\":false}]\n",
+      "stderr": ""
+    }
+  ]
+}

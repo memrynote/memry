@@ -8,14 +8,16 @@ import { JournalWidget } from './journal-widget'
 
 type JournalListener = (event: { date: string; entry?: unknown }) => void
 
-const { mockGetHeatmap, mockGetEntry, listeners, server } = vi.hoisted(() => ({
+const { mockGetHeatmap, mockGetEntry, listeners, indexProgress, server } = vi.hoisted(() => ({
   mockGetHeatmap: vi.fn(),
   mockGetEntry: vi.fn(),
+  indexProgress: new Set<(progress: number) => void>(),
   listeners: {
     created: new Set<JournalListener>(),
     updated: new Set<JournalListener>(),
     deleted: new Set<JournalListener>(),
-    external: new Set<JournalListener>()
+    external: new Set<JournalListener>(),
+    dropped: new Set<JournalListener>()
   },
   server: { entries: new Map<string, string>() }
 }))
@@ -32,7 +34,15 @@ vi.mock('@/services/journal-service', () => ({
   onJournalEntryCreated: subscription(listeners.created),
   onJournalEntryUpdated: subscription(listeners.updated),
   onJournalEntryDeleted: subscription(listeners.deleted),
-  onJournalExternalChange: subscription(listeners.external)
+  onJournalExternalChange: subscription(listeners.external),
+  onJournalEventsDropped: subscription(listeners.dropped)
+}))
+
+vi.mock('@/services/vault-service', () => ({
+  onVaultIndexProgress: (callback: (progress: number) => void) => {
+    indexProgress.add(callback)
+    return () => indexProgress.delete(callback)
+  }
 }))
 
 vi.mock('@/hooks/use-general-settings', () => ({
@@ -115,6 +125,7 @@ describe('home journal widget stays current', () => {
   beforeEach(() => {
     vi.setSystemTime(NOW)
     for (const set of Object.values(listeners)) set.clear()
+    indexProgress.clear()
     server.entries = new Map([[YESTERDAY, 'Yesterday note']])
 
     mockGetHeatmap.mockReset()
@@ -159,6 +170,22 @@ describe('home journal widget stays current', () => {
 
     expect(showsText('Yesterday note, with more added')).toBe(true)
     expect(mockGetEntry.mock.calls.length).toBeGreaterThan(entryCallsAfterMount)
+  })
+
+  it('refetches what it shows when journal events were dropped', async () => {
+    renderApp()
+    await waitFor(() => expect(showsText('Yesterday note')).toBe(true))
+
+    write(TODAY, 'Written while events were dropped')
+    write(YESTERDAY, 'Yesterday note, edited while events were dropped')
+    act(() => {
+      for (const listener of Array.from(listeners.dropped)) listener({ date: '' })
+    })
+    await settle()
+
+    expect(showsText('Written while events were dropped')).toBe(true)
+    expect(showsText('Yesterday note, edited while events were dropped')).toBe(true)
+    expect(dayMarkedAsHavingAnEntry(TODAY)).toBe(true)
   })
 
   it('shows an entry created while the board tab was unmounted', async () => {
@@ -206,6 +233,27 @@ describe('home journal widget stays current', () => {
     showBoard(true)
     await waitFor(() => expect(dayMarkedAsHavingAnEntry(YESTERDAY)).toBe(false))
     expect(showsText('Yesterday note')).toBe(false)
+  })
+
+  // #7425: a vault opened for the first time (the sandbox) gets its days from the open's walk,
+  // which sends no journal event; the index pass after it reports progress up to 100.
+  it("shows the days a first open's index pass found after the board read none", async () => {
+    server.entries = new Map()
+    renderApp()
+    await waitFor(() => expect(showsText('No journal entries yet.')).toBe(true))
+
+    write(YESTERDAY, 'Found by the open walk')
+    const report = (progress: number): void =>
+      act(() => {
+        for (const listener of Array.from(indexProgress)) listener(progress)
+      })
+    report(40)
+    await settle()
+    expect(showsText('Found by the open walk')).toBe(false)
+
+    report(100)
+    await waitFor(() => expect(showsText('Found by the open walk')).toBe(true))
+    expect(dayMarkedAsHavingAnEntry(YESTERDAY)).toBe(true)
   })
 
   it('ignores a broadcast without a usable local date', async () => {

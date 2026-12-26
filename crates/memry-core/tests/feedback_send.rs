@@ -7,7 +7,7 @@
 //! | a signed-in send carries the access token          | the server resolves account and plan      |
 //! | a refusal reaches the caller once, unretried       | a retry would email twice                 |
 
-mod http_fakes;
+use crate::http_fakes;
 
 use std::sync::Arc;
 
@@ -36,6 +36,7 @@ fn session(script: Script) -> (AuthSession, Arc<FakeTransport>) {
         "https://sync.example.com".to_string(),
         "ios".to_string(),
         device,
+        None,
     )
     .unwrap();
     (session, transport)

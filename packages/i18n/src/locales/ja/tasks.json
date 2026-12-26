@@ -92,7 +92,14 @@
     },
     "groups": {
       "vaultRoot": "保管庫のルート",
-      "noNote": "ノートなし"
+      "noNote": "ノートなし",
+      "thisWeek": "今週",
+      "later": "後で",
+      "noDueDate": "期限なし",
+      "noProject": "プロジェクトなし",
+      "yesterday": "昨日",
+      "earlier": "それ以前",
+      "uncategorized": "未分類"
     },
     "dueDate": {
       "any": "すべての期限",
@@ -291,7 +298,8 @@
         "title": "日付が設定されたタスクはありません",
         "subtitle": "タスクをここにドラッグすると日程を変更できます"
       }
-    }
+    },
+    "columnRegion": "{title} 列、{count, plural, other {# 件のタスク}}"
   },
   "toasts": {
     "projectUpdated": "プロジェクトを更新しました",
@@ -452,7 +460,10 @@
       "removeDate": "日付を削除",
       "clearTime": "時刻をクリア",
       "addTime": "時刻を追加",
-      "time": "時刻"
+      "time": "時刻",
+      "today": "今日",
+      "tomorrow": "明日",
+      "nextWeek": "来週"
     },
     "componentsTasksDeleteProjectDialog": {
       "delete": "削除 \"",
@@ -540,9 +551,6 @@
     "componentsTasksDragDropMultiDragOverlay": {
       "moreTask": "件",
       "task": "件"
-    },
-    "componentsTasksDragDropSidebarDropZones": {
-      "dropHere": "ここにドロップ"
     },
     "componentsTasksDragDropTaskRow": {
       "priority": "優先度："
@@ -638,10 +646,6 @@
       "search": "検索…",
       "selected": "件を選択中"
     },
-    "componentsTasksFiltersPriorityFilter": {
-      "filterByPriority": "優先度で絞り込み",
-      "priority": "優先度"
-    },
     "componentsTasksFiltersQuickFilters": {
       "quickFilters": "クイックフィルター："
     },
@@ -729,11 +733,18 @@
       "exampleBuyMilkTomorrowHighPersonal": "例：「牛乳を買う !tomorrow !!high #personal」"
     },
     "componentsTasksQuickAddQuickOptionsBar": {
-      "quickOptions": "クイックオプション："
+      "quickOptions": "クイックオプション：",
+      "insertOption": "{option} を挿入: {description}",
+      "dueToday": "今日が期限",
+      "dueTomorrow": "明日が期限",
+      "highPriority": "高優先度",
+      "lowPriority": "低優先度",
+      "setProject": "プロジェクトを設定"
     },
     "componentsTasksRepeatIndicator": {
       "of": "/ ",
-      "completed": "回完了"
+      "completed": "回完了",
+      "ariaLabel": "繰り返し: {rule}"
     },
     "componentsTasksRepeatPicker": {
       "selectRepeatFrequency": "繰り返しの頻度を選択",
@@ -824,6 +835,14 @@
       "noUpcomingTasks": "今後のタスクはありません",
       "tasksDueInTheNext7DaysWillAppearHerePlanYourWeekByAdding": "今後 7 日以内が期限のタスクがここに表示されます。タスクを追加して、1 週間の計画を立てましょう。",
       "addTask2": "タスクを追加"
+    },
+    "componentsTasksTaskRow": {
+      "ariaLabel": "タスク: {title}",
+      "ariaLabelCompleted": "タスク: {title}、完了",
+      "selectTask": "{title} を選択"
+    },
+    "componentsTasksSectionDivider": {
+      "addTaskTo": "{section} にタスクを追加"
     }
   },
   "phaseI": {
@@ -879,8 +898,7 @@
       "placeholder": "このプロジェクトの概要を書く…",
       "createError": "概要ノートを作成できませんでした",
       "clearError": "概要ノートをクリアできませんでした",
-      "loadError": "概要ノートを読み込めませんでした",
-      "saveError": "概要ノートを保存できませんでした"
+      "loadError": "概要ノートを読み込めませんでした"
     }
   },
   "itemProjects": {

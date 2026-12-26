@@ -19,7 +19,7 @@ import {
 } from '@memry/editor-schema/inline'
 
 /**
- * The section markers #1410 writes (`packages/importers/src/readwise/section.ts`).
+ * The Readwise section markers written by #1410.
  * Only the rendering differs: the comment's bytes stay the node's `source`.
  */
 const READWISE_MARKER = /^<!--\s*(readwise|readwise-day):(start|end)(?:\s[^]*)?-->$/

@@ -187,19 +187,21 @@
     "moreRemindersDue": "{count, plural, one {Ytterligare # påminnelse väntar} other {Ytterligare # påminnelser väntar}}",
     "moreRemindersDueHint": "Se påminnelsepanelen för mer information",
     "reminderView": "View",
-    "reminderDismiss": "Dismiss",
-    "reminderSnooze5m": "Snooze 5m",
     "reminderSnooze15m": "Snooze 15m",
-    "reminderSnoozeFailed": "Could not snooze reminder",
-    "reminderFallbackTitle": "Reminder",
-    "reminderTypeNote": "Note reminder",
-    "reminderTypeJournal": "Journal reminder",
-    "reminderTypeHighlight": "Highlight reminder",
-    "reminderTypeTask": "Task reminder",
-    "reminderTypeFallback": "Reminder due",
-    "calendarTitle": "Calendar",
     "searchIndexRepaired": "Sökindexet har reparerats",
-    "searchIndexRepairedHint": "En del av sökindexet var skadat, så Memry byggde om det. Dina anteckningar har inte påverkats."
+    "searchIndexRepairedHint": "En del av sökindexet var skadat, så Memry byggde om det. Dina anteckningar har inte påverkats.",
+    "folderMoveUndone": "En avbruten mappflytt ångrades",
+    "folderMoveUndoneHint": "Anteckningarna är tillbaka i mappen de flyttades från.",
+    "folderMoveShown": "Anteckningar från en avbruten mappflytt syns igen",
+    "folderMoveConflictCopies": "Anteckningar vars namn togs under tiden slutar på ”{suffix}”.",
+    "folderMoveIncomplete": "Vissa anteckningar ligger i mappar som slutar på ”{suffix}”.",
+    "folderMoveNothingDeleted": "Inget raderades.",
+    "drop": {
+      "tooLarge": "En släppt fil är större än 2 GB.",
+      "tooMany": "För många filer väntar på import. Släpp färre filer och försök igen.",
+      "notAFile": "Mappar kan inte släppas här. Släpp filerna i dem i stället.",
+      "unreadable": "De släppta filerna kunde inte läsas. Försök att släppa dem igen."
+    }
   },
   "dateRelative": {
     "today": "Idag",
@@ -209,7 +211,11 @@
     "daysOverdue": "{count, plural, one {# dag försenad} other {# dagar försenad}}",
     "daysLate": "{count, plural, one {# d försenad} other {# d försenad}}",
     "inDays": "{count, plural, one {om # dag} other {om # dagar}}",
-    "inWeeks": "{count, plural, one {om # vecka} other {om # veckor}}"
+    "inWeeks": "{count, plural, one {om # vecka} other {om # veckor}}",
+    "now": "nu",
+    "minutesShort": "{count} min",
+    "hoursShort": "{count} tim",
+    "daysShort": "{count} d"
   },
   "recurrence": {
     "everyNDays": "{count, plural, one {Varje dag} other {Varje # dagar}}",
@@ -432,7 +438,8 @@
         "label": "Webbsökning"
       },
       "models": {
-        "default": "Standard",
+        "providerDefault": "{provider} default",
+        "refresh": "Refresh models",
         "label": "Modell",
         "search": "Sök modeller…",
         "useCustom": "Använd ”{query}”",
@@ -536,7 +543,8 @@
       "resolveWindow": "Det gick inte att hitta agentens källfönster",
       "detectCli": "Det gick inte att identifiera tillgängliga agenter",
       "loadDisclosure": "Det gick inte att läsa in agentens aktiveringsstatus",
-      "turnFailed": "Svaret avbröts av ett fel. Ditt meddelande finns kvar, så du kan skicka det igen."
+      "turnFailed": "Svaret avbröts av ett fel. Ditt meddelande finns kvar, så du kan skicka det igen.",
+      "modelRejected": "This model isn't available for your current account. Choose another model from the model menu and try again."
     },
     "actions": {
       "copy": "Kopiera",
@@ -729,7 +737,7 @@
       "feedbackDescription": "Berätta vad som fungerar, vad som är trasigt eller vad du önskar att MemryNote gjorde. Vi läser varje meddelande.",
       "feedbackPlaceholder": "Din feedback…",
       "feedbackEmailLabel": "E-post (valfritt)",
-      "feedbackEmailHint": "Vi svarar på alla meddelanden. Lägg till din e-post för att få svar.",
+      "feedbackReplyExplanation": "Vi svarar på alla meddelanden. Lägg till din e-post för att få svar.",
       "feedbackPrivacyTitle": "Det här skickas",
       "feedbackPrivacyMessage": "Ditt meddelande, precis som du skrev det",
       "feedbackPrivacyEmailOptional": "Din e-postadress – bara om du anger den, och bara så att vi kan svara",
@@ -781,7 +789,8 @@
       "searchIcons": "Sök ikoner…",
       "all": "Alla",
       "clearIcon": "Rensa ikon",
-      "noIconsFoundFor": "Inga ikoner hittades för \""
+      "noIconsFoundFor": "Inga ikoner hittades för \"",
+      "selectNamedIcon": "Välj ikonen {icon}"
     },
     "componentsKeyboardShortcutsModal": {
       "keyboardShortcuts": "Kortkommandon",
@@ -832,7 +841,8 @@
       "unknownTabType": "Okänd fliktyp: "
     },
     "componentsTabsAccessibleTab": {
-      "unsavedChanges": "osparade ändringar"
+      "unsavedChanges": "osparade ändringar",
+      "closeTab": "Stäng fliken {title}"
     },
     "componentsTabsNewTabMenu": {
       "newTab": "Ny flik",
@@ -924,6 +934,7 @@
         "openFolderDesc": "Använd en mapp med Markdown-filer som du redan har.",
         "openFromSync": "Öppna från Memrynote Sync",
         "openFromSyncDesc": "Logga in och ladda ner ett valv från ditt konto.",
+        "moveVaultNow": "Flytta det här valvet nu",
         "back": "Tillbaka",
         "createTitle": "Skapa ett nytt valv",
         "createSubtitle": "Ett valv är en mapp med Markdown-filer. Du kan flytta det senare.",
@@ -960,6 +971,8 @@
     "componentsVaultSwitcher": {
       "noVaultsYet": "Inga valv ännu",
       "openVault": "Öppna valv",
+      "createVault": "Skapa valv",
+      "openFolderAsVault": "Öppna mapp som valv",
       "settings": "Inställningar",
       "remove": "Ta bort ”",
       "removeVaultTitle": "Ta bort ”{name}” från listan?",
@@ -1173,7 +1186,8 @@
       "tabs": {
         "focusPane": "Fokusera en annan panel",
         "moveTabToPane": "Flytta flik till panel",
-        "maximizePane": "Maximera aktuell panel"
+        "maximizePane": "Maximera aktuell panel",
+        "resetPaneSizes": "Återställ rutstorlekar"
       },
       "inbox": {
         "nextItem": "Nästa objekt",
@@ -1271,7 +1285,8 @@
     "resetIcon": "Återställ ikon",
     "iconButton": "Byt ikon för {name}",
     "leaveSandbox": "Tillbaka till {name}",
-    "iconFailed": "Det gick inte att byta valvets ikon"
+    "iconFailed": "Det gick inte att byta valvets ikon",
+    "iconPickerFailed": "Det gick inte att läsa in ikonväljaren"
   },
   "sidebarHelp": {
     "label": "Hjälp och feedback",
@@ -1552,6 +1567,14 @@
       "checkoutFailed": "Det gick inte att öppna betalningen. Kontrollera anslutningen och försök igen.",
       "price": "${amount}"
     },
+    "recovery": {
+      "preparing": "Preparing your recovery key…",
+      "beginFailed": "Couldn't prepare your recovery key. Try again.",
+      "retry": "Try again",
+      "notNow": "Not now, set up later",
+      "conflictNotice": "Another device already created the recovery key for this account. Enter your 24-word recovery phrase to unlock sync on {device}.",
+      "completeFailed": "Couldn't finish recovery key setup. Your words haven't changed — try again."
+    },
     "ready": {
       "title": "Ditt utrymme är klart",
       "body": "En sista titt innan MemryNote öppnas.",
@@ -1663,6 +1686,46 @@
       "date": "13 oktober"
     }
   },
+  "vaultNotice": {
+    "missingQuarantine": "Karantänfilen saknas och det finns ingen motsvarande återställningspost.",
+    "configUnreadable": "Memry kan inte läsa inställningarna för det här valvet",
+    "configUnreadableHint": "Tills .memry/config.json är åtgärdad kan Memry inte göra filer till anteckningar eller följa flyttar. Åtgärda filen och starta sedan om Memry. Dina anteckningar är säkra.",
+    "watchLimit": "Ändringar från andra appar dyker upp sent",
+    "watchLimitHint": "Linux tillåter för få filbevakningar för det här valvet, så Memry ser ändringar utifrån först när den skannar om. Kör det här kommandot och starta sedan om Memry:",
+    "copyCommand": "Kopiera kommando",
+    "commandCopied": "Kommandot har kopierats. Klistra in det i en terminal.",
+    "copyFailed": "Det gick inte att kopiera kommandot. Skriv av det från meddelandet i stället.",
+    "undecidedFiles": "Vissa filer blev inte anteckningar",
+    "undecidedFilesHint": "En anteckning eller dagbokssida med samma namn har annan text eller har inte synkats till den här enheten ännu. Memry lämnar filerna orörda och kontrollerar dem igen nästa gång det här valvet öppnas.",
+    "keptRemovals": "Memry behöll anteckningar vars filer raderades",
+    "keptRemovalsHint": "De här filerna raderades utanför Memry, men deras anteckningar hade text som filerna aldrig fick. Memry behöll anteckningarna i stället för att radera texten på dina andra enheter.",
+    "moreUnlisted": "Andra visas inte här.",
+    "keptReview": "Granska",
+    "keptReviewTitle": "Anteckningar som behölls efter att deras filer raderats",
+    "keptReviewHint": "Återställ en antecknings fil från texten som Memry behöll, eller radera anteckningen på alla dina enheter.",
+    "keptRestore": "Återställ fil",
+    "keptDelete": "Radera anteckning",
+    "keptDeleteConfirm": "Radera den här anteckningen på alla dina enheter? Texten flyttas till papperskorgen.",
+    "keptRestored": "Filen har återställts",
+    "keptDeleted": "Anteckningen har raderats",
+    "keptActionFailed": "Något gick fel. Anteckningen finns fortfarande kvar.",
+    "journalDaysHeld": "Dagboksanteckningar väntar i en flyttad mapp",
+    "journalDaysHeldHint": "Dagboksmappen flyttades eller bytte namn utanför Memry, och inställningen för dagboksmappen kan inte följa efter än. Tills dess skapar Memry inga dagboksanteckningar och ändrar inga dagboksinställningar, och de här mapparna kan inte flyttas eller tas bort. Lägg alla dagboksanteckningar i en mapp, eller flytta tillbaka mappen. Dina anteckningar är säkra.",
+    "journalChangeWaits": "En ändring av dagboksinställningarna slutfördes inte",
+    "journalChangeWaitsSettingsHint": "Memry stängdes medan dagboksanteckningar flyttades för en inställningsändring, och kan inte flytta tillbaka dem förrän .memry/config.json går att läsa. Rätta filen och starta sedan om Memry. Dina anteckningar är säkra.",
+    "journalChangeWaitsTakenHint": "Memry stängdes medan dagboksanteckningar flyttades för en inställningsändring. En annan fil eller mapp ligger där en anteckning ska tillbaka. Flytta undan den och starta sedan om Memry. Dina anteckningar är säkra.",
+    "journalChangeWaitsHint": "Memry stängdes medan dagboksanteckningar flyttades för en inställningsändring, och kunde inte flytta tillbaka dem. Det försöker igen nästa gång valvet öppnas. Tills dess kan dagboksmapparna inte flyttas eller tas bort. Dina anteckningar är säkra.",
+    "journalChangeWaitsRefusedHint": "Memry kunde inte slutföra flytten av dagboksanteckningar för en inställningsändring, och kunde inte flytta tillbaka alla. Det försöker igen nästa gång valvet öppnas. Tills dess kan dagboksmapparna inte flyttas eller tas bort. Dina anteckningar är säkra.",
+    "movesWait": "Vissa anteckningar kan inte flyttas än",
+    "movesWaitHint": "Memry stängdes medan de här anteckningarna flyttades eller bytte namn, och kunde inte slutföra det. De kan inte flyttas eller byta namn förrän det är klart. Memry försöker igen nästa gång valvet öppnas.",
+    "journalDaysRenamed": "Vissa dagboksanteckningar har inte längre ett datum som namn",
+    "journalDaysRenamedHint": "Dessa dagboksanteckningar döptes om utanför Memry medan deras mapp väntade på inställningen för dagboksmappen, så deras namn är inte längre datum. De förblir dagboksanteckningar tills du ger dem tillbaka sina namn. Görs en om till en anteckning tas dagboksanteckningen bort på alla dina enheter och texten behålls som anteckning. Dess taggar behålls inte.",
+    "turnIntoNotes": "Gör om till anteckningar",
+    "electronNotImported": "Dina anteckningar från den tidigare MemryNote-appen finns inte här än",
+    "electronNotImportedHint": "Den här mappen innehåller data från den tidigare MemryNote-appen som Memry inte har flyttat, så filerna i den är inte anteckningar än. Importera den igen för att få tillbaka dina anteckningar. Dina filer förblir som de är.",
+    "electronReimport": "Importera igen från den här mappen",
+    "electronReimported": "Anteckningarna har importerats igen från den här mappen"
+  },
   "iosBeta": {
     "badge": "Nytt · TestFlight",
     "title": "Memry för iPhone är i beta",
@@ -1686,5 +1749,19 @@
     "entryJoin": "Gå med i betan",
     "entrySent": "Inbjudan skickad till {email}",
     "sendAgain": "Skicka igen"
+  },
+  "externalLink": {
+    "title": "Det gick inte att öppna webbläsaren.",
+    "body": "Kopiera länken och öppna den i en webbläsare på den här datorn. Låt memrynote vara öppet tills du är klar.",
+    "label": "Länk",
+    "copy": "Kopiera länk",
+    "copied": "Länken kopierades.",
+    "copyFailed": "Det gick inte att kopiera länken. Markera och kopiera den från fältet ovan."
+  },
+  "encryptionSetup": {
+    "sidebar": {
+      "setupNeeded": "Set up recovery key",
+      "unlockNeeded": "Unlock encrypted sync"
+    }
   }
 }

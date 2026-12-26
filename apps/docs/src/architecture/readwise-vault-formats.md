@@ -1,6 +1,6 @@
 # Readwise vault formats
 
-The Readwise sync writes three things into a vault that other builds read back: the book section markers, the journal day markers, and the image attachment names. Devices on different app versions share one vault, so these are formats you can add to but not change. The code is in `apps/desktop/src/main/readwise/` and `packages/importers/src/readwise/`. The user guide is [Readwise](../user-guide/readwise.md).
+The Readwise sync writes three things into a vault that other builds read back: the book section markers, the journal day markers, and the image attachment names. Devices on different app versions share one vault, so these are formats you can add to but not change. The code is the `memry_desktop::readwise` module (`crates/memry-desktop/src/readwise/`: `section.rs`, `journal.rs` and `images.rs`). `crates/memry-desktop/tests/readwise_vectors.rs` holds it to the vectors in `packages/contracts/test-vectors/readwise/`, which the TypeScript planners in `packages/importers/src/readwise/` write. The user guide is [Readwise](../user-guide/readwise.md).
 
 ## Why markers
 

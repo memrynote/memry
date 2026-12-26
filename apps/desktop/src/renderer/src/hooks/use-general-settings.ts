@@ -1,65 +1,39 @@
-import { useState, useEffect, useCallback } from 'react'
-import { GENERAL_SETTINGS_DEFAULTS } from '@memry/contracts/settings-schemas'
-import { extractErrorMessage } from '@/lib/ipc-error'
-import { mergeSettingsPatch } from '@/lib/settings-patch'
-import { trackRendererError } from '@/lib/telemetry-diagnostics'
-import type { GeneralSettingsDTO } from '../../../preload/index.d'
+import { useCallback } from 'react'
 import { getI18n } from 'react-i18next'
+import { GENERAL_SETTINGS_DEFAULTS, type GeneralSettings } from '@memry/contracts/settings-schemas'
+import { extractErrorMessage } from '@/lib/ipc-error'
+import { trackRendererError } from '@/lib/telemetry-diagnostics'
+import { settingsService } from '@/services/settings-service'
+import { useVaultSettings } from './use-vault-settings'
 
-const DEFAULTS: GeneralSettingsDTO = GENERAL_SETTINGS_DEFAULTS
+function loadError(err: unknown): string {
+  return extractErrorMessage(
+    err,
+    getI18n().getFixedT(null, 'settings')('phaseI.errors.failedToLoadGeneralSettings')
+  )
+}
 
 interface UseGeneralSettingsReturn {
-  settings: GeneralSettingsDTO
+  settings: GeneralSettings
   isLoading: boolean
   error: string | null
-  updateSettings: (updates: Partial<GeneralSettingsDTO>) => Promise<boolean>
+  updateSettings: (updates: Partial<GeneralSettings>) => Promise<boolean>
 }
 
 export function useGeneralSettings(): UseGeneralSettingsReturn {
-  const [settings, setSettings] = useState<GeneralSettingsDTO>(DEFAULTS)
-  const [isLoading, setIsLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
-
-  useEffect(() => {
-    let mounted = true
-    const load = async (): Promise<void> => {
-      try {
-        const result = await window.api.settings.getGeneralSettings()
-        if (mounted) setSettings(result)
-      } catch (err) {
-        if (mounted)
-          setError(
-            extractErrorMessage(
-              err,
-              getI18n().getFixedT(null, 'settings')('phaseI.errors.failedToLoadGeneralSettings')
-            )
-          )
-      } finally {
-        if (mounted) setIsLoading(false)
-      }
-    }
-    void load()
-    return () => {
-      mounted = false
-    }
-  }, [])
-
-  useEffect(() => {
-    const unsubscribe = window.api.onSettingsChanged((event) => {
-      if (event.key === 'general') {
-        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- settings:changed event.value is unknown; the patch shape is fixed by the settings key this listener filtered on
-        setSettings((prev) => mergeSettingsPatch(prev, event.value as Partial<GeneralSettingsDTO>))
-      }
-    })
-    return unsubscribe
-  }, [])
+  const { settings, isLoading, error, setError, applyPatch } = useVaultSettings(
+    'general',
+    GENERAL_SETTINGS_DEFAULTS,
+    settingsService.getGeneralSettings,
+    loadError
+  )
 
   const updateSettings = useCallback(
-    async (updates: Partial<GeneralSettingsDTO>): Promise<boolean> => {
+    async (updates: Partial<GeneralSettings>): Promise<boolean> => {
       try {
-        const result = await window.api.settings.setGeneralSettings(updates)
+        const result = await settingsService.setGeneralSettings(updates)
         if (result.success) {
-          setSettings((prev) => ({ ...prev, ...updates }))
+          applyPatch(updates)
           return true
         }
         trackRendererError('settings_save', result.error ?? 'Update failed')
@@ -76,7 +50,7 @@ export function useGeneralSettings(): UseGeneralSettingsReturn {
         return false
       }
     },
-    []
+    [applyPatch, setError]
   )
 
   return { settings, isLoading, error, updateSettings }

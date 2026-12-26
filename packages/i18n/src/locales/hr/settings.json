@@ -96,9 +96,9 @@
       "languageRegion": "Jezik i regija",
       "privacy": "Privatnost",
       "startupWindows": "Pokretanje i prozori",
-      "notifications": "Notifications",
       "newNotes": "Nove bilješke",
-      "sticky": "Sticky"
+      "sticky": "Sticky",
+      "notifications": "Notifications"
     },
     "startup": {
       "launchAtLogin": {
@@ -199,6 +199,30 @@
         "error": "Ažuriranje postavke smanjivanja u područje obavijesti nije uspjelo"
       }
     },
+    "notifications": {
+      "enabled": {
+        "label": "Desktop notifications",
+        "description": "Show system banners when reminders and calendar alerts are due."
+      },
+      "repeat": {
+        "label": "Repeat notifications",
+        "description": "Re-notify until you dismiss, snooze, or handle the item.",
+        "options": {
+          "off": "Off",
+          "minutes": "Every {minutes} minutes",
+          "hour": "Every hour"
+        }
+      },
+      "test": {
+        "label": "Test notification",
+        "description": "Send a sample reminder banner to check system permissions.",
+        "button": "Send test",
+        "sent": "Test notification sent",
+        "sentHint": "If you didn't see it, check your system notification settings.",
+        "unsupported": "Desktop notifications are not supported on this system."
+      },
+      "error": "Failed to update notification settings"
+    },
     "fileCreation": {
       "createInSelectedFolder": {
         "label": "Stvori u odabranoj mapi"
@@ -253,34 +277,6 @@
         "left": "Lijevi rub",
         "right": "Desni rub"
       }
-    },
-    "notifications": {
-      "enabled": {
-        "label": "Reminder notifications",
-        "description": "Show desktop notifications when reminders and calendar alerts are due."
-      },
-      "repeat": {
-        "label": "Repeat missed reminders",
-        "description": "Keep notifying until you dismiss or snooze the reminder.",
-        "options": {
-          "5": "Every 5 minutes",
-          "10": "Every 10 minutes",
-          "15": "Every 15 minutes",
-          "30": "Every 30 minutes",
-          "60": "Every 1 hour",
-          "off": "Off"
-        }
-      },
-      "test": {
-        "label": "Test notification",
-        "description": "Send a test notification to verify system delivery.",
-        "button": "Send test",
-        "sent": "Test notification sent.",
-        "sentHint": "If nothing appears, allow notifications for MemryNote in your system settings.",
-        "unsupported": "This device can't show desktop notifications."
-      },
-      "error": "Failed to update notification settings",
-      "loadError": "Failed to load notification settings"
     }
   },
   "appearance": {
@@ -728,28 +724,15 @@
       "description": "Prikazuje svaku bilješku u kalendaru kao cjelodnevnu stavku na dan kad je stvorena",
       "error": "Ažuriranje prikaza bilješki u kalendaru nije uspjelo"
     },
-    "notifications": {
-      "group": "Notifications",
-      "defaultReminder": {
-        "label": "Default event reminder",
-        "description": "Applied automatically to new calendar events.",
-        "error": "Failed to update default event reminder",
-        "options": {
-          "0": "At time of event",
-          "5": "5 minutes before",
-          "10": "10 minutes before",
-          "15": "15 minutes before",
-          "30": "30 minutes before",
-          "60": "1 hour before",
-          "1440": "1 day before",
-          "none": "None"
-        }
-      },
-      "notifyExternalEvents": {
-        "label": "External calendar reminders",
-        "description": "Notify for events synced from Google Calendar, CalDAV, and Apple Calendar.",
-        "error": "Failed to update external calendar reminders"
-      }
+    "defaultEventReminder": {
+      "label": "Default event reminder",
+      "description": "Pre-filled alert for new calendar events.",
+      "error": "Failed to update default event reminder"
+    },
+    "notifyExternalEvents": {
+      "label": "External calendar alerts",
+      "description": "Show Memry notifications for events synced from external calendars.",
+      "error": "Failed to update external calendar alerts"
     },
     "options": {
       "openJournal": "Otvori dnevnik",
@@ -978,6 +961,7 @@
     "v2": {
       "groups": {
         "layout": "Raspored",
+        "notifications": "Notifications",
         "connected": "Povezani kalendari"
       },
       "addCalendar": "Dodaj kalendar",
@@ -1019,6 +1003,8 @@
         "offline": "Izvan mreže",
         "connecting": "Povezivanje…",
         "localOnly": "Samo lokalno",
+        "setupRequired": "Setup required",
+        "unlockRequired": "Unlock required",
         "pushed": "{count, plural, one {# poslana} few {# poslane} other {# poslano}}",
         "pulled": "{count, plural, one {# preuzeta} few {# preuzete} other {# preuzeto}}",
         "pushedPulled": "{parts}",
@@ -1279,15 +1265,59 @@
       "vaultPickerConfirm": "Preuzmi odabrano"
     }
   },
+  "encryptionSetup": {
+    "intro": {
+      "titleWithPlan": "Your {plan} is active",
+      "titleDefault": "Set up your recovery key",
+      "description": "Create a 24-word recovery key to encrypt your notes end-to-end. Memry never sees your key and cannot reset it.",
+      "detail": "Keep it somewhere safe. You'll use it to unlock your vault on a new device if you ever lose access to this one.",
+      "create": "Create recovery key",
+      "creating": "Preparing recovery key…",
+      "notNow": "Not now",
+      "beginFailed": "Couldn't prepare your recovery key. Try again."
+    },
+    "confirm": {
+      "saving": "Finishing setup…",
+      "failed": "Couldn't finish recovery key setup. Your words haven't changed — try again.",
+      "retry": "Try again"
+    },
+    "done": {
+      "title": "Encrypted sync is ready",
+      "description": "Your notes now sync end-to-end encrypted across your devices.",
+      "done": "Done",
+      "linkAnotherDevice": "Link another device (QR)"
+    },
+    "unlock": {
+      "title": "Unlock encrypted sync",
+      "description": "This account already has a recovery key. Unlock sync on this device by linking another device or entering your 24-word recovery phrase.",
+      "conflictNotice": "Another device already created the recovery key for this account. Unlock this device with your existing key or link via QR.",
+      "notNow": "Not now",
+      "qrOption": "Link via QR code",
+      "qrOptionDescription": "Transfer keys from a device that is already unlocked",
+      "recoveryOption": "Enter recovery phrase",
+      "recoveryOptionDescription": "Enter your 24-word recovery phrase",
+      "failed": "Couldn't unlock encrypted sync. Check your recovery phrase and try again."
+    },
+    "card": {
+      "setupTitle": "Finish setting up encrypted sync",
+      "setupDescription": "Your plan is active, but sync is paused until you create your 24-word recovery key.",
+      "setupAction": "Set up recovery key",
+      "unlockTitle": "Unlock encrypted sync on this device",
+      "unlockDescription": "This account already has a recovery key. Link another device or enter your 24-word phrase to start syncing here.",
+      "unlockAction": "Unlock sync"
+    },
+    "popover": {
+      "setupDescription": "Your plan is active. Create your 24-word recovery key to start end-to-end encrypted sync.",
+      "setupAction": "Set up recovery key",
+      "unlockDescription": "This account already has a recovery key. Unlock this device to start syncing.",
+      "unlockAction": "Unlock sync"
+    }
+  },
   "devices": {
     "loading": "Učitavanje uređaja…",
     "loadingAria": "Učitavanje uređaja",
     "none": "Još nema povezanih uređaja",
     "linkNew": "Poveži novi uređaj",
-    "linkNeedsPlan": {
-      "title": "Povezivanje zahtijeva plan sinkronizacije",
-      "description": "Povezani uređaj vidi vaše bilješke samo kad je sinkronizacija uključena. Bez plana se na njemu prijavite frazom za oporavak i on zadržava vlastiti trezor."
-    },
     "thisDevice": "Ovaj uređaj",
     "lastSeen": "Posljednja aktivnost prije {time}",
     "notSyncedYet": "Prijavljen prije {time}, još nije sinkroniziran",
@@ -1370,11 +1400,8 @@
       "failed": "Zadnje pokretanje nije uspjelo ·",
       "retry": "Pokušaj ponovno",
       "retryError": "Ponovno sažimanje nije moguće pokrenuti",
-      "agentLabel": "Agent koji piše sažetke",
-      "agentAuto": "Automatski",
-      "agentError": "Nije uspjela promjena agenta za sažetke",
       "noAgent": "Agent nije pronađen ·",
-      "openAgents": "Otvori agente"
+      "openProviders": "Open Providers"
     },
     "imageSearch": {
       "label": "Pretraživanje slika po sadržaju",
@@ -1383,6 +1410,8 @@
       "disabled": "Pretraživanje slika je isključeno"
     },
     "unknownError": "Nepoznata pogreška",
+    "showApiKey": "Show API key",
+    "hideApiKey": "Hide API key",
     "voice": {
       "providerDescription": "Usluga pretvaranja govora u tekst za glasovne zapise",
       "memoNameModeDescription": "Kako se glasovni zapisi imenuju nakon transkripcije",
@@ -1406,6 +1435,7 @@
         "notDownloaded": "Nije preuzeto"
       },
       "cacheHint": "Nije u paketu s aplikacijom · Preuzima se u Postavkama · Sprema se u predmemoriju na ovom uređaju",
+      "redownloadNotice": "Ova verzija koristi novi glasovni pogon pa Whisper Small treba ponovno preuzeti (oko 490 MB).",
       "preparing": "Priprema modela Whisper Small…",
       "download": "Preuzmi Whisper Small",
       "apiKey": "OpenAI API ključ",
@@ -1453,7 +1483,7 @@
       "modelDescription": "Jezični model za prepisivanje i sažimanje",
       "selectModel": "Odaberite model",
       "apiKey": "API ključ",
-      "apiKeyDescription": "Pohranjuje se lokalno, šalje se samo pružatelju usluge",
+      "apiKeyKeychainDescription": "Pohranjuje se u privjesak ključeva sustava, šalje se samo pružatelju usluge",
       "apiKeyPlaceholder": "Unesite API ključ za {provider}",
       "ollamaUrl": "Ollama URL",
       "ollamaUrlDescription": "Adresa lokalnog poslužitelja",
@@ -1463,17 +1493,20 @@
       "customApiKeyPlaceholder": "API ključ (neobavezno)",
       "customModelPlaceholder": "ID modela",
       "connection": "Veza",
-      "activePort": "Aktivno na priključku {port}",
       "notConnected": "Nije povezano",
       "test": "Testiraj",
       "connected": "Povezano! Poslužitelj radi na priključku {port}",
+      "connectedProvider": "Povezano s {provider}",
       "connectFailed": "Povezivanje nije uspjelo",
       "testFailed": "Test veze nije uspio",
-      "updateFailed": "Ažuriranje postavke nije uspjelo"
+      "updateFailed": "Ažuriranje postavke nije uspjelo",
+      "useLocalModel": "Use local model",
+      "useLocalModelApplied": "Inline editing now uses your local model server",
+      "useLocalModelApiKeyHint": "Local endpoint copied — add its API key here if the server requires one"
     },
     "tabs": {
-      "models": "Modeli",
-      "agents": "Agenti",
+      "providers": "Providers",
+      "onDevice": "On-device",
       "connect": "Povezivanje"
     },
     "v2": {
@@ -2072,8 +2105,10 @@
     "dialogs": {
       "deleteTitle": "Izbriši oznaku",
       "deleteDescription": "Ukloniti oznaku „{name}” iz {count, plural, one {# stavke} few {# stavke} other {# stavki}}? Ovo se ne može poništiti.",
+      "deleteTasks": "Zadaci s oznakom #{tag} također je gube.",
       "mergeTitle": "Spoji oznaku",
-      "mergeDescription": "Sve stavke označene oznakom „{source}” dobit će ciljnu oznaku. Izvorna oznaka bit će izbrisana.",
+      "mergeRetags": "Bilješke, dani i zadaci označeni oznakom „{source}” umjesto nje dobivaju ciljnu oznaku.",
+      "mergeBodyTagsStay": "#{source} napisana u tekstu bilješki ostaje, pa je te bilješke zadržavaju.",
       "targetPlaceholder": "Odaberite ciljnu oznaku…",
       "colorTitle": "Promijeni boju oznake „{name}”"
     },
@@ -2083,6 +2118,15 @@
       "renaming": "Preimenovanje #{oldName}: {done} / {total} bilješki",
       "renamedBodySkipped": "„{newName}” nije moguće upisati kao oznaku u tekstu pa #{oldName} u tekstu bilješke ostaje kako je napisano",
       "renamedSomeFailed": "Nije moguće ažurirati: {count, plural, one {# bilješka} few {# bilješke} other {# bilješki}}. Otvorite ih i ponovno dodajte oznaku",
+      "mergedSomeKept": "Nije moguće ažurirati: {count, plural, one {# bilješka} few {# bilješke} other {# bilješki}}. Ponovno spojite #{tag} da biste završili.",
+      "deletedSomeKept": "Nije moguće ažurirati: {count, plural, one {# bilješka} few {# bilješke} other {# bilješki}}. Ponovno izbrišite #{tag} da biste završili.",
+      "mergedSomeStuck": "Nije moguće ažurirati: {count, plural, one {# bilješka} few {# bilješke} other {# bilješki}}. Popravite bilješke u nastavku, a zatim ponovno spojite #{tag}.",
+      "deletedSomeStuck": "Nije moguće ažurirati: {count, plural, one {# bilješka} few {# bilješke} other {# bilješki}}. Popravite bilješke u nastavku, a zatim ponovno izbrišite #{tag}.",
+      "renameUnfinished": "Preimenovanje oznake #{oldName} u #{newName} nije dovršeno za {count, plural, one {# bilješku} few {# bilješke} other {# bilješki}}. Ponovno preimenujte #{oldName} u #{newName} da biste ga dovršili.",
+      "renameUnfinishedMore": "{names} i još {count, plural, one {#} few {#} other {#}}",
+      "stopRename": "Zaustavi ovo preimenovanje",
+      "renameStopped": "Preimenovanje #{oldName} u #{newName} je zaustavljeno. Bilješke koje nije bilo moguće ažurirati zadržavaju #{oldName}.",
+      "stopRenameFailed": "Nije moguće zaustaviti preimenovanje",
       "deleteFailed": "Brisanje oznake nije uspjelo",
       "deleted": "Oznaka „{name}” izbrisana iz {count, plural, one {# stavke} few {# stavke} other {# stavki}}",
       "mergeFailed": "Spajanje oznaka nije uspjelo",
@@ -2281,6 +2325,10 @@
         "prevVault": {
           "label": "Prethodni trezor",
           "description": "Prijeđite na prethodni trezor na bočnoj traci"
+        },
+        "todayJournal": {
+          "label": "Današnji dnevnik",
+          "description": "Otvori dnevnik na današnjem unosu"
         }
       },
       "tabs": {
@@ -2474,8 +2522,11 @@
         "vault-binding": "Ključevi ovog uređaja su vraćeni, ali ovaj trezor još nije postavljen za sinkronizaciju s vašim računom. Odaberite kako ga sinkronizirati iz izbornika sinkronizacije.",
         "vault-foreign": "Ključevi ovog uređaja su vraćeni, ali ovaj trezor pripada drugom računu. Ostaje lokalan na ovom uređaju.",
         "entitlement": "Ključevi ovog uređaja su vraćeni, ali sinkronizacija zahtijeva aktivan plan Sync.",
-        "unavailable": "Ključevi ovog uređaja su vraćeni, ali se sinkronizacija nije mogla pokrenuti. Pokušat će ponovno; ponovno pokrenite Memry ako ne uspije."
-      }
+        "encryption-setup-required": "This device's keys are restored, but encrypted sync needs a recovery key before it can start.",
+        "unavailable": "Ključevi ovog uređaja su vraćeni, ali se sinkronizacija nije mogla pokrenuti. Pokušat će ponovno; ponovno pokrenite Memry ako ne uspije.",
+        "unavailable-restart": "Ključevi ovog uređaja su vraćeni, ali se sinkronizacija nije mogla pokrenuti. Ponovno pokrenite Memry; ako se sinkronizacija ni tada ne pokrene, odjavite se i ponovno prijavite."
+      },
+      "statusLabel": "Status sinkronizacije: {status}"
     },
     "pagesSettingsAiInlineSection": {
       "httpLocalhost11434V1": "http://localhost:11434/v1"
@@ -2486,7 +2537,6 @@
       "failedToUpdateTagColor": "Ažuriranje boje oznake nije uspjelo",
       "failedToSendVerificationCode": "Slanje kontrolnog koda nije uspjelo",
       "invalidVerificationCode": "Nevažeći kontrolni kod",
-      "accountSetupFailed": "Postavljanje računa nije uspjelo",
       "failedToResendCode": "Ponovno slanje koda nije uspjelo",
       "failedToSetUpDevice": "Postavljanje uređaja nije uspjelo",
       "failedToConfirmRecoveryPhrase": "Potvrda fraze za oporavak nije uspjela",
@@ -2557,6 +2607,12 @@
     "header": {
       "title": "Dopuštenja agenta",
       "subtitle": "Odaberite zadani pristup, potvrde i lokalne pružatelje za razgovor s agentom."
+    },
+    "defaultAgent": {
+      "label": "Default agent",
+      "description": "Used for new Agent chats and summarizing long notes.",
+      "auto": "Auto",
+      "saveError": "Failed to update the default agent"
     },
     "cliAgents": {
       "claude": {
@@ -2658,7 +2714,8 @@
         "group": "Dopuštenja",
         "hint": "Primjenjuje se na sve razgovore s agentom",
         "access": "Pristup",
-        "changes": "Promjene"
+        "changes": "Promjene",
+        "saveFailed": "Promjena nije spremljena. Prikazana postavka je ona koja vrijedi."
       },
       "runtimes": {
         "group": "Okruženja za izvođenje agenata",
@@ -2669,7 +2726,8 @@
         "hint": "Poslužitelj kompatibilan s OpenAI-jem na ovom računalu",
         "notChecked": "Nije provjereno",
         "optional": "Neobavezno",
-        "fetchModels": "Dohvati modele"
+        "fetchModels": "Dohvati modele",
+        "saveFailed": "Could not save local model settings"
       },
       "alwaysAllowed": {
         "group": "Uvijek dopušteni alati"

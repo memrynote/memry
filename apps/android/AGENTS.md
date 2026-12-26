@@ -1,6 +1,6 @@
 # Android guide
 
-This directory owns the native Android app, a Jetpack Compose shell over the Rust core in [crates](../../crates/AGENTS.md). [ADR 0002](../../docs/adr/0002-android-app.md) records the decision. The app targets parity with the iOS app at commit `c7b590c2f6`. When Android and iOS disagree on product behavior, iOS is right. When iOS and desktop disagree, desktop is right until Kaan says otherwise. `DESIGN.md` outranks the current code of any app.
+This directory owns the native Android app, a Jetpack Compose shell over the Rust core in [crates](../../crates/AGENTS.md). [ADR 0002](./0002-android-app.md) records the decision. The app targets parity with the iOS app at commit `c7b590c2f6`. When Android and iOS disagree on product behavior, iOS is right. When iOS and desktop disagree, desktop is right until Kaan says otherwise. `DESIGN.md` outranks the current code of any app.
 
 ## Ownership
 

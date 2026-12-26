@@ -27,14 +27,14 @@ private final class Lines: @unchecked Sendable {
 
 @Suite("CoreDiagnostics")
 struct CoreDiagnosticsTests {
-    @Test("feedback reports only fixed causes, item kinds and their counts")
+    @Test("feedback distinguishes a post-sync metadata sample from a stopped body")
     func unopened() {
         let lines = Lines()
         let sink = lines.sink()
         sink.record(event: .unopenedItems(cause: .unknownSigner, itemType: .note, count: 3))
         sink.record(event: .unopenedItems(cause: .invalidBase64, itemType: .bodySnapshot, count: 1))
         #expect(lines.texts == [
-            "first sync unopened [code=unknown_signer note=3]",
+            "post-sync unopened inventory sample [code=unknown_signer note=3]",
             "first sync unopened [code=invalid_base64 body_snapshot=1]"
         ])
     }

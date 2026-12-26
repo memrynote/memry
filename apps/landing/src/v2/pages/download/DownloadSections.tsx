@@ -180,6 +180,14 @@ export function DownloadPlatformsSection({
             </Link>
             <span aria-hidden="true">·</span>
             <Link
+              to={downloadStartedHref('windows-arm64')}
+              onClick={() => trackDownload('windows-arm64')}
+              className={META_LINK}
+            >
+              Windows ARM64
+            </Link>
+            <span aria-hidden="true">·</span>
+            <Link
               to={downloadStartedHref('linux-deb')}
               onClick={() => trackDownload('linux-deb')}
               className={META_LINK}
@@ -201,6 +209,12 @@ export function DownloadPlatformsSection({
             <Link to="/changelog" onClick={() => trackNav('changelog')} className={META_LINK}>
               Release notes
             </Link>
+          </p>
+          <p className="v2-font-mono text-[11px] leading-4 text-[var(--v2-ink-faint)]">
+            <span className="sr-only">System requirements: </span>
+            <span className="whitespace-nowrap">macOS 13+</span> ·{' '}
+            <span className="whitespace-nowrap">Windows 10 1809+</span> ·{' '}
+            <span className="whitespace-nowrap">Linux x64 · glibc 2.35+</span>
           </p>
         </PlatformCard>
 

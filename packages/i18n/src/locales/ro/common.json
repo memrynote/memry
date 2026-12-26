@@ -187,19 +187,21 @@
     "moreRemindersDue": "{count, plural, one {Încă # memento} few {Încă # mementouri} other {Încă # de mementouri}}",
     "moreRemindersDueHint": "Consultați panoul de mementouri pentru detalii",
     "reminderView": "View",
-    "reminderDismiss": "Dismiss",
-    "reminderSnooze5m": "Snooze 5m",
     "reminderSnooze15m": "Snooze 15m",
-    "reminderSnoozeFailed": "Could not snooze reminder",
-    "reminderFallbackTitle": "Reminder",
-    "reminderTypeNote": "Note reminder",
-    "reminderTypeJournal": "Journal reminder",
-    "reminderTypeHighlight": "Highlight reminder",
-    "reminderTypeTask": "Task reminder",
-    "reminderTypeFallback": "Reminder due",
-    "calendarTitle": "Calendar",
     "searchIndexRepaired": "Index de căutare reparat",
-    "searchIndexRepairedHint": "O parte din indexul de căutare era deteriorată, așa că Memry l-a reconstruit. Notițele nu au fost afectate."
+    "searchIndexRepairedHint": "O parte din indexul de căutare era deteriorată, așa că Memry l-a reconstruit. Notițele nu au fost afectate.",
+    "folderMoveUndone": "O mutare întreruptă a unui dosar a fost anulată",
+    "folderMoveUndoneHint": "Notițele sunt din nou în dosarul din care au fost mutate.",
+    "folderMoveShown": "Notițele unei mutări întrerupte a unui dosar sunt din nou vizibile",
+    "folderMoveConflictCopies": "Notițele al căror nume a fost ocupat între timp se termină cu „{suffix}”.",
+    "folderMoveIncomplete": "Unele notițe se află în dosare al căror nume se termină cu „{suffix}”.",
+    "folderMoveNothingDeleted": "Nu s-a șters nimic.",
+    "drop": {
+      "tooLarge": "Un fișier plasat are peste 2 GB.",
+      "tooMany": "Prea multe fișiere așteaptă importul. Plasează mai puține fișiere și încearcă din nou.",
+      "notAFile": "Aici nu se pot plasa dosare. Plasează în schimb fișierele din ele.",
+      "unreadable": "Fișierele plasate nu au putut fi citite. Încearcă să le plasezi din nou."
+    }
   },
   "dateRelative": {
     "today": "Astăzi",
@@ -209,7 +211,11 @@
     "daysOverdue": "{count, plural, one {# zi de întârziere} few {# zile de întârziere} other {# de zile de întârziere}}",
     "daysLate": "{count, plural, one {# z întârziere} few {# z întârziere} other {# z întârziere}}",
     "inDays": "{count, plural, one {peste # zi} few {peste # zile} other {peste # de zile}}",
-    "inWeeks": "{count, plural, one {peste # săptămână} few {peste # săptămâni} other {peste # de săptămâni}}"
+    "inWeeks": "{count, plural, one {peste # săptămână} few {peste # săptămâni} other {peste # de săptămâni}}",
+    "now": "acum",
+    "minutesShort": "{count} min",
+    "hoursShort": "{count} h",
+    "daysShort": "{count} z"
   },
   "recurrence": {
     "everyNDays": "{count, plural, one {În fiecare zi} few {La fiecare # zile} other {La fiecare # de zile}}",
@@ -432,7 +438,8 @@
         "label": "Căutare web"
       },
       "models": {
-        "default": "Implicit",
+        "providerDefault": "{provider} default",
+        "refresh": "Refresh models",
         "label": "Model",
         "search": "Caută modele…",
         "useCustom": "Folosește „{query}”",
@@ -536,7 +543,8 @@
       "resolveWindow": "Nu s-a putut identifica fereastra sursă a agentului",
       "detectCli": "Nu s-au putut detecta backend-urile agentului",
       "loadDisclosure": "Nu s-a putut încărca starea acordului",
-      "turnFailed": "Răspunsul s-a oprit cu o eroare. Mesajul tău este păstrat, deci îl poți trimite din nou."
+      "turnFailed": "Răspunsul s-a oprit cu o eroare. Mesajul tău este păstrat, deci îl poți trimite din nou.",
+      "modelRejected": "This model isn't available for your current account. Choose another model from the model menu and try again."
     },
     "actions": {
       "copy": "Copiază",
@@ -729,7 +737,7 @@
       "feedbackDescription": "Spuneți-ne ce funcționează, ce nu merge sau ce v-ați dori să facă MemryNote. Citim fiecare mesaj.",
       "feedbackPlaceholder": "Scrie feedbackul…",
       "feedbackEmailLabel": "E-mail (opțional)",
-      "feedbackEmailHint": "Răspundem la fiecare mesaj. Adăugați adresa de e-mail pentru a primi un răspuns.",
+      "feedbackReplyExplanation": "Răspundem la fiecare mesaj. Adăugați adresa de e-mail pentru a primi un răspuns.",
       "feedbackPrivacyTitle": "Ce se trimite",
       "feedbackPrivacyMessage": "Mesajul, exact așa cum l-ați scris",
       "feedbackPrivacyEmailOptional": "Adresa de e-mail – doar dacă o adăugați și doar pentru a vă putea răspunde",
@@ -781,7 +789,8 @@
       "searchIcons": "Caută pictograme…",
       "all": "Toate",
       "clearIcon": "Șterge pictograma",
-      "noIconsFoundFor": "Nu s-au găsit pictograme pentru \""
+      "noIconsFoundFor": "Nu s-au găsit pictograme pentru \"",
+      "selectNamedIcon": "Selectează pictograma {icon}"
     },
     "componentsKeyboardShortcutsModal": {
       "keyboardShortcuts": "Comenzi rapide de la tastatură",
@@ -832,7 +841,8 @@
       "unknownTabType": "Tip de filă necunoscut: "
     },
     "componentsTabsAccessibleTab": {
-      "unsavedChanges": "modificări nesalvate"
+      "unsavedChanges": "modificări nesalvate",
+      "closeTab": "Închide fila {title}"
     },
     "componentsTabsNewTabMenu": {
       "newTab": "Filă nouă",
@@ -924,6 +934,7 @@
         "openFolderDesc": "Folosiți un dosar cu fișiere Markdown pe care le aveți deja.",
         "openFromSync": "Deschide din Memrynote Sync",
         "openFromSyncDesc": "Conectați-vă și descărcați un seif din cont.",
+        "moveVaultNow": "Mută acest seif acum",
         "back": "Înapoi",
         "createTitle": "Creați un seif nou",
         "createSubtitle": "Un seif este un dosar cu fișiere Markdown. Îl puteți muta mai târziu.",
@@ -960,6 +971,8 @@
     "componentsVaultSwitcher": {
       "noVaultsYet": "Nu există încă seifuri",
       "openVault": "Deschide seiful",
+      "createVault": "Creează seiful",
+      "openFolderAsVault": "Deschide un dosar ca seif",
       "settings": "Setări",
       "remove": "Elimină „",
       "removeVaultTitle": "Eliminați „{name}” din listă?",
@@ -1173,7 +1186,8 @@
       "tabs": {
         "focusPane": "Focalizează alt panou",
         "moveTabToPane": "Mută fila în panou",
-        "maximizePane": "Maximizează panoul curent"
+        "maximizePane": "Maximizează panoul curent",
+        "resetPaneSizes": "Resetează dimensiunile panourilor"
       },
       "inbox": {
         "nextItem": "Elementul următor",
@@ -1271,7 +1285,8 @@
     "resetIcon": "Resetează pictograma",
     "iconButton": "Schimbă pictograma pentru {name}",
     "leaveSandbox": "Înapoi la {name}",
-    "iconFailed": "Nu s-a putut schimba pictograma seifului"
+    "iconFailed": "Nu s-a putut schimba pictograma seifului",
+    "iconPickerFailed": "Nu s-a putut încărca selectorul de pictograme"
   },
   "sidebarHelp": {
     "label": "Ajutor și feedback",
@@ -1552,6 +1567,14 @@
       "checkoutFailed": "Nu s-a putut deschide plata. Verificați conexiunea și încercați din nou.",
       "price": "${amount}"
     },
+    "recovery": {
+      "preparing": "Preparing your recovery key…",
+      "beginFailed": "Couldn't prepare your recovery key. Try again.",
+      "retry": "Try again",
+      "notNow": "Not now, set up later",
+      "conflictNotice": "Another device already created the recovery key for this account. Enter your 24-word recovery phrase to unlock sync on {device}.",
+      "completeFailed": "Couldn't finish recovery key setup. Your words haven't changed — try again."
+    },
     "ready": {
       "title": "Spațiul dvs. este gata",
       "body": "O ultimă privire înainte să se deschidă MemryNote.",
@@ -1663,6 +1686,46 @@
       "date": "13 octombrie"
     }
   },
+  "vaultNotice": {
+    "missingQuarantine": "Fișierul din carantină lipsește și nu există o înregistrare de recuperare corespunzătoare.",
+    "configUnreadable": "Memry nu poate citi setările acestui seif",
+    "configUnreadableHint": "Până când .memry/config.json nu este reparat, Memry nu poate transforma fișierele în note și nici nu poate urmări mutările. Repară fișierul, apoi repornește Memry. Notele tale sunt în siguranță.",
+    "watchLimit": "Modificările din alte aplicații apar cu întârziere",
+    "watchLimitHint": "Linux permite prea puține monitorizări de fișiere pentru acest seif, așa că Memry vede modificările din afară doar când scanează din nou. Rulează această comandă, apoi repornește Memry:",
+    "copyCommand": "Copiază comanda",
+    "commandCopied": "Comanda a fost copiată. Lipește-o într-un terminal.",
+    "copyFailed": "Comanda nu a putut fi copiată. Tasteaz-o din notificare.",
+    "undecidedFiles": "Unele fișiere nu au devenit notițe",
+    "undecidedFilesHint": "O notiță sau o intrare de jurnal cu același nume are alt text sau nu a fost încă sincronizată pe acest dispozitiv. Memry lasă aceste fișiere neschimbate și le verifică din nou la următoarea deschidere a acestui seif.",
+    "keptRemovals": "Memry a păstrat notițe ale căror fișiere au fost șterse",
+    "keptRemovalsHint": "Aceste fișiere au fost șterse în afara Memry, dar notițele lor aveau text care nu a ajuns niciodată în fișiere. Memry a păstrat notițele în loc să șteargă acel text de pe celelalte dispozitive ale tale.",
+    "moreUnlisted": "Altele nu sunt afișate aici.",
+    "keptReview": "Revizuiește",
+    "keptReviewTitle": "Note păstrate după ștergerea fișierelor lor",
+    "keptReviewHint": "Restaurează fișierul unei note din textul păstrat de Memry sau șterge nota de pe toate dispozitivele tale.",
+    "keptRestore": "Restaurează fișierul",
+    "keptDelete": "Șterge nota",
+    "keptDeleteConfirm": "Ștergi această notă de pe toate dispozitivele tale? Textul ei va ajunge în coșul de gunoi.",
+    "keptRestored": "Fișier restaurat",
+    "keptDeleted": "Notă ștearsă",
+    "keptActionFailed": "Ceva nu a mers bine. Nota este încă păstrată.",
+    "journalDaysHeld": "Intrări de jurnal așteaptă într-un dosar mutat",
+    "journalDaysHeldHint": "Dosarul jurnalului a fost mutat sau redenumit în afara Memry, iar setarea dosarului jurnalului nu îl poate urma încă. Până atunci, Memry nu creează intrări de jurnal și nu modifică setările jurnalului, iar aceste dosare nu pot fi mutate sau șterse. Pune toate intrările jurnalului într-un singur dosar sau mută dosarul înapoi. Intrările tale sunt în siguranță.",
+    "journalChangeWaits": "O modificare a setărilor jurnalului nu s-a încheiat",
+    "journalChangeWaitsSettingsHint": "Memry s-a închis în timp ce muta intrări de jurnal pentru o modificare a setărilor și nu le poate pune înapoi până nu poate citi .memry/config.json. Corectează fișierul, apoi repornește Memry. Intrările tale sunt în siguranță.",
+    "journalChangeWaitsTakenHint": "Memry s-a închis în timp ce muta intrări de jurnal pentru o modificare a setărilor. Un alt fișier sau dosar se află acolo unde trebuie să revină o intrare. Mută-l din cale, apoi repornește Memry. Intrările tale sunt în siguranță.",
+    "journalChangeWaitsHint": "Memry s-a închis în timp ce muta intrări de jurnal pentru o modificare a setărilor și nu le-a putut pune înapoi. Va încerca din nou data viitoare când deschide acest seif. Până atunci, dosarele jurnalului nu pot fi mutate sau șterse. Intrările tale sunt în siguranță.",
+    "journalChangeWaitsRefusedHint": "Memry nu a putut termina mutarea intrărilor de jurnal pentru o modificare a setărilor și nu le-a putut pune înapoi pe toate. Va încerca din nou data viitoare când deschide acest seif. Până atunci, dosarele jurnalului nu pot fi mutate sau șterse. Intrările tale sunt în siguranță.",
+    "movesWait": "Unele notițe nu pot fi mutate încă",
+    "movesWaitHint": "Memry s-a închis în timp ce muta sau redenumea aceste notițe și nu a putut termina. Nu pot fi mutate sau redenumite până nu termină. Memry va încerca din nou data viitoare când deschide acest seif.",
+    "journalDaysRenamed": "Unele intrări de jurnal nu mai au o dată ca nume",
+    "journalDaysRenamedHint": "Aceste intrări de jurnal au fost redenumite în afara Memry în timp ce dosarul lor aștepta setarea dosarului jurnalului, așa că numele lor nu mai sunt date. Rămân intrări de jurnal până când le redai numele. Transformarea uneia în notiță îi șterge intrarea de jurnal de pe toate dispozitivele tale și îi păstrează textul ca notiță. Etichetele ei nu se păstrează.",
+    "turnIntoNotes": "Transformă în notițe",
+    "electronNotImported": "Notițele tale din aplicația MemryNote anterioară nu sunt încă aici",
+    "electronNotImportedHint": "Acest dosar conține date din aplicația MemryNote anterioară pe care Memry nu le-a mutat, așa că fișierele lui nu sunt încă notițe. Importă-l din nou ca să-ți recuperezi notițele. Fișierele tale rămân neschimbate.",
+    "electronReimport": "Importă din nou din acest dosar",
+    "electronReimported": "Notițele au fost importate din nou din acest dosar"
+  },
   "iosBeta": {
     "badge": "Nou · TestFlight",
     "title": "Memry pentru iPhone este în beta",
@@ -1686,5 +1749,19 @@
     "entryJoin": "Alăturați-vă betei",
     "entrySent": "Invitație trimisă la {email}",
     "sendAgain": "Trimite din nou"
+  },
+  "externalLink": {
+    "title": "Nu s-a putut deschide browserul.",
+    "body": "Copiați linkul și deschideți-l într-un browser de pe acest computer. Lăsați memrynote deschis până terminați.",
+    "label": "Link",
+    "copy": "Copiază linkul",
+    "copied": "Linkul a fost copiat.",
+    "copyFailed": "Nu s-a putut copia linkul. Selectați-l și copiați-l din câmpul de mai sus."
+  },
+  "encryptionSetup": {
+    "sidebar": {
+      "setupNeeded": "Set up recovery key",
+      "unlockNeeded": "Unlock encrypted sync"
+    }
   }
 }

@@ -14,7 +14,10 @@ let dragState = {
 }
 
 vi.mock('@memry/i18n/renderer', () => ({
-  useT: () => ({ t: (key: string) => key.split('.').at(-1) ?? key })
+  useT: () => ({
+    t: (key: string, values?: { title: string; count: number }) =>
+      values ? `${key}|${values.title}|${values.count}` : (key.split('.').at(-1) ?? key)
+  })
 }))
 
 vi.mock('@dnd-kit/core', () => ({
@@ -136,7 +139,7 @@ describe('KanbanColumn major interactions', () => {
       />
     )
 
-    expect(screen.getByRole('region', { name: 'Todo column, 0 tasks' })).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'kanban.columnRegion|Todo|0' })).toBeInTheDocument()
     expect(screen.getByTestId('empty-column')).toHaveTextContent('default:false')
 
     fireEvent.click(screen.getByRole('button', { name: 'Add task to Todo' }))
@@ -218,7 +221,7 @@ describe('KanbanColumn major interactions', () => {
       />
     )
 
-    expect(screen.getByRole('region', { name: 'Done column, 7 tasks' })).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'kanban.columnRegion|Done|7' })).toBeInTheDocument()
     expect(screen.getByText(/2 moreCompleted/)).toBeInTheDocument()
     expect(screen.queryByText('card Done 6')).not.toBeInTheDocument()
     expect(screen.getByText('dropHere')).toBeInTheDocument()
@@ -260,5 +263,26 @@ describe('KanbanColumn major interactions', () => {
       />
     )
     expect(screen.getByText('dropHere')).toBeInTheDocument()
+  })
+  it('names the column region through the translator with the task count', () => {
+    const { rerender } = render(
+      <KanbanColumn
+        column={todoColumn}
+        tasks={[makeTask('a')]}
+        allTasks={[]}
+        projects={[project]}
+      />
+    )
+    expect(screen.getByRole('region', { name: 'kanban.columnRegion|Todo|1' })).toBeInTheDocument()
+
+    rerender(
+      <KanbanColumn
+        column={todoColumn}
+        tasks={[makeTask('a'), makeTask('b')]}
+        allTasks={[]}
+        projects={[project]}
+      />
+    )
+    expect(screen.getByRole('region', { name: 'kanban.columnRegion|Todo|2' })).toBeInTheDocument()
   })
 })

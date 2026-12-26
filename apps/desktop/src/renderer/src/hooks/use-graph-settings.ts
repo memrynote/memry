@@ -1,3 +1,4 @@
+import { settingsService } from '@/services/settings-service'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { GRAPH_SETTINGS_DEFAULTS } from '@memry/contracts/graph-api'
 import type { GraphSettings } from '@memry/contracts/graph-api'
@@ -13,12 +14,12 @@ export function useGraphSettings(): {
 
   const { data, isLoading } = useQuery({
     queryKey: GRAPH_SETTINGS_KEY,
-    queryFn: () => window.api.settings.getGraphSettings(),
+    queryFn: () => settingsService.getGraphSettings(),
     staleTime: Infinity
   })
 
   const mutation = useMutation({
-    mutationFn: (updates: Partial<GraphSettings>) => window.api.settings.setGraphSettings(updates),
+    mutationFn: (updates: Partial<GraphSettings>) => settingsService.setGraphSettings(updates),
     onMutate: async (updates) => {
       await queryClient.cancelQueries({ queryKey: GRAPH_SETTINGS_KEY })
       const previous = queryClient.getQueryData<GraphSettings>(GRAPH_SETTINGS_KEY)

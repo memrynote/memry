@@ -25,8 +25,10 @@ import {
   type MouseEvent as ReactMouseEvent
 } from 'react'
 import { toast } from 'sonner'
-import type { VaultAttachmentEntry } from '@memry/rpc/notes'
-import type { DownloadAttachmentFromUrlFailure } from '@memry/contracts/notes-api'
+import type {
+  DownloadAttachmentFromUrlFailure,
+  VaultAttachmentEntry
+} from '@memry/contracts/notes-api'
 import type {
   UnsplashDownloadFailureReason,
   UnsplashFailureReason,
@@ -44,7 +46,7 @@ import { unsplashService } from '@/services/unsplash-service'
 import { extractErrorMessage } from '@/lib/ipc-error'
 import { createLogger } from '@/lib/logger'
 import { useVault } from '@/hooks/use-vault'
-import { toMemryFileUrl } from '@/lib/memry-file-url'
+import { toMemryFileUrl, toWebviewUrl } from '@/lib/memry-file-url'
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
 import { Kbd } from '@/components/ui/kbd'
 import { Link as LinkIcon, Loader2, Search, Upload } from '@/lib/icons'
@@ -160,7 +162,9 @@ function itemKey(item: CoverPickerItem): string {
  */
 function vaultAttachmentUrl(entry: VaultAttachmentEntry, vaultPath: string | null): string | null {
   if (!vaultPath) return null
-  return toMemryFileUrl(`${vaultPath}/attachments/${entry.ownerNoteId}/${entry.filename}`)
+  return toWebviewUrl(
+    toMemryFileUrl(`${vaultPath}/attachments/${entry.ownerNoteId}/${entry.filename}`)
+  )
 }
 
 /** A link is only offered once it is one Memry can actually fetch. */
@@ -468,11 +472,13 @@ export function CoverPickerDialog({
 
   const handleKeyDown = useCallback(
     (event: KeyboardEvent<HTMLDivElement>) => {
+      // The grid flows from the inline start, so in RTL ArrowLeft moves forward.
+      const forward = getComputedStyle(event.currentTarget).direction === 'rtl' ? -1 : 1
       const step =
         event.key === 'ArrowRight'
-          ? 1
+          ? forward
           : event.key === 'ArrowLeft'
-            ? -1
+            ? -forward
             : event.key === 'ArrowDown'
               ? columns
               : event.key === 'ArrowUp'

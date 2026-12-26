@@ -13,12 +13,12 @@
 //! (type, id), one global cursor per accepted item, `detectReplay`,
 //! `shouldRejectResurrection`, and a feed ordered by cursor.
 
-mod http_fakes;
+use crate::http_fakes;
+use crate::support;
 
 use std::collections::{BTreeMap, HashMap};
 use std::future::Future;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -58,7 +58,6 @@ const F: &str = "vcpzueguep8y";
 const PICTURE: &str = "c2aaafaa721c3893a1fb8ca144718a1e";
 const OWN: &str = "0b5d3c1e9f2a4b6c8d0e1f2a3b4c5d6e";
 
-static SCRATCH: AtomicU64 = AtomicU64::new(0);
 type Clock = BTreeMap<String, u64>;
 
 fn now() -> i64 {
@@ -497,15 +496,17 @@ impl Dev {
         store
             .set(SecureStoreKey::DeviceSigningKey, secret.to_vec())
             .unwrap();
-        let unique = SCRATCH.fetch_add(1, Ordering::Relaxed);
-        let dir: PathBuf = std::env::temp_dir().join(format!(
-            "memry-day-merge-devices-{name}-{}-{unique}",
-            std::process::id()
-        ));
+        let dir: PathBuf = support::scratch_dir("journal-day-merge-devices").keep();
         std::fs::create_dir_all(&dir).unwrap();
         // Distinct vault ids: `pass_gate` is a process-global lock per vault id.
-        let vault =
-            Vault::open(format!("vault-{name}-{unique}"), dir.display().to_string()).unwrap();
+        let vault = Vault::open(
+            format!(
+                "vault-{name}-{}",
+                dir.file_name().and_then(|n| n.to_str()).unwrap_or_default()
+            ),
+            dir.display().to_string(),
+        )
+        .unwrap();
         let side = memry_core::storage::open_data(&dir.join("data.db")).unwrap();
         let transport = Arc::new(DeviceTransport {
             server: server.clone(),
@@ -525,6 +526,7 @@ impl Dev {
                     app_version: "1.0.0".to_string(),
                     vault_id: None,
                 },
+                None,
             )
             .unwrap(),
         );

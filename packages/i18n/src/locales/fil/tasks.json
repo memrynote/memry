@@ -92,7 +92,14 @@
     },
     "groups": {
       "vaultRoot": "Root ng vault",
-      "noNote": "Walang tala"
+      "noNote": "Walang tala",
+      "thisWeek": "Ngayong linggo",
+      "later": "Mamaya",
+      "noDueDate": "Walang takdang petsa",
+      "noProject": "Walang proyekto",
+      "yesterday": "Kahapon",
+      "earlier": "Mas maaga",
+      "uncategorized": "Walang kategorya"
     },
     "dueDate": {
       "any": "Anumang takdang petsa",
@@ -291,7 +298,8 @@
         "title": "Walang nakaiskedyul",
         "subtitle": "I-drag dito ang mga gawain para muling iiskedyul"
       }
-    }
+    },
+    "columnRegion": "Column na {title}, {count, plural, one {# gawain} other {# na gawain}}"
   },
   "toasts": {
     "projectUpdated": "Na-update ang proyekto",
@@ -452,7 +460,10 @@
       "removeDate": "Tanggalin ang petsa",
       "clearTime": "Alisin ang oras",
       "addTime": "Magdagdag ng oras",
-      "time": "Oras"
+      "time": "Oras",
+      "today": "Ngayong araw",
+      "tomorrow": "Bukas",
+      "nextWeek": "Sa susunod na linggo"
     },
     "componentsTasksDeleteProjectDialog": {
       "delete": "Tanggalin ang \"",
@@ -540,9 +551,6 @@
     "componentsTasksDragDropMultiDragOverlay": {
       "moreTask": "pang gawain",
       "task": "gawain"
-    },
-    "componentsTasksDragDropSidebarDropZones": {
-      "dropHere": "I-drop dito"
     },
     "componentsTasksDragDropTaskRow": {
       "priority": "priyoridad: "
@@ -638,10 +646,6 @@
       "search": "Maghanap…",
       "selected": "napili"
     },
-    "componentsTasksFiltersPriorityFilter": {
-      "filterByPriority": "I-filter ayon sa priyoridad",
-      "priority": "Priyoridad"
-    },
     "componentsTasksFiltersQuickFilters": {
       "quickFilters": "Mabilisang filter:"
     },
@@ -729,11 +733,18 @@
       "exampleBuyMilkTomorrowHighPersonal": "Halimbawa: “Bumili ng gatas !tomorrow !!high #personal”"
     },
     "componentsTasksQuickAddQuickOptionsBar": {
-      "quickOptions": "Mabilisang opsyon:"
+      "quickOptions": "Mabilisang opsyon:",
+      "insertOption": "Ipasok ang {option}: {description}",
+      "dueToday": "Takdang araw ngayon",
+      "dueTomorrow": "Takdang araw bukas",
+      "highPriority": "Mataas na priyoridad",
+      "lowPriority": "Mababang priyoridad",
+      "setProject": "Itakda ang proyekto"
     },
     "componentsTasksRepeatIndicator": {
       "of": "sa ",
-      "completed": "natapos"
+      "completed": "natapos",
+      "ariaLabel": "Umuulit: {rule}"
     },
     "componentsTasksRepeatPicker": {
       "selectRepeatFrequency": "Piliin ang dalas ng pag-ulit",
@@ -824,6 +835,14 @@
       "noUpcomingTasks": "Walang paparating na gawain",
       "tasksDueInTheNext7DaysWillAppearHerePlanYourWeekByAdding": "Lalabas dito ang mga gawaing may takda sa susunod na 7 araw. Planuhin ang linggo mo sa pagdagdag ng ilang gawain.",
       "addTask2": "Magdagdag ng gawain"
+    },
+    "componentsTasksTaskRow": {
+      "ariaLabel": "Gawain: {title}",
+      "ariaLabelCompleted": "Gawain: {title}, tapos na",
+      "selectTask": "Piliin ang {title}"
+    },
+    "componentsTasksSectionDivider": {
+      "addTaskTo": "Magdagdag ng gawain sa {section}"
     }
   },
   "phaseI": {
@@ -879,8 +898,7 @@
       "placeholder": "Magsulat ng buod para sa proyektong ito…",
       "createError": "Hindi magawa ang talang buod",
       "clearError": "Hindi ma-clear ang talang buod",
-      "loadError": "Hindi ma-load ang talang buod",
-      "saveError": "Hindi ma-save ang talang buod"
+      "loadError": "Hindi ma-load ang talang buod"
     }
   },
   "itemProjects": {

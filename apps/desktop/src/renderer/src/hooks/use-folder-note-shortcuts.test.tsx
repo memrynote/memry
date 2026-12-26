@@ -1,7 +1,7 @@
 import { fireEvent, renderHook, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { toast } from 'sonner'
-import { createMockApi } from '@tests/setup-dom'
+import { commands } from '../../../generated/bindings'
 import { useCommandDispatcher } from '@/commands'
 import { registerCommands, resetCommandStoreForTests } from '@/commands/store'
 import { useFolderNoteShortcutsRuntime } from './use-folder-note-shortcuts'
@@ -19,28 +19,25 @@ vi.mock('@/contexts/settings-modal-context', () => ({
 }))
 vi.mock('sonner', () => ({ toast: { error: vi.fn() } }))
 
-const api = createMockApi()
-Object.assign(api.settings, {
-  getKeyboardSettings: vi.fn().mockResolvedValue({
-    overrides: {},
-    globalCapture: null,
-    folderNoteShortcuts: [
-      { folder: 'Work', binding: { key: '1', modifiers: { meta: true, alt: true } } },
-      { folder: 'Gone', binding: { key: '2', modifiers: { meta: true, alt: true } } },
-      // Shares its chord with Back, a command, which must win it.
-      { folder: 'Work', binding: { key: '[', modifiers: { meta: true } } }
-    ]
-  })
-})
-window.api = api as unknown as typeof window.api
-
 const navBack = vi.fn()
 
 describe('useFolderNoteShortcutsRuntime', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     resetCommandStoreForTests()
-    vi.mocked(window.api.notes.getFolders).mockResolvedValue([{ path: 'Work' }])
+    vi.mocked(commands.settingsGetGroup).mockResolvedValue({
+      overrides: {},
+      globalCapture: null,
+      folderNoteShortcuts: [
+        { folder: 'Work', binding: { key: '1', modifiers: { meta: true, alt: true } } },
+        { folder: 'Gone', binding: { key: '2', modifiers: { meta: true, alt: true } } },
+        // Shares its chord with Back, a command, which must win it.
+        { folder: 'Work', binding: { key: '[', modifiers: { meta: true } } }
+      ]
+    })
+    vi.mocked(commands.notesGetFolders).mockResolvedValue([
+      { path: 'Work', icon: null, iconColor: null }
+    ])
     renderHook(() => {
       useCommandDispatcher()
       useFolderNoteShortcutsRuntime()

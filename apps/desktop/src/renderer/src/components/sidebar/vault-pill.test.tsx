@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { VaultInfo } from '../../../../preload/index.d'
+import type { VaultInfo } from '@memry/contracts/vault-api'
 import { VaultPill } from './vault-pill'
 import {
   requestVaultPage,

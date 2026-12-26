@@ -152,6 +152,38 @@ describe('TelemetryBatchSchema', () => {
     })
   })
 
+  describe('Electron migration events', () => {
+    it('accepts the three migration_* events with counts and a check name', () => {
+      // #given the first-launch migration's start, completion and failure events
+      const events = [
+        { ...baseEvent, name: 'migration_started', action: 'started' },
+        {
+          ...baseEvent,
+          name: 'migration_completed',
+          action: 'completed',
+          metrics: { durationMs: 1200, itemCount: 3, queueCount: 1 }
+        },
+        {
+          ...baseEvent,
+          name: 'migration_failed',
+          action: 'failed',
+          result: 'failed',
+          errorCode: 'key_verifier_mismatch'
+        }
+      ]
+
+      // #when each is validated on its own and in a batch
+      const parsed = events.map((event) => TelemetryEventSchema.safeParse(event))
+
+      // #then every one is a known, valid event
+      expect(parsed.map((result) => result.success)).toEqual([true, true, true])
+      expect(TelemetryBatchSchema.safeParse({ ...baseBatch, events }).success).toBe(true)
+      for (const name of ['migration_started', 'migration_completed', 'migration_failed']) {
+        expect(TelemetryEventNameSchema.options).toContain(name)
+      }
+    })
+  })
+
   describe('rejects unsafe event names', () => {
     it('rejects an unknown event name', () => {
       // #given a batch with an event name not in the allowlist
@@ -332,26 +364,39 @@ describe('TelemetryBatchSchema', () => {
       expect(result.success).toBe(false)
     })
 
-    it('rejects events with more than one dimension', () => {
-      // #given an event with two dimensions but only one analytics slot
-      const batch = {
+    it('accepts up to 4 dimensions and rejects more than 4', () => {
+      const fourDimensions = {
         ...baseBatch,
         events: [
           {
             ...baseEvent,
             dimensions: {
-              search_type: 'global',
-              result_bucket: 'six_plus'
+              launch_kind: 'upgrade',
+              migration_mode: 'first',
+              migration_validation: 'clean',
+              prior_app_version: '2026.1217.1'
             }
           }
         ]
       }
+      expect(TelemetryBatchSchema.safeParse(fourDimensions).success).toBe(true)
 
-      // #when validating
-      const result = TelemetryBatchSchema.safeParse(batch)
-
-      // #then validation fails instead of silently dropping one dimension
-      expect(result.success).toBe(false)
+      const fiveDimensions = {
+        ...baseBatch,
+        events: [
+          {
+            ...baseEvent,
+            dimensions: {
+              launch_kind: 'upgrade',
+              migration_mode: 'first',
+              migration_validation: 'clean',
+              prior_app_version: '2026.1217.1',
+              recovery_state: 'recovered_after_retry'
+            }
+          }
+        ]
+      }
+      expect(TelemetryBatchSchema.safeParse(fiveDimensions).success).toBe(false)
     })
 
     it('rejects reserved PostHog dimension keys, one at a time', () => {
@@ -822,6 +867,28 @@ describe('normalizeRejectionReason', () => {
     expect(detail?.message).toBe('private note ~/[name].md failed')
   })
 
+  it('keeps WebKit/JSC stack frames and drops prose headers', () => {
+    const error = new Error('boom')
+    error.stack = [
+      'Error: opening My Secret Note for kaan@example.com',
+      'renderNote@tauri://localhost/assets/index-abc.js:123:45',
+      '@file:///Users/kaan/app/index.js:10:2',
+      'forEach@[native code]'
+    ].join('\n')
+
+    const detail = buildErrorDetail(error)
+
+    expect(detail?.stack).toBe(
+      [
+        'renderNote@tauri://localhost/assets/index-abc.js:123:45',
+        '@file://~/app/index.js:10:2',
+        'forEach@[native code]'
+      ].join('\n')
+    )
+    expect(detail?.stack).not.toContain('My Secret')
+    expect(detail?.stack).not.toContain('kaan')
+  })
+
   it('ships the error message, redacted, so the issue title says what broke', () => {
     // #given a real Error whose message is the only human-readable "what happened"
     const detail = buildErrorDetail(new Error('database is locked'))
@@ -1107,10 +1174,73 @@ describe('sanitizeTelemetryDimensions', () => {
     ).toBeUndefined()
   })
 
-  it('keeps at most one dimension, skipping past disallowed keys', () => {
+  it('keeps up to 4 allowlisted dimensions in sorted key order, skipping disallowed keys', () => {
     expect(
-      sanitizeTelemetryDimensions({ page_title: 'Anything', transport: 'record', tool: 'read' })
-    ).toEqual({ transport: 'record' })
+      sanitizeTelemetryDimensions({
+        page_title: 'Anything',
+        transport: 'record',
+        tool: 'read'
+      })
+    ).toEqual({ tool: 'read', transport: 'record' })
+
+    expect(
+      sanitizeTelemetryDimensions({
+        save_stage: 'writeback',
+        recovery_state: 'recovered_after_retry',
+        migration_mode: 'first',
+        launch_kind: 'upgrade',
+        crash_kind: 'confirmed_dump'
+      })
+    ).toEqual({
+      crash_kind: 'confirmed_dump',
+      launch_kind: 'upgrade',
+      migration_mode: 'first',
+      recovery_state: 'recovered_after_retry'
+    })
+  })
+
+  it('accepts optional runtime, #7981 events, and additive performance metrics', () => {
+    const batch = {
+      ...baseBatch,
+      runtime: 'tauri' as const,
+      events: [
+        {
+          ...baseEvent,
+          name: 'note_save_failed' as const,
+          surface: 'notes' as const,
+          action: 'writeback_failed',
+          result: 'failed' as const,
+          dimensions: { save_stage: 'writeback', recovery_state: 'pending_local' },
+          metrics: { memoryRssMb: 180.5, syncQueueAgeMs: 4200, suppressedCount: 2 }
+        },
+        {
+          ...baseEvent,
+          id: '550e8400-e29b-41d4-a716-446655440010',
+          name: 'app_hang_detected' as const,
+          surface: 'app' as const,
+          action: 'stalled',
+          dimensions: { hang_kind: 'main_thread_stall' }
+        },
+        {
+          ...baseEvent,
+          id: '550e8400-e29b-41d4-a716-446655440011',
+          name: 'device_pairing_completed' as const,
+          surface: 'sync' as const,
+          action: 'completed',
+          result: 'success' as const,
+          dimensions: { pairing_step: 'complete' }
+        },
+        {
+          ...baseEvent,
+          id: '550e8400-e29b-41d4-a716-446655440012',
+          name: 'app_memory_sampled' as const,
+          surface: 'app' as const,
+          action: 'sampled',
+          metrics: { memoryRssMb: 256 }
+        }
+      ]
+    }
+    expect(TelemetryBatchSchema.safeParse(batch).success).toBe(true)
   })
 
   it('passes undefined through untouched so the caller can omit the field', () => {

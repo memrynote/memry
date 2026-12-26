@@ -134,7 +134,7 @@ describe('dragging a block out of a portal window', () => {
     })
   })
 
-  it('keeps the source block on an Option-drop out of the window', () => {
+  it('keeps the source block on an Option-drag out of the window too', () => {
     vi.useFakeTimers()
     const { host, source, handle } = mount()
 

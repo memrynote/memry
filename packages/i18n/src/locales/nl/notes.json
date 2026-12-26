@@ -77,7 +77,12 @@
       "openExternalFailed": "Kan notitie niet openen",
       "moved": "Notitie verplaatst",
       "moveFailed": "Kan notitie niet verplaatsen",
-      "deleteFailed": "Kan notitie niet verwijderen"
+      "deleteFailed": "Kan notitie niet verwijderen",
+      "outsideEditReplaced": "Je typwerk heeft een wijziging van buitenaf vervangen. Die staat in de versiegeschiedenis.",
+      "showVersions": "Versies tonen",
+      "notSaved": "Je wijzigingen in deze notitie zijn niet opgeslagen. Ze blijven in de editor staan, en je volgende bewerking probeert het opnieuw.",
+      "notSavedClosed": "Je laatste wijzigingen in deze notitie konden niet worden opgeslagen nadat de editor werd gesloten.",
+      "readOnlyUnsaved": "Deze notitie werd alleen-lezen voordat je laatste wijzigingen waren opgeslagen. Ze blijven in de editor staan, niet opgeslagen."
     },
     "deleteDialogTitle": "{count, plural, one {Notitie verwijderen} other {# notities verwijderen}}",
     "itemsCount": "{count, plural, one {# item} other {# items}}",
@@ -196,10 +201,9 @@
   },
   "editor": {
     "bodySyncPending": "Synchroniseren – de inhoud van deze notitie is mogelijk nog onderweg",
+    "databaseReadOnly": "Alleen-lezen. Dit apparaat kan geen wijzigingen opslaan.",
     "remoteBodyStuck": "Wachten op synchronisatie — alleen-lezen tot de gesynchroniseerde inhoud van deze notitie binnen is",
-    "remoteBodyOffline": "Offline — alleen-lezen tot deze notitie is gesynchroniseerd",
     "remoteBodySignedOut": "Afgemeld — alleen-lezen tot je inlogt en deze notitie is gesynchroniseerd",
-    "remoteBodyVaultLocked": "De versleutelingssleutel van deze kluis is niet leesbaar — alleen-lezen tot deze notitie is gesynchroniseerd",
     "taskRemoval": {
       "title": "{count, plural, one {Taak uit deze notitie verwijderd} other {# taken uit deze notitie verwijderd}}",
       "description": "{count, plural, one {Wil je deze taak in Taken houden of overal verwijderen?} other {Wil je deze taken in Taken houden of overal verwijderen?}}",
@@ -234,6 +238,12 @@
       "sizePicker": {
         "aria": "Tabelgrootte. Gebruik de pijltjestoetsen om rijen en kolommen te kiezen en druk daarna op Enter.",
         "size": "{rows, plural, one {# rij} other {# rijen}} × {columns, plural, one {# kolom} other {# kolommen}}"
+      },
+      "reorder": {
+        "rowUp": "Rij omhoog verplaatsen",
+        "rowDown": "Rij omlaag verplaatsen",
+        "columnLeft": "Kolom naar links verplaatsen",
+        "columnRight": "Kolom naar rechts verplaatsen"
       },
       "lines": {
         "deleteRows": "{count, plural, one {Rij verwijderen} other {# rijen verwijderen}}",
@@ -570,7 +580,8 @@
     },
     "paste": {
       "attachmentMissing": "Een geplakte bijlage staat niet meer in de kluis waaruit hij is gekopieerd, dus het blok is weggelaten",
-      "attachmentFailed": "Een geplakte bijlage kon niet naar deze notitie worden gehaald, dus het blok is weggelaten"
+      "attachmentFailed": "Een geplakte bijlage kon niet naar deze notitie worden gehaald, dus het blok is weggelaten",
+      "filesUnreadable": "De gekopieerde bestanden konden niet worden gelezen. Kopieer ze opnieuw in je bestandsbeheer."
     },
     "checkboxTask": {
       "converted": "Selectievakje omgezet in taak",
@@ -616,7 +627,8 @@
         "title": "Blok naar notitie verplaatsen",
         "searchPlaceholder": "Notities zoeken…",
         "noResults": "Geen overeenkomende notities",
-        "failed": "Kan het blok niet verplaatsen"
+        "failed": "Kan het blok niet verplaatsen",
+        "targetNotTaken": "Deze notitie is te groot of bevat tekst die de app niet kan opnemen, dus de blokken zijn gebleven waar ze waren."
       },
       "moveToJournal": {
         "title": "Verplaatsen naar journaaldag",
@@ -834,6 +846,7 @@
     "expandSection": "Backlinksectie uitvouwen",
     "showMore": "Nog {count} backlinks tonen",
     "more": "Nog {count}",
+    "moreInNote": "{count, plural, one {Nog # link in deze notitie} other {Nog # links in deze notitie}}",
     "viaProperty": "{property} → {title}",
     "viaPortal": "Getoond in een portaal"
   },
@@ -1104,6 +1117,8 @@
     "selectPageSize": "Paginaformaat selecteren",
     "options": "Opties",
     "includeMetadata": "Metagegevens opnemen (tags, datums)",
+    "includeProperties": "Eigenschappen opnemen",
+    "includeComments": "Opmerkingen opnemen",
     "exporting": "Exporteren…",
     "exported": "Geëxporteerd!",
     "export": "Exporteren",
@@ -1157,7 +1172,9 @@
     },
     "toast": {
       "createFailed": "Kan sjabloon niet maken",
-      "saveFailed": "Kan sjabloon niet opslaan"
+      "saveFailed": "Kan sjabloon niet opslaan",
+      "duplicateFailed": "Kan sjabloon niet dupliceren",
+      "deleteFailed": "Kan sjabloon niet verwijderen"
     }
   },
   "reminders": {
@@ -1248,7 +1265,8 @@
       "cancel": "Annuleren",
       "namePlaceholder": "dagen_tot_vervaldatum",
       "expressionPlaceholder": "dateDiff(due_date, today(), \"days\")",
-      "usingNoteTitle": "Gebruikte notitie: “{title}”"
+      "usingNoteTitle": "Gebruikte notitie: “{title}”",
+      "functionHelp": "Formulefuncties"
     },
     "componentsFolderViewGroupBySelector": {
       "clearGrouping": "Groepering wissen",
@@ -1280,8 +1298,6 @@
       "moveItems": "{count} items verplaatsen"
     },
     "componentsFolderViewRowContextMenu": {
-      "delete": "Verwijderen: ",
-      "notes": "notities",
       "open": "Openen",
       "openInExternalEditor": "Openen in externe editor",
       "revealInSidebar": "Tonen in zijbalk",
@@ -1320,19 +1336,20 @@
       "resizeHtml": "Formaat van HTML-insluiting wijzigen",
       "alignLeft": "Links uitlijnen",
       "alignCenter": "Centreren",
-      "alignRight": "Rechts uitlijnen"
+      "alignRight": "Rechts uitlijnen",
+      "hashProgress": "Verifiëren... {percent}%",
+      "encryptProgress": "Versleutelen... {percent}%",
+      "uploadProgress": "{percent}% geüpload",
+      "downloadProgress": "{percent}% gedownload",
+      "uploadDone": "Geüpload",
+      "downloadDone": "Gedownload",
+      "transferFailed": "Mislukt"
     },
     "componentsNoteContentAreaTaskBlockTaskBlockRenderer": {
       "openInTaskPanel": "Openen in taakpaneel",
       "taskName": "Taaknaam…",
       "taskDeleted": "Taak verwijderd",
       "loading": "Laden…"
-    },
-    "componentsNoteContentAreaTaskBlockTaskCreationPopover": {
-      "project": "Project",
-      "priority": "Prioriteit",
-      "dueDate": "Vervaldatum",
-      "cancel": "Annuleren"
     },
     "componentsNoteContentAreaYoutubeEmbedBlock": {
       "noVideoUrl": "Geen video-URL"
@@ -1471,10 +1488,6 @@
       "failedToToggleBookmark": "Kan bladwijzer niet wijzigen",
       "failedToRemoveBookmark": "Kan bladwijzer niet verwijderen",
       "failedToReorderBookmarks": "Kan de bladwijzers niet opnieuw rangschikken",
-      "failedToSave": "Kan niet opslaan",
-      "failedToRename": "Kan de naam niet wijzigen",
-      "failedToUpdateEmoji": "Kan emoji niet bijwerken",
-      "failedToUpdateTags": "Kan tags niet bijwerken",
       "failedToSnoozeReminder": "Kan herinnering niet uitstellen",
       "failedToCreateFolder": "Kan map niet maken",
       "failedToLoadProperties": "Kan eigenschappen niet laden",
@@ -1724,8 +1737,11 @@
     "unlockNote": "Notitie ontgrendelen",
     "lockFolder": "Map vergrendelen",
     "unlockFolder": "Map ontgrendelen",
+    "lockingFolder": "Map vergrendelen…",
+    "unlockingFolder": "Map ontgrendelen…",
     "toggleFailed": "Kan het slot niet wijzigen",
     "readOnlyIndicator": "Vergrendeld. Alleen-lezen voor jou en voor agents.",
+    "excludedIndicator": "Deze notitie staat in een uitgesloten map.",
     "externalEditRestored": "“{title}” is vergrendeld, dus de bewerking van buitenaf is ongedaan gemaakt",
     "externalEditRestoredHint": "De bewerkte tekst is opgeslagen in de versiegeschiedenis van de notitie."
   },
@@ -1969,7 +1985,8 @@
         "confirm": "Hernoemen",
         "taken": "Deze tag heeft al {name}.",
         "done": "{from} hernoemd naar {to} in {count, plural, one {# item} other {# items}}.",
-        "skipped": "{from} hernoemd naar {to} in {count, plural, one {# item} other {# items}}. {locked, plural, =0 {} one {# vergrendelde notitie wordt voltooid zodra die is ontgrendeld.} other {# vergrendelde notities worden voltooid zodra ze zijn ontgrendeld.}} {existing, plural, =0 {} one {# notitie had {to} al en behoudt beide.} other {# notities hadden {to} al en behouden beide.}}"
+        "skipped": "{from} hernoemd naar {to} in {count, plural, one {# item} other {# items}}. {locked, plural, =0 {} one {# vergrendelde notitie wordt voltooid zodra die is ontgrendeld.} other {# vergrendelde notities worden voltooid zodra ze zijn ontgrendeld.}} {existing, plural, =0 {} one {# notitie had {to} al en behoudt beide.} other {# notities hadden {to} al en behouden beide.}}",
+        "kept": "{from} hernoemd naar {to} in {count, plural, one {# item} other {# items}}. {kept, plural, =0 {} one {# notitie is tijdens het hernoemen gewijzigd en houdt {from} tot de kluis weer wordt geopend.} other {# notities zijn tijdens het hernoemen gewijzigd en houden {from} tot de kluis weer wordt geopend.}} {existing, plural, =0 {} one {# notitie had {to} al en behoudt beide.} other {# notities hadden {to} al en behouden beide.}}"
       },
       "delete": {
         "button": "Tag verwijderen",
@@ -1979,7 +1996,8 @@
         "bodyPlain": "#{tag} wordt verwijderd van elke notitie met die tag.",
         "statNotes": "notities behouden hun tekst",
         "statValues": "waarden blijven als eigenschappen",
-        "plainText": "Notities die #{tag} in hun tekst noemen, behouden het als gewone tekst.",
+        "alsoTasks": "{tasks, plural, one {# taak verliest} other {# taken verliezen}} #{tag} ook.",
+        "bodyTagsStay": "#{tag} in de tekst van notities blijft staan, dus die notities verschijnen nog onder de tag.",
         "confirm": "Tag verwijderen",
         "done": "#{tag} verwijderd."
       },
@@ -2273,5 +2291,29 @@
         "other": "… {count, plural, one {# blok meer} other {# blokken meer}}"
       }
     }
+  },
+  "trashUnavailable": {
+    "title": "Kan niet naar de prullenbak",
+    "description": "“{title}” kan niet naar de prullenbak worden verplaatst. Permanent verwijderen? Dit kan niet ongedaan worden gemaakt.",
+    "keep": "Notitie behouden",
+    "deletePermanently": "Permanent verwijderen",
+    "kept": "De notitie is behouden. Ze kon niet naar de prullenbak worden verplaatst."
+  },
+  "movedRefsKept": {
+    "changing": "“{title}” is verplaatst, maar veranderde op dat moment, dus de links naar afbeeldingen en bestanden wijzen nog naar de oude map. Controleer ze in de notitie.",
+    "unreadable": "“{title}” is verplaatst, maar Memry kan het bestand niet bewerken, dus de links naar afbeeldingen en bestanden wijzen nog naar de oude map. Werk ze handmatig bij.",
+    "several": "{count, plural, one {# notitie is verplaatst, maar de links naar afbeeldingen en bestanden wijzen nog naar de oude map. Controleer ze in de notitie.} other {# notities zijn verplaatst, maar hun links naar afbeeldingen en bestanden wijzen nog naar hun oude mappen. Controleer ze in elke notitie.}}",
+    "severalUnreadable": "{count, plural, one {# notitie is verplaatst, maar de links naar afbeeldingen en bestanden wijzen nog naar de oude map. Memry kan sommige bestanden niet bewerken. Werk ze handmatig bij.} other {# notities zijn verplaatst, maar hun links naar afbeeldingen en bestanden wijzen nog naar hun oude mappen. Memry kan sommige bestanden niet bewerken. Werk ze handmatig bij.}}"
+  },
+  "folderRecovery": {
+    "title": "Kan map niet naar prullenbak verplaatsen",
+    "description": "“{folder}” kan niet naar de prullenbak worden verplaatst. In plaats daarvan de hele map naar {recoveryRoot} verplaatsen? Memry verwijdert herstelmappen nooit automatisch.",
+    "keep": "Map behouden",
+    "confirm": "Verplaatsen naar herstelmap",
+    "kept": "De map is behouden. Deze kon niet naar de prullenbak worden verplaatst.",
+    "moved": "“{folder}” verplaatst naar {path}",
+    "retained": "“{folder}” is behouden op {path}, maar het verwijderen is niet voltooid.",
+    "displaced": "Er zijn onverwachte bestanden gevonden op {path}. Er is niets verwijderd.",
+    "reveal": "Locatie tonen"
   }
 }

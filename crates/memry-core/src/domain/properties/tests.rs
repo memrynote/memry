@@ -3,6 +3,8 @@ use crate::storage::repositories::{InboundRecord, sync_items};
 use crate::storage::{Db, open_data, test_support::temp_dir};
 use serde_json::json;
 
+mod file;
+
 const NOW: i64 = 1_760_000_000_000;
 const DEVICE: &str = "device-b";
 
@@ -338,4 +340,174 @@ fn a_properties_value_that_will_not_read_is_an_error_and_never_an_empty_map() {
         Ok(())
     })
     .expect("unreadable");
+}
+
+fn object(value: Value) -> Map<String, Value> {
+    value.as_object().expect("object").clone()
+}
+
+#[test]
+fn a_file_mirror_takes_only_the_keys_the_edit_changed_a_retype_included() {
+    let (db, _dir) = open("props-mirror", NOTE);
+    seed(
+        &db,
+        "journal",
+        "day-1",
+        r#"{"date":"2026-10-07","properties":{"mood":"ok"},"clock":{"device-a":1}}"#,
+    );
+    db.call_blocking(|conn| {
+        // Nothing the record does not already hold: nothing queued.
+        let same = object(json!({ "effort": 3 }));
+        assert!(mirror_file(
+            conn,
+            "note-1",
+            &Map::new(),
+            same,
+            DEVICE,
+            NOW + 1
+        )?);
+        assert_eq!(queued(conn), 0);
+
+        // The edit retyped `effort`, dropped `area` and added `due`, which goes last.
+        let before = object(json!({ "area": "Work", "effort": 3 }));
+        let after = object(json!({ "effort": "three", "due": "2026-10-07" }));
+        assert!(mirror_file(
+            conn,
+            "note-1",
+            &before,
+            after,
+            DEVICE,
+            NOW + 2
+        )?);
+        assert_eq!(pushed_order(conn), vec!["effort", "due"]);
+        assert_eq!(pushed(conn)["properties"]["effort"], json!("three"));
+        assert_eq!(
+            pushed(conn)["coverImage"],
+            json!({ "url": "memry://cover/1" })
+        );
+        assert_eq!(queued(conn), 1);
+
+        // A journal day's record takes its file's edit too.
+        let day = object(json!({ "mood": "good" }));
+        assert!(mirror_file(
+            conn,
+            "day-1",
+            &Map::new(),
+            day,
+            DEVICE,
+            NOW + 3
+        )?);
+        assert_eq!(values(conn, "journal", "day-1")?["mood"], json!("good"));
+
+        assert!(!mirror_file(
+            conn,
+            "nobody",
+            &Map::new(),
+            Map::new(),
+            DEVICE,
+            NOW + 4
+        )?);
+        Ok(())
+    })
+    .expect("mirror");
+}
+
+#[test]
+fn a_file_mirror_keeps_a_pulled_value_the_file_does_not_hold_yet() {
+    // The file says `stage: Draft` and `effort: 3`. A pull from another device set the record's
+    // `stage` to `Done`, and nothing wrote that into the file.
+    let pulled = concat!(
+        r#"{"title":"t","properties":{"stage":"Done","effort":3},"#,
+        r#""clock":{"device-a":2}}"#,
+    );
+    let (db, _dir) = open("props-mirror-pulled", pulled);
+    db.call_blocking(|conn| {
+        // The user edits `effort` on this device; the file's stale `stage` is not sent back.
+        let changed = object(json!({ "effort": 4 }));
+        assert!(mirror_file(
+            conn,
+            "note-1",
+            &Map::new(),
+            changed,
+            DEVICE,
+            NOW + 1
+        )?);
+        assert_eq!(
+            pushed(conn)["properties"],
+            json!({ "stage": "Done", "effort": 4 })
+        );
+        Ok(())
+    })
+    .expect("mirror");
+}
+
+fn ops(conn: &Connection, item_id: &str) -> Vec<String> {
+    let mut statement = conn
+        .prepare("SELECT op FROM outbox WHERE item_id = ?1 ORDER BY rowid")
+        .expect("outbox");
+    statement
+        .query_map([item_id], |row| row.get(0))
+        .expect("ops")
+        .collect::<Result<_, _>>()
+        .expect("ops")
+}
+
+#[test]
+fn a_file_mirror_of_a_journal_day_pushes_no_create_text() {
+    let (db, _dir) = open("props-mirror-day-content", NOTE);
+    // Electron's create pushes the day's text in `content`; its pull takes a non-null
+    // `content` over its own file's body (`journal.ts`).
+    seed(
+        &db,
+        "journal",
+        "day-1",
+        r#"{"date":"2026-10-07","content":"Created text\n","properties":{"mood":"ok"},"clock":{"device-a":1}}"#,
+    );
+    db.call_blocking(|conn| {
+        let day = object(json!({ "mood": "good" }));
+        assert!(mirror_file(
+            conn,
+            "day-1",
+            &Map::new(),
+            day,
+            DEVICE,
+            NOW + 1
+        )?);
+        let raw = sync_items::push_payload(conn, "journal", "day-1")?.expect("payload");
+        let pushed: Value = serde_json::from_str(&raw).expect("json");
+        assert_eq!(pushed["content"], Value::Null, "{pushed}");
+        assert_eq!(pushed["properties"]["mood"], json!("good"));
+        Ok(())
+    })
+    .expect("mirror");
+}
+
+#[test]
+fn a_file_mirror_of_a_deleted_note_or_day_writes_nothing() {
+    let (db, _dir) = open("props-mirror-deleted", NOTE);
+    seed(
+        &db,
+        "journal",
+        "j2026-10-07",
+        r#"{"date":"2026-10-07","properties":{"mood":"ok"},"clock":{"device-a":1}}"#,
+    );
+    db.call_blocking(|conn| {
+        crate::domain::notes::delete(conn, "note-1", DEVICE, NOW + 1)?;
+        assert!(crate::domain::journal::delete_day(
+            conn,
+            "2026-10-07",
+            DEVICE,
+            NOW + 1
+        )?);
+        for id in ["note-1", "j2026-10-07"] {
+            let changed = object(json!({ "mood": "good" }));
+            assert!(
+                !mirror_file(conn, id, &Map::new(), changed, DEVICE, NOW + 2)?,
+                "{id}"
+            );
+            assert_eq!(ops(conn, id), ["delete"], "{id}: the delete stays queued");
+        }
+        Ok(())
+    })
+    .expect("mirror");
 }

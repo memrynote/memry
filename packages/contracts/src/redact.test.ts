@@ -154,11 +154,38 @@ describe('redactLogLine — allowlist + per-key strategy', () => {
   })
   it('hashes id keys even when not uuid-shaped', () => {
     const { fields } = redactLogLine(
-      { message: 'x', fields: { noteId: 'abc123', signerDeviceId: 'dev-xyz' } },
+      {
+        message: 'x',
+        fields: {
+          noteId: 'abc123',
+          note_id: 'abc124',
+          signerDeviceId: 'dev-xyz',
+          userId: 'user-1',
+          user_id: 'user-2',
+          accountId: 'acct-1',
+          account_id: 'acct-2',
+          vault_id: 'v-9'
+        }
+      },
       opts
     )
-    expect(fields.noteId).not.toBe('abc123')
-    expect(String(fields.noteId)).toMatch(/^h[0-9a-f]+$/)
+    for (const key of [
+      'noteId',
+      'note_id',
+      'signerDeviceId',
+      'userId',
+      'user_id',
+      'accountId',
+      'account_id',
+      'vault_id'
+    ]) {
+      expect(String(fields[key])).toMatch(/^h[0-9a-f]+$/)
+    }
+    const masked = redactLogLine(
+      { message: 'x', fields: { user_id: 'user-2', accountId: 'acct-1', vault_id: 'v-9' } },
+      {}
+    )
+    expect(masked.fields).toEqual({ user_id: '<id>', accountId: '<id>', vault_id: '<id>' })
   })
   it('hashes a numeric id-key value', () => {
     const { fields } = redactLogLine({ message: 'x', fields: { taskId: 42 } }, { hash })

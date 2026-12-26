@@ -13,34 +13,42 @@
     "invalidPath": "Der ausgewählte Pfad ist kein gültiger Tresorspeicherort.",
     "permissionDenied": "Zugriff verweigert. Prüfe, ob du Zugriff auf diesen Ordner hast.",
     "alreadyExists": "An diesem Speicherort ist bereits ein Tresor vorhanden.",
-    "corrupted": "Dieser Tresor scheint beschädigt zu sein. Versuche, ihn aus einem Backup wiederherzustellen."
+    "corrupted": "Dieser Tresor scheint beschädigt zu sein. Versuche, ihn aus einem Backup wiederherzustellen.",
+    "journalFormatIncomplete": "Dieses Datumsformat kann nicht jeden Tag benennen und wurde daher nicht gespeichert. Gib Jahr, Monat und Tag an.",
+    "journalFolderInvalid": "Das Journal kann nicht in diesem Ordner liegen, daher wurde die Änderung nicht gespeichert. Wähle einen sichtbaren Ordner, der nicht ausgeschlossen und keine Verknüpfung ist.",
+    "journalFolderRespelled": "Der Name des Journal-Ordners unterscheidet sich nur in der Groß- und Kleinschreibung, daher wurde die Änderung nicht gespeichert. Benenne den Ordner stattdessen in der Seitenleiste um.",
+    "journalDaysNotRenamed": "Die Änderung wurde nicht gespeichert, weil einige Journaltage nicht dorthin verschoben werden konnten ({count}). Möglicherweise trägt eine Datei bereits den neuen Namen eines Tages.",
+    "journalUnlisted": "Der Journal-Ordner konnte nicht gelesen werden, daher wurde die Änderung nicht gespeichert. Prüfe, ob du Zugriff darauf hast.",
+    "excludeUnwatched": "Die ausgeschlossenen Ordner wurden gespeichert, aber Änderungen außerhalb der App erscheinen erst, wenn du den Tresor erneut öffnest.",
+    "journalChangeWaits": "Eine frühere Änderung des Journal-Ordners oder Datumsformats wurde nicht abgeschlossen. Öffne den Tresor erneut, um sie abzuschließen, und versuche es dann noch einmal.",
+    "journalFolderHeld": "Der Journal-Ordner wurde außerhalb der App verschoben, und seine Tage können ihm dorthin noch nicht folgen. Verschiebe den Ordner zurück oder in einen normalen Ordner des Tresors und versuche es erneut.",
+    "journalMovesWait": "Das Verschieben einer Notiz oder eines Ordners wurde nicht abgeschlossen. Öffne den Tresor erneut, um es abzuschließen, und ändere dann die Journal-Einstellung noch einmal.",
+    "journalChangeUnrecorded": "Die Journal-Änderung konnte nicht vorbereitet werden. Es wurde kein Journaltag verschoben, und deine gespeicherte Einstellung bleibt erhalten. Versuche es erneut.",
+    "settingsUnreadable": "Ordner können nicht verschoben werden, solange die Einstellungsdatei des Tresors (.memry/config.json) nicht gelesen werden kann. Korrigiere diese Datei und versuche es erneut.",
+    "settingsUnreadableDelete": "Ordner können nicht gelöscht werden, solange die Einstellungsdatei des Tresors (.memry/config.json) nicht gelesen werden kann. Korrigiere diese Datei und versuche es erneut.",
+    "settingsUnreadableJournalDay": "Journaltage können nicht erstellt werden, solange die Einstellungsdatei des Tresors (.memry/config.json) nicht gelesen werden kann. Korrigiere diese Datei und versuche es erneut.",
+    "electronNotImported": "Dieser Tresor enthält Daten aus der vorherigen MemryNote-App, die noch nicht übernommen wurden, daher kann er hier nicht geöffnet werden. Starte MemryNote auf dem Computer, auf dem du die vorherige App verwendet hast, damit es den Tresor übernimmt. Kopiere oder synchronisiere den Ordner dann hierher und öffne ihn erneut. Wenn dieser Tresor mit deinem Konto synchronisiert wird, kannst du stattdessen „Aus Memrynote Sync öffnen“ wählen.",
+    "electronNotMoved": "Dieser Tresor enthält Daten aus der vorherigen MemryNote-App, die noch nicht übernommen wurden, daher kann er hier nicht geöffnet werden. Übernimm ihn jetzt, um ihn in dieser App zu öffnen.",
+    "electronReimportUnavailable": "Dieser Tresor kann nicht erneut importiert werden: Er enthält bereits Notizen, oder sein Ordner enthält keine Daten aus der vorherigen MemryNote-App mehr. Es wurde nichts geändert.",
+    "electronReimportHeld": "Dieser Tresor hat in dieser App bereits Daten, daher kann er nicht aus diesem Ordner erneut importiert werden: Ein erneuter Import würde sie ausblenden. Deine Dateien und Daten bleiben unverändert."
   },
   "note": {
     "notFound": "Diese Notiz konnte nicht gefunden werden. Möglicherweise wurde sie gelöscht.",
+    "excluded": "Diese Notiz liegt in einem ausgeschlossenen Ordner und kann nicht geändert werden.",
     "invalidFrontmatter": "Diese Notiz enthält ungültige Metadaten und kann nicht gelesen werden.",
+    "invalidTitle": "Ein Notiztitel muss 1 bis 200 Zeichen lang sein.",
     "duplicateId": "Eine Notiz mit dieser ID ist bereits vorhanden.",
     "writeFailed": "Diese Notiz konnte nicht gespeichert werden. Prüfe den Speicherplatz und die Berechtigungen.",
     "readFailed": "Diese Notiz konnte nicht gelesen werden. Die Datei ist möglicherweise gesperrt oder beschädigt.",
     "deleteFailed": "Diese Notiz konnte nicht gelöscht werden. Prüfe die Dateiberechtigungen.",
     "invalidPath": "Der Notizpfad ist ungültig.",
     "createFailed": "Die Notiz konnte nicht erstellt werden",
-    "updateFailed": "Die Notiz konnte nicht aktualisiert werden",
     "renameFailed": "Die Notiz konnte nicht umbenannt werden",
-    "moveFailed": "Die Notiz konnte nicht verschoben werden",
-    "applyTemplateFailed": "Die Vorlage konnte nicht angewendet werden",
-    "appendBlocksFailed": "Der Block konnte nicht in diese Notiz verschoben werden",
-    "appendIntoCaseTwin": "Diese Notiz teilt ihre Datei mit einer Notiz, deren Name sich nur in der Groß- und Kleinschreibung unterscheidet. Benenne eine der beiden um und verschiebe den Block dann erneut.",
-    "appendIntoBinary": "Ein Block lässt sich nur in eine Notiz verschieben, nicht in ein Bild, eine PDF oder eine Audio- oder Videodatei.",
     "appendToJournalFailed": "Der Block konnte nicht in diesen Journaltag verschoben werden",
     "appendToSameJournalDay": "Der Block ist bereits an diesem Tag.",
-    "caseTwinMoveRefused": "Diese Notiz teilt ihre Datei mit einer Notiz, deren Name sich nur in der Groß- und Kleinschreibung unterscheidet, daher kann sie so nicht verschoben werden. Benenne die andere Notiz um oder verschiebe sie, oder lösche die Kopie, die du nicht brauchst.",
     "exportPdfFailed": "PDF konnte nicht exportiert werden",
-    "exportHtmlFailed": "HTML konnte nicht exportiert werden",
-    "restoreVersionFailed": "Die Version konnte nicht wiederhergestellt werden",
-    "deleteVersionFailed": "Die Version konnte nicht gelöscht werden",
     "reorderFailed": "Die Notizen konnten nicht neu angeordnet werden",
-    "importFilesFailed": "Die Dateien konnten nicht importiert werden",
-    "setLocalOnlyFailed": "„Nur lokal“ konnte nicht festgelegt werden"
+    "tooLargeToSync": "Diese Notiz ist zu groß für die Synchronisierung und bleibt daher auf diesem Gerät. Teile sie in kleinere Notizen auf, um das zu beheben."
   },
   "database": {
     "connectionFailed": "Es konnte keine Verbindung zur lokalen Datenbank hergestellt werden. Versuche, die App neu zu starten.",
@@ -61,25 +69,24 @@
     "writeFailed": "Der Anhang konnte nicht gespeichert werden. Prüfe den Speicherplatz.",
     "diskFull": "Nicht genug Speicherplatz, um diesen Anhang zu speichern. Gib Speicherplatz frei, dann wird der Download abgeschlossen.",
     "deleteFailed": "Der Anhang konnte nicht gelöscht werden.",
-    "uploadFailed": "Der Anhang konnte nicht hochgeladen werden",
-    "uploadProgressFailed": "Der Uploadfortschritt konnte nicht abgerufen werden",
-    "downloadFailed": "Der Anhang konnte nicht heruntergeladen werden",
     "downloadGone": "Diese Datei ist nicht mehr auf dem Sync-Server. Wenn ein anderes Gerät sie noch hat, füge sie von dort erneut hinzu.",
     "downloadMissing": "Diese Datei ist noch nicht auf dem Sync-Server. Öffne sie morgen noch einmal, um nachzusehen.",
     "downloadNeedsSync": "Die Synchronisierung läuft nicht, daher kann diese Datei nicht heruntergeladen werden. Sie wird automatisch heruntergeladen, sobald die Synchronisierung läuft.",
-    "downloadProgressFailed": "Der Downloadfortschritt konnte nicht abgerufen werden",
     "exceedsMaxSize": "Datei zu groß: {size} überschreitet das Limit von {limit}",
-    "exceedsPlanLimit": "Die Datei ist größer, als dein Tarif erlaubt: {size} überschreitet {limit}",
     "emptyFile": "Leere Dateien können nicht hochgeladen werden",
-    "emptyNotAttached": "Diese Datei ist leer und wurde deshalb nicht angehängt. Wenn du ein Bild eingefügt hast, kopiere es erneut und füge es wieder ein.",
     "textInMediaFile": "Diese Datei enthält Text statt der Medien, die ihr Name angibt"
   },
   "crdt": {
-    "persistenceDegradedTitle": "Der Bearbeitungsverlauf wird auf diesem Gerät nicht gespeichert",
-    "persistenceDegradedBody": "Deine Notizen sind sicher – sie liegen als einfache Dateien in deinem Tresor und lassen sich weiterhin normal öffnen und speichern. Nur der lokale Bearbeitungsverlauf und der Zusammenführungsstatus dieses Geräts werden im Arbeitsspeicher gehalten und beginnen daher bei jedem Start von memrynote von vorn.",
+    "databaseReadOnlyTitle": "Dieses Gerät kann keine Änderungen speichern",
+    "databaseReadOnlyBody": "memrynote kann weder in den .memry-Ordner dieses Tresors noch in die Dateien darin schreiben, daher öffnen sich Notizen schreibgeschützt. Mach sie beschreibbar und starte memrynote dann neu.",
+    "editsNotSavedTitle": "Deine letzten Änderungen an dieser Notiz konnten nicht gespeichert werden",
+    "editsNotSavedBody": "memrynote versucht es weiter, solange die Notiz geöffnet ist. Wenn du sie schließt, kopiere vorher, was du geschrieben hast.",
     "writebackFailedTitle": "Die Datei einer Notiz auf dem Datenträger konnte nicht aktualisiert werden",
     "writebackFailedTitleNamed": "„{title}“ konnte auf dem Datenträger nicht aktualisiert werden",
-    "writebackFailedBody": "Die Datei auf dem Datenträger wurde nicht geändert. Deine Änderung bleibt in memrynote geöffnet, solange die App läuft; memrynote versucht es bei deiner nächsten Änderung erneut."
+    "writebackFailedTitleMany": "Die Dateien von {count} Notizen auf dem Datenträger konnten nicht aktualisiert werden",
+    "writebackFailedBody": "Die Datei auf dem Datenträger wurde nicht geändert. Deine Änderung bleibt in memrynote geöffnet, solange die App läuft; memrynote versucht es bei deiner nächsten Änderung erneut.",
+    "writebackFailedFrontmatterBody": "Das Frontmatter der Datei (der Block zwischen den Zeilen mit --- ganz oben) ist nicht lesbar, daher lässt memrynote die Datei unverändert. Deine Änderungen bleiben in memrynote. Wenn du die Datei außerhalb von memrynote korrigierst, ersetzt ihr Text deine Änderungen. Kopiere also vorher, was du brauchst.",
+    "writebackFailedFrontmatterBodyMany": "Das Frontmatter dieser Dateien (der Block zwischen den Zeilen mit --- ganz oben) ist nicht lesbar, daher lässt memrynote die Dateien unverändert. Deine Änderungen bleiben in memrynote. Wenn du die Dateien außerhalb von memrynote korrigierst, ersetzt ihr Text deine Änderungen. Kopiere also vorher, was du brauchst."
   },
   "encryption": {
     "failed": "Daten konnten nicht verschlüsselt werden. Möglicherweise müssen deine Schlüssel neu generiert werden.",
@@ -105,6 +112,7 @@
     "noteTooLarge": "Eine Notiz ist zu groß für die Synchronisierung. Teile sie in kleinere Notizen auf, um das zu beheben.",
     "noteTooLargeNamed": "„{title}“ ist zu groß für die Synchronisierung. Teile die Notiz in kleinere Notizen auf, um das zu beheben.",
     "attachmentUploadFailed": "Anhang „{filename}“ konnte nicht synchronisiert werden. Er bleibt auf diesem Gerät.",
+    "attachmentDownloadFailed": "Der Anhang \"{filename}\" konnte nicht auf dieses Gerät heruntergeladen werden.",
     "paymentRequired": "Für die gehostete verschlüsselte Synchronisierung ist ein kostenpflichtiger Sync-Tarif erforderlich.",
     "vaultLimitExceeded": "Dein Tarif synchronisiert weniger Tresore, als dieses Konto hat, daher bleibt dieser Tresor auf diesem Gerät. Entferne unter Einstellungen → Konto einen Tresor aus deinem Konto oder wechsle zu einem höheren Tarif.",
     "certificatePinFailed": "Die sichere Verbindung ist fehlgeschlagen. Prüfe deine Netzwerkverbindung.",
@@ -125,12 +133,7 @@
     "securityQuarantinePermanent": "Ein Sync-Element konnte nicht überprüft werden und wurde aus Sicherheitsgründen unter Quarantäne gestellt.",
     "securityQuarantineRetry": "Die Signaturprüfung eines Sync-Elements ist fehlgeschlagen. Es wird erneut versucht.",
     "certificatePinPaused": "Die sichere Verbindung zum Sync-Server konnte nicht überprüft werden. Die Synchronisierung wurde zu deinem Schutz angehalten.",
-    "vaultRecovered": "Tresorschlüssel wiederhergestellt. Die Synchronisierung wird fortgesetzt.",
-    "serverUnreachable": "Der Sync-Server ist nicht erreichbar. Bitte prüfe deine Internetverbindung.",
-    "keyPersistenceFailed": "Der Verschlüsselungsschlüssel konnte nicht sicher gespeichert werden. Die Geräteregistrierung wurde zurückgenommen. Bitte versuch es erneut.",
-    "historyFetchFailed": "Der Sync-Verlauf konnte nicht abgerufen werden",
-    "updateSyncedSettingFailed": "Die synchronisierte Einstellung konnte nicht aktualisiert werden",
-    "requestTimedOut": "Die Sync-Anfrage hat das Zeitlimit überschritten. Bitte prüfe deine Internetverbindung."
+    "vaultRecovered": "Tresorschlüssel wiederhergestellt. Die Synchronisierung wird fortgesetzt."
   },
   "googleCalendar": {
     "requestRejected": "Google hat diesen Eintrag abgelehnt. Prüfe Datum und Uhrzeit und versuche es erneut.",
@@ -143,8 +146,7 @@
     "temporarilyUnavailable": "Google Calendar ist vorübergehend nicht verfügbar. Bitte versuch es in Kürze erneut."
   },
   "agent": {
-    "runtimeStarting": "Die Agent-Laufzeitumgebung startet gerade. Versuch es erneut.",
-    "conversationBusy": "Unterhaltung wird gerade verarbeitet"
+    "runtimeStarting": "Die Agent-Laufzeitumgebung startet gerade. Versuch es erneut."
   },
   "ai": {
     "inlineDisabled": "Die KI-Inline-Bearbeitung ist deaktiviert",
@@ -153,7 +155,8 @@
     "apiKeyMissing": "Füge deinen {provider}-API-Schlüssel unter Einstellungen → KI hinzu, um Schreibwerkzeuge zu nutzen.",
     "apiKeyInvalid": "Dein {provider}-API-Schlüssel wurde abgelehnt. Prüfe ihn unter Einstellungen → KI.",
     "ollamaUnreachable": "Ollama läuft nicht. Starte es mit „ollama serve“ oder wähle unter Einstellungen → KI einen anderen Anbieter.",
-    "providerUnreachable": "{provider} ist nicht erreichbar. Prüfe deine Internetverbindung und versuche es erneut."
+    "providerUnreachable": "{provider} ist nicht erreichbar. Prüfe deine Internetverbindung und versuche es erneut.",
+    "keychainUnavailable": "memrynote kann den Schlüsselbund des Systems nicht erreichen, daher wurde der KI-API-Schlüssel weder gelesen noch gespeichert. Entsperre deinen Schlüsselbund und versuche es erneut."
   },
   "auth": {
     "notAuthenticated": "Nicht angemeldet",
@@ -161,27 +164,18 @@
     "setupSessionExpiredLinking": "Deine Anmeldung ist abgelaufen, bevor die Kopplung dieses Geräts abgeschlossen war. Melde dich erneut an und scanne den Code dann noch einmal.",
     "linkAccountMismatch": "Dieses Gerät ist bei einem anderen Memry-Konto angemeldet als das Gerät, das den Code anzeigt. Melde dich hier mit dem Konto jenes Geräts an oder zeige einen Code auf einem Gerät an, das bei diesem Konto angemeldet ist.",
     "invalidRecoveryPhraseFormat": "Ungültiges Format der Wiederherstellungsphrase",
+    "linkCodeExpired": "Dieser Kopplungscode ist abgelaufen. Zeige auf deinem anderen Gerät einen neuen Code an und scanne ihn.",
+    "linkSecretInvalid": "Dieser Code ist nicht der, den dein anderes Gerät anzeigt. Zeige auf deinem anderen Gerät einen neuen Code an und scanne ihn.",
+    "linkCodeTaken": "Ein anderes Gerät hat diesen Kopplungscode bereits verwendet. Zeige auf deinem anderen Gerät einen neuen Code an und scanne ihn.",
+    "linkCodeInactive": "Dieser Kopplungscode ist nicht mehr aktiv. Er wurde verwendet, abgebrochen oder durch einen neueren ersetzt. Zeige auf deinem anderen Gerät einen neuen Code an und scanne ihn.",
     "recoveryPhraseMismatch": "Die Wiederherstellungsphrase stimmt nicht überein. Bitte versuch es erneut.",
     "cannotRemoveCurrentDevice": "Das aktuelle Gerät kann nicht entfernt werden",
-    "requestOtpFailed": "Der Einmalcode konnte nicht angefordert werden",
-    "verifyOtpFailed": "Der Einmalcode konnte nicht überprüft werden",
-    "resendOtpFailed": "Der Einmalcode konnte nicht erneut gesendet werden",
-    "linkDeviceQrFailed": "Das Gerät konnte nicht per QR-Code gekoppelt werden",
-    "completeLinkingFailed": "Die Kopplung konnte nicht abgeschlossen werden",
-    "finalizeVaultChoiceFailed": "Die Tresorauswahl konnte nicht abgeschlossen werden",
-    "pickFolderFailed": "Der Ordner konnte nicht ausgewählt werden",
-    "linkRecoveryPhraseFailed": "Das Gerät konnte nicht über die Wiederherstellungsphrase gekoppelt werden",
-    "approveLinkingFailed": "Die Kopplung konnte nicht bestätigt werden",
-    "fetchSasCodeFailed": "Der SAS-Code konnte nicht abgerufen werden",
-    "removeDeviceFailed": "Das Gerät konnte nicht entfernt werden",
-    "renameDeviceFailed": "Das Gerät konnte nicht umbenannt werden",
     "initiateOAuthFailed": "OAuth konnte nicht gestartet werden",
     "retryOAuthFailed": "Der Browser für die Anmeldung konnte nicht erneut geöffnet werden. Starte die Anmeldung neu.",
     "oauthExpired": "Die Anmeldung ist abgelaufen. Bitte versuche es erneut.",
     "oauthInvalidResponse": "Es konnte kein gültiger Anmeldelink abgerufen werden. Bitte versuche es erneut.",
     "oauthCancelled": "Die Anmeldung mit Google wurde abgebrochen. Bitte versuche es erneut.",
-    "setupFirstDeviceOAuthFailed": "Das erste Gerät konnte nicht über OAuth eingerichtet werden",
-    "confirmRecoveryPhraseFailed": "Die Wiederherstellungsphrase konnte nicht bestätigt werden"
+    "setupFirstDeviceOAuthFailed": "Das erste Gerät konnte nicht über OAuth eingerichtet werden"
   },
   "bookmark": {
     "alreadyBookmarked": "Das Element ist bereits als Lesezeichen gespeichert",
@@ -193,24 +187,7 @@
     "onlySourcesSelectable": "Nur Kalenderquellen können ausgewählt werden",
     "onlyGoogleSourcesRetryable": "Nur bei Google-Kalenderquellen ist ein erneuter Versuch möglich",
     "googleNotConnected": "Google Calendar ist auf diesem Gerät nicht verbunden",
-    "syncFailed": "Die Synchronisierung ist fehlgeschlagen",
-    "createEventFailed": "Der Kalendertermin konnte nicht erstellt werden",
-    "updateEventFailed": "Der Kalendertermin konnte nicht aktualisiert werden",
-    "deleteEventFailed": "Der Kalendertermin konnte nicht gelöscht werden",
-    "updateSourceSelectionFailed": "Die Auswahl der Kalenderquellen konnte nicht aktualisiert werden",
-    "updateSubscriptionFailed": "Der abonnierte Kalender konnte nicht aktualisiert werden",
-    "connectProviderFailed": "Der Kalenderanbieter konnte nicht verbunden werden",
-    "disconnectProviderFailed": "Die Verbindung zum Kalenderanbieter konnte nicht getrennt werden",
-    "refreshProviderFailed": "Der Kalenderanbieter konnte nicht aktualisiert werden",
-    "listGoogleCalendarsFailed": "Die Google-Kalender konnten nicht aufgelistet werden",
-    "setDefaultGoogleCalendarFailed": "Der Google-Kalender konnte nicht als Standard festgelegt werden",
-    "retryGoogleSourceSyncFailed": "Die Synchronisierung der Google-Kalenderquelle konnte nicht erneut gestartet werden",
-    "promoteExternalEventFailed": "Der externe Kalendertermin konnte nicht übernommen werden",
-    "onlyCalendarSourcesRetryable": "Nur bei Kalenderquellen ist ein erneuter Versuch möglich",
-    "invalidProviderSettings": "Ungültige Einstellungen des Kalenderanbieters",
-    "getExternalEventFailed": "Dieser Termin konnte nicht geladen werden. Er ist weiterhin in deinem Kalender – versuch, ihn erneut zu öffnen.",
-    "listLinkedNotesFailed": "Die mit diesem Termin verknüpften Notizen konnten nicht geladen werden.",
-    "getSeriesScopesFailed": "Es konnte nicht geprüft werden, welche Termine von der Änderung betroffen sein können. Dein Termin ist unverändert."
+    "onlyCalendarSourcesRetryable": "Nur bei Kalenderquellen ist ein erneuter Versuch möglich"
   },
   "canvasFolder": {
     "exists": "Hier gibt es bereits einen Canvas-Ordner mit diesem Namen.",
@@ -221,40 +198,20 @@
   },
   "folder": {
     "createFailed": "Der Ordner konnte nicht erstellt werden",
-    "renameFailed": "Der Ordner konnte nicht umbenannt werden",
-    "renameCaseTwins": "Dieser Ordner enthält Notizen, die eine Datei mit einer Notiz teilen, deren Ordnername sich nur in der Groß- und Kleinschreibung unterscheidet. Benenne diese Notizen zuerst um oder verschiebe sie, und benenne dann den Ordner um.",
     "deleteFailed": "Der Ordner konnte nicht gelöscht werden",
+    "keptNotPulled": "Dieser Ordner enthält eine Notiz, deren Datei außerhalb von memrynote gelöscht wurde, und ihr Text wurde noch nicht mit diesem Gerät synchronisiert. Daher kann sie nicht in den Papierkorb verschoben werden. Es wurde nichts gelöscht. Warte, bis sie synchronisiert ist, oder lösche diese Notiz zuerst einzeln.",
+    "keptUnwritable": "Dieser Ordner enthält eine Notiz, deren Datei außerhalb von memrynote gelöscht wurde, und ihr Text kann nicht für den Papierkorb in einer Datei gespeichert werden. Es wurde nichts gelöscht. Lösche diese Notiz zuerst einzeln.",
+    "trashUnavailable": "Dieser Ordner konnte nicht in den Papierkorb verschoben werden. Was noch darin ist, wurde nicht gelöscht.",
     "deleteCaseTwins": "Dieser Ordner und ein Ordner mit demselben, anders geschriebenen Namen, etwa in anderer Groß- und Kleinschreibung, sind auf der Festplatte ein Ordner. Wenn du ihn löschst, werden die Notizen in beiden gelöscht. Lösche stattdessen die Notizen, die du nicht brauchst, einzeln.",
-    "deleteWindowsName": "Der Name dieses Ordners endet auf einen Punkt oder ein Leerzeichen, das Windows ignoriert. Wenn du ihn löschst, könnte deshalb auch ein anderer Ordner gelöscht werden. Lösche stattdessen die Notizen darin einzeln.",
-    "setConfigFailed": "Die Ordnerkonfiguration konnte nicht gespeichert werden"
-  },
-  "folderView": {
-    "setConfigFailed": "Die Konfiguration konnte nicht gespeichert werden",
-    "setViewFailed": "Die Ansicht konnte nicht festgelegt werden",
-    "deleteViewFailed": "Die Ansicht konnte nicht gelöscht werden"
+    "recoveryUnresolved": "Dieser Ordner konnte am Wiederherstellungsort nicht überprüft werden. Nichts wurde gelöscht.",
+    "recoveryExpired": "Diese Bestätigung zur Ordnerwiederherstellung ist nicht mehr gültig. Versuche erneut, den Ordner zu löschen."
   },
   "importer": {
-    "fileSelectionFailed": "Die Dateiauswahl ist fehlgeschlagen",
-    "importFailed": "Import fehlgeschlagen",
-    "cancelFailed": "Der Abbruch ist fehlgeschlagen",
-    "previewFailed": "Vorschau fehlgeschlagen",
-    "listFailed": "Die Importer konnten nicht aufgelistet werden",
-    "appleNotesFoldersFailed": "Deine Apple-Notes-Ordner konnten nicht gelesen werden",
-    "appleNotesPasswordFailed": "Das Notizen-Passwort konnte nicht geprüft werden.",
-    "onenoteStatusFailed": "Der Verbindungsstatus von OneNote konnte nicht gelesen werden",
-    "onenoteConnectFailed": "Microsoft-Anmeldung fehlgeschlagen",
-    "onenoteDisconnectFailed": "Das Microsoft-Konto konnte nicht getrennt werden",
-    "onenoteNotebooksFailed": "OneNote-Notizbücher konnten nicht geladen werden",
-    "readwiseStatusFailed": "Der Readwise-Verbindungsstatus konnte nicht gelesen werden",
-    "readwiseConnectFailed": "Verbindung zu Readwise fehlgeschlagen",
     "readwiseInvalidToken": "Readwise hat dieses Token nicht akzeptiert. Kopiere es erneut von readwise.io/access_token.",
     "readwiseRateLimited": "Readwise begrenzt gerade die Anfragen. Versuche es in einer Minute erneut.",
     "readwiseUnreachable": "Readwise ist nicht erreichbar. Prüfe deine Verbindung und versuche es erneut.",
-    "readwiseDisconnectFailed": "Die Verbindung zu Readwise konnte nicht getrennt werden",
-    "readwiseSyncFailed": "Die Readwise-Synchronisierung konnte nicht gestartet werden",
     "readwiseRunUnavailable": "Readwise wird auf diesem Gerät nicht synchronisiert.",
     "readwiseRunInProgress": "Ein Readwise-Import läuft bereits. Versuche es erneut, wenn er fertig ist.",
-    "readwiseOptionsFailed": "Die Readwise-Einstellungen konnten nicht gespeichert werden",
     "readwiseNotConnected": "Readwise ist nicht verbunden. Füge zuerst dein Zugriffstoken ein.",
     "readwiseSyncsElsewhere": "Readwise synchronisiert auf einem anderen Gerät. Führe diesen Befehl dort aus.",
     "readwiseBookCommandFailed": "Der Readwise-Befehl konnte nicht abgeschlossen werden",
@@ -266,42 +223,27 @@
     "readwiseAnotherDevice": "einem anderen Gerät",
     "readwiseNotReady": "Memry hat die Synchronisierung mit deinen anderen Geräten noch nicht abgeschlossen. Versuche es gleich noch einmal.",
     "readwiseNeedsSync": "Aktiviere die Synchronisierung, um Readwise zwischen Geräten zu verschieben.",
-    "readwiseClaimNotDelivered": "Deine anderen Geräte konnten noch nicht benachrichtigt werden. Prüfe deine Verbindung und versuche es erneut.",
-    "readwiseTakeOverFailed": "Readwise konnte nicht auf dieses Gerät verschoben werden",
-    "readwiseCancelFailed": "Die Readwise-Synchronisierung konnte nicht abgebrochen werden"
+    "readwiseClaimNotDelivered": "Deine anderen Geräte konnten noch nicht benachrichtigt werden. Prüfe deine Verbindung und versuche es erneut."
   },
   "project": {
     "createFailed": "Das Projekt konnte nicht erstellt werden",
-    "updateFailed": "Das Projekt konnte nicht aktualisiert werden",
-    "deleteFailed": "Das Projekt konnte nicht gelöscht werden",
-    "archiveFailed": "Das Projekt konnte nicht archiviert werden",
-    "reorderFailed": "Die Projekte konnten nicht neu angeordnet werden",
-    "linkItemFailed": "Das Element konnte nicht verknüpft werden",
-    "unlinkItemFailed": "Die Verknüpfung des Elements konnte nicht aufgehoben werden",
-    "captureLinkFailed": "Der Link konnte nicht erfasst werden",
-    "importFilesFailed": "Die Dateien konnten nicht importiert werden",
-    "updatePinnedFailed": "Der Anheftstatus konnte nicht aktualisiert werden",
-    "setHomeNoteFailed": "Die Startnotiz konnte nicht festgelegt werden",
-    "listForItemFailed": "Die Projekte zu diesem Element konnten nicht aufgelistet werden"
+    "reorderFailed": "Die Projekte konnten nicht neu angeordnet werden"
   },
   "property": {
-    "entityNotFound": "Objekt nicht gefunden",
     "notFound": "Die Eigenschaft „{name}“ wurde nicht gefunden",
     "alreadyExists": "Die Eigenschaft „{name}“ ist bereits vorhanden",
     "setFailed": "Die Eigenschaften konnten nicht gespeichert werden",
     "renameFailed": "Die Eigenschaft konnte nicht umbenannt werden",
-    "createDefinitionFailed": "Die Eigenschaftsdefinition konnte nicht erstellt werden",
-    "updateDefinitionFailed": "Die Eigenschaftsdefinition konnte nicht aktualisiert werden",
-    "setCalendarVisibilityFailed": "Die Kalendersichtbarkeit der Eigenschaft konnte nicht festgelegt werden",
-    "definitionsFileUnreadable": "Eigenschaftsänderungen können nicht gespeichert werden, weil .memry/properties.md nicht gelesen werden kann. Repariere oder entferne die Datei und versuche es dann erneut."
+    "definitionsFileUnreadable": "Eigenschaftsänderungen können nicht gespeichert werden, weil .memry/properties.md nicht gelesen werden kann. Repariere oder entferne die Datei und versuche es dann erneut.",
+    "definitionsFileWriteFailed": "Eigenschaftsänderungen können nicht gespeichert werden, weil .memry/properties.md nicht geschrieben werden kann.",
+    "noteChanged": "Diese Notiz hat sich beim Speichern ihrer Eigenschaften geändert. Versuche es erneut.",
+    "noteNotPulled": "Der Text dieser Notiz ist noch nicht fertig synchronisiert, daher können ihre Eigenschaften noch nicht geändert werden.",
+    "optionExists": "„{value}“ ist bereits eine Option dieser Eigenschaft. Wähle einen anderen Namen.",
+    "optionRenameUnfinished": "Die Umbenennung von „{from}“ in „{to}“ in {property} hat {count, plural, one {# Notiz} other {# Notizen}} nicht geändert. Sie enthalten noch „{from}“: Ändere sie von Hand."
   },
   "reminder": {
     "notFound": "Erinnerung nicht gefunden",
-    "createFailed": "Die Erinnerung konnte nicht erstellt werden",
-    "updateFailed": "Die Erinnerung konnte nicht aktualisiert werden",
-    "dismissFailed": "Die Erinnerung konnte nicht ausgeblendet werden",
-    "snoozeFailed": "Die Erinnerung konnte nicht zurückgestellt werden",
-    "dismissAllFailed": "Die Erinnerungen konnten nicht ausgeblendet werden"
+    "createFailed": "Die Erinnerung konnte nicht erstellt werden"
   },
   "savedFilter": {
     "notFound": "Gespeicherter Filter nicht gefunden"
@@ -312,28 +254,18 @@
   "settings": {
     "unknownVault": "Unbekannter Tresor",
     "modelAlreadyLoading": "Das Modell wird bereits geladen",
-    "modelLoadFailed": "Das Modell konnte nicht geladen werden",
-    "voiceModelDownloadFailed": "Das Sprachmodell konnte nicht heruntergeladen werden",
-    "terminalCommandInstallFailed": "Der Terminalbefehl konnte nicht installiert werden",
-    "terminalCommandUninstallFailed": "Der Terminalbefehl konnte nicht deinstalliert werden"
+    "modelLoadFailed": "Das Modell konnte nicht geladen werden"
   },
   "tag": {
     "renameInProgress": "Die Umbenennung von #{from} in #{to} läuft noch. Versuche es erneut, wenn sie fertig ist.",
+    "editInProgress": "Eine andere Tag-Änderung läuft noch. Versuche es erneut, wenn sie fertig ist.",
+    "renameUnfinished": "Die Umbenennung von #{from} in #{to} wurde bei {count, plural, one {# Notiz} other {# Notizen}} nicht abgeschlossen. Benenne #{from} erneut in #{to} um, um sie abzuschließen.",
     "mergeSameTag": "Quell- und Ziel-Tag sind identisch",
     "categoryNameRequired": "Ein Kategoriename ist erforderlich",
     "pinNoteFailed": "Die Notiz konnte nicht angeheftet werden",
     "unpinNoteFailed": "Die Notiz konnte nicht gelöst werden",
     "renameFailed": "Das Tag konnte nicht umbenannt werden",
-    "updateColorFailed": "Die Tag-Farbe konnte nicht aktualisiert werden",
-    "updateIconFailed": "Das Tag-Symbol konnte nicht aktualisiert werden",
-    "deleteFailed": "Das Tag konnte nicht gelöscht werden",
-    "removeFromNoteFailed": "Das Tag konnte nicht von der Notiz entfernt werden",
-    "mergeFailed": "Die Tags konnten nicht zusammengeführt werden",
-    "reorderFailed": "Die Tags konnten nicht neu angeordnet werden",
-    "listCategoriesFailed": "Die Tag-Kategorien konnten nicht aufgelistet werden",
-    "createCategoryFailed": "Die Tag-Kategorie konnte nicht erstellt werden",
-    "renameCategoryFailed": "Die Tag-Kategorie konnte nicht umbenannt werden",
-    "deleteCategoryFailed": "Die Tag-Kategorie konnte nicht gelöscht werden"
+    "deleteFailed": "Das Tag konnte nicht gelöscht werden"
   },
   "task": {
     "createFailed": "Die Aufgabe konnte nicht erstellt werden",
@@ -341,31 +273,16 @@
     "deleteFailed": "Die Aufgabe konnte nicht gelöscht werden",
     "completeFailed": "Die Aufgabe konnte nicht als erledigt markiert werden",
     "uncompleteFailed": "Die Aufgabe konnte nicht als nicht erledigt markiert werden",
-    "archiveFailed": "Die Aufgabe konnte nicht archiviert werden",
-    "unarchiveFailed": "Die Archivierung der Aufgabe konnte nicht aufgehoben werden",
-    "moveFailed": "Die Aufgabe konnte nicht verschoben werden",
     "reorderFailed": "Die Aufgaben konnten nicht neu angeordnet werden",
-    "duplicateFailed": "Die Aufgabe konnte nicht dupliziert werden",
-    "convertToSubtaskFailed": "Die Aufgabe konnte nicht in eine Teilaufgabe umgewandelt werden",
-    "convertToTaskFailed": "Die Teilaufgabe konnte nicht in eine Aufgabe umgewandelt werden",
-    "completeManyFailed": "Die Aufgaben konnten nicht als erledigt markiert werden",
-    "deleteManyFailed": "Die Aufgaben konnten nicht gelöscht werden",
     "moveManyFailed": "Die Aufgaben konnten nicht verschoben werden",
-    "archiveManyFailed": "Die Aufgaben konnten nicht archiviert werden",
     "projectMissing": "Dieses Projekt existiert nicht mehr",
     "invalidParent": "Eine Aufgabe kann dort nicht abgelegt werden"
   },
   "taskStatus": {
-    "createFailed": "Der Status konnte nicht erstellt werden",
-    "updateFailed": "Der Status konnte nicht aktualisiert werden",
-    "deleteFailed": "Der Status konnte nicht gelöscht werden",
-    "reorderFailed": "Die Status konnten nicht neu angeordnet werden"
+    "createFailed": "Der Status konnte nicht erstellt werden"
   },
   "template": {
     "createFailed": "Die Vorlage konnte nicht erstellt werden",
-    "updateFailed": "Die Vorlage konnte nicht aktualisiert werden",
-    "deleteFailed": "Die Vorlage konnte nicht gelöscht werden",
-    "duplicateFailed": "Die Vorlage konnte nicht dupliziert werden",
     "nameTaken": "Eine Vorlage mit dem Namen „{name}“ existiert bereits. Wähle einen anderen Namen."
   },
   "customIcon": {
@@ -393,6 +310,7 @@
     "cycle": "#{parent} übernimmt seine Felder bereits von diesem Tag",
     "unreadableSchema": "Eine neuere Version von Memry hat diesen Tag geändert. Aktualisiere Memry, um ihn zu bearbeiten",
     "relationTargetRequired": "Wähle, auf welchen Tag diese Relation verweist",
-    "renameRunning": "Eine andere Feldumbenennung wird noch abgeschlossen ({from} in {to}). Versuche es erneut, wenn sie fertig ist."
+    "renameRunning": "Eine andere Feldumbenennung wird noch abgeschlossen ({from} in {to}). Versuche es erneut, wenn sie fertig ist.",
+    "renameTaskUnreadable": "Die Feldumbenennung von {from} in {to} kann nicht weiterlaufen: Diese Version von Memry kann diese Aufgaben nicht lesen: {tasks}. Aktualisiere Memry und versuche es erneut."
   }
 }

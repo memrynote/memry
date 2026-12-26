@@ -1,13 +1,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import { extractErrorMessage } from '@/lib/ipc-error'
 
-import {
-  tasksService,
-  type Task,
-  onTaskCreated,
-  onTaskUpdated,
-  onTaskDeleted
-} from '@/services/tasks-service'
+import { tasksService, type Task, onTaskChange } from '@/services/tasks-service'
 import { getI18n } from 'react-i18next'
 
 // ============================================================================
@@ -77,15 +71,7 @@ export function useTasksLinkedToNote(noteId: string | null): UseTasksLinkedToNot
       void loadTasks(noteId)
     }
 
-    const unsubCreated = onTaskCreated(refresh)
-    const unsubUpdated = onTaskUpdated(refresh)
-    const unsubDeleted = onTaskDeleted(refresh)
-
-    return () => {
-      unsubCreated()
-      unsubUpdated()
-      unsubDeleted()
-    }
+    return onTaskChange(['created', 'updated', 'deleted'], refresh)
   }, [noteId, loadTasks])
 
   const refresh = useCallback((): void => {

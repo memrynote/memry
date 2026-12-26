@@ -1,6 +1,7 @@
 import { dirname, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { describe, expect, it } from 'vitest'
+import { parseFilterDay } from './filter-date-compare'
 import { runInTz } from './test-support/run-in-tz'
 
 // The renderer project cannot move its own clock (see run-in-tz.ts), so the zone-dependent
@@ -44,4 +45,18 @@ describe('the date picker value', () => {
       expect(runInTz(tz, source)).toEqual(['2026-10-07', 7, 7])
     }
   )
+})
+
+describe('parseFilterDay with a plain day', () => {
+  it.each(['2026-13-45', '2026-02-30', '2026-00-10', '2026-04-31'])(
+    'rejects %s, a day the calendar does not have',
+    (value) => {
+      expect(parseFilterDay(value)).toBeUndefined()
+    }
+  )
+
+  it('parses a real day as that local day', () => {
+    const date = parseFilterDay('2026-02-28')
+    expect(date && [date.getFullYear(), date.getMonth(), date.getDate()]).toEqual([2026, 1, 28])
+  })
 })

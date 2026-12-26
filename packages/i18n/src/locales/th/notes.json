@@ -77,7 +77,12 @@
       "openExternalFailed": "เปิดโน้ตไม่สำเร็จ",
       "moved": "ย้ายโน้ตแล้ว",
       "moveFailed": "ย้ายโน้ตไม่สำเร็จ",
-      "deleteFailed": "ลบโน้ตไม่สำเร็จ"
+      "deleteFailed": "ลบโน้ตไม่สำเร็จ",
+      "outsideEditReplaced": "สิ่งที่คุณพิมพ์แทนที่การเปลี่ยนแปลงจากภายนอก การเปลี่ยนแปลงนั้นบันทึกไว้ในประวัติเวอร์ชันแล้ว",
+      "showVersions": "แสดงเวอร์ชัน",
+      "notSaved": "การเปลี่ยนแปลงของคุณในโน้ตนี้ไม่ได้รับการบันทึก การเปลี่ยนแปลงยังอยู่ในตัวแก้ไข และการแก้ไขครั้งถัดไปจะลองบันทึกอีกครั้ง",
+      "notSavedClosed": "ไม่สามารถบันทึกการเปลี่ยนแปลงล่าสุดของคุณในโน้ตนี้ได้หลังจากตัวแก้ไขปิดไปแล้ว",
+      "readOnlyUnsaved": "โน้ตนี้กลายเป็นแบบอ่านอย่างเดียวก่อนที่การเปลี่ยนแปลงล่าสุดของคุณจะได้รับการบันทึก การเปลี่ยนแปลงยังอยู่ในตัวแก้ไขโดยไม่ได้บันทึก"
     },
     "deleteDialogTitle": "{count, plural, other {ลบโน้ต # รายการ}}",
     "itemsCount": "{count, plural, other {# รายการ}}",
@@ -196,10 +201,9 @@
   },
   "editor": {
     "bodySyncPending": "กำลังซิงค์ เนื้อหาของโน้ตนี้อาจยังมาไม่ครบ",
+    "databaseReadOnly": "อ่านอย่างเดียว อุปกรณ์นี้บันทึกการเปลี่ยนแปลงไม่ได้",
     "remoteBodyStuck": "กำลังรอการซิงค์ — อ่านอย่างเดียวจนกว่าเนื้อหาที่ซิงค์ของโน้ตนี้จะมาถึง",
-    "remoteBodyOffline": "ออฟไลน์ — อ่านอย่างเดียวจนกว่าโน้ตนี้จะซิงค์",
     "remoteBodySignedOut": "ออกจากระบบแล้ว — อ่านอย่างเดียวจนกว่าคุณจะลงชื่อเข้าใช้และโน้ตนี้ซิงค์",
-    "remoteBodyVaultLocked": "อ่านคีย์เข้ารหัสของคลังนี้ไม่ได้ — อ่านอย่างเดียวจนกว่าโน้ตนี้จะซิงค์",
     "taskRemoval": {
       "title": "{count, plural, other {นำงาน # รายการออกจากโน้ตนี้แล้ว}}",
       "description": "{count, plural, other {เก็บไว้ในหน้างาน หรือลบออกจากทุกที่?}}",
@@ -234,6 +238,12 @@
       "sizePicker": {
         "aria": "ขนาดตาราง ใช้ปุ่มลูกศรเพื่อเลือกแถวและคอลัมน์ แล้วกด Enter",
         "size": "{rows, plural, other {# แถว}} × {columns, plural, other {# คอลัมน์}}"
+      },
+      "reorder": {
+        "rowUp": "ย้ายแถวขึ้น",
+        "rowDown": "ย้ายแถวลง",
+        "columnLeft": "ย้ายคอลัมน์ไปทางซ้าย",
+        "columnRight": "ย้ายคอลัมน์ไปทางขวา"
       },
       "lines": {
         "deleteRows": "{count, plural, other {ลบ # แถว}}",
@@ -570,7 +580,8 @@
     },
     "paste": {
       "attachmentMissing": "ไฟล์แนบที่วางไม่อยู่ในคลังข้อมูลที่คัดลอกมาแล้ว จึงไม่ได้ใส่บล็อกของไฟล์นั้น",
-      "attachmentFailed": "ไม่สามารถนำไฟล์แนบที่วางเข้ามาในโน้ตนี้ได้ จึงไม่ได้ใส่บล็อกของไฟล์นั้น"
+      "attachmentFailed": "ไม่สามารถนำไฟล์แนบที่วางเข้ามาในโน้ตนี้ได้ จึงไม่ได้ใส่บล็อกของไฟล์นั้น",
+      "filesUnreadable": "ไม่สามารถอ่านไฟล์ที่คัดลอกได้ คัดลอกไฟล์อีกครั้งในตัวจัดการไฟล์"
     },
     "checkboxTask": {
       "converted": "เปลี่ยนช่องทำเครื่องหมายเป็นงานแล้ว",
@@ -616,7 +627,8 @@
         "title": "ย้ายบล็อกไปที่โน้ต",
         "searchPlaceholder": "ค้นหาโน้ต…",
         "noResults": "ไม่มีโน้ตที่ตรงกัน",
-        "failed": "ย้ายบล็อกไม่สำเร็จ"
+        "failed": "ย้ายบล็อกไม่สำเร็จ",
+        "targetNotTaken": "โน้ตนี้ใหญ่เกินไปหรือมีข้อความที่แอปรับไม่ได้ บล็อกจึงอยู่ที่เดิม"
       },
       "moveToJournal": {
         "title": "ย้ายไปยังวันในบันทึก",
@@ -834,6 +846,7 @@
     "expandSection": "ขยายส่วนลิงก์ย้อนกลับ",
     "showMore": "แสดงลิงก์ย้อนกลับอีก {count} รายการ",
     "more": "อีก {count} รายการ",
+    "moreInNote": "ลิงก์เพิ่มเติมในโน้ตนี้ {count} รายการ",
     "viaProperty": "{property} → {title}",
     "viaPortal": "แสดงในพอร์ทัล"
   },
@@ -1104,6 +1117,8 @@
     "selectPageSize": "เลือกขนาดหน้า",
     "options": "ตัวเลือก",
     "includeMetadata": "รวมข้อมูลเมตา (แท็ก วันที่)",
+    "includeProperties": "รวมคุณสมบัติ",
+    "includeComments": "รวมความคิดเห็น",
     "exporting": "กำลังส่งออก…",
     "exported": "ส่งออกแล้ว",
     "export": "ส่งออก",
@@ -1157,7 +1172,9 @@
     },
     "toast": {
       "createFailed": "สร้างเทมเพลตไม่สำเร็จ",
-      "saveFailed": "บันทึกเทมเพลตไม่สำเร็จ"
+      "saveFailed": "บันทึกเทมเพลตไม่สำเร็จ",
+      "duplicateFailed": "ทำสำเนาเทมเพลตไม่สำเร็จ",
+      "deleteFailed": "ลบเทมเพลตไม่สำเร็จ"
     }
   },
   "reminders": {
@@ -1248,7 +1265,8 @@
       "cancel": "ยกเลิก",
       "namePlaceholder": "days_until_due",
       "expressionPlaceholder": "dateDiff(due_date, today(), \"days\")",
-      "usingNoteTitle": "ใช้โน้ต: “{title}”"
+      "usingNoteTitle": "ใช้โน้ต: “{title}”",
+      "functionHelp": "ฟังก์ชันสูตร"
     },
     "componentsFolderViewGroupBySelector": {
       "clearGrouping": "ล้างการจัดกลุ่ม",
@@ -1280,8 +1298,6 @@
       "moveItems": "ย้าย {count} รายการ"
     },
     "componentsFolderViewRowContextMenu": {
-      "delete": "ลบโน้ต ",
-      "notes": "รายการ",
       "open": "เปิด",
       "openInExternalEditor": "เปิดในโปรแกรมแก้ไขภายนอก",
       "revealInSidebar": "แสดงในแถบด้านข้าง",
@@ -1320,19 +1336,20 @@
       "resizeHtml": "ปรับขนาด HTML ที่ฝัง",
       "alignLeft": "จัดชิดซ้าย",
       "alignCenter": "จัดกึ่งกลาง",
-      "alignRight": "จัดชิดขวา"
+      "alignRight": "จัดชิดขวา",
+      "hashProgress": "กำลังตรวจสอบ... {percent}%",
+      "encryptProgress": "กำลังเข้ารหัส... {percent}%",
+      "uploadProgress": "กำลังอัปโหลด {percent}%",
+      "downloadProgress": "กำลังดาวน์โหลด {percent}%",
+      "uploadDone": "อัปโหลดแล้ว",
+      "downloadDone": "ดาวน์โหลดแล้ว",
+      "transferFailed": "ล้มเหลว"
     },
     "componentsNoteContentAreaTaskBlockTaskBlockRenderer": {
       "openInTaskPanel": "เปิดในแผงงาน",
       "taskName": "ชื่องาน…",
       "taskDeleted": "ลบงานแล้ว",
       "loading": "กำลังโหลด…"
-    },
-    "componentsNoteContentAreaTaskBlockTaskCreationPopover": {
-      "project": "โปรเจกต์",
-      "priority": "ลำดับความสำคัญ",
-      "dueDate": "วันครบกำหนด",
-      "cancel": "ยกเลิก"
     },
     "componentsNoteContentAreaYoutubeEmbedBlock": {
       "noVideoUrl": "ไม่มี URL วิดีโอ"
@@ -1471,10 +1488,6 @@
       "failedToToggleBookmark": "เปลี่ยนสถานะบุ๊กมาร์กไม่สำเร็จ",
       "failedToRemoveBookmark": "ลบบุ๊กมาร์กไม่สำเร็จ",
       "failedToReorderBookmarks": "จัดลำดับบุ๊กมาร์กใหม่ไม่สำเร็จ",
-      "failedToSave": "บันทึกไม่สำเร็จ",
-      "failedToRename": "เปลี่ยนชื่อไม่สำเร็จ",
-      "failedToUpdateEmoji": "อัปเดตอีโมจิไม่สำเร็จ",
-      "failedToUpdateTags": "อัปเดตแท็กไม่สำเร็จ",
       "failedToSnoozeReminder": "เลื่อนการเตือนไม่สำเร็จ",
       "failedToCreateFolder": "สร้างโฟลเดอร์ไม่สำเร็จ",
       "failedToLoadProperties": "โหลดคุณสมบัติไม่สำเร็จ",
@@ -1724,8 +1737,11 @@
     "unlockNote": "ปลดล็อกโน้ต",
     "lockFolder": "ล็อกโฟลเดอร์",
     "unlockFolder": "ปลดล็อกโฟลเดอร์",
+    "lockingFolder": "กำลังล็อกโฟลเดอร์…",
+    "unlockingFolder": "กำลังปลดล็อกโฟลเดอร์…",
     "toggleFailed": "เปลี่ยนการล็อกไม่สำเร็จ",
     "readOnlyIndicator": "ล็อกอยู่ อ่านได้อย่างเดียวทั้งสำหรับคุณและเอเจนต์",
+    "excludedIndicator": "โน้ตนี้อยู่ในโฟลเดอร์ที่ถูกยกเว้น",
     "externalEditRestored": "“{title}” ถูกล็อก การแก้ไขจากภายนอกจึงถูกเลิกทำ",
     "externalEditRestoredHint": "ข้อความที่ถูกแก้ไขบันทึกไว้ในประวัติเวอร์ชันของโน้ต"
   },
@@ -1969,7 +1985,8 @@
         "confirm": "เปลี่ยนชื่อ",
         "taken": "แท็กนี้มี {name} อยู่แล้ว",
         "done": "เปลี่ยนชื่อ {from} เป็น {to} ใน {count, plural, other {# รายการ}} แล้ว",
-        "skipped": "เปลี่ยนชื่อ {from} เป็น {to} ใน {count, plural, other {# รายการ}} แล้ว {locked, plural, =0 {} other {โน้ตที่ล็อก # รายการจะเสร็จเมื่อปลดล็อก}} {existing, plural, =0 {} other {โน้ต # รายการมี {to} อยู่แล้วและเก็บไว้ทั้งสอง}}"
+        "skipped": "เปลี่ยนชื่อ {from} เป็น {to} ใน {count, plural, other {# รายการ}} แล้ว {locked, plural, =0 {} other {โน้ตที่ล็อก # รายการจะเสร็จเมื่อปลดล็อก}} {existing, plural, =0 {} other {โน้ต # รายการมี {to} อยู่แล้วและเก็บไว้ทั้งสอง}}",
+        "kept": "เปลี่ยนชื่อ {from} เป็น {to} ใน {count, plural, other {# รายการ}} แล้ว {kept, plural, =0 {} other {โน้ต # รายการเปลี่ยนไประหว่างการเปลี่ยนชื่อ และจะยังใช้ {from} จนกว่าจะเปิดห้องนิรภัยอีกครั้ง}} {existing, plural, =0 {} other {โน้ต # รายการมี {to} อยู่แล้วและเก็บไว้ทั้งสอง}}"
       },
       "delete": {
         "button": "ลบแท็ก",
@@ -1979,7 +1996,8 @@
         "bodyPlain": "#{tag} จะถูกลบออกจากทุกโน้ตที่มีแท็กนี้",
         "statNotes": "โน้ตยังมีข้อความเหมือนเดิม",
         "statValues": "ค่าต่าง ๆ ยังอยู่เป็นพร็อพเพอร์ตี",
-        "plainText": "โน้ตที่กล่าวถึง #{tag} ในข้อความจะเก็บไว้เป็นข้อความธรรมดา",
+        "alsoTasks": "#{tag} จะถูกนำออกจาก{tasks, plural, other {งาน # รายการ}}ด้วย",
+        "bodyTagsStay": "#{tag} ที่เขียนในเนื้อหาโน้ตยังคงอยู่ โน้ตเหล่านั้นจึงยังแสดงใต้แท็กนี้",
         "confirm": "ลบแท็ก",
         "done": "ลบ #{tag} แล้ว"
       },
@@ -2273,5 +2291,29 @@
         "other": "… {count, plural, other {อีก # บล็อก}}"
       }
     }
+  },
+  "trashUnavailable": {
+    "title": "ย้ายไปถังขยะไม่ได้",
+    "description": "ไม่สามารถย้าย “{title}” ไปถังขยะได้ ลบอย่างถาวรหรือไม่? การดำเนินการนี้ไม่สามารถย้อนกลับได้",
+    "keep": "เก็บโน้ตไว้",
+    "deletePermanently": "ลบอย่างถาวร",
+    "kept": "เก็บโน้ตไว้แล้ว ไม่สามารถย้ายไปถังขยะได้"
+  },
+  "movedRefsKept": {
+    "changing": "ย้าย “{title}” แล้ว แต่โน้ตกำลังเปลี่ยนแปลงอยู่ในขณะนั้น ลิงก์ไปยังรูปภาพและไฟล์จึงยังชี้ไปที่โฟลเดอร์เดิม ตรวจสอบในโน้ต",
+    "unreadable": "ย้าย “{title}” แล้ว แต่ Memry แก้ไขไฟล์นี้ไม่ได้ ลิงก์ไปยังรูปภาพและไฟล์จึงยังชี้ไปที่โฟลเดอร์เดิม โปรดอัปเดตด้วยตนเอง",
+    "several": "{count, plural, other {ย้ายโน้ต # รายการแล้ว แต่ลิงก์ไปยังรูปภาพและไฟล์ยังชี้ไปที่โฟลเดอร์เดิม ตรวจสอบในแต่ละโน้ต}}",
+    "severalUnreadable": "{count, plural, other {ย้ายโน้ต # รายการแล้ว แต่ลิงก์ไปยังรูปภาพและไฟล์ยังชี้ไปที่โฟลเดอร์เดิม Memry แก้ไขบางไฟล์ไม่ได้ โปรดอัปเดตด้วยตนเอง}}"
+  },
+  "folderRecovery": {
+    "title": "ไม่สามารถย้ายโฟลเดอร์ไปที่ถังขยะได้",
+    "description": "ไม่สามารถย้าย “{folder}” ไปที่ถังขยะได้ ต้องการย้ายทั้งโฟลเดอร์ไปยัง {recoveryRoot} แทนหรือไม่? Memry จะไม่ลบโฟลเดอร์กู้คืนโดยอัตโนมัติ",
+    "keep": "เก็บโฟลเดอร์ไว้",
+    "confirm": "ย้ายไปยังโฟลเดอร์กู้คืน",
+    "kept": "เก็บโฟลเดอร์ไว้แล้ว ไม่สามารถย้ายไปที่ถังขยะได้",
+    "moved": "ย้าย “{folder}” ไปยัง {path} แล้ว",
+    "retained": "เก็บ “{folder}” ไว้ที่ {path} แล้ว แต่การลบยังไม่เสร็จสมบูรณ์",
+    "displaced": "พบไฟล์ที่ไม่คาดคิดที่ {path} ไม่มีการลบข้อมูลใดๆ",
+    "reveal": "แสดงตำแหน่ง"
   }
 }

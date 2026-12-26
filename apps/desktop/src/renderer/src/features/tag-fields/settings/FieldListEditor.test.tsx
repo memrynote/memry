@@ -1,3 +1,4 @@
+import { commands, events } from '../../../../../generated/bindings'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -67,12 +68,6 @@ const personTag = resolvedTag({
   ]
 })
 
-const tagsApi = {
-  getAllWithCounts: vi.fn(),
-  previewImpact: vi.fn(),
-  editSchema: vi.fn()
-}
-
 beforeAll(() => {
   Element.prototype.hasPointerCapture = vi.fn(() => false)
   Element.prototype.setPointerCapture = vi.fn()
@@ -82,15 +77,16 @@ beforeAll(() => {
 
 beforeEach(() => {
   vi.clearAllMocks()
-  tagsApi.getAllWithCounts.mockResolvedValue({
-    tags: [
-      { name: 'company', color: 'blue', count: 4, icon: null },
-      { name: 'person', color: 'rose', count: 9, icon: null }
-    ]
+  vi.mocked(commands.tagsGetAllWithCounts).mockResolvedValue([
+    { name: 'company', color: 'blue', count: 4, icon: null, categoryId: null, sortOrder: 0 },
+    { name: 'person', color: 'rose', count: 9, icon: null, categoryId: null, sortOrder: 1 }
+  ])
+  vi.mocked(commands.tagsPreviewImpact).mockResolvedValue({
+    kind: 'remove-field',
+    filled: 3,
+    empty: 1
   })
-  tagsApi.previewImpact.mockResolvedValue({ kind: 'remove-field', filled: 3, empty: 1 })
-  tagsApi.editSchema.mockResolvedValue({ snapshot: emptySnapshot })
-  Object.assign(window.api.tags, tagsApi)
+  vi.mocked(commands.tagsEditSchema).mockResolvedValue({ snapshot: emptySnapshot })
 })
 
 function renderEditor(tag: ResolvedTag | null = personTag): ReturnType<typeof render> {
@@ -178,14 +174,16 @@ describe('FieldListEditor reordering', () => {
     const user = userEvent.setup()
     renderEditor()
 
-    const [roleHandle] = screen.getAllByRole('button', { description: /pick up a draggable item/i })
+    const [roleHandle] = screen.getAllByRole('button', {
+      description: /pick up a draggable item/i
+    })
     roleHandle.focus()
     await user.keyboard(' ')
     await user.keyboard('{ArrowDown}')
     await user.keyboard(' ')
 
     await waitFor(() =>
-      expect(tagsApi.editSchema).toHaveBeenCalledWith({
+      expect(commands.tagsEditSchema).toHaveBeenCalledWith({
         kind: 'move-field',
         tag: 'person',
         name: 'Role',
@@ -195,11 +193,13 @@ describe('FieldListEditor reordering', () => {
   })
 
   it('reports a failed move', async () => {
-    tagsApi.editSchema.mockRejectedValue(new Error('offline'))
+    vi.mocked(commands.tagsEditSchema).mockRejectedValue(new Error('offline'))
     const user = userEvent.setup()
     renderEditor()
 
-    const [roleHandle] = screen.getAllByRole('button', { description: /pick up a draggable item/i })
+    const [roleHandle] = screen.getAllByRole('button', {
+      description: /pick up a draggable item/i
+    })
     roleHandle.focus()
     await user.keyboard(' ')
     await user.keyboard('{ArrowDown}')
@@ -212,12 +212,14 @@ describe('FieldListEditor reordering', () => {
     const user = userEvent.setup()
     renderEditor()
 
-    const [roleHandle] = screen.getAllByRole('button', { description: /pick up a draggable item/i })
+    const [roleHandle] = screen.getAllByRole('button', {
+      description: /pick up a draggable item/i
+    })
     roleHandle.focus()
     await user.keyboard(' ')
     await user.keyboard(' ')
 
-    expect(tagsApi.editSchema).not.toHaveBeenCalled()
+    expect(commands.tagsEditSchema).not.toHaveBeenCalled()
   })
 })
 
@@ -231,7 +233,7 @@ describe('FieldListEditor remove', () => {
     const dialog = await screen.findByRole('dialog')
     expect(within(dialog).getByText('Remove Role from #person?')).toBeInTheDocument()
     expect(await within(dialog).findByText(/Role is filled on 3 notes/)).toBeInTheDocument()
-    expect(tagsApi.previewImpact).toHaveBeenCalledWith({
+    expect(commands.tagsPreviewImpact).toHaveBeenCalledWith({
       kind: 'remove-field',
       tag: 'person',
       name: 'Role'
@@ -240,7 +242,7 @@ describe('FieldListEditor remove', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Cancel' }))
 
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
-    expect(tagsApi.editSchema).not.toHaveBeenCalled()
+    expect(commands.tagsEditSchema).not.toHaveBeenCalled()
   })
 
   it('removes the field from the tag and closes the dialog on confirm', async () => {
@@ -252,7 +254,7 @@ describe('FieldListEditor remove', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Remove field' }))
 
     await waitFor(() =>
-      expect(tagsApi.editSchema).toHaveBeenCalledWith({
+      expect(commands.tagsEditSchema).toHaveBeenCalledWith({
         kind: 'remove-field',
         tag: 'person',
         name: 'Role'
@@ -262,7 +264,7 @@ describe('FieldListEditor remove', () => {
   })
 
   it('keeps the dialog open and reports the failure when the removal is rejected', async () => {
-    tagsApi.editSchema.mockRejectedValue(new Error('disk full'))
+    vi.mocked(commands.tagsEditSchema).mockRejectedValue(new Error('disk full'))
     const user = userEvent.setup()
     renderEditor()
 
@@ -278,7 +280,7 @@ describe('FieldListEditor remove', () => {
 
 describe('FieldListEditor rename', () => {
   beforeEach(() => {
-    tagsApi.previewImpact.mockResolvedValue({
+    vi.mocked(commands.tagsPreviewImpact).mockResolvedValue({
       kind: 'rename-field',
       notes: 7,
       tasks: 0,
@@ -322,9 +324,9 @@ describe('FieldListEditor rename', () => {
   })
 
   it('renames across the vault, announces the count and closes on confirm', async () => {
-    tagsApi.editSchema.mockResolvedValue({
+    vi.mocked(commands.tagsEditSchema).mockResolvedValue({
       snapshot: emptySnapshot,
-      rename: { notes: 6, tasks: 2, skippedLocked: 0, skippedExisting: 0 }
+      rename: { notes: 6, tasks: 2, skippedLocked: 0, skippedExisting: 0, kept: 0 }
     })
     const user = userEvent.setup()
     renderEditor()
@@ -335,8 +337,8 @@ describe('FieldListEditor rename', () => {
     await user.clear(input)
     await user.type(input, 'Job title{Enter}')
 
-    await waitFor(() => expect(tagsApi.editSchema).toHaveBeenCalledTimes(1))
-    expect(tagsApi.editSchema).toHaveBeenCalledWith({
+    await waitFor(() => expect(commands.tagsEditSchema).toHaveBeenCalledTimes(1))
+    expect(commands.tagsEditSchema).toHaveBeenCalledWith({
       kind: 'rename-field',
       from: 'Role',
       to: 'Job title',
@@ -349,9 +351,9 @@ describe('FieldListEditor rename', () => {
   })
 
   it('warns when locked notes or notes that already had the new name were skipped', async () => {
-    tagsApi.editSchema.mockResolvedValue({
+    vi.mocked(commands.tagsEditSchema).mockResolvedValue({
       snapshot: emptySnapshot,
-      rename: { notes: 3, tasks: 0, skippedLocked: 2, skippedExisting: 1 }
+      rename: { notes: 3, tasks: 0, skippedLocked: 2, skippedExisting: 1, kept: 0 }
     })
     const user = userEvent.setup()
     renderEditor()
@@ -371,12 +373,37 @@ describe('FieldListEditor rename', () => {
     expect(toastMock.success).not.toHaveBeenCalled()
   })
 
+  it('warns that notes changed during the rename keep the old name until the vault opens again', async () => {
+    vi.mocked(commands.tagsEditSchema).mockResolvedValue({
+      snapshot: emptySnapshot,
+      rename: { notes: 3, tasks: 1, skippedLocked: 0, skippedExisting: 1, kept: 1 }
+    })
+    const user = userEvent.setup()
+    renderEditor()
+
+    await openFieldMenu(user, 'Role', 'Rename…')
+    const dialog = await screen.findByRole('dialog')
+    const input = within(dialog).getByRole('textbox', { name: 'New name' })
+    await user.clear(input)
+    await user.type(input, 'Job title')
+    await user.click(within(dialog).getByRole('button', { name: 'Rename' }))
+
+    await waitFor(() => expect(toastMock.warning).toHaveBeenCalledTimes(1))
+    const message = toastMock.warning.mock.calls[0][0] as string
+    expect(message).toContain('Renamed Role to Job title in 4 items.')
+    expect(message).toContain(
+      '1 note changed during the rename and keeps Role until the vault opens again.'
+    )
+    expect(message).toContain('1 note already had Job title and keeps both.')
+    expect(message).not.toContain('locked')
+  })
+
   it('shows live progress for the run and locks the dialog until it finishes', async () => {
-    let finish: (value: unknown) => void = () => {}
-    tagsApi.editSchema.mockReturnValue(new Promise((resolve) => (finish = resolve)))
+    let finish: (value: Awaited<ReturnType<typeof commands.tagsEditSchema>>) => void = () => {}
+    vi.mocked(commands.tagsEditSchema).mockReturnValue(new Promise((resolve) => (finish = resolve)))
     let emit: (event: { runId: string; done: number; total: number }) => void = () => {}
-    vi.mocked(window.api.onTagsProgress).mockImplementation((callback) => {
-      emit = callback
+    vi.mocked(events.tagsProgressEvent.listen).mockImplementation(async (callback) => {
+      emit = (payload) => callback({ event: 'tags-progress-event', id: 1, payload })
       return () => {}
     })
     const user = userEvent.setup()
@@ -395,7 +422,7 @@ describe('FieldListEditor rename', () => {
     expect(within(dialog).getByRole('button', { name: 'Cancel' })).toBeDisabled()
     expect(input).toBeDisabled()
 
-    const { runId } = tagsApi.editSchema.mock.calls[0][0] as { runId: string }
+    const { runId } = vi.mocked(commands.tagsEditSchema).mock.calls[0][0] as { runId: string }
     act(() => emit({ runId: 'someone-elses-run', done: 1, total: 99 }))
     expect(within(dialog).getByText('0 / 7')).toBeInTheDocument()
     act(() => emit({ runId, done: 5, total: 7 }))
@@ -404,12 +431,17 @@ describe('FieldListEditor rename', () => {
     await user.keyboard('{Escape}')
     expect(screen.getByRole('dialog')).toBeInTheDocument()
 
-    await act(async () => finish({ snapshot: emptySnapshot, rename: { notes: 7, tasks: 0 } }))
+    await act(async () =>
+      finish({
+        snapshot: emptySnapshot,
+        rename: { notes: 7, tasks: 0, skippedLocked: 0, skippedExisting: 0, kept: 0 }
+      })
+    )
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
   })
 
   it('reports a failed rename and lets the user retry', async () => {
-    tagsApi.editSchema.mockRejectedValue(new Error('vault locked'))
+    vi.mocked(commands.tagsEditSchema).mockRejectedValue(new Error('vault locked'))
     const user = userEvent.setup()
     renderEditor()
 
@@ -435,7 +467,7 @@ describe('FieldListEditor rename', () => {
     )
 
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
-    expect(tagsApi.editSchema).not.toHaveBeenCalled()
+    expect(commands.tagsEditSchema).not.toHaveBeenCalled()
   })
 })
 
@@ -460,7 +492,7 @@ describe('FieldListEditor relation settings', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Save' }))
 
     await waitFor(() =>
-      expect(tagsApi.editSchema).toHaveBeenCalledWith({
+      expect(commands.tagsEditSchema).toHaveBeenCalledWith({
         kind: 'set-relation',
         tag: 'person',
         name: 'Employer',
@@ -468,6 +500,26 @@ describe('FieldListEditor relation settings', () => {
       })
     )
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  })
+
+  it('takes at most 100 characters for the inverse label, the most a schema holds', async () => {
+    const user = userEvent.setup()
+    renderEditor()
+
+    await openFieldMenu(user, 'Employer', 'Relation settings')
+    const dialog = await screen.findByRole('dialog')
+    const inverse = within(dialog).getByRole('textbox')
+    await user.clear(inverse)
+    await user.type(inverse, 'x'.repeat(105))
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }))
+
+    await waitFor(() =>
+      expect(commands.tagsEditSchema).toHaveBeenCalledWith(
+        expect.objectContaining({
+          relation: { target: 'company', many: false, inverse: 'x'.repeat(100) }
+        })
+      )
+    )
   })
 
   it('repoints the relation to another tag from the picker', async () => {
@@ -481,7 +533,7 @@ describe('FieldListEditor relation settings', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Save' }))
 
     await waitFor(() =>
-      expect(tagsApi.editSchema).toHaveBeenCalledWith(
+      expect(commands.tagsEditSchema).toHaveBeenCalledWith(
         expect.objectContaining({
           kind: 'set-relation',
           relation: { target: 'person', many: false, inverse: 'People' }
@@ -491,7 +543,7 @@ describe('FieldListEditor relation settings', () => {
   })
 
   it('keeps the dialog open and reports the failure when saving the relation fails', async () => {
-    tagsApi.editSchema.mockRejectedValue(new Error('conflict'))
+    vi.mocked(commands.tagsEditSchema).mockRejectedValue(new Error('conflict'))
     const user = userEvent.setup()
     renderEditor()
 
@@ -513,7 +565,7 @@ describe('FieldListEditor relation settings', () => {
     await user.keyboard('{Escape}')
 
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
-    expect(tagsApi.editSchema).not.toHaveBeenCalled()
+    expect(commands.tagsEditSchema).not.toHaveBeenCalled()
   })
 
   it('cannot save a relation that points nowhere yet, and cancel discards edits', async () => {
@@ -529,6 +581,6 @@ describe('FieldListEditor relation settings', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Cancel' }))
 
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
-    expect(tagsApi.editSchema).not.toHaveBeenCalled()
+    expect(commands.tagsEditSchema).not.toHaveBeenCalled()
   })
 })

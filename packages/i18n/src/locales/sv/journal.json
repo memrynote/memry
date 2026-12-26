@@ -196,8 +196,7 @@
     "fileNotFound": "Filen hittades inte: {target}",
     "openLinkedItemFailed": "Det gick inte att öppna det länkade objektet",
     "errorPrefix": "Fel:",
-    "deleteFailed": "Det gick inte att radera dagboksinlägget",
-    "bookmarkFailed": "Det gick inte att uppdatera bokmärket"
+    "deleteFailed": "Det gick inte att radera dagboksinlägget"
   },
   "export": {
     "noteTitle": "Dagbok – {day} {month} {year}"

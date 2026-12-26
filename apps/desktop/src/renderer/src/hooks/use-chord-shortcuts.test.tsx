@@ -8,6 +8,13 @@ import { renderHook, act } from '@testing-library/react'
 import React, { useEffect } from 'react'
 
 import { useChordShortcuts } from './use-chord-shortcuts'
+import type * as KeyboardBase from './use-keyboard-shortcuts-base'
+import { chordPendingRef } from './chord-pending-ref'
+import { PANE_CHORD_TIMEOUT_MS } from './pane-chord'
+import { registerCommands, resetCommandStoreForTests } from '@/commands/store'
+import { useCommandDispatcher } from '@/commands/use-command-dispatcher'
+import { LOCAL_COMMAND_MENU_ATTR } from '@/commands/local-command-menu'
+import { SEARCH_SEED_TTL_MS, takeSearchPaletteSeed } from '@/components/search/search-palette-seed'
 import { TabProvider, useTabs } from '@/contexts/tabs'
 import type { TabSystemState, TabGroup, Tab, SplitLayout } from '@/contexts/tabs/types'
 
@@ -16,9 +23,9 @@ const mockPanePositions = vi.hoisted(() => ({
 }))
 const mockHintModeActiveRef = vi.hoisted(() => ({ current: false }))
 
-vi.mock('./use-keyboard-shortcuts-base', () => ({
-  isMac: true,
-  isShortcutRecording: () => false
+vi.mock('./use-keyboard-shortcuts-base', async (importOriginal) => ({
+  ...(await importOriginal<typeof KeyboardBase>()),
+  isMac: true
 }))
 
 vi.mock('@/contexts/hint-mode', () => ({
@@ -29,13 +36,7 @@ vi.mock('./use-pane-navigation', () => ({
   calculateGroupPositions: () => mockPanePositions.value
 }))
 
-const mockApi = {
-  updateSettings: vi.fn(),
-  onSettingsChanged: vi.fn(() => () => {})
-}
-
 beforeEach(() => {
-  ;(window as unknown as { api: typeof mockApi }).api = mockApi
   mockPanePositions.value = {}
   mockHintModeActiveRef.current = false
 })
@@ -76,10 +77,17 @@ const makeState = (groups: TabGroup[], layout?: SplitLayout): TabSystemState => 
   })
   return {
     tabGroups,
+    recentlyClosed: [],
     layout: layout ?? { type: 'leaf', tabGroupId: groups[0].id },
     activeGroupId: groups[0].id,
     settings: { restoreSessionOnStart: true, tabCloseButton: 'hover' }
   }
+}
+
+/** The pane chords as the app wires them: keys reach them through the command dispatcher. */
+const useKeys = (): boolean => {
+  useCommandDispatcher()
+  return useChordShortcuts()
 }
 
 interface CaptureProps {
@@ -95,8 +103,8 @@ const Capture = ({ onState }: CaptureProps): null => {
   return null
 }
 
-const HookWithCapture = ({ onState }: CaptureProps): null => {
-  useChordShortcuts()
+const HookWithCapture = ({ onState }: CaptureProps) => {
+  useKeys()
   return <Capture onState={onState} />
 }
 
@@ -124,7 +132,7 @@ interface ControlProps {
 }
 
 const HookWithControls = ({ onState, onDispatch }: ControlProps): null => {
-  useChordShortcuts()
+  useKeys()
   const { state, dispatch } = useTabs()
   useEffect(() => {
     // oxlint-disable-next-line react-you-might-not-need-an-effect/no-pass-data-to-parent -- test probe reports hook state to the test body
@@ -171,7 +179,7 @@ describe('useChordShortcuts', () => {
     const state = makeState([g1])
 
     // #when Cmd+K is pressed
-    const { result } = renderHook(() => useChordShortcuts(), {
+    const { result } = renderHook(() => useKeys(), {
       wrapper: ({ children }) => <TabProvider initialState={state}>{children}</TabProvider>
     })
     act(() => {
@@ -180,6 +188,30 @@ describe('useChordShortcuts', () => {
 
     // #then chord indicator becomes true
     expect(result.current).toBe(true)
+  })
+
+  it('reports a pending chord to surfaces that share its keys, until the chord ends', () => {
+    const state = makeState([makeGroup([makeTab()])])
+    const { unmount } = renderHook(() => useKeys(), {
+      wrapper: ({ children }) => <TabProvider initialState={state}>{children}</TabProvider>
+    })
+    expect(chordPendingRef.current).toBe(false)
+
+    act(() => {
+      dispatchKey('k', { meta: true })
+    })
+    expect(chordPendingRef.current).toBe(true)
+
+    act(() => {
+      dispatchKey('ArrowDown', { shift: true })
+    })
+    expect(chordPendingRef.current).toBe(false)
+
+    act(() => {
+      dispatchKey('k', { meta: true })
+    })
+    unmount()
+    expect(chordPendingRef.current).toBe(false)
   })
 
   it('dispatches TOGGLE_MAXIMIZE_GROUP after Cmd+K then m', () => {
@@ -351,7 +383,7 @@ describe('useChordShortcuts', () => {
     )
   })
 
-  it('binds the window keydown listener once across tab state changes', () => {
+  it('binds the window keydown listeners once across tab state changes', () => {
     // #given a two-group setup with the listener spies installed
     const addSpy = vi.spyOn(window, 'addEventListener')
     const removeSpy = vi.spyOn(window, 'removeEventListener')
@@ -363,7 +395,8 @@ describe('useChordShortcuts', () => {
     const keydownRemoves = (): unknown[] =>
       removeSpy.mock.calls.filter(([type]) => type === 'keydown')
 
-    expect(keydownAdds()).toHaveLength(1)
+    // The dispatcher's capture and bubble listeners.
+    expect(keydownAdds()).toHaveLength(2)
 
     // #when the active group flips back and forth six times
     for (let i = 0; i < 6; i++) {
@@ -373,13 +406,13 @@ describe('useChordShortcuts', () => {
       })
     }
 
-    // #then the listener was never detached and reattached
-    expect(keydownAdds()).toHaveLength(1)
+    // #then the listeners were never detached and reattached
+    expect(keydownAdds()).toHaveLength(2)
     expect(keydownRemoves()).toHaveLength(0)
 
-    // #and unmount still removes it
+    // #and unmount still removes them
     unmount()
-    expect(keydownRemoves()).toHaveLength(1)
+    expect(keydownRemoves()).toHaveLength(2)
 
     addSpy.mockRestore()
     removeSpy.mockRestore()
@@ -413,7 +446,7 @@ describe('useChordShortcuts', () => {
     const g1 = makeGroup([makeTab()])
     const g2 = makeGroup([makeTab()], false)
     const state = makeState([g1, g2])
-    const { result } = renderHook(() => useChordShortcuts(), {
+    const { result } = renderHook(() => useKeys(), {
       wrapper: ({ children }) => <TabProvider initialState={state}>{children}</TabProvider>
     })
 
@@ -449,5 +482,311 @@ describe('useChordShortcuts', () => {
 
     input.remove()
     vi.useRealTimers()
+  })
+})
+
+describe('⌘K as the pane chord prefix and the search shortcut', () => {
+  const openSearch = vi.fn()
+
+  const Keys = ({ onState }: CaptureProps) => {
+    useCommandDispatcher()
+    useChordShortcuts()
+    return <Capture onState={onState} />
+  }
+
+  const renderApp = (initialState: TabSystemState) => {
+    let latest: TabSystemState = initialState
+    const { unmount } = renderHook(() => null, {
+      wrapper: ({ children }) => (
+        <TabProvider initialState={initialState}>
+          <Keys onState={(s) => (latest = s)} />
+          {children}
+        </TabProvider>
+      )
+    })
+    return { unmount, getState: () => latest }
+  }
+
+  const splitState = (): { state: TabSystemState; g1: TabGroup; g2: TabGroup } => {
+    const g1 = makeGroup([makeTab()])
+    const g2 = makeGroup([makeTab()], false)
+    const layout: SplitLayout = {
+      type: 'split',
+      direction: 'horizontal',
+      ratio: 0.9,
+      first: { type: 'leaf', tabGroupId: g1.id },
+      second: { type: 'leaf', tabGroupId: g2.id }
+    }
+    return { state: makeState([g1, g2], layout), g1, g2 }
+  }
+
+  const press = (key: string, opts: { meta?: boolean; shift?: boolean } = {}): KeyboardEvent => {
+    const event = new KeyboardEvent('keydown', {
+      key,
+      metaKey: opts.meta ?? false,
+      shiftKey: opts.shift ?? false,
+      bubbles: true,
+      cancelable: true
+    })
+    act(() => {
+      document.body.dispatchEvent(event)
+    })
+    return event
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers()
+    resetCommandStoreForTests()
+    registerCommands('shell', 'shell', () => ({ 'nav.search': { run: openSearch } }))
+    takeSearchPaletteSeed()
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+    resetCommandStoreForTests()
+    document.body.replaceChildren()
+  })
+
+  it('runs ⌘K ⌘M and never opens search', () => {
+    const { state, g1 } = splitState()
+    const { getState } = renderApp(state)
+
+    press('k', { meta: true })
+    press('Meta', { meta: true })
+    press('m', { meta: true })
+    act(() => {
+      vi.advanceTimersByTime(PANE_CHORD_TIMEOUT_MS * 2)
+    })
+
+    expect(getState().layout).toEqual({ type: 'leaf', tabGroupId: g1.id })
+    expect(openSearch).not.toHaveBeenCalled()
+  })
+
+  it('runs ⌘K ⌘= ahead of the zoom command that owns ⌘=', () => {
+    const zoomIn = vi.fn()
+    registerCommands('zoom', 'zoom', () => ({ 'view.zoomIn': { run: zoomIn } }))
+    const { state } = splitState()
+    const { getState } = renderApp(state)
+
+    press('k', { meta: true })
+    press('=', { meta: true })
+
+    const layout = getState().layout
+    expect(layout.type === 'split' && layout.ratio).toBe(0.5)
+    expect(zoomIn).not.toHaveBeenCalled()
+    expect(openSearch).not.toHaveBeenCalled()
+  })
+
+  it('opens search once ⌘K waits out the chord timeout', () => {
+    renderApp(splitState().state)
+
+    const first = press('k', { meta: true })
+    expect(first.defaultPrevented).toBe(true)
+    act(() => {
+      vi.advanceTimersByTime(PANE_CHORD_TIMEOUT_MS - 1)
+    })
+    expect(openSearch).not.toHaveBeenCalled()
+
+    act(() => {
+      vi.advanceTimersByTime(1)
+    })
+    expect(openSearch).toHaveBeenCalledTimes(1)
+    expect(chordPendingRef.current).toBe(false)
+  })
+
+  it('opens search with a printable key typed after ⌘K, and once only', () => {
+    renderApp(splitState().state)
+
+    press('k', { meta: true })
+    const typed = press('a')
+    expect(takeSearchPaletteSeed()).toBe('a')
+    act(() => {
+      vi.advanceTimersByTime(PANE_CHORD_TIMEOUT_MS * 2)
+    })
+
+    expect(typed.defaultPrevented).toBe(true)
+    expect(openSearch).toHaveBeenCalledTimes(1)
+  })
+
+  it('drops the typed character when no palette takes it in time', () => {
+    renderApp(splitState().state)
+
+    press('k', { meta: true })
+    press('a')
+    act(() => {
+      vi.advanceTimersByTime(SEARCH_SEED_TTL_MS)
+    })
+
+    expect(openSearch).toHaveBeenCalledTimes(1)
+    expect(takeSearchPaletteSeed()).toBeNull()
+  })
+
+  it('keeps the chord pending through Shift alone, then moves the tab on ⇧→', () => {
+    const { state, g2 } = splitState()
+    const moving = state.tabGroups[state.activeGroupId].tabs[0]
+    const { getState } = renderApp(state)
+
+    press('k', { meta: true })
+    press('Shift', { shift: true })
+    expect(chordPendingRef.current).toBe(true)
+    press('ArrowRight', { shift: true })
+
+    expect(getState().tabGroups[g2.id].tabs.some((tab) => tab.id === moving.id)).toBe(true)
+    expect(openSearch).not.toHaveBeenCalled()
+  })
+
+  it('leaves an IME composition key alone and keeps the chord pending', () => {
+    const { state, g1 } = splitState()
+    const { getState } = renderApp(state)
+
+    press('k', { meta: true })
+    const composing = new KeyboardEvent('keydown', {
+      key: 'Process',
+      isComposing: true,
+      bubbles: true,
+      cancelable: true
+    })
+    act(() => {
+      document.body.dispatchEvent(composing)
+    })
+    expect(composing.defaultPrevented).toBe(false)
+    expect(chordPendingRef.current).toBe(true)
+
+    press('m', { meta: true })
+    expect(getState().layout).toEqual({ type: 'leaf', tabGroupId: g1.id })
+    expect(openSearch).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['the window loses focus', () => window.dispatchEvent(new Event('blur'))],
+    [
+      'a click lands anywhere',
+      () => document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }))
+    ],
+    [
+      'the focus moves',
+      () => {
+        const input = document.createElement('input')
+        document.body.append(input)
+        input.focus()
+      }
+    ]
+  ])('abandons the chord when %s: no search, no chord', (_, interrupt) => {
+    const { state } = splitState()
+    const { getState } = renderApp(state)
+
+    press('k', { meta: true })
+    act(interrupt)
+    expect(chordPendingRef.current).toBe(false)
+    act(() => {
+      vi.advanceTimersByTime(PANE_CHORD_TIMEOUT_MS * 2)
+    })
+    press('m', { meta: true })
+
+    expect(openSearch).not.toHaveBeenCalled()
+    expect(getState().layout).toEqual(state.layout)
+  })
+
+  it('hands the key after ⌘K to no later capture listener (the large-file find on ⌘F)', () => {
+    renderApp(splitState().state)
+    const find = vi.fn()
+    const listener = (e: KeyboardEvent): void => {
+      if (e.key === 'f') find()
+    }
+    window.addEventListener('keydown', listener, { capture: true })
+
+    press('k', { meta: true })
+    press('f', { meta: true })
+    window.removeEventListener('keydown', listener, { capture: true })
+
+    expect(openSearch).toHaveBeenCalledTimes(1)
+    expect(find).not.toHaveBeenCalled()
+  })
+
+  it('opens search without text for a key that types nothing', () => {
+    renderApp(splitState().state)
+
+    press('k', { meta: true })
+    press('Tab')
+
+    expect(openSearch).toHaveBeenCalledTimes(1)
+    expect(takeSearchPaletteSeed()).toBeNull()
+  })
+
+  it('cancels on Escape: no chord, no search', () => {
+    const { state } = splitState()
+    const { getState } = renderApp(state)
+
+    press('k', { meta: true })
+    press('Escape')
+    act(() => {
+      vi.advanceTimersByTime(PANE_CHORD_TIMEOUT_MS * 2)
+    })
+    press('m', { meta: true })
+
+    expect(openSearch).not.toHaveBeenCalled()
+    expect(getState().layout).toEqual(state.layout)
+  })
+
+  it('keeps the chord pending through a held ⌘K that repeats', () => {
+    const { state, g1 } = splitState()
+    const { getState } = renderApp(state)
+
+    press('k', { meta: true })
+    act(() => {
+      document.body.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'k', metaKey: true, repeat: true, bubbles: true })
+      )
+    })
+    press('m', { meta: true })
+
+    expect(openSearch).not.toHaveBeenCalled()
+    expect(getState().layout).toEqual({ type: 'leaf', tabGroupId: g1.id })
+  })
+
+  it('opens search at once from a text field, where ⌘K starts no chord', () => {
+    const { state } = splitState()
+    const { getState } = renderApp(state)
+    const input = document.createElement('input')
+    document.body.append(input)
+    input.focus()
+
+    act(() => {
+      input.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'k', metaKey: true, bubbles: true, cancelable: true })
+      )
+    })
+    expect(openSearch).toHaveBeenCalledTimes(1)
+    expect(chordPendingRef.current).toBe(false)
+
+    act(() => {
+      input.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'm', metaKey: true, bubbles: true, cancelable: true })
+      )
+    })
+    expect(getState().layout).toEqual(state.layout)
+  })
+
+  it('leaves ⌘K to a surface with its own ⌘K menu', () => {
+    renderApp(splitState().state)
+    const menu = document.createElement('div')
+    menu.setAttribute(LOCAL_COMMAND_MENU_ATTR, '')
+    menu.tabIndex = 0
+    document.body.append(menu)
+    menu.focus()
+
+    const event = new KeyboardEvent('keydown', {
+      key: 'k',
+      metaKey: true,
+      bubbles: true,
+      cancelable: true
+    })
+    act(() => {
+      menu.dispatchEvent(event)
+    })
+
+    expect(event.defaultPrevented).toBe(false)
+    expect(chordPendingRef.current).toBe(false)
+    expect(openSearch).not.toHaveBeenCalled()
   })
 })

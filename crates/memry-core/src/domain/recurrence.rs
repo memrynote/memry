@@ -10,6 +10,12 @@
 //! Desktop's JavaScript truthiness is kept on purpose: an `endCount`,
 //! `dayOfMonth` or `weekOfMonth` of `0` counts as absent, while
 //! `dayOfWeekForMonth` only has to be present (`0` is Sunday).
+//!
+//! Two deliberate fixes, which desktop now shares. #3538: `endDate` is the end
+//! **day**, read as a local calendar date, so an occurrence due on the end day
+//! is inside the series in every time zone. #3517: the series runs through the
+//! whole end day, so completing the previous occurrence late on the end day
+//! still creates the end day's occurrence.
 
 use super::calendar::{CivilDate, LocalDateTime};
 use super::repeat_config::{EndType, Frequency, MonthlyType, RepeatConfig};
@@ -86,11 +92,7 @@ pub fn calculate_next_occurrence(from: CivilDate, config: &RepeatConfig) -> Opti
         Frequency::Other(_) => return None,
     };
 
-    if config.end_type == EndType::Date
-        && config
-            .end_date
-            .is_some_and(|end| LocalDateTime::at_start_of(next) > end)
-    {
+    if config.end_type == EndType::Date && config.end_day().is_some_and(|end| next > end) {
         return None;
     }
     if config.end_type == EndType::Count
@@ -114,11 +116,7 @@ pub fn calculate_next_occurrences(
     let mut generated: usize = 1;
 
     while occurrences.len() < count && generated < MAX_GENERATED_OCCURRENCES {
-        if config.end_type == EndType::Date
-            && config
-                .end_date
-                .is_some_and(|end| LocalDateTime::at_start_of(current) > end)
-        {
+        if config.end_type == EndType::Date && config.end_day().is_some_and(|end| current > end) {
             break;
         }
         if config.end_type == EndType::Count
@@ -142,7 +140,9 @@ pub fn should_create_next_occurrence(config: &RepeatConfig, now: LocalDateTime) 
     match config.end_type {
         EndType::Never => true,
         EndType::Count => truthy(config.end_count).is_none_or(|end| config.completed_count < end),
-        EndType::Date => config.end_date.is_none_or(|end| now <= end),
+        EndType::Date => config
+            .end_day()
+            .is_none_or(|end| now < LocalDateTime::at_start_of(end.add_days(1))),
         EndType::Other(_) => true,
     }
 }
@@ -192,28 +192,35 @@ pub fn complete_repeating_task(
     }
 }
 
-/// `MAX_SERIES_STEPS` in `repeat-completion.ts`: ends a walk over a malformed
-/// series. A daily series across a year is 366 steps.
+/// `MAX_SERIES_STEPS` in `repeat-completion.ts`: bounds each preview walk.
 const MAX_SERIES_STEPS: usize = 5000;
+
+#[derive(Default)]
+pub(crate) struct UpcomingDueDates {
+    pub dates: Vec<CivilDate>,
+    pub truncated: bool,
+}
 
 /// `upcomingDueDates` (`repeat-completion.ts`): the due dates an open series
 /// due on `due` rolls to after it, within the date keys `from..=to`. Each step
 /// is one completion, so a count-limited series stops where completing would
 /// stop creating. `repeat_from == Some("completion")` has no fixed future dates.
-pub fn upcoming_due_dates(
+pub(crate) fn upcoming_due_dates(
     due: CivilDate,
     config: &RepeatConfig,
     repeat_from: Option<&str>,
     from: &str,
     to: &str,
-) -> Vec<CivilDate> {
-    if repeat_from == Some("completion") {
-        return Vec::new();
+) -> UpcomingDueDates {
+    let mut result = UpcomingDueDates::default();
+    if repeat_from == Some("completion") || from > to {
+        return result;
     }
-    let mut dates = Vec::new();
     let mut current = due;
     let mut step_config = config.clone();
-    for step in 0..MAX_SERIES_STEPS {
+    // Inspect one more candidate after the last allowed step to distinguish a
+    // series or range that ended at the cap from one that still needs to advance.
+    for step in 0..=MAX_SERIES_STEPS {
         if step_config.end_type == EndType::Count
             && truthy(step_config.end_count)
                 .is_some_and(|end| step_config.completed_count + 1 >= end)
@@ -227,16 +234,17 @@ pub fn upcoming_due_dates(
         if key <= current.key() || key.as_str() > to {
             break;
         }
+        if step == MAX_SERIES_STEPS {
+            result.truncated = true;
+            break;
+        }
         if key.as_str() >= from {
-            dates.push(next);
+            result.dates.push(next);
         }
         current = next;
         step_config.completed_count += 1;
-        if step + 1 == MAX_SERIES_STEPS {
-            eprintln!("memry-core: repeating task previews stopped at the step limit");
-        }
     }
-    dates
+    result
 }
 
 /// `firstOccurrenceFor` (`repeat-phrase.ts`): the first due date of a freshly
@@ -348,6 +356,56 @@ mod tests {
         assert!(is_last_weekday_of_month(d("2026-01-25")));
         assert!(!is_last_weekday_of_month(d("2026-01-24")));
         assert!(is_last_weekday_of_month(d("2026-02-22")));
+    }
+
+    #[test]
+    fn a_timed_end_date_is_read_as_its_local_day() {
+        let config = RepeatConfig::from_wire(&serde_json::json!({
+            "frequency": "daily", "interval": 1, "endType": "date",
+            "endDate": "2026-03-11T15:00:00.000Z", "completedCount": 0
+        }))
+        .expect("a config");
+        assert_eq!(
+            calculate_next_occurrence(d("2026-03-10"), &config),
+            Some(d("2026-03-11"))
+        );
+        assert_eq!(calculate_next_occurrence(d("2026-03-11"), &config), None);
+        let at = |text| LocalDateTime::parse(text).expect("an instant");
+        assert!(should_create_next_occurrence(
+            &config,
+            at("2026-03-11T09:00:00")
+        ));
+        assert!(!should_create_next_occurrence(
+            &config,
+            at("2026-03-12T00:00:00")
+        ));
+    }
+
+    #[test]
+    fn the_series_runs_through_the_whole_end_day() {
+        let config = RepeatConfig::from_wire(&serde_json::json!({
+            "frequency": "daily", "interval": 1, "endType": "date",
+            "endDate": "2026-01-16", "completedCount": 0
+        }))
+        .expect("a config");
+        let at = |text| LocalDateTime::parse(text).expect("an instant");
+        assert!(should_create_next_occurrence(
+            &config,
+            at("2026-01-16T23:59:59")
+        ));
+        assert!(!should_create_next_occurrence(
+            &config,
+            at("2026-01-17T00:00:00")
+        ));
+
+        // Thursday's occurrence completed late on Friday, the end day: Friday's
+        // occurrence is still created, and nothing after it.
+        let late =
+            complete_repeating_task(d("2026-01-15"), &config, None, at("2026-01-16T09:00:00"));
+        assert_eq!(late.next_due_date, Some(d("2026-01-16")));
+        let last =
+            complete_repeating_task(d("2026-01-16"), &config, None, at("2026-01-16T09:00:00"));
+        assert_eq!(last.next_due_date, None);
     }
 
     #[test]

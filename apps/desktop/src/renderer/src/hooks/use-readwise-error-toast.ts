@@ -1,5 +1,7 @@
 import { useEffect } from 'react'
+import { onReadwiseStatusChanged, readwiseService } from '@/services/readwise-service'
 import { toast } from 'sonner'
+import type { ReadwiseStatus } from '../../../generated/bindings'
 import { useT } from '@memry/i18n/renderer'
 import { createLogger } from '@/lib/logger'
 import { unwrapIpcResult } from '@/lib/ipc-error'
@@ -20,12 +22,15 @@ export function useReadwiseErrorToast(openReadwise: () => void): void {
     let active = true
     const check = async (): Promise<void> => {
       try {
-        const status = unwrapIpcResult(await window.api.import.readwise.status(), '')
+        const status = unwrapIpcResult<ReadwiseStatus>(await readwiseService.status(), '')
         const kind = status.error?.kind
         // Only these two need the user. The rest retry by themselves and stay in the banner.
         if (kind !== 'invalid-token' && kind !== 'subscription-expired') return
-        if (!status.connected) return
-        const { first } = unwrapIpcResult(await window.api.import.readwise.ackErrorToast(), '')
+        if (!active || !status.connected) return
+        const { first } = unwrapIpcResult<{ first: boolean }>(
+          await readwiseService.ackErrorToast(),
+          ''
+        )
         if (!active || !first) return
         toast(t(`import.dialog.readwise.errorToast.${kind}.title`), {
           description: t(`import.dialog.readwise.errorToast.${kind}.description`),
@@ -38,7 +43,7 @@ export function useReadwiseErrorToast(openReadwise: () => void): void {
       }
     }
     void check()
-    const unsubscribe = window.api.onReadwiseStatusChanged(() => void check())
+    const unsubscribe = onReadwiseStatusChanged(() => void check())
     return () => {
       active = false
       unsubscribe()

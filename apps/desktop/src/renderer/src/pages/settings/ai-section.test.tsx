@@ -2,8 +2,56 @@ import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { toast } from 'sonner'
-import { createMockApi } from '@tests/setup-dom'
+import { settingsService } from '@/services/settings-service'
 import { AISettings } from './ai-section'
+
+type EmbeddingProgressEvent = {
+  phase: string
+  progress?: number
+  current?: number
+  total?: number
+  status?: string
+}
+
+const bindings = vi.hoisted(() => ({
+  foldGetAgentStatus: vi.fn(),
+  aiGetModelStatus: vi.fn(),
+  aiLoadModel: vi.fn(),
+  aiReindexEmbeddings: vi.fn(),
+  embeddingCallbacks: [] as Array<(event: EmbeddingProgressEvent) => void>,
+  voiceCallbacks: [] as Array<(event: EmbeddingProgressEvent) => void>
+}))
+
+vi.mock('../../../../generated/bindings', async () => {
+  const shared = await import('@tests/utils/binding-mocks')
+  return {
+    ...shared,
+    commands: {
+      ...shared.commands,
+      foldGetAgentStatus: bindings.foldGetAgentStatus,
+      foldGetLastRun: vi.fn(() => Promise.resolve({ status: 'idle', noteId: null })),
+      aiGetModelStatus: () => bindings.aiGetModelStatus(),
+      aiLoadModel: () => bindings.aiLoadModel(),
+      aiReindexEmbeddings: () => bindings.aiReindexEmbeddings()
+    },
+    events: {
+      ...shared.events,
+      noteFoldUpdatedEvent: { listen: vi.fn(async () => () => {}) },
+      aiEmbeddingProgressEvent: {
+        listen: (handler: (event: { payload: EmbeddingProgressEvent }) => void) => {
+          bindings.embeddingCallbacks.push((payload) => handler({ payload }))
+          return Promise.resolve(() => {})
+        }
+      },
+      voiceModelProgressEvent: {
+        listen: (handler: (event: { payload: EmbeddingProgressEvent }) => void) => {
+          bindings.voiceCallbacks.push((payload) => handler({ payload }))
+          return Promise.resolve(() => {})
+        }
+      }
+    }
+  }
+})
 
 vi.mock('sonner', () => ({
   toast: {
@@ -17,7 +65,9 @@ vi.mock('./ai-inline-section', () => ({
 }))
 
 vi.mock('./agent-providers-section', () => ({
-  AgentProvidersSection: () => <div data-testid="agent-providers-panel" />
+  AgentProvidersSection: ({ inlineSlot }: { inlineSlot?: React.ReactNode }) => (
+    <div data-testid="agent-providers-panel">{inlineSlot}</div>
+  )
 }))
 
 vi.mock('./command-line-section', () => ({
@@ -27,29 +77,21 @@ vi.mock('./agent-mcp-section', () => ({
   AgentMcpSection: () => <div data-testid="agent-mcp-panel" />
 }))
 
-type EmbeddingProgressEvent = {
-  phase: string
-  progress?: number
-  current?: number
-  total?: number
-  status?: string
-}
-
-// oxlint-disable-next-line typescript/no-redundant-type-constituents -- test types come from a mock factory or an alias that tsgolint resolves to any; the declared type is intentional
-type SettingsApi = ReturnType<typeof createMockApi> & {
-  onEmbeddingProgress: (callback: (event: EmbeddingProgressEvent) => void) => () => void
-  onVoiceModelProgress: (callback: (event: EmbeddingProgressEvent) => void) => () => void
-}
+const aiDefaults = {
+  enabled: true,
+  imageEmbeddings: true,
+  summarizeLongNotes: false,
+  summarizeAgent: 'auto'
+} as const
 
 describe('AISettings', () => {
-  let api: SettingsApi
-  let embeddingCallbacks: Array<(event: EmbeddingProgressEvent) => void>
-  let voiceCallbacks: Array<(event: EmbeddingProgressEvent) => void>
+  const embeddingCallbacks = bindings.embeddingCallbacks
+  const voiceCallbacks = bindings.voiceCallbacks
 
   beforeEach(() => {
     vi.clearAllMocks()
-    embeddingCallbacks = []
-    voiceCallbacks = []
+    embeddingCallbacks.length = 0
+    voiceCallbacks.length = 0
 
     if (!HTMLElement.prototype.hasPointerCapture) {
       HTMLElement.prototype.hasPointerCapture = vi.fn(() => false)
@@ -64,10 +106,9 @@ describe('AISettings', () => {
       HTMLElement.prototype.scrollIntoView = vi.fn()
     }
 
-    api = createMockApi()
-    api.settings.getAISettings = vi.fn().mockResolvedValue({ enabled: true })
-    api.settings.setAISettings = vi.fn().mockResolvedValue({ success: true })
-    api.settings.getAIModelStatus = vi
+    vi.spyOn(settingsService, 'getAISettings').mockResolvedValue(aiDefaults)
+    vi.spyOn(settingsService, 'setAISettings').mockResolvedValue({ success: true })
+    bindings.aiGetModelStatus = vi
       .fn()
       .mockResolvedValueOnce({
         name: 'MiniLM',
@@ -85,116 +126,96 @@ describe('AISettings', () => {
         error: null,
         embeddingCount: 24
       })
-    api.settings.loadAIModel = vi.fn().mockResolvedValue({ success: true, message: 'ready' })
-    api.settings.reindexEmbeddings = vi.fn().mockResolvedValue({
+    bindings.aiLoadModel = vi.fn().mockResolvedValue({ success: true, message: 'ready' })
+    bindings.aiReindexEmbeddings = vi.fn().mockResolvedValue({
       success: true,
       computed: 3,
       skipped: 1
     })
-    api.settings.getVoiceTranscriptionSettings = vi.fn().mockResolvedValue({ provider: 'local' })
-    api.settings.setVoiceTranscriptionSettings = vi.fn().mockResolvedValue({ success: true })
-    api.settings.getVoiceModelStatus = vi.fn().mockResolvedValue({
+    vi.spyOn(settingsService, 'getVoiceTranscriptionSettings').mockResolvedValue({
+      provider: 'local',
+      memoNameMode: 'transcript'
+    })
+    vi.spyOn(settingsService, 'setVoiceTranscriptionSettings').mockResolvedValue({ success: true })
+    vi.spyOn(settingsService, 'getVoiceModelStatus').mockResolvedValue({
       name: 'Whisper Small',
       downloaded: false,
       loaded: false,
       loading: false,
-      error: null
+      error: null,
+      redownload: false
     })
-    api.settings.downloadVoiceModel = vi.fn().mockResolvedValue({ success: true })
-    api.settings.getVoiceTranscriptionOpenAIKeyStatus = vi.fn().mockResolvedValue({
+    vi.spyOn(settingsService, 'downloadVoiceModel').mockResolvedValue({ success: true })
+    vi.spyOn(settingsService, 'getVoiceTranscriptionOpenAIKeyStatus').mockResolvedValue({
       hasApiKey: false
     })
-    api.settings.setVoiceTranscriptionOpenAIKey = vi.fn().mockResolvedValue({ success: true })
-    api.onEmbeddingProgress = vi.fn((callback) => {
-      embeddingCallbacks.push(callback)
-      return () => {}
-    })
-    api.onVoiceModelProgress = vi.fn((callback) => {
-      voiceCallbacks.push(callback)
-      return () => {}
-    })
-    ;(window as Window & { api: unknown }).api = api
+    vi.spyOn(settingsService, 'setVoiceTranscriptionOpenAIKey').mockResolvedValue({ success: true })
   })
 
   afterEach(() => {
+    vi.restoreAllMocks()
     vi.useRealTimers()
   })
 
   it('turns image search off without touching the AI switch', async () => {
-    api.settings.getAISettings = vi.fn().mockResolvedValue({ enabled: true, imageEmbeddings: true })
     render(<AISettings />)
     await waitFor(() => expect(screen.getByText('Search images by content')).toBeInTheDocument())
 
     await userEvent.click(screen.getAllByRole('switch')[2])
 
-    expect(api.settings.setAISettings).toHaveBeenCalledWith({ imageEmbeddings: false })
+    expect(settingsService.setAISettings).toHaveBeenCalledWith({ imageEmbeddings: false })
     expect(toast.success).toHaveBeenCalledWith('Image search disabled')
   })
 
+  it('shows the stored AI switches when another part of the page fails to load', async () => {
+    vi.mocked(settingsService.getAISettings).mockResolvedValue({
+      ...aiDefaults,
+      summarizeLongNotes: true
+    })
+    bindings.aiGetModelStatus = vi.fn().mockRejectedValue(new Error('not ported'))
+    render(<AISettings />)
+
+    expect(await screen.findByRole('switch', { name: 'Summarize long notes' })).toBeChecked()
+  })
+
   it('shows Summarize long notes only while AI is on and saves it on its own', async () => {
-    api.settings.getAISettings = vi.fn().mockResolvedValue({ enabled: false })
+    vi.mocked(settingsService.getAISettings).mockResolvedValue({ ...aiDefaults, enabled: false })
     const { unmount } = render(<AISettings />)
     await waitFor(() => expect(screen.getByText('Enable AI Features')).toBeInTheDocument())
     expect(screen.queryByText('Summarize long notes')).not.toBeInTheDocument()
     unmount()
 
-    api.settings.getAISettings = vi
-      .fn()
-      .mockResolvedValue({ enabled: true, imageEmbeddings: true, summarizeLongNotes: false })
+    vi.mocked(settingsService.getAISettings).mockResolvedValue(aiDefaults)
     render(<AISettings />)
     const toggle = await screen.findByRole('switch', { name: 'Summarize long notes' })
     expect(toggle).not.toBeChecked()
 
     await userEvent.click(toggle)
 
-    expect(api.settings.setAISettings).toHaveBeenCalledWith({ summarizeLongNotes: true })
+    expect(settingsService.setAISettings).toHaveBeenCalledWith({ summarizeLongNotes: true })
     expect(toggle).toBeChecked()
   })
 
-  it('offers only detected agents plus Auto in the summary agent chooser', async () => {
-    api.settings.getAISettings = vi.fn().mockResolvedValue({
-      enabled: true,
-      imageEmbeddings: true,
-      summarizeLongNotes: true,
-      summarizeAgent: 'auto'
+  it('keeps Summarize long notes free of a duplicate agent chooser and opens Providers when none is detected', async () => {
+    vi.mocked(settingsService.getAISettings).mockResolvedValue({
+      ...aiDefaults,
+      summarizeLongNotes: true
     })
-    api.noteFold.getAgentStatus = vi.fn().mockResolvedValue({
-      choice: 'auto',
-      available: [{ id: 'codex_cli', label: 'Codex' }],
-      resolved: 'Codex'
-    })
-    render(<AISettings />)
-    await userEvent.click(
-      await screen.findByRole('combobox', { name: 'Agent that writes summaries' })
-    )
-
-    expect(await screen.findByRole('option', { name: 'Codex' })).toBeInTheDocument()
-    expect(screen.getByRole('option', { name: 'Auto' })).toBeInTheDocument()
-    expect(screen.queryByRole('option', { name: 'Claude' })).not.toBeInTheDocument()
-    await userEvent.click(screen.getByRole('option', { name: 'Codex' }))
-    expect(api.settings.setAISettings).toHaveBeenCalledWith({ summarizeAgent: 'codex_cli' })
-  })
-
-  it('says no agent was found and opens the Agents tab from the link', async () => {
-    api.settings.getAISettings = vi.fn().mockResolvedValue({
-      enabled: true,
-      imageEmbeddings: true,
-      summarizeLongNotes: true,
-      summarizeAgent: 'auto'
-    })
-    api.noteFold.getAgentStatus = vi
-      .fn()
-      .mockResolvedValue({ choice: 'auto', available: [], resolved: null })
-    render(<AISettings />)
+    bindings.foldGetAgentStatus.mockResolvedValue({ choice: 'auto', available: [], resolved: null })
+    render(<AISettings initialTab="on-device" />)
 
     expect(await screen.findByText(/No agent found/)).toBeInTheDocument()
+    expect(
+      screen.queryByRole('combobox', { name: 'Agent that writes summaries' })
+    ).not.toBeInTheDocument()
     expect(screen.queryByTestId('agent-providers-panel')).not.toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: 'Open Agents' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Open Providers' }))
     expect(await screen.findByTestId('agent-providers-panel')).toBeInTheDocument()
+    expect(screen.getByText('Inline AI panel')).toBeInTheDocument()
   })
 
   it('loads settings, toggles AI, loads the embedding model, and rebuilds embeddings', async () => {
-    api.settings.getAISettings = vi.fn().mockResolvedValue({ enabled: false })
+    vi.mocked(settingsService.getAISettings).mockResolvedValue({ ...aiDefaults, enabled: false })
     render(<AISettings />)
 
     expect(screen.getByText('Loading settings...')).toBeInTheDocument()
@@ -202,28 +223,32 @@ describe('AISettings', () => {
     expect(screen.queryByTestId('embedding-model-row')).not.toBeInTheDocument()
 
     await userEvent.click(screen.getByRole('switch'))
-    expect(api.settings.setAISettings).toHaveBeenCalledWith({ enabled: true })
+    expect(settingsService.setAISettings).toHaveBeenCalledWith({ enabled: true })
     expect(toast.success).toHaveBeenCalledWith('AI features enabled')
+
+    await userEvent.click(await screen.findByRole('tab', { name: 'On-device' }))
     await waitFor(() => expect(screen.getByTestId('embedding-model-row')).toBeInTheDocument())
 
     await userEvent.click(screen.getByRole('button', { name: 'Download & Load Model' }))
-    expect(api.settings.loadAIModel).toHaveBeenCalled()
+    expect(bindings.aiLoadModel).toHaveBeenCalled()
     await waitFor(() => expect(screen.getByText('Loaded')).toBeInTheDocument())
 
     await userEvent.click(screen.getByRole('button', { name: 'Rebuild Index' }))
-    expect(api.settings.reindexEmbeddings).toHaveBeenCalled()
+    expect(bindings.aiReindexEmbeddings).toHaveBeenCalled()
     expect(toast.success).toHaveBeenCalledWith('Embeddings reindexed: 3 computed, 1 skipped')
   })
 
-  it('splits AI settings into Models, Agents and Connect tabs', async () => {
+  it('splits AI settings into Providers, On-device and Connect tabs', async () => {
     render(<AISettings />)
 
-    await waitFor(() => expect(screen.getByRole('tab', { name: 'Models' })).toBeInTheDocument())
-    expect(screen.getByRole('tab', { name: 'Models' })).toHaveAttribute('data-state', 'active')
-    expect(screen.queryByTestId('agent-providers-panel')).not.toBeInTheDocument()
-
-    await userEvent.click(screen.getByRole('tab', { name: 'Agents' }))
+    await waitFor(() => expect(screen.getByRole('tab', { name: 'Providers' })).toBeInTheDocument())
+    expect(screen.getByRole('tab', { name: 'Providers' })).toHaveAttribute('data-state', 'active')
     expect(screen.getByTestId('agent-providers-panel')).toBeInTheDocument()
+    expect(screen.getByText('Inline AI panel')).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('tab', { name: 'On-device' }))
+    expect(screen.getByTestId('embedding-model-row')).toBeInTheDocument()
+    expect(screen.queryByTestId('agent-providers-panel')).not.toBeInTheDocument()
 
     await userEvent.click(screen.getByRole('tab', { name: 'Connect' }))
     expect(screen.getByTestId('agent-mcp-panel')).toBeInTheDocument()
@@ -246,28 +271,32 @@ describe('AISettings', () => {
   })
 
   it('handles voice OpenAI key saving, model download, and progress events', async () => {
-    api.settings.getVoiceTranscriptionSettings = vi.fn().mockResolvedValue({ provider: 'openai' })
-    api.settings.getVoiceTranscriptionOpenAIKeyStatus = vi.fn().mockResolvedValue({
+    vi.spyOn(settingsService, 'getVoiceTranscriptionSettings').mockResolvedValue({
+      provider: 'openai',
+      memoNameMode: 'transcript'
+    })
+    vi.spyOn(settingsService, 'getVoiceTranscriptionOpenAIKeyStatus').mockResolvedValue({
       hasApiKey: true
     })
-    api.settings.getVoiceModelStatus = vi
-      .fn()
+    vi.spyOn(settingsService, 'getVoiceModelStatus')
       .mockResolvedValueOnce({
         name: 'Whisper Small',
         downloaded: false,
         loaded: false,
         loading: false,
-        error: null
+        error: null,
+        redownload: false
       })
       .mockResolvedValue({
         name: 'Whisper Small',
         downloaded: true,
         loaded: true,
         loading: false,
-        error: null
+        error: null,
+        redownload: false
       })
 
-    render(<AISettings />)
+    render(<AISettings initialTab="on-device" />)
 
     await waitFor(() =>
       expect(screen.getByPlaceholderText('Replace saved OpenAI key')).toBeInTheDocument()
@@ -275,7 +304,7 @@ describe('AISettings', () => {
 
     await userEvent.type(screen.getByPlaceholderText('Replace saved OpenAI key'), 'sk-test')
     await userEvent.click(screen.getByRole('button', { name: 'Save Key' }))
-    expect(api.settings.setVoiceTranscriptionOpenAIKey).toHaveBeenCalledWith('sk-test')
+    expect(settingsService.setVoiceTranscriptionOpenAIKey).toHaveBeenCalledWith('sk-test')
     expect(toast.success).toHaveBeenCalledWith('OpenAI key saved')
 
     await act(async () => {
@@ -287,34 +316,66 @@ describe('AISettings', () => {
     await act(async () => {
       voiceCallbacks[0]({ phase: 'ready' })
     })
-    await waitFor(() => expect(api.settings.getVoiceModelStatus).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(settingsService.getVoiceModelStatus).toHaveBeenCalledTimes(2))
+  })
+
+  it('shows the re-download notice until the voice model is downloaded', async () => {
+    const notice =
+      'This version uses a new voice engine, so Whisper Small needs to be downloaded again (about 490 MB).'
+    vi.spyOn(settingsService, 'getVoiceModelStatus')
+      .mockResolvedValueOnce({
+        name: 'Whisper Small',
+        downloaded: false,
+        loaded: false,
+        loading: false,
+        error: null,
+        redownload: true
+      })
+      .mockResolvedValue({
+        name: 'Whisper Small',
+        downloaded: true,
+        loaded: false,
+        loading: false,
+        error: null,
+        redownload: false
+      })
+
+    render(<AISettings initialTab="on-device" />)
+    const row = await screen.findByTestId('voice-local-model-row')
+    await waitFor(() => expect(within(row).getByText(notice)).toBeInTheDocument())
+
+    await userEvent.click(within(row).getByRole('button', { name: 'Download Whisper Small' }))
+
+    expect(settingsService.downloadVoiceModel).toHaveBeenCalled()
+    await waitFor(() => expect(within(row).queryByText(notice)).not.toBeInTheDocument())
+    expect(within(row).getByText('Downloaded')).toBeInTheDocument()
   })
 
   it('saves the voice memo naming mode', async () => {
-    api.settings.getVoiceTranscriptionSettings = vi.fn().mockResolvedValue({
+    vi.spyOn(settingsService, 'getVoiceTranscriptionSettings').mockResolvedValue({
       provider: 'local',
       memoNameMode: 'timestamp'
     })
 
-    render(<AISettings />)
+    render(<AISettings initialTab="on-device" />)
 
     await waitFor(() => expect(screen.getByText('Timestamp')).toBeInTheDocument())
 
     await userEvent.click(screen.getAllByRole('combobox')[0])
     await userEvent.click(await screen.findByRole('option', { name: 'Transcript title' }))
 
-    expect(api.settings.setVoiceTranscriptionSettings).toHaveBeenCalledWith({
+    expect(settingsService.setVoiceTranscriptionSettings).toHaveBeenCalledWith({
       memoNameMode: 'transcript'
     })
   })
 
   it('saves the spoken language for voice transcription', async () => {
-    api.settings.getVoiceTranscriptionSettings = vi.fn().mockResolvedValue({
+    vi.spyOn(settingsService, 'getVoiceTranscriptionSettings').mockResolvedValue({
       provider: 'local',
       memoNameMode: 'transcript'
     })
 
-    render(<AISettings />)
+    render(<AISettings initialTab="on-device" />)
 
     const languageSelect = await screen.findByRole('combobox', { name: 'Spoken language' })
     expect(languageSelect).toHaveTextContent('Default')
@@ -322,38 +383,39 @@ describe('AISettings', () => {
     await userEvent.click(languageSelect)
     await userEvent.click(await screen.findByRole('option', { name: 'German' }))
 
-    expect(api.settings.setVoiceTranscriptionSettings).toHaveBeenCalledWith({ language: 'de' })
+    expect(settingsService.setVoiceTranscriptionSettings).toHaveBeenCalledWith({ language: 'de' })
     await waitFor(() => expect(languageSelect).toHaveTextContent('German'))
   })
 
   it('turns voice memo sound search off and on, defaulting to on', async () => {
-    api.settings.getVoiceTranscriptionSettings = vi.fn().mockResolvedValue({
+    vi.spyOn(settingsService, 'getVoiceTranscriptionSettings').mockResolvedValue({
       provider: 'local',
       memoNameMode: 'transcript'
     })
 
-    render(<AISettings />)
+    render(<AISettings initialTab="on-device" />)
 
     const toggle = await screen.findByRole('switch', { name: 'Search voice memos by sound' })
     expect(toggle).toBeChecked()
 
     await userEvent.click(toggle)
-    expect(api.settings.setVoiceTranscriptionSettings).toHaveBeenCalledWith({ audioSearch: false })
+    expect(settingsService.setVoiceTranscriptionSettings).toHaveBeenCalledWith({
+      audioSearch: false
+    })
     await waitFor(() => expect(toggle).not.toBeChecked())
 
     await userEvent.click(toggle)
-    expect(api.settings.setVoiceTranscriptionSettings).toHaveBeenLastCalledWith({
+    expect(settingsService.setVoiceTranscriptionSettings).toHaveBeenLastCalledWith({
       audioSearch: true
     })
   })
 
   it('keeps the spoken language and shows an error when saving fails', async () => {
-    api.settings.setVoiceTranscriptionSettings = vi
-      .fn()
+    vi.spyOn(settingsService, 'setVoiceTranscriptionSettings')
       .mockResolvedValueOnce({ success: false, error: 'language rejected' })
       .mockRejectedValueOnce(new Error('language exploded'))
 
-    render(<AISettings />)
+    render(<AISettings initialTab="on-device" />)
 
     const languageSelect = await screen.findByRole('combobox', { name: 'Spoken language' })
     await userEvent.click(languageSelect)
@@ -367,16 +429,18 @@ describe('AISettings', () => {
   })
 
   it('switches the voice provider with the segmented control', async () => {
-    render(<AISettings />)
+    render(<AISettings initialTab="on-device" />)
 
     const localSegment = await screen.findByRole('button', { pressed: true })
     const openaiSegment = screen.getByRole('button', { pressed: false })
 
     await userEvent.click(localSegment)
-    expect(api.settings.setVoiceTranscriptionSettings).not.toHaveBeenCalled()
+    expect(settingsService.setVoiceTranscriptionSettings).not.toHaveBeenCalled()
 
     await userEvent.click(openaiSegment)
-    expect(api.settings.setVoiceTranscriptionSettings).toHaveBeenCalledWith({ provider: 'openai' })
+    expect(settingsService.setVoiceTranscriptionSettings).toHaveBeenCalledWith({
+      provider: 'openai'
+    })
     await waitFor(() =>
       expect(screen.getByPlaceholderText('Enter OpenAI API key')).toBeInTheDocument()
     )
@@ -384,7 +448,7 @@ describe('AISettings', () => {
   })
 
   it('surfaces progress and errors from embedding callbacks', async () => {
-    render(<AISettings />)
+    render(<AISettings initialTab="on-device" />)
 
     await waitFor(() => expect(screen.getByTestId('embedding-model-row')).toBeInTheDocument())
 
@@ -407,8 +471,7 @@ describe('AISettings', () => {
   })
 
   it('shows a downloaded but unloaded embedding model as Downloaded with a Load action (#3437)', async () => {
-    api.settings.getAISettings = vi.fn().mockResolvedValue({ enabled: true })
-    api.settings.getAIModelStatus = vi.fn().mockResolvedValue({
+    bindings.aiGetModelStatus = vi.fn().mockResolvedValue({
       name: 'EmbeddingGemma 2',
       dimension: 256,
       loaded: false,
@@ -418,19 +481,18 @@ describe('AISettings', () => {
       embeddingCount: 204
     })
 
-    render(<AISettings />)
+    render(<AISettings initialTab="on-device" />)
 
     const row = await screen.findByTestId('embedding-model-row')
-    expect(within(row).getByText('Downloaded')).toBeInTheDocument()
+    expect(await within(row).findByText('Downloaded')).toBeInTheDocument()
     expect(within(row).queryByText('Not downloaded')).not.toBeInTheDocument()
     expect(within(row).queryByRole('button', { name: 'Download & Load Model' })).toBeNull()
     await userEvent.click(within(row).getByRole('button', { name: 'Load Model' }))
-    expect(api.settings.loadAIModel).toHaveBeenCalled()
+    expect(bindings.aiLoadModel).toHaveBeenCalled()
   })
 
   it('surfaces failed setting, model, voice, key, and reindex mutations', async () => {
-    api.settings.getAISettings = vi.fn().mockResolvedValue({ enabled: true })
-    api.settings.getAIModelStatus = vi.fn().mockResolvedValue({
+    bindings.aiGetModelStatus = vi.fn().mockResolvedValue({
       name: 'MiniLM',
       dimension: 384,
       loaded: false,
@@ -438,28 +500,31 @@ describe('AISettings', () => {
       error: 'previous embedding error',
       embeddingCount: 0
     })
-    api.settings.setAISettings = vi
-      .fn()
-      .mockResolvedValue({ success: false, error: 'toggle failed' })
-    api.settings.loadAIModel = vi.fn().mockResolvedValue({ success: false, error: 'load failed' })
-    api.settings.reindexEmbeddings = vi
+    vi.spyOn(settingsService, 'setAISettings').mockResolvedValue({
+      success: false,
+      error: 'toggle failed'
+    })
+    bindings.aiLoadModel = vi.fn().mockResolvedValue({ success: false, error: 'load failed' })
+    bindings.aiReindexEmbeddings = vi
       .fn()
       .mockResolvedValueOnce({ success: false, error: 'reindex failed' })
       .mockRejectedValueOnce(new Error('reindex exploded'))
-    api.settings.downloadVoiceModel = vi.fn().mockResolvedValue({
+    vi.spyOn(settingsService, 'downloadVoiceModel').mockResolvedValue({
       success: false,
       error: 'voice download failed'
     })
-    api.settings.getVoiceTranscriptionSettings = vi.fn().mockResolvedValue({ provider: 'openai' })
-    api.settings.getVoiceTranscriptionOpenAIKeyStatus = vi
-      .fn()
-      .mockResolvedValue({ hasApiKey: true })
-    api.settings.setVoiceTranscriptionOpenAIKey = vi
-      .fn()
+    vi.spyOn(settingsService, 'getVoiceTranscriptionSettings').mockResolvedValue({
+      provider: 'openai',
+      memoNameMode: 'transcript'
+    })
+    vi.spyOn(settingsService, 'getVoiceTranscriptionOpenAIKeyStatus').mockResolvedValue({
+      hasApiKey: true
+    })
+    vi.spyOn(settingsService, 'setVoiceTranscriptionOpenAIKey')
       .mockResolvedValueOnce({ success: false, error: 'key failed' })
       .mockRejectedValueOnce(new Error('key exploded'))
 
-    render(<AISettings />)
+    render(<AISettings initialTab="on-device" />)
     await waitFor(() => expect(screen.getByText('previous embedding error')).toBeInTheDocument())
 
     await userEvent.click(screen.getAllByRole('switch')[0])
@@ -487,8 +552,7 @@ describe('AISettings', () => {
   })
 
   it('handles reindex progress completion and voice/embedding progress error fallbacks', async () => {
-    api.settings.getAISettings = vi.fn().mockResolvedValue({ enabled: true })
-    api.settings.getAIModelStatus = vi.fn().mockResolvedValue({
+    bindings.aiGetModelStatus = vi.fn().mockResolvedValue({
       name: 'MiniLM',
       dimension: 384,
       loaded: true,
@@ -496,22 +560,23 @@ describe('AISettings', () => {
       error: null,
       embeddingCount: 1
     })
-    api.settings.getVoiceModelStatus = vi.fn().mockResolvedValue({
+    vi.spyOn(settingsService, 'getVoiceModelStatus').mockResolvedValue({
       name: 'Whisper Small',
       downloaded: true,
       loaded: false,
       loading: false,
-      error: null
+      error: null,
+      redownload: false
     })
     let resolveReindex!: (value: { success: boolean; computed: number; skipped: number }) => void
-    api.settings.reindexEmbeddings = vi.fn(
+    bindings.aiReindexEmbeddings = vi.fn(
       () =>
         new Promise((resolve) => {
           resolveReindex = resolve
         })
     )
 
-    render(<AISettings />)
+    render(<AISettings initialTab="on-device" />)
     await waitFor(() => expect(screen.getByRole('button', { name: 'Rebuild Index' })).toBeEnabled())
 
     await userEvent.click(screen.getByRole('button', { name: 'Rebuild Index' }))
@@ -525,12 +590,12 @@ describe('AISettings', () => {
       embeddingCallbacks[0]({ phase: 'complete', current: 5, total: 5 })
       vi.advanceTimersByTime(1000)
     })
-    await waitFor(() => expect(api.settings.getAIModelStatus).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(bindings.aiGetModelStatus).toHaveBeenCalledTimes(2))
 
     await act(async () => {
       embeddingCallbacks[0]({ phase: 'ready' })
     })
-    await waitFor(() => expect(api.settings.getAIModelStatus).toHaveBeenCalledTimes(3))
+    await waitFor(() => expect(bindings.aiGetModelStatus).toHaveBeenCalledTimes(3))
 
     await act(async () => {
       voiceCallbacks[0]({ phase: 'error' })

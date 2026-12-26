@@ -102,8 +102,8 @@ export const SortableSubtaskList = ({
     : null
 
   /**
-   * A drop a step to the right nests the row under the one that ends up above
-   * it; a step to the left moves it out next to its parent.
+   * A drop a step toward the end (the indent side) nests the row under the one
+   * that ends up above it; a step toward the start moves it out next to its parent.
    */
   const project = (
     activeId: string,
@@ -111,10 +111,12 @@ export const SortableSubtaskList = ({
     deltaX: number
   ): SubtaskDropProjection => {
     if (!tree) return null
-    if (deltaX <= -INDENT_PX) {
+    // `ms-*` indents resolve against the document's dir, so in RTL the end is leftward.
+    const towardEnd = document.documentElement.dir === 'rtl' ? -deltaX : deltaX
+    if (towardEnd <= -INDENT_PX) {
       return tree.canMoveUnder(activeId, parent.parentId) ? { kind: 'out' } : null
     }
-    if (deltaX < INDENT_PX) return null
+    if (towardEnd < INDENT_PX) return null
     const order = subtasks.map((s) => s.id)
     const from = order.indexOf(activeId)
     const to = overId ? order.indexOf(overId) : from

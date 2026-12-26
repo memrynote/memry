@@ -92,7 +92,14 @@
     },
     "groups": {
       "vaultRoot": "جذر الخزنة",
-      "noNote": "بلا ملاحظة"
+      "noNote": "بلا ملاحظة",
+      "thisWeek": "هذا الأسبوع",
+      "later": "لاحقًا",
+      "noDueDate": "بلا تاريخ استحقاق",
+      "noProject": "بلا مشروع",
+      "yesterday": "أمس",
+      "earlier": "أقدم",
+      "uncategorized": "غير مصنفة"
     },
     "dueDate": {
       "any": "أي تاريخ استحقاق",
@@ -291,7 +298,8 @@
         "title": "لا شيء مجدول",
         "subtitle": "اسحب المهام إلى هنا لإعادة جدولتها"
       }
-    }
+    },
+    "columnRegion": "عمود {title}، {count, plural, zero {لا توجد مهام} one {مهمة واحدة} two {مهمتان} few {# مهام} many {# مهمة} other {# مهمة}}"
   },
   "toasts": {
     "projectUpdated": "تم تحديث المشروع",
@@ -452,7 +460,10 @@
       "removeDate": "إزالة التاريخ",
       "clearTime": "مسح الوقت",
       "addTime": "إضافة وقت",
-      "time": "الوقت"
+      "time": "الوقت",
+      "today": "اليوم",
+      "tomorrow": "غدًا",
+      "nextWeek": "الأسبوع القادم"
     },
     "componentsTasksDeleteProjectDialog": {
       "delete": "حذف \"",
@@ -540,9 +551,6 @@
     "componentsTasksDragDropMultiDragOverlay": {
       "moreTask": "أخرى",
       "task": "مهمة"
-    },
-    "componentsTasksDragDropSidebarDropZones": {
-      "dropHere": "أفلِت هنا"
     },
     "componentsTasksDragDropTaskRow": {
       "priority": "الأولوية: "
@@ -638,10 +646,6 @@
       "search": "البحث…",
       "selected": "محددة"
     },
-    "componentsTasksFiltersPriorityFilter": {
-      "filterByPriority": "التصفية حسب الأولوية",
-      "priority": "الأولوية"
-    },
     "componentsTasksFiltersQuickFilters": {
       "quickFilters": "عوامل تصفية سريعة:"
     },
@@ -729,11 +733,18 @@
       "exampleBuyMilkTomorrowHighPersonal": "مثال: «شراء حليب !tomorrow !!high #personal»"
     },
     "componentsTasksQuickAddQuickOptionsBar": {
-      "quickOptions": "خيارات سريعة:"
+      "quickOptions": "خيارات سريعة:",
+      "insertOption": "إدراج {option}: {description}",
+      "dueToday": "مستحقة اليوم",
+      "dueTomorrow": "مستحقة غدًا",
+      "highPriority": "أولوية عالية",
+      "lowPriority": "أولوية منخفضة",
+      "setProject": "تعيين المشروع"
     },
     "componentsTasksRepeatIndicator": {
       "of": "من ",
-      "completed": "مكتملة"
+      "completed": "مكتملة",
+      "ariaLabel": "متكررة: {rule}"
     },
     "componentsTasksRepeatPicker": {
       "selectRepeatFrequency": "اختيار معدل التكرار",
@@ -824,6 +835,14 @@
       "noUpcomingTasks": "لا توجد مهام قادمة",
       "tasksDueInTheNext7DaysWillAppearHerePlanYourWeekByAdding": "ستظهر هنا المهام المستحقة خلال الأيام الـ7 القادمة. خطط لأسبوعك بإضافة بعض المهام.",
       "addTask2": "إضافة مهمة"
+    },
+    "componentsTasksTaskRow": {
+      "ariaLabel": "مهمة: {title}",
+      "ariaLabelCompleted": "مهمة: {title}، مكتملة",
+      "selectTask": "تحديد {title}"
+    },
+    "componentsTasksSectionDivider": {
+      "addTaskTo": "إضافة مهمة إلى {section}"
     }
   },
   "phaseI": {
@@ -879,8 +898,7 @@
       "placeholder": "اكتب نظرة عامة عن هذا المشروع…",
       "createError": "تعذّر إنشاء ملاحظة النظرة العامة",
       "clearError": "تعذّر مسح ملاحظة النظرة العامة",
-      "loadError": "تعذّر تحميل ملاحظة النظرة العامة",
-      "saveError": "تعذّر حفظ ملاحظة النظرة العامة"
+      "loadError": "تعذّر تحميل ملاحظة النظرة العامة"
     }
   },
   "itemProjects": {

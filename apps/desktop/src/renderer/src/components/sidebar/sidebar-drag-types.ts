@@ -1,3 +1,11 @@
+import { arrayMove } from '@dnd-kit/sortable'
+import { getI18n } from 'react-i18next'
+import { toast } from 'sonner'
+import { extractErrorMessage } from '@/lib/ipc-error'
+import { createLogger } from '@/lib/logger'
+
+const log = createLogger('SidebarProjectReorder')
+
 /**
  * Drag payload types for the sidebar's dnd-kit sortables.
  *
@@ -44,4 +52,46 @@ export function resolveProjectReorderTarget(input: {
   if (from === -1 || to === -1 || from === to) return null
 
   return { from, to }
+}
+
+/**
+ * Shows a finished project reorder and persists it. A refused or failed write
+ * puts the previous order back and says so: the sidebar must not show an order
+ * the database does not hold, which then snapped back on the next reload.
+ */
+export async function commitProjectReorder<P extends { id: string }>(input: {
+  projects: readonly P[]
+  target: ProjectReorderTarget
+  setProjects: (updater: P[] | ((current: P[]) => P[])) => void
+  persist: (
+    projectIds: string[],
+    positions: number[]
+  ) => Promise<{ success: boolean; error?: string }>
+}): Promise<void> {
+  const previousIds = input.projects.map((project) => project.id)
+  const reordered = arrayMove([...input.projects], input.target.from, input.target.to)
+  const reorderedIds = reordered.map((project) => project.id)
+  input.setProjects(reordered)
+
+  let failure: unknown
+  try {
+    const result = await input.persist(
+      reorderedIds,
+      reorderedIds.map((_, index) => index)
+    )
+    if (result.success) return
+    failure = result.error
+  } catch (error) {
+    failure = error
+  }
+
+  log.warn('Project reorder was not saved; restoring the previous order', {
+    projectIds: reorderedIds,
+    error: failure
+  })
+  // Re-rank whatever the list holds now, so a project created meanwhile stays.
+  const rank = new Map(previousIds.map((id, index) => [id, index]))
+  const rankOf = (project: P): number => rank.get(project.id) ?? previousIds.length
+  input.setProjects((current) => current.toSorted((a, b) => rankOf(a) - rankOf(b)))
+  toast.error(extractErrorMessage(failure, getI18n().t('errors:project.reorderFailed')))
 }

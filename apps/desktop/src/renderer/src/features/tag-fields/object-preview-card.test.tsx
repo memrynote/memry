@@ -1,7 +1,8 @@
+import { commands, events, type Value } from '../../../../generated/bindings'
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { ResolvedField, ResolvedTag } from '@memry/contracts/tag-schema'
 import type { LinkedHereGroup } from '@memry/contracts/tag-objects-api'
 import type { TagSchemaSnapshot } from '@memry/contracts/tag-schema-api'
@@ -9,12 +10,6 @@ import { ObjectPreviewBody } from './object-preview-card'
 import type { ObjectLook } from './object-avatar'
 
 type Fn = ReturnType<typeof vi.fn>
-const api = window.api as unknown as {
-  tags: Record<string, Fn>
-  properties: Record<string, Fn>
-  onNoteUpdated: Fn
-  onPropertyDefinitionChanged: Fn
-}
 
 const field = (name: string, type: ResolvedField['type'], target?: string): ResolvedField => ({
   name,
@@ -78,15 +73,13 @@ function renderPreview(onOpen = vi.fn()): { onOpen: Fn } {
   return { onOpen }
 }
 
-function mockObject(values: Record<string, unknown>, linked: LinkedHereGroup[] = []): void {
-  api.tags.getSchemaSnapshot = vi.fn().mockResolvedValue(snapshot())
-  api.tags.getLinkedHere = vi.fn().mockResolvedValue({ groups: linked })
-  api.properties.get = vi
-    .fn()
-    .mockResolvedValue(
-      Object.entries(values).map(([name, value]) => ({ name, value, type: 'text' }))
-    )
-  api.properties.resolveRefs = vi.fn().mockResolvedValue([
+function mockObject(values: Record<string, Value>, linked: LinkedHereGroup[] = []): void {
+  vi.mocked(commands.tagsGetSchemaSnapshot).mockResolvedValue(snapshot())
+  vi.mocked(commands.tagsGetLinkedHere).mockResolvedValue({ groups: linked })
+  vi.mocked(commands.propertiesGet).mockResolvedValue(
+    Object.entries(values).map(([name, value]) => ({ name, value, type: 'text' }))
+  )
+  vi.mocked(commands.propertiesResolveRefs).mockResolvedValue([
     {
       uri: 'memry://note/company-1',
       targetType: 'note',
@@ -96,11 +89,6 @@ function mockObject(values: Record<string, unknown>, linked: LinkedHereGroup[] =
     }
   ])
 }
-
-beforeEach(() => {
-  api.onNoteUpdated = vi.fn().mockReturnValue(() => {})
-  api.onPropertyDefinitionChanged = vi.fn().mockReturnValue(() => {})
-})
 
 describe('ObjectPreviewBody', () => {
   it('summarises the object: first text field at its first relation, then the next two filled fields', async () => {
@@ -120,11 +108,11 @@ describe('ObjectPreviewBody', () => {
     expect(await within(preview).findByText('Acme Corp')).toBeInTheDocument()
     expect(within(preview).getByText('ada@example.com')).toBeInTheDocument()
     expect(within(preview).getByText('+44 20 7946 0000')).toBeInTheDocument()
-    expect(api.properties.resolveRefs).toHaveBeenCalledWith(['memry://note/company-1'])
+    expect(commands.propertiesResolveRefs).toHaveBeenCalledWith(['memry://note/company-1'])
   })
 
   it('lists a second relation as a chip line when the first text and relation are taken', async () => {
-    api.tags.getSchemaSnapshot = vi.fn().mockResolvedValue({
+    vi.mocked(commands.tagsGetSchemaSnapshot).mockResolvedValue({
       ...snapshot(),
       tags: {
         ...snapshot().tags,
@@ -139,14 +127,14 @@ describe('ObjectPreviewBody', () => {
         })
       }
     })
-    api.tags.getLinkedHere = vi.fn().mockResolvedValue({ groups: [] })
-    api.properties.get = vi.fn().mockResolvedValue([
+    vi.mocked(commands.tagsGetLinkedHere).mockResolvedValue({ groups: [] })
+    vi.mocked(commands.propertiesGet).mockResolvedValue([
       { name: 'Role', value: 'Analyst', type: 'text' },
       { name: 'Company', value: ['memry://note/company-1'], type: 'relation' },
       { name: 'Tags', value: ['math', 'engines'], type: 'multiselect' },
       { name: 'Partner', value: ['memry://note/company-1'], type: 'relation' }
     ])
-    api.properties.resolveRefs = vi.fn().mockResolvedValue([
+    vi.mocked(commands.propertiesResolveRefs).mockResolvedValue([
       {
         uri: 'memry://note/company-1',
         targetType: 'note',
@@ -232,13 +220,22 @@ describe('ObjectPreviewBody', () => {
     mockObject({ 'Job title': 'Mathematician' })
     renderPreview()
     expect(await screen.findByText('Mathematician')).toBeInTheDocument()
-    const emit = api.onNoteUpdated.mock.calls[0][0] as (event: { id: string }) => void
+    const emit = (id: string) =>
+      vi.mocked(events.noteUpdatedEvent.listen).mock.calls[0][0]({
+        event: 'note-updated-event',
+        id: 1,
+        payload: { id, changes: {}, source: 'external' }
+      })
 
-    api.properties.get.mockResolvedValue([{ name: 'Job title', value: 'Engineer', type: 'text' }])
-    act(() => emit({ id: 'someone-else' }))
-    expect(api.properties.get).toHaveBeenCalledTimes(1)
+    // The card also reads once more when its listener goes live (#4270).
+    await waitFor(() => expect(commands.propertiesGet).toHaveBeenCalledTimes(2))
+    vi.mocked(commands.propertiesGet).mockResolvedValue([
+      { name: 'Job title', value: 'Engineer', type: 'text' }
+    ])
+    act(() => emit('someone-else'))
+    expect(commands.propertiesGet).toHaveBeenCalledTimes(2)
 
-    act(() => emit({ id: 'person-1' }))
+    act(() => emit('person-1'))
     expect(await screen.findByText('Engineer')).toBeInTheDocument()
     expect(screen.queryByText('Mathematician')).not.toBeInTheDocument()
   })

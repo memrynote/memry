@@ -189,7 +189,10 @@ vi.mock('@/components/ui/picker', () => ({
 // TasksProvider context used elsewhere (@/contexts/tasks), via the nullable
 // accessor so the sidebar still renders when no TasksProvider is mounted.
 vi.mock('@/contexts/tasks', () => ({
-  useTasksOptional: () => ({ projects: mocks.projects, updateProject: mocks.updateProject })
+  useTasksOptional: () => ({
+    projects: mocks.projects,
+    updateProject: mocks.updateProject
+  })
 }))
 
 // Heavy child (drag-and-drop, edit/archive/delete affordances) — this test only
@@ -214,7 +217,7 @@ vi.mock('@/components/sidebar/sortable-project-list', () => ({
           {onProjectRename && (
             <button
               type="button"
-              onClick={() => void onProjectRename(project.id, `${project.name} Renamed`)}
+              onClick={() => void onProjectRename(project.id, `${project.name} v2`)}
             >
               {`rename:${project.id}`}
             </button>
@@ -237,8 +240,7 @@ describe('AppSidebar projects section', () => {
   beforeEach(() => {
     mocks.projects = DEFAULT_PROJECTS.map((project) => ({ ...project }))
     mocks.openSidebarItem.mockClear()
-    mocks.updateProject.mockReset()
-    mocks.updateProject.mockResolvedValue(undefined)
+    mocks.updateProject.mockReset().mockResolvedValue(undefined)
     mocks.updateTabTitleByEntityId.mockClear()
     vi.mocked(toast.error).mockClear()
   })
@@ -290,18 +292,18 @@ describe('AppSidebar projects section', () => {
     )
   })
 
-  it('wires inline project rename to TasksProvider and updates open project tab titles', async () => {
+  it('wires inline project rename to updateProject and updates open tab title', async () => {
     render(<AppSidebar currentPage="inbox" viewCounts={{}} />, { wrapper: DndWrapper })
 
     fireEvent.click(screen.getByRole('button', { name: 'rename:p1' }))
 
-    await waitFor(() => {
-      expect(mocks.updateProject).toHaveBeenCalledWith('p1', { name: 'Launch Renamed' })
-      expect(mocks.updateTabTitleByEntityId).toHaveBeenCalledWith('p1', 'Launch Renamed')
-    })
+    await waitFor(() =>
+      expect(mocks.updateProject).toHaveBeenCalledWith('p1', { name: 'Launch v2' })
+    )
+    expect(mocks.updateTabTitleByEntityId).toHaveBeenCalledWith('p1', 'Launch v2')
   })
 
-  it('reports an error toast if inline project rename fails', async () => {
+  it('toasts when project rename fails', async () => {
     mocks.updateProject.mockRejectedValueOnce(new Error('disk full'))
     render(<AppSidebar currentPage="inbox" viewCounts={{}} />, { wrapper: DndWrapper })
 

@@ -77,7 +77,12 @@
       "openExternalFailed": "Kunne ikke åpne notatet",
       "moved": "Notatet er flyttet",
       "moveFailed": "Kunne ikke flytte notatet",
-      "deleteFailed": "Kunne ikke slette notatet"
+      "deleteFailed": "Kunne ikke slette notatet",
+      "outsideEditReplaced": "Skrivingen din erstattet en endring utenfra. Den er lagret i versjonsloggen.",
+      "showVersions": "Vis versjoner",
+      "notSaved": "Endringene dine i dette notatet ble ikke lagret. De blir værende i redigeringsprogrammet, og neste endring prøver igjen.",
+      "notSavedClosed": "De siste endringene dine i dette notatet kunne ikke lagres etter at redigeringsprogrammet ble lukket.",
+      "readOnlyUnsaved": "Dette notatet ble skrivebeskyttet før de siste endringene dine ble lagret. De blir værende i redigeringsprogrammet, ulagret."
     },
     "deleteDialogTitle": "{count, plural, one {Slett notat} other {Slett # notater}}",
     "itemsCount": "{count, plural, one {# element} other {# elementer}}",
@@ -196,10 +201,9 @@
   },
   "editor": {
     "bodySyncPending": "Synkroniserer – innholdet i dette notatet kan fortsatt være på vei",
+    "databaseReadOnly": "Skrivebeskyttet. Denne enheten kan ikke lagre endringer.",
     "remoteBodyStuck": "Venter på synkronisering — skrivebeskyttet til notatets synkroniserte innhold kommer",
-    "remoteBodyOffline": "Frakoblet — skrivebeskyttet til notatet er synkronisert",
     "remoteBodySignedOut": "Logget ut — skrivebeskyttet til du logger inn og notatet er synkronisert",
-    "remoteBodyVaultLocked": "Kan ikke lese hvelvets krypteringsnøkkel — skrivebeskyttet til notatet er synkronisert",
     "taskRemoval": {
       "title": "{count, plural, one {Oppgave fjernet fra dette notatet} other {# oppgaver fjernet fra dette notatet}}",
       "description": "{count, plural, one {Vil du beholde den i Oppgaver eller slette den overalt?} other {Vil du beholde dem i Oppgaver eller slette dem overalt?}}",
@@ -234,6 +238,12 @@
       "sizePicker": {
         "aria": "Tabellstørrelse. Bruk piltastene for å velge rader og kolonner, og trykk deretter Enter.",
         "size": "{rows, plural, one {# rad} other {# rader}} × {columns, plural, one {# kolonne} other {# kolonner}}"
+      },
+      "reorder": {
+        "rowUp": "Flytt raden opp",
+        "rowDown": "Flytt raden ned",
+        "columnLeft": "Flytt kolonnen til venstre",
+        "columnRight": "Flytt kolonnen til høyre"
       },
       "lines": {
         "deleteRows": "{count, plural, one {Slett rad} other {Slett # rader}}",
@@ -570,7 +580,8 @@
     },
     "paste": {
       "attachmentMissing": "Et innlimt vedlegg finnes ikke lenger i hvelvet det ble kopiert fra, så blokken ble utelatt",
-      "attachmentFailed": "Et innlimt vedlegg kunne ikke hentes inn i dette notatet, så blokken ble utelatt"
+      "attachmentFailed": "Et innlimt vedlegg kunne ikke hentes inn i dette notatet, så blokken ble utelatt",
+      "filesUnreadable": "De kopierte filene kunne ikke leses. Kopier dem på nytt i filbehandleren."
     },
     "checkboxTask": {
       "converted": "Avmerkingsboksen er gjort om til en oppgave",
@@ -616,7 +627,8 @@
         "title": "Flytt blokken til et notat",
         "searchPlaceholder": "Søk i notater …",
         "noResults": "Ingen samsvarende notater",
-        "failed": "Kunne ikke flytte blokken"
+        "failed": "Kunne ikke flytte blokken",
+        "targetNotTaken": "Dette notatet er for stort eller har tekst appen ikke kan ta imot, så blokkene ble værende der de var."
       },
       "moveToJournal": {
         "title": "Flytt til journaldag",
@@ -834,6 +846,7 @@
     "expandSection": "Utvid delen med tilbakelenker",
     "showMore": "Vis {count} flere tilbakelenker",
     "more": "{count} til",
+    "moreInNote": "{count, plural, one {# lenke til i dette notatet} other {# lenker til i dette notatet}}",
     "viaProperty": "{property} → {title}",
     "viaPortal": "Vist i en portal"
   },
@@ -1104,6 +1117,8 @@
     "selectPageSize": "Velg sidestørrelse",
     "options": "Alternativer",
     "includeMetadata": "Inkluder metadata (tagger, datoer)",
+    "includeProperties": "Inkluder egenskaper",
+    "includeComments": "Inkluder kommentarer",
     "exporting": "Eksporterer …",
     "exported": "Eksportert!",
     "export": "Eksporter",
@@ -1157,7 +1172,9 @@
     },
     "toast": {
       "createFailed": "Kunne ikke opprette mal",
-      "saveFailed": "Kunne ikke lagre malen"
+      "saveFailed": "Kunne ikke lagre malen",
+      "duplicateFailed": "Kunne ikke duplisere malen",
+      "deleteFailed": "Kunne ikke slette malen"
     }
   },
   "reminders": {
@@ -1248,7 +1265,8 @@
       "cancel": "Avbryt",
       "namePlaceholder": "dager_til_forfall",
       "expressionPlaceholder": "dateDiff(due_date, today(), \"days\")",
-      "usingNoteTitle": "Bruker notat: «{title}»"
+      "usingNoteTitle": "Bruker notat: «{title}»",
+      "functionHelp": "Formelfunksjoner"
     },
     "componentsFolderViewGroupBySelector": {
       "clearGrouping": "Fjern gruppering",
@@ -1280,8 +1298,6 @@
       "moveItems": "Flytt {count} elementer"
     },
     "componentsFolderViewRowContextMenu": {
-      "delete": "Slett ",
-      "notes": "Notater",
       "open": "Åpne",
       "openInExternalEditor": "Åpne i eksternt redigeringsprogram",
       "revealInSidebar": "Vis i sidefeltet",
@@ -1320,19 +1336,20 @@
       "resizeHtml": "Endre størrelse på HTML-innebygging",
       "alignLeft": "Venstrejuster",
       "alignCenter": "Midtstill",
-      "alignRight": "Høyrejuster"
+      "alignRight": "Høyrejuster",
+      "hashProgress": "Bekrefter... {percent}%",
+      "encryptProgress": "Krypterer... {percent}%",
+      "uploadProgress": "Laster opp {percent} %",
+      "downloadProgress": "Laster ned {percent} %",
+      "uploadDone": "Lastet opp",
+      "downloadDone": "Lastet ned",
+      "transferFailed": "Mislyktes"
     },
     "componentsNoteContentAreaTaskBlockTaskBlockRenderer": {
       "openInTaskPanel": "Åpne i oppgavepanelet",
       "taskName": "Oppgavenavn …",
       "taskDeleted": "Oppgave slettet",
       "loading": "Laster inn …"
-    },
-    "componentsNoteContentAreaTaskBlockTaskCreationPopover": {
-      "project": "Prosjekt",
-      "priority": "Prioritet",
-      "dueDate": "Forfallsdato",
-      "cancel": "Avbryt"
     },
     "componentsNoteContentAreaYoutubeEmbedBlock": {
       "noVideoUrl": "Ingen video-URL"
@@ -1471,10 +1488,6 @@
       "failedToToggleBookmark": "Kunne ikke legge til eller fjerne bokmerket",
       "failedToRemoveBookmark": "Kunne ikke fjerne bokmerket",
       "failedToReorderBookmarks": "Kunne ikke omorganisere bokmerker",
-      "failedToSave": "Kunne ikke lagre",
-      "failedToRename": "Kunne ikke endre navn",
-      "failedToUpdateEmoji": "Kunne ikke oppdatere emoji",
-      "failedToUpdateTags": "Kunne ikke oppdatere tagger",
       "failedToSnoozeReminder": "Kunne ikke slumre påminnelsen",
       "failedToCreateFolder": "Kunne ikke opprette mappe",
       "failedToLoadProperties": "Kunne ikke laste inn egenskaper",
@@ -1724,8 +1737,11 @@
     "unlockNote": "Lås opp notat",
     "lockFolder": "Lås mappe",
     "unlockFolder": "Lås opp mappe",
+    "lockingFolder": "Låser mappen…",
+    "unlockingFolder": "Låser opp mappen…",
     "toggleFailed": "Kunne ikke endre låsen",
     "readOnlyIndicator": "Låst. Skrivebeskyttet for deg og for agenter.",
+    "excludedIndicator": "Dette notatet ligger i en utelatt mappe.",
     "externalEditRestored": "«{title}» er låst, så redigeringen utenfra ble angret",
     "externalEditRestoredHint": "Den redigerte teksten er lagret i notatets versjonslogg."
   },
@@ -1969,7 +1985,8 @@
         "confirm": "Gi nytt navn",
         "taken": "Denne taggen har allerede {name}.",
         "done": "Endret {from} til {to} i {count, plural, one {# element} other {# elementer}}.",
-        "skipped": "Endret {from} til {to} i {count, plural, one {# element} other {# elementer}}. {locked, plural, =0 {} one {# låst notat fullføres når det låses opp.} other {# låste notater fullføres når de låses opp.}} {existing, plural, =0 {} one {# notat hadde allerede {to} og beholder begge.} other {# notater hadde allerede {to} og beholder begge.}}"
+        "skipped": "Endret {from} til {to} i {count, plural, one {# element} other {# elementer}}. {locked, plural, =0 {} one {# låst notat fullføres når det låses opp.} other {# låste notater fullføres når de låses opp.}} {existing, plural, =0 {} one {# notat hadde allerede {to} og beholder begge.} other {# notater hadde allerede {to} og beholder begge.}}",
+        "kept": "Endret {from} til {to} i {count, plural, one {# element} other {# elementer}}. {kept, plural, =0 {} one {# notat ble endret under omdøpingen og beholder {from} til hvelvet åpnes igjen.} other {# notater ble endret under omdøpingen og beholder {from} til hvelvet åpnes igjen.}} {existing, plural, =0 {} one {# notat hadde allerede {to} og beholder begge.} other {# notater hadde allerede {to} og beholder begge.}}"
       },
       "delete": {
         "button": "Slett tagg",
@@ -1979,7 +1996,8 @@
         "bodyPlain": "#{tag} fjernes fra hvert notat som har den i taggene sine.",
         "statNotes": "notater beholder teksten sin",
         "statValues": "verdier blir værende som egenskaper",
-        "plainText": "Notater som nevner #{tag} i teksten, beholder den som ren tekst.",
+        "alsoTasks": "{tasks, plural, one {# oppgave mister} other {# oppgaver mister}} også #{tag}.",
+        "bodyTagsStay": "#{tag} skrevet i notatteksten blir stående, så de notatene vises fortsatt under taggen.",
         "confirm": "Slett tagg",
         "done": "Slettet #{tag}."
       },
@@ -2273,5 +2291,29 @@
         "other": "… {count, plural, one {# blokk til} other {# blokker til}}"
       }
     }
+  },
+  "trashUnavailable": {
+    "title": "Kan ikke flyttes til papirkurven",
+    "description": "“{title}” kan ikke flyttes til papirkurven. Vil du slette den permanent? Dette kan ikke angres.",
+    "keep": "Behold notat",
+    "deletePermanently": "Slett permanent",
+    "kept": "Notatet ble beholdt. Det kunne ikke flyttes til papirkurven."
+  },
+  "movedRefsKept": {
+    "changing": "“{title}” ble flyttet, men den endret seg i det øyeblikket, så lenkene til bilder og filer peker fortsatt til den gamle mappen. Sjekk dem i notatet.",
+    "unreadable": "“{title}” ble flyttet, men Memry kan ikke redigere filen, så lenkene til bilder og filer peker fortsatt til den gamle mappen. Oppdater dem manuelt.",
+    "several": "{count, plural, one {# notat ble flyttet, men lenkene til bilder og filer peker fortsatt til den gamle mappen. Sjekk dem i notatet.} other {# notater ble flyttet, men lenkene deres til bilder og filer peker fortsatt til de gamle mappene. Sjekk dem i hvert notat.}}",
+    "severalUnreadable": "{count, plural, one {# notat ble flyttet, men lenkene til bilder og filer peker fortsatt til den gamle mappen. Memry kan ikke redigere noen av filene. Oppdater dem manuelt.} other {# notater ble flyttet, men lenkene deres til bilder og filer peker fortsatt til de gamle mappene. Memry kan ikke redigere noen av filene. Oppdater dem manuelt.}}"
+  },
+  "folderRecovery": {
+    "title": "Kan ikke flytte mappen til papirkurven",
+    "description": "«{folder}» kan ikke flyttes til papirkurven. Vil du flytte hele mappen til {recoveryRoot} i stedet? Memry sletter aldri gjenopprettingsmapper automatisk.",
+    "keep": "Behold mappe",
+    "confirm": "Flytt til gjenopprettingsmappe",
+    "kept": "Mappen ble beholdt. Den kunne ikke flyttes til papirkurven.",
+    "moved": "Flyttet «{folder}» til {path}",
+    "retained": "«{folder}» ble beholdt på {path}, men slettingen ble ikke fullført.",
+    "displaced": "Det ble funnet uventede filer på {path}. Ingenting ble slettet.",
+    "reveal": "Vis plassering"
   }
 }

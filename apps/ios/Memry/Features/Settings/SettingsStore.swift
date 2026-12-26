@@ -39,6 +39,7 @@ enum FontChoice: String, CaseIterable, Identifiable, Sendable {
 @MainActor
 @Observable
 final class SettingsStore {
+    let vaultId: String?
     private let core: any SettingsProtocol
     private let executor: CoreExecutor
     /// Asks the vault for a sync pass after a synced write.
@@ -60,7 +61,8 @@ final class SettingsStore {
     private(set) var isLoaded = false
     private var revision: Int64 = -1
 
-    init(core: any SettingsProtocol, executor: CoreExecutor = .shared) {
+    init(core: any SettingsProtocol, executor: CoreExecutor = .shared, vaultId: String? = nil) {
+        self.vaultId = vaultId
         self.core = core
         self.executor = executor
     }

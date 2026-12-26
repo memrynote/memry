@@ -17,7 +17,6 @@ extension WidgetKind {
 /// The Tasks widget's configuration. `list` is a `TaskListSelection` id; an
 /// unset or unknown value is Today (see `QuickActionIntents.swift` for why
 /// parameters are strings). `showCompleted` (#4924) adds the done rows.
-/// `checkboxes` (#4932) makes a row's circle complete or reopen the task.
 struct TasksConfigurationIntent: WidgetConfigurationIntent {
     static let title: LocalizedStringResource = "Tasks"
     static let description = IntentDescription("Choose the list.")
@@ -49,7 +48,6 @@ struct TasksPage: Equatable {
     var scope: TaskListScope?
     /// #4924. The done rows follow the open ones under "Completed".
     var showCompleted = false
-    /// #4932. A row's circle completes or reopens its task.
     var checkboxes = false
 
     /// The header's title: the tab's, or the project's or filter's name.
@@ -94,6 +92,8 @@ struct TaskListScope: Equatable {
     /// The widget keeps its configuration and draws the "no longer
     /// available" state.
     let isGone: Bool
+    /// The capped snapshot has no answer; the stored link still names this list.
+    var isOmitted = false
 
     var title: String {
         if let name { return name }
@@ -139,17 +139,13 @@ enum TasksTimeline {
         now: Date,
         zone: TimeZone = .current
     ) -> Timeline<TasksEntry> {
-        let first = entry(
-            list, showCompleted: showCompleted, checkboxes: checkboxes, file: file, meta: meta, at: now, zone: zone
-        )
+        let first = entry(list, showCompleted: showCompleted, checkboxes: checkboxes, file: file, meta: meta, at: now, zone: zone)
         // Only a list for today rolls over; the other states wait for the app.
         guard first.state.rollsOver, let days = file.value?.days else {
             return Timeline(entries: [first], policy: .never)
         }
         let later = midnights(after: now, days: days, zone: zone).map {
-            entry(
-                list, showCompleted: showCompleted, checkboxes: checkboxes, file: file, meta: meta, at: $0, zone: zone
-            )
+            entry(list, showCompleted: showCompleted, checkboxes: checkboxes, file: file, meta: meta, at: $0, zone: zone)
         }
         return Timeline(entries: [first] + later, policy: .never)
     }
@@ -165,11 +161,14 @@ enum TasksTimeline {
         zone: TimeZone = .current
     ) -> TasksEntry {
         let day = TaskDates.key(date, zone: zone)
+        let completionDay = selection == .tab(.today)
+            ? TaskDates.calendar(in: zone).dateInterval(of: .day, for: date)
+            : nil
         let resolved = WidgetState<TasksSnapshot>.resolve(
             file,
             meta: meta,
             module: .tasks,
-            coversToday: { $0.covers(day) },
+            coversToday: { $0.covers(day, matchingCompletionDay: completionDay) },
             // An empty list is content: it draws the page's empty copy and
             // still links into this vault.
             isEmpty: { _ in false }
@@ -178,6 +177,7 @@ enum TasksTimeline {
         switch resolved {
         case let .content(file):
             let list = file.list(selection, on: day)
+            let showContent = meta.value?.showContent == true
             let stale = TasksEntry(date: date, list: selection, state: .stale)
             var scope: TaskListScope?
             switch selection {
@@ -186,14 +186,18 @@ enum TasksTimeline {
             case let .project(id):
                 // A file from before #4924 lists no project: wait for the app.
                 guard let projects = file.projects else { return stale }
+                let omitted = list == nil && file.mayBeOmitted(selection)
                 let project = projects.first { $0.id == id }
                 scope = TaskListScope(
-                    selection: selection, name: project?.name, color: project?.color, isGone: list == nil
+                    selection: selection, name: showContent ? project?.name : nil,
+                    color: project?.color, isGone: list == nil && !omitted, isOmitted: omitted
                 )
             case let .filter(id):
                 guard let filters = file.filters else { return stale }
+                let omitted = list == nil && file.mayBeOmitted(selection)
                 scope = TaskListScope(
-                    selection: selection, name: filters.first { $0.id == id }?.name, color: nil, isGone: list == nil
+                    selection: selection, name: showContent ? filters.first { $0.id == id }?.name : nil,
+                    color: nil, isGone: list == nil && !omitted, isOmitted: omitted
                 )
             }
             state = .content(TasksPage(
@@ -202,7 +206,7 @@ enum TasksTimeline {
                 list: list ?? .empty,
                 tasks: file.tasks,
                 vaultId: file.vaultId,
-                showContent: meta.value?.showContent ?? false,
+                showContent: showContent,
                 scope: scope,
                 showCompleted: showCompleted,
                 checkboxes: checkboxes
@@ -220,8 +224,7 @@ enum TasksTimeline {
     /// daylight-saving change that skips midnight (the day starts at 01:00)
     /// moves that day's start alone.
     static func midnights(after now: Date, days: [TasksSnapshot.Day], zone: TimeZone) -> [Date] {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = zone
+        let calendar = TaskDates.calendar(in: zone)
         let covered = Set(days.map(\.date))
         let noon = calendar.startOfDay(for: now).addingTimeInterval(12 * 3600)
         var result: [Date] = []

@@ -9,6 +9,7 @@
 //! | [`pull`]          | 05                     | one page: refs, bodies, apply, advance            |
 //! | `feed_restart`    | 05 §5.11, #2382        | when the record feed is read again from the start |
 //! | `pull_report`     | 05 §5.14               | what one pull did, in counts, or failed with      |
+//! | `pull_decode`     | 05 §5.12, §5.14        | one pulled envelope read into a pending item      |
 //! | `changes_page`    | 05 §5.11.2, §5.12      | one changes page read, and its ids left to pull   |
 //! | [`apply`]         | 06 §6.8, 05 §5.12      | the apply step, and the one dispatch on item type |
 //! | [`settings_merge`] | 06 §6.9, 13 §13.7.13  | `settings` inbound: the dotted-path field clocks  |
@@ -29,6 +30,9 @@
 //! | [`diagnostics`]   | #5215                  | a run's request statistics, told to the shell's log |
 //! | [`first_sync`]    | §C.3, FR-028           | refs, then metadata, then bodies for the window   |
 //! | [`first_sync_store`] | §A.2                | that run's two work lists and its two `meta` keys |
+//! | [`driver`]        | #3534                  | the one composition a long-lived shell runs        |
+//! | [`server_vault`]  | 05 §5.2, #3534 K1      | the server's id for this vault, one `meta` key     |
+//! | [`attachments`]   | 14 §14.7, §14.8        | which uploads, drops and releases a change needs   |
 //!
 //! **The core owns no networking.** Every call here goes out through
 //! [`crate::protocol::http`], which goes out through the `Transport` seam
@@ -36,39 +40,48 @@
 //! and a reviewer should treat one appearing as a constitution violation
 //! rather than a convenience.
 
+pub mod account_binding;
+pub mod admission;
 pub mod apply;
+pub mod attachments;
 pub mod body_debt;
 pub mod body_drain;
 pub mod body_heal;
 pub mod body_pull;
 pub mod body_step;
 pub mod bootstrap;
-mod calendar_push;
+pub(crate) mod calendar_push;
 mod changes_page;
 pub mod clock;
 pub mod crdt_wire;
+mod crypto_batch;
 pub(crate) mod day_picture_refs;
 pub mod delete_keep;
 mod delete_wins;
 pub mod diagnostics;
+pub mod driver;
 pub mod engine;
 mod feed_restart;
 pub mod field_merge;
 pub mod first_sync;
 pub mod first_sync_store;
+pub mod hardening;
 pub mod journal_day_merge;
 pub mod journal_merge;
 pub mod note_body_feed;
 pub mod note_refs_heal;
 pub mod outbox;
 pub mod pack_bootstrap;
+pub mod pause;
 pub mod policy;
 pub mod pull;
 mod pull_decode;
 mod pull_report;
 mod purged_markers;
 pub mod push;
+pub mod refused_items;
 pub mod revive_heal;
+pub mod server_vault;
 pub mod settings_merge;
 pub mod socket;
 mod socket_frame;
@@ -78,3 +91,4 @@ pub mod store;
 pub(crate) mod unknown_signer;
 mod unopened;
 pub mod versioned;
+pub(crate) mod versioned_apply;

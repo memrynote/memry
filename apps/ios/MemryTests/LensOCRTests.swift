@@ -193,6 +193,25 @@ struct LensOCRTests {
         #expect(completedCount.withLock { $0 } < pages.count)
     }
 
+    /// #7182: Vision's `perform` blocks its thread until work Vision hands to
+    /// GCD finishes, and that work does not start while every cooperative-pool
+    /// thread is blocked. Run on the pool, more recognitions in flight than it
+    /// has threads never finished, and every other task in the process stopped.
+    @Test(.timeLimit(.minutes(1)))
+    func moreRecognitionsInFlightThanThePoolHasThreadsAllFinish() async throws {
+        let count = ProcessInfo.processInfo.activeProcessorCount + 2
+        let image = Self.solidImage(color: .white, size: CGSize(width: 200, height: 200))
+
+        let finished = try await withThrowingTaskGroup(of: LensOCRPage.self) { group in
+            for _ in 0..<count {
+                group.addTask { try await VisionLensOCR().recognize(image: image) }
+            }
+            return try await group.reduce(0) { total, _ in total + 1 }
+        }
+
+        #expect(finished == count)
+    }
+
     // MARK: - Helpers
 
     private static func renderTextImage(lines: [String], size: CGSize) -> UIImage {

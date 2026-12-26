@@ -8,7 +8,6 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use memry_core::api::errors::{SecureStoreError, StorageError};
@@ -26,7 +25,6 @@ use serde_json::{Value, json};
 use yrs::updates::decoder::Decode as _;
 use yrs::{ReadTxn as _, Transact as _};
 
-static SCRATCH: AtomicU64 = AtomicU64::new(0);
 const TODAY: &str = "2099-06-15";
 
 struct MemoryStore(Mutex<HashMap<String, Vec<u8>>>);
@@ -69,12 +67,11 @@ impl SecureStore for MemoryStore {
 }
 
 fn open(label: &str) -> (PathBuf, Vault, Arc<Journal>) {
-    let unique = SCRATCH.fetch_add(1, Ordering::Relaxed);
-    let dir = std::env::temp_dir().join(format!(
-        "memry-api-journal-{label}-{}-{unique}",
-        std::process::id()
-    ));
-    let _ = std::fs::remove_dir_all(&dir);
+    let dir = tempfile::Builder::new()
+        .prefix(&format!("memry-api-journal-{label}-"))
+        .tempdir()
+        .expect("the scratch directory")
+        .keep();
     std::fs::create_dir_all(&dir).expect("scratch dir");
     let vault = Vault::open("vault-1".to_string(), dir.display().to_string()).expect("open");
     let journal = vault.journal(MemoryStore::registered()).expect("journal");
@@ -420,6 +417,27 @@ fn a_tagged_day_is_listed_for_its_tag_and_a_deleted_one_is_not() {
             .expect("days")
             .is_empty()
     );
+}
+
+/// A pulled day whose payload holds a `date` property (another build's) charts its other values
+/// only: the day's own date is the row's, not a property (D5).
+#[test]
+fn a_days_values_leave_out_a_date_property_a_payload_carries() {
+    let (dir, _vault, journal) = open("day-values-date");
+    inbound(
+        &behind(&dir),
+        "journal",
+        "j2099-06-15",
+        json!({
+            "date": TODAY,
+            "properties": { "date": "2001-01-01", "mood": 3 },
+            "clock": {"desktop": 1}
+        }),
+    );
+    let days = journal.day_values().expect("values");
+    assert_eq!(days.len(), 1);
+    assert_eq!(days[0].date, TODAY);
+    assert_eq!(Value::Object(days[0].values.clone()), json!({ "mood": 3 }));
 }
 
 /// #5351: a day deleted and written again here starts a new body. The server

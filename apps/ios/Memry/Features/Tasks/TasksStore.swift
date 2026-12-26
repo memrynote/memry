@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import MemryCore
 import Observation
@@ -99,9 +100,11 @@ final class TasksStore {
     /// Where the page keeps its view state and manual orders.
     let defaults: UserDefaults
     private let stateKey: String
-    /// The shell's clock and zone, injectable for tests.
+    /// The shell's clock and local time zone.
     var clock: @Sendable () -> Date = { Date() }
-    var zone: @Sendable () -> TimeZone = { .current }
+    var timeZone: @Sendable () -> TimeZone = { .current }
+    @ObservationIgnored private var queriedTimeZone: TimeZone?
+    @ObservationIgnored private var timeZoneChanges: AnyCancellable?
     /// Calendar `weekStartDay`: 0 Sunday, 1 Monday (desktop's default).
     var weekStartsOn: UInt32 = 1
     /// Asks the open vault's widget writer for a write: the Tasks widget
@@ -130,6 +133,9 @@ final class TasksStore {
             restoredState = false
         }
         attachments?.requestSync = { [weak self] in self?.scheduleSync() }
+        timeZoneChanges = NotificationCenter.default.publisher(for: .NSSystemTimeZoneDidChange)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in Task { await self?.refreshTimeZone() } }
     }
 
     // MARK: Reading
@@ -182,8 +188,17 @@ final class TasksStore {
     /// Asks the core for the current tab/scope/filter/sort.
     func query() async throws {
         let core = core
-        let query = TaskListRules.query(state, now: clock(), zone: zone(), weekStartsOn: weekStartsOn)
-        result = try await executor.run { try core.view(query: query) }
+        let zone = timeZone()
+        queriedTimeZone = zone
+        let query = TaskListRules.query(state, now: clock(), zone: zone, weekStartsOn: weekStartsOn)
+        let answer = try await executor.run { try core.view(query: query) }
+        if zone == timeZone() { result = answer }
+    }
+
+    /// Re-query the open list locally; a sync pass need not run or succeed.
+    func refreshTimeZone() async {
+        guard let queriedTimeZone, queriedTimeZone != timeZone() else { return }
+        do { try await query() } catch { report(error) }
     }
 
     /// Changes the page state and re-queries.
@@ -341,12 +356,12 @@ final class TasksStore {
     /// The shell's local wall clock, `YYYY-MM-DDTHH:MM:SS`, as every core
     /// calendar question takes it.
     func localNow() -> String {
-        TaskDates.localInstant(clock(), zone: zone())
+        TaskDates.localInstant(clock(), zone: timeZone())
     }
 
     /// Today's `YYYY-MM-DD` in the user's zone.
     func today() -> String {
-        TaskDates.key(clock(), zone: zone())
+        TaskDates.key(clock(), zone: timeZone())
     }
 
     // MARK: Errors

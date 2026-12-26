@@ -17,6 +17,8 @@
  * BlockNote, outside any provider we control.
  */
 
+import { onAttachmentMaterialized } from '@/services/attachment-events'
+
 let subscribed = false
 const revisions = new Map<string, number>()
 const listeners = new Set<() => void>()
@@ -40,12 +42,10 @@ export function bumpAttachmentRevision(noteId: string): void {
 
 export function subscribeToAttachmentRevisions(listener: () => void): () => void {
   listeners.add(listener)
-  // Bind to main lazily and once: this module is imported by block components,
-  // so binding at import time would attach before the preload API exists on the
-  // surfaces that render an editor during boot.
+  // All blocks in this window share one lazy subscription.
   if (!subscribed) {
     subscribed = true
-    window.api?.onAttachmentMaterialized?.(({ noteId }) => bumpAttachmentRevision(noteId))
+    onAttachmentMaterialized(({ noteId }) => bumpAttachmentRevision(noteId))
   }
   return () => {
     listeners.delete(listener)

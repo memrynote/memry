@@ -21,14 +21,15 @@
 //! | two passes serialised               | §C.3, "two concurrent passes race the cursor" |
 //! | the push payload rebuilt at send    | chapter 06 §6.5.2 P2 and P3                 |
 
-mod http_fakes;
+#[allow(unused_imports)]
+use crate::http_fakes;
 
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use http_fakes::{FakeTransport, body_json, response};
-use memry_core::api::errors::ApiError;
+use memry_core::api::errors::{ApiError, SyncError};
 use memry_core::domain::notes::{self, NewNote};
 use memry_core::domain::settings;
 use memry_core::domain::tasks;
@@ -48,17 +49,14 @@ use serde_json::{Value as Json, json};
 
 // ---------------------------------------------------------------- fixtures
 
-static SCRATCH: AtomicU64 = AtomicU64::new(0);
-
 /// A scratch `data.db`. Integration tests cannot see the crate's own
 /// `test_support`, so the directory is built and left for the OS to reap.
 fn scratch_db(label: &str) -> Db {
-    let unique = SCRATCH.fetch_add(1, Ordering::Relaxed);
-    let dir: PathBuf = std::env::temp_dir().join(format!(
-        "memry-sync-{label}-{}-{unique}",
-        std::process::id()
-    ));
-    let _ = std::fs::remove_dir_all(&dir);
+    let dir: PathBuf = tempfile::Builder::new()
+        .prefix(&format!("memry-sync-{label}-"))
+        .tempdir()
+        .expect("the scratch directory")
+        .keep();
     std::fs::create_dir_all(&dir).expect("create the scratch directory");
     open_data(&dir.join("data.db")).expect("open data.db")
 }
@@ -150,11 +148,11 @@ impl PushWave for ScriptedPush {
         Ok(self.pending)
     }
 
-    async fn drain(&self) -> Result<(), ApiError> {
+    async fn drain(&self) -> Result<usize, ApiError> {
         self.drains.fetch_add(1, Ordering::Relaxed);
         match self.result.lock().unwrap().clone() {
             Some(error) => Err(error),
-            None => Ok(()),
+            None => Ok(self.pending),
         }
     }
 }
@@ -353,8 +351,9 @@ async fn a_tombstone_is_applied_without_its_body_ever_being_applied() {
     let pull = loop_for(transport, db.clone(), cipher.clone());
 
     let report = pull.pull_page().await.expect("the page");
-    // The bare id applies nothing (#5340).
-    assert_eq!(report.deleted, 1);
+    // note-1 was never live here, so it counts as skipped (S17-5); the bare
+    // id applies nothing (#5340).
+    assert_eq!((report.deleted, report.skipped), (0, 1));
     assert_eq!(report.corrupt, 0);
     assert!(!report.refused);
     // §5.14: a tombstone opens like any record; §5.8 (#3037) reads only its
@@ -462,7 +461,8 @@ async fn an_incremental_first_page_applies_inline_items_and_pulls_only_the_rest(
 
     let report = pull.pull_first_page().await.expect("the page");
     assert_eq!(report.applied, 2);
-    assert_eq!(report.deleted, 1);
+    // `note-gone` was never live here, so its tombstone counts as skipped (S17-5).
+    assert_eq!((report.deleted, report.skipped), (0, 1));
     assert_eq!(report.corrupt, 1);
     assert!(!report.refused);
     assert_eq!(stored_cursor(&db).as_deref(), Some("20"));
@@ -802,6 +802,15 @@ async fn a_mid_wave_403_moves_pushing_to_read_only_rather_than_failed() {
     assert_eq!(report.final_state, SyncState::ReadOnly);
     assert_every_edge_is_drawn(&report, SyncState::Idle);
     assert_eq!(push.drains(), 1);
+    assert_eq!(
+        report.push_error,
+        Some(SyncError::Api {
+            source: ApiError::WritesDisabled {
+                message: "writes are off for ios".to_owned(),
+            }
+        }),
+        "the refusal reaches the shell, which names it"
+    );
     // The next pass parks instead of attempting again.
     assert_eq!(engine.write_gate(), WriteGate::ReadOnly);
 }
@@ -836,11 +845,22 @@ async fn a_transport_failure_during_a_pull_is_failed_and_exits_to_idle() {
     let first = engine.run_pass(PassTrigger::Timer).await;
     assert_eq!(first.final_state, SyncState::Failed);
     assert_every_edge_is_drawn(&first, SyncState::Idle);
+    assert!(
+        matches!(
+            first.pull_error,
+            Some(SyncError::Api {
+                source: ApiError::Status { status: 400, .. }
+            })
+        ),
+        "the pull's failure is on the report: {:?}",
+        first.pull_error
+    );
 
     let second = engine.run_pass(PassTrigger::Timer).await;
     assert_eq!(second.transitions[0], SyncState::Idle, "Failed -> Idle");
     assert_every_edge_is_drawn(&second, SyncState::Failed);
     assert_eq!(second.final_state, SyncState::Idle);
+    assert_eq!(second.error(), None);
 }
 
 #[tokio::test]
@@ -926,8 +946,7 @@ async fn the_push_payload_is_rebuilt_from_the_live_row_and_a_pull_apply_enqueues
     pull.pull_page().await.expect("the page");
 
     db.call_blocking(|conn| {
-        // §6.5.2 P3: a pull apply never enqueues a push. An enqueue here is
-        // the re-push that reintroduces the §6.5.1 case-3c divergence.
+        // §6.5.2 P3: only a concurrent merge re-queues; this apply is not one.
         let queued: i64 = conn
             .query_row("SELECT count(*) FROM outbox", [], |row| row.get(0))
             .expect("count the outbox");
@@ -996,6 +1015,23 @@ fn seed_locally_edited_task(db: &Db, id: &str) {
         Ok(())
     })
     .expect("the local edits");
+}
+
+/// The outbox row ids for `item_id`: a superseded row comes back with a new id.
+fn outbox_ids(db: &Db, item_id: &str) -> Vec<i64> {
+    let item_id = item_id.to_owned();
+    db.call_blocking(move |conn| {
+        let mut stmt = conn
+            .prepare("SELECT id FROM outbox WHERE item_id = ?1 ORDER BY id")
+            .expect("prepare");
+        let ids = stmt
+            .query_map([&item_id], |row| row.get(0))
+            .expect("query")
+            .collect::<Result<Vec<i64>, _>>()
+            .expect("rows");
+        Ok(ids)
+    })
+    .expect("the outbox ids")
 }
 
 fn outbox_rows(db: &Db, item_id: &str) -> i64 {
@@ -1097,8 +1133,8 @@ async fn a_concurrent_task_edit_keeps_both_field_changes_through_the_real_pull()
         json!({"device-a": 1, "device-b": 1})
     );
 
-    // §6.5.2 P3: the merging device stores the union clock and does **not**
-    // re-push. A queue row here is the §6.5.1 case-3c divergence coming back.
+    // §6.5.2 P3: the merge re-queues the row, which collapses into the
+    // row already queued for it.
     assert_eq!(outbox_rows(&db, "task-1"), queued_before);
 
     db.call_blocking(|conn| {
@@ -1420,7 +1456,7 @@ async fn a_stale_remote_note_does_not_clobber_a_newer_local_one() {
         "nothing was written, so the local clock is untouched"
     );
     assert_eq!(projected_note_title(&db, "abc123def456"), "Local title");
-    // §6.5.2 P3: an inbound apply never enqueues, and neither does a skip.
+    // §6.5.2 P3: only a concurrent merge re-queues, and a skip is not one.
     assert_eq!(outbox_rows(&db, "abc123def456"), queued_before);
 }
 
@@ -1552,7 +1588,7 @@ fn projected_settings(db: &Db) -> Vec<(String, String, String)> {
 async fn a_stale_remote_settings_payload_does_not_clobber_a_newer_local_one() {
     let db = scratch_db("pull-settings-skip");
     seed_local_theme(&db);
-    let queued_before = outbox_rows(&db, SETTINGS_ID);
+    let queued_before = outbox_ids(&db, SETTINGS_ID);
 
     // {device-a: 1} against the local {device-a: 2}: the local path clock
     // dominates, so every arbitrated path resolves to what is already here.
@@ -1588,9 +1624,10 @@ async fn a_stale_remote_settings_payload_does_not_clobber_a_newer_local_one() {
             "\"light\"".to_owned()
         )]
     );
-    // The re-queue supersedes the still-queued local edit: one row, one push.
-    assert_eq!(queued_before, 1);
-    assert_eq!(outbox_rows(&db, SETTINGS_ID), 1);
+    // The re-queue leaves the still-queued local edit alone: that row rebuilds
+    // from the live, merged row at send, so it is the same row, one push.
+    assert_eq!(queued_before.len(), 1);
+    assert_eq!(outbox_ids(&db, SETTINGS_ID), queued_before);
 }
 
 /// **FR-059's §6.9 equivalent**: two devices changed two different paths, and
@@ -1941,13 +1978,12 @@ async fn a_desktop_echo_of_a_stripped_setting_keeps_the_ios_value() {
 async fn a_concurrent_settings_merge_requeues_the_merged_payload() {
     let db = scratch_db("pull-settings-requeue");
     seed_local_theme(&db);
-    // The local edits were pushed.
-    db.call_blocking(|conn| {
-        conn.execute("DELETE FROM outbox", [])
-            .expect("clear the outbox");
-        Ok(())
-    })
-    .expect("pushed");
+    assert_eq!(
+        push_wave(&db, SETTINGS_ID).await.len(),
+        1,
+        "the local edits were pushed"
+    );
+    assert_eq!(outbox_rows(&db, SETTINGS_ID), 0);
 
     // {device-a: 2} against {device-b: 3}: concurrent, remote total wins.
     let remote = settings_payload(
@@ -1964,14 +2000,13 @@ async fn a_concurrent_settings_merge_requeues_the_merged_payload() {
         json!({"device-a": 2, "device-b": 3})
     );
     assert_eq!(outbox_rows(&db, SETTINGS_ID), 1, "the merge re-queued");
+    assert_eq!(
+        push_wave(&db, SETTINGS_ID).await,
+        vec![parsed],
+        "the push sends the merged payload with its union clock"
+    );
 
     // A later payload that dominates is taken without a re-queue.
-    db.call_blocking(|conn| {
-        conn.execute("DELETE FROM outbox", [])
-            .expect("clear the outbox");
-        Ok(())
-    })
-    .expect("pushed");
     let newer = settings_payload(
         json!({"general": {"theme": "light"}}),
         json!({"general.theme": {"device-a": 2, "device-b": 4}}),

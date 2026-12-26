@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { Flag } from '@/lib/icons'
 
 import {
@@ -34,12 +34,16 @@ interface BulkPriorityDialogProps {
 // PRIORITY OPTIONS
 // ============================================================================
 
-const priorityOptions: { value: Priority; label: string; color: string | null }[] = [
-  { value: 'none', label: 'No priority', color: null },
-  { value: 'low', label: 'Low', color: priorityConfig.low.color },
-  { value: 'medium', label: 'Medium', color: priorityConfig.medium.color },
-  { value: 'high', label: 'High', color: priorityConfig.high.color },
-  { value: 'urgent', label: 'Urgent', color: priorityConfig.urgent.color }
+/**
+ * Values + colours only. Labels are resolved during render from the lazy
+ * `priorityConfig[...].label`, so they follow the active locale.
+ */
+const priorityOptions: { value: Priority; color: string | null }[] = [
+  { value: 'none', color: null },
+  { value: 'low', color: priorityConfig.low.color },
+  { value: 'medium', color: priorityConfig.medium.color },
+  { value: 'high', color: priorityConfig.high.color },
+  { value: 'urgent', color: priorityConfig.urgent.color }
 ]
 
 // ============================================================================
@@ -55,6 +59,8 @@ export const BulkPriorityDialog = ({
   onApply
 }: BulkPriorityDialogProps): React.JSX.Element => {
   const { t: tPhaseF } = useT('tasks')
+  const idPrefix = useId()
+  const includeCompletedId = `${idPrefix}-include-completed`
   const [selectedPriority, setSelectedPriority] = useState<Priority>('none')
   const [includeCompleted, setIncludeCompleted] = useState(false)
 
@@ -112,14 +118,14 @@ export const BulkPriorityDialog = ({
                 )}
                 onClick={() => setSelectedPriority(option.value)}
               >
-                <RadioGroupItem value={option.value} id={option.value} />
+                <RadioGroupItem value={option.value} id={`${idPrefix}-${option.value}`} />
                 {option.color ? (
                   <span className="size-3 rounded-full" style={{ backgroundColor: option.color }} />
                 ) : (
                   <span className="size-3 rounded-full border-2 border-muted-foreground/40" />
                 )}
-                <Label htmlFor={option.value} className="cursor-pointer flex-1">
-                  {option.label}
+                <Label htmlFor={`${idPrefix}-${option.value}`} className="cursor-pointer flex-1">
+                  {priorityConfig[option.value].label ?? option.value}
                 </Label>
               </div>
             ))}
@@ -129,12 +135,12 @@ export const BulkPriorityDialog = ({
           {completedCount > 0 && (
             <div className="flex items-center gap-2 mt-4 pt-4 border-t">
               <Checkbox
-                id="include-completed-priority"
+                id={includeCompletedId}
                 checked={includeCompleted}
                 onCheckedChange={(checked) => setIncludeCompleted(checked === true)}
               />
               <Label
-                htmlFor="include-completed-priority"
+                htmlFor={includeCompletedId}
                 className="text-sm text-muted-foreground cursor-pointer"
               >
                 {tPhaseF(

@@ -1,17 +1,10 @@
+import { commands } from '../../../../generated/bindings'
 import { render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { ResolvedTag } from '@memry/contracts/tag-schema'
 import type { TagSchemaSnapshot } from '@memry/contracts/tag-schema-api'
 import { ObjectChip, RelationTitles } from './relation-titles'
-
-type Fn = ReturnType<typeof vi.fn>
-const api = window.api as unknown as {
-  properties: Record<string, Fn>
-  tags: Record<string, Fn>
-  onTagsChanged: Fn
-  onPropertyDefinitionChanged: Fn
-}
 
 const resolvedTag = (key: string, preset: ResolvedTag['preset']): ResolvedTag => ({
   name: key,
@@ -39,7 +32,7 @@ const snapshot: TagSchemaSnapshot = {
 
 const ref = (id: string, title: string, extra: Record<string, unknown> = {}) => ({
   uri: `memry://note/${id}`,
-  targetType: 'note',
+  targetType: 'note' as const,
   targetId: id,
   title,
   exists: true,
@@ -48,24 +41,18 @@ const ref = (id: string, title: string, extra: Record<string, unknown> = {}) => 
 
 function renderTitles(ui: React.ReactElement): void {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  vi.mocked(commands.tagsGetSchemaSnapshot).mockResolvedValue(snapshot)
   client.setQueryData(['tags', 'schema-snapshot'], snapshot)
   render(<QueryClientProvider client={client}>{ui}</QueryClientProvider>)
 }
 
-beforeEach(() => {
-  api.onTagsChanged = vi.fn().mockReturnValue(() => {})
-  api.onPropertyDefinitionChanged = vi.fn().mockReturnValue(() => {})
-})
-
 describe('RelationTitles', () => {
   it('shows each existing target as a chip with its tag look, and hides deleted targets', async () => {
-    api.properties.resolveRefs = vi
-      .fn()
-      .mockResolvedValue([
-        ref('ada-1', 'Ada Lovelace'),
-        ref('acme-1', 'Acme', { emoji: '🏢' }),
-        ref('gone-1', 'Deleted', { exists: false })
-      ])
+    vi.mocked(commands.propertiesResolveRefs).mockResolvedValue([
+      ref('ada-1', 'Ada Lovelace'),
+      ref('acme-1', 'Acme', { emoji: '🏢' }),
+      ref('gone-1', 'Deleted', { exists: false })
+    ])
     renderTitles(
       <RelationTitles uris={['memry://note/ada-1', 'memry://note/acme-1', 'memry://note/gone-1']} />
     )
@@ -78,15 +65,15 @@ describe('RelationTitles', () => {
   })
 
   it('does not resolve anything for an empty relation', () => {
-    api.properties.resolveRefs = vi.fn().mockResolvedValue([])
+    vi.mocked(commands.propertiesResolveRefs).mockResolvedValue([])
     renderTitles(<RelationTitles uris={[]} />)
 
-    expect(api.properties.resolveRefs).not.toHaveBeenCalled()
+    expect(commands.propertiesResolveRefs).not.toHaveBeenCalled()
     expect(document.querySelectorAll('[data-object-chip]')).toHaveLength(0)
   })
 
   it('shows a task target by title without an object look', async () => {
-    api.properties.resolveRefs = vi.fn().mockResolvedValue([
+    vi.mocked(commands.propertiesResolveRefs).mockResolvedValue([
       {
         uri: 'memry://task/t1',
         targetType: 'task',

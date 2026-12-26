@@ -89,32 +89,22 @@
     "color": "Szín",
     "default-color": "Alapértelmezett szín",
     "reminders": "Reminders",
-    "remindersAdd": "Add reminder",
-    "remindersNone": "No reminder",
-    "remindersRemove": "Remove {label} reminder",
-    "reminderPreset": {
-      "0": "At time of event",
-      "5": "5 min before",
-      "10": "10 min before",
-      "15": "15 min before",
-      "30": "30 min before",
-      "60": "1 hour before",
-      "1440": "1 day before"
-    },
-    "reminderCustomMinutes": "{minutes, plural, one {# min before} other {# min before}}",
-    "reminderCustomHours": "{hours, plural, one {# hour before} other {# hours before}}",
-    "reminderCustomDays": "{days, plural, one {# day before} other {# days before}}"
+    "add-reminder": "Add reminder",
+    "remove-reminder": "Remove reminder",
+    "no-reminder": "No reminder",
+    "reminder-at-start": "At time of event",
+    "reminder-minutes-before": "{minutes, plural, one {# minute before} other {# minutes before}}",
+    "reminder-hours-before": "{hours, plural, one {# hour before} other {# hours before}}",
+    "reminder-days-before": "{days, plural, one {# day before} other {# days before}}"
   },
   "alert": {
     "startingNow": "Starting now",
-    "started": "In progress",
-    "startsInMinutes": "Starts in {minutes} min",
+    "startsInMinutes": "Starts in {minutes, plural, one {# minute} other {# minutes}}",
     "startsInHours": "Starts in {hours, plural, one {# hour} other {# hours}}",
     "startsInDays": "Starts in {days, plural, one {# day} other {# days}}",
-    "allDayToday": "All day today",
-    "allDayUpcoming": "All-day event",
-    "moreDue": "{count, plural, one {# more calendar alert} other {# more calendar alerts}}",
-    "moreDueHint": "Open Calendar to see upcoming events"
+    "view": "View",
+    "snooze": "Snooze",
+    "dismiss": "Dismiss"
   },
   "delete-dialog": {
     "title": "Törli az eseményt?",
@@ -258,10 +248,7 @@
       "could-not-reschedule": "Nem sikerült átütemezni a feladatot",
       "could-not-remove-due-date": "Nem sikerült eltávolítani a határidőt",
       "could-not-open-note": "Nem sikerült megnyitni a jegyzetet"
-    },
-    "change-due": "Határidő: {due}. Dátum vagy időpont módosítása",
-    "change-series-time": "Határidő: {due}. Az összes előfordulás időpontjának módosítása",
-    "series-time-hint": "Ez egy későbbi előfordulás. Az időpontja a feladat minden előfordulására érvényes."
+    }
   },
   "eventNotes": {
     "heading": "Jegyzetek",
@@ -415,6 +402,37 @@
       "other": "Ismétlődik"
     }
   },
+  "series": {
+    "repeat": "Ismétlődés",
+    "customRule": "Másik alkalmazásban lett beállítva. Válasszon új ismétlődést a lecseréléséhez.",
+    "scope": {
+      "editTitle": "Ismétlődő esemény szerkesztése",
+      "moveTitle": "Ismétlődő esemény áthelyezése",
+      "deleteTitle": "Ismétlődő esemény törlése",
+      "editDescription": "A módosítások alkalmazása erre:",
+      "deleteDescription": "Törlés",
+      "this": "Ez az esemény",
+      "following": "Ez és a következő események",
+      "all": "Minden esemény",
+      "thisUnavailable": {
+        "repeatChanged": "Az új ismétlődés erre és a következő eseményekre, vagy az összesre vonatkozik.",
+        "provider": "Ez az esemény Google- vagy CalDAV-naptárban van, amely nem tudja egyetlen sorozatelemet külön módosítani. Alkalmazza a módosítást erre és a következő eseményekre, vagy az összesre."
+      }
+    },
+    "errors": {
+      "saveFailed": "Az ismétlődő eseményt nem sikerült menteni. Próbálja újra.",
+      "deleteFailed": "Az ismétlődő eseményt nem sikerült törölni. Próbálja újra."
+    }
+  },
+  "taskOccurrence": {
+    "changeDateTime": "Határidő és időpont módosítása: {when}",
+    "changeTime": "Időpont módosítása: {when}",
+    "timeOnlyHint": "Az időpont a feladat minden ismétlődésére vonatkozik.",
+    "undo": "Ismétlődő feladat átütemezése",
+    "errors": {
+      "couldNotSchedule": "Az ismétlődő feladatot nem sikerült átütemezni. Próbálja újra."
+    }
+  },
   "providers": {
     "google": {
       "name": "Google Calendar"
@@ -422,16 +440,5 @@
     "caldav": {
       "name": "CalDAV"
     }
-  },
-  "event-scope": {
-    "edit-title": "Ismétlődő esemény szerkesztése",
-    "delete-title": "Ismétlődő esemény törlése",
-    "description": "Válaszd ki, hogy az ismétlődő esemény mely előfordulásaira vonatkozzon a módosítás.",
-    "this": "Ez az esemény",
-    "following": "Ez és a következő események",
-    "all": "Minden esemény",
-    "confirm": "OK",
-    "move-failed": "Az ismétlődő eseményt nem sikerült áthelyezni. Nem változott.",
-    "this-unavailable": "A {provider} még nem tudja menteni a módosítást csak egy előfordulásra."
   }
 }

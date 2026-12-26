@@ -227,6 +227,8 @@ function VersionHistorySession({
       const result = await notesService.restoreVersion(selectedVersion)
       if (result.success) {
         toast.success(t('versionHistory.toast.restored'))
+        // The restore kept the text it replaced as the newest version (#6757).
+        void queryClient.invalidateQueries({ queryKey: ['notes', 'versions', noteId] })
         onOpenChange(false)
         onRestore?.()
       } else {
@@ -250,7 +252,7 @@ function VersionHistorySession({
       setRestoring(false)
       setRestoreDialogOpen(false)
     }
-  }, [selectedVersion, onOpenChange, onRestore, t])
+  }, [noteId, queryClient, selectedVersion, onOpenChange, onRestore, t])
 
   /**
    * Delete a version.
@@ -360,7 +362,9 @@ function VersionHistorySession({
                         key={version.id}
                         onClick={() => void handleSelectVersion(version.id)}
                         className={cn(
-                          'w-full text-start px-3 py-2.5 rounded-md transition-colors',
+                          // `block`: as an inline-block, WebKit lines each row up on a text
+                          // baseline and adds 8px above it that Chromium does not.
+                          'block w-full text-start px-3 py-2.5 rounded-md transition-colors',
                           'hover:bg-muted/50 focus-visible:outline-none',
                           isSelected && 'bg-muted'
                         )}
@@ -383,7 +387,8 @@ function VersionHistorySession({
                           <div className="flex-1 min-w-0">
                             <div className="flex items-center gap-2">
                               <span className="text-sm font-medium truncate">{version.title}</span>
-                              {index === 0 && (
+                              {/* An outside write holds text the file no longer has. */}
+                              {index === 0 && !version.outsideWrite && (
                                 <span className="text-xs bg-primary/10 text-primary px-1.5 py-0.5 rounded">
                                   {t('versionHistory.latest')}
                                 </span>
@@ -441,6 +446,7 @@ function VersionHistorySession({
                           variant="ghost"
                           size="icon"
                           className="h-8 w-8"
+                          aria-label={tCommon('button.delete')}
                           onClick={() => {
                             setVersionToDelete(selectedVersion)
                             setDeleteDialogOpen(true)

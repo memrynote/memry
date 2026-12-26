@@ -67,7 +67,7 @@ pub(super) fn each_string(blocks: &mut [SeedBlock], text: bool, visit: Visit) {
                 visit(&mut file.mime_type);
                 visit(&mut file.align);
             }
-            SeedKind::Table { rows } => {
+            SeedKind::Table { rows, .. } => {
                 for cell in rows.iter_mut().flat_map(|row| row.cells.iter_mut()) {
                     each_inline_string(&mut cell.content, text, visit);
                 }

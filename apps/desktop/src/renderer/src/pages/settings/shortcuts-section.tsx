@@ -12,7 +12,7 @@ import type {
   GlobalCaptureResult,
   ShortcutBinding
 } from '@memry/contracts/settings-schemas'
-import type { ShortcutBindingDTO } from '../../../../preload/index.d'
+import { settingsService } from '@/services/settings-service'
 import type { CommandGroup } from '@memry/contracts/commands'
 import {
   SHORTCUT_ENTRIES,
@@ -191,12 +191,12 @@ function ShortcutRow({
 const PLATFORM = window.navigator.platform.toLowerCase()
 const IS_MACOS = PLATFORM.includes('mac')
 
-const DEFAULT_GLOBAL_CAPTURE: ShortcutBindingDTO = {
+const DEFAULT_GLOBAL_CAPTURE: ShortcutBinding = {
   key: 'Space',
   modifiers: { meta: true, shift: true }
 }
 
-function getGlobalCaptureParts(binding: ShortcutBindingDTO): string[] {
+function getGlobalCaptureParts(binding: ShortcutBinding): string[] {
   const { key, modifiers } = binding
   const parts: string[] = []
   if (modifiers.meta) parts.push(IS_MACOS ? '⌘' : 'Ctrl')
@@ -207,7 +207,7 @@ function getGlobalCaptureParts(binding: ShortcutBindingDTO): string[] {
   return parts
 }
 
-function formatGlobalCapture(binding: ShortcutBindingDTO): string {
+function formatGlobalCapture(binding: ShortcutBinding): string {
   return getGlobalCaptureParts(binding).join(IS_MACOS ? '' : '+')
 }
 
@@ -254,13 +254,13 @@ function acceleratorKey(event: KeyboardEvent): string | null {
 type GlobalCaptureRowStatus =
   | { kind: 'unknown' }
   | { kind: 'active' }
-  | { kind: 'rejected'; reason: 'in_use' | 'unsupported'; binding: ShortcutBindingDTO }
+  | { kind: 'rejected'; reason: 'in_use' | 'unsupported'; binding: ShortcutBinding }
   | { kind: 'fallbackInUse' }
 
 // oxlint-disable-next-line typescript/consistent-return -- exhaustive switch over a closed union with no default; adding one would drop the compile-time exhaustiveness check
 function toRowStatus(
   result: GlobalCaptureResult,
-  binding: ShortcutBindingDTO | null
+  binding: ShortcutBinding | null
 ): GlobalCaptureRowStatus {
   switch (result.status) {
     case 'registered':
@@ -296,8 +296,8 @@ const SYSTEM_SHORTCUTS = {
     labelKey: 'shortcuts.v2.globalCapture',
     descriptionKey: 'shortcuts.globalCapture.description',
     saveFailedKey: 'shortcuts.toasts.saveGlobalFailed',
-    register: () => window.api.settings.registerGlobalCapture(),
-    save: (binding: ShortcutBindingDTO | null) => window.api.settings.setGlobalCapture(binding)
+    register: () => settingsService.registerGlobalCapture(),
+    save: (binding: ShortcutBinding | null) => settingsService.setGlobalCapture(binding)
   },
   sticky: {
     labelKey: 'shortcuts.v2.sticky',
@@ -305,11 +305,11 @@ const SYSTEM_SHORTCUTS = {
     saveFailedKey: 'shortcuts.toasts.saveStickyFailed',
     // The sticky has no built-in fallback, so an unbound sticky is not a problem.
     register: async (): Promise<GlobalCaptureResult> => ({
-      ...(await window.api.settings.registerStickyShortcut()),
+      ...(await settingsService.registerStickyShortcut()),
       fallbackRegistered: true
     }),
-    save: async (binding: ShortcutBindingDTO | null): Promise<GlobalCaptureResult> => ({
-      ...(await window.api.settings.setStickyShortcut(binding)),
+    save: async (binding: ShortcutBinding | null): Promise<GlobalCaptureResult> => ({
+      ...(await settingsService.setStickyShortcut(binding)),
       fallbackRegistered: true
     })
   }
@@ -320,7 +320,7 @@ function SystemShortcutRow({
   binding
 }: {
   shortcut: keyof typeof SYSTEM_SHORTCUTS
-  binding: ShortcutBindingDTO | null
+  binding: ShortcutBinding | null
 }): React.JSX.Element {
   const { t } = useT('settings')
   const config = SYSTEM_SHORTCUTS[shortcut]
@@ -337,7 +337,7 @@ function SystemShortcutRow({
   }, [config, binding])
 
   const save = useCallback(
-    async (next: ShortcutBindingDTO | null): Promise<void> => {
+    async (next: ShortcutBinding | null): Promise<void> => {
       try {
         setStatus(toRowStatus(await config.save(next), next))
       } catch {

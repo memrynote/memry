@@ -1,9 +1,8 @@
+import { commands } from '../../../../generated/bindings'
+import { notesService } from '@/services/notes-service'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { TagSchemaCommandResult, TagSchemaSnapshot } from '@memry/contracts/tag-schema-api'
 import { addPresetTag, createObject, lastCreateTag } from './create-object'
-
-type Fn = ReturnType<typeof vi.fn>
-const notes = (window.api as unknown as { notes: Record<string, Fn> }).notes
 
 const snapshotWith = (presetName?: string): TagSchemaSnapshot => ({
   tags: {},
@@ -27,8 +26,12 @@ const snapshotWith = (presetName?: string): TagSchemaSnapshot => ({
 })
 
 describe('createObject', () => {
+  afterEach(() => vi.restoreAllMocks())
   beforeEach(() => {
-    notes.create = vi.fn().mockResolvedValue({ success: true, note: { id: 'n1', title: 'Ada' } })
+    vi.mocked(commands.notesCreate, { partial: true }).mockResolvedValue({
+      id: 'n1',
+      title: 'Ada'
+    })
   })
 
   it('creates an empty note carrying the tag and returns its id and stored title', async () => {
@@ -36,13 +39,17 @@ describe('createObject', () => {
       id: 'n1',
       title: 'Ada'
     })
-    expect(notes.create).toHaveBeenCalledWith({ title: 'Ada', content: '', tags: ['person'] })
+    expect(commands.notesCreate).toHaveBeenCalledWith({
+      title: 'Ada',
+      content: '',
+      tags: ['person']
+    })
   })
 
   it('passes initial properties through', async () => {
     await createObject({ title: 'Ada', tag: 'person', properties: { Role: 'Engineer' } })
 
-    expect(notes.create).toHaveBeenCalledWith({
+    expect(commands.notesCreate).toHaveBeenCalledWith({
       title: 'Ada',
       content: '',
       tags: ['person'],
@@ -51,7 +58,7 @@ describe('createObject', () => {
   })
 
   it('throws the main-process error when creation fails', async () => {
-    notes.create = vi.fn().mockResolvedValue({ success: false, error: 'vault is read-only' })
+    vi.mocked(commands.notesCreate).mockRejectedValue(new Error('vault is read-only'))
 
     await expect(createObject({ title: 'Ada', tag: 'person' })).rejects.toThrow(
       'vault is read-only'
@@ -59,7 +66,7 @@ describe('createObject', () => {
   })
 
   it('throws a generic error when creation fails without a message', async () => {
-    notes.create = vi.fn().mockResolvedValue({ success: true, note: null })
+    vi.spyOn(notesService, 'create').mockResolvedValueOnce({ success: true, note: null })
 
     await expect(createObject({ title: 'Ada', tag: 'person' })).rejects.toThrow('create failed')
   })

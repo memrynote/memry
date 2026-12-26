@@ -196,8 +196,7 @@
     "fileNotFound": "Hindi nahanap ang file: {target}",
     "openLinkedItemFailed": "Hindi mabuksan ang naka-link na item",
     "errorPrefix": "Error:",
-    "deleteFailed": "Hindi matanggal ang entry sa talaarawan",
-    "bookmarkFailed": "Hindi ma-update ang bookmark"
+    "deleteFailed": "Hindi matanggal ang entry sa talaarawan"
   },
   "export": {
     "noteTitle": "Talaarawan - {month} {day}, {year}"

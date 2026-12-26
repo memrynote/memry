@@ -87,6 +87,27 @@ impl StoredPayload {
         serde_json::to_string(&Value::Object(merged))
             .expect("a Map<String, Value> parsed from JSON always re-serialises")
     }
+
+    /// Like [`Self::merge`], consuming `self` so the caller gets both the
+    /// serialised payload and the merged object without cloning or re-parsing.
+    pub fn into_merged(mut self, changes: &[(&str, Change)]) -> (String, Object) {
+        if changes.is_empty() {
+            return (self.raw, self.object);
+        }
+        for (key, change) in changes {
+            match change {
+                Change::Set(value) => {
+                    self.object.insert((*key).to_owned(), value.clone());
+                }
+                Change::Remove => {
+                    self.object.shift_remove(*key);
+                }
+            }
+        }
+        let serialized = serde_json::to_string(&self.object)
+            .expect("a Map<String, Value> parsed from JSON always re-serialises");
+        (serialized, self.object)
+    }
 }
 
 /// What a local edit does to one key.

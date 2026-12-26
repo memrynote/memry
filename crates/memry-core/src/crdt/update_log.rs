@@ -22,17 +22,19 @@
 //!   gets this right, and it is the one the loader should use.
 //! - **A local fold folds at a sequence read inside the transaction**, not at a
 //!   count handed in. A count used as a sequence prunes nothing after the first
-//!   fold. [`fold_local`] reads `MAX(seq)` itself, inside its own transaction,
-//!   and callers cannot pass one.
+//!   fold. [`fold_local_in`] reads `MAX(seq)` itself, inside the caller's
+//!   transaction, and callers cannot pass one.
 //!
 //! Nothing here decodes an update. The blobs are opaque bytes to this module;
-//! [`super::registry`] is the only place that knows what they mean.
+//! [`super::registry`] is the only place that knows what they mean. Every write
+//! is [`body_writes::noted`], so the desktop editor host hears of it.
 
 use rusqlite::{Connection, OptionalExtension as _, params};
 
 use crate::api::errors::StorageError;
 use crate::storage::nested_tx;
 
+use super::body_writes::{self, LogRow, Wrote};
 use super::errors::CrdtError;
 
 /// The prefix that separates the local sequence space from the server's.
@@ -145,6 +147,7 @@ pub(super) fn append_server_update(
         ],
     )
     .map_err(failed("append a server update"))?;
+    body_writes::noted(doc_id, Wrote::Row(LogRow::Server(sequence_num)));
     Ok(())
 }
 
@@ -194,6 +197,7 @@ pub fn append_local_update_in(
         params![row_id, next, update_blob, created_at],
     )
     .map_err(failed("append a local update"))?;
+    body_writes::noted(doc_id, Wrote::Row(LogRow::Local(next)));
     Ok(next)
 }
 
@@ -203,7 +207,7 @@ pub fn append_local_update_in(
 /// The snapshot half matters. A fold deletes the rows it absorbed, so
 /// `MAX(seq)` over `yjs_updates` alone walks backwards after a compaction and
 /// hands out a sequence that was already used.
-fn next_local_seq(conn: &Connection, row_id: &str) -> Result<i64, CrdtError> {
+pub(crate) fn next_local_seq(conn: &Connection, row_id: &str) -> Result<i64, CrdtError> {
     let high: i64 = conn
         .query_row(
             "SELECT MAX(high) FROM (
@@ -269,6 +273,46 @@ pub fn snapshot(
     .map_err(CrdtError::from)
 }
 
+/// The server revision of the document's server snapshot: `None` when it has
+/// none, or holds a snapshot this device pushed (§7.13.4). Reads no snapshot
+/// bytes.
+pub fn server_revision(conn: &Connection, doc_id: &str) -> Result<Option<String>, StorageError> {
+    conn.prepare_cached("SELECT server_revision FROM yjs_snapshots WHERE doc_id = ?1")
+        .and_then(|mut statement| {
+            statement
+                .query_row(params![Namespace::Server.row_id(doc_id)], |row| row.get(0))
+                .optional()
+        })
+        .map(Option::flatten)
+        .map_err(failed("read a snapshot revision"))
+}
+
+/// The update of an empty document (`encode_state_as_update_v1` of a new `Doc`): no
+/// structs, no deletes. A journal day's create logs one so its body reads as here
+/// (`domain::journal`); it carries no text.
+pub const EMPTY_UPDATE: [u8; 2] = [0, 0];
+
+/// Whether the document has an update that carries something, or a snapshot, in
+/// either namespace. A document with none holds no body: its only rows, if any,
+/// are [`EMPTY_UPDATE`]s.
+pub fn has_rows(conn: &Connection, doc_id: &str) -> Result<bool, StorageError> {
+    conn.prepare_cached(
+        "SELECT EXISTS (SELECT 1 FROM yjs_updates WHERE doc_id IN (?1, ?2) AND update_blob != ?3)
+             OR EXISTS (SELECT 1 FROM yjs_snapshots WHERE doc_id IN (?1, ?2))",
+    )
+    .and_then(|mut statement| {
+        statement.query_row(
+            params![
+                Namespace::Server.row_id(doc_id),
+                Namespace::Local.row_id(doc_id),
+                EMPTY_UPDATE.as_slice()
+            ],
+            |row| row.get(0),
+        )
+    })
+    .map_err(failed("read whether a document has rows"))
+}
+
 /// Stores the snapshot the server answered with, at the sequence the server
 /// gave it and under the server's opaque `revision` token. Written only
 /// through [`super::epoch::HeldBody`] (#5356).
@@ -300,31 +344,44 @@ pub(super) fn put_server_snapshot(
         ],
     )
     .map_err(failed("store a server snapshot"))?;
+    body_writes::noted(doc_id, Wrote::Row(LogRow::ServerSnapshot));
     Ok(())
 }
 
 /// Folds the local namespace: stores `snapshot_bytes` at the highest local
-/// sequence **read inside this transaction** and deletes every local update at
-/// or below it.
+/// sequence **read inside the caller's transaction** and deletes every local
+/// update at or below it.
+///
+/// The caller builds `snapshot_bytes` from the log in that same transaction
+/// ([`super::compact::fold_compacted`]), so the snapshot holds every row the fold
+/// deletes; a row committed after the transaction opened is above the fold.
+/// Autocommit is refused for that reason.
 ///
 /// `server_revision` stays NULL. The local namespace has no server token and an
 /// invented one can collide with a real one (chapter 07 §7.13.4).
 ///
 /// Returns the fold point.
-pub fn fold_local(
-    conn: &Connection,
+pub fn fold_local_in(
+    tx: &Connection,
     doc_id: &str,
     snapshot_bytes: &[u8],
     compacted_at: i64,
 ) -> Result<i64, CrdtError> {
-    let txn = nested_tx::begin(conn).map_err(failed("open the fold transaction"))?;
+    if tx.is_autocommit() {
+        return Err(CrdtError::Storage {
+            source: StorageError::Failed {
+                what: "a local fold must read its snapshot and its fold point in one transaction"
+                    .to_owned(),
+            },
+        });
+    }
     let row_id = Namespace::Local.row_id(doc_id);
 
     // Read inside the transaction. A count passed in by the caller is not a
     // sequence and prunes nothing after the first fold.
-    let fold_at = next_local_seq(&txn, &row_id)? - 1;
+    let fold_at = next_local_seq(tx, &row_id)? - 1;
 
-    txn.execute(
+    tx.execute(
         "INSERT INTO yjs_snapshots (doc_id, snapshot, last_seq, server_revision, compacted_at)
          VALUES (?1, ?2, ?3, NULL, ?4)
          ON CONFLICT(doc_id) DO UPDATE SET
@@ -335,12 +392,12 @@ pub fn fold_local(
         params![row_id, snapshot_bytes, fold_at, compacted_at],
     )
     .map_err(failed("store the local snapshot"))?;
-    txn.execute(
+    tx.execute(
         "DELETE FROM yjs_updates WHERE doc_id = ?1 AND seq <= ?2",
         params![row_id, fold_at],
     )
     .map_err(failed("prune folded updates"))?;
-    txn.commit().map_err(failed("commit the fold"))?;
+    body_writes::noted(doc_id, Wrote::Row(LogRow::LocalSnapshot));
     Ok(fold_at)
 }
 
@@ -408,6 +465,9 @@ pub fn purge_in(conn: &Connection, doc_id: &str) -> Result<usize, CrdtError> {
             )
             .map_err(failed("purge a snapshot"))?;
     }
+    // A preview can contain the purged body's plaintext; reindex is not part of this transaction.
+    conn.execute("DELETE FROM note_previews WHERE note_id = ?1", [doc_id])
+        .map_err(failed("purge the body preview"))?;
     super::epoch::bump_in(conn, doc_id)?;
     super::resident::release_document(conn, doc_id);
     // The document's body cursor goes with its log. Kept, it would make a
@@ -420,6 +480,7 @@ pub fn purge_in(conn: &Connection, doc_id: &str) -> Result<usize, CrdtError> {
         params![doc_id],
     )
     .map_err(failed("reset the body cursor"))?;
+    body_writes::noted(doc_id, Wrote::Purge);
     Ok(removed)
 }
 
@@ -430,161 +491,5 @@ fn failed(what: &'static str) -> impl Fn(rusqlite::Error) -> StorageError {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::storage::{Db, open_data, test_support::temp_dir};
-
-    fn db(label: &str) -> (crate::storage::test_support::TempDir, Db) {
-        let dir = temp_dir(label);
-        let db = open_data(&dir.path().join("data.db")).expect("open data.db");
-        (dir, db)
-    }
-
-    #[test]
-    fn the_two_namespaces_are_different_rows() {
-        assert_eq!(Namespace::Server.row_id("abc123def456"), "abc123def456");
-        assert_eq!(
-            Namespace::Local.row_id("abc123def456"),
-            "local.abc123def456"
-        );
-        assert_eq!(Namespace::Local.row_id("j2026-04-16"), "local.j2026-04-16");
-    }
-
-    #[test]
-    fn a_local_append_never_collides_with_a_server_sequence() {
-        let (_dir, db) = db("update-log-namespaces");
-        db.call_blocking(|conn| {
-            // The server numbered three updates for this document.
-            for seq in 1..=3 {
-                append_server_update(conn, "abc123def456", seq, &[seq as u8], 100).unwrap();
-            }
-            // A local append takes local sequence 1, not 4, and does not
-            // overwrite the server's row 1.
-            let first = append_local_update(conn, "abc123def456", b"local-1", 101).unwrap();
-            let second = append_local_update(conn, "abc123def456", b"local-2", 102).unwrap();
-            assert_eq!((first, second), (1, 2));
-
-            let server = updates_after(conn, Namespace::Server, "abc123def456", 0).unwrap();
-            let local = updates_after(conn, Namespace::Local, "abc123def456", 0).unwrap();
-            assert_eq!(server.len(), 3);
-            assert_eq!(server[0].update_blob, vec![1u8]);
-            assert_eq!(local.len(), 2);
-            assert_eq!(local[0].update_blob, b"local-1".to_vec());
-            Ok(())
-        })
-        .expect("namespaces");
-    }
-
-    #[test]
-    fn a_duplicate_server_sequence_is_ignored_not_an_error() {
-        let (_dir, db) = db("update-log-duplicate");
-        db.call_blocking(|conn| {
-            append_server_update(conn, "abc123def456", 7, b"first", 1).unwrap();
-            append_server_update(conn, "abc123def456", 7, b"second", 2).unwrap();
-            let rows = updates_after(conn, Namespace::Server, "abc123def456", 0).unwrap();
-            assert_eq!(rows.len(), 1);
-            assert_eq!(rows[0].update_blob, b"first".to_vec());
-            Ok(())
-        })
-        .expect("duplicate");
-    }
-
-    #[test]
-    fn a_fold_prunes_and_the_next_local_sequence_still_moves_forward() {
-        let (_dir, db) = db("update-log-fold");
-        db.call_blocking(|conn| {
-            for n in 0..4 {
-                append_local_update(conn, "abc123def456", &[n], 1).unwrap();
-            }
-
-            let fold_at = fold_local(conn, "abc123def456", b"snapshot-a", 10).unwrap();
-            assert_eq!(fold_at, 4);
-            assert!(
-                updates_after(conn, Namespace::Local, "abc123def456", 0)
-                    .unwrap()
-                    .is_empty(),
-                "the fold deletes the rows it absorbed"
-            );
-
-            // The count of surviving rows is zero; a fold that used a count as
-            // a sequence would now hand out 1 again and overwrite history.
-            let next = append_local_update(conn, "abc123def456", b"after", 11).unwrap();
-            assert_eq!(next, 5);
-
-            // A second fold with nothing new folds at the same point rather
-            // than walking backwards.
-            let second = fold_local(conn, "abc123def456", b"snapshot-b", 12).unwrap();
-            assert_eq!(second, 5);
-
-            let stored = snapshot(conn, Namespace::Local, "abc123def456")
-                .unwrap()
-                .expect("a local snapshot");
-            assert_eq!(stored.snapshot, b"snapshot-b".to_vec());
-            assert_eq!(stored.last_seq, 5);
-            assert_eq!(
-                stored.server_revision, None,
-                "the local namespace never invents a revision"
-            );
-            Ok(())
-        })
-        .expect("fold");
-    }
-
-    #[test]
-    fn a_read_since_a_fold_point_consults_the_snapshot() {
-        let (_dir, db) = db("update-log-plan");
-        db.call_blocking(|conn| {
-            put_server_snapshot(conn, "j2026-04-16", b"server-base", 12, Some("rev-1"), 5).unwrap();
-            append_server_update(conn, "j2026-04-16", 11, b"already-folded", 6).unwrap();
-            append_server_update(conn, "j2026-04-16", 13, b"after-fold", 7).unwrap();
-            append_local_update(conn, "j2026-04-16", b"mine", 8).unwrap();
-
-            let plan = load_plan(conn, "j2026-04-16").unwrap();
-
-            assert_eq!(
-                plan.server_snapshot.as_ref().map(|row| row.last_seq),
-                Some(12)
-            );
-            assert_eq!(
-                plan.server_snapshot
-                    .as_ref()
-                    .and_then(|row| row.server_revision.clone()),
-                Some("rev-1".to_owned())
-            );
-            assert_eq!(plan.server_updates.len(), 1, "rows at or below the fold");
-            assert_eq!(plan.server_updates[0].update_blob, b"after-fold".to_vec());
-            assert_eq!(plan.local_updates.len(), 1);
-
-            assert_eq!(
-                plan.blobs(),
-                vec![
-                    b"server-base".as_slice(),
-                    b"after-fold".as_slice(),
-                    b"mine".as_slice(),
-                ],
-                "server snapshot, server updates, local snapshot, local updates"
-            );
-            Ok(())
-        })
-        .expect("plan");
-    }
-
-    #[test]
-    fn a_purge_removes_both_namespaces_and_leaves_its_neighbour_alone() {
-        let (_dir, db) = db("update-log-purge");
-        db.call_blocking(|conn| {
-            append_server_update(conn, "abc123def456", 1, b"a", 1).unwrap();
-            append_local_update(conn, "abc123def456", b"b", 1).unwrap();
-            put_server_snapshot(conn, "abc123def456", b"s", 1, None, 1).unwrap();
-            fold_local(conn, "abc123def456", b"l", 1).unwrap();
-            append_server_update(conn, "other12345678", 1, b"keep", 1).unwrap();
-
-            purge(conn, "abc123def456").unwrap();
-
-            assert!(load_plan(conn, "abc123def456").unwrap().is_empty());
-            assert!(!load_plan(conn, "other12345678").unwrap().is_empty());
-            Ok(())
-        })
-        .expect("purge");
-    }
-}
+#[path = "update_log_tests.rs"]
+mod tests;

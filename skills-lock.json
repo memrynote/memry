@@ -1,268 +1,295 @@
 {
-  "version": 1,
   "skills": {
     "agents": {
-      "source": "elevenlabs/skills",
-      "sourceType": "github",
+      "computedHash": "579dbdb2cb96bbdbceca2b70b6f97b8072e9e632e5d8f60461cb3099d5e86e33",
       "skillPath": "agents/SKILL.md",
-      "computedHash": "1beebb18d44ee097911ef979517ec151cd427d0f40276ff5e330089d86b7de2b"
+      "source": "elevenlabs/skills",
+      "sourceType": "github"
     },
     "animation-vocabulary": {
-      "source": "emilkowalski/skills",
-      "sourceType": "github",
+      "computedHash": "",
       "skillPath": "skills/animation-vocabulary/SKILL.md",
-      "computedHash": "39319fc9a33c15be08666b3685f58666f042ff36bb902b7814c0834a5ba99df4"
+      "source": "emilkowalski/skills",
+      "sourceType": "github"
     },
     "apple-design": {
-      "source": "emilkowalski/skills",
-      "sourceType": "github",
+      "computedHash": "",
       "skillPath": "skills/apple-design/SKILL.md",
-      "computedHash": "8b94db67cb9edaad5f1501010804caa610131f1d2dfda0a27664b2e858deade3"
+      "source": "emilkowalski/skills",
+      "sourceType": "github"
     },
     "better-ui": {
-      "source": "jakubkrehel/skills",
-      "sourceType": "github",
+      "computedHash": "",
       "skillPath": "skills/better-ui/SKILL.md",
-      "computedHash": "d05cf568f197e47b15e71e21b19be1897eba2bf187ef7b0a341bc5ffaf3ffd4d"
+      "source": "jakubkrehel/skills",
+      "sourceType": "github"
     },
     "cavecrew": {
-      "source": "JuliusBrussee/caveman",
-      "sourceType": "github",
+      "computedHash": "",
       "skillPath": "skills/cavecrew/SKILL.md",
-      "computedHash": "505d836228d1c5e14834ff5d62aad72390c7d27f79c6aa7f9a7a55ed6606d6a2"
+      "source": "JuliusBrussee/caveman",
+      "sourceType": "github"
     },
     "caveman": {
-      "source": "JuliusBrussee/caveman",
-      "sourceType": "github",
+      "computedHash": "",
       "skillPath": "skills/caveman/SKILL.md",
-      "computedHash": "1902fa0b569912d0c05736d8d98a72097d9b82719aac88c0c1d03bb546f9176d"
+      "source": "JuliusBrussee/caveman",
+      "sourceType": "github"
     },
     "caveman-commit": {
-      "source": "JuliusBrussee/caveman",
-      "sourceType": "github",
+      "computedHash": "",
       "skillPath": "skills/caveman-commit/SKILL.md",
-      "computedHash": "790a4eeace0be35c6691faf923518ba5bd50f1f1305d1101d09dd4971be94e00"
+      "source": "JuliusBrussee/caveman",
+      "sourceType": "github"
     },
     "caveman-compress": {
-      "source": "JuliusBrussee/caveman",
-      "sourceType": "github",
+      "computedHash": "",
       "skillPath": "skills/caveman-compress/SKILL.md",
-      "computedHash": "1e9b3e2bf68b75dc0252c4328c8514bea79d4d8f7d7259da616ba7d12cad6865"
+      "source": "JuliusBrussee/caveman",
+      "sourceType": "github"
     },
     "caveman-help": {
-      "source": "JuliusBrussee/caveman",
-      "sourceType": "github",
+      "computedHash": "",
       "skillPath": "skills/caveman-help/SKILL.md",
-      "computedHash": "dd85267e76baad76995157e7b9f762dfa557cd58951ee92af0c283f48aa26537"
+      "source": "JuliusBrussee/caveman",
+      "sourceType": "github"
     },
     "caveman-review": {
-      "source": "JuliusBrussee/caveman",
-      "sourceType": "github",
+      "computedHash": "",
       "skillPath": "skills/caveman-review/SKILL.md",
-      "computedHash": "fb7214a1c5793bae6ba8b1be4329e2e6f40dbec6dd911dfb335ad29f09c316a1"
+      "source": "JuliusBrussee/caveman",
+      "sourceType": "github"
     },
     "caveman-stats": {
-      "source": "JuliusBrussee/caveman",
-      "sourceType": "github",
+      "computedHash": "",
       "skillPath": "skills/caveman-stats/SKILL.md",
-      "computedHash": "47ce2de3d6cb39a75047b5c962e4eb3da15594e7397c94103e9a104d42626553"
+      "source": "JuliusBrussee/caveman",
+      "sourceType": "github"
     },
     "code-review": {
-      "source": "mattpocock/skills",
-      "sourceType": "github",
+      "computedHash": "",
       "skillPath": "skills/engineering/code-review/SKILL.md",
-      "computedHash": "caa9a086baaf9e0f7cd71f64edfa83da6821c05e826b083221f3d02e3d6a1905"
+      "source": "mattpocock/skills",
+      "sourceType": "github"
     },
     "codebase-design": {
-      "source": "mattpocock/skills",
-      "sourceType": "github",
+      "computedHash": "",
       "skillPath": "skills/engineering/codebase-design/SKILL.md",
-      "computedHash": "b2888e4f4e8c0af3bfd557575a64b905c44e6248c3101d72077816882b3a92b9"
+      "source": "mattpocock/skills",
+      "sourceType": "github"
     },
     "diagnosing-bugs": {
-      "source": "mattpocock/skills",
-      "sourceType": "github",
+      "computedHash": "",
       "skillPath": "skills/engineering/diagnosing-bugs/SKILL.md",
-      "computedHash": "b35c6a6e37c61ca3169532fbab2300dea26f2ad190e1d2dac065800b8b2bb0aa"
+      "source": "mattpocock/skills",
+      "sourceType": "github"
     },
     "dubbing": {
-      "source": "elevenlabs/skills",
-      "sourceType": "github",
+      "computedHash": "e9b2d15665be0d437a3c1a2298c761343550bfd17b7eadd5941ad9322b856bb3",
       "skillPath": "dubbing/SKILL.md",
-      "computedHash": "a1e90267056a299fe57d624657bde6ae34d98f0faa80fc2b4ded08ea12a9f483"
+      "source": "elevenlabs/skills",
+      "sourceType": "github"
     },
     "emil-design-eng": {
-      "source": "emilkowalski/skills",
-      "sourceType": "github",
+      "computedHash": "",
       "skillPath": "skills/emil-design-eng/SKILL.md",
-      "computedHash": "51f2537e04d15911b41d78e2de24c36a0e26d41beae15e82a954fe5496a5eda9"
+      "source": "emilkowalski/skills",
+      "sourceType": "github"
     },
     "find-animation-opportunities": {
-      "source": "emilkowalski/skills",
-      "sourceType": "github",
+      "computedHash": "",
       "skillPath": "skills/find-animation-opportunities/SKILL.md",
-      "computedHash": "15dc983ce2cd00489fcdc4a92e2752d47e1620f7619038b00eb84c2b97d50597"
+      "source": "emilkowalski/skills",
+      "sourceType": "github"
     },
     "gsap": {
+      "computedHash": "",
       "source": "heygen-com/hyperframes",
-      "sourceType": "github",
-      "computedHash": "dfbf5933e83bdd30a07dcfac67e7c87f9040cf1e09af4bfd14f610c7caeb0893"
+      "sourceType": "github"
     },
     "handoff": {
-      "source": "mattpocock/skills",
-      "sourceType": "github",
+      "computedHash": "",
       "skillPath": "skills/productivity/handoff/SKILL.md",
-      "computedHash": "20e5f4afdef502637510bc5c64d27645d3c85c88df9cb006824bbb0980166319"
+      "source": "mattpocock/skills",
+      "sourceType": "github"
     },
     "hyperframes": {
+      "commit": "c2c28794160d0334d085ead940a123a3c7a7db35",
+      "computedHash": "498b2e1efb58cb03e053fb6e623cc0fd0187fb996a1e6dd045731d7e5eb490b8",
+      "skillPath": "skills/hyperframes/SKILL.md",
       "source": "heygen-com/hyperframes",
-      "sourceType": "github",
-      "computedHash": "a0359ab9703cff7b3df90f5281f40e1ff502df93b3dc305ec0aa29b688855a69"
+      "sourceType": "github"
     },
     "hyperframes-cli": {
+      "commit": "c2c28794160d0334d085ead940a123a3c7a7db35",
+      "computedHash": "c0beb8312f9203e3a6959b75f741d0c447525e31766e62a76f361a2a0db38ac3",
+      "skillPath": "skills/hyperframes-cli/SKILL.md",
       "source": "heygen-com/hyperframes",
-      "sourceType": "github",
-      "computedHash": "04df167a30050a770aac29d0e9b3a953b31c9839f5b4c8c47839ded4f7d87e68"
+      "sourceType": "github"
     },
     "hyperframes-registry": {
+      "commit": "c2c28794160d0334d085ead940a123a3c7a7db35",
+      "computedHash": "a13b092ac3a6f006eea7655ee0da05bb73518b75068d2ea2c575f6f3ffb2ae54",
+      "skillPath": "skills/hyperframes-registry/SKILL.md",
       "source": "heygen-com/hyperframes",
-      "sourceType": "github",
-      "computedHash": "141fcd863a1a02117706712508e8b0df407c3d0ff36e5863123fa4ce2defd14d"
+      "sourceType": "github"
     },
     "improve": {
-      "source": "shadcn/improve",
-      "sourceType": "github",
+      "computedHash": "",
       "skillPath": "skills/improve/SKILL.md",
-      "computedHash": "7a0f09dd535fc84391dc63bea826d6aeab985b92423fa4dd93edacb5dfb82524"
+      "source": "shadcn/improve",
+      "sourceType": "github"
     },
     "improve-animations": {
-      "source": "emilkowalski/skills",
-      "sourceType": "github",
+      "computedHash": "",
       "skillPath": "skills/improve-animations/SKILL.md",
-      "computedHash": "32f23d860467841f5b07cef198fb53efc70f2adaaa6144cf1a3434d782aed246"
+      "source": "emilkowalski/skills",
+      "sourceType": "github"
     },
     "install-anti-slop": {
-      "source": "dmmulroy/anti-slop",
-      "sourceType": "github",
+      "computedHash": "",
       "skillPath": "skills/install-anti-slop/SKILL.md",
-      "computedHash": "8c03582ef9b14d0034d6a21da154449f7b9e6618900fb19886008982b3453f90"
+      "source": "dmmulroy/anti-slop",
+      "sourceType": "github"
     },
     "make-interfaces-feel-better": {
+      "computedHash": "",
       "source": "jakubkrehel/make-interfaces-feel-better",
-      "sourceType": "github",
-      "computedHash": "54b6e221bbe4e2d1a8461c3f9ecabe69daf891f964e9ee5e699c323daa018f2e"
+      "sourceType": "github"
+    },
+    "media-use": {
+      "commit": "c2c28794160d0334d085ead940a123a3c7a7db35",
+      "computedHash": "a04f23ccee0ae06d2dc06c9895e2d2f181feee3ffda024869d56908d326a3ddb",
+      "skillPath": "skills/media-use/SKILL.md",
+      "source": "heygen-com/hyperframes",
+      "sourceType": "github"
     },
     "music": {
-      "source": "elevenlabs/skills",
-      "sourceType": "github",
+      "computedHash": "3d4404243ddc6677198dc4703390f8f7fa581ba5732901c12f571f1bcbd0430c",
       "skillPath": "music/SKILL.md",
-      "computedHash": "7ceca67d5dcc5b777b876f1fe44a4a02134f9f78b71f7356a8b7791ba251b8e1"
+      "source": "elevenlabs/skills",
+      "sourceType": "github"
     },
     "pr": {
-      "source": "mattpocock/skills",
-      "sourceType": "github",
+      "computedHash": "",
       "skillPath": "skills/engineering/pr/SKILL.md",
-      "computedHash": "22a15d4d469344b38e03eb0e95772478393975836289393b1bad3c0febcdc679"
+      "source": "mattpocock/skills",
+      "sourceType": "github"
     },
     "retro": {
-      "source": "mattpocock/skills",
-      "sourceType": "github",
+      "computedHash": "",
       "skillPath": "skills/engineering/retro/SKILL.md",
-      "computedHash": "b8d55851a2909e26c2dbb2e8563719c87b3b700559f604e4df344f8c27e21047"
+      "source": "mattpocock/skills",
+      "sourceType": "github"
+    },
+    "reverse-any-video": {
+      "commit": "c2c28794160d0334d085ead940a123a3c7a7db35",
+      "computedHash": "7caabe833b4754547172f08c37654a237212b8fa91852f68c722c8c9aee4914b",
+      "skillPath": "skills/reverse-any-video/SKILL.md",
+      "source": "heygen-com/hyperframes",
+      "sourceType": "github"
     },
     "review-animations": {
-      "source": "emilkowalski/skills",
-      "sourceType": "github",
+      "computedHash": "",
       "skillPath": "skills/review-animations/SKILL.md",
-      "computedHash": "c92905bff59c3007d07c2638a2a83d5d71c901feef108cce1da0bf3c7cafd579"
+      "source": "emilkowalski/skills",
+      "sourceType": "github"
     },
     "setup-api-key": {
-      "source": "elevenlabs/skills",
-      "sourceType": "github",
+      "computedHash": "4b35518991ed5180e4c0cc4394b543e0e9b46495e90b876d433007f639e7f10a",
       "skillPath": "setup-api-key/SKILL.md",
-      "computedHash": "f8daa32a413354452b90480ffe5acd056dc04608108463bd5d014a8af56dd077"
+      "source": "elevenlabs/skills",
+      "sourceType": "github"
     },
     "shadcn": {
+      "computedHash": "",
       "source": "shadcn/ui",
-      "sourceType": "github",
-      "computedHash": "873c67922d80775a9fdf596db7964b579f0408c30ec6e3d11989f6055bbec89f"
+      "sourceType": "github"
     },
     "sound-effects": {
-      "source": "elevenlabs/skills",
-      "sourceType": "github",
+      "computedHash": "fd3e71842f7bfc52d5050bbc2fe701acdb97b62324944f1ab73659f47c670c57",
       "skillPath": "sound-effects/SKILL.md",
-      "computedHash": "4de004ec3405d836c33207320a477951ce3de2f3dcb68f5365734302b91ad72c"
+      "source": "elevenlabs/skills",
+      "sourceType": "github"
     },
     "speech-engine": {
-      "source": "elevenlabs/skills",
-      "sourceType": "github",
+      "computedHash": "469f7e5fa3d6ee417cd168a9711a539a76b9c623bee02aa0c10ba879d34bde21",
       "skillPath": "speech-engine/SKILL.md",
-      "computedHash": "409fb9839da70eb3341330cd5486a837979eec28be3dbe83290ddff44de910b0"
+      "source": "elevenlabs/skills",
+      "sourceType": "github"
     },
     "speech-to-text": {
-      "source": "elevenlabs/skills",
-      "sourceType": "github",
+      "computedHash": "21b6cbfdc226cb9ed8ef3daac36273ede9e9c42c8501bff0efb590f423eaa836",
       "skillPath": "speech-to-text/SKILL.md",
-      "computedHash": "06f18ad079255645ff81e3f2926a8e7dde145a6e6d6b0df06348cb2ba22d409d"
+      "source": "elevenlabs/skills",
+      "sourceType": "github"
+    },
+    "style-sampling": {
+      "commit": "c2c28794160d0334d085ead940a123a3c7a7db35",
+      "computedHash": "363a54cf4d4dc30dc50864405f97267b9d3460fcdf34638149b244d3157f928c",
+      "skillPath": "skills/style-sampling/SKILL.md",
+      "source": "heygen-com/hyperframes",
+      "sourceType": "github"
     },
     "text-to-speech": {
-      "source": "elevenlabs/skills",
-      "sourceType": "github",
+      "computedHash": "9cd6760eceb89bb1ebc9130b8ac281fb7c2039eb812230a42213e3945f6ad97f",
       "skillPath": "text-to-speech/SKILL.md",
-      "computedHash": "bb182b4e3a864bdc7f04c0401dfd45b2b5c6f144281d5e6ddb7da0c00b7de3ad"
+      "source": "elevenlabs/skills",
+      "sourceType": "github"
     },
     "to-spec": {
-      "source": "mattpocock/skills",
-      "sourceType": "github",
+      "computedHash": "",
       "skillPath": "skills/engineering/to-spec/SKILL.md",
-      "computedHash": "3fa1a0695d4ea242fae9e569e4d22aa1788623197abb33bfadafae7315789bbf"
+      "source": "mattpocock/skills",
+      "sourceType": "github"
     },
     "to-tickets": {
-      "source": "mattpocock/skills",
-      "sourceType": "github",
+      "computedHash": "",
       "skillPath": "skills/engineering/to-tickets/SKILL.md",
-      "computedHash": "bf5e6ebcb4f1272de0c188d5b3901f265a03d1fa9935a21a7a56938e21e2e761"
+      "source": "mattpocock/skills",
+      "sourceType": "github"
     },
     "triage": {
-      "source": "mattpocock/skills",
-      "sourceType": "github",
+      "computedHash": "",
       "skillPath": "skills/engineering/triage/SKILL.md",
-      "computedHash": "a683e69163e23630f39c05a50fb9d83a3795a6a6fbd317357669e082cd43a158"
+      "source": "mattpocock/skills",
+      "sourceType": "github"
     },
     "unslop": {
-      "source": "cursor/plugins",
-      "sourceType": "github",
+      "computedHash": "",
       "skillPath": "pstack/skills/unslop/SKILL.md",
-      "computedHash": "3dfc2afeda677e12c6065497a40df7d895859de1c7d1cffb899b1559d129fe4f"
+      "source": "cursor/plugins",
+      "sourceType": "github"
     },
     "update-skills-from-changelog": {
-      "source": "elevenlabs/skills",
-      "sourceType": "github",
+      "computedHash": "ce0b2234737147e88bebbe42977d027a2f00630e6e6421b2d9318bf1d25e11b0",
       "skillPath": ".agents/skills/update-skills-from-changelog/SKILL.md",
-      "computedHash": "d08cc5333ba774b2a07333fa8913db6d99f652a691f052783511f13fd12503c5"
+      "source": "elevenlabs/skills",
+      "sourceType": "github"
     },
     "voice-changer": {
-      "source": "elevenlabs/skills",
-      "sourceType": "github",
+      "computedHash": "45eb237b32252296bf2d5892a3c5623cb4d4e9b2dd54be4ebe824e945d196d28",
       "skillPath": "voice-changer/SKILL.md",
-      "computedHash": "6e1542754e66fe21c8bffe419c0424c80d0c770217d5466e22813f9f302b75c9"
+      "source": "elevenlabs/skills",
+      "sourceType": "github"
     },
     "voice-isolator": {
-      "source": "elevenlabs/skills",
-      "sourceType": "github",
+      "computedHash": "1aa1dea8ae064dccca14d11f57040d54e8f3d320abf456189b92652db2031e36",
       "skillPath": "voice-isolator/SKILL.md",
-      "computedHash": "d4f7873a0b68ec3deb33d2073bf966551135c83964a37c9cf062a4fb7bc648ea"
+      "source": "elevenlabs/skills",
+      "sourceType": "github"
     },
     "website-to-hyperframes": {
+      "computedHash": "",
       "source": "heygen-com/hyperframes",
-      "sourceType": "github",
-      "computedHash": "0f956a723e132ec60ef172a399d313ccba7ab7189dba0fafdf268b8047a3d925"
+      "sourceType": "github"
     },
     "writing-for-agents": {
-      "source": "mattpocock/skills",
-      "sourceType": "github",
+      "computedHash": "e79a2476b2417b228922453478d9505a6b9af19f3a412e560728ce62ed3555ca",
       "skillPath": "skills/productivity/writing-for-agents/SKILL.md",
-      "computedHash": "95da47fc97af998e85b7d7e6d57b3ac76727c1e290cfe9ea09005aacb826959f"
+      "source": "mattpocock/skills",
+      "sourceType": "github"
     }
-  }
+  },
+  "version": 2
 }

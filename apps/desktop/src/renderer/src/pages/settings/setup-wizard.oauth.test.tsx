@@ -2,16 +2,74 @@ import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { AuthProvider, useAuth } from '@/contexts/auth-context'
-import type { InitOAuthResult } from '@memry/contracts/ipc-auth'
+import type * as Bindings from '../../../../generated/bindings'
+import {
+  commands,
+  type AuthOAuthStarted,
+  type AuthOtpVerified
+} from '../../../../generated/bindings'
 import { SetupWizard } from './setup-wizard'
 
 const state = 'manual-browser-state'
 const authorizationUrl = `https://accounts.google.com/o/oauth2/v2/auth?state=${state}`
-const initOAuth = vi.fn<typeof window.api.syncAuth.initOAuth>()
-const retryOAuth = vi.fn<typeof window.api.syncAuth.retryOAuth>()
-const setupFirstDevice = vi.fn<typeof window.api.syncSetup.setupFirstDevice>()
-let oauthCallback: Parameters<typeof window.api.onOAuthCallback>[0] | undefined
-let oauthError: Parameters<typeof window.api.onOAuthError>[0] | undefined
+type Commands = typeof Bindings.commands
+const { initOAuth, retryOAuth, cancelOAuthCommand, setupFirstDevice, listeners } = vi.hoisted(
+  () => ({
+    initOAuth: vi.fn<Commands['authInitOauth']>(),
+    cancelOAuthCommand: vi.fn<Commands['authCancelOauth']>(),
+    retryOAuth: vi.fn<Commands['authRetryOauth']>(),
+    setupFirstDevice: vi.fn<Commands['syncSetupFirstDevice']>(),
+    listeners: new Map<string, (payload: unknown) => void>()
+  })
+)
+let oauthCallback: ((payload: { code: string; state: string }) => void) | undefined
+let oauthError: ((payload: { error: string }) => void) | undefined
+
+// The sign-in reaches Rust through its generated commands and events.
+vi.mock('../../../../generated/bindings', async () => {
+  const actual = await import('@tests/utils/binding-mocks')
+  const event = (name: string) => ({
+    listen: async (handler: (received: { payload: unknown }) => void) => {
+      const callback = (payload: unknown): void => handler({ payload })
+      listeners.set(name, callback)
+      return () => {
+        if (listeners.get(name) === callback) listeners.delete(name)
+      }
+    }
+  })
+  return {
+    ...actual,
+    commands: {
+      ...actual.commands,
+      authRequestOtp: vi.fn<Commands['authRequestOtp']>().mockResolvedValue({ expiresIn: 60 }),
+      authVerifyOtp: vi.fn<Commands['authVerifyOtp']>(),
+      authCancelOtp: vi.fn<Commands['authCancelOtp']>(),
+      authInitOauth: initOAuth,
+      authRetryOauth: retryOAuth,
+      authCancelOauth: cancelOAuthCommand,
+      syncSetupFirstDevice: setupFirstDevice,
+      accountGetInfo: vi.fn().mockResolvedValue({
+        signedIn: false,
+        email: null,
+        deviceId: null,
+        needsRecoveryConfirmation: false,
+        encryptionState: 'not-required',
+        plan: null
+      }),
+      authRefreshToken: vi.fn().mockResolvedValue({ success: true, sessionEnded: false })
+    },
+    events: {
+      ...actual.events,
+      authOtpDetectedEvent: event('otp'),
+      authSessionExpiredEvent: event('expired'),
+      syncStatusChangedEvent: event('status'),
+      authOauthCallbackEvent: event('callback'),
+      authOauthErrorEvent: event('error'),
+      authSessionRefreshedEvent: event('refreshed'),
+      billingStatusChangedEvent: event('billing')
+    }
+  }
+})
 
 function AuthStatus() {
   const { state: auth, cancelOAuth } = useAuth()
@@ -32,45 +90,67 @@ function renderSignIn() {
   )
 }
 
+it.each(['success', 'failure'])(
+  'ignores a late %s after leaving pending email verification and allows retry',
+  async (outcome) => {
+    const user = userEvent.setup()
+    const pending = Promise.withResolvers<AuthOtpVerified>()
+    const cancelled = Promise.withResolvers<null>()
+    vi.mocked(commands.authCancelOtp).mockReturnValueOnce(cancelled.promise)
+    const verified: AuthOtpVerified = {
+      isNewUser: false,
+      needsSetup: false,
+      needsRecoveryInput: false,
+      deviceId: 'known-device',
+      isPaid: false,
+      encryptionState: 'ready'
+    }
+    vi.mocked(commands.authVerifyOtp)
+      .mockReturnValueOnce(pending.promise)
+      .mockResolvedValue(verified)
+    renderSignIn()
+    const enterCode = async () => {
+      await user.type(await screen.findByLabelText('Email address'), 'owner@example.invalid')
+      await user.click(screen.getByRole('button', { name: 'Continue' }))
+      await user.type(await screen.findByLabelText('6-digit verification code'), '123456')
+    }
+
+    await enterCode()
+    expect(screen.getByLabelText('6-digit verification code')).toBeDisabled()
+    await user.click(screen.getByRole('button', { name: 'Use a different email' }))
+    expect(screen.queryByLabelText('Email address')).not.toBeInTheDocument()
+    await act(async () => cancelled.resolve(null))
+    await waitFor(() => expect(screen.getByLabelText('Email address')).toBeEnabled())
+    await act(async () => {
+      if (outcome === 'success') pending.resolve(verified)
+      else pending.reject(new Error('Expired code'))
+    })
+
+    expect(screen.getByLabelText('Authentication status')).toHaveTextContent(/^unauthenticated$/)
+    expect(screen.getByLabelText('Email address')).toBeEnabled()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    await enterCode()
+    await waitFor(() =>
+      expect(screen.getByLabelText('Authentication status')).toHaveTextContent(/^authenticated$/)
+    )
+  }
+)
+
 describe('Google sign-in browser recovery', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    oauthCallback = undefined
-    oauthError = undefined
+    listeners.clear()
+    oauthCallback = (payload) => listeners.get('callback')?.(payload)
+    oauthError = (payload) => listeners.get('error')?.(payload)
     initOAuth.mockResolvedValue({ state, authorizationUrl, browserOpened: false })
     retryOAuth.mockResolvedValue({ browserOpened: true })
+    cancelOAuthCommand.mockResolvedValue(null)
     setupFirstDevice.mockResolvedValue({
-      success: true,
       deviceId: 'known-device',
       needsRecoverySetup: false,
-      needsRecoveryInput: false
-    })
-    Object.assign(window.api.syncAuth, {
-      initOAuth,
-      retryOAuth,
-      refreshToken: vi.fn().mockResolvedValue({ success: true })
-    })
-    Object.assign(window.api.syncSetup, { setupFirstDevice })
-    Object.assign(window.api.syncDevices, {
-      getDevices: vi.fn().mockResolvedValue({ devices: [] })
-    })
-    Object.assign(window.api, {
-      onSessionExpired: vi.fn(() => vi.fn()),
-      onTokenRefreshed: vi.fn(() => vi.fn()),
-      onSyncStatusChanged: vi.fn(() => vi.fn()),
-      onOAuthError: vi.fn((callback: Parameters<typeof window.api.onOAuthError>[0]) => {
-        oauthError = callback
-        return () => {
-          oauthError = undefined
-        }
-      }),
-      onLinkingFinalized: vi.fn(() => vi.fn()),
-      onOAuthCallback: vi.fn((callback: Parameters<typeof window.api.onOAuthCallback>[0]) => {
-        oauthCallback = callback
-        return () => {
-          oauthCallback = undefined
-        }
-      })
+      needsRecoveryInput: false,
+      isPaid: false,
+      encryptionState: 'not-required'
     })
   })
 
@@ -97,11 +177,7 @@ describe('Google sign-in browser recovery', () => {
     await waitFor(() =>
       expect(screen.getByLabelText('Authentication status')).toHaveTextContent(/^authenticated$/)
     )
-    expect(setupFirstDevice).toHaveBeenCalledExactlyOnceWith({
-      provider: 'google',
-      oauthToken: 'manual-code',
-      state
-    })
+    expect(setupFirstDevice).toHaveBeenCalledExactlyOnceWith('google', 'manual-code', state)
     expect(screen.queryByRole('button', { name: 'Copy sign-in link' })).not.toBeInTheDocument()
 
     act(() => oauthCallback?.({ code: 'manual-code', state }))
@@ -122,28 +198,28 @@ describe('Google sign-in browser recovery', () => {
     expect(screen.getByRole('button', { name: 'Copy sign-in link' })).toBeEnabled()
     await user.click(screen.getByRole('button', { name: 'Try opening browser again' }))
     await waitFor(() => expect(retryOAuth).toHaveBeenCalledTimes(2))
-    expect(retryOAuth.mock.calls).toEqual([[{ state }], [{ state }]])
+    expect(retryOAuth.mock.calls).toEqual([[state], [state]])
     expect(initOAuth).toHaveBeenCalledTimes(1)
 
     act(() => oauthCallback?.({ code: 'retry-code', state }))
     await waitFor(() =>
       expect(screen.getByLabelText('Authentication status')).toHaveTextContent(/^authenticated$/)
     )
-    expect(setupFirstDevice).toHaveBeenCalledWith({
-      provider: 'google',
-      oauthToken: 'retry-code',
-      state
-    })
+    expect(setupFirstDevice).toHaveBeenCalledWith('google', 'retry-code', state)
   })
 
-  it.each(['failure response', 'rejected IPC'])(
+  it.each(['command error', 'rejected IPC'])(
     'preserves the actionable initiation error after a %s',
     async (failure) => {
       const user = userEvent.setup()
       const message = 'Google sign-in is unavailable. Check your connection and try again.'
       const wrappedMessage = `Error invoking remote method 'sync:auth:init-oauth': Error: ${message}`
-      if (failure === 'failure response') {
-        initOAuth.mockResolvedValueOnce({ success: false, error: wrappedMessage })
+      if (failure === 'command error') {
+        initOAuth.mockRejectedValueOnce({
+          kind: 'api',
+          code: 'oauth_init',
+          message: wrappedMessage
+        })
       } else {
         initOAuth.mockRejectedValueOnce(new Error(wrappedMessage))
       }
@@ -167,10 +243,10 @@ describe('Google sign-in browser recovery', () => {
 
   it('does not show an error when a cancelled pending initiation settles', async () => {
     const user = userEvent.setup()
-    let finishLaunch: ((result: InitOAuthResult) => void) | undefined
+    let finishLaunch: ((result: AuthOAuthStarted) => void) | undefined
     initOAuth.mockImplementationOnce(
       () =>
-        new Promise<InitOAuthResult>((resolve) => {
+        new Promise<AuthOAuthStarted>((resolve) => {
           finishLaunch = resolve
         })
     )
@@ -182,6 +258,8 @@ describe('Google sign-in browser recovery', () => {
     await user.click(screen.getByRole('button', { name: 'Continue with Google' }))
     expect(screen.getByRole('button', { name: 'Continue with Google' })).toBeDisabled()
     await user.click(screen.getByRole('button', { name: 'Cancel Google sign-in' }))
+    // Rust ends the attempt once the start in flight has opened it.
+    expect(cancelOAuthCommand).toHaveBeenCalledOnce()
     await act(async () => {
       finishLaunch?.({ state, authorizationUrl, browserOpened: false })
     })
@@ -195,10 +273,10 @@ describe('Google sign-in browser recovery', () => {
 
   it('accepts a matching callback that arrives before the browser launch IPC settles', async () => {
     const user = userEvent.setup()
-    let finishLaunch: ((result: InitOAuthResult) => void) | undefined
+    let finishLaunch: ((result: AuthOAuthStarted) => void) | undefined
     initOAuth.mockImplementationOnce(
       () =>
-        new Promise<InitOAuthResult>((resolve) => {
+        new Promise<AuthOAuthStarted>((resolve) => {
           finishLaunch = resolve
         })
     )
@@ -216,11 +294,7 @@ describe('Google sign-in browser recovery', () => {
     await waitFor(() =>
       expect(screen.getByLabelText('Authentication status')).toHaveTextContent(/^authenticated$/)
     )
-    expect(setupFirstDevice).toHaveBeenCalledExactlyOnceWith({
-      provider: 'google',
-      oauthToken: 'early-code',
-      state
-    })
+    expect(setupFirstDevice).toHaveBeenCalledExactlyOnceWith('google', 'early-code', state)
   })
 
   it('allows another sign-in method after cancellation and ignores the abandoned callback', async () => {
@@ -232,6 +306,8 @@ describe('Google sign-in browser recovery', () => {
     await user.click(screen.getByRole('button', { name: 'Continue with Google' }))
     await user.click(await screen.findByRole('button', { name: 'Use another sign-in method' }))
 
+    // The loopback closes and the session signs out, not only the wizard.
+    expect(cancelOAuthCommand).toHaveBeenCalledOnce()
     expect(screen.getByRole('button', { name: 'Continue with Google' })).toBeEnabled()
     expect(screen.getByLabelText('Authentication status')).toHaveTextContent('unauthenticated')
     act(() => oauthCallback?.({ code: 'abandoned-code', state }))
@@ -250,11 +326,7 @@ describe('Google sign-in browser recovery', () => {
     await waitFor(() =>
       expect(screen.getByLabelText('Authentication status')).toHaveTextContent(/^authenticated$/)
     )
-    expect(setupFirstDevice).toHaveBeenCalledExactlyOnceWith({
-      provider: 'google',
-      oauthToken: 'new-code',
-      state: 'new-state'
-    })
+    expect(setupFirstDevice).toHaveBeenCalledExactlyOnceWith('google', 'new-code', 'new-state')
   })
 
   it('reenables sign-in when the main process expires the waiting session', async () => {

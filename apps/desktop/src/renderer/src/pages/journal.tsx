@@ -48,16 +48,17 @@ import {
   AlertDialogTitle
 } from '@/components/ui/alert-dialog'
 import { journalService } from '@/services/journal-service'
-import { extractErrorMessage } from '@/lib/ipc-error'
 import { ContentArea, type Block, type HeadingInfo } from '@/components/note'
 import { FoldLevelControl } from '@/components/note/fold/fold-level-control'
 import { FoldSurface } from '@/components/note/fold/fold-surface'
 import { useNoteFold } from '@/components/note/fold/use-note-fold'
 import { useInlineTagEdits, type InlineTagEdit } from '@/hooks/use-inline-tag-edits'
 import { useVaultConfig } from '@/hooks/use-vault-config'
+import { useDatabaseReadOnly } from '@/hooks/use-database-read-only'
 import { useHasOwnNoteLock, useIsNoteLocked } from '@/lib/vault-locks-store'
+import { useIsNoteExcluded } from '@/lib/excluded-notes-store'
 import { journalPathForDate } from '@/lib/journal-path'
-import { LockedNoteNotice } from '@/components/note/locked-note-notice'
+import { DatabaseReadOnlyNotice, LockedNoteNotice } from '@/components/note/locked-note-notice'
 import { NoteFilesDownloadNotice } from '@/components/note/note-files-download-notice'
 import { isOutsideAllBlocks } from '@/components/note/content-area/marquee-hit-test'
 import type { WikiLinkOpenTarget } from '@/components/note/content-area/types'
@@ -66,7 +67,7 @@ import {
   BacklinksSection,
   OutgoingLinksSection,
   type Backlink,
-  backlinkId
+  toBacklink
 } from '@/components/note/backlinks'
 
 import { TagsRow, type Tag } from '@/components/note/tags-row'
@@ -103,6 +104,7 @@ import {
   toJournalViewState,
   type JournalDrill
 } from './journal-view-state'
+import { VERSION_HISTORY_REQUEST_KEY } from './note/use-replaced-outside-edit'
 import { resolveWikiLink } from '@/lib/wikilink-resolver'
 import { journalDayTab } from '@/lib/memry-links'
 import { scrollToHeadingBlock, scrollToHeadingWhenReady } from '@/lib/scroll-to-heading'
@@ -137,6 +139,7 @@ import { AgentReviewSurface, useAgentBodyReview } from '@/components/note/agent-
 import { useT } from '@memry/i18n/renderer'
 import { useDialogState } from '@/hooks/use-dialog-state'
 import { useJournalCommands, type JournalDialog } from './journal/use-journal-commands'
+import { openLink } from '@/lib/external-link-guard'
 
 const log = createLogger('Page:Journal')
 
@@ -215,6 +218,13 @@ export function JournalPage({ className }: JournalPageProps): React.JSX.Element 
     defaultValue: undefined,
     parse: (raw) => (typeof raw === 'string' ? raw : undefined)
   })
+  // The replaced-outside-edit toast of a day no longer shown opens the day here, with its version
+  // history (#7732), as a note's opens in its note tab. Taken once the day has loaded.
+  const [versionsRequested, setVersionsRequested] = useTabViewState<boolean>({
+    key: VERSION_HISTORY_REQUEST_KEY,
+    defaultValue: false,
+    parse: (raw) => (raw === true ? true : undefined)
+  })
   const currentViewState = useMemo<JournalViewState>(
     () => toJournalViewState(drill, selectedDate),
     [drill, selectedDate]
@@ -232,6 +242,20 @@ export function JournalPage({ className }: JournalPageProps): React.JSX.Element 
   // Headings state for outline panel
   const [headings, setHeadings] = useState<HeadingItem[]>([])
 
+  const dateParts = useMemo(
+    () => formatDateParts(selectedDate, dateLabels),
+    [selectedDate, dateLabels]
+  )
+  const journalNoteTitle = useMemo(
+    () =>
+      t('export.noteTitle', {
+        month: dateParts.month,
+        day: dateParts.day,
+        year: dateParts.year
+      }),
+    [dateParts.day, dateParts.month, dateParts.year, t]
+  )
+
   // Journal entry hook
   const {
     entry,
@@ -247,15 +271,21 @@ export function JournalPage({ className }: JournalPageProps): React.JSX.Element 
     retrySave,
     dismissSaveError,
     deleteEntry
-  } = useJournalEntry(selectedDate)
+  } = useJournalEntry(selectedDate, {
+    title: journalNoteTitle,
+    showVersionHistory: () => dialog.show('versionHistory')
+  })
   const entryId = entry?.id ?? null
   const vaultConfig = useVaultConfig()
   // A journal file sits under a folder lock when the owner locked the journal
-  // folder (shown in the sidebar) or a folder above it; main refuses the write.
-  const isLocked = useIsNoteLocked(
-    entryId,
-    vaultConfig ? journalPathForDate(selectedDate, vaultConfig) : null
-  )
+  // folder (shown in the sidebar) or a folder above it, or in an excluded folder
+  // (#3530); main refuses the write.
+  const dayPath = vaultConfig ? journalPathForDate(selectedDate, vaultConfig) : null
+  const isExcluded = useIsNoteExcluded(dayPath)
+  const isLocked = useIsNoteLocked(entryId, dayPath) || isExcluded
+  // This device can't save (#4268). A day with no note yet has no editor host to say so.
+  const databaseReadOnly = useDatabaseReadOnly()
+  const fieldsReadOnly = isLocked || databaseReadOnly
   const hasOwnLock = useHasOwnNoteLock(entryId)
   const lockAction = hasOwnLock ? 'unlock' : entryId && !isLocked ? 'lock' : undefined
 
@@ -323,25 +353,18 @@ export function JournalPage({ className }: JournalPageProps): React.JSX.Element 
   // Settings modal
   const { open: openSettingsModal } = useSettingsModal()
 
-  // Bookmark state - use entry.id (e.g., "j2026-01-13") to match notes_cache lookup
-  const { isBookmarked, toggle: toggleBookmark } = useIsBookmarked('journal', entryId ?? '')
-
-  // An empty day has no entry file to bookmark yet, so bookmarking it creates
-  // the entry first. `updateEntry` creates a missing entry and leaves an
-  // existing entry's content alone, so it cannot clobber the editor's own save.
+  // Keep the toolbar on the same bookmark key while the empty day's file is created.
+  const { isBookmarked, toggle: toggleBookmark } = useIsBookmarked(
+    'journal',
+    entryId ?? generateJournalId(selectedDate)
+  )
   const handleBookmarkToggle = useCallback(async () => {
-    if (entryId) {
-      await toggleBookmark()
-      return
-    }
-    try {
-      const created = await journalService.updateEntry({ date: selectedDate })
-      await window.api.bookmarks.toggle({ itemType: 'journal', itemId: created.id })
-    } catch (err) {
-      log.error('Failed to bookmark journal entry:', err)
-      toast.error(extractErrorMessage(err, t('toast.bookmarkFailed')))
-    }
-  }, [entryId, toggleBookmark, selectedDate, t])
+    await toggleBookmark(
+      entryId
+        ? undefined
+        : async () => (await journalService.updateEntry({ date: selectedDate })).id
+    )
+  }, [entryId, toggleBookmark, selectedDate])
 
   const entryTags = useMemo(() => entry?.tags ?? [], [entry?.tags])
   const chipTags = useMemo(
@@ -410,19 +433,6 @@ export function JournalPage({ className }: JournalPageProps): React.JSX.Element 
   // Date parts and heatmap
   const isToday = selectedDate === today
   const selectedDateObj = parseISODate(selectedDate)
-  const dateParts = useMemo(
-    () => formatDateParts(selectedDate, dateLabels),
-    [selectedDate, dateLabels]
-  )
-  const journalNoteTitle = useMemo(
-    () =>
-      t('export.noteTitle', {
-        month: dateParts.month,
-        day: dateParts.day,
-        year: dateParts.year
-      }),
-    [dateParts.day, dateParts.month, dateParts.year, t]
-  )
 
   const viewMonth =
     currentViewState.type === 'month' ? currentViewState.month : dateParts.monthIndex
@@ -624,8 +634,17 @@ export function JournalPage({ className }: JournalPageProps): React.JSX.Element 
   } = usePropertySection({
     entityId: entry?.id ?? null,
     includeExplicitType: true,
-    canEdit: () => !isLocked,
-    onBlocked: () => toast.error(notesT('errors:vaultLock.noteReadOnly'))
+    canEdit: () => !fieldsReadOnly,
+    onBlocked: () =>
+      toast.error(
+        notesT(
+          isLocked
+            ? isExcluded
+              ? 'errors:note.excluded'
+              : 'errors:vaultLock.noteReadOnly'
+            : 'editor.databaseReadOnly'
+        )
+      )
   })
 
   const [propertiesCollapsed, togglePropertiesCollapsed, setPropertiesCollapsed] =
@@ -785,7 +804,6 @@ export function JournalPage({ className }: JournalPageProps): React.JSX.Element 
     [updateContent]
   )
   const review = useCriticMarkupReview({
-    documentKey: selectedDate,
     markdown: editorState.content,
     onMarkdownChange: handleMarkdownChange
   })
@@ -851,10 +869,7 @@ export function JournalPage({ className }: JournalPageProps): React.JSX.Element 
   const showGridRail = hasReviewContent && isFullWidth
   const showCanvasRail = hasReviewContent && !isFullWidth && !railHidden
   const handleContentChange = useCallback((_newBlocks: Block[]) => {}, [])
-  const handleLinkClick = useCallback(
-    (href: string) => window.open(href, '_blank', 'noopener,noreferrer'),
-    []
-  )
+  const handleLinkClick = useCallback((href: string) => openLink(href), [])
 
   /**
    * Scrolls to a heading by TEXT, which is all `[[#Heading]]` carries — a block
@@ -886,6 +901,24 @@ export function JournalPage({ className }: JournalPageProps): React.JSX.Element 
       onSettled: () => setHeadingRequest(undefined)
     })
   }, [headingRequest, isDataPending, setHeadingRequest])
+
+  const showDialog = dialog.show
+  useEffect(() => {
+    /* oxlint-disable react-you-might-not-need-an-effect/no-event-handler -- the request arrives via tab state from the toast; the effect takes it once the day loaded */
+    if (!versionsRequested || isDataPending) return
+    if (drill.type !== 'day') setDrill(DEFAULT_JOURNAL_DRILL)
+    if (entry) showDialog('versionHistory')
+    /* oxlint-enable react-you-might-not-need-an-effect/no-event-handler */
+    setVersionsRequested(false)
+  }, [
+    versionsRequested,
+    isDataPending,
+    drill.type,
+    setDrill,
+    entry,
+    showDialog,
+    setVersionsRequested
+  ])
 
   const handleInternalLinkClick = useCallback(
     async (linkedNoteIdOrTitle: string, open?: WikiLinkOpenTarget) => {
@@ -1080,8 +1113,8 @@ export function JournalPage({ className }: JournalPageProps): React.JSX.Element 
     setIsDeleting(true)
     try {
       const deleted = await deleteEntry()
-      if (!deleted) {
-        toast.error(t('toast.deleteFailed'))
+      if (!deleted.success) {
+        toast.error(deleted.error ?? t('toast.deleteFailed'))
         return
       }
       dialog.close()
@@ -1158,23 +1191,8 @@ export function JournalPage({ className }: JournalPageProps): React.JSX.Element 
         .slice(0, -1)
         .join('/')
         .replace(/^notes\//, '')
-      return {
-        id: backlinkId(bl.sourceId, bl.via),
-        noteId: bl.sourceId,
-        noteTitle: bl.sourceTitle,
-        folder: folderPath,
-        // oxlint-disable-next-line react/purity -- wall-clock read is intentional; recomputed only when memo inputs change
-        date: new Date(),
-        mentions: (bl.contexts ?? []).map((ctx, i) => ({
-          id: `mention-${bl.sourceId}-${i}`,
-          snippet: ctx.snippet,
-          linkStart: ctx.linkStart,
-          linkEnd: ctx.linkEnd
-        })),
-        via: bl.via,
-        sourceJournalDate: bl.sourceJournalDate,
-        sourceTags: bl.sourceTags
-      }
+      // oxlint-disable-next-line react/purity -- wall-clock read is intentional; recomputed only when memo inputs change
+      return toBacklink(bl, folderPath, new Date())
     })
   }, [rawBacklinks])
 
@@ -1365,14 +1383,14 @@ export function JournalPage({ className }: JournalPageProps): React.JSX.Element 
                           className="group/metadata flex flex-col gap-2.5 pb-[15px]"
                           data-marquee-ignore
                         >
-                          {isLocked && <LockedNoteNotice />}
+                          {isLocked && <LockedNoteNotice excluded={isExcluded} />}
                           {entryId && <NoteFilesDownloadNotice key={entryId} noteId={entryId} />}
                           <JournalDateDisplay viewState={currentViewState} dateParts={dateParts} />
                           <NoteNamesLine
                             noteId={entryId}
                             title={selectedDate}
                             aliases={entry?.aliases ?? []}
-                            disabled={isLocked}
+                            disabled={fieldsReadOnly}
                           />
                           <TagsRow
                             tags={journalTags}
@@ -1383,7 +1401,7 @@ export function JournalPage({ className }: JournalPageProps): React.JSX.Element 
                             onRemoveTag={handleRemoveTag}
                             className="mb-0"
                             hideWhenEmpty
-                            disabled={isLocked}
+                            disabled={fieldsReadOnly}
                           />
                           {properties.length > 0 && (
                             <InfoSection
@@ -1397,7 +1415,7 @@ export function JournalPage({ className }: JournalPageProps): React.JSX.Element 
                               onPropertyOrderChange={handlePropertyOrderChange}
                               onAddProperty={handleAddPropertyWithExpand}
                               onDeleteProperty={handleDeleteProperty}
-                              disabled={isLocked}
+                              disabled={fieldsReadOnly}
                               renderPropertyAction={renderPropertyHistory}
                             />
                           )}
@@ -1418,7 +1436,7 @@ export function JournalPage({ className }: JournalPageProps): React.JSX.Element 
                                 ? () => requestNoteNameInput(entryId)
                                 : undefined
                             }
-                            disabled={isLocked}
+                            disabled={fieldsReadOnly}
                           />
                         </div>
 
@@ -1440,6 +1458,10 @@ export function JournalPage({ className }: JournalPageProps): React.JSX.Element 
                               {/* Hidden, never unmounted, while an agent edit is under
                               review: the editor keeps its Y.Doc binding and undo
                               history until the review is settled. */}
+                              {/* A bound editor shows its own notice. */}
+                              {databaseReadOnly && !entryId && (
+                                <DatabaseReadOnlyNotice className="mb-2" />
+                              )}
                               <FoldSurface fold={fold}>
                                 <div
                                   className={cn(agentReview && 'hidden')}
@@ -1449,7 +1471,10 @@ export function JournalPage({ className }: JournalPageProps): React.JSX.Element 
                                     key={editorState.key}
                                     noteId={entry?.id}
                                     journalDate={selectedDate}
-                                    editable={!isLocked}
+                                    // The editor shown while the day loads is replaced once it
+                                    // has: what it took would be dropped, or saved and then
+                                    // overwritten by the next save from the new one.
+                                    editable={!fieldsReadOnly && editorLoadState === 'loaded'}
                                     initialContent={review.editorInitialContent}
                                     contentType="markdown"
                                     externalContentRevision={externalUpdateCount}
@@ -1491,11 +1516,13 @@ export function JournalPage({ className }: JournalPageProps): React.JSX.Element 
                                         review.getMarkdownSourceOffsetForEditorOffset,
                                       getEditorOffsetForMarkdownSourceOffset:
                                         review.getEditorOffsetForMarkdownSourceOffset,
+                                      onPersistCurrentMarkdown: review.persistCurrentMarkdown,
                                       onPlainMarkdownChange: review.handlePlainMarkdownChange,
+                                      onLivePlainMarkdownChange: review.followLivePlainMarkdown,
                                       onHoveredMarkChange: review.setHoveredMarkId,
                                       onMarkPositionsChange: review.setMarkPositions,
                                       onReplaceMarksFromYjs: review.replaceMarksFromYjs,
-                                      onDocBindingChange: review.setDocBinding
+                                      onMarksDocBound: review.setMarksDocBound
                                     }}
                                   />
                                 </div>

@@ -112,6 +112,18 @@ struct LocalVaultRegistry: VaultRegistry {
     }
 }
 
+/// The registry for a signed-in local-only vault (free plan or deferred key
+/// setup): ensures a local vault exists on this device without calling sync
+/// endpoints.
+struct EnsuringLocalVaultRegistry: VaultRegistry {
+    let store: LocalVaultStore
+
+    func vaults() async throws -> [VaultSummary] {
+        if store.id == nil { store.create() }
+        return store.summary.map { [$0] } ?? []
+    }
+}
+
 /// Opens a vault after making sure this device can sign writes.
 ///
 /// The writers refuse to write without a device identity, and a phone that

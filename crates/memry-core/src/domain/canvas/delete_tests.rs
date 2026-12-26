@@ -4,6 +4,8 @@ use serde_json::json;
 
 use super::tests::{LOCAL_DEVICE, NOW, VAULT_ID, inbound, open, outbox, scene_with, seed};
 use super::{ITEM_TYPE, delete, get, list_owned_by};
+use crate::api::auth::LocalDevice;
+use crate::api::canvas::Canvases;
 use crate::api::errors::StorageError;
 use crate::domain::notes::{self, NewNote};
 use crate::storage::repositories::sync_items::{self, ApplyOutcome};
@@ -21,20 +23,38 @@ fn a_canvas_delete_tombstones_it_and_queues_the_delete() {
     let (db, _dir) = open("canvas-delete-local");
     db.call_blocking(|conn| {
         seed(conn, "c1", &scene_with("n"), json!({ "A": 1 }), json!({}));
-        delete(conn, "c1", LOCAL_DEVICE, NOW)?.acknowledge();
+        assert!(delete(conn, "c1", LOCAL_DEVICE, NOW)?);
         assert_eq!(get(conn, "c1")?, None);
         assert_eq!(deleted_at(conn, "c1"), Some(NOW));
         assert_eq!(
             outbox(conn),
             [(ITEM_TYPE.to_owned(), "c1".to_owned(), "delete".to_owned())]
         );
-        assert!(matches!(
-            delete(conn, "c1", LOCAL_DEVICE, NOW),
-            Err(StorageError::NotFound { .. })
-        ));
+        assert!(!delete(conn, "c1", LOCAL_DEVICE, NOW)?);
         Ok(())
     })
     .expect("delete");
+}
+
+#[test]
+fn api_canvas_delete_returns_not_found_when_already_deleted() {
+    let (db, _dir) = open("canvas-api-delete");
+    db.call_blocking(|conn| {
+        seed(conn, "c1", &scene_with("n"), json!({ "A": 1 }), json!({}));
+        Ok(())
+    })
+    .expect("seed");
+    let canvases = Canvases::for_device(
+        db.clone(),
+        VAULT_ID.to_owned(),
+        &LocalDevice::from_public_key(&[7u8; 32]).expect("device"),
+    );
+    canvases.delete("c1".to_owned()).expect("first delete");
+    assert_eq!(canvases.canvas("c1".to_owned()).expect("get"), None);
+    assert!(matches!(
+        canvases.delete("c1".to_owned()),
+        Err(StorageError::NotFound { .. })
+    ));
 }
 
 #[test]
@@ -104,4 +124,91 @@ fn a_note_delete_tombstones_and_queues_its_canvas_and_the_conflict_copy() {
         Ok(())
     })
     .expect("note delete");
+}
+
+#[cfg(feature = "markdown")]
+#[test]
+fn a_folder_delete_and_external_removal_tombstone_owned_canvases_and_keep_others() {
+    use crate::domain::note_files::{self, NoteFileStat, StampMark};
+    use crate::domain::notes::{folder_delete, removal};
+
+    let (db, _dir) = open("canvas-delete-folder-and-removal");
+    db.call_blocking(|conn| {
+        for (id, folder, title) in [
+            ("n-folder", Some("Work"), "Spec"),
+            ("n-ext", None, "Scratch"),
+        ] {
+            let note = NewNote {
+                id,
+                title,
+                folder_path: folder,
+                content: "",
+                tags: &[],
+                properties: None,
+                emoji: None,
+            };
+            notes::create(conn, &note, LOCAL_DEVICE, NOW)?.acknowledge();
+        }
+        note_files::upsert_stats_as(
+            conn,
+            &[NoteFileStat {
+                note_id: "n-ext".to_owned(),
+                path: "Scratch.md".to_owned(),
+                file_type: "markdown".to_owned(),
+                mime_type: Some("text/markdown".to_owned()),
+                file_size: Some(0),
+                content_hash: Some("h1".to_owned()),
+                file_hash: Some("h1".to_owned()),
+                indexed_at: NOW,
+            }],
+            StampMark::Now,
+        )?;
+        seed(
+            conn,
+            "cv-folder",
+            &scene_with("a"),
+            json!({ "A": 1 }),
+            json!({ "ownerNoteId": "n-folder" }),
+        );
+        seed(
+            conn,
+            "cv-ext",
+            &scene_with("b"),
+            json!({ "A": 1 }),
+            json!({ "ownerNoteId": "n-ext" }),
+        );
+        seed(
+            conn,
+            "cv-free",
+            &scene_with("c"),
+            json!({ "A": 1 }),
+            json!({}),
+        );
+        seed(
+            conn,
+            "cv-other",
+            &scene_with("d"),
+            json!({ "A": 1 }),
+            json!({ "ownerNoteId": "n-other" }),
+        );
+        conn.execute("DELETE FROM outbox", [])
+            .expect("clear outbox");
+
+        folder_delete::begin(conn, "Work", &["n-folder"]).expect("begin");
+        folder_delete::deleted_by_app(conn, "Work", &["n-folder"], LOCAL_DEVICE, NOW + 1)?;
+        assert_eq!(get(conn, "cv-folder")?, None);
+        assert_eq!(deleted_at(conn, "cv-folder"), Some(NOW + 1));
+        assert!(get(conn, "cv-ext")?.is_some());
+        assert!(get(conn, "cv-free")?.is_some());
+        assert!(get(conn, "cv-other")?.is_some());
+
+        let outcome = removal::removed(conn, "n-ext", "Scratch.md", LOCAL_DEVICE, NOW + 2)?;
+        assert_eq!(outcome, crate::domain::notes::identity::Removed::Deleted);
+        assert_eq!(get(conn, "cv-ext")?, None);
+        assert_eq!(deleted_at(conn, "cv-ext"), Some(NOW + 2));
+        assert!(get(conn, "cv-free")?.is_some());
+        assert!(get(conn, "cv-other")?.is_some());
+        Ok(())
+    })
+    .expect("folder and external removal");
 }

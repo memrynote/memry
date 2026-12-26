@@ -1,38 +1,37 @@
 import { render, screen } from '@testing-library/react'
-import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 
 import { EventRepeatField } from './event-repeat-field'
 
-function renderField(props: Partial<React.ComponentProps<typeof EventRepeatField>> = {}) {
-  const onChange = vi.fn()
+vi.mock('@memry/i18n/renderer', () => ({
+  useT: () => ({ t: (key: string) => key, i18n: { language: 'en-US' } })
+}))
+
+vi.mock('react-i18next', () => ({
+  getI18n: () => ({ getFixedT: () => (key: string) => key })
+}))
+
+const renderField = (value: string | null) =>
   render(
     <EventRepeatField
-      rrule={null}
-      // Tuesday
-      startAt="2026-05-12T09:00"
+      value={value}
+      onChange={vi.fn()}
+      startDate={new Date(2026, 4, 12)}
       isAllDay={false}
-      onChange={onChange}
-      {...props}
     />
   )
-  return { onChange }
-}
 
 describe('EventRepeatField', () => {
-  it('turns a picked repeat into the rule the event stores', async () => {
-    const { onChange } = renderField()
-
-    await userEvent.click(screen.getByRole('button', { name: /repeat/i }))
-    await userEvent.click(await screen.findByRole('menuitem', { name: /every weekday/i }))
-
-    expect(onChange).toHaveBeenCalledWith('FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR')
+  it('shows a rule the picker cannot say as a summary', () => {
+    renderField('FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=-1')
+    expect(screen.getByTestId('event-repeat-summary')).toHaveTextContent(
+      'subscribedEvent.recurrence.monthly'
+    )
   })
 
-  it('names a rule the pickers cannot show, and leaves it as it is', async () => {
-    const { onChange } = renderField({ rrule: 'FREQ=MONTHLY;BYDAY=TU;BYSETPOS=2' })
-
-    expect(screen.getByRole('button', { name: /repeat/i })).toHaveTextContent('Repeats every month')
-    expect(onChange).not.toHaveBeenCalled()
+  it('shows a rule the picker says as the picker, with no summary', () => {
+    renderField('FREQ=WEEKLY;BYDAY=TU')
+    expect(screen.queryByTestId('event-repeat-summary')).not.toBeInTheDocument()
+    expect(screen.getByRole('button')).toBeEnabled()
   })
 })

@@ -1,6 +1,8 @@
 import { render, screen } from '@testing-library/react'
-import { describe, expect, it, vi } from 'vitest'
-import { NoteCardKindIcon } from './note-card-pieces'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { FALLBACK_LOCALE } from '@memry/i18n/shared'
+import { setActiveLocale } from '@/lib/active-locale'
+import { formatRelative, NoteCardKindIcon } from './note-card-pieces'
 import { FolderGalleryView } from './folder-gallery-view'
 
 vi.mock('@memry/i18n/renderer', () => ({
@@ -28,6 +30,22 @@ describe('NoteCardKindIcon', () => {
   it('renders nothing when kind is explicitly "note"', () => {
     const { container } = render(<NoteCardKindIcon kind="note" />)
     expect(container).toBeEmptyDOMElement()
+  })
+})
+
+describe('formatRelative', () => {
+  afterEach(() => setActiveLocale(FALLBACK_LOCALE))
+
+  it('formats an older date in the active locale, not the OS locale', () => {
+    const iso = '2026-01-15T12:00:00.000Z'
+    const options = { month: 'short', day: 'numeric' } as const
+    const turkish = new Date(iso).toLocaleDateString('tr', options)
+    // The runtime default stands in for the OS locale; it must render this
+    // date differently or this test cannot tell the two apart.
+    expect(new Date(iso).toLocaleDateString(undefined, options)).not.toBe(turkish)
+    setActiveLocale('tr')
+
+    expect(formatRelative(iso)).toBe(turkish)
   })
 })
 

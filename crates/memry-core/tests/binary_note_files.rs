@@ -17,11 +17,11 @@
 //! | a pdf record without `attachmentId` keeps it      | #5419, desktop pull keeps it  |
 //! | ... after a projection rebuild and a re-pull      | rebuild reads the stored file |
 
-mod http_fakes;
+use crate::http_fakes;
+use crate::support;
 
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
@@ -59,14 +59,8 @@ const SECOND: &str = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
 
 type Scripted = Result<HttpResponse, TransportError>;
 
-static SCRATCH: AtomicU64 = AtomicU64::new(0);
-
 fn scratch_vault() -> (Vault, PathBuf) {
-    let unique = SCRATCH.fetch_add(1, Ordering::Relaxed);
-    let dir = std::env::temp_dir().join(format!(
-        "memry-binary-note-files-{}-{unique}",
-        std::process::id()
-    ));
+    let dir = support::scratch_dir("binary-note-files").keep();
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("the scratch directory");
     let vault = Vault::open("vault-1".to_string(), dir.display().to_string()).expect("open");
@@ -96,6 +90,7 @@ fn session(transport: Arc<FakeTransport>) -> Arc<AuthSession> {
                 app_version: "1.0.0".to_string(),
                 vault_id: None,
             },
+            None,
         )
         .expect("a session"),
     )
@@ -507,7 +502,19 @@ async fn a_markdown_record_on_a_concurrent_clock_keeps_it() {
     let (vault, transport, sync) = first_synced().await;
     let clock = json!({ "device-b": 1 });
     let payload = markdown_payload(json!({ "clock": clock }));
-    pull(&sync, &transport, note_record_clocked(payload, clock), 2).await;
+    transport.push(devices());
+    transport.push(changes(2, 12));
+    let record = note_record_clocked(payload, clock);
+    transport.push(response(200, &json!({ "items": [record] }).to_string()));
+    transport.push(response(200, &json!({"notes": {}}).to_string()));
+    transport.push(error_response(404, "NOT_FOUND", "no snapshot"));
+    // The concurrent merge re-queues the note (§6.5.2 P3, `notes::merge`), so
+    // the pass pushes it.
+    transport.push(response(
+        200,
+        &json!({"accepted": [NOTE], "rejected": [], "serverTime": 1, "maxCursor": 1}).to_string(),
+    ));
+    sync.sync_now().await.expect("the pass");
     assert_keeps_the_file(&vault);
 }
 

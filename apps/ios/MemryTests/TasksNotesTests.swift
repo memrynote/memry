@@ -229,6 +229,14 @@ private struct FailingNoteTasks: NoteTaskWriting {
     func convertTypedChecklistItem(noteId: String, blockId: String, localNow: String) async throws -> String? {
         throw StorageError.Failed(what: "the core said no")
     }
+
+    func applyTaskCommand(noteId: String, expected: Block, text: String, base: String, localNow: String) async throws -> NoteTaskCommand? {
+        throw StorageError.Failed(what: "the core said no")
+    }
+
+    func replayTaskCommand(noteId: String, step: NoteTaskCommand, undo: Bool) async throws -> NoteTaskCommand? {
+        throw StorageError.Failed(what: "the core said no")
+    }
 }
 
 /// Scripted task hits.

@@ -1,5 +1,5 @@
 <h1 align="center">
-  <a href="https://memrynote.com/?utm_source=github&utm_medium=referral&utm_campaign=readme&utm_content=hero_icon"><img src="apps/desktop/build/icon.png" alt="MemryNote app icon" width="128" height="128"></a><br>
+  <a href="https://memrynote.com/?utm_source=github&utm_medium=referral&utm_campaign=readme&utm_content=hero_icon"><img src="apps/desktop/src-tauri/icons/icon.png" alt="MemryNote app icon" width="128" height="128"></a><br>
   MemryNote
 </h1>
 
@@ -27,7 +27,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/assets/readme-hero.webp" alt="MemryNote desktop workspace showing a Lisbon Autumn Trip note with a photo cover, emoji, tags, colored properties, and itinerary alongside the collection tree and day panel" width="960" />
+  <img src=".github/assets/readme-hero.webp" alt="MemryNote desktop workspace showing a Lisbon Autumn Trip note with a photo cover, emoji, tags, colored properties, and itinerary alongside the collection tree and day panel" width="960" />
 </p>
 
 The desktop app is free and open source, and needs no account. Your vault is a folder of plain Markdown files on your disk that any editor can open. Sync between devices is optional, paid, and end-to-end encrypted.
@@ -77,7 +77,7 @@ A fast block editor backed by plain Markdown files on your disk, with wiki-links
 
 </td>
 <td width="50%">
-  <a href="https://docs.memrynote.com/user-guide/notes/editing"><picture><source srcset="docs/assets/readme-features/notes.webp" type="image/webp"><img src="docs/assets/readme-features/notes.poster.jpg" alt="Editing a Lisbon Autumn Trip note with a photo cover, colored properties, tags, callouts, and an itinerary table" width="100%" /></picture></a>
+  <a href="https://docs.memrynote.com/user-guide/notes/editing"><picture><source srcset=".github/assets/readme-features/notes.webp" type="image/webp"><img src=".github/assets/readme-features/notes.poster.jpg" alt="Editing a Lisbon Autumn Trip note with a photo cover, colored properties, tags, callouts, and an itinerary table" width="100%" /></picture></a>
 </td>
 </tr>
 <tr>
@@ -91,7 +91,7 @@ Manage work across list and Kanban views with custom project statuses, subtasks,
 
 </td>
 <td width="50%">
-  <a href="https://docs.memrynote.com/user-guide/tasks/list-vs-kanban"><picture><source srcset="docs/assets/readme-features/tasks.webp" type="image/webp"><img src="docs/assets/readme-features/tasks.poster.jpg" alt="Tasks grouped by due date across projects with priorities, subtasks, and Kanban board view" width="100%" /></picture></a>
+  <a href="https://docs.memrynote.com/user-guide/tasks/list-vs-kanban"><picture><source srcset=".github/assets/readme-features/tasks.webp" type="image/webp"><img src=".github/assets/readme-features/tasks.poster.jpg" alt="Tasks grouped by due date across projects with priorities, subtasks, and Kanban board view" width="100%" /></picture></a>
 </td>
 </tr>
 <tr>
@@ -105,7 +105,7 @@ One page per day with templates, linked notes and tasks, a calendar heatmap, and
 
 </td>
 <td width="50%">
-  <a href="https://docs.memrynote.com/user-guide/journal/daily-entries"><picture><source srcset="docs/assets/readme-features/journal.webp" type="image/webp"><img src="docs/assets/readme-features/journal.poster.jpg" alt="A daily journal page with morning focus, linked notes, priorities, and the December calendar sidebar" width="100%" /></picture></a>
+  <a href="https://docs.memrynote.com/user-guide/journal/daily-entries"><picture><source srcset=".github/assets/readme-features/journal.webp" type="image/webp"><img src=".github/assets/readme-features/journal.poster.jpg" alt="A daily journal page with morning focus, linked notes, priorities, and the December calendar sidebar" width="100%" /></picture></a>
 </td>
 </tr>
 <tr>
@@ -119,7 +119,7 @@ Day, week, month, and year views bringing together your events and scheduled tas
 
 </td>
 <td width="50%">
-  <a href="https://docs.memrynote.com/user-guide/calendar"><picture><source srcset="docs/assets/readme-features/calendar.webp" type="image/webp"><img src="docs/assets/readme-features/calendar.poster.jpg" alt="Calendar week, month, and day views displaying color-coded events and scheduled tasks" width="100%" /></picture></a>
+  <a href="https://docs.memrynote.com/user-guide/calendar"><picture><source srcset=".github/assets/readme-features/calendar.webp" type="image/webp"><img src=".github/assets/readme-features/calendar.poster.jpg" alt="Calendar week, month, and day views displaying color-coded events and scheduled tasks" width="100%" /></picture></a>
 </td>
 </tr>
 <tr>
@@ -133,7 +133,7 @@ Drop in links, thoughts, files, PDFs, and voice memos without breaking focus, th
 
 </td>
 <td width="50%">
-  <a href="https://docs.memrynote.com/user-guide/inbox/capturing"><picture><source srcset="docs/assets/readme-features/inbox.webp" type="image/webp"><img src="docs/assets/readme-features/inbox.poster.jpg" alt="Inbox list of captured items with detail panel offering one-click filing and smart note links" width="100%" /></picture></a>
+  <a href="https://docs.memrynote.com/user-guide/inbox/capturing"><picture><source srcset=".github/assets/readme-features/inbox.webp" type="image/webp"><img src=".github/assets/readme-features/inbox.poster.jpg" alt="Inbox list of captured items with detail panel offering one-click filing and smart note links" width="100%" /></picture></a>
 </td>
 </tr>
 <tr>
@@ -147,7 +147,7 @@ Map ideas visually on an Excalidraw-powered board where live notes, tasks, shape
 
 </td>
 <td width="50%">
-  <a href="https://docs.memrynote.com/user-guide/canvas/overview"><picture><source srcset="docs/assets/readme-features/canvas.webp" type="image/webp"><img src="docs/assets/readme-features/canvas.poster.jpg" alt="Infinite canvas showing a Lisbon Autumn Trip visual board with color-coded blocks and arrows" width="100%" /></picture></a>
+  <a href="https://docs.memrynote.com/user-guide/canvas/overview"><picture><source srcset=".github/assets/readme-features/canvas.webp" type="image/webp"><img src=".github/assets/readme-features/canvas.poster.jpg" alt="Infinite canvas showing a Lisbon Autumn Trip visual board with color-coded blocks and arrows" width="100%" /></picture></a>
 </td>
 </tr>
 <tr>
@@ -161,7 +161,7 @@ Press <kbd>Cmd</kbd>+<kbd>K</kbd> to jump across notes, journal entries, tasks, 
 
 </td>
 <td width="50%">
-  <a href="https://docs.memrynote.com/user-guide/command-palette"><picture><source srcset="docs/assets/readme-features/search.webp" type="image/webp"><img src="docs/assets/readme-features/search.poster.jpg" alt="Command palette searching across notes, journal entries, tasks, and inbox items with live preview" width="100%" /></picture></a>
+  <a href="https://docs.memrynote.com/user-guide/command-palette"><picture><source srcset=".github/assets/readme-features/search.webp" type="image/webp"><img src=".github/assets/readme-features/search.poster.jpg" alt="Command palette searching across notes, journal entries, tasks, and inbox items with live preview" width="100%" /></picture></a>
 </td>
 </tr>
 </table>
@@ -181,6 +181,10 @@ Press <kbd>Cmd</kbd>+<kbd>K</kbd> to jump across notes, journal entries, tasks, 
 
 ---
 
+## Build from source
+
+See the [contributing docs](https://docs.memrynote.com/contributing) and the [architecture docs](https://docs.memrynote.com/architecture).
+
 ## Community &amp; Support
 
 - **Discord:** Join the community on **[Discord](https://discord.gg/ZrBv4kZeqk)**.
@@ -197,9 +201,9 @@ Press <kbd>Cmd</kbd>+<kbd>K</kbd> to jump across notes, journal entries, tasks, 
 <p align="center">
   <a href="https://www.star-history.com/?repos=memrynote%2Fmemry&type=date&legend=top-left">
     <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=memrynote/memry&type=date&theme=dark&legend=top-left&sealed_token=nt-KwjHrpgaEjiel8Y6JI55_pssUa-b9RV2qChgEyRsnKF0d23dlT5aN2Iw87tTpBJEA8mv294j5EWL_QYZ6DXp1mo7inKpknctBhPpZCAa6WpECwNd_6-4O_UIfTQXxn9NfOHjznkgrzCFGutKCO4NmfRYpY5aNTt_myfgT9ygX5HopO4U36xcQfyHF" />
-      <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=memrynote/memry&type=date&legend=top-left&sealed_token=nt-KwjHrpgaEjiel8Y6JI55_pssUa-b9RV2qChgEyRsnKF0d23dlT5aN2Iw87tTpBJEA8mv294j5EWL_QYZ6DXp1mo7inKpknctBhPpZCAa6WpECwNd_6-4O_UIfTQXxn9NfOHjznkgrzCFGutKCO4NmfRYpY5aNTt_myfgT9ygX5HopO4U36xcQfyHF" />
-      <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=memrynote/memry&type=date&legend=top-left&sealed_token=nt-KwjHrpgaEjiel8Y6JI55_pssUa-b9RV2qChgEyRsnKF0d23dlT5aN2Iw87tTpBJEA8mv294j5EWL_QYZ6DXp1mo7inKpknctBhPpZCAa6WpECwNd_6-4O_UIfTQXxn9NfOHjznkgrzCFGutKCO4NmfRYpY5aNTt_myfgT9ygX5HopO4U36xcQfyHF" width="880" />
+      <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=memrynote/memry&type=date&theme=dark&legend=top-left" />
+      <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=memrynote/memry&type=date&legend=top-left" />
+      <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=memrynote/memry&type=date&legend=top-left" width="880" />
     </picture>
   </a>
 </p>
@@ -208,4 +212,4 @@ Press <kbd>Cmd</kbd>+<kbd>K</kbd> to jump across notes, journal entries, tasks, 
 
 ## License
 
-MemryNote is free and open source under the [AGPL-3.0 License](LICENSE).
+MemryNote is free and open source under the [AGPL-3.0 License](LICENSE), except for [the Raycast extension](apps/raycast), which is MIT licensed.

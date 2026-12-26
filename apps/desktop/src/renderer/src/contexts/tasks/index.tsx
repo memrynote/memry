@@ -4,6 +4,7 @@ import type { Project } from '@/data/tasks-data'
 import type { TaskSelectionType } from '@/App'
 import { useTaskWorkspaceMutations } from '@/features/tasks/use-task-queries'
 import { useTaskUiStore } from '@/features/tasks/use-task-ui-store'
+import type { TaskSubtasks } from '@/services/tasks-service'
 
 interface TasksContextValue {
   tasks: Task[]
@@ -18,7 +19,8 @@ interface TasksContextValue {
   /** Resolves with the stored task id, or null when the create failed. */
   addTask: (task: Task) => Promise<string | null>
   updateTask: (taskId: string, updates: Partial<Task>) => Promise<void>
-  deleteTask: (taskId: string) => Promise<void>
+  /** `'promote'` keeps the direct subtasks, moved up. Resolves false when the write failed. */
+  deleteTask: (taskId: string, subtasks?: TaskSubtasks) => Promise<boolean>
   addProject: (project: Project) => Promise<void>
   updateProject: (projectId: string, updates: Partial<Project>) => Promise<void>
   deleteProject: (projectId: string) => Promise<void>

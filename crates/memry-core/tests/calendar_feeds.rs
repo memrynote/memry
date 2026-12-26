@@ -4,7 +4,6 @@
 //! source and drops the mirror, and the projection shows the feed's events.
 
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicU64, Ordering};
 
 use memry_core::api::calendar_records::CalendarZone;
 use memry_core::domain::calendar_items::ical::{IcalZones, parse_feed};
@@ -14,12 +13,12 @@ use memry_core::domain::calendar_items::zone::FixedZone;
 use memry_core::storage::{Db, open_data};
 
 const NOW: i64 = 1_773_000_000_000; // 2026-03-08
-static SCRATCH: AtomicU64 = AtomicU64::new(0);
-
 fn open() -> Db {
-    let unique = SCRATCH.fetch_add(1, Ordering::Relaxed);
-    let dir = std::env::temp_dir().join(format!("memry-cal-feeds-{}-{unique}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+    let dir = tempfile::Builder::new()
+        .prefix("memry-cal-feeds-")
+        .tempdir()
+        .expect("the scratch directory")
+        .keep();
     std::fs::create_dir_all(&dir).expect("scratch");
     open_data(&dir.join("data.db")).expect("open data.db")
 }
@@ -85,6 +84,7 @@ fn subscribe_refresh_fail_and_unsubscribe() {
                     start_at: "2026-03-01T00:00:00.000Z".into(),
                     end_at: "2026-04-01T00:00:00.000Z".into(),
                     include_unselected_sources: true,
+                    include_completed_tasks: false,
                     include_external: true,
                     external_providers: None,
                     enabled_property_names: vec![],
@@ -92,6 +92,7 @@ fn subscribe_refresh_fail_and_unsubscribe() {
                     local_timezone: "UTC".into(),
                     include_task_occurrences: false,
                     now_ms: 0,
+                    event_zones: None,
                 },
             )
         })

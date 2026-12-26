@@ -1,0 +1,10 @@
+[
+  {
+    "id": 152738143665,
+    "name": "Sync Server CI gate",
+    "conclusion": "success",
+    "created_at": "2026-12-15T17:12:43Z",
+    "started_at": "2026-12-15T17:12:46Z",
+    "completed_at": "2026-12-15T17:12:52Z"
+  }
+]

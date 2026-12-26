@@ -1,13 +1,11 @@
 import SwiftUI
 
-// The two screens a brand-new account sees, and the route out of the dead end
-// a fresh signup used to hit.
+// The screens a brand-new or paid-activation account sees for recovery key setup.
 //
 // **The phrase fits on one screen, deliberately.** Twenty-four words in two
 // columns with no scroll: a user copying words onto paper must be able to see
 // all of them at once, and a list they have to scroll is a list they transcribe
-// half of. The words are the smallest type on the screen that still reads at a
-// glance, because the sentence above them is what the user has to act on.
+// half of.
 //
 // **Copy is offered, and what it costs is said.** The clipboard is shared with
 // every app and, on a signed-in Mac, with that Mac. That is a real trade and
@@ -25,34 +23,61 @@ struct AccountSetupView: View {
     /// Called when the account turned out to have key material already: the
     /// caller shows the unlock route instead.
     let onAlreadyConfigured: () -> Void
+    /// Called when the user defers setup via "Not now" for the current session.
+    var onDismiss: (() -> Void)?
 
     var body: some View {
-        Group {
-            switch model.phase {
-            case .checking:
-                // Words, never a bare spinner: this is a network round trip and
-                // the sentence says which question is being asked.
-                ProgressView { Text("Checking this account") }
-                    .progressViewStyle(.circular)
+        VStack(spacing: 0) {
+            Group {
+                switch model.phase {
+                case .checking:
+                    // Words, never a bare spinner: this is a network round trip and
+                    // the sentence says which question is being asked.
+                    ProgressView { Text("Checking this account") }
+                        .progressViewStyle(.circular)
+                        .font(Tokens.Typography.supporting.font)
+                        .tint(Tokens.Text.secondary.color)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                case .intro:
+                    SetupIntroScreen(
+                        planName: model.planName,
+                        onCreate: { model.createRecoveryKey() }
+                    )
+                case let .phrase(words):
+                    PhraseScreen(
+                        words: words,
+                        onWrittenDown: { model.continueToConfirmation() }
+                    )
+                case .confirming:
+                    ConfirmWordsScreen(model: model)
+                case .establishing:
+                    ProgressView { Text("Setting up your account") }
+                        .progressViewStyle(.circular)
+                        .font(Tokens.Typography.supporting.font)
+                        .tint(Tokens.Text.secondary.color)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                case .established:
+                    Color.clear.onAppear(perform: onEstablished)
+                case .alreadyConfigured:
+                    Color.clear.onAppear(perform: onAlreadyConfigured)
+                case let .failed(error):
+                    SetupFailureScreen(
+                        error: error,
+                        retry: { Task { await model.startOver() } }
+                    )
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+            if model.canDismiss, let onDismiss {
+                Button("Not now", action: onDismiss)
                     .font(Tokens.Typography.supporting.font)
-                    .tint(Tokens.Text.secondary.color)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            case let .phrase(words):
-                PhraseScreen(words: words) { model.continueToConfirmation() }
-            case .confirming:
-                ConfirmWordsScreen(model: model)
-            case .establishing:
-                ProgressView { Text("Setting up your account") }
-                    .progressViewStyle(.circular)
-                    .font(Tokens.Typography.supporting.font)
-                    .tint(Tokens.Text.secondary.color)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            case .established:
-                Color.clear.onAppear(perform: onEstablished)
-            case .alreadyConfigured:
-                Color.clear.onAppear(perform: onAlreadyConfigured)
-            case let .failed(error):
-                SetupFailureScreen(error: error) { Task { await model.startOver() } }
+                    .foregroundStyle(Tokens.Text.secondary.color)
+                    .frame(maxWidth: .infinity, minHeight: Tokens.Size.minimumHitArea)
+                    .measuredColumn(Tokens.Size.form)
+                    .padding(.horizontal, Tokens.Space.screenInline)
+                    .padding(.bottom, Tokens.Space.inset)
+                    .accessibilityIdentifier("setup.notNow")
             }
         }
         .background(Tokens.Canvas.background.color)
@@ -61,7 +86,7 @@ struct AccountSetupView: View {
     }
 }
 
-/// The phrase itself: one screen, no scroll, one action.
+/// The phrase itself: one screen, no scroll at default text size, clear actions.
 private struct PhraseScreen: View {
     let words: String
     let onWrittenDown: () -> Void

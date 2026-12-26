@@ -3,6 +3,7 @@ import { Picker, usePickerContext, usePickerSearch } from '@/components/ui/picke
 import { Minus, Plus, Undo } from '@/lib/icons'
 import { useTheme } from 'next-themes'
 import { useGeneralSettings } from '@/hooks/use-general-settings'
+import { windowApi } from '@/services/window-service'
 import { useSystemFonts, type SystemFontsState } from '@/hooks/use-system-fonts'
 import {
   BUILT_IN_FONT_FAMILIES,
@@ -40,8 +41,7 @@ import {
   type PaletteMode,
   type ThemeCustomization
 } from '@memry/contracts/color-themes'
-import { GENERAL_SETTINGS_DEFAULTS } from '@memry/contracts/settings-schemas'
-import type { GeneralSettingsDTO } from '../../../../preload/index.d'
+import { GENERAL_SETTINGS_DEFAULTS, type GeneralSettings } from '@memry/contracts/settings-schemas'
 import {
   AccentPicker,
   AdvancedDisclosure,
@@ -72,7 +72,7 @@ function setRootFontSize(px: number): void {
 }
 
 function setAppZoomFactor(factor: number): void {
-  window.api.setZoomFactor(factor)
+  windowApi.setZoomFactor(factor)
 }
 
 /**
@@ -465,7 +465,7 @@ export function AppearanceSettings() {
     void handleCustomizationChange(updates)
 
   const handleAdvancedChange = useCallback(
-    async (updates: Partial<GeneralSettingsDTO>) => {
+    async (updates: Partial<GeneralSettings>) => {
       const success = await updateSettings(updates)
       if (!success) toast.error(t('appearance.advanced.error'))
     },

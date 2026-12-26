@@ -89,32 +89,22 @@
     "color": "Χρώμα",
     "default-color": "Προεπιλεγμένο χρώμα",
     "reminders": "Reminders",
-    "remindersAdd": "Add reminder",
-    "remindersNone": "No reminder",
-    "remindersRemove": "Remove {label} reminder",
-    "reminderPreset": {
-      "0": "At time of event",
-      "5": "5 min before",
-      "10": "10 min before",
-      "15": "15 min before",
-      "30": "30 min before",
-      "60": "1 hour before",
-      "1440": "1 day before"
-    },
-    "reminderCustomMinutes": "{minutes, plural, one {# min before} other {# min before}}",
-    "reminderCustomHours": "{hours, plural, one {# hour before} other {# hours before}}",
-    "reminderCustomDays": "{days, plural, one {# day before} other {# days before}}"
+    "add-reminder": "Add reminder",
+    "remove-reminder": "Remove reminder",
+    "no-reminder": "No reminder",
+    "reminder-at-start": "At time of event",
+    "reminder-minutes-before": "{minutes, plural, one {# minute before} other {# minutes before}}",
+    "reminder-hours-before": "{hours, plural, one {# hour before} other {# hours before}}",
+    "reminder-days-before": "{days, plural, one {# day before} other {# days before}}"
   },
   "alert": {
     "startingNow": "Starting now",
-    "started": "In progress",
-    "startsInMinutes": "Starts in {minutes} min",
+    "startsInMinutes": "Starts in {minutes, plural, one {# minute} other {# minutes}}",
     "startsInHours": "Starts in {hours, plural, one {# hour} other {# hours}}",
     "startsInDays": "Starts in {days, plural, one {# day} other {# days}}",
-    "allDayToday": "All day today",
-    "allDayUpcoming": "All-day event",
-    "moreDue": "{count, plural, one {# more calendar alert} other {# more calendar alerts}}",
-    "moreDueHint": "Open Calendar to see upcoming events"
+    "view": "View",
+    "snooze": "Snooze",
+    "dismiss": "Dismiss"
   },
   "delete-dialog": {
     "title": "Διαγραφή συμβάντος;",
@@ -258,10 +248,7 @@
       "could-not-reschedule": "Δεν ήταν δυνατός ο επαναπρογραμματισμός της εργασίας",
       "could-not-remove-due-date": "Δεν ήταν δυνατή η κατάργηση της ημερομηνίας λήξης",
       "could-not-open-note": "Δεν ήταν δυνατό το άνοιγμα της σημείωσης"
-    },
-    "change-due": "Προθεσμία {due}. Αλλαγή ημερομηνίας ή ώρας",
-    "change-series-time": "Προθεσμία {due}. Αλλαγή ώρας για όλες τις εμφανίσεις",
-    "series-time-hint": "Αυτή είναι μεταγενέστερη εμφάνιση. Η ώρα της ισχύει για όλες τις εμφανίσεις της εργασίας."
+    }
   },
   "eventNotes": {
     "heading": "Σημειώσεις",
@@ -415,6 +402,37 @@
       "other": "Επαναλαμβάνεται"
     }
   },
+  "series": {
+    "repeat": "Επανάληψη",
+    "customRule": "Ορίστηκε σε άλλη εφαρμογή. Επιλέξτε νέα επανάληψη για να την αντικαταστήσετε.",
+    "scope": {
+      "editTitle": "Επεξεργασία επαναλαμβανόμενου συμβάντος",
+      "moveTitle": "Μετακίνηση επαναλαμβανόμενου συμβάντος",
+      "deleteTitle": "Διαγραφή επαναλαμβανόμενου συμβάντος",
+      "editDescription": "Εφαρμογή των αλλαγών σε",
+      "deleteDescription": "Διαγραφή",
+      "this": "Αυτό το συμβάν",
+      "following": "Αυτό και τα επόμενα συμβάντα",
+      "all": "Όλα τα συμβάντα",
+      "thisUnavailable": {
+        "repeatChanged": "Η νέα επανάληψη ισχύει για αυτό και τα επόμενα συμβάντα ή για όλα.",
+        "provider": "Αυτό το συμβάν βρίσκεται σε ημερολόγιο Google ή CalDAV, το οποίο δεν μπορεί να αλλάξει ένα μεμονωμένο συμβάν μιας σειράς. Εφαρμόστε την αλλαγή σε αυτό και στα επόμενα συμβάντα ή σε όλα."
+      }
+    },
+    "errors": {
+      "saveFailed": "Δεν ήταν δυνατή η αποθήκευση του επαναλαμβανόμενου συμβάντος. Δοκιμάστε ξανά.",
+      "deleteFailed": "Δεν ήταν δυνατή η διαγραφή του επαναλαμβανόμενου συμβάντος. Δοκιμάστε ξανά."
+    }
+  },
+  "taskOccurrence": {
+    "changeDateTime": "Αλλαγή ημερομηνίας και ώρας προθεσμίας: {when}",
+    "changeTime": "Αλλαγή ώρας: {when}",
+    "timeOnlyHint": "Η ώρα ισχύει για κάθε επανάληψη αυτής της εργασίας.",
+    "undo": "Αναπρογραμματισμός επαναλαμβανόμενης εργασίας",
+    "errors": {
+      "couldNotSchedule": "Δεν ήταν δυνατός ο αναπρογραμματισμός της επαναλαμβανόμενης εργασίας. Δοκιμάστε ξανά."
+    }
+  },
   "providers": {
     "google": {
       "name": "Google Calendar"
@@ -422,16 +440,5 @@
     "caldav": {
       "name": "CalDAV"
     }
-  },
-  "event-scope": {
-    "edit-title": "Επεξεργασία επαναλαμβανόμενου συμβάντος",
-    "delete-title": "Διαγραφή επαναλαμβανόμενου συμβάντος",
-    "description": "Επιλέξτε σε ποιες εμφανίσεις αυτού του επαναλαμβανόμενου συμβάντος θα εφαρμοστεί η αλλαγή.",
-    "this": "Αυτό το συμβάν",
-    "following": "Αυτό και τα επόμενα συμβάντα",
-    "all": "Όλα τα συμβάντα",
-    "confirm": "ΟΚ",
-    "move-failed": "Δεν ήταν δυνατή η μετακίνηση του επαναλαμβανόμενου συμβάντος. Παραμένει αμετάβλητο.",
-    "this-unavailable": "Το {provider} δεν μπορεί ακόμη να αποθηκεύσει αλλαγή μόνο σε μία εμφάνιση."
   }
 }

@@ -144,10 +144,10 @@ struct JournalTimelineTests {
         // app cut the days.
         let tokyo = try #require(TimeZone(identifier: "Asia/Tokyo"))
         let instant = at("2026-11-11", hour: 1, in: tokyo)
-        let page = try #require(page(JournalTimeline.entry(
+        let shown = try #require(page(JournalTimeline.entry(
             file: .found(file()), meta: meta(), at: instant, zone: tokyo
         )))
-        #expect(page.today == "2026-11-10")
+        #expect(shown.today == "2026-11-10")
     }
 
     @Test("before the file's first day and from its end on the widget draws stale")
@@ -163,12 +163,12 @@ struct JournalTimelineTests {
 
     @Test("content hidden keeps streak and dots and says Written today, even from a file that holds a preview")
     func contentHidden() throws {
-        let page = try #require(page(JournalTimeline.entry(
+        let shown = try #require(page(JournalTimeline.entry(
             file: .found(file()), meta: meta(showContent: false), at: at("2026-11-10", hour: 9), zone: zone
         )))
-        #expect(page.todayState == .written(preview: nil))
-        #expect(page.todayState.text == JournalWidgetCopy.writtenToday)
-        #expect(page.streak == 4 && page.level("2026-11-10") == 4)
+        #expect(shown.todayState == .written(preview: nil))
+        #expect(shown.todayState.text == JournalWidgetCopy.writtenToday)
+        #expect(shown.streak == 4 && shown.level("2026-11-10") == 4)
         #expect(JournalWidgetCopy.todayLabel(.written(preview: "Secret"), redacted: true) == "Today, Written today")
     }
 

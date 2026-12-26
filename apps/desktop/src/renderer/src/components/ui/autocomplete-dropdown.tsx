@@ -9,6 +9,7 @@
 
 import { useEffect, useRef } from 'react'
 import { cn } from '@/lib/utils'
+import { scrollBehavior } from '@/lib/scroll-behavior'
 import type { AutocompleteSuggestion } from '@/hooks/use-autocomplete'
 import { useT } from '@memry/i18n/renderer'
 
@@ -58,7 +59,7 @@ export function AutocompleteDropdown({
     if (visible && selectedRef.current) {
       selectedRef.current.scrollIntoView({
         block: 'nearest',
-        behavior: 'smooth'
+        behavior: scrollBehavior()
       })
     }
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- selectedIndex re-runs the scroll when the selection moves to a different row
@@ -91,7 +92,7 @@ export function AutocompleteDropdown({
           return (
             // oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/interactive-supports-focus -- pointer-only wrapper; keyboard access is provided by the inner controls; option focus is managed by the owning input via aria-activedescendant-style selection
             <div
-              key={suggestion.label}
+              key={`${suggestion.type}:${suggestion.insertText}`}
               ref={isSelected ? selectedRef : null}
               // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- semantic tag would change default styles/behavior; ARIA role kept to preserve visuals and semantics
               role="option"

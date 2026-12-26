@@ -103,7 +103,6 @@
   "commands": {
     "goHome": "Buka Beranda",
     "goInbox": "Buka Kotak Masuk",
-    "goJournal": "Buka Jurnal",
     "goCalendar": "Buka Kalender",
     "goTasks": "Buka Tugas",
     "goGraph": "Buka Grafik",

@@ -27,9 +27,15 @@ import { setActiveLocale } from './lib/active-locale'
 import { THEME_STORAGE_KEY } from './lib/startup-theme'
 import { getStartupLocale } from './lib/startup-locale'
 import { prefetchRestoredTabPage } from './lib/launch-restore'
+import { reportLaunchMarks } from './lib/launch-marks'
 import { APP_QUERY_DEFAULT_OPTIONS } from './lib/query-client-options'
 import { createLogger } from './lib/logger'
 import { installImeCompositionGuard } from './lib/ime-composition-guard'
+import { applyStartupState } from './lib/startup'
+import { ShellLifecycle } from './lib/shell-lifecycle'
+import { installExternalLinkGuard } from './lib/external-link-guard'
+import { localeService, onLocaleChanged } from './services/app-services'
+import { commands } from '../../generated/bindings'
 import {
   registerRendererDiagnostics,
   trackRendererError,
@@ -37,11 +43,56 @@ import {
   trackRendererReady
 } from './lib/telemetry-diagnostics'
 
+// The WDIO frontend plugin exists only in the e2e build; Vite removes this branch from every
+// other build, so a release bundle never contains it.
+if (import.meta.env.VITE_MEMRY_E2E === '1') {
+  await import('@wdio/tauri-plugin')
+  // An edit only the page holds, for the session-end specs: registered like a note page's unsaved
+  // markdown, and written by `e2e_save_held_edit` only when the save registry is flushed.
+  const [{ registerPendingSave }, { invoke }, savedFilters, notes] = await Promise.all([
+    import('./lib/save-registry'),
+    import('@tauri-apps/api/core'),
+    import('./services/saved-filters-service'),
+    import('./services/notes-service')
+  ])
+  // The note events this window heard, for the harness's note diagnostics
+  // (`e2e/harness/page-diagnostics.ts`). Ids, paths and sources only.
+  const noteEvents: { kind: string; id: string; at: number; detail?: string }[] = []
+  const heard = (kind: string, id: string, detail?: string): void => {
+    noteEvents.push({ kind, id, at: Date.now(), ...(detail === undefined ? {} : { detail }) })
+    if (noteEvents.length > 300) noteEvents.splice(0, noteEvents.length - 300)
+  }
+  notes.onNoteCreated((event) => heard('created', event.note.id, event.source))
+  notes.onNoteDeleted((event) => heard('deleted', event.id, `${event.source} ${event.path}`))
+  notes.onNoteRenamed((event) => heard('renamed', event.id))
+  notes.onNoteMoved((event) => heard('moved', event.id))
+  notes.onNoteUpdated((event) => heard('updated', event.id, event.source))
+  Object.assign(window, {
+    __memryE2eNoteEvents: noteEvents,
+    __memryE2eHoldEdit: (text: string) =>
+      registerPendingSave('e2e-held-edit', () => invoke<void>('e2e_save_held_edit', { text })),
+    __memryE2eSavedFilterEvents: {
+      onSavedFilterCreated: savedFilters.onSavedFilterCreated,
+      onSavedFilterUpdated: savedFilters.onSavedFilterUpdated,
+      onSavedFilterDeleted: savedFilters.onSavedFilterDeleted
+    }
+  })
+}
+
+installExternalLinkGuard()
+
+// Before first paint: theme, color theme, platform, zoom cache and locale.
+applyStartupState()
+
 // Create a client with default options for the entire app
 const queryClient = new QueryClient({ defaultOptions: APP_QUERY_DEFAULT_OPTIONS })
 
 const log = createLogger('RendererBoot')
 const rendererStartedAt = performance.now()
+commands
+  .appInfo()
+  .then((info) => log.info('app info', info))
+  .catch((error: unknown) => log.warn('app_info failed', error))
 registerRendererDiagnostics()
 installImeCompositionGuard(window)
 
@@ -99,19 +150,22 @@ const rootComponentReady: Promise<React.ComponentType> = isQuickCaptureWindow
 // to restore, so a wrong guess costs one speculative chunk fetch. Skipped for
 // the secondary windows, which never render a note tab and would just be
 // paying for a chunk they never use.
-if (!isSecondaryWindow) prefetchRestoredTabPage()
+if (!isSecondaryWindow) {
+  prefetchRestoredTabPage()
+  // The main window's launch timings, for `scripts/launch-bench.mjs`.
+  reportLaunchMarks()
+}
 
 // Started at module scope rather than inside boot(): the locale is already
 // known, so there is nothing left for the 11 locale namespace chunks to wait
-// for. This used to sit behind `await window.api.locale.get()`, an IPC
-// round-trip that races vault open on the main process.
+// for. Waiting for IPC here would race vault open.
 const i18nReady = createRendererI18n({ locale: startupLocale })
 
 // `locale.get()` stays the authority. It is consulted after the first render,
-// and only ever disagrees when the preload's cache went stale, in which case
+// and only ever disagrees when the startup snapshot went stale, in which case
 // the session switches through the same path a settings change takes.
 async function reconcileStartupLocale(i18n: I18nInstance): Promise<void> {
-  const actual = await window.api.locale.get()
+  const actual = await localeService.get()
   if (actual === startupLocale) return
 
   log.warn('Startup locale disagreed with the main process', {
@@ -134,7 +188,7 @@ async function boot(): Promise<void> {
     setActiveLocale(locale as Locale)
   })
 
-  window.api.onLocaleChanged((locale) => {
+  onLocaleChanged((locale) => {
     void (async () => {
       await i18n.changeLanguage(locale)
       applyLocaleToDocument(locale)
@@ -146,6 +200,7 @@ async function boot(): Promise<void> {
       <I18nProvider i18n={i18n}>
         <QueryClientProvider client={queryClient}>
           <RootComponent />
+          {isSecondaryWindow ? null : <ShellLifecycle />}
         </QueryClientProvider>
       </I18nProvider>
     </StrictMode>

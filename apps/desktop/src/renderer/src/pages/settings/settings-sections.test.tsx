@@ -2,25 +2,75 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { AccountSettings } from './account-section'
 import { AgentProvidersSection } from './agent-providers-section'
-import { AIInlineSettings } from './ai-inline-section'
 import { AppearanceSettings } from './appearance-section'
 import { CalendarSettingsSection } from './calendar-section'
 import { CommandLineSettings } from './command-line-section'
 import { EditorSettings } from './editor-section'
 import { JournalSettings } from './journal-section'
 import { toast } from 'sonner'
+import { commands } from '../../../../generated/bindings'
+import type * as Bindings from '../../../../generated/bindings'
+import type * as SyncServiceModule from '@/services/sync-service'
+
+const localProvider = vi.hoisted(() => ({
+  agentGetLocalProviderSettings: vi.fn(),
+  agentSetLocalProviderSettings: vi.fn(),
+  agentListLocalModels: vi.fn(),
+  agentTestLocalProvider: vi.fn(),
+  agentGetToolGrants: vi.fn(),
+  agentEditTrustList: vi.fn(),
+  agentGetPreferences: vi.fn(),
+  agentSetPreferences: vi.fn(),
+  agentGetBackendStatuses: vi.fn(),
+  agentClearMemory: vi.fn()
+}))
+const billing = vi.hoisted(() => ({
+  accountGetBillingStatus: vi.fn(),
+  accountRefreshBillingStatus: vi.fn(),
+  accountStartCheckout: vi.fn(),
+  accountOpenBillingPortal: vi.fn(),
+  accountPreviewPlanChange: vi.fn(),
+  accountChangePlan: vi.fn()
+}))
+const terminal = vi.hoisted(() => ({
+  settingsGetTerminalCommandStatus: vi.fn(),
+  settingsInstallTerminalCommand: vi.fn(),
+  settingsUninstallTerminalCommand: vi.fn(),
+  settingsSetTerminalCommandDefaultVault: vi.fn()
+}))
+const storage = vi.hoisted(() => ({ syncGetStorageBreakdown: vi.fn() }))
+const billingEvents = vi.hoisted(() => ({
+  listeners: new Set<(event: { payload: unknown }) => void>()
+}))
+vi.mock('../../../../generated/bindings', async () => {
+  const actual = await import('@tests/utils/binding-mocks')
+  return {
+    ...actual,
+    commands: { ...actual.commands, ...localProvider, ...billing, ...terminal, ...storage },
+    events: {
+      ...actual.events,
+      billingStatusChangedEvent: {
+        listen: (handler: (event: { payload: unknown }) => void) => {
+          billingEvents.listeners.add(handler)
+          return Promise.resolve(() => billingEvents.listeners.delete(handler))
+        }
+      }
+    }
+  }
+})
 
 const mocks = vi.hoisted(() => ({
   pickerOpenChange: null as null | ((open: boolean) => void),
   pickerValueChange: null as null | ((value: string) => void),
-  authState: { status: 'authenticated', email: 'kaan@example.com' } as Record<string, unknown>,
+  authState: {
+    status: 'authenticated',
+    email: 'kaan@example.com',
+    encryptionState: 'ready'
+  } as Record<string, unknown>,
   logout: vi.fn(),
-  syncContext: {
-    // oxlint-disable-next-line typescript/no-unnecessary-type-assertion -- widens the mock field; tests assign other values later
-    linkingRequest: null as unknown,
-    clearLinkingRequest: vi.fn(),
-    triggerSync: vi.fn()
-  },
+  openEncryptionPrompt: vi.fn(),
+  refreshAccountEncryptionState: vi.fn().mockResolvedValue(null),
+  syncContext: { triggerSync: vi.fn() },
   syncStatus: {
     status: 'idle',
     dotColor: 'bg-green-500',
@@ -286,9 +336,22 @@ vi.mock('@/components/ui/alert-dialog', () => ({
 vi.mock('@/contexts/auth-context', () => ({
   useAuth: () => ({
     state: mocks.authState,
-    logout: mocks.logout
+    logout: mocks.logout,
+    openEncryptionPrompt: mocks.openEncryptionPrompt,
+    refreshAccountEncryptionState: mocks.refreshAccountEncryptionState
   })
 }))
+
+vi.mock('@/services/sync-service', async (importOriginal) => {
+  const actual = await importOriginal<typeof SyncServiceModule>()
+  return {
+    ...actual,
+    syncService: {
+      ...actual.syncService,
+      getUnsentNotes: vi.fn().mockResolvedValue({ total: 0, notes: [] })
+    }
+  }
+})
 
 vi.mock('@/contexts/sync-context', () => ({
   useSync: () => mocks.syncContext
@@ -352,28 +415,6 @@ vi.mock('@/components/sync/qr-linking', () => ({
   )
 }))
 
-vi.mock('@/components/sync/linking-approval-dialog', () => ({
-  LinkingApprovalDialog: ({
-    open,
-    onApprove,
-    onReject
-  }: {
-    open: boolean
-    onApprove: () => void
-    onReject: () => void
-  }) =>
-    open ? (
-      <div>
-        <button type="button" onClick={onApprove}>
-          approve link
-        </button>
-        <button type="button" onClick={onReject}>
-          reject link
-        </button>
-      </div>
-    ) : null
-}))
-
 vi.mock('@/components/sync/device-list', () => ({
   DeviceList: ({ onLinkDevice }: { onLinkDevice: () => void }) => (
     <button type="button" onClick={onLinkDevice}>
@@ -382,224 +423,164 @@ vi.mock('@/components/sync/device-list', () => ({
   )
 }))
 
-function installWindowApi() {
+function installBillingCommands() {
+  const free = {
+    plan: 'free',
+    cadence: null,
+    status: 'inactive',
+    email: null,
+    limits: { storageLimit: 0, maxFileSize: 0, maxVaults: 0, versionHistoryDays: 0 },
+    usage: { storageUsed: 0 },
+    expiresAt: null,
+    canManageBilling: false
+  }
+  billing.accountGetBillingStatus.mockReset().mockResolvedValue(free)
+  billing.accountRefreshBillingStatus.mockReset().mockResolvedValue(PRO_MONTHLY)
+  billing.accountStartCheckout
+    .mockReset()
+    .mockResolvedValue({ success: true, checkoutUrl: 'https://checkout' })
+  billing.accountOpenBillingPortal
+    .mockReset()
+    .mockResolvedValue({ success: true, portalUrl: 'https://paddle.test/portal' })
+  billing.accountPreviewPlanChange.mockReset()
+  billing.accountChangePlan.mockReset()
+}
+
+const PRO_MONTHLY = {
+  plan: 'pro',
+  cadence: 'monthly',
+  status: 'active',
+  email: 'kaan@example.com',
+  limits: {
+    storageLimit: 10 * 1024 * 1024 * 1024,
+    maxFileSize: 200 * 1024 * 1024,
+    maxVaults: 10,
+    versionHistoryDays: 365
+  },
+  usage: { storageUsed: 1536 },
+  expiresAt: null,
+  canManageBilling: true
+}
+
+function installLocalProviderCommands() {
+  localProvider.agentGetLocalProviderSettings.mockResolvedValue({
+    preset: 'ollama',
+    baseUrl: 'http://localhost:11434/v1',
+    model: 'llama3',
+    apiKeyConfigured: false,
+    allowNonLoopback: false,
+    thinking: 'default'
+  })
+  localProvider.agentSetLocalProviderSettings.mockImplementation(async (input) => ({
+    preset: input.preset,
+    baseUrl: input.baseUrl,
+    model: input.model,
+    apiKeyConfigured: Boolean(input.apiKey),
+    allowNonLoopback: input.allowNonLoopback,
+    thinking: input.thinking ?? 'default'
+  }))
+  localProvider.agentListLocalModels.mockResolvedValue({ models: ['llama3', 'qwen2.5'] })
+  localProvider.agentGetToolGrants.mockResolvedValue({ tools: [] })
+  localProvider.agentTestLocalProvider.mockResolvedValue({
+    connected: true,
+    modelAvailable: true,
+    streamingSupported: true,
+    toolCallingSupported: false,
+    toolContinuationSupported: false,
+    toolsEnabled: false,
+    detail: null
+  })
+}
+
+function installSettingsCommands() {
+  storage.syncGetStorageBreakdown.mockResolvedValue({
+    used: 1536,
+    limit: 4096,
+    breakdown: { notes: 1024, attachments: 256, crdt: 128, other: 128 }
+  })
+
+  installLocalProviderCommands()
   const agentPreferences = {
     accessMode: 'vault_only',
     toolApprovalMode: 'always_accept'
+  } as const
+  localProvider.agentGetPreferences.mockResolvedValue(agentPreferences)
+  localProvider.agentSetPreferences.mockImplementation(async (input) => ({
+    ...agentPreferences,
+    ...input
+  }))
+  localProvider.agentGetBackendStatuses.mockResolvedValue({
+    claude_cli: { backend: 'claude_cli', available: true, version: '2.3.0' },
+    codex_cli: {
+      backend: 'codex_cli',
+      available: false,
+      reason: 'missing_binary',
+      detail: 'Install Codex CLI.',
+      version: null,
+      minimumRequired: '0.130.0'
+    },
+    local_openai_compatible: { backend: 'local_openai_compatible', available: true }
+  })
+  vi.mocked(commands.settingsGetGroup).mockImplementation(async (group): Promise<Bindings.Value> =>
+    group === 'sync' ? { enabled: true, autoSync: true, attachmentAutoDownload: true } : {}
+  )
+}
+
+function terminalStatus(
+  overrides: Partial<Bindings.TerminalCommandStatus> = {}
+): Bindings.TerminalCommandStatus {
+  return {
+    supported: true,
+    installed: false,
+    command: 'memrynote',
+    platform: 'darwin',
+    shimPath: '/Users/kaan/.local/bin/memrynote',
+    binDir: '/Users/kaan/.local/bin',
+    targetPath: '/Applications/MemryNote.app/Contents/MacOS/MemryNote',
+    inPath: true,
+    pathHint: null,
+    defaultVaultPath: '/vaults/personal',
+    vaults: [
+      { path: '/vaults/personal', name: 'personal', isDefault: true },
+      { path: '/vaults/work', name: 'work', isDefault: false }
+    ],
+    ...overrides
   }
-  window.api = {
-    ...window.api,
-    agent: {
-      getLocalProviderSettings: vi.fn().mockResolvedValue({
-        preset: 'ollama',
-        baseUrl: 'http://localhost:11434/v1',
-        model: 'llama3',
-        apiKeyConfigured: false,
-        allowNonLoopback: false,
-        thinking: 'default'
-      }),
-      getPreferences: vi.fn().mockResolvedValue(agentPreferences),
-      getBackendStatuses: vi.fn().mockResolvedValue({
-        claude_cli: { backend: 'claude_cli', available: true, version: '2.3.0' },
-        codex_cli: {
-          backend: 'codex_cli',
-          available: false,
-          reason: 'missing_binary',
-          detail: 'Install Codex CLI.',
-          version: null,
-          minimumRequired: '0.130.0'
-        },
-        local_openai_compatible: { backend: 'local_openai_compatible', available: true }
-      }),
-      // #2317 made the section read standing tool grants on mount; without it
-      // here the whole section throws before it renders.
-      getToolGrants: vi.fn().mockResolvedValue({ tools: [] }),
-      setPreferences: vi.fn(async (input) => ({ ...agentPreferences, ...input })),
-      setLocalProviderSettings: vi.fn(async (input) => ({
-        preset: input.preset,
-        baseUrl: input.baseUrl,
-        model: input.model,
-        apiKeyConfigured: Boolean(input.apiKey),
-        allowNonLoopback: input.allowNonLoopback,
-        thinking: input.thinking ?? 'default'
-      })),
-      listLocalModels: vi.fn().mockResolvedValue({ models: ['llama3', 'qwen2.5'] }),
-      testLocalProvider: vi.fn().mockResolvedValue({
-        connected: true,
-        modelAvailable: true,
-        streamingSupported: true,
-        toolCallingSupported: false,
-        toolContinuationSupported: false,
-        toolsEnabled: false,
-        detail: null
-      }),
-      probeLocalProvider: vi.fn().mockResolvedValue({
-        connected: true,
-        modelAvailable: true,
-        streamingSupported: true,
-        toolCallingSupported: true,
-        toolContinuationSupported: true,
-        toolsEnabled: true,
-        detail: null
-      })
-    } as unknown as typeof window.api.agent,
-    syncOps: {
-      getStorageBreakdown: vi.fn().mockResolvedValue({
-        used: 1536,
-        limit: 4096,
-        breakdown: { notes: 1024, attachments: 256, crdt: 128, other: 128 }
-      }),
-      getUnsentNotes: vi.fn().mockResolvedValue({ total: 0, notes: [] })
-    } as unknown as typeof window.api.syncOps,
-    account: {
-      getBillingStatus: vi.fn().mockResolvedValue({
-        plan: 'free',
-        status: 'inactive',
-        source: 'none',
-        limits: {
-          storageLimit: 0,
-          maxFileSize: 0,
-          maxVaults: 0,
-          versionHistoryDays: 0
-        },
-        usage: { storageUsed: 0 },
-        expiresAt: null,
-        canManageBilling: false
-      }),
-      refreshBillingStatus: vi.fn().mockResolvedValue({
-        plan: 'pro',
-        status: 'active',
-        source: 'paddle',
-        limits: {
-          storageLimit: 10 * 1024 * 1024 * 1024,
-          maxFileSize: 200 * 1024 * 1024,
-          maxVaults: 10,
-          versionHistoryDays: 365
-        },
-        usage: { storageUsed: 1536 },
-        expiresAt: null,
-        canManageBilling: true
-      }),
-      startCheckout: vi.fn().mockResolvedValue({ success: true, checkoutUrl: 'https://checkout' }),
-      openBillingPortal: vi.fn().mockResolvedValue({
-        success: true,
-        portalUrl: 'https://paddle.test/portal'
-      })
-    } as unknown as typeof window.api.account,
-    settings: {
-      ...window.api.settings,
-      getSyncSettings: vi.fn().mockResolvedValue({
-        enabled: true,
-        autoSync: true,
-        attachmentAutoDownload: true
-      }),
-      setSyncSettings: vi.fn().mockResolvedValue({ success: true }),
-      getTerminalCommandStatus: vi.fn().mockResolvedValue({
-        supported: true,
-        installed: false,
-        command: 'memrynote',
-        platform: 'darwin',
-        shimPath: '/Users/kaan/.local/bin/memrynote',
-        binDir: '/Users/kaan/.local/bin',
-        targetPath: '/Applications/MemryNote.app/Contents/MacOS/MemryNote',
-        inPath: true,
-        pathHint: null,
-        defaultVaultPath: '/vaults/personal',
-        vaults: [
-          { path: '/vaults/personal', name: 'personal', isDefault: true },
-          { path: '/vaults/work', name: 'work', isDefault: false }
-        ]
-      }),
-      installTerminalCommand: vi.fn().mockResolvedValue({
-        success: true,
-        status: {
-          supported: true,
-          installed: true,
-          command: 'memrynote',
-          platform: 'darwin',
-          shimPath: '/Users/kaan/.local/bin/memrynote',
-          binDir: '/Users/kaan/.local/bin',
-          targetPath: '/Applications/MemryNote.app/Contents/MacOS/MemryNote',
-          inPath: true,
-          pathHint: null,
-          defaultVaultPath: '/vaults/personal',
-          vaults: [
-            { path: '/vaults/personal', name: 'personal', isDefault: true },
-            { path: '/vaults/work', name: 'work', isDefault: false }
-          ]
-        }
-      }),
-      uninstallTerminalCommand: vi.fn().mockResolvedValue({
-        success: true,
-        status: {
-          supported: true,
-          installed: false,
-          command: 'memrynote',
-          platform: 'darwin',
-          shimPath: '/Users/kaan/.local/bin/memrynote',
-          binDir: '/Users/kaan/.local/bin',
-          targetPath: '/Applications/MemryNote.app/Contents/MacOS/MemryNote',
-          inPath: true,
-          pathHint: null,
-          defaultVaultPath: '/vaults/personal',
-          vaults: [
-            { path: '/vaults/personal', name: 'personal', isDefault: true },
-            { path: '/vaults/work', name: 'work', isDefault: false }
-          ]
-        }
-      }),
-      setTerminalCommandDefaultVault: vi.fn().mockResolvedValue({
-        success: true,
-        status: {
-          supported: true,
-          installed: false,
-          command: 'memrynote',
-          platform: 'darwin',
-          shimPath: '/Users/kaan/.local/bin/memrynote',
-          binDir: '/Users/kaan/.local/bin',
-          targetPath: '/Applications/MemryNote.app/Contents/MacOS/MemryNote',
-          inPath: true,
-          pathHint: null,
-          defaultVaultPath: '/vaults/work',
-          vaults: [
-            { path: '/vaults/personal', name: 'personal', isDefault: false },
-            { path: '/vaults/work', name: 'work', isDefault: true }
-          ]
-        }
-      })
-    }
-  }
-  window.electron = {
-    ...window.electron,
-    ipcRenderer: {
-      ...window.electron.ipcRenderer,
-      invoke: vi.fn(async (channel: string, payload?: unknown) => {
-        if (channel === 'ai-inline:get-settings') {
-          return {
-            enabled: true,
-            provider: 'openai',
-            model: 'gpt-4.1',
-            apiKey: 'secret',
-            baseUrl: ''
-          }
-        }
-        if (channel === 'ai-inline:get-server-port') return 9090
-        if (channel === 'ai-inline:set-settings') return { success: true, payload }
-        if (channel === 'ai-inline:stop-server') return { success: true }
-        if (channel === 'ai-inline:start-server') return { success: true, port: 9191 }
-        return null
-      })
-    }
-  }
+}
+
+function installTerminalCommands(): void {
+  terminal.settingsGetTerminalCommandStatus.mockReset().mockResolvedValue(terminalStatus())
+  terminal.settingsInstallTerminalCommand
+    .mockReset()
+    .mockResolvedValue({ success: true, status: terminalStatus({ installed: true }) })
+  terminal.settingsUninstallTerminalCommand
+    .mockReset()
+    .mockResolvedValue({ success: true, status: terminalStatus() })
+  terminal.settingsSetTerminalCommandDefaultVault.mockReset().mockResolvedValue({
+    success: true,
+    status: terminalStatus({
+      defaultVaultPath: '/vaults/work',
+      vaults: [
+        { path: '/vaults/personal', name: 'personal', isDefault: false },
+        { path: '/vaults/work', name: 'work', isDefault: true }
+      ]
+    })
+  })
 }
 
 describe('settings section coverage', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    installWindowApi()
-    mocks.authState = { status: 'authenticated', email: 'kaan@example.com' }
+    installSettingsCommands()
+    installTerminalCommands()
+    installBillingCommands()
+    mocks.authState = {
+      status: 'authenticated',
+      email: 'kaan@example.com',
+      encryptionState: 'ready'
+    }
+    mocks.refreshAccountEncryptionState.mockReset().mockResolvedValue(null)
     mocks.syncStatus.status = 'idle'
-    mocks.syncContext.linkingRequest = null
     mocks.syncContext.triggerSync.mockResolvedValue(undefined)
     mocks.generalSettings.isLoading = false
     mocks.generalSettings.settings.fontSizePx = 16
@@ -633,12 +614,20 @@ describe('settings section coverage', () => {
     expect(screen.getByText('account.community.prompt')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'account.community.star' })).toBeInTheDocument()
 
-    mocks.authState = { status: 'authenticated', email: 'kaan@example.com' }
-    mocks.syncContext.linkingRequest = { code: '123456' }
+    mocks.authState = {
+      status: 'authenticated',
+      email: 'kaan@example.com',
+      encryptionState: 'not-required'
+    }
     rerender(<AccountSettings />)
     expect(await screen.findByText('kaan@example.com')).toBeInTheDocument()
     expect((await screen.findAllByText('account.billing.plans.free')).length).toBeGreaterThan(0)
-    expect(screen.getByText(/account.storage.used/)).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        `account.storage.used ${JSON.stringify({ used: '1.5 KB', limit: '4.0 KB' })}`
+      )
+    ).toBeInTheDocument()
+    expect(storage.syncGetStorageBreakdown).toHaveBeenCalled()
     expect(screen.getByText('account.community.prompt')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'account.community.star' })).toHaveAttribute(
       'href',
@@ -655,14 +644,91 @@ describe('settings section coverage', () => {
 
     expect(screen.getByTestId('account-stats-strip')).toHaveTextContent('account.v2.stats.plan')
 
-    // Free plan: Link new device explains the plan instead of showing a code.
+    // Free plan has no encryption key yet, so Link new device is hidden until encryption is ready.
+    expect(screen.queryByRole('button', { name: 'devices.linkNew' })).not.toBeInTheDocument()
+  })
+
+  it('closes the issuer QR when switching accounts and never reopens it after sign-in', async () => {
+    billing.accountGetBillingStatus.mockResolvedValue(PRO_MONTHLY)
+    mocks.authState = {
+      status: 'authenticated',
+      email: 'first@example.test',
+      deviceId: 'first',
+      encryptionState: 'ready'
+    }
+    const { rerender } = render(<AccountSettings />)
+    await screen.findAllByText('account.billing.plans.pro')
     fireEvent.click(screen.getByRole('button', { name: 'devices.linkNew' }))
-    expect(screen.getByText('devices.linkNeedsPlan.title')).toBeInTheDocument()
+    expect(screen.getByText('qr linking')).toBeInTheDocument()
+
+    mocks.authState = {
+      status: 'authenticated',
+      email: 'second@example.test',
+      deviceId: 'second',
+      encryptionState: 'ready'
+    }
+    rerender(<AccountSettings />)
     expect(screen.queryByText('qr linking')).not.toBeInTheDocument()
 
-    fireEvent.click(screen.getByText('approve link'))
-    expect(mocks.syncContext.clearLinkingRequest).toHaveBeenCalled()
-    expect(toast.success).toHaveBeenCalledWith('account.toasts.deviceLinked')
+    fireEvent.click(screen.getByRole('button', { name: 'devices.linkNew' }))
+    expect(screen.getByText('qr linking')).toBeInTheDocument()
+    mocks.authState = { status: 'unauthenticated' }
+    rerender(<AccountSettings />)
+    mocks.authState = {
+      status: 'authenticated',
+      email: 'second@example.test',
+      deviceId: 'second',
+      encryptionState: 'ready'
+    }
+    rerender(<AccountSettings />)
+    expect(screen.queryByText('qr linking')).not.toBeInTheDocument()
+  })
+
+  it('shows EncryptionSetupCard and hides device linking while recovery key setup or unlock is needed', async () => {
+    billing.accountGetBillingStatus.mockResolvedValue(PRO_MONTHLY)
+    mocks.authState = {
+      status: 'authenticated',
+      email: 'kaan@example.com',
+      encryptionState: 'setup-needed'
+    }
+    const { rerender } = render(<AccountSettings />)
+    await screen.findAllByText('account.billing.plans.pro')
+
+    expect(screen.getByTestId('encryption-setup-card')).toBeInTheDocument()
+    expect(screen.getByText('encryptionSetup.card.setupTitle')).toBeInTheDocument()
+    expect(screen.queryByRole('switch')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'devices.linkNew' })).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByTestId('encryption-setup-card-action'))
+    expect(mocks.openEncryptionPrompt).toHaveBeenCalledTimes(1)
+
+    mocks.authState = {
+      status: 'authenticated',
+      email: 'kaan@example.com',
+      encryptionState: 'unlock-needed'
+    }
+    rerender(<AccountSettings />)
+    expect(screen.getByText('encryptionSetup.card.unlockTitle')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'devices.linkNew' })).not.toBeInTheDocument()
+  })
+
+  it('opens the encryption prompt instead of triggering sync when refreshing billing reveals setup-needed', async () => {
+    mocks.authState = {
+      status: 'authenticated',
+      email: 'kaan@example.com',
+      encryptionState: 'not-required'
+    }
+    billing.accountRefreshBillingStatus.mockResolvedValueOnce({
+      ...PRO_MONTHLY,
+      encryptionKeyState: 'unconfigured'
+    })
+    mocks.refreshAccountEncryptionState.mockResolvedValueOnce('setup-needed')
+    render(<AccountSettings />)
+    await screen.findAllByText('account.billing.plans.free')
+
+    fireEvent.click(screen.getByText('account.billing.actions.refresh'))
+    await waitFor(() => expect(mocks.openEncryptionPrompt).toHaveBeenCalledTimes(1))
+    expect(mocks.syncContext.triggerSync).not.toHaveBeenCalled()
   })
 
   it('starts checkout, refreshes billing, and opens Paddle portal from account settings', async () => {
@@ -671,7 +737,7 @@ describe('settings section coverage', () => {
 
     // Free plan renders the marketing CTA in both the sync upsell and billing.
     fireEvent.click(screen.getAllByText('account.billing.actions.unlockSync')[0])
-    await waitFor(() => expect(window.api.account.startCheckout).toHaveBeenCalledWith())
+    await waitFor(() => expect(billing.accountStartCheckout).toHaveBeenCalledWith(null))
 
     fireEvent.click(screen.getByText('account.billing.actions.refresh'))
     await waitFor(() =>
@@ -680,24 +746,54 @@ describe('settings section coverage', () => {
     expect(mocks.syncContext.triggerSync).toHaveBeenCalled()
 
     fireEvent.click(screen.getByText('account.billing.actions.manage'))
-    await waitFor(() => expect(window.api.account.openBillingPortal).toHaveBeenCalled())
+    await waitFor(() => expect(billing.accountOpenBillingPortal).toHaveBeenCalled())
+  })
+
+  it('shows the plan a billing/complete reconcile pushes without remounting the pane (#7155)', async () => {
+    billing.accountStartCheckout.mockResolvedValue({
+      success: true,
+      checkoutUrl: 'https://checkout'
+    })
+    render(<AccountSettings />)
+    expect(await screen.findByText('account.sync.upsell.title')).toBeInTheDocument()
+    fireEvent.click(screen.getAllByText('account.billing.actions.unlockSync')[0])
+    await waitFor(() => expect(billing.accountStartCheckout).toHaveBeenCalledWith(null))
+    expect(screen.getByText(/account\.billing\.activationPendingPrefix/)).toBeInTheDocument()
+    const statusReads = billing.accountGetBillingStatus.mock.calls.length
+
+    await act(async () => {
+      for (const listener of billingEvents.listeners) listener({ payload: PRO_MONTHLY })
+    })
+
+    expect(screen.queryByText('account.sync.upsell.title')).not.toBeInTheDocument()
+    expect(screen.queryByText(/account\.billing\.activationPendingPrefix/)).not.toBeInTheDocument()
+    expect(screen.getAllByText('account.billing.plans.pro').length).toBeGreaterThan(0)
+    expect(billing.accountGetBillingStatus).toHaveBeenCalledTimes(statusReads)
+  })
+
+  it('keeps the pushed paid plan when the mount read that started before it answers Free (#7155)', async () => {
+    let answerMountRead: (value: unknown) => void = () => {}
+    billing.accountGetBillingStatus.mockReturnValueOnce(
+      new Promise((resolve) => {
+        answerMountRead = resolve
+      })
+    )
+    render(<AccountSettings />)
+    await waitFor(() => expect(billingEvents.listeners.size).toBe(1))
+
+    await act(async () => {
+      for (const listener of billingEvents.listeners) listener({ payload: PRO_MONTHLY })
+    })
+    await act(async () => {
+      answerMountRead({ ...PRO_MONTHLY, plan: 'free', cadence: null, status: 'inactive' })
+    })
+
+    expect(screen.getAllByText('account.billing.plans.pro').length).toBeGreaterThan(0)
+    expect(screen.queryByText('account.sync.upsell.title')).not.toBeInTheDocument()
   })
 
   it('shows the sync toggle for a paid plan and pauses sync on toggle', async () => {
-    ;(window.api.account.getBillingStatus as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
-      plan: 'pro',
-      status: 'active',
-      source: 'paddle',
-      limits: {
-        storageLimit: 10 * 1024 * 1024 * 1024,
-        maxFileSize: 200 * 1024 * 1024,
-        maxVaults: 10,
-        versionHistoryDays: 365
-      },
-      usage: { storageUsed: 1536 },
-      expiresAt: null,
-      canManageBilling: true
-    })
+    billing.accountGetBillingStatus.mockResolvedValueOnce(PRO_MONTHLY)
     render(<AccountSettings />)
     expect((await screen.findAllByText('account.billing.plans.pro')).length).toBeGreaterThan(0)
     expect(screen.queryByText('account.sync.upsell.title')).not.toBeInTheDocument()
@@ -713,30 +809,16 @@ describe('settings section coverage', () => {
   })
 
   it('reads a sync-settings blob without attachmentAutoDownload as on', async () => {
-    // SAFETY: setup() installs vi.fn() for every window.api.account method.
-    ;(window.api.account.getBillingStatus as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
-      plan: 'pro',
-      status: 'active',
-      source: 'paddle',
-      limits: {
-        storageLimit: 10 * 1024 * 1024 * 1024,
-        maxFileSize: 200 * 1024 * 1024,
-        maxVaults: 10,
-        versionHistoryDays: 365
-      },
-      usage: { storageUsed: 1536 },
-      expiresAt: null,
-      canManageBilling: true
-    })
+    billing.accountGetBillingStatus.mockResolvedValueOnce(PRO_MONTHLY)
     // Blobs written by builds before the setting existed have no key.
-    // SAFETY: setup() installs vi.fn() for getSyncSettings; the untyped mock lets the test
-    // return the legacy shape the current type no longer describes.
-    const getSyncSettings = window.api.settings.getSyncSettings as ReturnType<typeof vi.fn>
-    getSyncSettings.mockResolvedValueOnce({ enabled: true, autoSync: true })
+    vi.mocked(commands.settingsGetGroup).mockImplementation(
+      async (group): Promise<Bindings.Value> =>
+        group === 'sync' ? { enabled: true, autoSync: true } : {}
+    )
     render(<AccountSettings />)
     await screen.findAllByText('account.billing.plans.pro')
     await waitFor(() => {
-      expect(getSyncSettings).toHaveBeenCalled()
+      expect(commands.settingsGetGroup).toHaveBeenCalledWith('sync')
     })
     await act(async () => {
       await Promise.resolve()
@@ -757,21 +839,46 @@ describe('settings section coverage', () => {
     expect(screen.queryByText('account.sync.activating.title')).not.toBeInTheDocument()
   })
 
-  it('offers a refresh, never a second checkout, when an active plan is still gated', async () => {
-    // #2201: the server has not released sync yet, but the money is already paid.
-    ;(window.api.account.getBillingStatus as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
-      plan: 'pro',
-      status: 'active',
-      source: 'paddle',
-      limits: {
-        storageLimit: 10 * 1024 * 1024 * 1024,
-        maxFileSize: 200 * 1024 * 1024,
-        maxVaults: 10,
-        versionHistoryDays: 365
-      },
-      usage: { storageUsed: 1536 },
-      expiresAt: null,
-      canManageBilling: true
+  it('offers linking to a paid account whose open vault does not sync', async () => {
+    // A local-only, undecided or foreign vault all reach the renderer as `local_only`
+    // (crates/memry-desktop-kernel/src/sync/status.rs: every NotStarted reason but Unavailable).
+    billing.accountGetBillingStatus.mockResolvedValueOnce(PRO_MONTHLY)
+    mocks.syncStatus.status = 'local_only'
+    render(<AccountSettings />)
+    await screen.findAllByText('account.billing.plans.pro')
+
+    fireEvent.click(screen.getByRole('button', { name: 'devices.linkNew' }))
+    expect(screen.getByText('qr linking')).toBeInTheDocument()
+    expect(screen.queryByText('devices.linkNeedsPlan.title')).not.toBeInTheDocument()
+  })
+
+  it('shows the paid Sync group, never a sync card, to an active plan whose vault reports local_only', async () => {
+    // Tauri reports `local_only` for a local-only, undecided or foreign vault too, so the
+    // plan decides. #2201 still holds: a paying account is never sold a second checkout.
+    billing.accountGetBillingStatus.mockResolvedValueOnce(PRO_MONTHLY)
+    mocks.syncStatus.status = 'local_only'
+
+    render(<AccountSettings />)
+    await screen.findAllByText('account.billing.plans.pro')
+
+    expect(screen.queryByText('account.sync.activating.title')).not.toBeInTheDocument()
+    expect(screen.queryByText('account.sync.upsell.title')).not.toBeInTheDocument()
+    expect(screen.queryByText('account.billing.actions.unlockSync')).not.toBeInTheDocument()
+    expect(screen.getAllByRole('switch')).toHaveLength(2)
+    expect(screen.getByText('account.sync.attachmentAutoDownload.label')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByText('account.billing.actions.refresh'))
+    await waitFor(() => expect(billing.accountRefreshBillingStatus).toHaveBeenCalled())
+    expect(billing.accountStartCheckout).not.toHaveBeenCalled()
+  })
+
+  it('offers a refresh, never a second checkout or a link QR, when an active plan has expired', async () => {
+    // #2201: Rust `is_paid` (billing/entitlement.rs) and the server's isPaidSyncEntitlementActive
+    // treat a passed `expiresAt` as unpaid, so sync reports local_only while billing still
+    // says `active`. The money is paid; the renewal has not landed yet.
+    billing.accountGetBillingStatus.mockResolvedValueOnce({
+      ...PRO_MONTHLY,
+      expiresAt: Math.floor(Date.now() / 1000) - 60
     })
     mocks.syncStatus.status = 'local_only'
 
@@ -780,11 +887,92 @@ describe('settings section coverage', () => {
     expect(await screen.findByText('account.sync.activating.title')).toBeInTheDocument()
     expect(screen.queryByText('account.sync.upsell.title')).not.toBeInTheDocument()
     expect(screen.queryByText('account.sync.upsell.guarantee')).not.toBeInTheDocument()
+    expect(screen.queryByText('account.sync.attachmentAutoDownload.label')).not.toBeInTheDocument()
+
+    expect(screen.queryByRole('button', { name: 'devices.linkNew' })).not.toBeInTheDocument()
+    expect(screen.queryByText('qr linking')).not.toBeInTheDocument()
 
     // Two refresh buttons now (sync card + billing actions); either must refresh.
     fireEvent.click(screen.getAllByText('account.billing.actions.refresh')[0])
-    await waitFor(() => expect(window.api.account.refreshBillingStatus).toHaveBeenCalled())
-    expect(window.api.account.startCheckout).not.toHaveBeenCalled()
+    await waitFor(() => expect(billing.accountRefreshBillingStatus).toHaveBeenCalled())
+    expect(billing.accountStartCheckout).not.toHaveBeenCalled()
+  })
+
+  it('sells sync to a paid plan that is not active even before sync reports local_only', async () => {
+    billing.accountGetBillingStatus.mockResolvedValueOnce({ ...PRO_MONTHLY, status: 'past_due' })
+
+    render(<AccountSettings />)
+
+    expect(await screen.findByText('account.sync.upsell.title')).toBeInTheDocument()
+    expect(screen.queryByText('account.sync.attachmentAutoDownload.label')).not.toBeInTheDocument()
+  })
+
+  it('decides on the sync status while billing is unknown, as Electron does', async () => {
+    // Guards the unknown-billing branch of isSyncLocked: unlocking or locking it regardless of
+    // the sync status fails one half. The base behaved the same here by design.
+    billing.accountGetBillingStatus.mockReturnValue(new Promise(() => {}))
+    mocks.syncStatus.status = 'local_only'
+    const { rerender } = render(<AccountSettings />)
+
+    expect(screen.getAllByText('account.billing.checking').length).toBeGreaterThan(0)
+    expect(screen.getByText('account.sync.upsell.title')).toBeInTheDocument()
+
+    mocks.syncStatus.status = 'idle'
+    rerender(<AccountSettings />)
+    expect(screen.queryByText('account.sync.upsell.title')).not.toBeInTheDocument()
+    expect(screen.getAllByRole('switch')).toHaveLength(2)
+  })
+
+  it('prices the yearly switch first and applies it on the second click', async () => {
+    billing.accountGetBillingStatus.mockResolvedValueOnce(PRO_MONTHLY)
+    billing.accountPreviewPlanChange.mockResolvedValue({
+      plan: 'pro',
+      cadence: 'annual',
+      isUpgrade: true,
+      effective: 'immediate',
+      immediateChargeAmount: '4349',
+      recurringAmount: '9600',
+      currencyCode: 'USD',
+      nextBilledAt: null
+    })
+    billing.accountChangePlan.mockResolvedValue({ ...PRO_MONTHLY, cadence: 'annual' })
+    render(<AccountSettings />)
+
+    fireEvent.click(await screen.findByText('account.billing.annualSwitch.action'))
+    await screen.findByText('account.billing.annualSwitch.confirm')
+    expect(billing.accountPreviewPlanChange).toHaveBeenCalledWith({
+      plan: 'pro',
+      cadence: 'annual'
+    })
+    expect(billing.accountChangePlan).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByText('account.billing.annualSwitch.confirm'))
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith('account.billing.annualSwitch.success')
+    )
+    expect(billing.accountChangePlan).toHaveBeenCalledWith({ plan: 'pro', cadence: 'annual' })
+    expect(screen.queryByText('account.billing.annualSwitch.title')).not.toBeInTheDocument()
+  })
+
+  it('says there is no billing account when the portal answers no-billing-customer', async () => {
+    billing.accountGetBillingStatus.mockResolvedValueOnce(PRO_MONTHLY)
+    billing.accountOpenBillingPortal.mockResolvedValue({
+      success: false,
+      reason: 'no-billing-customer'
+    })
+    render(<AccountSettings />)
+
+    fireEvent.click(await screen.findByText('account.billing.actions.manage'))
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith('account.billing.toasts.portalNoCustomer')
+    )
+  })
+
+  it('shows the signed-out envelope as the billing error', async () => {
+    billing.accountGetBillingStatus.mockResolvedValueOnce({ success: false, error: 'Sign in' })
+    render(<AccountSettings />)
+
+    expect(await screen.findByText('Sign in')).toBeInTheDocument()
   })
 
   it('renders setup while recovery confirmation is still pending', () => {
@@ -867,7 +1055,7 @@ describe('settings section coverage', () => {
       'aria-pressed',
       'true'
     )
-    expect(screen.getByLabelText('appearance.v2.colorTheme')).toHaveTextContent(
+    expect(screen.getByRole('button', { name: 'appearance.v2.colorTheme' })).toHaveTextContent(
       'appearance.colorTheme.default'
     )
     mocks.generalSettings.settings.theme = 'system'
@@ -887,7 +1075,7 @@ describe('settings section coverage', () => {
     mocks.generalSettings.settings.theme = 'white'
     render(<AppearanceSettings />)
 
-    fireEvent.pointerDown(screen.getByLabelText('appearance.v2.colorTheme'), {
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'appearance.v2.colorTheme' }), {
       button: 0,
       ctrlKey: false
     })
@@ -903,7 +1091,9 @@ describe('settings section coverage', () => {
   it('shows the theme accent option only for a community theme', () => {
     mocks.generalSettings.settings.colorTheme = 'dracula'
     render(<AppearanceSettings />)
-    expect(screen.getByLabelText('appearance.v2.colorTheme')).toHaveTextContent('Dracula')
+    expect(screen.getByRole('button', { name: 'appearance.v2.colorTheme' })).toHaveTextContent(
+      'Dracula'
+    )
     expect(screen.getByLabelText('appearance.accent.aria')).toHaveTextContent(
       'appearance.accent.options.theme'
     )
@@ -912,7 +1102,7 @@ describe('settings section coverage', () => {
   it('saves a background override for the mode on screen and clears it on reset', async () => {
     render(<AppearanceSettings />)
 
-    const input = screen.getByLabelText('appearance.colors.background')
+    const input = screen.getByRole('textbox', { name: 'appearance.colors.background' })
     fireEvent.change(input, { target: { value: '#111111' } })
     fireEvent.blur(input)
     await waitFor(() =>
@@ -946,7 +1136,7 @@ describe('settings section coverage', () => {
   it('puts the saved colors back when a picker try-out is abandoned', () => {
     render(<AppearanceSettings />)
 
-    const input = screen.getByLabelText('appearance.colors.background')
+    const input = screen.getByRole('textbox', { name: 'appearance.colors.background' })
     fireEvent.change(input, { target: { value: '#101010' } })
     const root = document.documentElement
     expect(root.style.getPropertyValue('--ct-light-bg')).toBe('#101010')
@@ -960,12 +1150,14 @@ describe('settings section coverage', () => {
   it('writes the advanced options and resets them', async () => {
     render(<AppearanceSettings />)
 
-    fireEvent.click(screen.getByLabelText('appearance.advanced.pointerCursors.label'))
+    fireEvent.click(screen.getByText('appearance.advanced.title'))
+    fireEvent.click(
+      screen.getByRole('switch', { name: 'appearance.advanced.pointerCursors.label' })
+    )
     await waitFor(() =>
       expect(mocks.generalSettings.updateSettings).toHaveBeenCalledWith({ pointerCursors: true })
     )
 
-    fireEvent.click(screen.getByText('appearance.advanced.title'))
     fireEvent.click(screen.getByText('appearance.advanced.reset'))
     await waitFor(() =>
       expect(mocks.generalSettings.updateSettings).toHaveBeenCalledWith({
@@ -979,7 +1171,7 @@ describe('settings section coverage', () => {
   it('saves a color theme picked from the themes submenu', async () => {
     render(<AppearanceSettings />)
 
-    fireEvent.pointerDown(screen.getByLabelText('appearance.v2.colorTheme'), {
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'appearance.v2.colorTheme' }), {
       button: 0,
       ctrlKey: false
     })
@@ -1077,14 +1269,21 @@ describe('settings section coverage', () => {
       expect(mocks.editorSettings.updateSettings).toHaveBeenCalledWith({ width: 'full' })
     )
 
-    fireEvent.click(screen.getByLabelText('editor.v2.toolbarMode'))
+    fireEvent.click(screen.getByRole('switch', { name: 'calendar.notifyExternalEvents.label' }))
+    await waitFor(() =>
+      expect(mocks.calendarPreferences.updateSettings).toHaveBeenCalledWith({
+        notifyExternalEvents: true
+      })
+    )
+
+    fireEvent.click(screen.getByRole('switch', { name: 'editor.v2.toolbarMode' }))
     await waitFor(() =>
       expect(mocks.editorSettings.updateSettings).toHaveBeenCalledWith({
         toolbarMode: 'sticky'
       })
     )
 
-    fireEvent.click(screen.getByLabelText('editor.v2.spellCheck'))
+    fireEvent.click(screen.getByRole('switch', { name: 'editor.v2.spellCheck' }))
     await waitFor(() =>
       expect(mocks.editorSettings.updateSettings).toHaveBeenCalledWith({ spellCheck: true })
     )
@@ -1096,14 +1295,14 @@ describe('settings section coverage', () => {
       })
     )
 
-    fireEvent.click(screen.getByLabelText('editor.v2.convertChecklists'))
+    fireEvent.click(screen.getByRole('switch', { name: 'editor.v2.convertChecklists' }))
     await waitFor(() =>
       expect(mocks.editorSettings.updateSettings).toHaveBeenCalledWith({
         convertChecklistsToTasks: false
       })
     )
 
-    fireEvent.click(screen.getByLabelText('editor.v2.convertAgentChecklists'))
+    fireEvent.click(screen.getByRole('switch', { name: 'editor.v2.convertAgentChecklists' }))
     await waitFor(() =>
       expect(mocks.editorSettings.updateSettings).toHaveBeenCalledWith({
         convertAgentChecklistsToTasks: true
@@ -1128,8 +1327,9 @@ describe('settings section coverage', () => {
       expect(mocks.journalSettings.updateSettings).toHaveBeenCalledWith({ allYearsView: true })
     )
 
-    // [6] is "Show in sidebar", then the two past-years switches; the footer switch follows.
-    fireEvent.click(screen.getAllByRole('switch')[9])
+    // The footer switch is the last switch rendered by JournalSettings.
+    const switches = screen.getAllByRole('switch')
+    fireEvent.click(switches[switches.length - 1])
     await waitFor(() =>
       expect(mocks.journalSettings.updateSettings).toHaveBeenCalledWith({
         showStatsFooter: false
@@ -1137,104 +1337,12 @@ describe('settings section coverage', () => {
     )
   })
 
-  it('loads and updates AI inline settings, including test connection states', async () => {
-    render(<AIInlineSettings />)
-
-    expect(screen.getByText('ai.inline.loading')).toBeInTheDocument()
-    await screen.findByText('ai.inline.connection')
-
-    fireEvent.click(screen.getByText('ai.inline.providers.anthropic'))
-    await waitFor(() =>
-      expect(window.electron.ipcRenderer.invoke).toHaveBeenCalledWith('ai-inline:set-settings', {
-        provider: 'anthropic',
-        model: 'claude-sonnet-5-5',
-        baseUrl: ''
-      })
-    )
-
-    fireEvent.click(screen.getByText('ai.inline.test'))
-    await waitFor(() =>
-      expect(toast.success).toHaveBeenCalledWith('ai.inline.connected {"port":9191}')
-    )
-
-    fireEvent.click(screen.getByRole('switch'))
-    await waitFor(() =>
-      expect(window.electron.ipcRenderer.invoke).toHaveBeenCalledWith('ai-inline:set-settings', {
-        enabled: false
-      })
-    )
-    expect(toast.success).toHaveBeenCalledWith('ai.inline.disabled')
-  })
-
-  it('reports Ollama as unreachable instead of falsely connected', async () => {
-    window.electron.ipcRenderer.invoke = vi.fn(async (channel: string) => {
-      if (channel === 'ai-inline:get-settings') {
-        return { enabled: true, provider: 'ollama', model: 'llama3.2', apiKey: '', baseUrl: '' }
-      }
-      if (channel === 'ai-inline:get-server-port') return null
-      if (channel === 'ai-inline:start-server') return { success: true, port: 59185 }
-      if (channel === 'ai-inline:list-models') return { success: false, error: 'fetch failed' }
-      return null
-    }) as typeof window.electron.ipcRenderer.invoke
-
-    render(<AIInlineSettings />)
-    await screen.findByText('ai.inline.connection')
-
-    fireEvent.click(screen.getByText('ai.inline.test'))
-    await waitFor(() =>
-      expect(toast.error).toHaveBeenCalledWith(
-        'Ollama is not running. Start it with "ollama serve" and try again.'
-      )
-    )
-    expect(toast.success).not.toHaveBeenCalledWith('ai.inline.connected {"port":59185}')
-  })
-
-  it('connects a custom endpoint with a typed model and no API key', async () => {
-    const invoke = vi.fn(async (channel: string, payload?: unknown) => {
-      if (channel === 'ai-inline:get-settings') {
-        return {
-          enabled: true,
-          provider: 'custom',
-          model: '',
-          apiKey: '',
-          baseUrl: 'https://openrouter.ai/api/v1'
-        }
-      }
-      if (channel === 'ai-inline:get-server-port') return null
-      if (channel === 'ai-inline:list-models') return { success: true, models: ['openai/gpt-5'] }
-      if (channel === 'ai-inline:set-settings') return { success: true, payload }
-      if (channel === 'ai-inline:start-server') return { success: true, port: 59185 }
-      return null
-    })
-    window.electron.ipcRenderer.invoke = invoke as typeof window.electron.ipcRenderer.invoke
-
-    render(<AIInlineSettings />)
-    expect(await screen.findByDisplayValue('https://openrouter.ai/api/v1')).toBeInTheDocument()
-    const modelInput = screen.getByRole('combobox', { name: 'ai.inline.model' })
-    await waitFor(() =>
-      expect(document.querySelector('datalist option[value="openai/gpt-5"]')).not.toBeNull()
-    )
-
-    fireEvent.change(modelInput, { target: { value: ' anthropic/claude-sonnet-4 ' } })
-    fireEvent.blur(modelInput)
-    await waitFor(() =>
-      expect(invoke).toHaveBeenCalledWith('ai-inline:set-settings', {
-        model: 'anthropic/claude-sonnet-4'
-      })
-    )
-
-    fireEvent.click(screen.getByText('ai.inline.test'))
-    await waitFor(() =>
-      expect(toast.success).toHaveBeenCalledWith('ai.inline.connected {"port":59185}')
-    )
-  })
-
   it('loads and updates local agent provider settings', async () => {
     render(<AgentProvidersSection />)
 
     expect(await screen.findByText('agentProviders.header.title')).toBeInTheDocument()
-    expect(window.api.agent.getLocalProviderSettings).toHaveBeenCalled()
-    expect(window.api.agent.getPreferences).toHaveBeenCalled()
+    expect(localProvider.agentGetLocalProviderSettings).toHaveBeenCalled()
+    expect(localProvider.agentGetPreferences).toHaveBeenCalled()
 
     expect(await screen.findByText('agentProviders.v2.permissions.group')).toBeInTheDocument()
 
@@ -1250,20 +1358,25 @@ describe('settings section coverage', () => {
 
     fireEvent.click(screen.getByText('agentProviders.permissions.access.computerAccess'))
     await waitFor(() =>
-      expect(window.api.agent.setPreferences).toHaveBeenCalledWith({
+      expect(localProvider.agentSetPreferences).toHaveBeenCalledWith({
         accessMode: 'computer_access'
       })
     )
 
     fireEvent.click(screen.getByText('agentProviders.permissions.confirm.askBeforeChanges'))
     await waitFor(() =>
-      expect(window.api.agent.setPreferences).toHaveBeenCalledWith({
+      expect(localProvider.agentSetPreferences).toHaveBeenCalledWith({
         toolApprovalMode: 'ask'
       })
     )
 
     expect(screen.queryByText('agentProviders.presets.lmStudio')).not.toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: /agentProviders\.v2\.localModel\.label/ }))
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: /agentProviders\.v2\.localModel\.label/,
+        expanded: false
+      })
+    )
     fireEvent.click(screen.getByText('agentProviders.presets.lmStudio'))
     expect(screen.getByDisplayValue('http://localhost:1234/v1')).toBeInTheDocument()
 
@@ -1289,7 +1402,7 @@ describe('settings section coverage', () => {
     // Edits auto-save (debounced) — no Save button — then the connection is re-checked.
     await waitFor(
       () =>
-        expect(window.api.agent.setLocalProviderSettings).toHaveBeenCalledWith({
+        expect(localProvider.agentSetLocalProviderSettings).toHaveBeenCalledWith({
           preset: 'lm_studio',
           baseUrl: 'https://models.example.com/v1',
           model: 'qwen2.5',
@@ -1299,7 +1412,7 @@ describe('settings section coverage', () => {
         }),
       { timeout: 2000 }
     )
-    expect(window.api.agent.testLocalProvider).toHaveBeenCalled()
+    expect(localProvider.agentTestLocalProvider).toHaveBeenCalled()
     await screen.findAllByText('agentProviders.status.connected', undefined, { timeout: 2000 })
 
     expect(
@@ -1307,13 +1420,13 @@ describe('settings section coverage', () => {
     ).toHaveAttribute('aria-checked', 'true')
 
     fireEvent.click(screen.getByRole('button', { name: 'agentProviders.actions.test' }))
-    await waitFor(() => expect(window.api.agent.testLocalProvider).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(localProvider.agentTestLocalProvider).toHaveBeenCalledTimes(2))
   })
 
   // #2523: the lazy agent runtime rejects with runtimeStarting while it boots;
   // the section must retry instead of leaking an unhandled rejection.
   it('retries CLI status detection while the agent runtime is starting', async () => {
-    vi.mocked(window.api.agent.getBackendStatuses).mockRejectedValueOnce(
+    localProvider.agentGetBackendStatuses.mockRejectedValueOnce(
       new Error(
         "Error invoking remote method 'agent:getBackendStatuses': errors:agent.runtimeStarting"
       )
@@ -1323,56 +1436,60 @@ describe('settings section coverage', () => {
     expect(
       await screen.findByText('agentProviders.cliAgents.status.detected {"version":"2.3.0"}')
     ).toBeInTheDocument()
-    expect(window.api.agent.getBackendStatuses).toHaveBeenCalledTimes(2)
+    expect(localProvider.agentGetBackendStatuses).toHaveBeenCalledTimes(2)
   })
 
   it('keeps the no-status fallback when CLI status detection fails', async () => {
-    vi.mocked(window.api.agent.getBackendStatuses).mockRejectedValueOnce(new Error('boom'))
+    localProvider.agentGetBackendStatuses.mockRejectedValueOnce(new Error('boom'))
     render(<AgentProvidersSection />)
 
     expect(await screen.findByText('agentProviders.cliAgents.claude.label')).toBeInTheDocument()
-    await waitFor(() => expect(window.api.agent.getBackendStatuses).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(localProvider.agentGetBackendStatuses).toHaveBeenCalledTimes(1))
     expect(screen.getAllByText('agentProviders.cliAgents.status.notDetected')).toHaveLength(3)
   })
 
   it('lists and revokes always-allowed agent tools', async () => {
-    vi.mocked(window.api.agent.getToolGrants)
-      .mockResolvedValueOnce({ tools: ['create_note'] })
-      .mockResolvedValueOnce({ tools: [] })
-    window.api.agent.editTrustList = vi.fn().mockResolvedValue(null)
+    localProvider.agentGetToolGrants
+      .mockResolvedValueOnce({ tools: ['vault_create_task', 'vault_tag_note'] })
+      .mockResolvedValueOnce({ tools: ['vault_tag_note'] })
+    localProvider.agentEditTrustList.mockResolvedValue(null)
     render(<AgentProvidersSection />)
 
-    expect(await screen.findByText('create_note')).toBeInTheDocument()
+    expect(await screen.findByText('vault_create_task')).toBeInTheDocument()
     fireEvent.click(
       screen.getByRole('button', {
-        name: 'agentProviders.alwaysAllowed.revokeLabel {"tool":"create_note"}'
+        name: 'agentProviders.alwaysAllowed.revokeLabel {"tool":"vault_create_task"}'
       })
     )
 
-    await waitFor(() =>
-      expect(window.api.agent.editTrustList).toHaveBeenCalledWith({
-        remove: ['create_note'],
-        scope: 'vault'
-      })
-    )
-    expect(await screen.findByText('agentProviders.alwaysAllowed.empty')).toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByText('vault_create_task')).not.toBeInTheDocument())
+    expect(localProvider.agentEditTrustList).toHaveBeenCalledWith({
+      remove: ['vault_create_task'],
+      scope: 'vault'
+    })
+    expect(screen.getByText('vault_tag_note')).toBeInTheDocument()
   })
 
   it('clears agent memory and says so', async () => {
-    window.api.agent.clearMemory = vi.fn().mockResolvedValue({ ok: true })
+    localProvider.agentClearMemory.mockResolvedValue({ ok: true })
     render(<AgentProvidersSection />)
 
     fireEvent.click(await screen.findByRole('button', { name: 'agentProviders.memory.clear' }))
-    expect(window.api.agent.clearMemory).not.toHaveBeenCalled()
+    expect(localProvider.agentClearMemory).not.toHaveBeenCalled()
     expect(await screen.findByText('agentProviders.memory.confirmTitle')).toBeInTheDocument()
     fireEvent.click(screen.getByText('agentProviders.memory.clear', { selector: 'button' }))
 
     expect(await screen.findByText('agentProviders.memory.cleared')).toBeInTheDocument()
-    expect(window.api.agent.clearMemory).toHaveBeenCalledTimes(1)
+    expect(localProvider.agentClearMemory).toHaveBeenCalledTimes(1)
   })
 
   it('shows why agent memory could not be cleared', async () => {
-    window.api.agent.clearMemory = vi.fn().mockRejectedValue(new Error('EACCES: permission denied'))
+    // The serialized `CommandError` the command throws.
+    localProvider.agentClearMemory.mockRejectedValue({
+      kind: 'storage',
+      code: 'agent_clear_memory',
+      message: 'EACCES: permission denied'
+    })
     render(<AgentProvidersSection />)
 
     fireEvent.click(await screen.findByRole('button', { name: 'agentProviders.memory.clear' }))
@@ -1388,8 +1505,26 @@ describe('settings section coverage', () => {
     await screen.findByText('commandLine.command.descriptionNotInstalled')
     fireEvent.click(screen.getByRole('switch'))
 
-    await waitFor(() => expect(window.api.settings.installTerminalCommand).toHaveBeenCalled())
+    await waitFor(() => expect(terminal.settingsInstallTerminalCommand).toHaveBeenCalled())
     expect(toast.success).toHaveBeenCalledWith('commandLine.status.installedToast')
+  })
+
+  it('shows the refusal when a file the app did not create is at the shim path', async () => {
+    const refusal =
+      '/Users/kaan/.local/bin/memrynote already exists and was not created by memrynote'
+    terminal.settingsInstallTerminalCommand.mockResolvedValue({
+      success: false,
+      error: refusal,
+      status: terminalStatus()
+    })
+    render(<CommandLineSettings />)
+
+    await screen.findByText('commandLine.command.descriptionNotInstalled')
+    fireEvent.click(screen.getByRole('switch'))
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(refusal))
+    expect(toast.success).not.toHaveBeenCalled()
+    expect(screen.getByRole('switch')).not.toBeChecked()
   })
 
   it('sets the default CLI vault from command line settings', async () => {
@@ -1399,9 +1534,7 @@ describe('settings section coverage', () => {
     fireEvent.click(screen.getByText('work'))
 
     await waitFor(() =>
-      expect(window.api.settings.setTerminalCommandDefaultVault).toHaveBeenCalledWith(
-        '/vaults/work'
-      )
+      expect(terminal.settingsSetTerminalCommandDefaultVault).toHaveBeenCalledWith('/vaults/work')
     )
     expect(toast.success).toHaveBeenCalledWith('commandLine.status.defaultVaultUpdatedToast')
   })

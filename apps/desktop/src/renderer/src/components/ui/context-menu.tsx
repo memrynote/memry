@@ -3,7 +3,7 @@ import * as ContextMenuPrimitive from '@radix-ui/react-context-menu'
 import { CheckIcon, ChevronRightIcon, CircleIcon } from '@/lib/icons'
 
 import { cn } from '@/lib/utils'
-import { inertWhileMenuCloses } from './closing-menu'
+import { inertWhileMenuCloses, ReleaseBodyPointerEvents } from './closing-menu'
 
 function ContextMenu({ ...props }: React.ComponentProps<typeof ContextMenuPrimitive.Root>) {
   return <ContextMenuPrimitive.Root data-slot="context-menu" {...props} />
@@ -78,11 +78,13 @@ function ContextMenuSubContent({
  * A closing menu stays mounted for its exit animation. Its items are made
  * inert by `inertWhileMenuCloses`, so the pointer cannot pull focus back into
  * it; the `onCloseAutoFocus` guard below covers the separate unmount-restore
- * path.
+ * path, and `ReleaseBodyPointerEvents` the body lock a dialog opened by an item
+ * can leave behind.
  */
 function ContextMenuContent({
   className,
   onCloseAutoFocus,
+  children,
   ...props
 }: React.ComponentProps<typeof ContextMenuPrimitive.Content>) {
   return (
@@ -99,7 +101,10 @@ function ContextMenuContent({
           className
         )}
         {...props}
-      />
+      >
+        {children}
+        <ReleaseBodyPointerEvents />
+      </ContextMenuPrimitive.Content>
     </ContextMenuPrimitive.Portal>
   )
 }

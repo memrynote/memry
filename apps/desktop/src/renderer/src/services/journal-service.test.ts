@@ -1,118 +1,223 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
-import { createMockApi } from '@tests/setup-dom'
+import { answer, current } from '@/lib/permanent-delete-question'
+
+const commands = vi.hoisted(() => ({
+  journalGetEntry: vi.fn(),
+  journalCreateEntry: vi.fn(),
+  journalUpdateEntry: vi.fn(),
+  journalDeleteEntry: vi.fn(),
+  journalGetHeatmap: vi.fn(),
+  journalGetMonthEntries: vi.fn(),
+  journalGetYearStats: vi.fn(),
+  journalGetStreak: vi.fn(),
+  journalGetPropertyRows: vi.fn(),
+  journalGetDayContext: vi.fn(),
+  journalGetAllTags: vi.fn()
+}))
+
+// Each Rust event's last listener, for a test to send a payload through.
+const listeners = vi.hoisted(() => new Map<string, (event: { payload: unknown }) => void>())
+const events = vi.hoisted(() => {
+  const event = (name: string) => ({
+    listen: async (handler: (event: { payload: unknown }) => void) => {
+      listeners.set(name, handler)
+      return () => listeners.delete(name)
+    }
+  })
+  return {
+    journalEntryCreatedEvent: event('created'),
+    journalEntryUpdatedEvent: event('updated'),
+    journalEntryDeletedEvent: event('deleted'),
+    journalExternalChangeEvent: event('external')
+  }
+})
+
+vi.mock('../../../generated/bindings', () => ({ commands, events }))
+
 import {
   journalService,
   onJournalEntryCreated,
   onJournalEntryUpdated,
   onJournalEntryDeleted,
   onJournalExternalChange,
-  getTodayDate,
-  formatJournalDate,
-  isToday,
-  isPastDate,
-  isFutureDate
+  formatJournalDate
 } from './journal-service'
 
+const view = {
+  id: 'j2025-01-01',
+  date: '2025-01-01',
+  content: 'Hello',
+  wordCount: 1,
+  characterCount: 5,
+  tags: ['mood'],
+  aliases: [],
+  properties: null,
+  createdAt: '2025-01-01T08:00:00.000Z',
+  modifiedAt: '2025-01-01T08:00:00.000Z'
+}
+
 describe('journal-service', () => {
-  let api: any
-
   beforeEach(() => {
-    api = createMockApi()
-    api.journal.getEntry = vi.fn().mockResolvedValue({ id: 'j-1' })
-    api.journal.createEntry = vi.fn().mockResolvedValue({ id: 'j-1' })
-    api.journal.updateEntry = vi.fn().mockResolvedValue({ id: 'j-1' })
-    api.journal.deleteEntry = vi.fn().mockResolvedValue({ success: true })
-    api.journal.getHeatmap = vi.fn().mockResolvedValue([])
-    api.journal.getMonthEntries = vi.fn().mockResolvedValue([])
-    api.journal.getYearStats = vi.fn().mockResolvedValue([])
-    api.journal.getDayContext = vi
-      .fn()
-      .mockResolvedValue({ date: '2025-01-01', tasks: [], events: [] })
-    api.journal.getAllTags = vi.fn().mockResolvedValue([])
-    api.journal.getStreak = vi.fn().mockResolvedValue({ currentStreak: 0, longestStreak: 0 })
-
-    api.onJournalEntryCreated = vi.fn().mockReturnValue(() => {})
-    api.onJournalEntryUpdated = vi.fn().mockReturnValue(() => {})
-    api.onJournalEntryDeleted = vi.fn().mockReturnValue(() => {})
-    api.onJournalExternalChange = vi.fn().mockReturnValue(() => {})
-    ;(window as Window & { api: unknown }).api = api
+    vi.clearAllMocks()
+    listeners.clear()
   })
 
-  it('forwards journal CRUD and calendar operations', async () => {
-    await journalService.getEntry('2025-01-01')
-    expect(api.journal.getEntry).toHaveBeenCalledWith('2025-01-01')
+  it('reads, creates, updates and deletes an entry through the Rust commands', async () => {
+    commands.journalGetEntry.mockResolvedValueOnce(null).mockResolvedValueOnce(view)
+    expect(await journalService.getEntry('2025-01-01')).toBeNull()
+    // A file without properties leaves the key out, as Electron's entry does.
+    expect(await journalService.getEntry('2025-01-01')).toEqual({
+      id: 'j2025-01-01',
+      date: '2025-01-01',
+      content: 'Hello',
+      wordCount: 1,
+      characterCount: 5,
+      tags: ['mood'],
+      aliases: [],
+      createdAt: '2025-01-01T08:00:00.000Z',
+      modifiedAt: '2025-01-01T08:00:00.000Z'
+    })
+    expect(commands.journalGetEntry).toHaveBeenCalledWith('2025-01-01')
 
-    const createInput = { date: '2025-01-01', content: 'Hello', tags: ['mood'] }
-    await journalService.createEntry(createInput)
-    expect(api.journal.createEntry).toHaveBeenCalledWith(createInput)
-
-    const updateInput = { date: '2025-01-01', content: 'Updated' }
-    await journalService.updateEntry(updateInput)
-    expect(api.journal.updateEntry).toHaveBeenCalledWith(updateInput)
-
-    await journalService.deleteEntry('2025-01-01')
-    expect(api.journal.deleteEntry).toHaveBeenCalledWith('2025-01-01')
-
-    await journalService.getHeatmap(2025)
-    expect(api.journal.getHeatmap).toHaveBeenCalledWith(2025)
-
-    await journalService.getMonthEntries(2025, 1)
-    expect(api.journal.getMonthEntries).toHaveBeenCalledWith(2025, 1)
-
-    await journalService.getYearStats(2025)
-    expect(api.journal.getYearStats).toHaveBeenCalledWith(2025)
-  })
-
-  it('forwards context and tag queries', async () => {
-    await journalService.getDayContext('2025-01-02')
-    expect(api.journal.getDayContext).toHaveBeenCalledWith('2025-01-02')
-
-    await journalService.getAllTags()
-    expect(api.journal.getAllTags).toHaveBeenCalled()
-
-    await journalService.getStreak()
-    expect(api.journal.getStreak).toHaveBeenCalled()
-  })
-
-  it('registers journal event subscriptions', () => {
-    const unsubscribe = vi.fn()
-    api.onJournalEntryCreated = vi.fn(() => unsubscribe)
-    api.onJournalEntryUpdated = vi.fn(() => unsubscribe)
-    api.onJournalEntryDeleted = vi.fn(() => unsubscribe)
-    api.onJournalExternalChange = vi.fn(() => unsubscribe)
-
-    expect(onJournalEntryCreated(vi.fn())).toBe(unsubscribe)
-    expect(onJournalEntryUpdated(vi.fn())).toBe(unsubscribe)
-    expect(onJournalEntryDeleted(vi.fn())).toBe(unsubscribe)
-    expect(onJournalExternalChange(vi.fn())).toBe(unsubscribe)
-  })
-
-  it('formats and compares journal dates against the local day', () => {
-    vi.useFakeTimers()
-    vi.setSystemTime(new Date(2026, 4, 12, 10, 0, 0, 0))
-
-    expect(getTodayDate()).toBe('2026-05-12')
-    expect(formatJournalDate('2026-05-12')).toBe('Tuesday, May 12, 2026')
-    expect(isToday('2026-05-12')).toBe(true)
-    expect(isToday('2026-05-11')).toBe(false)
-    expect(isPastDate('2026-05-11')).toBe(true)
-    expect(isPastDate('2026-05-13')).toBe(false)
-    expect(isFutureDate('2026-05-13')).toBe(true)
-    expect(isFutureDate('2026-05-11')).toBe(false)
-
-    vi.useRealTimers()
-  })
-
-  it('keeps today on the local calendar day near midnight', () => {
-    vi.useFakeTimers()
-    // A UTC-derived day crosses over before or after local midnight in every non-UTC zone.
-    for (const time of [new Date(2026, 4, 12, 0, 0, 0, 0), new Date(2026, 4, 12, 23, 59, 0, 0)]) {
-      vi.setSystemTime(time)
-      expect(getTodayDate()).toBe('2026-05-12')
-      expect(isToday('2026-05-12')).toBe(true)
-      expect(isPastDate('2026-05-11')).toBe(true)
-      expect(isFutureDate('2026-05-13')).toBe(true)
+    commands.journalCreateEntry.mockResolvedValue({ ...view, properties: { mood: 'calm' } })
+    const createInput = {
+      date: '2025-01-01',
+      content: 'Hello',
+      tags: ['mood'],
+      properties: { mood: 'calm' }
     }
-    vi.useRealTimers()
+    expect((await journalService.createEntry(createInput)).properties).toEqual({ mood: 'calm' })
+    expect(commands.journalCreateEntry).toHaveBeenCalledWith(createInput)
+
+    commands.journalUpdateEntry.mockResolvedValue({ ...view, content: 'Updated' })
+    const updateInput = {
+      date: '2025-01-01',
+      content: 'Updated',
+      inlineTags: { add: ['daily'] },
+      properties: { mood: 'tired' }
+    }
+    const updated = await journalService.updateEntry(updateInput)
+    expect(updated.content).toBe('Updated')
+    expect(updated).not.toHaveProperty('properties')
+    expect(commands.journalUpdateEntry).toHaveBeenCalledWith({ ...updateInput, tags: undefined })
+
+    commands.journalDeleteEntry.mockResolvedValue({ success: true })
+    expect(await journalService.deleteEntry('2025-01-01')).toEqual({ success: true })
+    expect(commands.journalDeleteEntry).toHaveBeenCalledWith('2025-01-01', null)
+  })
+
+  it('asks before a delete the trash refused a kept day for goes for good, and deletes only on yes', async () => {
+    const refused = { kind: 'storage', code: 'note_trash_unavailable', message: 'no trash' }
+    const ask = async (permanent: boolean) => {
+      commands.journalDeleteEntry.mockReset()
+      commands.journalDeleteEntry
+        .mockRejectedValueOnce(refused)
+        .mockResolvedValueOnce({ success: true })
+      const deleting = journalService.deleteEntry('2025-01-02')
+      await vi.waitFor(() =>
+        expect(current()).toMatchObject({ noteId: 'j2025-01-02', title: '2025-01-02' })
+      )
+      answer(current(), permanent)
+      return deleting
+    }
+
+    expect(await ask(true)).toEqual({ success: true })
+    expect(commands.journalDeleteEntry.mock.calls).toEqual([
+      ['2025-01-02', null],
+      ['2025-01-02', true]
+    ])
+
+    const kept = await ask(false)
+    expect(kept.success).toBe(false)
+    expect(kept.error).toEqual(expect.any(String))
+    expect(commands.journalDeleteEntry.mock.calls).toEqual([['2025-01-02', null]])
+
+    // Any other failure is thrown at once, with no question.
+    commands.journalDeleteEntry.mockReset()
+    commands.journalDeleteEntry.mockRejectedValueOnce({ ...refused, code: 'note_file_failed' })
+    await expect(journalService.deleteEntry('2025-01-02')).rejects.toMatchObject({
+      code: 'note_file_failed'
+    })
+    expect(current()).toBeNull()
+  })
+
+  it('reads the calendar through the Rust commands, a level as the contract types it', async () => {
+    commands.journalGetHeatmap.mockResolvedValue([
+      { date: '2025-01-02', characterCount: 40, level: 1 }
+    ])
+    expect(await journalService.getHeatmap(2025)).toEqual([
+      { date: '2025-01-02', characterCount: 40, level: 1 }
+    ])
+    expect(commands.journalGetHeatmap).toHaveBeenCalledWith(2025)
+
+    const preview = { date: '2025-01-02', preview: 'Hi', wordCount: 1, characterCount: 2, tags: [] }
+    commands.journalGetMonthEntries.mockResolvedValue([{ ...preview, activityLevel: 9 }])
+    expect(await journalService.getMonthEntries(2025, 1)).toEqual([
+      { ...preview, activityLevel: 0 }
+    ])
+    expect(commands.journalGetMonthEntries).toHaveBeenCalledWith(2025, 1)
+
+    // Rust's `f64` is typed `number | null`; the contract's `averageLevel` is a number.
+    const stats = { year: 2025, month: 1, entryCount: 1, totalWordCount: 1, totalCharacterCount: 2 }
+    commands.journalGetYearStats.mockResolvedValue([{ ...stats, averageLevel: null }])
+    expect(await journalService.getYearStats(2025)).toEqual([{ ...stats, averageLevel: 0 }])
+    expect(commands.journalGetYearStats).toHaveBeenCalledWith(2025)
+
+    const streak = { currentStreak: 2, longestStreak: 5, lastEntryDate: '2025-01-02' }
+    commands.journalGetStreak.mockResolvedValue(streak)
+    expect(await journalService.getStreak()).toEqual(streak)
+
+    const rows = { rows: [], properties: [{ name: 'mood', type: 'number', count: 3 }] }
+    commands.journalGetPropertyRows.mockResolvedValue(rows)
+    expect(await journalService.getPropertyRows('2025-01-01', '2025-01-31')).toEqual(rows)
+    expect(commands.journalGetPropertyRows).toHaveBeenCalledWith('2025-01-01', '2025-01-31')
+
+    const context = { date: '2025-01-02', tasks: [], events: [], overdueCount: 1 }
+    commands.journalGetDayContext.mockResolvedValue(context)
+    expect(await journalService.getDayContext('2025-01-02')).toEqual(context)
+    expect(commands.journalGetDayContext).toHaveBeenCalledWith('2025-01-02')
+  })
+
+  it('reads every tag with its count through the command', async () => {
+    const tags = [
+      { tag: 'x', count: 3 },
+      { tag: 'Work', count: 2 }
+    ]
+    commands.journalGetAllTags.mockResolvedValue(tags)
+    await expect(journalService.getAllTags()).resolves.toEqual(tags)
+    expect(commands.journalGetAllTags).toHaveBeenCalledTimes(1)
+  })
+
+  it('takes every journal event from Rust', async () => {
+    const created = vi.fn()
+    const updated = vi.fn()
+    const deleted = vi.fn()
+    onJournalEntryCreated(created)
+    onJournalEntryUpdated(updated)
+    const external = vi.fn()
+    onJournalEntryDeleted(deleted)
+    onJournalExternalChange(external)
+    await vi.waitFor(() => expect(listeners.size).toBe(4))
+    listeners.get('created')?.({ payload: { date: '2025-01-01', entry: view } })
+    listeners.get('updated')?.({
+      payload: { date: '2025-01-01', entry: view, source: 'external' }
+    })
+    listeners.get('deleted')?.({ payload: { date: '2025-01-01', source: 'external' } })
+    listeners.get('external')?.({ payload: { date: '2025-01-01', type: 'modified' } })
+    expect(created).toHaveBeenCalledWith({
+      date: '2025-01-01',
+      entry: expect.not.objectContaining({ properties: null })
+    })
+    expect(updated).toHaveBeenCalledWith({
+      date: '2025-01-01',
+      entry: expect.not.objectContaining({ properties: null }),
+      source: 'external'
+    })
+    expect(deleted).toHaveBeenCalledWith({ date: '2025-01-01', source: 'external' })
+    expect(external).toHaveBeenCalledWith({ date: '2025-01-01', type: 'modified' })
+  })
+
+  it('formats journal dates', () => {
+    expect(formatJournalDate('2026-05-12')).toBe('Tuesday, May 12, 2026')
   })
 })

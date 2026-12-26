@@ -17,7 +17,8 @@
 //!    been deleted on the server. It is pulled by id, declaring
 //!    `purged_tombstones`: a tombstone the server still holds arrives signed
 //!    with its clock, and one whose payload it shed (§5.12.3) arrives as a
-//!    marker, which deletes only when its attestation verifies. A row the
+//!    marker, which deletes only when it names a row asked about, its cursor
+//!    is past the row's and its attestation verifies ([`markers`]). A row the
 //!    pull answers with nothing, a refused item or no envelope is kept and
 //!    logged (§5.12.1): an omission is no evidence of a delete. A row the
 //!    device changed locally is kept, rechecked in the transaction that
@@ -37,6 +38,7 @@ use crate::storage::nested_tx;
 use super::super::apply::{self, Pending};
 use super::super::delete_wins;
 use super::super::first_sync_store::{HeldRow, forget_cursors, held_rows, read_meta, write_meta};
+use super::super::hardening::purged;
 use super::super::pull::{MAX_PULL_IDS, PullLoop, still_open};
 use super::super::purged_markers as markers;
 use super::super::store::{self, RECORD_CURSOR_SCOPE};
@@ -105,7 +107,8 @@ impl FirstSync {
             report.reconcile_requests += 1;
             report.reconcile_pulled += page.applied + page.deleted + page.skipped;
             dropped_pages += page.dropped_pages;
-            markers::sort(&entries, &plan.stale, &self.pull, &mut verdicts);
+            let keys = self.marker_signer_keys(&entries).await?;
+            markers::sort(&entries, &plan.stale, &self.pull, &keys, &mut verdicts);
             self.records_progress(true).await?;
         }
         let (removed, kept, remembered) = self.remove_attested(plan.stale, verdicts).await?;
@@ -132,6 +135,30 @@ impl FirstSync {
         Ok(())
     }
 
+    /// The keys of the marker signers [`PullLoop::signing_key`] does not
+    /// know, looked up once each through the loop's [`purged::SignerKeys`]
+    /// (Electron's `resolveDeviceKey`: the directory, then one refetch). A
+    /// lookup that cannot complete fails the reconcile, which runs again.
+    async fn marker_signer_keys(
+        &self,
+        entries: &[Json],
+    ) -> Result<markers::SignerKeyMap, FirstSyncError> {
+        let signers: Vec<String> = entries
+            .iter()
+            .filter_map(|entry| entry.get("signerDeviceId").and_then(Json::as_str))
+            .filter(|signer| self.pull.signing_key(signer).is_none())
+            .map(str::to_owned)
+            .collect();
+        if signers.is_empty() {
+            return Ok(markers::SignerKeyMap::new());
+        }
+        purged::resolve_signers(signers, self.pull.signer_keys(), self.pull.http())
+            .await
+            .map_err(|source| FirstSyncError::Pull {
+                source: source.into(),
+            })
+    }
+
     /// Rule 2's last step (§5.12.1): the pull by id already applied every
     /// signed delete it returned. A stale row an attested marker names is
     /// deleted here with the marker's clock. Every other stale row the pull
@@ -146,7 +173,9 @@ impl FirstSync {
         if stale.is_empty() {
             return Ok((0, 0, 0));
         }
-        let counts = self
+        let at_rest = self.pull.at_rest_key();
+        let vault_files = self.pull.vault_files();
+        let (counts, feed) = self
             .db
             .call(move |conn| {
                 // #5849: stamped inside the hold that writes the rows.
@@ -179,7 +208,16 @@ impl FirstSync {
                         unanswered.contains_key(&key) && named.insert(key)
                     })
                     .collect();
-                let totals = apply::apply_page(&txn, gone, now, None)?;
+                let mut totals = apply::ApplyTotals::default();
+                apply::apply_page_into(
+                    &txn,
+                    gone,
+                    now,
+                    None,
+                    vault_files.as_ref(),
+                    &at_rest,
+                    &mut totals,
+                )?;
                 still_open(&txn)?;
                 let mut remembered = HashSet::new();
                 for (item_type, item_id, marker) in &verdicts.unattested {
@@ -192,12 +230,17 @@ impl FirstSync {
                 still_open(&txn)?;
                 txn.commit().map_err(sqlite_failed)?;
                 Ok((
-                    totals.deleted,
-                    unanswered.len() - totals.deleted,
-                    remembered.len(),
+                    (
+                        totals.deleted,
+                        unanswered.len() - totals.deleted,
+                        remembered.len(),
+                    ),
+                    totals.feed,
                 ))
             })
             .await?;
+        // Told after the commit, as the pull does: an observer reads the row.
+        self.pull.tell(feed).await;
         Ok(counts)
     }
 }

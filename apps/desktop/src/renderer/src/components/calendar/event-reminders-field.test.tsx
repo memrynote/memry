@@ -1,69 +1,85 @@
-import { describe, it, expect, vi } from 'vitest'
-import { render, screen, fireEvent } from '@testing-library/react'
-import { EventRemindersField } from './event-reminders-field'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { I18nextProvider } from 'react-i18next'
+import type { i18n as I18nInstance } from 'i18next'
+import { createRendererI18n } from '@memry/i18n/renderer'
+import type { CalendarEventRemindersRecord } from '@memry/contracts/calendar-api'
+import { EventRemindersField, defaultRemindersFromSetting } from './event-reminders-field'
 
 describe('EventRemindersField', () => {
-  it('adds a preset popup reminder from empty state', () => {
-    const onChange = vi.fn()
-    render(<EventRemindersField value={null} onChange={onChange} />)
+  let i18n: I18nInstance
 
-    fireEvent.click(screen.getByTestId('event-reminders-add'))
-    fireEvent.click(screen.getByTestId('event-reminder-option-15'))
+  beforeEach(async () => {
+    i18n = await createRendererI18n({ locale: 'en' })
+    if (!HTMLElement.prototype.hasPointerCapture) {
+      HTMLElement.prototype.hasPointerCapture = vi.fn(() => false)
+    }
+    if (!HTMLElement.prototype.setPointerCapture) {
+      HTMLElement.prototype.setPointerCapture = vi.fn()
+    }
+    if (!HTMLElement.prototype.releasePointerCapture) {
+      HTMLElement.prototype.releasePointerCapture = vi.fn()
+    }
+    if (!HTMLElement.prototype.scrollIntoView) {
+      HTMLElement.prototype.scrollIntoView = vi.fn()
+    }
+  })
 
-    expect(onChange).toHaveBeenCalledWith({
+  it('builds default reminders from settings', () => {
+    expect(defaultRemindersFromSetting(null)).toBeNull()
+    expect(defaultRemindersFromSetting(undefined)).toBeNull()
+    expect(defaultRemindersFromSetting(Number.NaN)).toBeNull()
+    expect(defaultRemindersFromSetting(15)).toEqual({
       useDefault: false,
       overrides: [{ method: 'popup', minutes: 15 }]
     })
   })
 
-  it('prevents duplicate presets and removes reminders back to null', () => {
+  it('selects a preset from empty state and adds/removes reminders while preserving email overrides', async () => {
+    const user = userEvent.setup()
     const onChange = vi.fn()
-    render(
-      <EventRemindersField
-        value={{ useDefault: false, overrides: [{ method: 'popup', minutes: 15 }] }}
-        onChange={onChange}
-      />
+
+    const { rerender } = render(
+      <I18nextProvider i18n={i18n}>
+        <EventRemindersField value={null} onChange={onChange} />
+      </I18nextProvider>
     )
 
-    expect(screen.getByTestId('event-reminder-pill-15')).toBeInTheDocument()
+    await user.click(screen.getByTestId('event-reminder-select-0'))
+    await user.click(await screen.findByRole('option', { name: '15 minutes before' }))
+    expect(onChange).toHaveBeenLastCalledWith({
+      useDefault: false,
+      overrides: [{ method: 'popup', minutes: 15 }]
+    })
 
-    // Open picker — 15 min should not be listed again
-    fireEvent.click(screen.getByTestId('event-reminders-add'))
-    expect(screen.queryByTestId('event-reminder-option-15')).not.toBeInTheDocument()
-    fireEvent.click(screen.getByTestId('event-reminder-option-30'))
-
-    expect(onChange).toHaveBeenCalledWith({
+    const withEmail: CalendarEventRemindersRecord = {
       useDefault: false,
       overrides: [
+        { method: 'email', minutes: 60 },
+        { method: 'popup', minutes: 15 }
+      ]
+    }
+    rerender(
+      <I18nextProvider i18n={i18n}>
+        <EventRemindersField value={withEmail} onChange={onChange} />
+      </I18nextProvider>
+    )
+
+    await user.click(screen.getByTestId('event-reminder-add'))
+    expect(onChange).toHaveBeenLastCalledWith({
+      useDefault: false,
+      overrides: [
+        { method: 'email', minutes: 60 },
         { method: 'popup', minutes: 15 },
         { method: 'popup', minutes: 30 }
       ]
     })
 
-    // Remove the single 15-min pill -> becomes null
-    onChange.mockClear()
-    const removeButton = screen.getByTestId('event-reminder-pill-15').querySelector('button')!
-    fireEvent.click(removeButton)
-    expect(onChange).toHaveBeenCalledWith(null)
-  })
-
-  it('hides the add button once 5 reminders are configured', () => {
-    render(
-      <EventRemindersField
-        value={{
-          useDefault: false,
-          overrides: [
-            { method: 'popup', minutes: 0 },
-            { method: 'popup', minutes: 5 },
-            { method: 'popup', minutes: 10 },
-            { method: 'popup', minutes: 15 },
-            { method: 'popup', minutes: 30 }
-          ]
-        }}
-        onChange={vi.fn()}
-      />
-    )
-
-    expect(screen.queryByTestId('event-reminders-add')).not.toBeInTheDocument()
+    await user.click(screen.getByTestId('event-reminder-remove-0'))
+    expect(onChange).toHaveBeenLastCalledWith({
+      useDefault: false,
+      overrides: [{ method: 'email', minutes: 60 }]
+    })
   })
 })

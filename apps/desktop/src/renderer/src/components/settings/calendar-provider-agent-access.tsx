@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useT } from '@memry/i18n/renderer'
+import { settingsService } from '@/services/settings-service'
 import { extractErrorMessage } from '@/lib/ipc-error'
 import { createLogger } from '@/lib/logger'
 import { CalendarSwitchRow } from '@/components/settings/calendar-provider-row'
@@ -24,7 +25,7 @@ export function ProviderAgentAccessRow({ providerId }: { providerId: string }): 
   useEffect(() => {
     let cancelled = false
     Promise.resolve()
-      .then(() => window.api.settings.getCalendarProviderSettings({ provider: providerId }))
+      .then(() => settingsService.getCalendarProviderSettings({ provider: providerId }))
       .then((settings) => {
         if (!cancelled) setConsent(settings?.agentReadEventsConsent ?? null)
       })
@@ -43,7 +44,7 @@ export function ProviderAgentAccessRow({ providerId }: { providerId: string }): 
     setIsSaving(true)
     setError(null)
     try {
-      const result = await window.api.settings.setCalendarProviderSettings({
+      const result = await settingsService.setCalendarProviderSettings({
         provider: providerId,
         updates: { agentReadEventsConsent: granted }
       })

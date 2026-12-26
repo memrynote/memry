@@ -1,0 +1,600 @@
+{
+  "name": "projects",
+  "steps": [
+    {
+      "argv": [
+        "--json",
+        "projects",
+        "update",
+        "inbox",
+        "--icon",
+        "inbox"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"inbox\",\"name\":\"Inbox\",\"description\":\"Quick capture for tasks\",\"color\":\"#6366f1\",\"icon\":\"inbox\",\"position\":0,\"isInbox\":true,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"archivedAt\":null}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "projects",
+        "list"
+      ],
+      "exit": 0,
+      "stdout": "[{\"id\":\"inbox\",\"name\":\"Inbox\",\"description\":\"Quick capture for tasks\",\"color\":\"#6366f1\",\"icon\":\"inbox\",\"position\":0,\"isInbox\":true,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"archivedAt\":null}]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "projects",
+        "create",
+        "Alpha",
+        "--description",
+        "First",
+        "--color",
+        "#112233",
+        "--icon",
+        "star"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id1>\",\"name\":\"Alpha\",\"description\":\"First\",\"color\":\"#112233\",\"icon\":\"star\",\"position\":1,\"isInbox\":false,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"archivedAt\":null}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "projects",
+        "create",
+        "Beta"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id2>\",\"name\":\"Beta\",\"description\":null,\"color\":\"#6366f1\",\"icon\":null,\"position\":2,\"isInbox\":false,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"archivedAt\":null}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "projects",
+        "create"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing project name\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "projects",
+        "get",
+        "{a}"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id1>\",\"name\":\"Alpha\",\"description\":\"First\",\"color\":\"#112233\",\"icon\":\"star\",\"position\":1,\"isInbox\":false,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"archivedAt\":null}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "projects",
+        "get",
+        "{b}"
+      ],
+      "exit": 0,
+      "stdout": "{\n  \"id\": \"<id2>\",\n  \"name\": \"Beta\",\n  \"description\": null,\n  \"color\": \"#6366f1\",\n  \"icon\": null,\n  \"position\": 2,\n  \"isInbox\": false,\n  \"createdAt\": \"<iso>\",\n  \"modifiedAt\": \"<iso>\",\n  \"archivedAt\": null\n}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "projects",
+        "get",
+        "missing"
+      ],
+      "exit": 0,
+      "stdout": "null\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "projects",
+        "get"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing project id\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "projects",
+        "update",
+        "{a}",
+        "--name",
+        "Alpha Two",
+        "--description",
+        "Second",
+        "--color",
+        "#445566",
+        "--icon",
+        "moon"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id1>\",\"name\":\"Alpha Two\",\"description\":\"Second\",\"color\":\"#445566\",\"icon\":\"moon\",\"position\":1,\"isInbox\":false,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"archivedAt\":null}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "projects",
+        "update",
+        "{b}"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id2>\",\"name\":\"Beta\",\"description\":null,\"color\":\"#6366f1\",\"icon\":null,\"position\":2,\"isInbox\":false,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"archivedAt\":null}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "projects",
+        "update",
+        "missing",
+        "--name",
+        "X"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Project not found: missing\n"
+    },
+    {
+      "argv": [
+        "projects",
+        "update"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing project id\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "projects",
+        "archive",
+        "{b}"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id2>\",\"name\":\"Beta\",\"description\":null,\"color\":\"#6366f1\",\"icon\":null,\"position\":2,\"isInbox\":false,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"archivedAt\":\"<iso>\"}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "projects",
+        "archive",
+        "missing"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Project not found: missing\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "projects",
+        "list"
+      ],
+      "exit": 0,
+      "stdout": "[{\"id\":\"inbox\",\"name\":\"Inbox\",\"description\":\"Quick capture for tasks\",\"color\":\"#6366f1\",\"icon\":\"inbox\",\"position\":0,\"isInbox\":true,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"archivedAt\":null},{\"id\":\"<id1>\",\"name\":\"Alpha Two\",\"description\":\"Second\",\"color\":\"#445566\",\"icon\":\"moon\",\"position\":1,\"isInbox\":false,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"archivedAt\":null},{\"id\":\"<id2>\",\"name\":\"Beta\",\"description\":null,\"color\":\"#6366f1\",\"icon\":null,\"position\":2,\"isInbox\":false,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"archivedAt\":\"<iso>\"}]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "projects",
+        "unarchive",
+        "{b}"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id2>\",\"name\":\"Beta\",\"description\":null,\"color\":\"#6366f1\",\"icon\":null,\"position\":2,\"isInbox\":false,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"archivedAt\":null}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "projects",
+        "unarchive",
+        "missing"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Project not found: missing\n"
+    },
+    {
+      "argv": [
+        "projects",
+        "archive"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing project id\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "projects",
+        "reorder",
+        "{b}",
+        "{a}",
+        "--position",
+        "3",
+        "--position",
+        "4"
+      ],
+      "exit": 0,
+      "stdout": "{\"success\":true}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "projects",
+        "reorder",
+        "{b}",
+        "{a}",
+        "--position",
+        "1"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Project ids and positions must match\n"
+    },
+    {
+      "argv": [
+        "projects",
+        "reorder",
+        "{a}",
+        "--position",
+        "x"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Invalid number: x\n"
+    },
+    {
+      "argv": [
+        "projects",
+        "list"
+      ],
+      "exit": 0,
+      "stdout": "[\n  {\n    \"id\": \"inbox\",\n    \"name\": \"Inbox\",\n    \"description\": \"Quick capture for tasks\",\n    \"color\": \"#6366f1\",\n    \"icon\": \"inbox\",\n    \"position\": 0,\n    \"isInbox\": true,\n    \"createdAt\": \"<iso>\",\n    \"modifiedAt\": \"<iso>\",\n    \"archivedAt\": null\n  },\n  {\n    \"id\": \"<id2>\",\n    \"name\": \"Beta\",\n    \"description\": null,\n    \"color\": \"#6366f1\",\n    \"icon\": null,\n    \"position\": 3,\n    \"isInbox\": false,\n    \"createdAt\": \"<iso>\",\n    \"modifiedAt\": \"<iso>\",\n    \"archivedAt\": null\n  },\n  {\n    \"id\": \"<id1>\",\n    \"name\": \"Alpha Two\",\n    \"description\": \"Second\",\n    \"color\": \"#445566\",\n    \"icon\": \"moon\",\n    \"position\": 4,\n    \"isInbox\": false,\n    \"createdAt\": \"<iso>\",\n    \"modifiedAt\": \"<iso>\",\n    \"archivedAt\": null\n  }\n]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "projects",
+        "statuses",
+        "{a}"
+      ],
+      "exit": 0,
+      "stdout": "[{\"id\":\"<id3>\",\"projectId\":\"<id1>\",\"name\":\"To Do\",\"color\":\"#6b7280\",\"position\":0,\"isDefault\":true,\"isDone\":false,\"createdAt\":\"<iso>\"},{\"id\":\"<id4>\",\"projectId\":\"<id1>\",\"name\":\"In Progress\",\"color\":\"#F59E0B\",\"position\":1,\"isDefault\":false,\"isDone\":false,\"createdAt\":\"<iso>\"},{\"id\":\"<id5>\",\"projectId\":\"<id1>\",\"name\":\"Done\",\"color\":\"#22c55e\",\"position\":2,\"isDefault\":false,\"isDone\":true,\"createdAt\":\"<iso>\"}]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "projects",
+        "statuses",
+        "missing"
+      ],
+      "exit": 0,
+      "stdout": "[]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "projects",
+        "statuses"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing project id\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "projects",
+        "status-create",
+        "{a}",
+        "Review",
+        "--color",
+        "#abcdef",
+        "--done"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id6>\",\"projectId\":\"<id1>\",\"name\":\"Review\",\"color\":\"#abcdef\",\"position\":3,\"isDefault\":false,\"isDone\":true,\"createdAt\":\"<iso>\"}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "projects",
+        "status-create",
+        "{a}",
+        "Later",
+        "--done",
+        "false"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id7>\",\"projectId\":\"<id1>\",\"name\":\"Later\",\"color\":\"#6b7280\",\"position\":4,\"isDefault\":false,\"isDone\":false,\"createdAt\":\"<iso>\"}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "projects",
+        "status-create",
+        "{a}",
+        "Bad",
+        "--done",
+        "maybe"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Invalid boolean: --done\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "projects",
+        "status-update",
+        "{r}",
+        "--name",
+        "Reviewed",
+        "--color",
+        "#fedcba",
+        "--position",
+        "7",
+        "--default",
+        "--done",
+        "false"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id6>\",\"projectId\":\"<id1>\",\"name\":\"Reviewed\",\"color\":\"#fedcba\",\"position\":7,\"isDefault\":true,\"isDone\":false,\"createdAt\":\"<iso>\"}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "projects",
+        "status-update",
+        "missing",
+        "--name",
+        "X"
+      ],
+      "exit": 0,
+      "stdout": "null\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "projects",
+        "status-update",
+        "{r}",
+        "--position",
+        "x"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Invalid number: x\n"
+    },
+    {
+      "argv": [
+        "projects",
+        "status-update"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing status id\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "projects",
+        "status-reorder",
+        "{r}",
+        "{s1}",
+        "--position",
+        "0",
+        "--position",
+        "5"
+      ],
+      "exit": 0,
+      "stdout": "{\"success\":true}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "projects",
+        "status-reorder",
+        "{r}",
+        "--position",
+        "0",
+        "--position",
+        "1"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Status ids and positions must match\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "projects",
+        "statuses",
+        "{a}"
+      ],
+      "exit": 0,
+      "stdout": "[{\"id\":\"<id6>\",\"projectId\":\"<id1>\",\"name\":\"Reviewed\",\"color\":\"#fedcba\",\"position\":0,\"isDefault\":true,\"isDone\":false,\"createdAt\":\"<iso>\"},{\"id\":\"<id4>\",\"projectId\":\"<id1>\",\"name\":\"In Progress\",\"color\":\"#F59E0B\",\"position\":1,\"isDefault\":false,\"isDone\":false,\"createdAt\":\"<iso>\"},{\"id\":\"<id5>\",\"projectId\":\"<id1>\",\"name\":\"Done\",\"color\":\"#22c55e\",\"position\":2,\"isDefault\":false,\"isDone\":true,\"createdAt\":\"<iso>\"},{\"id\":\"<id7>\",\"projectId\":\"<id1>\",\"name\":\"Later\",\"color\":\"#6b7280\",\"position\":4,\"isDefault\":false,\"isDone\":false,\"createdAt\":\"<iso>\"},{\"id\":\"<id3>\",\"projectId\":\"<id1>\",\"name\":\"To Do\",\"color\":\"#6b7280\",\"position\":5,\"isDefault\":true,\"isDone\":false,\"createdAt\":\"<iso>\"}]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "projects",
+        "status-delete",
+        "{r}"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Pass --yes to delete a status\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "projects",
+        "status-delete",
+        "{r}",
+        "--yes"
+      ],
+      "exit": 0,
+      "stdout": "{\"success\":true}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "projects",
+        "status-delete",
+        "missing",
+        "--yes"
+      ],
+      "exit": 0,
+      "stdout": "{\"success\":true}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "projects",
+        "statuses",
+        "{a}"
+      ],
+      "exit": 0,
+      "stdout": "[{\"id\":\"<id4>\",\"projectId\":\"<id1>\",\"name\":\"In Progress\",\"color\":\"#F59E0B\",\"position\":1,\"isDefault\":false,\"isDone\":false,\"createdAt\":\"<iso>\"},{\"id\":\"<id5>\",\"projectId\":\"<id1>\",\"name\":\"Done\",\"color\":\"#22c55e\",\"position\":2,\"isDefault\":false,\"isDone\":true,\"createdAt\":\"<iso>\"},{\"id\":\"<id7>\",\"projectId\":\"<id1>\",\"name\":\"Later\",\"color\":\"#6b7280\",\"position\":4,\"isDefault\":false,\"isDone\":false,\"createdAt\":\"<iso>\"},{\"id\":\"<id3>\",\"projectId\":\"<id1>\",\"name\":\"To Do\",\"color\":\"#6b7280\",\"position\":5,\"isDefault\":true,\"isDone\":false,\"createdAt\":\"<iso>\"}]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "projects",
+        "pin",
+        "{a}",
+        "item-1"
+      ],
+      "exit": 0,
+      "stdout": "{\"success\":true}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "projects",
+        "unpin",
+        "{a}",
+        "item-1"
+      ],
+      "exit": 0,
+      "stdout": "{\"success\":true}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "projects",
+        "pin",
+        "missing",
+        "item-1"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Project not found\n"
+    },
+    {
+      "argv": [
+        "projects",
+        "pin",
+        "{a}"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing item id\n"
+    },
+    {
+      "argv": [
+        "projects",
+        "unpin"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing project id\n"
+    },
+    {
+      "argv": [
+        "projects",
+        "delete",
+        "{b}"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Pass --yes to delete a project\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "projects",
+        "delete",
+        "{b}",
+        "--yes"
+      ],
+      "exit": 0,
+      "stdout": "{\"success\":true}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "projects",
+        "delete",
+        "missing",
+        "--yes"
+      ],
+      "exit": 0,
+      "stdout": "{\"success\":true}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "projects",
+        "list"
+      ],
+      "exit": 0,
+      "stdout": "[{\"id\":\"inbox\",\"name\":\"Inbox\",\"description\":\"Quick capture for tasks\",\"color\":\"#6366f1\",\"icon\":\"inbox\",\"position\":0,\"isInbox\":true,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"archivedAt\":null},{\"id\":\"<id1>\",\"name\":\"Alpha Two\",\"description\":\"Second\",\"color\":\"#445566\",\"icon\":\"moon\",\"position\":4,\"isInbox\":false,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"archivedAt\":null}]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "projects"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Usage: memrynote [--vault <path>] projects list|get|create|update|archive|unarchive|delete|reorder|statuses|status-create|status-update|status-delete|status-reorder|link|unlink|links|for-item|pin|unpin|contents|set-home-note|capture-url|import-files\n"
+    },
+    {
+      "argv": [
+        "projects",
+        "nope"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Usage: memrynote [--vault <path>] projects list|get|create|update|archive|unarchive|delete|reorder|statuses|status-create|status-update|status-delete|status-reorder|link|unlink|links|for-item|pin|unpin|contents|set-home-note|capture-url|import-files\n"
+    }
+  ]
+}

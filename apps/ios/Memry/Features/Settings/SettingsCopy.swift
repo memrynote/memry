@@ -36,6 +36,14 @@ enum SettingsCopy {
     static let syncGroup = String(localized: "Sync")
     static let status = String(localized: "Status", comment: "Row label: sync status")
     static let syncNow = String(localized: "Sync now")
+    static let recoveryKeySetupNeeded = String(localized: "Recovery key setup needed")
+    static let syncUnlockNeeded = String(localized: "Sync locked")
+    static let setUpRecoveryKey = String(localized: "Set up recovery key")
+    static let unlockSyncAction = String(localized: "Unlock sync")
+    static let linkNeedsRecoveryKey = String(localized: "Set up your recovery key before linking another device.")
+    static let linkNeedsUnlock = String(
+        localized: "Unlock sync on this \(ThisDevice.noun) before linking another device."
+    )
     static let syncing = String(localized: "Syncing…")
     static let synced = String(localized: "Synced")
     static let neverSynced = String(localized: "Not synced yet")

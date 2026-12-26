@@ -1,170 +1,184 @@
 import type {
-  JournalClientAPI,
-  JournalEntry,
+  ActivityLevel,
+  DayContext,
+  GetAllTagsOutput,
+  GetPropertyRowsOutput,
   HeatmapEntry,
+  JournalEntry,
   MonthEntryPreview,
   MonthStats,
-  DayContext,
-  JournalTagCount,
-  JournalStreak,
-  JournalEntryCreatedEvent,
-  JournalEntryUpdatedEvent,
-  JournalEntryDeletedEvent,
-  JournalExternalChangeEvent
-} from '../../../preload/index.d'
-import type { GetPropertyRowsOutput, SameDayEntry } from '@memry/contracts/journal-api'
-import { formatDateKey } from '@/lib/task-utils/task-date-utils'
+  SameDayEntry,
+  UpdateEntryInput
+} from '@memry/contracts/journal-api'
+import {
+  commands,
+  events,
+  type JournalEntryDeletedEvent,
+  type JournalEntryUpdatedEvent,
+  type JournalEntryView,
+  type JournalExternalChangeEvent as NativeExternalChange,
+  type StreakView,
+  type Value
+} from '../../../generated/bindings'
+import { getI18n } from 'react-i18next'
+import { commandErrorCode } from '../lib/ipc-error'
+import { askPermanentDelete } from '../lib/permanent-delete-question'
+import { subscribeToEvent } from './tauri-event'
+
+/** A day's entry as Rust sends it, with `properties` left out when the file has none. */
+function toEntry({ properties, ...entry }: JournalEntryView): JournalEntry {
+  return properties === null ? entry : { ...entry, properties }
+}
+
+type EntryEvent = { date: string; entry: JournalEntry }
+type JournalExternalChangeEvent = NativeExternalChange | { date: string; type: 'deleted' }
 
 /**
- * Journal service - thin wrapper around window.api.journal
- * Provides a typed interface for journal operations in the renderer process.
+ * A day save's answer: the entry, and whether the save kept an outside edit it replaced as a
+ * version (`keptOutsideEdit`, `keptReplacedHash`), as a note save's answer says
+ * (`NoteSaveResponse`). Tauri only.
  */
-export const journalService: JournalClientAPI = {
-  // =========================================================================
-  // Entry CRUD
-  // =========================================================================
+export type JournalSaveResponse = {
+  entry: JournalEntry
+  keptOutsideEdit: boolean
+  keptReplacedHash?: string
+}
+
+/**
+ * Update a journal entry: its text, tags or properties. A day with no file is created.
+ * @param input - Entry update input
+ * @returns The updated entry and what the save kept as a version
+ */
+async function saveEntry(input: UpdateEntryInput): Promise<JournalSaveResponse> {
+  const { keptOutsideEdit, keptReplacedHash, ...entry } = await commands.journalUpdateEntry({
+    date: input.date,
+    content: input.content,
+    tags: input.tags,
+    inlineTags: input.inlineTags,
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- property values are the JSON the command carries as is
+    properties: input.properties as Record<string, Value> | undefined
+  })
+  return {
+    entry: toEntry(entry),
+    keptOutsideEdit: keptOutsideEdit === true,
+    ...(typeof keptReplacedHash === 'string' && { keptReplacedHash })
+  }
+}
+
+const LEVELS = [0, 1, 2, 3, 4] as const
+
+/** An activity level as Rust sends it, a number 0-4. */
+function toLevel(level: number): ActivityLevel {
+  return LEVELS[level] ?? 0
+}
+
+export const journalService = {
+  saveEntry,
 
   /**
    * Get a journal entry by date.
    * @param date - Date in YYYY-MM-DD format
    * @returns Journal entry or null if not found
    */
-  getEntry: (date: string): Promise<JournalEntry | null> => {
-    return window.api.journal.getEntry(date)
+  getEntry: async (date: string): Promise<JournalEntry | null> => {
+    const entry = await commands.journalGetEntry(date)
+    return entry && toEntry(entry)
   },
 
   /**
-   * Create a new journal entry.
+   * Create a new journal entry. A day that has a file already is answered as it is.
    * @param input - Entry creation input
    * @returns Created journal entry
    */
-  createEntry: (input: {
+  createEntry: async (input: {
     date: string
     content?: string
     tags?: string[]
     properties?: Record<string, unknown>
   }): Promise<JournalEntry> => {
-    return window.api.journal.createEntry(input)
+    const entry = await commands.journalCreateEntry({
+      date: input.date,
+      content: input.content,
+      tags: input.tags,
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- property values are the JSON the command carries as is
+      properties: input.properties as Record<string, Value> | undefined
+    })
+    return toEntry(entry)
   },
 
-  /**
-   * Update an existing journal entry.
-   * Creates the entry if it doesn't exist.
-   * @param input - Entry update input
-   * @returns Updated journal entry
-   */
-  updateEntry: (input: {
-    date: string
-    content?: string
-    tags?: string[]
-    inlineTags?: { add?: string[]; remove?: string[] }
-    properties?: Record<string, unknown>
-  }): Promise<JournalEntry> => {
-    return window.api.journal.updateEntry(input)
-  },
+  /** [`saveEntry`] answering the entry alone. */
+  updateEntry: async (input: UpdateEntryInput): Promise<JournalEntry> =>
+    (await saveEntry(input)).entry,
 
   /**
-   * Delete a journal entry.
+   * Delete a journal entry. Where the trash refuses a kept day's text (#4140) the user is asked
+   * first, as for a note (#3813); a day the user keeps answers `success: false` with why.
    * @param date - Date in YYYY-MM-DD format
    * @returns Success status
    */
-  deleteEntry: (date: string): Promise<{ success: boolean }> => {
-    return window.api.journal.deleteEntry(date)
+  deleteEntry: async (date: string): Promise<{ success: boolean; error?: string }> => {
+    try {
+      return await commands.journalDeleteEntry(date, null)
+    } catch (error) {
+      if (commandErrorCode(error) !== 'note_trash_unavailable') throw error
+    }
+    if (!(await askPermanentDelete(`j${date}`, date))) {
+      return { success: false, error: getI18n().t('notes:trashUnavailable.kept') }
+    }
+    return commands.journalDeleteEntry(date, true)
   },
 
-  // =========================================================================
-  // Calendar & Views
-  // =========================================================================
+  /** The live days of a year, oldest first. */
+  getHeatmap: async (year: number): Promise<HeatmapEntry[]> =>
+    (await commands.journalGetHeatmap(year)).map((day) => ({ ...day, level: toLevel(day.level) })),
 
-  /**
-   * Get heatmap data for a year.
-   * @param year - Year (e.g., 2024)
-   * @returns Array of heatmap entries with date, character count, and activity level
-   */
-  getHeatmap: (year: number): Promise<HeatmapEntry[]> => {
-    return window.api.journal.getHeatmap(year)
-  },
+  /** The live days of a month (1-12), newest first, with their previews. */
+  getMonthEntries: async (year: number, month: number): Promise<MonthEntryPreview[]> =>
+    (await commands.journalGetMonthEntries(year, month)).map((day) => ({
+      ...day,
+      activityLevel: toLevel(day.activityLevel)
+    })),
 
-  /**
-   * Get entries for a specific month with preview data.
-   * @param year - Year (e.g., 2024)
-   * @param month - Month (1-12)
-   * @returns Array of month entry previews
-   */
-  getMonthEntries: (year: number, month: number): Promise<MonthEntryPreview[]> => {
-    return window.api.journal.getMonthEntries(year, month)
-  },
+  /** The days of other years shown as the same day as `date`, newest first. */
+  getSameDayEntries: (date: string): Promise<SameDayEntry[]> =>
+    commands.journalGetSameDayEntries(date),
 
-  /** Entries from other years shown as the same day as `date`, newest first. */
-  getSameDayEntries: (date: string): Promise<SameDayEntry[]> => {
-    return window.api.journal.getSameDayEntries(date)
-  },
+  /** One row per month of the year that has a live day. */
+  getYearStats: async (year: number): Promise<MonthStats[]> =>
+    (await commands.journalGetYearStats(year)).map((month) => ({
+      ...month,
+      averageLevel: month.averageLevel ?? 0
+    })),
 
-  /**
-   * Get statistics for each month in a year.
-   * @param year - Year (e.g., 2024)
-   * @returns Array of monthly statistics
-   */
-  getYearStats: (year: number): Promise<MonthStats[]> => {
-    return window.api.journal.getYearStats(year)
-  },
+  /** The current and longest runs of live days. */
+  getStreak: (): Promise<StreakView> => commands.journalGetStreak(),
 
-  // =========================================================================
-  // Context
-  // =========================================================================
+  /** The live days in `from..to` with their property values, and every property in use. */
+  getPropertyRows: (from: string, to: string): Promise<GetPropertyRowsOutput> =>
+    commands.journalGetPropertyRows(from, to),
 
-  /**
-   * Get tasks and events for a specific date.
-   * @param date - Date in YYYY-MM-DD format
-   * @returns Day context with tasks and events
-   */
-  getDayContext: (date: string): Promise<DayContext> => {
-    return window.api.journal.getDayContext(date)
-  },
+  /** Each tag of the notes and journal days with its count, most used first. */
+  getAllTags: (): Promise<GetAllTagsOutput> => commands.journalGetAllTags(),
 
-  // =========================================================================
-  // Tags & Search
-  // =========================================================================
-
-  /**
-   * Get all tags used in journal entries with counts.
-   * @returns Array of tag counts
-   */
-  getAllTags: (): Promise<JournalTagCount[]> => {
-    return window.api.journal.getAllTags()
-  },
-
-  // =========================================================================
-  // Streak
-  // =========================================================================
-
-  /**
-   * Get current and longest journaling streak.
-   * @returns Streak information
-   */
-  getStreak: (): Promise<JournalStreak> => {
-    return window.api.journal.getStreak()
-  },
-
-  /** Entries' days and property values in `[from, to]`, for charts. */
-  getPropertyRows: (from: string, to: string): Promise<GetPropertyRowsOutput> => {
-    return window.api.journal.getPropertyRows(from, to)
-  }
+  /** The tasks due on the day and the count overdue before it. */
+  getDayContext: (date: string): Promise<DayContext> => commands.journalGetDayContext(date)
 }
 
-// ============================================================================
-// Event Subscription Helpers
-// ============================================================================
-
 /**
- * Subscribe to journal entry created events.
+ * Subscribe to journal entry created events. Here and below, `onListening` runs once the events
+ * reach this page; a day changed before then sends its event to nobody (`subscribeToEvents`).
  * @param callback - Callback function
  * @returns Unsubscribe function
  */
 export function onJournalEntryCreated(
-  callback: (event: JournalEntryCreatedEvent) => void
+  callback: (event: EntryEvent) => void,
+  onListening?: () => void
 ): () => void {
-  return window.api.onJournalEntryCreated(callback)
+  return subscribeToEvent(
+    events.journalEntryCreatedEvent,
+    ({ date, entry }) => callback({ date, entry: toEntry(entry) }),
+    onListening
+  )
 }
 
 /**
@@ -173,9 +187,16 @@ export function onJournalEntryCreated(
  * @returns Unsubscribe function
  */
 export function onJournalEntryUpdated(
-  callback: (event: JournalEntryUpdatedEvent) => void
+  callback: (event: Omit<JournalEntryUpdatedEvent, 'entry'> & EntryEvent) => void,
+  onListening?: () => void
 ): () => void {
-  return window.api.onJournalEntryUpdated(callback)
+  // The rest of the payload rides along: an outside edit's `source: 'external'` makes an open
+  // editor take the file's text.
+  return subscribeToEvent(
+    events.journalEntryUpdatedEvent,
+    (event) => callback({ ...event, entry: toEntry(event.entry) }),
+    onListening
+  )
 }
 
 /**
@@ -184,32 +205,35 @@ export function onJournalEntryUpdated(
  * @returns Unsubscribe function
  */
 export function onJournalEntryDeleted(
-  callback: (event: JournalEntryDeletedEvent) => void
+  callback: (event: JournalEntryDeletedEvent) => void,
+  onListening?: () => void
 ): () => void {
-  return window.api.onJournalEntryDeleted(callback)
+  return subscribeToEvent(events.journalEntryDeletedEvent, callback, onListening)
 }
 
 /**
- * Subscribe to journal external change events.
+ * Subscribe to journal external change events: a day's counts landed after its event went out.
  * @param callback - Callback function
  * @returns Unsubscribe function
  */
 export function onJournalExternalChange(
-  callback: (event: JournalExternalChangeEvent) => void
+  callback: (event: JournalExternalChangeEvent) => void,
+  onListening?: () => void
 ): () => void {
-  return window.api.onJournalExternalChange(callback)
+  return subscribeToEvent(events.journalExternalChangeEvent, callback, onListening)
+}
+
+/**
+ * Journal events were dropped (`shell/journal_events.rs`): whatever the app shows of the
+ * journal may be stale. Not an Electron channel: Electron sends every event.
+ */
+export function onJournalEventsDropped(callback: () => void, onListening?: () => void): () => void {
+  return subscribeToEvent(events.journalEventsDroppedEvent, () => callback(), onListening)
 }
 
 // ============================================================================
 // Utility Functions
 // ============================================================================
-
-/**
- * Get today's local calendar date in YYYY-MM-DD format, matching journal entry dates.
- */
-export function getTodayDate(): string {
-  return formatDateKey(new Date())
-}
 
 /**
  * Format a date for display.
@@ -224,28 +248,4 @@ export function formatJournalDate(date: string): string {
     month: 'long',
     day: 'numeric'
   })
-}
-
-/**
- * Check if a date is today.
- * @param date - Date in YYYY-MM-DD format
- */
-export function isToday(date: string): boolean {
-  return date === getTodayDate()
-}
-
-/**
- * Check if a date is in the past.
- * @param date - Date in YYYY-MM-DD format
- */
-export function isPastDate(date: string): boolean {
-  return date < getTodayDate()
-}
-
-/**
- * Check if a date is in the future.
- * @param date - Date in YYYY-MM-DD format
- */
-export function isFutureDate(date: string): boolean {
-  return date > getTodayDate()
 }

@@ -165,7 +165,7 @@ struct JournalRemindersTests {
             targetDueDate: nil, targetDueTime: nil, targetProject: nil
         )
 
-        let notification = try #require(ReminderSchedulePlan.make([item], now: now).notifications.first)
+        let notification = try #require(ReminderSchedulePlan.make(due: [item], now: now).notifications.first)
 
         #expect(notification.title == "Journal reminder")
         #expect(notification.body == "Revisit Thursday, September 24")

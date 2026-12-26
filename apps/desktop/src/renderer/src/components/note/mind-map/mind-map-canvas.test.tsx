@@ -21,7 +21,8 @@
 
 import { useEffect } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen, type RenderOptions } from '@testing-library/react'
+import { MotionConfig } from 'motion/react'
 import { exportToBlob, exportToSvg } from '@excalidraw/excalidraw'
 import { MindMapCanvas, type MindMapControls, type MindMapHoverLabel } from './mind-map-canvas'
 import type { MindMapElement } from './mind-map-types'
@@ -92,10 +93,15 @@ vi.mock('@excalidraw/excalidraw', () => ({
 }))
 
 class FakeClipboardItem {
-  constructor(readonly items: Record<string, Blob>) {}
+  constructor(readonly items: Record<string, Promise<Blob>>) {}
 }
 
-const clipboard = { write: vi.fn(), writeText: vi.fn() }
+// Like an engine, the write settles with its promised values and rejects with a failed one.
+const clipboard = {
+  write: vi.fn(async (items: FakeClipboardItem[]) => {
+    await Promise.all(Object.values(items[0].items))
+  })
+}
 
 /** #1670's link forwarding; irrelevant to an export, but the surface takes it. */
 const openLink = vi.fn()
@@ -105,7 +111,10 @@ const BUILT_ELEMENTS = [
   { type: 'rectangle', id: 'built-1' }
 ] as unknown as readonly MindMapElement[]
 
-function mountSurface(initialFocusHref: string | null = null): {
+function mountSurface(
+  initialFocusHref: string | null = null,
+  wrapper?: RenderOptions['wrapper']
+): {
   controls: () => MindMapControls
   unmount: () => void
 } {
@@ -119,7 +128,8 @@ function mountSurface(initialFocusHref: string | null = null): {
       onControlsChange={(next) => {
         latest = next
       }}
-    />
+    />,
+    { wrapper }
   )
   return {
     controls: () => {
@@ -239,6 +249,21 @@ describe('MindMapCanvas controls', () => {
     })
   })
 
+  it('jumps to the box without the flight when the app reduces motion', () => {
+    // #given the app's Reduce motion setting, which reaches components as this MotionConfig
+    const surface = mountSurface(null, ({ children }) => (
+      <MotionConfig reducedMotion="always">{children}</MotionConfig>
+    ))
+    mocks.scrollToContent.mockClear()
+
+    expect(surface.controls().focus(WIKI_HREF)).toBe(true)
+
+    expect(mocks.scrollToContent).toHaveBeenCalledWith(LIVE_ELEMENTS[2], {
+      animate: false,
+      duration: 250
+    })
+  })
+
   it('rings the box it focused, so the reader can see what the click landed on', () => {
     const surface = mountSurface()
 
@@ -344,6 +369,20 @@ describe('MindMapCanvas controls', () => {
     })
   })
 
+  it('frames the whole drawing without the flight when the app reduces motion', () => {
+    const surface = mountSurface(null, ({ children }) => (
+      <MotionConfig reducedMotion="always">{children}</MotionConfig>
+    ))
+    mocks.scrollToContent.mockClear()
+
+    act(() => surface.controls().fit())
+
+    expect(mocks.scrollToContent).toHaveBeenCalledWith(undefined, {
+      fitToContent: true,
+      animate: false
+    })
+  })
+
   it('copies the live scene as an image, not the elements the map was built from', async () => {
     const surface = mountSurface()
 
@@ -356,9 +395,9 @@ describe('MindMapCanvas controls', () => {
     })
     expect(vi.mocked(exportToBlob).mock.calls[0][0].elements).not.toBe(BUILT_ELEMENTS)
 
-    const [items] = clipboard.write.mock.calls[0] as [FakeClipboardItem[]]
+    const [items] = clipboard.write.mock.calls[0]
     expect(items[0]).toBeInstanceOf(FakeClipboardItem)
-    expect(items[0].items['image/png']).toBeInstanceOf(Blob)
+    await expect(items[0].items['image/png']).resolves.toBeInstanceOf(Blob)
   })
 
   it('copies the live scene as SVG markup, which the sanitized clipboard carries as text', async () => {
@@ -370,8 +409,9 @@ describe('MindMapCanvas controls', () => {
       elements: LIVE_ELEMENTS,
       files: LIVE_FILES
     })
-    expect(clipboard.writeText).toHaveBeenCalledWith(expect.stringContaining('data-map="yes"'))
-    expect(clipboard.write).not.toHaveBeenCalled()
+    const [items] = clipboard.write.mock.calls[0]
+    expect(Object.keys(items[0].items)).toEqual(['text/plain'])
+    await expect(items[0].items['text/plain']).resolves.toBeInstanceOf(Blob)
   })
 
   it('pins the export settings instead of inheriting the theme or the camera', async () => {
@@ -401,7 +441,6 @@ describe('MindMapCanvas controls', () => {
     const surface = mountSurface()
 
     await expect(surface.controls().copyImage()).rejects.toThrow('Rasterising failed')
-    expect(clipboard.write).not.toHaveBeenCalled()
   })
 })
 

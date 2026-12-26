@@ -5,6 +5,10 @@ const mocks = vi.hoisted(() => ({
   join: vi.fn()
 }))
 
+vi.mock('../../../../generated/bindings', () => ({
+  commands: { iosBetaJoin: mocks.join }
+}))
+
 vi.mock('@/contexts/auth-context', () => ({
   useAuth: () => ({ state: { email: null } })
 }))
@@ -24,8 +28,7 @@ const launch = async () => {
 
 beforeEach(() => {
   localStorage.clear()
-  mocks.join.mockReset().mockResolvedValue({ success: true })
-  ;(window as unknown as { api: unknown }).api = { iosBeta: { join: mocks.join } }
+  mocks.join.mockReset().mockResolvedValue({ success: true, error: null })
 })
 
 describe('iPhone beta launch prompt', () => {

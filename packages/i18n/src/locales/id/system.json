@@ -1,8 +1,7 @@
 {
   "dialog": {
     "vault": {
-      "title": "Pilih folder brankas",
-      "button": "Pilih brankas"
+      "title": "Pilih folder brankas"
     },
     "exportPdf": {
       "title": "Ekspor sebagai PDF",
@@ -17,6 +16,7 @@
       "filterAll": "Semua file"
     },
     "exportCancelled": "Ekspor dibatalkan",
+    "exportVaultChanged": "Brankas lain dibuka saat Anda memilih tempat menyimpan. Ekspor catatan lagi.",
     "dataDbRecovery": {
       "title": "Perbaiki database vault",
       "message": "Database Memry untuk vault ini rusak.",
@@ -57,16 +57,14 @@
       "default": "Pengingat",
       "due": "Tenggat {date}",
       "testTitle": "Test reminder",
-      "testBody": "This is how your Memry reminder notifications will look."
+      "testBody": "This is a test — your reminder notifications will look like this."
     },
     "calendarAlert": {
       "startingNow": "Starting now",
-      "started": "In progress",
       "startsInMinutes": "Starts in {minutes, plural, one {# minute} other {# minutes}}",
       "startsInHours": "Starts in {hours, plural, one {# hour} other {# hours}}",
       "startsInDays": "Starts in {days, plural, one {# day} other {# days}}",
-      "allDayToday": "All day today",
-      "allDayUpcoming": "All-day event"
+      "allDay": "All-day event"
     }
   },
   "error": {
@@ -77,9 +75,93 @@
     "updateReadOnlyVolume": "Pembaruan tidak dapat diinstal saat memrynote dijalankan dari lokasi ini. Pindahkan memrynote ke folder Aplikasi, lalu buka kembali."
   },
   "startup": {
+    "installingUpdate": {
+      "title": "Menginstal pembaruan…",
+      "subtitleOpenAgain": "Buka kembali MemryNote sebentar lagi."
+    },
+    "webview2Missing": {
+      "title": "MemryNote tidak dapat dimulai",
+      "body": "MemryNote memerlukan Microsoft Edge WebView2 Runtime untuk menampilkan jendelanya, dan komputer ini tidak memilikinya. Unduh penginstal dari Microsoft ({url}), jalankan, lalu buka kembali MemryNote.\n\nBuka halaman unduhan sekarang?",
+      "bodyInstallFailed": "MemryNote memerlukan Microsoft Edge WebView2 Runtime untuk menampilkan jendelanya, dan pemasangannya gagal. Unduh penginstal dari Microsoft ({url}), jalankan, lalu buka kembali MemryNote.\n\nBuka halaman unduhan sekarang?"
+    },
+    "webview2Installing": {
+      "body": "MemryNote sedang memasang Microsoft Edge WebView2 Runtime yang diperlukan untuk menampilkan jendelanya. Ini dapat memakan waktu hingga dua menit."
+    },
     "failed": {
       "title": "MemryNote tidak dapat dimulai sepenuhnya",
       "body": "Ini bisa terjadi saat ruang kosong disk sangat menipis, atau pada driver grafis versi lama. Coba kosongkan sebagian ruang disk, lalu buka kembali MemryNote. Jika terus terjadi, menginstal ulang biasanya mengatasinya."
+    },
+    "crashed": {
+      "title": "MemryNote berhenti bekerja",
+      "body": "Halaman terus berhenti, jadi MemryNote berhenti memuat ulang halaman tersebut. Tutup jendela ini untuk keluar, lalu buka kembali MemryNote. Jika terus terjadi, menginstal ulang biasanya dapat mengatasinya.",
+      "details": "Proses halaman berhenti {count} kali dalam satu menit ({reason})."
+    },
+    "logFolder": "Log: {path}",
+    "reloaded": "MemryNote dimuat ulang setelah mengalami crash. Suntingan terbaru mungkin hilang."
+  },
+  "migration": {
+    "running": {
+      "title": "Memindahkan data Anda",
+      "note": "Ini hanya terjadi sekali. Biarkan MemryNote tetap terbuka sampai selesai."
+    },
+    "phase": {
+      "preparing": "Menyiapkan…",
+      "secrets": "Memindahkan rahasia Anda…",
+      "vault": "Memindahkan brankas {current} dari {total}…",
+      "checking": "Memeriksa data Anda…"
+    },
+    "failed": {
+      "title": "Data Anda tidak dipindahkan",
+      "note": "Tidak ada yang hilang. Aplikasi MemryNote sebelumnya dan datanya tidak berubah.",
+      "check": "Pemeriksaan yang gagal: {check}",
+      "electronRunning": "Aplikasi MemryNote sebelumnya masih terbuka. Tutup aplikasinya, lalu coba lagi.",
+      "diskSpace": "Ruang disk kosong tidak cukup untuk memindahkan data Anda. Kosongkan sebagian ruang, lalu coba lagi.",
+      "electronSchema": "Aplikasi MemryNote sebelumnya belum selesai memperbarui sebuah brankas. Perbarui aplikasi itu, buka brankas di dalamnya sekali, tutup aplikasinya, lalu coba lagi.",
+      "sharedStore": "Beberapa brankas berbagi satu riwayat sinkronisasi sehingga tidak dapat dipindahkan. Tetap gunakan aplikasi MemryNote sebelumnya untuk brankas itu.",
+      "vaultUnreachable": "Sebuah brankas tidak dapat dibaca saat ini. Pastikan drive-nya terhubung, lalu coba lagi.",
+      "secrets": "Sebagian detail masuk yang tersimpan tidak dapat dibaca. Coba lagi. Jika terus terjadi, pastikan keychain Anda tidak terkunci.",
+      "secretsSignInAgain": "Sebagian detail masuk yang tersimpan tidak dapat dibaca. Coba lagi, dan pastikan keychain Anda tidak terkunci. Atau pilih Masuk lagi: catatan dan pengaturan Anda dipindahkan sekarang, dan Anda masuk untuk sinkronisasi setelah MemryNote terbuka. Masukkan ulang kunci penyedia yang tidak dapat dibaca.",
+      "verification": "Pemeriksaan data yang dipindahkan tidak lolos, jadi MemryNote membiarkan semuanya seperti semula.",
+      "io": "Sebuah file tidak dapat dibaca atau ditulis saat data Anda dipindahkan. Pastikan disk memiliki ruang kosong dan folder vault Anda dapat ditulisi, lalu coba lagi.",
+      "sourceChanged": "Aplikasi MemryNote sebelumnya mengubah datanya selama pemindahan. Tutup aplikasinya, lalu coba lagi.",
+      "coreFileExists": "Sebuah vault sudah berisi data dari versi MemryNote ini, jadi tidak diganti. Tetap gunakan aplikasi sebelumnya, dan kirim laporan di Tampilkan detail ke dukungan.",
+      "malformedRow": "Sebagian data aplikasi sebelumnya berbentuk yang tidak dapat dipindahkan. Tetap gunakan aplikasi sebelumnya, dan kirim laporan di Tampilkan detail ke dukungan.",
+      "deleteWithoutDevice": "Penghapusan di sebuah vault belum disinkronkan. Buka aplikasi MemryNote sebelumnya, masuk ke akun Anda, buka vault tempat penghapusan itu dilakukan, biarkan sinkronisasinya selesai, tutup aplikasinya, lalu coba lagi.",
+      "unreadableJournalDay": "File hari jurnal tidak dapat dibaca, sehingga teksnya belum disinkronkan: {file}. Perbaiki atau hapus blok properti di antara baris --- di bagian atas file tersebut. Jika file itu berupa tautan ke file di luar vault atau terlalu besar untuk dibuka, ganti dengan file biasa di dalam vault. Lalu buka aplikasi MemryNote sebelumnya saat online, biarkan sinkronisasinya selesai, tutup aplikasinya, lalu coba lagi.",
+      "unreadableJournalDayAny": "File hari jurnal tidak dapat dibaca, sehingga teksnya belum disinkronkan. Perbaiki atau hapus blok properti di antara baris --- di bagian atas file tersebut. Jika file itu berupa tautan ke file di luar vault atau terlalu besar untuk dibuka, ganti dengan file biasa di dalam vault. Lalu buka aplikasi MemryNote sebelumnya saat online, biarkan sinkronisasinya selesai, tutup aplikasinya, lalu coba lagi.",
+      "undrainedJournalDay": "Sebuah hari jurnal memiliki perubahan yang belum disinkronkan: {file}. Buka aplikasi MemryNote sebelumnya saat online, biarkan sinkronisasinya selesai, tutup aplikasinya, lalu coba lagi.",
+      "undrainedJournalDayAny": "Sebuah hari jurnal memiliki perubahan yang belum disinkronkan. Buka aplikasi MemryNote sebelumnya saat online, biarkan sinkronisasinya selesai, tutup aplikasinya, lalu coba lagi.",
+      "andMore": "{files}, {count, plural, other {dan # lainnya}}",
+      "deviceKeyMismatch": "Kunci perangkat aplikasi sebelumnya tidak cocok dengan pendaftaran sinkronisasi perangkat ini, jadi info masuk Anda tidak dipindahkan. Tetap gunakan aplikasi sebelumnya, dan kirim laporan di Tampilkan detail ke dukungan.",
+      "keyVerifierMismatch": "Kunci enkripsi aplikasi sebelumnya tidak cocok dengan akun Anda, jadi info masuk Anda tidak dipindahkan. Tetap gunakan aplikasi sebelumnya, dan kirim laporan di Tampilkan detail ke dukungan.",
+      "targetOccupied": "Versi MemryNote ini sudah masuk ke akun, jadi info masuk aplikasi sebelumnya tidak dipindahkan menimpanya. Tetap gunakan aplikasi sebelumnya, dan kirim laporan di Tampilkan detail ke dukungan."
+    },
+    "done": {
+      "title": "Data Anda sudah siap",
+      "body": "Membuka MemryNote…"
+    },
+    "retry": "Coba lagi",
+    "signInAgain": "Masuk lagi",
+    "showDetails": "Tampilkan detail",
+    "reportMissing": "Belum ada laporan.",
+    "completed": {
+      "title": "Data Anda kini ada di versi ini",
+      "body": "Catatan, pengaturan, dan info masuk Anda kini ada di versi MemryNote ini. Data aplikasi sebelumnya tetap utuh di {path}."
+    },
+    "completedKept": {
+      "body": "Catatan, pengaturan, dan info masuk Anda kini ada di versi MemryNote ini. Data aplikasi sebelumnya tetap utuh di {path}.\n\n{count, plural, other {Brankas berikut menyimpan salinan yang dipindahkan sebelumnya, karena MemryNote sudah membukanya:}}\n{vaults}\n\nPerubahan yang dibuat setelah itu di aplikasi MemryNote sebelumnya tidak dipindahkan. Perubahan itu masih ada di sana: buat lagi di MemryNote."
+    },
+    "completedPartial": {
+      "omitted": "Sebagian data dalam kategori berikut tidak diimpor:\n{categories}",
+      "held": "Beberapa kanvas berhasil diimpor, tetapi terlalu besar untuk disinkronkan.",
+      "metadata": "Metadata",
+      "calendar": "Kalender",
+      "navigation": "Navigasi",
+      "settings": "Pengaturan"
+    },
+    "notice": {
+      "title": "Perubahan di aplikasi sebelumnya",
+      "body": "Sebuah brankas berubah di aplikasi MemryNote sebelumnya setelah dipindahkan ke versi ini. Perubahan itu tidak ada di sini: perubahan tersebut tetap di data aplikasi sebelumnya di {path}. Perubahan yang sudah disinkronkan tiba melalui sinkronisasi."
     }
   }
 }

@@ -5,6 +5,7 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 publish = false
+autotests = false
 
 [lib]
 name = "memry_core"
@@ -18,6 +19,16 @@ default = []
 # enables it: on device the transport is a foreign trait the Swift side fills in
 # (Constitution I, no Rust networking on device).
 native-transport = []
+# `AuthSession::accept_e2e_setup_token`, the desktop e2e build's sign-in (`e2e_bootstrap_sync_device`).
+# memry-desktop's `e2e` feature turns it on; the iOS build and every release build keep it off.
+e2e = []
+# The markdown converter (`src/markdown`), the Rust port of the Electron one.
+# Desktop turns it on; the iOS build keeps it off and links none of it.
+markdown = ["dep:html5ever", "dep:markup5ever", "dep:regex", "dep:uuid"]
+# Vector tables in index.db (`src/storage/vec.rs`), Electron's `sqlite-vec`. Desktop
+# turns it on; the iOS build keeps it off and has no vector search. Note vectors embed the
+# text read out of files (`domain::file_text`), which is desktop's, so it needs `markdown`.
+vec = ["dep:sqlite-vec", "markdown"]
 # On-device semantic search (#4505): ONNX Runtime and tokenizers. On for the
 # iOS xcframework (build-xcframework.sh), off for host builds, which then link
 # no ONNX Runtime and `semantic::load` answers `Unavailable`.
@@ -41,8 +52,11 @@ bip39 = { workspace = true }
 ciborium = { workspace = true }
 flate2 = { workspace = true }
 serde = { workspace = true }
-serde_json = { workspace = true }
+# `float_roundtrip`: JSON.parse reads every float to the nearest f64; the default parser
+# can land one ULP off (a `---json` frontmatter block, and iOS reading what desktop wrote).
+serde_json = { workspace = true, features = ["float_roundtrip", "raw_value"] }
 thiserror = { workspace = true }
+tracing = { workspace = true }
 base64 = { workspace = true }
 hex = { workspace = true }
 # `contentHash` only, chapter 05 §5.9 A.
@@ -51,10 +65,32 @@ async-trait = { workspace = true }
 # Storage. `bundled` pins the engine across simulator, device and CLI and
 # compiles FTS5 in; there is no separate `fts5` feature flag (research R4).
 rusqlite = { workspace = true }
+sqlite-vec = { workspace = true, optional = true }
 # `spawn_blocking`: every statement runs on the blocking pool, so the connection
 # mutex is never held across an await (research R4).
 tokio = { workspace = true }
 unicode-normalization = { workspace = true }
+# The markdown converter's HTML5 tokenizer and tree builder (`src/markdown`).
+# The TypeScript path parses HTML with jsdom, which uses parse5; both are
+# WHATWG parsers and produce the same tree for the same fragment.
+# Block ids of a seeded document (`crypto.randomUUID()` in the TypeScript).
+uuid = { workspace = true, optional = true }
+html5ever = { version = "0.40", optional = true }
+markup5ever = { version = "0.40", optional = true }
+# The TypeScript regular expressions that need no look-around or backreference
+# (those become hand-written scanners). JS semantics differ from Rust's: use
+# ASCII classes (`(?-u:\\w)`) where the JS pattern is ASCII, and spell JS `\\s`
+# out.
+regex = { version = "1.13", optional = true }
+# WHATWG URL parsing for `shared::youtube` and subscribed-calendar links
+# (`domain::calendar_items::ics_url`, desktop's `normalizeIcsUrl`), both JS `new URL`:
+# hostnames go through IDNA and percent-decoding there, which a hand-written parser
+# would only approximate. Not optional: the iOS build subscribes to calendar links too.
+# Pinned exactly: `bn/dom_parser/rules/url.rs` reproduces whatwg-url 15.1 (jsdom 27.4) on top
+# of this crate, and a new release can move a byte of the serialisation. A bump
+# needs `markdown_bn_parse_vectors` (the `url-reflect/*` cases) and the nightly
+# differential rerun first.
+url = "=2.5.8"
 # Pinned with `=`: the 2.0 release candidates change API between candidates.
 # No `download-binaries`, which would fetch a different ONNX Runtime from
 # pyke's CDN; the archive pinned in onnxruntime.lock is linked instead.
@@ -69,10 +105,105 @@ dryoc = "1.0.0"
 # real seconds.
 tokio = { workspace = true, features = ["test-util"] }
 proptest = "1"
+tracing-subscriber = { version = "0.3.23", default-features = false, features = ["fmt"] }
+memry-test-kit = { path = "../memry-test-kit" }
 insta = "1"
+# Scratch directories: unique name per call, so no test opens a database that an earlier
+# process left at the same path (Windows recycles process ids within seconds).
+tempfile = "3"
 # The vector harness reads the committed JSON directly; an integration test
 # links against the library, not against the library's dependency graph.
-serde_json = { workspace = true }
+# `float_roundtrip`: the default float parser can land one ULP off, which a
+# vector holding a computed f64 (column widths) would report as a divergence.
+serde_json = { workspace = true, features = ["float_roundtrip"] }
 ciborium = { workspace = true }
 hex = { workspace = true }
 base64 = { workspace = true }
+
+# Integration tests: one binary for every file that runs in a shared process
+
+# (tests/integration.rs), and a target of its own for each file that needs one.
+
+[[test]]
+name = "integration"
+path = "tests/integration.rs"
+
+[[test]]
+name = "api_sync_diagnostics"
+path = "tests/api_sync_diagnostics.rs"
+
+[[test]]
+name = "argon_perf"
+path = "tests/argon_perf.rs"
+
+[[test]]
+name = "attachment_upload_memory"
+path = "tests/attachment_upload_memory.rs"
+
+[[test]]
+name = "calendar_feed_memory"
+path = "tests/calendar_feed_memory.rs"
+
+[[test]]
+name = "large_note_bench"
+path = "tests/large_note_bench.rs"
+
+[[test]]
+name = "markdown_corpus"
+path = "tests/markdown_corpus.rs"
+
+[[test]]
+name = "markdown_differential"
+path = "tests/markdown_differential.rs"
+
+[[test]]
+name = "markdown_frontmatter_proptest"
+path = "tests/markdown_frontmatter_proptest.rs"
+
+[[test]]
+name = "markdown_layer_text_vectors"
+path = "tests/markdown_layer_text_vectors.rs"
+
+[[test]]
+name = "markdown_link_mention_differential"
+path = "tests/markdown_link_mention_differential.rs"
+
+[[test]]
+name = "markdown_perf"
+path = "tests/markdown_perf.rs"
+
+[[test]]
+name = "markdown_proptest"
+path = "tests/markdown_proptest.rs"
+
+[[test]]
+name = "markdown_url_differential"
+path = "tests/markdown_url_differential.rs"
+
+[[test]]
+name = "outbox_durability"
+path = "tests/outbox_durability.rs"
+
+[[test]]
+name = "read_pool_contention"
+path = "tests/read_pool_contention.rs"
+
+[[test]]
+name = "sync_apply_bench"
+path = "tests/sync_apply_bench.rs"
+
+[[test]]
+name = "sync_apply_kill"
+path = "tests/sync_apply_kill.rs"
+
+[[test]]
+name = "sync_body_apply_kill"
+path = "tests/sync_body_apply_kill.rs"
+
+[[test]]
+name = "sync_body_apply_races"
+path = "tests/sync_body_apply_races.rs"
+
+[[test]]
+name = "task_completion_spawn_vectors"
+path = "tests/task_completion_spawn_vectors.rs"

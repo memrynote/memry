@@ -19,8 +19,10 @@ const randomColorName = (): string =>
   COLOR_NAMES[Math.floor(Math.random() * COLOR_NAMES.length)] ?? COLOR_NAMES[0]
 
 export interface InlineCreateRowProps {
-  onCreateCategory: (name: string) => Promise<void>
-  onCreateTag: (name: string, color: string, categoryId: string | null) => Promise<void>
+  /** Resolves true once the category exists; false keeps the typed name for a retry. */
+  onCreateCategory: (name: string) => Promise<boolean>
+  /** Resolves true once the tag exists; false keeps the typed name and colour for a retry. */
+  onCreateTag: (name: string, color: string, categoryId: string | null) => Promise<boolean>
   categoryId?: string | null
 }
 
@@ -70,12 +72,11 @@ export function InlineCreateRow({
   const handleSubmit = async (): Promise<void> => {
     const trimmed = name.trim()
     if (!trimmed) return
-    if (mode === 'category') {
-      await onCreateCategory(trimmed)
-    } else if (mode === 'tag') {
-      await onCreateTag(trimmed, color, categoryId)
-    }
-    reset()
+    const created =
+      mode === 'category'
+        ? await onCreateCategory(trimmed)
+        : await onCreateTag(trimmed, color, categoryId)
+    if (created) reset()
   }
 
   const handleKeyDown = (event: React.KeyboardEvent<HTMLInputElement>): void => {

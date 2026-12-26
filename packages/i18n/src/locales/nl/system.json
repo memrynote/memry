@@ -1,8 +1,7 @@
 {
   "dialog": {
     "vault": {
-      "title": "Kluismap kiezen",
-      "button": "Kluis kiezen"
+      "title": "Kluismap kiezen"
     },
     "exportPdf": {
       "title": "Exporteren als PDF",
@@ -17,6 +16,7 @@
       "filterAll": "Alle bestanden"
     },
     "exportCancelled": "Exporteren geannuleerd",
+    "exportVaultChanged": "Er werd een andere kluis geopend terwijl je koos waar je wilde opslaan. Exporteer de notitie opnieuw.",
     "dataDbRecovery": {
       "title": "Kluisdatabase herstellen",
       "message": "De database van Memry voor deze kluis is beschadigd.",
@@ -57,16 +57,14 @@
       "default": "Herinnering",
       "due": "Vervalt {date}",
       "testTitle": "Test reminder",
-      "testBody": "This is how your Memry reminder notifications will look."
+      "testBody": "This is a test — your reminder notifications will look like this."
     },
     "calendarAlert": {
       "startingNow": "Starting now",
-      "started": "In progress",
       "startsInMinutes": "Starts in {minutes, plural, one {# minute} other {# minutes}}",
       "startsInHours": "Starts in {hours, plural, one {# hour} other {# hours}}",
       "startsInDays": "Starts in {days, plural, one {# day} other {# days}}",
-      "allDayToday": "All day today",
-      "allDayUpcoming": "All-day event"
+      "allDay": "All-day event"
     }
   },
   "error": {
@@ -77,9 +75,93 @@
     "updateReadOnlyVolume": "Updates kunnen niet worden geïnstalleerd zolang memrynote vanaf deze locatie draait. Verplaats memrynote naar de map Programma’s en open het opnieuw."
   },
   "startup": {
+    "installingUpdate": {
+      "title": "Update wordt geïnstalleerd…",
+      "subtitleOpenAgain": "Open MemryNote zo meteen opnieuw."
+    },
+    "webview2Missing": {
+      "title": "MemryNote kan niet starten",
+      "body": "MemryNote heeft de Microsoft Edge WebView2 Runtime nodig om zijn venster te tonen, en deze computer heeft die niet. Download het installatieprogramma van Microsoft ({url}), voer het uit en open MemryNote daarna opnieuw.\n\nDe downloadpagina nu openen?",
+      "bodyInstallFailed": "MemryNote heeft de Microsoft Edge WebView2 Runtime nodig om zijn venster te tonen, en de installatie is mislukt. Download het installatieprogramma van Microsoft ({url}), voer het uit en open MemryNote daarna opnieuw.\n\nDe downloadpagina nu openen?"
+    },
+    "webview2Installing": {
+      "body": "MemryNote installeert de Microsoft Edge WebView2 Runtime die het nodig heeft om zijn venster te tonen. Dit kan tot twee minuten duren."
+    },
     "failed": {
       "title": "MemryNote kon niet volledig opstarten",
       "body": "Dit kan gebeuren als er heel weinig vrije schijfruimte is, of bij oudere grafische stuurprogramma’s. Maak wat schijfruimte vrij en open MemryNote opnieuw. Als het blijft gebeuren, helpt opnieuw installeren meestal."
+    },
+    "crashed": {
+      "title": "MemryNote werkt niet meer",
+      "body": "De pagina stopte steeds, dus MemryNote laadt hem niet meer opnieuw. Sluit dit venster om af te sluiten en open MemryNote daarna opnieuw. Als het blijft gebeuren, helpt opnieuw installeren meestal.",
+      "details": "Het paginaproces is {count} keer binnen een minuut gestopt ({reason})."
+    },
+    "logFolder": "Logbestanden: {path}",
+    "reloaded": "MemryNote is opnieuw geladen na een crash. Recente wijzigingen zijn mogelijk verloren gegaan."
+  },
+  "migration": {
+    "running": {
+      "title": "Je gegevens worden verplaatst",
+      "note": "Dit gebeurt maar één keer. Laat MemryNote open tot het klaar is."
+    },
+    "phase": {
+      "preparing": "Voorbereiden…",
+      "secrets": "Je geheimen worden verplaatst…",
+      "vault": "Kluis {current} van {total} wordt verplaatst…",
+      "checking": "Je gegevens worden gecontroleerd…"
+    },
+    "failed": {
+      "title": "Je gegevens zijn niet verplaatst",
+      "note": "Er is niets verloren. De vorige MemryNote-app en zijn gegevens zijn ongewijzigd.",
+      "check": "Mislukte controle: {check}",
+      "electronRunning": "De vorige MemryNote-app is nog open. Sluit hem af en probeer het opnieuw.",
+      "diskSpace": "Er is niet genoeg vrije schijfruimte om je gegevens te verplaatsen. Maak ruimte vrij en probeer het opnieuw.",
+      "electronSchema": "De vorige MemryNote-app heeft een kluis nog niet helemaal bijgewerkt. Werk die app bij, open de kluis er één keer in, sluit hem af en probeer het opnieuw.",
+      "sharedStore": "Sommige kluizen delen één synchronisatiegeschiedenis en kunnen daarom niet worden verplaatst. Blijf de vorige MemryNote-app voor deze kluizen gebruiken.",
+      "vaultUnreachable": "Een kluis kan nu niet worden gelezen. Controleer of de schijf ervan is aangesloten en probeer het opnieuw.",
+      "secrets": "Sommige opgeslagen inloggegevens konden niet worden gelezen. Probeer het opnieuw. Blijft het gebeuren, controleer dan of je sleutelhanger ontgrendeld is.",
+      "secretsSignInAgain": "Sommige opgeslagen inloggegevens konden niet worden gelezen. Probeer het opnieuw en controleer of je sleutelhanger ontgrendeld is. Of kies Opnieuw inloggen: je notities en instellingen worden nu verplaatst, en je logt in voor synchronisatie zodra MemryNote opent. Voer providersleutels die niet gelezen konden worden opnieuw in.",
+      "verification": "Een controle van je verplaatste gegevens is niet geslaagd, dus MemryNote heeft alles gelaten zoals het was.",
+      "io": "Een bestand kon niet worden gelezen of geschreven tijdens het verplaatsen van je gegevens. Controleer of er vrije ruimte op de schijf is en of je kluismappen beschrijfbaar zijn, en probeer het opnieuw.",
+      "sourceChanged": "De vorige MemryNote-app heeft zijn gegevens tijdens het verplaatsen gewijzigd. Sluit hem af en probeer het opnieuw.",
+      "coreFileExists": "Een kluis bevat al gegevens van deze versie van MemryNote en is daarom niet vervangen. Blijf de vorige app gebruiken en stuur het rapport onder Details tonen naar support.",
+      "malformedRow": "Een deel van de gegevens van de vorige app heeft een vorm die niet kan worden verplaatst. Blijf de vorige app gebruiken en stuur het rapport onder Details tonen naar support.",
+      "deleteWithoutDevice": "Een verwijdering in een kluis is nog niet gesynchroniseerd. Open de vorige MemryNote-app, log in, open de kluis waarin de verwijdering plaatsvond, laat hem de synchronisatie afronden, sluit hem af en probeer het opnieuw.",
+      "unreadableJournalDay": "Een bestand van een dagboekdag kan niet worden gelezen, dus de tekst ervan is nog niet gesynchroniseerd: {file}. Herstel of verwijder het eigenschappenblok tussen de regels met --- bovenaan dat bestand. Als het een koppeling is naar een bestand buiten de kluis of te groot is om te openen, vervang het dan door een gewoon bestand in de kluis. Open daarna de vorige MemryNote-app terwijl je online bent, laat hem de synchronisatie afronden, sluit hem af en probeer het opnieuw.",
+      "unreadableJournalDayAny": "Een bestand van een dagboekdag kan niet worden gelezen, dus de tekst ervan is nog niet gesynchroniseerd. Herstel of verwijder het eigenschappenblok tussen de regels met --- bovenaan dat bestand. Als het een koppeling is naar een bestand buiten de kluis of te groot is om te openen, vervang het dan door een gewoon bestand in de kluis. Open daarna de vorige MemryNote-app terwijl je online bent, laat hem de synchronisatie afronden, sluit hem af en probeer het opnieuw.",
+      "undrainedJournalDay": "Een dagboekdag heeft wijzigingen die nog niet zijn gesynchroniseerd: {file}. Open de vorige MemryNote-app terwijl je online bent, laat hem de synchronisatie afronden, sluit hem af en probeer het opnieuw.",
+      "undrainedJournalDayAny": "Een dagboekdag heeft wijzigingen die nog niet zijn gesynchroniseerd. Open de vorige MemryNote-app terwijl je online bent, laat hem de synchronisatie afronden, sluit hem af en probeer het opnieuw.",
+      "andMore": "{files} {count, plural, one {en # andere} other {en # andere}}",
+      "deviceKeyMismatch": "De apparaatsleutel van de vorige app komt niet overeen met de synchronisatieregistratie van dit apparaat, dus je aanmelding is niet verplaatst. Blijf de vorige app gebruiken en stuur het rapport onder Details tonen naar support.",
+      "keyVerifierMismatch": "De versleutelingssleutel van de vorige app komt niet overeen met je account, dus je aanmelding is niet verplaatst. Blijf de vorige app gebruiken en stuur het rapport onder Details tonen naar support.",
+      "targetOccupied": "Deze versie van MemryNote is al aangemeld, dus de aanmelding van de vorige app is er niet overheen gezet. Blijf de vorige app gebruiken en stuur het rapport onder Details tonen naar support."
+    },
+    "done": {
+      "title": "Je gegevens zijn klaar",
+      "body": "MemryNote wordt geopend…"
+    },
+    "retry": "Opnieuw proberen",
+    "signInAgain": "Opnieuw inloggen",
+    "showDetails": "Details tonen",
+    "reportMissing": "Er is nog geen rapport.",
+    "completed": {
+      "title": "Je gegevens staan in deze versie",
+      "body": "Je notities, instellingen en aanmelding staan nu in deze versie van MemryNote. De gegevens van de vorige app blijven onaangeroerd in {path}."
+    },
+    "completedKept": {
+      "body": "Je notities, instellingen en aanmelding staan nu in deze versie van MemryNote. De gegevens van de vorige app blijven onaangeroerd in {path}.\n\n{count, plural, one {Deze kluis houdt de eerder verplaatste kopie, omdat MemryNote hem al heeft geopend:} other {Deze kluizen houden de eerder verplaatste kopie, omdat MemryNote ze al heeft geopend:}}\n{vaults}\n\nWijzigingen die daarna in de vorige MemryNote-app zijn gemaakt, zijn niet verplaatst. Ze staan daar nog: breng ze opnieuw aan in MemryNote."
+    },
+    "completedPartial": {
+      "omitted": "Sommige gegevens in deze categorieën zijn niet geïmporteerd:\n{categories}",
+      "held": "Sommige canvassen zijn geïmporteerd, maar zijn te groot om te synchroniseren.",
+      "metadata": "Metadata",
+      "calendar": "Agenda",
+      "navigation": "Navigatie",
+      "settings": "Instellingen"
+    },
+    "notice": {
+      "title": "Wijzigingen in de vorige app",
+      "body": "Een kluis is in de vorige MemryNote-app gewijzigd nadat hij naar deze versie is verplaatst. Die wijzigingen staan hier niet: ze blijven in de gegevens van de vorige app in {path}. Gesynchroniseerde wijzigingen komen binnen via synchronisatie."
     }
   }
 }

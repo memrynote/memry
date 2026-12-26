@@ -170,6 +170,38 @@ describe('useEditorSync', () => {
     expect(undoManager.stopCapturing).toHaveBeenCalled()
   })
 
+  // #4425: with a live Y.Doc no markdown save runs, and the review marks the
+  // window owns in the doc must still move with the text typed before them.
+  it('hands a live editor text to the review, telling its own changes from remote ones', async () => {
+    yUndoMocks.getState.mockReturnValue({ undoManager: { clear: vi.fn(), stopCapturing: vi.fn() } })
+    const editor = createEditor()
+    const onLiveMarkdownChange = vi.fn()
+    const onMarkdownChange = vi.fn()
+    const isRemoteUpdateRef = { current: false }
+    const { result } = renderHook(() =>
+      useEditorSync({
+        editor,
+        yjsFragment: {} as never,
+        isRemoteUpdateRef,
+        onMarkdownChange,
+        onLiveMarkdownChange
+      })
+    )
+    await waitFor(() => expect(result.current.isContentReadyRef.current).toBe(true))
+
+    act(() => result.current.handleChange())
+    await waitFor(() => expect(onLiveMarkdownChange).toHaveBeenCalledWith(expect.any(String), true))
+
+    isRemoteUpdateRef.current = true
+    act(() => result.current.handleChange())
+    isRemoteUpdateRef.current = false
+    await waitFor(() =>
+      expect(onLiveMarkdownChange).toHaveBeenLastCalledWith(expect.any(String), false)
+    )
+    expect(onLiveMarkdownChange).toHaveBeenCalledTimes(2)
+    expect(onMarkdownChange).not.toHaveBeenCalled()
+  })
+
   it('does not promote the wiki link the caret is inside, and promotes the others', async () => {
     const editor = createEditor() as any
     const { result } = renderHook(() =>
@@ -528,6 +560,38 @@ describe('useEditorSync', () => {
         children: []
       }
     ])
+  })
+
+  it('empties the editor when an outside edit empties the body, and not on an empty open', async () => {
+    const editor = createEditor([
+      { id: 'paragraph-1', type: 'paragraph', props: {}, content: ['Context'], children: [] }
+    ])
+
+    const { rerender } = renderHook(
+      ({ initialContent, externalContentRevision }) =>
+        useEditorSync({
+          editor,
+          initialContent,
+          contentType: 'markdown',
+          externalContentRevision
+        }),
+      { initialProps: { initialContent: '', externalContentRevision: 0 } }
+    )
+    await act(async () => {
+      await Promise.resolve()
+    })
+    // A note that opens empty already shows an empty editor: nothing is replaced.
+    expect(blockNoteMocks.removeAndInsertBlocks).not.toHaveBeenCalled()
+
+    rerender({ initialContent: '## Context', externalContentRevision: 1 })
+    await waitFor(() => expect(blockNoteMocks.removeAndInsertBlocks).toHaveBeenCalledTimes(1))
+
+    // The tag template's Undo empties the file; the open editor takes it, off the undo stack.
+    rerender({ initialContent: '', externalContentRevision: 2 })
+    await waitFor(() => expect(blockNoteMocks.removeAndInsertBlocks).toHaveBeenCalledTimes(2))
+    expect(editor.document).toEqual([{ type: 'paragraph' }])
+    const [tr] = blockNoteMocks.removeAndInsertBlocks.mock.calls[1]
+    expect(tr.setMeta).toHaveBeenCalledWith('addToHistory', false)
   })
 
   it('leaves an external revision to the Y.Doc when collaboration is active', async () => {

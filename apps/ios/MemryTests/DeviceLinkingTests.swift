@@ -1,7 +1,10 @@
+import AVFoundation
 import Foundation
 import MemryCore
 import Synchronization
+import SwiftUI
 import Testing
+import UIKit
 
 @testable import Memry
 
@@ -21,6 +24,13 @@ import Testing
 // MARK: - The core, replaced
 
 /// A `DeviceLink` that answers from a script and counts what it was asked.
+///
+/// A poll answers the script's next entry, and the last entry again for every
+/// poll after it, as a server stays in its state until something changes it.
+/// The model's own timer polls this link from the moment a scan is accepted, and
+/// a test that calls `pollTick()` by hand polls it at the same time. Which of
+/// the two receives a one-shot answer is a race the runner's load decides, so
+/// the answer has to hold for both.
 private final class ScriptedDeviceLink: DeviceLinkProtocol, @unchecked Sendable {
     struct Scanned: Sendable { let payload: String }
 
@@ -46,7 +56,7 @@ private final class ScriptedDeviceLink: DeviceLinkProtocol, @unchecked Sendable 
 
     func pollOnce() async throws -> LinkingPoll {
         let next = pollAnswers.withLock { answers -> Result<LinkingPoll, LinkingError> in
-            answers.isEmpty ? .success(.awaitingApproval) : answers.removeFirst()
+            answers.count > 1 ? answers.removeFirst() : (answers.first ?? .success(.awaitingApproval))
         }
         return try next.get()
     }
@@ -92,6 +102,7 @@ private final class StalledDeviceLink: DeviceLinkProtocol, @unchecked Sendable {
 private final class ScriptedCapture: CodeCapture, @unchecked Sendable {
     let scanCount = Mutex<Int>(0)
     let cancels = Mutex<Int>(0)
+    var beforePermission: (@Sendable () async -> Void)?
     private let granted: CapturePermission
     private let payload: Result<String, CaptureError>
 
@@ -101,7 +112,10 @@ private final class ScriptedCapture: CodeCapture, @unchecked Sendable {
     }
 
     func permission() async -> CapturePermission { granted }
-    func requestPermission() async -> CapturePermission { granted }
+    func requestPermission() async -> CapturePermission {
+        await beforePermission?()
+        return granted
+    }
 
     func scan() async throws -> String {
         scanCount.withLock { $0 += 1 }
@@ -139,8 +153,12 @@ private final class MemoryStore: SecureStore, @unchecked Sendable {
 @MainActor
 private func makeModel(
     link: ScriptedDeviceLink = ScriptedDeviceLink(),
-    capture: ScriptedCapture = ScriptedCapture(),
+    capture: any CodeCapture = ScriptedCapture(),
     store: MemoryStore = MemoryStore(),
+    keyConfirmation: AccountKeyConfirmationStore = AccountKeyConfirmationStore(
+        // swiftlint:disable:next force_unwrapping
+        defaults: UserDefaults(suiteName: "link-default-\(UUID().uuidString)")!
+    ),
     now: @escaping @Sendable () -> Date = { Date(timeIntervalSince1970: 4_102_444_500) }
 ) -> DeviceLinkingViewModel {
     DeviceLinkingViewModel(
@@ -148,6 +166,7 @@ private func makeModel(
         capture: capture,
         secureStore: store,
         executor: CoreExecutor(label: "t153-tests"),
+        keyConfirmation: keyConfirmation,
         now: now
     )
 }
@@ -238,18 +257,22 @@ struct DeviceLinkingTests {
         #expect(model.error == nil)
     }
 
-    @Test("an approval ends the poll and hands the vault list on")
+    @Test("an approval ends the poll, marks key confirmation, and hands the vault list on")
     @MainActor
-    func anApprovalEndsTheFlow() async {
+    func anApprovalEndsTheFlow() async throws {
         let vault = VaultSummary(id: "v1", name: "Work")
         let link = ScriptedDeviceLink(polls: [.success(.linked(vaults: [vault]))])
-        let model = makeModel(link: link)
+        let confirmation = AccountKeyConfirmationStore(
+            defaults: try #require(UserDefaults(suiteName: "link-confirm-\(UUID().uuidString)"))
+        )
+        let model = makeModel(link: link, keyConfirmation: confirmation)
         model.typedPayload = "payload"
         await model.submitTypedPayload()
 
         #expect(await model.pollTick() == nil)
         #expect(model.phase == .linked)
         #expect(model.isLinked)
+        #expect(confirmation.isConfirmed)
         #expect(model.vaults.map(\.id) == ["v1"])
     }
 
@@ -391,6 +414,39 @@ struct DeviceLinkingTests {
 
     // MARK: - The camera, and the fallback that is not one
 
+    @Test("leaving the QR screen during permission cannot start a scan", .timeLimit(.minutes(1)))
+    @MainActor
+    func dismissedDuringPermission() async {
+        let requested = AsyncGate()
+        let grant = AsyncGate()
+        let capture = ScriptedCapture()
+        capture.beforePermission = {
+            requested.open()
+            await grant.wait()
+        }
+        let link = ScriptedDeviceLink()
+        let model = makeModel(link: link, capture: capture)
+        let host = UIHostingController(rootView: AnyView(QRLinkView(model: model, onUsePhrase: {})))
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 400, height: 800))
+        window.rootViewController = host
+        window.isHidden = false
+        defer { window.isHidden = true }
+        window.layoutIfNeeded()
+
+        let scan = Task { await model.scanWithCamera() }
+        await requested.wait()
+        host.rootView = AnyView(EmptyView())
+        host.view.setNeedsLayout()
+        host.view.layoutIfNeeded()
+        grant.open()
+        await scan.value
+
+        #expect(capture.scanCount.withLock { $0 } == 0)
+        #expect(link.scans.withLock(\.count) == 0)
+        #expect(model.phase == .idle)
+        #expect(model.error == nil)
+    }
+
     /// The seam's `scan()` never prompts, so the flow asks first. A camera
     /// that cannot be used must render as *why* — never as "no code found",
     /// which is the unparseable-reads-as-benign bug wearing a hat.
@@ -491,5 +547,44 @@ struct DeviceLinkingTests {
         #expect(model.phase == .idle)
         #expect(model.sasCode == nil)
         #expect(link.cancels.withLock { $0 } == 1)
+    }
+}
+
+extension KeyWindowSuites {
+    @Suite("QR camera preview")
+    @MainActor
+    struct CameraViewfinderTests {
+        @Test("the QR screen shows the scanner session only while scanning", .timeLimit(.minutes(1)))
+        func cameraViewfinderTracksScan() async throws {
+            let session = AVCaptureSession()
+            let model = makeModel(capture: previewScanner(session: session))
+
+            let scene = try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+            let window = UIWindow(windowScene: scene)
+            let screen = QRLinkView(model: model, onUsePhrase: {})
+                .transaction { $0.disablesAnimations = true }
+            let host = UIHostingController(rootView: screen)
+            window.rootViewController = host
+            window.makeKeyAndVisible()
+            defer { window.isHidden = true }
+            func viewfinder(_ view: UIView) -> AVCaptureVideoPreviewLayer? {
+                if let layer = view.layer as? AVCaptureVideoPreviewLayer { return layer }
+                return view.subviews.lazy.compactMap(viewfinder).first
+            }
+
+            let scan = Task { await model.scanWithCamera() }
+            await waitUntil { viewfinder(window)?.bounds.isEmpty == false }
+            let layer = viewfinder(window)
+            #expect(layer?.session === session)
+            #expect(layer?.bounds.isEmpty == false)
+
+            model.stopScanning()
+            await scan.value
+            host.view.setNeedsLayout()
+            host.view.layoutIfNeeded()
+            await waitUntil { viewfinder(window) == nil && layer?.session == nil }
+            #expect(viewfinder(window) == nil)
+            #expect(layer?.session == nil)
+        }
     }
 }

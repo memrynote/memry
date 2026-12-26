@@ -1,5 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { fireEvent, render, screen } from '@testing-library/react'
+import { I18nextProvider } from 'react-i18next'
+import { createRendererI18n } from '@memry/i18n/renderer'
 import type { Task, Priority } from '@/data/task-model'
 import type { Project, StatusType, Status } from '@/data/tasks-data'
 import { KanbanCardContent, SortableKanbanCard } from './kanban-card'
@@ -238,7 +240,7 @@ describe('KanbanCardContent', () => {
     })
 
     const { rerender } = render(<KanbanCardContent task={task} allTasks={[]} isDone />)
-    expect(screen.getByText('Just now')).toBeInTheDocument()
+    expect(screen.getByText('now')).toBeInTheDocument()
     expect(screen.queryByText('Urgent')).not.toBeInTheDocument()
 
     rerender(
@@ -254,5 +256,23 @@ describe('KanbanCardContent', () => {
     expect(sortable).toHaveStyle({ transform: 'translate3d(12px, 4px, 0)' })
     expect(sortable.className).toContain('border-dashed')
     expect(mocks.sortableState.setNodeRef).toHaveBeenCalled()
+  })
+
+  it('formats a done card completion time in the active locale', async () => {
+    const i18nDe = await createRendererI18n({ locale: 'de' })
+    const task = createTask({
+      id: 'done-de',
+      title: 'Done de',
+      completedAt: new Date(Date.now() - 5 * 60_000)
+    })
+
+    render(
+      <I18nextProvider i18n={i18nDe}>
+        <KanbanCardContent task={task} allTasks={[]} isDone />
+      </I18nextProvider>
+    )
+
+    expect(screen.getByText('vor 5 Min.')).toBeInTheDocument()
+    expect(screen.queryByText('5m ago')).not.toBeInTheDocument()
   })
 })

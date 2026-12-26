@@ -38,7 +38,7 @@ use crate::storage::nested_tx;
 use crate::storage::repositories::{Change, InboundRecord, StoredPayload};
 use crate::sync::clock::{ClockOrder, VectorClock, compare, increment, merge};
 use crate::sync::field_merge::{canonical_json, payloads_identical};
-use crate::sync::outbox;
+use crate::sync::hardening::requeue;
 
 const TAG: &str = "tags.";
 const PROPERTY: &str = "properties.";
@@ -494,19 +494,17 @@ pub(crate) fn apply_remote(
         ("clock", Change::Set(clock_json(&merged.clock)?)),
     ]);
     let payload_json = remote.merge(&changes);
+    let transaction = nested_tx::begin(conn).map_err(failed)?;
+    // A local delete still queued stays a tombstone under the merge, and its
+    // queued `delete` is not turned into an `upsert` (`requeue`).
     let merged_record = InboundRecord {
         payload_json,
+        deleted_at: requeue::queued_tombstone(&transaction, record)?,
         ..record.clone()
     };
-
-    let transaction = nested_tx::begin(conn).map_err(failed)?;
     let inbound = task_merge::wholesale(&transaction, &merged_record, now_ms)?;
     if merged.requeue && matches!(inbound, Inbound::Applied) {
-        outbox::enqueue(
-            &transaction,
-            &outbox::Change::upsert(&record.item_type, &record.item_id),
-            now_ms,
-        )?;
+        requeue::requeue(&transaction, &record.item_type, &record.item_id, now_ms)?;
     }
     transaction.commit().map_err(failed)?;
     Ok(inbound)

@@ -196,8 +196,7 @@
     "fileNotFound": "找不到檔案：{target}",
     "openLinkedItemFailed": "無法開啟連結的項目",
     "errorPrefix": "錯誤：",
-    "deleteFailed": "無法刪除日誌",
-    "bookmarkFailed": "無法更新書籤"
+    "deleteFailed": "無法刪除日誌"
   },
   "export": {
     "noteTitle": "日誌 - {year} 年{month} {day} 日"

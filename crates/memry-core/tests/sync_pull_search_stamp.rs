@@ -16,12 +16,10 @@
 //! | a body pull's baseline                         | `yjs_snapshots.compacted_at`|
 //! | a pushed snapshot absorbing a server update    | `yjs_snapshots.compacted_at`|
 
-mod http_fakes;
-mod stamp_gate;
+use crate::support::{ScratchDb, scratch_data_db};
+use crate::{http_fakes, stamp_gate};
 
-use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
@@ -35,7 +33,7 @@ use memry_core::protocol::envelope::{EnvelopeError, RecordEnvelope};
 use memry_core::protocol::http::{ClientIdentity, HttpClient};
 use memry_core::protocol::types::Declaration;
 use memry_core::seams::transport::Transport;
-use memry_core::storage::{Db, open_data};
+use memry_core::storage::Db;
 use memry_core::sync::body_pull::{BodyPull, CrdtCipher, PackedUpdate};
 use memry_core::sync::pull::{PullLoop, RecordCipher};
 use serde_json::{Value as Json, json};
@@ -45,20 +43,11 @@ use yrs::{
     XmlTextPrelim,
 };
 
-static SCRATCH: AtomicU64 = AtomicU64::new(0);
-
 const NOTE: &str = "page0note000";
 const WORD: &str = "quokkabody";
 
-fn scratch_db(label: &str) -> Db {
-    let unique = SCRATCH.fetch_add(1, Ordering::Relaxed);
-    let dir: PathBuf = std::env::temp_dir().join(format!(
-        "memry-pull-search-stamp-{label}-{}-{unique}",
-        std::process::id()
-    ));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).expect("create the scratch directory");
-    open_data(&dir.join("data.db")).expect("open data.db")
+fn scratch_db(label: &str) -> ScratchDb {
+    scratch_data_db(&format!("pull-search-stamp-{label}"))
 }
 
 fn http(transport: Arc<dyn Transport>) -> Arc<HttpClient> {
@@ -128,7 +117,7 @@ fn body_update() -> String {
 }
 
 /// [`NOTE`] pulled and indexed, before the writer under test runs.
-fn indexed_note(label: &str) -> (Db, Search) {
+fn indexed_note(label: &str) -> (ScratchDb, Search) {
     let db = scratch_db(label);
     db.call_blocking(|conn| land_note(conn, NOTE, "Held", 1))
         .expect("land the note");

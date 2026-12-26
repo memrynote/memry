@@ -61,6 +61,9 @@ final class InboxStore {
     /// Each opened capture's file download that is running or failed, by
     /// capture id (#5644). Written only by `downloadFile(of:)`.
     var fileDownloads: [String: AttachmentFetchState] = [:]
+    /// Why a voice memo's transcription failed in this session, by capture id.
+    /// Persisted `transcriptionStatus` stays `"failed"` for cross-device compat.
+    var transcriptionFailures: [String: InboxTranscriptionFailure] = [:]
     /// The path a file download is judged against. Replaced in tests.
     @ObservationIgnored var reachability: @Sendable () -> Reachable = { PathReachability.forAttachments.current() }
     var toast: InboxToast?

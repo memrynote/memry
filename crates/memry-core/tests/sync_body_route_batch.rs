@@ -4,7 +4,7 @@
 //! Real `HttpClient`, SQLite, `yrs`, §4.12 crypto, pack reader and spill. The
 //! fake is the `Transport` (`body_pack_server`).
 
-mod body_pack_server;
+use crate::body_pack_server;
 
 use body_pack_server::{
     BodyPack, NOW_MS, Routes, Server, ServerDoc, first_sync, holds_exactly, is_owed,

@@ -57,6 +57,7 @@ use zeroize::Zeroizing;
 use crate::api::auth::AuthSession;
 use crate::api::diagnostics::run_diagnostics;
 use crate::api::errors::{StorageError, SyncError};
+use crate::crypto::agent_envelope::AtRestKey;
 use crate::crypto::keys;
 use crate::crypto::sodium;
 use crate::domain::attachment_uploads;
@@ -83,14 +84,18 @@ use crate::sync::pack_bootstrap::PackBootstrap;
 use crate::sync::pull::PullLoop;
 use crate::sync::socket_run::TerminalLatch;
 
+mod attachment_failure;
 mod attachment_fetch;
 mod attachments_io;
 mod drain;
 mod inbox_attachments;
 mod note_uploads;
 mod pass;
+pub(crate) use pass::pass_gate;
 mod realtime;
+pub(crate) mod snapshot_fallback;
 
+pub use attachment_failure::AttachmentFailureReason;
 pub(crate) use attachment_fetch::NotFoundMemory;
 pub use attachment_fetch::{AttachmentRedriveFailure, AttachmentRedriveSummary};
 pub use drain::BodyDrainSummary;
@@ -105,10 +110,7 @@ use note_uploads::*;
 impl From<FirstSyncError> for SyncError {
     fn from(error: FirstSyncError) -> Self {
         match error {
-            FirstSyncError::Pull { source } => match source {
-                crate::sync::pull::PullError::Api { source } => SyncError::Api { source },
-                crate::sync::pull::PullError::Storage { source } => SyncError::Storage { source },
-            },
+            FirstSyncError::Pull { source } => source.into(),
             FirstSyncError::Body { source } => source.into(),
             FirstSyncError::Storage { source } => SyncError::Storage { source },
         }
@@ -302,8 +304,10 @@ impl From<BodyPullReport> for BodyFetchSummary {
 
 /// The read-only sync over one opened vault.
 ///
-/// Built by [`crate::api::vault::Vault::sync`], which is the only way: a
-/// `VaultSync` over a database nobody opened is a sync into the wrong vault.
+/// Built by [`crate::api::vault::Vault::sync`] or, under another declaration,
+/// [`crate::api::vault::Vault::sync_with_declaration`], which are the only
+/// ways: a `VaultSync` over a database nobody opened is a sync into the wrong
+/// vault.
 #[derive(uniffi::Object)]
 pub struct VaultSync {
     vault_id: String,
@@ -316,10 +320,20 @@ pub struct VaultSync {
     /// §9.9's 4004/4009 latch, here rather than on the socket because the
     /// shell mints a socket per foreground (#2798).
     realtime_latch: Arc<TerminalLatch>,
+    /// The `X-Memry-Sync-Types` every request of this sync sends: the iOS
+    /// twenty-one, or desktop's declaration (chapter 13 §13.1).
+    declaration: Declaration,
+    /// The vault's at-rest key: the pull seals agent records under it and the
+    /// push opens them (chapter 04 §4.17).
+    at_rest: AtRestKey,
     /// When the foreground drain may send its next request: set by a `429`
     /// a round or the first sync's bodies pass met, for the wait the server
     /// asked for (#5247).
     drain_resume_at: std::sync::Mutex<Option<tokio::time::Instant>>,
+    /// Desktop's vault folder, where the Inbox pass reads and lands capture
+    /// files; `None` on iOS, whose files live under `directory`
+    /// ([`Self::with_vault_root`]).
+    vault_root: Option<PathBuf>,
 }
 
 impl VaultSync {
@@ -328,6 +342,8 @@ impl VaultSync {
         db: Db,
         session: Arc<AuthSession>,
         directory: String,
+        declaration: Declaration,
+        at_rest: AtRestKey,
     ) -> Self {
         Self {
             vault_id,
@@ -335,7 +351,10 @@ impl VaultSync {
             session,
             directory,
             realtime_latch: Arc::default(),
+            declaration,
+            at_rest,
             drain_resume_at: std::sync::Mutex::default(),
+            vault_root: None,
         }
     }
 
@@ -418,9 +437,12 @@ impl VaultSync {
         // A first sync is a pass over this vault, and passes run one at a
         // time. A shell browses the vault while this runs, so a write or a
         // foreground asks for `sync_now` meanwhile; run alongside, both page
-        // the one record cursor and spend the same rate-limit buckets.
+        // the one record cursor and spend the same rate-limit buckets. Both
+        // also settle body debts, and a pass's feed page may owe a document
+        // this run is pulling.
         let gate = pass::pass_gate(&self.vault_id);
         let _held = gate.lock().await;
+        self.seed_vault_locks().await?;
         // Before the first apply: a fresh device has no notes to heal, and the
         // notes this run applies get their attachment rows on apply (#5675).
         self.db
@@ -445,17 +467,18 @@ impl VaultSync {
             PullLoop::new(
                 Arc::clone(&counted),
                 self.db.clone(),
-                Declaration::subscribed(),
+                self.declaration.clone(),
                 cipher.clone(),
             )
             .with_vault(&self.vault_id)
-            .with_clock_device(&self.session.device_id()?),
+            .with_clock_device(&self.session.device_id()?)
+            .with_at_rest_key(self.at_rest.clone()),
         );
         let bodies = Arc::new(
             BodyPull::new(
                 Arc::clone(&counted),
                 self.db.clone(),
-                Declaration::subscribed(),
+                self.declaration.clone(),
                 cipher,
             )
             .with_vault(&self.vault_id)
@@ -522,7 +545,7 @@ impl VaultSync {
         let report = BodyPull::new(
             self.session.http(),
             self.db.clone(),
-            Declaration::subscribed(),
+            self.declaration.clone(),
             cipher,
         )
         .with_vault(&self.vault_id)

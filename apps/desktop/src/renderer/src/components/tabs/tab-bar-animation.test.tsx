@@ -10,6 +10,7 @@
  */
 
 import { render, screen, waitFor } from '@testing-library/react'
+import { MotionConfig } from 'motion/react'
 import { describe, expect, it, vi } from 'vitest'
 import type { ReactNode } from 'react'
 import { TabBarWithDrag } from './tab-bar-with-drag'
@@ -129,5 +130,26 @@ describe('tab enter/exit animation', () => {
     mocks.tabGroup = group([tab('tab-1', 'First'), tab('tab-2', 'Second')])
     rerender(<TabBarWithDrag groupId="group-1" />)
     expect(screen.getByText('Second')).toBeInTheDocument()
+  })
+
+  // Settings > Appearance > Reduce motion reaches motion only through the
+  // <MotionConfig reducedMotion="always"> that app-managers.tsx renders; the OS
+  // query stays false here, as on a machine without the OS preference.
+  it('opens a tab at full size when the app Reduce motion setting is on', () => {
+    const strip = (): React.JSX.Element => (
+      <MotionConfig reducedMotion="always">
+        <TabBarWithDrag groupId="group-1" />
+      </MotionConfig>
+    )
+    mocks.tabGroup = group([tab('tab-1', 'First')])
+    const { rerender } = render(strip())
+
+    mocks.tabGroup = group([tab('tab-1', 'First'), tab('tab-2', 'Second')])
+    rerender(strip())
+
+    // No slide-in from width 0: the tab mounts at its animate target.
+    const opened = screen.getByText('Second').parentElement
+    expect(opened?.style.minWidth).toBe('52px')
+    expect(opened?.style.maxWidth).toBe('240px')
   })
 })

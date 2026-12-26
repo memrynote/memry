@@ -147,7 +147,6 @@ struct CalendarGridChip: View {
             item: item, layout: layout, now: now, isSelected: dragging,
             onComplete: item.isCompletableTask ? { actions.complete(item) } : nil
         )
-        .pointerHover(.card(radius: Tokens.Calendar.chipRadius))
         .offset(y: dragging && dragState?.edge == .move ? CGFloat(liveDelta) / 60 * hourHeight : 0)
         .overlay { if dragging, dragState?.edge != .move { resizeOutline } }
         // Paper 16: handles on the top and bottom edges resize.
@@ -169,7 +168,6 @@ struct CalendarGridChip: View {
                 CalendarChip(item: item, layout: layout, now: now).opacity(0.35)
             }
         }
-        .onTapGesture { actions.open(item) }
         .calendarHoldDrag(moveGesture)
         // A movable chip has no `.contextMenu` (its hold drags), so a pointer
         // reaches the held chip's menu with a secondary click.
@@ -182,10 +180,7 @@ struct CalendarGridChip: View {
         .confirmationDialog(item.title, isPresented: $showsMenu, titleVisibility: .visible) {
             if let menu = actions.contextMenu { menu(item) }
         }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(CalendarItemStyle.accessibilityLabel(item))
-        .accessibilityAddTraits(.isButton)
-        .accessibilityAction { actions.open(item) }
+        .calendarChipOpen(item, action: actions.open)
         .accessibilityActions {
             if item.isCompletableTask {
                 Button(CalendarCopy.completeTask(item.title)) { actions.complete(item) }

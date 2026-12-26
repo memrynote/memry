@@ -64,6 +64,10 @@ struct VaultCalendarScope<Content: View>: View {
 struct CalendarLink: Equatable {
     let date: String?
     let event: String?
+    static func externalEventProjectionId(_ sourceId: String) -> String {
+        "external_event:\(sourceId)"
+    }
+
 
     init(date: String?, event: String?) {
         self.date = date

@@ -112,22 +112,17 @@ export const KanbanBoard = ({
           setFocusedTaskId(flatTaskList[prevIndex]?.taskId ?? null)
           break
         }
-        case 'ArrowLeft': {
-          e.preventDefault()
-          if (currentIndex < 0 || flatTaskList.length === 0) break
-          const currentColIdx = flatTaskList[currentIndex].columnIndex
-          const prevColIdx = currentColIdx > 0 ? currentColIdx - 1 : columns.length - 1
-          const firstInPrevCol = flatTaskList.find((item) => item.columnIndex === prevColIdx)
-          if (firstInPrevCol) setFocusedTaskId(firstInPrevCol.taskId)
-          break
-        }
+        case 'ArrowLeft':
         case 'ArrowRight': {
           e.preventDefault()
           if (currentIndex < 0 || flatTaskList.length === 0) break
+          // Columns are a flex row, so in RTL column 0 is the rightmost one.
+          const rtl = getComputedStyle(e.currentTarget).direction === 'rtl'
+          const step = (e.key === 'ArrowRight') !== rtl ? 1 : -1
           const currentColIdx = flatTaskList[currentIndex].columnIndex
-          const nextColIdx = currentColIdx < columns.length - 1 ? currentColIdx + 1 : 0
-          const firstInNextCol = flatTaskList.find((item) => item.columnIndex === nextColIdx)
-          if (firstInNextCol) setFocusedTaskId(firstInNextCol.taskId)
+          const targetColIdx = (currentColIdx + step + columns.length) % columns.length
+          const firstInTargetCol = flatTaskList.find((item) => item.columnIndex === targetColIdx)
+          if (firstInTargetCol) setFocusedTaskId(firstInTargetCol.taskId)
           break
         }
         case ' ': {

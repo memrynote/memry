@@ -1,6 +1,11 @@
+import type { Context } from 'hono'
+
 import { AppError, ErrorCodes } from '../lib/errors'
 import { verifyAccessToken } from '../lib/jwt-verify'
+import type { AppContext } from '../types'
 import { getSyncEntitlement, type SyncEntitlementStatus, type SyncPlan } from './entitlements'
+
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 const requireHmacKey = (key: string): string => {
   if (typeof key !== 'string' || key.length === 0) {
@@ -103,5 +108,33 @@ export const resolveTelemetryPlan = async (
     return { plan: entitlement.plan, planStatus: entitlement.status }
   } catch {
     return undefined
+  }
+}
+
+/**
+ * Keys telemetry and diagnostics rate-limit buckets on the HMAC-hashed
+ * `installId` from the JSON body so installations behind a shared corporate or
+ * carrier NAT do not starve each other. Falls back to `null` (IP keying in
+ * `createRateLimiter`) when the body is malformed, lacks a valid UUID
+ * `installId`, or `TELEMETRY_HMAC_KEY` is unavailable.
+ */
+export const telemetryInstallRateLimitIdentifier = async (
+  c: Context<AppContext>
+): Promise<string | null> => {
+  const hmacKey = c.env.TELEMETRY_HMAC_KEY
+  if (typeof hmacKey !== 'string' || hmacKey.length === 0) return null
+  try {
+    const parsed: unknown = await c.req.raw.clone().json()
+    if (!parsed || typeof parsed !== 'object' || !('installId' in parsed)) {
+      return null
+    }
+    const { installId } = parsed
+    if (typeof installId !== 'string' || !UUID_PATTERN.test(installId)) {
+      return null
+    }
+    const installHash = await hashTelemetryId(hmacKey, installId)
+    return `install:${installHash}`
+  } catch {
+    return null
   }
 }

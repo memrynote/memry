@@ -1,3 +1,4 @@
+import { commands } from '../../../../generated/bindings'
 import { useRef, useState } from 'react'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -16,12 +17,6 @@ vi.mock('@/hooks/use-sidebar-navigation', () => ({
 }))
 
 type Fn = ReturnType<typeof vi.fn>
-const api = window.api as unknown as {
-  tags: Record<string, Fn>
-  notes: Record<string, Fn>
-  onTagsChanged: Fn
-  onPropertyDefinitionChanged: Fn
-}
 
 const textField = (name: string): ResolvedField => ({
   name,
@@ -136,9 +131,30 @@ beforeEach(() => {
   openSidebarItem.mockClear()
   vi.mocked(toast.error).mockClear()
   vi.mocked(toast.success).mockClear()
-  api.onTagsChanged = vi.fn().mockReturnValue(() => {})
-  api.onPropertyDefinitionChanged = vi.fn().mockReturnValue(() => {})
-  api.notes.update = vi.fn().mockResolvedValue({ success: true })
+  vi.mocked(commands.tagsGetSchemaSnapshot).mockResolvedValue(snapshot)
+  vi.mocked(commands.notesUpdate).mockResolvedValue({
+    keptOutsideEdit: false,
+    note: {
+      id: 'plain-note',
+      title: 'Plain',
+      path: 'Plain.md',
+      content: '',
+      frontmatter: {},
+      created: 0,
+      modified: 0,
+      tags: ['person'],
+      headerTags: ['person'],
+      aliases: [],
+      wordCount: 0,
+      properties: {},
+      emoji: null,
+      iconColor: null,
+      localOnly: false,
+      sizeClass: 'note',
+      largeFile: null,
+      contentOmitted: false
+    }
+  })
 })
 
 describe('inline #tag popover', () => {
@@ -186,7 +202,7 @@ describe('inline #tag popover', () => {
     await userEvent.keyboard('{Enter}')
 
     await waitFor(() =>
-      expect(api.notes.update).toHaveBeenCalledWith({
+      expect(commands.notesUpdate).toHaveBeenCalledWith({
         id: 'plain-note',
         headerTags: { add: ['person'] }
       })
@@ -197,7 +213,7 @@ describe('inline #tag popover', () => {
   })
 
   it('tells the user when adding the tag fails', async () => {
-    api.notes.update = vi.fn().mockResolvedValue({ success: false, error: 'note is locked' })
+    vi.mocked(commands.notesUpdate).mockRejectedValue(new Error('note is locked'))
     renderHost({})
     await clickPill()
 
@@ -222,7 +238,7 @@ describe('inline #tag popover', () => {
       entityId: 'person',
       color: 'blue'
     })
-    expect(api.notes.update).not.toHaveBeenCalled()
+    expect(commands.notesUpdate).not.toHaveBeenCalled()
   })
 
   it('removes the hashtag node from the text with the third action (ArrowUp wraps)', async () => {

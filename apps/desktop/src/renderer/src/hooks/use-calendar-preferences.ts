@@ -1,3 +1,4 @@
+import { onSettingsChanged, settingsService } from '@/services/settings-service'
 import { useState, useEffect, useCallback } from 'react'
 import { extractErrorMessage } from '@/lib/ipc-error'
 import { mergeSettingsPatch } from '@/lib/settings-patch'
@@ -25,7 +26,7 @@ export function useCalendarPreferences(): UseCalendarPreferencesReturn {
     let mounted = true
     const load = async (): Promise<void> => {
       try {
-        const result = await window.api.settings.getCalendarSettings()
+        const result = await settingsService.getCalendarSettings()
         if (mounted) setSettings(result)
       } catch (err) {
         if (mounted)
@@ -46,7 +47,7 @@ export function useCalendarPreferences(): UseCalendarPreferencesReturn {
   }, [])
 
   useEffect(() => {
-    const unsubscribe = window.api.onSettingsChanged((event) => {
+    const unsubscribe = onSettingsChanged((event) => {
       if (event.key === 'calendar') {
         // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- settings:changed event.value is unknown; the patch shape is fixed by the settings key this listener filtered on
         setSettings((prev) => mergeSettingsPatch(prev, event.value as Partial<CalendarSettings>))
@@ -58,7 +59,7 @@ export function useCalendarPreferences(): UseCalendarPreferencesReturn {
   const updateSettings = useCallback(
     async (updates: Partial<CalendarSettings>): Promise<boolean> => {
       try {
-        const result = await window.api.settings.setCalendarSettings(updates)
+        const result = await settingsService.setCalendarSettings(updates)
         if (result.success) {
           setSettings((prev) => ({ ...prev, ...updates }))
           return true

@@ -96,9 +96,9 @@
       "languageRegion": "ภาษาและภูมิภาค",
       "privacy": "ความเป็นส่วนตัว",
       "startupWindows": "การเริ่มต้นและหน้าต่าง",
-      "notifications": "Notifications",
       "newNotes": "โน้ตใหม่",
-      "sticky": "สติกกี้"
+      "sticky": "สติกกี้",
+      "notifications": "Notifications"
     },
     "startup": {
       "launchAtLogin": {
@@ -199,6 +199,30 @@
         "error": "อัปเดตการตั้งค่าย่อไปที่ถาดระบบไม่สำเร็จ"
       }
     },
+    "notifications": {
+      "enabled": {
+        "label": "Desktop notifications",
+        "description": "Show system banners when reminders and calendar alerts are due."
+      },
+      "repeat": {
+        "label": "Repeat notifications",
+        "description": "Re-notify until you dismiss, snooze, or handle the item.",
+        "options": {
+          "off": "Off",
+          "minutes": "Every {minutes} minutes",
+          "hour": "Every hour"
+        }
+      },
+      "test": {
+        "label": "Test notification",
+        "description": "Send a sample reminder banner to check system permissions.",
+        "button": "Send test",
+        "sent": "Test notification sent",
+        "sentHint": "If you didn't see it, check your system notification settings.",
+        "unsupported": "Desktop notifications are not supported on this system."
+      },
+      "error": "Failed to update notification settings"
+    },
     "fileCreation": {
       "createInSelectedFolder": {
         "label": "สร้างในโฟลเดอร์ที่เลือก"
@@ -253,34 +277,6 @@
         "left": "ขอบซ้าย",
         "right": "ขอบขวา"
       }
-    },
-    "notifications": {
-      "enabled": {
-        "label": "Reminder notifications",
-        "description": "Show desktop notifications when reminders and calendar alerts are due."
-      },
-      "repeat": {
-        "label": "Repeat missed reminders",
-        "description": "Keep notifying until you dismiss or snooze the reminder.",
-        "options": {
-          "5": "Every 5 minutes",
-          "10": "Every 10 minutes",
-          "15": "Every 15 minutes",
-          "30": "Every 30 minutes",
-          "60": "Every 1 hour",
-          "off": "Off"
-        }
-      },
-      "test": {
-        "label": "Test notification",
-        "description": "Send a test notification to verify system delivery.",
-        "button": "Send test",
-        "sent": "Test notification sent.",
-        "sentHint": "If nothing appears, allow notifications for MemryNote in your system settings.",
-        "unsupported": "This device can't show desktop notifications."
-      },
-      "error": "Failed to update notification settings",
-      "loadError": "Failed to load notification settings"
     }
   },
   "appearance": {
@@ -728,28 +724,15 @@
       "description": "แสดงทุกโน้ตบนปฏิทินเป็นรายการทั้งวันในวันที่สร้าง",
       "error": "อัปเดตการแสดงโน้ตบนปฏิทินไม่สำเร็จ"
     },
-    "notifications": {
-      "group": "Notifications",
-      "defaultReminder": {
-        "label": "Default event reminder",
-        "description": "Applied automatically to new calendar events.",
-        "error": "Failed to update default event reminder",
-        "options": {
-          "0": "At time of event",
-          "5": "5 minutes before",
-          "10": "10 minutes before",
-          "15": "15 minutes before",
-          "30": "30 minutes before",
-          "60": "1 hour before",
-          "1440": "1 day before",
-          "none": "None"
-        }
-      },
-      "notifyExternalEvents": {
-        "label": "External calendar reminders",
-        "description": "Notify for events synced from Google Calendar, CalDAV, and Apple Calendar.",
-        "error": "Failed to update external calendar reminders"
-      }
+    "defaultEventReminder": {
+      "label": "Default event reminder",
+      "description": "Pre-filled alert for new calendar events.",
+      "error": "Failed to update default event reminder"
+    },
+    "notifyExternalEvents": {
+      "label": "External calendar alerts",
+      "description": "Show Memry notifications for events synced from external calendars.",
+      "error": "Failed to update external calendar alerts"
     },
     "options": {
       "openJournal": "เปิดบันทึกประจำวัน",
@@ -978,6 +961,7 @@
     "v2": {
       "groups": {
         "layout": "เค้าโครง",
+        "notifications": "Notifications",
         "connected": "ปฏิทินที่เชื่อมต่อ"
       },
       "addCalendar": "เพิ่มปฏิทิน",
@@ -1019,6 +1003,8 @@
         "offline": "ออฟไลน์",
         "connecting": "กำลังเชื่อมต่อ…",
         "localOnly": "เฉพาะในเครื่อง",
+        "setupRequired": "Setup required",
+        "unlockRequired": "Unlock required",
         "pushed": "{count, plural, other {ส่งขึ้น # รายการ}}",
         "pulled": "{count, plural, other {ดึงลง # รายการ}}",
         "pushedPulled": "{parts}",
@@ -1279,15 +1265,59 @@
       "vaultPickerConfirm": "ดึงที่เลือก"
     }
   },
+  "encryptionSetup": {
+    "intro": {
+      "titleWithPlan": "Your {plan} is active",
+      "titleDefault": "Set up your recovery key",
+      "description": "Create a 24-word recovery key to encrypt your notes end-to-end. Memry never sees your key and cannot reset it.",
+      "detail": "Keep it somewhere safe. You'll use it to unlock your vault on a new device if you ever lose access to this one.",
+      "create": "Create recovery key",
+      "creating": "Preparing recovery key…",
+      "notNow": "Not now",
+      "beginFailed": "Couldn't prepare your recovery key. Try again."
+    },
+    "confirm": {
+      "saving": "Finishing setup…",
+      "failed": "Couldn't finish recovery key setup. Your words haven't changed — try again.",
+      "retry": "Try again"
+    },
+    "done": {
+      "title": "Encrypted sync is ready",
+      "description": "Your notes now sync end-to-end encrypted across your devices.",
+      "done": "Done",
+      "linkAnotherDevice": "Link another device (QR)"
+    },
+    "unlock": {
+      "title": "Unlock encrypted sync",
+      "description": "This account already has a recovery key. Unlock sync on this device by linking another device or entering your 24-word recovery phrase.",
+      "conflictNotice": "Another device already created the recovery key for this account. Unlock this device with your existing key or link via QR.",
+      "notNow": "Not now",
+      "qrOption": "Link via QR code",
+      "qrOptionDescription": "Transfer keys from a device that is already unlocked",
+      "recoveryOption": "Enter recovery phrase",
+      "recoveryOptionDescription": "Enter your 24-word recovery phrase",
+      "failed": "Couldn't unlock encrypted sync. Check your recovery phrase and try again."
+    },
+    "card": {
+      "setupTitle": "Finish setting up encrypted sync",
+      "setupDescription": "Your plan is active, but sync is paused until you create your 24-word recovery key.",
+      "setupAction": "Set up recovery key",
+      "unlockTitle": "Unlock encrypted sync on this device",
+      "unlockDescription": "This account already has a recovery key. Link another device or enter your 24-word phrase to start syncing here.",
+      "unlockAction": "Unlock sync"
+    },
+    "popover": {
+      "setupDescription": "Your plan is active. Create your 24-word recovery key to start end-to-end encrypted sync.",
+      "setupAction": "Set up recovery key",
+      "unlockDescription": "This account already has a recovery key. Unlock this device to start syncing.",
+      "unlockAction": "Unlock sync"
+    }
+  },
   "devices": {
     "loading": "กำลังโหลดอุปกรณ์…",
     "loadingAria": "กำลังโหลดอุปกรณ์",
     "none": "ยังไม่มีอุปกรณ์ที่เชื่อมโยง",
     "linkNew": "เชื่อมโยงอุปกรณ์ใหม่",
-    "linkNeedsPlan": {
-      "title": "การเชื่อมโยงต้องใช้แผนการซิงค์",
-      "description": "อุปกรณ์ที่เชื่อมโยงจะเห็นโน้ตของคุณเฉพาะเมื่อเปิดการซิงค์อยู่ หากไม่มีแผน ให้ลงชื่อเข้าใช้บนอุปกรณ์นั้นด้วยวลีกู้คืน แล้วอุปกรณ์จะเก็บคลังข้อมูลของตัวเองไว้"
-    },
     "thisDevice": "อุปกรณ์นี้",
     "lastSeen": "ใช้งานล่าสุด {time} ที่แล้ว",
     "notSyncedYet": "ลงชื่อเข้าใช้เมื่อ {time} ที่แล้ว ยังไม่ได้ซิงค์",
@@ -1370,11 +1400,8 @@
       "failed": "การทำงานครั้งล่าสุดล้มเหลว ·",
       "retry": "ลองอีกครั้ง",
       "retryError": "ลองสรุปอีกครั้งไม่สำเร็จ",
-      "agentLabel": "เอเจนต์ที่เขียนสรุป",
-      "agentAuto": "อัตโนมัติ",
-      "agentError": "เปลี่ยนเอเจนต์สรุปไม่สำเร็จ",
       "noAgent": "ไม่พบเอเจนต์ ·",
-      "openAgents": "เปิดเอเจนต์"
+      "openProviders": "Open Providers"
     },
     "imageSearch": {
       "label": "ค้นหารูปภาพตามเนื้อหา",
@@ -1383,6 +1410,8 @@
       "disabled": "ปิดการค้นหารูปภาพแล้ว"
     },
     "unknownError": "ข้อผิดพลาดที่ไม่ทราบสาเหตุ",
+    "showApiKey": "Show API key",
+    "hideApiKey": "Hide API key",
     "voice": {
       "providerDescription": "ผู้ให้บริการแปลงเสียงเป็นข้อความสำหรับบันทึกเสียง",
       "memoNameModeDescription": "วิธีตั้งชื่อบันทึกเสียงหลังการถอดเสียง",
@@ -1406,6 +1435,7 @@
         "notDownloaded": "ยังไม่ได้ดาวน์โหลด"
       },
       "cacheHint": "ไม่ได้มาพร้อมแอป · ดาวน์โหลดจากการตั้งค่า · เก็บไว้ในเครื่องนี้",
+      "redownloadNotice": "เวอร์ชันนี้ใช้เอนจินเสียงใหม่ จึงต้องดาวน์โหลด Whisper Small อีกครั้ง (ประมาณ 490 MB)",
       "preparing": "กำลังเตรียม Whisper Small…",
       "download": "ดาวน์โหลด Whisper Small",
       "apiKey": "คีย์ OpenAI API",
@@ -1453,7 +1483,7 @@
       "modelDescription": "โมเดลภาษาเพื่อเขียนใหม่และสรุป",
       "selectModel": "เลือกโมเดล",
       "apiKey": "คีย์ API",
-      "apiKeyDescription": "จัดเก็บในเครื่อง ส่งไปยังผู้ให้บริการเท่านั้น",
+      "apiKeyKeychainDescription": "จัดเก็บในพวงกุญแจของระบบ ส่งไปยังผู้ให้บริการเท่านั้น",
       "apiKeyPlaceholder": "กรอกคีย์ API {provider}",
       "ollamaUrl": "URL ของ Ollama",
       "ollamaUrlDescription": "ที่อยู่เซิร์ฟเวอร์ในเครื่อง",
@@ -1463,17 +1493,20 @@
       "customApiKeyPlaceholder": "คีย์ API (ไม่บังคับ)",
       "customModelPlaceholder": "รหัสโมเดล",
       "connection": "การเชื่อมต่อ",
-      "activePort": "ใช้งานที่พอร์ต {port}",
       "notConnected": "ยังไม่ได้เชื่อมต่อ",
       "test": "ทดสอบ",
       "connected": "เชื่อมต่อแล้ว เซิร์ฟเวอร์ทำงานที่พอร์ต {port}",
+      "connectedProvider": "เชื่อมต่อกับ {provider} แล้ว",
       "connectFailed": "เชื่อมต่อไม่สำเร็จ",
       "testFailed": "ทดสอบการเชื่อมต่อไม่สำเร็จ",
-      "updateFailed": "อัปเดตการตั้งค่าไม่สำเร็จ"
+      "updateFailed": "อัปเดตการตั้งค่าไม่สำเร็จ",
+      "useLocalModel": "Use local model",
+      "useLocalModelApplied": "Inline editing now uses your local model server",
+      "useLocalModelApiKeyHint": "Local endpoint copied — add its API key here if the server requires one"
     },
     "tabs": {
-      "models": "โมเดล",
-      "agents": "เอเจนต์",
+      "providers": "Providers",
+      "onDevice": "On-device",
       "connect": "เชื่อมต่อ"
     },
     "v2": {
@@ -2072,8 +2105,10 @@
     "dialogs": {
       "deleteTitle": "ลบแท็ก",
       "deleteDescription": "นำ “{name}” ออกจาก {count, plural, other {# รายการ}} หรือไม่? การกระทำนี้เลิกทำไม่ได้",
+      "deleteTasks": "งานที่มีแท็ก #{tag} จะเสียแท็กนี้ไปด้วย",
       "mergeTitle": "รวมแท็ก",
-      "mergeDescription": "รายการทั้งหมดที่ติดแท็ก “{source}” จะเปลี่ยนไปใช้แท็กเป้าหมาย และระบบจะลบแท็กต้นทาง",
+      "mergeRetags": "โน้ต วัน และงานที่ติดแท็ก “{source}” จะได้แท็กเป้าหมายแทน",
+      "mergeBodyTagsStay": "#{source} ที่เขียนในเนื้อหาโน้ตยังคงอยู่ โน้ตเหล่านั้นจึงยังมีแท็กนี้",
       "targetPlaceholder": "เลือกแท็กเป้าหมาย…",
       "colorTitle": "เปลี่ยนสีของ “{name}”"
     },
@@ -2083,6 +2118,15 @@
       "renaming": "กำลังเปลี่ยนชื่อ #{oldName}: {done} / {total} โน้ต",
       "renamedBodySkipped": "พิมพ์ \"{newName}\" เป็นแท็กในบรรทัดไม่ได้ #{oldName} ในข้อความโน้ตจึงอยู่ตามเดิม",
       "renamedSomeFailed": "อัปเดตโน้ต {count, plural, other {# รายการ}} ไม่สำเร็จ เปิดโน้ตเหล่านั้นแล้วเพิ่มแท็กอีกครั้ง",
+      "mergedSomeKept": "อัปเดตโน้ต {count, plural, other {# รายการ}} ไม่สำเร็จ รวม #{tag} อีกครั้งเพื่อให้เสร็จ",
+      "deletedSomeKept": "อัปเดตโน้ต {count, plural, other {# รายการ}} ไม่สำเร็จ ลบ #{tag} อีกครั้งเพื่อให้เสร็จ",
+      "mergedSomeStuck": "อัปเดตโน้ต {count, plural, other {# รายการ}} ไม่สำเร็จ แก้ไขโน้ตด้านล่าง แล้วรวม #{tag} อีกครั้ง",
+      "deletedSomeStuck": "อัปเดตโน้ต {count, plural, other {# รายการ}} ไม่สำเร็จ แก้ไขโน้ตด้านล่าง แล้วลบ #{tag} อีกครั้ง",
+      "renameUnfinished": "การเปลี่ยนชื่อ #{oldName} เป็น #{newName} ยังไม่เสร็จสำหรับโน้ต {count, plural, other {# รายการ}} เปลี่ยนชื่อ #{oldName} เป็น #{newName} อีกครั้งเพื่อให้เสร็จ",
+      "renameUnfinishedMore": "{names} และอีก {count, plural, other {# รายการ}}",
+      "stopRename": "หยุดการเปลี่ยนชื่อนี้",
+      "renameStopped": "หยุดการเปลี่ยนชื่อ #{oldName} เป็น #{newName} แล้ว โน้ตที่อัปเดตไม่ได้ยังคงใช้ #{oldName}",
+      "stopRenameFailed": "หยุดการเปลี่ยนชื่อไม่สำเร็จ",
       "deleteFailed": "ลบแท็กไม่สำเร็จ",
       "deleted": "ลบ “{name}” ออกจาก {count, plural, other {# รายการ}} แล้ว",
       "mergeFailed": "รวมแท็กไม่สำเร็จ",
@@ -2281,6 +2325,10 @@
         "prevVault": {
           "label": "คลังข้อมูลก่อนหน้า",
           "description": "ไปยังคลังข้อมูลก่อนหน้าในแถบด้านข้าง"
+        },
+        "todayJournal": {
+          "label": "บันทึกประจำวันของวันนี้",
+          "description": "เปิดบันทึกประจำวันที่รายการของวันนี้"
         }
       },
       "tabs": {
@@ -2474,8 +2522,11 @@
         "vault-binding": "กู้คืนคีย์ของอุปกรณ์นี้แล้ว แต่คลังข้อมูลนี้ยังไม่ได้ตั้งให้ซิงค์กับบัญชีของคุณ เลือกวิธีซิงค์จากเมนูซิงค์",
         "vault-foreign": "กู้คืนคีย์ของอุปกรณ์นี้แล้ว แต่คลังข้อมูลนี้เป็นของบัญชีอื่น จึงอยู่ในเครื่องนี้เท่านั้น",
         "entitlement": "กู้คืนคีย์ของอุปกรณ์นี้แล้ว แต่การซิงค์ต้องมีแพ็กเกจซิงค์ที่ใช้งานอยู่",
-        "unavailable": "กู้คืนคีย์ของอุปกรณ์นี้แล้ว แต่เริ่มซิงค์ไม่ได้ ระบบจะลองอีกครั้ง หากไม่สำเร็จให้รีสตาร์ต Memry"
-      }
+        "encryption-setup-required": "This device's keys are restored, but encrypted sync needs a recovery key before it can start.",
+        "unavailable": "กู้คืนคีย์ของอุปกรณ์นี้แล้ว แต่เริ่มซิงค์ไม่ได้ ระบบจะลองอีกครั้ง หากไม่สำเร็จให้รีสตาร์ต Memry",
+        "unavailable-restart": "กู้คืนคีย์ของอุปกรณ์นี้แล้ว แต่เริ่มซิงค์ไม่ได้ ให้รีสตาร์ต Memry หากยังเริ่มซิงค์ไม่ได้ ให้ออกจากระบบแล้วลงชื่อเข้าใช้อีกครั้ง"
+      },
+      "statusLabel": "สถานะการซิงค์: {status}"
     },
     "pagesSettingsAiInlineSection": {
       "httpLocalhost11434V1": "http://localhost:11434/v1"
@@ -2486,7 +2537,6 @@
       "failedToUpdateTagColor": "อัปเดตสีแท็กไม่สำเร็จ",
       "failedToSendVerificationCode": "ส่งรหัสยืนยันไม่สำเร็จ",
       "invalidVerificationCode": "รหัสยืนยันไม่ถูกต้อง",
-      "accountSetupFailed": "ตั้งค่าบัญชีไม่สำเร็จ",
       "failedToResendCode": "ส่งรหัสอีกครั้งไม่สำเร็จ",
       "failedToSetUpDevice": "ตั้งค่าอุปกรณ์ไม่สำเร็จ",
       "failedToConfirmRecoveryPhrase": "ยืนยันวลีกู้คืนไม่สำเร็จ",
@@ -2557,6 +2607,12 @@
     "header": {
       "title": "สิทธิ์ของเอเจนต์",
       "subtitle": "เลือกการเข้าถึงเริ่มต้น การยืนยัน และผู้ให้บริการในเครื่องสำหรับแชทเอเจนต์"
+    },
+    "defaultAgent": {
+      "label": "Default agent",
+      "description": "Used for new Agent chats and summarizing long notes.",
+      "auto": "Auto",
+      "saveError": "Failed to update the default agent"
     },
     "cliAgents": {
       "claude": {
@@ -2658,7 +2714,8 @@
         "group": "สิทธิ์",
         "hint": "ใช้กับแชทเอเจนต์ทั้งหมด",
         "access": "การเข้าถึง",
-        "changes": "การเปลี่ยนแปลง"
+        "changes": "การเปลี่ยนแปลง",
+        "saveFailed": "ไม่ได้บันทึกการเปลี่ยนแปลง การตั้งค่าที่แสดงคือการตั้งค่าที่มีผลอยู่"
       },
       "runtimes": {
         "group": "รันไทม์ของเอเจนต์",
@@ -2669,7 +2726,8 @@
         "hint": "เซิร์ฟเวอร์ที่เข้ากันได้กับ OpenAI ในเครื่องนี้",
         "notChecked": "ยังไม่ได้ตรวจสอบ",
         "optional": "ไม่บังคับ",
-        "fetchModels": "ดึงรายการโมเดล"
+        "fetchModels": "ดึงรายการโมเดล",
+        "saveFailed": "Could not save local model settings"
       },
       "alwaysAllowed": {
         "group": "เครื่องมือที่อนุญาตเสมอ"

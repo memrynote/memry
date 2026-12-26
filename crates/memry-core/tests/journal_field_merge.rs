@@ -3,8 +3,8 @@
 //! cross through `apply_inbound_on`, the pull's entry point, carrying the payload
 //! `push_payload` would send.
 
+use crate::support;
 use std::ops::Deref;
-use std::sync::atomic::{AtomicU64, Ordering};
 
 use memry_core::domain::journal_ops::metadata;
 use memry_core::storage::repositories::ApplyOutcome;
@@ -16,8 +16,6 @@ use serde_json::{Value, json};
 const NOW: i64 = 1_760_000_000_000;
 const DAY: &str = "2026-11-23";
 const ID: &str = "j2026-11-23";
-
-static SCRATCH: AtomicU64 = AtomicU64::new(0);
 
 /// One device: its core database and the clock id its pulls tick a re-queued
 /// merge under (§6.12.3).
@@ -35,11 +33,7 @@ impl Deref for Device {
 }
 
 fn open(label: &str) -> Device {
-    let unique = SCRATCH.fetch_add(1, Ordering::Relaxed);
-    let dir = std::env::temp_dir().join(format!(
-        "memry-journal-field-merge-{label}-{}-{unique}",
-        std::process::id()
-    ));
+    let dir = support::scratch_dir("journal-field-merge").keep();
     std::fs::create_dir_all(&dir).expect("the scratch directory");
     Device {
         db: open_data(&dir.join("data.db")).expect("open data.db"),

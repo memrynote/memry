@@ -22,11 +22,11 @@
 //! | a 404 answered after sign-out is not remembered        | the next sign-in asks again  |
 //! | an upgraded device gets rows for notes it applied      | one-time backfill            |
 
-mod http_fakes;
+use crate::http_fakes;
+use crate::support;
 
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
@@ -70,14 +70,8 @@ const URL: &str = "attachments/earthrise0001/photo-earthrise.jpg";
 
 type Scripted = Result<HttpResponse, TransportError>;
 
-static SCRATCH: AtomicU64 = AtomicU64::new(0);
-
 fn scratch_vault() -> (Vault, PathBuf) {
-    let unique = SCRATCH.fetch_add(1, Ordering::Relaxed);
-    let dir = std::env::temp_dir().join(format!(
-        "memry-note-embedded-{}-{unique}",
-        std::process::id()
-    ));
+    let dir = support::scratch_dir("note-embedded-attachments").keep();
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("the scratch directory");
     let vault = Vault::open("vault-1".to_string(), dir.display().to_string()).expect("open");
@@ -107,6 +101,7 @@ fn session(transport: Arc<FakeTransport>) -> Arc<AuthSession> {
                 app_version: "1.0.0".to_string(),
                 vault_id: None,
             },
+            None,
         )
         .expect("a session"),
     )
@@ -388,7 +383,7 @@ async fn opening_the_note_names_binds_and_fetches_its_picture() {
 }
 
 #[tokio::test]
-async fn a_pulled_edit_moves_the_reference() {
+async fn a_pulled_edit_adds_its_reference_to_the_local_list() {
     let (vault, _dir) = scratch_vault();
     let transport = FakeTransport::new(first_sync_script(&[FIRST]));
     let sync = vault.sync(session(transport.clone()));
@@ -406,13 +401,15 @@ async fn a_pulled_edit_moves_the_reference() {
     transport.push(error_response(404, "NOT_FOUND", "no snapshot"));
     sync.sync_now().await.expect("the pass");
 
-    let first = row(&vault, FIRST).expect("the old row stays");
-    assert!(
-        first.note_refs.is_empty(),
-        "the old picture is not this note's"
+    // Desktop's `mergeAttachmentReferences` (§6.8.1, `notes::merge`): a pulled
+    // list adds to the local one and drops only ids the server proved gone.
+    assert_eq!(
+        row(&vault, FIRST).expect("the old row stays").note_refs,
+        [NOTE],
+        "a pulled list adds; it does not drop the local picture"
     );
     assert_eq!(row(&vault, SECOND).expect("a row").note_refs, [NOTE]);
-    assert_eq!(missing(&vault), [SECOND]);
+    assert_eq!(missing(&vault), [FIRST, SECOND]);
 }
 
 #[tokio::test]
@@ -579,7 +576,8 @@ async fn an_older_peers_record_without_the_list_keeps_the_row() {
     );
     assert_eq!(missing(&vault), [FIRST]);
 
-    // A later record that says `[]` does drop it.
+    // A later record that says `[]` keeps it too: an empty remote list keeps
+    // the local one (§6.8.1, desktop's `mergeAttachmentReferences`).
     for step in [
         devices(),
         changes(3, 12),
@@ -590,13 +588,8 @@ async fn an_older_peers_record_without_the_list_keeps_the_row() {
         transport.push(step);
     }
     sync.sync_now().await.expect("the pass");
-    assert!(
-        row(&vault, FIRST)
-            .expect("the row stays")
-            .note_refs
-            .is_empty()
-    );
-    assert!(missing(&vault).is_empty());
+    assert_eq!(row(&vault, FIRST).expect("the row stays").note_refs, [NOTE]);
+    assert_eq!(missing(&vault), [FIRST]);
 }
 
 #[tokio::test]
@@ -795,6 +788,7 @@ fn held_session(transport: Arc<HeldManifests>, store: Arc<FakeSecureStore>) -> A
                 app_version: "1.0.0".to_string(),
                 vault_id: None,
             },
+            None,
         )
         .expect("a session"),
     )

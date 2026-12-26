@@ -35,6 +35,7 @@ struct BackgroundVaultOpen {
     let secureStore: any SecureStore
     let local: LocalVaultStore
     let snapshot: LaunchSnapshot
+    var keyConfirmation: AccountKeyConfirmationStore = .shared
 
     /// - Parameter state: the restored session's state, `nil` when the core
     ///   could not be reached.
@@ -67,11 +68,15 @@ struct BackgroundVaultOpen {
                 return nil
             }
         }
+        let allowsSync = !unattached && masterKey.map { keyConfirmation.isConfirmed(for: $0) } == true
+        if !unattached, !allowsSync {
+            Log.auth.notice("local master key is unconfirmed; background vault opened without sync")
+        }
         let named = unattached
             ? local.summary ?? last
             : CoreVaultRegistry.opened([last], masterKey: masterKey).first ?? last
         do {
-            let opened = try await opener.open(last.id, named: VaultLabel(named).text, mint: unattached ? nil : mint)
+            let opened = try await opener.open(last.id, named: VaultLabel(named).text, mint: allowsSync ? mint : nil)
             Log.storage.notice("a vault was opened in the background")
             return BackgroundVault(
                 vault: opened.vault,

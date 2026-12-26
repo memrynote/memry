@@ -34,14 +34,12 @@ struct SlashMenuConvertTests {
     /// row makes, each ending in a `didChange`. The session holds its field
     /// and model weakly, so the test holds them.
     private func pick(
-        _ id: String, query: String, after text: String, kind: String = "paragraph", changes: Int,
-        convert: ((String) async -> Void)? = nil
-    ) async throws -> (edits: [BlockEdit], focus: String?, drafts: Set<String>) {
+        _ id: String, query: String, after text: String, kind: String = "paragraph", changes: Int
+    ) async throws -> (edits: [BlockEdit], focus: String?) {
         let editor = RecordingEditor()
         let model = NoteEditorViewModel(noteId: "n1", editor: editor)
         let session = model.session
         session.model = model
-        session.convertChecklist = convert
         let typed = text + "/" + query
         let target = line(typed, kind: kind)
         session.blocks = { [target] }
@@ -64,7 +62,7 @@ struct SlashMenuConvertTests {
             session.choose(suggestion)
         }
         withExtendedLifetime((field, model)) {}
-        return (editor.all, session.pendingFocus, session.taskDrafts)
+        return (editor.all, session.pendingFocus)
     }
 
     private func inserted(_ edits: [BlockEdit]) -> [String] {
@@ -93,8 +91,7 @@ struct SlashMenuConvertTests {
         #expect(converts == [
             "paragraph", "heading", "heading_2", "heading_3", "bullet_list", "numbered_list",
             "check_list", "toggle_list", "quote", "callout", "code_block",
-            "heading_4", "heading_5", "heading_6", "toggle_heading", "toggle_heading_2", "toggle_heading_3",
-            "task",
+            "heading_4", "heading_5", "heading_6", "toggle_heading", "toggle_heading_2", "toggle_heading_3", "task",
         ])
     }
 
@@ -158,6 +155,7 @@ struct SlashMenuConvertTests {
         let reader = CoreNotesReader(vault: vault.vault, executor: .shared)
         let block = try #require(try await reader.blocks(id: noteId)?.first { $0.id == blockId })
         session.blocks = { [block] }
+        session.storedBlocks = { try await reader.blocks(id: noteId) }
         let style = BlockText.Style(font: .systemFont(ofSize: 17), ink: .label, titleExists: nil)
         let field = BlockField(block: block, session: session, style: style, alignment: .natural)
         field.render()
@@ -217,46 +215,261 @@ struct SlashMenuConvertTests {
         withExtendedLifetime(core) {}
     }
 
+    private func taskActions(_ core: OnCore) throws -> NoteTaskActions {
+        _ = try core.vault.project()
+        try core.vault.vault.settings(store: TaskTestKeychain())
+            .set(path: "editor.convertChecklistsToTasks", json: "false")
+        let actions = NoteTaskActions(
+            noteId: core.noteId,
+            tasks: CoreNoteTasks(vault: core.vault.vault, store: TaskTestKeychain(), executor: .shared)
+        )
+        let bridge = NoteTaskBridge.note(tasks: actions, editor: core.model, router: nil) {}
+        core.session.convertChecklist = bridge.convert
+        core.session.convertTypedChecklist = bridge.convertTyped
+        core.session.applyTaskCommand = bridge.applyTaskCommand
+        core.session.replayTaskCommand = bridge.replayTaskCommand
+        return actions
+    }
+
+    private func choose(_ id: String, query: String, prefix: String, in core: OnCore) throws {
+        let field = core.field
+        core.session.focusChanged(to: field)
+        field.textView.text = prefix
+        field.textView.selectedRange = NSRange(location: (prefix as NSString).length, length: 0)
+        field.typeKeys("/" + query)
+        core.session.choose(try #require(core.session.suggestions.first { $0.id == "slash:" + id }))
+    }
+
+    @Test func staleTaskCommandDoesNotReplaceTheTaskAnotherPaneCreated() async throws {
+        let core = try await onCore("paragraph", "Milk")
+        _ = try taskActions(core)
+        let writer = try core.vault.vault.notesWriter(store: TaskTestKeychain())
+        _ = try writer.editBlock(noteId: core.noteId, edit: .turnInto(blockId: core.blockId, kind: "checkListItem"))
+        let id = try #require(try core.vault.tasks.convertChecklistItem(
+            noteId: core.noteId, blockId: core.blockId, localNow: "2026-01-01T12:00:00"
+        ))
+        let original = try await core.reader.blocks(id: core.noteId)
+        try choose("task", query: "task", prefix: "Milk ", in: core)
+        await core.settle()
+        #expect(try await core.reader.blocks(id: core.noteId) == original)
+        #expect(try core.vault.tasks.get(id: id)?.sourceNoteId == core.noteId)
+        #expect(try core.vault.tasks.all().count == 1)
+    }
+
+    @Test func slashTaskKeepsPeerTextWhenTheDirtyRowReceivesARead() async throws {
+        let core = try await onCore("paragraph", "Milk")
+        _ = try taskActions(core)
+        let field = core.field
+        field.textView.selectedRange = NSRange(location: 4, length: 0)
+        field.typeKeys(" and eggs /task")
+
+        let peer = try core.vault.vault.notesWriter(store: TaskTestKeychain())
+        _ = try peer.editBlock(noteId: core.noteId, edit: .replaceText(
+            blockId: core.blockId, text: "Buy Milk", base: "Milk"
+        ))
+        await core.session.reload()
+        try #require(BlockText.shown(field.block.inline) == "Buy Milk")
+        try #require(field.textView.text == "Milk and eggs /task")
+        core.session.choose(try #require(core.session.suggestions.first { $0.id == "slash:task" }))
+        await core.settle()
+
+        let task = try #require(try core.vault.tasks.all().first)
+        #expect(task.title == "Buy Milk and eggs")
+        core.session.undo()
+        await core.settle()
+        #expect(try await core.line() == "paragraph Buy Milk and eggs")
+    }
+
+    @Test func teardownSavesATitleEvenWhenTaskCreationRejectsIt() async throws {
+        var core: OnCore? = try await onCore("paragraph", "")
+        let (vault, noteId, blockId, actions, write) = try await leaveDraft(try #require(core))
+        core = nil
+        await write.value
+
+        #expect(actions.failure != nil)
+        let reopened = CoreNotesReader(vault: vault.vault, executor: .shared)
+        let block = try #require(try await reopened.blocks(id: noteId)?.first { $0.id == blockId })
+        #expect(block.kind == "checkListItem")
+        #expect(BlockText.shown(block.inline) == String(repeating: "a", count: 4096))
+        #expect(try vault.tasks.all().isEmpty)
+
+        let writer = try vault.vault.notesWriter(store: TaskTestKeychain())
+        _ = try writer.editBlock(noteId: noteId, edit: .replaceText(
+            blockId: blockId, text: "Book tickets", base: BlockText.shown(block.inline)
+        ))
+        let id = try #require(await actions.convert(blockId: blockId))
+        #expect(try vault.tasks.get(id: id)?.title == "Book tickets")
+    }
+
+    private func leaveDraft(_ core: OnCore) async throws -> (
+        TasksTestVault, String, String, NoteTaskActions, Task<Void, Never>
+    ) {
+        let actions = try taskActions(core)
+        try choose("task", query: "task", prefix: "", in: core)
+        await core.settle()
+        try #require(try await core.line() == "checkListItem ")
+        core.field.typeKeys(String(repeating: "a", count: 4096))
+        try #require(core.field.dirty)
+        EditableBlockView.dismantleUIView(core.field.textView, coordinator: core.field)
+        return (core.vault, core.noteId, core.blockId, actions, try #require(core.session.tail))
+    }
+
+    @Test func completingAnEmptyTaskDraftKeepsWikiLinkTextInTheTaskAndNote() async throws {
+        let core = try await onCore("paragraph", "")
+        _ = try taskActions(core)
+        try choose("task", query: "task", prefix: "", in: core)
+        await core.settle()
+        try #require(try await core.line() == "checkListItem ")
+
+        let title = "Book [[Trip plan]]"
+        core.field.typeKeys(title)
+        try #require(core.field.textView.text == title)
+        core.field.textViewDidEndEditing(core.field.textView)
+        await core.settle()
+
+        let saved = try #require(try await core.reader.blocks(id: core.noteId)?.first { $0.id == core.blockId })
+        #expect(saved.kind == "taskBlock")
+        #expect(saved.props.first { $0.name == "title" }?.value == title)
+        let id = try #require(saved.props.first { $0.name == "taskId" }?.value)
+        let task = try #require(try core.vault.tasks.get(id: id))
+        #expect(task.title == title)
+        #expect(task.sourceNoteId == core.noteId)
+
+        core.session.undo()
+        await core.settle()
+        #expect(try await core.line() == "checkListItem " + title)
+        #expect(try core.vault.tasks.get(id: id) == nil)
+        core.session.redo()
+        await core.settle()
+        #expect(try core.vault.tasks.get(id: id)?.title == title)
+    }
+
+    @Test func aPeerInlineNodeLeavesTheDraftAsASavedCheckbox() async throws {
+        let core = try await onCore("paragraph", "")
+        _ = try taskActions(core)
+        try choose("task", query: "task", prefix: "", in: core)
+        await core.settle()
+        try #require(try await core.line() == "checkListItem ")
+
+        let peer = try core.vault.vault.notesWriter(store: TaskTestKeychain())
+        let literal = "[[Trip plan]]"
+        _ = try peer.editBlock(noteId: core.noteId, edit: .replaceText(
+            blockId: core.blockId, text: literal, base: ""
+        ))
+        _ = try peer.editBlock(noteId: core.noteId, edit: .insertInline(
+            blockId: core.blockId, start: 0, end: UInt32(literal.utf8.count),
+            kind: "wikiLink", text: "", attrs: ["target": "Trip plan"]
+        ))
+        await core.session.reload()
+        try #require(core.field.block.inline.contains { $0.markAttrs["wikiLink.target"] == "Trip plan" })
+        core.field.textView.selectedRange = NSRange(location: 0, length: 0)
+        core.field.typeKeys("Book ")
+        core.field.textViewDidEndEditing(core.field.textView)
+        await core.settle()
+
+        let saved = try #require(try await core.reader.blocks(id: core.noteId)?.first { $0.id == core.blockId })
+        #expect(saved.kind == "checkListItem")
+        #expect(saved.inline.map(\.text).joined() == "Book ")
+        #expect(saved.inline.contains { $0.markAttrs["wikiLink.target"] == "Trip plan" })
+        #expect(try core.vault.tasks.all().isEmpty)
+    }
+
+    @Test func failedTaskCommandLeavesTheSavedLineIntact() async throws {
+        let core = try await onCore("paragraph", "Milk")
+        let actions = try taskActions(core)
+        let original = try await core.reader.blocks(id: core.noteId)
+        try choose("task", query: "task", prefix: String(repeating: "a", count: 4096) + " ", in: core)
+        await core.settle()
+        #expect(actions.failure != nil)
+        #expect(try await core.reader.blocks(id: core.noteId) == original)
+        #expect(try core.vault.tasks.all().isEmpty)
+    }
+
+    @Test(arguments: [false, true])
+    func abandonedTaskDraftDoesNotConvertTheSameBlockAfterCheck(undo: Bool) async throws {
+        let core = try await onCore("paragraph", "")
+        _ = try taskActions(core)
+        try choose("task", query: "task", prefix: "", in: core)
+        await core.settle()
+        #expect(try await core.line() == "checkListItem ")
+        if undo {
+            core.session.undo()
+            await core.settle()
+            #expect(try await core.line() == "paragraph ")
+        }
+        try choose("check_list", query: "check", prefix: "", in: core)
+        await core.settle()
+        core.field.typeKeys("Milk")
+        core.field.textViewDidEndEditing(core.field.textView)
+        await core.settle()
+        #expect(try await core.line() == "checkListItem Milk")
+    }
+
+    @Test(arguments: [false, true])
+    func taskCommandLinksTheLineEvenWithAutomaticConversionOff(startsEmpty: Bool) async throws {
+        let title = "Book tickets"
+        let prefix = startsEmpty ? "" : "\(title) "
+        let core = try await onCore("paragraph", prefix + "/task")
+        let actions = try taskActions(core)
+
+        let field = core.field
+        field.textView.text = prefix
+        field.textView.selectedRange = NSRange(location: (prefix as NSString).length, length: 0)
+        field.typeKeys("/task")
+        core.session.choose(try #require(core.session.suggestions.first { $0.id == "slash:task" }))
+        await core.settle()
+
+        if startsEmpty {
+            #expect(try await core.line() == "checkListItem ")
+            field.typeKeys(title)
+            field.textViewDidEndEditing(field.textView)
+            await core.settle()
+        }
+
+        let blocks = try #require(try await core.reader.blocks(id: core.noteId))
+        let line = try #require(blocks.first { $0.id == core.blockId })
+        #expect(line.kind == "taskBlock")
+        let id = try #require(line.props.first { $0.name == "taskId" }?.value)
+        let task = try #require(try core.vault.tasks.get(id: id))
+        #expect(task.title == title)
+        #expect(task.sourceNoteId == core.noteId)
+        #expect(task.linkedNoteIds == [core.noteId])
+        #expect(actions.failure == nil)
+
+        core.session.undo()
+        await core.settle()
+        #expect(try await core.line() == (startsEmpty ? "checkListItem " : "paragraph ") + title)
+        #expect(try core.vault.tasks.get(id: id) == nil)
+
+        if startsEmpty {
+            core.session.undo()
+            await core.settle()
+            #expect(try await core.line() == "checkListItem ")
+            #expect(try core.vault.tasks.get(id: id) == nil)
+
+            core.session.undo()
+            await core.settle()
+            #expect(try await core.line() == "paragraph ")
+
+            core.session.redo()
+            await core.settle()
+            #expect(try await core.line() == "checkListItem ")
+            core.session.redo()
+            await core.settle()
+            #expect(try await core.line() == "checkListItem " + title)
+            #expect(try core.vault.tasks.get(id: id) == nil)
+        }
+        core.session.redo()
+        await core.settle()
+        let restored = try #require(try await core.reader.blocks(id: core.noteId)?.first { $0.id == core.blockId })
+        #expect(restored.kind == "taskBlock")
+        #expect(restored.props.first { $0.name == "taskId" }?.value == id)
+        #expect(try core.vault.tasks.get(id: id)?.linkedNoteIds == [core.noteId])
+    }
+
     @Test func aRowOnAnEmptyLineStillTurnsIt() async throws {
         let chosen = try await pick("quote", query: "quo", after: "", changes: 2)
         #expect(inserted(chosen.edits).isEmpty)
         #expect(chosen.edits.contains(.turnInto(blockId: "a", kind: "quote")))
-    }
-
-    @Test func aTaskRowTurnsTheLineThatHoldsTextIntoATask() async throws {
-        let converted = Mutex<[String]>([])
-        let chosen = try await pick("task", query: "task", after: "Call mom ", changes: 1) { id in
-            converted.withLock { $0.append(id) }
-        }
-        #expect(inserted(chosen.edits).isEmpty)
-        #expect(chosen.edits.contains(.turnInto(blockId: "a", kind: "checkListItem")))
-        #expect(chosen.edits.contains(.setProp(blockId: "a", name: "plain", value: "false")))
-        #expect(converted.withLock { $0 } == ["a"])
-        #expect(chosen.drafts.isEmpty)
-    }
-
-    @Test func aTaskRowOnAnEmptyLineWaitsForItsText() async throws {
-        let converted = Mutex<[String]>([])
-        let chosen = try await pick("task", query: "task", after: "", changes: 1) { id in
-            converted.withLock { $0.append(id) }
-        }
-        #expect(chosen.edits.contains(.turnInto(blockId: "a", kind: "checkListItem")))
-        #expect(converted.withLock { $0 }.isEmpty)
-        #expect(chosen.drafts == ["a"])
-        #expect(chosen.focus == "a")
-    }
-
-    @Test func onlyAPageThatWritesTasksOffersTheTaskRow() {
-        let model = NoteEditorViewModel(noteId: "n1", editor: RecordingEditor())
-        let session = model.session
-        let style = BlockText.Style(font: .systemFont(ofSize: 17), ink: .label, titleExists: nil)
-        let field = BlockField(block: line(""), session: session, style: style, alignment: .natural)
-        session.focusChanged(to: field)
-        let offered = { session.slashSuggestions(query: "task").contains { $0.id == "slash:task" } }
-
-        #expect(!offered())
-        session.convertChecklist = { _ in }
-        #expect(offered())
-        withExtendedLifetime((field, model)) {}
     }
 }

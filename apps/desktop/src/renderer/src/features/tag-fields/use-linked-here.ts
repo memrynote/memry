@@ -2,8 +2,10 @@ import { useEffect } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import type { LinkedHereGroup } from '@memry/contracts/tag-objects-api'
 import { tagsService } from '@/services/tags-service'
-import { onNoteUpdated, onTagsChanged } from '@/services/notes-service'
-import { onTaskUpdated } from '@/services/tasks-service'
+import { onNoteLinksChanged, onNoteUpdated, onTagsChanged } from '@/services/notes-service'
+import { onTaskChange } from '@/services/tasks-service'
+import { subscribeToEvents } from '@/services/tauri-event'
+import { rereadQueries } from '@/hooks/use-notes-query'
 
 export const linkedHereKey = (noteId: string, limit: number) =>
   ['tags', 'linked-here', noteId, limit] as const
@@ -25,10 +27,27 @@ export function useLinkedHere(
     const invalidate = (): void => {
       if (timer) clearTimeout(timer)
       timer = setTimeout(() => {
-        void queryClient.invalidateQueries({ queryKey: ['tags', 'linked-here', noteId] })
+        rereadQueries(queryClient, ['tags', 'linked-here', noteId])
       }, INVALIDATE_DELAY_MS)
     }
-    const offs = [onNoteUpdated(invalidate), onTagsChanged(invalidate), onTaskUpdated(invalidate)]
+    const offs = [
+      // The groups were read before these listeners went live, and a change in between sent its
+      // event to nobody: read them again once they listen.
+      subscribeToEvents(
+        [
+          (live) => onNoteUpdated(invalidate, live),
+          (live) => onTagsChanged(invalidate, live),
+          // A note's update comes before the index pass that writes its links and relation
+          // values; this comes once they are committed.
+          (live) =>
+            onNoteLinksChanged(({ targetIds }) => {
+              if (targetIds.includes(noteId)) invalidate()
+            }, live)
+        ],
+        invalidate
+      ),
+      onTaskChange(['updated'], invalidate)
+    ]
     return () => {
       if (timer) clearTimeout(timer)
       offs.forEach((off) => off())

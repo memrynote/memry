@@ -2,6 +2,7 @@
 
 #[allow(unused_imports)]
 use super::*;
+use crate::crdt::blocks::table_cell_span;
 
 /// The `table` element under the container carrying `id`.
 pub(super) fn locate_table(
@@ -194,9 +195,18 @@ pub(super) fn insert_row(
     // ragged. A table with no rows yet gets one column to type into.
     let columns = rows
         .first()
-        .map(|row| cells_of(txn, row).len())
-        .unwrap_or(1)
+        .map_or(1, |row| {
+            cells_of(txn, row).iter().fold(0_u32, |width, cell| {
+                width.saturating_add(table_cell_span(cell, txn, "colspan"))
+            })
+        })
         .max(1);
+    if columns > 100_000 {
+        return Err(CrdtError::Undecodable {
+            doc_id: table_id.to_owned(),
+            what: "the table is too wide to insert a row".to_owned(),
+        });
+    }
 
     let index = at.min(rows.len() as u32);
     // Rows sit among the table's children; the insert index is the position
@@ -207,7 +217,7 @@ pub(super) fn insert_row(
     };
     let row = table.insert(txn, position, XmlElementPrelim::empty("tableRow"));
     for column in 0..columns {
-        build_cell(txn, &row, column as u32, "tableCell");
+        build_cell(txn, &row, column, "tableCell");
     }
     Ok(())
 }

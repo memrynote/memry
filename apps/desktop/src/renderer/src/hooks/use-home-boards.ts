@@ -1,10 +1,22 @@
 import { useEffect, useSyncExternalStore } from 'react'
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import {
+  replaceEqualDeep,
+  useQuery,
+  useMutation,
+  useQueryClient,
+  type QueryClient
+} from '@tanstack/react-query'
 import type { HomePage, WidgetInstance } from '@memry/contracts/home-page-api'
+import { useVaultScope } from '@/contexts/vault-scope'
+import { createLogger } from '@/lib/logger'
 import { trackTelemetry } from '@/lib/telemetry'
+import { homePagesService, onHomePagesChanged } from '@/services/home-pages-service'
+
+const log = createLogger('Hook:HomeBoards')
 
 const ACTIVE_KEY = 'memry-home-active-board'
 const homeBoardsKey = ['home-boards'] as const
+const boardSubscriptions = new WeakMap<QueryClient, { users: number; stop: () => void }>()
 
 /**
  * The active board id is shared between hook instances, not private to one.
@@ -45,65 +57,110 @@ const trackBoardCustomized = (action: string, widgetCount?: number): void => {
   })
 }
 
+const logWriteFailure = (context: Record<string, unknown>, error: Error): void => {
+  log.error('Home board write failed', context, error)
+}
+
+/**
+ * Each mutation's onError owns the report, and Home fires every write under
+ * `void`, so the returned promise settles instead of rejecting into an
+ * unhandled rejection that carries no board id.
+ */
+const settled = (write: Promise<unknown>): Promise<void> =>
+  write.then(
+    () => undefined,
+    () => undefined
+  )
+
 export function useHomeBoards() {
   const qc = useQueryClient()
-  const { data: boards = [], isLoading } = useQuery({
+  const vaultPath = useVaultScope()
+  const {
+    data: boards = [],
+    isLoading,
+    isSuccess
+  } = useQuery({
     queryKey: homeBoardsKey,
-    queryFn: () => window.api.homePages.list()
+    queryFn: () => homePagesService.list(),
+    // A new empty snapshot lets Home retry a failed seed check, even for [] → [].
+    structuralSharing: (previous, next) =>
+      Array.isArray(next) && next.length === 0 ? next : replaceEqualDeep(previous, next)
   })
 
   const activeBoardId = useSyncExternalStore(subscribeActiveBoardId, getStoredActiveBoardId)
 
   const invalidate = () => qc.invalidateQueries({ queryKey: homeBoardsKey })
 
-  // Boards sync, so a peer's create/rename/drag/delete arrives as a main-process
-  // event rather than a local mutation. Refetch on each of the three.
   useEffect(() => {
-    const refetch = (): void => {
-      void qc.invalidateQueries({ queryKey: homeBoardsKey })
+    let subscription = boardSubscriptions.get(qc)
+    if (!subscription) {
+      const filter = { queryKey: homeBoardsKey }
+      const refresh = async (): Promise<void> => {
+        const state = qc.getQueryState(homeBoardsKey)
+        // Invalidation alone reuses an in-flight first read, even if it took its
+        // snapshot before the change. Discard that read before asking again.
+        if (state && state.data === undefined && state.fetchStatus !== 'idle') {
+          await qc.cancelQueries(filter)
+        }
+        await qc.invalidateQueries(filter)
+      }
+      const refetch = (): void => {
+        void refresh()
+      }
+      subscription = { users: 0, stop: onHomePagesChanged(refetch, refetch) }
+      boardSubscriptions.set(qc, subscription)
     }
-    const unsubscribers = [
-      window.api.onHomePageCreated(refetch),
-      window.api.onHomePageUpdated(refetch),
-      window.api.onHomePageDeleted(refetch)
-    ]
+    subscription.users += 1
     return () => {
-      for (const unsubscribe of unsubscribers) unsubscribe()
+      subscription.users -= 1
+      if (subscription.users === 0) {
+        subscription.stop()
+        boardSubscriptions.delete(qc)
+      }
     }
   }, [qc])
 
   const createMut = useMutation({
     mutationFn: (name: string) =>
-      window.api.homePages.create({ name, position: boards.length, widgets: [] }),
+      homePagesService.create({ name, position: boards.length, widgets: [] }),
     onSuccess: () => {
       trackBoardCustomized('create')
       void invalidate()
-    }
+    },
+    onError: (error) => logWriteFailure({ action: 'create' }, error)
   })
 
   const updateMut = useMutation({
     mutationFn: (input: { id: string; name?: string; widgets?: WidgetInstance[] }) =>
-      window.api.homePages.update(input),
+      homePagesService.update(input),
     onSuccess: (_data, input) => {
       trackBoardCustomized(input.widgets ? 'widgets' : 'rename', input.widgets?.length)
       void invalidate()
-    }
+    },
+    onError: (error, input) =>
+      logWriteFailure({ action: input.widgets ? 'widgets' : 'rename', boardId: input.id }, error)
   })
 
   const deleteMut = useMutation({
-    mutationFn: (id: string) => window.api.homePages.delete(id),
+    // The command answers false when no board had this id, which is not a delete.
+    mutationFn: async (id: string) => {
+      const { success } = await homePagesService.delete(id)
+      if (!success) throw new Error('Home board was not deleted')
+    },
     onSuccess: () => {
       trackBoardCustomized('delete')
       void invalidate()
-    }
+    },
+    onError: (error, id) => logWriteFailure({ action: 'delete', boardId: id }, error)
   })
 
   const reorderMut = useMutation({
-    mutationFn: (ids: string[]) => window.api.homePages.reorder(ids),
+    mutationFn: (ids: string[]) => homePagesService.reorder(ids),
     onSuccess: () => {
       trackBoardCustomized('reorder')
       void invalidate()
-    }
+    },
+    onError: (error, ids) => logWriteFailure({ action: 'reorder', boardIds: ids }, error)
   })
 
   const resolvedActiveId =
@@ -119,13 +176,26 @@ export function useHomeBoards() {
     activeBoardId: resolvedActiveId,
     setActiveBoardId: setStoredActiveBoardId,
     isLoading,
-    createBoard: (name: string): Promise<HomePage> => createMut.mutateAsync(name),
+    isSuccess,
+    seedBoard: async (name: string, widgets: WidgetInstance[]): Promise<string | null> => {
+      if (!vaultPath) throw new Error('Cannot seed Home outside a vault workspace')
+      const id = await homePagesService.seedIfEmpty(vaultPath, name, widgets)
+      // A peer or another pane may have won without our listener seeing the event.
+      void invalidate()
+      if (id) {
+        trackBoardCustomized('create')
+        trackBoardCustomized('widgets', widgets.length)
+      }
+      return id
+    },
+    /** Resolves null when the create failed; the failure is already logged. */
+    createBoard: (name: string): Promise<HomePage | null> =>
+      createMut.mutateAsync(name).catch(() => null),
     renameBoard: (id: string, name: string): Promise<void> =>
-      updateMut.mutateAsync({ id, name }).then(() => undefined),
-    deleteBoard: (id: string): Promise<void> => deleteMut.mutateAsync(id).then(() => undefined),
-    reorderBoards: (ids: string[]): Promise<void> =>
-      reorderMut.mutateAsync(ids).then(() => undefined),
+      settled(updateMut.mutateAsync({ id, name })),
+    deleteBoard: (id: string): Promise<void> => settled(deleteMut.mutateAsync(id)),
+    reorderBoards: (ids: string[]): Promise<void> => settled(reorderMut.mutateAsync(ids)),
     updateWidgets: (boardId: string, widgets: WidgetInstance[]): Promise<void> =>
-      updateMut.mutateAsync({ id: boardId, widgets }).then(() => undefined)
+      settled(updateMut.mutateAsync({ id: boardId, widgets }))
   }
 }

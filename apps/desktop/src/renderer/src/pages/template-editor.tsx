@@ -10,6 +10,7 @@
 import { foldTag } from '@memry/shared/tag-fold'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { toast } from 'sonner'
 
 import { NoteLayout } from '@/components/note'
 import { ContentArea } from '@/components/note/content-area'
@@ -37,6 +38,7 @@ import {
   toUiProperties,
   TEMPLATE_UNSUPPORTED_PROPERTY_TYPES
 } from '@/lib/template-properties'
+import { extractErrorMessage } from '@/lib/ipc-error'
 import { createLogger } from '@/lib/logger'
 import { useT } from '@memry/i18n/renderer'
 import type { Template } from '@/services/templates-service'
@@ -300,9 +302,14 @@ function TemplateEditorSurface({
         templateId,
         t('templateEditor.copySuffix', { name: fields.name.trim() })
       )
-      if (copy) openTemplateTab(copy)
+      if (!copy) {
+        toast.error(t('templateEditor.toast.duplicateFailed'))
+        return
+      }
+      openTemplateTab(copy)
     } catch (err) {
       log.error('Failed to duplicate template:', err)
+      toast.error(extractErrorMessage(err, t('templateEditor.toast.duplicateFailed')))
     }
   }, [templateId, duplicateTemplate, fields.name, t, openTemplateTab])
 
@@ -310,15 +317,19 @@ function TemplateEditorSurface({
     if (!templateId) return
     try {
       const deleted = await deleteTemplate(templateId)
-      if (!deleted) return
+      if (!deleted) {
+        toast.error(t('templateEditor.toast.deleteFailed'))
+        return
+      }
       suppressGuardRef.current = true
       // Otherwise the unmount flush would write to the template just removed.
       discard()
       if (tabId) closeTab(tabId)
     } catch (err) {
       log.error('Failed to delete template:', err)
+      toast.error(extractErrorMessage(err, t('templateEditor.toast.deleteFailed')))
     }
-  }, [templateId, deleteTemplate, tabId, closeTab, discard])
+  }, [templateId, deleteTemplate, tabId, closeTab, discard, t])
 
   const [moreMenuOpen, setMoreMenuOpen] = useState(false)
 

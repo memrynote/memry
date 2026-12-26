@@ -26,12 +26,16 @@ use serde::{Deserialize, Serialize};
 
 use crate::api::errors::{ApiError, AuthError, CryptoError};
 use crate::crypto::sodium;
-use crate::protocol::http::{ApiRequest, Auth, HttpClient, RetryPolicy, TokenProvider};
+use crate::protocol::account_admin::deserialize_encryption_key_state;
+use crate::protocol::http::{ApiRequest, HttpClient, RetryPolicy, TokenProvider};
 use crate::seams::secure_store::{SecureStore, SecureStoreKey};
 
 mod oauth;
+mod routes;
 
-pub use oauth::{NativeOAuthRequest, NativeOAuthResponse};
+pub use crate::protocol::account_admin::EncryptionKeyState;
+pub use oauth::{NativeOAuthRequest, OAuthCallbackRequest, OAuthSignInResponse};
+pub use routes::AuthRoutes;
 
 /// Chapter 02 §2.10 and §2.11, verbatim.
 pub const ACCESS_TOKEN_EXPIRY_SECONDS: u64 = 900;
@@ -83,6 +87,17 @@ pub struct VerifyOtpResponse {
     pub user_id: Option<String>,
     pub is_new_user: Option<bool>,
     pub needs_setup: Option<bool>,
+    /// The account still lists this device's committed key (`auth.ts:288`).
+    #[serde(default)]
+    pub known_device: Option<bool>,
+    /// Whether the account currently holds an active paid entitlement. Absent
+    /// from older servers.
+    #[serde(default)]
+    pub is_paid: Option<bool>,
+    /// Whether the account's recovery key has been explicitly confirmed.
+    /// Absent or unknown wire values read as `None`.
+    #[serde(default, deserialize_with = "deserialize_encryption_key_state")]
+    pub encryption_key_state: Option<EncryptionKeyState>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -390,11 +405,11 @@ impl TokenManager {
         Ok(())
     }
 
-    /// Sign-out and revocation, data-model §B: every entry goes.
+    /// Sign-out and revocation, data-model §B: every entry goes; the latch resets even on failure.
     pub fn clear(&self) -> Result<(), AuthError> {
-        self.store.clear()?;
+        let cleared = self.store.clear();
         self.reset_latch();
-        Ok(())
+        Ok(cleared?)
     }
 
     fn reset_latch(&self) {
@@ -517,79 +532,46 @@ impl TokenProvider for TokenManager {
     }
 }
 
-// ---------------------------------------------------------------------------
-// The routes
-// ---------------------------------------------------------------------------
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
 
-/// The `/auth` calls this feature makes, as plain functions over a client.
-pub struct AuthRoutes;
+    #[test]
+    fn verify_otp_response_reads_paid_and_key_state_leniently() {
+        let parsed: VerifyOtpResponse = serde_json::from_value(json!({
+            "success": true,
+            "isPaid": true,
+            "encryptionKeyState": "unconfigured"
+        }))
+        .expect("unconfigured");
+        assert_eq!(parsed.is_paid, Some(true));
+        assert_eq!(
+            parsed.encryption_key_state,
+            Some(EncryptionKeyState::Unconfigured)
+        );
 
-impl AuthRoutes {
-    /// **Never retried on 429.** The person at the keyboard is the retry: a
-    /// rate-limited code request has to come back as "too many, wait this
-    /// long" so they can decide, not sleep behind a spinner until the window
-    /// closes.
-    pub async fn request_otp(
-        http: &HttpClient,
-        email: &str,
-    ) -> Result<RequestOtpResponse, ApiError> {
-        http.send_json(
-            ApiRequest::post("/auth/otp/request")
-                .json(&RequestOtpRequest {
-                    email: email.to_string(),
-                })
-                .retry(RetryPolicy::polled()),
-        )
-        .await
-    }
+        let configured: VerifyOtpResponse = serde_json::from_value(json!({
+            "success": true,
+            "isPaid": false,
+            "encryptionKeyState": "configured"
+        }))
+        .expect("configured");
+        assert_eq!(configured.is_paid, Some(false));
+        assert_eq!(
+            configured.encryption_key_state,
+            Some(EncryptionKeyState::Configured)
+        );
 
-    pub async fn resend_otp(http: &HttpClient, email: &str) -> Result<(), ApiError> {
-        http.send(
-            ApiRequest::post("/auth/otp/resend").json(&RequestOtpRequest {
-                email: email.to_string(),
-            }),
-        )
-        .await
-        .map(|_| ())
-    }
-
-    pub async fn verify_otp(
-        http: &HttpClient,
-        request: &VerifyOtpRequest,
-    ) -> Result<VerifyOtpResponse, ApiError> {
-        http.send_json(ApiRequest::post("/auth/otp/verify").json(request))
-            .await
-    }
-
-    /// `POST /auth/devices`, authorised by the **setup token**.
-    pub async fn register_device(
-        http: &HttpClient,
-        setup_token: &str,
-        request: &DeviceRegisterRequest,
-    ) -> Result<DeviceRegisterResponse, ApiError> {
-        http.send_json(
-            ApiRequest::post("/auth/devices")
-                .json(request)
-                .auth(Auth::Bearer(setup_token.to_string())),
-        )
-        .await
-    }
-
-    /// `POST /auth/setup-token/renew`. **Not** a bearer operation: chapter 02
-    /// §2.5 authorises it by proof of possession of the committed device key,
-    /// so an intercepted setup token is worth the same five minutes it was
-    /// worth before.
-    pub async fn renew_setup_token(
-        http: &HttpClient,
-        request: &RenewSetupTokenRequest,
-    ) -> Result<RenewSetupTokenResponse, ApiError> {
-        http.send_json(ApiRequest::post("/auth/setup-token/renew").json(request))
-            .await
-    }
-
-    pub async fn logout(http: &HttpClient) -> Result<(), ApiError> {
-        http.send(ApiRequest::post("/auth/logout").auth(Auth::Session))
-            .await
-            .map(|_| ())
+        for body in [
+            json!({ "success": true }),
+            json!({ "success": true, "isPaid": null, "encryptionKeyState": null }),
+            json!({ "success": true, "encryptionKeyState": "unknown_future" }),
+        ] {
+            let response: VerifyOtpResponse =
+                serde_json::from_value(body).expect("lenient verify otp");
+            assert_eq!(response.is_paid, None);
+            assert_eq!(response.encryption_key_state, None);
+        }
     }
 }

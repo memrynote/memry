@@ -7,39 +7,18 @@
  *
  *   node marketing/tutorials/vault/seed.mjs [/tmp/memry-tutorials/vault/Tutorial]
  *
- * The CLI runs under Electron's Node because the native modules are built for Electron.
- * MEMRY_APP=<checkout> uses that checkout's CLI, so the data matches the build being filmed.
+ * MEMRY_APP=<checkout> uses that checkout's CLI, so the data matches the build being filmed
+ * (marketing/engine/memrynote-cli.mjs).
  */
-import { spawnSync } from 'node:child_process'
 import * as fs from 'node:fs'
-import { createRequire } from 'node:module'
 import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { cliFor } from '../../engine/memrynote-cli.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..')
 const VAULT = path.resolve(process.argv[2] ?? '/tmp/memry-tutorials/vault/Tutorial')
 const APP = path.resolve(process.env.MEMRY_APP ?? ROOT)
-const ELECTRON = createRequire(path.join(APP, 'apps/desktop/package.json'))('electron')
-const CLI = path.join(APP, 'apps/cli/src/index.ts')
-
-function cli(...args) {
-  const r = spawnSync(
-    ELECTRON,
-    [
-      '--no-warnings',
-      '--experimental-strip-types',
-      '--experimental-transform-types',
-      CLI,
-      '--vault',
-      VAULT,
-      '--json',
-      ...args
-    ],
-    { env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, encoding: 'utf8' }
-  )
-  if (r.status !== 0) throw new Error(`memrynote ${args.join(' ')}\n${r.stderr || r.stdout}`)
-  return r.stdout.trim() ? JSON.parse(r.stdout) : null
-}
+const cli = cliFor(APP, VAULT)
 
 const pad = (n) => String(n).padStart(2, '0')
 const day = (offset) => {

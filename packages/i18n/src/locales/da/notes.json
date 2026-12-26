@@ -77,7 +77,12 @@
       "openExternalFailed": "Kunne ikke åbne noten",
       "moved": "Note flyttet",
       "moveFailed": "Kunne ikke flytte noten",
-      "deleteFailed": "Kunne ikke slette noten"
+      "deleteFailed": "Kunne ikke slette noten",
+      "outsideEditReplaced": "Din skrivning erstattede en ændring udefra. Den er gemt i versionshistorikken.",
+      "showVersions": "Vis versioner",
+      "notSaved": "Dine ændringer i denne note blev ikke gemt. De bliver i editoren, og din næste redigering prøver igen.",
+      "notSavedClosed": "Dine seneste ændringer i denne note kunne ikke gemmes, efter at dens editor blev lukket.",
+      "readOnlyUnsaved": "Denne note blev skrivebeskyttet, før dine seneste ændringer blev gemt. De bliver i editoren, ikke gemt."
     },
     "deleteDialogTitle": "{count, plural, one {Slet note} other {Slet # noter}}",
     "itemsCount": "{count, plural, one {# element} other {# elementer}}",
@@ -196,10 +201,9 @@
   },
   "editor": {
     "bodySyncPending": "Synkroniserer – indholdet af denne note er muligvis stadig på vej",
+    "databaseReadOnly": "Skrivebeskyttet. Denne enhed kan ikke gemme ændringer.",
     "remoteBodyStuck": "Venter på synkronisering — skrivebeskyttet, indtil notens synkroniserede indhold ankommer",
-    "remoteBodyOffline": "Offline — skrivebeskyttet, indtil noten er synkroniseret",
     "remoteBodySignedOut": "Logget ud — skrivebeskyttet, indtil du logger ind, og noten er synkroniseret",
-    "remoteBodyVaultLocked": "Boksens krypteringsnøgle kan ikke læses — skrivebeskyttet, indtil noten er synkroniseret",
     "taskRemoval": {
       "title": "{count, plural, one {Opgave fjernet fra denne note} other {# opgaver fjernet fra denne note}}",
       "description": "{count, plural, one {Vil du beholde den i Opgaver eller slette den overalt?} other {Vil du beholde dem i Opgaver eller slette dem overalt?}}",
@@ -234,6 +238,12 @@
       "sizePicker": {
         "aria": "Tabelstørrelse. Brug piletasterne til at vælge rækker og kolonner, og tryk derefter på Enter.",
         "size": "{rows, plural, one {# række} other {# rækker}} × {columns, plural, one {# kolonne} other {# kolonner}}"
+      },
+      "reorder": {
+        "rowUp": "Flyt række op",
+        "rowDown": "Flyt række ned",
+        "columnLeft": "Flyt kolonne til venstre",
+        "columnRight": "Flyt kolonne til højre"
       },
       "lines": {
         "deleteRows": "{count, plural, one {Slet række} other {Slet # rækker}}",
@@ -570,7 +580,8 @@
     },
     "paste": {
       "attachmentMissing": "En indsat vedhæftning findes ikke længere i den boks, den blev kopieret fra, så dens blok blev udeladt",
-      "attachmentFailed": "En indsat vedhæftning kunne ikke hentes ind i denne note, så dens blok blev udeladt"
+      "attachmentFailed": "En indsat vedhæftning kunne ikke hentes ind i denne note, så dens blok blev udeladt",
+      "filesUnreadable": "De kopierede filer kunne ikke læses. Kopiér dem igen i din filhåndtering."
     },
     "checkboxTask": {
       "converted": "Afkrydsningsfelt omdannet til opgave",
@@ -616,7 +627,8 @@
         "title": "Flyt blok til note",
         "searchPlaceholder": "Søg i noter…",
         "noResults": "Ingen matchende noter",
-        "failed": "Kunne ikke flytte blokken"
+        "failed": "Kunne ikke flytte blokken",
+        "targetNotTaken": "Denne note er for stor eller indeholder tekst, som appen ikke kan håndtere, så blokkene blev, hvor de var."
       },
       "moveToJournal": {
         "title": "Flyt til journaldag",
@@ -834,6 +846,7 @@
     "expandSection": "Udvid sektionen med tilbagelinks",
     "showMore": "Vis {count} flere tilbagelinks",
     "more": "{count} flere",
+    "moreInNote": "{count, plural, one {# link mere i denne note} other {# links mere i denne note}}",
     "viaProperty": "{property} → {title}",
     "viaPortal": "Vist i en portal"
   },
@@ -1104,6 +1117,8 @@
     "selectPageSize": "Vælg sidestørrelse",
     "options": "Valgmuligheder",
     "includeMetadata": "Inkludér metadata (tags, datoer)",
+    "includeProperties": "Medtag egenskaber",
+    "includeComments": "Medtag kommentarer",
     "exporting": "Eksporterer…",
     "exported": "Eksporteret!",
     "export": "Eksportér",
@@ -1157,7 +1172,9 @@
     },
     "toast": {
       "createFailed": "Kunne ikke oprette skabelonen",
-      "saveFailed": "Kunne ikke gemme skabelonen"
+      "saveFailed": "Kunne ikke gemme skabelonen",
+      "duplicateFailed": "Kunne ikke duplikere skabelonen",
+      "deleteFailed": "Kunne ikke slette skabelonen"
     }
   },
   "reminders": {
@@ -1248,7 +1265,8 @@
       "cancel": "Annullér",
       "namePlaceholder": "dage_til_forfald",
       "expressionPlaceholder": "dateDiff(due_date, today(), \"days\")",
-      "usingNoteTitle": "Bruger noten: »{title}«"
+      "usingNoteTitle": "Bruger noten: »{title}«",
+      "functionHelp": "Formelfunktioner"
     },
     "componentsFolderViewGroupBySelector": {
       "clearGrouping": "Ryd gruppering",
@@ -1280,8 +1298,6 @@
       "moveItems": "Flyt {count} elementer"
     },
     "componentsFolderViewRowContextMenu": {
-      "delete": "Slet ",
-      "notes": "noter",
       "open": "Åbn",
       "openInExternalEditor": "Åbn i ekstern editor",
       "revealInSidebar": "Vis i sidebjælken",
@@ -1320,19 +1336,20 @@
       "resizeHtml": "Ændr størrelse på HTML-indlejring",
       "alignLeft": "Justér til venstre",
       "alignCenter": "Justér til midten",
-      "alignRight": "Justér til højre"
+      "alignRight": "Justér til højre",
+      "hashProgress": "Bekræfter... {percent}%",
+      "encryptProgress": "Krypterer... {percent}%",
+      "uploadProgress": "Uploader {percent} %",
+      "downloadProgress": "Henter {percent} %",
+      "uploadDone": "Uploadet",
+      "downloadDone": "Hentet",
+      "transferFailed": "Mislykkedes"
     },
     "componentsNoteContentAreaTaskBlockTaskBlockRenderer": {
       "openInTaskPanel": "Åbn i opgavepanelet",
       "taskName": "Opgavenavn…",
       "taskDeleted": "Opgave slettet",
       "loading": "Indlæser…"
-    },
-    "componentsNoteContentAreaTaskBlockTaskCreationPopover": {
-      "project": "Projekt",
-      "priority": "Prioritet",
-      "dueDate": "Forfaldsdato",
-      "cancel": "Annullér"
     },
     "componentsNoteContentAreaYoutubeEmbedBlock": {
       "noVideoUrl": "Ingen video-URL"
@@ -1471,10 +1488,6 @@
       "failedToToggleBookmark": "Kunne ikke tilføje eller fjerne bogmærket",
       "failedToRemoveBookmark": "Kunne ikke fjerne bogmærket",
       "failedToReorderBookmarks": "Kunne ikke ændre rækkefølgen af bogmærkerne",
-      "failedToSave": "Kunne ikke gemme",
-      "failedToRename": "Kunne ikke omdøbe",
-      "failedToUpdateEmoji": "Kunne ikke opdatere emojien",
-      "failedToUpdateTags": "Kunne ikke opdatere taggene",
       "failedToSnoozeReminder": "Kunne ikke udsætte påmindelsen",
       "failedToCreateFolder": "Kunne ikke oprette mappen",
       "failedToLoadProperties": "Kunne ikke indlæse egenskaberne",
@@ -1724,8 +1737,11 @@
     "unlockNote": "Lås note op",
     "lockFolder": "Lås mappe",
     "unlockFolder": "Lås mappe op",
+    "lockingFolder": "Låser mappe…",
+    "unlockingFolder": "Låser mappe op…",
     "toggleFailed": "Kunne ikke ændre låsen",
     "readOnlyIndicator": "Låst. Skrivebeskyttet for dig og for agenter.",
+    "excludedIndicator": "Denne note ligger i en udelukket mappe.",
     "externalEditRestored": "»{title}« er låst, så den eksterne redigering blev fortrudt",
     "externalEditRestoredHint": "Den redigerede tekst er gemt i notens versionshistorik."
   },
@@ -1969,7 +1985,8 @@
         "confirm": "Omdøb",
         "taken": "Dette tag har allerede {name}.",
         "done": "Omdøbte {from} til {to} i {count, plural, one {# element} other {# elementer}}.",
-        "skipped": "Omdøbte {from} til {to} i {count, plural, one {# element} other {# elementer}}. {locked, plural, =0 {} one {# låst note afsluttes, når den låses op.} other {# låste noter afsluttes, når de låses op.}} {existing, plural, =0 {} one {# note havde allerede {to} og beholder begge.} other {# noter havde allerede {to} og beholder begge.}}"
+        "skipped": "Omdøbte {from} til {to} i {count, plural, one {# element} other {# elementer}}. {locked, plural, =0 {} one {# låst note afsluttes, når den låses op.} other {# låste noter afsluttes, når de låses op.}} {existing, plural, =0 {} one {# note havde allerede {to} og beholder begge.} other {# noter havde allerede {to} og beholder begge.}}",
+        "kept": "Omdøbte {from} til {to} i {count, plural, one {# element} other {# elementer}}. {kept, plural, =0 {} one {# note blev ændret under omdøbningen og beholder {from}, indtil boksen åbnes igen.} other {# noter blev ændret under omdøbningen og beholder {from}, indtil boksen åbnes igen.}} {existing, plural, =0 {} one {# note havde allerede {to} og beholder begge.} other {# noter havde allerede {to} og beholder begge.}}"
       },
       "delete": {
         "button": "Slet tag",
@@ -1979,7 +1996,8 @@
         "bodyPlain": "#{tag} fjernes fra alle noter, der har det i deres tags.",
         "statNotes": "noter beholder deres tekst",
         "statValues": "værdier bliver som egenskaber",
-        "plainText": "Noter, der nævner #{tag} i deres tekst, beholder det som almindelig tekst.",
+        "alsoTasks": "{tasks, plural, one {# opgave mister} other {# opgaver mister}} også #{tag}.",
+        "bodyTagsStay": "#{tag} skrevet i noternes tekst bliver stående, så de noter vises stadig under tagget.",
         "confirm": "Slet tag",
         "done": "Slettede #{tag}."
       },
@@ -2273,5 +2291,29 @@
         "other": "… {count, plural, one {# blok mere} other {# blokke mere}}"
       }
     }
+  },
+  "trashUnavailable": {
+    "title": "Kan ikke flyttes til papirkurven",
+    "description": "“{title}” kan ikke flyttes til papirkurven. Vil du slette den permanent? Det kan ikke fortrydes.",
+    "keep": "Behold note",
+    "deletePermanently": "Slet permanent",
+    "kept": "Noten blev beholdt. Den kunne ikke flyttes til papirkurven."
+  },
+  "movedRefsKept": {
+    "changing": "“{title}” blev flyttet, men den ændrede sig i det øjeblik, så dens links til billeder og filer peger stadig på den gamle mappe. Tjek dem i noten.",
+    "unreadable": "“{title}” blev flyttet, men Memry kan ikke redigere dens fil, så dens links til billeder og filer peger stadig på den gamle mappe. Opdater dem manuelt.",
+    "several": "{count, plural, one {# note blev flyttet, men dens links til billeder og filer peger stadig på den gamle mappe. Tjek dem i noten.} other {# noter blev flyttet, men deres links til billeder og filer peger stadig på de gamle mapper. Tjek dem i hver note.}}",
+    "severalUnreadable": "{count, plural, one {# note blev flyttet, men dens links til billeder og filer peger stadig på den gamle mappe. Memry kan ikke redigere nogle af filerne. Opdater dem manuelt.} other {# noter blev flyttet, men deres links til billeder og filer peger stadig på de gamle mapper. Memry kan ikke redigere nogle af filerne. Opdater dem manuelt.}}"
+  },
+  "folderRecovery": {
+    "title": "Kan ikke flytte mappe til papirkurven",
+    "description": "“{folder}” kan ikke flyttes til papirkurven. Vil du flytte hele mappen til {recoveryRoot} i stedet? Memry sletter aldrig gendannelsesmapper automatisk.",
+    "keep": "Behold mappe",
+    "confirm": "Flyt til gendannelsesmappe",
+    "kept": "Mappen blev beholdt. Den kunne ikke flyttes til papirkurven.",
+    "moved": "Flyttede “{folder}” til {path}",
+    "retained": "“{folder}” blev beholdt ved {path}, men sletningen blev ikke fuldført.",
+    "displaced": "Der blev fundet uventede filer ved {path}. Intet blev slettet.",
+    "reveal": "Vis placering"
   }
 }

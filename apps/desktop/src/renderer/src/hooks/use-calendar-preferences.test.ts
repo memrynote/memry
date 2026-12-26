@@ -1,8 +1,12 @@
 import { describe, it, expect } from 'vitest'
 import { resolveDayCellClickBehavior } from './use-calendar-preferences'
-import type { CalendarSettings } from '@memry/contracts/settings-schemas'
+import {
+  CALENDAR_SETTINGS_DEFAULTS,
+  type CalendarSettings
+} from '@memry/contracts/settings-schemas'
 
 const make = (overrides: Partial<CalendarSettings> = {}): CalendarSettings => ({
+  ...CALENDAR_SETTINGS_DEFAULTS,
   dayCellClickBehavior: 'journal',
   calendarPageClickOverride: 'calendar',
   ...overrides

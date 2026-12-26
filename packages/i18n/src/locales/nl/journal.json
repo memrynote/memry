@@ -196,8 +196,7 @@
     "fileNotFound": "Bestand niet gevonden: {target}",
     "openLinkedItemFailed": "Kan het gekoppelde item niet openen",
     "errorPrefix": "Fout:",
-    "deleteFailed": "Kan dagboeknotitie niet verwijderen",
-    "bookmarkFailed": "Kan bladwijzer niet bijwerken"
+    "deleteFailed": "Kan dagboeknotitie niet verwijderen"
   },
   "export": {
     "noteTitle": "Dagboek – {day} {month} {year}"

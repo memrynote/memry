@@ -18,6 +18,21 @@ struct TaskWidgetRow: View {
     /// False where the circle is a checkbox drawn beside the row.
     var showsCircle = true
     @Environment(\.redactionReasons) private var redactions
+    private let dueLabel: TaskDueLabel?
+
+    init(
+        row: TasksSnapshot.Row, page: TasksPage, stacksDue: Bool = false, isAccessory: Bool = false,
+        showsCircle: Bool = true
+    ) {
+        self.row = row
+        self.page = page
+        self.stacksDue = stacksDue
+        self.isAccessory = isAccessory
+        self.showsCircle = showsCircle
+        dueLabel = row.dueDate.flatMap {
+            TaskDueLabel.make(date: $0, time: row.dueTime, today: page.today, isDone: row.isDone)
+        }
+    }
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: Tokens.Space.small) {
@@ -71,10 +86,6 @@ struct TaskWidgetRow: View {
                 .foregroundStyle(label.color)
                 .lineLimit(1)
         }
-    }
-
-    private var dueLabel: TaskDueLabel? {
-        row.dueDate.flatMap { TaskDueLabel.make(date: $0, time: row.dueTime, today: page.today, isDone: row.isDone) }
     }
 
     /// The page's rule: a row in a list that already names its day shows the
@@ -149,28 +160,42 @@ struct TaskWidgetRowStack: View {
     var isInteractive = true
     @Environment(\.redactionReasons) private var redactions
 
+    private struct Row {
+        let id: String
+        let view: TaskWidgetRow
+        let toggle: ToggleTaskIntent?
+    }
+
     var body: some View {
+        // Fit candidates share prefixes. Format a row's date once, not in every candidate.
+        let prepared = page.rows.prefix(max(limit, 1)).map { item in
+            let toggle = isInteractive ? page.toggleIntent(item.id, item.row) : nil
+            return Row(
+                id: item.id,
+                view: TaskWidgetRow(row: item.row, page: page, stacksDue: !isInteractive, showsCircle: toggle == nil),
+                toggle: toggle
+            )
+        }
         ViewThatFits(in: .vertical) {
-            ForEach((1 ... max(limit, 1)).reversed(), id: \.self) { count in
-                rows(count)
+            ForEach((1 ... max(prepared.count, 1)).reversed(), id: \.self) { count in
+                rows(prepared.prefix(count))
             }
         }
         .frame(maxHeight: .infinity, alignment: .top)
     }
 
-    private func rows(_ count: Int) -> some View {
-        let shown = Array(page.rows.prefix(count))
+    private func rows(_ shown: ArraySlice<Row>) -> some View {
         let perColumn = Int((Double(shown.count) / Double(columns)).rounded(.up))
         return HStack(alignment: .top, spacing: Tokens.Space.inset) {
             ForEach(0 ..< columns, id: \.self) { column in
                 let start = column * perColumn
-                columnView(Array(shown.dropFirst(start).prefix(perColumn)), offset: start)
+                columnView(shown.dropFirst(start).prefix(perColumn), offset: start)
                     .frame(maxWidth: .infinity, alignment: .topLeading)
             }
         }
     }
 
-    private func columnView(_ rows: [(id: String, row: TasksSnapshot.Row)], offset: Int) -> some View {
+    private func columnView(_ rows: ArraySlice<Row>, offset: Int) -> some View {
         VStack(alignment: .leading, spacing: spacing) {
             // A later column that opens mid-section keeps a header's height,
             // so its rows sit level with the first column's.
@@ -186,21 +211,20 @@ struct TaskWidgetRowStack: View {
                     )
                 }
                 if isInteractive {
-                    let toggle = page.toggleIntent(item.id, item.row)
                     HStack(alignment: .firstTextBaseline, spacing: Tokens.Space.small) {
-                        if let toggle { TaskWidgetCheckbox(row: item.row, intent: toggle) }
+                        if let toggle = item.toggle { TaskWidgetCheckbox(row: item.view.row, intent: toggle) }
                         Link(destination: AppLink(destination: .task(id: item.id), vaultId: page.vaultId).url) {
-                            TaskWidgetRow(row: item.row, page: page, showsCircle: toggle == nil)
+                            item.view
                         }
                         // The link is the element, so VoiceOver and SpringBoard
                         // read the row as a link.
                         .accessibilityElement(children: .ignore)
-                        .accessibilityLabel(TaskWidgetRow.accessibilityTitle(item.row, redactions: redactions))
-                        .accessibilityValue(TaskWidgetRow(row: item.row, page: page).dueDescription)
+                        .accessibilityLabel(TaskWidgetRow.accessibilityTitle(item.view.row, redactions: redactions))
+                        .accessibilityValue(item.view.dueDescription)
                         .accessibilityAddTraits(.isLink)
                     }
                 } else {
-                    TaskWidgetRow(row: item.row, page: page, stacksDue: true)
+                    item.view
                 }
             }
         }

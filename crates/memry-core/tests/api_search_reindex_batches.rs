@@ -13,32 +13,24 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use memry_core::api::vault::Vault;
 use memry_core::crdt::DocumentRegistry;
 use memry_core::crdt::epoch::HeldBody;
 use memry_core::crdt::registry::UpdateSink;
 use memry_core::domain::notes::{self, NewNote};
-use memry_core::domain::search::REINDEX_BATCH;
+use memry_core::domain::search::BATCH_NOTES;
 use rusqlite::Connection;
 use yrs::{ReadTxn as _, XmlElementPrelim, XmlFragment as _, XmlTextPrelim};
 
 const NOW: i64 = 1_760_000_000_000;
 const DEVICE: &str = "device-a";
 /// Enough notes for several batches.
-const NOTES: usize = 3 * REINDEX_BATCH + 1;
-
-static SCRATCH: AtomicU64 = AtomicU64::new(0);
+const NOTES: usize = 3 * BATCH_NOTES + 1;
 
 fn vault(label: &str) -> (PathBuf, Vault) {
-    let unique = SCRATCH.fetch_add(1, Ordering::Relaxed);
-    let dir = std::env::temp_dir().join(format!(
-        "memry-reindex-batches-{label}-{}-{unique}",
-        std::process::id()
-    ));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).expect("the scratch directory");
+    let dir = crate::support::scratch_dir(&format!("reindex-batches-{label}")).keep();
     let opened = Vault::open("vault-1".to_string(), dir.display().to_string()).expect("open");
     (dir, opened)
 }
@@ -183,7 +175,7 @@ fn a_database_call_during_a_reindex_runs_before_the_reindex_ends() {
 }
 
 #[test]
-fn a_note_edited_during_a_reindex_is_indexed_with_its_new_text() {
+fn a_note_edited_during_a_reindex_is_indexed_by_the_next_pass() {
     let (dir, vault) = vault("edit");
     seed(&vault);
     // The first note is in the first batch, so the reindex has already
@@ -204,7 +196,12 @@ fn a_note_edited_during_a_reindex_is_indexed_with_its_new_text() {
         .expect("the edit");
     }
 
+    // On feat/tauri-v2 a pass indexes to the watermarks it planned (#5417): an
+    // edit stamped after the plan is owed to the next pass, which the app runs
+    // after the sync that landed it.
     let search = vault.search(None).expect("the index");
+    let next = search.reindex().expect("the next pass");
+    assert!(!next.full, "the next pass is incremental");
     let hits = search
         .search("saffron".to_string(), None, 10)
         .expect("search");
@@ -245,5 +242,30 @@ fn two_searches_of_one_vault_never_run_two_passes_at_once() {
         1,
         "one rebuild, stepped by both"
     );
+    assert_eq!(committed_rows(&dir, None), NOTES, "every note once");
+}
+
+#[test]
+fn a_reindex_stepped_one_batch_per_call_indexes_every_note_once() {
+    let (dir, vault) = vault("steps");
+    seed(&vault);
+    let search = vault.search(None).expect("the index");
+
+    // The iOS shell's path: one serial-queue call per batch (#5842).
+    let mut steps = 1;
+    let summary = loop {
+        if let Some(summary) = search.reindex_step().expect("a step") {
+            break summary;
+        }
+        assert!(
+            committed_rows(&dir, None) < NOTES,
+            "a step committed the whole pass early"
+        );
+        steps += 1;
+    };
+
+    assert!(steps > 1, "the pass ran in one call");
+    assert!(summary.full);
+    assert_eq!(summary.notes_indexed as usize, NOTES);
     assert_eq!(committed_rows(&dir, None), NOTES, "every note once");
 }

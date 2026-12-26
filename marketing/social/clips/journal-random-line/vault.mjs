@@ -1,6 +1,7 @@
 // A Gratitude note written once, and the journal template that pulls one of its lines into
 // every new day. Days without an entry (tomorrow onwards) are seeded from the template when
-// they are first opened, which is when {{random-line:Gratitude}} picks its line.
+// they are first opened, which is when {{random-line:Gratitude}} picks its line. The journal's
+// default template is a setting, which the CLI does not write: scenes.mjs sets it in the app.
 export default function ({ cli }) {
   cli(
     'notes',
@@ -18,7 +19,7 @@ export default function ({ cli }) {
       "- Mom's Sunday calls"
     ].join('\n')
   )
-  const template = cli(
+  cli(
     'templates',
     'create',
     'Daily page',
@@ -29,5 +30,4 @@ export default function ({ cli }) {
     '--content',
     '## Grateful for\n\n{{random-line:Gratitude}}\n\n## Today\n\n'
   )
-  cli('settings', 'set-group', 'journal', JSON.stringify({ defaultTemplate: template.id }))
 }

@@ -26,8 +26,8 @@ struct BrowseRow: Identifiable, Equatable, Sendable {
     enum Kind: Equatable, Sendable {
         /// A folder. `noteCount` is its own notes, never a subtree total — a
         /// count that silently included descendants would not match the rows
-        /// it sits beside. `icon` is the stored `folder_config` icon, drawn
-        /// only when it is an emoji; `hasContents` decides whether the row
+        /// it sits beside. `icon` is the stored `folder_config` icon;
+        /// `hasContents` decides whether the row
         /// gets a disclosure chevron, as desktop's tree does.
         case folder(
             path: String,

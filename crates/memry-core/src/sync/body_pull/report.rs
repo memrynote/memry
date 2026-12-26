@@ -42,7 +42,8 @@ pub struct BodyPullReport {
 impl BodyPullReport {
     pub(super) fn stop(&mut self, id: &str, kind: DiagnosticItemType, cause: UnopenedCause) {
         self.stopped.push(id.to_owned());
-        *self.causes.entry((kind, cause)).or_default() += 1;
+        let count = self.causes.entry((kind, cause)).or_default();
+        *count = count.saturating_add(1);
     }
 
     pub fn absorb(&mut self, other: BodyPullReport) {
@@ -52,7 +53,8 @@ impl BodyPullReport {
         self.replays += other.replays;
         self.stopped.extend(other.stopped);
         for (key, count) in other.causes {
-            *self.causes.entry(key).or_default() += count;
+            let total = self.causes.entry(key).or_default();
+            *total = total.saturating_add(count);
         }
         self.advanced_documents.extend(other.advanced_documents);
         self.incomplete.extend(other.incomplete);

@@ -1,9 +1,14 @@
-import { useState, useCallback, useEffect } from 'react'
+import { useState, useCallback, useEffect, useRef, type ReactNode } from 'react'
+import type { LinkingRequestEvent } from '@memry/contracts/ipc-events'
+import { toast } from 'sonner'
 import { QRCodeSVG } from 'qrcode.react'
 import { DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { useCountdown } from '@/hooks/use-countdown'
 import { extractErrorMessage } from '@/lib/ipc-error'
+import { linkingService } from '@/services/linking-service'
+import { onLinkingRequest } from '@/services/sync-account-service'
+import { LinkingApprovalDialog } from './linking-approval-dialog'
 import { RefreshCw, Loader2, Clock, AlertCircle, Copy, Lock } from '@/lib/icons'
 import { useT } from '@memry/i18n/renderer'
 
@@ -31,18 +36,35 @@ export function QrLinking({ onCancel }: QrLinkingProps): React.JSX.Element {
   const [qrState, setQrState] = useState<QrState>('loading')
   const [session, setSession] = useState<QrSession | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const request = useRef<AbortController | null>(null)
+  const stopListening = useRef<(() => void) | null>(null)
+  const activeSession = useRef<string | null>(null)
+  const announcedSession = useRef<string | null>(null)
+  const [scan, setScan] = useState<LinkingRequestEvent | null>(null)
 
   const generateQr = useCallback(() => {
+    activeSession.current = null
+    announcedSession.current = null
+    setScan(null)
+    request.current?.abort()
+    const { signal } = (request.current = new AbortController())
     setQrState('loading')
     setError(null)
-    window.api.syncLinking
+    linkingService
       .generateLinkingQr()
       .then((result) => {
+        const cancel = () => void linkingService.cancelLinkingQr(result.sessionId)
+        if (signal.aborted) {
+          cancel()
+          return
+        }
+        signal.addEventListener('abort', cancel, { once: true })
         if (!result.qrData || !result.sessionId || !result.expiresAt) {
           setQrState('error')
           setError(t('qrLinking.generateFailed'))
           return
         }
+        activeSession.current = result.sessionId
         setSession({
           qrData: result.qrData,
           sessionId: result.sessionId,
@@ -51,15 +73,45 @@ export function QrLinking({ onCancel }: QrLinkingProps): React.JSX.Element {
         setQrState('ready')
       })
       .catch((err: unknown) => {
+        if (signal.aborted) return
         setQrState('error')
         setError(extractErrorMessage(err, t('qrLinking.generateFailed')))
       })
   }, [t])
 
+  const listenForScans = useCallback(() => {
+    stopListening.current?.()
+    stopListening.current = onLinkingRequest(
+      (event) => {
+        if (event.sessionId !== activeSession.current) return
+        if (announcedSession.current === event.sessionId) return
+        announcedSession.current = event.sessionId
+        setScan(event)
+      },
+      {
+        onListening: generateQr,
+        onListenFailed: () => {
+          setError(t('qrLinking.generateFailed'))
+          setQrState('error')
+        }
+      }
+    )
+  }, [generateQr, t])
+
   useEffect(() => {
-    const timer = setTimeout(generateQr, 0)
-    return () => clearTimeout(timer)
-  }, [generateQr])
+    listenForScans()
+    return () => {
+      stopListening.current?.()
+      stopListening.current = null
+      activeSession.current = null
+      request.current?.abort()
+    }
+  }, [listenForScans])
+
+  const retry = () => {
+    setQrState('loading')
+    listenForScans()
+  }
 
   return (
     <div className="flex flex-col items-center gap-5">
@@ -72,7 +124,27 @@ export function QrLinking({ onCancel }: QrLinkingProps): React.JSX.Element {
         </DialogDescription>
       </div>
 
-      <QrDisplay qrState={qrState} session={session} error={error} onRegenerate={generateQr} />
+      <QrDisplay
+        qrState={qrState}
+        session={session}
+        error={error}
+        onRegenerate={qrState === 'error' ? retry : generateQr}
+      >
+        {scan && scan.sessionId === session?.sessionId && (
+          <LinkingApprovalDialog
+            open
+            event={scan}
+            onApprove={(sessionId) => {
+              if (activeSession.current !== sessionId) return
+              onCancel()
+              toast.success(t('account.toasts.deviceLinked'))
+            }}
+            onReject={() => {
+              if (activeSession.current === scan.sessionId) onCancel()
+            }}
+          />
+        )}
+      </QrDisplay>
 
       <Button variant="outline" className="w-full rounded-[10px]" onClick={onCancel}>
         {tCommon('button.cancel')}
@@ -90,12 +162,14 @@ function QrDisplay({
   qrState,
   session,
   error,
-  onRegenerate
+  onRegenerate,
+  children
 }: {
   qrState: QrState
   session: QrSession | null
   error: string | null
   onRegenerate: () => void
+  children: ReactNode
 }): React.JSX.Element {
   const { t } = useT('settings')
 
@@ -130,7 +204,11 @@ function QrDisplay({
   }
 
   if (qrState === 'ready' && session) {
-    return <QrReady session={session} onRegenerate={onRegenerate} />
+    return (
+      <QrReady key={session.sessionId} session={session} onRegenerate={onRegenerate}>
+        {children}
+      </QrReady>
+    )
   }
 
   return <></>
@@ -138,10 +216,12 @@ function QrDisplay({
 
 function QrReady({
   session,
-  onRegenerate
+  onRegenerate,
+  children
 }: {
   session: QrSession
   onRegenerate: () => void
+  children: ReactNode
 }): React.JSX.Element {
   const { t } = useT('settings')
   const { t: tCommon } = useT('common')
@@ -175,6 +255,7 @@ function QrReady({
 
   return (
     <div className="flex flex-col items-center gap-4 w-full">
+      {children}
       <div className="p-5 bg-white rounded-[14px] shadow-sm" aria-label={t('qrLinking.qrAria')}>
         <QRCodeSVG
           value={session.qrData}

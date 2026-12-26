@@ -15,7 +15,7 @@
 //!   unattested one. Otherwise the row stays live and the edit is acked, as
 //!   desktop does.
 //!
-//! Every delete goes through the pulled-tombstone path ([`apply::apply_page`]),
+//! Every delete goes through the pulled-tombstone path ([`apply::apply_page_into`]),
 //! so its clock is recorded for a later re-create and a note or journal's text
 //! this device never pushed is kept as an inbox copy (§5.8, #3029): the queued
 //! edit is still in the outbox when it runs.
@@ -29,10 +29,11 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value as Json;
 
 use crate::api::errors::StorageError;
+use crate::crypto::agent_envelope::AtRestKey;
 use crate::storage::nested_tx;
 use crate::storage::repositories::sync_items;
 
-use super::apply::{self, Pending};
+use super::apply::{self, ApplyTotals, Pending};
 use super::clock::VectorClock;
 use super::first_sync_store::{read_meta, write_meta};
 use super::outbox::{self, Collapsed};
@@ -96,6 +97,30 @@ pub(crate) fn forget(
     Ok(())
 }
 
+/// The pulled-tombstone path for one delete ([`apply::apply_page_into`]). No
+/// vault root: the push holds none, so a note whose body log does not replay
+/// keeps only what the log holds, as on iOS.
+fn apply_tombstone(
+    txn: &Connection,
+    tombstone: Pending,
+    now_ms: i64,
+    clock_device: &str,
+    at_rest: &AtRestKey,
+) -> Result<ApplyTotals, StorageError> {
+    let mut totals = ApplyTotals::default();
+    let page = vec![tombstone];
+    apply::apply_page_into(
+        txn,
+        page,
+        now_ms,
+        Some(clock_device),
+        None,
+        at_rest,
+        &mut totals,
+    )?;
+    Ok(totals)
+}
+
 /// Before the wave seals a queued upsert: when the reconcile kept this row
 /// against a marker, applies the marker's delete and acks the item's rows.
 /// Answers whether it did, so the wave sends nothing for the row.
@@ -108,6 +133,7 @@ pub(crate) fn apply_kept_marker(
     conn: &Connection,
     item: &Collapsed,
     clock_device: &str,
+    at_rest: &AtRestKey,
     now_ms: i64,
 ) -> Result<bool, StorageError> {
     let (item_type, item_id) = (item.row.item_type.as_str(), item.row.item_id.as_str());
@@ -123,7 +149,7 @@ pub(crate) fn apply_kept_marker(
         row.is_some_and(|row| row.deleted_at.is_none() && marker.stands_over(row.server_cursor));
     let deleted = stands && {
         let tombstone = marker.tombstone(item_type, item_id);
-        apply::apply_page(&txn, vec![tombstone], now_ms, Some(clock_device))?.deleted > 0
+        apply_tombstone(&txn, tombstone, now_ms, clock_device, at_rest)?.deleted > 0
     };
     forget(&txn, item_type, item_id)?;
     if deleted {
@@ -146,6 +172,7 @@ pub(crate) fn apply_delete_wins(
     entries: &[Json],
     pull: Option<&PullLoop>,
     clock_device: &str,
+    at_rest: &AtRestKey,
     now_ms: i64,
 ) -> Result<bool, StorageError> {
     let (item_type, item_id) = (item.row.item_type.as_str(), item.row.item_id.as_str());
@@ -164,7 +191,7 @@ pub(crate) fn apply_delete_wins(
         forget(&txn, item_type, item_id)?;
         match tombstone {
             Some(tombstone) => {
-                apply::apply_page(&txn, vec![tombstone], now_ms, Some(clock_device))?;
+                apply_tombstone(&txn, tombstone, now_ms, clock_device, at_rest)?;
             }
             None => eprintln!(
                 "memry-core: push: {item_type}:{item_id} answered {} with no signed delete or attested marker, kept",
@@ -235,9 +262,9 @@ mod tests {
     /// `SYNC_DELETE_WINS` for `t1` with no attested marker in the by-id pull.
     fn delete_wins_without_evidence(db: &Db) -> bool {
         db.call_blocking(|conn| {
-            let rows = outbox::claim(conn, 2, 10)?;
+            let rows = outbox::claim(conn, 2, 10, &[], &[])?;
             let item = outbox::collapse_records(rows).remove(0);
-            apply_delete_wins(conn, &item, &[], None, "device-b", 2)
+            apply_delete_wins(conn, &item, &[], None, "device-b", &AtRestKey::default(), 2)
         })
         .expect("settle the delete-wins")
     }

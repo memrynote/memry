@@ -238,6 +238,10 @@
     "voiceMemo": "Memo suara",
     "play": "Main",
     "pause": "Jeda",
+    "mute": "Senyapkan",
+    "unmute": "Nyahsenyap",
+    "seek": "Kedudukan main balik",
+    "volume": "Kelantangan",
     "audioPosition": "Kedudukan audio",
     "transcription": "Transkripsi",
     "processing": "sedang diproses",
@@ -573,12 +577,14 @@
     },
     "errors": {
       "empty": "Tulis sesuatu dahulu.",
-      "taskFailed": "Tidak dapat membuat tugas.",
       "tasksOff": "Tugas dimatikan dalam Tetapan.",
       "journalOff": "Jurnal dimatikan dalam Tetapan.",
       "sendFailed": "Tidak dapat menghantar sticky.",
       "undoExpired": "Sudah terlambat untuk membuat asal.",
-      "undoFailed": "Tidak dapat membuat asal penghantaran."
+      "undoFailed": "Tidak dapat membuat asal penghantaran.",
+      "journalBusy": "Entri jurnal hari ini masih disimpan. Cuba lagi sebentar lagi.",
+      "folderExcluded": "Folder Sticky dikecualikan. Alih keluar folder itu daripada senarai folder yang dikecualikan dalam Tetapan untuk menghantar nota.",
+      "projectMissing": "Projek tugas ini tidak wujud. Pilih projek lalai dalam Tetapan, atau hantar sebagai nota."
     },
     "inputLabel": "Teks sticky",
     "dismissError": "Tutup"

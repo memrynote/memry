@@ -1,0 +1,2 @@
+# A Rust record id (`new_task_id`: 21 nanoid characters).
+[A-Za-z0-9_-]{21}

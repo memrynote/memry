@@ -14,7 +14,7 @@
       "SYNC_ITEM_ENCRYPT_OVERHEAD": 1.37,
       "NOTE_SYNC_MAX_BYTES": 3826919
     },
-    "caseCount": 14,
+    "caseCount": 24,
     "vaultNameCasesLiveIn": "apps/desktop/src/main/sync/vector-parity.test.ts"
   },
   "cases": [
@@ -442,6 +442,217 @@
       "expectThrows": true,
       "expectErrorName": "ItemTooLargeError",
       "pins": "the check runs BEFORE any crypto and is non-retryable"
+    }
+  ],
+  "cryptoVersionCases": [
+    {
+      "name": "cryptoVersion omitted defaults to 1",
+      "pushItem": {
+        "id": "abc123def456",
+        "type": "note",
+        "operation": "create",
+        "encryptedKey": "vT5B5vaHXUGS99K+OomFXyDY9hJ0Ggro8H4is04BVTUOSz6YiD3Cspiz9n6SMOyM",
+        "keyNonce": "FxYVFBMSERAPDg0MCwoJCAcGBQQDAgEA",
+        "encryptedData": "MmTStaDS7Kq/TDXo3ozUiyIsJf+dLlHgK+XTgzTK2dqEnqLw7zw9N29iaLdXr2JfsJyg1dRZ7zGf",
+        "dataNonce": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYX",
+        "signature": "5C318j9lRahL9N+h7mLmOzdA8Yk3as8gsisRhBXKlVzijJtN5L9TFI8QlXfiO9B9XC8XAIuEG2Qt4KlAhfNTAQ==",
+        "signerDeviceId": "device-a",
+        "clock": {
+          "device-a": 1
+        }
+      },
+      "signerPublicKeyHex": "b533d8ad9fcfbdde0b481c1b334ddc3c53412fd614564e7e5afd020368d382c3",
+      "expectOutcome": "ok",
+      "pins": "older records and push items omit cryptoVersion; readers default to 1"
+    },
+    {
+      "name": "cryptoVersion 1 accepted",
+      "pushItem": {
+        "id": "abc123def456",
+        "type": "note",
+        "operation": "create",
+        "encryptedKey": "vT5B5vaHXUGS99K+OomFXyDY9hJ0Ggro8H4is04BVTUOSz6YiD3Cspiz9n6SMOyM",
+        "keyNonce": "FxYVFBMSERAPDg0MCwoJCAcGBQQDAgEA",
+        "encryptedData": "MmTStaDS7Kq/TDXo3ozUiyIsJf+dLlHgK+XTgzTK2dqEnqLw7zw9N29iaLdXr2JfsJyg1dRZ7zGf",
+        "dataNonce": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYX",
+        "signature": "5C318j9lRahL9N+h7mLmOzdA8Yk3as8gsisRhBXKlVzijJtN5L9TFI8QlXfiO9B9XC8XAIuEG2Qt4KlAhfNTAQ==",
+        "signerDeviceId": "device-a",
+        "clock": {
+          "device-a": 1
+        },
+        "cryptoVersion": 1
+      },
+      "signerPublicKeyHex": "b533d8ad9fcfbdde0b481c1b334ddc3c53412fd614564e7e5afd020368d382c3",
+      "expectOutcome": "ok",
+      "pins": "explicit CRYPTO_VERSION 1 verifies and decrypts"
+    },
+    {
+      "name": "cryptoVersion 0 rejected as invalid",
+      "pushItem": {
+        "id": "abc123def456",
+        "type": "note",
+        "operation": "create",
+        "encryptedKey": "vT5B5vaHXUGS99K+OomFXyDY9hJ0Ggro8H4is04BVTUOSz6YiD3Cspiz9n6SMOyM",
+        "keyNonce": "FxYVFBMSERAPDg0MCwoJCAcGBQQDAgEA",
+        "encryptedData": "MmTStaDS7Kq/TDXo3ozUiyIsJf+dLlHgK+XTgzTK2dqEnqLw7zw9N29iaLdXr2JfsJyg1dRZ7zGf",
+        "dataNonce": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYX",
+        "signature": "5C318j9lRahL9N+h7mLmOzdA8Yk3as8gsisRhBXKlVzijJtN5L9TFI8QlXfiO9B9XC8XAIuEG2Qt4KlAhfNTAQ==",
+        "signerDeviceId": "device-a",
+        "clock": {
+          "device-a": 1
+        },
+        "cryptoVersion": 0
+      },
+      "signerPublicKeyHex": "b533d8ad9fcfbdde0b481c1b334ddc3c53412fd614564e7e5afd020368d382c3",
+      "expectOutcome": "invalid",
+      "pins": "cryptoVersion < 1 is malformed input, never verified as v1"
+    },
+    {
+      "name": "cryptoVersion -1 rejected as invalid",
+      "pushItem": {
+        "id": "abc123def456",
+        "type": "note",
+        "operation": "create",
+        "encryptedKey": "vT5B5vaHXUGS99K+OomFXyDY9hJ0Ggro8H4is04BVTUOSz6YiD3Cspiz9n6SMOyM",
+        "keyNonce": "FxYVFBMSERAPDg0MCwoJCAcGBQQDAgEA",
+        "encryptedData": "MmTStaDS7Kq/TDXo3ozUiyIsJf+dLlHgK+XTgzTK2dqEnqLw7zw9N29iaLdXr2JfsJyg1dRZ7zGf",
+        "dataNonce": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYX",
+        "signature": "5C318j9lRahL9N+h7mLmOzdA8Yk3as8gsisRhBXKlVzijJtN5L9TFI8QlXfiO9B9XC8XAIuEG2Qt4KlAhfNTAQ==",
+        "signerDeviceId": "device-a",
+        "clock": {
+          "device-a": 1
+        },
+        "cryptoVersion": -1
+      },
+      "signerPublicKeyHex": "b533d8ad9fcfbdde0b481c1b334ddc3c53412fd614564e7e5afd020368d382c3",
+      "expectOutcome": "invalid",
+      "pins": "negative cryptoVersion is malformed input, never verified as v1"
+    },
+    {
+      "name": "cryptoVersion 1.5 rejected as invalid",
+      "pushItem": {
+        "id": "abc123def456",
+        "type": "note",
+        "operation": "create",
+        "encryptedKey": "vT5B5vaHXUGS99K+OomFXyDY9hJ0Ggro8H4is04BVTUOSz6YiD3Cspiz9n6SMOyM",
+        "keyNonce": "FxYVFBMSERAPDg0MCwoJCAcGBQQDAgEA",
+        "encryptedData": "MmTStaDS7Kq/TDXo3ozUiyIsJf+dLlHgK+XTgzTK2dqEnqLw7zw9N29iaLdXr2JfsJyg1dRZ7zGf",
+        "dataNonce": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYX",
+        "signature": "5C318j9lRahL9N+h7mLmOzdA8Yk3as8gsisRhBXKlVzijJtN5L9TFI8QlXfiO9B9XC8XAIuEG2Qt4KlAhfNTAQ==",
+        "signerDeviceId": "device-a",
+        "clock": {
+          "device-a": 1
+        },
+        "cryptoVersion": 1.5
+      },
+      "signerPublicKeyHex": "b533d8ad9fcfbdde0b481c1b334ddc3c53412fd614564e7e5afd020368d382c3",
+      "expectOutcome": "invalid",
+      "pins": "non-integer numeric cryptoVersion is malformed input"
+    },
+    {
+      "name": "cryptoVersion string rejected as invalid",
+      "pushItem": {
+        "id": "abc123def456",
+        "type": "note",
+        "operation": "create",
+        "encryptedKey": "vT5B5vaHXUGS99K+OomFXyDY9hJ0Ggro8H4is04BVTUOSz6YiD3Cspiz9n6SMOyM",
+        "keyNonce": "FxYVFBMSERAPDg0MCwoJCAcGBQQDAgEA",
+        "encryptedData": "MmTStaDS7Kq/TDXo3ozUiyIsJf+dLlHgK+XTgzTK2dqEnqLw7zw9N29iaLdXr2JfsJyg1dRZ7zGf",
+        "dataNonce": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYX",
+        "signature": "5C318j9lRahL9N+h7mLmOzdA8Yk3as8gsisRhBXKlVzijJtN5L9TFI8QlXfiO9B9XC8XAIuEG2Qt4KlAhfNTAQ==",
+        "signerDeviceId": "device-a",
+        "clock": {
+          "device-a": 1
+        },
+        "cryptoVersion": "1"
+      },
+      "signerPublicKeyHex": "b533d8ad9fcfbdde0b481c1b334ddc3c53412fd614564e7e5afd020368d382c3",
+      "expectOutcome": "invalid",
+      "pins": "string cryptoVersion is malformed input, never coerced"
+    },
+    {
+      "name": "cryptoVersion boolean rejected as invalid",
+      "pushItem": {
+        "id": "abc123def456",
+        "type": "note",
+        "operation": "create",
+        "encryptedKey": "vT5B5vaHXUGS99K+OomFXyDY9hJ0Ggro8H4is04BVTUOSz6YiD3Cspiz9n6SMOyM",
+        "keyNonce": "FxYVFBMSERAPDg0MCwoJCAcGBQQDAgEA",
+        "encryptedData": "MmTStaDS7Kq/TDXo3ozUiyIsJf+dLlHgK+XTgzTK2dqEnqLw7zw9N29iaLdXr2JfsJyg1dRZ7zGf",
+        "dataNonce": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYX",
+        "signature": "5C318j9lRahL9N+h7mLmOzdA8Yk3as8gsisRhBXKlVzijJtN5L9TFI8QlXfiO9B9XC8XAIuEG2Qt4KlAhfNTAQ==",
+        "signerDeviceId": "device-a",
+        "clock": {
+          "device-a": 1
+        },
+        "cryptoVersion": true
+      },
+      "signerPublicKeyHex": "b533d8ad9fcfbdde0b481c1b334ddc3c53412fd614564e7e5afd020368d382c3",
+      "expectOutcome": "invalid",
+      "pins": "boolean cryptoVersion is malformed input, never coerced"
+    },
+    {
+      "name": "cryptoVersion null rejected as invalid",
+      "pushItem": {
+        "id": "abc123def456",
+        "type": "note",
+        "operation": "create",
+        "encryptedKey": "vT5B5vaHXUGS99K+OomFXyDY9hJ0Ggro8H4is04BVTUOSz6YiD3Cspiz9n6SMOyM",
+        "keyNonce": "FxYVFBMSERAPDg0MCwoJCAcGBQQDAgEA",
+        "encryptedData": "MmTStaDS7Kq/TDXo3ozUiyIsJf+dLlHgK+XTgzTK2dqEnqLw7zw9N29iaLdXr2JfsJyg1dRZ7zGf",
+        "dataNonce": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYX",
+        "signature": "5C318j9lRahL9N+h7mLmOzdA8Yk3as8gsisRhBXKlVzijJtN5L9TFI8QlXfiO9B9XC8XAIuEG2Qt4KlAhfNTAQ==",
+        "signerDeviceId": "device-a",
+        "clock": {
+          "device-a": 1
+        },
+        "cryptoVersion": null
+      },
+      "signerPublicKeyHex": "b533d8ad9fcfbdde0b481c1b334ddc3c53412fd614564e7e5afd020368d382c3",
+      "expectOutcome": "invalid",
+      "pins": "null cryptoVersion is malformed input, not treated as absent"
+    },
+    {
+      "name": "cryptoVersion 2 rejected as unsupported",
+      "pushItem": {
+        "id": "abc123def456",
+        "type": "note",
+        "operation": "create",
+        "encryptedKey": "vT5B5vaHXUGS99K+OomFXyDY9hJ0Ggro8H4is04BVTUOSz6YiD3Cspiz9n6SMOyM",
+        "keyNonce": "FxYVFBMSERAPDg0MCwoJCAcGBQQDAgEA",
+        "encryptedData": "MmTStaDS7Kq/TDXo3ozUiyIsJf+dLlHgK+XTgzTK2dqEnqLw7zw9N29iaLdXr2JfsJyg1dRZ7zGf",
+        "dataNonce": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYX",
+        "signature": "5C318j9lRahL9N+h7mLmOzdA8Yk3as8gsisRhBXKlVzijJtN5L9TFI8QlXfiO9B9XC8XAIuEG2Qt4KlAhfNTAQ==",
+        "signerDeviceId": "device-a",
+        "clock": {
+          "device-a": 1
+        },
+        "cryptoVersion": 2
+      },
+      "signerPublicKeyHex": "b533d8ad9fcfbdde0b481c1b334ddc3c53412fd614564e7e5afd020368d382c3",
+      "expectOutcome": "unsupported",
+      "pins": "2 is reserved and unimplemented; must fail with update-required before verify"
+    },
+    {
+      "name": "cryptoVersion 99 rejected as unsupported",
+      "pushItem": {
+        "id": "abc123def456",
+        "type": "note",
+        "operation": "create",
+        "encryptedKey": "vT5B5vaHXUGS99K+OomFXyDY9hJ0Ggro8H4is04BVTUOSz6YiD3Cspiz9n6SMOyM",
+        "keyNonce": "FxYVFBMSERAPDg0MCwoJCAcGBQQDAgEA",
+        "encryptedData": "MmTStaDS7Kq/TDXo3ozUiyIsJf+dLlHgK+XTgzTK2dqEnqLw7zw9N29iaLdXr2JfsJyg1dRZ7zGf",
+        "dataNonce": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYX",
+        "signature": "5C318j9lRahL9N+h7mLmOzdA8Yk3as8gsisRhBXKlVzijJtN5L9TFI8QlXfiO9B9XC8XAIuEG2Qt4KlAhfNTAQ==",
+        "signerDeviceId": "device-a",
+        "clock": {
+          "device-a": 1
+        },
+        "cryptoVersion": 99
+      },
+      "signerPublicKeyHex": "b533d8ad9fcfbdde0b481c1b334ddc3c53412fd614564e7e5afd020368d382c3",
+      "expectOutcome": "unsupported",
+      "pins": "any future integer > 1 must fail with update-required before verify"
     }
   ]
 }

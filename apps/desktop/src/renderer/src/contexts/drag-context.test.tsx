@@ -30,6 +30,8 @@ vi.mock('@dnd-kit/sortable', () => ({
   sortableKeyboardCoordinates: vi.fn()
 }))
 
+vi.mock('@/services/tasks-service', () => ({ queueTaskReorder: vi.fn() }))
+
 import {
   DragProvider,
   dragAnnouncements,
@@ -37,6 +39,7 @@ import {
   useDragContext
 } from './drag-context'
 import type { Task } from '@/data/task-model'
+import { useDragHandlers } from '@/hooks/use-drag-handlers'
 
 const task = (id: string, title = id): Task =>
   ({
@@ -367,5 +370,60 @@ describe('dragAnnouncements', () => {
     ).toBe('Task Write tests archived.')
     expect(dragAnnouncements.onDragEnd({ active, over: null } as any)).toBe('Drop cancelled.')
     expect(dragAnnouncements.onDragCancel()).toBe('Drag cancelled.')
+  })
+})
+
+describe('calendar occurrence drops', () => {
+  it('keeps a repeating task occurrence drag out of the task drop pipeline', () => {
+    const onUpdateTask = vi.fn()
+    const onDeleteTask = vi.fn()
+    const tasks = [task('series-1', 'Water plants'), task('task-2', 'Other')]
+    function Wrapper({ children }: { children: ReactNode }) {
+      const { handleDragEnd } = useDragHandlers({ tasks, projects: [], onUpdateTask, onDeleteTask })
+      return (
+        <DragProvider
+          tasks={tasks}
+          selectedIds={new Set(['series-1', 'task-2'])}
+          onDragEnd={handleDragEnd}
+        >
+          {children}
+        </DragProvider>
+      )
+    }
+    const { result } = renderHook(() => useDragContext(), { wrapper: Wrapper })
+    const active = {
+      id: 'occurrence:task:series-1:2026-07-20',
+      data: {
+        current: {
+          type: 'calendar-task-occurrence',
+          calendarItem: { sourceType: 'task', sourceId: 'series-1', isOccurrence: true }
+        }
+      },
+      rect: { current: { initial: { width: 100 } } }
+    }
+
+    act(() => {
+      dndMocks.latestProps?.onDragStart({ active })
+    })
+    expect(result.current.dragState.isDragging).toBe(false)
+    expect(result.current.dragState.activeIds).toEqual([])
+
+    const targets = [
+      { type: 'date', date: new Date(2026, 6, 22), dueTime: '10:00' },
+      { type: 'date', date: new Date(2026, 6, 22) },
+      { type: 'project', projectId: 'project-2' },
+      { type: 'section', sectionId: 'tomorrow' },
+      { type: 'column', columnId: 'done' },
+      { type: 'task', sectionId: 'today' },
+      { type: 'trash' },
+      { type: 'archive' }
+    ]
+    for (const current of targets) {
+      act(() => {
+        dndMocks.latestProps?.onDragEnd({ active, over: { id: 'target', data: { current } } })
+      })
+    }
+    expect(onUpdateTask).not.toHaveBeenCalled()
+    expect(onDeleteTask).not.toHaveBeenCalled()
   })
 })

@@ -93,7 +93,7 @@ interface CalendarShellProps {
   ) => void | Promise<void>
   onPopoverDismiss: () => void
   onPopoverDraftChange: (draft: CalendarEventDraft) => void
-  onPopoverSave: () => void
+  onPopoverSave: () => void | Promise<void>
   onAnchorChange?: (date: string) => void
   onWeekVisibleRangeChange?: (startDate: string) => void
   onQuickSave?: (draft: CalendarEventDraft) => void | Promise<void>
@@ -338,6 +338,7 @@ export function CalendarShell({
         {...chipViewProps}
         onMoveEvent={onMoveEvent}
         todayRequestKey={todayRequestKey}
+        weekStartsOn={weekStartsOn}
         onQuickSave={onQuickSave}
         onVisibleDayStartChange={(_, startDate) => onWeekVisibleRangeChange?.(startDate)}
       />

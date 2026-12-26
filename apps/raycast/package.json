@@ -1,0 +1,160 @@
+{
+  "$schema": "https://www.raycast.com/schemas/extension.json",
+  "name": "memrynote",
+  "title": "MemryNote",
+  "description": "Capture ideas, search notes, manage tasks and calendar events, and write in your MemryNote journal.",
+  "icon": "extension-icon.png",
+  "author": "h4yfans",
+  "license": "MIT",
+  "platforms": [
+    "macOS"
+  ],
+  "categories": [
+    "Productivity",
+    "Applications"
+  ],
+  "commands": [
+    {
+      "name": "search-memrynote",
+      "title": "Search MemryNote",
+      "description": "Search notes, journal entries, tasks, and inbox items, or browse recent notes.",
+      "mode": "view"
+    },
+    {
+      "name": "capture-to-inbox",
+      "title": "Capture to Inbox",
+      "subtitle": "MemryNote",
+      "description": "Capture the text you type or select to the MemryNote inbox.",
+      "mode": "no-view",
+      "arguments": [
+        {
+          "name": "text",
+          "placeholder": "Text or link",
+          "type": "text",
+          "required": false
+        }
+      ]
+    },
+    {
+      "name": "triage-inbox",
+      "title": "Triage Inbox",
+      "subtitle": "MemryNote",
+      "description": "File, convert, snooze, archive, or delete MemryNote inbox items.",
+      "mode": "view"
+    },
+    {
+      "name": "capture-browser-tab",
+      "title": "Capture Browser Tab",
+      "subtitle": "MemryNote",
+      "description": "Save the active browser tab's link to the MemryNote inbox.",
+      "mode": "no-view"
+    },
+    {
+      "name": "show-tasks",
+      "title": "Show Tasks",
+      "subtitle": "MemryNote",
+      "description": "Review overdue, current, and upcoming tasks by project, or complete, reschedule, edit, and delete tasks.",
+      "mode": "view"
+    },
+    {
+      "name": "create-task",
+      "title": "Create Task",
+      "subtitle": "MemryNote",
+      "description": "Create a MemryNote task with a due date, priority and project.",
+      "mode": "view"
+    },
+    {
+      "name": "append-to-journal",
+      "title": "Append to Journal",
+      "subtitle": "MemryNote",
+      "description": "Add the text you type or select as a new line in today's MemryNote journal entry.",
+      "mode": "no-view",
+      "arguments": [
+        {
+          "name": "text",
+          "placeholder": "Text",
+          "type": "text",
+          "required": false
+        }
+      ]
+    },
+    {
+      "name": "open-journal",
+      "title": "Open Journal",
+      "subtitle": "MemryNote",
+      "description": "Read a journal entry, browse other days, or append text to the day you choose.",
+      "mode": "view"
+    },
+    {
+      "name": "show-agenda",
+      "title": "Show Agenda",
+      "subtitle": "MemryNote",
+      "description": "Review the next seven days of events, tasks, and dated notes, or edit and delete your own events.",
+      "mode": "view"
+    },
+    {
+      "name": "create-event",
+      "title": "Create Event",
+      "subtitle": "MemryNote",
+      "description": "Schedule an event in MemryNote with a start time and an optional end time, location, and description.",
+      "mode": "view"
+    },
+    {
+      "name": "create-note",
+      "title": "Create Note",
+      "subtitle": "MemryNote",
+      "description": "Create a MemryNote note with a title, a folder, tags and Markdown content.",
+      "mode": "view"
+    },
+    {
+      "name": "show-today-in-menu-bar",
+      "title": "Show Today in Menu Bar",
+      "subtitle": "MemryNote",
+      "description": "Count overdue tasks and tasks due today in the menu bar, and check your next timed event.",
+      "mode": "menu-bar",
+      "interval": "10m"
+    }
+  ],
+  "preferences": [
+    {
+      "name": "vault",
+      "title": "Vault",
+      "description": "Choose a vault folder or leave this blank to use your default or only vault.",
+      "type": "directory",
+      "required": false
+    },
+    {
+      "name": "cliPath",
+      "title": "CLI Path",
+      "description": "Choose a MemryNote app or command, or leave this blank to find the installed app.",
+      "type": "file",
+      "required": false
+    }
+  ],
+  "dependencies": {
+    "@raycast/api": "^2.17.1",
+    "@raycast/utils": "^2.3.3"
+  },
+  "devDependencies": {
+    "@raycast/eslint-config": "^2.2.0",
+    "@types/jsdom": "^30.0.0",
+    "@types/node": "26.6.5",
+    "@types/react": "19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "eslint": "^9.39.5",
+    "jsdom": "^31.3.0",
+    "prettier": "^3.10.3",
+    "react-dom": "^19.3.1",
+    "typescript": "~6.0.3",
+    "vitest": "^5.1.2"
+  },
+  "scripts": {
+    "build": "ray build -e dist -o dist",
+    "dev": "ray develop",
+    "fix-lint": "ray lint --fix",
+    "lint": "ray lint",
+    "test": "vitest run",
+    "prepublishOnly": "echo \"\\n\\nIt seems like you are trying to publish the Raycast extension to npm.\\n\\nIf you did intend to publish it to npm, remove the \\`prepublishOnly\\` script and rerun \\`npm publish\\` again.\\nIf you wanted to publish it to the Raycast Store instead, use \\`npm run publish\\` instead.\\n\\n\" && exit 1",
+    "publish": "npx @raycast/api@latest publish"
+  }
+}

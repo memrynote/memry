@@ -53,6 +53,38 @@ pub fn set_tags(
     })
 }
 
+/// [`set_tags`] for a live day only: a day that is absent or deleted stays so, and the given
+/// list is returned. For a mirror of a write the day's file already holds.
+pub fn set_live_tags(
+    conn: &Connection,
+    date: &str,
+    tags: &[String],
+    device_id: &str,
+    now_ms: i64,
+) -> Result<Vec<String>, StorageError> {
+    write_day(conn, date, false, device_id, now_ms, |object| {
+        let (next, changes) = tags::set_changes(object, ITEM_TYPE, date, tags)?;
+        Ok((changes, next))
+    })
+}
+
+/// [`set_live_tags`] inside the caller's transaction, for a write that also records what the
+/// day's file says (`notes::file_tags`).
+#[cfg(feature = "markdown")]
+pub(crate) fn set_live_tags_in(
+    tx: &Connection,
+    date: &str,
+    tags: &[String],
+    device_id: &str,
+    now_ms: i64,
+) -> Result<Vec<String>, StorageError> {
+    let (next, _) = write_day_in(tx, date, false, device_id, now_ms, |object| {
+        let (next, changes) = tags::set_changes(object, ITEM_TYPE, date, tags)?;
+        Ok::<_, StorageError>((changes, next))
+    })?;
+    Ok(next)
+}
+
 /// Replaces the day's `aliases`, normalized as a note's are with the date as
 /// the title (desktop `remoteAliases(data.aliases, date)`). An empty list is
 /// written as `[]`, which clears on every receiver; `null` would keep theirs.
@@ -66,7 +98,31 @@ pub fn set_aliases(
     now_ms: i64,
 ) -> Result<Vec<String>, StorageError> {
     let next = names::normalize_aliases(date, aliases);
-    write_day(conn, date, !next.is_empty(), device_id, now_ms, |object| {
+    write_aliases(conn, date, !next.is_empty(), next, device_id, now_ms)
+}
+
+/// [`set_aliases`] for a live day only: a day that is absent or deleted stays so. For a mirror
+/// of a write the day's file already holds (`notes::take_file_aliases`).
+pub fn set_live_aliases(
+    conn: &Connection,
+    date: &str,
+    aliases: &[String],
+    device_id: &str,
+    now_ms: i64,
+) -> Result<Vec<String>, StorageError> {
+    let next = names::normalize_aliases(date, aliases);
+    write_aliases(conn, date, false, next, device_id, now_ms)
+}
+
+fn write_aliases(
+    conn: &Connection,
+    date: &str,
+    creates: bool,
+    next: Vec<String>,
+    device_id: &str,
+    now_ms: i64,
+) -> Result<Vec<String>, StorageError> {
+    write_day(conn, date, creates, device_id, now_ms, |object| {
         let stored: Option<Vec<String>> = object
             .get("aliases")
             .and_then(|value| serde_json::from_value(value.clone()).ok());
@@ -174,6 +230,78 @@ pub fn rename_property(
     })
 }
 
+/// A day opened by its first write on desktop (`createJournalEntry`): the record and what it
+/// holds after the write.
+#[derive(Debug, Clone, PartialEq)]
+pub struct OpenedWith {
+    pub id: String,
+    /// This call created the entry, or revived a deleted one: a failed write after it takes the
+    /// entry back.
+    pub opened: bool,
+    /// This call revived a deleted entry, whose document still holds the body it was deleted
+    /// with.
+    pub revived: bool,
+    pub tags: Vec<String>,
+    /// Without the reserved `date`.
+    pub properties: Map<String, Value>,
+}
+
+/// Opens the day for `date` with `tags` and `properties`, in one transaction and one outbox row.
+/// A day created or revived here takes both, a revived one in place of what it was deleted
+/// with; a live entry keeps its own, and the answer is what it holds, so the file the caller
+/// writes from the answer says what the record says. A `date` property is dropped, a stored
+/// one kept. A revived day's record `content` is cleared: the caller replaces its body.
+pub fn open_with(
+    conn: &Connection,
+    date: &str,
+    tags: &[String],
+    properties: &Map<String, Value>,
+    device_id: &str,
+    now_ms: i64,
+) -> Result<OpenedWith, StorageError> {
+    let tx = nested_tx::begin(conn).map_err(failed)?;
+    let opened = journal::open_day_in(&tx, date, device_id, now_ms)?;
+    let stored = require_payload(&tx, ITEM_TYPE, &opened.id)?;
+    let object = stored.object();
+    let mut values = properties::read_values(object, ITEM_TYPE, date)?;
+    if !(opened.created || opened.revived) {
+        return Ok(OpenedWith {
+            tags: tags::list(&tx, ITEM_TYPE, &opened.id)?,
+            properties: visible(values),
+            id: opened.id,
+            opened: false,
+            revived: false,
+        });
+    }
+    let (next_tags, mut changes) = tags::set_changes(object, ITEM_TYPE, date, tags)?;
+    values.retain(|name, _| name == RESERVED_PROPERTY);
+    for (name, value) in properties {
+        if name != RESERVED_PROPERTY {
+            values.insert(name.clone(), value.clone());
+        }
+    }
+    if properties::read_values(object, ITEM_TYPE, date)? != values {
+        changes.extend(properties_change(&values));
+    }
+    // A revived day's stored `content` is the text it was deleted with: its upsert never
+    // carries it, whether or not the fields changed.
+    if opened.revived {
+        changes.push(("content", Change::Set(Value::Null)));
+    }
+    if !changes.is_empty() {
+        sync_items::apply_local_edit_in(&tx, ITEM_TYPE, &opened.id, &changes, now_ms)?;
+        outbox::enqueue(&tx, &outbox::Change::upsert(ITEM_TYPE, &opened.id), now_ms)?;
+    }
+    tx.commit().map_err(failed)?;
+    Ok(OpenedWith {
+        id: opened.id,
+        opened: true,
+        revived: opened.revived,
+        tags: next_tags,
+        properties: visible(values),
+    })
+}
+
 /// One metadata write on the day for `date`, in one transaction.
 ///
 /// `plan` reads the stored payload and returns the changes to merge (empty
@@ -192,35 +320,115 @@ where
     E: From<StorageError>,
 {
     let tx = nested_tx::begin(conn).map_err(failed)?;
-    if journal::live_entry(&tx, date)?.is_none() && !creates {
-        return plan(&Object::new()).map(|(_, out)| out);
+    let (out, wrote) = write_day_in(&tx, date, creates, device_id, now_ms, plan)?;
+    // Dropping the transaction rolls back what wrote nothing.
+    if wrote {
+        tx.commit().map_err(failed)?;
     }
-    let opened = journal::open_day_in(&tx, date, device_id, now_ms)?;
-    let stored = require_payload(&tx, ITEM_TYPE, &opened.id)?;
-    let (mut changes, out) = plan(stored.object())?;
-    let opened_now = opened.created || opened.revived;
+    Ok(out)
+}
+
+/// [`write_day`] inside the caller's transaction; `true` when it wrote (a revive alone is a
+/// write).
+fn write_day_in<T, E>(
+    tx: &Connection,
+    date: &str,
+    creates: bool,
+    device_id: &str,
+    now_ms: i64,
+    plan: impl FnOnce(&Object) -> Result<(Vec<(&'static str, Change)>, T), E>,
+) -> Result<(T, bool), E>
+where
+    E: From<StorageError>,
+{
+    if journal::live_entry(tx, date)?.is_none() && !creates {
+        return plan(&Object::new()).map(|(_, out)| (out, false));
+    }
+    let opened = journal::open_day_in(tx, date, device_id, now_ms)?;
+    let stored = require_payload(tx, ITEM_TYPE, &opened.id)?;
+    let (changes, out) = plan(stored.object())?;
     if changes.is_empty() {
-        // Dropping the transaction rolls back; a revive alone is still a write.
-        if opened_now {
-            tx.commit().map_err(failed)?;
-        }
-        return Ok(out);
+        return Ok((out, opened.created || opened.revived));
     }
+    edit_in(tx, &opened, stored.object(), changes, device_id, now_ms)?;
+    Ok((out, true))
+}
+
+/// A found file's frontmatter onto the day the caller's transaction just made or revived for
+/// it, in that day's one write, so a new day's `modifiedAt` stays its file's (#3547), as
+/// Electron's indexer writes a found day (`syncNoteToCache`, `vault/note-sync.ts:416-463`, from
+/// `vault/indexer.ts:340-372`). Desktop's only: the phone finds no files.
+///
+/// - Its declared `tags` (`declaredTags`, `vault/ingest-backfill.ts`), only when the record
+///   holds none: a revived day keeps the tags it was pulled or deleted with, as Electron's
+///   `initForNote` fills an empty tag list and never clears one.
+/// - Its `aliases`, stored as [`set_live_aliases`] stores them: a revived day's list is the
+///   file's, emptied when the file lists none but the day's date or has no `aliases` key, as
+///   Electron writes the file's list (`extractAliases`) every time.
+/// - Each property value the record lacks, none of the [`properties::RESERVED_DAY_KEYS`]; the
+///   file's values become the day's baseline (`properties::file_written`), which a later
+///   outside edit is measured against.
+#[cfg(feature = "markdown")]
+pub(crate) fn found_day_in(
+    tx: &Connection,
+    opened: &journal::OpenedDay,
+    file: &crate::domain::notes::journal_day::FileDay<'_>,
+    device_id: &str,
+    now_ms: i64,
+) -> Result<(), StorageError> {
+    let stored = require_payload(tx, ITEM_TYPE, &opened.id)?;
+    let object = stored.object();
+    let mut changes = Vec::new();
+    if tags::read_tags(object, "tags", ITEM_TYPE, &opened.id)?.is_empty() {
+        changes.extend(tags::set_changes(object, ITEM_TYPE, &opened.date, file.tags)?.1);
+    }
+    let names = names::normalize_aliases(&opened.date, file.aliases.unwrap_or_default());
+    let held: Option<Vec<String>> = object
+        .get("aliases")
+        .and_then(|value| serde_json::from_value(value.clone()).ok());
+    if held.as_ref() != Some(&names) && (held.is_some() || !names.is_empty()) {
+        let values = names.into_iter().map(Value::String).collect();
+        changes.push(("aliases", Change::Set(Value::Array(values))));
+    }
+    if let Some(values) = file.properties {
+        let current = properties::read_values(object, ITEM_TYPE, &opened.id)?;
+        let mut next = current.clone();
+        for (name, value) in values {
+            if !properties::RESERVED_DAY_KEYS.contains(&name.as_str()) {
+                next.entry(name.clone()).or_insert_with(|| value.clone());
+            }
+        }
+        if next.len() != current.len() {
+            changes.push(("properties", Change::Set(Value::Object(next))));
+        }
+        properties::file_written(tx, &opened.id, values.clone())?;
+    }
+    if changes.is_empty() {
+        return Ok(());
+    }
+    edit_in(tx, opened, object, changes, device_id, now_ms)
+}
+
+/// `changes` written to the day `open_day_in` gave, and queued.
+fn edit_in(
+    tx: &Connection,
+    opened: &journal::OpenedDay,
+    stored: &Object,
+    mut changes: Vec<(&'static str, Change)>,
+    device_id: &str,
+    now_ms: i64,
+) -> Result<(), StorageError> {
     if !opened.created {
         changes.push(("content", Change::Set(Value::Null)));
     }
-    if !opened_now {
+    if !(opened.created || opened.revived) {
         // `open_day_in` already stamped a created or revived day.
-        changes.push((
-            "clock",
-            Change::Set(next_clock(stored.object(), device_id)?),
-        ));
+        changes.push(("clock", Change::Set(next_clock(stored, device_id)?)));
         changes.push(("modifiedAt", Change::set(iso(now_ms)?)));
     }
-    sync_items::apply_local_edit_in(&tx, ITEM_TYPE, &opened.id, &changes, now_ms)?;
-    outbox::enqueue(&tx, &outbox::Change::upsert(ITEM_TYPE, &opened.id), now_ms)?;
-    tx.commit().map_err(failed)?;
-    Ok(out)
+    sync_items::apply_local_edit_in(tx, ITEM_TYPE, &opened.id, &changes, now_ms)?;
+    outbox::enqueue(tx, &outbox::Change::upsert(ITEM_TYPE, &opened.id), now_ms)?;
+    Ok(())
 }
 
 fn refuse_reserved(name: &str) -> Result<(), StorageError> {
@@ -236,8 +444,8 @@ fn properties_change(values: &Map<String, Value>) -> Vec<(&'static str, Change)>
     vec![("properties", Change::Set(Value::Object(values.clone())))]
 }
 
-/// The property map a caller sees: everything but the reserved `date`.
+/// The property map a caller sees: everything but the reserved `date`, the rest in their order.
 fn visible(mut values: Map<String, Value>) -> Map<String, Value> {
-    values.remove(RESERVED_PROPERTY);
+    values.shift_remove(RESERVED_PROPERTY);
     values
 }

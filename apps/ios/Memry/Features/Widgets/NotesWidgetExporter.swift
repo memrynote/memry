@@ -1,6 +1,5 @@
 import Foundation
 import MemryCore
-import WidgetKit
 
 // #4928. `notes.json`: what the Notes page lists, read through the core's
 // Notes handle (read-only, no keychain) and laid out with the page's own
@@ -70,17 +69,20 @@ struct NotesWidgetExporter: WidgetSnapshotExporter {
         }
 
         for source in context.placed.noteSources where showContent {
-            let listed: [NoteSummary]
+            let listed: [NoteSummary]?
             switch source {
             case .recent, .favorites: continue
             case let .folder(path):
-                guard folderNames[path] != nil else { file.gone.append(source.id); continue }
-                listed = notes.filter { $0.folderPath == path }
+                listed = folderNames[path] == nil ? nil : notes.filter { $0.folderPath == path }
             case let .tag(name):
                 // The core matches every spelling of the tag (`Work`, `work`),
                 // and a tag is there while a live note carries one.
-                listed = try reader.notesTagged(tag: name)
-                guard !listed.isEmpty else { file.gone.append(source.id); continue }
+                let tagged = try reader.notesTagged(tag: name)
+                listed = tagged.isEmpty ? nil : tagged
+            }
+            guard let listed else {
+                if context.knownNotes.noteSources.contains(source) { file.gone.append(source.id) }
+                continue
             }
             let sorted = order.sorted(listed)
             referenced += sorted.prefix(limit)
@@ -94,8 +96,12 @@ struct NotesWidgetExporter: WidgetSnapshotExporter {
         if showContent { file.picker = Self.picker(recent: recent, favorites: favorites.map(\.0), byId: byId) }
         // Body reads last: the files before this one are written already.
         file.pinned = Self.pinned(
-            context.placed.notes, reader: reader, byId: byId, folderNames: folderNames, showContent: showContent
+            context.placed.notes, known: context.knownNotes.notes, reader: reader,
+            byId: byId, folderNames: folderNames, showContent: showContent
         )
+        if !file.gone.isEmpty || file.pinned?.values.contains(where: { $0.state == .missing }) == true {
+            file.removalsVerified = true
+        }
         return file
     }
 
@@ -135,47 +141,5 @@ struct NotesWidgetExporter: WidgetSnapshotExporter {
         case .emoji, .hugeIcon: raw
         case .custom, .none: nil
         }
-    }
-}
-
-/// #4928, #4929. What the app reads of the widgets a user placed.
-enum WidgetPlacements {
-    struct Placed: Equatable, Sendable {
-        /// The sources the placed Notes widgets are set to.
-        var noteSources: Set<NoteSource> = []
-        /// The note ids the placed Note widgets are set to.
-        var notes: Set<String> = []
-    }
-
-    /// What the placed Notes and Note widgets are set to. Nil when WidgetKit
-    /// cannot say: the writer then keeps what the last file holds.
-    static func read(
-        _ read: @Sendable () async throws -> [WidgetInfo] = { try await WidgetCenter.shared.currentConfigurations() }
-    ) async -> Placed? {
-        do {
-            let placed = try await read()
-            return Placed(
-                noteSources: Set(placed.filter { $0.kind == WidgetKind.notes }.compactMap {
-                    $0.widgetConfigurationIntent(of: NotesConfigurationIntent.self)?.selection
-                }),
-                notes: Set(placed.filter { $0.kind == WidgetKind.note }.compactMap {
-                    $0.widgetConfigurationIntent(of: NoteConfigurationIntent.self)?.noteId
-                })
-            )
-        } catch {
-            Log.storage.error("the placed widgets could not be read", .code(ErrorMapping.userFacing(error).code))
-            return nil
-        }
-    }
-}
-
-extension WidgetPlacements.Placed {
-    /// What the last file of `vaultId` was written for.
-    init(_ last: NotesSnapshot?, vaultId: String) {
-        guard let last, last.vaultId == vaultId else {
-            self.init()
-            return
-        }
-        self.init(noteSources: last.placedSources, notes: Set(last.pinned.map { Array($0.keys) } ?? []))
     }
 }

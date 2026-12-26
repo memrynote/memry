@@ -32,7 +32,7 @@ export interface MoveBlockDialogProps {
   onOpenChange: (open: boolean) => void
   /**
    * The note the block is being moved OUT of; never offered as a target, nor
-   * is an image, PDF, audio or video file, which main refuses.
+   * is an image, PDF, audio or video file, which cannot take a block.
    */
   currentNoteId: string
   onSelect: (targetNoteId: string) => void

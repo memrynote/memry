@@ -1,3 +1,4 @@
+import { commands } from '../../../../generated/bindings'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { toast } from 'sonner'
@@ -16,8 +17,7 @@ const mocks = vi.hoisted(() => ({
     },
     isLoading: false,
     updateSettings: vi.fn()
-  },
-  setZoomFactor: vi.fn()
+  }
 }))
 
 vi.mock('@/hooks/use-general-settings', () => ({
@@ -44,7 +44,6 @@ describe('Appearance zoom stepper', () => {
       zoomFactor: 1
     }
     mocks.generalSettings.updateSettings.mockResolvedValue(true)
-    window.api = { setZoomFactor: mocks.setZoomFactor } as unknown as typeof window.api
   })
 
   it('#given the increase button #then the interface grows one stop and the stop is saved', async () => {
@@ -52,7 +51,7 @@ describe('Appearance zoom stepper', () => {
 
     fireEvent.click(increaseButton())
 
-    expect(mocks.setZoomFactor).toHaveBeenCalledWith(1.1)
+    expect(commands.appSetZoomFactor).toHaveBeenCalledWith(1.1)
     expect(screen.getByText('110%')).toBeInTheDocument()
     await waitFor(() =>
       expect(mocks.generalSettings.updateSettings).toHaveBeenCalledWith({ zoomFactor: 1.1 })
@@ -64,7 +63,7 @@ describe('Appearance zoom stepper', () => {
 
     fireEvent.click(decreaseButton())
 
-    expect(mocks.setZoomFactor).toHaveBeenCalledWith(0.9)
+    expect(commands.appSetZoomFactor).toHaveBeenCalledWith(0.9)
     expect(screen.getByText('90%')).toBeInTheDocument()
     await waitFor(() =>
       expect(mocks.generalSettings.updateSettings).toHaveBeenCalledWith({ zoomFactor: 0.9 })
@@ -111,7 +110,7 @@ describe('Appearance zoom stepper', () => {
 
     fireEvent.click(screen.getByLabelText('Reset zoom to default'))
 
-    expect(mocks.setZoomFactor).toHaveBeenCalledWith(1)
+    expect(commands.appSetZoomFactor).toHaveBeenCalledWith(1)
     expect(screen.getByText('100%')).toBeInTheDocument()
     await waitFor(() =>
       expect(mocks.generalSettings.updateSettings).toHaveBeenCalledWith({ zoomFactor: 1 })
@@ -127,14 +126,14 @@ describe('Appearance zoom stepper', () => {
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Failed to update zoom level'))
     // useThemeSync never re-runs for a value that never changed, so the row has
     // to hand the previous factor back to the frame itself.
-    expect(mocks.setZoomFactor).toHaveBeenLastCalledWith(1)
+    expect(commands.appSetZoomFactor).toHaveBeenLastCalledWith(1)
   })
 
   it('#given settings closed straight after a click #then the pending factor is saved rather than dropped', async () => {
     const { unmount } = render(<AppearanceSettings />)
 
     fireEvent.click(decreaseButton())
-    expect(mocks.setZoomFactor).toHaveBeenCalledWith(0.9)
+    expect(commands.appSetZoomFactor).toHaveBeenCalledWith(0.9)
 
     unmount()
 

@@ -206,7 +206,7 @@ export const TabPaneWithDropZones = ({
         <SplitDropZones groupId={groupId} isActive={showDropZones} />
 
         {/* Same zones for a sidebar row dragged in (native drag and drop) */}
-        <NativeSplitDropZones groupId={groupId} editorOwnsCenter={activeTab?.type === 'note'} />
+        <NativeSplitDropZones groupId={groupId} activeTabType={activeTab?.type} />
       </div>
     </div>
   )

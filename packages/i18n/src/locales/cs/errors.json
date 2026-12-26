@@ -13,34 +13,42 @@
     "invalidPath": "Vybraná cesta není platným umístěním trezoru.",
     "permissionDenied": "Přístup byl odepřen. Zkontrolujte, zda máte přístup k této složce.",
     "alreadyExists": "Na tomto místě již existuje trezor.",
-    "corrupted": "Tento trezor je zřejmě poškozený. Zkuste ho obnovit ze zálohy."
+    "corrupted": "Tento trezor je zřejmě poškozený. Zkuste ho obnovit ze zálohy.",
+    "journalFormatIncomplete": "Tento formát data neumí pojmenovat každý den, proto nebyl uložen. Uveďte rok, měsíc a den.",
+    "journalFolderInvalid": "Deník nemůže být v této složce, proto se změna neuložila. Vyberte viditelnou složku, která není vyloučená ani není odkazem.",
+    "journalFolderRespelled": "Název složky deníku se liší jen velikostí písmen, proto změna nebyla uložena. Místo toho složku přejmenujte v postranním panelu.",
+    "journalDaysNotRenamed": "Změna se neuložila, protože některé dny deníku se tam nepodařilo přesunout ({count}). Nový název dne možná už má jiný soubor.",
+    "journalUnlisted": "Složku deníku se nepodařilo přečíst, proto se změna neuložila. Ověřte, že k ní máte přístup.",
+    "excludeUnwatched": "Vyloučené složky byly uloženy, ale změny provedené mimo aplikaci se zobrazí až po opětovném otevření trezoru.",
+    "journalChangeWaits": "Dřívější změna složky deníku nebo formátu data nebyla dokončena. Otevřete trezor znovu, aby se dokončila, a pak to zkuste znovu.",
+    "journalFolderHeld": "Složka deníku byla přesunuta mimo aplikaci a její dny ji tam zatím nemohou následovat. Vraťte složku zpět nebo ji přesuňte do jedné běžné složky trezoru a zkuste to znovu.",
+    "journalMovesWait": "Přesun poznámky nebo složky nebyl dokončen. Otevřete trezor znovu, aby se dokončil, a pak nastavení deníku změňte znovu.",
+    "journalChangeUnrecorded": "Změnu deníku se nepodařilo připravit, takže se žádný den deníku nepřesunul a uložené nastavení zůstává. Zkuste to znovu.",
+    "settingsUnreadable": "Složky nelze přesouvat, dokud nelze přečíst soubor nastavení trezoru (.memry/config.json). Opravte tento soubor a zkuste to znovu.",
+    "settingsUnreadableDelete": "Složky nelze mazat, dokud nelze přečíst soubor nastavení trezoru (.memry/config.json). Opravte tento soubor a zkuste to znovu.",
+    "settingsUnreadableJournalDay": "Dny deníku nelze vytvářet, dokud nelze přečíst soubor nastavení trezoru (.memry/config.json). Opravte tento soubor a zkuste to znovu.",
+    "electronNotImported": "Tento trezor obsahuje data z předchozí aplikace MemryNote, která ještě nebyla přesunuta, proto ho zde nelze otevřít. Spusťte MemryNote na počítači, kde jste používali předchozí aplikaci, aby trezor přesunula, pak tuto složku zkopírujte nebo synchronizujte sem a otevřete ji znovu. Pokud se tento trezor synchronizuje s vaším účtem, můžete místo toho zvolit Otevřít z Memrynote Sync.",
+    "electronNotMoved": "Tento trezor obsahuje data z předchozí aplikace MemryNote, která ještě nebyla přesunuta, proto ho zde nelze otevřít. Přesuňte ho nyní a otevřete ho v této aplikaci.",
+    "electronReimportUnavailable": "Tento trezor nelze znovu importovat: už obsahuje poznámky, nebo jeho složka už neobsahuje data z předchozí aplikace MemryNote. Nic se nezměnilo.",
+    "electronReimportHeld": "Tento trezor už má data v této aplikaci, proto ho nelze znovu importovat z této složky: opětovný import by je skryl. Vaše soubory a data zůstanou beze změny."
   },
   "note": {
     "notFound": "Tato poznámka nebyla nalezena. Možná byla smazána.",
+    "excluded": "Tato poznámka je ve vyloučené složce, takže ji nelze změnit.",
     "invalidFrontmatter": "Tato poznámka má neplatná metadata a nelze ji přečíst.",
+    "invalidTitle": "Název poznámky musí mít 1 až 200 znaků.",
     "duplicateId": "Poznámka s tímto ID již existuje.",
     "writeFailed": "Tuto poznámku se nepodařilo uložit. Zkontrolujte místo na disku a oprávnění.",
     "readFailed": "Tuto poznámku se nepodařilo přečíst. Soubor může být uzamčen nebo poškozen.",
     "deleteFailed": "Tuto poznámku se nepodařilo smazat. Zkontrolujte oprávnění souboru.",
     "invalidPath": "Cesta poznámky je neplatná.",
     "createFailed": "Nepodařilo se vytvořit poznámku",
-    "updateFailed": "Nepodařilo se aktualizovat poznámku",
     "renameFailed": "Nepodařilo se přejmenovat poznámku",
-    "moveFailed": "Nepodařilo se přesunout poznámku",
-    "applyTemplateFailed": "Nepodařilo se použít šablonu",
-    "appendBlocksFailed": "Blok se nepodařilo přesunout do této poznámky",
-    "appendIntoCaseTwin": "Tato poznámka sdílí soubor s poznámkou, jejíž název se liší jen velikostí písmen. Jednu z nich přejmenujte a pak blok přesuňte znovu.",
-    "appendIntoBinary": "Blok lze přesunout jen do poznámky, ne do obrázku, PDF, zvukového nebo video souboru.",
     "appendToJournalFailed": "Blok se nepodařilo přesunout do tohoto dne deníku",
     "appendToSameJournalDay": "Blok už v tomto dni je.",
-    "caseTwinMoveRefused": "Tato poznámka sdílí soubor s poznámkou, jejíž název se liší jen velikostí písmen, takže ji tímto způsobem nelze přesunout. Přejmenujte nebo přesuňte druhou poznámku, nebo smažte kopii, kterou nepotřebujete.",
     "exportPdfFailed": "Nepodařilo se exportovat PDF",
-    "exportHtmlFailed": "Nepodařilo se exportovat HTML",
-    "restoreVersionFailed": "Nepodařilo se obnovit verzi",
-    "deleteVersionFailed": "Nepodařilo se smazat verzi",
     "reorderFailed": "Nepodařilo se změnit pořadí poznámek",
-    "importFilesFailed": "Nepodařilo se importovat soubory",
-    "setLocalOnlyFailed": "Poznámku se nepodařilo nastavit jako pouze místní"
+    "tooLargeToSync": "Tato poznámka je příliš velká na synchronizaci, proto zůstává v tomto zařízení. Pomůže ji rozdělit na menší poznámky."
   },
   "database": {
     "connectionFailed": "K místní databázi se nepodařilo připojit. Zkuste aplikaci restartovat.",
@@ -61,25 +69,24 @@
     "writeFailed": "Přílohu se nepodařilo uložit. Zkontrolujte místo na disku.",
     "diskFull": "Na disku není dost místa pro uložení této přílohy. Uvolněte místo a stahování se dokončí.",
     "deleteFailed": "Smazání přílohy se nezdařilo.",
-    "uploadFailed": "Nahrání přílohy se nezdařilo",
-    "uploadProgressFailed": "Nepodařilo se načíst průběh nahrávání",
-    "downloadFailed": "Stažení přílohy se nezdařilo",
     "downloadGone": "Tento soubor už na synchronizačním serveru není. Pokud ho ještě má jiné zařízení, přidejte ho z něj znovu.",
     "downloadMissing": "Tento soubor zatím na synchronizačním serveru není. Otevřete ho znovu zítra a zkontrolujte to.",
     "downloadNeedsSync": "Synchronizace neběží, proto tento soubor nelze stáhnout. Stáhne se sám, jakmile synchronizace poběží.",
-    "downloadProgressFailed": "Nepodařilo se načíst průběh stahování",
     "exceedsMaxSize": "Soubor je příliš velký: {size} překračuje limit {limit}",
-    "exceedsPlanLimit": "Soubor je větší, než váš plán dovoluje: {size} překračuje {limit}",
     "emptyFile": "Prázdný soubor nelze nahrát",
-    "emptyNotAttached": "Tento soubor je prázdný, proto nebyl přiložen. Pokud jste vložili obrázek, zkopírujte ho znovu a vložte.",
     "textInMediaFile": "Tento soubor obsahuje text místo média, které uvádí jeho název"
   },
   "crdt": {
-    "persistenceDegradedTitle": "V tomto zařízení se neukládá historie úprav",
-    "persistenceDegradedBody": "Vaše poznámky jsou v bezpečí – jsou uložené v trezoru jako obyčejné soubory a normálně se otevírají i ukládají. Jen místní historie úprav a stav slučování v tomto zařízení běží v paměti, takže při každém spuštění aplikace memrynote začínají od nuly.",
+    "databaseReadOnlyTitle": "Toto zařízení nemůže ukládat změny",
+    "databaseReadOnlyBody": "memrynote nemůže zapisovat do složky .memry tohoto trezoru ani do souborů v ní, proto se poznámky otevírají jen pro čtení. Povolte zápis do nich a restartujte memrynote.",
+    "editsNotSavedTitle": "Vaše poslední úpravy této poznámky se nepodařilo uložit",
+    "editsNotSavedBody": "memrynote to zkouší znovu, dokud je poznámka otevřená. Pokud ji zavřete, nejdřív si zkopírujte, co jste napsali.",
     "writebackFailedTitle": "Soubor poznámky na disku se nepodařilo aktualizovat",
     "writebackFailedTitleNamed": "„{title}“ se na disku nepodařilo aktualizovat",
-    "writebackFailedBody": "Soubor na disku zůstal beze změny. Vaše úprava zůstává otevřená v memrynote, dokud aplikace běží; memrynote to zkusí znovu při vaší další úpravě."
+    "writebackFailedTitleMany": "Soubory poznámek na disku se nepodařilo aktualizovat: {count}",
+    "writebackFailedBody": "Soubor na disku zůstal beze změny. Vaše úprava zůstává otevřená v memrynote, dokud aplikace běží; memrynote to zkusí znovu při vaší další úpravě.",
+    "writebackFailedFrontmatterBody": "Frontmatter souboru (blok mezi řádky --- nahoře) nelze přečíst, a proto memrynote soubor nechává beze změny. Vaše úpravy zůstávají v memrynote. Opravíte-li soubor mimo memrynote, nahradí je text souboru, proto si nejdřív zkopírujte, co potřebujete.",
+    "writebackFailedFrontmatterBodyMany": "Frontmatter těchto souborů (blok mezi řádky --- nahoře) nelze přečíst, a proto memrynote soubory nechává beze změny. Vaše úpravy zůstávají v memrynote. Opravíte-li soubory mimo memrynote, nahradí je text souborů, proto si nejdřív zkopírujte, co potřebujete."
   },
   "encryption": {
     "failed": "Data se nepodařilo zašifrovat. Vaše klíče může být nutné regenerovat.",
@@ -105,6 +112,7 @@
     "noteTooLarge": "Poznámka je příliš velká na synchronizaci. Pomůže ji rozdělit na menší poznámky.",
     "noteTooLargeNamed": "Poznámka „{title}“ je příliš velká na synchronizaci. Pomůže ji rozdělit na menší poznámky.",
     "attachmentUploadFailed": "Přílohu „{filename}“ se nepodařilo synchronizovat. Zůstává v tomto zařízení.",
+    "attachmentDownloadFailed": "Přílohu \"{filename}\" se nepodařilo stáhnout do tohoto zařízení.",
     "paymentRequired": "Pro použití hostované šifrované synchronizace je vyžadován placený plán Sync.",
     "vaultLimitExceeded": "Váš plán umožňuje synchronizovat méně trezorů, než má tento účet, takže tento trezor zůstane jen v tomto zařízení. Odeberte trezor ze svého účtu v Nastavení → Účet, nebo přejděte na vyšší plán.",
     "certificatePinFailed": "Zabezpečené připojení se nezdařilo. Zkontrolujte připojení k síti.",
@@ -125,12 +133,7 @@
     "securityQuarantinePermanent": "Položku synchronizace nebylo možné ověřit a byla kvůli bezpečnosti umístěna do karantény.",
     "securityQuarantineRetry": "U položky synchronizace se nezdařilo ověření podpisu a pokus bude zopakován.",
     "certificatePinPaused": "Zabezpečené připojení k synchronizačnímu serveru se nepodařilo ověřit. Synchronizace byla z důvodu vaší ochrany pozastavena.",
-    "vaultRecovered": "Klíč trezoru byl obnoven. Synchronizace bude pokračovat.",
-    "serverUnreachable": "K synchronizačnímu serveru se nepodařilo připojit. Zkontrolujte prosím připojení k internetu.",
-    "keyPersistenceFailed": "Šifrovací klíč se nepodařilo bezpečně uložit. Registrace zařízení byla vrácena zpět. Zkuste to prosím znovu.",
-    "historyFetchFailed": "Nepodařilo se načíst historii synchronizace",
-    "updateSyncedSettingFailed": "Nepodařilo se aktualizovat synchronizované nastavení",
-    "requestTimedOut": "Časový limit požadavku na synchronizaci vypršel. Zkontrolujte prosím připojení k internetu."
+    "vaultRecovered": "Klíč trezoru byl obnoven. Synchronizace bude pokračovat."
   },
   "googleCalendar": {
     "requestRejected": "Google tuto položku odmítl. Zkontrolujte její datum a čas a zkuste to znovu.",
@@ -143,8 +146,7 @@
     "temporarilyUnavailable": "Google Calendar je dočasně nedostupný. Zkuste to prosím za okamžik znovu."
   },
   "agent": {
-    "runtimeStarting": "Běhové prostředí agenta se spouští. Zkuste to znovu.",
-    "conversationBusy": "V konverzaci právě probíhá odpověď"
+    "runtimeStarting": "Běhové prostředí agenta se spouští. Zkuste to znovu."
   },
   "ai": {
     "inlineDisabled": "Úpravy pomocí AI přímo v textu jsou vypnuté",
@@ -153,7 +155,8 @@
     "apiKeyMissing": "Pro nástroje psaní přidejte svůj klíč API {provider} v Nastavení → AI.",
     "apiKeyInvalid": "Váš klíč API {provider} byl odmítnut. Zkontrolujte jej v Nastavení → AI.",
     "ollamaUnreachable": "Ollama neběží. Spusťte ji příkazem „ollama serve“ nebo v Nastavení → AI zvolte jiného poskytovatele.",
-    "providerUnreachable": "Poskytovatele {provider} se nepodařilo kontaktovat. Zkontrolujte připojení k internetu a zkuste to znovu."
+    "providerUnreachable": "Poskytovatele {provider} se nepodařilo kontaktovat. Zkontrolujte připojení k internetu a zkuste to znovu.",
+    "keychainUnavailable": "memrynote nemá přístup ke klíčence systému, takže klíč API pro AI nebyl načten ani uložen. Odemkněte klíčenku a zkuste to znovu."
   },
   "auth": {
     "notAuthenticated": "Nejste přihlášeni",
@@ -161,27 +164,18 @@
     "setupSessionExpiredLinking": "Přihlášení vypršelo dříve, než se toto zařízení stihlo propojit. Přihlaste se znovu a pak kód naskenujte ještě jednou.",
     "linkAccountMismatch": "Toto zařízení je přihlášeno k jinému účtu Memry než zařízení, které zobrazuje kód. Přihlaste se zde účtem toho zařízení, nebo zobrazte kód na zařízení přihlášeném k tomuto účtu.",
     "invalidRecoveryPhraseFormat": "Neplatný formát fráze pro obnovení",
+    "linkCodeExpired": "Platnost tohoto propojovacího kódu vypršela. Zobrazte na druhém zařízení nový kód a naskenujte ho.",
+    "linkSecretInvalid": "Tento kód není ten, který zobrazuje vaše druhé zařízení. Zobrazte na druhém zařízení nový kód a naskenujte ho.",
+    "linkCodeTaken": "Tento propojovací kód už použilo jiné zařízení. Zobrazte na druhém zařízení nový kód a naskenujte ho.",
+    "linkCodeInactive": "Tento propojovací kód už není aktivní. Byl použit, zrušen nebo nahrazen novějším. Zobrazte na druhém zařízení nový kód a naskenujte ho.",
     "recoveryPhraseMismatch": "Fráze pro obnovení nesouhlasí. Zkuste to prosím znovu.",
     "cannotRemoveCurrentDevice": "Aktuální zařízení nelze odebrat",
-    "requestOtpFailed": "Nepodařilo se vyžádat jednorázový kód",
-    "verifyOtpFailed": "Nepodařilo se ověřit jednorázový kód",
-    "resendOtpFailed": "Nepodařilo se znovu odeslat jednorázový kód",
-    "linkDeviceQrFailed": "Zařízení se nepodařilo propojit pomocí QR kódu",
-    "completeLinkingFailed": "Nepodařilo se dokončit propojení",
-    "finalizeVaultChoiceFailed": "Nepodařilo se dokončit výběr trezoru",
-    "pickFolderFailed": "Nepodařilo se vybrat složku",
-    "linkRecoveryPhraseFailed": "Nepodařilo se propojit pomocí fráze pro obnovení",
-    "approveLinkingFailed": "Nepodařilo se schválit propojení",
-    "fetchSasCodeFailed": "Nepodařilo se načíst kód SAS",
-    "removeDeviceFailed": "Nepodařilo se odebrat zařízení",
-    "renameDeviceFailed": "Nepodařilo se přejmenovat zařízení",
     "initiateOAuthFailed": "Nepodařilo se zahájit OAuth",
     "retryOAuthFailed": "Prohlížeč pro přihlášení se nepodařilo znovu otevřít. Spusťte přihlášení znovu.",
     "oauthExpired": "Platnost přihlášení vypršela. Zkuste to prosím znovu.",
     "oauthInvalidResponse": "Nepodařilo se získat platný odkaz pro přihlášení. Zkuste to prosím znovu.",
     "oauthCancelled": "Přihlášení přes Google bylo zrušeno. Zkuste to prosím znovu.",
-    "setupFirstDeviceOAuthFailed": "Nepodařilo se nastavit první zařízení přes OAuth",
-    "confirmRecoveryPhraseFailed": "Nepodařilo se potvrdit frázi pro obnovení"
+    "setupFirstDeviceOAuthFailed": "Nepodařilo se nastavit první zařízení přes OAuth"
   },
   "bookmark": {
     "alreadyBookmarked": "Položka už je v záložkách",
@@ -193,24 +187,7 @@
     "onlySourcesSelectable": "Vybrat lze pouze zdroje kalendáře",
     "onlyGoogleSourcesRetryable": "Zopakovat lze pouze zdroje kalendářů Google",
     "googleNotConnected": "Google Calendar není v tomto zařízení připojen",
-    "syncFailed": "Synchronizace se nezdařila",
-    "createEventFailed": "Nepodařilo se vytvořit událost v kalendáři",
-    "updateEventFailed": "Nepodařilo se aktualizovat událost v kalendáři",
-    "deleteEventFailed": "Nepodařilo se smazat událost v kalendáři",
-    "updateSourceSelectionFailed": "Nepodařilo se aktualizovat výběr zdrojů kalendáře",
-    "updateSubscriptionFailed": "Odebíraný kalendář se nepodařilo aktualizovat",
-    "connectProviderFailed": "Nepodařilo se připojit poskytovatele kalendáře",
-    "disconnectProviderFailed": "Nepodařilo se odpojit poskytovatele kalendáře",
-    "refreshProviderFailed": "Nepodařilo se obnovit poskytovatele kalendáře",
-    "listGoogleCalendarsFailed": "Nepodařilo se načíst seznam kalendářů Google",
-    "setDefaultGoogleCalendarFailed": "Nepodařilo se nastavit výchozí kalendář Google",
-    "retryGoogleSourceSyncFailed": "Nepodařilo se zopakovat synchronizaci zdroje Google Calendar",
-    "promoteExternalEventFailed": "Propojenou kopii externí události se nepodařilo vytvořit",
-    "onlyCalendarSourcesRetryable": "Zopakovat lze pouze zdroje kalendáře",
-    "invalidProviderSettings": "Neplatné nastavení poskytovatele kalendáře",
-    "getExternalEventFailed": "Tuto událost se nepodařilo načíst. V kalendáři stále je – zkuste ji otevřít znovu.",
-    "listLinkedNotesFailed": "Poznámky propojené s touto událostí se nepodařilo načíst.",
-    "getSeriesScopesFailed": "Nepodařilo se zjistit, kterých výskytů se změna může týkat. Událost zůstala beze změny."
+    "onlyCalendarSourcesRetryable": "Zopakovat lze pouze zdroje kalendáře"
   },
   "canvasFolder": {
     "exists": "Složka pláten s tímto názvem tu už existuje.",
@@ -221,40 +198,20 @@
   },
   "folder": {
     "createFailed": "Nepodařilo se vytvořit složku",
-    "renameFailed": "Nepodařilo se přejmenovat složku",
-    "renameCaseTwins": "Tato složka obsahuje poznámky, které sdílejí soubor s poznámkou, jejíž název složky se liší jen velikostí písmen. Nejprve tyto poznámky přejmenujte nebo přesuňte a pak složku přejmenujte.",
     "deleteFailed": "Nepodařilo se smazat složku",
+    "keptNotPulled": "Tato složka obsahuje poznámku, jejíž soubor byl smazán mimo memrynote, a její text se do tohoto zařízení ještě nesynchronizoval, takže ji nelze přesunout do koše. Nic nebylo smazáno. Počkejte na synchronizaci, nebo tuto poznámku nejprve smažte samostatně.",
+    "keptUnwritable": "Tato složka obsahuje poznámku, jejíž soubor byl smazán mimo memrynote, a její text nelze uložit do souboru pro koš. Nic nebylo smazáno. Tuto poznámku nejprve smažte samostatně.",
+    "trashUnavailable": "Tuto složku nešlo přesunout do koše. Nic, co v ní ještě zůstalo, nebylo smazáno.",
     "deleteCaseTwins": "Tato složka a složka se stejným názvem zapsaným jinak, například jinou velikostí písmen, jsou na disku jedna složka, takže jejím smazáním byste smazali poznámky v obou. Místo toho smažte nepotřebné poznámky jednu po druhé.",
-    "deleteWindowsName": "Název této složky končí tečkou nebo mezerou, kterou Windows ignoruje, takže jejím smazáním byste mohli smazat i jinou složku. Místo toho smažte poznámky v ní jednu po druhé.",
-    "setConfigFailed": "Nepodařilo se nastavit konfiguraci složky"
-  },
-  "folderView": {
-    "setConfigFailed": "Nepodařilo se nastavit konfiguraci",
-    "setViewFailed": "Nepodařilo se nastavit zobrazení",
-    "deleteViewFailed": "Nepodařilo se smazat zobrazení"
+    "recoveryUnresolved": "Tuto složku se nepodařilo ověřit v jejím umístění pro obnovení. Nic nebylo smazáno.",
+    "recoveryExpired": "Toto potvrzení obnovení složky již není platné. Zkuste složku smazat znovu."
   },
   "importer": {
-    "fileSelectionFailed": "Výběr souboru se nezdařil",
-    "importFailed": "Import se nezdařil",
-    "cancelFailed": "Zrušení se nezdařilo",
-    "previewFailed": "Náhled se nezdařil",
-    "listFailed": "Nepodařilo se načíst seznam importérů",
-    "appleNotesFoldersFailed": "Složky Apple Notes se nepodařilo načíst",
-    "appleNotesPasswordFailed": "Heslo k aplikaci Poznámky se nepodařilo ověřit.",
-    "onenoteStatusFailed": "Stav připojení k OneNote se nepodařilo načíst",
-    "onenoteConnectFailed": "Přihlášení k účtu Microsoft se nezdařilo",
-    "onenoteDisconnectFailed": "Účet Microsoft se nepodařilo odpojit",
-    "onenoteNotebooksFailed": "Poznámkové bloky OneNote se nepodařilo načíst",
-    "readwiseStatusFailed": "Stav připojení k Readwise se nepodařilo zjistit",
-    "readwiseConnectFailed": "K Readwise se nepodařilo připojit",
     "readwiseInvalidToken": "Readwise tento token nepřijal. Zkopírujte jej znovu z readwise.io/access_token.",
     "readwiseRateLimited": "Readwise právě omezuje počet požadavků. Zkuste to za minutu.",
     "readwiseUnreachable": "Readwise se nepodařilo kontaktovat. Zkontrolujte připojení a zkuste to znovu.",
-    "readwiseDisconnectFailed": "Readwise se nepodařilo odpojit",
-    "readwiseSyncFailed": "Synchronizaci s Readwise se nepodařilo spustit",
     "readwiseRunUnavailable": "Readwise se v tomto zařízení nesynchronizuje.",
     "readwiseRunInProgress": "Import z Readwise už běží. Zkuste to znovu po jeho dokončení.",
-    "readwiseOptionsFailed": "Nastavení Readwise se nepodařilo uložit",
     "readwiseNotConnected": "Readwise není připojen. Nejprve vložte svůj přístupový token.",
     "readwiseSyncsElsewhere": "Readwise se synchronizuje v jiném zařízení. Spusťte tento příkaz tam.",
     "readwiseBookCommandFailed": "Příkaz Readwise se nepodařilo dokončit",
@@ -266,42 +223,27 @@
     "readwiseAnotherDevice": "jiném zařízení",
     "readwiseNotReady": "Memry se zatím nedokončila synchronizaci s vašimi dalšími zařízeními. Zkuste to za chvíli znovu.",
     "readwiseNeedsSync": "Chcete-li přesouvat Readwise mezi zařízeními, zapněte synchronizaci.",
-    "readwiseClaimNotDelivered": "Vaše další zařízení se zatím nepodařilo informovat. Zkontrolujte připojení a zkuste to znovu.",
-    "readwiseTakeOverFailed": "Readwise se nepodařilo přesunout do tohoto zařízení",
-    "readwiseCancelFailed": "Synchronizaci s Readwise se nepodařilo zrušit"
+    "readwiseClaimNotDelivered": "Vaše další zařízení se zatím nepodařilo informovat. Zkontrolujte připojení a zkuste to znovu."
   },
   "project": {
     "createFailed": "Nepodařilo se vytvořit projekt",
-    "updateFailed": "Nepodařilo se aktualizovat projekt",
-    "deleteFailed": "Nepodařilo se smazat projekt",
-    "archiveFailed": "Nepodařilo se archivovat projekt",
-    "reorderFailed": "Nepodařilo se změnit pořadí projektů",
-    "linkItemFailed": "Nepodařilo se propojit položku",
-    "unlinkItemFailed": "Nepodařilo se zrušit propojení položky",
-    "captureLinkFailed": "Nepodařilo se zachytit odkaz",
-    "importFilesFailed": "Nepodařilo se importovat soubory",
-    "updatePinnedFailed": "Nepodařilo se aktualizovat stav připnutí",
-    "setHomeNoteFailed": "Poznámku s přehledem projektu se nepodařilo nastavit",
-    "listForItemFailed": "Nepodařilo se načíst projekty pro položku"
+    "reorderFailed": "Nepodařilo se změnit pořadí projektů"
   },
   "property": {
-    "entityNotFound": "Entita nenalezena",
     "notFound": "Vlastnost „{name}“ nenalezena",
     "alreadyExists": "Vlastnost „{name}“ již existuje",
     "setFailed": "Nepodařilo se nastavit vlastnosti",
     "renameFailed": "Nepodařilo se přejmenovat vlastnost",
-    "createDefinitionFailed": "Nepodařilo se vytvořit definici vlastnosti",
-    "updateDefinitionFailed": "Nepodařilo se aktualizovat definici vlastnosti",
-    "setCalendarVisibilityFailed": "Nepodařilo se nastavit viditelnost vlastnosti v kalendáři",
-    "definitionsFileUnreadable": "Změny vlastností nelze uložit, protože soubor .memry/properties.md nelze přečíst. Opravte nebo odeberte tento soubor a zkuste to znovu."
+    "definitionsFileUnreadable": "Změny vlastností nelze uložit, protože soubor .memry/properties.md nelze přečíst. Opravte nebo odeberte tento soubor a zkuste to znovu.",
+    "definitionsFileWriteFailed": "Změny vlastností nelze uložit, protože do souboru .memry/properties.md nelze zapisovat.",
+    "noteChanged": "Tato poznámka se změnila během ukládání jejích vlastností. Zkuste to znovu.",
+    "noteNotPulled": "Text této poznámky se ještě nedosynchronizoval, takže její vlastnosti zatím nelze změnit.",
+    "optionExists": "„{value}“ už je možností této vlastnosti. Zvolte jiný název.",
+    "optionRenameUnfinished": "Přejmenování „{from}“ na „{to}“ ve vlastnosti {property} nezměnilo {count, plural, one {# poznámku} few {# poznámky} many {# poznámky} other {# poznámek}}. Stále obsahují „{from}“: nastavte je ručně."
   },
   "reminder": {
     "notFound": "Připomenutí nenalezeno",
-    "createFailed": "Nepodařilo se vytvořit připomenutí",
-    "updateFailed": "Nepodařilo se aktualizovat připomenutí",
-    "dismissFailed": "Nepodařilo se zavřít připomenutí",
-    "snoozeFailed": "Nepodařilo se odložit připomenutí",
-    "dismissAllFailed": "Nepodařilo se zavřít všechna připomenutí"
+    "createFailed": "Nepodařilo se vytvořit připomenutí"
   },
   "savedFilter": {
     "notFound": "Uložený filtr nenalezen"
@@ -312,28 +254,18 @@
   "settings": {
     "unknownVault": "Neznámý trezor",
     "modelAlreadyLoading": "Model se už načítá",
-    "modelLoadFailed": "Nepodařilo se načíst model",
-    "voiceModelDownloadFailed": "Nepodařilo se stáhnout hlasový model",
-    "terminalCommandInstallFailed": "Nepodařilo se nainstalovat příkaz terminálu",
-    "terminalCommandUninstallFailed": "Nepodařilo se odinstalovat příkaz terminálu"
+    "modelLoadFailed": "Nepodařilo se načíst model"
   },
   "tag": {
     "renameInProgress": "Přejmenování #{from} na #{to} stále probíhá. Zkuste to znovu po jeho dokončení.",
+    "editInProgress": "Jiná změna štítků stále probíhá. Zkuste to znovu po jejím dokončení.",
+    "renameUnfinished": "Přejmenování #{from} na #{to} se nedokončilo u {count, plural, one {# poznámky} few {# poznámek} many {# poznámky} other {# poznámek}}. Dokončíte ho, když #{from} znovu přejmenujete na #{to}.",
     "mergeSameTag": "Zdrojový a cílový štítek jsou stejné",
     "categoryNameRequired": "Název kategorie je povinný",
     "pinNoteFailed": "Nepodařilo se připnout poznámku",
     "unpinNoteFailed": "Nepodařilo se odepnout poznámku",
     "renameFailed": "Nepodařilo se přejmenovat štítek",
-    "updateColorFailed": "Nepodařilo se aktualizovat barvu štítku",
-    "updateIconFailed": "Nepodařilo se aktualizovat ikonu štítku",
-    "deleteFailed": "Nepodařilo se smazat štítek",
-    "removeFromNoteFailed": "Nepodařilo se odebrat štítek z poznámky",
-    "mergeFailed": "Nepodařilo se sloučit štítky",
-    "reorderFailed": "Nepodařilo se změnit pořadí štítků",
-    "listCategoriesFailed": "Nepodařilo se načíst kategorie štítků",
-    "createCategoryFailed": "Nepodařilo se vytvořit kategorii štítků",
-    "renameCategoryFailed": "Nepodařilo se přejmenovat kategorii štítků",
-    "deleteCategoryFailed": "Nepodařilo se smazat kategorii štítků"
+    "deleteFailed": "Nepodařilo se smazat štítek"
   },
   "task": {
     "createFailed": "Nepodařilo se vytvořit úkol",
@@ -341,31 +273,16 @@
     "deleteFailed": "Nepodařilo se smazat úkol",
     "completeFailed": "Nepodařilo se dokončit úkol",
     "uncompleteFailed": "Nepodařilo se zrušit dokončení úkolu",
-    "archiveFailed": "Nepodařilo se archivovat úkol",
-    "unarchiveFailed": "Nepodařilo se obnovit úkol z archivu",
-    "moveFailed": "Nepodařilo se přesunout úkol",
     "reorderFailed": "Nepodařilo se změnit pořadí úkolů",
-    "duplicateFailed": "Nepodařilo se duplikovat úkol",
-    "convertToSubtaskFailed": "Nepodařilo se převést na dílčí úkol",
-    "convertToTaskFailed": "Nepodařilo se převést na úkol",
-    "completeManyFailed": "Nepodařilo se dokončit úkoly",
-    "deleteManyFailed": "Nepodařilo se smazat úkoly",
     "moveManyFailed": "Nepodařilo se přesunout úkoly",
-    "archiveManyFailed": "Nepodařilo se archivovat úkoly",
     "projectMissing": "Tento projekt už neexistuje",
     "invalidParent": "Úkol nelze přesunout sem"
   },
   "taskStatus": {
-    "createFailed": "Nepodařilo se vytvořit stav",
-    "updateFailed": "Nepodařilo se aktualizovat stav",
-    "deleteFailed": "Nepodařilo se smazat stav",
-    "reorderFailed": "Nepodařilo se změnit pořadí stavů"
+    "createFailed": "Nepodařilo se vytvořit stav"
   },
   "template": {
     "createFailed": "Nepodařilo se vytvořit šablonu",
-    "updateFailed": "Nepodařilo se aktualizovat šablonu",
-    "deleteFailed": "Nepodařilo se smazat šablonu",
-    "duplicateFailed": "Nepodařilo se duplikovat šablonu",
     "nameTaken": "Šablona s názvem „{name}“ již existuje. Zvolte jiný název."
   },
   "customIcon": {
@@ -393,6 +310,7 @@
     "cycle": "#{parent} už přebírá svá pole z tohoto štítku",
     "unreadableSchema": "Novější verze aplikace Memry tento štítek změnila. Chcete-li jej upravit, aktualizujte Memry",
     "relationTargetRequired": "Vyberte, na který štítek tento vztah odkazuje",
-    "renameRunning": "Jiné přejmenování pole se stále dokončuje ({from} na {to}). Zkuste to znovu po jeho dokončení."
+    "renameRunning": "Jiné přejmenování pole se stále dokončuje ({from} na {to}). Zkuste to znovu po jeho dokončení.",
+    "renameTaskUnreadable": "Přejmenování pole {from} na {to} nemůže pokračovat: tato verze Memry neumí přečíst tyto úkoly: {tasks}. Aktualizujte Memry a zkuste to znovu."
   }
 }

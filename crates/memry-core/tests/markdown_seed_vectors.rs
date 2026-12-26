@@ -6,7 +6,8 @@
 //! seed must build the same document. Block ids are random on both sides, so
 //! both renderings drop the `id` of every `blockContainer`.
 
-mod support;
+#[allow(unused_imports)]
+use crate::support;
 
 use std::sync::Arc;
 
@@ -109,7 +110,9 @@ fn every_case_seeds_the_document_desktop_builds() {
         let canonical = canonical_fragment(&document).expect("canonical");
         assert_eq!(
             without_block_ids(&canonical),
-            str_field(case, "expectedCanonical"),
+            case["expectedWikiCanonical"]
+                .as_str()
+                .unwrap_or_else(|| str_field(case, "expectedCanonical")),
             "{name}"
         );
     }
@@ -237,12 +240,128 @@ fn a_seeded_document_reads_through_the_block_and_text_walks() {
 }
 
 #[test]
+fn wiki_promotion_preserves_card_settings_and_template_text() {
+    let document = fresh("wiki template");
+    let markdown = concat!(
+        "<!-- link-card:{\"size\":\"medium\",\"cover\":true,\"preview\":true} -->\n",
+        "[[Target|Alias]]\n\n",
+        "{{date}} **[[Roadmap]]** and [[ Next | go ]] #journal\n\n",
+        "```\n[[literal]]\n```"
+    );
+    let seeded = seed_document(&document, markdown).expect("seed");
+    assert!(seeded.fallbacks.is_empty(), "{:?}", seeded.fallbacks);
+    let canonical = canonical_fragment(&document).expect("canonical");
+    let links: Vec<_> = canonical
+        .lines()
+        .filter(|line| line.contains(" element wikiLink "))
+        .collect();
+    assert_eq!(links.len(), 3, "{canonical}");
+    for prop in [
+        "target=\"Target\"",
+        "alias=\"Alias\"",
+        "size=\"medium\"",
+        "cover=true",
+        "preview=true",
+    ] {
+        assert!(links[0].contains(prop), "{canonical}");
+    }
+    assert!(links[1].contains("target=\"Roadmap\"") && links[1].contains("bold=true"));
+    assert!(links[2].contains("target=\"Next\"") && links[2].contains("alias=\"go\""));
+    assert!(canonical.contains("{{date}}") && canonical.contains("#journal"));
+    assert!(canonical.contains("[[literal]]"));
+}
+
+#[test]
+fn a_literal_fallback_does_not_normalize_wiki_link_bytes() {
+    let source = "<b>keep [[ Target | Alias ]]</b>";
+    let document = fresh("literal wiki fallback");
+    let seeded = seed_document(&document, &format!("{source}\n\n[[Supported]]")).expect("seed");
+    assert_eq!(seeded.fallbacks[0].lines, [source]);
+    let canonical = canonical_fragment(&document).expect("canonical");
+    assert!(canonical.contains(source), "{canonical}");
+    assert!(canonical.contains("target=\"Supported\""), "{canonical}");
+}
+
+#[test]
 fn a_body_with_content_is_never_seeded_again() {
     let document = fresh("twice");
     seed_document(&document, "first").expect("seed");
-    assert!(seed_document(&document, "second").is_err());
+    let before = document.encode_state().expect("existing body");
+    assert!(seed_document(&document, "second [[New]]").is_err());
+    assert_eq!(document.encode_state().expect("unchanged body"), before);
     let text = extract_text(&document).expect("text");
     assert!(text.contains("first") && !text.contains("second"));
+}
+
+#[test]
+fn unsupported_block_marker_inputs_keep_their_text() {
+    for (marker, content) in [
+        (
+            r#"<!-- colors:{"textColor":5} -->"#,
+            "<details data-memry-toggle>\n<summary>More</summary>\nbody\n</details>",
+        ),
+        ("<!-- align:center -->", "<b>keep me</b>"),
+        (r#"<!-- link-card:{"cover":tru} -->"#, "[[Target]]"),
+        (
+            r#"<!-- link-card:{"cover":true,"x":"\ud800"} -->"#,
+            "[[Target]]",
+        ),
+        ("<!-- link-card:{", "[[Target]]"),
+        ("<!-- link-card:{\"cover\":true}", "-->\n[[Target]]"),
+        ("%%", "<!-- link-card:{\"cover\":true} -->\n[[Target]]\n%%"),
+        (
+            "<!-- link-card:{\"size\":\"small\"} -->",
+            "<!-- note -->\n[[Target]]",
+        ),
+        (
+            r#"<!-- table-layout:{"columnWidths":[120]} -->"#,
+            "<b>keep me</b>",
+        ),
+        (
+            r#"<!-- table-layout:{"columnWidths":[120,0]} -->"#,
+            "| H |\n| --- |\n| body |",
+        ),
+        (
+            r#"<!-- table-colors:{"0:0":{"colspan":2,"textColor":"red"}} -->"#,
+            "| H |\n| --- |\n| body |",
+        ),
+    ] {
+        let document = fresh("unsupported marker");
+        seed_document(&document, &format!("{marker}\n{content}")).expect("seed");
+        let blocks = extract_blocks(&document).expect("blocks");
+        assert!(
+            blocks.iter().all(|block| block.kind == "paragraph"),
+            "{blocks:?}"
+        );
+        for line in std::iter::once(marker).chain(content.lines()) {
+            assert!(
+                blocks
+                    .iter()
+                    .any(|block| block.inline.iter().any(|run| run.text == line)),
+                "lost {line:?}: {blocks:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_later_literal_block_does_not_take_the_table_width() {
+    let marker = r#"<!-- table-layout:{"columnWidths":[120]} -->"#;
+    let document = fresh("table before a literal block");
+    let seeded = seed_document(
+        &document,
+        &format!("{marker}\n| Heading |\n| --- |\n| body |\n\n<b>later</b>"),
+    )
+    .expect("seed");
+    assert_eq!(seeded.fallbacks.len(), 1);
+    assert_eq!(seeded.fallbacks[0].lines, ["<b>later</b>"]);
+    let canonical = canonical_fragment(&document).expect("canonical");
+    assert_eq!(
+        canonical.matches("colwidth=[120]").count(),
+        2,
+        "{canonical}"
+    );
+    assert!(!canonical.contains(marker), "{canonical}");
 }
 
 /// The fallback for constructs outside the supported set: the block's source

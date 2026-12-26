@@ -92,6 +92,7 @@ struct OpenerFixture {
     let defaults: UserDefaults
     let snapshot: LaunchSnapshot
     let local: LocalVaultStore
+    let keyConfirmation: AccountKeyConfirmationStore
     let summary = VaultSummary(id: "s4934-0123456789abcdef", name: "Work")
     /// A keychain holding a master key, behind the opener and the background entry.
     let items = SeededKeychainItems(seed: ["master-key": String(repeating: "k", count: 32)])
@@ -113,18 +114,26 @@ struct OpenerFixture {
         defaults = UserDefaults(suiteName: suite)!
         snapshot = LaunchSnapshot(defaults: defaults)
         local = LocalVaultStore(defaults: defaults, deviceNoun: "iPhone")
+        keyConfirmation = AccountKeyConfirmationStore(defaults: defaults)
+        let verifier = try? accountKeyVerifier(masterKey: Data(String(repeating: "k", count: 32).utf8))
+        keyConfirmation.markConfirmed(keyVerifier: verifier)
     }
 
     var id: String { summary.id }
 
     /// The background entry, over a keychain that holds a master key.
-    func background(mint: (any VaultFillerMinting)?, items: (any KeychainItemStore)? = nil) -> BackgroundVaultOpen {
+    func background(
+        mint: (any VaultFillerMinting)?,
+        items: (any KeychainItemStore)? = nil,
+        keyConfirmation: AccountKeyConfirmationStore? = nil
+    ) -> BackgroundVaultOpen {
         BackgroundVaultOpen(
             opener: shared,
             mint: mint,
             secureStore: testKeychain(items ?? self.items),
             local: local,
-            snapshot: snapshot
+            snapshot: snapshot,
+            keyConfirmation: keyConfirmation ?? self.keyConfirmation
         )
     }
 }
@@ -262,6 +271,44 @@ struct SharedVaultOpenerTests {
         #expect(opened.filler == nil)
         #expect(mint.minted == 0)
         #expect(fixture.shared.holds(localId))
+    }
+
+    @Test("C2: background open refuses to mint a sync filler when the local key is unconfirmed or mismatched")
+    func backgroundOpenRefusesSyncWhenKeyUnconfirmed() async throws {
+        let fixture = OpenerFixture()
+        fixture.snapshot.vaultOpened(fixture.summary)
+        let mint = TallyMint()
+
+        // Unconfirmed key (stale legacy free key): opens locally with no sync filler.
+        let unconfirmed = AccountKeyConfirmationStore(
+            defaults: try #require(UserDefaults(suiteName: "bg-unconfirmed-\(UUID().uuidString)"))
+        )
+        let openedUnconfirmed = try #require(
+            await fixture.background(mint: mint, keyConfirmation: unconfirmed).open(state: .registered)
+        )
+        #expect(openedUnconfirmed.filler == nil)
+        #expect(mint.minted == 0)
+        openedUnconfirmed.end()
+
+        // Mismatched verifier: also refuses sync filler.
+        let mismatched = AccountKeyConfirmationStore(
+            defaults: try #require(UserDefaults(suiteName: "bg-mismatch-\(UUID().uuidString)"))
+        )
+        mismatched.markConfirmed(keyVerifier: try accountKeyVerifier(masterKey: Data(repeating: 0x01, count: 32)))
+        let openedMismatched = try #require(
+            await fixture.background(mint: mint, keyConfirmation: mismatched).open(state: .registered)
+        )
+        #expect(openedMismatched.filler == nil)
+        #expect(mint.minted == 0)
+        openedMismatched.end()
+
+        // Confirmed key matching keychain bytes: mints sync filler normally.
+        let openedConfirmed = try #require(
+            await fixture.background(mint: mint).open(state: .registered)
+        )
+        #expect(openedConfirmed.filler != nil)
+        #expect(mint.minted == 1)
+        openedConfirmed.end()
     }
 
     @Test("Switch vault releases the vault it leaves")

@@ -1,8 +1,85 @@
+diff --git a/dist/src/plugins/sync-plugin.d.ts b/dist/src/plugins/sync-plugin.d.ts
+--- a/dist/src/plugins/sync-plugin.d.ts
++++ b/dist/src/plugins/sync-plugin.d.ts
+@@ -1,6 +1,6 @@
+ export function createEmptyMeta(): BindingMetadata;
+ export function isVisible(item: Y.Item, snapshot?: Y.Snapshot): boolean;
+-export function ySyncPlugin(yXmlFragment: Y.XmlFragment, { colors, colorMapping, permanentUserData, onFirstRender, mapping }?: YSyncOpts): any;
++export function ySyncPlugin(yXmlFragment: Y.XmlFragment, { colors, colorMapping, permanentUserData, onFirstRender, mapping, projection }?: YSyncOpts): any;
+ export function getRelativeSelection(pmbinding: ProsemirrorBinding, state: import('prosemirror-state').EditorState): {
+     type: any;
+     anchor: any;
+@@ -25,6 +25,7 @@
+     prosemirrorView: any;
+     mux: import("lib0/mutex").mutex;
+     mapping: ProsemirrorMapping;
++    projection?: YSyncProjection;
+     /**
+      * Is overlapping mark - i.e. mark does not exclude itself.
+      *
+@@ -107,7 +108,16 @@
+     light: string;
+     dark: string;
+ };
++export type YSyncProjection = {
++    source: Y.Map<unknown>;
++    track(transaction: import('prosemirror-state').Transaction): void;
++    render(fragment: PModel.Fragment, binding: ProsemirrorBinding): PModel.Fragment;
++    write(node: PModel.Node): PModel.Node;
++    toBacking(position: number): number;
++    toView(position: number): number;
++};
+ export type YSyncOpts = {
++    projection?: YSyncProjection;
+     colors?: Array<ColorDef>;
+     colorMapping?: Map<string, ColorDef>;
+     permanentUserData?: Y.PermanentUserData | null;
+diff --git a/dist/src/y-prosemirror.d.ts b/dist/src/y-prosemirror.d.ts
+--- a/dist/src/y-prosemirror.d.ts
++++ b/dist/src/y-prosemirror.d.ts
+@@ -3,3 +3,5 @@
+ export * from "./plugins/keys.js";
+ export { ySyncPlugin, isVisible, getRelativeSelection, ProsemirrorBinding, updateYFragment } from "./plugins/sync-plugin.js";
+ export { absolutePositionToRelativePosition, relativePositionToAbsolutePosition, setMeta, prosemirrorJSONToYDoc, yDocToProsemirrorJSON, yDocToProsemirror, prosemirrorToYDoc, prosemirrorJSONToYXmlFragment, yXmlFragmentToProsemirrorJSON, yXmlFragmentToProsemirror, prosemirrorToYXmlFragment, yXmlFragmentToProseMirrorRootNode, yXmlFragmentToProseMirrorFragment, initProseMirrorDoc } from "./lib.js";
++
++export type { YSyncProjection } from "./plugins/sync-plugin.js";
 diff --git a/dist/y-prosemirror.cjs b/dist/y-prosemirror.cjs
-index de4d1e6609bba2ffbc2a57048023cdf5bad44b18..5018e5ee310a811ac95fd81136cb5dd81e1a31e6 100644
 --- a/dist/y-prosemirror.cjs
 +++ b/dist/y-prosemirror.cjs
-@@ -331,7 +331,12 @@ const restoreRelativeSelection = (tr, relSel, binding) => {
+@@ -179,10 +179,11 @@
+   colorMapping = new Map(),
+   permanentUserData = null,
+   onFirstRender = () => {},
+-  mapping
++  mapping,
++  projection
+ } = {}) => {
+   let initialContentChanged = false;
+-  const binding = new ProsemirrorBinding(yXmlFragment, mapping);
++  const binding = new ProsemirrorBinding(yXmlFragment, mapping, projection);
+   const plugin = new prosemirrorState.Plugin({
+     props: {
+       editable: (state) => {
+@@ -212,6 +213,7 @@
+       },
+       apply: (tr, pluginState) => {
+         const change = tr.getMeta(ySyncPluginKey);
++        if (!change?.isChangeOrigin) projection?.track(tr);
+         if (change !== undefined) {
+           pluginState = Object.assign({}, pluginState);
+           for (const key in change) {
+@@ -269,8 +271,9 @@
+       }
+       onFirstRender();
+       return {
+-        update: () => {
++        update: (_view, previous) => {
+           const pluginState = plugin.getState(view.state);
++          if (projection && (pluginState.isChangeOrigin || view.state.doc === previous.doc)) return;
+           if (
+             pluginState.snapshot == null && pluginState.prevSnapshot == null
+           ) {
+@@ -331,7 +334,12 @@
          relSel.anchor,
          binding.mapping
        );
@@ -16,7 +93,7 @@ index de4d1e6609bba2ffbc2a57048023cdf5bad44b18..5018e5ee310a811ac95fd81136cb5dd8
      } else {
        const anchor = relativePositionToAbsolutePosition(
          binding.doc,
-@@ -346,7 +351,12 @@ const restoreRelativeSelection = (tr, relSel, binding) => {
+@@ -346,7 +354,12 @@
          binding.mapping
        );
        if (anchor !== null && head !== null) {
@@ -30,11 +107,192 @@ index de4d1e6609bba2ffbc2a57048023cdf5bad44b18..5018e5ee310a811ac95fd81136cb5dd8
          tr.setSelection(sel);
        }
      }
+@@ -381,7 +394,7 @@
+    * @param {Y.XmlFragment} yXmlFragment The bind source
+    * @param {ProsemirrorMapping} mapping
+    */
+-  constructor (yXmlFragment, mapping = new Map()) {
++  constructor (yXmlFragment, mapping = new Map(), projection) {
+     this.type = yXmlFragment;
+     /**
+      * this will be set once the view is created
+@@ -390,6 +403,8 @@
+     this.prosemirrorView = null;
+     this.mux = mutex.createMutex();
+     this.mapping = mapping;
++    this.projection = projection;
++    if (projection) projectionMaps.set(mapping, projection);
+     /**
+      * Is overlapping mark - i.e. mark does not exclude itself.
+      *
+@@ -397,6 +412,11 @@
+      */
+     this.isOMark = new Map();
+     this._observeFunction = this._typeChanged.bind(this);
++    this._observeProjection = (transaction) => {
++      if (this.projection && transaction.changed.has(this.projection.source) && !transaction.changedParentTypes.has(this.type)) {
++        this._typeChanged([{}], transaction)
++      };
++    };
+     /**
+      * @type {Y.Doc}
+      */
+@@ -497,7 +517,7 @@
+       const tr = this._tr.replace(
+         0,
+         this.prosemirrorView.state.doc.content.size,
+-        new PModel__namespace.Slice(PModel__namespace.Fragment.from(fragmentContent), 0, 0)
++        new PModel__namespace.Slice(this._projectFragment(PModel__namespace.Fragment.from(fragmentContent)), 0, 0)
+       );
+       tr.setMeta(ySyncPluginKey, { snapshot: null, prevSnapshot: null });
+       this.prosemirrorView.dispatch(tr);
+@@ -522,7 +542,7 @@
+       const tr = this._tr.replace(
+         0,
+         this.prosemirrorView.state.doc.content.size,
+-        new PModel__namespace.Slice(PModel__namespace.Fragment.from(fragmentContent), 0, 0)
++        new PModel__namespace.Slice(this._projectFragment(PModel__namespace.Fragment.from(fragmentContent)), 0, 0)
+       );
+       if (sel) {
+         /**
+@@ -703,7 +723,7 @@
+       let tr = this._tr.replace(
+         0,
+         this.prosemirrorView.state.doc.content.size,
+-        new PModel__namespace.Slice(PModel__namespace.Fragment.from(fragmentContent), 0, 0)
++        new PModel__namespace.Slice(this._projectFragment(PModel__namespace.Fragment.from(fragmentContent)), 0, 0)
+       );
+       restoreRelativeSelection(tr, this.beforeTransactionSelection, this);
+       tr = tr.setMeta(ySyncPluginKey, { isChangeOrigin: true, isUndoRedoOperation: transaction.origin instanceof Y__namespace.UndoManager });
+@@ -719,9 +739,15 @@
+   /**
+    * @param {import('prosemirror-model').Node} doc
+    */
++  _projectFragment (fragment) {
++    return this.projection ? this.projection.render(fragment, this) : fragment;
++  }
++
+   _prosemirrorChanged (doc) {
+     this.doc.transact(() => {
+-      updateYFragment(this.doc, this.type, doc, this);
++      const backing = this.projection ? this.projection.write(doc) : doc;
++      updateYFragment(this.doc, this.type, backing, this);
++      if (this.projection) this._projectFragment(backing.content);
+       this.beforeTransactionSelection = getRelativeSelection(
+         this,
+         this.prosemirrorView.state
+@@ -739,12 +765,14 @@
+     this.doc.on('beforeAllTransactions', this.beforeAllTransactions);
+     this.doc.on('afterAllTransactions', this.afterAllTransactions);
+     this.type.observeDeep(this._observeFunction);
++    if (this.projection) this.doc.on('afterTransaction', this._observeProjection);
+   }
+ 
+   destroy () {
+     if (this.prosemirrorView == null) return
+     this.prosemirrorView = null;
+     this.type.unobserveDeep(this._observeFunction);
++    if (this.projection) this.doc.off('afterTransaction', this._observeProjection);
+     this.doc.off('beforeAllTransactions', this.beforeAllTransactions);
+     this.doc.off('afterAllTransactions', this.afterAllTransactions);
+   }
+@@ -1423,7 +1451,10 @@
+  * @param {ProsemirrorMapping} mapping
+  * @return {any} relative position
+  */
++const projectionMaps = new WeakMap();
++
+ const absolutePositionToRelativePosition = (pos, type, mapping) => {
++  pos = projectionMaps.get(mapping)?.toBacking(pos) ?? pos;
+   if (pos === 0) {
+     // if the type is later populated, we want to retain the 0 position (hence assoc=-1)
+     return Y__namespace.createRelativePositionFromTypeIndex(type, 0, type.length === 0 ? -1 : 0)
+@@ -1561,7 +1592,7 @@
+     }
+     type = /** @type {Y.AbstractType} */ (parent);
+   }
+-  return pos - 1 // we don't count the most outer tag, because it is a fragment
++  return projectionMaps.get(mapping)?.toView(pos - 1) ?? pos - 1
+ };
+ 
+ /**
+diff --git a/src/lib.js b/src/lib.js
+--- a/src/lib.js
++++ b/src/lib.js
+@@ -6,6 +6,9 @@
+ import * as error from 'lib0/error'
+ import * as map from 'lib0/map'
+ import * as eventloop from 'lib0/eventloop'
++
++export const projectionMaps = new WeakMap()
++
+ 
+ /**
+  * Either a node if type is YXmlElement or an Array of text nodes if YXmlText
+@@ -52,6 +55,7 @@
+  * @return {any} relative position
+  */
+ export const absolutePositionToRelativePosition = (pos, type, mapping) => {
++  pos = projectionMaps.get(mapping)?.toBacking(pos) ?? pos
+   if (pos === 0) {
+     // if the type is later populated, we want to retain the 0 position (hence assoc=-1)
+     return Y.createRelativePositionFromTypeIndex(type, 0, type.length === 0 ? -1 : 0)
+@@ -189,7 +193,7 @@
+     }
+     type = /** @type {Y.AbstractType} */ (parent)
+   }
+-  return pos - 1 // we don't count the most outer tag, because it is a fragment
++  return projectionMaps.get(mapping)?.toView(pos - 1) ?? pos - 1
+ }
+ 
+ /**
 diff --git a/src/plugins/sync-plugin.js b/src/plugins/sync-plugin.js
-index dccfb76918c8c70fe5a5b12372cdabcc9d8c58dd..255801fc2915da72d3aefb7417f15a27f3876ef5 100644
 --- a/src/plugins/sync-plugin.js
 +++ b/src/plugins/sync-plugin.js
-@@ -257,7 +257,12 @@ const restoreRelativeSelection = (tr, relSel, binding) => {
+@@ -14,7 +14,8 @@
+ import * as Y from 'yjs'
+ import {
+   absolutePositionToRelativePosition,
+-  relativePositionToAbsolutePosition
++  relativePositionToAbsolutePosition,
++  projectionMaps
+ } from '../lib.js'
+ import * as random from 'lib0/random'
+ import * as environment from 'lib0/environment'
+@@ -105,10 +106,11 @@
+   colorMapping = new Map(),
+   permanentUserData = null,
+   onFirstRender = () => {},
+-  mapping
++  mapping,
++  projection
+ } = {}) => {
+   let initialContentChanged = false
+-  const binding = new ProsemirrorBinding(yXmlFragment, mapping)
++  const binding = new ProsemirrorBinding(yXmlFragment, mapping, projection)
+   const plugin = new Plugin({
+     props: {
+       editable: (state) => {
+@@ -138,6 +140,7 @@
+       },
+       apply: (tr, pluginState) => {
+         const change = tr.getMeta(ySyncPluginKey)
++        if (!change?.isChangeOrigin) projection?.track(tr)
+         if (change !== undefined) {
+           pluginState = Object.assign({}, pluginState)
+           for (const key in change) {
+@@ -195,8 +198,9 @@
+       }
+       onFirstRender()
+       return {
+-        update: () => {
++        update: (_view, previous) => {
+           const pluginState = plugin.getState(view.state)
++          if (projection && (pluginState.isChangeOrigin || view.state.doc === previous.doc)) return
+           if (
+             pluginState.snapshot == null && pluginState.prevSnapshot == null
+           ) {
+@@ -257,7 +261,12 @@
          relSel.anchor,
          binding.mapping
        )
@@ -48,7 +306,7 @@ index dccfb76918c8c70fe5a5b12372cdabcc9d8c58dd..255801fc2915da72d3aefb7417f15a27
      } else {
        const anchor = relativePositionToAbsolutePosition(
          binding.doc,
-@@ -272,7 +277,12 @@ const restoreRelativeSelection = (tr, relSel, binding) => {
+@@ -272,7 +281,12 @@
          binding.mapping
        )
        if (anchor !== null && head !== null) {
@@ -62,3 +320,92 @@ index dccfb76918c8c70fe5a5b12372cdabcc9d8c58dd..255801fc2915da72d3aefb7417f15a27
          tr.setSelection(sel)
        }
      }
+@@ -307,7 +321,7 @@
+    * @param {Y.XmlFragment} yXmlFragment The bind source
+    * @param {ProsemirrorMapping} mapping
+    */
+-  constructor (yXmlFragment, mapping = new Map()) {
++  constructor (yXmlFragment, mapping = new Map(), projection) {
+     this.type = yXmlFragment
+     /**
+      * this will be set once the view is created
+@@ -316,6 +330,8 @@
+     this.prosemirrorView = null
+     this.mux = createMutex()
+     this.mapping = mapping
++    this.projection = projection
++    if (projection) projectionMaps.set(mapping, projection)
+     /**
+      * Is overlapping mark - i.e. mark does not exclude itself.
+      *
+@@ -323,6 +339,11 @@
+      */
+     this.isOMark = new Map()
+     this._observeFunction = this._typeChanged.bind(this)
++    this._observeProjection = (transaction) => {
++      if (this.projection && transaction.changed.has(this.projection.source) && !transaction.changedParentTypes.has(this.type)) {
++        this._typeChanged([{}], transaction)
++      }
++    }
+     /**
+      * @type {Y.Doc}
+      */
+@@ -423,7 +444,7 @@
+       const tr = this._tr.replace(
+         0,
+         this.prosemirrorView.state.doc.content.size,
+-        new PModel.Slice(PModel.Fragment.from(fragmentContent), 0, 0)
++        new PModel.Slice(this._projectFragment(PModel.Fragment.from(fragmentContent)), 0, 0)
+       )
+       tr.setMeta(ySyncPluginKey, { snapshot: null, prevSnapshot: null })
+       this.prosemirrorView.dispatch(tr)
+@@ -448,7 +469,7 @@
+       const tr = this._tr.replace(
+         0,
+         this.prosemirrorView.state.doc.content.size,
+-        new PModel.Slice(PModel.Fragment.from(fragmentContent), 0, 0)
++        new PModel.Slice(this._projectFragment(PModel.Fragment.from(fragmentContent)), 0, 0)
+       )
+       if (sel) {
+         /**
+@@ -629,7 +650,7 @@
+       let tr = this._tr.replace(
+         0,
+         this.prosemirrorView.state.doc.content.size,
+-        new PModel.Slice(PModel.Fragment.from(fragmentContent), 0, 0)
++        new PModel.Slice(this._projectFragment(PModel.Fragment.from(fragmentContent)), 0, 0)
+       )
+       restoreRelativeSelection(tr, this.beforeTransactionSelection, this)
+       tr = tr.setMeta(ySyncPluginKey, { isChangeOrigin: true, isUndoRedoOperation: transaction.origin instanceof Y.UndoManager })
+@@ -645,9 +666,15 @@
+   /**
+    * @param {import('prosemirror-model').Node} doc
+    */
++  _projectFragment (fragment) {
++    return this.projection ? this.projection.render(fragment, this) : fragment
++  }
++
+   _prosemirrorChanged (doc) {
+     this.doc.transact(() => {
+-      updateYFragment(this.doc, this.type, doc, this)
++      const backing = this.projection ? this.projection.write(doc) : doc
++      updateYFragment(this.doc, this.type, backing, this)
++      if (this.projection) this._projectFragment(backing.content)
+       this.beforeTransactionSelection = getRelativeSelection(
+         this,
+         this.prosemirrorView.state
+@@ -665,12 +692,14 @@
+     this.doc.on('beforeAllTransactions', this.beforeAllTransactions)
+     this.doc.on('afterAllTransactions', this.afterAllTransactions)
+     this.type.observeDeep(this._observeFunction)
++    if (this.projection) this.doc.on('afterTransaction', this._observeProjection)
+   }
+ 
+   destroy () {
+     if (this.prosemirrorView == null) return
+     this.prosemirrorView = null
+     this.type.unobserveDeep(this._observeFunction)
++    if (this.projection) this.doc.off('afterTransaction', this._observeProjection)
+     this.doc.off('beforeAllTransactions', this.beforeAllTransactions)
+     this.doc.off('afterAllTransactions', this.afterAllTransactions)
+   }

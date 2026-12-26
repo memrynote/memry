@@ -89,32 +89,22 @@
     "color": "Color",
     "default-color": "Color predeterminado",
     "reminders": "Reminders",
-    "remindersAdd": "Add reminder",
-    "remindersNone": "No reminder",
-    "remindersRemove": "Remove {label} reminder",
-    "reminderPreset": {
-      "0": "At time of event",
-      "5": "5 min before",
-      "10": "10 min before",
-      "15": "15 min before",
-      "30": "30 min before",
-      "60": "1 hour before",
-      "1440": "1 day before"
-    },
-    "reminderCustomMinutes": "{minutes, plural, one {# min before} other {# min before}}",
-    "reminderCustomHours": "{hours, plural, one {# hour before} other {# hours before}}",
-    "reminderCustomDays": "{days, plural, one {# day before} other {# days before}}"
+    "add-reminder": "Add reminder",
+    "remove-reminder": "Remove reminder",
+    "no-reminder": "No reminder",
+    "reminder-at-start": "At time of event",
+    "reminder-minutes-before": "{minutes, plural, one {# minute before} other {# minutes before}}",
+    "reminder-hours-before": "{hours, plural, one {# hour before} other {# hours before}}",
+    "reminder-days-before": "{days, plural, one {# day before} other {# days before}}"
   },
   "alert": {
     "startingNow": "Starting now",
-    "started": "In progress",
-    "startsInMinutes": "Starts in {minutes} min",
+    "startsInMinutes": "Starts in {minutes, plural, one {# minute} other {# minutes}}",
     "startsInHours": "Starts in {hours, plural, one {# hour} other {# hours}}",
     "startsInDays": "Starts in {days, plural, one {# day} other {# days}}",
-    "allDayToday": "All day today",
-    "allDayUpcoming": "All-day event",
-    "moreDue": "{count, plural, one {# more calendar alert} other {# more calendar alerts}}",
-    "moreDueHint": "Open Calendar to see upcoming events"
+    "view": "View",
+    "snooze": "Snooze",
+    "dismiss": "Dismiss"
   },
   "delete-dialog": {
     "title": "¿Eliminar evento?",
@@ -258,10 +248,7 @@
       "could-not-reschedule": "No se pudo reprogramar la tarea",
       "could-not-remove-due-date": "No se pudo quitar la fecha de vencimiento",
       "could-not-open-note": "No se pudo abrir la nota"
-    },
-    "change-due": "Vence {due}. Cambiar la fecha o la hora",
-    "change-series-time": "Vence {due}. Cambiar la hora de todas las repeticiones",
-    "series-time-hint": "Esta es una repetición posterior. Su hora se aplica a todas las repeticiones de la tarea."
+    }
   },
   "eventNotes": {
     "heading": "Notas",
@@ -415,6 +402,37 @@
       "other": "Se repite"
     }
   },
+  "series": {
+    "repeat": "Repetir",
+    "customRule": "Definido en otra app. Elige una nueva repetición para reemplazarlo.",
+    "scope": {
+      "editTitle": "Editar evento recurrente",
+      "moveTitle": "Mover evento recurrente",
+      "deleteTitle": "Eliminar evento recurrente",
+      "editDescription": "Aplicar los cambios a",
+      "deleteDescription": "Eliminar",
+      "this": "Solo este evento",
+      "following": "Este y los siguientes eventos",
+      "all": "Todos los eventos",
+      "thisUnavailable": {
+        "repeatChanged": "Una nueva repetición se aplica a este y los siguientes eventos, o a todos.",
+        "provider": "Este evento está en un calendario de Google o CalDAV, que no puede cambiar un solo evento de una serie. Aplica el cambio a este y los siguientes eventos, o a todos."
+      }
+    },
+    "errors": {
+      "saveFailed": "No se pudo guardar el evento recurrente. Inténtalo de nuevo.",
+      "deleteFailed": "No se pudo eliminar el evento recurrente. Inténtalo de nuevo."
+    }
+  },
+  "taskOccurrence": {
+    "changeDateTime": "Cambiar fecha y hora de vencimiento: {when}",
+    "changeTime": "Cambiar hora: {when}",
+    "timeOnlyHint": "La hora se aplica a todas las repeticiones de esta tarea.",
+    "undo": "Reprogramar tarea recurrente",
+    "errors": {
+      "couldNotSchedule": "No se pudo reprogramar la tarea recurrente. Inténtalo de nuevo."
+    }
+  },
   "providers": {
     "google": {
       "name": "Google Calendar"
@@ -422,16 +440,5 @@
     "caldav": {
       "name": "CalDAV"
     }
-  },
-  "event-scope": {
-    "edit-title": "Editar evento recurrente",
-    "delete-title": "Eliminar evento recurrente",
-    "description": "Elige a qué repeticiones de este evento recurrente se aplica el cambio.",
-    "this": "Este evento",
-    "following": "Este evento y los siguientes",
-    "all": "Todos los eventos",
-    "confirm": "Aceptar",
-    "move-failed": "No se pudo mover el evento recurrente. No ha cambiado.",
-    "this-unavailable": "{provider} aún no puede guardar un cambio en una sola repetición."
   }
 }

@@ -47,7 +47,7 @@ enum SyncTelemetry {
         if summary.metadataCorrupt > 0 || summary.bodiesStopped > 0 {
             Log.sync.notice(
                 "first sync partial",
-                .metric("metadata_corrupt", UInt64(summary.metadataCorrupt)),
+                .metric("metadata_corrupt_attempts", UInt64(summary.metadataCorrupt)),
                 .metric("bodies_stopped", UInt64(summary.bodiesStopped)),
                 .metric("bodies_owed", UInt64(summary.bodiesOwed)),
                 .metric("bodies", UInt64(summary.bodies)),
@@ -67,8 +67,7 @@ enum SyncTelemetry {
             metrics: TelemetryMetrics(
                 durationMs: durationMs(since: start),
                 itemCount: Double(summary.recordsApplied),
-                queueCount: Double(summary.bodiesOwed),
-                resultCount: Double(summary.metadataCorrupt) + Double(summary.bodiesStopped)
+                queueCount: Double(summary.bodiesOwed)
             )
         )
     }

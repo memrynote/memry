@@ -16,7 +16,6 @@ protocol NoteMetadataWriting: Sendable {
     func rename(id: String, title: String) async throws
     /// `nil` clears the icon, which writes an explicit null rather than
     /// removing the key (§13.4).
-    func setIcon(id: String, icon: String?) async throws
     func setIcon(id: String, icon: String?, iconColor: String?) async throws
     func setTags(id: String, tags: [String]) async throws
     /// Sets or clears a note's cover (N703). `nil` clears.
@@ -44,10 +43,6 @@ protocol NoteMetadataWriting: Sendable {
 struct NoteMetadataWriteUnsupported: Error {}
 
 extension NoteMetadataWriting {
-    func setIcon(id: String, icon: String?, iconColor: String?) async throws {
-        try await setIcon(id: id, icon: icon)
-    }
-
     func renameProperty(id: String, from: String, to: String) async throws {
         throw NoteMetadataWriteUnsupported()
     }
@@ -82,11 +77,6 @@ struct CoreNoteMetadataWriter: NoteMetadataWriting {
 
     func rename(id: String, title: String) async throws {
         try await executor.run { try writer().rename(id: id, title: title) }
-    }
-
-    func setIcon(id: String, icon: String?) async throws {
-        try await executor.run { try writer().setIcon(id: id, icon: icon) }
-        NotesTelemetry.noteUpdated(id)
     }
 
     func setIcon(id: String, icon: String?, iconColor: String?) async throws {
@@ -685,16 +675,11 @@ final class NoteMetadataViewModel {
         }
     }
 
-    /// Sets or clears the icon (N702). `nil` clears.
-    func setIcon(_ icon: String?) async {
-        guard let writer else { return }
-        await run { try await writer.setIcon(id: noteId, icon: icon) }
-    }
-
     /// Sets or clears the icon and background color together.
-    func setIcon(_ icon: String?, iconColor: String?) async {
+    func setIcon(_ icon: String?, iconColor: String? = nil) async {
         guard let writer else { return }
         await run { try await writer.setIcon(id: noteId, icon: icon, iconColor: iconColor) }
+        if status == .idle { WidgetSnapshotWriter.current?.request() }
     }
 
     /// Adds a tag by writing the whole list back, which is the shape of the

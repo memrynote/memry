@@ -57,7 +57,7 @@ run promotes only when the link is the whole run (next section).
 Do not give main a `parse` rule, and do not fork the normalizer: one function
 on both sides is what keeps the editor's open a no-op. The convergence is gated
 by test —
-`apps/desktop/src/main/sync/note-open-byte-stability.test.ts` (five open →
+`electron-final:src/main/sync/note-open-byte-stability.test.ts` (five open →
 write-back cycles per fixture, byte-identical, no write) and
 `apps/desktop/src/renderer/src/components/note/content-area/wiki-link-collab-promotion.test.ts`
 (a real editor on a real Y.Doc seeded with text promotes once and then stops).
@@ -117,6 +117,6 @@ Two companion gates live where the other halves do:
 - `apps/desktop/src/renderer/src/components/note/content-area/editor-schema.test.ts`
   — renderer schema vs main schema: identical node-type key sets and identical
   per-type configs.
-- `apps/desktop/src/main/sync/blocknote-converter.test.ts` — the real
+- `electron-final:src/main/sync/blocknote-converter.test.ts` — the real
   `yDocToMarkdown`: every custom type round-trips with the Y.Doc byte-unchanged,
   and the bytes match this package's own serializers.

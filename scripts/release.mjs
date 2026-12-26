@@ -1,16 +1,7 @@
 #!/usr/bin/env node
 
 import { execFileSync, spawnSync } from 'node:child_process'
-import {
-  cpSync,
-  existsSync,
-  mkdirSync,
-  readdirSync,
-  readFileSync,
-  renameSync,
-  rmSync,
-  writeFileSync
-} from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { createInterface } from 'node:readline/promises'
@@ -18,24 +9,51 @@ import { stdin as input, stdout as output } from 'node:process'
 import { fileURLToPath } from 'node:url'
 
 import {
+  assertDraftReadyForDispatch,
+  assertSameChannel,
+  buildHomebrewCaskDispatchArgs,
   buildHumanizeReleaseArgs,
   buildDateReleaseVersion,
   extractWorkflowRunId,
   getReleaseListFields,
   parseReleaseArgs,
-  rewriteWindowsUpdateManifest,
   selectDispatchedWorkflowRun,
   selectDraftRelease
 } from './release-utils.mjs'
-import { assertHumanizedReleaseNotesForPublish } from './release-notes-utils.mjs'
 import {
+  bridgeRelease,
+  feedProblems,
+  isReleasePublished,
+  listPortableExecutables,
+  publishVerifiedRelease,
+  releaseSetProblems,
+  signaturePlan,
+  stagePackOutputs,
+  unpackPayload,
+  uploadVerifiedAssets
+} from './release/finish-release.mjs'
+import { checkInstallerSizes, formatTable } from './perf/check-installer-size.mjs'
+import { setupExeName } from './release/bridge-feeds.mjs'
+import { dispatchWorkflow, promoteRelease } from './release/promote.mjs'
+import { redeflateWindowsPack } from './release/redeflate.mjs'
+import {
+  assertPublishable,
+  assetNames,
+  buildPackArgs,
+  RETIRED_SETUP_NAME
+} from './release/vpk-args.mjs'
+import { assertPackable, renameToPublished } from './release/vpk-pack.mjs'
+import {
+  checkPinned,
+  fetchBootstrapper,
+  verifyBootstrapper
+} from './release/webview2-bootstrapper.mjs'
+import {
+  assertCandidateResumable,
   buildKeytoolListArgs,
   buildOsslsigncodeVerifyArgs,
   buildSmokeDispatchArgs,
-  buildVelopackAssetNames,
-  buildVpkPackArgs,
   clearStepsFrom,
-  collectUploadAssets,
   decideSigningSession,
   decideWorkflowAction,
   isSignatureVerified,
@@ -43,21 +61,22 @@ import {
   markStepDone,
   parseReleaseMetadata,
   parseReleaseState,
-  resolveUnpackedDir,
+  payloadZipName,
+  planFinishSteps,
+  runFinishSteps,
   selectPreviousFullNupkgAsset,
   selectPreviousPublishedRelease,
   selectRunArtifacts,
-  vpkSetupName
+  windowsTargets
 } from './velopack-release-utils.mjs'
 
 const workflowFile = 'publish-release.yml'
 const workflowName = 'Publish Desktop Release'
-const homebrewWorkflowFile = 'publish-homebrew-cask.yml'
 const releaseTimeZone = process.env.RELEASE_TIME_ZONE || 'Europe/Istanbul'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const stateRoot = path.join(repoRoot, '.release-state')
-const iconPath = path.join(repoRoot, 'apps/desktop/build/icon.ico')
+const iconPath = path.join(repoRoot, 'apps/desktop/src-tauri/icons/icon.ico')
 const signTemplateScript = path.join(repoRoot, 'scripts/sign-windows-binary.sh')
 const certumCaPaths = [
   path.join(repoRoot, 'scripts/certum/ccsca2021.pem'),
@@ -69,11 +88,6 @@ const simplySignLibraryPath = '/usr/local/lib/libSimplySignPKCS.dylib'
 const signingAlias = '57D2B94F4B6C4356BD26F757F3855C1F'
 const keychainService = 'memry-sign-pin'
 
-// Velopack refuses to pack an app that never calls VelopackApp.build().run().
-// The app-side updater ships in its own change; flip this to false in the same
-// release that ships it.
-const skipVeloAppCheck = false
-
 async function runCli() {
   const options = parseReleaseArgs(process.argv.slice(2))
 
@@ -83,6 +97,28 @@ async function runCli() {
   }
 
   runGh(['auth', 'status'], { stdio: 'inherit' })
+
+  if (options.promote !== undefined) {
+    await promoteRelease(
+      { tag: options.promote, yes: options.yes },
+      {
+        confirm: confirmDispatch,
+        gh: ghRunner,
+        repo: repoSlug(),
+        stamp: () => {},
+        stateRoot,
+        verify: (release) => {
+          if (!hasCommand('osslsigncode')) {
+            throw new Error(
+              '--promote verifies the signatures with osslsigncode: brew install osslsigncode'
+            )
+          }
+          verifyRelease(release)
+        }
+      }
+    )
+    return
+  }
 
   if (!options.dryRun) {
     assertSigningPrerequisites()
@@ -108,7 +144,9 @@ async function runCli() {
   }
 
   let state = readState(workDir, draftTag, draftCreatedAt)
+  assertSameChannel(state, options)
 
+  if (options.candidateOnly) assertCandidateResumable(state)
   if (isStepDone(state, 'publish')) {
     console.log(`Release ${state.tag} is already published. Nothing to do.`)
     return
@@ -116,6 +154,8 @@ async function runCli() {
 
   if (!isStepDone(state, 'dispatch')) {
     await prepareDraft({ draftTag, options, releases })
+  } else if (options.humanize) {
+    throw new Error('--humanize requires a new build; use --restart')
   }
 
   const runId = await ensureWorkflowRun({ draftTag, options, state, workDir })
@@ -126,51 +166,77 @@ async function runCli() {
 
   state = readState(workDir, draftTag, draftCreatedAt)
 
-  const { assetDir, metadata } = downloadRunArtifacts({ runId, state, workDir })
-  state = markStepDone(readState(workDir, draftTag, draftCreatedAt), 'download', {
-    appVersion: metadata.appVersion,
-    tag: metadata.tag
+  const { assetDir, downloaded, inputsDir, metadata, payloadDir } = downloadRunArtifacts({
+    runId,
+    state,
+    workDir
   })
+  const draft = { gh: ghRunner, releaseId: metadata.releaseId, repo: repoSlug() }
+  const published = isReleasePublished(draft)
+  const plan = planFinishSteps(readState(workDir, draftTag, draftCreatedAt), {
+    downloaded,
+    published,
+    candidateOnly: options.candidateOnly
+  })
+  state = { ...plan.state, appVersion: metadata.appVersion, tag: metadata.tag }
   writeState(workDir, state)
 
   if (options.dryRun) {
     console.log('')
-    console.log(`Dry run: artifacts are in ${path.relative(repoRoot, assetDir)}`)
+    console.log(`Dry run: artifacts are in ${path.relative(repoRoot, workDir)}`)
     console.log('Nothing was signed, uploaded or published.')
     return
   }
 
-  if (!isStepDone(state, 'sign-nsis')) {
-    await signNsisInstaller({ assetDir })
-    state = markStepDone(readState(workDir, draftTag, draftCreatedAt), 'sign-nsis')
-    writeState(workDir, state)
+  if (published) {
+    console.log(`Release ${metadata.tag} was already published; marked done.`)
   }
 
-  const velopackDir = await packVelopack({ assetDir, metadata, releases, state, workDir })
-  state = markStepDone(readState(workDir, draftTag, draftCreatedAt), 'pack')
-  writeState(workDir, state)
-  verifyWindowsSignatures({ assetDir, metadata, velopackDir, workDir })
-  state = markStepDone(readState(workDir, draftTag, draftCreatedAt), 'verify')
-  writeState(workDir, state)
+  const runStep = {
+    'pack-windows': () => packWindows({ assetDir, inputsDir, metadata, payloadDir, workDir }),
+    bridge: () =>
+      console.log(`Bridge feeds: ${bridgeRelease(assetDir, metadata.appVersion).join(', ')}`),
+    verify: () => verifyRelease({ assetDir, metadata, workDir }),
+    upload: () => uploadVerifiedAssets({ assetDir, ...draft }),
+    publish: () => {
+      publishVerifiedRelease({
+        assetDir,
+        canary: options.canary,
+        gh: ghRunner,
+        metadata,
+        repo: repoSlug()
+      })
+      console.log(
+        `Published ${metadata.tag}${options.canary ? ' as a canary' : ''} with the ${readdirSync(assetDir).length} verified assets`
+      )
+    }
+  }
 
-  uploadReleaseAssets({ assetDir, draftTag, metadata, velopackDir })
-  state = markStepDone(readState(workDir, draftTag, draftCreatedAt), 'upload')
-  writeState(workDir, state)
-
-  publishRelease(metadata)
-  state = markStepDone(readState(workDir, draftTag, draftCreatedAt), 'publish')
-  writeState(workDir, state)
-
-  dispatchHomebrewCask(metadata)
-  stampAgentApiReference(metadata)
-
-  if (options.smoke) {
-    dispatchSmokeTest({ metadata, releases })
+  await runFinishSteps(
+    { state, steps: plan.steps, options },
+    {
+      runStep,
+      save: (next) => writeState(workDir, next),
+      cask: () => dispatchHomebrewCask(metadata),
+      stamp: () => {},
+      smoke: () => dispatchSmokeTest({ metadata, releases })
+    }
+  )
+  if (options.candidateOnly) {
+    console.log(
+      `Verified candidate ${metadata.appVersion}: ${assetDir}. Nothing uploaded or published.`
+    )
+    return
   }
 
   console.log('')
-  console.log(`Published ${metadata.releaseName}`)
-  console.log(`  Next: pnpm release:reddit -- --tag ${metadata.tag}`)
+  if (options.canary) {
+    console.log(`Published ${metadata.releaseName} as a canary (prerelease, not latest)`)
+    console.log(`  Next: pnpm release -- --promote ${metadata.tag}`)
+  } else {
+    console.log(`Published ${metadata.releaseName}`)
+    console.log(`  Next: pnpm release:reddit -- --tag ${metadata.tag}`)
+  }
   console.log(`  Working files: ${path.relative(repoRoot, workDir)} (safe to delete)`)
 }
 
@@ -239,15 +305,14 @@ async function prepareDraft({ draftTag, options, releases }) {
     }
   }
 
-  if (!options.dryRun) {
-    assertHumanizedReleaseNotesForPublish({
-      body: draftDetails.body ?? '',
-      draftTag: draftDetails.tagName,
-      expectedTag: preview.tag
-    })
-  }
+  assertDraftReadyForDispatch({
+    body: draftDetails.body ?? '',
+    draftTag: draftDetails.tagName,
+    dryRun: options.dryRun,
+    expectedTag: preview.tag
+  })
 
-  printPlan({ draft: draftDetails, dryRun: options.dryRun, preview })
+  printPlan({ ...options, draft: draftDetails, preview })
 
   if (!options.yes) {
     const confirmed = await confirmDispatch()
@@ -259,9 +324,12 @@ async function prepareDraft({ draftTag, options, releases }) {
 
 async function ensureWorkflowRun({ draftTag, options, state, workDir }) {
   const existingRun = state.runId ? readWorkflowRun(state.runId) : null
-  const decision = decideWorkflowAction({ state, run: existingRun })
+  const decision = decideWorkflowAction({ state, run: existingRun, watch: options.watch })
   console.log(`Workflow: ${decision.reason}`)
 
+  if (decision.action === 'stop') {
+    return null
+  }
   if (decision.action === 'reuse') {
     return state.runId
   }
@@ -289,7 +357,10 @@ async function ensureWorkflowRun({ draftTag, options, state, workDir }) {
   }
 
   console.log(`Workflow: ${workflowRunUrl(runId)}`)
-  const dispatched = markStepDone(clearStepsFrom(state, 'build'), 'dispatch', { runId })
+  const dispatched = markStepDone(clearStepsFrom(state, 'build'), 'dispatch', {
+    canary: options.canary,
+    runId
+  })
   writeState(workDir, dispatched)
 
   if (!options.watch) {
@@ -305,9 +376,12 @@ async function ensureWorkflowRun({ draftTag, options, state, workDir }) {
 function downloadRunArtifacts({ runId, state, workDir }) {
   const assetDir = path.join(workDir, 'assets')
   const metadataDir = path.join(workDir, 'metadata')
+  const inputsDir = path.join(workDir, 'inputs')
+  const payloadDir = path.join(workDir, 'payloads')
   const metadataFile = path.join(metadataDir, 'release-metadata.json')
+  const downloaded = !isStepDone(state, 'download') || !existsSync(metadataFile)
 
-  if (!isStepDone(state, 'download') || !existsSync(metadataFile)) {
+  if (downloaded) {
     const artifactNames = readGhJson([
       'api',
       `repos/${repoSlug()}/actions/runs/${runId}/artifacts`,
@@ -315,364 +389,233 @@ function downloadRunArtifacts({ runId, state, workDir }) {
       '[.artifacts[].name]'
     ])
     const artifacts = selectRunArtifacts(artifactNames)
+    const downloads = [
+      [artifacts.assetsArtifact, assetDir],
+      [artifacts.metadataArtifact, metadataDir],
+      [artifacts.inputsArtifact, inputsDir],
+      ...Object.entries(artifacts.payloadArtifacts).map(([target, artifact]) => [
+        artifact,
+        path.join(payloadDir, target)
+      ])
+    ]
 
-    rmSync(assetDir, { force: true, recursive: true })
-    rmSync(metadataDir, { force: true, recursive: true })
-    mkdirSync(assetDir, { recursive: true })
-    mkdirSync(metadataDir, { recursive: true })
+    for (const dir of [assetDir, metadataDir, inputsDir, payloadDir]) {
+      rmSync(dir, { force: true, recursive: true })
+    }
 
-    console.log(`Downloading ${artifacts.assetsArtifact}`)
-    runGh(['run', 'download', String(runId), '-n', artifacts.assetsArtifact, '-D', assetDir], {
-      stdio: 'inherit'
-    })
-    runGh(['run', 'download', String(runId), '-n', artifacts.metadataArtifact, '-D', metadataDir], {
-      stdio: 'inherit'
-    })
+    for (const [artifact, dir] of downloads) {
+      mkdirSync(dir, { recursive: true })
+      console.log(`Downloading ${artifact}`)
+      runGh(['run', 'download', String(runId), '-n', artifact, '-D', dir], { stdio: 'inherit' })
+    }
   }
 
   const metadata = parseReleaseMetadata(readJsonOrNull(metadataFile))
   console.log(`Build: ${metadata.releaseName} (${metadata.appVersion}) at ${metadata.commitSha}`)
 
-  return { assetDir, metadata }
-}
-
-async function packVelopack({ assetDir, metadata, releases, state, workDir }) {
-  const velopackDir = path.join(workDir, 'velopack')
-  const names = buildVelopackAssetNames(metadata.appVersion)
-
-  if (isStepDone(state, 'pack') && existsSync(path.join(velopackDir, names.full))) {
-    console.log(`Velopack: reusing ${path.relative(repoRoot, velopackDir)}`)
-    renameVelopackSetup(velopackDir, names)
-    return velopackDir
-  }
-
-  const packDir = extractWindowsPayload({ assetDir, workDir })
-  const previousDir = downloadPreviousFullPackage({ metadata, releases, workDir })
-
-  rmSync(velopackDir, { force: true, recursive: true })
-  mkdirSync(velopackDir, { recursive: true })
-
-  if (previousDir) {
-    for (const name of readdirSync(previousDir)) {
-      cpSync(path.join(previousDir, name), path.join(velopackDir, name))
-    }
-  }
-
-  // Sessions last about two hours and the CI build can outlive one.
-  await requireSigningSession()
-
-  const args = buildVpkPackArgs({
-    iconPath,
-    outputDir: velopackDir,
-    packDir,
-    packVersion: metadata.appVersion,
-    releaseNotesPath: findReleaseNotesFile(metadata.appVersion),
-    signTemplate: `${signTemplateScript} {{file}}`,
-    skipVeloAppCheck
-  })
-
-  console.log(`vpk ${args.join(' ')}`)
-  const result = spawnSync(resolveVpkBinary(), args, {
-    env: { ...process.env, MEMRY_SIGN_PIN: readSigningPin() },
-    stdio: 'inherit'
-  })
-
-  if (result.error) {
-    throw result.error
-  }
-
-  if (result.status !== 0) {
-    throw new Error(`vpk pack failed with exit code ${result.status}`)
-  }
-
-  renameVelopackSetup(velopackDir, names)
-  return velopackDir
-}
-
-/** vpk names the Setup `vpkSetupName`, which no release may carry (see its comment). */
-function renameVelopackSetup(velopackDir, names) {
-  const vpkSetup = path.join(velopackDir, vpkSetupName)
-
-  if (existsSync(vpkSetup)) {
-    renameSync(vpkSetup, path.join(velopackDir, names.setup))
-    console.log(`Velopack: renamed ${vpkSetupName} to ${names.setup}`)
-  } else if (!existsSync(path.join(velopackDir, names.setup))) {
-    console.log(`Velopack: vpk wrote no ${vpkSetupName}; the upload will report the Setup missing`)
-  }
-}
-
-function extractWindowsPayload({ assetDir, workDir }) {
-  const zipName = readdirSync(assetDir).find((name) => name.endsWith('-win.zip'))
-
-  if (!zipName) {
-    throw new Error(`No *-win.zip in ${assetDir}. The Windows build job did not stage its payload.`)
-  }
-
-  const zipPath = path.join(assetDir, zipName)
-  const extractDir = path.join(workDir, 'win-unpacked')
-  const archivePaths = capture('unzip', ['-Z1', zipPath]).stdout.split('\n').filter(Boolean)
-  const unpackedDir = resolveUnpackedDir(archivePaths)
-
-  rmSync(extractDir, { force: true, recursive: true })
-  mkdirSync(extractDir, { recursive: true })
-  console.log(`Extracting ${zipName}`)
-  run('unzip', ['-q', zipPath, '-d', extractDir])
-
-  return path.join(extractDir, unpackedDir)
-}
-
-function downloadPreviousFullPackage({ metadata, releases, workDir }) {
-  const previousTag = selectPreviousPublishedRelease(releases, { excludeTag: metadata.tag })
-
-  if (!previousTag) {
-    console.log('Velopack: no previous release, packing without a delta')
-    return null
-  }
-
-  const previousAssets = readGhJson([
-    'release',
-    'view',
-    previousTag,
-    '--json',
-    'assets'
-  ]).assets.map((asset) => asset.name)
-  const previous = selectPreviousFullNupkgAsset(previousAssets)
-
-  if (!previous) {
-    console.log(`Velopack: ${previousTag} has no full nupkg, packing without a delta`)
-    return null
-  }
-
-  const previousDir = path.join(workDir, 'previous')
-  mkdirSync(previousDir, { recursive: true })
-
-  if (!existsSync(path.join(previousDir, previous.name))) {
-    console.log(`Velopack: downloading ${previous.name} from ${previousTag} for the delta`)
-    runGh(
-      [
-        'release',
-        'download',
-        previousTag,
-        '--pattern',
-        previous.name,
-        '--dir',
-        previousDir,
-        '--clobber'
-      ],
-      { stdio: 'inherit' }
-    )
-  }
-
-  return previousDir
+  return { assetDir, downloaded, inputsDir, metadata, payloadDir }
 }
 
 /**
- * Authenticode-sign the electron-builder NSIS installer.
- *
- * CI builds it on a Windows runner that cannot reach the Certum key, so it used to
- * ship unsigned: Windows then refused to unblock it, and Defender could stop the
- * silent install the hand-off falls back to.
- *
- * Signing rewrites the file, which invalidates both the `.blockmap` and the
- * `sha512`/`size` in `latest.yml`. electron-updater checks that digest before it
- * installs anything, so all three have to move together or every remaining NSIS
- * install stops updating. `buildBlockMap` regenerates the blockmap and returns the
- * digest of the file as it exists after signing, which is exactly what the
- * manifest needs.
+ * Packs and signs both Windows targets from the CI payload zips with the notes and the `--delta`
+ * the CI run used for macOS and Linux (`release-inputs-<version>`), then stages their release
+ * assets next to the CI ones.
  */
-async function signNsisInstaller({ assetDir }) {
-  const setupName = readdirSync(assetDir).find((name) => name.toLowerCase().endsWith('-setup.exe'))
+async function packWindows({ assetDir, inputsDir, metadata, payloadDir, workDir }) {
+  const version = metadata.appVersion
+  const releaseNotes = path.join(inputsDir, 'release-notes.md')
+  const { delta, previousTag } = readJsonOrNull(path.join(inputsDir, 'delta.json')) ?? {}
+  const previousAssets = previousTag ? listReleaseAssets(previousTag) : []
 
-  if (!setupName) {
-    throw new Error(`No NSIS installer in ${assetDir}. The Windows build job staged nothing.`)
+  if (!existsSync(releaseNotes) || !delta) {
+    throw new Error(`${path.relative(repoRoot, inputsDir)} lacks release-notes.md or delta.json`)
   }
 
-  const setupPath = path.join(assetDir, setupName)
-  const manifestPath = path.join(assetDir, 'latest.yml')
+  // Every payload is checked and prepared before the first pack signs anything.
+  for (const target of windowsTargets()) {
+    if (!delta[target]) {
+      throw new Error(`delta.json has no --delta for ${target}`)
+    }
 
-  // Read it now rather than probe for it: this still refuses before anything is
-  // signed, and there is no window between the check and the read in which the
-  // manifest could change underneath us.
-  let manifest
-  try {
-    manifest = readFileSync(manifestPath, 'utf8')
-  } catch (error) {
-    throw new Error(
-      `No readable latest.yml next to ${setupName}; refusing to sign a manifest-less installer. ${error.message}`,
-      { cause: error }
-    )
+    for (const dir of [packDirOf(workDir, target), outputDirOf(workDir, target)]) {
+      rmSync(dir, { force: true, recursive: true })
+      mkdirSync(dir, { recursive: true })
+    }
+
+    const zip = path.join(payloadDir, target, payloadZipName(target, version))
+    console.log(`Extracting ${path.basename(zip)}`)
+    unpackPayload(zip, packDirOf(workDir, target), metadata.windowsPayloads[target])
+    fetchBootstrapper(packDirOf(workDir, target))
+    assertPackable(target, packDirOf(workDir, target))
+
+    if (delta[target] !== 'None') {
+      downloadPreviousFull({
+        outputDir: outputDirOf(workDir, target),
+        previousAssets,
+        previousTag,
+        target
+      })
+    }
   }
 
-  // Sessions last about two hours and the CI build can outlive one.
-  await requireSigningSession()
+  for (const target of windowsTargets()) {
+    const outputDir = outputDirOf(workDir, target)
 
-  console.log(`Signing ${setupName}`)
-  const result = spawnSync(signTemplateScript, [setupPath], {
+    // Sessions last about two hours and each pack signs every PE file it holds.
+    await requireSigningSession()
+
+    const args = buildPackArgs(target, {
+      delta: delta[target],
+      iconPath,
+      outputDir,
+      packDir: packDirOf(workDir, target),
+      releaseNotes,
+      signTemplate: `${signTemplateScript} {{file}}`,
+      version
+    })
+
+    console.log(`vpk ${args.join(' ')}`)
+    const result = spawnSync(resolveVpkBinary(), args, {
+      env: { ...process.env, MEMRY_SIGN_PIN: readSigningPin() },
+      stdio: 'inherit'
+    })
+
+    if (result.error) {
+      throw result.error
+    }
+
+    if (result.status !== 0) {
+      throw new Error(`vpk pack ${target} failed with exit code ${result.status}`)
+    }
+
+    renameToPublished(outputDir)
+    const sizes = redeflateWindowsPack(target, version, outputDir, signWindowsFile)
+    console.log(`Velopack ${target}: Setup ${sizes.setup.before} -> ${sizes.setup.after} bytes`)
+    const staged = stagePackOutputs(target, version, outputDir, assetDir)
+    console.log(`Velopack ${target}: staged ${staged.join(', ')}`)
+  }
+}
+
+/** Signs `file` the way vpk's `--signTemplate` does: the Setup that `redeflateWindowsPack` rebuilt. */
+function signWindowsFile(file) {
+  const result = spawnSync(signTemplateScript, [file], {
+    timeout: 120_000,
     env: { ...process.env, MEMRY_SIGN_PIN: readSigningPin() },
     stdio: 'inherit'
   })
+  if (result.error) throw result.error
+  if (result.status !== 0) throw new Error(`signing ${file} failed with exit code ${result.status}`)
+}
 
-  if (result.error) {
-    throw result.error
-  }
+const packDirOf = (workDir, target) => path.join(workDir, `pack-${target}`)
+const outputDirOf = (workDir, target) => path.join(workDir, `vpk-${target}`)
 
-  if (result.status !== 0) {
-    throw new Error(`Signing ${setupName} failed with exit code ${result.status}`)
-  }
+// vpk builds the delta against the previous full package of the channel in its output dir. Only
+// that channel's full goes there: a foreign one would be listed in this channel's feed.
+function downloadPreviousFull({ outputDir, previousAssets, previousTag, target }) {
+  const previous = selectPreviousFullNupkgAsset(previousAssets, target)
 
-  // Deep import: electron-builder does not re-export this. It is the same builder
-  // that produced the blockmap on CI, so the regenerated one stays byte-compatible
-  // with what electron-updater expects.
-  let buildBlockMap
-  try {
-    ;({ buildBlockMap } = await import('app-builder-lib/out/targets/blockmap/blockmap.js'))
-  } catch (error) {
+  if (!previous) {
     throw new Error(
-      `Could not load app-builder-lib's blockmap builder, so the signed installer's ` +
-        `blockmap and latest.yml cannot be regenerated. Nothing was uploaded.\n${error.message}`,
-      { cause: error }
+      `delta.json asks for a ${target} delta, but ${previousTag || 'no previous release'} has no full package of its channel`
     )
   }
 
-  const { sha512, size } = await buildBlockMap(setupPath, 'gzip', `${setupPath}.blockmap`)
-
-  writeFileSync(manifestPath, rewriteWindowsUpdateManifest(manifest, { sha512, size }))
-
-  console.log(`Rewrote latest.yml and the blockmap for the signed installer (${size} bytes)`)
+  console.log(`Velopack: downloading ${previous.name} from ${previousTag} for the ${target} delta`)
+  runGh(
+    [
+      'release',
+      'download',
+      previousTag,
+      '--pattern',
+      previous.name,
+      '--dir',
+      outputDir,
+      '--clobber'
+    ],
+    { stdio: 'inherit' }
+  )
 }
 
-function verifyWindowsSignatures({ assetDir, metadata, velopackDir, workDir }) {
-  const names = buildVelopackAssetNames(metadata.appVersion)
+/**
+ * The last gate before upload: the exact release asset set, every bridge feed entry against the
+ * staged bytes, every installer within the Step 41 size budget (100 MiB macOS, 110 MiB Windows,
+ * 180 MiB Linux), and Authenticode on both Setups, the bridge Setup copy and every PE file of both full
+ * packages. Our files must verify against the Certum chain; the third-party-signed ones keep their
+ * vendor's signature and the pinned bytes.
+ */
+function verifyRelease({ assetDir, metadata, workDir }) {
+  const version = metadata.appVersion
+  const sizes = checkInstallerSizes(assetDir, version, 'release')
+  console.log(formatTable(sizes.rows))
+  const problems = [
+    ...releaseSetProblems(assetDir, version),
+    ...feedProblems(assetDir, version),
+    // A missing installer is already a releaseSetProblems line.
+    ...sizes.failures.filter((failure) => failure.startsWith('over:'))
+  ]
+
+  if (problems.length > 0) {
+    throw new Error(`The release is not ready. Nothing was uploaded.\n${problems.join('\n')}`)
+  }
+
+  assertPublishable(readdirSync(assetDir))
+
   const caFile = path.join(workDir, 'certum-ca-bundle.pem')
   writeFileSync(caFile, certumCaPaths.map((file) => readFileSync(file, 'utf8')).join(''))
 
-  const inspectDir = path.join(workDir, 'verify')
-  rmSync(inspectDir, { force: true, recursive: true })
-  mkdirSync(inspectDir, { recursive: true })
-  run('unzip', [
-    '-q',
-    '-o',
-    path.join(velopackDir, names.full),
-    'lib/app/Memrynote.exe',
-    '-d',
-    inspectDir
-  ])
-
-  const nsisSetup = readdirSync(assetDir).find((name) => name.toLowerCase().endsWith('-setup.exe'))
-
-  for (const file of [
-    path.join(velopackDir, names.setup),
-    path.join(inspectDir, 'lib/app/Memrynote.exe'),
-    // The NSIS installer is signed here too now, so it is verified like the rest
-    // rather than uploaded on trust.
-    path.join(assetDir, nsisSetup)
-  ]) {
-    const result = capture('osslsigncode', buildOsslsigncodeVerifyArgs({ caFile, filePath: file }))
-
-    if (!isSignatureVerified(result.stdout)) {
-      console.error(result.stdout)
-      console.error(result.stderr)
-      throw new Error(
-        `Authenticode verification failed for ${path.basename(file)}. Nothing was uploaded.`
-      )
+  const setups = windowsTargets().map((target) => assetNames(target, version).setup)
+  for (const name of [...setups, setupExeName(version)]) {
+    const file = path.join(assetDir, name)
+    if (existsSync(file)) {
+      verifyCertumSignature(caFile, file, name)
     }
+  }
 
-    console.log(`Signature verification: ok  ${path.basename(file)}`)
+  for (const target of windowsTargets()) {
+    const inspectDir = path.join(workDir, `verify-${target}`)
+    rmSync(inspectDir, { force: true, recursive: true })
+    mkdirSync(inspectDir, { recursive: true })
+    const full = assetNames(target, version).full
+    run('unzip', ['-q', '-o', path.join(assetDir, full), 'lib/app/*', '-d', inspectDir])
+    const appDir = path.join(inspectDir, 'lib/app')
+
+    for (const { file, signer } of signaturePlan(listPortableExecutables(appDir))) {
+      const label = `${full}:${file}`
+
+      if (signer === 'certum') {
+        verifyCertumSignature(caFile, path.join(appDir, file), label)
+        continue
+      }
+
+      checkPinned(path.join(appDir, file))
+      verifyBootstrapper(path.join(appDir, file))
+      console.log(`Signature verification: ok  ${label} (pinned, ${signer})`)
+    }
   }
 }
 
-function uploadReleaseAssets({ assetDir, draftTag, metadata, velopackDir }) {
-  const names = buildVelopackAssetNames(metadata.appVersion)
-  const { assets, missing } = collectUploadAssets({
-    appVersion: metadata.appVersion,
-    ciAssetNames: readdirSync(assetDir),
-    velopackAssetNames: readdirSync(velopackDir)
-  })
+function verifyCertumSignature(caFile, file, label) {
+  const result = capture('osslsigncode', buildOsslsigncodeVerifyArgs({ caFile, filePath: file }))
 
-  if (missing.length > 0) {
-    throw new Error(`Release assets are incomplete: ${missing.join(', ')}`)
+  if (!isSignatureVerified(result.stdout)) {
+    console.error(result.stdout)
+    console.error(result.stderr)
+    throw new Error(`Authenticode verification failed for ${label}. Nothing was uploaded.`)
   }
 
-  if (!assets.some((asset) => asset.name === names.delta)) {
-    console.log('Upload: no delta package in this release')
-  }
-
-  const files = assets.map((asset) =>
-    path.join(asset.source === 'ci' ? assetDir : velopackDir, asset.name)
-  )
-
-  console.log(`Uploading ${files.length} assets to ${draftTag}`)
-  runGh(['release', 'upload', draftTag, ...files, '--repo', repoSlug(), '--clobber'], {
-    stdio: 'inherit'
-  })
+  console.log(`Signature verification: ok  ${label}`)
 }
 
-function publishRelease(metadata) {
-  runGh(
-    [
-      'api',
-      '--method',
-      'PATCH',
-      `repos/${repoSlug()}/releases/${metadata.releaseId}`,
-      '-f',
-      `tag_name=${metadata.tag}`,
-      '-f',
-      `target_commitish=${metadata.commitSha}`,
-      '-f',
-      `name=${metadata.releaseName}`,
-      '-F',
-      'draft=true',
-      '-F',
-      'prerelease=false'
-    ],
-    { stdio: 'ignore' }
-  )
+// What finish-release.mjs drives the draft with.
+const ghRunner = { json: readGhJson, run: (args) => runGh(args, { stdio: 'inherit' }) }
 
-  const release = readGhJson(['api', `repos/${repoSlug()}/releases/${metadata.releaseId}`])
-
-  if (release.assets.length === 0) {
-    throw new Error(`Release ${metadata.tag} has no assets. Refusing to publish.`)
-  }
-
-  runGh(
-    [
-      'api',
-      '--method',
-      'PATCH',
-      `repos/${repoSlug()}/releases/${metadata.releaseId}`,
-      '-F',
-      'draft=false',
-      '-F',
-      'prerelease=false',
-      '-f',
-      'make_latest=true'
-    ],
-    { stdio: 'ignore' }
-  )
-
-  console.log(`Published ${metadata.tag} with ${release.assets.length} assets`)
+function listReleaseAssets(tag) {
+  return readGhJson(['release', 'view', tag, '--json', 'assets']).assets.map((asset) => asset.name)
 }
 
 function dispatchHomebrewCask(metadata) {
-  try {
-    runGh([
-      'workflow',
-      'run',
-      homebrewWorkflowFile,
-      '--ref',
-      'main',
-      '-f',
-      `tag=${metadata.tag}`,
-      '-f',
-      `app_version=${metadata.appVersion}`
-    ])
-    console.log('Dispatched the Homebrew cask bump')
-  } catch (error) {
-    console.log(`Homebrew cask bump was not dispatched: ${errorMessage(error)}`)
-    console.log(
-      `  Run: gh workflow run ${homebrewWorkflowFile} -f tag=${metadata.tag} -f app_version=${metadata.appVersion}`
-    )
-  }
+  dispatchWorkflow({ gh: ghRunner }, 'Homebrew cask bump', buildHomebrewCaskDispatchArgs(metadata))
 }
 
 function dispatchSmokeTest({ metadata, releases }) {
@@ -683,20 +626,17 @@ function dispatchSmokeTest({ metadata, releases }) {
     return
   }
 
-  const previousAssets = readGhJson([
-    'release',
-    'view',
-    previousTag,
-    '--json',
-    'assets'
-  ]).assets.map((asset) => asset.name)
-  const previous = selectPreviousFullNupkgAsset(previousAssets)
-  const names = buildVelopackAssetNames(metadata.appVersion)
+  const previousAssets = listReleaseAssets(previousTag)
+  const previous = selectPreviousFullNupkgAsset(previousAssets, 'win-x64')
+  const names = assetNames('win-x64', metadata.appVersion)
 
   // The runner installs the previous release's Setup.exe and applies this
   // release's package on top, which is the upgrade the migration exists to fix.
-  // Releases up to v2026-10-25 carry the Setup under vpkSetupName.
-  if (!previous || ![names.setup, vpkSetupName].some((name) => previousAssets.includes(name))) {
+  // Releases up to v2026-10-25 carry the Setup under RETIRED_SETUP_NAME.
+  if (
+    !previous ||
+    ![names.setup, RETIRED_SETUP_NAME].some((name) => previousAssets.includes(name))
+  ) {
     console.log(`Smoke test needs Velopack assets on ${previousTag}; skipped`)
     return
   }
@@ -709,9 +649,7 @@ function dispatchSmokeTest({ metadata, releases }) {
       updateTag: metadata.tag
     })
   )
-  console.log(
-    `Dispatched the Velopack Windows smoke test: ${previous.version} to ${metadata.appVersion}`
-  )
+  console.log(`Dispatched the Velopack smoke test: ${previous.version} to ${metadata.appVersion}`)
 }
 
 function assertSigningPrerequisites() {
@@ -722,6 +660,7 @@ function assertSigningPrerequisites() {
       present: () => resolveVpkBinary() !== null
     },
     { hint: 'brew install jsign', name: 'jsign', present: () => hasCommand('jsign') },
+    { hint: 'brew install sevenzip', name: '7zz', present: () => hasCommand('7zz') },
     {
       hint: 'brew install osslsigncode',
       name: 'osslsigncode',
@@ -839,11 +778,6 @@ function resolveVpkBinary() {
   return existsSync(toolPath) ? toolPath : null
 }
 
-function findReleaseNotesFile(appVersion) {
-  const file = path.join(repoRoot, 'release-notes', `${appVersion}.md`)
-  return existsSync(file) ? file : undefined
-}
-
 function hasCommand(command) {
   return spawnSync('command', ['-v', command], { shell: true, stdio: 'ignore' }).status === 0
 }
@@ -881,7 +815,7 @@ function runHumanizeReleaseNotes(options) {
   }
 }
 
-function printPlan({ draft, dryRun, preview }) {
+function printPlan({ canary, candidateOnly, draft, dryRun, preview }) {
   console.log('')
   console.log('Release draft')
   console.log(`  Tag: ${draft.tagName}`)
@@ -891,22 +825,31 @@ function printPlan({ draft, dryRun, preview }) {
   console.log(`  Existing assets: ${draft.assets?.length ?? 0}`)
   console.log('')
   console.log('Publish workflow')
-  console.log(`  Mode: ${dryRun ? 'build and download only' : 'build, sign on this Mac, publish'}`)
+  console.log(
+    `  Mode: ${candidateOnly ? 'build, sign and verify only; no upload or publication' : dryRun ? 'build and download only' : 'build, sign on this Mac, publish'}`
+  )
+  if (candidateOnly) {
+    console.log(
+      '  Channel: local candidate (state recorded as canary; resume with --candidate-only or --canary)'
+    )
+  } else if (canary) {
+    console.log('  Channel: canary (prerelease, not latest, no Homebrew cask bump)')
+  }
   console.log(`  Final tag: ${preview.tag}`)
   console.log(`  App version: ${preview.appVersion}`)
   console.log(`  Release name: ${preview.releaseName}`)
-  console.log(`  Windows: signed NSIS setup.exe plus signed Velopack packages`)
+  console.log('  Windows: x64 and arm64 Velopack packs, packed and signed on this Mac')
   console.log('')
 }
 
-async function confirmDispatch() {
+async function confirmDispatch(question = 'Dispatch publish workflow? [y/N] ') {
   if (!input.isTTY) {
     throw new Error('Use --yes to dispatch from a non-interactive shell')
   }
 
   const reader = createInterface({ input, output })
   try {
-    const answer = await reader.question('Dispatch publish workflow? [y/N] ')
+    const answer = await reader.question(question)
     return answer.trim().toLowerCase() === 'y' || answer.trim().toLowerCase() === 'yes'
   } finally {
     reader.close()
@@ -985,57 +928,6 @@ function runGh(args, options = {}) {
   return execFileSync('gh', args, { encoding: options.encoding ?? 'utf8' }).trim()
 }
 
-const AGENT_API_REFERENCE_FILES = [
-  'apps/docs/src/user-guide/ai/agent-api-reference.md',
-  'apps/docs/src/public/agent-api/memry-agent-api.schema.json'
-]
-
-/**
- * Stamps the agent API reference with the version just published. Never fails the
- * release: it commits and pushes only from a clean main that matches origin/main,
- * and otherwise prints the command to run by hand.
- */
-function stampAgentApiReference(metadata) {
-  const manual = `pnpm --filter @memry/desktop agent-api:generate --app-version ${metadata.appVersion}`
-  try {
-    const git = (...args) => capture('git', ['-C', repoRoot, ...args])
-    git('fetch', 'origin', 'main')
-    const branch = git('rev-parse', '--abbrev-ref', 'HEAD').stdout.trim()
-    const head = git('rev-parse', 'HEAD').stdout.trim()
-    const remote = git('rev-parse', 'origin/main').stdout.trim()
-    const dirty = git('status', '--porcelain', '--', ...AGENT_API_REFERENCE_FILES).stdout.trim()
-    if (branch !== 'main' || head !== remote || dirty) {
-      console.log(
-        `Agent API reference not stamped (needs a clean main at origin/main). Run: ${manual}`
-      )
-      return
-    }
-    run('pnpm', [
-      '--dir',
-      repoRoot,
-      '--filter',
-      '@memry/desktop',
-      'agent-api:generate',
-      '--app-version',
-      metadata.appVersion
-    ])
-    if (!git('status', '--porcelain', '--', ...AGENT_API_REFERENCE_FILES).stdout.trim()) return
-    run('git', ['-C', repoRoot, 'add', '--', ...AGENT_API_REFERENCE_FILES])
-    run('git', [
-      '-C',
-      repoRoot,
-      'commit',
-      '-m',
-      `docs(docs): stamp agent API reference ${metadata.appVersion}`,
-      '--',
-      ...AGENT_API_REFERENCE_FILES
-    ])
-    run('git', ['-C', repoRoot, 'push', 'origin', 'HEAD:main'])
-  } catch (error) {
-    console.log(`Agent API reference not stamped: ${errorMessage(error)}. Run: ${manual}`)
-  }
-}
-
 function run(command, args) {
   const result = spawnSync(command, args, { stdio: 'inherit' })
 
@@ -1073,13 +965,10 @@ function errorMessage(error) {
 function printHelp() {
   console.log(`Usage: pnpm release -- [options]
 
-Builds every platform in GitHub Actions, then on this Mac signs the Windows NSIS
-installer and packs and signs the Velopack packages with the Certum SimplySign
-key, uploads everything to the draft release and publishes it.
-
-Signing the NSIS installer rewrites it, so its blockmap and the sha512 in
-latest.yml are regenerated in the same step; electron-updater rejects a download
-that does not match that digest.
+Builds every platform in GitHub Actions, then on this Mac packs and signs the
+Windows x64 and arm64 Velopack packages with the Certum SimplySign key, writes
+latest.yml for the signed Setup, verifies every asset and signature, uploads
+everything to the draft release and publishes it.
 
 Logging in to SimplySign Desktop with the OTP from your phone is the only manual
 step. --yes does not skip it.
@@ -1087,11 +976,22 @@ step. --yes does not skip it.
 Options:
   --tag <tag>    Draft release tag to publish. Defaults to the newest draft.
   --dry-run      Build in GitHub Actions and download the artifacts. No signing,
-                 no upload, no publish.
-  --humanize     Humanize draft release notes before dispatching publish.
+                 no upload, no publish. The draft must already be humanized
+                 (pnpm release:humanize -- --tag <draft>): the workflow packs its notes.
+  --candidate-only
+                 Build, sign and verify locally. No upload, publish or downstream
+                 dispatch. Resume with --candidate-only or publish with --canary.
+  --humanize     Humanize draft release notes before dispatching publish. Not with --dry-run.
   --no-watch     Dispatch the workflow and stop. Re-run to finish the release.
   --restart      Discard saved progress for this draft and start over.
-  --smoke        Dispatch the Velopack Windows smoke test after publishing.
+  --smoke        Dispatch the Velopack smoke test after publishing.
+  --canary       Publish as a prerelease that is not latest, with no Homebrew
+                 cask bump. A resumed canary needs --canary again.
+  --promote <tag>
+                 Make the published canary <tag> the latest release: download
+                 its assets to .release-state/<tag>/promote, verify them again,
+                 then dispatch the Homebrew cask bump and the Discord post.
+                 Takes only --yes.
   --yes, -y      Skip the interactive confirmation prompt.
   --help, -h     Show this help.
 

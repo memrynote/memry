@@ -131,13 +131,8 @@ struct CalendarAllDayStrip: View {
                             showsTime: CalendarDates.spanStart(item) == day
                         )
                         .frame(height: rowHeight)
-                        .pointerHover(.card(radius: Tokens.Calendar.chipRadius))
-                        .onTapGesture { actions.open(item) }
                         .calendarItemMenu(actions.contextMenu, item: item)
-                        .accessibilityElement(children: .ignore)
-                        .accessibilityLabel(CalendarItemStyle.accessibilityLabel(item))
-                        .accessibilityAddTraits(.isButton)
-                        .accessibilityAction { actions.open(item) }
+                        .calendarChipOpen(item, action: actions.open)
                     }
                 }
                 }

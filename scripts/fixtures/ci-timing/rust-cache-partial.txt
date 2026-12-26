@@ -1,0 +1,7 @@
+2026-12-15T14:33:45.8955864Z [command]"C:\Program Files\Git\usr\bin\tar.exe" -xf D:/a/_temp/604a207d-0c3b-4b34-b40e-bb0fef3f24e1/cache.tzst -P -C D:/a/memry/memry --force-local --use-compress-program "zstd -d"
+2026-12-15T14:34:20.8616112Z Cache restored successfully
+2026-12-15T14:34:20.9526170Z Restored from cache key "v0-rust-windows-2022-tests-test-archive-Windows_NT-x64-dcc48a4a-f508ee29" full match: false.
+2026-12-15T14:34:23.3305568Z Prepare all required actions
+2026-12-15T14:35:07.0363101Z [1m[92m   Compiling[0m memry-core v0.1.0 (D:\a\memry\memry\crates\memry-core)
+2026-12-15T14:35:07.0505781Z [1m[92m   Compiling[0m memry-media v0.0.0 (D:\a\memry\memry\crates\memry-media)
+2026-12-15T14:35:07.0553250Z [1m[92m   Compiling[0m memry-ml-worker v0.0.0 (D:\a\memry\memry\crates\memry-ml-worker)

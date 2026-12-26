@@ -92,7 +92,14 @@
     },
     "groups": {
       "vaultRoot": "שורש הכספת",
-      "noNote": "ללא פתק"
+      "noNote": "ללא פתק",
+      "thisWeek": "השבוע",
+      "later": "מאוחר יותר",
+      "noDueDate": "ללא תאריך יעד",
+      "noProject": "ללא פרויקט",
+      "yesterday": "אתמול",
+      "earlier": "מוקדם יותר",
+      "uncategorized": "ללא קטגוריה"
     },
     "dueDate": {
       "any": "כל תאריך יעד",
@@ -291,7 +298,8 @@
         "title": "שום דבר לא מתוזמן",
         "subtitle": "אפשר לגרור משימות לכאן כדי לתזמן אותן מחדש"
       }
-    }
+    },
+    "columnRegion": "עמודה {title}, {count, plural, one {משימה אחת} two {שתי משימות} other {# משימות}}"
   },
   "toasts": {
     "projectUpdated": "הפרויקט עודכן",
@@ -452,7 +460,10 @@
       "removeDate": "הסרת התאריך",
       "clearTime": "ניקוי השעה",
       "addTime": "הוספת שעה",
-      "time": "שעה"
+      "time": "שעה",
+      "today": "היום",
+      "tomorrow": "מחר",
+      "nextWeek": "בשבוע הבא"
     },
     "componentsTasksDeleteProjectDialog": {
       "delete": "למחוק את \"",
@@ -540,9 +551,6 @@
     "componentsTasksDragDropMultiDragOverlay": {
       "moreTask": "משימה נוספת",
       "task": "משימה"
-    },
-    "componentsTasksDragDropSidebarDropZones": {
-      "dropHere": "שחרור כאן"
     },
     "componentsTasksDragDropTaskRow": {
       "priority": "עדיפות: "
@@ -638,10 +646,6 @@
       "search": "חיפוש…",
       "selected": "נבחרו"
     },
-    "componentsTasksFiltersPriorityFilter": {
-      "filterByPriority": "סינון לפי עדיפות",
-      "priority": "עדיפות"
-    },
     "componentsTasksFiltersQuickFilters": {
       "quickFilters": "מסננים מהירים:"
     },
@@ -729,11 +733,18 @@
       "exampleBuyMilkTomorrowHighPersonal": "דוגמה: \"לקנות חלב !tomorrow !!high #personal\""
     },
     "componentsTasksQuickAddQuickOptionsBar": {
-      "quickOptions": "אפשרויות מהירות:"
+      "quickOptions": "אפשרויות מהירות:",
+      "insertOption": "הוספת {option}: {description}",
+      "dueToday": "לביצוע היום",
+      "dueTomorrow": "לביצוע מחר",
+      "highPriority": "עדיפות גבוהה",
+      "lowPriority": "עדיפות נמוכה",
+      "setProject": "הגדרת פרויקט"
     },
     "componentsTasksRepeatIndicator": {
       "of": "מתוך ",
-      "completed": "הושלמו"
+      "completed": "הושלמו",
+      "ariaLabel": "חוזרת: {rule}"
     },
     "componentsTasksRepeatPicker": {
       "selectRepeatFrequency": "בחירת תדירות חזרה",
@@ -824,6 +835,14 @@
       "noUpcomingTasks": "אין משימות קרובות",
       "tasksDueInTheNext7DaysWillAppearHerePlanYourWeekByAdding": "משימות שתאריך היעד שלהן ב-7 הימים הקרובים יופיעו כאן. כדאי לתכנן את השבוע ולהוסיף כמה משימות.",
       "addTask2": "הוספת משימה"
+    },
+    "componentsTasksTaskRow": {
+      "ariaLabel": "משימה: {title}",
+      "ariaLabelCompleted": "משימה: {title}, הושלמה",
+      "selectTask": "בחירת {title}"
+    },
+    "componentsTasksSectionDivider": {
+      "addTaskTo": "הוספת משימה אל {section}"
     }
   },
   "phaseI": {
@@ -879,8 +898,7 @@
       "placeholder": "כתיבת סקירה לפרויקט הזה…",
       "createError": "לא ניתן היה ליצור את פתק הסקירה",
       "clearError": "לא ניתן היה לנקות את פתק הסקירה",
-      "loadError": "לא ניתן היה לטעון את פתק הסקירה",
-      "saveError": "לא ניתן היה לשמור את פתק הסקירה"
+      "loadError": "לא ניתן היה לטעון את פתק הסקירה"
     }
   },
   "itemProjects": {

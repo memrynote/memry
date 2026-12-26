@@ -7,8 +7,8 @@ export const useHintActivation = (): void => {
   // Actions only: the hint state object changes on every typed character, and
   // subscribing to it here would re-render the whole app shell and tear the
   // capture-phase window listener down and back up per keystroke. Active-ness is
-  // read from hintModeActiveRef, the same gate use-keyboard-shortcuts-base,
-  // use-chord-shortcuts and use-modifier-held already read at keypress time.
+  // read from hintModeActiveRef, the same gate use-keyboard-shortcuts-base, the
+  // command dispatcher and use-modifier-held already read at keypress time.
   const { activate, deactivate, typeChar, backspace } = useHintModeActions()
 
   useEffect(() => {
@@ -67,7 +67,12 @@ export const useHintActivation = (): void => {
         isInputFocused() &&
         focused?.getAttribute('aria-expanded') !== 'true'
       ) {
-        focused?.blur()
+        // Blur once the field's own Escape handler has run. Blurring here, in the capture phase,
+        // ran the field's blur handler first, so a field where Escape reverts and blur commits
+        // (inbox and canvas renames, the inbox title) saved the edit Escape was meant to drop.
+        setTimeout(() => {
+          if (focused && document.activeElement === focused) focused.blur()
+        }, 0)
       }
     }
 

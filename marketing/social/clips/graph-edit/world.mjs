@@ -134,8 +134,8 @@ export const notesByTitle = (cli) =>
 // ---- canvases -------------------------------------------------------------------------------
 // Canvases have no CLI command. The app owns them as plain Excalidraw files under canvases/: on
 // vault open it adopts every canvases/**/*.excalidraw it has no row for, keeps the id in the file's
-// `memry` sidecar and indexes its cards and arrows (apps/desktop/src/main/canvas/reconcile.ts). The
-// CLI's sandbox generator makes its demo canvases the same way (apps/cli/src/sandbox/steps/canvases.ts),
+// `memry` sidecar and indexes its cards and arrows (crates/memry-desktop/src/canvas/). The
+// sandbox generator makes its demo canvases the same way (crates/memry-desktop/src/sandbox/),
 // and a note card is a rectangle with customData { entityType: 'note', entityId } as the app writes it.
 
 export const CARD = { w: 260, h: 168 }

@@ -10,21 +10,22 @@ use std::collections::HashMap;
 
 use rusqlite::{Connection, params_from_iter};
 
+use crate::api::calendar_records::CalendarZone;
 use crate::api::errors::StorageError;
 use crate::domain::calendar::CivilDate;
 use crate::domain::notes::failed;
-use crate::domain::recurrence::upcoming_due_dates;
-use crate::domain::repeat_config::RepeatConfig;
 use crate::storage::repositories::instants;
 
-use super::colors::{calendar_color_hex, display_hex, event_color_from_id};
+use super::colors::{calendar_color_hex, event_color_from_id};
 use super::locale_compare;
+use super::projection_events::memry_events;
 use super::projection_sources::{
     external_events, inbox_snoozes, note_date_reminders, note_items, reminders,
 };
-use super::zone::{LocalZone, local_date, local_to_utc};
+use super::task_occurrences::{task_end_at, task_occurrences};
+use super::zone::{LocalZone, all_day_date, local_date, local_to_utc};
 
-pub use super::projection_sources::provider_supports_write;
+pub use super::projection_sources::source_supports_write;
 
 /// What a projection item allows (`CalendarProjectionEditability`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -97,11 +98,38 @@ pub struct ProjectionItem {
     /// The event colour name (`CalendarEventColor`), events only.
     pub color: Option<String>,
     pub display_color: Option<String>,
+    /// Events only: the user's own reply to the invite (`responseStatus`).
+    pub response_status: Option<String>,
     pub note_id: Option<String>,
     pub anchor_id: Option<String>,
     pub is_triggered: Option<bool>,
     /// `isOccurrence`: a later due date of a repeating task, read-only.
     pub is_occurrence: bool,
+    /// Task items only: what the calendar's status picker needs (`item.task`).
+    pub task: Option<TaskMeta>,
+    /// Events only: the repeating event this item is one occurrence of.
+    pub occurrence: Option<EventOccurrence>,
+}
+
+/// One occurrence of a repeating memrynote event: `source_id` is the series, and the
+/// occurrence is named by the start the rule gave it, which exceptions and overrides key on.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EventOccurrence {
+    pub series_id: String,
+    pub original_start_time: String,
+    /// The series hit an expansion bound ([`super::event_series::MAX_RULE_STEPS`]); the shell logs it.
+    pub capped: bool,
+    /// The series goes out to Google or CalDAV, so no one occurrence can change on its own
+    /// ([`super::series_push::writes_to_provider`]).
+    pub writes_to_provider: bool,
+}
+
+/// `CalendarProjectionItem.task`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TaskMeta {
+    pub project_id: String,
+    pub status_id: Option<String>,
+    pub is_completed: bool,
 }
 
 /// `GetCalendarRangeInput`, plus desktop's two side inputs.
@@ -110,6 +138,9 @@ pub struct RangeInput {
     pub start_at: String,
     pub end_at: String,
     pub include_unselected_sources: bool,
+    /// `includeCompletedTasks`: completed tasks stay in the range, flagged
+    /// `task.isCompleted` (the calendar page draws them faded).
+    pub include_completed_tasks: bool,
     /// `includeExternal: false` drops imported events entirely.
     pub include_external: bool,
     /// `externalProviders`: `None` = every provider.
@@ -127,6 +158,10 @@ pub struct RangeInput {
     /// The wall clock: repeating tasks project their next due dates from
     /// this local day on.
     pub now_ms: i64,
+    /// Set: each repeating memrynote event projects as its occurrences, its wall clock read in
+    /// the zone named by its `timezone` (the device's when that zone is not here). Unset: a
+    /// series is one event at its first start, as the iOS shell and the vectors read it.
+    pub event_zones: Option<HashMap<String, CalendarZone>>,
 }
 
 /// `getDescriptionPreview`: 280 UTF-16 units, else 277 and `...`.
@@ -173,8 +208,40 @@ pub(crate) fn local_all_day_end(zone: &dyn LocalZone, date: CivilDate) -> String
     iso(local_to_utc(zone, date.add_days(1), 0, 0))
 }
 
+/// `toLocalAllDaySpan`: an all-day event's days as local midnights, since the
+/// calendar reads every instant in local time and a UTC-midnight date would
+/// land a day early west of UTC. A value with no readable day stays as stored.
+pub(crate) fn local_all_day_span(
+    zone: &dyn LocalZone,
+    start: String,
+    end: Option<String>,
+) -> (String, Option<String>) {
+    let midnight = |value: String| match all_day_date(zone, &value) {
+        Some(date) => local_instant(zone, date, None),
+        None => value,
+    };
+    (midnight(start), end.map(midnight))
+}
+
+/// `overlapsRange`: the SQL filter compares stored instants, so it can admit
+/// an all-day event from the neighbouring day; drop it once the span is local.
+pub(crate) fn overlaps_range(item: &ProjectionItem, input: &RangeInput) -> bool {
+    if !item.is_all_day {
+        return true;
+    }
+    let starts_in_range = item.start_at >= input.start_at;
+    let ends_in_range = item
+        .end_at
+        .as_ref()
+        .is_some_and(|end| *end > input.start_at);
+    item.start_at < input.end_at && (starts_in_range || ends_in_range)
+}
+
 /// `getLocalDueDateRange`: `None` for an empty or inverted range.
-fn local_due_range(zone: &dyn LocalZone, input: &RangeInput) -> Option<(String, String)> {
+pub(crate) fn local_due_range(
+    zone: &dyn LocalZone,
+    input: &RangeInput,
+) -> Option<(String, String)> {
     let start = instants::to_epoch_ms(&input.start_at)?;
     let end = instants::to_epoch_ms(&input.end_at)?;
     if end <= start {
@@ -241,30 +308,6 @@ pub(crate) fn bindings_by_source(
     Ok(out)
 }
 
-/// `loadGoogleCalendarColors`: display hex per Google calendar remote id.
-fn google_calendar_colors(conn: &Connection) -> Result<HashMap<String, String>, StorageError> {
-    let mut stmt = conn
-        .prepare(
-            "SELECT remote_id, color FROM calendar_sources
-              WHERE deleted_at IS NULL AND provider = 'google' AND kind = 'calendar'
-                AND archived_at IS NULL",
-        )
-        .map_err(failed)?;
-    let rows = stmt
-        .query_map([], |row| {
-            Ok((row.get::<_, String>(0)?, row.get::<_, Option<String>>(1)?))
-        })
-        .map_err(failed)?;
-    let mut out = HashMap::new();
-    for row in rows {
-        let (remote, color) = row.map_err(failed)?;
-        if let Some(hex) = display_hex(color.as_deref()) {
-            out.insert(remote, hex);
-        }
-    }
-    Ok(out)
-}
-
 /// `eventColors(colorId, calendarHex)`.
 pub(crate) fn event_colors(
     color_id: Option<&str>,
@@ -279,96 +322,27 @@ pub(crate) fn event_colors(
     }
 }
 
-fn memry_events(
-    conn: &Connection,
-    input: &RangeInput,
-) -> Result<Vec<ProjectionItem>, StorageError> {
-    let mut stmt = conn
-        .prepare(
-            "SELECT id, title, description, start_at, end_at, is_all_day, timezone, color_id,
-                    target_calendar_id
-               FROM calendar_events
-              WHERE deleted_at IS NULL AND archived_at IS NULL
-                AND start_at < ?1 AND coalesce(end_at, start_at) >= ?2
-              ORDER BY start_at",
-        )
-        .map_err(failed)?;
-    type Row = (
-        String,
-        String,
-        Option<String>,
-        String,
-        Option<String>,
-        bool,
-        String,
-        Option<String>,
-        Option<String>,
-    );
-    let rows: Vec<Row> = stmt
-        .query_map([&input.end_at, &input.start_at], |row| {
-            Ok((
-                row.get(0)?,
-                row.get(1)?,
-                row.get(2)?,
-                row.get(3)?,
-                row.get(4)?,
-                row.get::<_, i64>(5)? != 0,
-                row.get(6)?,
-                row.get(7)?,
-                row.get(8)?,
-            ))
-        })
-        .map_err(failed)?
-        .collect::<Result<_, _>>()
-        .map_err(failed)?;
-    let ids: Vec<String> = rows.iter().map(|r| r.0.clone()).collect();
-    let bindings = bindings_by_source(conn, "event", &ids)?;
-    let colors = if rows.is_empty() {
-        HashMap::new()
-    } else {
-        google_calendar_colors(conn)?
-    };
-    Ok(rows
-        .into_iter()
-        .map(
-            |(id, title, description, start, end, all_day, tz, color_id, target)| {
-                let binding = bindings.get(&id).cloned();
-                let calendar_key = binding
-                    .as_ref()
-                    .map(|b| b.remote_calendar_id.clone())
-                    .or(target)
-                    .unwrap_or_default();
-                let (color, display_color) =
-                    event_colors(color_id.as_deref(), colors.get(&calendar_key));
-                ProjectionItem {
-                    projection_id: format!("event:{id}"),
-                    source_type: "event".to_owned(),
-                    source_id: id,
-                    title,
-                    description_preview: description_preview(description.as_deref()),
-                    start_at: start,
-                    end_at: end,
-                    is_all_day: all_day,
-                    timezone: tz,
-                    visual_type: "event".to_owned(),
-                    editability: Editability::ALL,
-                    source: native_source("memrynote"),
-                    binding,
-                    snooze_offset_minutes: None,
-                    color,
-                    display_color,
-                    note_id: None,
-                    anchor_id: None,
-                    is_triggered: None,
-                    is_occurrence: false,
-                }
-            },
-        )
-        .collect())
+/// One dated task row (`loadTaskItems`).
+struct TaskRow {
+    id: String,
+    title: String,
+    description: Option<String>,
+    due_date: String,
+    due_time: Option<String>,
+    project_id: String,
+    status_id: Option<String>,
+    is_completed: bool,
+    /// `durationMinutes`, which has no column: read from the record's payload.
+    duration_minutes: Option<f64>,
 }
 
-/// `(id, title, description, due_date, due_time)`.
-type TaskRow = (String, String, Option<String>, String, Option<String>);
+/// `taskEditability(canResize)`: a task with a duration is a block that resizes.
+const fn task_editability(can_resize: bool) -> Editability {
+    Editability {
+        can_resize,
+        ..Editability::MOVE_TEXT_DELETE
+    }
+}
 
 fn tasks(
     conn: &Connection,
@@ -380,152 +354,79 @@ fn tasks(
     };
     let mut stmt = conn
         .prepare(
-            "SELECT id, title, description, due_date, due_time FROM tasks
-              WHERE deleted_at IS NULL AND due_date IS NOT NULL
-                AND due_date >= ?1 AND due_date <= ?2
-                AND completed_at IS NULL AND archived_at IS NULL
-              ORDER BY due_date, due_time, position",
+            "SELECT t.id, t.title, t.description, t.due_date, t.due_time, t.project_id,
+                    t.status_id, t.completed_at IS NOT NULL,
+                    json_extract(s.payload, '$.durationMinutes')
+               FROM tasks t
+               LEFT JOIN sync_items s ON s.item_type = 'task' AND s.item_id = t.id
+              WHERE t.deleted_at IS NULL AND t.due_date IS NOT NULL
+                AND t.due_date >= ?1 AND t.due_date <= ?2
+                AND (?3 OR t.completed_at IS NULL) AND t.archived_at IS NULL
+              ORDER BY t.due_date, t.due_time, t.position",
         )
         .map_err(failed)?;
     let rows: Vec<TaskRow> = stmt
-        .query_map([&start_date, &end_date], |row| {
-            Ok((
-                row.get(0)?,
-                row.get(1)?,
-                row.get(2)?,
-                row.get(3)?,
-                row.get(4)?,
-            ))
-        })
+        .query_map(
+            rusqlite::params![start_date, end_date, input.include_completed_tasks],
+            |row| {
+                Ok(TaskRow {
+                    id: row.get(0)?,
+                    title: row.get(1)?,
+                    description: row.get(2)?,
+                    due_date: row.get(3)?,
+                    due_time: row.get(4)?,
+                    project_id: row.get(5)?,
+                    status_id: row.get(6)?,
+                    is_completed: row.get(7)?,
+                    duration_minutes: row.get::<_, Option<f64>>(8).unwrap_or(None),
+                })
+            },
+        )
         .map_err(failed)?
         .collect::<Result<_, _>>()
         .map_err(failed)?;
-    let ids: Vec<String> = rows.iter().map(|r| r.0.clone()).collect();
+    let ids: Vec<String> = rows.iter().map(|r| r.id.clone()).collect();
     let bindings = bindings_by_source(conn, "task", &ids)?;
     Ok(rows
         .into_iter()
-        .filter_map(|(id, title, description, due_date, due_time)| {
-            let date = CivilDate::parse_key(due_date.get(..10)?)?;
-            let due_time = due_time.filter(|t| !t.is_empty());
+        .filter_map(|row| {
+            let date = CivilDate::parse_key(row.due_date.get(..10)?)?;
+            let due_time = row.due_time.filter(|t| !t.is_empty());
             let is_all_day = due_time.is_none();
+            let start_at = local_instant(zone, date, due_time.as_deref());
+            let block_minutes = row.duration_minutes.filter(|_| !is_all_day);
+            let end_at = task_end_at(zone, date, &start_at, is_all_day, block_minutes);
             Some(ProjectionItem {
-                projection_id: format!("task:{id}"),
+                projection_id: format!("task:{}", row.id),
                 source_type: "task".to_owned(),
-                binding: bindings.get(&id).cloned(),
-                source_id: id,
-                title,
-                description_preview: description_preview(description.as_deref()),
-                start_at: local_instant(zone, date, due_time.as_deref()),
-                end_at: is_all_day.then(|| local_all_day_end(zone, date)),
+                binding: bindings.get(&row.id).cloned(),
+                source_id: row.id,
+                title: row.title,
+                description_preview: description_preview(row.description.as_deref()),
+                start_at,
+                end_at,
                 is_all_day,
                 timezone: input.local_timezone.clone(),
                 visual_type: "task".to_owned(),
-                editability: Editability::MOVE_TEXT_DELETE,
+                editability: task_editability(block_minutes.is_some()),
                 source: native_source("memrynote Tasks"),
                 snooze_offset_minutes: None,
                 color: None,
                 display_color: None,
+                response_status: None,
                 note_id: None,
                 anchor_id: None,
                 is_triggered: None,
                 is_occurrence: false,
+                task: Some(TaskMeta {
+                    project_id: row.project_id,
+                    status_id: row.status_id,
+                    is_completed: row.is_completed,
+                }),
+                occurrence: None,
             })
         })
         .collect())
-}
-
-/// `(id, title, description, due_date, due_time, repeat_config, repeat_from)`.
-type SeriesRow = (
-    String,
-    String,
-    Option<String>,
-    String,
-    Option<String>,
-    String,
-    Option<String>,
-);
-
-/// `loadTaskOccurrenceItems`: the dates an open repeating task will next be
-/// due, from today on, as read-only items. Only the current occurrence is a
-/// task row; completing it creates the next one.
-fn task_occurrences(
-    conn: &Connection,
-    zone: &dyn LocalZone,
-    input: &RangeInput,
-) -> Result<Vec<ProjectionItem>, StorageError> {
-    if !input.include_task_occurrences {
-        return Ok(Vec::new());
-    }
-    let Some((start_date, end_date)) = local_due_range(zone, input) else {
-        return Ok(Vec::new());
-    };
-    let today = local_date(zone, input.now_ms).key();
-    let from = if today > start_date {
-        today
-    } else {
-        start_date
-    };
-    let mut stmt = conn
-        .prepare(
-            "SELECT id, title, description, due_date, due_time, repeat_config, repeat_from
-               FROM tasks
-              WHERE deleted_at IS NULL AND repeat_config IS NOT NULL
-                AND due_date IS NOT NULL AND due_date < ?1
-                AND completed_at IS NULL AND archived_at IS NULL",
-        )
-        .map_err(failed)?;
-    let rows: Vec<SeriesRow> = stmt
-        .query_map([&end_date], |row| {
-            Ok((
-                row.get(0)?,
-                row.get(1)?,
-                row.get(2)?,
-                row.get(3)?,
-                row.get(4)?,
-                row.get(5)?,
-                row.get(6)?,
-            ))
-        })
-        .map_err(failed)?
-        .collect::<Result<_, _>>()
-        .map_err(failed)?;
-    let mut items = Vec::new();
-    for (id, title, description, due_date, due_time, repeat, repeat_from) in rows {
-        let config = serde_json::from_str(&repeat)
-            .ok()
-            .and_then(|wire| RepeatConfig::from_wire(&wire));
-        let due = due_date.get(..10).and_then(CivilDate::parse_key);
-        let (Some(config), Some(due)) = (config, due) else {
-            continue;
-        };
-        let due_time = due_time.filter(|t| !t.is_empty());
-        let is_all_day = due_time.is_none();
-        for date in upcoming_due_dates(due, &config, repeat_from.as_deref(), &from, &end_date) {
-            items.push(ProjectionItem {
-                projection_id: format!("task:{id}:{}", date.key()),
-                source_type: "task".to_owned(),
-                source_id: id.clone(),
-                title: title.clone(),
-                description_preview: description_preview(description.as_deref()),
-                start_at: local_instant(zone, date, due_time.as_deref()),
-                end_at: is_all_day.then(|| local_all_day_end(zone, date)),
-                is_all_day,
-                timezone: input.local_timezone.clone(),
-                visual_type: "task".to_owned(),
-                editability: Editability::NONE,
-                source: native_source("memrynote Tasks"),
-                binding: None,
-                snooze_offset_minutes: None,
-                color: None,
-                display_color: None,
-                note_id: None,
-                anchor_id: None,
-                is_triggered: None,
-                is_occurrence: true,
-            });
-        }
-    }
-    Ok(items)
 }
 
 /// `getCalendarRangeProjection`.
@@ -534,7 +435,7 @@ pub fn range(
     zone: &dyn LocalZone,
     input: &RangeInput,
 ) -> Result<Vec<ProjectionItem>, StorageError> {
-    let mut items = memry_events(conn, input)?;
+    let mut items = memry_events(conn, zone, input)?;
     items.extend(tasks(conn, zone, input)?);
     items.extend(task_occurrences(conn, zone, input)?);
     items.extend(reminders(conn, input)?);
@@ -542,7 +443,7 @@ pub fn range(
     items.extend(inbox_snoozes(conn, input)?);
     let providers_empty = input.external_providers.as_ref().is_some_and(Vec::is_empty);
     if input.include_external && !providers_empty {
-        items.extend(external_events(conn, input)?);
+        items.extend(external_events(conn, zone, input)?);
     }
     items.extend(note_items(conn, zone, input)?);
     items.sort_by(|a, b| {

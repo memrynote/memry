@@ -1,0 +1,66 @@
+{
+  "electron": "43.8.13",
+  "platform": "macos",
+  "macosPassword": "mock_password",
+  "profilePlaceholder": "/memry-fixture/profile",
+  "vaultPlaceholder": "/memry-fixture/vault",
+  "plaintexts": {
+    "com.memry.sync": {
+      "master-key": "1AhiL7jqznvG9xz00qy95Ie8odFwpliSwbkqtggDDRo=",
+      "device-signing-key": "1MEiYshi4PMSr3OIO8F+xSVbvG7DXlRDaLZS6yZc01OZeqddfUV6mW43xWJf0r4X33MonIGwNqmNFOFcJu/imQ==",
+      "access-token": "Zml4dHVyZS5hY2Nlc3MudG9rZW4=",
+      "refresh-token": "Zml4dHVyZS1yZWZyZXNoLXRva2VuLTAxMjM0NTY3ODlhYmNkZWY=",
+      "setup-token": "Zml4dHVyZS1zZXR1cC10b2tlbg=="
+    },
+    "com.memry.calendar.google": {
+      "refresh": "fixture-google-refresh"
+    },
+    "com.memry.readwise": {
+      "token": "fixture-readwise-token"
+    }
+  },
+  "vaultUuid": "3d0209ba-17bd-480a-98fe-7255027d1223",
+  "deviceId": "7c1e0c55-6f2b-4a8e-9d0b-2f1a3c4d5e6f",
+  "accountKeyVerifier": "t/sdyPS5evyVQ+34zGEVejz7WXk6w0bVJkOu5rdeDps=",
+  "notes": [
+    {
+      "id": "j2025-01-01",
+      "path": "journal/2025-01-01.md",
+      "title": "2025-01-01"
+    },
+    {
+      "id": "krf71lubldyp",
+      "path": "notes/Getting Started.md",
+      "title": "Getting Started"
+    },
+    {
+      "id": "j69yui2f4grq",
+      "path": "notes/Offline edits.md",
+      "title": "Offline edits"
+    },
+    {
+      "id": "wb1dqkw96d4h",
+      "path": "notes/Tagged.md",
+      "title": "Tagged"
+    },
+    {
+      "id": "lp1iiwe7rqwd",
+      "path": "notes/outside.md",
+      "title": "outside"
+    },
+    {
+      "id": "cazh5z2mnrva",
+      "path": "projects/2025/Plan.md",
+      "title": "Plan"
+    }
+  ],
+  "offlineDocId": "j69yui2f4grq",
+  "watermark": {
+    "appliedSequence": 7,
+    "snapshotRevision": "rev-fixture-7"
+  },
+  "deletedDocId": "k3v9deletedx",
+  "legacyDocId": "lp1iiwe7rqwd",
+  "journalDocId": "j2025-01-01",
+  "unattributableDocId": "__memry_unattributable__/krf71lubldyp"
+}

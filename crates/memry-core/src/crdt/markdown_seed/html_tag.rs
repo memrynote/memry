@@ -8,6 +8,24 @@
 /// The longest tag, in UTF-16 units from its `<`, read as one token.
 pub(super) const BOUND: usize = 1024;
 
+thread_local! {
+    static READS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// Counts `count` characters the raw HTML scan has read (`chars_read`).
+pub(super) fn read(count: usize) {
+    READS.with(|reads| reads.set(reads.get() + count));
+}
+
+/// Characters the raw HTML scan has read on this thread: each step of its line
+/// loop, each character a construct's read looks at, and each position a
+/// search for a closer or a code span's end tries. For tests that bound the
+/// scan's work by steps rather than by the clock.
+#[cfg(test)]
+pub(super) fn chars_read() -> usize {
+    READS.with(|reads| reads.get())
+}
+
 pub(super) fn is_letter(c: Option<char>) -> bool {
     c.is_some_and(|c| c.is_ascii_alphabetic())
 }
@@ -32,12 +50,12 @@ fn is_unquoted(c: char) -> bool {
     !is_blank(Some(c)) && !"\"'=<>`".contains(c)
 }
 
-pub(super) struct Tag {
-    pub(super) name: String,
-    pub(super) closing: bool,
-    pub(super) self_closing: bool,
+pub(crate) struct Tag {
+    pub(crate) name: String,
+    pub(crate) closing: bool,
+    pub(crate) self_closing: bool,
     /// Lowercased names with their values, quotes off.
-    pub(super) attrs: Vec<(String, String)>,
+    pub(crate) attrs: Vec<(String, String)>,
 }
 
 pub(super) struct Construct {
@@ -46,13 +64,13 @@ pub(super) struct Construct {
 }
 
 /// One line as characters, with each character's UTF-16 offset.
-pub(super) struct Line<'a> {
+pub(crate) struct Line<'a> {
     pub(super) c: &'a [char],
     units: Vec<usize>,
 }
 
 impl<'a> Line<'a> {
-    pub(super) fn new(c: &'a [char]) -> Self {
+    pub(crate) fn new(c: &'a [char]) -> Self {
         let mut units = Vec::with_capacity(c.len() + 1);
         let mut at = 0;
         for ch in c {
@@ -64,6 +82,7 @@ impl<'a> Line<'a> {
     }
 
     pub(super) fn get(&self, at: usize) -> Option<char> {
+        read(1);
         self.c.get(at).copied()
     }
 
@@ -75,33 +94,37 @@ impl<'a> Line<'a> {
 
     /// Where `needle` starts at or after `from`, and ends by `limit`.
     fn index_before(&self, needle: &[char], from: usize, limit: usize) -> Option<usize> {
-        (from..=limit.checked_sub(needle.len())?).find(|&at| self.c[at..].starts_with(needle))
+        let last = limit.checked_sub(needle.len())?;
+        let found = (from..=last).find(|&at| self.c[at..].starts_with(needle));
+        read(found.map_or(last + 1, |at| at + 1).saturating_sub(from));
+        found
     }
 }
 
 /// The next place a needle starts, from a position that only moves forward:
 /// the last hit stands until the position passes it, and a miss stands for
 /// good, so a line of unfinished `<?` costs one search, not one per `<`.
-pub(super) struct Finder {
+pub(crate) struct Finder {
     needle: &'static [char],
     found: Option<Option<usize>>,
 }
 
 impl Finder {
-    fn new(needle: &'static [char]) -> Self {
+    pub(crate) fn new(needle: &'static [char]) -> Self {
         Self {
             needle,
             found: None,
         }
     }
 
-    fn next(&mut self, c: &[char], from: usize) -> Option<usize> {
+    pub(crate) fn next(&mut self, c: &[char], from: usize) -> Option<usize> {
         match self.found {
             Some(None) => return None,
             Some(Some(at)) if at >= from => return Some(at),
             _ => {}
         }
         let found = (from..c.len()).find(|&at| c[at..].starts_with(self.needle));
+        read(found.map_or(c.len(), |at| at + 1).saturating_sub(from));
         self.found = Some(found);
         found
     }
@@ -215,6 +238,15 @@ fn read_tag(line: &Line, at: usize, limit: usize) -> Option<Construct> {
             p = q;
         }
     }
+}
+
+/// `readHtmlTag`: the tag that starts at the `<` at `at`, read as the editor
+/// reads one, and where it ends. The [`BOUND`] the scan puts on a tag is off:
+/// HTML export has to read a long attribute whole.
+#[cfg(feature = "markdown")]
+pub(crate) fn read_html_tag(text: &Line, at: usize) -> Option<(usize, Tag)> {
+    let read = read_tag(text, at, text.c.len())?;
+    Some((read.end, read.tag?))
 }
 
 /// The construct `tryInlineHtml` reads at the `<` at `at`, on this line only.

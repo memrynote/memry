@@ -1,5 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { forwardRef, useState } from 'react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { ColumnHeader } from './column-header'
 import { SortableColumnHeader } from './sortable-column-header'
@@ -77,21 +78,21 @@ describe('ColumnHeader components', () => {
       </table>
     )
 
-    fireEvent.click(screen.getByText('Created At'))
+    fireEvent.click(screen.getByText('createdAt'))
     expect(header.column.toggleSorting).toHaveBeenCalledWith(undefined, true)
 
-    fireEvent.doubleClick(screen.getByText('Created At'))
-    const input = screen.getByDisplayValue('Created At')
+    fireEvent.doubleClick(screen.getByText('createdAt'))
+    const input = screen.getByDisplayValue('createdAt')
     fireEvent.change(input, { target: { value: 'Created' } })
     fireEvent.keyDown(input, { key: 'Enter' })
     expect(onDisplayNameChange).toHaveBeenCalledWith('createdAt', 'Created')
 
-    fireEvent.doubleClick(screen.getByText('Created At'))
-    fireEvent.keyDown(screen.getByDisplayValue('Created At'), { key: 'Escape' })
-    expect(screen.queryByDisplayValue('Created At')).not.toBeInTheDocument()
+    fireEvent.doubleClick(screen.getByText('createdAt'))
+    fireEvent.keyDown(screen.getByDisplayValue('createdAt'), { key: 'Escape' })
+    expect(screen.queryByDisplayValue('createdAt')).not.toBeInTheDocument()
 
     header.column.getSize.mockReturnValueOnce(120).mockReturnValue(160)
-    fireEvent.mouseDown(screen.getByText('Created At').closest('th')!.querySelector('.w-1')!)
+    fireEvent.mouseDown(screen.getByText('createdAt').closest('th')!.querySelector('.w-1')!)
     fireEvent.mouseUp(document)
     expect(onWidthChange).toHaveBeenCalledWith('createdAt', 160)
   })
@@ -141,9 +142,9 @@ describe('ColumnHeader components', () => {
     const header = createHeader({ columnId: 'status' })
     const onDisplayNameChange = vi.fn()
     const onWidthChange = vi.fn()
-    const Icon = ({ className }: { className?: string }) => (
+    const Icon = forwardRef<SVGSVGElement, { className?: string }>(({ className }, _ref) => (
       <span data-testid="column-icon" className={className} />
-    )
+    ))
     mocks.sortable.isOver = true
     mocks.sortable.isDragging = true
 
@@ -208,31 +209,31 @@ describe('ColumnHeader components', () => {
       </table>
     )
 
-    fireEvent.click(screen.getByText('Custom Name'))
+    fireEvent.click(screen.getByText('customName'))
     expect(header.column.toggleSorting).toHaveBeenCalledWith(undefined, true)
 
-    fireEvent.doubleClick(screen.getByText('Custom Name'))
-    fireEvent.click(screen.getByDisplayValue('Custom Name'))
+    fireEvent.doubleClick(screen.getByText('customName'))
+    fireEvent.click(screen.getByDisplayValue('customName'))
     expect(header.column.toggleSorting).toHaveBeenCalledTimes(1)
 
-    const blankInput = screen.getByDisplayValue('Custom Name')
+    const blankInput = screen.getByDisplayValue('customName')
     fireEvent.change(blankInput, { target: { value: '   ' } })
     fireEvent.keyDown(blankInput, { key: 'Enter' })
     expect(onDisplayNameChange).not.toHaveBeenCalled()
 
-    fireEvent.doubleClick(screen.getByText('Custom Name'))
-    fireEvent.change(screen.getByDisplayValue('Custom Name'), { target: { value: 'Custom Name' } })
-    fireEvent.blur(screen.getByDisplayValue('Custom Name'))
+    fireEvent.doubleClick(screen.getByText('customName'))
+    fireEvent.change(screen.getByDisplayValue('customName'), { target: { value: 'customName' } })
+    fireEvent.blur(screen.getByDisplayValue('customName'))
     expect(onDisplayNameChange).not.toHaveBeenCalled()
 
-    fireEvent.doubleClick(screen.getByText('Custom Name'))
-    fireEvent.keyDown(screen.getByDisplayValue('Custom Name'), { key: 'Escape' })
-    expect(screen.queryByDisplayValue('Custom Name')).not.toBeInTheDocument()
+    fireEvent.doubleClick(screen.getByText('customName'))
+    fireEvent.keyDown(screen.getByDisplayValue('customName'), { key: 'Escape' })
+    expect(screen.queryByDisplayValue('customName')).not.toBeInTheDocument()
 
     // The drag handle announces the same resolved display name the visible label
-    // shows ("Custom Name"), not the raw column id.
+    // shows ("customName"), including its original spelling.
     const dragHandle = screen.getByLabelText(
-      'folderView.columnHeader.dragToReorder(name=Custom Name)'
+      'folderView.columnHeader.dragToReorder(name=customName)'
     )
     fireEvent.click(dragHandle)
     fireEvent.keyDown(dragHandle, { key: 'Enter' })
@@ -283,5 +284,72 @@ describe('ColumnHeader components', () => {
 
     fireEvent.click(screen.getByText('Plain'))
     expect(disabledHeader.column.toggleSorting).not.toHaveBeenCalled()
+  })
+
+  // WebView2 blurs the focused field when the app window is deactivated (#3919), and the column
+  // name field saved and closed on any blur, so alt-tab ended the rename (#3985).
+  describe.each([
+    ['ColumnHeader', ColumnHeader],
+    ['SortableColumnHeader', SortableColumnHeader]
+  ])('%s display-name edit', (_name, Header) => {
+    afterEach(() => {
+      vi.restoreAllMocks()
+    })
+
+    // The view config owns the display name, as `updateDisplayName` does in the app.
+    function ViewHeader({
+      onDisplayNameChange
+    }: {
+      onDisplayNameChange: (columnId: string, name: string) => void
+    }) {
+      const [displayName, setDisplayName] = useState('Status')
+      return (
+        <table>
+          <thead>
+            <tr>
+              <Header
+                header={createHeader({ columnId: 'status' })}
+                columnConfig={{ id: 'status', displayName, type: 'property' } as any}
+                onDisplayNameChange={(columnId: string, name: string) => {
+                  onDisplayNameChange(columnId, name)
+                  setDisplayName(name)
+                }}
+              />
+            </tr>
+          </thead>
+        </table>
+      )
+    }
+
+    it('saves the draft and stays open when the app window loses focus', () => {
+      const onDisplayNameChange = vi.fn()
+      render(<ViewHeader onDisplayNameChange={onDisplayNameChange} />)
+      fireEvent.doubleClick(screen.getByText('Status'))
+      fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Stage' } })
+
+      const windowFocused = vi.spyOn(document, 'hasFocus').mockReturnValue(false)
+      fireEvent.blur(screen.getByRole('textbox'))
+      expect(onDisplayNameChange).toHaveBeenCalledExactlyOnceWith('status', 'Stage')
+      expect(screen.getByRole('textbox')).toHaveValue('Stage')
+
+      // Back in the window, a blur inside the app closes the field; the name is already saved.
+      windowFocused.mockReturnValue(true)
+      fireEvent.blur(screen.getByRole('textbox'))
+      expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
+      expect(screen.getByText('Stage')).toBeInTheDocument()
+      expect(onDisplayNameChange).toHaveBeenCalledOnce()
+    })
+
+    it('saves and closes on a blur inside the app', () => {
+      const onDisplayNameChange = vi.fn()
+      render(<ViewHeader onDisplayNameChange={onDisplayNameChange} />)
+      fireEvent.doubleClick(screen.getByText('Status'))
+      fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Stage' } })
+
+      vi.spyOn(document, 'hasFocus').mockReturnValue(true)
+      fireEvent.blur(screen.getByRole('textbox'))
+      expect(onDisplayNameChange).toHaveBeenCalledExactlyOnceWith('status', 'Stage')
+      expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
+    })
   })
 })

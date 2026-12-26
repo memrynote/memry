@@ -1,0 +1,2 @@
+# A TypeScript inbox id (`createId`: the prefix and 12).
+inbox_[A-Za-z0-9_-]{12}

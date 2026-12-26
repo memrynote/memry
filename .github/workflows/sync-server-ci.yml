@@ -2,50 +2,19 @@ name: Sync Server CI
 
 on:
   pull_request:
-    paths:
-      - 'apps/sync-server/**'
-      - 'packages/contracts/**'
-      - 'packages/rpc/**'
-      - 'packages/shared/**'
-      - 'packages/sync-core/**'
-      - 'tests/sync-harness/**'
-      # The harness runs the core device (`memry`) against the Worker (#5232).
-      - 'crates/memry-core/**'
-      - 'crates/memry-cli/**'
-      - 'crates/Cargo.*'
-      - 'crates/rust-toolchain.toml'
-      # The attachment client is exercised against the real Worker by the
-      # integration spec below, so a client-side change must re-run this job.
-      # http-client.ts owns binaryFetch and AttachmentTooLargeError, which the
-      # spec exercises just as directly as attachments.ts itself.
-      - 'apps/desktop/src/main/sync/attachments.ts'
-      - 'apps/desktop/src/main/sync/attachments.integration.test.ts'
-      - 'apps/desktop/src/main/sync/http-client.ts'
-      - 'package.json'
-      - 'pnpm-lock.yaml'
-      - 'pnpm-workspace.yaml'
-      - 'turbo.json'
-      - '.github/workflows/sync-server-ci.yml'
   push:
+    branches:
+      - main
     paths:
       - 'apps/sync-server/**'
       - 'packages/contracts/**'
-      - 'packages/rpc/**'
       - 'packages/shared/**'
-      - 'packages/sync-core/**'
       - 'tests/sync-harness/**'
       # The harness runs the core device (`memry`) against the Worker (#5232).
       - 'crates/memry-core/**'
       - 'crates/memry-cli/**'
       - 'crates/Cargo.*'
-      - 'crates/rust-toolchain.toml'
-      # The attachment client is exercised against the real Worker by the
-      # integration spec below, so a client-side change must re-run this job.
-      # http-client.ts owns binaryFetch and AttachmentTooLargeError, which the
-      # spec exercises just as directly as attachments.ts itself.
-      - 'apps/desktop/src/main/sync/attachments.ts'
-      - 'apps/desktop/src/main/sync/attachments.integration.test.ts'
-      - 'apps/desktop/src/main/sync/http-client.ts'
+      - 'rust-toolchain.toml'
       - 'package.json'
       - 'pnpm-lock.yaml'
       - 'pnpm-workspace.yaml'
@@ -64,82 +33,134 @@ env:
   CI: true
   HUSKY: 0
   NODE_OPTIONS: --max-old-space-size=4096
-  SKIP_ELECTRON_REBUILD: 1
   TURBO_TELEMETRY_DISABLED: 1
 
 jobs:
-  sync-server:
-    name: Typecheck, test, and Worker bundle
+  # The one check name a ruleset requires for this workflow (#3517). It is the only
+  # job: it detects changed paths, then runs the work or skips it. A job with no work steps run
+  # still passes, so a PR that touches no protected path reports green. Every trigger runs it, so
+  # both PRs and pushes see the same check name.
+  gate:
+    name: Sync Server CI gate
     runs-on: ubuntu-latest
     # 40: the job builds the core device (memry-cli) for the harness.
     timeout-minutes: 40
-
+    permissions:
+      contents: read
+      pull-requests: read
     steps:
-      - name: Checkout
+      # The paths action lives in the repo, so a minimal checkout comes first. The full checkout
+      # below runs only when the pull request touches a protected path.
+      - name: Checkout the paths action
         uses: actions/checkout@v6
+        with:
+          sparse-checkout: .github
+
+      # Replaces the `pull_request` path filter: a filtered workflow never runs, so a required
+      # gate would never report. Every event other than `pull_request` outputs true.
+      - name: Detect changed paths
+        id: paths
+        uses: ./.github/actions/paths-changed
+        with:
+          token: ${{ github.token }}
+          include: '^(apps/sync-server/|packages/(contracts|shared)/|tests/sync-harness/|crates/(memry-core|memry-cli)/|crates/Cargo\.[^/]+$|rust-toolchain\.toml$|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|turbo\.json$|\.github/workflows/sync-server-ci\.yml$)'
+
+      - name: Checkout
+        if: steps.paths.outputs.changed == 'true'
+        uses: actions/checkout@v6
+        with:
+          # Bounded checkout: a blob filter plus sparse patterns, no history. Of the ~2 GB of blobs,
+          # ~1.6 GB is marketing/ media that no job reads; a full-tree checkout took 2 to 22 minutes
+          # in a busy hour and consumed the job timeout. marketing/ keeps only the file types
+          # lint and format cover (the later patterns win); a new text type there that a job
+          # must read goes in this list. Media elsewhere stays: builds need it. The secret scan in
+          # security-ci.yml deliberately keeps its own list (every media extension, repo-wide).
+          fetch-depth: 1
+          filter: blob:none
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/marketing/**
+            /marketing/**/*.js
+            /marketing/**/*.jsx
+            /marketing/**/*.mjs
+            /marketing/**/*.cjs
+            /marketing/**/*.ts
+            /marketing/**/*.tsx
+            /marketing/**/*.mts
+            /marketing/**/*.cts
+            /marketing/**/*.json
+            /marketing/**/*.jsonc
+            /marketing/**/*.md
+            /marketing/**/*.mdx
+            /marketing/**/*.yml
+            /marketing/**/*.yaml
+            /marketing/**/*.css
+            /marketing/**/*.html
 
       - name: Setup pnpm
-        uses: pnpm/action-setup@v4
+        if: steps.paths.outputs.changed == 'true'
+        uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
         with:
           run_install: false
 
       - name: Setup Node.js
+        if: steps.paths.outputs.changed == 'true'
         uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
 
-      - name: Cache the pnpm store
-        uses: ./.github/actions/pnpm-store-cache
-
       - name: Install dependencies
+        if: steps.paths.outputs.changed == 'true'
         run: pnpm install --frozen-lockfile
 
       - name: Typecheck shared packages
+        if: steps.paths.outputs.changed == 'true'
         run: pnpm typecheck:packages
 
       - name: Typecheck sync-server
+        if: steps.paths.outputs.changed == 'true'
         run: pnpm typecheck:sync-server
 
       - name: Test sync-server
+        if: steps.paths.outputs.changed == 'true'
         run: pnpm test:sync-server
 
       - name: Build sync-harness worker
+        if: steps.paths.outputs.changed == 'true'
         run: pnpm --filter @memry/sync-harness build:worker
 
       # The core device the harness drives (`crates/memry-cli`, #5232). Same
-      # toolchain pin and cache key shape as rust-ci.yml.
+      # toolchain pin as rust-ci.yml; the cache key names the runner image (#3846).
       - name: Setup Rust
-        uses: dtolnay/rust-toolchain@stable
+        if: steps.paths.outputs.changed == 'true'
+        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
         with:
           toolchain: '1.98.1'
 
       - name: Runner image
+        if: steps.paths.outputs.changed == 'true'
         id: image
         run: echo "os=${ImageOS:?ImageOS is unset, so the cargo cache key cannot name the image}" >> "$GITHUB_OUTPUT"
 
       - name: Cache cargo
-        uses: Swatinem/rust-cache@v2
+        if: steps.paths.outputs.changed == 'true'
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: crates
           key: harness-${{ steps.image.outputs.os }}
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          # Saves nothing: the repo's 10 GB cache cap keeps room only for the entries Rust CI's PR legs
+          # restore (#7682). It restores an entry an earlier run saved while one is left.
+          save-if: false
 
       - name: Build the core device
+        if: steps.paths.outputs.changed == 'true'
         run: pnpm --filter @memry/sync-harness build:core
 
       - name: Run sync protocol harness
+        if: steps.paths.outputs.changed == 'true'
         run: pnpm --filter @memry/sync-harness test
 
-      # Real client against the real Worker (miniflare + real D1 + real R2).
-      # Both sides' unit suites mock this seam and stayed green through a 58-day
-      # attachment upload outage, so this is the job that actually covers it.
-      # Needs no Electron binary and no display server (the spec injects fetchFn
-      # and stubs the electron import), and runs in seconds.
-      - name: Run attachment client/server integration spec
-        run: |
-          pnpm --filter @memry/desktop exec vitest run \
-            --config config/vitest.config.ts \
-            --project main-integration
-
       - name: Validate Worker bundle
+        if: steps.paths.outputs.changed == 'true'
         run: pnpm --filter @memry/sync-server exec wrangler deploy --dry-run --outdir .wrangler/ci --env staging

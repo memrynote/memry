@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import type { JournalStreak } from '../../../preload/index.d'
+import type { StreakView as JournalStreak } from '../../../generated/bindings'
 import { journalService } from '@/services/journal-service'
 import { journalKeys, ENTRY_STALE_TIME, ENTRY_GC_TIME } from './journal-query-keys'
 import { useJournalChangeInvalidation } from './use-journal-invalidation'
@@ -11,7 +11,6 @@ export interface UseJournalStreakResult {
 }
 
 export function useJournalStreak(): UseJournalStreakResult {
-  // The streak counts back from the local day, so a new day is a new query.
   const today = useToday()
   const { data, isLoading } = useQuery({
     queryKey: [...journalKeys.streak(), today],

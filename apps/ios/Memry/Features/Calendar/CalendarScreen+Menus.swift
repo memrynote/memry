@@ -118,6 +118,7 @@ extension CalendarScreen {
     // MARK: Opening (lane E)
 
     func open(_ item: CalendarItem) {
+        guard !item.isOccurrence else { return }
         if item.sourceType == "external_event", item.editability.canEditText {
             Task {
                 if await store.promoteSkipsConfirm(item) {
@@ -156,9 +157,9 @@ extension CalendarScreen {
             await store.ensure(currentWindow)
             let all = store.windows.values.flatMap { $0 }
             let match = all.first { item in
-                item.projectionId == focus.projectionId
+                !item.isOccurrence && (item.projectionId == focus.projectionId
                     || (focus.sourceId != nil && item.sourceId == focus.sourceId
-                        && (focus.sourceType == nil || item.sourceType == focus.sourceType))
+                        && (focus.sourceType == nil || item.sourceType == focus.sourceType)))
             }
             if let match { open(match) }
         }

@@ -13,34 +13,42 @@
     "invalidPath": "所選路徑不是有效的儲存庫位置。",
     "permissionDenied": "權限遭拒。請確認你有權存取此資料夾。",
     "alreadyExists": "此位置已有儲存庫。",
-    "corrupted": "此儲存庫似乎已損壞。請嘗試從備份還原。"
+    "corrupted": "此儲存庫似乎已損壞。請嘗試從備份還原。",
+    "journalFormatIncomplete": "此日期格式無法為每一天命名，因此未儲存。請包含年、月和日。",
+    "journalFolderInvalid": "日誌無法存放在此資料夾中，因此變更未儲存。請選擇一個可見、未被排除且不是連結的資料夾。",
+    "journalFolderRespelled": "日誌資料夾名稱僅大小寫不同，因此未儲存變更。請改為在側邊欄中重新命名該資料夾。",
+    "journalDaysNotRenamed": "變更未儲存，因為部分日誌日期無法移到那裡（{count}）。可能已有檔案使用了某一天的新名稱。",
+    "journalUnlisted": "無法讀取日誌資料夾，因此變更未儲存。請確認你有權存取該資料夾。",
+    "excludeUnwatched": "已儲存排除的資料夾，但在應用程式外所做的變更要等你重新開啟保險庫後才會顯示。",
+    "journalChangeWaits": "先前對日誌資料夾或日期格式的變更尚未完成。請重新開啟保險庫以完成變更，然後再試一次。",
+    "journalFolderHeld": "日記資料夾已在應用程式外被移動，其中的日期暫時無法跟過去。請將資料夾移回原處，或移到保險庫中的一個一般資料夾，然後再試一次。",
+    "journalMovesWait": "筆記或資料夾的移動未完成。請重新開啟保險庫以完成移動，然後再次變更日記設定。",
+    "journalChangeUnrecorded": "無法準備日記變更，因此沒有移動任何日記日期，已儲存的設定保持不變。請再試一次。",
+    "settingsUnreadable": "無法讀取儲存庫設定檔（.memry/config.json）時，無法移動資料夾。請修正該檔案後再試一次。",
+    "settingsUnreadableDelete": "無法讀取儲存庫設定檔（.memry/config.json）時，無法刪除資料夾。請修正該檔案後再試一次。",
+    "settingsUnreadableJournalDay": "無法讀取儲存庫設定檔（.memry/config.json）時，無法建立日記日期。請修正該檔案後再試一次。",
+    "electronNotImported": "此保險庫包含尚未移轉的舊版 MemryNote 應用程式資料，因此無法在這裡開啟。請在你使用舊版應用程式的電腦上啟動 MemryNote 以移轉該保險庫，然後將該資料夾複製或同步到這裡並重新開啟。如果此保險庫已與你的帳號同步，也可以改為選擇「從 Memrynote Sync 開啟」。",
+    "electronNotMoved": "此保險庫包含尚未移轉的舊版 MemryNote 應用程式資料，因此無法在這裡開啟。立即移轉即可在此應用程式中開啟。",
+    "electronReimportUnavailable": "無法重新匯入此保險庫：它已有筆記，或其資料夾中已不再包含舊版 MemryNote 應用程式的資料。未做任何變更。",
+    "electronReimportHeld": "此保險庫在此應用程式中已有資料，因此無法從此資料夾重新匯入：重新匯入會隱藏這些資料。你的檔案和資料會維持原樣。"
   },
   "note": {
     "notFound": "找不到此筆記。它可能已被刪除。",
+    "excluded": "此筆記位於已排除的資料夾中，因此無法變更。",
     "invalidFrontmatter": "此筆記的中繼資料無效，無法讀取。",
+    "invalidTitle": "筆記標題長度須為 1 到 200 個字元。",
     "duplicateId": "具有此 ID 的筆記已存在。",
     "writeFailed": "無法儲存此筆記。請檢查磁碟空間和權限。",
     "readFailed": "無法讀取此筆記。檔案可能被鎖定或已損壞。",
     "deleteFailed": "無法刪除此筆記。請檢查檔案權限。",
     "invalidPath": "筆記路徑無效。",
     "createFailed": "無法建立筆記",
-    "updateFailed": "無法更新筆記",
     "renameFailed": "無法重新命名筆記",
-    "moveFailed": "無法移動筆記",
-    "applyTemplateFailed": "無法套用範本",
-    "appendBlocksFailed": "無法將區塊移至該筆記",
-    "appendIntoCaseTwin": "該筆記與另一則名稱僅大小寫不同的筆記共用同一個檔案。請重新命名其中一則，然後再次移動區塊。",
-    "appendIntoBinary": "只能將區塊移至筆記，無法移至圖片、PDF、音訊或影片檔案。",
     "appendToJournalFailed": "無法將區塊移至那一天的日記",
     "appendToSameJournalDay": "此區塊已在這一天。",
-    "caseTwinMoveRefused": "此筆記與另一則僅名稱大小寫不同的筆記共用一個檔案，因此無法以這種方式移動。請重新命名或移動另一則筆記，或刪除不需要的副本。",
     "exportPdfFailed": "無法匯出 PDF",
-    "exportHtmlFailed": "無法匯出 HTML",
-    "restoreVersionFailed": "無法還原版本",
-    "deleteVersionFailed": "無法刪除版本",
     "reorderFailed": "無法重新排序筆記",
-    "importFilesFailed": "無法匯入檔案",
-    "setLocalOnlyFailed": "無法設定為僅限本機"
+    "tooLargeToSync": "這則筆記太大，無法同步，因此只會保留在此裝置上。將它分割成較小的筆記即可解決。"
   },
   "database": {
     "connectionFailed": "無法連線到本機資料庫。請嘗試重新啟動應用程式。",
@@ -61,25 +69,24 @@
     "writeFailed": "無法儲存附件。請檢查磁碟空間。",
     "diskFull": "磁碟空間不足，無法儲存此附件。釋放空間後即會完成下載。",
     "deleteFailed": "無法刪除附件。",
-    "uploadFailed": "附件上傳失敗",
-    "uploadProgressFailed": "無法取得上傳進度",
-    "downloadFailed": "附件下載失敗",
     "downloadGone": "此檔案已不在同步伺服器上。如果其他裝置上仍有此檔案，請從該裝置重新加入。",
     "downloadMissing": "此檔案還不在同步伺服器上。請明天再開啟查看。",
     "downloadNeedsSync": "同步未執行，因此無法下載此檔案。同步開始執行後，它會自動下載。",
-    "downloadProgressFailed": "無法取得下載進度",
     "exceedsMaxSize": "檔案過大：{size} 超過 {limit} 的上限",
-    "exceedsPlanLimit": "檔案超過你的方案允許的大小：{size} 超過 {limit}",
     "emptyFile": "無法上傳空白檔案",
-    "emptyNotAttached": "此檔案是空的，因此未附加。如果你貼上的是圖片，請重新複製後再貼上。",
     "textInMediaFile": "此檔案包含文字，而非其名稱所示的媒體"
   },
   "crdt": {
-    "persistenceDegradedTitle": "這部裝置目前未保留編輯記錄",
-    "persistenceDegradedBody": "筆記很安全——它們以純文字檔案存放在儲存庫中，仍可正常開啟與儲存。只有這部裝置的本機編輯記錄與合併狀態暫存在記憶體中，因此每次開啟 memrynote 時都會重新開始。",
+    "databaseReadOnlyTitle": "此裝置無法儲存變更",
+    "databaseReadOnlyBody": "memrynote 無法寫入此儲存庫的 .memry 資料夾或其中的檔案，因此筆記以唯讀方式開啟。請讓它們可寫入，然後重新啟動 memrynote。",
+    "editsNotSavedTitle": "無法儲存你對這則筆記的最新編輯",
+    "editsNotSavedBody": "只要筆記保持開啟，memrynote 就會繼續嘗試。如果要關閉它，請先複製你輸入的內容。",
     "writebackFailedTitle": "無法更新磁碟上的筆記檔案",
     "writebackFailedTitleNamed": "無法更新磁碟上的「{title}」",
-    "writebackFailedBody": "磁碟上的檔案未變更。應用程式執行期間，你的編輯會在 memrynote 中保持開啟；memrynote 會在你下次編輯時重試。"
+    "writebackFailedTitleMany": "無法更新磁碟上 {count} 則筆記的檔案",
+    "writebackFailedBody": "磁碟上的檔案未變更。應用程式執行期間，你的編輯會在 memrynote 中保持開啟；memrynote 會在你下次編輯時重試。",
+    "writebackFailedFrontmatterBody": "無法讀取檔案的 frontmatter（頂端 --- 行之間的區塊），因此 memrynote 不會變更該檔案。你的編輯仍保留在 memrynote 中。如果在 memrynote 之外修正該檔案，檔案中的文字會取代這些編輯，所以請先複製你需要的內容。",
+    "writebackFailedFrontmatterBodyMany": "無法讀取這些檔案的 frontmatter（頂端 --- 行之間的區塊），因此 memrynote 不會變更這些檔案。你的編輯仍保留在 memrynote 中。如果在 memrynote 之外修正這些檔案，檔案中的文字會取代這些編輯，所以請先複製你需要的內容。"
   },
   "encryption": {
     "failed": "無法加密資料。你的金鑰可能需要重新產生。",
@@ -105,6 +112,7 @@
     "noteTooLarge": "有一則筆記太大，無法同步。將它分割成較小的筆記即可解決。",
     "noteTooLargeNamed": "「{title}」太大，無法同步。將它分割成較小的筆記即可解決。",
     "attachmentUploadFailed": "無法同步附件「{filename}」。它會保留在此裝置上。",
+    "attachmentDownloadFailed": "無法將附件「{filename}」下載到此裝置。",
     "paymentRequired": "使用託管加密同步需要付費的同步方案。",
     "vaultLimitExceeded": "你的方案可同步的儲存庫數量少於此帳號擁有的數量，因此這個儲存庫只會留在此裝置上。請在「設定 → 帳號」中從帳號移除一個儲存庫，或升級方案。",
     "certificatePinFailed": "安全連線失敗。請檢查網路連線。",
@@ -125,12 +133,7 @@
     "securityQuarantinePermanent": "無法驗證同步項目，已為安全起見將其隔離。",
     "securityQuarantineRetry": "同步項目的簽章驗證失敗，將會重試。",
     "certificatePinPaused": "無法驗證與同步伺服器的安全連線。為了保護你，同步已暫停。",
-    "vaultRecovered": "儲存庫金鑰已還原，同步將會繼續。",
-    "serverUnreachable": "無法連線到同步伺服器，請檢查網路連線。",
-    "keyPersistenceFailed": "無法安全地儲存加密金鑰，已取消裝置註冊。請再試一次。",
-    "historyFetchFailed": "無法取得同步記錄",
-    "updateSyncedSettingFailed": "無法更新已同步的設定",
-    "requestTimedOut": "同步請求逾時，請檢查網路連線。"
+    "vaultRecovered": "儲存庫金鑰已還原，同步將會繼續。"
   },
   "googleCalendar": {
     "requestRejected": "Google 拒絕了此項目。請檢查其日期和時間，然後再試一次。",
@@ -143,8 +146,7 @@
     "temporarilyUnavailable": "Google Calendar 暫時無法使用，請稍後再試一次。"
   },
   "agent": {
-    "runtimeStarting": "代理程式執行環境正在啟動，請再試一次。",
-    "conversationBusy": "對話忙碌中"
+    "runtimeStarting": "代理程式執行環境正在啟動，請再試一次。"
   },
   "ai": {
     "inlineDisabled": "AI 行內編輯已停用",
@@ -153,7 +155,8 @@
     "apiKeyMissing": "請在「設定 → AI」中新增你的 {provider} API 金鑰，以使用寫作工具。",
     "apiKeyInvalid": "你的 {provider} API 金鑰遭到拒絕。請在「設定 → AI」中檢查。",
     "ollamaUnreachable": "Ollama 尚未執行。請以「ollama serve」啟動，或在「設定 → AI」中選擇其他供應商。",
-    "providerUnreachable": "無法連線到 {provider}。請檢查網路連線後再試一次。"
+    "providerUnreachable": "無法連線到 {provider}。請檢查網路連線後再試一次。",
+    "keychainUnavailable": "memrynote 無法存取系統鑰匙圈，因此未讀取或儲存 AI API 金鑰。請解鎖鑰匙圈後再試一次。"
   },
   "auth": {
     "notAuthenticated": "尚未驗證身分",
@@ -161,27 +164,18 @@
     "setupSessionExpiredLinking": "登入在這部裝置完成連結前已逾時。請重新登入，然後再掃描一次 QR 碼。",
     "linkAccountMismatch": "此裝置登入的 Memry 帳號與顯示代碼的裝置不同。請在此處登入那台裝置的帳號，或在登入此帳號的裝置上顯示代碼。",
     "invalidRecoveryPhraseFormat": "復原片語格式無效",
+    "linkCodeExpired": "此連結碼已過期。請在另一台裝置上顯示新的代碼並掃描。",
+    "linkSecretInvalid": "此代碼不是你另一台裝置上顯示的代碼。請在另一台裝置上顯示新的代碼並掃描。",
+    "linkCodeTaken": "另一台裝置已使用了此連結碼。請在另一台裝置上顯示新的代碼並掃描。",
+    "linkCodeInactive": "此連結碼已失效。它已被使用、取消或被較新的代碼取代。請在另一台裝置上顯示新的代碼並掃描。",
     "recoveryPhraseMismatch": "復原片語不相符，請再試一次。",
     "cannotRemoveCurrentDevice": "無法移除目前的裝置",
-    "requestOtpFailed": "無法要求一次性驗證碼",
-    "verifyOtpFailed": "無法驗證一次性驗證碼",
-    "resendOtpFailed": "無法重新傳送一次性驗證碼",
-    "linkDeviceQrFailed": "無法透過 QR 碼連結裝置",
-    "completeLinkingFailed": "無法完成裝置連結",
-    "finalizeVaultChoiceFailed": "無法完成儲存庫選擇",
-    "pickFolderFailed": "無法選擇資料夾",
-    "linkRecoveryPhraseFailed": "無法透過復原片語連結",
-    "approveLinkingFailed": "無法核准裝置連結",
-    "fetchSasCodeFailed": "無法取得 SAS 驗證碼",
-    "removeDeviceFailed": "無法移除裝置",
-    "renameDeviceFailed": "無法重新命名裝置",
     "initiateOAuthFailed": "無法啟動 OAuth",
     "retryOAuthFailed": "無法重新開啟登入瀏覽器。請重新開始登入。",
     "oauthExpired": "登入已過期。請再試一次。",
     "oauthInvalidResponse": "無法取得有效的登入連結。請再試一次。",
     "oauthCancelled": "已取消 Google 登入。請再試一次。",
-    "setupFirstDeviceOAuthFailed": "無法透過 OAuth 設定第一部裝置",
-    "confirmRecoveryPhraseFailed": "無法確認復原片語"
+    "setupFirstDeviceOAuthFailed": "無法透過 OAuth 設定第一部裝置"
   },
   "bookmark": {
     "alreadyBookmarked": "此項目已加入書籤",
@@ -193,24 +187,7 @@
     "onlySourcesSelectable": "只能選取行事曆來源",
     "onlyGoogleSourcesRetryable": "只有 Google 行事曆來源可以重試",
     "googleNotConnected": "這部裝置尚未連結 Google Calendar",
-    "syncFailed": "同步失敗",
-    "createEventFailed": "無法建立行事曆活動",
-    "updateEventFailed": "無法更新行事曆活動",
-    "deleteEventFailed": "無法刪除行事曆活動",
-    "updateSourceSelectionFailed": "無法更新行事曆來源選取",
-    "updateSubscriptionFailed": "無法更新訂閱的行事曆",
-    "connectProviderFailed": "無法連結行事曆服務",
-    "disconnectProviderFailed": "無法中斷連結行事曆服務",
-    "refreshProviderFailed": "無法重新整理行事曆服務",
-    "listGoogleCalendarsFailed": "無法列出 Google 行事曆",
-    "setDefaultGoogleCalendarFailed": "無法設定預設 Google 行事曆",
-    "retryGoogleSourceSyncFailed": "無法重試 Google Calendar 來源同步",
-    "promoteExternalEventFailed": "無法轉換外部行事曆活動",
-    "onlyCalendarSourcesRetryable": "只有行事曆來源可以重試",
-    "invalidProviderSettings": "行事曆服務設定無效",
-    "getExternalEventFailed": "無法載入這個活動。它仍在你的行事曆上，請再次嘗試開啟。",
-    "listLinkedNotesFailed": "無法載入連結到此事件的筆記。",
-    "getSeriesScopesFailed": "無法檢查此變更可套用到哪些活動。活動未變更。"
+    "onlyCalendarSourcesRetryable": "只有行事曆來源可以重試"
   },
   "canvasFolder": {
     "exists": "這裡已有同名的畫布資料夾。",
@@ -221,40 +198,20 @@
   },
   "folder": {
     "createFailed": "無法建立資料夾",
-    "renameFailed": "無法重新命名資料夾",
-    "renameCaseTwins": "此資料夾中有筆記與另一則僅資料夾名稱大小寫不同的筆記共用一個檔案。請先重新命名或移動這些筆記，再重新命名資料夾。",
     "deleteFailed": "無法刪除資料夾",
+    "keptNotPulled": "此資料夾中有一則筆記，其檔案已在 memrynote 之外被刪除，且其內容尚未同步到此裝置，因此無法移到垃圾桶。沒有刪除任何內容。請等待同步完成，或先單獨刪除該筆記。",
+    "keptUnwritable": "此資料夾中有一則筆記，其檔案已在 memrynote 之外被刪除，且其內容無法儲存為檔案以移到垃圾桶。沒有刪除任何內容。請先單獨刪除該筆記。",
+    "trashUnavailable": "無法將此資料夾移到垃圾桶。其中仍有的內容未被刪除。",
     "deleteCaseTwins": "此資料夾與另一個同名但寫法不同（例如大小寫不同）的資料夾在磁碟上是同一個資料夾，刪除它會同時刪除兩者中的筆記。請改為逐一刪除不需要的筆記。",
-    "deleteWindowsName": "此資料夾的名稱以句點或空格結尾，而 Windows 會忽略它們，因此刪除它可能會連同刪除另一個資料夾。請改為逐一刪除其中的筆記。",
-    "setConfigFailed": "無法設定資料夾組態"
-  },
-  "folderView": {
-    "setConfigFailed": "無法設定組態",
-    "setViewFailed": "無法設定檢視",
-    "deleteViewFailed": "無法刪除檢視"
+    "recoveryUnresolved": "無法在其復原位置驗證此資料夾。未刪除任何內容。",
+    "recoveryExpired": "此資料夾復原確認已失效。請重新嘗試刪除該資料夾。"
   },
   "importer": {
-    "fileSelectionFailed": "無法選擇檔案",
-    "importFailed": "匯入失敗",
-    "cancelFailed": "無法取消",
-    "previewFailed": "預覽失敗",
-    "listFailed": "無法列出匯入工具",
-    "appleNotesFoldersFailed": "無法讀取 Apple Notes 資料夾",
-    "appleNotesPasswordFailed": "無法檢查備忘錄密碼。",
-    "onenoteStatusFailed": "無法讀取 OneNote 連線狀態",
-    "onenoteConnectFailed": "Microsoft 登入失敗",
-    "onenoteDisconnectFailed": "無法中斷連結 Microsoft 帳號",
-    "onenoteNotebooksFailed": "無法載入 OneNote 筆記本",
-    "readwiseStatusFailed": "無法讀取 Readwise 連線狀態",
-    "readwiseConnectFailed": "無法連線到 Readwise",
     "readwiseInvalidToken": "Readwise 不接受此權杖。請從 readwise.io/access_token 重新複製。",
     "readwiseRateLimited": "Readwise 目前限制了請求次數。請一分鐘後再試。",
     "readwiseUnreachable": "無法連線到 Readwise。請檢查連線後再試一次。",
-    "readwiseDisconnectFailed": "無法中斷 Readwise 連線",
-    "readwiseSyncFailed": "無法開始 Readwise 同步",
     "readwiseRunUnavailable": "Readwise 不會在此裝置上同步。",
     "readwiseRunInProgress": "已有 Readwise 匯入正在執行。請在完成後再試。",
-    "readwiseOptionsFailed": "無法儲存 Readwise 設定",
     "readwiseNotConnected": "尚未連線 Readwise。請先貼上你的存取權杖。",
     "readwiseSyncsElsewhere": "Readwise 在另一台裝置上同步。請到該裝置執行此指令。",
     "readwiseBookCommandFailed": "無法完成 Readwise 指令",
@@ -266,42 +223,27 @@
     "readwiseAnotherDevice": "另一台裝置",
     "readwiseNotReady": "Memry 尚未完成與你其他裝置的同步。請稍後再試。",
     "readwiseNeedsSync": "請開啟同步，才能在裝置之間移動 Readwise。",
-    "readwiseClaimNotDelivered": "目前無法通知你的其他裝置。請檢查連線後再試一次。",
-    "readwiseTakeOverFailed": "無法將 Readwise 移到此裝置",
-    "readwiseCancelFailed": "無法取消 Readwise 同步"
+    "readwiseClaimNotDelivered": "目前無法通知你的其他裝置。請檢查連線後再試一次。"
   },
   "project": {
     "createFailed": "無法建立專案",
-    "updateFailed": "無法更新專案",
-    "deleteFailed": "無法刪除專案",
-    "archiveFailed": "無法封存專案",
-    "reorderFailed": "無法重新排序專案",
-    "linkItemFailed": "無法連結項目",
-    "unlinkItemFailed": "無法取消連結項目",
-    "captureLinkFailed": "無法擷取連結",
-    "importFilesFailed": "無法匯入檔案",
-    "updatePinnedFailed": "無法更新釘選狀態",
-    "setHomeNoteFailed": "無法設定首頁筆記",
-    "listForItemFailed": "無法列出此項目的專案"
+    "reorderFailed": "無法重新排序專案"
   },
   "property": {
-    "entityNotFound": "找不到項目",
     "notFound": "找不到屬性「{name}」",
     "alreadyExists": "屬性「{name}」已存在",
     "setFailed": "無法設定屬性",
     "renameFailed": "無法重新命名屬性",
-    "createDefinitionFailed": "無法建立屬性定義",
-    "updateDefinitionFailed": "無法更新屬性定義",
-    "setCalendarVisibilityFailed": "無法設定行事曆屬性的顯示狀態",
-    "definitionsFileUnreadable": "無法儲存屬性變更，因為無法讀取 .memry/properties.md。請修復或移除該檔案，然後再試一次。"
+    "definitionsFileUnreadable": "無法儲存屬性變更，因為無法讀取 .memry/properties.md。請修復或移除該檔案，然後再試一次。",
+    "definitionsFileWriteFailed": "無法儲存屬性變更，因為無法寫入 .memry/properties.md。",
+    "noteChanged": "儲存屬性時此筆記已變更。請再試一次。",
+    "noteNotPulled": "此筆記的內文尚未完成同步，因此暫時無法變更其屬性。",
+    "optionExists": "「{value}」已是此屬性的選項。請換一個名稱。",
+    "optionRenameUnfinished": "在 {property} 中將「{from}」重新命名為「{to}」時，有 {count, plural, other {# 則筆記}}未被變更。這些筆記仍為「{from}」，請手動設定。"
   },
   "reminder": {
     "notFound": "找不到提醒",
-    "createFailed": "無法建立提醒",
-    "updateFailed": "無法更新提醒",
-    "dismissFailed": "無法關閉提醒",
-    "snoozeFailed": "無法延後提醒",
-    "dismissAllFailed": "無法關閉提醒"
+    "createFailed": "無法建立提醒"
   },
   "savedFilter": {
     "notFound": "找不到已儲存的篩選條件"
@@ -312,28 +254,18 @@
   "settings": {
     "unknownVault": "未知的儲存庫",
     "modelAlreadyLoading": "模型已在載入中",
-    "modelLoadFailed": "無法載入模型",
-    "voiceModelDownloadFailed": "無法下載語音模型",
-    "terminalCommandInstallFailed": "無法安裝終端機指令",
-    "terminalCommandUninstallFailed": "無法解除安裝終端機指令"
+    "modelLoadFailed": "無法載入模型"
   },
   "tag": {
     "renameInProgress": "將 #{from} 重新命名為 #{to} 的作業仍在執行。請在完成後再試。",
+    "editInProgress": "另一項標籤變更仍在執行。請在完成後再試。",
+    "renameUnfinished": "將 #{from} 重新命名為 #{to} 的作業有 {count, plural, other {# 則筆記}}未完成。再次將 #{from} 重新命名為 #{to} 即可完成。",
     "mergeSameTag": "來源標籤與目標標籤相同",
     "categoryNameRequired": "請輸入分類名稱",
     "pinNoteFailed": "無法釘選筆記",
     "unpinNoteFailed": "無法取消釘選筆記",
     "renameFailed": "無法重新命名標籤",
-    "updateColorFailed": "無法更新標籤顏色",
-    "updateIconFailed": "無法更新標籤圖示",
-    "deleteFailed": "無法刪除標籤",
-    "removeFromNoteFailed": "無法從筆記移除標籤",
-    "mergeFailed": "無法合併標籤",
-    "reorderFailed": "無法重新排序標籤",
-    "listCategoriesFailed": "無法列出標籤分類",
-    "createCategoryFailed": "無法建立標籤分類",
-    "renameCategoryFailed": "無法重新命名標籤分類",
-    "deleteCategoryFailed": "無法刪除標籤分類"
+    "deleteFailed": "無法刪除標籤"
   },
   "task": {
     "createFailed": "無法建立任務",
@@ -341,31 +273,16 @@
     "deleteFailed": "無法刪除任務",
     "completeFailed": "無法完成任務",
     "uncompleteFailed": "無法將任務標記為未完成",
-    "archiveFailed": "無法封存任務",
-    "unarchiveFailed": "無法取消封存任務",
-    "moveFailed": "無法移動任務",
     "reorderFailed": "無法重新排序任務",
-    "duplicateFailed": "無法製作任務副本",
-    "convertToSubtaskFailed": "無法轉換為子任務",
-    "convertToTaskFailed": "無法轉換為任務",
-    "completeManyFailed": "無法完成任務",
-    "deleteManyFailed": "無法刪除任務",
     "moveManyFailed": "無法移動任務",
-    "archiveManyFailed": "無法封存任務",
     "projectMissing": "該專案已不存在",
     "invalidParent": "任務無法放在那裡"
   },
   "taskStatus": {
-    "createFailed": "無法建立狀態",
-    "updateFailed": "無法更新狀態",
-    "deleteFailed": "無法刪除狀態",
-    "reorderFailed": "無法重新排序狀態"
+    "createFailed": "無法建立狀態"
   },
   "template": {
     "createFailed": "無法建立範本",
-    "updateFailed": "無法更新範本",
-    "deleteFailed": "無法刪除範本",
-    "duplicateFailed": "無法製作範本副本",
     "nameTaken": "已有名為「{name}」的範本，請換一個名稱。"
   },
   "customIcon": {
@@ -393,6 +310,7 @@
     "cycle": "#{parent} 已從此標籤繼承欄位",
     "unreadableSchema": "較新版本的 Memry 變更了此標籤。請更新 Memry 後再編輯",
     "relationTargetRequired": "請選擇此關聯指向哪個標籤",
-    "renameRunning": "另一個欄位重新命名（{from} 改為 {to}）仍在完成中。完成後請再試一次。"
+    "renameRunning": "另一個欄位重新命名（{from} 改為 {to}）仍在完成中。完成後請再試一次。",
+    "renameTaskUnreadable": "欄位重新命名（{from} 改為 {to}）無法繼續：此版本的 Memry 無法讀取以下任務：{tasks}。請更新 Memry 後再試一次。"
   }
 }

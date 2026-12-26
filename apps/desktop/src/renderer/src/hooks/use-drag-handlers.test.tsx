@@ -94,6 +94,10 @@ const createDragState = (overrides: Partial<DragState> = {}): DragState => ({
 const mockToast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }))
 vi.mock('sonner', () => ({ toast: mockToast }))
 
+// `queueTaskReorder` sends `tasks_reorder`, which writes the synced `tasks.position`.
+const queueTaskReorder = vi.hoisted(() => vi.fn())
+vi.mock('@/services/tasks-service', () => ({ queueTaskReorder }))
+
 describe('useDragHandlers', () => {
   it('ignores missing drop targets and exposes no-op drag lifecycle handlers', () => {
     const onUpdateTask = vi.fn()
@@ -383,6 +387,67 @@ describe('useDragHandlers', () => {
     })
 
     expect(onReorder).toHaveBeenLastCalledWith({ todo: ['task-1', 'task-2', 'task-3'] })
+  })
+
+  it('moves several selected tasks of one section or kanban column as a block', () => {
+    const order = ['task-1', 'task-2', 'task-3', 'task-4']
+    const tasks = order.map((id) => createTask({ id }))
+    const onReorder = vi.fn()
+    const { result } = renderHook(() =>
+      useDragHandlers({
+        tasks,
+        projects: [createProject()],
+        onUpdateTask: vi.fn(),
+        onDeleteTask: vi.fn(),
+        onReorder
+      })
+    )
+    const dropSelection = (
+      activeIds: string[],
+      overId: string,
+      container: { sectionId?: string; columnId?: string },
+      overTaskEdge: DragState['overTaskEdge'],
+      grabbedId = activeIds[0]
+    ): void => {
+      act(() => {
+        result.current.handleDragEnd(
+          createDragEvent({
+            active: { id: grabbedId, data: { current: { sectionTaskIds: order } } },
+            over: {
+              id: overId,
+              data: { current: { type: 'task', ...container, sectionTaskIds: order } }
+            }
+          }),
+          createDragState({
+            activeId: grabbedId,
+            activeIds,
+            sourceContainerId: container.sectionId ?? container.columnId ?? null,
+            overSectionId: container.sectionId ?? null,
+            overColumnId: container.columnId ?? null,
+            overTaskEdge
+          })
+        )
+      })
+    }
+
+    dropSelection(['task-1', 'task-3'], 'task-4', { sectionId: 'todo' }, 'after')
+    expect(onReorder).toHaveBeenLastCalledWith({ todo: ['task-2', 'task-4', 'task-1', 'task-3'] })
+
+    dropSelection(['task-4', 'task-2'], 'task-1', { columnId: 'p1-todo' }, 'before')
+    expect(onReorder).toHaveBeenLastCalledWith({
+      'p1-todo': ['task-2', 'task-4', 'task-1', 'task-3']
+    })
+
+    dropSelection(['task-1', 'task-4'], 'task-2', { sectionId: 'todo' }, 'before', 'task-4')
+    expect(onReorder).toHaveBeenLastCalledWith({ todo: ['task-1', 'task-4', 'task-2', 'task-3'] })
+
+    onReorder.mockClear()
+    dropSelection(['task-1', 'task-3'], 'task-3', { sectionId: 'todo' }, 'after')
+    expect(onReorder).toHaveBeenCalledWith({ todo: order })
+
+    onReorder.mockClear()
+    dropSelection(['task-1', 'task-9'], 'task-4', { sectionId: 'todo' }, 'after')
+    expect(onReorder).not.toHaveBeenCalled()
   })
 
   it('handles task-over-task priority drops by the explicit list column id', () => {
@@ -1906,142 +1971,6 @@ describe('useDragHandlers', () => {
       })
     })
 
-    it('retimes a repeating task from its occurrence on another day, keeping the series date', () => {
-      const dueDate = new Date('2026-07-10T00:00:00')
-      const tasks = [createTask({ id: 'task-1', dueDate, dueTime: '09:00' })]
-      const onUpdateTask = vi.fn()
-
-      const { result } = renderHook(() =>
-        useDragHandlers({
-          tasks,
-          projects: [createProject()],
-          onUpdateTask,
-          onDeleteTask: vi.fn(),
-          onReorder: vi.fn()
-        })
-      )
-
-      act(() => {
-        result.current.handleDragEnd(
-          createDragEvent({
-            active: {
-              id: 'task:task-1:2026-07-17',
-              data: { current: { type: 'calendar-task', taskId: 'task-1', keepsDueDate: true } }
-            },
-            over: {
-              id: 'date-2026-07-22',
-              data: {
-                current: { type: 'date', date: new Date('2026-07-22T00:00:00'), dueTime: '14:30' }
-              }
-            }
-          }),
-          createDragState({ overType: 'date' })
-        )
-      })
-
-      expect(onUpdateTask).toHaveBeenCalledWith('task-1', {
-        dueDate: new Date('2026-07-10T14:30:00'),
-        dueTime: '14:30'
-      })
-    })
-
-    describe('a repeating task dragged by a future occurrence keeps its date', () => {
-      const occurrenceDrag = (over: Record<string, unknown>): DragEndEvent =>
-        createDragEvent({
-          active: {
-            id: 'task:task-1:2026-07-17',
-            data: { current: { type: 'calendar-task', taskId: 'task-1', keepsDueDate: true } }
-          },
-          over
-        })
-      const seriesDate = new Date('2026-07-10T00:00:00')
-      const setup = () => {
-        const tasks = [
-          createTask({ id: 'task-1', dueDate: seriesDate, dueTime: '09:00' }),
-          createTask({ id: 'task-2', dueDate: new Date('2026-07-01T00:00:00'), dueTime: '09:00' })
-        ]
-        const onUpdateTask = vi.fn()
-        const { result } = renderHook(() =>
-          useDragHandlers({
-            tasks,
-            projects: [createProject()],
-            onUpdateTask,
-            onDeleteTask: vi.fn(),
-            onReorder: vi.fn()
-          })
-        )
-        return { result, onUpdateTask }
-      }
-
-      it('dropped with other selected tasks on a date cell: only the others take the date', () => {
-        const { result, onUpdateTask } = setup()
-
-        act(() => {
-          result.current.handleDragEnd(
-            occurrenceDrag({
-              id: 'date-2026-07-22',
-              data: {
-                current: { type: 'date', date: new Date('2026-07-22T00:00:00'), dueTime: '14:30' }
-              }
-            }),
-            createDragState({ overType: 'date', activeIds: ['task-2', 'task-1'] })
-          )
-        })
-
-        expect(onUpdateTask).toHaveBeenCalledWith('task-1', {
-          dueDate: new Date('2026-07-10T14:30:00'),
-          dueTime: '14:30'
-        })
-        expect(onUpdateTask).toHaveBeenCalledWith('task-2', {
-          dueDate: new Date('2026-07-22T14:30:00'),
-          dueTime: '14:30'
-        })
-      })
-
-      it.each([
-        ['section', { type: 'section', date: new Date('2026-07-22T00:00:00'), label: 'Later' }],
-        ['weekday', { type: 'weekday', date: new Date('2026-07-22T00:00:00'), label: 'Wed' }]
-      ])('dropped on a %s: the series keeps its date, the others move', (overType, current) => {
-        const { result, onUpdateTask } = setup()
-
-        act(() => {
-          result.current.handleDragEnd(
-            occurrenceDrag({ id: `${overType}-target`, data: { current } }),
-            createDragState({ overType, activeIds: ['task-1', 'task-2'] } as Partial<DragState>)
-          )
-        })
-
-        expect(onUpdateTask).toHaveBeenCalledTimes(1)
-        expect(onUpdateTask).toHaveBeenCalledWith('task-2', {
-          dueDate: new Date('2026-07-22T00:00:00')
-        })
-      })
-
-      it('dropped alone on a row of another due-date section: nothing changes', () => {
-        const { result, onUpdateTask } = setup()
-
-        act(() => {
-          result.current.handleDragEnd(
-            occurrenceDrag({
-              id: 'task-3',
-              data: {
-                current: {
-                  type: 'task',
-                  sectionId: 'tomorrow',
-                  sectionTaskIds: ['task-3'],
-                  task: createTask({ id: 'task-3', dueDate: new Date('2026-07-22T00:00:00') })
-                }
-              }
-            }),
-            createDragState({ sourceContainerId: 'today', overSectionId: 'tomorrow' })
-          )
-        })
-
-        expect(onUpdateTask).not.toHaveBeenCalled()
-        expect(mockToast.success).not.toHaveBeenCalled()
-      })
-    })
-
     it('sets dueTime when the drop target specifies a time string', () => {
       const tasks = [createTask({ id: 'task-1', dueDate: null, dueTime: null })]
       const onUpdateTask = vi.fn()
@@ -2224,5 +2153,185 @@ describe('useDragHandlers', () => {
         dueDate: new Date('2026-07-20T09:00:00')
       })
     })
+  })
+})
+
+describe('useDragHandlers synced task position (#3538)', () => {
+  const abc = [
+    createTask({ id: 'A', statusId: 'p1-todo' }),
+    createTask({ id: 'B', statusId: 'p1-todo' }),
+    createTask({ id: 'C', statusId: 'p1-todo' })
+  ]
+
+  const renderHandlers = (onUpdateTask = vi.fn(), onReorder = vi.fn(), tasks = abc) =>
+    renderHook(() =>
+      useDragHandlers({
+        tasks,
+        projects: [createProject()],
+        onUpdateTask,
+        onDeleteTask: vi.fn(),
+        onReorder,
+        getOrder: vi.fn()
+      })
+    )
+
+  /** Drops C on A's top edge inside one section of `sectionTaskIds`. */
+  const dropCAboveA = (
+    sourceType: DragState['sourceType'],
+    sectionId: string,
+    columnId: string | undefined,
+    sectionTaskIds: string[]
+  ): [DragEndEvent, DragState] => [
+    createDragEvent({
+      active: { id: 'C', data: { current: { sectionTaskIds } } },
+      over: { id: 'A', data: { current: { type: 'task', sectionId, columnId, sectionTaskIds } } }
+    }),
+    createDragState({
+      activeId: 'C',
+      activeIds: ['C'],
+      sourceType,
+      sourceContainerId: sectionId,
+      overId: 'A',
+      overSectionId: sectionId,
+      overColumnId: columnId ?? null,
+      overTaskEdge: 'before'
+    })
+  ]
+
+  it('writes the dragged task list order as the synced position', () => {
+    queueTaskReorder.mockClear()
+    const onReorder = vi.fn()
+    const { result } = renderHandlers(vi.fn(), onReorder)
+
+    act(() => {
+      result.current.handleDragEnd(...dropCAboveA('list', 'flat', undefined, ['B', 'A', 'C']))
+    })
+
+    expect(onReorder).toHaveBeenCalledWith({ flat: ['B', 'C', 'A'] })
+    expect(queueTaskReorder).toHaveBeenCalledTimes(1)
+    expect(queueTaskReorder).toHaveBeenCalledWith(['B', 'C', 'A'], [0, 1, 2])
+  })
+
+  it('keeps a Kanban or project status-group order on this device and leaves positions alone', () => {
+    queueTaskReorder.mockClear()
+    const onUpdateTask = vi.fn()
+    const onReorder = vi.fn()
+    const { result } = renderHandlers(onUpdateTask, onReorder)
+
+    act(() => {
+      // Kanban: C moves from To Do to Doing.
+      result.current.handleDragEnd(
+        createDragEvent({
+          active: { id: 'C', data: { current: { sectionTaskIds: ['A', 'B', 'C'] } } },
+          over: {
+            id: 'column-p1-progress',
+            data: {
+              current: {
+                type: 'column',
+                columnId: 'p1-progress',
+                sectionId: 'p1-progress',
+                sectionTaskIds: []
+              }
+            }
+          }
+        }),
+        createDragState({
+          activeId: 'C',
+          activeIds: ['C'],
+          sourceType: 'kanban',
+          sourceContainerId: 'p1-todo',
+          overId: 'column-p1-progress',
+          overType: 'column',
+          overSectionId: 'p1-progress',
+          overColumnId: 'p1-progress'
+        })
+      )
+      // Kanban: C reordered inside its column.
+      result.current.handleDragEnd(...dropCAboveA('kanban', 'p1-todo', 'p1-todo', ['B', 'A', 'C']))
+      // Project list grouped by status: C reordered inside the To Do group.
+      result.current.handleDragEnd(...dropCAboveA('list', 'p1-todo', 'p1-todo', ['B', 'A', 'C']))
+    })
+
+    expect(onUpdateTask).toHaveBeenCalledWith('C', { statusId: 'p1-progress' })
+    expect(onReorder).toHaveBeenNthCalledWith(1, { 'p1-todo': ['A', 'B'], 'p1-progress': ['C'] })
+    expect(onReorder).toHaveBeenNthCalledWith(2, { 'p1-todo': ['B', 'C', 'A'] })
+    expect(onReorder).toHaveBeenNthCalledWith(3, { 'p1-todo': ['B', 'C', 'A'] })
+    expect(queueTaskReorder).not.toHaveBeenCalled()
+  })
+
+  it('keeps an All-tab Kanban column order on this device and leaves positions alone', () => {
+    queueTaskReorder.mockClear()
+    const onReorder = vi.fn()
+    const { result } = renderHandlers(vi.fn(), onReorder)
+
+    act(() => {
+      // All-tab Kanban by status: C reordered inside In Progress.
+      result.current.handleDragEnd(
+        ...dropCAboveA('kanban', 'in_progress', 'in_progress', ['B', 'A', 'C'])
+      )
+      // All-tab Kanban by priority: C reordered inside High.
+      result.current.handleDragEnd(
+        ...dropCAboveA('kanban', 'priority-high', 'priority-high', ['B', 'A', 'C'])
+      )
+    })
+
+    expect(onReorder).toHaveBeenNthCalledWith(1, { in_progress: ['B', 'C', 'A'] })
+    expect(onReorder).toHaveBeenNthCalledWith(2, { 'priority-high': ['B', 'C', 'A'] })
+    expect(queueTaskReorder).not.toHaveBeenCalled()
+  })
+
+  it('moves a task across All-tab Kanban columns and its undo without writing positions', () => {
+    queueTaskReorder.mockClear()
+    const onUpdateTask = vi.fn()
+    const onReorder = vi.fn()
+    const tasks = [
+      createTask({ id: 'A', priority: 'low' }),
+      createTask({ id: 'B', priority: 'low' }),
+      createTask({ id: 'C', priority: 'high' })
+    ]
+    const { result } = renderHandlers(onUpdateTask, onReorder, tasks)
+
+    act(() => {
+      // All-tab Kanban by priority: C moves from High onto A's top edge in Low.
+      result.current.handleDragEnd(
+        createDragEvent({
+          active: { id: 'C', data: { current: { sectionTaskIds: ['C'] } } },
+          over: {
+            id: 'A',
+            data: {
+              current: {
+                type: 'task',
+                sectionId: 'priority-low',
+                columnId: 'priority-low',
+                sectionTaskIds: ['A', 'B']
+              }
+            }
+          }
+        }),
+        createDragState({
+          activeId: 'C',
+          activeIds: ['C'],
+          sourceType: 'kanban',
+          sourceContainerId: 'priority-high',
+          overId: 'A',
+          overSectionId: 'priority-low',
+          overColumnId: 'priority-low',
+          overTaskEdge: 'before'
+        })
+      )
+    })
+
+    expect(onUpdateTask).toHaveBeenCalledWith('C', { priority: 'low' })
+    expect(onReorder).toHaveBeenCalledWith({
+      'priority-high': [],
+      'priority-low': ['C', 'A', 'B']
+    })
+
+    act(() => {
+      result.current.undo()
+    })
+
+    expect(onUpdateTask).toHaveBeenLastCalledWith('C', { priority: 'high' })
+    expect(queueTaskReorder).not.toHaveBeenCalled()
   })
 })

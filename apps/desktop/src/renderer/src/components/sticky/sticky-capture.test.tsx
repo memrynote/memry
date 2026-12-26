@@ -1,5 +1,6 @@
+import { commands } from '../../../../generated/bindings'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { StickyDraft } from '@memry/contracts/sticky-api'
 import { STICKY_SETTINGS_DEFAULTS } from '@memry/contracts/settings-schemas'
 import { StickyCapture } from './sticky-capture'
@@ -18,6 +19,13 @@ vi.mock('react-i18next', () => ({
 
 vi.mock('@/lib/logger', () => ({
   createLogger: () => ({ error: vi.fn(), warn: vi.fn(), info: vi.fn(), debug: vi.fn() })
+}))
+
+// Every sticky call goes through the sticky service, which the mock object below stands in for.
+vi.mock('@/services/sticky-service', () => ({
+  get stickyService() {
+    return sticky
+  }
 }))
 
 vi.mock('@/hooks/use-feature-flags', () => ({
@@ -44,35 +52,46 @@ function stickyApi(session: { draftId: string | null }, drafts: StickyDraft[] = 
     saveDraft: vi.fn(async (input: { id?: string; content: string; kind: StickyDraft['kind'] }) =>
       draft({ id: input.id ?? 'draft-new', content: input.content, kind: input.kind })
     ),
-    deleteDraft: vi.fn().mockResolvedValue({ success: true }),
+    deleteDraft: vi.fn().mockResolvedValue(true),
     send: vi.fn(),
     undoSend: vi.fn(),
     openTarget: vi.fn().mockResolvedValue(undefined),
     tuck: vi.fn().mockResolvedValue(undefined),
-    resize: vi.fn().mockResolvedValue(undefined)
+    resize: vi.fn().mockResolvedValue(undefined),
+    onFlushRequested: vi.fn((callback: (requestId: string) => void, onListening: () => void) => {
+      flushRequest = callback
+      onListening()
+      return () => undefined
+    }),
+    flushDone: vi.fn().mockResolvedValue(null),
+    flushReady: vi.fn().mockResolvedValue(null)
   }
 }
 
 let sticky: ReturnType<typeof stickyApi>
+let flushRequest: ((requestId: string) => void) | undefined
 
 function setup(session: { draftId: string | null }, drafts: StickyDraft[] = []): void {
   sticky = stickyApi(session, drafts)
-  const api = (window as any).api
-  api.sticky = sticky
-  api.settings = {
-    ...api.settings,
-    getStickySettings: vi.fn().mockResolvedValue({ ...STICKY_SETTINGS_DEFAULTS, lastKind: 'task' })
-  }
+  vi.mocked(commands.settingsGetGroup).mockImplementation(async (group) =>
+    group === 'sticky' ? { ...STICKY_SETTINGS_DEFAULTS, lastKind: 'task' } : null
+  )
+}
+
+/**
+ * findBy and waitFor resolve once the DOM shows the new state, which can be before React
+ * runs that render's passive effects. The window key listeners attach in those effects,
+ * so a key pressed straight away is lost under load. Flush them before pressing.
+ */
+async function settleEffects(): Promise<void> {
+  await act(async () => {})
 }
 
 async function renderSticky(): Promise<HTMLTextAreaElement> {
   render(<StickyCapture />)
   const input = screen.getByLabelText(INPUT) as HTMLTextAreaElement
   await waitFor(() => expect(input).not.toBeDisabled())
-  // Enabled means the DOM committed, not that its effects ran: the window key
-  // listener still closes over the empty pre-load draft. The ready effect that
-  // focuses the input runs in the same flush that attaches the new listener.
-  await waitFor(() => expect(input).toHaveFocus())
+  await settleEffects()
   return input
 }
 
@@ -142,12 +161,10 @@ describe('StickyCapture', () => {
       })
     )
     expect(await screen.findByText('sticky.sent.note')).toBeInTheDocument()
+    await settleEffects()
 
-    // The text can be in the DOM before StickySent's effect adds its key listener.
-    await waitFor(() => {
-      fireEvent.keyDown(window, { key: 'z', metaKey: true })
-      expect(sticky.undoSend).toHaveBeenCalledWith('undo-1')
-    })
+    fireEvent.keyDown(window, { key: 'z', metaKey: true })
+    await waitFor(() => expect(sticky.undoSend).toHaveBeenCalledWith('undo-1'))
     expect(await screen.findByLabelText(INPUT)).toHaveValue('Buy oat milk')
   })
 
@@ -165,12 +182,10 @@ describe('StickyCapture', () => {
     fireEvent.keyDown(input, { key: 'Enter', metaKey: true })
     await screen.findByText('sticky.sent.journal')
     expect(screen.queryByText(/sticky\.undo/)).not.toBeInTheDocument()
+    await settleEffects()
 
-    // The text can be in the DOM before StickySent's effect adds its key listener.
-    await waitFor(() => {
-      fireEvent.keyDown(window, { key: 'o', metaKey: true })
-      expect(sticky.openTarget).toHaveBeenCalledWith({ kind: 'journal', targetId: '2026-05-01' })
-    })
+    fireEvent.keyDown(window, { key: 'o', metaKey: true })
+    expect(sticky.openTarget).toHaveBeenCalledWith({ kind: 'journal', targetId: '2026-05-01' })
   })
 
   it('keeps the draft and shows the error when a send fails', async () => {
@@ -195,6 +210,24 @@ describe('StickyCapture', () => {
     expect(sticky.saveDraft).toHaveBeenCalledWith({ content: 'half a thought', kind: 'task' })
     expect(sticky.saveDraft.mock.invocationCallOrder[0]).toBeLessThan(
       sticky.tuck.mock.invocationCallOrder[0]
+    )
+  })
+
+  it('answers a quit flush with the pending text written first', async () => {
+    setup({ draftId: null })
+    const input = await renderSticky()
+    expect(sticky.flushReady).toHaveBeenCalled()
+
+    fireEvent.change(input, { target: { value: 'typed just before quit' } })
+    act(() => flushRequest?.('req-1'))
+
+    await waitFor(() => expect(sticky.flushDone).toHaveBeenCalledWith('req-1'))
+    expect(sticky.saveDraft).toHaveBeenCalledWith({
+      content: 'typed just before quit',
+      kind: 'task'
+    })
+    expect(sticky.saveDraft.mock.invocationCallOrder[0]).toBeLessThan(
+      sticky.flushDone.mock.invocationCallOrder[0]
     )
   })
 
@@ -244,5 +277,99 @@ describe('StickyCapture', () => {
         kind: 'task'
       })
     )
+  })
+
+  it('converts pasted HTML from ChatGPT or a webpage into clean markdown paragraphs and lists', async () => {
+    setup({ draftId: null })
+    const input = await renderSticky()
+
+    const html = [
+      '<html><body><!--StartFragment-->',
+      '<style>.ignored { color: red; }</style>',
+      '<p>First paragraph sentence one.<span class="Apple-converted-space">\u00a0</span>\n  Sentence two wrapped in HTML.</p>',
+      '<h3>Key findings</h3>',
+      '<ul>',
+      '<li><p>Service started in listen mode.</p></li>',
+      '<li><p><code>-k</code> keeps the listener open.</p></li>',
+      '</ul>',
+      '<p>Closing paragraph with <strong>bold </strong>and <a href="https://example.com">link</a>.</p>',
+      '<!--EndFragment--></body></html>'
+    ].join('')
+
+    fireEvent.paste(input, {
+      clipboardData: {
+        types: ['text/html', 'text/plain'],
+        getData: (type: string) =>
+          type === 'text/html'
+            ? html
+            : 'First paragraph sentence one.\n\nKey findings\n\nService started in listen mode.\n\n-k keeps the listener open.'
+      }
+    })
+
+    expect(input).toHaveValue(
+      [
+        'First paragraph sentence one. Sentence two wrapped in HTML.',
+        '',
+        '### Key findings',
+        '',
+        '- Service started in listen mode.',
+        '- `-k` keeps the listener open.',
+        '',
+        'Closing paragraph with **bold** and [link](https://example.com).'
+      ].join('\n')
+    )
+  })
+
+  it('leaves unmodified plain-text pastes to the browser so native undo stays intact', async () => {
+    setup({ draftId: null })
+    const input = await renderSticky()
+
+    const pasteEvent = new Event('paste', { bubbles: true, cancelable: true })
+    Object.defineProperty(pasteEvent, 'clipboardData', {
+      value: {
+        types: ['vscode-editor-data', 'text/html', 'text/plain'],
+        getData: (type: string) =>
+          type === 'text/plain'
+            ? 'const a = 1\r\nconst b = 2'
+            : '<div><span>const a = 1</span></div><div><span>const b = 2</span></div>'
+      }
+    })
+    const notCanceled = input.dispatchEvent(pasteEvent)
+    expect(notCanceled).toBe(true)
+    expect(pasteEvent.defaultPrevented).toBe(false)
+  })
+
+  it('inserts pasted text at the current selection and normalizes unicode bullets', async () => {
+    setup({ draftId: 'draft-1' }, [draft({ content: 'Before  after' })])
+    const input = await renderSticky()
+    input.setSelectionRange(7, 7)
+
+    fireEvent.paste(input, {
+      clipboardData: {
+        types: ['text/plain'],
+        getData: (type: string) => (type === 'text/plain' ? '• one\n• two' : '')
+      }
+    })
+
+    expect(input).toHaveValue('Before - one\n- two after')
+    expect(input.selectionStart).toBe(18)
+    expect(input.selectionEnd).toBe(18)
+  })
+
+  it('places the caret cleanly when converted paste produces the same text as the selection', async () => {
+    setup({ draftId: 'draft-1' }, [draft({ content: '**bold** tail' })])
+    const input = await renderSticky()
+    input.setSelectionRange(0, 8)
+
+    fireEvent.paste(input, {
+      clipboardData: {
+        types: ['text/html', 'text/plain'],
+        getData: (type: string) => (type === 'text/html' ? '<strong>bold</strong>' : 'bold')
+      }
+    })
+
+    expect(input).toHaveValue('**bold** tail')
+    expect(input.selectionStart).toBe(8)
+    expect(input.selectionEnd).toBe(8)
   })
 })

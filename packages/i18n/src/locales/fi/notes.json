@@ -77,7 +77,12 @@
       "openExternalFailed": "Muistiinpanon avaaminen epäonnistui",
       "moved": "Muistiinpano siirretty",
       "moveFailed": "Muistiinpanon siirtäminen epäonnistui",
-      "deleteFailed": "Muistiinpanon poistaminen epäonnistui"
+      "deleteFailed": "Muistiinpanon poistaminen epäonnistui",
+      "outsideEditReplaced": "Kirjoituksesi korvasi ulkopuolisen muutoksen. Se on tallessa versiohistoriassa.",
+      "showVersions": "Näytä versiot",
+      "notSaved": "Muutoksiasi tähän muistiinpanoon ei tallennettu. Ne pysyvät editorissa, ja seuraava muokkauksesi yrittää uudelleen.",
+      "notSavedClosed": "Viimeisimpiä muutoksiasi tähän muistiinpanoon ei voitu tallentaa sen editorin sulkeuduttua.",
+      "readOnlyUnsaved": "Tämä muistiinpano muuttui vain luku -tilaan ennen kuin viimeisimmät muutoksesi tallennettiin. Ne pysyvät editorissa tallentamattomina."
     },
     "deleteDialogTitle": "{count, plural, one {Poista muistiinpano} other {Poista # muistiinpanoa}}",
     "itemsCount": "{count, plural, one {# kohde} other {# kohdetta}}",
@@ -196,10 +201,9 @@
   },
   "editor": {
     "bodySyncPending": "Synkronoidaan – muistiinpanon sisältö voi olla vielä tulossa",
+    "databaseReadOnly": "Vain luku. Tämä laite ei voi tallentaa muutoksia.",
     "remoteBodyStuck": "Odotetaan synkronointia — vain luku, kunnes muistiinpanon synkronoitu sisältö saapuu",
-    "remoteBodyOffline": "Offline-tilassa — vain luku, kunnes muistiinpano synkronoituu",
     "remoteBodySignedOut": "Uloskirjautunut — vain luku, kunnes kirjaudut sisään ja muistiinpano synkronoituu",
-    "remoteBodyVaultLocked": "Holvin salausavainta ei voi lukea — vain luku, kunnes muistiinpano synkronoituu",
     "taskRemoval": {
       "title": "{count, plural, one {Tehtävä poistettu tästä muistiinpanosta} other {# tehtävää poistettu tästä muistiinpanosta}}",
       "description": "{count, plural, one {Säilytetäänkö se Tehtävissä vai poistetaanko se kaikkialta?} other {Säilytetäänkö ne Tehtävissä vai poistetaanko ne kaikkialta?}}",
@@ -234,6 +238,12 @@
       "sizePicker": {
         "aria": "Taulukon koko. Valitse rivit ja sarakkeet nuolinäppäimillä ja paina sitten Enter.",
         "size": "{rows, plural, one {# rivi} other {# riviä}} × {columns, plural, one {# sarake} other {# saraketta}}"
+      },
+      "reorder": {
+        "rowUp": "Siirrä rivi ylös",
+        "rowDown": "Siirrä rivi alas",
+        "columnLeft": "Siirrä sarake vasemmalle",
+        "columnRight": "Siirrä sarake oikealle"
       },
       "lines": {
         "deleteRows": "{count, plural, one {Poista rivi} other {Poista # riviä}}",
@@ -570,7 +580,8 @@
     },
     "paste": {
       "attachmentMissing": "Liitettyä liitettä ei enää ole holvissa, josta se kopioitiin, joten sen lohko jätettiin pois",
-      "attachmentFailed": "Liitettyä liitettä ei voitu tuoda tähän muistiinpanoon, joten sen lohko jätettiin pois"
+      "attachmentFailed": "Liitettyä liitettä ei voitu tuoda tähän muistiinpanoon, joten sen lohko jätettiin pois",
+      "filesUnreadable": "Kopioituja tiedostoja ei voitu lukea. Kopioi ne uudelleen tiedostonhallinnassa."
     },
     "checkboxTask": {
       "converted": "Valintaruutu muutettu tehtäväksi",
@@ -616,7 +627,8 @@
         "title": "Siirrä lohko muistiinpanoon",
         "searchPlaceholder": "Hae muistiinpanoista…",
         "noResults": "Ei vastaavia muistiinpanoja",
-        "failed": "Lohkon siirtäminen epäonnistui"
+        "failed": "Lohkon siirtäminen epäonnistui",
+        "targetNotTaken": "Tämä muistiinpano on liian suuri tai sisältää tekstiä, jota sovellus ei voi vastaanottaa, joten lohkot jäivät paikoilleen."
       },
       "moveToJournal": {
         "title": "Siirrä päiväkirjan päivään",
@@ -834,6 +846,7 @@
     "expandSection": "Laajenna takaisinlinkkiosio",
     "showMore": "{count, plural, one {Näytä vielä # takaisinlinkki} other {Näytä vielä # takaisinlinkkiä}}",
     "more": "vielä {count}",
+    "moreInNote": "{count, plural, one {# linkki lisää tässä muistiinpanossa} other {# linkkiä lisää tässä muistiinpanossa}}",
     "viaProperty": "{property} → {title}",
     "viaPortal": "Näytetään portaalissa"
   },
@@ -1104,6 +1117,8 @@
     "selectPageSize": "Valitse sivun koko",
     "options": "Vaihtoehdot",
     "includeMetadata": "Sisällytä metatiedot (tunnisteet, päivämäärät)",
+    "includeProperties": "Sisällytä ominaisuudet",
+    "includeComments": "Sisällytä kommentit",
     "exporting": "Viedään…",
     "exported": "Viety!",
     "export": "Vie",
@@ -1157,7 +1172,9 @@
     },
     "toast": {
       "createFailed": "Pohjan luominen epäonnistui",
-      "saveFailed": "Pohjan tallentaminen epäonnistui"
+      "saveFailed": "Pohjan tallentaminen epäonnistui",
+      "duplicateFailed": "Pohjan monistaminen epäonnistui",
+      "deleteFailed": "Pohjan poistaminen epäonnistui"
     }
   },
   "reminders": {
@@ -1248,7 +1265,8 @@
       "cancel": "Peruuta",
       "namePlaceholder": "days_until_due",
       "expressionPlaceholder": "dateDiff(due_date, today(), \"days\")",
-      "usingNoteTitle": "Käytetään muistiinpanoa: ”{title}”"
+      "usingNoteTitle": "Käytetään muistiinpanoa: ”{title}”",
+      "functionHelp": "Kaavafunktiot"
     },
     "componentsFolderViewGroupBySelector": {
       "clearGrouping": "Poista ryhmittely",
@@ -1280,8 +1298,6 @@
       "moveItems": "Siirrä {count} kohdetta"
     },
     "componentsFolderViewRowContextMenu": {
-      "delete": "Poista ",
-      "notes": "muistiinpanoa",
       "open": "Avaa",
       "openInExternalEditor": "Avaa ulkoisessa editorissa",
       "revealInSidebar": "Näytä sivupalkissa",
@@ -1320,19 +1336,20 @@
       "resizeHtml": "Muuta HTML-upotuksen kokoa",
       "alignLeft": "Tasaa vasemmalle",
       "alignCenter": "Keskitä",
-      "alignRight": "Tasaa oikealle"
+      "alignRight": "Tasaa oikealle",
+      "hashProgress": "Vahvistetaan... {percent}%",
+      "encryptProgress": "Salataan... {percent}%",
+      "uploadProgress": "Lähetetään {percent} %",
+      "downloadProgress": "Ladataan {percent} %",
+      "uploadDone": "Lähetetty",
+      "downloadDone": "Ladattu",
+      "transferFailed": "Epäonnistui"
     },
     "componentsNoteContentAreaTaskBlockTaskBlockRenderer": {
       "openInTaskPanel": "Avaa tehtäväpaneelissa",
       "taskName": "Tehtävän nimi…",
       "taskDeleted": "Tehtävä poistettu",
       "loading": "Ladataan…"
-    },
-    "componentsNoteContentAreaTaskBlockTaskCreationPopover": {
-      "project": "Projekti",
-      "priority": "Prioriteetti",
-      "dueDate": "Eräpäivä",
-      "cancel": "Peruuta"
     },
     "componentsNoteContentAreaYoutubeEmbedBlock": {
       "noVideoUrl": "Ei videon URL-osoitetta"
@@ -1471,10 +1488,6 @@
       "failedToToggleBookmark": "Kirjanmerkin lisääminen tai poistaminen epäonnistui",
       "failedToRemoveBookmark": "Kirjanmerkin poistaminen epäonnistui",
       "failedToReorderBookmarks": "Kirjanmerkkien uudelleenjärjestäminen epäonnistui",
-      "failedToSave": "Tallentaminen epäonnistui",
-      "failedToRename": "Uudelleennimeäminen epäonnistui",
-      "failedToUpdateEmoji": "Emojin päivittäminen epäonnistui",
-      "failedToUpdateTags": "Tunnisteiden päivittäminen epäonnistui",
       "failedToSnoozeReminder": "Muistutuksen torkuttaminen epäonnistui",
       "failedToCreateFolder": "Kansion luominen epäonnistui",
       "failedToLoadProperties": "Ominaisuuksien lataaminen epäonnistui",
@@ -1724,8 +1737,11 @@
     "unlockNote": "Avaa muistiinpanon lukitus",
     "lockFolder": "Lukitse kansio",
     "unlockFolder": "Avaa kansion lukitus",
+    "lockingFolder": "Lukitaan kansiota…",
+    "unlockingFolder": "Avataan kansion lukitusta…",
     "toggleFailed": "Lukitusta ei voitu muuttaa",
     "readOnlyIndicator": "Lukittu. Vain luku sinulle ja agenteille.",
+    "excludedIndicator": "Tämä muistiinpano on poissuljetussa kansiossa.",
     "externalEditRestored": "”{title}” on lukittu, joten sen ulkopuolinen muokkaus kumottiin",
     "externalEditRestoredHint": "Muokattu teksti on tallennettu muistiinpanon versiohistoriaan."
   },
@@ -1969,7 +1985,8 @@
         "confirm": "Nimeä uudelleen",
         "taken": "Tällä tunnisteella on jo {name}.",
         "done": "Nimettiin {from} uudelleen nimellä {to} {count, plural, one {# kohteessa} other {# kohteessa}}.",
-        "skipped": "Nimettiin {from} uudelleen nimellä {to} {count, plural, one {# kohteessa} other {# kohteessa}}. {locked, plural, =0 {} one {# lukittu muistiinpano valmistuu, kun sen lukitus avataan.} other {# lukittua muistiinpanoa valmistuu, kun niiden lukitus avataan.}} {existing, plural, =0 {} one {# muistiinpanossa oli jo {to}, ja se säilyttää molemmat.} other {# muistiinpanossa oli jo {to}, ja ne säilyttävät molemmat.}}"
+        "skipped": "Nimettiin {from} uudelleen nimellä {to} {count, plural, one {# kohteessa} other {# kohteessa}}. {locked, plural, =0 {} one {# lukittu muistiinpano valmistuu, kun sen lukitus avataan.} other {# lukittua muistiinpanoa valmistuu, kun niiden lukitus avataan.}} {existing, plural, =0 {} one {# muistiinpanossa oli jo {to}, ja se säilyttää molemmat.} other {# muistiinpanossa oli jo {to}, ja ne säilyttävät molemmat.}}",
+        "kept": "Nimettiin {from} uudelleen nimellä {to} {count, plural, one {# kohteessa} other {# kohteessa}}. {kept, plural, =0 {} one {# muistiinpano muuttui uudelleennimeämisen aikana ja säilyttää nimen {from}, kunnes holvi avataan uudelleen.} other {# muistiinpanoa muuttui uudelleennimeämisen aikana ja säilyttää nimen {from}, kunnes holvi avataan uudelleen.}} {existing, plural, =0 {} one {# muistiinpanossa oli jo {to}, ja se säilyttää molemmat.} other {# muistiinpanossa oli jo {to}, ja ne säilyttävät molemmat.}}"
       },
       "delete": {
         "button": "Poista tunniste",
@@ -1979,7 +1996,8 @@
         "bodyPlain": "Tunniste #{tag} poistetaan jokaisesta muistiinpanosta, jonka tunnisteissa se on.",
         "statNotes": "muistiinpanot säilyttävät tekstinsä",
         "statValues": "arvot säilyvät ominaisuuksina",
-        "plainText": "Muistiinpanot, jotka mainitsevat #{tag} tekstissään, säilyttävät sen tavallisena tekstinä.",
+        "alsoTasks": "{tasks, plural, one {# tehtävä menettää} other {# tehtävää menettää}} myös tunnisteen #{tag}.",
+        "bodyTagsStay": "Muistiinpanojen tekstiin kirjoitettu #{tag} säilyy, joten ne muistiinpanot näkyvät yhä tunnisteen alla.",
         "confirm": "Poista tunniste",
         "done": "Poistettu #{tag}."
       },
@@ -2273,5 +2291,29 @@
         "other": "… {count, plural, one {# lohko lisää} other {# lohkoa lisää}}"
       }
     }
+  },
+  "trashUnavailable": {
+    "title": "Siirto roskakoriin ei onnistu",
+    "description": "Kohdetta “{title}” ei voi siirtää roskakoriin. Poistetaanko se pysyvästi? Tätä ei voi kumota.",
+    "keep": "Säilytä muistiinpano",
+    "deletePermanently": "Poista pysyvästi",
+    "kept": "Muistiinpano säilytettiin. Sitä ei voitu siirtää roskakoriin."
+  },
+  "movedRefsKept": {
+    "changing": "“{title}” siirrettiin, mutta se oli muuttumassa juuri silloin, joten sen linkit kuviin ja tiedostoihin osoittavat yhä vanhaan kansioon. Tarkista ne muistiinpanosta.",
+    "unreadable": "“{title}” siirrettiin, mutta Memry ei voi muokata sen tiedostoa, joten sen linkit kuviin ja tiedostoihin osoittavat yhä vanhaan kansioon. Päivitä ne käsin.",
+    "several": "{count, plural, one {# muistiinpano siirrettiin, mutta sen linkit kuviin ja tiedostoihin osoittavat yhä vanhaan kansioon. Tarkista ne muistiinpanosta.} other {# muistiinpanoa siirrettiin, mutta niiden linkit kuviin ja tiedostoihin osoittavat yhä vanhoihin kansioihin. Tarkista ne jokaisesta muistiinpanosta.}}",
+    "severalUnreadable": "{count, plural, one {# muistiinpano siirrettiin, mutta sen linkit kuviin ja tiedostoihin osoittavat yhä vanhaan kansioon. Memry ei voi muokata osaa tiedostoista. Päivitä ne käsin.} other {# muistiinpanoa siirrettiin, mutta niiden linkit kuviin ja tiedostoihin osoittavat yhä vanhoihin kansioihin. Memry ei voi muokata osaa tiedostoista. Päivitä ne käsin.}}"
+  },
+  "folderRecovery": {
+    "title": "Kansiota ei voi siirtää roskakoriin",
+    "description": "Kansiota ”{folder}” ei voi siirtää roskakoriin. Siirretäänkö koko kansio sen sijaan sijaintiin {recoveryRoot}? Memry ei koskaan poista palautuskansioita automaattisesti.",
+    "keep": "Säilytä kansio",
+    "confirm": "Siirrä palautuskansioon",
+    "kept": "Kansio säilytettiin. Sitä ei voitu siirtää roskakoriin.",
+    "moved": "Siirrettiin ”{folder}” sijaintiin {path}",
+    "retained": "”{folder}” säilytettiin sijainnissa {path}, mutta poisto ei valmistunut.",
+    "displaced": "Sijainnista {path} löytyi odottamattomia tiedostoja. Mitään ei poistettu.",
+    "reveal": "Näytä sijainti"
   }
 }

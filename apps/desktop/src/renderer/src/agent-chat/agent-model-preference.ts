@@ -9,6 +9,7 @@ import type {
 
 const log = createLogger('AgentModelPreference')
 const STORAGE_KEY = 'memry:agent-model-preference'
+const listeners = new Set<(preference: AgentModelPreference) => void>()
 
 export type AgentProvider =
   | 'claude_cli'
@@ -100,6 +101,16 @@ export function persistAgentModelPreference(preference: AgentModelPreference): v
     localStorage.setItem(STORAGE_KEY, JSON.stringify(preference))
   } catch (error) {
     log.warn('Failed to persist agent model preference', error)
+  }
+  for (const listener of listeners) listener(preference)
+}
+
+export function subscribeAgentModelPreference(
+  listener: (preference: AgentModelPreference) => void
+): () => void {
+  listeners.add(listener)
+  return () => {
+    listeners.delete(listener)
   }
 }
 

@@ -1,0 +1,6 @@
+Loudness-independent band share (relative to full-band mean power), dB:
+40–250 Hz: reference -1.8, film -1.4, difference +0.4
+250–500 Hz: reference -10.0, film -10.4, difference -0.4
+500 Hz–2 kHz: reference -6.9, film -8.3, difference -1.4
+2–6 kHz: reference -18.3, film -18.5, difference -0.2
+6–16 kHz: reference -23.8, film -23.0, difference +0.7

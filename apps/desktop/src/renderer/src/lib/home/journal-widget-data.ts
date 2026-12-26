@@ -1,5 +1,5 @@
 import { replaceWikiLinks } from '@memry/shared/wiki-target'
-import type { HeatmapEntry } from '../../../../preload/index.d'
+import type { HeatmapEntry } from '@memry/contracts/journal-api'
 
 export interface WeekDay {
   iso: string

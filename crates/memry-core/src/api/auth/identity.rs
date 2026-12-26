@@ -7,9 +7,67 @@
 //! mint-or-reuse rule both paths share, so the clocks written offline carry
 //! the id of the key that later registers (chapter 02 §2.5).
 
+use zeroize::Zeroizing;
+
+use super::AuthSession;
 use crate::api::errors::AuthError;
-use crate::crypto::sodium;
+use crate::crypto::{keys, sodium};
+use crate::protocol::account;
 use crate::seams::secure_store::{SecureStore, SecureStoreKey};
+
+const ACCOUNT_SECRETS: [SecureStoreKey; 5] = [
+    SecureStoreKey::AccessToken,
+    SecureStoreKey::RefreshToken,
+    SecureStoreKey::SetupToken,
+    SecureStoreKey::MasterKey,
+    SecureStoreKey::DeviceSigningKey,
+];
+
+impl AuthSession {
+    /// Before a new sign-in leaves `SignedOut` (#4766): a sign-out whose keychain refused a
+    /// delete may have left the last account's secrets. Each is deleted again, and a device key
+    /// that still will not go is replaced, so the next account never registers with the last
+    /// one's key and an unbound vault of the last account reads as foreign, not as its own. A
+    /// key that can be neither deleted nor replaced refuses the sign-in. Entries that stay
+    /// besides the device key are overwritten by the sign-in, and the marker stays until then.
+    pub(super) fn forget_last_account(&self) -> Result<(), AuthError> {
+        if !self.sign_out_marker.secrets_may_remain() {
+            return Ok(());
+        }
+        if self.tokens.clear().is_ok() {
+            self.sign_out_marker.store_cleared();
+            return Ok(());
+        }
+        let mut kept = false;
+        for key in ACCOUNT_SECRETS {
+            if self.store.delete(key).is_ok() {
+                continue;
+            }
+            if key != SecureStoreKey::DeviceSigningKey {
+                kept = true;
+                continue;
+            }
+            let (_public, secret) = sodium::sign_keypair()?;
+            self.store.set(key, secret.to_vec())?;
+        }
+        if !kept {
+            self.sign_out_marker.store_cleared();
+        }
+        Ok(())
+    }
+
+    /// The server's id for the device key this install holds, when the account still lists it
+    /// unrevoked (`repairDeviceKeys`, `sync/device-registration.ts:411-428`); `None` when the
+    /// keychain holds no device key or no live device has it. Never mints a key: a key minted here
+    /// would be one the server never saw. Rust-only.
+    pub async fn listed_device_id(&self) -> Result<Option<String>, AuthError> {
+        let Some(secret) = self.store.get(SecureStoreKey::DeviceSigningKey)? else {
+            return Ok(None);
+        };
+        let public = Self::signing_public_key(&Zeroizing::new(secret))?;
+        Ok(account::active_device_with_key(&self.http(), &public).await?)
+    }
+}
 
 /// The device's Ed25519 secret key, created on first use.
 ///
@@ -36,4 +94,47 @@ pub(crate) fn signing_secret_key_in(store: &dyn SecureStore) -> Result<Vec<u8>, 
 #[uniffi::export]
 pub fn ensure_device_identity(store: std::sync::Arc<dyn SecureStore>) -> Result<(), AuthError> {
     signing_secret_key_in(store.as_ref()).map(|_| ())
+}
+
+/// The device a local write is authored by: the id derived from the public half of the signing
+/// key (chapter 01 §1.5). Every local writer takes one, so a process that holds only the public
+/// half (desktop's command line reads it from the app's `device-id.pub`) ticks the same clock
+/// entry as the app. Rust-only.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LocalDevice {
+    device_id: String,
+}
+
+impl LocalDevice {
+    /// From the 32-byte Ed25519 public key.
+    pub fn from_public_key(public: &[u8]) -> Result<Self, AuthError> {
+        if public.len() != 32 {
+            return Err(AuthError::MalformedToken {
+                what: "device public key is not 32 bytes".to_string(),
+            });
+        }
+        Ok(Self {
+            device_id: keys::local_device_id_hex(public)?,
+        })
+    }
+
+    /// From the store's signing key. Never mints: a device with no key has no identity to write
+    /// under, and a locked store stays `Locked`.
+    pub fn from_store(store: &dyn SecureStore) -> Result<Self, AuthError> {
+        let secret = Zeroizing::new(
+            store
+                .get(SecureStoreKey::DeviceSigningKey)?
+                .ok_or(AuthError::MalformedToken {
+                    // Not a write failure and not an empty vault: this device has never
+                    // registered, and registering is what mints the key.
+                    what: "this device has no signing key, so it has no identity to write under"
+                        .to_string(),
+                })?,
+        );
+        Self::from_public_key(&AuthSession::signing_public_key(&secret)?)
+    }
+
+    pub fn device_id(&self) -> &str {
+        &self.device_id
+    }
 }

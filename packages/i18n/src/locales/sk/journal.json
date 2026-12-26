@@ -196,8 +196,7 @@
     "fileNotFound": "Súbor sa nenašiel: {target}",
     "openLinkedItemFailed": "Nepodarilo sa otvoriť prepojenú položku",
     "errorPrefix": "Chyba:",
-    "deleteFailed": "Nepodarilo sa odstrániť zápis v denníku",
-    "bookmarkFailed": "Nepodarilo sa aktualizovať záložku"
+    "deleteFailed": "Nepodarilo sa odstrániť zápis v denníku"
   },
   "export": {
     "noteTitle": "Denník – {day}. {month} {year}"

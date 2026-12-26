@@ -1,3 +1,4 @@
+import { commands } from '../../../../generated/bindings'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -87,8 +88,7 @@ function renderPanel() {
 
 function renderPanelWithAISettings(aiEnabled: boolean) {
   const queryClient = createTestQueryClient()
-  const api = window.api
-  vi.mocked(api.settings.getAISettings).mockResolvedValue({
+  vi.mocked(commands.settingsGetAi).mockResolvedValue({
     enabled: aiEnabled,
     imageEmbeddings: true,
     summarizeLongNotes: false,

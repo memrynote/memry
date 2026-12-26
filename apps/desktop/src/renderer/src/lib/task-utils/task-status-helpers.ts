@@ -1,7 +1,7 @@
 import type { Task } from '@/data/task-model'
 import type { Project, Status } from '@/data/tasks-data'
 import { priorityConfig } from '@/data/task-model'
-import { startOfDay, differenceInDays } from './task-date-utils'
+import { startOfDay, differenceInCalendarDays } from './task-date-utils'
 import { isTaskCompleted as isTaskCompletedIn } from '@memry/domain-tasks/parsing'
 
 // ============================================================================
@@ -117,7 +117,7 @@ export const groupTasksByDueDate = (
       groups.noDueDate.push(task)
     } else {
       const taskDate = startOfDay(task.dueDate)
-      const daysUntil = differenceInDays(taskDate, today)
+      const daysUntil = differenceInCalendarDays(taskDate, today)
 
       if (daysUntil < 0) groups.overdue.push(task)
       else if (daysUntil === 0) groups.today.push(task)

@@ -1,6 +1,6 @@
 import { useState, useCallback, useMemo } from 'react'
 import { Button } from '@/components/ui/button'
-import { Check, X } from '@/lib/icons'
+import { Check, Loader2, X } from '@/lib/icons'
 import { Kbd } from '@/components/ui/kbd'
 import { cn } from '@/lib/utils'
 import { useT } from '@memry/i18n/renderer'
@@ -10,6 +10,8 @@ interface RecoveryPhraseConfirmProps {
   phrase: string
   onConfirmed: () => void
   onBack: () => void
+  isSubmitting?: boolean
+  submittingLabel?: string
 }
 
 const MIN_GAP = 2
@@ -32,7 +34,9 @@ function pickRandomIndices(wordCount: number): [number, number, number] {
 export function RecoveryPhraseConfirm({
   phrase,
   onConfirmed,
-  onBack
+  onBack,
+  isSubmitting = false,
+  submittingLabel
 }: RecoveryPhraseConfirmProps): React.JSX.Element {
   const { t } = useT('settings')
   const { t: tCommon } = useT('common')
@@ -73,7 +77,7 @@ export function RecoveryPhraseConfirm({
 
   const submit = (event: React.SyntheticEvent): void => {
     event.preventDefault()
-    if (allCorrect) onConfirmed()
+    if (allCorrect && !isSubmitting) onConfirmed()
   }
 
   return (
@@ -82,7 +86,7 @@ export function RecoveryPhraseConfirm({
       onSubmit={submit}
       // Esc steps back to the phrase, not out of the host (the wizard listens on window).
       onKeyDown={(event) => {
-        if (event.key !== 'Escape') return
+        if (event.key !== 'Escape' || isSubmitting) return
         event.preventDefault()
         event.stopPropagation()
         onBack()
@@ -119,6 +123,7 @@ export function RecoveryPhraseConfirm({
                 type="text"
                 autoComplete="off"
                 spellCheck={false}
+                disabled={isSubmitting}
                 value={inputs[slotIndex]}
                 onChange={(e) => handleChange(slotIndex, e.target.value)}
                 onBlur={() => handleBlur(slotIndex)}
@@ -146,23 +151,34 @@ export function RecoveryPhraseConfirm({
       <div className="wizard-step-enter wiz-delay-3 flex items-center gap-3 pt-[26px]">
         <Button
           type="submit"
-          disabled={!allCorrect}
+          disabled={!allCorrect || isSubmitting}
+          aria-busy={isSubmitting}
           className="h-[38px] gap-2.5 pe-2.5 ps-4 text-sm font-semibold shadow-none"
         >
-          {t('setup.recovery.verify')}
-          <Kbd
-            aria-hidden="true"
-            className="h-5 rounded-[4px] bg-black/10 px-1.5 font-mono text-[11px] font-medium text-current"
-          >
-            ↵
-          </Kbd>
+          {isSubmitting ? (
+            <>
+              <Loader2 className="size-4 animate-spin motion-reduce:animate-none" />
+              {submittingLabel ?? t('setup.recovery.verify')}
+            </>
+          ) : (
+            <>
+              {t('setup.recovery.verify')}
+              <Kbd
+                aria-hidden="true"
+                className="h-5 rounded-[4px] bg-black/10 px-1.5 font-mono text-[11px] font-medium text-current"
+              >
+                ↵
+              </Kbd>
+            </>
+          )}
         </Button>
       </div>
       <p className="pt-3.5 text-[13px] text-text-secondary">{t('setup.recovery.mustMatch')}</p>
       <button
         type="button"
+        disabled={isSubmitting}
         onClick={onBack}
-        className="mt-2 rounded-sm text-[13px] font-medium text-text-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="mt-2 rounded-sm text-[13px] font-medium text-text-secondary hover:text-foreground disabled:pointer-events-none disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         {tCommon('button.back')}
       </button>

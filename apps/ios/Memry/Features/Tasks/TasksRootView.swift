@@ -155,8 +155,13 @@ struct VaultTasksScope<Content: View>: View {
             // scene can already be active before the store exists, or when
             // the first sync ends.
             .onChange(of: scenePhase) { _, phase in
-                if phase == .active, !firstSyncPending, let store { Task { await store.sync() } }
-                if phase == .active { textIndexer?.resume() }
+                if phase == .active {
+                    if let store {
+                        Task { await store.refreshTimeZone() }
+                        if !firstSyncPending { Task { await store.sync() } }
+                    }
+                    textIndexer?.resume()
+                }
                 if phase == .background { textIndexer?.suspend() }
             }
             .onChange(of: firstSyncPending) { _, pending in

@@ -96,9 +96,9 @@
       "languageRegion": "Lingua e regione",
       "privacy": "Privacy",
       "startupWindows": "Avvio e finestre",
-      "notifications": "Notifications",
       "newNotes": "Nuove note",
-      "sticky": "Sticky"
+      "sticky": "Sticky",
+      "notifications": "Notifications"
     },
     "startup": {
       "launchAtLogin": {
@@ -199,6 +199,30 @@
         "error": "Impossibile aggiornare l'impostazione dell'area di notifica"
       }
     },
+    "notifications": {
+      "enabled": {
+        "label": "Desktop notifications",
+        "description": "Show system banners when reminders and calendar alerts are due."
+      },
+      "repeat": {
+        "label": "Repeat notifications",
+        "description": "Re-notify until you dismiss, snooze, or handle the item.",
+        "options": {
+          "off": "Off",
+          "minutes": "Every {minutes} minutes",
+          "hour": "Every hour"
+        }
+      },
+      "test": {
+        "label": "Test notification",
+        "description": "Send a sample reminder banner to check system permissions.",
+        "button": "Send test",
+        "sent": "Test notification sent",
+        "sentHint": "If you didn't see it, check your system notification settings.",
+        "unsupported": "Desktop notifications are not supported on this system."
+      },
+      "error": "Failed to update notification settings"
+    },
     "fileCreation": {
       "createInSelectedFolder": {
         "label": "Crea nella cartella selezionata"
@@ -253,34 +277,6 @@
         "left": "Bordo sinistro",
         "right": "Bordo destro"
       }
-    },
-    "notifications": {
-      "enabled": {
-        "label": "Reminder notifications",
-        "description": "Show desktop notifications when reminders and calendar alerts are due."
-      },
-      "repeat": {
-        "label": "Repeat missed reminders",
-        "description": "Keep notifying until you dismiss or snooze the reminder.",
-        "options": {
-          "5": "Every 5 minutes",
-          "10": "Every 10 minutes",
-          "15": "Every 15 minutes",
-          "30": "Every 30 minutes",
-          "60": "Every 1 hour",
-          "off": "Off"
-        }
-      },
-      "test": {
-        "label": "Test notification",
-        "description": "Send a test notification to verify system delivery.",
-        "button": "Send test",
-        "sent": "Test notification sent.",
-        "sentHint": "If nothing appears, allow notifications for MemryNote in your system settings.",
-        "unsupported": "This device can't show desktop notifications."
-      },
-      "error": "Failed to update notification settings",
-      "loadError": "Failed to load notification settings"
     }
   },
   "appearance": {
@@ -728,28 +724,15 @@
       "description": "Mostra ogni nota sul calendario come elemento per tutto il giorno nel giorno in cui è stata creata",
       "error": "Impossibile aggiornare la visualizzazione delle note sul calendario"
     },
-    "notifications": {
-      "group": "Notifications",
-      "defaultReminder": {
-        "label": "Default event reminder",
-        "description": "Applied automatically to new calendar events.",
-        "error": "Failed to update default event reminder",
-        "options": {
-          "0": "At time of event",
-          "5": "5 minutes before",
-          "10": "10 minutes before",
-          "15": "15 minutes before",
-          "30": "30 minutes before",
-          "60": "1 hour before",
-          "1440": "1 day before",
-          "none": "None"
-        }
-      },
-      "notifyExternalEvents": {
-        "label": "External calendar reminders",
-        "description": "Notify for events synced from Google Calendar, CalDAV, and Apple Calendar.",
-        "error": "Failed to update external calendar reminders"
-      }
+    "defaultEventReminder": {
+      "label": "Default event reminder",
+      "description": "Pre-filled alert for new calendar events.",
+      "error": "Failed to update default event reminder"
+    },
+    "notifyExternalEvents": {
+      "label": "External calendar alerts",
+      "description": "Show Memry notifications for events synced from external calendars.",
+      "error": "Failed to update external calendar alerts"
     },
     "options": {
       "openJournal": "Apri diario",
@@ -978,6 +961,7 @@
     "v2": {
       "groups": {
         "layout": "Layout",
+        "notifications": "Notifications",
         "connected": "Calendari connessi"
       },
       "addCalendar": "Aggiungi calendario",
@@ -1019,6 +1003,8 @@
         "offline": "Non in linea",
         "connecting": "Connessione…",
         "localOnly": "Solo in locale",
+        "setupRequired": "Setup required",
+        "unlockRequired": "Unlock required",
         "pushed": "{count, plural, one {# inviato} other {# inviati}}",
         "pulled": "{count, plural, one {# ricevuto} other {# ricevuti}}",
         "pushedPulled": "{parts}",
@@ -1279,15 +1265,59 @@
       "vaultPickerConfirm": "Recupera selezionati"
     }
   },
+  "encryptionSetup": {
+    "intro": {
+      "titleWithPlan": "Your {plan} is active",
+      "titleDefault": "Set up your recovery key",
+      "description": "Create a 24-word recovery key to encrypt your notes end-to-end. Memry never sees your key and cannot reset it.",
+      "detail": "Keep it somewhere safe. You'll use it to unlock your vault on a new device if you ever lose access to this one.",
+      "create": "Create recovery key",
+      "creating": "Preparing recovery key…",
+      "notNow": "Not now",
+      "beginFailed": "Couldn't prepare your recovery key. Try again."
+    },
+    "confirm": {
+      "saving": "Finishing setup…",
+      "failed": "Couldn't finish recovery key setup. Your words haven't changed — try again.",
+      "retry": "Try again"
+    },
+    "done": {
+      "title": "Encrypted sync is ready",
+      "description": "Your notes now sync end-to-end encrypted across your devices.",
+      "done": "Done",
+      "linkAnotherDevice": "Link another device (QR)"
+    },
+    "unlock": {
+      "title": "Unlock encrypted sync",
+      "description": "This account already has a recovery key. Unlock sync on this device by linking another device or entering your 24-word recovery phrase.",
+      "conflictNotice": "Another device already created the recovery key for this account. Unlock this device with your existing key or link via QR.",
+      "notNow": "Not now",
+      "qrOption": "Link via QR code",
+      "qrOptionDescription": "Transfer keys from a device that is already unlocked",
+      "recoveryOption": "Enter recovery phrase",
+      "recoveryOptionDescription": "Enter your 24-word recovery phrase",
+      "failed": "Couldn't unlock encrypted sync. Check your recovery phrase and try again."
+    },
+    "card": {
+      "setupTitle": "Finish setting up encrypted sync",
+      "setupDescription": "Your plan is active, but sync is paused until you create your 24-word recovery key.",
+      "setupAction": "Set up recovery key",
+      "unlockTitle": "Unlock encrypted sync on this device",
+      "unlockDescription": "This account already has a recovery key. Link another device or enter your 24-word phrase to start syncing here.",
+      "unlockAction": "Unlock sync"
+    },
+    "popover": {
+      "setupDescription": "Your plan is active. Create your 24-word recovery key to start end-to-end encrypted sync.",
+      "setupAction": "Set up recovery key",
+      "unlockDescription": "This account already has a recovery key. Unlock this device to start syncing.",
+      "unlockAction": "Unlock sync"
+    }
+  },
   "devices": {
     "loading": "Caricamento dei dispositivi…",
     "loadingAria": "Caricamento dispositivi",
     "none": "Nessun dispositivo ancora collegato",
     "linkNew": "Collega un nuovo dispositivo",
-    "linkNeedsPlan": {
-      "title": "Il collegamento richiede un piano di sincronizzazione",
-      "description": "Un dispositivo collegato vede le tue note solo quando la sincronizzazione è attiva. Senza un piano, accedi da lì con la tua frase di recupero e il dispositivo manterrà un proprio vault."
-    },
     "thisDevice": "Questo dispositivo",
     "lastSeen": "Visto l'ultima volta {time} fa",
     "notSyncedYet": "Accesso effettuato {time} fa, non ancora sincronizzato",
@@ -1370,11 +1400,8 @@
       "failed": "Ultima esecuzione non riuscita ·",
       "retry": "Riprova",
       "retryError": "Impossibile riprovare il riassunto",
-      "agentLabel": "Agente che scrive i riassunti",
-      "agentAuto": "Automatico",
-      "agentError": "Impossibile cambiare l'agente dei riassunti",
       "noAgent": "Nessun agente trovato ·",
-      "openAgents": "Apri Agenti"
+      "openProviders": "Open Providers"
     },
     "imageSearch": {
       "label": "Cerca immagini per contenuto",
@@ -1383,6 +1410,8 @@
       "disabled": "Ricerca immagini disattivata"
     },
     "unknownError": "Errore sconosciuto",
+    "showApiKey": "Show API key",
+    "hideApiKey": "Hide API key",
     "voice": {
       "providerDescription": "Provider di trascrizione per i memo vocali",
       "memoNameModeDescription": "Come vengono nominati i memo vocali dopo la trascrizione",
@@ -1406,6 +1435,7 @@
         "notDownloaded": "Non scaricato"
       },
       "cacheHint": "Non incluso nell'app · Si scarica dalle Impostazioni · Salvato nella cache di questo dispositivo",
+      "redownloadNotice": "Questa versione usa un nuovo motore vocale, quindi Whisper Small va scaricato di nuovo (circa 490 MB).",
       "preparing": "Preparazione di Whisper Small…",
       "download": "Scarica Whisper Small",
       "apiKey": "Chiave API OpenAI",
@@ -1453,7 +1483,7 @@
       "modelDescription": "Modello linguistico per riscrivere e riassumere",
       "selectModel": "Seleziona un modello",
       "apiKey": "Chiave API",
-      "apiKeyDescription": "Memorizzata in locale, inviata solo al provider",
+      "apiKeyKeychainDescription": "Memorizzata nel portachiavi del sistema operativo, inviata solo al provider",
       "apiKeyPlaceholder": "Inserisci la chiave API {provider}",
       "ollamaUrl": "URL di Ollama",
       "ollamaUrlDescription": "Indirizzo del server locale",
@@ -1463,17 +1493,20 @@
       "customApiKeyPlaceholder": "Chiave API (facoltativa)",
       "customModelPlaceholder": "ID modello",
       "connection": "Connessione",
-      "activePort": "Attivo sulla porta {port}",
       "notConnected": "Non connesso",
       "test": "Prova",
       "connected": "Connesso! Server in esecuzione sulla porta {port}",
+      "connectedProvider": "Connesso a {provider}",
       "connectFailed": "Impossibile connettersi",
       "testFailed": "Test di connessione non riuscito",
-      "updateFailed": "Impossibile aggiornare l'impostazione"
+      "updateFailed": "Impossibile aggiornare l'impostazione",
+      "useLocalModel": "Use local model",
+      "useLocalModelApplied": "Inline editing now uses your local model server",
+      "useLocalModelApiKeyHint": "Local endpoint copied — add its API key here if the server requires one"
     },
     "tabs": {
-      "models": "Modelli",
-      "agents": "Agenti",
+      "providers": "Providers",
+      "onDevice": "On-device",
       "connect": "Connetti"
     },
     "v2": {
@@ -2072,8 +2105,10 @@
     "dialogs": {
       "deleteTitle": "Elimina tag",
       "deleteDescription": "Rimuovere “{name}” da {count, plural, one {# elemento} other {# elementi}}? L'operazione non può essere annullata.",
+      "deleteTasks": "Anche le attività con #{tag} lo perdono.",
       "mergeTitle": "Unisci tag",
-      "mergeDescription": "Tutti gli elementi con il tag “{source}” riceveranno il tag di destinazione. Il tag di origine verrà eliminato.",
+      "mergeRetags": "Note, giorni e attività con il tag “{source}” ricevono invece il tag di destinazione.",
+      "mergeBodyTagsStay": "#{source} scritto nel testo delle note resta, quindi quelle note lo mantengono.",
       "targetPlaceholder": "Seleziona il tag di destinazione…",
       "colorTitle": "Cambia colore di “{name}”"
     },
@@ -2083,6 +2118,15 @@
       "renaming": "Rinomina di #{oldName}: {done} / {total} note",
       "renamedBodySkipped": "\"{newName}\" non può essere digitato come tag inline, quindi #{oldName} nel testo delle note resta com'è",
       "renamedSomeFailed": "Impossibile aggiornare {count, plural, one {# nota} other {# note}}. Aprile e aggiungi di nuovo il tag",
+      "mergedSomeKept": "Impossibile aggiornare {count, plural, one {# nota} other {# note}}. Unisci di nuovo #{tag} per completare.",
+      "deletedSomeKept": "Impossibile aggiornare {count, plural, one {# nota} other {# note}}. Elimina di nuovo #{tag} per completare.",
+      "mergedSomeStuck": "Impossibile aggiornare {count, plural, one {# nota} other {# note}}. Correggi le note qui sotto, poi unisci di nuovo #{tag}.",
+      "deletedSomeStuck": "Impossibile aggiornare {count, plural, one {# nota} other {# note}}. Correggi le note qui sotto, poi elimina di nuovo #{tag}.",
+      "renameUnfinished": "La rinomina di #{oldName} in #{newName} non è terminata per {count, plural, one {# nota} other {# note}}. Rinomina di nuovo #{oldName} in #{newName} per completarla.",
+      "renameUnfinishedMore": "{names} e {count, plural, one {# altra} other {# altre}}",
+      "stopRename": "Interrompi questa rinomina",
+      "renameStopped": "La rinomina di #{oldName} in #{newName} è stata interrotta. Le note che non è stato possibile aggiornare mantengono #{oldName}.",
+      "stopRenameFailed": "Impossibile interrompere la rinomina",
       "deleteFailed": "Impossibile eliminare il tag",
       "deleted": "Tag “{name}” rimosso da {count, plural, one {# elemento} other {# elementi}}",
       "mergeFailed": "Impossibile unire i tag",
@@ -2281,6 +2325,10 @@
         "prevVault": {
           "label": "Vault precedente",
           "description": "Passa al vault precedente nella barra laterale"
+        },
+        "todayJournal": {
+          "label": "Diario di oggi",
+          "description": "Apri il diario alla voce di oggi"
         }
       },
       "tabs": {
@@ -2474,8 +2522,11 @@
         "vault-binding": "Le chiavi di questo dispositivo sono state ripristinate, ma questo vault non è ancora impostato per sincronizzarsi con il tuo account. Scegli come sincronizzarlo dal menu di sincronizzazione.",
         "vault-foreign": "Le chiavi di questo dispositivo sono state ripristinate, ma questo vault appartiene a un altro account. Resta locale su questo dispositivo.",
         "entitlement": "Le chiavi di questo dispositivo sono state ripristinate, ma la sincronizzazione richiede un piano Sync attivo.",
-        "unavailable": "Le chiavi di questo dispositivo sono state ripristinate, ma non è stato possibile avviare la sincronizzazione. Riproverà; riavvia Memry se non succede."
-      }
+        "encryption-setup-required": "This device's keys are restored, but encrypted sync needs a recovery key before it can start.",
+        "unavailable": "Le chiavi di questo dispositivo sono state ripristinate, ma non è stato possibile avviare la sincronizzazione. Riproverà; riavvia Memry se non succede.",
+        "unavailable-restart": "Le chiavi di questo dispositivo sono state ripristinate, ma non è stato possibile avviare la sincronizzazione. Riavvia Memry; se la sincronizzazione continua a non partire, esci e accedi di nuovo."
+      },
+      "statusLabel": "Stato della sincronizzazione: {status}"
     },
     "pagesSettingsAiInlineSection": {
       "httpLocalhost11434V1": "http://localhost:11434/v1"
@@ -2486,7 +2537,6 @@
       "failedToUpdateTagColor": "Impossibile aggiornare il colore del tag",
       "failedToSendVerificationCode": "Impossibile inviare il codice di verifica",
       "invalidVerificationCode": "Codice di verifica non valido",
-      "accountSetupFailed": "La configurazione dell'account non è riuscita",
       "failedToResendCode": "Impossibile inviare nuovamente il codice",
       "failedToSetUpDevice": "Impossibile configurare il dispositivo",
       "failedToConfirmRecoveryPhrase": "Impossibile confermare la frase di recupero",
@@ -2557,6 +2607,12 @@
     "header": {
       "title": "Autorizzazioni dell'agente",
       "subtitle": "Scegli l'accesso predefinito, le conferme e i provider locali per la chat con l'agente."
+    },
+    "defaultAgent": {
+      "label": "Default agent",
+      "description": "Used for new Agent chats and summarizing long notes.",
+      "auto": "Auto",
+      "saveError": "Failed to update the default agent"
     },
     "cliAgents": {
       "claude": {
@@ -2658,7 +2714,8 @@
         "group": "Autorizzazioni",
         "hint": "Si applica a tutte le chat con l'agente",
         "access": "Accesso",
-        "changes": "Modifiche"
+        "changes": "Modifiche",
+        "saveFailed": "La modifica non è stata salvata. L'impostazione mostrata è quella in vigore."
       },
       "runtimes": {
         "group": "Runtime degli agenti",
@@ -2669,7 +2726,8 @@
         "hint": "Server compatibile con OpenAI su questo computer",
         "notChecked": "Non verificato",
         "optional": "Facoltativo",
-        "fetchModels": "Recupera modelli"
+        "fetchModels": "Recupera modelli",
+        "saveFailed": "Could not save local model settings"
       },
       "alwaysAllowed": {
         "group": "Strumenti sempre consentiti"

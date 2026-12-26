@@ -1,6 +1,6 @@
 import { fireEvent, screen } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { renderWithProviders, resetMockApi } from '@tests/utils/render'
+import { describe, expect, it, vi } from 'vitest'
+import { renderWithProviders } from '@tests/utils/render'
 
 import { ConvertActions } from './convert-actions'
 import type { InboxItem } from '@/types'
@@ -15,8 +15,6 @@ vi.mock('@memry/i18n/renderer', () => ({
 const item = { id: 'item-1', type: 'note' } as unknown as InboxItem
 
 describe('ConvertActions', () => {
-  beforeEach(() => resetMockApi())
-
   // Rows carry no visible labels (same rail as the task drawer); each row is
   // named by its tooltip instead.
   it('renders the task form with the task-detail property rows and an add-task action', () => {

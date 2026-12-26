@@ -56,13 +56,18 @@ export type BuiltInFontFamily = (typeof BUILT_IN_FONT_FAMILIES)[number]
 /** CSS stack per preset, shared by the theme sync and the picker's previews. */
 export const FONT_FAMILY_MAP: Record<BuiltInFontFamily, string> = {
   system: '',
-  serif: "'Crimson Pro Variable', Georgia, 'Times New Roman', serif",
+  serif:
+    "'Crimson Pro Variable', Georgia, 'Times New Roman', serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji'",
   'sans-serif':
-    'ui-sans-serif, -apple-system, "system-ui", "Segoe UI Variable Display", "Segoe UI", Helvetica, "Apple Color Emoji", "Noto Sans Arabic", "Noto Sans Hebrew", Arial, sans-serif, "Segoe UI Emoji", "Segoe UI Symbol"',
-  monospace: "'JetBrains Mono Variable', 'Fira Code', 'Cascadia Code', monospace",
-  gelasio: "'Gelasio', Georgia, 'Times New Roman', serif",
-  geist: "'Geist Variable', ui-sans-serif, -apple-system, system-ui, sans-serif",
-  inter: "'Inter Variable', ui-sans-serif, -apple-system, system-ui, sans-serif"
+    'ui-sans-serif, -apple-system, "system-ui", "Segoe UI Variable Display", "Segoe UI", Helvetica, "Apple Color Emoji", "Noto Sans Arabic", "Noto Sans Hebrew", Arial, sans-serif, "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji"',
+  monospace:
+    "'JetBrains Mono Variable', 'Fira Code', 'Cascadia Code', monospace, 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji'",
+  gelasio:
+    "'Gelasio', Georgia, 'Times New Roman', serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji'",
+  geist:
+    "'Geist Variable', ui-sans-serif, -apple-system, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji'",
+  inter:
+    "'Inter Variable', ui-sans-serif, -apple-system, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji'"
 }
 
 export type FontChoice =

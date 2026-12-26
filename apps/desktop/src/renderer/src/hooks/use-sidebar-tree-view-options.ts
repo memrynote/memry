@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { onSettingsChanged, settingsService } from '@/services/settings-service'
 import { getI18n } from 'react-i18next'
 import { extractErrorMessage } from '@/lib/ipc-error'
 import { createLogger } from '@/lib/logger'
@@ -17,7 +18,7 @@ interface SyncedFlagSource {
   key: string
   /** The tree every build before this toggle drew. */
   fallback: boolean
-  load: () => Promise<boolean> | undefined
+  load: () => Promise<boolean>
   save: (next: boolean) => Promise<SaveResult>
 }
 
@@ -56,12 +57,11 @@ function useSyncedSidebarFlag({ key, fallback, load, save }: SyncedFlagSource): 
     // Guarded: a host without the settings channel must keep the default tree,
     // not tear the sidebar down.
     try {
-      const unsubscribe = window.api?.onSettingsChanged?.((event) => {
+      return onSettingsChanged((event) => {
         if (event.key !== key) return
         // Typed, not truthy: `false` is a real value for both flags.
         if (typeof event.value === 'boolean') setValueState(event.value)
       })
-      return typeof unsubscribe === 'function' ? unsubscribe : undefined
     } catch (err) {
       log.error(`Failed to subscribe to ${key} changes`, err)
       return undefined
@@ -95,15 +95,6 @@ function useSyncedSidebarFlag({ key, fallback, load, save }: SyncedFlagSource): 
   return { value, setValue, error }
 }
 
-const loadNotesFirst = (): Promise<boolean> | undefined =>
-  window.api?.settings?.getSidebarNotesFirst?.()
-const saveNotesFirst = (next: boolean): Promise<SaveResult> =>
-  window.api.settings.setSidebarNotesFirst(next)
-const loadShowFiles = (): Promise<boolean> | undefined =>
-  window.api?.settings?.getSidebarShowFiles?.()
-const saveShowFiles = (next: boolean): Promise<SaveResult> =>
-  window.api.settings.setSidebarShowFiles(next)
-
 export interface SidebarTreeViewOptions {
   /** A folder's notes render before its subfolders, at every level. */
   notesFirst: boolean
@@ -122,14 +113,14 @@ export function useSidebarTreeViewOptions(): SidebarTreeViewOptions {
   const notesFirst = useSyncedSidebarFlag({
     key: SIDEBAR_NOTES_FIRST_SETTINGS_KEY,
     fallback: false,
-    load: loadNotesFirst,
-    save: saveNotesFirst
+    load: settingsService.getSidebarNotesFirst,
+    save: settingsService.setSidebarNotesFirst
   })
   const showFiles = useSyncedSidebarFlag({
     key: SIDEBAR_SHOW_FILES_SETTINGS_KEY,
     fallback: true,
-    load: loadShowFiles,
-    save: saveShowFiles
+    load: settingsService.getSidebarShowFiles,
+    save: settingsService.setSidebarShowFiles
   })
 
   return {

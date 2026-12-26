@@ -1,0 +1,33 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "app": {
+    "withGlobalTauri": true,
+    "security": {
+      "capabilities": [
+        "main",
+        "sticky",
+        "sticky-tab",
+        "quick-capture",
+        "preboot",
+        {
+          "identifier": "e2e",
+          "windows": ["main", "e2e-*", "startup-error", "sticky", "sticky-tab", "quick-capture"],
+          "permissions": ["wdio:default", "wdio-webdriver:default", "e2e-all"]
+        },
+        {
+          "identifier": "e2e-secondary",
+          "description": "The main window's permissions for the second windows of e2e specs",
+          "windows": ["e2e-*"],
+          "permissions": [
+            "core:event:default",
+            "core:window:default",
+            "core:webview:default",
+            "core:window:allow-start-dragging",
+            "core:window:allow-toggle-maximize",
+            "app-all"
+          ]
+        }
+      ]
+    }
+  }
+}

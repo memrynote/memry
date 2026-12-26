@@ -1,69 +1,74 @@
 import { useState } from 'react'
 import { useT } from '@memry/i18n/renderer'
+
 import { CustomRepeatDialog } from '@/components/tasks/custom-repeat-dialog'
 import { RepeatPicker } from '@/components/tasks/repeat-picker'
 import { describeRecurrence } from '@/lib/calendar-event-text'
-import { repeatConfigToRrule, rruleToRepeatConfig } from '@/lib/event-repeat-rule'
-import type { RepeatConfig } from '@/data/task-model'
+import { repeatConfigToRrule, rruleToRepeatConfig } from '@/lib/event-repeat-rrule'
 
 interface EventRepeatFieldProps {
-  rrule: string | null
-  /** The draft's start (`YYYY-MM-DD` or `YYYY-MM-DDTHH:mm`), which presets name days from. */
-  startAt: string
+  /** The event's RRULE body, or null for a single event. */
+  value: string | null
+  onChange: (next: string | null) => void
+  /** The first start's day, which the presets name ("every Tuesday"). */
+  startDate: Date | null
   isAllDay: boolean
-  onChange: (rrule: string | null) => void
   disabled?: boolean
 }
 
-function startDate(startAt: string): Date | null {
-  const [y, m, d] = startAt.slice(0, 10).split('-').map(Number)
-  return y && m && d ? new Date(y, m - 1, d) : null
-}
-
 /**
- * The event form's Repeat row (#7731), with the task pickers' options. A rule
- * those pickers cannot show is named in words and kept as it is until another
- * repeat is picked.
+ * The event form's Repeat row (#7731): the tasks' repeat picker and custom dialog over the
+ * event's RRULE. A rule the picker cannot say (one from Google with BYSETPOS) shows as a
+ * summary and stays as it is until a new repeat is picked. A series on a Google or CalDAV
+ * calendar goes out with its rule.
  */
 export function EventRepeatField({
-  rrule,
-  startAt,
-  isAllDay,
+  value,
   onChange,
+  startDate,
+  isAllDay,
   disabled
 }: EventRepeatFieldProps): React.JSX.Element {
   const { t, i18n } = useT('calendar')
   const [customOpen, setCustomOpen] = useState(false)
-  const config = rrule ? rruleToRepeatConfig(rrule) : null
-  const summary =
-    rrule && !config
-      ? (() => {
-          const { key, count, days } = describeRecurrence(rrule, i18n.language)
-          return t(`subscribedEvent.recurrence.${key}`, { count, days })
-        })()
-      : undefined
-  const dueDate = startDate(startAt)
-  const pick = (next: RepeatConfig | null): void =>
-    onChange(next ? repeatConfigToRrule(next, isAllDay) : null)
+  const config = value ? rruleToRepeatConfig(value) : null
+  const custom = value !== null && config === null
+  const summary = custom
+    ? (() => {
+        const recurrence = describeRecurrence(value, i18n.language)
+        return t(`subscribedEvent.recurrence.${recurrence.key}`, {
+          count: recurrence.count,
+          days: recurrence.days
+        })
+      })()
+    : null
 
   return (
-    <div className="flex flex-col gap-1">
+    <div className="flex flex-col gap-1" data-testid="event-repeat-field">
+      <span className="sr-only">{t('series.repeat')}</span>
+      {summary && (
+        <p className="text-[13px] text-foreground" data-testid="event-repeat-summary">
+          {summary}
+          <span className="block text-xs text-muted-foreground">{t('series.customRule')}</span>
+        </p>
+      )}
       <RepeatPicker
         value={config}
-        label={summary}
-        showIcon={false}
-        dueDate={dueDate}
-        onChange={pick}
+        dueDate={startDate}
+        onChange={(next) => onChange(next ? repeatConfigToRrule(next, isAllDay) : null)}
         onOpenCustomDialog={() => setCustomOpen(true)}
         disabled={disabled}
-        className="h-7 -ms-1.5 w-auto border-0 bg-transparent px-1.5 text-[13px] shadow-none hover:bg-accent"
+        className="h-7 -ms-1.5 border-0 bg-transparent px-1.5 text-[13px] shadow-none hover:bg-accent"
       />
       <CustomRepeatDialog
         isOpen={customOpen}
         onClose={() => setCustomOpen(false)}
-        onSave={pick}
+        onSave={(next) => {
+          onChange(repeatConfigToRrule(next, isAllDay))
+          setCustomOpen(false)
+        }}
         initialConfig={config}
-        dueDate={dueDate}
+        dueDate={startDate}
       />
     </div>
   )

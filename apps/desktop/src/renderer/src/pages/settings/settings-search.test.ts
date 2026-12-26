@@ -43,4 +43,17 @@ describe('settings search', () => {
   it('returns nothing for a blank query', () => {
     expect(searchSettings('   ', t)).toEqual([])
   })
+
+  it('routes Voice memo search hits to the On-device tab and indexes Default agent', () => {
+    const voiceHit = searchSettings('transcribe with', t).find(
+      (result) => result.entry.labelKey === 'ai.v2.voice.transcribeWith'
+    )
+    expect(voiceHit?.entry.section).toBe('ai')
+    expect(voiceHit?.entry.focusTarget).toBe('ai-on-device')
+
+    const defaultAgentHit = searchSettings('default agent', t).find(
+      (result) => result.entry.labelKey === 'agentProviders.defaultAgent.label'
+    )
+    expect(defaultAgentHit?.entry.section).toBe('agent-providers')
+  })
 })

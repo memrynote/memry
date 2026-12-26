@@ -1,3 +1,4 @@
+import * as settings from '@/services/settings-service'
 import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -31,7 +32,8 @@ vi.mock('@memry/i18n/renderer', () => ({
 
 vi.mock('react-i18next', () => ({
   getI18n: () => ({
-    getFixedT: () => (key: string) => key
+    getFixedT: () => (key: string) => key,
+    dir: () => 'ltr'
   })
 }))
 
@@ -194,7 +196,8 @@ describe('cold renderer support surfaces', () => {
 
   it('loads pages from storage, mutates them, and searches recent pages', () => {
     vi.setSystemTime(new Date('2026-05-10T12:00:00.000Z'))
-    vi.spyOn(crypto, 'randomUUID').mockReturnValue('new-page-id')
+    const pageId = '00000000-0000-4000-8000-000000000001'
+    vi.spyOn(crypto, 'randomUUID').mockReturnValue(pageId)
     localStorage.setItem(
       'memry:pages',
       JSON.stringify([
@@ -218,18 +221,18 @@ describe('cold renderer support surfaces', () => {
     act(() => {
       createdId = result.current.createPage(' New Page ', 'journal').id
     })
-    expect(createdId).toBe('new-page-id')
+    expect(createdId).toBe(pageId)
     expect(result.current.checkPageExists('New Page')).toBe(true)
 
     act(() => {
-      result.current.updatePage('new-page-id', { title: 'Renamed Page' })
+      result.current.updatePage(pageId, { title: 'Renamed Page' })
     })
     expect(result.current.getPageByTitle('Renamed Page')).toBeDefined()
-    expect(result.current.searchPages('renamed')[0]?.id).toBe('new-page-id')
-    expect(result.current.getRecentPages(1)[0]?.id).toBe('new-page-id')
+    expect(result.current.searchPages('renamed')[0]?.id).toBe(pageId)
+    expect(result.current.getRecentPages(1)[0]?.id).toBe(pageId)
 
     act(() => {
-      result.current.deletePage('new-page-id')
+      result.current.deletePage(pageId)
     })
     expect(result.current.checkPageExists('Renamed Page')).toBe(false)
   })
@@ -249,15 +252,14 @@ describe('cold renderer support surfaces', () => {
   })
 
   it('loads note editor settings, handles change events, and updates optimistically', async () => {
-    const getSettings = vi.fn().mockResolvedValue({ toolbarMode: 'sticky' })
-    const setSettings = vi.fn().mockResolvedValue({ success: true })
     const unsubscribe = vi.fn()
     let listener: ((event: { key: string; value: unknown }) => void) | null = null
 
-    const api = (window as any).api
-    api.settings.getNoteEditorSettings = getSettings
-    api.settings.setNoteEditorSettings = setSettings
-    api.onSettingsChanged = vi.fn((callback) => {
+    vi.spyOn(settings.settingsService, 'getNoteEditorSettings').mockResolvedValue({
+      toolbarMode: 'sticky'
+    })
+    vi.spyOn(settings.settingsService, 'setNoteEditorSettings').mockResolvedValue({ success: true })
+    vi.spyOn(settings, 'onSettingsChanged').mockImplementation((callback) => {
       listener = callback
       return unsubscribe
     })
@@ -289,13 +291,13 @@ describe('cold renderer support surfaces', () => {
   })
 
   it('surfaces note editor load and update failures', async () => {
-    const api = (window as any).api
-    api.settings.getNoteEditorSettings = vi.fn().mockRejectedValue(new Error('load failed'))
-    api.settings.setNoteEditorSettings = vi
-      .fn()
+    vi.spyOn(settings.settingsService, 'getNoteEditorSettings').mockRejectedValue(
+      new Error('load failed')
+    )
+    vi.spyOn(settings.settingsService, 'setNoteEditorSettings')
       .mockResolvedValueOnce({ success: false, error: 'save failed' })
       .mockRejectedValueOnce(new Error('boom'))
-    api.onSettingsChanged = vi.fn(() => vi.fn())
+    vi.spyOn(settings, 'onSettingsChanged').mockReturnValue(vi.fn())
 
     const { result } = renderHook(() => useNoteEditorSettings())
     await waitFor(() => expect(result.current.error).toBe('load failed'))

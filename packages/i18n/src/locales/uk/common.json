@@ -187,19 +187,21 @@
     "moreRemindersDue": "{count, plural, one {Ще # нагадування} few {Ще # нагадування} many {Ще # нагадувань} other {Ще # нагадування}}",
     "moreRemindersDueHint": "Подробиці — на панелі нагадувань",
     "reminderView": "View",
-    "reminderDismiss": "Dismiss",
-    "reminderSnooze5m": "Snooze 5m",
     "reminderSnooze15m": "Snooze 15m",
-    "reminderSnoozeFailed": "Could not snooze reminder",
-    "reminderFallbackTitle": "Reminder",
-    "reminderTypeNote": "Note reminder",
-    "reminderTypeJournal": "Journal reminder",
-    "reminderTypeHighlight": "Highlight reminder",
-    "reminderTypeTask": "Task reminder",
-    "reminderTypeFallback": "Reminder due",
-    "calendarTitle": "Calendar",
     "searchIndexRepaired": "Пошуковий індекс відновлено",
-    "searchIndexRepairedHint": "Частину пошукового індексу було пошкоджено, тому його перебудовано. Нотаток це не торкнулося."
+    "searchIndexRepairedHint": "Частину пошукового індексу було пошкоджено, тому його перебудовано. Нотаток це не торкнулося.",
+    "folderMoveUndone": "Перерване переміщення теки скасовано",
+    "folderMoveUndoneHint": "Нотатки повернулися до теки, з якої їх переміщували.",
+    "folderMoveShown": "Нотатки з перерваного переміщення теки знову видно",
+    "folderMoveConflictCopies": "Нотатки, чию назву тим часом було зайнято, закінчуються на «{suffix}».",
+    "folderMoveIncomplete": "Частина нотаток лежить у теках, назви яких закінчуються на «{suffix}».",
+    "folderMoveNothingDeleted": "Нічого не видалено.",
+    "drop": {
+      "tooLarge": "Один із перетягнутих файлів більший за 2 ГБ.",
+      "tooMany": "Забагато файлів очікують імпорту. Перетягніть менше файлів і спробуйте ще раз.",
+      "notAFile": "Сюди не можна перетягувати папки. Перетягніть натомість файли з них.",
+      "unreadable": "Не вдалося прочитати перетягнуті файли. Спробуйте перетягнути їх ще раз."
+    }
   },
   "dateRelative": {
     "today": "Сьогодні",
@@ -209,7 +211,11 @@
     "daysOverdue": "{count, plural, one {прострочено на # день} few {прострочено на # дні} many {прострочено на # днів} other {прострочено на # дня}}",
     "daysLate": "{count, plural, one {прострочено #д} few {прострочено #д} many {прострочено #д} other {прострочено #д}}",
     "inDays": "{count, plural, one {через # день} few {через # дні} many {через # днів} other {через # дня}}",
-    "inWeeks": "{count, plural, one {через # тиждень} few {через # тижні} many {через # тижнів} other {через # тижня}}"
+    "inWeeks": "{count, plural, one {через # тиждень} few {через # тижні} many {через # тижнів} other {через # тижня}}",
+    "now": "зараз",
+    "minutesShort": "{count} хв",
+    "hoursShort": "{count} год",
+    "daysShort": "{count} д"
   },
   "recurrence": {
     "everyNDays": "{count, plural, =1 {Щодня} one {Кожен # день} few {Кожні # дні} many {Кожні # днів} other {Кожні # дня}}",
@@ -432,7 +438,8 @@
         "label": "Пошук в інтернеті"
       },
       "models": {
-        "default": "За замовчуванням",
+        "providerDefault": "{provider} default",
+        "refresh": "Refresh models",
         "label": "Модель",
         "search": "Шукати моделі…",
         "useCustom": "Використати «{query}»",
@@ -536,7 +543,8 @@
       "resolveWindow": "Не вдалося визначити вікно-джерело агента",
       "detectCli": "Не вдалося виявити доступних агентів",
       "loadDisclosure": "Не вдалося завантажити стан розгортання",
-      "turnFailed": "Відповідь зупинилася з помилкою. Ваше повідомлення збережено, тож його можна надіслати знову."
+      "turnFailed": "Відповідь зупинилася з помилкою. Ваше повідомлення збережено, тож його можна надіслати знову.",
+      "modelRejected": "This model isn't available for your current account. Choose another model from the model menu and try again."
     },
     "actions": {
       "copy": "Копіювати",
@@ -729,7 +737,7 @@
       "feedbackDescription": "Розкажіть, що працює, що зламалося або чого вам бракує в MemryNote. Ми читаємо кожне повідомлення.",
       "feedbackPlaceholder": "Ваш відгук…",
       "feedbackEmailLabel": "Електронна адреса (необов’язково)",
-      "feedbackEmailHint": "Ми відповідаємо на кожне повідомлення. Додайте свою електронну адресу, щоб отримати відповідь.",
+      "feedbackReplyExplanation": "Ми відповідаємо на кожне повідомлення. Додайте свою електронну адресу, щоб отримати відповідь.",
       "feedbackPrivacyTitle": "Що надсилається",
       "feedbackPrivacyMessage": "Ваше повідомлення — точно так, як ви його написали",
       "feedbackPrivacyEmailOptional": "Ваша електронна пошта — лише якщо ви її додасте, і лише щоб ми могли відповісти",
@@ -781,7 +789,8 @@
       "searchIcons": "Шукати значки…",
       "all": "Усі",
       "clearIcon": "Очистити значок",
-      "noIconsFoundFor": "Не знайдено значків за запитом \""
+      "noIconsFoundFor": "Не знайдено значків за запитом \"",
+      "selectNamedIcon": "Вибрати значок {icon}"
     },
     "componentsKeyboardShortcutsModal": {
       "keyboardShortcuts": "Комбінації клавіш",
@@ -832,7 +841,8 @@
       "unknownTabType": "Невідомий тип вкладки: "
     },
     "componentsTabsAccessibleTab": {
-      "unsavedChanges": "незбережені зміни"
+      "unsavedChanges": "незбережені зміни",
+      "closeTab": "Закрити вкладку {title}"
     },
     "componentsTabsNewTabMenu": {
       "newTab": "Нова вкладка",
@@ -924,6 +934,7 @@
         "openFolderDesc": "Використати наявну папку з Markdown-файлами.",
         "openFromSync": "Відкрити з Memrynote Sync",
         "openFromSyncDesc": "Увійдіть і завантажте сховище зі свого облікового запису.",
+        "moveVaultNow": "Перенести це сховище зараз",
         "back": "Назад",
         "createTitle": "Створити нове сховище",
         "createSubtitle": "Сховище — це папка з Markdown-файлами. Її можна перемістити пізніше.",
@@ -960,6 +971,8 @@
     "componentsVaultSwitcher": {
       "noVaultsYet": "Ще немає сховищ",
       "openVault": "Відкрити сховище",
+      "createVault": "Створити сховище",
+      "openFolderAsVault": "Відкрити папку як сховище",
       "settings": "Налаштування",
       "remove": "Прибрати «",
       "removeVaultTitle": "Прибрати «{name}» зі списку?",
@@ -1173,7 +1186,8 @@
       "tabs": {
         "focusPane": "Перейти до іншої області",
         "moveTabToPane": "Перемістити вкладку в іншу область",
-        "maximizePane": "Розгорнути поточну область"
+        "maximizePane": "Розгорнути поточну область",
+        "resetPaneSizes": "Скинути розміри панелей"
       },
       "inbox": {
         "nextItem": "Наступний елемент",
@@ -1271,7 +1285,8 @@
     "resetIcon": "Скинути значок",
     "iconButton": "Змінити значок сховища {name}",
     "leaveSandbox": "Назад до {name}",
-    "iconFailed": "Не вдалося змінити значок сховища"
+    "iconFailed": "Не вдалося змінити значок сховища",
+    "iconPickerFailed": "Не вдалося завантажити вибір значків"
   },
   "sidebarHelp": {
     "label": "Довідка та відгуки",
@@ -1552,6 +1567,14 @@
       "checkoutFailed": "Не вдалося відкрити оплату. Перевірте з’єднання та спробуйте ще раз.",
       "price": "${amount}"
     },
+    "recovery": {
+      "preparing": "Preparing your recovery key…",
+      "beginFailed": "Couldn't prepare your recovery key. Try again.",
+      "retry": "Try again",
+      "notNow": "Not now, set up later",
+      "conflictNotice": "Another device already created the recovery key for this account. Enter your 24-word recovery phrase to unlock sync on {device}.",
+      "completeFailed": "Couldn't finish recovery key setup. Your words haven't changed — try again."
+    },
     "ready": {
       "title": "Ваш простір готовий",
       "body": "Останній погляд перед запуском MemryNote.",
@@ -1663,6 +1686,46 @@
       "date": "13 жовтня"
     }
   },
+  "vaultNotice": {
+    "missingQuarantine": "Файл у карантині відсутній, відповідного запису про відновлення немає.",
+    "configUnreadable": "Memry не може прочитати налаштування цього сховища",
+    "configUnreadableHint": "Доки файл .memry/config.json не виправлено, Memry не може перетворювати файли на нотатки й відстежувати їх переміщення. Виправте файл, а потім перезапустіть Memry. Ваші нотатки в безпеці.",
+    "watchLimit": "Зміни з інших застосунків з’являються із затримкою",
+    "watchLimitHint": "Linux дозволяє замало відстежень файлів для цього сховища, тож Memry бачить зовнішні зміни лише під час повторного сканування. Виконайте цю команду, а потім перезапустіть Memry:",
+    "copyCommand": "Скопіювати команду",
+    "commandCopied": "Команду скопійовано. Вставте її в термінал.",
+    "copyFailed": "Не вдалося скопіювати команду. Введіть її вручну зі сповіщення.",
+    "undecidedFiles": "Деякі файли не стали нотатками",
+    "undecidedFilesHint": "Нотатка або запис щоденника з такою самою назвою має інший текст або ще не синхронізований із цим пристроєм. Memry залишає ці файли без змін і перевірить їх знову під час наступного відкриття цього сховища.",
+    "keptRemovals": "Memry зберіг нотатки, файли яких видалено",
+    "keptRemovalsHint": "Ці файли видалено поза Memry, але їхні нотатки містили текст, який так і не потрапив у файли. Memry зберіг нотатки, щоб не видаляти цей текст на інших ваших пристроях.",
+    "moreUnlisted": "Інші тут не показано.",
+    "keptReview": "Переглянути",
+    "keptReviewTitle": "Нотатки, збережені після видалення їхніх файлів",
+    "keptReviewHint": "Відновіть файл нотатки з тексту, який зберіг Memry, або видаліть нотатку на всіх своїх пристроях.",
+    "keptRestore": "Відновити файл",
+    "keptDelete": "Видалити нотатку",
+    "keptDeleteConfirm": "Видалити цю нотатку на всіх ваших пристроях? Її текст потрапить до кошика.",
+    "keptRestored": "Файл відновлено",
+    "keptDeleted": "Нотатку видалено",
+    "keptActionFailed": "Щось пішло не так. Нотатку досі збережено.",
+    "journalDaysHeld": "Записи щоденника чекають у переміщеній папці",
+    "journalDaysHeldHint": "Папку щоденника перемістили або перейменували поза Memry, і налаштування папки щоденника поки не може за нею встежити. Доти Memry не створює записів щоденника й не змінює налаштувань щоденника, а ці папки не можна перемістити чи видалити. Складіть усі записи щоденника в одну папку або поверніть папку на місце. Ваші записи в безпеці.",
+    "journalChangeWaits": "Зміна налаштувань щоденника не завершилася",
+    "journalChangeWaitsSettingsHint": "Memry закрився, переміщуючи записи щоденника для зміни налаштувань, і не може повернути їх, доки не зможе прочитати .memry/config.json. Виправте файл, а потім перезапустіть Memry. Ваші записи в безпеці.",
+    "journalChangeWaitsTakenHint": "Memry закрився, переміщуючи записи щоденника для зміни налаштувань. На місці, куди має повернутися запис, є інший файл або папка. Приберіть його, а потім перезапустіть Memry. Ваші записи в безпеці.",
+    "journalChangeWaitsHint": "Memry закрився, переміщуючи записи щоденника для зміни налаштувань, і не зміг повернути їх. Він спробує знову під час наступного відкриття цього сховища. Доти папки щоденника не можна перемістити чи видалити. Ваші записи в безпеці.",
+    "journalChangeWaitsRefusedHint": "Memry не вдалося завершити переміщення записів щоденника для зміни налаштувань і повернути їх усі. Він спробує знову під час наступного відкриття цього сховища. Доти папки щоденника не можна перемістити чи видалити. Ваші записи в безпеці.",
+    "movesWait": "Деякі нотатки поки не можна перемістити",
+    "movesWaitHint": "Memry закрився, переміщуючи або перейменовуючи ці нотатки, і не зміг завершити. Доти їх не можна перемістити чи перейменувати. Memry спробує знову під час наступного відкриття цього сховища.",
+    "journalDaysRenamed": "Деякі записи щоденника більше не мають дати в назві",
+    "journalDaysRenamedHint": "Ці записи щоденника перейменували поза Memry, поки їхня папка чекала на налаштування папки щоденника, тож їхні назви більше не дати. Вони залишаються записами щоденника, доки ви не повернете їм назви. Якщо перетворити запис на нотатку, його буде видалено зі щоденника на всіх ваших пристроях, а текст збережеться як нотатка. Її теги не зберігаються.",
+    "turnIntoNotes": "Перетворити на нотатки",
+    "electronNotImported": "Ваших нотаток із попереднього застосунку MemryNote тут ще немає",
+    "electronNotImportedHint": "Ця папка містить дані з попереднього застосунку MemryNote, які Memry не переніс, тому її файли ще не нотатки. Імпортуйте її повторно, щоб повернути нотатки. Ваші файли залишаться без змін.",
+    "electronReimport": "Повторно імпортувати з цієї папки",
+    "electronReimported": "Нотатки повторно імпортовано з цієї папки"
+  },
   "iosBeta": {
     "badge": "Нове · TestFlight",
     "title": "Memry для iPhone у бета-версії",
@@ -1686,5 +1749,19 @@
     "entryJoin": "Приєднатися до бети",
     "entrySent": "Запрошення надіслано на {email}",
     "sendAgain": "Надіслати ще раз"
+  },
+  "externalLink": {
+    "title": "Не вдалося відкрити браузер.",
+    "body": "Скопіюйте посилання й відкрийте його в браузері на цьому комп’ютері. Не закривайте memrynote, доки не завершите.",
+    "label": "Посилання",
+    "copy": "Копіювати посилання",
+    "copied": "Посилання скопійовано.",
+    "copyFailed": "Не вдалося скопіювати посилання. Виділіть і скопіюйте його з поля вище."
+  },
+  "encryptionSetup": {
+    "sidebar": {
+      "setupNeeded": "Set up recovery key",
+      "unlockNeeded": "Unlock encrypted sync"
+    }
   }
 }

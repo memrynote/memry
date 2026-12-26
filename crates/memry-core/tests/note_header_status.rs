@@ -13,11 +13,12 @@
 //! | a done task moved back to In Progress is in progress   | status wins over a stale completedAt  |
 //! | a status named Status follows the tasks too            | the picker names a new one `Status`   |
 //! | a note without tasks, or another type, is left alone   | the stored value stands               |
+//! | a status added empty is filled, a picked one stays     | `fillHeaderStatus`                    |
 
-mod http_fakes;
+#[allow(unused_imports)]
+use crate::http_fakes;
 
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
 
 use http_fakes::FakeSecureStore;
 use memry_core::api::errors::StorageError;
@@ -28,7 +29,7 @@ use memry_core::api::vault::Vault;
 use memry_core::crdt::epoch::HeldBody;
 use memry_core::crypto::sodium;
 use memry_core::domain::notes::{self, NewNote};
-use memry_core::domain::properties;
+use memry_core::domain::{note_status, properties};
 use memry_core::seams::secure_store::{SecureStore as _, SecureStoreKey};
 use memry_core::storage::Db;
 use rusqlite::Connection;
@@ -40,8 +41,6 @@ const DEVICE: &str = "device-a";
 const NOTE: &str = "note-1";
 const LOCAL_NOW: &str = "2026-01-14T12:00:00";
 
-static SCRATCH: AtomicU64 = AtomicU64::new(0);
-
 struct World {
     vault: Vault,
     tasks: Arc<Tasks>,
@@ -49,12 +48,11 @@ struct World {
 }
 
 fn world() -> World {
-    let unique = SCRATCH.fetch_add(1, Ordering::Relaxed);
-    let dir = std::env::temp_dir().join(format!(
-        "memry-header-status-{}-{unique}",
-        std::process::id()
-    ));
-    let _ = std::fs::remove_dir_all(&dir);
+    let dir = tempfile::Builder::new()
+        .prefix("memry-header-status-")
+        .tempdir()
+        .expect("the scratch directory")
+        .keep();
     std::fs::create_dir_all(&dir).expect("the scratch directory");
     let vault = Vault::open("vault-1".to_string(), dir.display().to_string()).expect("open");
     let (_public, secret) = sodium::sign_seed_keypair(&[3u8; 32]).expect("a keypair");
@@ -167,21 +165,25 @@ impl World {
 
     /// The user picking a value in the property row.
     fn pick(&self, name: &str, value: &str) {
-        let (name, value) = (name.to_string(), value.to_string());
+        self.put(name, json!(value));
+    }
+
+    /// What a property write would fill the status with (`fillHeaderStatus`).
+    fn fill(&self) -> Option<(String, String)> {
+        self.db()
+            .call_blocking(|conn: &mut Connection| note_status::implied(conn, NOTE, None, true))
+            .expect("the fill")
+    }
+
+    fn put(&self, name: &str, value: Value) {
+        let name = name.to_string();
         self.db()
             .call_blocking(move |conn: &mut Connection| {
-                properties::set(
-                    conn,
-                    notes::ITEM_TYPE,
-                    NOTE,
-                    &name,
-                    json!(value),
-                    DEVICE,
-                    NOW,
+                properties::set(conn, notes::ITEM_TYPE, NOTE, &name, value, DEVICE, NOW).map_err(
+                    |error| StorageError::Failed {
+                        what: error.to_string(),
+                    },
                 )
-                .map_err(|error| StorageError::Failed {
-                    what: error.to_string(),
-                })
             })
             .expect("the pick");
     }
@@ -326,4 +328,27 @@ fn a_property_of_another_type_or_a_note_without_the_property_is_left_alone() {
     other.note("status", None, "status", std::slice::from_ref(&b));
     other.tasks.complete(b, LOCAL_NOW.to_string()).unwrap();
     assert_eq!(other.stored("status"), None);
+}
+
+#[test]
+fn a_status_added_empty_is_filled_from_the_tasks_and_a_picked_one_stays() {
+    let w = world();
+    let (a, b) = (w.task("A"), w.task("B"));
+    w.tasks.complete(a.clone(), LOCAL_NOW.to_string()).unwrap();
+    w.note("Status", None, "status", &[a, b]);
+    assert_eq!(w.fill(), None);
+
+    let filled = Some(("Status".to_string(), "In Progress".to_string()));
+    w.put("Status", Value::Null);
+    assert_eq!(w.fill(), filled);
+    assert_eq!(
+        w.stored("Status"),
+        None,
+        "the caller writes it into the file"
+    );
+    w.pick("Status", "");
+    assert_eq!(w.fill(), filled);
+
+    w.pick("Status", "Done");
+    assert_eq!(w.fill(), None);
 }

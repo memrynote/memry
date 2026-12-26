@@ -1,0 +1,66 @@
+{
+  "name": "notes-folders-read",
+  "registry": {
+    "vaults": [
+      {
+        "path": "{vault}",
+        "name": "Vault",
+        "noteCount": 0,
+        "taskCount": 0,
+        "lastOpened": "2026-01-02T03:04:05.678Z",
+        "isDefault": true
+      }
+    ]
+  },
+  "files": {
+    "vault/projects/a.md": "# A\n",
+    "vault/projects/sub/b.md": "b\n",
+    "vault/projects/sub/deeper/.keep": "",
+    "vault/beta/c.md": "c\n",
+    "vault/.hidden/d.md": "d\n",
+    "vault/attachments/images/e.png": "x",
+    "vault/canvases/f.canvas": "{}",
+    "vault/journal/2026/g.md": "g\n",
+    "vault/node_modules/pkg/h.js": "",
+    "vault/zeta/i.md": "i\n",
+    "vault/a.md": "root\n"
+  },
+  "steps": [
+    {
+      "argv": ["folders", "list"]
+    },
+    {
+      "argv": ["--json", "folders", "list"]
+    },
+    {
+      "argv": ["notes", "exists"]
+    },
+    {
+      "argv": ["notes", "exists", "nope"]
+    },
+    {
+      "argv": ["--json", "notes", "exists", "projects/a.md"]
+    },
+    {
+      "argv": ["notes", "local-only-count"]
+    },
+    {
+      "argv": ["--json", "notes", "local-only-count"]
+    },
+    {
+      "argv": ["notes"]
+    },
+    {
+      "argv": ["notes", "frob"]
+    },
+    {
+      "argv": ["--json", "notes", "frob"]
+    },
+    {
+      "argv": ["folders"]
+    },
+    {
+      "argv": ["folders", "frob"]
+    }
+  ]
+}

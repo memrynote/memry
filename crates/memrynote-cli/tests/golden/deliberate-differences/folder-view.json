@@ -1,0 +1,9 @@
+[
+  {
+    "case": "`folder-view set-config|set-view|delete-view`: what the `.folder.md` holds after the write, and a `.folder.md` that cannot be read",
+    "typescript": "Rewrote the whole file from the keys it models (apps/cli/src/app-core/folder-view.ts:156-179): the `icon` the config named replaced the folder's, keys no build models and the text after the frontmatter were dropped, any truthy value of a modelled key was written, and a file it could not read was read as none, silently, and replaced, its saved views with it. `set-view` with a `name` that is not a string threw a TypeError.",
+    "rust": "Edits the file through the app's owner (memry_desktop::vault::folder_file::try_update, FolderFile::merge, the Electron app's `folder-view:set-config`): the folder record keeps its `icon`, keys no build models and the text after the frontmatter stay, a modelled key of the wrong type exits 1 with ``<key>` has the wrong type` and writes nothing, and a file that cannot be read exits 1 with `the folder's settings file <path> cannot be read: <reason>` and stays byte for byte; a read command shows it as a folder with no settings, as the TypeScript does, and names it on stderr (`Warning: the folder's settings file <path> cannot be read: <reason>; read as a folder with no settings, and left as it is.`). A `name` that is not a string exits 1 with `Folder view name is required`. Every output the golden scenario folder-view covers is the TypeScript's.",
+    "approval": "One owner per responsibility (root AGENTS.md): the `.folder.md` writer is memry_desktop::vault::folder_file, which never replaces an unreadable file (#720); OWNER-35-VIEWS, #3552 Step 35 audit comment 7632370563.",
+    "test": "crates/memrynote-cli/tests/views.rs a_folder_view_edit_keeps_what_the_file_holds_and_never_replaces_an_unreadable_one"
+  }
+]

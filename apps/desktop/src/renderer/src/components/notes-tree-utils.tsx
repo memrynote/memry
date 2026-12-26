@@ -5,7 +5,7 @@ import { NoteIconDisplay } from '@/lib/render-note-icon'
 import { TagGlyph } from '@/features/tag-fields/object-avatar'
 import { useOptionalObjectIdentity } from '@/features/tag-fields/use-optional-object-identity'
 import { PageJournalIcon } from '@/lib/icons/page-icons'
-import type { FolderInfo } from '../../../preload/index.d'
+import type { FolderInfo } from '@/services/notes-types'
 import type { SidebarSortMode } from '@memry/contracts/sidebar-sort'
 import {
   compareNotes,
@@ -154,9 +154,8 @@ function findFolderNode(folders: FolderNode[], path: string): FolderNode | null 
  * Move a folder's expanded-state entries onto its new node id.
  *
  * Expansion is keyed by path, so a rename otherwise reads as "this folder was
- * never open" and snaps it — plus every folder open inside it — shut. Both the
- * plain and the virtualized tree persist this set, so the old ids would also
- * linger in storage forever.
+ * never open" and snaps it — plus every folder open inside it — shut. The set
+ * is persisted, so the old ids would also linger in storage forever.
  *
  * Returns the original set when nothing matched, so callers can skip a
  * pointless state update and its persistence write.

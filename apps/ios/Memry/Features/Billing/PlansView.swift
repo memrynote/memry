@@ -13,6 +13,7 @@ struct PlansView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
     @Environment(\.startSignIn) private var startSignIn
+    @Environment(\.encryptionGate) private var encryptionGate
     @State private var store = StoreKitBilling.shared
     @State private var yearly = true
     @State private var selected = PaidPlan.pro
@@ -205,7 +206,13 @@ struct PlansView: View {
         failure = nil
         notice = nil
         switch await store.purchase(StoreProduct.id(plan: selected, period: period)) {
-        case .purchased: notice = BillingCopy.thanks
+        case .purchased:
+            await encryptionGate?.waitForVerification()
+            if encryptionGate?.state?.isPending == true {
+                dismiss()
+            } else {
+                notice = BillingCopy.thanks
+            }
         case .pending: notice = BillingCopy.purchasePending
         case .cancelled: break
         case let .failed(error): failure = error
@@ -231,6 +238,7 @@ struct PlansView: View {
         do {
             let token = try await session.checkoutToken()
             guard let url = PlansLinks.checkout(token: token.token) else { return }
+            encryptionGate?.prepareForWebCheckout()
             openURL(url)
         } catch {
             let mapped = ErrorMapping.userFacing(error)

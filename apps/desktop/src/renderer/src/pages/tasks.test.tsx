@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, screen, waitFor } from '@testing-library/react'
+import { toast } from 'sonner'
 import { renderWithProviders, userEvent } from '@tests/utils/render'
 import { TasksPage } from './tasks'
 import type { Project } from '@/data/tasks-data'
@@ -819,7 +820,7 @@ describe('TasksPage', () => {
     mocks.subtaskState.pendingBulkOperationSubtasks = []
     mocks.notesGet.mockResolvedValue({ id: 'note-1', title: 'Linked Note', emoji: 'x' })
     mocks.notesGetFile.mockResolvedValue(null)
-    mocks.taskReorder.mockResolvedValue(undefined)
+    mocks.taskReorder.mockResolvedValue({ success: true })
   })
 
   it('drives task list, quick-add, filters, and linked-note navigation', async () => {
@@ -917,6 +918,41 @@ describe('TasksPage', () => {
     await user.click(screen.getByRole('button', { name: 'Open add modal' }))
     await user.click(screen.getByRole('button', { name: 'Close modal' }))
     expect(screen.queryByText('Draft title')).not.toBeInTheDocument()
+  })
+
+  it('says so when a subtask reorder is refused or fails', async () => {
+    renderPage()
+
+    mocks.taskReorder.mockResolvedValueOnce({ success: false })
+    mocks.subtaskDeps.onReorderTasks(['task-1'], [0])
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith('phaseI.errors.failedToReorderSubtasks')
+    )
+
+    mocks.taskReorder.mockRejectedValueOnce(new Error('Storage is busy'))
+    mocks.subtaskDeps.onReorderTasks(['task-1'], [0])
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Storage is busy'))
+  })
+
+  it('confirms a saved-filter save or delete only once the write lands', async () => {
+    const user = userEvent.setup()
+    renderPage()
+
+    mocks.saveFilter.mockResolvedValueOnce(false)
+    await user.click(screen.getByRole('button', { name: 'Save filter' }))
+    mocks.deleteSavedFilter.mockResolvedValueOnce(false)
+    await user.click(screen.getByRole('button', { name: 'Delete filter' }))
+    await act(async () => {})
+    expect(toast.success).not.toHaveBeenCalled()
+
+    mocks.saveFilter.mockResolvedValueOnce(true)
+    await user.click(screen.getByRole('button', { name: 'Save filter' }))
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith('toasts.filterSaved', expect.anything())
+    )
+    mocks.deleteSavedFilter.mockResolvedValueOnce(true)
+    await user.click(screen.getByRole('button', { name: 'Delete filter' }))
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('toasts.filterDeleted'))
   })
 
   it('persists task tab controls and clears saved filters when toggled off', async () => {

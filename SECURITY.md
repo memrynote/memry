@@ -40,7 +40,7 @@ The following areas are in scope:
 - Sync protocol and server communication
 - Authentication and session handling
 - Local data storage and IPC boundaries
-- Desktop shell security for Electron (CSP, preload/webview boundaries)
+- Desktop shell security (Tauri capabilities, CSP, webview boundaries)
 
 ## Out of Scope
 

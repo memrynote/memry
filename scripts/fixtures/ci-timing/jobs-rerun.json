@@ -1,0 +1,170 @@
+[
+  {
+    "id": 150935352766,
+    "name": "iOS unit tests (1/4)",
+    "conclusion": "success",
+    "created_at": "2026-12-13T04:45:23Z",
+    "started_at": "2026-12-13T04:45:26Z",
+    "completed_at": "2026-12-13T04:52:32Z"
+  },
+  {
+    "id": 150935353557,
+    "name": "iOS unit tests build",
+    "conclusion": "success",
+    "created_at": "2026-12-13T04:45:23Z",
+    "started_at": "2026-12-13T03:52:46Z",
+    "completed_at": "2026-12-13T03:59:49Z"
+  },
+  {
+    "id": 150935353741,
+    "name": "Rust ${{ matrix.part }} (${{ matrix.os }})",
+    "conclusion": "skipped",
+    "created_at": "2026-12-13T04:45:23Z",
+    "started_at": "2026-12-13T04:45:23Z",
+    "completed_at": "2026-12-13T03:38:20Z"
+  },
+  {
+    "id": 150935353949,
+    "name": "iOS unit tests (2/4)",
+    "conclusion": "success",
+    "created_at": "2026-12-13T04:45:23Z",
+    "started_at": "2026-12-13T03:52:47Z",
+    "completed_at": "2026-12-13T04:06:12Z"
+  },
+  {
+    "id": 150935353960,
+    "name": "Rust CI gate",
+    "conclusion": "success",
+    "created_at": "2026-12-13T04:45:23Z",
+    "started_at": "2026-12-13T03:52:46Z",
+    "completed_at": "2026-12-13T03:52:49Z"
+  },
+  {
+    "id": 150935353979,
+    "name": "Rust tests build (${{ matrix.os }})",
+    "conclusion": "skipped",
+    "created_at": "2026-12-13T04:45:23Z",
+    "started_at": "2026-12-13T04:45:23Z",
+    "completed_at": "2026-12-13T03:38:20Z"
+  },
+  {
+    "id": 150935354013,
+    "name": "Rust tests ${{ matrix.partition }} (${{ matrix.os }})",
+    "conclusion": "skipped",
+    "created_at": "2026-12-13T04:45:23Z",
+    "started_at": "2026-12-13T04:45:23Z",
+    "completed_at": "2026-12-13T03:38:20Z"
+  },
+  {
+    "id": 150935354284,
+    "name": "Rust tests ${{ matrix.partition }} (${{ matrix.os }})",
+    "conclusion": "skipped",
+    "created_at": "2026-12-13T04:45:23Z",
+    "started_at": "2026-12-13T04:45:23Z",
+    "completed_at": "2026-12-13T03:38:20Z"
+  },
+  {
+    "id": 150935378198,
+    "name": "CI tier",
+    "conclusion": "success",
+    "created_at": "2026-12-13T04:45:28Z",
+    "started_at": "2026-12-13T03:38:10Z",
+    "completed_at": "2026-12-13T03:38:20Z"
+  },
+  {
+    "id": 150935379144,
+    "name": "Article-extraction vectors are current",
+    "conclusion": "skipped",
+    "created_at": "2026-12-13T04:45:28Z",
+    "started_at": "2026-12-13T04:45:28Z",
+    "completed_at": "2026-12-13T03:38:20Z"
+  },
+  {
+    "id": 150935380595,
+    "name": "Rust tests ${{ matrix.partition }} (${{ matrix.os }})",
+    "conclusion": "skipped",
+    "created_at": "2026-12-13T04:45:29Z",
+    "started_at": "2026-12-13T04:45:29Z",
+    "completed_at": "2026-12-13T03:38:20Z"
+  },
+  {
+    "id": 150935380795,
+    "name": "Generated Swift bindings are current",
+    "conclusion": "success",
+    "created_at": "2026-12-13T04:45:29Z",
+    "started_at": "2026-12-13T03:38:23Z",
+    "completed_at": "2026-12-13T03:52:43Z"
+  },
+  {
+    "id": 150935381681,
+    "name": "Rust ml-worker (ubuntu-22.04-arm)",
+    "conclusion": "skipped",
+    "created_at": "2026-12-13T04:45:29Z",
+    "started_at": "2026-12-13T04:45:29Z",
+    "completed_at": "2026-12-13T03:38:20Z"
+  },
+  {
+    "id": 150935385227,
+    "name": "Rust tests ${{ matrix.partition }} (${{ matrix.os }})",
+    "conclusion": "skipped",
+    "created_at": "2026-12-13T04:45:30Z",
+    "started_at": "2026-12-13T04:45:30Z",
+    "completed_at": "2026-12-13T03:38:20Z"
+  },
+  {
+    "id": 150935385453,
+    "name": "Rust tests build (${{ matrix.os }})",
+    "conclusion": "skipped",
+    "created_at": "2026-12-13T04:45:30Z",
+    "started_at": "2026-12-13T04:45:30Z",
+    "completed_at": "2026-12-13T03:38:20Z"
+  },
+  {
+    "id": 150935385885,
+    "name": "iOS unit tests (3/4)",
+    "conclusion": "success",
+    "created_at": "2026-12-13T04:45:30Z",
+    "started_at": "2026-12-13T03:52:46Z",
+    "completed_at": "2026-12-13T04:04:01Z"
+  },
+  {
+    "id": 150935386281,
+    "name": "iOS unit tests (4/4)",
+    "conclusion": "success",
+    "created_at": "2026-12-13T04:45:30Z",
+    "started_at": "2026-12-13T03:52:47Z",
+    "completed_at": "2026-12-13T04:05:35Z"
+  },
+  {
+    "id": 150935386965,
+    "name": "Report flaky tests",
+    "conclusion": "skipped",
+    "created_at": "2026-12-13T04:45:30Z",
+    "started_at": "2026-12-13T04:45:30Z",
+    "completed_at": "2026-12-13T03:38:20Z"
+  },
+  {
+    "id": 150935391045,
+    "name": "Rust tests build (${{ matrix.os }})",
+    "conclusion": "skipped",
+    "created_at": "2026-12-13T04:45:31Z",
+    "started_at": "2026-12-13T04:45:31Z",
+    "completed_at": "2026-12-13T03:38:20Z"
+  },
+  {
+    "id": 150935400114,
+    "name": "Rust tests build (${{ matrix.os }})",
+    "conclusion": "skipped",
+    "created_at": "2026-12-13T04:45:33Z",
+    "started_at": "2026-12-13T04:45:33Z",
+    "completed_at": "2026-12-13T03:38:20Z"
+  },
+  {
+    "id": 150937246533,
+    "name": "Report a scheduled failure",
+    "conclusion": "skipped",
+    "created_at": "2026-12-13T04:52:33Z",
+    "started_at": "2026-12-13T04:52:33Z",
+    "completed_at": "2026-12-13T04:52:32Z"
+  }
+]

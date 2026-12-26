@@ -1,4 +1,4 @@
-import type { InboxListInput } from '@memry/rpc/inbox'
+import type { InboxListInput } from '@/lib/inbox-client'
 import type { WidgetSize } from '@/lib/home/types'
 
 // Types the inbox widget can filter by. Derived from the list query input so it stays in sync

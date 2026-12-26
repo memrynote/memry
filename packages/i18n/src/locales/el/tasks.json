@@ -92,7 +92,14 @@
     },
     "groups": {
       "vaultRoot": "Ρίζα θησαυροφυλακίου",
-      "noNote": "Χωρίς σημείωση"
+      "noNote": "Χωρίς σημείωση",
+      "thisWeek": "Αυτήν την εβδομάδα",
+      "later": "Αργότερα",
+      "noDueDate": "Χωρίς ημερομηνία λήξης",
+      "noProject": "Κανένα έργο",
+      "yesterday": "Χθες",
+      "earlier": "Παλαιότερα",
+      "uncategorized": "Χωρίς κατηγορία"
     },
     "dueDate": {
       "any": "Οποιαδήποτε ημερομηνία λήξης",
@@ -291,7 +298,8 @@
         "title": "Τίποτα προγραμματισμένο",
         "subtitle": "Σύρετε εργασίες εδώ για επαναπρογραμματισμό"
       }
-    }
+    },
+    "columnRegion": "Στήλη {title}, {count, plural, one {# εργασία} other {# εργασίες}}"
   },
   "toasts": {
     "projectUpdated": "Το έργο ενημερώθηκε",
@@ -452,7 +460,10 @@
       "removeDate": "Αφαίρεση ημερομηνίας",
       "clearTime": "Εκκαθάριση ώρας",
       "addTime": "Προσθήκη ώρας",
-      "time": "Ώρα"
+      "time": "Ώρα",
+      "today": "Σήμερα",
+      "tomorrow": "Αύριο",
+      "nextWeek": "Την επόμενη εβδομάδα"
     },
     "componentsTasksDeleteProjectDialog": {
       "delete": "Διαγραφή \"",
@@ -540,9 +551,6 @@
     "componentsTasksDragDropMultiDragOverlay": {
       "moreTask": "ακόμη εργασία",
       "task": "εργασία"
-    },
-    "componentsTasksDragDropSidebarDropZones": {
-      "dropHere": "Απόθεση εδώ"
     },
     "componentsTasksDragDropTaskRow": {
       "priority": "προτεραιότητα: "
@@ -638,10 +646,6 @@
       "search": "Αναζήτηση…",
       "selected": "επιλεγμένες"
     },
-    "componentsTasksFiltersPriorityFilter": {
-      "filterByPriority": "Φιλτράρισμα κατά προτεραιότητα",
-      "priority": "Προτεραιότητα"
-    },
     "componentsTasksFiltersQuickFilters": {
       "quickFilters": "Γρήγορα φίλτρα:"
     },
@@ -729,11 +733,18 @@
       "exampleBuyMilkTomorrowHighPersonal": "Παράδειγμα: «Αγορά γάλακτος !tomorrow !!high #personal»"
     },
     "componentsTasksQuickAddQuickOptionsBar": {
-      "quickOptions": "Γρήγορες επιλογές:"
+      "quickOptions": "Γρήγορες επιλογές:",
+      "insertOption": "Εισαγωγή {option}: {description}",
+      "dueToday": "Λήξη σήμερα",
+      "dueTomorrow": "Λήξη αύριο",
+      "highPriority": "Υψηλή προτεραιότητα",
+      "lowPriority": "Χαμηλή προτεραιότητα",
+      "setProject": "Ορισμός έργου"
     },
     "componentsTasksRepeatIndicator": {
       "of": "από ",
-      "completed": "ολοκληρώθηκαν"
+      "completed": "ολοκληρώθηκαν",
+      "ariaLabel": "Επαναλαμβανόμενη: {rule}"
     },
     "componentsTasksRepeatPicker": {
       "selectRepeatFrequency": "Επιλογή συχνότητας επανάληψης",
@@ -824,6 +835,14 @@
       "noUpcomingTasks": "Δεν υπάρχουν επερχόμενες εργασίες",
       "tasksDueInTheNext7DaysWillAppearHerePlanYourWeekByAdding": "Οι εργασίες που πρέπει να γίνουν τις επόμενες 7 ημέρες θα εμφανιστούν εδώ. Προγραμματίστε την εβδομάδα σας προσθέτοντας κάποιες εργασίες.",
       "addTask2": "Προσθήκη εργασίας"
+    },
+    "componentsTasksTaskRow": {
+      "ariaLabel": "Εργασία: {title}",
+      "ariaLabelCompleted": "Εργασία: {title}, ολοκληρωμένη",
+      "selectTask": "Επιλογή {title}"
+    },
+    "componentsTasksSectionDivider": {
+      "addTaskTo": "Προσθήκη εργασίας σε: {section}"
     }
   },
   "phaseI": {
@@ -879,8 +898,7 @@
       "placeholder": "Γράψτε μια επισκόπηση για αυτό το έργο…",
       "createError": "Δεν ήταν δυνατή η δημιουργία της σημείωσης επισκόπησης",
       "clearError": "Δεν ήταν δυνατός ο καθαρισμός της σημείωσης επισκόπησης",
-      "loadError": "Δεν ήταν δυνατή η φόρτωση της σημείωσης επισκόπησης",
-      "saveError": "Δεν ήταν δυνατή η αποθήκευση της σημείωσης επισκόπησης"
+      "loadError": "Δεν ήταν δυνατή η φόρτωση της σημείωσης επισκόπησης"
     }
   },
   "itemProjects": {

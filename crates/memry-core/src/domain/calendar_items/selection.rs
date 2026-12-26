@@ -11,6 +11,7 @@ use crate::storage::nested_tx;
 use crate::storage::repositories::{Change, sync_items};
 use crate::sync::outbox;
 
+use super::device_sources;
 use super::write::live_payload;
 use super::{BINDING_TYPE, EXTERNAL_TYPE, SOURCE_TYPE};
 
@@ -31,7 +32,9 @@ pub fn set_source_selection(
 ) -> Result<Result<(), SelectionRefusal>, StorageError> {
     let tx = nested_tx::begin(conn).map_err(failed)?;
     let Some(source) = live_payload(&tx, SOURCE_TYPE, source_id)? else {
-        return Ok(Err(SelectionRefusal::NotFound));
+        let outcome = set_device_selection(&tx, source_id, selected, device_id, now_ms)?;
+        tx.commit().map_err(failed)?;
+        return Ok(outcome);
     };
     let kind = source
         .get("kind")
@@ -61,6 +64,39 @@ pub fn set_source_selection(
         purge_mirrors(&tx, &provider, source_id, &remote_id, device_id, now_ms)?;
     }
     tx.commit().map_err(failed)?;
+    Ok(Ok(()))
+}
+
+/// The same change on a device-local source (`calendar_device_sources`): its row only, nothing
+/// enqueued for it. The purge is desktop's, so a binding on the calendar is still tombstoned.
+fn set_device_selection(
+    tx: &Connection,
+    source_id: &str,
+    selected: bool,
+    device_id: &str,
+    now_ms: i64,
+) -> Result<Result<(), SelectionRefusal>, StorageError> {
+    let Some(source) = device_sources::get(tx, source_id)? else {
+        return Ok(Err(SelectionRefusal::NotFound));
+    };
+    if source.kind != "calendar" {
+        return Ok(Err(SelectionRefusal::NotACalendar));
+    }
+    tx.execute(
+        "UPDATE calendar_device_sources SET is_selected = ?2, modified_at = ?3 WHERE id = ?1",
+        rusqlite::params![source_id, selected, now_ms],
+    )
+    .map_err(failed)?;
+    if !selected {
+        purge_mirrors(
+            tx,
+            &source.provider,
+            source_id,
+            &source.remote_id,
+            device_id,
+            now_ms,
+        )?;
+    }
     Ok(Ok(()))
 }
 

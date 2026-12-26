@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { createDefaultTask, type Task } from '@/data/task-model'
 import type { Project } from '@/data/tasks-data'
-import type { ProjectLinkedEvent, ProjectLinkedNote } from '@memry/rpc/tasks'
+import type { ProjectLinkedEvent, ProjectLinkedNote } from '@memry/contracts/tasks-api'
 import { buildAllRows, daysLeft, sortAllRows } from './all-rows'
 
 const NOW = new Date(2025, 1, 8, 12)

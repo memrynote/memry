@@ -4,25 +4,30 @@ import { useAuth } from '@/contexts/auth-context'
 import { Loader2 } from '@/lib/icons'
 import { cn } from '@/lib/utils'
 import { SetupWizard } from '@/pages/settings/setup-wizard'
+import { toPlanId } from '../wizard-model'
 import { useDeviceLabel } from '../wizard-ui'
 import type { StepProps } from './basic-steps'
 
 /**
  * Sign-in, code, recovery phrase and device unlock all run through the same
- * SetupWizard Settings uses. This step only decides where the user goes after:
- * a new account continues to the plan, an existing one to its vaults.
+ * SetupWizard Settings uses. This step decides where the user goes after:
+ * - Free new sign-in (`not-required`): continues to `plan`.
+ * - Paid unconfigured sign-in (`setup-needed`): skips `plan` and opens `recovery`.
+ * - Existing configured account (`linking-choice` / `recovery-input` or known device `ready`):
+ *   reroutes to the returning path (`vault`).
  */
 export function AccountStep({ state, dispatch }: StepProps): React.JSX.Element {
   const { t } = useT('common')
   const device = useDeviceLabel()
   const auth = useAuth()
-  const { status, wizardStep } = auth.state
-  // A new account always shows its recovery phrase before it is authenticated.
+  const { status, wizardStep, encryptionState, billingPlan } = auth.state
+  // Legacy confirmation path: a device that ran `recovery-display` inside SetupWizard.
   const createdAccount = useRef(false)
   // oxlint-disable-next-line react/refs -- idempotent latch of a flag derived from this render's auth step; never reset
   if (wizardStep === 'recovery-display') createdAccount.current = true
-  // Already signed in on arrival (an empty account starting a vault): nothing to decide.
+  // Already signed in on arrival (an empty account starting a vault): nothing to reroute.
   const signedInHere = useRef(status !== 'authenticated')
+  const routedRef = useRef(false)
 
   const rerouted = useRef(false)
   const existingAccount =
@@ -35,15 +40,43 @@ export function AccountStep({ state, dispatch }: StepProps): React.JSX.Element {
   }, [existingAccount, dispatch])
 
   useEffect(() => {
-    if (status !== 'authenticated') return
-    if (state.path === 'new' && signedInHere.current && !createdAccount.current) {
-      // Signed in on a device this account already knows: no phrase step ran.
+    if (status !== 'authenticated' || routedRef.current) return
+    routedRef.current = true
+
+    if (state.path === 'returning') {
+      dispatch({ type: 'next' })
+      return
+    }
+
+    if (encryptionState === 'setup-needed') {
+      const paidPlan = toPlanId(billingPlan)
+      // oxlint-disable-next-line react-you-might-not-need-an-effect/no-pass-data-to-parent -- sign-in finishes inside AuthContext, not in an event AccountStep owns; forward the resolved paid plan once on authentication
+      dispatch({
+        type: 'update',
+        patch: { ...(paidPlan ? { paidPlan } : {}), needsRecovery: true }
+      })
+      dispatch({ type: 'goto', step: 'recovery' })
+      return
+    }
+
+    if (encryptionState === 'not-required') {
+      dispatch({ type: 'next' })
+      return
+    }
+
+    if (
+      signedInHere.current &&
+      !createdAccount.current &&
+      (encryptionState === 'ready' || encryptionState === 'unlock-needed')
+    ) {
+      // Signed in on a device this configured account already knows: route to its vaults.
       dispatch({ type: 'reroute-to-returning' })
       dispatch({ type: 'next' })
       return
     }
+
     dispatch({ type: 'next' })
-  }, [status, state.path, dispatch])
+  }, [status, state.path, encryptionState, billingPlan, dispatch])
 
   return (
     <div
@@ -65,7 +98,7 @@ export function AccountStep({ state, dispatch }: StepProps): React.JSX.Element {
       )}
       {status === 'checking' || status === 'idle' ? (
         <div className="flex justify-center py-10">
-          <Loader2 className="size-4 animate-spin text-text-tertiary" />
+          <Loader2 className="size-4 animate-spin text-text-tertiary motion-reduce:animate-none" />
         </div>
       ) : (
         <SetupWizard showProgress={false} />

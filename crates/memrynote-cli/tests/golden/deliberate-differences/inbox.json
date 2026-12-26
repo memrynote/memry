@@ -1,0 +1,93 @@
+[
+  {
+    "case": "every `inbox` command (its reads too) when the app's data folder holds no `device-id.pub`",
+    "typescript": "Read and wrote the Electron inbox tables with no device; a write ticked no clock.",
+    "rust": "Every `inbox` command opens the vault through the domain open, because the app's inbox owner (services::inbox_items::InboxItems) is built under the device whose clock its writes tick; without `device-id.pub` it exits 1 with `Open MemryNote once, then run this command again.` and creates nothing.",
+    "approval": "#3552 design comment 7262880155 section 3 (\"No key yet\"); Accepted in REVIEW-7500 (#7500 comment 7641283819), decision logged for Kaan.",
+    "test": "crates/memrynote-cli/tests/inbox.rs inbox_commands_need_device_id_pub"
+  },
+  {
+    "case": "`inbox capture|add-tag|remove-tag|update`: tag case and the capture and edit limits",
+    "typescript": "Wrote each tag as given (trimmed), so `Work` and `work` were two tags; `remove-tag` removed the exact spelling only; no length or count limit on the content, the title or the tags (apps/cli/src/app-core/inbox.ts:36-44,222-243,617-647).",
+    "rust": "The app's rules (memry_core domain::inbox::states insert_tag/remove_tag, services::inbox_items::check_capture_text and update): one tag per case-folded name, so a second spelling is not added and `remove-tag` matches any case; the tags one capture brought list in the core's order (`ORDER BY created_at, tag`), not as given; a capture's content is 1 to 50000 characters, its title 1 to 200, at most 20 tags of at most 50 characters; an update's title at most 200 and content at most 50000. A refusal exits 1 with the app's message (`at most 20 tags`, `title must be 1 to 200 characters`, ...). A capture is never answered as a duplicate, as in the TypeScript, and its title is still the content's first 80 characters.",
+    "approval": "One owner per operation (root AGENTS.md): inbox tags are folded by the core for every writer (§13.7.7). Accepted in REVIEW-7500 (#7500 comment 7641283819), decision logged for Kaan.",
+    "test": "crates/memrynote-cli/tests/inbox.rs tags_fold_case_and_the_capture_schema_holds"
+  },
+  {
+    "case": "`inbox snooze --until <value>`: the values it takes, what `snoozedUntil` prints, and a filed capture",
+    "typescript": "Took anything JavaScript's `new Date` reads (`June 1, 2999`, local-time forms, ...), stored the text as given and printed it back unchanged in `snoozedUntil`; it snoozed a filed capture.",
+    "rust": "Takes an RFC 3339 instant or a `YYYY-MM-DD` date (UTC midnight, as `new Date` reads a date); anything else exits 1 with `Invalid snooze date`. `snoozedUntil` prints the instant as `toISOString` would (`2999-06-01T00:00:00.000Z`). A filed capture exits 1 with `Cannot snooze a filed item` (the core's rule, as the app's snooze).",
+    "approval": "The core stores the instant as epoch milliseconds, the synced format (§13); the app refuses to snooze a filed capture (inbox/snooze.ts). Accepted in REVIEW-7500 (#7500 comment 7641283819), decision logged for Kaan.",
+    "test": "crates/memrynote-cli/tests/inbox.rs a_snooze_takes_an_instant_or_a_date_and_never_a_filed_capture"
+  },
+  {
+    "case": "`inbox jobs --status <status>` with a status the app does not know, or more than 200 `--item` or 10 `--status` values",
+    "typescript": "Matched no job and printed `{\"jobs\":[]}`.",
+    "rust": "Exits 1 with the app's request check (`InboxJobListSchema`): `` `<status>` is not a job status``, `at most 200 item ids`, `at most 10 statuses`.",
+    "approval": "One owner per operation (root AGENTS.md): services::inbox_items::InboxItems::jobs. Accepted in REVIEW-7500 (#7500 comment 7641283819), decision logged for Kaan.",
+    "test": "crates/memrynote-cli/tests/inbox.rs an_unknown_job_status_is_refused"
+  },
+  {
+    "case": "`inbox suggestions <id>` once captures have been filed, and `inbox patterns`",
+    "typescript": "`suggestions` grouped the Electron filing_history rows of the capture's type filed to a folder (`<n> of <total> similar <type> items were filed here`, apps/cli/src/app-core/inbox-filing.ts:489-528). `patterns` ordered type and tag ties by first appearance and counted tags by exact spelling.",
+    "rust": "Both are the app's: `suggestions` ranks with the app's signals (filing patterns of the type, recent folders, and the note index's tag and folder signals) without the text model, which the command line does not load, through services::inbox_items::InboxItems::suggestions; its reasons and confidences are the app's. `patterns` is InboxItems::patterns: type ties by name, tags folded by case. An empty vault prints the same as the TypeScript.",
+    "approval": "One owner per operation (root AGENTS.md); the TypeScript's suggestions were its own history-only stand-in for the app's. Accepted in REVIEW-7500 (#7500 comment 7641283819), decision logged for Kaan.",
+    "test": "crates/memrynote-cli/tests/inbox.rs a_filed_capture_is_listed_counted_and_suggested_from"
+  },
+  {
+    "case": "`inbox delete <id> --yes` (and `inbox archive <id>`): what the delete writes, the capture's files, and a capture a filing journal names",
+    "typescript": "Deleted the inbox_items row for good (its tags by cascade) and left `attachments/inbox/<id>/` on disk; the delete never reached another device (apps/cli/src/app-core/inbox.ts:655-658). Archive and delete ran whatever the app was doing.",
+    "rust": "The app's delete (services::inbox_items::InboxItems::delete_permanent): a tombstone that syncs, then `attachments/inbox/<id>/` is removed only for an unfiled capture; a filed capture's files stay, since the note filing made embeds them (Electron's app delete, apps/desktop/src/main/inbox/crud.ts:246, removed them for filed captures too; the owner fix covers the app's delete as well). The output is the same `{\"success\":true}`, an unknown id included. While `.memry/inbox-filing/<id>.json` exists (a filing the app runs, or one a crash cut, which the app keeps for its retry), or the `.memry/inbox-filing` folder cannot be read, `delete` and `archive` exit 1 with `MemryNote is filing this inbox item, or a filing of it did not finish. Open MemryNote and file, archive or delete it there.` and change nothing.",
+    "approval": "REVIEW-7500 M1 and L3 (#7500 comment 7641283819): the tombstone is accepted; a filed capture's files belong to its note; the app's filing lock is per process, so the command line refuses rather than cut into a filing.",
+    "test": "crates/memrynote-cli/tests/inbox.rs deleting_a_filed_capture_keeps_the_files_its_note_embeds, archive_and_delete_refuse_while_a_filing_journal_names_the_capture"
+  },
+  {
+    "case": "`inbox capture-file|capture-image|capture-pdf|capture-voice <path>`: the stored file, an image's metadata, `--mime`, and a memo's transcription",
+    "typescript": "Copied the file to `attachments/inbox/<id>/<name with [^a-zA-Z0-9.-] as _>`, kept `--mime` values outside the app's list (`image/bmp`), wrote only `originalFilename`, `fileSize` and `mimeType`, and set `transcriptionStatus: pending` on every audio capture, `capture-file` included, which no job then transcribed (apps/cli/src/app-core/inbox.ts:274-316, inbox-filing.ts:557-575).",
+    "rust": "The app's file capture (services::inbox_items::InboxItems::capture_image, storeInboxAttachment): the file is `attachments/inbox/<id>/<6 random [0-9a-z]>-<sanitized name>.<extension of its type>`, a type outside the app's list exits 1 with `Unsupported file type: <mime>`, an image the app can read also gets `format`, `width`, `height`, `hasExif` and a `thumbnail.jpg`, and only `capture-voice` (without `--transcribe false`) marks the memo pending and queues its transcription job. `--title` is the app's update after the capture (1 to 200 characters).",
+    "approval": "#3552 audit comment 7632370563 section 2 (each command calls the app's owner, services::inbox_items, never SQL against core tables); one owner per operation (root AGENTS.md). Proposed in the OWNER-35-INBOX-2 PR; pending review, the app's owner meanwhile.",
+    "test": "crates/memrynote-cli/tests/inbox_filing.rs captured_files_are_stored_as_the_app_stores_them"
+  },
+  {
+    "case": "`inbox capture-link <url>` of a post on X or Twitter",
+    "typescript": "Captured every URL as a `link`, `pending` its preview (apps/cli/src/app-core/inbox.ts:248-272).",
+    "rust": "The app's link capture (InboxItems::capture_link): a status URL on x.com or twitter.com is a `social` capture, `complete`; any other URL is a `link` as before, whose preview the app fetches at its next open of the vault (stderr says so).",
+    "approval": "#3552 audit comment 7632370563 section 2 (each command calls the app's owner, services::inbox_items, never SQL against core tables); one owner per operation (root AGENTS.md). Proposed in the OWNER-35-INBOX-2 PR; pending review, the app's owner meanwhile.",
+    "test": "crates/memrynote-cli/tests/inbox_filing.rs a_link_capture_is_the_apps"
+  },
+  {
+    "case": "`inbox file|bulk-file|file-all-stale|convert-note|convert-reminder|link-note|convert-task|convert-event`: what a filing or conversion makes",
+    "typescript": "Wrote its own note (`noteBody`: the content, then `---` and `*Filed from Inbox on YYYY-MM-DD*`), its own `## Inbox Captures` line (`- [[title]] - <content, 80 characters>`), moved a filed file to `<title>.<ext>` with its own name rules, made a task in the default project with the capture's tags plus `inbox`, an event in `UTC` from the calendar service, and a filing history row the core does not keep (apps/cli/src/app-core/inbox-filing.ts:111-170,289-341,406-471, inbox.ts:516-566).",
+    "rust": "The app's filing (InboxItems::file, link, convert_to_task, convert_to_event, convert_to_reminder): the note is the app's (`generateNoteContent`: `*Filed from Inbox on Jan 2, 2026*`, the capture's properties in the frontmatter, the `inbox` tag), the target gains the app's line (`- [[title]] - first line *(date)*`), a file capture filed to a folder is moved under the app's filed name and makes no note, a task lands in the Inbox project, each with the app's crash journal. The printed shapes (`filedTo`, `noteId`, `taskId`, `eventId`, `success`, the bulk counts) and the refusals (`Inbox item not found`, `Item has already been filed`, `Reminder time must be in the future`) are the TypeScript's.",
+    "approval": "#3552 audit comment 7632370563 section 2 (each command calls the app's owner, services::inbox_items, never SQL against core tables); one owner per operation (root AGENTS.md). Proposed in the OWNER-35-INBOX-2 PR; pending review, the app's owner meanwhile.",
+    "test": "crates/memrynote-cli/tests/inbox_filing.rs filings_make_the_apps_notes_and_tasks, a_filed_file_capture_keeps_its_file_in_the_folder"
+  },
+  {
+    "case": "`inbox file|bulk-file|file-all-stale|convert-*|link-note|bulk-archive` while a filing journal names a capture",
+    "typescript": "Filed, converted or archived whatever the app was doing.",
+    "rust": "While `.memry/inbox-filing/<id>.json` exists for a named capture (for `file-all-stale`, any live capture), the command exits 1 with `MemryNote is filing this inbox item, or a filing of it did not finish. Open MemryNote and file, archive or delete it there.` and changes nothing, as `inbox archive` and `delete` do.",
+    "approval": "REVIEW-7500 L3 (#7500 comment 7641283819): the app's filing lock is per process, so the command line refuses rather than cut into a filing; extended to every filing command in the OWNER-35-INBOX-2 PR, pending review.",
+    "test": "crates/memrynote-cli/tests/inbox_filing.rs filings_refuse_while_a_filing_journal_names_the_capture"
+  },
+  {
+    "case": "`inbox bulk-tag|bulk-snooze|bulk-archive|bulk-file` with no ids, more than 100, or `bulk-tag` with no `--tag` or more than 20",
+    "typescript": "Ran the loop over whatever it got: no ids printed `{\"success\":true,\"processedCount\":0,\"errors\":[]}`, and `bulk-tag` with no tag counted every capture as tagged.",
+    "rust": "The app's request checks (BulkArchiveSchema, BulkTagSchema, BulkFileSchema): exits 1 with `itemIds must hold 1 to 100 ids`, `tags must hold 1 to 20 tags` or `a tag must be at most 50 characters`.",
+    "approval": "#3552 audit comment 7632370563 section 2 (each command calls the app's owner, services::inbox_items, never SQL against core tables); one owner per operation (root AGENTS.md). Proposed in the OWNER-35-INBOX-2 PR; pending review, the app's owner meanwhile.",
+    "test": "crates/memrynote-cli/tests/inbox_filing.rs bulk_edits_hold_the_apps_limits"
+  },
+  {
+    "case": "`inbox convert-reminder <id> --at <value>` with a value that is not an ISO instant",
+    "typescript": "Took anything JavaScript's `new Date` reads (`June 1, 2999`).",
+    "rust": "The app's convert (InboxItems::convert_to_reminder) takes an ISO datetime; anything else exits 1 with the TypeScript's `Invalid reminder time` and files nothing.",
+    "approval": "#3552 audit comment 7632370563 section 2 (each command calls the app's owner, services::inbox_items, never SQL against core tables); one owner per operation (root AGENTS.md). Proposed in the OWNER-35-INBOX-2 PR; pending review, the app's owner meanwhile.",
+    "test": "crates/memrynote-cli/tests/inbox_filing.rs a_reminder_time_is_an_iso_instant"
+  },
+  {
+    "case": "every `inbox` write of this group that succeeds: stderr",
+    "typescript": "Printed nothing on stderr.",
+    "rust": "Also prints, on stderr only, how an open MemryNote shows the change: `If MemryNote is open, its inbox shows this change after you restart MemryNote.` (it lists its inbox once and then on its own `inbox:*` events), the Tasks page or calendar line for `convert-task` and `convert-event`, and for a link or memo that its job runs at the app's next open of the vault. stdout keeps the TypeScript's bytes.",
+    "approval": "#3552 OWNER-35-INBOX-2 brief (a write the open app does not see gets an accurate stderr notice; #7494 R2); pending review.",
+    "test": "crates/memrynote-cli/tests/inbox_filing.rs captured_files_are_stored_as_the_app_stores_them, a_link_capture_is_the_apps, filings_make_the_apps_notes_and_tasks"
+  }
+]

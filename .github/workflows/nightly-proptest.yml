@@ -1,0 +1,267 @@
+# Nightly random-seed, high-case proptest run for the markdown converter (#3517).
+#
+# PR, push and scheduled runs of Rust CI use the fixed seed PROPTEST_RNG_SEED=20261027 so a red run
+# is reproducible. This workflow trades that for coverage: a fresh random seed and many more cases
+# each night. A failure opens (or comments on) one issue that carries the seed and the shrunk input,
+# which is enough to replay it locally with the same PROPTEST_RNG_SEED.
+#
+# Schedules test main, the default branch. Nightly also runs the Intel suite: Rust CI omits
+# it on PRs, main pushes and schedules, and on a dispatch of main.
+name: Nightly proptest
+
+on:
+  schedule:
+    - cron: '17 2 * * *'
+  workflow_dispatch:
+    inputs:
+      cases:
+        description: Proptest cases per property
+        default: '50000'
+      ref:
+        description: Branch or sha to test
+        default: main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly-proptest
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  RUSTFLAGS: -D warnings
+
+jobs:
+  proptest:
+    name: Proptest (random seed)
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+        working-directory: crates
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.ref || 'main' }}
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          toolchain: '1.98.1'
+
+      # Restore only: the nightly must not evict the push-saved caches.
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: crates
+          key: ubuntu-22.04
+          save-if: false
+
+      - name: Run the markdown proptests
+        env:
+          CASES: ${{ inputs.cases || '50000' }}
+        run: |
+          set -o pipefail
+          seed=$(od -An -N8 -tu8 /dev/urandom | tr -d ' ')
+          echo "seed=$seed cases=$CASES"
+          mkdir -p "$RUNNER_TEMP/proptest"
+          echo "$seed" > "$RUNNER_TEMP/proptest/seed.txt"
+          echo "$CASES" > "$RUNNER_TEMP/proptest/cases.txt"
+          PROPTEST_RNG_SEED="$seed" PROPTEST_CASES="$CASES" timeout 75m \
+            cargo test -p memry-core --features markdown --test markdown_proptest --test markdown_frontmatter_proptest 2>&1 \
+            | tee "$RUNNER_TEMP/proptest/output.txt"
+
+      - name: Upload output
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: proptest-nightly
+          path: |
+            ${{ runner.temp }}/proptest/
+            crates/memry-core/proptest-regressions/
+          if-no-files-found: ignore
+          retention-days: 14
+
+  intel:
+    name: Tests (macos-15-intel)
+    runs-on: macos-15-intel
+    # The cache below is restore-only, so every night is a cold build: run 46725800572 compiled for
+    # 39 minutes and was cancelled at the old 60-minute limit with 8082 of 10099 tests passed, and run
+    # 47511098947 took 81 minutes for the suite alone. 150 leaves room for the memry-ml and worker
+    # steps, which build ONNX Runtime's link and Tesseract cold too.
+    timeout-minutes: 150
+    defaults:
+      run:
+        shell: bash
+        working-directory: crates
+    env:
+      PROPTEST_RNG_SEED: '20261027'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.ref || 'main' }}
+
+      - name: Setup Rust
+        id: rust
+        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        timeout-minutes: 5
+        continue-on-error: true
+        with:
+          toolchain: '1.98.1'
+
+      # One retry, as in Rust CI: run 47004313745 failed here on a rustup download error.
+      - name: Setup Rust (retry)
+        if: steps.rust.outcome == 'failure'
+        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        timeout-minutes: 5
+        with:
+          toolchain: '1.98.1'
+
+      # Restore only, never saved: Rust CI saves no macOS entry (cache cap, see its Cache cargo step).
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: crates
+          key: macos-15-intel
+          save-if: false
+
+      - name: Install cargo-nextest
+        uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
+        with:
+          tool: nextest
+
+      # The package set of Rust CI's Test step; memrynote-cli is the app binary's `--cli`.
+      - name: Test
+        run: cargo nextest run -p memry-core -p memry-desktop -p memry-desktop-kernel -p memry-media -p memry-tauri -p memry-test-kit -p memry-web -p xtask -p memrynote-cli --no-fail-fast --features memry-core/markdown
+
+      # The `seams` steps of Rust CI's Intel leg that link native code per target: memry-ml links the
+      # macOS x64 ONNX Runtime archive (ort-static), and the worker links Tesseract, built by its
+      # build.rs from these sources, and loads the pinned pdfium of this target.
+      - name: ONNX Runtime static library
+        if: ${{ !cancelled() }}
+        uses: ./.github/actions/ort-static
+        with:
+          token: ${{ github.token }}
+
+      - name: Tesseract sources
+        if: ${{ !cancelled() }}
+        uses: ./.github/actions/tesseract-sources
+        with:
+          save: 'false'
+
+      - name: Test memry-ml
+        if: ${{ !cancelled() }}
+        run: cargo nextest run -p memry-ml --no-fail-fast
+
+      - name: Test memry-ml-worker
+        if: ${{ !cancelled() }}
+        env:
+          MEMRY_PDFIUM_DIR: ${{ runner.temp }}/pdfium
+        run: |
+          node ../scripts/fetch-pdfium.mjs --out "$MEMRY_PDFIUM_DIR"
+          cargo nextest run -p memry-ml-worker --no-fail-fast
+
+  report:
+    name: Report failure
+    needs: proptest
+    if: ${{ always() && needs.proptest.result == 'failure' }}
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    # Write access to issues only; no checkout, so nothing from the repo runs with it.
+    permissions:
+      issues: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - name: Download output
+        uses: actions/download-artifact@v4
+        with:
+          name: proptest-nightly
+          path: out
+
+      - name: Open or update the issue
+        run: |
+          set -euo pipefail
+          out=$(find out -name output.txt | head -1)
+          seed=$(cat "$(find out -name seed.txt | head -1)")
+          cases=$(cat "$(find out -name cases.txt | head -1)")
+          failing=$(grep -E '^test .* FAILED$' "$out" | sed 's/^test //; s/ \.\.\. FAILED$//' | head -10 || true)
+          inputs=$(grep -E 'minimal failing input' "$out" | head -10 || true)
+          {
+            echo "The nightly proptest run failed."
+            echo
+            echo "- Run: $RUN_URL"
+            echo "- Seed: \`$seed\` (replay with \`PROPTEST_RNG_SEED=$seed PROPTEST_CASES=$cases cargo test -p memry-core --features markdown --test markdown_proptest --test markdown_frontmatter_proptest\`)"
+            echo "- Cases: $cases"
+            echo
+            echo "Failing tests:"
+            echo '```'
+            echo "${failing:-none parsed; see the run log}"
+            echo '```'
+            echo
+            echo "Minimal failing inputs:"
+            echo '```'
+            echo "${inputs:-none parsed; see the run log}"
+            echo '```'
+          } > body.md
+          gh label create proptest-nightly --description "Nightly random-seed proptest failure" --color D93F0B 2>/dev/null || true
+          existing=$(gh issue list --label proptest-nightly --state open --json number --jq '.[0].number // empty')
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --body-file body.md
+          else
+            gh issue create --label proptest-nightly --title "Nightly proptest failure" --body-file body.md
+          fi
+
+  report-intel:
+    name: Report Intel failure
+    needs: intel
+    # A job that hits timeout-minutes ends `cancelled`, and its run ends `cancelled` too (run
+    # 46725800572), so always(): a run cancelled by hand also reports.
+    if: ${{ always() && (needs.intel.result == 'failure' || needs.intel.result == 'cancelled') }}
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    # Write access to issues only; no checkout, so nothing from the repo runs with it.
+    permissions:
+      issues: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN_ID: ${{ github.run_id }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      RESULT: ${{ needs.intel.result }}
+      TESTED_REF: ${{ inputs.ref || 'main' }}
+    steps:
+      - name: Open or update the issue
+        run: |
+          set -euo pipefail
+          steps=$(gh api "repos/$GH_REPO/actions/runs/$RUN_ID/jobs" \
+            --jq '.jobs[] | select(.name == "Tests (macos-15-intel)") | .steps[] | select(.conclusion == "failure" or .conclusion == "cancelled") | "\(.name): \(.conclusion)"' || true)
+          {
+            echo "The nightly Intel Mac test leg (macos-15-intel) ended \`$RESULT\`."
+            if [ "$RESULT" = cancelled ]; then
+              echo "A cancelled leg hit its timeout-minutes."
+            fi
+            echo
+            echo "- Run: $RUN_URL"
+            echo "- Ref: \`$TESTED_REF\`"
+            echo
+            echo "Steps that did not pass:"
+            echo '```'
+            echo "${steps:-none found; see the run log}"
+            echo '```'
+          } > body.md
+          gh label create intel-nightly --description "Nightly Intel Mac test leg failure" --color D93F0B 2>/dev/null || true
+          existing=$(gh issue list --label intel-nightly --state open --json number --jq '.[0].number // empty')
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --body-file body.md
+          else
+            gh issue create --label intel-nightly --title "Nightly Intel Mac tests failed" --body-file body.md
+          fi

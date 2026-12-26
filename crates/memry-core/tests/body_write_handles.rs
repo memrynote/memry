@@ -7,6 +7,7 @@
 //! second process opening the vault has, so the threads here stand in for
 //! one.
 
+use crate::support;
 use std::path::Path;
 use std::sync::{Arc, Barrier};
 use std::thread;
@@ -44,7 +45,7 @@ fn create_note(path: &Path) {
 
 #[test]
 fn concurrent_handles_on_one_database_keep_the_body_replayable() {
-    let dir = std::env::temp_dir().join(format!("memry-5734-{}", std::process::id()));
+    let dir = support::scratch_dir("body-write-handles").keep();
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("temp dir");
     let path = dir.join("data.db");

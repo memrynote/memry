@@ -196,8 +196,7 @@
     "fileNotFound": "لم يتم العثور على الملف: {target}",
     "openLinkedItemFailed": "تعذّر فتح العنصر المرتبط",
     "errorPrefix": "خطأ:",
-    "deleteFailed": "تعذّر حذف إدخال اليوميات",
-    "bookmarkFailed": "تعذّر تحديث الإشارة المرجعية"
+    "deleteFailed": "تعذّر حذف إدخال اليوميات"
   },
   "export": {
     "noteTitle": "اليوميات - {day} {month} {year}"

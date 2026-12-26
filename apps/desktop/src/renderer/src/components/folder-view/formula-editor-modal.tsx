@@ -33,7 +33,9 @@ import type { NoteWithProperties } from '@memry/contracts/folder-view-api'
 import { createLogger } from '@/lib/logger'
 import { toast } from 'sonner'
 import { extractErrorMessage } from '@/lib/ipc-error'
+import { getPropertyLabel } from '@/lib/contract-display-names'
 import { useT } from '@memry/i18n/renderer'
+import { isTabKey } from '@/lib/keyboard-event-key'
 
 const log = createLogger('Component:FormulaEditorModal')
 
@@ -227,7 +229,7 @@ export function FormulaEditorModal({
   // Build suggestions list including user-defined properties
   const suggestions = useMemo(() => {
     const propertyVars: AutocompleteSuggestion[] = availableProperties.map((prop) => ({
-      label: prop.name,
+      label: getPropertyLabel(prop.name),
       signature: `(${prop.type})`,
       insertText: prop.name,
       type: 'variable' as const
@@ -235,7 +237,7 @@ export function FormulaEditorModal({
 
     // Combine base suggestions with property variables, avoiding duplicates
     const baseLabels = new Set(BASE_SUGGESTIONS.map((s) => s.label))
-    const uniqueProps = propertyVars.filter((p) => !baseLabels.has(p.label))
+    const uniqueProps = propertyVars.filter((p) => !baseLabels.has(p.insertText))
 
     return [...BASE_SUGGESTIONS, ...uniqueProps]
   }, [availableProperties])
@@ -404,7 +406,14 @@ export function FormulaEditorModal({
               <TooltipProvider>
                 <Tooltip>
                   <TooltipTrigger asChild>
-                    <Button variant="ghost" size="icon" className="h-6 w-6">
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="h-6 w-6"
+                      aria-label={tPhaseF(
+                        'phaseF.componentsFolderViewFormulaEditorModal.functionHelp'
+                      )}
+                    >
                       <HelpCircle className="h-4 w-4" />
                     </Button>
                   </TooltipTrigger>
@@ -428,7 +437,7 @@ export function FormulaEditorModal({
                   if (handleAutocompleteKeyDown(e)) {
                     e.preventDefault()
                     // If Tab or Enter was pressed and we have suggestions, accept it
-                    if ((e.key === 'Tab' || e.key === 'Enter') && filteredSuggestions.length > 0) {
+                    if ((isTabKey(e) || e.key === 'Enter') && filteredSuggestions.length > 0) {
                       const newValue = acceptSelected(expression)
                       if (newValue !== null) {
                         setExpression(newValue)

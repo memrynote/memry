@@ -6,62 +6,35 @@
 // live, skipped, with the reason.
 //
 // Every row is written by the app itself (watcher, import runner). The native folder picker
-// can't be filmed or driven, so setup answers the next picker call in the main process with the
-// import folder's path.
-import { execFileSync } from 'node:child_process'
+// can't be filmed or driven, so setup queues the import folder's path as the next picker's
+// answer (the test-mode build's dialog queue).
 import * as fs from 'node:fs'
 import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { closeOtherTabs, open, settle } from '../../engine/kit.mjs'
+import { answerNextDialog, closeOtherTabs, invoke, open, settle } from '../../engine/kit.mjs'
 
 const ASSETS = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../vault/assets')
 const PHOTO = path.join(ASSETS, 'obsidian-vault-sketchbook/attachments/tram-28.jpg')
 const SKETCH = 'Studio North/homepage-v3.sketch'
 
-/** The running app's main process, through agent-app.mjs (clip.mjs set the slot's ports). */
-const mainEval = (expr) =>
-  execFileSync(
-    'node',
-    [path.join(process.env.MEMRY_SOCIAL_APP, 'apps/desktop/scripts/agent-app.mjs'), 'eval', expr],
-    {
-      encoding: 'utf8'
-    }
-  ).trim()
-
-/** Off camera: the next native file picker returns `paths` instead of opening. */
-function answerNextPicker(paths) {
-  mainEval(`(() => {
-    const { dialog } = process.mainModule.require('electron')
-    const real = dialog.showOpenDialog
-    dialog.showOpenDialog = async () => {
-      dialog.showOpenDialog = real
-      return { canceled: false, filePaths: ${JSON.stringify(paths)} }
-    }
-    return 'armed'
-  })()`)
-}
-
 /** Wait until the app's log holds `n` more entries than `before` (it writes them itself). */
 async function logged(page, before, n = 1) {
   for (let i = 0; i < 50; i++) {
-    const { entries } = await page.evaluate(() =>
-      window.api.vaultActivity.list({ limit: 200, filter: 'all' })
-    )
+    const { entries } = await invoke(page, 'vault_activity_list', { limit: 200, filter: 'all' })
     if (entries.length >= before + n) return entries.length
     await page.waitForTimeout(200)
   }
   throw new Error('The vault activity log did not record the change')
 }
 const count = async (page) =>
-  (await page.evaluate(() => window.api.vaultActivity.list({ limit: 200, filter: 'all' }))).entries
-    .length
+  (await invoke(page, 'vault_activity_list', { limit: 200, filter: 'all' })).entries.length
 
 const row = (page, text) =>
   page.getByTestId('vault-activity-list').locator('li').filter({ hasText: text }).first()
 
 let vault
 export async function setup({ page }) {
-  vault = (await page.evaluate(() => window.api.vault.getStatus())).path
+  vault = (await invoke(page, 'vault_get_status')).path
   await open(page, 'Ideas backlog')
   await closeOtherTabs(page, 'Ideas backlog')
   if (await page.locator('[aria-label="Resize Day Panel"]').count()) {
@@ -89,7 +62,7 @@ export async function setup({ page }) {
   fs.cpSync(path.join(ASSETS, 'activity-log-notes'), folder, { recursive: true })
   fs.mkdirSync(path.join(folder, 'images'))
   fs.copyFileSync(PHOTO, path.join(folder, 'images/tram-28.jpg'))
-  answerNextPicker([folder])
+  await answerNextDialog(page, 'OpenFolder', [folder])
   await page.getByRole('button', { name: 'Settings', exact: true }).first().click()
   await page.waitForTimeout(800)
   await page.getByRole('button', { name: 'Import', exact: true }).first().click()
@@ -183,7 +156,10 @@ export const checks = [
   [
     'the import reached the vault: 4 notes under Markdown/',
     (query) => {
-      const [r] = query(`SELECT COUNT(*) n FROM note_metadata WHERE path LIKE 'Markdown/%.md'`)
+      const [r] = query(
+        `SELECT COUNT(*) n FROM notes WHERE file_type = 'markdown'
+         AND (folder_path = 'Markdown' OR folder_path LIKE 'Markdown/%')`
+      )
       return r.n === 4 ? null : JSON.stringify(r)
     }
   ]

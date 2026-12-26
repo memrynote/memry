@@ -116,9 +116,8 @@ Run the desktop app first: `pnpm dev`.
    click Allow (first time), and the capture lands in the inbox. Button shows
    "Opening Memry…" while polling; times out after 20 s with an error if the
    app never came up.
-   **macOS `pnpm dev`:** run `pnpm --filter @memry/desktop dev:protocol` once
-   so the dev Electron registers `memry://`, or test this path against a
-   packaged build.
+   **macOS:** Test this step with the packaged desktop app. macOS registers
+   `memry://` from the app bundle, not from `pnpm dev`.
 6. **Origin header check (the known risk):** if `/capture` returns 401
    `origin-not-allowed`/`bad-token` despite a successful pair, Chrome is not
    attaching `Origin: chrome-extension://<id>` on the background fetch — verify

@@ -1,5 +1,5 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { screen, waitFor } from '@testing-library/react'
+import { act, screen, waitFor } from '@testing-library/react'
 import { I18nextProvider } from 'react-i18next'
 import type { i18n as I18nInstance } from 'i18next'
 import { createRendererI18n } from '@memry/i18n/renderer'
@@ -7,17 +7,38 @@ import { renderWithProviders, userEvent } from '@tests/utils/render'
 import type { CalendarSourceRecord } from '@/services/calendar-service'
 import { IcsCalendarSubscriptions } from './ics-calendar-subscriptions'
 
-const { mockListSources, mockSubscribe, mockRefresh, mockUnsubscribe, mockUpdate, toastMock } =
-  vi.hoisted(() => ({
-    mockListSources: vi.fn(),
-    mockSubscribe: vi.fn(),
-    mockRefresh: vi.fn(),
-    mockUnsubscribe: vi.fn(),
-    mockUpdate: vi.fn(),
-    toastMock: { success: vi.fn() }
-  }))
+const {
+  mockListSources,
+  mockSubscribe,
+  mockRefresh,
+  mockUnsubscribe,
+  mockUpdate,
+  toastMock,
+  synced
+} = vi.hoisted(() => ({
+  synced: {
+    types: [] as readonly string[] | 'all',
+    callback: null as
+      | ((items: Array<{ itemId: string; type: string; itemOperation: string }>) => void)
+      | null
+  },
+  mockListSources: vi.fn(),
+  mockSubscribe: vi.fn(),
+  mockRefresh: vi.fn(),
+  mockUnsubscribe: vi.fn(),
+  mockUpdate: vi.fn(),
+  toastMock: { success: vi.fn() }
+}))
 
 vi.mock('sonner', () => ({ toast: toastMock }))
+
+vi.mock('@/services/sync-service', () => ({
+  onSyncedRecords: vi.fn((types, callback) => {
+    synced.types = types
+    synced.callback = callback
+    return () => {}
+  })
+}))
 
 vi.mock('@/services/calendar-service', () => ({
   onCalendarChanged: vi.fn(() => () => {}),
@@ -81,6 +102,27 @@ describe('Subscribed calendars (Settings → Calendar)', () => {
     mockUpdate.mockReset()
     toastMock.success.mockReset()
     mockListSources.mockResolvedValue({ sources: [] })
+    synced.callback = null
+  })
+
+  it('reads the list again when sync pulls a calendar source, not for other records', async () => {
+    renderSubscriptions()
+    await waitFor(() => expect(mockListSources).toHaveBeenCalledTimes(1))
+
+    const pull = (type: string): void => {
+      if (synced.types === 'all' || synced.types.includes(type)) {
+        synced.callback?.([{ itemId: `${type}-1`, type, itemOperation: 'update' }])
+      }
+    }
+
+    await act(async () => {
+      pull('task')
+      pull('calendar_event')
+    })
+    expect(mockListSources).toHaveBeenCalledTimes(1)
+
+    act(() => pull('calendar_source'))
+    await waitFor(() => expect(mockListSources).toHaveBeenCalledTimes(2))
   })
 
   it('subscribes with the pasted link and explains why a link was rejected', async () => {

@@ -2,6 +2,20 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { renderHook, waitFor, act } from '@testing-library/react'
 import { useTaskPreferences } from './use-task-preferences'
 
+const mocks = vi.hoisted(() => ({
+  getTaskSettings: vi.fn(),
+  setTaskSettings: vi.fn(),
+  onSettingsChanged: vi.fn()
+}))
+
+vi.mock('@/services/settings-service', () => ({
+  settingsService: {
+    getTaskSettings: mocks.getTaskSettings,
+    setTaskSettings: mocks.setTaskSettings
+  },
+  onSettingsChanged: mocks.onSettingsChanged
+}))
+
 const DEFAULTS = {
   defaultProjectId: null,
   defaultSortOrder: 'manual' as const,
@@ -16,17 +30,16 @@ describe('useTaskPreferences', () => {
   beforeEach(() => {
     settingsChangedListener = null
 
-    const settingsMock = window.api.settings as Record<string, unknown>
-    settingsMock.getTaskSettings = vi.fn().mockResolvedValue({ ...DEFAULTS })
-    settingsMock.setTaskSettings = vi.fn().mockResolvedValue({ success: true })
-    ;(window.api.onSettingsChanged as ReturnType<typeof vi.fn>).mockImplementation(
-      (cb: (event: { key: string; value: unknown }) => void) => {
+    mocks.getTaskSettings.mockReset().mockResolvedValue({ ...DEFAULTS })
+    mocks.setTaskSettings.mockReset().mockResolvedValue({ success: true })
+    mocks.onSettingsChanged
+      .mockReset()
+      .mockImplementation((cb: (event: { key: string; value: unknown }) => void) => {
         settingsChangedListener = cb
         return () => {
           settingsChangedListener = null
         }
-      }
-    )
+      })
   })
 
   it('loads task settings on mount', async () => {
@@ -40,7 +53,7 @@ describe('useTaskPreferences', () => {
 
     expect(result.current.settings).toEqual(DEFAULTS)
     expect(result.current.error).toBeNull()
-    expect(window.api.settings.getTaskSettings).toHaveBeenCalledOnce()
+    expect(mocks.getTaskSettings).toHaveBeenCalledOnce()
   })
 
   it('returns defaults while loading', () => {
@@ -51,9 +64,7 @@ describe('useTaskPreferences', () => {
   })
 
   it('handles load error gracefully', async () => {
-    ;(window.api.settings.getTaskSettings as ReturnType<typeof vi.fn>).mockRejectedValue(
-      new Error('DB read failed')
-    )
+    mocks.getTaskSettings.mockRejectedValue(new Error('DB read failed'))
 
     const { result } = renderHook(() => useTaskPreferences())
 
@@ -78,14 +89,14 @@ describe('useTaskPreferences', () => {
     })
 
     expect(success!).toBe(true)
-    expect(window.api.settings.setTaskSettings).toHaveBeenCalledWith({
+    expect(mocks.setTaskSettings).toHaveBeenCalledWith({
       defaultProjectId: 'proj-1'
     })
     expect(result.current.settings.defaultProjectId).toBe('proj-1')
   })
 
   it('handles update failure', async () => {
-    ;(window.api.settings.setTaskSettings as ReturnType<typeof vi.fn>).mockResolvedValue({
+    mocks.setTaskSettings.mockResolvedValue({
       success: false,
       error: 'Validation failed'
     })
@@ -107,9 +118,7 @@ describe('useTaskPreferences', () => {
   })
 
   it('handles update IPC exception', async () => {
-    ;(window.api.settings.setTaskSettings as ReturnType<typeof vi.fn>).mockRejectedValue(
-      new Error('IPC timeout')
-    )
+    mocks.setTaskSettings.mockRejectedValue(new Error('IPC timeout'))
 
     const { result } = renderHook(() => useTaskPreferences())
 
@@ -157,7 +166,7 @@ describe('useTaskPreferences', () => {
   })
 
   it('merges partial updates into existing settings', async () => {
-    ;(window.api.settings.getTaskSettings as ReturnType<typeof vi.fn>).mockResolvedValue({
+    mocks.getTaskSettings.mockResolvedValue({
       ...DEFAULTS,
       defaultProjectId: 'proj-existing',
       staleInboxDays: 14

@@ -79,9 +79,7 @@ describe('the cancel chord', () => {
     ['ч', 'KeyX']
   ])('cancels the item under the caret for key %s on %s', async (key, code) => {
     const id = await open('- [ ] Old errand')
-    ;(editor as unknown as { setTextCursorPosition: (id: string) => void }).setTextCursorPosition(
-      id
-    )
+    editor.setTextCursorPosition(id)
     const plugin = createChecklistCancelPlugin(editor, { canceled: 'Canceled' })
     const event = new KeyboardEvent('keydown', {
       key,

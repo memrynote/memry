@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
+import { commands } from '../../../../generated/bindings'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { toast } from 'sonner'
@@ -13,14 +14,6 @@ import {
 } from './quick-fields-card'
 
 vi.mock('sonner', () => ({ toast: { error: vi.fn() } }))
-
-type Api = {
-  tags: Record<string, Mock>
-  properties: Record<string, Mock>
-  onTagsChanged: Mock
-  onPropertyDefinitionChanged: Mock
-}
-const api = window.api as unknown as Api
 
 function field(name: string, extra: Partial<ResolvedField> = {}): ResolvedField {
   return { name, type: 'text', relation: null, definedBy: 'person', ...extra }
@@ -68,10 +61,8 @@ function renderCard(fields: ResolvedField[]) {
 }
 
 beforeEach(() => {
-  api.onTagsChanged = vi.fn().mockReturnValue(() => {})
-  api.onPropertyDefinitionChanged = vi.fn().mockReturnValue(() => {})
-  api.tags.getSchemaSnapshot = vi.fn().mockResolvedValue(snapshot)
-  api.tags.searchObjects = vi.fn().mockResolvedValue({
+  vi.mocked(commands.tagsGetSchemaSnapshot).mockResolvedValue(snapshot)
+  vi.mocked(commands.tagsSearchObjects).mockResolvedValue({
     matches: [
       {
         noteId: 'n_acme',
@@ -85,13 +76,13 @@ beforeEach(() => {
     ],
     complete: true
   })
-  api.properties.merge = vi.fn().mockResolvedValue({ success: true })
-  api.properties.resolveRefs = vi.fn().mockImplementation((uris: string[]) =>
+  vi.mocked(commands.propertiesMerge).mockResolvedValue({ properties: {}, removed: [] })
+  vi.mocked(commands.propertiesResolveRefs).mockImplementation((uris: string[]) =>
     Promise.resolve(
       uris.map((uri) => ({
         uri,
         targetType: 'note',
-        targetId: uri.split('/').pop(),
+        targetId: uri.slice(uri.lastIndexOf('/') + 1),
         title: 'Acme',
         exists: true
       }))
@@ -163,7 +154,7 @@ describe('QuickFieldsCard', () => {
     await userEvent.type(screen.getByPlaceholderText('Add age'), '36{Enter}')
 
     await waitFor(() =>
-      expect(api.properties.merge).toHaveBeenCalledWith('n_ada', { Role: 'CTO', Age: 36 })
+      expect(commands.propertiesMerge).toHaveBeenCalledWith('n_ada', { Role: 'CTO', Age: 36 })
     )
     expect(onClose).toHaveBeenCalledTimes(1)
   })
@@ -174,7 +165,7 @@ describe('QuickFieldsCard', () => {
     await userEvent.click(screen.getByRole('button', { name: /Done/ }))
 
     expect(onClose).toHaveBeenCalledTimes(1)
-    expect(api.properties.merge).not.toHaveBeenCalled()
+    expect(commands.propertiesMerge).not.toHaveBeenCalled()
   })
 
   it('Escape and "Later" close without saving what was typed', async () => {
@@ -185,11 +176,11 @@ describe('QuickFieldsCard', () => {
 
     await userEvent.click(screen.getByRole('button', { name: /Later/ }))
     expect(onClose).toHaveBeenCalledTimes(2)
-    expect(api.properties.merge).not.toHaveBeenCalled()
+    expect(commands.propertiesMerge).not.toHaveBeenCalled()
   })
 
   it('tells the user when saving fails', async () => {
-    api.properties.merge.mockResolvedValue({ success: false, error: 'vault locked' })
+    vi.mocked(commands.propertiesMerge).mockRejectedValue(new Error('vault locked'))
     renderCard([field('Role')])
 
     await userEvent.type(screen.getByPlaceholderText('Add role'), 'CTO{Enter}')
@@ -213,7 +204,7 @@ describe('QuickFieldsCard', () => {
     await userEvent.click(screen.getByRole('button', { name: /Done/ }))
 
     await waitFor(() =>
-      expect(api.properties.merge).toHaveBeenCalledWith('n_ada', {
+      expect(commands.propertiesMerge).toHaveBeenCalledWith('n_ada', {
         Employer: ['memry://note/n_acme']
       })
     )
@@ -235,6 +226,6 @@ describe('QuickFieldsCard', () => {
     // Enter picked the highlighted object; it did not also submit the card.
     expect(await screen.findByText('Acme')).toBeInTheDocument()
     expect(onClose).not.toHaveBeenCalled()
-    expect(api.properties.merge).not.toHaveBeenCalled()
+    expect(commands.propertiesMerge).not.toHaveBeenCalled()
   })
 })

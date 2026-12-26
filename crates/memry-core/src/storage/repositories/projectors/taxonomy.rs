@@ -17,7 +17,8 @@ use crate::api::errors::StorageError;
 
 use super::super::schema::{Field, Kind, Object, ProjectionError, read_fields};
 use super::{
-    ItemContext, clock_text, failed, flag, instant, number_or_default, text, text_or_default,
+    ItemContext, clock_text, failed, flag, instant, number_or_default, project_icon_color, text,
+    text_or_default,
 };
 
 /// §13.7.10. `icon` is `z.string().nullable()`: the key is always present and
@@ -143,15 +144,7 @@ pub fn project_folder_config(
         ],
     )
     .map_err(failed)?;
-    super::project_icon_color(
-        conn,
-        "folder_config",
-        item.item_id,
-        "icon",
-        item.deleted_at,
-        view,
-    )?;
-    Ok(())
+    project_icon_color(conn, "folder_config", item, view)
 }
 
 pub fn project_tag_definition(
@@ -159,17 +152,18 @@ pub fn project_tag_definition(
     item: ItemContext<'_>,
     view: &Object,
 ) -> Result<(), StorageError> {
-    // Absent means "cannot tell" and the receiver honours the colour (§13.7.7),
-    // which is the same outcome as an authored colour: only a sender that knows
-    // the field can say `false`, and `false` is the one value that must not
-    // repaint another device's tag.
-    let color_authored = flag(view, "colorAuthored").unwrap_or(1);
+    // Absent means a legacy sender that does not know `colorAuthored`: the
+    // receiver honours its colour on apply without claiming authorship
+    // (Electron's `colorAuthored: data.colorAuthored === true` and the table's
+    // `DEFAULT 0`).
+    let color_authored = flag(view, "colorAuthored").unwrap_or(0);
     conn.execute(
         "INSERT INTO tag_definitions (
              name, color, color_authored, icon, category_id, sort_order, views,
              created_at, clock, synced_at, deleted_at
          ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
          ON CONFLICT(name) DO UPDATE SET
+             name = excluded.name,
              color = excluded.color,
              color_authored = excluded.color_authored,
              icon = excluded.icon,
@@ -179,7 +173,10 @@ pub fn project_tag_definition(
              created_at = excluded.created_at,
              clock = excluded.clock,
              synced_at = excluded.synced_at,
-             deleted_at = excluded.deleted_at",
+             deleted_at = excluded.deleted_at
+         WHERE tag_definitions.deleted_at IS NOT NULL
+            OR excluded.deleted_at IS NULL
+            OR tag_definitions.name = excluded.name COLLATE BINARY",
         params![
             item.item_id,
             text_or_default(view, "color", ""),

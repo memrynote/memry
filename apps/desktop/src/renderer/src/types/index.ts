@@ -12,7 +12,6 @@ export interface TreeDataItem {
   inheritedIcon?: string // Parent'tan gelen ikon adı
 }
 
-// Re-export canonical inbox RPC types for renderer consumers.
 export type {
   InboxBulkResponse,
   InboxCaptureResponse,
@@ -24,7 +23,7 @@ export type {
   InboxListResponse,
   InboxProcessingStatus,
   InboxStats
-} from '@memry/rpc/inbox'
+} from '@/lib/inbox-client'
 
 // Metadata types for type-specific content
 export interface LinkMetadata {

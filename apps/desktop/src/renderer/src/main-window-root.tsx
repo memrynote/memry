@@ -1,8 +1,19 @@
 import App from './App'
-import { CrdtPersistenceNotice } from './components/crdt-persistence-notice'
-import { AuthProvider } from './contexts/auth-context'
+import { AuthProvider, useAuth } from './contexts/auth-context'
 import { SyncProvider } from './contexts/sync-context'
+import { EncryptionSetupModal } from './components/sync/encryption-setup-modal'
+import { useFirstRunWizardActive } from './components/onboarding-wizard/first-run-store'
 import { WritebackFailureNotice } from './components/writeback-failure-notice'
+import { OptionRenameUnfinishedNotice } from './components/option-rename-unfinished-notice'
+
+function EncryptionSetupGate(): React.JSX.Element | null {
+  const { state: authState } = useAuth()
+  const firstRunActive = useFirstRunWizardActive()
+  if (authState.status !== 'authenticated' || !authState.encryptionPromptOpen || firstRunActive) {
+    return null
+  }
+  return <EncryptionSetupModal />
+}
 
 /**
  * The main window's tree below the providers every window shares (main.tsx).
@@ -14,9 +25,10 @@ export function MainWindowRoot(): React.JSX.Element {
     <AuthProvider>
       <SyncProvider>
         <App />
+        <EncryptionSetupGate />
         {/* After <App />, so the Toaster it renders is already mounted. */}
-        <CrdtPersistenceNotice />
         <WritebackFailureNotice />
+        <OptionRenameUnfinishedNotice />
       </SyncProvider>
     </AuthProvider>
   )

@@ -1,0 +1,497 @@
+{
+  "name": "folder-view",
+  "steps": [
+    {
+      "argv": [
+        "--json",
+        "notes",
+        "create",
+        "One",
+        "--folder",
+        "projects",
+        "--properties",
+        "{\"status\":\"draft\",\"n\":2,\"due\":\"2026-03-04\"}"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id1>\",\"path\":\"projects/One.md\",\"title\":\"One\",\"content\":\"\",\"tags\":[],\"properties\":{\"status\":\"draft\",\"n\":2,\"due\":\"2026-03-04\"},\"emoji\":null,\"localOnly\":false,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"journalDate\":null,\"wordCount\":0,\"snippet\":\"\"}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "notes",
+        "create",
+        "Two",
+        "--folder",
+        "projects/sub",
+        "--content",
+        "two words",
+        "--properties",
+        "{\"status\":\"done\",\"tags2\":[\"a\"]}"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id2>\",\"path\":\"projects/sub/Two.md\",\"title\":\"Two\",\"content\":\"two words\\n\",\"tags\":[],\"properties\":{\"status\":\"done\",\"tags2\":[\"a\"]},\"emoji\":null,\"localOnly\":false,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"journalDate\":null,\"wordCount\":2,\"snippet\":\"two words\"}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "notes",
+        "create",
+        "Three",
+        "--folder",
+        "other",
+        "--properties",
+        "{\"flag\":true}"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id3>\",\"path\":\"other/Three.md\",\"title\":\"Three\",\"content\":\"\",\"tags\":[],\"properties\":{\"flag\":true},\"emoji\":null,\"localOnly\":false,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"journalDate\":null,\"wordCount\":0,\"snippet\":\"\"}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "folder-view"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Usage: memrynote [--vault <path>] folder-view config|set-config|views|set-view|delete-view|list|properties|suggestions|exists\n"
+    },
+    {
+      "argv": [
+        "folder-view",
+        "frob"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Usage: memrynote [--vault <path>] folder-view config|set-config|views|set-view|delete-view|list|properties|suggestions|exists\n"
+    },
+    {
+      "argv": [
+        "folder-view",
+        "config"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing folder path\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "folder-view",
+        "config",
+        "projects"
+      ],
+      "exit": 0,
+      "stdout": "{\"config\":{\"path\":\"projects\",\"views\":[{\"name\":\"Default\",\"type\":\"table\",\"default\":true,\"columns\":[{\"id\":\"title\",\"width\":250},{\"id\":\"folder\",\"width\":120},{\"id\":\"tags\",\"width\":150},{\"id\":\"modified\",\"width\":130}]}]},\"isDefault\":true}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "folder-view",
+        "views",
+        "projects"
+      ],
+      "exit": 0,
+      "stdout": "{\n  \"views\": [\n    {\n      \"name\": \"Default\",\n      \"type\": \"table\",\n      \"default\": true,\n      \"columns\": [\n        {\n          \"id\": \"title\",\n          \"width\": 250\n        },\n        {\n          \"id\": \"folder\",\n          \"width\": 120\n        },\n        {\n          \"id\": \"tags\",\n          \"width\": 150\n        },\n        {\n          \"id\": \"modified\",\n          \"width\": 130\n        }\n      ]\n    }\n  ],\n  \"defaultIndex\": 0\n}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "folder-view",
+        "set-view",
+        "projects",
+        "{\"name\":\"Board\",\"type\":\"kanban\"}"
+      ],
+      "exit": 0,
+      "stdout": "{\n  \"success\": true\n}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "folder-view",
+        "set-view",
+        "projects",
+        "{\"name\":\"Table\",\"type\":\"table\",\"default\":true,\"columns\":[{\"id\":\"title\",\"width\":200}]}"
+      ],
+      "exit": 0,
+      "stdout": "{\"success\":true}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "folder-view",
+        "views",
+        "projects"
+      ],
+      "exit": 0,
+      "stdout": "{\"views\":[{\"name\":\"Board\",\"type\":\"kanban\",\"default\":false},{\"name\":\"Table\",\"type\":\"table\",\"default\":true,\"columns\":[{\"id\":\"title\",\"width\":200}]}],\"defaultIndex\":1}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "folder-view",
+        "set-view",
+        "projects",
+        "{\"name\":\"Board\",\"type\":\"list\",\"default\":true}"
+      ],
+      "exit": 0,
+      "stdout": "{\"success\":true}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "folder-view",
+        "config",
+        "projects"
+      ],
+      "exit": 0,
+      "stdout": "{\n  \"config\": {\n    \"path\": \"projects\",\n    \"views\": [\n      {\n        \"name\": \"Board\",\n        \"type\": \"list\",\n        \"default\": true\n      },\n      {\n        \"name\": \"Table\",\n        \"type\": \"table\",\n        \"default\": false,\n        \"columns\": [\n          {\n            \"id\": \"title\",\n            \"width\": 200\n          }\n        ]\n      }\n    ]\n  },\n  \"isDefault\": false\n}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "folder-view",
+        "set-view",
+        "projects",
+        "{\"name\":\"   \"}"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Folder view name is required\n"
+    },
+    {
+      "argv": [
+        "folder-view",
+        "set-view",
+        "projects",
+        "nope"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "folder view must be a JSON object\n"
+    },
+    {
+      "argv": [
+        "folder-view",
+        "set-view",
+        "projects"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "folder view must be a JSON object\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "folder-view",
+        "set-config",
+        "projects",
+        "{\"template\":\"tpl-1\",\"inherit\":false,\"formulas\":{\"double\":\"n * 2\"},\"summaries\":{\"n\":\"sum\"}}"
+      ],
+      "exit": 0,
+      "stdout": "{\"success\":true}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "folder-view",
+        "config",
+        "projects"
+      ],
+      "exit": 0,
+      "stdout": "{\"config\":{\"path\":\"projects\",\"template\":\"tpl-1\",\"inherit\":false,\"views\":[{\"name\":\"Board\",\"type\":\"list\",\"default\":true},{\"name\":\"Table\",\"type\":\"table\",\"default\":false,\"columns\":[{\"id\":\"title\",\"width\":200}]}],\"formulas\":{\"double\":\"n * 2\"},\"summaries\":{\"n\":\"sum\"}},\"isDefault\":false}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "folder-view",
+        "set-config",
+        "projects",
+        "[1]"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "folder view config must be a JSON object\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "folder-view",
+        "set-config",
+        "projects",
+        "{\"inherit\":true,\"template\":null}"
+      ],
+      "exit": 0,
+      "stdout": "{\"success\":true}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "folder-view",
+        "config",
+        "projects"
+      ],
+      "exit": 0,
+      "stdout": "{\"config\":{\"path\":\"projects\",\"views\":[{\"name\":\"Board\",\"type\":\"list\",\"default\":true},{\"name\":\"Table\",\"type\":\"table\",\"default\":false,\"columns\":[{\"id\":\"title\",\"width\":200}]}],\"formulas\":{\"double\":\"n * 2\"},\"summaries\":{\"n\":\"sum\"}},\"isDefault\":false}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "folder-view",
+        "delete-view",
+        "projects",
+        "Board"
+      ],
+      "exit": 0,
+      "stdout": "{\"success\":true}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "folder-view",
+        "views",
+        "projects"
+      ],
+      "exit": 0,
+      "stdout": "{\"views\":[{\"name\":\"Table\",\"type\":\"table\",\"default\":true,\"columns\":[{\"id\":\"title\",\"width\":200}]}],\"defaultIndex\":0}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "folder-view",
+        "delete-view",
+        "projects",
+        "Missing"
+      ],
+      "exit": 0,
+      "stdout": "{\"success\":true}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "folder-view",
+        "views",
+        "projects"
+      ],
+      "exit": 0,
+      "stdout": "{\"views\":[{\"name\":\"Table\",\"type\":\"table\",\"default\":true,\"columns\":[{\"id\":\"title\",\"width\":200}]}],\"defaultIndex\":0}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "folder-view",
+        "set-config",
+        "../out",
+        "{}"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Refusing to open folder view: \"../out\" is the vault itself or outside it.\n"
+    },
+    {
+      "argv": [
+        "folder-view",
+        "views",
+        "../out"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Refusing to open folder view: \"../out\" is the vault itself or outside it.\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "folder-view",
+        "config",
+        "/"
+      ],
+      "exit": 0,
+      "stdout": "{\"config\":{\"path\":\"/\",\"views\":[{\"name\":\"Default\",\"type\":\"table\",\"default\":true,\"columns\":[{\"id\":\"title\",\"width\":250},{\"id\":\"folder\",\"width\":120},{\"id\":\"tags\",\"width\":150},{\"id\":\"modified\",\"width\":130}]}]},\"isDefault\":true}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "folder-view",
+        "list",
+        "projects"
+      ],
+      "exit": 0,
+      "stdout": "{\"notes\":[{\"id\":\"<id2>\",\"path\":\"projects/sub/Two.md\",\"title\":\"Two\",\"folder\":\"/sub\",\"tags\":[],\"created\":\"<iso>\",\"modified\":\"<iso>\",\"wordCount\":2,\"properties\":{\"status\":\"done\",\"tags2\":[\"a\"]}},{\"id\":\"<id1>\",\"path\":\"projects/One.md\",\"title\":\"One\",\"folder\":\"/\",\"tags\":[],\"created\":\"<iso>\",\"modified\":\"<iso>\",\"wordCount\":0,\"properties\":{\"status\":\"draft\",\"n\":2,\"due\":\"2026-03-04\"}}],\"total\":2,\"hasMore\":false}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "folder-view",
+        "list",
+        "projects",
+        "--limit",
+        "1",
+        "--offset",
+        "1"
+      ],
+      "exit": 0,
+      "stdout": "{\"notes\":[{\"id\":\"<id1>\",\"path\":\"projects/One.md\",\"title\":\"One\",\"folder\":\"/\",\"tags\":[],\"created\":\"<iso>\",\"modified\":\"<iso>\",\"wordCount\":0,\"properties\":{\"status\":\"draft\",\"n\":2,\"due\":\"2026-03-04\"}}],\"total\":2,\"hasMore\":false}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "folder-view",
+        "list",
+        "projects",
+        "--limit",
+        "0"
+      ],
+      "exit": 0,
+      "stdout": "{\"notes\":[],\"total\":1,\"hasMore\":true}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "folder-view",
+        "list",
+        "projects",
+        "--limit",
+        "abc"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Invalid number: abc\n"
+    },
+    {
+      "argv": [
+        "folder-view",
+        "list"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing folder path\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "folder-view",
+        "list",
+        "other"
+      ],
+      "exit": 0,
+      "stdout": "{\"notes\":[{\"id\":\"<id3>\",\"path\":\"other/Three.md\",\"title\":\"Three\",\"folder\":\"/\",\"tags\":[],\"created\":\"<iso>\",\"modified\":\"<iso>\",\"wordCount\":0,\"properties\":{\"flag\":true}}],\"total\":1,\"hasMore\":false}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "folder-view",
+        "properties",
+        "projects"
+      ],
+      "exit": 0,
+      "stdout": "{\"builtIn\":[{\"id\":\"title\",\"displayName\":\"Title\",\"type\":\"text\"},{\"id\":\"folder\",\"displayName\":\"Folder\",\"type\":\"text\"},{\"id\":\"tags\",\"displayName\":\"Tags\",\"type\":\"multiselect\"},{\"id\":\"created\",\"displayName\":\"Created\",\"type\":\"date\"},{\"id\":\"modified\",\"displayName\":\"Modified\",\"type\":\"date\"},{\"id\":\"wordCount\",\"displayName\":\"WordCount\",\"type\":\"number\"}],\"properties\":[{\"name\":\"status\",\"usageCount\":2,\"type\":\"text\"},{\"name\":\"tags2\",\"usageCount\":1,\"type\":\"multiselect\"},{\"name\":\"n\",\"usageCount\":1,\"type\":\"number\"},{\"name\":\"due\",\"usageCount\":1,\"type\":\"date\"}],\"formulas\":[{\"id\":\"double\",\"expression\":\"n * 2\"}]}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "folder-view",
+        "properties",
+        "other"
+      ],
+      "exit": 0,
+      "stdout": "{\n  \"builtIn\": [\n    {\n      \"id\": \"title\",\n      \"displayName\": \"Title\",\n      \"type\": \"text\"\n    },\n    {\n      \"id\": \"folder\",\n      \"displayName\": \"Folder\",\n      \"type\": \"text\"\n    },\n    {\n      \"id\": \"tags\",\n      \"displayName\": \"Tags\",\n      \"type\": \"multiselect\"\n    },\n    {\n      \"id\": \"created\",\n      \"displayName\": \"Created\",\n      \"type\": \"date\"\n    },\n    {\n      \"id\": \"modified\",\n      \"displayName\": \"Modified\",\n      \"type\": \"date\"\n    },\n    {\n      \"id\": \"wordCount\",\n      \"displayName\": \"WordCount\",\n      \"type\": \"number\"\n    }\n  ],\n  \"properties\": [\n    {\n      \"name\": \"flag\",\n      \"usageCount\": 1,\n      \"type\": \"checkbox\"\n    }\n  ],\n  \"formulas\": []\n}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "folder-view",
+        "properties",
+        "../out"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Refusing to open folder view: \"../out\" is the vault itself or outside it.\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "folder-view",
+        "suggestions",
+        "{one}"
+      ],
+      "exit": 0,
+      "stdout": "{\"suggestions\":[{\"path\":\"other\",\"confidence\":0.45,\"reason\":\"Contains 1 note\"},{\"path\":\"projects/sub\",\"confidence\":0.45,\"reason\":\"Contains 1 note\"}]}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "folder-view",
+        "suggestions",
+        "nope"
+      ],
+      "exit": 0,
+      "stdout": "{\"suggestions\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "folder-view",
+        "suggestions"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing note id\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "folder-view",
+        "exists",
+        "projects"
+      ],
+      "exit": 0,
+      "stdout": "{\"exists\":true}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "folder-view",
+        "exists",
+        "/projects/sub/"
+      ],
+      "exit": 0,
+      "stdout": "{\"exists\":true}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "folder-view",
+        "exists",
+        "nope"
+      ],
+      "exit": 0,
+      "stdout": "{\"exists\":false}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "folder-view",
+        "exists"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing folder path\n"
+    }
+  ]
+}

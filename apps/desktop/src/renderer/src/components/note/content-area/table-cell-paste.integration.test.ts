@@ -58,9 +58,12 @@ afterEach(() => {
   }
 })
 
-function mountEditor(uploadFile?: (file: File) => Promise<string>): BlockNoteEditor {
+function mountEditor(
+  uploadFile?: (file: File) => Promise<string>,
+  pasteOsFiles?: () => void
+): BlockNoteEditor {
   const editor = BlockNoteEditor.create({
-    pasteHandler: handleEditorPaste,
+    pasteHandler: (context) => handleEditorPaste({ ...context, pasteOsFiles }),
     uploadFile,
     initialContent: [
       { type: 'paragraph', content: 'Intro' },
@@ -152,6 +155,66 @@ function tableCells(editor: BlockNoteEditor): string[][] {
     )
   )
 }
+
+describe('pasting WebKit-converted spaces', () => {
+  const paragraphText = (blocks: BlockNoteEditor['document']): string => {
+    const content = blocks.find((block) => block.type === 'paragraph')?.content
+    return Array.isArray(content)
+      ? content.map((inline) => (inline.type === 'text' ? inline.text : '')).join('')
+      : ''
+  }
+
+  it('pastes external HTML with ordinary spaces by inline marks and keeps an intentional NBSP on save', async () => {
+    const editor = mountEditor()
+    placeCursorAfter(editor, 'Intro')
+    const data = new FakeDataTransfer()
+    const space = '<span class="Apple-converted-space">&nbsp;</span>'
+    data.setData(
+      'text/html',
+      `<p>Alpha${space}<strong>Beta</strong>${space}Gamma and 10&nbsp;kg</p>`
+    )
+    data.setData('text/plain', 'fallback is not selected')
+
+    dispatchClipboardEvent(editor, 'paste', data)
+
+    const expected = 'IntroAlpha Beta Gamma and 10\u00a0kg'
+    expect(paragraphText(editor.document)).toBe(expected)
+    expect(editor.document.find((block) => block.type === 'paragraph')?.content).toEqual(
+      expect.arrayContaining([{ type: 'text', text: 'Beta', styles: { bold: true } }])
+    )
+    const markdown = await serializeBlocksPreservingBlanks(editor, editor.document)
+    expect(paragraphText(await parseMarkdownPreservingBlanks(editor, markdown))).toBe(expected)
+  })
+
+  it('normalizes external HTML in a cell without changing an unmarked NBSP or surrounding cells', () => {
+    const editor = mountEditor()
+    placeCursorAfter(editor, 'Kaan')
+    const data = new FakeDataTransfer()
+    data.setData(
+      'text/html',
+      '<p>X<span class="extra Apple-converted-space">&#160;</span>Y&nbsp;Z</p>'
+    )
+
+    dispatchClipboardEvent(editor, 'paste', data)
+
+    expect(tableCells(editor)).toEqual([
+      ['Task', 'Owner'],
+      ['Ship it', 'KaanX Y\u00a0Z'],
+      ['Review', 'Nobody']
+    ])
+  })
+
+  it('does not normalize literal NBSP in the plain-text clipboard flavour', async () => {
+    const editor = mountEditor()
+    placeCursorAfter(editor, 'Intro')
+
+    pastePlainText(editor, 'Keep 10\u00a0kg together')
+
+    await vi.waitFor(() =>
+      expect(paragraphText(editor.document)).toBe('IntroKeep 10\u00a0kg together')
+    )
+  })
+})
 
 describe('pasting markdown with Windows line endings', () => {
   // A markdown document copied from Claude or bolt.new on Windows carries
@@ -266,6 +329,37 @@ describe('pasting an image copied outside the app', () => {
     )
     expect(uploads).toEqual([])
     expect(JSON.stringify(editor.document)).toContain('Quarterly numbers')
+  })
+})
+
+// #7217: WebKitGTK names a file manager's copy as `text/uri-list` and hands the page neither the
+// files nor the list, so the paste asks the shell for them.
+describe('pasting files a Linux file manager copied', () => {
+  it('asks the shell for the files when the page was handed none', () => {
+    const pasteOsFiles = vi.fn()
+    const editor = mountEditor(undefined, pasteOsFiles)
+    const before = JSON.stringify(editor.document)
+    const data = new FakeDataTransfer()
+    data.setData('text/uri-list', '')
+
+    dispatchClipboardEvent(editor, 'paste', data)
+
+    expect(pasteOsFiles).toHaveBeenCalledTimes(1)
+    expect(JSON.stringify(editor.document)).toBe(before)
+  })
+
+  it('pastes a copied web link as a link without asking the shell', () => {
+    const pasteOsFiles = vi.fn()
+    const editor = mountEditor(undefined, pasteOsFiles)
+    placeCursorAfter(editor, 'Intro')
+    const data = new FakeDataTransfer()
+    data.setData('text/uri-list', 'https://example.com/')
+    data.setData('text/plain', 'https://example.com/')
+
+    dispatchClipboardEvent(editor, 'paste', data)
+
+    expect(pasteOsFiles).not.toHaveBeenCalled()
+    expect(JSON.stringify(editor.document[0])).toContain('https://example.com/')
   })
 })
 

@@ -1,14 +1,10 @@
+import { commands } from '../../../generated/bindings'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { createRef, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { InlineQuickFile } from './inline-quick-file'
 import { LinkPreview } from './inbox-detail/link-preview'
-import {
-  FolderRevealHandler,
-  RevealHandler,
-  TreeActionsExposer,
-  TreeFolderIcon
-} from './note-tree-internal'
+import { FolderRevealHandler, RevealHandler, TreeFolderIcon } from './note-tree-internal'
 import { QuickFileDropdown, getFilteredFolders } from './quick-file-dropdown'
 import { TabBarAction } from './tabs/tab-bar-action'
 import { TabContextMenu } from './tabs/tab-context-menu'
@@ -22,10 +18,7 @@ const mocks = vi.hoisted(() => ({
   closeTabsToRight: vi.fn(),
   dispatch: vi.fn(),
   dragMonitor: null as null | Record<string, (event?: any) => void>,
-  expandAll: vi.fn(),
   expandNode: vi.fn(),
-  expandNodes: vi.fn(),
-  collapseAll: vi.fn(),
   setActiveTab: vi.fn(),
   toggleExpanded: vi.fn()
 }))
@@ -53,10 +46,7 @@ vi.mock('@/components/kibo-ui/tree', () => ({
   useTree: () => ({
     expandedIds: new Set(['folder-work']),
     toggleExpanded: mocks.toggleExpanded,
-    expandNode: mocks.expandNode,
-    expandNodes: mocks.expandNodes,
-    expandAll: mocks.expandAll,
-    collapseAll: mocks.collapseAll
+    expandNode: mocks.expandNode
   })
 }))
 
@@ -164,7 +154,7 @@ function tab(overrides: Partial<Tab> = {}): Tab {
     isPreview: false,
     isModified: false,
     isDeleted: false,
-    createdAt: Date.now(),
+    openedAt: Date.now(),
     lastAccessedAt: Date.now(),
     ...overrides
   }
@@ -185,7 +175,6 @@ beforeEach(() => {
     configurable: true,
     value: { writeText: vi.fn().mockResolvedValue(undefined) }
   })
-  window.api.showContextMenu = vi.fn().mockResolvedValue(null)
 })
 
 describe('cold renderer component smoke coverage', () => {
@@ -290,9 +279,9 @@ describe('cold renderer component smoke coverage', () => {
     expect(screen.getByRole('link')).toHaveAttribute('href', 'https://example.com/article')
   })
 
-  it('bridges note tree icon, reveal, folder reveal, and action exposer helpers', async () => {
+  it('bridges note tree icon, reveal, and folder reveal helpers', async () => {
     vi.useFakeTimers()
-    render(<TreeFolderIcon nodeId="folder-work" hasChildren />)
+    render(<TreeFolderIcon nodeId="folder-work" hasChildren icon={null} onIconChange={vi.fn()} />)
     fireEvent.click(screen.getByRole('button', { name: /folder true true/ }))
     expect(mocks.toggleExpanded).toHaveBeenCalledWith('folder-work')
 
@@ -336,24 +325,6 @@ describe('cold renderer component smoke coverage', () => {
     )
     void act(() => vi.advanceTimersByTime(100))
     expect(target.scrollIntoView).toHaveBeenCalled()
-
-    const ref = createRef<{
-      collapseAll: () => void
-      expandAll: () => void
-      expandNode: (id: string) => void
-      expandNodes: (ids: string[]) => void
-    }>()
-    const exposer = render(<TreeActionsExposer actionsRef={ref} />)
-    ref.current?.collapseAll()
-    ref.current?.expandAll()
-    ref.current?.expandNode('folder-home')
-    ref.current?.expandNodes(['folder-a'])
-    expect(mocks.collapseAll).toHaveBeenCalled()
-    expect(mocks.expandAll).toHaveBeenCalled()
-    expect(mocks.expandNode).toHaveBeenCalledWith('folder-home')
-    expect(mocks.expandNodes).toHaveBeenCalledWith(['folder-a'])
-    exposer.unmount()
-    expect(ref.current).toBeNull()
   })
 
   it('covers action button, context menu actions, and drag provider dispatches', async () => {
@@ -380,16 +351,15 @@ describe('cold renderer component smoke coverage', () => {
       'copy-path',
       'reveal'
     ]
-    window.api.showContextMenu = vi.fn()
     for (const id of selectedIds) {
-      vi.mocked(window.api.showContextMenu).mockResolvedValueOnce(id)
+      vi.mocked(commands.shellShowContextMenu).mockResolvedValueOnce(id)
       render(
         <TabContextMenu tab={menuTab} groupId="group-1">
           <button type="button">tab menu {id}</button>
         </TabContextMenu>
       )
       fireEvent.contextMenu(screen.getByRole('button', { name: `tab menu ${id}` }))
-      await waitFor(() => expect(window.api.showContextMenu).toHaveBeenCalled())
+      await waitFor(() => expect(commands.shellShowContextMenu).toHaveBeenCalled())
     }
     expect(mocks.closeTab).toHaveBeenCalledWith('tab-2', 'group-1')
     expect(mocks.closeOtherTabs).toHaveBeenCalledWith('tab-2', 'group-1')

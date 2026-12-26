@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { useCallback, useMemo, useRef, useState } from 'react'
 import { useT } from '@memry/i18n/renderer'
-import { useReducedMotion } from 'motion/react'
+import { useReducedMotionConfig } from 'motion/react'
 import {
   DndContext,
   DragOverlay,
@@ -140,7 +140,8 @@ export function TagsHubPage(): React.JSX.Element {
     reorder
   } = useTagCategories()
   const { openSidebarItem } = useSidebarNavigation()
-  const reduceMotion = useReducedMotion()
+  // The app's Reduce motion setting (app-managers.tsx's MotionConfig), else the OS preference.
+  const reduceMotion = useReducedMotionConfig()
 
   // What the list actually renders, standing in for the hook's data in two
   // consecutive phases of the same gesture: the live preview while a tag is

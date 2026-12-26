@@ -9,8 +9,9 @@
  *
  * Copying blocks puts the source on the clipboard as {@link
  * ATTACHMENT_SOURCE_MIME}. A paste of `blocknote/html` that carries it, into
- * another note, sends each attachment ref to main, which rewrites it relative
- * to the receiving note or copies the file over from the other vault. A block
+ * another note, sends each attachment ref to the host
+ * (`notes_adopt_pasted_attachment`), which rewrites it relative to the
+ * receiving note or copies the file over from the other vault. A block
  * whose file cannot be brought over is left out of the paste, with a toast, as
  * a failed upload is.
  *
@@ -19,22 +20,30 @@
 
 import { getI18n } from 'react-i18next'
 import { toast } from 'sonner'
+import { z } from 'zod'
 import {
-  PastedAttachmentSourceSchema,
-  type AdoptPastedAttachmentResult,
+  commands,
+  type PastedAdoption,
   type PastedAttachmentSource
-} from '@memry/contracts/notes-api'
+} from '../../../../../generated/bindings'
 import { createLogger } from '@/lib/logger'
-import { notesService } from '@/services/notes-service'
 
 const log = createLogger('PasteAttachments')
 
 /**
  * The clipboard flavour holding the copied blocks' {@link PastedAttachmentSource}
- * as JSON. Builds on either side of a version skew share a clipboard: a build
- * that predates it ignores it, and a paste without it keeps the refs as copied.
+ * as JSON. Builds on either side of a version skew, the Electron app included,
+ * share a clipboard: a build that predates it ignores it, and a paste without
+ * it keeps the refs as copied.
  */
 export const ATTACHMENT_SOURCE_MIME = 'memry/attachment-source'
+
+/** The flavour's JSON, as the Electron app's `PastedAttachmentSourceSchema` reads it. */
+const PastedAttachmentSourceSchema = z.object({
+  vaultPath: z.string().min(1),
+  notePath: z.string().min(1),
+  noteId: z.string().min(1)
+})
 
 const ATTACHMENT_BLOCKS = ['image', 'video', 'audio', 'file']
   .map((type) => `[data-content-type="${type}"][data-url]`)
@@ -140,15 +149,15 @@ export async function adoptPastedAttachments(
   const template = parseFragment(html)
   const blocks = vaultRefBlocks(template.content)
   // A file pasted twice in one go is copied once.
-  const outcomes = new Map<string, Promise<AdoptPastedAttachmentResult>>()
+  const outcomes = new Map<string, Promise<PastedAdoption>>()
   for (const block of blocks) {
     const ref = block.getAttribute('data-url') ?? ''
     if (outcomes.has(ref)) continue
     outcomes.set(
       ref,
-      notesService.adoptPastedAttachment({ noteId, ref, source }).catch((error: unknown) => {
+      commands.notesAdoptPastedAttachment(noteId, ref, source).catch((error: unknown) => {
         log.error('Adopting a pasted attachment failed', { noteId, error })
-        return { ok: false, reason: 'failed' }
+        return { status: 'failed', reason: 'failed' }
       })
     )
   }
@@ -156,7 +165,7 @@ export async function adoptPastedAttachments(
   const failures = new Set<'source-missing' | 'failed'>()
   for (const block of blocks) {
     const outcome = await outcomes.get(block.getAttribute('data-url') ?? '')
-    if (outcome?.ok) {
+    if (outcome?.status === 'adopted') {
       block.setAttribute('data-url', outcome.ref)
     } else {
       failures.add(outcome?.reason ?? 'failed')

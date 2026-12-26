@@ -6,25 +6,11 @@
  *
  *   npx tsx packages/contracts/scripts/gen-protocol-vectors.ts
  *   npx tsx packages/contracts/scripts/gen-protocol-vectors.ts --check
- *   npx tsx packages/contracts/scripts/gen-protocol-vectors.ts cbor-canonical
+ *   npx tsx packages/contracts/scripts/gen-protocol-vectors.ts bip39-unlock
  *
- * `--check` regenerates every class into a temporary directory and diffs
- * against the committed files WITHOUT writing. That is the FR-008 gate: a
- * constant change, a `pako` upgrade, a `cborg` upgrade or a field-order edit
- * becomes a red build rather than a code-review note. Desktop CI's static job
- * runs `--check` (`pnpm --filter @memry/contracts vectors:check`); CI never runs
- * the writing form.
- *
- * A bare class name regenerates that class alone, which is what makes a
- * one-class change reviewable.
- *
- * Rules every class obeys (contracts/conformance-vectors.md):
- *  - vectors come out of production code paths; a generator that reimplements
- *    the algorithm proves the generator;
- *  - verification is a separate program, in `src/__tests__/`, and the committed
- *    JSON is its input;
- *  - a change to a covered format updates the chapter and the vectors in the
- *    same change.
+ * --check verifies every frozen file against FROZEN.json and compares selected
+ * live builders' temporary outputs to committed files. Generation writes only
+ * live classes. Frozen names remain valid selectors but never load a builder.
  */
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -32,144 +18,15 @@ import { join } from 'node:path'
 
 import { ready } from 'libsodium-wrappers-sumo'
 
-import { buildBip39Unlock } from './vectors/bip39-unlock'
-import { buildCborCanonical } from './vectors/cbor-canonical'
-import { buildCompression } from './vectors/compression'
-import { buildCrdtUpdate } from './vectors/crdt-update'
-import { buildDeviceLinking } from './vectors/device-linking'
-import { buildFieldMerge } from './vectors/field-merge'
-import { buildJournal } from './vectors/journal'
-import { buildMarkdownRoundtrip } from './vectors/markdown-roundtrip'
-import { buildMarkdownSeed } from './vectors/markdown-seed'
-import { buildAttachmentManifest } from './vectors/attachment-manifest'
-import { buildBlockEdit } from './vectors/block-edit'
-import { buildCalendar } from './vectors/calendar'
-import { buildCalendarIcal } from './vectors/calendar-ical'
-import { buildCalendarWrite } from './vectors/calendar-write'
-import { buildEmbeddingInput } from './vectors/embedding-input'
-import { buildInbox } from './vectors/inbox'
-import { buildDeleteAttestation } from './vectors/delete-attestation'
-import { buildDeleteKeep } from './vectors/delete-keep'
-import { buildNoteBlocks } from './vectors/note-blocks'
-import { buildPackContainer } from './vectors/pack-container'
-import { buildPortalResolve } from './vectors/portal-resolve'
-import { buildPayloadSchemas } from './vectors/payload-schemas'
-import { buildRecordEnvelope } from './vectors/record-envelope'
-import { buildRecreateClock } from './vectors/recreate-clock'
-import { buildSettingsMerge } from './vectors/settings-merge'
-import { buildJournalMerge } from './vectors/journal-merge'
-import { buildJournalMergeSim } from './vectors/journal-merge-sim'
-import { buildTagFold } from './vectors/tag-fold'
-import { buildTagSchemaRefs } from './vectors/tag-schema-refs'
-import { buildTaskFiltering } from './vectors/task-filtering'
-import { buildTaskParsing } from './vectors/task-parsing'
-import { buildTextExtract } from './vectors/text-extract'
-import { buildVersionedValues } from './vectors/versioned-values'
-import { buildUnlinkedMentions } from './vectors/unlinked-mentions'
-import { buildWikiTargetResolution } from './vectors/wiki-target-resolution'
-import { VECTORS_DIR, writeVectorFile } from './vectors/shared'
-
-/** One class: its file, and the builder that produces its contents. */
-interface VectorClass {
-  readonly name: string
-  /** Relative to `test-vectors/`. A class may own more than one file. */
-  readonly files: ReadonlyArray<{
-    readonly path: string
-    readonly build: () => unknown
-  }>
-}
-
-const CLASSES: readonly VectorClass[] = [
-  { name: 'bip39-unlock', files: [{ path: 'bip39-unlock.json', build: buildBip39Unlock }] },
-  {
-    name: 'record-envelope',
-    files: [{ path: 'record-envelope.json', build: buildRecordEnvelope }]
-  },
-  { name: 'crdt-update', files: [{ path: 'crdt-update.json', build: buildCrdtUpdate }] },
-  { name: 'cbor-canonical', files: [{ path: 'cbor-canonical.json', build: buildCborCanonical }] },
-  { name: 'compression', files: [{ path: 'compression.json', build: buildCompression }] },
-  { name: 'field-merge', files: [{ path: 'field-merge.json', build: buildFieldMerge }] },
-  { name: 'settings-merge', files: [{ path: 'settings-merge.json', build: buildSettingsMerge }] },
-  {
-    name: 'journal-merge',
-    files: [
-      { path: 'journal-merge.json', build: buildJournalMerge },
-      { path: 'journal-merge-sim.json', build: buildJournalMergeSim }
-    ]
-  },
-  { name: 'recreate-clock', files: [{ path: 'recreate-clock.json', build: buildRecreateClock }] },
-  {
-    name: 'versioned-values',
-    files: [{ path: 'versioned-values.json', build: buildVersionedValues }]
-  },
-  { name: 'tag-fold', files: [{ path: 'tag-fold.json', build: buildTagFold }] },
-  {
-    name: 'wiki-target-resolution',
-    files: [{ path: 'wiki-target-resolution.json', build: buildWikiTargetResolution }]
-  },
-  {
-    name: 'unlinked-mentions',
-    files: [{ path: 'unlinked-mentions.json', build: buildUnlinkedMentions }]
-  },
-  {
-    name: 'tag-schema-refs',
-    files: [{ path: 'tag-schema-refs.json', build: buildTagSchemaRefs }]
-  },
-  { name: 'delete-keep', files: [{ path: 'delete-keep.json', build: buildDeleteKeep }] },
-  { name: 'pack-container', files: [{ path: 'pack-container.json', build: buildPackContainer }] },
-  {
-    name: 'payload-schemas',
-    files: [{ path: 'payload-schemas.json', build: buildPayloadSchemas }]
-  },
-  { name: 'device-linking', files: [{ path: 'device-linking.json', build: buildDeviceLinking }] },
-  { name: 'text-extract', files: [{ path: 'text-extract.json', build: buildTextExtract }] },
-  { name: 'note-blocks', files: [{ path: 'note-blocks.json', build: buildNoteBlocks }] },
-  { name: 'block-edit', files: [{ path: 'block-edit.json', build: buildBlockEdit }] },
-  { name: 'task-parsing', files: [{ path: 'task-parsing.json', build: buildTaskParsing }] },
-  {
-    name: 'task-filtering',
-    files: [{ path: 'task-filtering.json', build: buildTaskFiltering }]
-  },
-  { name: 'journal', files: [{ path: 'journal.json', build: buildJournal }] },
-  { name: 'markdown-seed', files: [{ path: 'markdown-seed.json', build: buildMarkdownSeed }] },
-  { name: 'inbox', files: [{ path: 'inbox.json', build: buildInbox }] },
-  { name: 'calendar', files: [{ path: 'calendar.json', build: buildCalendar }] },
-  {
-    name: 'calendar-ical',
-    files: [{ path: 'calendar-ical.json', build: buildCalendarIcal }]
-  },
-  {
-    name: 'calendar-write',
-    files: [{ path: 'calendar-write.json', build: buildCalendarWrite }]
-  },
-  {
-    name: 'embedding-input',
-    files: [{ path: 'embedding-input.json', build: buildEmbeddingInput }]
-  },
-  {
-    name: 'attachment-manifest',
-    files: [{ path: 'attachment-manifest.json', build: buildAttachmentManifest }]
-  },
-  {
-    name: 'delete-attestation',
-    files: [{ path: 'delete-attestation.json', build: buildDeleteAttestation }]
-  },
-  { name: 'portal-resolve', files: [{ path: 'portal-resolve.json', build: buildPortalResolve }] },
-  {
-    name: 'markdown-roundtrip',
-    files: [
-      { path: 'markdown-roundtrip/cases.json', build: () => buildMarkdownRoundtrip().cases },
-      {
-        path: 'markdown-roundtrip/fuzz-families.json',
-        build: () => buildMarkdownRoundtrip().fuzzFamilies
-      }
-    ]
-  }
-]
+import { frozenClasses } from './frozen-vectors.ts'
+import { LIVE_CLASSES } from './vector-classes.ts'
+import { VECTORS_DIR, writeVectorFile } from './vectors/shared.ts'
 
 function usage(): never {
-  const names = CLASSES.map((c) => c.name).join(', ')
-  process.stderr.write(`usage: gen-protocol-vectors [--check] [class ...]\n  classes: ${names}\n`)
+  const names = LIVE_CLASSES.map((c) => c.name).join(', ')
+  process.stderr.write(
+    `usage: gen-protocol-vectors [--check] [class ...]\n  live classes: ${names}\n`
+  )
   process.exit(2)
 }
 
@@ -182,16 +39,21 @@ async function main(): Promise<void> {
 
   if (args.some((arg) => arg.startsWith('--') && arg !== '--check')) usage()
 
-  const unknown = requested.filter((name) => !CLASSES.some((c) => c.name === name))
+  const frozen = frozenClasses(VECTORS_DIR, LIVE_CLASSES, check)
+  const known = new Set([...frozen, ...LIVE_CLASSES.map((cls) => cls.name)])
+  const unknown = requested.filter((name) => !known.has(name))
   if (unknown.length > 0) {
     process.stderr.write(`unknown class: ${unknown.join(', ')}\n`)
     usage()
   }
 
   const selected =
-    requested.length === 0 ? CLASSES : CLASSES.filter((c) => requested.includes(c.name))
+    requested.length === 0 ? LIVE_CLASSES : LIVE_CLASSES.filter((c) => requested.includes(c.name))
 
   if (!check) {
+    for (const name of requested) {
+      if (frozen.has(name)) process.stdout.write(`skipped frozen class: ${name}\n`)
+    }
     for (const cls of selected) {
       for (const file of cls.files) {
         const written = writeVectorFile(VECTORS_DIR, file.path, await file.build())
@@ -236,7 +98,9 @@ async function main(): Promise<void> {
     process.exit(1)
   }
 
-  process.stdout.write(`vectors:check passed (${selected.length} classes)\n`)
+  process.stdout.write(
+    `vectors:check passed (${selected.length} live, ${frozen.size} frozen classes)\n`
+  )
 }
 
 void main().catch((error: unknown) => {

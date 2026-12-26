@@ -35,11 +35,11 @@
 //! local Y.Doc and the local update log, never pull bodies for a tombstoned
 //! id, and never read the surviving server rows as evidence the delete failed.
 
-mod http_fakes;
+#[allow(unused_imports)]
+use crate::http_fakes;
 
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
 
 use http_fakes::{FakeTransport, response};
 use memry_core::api::errors::StorageError;
@@ -58,8 +58,6 @@ use memry_core::sync::pull::{PullLoop, PullReport, RecordCipher};
 use serde_json::{Value as Json, json};
 use yrs::{ReadTxn as _, Xml as _, XmlElementPrelim, XmlFragment as _, XmlTextPrelim};
 
-static SCRATCH: AtomicU64 = AtomicU64::new(0);
-
 const NOTE: &str = "abc123def456";
 const DEVICE: &str = "device-core";
 /// The instant the *other* device recorded the delete at. Fixed, so the two
@@ -70,12 +68,11 @@ const NOW: i64 = 1_700_000_000_000;
 // ------------------------------------------------------------------ plumbing
 
 fn scratch_db(label: &str) -> Db {
-    let unique = SCRATCH.fetch_add(1, Ordering::Relaxed);
-    let dir: PathBuf = std::env::temp_dir().join(format!(
-        "memry-tombstone-{label}-{}-{unique}",
-        std::process::id()
-    ));
-    let _ = std::fs::remove_dir_all(&dir);
+    let dir: PathBuf = tempfile::Builder::new()
+        .prefix(&format!("memry-tombstone-{label}-"))
+        .tempdir()
+        .expect("the scratch directory")
+        .keep();
     std::fs::create_dir_all(&dir).expect("create the scratch directory");
     open_data(&dir.join("data.db")).expect("open data.db")
 }
@@ -125,7 +122,9 @@ fn tombstone_item() -> Json {
 
 /// Runs one real pull page carrying the other device's delete, and hands back
 /// what the pull reported.
-async fn deliver_the_delete(db: &Db) -> PullReport {
+/// `live` says whether the note held a live record here; a delete that took none counts as
+/// skipped (S17-5).
+async fn deliver_the_delete(db: &Db, live: bool) -> PullReport {
     let transport = FakeTransport::new(vec![
         response(
             200,
@@ -157,7 +156,12 @@ async fn deliver_the_delete(db: &Db) -> PullReport {
     .await
     .expect("the page");
 
-    assert_eq!(report.deleted, 1, "the delete was recorded");
+    let counted = if live { (1, 0) } else { (0, 1) };
+    assert_eq!(
+        (report.deleted, report.skipped),
+        counted,
+        "the delete was recorded"
+    );
     assert_eq!(
         report.corrupt, 0,
         "§6.9.2: a tombstone bypasses the merge, so it can never be recorded \
@@ -319,14 +323,14 @@ async fn a_delete_and_a_concurrent_body_edit_resolve_identically_in_either_order
     let a_registry = registry();
     let a_doc = a_registry.get_or_open(NOTE).expect("open");
     let a_update = edit_the_body(&a, &a_doc, "typed before the delete arrived");
-    deliver_the_delete(&a).await;
+    deliver_the_delete(&a, true).await;
 
     // --- device B: delete, then edit ---
     let b = scratch_db("delete-then-edit");
     seed_note(&b);
     let b_registry = registry();
     let b_doc = b_registry.get_or_open(NOTE).expect("open");
-    deliver_the_delete(&b).await;
+    deliver_the_delete(&b, true).await;
     let b_update = edit_the_body(&b, &b_doc, "typed before the delete arrived");
 
     // The two devices authored the same edit under the same Yjs client id
@@ -407,7 +411,7 @@ async fn the_concurrent_body_edit_is_orphaned_and_never_resurrects_the_note() {
     let document = registry.get_or_open(NOTE).expect("open");
     let update = edit_the_body(&db, &document, "still typing");
 
-    deliver_the_delete(&db).await;
+    deliver_the_delete(&db, true).await;
 
     let after = observe(&db);
     assert_eq!(after.record_deleted_at, Some(DELETED_AT));
@@ -479,7 +483,7 @@ async fn the_tombstone_purge_empties_both_namespaces_and_the_document() {
         "both namespaces are loaded before the delete arrives"
     );
 
-    let report = deliver_the_delete(&db).await;
+    let report = deliver_the_delete(&db, true).await;
 
     let after = observe(&db);
     assert_eq!((after.server_updates, after.local_updates), (0, 0));
@@ -540,7 +544,7 @@ async fn a_delete_for_a_note_this_device_only_ever_had_a_body_for_is_still_recor
     // No `seed_note`: no record row at all, only body bytes.
     edit_the_body(&db, &document, "a body with no record");
 
-    deliver_the_delete(&db).await;
+    deliver_the_delete(&db, false).await;
 
     db.call_blocking(|conn| {
         let row = sync_items::load(conn, "note", NOTE)?.expect("the delete minted the row");

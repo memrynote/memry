@@ -1,4 +1,4 @@
-import type { InboxCapturePattern } from '@memry/rpc/inbox'
+import type { InboxCapturePattern } from '@/lib/inbox-client'
 import { useT } from '@memry/i18n/renderer'
 import { getActiveLocale } from '@/lib/active-locale'
 

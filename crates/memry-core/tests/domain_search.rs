@@ -6,14 +6,18 @@
 //! | the title weight outranks the content weight      | the bm25 vector is a contract |
 //! | the body column is `extract_text` output          | §A.3, chapter 12 §12.1        |
 //! | a second pass touches only what moved             | §A.5 watermarks, FR-053       |
+//! | a stopped pass keeps its batches                 | desktop close, #3530 13e #5417|
 //! | a body update alone re-indexes the note           | the log is a watermark source |
 //! | a tombstone leaves the index and the results      | §A.1                          |
 //! | a dropped index rebuilds to the same answers      | §A.1, index.db is rebuildable |
 //! | a corrupt row is counted, an unreadable one errs  | never a silent skip           |
 //! | a journal hit carries its date                    | §A.5                          |
 //! | tasks rank in their own corpus                    | §A.5                          |
+//! | a query past 500 units searches its first 500    | desktop's `truncateQuery`     |
+//! | tied scores keep index order, limit per group     | #3540 ranked walk             |
 
-mod support;
+#[allow(unused_imports)]
+use crate::support;
 
 use memry_core::crdt::epoch::HeldBody;
 use memry_core::domain::search::{
@@ -221,6 +225,108 @@ fn a_second_pass_touches_only_what_moved() {
         "old survived"
     );
     assert_eq!(ids(&notes(&data, &index, "Beta")), vec!["edge"]);
+}
+
+/// Desktop's note index stops a pass when the vault closes (#5417): the batches it committed
+/// stand and the open one rolls back. The next pass goes on after the last committed note, and
+/// meanwhile search misses the notes not reached yet, never doubles one.
+#[test]
+fn a_stopped_pass_keeps_its_batches_and_the_next_finishes_it() {
+    let (data, index) = databases();
+    let total = search::BATCH_NOTES + 50;
+    for n in 0..total {
+        put(
+            &data,
+            "note",
+            &format!("n{n:04}"),
+            r#"{"title":"Alpha"}"#,
+            NOW,
+        );
+    }
+    let calls = std::cell::Cell::new(0);
+    let late = || {
+        calls.set(calls.get() + 1);
+        calls.get() > total - 10
+    };
+    assert_eq!(
+        search::reindex_until(&data, &index, None, NOW, &late).expect("reindex"),
+        None
+    );
+    let committed = fts_ids(&index);
+    assert!(
+        !committed.is_empty() && committed.len() < total,
+        "a batch committed, not the pass: {}",
+        committed.len()
+    );
+    assert_eq!(watermark(&index, NOTES_WATERMARK_KEY), None);
+    assert!(meta(&index, search::RESUME_KEY).is_some());
+
+    let done = search::reindex_until(&data, &index, None, NOW, &|| false)
+        .expect("reindex")
+        .expect("not stopped");
+    assert!(done.full);
+    assert_eq!(
+        done.notes_indexed,
+        total - committed.len(),
+        "resumed, not restarted"
+    );
+    let all = fts_ids(&index);
+    assert_eq!(all.len(), total, "every note once");
+    assert_eq!(
+        all.iter().collect::<std::collections::BTreeSet<_>>().len(),
+        total
+    );
+    assert_eq!(watermark(&index, NOTES_WATERMARK_KEY), Some(NOW));
+    assert_eq!(meta(&index, search::RESUME_KEY), None);
+}
+
+/// A note written between two batches of a pass, behind its cursor, is the next pass's.
+#[test]
+fn a_note_written_behind_the_cursor_is_indexed_by_the_next_pass() {
+    let (data, index) = databases();
+    let total = search::BATCH_NOTES + 50;
+    for n in 0..total {
+        put(
+            &data,
+            "note",
+            &format!("n{n:04}"),
+            r#"{"title":"Alpha"}"#,
+            NOW,
+        );
+    }
+    let mut pass = search::ReindexPass::plan(&data, &index, None).expect("plan");
+    let first = pass.batch(&data, &index, NOW, &|| false).expect("batch");
+    assert!(matches!(first, search::ReindexStep::More));
+    put(&data, "note", "n0000", r#"{"title":"Gamma"}"#, NOW + 5);
+    while let search::ReindexStep::More = pass.batch(&data, &index, NOW, &|| false).expect("batch")
+    {
+    }
+    assert!(
+        notes(&data, &index, "Gamma").is_empty(),
+        "behind the cursor"
+    );
+    reindex(&data, &index, NOW + 10);
+    assert_eq!(ids(&notes(&data, &index, "Gamma")), vec!["n0000"]);
+    assert_eq!(fts_ids(&index).len(), total);
+}
+
+fn fts_ids(index: &Connection) -> Vec<String> {
+    let mut statement = index.prepare("SELECT id FROM fts_notes").expect("prepare");
+    statement
+        .query_map([], |row| row.get(0))
+        .expect("query")
+        .collect::<Result<_, _>>()
+        .expect("rows")
+}
+
+fn meta(index: &Connection, key: &str) -> Option<String> {
+    index
+        .query_row(
+            "SELECT value FROM index_meta WHERE key = ?1",
+            params![key],
+            |row| row.get(0),
+        )
+        .ok()
 }
 
 #[test]
@@ -451,4 +557,74 @@ fn tasks_rank_in_their_own_corpus() {
 
     // The note corpus is separate: a task never appears in a note search.
     assert_eq!(ids(&notes(&data, &index, "ferry")), vec!["n1"]);
+}
+
+/// Desktop's `truncateQuery` (`search.ts:554`): 300 `NOT`s build an expression
+/// deeper than FTS5 accepts, and a word past the cap does not narrow the index
+/// hits. The fuzzy title fallback reads the uncut text (`search.ts:605`), so
+/// `zebra` past the cap still narrows it: `lpha` alone would find `alpha` by
+/// title, `lpha` and `zebra` together find nothing.
+#[test]
+fn a_query_past_five_hundred_units_searches_its_first_five_hundred() {
+    let (data, index) = databases();
+    put(&data, "note", "n1", r#"{"title":"alpha"}"#, NOW);
+    reindex(&data, &index, NOW);
+
+    let nots = format!("alpha {}", "NOT beta ".repeat(300));
+    assert_eq!(ids(&notes(&data, &index, &nots)), ["n1"]);
+    let tail = format!("{}zebra", "alpha ".repeat(100));
+    assert_eq!(ids(&notes(&data, &index, &tail)), ["n1"]);
+    let fuzzy = format!("lpha{}zebra", " ".repeat(500));
+    assert!(notes(&data, &index, &fuzzy).is_empty());
+    let fuzzy = format!("lpha{}lph", " ".repeat(500));
+    assert_eq!(ids(&notes(&data, &index, &fuzzy)), ["n1"]);
+}
+
+/// Equal bm25 scores keep the index's row order, and each group's limit counts
+/// its own rows: journals interleaved with notes in `fts_notes` neither take a
+/// note's place nor go missing from their own group.
+#[test]
+fn tied_scores_keep_index_order_and_each_group_its_limit() {
+    let (data, index) = databases();
+    for at in 0..6 {
+        put(
+            &data,
+            "note",
+            &format!("n{at}"),
+            r#"{"title":"Harbour"}"#,
+            NOW,
+        );
+        put(
+            &data,
+            "journal",
+            &format!("j{at}"),
+            &format!(r#"{{"date":"2026-04-{:02}","title":"Harbour"}}"#, at + 1),
+            NOW,
+        );
+    }
+    reindex(&data, &index, NOW);
+    let in_index = |prefix: &str| -> Vec<String> {
+        let mut statement = index
+            .prepare("SELECT id FROM fts_notes ORDER BY rowid")
+            .expect("prepare");
+        let rows = statement
+            .query_map([], |row| row.get::<_, String>(0))
+            .expect("ids");
+        rows.map(|id| id.expect("id"))
+            .filter(|id| id.starts_with(prefix))
+            .take(3)
+            .collect()
+    };
+
+    let groups = search::search(
+        &data,
+        &index,
+        "harbour",
+        &search::SearchFilter::default(),
+        3,
+    )
+    .expect("search");
+
+    assert_eq!(ids(&groups.notes), in_index("n"));
+    assert_eq!(ids(&groups.journals), in_index("j"));
 }

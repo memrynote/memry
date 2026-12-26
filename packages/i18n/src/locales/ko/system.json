@@ -1,8 +1,7 @@
 {
   "dialog": {
     "vault": {
-      "title": "볼트 폴더 선택",
-      "button": "볼트 선택"
+      "title": "볼트 폴더 선택"
     },
     "exportPdf": {
       "title": "PDF로 내보내기",
@@ -17,6 +16,7 @@
       "filterAll": "모든 파일"
     },
     "exportCancelled": "내보내기가 취소되었습니다.",
+    "exportVaultChanged": "저장 위치를 고르는 동안 다른 볼트가 열렸습니다. 노트를 다시 내보내세요.",
     "dataDbRecovery": {
       "title": "볼트 데이터베이스 복구",
       "message": "이 볼트의 Memry 데이터베이스가 손상되었습니다.",
@@ -57,16 +57,14 @@
       "default": "리마인더",
       "due": "마감: {date}",
       "testTitle": "Test reminder",
-      "testBody": "This is how your Memry reminder notifications will look."
+      "testBody": "This is a test — your reminder notifications will look like this."
     },
     "calendarAlert": {
       "startingNow": "Starting now",
-      "started": "In progress",
       "startsInMinutes": "Starts in {minutes, plural, one {# minute} other {# minutes}}",
       "startsInHours": "Starts in {hours, plural, one {# hour} other {# hours}}",
       "startsInDays": "Starts in {days, plural, one {# day} other {# days}}",
-      "allDayToday": "All day today",
-      "allDayUpcoming": "All-day event"
+      "allDay": "All-day event"
     }
   },
   "error": {
@@ -77,9 +75,93 @@
     "updateReadOnlyVolume": "memrynote를 이 위치에서 실행하는 동안에는 업데이트를 설치할 수 없습니다. memrynote를 응용 프로그램 폴더로 옮긴 후 다시 여세요."
   },
   "startup": {
+    "installingUpdate": {
+      "title": "업데이트 설치 중…",
+      "subtitleOpenAgain": "잠시 후 MemryNote를 다시 여세요."
+    },
+    "webview2Missing": {
+      "title": "MemryNote를 시작할 수 없습니다",
+      "body": "MemryNote 창을 표시하려면 Microsoft Edge WebView2 Runtime이 필요한데, 이 컴퓨터에는 설치되어 있지 않습니다. Microsoft에서 설치 프로그램을 다운로드({url})하여 실행한 다음 MemryNote를 다시 여세요.\n\n지금 다운로드 페이지를 여시겠습니까?",
+      "bodyInstallFailed": "MemryNote 창을 표시하려면 Microsoft Edge WebView2 Runtime이 필요한데, 설치하지 못했습니다. Microsoft에서 설치 프로그램을 다운로드({url})하여 실행한 다음 MemryNote를 다시 여세요.\n\n지금 다운로드 페이지를 여시겠습니까?"
+    },
+    "webview2Installing": {
+      "body": "MemryNote가 창을 표시하는 데 필요한 Microsoft Edge WebView2 Runtime을 설치하고 있습니다. 최대 2분 정도 걸릴 수 있습니다."
+    },
     "failed": {
       "title": "MemryNote를 시작하지 못했습니다",
       "body": "디스크 여유 공간이 매우 부족하거나 그래픽 드라이버가 오래된 경우에 발생할 수 있습니다. 디스크 공간을 확보한 다음 MemryNote를 다시 열어 보세요. 계속 발생한다면 대개 재설치로 해결됩니다."
+    },
+    "crashed": {
+      "title": "MemryNote가 작동을 멈췄습니다",
+      "body": "페이지가 계속 중단되어 MemryNote가 더 이상 다시 불러오지 않습니다. 이 창을 닫아 종료한 다음 MemryNote를 다시 여세요. 계속 발생하면 다시 설치하면 대개 해결됩니다.",
+      "details": "페이지 프로세스가 1분 동안 {count}번 종료되었습니다({reason})."
+    },
+    "logFolder": "로그: {path}",
+    "reloaded": "충돌 후 MemryNote를 다시 불러왔습니다. 최근 편집 내용이 손실되었을 수 있습니다."
+  },
+  "migration": {
+    "running": {
+      "title": "데이터를 옮기는 중",
+      "note": "이 작업은 한 번만 진행됩니다. 끝날 때까지 MemryNote를 열어 두세요."
+    },
+    "phase": {
+      "preparing": "준비하는 중…",
+      "secrets": "비밀 정보를 옮기는 중…",
+      "vault": "볼트 {current}/{total} 옮기는 중…",
+      "checking": "데이터를 확인하는 중…"
+    },
+    "failed": {
+      "title": "데이터를 옮기지 못했습니다",
+      "note": "잃어버린 것은 없습니다. 이전 MemryNote 앱과 그 데이터는 그대로입니다.",
+      "check": "실패한 검사: {check}",
+      "electronRunning": "이전 MemryNote 앱이 아직 열려 있습니다. 종료한 다음 다시 시도하세요.",
+      "diskSpace": "데이터를 옮길 디스크 여유 공간이 부족합니다. 공간을 확보한 다음 다시 시도하세요.",
+      "electronSchema": "이전 MemryNote 앱이 볼트 업데이트를 끝내지 못했습니다. 그 앱을 업데이트하고 볼트를 한 번 연 다음 종료하고 다시 시도하세요.",
+      "sharedStore": "일부 볼트가 하나의 동기화 기록을 공유하므로 옮길 수 없습니다. 해당 볼트에는 이전 MemryNote 앱을 계속 사용하세요.",
+      "vaultUnreachable": "지금은 볼트를 읽을 수 없습니다. 드라이브가 연결되어 있는지 확인한 다음 다시 시도하세요.",
+      "secrets": "저장된 로그인 정보 일부를 읽을 수 없었습니다. 다시 시도하세요. 계속 발생하면 키체인이 잠금 해제되어 있는지 확인하세요.",
+      "secretsSignInAgain": "저장된 로그인 정보 일부를 읽을 수 없었습니다. 다시 시도하고 키체인이 잠금 해제되어 있는지 확인하세요. 또는 '다시 로그인'을 선택하세요. 메모와 설정은 지금 옮겨지고, MemryNote가 열린 뒤 동기화를 위해 로그인합니다. 읽지 못한 제공업체 키는 다시 입력하세요.",
+      "verification": "옮긴 데이터 검사를 통과하지 못해 MemryNote가 모든 것을 그대로 두었습니다.",
+      "io": "데이터를 옮기는 중에 파일을 읽거나 쓸 수 없었습니다. 디스크에 여유 공간이 있고 보관함 폴더에 쓸 수 있는지 확인한 다음 다시 시도하세요.",
+      "sourceChanged": "이전 MemryNote 앱이 이동 중에 데이터를 변경했습니다. 종료한 다음 다시 시도하세요.",
+      "coreFileExists": "보관함에 이미 이 버전의 MemryNote 데이터가 있어 바꾸지 않았습니다. 이전 앱을 계속 사용하고, '세부 정보 보기'의 보고서를 지원팀에 보내 주세요.",
+      "malformedRow": "이전 앱의 데이터 일부가 옮길 수 없는 형태입니다. 이전 앱을 계속 사용하고, '세부 정보 보기'의 보고서를 지원팀에 보내 주세요.",
+      "deleteWithoutDevice": "보관함의 삭제 내역이 아직 동기화되지 않았습니다. 이전 MemryNote 앱을 열어 로그인하고 삭제가 있었던 보관함을 열어 동기화를 마치게 한 다음, 종료하고 다시 시도하세요.",
+      "unreadableJournalDay": "저널 날짜 파일을 읽을 수 없어 해당 텍스트가 아직 동기화되지 않았습니다: {file}. 파일 맨 위의 --- 줄 사이에 있는 속성 블록을 고치거나 삭제하세요. 보관함 밖의 파일로 연결되는 링크이거나 너무 커서 열 수 없다면 보관함 안의 일반 파일로 바꾸세요. 그런 다음 온라인 상태에서 이전 MemryNote 앱을 열어 동기화를 마치게 한 다음, 종료하고 다시 시도하세요.",
+      "unreadableJournalDayAny": "저널 날짜 파일을 읽을 수 없어 해당 텍스트가 아직 동기화되지 않았습니다. 파일 맨 위의 --- 줄 사이에 있는 속성 블록을 고치거나 삭제하세요. 보관함 밖의 파일로 연결되는 링크이거나 너무 커서 열 수 없다면 보관함 안의 일반 파일로 바꾸세요. 그런 다음 온라인 상태에서 이전 MemryNote 앱을 열어 동기화를 마치게 한 다음, 종료하고 다시 시도하세요.",
+      "undrainedJournalDay": "저널 날짜에 아직 동기화되지 않은 변경 사항이 있습니다: {file}. 온라인 상태에서 이전 MemryNote 앱을 열어 동기화를 마치게 한 다음, 종료하고 다시 시도하세요.",
+      "undrainedJournalDayAny": "저널 날짜에 아직 동기화되지 않은 변경 사항이 있습니다. 온라인 상태에서 이전 MemryNote 앱을 열어 동기화를 마치게 한 다음, 종료하고 다시 시도하세요.",
+      "andMore": "{files} {count, plural, other {외 #개}}",
+      "deviceKeyMismatch": "이전 앱의 기기 키가 이 기기의 동기화 등록과 일치하지 않아 로그인 정보를 옮기지 않았습니다. 이전 앱을 계속 사용하고, '세부 정보 보기'의 보고서를 지원팀에 보내 주세요.",
+      "keyVerifierMismatch": "이전 앱의 암호화 키가 계정과 일치하지 않아 로그인 정보를 옮기지 않았습니다. 이전 앱을 계속 사용하고, '세부 정보 보기'의 보고서를 지원팀에 보내 주세요.",
+      "targetOccupied": "이 버전의 MemryNote에 이미 로그인되어 있어 이전 앱의 로그인 정보로 덮어쓰지 않았습니다. 이전 앱을 계속 사용하고, '세부 정보 보기'의 보고서를 지원팀에 보내 주세요."
+    },
+    "done": {
+      "title": "데이터가 준비되었습니다",
+      "body": "MemryNote를 여는 중…"
+    },
+    "retry": "다시 시도",
+    "signInAgain": "다시 로그인",
+    "showDetails": "세부 정보 보기",
+    "reportMissing": "아직 보고서가 없습니다.",
+    "completed": {
+      "title": "데이터를 이 버전으로 옮겼습니다",
+      "body": "메모, 설정, 로그인이 이제 이 버전의 MemryNote에 있습니다. 이전 앱의 데이터는 {path}에 그대로 남아 있습니다."
+    },
+    "completedKept": {
+      "body": "메모, 설정, 로그인이 이제 이 버전의 MemryNote에 있습니다. 이전 앱의 데이터는 {path}에 그대로 남아 있습니다.\n\n{count, plural, other {다음 볼트는 MemryNote에서 이미 열었기 때문에 이전에 옮긴 사본을 유지합니다:}}\n{vaults}\n\n그 이후 이전 MemryNote 앱에서 한 변경 사항은 옮겨지지 않았습니다. 변경 사항은 그곳에 그대로 있으니 MemryNote에서 다시 적용하세요."
+    },
+    "completedPartial": {
+      "omitted": "다음 범주의 일부 데이터를 가져오지 못했습니다:\n{categories}",
+      "held": "일부 캔버스는 가져왔지만 크기가 너무 커서 동기화할 수 없습니다.",
+      "metadata": "메타데이터",
+      "calendar": "캘린더",
+      "navigation": "이동",
+      "settings": "설정"
+    },
+    "notice": {
+      "title": "이전 앱에서 생긴 변경 사항",
+      "body": "이 버전으로 옮긴 뒤 이전 MemryNote 앱에서 볼트가 변경되었습니다. 그 변경 사항은 여기에 없으며 이전 앱의 데이터({path})에 남아 있습니다. 동기화된 변경 사항은 동기화로 도착합니다."
     }
   }
 }

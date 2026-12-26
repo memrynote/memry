@@ -7,6 +7,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { TweetCard } from './tweet-card'
 import { metadataAs } from './item-metadata'
 import { extractErrorMessage } from '@/lib/ipc-error'
+import { getActiveLocale } from '@/lib/active-locale'
 import { useT } from '@memry/i18n/renderer'
 import {
   Image,
@@ -48,6 +49,7 @@ import type {
   VoiceMetadata
 } from '@/types'
 import { createLogger } from '@/lib/logger'
+import { toMediaUrl, toWebviewUrl } from '@/lib/memry-file-url'
 import { formatTimeOfDay } from '@/lib/time-format'
 import type { ClockFormat } from '@/lib/time-format'
 import { useGeneralSettings } from '@/hooks/use-general-settings'
@@ -100,7 +102,7 @@ const formatDateParts = (
   }
   return {
     kind: 'date',
-    date: d.toLocaleDateString('en-US', {
+    date: d.toLocaleDateString(getActiveLocale(), {
       month: 'short',
       day: 'numeric',
       year: 'numeric'
@@ -272,7 +274,11 @@ const ImagePreview = ({ item }: ImagePreviewProps): React.JSX.Element => {
     <div className="flex flex-col gap-3.5">
       {imageUrl ? (
         <div className="overflow-hidden rounded-lg bg-muted">
-          <img src={imageUrl} alt={item.title} className="w-full object-contain max-h-[400px]" />
+          <img
+            src={toWebviewUrl(imageUrl)}
+            alt={item.title}
+            className="w-full object-contain max-h-[400px]"
+          />
         </div>
       ) : isFileOnOtherDevice(item) ? (
         <FileOnOtherDevice />
@@ -394,7 +400,7 @@ const VoicePreview = ({
 
     const decodeWaveform = async (): Promise<void> => {
       try {
-        const response = await fetch(audioUrl)
+        const response = await fetch(toWebviewUrl(audioUrl))
         const arrayBuffer = await response.arrayBuffer()
         if (cancelled) return
 
@@ -486,6 +492,44 @@ const VoicePreview = ({
     [displayDuration]
   )
 
+  // WAI-ARIA slider keys: arrows step 5 s, Page keys 15 s, Home/End jump to the ends.
+  const handleWaveformKeyDown = useCallback(
+    (e: React.KeyboardEvent<HTMLDivElement>) => {
+      const audio = audioRef.current
+      if (!audio || !displayDuration) return
+      let target: number
+      switch (e.key) {
+        case 'ArrowRight':
+        case 'ArrowUp':
+          target = audio.currentTime + 5
+          break
+        case 'ArrowLeft':
+        case 'ArrowDown':
+          target = audio.currentTime - 5
+          break
+        case 'PageUp':
+          target = audio.currentTime + 15
+          break
+        case 'PageDown':
+          target = audio.currentTime - 15
+          break
+        case 'Home':
+          target = 0
+          break
+        case 'End':
+          target = displayDuration
+          break
+        default:
+          return
+      }
+      e.preventDefault()
+      const seekTime = Math.max(0, Math.min(displayDuration, target))
+      audio.currentTime = seekTime
+      setCurrentTime(seekTime)
+    },
+    [displayDuration]
+  )
+
   const handleCopyTranscription = async (): Promise<void> => {
     if (transcription) {
       await navigator.clipboard.writeText(transcription)
@@ -505,7 +549,7 @@ const VoicePreview = ({
     <div className="flex flex-col gap-4">
       <audio
         ref={audioRef}
-        src={audioUrl ?? undefined}
+        src={audioUrl ? toMediaUrl(audioUrl) : undefined}
         preload="metadata"
         aria-label={t('content.voiceMemo')}
         onPlay={() => setIsPlaying(true)}
@@ -539,11 +583,11 @@ const VoicePreview = ({
               <Play className="size-3.5 text-background ms-0.5" />
             )}
           </button>
-          {/* oxlint-disable-next-line jsx-a11y/click-events-have-key-events -- keyboard seek is a follow-up */}
           <div
             ref={waveformRef}
             className="flex items-center grow h-8 gap-0.5 cursor-pointer"
             onClick={handleWaveformClick}
+            onKeyDown={handleWaveformKeyDown}
             // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- waveform scrubber is a custom slider; <input type=range> cannot render bars
             role="slider"
             aria-label={t('content.audioPosition')}
@@ -725,7 +769,12 @@ const VideoPreview = ({ item }: VideoPreviewProps): React.JSX.Element => {
     <div className="space-y-4">
       {videoUrl ? (
         <div className="relative overflow-hidden rounded-md bg-black">
-          <video src={videoUrl} controls className="w-full max-h-[400px]" preload="metadata">
+          <video
+            src={toMediaUrl(videoUrl)}
+            controls
+            className="w-full max-h-[400px]"
+            preload="metadata"
+          >
             <track kind="captions" />
             {t('content.unsupportedVideo')}
           </video>

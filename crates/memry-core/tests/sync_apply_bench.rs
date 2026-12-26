@@ -25,7 +25,6 @@
 
 mod http_fakes;
 
-use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -101,12 +100,13 @@ fn notes() -> usize {
     env_count("MEMRY_BENCH_NOTES", 10_000)
 }
 
-fn scratch_db() -> Db {
-    let dir: PathBuf =
-        std::env::temp_dir().join(format!("memry-apply-bench-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).expect("create the scratch directory");
-    open_data(&dir.join("data.db")).expect("open data.db")
+fn scratch_db() -> (Db, tempfile::TempDir) {
+    let dir = tempfile::Builder::new()
+        .prefix("memry-apply-bench-")
+        .tempdir()
+        .expect("create the scratch directory");
+    let db = open_data(&dir.path().join("data.db")).expect("open data.db");
+    (db, dir)
 }
 
 fn note_id(index: usize) -> String {
@@ -300,7 +300,7 @@ fn seed(count: usize) -> Fixture {
 async fn bench_local_apply_of_a_seeded_vault() {
     let count = notes();
     let fixture = seed(count);
-    let db = scratch_db();
+    let (db, _dir) = scratch_db();
 
     let transport = FakeTransport::new(
         fixture
@@ -385,8 +385,11 @@ async fn bench_local_apply_of_a_seeded_vault() {
     script.extend(fixture.manifest.iter().map(|page| response(200, page)));
     let (http, pull) = bodies(FakeTransport::new(script));
     let started = Instant::now();
-    let spill =
-        std::env::temp_dir().join(format!("memry-apply-bench-spill-{}", std::process::id()));
+    let spill = tempfile::Builder::new()
+        .prefix("memry-apply-bench-spill-")
+        .tempdir()
+        .expect("the spill directory")
+        .keep();
     let packed = PackBootstrap::new(http, db.clone(), pull)
         .with_spill_dir(spill)
         .run_bodies(1_000)

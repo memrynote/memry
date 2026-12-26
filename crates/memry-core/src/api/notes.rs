@@ -7,6 +7,8 @@
 //! the queries and the rule they all obey: **an empty list means empty, never
 //! "could not tell"**. The doc comments that matter are there.
 
+use std::collections::HashMap;
+
 use crate::api::errors::StorageError;
 use crate::crdt::blocks::{Block, TableContent};
 use crate::crdt::comments::ReviewComment;
@@ -41,24 +43,50 @@ impl Notes {
     pub(crate) fn over(db: Db) -> Self {
         Self { db }
     }
+
+    /// Desktop-only (not on UniFFI): every live folder's `iconColor`, keyed by path.
+    pub fn folder_icon_colors(&self) -> Result<HashMap<String, String>, StorageError> {
+        self.db.read_blocking(|conn| {
+            let mut stmt = conn
+                .prepare(
+                    "SELECT f.path, ic.icon_color
+                       FROM folders f
+                       JOIN item_icon_colors ic
+                         ON ic.item_type = 'folder_config' AND ic.item_id = f.path
+                      WHERE f.deleted_at IS NULL",
+                )
+                .map_err(|err| StorageError::Failed {
+                    what: err.to_string(),
+                })?;
+            let rows = stmt
+                .query_map([], |row| {
+                    Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+                })
+                .map_err(|err| StorageError::Failed {
+                    what: err.to_string(),
+                })?;
+            rows.collect::<Result<_, _>>()
+                .map_err(|err| StorageError::Failed {
+                    what: err.to_string(),
+                })
+        })
+    }
 }
 
 #[uniffi::export]
 impl Notes {
     /// Every live folder, parent before child.
     pub fn folders(&self) -> Result<Vec<FolderSummary>, StorageError> {
-        self.db.call_blocking(|conn| reads::folders(conn))
+        self.db.read_blocking(reads::folders)
     }
 
     /// Every live note, newest first. No folder filter — [`reads::notes`] says
     /// why one cannot be given an honest signature.
     pub fn list(&self) -> Result<Vec<NoteSummary>, StorageError> {
-        self.db.call_blocking(|conn| reads::notes(conn))
+        self.db.read_blocking(reads::notes)
     }
 
-    /// Each live note's preview runs and tags, for the detailed browse row
-    /// (#6317). Read from caches the search reindex fills, so a note reads
-    /// its new preview once the reindex after an edit or a sync has run.
+    /// Tags and rendered preview runs for the detailed note list.
     pub fn list_details(&self) -> Result<Vec<NoteListDetail>, StorageError> {
         self.db.call_blocking(|conn| note_previews::list(conn))
     }
@@ -71,19 +99,19 @@ impl Notes {
     /// this task" and "this task mentions this note" are different facts.
     pub fn linked_tasks(&self, note_id: String) -> Result<Vec<LinkedTask>, StorageError> {
         self.db
-            .call_blocking(move |conn| reads::tasks_for_note(conn, &note_id))
+            .read_blocking(move |conn| reads::tasks_for_note(conn, &note_id))
     }
 
     /// The card a `taskBlock` draws for its task: tick, priority, project
     /// and due date. `None` when this vault does not hold the task.
     pub fn task(&self, task_id: String) -> Result<Option<TaskCard>, StorageError> {
         self.db
-            .call_blocking(move |conn| reads::task_card(conn, &task_id))
+            .read_blocking(move |conn| reads::task_card(conn, &task_id))
     }
 
     /// Every template a note can be made from (N803).
     pub fn templates(&self) -> Result<Vec<TemplateSummary>, StorageError> {
-        self.db.call_blocking(|conn| reads::templates(conn))
+        self.db.read_blocking(reads::templates)
     }
 
     /// The reminders pointing at one note (N804).
@@ -94,7 +122,7 @@ impl Notes {
     /// sync, and both are here.
     pub fn reminders(&self, note_id: String) -> Result<Vec<ReminderSummary>, StorageError> {
         self.db
-            .call_blocking(move |conn| reads::reminders_for(conn, &note_id))
+            .read_blocking(move |conn| reads::reminders_for(conn, &note_id))
     }
 
     /// Every tag in this vault, with the number of live notes carrying it
@@ -103,21 +131,21 @@ impl Notes {
     /// Ordered by count then name — the tags a user actually uses first, with
     /// a stable tie-break so two reads of an unchanged vault agree.
     pub fn tags(&self) -> Result<Vec<TagSummary>, StorageError> {
-        self.db.call_blocking(|conn| reads::tags(conn))
+        self.db.read_blocking(reads::tags)
     }
 
     /// The sidebar's bookmarks that resolve to something this vault holds,
     /// in the user's order. Written through
     /// [`crate::api::notes_write::NotesWriter::toggle_bookmark`].
     pub fn bookmarks(&self) -> Result<Vec<BookmarkEntry>, StorageError> {
-        self.db.call_blocking(|conn| bookmarks::list(conn))
+        self.db.read_blocking(bookmarks::list)
     }
 
     /// Whether a live bookmark names `(item_type, item_id)`: the page menu's
     /// "Add to favorites" / "Remove from favorites".
     pub fn is_bookmarked(&self, item_type: String, item_id: String) -> Result<bool, StorageError> {
         self.db
-            .call_blocking(move |conn| bookmarks::is_bookmarked(conn, &item_type, &item_id))
+            .read_blocking(move |conn| bookmarks::is_bookmarked(conn, &item_type, &item_id))
     }
 
     /// The live notes carrying one tag (N600).
@@ -128,7 +156,7 @@ impl Notes {
     /// desktop".
     pub fn notes_tagged(&self, tag: String) -> Result<Vec<NoteSummary>, StorageError> {
         self.db
-            .call_blocking(move |conn| reads::notes_tagged(conn, &tag))
+            .read_blocking(move |conn| reads::notes_tagged(conn, &tag))
     }
 
     /// The live journal days carrying one tag, each titled by its
@@ -136,7 +164,7 @@ impl Notes {
     /// desktop does; [`Notes::notes_tagged`] holds notes only.
     pub fn journals_tagged(&self, tag: String) -> Result<Vec<NoteSummary>, StorageError> {
         self.db
-            .call_blocking(move |conn| reads::journals_tagged(conn, &tag))
+            .read_blocking(move |conn| reads::journals_tagged(conn, &tag))
     }
 
     /// One note's tags, typed properties and aliases.
@@ -151,7 +179,7 @@ impl Notes {
     /// dropping the property.
     pub fn metadata(&self, id: String) -> Result<Option<NoteMetadata>, StorageError> {
         self.db
-            .call_blocking(move |conn| note_meta::metadata(conn, &id))
+            .read_blocking(move |conn| note_meta::metadata(conn, &id))
     }
 
     /// The note's `fullWidth` override, desktop's per-note width: `true` or
@@ -175,7 +203,7 @@ impl Notes {
         target: String,
     ) -> Result<Option<note_meta::NoteLinkTarget>, StorageError> {
         self.db
-            .call_blocking(move |conn| note_meta::resolve_wiki_target(conn, &target))
+            .read_blocking(move |conn| note_meta::resolve_wiki_target(conn, &target))
     }
 
     /// One note and its body, or `nil` when this vault holds no live note by
@@ -195,7 +223,7 @@ impl Notes {
         // out whole and unwrapped here. Mapping it to `StorageError` on the way
         // through would collapse `Undecodable` into "storage failure".
         self.db
-            .call_blocking(|conn| Ok(reads::note(conn, &id)))
+            .read_blocking(|conn| Ok(reads::note(conn, &id)))
             .map_err(CrdtError::from)?
     }
 
@@ -212,7 +240,7 @@ impl Notes {
     /// log, and `tests/crdt_blocks.rs` holds them to the same lines.
     pub fn blocks(&self, id: String) -> Result<Option<Vec<Block>>, CrdtError> {
         self.db
-            .call_blocking(|conn| Ok(reads::note_blocks(conn, &id)))
+            .read_blocking(|conn| Ok(reads::note_blocks(conn, &id)))
             .map_err(CrdtError::from)?
     }
 
@@ -246,7 +274,7 @@ impl Notes {
     /// that holds something else.
     pub fn table(&self, id: String, block_id: String) -> Result<Option<TableContent>, CrdtError> {
         self.db
-            .call_blocking(move |conn| Ok(reads::note_table(conn, &id, &block_id)))
+            .read_blocking(move |conn| Ok(reads::note_table(conn, &id, &block_id)))
             .map_err(CrdtError::from)?
     }
 
@@ -261,7 +289,7 @@ impl Notes {
     /// so binding one to a block is the shell's job.
     pub fn comments(&self, id: String) -> Result<Vec<ReviewComment>, CrdtError> {
         self.db
-            .call_blocking(move |conn| Ok(reads::note_comments(conn, &id)))
+            .read_blocking(move |conn| Ok(reads::note_comments(conn, &id)))
             .map_err(CrdtError::from)?
     }
 
@@ -273,7 +301,7 @@ impl Notes {
     /// (chapter 13 §13.4). A shell must not render the two the same way.
     pub fn attachments(&self, id: String) -> Result<Vec<CachedAttachment>, StorageError> {
         self.db
-            .call_blocking(move |conn| attachments::for_note(conn, &id))
+            .read_blocking(move |conn| attachments::for_note(conn, &id))
     }
 
     /// A binary note's own file (#5668): the PDF, image, audio or video that

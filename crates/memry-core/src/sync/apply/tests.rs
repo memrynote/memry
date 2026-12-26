@@ -1,4 +1,8 @@
+use super::record::outcome;
 use super::*;
+use crate::domain::tasks::Inbound;
+use crate::domain::{projects, settings, tasks};
+use crate::storage::repositories::{projectors, sync_items};
 
 #[test]
 fn the_apply_order_ranks_the_four_tiers_and_defaults_to_one() {
@@ -49,16 +53,35 @@ fn a_tombstone_older_than_a_revived_row_is_skipped_and_a_clockless_one_still_app
         journal::open_day(conn, "2026-04-16", "device-a", 1)?;
         let first = clock_of([("device-a", 1), ("device-b", 1)]);
         assert_eq!(
-            apply_page(conn, vec![delete(Some(first.clone()))], 2, None)?.deleted,
+            apply_page(
+                conn,
+                vec![delete(Some(first.clone()))],
+                2,
+                None,
+                &crate::crypto::agent_envelope::AtRestKey::default()
+            )?
+            .deleted,
             1
         );
         journal::open_day(conn, "2026-04-16", "device-a", 3)?;
 
-        let late = apply_page(conn, vec![delete(Some(first))], 4, None)?;
+        let late = apply_page(
+            conn,
+            vec![delete(Some(first))],
+            4,
+            None,
+            &crate::crypto::agent_envelope::AtRestKey::default(),
+        )?;
         assert_eq!((late.deleted, late.skipped), (0, 1));
         assert!(live(conn));
 
-        let clockless = apply_page(conn, vec![delete(None)], 5, None)?;
+        let clockless = apply_page(
+            conn,
+            vec![delete(None)],
+            5,
+            None,
+            &crate::crypto::agent_envelope::AtRestKey::default(),
+        )?;
         assert_eq!(clockless.deleted, 1);
         assert!(!live(conn));
         Ok(())
@@ -72,6 +95,7 @@ fn a_merge_outcome_maps_onto_the_pull_vocabulary_without_a_silent_skip() {
     assert_eq!(
         outcome(Inbound::Merged {
             conflicted_fields: vec!["title".to_owned()],
+            conflicts: Vec::new(),
         }),
         ApplyOutcome::Applied
     );
@@ -123,7 +147,13 @@ fn a_pulled_settings_delete_is_skipped_and_keeps_the_queued_edit() {
         settings_domain::set(conn, "editor.font", "serif".into(), "device-a", 1)?;
         let clocked = clock_of([("device-b", 9)]);
         for tombstone in [delete(Some(clocked)), delete(None)] {
-            let totals = apply_page(conn, vec![tombstone], 6, None)?;
+            let totals = apply_page(
+                conn,
+                vec![tombstone],
+                6,
+                None,
+                &crate::crypto::agent_envelope::AtRestKey::default(),
+            )?;
             assert_eq!((totals.deleted, totals.skipped), (0, 1));
             assert!(live(conn));
             assert_eq!(queued(conn), 1);
@@ -140,7 +170,13 @@ fn a_pulled_settings_delete_is_skipped_and_keeps_the_queued_edit() {
             updated_at: 8,
             deleted_at: None,
         };
-        let totals = apply_page(conn, vec![Pending::Record(record)], 8, None)?;
+        let totals = apply_page(
+            conn,
+            vec![Pending::Record(record)],
+            8,
+            None,
+            &crate::crypto::agent_envelope::AtRestKey::default(),
+        )?;
         assert_eq!((totals.applied, totals.deleted), (1, 0));
         assert!(live(conn));
         Ok(())
@@ -188,7 +224,14 @@ fn a_settings_row_an_earlier_build_deleted_revives_on_the_next_edit() {
             updated_at: 5,
             deleted_at: None,
         };
-        assert_eq!(apply_page(conn, vec![Pending::Record(record)], 5, None)?.applied, 1);
+        let totals = apply_page(
+            conn,
+            vec![Pending::Record(record)],
+            5,
+            None,
+            &crate::crypto::agent_envelope::AtRestKey::default(),
+        )?;
+        assert_eq!(totals.applied, 1);
         let row = sync_items::load(conn, SETTINGS_ITEM_TYPE, SETTINGS_ITEM_ID)?.expect("row");
         assert_eq!(row.deleted_at, None);
         Ok(())
@@ -230,7 +273,17 @@ fn a_verified_settings_delete_clears_only_an_unknown_signer_flag() {
             sync_items::mark_corrupt(conn, SETTINGS_ITEM_TYPE, SETTINGS_ITEM_ID, flag, 2)?;
             unknown_signer::refused(conn, SETTINGS_ITEM_TYPE, SETTINGS_ITEM_ID)?;
             unknown_signer::resolve_verified(conn, &[delete()])?;
-            assert_eq!(apply_page(conn, vec![delete()], 6, None)?.skipped, 1);
+            assert_eq!(
+                apply_page(
+                    conn,
+                    vec![delete()],
+                    6,
+                    None,
+                    &crate::crypto::agent_envelope::AtRestKey::default()
+                )?
+                .skipped,
+                1
+            );
             assert_eq!(reason(conn).as_deref(), kept);
             assert!(!unknown_signer::holds(
                 conn,
@@ -297,6 +350,7 @@ fn a_settings_edit_over_a_metadata_only_deleted_row_seeds_and_syncs() {
 // item that arrives after it, though no current path files one.
 #[test]
 fn an_older_builds_bare_tombstone_outranks_a_later_typed_record() {
+    use crate::crypto::agent_envelope::AtRestKey;
     use crate::storage::{open_data, test_support::temp_dir};
 
     let dir = temp_dir("apply-legacy-bare-tombstone");
@@ -317,8 +371,16 @@ fn an_older_builds_bare_tombstone_outranks_a_later_typed_record() {
             updated_at: 2,
             deleted_at: None,
         };
-        let totals = apply_page(conn, vec![Pending::Record(record)], 3, None)?;
-        assert_eq!((totals.applied, totals.deleted), (0, 1));
+        let totals = apply_page(
+            conn,
+            vec![Pending::Record(record)],
+            3,
+            None,
+            &AtRestKey::default(),
+        )?;
+        // The typed row was never live here, so feat counts its delete as
+        // skipped (S17-5); what matters is that the record is not applied.
+        assert_eq!((totals.applied, totals.deleted, totals.skipped), (0, 0, 1));
         let row = sync_items::load(conn, "tag_definition", "work")?.expect("the row");
         assert!(row.deleted_at.is_some(), "the typed row stays deleted");
         Ok(())

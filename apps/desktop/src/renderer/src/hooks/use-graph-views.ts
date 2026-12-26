@@ -8,6 +8,7 @@
  */
 
 import { useCallback } from 'react'
+import { settingsService } from '@/services/settings-service'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   GRAPH_VIEWS_SETTINGS_DEFAULTS,
@@ -47,14 +48,14 @@ export function useGraphViews(): UseGraphViewsResult {
 
   const { data, isLoading } = useQuery({
     queryKey: GRAPH_VIEWS_KEY,
-    queryFn: () => window.api.settings.getGraphViews(),
+    queryFn: () => settingsService.getGraphViews(),
     staleTime: Infinity
   })
 
   const settings = data ?? GRAPH_VIEWS_SETTINGS_DEFAULTS
 
   const { mutate } = useMutation({
-    mutationFn: (patch: GraphViewsSettingsPatch) => window.api.settings.setGraphViews(patch),
+    mutationFn: (patch: GraphViewsSettingsPatch) => settingsService.setGraphViews(patch),
     onMutate: async (patch) => {
       await queryClient.cancelQueries({ queryKey: GRAPH_VIEWS_KEY })
       const previous = queryClient.getQueryData<GraphViewsSettings>(GRAPH_VIEWS_KEY)

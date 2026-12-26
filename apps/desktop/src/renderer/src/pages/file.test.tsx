@@ -18,7 +18,17 @@ Object.defineProperty(navigator, 'platform', {
 const mocks = vi.hoisted(() => ({
   getFile: vi.fn(),
   openExternal: vi.fn(),
-  revealInFinder: vi.fn()
+  revealInFinder: vi.fn(),
+  downloadNoteFiles: vi.fn(),
+  syncStatusChanged: (() => undefined) as () => void
+}))
+
+vi.mock('@/services/sync-service', () => ({
+  syncService: { downloadNoteFiles: mocks.downloadNoteFiles },
+  onSyncStatusChanged: (listener: () => void) => {
+    mocks.syncStatusChanged = listener
+    return () => undefined
+  }
 }))
 
 vi.mock('@memry/i18n/renderer', () => ({
@@ -108,11 +118,9 @@ const baseFile = {
 describe('FilePage', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    Object.assign(window.api.notes, {
-      openExternal: mocks.openExternal,
-      revealInFinder: mocks.revealInFinder
-    })
+
     mocks.getFile.mockResolvedValue(baseFile)
+    mocks.downloadNoteFiles.mockResolvedValue({ success: true })
   })
 
   it('renders the empty state when no file is selected', () => {
@@ -229,22 +237,21 @@ describe('FilePage', () => {
 
   it('downloads a file this device lacks before it shows it, and retries a failure (#5616)', async () => {
     const user = userEvent.setup()
-    const downloadNoteFiles = vi.mocked(window.api.syncAttachments.downloadNoteFiles)
-    downloadNoteFiles.mockResolvedValueOnce({ success: false, error: 'R2 unavailable' })
+    mocks.downloadNoteFiles.mockResolvedValueOnce({ success: false, error: 'R2 unavailable' })
     renderWithProviders(<FilePage fileId="file-1" />)
 
     expect(await screen.findByText('R2 unavailable')).toBeInTheDocument()
-    expect(downloadNoteFiles).toHaveBeenCalledWith({ noteId: 'file-1' })
+    expect(mocks.downloadNoteFiles).toHaveBeenCalledWith('file-1')
     expect(mocks.getFile).not.toHaveBeenCalled()
 
     await user.click(screen.getByText('phaseF.pagesFile.tryAgain'))
 
     expect(await screen.findByTestId('pdf-viewer')).toBeInTheDocument()
-    expect(downloadNoteFiles).toHaveBeenCalledTimes(2)
+    expect(mocks.downloadNoteFiles).toHaveBeenCalledTimes(2)
   })
 
   it('offers no Try again for a file the server no longer has (#5616)', async () => {
-    vi.mocked(window.api.syncAttachments.downloadNoteFiles).mockResolvedValueOnce({
+    mocks.downloadNoteFiles.mockResolvedValueOnce({
       success: false,
       error: 'This file is no longer on the sync server.',
       retry: 'none'
@@ -257,15 +264,9 @@ describe('FilePage', () => {
     expect(screen.queryByText('phaseF.pagesFile.tryAgain')).toBeNull()
   })
 
-  // A file restored at launch opens before the sync runtime exists.
+  // A file restored at launch opens before sync runs.
   it('shows the file once sync runs, with no click (#5616)', async () => {
-    let syncStatusChanged: Parameters<typeof window.api.onSyncStatusChanged>[0] = () => undefined
-    vi.mocked(window.api.onSyncStatusChanged).mockImplementation((listener) => {
-      syncStatusChanged = listener
-      return () => undefined
-    })
-    const downloadNoteFiles = vi.mocked(window.api.syncAttachments.downloadNoteFiles)
-    downloadNoteFiles.mockResolvedValueOnce({
+    mocks.downloadNoteFiles.mockResolvedValueOnce({
       success: false,
       error: "Sync isn't running, so this file can't be downloaded.",
       retry: 'whenSyncRuns'
@@ -274,22 +275,21 @@ describe('FilePage', () => {
 
     expect(await screen.findByText(/Sync isn't running/)).toBeInTheDocument()
     expect(screen.queryByText('phaseF.pagesFile.tryAgain')).toBeNull()
-    act(() => syncStatusChanged({ status: 'syncing', pendingCount: 0 }))
+    act(() => mocks.syncStatusChanged())
 
     expect(await screen.findByTestId('pdf-viewer')).toBeInTheDocument()
-    expect(downloadNoteFiles).toHaveBeenCalledTimes(2)
+    expect(mocks.downloadNoteFiles).toHaveBeenCalledTimes(2)
   })
 
-  // Main paces the server's 404s; the app's default query retry would ask twice.
-  it('asks main once per open, under the app query defaults (#5616)', async () => {
-    const downloadNoteFiles = vi.mocked(window.api.syncAttachments.downloadNoteFiles)
-    downloadNoteFiles.mockResolvedValueOnce({ success: false, error: 'R2 unavailable' })
+  // Rust paces the server's 404s; the app's default query retry would ask twice.
+  it('asks once per open, under the app query defaults (#5616)', async () => {
+    mocks.downloadNoteFiles.mockResolvedValueOnce({ success: false, error: 'R2 unavailable' })
     renderWithProviders(<FilePage fileId="file-1" />, {
       queryClient: new QueryClient({ defaultOptions: APP_QUERY_DEFAULT_OPTIONS })
     })
 
     expect(await screen.findByText('R2 unavailable')).toBeInTheDocument()
-    expect(downloadNoteFiles).toHaveBeenCalledTimes(1)
+    expect(mocks.downloadNoteFiles).toHaveBeenCalledTimes(1)
   })
 
   it('renders file project chips with itemType file', async () => {

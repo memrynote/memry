@@ -1,4 +1,4 @@
-import { Children, type ReactNode } from 'react'
+import { Children, useId, type ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 
 export const ACCENT_SWITCH = 'data-[state=checked]:bg-[var(--tint)]'
@@ -119,6 +119,7 @@ export function SettingRow({
   className,
   'data-testid': testId
 }: SettingRowProps) {
+  const labelId = useId()
   return (
     <div
       data-testid={testId}
@@ -130,10 +131,19 @@ export function SettingRow({
       )}
     >
       <div className="flex flex-col gap-0.5 min-w-0">
-        <span className="text-[13px]/4 text-foreground">{label}</span>
+        <span id={labelId} className="text-[13px]/4 text-foreground">
+          {label}
+        </span>
         {description && <span className="text-xs/4 text-muted-foreground">{description}</span>}
       </div>
-      <div className="shrink-0 ms-4">{children}</div>
+      <div
+        // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- names the row's controls after the label; a fieldset adds min-width and layout of its own
+        role="group"
+        aria-labelledby={labelId}
+        className="shrink-0 ms-4"
+      >
+        {children}
+      </div>
     </div>
   )
 }
@@ -145,6 +155,7 @@ export function SettingRowTall({
   className,
   'data-testid': testId
 }: SettingRowProps) {
+  const labelId = useId()
   return (
     <div
       data-testid={testId}
@@ -153,11 +164,20 @@ export function SettingRowTall({
     >
       <div className="flex items-center justify-between">
         <div className="flex flex-col gap-0.5 min-w-0">
-          <span className="text-[13px]/4 text-foreground">{label}</span>
+          <span id={labelId} className="text-[13px]/4 text-foreground">
+            {label}
+          </span>
           {description && <span className="text-xs/4 text-muted-foreground">{description}</span>}
         </div>
       </div>
-      {children}
+      <div
+        // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- names the row's controls after the label; a fieldset adds min-width and layout of its own
+        role="group"
+        aria-labelledby={labelId}
+        className="flex flex-col gap-2.5"
+      >
+        {children}
+      </div>
     </div>
   )
 }

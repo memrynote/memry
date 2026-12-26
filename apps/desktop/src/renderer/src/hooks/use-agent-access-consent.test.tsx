@@ -1,3 +1,4 @@
+import { settingsService } from '@/services/settings-service'
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAgentAccessConsent } from './use-agent-access-consent'
@@ -17,16 +18,18 @@ describe('useAgentAccessConsent (#1394)', () => {
         })
     )
     getCalendarProviderSettings.mockResolvedValue({ agentReadEventsConsent: null })
-    window.api = {
-      ...window.api,
-      settings: {
-        ...window.api?.settings,
-        getCalendarGoogleSettings,
-        getCalendarProviderSettings,
-        setCalendarGoogleSettings,
-        setCalendarProviderSettings
-      }
-    }
+    vi.spyOn(settingsService, 'getCalendarGoogleSettings').mockImplementation(
+      getCalendarGoogleSettings
+    )
+    vi.spyOn(settingsService, 'getCalendarProviderSettings').mockImplementation(
+      getCalendarProviderSettings
+    )
+    vi.spyOn(settingsService, 'setCalendarGoogleSettings').mockImplementation(
+      setCalendarGoogleSettings
+    )
+    vi.spyOn(settingsService, 'setCalendarProviderSettings').mockImplementation(
+      setCalendarProviderSettings
+    )
   })
 
   afterEach(() => {

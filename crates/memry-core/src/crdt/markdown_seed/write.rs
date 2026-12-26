@@ -160,10 +160,10 @@ fn write_block(txn: &mut TransactionMut, container: &XmlElementRef, block: &Seed
     let name = kind_name(&block.kind);
     let element = container.push_back(txn, XmlElementPrelim::empty(name));
     for prop in node_shapes::defaults_for(name).unwrap_or_default() {
-        let value = match block.style.prop(prop.name) {
-            Some(set) => text(set),
-            None => prop_value(&block.kind, prop.name, &prop.value),
-        };
+        let value = block
+            .style
+            .prop(prop.name)
+            .map_or_else(|| prop_value(&block.kind, prop.name, &prop.value), text);
         element.insert_attribute(txn, prop.name, value);
     }
 
@@ -186,18 +186,27 @@ fn write_block(txn: &mut TransactionMut, container: &XmlElementRef, block: &Seed
         }
         return;
     }
-    if let SeedKind::Table { rows } = &block.kind {
-        write_table(txn, &element, rows);
+    if let SeedKind::Table {
+        rows,
+        column_widths,
+    } = &block.kind
+    {
+        write_table(txn, &element, rows, column_widths);
         return;
     }
     write_inline(txn, &element, &block.content);
 }
 
 /// `table > tableRow > tableHeader|tableCell(props) > tableParagraph`.
-fn write_table(txn: &mut TransactionMut, table: &XmlElementRef, rows: &[SeedRow]) {
+fn write_table(
+    txn: &mut TransactionMut,
+    table: &XmlElementRef,
+    rows: &[SeedRow],
+    column_widths: &[Option<serde_json::Number>],
+) {
     for row in rows {
         let row_element = table.push_back(txn, XmlElementPrelim::empty("tableRow"));
-        for cell in &row.cells {
+        for (column, cell) in row.cells.iter().enumerate() {
             let name = if cell.header {
                 "tableHeader"
             } else {
@@ -205,15 +214,22 @@ fn write_table(txn: &mut TransactionMut, table: &XmlElementRef, rows: &[SeedRow]
             };
             let cell_element = row_element.push_back(txn, XmlElementPrelim::empty(name));
             for prop in node_shapes::cell_defaults() {
-                let value = match cell.style.prop(prop.name) {
-                    Some(set) => text(set),
-                    None => prop.value.to_any(),
-                };
+                let value = cell
+                    .style
+                    .prop(prop.name)
+                    .map_or_else(|| prop.value.to_any(), text);
                 cell_element.insert_attribute(txn, prop.name, value);
             }
-            if let Some(width) = &cell.width {
-                let width = Any::Number(width.as_f64().unwrap_or(0.0));
-                cell_element.insert_attribute(txn, "colwidth", Any::Array(vec![width].into()));
+            if let Some(width) = column_widths
+                .get(column)
+                .and_then(Option::as_ref)
+                .and_then(serde_json::Number::as_f64)
+            {
+                cell_element.insert_attribute(
+                    txn,
+                    "colwidth",
+                    Any::Array(vec![Any::Number(width)].into()),
+                );
             }
             let paragraph = cell_element.push_back(txn, XmlElementPrelim::empty("tableParagraph"));
             write_inline(txn, &paragraph, &cell.content);
@@ -256,15 +272,15 @@ fn write_inline(txn: &mut TransactionMut, element: &XmlElementRef, content: &[Se
                 image.insert_attribute(txn, "src", text(src));
                 image.insert_attribute(txn, "width", Any::Number(f64::from(*width)));
             }
-            SeedInline::Token(token) => {
-                run = None;
-                let node = element.push_back(txn, XmlElementPrelim::empty(token.tag()));
-                token.write_attributes(txn, &node);
-            }
             SeedInline::WikiLink(link) => {
                 run = None;
                 let node = element.push_back(txn, XmlElementPrelim::empty("wikiLink"));
                 link.write_attributes(txn, &node);
+            }
+            SeedInline::Token(token) => {
+                run = None;
+                let node = element.push_back(txn, XmlElementPrelim::empty(token.tag()));
+                token.write_attributes(txn, &node);
             }
         }
     }

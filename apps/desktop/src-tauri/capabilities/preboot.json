@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "preboot",
+  "description": "Permissions of the preboot window's first-launch migration view",
+  "windows": ["preboot"],
+  "permissions": ["preboot"]
+}

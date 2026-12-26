@@ -22,12 +22,14 @@ pub struct CalendarZoneTransition {
 }
 
 impl LocalZone for CalendarZone {
+    /// `transitions` are in time order (every producer sorts them), so a
+    /// binary search: a feed's VTIMEZONE can define thousands, and every
+    /// instance asks several times.
     fn offset_ms(&self, utc_ms: i64) -> i64 {
-        self.transitions
-            .iter()
-            .take_while(|t| t.at_ms <= utc_ms)
-            .last()
-            .map_or(self.base_offset_ms, |t| t.offset_ms)
+        match self.transitions.partition_point(|t| t.at_ms <= utc_ms) {
+            0 => self.base_offset_ms,
+            after => self.transitions[after - 1].offset_ms,
+        }
     }
 }
 
@@ -155,9 +157,6 @@ pub struct CalendarRangeRequest {
     pub include_unselected_sources: bool,
     pub enabled_property_names: Vec<String>,
     pub show_notes_by_created: bool,
-    /// `includeTaskOccurrences`: the calendar screen's own windows only.
-    #[uniffi(default = false)]
-    pub include_task_occurrences: bool,
 }
 
 /// `CalendarSourceRecord`.
@@ -284,22 +283,6 @@ pub struct CalendarEventChanges {
     pub target_calendar_id: CalendarTextChange,
     pub color: CalendarTextChange,
     pub reminders_json: CalendarTextChange,
-}
-
-/// One upcoming calendar event popup alert inside a scheduling horizon.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct UpcomingCalendarAlert {
-    pub alert_id: String,
-    /// `"event"` or `"external_event"`.
-    pub source_type: String,
-    pub event_id: String,
-    pub title: String,
-    pub start_at: String,
-    pub start_at_ms: i64,
-    pub end_at_ms: i64,
-    pub fire_at_ms: i64,
-    pub is_all_day: bool,
-    pub minutes_before: u32,
 }
 
 /// A project linking an event (`tasksService.listForItem('calendar_event')`).

@@ -1,43 +1,66 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type {
   AgentAccessMode,
   AgentBackendStatus,
   AgentCliBackendId,
-  AgentLocalProviderPreset,
-  AgentLocalThinking,
-  AgentLocalProviderProbeResult,
-  AgentLocalProviderSettings,
   AgentPreferences,
+  AgentPreferencesUpdate,
   AgentToolApprovalMode,
   BackendStatusesResponse
 } from '@memry/contracts/ipc-agent'
 import { isInPageReviewTool } from '@memry/contracts/ipc-agent'
+import type { FoldAgentChoice } from '@memry/contracts/note-fold'
 import { useT } from '@memry/i18n/renderer'
+import { toast } from 'sonner'
 
-import { invokeWhenAgentReady } from '@/agent-chat/agent-runtime-ready'
 import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle
-} from '@/components/ui/alert-dialog'
+  commands,
+  type AgentLocalProviderPreset,
+  type AgentLocalProviderProbeResult,
+  type AgentLocalProviderSettings,
+  type AgentLocalThinking
+} from '../../../../generated/bindings'
+
+import {
+  persistAgentModelPreference,
+  readAgentModelPreference
+} from '@/agent-chat/agent-model-preference'
+import { settingsService } from '@/services/settings-service'
+import { invokeWhenAgentReady } from '@/agent-chat/agent-runtime-ready'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Input } from '@/components/ui/input'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue
+} from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
 import {
   ACCENT_SWITCH,
+  COMPACT_SELECT,
   SettingsGroup,
   SettingsHeader,
   SettingRow
 } from '@/components/settings/settings-primitives'
 import { ChevronRight } from '@/lib/icons'
 import { extractErrorMessage } from '@/lib/ipc-error'
+import { createLogger } from '@/lib/logger'
 import { trackTelemetry } from '@/lib/telemetry'
 import { cn } from '@/lib/utils'
+import {
+  AgentMemoryGroup,
+  FieldRow,
+  QUIET_ACTION,
+  STATUS_TEXT_CLASS,
+  SegmentedControl,
+  StatusDot,
+  cliStatusTone,
+  type StatusTone
+} from './agent-providers-parts'
+
+const log = createLogger('Page:Settings:AgentProviders')
 
 type Translate = (key: string, vars?: Record<string, string | number>) => string
 
@@ -47,6 +70,19 @@ const CLI_AGENT_ROWS: Array<{ backend: AgentCliBackendId; key: string }> = [
   { backend: 'codex_cli', key: 'codex' },
   { backend: 'antigravity_cli', key: 'antigravity' }
 ]
+
+/** Product brand names (not translated); `local_openai_compatible` uses i18n. */
+const CLI_AGENT_LABELS: Record<AgentCliBackendId, string> = {
+  claude_cli: 'Claude',
+  codex_cli: 'Codex',
+  antigravity_cli: 'Antigravity'
+}
+
+function defaultAgentLabel(id: FoldAgentChoice, t: Translate): string {
+  if (id === 'auto') return t('agentProviders.defaultAgent.auto')
+  if (id === 'local_openai_compatible') return t('agentProviders.v2.localModel.label')
+  return CLI_AGENT_LABELS[id]
+}
 
 function cliStatusText(cli: AgentBackendStatus | undefined, t: Translate): string {
   if (!cli) return t('agentProviders.cliAgents.status.notDetected')
@@ -76,64 +112,107 @@ const PRESET_DEFAULTS: Record<Exclude<AgentLocalProviderPreset, 'custom'>, strin
   llama_cpp: 'http://127.0.0.1:8080/v1'
 }
 
-export function AgentProvidersSection({
-  embedded = false
-}: {
+interface AgentProvidersSectionProps {
   embedded?: boolean
-}): React.JSX.Element | null {
+  defaultAgent?: FoldAgentChoice
+  onDefaultAgentSaved?: (agent: FoldAgentChoice) => void
+  onLocalProviderChange?: (settings: AgentLocalProviderSettings) => void
+  /** Rendered directly below Agent runtimes (Inline editing in the unified Providers tab). */
+  inlineSlot?: React.ReactNode
+}
+
+export function AgentProvidersSection({
+  embedded = false,
+  defaultAgent,
+  onDefaultAgentSaved,
+  onLocalProviderChange,
+  inlineSlot
+}: AgentProvidersSectionProps = {}): React.JSX.Element | null {
   const { t } = useT('settings')
   const [settings, setSettings] = useState<AgentLocalProviderSettings | null>(null)
   const [preferences, setPreferences] = useState<AgentPreferences | null>(null)
   const [backendStatuses, setBackendStatuses] = useState<BackendStatusesResponse | null>(null)
+  const [standaloneDefaultAgent, setStandaloneDefaultAgent] = useState<FoldAgentChoice>('auto')
   const [apiKey, setApiKey] = useState('')
   const [models, setModels] = useState<string[]>([])
   const [status, setStatus] = useState<AgentLocalProviderProbeResult | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [dirty, setDirty] = useState(false)
   const [alwaysAllowed, setAlwaysAllowed] = useState<string[]>([])
+  const [preferencesSaveFailed, setPreferencesSaveFailed] = useState(false)
+
+  const currentDefaultAgent = defaultAgent ?? standaloneDefaultAgent
+  const onLocalProviderChangeRef = useRef(onLocalProviderChange)
+  useEffect(() => {
+    onLocalProviderChangeRef.current = onLocalProviderChange
+  }, [onLocalProviderChange])
 
   useEffect(() => {
     let cancelled = false
-    void Promise.all([
-      window.api.agent.getLocalProviderSettings(),
-      window.api.agent.getPreferences()
-    ]).then(([nextSettings, nextPreferences]) => {
-      if (cancelled) return
-      setSettings(nextSettings)
-      setPreferences(nextPreferences)
-    })
+    void Promise.all([commands.agentGetLocalProviderSettings(), commands.agentGetPreferences()])
+      .then(([nextSettings, nextPreferences]) => {
+        if (cancelled) return
+        setSettings(nextSettings)
+        setPreferences(nextPreferences)
+        onLocalProviderChangeRef.current?.(nextSettings)
+      })
+      .catch((error: unknown) => {
+        log.error('Failed to load agent provider settings', error)
+      })
     // The agent runtime starts lazily and rejects with runtimeStarting until it
     // is up; retry through that window. If it never answers, the rows keep
     // their no-status fallback and the next visit re-reads it.
-    void invokeWhenAgentReady(() => window.api.agent.getBackendStatuses())
+    void invokeWhenAgentReady(() => commands.agentGetBackendStatuses())
       .then((statuses) => {
         if (!cancelled) setBackendStatuses(statuses)
       })
-      .catch(() => {})
+      .catch((error: unknown) => {
+        log.warn('Failed to detect agent CLI statuses', error)
+      })
     // A standing approval the user cannot find is a standing approval they
     // cannot take back, so this list is not optional chrome.
-    void window.api.agent
-      .getToolGrants()
+    void commands
+      .agentGetToolGrants()
       .then((grants) => {
         if (!cancelled) setAlwaysAllowed(grants.tools)
       })
-      .catch(() => {
-        // The agent runtime starts lazily; an empty list is the honest state
-        // until it answers, and the next visit to this page re-reads it.
+      .catch((error: unknown) => {
+        log.warn('Failed to read always-allowed tool grants', error)
       })
     return () => {
       cancelled = true
     }
   }, [])
 
+  useEffect(() => {
+    if (defaultAgent !== undefined) {
+      return undefined
+    }
+    let cancelled = false
+    void settingsService
+      .getAISettings()
+      .then((ai) => {
+        if (!cancelled && ai?.summarizeAgent) {
+          setStandaloneDefaultAgent(ai.summarizeAgent)
+        }
+      })
+      .catch((error: unknown) => {
+        log.warn('Failed to read default agent setting', error)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [defaultAgent])
+
   // Auto-save edits (debounced), then re-check the connection and surface any error inline.
   useEffect(() => {
     if (!dirty || !settings) return undefined
+    let cancelled = false
     const handle = setTimeout(() => {
       void (async () => {
         setBusy('save')
         try {
-          const saved = await window.api.agent.setLocalProviderSettings({
+          const saved = await commands.agentSetLocalProviderSettings({
             preset: settings.preset,
             baseUrl: settings.baseUrl,
             model: settings.model,
@@ -141,17 +220,28 @@ export function AgentProvidersSection({
             thinking: settings.thinking,
             apiKey: apiKey || undefined
           })
+          if (cancelled) return
           setSettings(saved)
+          onLocalProviderChangeRef.current?.(saved)
           setDirty(false)
-          setStatus(await window.api.agent.testLocalProvider())
+          const probe = await commands.agentTestLocalProvider()
+          if (!cancelled) setStatus(probe)
+        } catch (error) {
+          log.error('Failed to save local provider settings', error)
+          if (!cancelled) {
+            setDirty(false)
+            toast.error(extractErrorMessage(error, t('agentProviders.v2.localModel.saveFailed')))
+          }
         } finally {
-          setBusy(null)
+          if (!cancelled) setBusy(null)
         }
       })()
     }, 600)
-    return () => clearTimeout(handle)
-    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- settings and apiKey are the debounce trigger; the effect reads them through the latest saved snapshot
-  }, [dirty, settings, apiKey])
+    return () => {
+      cancelled = true
+      clearTimeout(handle)
+    }
+  }, [dirty, settings, apiKey, t])
 
   const nonLoopback = useMemo(() => {
     if (!settings) return false
@@ -191,10 +281,60 @@ export function AgentProvidersSection({
     setDirty(true)
   }, [])
 
-  const changeToolApprovalMode = useCallback(async (toolApprovalMode: AgentToolApprovalMode) => {
-    setPreferences((current) => (current ? { ...current, toolApprovalMode } : current))
-    const saved = await window.api.agent.setPreferences({ toolApprovalMode })
-    setPreferences(saved)
+  const changeDefaultAgent = useCallback(
+    async (next: FoldAgentChoice) => {
+      try {
+        const result = await settingsService.setAISettings({ summarizeAgent: next })
+        if (!result.success) {
+          toast.error(extractErrorMessage(result.error, t('agentProviders.defaultAgent.saveError')))
+          return
+        }
+        setStandaloneDefaultAgent(next)
+        onDefaultAgentSaved?.(next)
+        // Mirror an explicit provider choice into Agent Chat's device-local default so new chats
+        // and long-note summaries share one default agent instead of drifting apart.
+        if (next !== 'auto') {
+          const existing = readAgentModelPreference()
+          persistAgentModelPreference({
+            provider: next,
+            models: existing?.models ?? {},
+            efforts: existing?.efforts,
+            ...(existing?.localModel !== undefined ? { localModel: existing.localModel } : {})
+          })
+        }
+      } catch (error) {
+        toast.error(extractErrorMessage(error, t('agentProviders.defaultAgent.saveError')))
+      }
+    },
+    [onDefaultAgentSaved, t]
+  )
+
+  /**
+   * Shows the picked mode at once, as Electron does. On a failed save it re-reads the stored
+   * mode, because the agent gate enforces that one: a mode on screen that was never saved could
+   * read Ask while writes run without approval. Departure from Electron, which keeps the unsaved
+   * mode on screen (apps/desktop agent-providers-section.tsx:194-221).
+   */
+  const savePreferences = useCallback(
+    async (update: AgentPreferencesUpdate, before: AgentPreferences): Promise<boolean> => {
+      setPreferences({ ...before, ...update })
+      setPreferencesSaveFailed(false)
+      try {
+        setPreferences(await commands.agentSetPreferences(update))
+        return true
+      } catch (error) {
+        log.error('agent preferences save failed', error)
+        setPreferencesSaveFailed(true)
+        // The pre-click modes are the last ones read from or saved to the store.
+        setPreferences(await commands.agentGetPreferences().catch(() => before))
+        return false
+      }
+    },
+    []
+  )
+
+  const changeToolApprovalMode = async (toolApprovalMode: AgentToolApprovalMode) => {
+    if (!preferences || !(await savePreferences({ toolApprovalMode }, preferences))) return
     // Security-relevant preference: enum value only, never free text.
     void trackTelemetry('setting_changed', {
       surface: 'settings',
@@ -202,11 +342,11 @@ export function AgentProvidersSection({
       objectType: 'agent_tool_approval_mode',
       dimensions: { value: toolApprovalMode }
     })
-  }, [])
+  }
 
   const revokeAlwaysAllowed = useCallback(async (toolName: string) => {
-    await window.api.agent.editTrustList({ remove: [toolName], scope: 'vault' })
-    const grants = await window.api.agent.getToolGrants()
+    await commands.agentEditTrustList({ remove: [toolName], scope: 'vault' })
+    const grants = await commands.agentGetToolGrants()
     setAlwaysAllowed(grants.tools)
     void trackTelemetry('setting_changed', {
       surface: 'settings',
@@ -215,22 +355,20 @@ export function AgentProvidersSection({
     })
   }, [])
 
-  const changeAccessMode = useCallback(async (accessMode: AgentAccessMode) => {
-    setPreferences((current) => (current ? { ...current, accessMode } : current))
-    const saved = await window.api.agent.setPreferences({ accessMode })
-    setPreferences(saved)
+  const changeAccessMode = async (accessMode: AgentAccessMode) => {
+    if (!preferences || !(await savePreferences({ accessMode }, preferences))) return
     void trackTelemetry('setting_changed', {
       surface: 'settings',
       action: 'changed',
       objectType: 'agent_access_mode',
       dimensions: { value: accessMode }
     })
-  }, [])
+  }
 
   const loadModels = useCallback(async () => {
     setBusy('models')
     try {
-      const result = await window.api.agent.listLocalModels()
+      const result = await commands.agentListLocalModels()
       setModels(result.models)
     } finally {
       setBusy(null)
@@ -240,7 +378,7 @@ export function AgentProvidersSection({
   const testConnection = useCallback(async () => {
     setBusy('test')
     try {
-      setStatus(await window.api.agent.testLocalProvider())
+      setStatus(await commands.agentTestLocalProvider())
     } finally {
       setBusy(null)
     }
@@ -250,6 +388,22 @@ export function AgentProvidersSection({
     status && (!status.connected || !status.modelAvailable) ? status.detail : null
 
   if (!settings || !preferences) return null
+
+  const detectedAgents: Array<Exclude<FoldAgentChoice, 'auto'>> = [
+    ...CLI_AGENT_ROWS.filter((row) => backendStatuses?.[row.backend]?.available === true).map(
+      (row) => row.backend
+    ),
+    ...(settings.model.trim().length > 0 || backendStatuses?.local_openai_compatible?.available
+      ? (['local_openai_compatible'] as const)
+      : [])
+  ]
+  const defaultAgentOptions: FoldAgentChoice[] = [
+    'auto',
+    ...detectedAgents,
+    ...(currentDefaultAgent !== 'auto' && !detectedAgents.includes(currentDefaultAgent)
+      ? [currentDefaultAgent]
+      : [])
+  ]
 
   const localStatus: { tone: StatusTone; text: string } =
     busy === 'save' || busy === 'test'
@@ -270,49 +424,34 @@ export function AgentProvidersSection({
       )}
 
       <SettingsGroup
-        label={t('agentProviders.v2.permissions.group')}
-        description={t('agentProviders.v2.permissions.hint')}
-      >
-        <SettingRow
-          label={t('agentProviders.v2.permissions.access')}
-          description={`${t('agentProviders.permissions.access.description')} ${t('agentProviders.permissions.access.builtInNote')}`}
-        >
-          <SegmentedControl<AgentAccessMode>
-            label={t('agentProviders.v2.permissions.access')}
-            value={preferences.accessMode}
-            onChange={(value) => void changeAccessMode(value)}
-            options={[
-              { value: 'vault_only', label: t('agentProviders.permissions.access.vaultOnly') },
-              {
-                value: 'computer_access',
-                label: t('agentProviders.permissions.access.computerAccess')
-              }
-            ]}
-          />
-        </SettingRow>
-        <SettingRow
-          label={t('agentProviders.v2.permissions.changes')}
-          description={t('agentProviders.permissions.confirm.description')}
-        >
-          <SegmentedControl<AgentToolApprovalMode>
-            label={t('agentProviders.v2.permissions.changes')}
-            value={preferences.toolApprovalMode}
-            onChange={(value) => void changeToolApprovalMode(value)}
-            options={[
-              { value: 'ask', label: t('agentProviders.permissions.confirm.askBeforeChanges') },
-              {
-                value: 'always_accept',
-                label: t('agentProviders.permissions.confirm.alwaysAllow')
-              }
-            ]}
-          />
-        </SettingRow>
-      </SettingsGroup>
-
-      <SettingsGroup
         label={t('agentProviders.v2.runtimes.group')}
         description={t('agentProviders.v2.runtimes.hint')}
       >
+        <SettingRow
+          label={t('agentProviders.defaultAgent.label')}
+          description={t('agentProviders.defaultAgent.description')}
+        >
+          <Select
+            value={currentDefaultAgent}
+            // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Radix onValueChange yields string; the rendered options are exactly this union
+            onValueChange={(value) => void changeDefaultAgent(value as FoldAgentChoice)}
+          >
+            <SelectTrigger
+              className={COMPACT_SELECT}
+              aria-label={t('agentProviders.defaultAgent.label')}
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {defaultAgentOptions.map((id) => (
+                <SelectItem key={id} value={id}>
+                  {defaultAgentLabel(id, t)}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </SettingRow>
+
         {CLI_AGENT_ROWS.map((row) => {
           const cli = backendStatuses?.[row.backend]
           const tone = cliStatusTone(cli)
@@ -361,7 +500,10 @@ export function AgentProvidersSection({
               <span className={cn('text-xs/4', STATUS_TEXT_CLASS[localStatus.tone])}>
                 {localStatus.text}
               </span>
-              <ChevronRight className="size-3.5 text-muted-foreground transition-transform group-data-[state=open]:rotate-90 rtl:rotate-180 rtl:group-data-[state=open]:rotate-90" />
+              <ChevronRight
+                aria-hidden="true"
+                className="size-3.5 text-muted-foreground transition-transform group-data-[state=open]:rotate-90 rtl:rotate-180 rtl:group-data-[state=open]:rotate-90"
+              />
             </div>
           </CollapsibleTrigger>
           <CollapsibleContent>
@@ -482,7 +624,7 @@ export function AgentProvidersSection({
                     {connectionError}
                   </span>
                 ) : status ? (
-                  <span className="text-xs/4 text-green-600">
+                  <span className={cn('text-xs/4', STATUS_TEXT_CLASS.ready)}>
                     {t('agentProviders.status.connected')}
                   </span>
                 ) : null}
@@ -498,6 +640,53 @@ export function AgentProvidersSection({
             </div>
           </CollapsibleContent>
         </Collapsible>
+      </SettingsGroup>
+
+      {inlineSlot}
+
+      <SettingsGroup
+        label={t('agentProviders.v2.permissions.group')}
+        description={t('agentProviders.v2.permissions.hint')}
+      >
+        <SettingRow
+          label={t('agentProviders.v2.permissions.access')}
+          description={`${t('agentProviders.permissions.access.description')} ${t('agentProviders.permissions.access.builtInNote')}`}
+        >
+          <SegmentedControl<AgentAccessMode>
+            label={t('agentProviders.v2.permissions.access')}
+            value={preferences.accessMode}
+            onChange={(value) => void changeAccessMode(value)}
+            options={[
+              { value: 'vault_only', label: t('agentProviders.permissions.access.vaultOnly') },
+              {
+                value: 'computer_access',
+                label: t('agentProviders.permissions.access.computerAccess')
+              }
+            ]}
+          />
+        </SettingRow>
+        <SettingRow
+          label={t('agentProviders.v2.permissions.changes')}
+          description={t('agentProviders.permissions.confirm.description')}
+        >
+          <SegmentedControl<AgentToolApprovalMode>
+            label={t('agentProviders.v2.permissions.changes')}
+            value={preferences.toolApprovalMode}
+            onChange={(value) => void changeToolApprovalMode(value)}
+            options={[
+              { value: 'ask', label: t('agentProviders.permissions.confirm.askBeforeChanges') },
+              {
+                value: 'always_accept',
+                label: t('agentProviders.permissions.confirm.alwaysAllow')
+              }
+            ]}
+          />
+        </SettingRow>
+        {preferencesSaveFailed && (
+          <p role="alert" className="py-2.5 text-xs/4 text-destructive">
+            {t('agentProviders.v2.permissions.saveFailed')}
+          </p>
+        )}
       </SettingsGroup>
 
       <SettingsGroup
@@ -538,174 +727,6 @@ export function AgentProvidersSection({
       </SettingsGroup>
 
       <AgentMemoryGroup />
-    </div>
-  )
-}
-
-type MemoryStatus =
-  | { state: 'idle' | 'clearing' | 'cleared' }
-  | { state: 'failed'; message: string }
-
-function AgentMemoryGroup(): React.JSX.Element {
-  const { t } = useT('settings')
-  const { t: tCommon } = useT('common')
-  const [status, setStatus] = useState<MemoryStatus>({ state: 'idle' })
-  const [confirming, setConfirming] = useState(false)
-
-  const clearMemory = async (): Promise<void> => {
-    setConfirming(false)
-    setStatus({ state: 'clearing' })
-    try {
-      await invokeWhenAgentReady(() => window.api.agent.clearMemory())
-      setStatus({ state: 'cleared' })
-      void trackTelemetry('setting_changed', {
-        surface: 'settings',
-        action: 'changed',
-        objectType: 'agent_memory_cleared'
-      })
-    } catch (error) {
-      setStatus({
-        state: 'failed',
-        message: extractErrorMessage(error, t('agentProviders.memory.failed'))
-      })
-    }
-  }
-
-  const description =
-    status.state === 'failed'
-      ? status.message
-      : status.state === 'cleared'
-        ? t('agentProviders.memory.cleared')
-        : t('agentProviders.memory.clearDescription')
-
-  return (
-    <SettingsGroup
-      label={t('agentProviders.memory.group')}
-      description={t('agentProviders.memory.description')}
-    >
-      <SettingRow label={t('agentProviders.memory.clear')} description={description}>
-        <button
-          type="button"
-          className={cn(QUIET_ACTION, 'text-destructive hover:text-destructive')}
-          aria-label={t('agentProviders.memory.clear')}
-          onClick={() => setConfirming(true)}
-          disabled={status.state === 'clearing'}
-        >
-          {t('agentProviders.memory.clearAction')}
-        </button>
-      </SettingRow>
-      <AlertDialog open={confirming} onOpenChange={setConfirming}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{t('agentProviders.memory.confirmTitle')}</AlertDialogTitle>
-            <AlertDialogDescription>
-              {t('agentProviders.memory.confirmDescription')}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{tCommon('button.cancel')}</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={() => void clearMemory()}
-              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-            >
-              {t('agentProviders.memory.clear')}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-    </SettingsGroup>
-  )
-}
-
-const QUIET_ACTION =
-  'shrink-0 rounded-sm text-xs/4 text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50'
-
-type StatusTone = 'ready' | 'pending' | 'warning' | 'off'
-
-const STATUS_DOT_CLASS: Record<StatusTone, string> = {
-  ready: 'bg-green-500',
-  pending: 'bg-amber-500',
-  warning: 'bg-amber-500',
-  off: 'border border-muted-foreground/60'
-}
-
-const STATUS_TEXT_CLASS: Record<StatusTone, string> = {
-  ready: 'text-green-600',
-  pending: 'text-muted-foreground',
-  warning: 'text-amber-600',
-  off: 'text-muted-foreground'
-}
-
-function cliStatusTone(cli: AgentBackendStatus | undefined): StatusTone {
-  if (!cli) return 'off'
-  if (cli.reason === 'agent_unavailable') return 'warning'
-  if (cli.available) return 'ready'
-  if (cli.version && cli.minimumRequired) return 'warning'
-  return 'off'
-}
-
-function StatusDot({ tone }: { tone: StatusTone }): React.JSX.Element {
-  return (
-    <span aria-hidden className={cn('size-1.5 shrink-0 rounded-full', STATUS_DOT_CLASS[tone])} />
-  )
-}
-
-function FieldRow({
-  label,
-  hint,
-  children
-}: {
-  label: string
-  hint?: string
-  children: React.ReactNode
-}): React.JSX.Element {
-  return (
-    <div className="flex min-h-10 items-center justify-between gap-4 border-t border-border py-2">
-      <div className="flex min-w-0 flex-col gap-0.5">
-        <span className="text-xs/4 text-foreground">{label}</span>
-        {hint && <span className="text-[11px]/4 text-muted-foreground">{hint}</span>}
-      </div>
-      <div className="flex shrink-0 items-center gap-3">{children}</div>
-    </div>
-  )
-}
-
-function SegmentedControl<T extends string>({
-  label,
-  value,
-  options,
-  onChange
-}: {
-  label: string
-  value: T
-  options: Array<{ value: T; label: string }>
-  onChange: (value: T) => void
-}): React.JSX.Element {
-  return (
-    <div role="radiogroup" aria-label={label} className="inline-flex rounded-md bg-muted p-0.5">
-      {options.map((option) => {
-        const active = option.value === value
-        return (
-          <button
-            key={option.value}
-            type="button"
-            // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- ARIA radiogroup segmented control; a native radio input would change the visuals
-            role="radio"
-            aria-checked={active}
-            onClick={() => {
-              if (!active) onChange(option.value)
-            }}
-            className={cn(
-              'rounded-[5px] px-2.5 py-1 text-xs/4 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-              active
-                ? 'bg-card text-foreground shadow-xs'
-                : 'text-muted-foreground hover:text-foreground'
-            )}
-          >
-            {option.label}
-          </button>
-        )
-      })}
     </div>
   )
 }

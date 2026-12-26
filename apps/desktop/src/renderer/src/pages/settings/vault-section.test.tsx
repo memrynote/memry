@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
-import type { SelectVaultResponse } from '../../../../preload/index.d'
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
+import { commands, type SelectVaultResponse } from '../../../../generated/bindings'
 import { getVaultSwitchState, resetVaultSwitchState } from '@/lib/vault-switch-state'
 
 const mocks = vi.hoisted(() => ({
@@ -14,7 +14,8 @@ const mocks = vi.hoisted(() => ({
     },
     { vaultUuid: 'uuid-old', name: 'Old', itemCount: 9, localPath: null, createdAt: null }
   ],
-  refresh: vi.fn()
+  refresh: vi.fn(),
+  storage: { data: null, loading: false, error: null as string | null, refresh: vi.fn() }
 }))
 
 vi.mock('@memry/i18n/renderer', () => ({
@@ -24,23 +25,48 @@ vi.mock('@memry/i18n/renderer', () => ({
   })
 }))
 vi.mock('@/hooks/use-storage-usage', () => ({
-  useStorageUsage: () => ({ data: null, loading: false, refresh: vi.fn() })
+  useStorageUsage: () => mocks.storage
 }))
 vi.mock('@/hooks/use-account-vaults', () => ({
   useAccountVaults: () => ({ accountVaults: mocks.accountVaults, refresh: mocks.refresh })
 }))
 
 // The activity log has its own tests; it needs a query client this suite does not build.
+vi.mock('@/services/sync-service', () => ({
+  syncService: { getLargeNotes: vi.fn().mockResolvedValue({ maxBytes: 3_826_189, notes: [] }) }
+}))
 vi.mock('@/components/settings/vault-activity', () => ({
   VaultActivitySettings: () => null
 }))
 
 import { VaultSettings } from './vault-section'
+import { vaultService } from '@/services/vault-service'
 
+const deleteFromAccount = vi.spyOn(vaultService, 'deleteFromAccount')
+function mockVaultList(name: string, vaultUuid: string) {
+  const path = '/vaults/' + name
+  vi.mocked(commands.vaultList).mockResolvedValue({
+    vaults: [
+      {
+        path,
+        name,
+        vaultUuid,
+        noteCount: 0,
+        taskCount: 0,
+        lastOpened: '2026-01-01T00:00:00Z',
+        isDefault: true
+      }
+    ],
+    currentVault: path,
+    sandbox: { path: '/sandbox', exists: false }
+  })
+}
 describe('VaultSettings account vaults', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     resetVaultSwitchState()
+    mocks.storage = { data: null, loading: false, error: null, refresh: vi.fn() }
+    deleteFromAccount.mockResolvedValue(undefined)
     mocks.accountVaults = [
       {
         vaultUuid: 'uuid-active',
@@ -51,17 +77,16 @@ describe('VaultSettings account vaults', () => {
       },
       { vaultUuid: 'uuid-old', name: 'Old', itemCount: 9, localPath: null, createdAt: null }
     ]
-    window.api.vault.getStatus = vi.fn().mockResolvedValue({ path: '/vaults/Active' })
-    window.api.vault.getAll = vi.fn().mockResolvedValue({
-      vaults: [{ path: '/vaults/Active', vaultUuid: 'uuid-active' }],
-      currentVault: '/vaults/Active'
+    vi.mocked(commands.vaultGetStatus).mockResolvedValue({
+      isOpen: true,
+      path: '/vaults/Active',
+      revision: 1,
+      isIndexing: false,
+      indexProgress: 100,
+      error: null
     })
-    window.api.vault.switch = vi.fn().mockResolvedValue({ success: true, vault: null })
-    const api = window.api as typeof window.api & {
-      syncOps?: { getLargeNotes?: ReturnType<typeof vi.fn> }
-    }
-    api.syncOps = api.syncOps ?? {}
-    api.syncOps.getLargeNotes = vi.fn().mockResolvedValue({ maxBytes: 3_826_189, notes: [] })
+    mockVaultList('Active', 'uuid-active')
+    vi.mocked(commands.vaultSwitch).mockResolvedValue({ success: true, vault: null })
   })
 
   it('lists every vault in the account', async () => {
@@ -70,11 +95,37 @@ describe('VaultSettings account vaults', () => {
     expect(screen.getByText('Old')).toBeInTheDocument()
   })
 
+  it('tells account vaults with one name apart by their short ids, in the list and the download dialog', async () => {
+    const cloud = (vaultUuid: string, name: string) => ({
+      vaultUuid,
+      name,
+      itemCount: 1,
+      localPath: null,
+      createdAt: null,
+      suggestedPath: `/Users/k/Memry/${name}`
+    })
+    // The ids share their first 8 characters, so a fixed cut would label both rows alike.
+    mocks.accountVaults = [
+      cloud('5f0c2a91-aaaa-4000-8000-000000000001', 'iPhone'),
+      cloud('5f0c2a91-bbbb-4000-8000-000000000002', 'iPhone'),
+      cloud('77d1e0f3-cccc-4000-8000-000000000003', 'Work')
+    ] as typeof mocks.accountVaults
+    mockVaultList('Unregistered', 'uuid-unregistered')
+
+    render(<VaultSettings />)
+
+    fireEvent.click(await screen.findByText('vault.accountVaults.unsyncedDownload'))
+    expect(screen.getByText('iPhone · 5f0c2a91-a')).toBeInTheDocument()
+    expect(screen.getByText('iPhone · 5f0c2a91-b')).toBeInTheDocument()
+    expect(screen.getByText('Work')).toBeInTheDocument()
+    expect(await screen.findByRole('alertdialog')).toHaveTextContent('5f0c2a91-a')
+  })
+
   it('deletes a non-active vault after confirmation', async () => {
     render(<VaultSettings />)
     fireEvent.click(await screen.findByLabelText('Delete Old from account'))
     fireEvent.click(screen.getByText('vault.accountVaults.deleteConfirm'))
-    await waitFor(() => expect(window.api.vault.deleteFromAccount).toHaveBeenCalledWith('uuid-old'))
+    await waitFor(() => expect(deleteFromAccount).toHaveBeenCalledWith('uuid-old'))
   })
 
   it('disables delete for the active vault', async () => {
@@ -87,7 +138,16 @@ describe('VaultSettings account vaults', () => {
     render(<VaultSettings />)
     fireEvent.click(await screen.findByLabelText('Delete Old from account'))
     fireEvent.click(screen.getByText('button.cancel'))
-    expect(window.api.vault.deleteFromAccount).not.toHaveBeenCalled()
+    expect(deleteFromAccount).not.toHaveBeenCalled()
+  })
+
+  it('shows a failed storage fetch instead of the sign-in prompt', async () => {
+    mocks.storage = { data: null, loading: false, error: 'boom', refresh: vi.fn() }
+    render(<VaultSettings />)
+    const storage = screen.getByTestId('vault-storage')
+    expect(await within(storage).findByRole('alert')).toHaveTextContent('boom')
+    expect(within(storage).queryByText('vault.signInStorage')).not.toBeInTheDocument()
+    expect(within(storage).getByRole('button', { name: 'vault.storage.refreshAria' })).toBeEnabled()
   })
 
   it('loads the account vault list on mount', async () => {
@@ -111,12 +171,9 @@ describe('VaultSettings account vaults', () => {
         createdAt: null
       }
     ]
-    window.api.vault.getAll = vi.fn().mockResolvedValue({
-      vaults: [{ path: '/vaults/Unregistered', vaultUuid: 'uuid-unregistered' }],
-      currentVault: '/vaults/Unregistered'
-    })
+    mockVaultList('Unregistered', 'uuid-unregistered')
     let finishSwitch: (result: SelectVaultResponse) => void = () => {}
-    window.api.vault.switch = vi.fn(
+    vi.mocked(commands.vaultSwitch).mockImplementation(
       () =>
         new Promise<SelectVaultResponse>((resolve) => {
           finishSwitch = resolve
@@ -131,7 +188,7 @@ describe('VaultSettings account vaults', () => {
     ).toBeInTheDocument()
     fireEvent.click(screen.getByText('vault.accountVaults.unsyncedOpen'))
     await waitFor(() =>
-      expect(window.api.vault.switch).toHaveBeenCalledWith('/vaults/Memry Note Vault')
+      expect(commands.vaultSwitch).toHaveBeenCalledWith('/vaults/Memry Note Vault')
     )
     // An in-app switch, so the app keeps its shell up and fences the leaving
     // vault's reads while main swaps vaults.
@@ -151,10 +208,7 @@ describe('VaultSettings account vaults', () => {
         createdAt: null
       }
     ]
-    window.api.vault.getAll = vi.fn().mockResolvedValue({
-      vaults: [{ path: '/vaults/Unregistered', vaultUuid: 'uuid-unregistered' }],
-      currentVault: '/vaults/Unregistered'
-    })
+    mockVaultList('Unregistered', 'uuid-unregistered')
 
     render(<VaultSettings />)
 

@@ -196,8 +196,7 @@
     "fileNotFound": "未找到文件：{target}",
     "openLinkedItemFailed": "无法打开链接的条目",
     "errorPrefix": "错误：",
-    "deleteFailed": "无法删除日记",
-    "bookmarkFailed": "无法更新书签"
+    "deleteFailed": "无法删除日记"
   },
   "export": {
     "noteTitle": "日记 - {year}年{month}{day}日"

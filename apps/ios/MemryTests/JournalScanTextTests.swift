@@ -91,8 +91,11 @@ extension KeyWindowSuites {
             return window.rootViewController?.view.map(all) ?? []
         }
 
+        /// Ends the moment `condition` holds. The 30 s bound only stops one that never does: 6 s
+        /// ended the wait for the day's first block to take the caret on a loaded runner, and
+        /// `scan` then found no block (#3967).
         private func until(_ condition: () -> Bool) async {
-            for _ in 0 ..< 300 where !condition() {
+            for _ in 0 ..< 1_500 where !condition() {
                 try? await Task.sleep(for: .milliseconds(20))
             }
         }
@@ -136,7 +139,7 @@ extension KeyWindowSuites {
         }
 
         private func expectStored(_ day: ScanDay, _ body: [String]) async {
-            for _ in 0 ..< 300 where await stored(day) != body {
+            for _ in 0 ..< 1_500 where await stored(day) != body {
                 try? await Task.sleep(for: .milliseconds(20))
             }
             #expect(await stored(day) == body)

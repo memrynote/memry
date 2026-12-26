@@ -51,7 +51,7 @@ export function toDraft(event: CalendarEventRecord): CalendarEventDraft {
     targetCalendarId: event.targetCalendarId,
     projectId: null,
     color: event.color,
-    reminders: event.reminders ?? null
+    reminders: event.reminders
   }
 }
 
@@ -107,7 +107,7 @@ export const CanvasEventEditor = ({
         isAllDay: draft.isAllDay,
         targetCalendarId: draft.targetCalendarId,
         color: draft.color,
-        reminders: draft.reminders
+        ...(draft.reminders !== undefined ? { reminders: draft.reminders } : {})
       })
       if (!result.success) {
         throw new Error(result.error ?? 'Could not save event.')

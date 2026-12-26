@@ -29,6 +29,7 @@ private struct WidgetSnapshotScope: ViewModifier {
         content
             .task(id: vault.id()) { await attach() }
             .onChange(of: scenePhase) { old, new in
+                if new == .active { writer?.refreshTimeZone() }
                 if new == .active, let host { Task { await host.apply() } }
                 // iOS may wake the app to sync while it is away.
                 if new == .background,

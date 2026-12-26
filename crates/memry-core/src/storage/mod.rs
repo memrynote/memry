@@ -4,81 +4,192 @@
 //! Application Support/<bundle>/vault/<vaultId>/
 //!   data.db        # source of record plus typed projections
 //!   index.db       # rebuildable search and link index
-//!   vectors.db     # semantic-search cache, only while the device opts in
+//!   vectors.db     # iOS only: semantic-search cache, while the device opts in
 //!   images/        # downloaded inline image bytes
 //! ```
+//!
+//! Desktop keeps `data.db` and `index.db` in the vault's `.memry/core/` and has
+//! no `vectors.db`: its embeddings live in `index.db`'s sqlite-vec tables
+//! (`vec.rs`, created when [`index_db`] opens), as Electron's do. Only the iOS
+//! semantic search opens `vectors.db` ([`vector_db`]).
 //!
 //! The split is not tidiness. `index.db` is deletable: a full-text rebuild is a
 //! large write that must never contend with, or risk, the outbox, which is the
 //! one table whose loss loses a user's work. So `data.db` migrates forward and
-//! `index.db` gets deleted and rebuilt whenever it is not exactly what this
-//! build expects. `vectors.db` is a cache too, but it migrates forward like
-//! `data.db`, because rebuilding it means re-embedding every note on the phone.
+//! `index.db` migrates in place and is deleted and rebuilt only when it is
+//! damaged or newer than this build. `vectors.db` is a cache too, but it
+//! migrates forward like `data.db`, because rebuilding it means re-embedding
+//! every note on the phone.
 //!
 //! File protection (`completeUntilFirstUserAuthentication`) and backup exclusion
 //! are attributes of the files, not of the connections, and belong to the shell
 //! through the `FileProtection` seam.
 
 pub mod connection;
+pub mod guard;
+pub mod import;
 pub mod index_db;
 pub mod migrations;
 pub mod nested_tx;
+pub mod outbox_writes;
+pub(crate) mod pool;
+pub mod pragmas;
+pub(crate) mod quarantine;
+pub mod recovery;
+pub mod recovery_prune;
+mod recovery_sync;
 pub mod repositories;
+mod salvage;
+pub mod task_writes;
+pub mod vault_identity;
+#[cfg(feature = "vec")]
+pub mod vec;
 pub mod vector_db;
 
 use std::path::Path;
+
+use rusqlite::OpenFlags;
 
 pub use connection::Db;
 pub use index_db::OpenedIndex;
 
 use crate::api::errors::StorageError;
 
-/// Opens `data.db` and brings it to the latest schema version.
+/// How [`open_data_with`] treats a database it may not be able to trust.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct OpenOptions {
+    /// Run `quick_check(1)` on a read-only probe before the file is opened for
+    /// writing, and report damage (and a recovery that never finished) as
+    /// [`StorageError::Corrupt`] with the file left byte-for-byte as found.
+    ///
+    /// **Off by default**, which is how every shell opened `data.db` before this
+    /// existed: the vault opens, and only a read that reaches the damaged page
+    /// fails. A shell turns it on only when it also offers the user a way out
+    /// ([`recovery::quarantine_and_rebuild`]); without one, `Corrupt` on every
+    /// launch is a dead end. Desktop's session sets it; iOS does not.
+    pub verify_integrity: bool,
+}
+
+/// Opens `data.db` and brings it to the latest schema version, with the default
+/// [`OpenOptions`]. This is what `Vault::open` calls.
 ///
 /// Forward only: an existing file steps through the migrations it has not seen
-/// and keeps every row it already had.
+/// and keeps every row it already had. Refuses, without writing the file, a
+/// database written by the Electron app ([`StorageError::ForeignSchema`]).
 pub fn open_data(path: &Path) -> Result<Db, StorageError> {
-    let db = Db::open(path)?;
-    db.call_blocking(|conn| migrations::run(conn, migrations::DATA_MIGRATIONS))?;
+    open_data_with(path, OpenOptions::default())
+}
+
+/// [`open_data`] with explicit [`OpenOptions`].
+pub fn open_data_with(path: &Path, options: OpenOptions) -> Result<Db, StorageError> {
+    open_data_reporting(path, options, recovery::MissingQuarantine::report)
+}
+
+pub(crate) fn open_data_reporting(
+    path: &Path,
+    options: OpenOptions,
+    warn: impl FnOnce(recovery::MissingQuarantine),
+) -> Result<Db, StorageError> {
+    guard::refuse_foreign_schema(path)?;
+    let corrupt = || StorageError::Corrupt {
+        path: path.display().to_string(),
+    };
+    let marker = recovery::marker_state(path)?;
+    match &marker {
+        recovery::Marker::Pending(_) if options.verify_integrity => return Err(corrupt()),
+        recovery::Marker::Pending(_) => {
+            let report = recovery::quarantine_and_rebuild(path)?;
+            if let Some(problems) = report.problems() {
+                eprintln!(
+                    "memry recovery: {} was salvaged only in part ({problems}); the \
+                     damaged file is kept and the outcome is in recovery_log",
+                    report.quarantined.display()
+                );
+            }
+        }
+        recovery::Marker::Recorded => recovery::remove_marker(path),
+        recovery::Marker::Missing(warning) => {
+            let refuse = |reason: &str| StorageError::Failed {
+                what: format!("{warning} Cannot open the vault because data.db is {reason}."),
+            };
+            match std::fs::metadata(path) {
+                Ok(meta) if meta.len() == 0 => return Err(refuse("empty")),
+                Ok(_) => {}
+                Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+                    return Err(refuse("also missing"));
+                }
+                Err(err) => return Err(recovery::io_failure("the database", path, &err)),
+            }
+        }
+        recovery::Marker::Absent => {}
+    }
+    if options.verify_integrity {
+        guard::check_integrity(path)?;
+    }
+    let map = |err: StorageError| {
+        if options.verify_integrity && err.is_corrupt() {
+            corrupt()
+        } else {
+            err
+        }
+    };
+    // A disappearing live file must not turn into a new vault between probe and open.
+    let db = if matches!(marker, recovery::Marker::Missing(_)) {
+        Db::open_flags(
+            path,
+            connection::Profile::Data,
+            OpenFlags::default() - OpenFlags::SQLITE_OPEN_CREATE,
+        )
+    } else {
+        Db::open(path)
+    }
+    .map_err(map)?;
+    db.call_blocking(|conn| migrations::run_data(conn).map(drop))
+        .map_err(map)?;
+    if let recovery::Marker::Missing(warning) = marker {
+        warn(warning);
+    }
     Ok(db)
 }
 
-/// Opens `index.db`, rebuilding it from scratch if it is missing, corrupt, or at
-/// an unexpected version. See [`index_db::open_or_rebuild`].
+/// Opens and migrates `data.db` without looking at a pending recovery: what the
+/// recovery itself uses to build the fresh database.
+pub(crate) fn open_data_unchecked(path: &Path) -> Result<Db, StorageError> {
+    let db = Db::open(path)?;
+    db.call_blocking(|conn| migrations::run_data(conn).map(drop))?;
+    Ok(db)
+}
+
+/// Opens `index.db`: migrated in place when behind, set aside and rebuilt when
+/// damaged or newer than this build, created when missing. Any other failure to
+/// open it is an error, never a rebuild. See [`index_db::open_or_rebuild`].
 pub fn open_index(path: &Path) -> Result<OpenedIndex, StorageError> {
     index_db::open_or_rebuild(path)
 }
 
 #[cfg(test)]
 pub(crate) mod test_support {
-    use std::path::{Path, PathBuf};
-    use std::sync::atomic::{AtomicU64, Ordering};
+    use std::path::Path;
 
-    static COUNTER: AtomicU64 = AtomicU64::new(0);
-
-    /// A scratch directory removed when it goes out of scope.
-    pub(crate) struct TempDir {
-        path: PathBuf,
-    }
+    /// A unique scratch directory, removed when it goes out of scope.
+    pub(crate) struct TempDir(tempfile::TempDir);
 
     impl TempDir {
         pub(crate) fn path(&self) -> &Path {
-            &self.path
+            self.0.path()
         }
     }
 
-    impl Drop for TempDir {
-        fn drop(&mut self) {
-            let _ = std::fs::remove_dir_all(&self.path);
-        }
-    }
-
+    /// `tempfile` names the directory: a name built from `std::process::id()` collides
+    /// across test binaries on Windows, which recycles process ids, and a database left
+    /// by the earlier run leaks in.
     pub(crate) fn temp_dir(label: &str) -> TempDir {
-        let unique = COUNTER.fetch_add(1, Ordering::Relaxed);
-        let path =
-            std::env::temp_dir().join(format!("memry-{label}-{}-{unique}", std::process::id()));
-        std::fs::create_dir_all(&path).expect("create the scratch directory");
-        TempDir { path }
+        TempDir(
+            tempfile::Builder::new()
+                .prefix(&format!("memry-{label}-"))
+                .tempdir()
+                .expect("create the scratch directory"),
+        )
     }
 }
 

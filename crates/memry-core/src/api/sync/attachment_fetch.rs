@@ -15,12 +15,11 @@ use tokio::sync::{OnceCell, Semaphore};
 use tokio::time::Instant;
 
 use crate::api::errors::ApiError;
-use crate::domain::attachment_download_failures::{
-    self as download_failures, AttachmentFailureReason,
-};
 use crate::protocol::attachment_manifest::{AttachmentManifest, EncryptedAttachmentManifest};
+use crate::sync::attachments::store::download_failures;
 
 #[allow(unused_imports)]
+use super::attachment_failure::{self, AttachmentFailureReason};
 use super::*;
 
 /// Desktop's `MAX_CONCURRENT_DOWNLOADS`.
@@ -211,10 +210,9 @@ impl VaultSync {
         &self,
         reachable: Reachable,
     ) -> Result<AttachmentRedriveSummary, SyncError> {
-        let now = now_ms();
         let missing = self
             .db
-            .call(move |conn| Ok(attachments::missing_downloads(conn, now)))
+            .call(|conn| Ok(attachments::missing_downloads(conn, now_ms())))
             .await??;
         let mut summary = AttachmentRedriveSummary {
             downloaded: 0,
@@ -243,10 +241,12 @@ impl VaultSync {
                 Err(error) => {
                     let reason = AttachmentFailureReason::of(&error);
                     summary.count_failure(reason);
+                    let text = error.to_string();
                     let recorded = self
                         .db
                         .call(move |conn| {
-                            download_failures::record(conn, &attachment_id, reason, now)
+                            let now = now_ms();
+                            attachment_failure::record(conn, &attachment_id, reason, &text, now)
                         })
                         .await;
                     if let Err(record) = recorded {
@@ -298,9 +298,12 @@ impl VaultSync {
         let mut named = 0;
         for attachment_id in unnamed {
             let opened = match batch.remove(&attachment_id) {
-                Some(envelope) => {
-                    protocol_attachments::open_manifest(&envelope, &vault_key, &signers)
-                }
+                Some(envelope) => protocol_attachments::open_manifest(
+                    &envelope,
+                    &attachment_id,
+                    &vault_key,
+                    &signers,
+                ),
                 None => {
                     protocol_attachments::fetch_manifest(
                         &self.session.http(),
@@ -313,14 +316,7 @@ impl VaultSync {
                 }
             };
             let manifest = match opened {
-                Ok((manifest, _)) if manifest.id == attachment_id => manifest,
-                Ok((manifest, _)) => {
-                    eprintln!(
-                        "memry-core: naming attachment {attachment_id}: the manifest names {}",
-                        manifest.id
-                    );
-                    continue;
-                }
+                Ok((manifest, _)) => manifest,
                 Err(error) => {
                     if let protocol_attachments::AttachmentError::Api(ApiError::Status {
                         status: 404,
@@ -457,7 +453,9 @@ impl VaultSync {
 
         let signers = DirectorySigners(directory.clone());
         let (manifest, file_key) = match prefetched {
-            Some(envelope) => protocol_attachments::open_manifest(&envelope, &vault_key, &signers),
+            Some(envelope) => {
+                protocol_attachments::open_manifest(&envelope, &attachment_id, &vault_key, &signers)
+            }
             None => {
                 protocol_attachments::fetch_manifest(
                     &self.session.http(),
@@ -470,17 +468,6 @@ impl VaultSync {
             }
         }
         .map_err(attachment_error)?;
-        // §14.7: the attachment id is the manifest's own `id`. A manifest that
-        // names another attachment, by a single GET or under a batch key,
-        // would land that file under this id.
-        if manifest.id != attachment_id {
-            return Err(SyncError::AttachmentCorrupt {
-                what: format!(
-                    "manifest names attachment {}, not {attachment_id}",
-                    manifest.id
-                ),
-            });
-        }
 
         let bytes = self
             .download_chunks(&attachment_id, &manifest, &file_key)
@@ -495,7 +482,7 @@ impl VaultSync {
             .call(move |conn| {
                 row.put(conn, &id)?;
                 attachments::record_download(conn, &id, &stored, now)?;
-                download_failures::clear(conn, &id)
+                download_failures::clear_attachment(conn, &id)
             })
             .await?;
         // Only after the row records the file: a crash before this line keeps

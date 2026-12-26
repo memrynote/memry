@@ -6,7 +6,7 @@ Defer items so they reappear later, and get nudged at a specific time.
 
 ## Snooze
 
-Snoozing an inbox item, task, or note's reminder hides it until the wake time arrives. Useful for "I'll deal with this on Monday" workflows.
+Snoozing an inbox item or a reminder hides it until the wake time arrives. Useful for "I'll deal with this on Monday" workflows.
 
 ### Snooze Presets
 
@@ -28,11 +28,12 @@ button — never scrolls out of reach.
 
 ### Where Snooze Is Available
 
-| Surface       | Snooze                                                      |
-| ------------- | ----------------------------------------------------------- |
-| Inbox item    | ✓ (item leaves inbox until wake)                            |
-| Task          | ✓ (task hidden in default views; visible in "Snoozed" view) |
-| Note reminder | ✓ (toast deferred)                                          |
+| Surface    | Snooze                                                |
+| ---------- | ----------------------------------------------------- |
+| Inbox item | ✓ (item leaves inbox until wake)                      |
+| Reminder   | ✓ (on a note, task, or journal entry; toast deferred) |
+
+A task has no snooze of its own; set a reminder on it and snooze that.
 
 ### Countdown Display
 
@@ -67,7 +68,9 @@ memrynote shows a toast with:
 
 Opening a reminder — from the toast, from the system notification, or from a row in the inbox reminders view — always lands on the reminder's own source: the note, the note's date pill, the highlight, the task with its project, or the **journal day the reminder was set for**, never today's entry. If a journal reminder's stored date is unreadable, memrynote tells you instead of opening a different day.
 
-A system notification is shown as well. Dismissing, snoozing, or deleting the reminder also retires its system notification — on macOS it is removed from Notification Center, and on Windows and Linux the banner is closed — so handled reminders don't pile up. "Dismiss all" does the same for every reminder in the batch, and only for those: a reminder that wasn't part of the action keeps its notification. If a snoozed reminder comes due again, its new notification replaces the earlier one for that reminder instead of stacking a second banner. Notifications you haven't acted on are never dismissed for you.
+A system notification is shown as well. On macOS and Linux, dismissing, snoozing, or deleting the reminder also retires its system notification — on macOS it is removed from Notification Center, and on Linux the banner is closed — so handled reminders don't pile up. "Dismiss all" does the same for every reminder in the batch, and only for those: a reminder that wasn't part of the action keeps its notification. If a snoozed reminder comes due again, its new notification replaces the earlier one for that reminder instead of stacking a second banner. Notifications you haven't acted on are never dismissed for you.
+
+On Windows, memrynote can't remove a notification once Windows has shown it. A reminder you dismiss, snooze, or delete keeps its notification in Action Center, and a snoozed reminder that comes due again adds a second notification next to the earlier one. Clear them from Action Center yourself.
 
 Dismissing a reminder updates every place it appears right away — the inbox reminders view, the note's reminder pill, the journal badge, the task chip, and any other open memrynote window. "Dismiss all" behaves the same way, refreshing those views once per reminder it actually dismissed.
 

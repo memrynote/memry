@@ -8,6 +8,14 @@ const mocks = vi.hoisted(() => ({
   getViews: vi.fn()
 }))
 
+vi.mock('@/services/notes-service', () => ({ notesService: { getFolders: mocks.getFolders } }))
+vi.mock('@/services/folder-view-service', () => ({
+  folderViewService: {
+    listWithProperties: mocks.listWithProperties,
+    getViews: mocks.getViews
+  }
+}))
+
 vi.mock('@/services/tags-service', () => ({
   tagsService: { getAllWithCounts: () => mocks.getAllWithCounts() }
 }))
@@ -32,15 +40,6 @@ function row(id: string, title: string, properties: Record<string, unknown> = {}
 describe('canvas bulk sources', () => {
   beforeEach(() => {
     for (const mock of Object.values(mocks)) mock.mockReset()
-    Object.assign(window, {
-      api: {
-        notes: { getFolders: mocks.getFolders },
-        folderView: {
-          listWithProperties: mocks.listWithProperties,
-          getViews: mocks.getViews
-        }
-      }
-    })
   })
 
   it('lists used tags alphabetically, dropping empty ones', async () => {

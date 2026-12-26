@@ -24,11 +24,11 @@
 //! | a direct GET that fails goes through the Worker     | desktop's proxy fallback     |
 //! | a presign that fails goes through the Worker        | desktop's proxy fallback     |
 
-mod http_fakes;
+#[allow(unused_imports)]
+use crate::http_fakes;
 
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use base64::Engine as _;
@@ -37,10 +37,9 @@ use http_fakes::{FakeSecureStore, FakeTransport, body_json, error_response, resp
 use memry_core::api::auth::{AuthSession, DeviceDescriptor};
 use memry_core::api::crypto::derive_vault_key;
 use memry_core::api::errors::SyncError;
-use memry_core::api::sync::AttachmentRedriveFailure;
+use memry_core::api::sync::{AttachmentFailureReason, AttachmentRedriveFailure};
 use memry_core::api::vault::Vault;
 use memry_core::crypto::sodium;
-use memry_core::domain::attachment_download_failures::AttachmentFailureReason;
 use memry_core::domain::attachment_refs;
 use memry_core::protocol::attachment_manifest;
 use memry_core::protocol::attachment_upload::{FramedChunk, build_manifest, frame_chunks};
@@ -57,19 +56,16 @@ const MASTER_KEY: [u8; 32] = [7u8; 32];
 const SIGNING_SEED: [u8; 32] = [11u8; 32];
 const CHUNK: usize = 4;
 
-static SCRATCH: AtomicU64 = AtomicU64::new(0);
-
 fn scratch_vault() -> (Vault, PathBuf) {
     scratch_vault_named("vault-1")
 }
 
 fn scratch_vault_named(vault_id: &str) -> (Vault, PathBuf) {
-    let unique = SCRATCH.fetch_add(1, Ordering::Relaxed);
-    let dir = std::env::temp_dir().join(format!(
-        "memry-api-attachment-fetch-{}-{unique}",
-        std::process::id()
-    ));
-    let _ = std::fs::remove_dir_all(&dir);
+    let dir = tempfile::Builder::new()
+        .prefix("memry-api-attachment-fetch-")
+        .tempdir()
+        .expect("the scratch directory")
+        .keep();
     std::fs::create_dir_all(&dir).expect("the scratch directory");
     let vault = Vault::open(vault_id.to_string(), dir.display().to_string()).expect("open");
     (vault, dir)
@@ -98,6 +94,7 @@ fn session_over(transport: Arc<FakeTransport>, store: Arc<FakeSecureStore>) -> A
                 app_version: "1.0.0".to_string(),
                 vault_id: None,
             },
+            None,
         )
         .expect("a session"),
     )

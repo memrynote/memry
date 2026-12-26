@@ -23,6 +23,8 @@ import {
   onCanvasFolderDeleted,
   type CanvasFolder
 } from '@/services/canvas-folder-service'
+import { onSyncedRecords } from '@/services/sync-service'
+import type { FolderPathChange } from './canvas-tree-model'
 import { createLogger } from '@/lib/logger'
 
 const log = createLogger('SpatialCanvas')
@@ -43,22 +45,39 @@ interface FolderUpdatedEvent {
  * Typed permissively on purpose: this reads a payload that crosses IPC, and a
  * listener that threw here would take the refresh down with it.
  */
-function folderPathChangeOf(
-  event: FolderUpdatedEvent | undefined
-): { from: string; to: string } | null {
+function folderPathChangeOf(event: FolderUpdatedEvent | undefined): FolderPathChange | null {
   const from = event?.previousPath
   const to = event?.folder?.path
   if (!from || !to || from === to) return null
   return { from, to }
 }
 
+/**
+ * The path changes between two reads of the folder rows, matched by id. A
+ * pulled folder rename or move names only the id, so this is the only place its
+ * old path is known.
+ */
+function folderPathChanges(
+  previous: ReadonlyMap<string, string>,
+  folders: readonly CanvasFolder[]
+): FolderPathChange[] {
+  const changes: FolderPathChange[] = []
+  for (const folder of folders) {
+    const from = previous.get(folder.id)
+    if (from !== undefined && from !== folder.path) changes.push({ from, to: folder.path })
+  }
+  return changes
+}
+
 export interface CanvasTreeOptions {
   /**
-   * A folder row changed path — renamed, or moved to another parent. Anything
+   * Folder rows changed path — renamed, or moved to another parent. Anything
    * keyed by folder path (expansion state) has to be re-keyed, or the folder the
-   * user was working in collapses under them.
+   * user was working in collapses under them. One call holds every change of one
+   * read, to apply together: a pull can rename `Notes` away and another folder
+   * to `Notes`, and applied one at a time the second would re-key the first.
    */
-  onFolderPathChanged?: (from: string, to: string) => void
+  onFolderPathsChanged?: (changes: readonly FolderPathChange[]) => void
 }
 
 export interface CanvasTreeData {
@@ -76,12 +95,22 @@ export interface CanvasTreeData {
   refresh: () => Promise<void>
 }
 
-export function useCanvasTree({ onFolderPathChanged }: CanvasTreeOptions = {}): CanvasTreeData {
+export function useCanvasTree({ onFolderPathsChanged }: CanvasTreeOptions = {}): CanvasTreeData {
   const [canvases, setCanvases] = React.useState<CanvasSummary[]>([])
   const [ownedCanvases, setOwnedCanvases] = React.useState<CanvasSummary[]>([])
   const [folders, setFolders] = React.useState<CanvasFolder[]>([])
   const [isLoading, setIsLoading] = React.useState(true)
   const [hasError, setHasError] = React.useState(false)
+
+  // Held in a ref so a caller passing an inline closure cannot make the
+  // subscriptions tear down and re-attach on every render.
+  const pathsChangedRef = React.useRef(onFolderPathsChanged)
+  React.useEffect(() => {
+    pathsChangedRef.current = onFolderPathsChanged
+  }, [onFolderPathsChanged])
+
+  /** Each folder row's path as of the last read, by id. */
+  const folderPaths = React.useRef<ReadonlyMap<string, string>>(new Map())
 
   const refresh = React.useCallback(async () => {
     try {
@@ -100,6 +129,9 @@ export function useCanvasTree({ onFolderPathChanged }: CanvasTreeOptions = {}): 
       }
       setCanvases(visible)
       setOwnedCanvases(owned)
+      const changes = folderPathChanges(folderPaths.current, folderResult.folders)
+      if (changes.length > 0) pathsChangedRef.current?.(changes)
+      folderPaths.current = new Map(folderResult.folders.map((folder) => [folder.id, folder.path]))
       setFolders(folderResult.folders)
       setHasError(false)
     } catch (err) {
@@ -111,7 +143,9 @@ export function useCanvasTree({ onFolderPathChanged }: CanvasTreeOptions = {}): 
   }, [])
 
   React.useEffect(() => {
-    // oxlint-disable-next-line react/set-state-in-effect -- IPC read on mount; refresh sets state after the await
+    // The first read finds no earlier path to compare, so it never reaches
+    // `onFolderPathsChanged`; the ref rule traces the call through `refresh`.
+    // oxlint-disable-next-line react/set-state-in-effect, react-you-might-not-need-an-effect/no-pass-ref-to-parent -- IPC read on mount; refresh sets state after the await
     void refresh()
   }, [refresh])
 
@@ -151,16 +185,13 @@ export function useCanvasTree({ onFolderPathChanged }: CanvasTreeOptions = {}): 
     }, TREE_REFRESH_COALESCE_MS)
   }, [refresh])
 
-  // Held in a ref so a caller passing an inline closure cannot make the six
-  // subscriptions tear down and re-attach on every render.
-  const pathChangedRef = React.useRef(onFolderPathChanged)
-  React.useEffect(() => {
-    pathChangedRef.current = onFolderPathChanged
-  }, [onFolderPathChanged])
-
   // All six events, because either half of the tree can change on its own: a
   // folder can be created, renamed or deleted with no canvas touched, and a
-  // canvas can move between folders with no folder row touched.
+  // canvas can move between folders with no folder row touched. The folder
+  // events come only from local commands, so a folder another device created,
+  // renamed, moved or deleted arrives as a pulled `canvas_folder` record, which
+  // carries an id and no path: it refreshes the tree, and `refresh` reports the
+  // path change it finds by id.
   React.useEffect(() => {
     const unsubscribes = [
       onCanvasCreated(scheduleRefresh),
@@ -171,10 +202,11 @@ export function useCanvasTree({ onFolderPathChanged }: CanvasTreeOptions = {}): 
         // The path change is reported as it arrives, not on the coalesced edge:
         // callers re-key state on it, and a rename must not sit behind a burst.
         const change = folderPathChangeOf(event)
-        if (change) pathChangedRef.current?.(change.from, change.to)
+        if (change) pathsChangedRef.current?.([change])
         scheduleRefresh()
       }),
-      onCanvasFolderDeleted(scheduleRefresh)
+      onCanvasFolderDeleted(scheduleRefresh),
+      onSyncedRecords(['canvas_folder'], scheduleRefresh)
     ]
     return () => {
       unsubscribes.forEach((unsubscribe) => unsubscribe())

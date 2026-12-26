@@ -44,6 +44,7 @@ import {
   type PortalWindowBlock,
   type PortalWindowState
 } from './portal-window-plugin'
+import { isTabKey } from '@/lib/keyboard-event-key'
 
 export const PORTAL_EXIT_EVENT = 'memry:portal-exit'
 export const PORTAL_SELECT_EVENT = 'memry:portal-select'
@@ -313,8 +314,8 @@ export function createPortalBoundaryPlugin(callbacks: PortalWindowCallbacks): Pl
         if (!here) return false
         if (event.key === 'Enter' && !event.shiftKey) return onEnter(view, here)
         if (event.key === 'Backspace' && !event.shiftKey) return onBackspace(view, here)
-        if (event.key === 'Tab' && event.shiftKey) return onShiftTab(view, here)
-        if (event.key === 'Tab') return onTab(view)
+        if (isTabKey(event) && event.shiftKey) return onShiftTab(view, here)
+        if (isTabKey(event)) return onTab(view)
         const arrow = ARROW_EDGE[event.key]
         if (!arrow || event.shiftKey) return false
         return view.endOfTextblock(arrow.edge) ? moveAcrossVisible(view, arrow.dir) : false

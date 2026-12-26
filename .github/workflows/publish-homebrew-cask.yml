@@ -52,8 +52,8 @@ jobs:
           work="$RUNNER_TEMP/cask"
           mkdir -p "$work"
 
-          # Names the cask url will resolve to; if electron-builder ever renames
-          # the DMG, gh release download fails loudly here instead of shipping a
+          # Names the cask url will resolve to; if the release DMG naming ever
+          # changes, gh release download fails loudly here instead of shipping a
           # 404 cask.
           arm_dmg="MemryNote-${APP_VERSION}-arm64.dmg"
           x64_dmg="MemryNote-${APP_VERSION}-x64.dmg"

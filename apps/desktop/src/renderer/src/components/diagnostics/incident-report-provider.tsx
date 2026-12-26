@@ -27,9 +27,13 @@ export function IncidentReportProvider({ children }: { children: ReactNode }): R
   )
 }
 
+export function useOptionalReportIncident(): ReportIncidentFn | null {
+  return useContext(IncidentReportContext)
+}
+
 /** Opens the shared consent + preview dialog from any surface inside IncidentReportProvider. */
 export function useReportIncident(): ReportIncidentFn {
-  const open = useContext(IncidentReportContext)
+  const open = useOptionalReportIncident()
   if (!open) {
     throw new Error('useReportIncident must be used within an IncidentReportProvider')
   }

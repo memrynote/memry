@@ -152,7 +152,7 @@ fn every_block_kind_and_a_table_cell_promote_but_a_code_block_does_not() {
         .blocks
         .iter()
         .map(|block| match &block.kind {
-            SeedKind::Table { rows } => rows
+            SeedKind::Table { rows, .. } => rows
                 .iter()
                 .flat_map(|row| &row.cells)
                 .map(|cell| tokens_in(&cell.content).len())

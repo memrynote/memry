@@ -196,8 +196,7 @@
     "fileNotFound": "Nie znaleziono pliku: {target}",
     "openLinkedItemFailed": "Nie udało się otworzyć połączonego elementu",
     "errorPrefix": "Błąd:",
-    "deleteFailed": "Nie udało się usunąć wpisu w dzienniku",
-    "bookmarkFailed": "Nie udało się zaktualizować zakładki"
+    "deleteFailed": "Nie udało się usunąć wpisu w dzienniku"
   },
   "export": {
     "noteTitle": "Dziennik – {month} {year}, dzień {day}"

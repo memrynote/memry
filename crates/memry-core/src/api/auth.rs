@@ -8,8 +8,8 @@
 //! **Only the drawn edges exist.** A call that is not an edge from the current
 //! state is `AuthError::InvalidState`, not a silent no-op and not a second
 //! sign-in racing the first. That includes the failure edges: "cancelled,
-//! expired, or rejected" from either awaiting state is the same edge back to
-//! `SignedOut`, and `Revoked` is terminal until the user acts.
+//! expired, or rejected" returns to the prior signed-out or expired session.
+//! `Revoked` is terminal until the user acts.
 //!
 //! **What the machine does not decide is when.** The proactive refresh
 //! schedule is chapter 02 §2.10 arithmetic
@@ -25,21 +25,30 @@ use crate::api::errors::{ApiError, AuthError, SecureStoreError};
 use crate::api::sync::NotFoundMemory;
 use crate::protocol::auth::{
     AuthRoutes, DeviceFormFactor, DevicePlatform, DeviceRegisterRequest, RenewSetupTokenRequest,
-    TokenClaims, TokenManager, VerifyOtpRequest, random_nonce, sign_device_challenge,
+    TokenClaims, TokenManager, random_nonce, sign_device_challenge,
 };
 use crate::protocol::http::{ClientIdentity, HttpClient};
 use crate::seams::secure_store::{SecureStore, SecureStoreKey};
 use crate::seams::transport::Transport;
 
+#[cfg(feature = "e2e")]
+mod e2e;
 mod identity;
 mod machine;
 mod oauth;
+mod otp;
+mod recovery;
 mod restore;
+mod sign_out_marker;
+mod token;
 
-pub use identity::ensure_device_identity;
 use machine::state_name;
+use sign_out_marker::SignOutMarker;
+
+pub use crate::protocol::account_admin::EncryptionKeyState;
+pub use identity::{LocalDevice, ensure_device_identity};
 pub use machine::{AuthEvent, AuthState, transition};
-pub use oauth::{AuthProvider, ProviderSignInOutcome};
+pub use oauth::{AuthProvider, ProviderSignInOutcome, WebSignInOutcome};
 
 /// What `POST /auth/devices` needs that only the shell knows.
 #[derive(Debug, Clone, uniffi::Record)]
@@ -65,6 +74,8 @@ struct PendingSignIn {
     /// registration, and it MUST be the same value on both — a token that
     /// carries a nonce rejects a registration that omits it.
     session_nonce: Option<String>,
+    /// The browser callback a web provider attempt waits for; spent on use.
+    web_callback: Option<oauth::ExpectedCallback>,
 }
 
 /// The session. One per account on the device.
@@ -76,6 +87,10 @@ pub struct AuthSession {
     device: DeviceDescriptor,
     state: Mutex<AuthState>,
     pending: Mutex<PendingSignIn>,
+    /// Set when the user signs out, cleared when a device registers, kept across a restart: a
+    /// refresh token a refused keychain delete left behind never restores the session the user
+    /// ended ([`Self::restore`]).
+    sign_out_marker: SignOutMarker,
     /// The manifests a note open was answered 404 for (#5247).
     pub(crate) manifest_not_found: NotFoundMemory,
 }
@@ -90,6 +105,39 @@ impl AuthSession {
     /// Not part of the FFI surface — `HttpClient` is internal to the core.
     pub fn http(&self) -> Arc<HttpClient> {
         self.http.clone()
+    }
+
+    /// The server refused the refresh token for good (chapter 02 §2.10): nothing authenticates
+    /// until the user signs in again. Not part of the FFI surface.
+    pub fn refresh_refused(&self) -> bool {
+        self.tokens.refresh_block_ms() == Some(0)
+    }
+
+    /// The signed-in account's id (`sub` of the access token, else of the refresh token), as
+    /// Electron's `getSignedInUserId` reads it; `None` signed out. Not part of the FFI surface.
+    pub fn account_user_id(&self) -> Option<String> {
+        let access = self.tokens.access_token_sync().ok().flatten();
+        let refresh = self.tokens.refresh_token().ok().flatten();
+        [access, refresh]
+            .into_iter()
+            .flatten()
+            .filter_map(|token| TokenClaims::parse(&token).ok())
+            .map(|claims| claims.sub)
+            .find(|sub| !sub.is_empty())
+    }
+
+    /// The id this device stamps its clock ticks with ([`Self::device_id`]). Not part of the FFI
+    /// surface.
+    pub fn local_device_id(&self) -> Result<String, AuthError> {
+        self.device_id()
+    }
+
+    /// `Registered -> Revoked`, keeping every secret. Desktop follows Electron, which deletes
+    /// nothing on revocation (`engine/error-recovery-handler.ts:49-77`): the master key and the
+    /// queue stay for the export the revoked dialog offers, and sign-out clears them.
+    /// [`Self::mark_revoked`] (iOS) clears first. Not part of the FFI surface.
+    pub fn note_device_revoked(&self) -> Result<AuthState, AuthError> {
+        self.apply(AuthEvent::DeviceRevoked, "revoke this device")
     }
 
     /// The master key this device unlocked with, or `None` when nothing has
@@ -127,11 +175,54 @@ impl AuthSession {
         state
     }
 
-    /// Applies an edge, or reports that the call was not one.
+    /// The last sign-out marker file operation that failed (#4767), once, for the shell to log
+    /// or report. A failed write matters when the store also kept a secret: the next launch
+    /// then restores the session the user ended. Not part of the FFI surface.
+    pub fn take_sign_out_marker_fault(&self) -> Option<String> {
+        self.sign_out_marker.take_fault()
+    }
+
+    /// The shell deleted every entry on its own after a failed clear: the store holds nothing of
+    /// the signed-out account, so the next sign-in has nothing to delete. Not part of the FFI
+    /// surface.
+    pub fn note_store_cleared(&self) {
+        self.sign_out_marker.store_cleared();
+    }
+
+    // A terminal refusal stays latched until registration or explicit sign-out. A temporary
+    // backoff also reads as SessionExpired, but the old session can still refresh in that case.
+    fn next_state(&self, state: &AuthState, event: &AuthEvent) -> Option<AuthState> {
+        let next = transition(state, event)?;
+        match event {
+            AuthEvent::OtpRequested { .. } | AuthEvent::ProviderSheetOpened { .. }
+                if *state == AuthState::SessionExpired && !self.refresh_refused() =>
+            {
+                None
+            }
+            AuthEvent::SignInFailed | AuthEvent::SetupNotRenewable if self.refresh_refused() => {
+                Some(AuthState::SessionExpired)
+            }
+            _ => Some(next),
+        }
+    }
+
+    /// Applies an edge, or reports that the call was not one. A new sign-in first deletes what
+    /// a refused sign-out left ([`Self::forget_last_account`]).
     fn apply(&self, event: AuthEvent, action: &str) -> Result<AuthState, AuthError> {
         let mut state = self.locked_state();
-        match transition(&state, &event) {
+        match self.next_state(&state, &event) {
             Some(next) => {
+                if *state == AuthState::SignedOut
+                    && matches!(
+                        event,
+                        AuthEvent::OtpRequested { .. } | AuthEvent::ProviderSheetOpened { .. }
+                    )
+                {
+                    self.forget_last_account()?;
+                }
+                if event == AuthEvent::DeviceRegistered {
+                    self.sign_out_marker.clear();
+                }
                 *state = next.clone();
                 Ok(next)
             }
@@ -140,6 +231,27 @@ impl AuthSession {
                 state: state_name(&state),
             }),
         }
+    }
+
+    // A new account must not inherit the old account's master key, signing key or outbox.
+    // Check the server-issued subject before the shell can see a successful verification.
+    fn accept_setup_token(&self, token: Option<&str>) -> Result<AuthState, AuthError> {
+        let Some(token) = token else {
+            self.apply(AuthEvent::SignInFailed, "fail a sign-in")?;
+            return Err(AuthError::NoSetupToken);
+        };
+        if self.refresh_refused() {
+            let subject = TokenClaims::parse(token)?.sub;
+            if subject.is_empty() || self.account_user_id().as_ref() != Some(&subject) {
+                self.apply(AuthEvent::SignInFailed, "fail a sign-in")?;
+                return Err(AuthError::InvalidState {
+                    action: "switch accounts".into(),
+                    state: "an expired session. Sign in with the original account".into(),
+                });
+            }
+        }
+        self.tokens.store_setup_token(token)?;
+        self.apply(AuthEvent::SetupTokenIssued, "accept a setup token")
     }
 
     /// The device's Ed25519 signing key: the one [`ensure_device_identity`]
@@ -156,7 +268,7 @@ impl AuthSession {
     /// sees it as a device. A pushed record is signed as its sender, and the
     /// server looks the signer up among the account's registered devices, so
     /// signing with the local id is refused as `AUTH_DEVICE_NOT_FOUND`.
-    pub(crate) fn registered_device_id(&self) -> Result<String, AuthError> {
+    pub fn registered_device_id(&self) -> Result<String, AuthError> {
         let token = self
             .tokens
             .access_token_sync()?
@@ -211,6 +323,9 @@ impl AuthSession {
     /// `client_platform` is `ios | android | desktop` (chapter 11 §11.2) and is
     /// validated here: chapter 11 §11.3 says a malformed header opts the client
     /// out of the write gate silently, so it never leaves this constructor.
+    ///
+    /// `sign_out_marker` is the file that keeps a sign-out across a restart (#4767), in the app's
+    /// own directory and outside any vault; `None` keeps it in memory only (tests, tools).
     #[uniffi::constructor]
     pub fn new(
         transport: Arc<dyn Transport>,
@@ -218,6 +333,7 @@ impl AuthSession {
         base_url: String,
         client_platform: String,
         device: DeviceDescriptor,
+        sign_out_marker: Option<String>,
     ) -> Result<Self, ApiError> {
         let identity = ClientIdentity::new(&client_platform, &device.app_version)?;
         // The refresh client carries no token provider, so a 401 on
@@ -237,6 +353,7 @@ impl AuthSession {
             device,
             state: Mutex::new(AuthState::SignedOut),
             pending: Mutex::new(PendingSignIn::default()),
+            sign_out_marker: SignOutMarker::new(sign_out_marker),
             manifest_not_found: NotFoundMemory::default(),
         })
     }
@@ -245,91 +362,26 @@ impl AuthSession {
         self.state_now()
     }
 
-    /// `SignedOut -> AwaitingOtp`. Mints the `sessionNonce` this attempt will
-    /// carry on both calls (chapter 02 §2.6).
+    /// `SignedOut | SessionExpired -> AwaitingOtp`. Mints the `sessionNonce` this attempt will
+    /// carry on both calls (chapter 02 §2.6). The body is
+    /// [`Self::request_email_code_answer`].
     pub async fn request_email_code(&self, email: String) -> Result<AuthState, AuthError> {
-        let next = self.apply(
-            AuthEvent::OtpRequested {
-                email: email.clone(),
-            },
-            "request an email code",
-        )?;
-        {
-            let mut pending = self.pending.lock().unwrap_or_else(|e| e.into_inner());
-            pending.email = Some(email.clone());
-            pending.session_nonce = Some(random_nonce());
-        }
-        match AuthRoutes::request_otp(&self.http, &email).await {
-            Ok(_) => Ok(next),
-            Err(error) => {
-                self.apply(AuthEvent::SignInFailed, "fail a sign-in")?;
-                Err(error.into())
-            }
-        }
+        Ok(self.request_email_code_answer(email).await?.0)
     }
 
     /// Asks for a fresh code. Not a state transition: chapter 02 §2.11
     /// caps it at three per ten minutes and the state is unchanged either way.
+    /// Outside `AwaitingOtp` it is `InvalidState` and sends nothing.
     pub async fn resend_email_code(&self) -> Result<(), AuthError> {
-        let email = {
-            let pending = self.pending.lock().unwrap_or_else(|e| e.into_inner());
-            pending.email.clone()
-        };
-        let Some(email) = email else {
-            return Err(AuthError::InvalidState {
-                action: "resend an email code".to_string(),
-                state: state_name(&self.state_now()),
-            });
-        };
-        AuthRoutes::resend_otp(&self.http, &email).await?;
-        Ok(())
+        self.resend_email_code_answer().await.map(|_| ())
     }
 
-    /// `AwaitingOtp -> SetupPending`, or `-> SignedOut` when the code is
-    /// rejected.
-    ///
-    /// Commits `devicePublicKey`, which is what makes `SetupExpired`
-    /// recoverable: without it the grant is a single non-renewable five
-    /// minutes (chapter 02 §2.5), and a user hunting for a 24-word phrase
-    /// routinely outlasts that.
+    /// `AwaitingOtp -> SetupPending`. A wrong, expired or rate-limited code
+    /// (a 4xx) stays in `AwaitingOtp`, so a resend and the right code still
+    /// finish the attempt; other failures end the attempt. The body is
+    /// [`Self::verify_email_code_answer`].
     pub async fn verify_email_code(&self, code: String) -> Result<AuthState, AuthError> {
-        let (email, session_nonce) = {
-            let pending = self.pending.lock().unwrap_or_else(|e| e.into_inner());
-            (pending.email.clone(), pending.session_nonce.clone())
-        };
-        let Some(email) = email else {
-            return Err(AuthError::InvalidState {
-                action: "verify an email code".to_string(),
-                state: state_name(&self.state_now()),
-            });
-        };
-
-        let secret = self.signing_secret_key()?;
-        let public = Self::signing_public_key(&secret)?;
-        let request = VerifyOtpRequest {
-            email,
-            code,
-            session_nonce,
-            device_public_key: Some(BASE64_STANDARD.encode(public)),
-        };
-
-        let response = match AuthRoutes::verify_otp(&self.http, &request).await {
-            Ok(response) => response,
-            Err(error @ ApiError::RateLimited { .. }) => return Err(error.into()), // #2940
-            Err(error) => {
-                self.apply(AuthEvent::SignInFailed, "fail a sign-in")?;
-                return Err(error.into());
-            }
-        };
-
-        // §C.1 draws exactly two edges out of `AwaitingOtp`, and a response
-        // with no setup token is not the one to `SetupPending`.
-        let Some(setup_token) = response.setup_token else {
-            self.apply(AuthEvent::SignInFailed, "fail a sign-in")?;
-            return Err(AuthError::NoSetupToken);
-        };
-        self.tokens.store_setup_token(&setup_token)?;
-        self.apply(AuthEvent::SetupTokenIssued, "accept a setup token")
+        Ok(self.verify_email_code_answer(code).await?.0)
     }
 
     /// `SetupPending -> Registered`, or `-> SetupExpired` when the grant aged
@@ -487,12 +539,6 @@ impl AuthSession {
             // keep the user signed in on this device.
             let _ = AuthRoutes::logout(&self.http).await;
         }
-        self.tokens.clear()?;
-        {
-            let mut pending = self.pending.lock().unwrap_or_else(|e| e.into_inner());
-            *pending = PendingSignIn::default();
-        }
-        self.manifest_not_found.clear();
-        self.apply(AuthEvent::SignedOutByUser, "sign out")
+        self.clear_and_sign_out()
     }
 }

@@ -6,6 +6,7 @@
 import { useEffect, useState, useCallback } from 'react'
 import type { SidebarItem } from '@/contexts/tabs/types'
 import { useTrackedTimeout } from '@/hooks/use-tracked-timeout'
+import { scrollBehavior } from '@/lib/scroll-behavior'
 
 /**
  * Event detail for reveal-in-sidebar custom event
@@ -96,7 +97,7 @@ export const useRevealInSidebar = (
     const element = document.querySelector(`[data-item-id="${itemId}"]`)
     if (element) {
       element.scrollIntoView({
-        behavior: 'smooth',
+        behavior: scrollBehavior(),
         block: 'center'
       })
     }

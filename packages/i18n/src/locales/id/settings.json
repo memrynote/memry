@@ -96,9 +96,9 @@
       "languageRegion": "Bahasa & wilayah",
       "privacy": "Privasi",
       "startupWindows": "Startup & jendela",
-      "notifications": "Notifications",
       "newNotes": "Catatan baru",
-      "sticky": "Sticky"
+      "sticky": "Sticky",
+      "notifications": "Notifications"
     },
     "startup": {
       "launchAtLogin": {
@@ -199,6 +199,30 @@
         "error": "Gagal memperbarui pengaturan baki sistem"
       }
     },
+    "notifications": {
+      "enabled": {
+        "label": "Desktop notifications",
+        "description": "Show system banners when reminders and calendar alerts are due."
+      },
+      "repeat": {
+        "label": "Repeat notifications",
+        "description": "Re-notify until you dismiss, snooze, or handle the item.",
+        "options": {
+          "off": "Off",
+          "minutes": "Every {minutes} minutes",
+          "hour": "Every hour"
+        }
+      },
+      "test": {
+        "label": "Test notification",
+        "description": "Send a sample reminder banner to check system permissions.",
+        "button": "Send test",
+        "sent": "Test notification sent",
+        "sentHint": "If you didn't see it, check your system notification settings.",
+        "unsupported": "Desktop notifications are not supported on this system."
+      },
+      "error": "Failed to update notification settings"
+    },
     "fileCreation": {
       "createInSelectedFolder": {
         "label": "Buat di dalam folder yang dipilih"
@@ -253,34 +277,6 @@
         "left": "Tepi kiri",
         "right": "Tepi kanan"
       }
-    },
-    "notifications": {
-      "enabled": {
-        "label": "Reminder notifications",
-        "description": "Show desktop notifications when reminders and calendar alerts are due."
-      },
-      "repeat": {
-        "label": "Repeat missed reminders",
-        "description": "Keep notifying until you dismiss or snooze the reminder.",
-        "options": {
-          "5": "Every 5 minutes",
-          "10": "Every 10 minutes",
-          "15": "Every 15 minutes",
-          "30": "Every 30 minutes",
-          "60": "Every 1 hour",
-          "off": "Off"
-        }
-      },
-      "test": {
-        "label": "Test notification",
-        "description": "Send a test notification to verify system delivery.",
-        "button": "Send test",
-        "sent": "Test notification sent.",
-        "sentHint": "If nothing appears, allow notifications for MemryNote in your system settings.",
-        "unsupported": "This device can't show desktop notifications."
-      },
-      "error": "Failed to update notification settings",
-      "loadError": "Failed to load notification settings"
     }
   },
   "appearance": {
@@ -728,28 +724,15 @@
       "description": "Tampilkan setiap catatan di kalender sebagai item sepanjang hari pada hari catatan itu dibuat",
       "error": "Gagal memperbarui pengaturan catatan di kalender"
     },
-    "notifications": {
-      "group": "Notifications",
-      "defaultReminder": {
-        "label": "Default event reminder",
-        "description": "Applied automatically to new calendar events.",
-        "error": "Failed to update default event reminder",
-        "options": {
-          "0": "At time of event",
-          "5": "5 minutes before",
-          "10": "10 minutes before",
-          "15": "15 minutes before",
-          "30": "30 minutes before",
-          "60": "1 hour before",
-          "1440": "1 day before",
-          "none": "None"
-        }
-      },
-      "notifyExternalEvents": {
-        "label": "External calendar reminders",
-        "description": "Notify for events synced from Google Calendar, CalDAV, and Apple Calendar.",
-        "error": "Failed to update external calendar reminders"
-      }
+    "defaultEventReminder": {
+      "label": "Default event reminder",
+      "description": "Pre-filled alert for new calendar events.",
+      "error": "Failed to update default event reminder"
+    },
+    "notifyExternalEvents": {
+      "label": "External calendar alerts",
+      "description": "Show Memry notifications for events synced from external calendars.",
+      "error": "Failed to update external calendar alerts"
     },
     "options": {
       "openJournal": "Buka jurnal",
@@ -978,6 +961,7 @@
     "v2": {
       "groups": {
         "layout": "Tata letak",
+        "notifications": "Notifications",
         "connected": "Kalender terhubung"
       },
       "addCalendar": "Tambahkan kalender",
@@ -1019,6 +1003,8 @@
         "offline": "Offline",
         "connecting": "Menghubungkan…",
         "localOnly": "Hanya lokal",
+        "setupRequired": "Setup required",
+        "unlockRequired": "Unlock required",
         "pushed": "{count, plural, other {# dikirim}}",
         "pulled": "{count, plural, other {# diterima}}",
         "pushedPulled": "{parts}",
@@ -1279,15 +1265,59 @@
       "vaultPickerConfirm": "Ambil yang dipilih"
     }
   },
+  "encryptionSetup": {
+    "intro": {
+      "titleWithPlan": "Your {plan} is active",
+      "titleDefault": "Set up your recovery key",
+      "description": "Create a 24-word recovery key to encrypt your notes end-to-end. Memry never sees your key and cannot reset it.",
+      "detail": "Keep it somewhere safe. You'll use it to unlock your vault on a new device if you ever lose access to this one.",
+      "create": "Create recovery key",
+      "creating": "Preparing recovery key…",
+      "notNow": "Not now",
+      "beginFailed": "Couldn't prepare your recovery key. Try again."
+    },
+    "confirm": {
+      "saving": "Finishing setup…",
+      "failed": "Couldn't finish recovery key setup. Your words haven't changed — try again.",
+      "retry": "Try again"
+    },
+    "done": {
+      "title": "Encrypted sync is ready",
+      "description": "Your notes now sync end-to-end encrypted across your devices.",
+      "done": "Done",
+      "linkAnotherDevice": "Link another device (QR)"
+    },
+    "unlock": {
+      "title": "Unlock encrypted sync",
+      "description": "This account already has a recovery key. Unlock sync on this device by linking another device or entering your 24-word recovery phrase.",
+      "conflictNotice": "Another device already created the recovery key for this account. Unlock this device with your existing key or link via QR.",
+      "notNow": "Not now",
+      "qrOption": "Link via QR code",
+      "qrOptionDescription": "Transfer keys from a device that is already unlocked",
+      "recoveryOption": "Enter recovery phrase",
+      "recoveryOptionDescription": "Enter your 24-word recovery phrase",
+      "failed": "Couldn't unlock encrypted sync. Check your recovery phrase and try again."
+    },
+    "card": {
+      "setupTitle": "Finish setting up encrypted sync",
+      "setupDescription": "Your plan is active, but sync is paused until you create your 24-word recovery key.",
+      "setupAction": "Set up recovery key",
+      "unlockTitle": "Unlock encrypted sync on this device",
+      "unlockDescription": "This account already has a recovery key. Link another device or enter your 24-word phrase to start syncing here.",
+      "unlockAction": "Unlock sync"
+    },
+    "popover": {
+      "setupDescription": "Your plan is active. Create your 24-word recovery key to start end-to-end encrypted sync.",
+      "setupAction": "Set up recovery key",
+      "unlockDescription": "This account already has a recovery key. Unlock this device to start syncing.",
+      "unlockAction": "Unlock sync"
+    }
+  },
   "devices": {
     "loading": "Memuat perangkat…",
     "loadingAria": "Memuat perangkat",
     "none": "Belum ada perangkat yang ditautkan",
     "linkNew": "Tautkan perangkat baru",
-    "linkNeedsPlan": {
-      "title": "Menautkan perangkat memerlukan paket sinkronisasi",
-      "description": "Perangkat yang ditautkan hanya melihat catatan Anda saat sinkronisasi aktif. Tanpa paket, masuk di perangkat itu dengan frasa pemulihan Anda dan perangkat tersebut akan menyimpan brankasnya sendiri."
-    },
     "thisDevice": "Perangkat ini",
     "lastSeen": "Terakhir terlihat {time} yang lalu",
     "notSyncedYet": "Masuk {time} yang lalu, belum disinkronkan",
@@ -1370,11 +1400,8 @@
       "failed": "Proses terakhir gagal ·",
       "retry": "Coba lagi",
       "retryError": "Tidak dapat mencoba meringkas lagi",
-      "agentLabel": "Agen yang menulis ringkasan",
-      "agentAuto": "Otomatis",
-      "agentError": "Gagal mengganti agen ringkasan",
       "noAgent": "Agen tidak ditemukan ·",
-      "openAgents": "Buka Agen"
+      "openProviders": "Open Providers"
     },
     "imageSearch": {
       "label": "Cari gambar berdasarkan isi",
@@ -1383,6 +1410,8 @@
       "disabled": "Pencarian gambar dinonaktifkan"
     },
     "unknownError": "Kesalahan tidak diketahui",
+    "showApiKey": "Show API key",
+    "hideApiKey": "Hide API key",
     "voice": {
       "providerDescription": "Penyedia ucapan-ke-teks untuk memo suara",
       "memoNameModeDescription": "Cara memo suara dinamai setelah transkripsi",
@@ -1406,6 +1435,7 @@
         "notDownloaded": "Belum diunduh"
       },
       "cacheHint": "Tidak dibundel dengan aplikasi · Diunduh dari Pengaturan · Di-cache di perangkat ini",
+      "redownloadNotice": "Versi ini memakai mesin suara baru, jadi Whisper Small perlu diunduh lagi (sekitar 490 MB).",
       "preparing": "Menyiapkan Whisper Small…",
       "download": "Unduh Whisper Small",
       "apiKey": "Kunci API OpenAI",
@@ -1453,7 +1483,7 @@
       "modelDescription": "Model bahasa untuk menulis ulang dan meringkas",
       "selectModel": "Pilih model",
       "apiKey": "Kunci API",
-      "apiKeyDescription": "Disimpan secara lokal, dikirim hanya ke penyedia",
+      "apiKeyKeychainDescription": "Disimpan di rantai kunci OS Anda, dikirim hanya ke penyedia",
       "apiKeyPlaceholder": "Masukkan kunci API {provider}",
       "ollamaUrl": "URL Ollama",
       "ollamaUrlDescription": "Alamat server lokal",
@@ -1463,17 +1493,20 @@
       "customApiKeyPlaceholder": "Kunci API (opsional)",
       "customModelPlaceholder": "ID model",
       "connection": "Koneksi",
-      "activePort": "Aktif pada port {port}",
       "notConnected": "Tidak terhubung",
       "test": "Uji",
       "connected": "Terhubung! Server berjalan pada port {port}",
+      "connectedProvider": "Terhubung ke {provider}",
       "connectFailed": "Gagal terhubung",
       "testFailed": "Uji koneksi gagal",
-      "updateFailed": "Gagal memperbarui pengaturan"
+      "updateFailed": "Gagal memperbarui pengaturan",
+      "useLocalModel": "Use local model",
+      "useLocalModelApplied": "Inline editing now uses your local model server",
+      "useLocalModelApiKeyHint": "Local endpoint copied — add its API key here if the server requires one"
     },
     "tabs": {
-      "models": "Model",
-      "agents": "Agen",
+      "providers": "Providers",
+      "onDevice": "On-device",
       "connect": "Hubungkan"
     },
     "v2": {
@@ -2072,8 +2105,10 @@
     "dialogs": {
       "deleteTitle": "Hapus tag",
       "deleteDescription": "Hapus “{name}” dari {count, plural, other {# item}}? Tindakan ini tidak dapat dibatalkan.",
+      "deleteTasks": "Tugas yang bertag #{tag} juga kehilangan tag itu.",
       "mergeTitle": "Gabungkan tag",
-      "mergeDescription": "Semua item yang diberi tag “{source}” akan diberi tag ulang dengan tag target. Tag sumber akan dihapus.",
+      "mergeRetags": "Catatan, hari, dan tugas yang diberi tag “{source}” mendapat tag target sebagai gantinya.",
+      "mergeBodyTagsStay": "#{source} yang tertulis di teks catatan tetap ada, jadi catatan itu tetap memilikinya.",
       "targetPlaceholder": "Pilih tag target…",
       "colorTitle": "Ubah warna untuk “{name}”"
     },
@@ -2083,6 +2118,15 @@
       "renaming": "Mengganti nama #{oldName}: {done} / {total} catatan",
       "renamedBodySkipped": "\"{newName}\" tidak dapat diketik sebagai tag sebaris, jadi #{oldName} di teks catatan tetap seperti tertulis",
       "renamedSomeFailed": "Tidak dapat memperbarui {count, plural, other {# catatan}}. Buka dan tambahkan tag lagi",
+      "mergedSomeKept": "Tidak dapat memperbarui {count, plural, other {# catatan}}. Gabungkan #{tag} lagi untuk menyelesaikannya.",
+      "deletedSomeKept": "Tidak dapat memperbarui {count, plural, other {# catatan}}. Hapus #{tag} lagi untuk menyelesaikannya.",
+      "mergedSomeStuck": "Tidak dapat memperbarui {count, plural, other {# catatan}}. Perbaiki catatan di bawah, lalu gabungkan #{tag} lagi.",
+      "deletedSomeStuck": "Tidak dapat memperbarui {count, plural, other {# catatan}}. Perbaiki catatan di bawah, lalu hapus #{tag} lagi.",
+      "renameUnfinished": "Penggantian nama #{oldName} menjadi #{newName} belum selesai untuk {count, plural, other {# catatan}}. Ganti lagi nama #{oldName} menjadi #{newName} untuk menyelesaikannya.",
+      "renameUnfinishedMore": "{names} dan {count, plural, other {# lainnya}}",
+      "stopRename": "Hentikan penggantian nama ini",
+      "renameStopped": "Penggantian nama #{oldName} menjadi #{newName} dihentikan. Catatan yang tidak dapat diperbarui tetap memakai #{oldName}.",
+      "stopRenameFailed": "Tidak dapat menghentikan penggantian nama",
       "deleteFailed": "Gagal menghapus tag",
       "deleted": "“{name}” dihapus dari {count, plural, other {# item}}",
       "mergeFailed": "Gagal menggabungkan tag",
@@ -2281,6 +2325,10 @@
         "prevVault": {
           "label": "Brankas sebelumnya",
           "description": "Pindah ke brankas sebelumnya di bilah samping"
+        },
+        "todayJournal": {
+          "label": "Jurnal hari ini",
+          "description": "Buka jurnal pada entri hari ini"
         }
       },
       "tabs": {
@@ -2474,8 +2522,11 @@
         "vault-binding": "Kunci perangkat ini sudah dipulihkan, tetapi vault ini belum diatur untuk disinkronkan dengan akun Anda. Pilih cara menyinkronkannya dari menu sinkronisasi.",
         "vault-foreign": "Kunci perangkat ini sudah dipulihkan, tetapi vault ini milik akun lain. Vault tetap lokal di perangkat ini.",
         "entitlement": "Kunci perangkat ini sudah dipulihkan, tetapi sinkronisasi memerlukan paket Sync yang aktif.",
-        "unavailable": "Kunci perangkat ini sudah dipulihkan, tetapi sinkronisasi tidak dapat dimulai. Akan dicoba lagi; mulai ulang Memry jika tidak berhasil."
-      }
+        "encryption-setup-required": "This device's keys are restored, but encrypted sync needs a recovery key before it can start.",
+        "unavailable": "Kunci perangkat ini sudah dipulihkan, tetapi sinkronisasi tidak dapat dimulai. Akan dicoba lagi; mulai ulang Memry jika tidak berhasil.",
+        "unavailable-restart": "Kunci perangkat ini sudah dipulihkan, tetapi sinkronisasi tidak dapat dimulai. Mulai ulang Memry; jika sinkronisasi masih belum dimulai, keluar lalu masuk lagi."
+      },
+      "statusLabel": "Status sinkronisasi: {status}"
     },
     "pagesSettingsAiInlineSection": {
       "httpLocalhost11434V1": "http://localhost:11434/v1"
@@ -2486,7 +2537,6 @@
       "failedToUpdateTagColor": "Gagal memperbarui warna tag",
       "failedToSendVerificationCode": "Gagal mengirim kode verifikasi",
       "invalidVerificationCode": "Kode verifikasi tidak valid",
-      "accountSetupFailed": "Penyiapan akun gagal",
       "failedToResendCode": "Gagal mengirim ulang kode",
       "failedToSetUpDevice": "Gagal menyiapkan perangkat",
       "failedToConfirmRecoveryPhrase": "Gagal mengonfirmasi frasa pemulihan",
@@ -2557,6 +2607,12 @@
     "header": {
       "title": "Izin agen",
       "subtitle": "Pilih akses default, konfirmasi, dan penyedia lokal untuk obrolan agen."
+    },
+    "defaultAgent": {
+      "label": "Default agent",
+      "description": "Used for new Agent chats and summarizing long notes.",
+      "auto": "Auto",
+      "saveError": "Failed to update the default agent"
     },
     "cliAgents": {
       "claude": {
@@ -2658,7 +2714,8 @@
         "group": "Izin",
         "hint": "Berlaku untuk setiap obrolan agen",
         "access": "Akses",
-        "changes": "Perubahan"
+        "changes": "Perubahan",
+        "saveFailed": "Perubahan tidak disimpan. Pengaturan yang ditampilkan adalah yang berlaku."
       },
       "runtimes": {
         "group": "Runtime agen",
@@ -2669,7 +2726,8 @@
         "hint": "Server yang kompatibel dengan OpenAI di komputer ini",
         "notChecked": "Belum diperiksa",
         "optional": "Opsional",
-        "fetchModels": "Ambil model"
+        "fetchModels": "Ambil model",
+        "saveFailed": "Could not save local model settings"
       },
       "alwaysAllowed": {
         "group": "Alat yang selalu diizinkan"

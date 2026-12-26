@@ -89,32 +89,22 @@
     "color": "Barva",
     "default-color": "Výchozí barva",
     "reminders": "Reminders",
-    "remindersAdd": "Add reminder",
-    "remindersNone": "No reminder",
-    "remindersRemove": "Remove {label} reminder",
-    "reminderPreset": {
-      "0": "At time of event",
-      "5": "5 min before",
-      "10": "10 min before",
-      "15": "15 min before",
-      "30": "30 min before",
-      "60": "1 hour before",
-      "1440": "1 day before"
-    },
-    "reminderCustomMinutes": "{minutes, plural, one {# min before} other {# min before}}",
-    "reminderCustomHours": "{hours, plural, one {# hour before} other {# hours before}}",
-    "reminderCustomDays": "{days, plural, one {# day before} other {# days before}}"
+    "add-reminder": "Add reminder",
+    "remove-reminder": "Remove reminder",
+    "no-reminder": "No reminder",
+    "reminder-at-start": "At time of event",
+    "reminder-minutes-before": "{minutes, plural, one {# minute before} other {# minutes before}}",
+    "reminder-hours-before": "{hours, plural, one {# hour before} other {# hours before}}",
+    "reminder-days-before": "{days, plural, one {# day before} other {# days before}}"
   },
   "alert": {
     "startingNow": "Starting now",
-    "started": "In progress",
-    "startsInMinutes": "Starts in {minutes} min",
+    "startsInMinutes": "Starts in {minutes, plural, one {# minute} other {# minutes}}",
     "startsInHours": "Starts in {hours, plural, one {# hour} other {# hours}}",
     "startsInDays": "Starts in {days, plural, one {# day} other {# days}}",
-    "allDayToday": "All day today",
-    "allDayUpcoming": "All-day event",
-    "moreDue": "{count, plural, one {# more calendar alert} other {# more calendar alerts}}",
-    "moreDueHint": "Open Calendar to see upcoming events"
+    "view": "View",
+    "snooze": "Snooze",
+    "dismiss": "Dismiss"
   },
   "delete-dialog": {
     "title": "Smazat událost?",
@@ -258,10 +248,7 @@
       "could-not-reschedule": "Úkol se nepodařilo přeplánovat",
       "could-not-remove-due-date": "Termín se nepodařilo odebrat",
       "could-not-open-note": "Poznámku se nepodařilo otevřít"
-    },
-    "change-due": "Termín {due}. Změnit datum nebo čas",
-    "change-series-time": "Termín {due}. Změnit čas všech výskytů",
-    "series-time-hint": "Toto je pozdější výskyt. Jeho čas platí pro všechny výskyty úkolu."
+    }
   },
   "eventNotes": {
     "heading": "Poznámky",
@@ -415,6 +402,37 @@
       "other": "Opakuje se"
     }
   },
+  "series": {
+    "repeat": "Opakování",
+    "customRule": "Nastaveno v jiné aplikaci. Vyberte nové opakování, kterým ho nahradíte.",
+    "scope": {
+      "editTitle": "Upravit opakující se událost",
+      "moveTitle": "Přesunout opakující se událost",
+      "deleteTitle": "Smazat opakující se událost",
+      "editDescription": "Použít změny na",
+      "deleteDescription": "Smazat",
+      "this": "Tato událost",
+      "following": "Tato a následující události",
+      "all": "Všechny události",
+      "thisUnavailable": {
+        "repeatChanged": "Nové opakování platí pro tuto a následující události, nebo pro všechny.",
+        "provider": "Tato událost je v kalendáři Google nebo CalDAV, který neumí změnit jednu událost série samostatně. Použijte změnu na tuto a následující události, nebo na všechny."
+      }
+    },
+    "errors": {
+      "saveFailed": "Opakující se událost se nepodařilo uložit. Zkuste to znovu.",
+      "deleteFailed": "Opakující se událost se nepodařilo smazat. Zkuste to znovu."
+    }
+  },
+  "taskOccurrence": {
+    "changeDateTime": "Změnit termín a čas: {when}",
+    "changeTime": "Změnit čas: {when}",
+    "timeOnlyHint": "Čas platí pro každé opakování tohoto úkolu.",
+    "undo": "Přeplánovat opakující se úkol",
+    "errors": {
+      "couldNotSchedule": "Opakující se úkol se nepodařilo přeplánovat. Zkuste to znovu."
+    }
+  },
   "providers": {
     "google": {
       "name": "Google Calendar"
@@ -422,16 +440,5 @@
     "caldav": {
       "name": "CalDAV"
     }
-  },
-  "event-scope": {
-    "edit-title": "Upravit opakující se událost",
-    "delete-title": "Smazat opakující se událost",
-    "description": "Vyberte, na které výskyty této opakující se události se změna vztahuje.",
-    "this": "Tato událost",
-    "following": "Tato a následující události",
-    "all": "Všechny události",
-    "confirm": "OK",
-    "move-failed": "Opakující se událost se nepodařilo přesunout. Zůstala beze změny.",
-    "this-unavailable": "{provider} zatím neumí uložit změnu jen jednoho výskytu."
   }
 }

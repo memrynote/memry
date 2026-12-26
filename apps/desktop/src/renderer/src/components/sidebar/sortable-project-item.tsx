@@ -5,12 +5,12 @@ import { PROJECT_SORT_DRAG_TYPE } from './sidebar-drag-types'
 import { CSS } from '@dnd-kit/utilities'
 import { toast } from 'sonner'
 import { Pencil, Settings } from '@/lib/icons'
+import { cn } from '@/lib/utils'
 import {
   handleInlineRenameBlur,
   isF2RenameEvent,
   stopInlineRenameKeyPropagation
 } from '@/lib/inline-rename-focus'
-import { cn } from '@/lib/utils'
 import {
   SidebarMenuAction,
   SidebarMenuBadge,
@@ -50,14 +50,6 @@ interface SortableProjectItemProps {
   reorderDisabled?: boolean
 }
 
-function focusRenameInput(el: HTMLInputElement | null): void {
-  if (!el) return
-  requestAnimationFrame(() => {
-    el.focus()
-    el.select()
-  })
-}
-
 /**
  * A draggable project item for the sidebar
  * Supports drag-to-reorder with visual feedback
@@ -76,12 +68,56 @@ export const SortableProjectItem = ({
   const { t: tPhaseF } = useT('notes')
   const { t: tTasks } = useT('tasks')
   const { isMobile: _isMobile } = useSidebar()
+
   const [contextMenuOpen, setContextMenuOpen] = useState(false)
   const [isRenaming, setIsRenaming] = useState(false)
-  const [renameValue, setRenameValue] = useState(project.name)
+  const [renameValue, setRenameValue] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
   const submittingRef = useRef(false)
-  const buttonRef = useRef<HTMLButtonElement | null>(null)
+  const buttonRef = useRef<HTMLButtonElement>(null)
+
+  const renameInputRef = useCallback((el: HTMLInputElement | null) => {
+    if (!el) return
+    requestAnimationFrame(() => {
+      el.focus()
+      el.select()
+    })
+  }, [])
+
+  const startRename = (): void => {
+    if (!onRename) return
+    submittingRef.current = false
+    setRenameValue(project.name)
+    setIsRenaming(true)
+  }
+
+  const cancelRename = (): void => {
+    submittingRef.current = true
+    setIsRenaming(false)
+    setRenameValue('')
+    requestAnimationFrame(() => {
+      buttonRef.current?.focus()
+    })
+  }
+
+  const commitRename = async (): Promise<void> => {
+    if (submittingRef.current || !onRename) return
+    submittingRef.current = true
+    const trimmed = renameValue.trim()
+    if (!trimmed || trimmed === project.name) {
+      setIsRenaming(false)
+      setRenameValue('')
+      return
+    }
+    setIsSubmitting(true)
+    try {
+      await onRename(project.id, trimmed)
+    } finally {
+      setIsSubmitting(false)
+      setIsRenaming(false)
+      setRenameValue('')
+    }
+  }
 
   const dragContext = useOptionalDragContext()
   const dragState = dragContext?.dragState ?? { isDragging: false }
@@ -192,47 +228,13 @@ export const SortableProjectItem = ({
     openInNewTab(projectTab, { background: true })
   }
 
-  const startRename = (): void => {
-    submittingRef.current = false
-    setRenameValue(project.name)
-    setIsRenaming(true)
-  }
-
-  const cancelRename = (): void => {
-    if (submittingRef.current) return
-    submittingRef.current = true
-    setIsRenaming(false)
-    setRenameValue(project.name)
-    requestAnimationFrame(() => {
-      buttonRef.current?.focus()
-    })
-  }
-
-  const commitRename = async (): Promise<void> => {
-    if (submittingRef.current || !onRename) return
-    submittingRef.current = true
-    const trimmed = renameValue.trim()
-    if (!trimmed || trimmed === project.name) {
-      setIsRenaming(false)
-      setRenameValue(project.name)
-      return
-    }
-    setIsSubmitting(true)
-    try {
-      await onRename(project.id, trimmed)
-    } finally {
-      setIsSubmitting(false)
-      setIsRenaming(false)
-    }
-  }
-
   const handleKeyDown = (e: React.KeyboardEvent<HTMLLIElement>): void => {
     if (!contextMenuOpen && !isRenaming && onRename && isF2RenameEvent(e)) {
       e.preventDefault()
       startRename()
       return
     }
-    if (!isRenaming && !contextMenuOpen) {
+    if (!isRenaming) {
       listeners?.onKeyDown?.(e)
     }
   }
@@ -254,7 +256,7 @@ export const SortableProjectItem = ({
         isNoteDragOver && 'bg-primary/10 ring-2 ring-primary rounded-md shadow-sm'
       )}
       {...attributes}
-      {...(isRenaming || contextMenuOpen ? undefined : listeners)}
+      {...(isRenaming ? {} : listeners)}
       onKeyDown={handleKeyDown}
     >
       {/* Drop indicator when hovering */}
@@ -279,7 +281,7 @@ export const SortableProjectItem = ({
                 </span>
               </span>
               <input
-                ref={focusRenameInput}
+                ref={renameInputRef}
                 type="text"
                 aria-label={tPhaseF('tree.actions.rename')}
                 value={renameValue}
@@ -298,7 +300,7 @@ export const SortableProjectItem = ({
                 onClick={(e) => e.stopPropagation()}
                 onPointerDown={(e) => e.stopPropagation()}
                 disabled={isSubmitting}
-                className="flex-1 h-5 min-w-0 px-1 text-[13px] bg-background border border-input rounded focus:outline-none"
+                className="flex-1 min-w-0 h-5 px-1 text-[13px] bg-background border border-input rounded focus:outline-none"
               />
             </div>
           ) : (
@@ -331,7 +333,7 @@ export const SortableProjectItem = ({
           <OpenTargetMenuItems tab={projectTab} />
           <ContextMenuSeparator />
           {onRename && (
-            <ContextMenuItem onSelect={startRename}>
+            <ContextMenuItem onClick={startRename}>
               <Pencil className="me-2 h-4 w-4" />
               {tPhaseF('tree.actions.rename')}
             </ContextMenuItem>

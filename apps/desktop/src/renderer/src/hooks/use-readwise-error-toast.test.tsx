@@ -1,3 +1,4 @@
+import * as readwise from '@/services/readwise-service'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { renderHook, waitFor, act } from '@testing-library/react'
 
@@ -22,15 +23,14 @@ describe('useReadwiseErrorToast', () => {
     vi.clearAllMocks()
     listeners = []
     ackErrorToast.mockResolvedValue({ first: true })
-    ;(window as unknown as { api: unknown }).api = {
-      onReadwiseStatusChanged: (callback: () => void) => {
-        listeners.push(callback)
-        return () => {
-          listeners = listeners.filter((listener) => listener !== callback)
-        }
-      },
-      import: { readwise: { status, ackErrorToast } }
-    }
+    vi.spyOn(readwise.readwiseService, 'status').mockImplementation(status)
+    vi.spyOn(readwise.readwiseService, 'ackErrorToast').mockImplementation(ackErrorToast)
+    vi.spyOn(readwise, 'onReadwiseStatusChanged').mockImplementation((callback: () => void) => {
+      listeners.push(callback)
+      return () => {
+        listeners = listeners.filter((listener) => listener !== callback)
+      }
+    })
   })
 
   it.each(['invalid-token', 'subscription-expired'])(

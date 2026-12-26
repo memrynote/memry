@@ -99,7 +99,7 @@ final class StoreKitBilling {
         didSet { if account != nil { Task { await submitCurrentEntitlements() } } }
     }
     /// Told when the server accepted a transaction that changed the plan, its
-    /// status, or the vault allowance.
+    /// status, its vault allowance, or its encryption key state.
     var entitlementChanged: (@MainActor (BillingStatus) -> Void)?
 
     private var updates: Task<Void, Never>?
@@ -204,6 +204,7 @@ final class StoreKitBilling {
         guard previous?.plan != status.plan
             || previous?.status != status.status
             || previous?.maxVaults != status.maxVaults
+            || previous?.encryptionKeyState != status.encryptionKeyState
         else { return }
         entitlementChanged?(status)
     }

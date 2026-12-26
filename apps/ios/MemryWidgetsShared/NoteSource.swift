@@ -61,7 +61,8 @@ struct NoteSourceOptions: DynamicOptionsProvider {
     }
 
     func results() async throws -> ItemCollection<String> {
-        ItemCollection(sections: Self.sections(store.read(NotesSnapshot.self).value).map { section in
+        let file = store.readCatalog(NotesSnapshot.self, requiresContent: true).file
+        return ItemCollection(sections: Self.sections(file).map { section in
             let items = section.items.map { IntentItem($0.id, title: .verbatim($0.title)) }
             guard let title = section.title else { return ItemSection(items: items) }
             return ItemSection(.verbatim(title), items: items)

@@ -1,0 +1,259 @@
+{
+  "name": "search-graph",
+  "steps": [
+    {
+      "argv": [
+        "--json",
+        "search",
+        "stats"
+      ],
+      "exit": 0,
+      "stdout": "{\"totalNotes\":0,\"totalJournals\":0,\"totalTasks\":0,\"totalInboxItems\":0,\"totalIndexed\":0,\"lastIndexedAt\":null}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "search",
+        "stats"
+      ],
+      "exit": 0,
+      "stdout": "{\n  \"totalNotes\": 0,\n  \"totalJournals\": 0,\n  \"totalTasks\": 0,\n  \"totalInboxItems\": 0,\n  \"totalIndexed\": 0,\n  \"lastIndexedAt\": null\n}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "search",
+        "rebuild-index"
+      ],
+      "exit": 0,
+      "stdout": "{\"started\":true,\"indexed\":0}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "search",
+        "tags"
+      ],
+      "exit": 0,
+      "stdout": "[]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "search",
+        "reasons"
+      ],
+      "exit": 0,
+      "stdout": "[]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "search",
+        "reasons"
+      ],
+      "exit": 0,
+      "stdout": "[]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "search",
+        "add-reason"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing item id\n"
+    },
+    {
+      "argv": [
+        "search",
+        "add-reason",
+        "item"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Search reason item type must be note, journal, task, or inbox\n"
+    },
+    {
+      "argv": [
+        "search",
+        "add-reason",
+        "item",
+        "event",
+        "Title",
+        "query"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Search reason item type must be note, journal, task, or inbox\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "search",
+        "clear-reasons"
+      ],
+      "exit": 0,
+      "stdout": "{\"cleared\":true}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "search",
+        "reasons"
+      ],
+      "exit": 0,
+      "stdout": "[]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--vault",
+        "{tmp}/appdata/memry-config.json",
+        "--json",
+        "graph",
+        "data"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "ENOTDIR: not a directory, mkdir '<tmp>/appdata/memry-config.json/.memry'\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "graph",
+        "local",
+        "nope"
+      ],
+      "exit": 0,
+      "stdout": "{\"nodes\":[],\"edges\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "graph",
+        "local",
+        "nope",
+        "--depth",
+        "0"
+      ],
+      "exit": 0,
+      "stdout": "{\"nodes\":[],\"edges\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "graph",
+        "local"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing note id\n"
+    },
+    {
+      "argv": [
+        "graph",
+        "local",
+        "nope",
+        "--depth",
+        "x"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Invalid number: x\n"
+    },
+    {
+      "argv": [
+        "graph"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Usage: memrynote [--vault <path>] graph data|local\n"
+    },
+    {
+      "argv": [
+        "graph",
+        "frob"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Usage: memrynote [--vault <path>] graph data|local\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "notes",
+        "create",
+        "Alpha",
+        "--tag",
+        "Work",
+        "--content",
+        "alpha [[Beta]]"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id1>\",\"path\":\"Alpha.md\",\"title\":\"Alpha\",\"content\":\"alpha [[Beta]]\\n\",\"tags\":[\"Work\"],\"properties\":{},\"emoji\":null,\"localOnly\":false,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"journalDate\":null,\"wordCount\":2,\"snippet\":\"alpha Beta\"}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "notes",
+        "create",
+        "Beta",
+        "--tag",
+        "home",
+        "--tag",
+        "Zed",
+        "--content",
+        "beta"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id2>\",\"path\":\"Beta.md\",\"title\":\"Beta\",\"content\":\"beta\\n\",\"tags\":[\"home\",\"Zed\"],\"properties\":{},\"emoji\":null,\"localOnly\":false,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"journalDate\":null,\"wordCount\":1,\"snippet\":\"beta\"}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "search",
+        "rebuild-index"
+      ],
+      "exit": 0,
+      "stdout": "{\"started\":true,\"indexed\":2}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "search",
+        "rebuild-index"
+      ],
+      "exit": 0,
+      "stdout": "{\n  \"started\": true,\n  \"indexed\": 2\n}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "search",
+        "tags"
+      ],
+      "exit": 0,
+      "stdout": "[\"Work\",\"Zed\",\"home\"]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "search",
+        "tags"
+      ],
+      "exit": 0,
+      "stdout": "[\n  \"Work\",\n  \"Zed\",\n  \"home\"\n]\n",
+      "stderr": ""
+    }
+  ]
+}

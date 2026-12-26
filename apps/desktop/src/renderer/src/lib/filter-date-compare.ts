@@ -56,11 +56,18 @@ export function toPlainDay(date: Date): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
 }
 
-/** A stored filter date as a local Date: a plain day, or a legacy ISO instant. */
+/**
+ * A stored filter date as a local Date: a plain day, or a legacy ISO instant.
+ * A plain day the calendar does not have (`2026-13-45`, `2026-02-30`) is undefined;
+ * `new Date(y, m, d)` would roll it over into a different, real day.
+ */
 export function parseFilterDay(value: unknown): Date | undefined {
   if (isDateOnly(value)) {
     const [year, month, day] = value.split('-').map(Number)
-    return new Date(year, month - 1, day)
+    const date = new Date(year, month - 1, day)
+    const sameDay =
+      date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day
+    return sameDay ? date : undefined
   }
   return toDate(value) ?? undefined
 }

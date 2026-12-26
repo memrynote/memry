@@ -1,3 +1,4 @@
+import { commands } from '../../../../../generated/bindings'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -40,7 +41,7 @@ const snapshot: TagSchemaSnapshot = {
   presetStripDismissed: false
 }
 
-const editSchema = vi.fn()
+const editSchema = vi.mocked(commands.tagsEditSchema)
 
 beforeAll(() => {
   Element.prototype.hasPointerCapture = vi.fn(() => false)
@@ -52,7 +53,6 @@ beforeAll(() => {
 beforeEach(() => {
   vi.clearAllMocks()
   editSchema.mockResolvedValue({ snapshot })
-  Object.assign(window.api.tags, { editSchema })
 })
 
 function renderSelect(

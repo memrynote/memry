@@ -4,7 +4,8 @@
  * Tests for the NotesTree component with folder tree and drag-drop functionality.
  */
 
-import { describe, it, expect, vi, beforeEach, beforeAll, afterEach } from 'vitest'
+import { commands, events } from '../../../generated/bindings'
+import { describe, it, expect, vi, beforeEach, beforeAll } from 'vitest'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { toast } from 'sonner'
 import userEvent from '@testing-library/user-event'
@@ -26,7 +27,7 @@ import { SelectedFolderProvider } from '@/contexts/selected-folder-context'
 import { createRendererI18n } from '@memry/i18n/renderer'
 import { NotesTree, type NotesTreeActions } from './notes-tree'
 import type { NoteListItem } from '@/hooks/use-notes-query'
-import type { FolderInfo } from '../../../preload/index.d'
+import type { FolderInfo } from '@/services/notes-types'
 import { TooltipProvider } from '@/components/ui/tooltip'
 
 // Wrapper for tests that provides TooltipProvider
@@ -136,6 +137,23 @@ const mockGeneralSettings = {
   onboardingCompleted: false
 }
 
+const bookmarks = vi.hoisted(() => ({
+  bulkCreate: vi.fn(),
+  isBookmarked: vi.fn(async () => false),
+  toggle: vi.fn()
+}))
+
+vi.mock('@/services/bookmarks-service', () => ({
+  bookmarksService: bookmarks,
+  onBookmarkCreated: () => () => {},
+  onBookmarkDeleted: () => () => {},
+  onBookmarksReordered: () => () => {}
+}))
+
+vi.mock('@/services/templates-service', () => ({
+  templatesService: { list: vi.fn().mockResolvedValue({ templates: [] }) }
+}))
+
 vi.mock('@/hooks/use-general-settings', () => ({
   useGeneralSettings: () => ({
     settings: mockGeneralSettings,
@@ -166,6 +184,11 @@ vi.mock('@/components/note/template-selector', () => ({
 
 // Import the mocked module
 import { useNotesList, useNoteFoldersQuery, useNoteMutations } from '@/hooks/use-notes-query'
+
+// The tree saves expanded folders to storage on every change, so each test starts from none.
+beforeEach(() => {
+  localStorage.clear()
+})
 
 // ============================================================================
 // Test Data
@@ -246,19 +269,9 @@ const setupMocks = (
 // T521: NotesTree - Folder Tree Display Tests
 // ============================================================================
 
-const patchTemplatesMock = () => {
-  // SAFETY: the DOM test setup installs `window.api` as a plain mock object;
-  // only `templates.list` is replaced, and only when the mock provides it.
-  const w = window as unknown as { api?: { templates?: Record<string, unknown> } }
-  if (w.api?.templates) {
-    w.api.templates.list = vi.fn().mockResolvedValue({ templates: [] })
-  }
-}
-
 describe('T521: NotesTree - folder tree display', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    patchTemplatesMock()
     setupMocks()
   })
 
@@ -433,7 +446,6 @@ describe('T521: NotesTree - folder tree display', () => {
 describe('T522: NotesTree - context menu', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    patchTemplatesMock()
     setupMocks()
   })
 
@@ -575,7 +587,6 @@ describe('NotesTree - one folder subtree, view options', () => {
     { path: 'P1/Personal/Identity', icon: null },
     { path: 'Zeta', icon: null }
   ]
-  const realSettings = window.api.settings
   const rowIds = () =>
     Array.from(document.querySelectorAll('[data-tree-view] [data-tree-node-id]')).map((row) =>
       row.getAttribute('data-tree-node-id')
@@ -583,13 +594,7 @@ describe('NotesTree - one folder subtree, view options', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
-    localStorage.clear()
-    patchTemplatesMock()
     setupMocks(deepNotes, deepFolders)
-  })
-
-  afterEach(() => {
-    window.api.settings = realSettings
   })
 
   it('Alt+click opens and closes the whole subtree, a plain click only the folder', async () => {
@@ -633,23 +638,21 @@ describe('NotesTree - one folder subtree, view options', () => {
     expect(rowIds()).toEqual(['folder-P1', 'folder-P1/Personal', 'p1', 'folder-Zeta', 'root'])
     unmount()
 
-    window.api.settings = {
-      ...realSettings,
-      getSidebarNotesFirst: vi.fn(() => Promise.resolve(true))
-    }
+    vi.mocked(commands.settingsGetGroup).mockImplementation(async (group) =>
+      group === 'sidebar' ? { notesFirst: true, showFiles: true } : null
+    )
     renderWithProviders(<NotesTree />)
-    await waitFor(() => expect(rowIds()).toEqual(['root', 'folder-P1', 'folder-Zeta']))
-    await user.click(screen.getByText('P1'))
-
-    expect(rowIds()).toEqual(['root', 'folder-P1', 'p1', 'folder-P1/Personal', 'folder-Zeta'])
+    // P1 is still open: the tree remembers it across the remount.
+    await waitFor(() =>
+      expect(rowIds()).toEqual(['root', 'folder-P1', 'p1', 'folder-P1/Personal', 'folder-Zeta'])
+    )
   })
 
   it('hides vault files but keeps every folder when files are off', async () => {
     const user = userEvent.setup()
-    window.api.settings = {
-      ...realSettings,
-      getSidebarShowFiles: vi.fn(() => Promise.resolve(false))
-    }
+    vi.mocked(commands.settingsGetGroup).mockImplementation(async (group) =>
+      group === 'sidebar' ? { showFiles: false } : null
+    )
     renderWithProviders(<NotesTree />)
 
     await user.click(screen.getByText('P1'))
@@ -663,39 +666,36 @@ describe('NotesTree - one folder subtree, view options', () => {
 
   it('drops a file from the selection once files are hidden, so Delete leaves it alone', async () => {
     const user = userEvent.setup()
-    const listeners: Array<(event: { key: string; value: unknown }) => void> = []
-    const realOnSettingsChanged = window.api.onSettingsChanged
-    window.api.onSettingsChanged = vi.fn((listener) => {
-      listeners.push(listener)
-      return () => {}
-    }) as typeof window.api.onSettingsChanged
+    renderWithProviders(<NotesTree />)
+    await user.click(screen.getByText('P1'))
+    await user.click(screen.getByText('Personal'))
+    await user.click(screen.getByText('Scan'))
 
-    try {
-      renderWithProviders(<NotesTree />)
-      await user.click(screen.getByText('P1'))
-      await user.click(screen.getByText('Personal'))
-      await user.click(screen.getByText('Scan'))
-
-      act(() => {
-        listeners.forEach((listener) => listener({ key: 'sidebar.showFiles', value: false }))
+    vi.mocked(commands.settingsGetGroup).mockImplementation(async (group) =>
+      group === 'sidebar' ? { showFiles: false } : null
+    )
+    expect(events.settingsChangedEvent.listen).toHaveBeenCalled()
+    const notify = vi.mocked(events.settingsChangedEvent.listen).mock.lastCall![0]
+    await act(async () =>
+      notify({
+        event: 'settings-changed-event',
+        id: 1,
+        payload: { key: 'sidebar', fields: ['showFiles'] }
       })
-      await waitFor(() => expect(screen.queryByText('Scan')).not.toBeInTheDocument())
+    )
+    await waitFor(() => expect(screen.queryByText('Scan')).not.toBeInTheDocument())
 
-      fireEvent.keyDown(document.querySelector('[data-tree-view]')!, { key: 'Delete' })
-      expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
-    } finally {
-      window.api.onSettingsChanged = realOnSettingsChanged
-    }
+    fireEvent.keyDown(document.querySelector('[data-tree-view]')!, { key: 'Delete' })
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
   })
 
   it('explains instead of revealing a file while files are hidden', async () => {
     const info = vi.spyOn(toast, 'info').mockImplementation(() => 0)
-    window.api.settings = {
-      ...realSettings,
-      getSidebarShowFiles: vi.fn(() => Promise.resolve(false))
-    }
+    vi.mocked(commands.settingsGetGroup).mockImplementation(async (group) =>
+      group === 'sidebar' ? { showFiles: false } : null
+    )
     renderWithProviders(<NotesTree />)
-    await waitFor(() => expect(window.api.settings.getSidebarShowFiles).toHaveBeenCalled())
+    await waitFor(() => expect(commands.settingsGetGroup).toHaveBeenCalledWith('sidebar'))
     await act(async () => {})
 
     act(() => {
@@ -731,7 +731,6 @@ describe('NotesTree - a note paired with its folder', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     localStorage.clear()
-    patchTemplatesMock()
     setupMocks(pairedNotes, pairedFolders)
   })
 
@@ -779,7 +778,6 @@ describe('NotesTree - a note paired with its folder', () => {
 describe('T522: NotesTree - inline rename', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    patchTemplatesMock()
     setupMocks()
   })
 
@@ -817,7 +815,6 @@ describe('T522: NotesTree - inline rename', () => {
 describe('T522: NotesTree - delete', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    patchTemplatesMock()
     setupMocks()
   })
 
@@ -864,7 +861,6 @@ describe('T522: NotesTree - delete', () => {
 describe('T522: NotesTree - multi-selection', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    patchTemplatesMock()
     setupMocks()
   })
 
@@ -890,12 +886,8 @@ describe('NotesTree - multi-selection context menu', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
-    patchTemplatesMock()
     setupMocks()
-    bulkCreate = vi.fn().mockResolvedValue({ success: true, createdCount: 2 })
-    // SAFETY: the DOM test setup installs `window.api` as a plain mock object.
-    const w = window as unknown as { api: { bookmarks: Record<string, unknown> } }
-    w.api.bookmarks.bulkCreate = bulkCreate
+    bulkCreate = bookmarks.bulkCreate.mockResolvedValue({ success: true, createdCount: 2 })
   })
 
   // Folder "Projects" plus root note "Meeting Notes", then the menu of the folder row.
@@ -1002,7 +994,6 @@ describe('NotesTree - multi-selection context menu', () => {
 describe('T522: NotesTree - keyboard navigation', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    patchTemplatesMock()
     setupMocks()
   })
 
@@ -1043,8 +1034,6 @@ describe('T523: NotesTree - context-aware note/folder creation', () => {
     vi.clearAllMocks()
     // The tree persists expanded folders on a 500 ms debounce; a slow earlier test
     // leaves Projects expanded here, so the click under test would collapse it.
-    localStorage.clear()
-    patchTemplatesMock()
     capturedActionsRef = createRef<NotesTreeActions | null>()
 
     createNoteMock = vi.fn().mockResolvedValue({
@@ -1210,7 +1199,6 @@ describe('T523: NotesTree - context-aware note/folder creation', () => {
 describe('NotesTree - accessibility', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    patchTemplatesMock()
     setupMocks()
   })
 
@@ -1256,72 +1244,71 @@ describe('NotesTree - accessibility', () => {
   })
 })
 
-describe('NotesTree - F2 inline rename', () => {
+describe('NotesTree - F2 rename', () => {
+  const row = (id: string) => document.querySelector<HTMLElement>(`[data-tree-node-id="${id}"]`)!
+
   beforeEach(() => {
     vi.clearAllMocks()
-    localStorage.clear()
-    patchTemplatesMock()
     setupMocks()
   })
 
-  it('renames the focused note on F2', () => {
+  it('starts inline rename on the focused note when F2 is pressed', () => {
     renderWithProviders(<NotesTree />)
 
-    const noteRow = screen.getByText('Meeting Notes').closest('[data-tree-node-id]') as HTMLElement
-    fireEvent.keyDown(noteRow, { key: 'F2', bubbles: true })
+    fireEvent.keyDown(row('note-1'), { key: 'F2' })
 
     const input = screen.getByRole('textbox', { name: 'Rename' })
     expect(input).toHaveValue('Meeting Notes')
   })
 
-  it('renames the focused folder on F2', () => {
+  it('starts inline rename on the focused folder when F2 is pressed', () => {
     renderWithProviders(<NotesTree />)
 
-    const folderRow = screen.getByText('Projects').closest('[data-tree-node-id]') as HTMLElement
-    fireEvent.keyDown(folderRow, { key: 'F2', bubbles: true })
+    fireEvent.keyDown(row('folder-Projects'), { key: 'F2' })
 
     const input = screen.getByRole('textbox', { name: 'Rename' })
     expect(input).toHaveValue('Projects')
   })
 
-  it('renames a paired-note folder on F2', () => {
+  it('starts inline rename on a paired-note folder when F2 is pressed', () => {
     setupMocks(
-      [createNote('page-a', 'Note A.md'), createNote('child-1', 'Note A/Child.md')],
+      [createNote('page-a', 'Note A.md'), createNote('child', 'Note A/Child.md')],
       [{ path: 'Note A', icon: null }]
     )
     renderWithProviders(<NotesTree />)
 
-    const pairedRow = document.querySelector<HTMLElement>('[data-tree-node-id="folder-Note A"]')!
-    fireEvent.keyDown(pairedRow, { key: 'F2', bubbles: true })
+    fireEvent.keyDown(row('folder-Note A'), { key: 'F2' })
 
     const input = screen.getByRole('textbox', { name: 'Rename' })
     expect(input).toHaveValue('Note A')
   })
 
-  it('does not rename on modified F2, multi-selection, or while already renaming', async () => {
+  it('ignores modified F2, multi-selection, and F2 while already renaming', async () => {
     const user = userEvent.setup()
     renderWithProviders(<NotesTree />)
 
-    const noteRow = screen.getByText('Meeting Notes').closest('[data-tree-node-id]') as HTMLElement
-    fireEvent.keyDown(noteRow, { key: 'F2', shiftKey: true, bubbles: true })
-    fireEvent.keyDown(noteRow, { key: 'F2', ctrlKey: true, bubbles: true })
-    fireEvent.keyDown(noteRow, { key: 'F2', metaKey: true, bubbles: true })
+    fireEvent.keyDown(row('note-1'), { key: 'F2', metaKey: true })
+    fireEvent.keyDown(row('note-1'), { key: 'F2', ctrlKey: true })
+    fireEvent.keyDown(row('note-1'), { key: 'F2', shiftKey: true })
+    fireEvent.keyDown(row('note-1'), { key: 'F2', altKey: true })
     expect(screen.queryByRole('textbox', { name: 'Rename' })).not.toBeInTheDocument()
 
-    // Select two items (multi-select) -> F2 must stay inert.
+    // Multi-select two items
     await user.click(screen.getByText('Meeting Notes'))
     fireEvent.click(screen.getByText('Daily Journal'), { metaKey: true })
-    fireEvent.keyDown(noteRow, { key: 'F2', bubbles: true })
+    fireEvent.keyDown(row('note-1'), { key: 'F2' })
     expect(screen.queryByRole('textbox', { name: 'Rename' })).not.toBeInTheDocument()
 
-    // Clear back to single selection, start renaming Meeting Notes, then press F2 on Projects.
-    await user.click(screen.getByText('Meeting Notes'))
-    fireEvent.keyDown(noteRow, { key: 'F2', bubbles: true })
-    expect(screen.getByRole('textbox', { name: 'Rename' })).toHaveValue('Meeting Notes')
+    // Single selection -> start renaming folder, then F2 on note does not steal rename
+    await user.click(screen.getByText('Projects'))
+    fireEvent.keyDown(row('folder-Projects'), { key: 'F2' })
+    expect(screen.getByRole('textbox', { name: 'Rename' })).toHaveValue('Projects')
 
-    const folderRow = screen.getByText('Projects').closest('[data-tree-node-id]') as HTMLElement
-    fireEvent.keyDown(folderRow, { key: 'F2', bubbles: true })
-    expect(screen.getAllByRole('textbox', { name: 'Rename' })).toHaveLength(1)
-    expect(screen.getByRole('textbox', { name: 'Rename' })).toHaveValue('Meeting Notes')
+    fireEvent.keyDown(row('note-1'), { key: 'F2' })
+    expect(screen.getByRole('textbox', { name: 'Rename' })).toHaveValue('Projects')
+
+    // Backspace while renaming folder does not open delete confirmation
+    fireEvent.keyDown(row('folder-Projects'), { key: 'Backspace' })
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
   })
 })

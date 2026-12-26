@@ -238,6 +238,10 @@
     "voiceMemo": "Memo vocale",
     "play": "Riproduci",
     "pause": "Pausa",
+    "mute": "Disattiva audio",
+    "unmute": "Riattiva audio",
+    "seek": "Posizione di riproduzione",
+    "volume": "Volume",
     "audioPosition": "Posizione dell'audio",
     "transcription": "Trascrizione",
     "processing": "in elaborazione",
@@ -573,12 +577,14 @@
     },
     "errors": {
       "empty": "Scrivi prima qualcosa.",
-      "taskFailed": "Impossibile creare l’attività.",
       "tasksOff": "Le attività sono disattivate nelle Impostazioni.",
       "journalOff": "Il diario è disattivato nelle Impostazioni.",
       "sendFailed": "Impossibile inviare lo sticky.",
       "undoExpired": "È troppo tardi per annullare.",
-      "undoFailed": "Impossibile annullare l’invio."
+      "undoFailed": "Impossibile annullare l’invio.",
+      "journalBusy": "La voce di oggi del diario è ancora in fase di salvataggio. Riprova tra un momento.",
+      "folderExcluded": "La cartella Sticky è esclusa. Rimuovila dalle cartelle escluse nelle Impostazioni per inviare note.",
+      "projectMissing": "Il progetto di questa attività non esiste. Scegli un progetto predefinito nelle Impostazioni o inviala come nota."
     },
     "inputLabel": "Testo dello sticky",
     "dismissError": "Chiudi"

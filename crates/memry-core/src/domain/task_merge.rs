@@ -18,15 +18,18 @@
 //! **The merge rule itself is [`crate::sync::field_merge`] and is not restated
 //! here**: it is pinned byte for byte by the `field-merge` vector class, and a
 //! second copy of the rule is a second thing to get wrong. What this module
-//! adds is the storage around it.
+//! adds is the storage around it, and the keys each type carries beside its
+//! field list ([`carried`], §6.7.1 and §6.7.2).
 //!
 //! Three obligations, and the first is the load-bearing one.
 //!
-//! - **No enqueue, ever.** §6.5.2's P3: after a merge apply the merging device
-//!   stores the union clock and does **not** re-push. A re-push here
-//!   reintroduces the §6.5.1 case-3c divergence deterministically, not as a
-//!   race, so a reviewer should treat a [`crate::sync::outbox::enqueue`]
-//!   appearing in this file as exactly that regression.
+//! - **A concurrent merge re-queues the merged row, once.** §6.5.2's P3: the
+//!   merging device stores the union clock and queues the row in the same
+//!   transaction ([`crate::sync::hardening::requeue`]), so the union is pushed as stored and dominates
+//!   the server's row. A merge that stores the union without queueing it
+//!   strands the merged value on this device. The queue row is the requeue's
+//!   alone: a local tick here would ping-pong two devices that merged the
+//!   same pair.
 //! - **A stored clock that will not parse is a hard error, never an empty
 //!   clock.** An empty one lowers `clockTotal` and changes the winner (§6.10),
 //!   so reading one as `{}` silently hands the next concurrent peer the win on
@@ -36,14 +39,16 @@
 //!   `next_field_clocks` refuses the reserved device id outright, which is
 //!   §6.6 made structural rather than remembered.
 
+mod carried;
+
 use std::collections::BTreeMap;
 
 use rusqlite::{Connection, params};
 use serde_json::Value;
 
 use crate::api::errors::StorageError;
-use crate::domain::notes::failed;
-use crate::domain::tasks::Inbound;
+use crate::domain::notes::{self, failed};
+use crate::domain::tasks::{self, Inbound};
 use crate::storage::nested_tx;
 use crate::storage::repositories::schema::Object;
 use crate::storage::repositories::sync_items::InboundRecord;
@@ -53,6 +58,10 @@ use crate::sync::field_merge::{
     DocumentResolution, init_all_field_clocks, merge_fields, payloads_identical,
     resolve_clock_conflict,
 };
+use crate::sync::hardening::requeue;
+use crate::sync::outbox;
+
+pub(crate) use carried::Carry;
 
 /// What §6.3.1's document-level gate decided about one inbound record.
 ///
@@ -99,6 +108,18 @@ pub(crate) fn document_gate(
     conn: &Connection,
     record: &InboundRecord,
 ) -> Result<Gate, StorageError> {
+    document_gate_with(conn, record, |local| local)
+}
+
+/// [`document_gate`] for a type whose stored payload differs from its wire
+/// payload: `wire` turns the stored local payload into what a push would send
+/// before §6.5.2 P4's equal-clock comparison (an agent record opens its sealed
+/// keys).
+pub(crate) fn document_gate_with(
+    conn: &Connection,
+    record: &InboundRecord,
+    wire: impl FnOnce(Object) -> Object,
+) -> Result<Gate, StorageError> {
     if record.deleted_at.is_some() {
         return Ok(Gate::Wholesale);
     }
@@ -115,7 +136,8 @@ pub(crate) fn document_gate(
     // device would push is the row being pulled. The stored payload is the
     // push payload (P2), so it is the comparison; a deleted or corrupt local
     // row cannot answer, so it applies.
-    let identical = || pushable && payloads_identical(local.object(), remote.object());
+    let identical =
+        || pushable && payloads_identical(&wire(local.object().clone()), remote.object());
     Ok(
         match resolve_clock_conflict(local_clock.as_ref(), &remote_clock, identical) {
             DocumentResolution::Apply => Gate::Wholesale,
@@ -144,15 +166,28 @@ pub(crate) fn with_clock(
     Ok(payload.merge(&[("clock", Change::Set(as_json(clock)?))]))
 }
 
-/// [`apply_remote`] for either field-merged type (§6.8).
+/// [`apply_remote`] for either field-merged type (§6.8): `fields` by §6.3,
+/// and `carried`, the keys outside the field list, by `carry` on both of
+/// §6.3.1's branches (a task's lists §6.7.1, a project's arrays §6.7.2).
+/// `clock_device` is this device's clock id, which [`keep_queued_delete`]
+/// ticks.
 pub(crate) fn apply_remote_merged(
     conn: &Connection,
     record: &InboundRecord,
     fields: &[&str],
+    carried: &[&str],
+    carry: Carry,
     now_ms: i64,
+    clock_device: Option<&str>,
 ) -> Result<Inbound, StorageError> {
+    if let Some(inbound) = keep_queued_delete(conn, record, clock_device, now_ms)? {
+        return Ok(inbound);
+    }
     let (local, remote, merged_clock) = match document_gate(conn, record)? {
-        Gate::Wholesale => return wholesale(conn, record, now_ms),
+        Gate::Wholesale => {
+            let kept = carried::keep_local(conn, record, carried, carry)?;
+            return wholesale(conn, kept.as_ref().unwrap_or(record), now_ms);
+        }
         Gate::Skip => return Ok(Inbound::Skipped),
         Gate::Merge {
             local,
@@ -170,9 +205,8 @@ pub(crate) fn apply_remote_merged(
     );
 
     // §6.3 step 8: a winner of `undefined` leaves the column untouched, which
-    // a missing key in `merged` expresses. A field outside `fields` is not
-    // merged at all (§6.7), so the local value survives — including `tags` and
-    // the two link arrays on a task.
+    // a missing key in `merged` expresses. A field outside `fields` and
+    // `carried` is not merged at all (§6.7), so the local value survives.
     let mut changes: Vec<(&str, Change)> = fields
         .iter()
         .filter_map(|field| {
@@ -182,24 +216,58 @@ pub(crate) fn apply_remote_merged(
                 .map(|value| (*field, Change::Set(value.clone())))
         })
         .collect();
+    changes.extend(carried::concurrent_changes(
+        conn,
+        record,
+        carried,
+        carry,
+        local.object(),
+        remote.object(),
+    )?);
     changes.push(("clock", Change::Set(as_json(&merged_clock)?)));
     changes.push((
         "fieldClocks",
         Change::Set(as_json(&result.merged_field_clocks)?),
     ));
 
-    // One transaction, and **no outbox row**: §6.5.2 P3, the merging device
-    // stores the union clock and does not re-push.
+    write_merged(conn, record, &changes, now_ms)?;
+    Ok(Inbound::Merged {
+        conflicted_fields: result.conflicted_fields,
+        conflicts: result.conflicts,
+    })
+}
+
+/// Writes a concurrent branch's merged `changes` over the stored payload, and
+/// the bookkeeping the wholesale path would have written, in one transaction.
+///
+/// §6.5.2 P3: the merged row is re-queued in the same transaction, at the
+/// union clock ([`crate::sync::hardening::requeue`]). `deleted_at` is untouched: this branch cannot be
+/// a tombstone.
+pub(crate) fn write_merged(
+    conn: &Connection,
+    record: &InboundRecord,
+    changes: &[(&str, Change)],
+    now_ms: i64,
+) -> Result<(), StorageError> {
     let transaction = nested_tx::begin(conn).map_err(failed)?;
+    write_merged_in(&transaction, record, changes, now_ms)?;
+    transaction.commit().map_err(failed)
+}
+
+/// [`write_merged`] inside a transaction the caller holds.
+pub(crate) fn write_merged_in(
+    transaction: &Connection,
+    record: &InboundRecord,
+    changes: &[(&str, Change)],
+    now_ms: i64,
+) -> Result<(), StorageError> {
     sync_items::apply_local_edit_in(
-        &transaction,
+        transaction,
         &record.item_type,
         &record.item_id,
-        &changes,
+        changes,
         now_ms,
     )?;
-    // The bookkeeping the wholesale path would have written. `deleted_at` is
-    // untouched: this branch cannot be a tombstone.
     transaction
         .execute(
             "UPDATE sync_items SET server_cursor = ?3, signer_device_id = ?4, updated_at = ?5
@@ -213,11 +281,64 @@ pub(crate) fn apply_remote_merged(
             ],
         )
         .map_err(failed)?;
-    transaction.commit().map_err(failed)?;
+    requeue::requeue(transaction, &record.item_type, &record.item_id, now_ms)
+}
 
-    Ok(Inbound::Merged {
-        conflicted_fields: result.conflicted_fields,
-    })
+/// A live remote of a row this device lost while its delete was still queued
+/// (VERIFY-6586.3), stored and deleted over in one transaction.
+///
+/// A repair of a damaged `data.db` keeps the outbox and can lose the
+/// `sync_items` row. With no local row, §6.3.1's first row applies the remote
+/// wholesale and the item the user deleted comes back. The queued delete is
+/// the one record of that intent left, so the remote is stored and then
+/// deleted as [`tasks::delete`] deletes, ticked for `clock_device`. The queued
+/// row then pushes a tombstone whose clock is `after` the server's (the push
+/// half is `sync/push/tombstone_intent.rs`). With no clock device there is no
+/// tick to win with, and the remote applies as before.
+///
+/// A row that is not tombstoned is the same case as no row: a local delete
+/// tombstones its row before it queues, so only an earlier pull over the lost
+/// row leaves one (a copy stored corrupt or metadata-only, or applied by a
+/// pull with no clock device).
+///
+/// Only a `task` is kept. A `project` delete kept this way would reach a
+/// server that still holds a task moved out of the project before the repair
+/// lost the move, and orphan repair (`hardening/orphans.rs` `CASCADED`) would
+/// then delete that task on every device (REVIEW-6655).
+fn keep_queued_delete(
+    conn: &Connection,
+    record: &InboundRecord,
+    clock_device: Option<&str>,
+    now_ms: i64,
+) -> Result<Option<Inbound>, StorageError> {
+    let Some(device) = clock_device else {
+        return Ok(None);
+    };
+    if record.item_type != tasks::ITEM_TYPE
+        || record.deleted_at.is_some()
+        || sync_items::load(conn, &record.item_type, &record.item_id)?
+            .is_some_and(|row| row.deleted_at.is_some())
+        || !delete_queued(conn, record)?
+    {
+        return Ok(None);
+    }
+    let transaction = nested_tx::begin(conn).map_err(failed)?;
+    let outcome = sync_items::apply_remote_in(&transaction, record, now_ms)?;
+    if outcome == sync_items::ApplyOutcome::Applied {
+        let (item_type, item_id) = (&record.item_type, &record.item_id);
+        notes::tombstone_local(&transaction, item_type, item_id, device, now_ms)?;
+    }
+    transaction.commit().map_err(failed)?;
+    Ok(Some(inbound(outcome)))
+}
+
+fn delete_queued(conn: &Connection, record: &InboundRecord) -> Result<bool, StorageError> {
+    conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM outbox WHERE item_type = ?1 AND item_id = ?2 AND op = ?3)",
+        params![record.item_type, record.item_id, outbox::OP_DELETE],
+        |row| row.get(0),
+    )
+    .map_err(failed)
 }
 
 /// The stored payload of a row that has one, or `None` when there is nothing
@@ -247,16 +368,22 @@ pub(crate) fn wholesale(
     record: &InboundRecord,
     now_ms: i64,
 ) -> Result<Inbound, StorageError> {
-    Ok(match sync_items::apply_remote(conn, record, now_ms)? {
+    Ok(inbound(sync_items::apply_remote(conn, record, now_ms)?))
+}
+
+/// What a wholesale store of a record did, as the pull counts it.
+pub(crate) fn inbound(outcome: sync_items::ApplyOutcome) -> Inbound {
+    match outcome {
         sync_items::ApplyOutcome::Applied => Inbound::Applied,
         sync_items::ApplyOutcome::Corrupt { reason } => Inbound::Corrupt { reason },
         // The wholesale path runs no document gate, so it has no skip of its
         // own to report; the §6.3.1 skip is decided above, before this call.
         sync_items::ApplyOutcome::Skipped => Inbound::Skipped,
+        sync_items::ApplyOutcome::Refused => Inbound::Refused,
         // `task_activity` is the only expiring type (§13.12) and it is neither
         // of the two field-merged ones, so this arm is unreachable here.
         sync_items::ApplyOutcome::Expired => Inbound::Skipped,
-    })
+    }
 }
 
 /// `fieldClocks` with each changed **listed** field ticked for this device.
@@ -298,7 +425,7 @@ pub(crate) fn next_field_clocks(
 ///
 /// An unparseable clock is an error and never an empty clock: an empty one
 /// lowers `clockTotal` and changes the winner (§6.10).
-fn stored_clock(stored: &Object) -> Result<Option<VectorClock>, StorageError> {
+pub(crate) fn stored_clock(stored: &Object) -> Result<Option<VectorClock>, StorageError> {
     match stored.get("clock") {
         None | Some(Value::Null) => Ok(None),
         Some(value) => serde_json::from_value(value.clone())
@@ -309,7 +436,7 @@ fn stored_clock(stored: &Object) -> Result<Option<VectorClock>, StorageError> {
     }
 }
 
-fn stored_field_clocks(
+pub(crate) fn stored_field_clocks(
     stored: &Object,
     whose: &str,
 ) -> Result<BTreeMap<String, VectorClock>, StorageError> {
@@ -380,7 +507,7 @@ mod tests {
         let parsed = clocks.as_object().expect("an object");
         assert_eq!(parsed["title"], json!({"device-a": 1, "device-b": 1}));
         // `modifiedAt` and `tags` are outside `TASK_SYNCABLE_FIELDS` (§6.7),
-        // so neither gets a clock — and an unlisted field is not merged at all.
+        // so neither gets a clock.
         assert!(!parsed.contains_key("modifiedAt"));
         assert!(!parsed.contains_key("tags"));
     }

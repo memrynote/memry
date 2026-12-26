@@ -115,6 +115,7 @@ export function CalendarDayView({
               <div key={item.projectionId} className="min-w-[140px]">
                 <DraggableTaskChip
                   item={item}
+                  allowOccurrenceDrag
                   isSelected={item.sourceId === selectedItemId}
                   onClick={onSelectItem}
                   onDeleteItem={onDeleteItem}

@@ -29,6 +29,17 @@
 //!
 //! `parseSearchQuery` in `apps/desktop/src/main/lib/search-utils.ts` is the
 //! same parser. The two test tables hold the same cases.
+//!
+//! ## Only the first 500 UTF-16 units count
+//!
+//! Desktop cuts the text with `truncateQuery` before parsing it
+//! (`apps/desktop/src/main/database/queries/search.ts:554`), so [`parse`] reads
+//! only the prefix `truncated` keeps. A pasted paragraph would otherwise AND
+//! hundreds of prefix terms, and a run of 300 `NOT`s builds an expression
+//! deeper than FTS5 accepts, which fails the search.
+
+/// `truncateQuery`'s cap in UTF-16 units (`apps/desktop/src/main/lib/search-utils.ts:29-31`).
+const MAX_QUERY_UNITS: usize = 500;
 
 /// The `MATCH` expressions for one query.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -94,7 +105,7 @@ impl Token {
 /// Turns the search box text into `MATCH` expressions, or `None` when it
 /// carries no searchable term.
 pub fn parse(query: &str) -> Option<FtsQuery> {
-    let tokens = tokenize(query);
+    let tokens = tokenize(truncated(query));
 
     let mut expression = String::new();
     let mut pending: Option<Operator> = None;
@@ -146,6 +157,21 @@ pub fn parse(query: &str) -> Option<FtsQuery> {
         phrase,
         explicit,
     })
+}
+
+/// The first [`MAX_QUERY_UNITS`] UTF-16 units of `text`, cut at a char
+/// boundary. JavaScript's `slice` can keep half of a surrogate pair there; that
+/// half is not alphanumeric, so desktop parses it as a separator, which is what
+/// dropping the whole char does here.
+pub(super) fn truncated(text: &str) -> &str {
+    let mut units = 0;
+    for (at, char) in text.char_indices() {
+        units += char.len_utf16();
+        if units > MAX_QUERY_UNITS {
+            return &text[..at];
+        }
+    }
+    text
 }
 
 /// Splits on `"` pairs first, then on whitespace. A `"` with no partner is a
@@ -278,6 +304,17 @@ mod tests {
         ] {
             assert_eq!(parse(empty), None, "{empty:?}");
         }
+    }
+
+    #[test]
+    fn only_the_first_five_hundred_utf16_units_are_parsed() {
+        let built = parse(&"a ".repeat(400)).expect("terms");
+        assert_eq!(built.expression.matches("\"a\"*").count(), 250);
+
+        // U+1D49C is two UTF-16 units, the 500th and 501st.
+        let straddling = format!("{}\u{1D49C}x", "b".repeat(499));
+        let built = parse(&straddling).expect("terms");
+        assert_eq!(built.expression, format!("\"{}\"*", "b".repeat(499)));
     }
 
     #[test]

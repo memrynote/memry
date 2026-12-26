@@ -91,8 +91,7 @@ struct NoteTitleEditor: View {
     var iconColor: String?
     let canEdit: Bool
     let rename: (String) -> Void
-    let setIcon: (String?) -> Void
-    var setIconWithColor: ((String?, String?) -> Void)?
+    let setIcon: (String?, String?) -> Void
     /// Return in the title moves the caret into the body, as on desktop,
     /// with the way to take the keys the title holds for it meanwhile.
     var returnToBody: ((@escaping TitleBurst.Take) -> Void)?
@@ -108,6 +107,7 @@ struct NoteTitleEditor: View {
     @State private var host = TitleWindow()
     @FocusState private var focused: Bool
     @Environment(NotesSplitRouter.self) private var split: NotesSplitRouter?
+    @Environment(\.appLifecycle) private var appLifecycle
 
     private func commit() {
         guard commits.editing else { return }
@@ -535,7 +535,7 @@ struct NoteTitleEditor: View {
                 // Return in the body does, and saves it. The title's own
                 // window leaving counts too: an iPad window can go to the
                 // background while others stay (#5820).
-                .onReceive(SceneLeaving.publisher { host.window?.windowScene }) { leave in
+                .onReceive(SceneLeaving.publisher(of: { host.window?.windowScene }, center: appLifecycle)) { leave in
                     switch leave {
                     case .resign:
                         host.confirmed = nil
@@ -582,11 +582,7 @@ struct NoteTitleEditor: View {
         }
         .sheet(isPresented: $pickingIcon) {
             EmojiPickerSheet(current: icon, currentColor: iconColor) { chosen, chosenColor in
-                if let setIconWithColor {
-                    setIconWithColor(chosen, chosenColor)
-                } else {
-                    setIcon(chosen)
-                }
+                setIcon(chosen, chosenColor)
                 pickingIcon = false
             }
         }
@@ -1012,6 +1008,9 @@ struct PropertyNameWidthKey: PreferenceKey {
 
 extension EnvironmentValues {
     @Entry var widestPropertyName: CGFloat = 0
+    /// Where a page's title and first line hear the app resign active and
+    /// enter the background: the page's `NoteEditorViewModel.notifications`.
+    @Entry var appLifecycle: NotificationCenter = .default
 }
 
 private struct SharedPropertyNameWidth: ViewModifier {

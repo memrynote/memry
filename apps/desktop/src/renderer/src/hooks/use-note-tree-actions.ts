@@ -8,8 +8,9 @@ import { isReorderable } from '@/components/sidebar/sidebar-list-sort'
 import { notesKeys } from '@/hooks/use-notes-query'
 import type { Note } from '@memry/contracts/notes-api'
 import type { NoteListItem, useNoteMutations } from '@/hooks/use-notes-query'
-import type { FolderInfo } from '../../../preload/index.d'
+import type { FolderInfo } from '@/services/notes-types'
 import { notesService } from '@/services/notes-service'
+import { templatesService } from '@/services/templates-service'
 import { revealNoteInSidebar } from '@/lib/reveal-in-sidebar'
 import { NEW_NOTE_TITLE, markNewNoteTitlePending } from '@/lib/new-note-title'
 import { toast } from 'sonner'
@@ -34,6 +35,7 @@ import { journalService } from '@/services/journal-service'
 import { useVaultConfig } from '@/hooks/use-vault-config'
 import { containsJournalFolder, journalDateForPath } from '@/lib/journal-path'
 import { BookmarkItemTypes } from '@memry/contracts/bookmark-types'
+import { bookmarksService } from '@/services/bookmarks-service'
 
 const log = createLogger('Hook:NoteTreeActions')
 
@@ -679,7 +681,8 @@ export function useNoteTreeActions(deps: NoteTreeActionsDeps) {
         const pairedMove = planPairedNoteMove(oldPath, newPath)
         if (pairedMove === null) return
         if (!(await confirmFolderJournalChange(oldPath, newPath))) return
-        await notesService.renameFolder(oldPath, newPath)
+        const renamed = await notesService.renameFolder(oldPath, newPath)
+        if (!renamed.success) throw new Error(renamed.error)
         deps.renameFolderPath(oldPath, newPath)
         if (pairedMove) await carryPairedNote(pairedMove)
         await refreshFolderTree()
@@ -762,26 +765,23 @@ export function useNoteTreeActions(deps: NoteTreeActionsDeps) {
       const proceed = await noteDeleteGuard.confirmNoteDelete(
         [...notesToDelete, ...inFolders].map((note) => ({ id: note.id, title: note.title }))
       )
-      if (!proceed) return
+      if (!proceed) {
+        setIsDeleteDialogOpen(false)
+        return
+      }
 
       setIsDeleting(true)
       try {
-        // Main refuses some folder deletes (#5642). Ask first, so a refusal
-        // leaves the paired note and the rest of the selection in place.
+        // The core refuses some folder deletes (#5642). Ask first, so a refusal leaves the
+        // paired note and the rest of the selection in place.
         for (const folderPath of foldersToDelete) {
           const check = await notesService.checkFolderDelete(folderPath)
-          if (!check.success) {
-            toast.error(
-              extractErrorMessage(
-                check.error,
-                getI18n().getFixedT(null, 'errors')('folder.deleteFailed')
-              )
-            )
-            setIsDeleteDialogOpen(false)
-            setNotesToDelete([])
-            setFoldersToDelete([])
-            return
-          }
+          if (check.success) continue
+          toast.error(check.error)
+          setIsDeleteDialogOpen(false)
+          setNotesToDelete([])
+          setFoldersToDelete([])
+          return
         }
 
         // The tasks go only if every note they came from did: a note that
@@ -792,7 +792,10 @@ export function useNoteTreeActions(deps: NoteTreeActionsDeps) {
           // `note` tombstone for the journal's id.
           if (note.journalDate) {
             const result = await journalService.deleteEntry(note.journalDate)
-            if (!result.success) everyDeleteSucceeded = false
+            if (!result.success) {
+              everyDeleteSucceeded = false
+              if (result.error) toast.error(result.error)
+            }
             continue
           }
           const result = await deps.mutations.deleteNote.mutateAsync(note.id)
@@ -800,20 +803,21 @@ export function useNoteTreeActions(deps: NoteTreeActionsDeps) {
             closeTab(`/notes/${note.id}`)
           } else {
             everyDeleteSucceeded = false
+            if (result.error) toast.error(result.error)
           }
         }
 
-        for (const folderPath of foldersToDelete) {
+        // A folder inside another selected folder goes with it.
+        const outermost = foldersToDelete.filter(
+          (folder) => !foldersToDelete.some((other) => folder.startsWith(`${other}/`))
+        )
+        const keptFolders: string[] = []
+        for (const folderPath of outermost) {
           const result = await notesService.deleteFolder(folderPath)
-          if (!result.success) {
-            everyDeleteSucceeded = false
-            toast.error(
-              extractErrorMessage(
-                result.error,
-                getI18n().getFixedT(null, 'errors')('folder.deleteFailed')
-              )
-            )
-          }
+          if (result.success) continue
+          everyDeleteSucceeded = false
+          keptFolders.push(folderPath)
+          if (result.error) toast.error(result.error)
         }
 
         if (everyDeleteSucceeded) await deleteNoteTasks(taskIds)
@@ -822,12 +826,31 @@ export function useNoteTreeActions(deps: NoteTreeActionsDeps) {
           await refreshFolderTree()
         }
 
+        // A folder still on disk keeps the dialog open on it, as the selection does.
+        if (keptFolders.length > 0) {
+          setNotesToDelete([])
+          setFoldersToDelete(keptFolders)
+          return
+        }
+
         setIsDeleteDialogOpen(false)
         setNotesToDelete([])
         setFoldersToDelete([])
         deps.setSelectedIds([])
       } catch (err) {
         log.error('Failed to delete items', err)
+        // What went before the throw is unknown here, so the dialog closes on the reason and
+        // the tree reads the disk again.
+        toast.error(extractErrorMessage(err))
+        setIsDeleteDialogOpen(false)
+        setNotesToDelete([])
+        setFoldersToDelete([])
+        deps.setSelectedIds([])
+        if (foldersToDelete.length > 0) {
+          await refreshFolderTree().catch((refreshError: unknown) => {
+            log.error('Failed to refresh the tree after a failed delete', refreshError)
+          })
+        }
       } finally {
         setIsDeleting(false)
       }
@@ -872,12 +895,13 @@ export function useNoteTreeActions(deps: NoteTreeActionsDeps) {
       if (folderToConfigureTemplate && templateId) {
         try {
           const existing = (await notesService.getFolderConfig(folderToConfigureTemplate)) ?? {}
-          await notesService.setFolderConfig(folderToConfigureTemplate, {
+          const saved = await notesService.setFolderConfig(folderToConfigureTemplate, {
             ...existing,
             template: templateId,
             inherit: true
           })
-          const templatesResponse = await window.api.templates.list()
+          if (!saved.success) throw new Error(saved.error)
+          const templatesResponse = await templatesService.list()
           const template = templatesResponse.templates.find((t) => t.id === templateId)
           if (template) {
             deps.setFolderTemplateNames((prev) => {
@@ -890,7 +914,10 @@ export function useNoteTreeActions(deps: NoteTreeActionsDeps) {
         } catch (err) {
           log.error('Failed to set folder template', err)
           toast.error(
-            getI18n().getFixedT(null, 'notes')('phaseI.toasts.failedToSetDefaultTemplate')
+            extractErrorMessage(
+              err,
+              getI18n().getFixedT(null, 'notes')('phaseI.toasts.failedToSetDefaultTemplate')
+            )
           )
         }
       }
@@ -905,7 +932,8 @@ export function useNoteTreeActions(deps: NoteTreeActionsDeps) {
         const existing = (await notesService.getFolderConfig(folderPath)) ?? {}
         const next = { ...existing, inherit: true }
         delete next.template
-        await notesService.setFolderConfig(folderPath, next)
+        const saved = await notesService.setFolderConfig(folderPath, next)
+        if (!saved.success) throw new Error(saved.error)
         deps.setFolderTemplateNames((prev) => {
           const nextNames = new Map(prev)
           nextNames.delete(folderPath)
@@ -915,7 +943,10 @@ export function useNoteTreeActions(deps: NoteTreeActionsDeps) {
       } catch (err) {
         log.error('Failed to clear folder template', err)
         toast.error(
-          getI18n().getFixedT(null, 'notes')('phaseI.toasts.failedToClearDefaultTemplate')
+          extractErrorMessage(
+            err,
+            getI18n().getFixedT(null, 'notes')('phaseI.toasts.failedToClearDefaultTemplate')
+          )
         )
       }
     },
@@ -1003,7 +1034,8 @@ export function useNoteTreeActions(deps: NoteTreeActionsDeps) {
       if (!(await confirmFolderJournalChange(sourceFolderPath, newPath))) return false
 
       try {
-        await notesService.renameFolder(sourceFolderPath, newPath)
+        const moved = await notesService.renameFolder(sourceFolderPath, newPath)
+        if (!moved.success) throw new Error(moved.error)
         deps.renameFolderPath(sourceFolderPath, newPath)
         if (pairedMove) await carryPairedNote(pairedMove)
         await refreshFolderTree()
@@ -1053,7 +1085,11 @@ export function useNoteTreeActions(deps: NoteTreeActionsDeps) {
       if (!paths) return false
 
       try {
-        await notesService.reorder(parentPath, paths)
+        const reordered = await notesService.reorder(parentPath, paths)
+        if (!reordered.success) {
+          toast.error(reordered.error ?? getI18n().getFixedT(null, 'errors')('note.reorderFailed'))
+          return false
+        }
         const result = await notesService.getAllPositions()
         if (result.success) {
           deps.setNotePositions(result.positions)
@@ -1200,7 +1236,7 @@ export function useNoteTreeActions(deps: NoteTreeActionsDeps) {
     if (items.length === 0) return
     const t = getI18n().getFixedT(null, 'notes')
     try {
-      await window.api.bookmarks.bulkCreate(items)
+      await bookmarksService.bulkCreate(items)
       toast.success(t('tree.toast.selectionBookmarked', { count: items.length }))
     } catch (err) {
       log.error('Failed to bookmark selection', err)

@@ -7,7 +7,8 @@
 //! | a signed-in send carries the access token          | the server hashes the account           |
 //! | a 400 is rejected, a 5xx and offline retry later   | an old server 400s the whole batch      |
 
-mod http_fakes;
+#[allow(unused_imports)]
+use crate::http_fakes;
 
 use std::sync::Arc;
 
@@ -37,6 +38,7 @@ fn session(script: Script) -> (AuthSession, Arc<FakeTransport>) {
         "https://sync.example.com".to_string(),
         "ios".to_string(),
         device,
+        None,
     )
     .unwrap();
     (session, transport)

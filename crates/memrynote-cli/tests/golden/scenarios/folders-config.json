@@ -1,0 +1,27 @@
+{
+  "name": "folders-config",
+  "registry": {
+    "vaults": [
+      {
+        "path": "{vault}",
+        "name": "Vault",
+        "noteCount": 0,
+        "taskCount": 0,
+        "lastOpened": "2026-01-02T03:04:05.678Z",
+        "isDefault": true
+      }
+    ]
+  },
+  "files": {
+    "vault/.memry/config.json": "{\n  \"excludePatterns\": [\n    \"private/drafts\",\n    \"\"\n  ],\n  \"journalFolder\": \"/days/\",\n  \"journalShowInSidebar\": true\n}\n",
+    "vault/private/drafts/a.md": "a\n",
+    "vault/days/2026/b.md": "b\n",
+    "vault/node_modules/c.md": "c\n",
+    "vault/attachments/d.md": "d\n"
+  },
+  "steps": [
+    {
+      "argv": ["--json", "folders", "list"]
+    }
+  ]
+}

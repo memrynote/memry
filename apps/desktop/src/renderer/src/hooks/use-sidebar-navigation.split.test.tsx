@@ -17,8 +17,7 @@ import { FEATURES_SETTINGS_DEFAULTS } from '@memry/contracts/settings-schemas'
 import { renderWithProviders, userEvent } from '@tests/utils/render'
 import { useSidebarNavigation } from './use-sidebar-navigation'
 
-// Feature gating is a different concern (and 'note' is not a gated type); this
-// keeps the hook off window.api so the test only exercises tab routing.
+// Only tab routing matters here; notes are not feature-gated.
 vi.mock('./use-feature-flags', () => ({
   useFeatureFlags: () => ({ flags: FEATURES_SETTINGS_DEFAULTS })
 }))

@@ -1,0 +1,576 @@
+{
+  "name": "tasks-days-bulk",
+  "steps": [
+    {
+      "argv": [
+        "--json",
+        "tasks",
+        "create",
+        "Alpha",
+        "--due",
+        "2026-03-01"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id1>\",\"projectId\":\"inbox\",\"statusId\":\"inbox-todo\",\"parentId\":null,\"title\":\"Alpha\",\"description\":null,\"priority\":0,\"position\":0,\"dueDate\":\"2026-03-01\",\"dueTime\":null,\"durationMinutes\":null,\"startDate\":null,\"repeatConfig\":null,\"repeatFrom\":null,\"sourceNoteId\":null,\"completedAt\":null,\"archivedAt\":null,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"tags\":[],\"linkedNoteIds\":[],\"linkedCanvasIds\":[],\"fields\":{}}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "tasks",
+        "create",
+        "Beta",
+        "--due",
+        "2026-03-05"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id2>\",\"projectId\":\"inbox\",\"statusId\":\"inbox-todo\",\"parentId\":null,\"title\":\"Beta\",\"description\":null,\"priority\":0,\"position\":1,\"dueDate\":\"2026-03-05\",\"dueTime\":null,\"durationMinutes\":null,\"startDate\":null,\"repeatConfig\":null,\"repeatFrom\":null,\"sourceNoteId\":null,\"completedAt\":null,\"archivedAt\":null,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"tags\":[],\"linkedNoteIds\":[],\"linkedCanvasIds\":[],\"fields\":{}}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "tasks",
+        "create",
+        "Gamma",
+        "--due",
+        "2026-02-01"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id3>\",\"projectId\":\"inbox\",\"statusId\":\"inbox-todo\",\"parentId\":null,\"title\":\"Gamma\",\"description\":null,\"priority\":0,\"position\":2,\"dueDate\":\"2026-02-01\",\"dueTime\":null,\"durationMinutes\":null,\"startDate\":null,\"repeatConfig\":null,\"repeatFrom\":null,\"sourceNoteId\":null,\"completedAt\":null,\"archivedAt\":null,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"tags\":[],\"linkedNoteIds\":[],\"linkedCanvasIds\":[],\"fields\":{}}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "tasks",
+        "create",
+        "Delta"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id4>\",\"projectId\":\"inbox\",\"statusId\":\"inbox-todo\",\"parentId\":null,\"title\":\"Delta\",\"description\":null,\"priority\":0,\"position\":3,\"dueDate\":null,\"dueTime\":null,\"durationMinutes\":null,\"startDate\":null,\"repeatConfig\":null,\"repeatFrom\":null,\"sourceNoteId\":null,\"completedAt\":null,\"archivedAt\":null,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"tags\":[],\"linkedNoteIds\":[],\"linkedCanvasIds\":[],\"fields\":{}}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "tasks",
+        "today",
+        "--date",
+        "2026-03-01"
+      ],
+      "exit": 0,
+      "stdout": "[{\"id\":\"<id1>\",\"projectId\":\"inbox\",\"statusId\":\"inbox-todo\",\"parentId\":null,\"title\":\"Alpha\",\"description\":null,\"priority\":0,\"position\":0,\"dueDate\":\"2026-03-01\",\"dueTime\":null,\"durationMinutes\":null,\"startDate\":null,\"repeatConfig\":null,\"repeatFrom\":null,\"sourceNoteId\":null,\"completedAt\":null,\"archivedAt\":null,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"tags\":[],\"linkedNoteIds\":[],\"linkedCanvasIds\":[],\"fields\":{}}]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "tasks",
+        "today",
+        "--date",
+        "2026-03-01"
+      ],
+      "exit": 0,
+      "stdout": "[\n  {\n    \"id\": \"<id1>\",\n    \"projectId\": \"inbox\",\n    \"statusId\": \"inbox-todo\",\n    \"parentId\": null,\n    \"title\": \"Alpha\",\n    \"description\": null,\n    \"priority\": 0,\n    \"position\": 0,\n    \"dueDate\": \"2026-03-01\",\n    \"dueTime\": null,\n    \"durationMinutes\": null,\n    \"startDate\": null,\n    \"repeatConfig\": null,\n    \"repeatFrom\": null,\n    \"sourceNoteId\": null,\n    \"completedAt\": null,\n    \"archivedAt\": null,\n    \"createdAt\": \"<iso>\",\n    \"modifiedAt\": \"<iso>\",\n    \"tags\": [],\n    \"linkedNoteIds\": [],\n    \"linkedCanvasIds\": [],\n    \"fields\": {}\n  }\n]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "tasks",
+        "today",
+        "--date",
+        "2026-04-01"
+      ],
+      "exit": 0,
+      "stdout": "[]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "tasks",
+        "upcoming",
+        "--from",
+        "2026-02-28"
+      ],
+      "exit": 0,
+      "stdout": "[{\"id\":\"<id1>\",\"projectId\":\"inbox\",\"statusId\":\"inbox-todo\",\"parentId\":null,\"title\":\"Alpha\",\"description\":null,\"priority\":0,\"position\":0,\"dueDate\":\"2026-03-01\",\"dueTime\":null,\"durationMinutes\":null,\"startDate\":null,\"repeatConfig\":null,\"repeatFrom\":null,\"sourceNoteId\":null,\"completedAt\":null,\"archivedAt\":null,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"tags\":[],\"linkedNoteIds\":[],\"linkedCanvasIds\":[],\"fields\":{}},{\"id\":\"<id2>\",\"projectId\":\"inbox\",\"statusId\":\"inbox-todo\",\"parentId\":null,\"title\":\"Beta\",\"description\":null,\"priority\":0,\"position\":1,\"dueDate\":\"2026-03-05\",\"dueTime\":null,\"durationMinutes\":null,\"startDate\":null,\"repeatConfig\":null,\"repeatFrom\":null,\"sourceNoteId\":null,\"completedAt\":null,\"archivedAt\":null,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"tags\":[],\"linkedNoteIds\":[],\"linkedCanvasIds\":[],\"fields\":{}}]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "tasks",
+        "upcoming",
+        "--from",
+        "2026-03-01",
+        "--days",
+        "3"
+      ],
+      "exit": 0,
+      "stdout": "[{\"id\":\"<id1>\",\"projectId\":\"inbox\",\"statusId\":\"inbox-todo\",\"parentId\":null,\"title\":\"Alpha\",\"description\":null,\"priority\":0,\"position\":0,\"dueDate\":\"2026-03-01\",\"dueTime\":null,\"durationMinutes\":null,\"startDate\":null,\"repeatConfig\":null,\"repeatFrom\":null,\"sourceNoteId\":null,\"completedAt\":null,\"archivedAt\":null,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"tags\":[],\"linkedNoteIds\":[],\"linkedCanvasIds\":[],\"fields\":{}}]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "tasks",
+        "upcoming",
+        "--from",
+        "2026-02-27",
+        "--days",
+        "2.5"
+      ],
+      "exit": 0,
+      "stdout": "[{\"id\":\"<id1>\",\"projectId\":\"inbox\",\"statusId\":\"inbox-todo\",\"parentId\":null,\"title\":\"Alpha\",\"description\":null,\"priority\":0,\"position\":0,\"dueDate\":\"2026-03-01\",\"dueTime\":null,\"durationMinutes\":null,\"startDate\":null,\"repeatConfig\":null,\"repeatFrom\":null,\"sourceNoteId\":null,\"completedAt\":null,\"archivedAt\":null,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"tags\":[],\"linkedNoteIds\":[],\"linkedCanvasIds\":[],\"fields\":{}}]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "tasks",
+        "upcoming",
+        "--from",
+        "soon"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Invalid time value\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "tasks",
+        "upcoming",
+        "--days",
+        "x"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Invalid number: x\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "tasks",
+        "overdue",
+        "--date",
+        "2026-03-01"
+      ],
+      "exit": 0,
+      "stdout": "[{\"id\":\"<id3>\",\"projectId\":\"inbox\",\"statusId\":\"inbox-todo\",\"parentId\":null,\"title\":\"Gamma\",\"description\":null,\"priority\":0,\"position\":2,\"dueDate\":\"2026-02-01\",\"dueTime\":null,\"durationMinutes\":null,\"startDate\":null,\"repeatConfig\":null,\"repeatFrom\":null,\"sourceNoteId\":null,\"completedAt\":null,\"archivedAt\":null,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"tags\":[],\"linkedNoteIds\":[],\"linkedCanvasIds\":[],\"fields\":{}}]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "tasks",
+        "stats",
+        "--date",
+        "2026-03-01"
+      ],
+      "exit": 0,
+      "stdout": "{\"total\":4,\"completed\":0,\"archived\":0,\"overdue\":1,\"dueToday\":1}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "tasks",
+        "stats",
+        "--date",
+        "2026-03-01"
+      ],
+      "exit": 0,
+      "stdout": "{\n  \"total\": 4,\n  \"completed\": 0,\n  \"archived\": 0,\n  \"overdue\": 1,\n  \"dueToday\": 1\n}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "tasks",
+        "archive"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing task id\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "tasks",
+        "archive",
+        "missing"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Task not found: missing\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "tasks",
+        "archive",
+        "{d}"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id4>\",\"projectId\":\"inbox\",\"statusId\":\"inbox-todo\",\"parentId\":null,\"title\":\"Delta\",\"description\":null,\"priority\":0,\"position\":3,\"dueDate\":null,\"dueTime\":null,\"durationMinutes\":null,\"startDate\":null,\"repeatConfig\":null,\"repeatFrom\":null,\"sourceNoteId\":null,\"completedAt\":null,\"archivedAt\":\"<iso>\",\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"tags\":[],\"linkedNoteIds\":[],\"linkedCanvasIds\":[],\"fields\":{}}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "tasks",
+        "stats",
+        "--date",
+        "2026-03-01"
+      ],
+      "exit": 0,
+      "stdout": "{\"total\":4,\"completed\":0,\"archived\":1,\"overdue\":1,\"dueToday\":1}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "tasks",
+        "unarchive",
+        "missing"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Task not found: missing\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "tasks",
+        "unarchive",
+        "{d}"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id4>\",\"projectId\":\"inbox\",\"statusId\":\"inbox-todo\",\"parentId\":null,\"title\":\"Delta\",\"description\":null,\"priority\":0,\"position\":3,\"dueDate\":null,\"dueTime\":null,\"durationMinutes\":null,\"startDate\":null,\"repeatConfig\":null,\"repeatFrom\":null,\"sourceNoteId\":null,\"completedAt\":null,\"archivedAt\":null,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"tags\":[],\"linkedNoteIds\":[],\"linkedCanvasIds\":[],\"fields\":{}}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "tasks",
+        "move"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing task id\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "tasks",
+        "move",
+        "missing"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Task not found: missing\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "tasks",
+        "move",
+        "{d}",
+        "--position",
+        "x"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Invalid number: x\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "tasks",
+        "move",
+        "{d}",
+        "--position",
+        "7"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id4>\",\"projectId\":\"inbox\",\"statusId\":\"inbox-todo\",\"parentId\":null,\"title\":\"Delta\",\"description\":null,\"priority\":0,\"position\":7,\"dueDate\":null,\"dueTime\":null,\"durationMinutes\":null,\"startDate\":null,\"repeatConfig\":null,\"repeatFrom\":null,\"sourceNoteId\":null,\"completedAt\":null,\"archivedAt\":null,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"tags\":[],\"linkedNoteIds\":[],\"linkedCanvasIds\":[],\"fields\":{}}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "tasks",
+        "move",
+        "{c}"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id3>\",\"projectId\":\"inbox\",\"statusId\":\"inbox-todo\",\"parentId\":null,\"title\":\"Gamma\",\"description\":null,\"priority\":0,\"position\":8,\"dueDate\":\"2026-02-01\",\"dueTime\":null,\"durationMinutes\":null,\"startDate\":null,\"repeatConfig\":null,\"repeatFrom\":null,\"sourceNoteId\":null,\"completedAt\":null,\"archivedAt\":null,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"tags\":[],\"linkedNoteIds\":[],\"linkedCanvasIds\":[],\"fields\":{}}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "tasks",
+        "reorder",
+        "{a}",
+        "{b}",
+        "--position",
+        "2"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Task ids and positions must match\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "tasks",
+        "reorder",
+        "{a}",
+        "--position",
+        "x"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Invalid number: x\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "tasks",
+        "reorder",
+        "{a}",
+        "{b}",
+        "--position",
+        "11",
+        "--position",
+        "10"
+      ],
+      "exit": 0,
+      "stdout": "{\"success\":true}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "tasks",
+        "reorder"
+      ],
+      "exit": 0,
+      "stdout": "{\"success\":true}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "tasks",
+        "list"
+      ],
+      "exit": 0,
+      "stdout": "[{\"id\":\"<id4>\",\"projectId\":\"inbox\",\"statusId\":\"inbox-todo\",\"parentId\":null,\"title\":\"Delta\",\"description\":null,\"priority\":0,\"position\":7,\"dueDate\":null,\"dueTime\":null,\"durationMinutes\":null,\"startDate\":null,\"repeatConfig\":null,\"repeatFrom\":null,\"sourceNoteId\":null,\"completedAt\":null,\"archivedAt\":null,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"tags\":[],\"linkedNoteIds\":[],\"linkedCanvasIds\":[],\"fields\":{}},{\"id\":\"<id3>\",\"projectId\":\"inbox\",\"statusId\":\"inbox-todo\",\"parentId\":null,\"title\":\"Gamma\",\"description\":null,\"priority\":0,\"position\":8,\"dueDate\":\"2026-02-01\",\"dueTime\":null,\"durationMinutes\":null,\"startDate\":null,\"repeatConfig\":null,\"repeatFrom\":null,\"sourceNoteId\":null,\"completedAt\":null,\"archivedAt\":null,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"tags\":[],\"linkedNoteIds\":[],\"linkedCanvasIds\":[],\"fields\":{}},{\"id\":\"<id2>\",\"projectId\":\"inbox\",\"statusId\":\"inbox-todo\",\"parentId\":null,\"title\":\"Beta\",\"description\":null,\"priority\":0,\"position\":10,\"dueDate\":\"2026-03-05\",\"dueTime\":null,\"durationMinutes\":null,\"startDate\":null,\"repeatConfig\":null,\"repeatFrom\":null,\"sourceNoteId\":null,\"completedAt\":null,\"archivedAt\":null,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"tags\":[],\"linkedNoteIds\":[],\"linkedCanvasIds\":[],\"fields\":{}},{\"id\":\"<id1>\",\"projectId\":\"inbox\",\"statusId\":\"inbox-todo\",\"parentId\":null,\"title\":\"Alpha\",\"description\":null,\"priority\":0,\"position\":11,\"dueDate\":\"2026-03-01\",\"dueTime\":null,\"durationMinutes\":null,\"startDate\":null,\"repeatConfig\":null,\"repeatFrom\":null,\"sourceNoteId\":null,\"completedAt\":null,\"archivedAt\":null,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"tags\":[],\"linkedNoteIds\":[],\"linkedCanvasIds\":[],\"fields\":{}}]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "tasks",
+        "bulk-complete"
+      ],
+      "exit": 0,
+      "stdout": "{\"count\":0}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "tasks",
+        "bulk-complete",
+        "{a}",
+        "{a}",
+        "missing"
+      ],
+      "exit": 0,
+      "stdout": "{\"count\":1}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "tasks",
+        "bulk-done",
+        "{b}"
+      ],
+      "exit": 0,
+      "stdout": "{\"count\":1}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "tasks",
+        "stats",
+        "--date",
+        "2026-03-01"
+      ],
+      "exit": 0,
+      "stdout": "{\"total\":4,\"completed\":2,\"archived\":0,\"overdue\":1,\"dueToday\":0}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "tasks",
+        "bulk-archive",
+        "{c}",
+        "missing"
+      ],
+      "exit": 0,
+      "stdout": "{\"count\":1}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "tasks",
+        "bulk-archive"
+      ],
+      "exit": 0,
+      "stdout": "{\n  \"count\": 0\n}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "tasks",
+        "bulk-move",
+        "{d}"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Pass --project to bulk-move tasks\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "tasks",
+        "bulk-move",
+        "missing",
+        "--project",
+        "inbox"
+      ],
+      "exit": 0,
+      "stdout": "{\"count\":0}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "tasks",
+        "bulk-move",
+        "{d}",
+        "--project",
+        "inbox"
+      ],
+      "exit": 0,
+      "stdout": "{\"count\":1}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "tasks",
+        "bulk-delete",
+        "{a}"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Pass --yes to delete tasks\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "tasks",
+        "bulk-delete",
+        "--yes"
+      ],
+      "exit": 0,
+      "stdout": "{\"count\":0}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "tasks",
+        "bulk-delete",
+        "{a}",
+        "{b}",
+        "missing",
+        "--yes"
+      ],
+      "exit": 0,
+      "stdout": "{\"count\":2}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "tasks",
+        "bulk-delete",
+        "{d}",
+        "--yes",
+        "--keep-subtasks"
+      ],
+      "exit": 0,
+      "stdout": "{\"count\":1}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "tasks",
+        "activity"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing task id\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "tasks",
+        "activity",
+        "missing"
+      ],
+      "exit": 0,
+      "stdout": "{\"entries\":[],\"total\":0,\"hasMore\":false}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "tasks",
+        "activity",
+        "missing",
+        "--limit",
+        "5",
+        "--action",
+        "created"
+      ],
+      "exit": 0,
+      "stdout": "{\n  \"entries\": [],\n  \"total\": 0,\n  \"hasMore\": false\n}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "tasks",
+        "stats",
+        "--date",
+        "2026-03-01"
+      ],
+      "exit": 0,
+      "stdout": "{\"total\":1,\"completed\":0,\"archived\":1,\"overdue\":1,\"dueToday\":0}\n",
+      "stderr": ""
+    }
+  ]
+}

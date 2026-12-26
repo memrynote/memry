@@ -1,3 +1,8 @@
+import {
+  onSettingsChanged,
+  settingsService,
+  type NoteEditorSettings
+} from '@/services/settings-service'
 import { getI18n } from 'react-i18next'
 import { mergeSettingsPatch } from '@/lib/settings-patch'
 /**
@@ -11,7 +16,6 @@ import { mergeSettingsPatch } from '@/lib/settings-patch'
 
 import { useState, useEffect, useCallback } from 'react'
 import { extractErrorMessage } from '@/lib/ipc-error'
-import type { NoteEditorSettings } from '../../../preload/index.d'
 
 interface UseNoteEditorSettingsReturn {
   /** Current note editor settings */
@@ -51,7 +55,7 @@ export function useNoteEditorSettings(): UseNoteEditorSettingsReturn {
 
     const loadSettings = async (): Promise<void> => {
       try {
-        const result = await window.api.settings.getNoteEditorSettings()
+        const result = await settingsService.getNoteEditorSettings()
         if (mounted) {
           setSettings(result)
         }
@@ -80,7 +84,7 @@ export function useNoteEditorSettings(): UseNoteEditorSettingsReturn {
 
   // Listen for settings changes
   useEffect(() => {
-    const unsubscribe = window.api.onSettingsChanged((event) => {
+    const unsubscribe = onSettingsChanged((event) => {
       if (event.key === 'noteEditor') {
         // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- settings-changed IPC event value is untyped; mergeSettingsPatch accepts a partial patch
         setSettings((prev) => mergeSettingsPatch(prev, event.value as Partial<NoteEditorSettings>))
@@ -94,7 +98,7 @@ export function useNoteEditorSettings(): UseNoteEditorSettingsReturn {
   const updateSettings = useCallback(
     async (updates: Partial<NoteEditorSettings>): Promise<boolean> => {
       try {
-        const result = await window.api.settings.setNoteEditorSettings(updates)
+        const result = await settingsService.setNoteEditorSettings(updates)
         if (result.success) {
           // Optimistically update local state
           setSettings((prev) => ({ ...prev, ...updates }))

@@ -1,10 +1,7 @@
+import { commands } from '../../../generated/bindings'
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useLinkMentionHover } from './use-link-mention-hover'
-
-const api = window.api as unknown as {
-  inbox: { previewLink: ReturnType<typeof vi.fn> }
-}
 
 /**
  * Build the real link-mention DOM: an <a data-link-mention> wrapping a favicon
@@ -46,8 +43,11 @@ describe('useLinkMentionHover', () => {
   beforeEach(() => {
     vi.useFakeTimers()
     Object.defineProperty(window, 'innerHeight', { value: 800, configurable: true })
-    api.inbox.previewLink.mockReset()
-    api.inbox.previewLink.mockResolvedValue({ title: 'Example', domain: 'example.com' })
+    vi.mocked(commands.inboxPreviewLink).mockReset()
+    vi.mocked(commands.inboxPreviewLink).mockResolvedValue({
+      title: 'Example',
+      domain: 'example.com'
+    })
   })
 
   afterEach(() => {
@@ -180,7 +180,7 @@ describe('useLinkMentionHover', () => {
       await vi.advanceTimersByTimeAsync(500)
     })
 
-    expect(api.inbox.previewLink).not.toHaveBeenCalled()
+    expect(commands.inboxPreviewLink).not.toHaveBeenCalled()
     expect(result.current.isVisible).toBe(false)
     expect(renders).toBe(baseline)
   })

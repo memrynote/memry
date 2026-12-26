@@ -7,7 +7,7 @@ const listProjects = vi.fn()
 
 vi.mock('@/services/tasks-service', () => ({
   tasksService: { listProjects: () => listProjects() },
-  onProjectUpdated: () => () => {}
+  onProjectChange: () => () => {}
 }))
 
 const PROJECTS = [

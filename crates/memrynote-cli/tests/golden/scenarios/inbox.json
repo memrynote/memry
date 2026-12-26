@@ -1,0 +1,302 @@
+{
+  "name": "inbox",
+  "registry": {
+    "vaults": [
+      {
+        "path": "{vault}",
+        "name": "Vault",
+        "noteCount": 0,
+        "taskCount": 0,
+        "lastOpened": "2026-01-02T03:04:05.678Z",
+        "isDefault": true
+      }
+    ]
+  },
+  "files": {
+    "appdata/device-id.pub": "11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=\n"
+  },
+  "steps": [
+    {
+      "argv": ["--json", "inbox", "list"]
+    },
+    {
+      "argv": ["--json", "inbox", "patterns"]
+    },
+    {
+      "argv": ["--json", "inbox", "stats"]
+    },
+    {
+      "argv": ["--json", "inbox", "tags"]
+    },
+    {
+      "argv": [
+        "--json",
+        "inbox",
+        "capture",
+        "first thought",
+        "--tag",
+        "Home",
+        "--tag",
+        "work",
+        "--tag",
+        "  "
+      ],
+      "capture": {
+        "a": "id"
+      },
+      "sleepMs": 20
+    },
+    {
+      "argv": ["--json", "inbox", "capture", "second body", "--title", "Second item"],
+      "capture": {
+        "b": "id"
+      },
+      "sleepMs": 20
+    },
+    {
+      "argv": ["--json", "inbox", "capture", "third"],
+      "capture": {
+        "c": "id"
+      },
+      "sleepMs": 20
+    },
+    {
+      "argv": ["inbox", "capture"]
+    },
+    {
+      "argv": ["--json", "inbox", "get", "{a}"]
+    },
+    {
+      "argv": ["inbox", "get", "{b}"]
+    },
+    {
+      "argv": ["--json", "inbox", "get", "nope"]
+    },
+    {
+      "argv": ["inbox", "get"]
+    },
+    {
+      "argv": ["--json", "inbox", "list"]
+    },
+    {
+      "argv": ["--json", "inbox", "tags"]
+    },
+    {
+      "argv": ["inbox", "tags"]
+    },
+    {
+      "argv": ["--json", "inbox", "stats"]
+    },
+    {
+      "argv": [
+        "--json",
+        "inbox",
+        "update",
+        "{a}",
+        "--title",
+        "  Renamed  ",
+        "--content",
+        "new body"
+      ]
+    },
+    {
+      "argv": ["--json", "inbox", "update", "{a}", "--title", "   "]
+    },
+    {
+      "argv": ["--json", "inbox", "update", "nope", "--title", "x"]
+    },
+    {
+      "argv": ["--json", "inbox", "add-tag", "{b}", " Urgent "]
+    },
+    {
+      "argv": ["--json", "inbox", "add-tag", "{b}", "  "]
+    },
+    {
+      "argv": ["--json", "inbox", "add-tag", "nope", "x"]
+    },
+    {
+      "argv": ["--json", "inbox", "remove-tag", "{a}", "Home"]
+    },
+    {
+      "argv": ["--json", "inbox", "remove-tag", "nope", "x"]
+    },
+    {
+      "argv": ["--json", "inbox", "mark-viewed", "{c}"]
+    },
+    {
+      "argv": ["--json", "inbox", "mark-viewed", "nope"]
+    },
+    {
+      "argv": [
+        "--json",
+        "inbox",
+        "snooze",
+        "{c}",
+        "--until",
+        "2999-01-01T00:00:00.000Z",
+        "--reason",
+        "later"
+      ]
+    },
+    {
+      "argv": ["--json", "inbox", "snooze", "{c}", "--until", "yesterday"]
+    },
+    {
+      "argv": ["--json", "inbox", "snooze", "{c}", "--until", "2000-01-01T00:00:00.000Z"]
+    },
+    {
+      "argv": ["--json", "inbox", "snooze", "{c}"]
+    },
+    {
+      "argv": ["--json", "inbox", "snooze", "nope", "--until", "2999-01-01T00:00:00.000Z"]
+    },
+    {
+      "argv": ["--json", "inbox", "list"]
+    },
+    {
+      "argv": ["--json", "inbox", "list", "--include-snoozed"]
+    },
+    {
+      "argv": ["--json", "inbox", "snoozed"]
+    },
+    {
+      "argv": ["--json", "inbox", "stats"]
+    },
+    {
+      "argv": ["--json", "inbox", "unsnooze", "{c}"]
+    },
+    {
+      "argv": ["--json", "inbox", "unsnooze", "{c}"]
+    },
+    {
+      "argv": ["--json", "inbox", "unsnooze", "nope"]
+    },
+    {
+      "argv": ["--json", "inbox", "archive", "{b}"],
+      "sleepMs": 20
+    },
+    {
+      "argv": ["--json", "inbox", "archive", "{a}"]
+    },
+    {
+      "argv": ["--json", "inbox", "archive", "nope"]
+    },
+    {
+      "argv": ["--json", "inbox", "list"]
+    },
+    {
+      "argv": ["--json", "inbox", "list", "--archived"]
+    },
+    {
+      "argv": ["--json", "inbox", "list", "--archived", "--include-snoozed"]
+    },
+    {
+      "argv": ["--json", "inbox", "archived"]
+    },
+    {
+      "argv": ["--json", "inbox", "archived", "--search", "SECOND"]
+    },
+    {
+      "argv": ["--json", "inbox", "archived", "--search", "missing"]
+    },
+    {
+      "argv": ["--json", "inbox", "archived", "--limit", "1"]
+    },
+    {
+      "argv": ["--json", "inbox", "archived", "--limit", "0", "--offset", "1"]
+    },
+    {
+      "argv": ["--json", "inbox", "archived", "--offset", "5"]
+    },
+    {
+      "argv": ["inbox", "archived", "--limit", "abc"]
+    },
+    {
+      "argv": ["--json", "inbox", "snoozed"]
+    },
+    {
+      "argv": ["--json", "inbox", "stats"]
+    },
+    {
+      "argv": ["--json", "inbox", "unarchive", "{b}"]
+    },
+    {
+      "argv": ["--json", "inbox", "unarchive", "{b}"]
+    },
+    {
+      "argv": ["--json", "inbox", "unarchive", "nope"]
+    },
+    {
+      "argv": ["--json", "inbox", "filing-history"]
+    },
+    {
+      "argv": ["--json", "inbox", "filing-history", "--limit", "500"]
+    },
+    {
+      "argv": ["inbox", "filing-history", "--limit", "x"]
+    },
+    {
+      "argv": ["--json", "inbox", "stale-threshold"]
+    },
+    {
+      "argv": ["--json", "inbox", "set-stale-threshold", "30"]
+    },
+    {
+      "argv": ["--json", "inbox", "stale-threshold"]
+    },
+    {
+      "argv": ["--json", "inbox", "set-stale-threshold", "9999"]
+    },
+    {
+      "argv": ["inbox", "stale-threshold"]
+    },
+    {
+      "argv": ["--json", "inbox", "set-stale-threshold", "2.9"]
+    },
+    {
+      "argv": ["--json", "inbox", "stale-threshold"]
+    },
+    {
+      "argv": ["inbox", "set-stale-threshold"]
+    },
+    {
+      "argv": ["inbox", "set-stale-threshold", "abc"]
+    },
+    {
+      "argv": ["--json", "inbox", "suggestions", "{a}"]
+    },
+    {
+      "argv": ["inbox", "suggestions", "nope"]
+    },
+    {
+      "argv": ["--json", "inbox", "jobs"]
+    },
+    {
+      "argv": ["--json", "inbox", "jobs", "--item", "{a}", "--status", "pending"]
+    },
+    {
+      "argv": ["inbox", "delete", "{a}"]
+    },
+    {
+      "argv": ["inbox", "delete", "--yes"]
+    },
+    {
+      "argv": ["--json", "inbox", "delete", "{a}", "--yes"]
+    },
+    {
+      "argv": ["--json", "inbox", "delete", "nope", "--yes"]
+    },
+    {
+      "argv": ["--json", "inbox", "get", "{a}"]
+    },
+    {
+      "argv": ["--json", "inbox", "list", "--archived"]
+    },
+    {
+      "argv": ["inbox", "frobnicate"]
+    },
+    {
+      "argv": ["inbox"]
+    }
+  ]
+}

@@ -14,8 +14,9 @@ import {
   DialogTitle
 } from '@/components/ui/dialog'
 import { Skeleton } from '@/components/ui/skeleton'
-import { extractErrorMessage } from '@/lib/ipc-error'
-import { tagsService } from '@/services/tags-service'
+import { IpcFailureError, extractErrorMessage, getIpcErrorCode } from '@/lib/ipc-error'
+import { toastTagChangeFailed, toastTagsKept } from '../rename-toasts'
+import { onTagsProgress, tagsService } from '@/services/tags-service'
 import { useEditTagSchema } from '../use-tag-schemas'
 
 function useImpact<K extends ImpactResult['kind']>(
@@ -146,7 +147,7 @@ export function RenameFieldDialog({
 
   useEffect(() => {
     if (!runId) return undefined
-    return window.api.onTagsProgress((event) => {
+    return onTagsProgress((event) => {
       if (event.runId !== runId) return
       setProgress({ runId, done: event.done, total: event.total })
     })
@@ -176,14 +177,17 @@ export function RenameFieldDialog({
       const result = await editSchema({ kind: 'rename-field', from: field, to: trimmed, runId: id })
       const locked = result.rename?.skippedLocked ?? 0
       const existing = result.rename?.skippedExisting ?? 0
+      const kept = result.rename?.kept ?? 0
       const values = {
         from: field,
         to: trimmed,
         count: (result.rename?.notes ?? 0) + (result.rename?.tasks ?? 0),
         locked,
-        existing
+        existing,
+        kept
       }
-      if (locked + existing > 0) toast.warning(t('tagFields.settings.rename.skipped', values))
+      if (kept > 0) toast.warning(t('tagFields.settings.rename.kept', values))
+      else if (locked + existing > 0) toast.warning(t('tagFields.settings.rename.skipped', values))
       else toast.success(t('tagFields.settings.rename.done', values))
       setProgress(null)
       onOpenChange(false)
@@ -283,11 +287,17 @@ export function DeleteTagDialog({
     setBusy(true)
     try {
       const result = await tagsService.deleteTag(tag)
-      if (!result.success) throw new Error(result.error ?? t('tagFields.settings.errors.deleteTag'))
-      toast.success(t('tagFields.settings.delete.done', { tag }))
+      if (!result.success) {
+        const message = result.error ?? t('tagFields.settings.errors.deleteTag')
+        throw new IpcFailureError(message, result.code)
+      }
+      if (!toastTagsKept(result, tag, 'delete')) {
+        toast.success(t('tagFields.settings.delete.done', { tag }))
+      }
       onOpenChange(false)
     } catch (err) {
-      toast.error(extractErrorMessage(err, t('tagFields.settings.errors.deleteTag')))
+      const message = extractErrorMessage(err, t('tagFields.settings.errors.deleteTag'))
+      await toastTagChangeFailed(message, getIpcErrorCode(err))
     } finally {
       setBusy(false)
     }
@@ -337,8 +347,13 @@ export function DeleteTagDialog({
           <Stat value={impact.values} label={t('tagFields.settings.delete.statValues')} />
         </div>
       )}
+      {impact && impact.tasks > 0 && (
+        <p className="text-sm text-text-secondary">
+          {t('tagFields.settings.delete.alsoTasks', { tag, tasks: impact.tasks })}
+        </p>
+      )}
       <p className="text-sm text-text-secondary">
-        {t('tagFields.settings.delete.plainText', { tag })}
+        {t('tagFields.settings.delete.bodyTagsStay', { tag })}
       </p>
     </ImpactDialogShell>
   )

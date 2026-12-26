@@ -1,0 +1,20 @@
+# Pins local builds to the version rust-ci.yml uses, so "works on my machine"
+# and "green in CI" mean the same thing. It sits at the repo root so cargo
+# started anywhere in the checkout (tauri dev/build in apps/desktop,
+# ipc:check, crates/) resolves it; no `rustup default` and no effect on other
+# projects on this machine. The only other pin is the fuzz crate's nightly;
+# scripts/check-rust-toolchain-pin.mjs fails on any other.
+[toolchain]
+channel = "1.98.1"
+components = ["rustfmt", "clippy"]
+targets = [
+    "aarch64-apple-ios",
+    "aarch64-apple-ios-sim",
+    "x86_64-apple-ios",
+    "aarch64-apple-darwin",
+    "x86_64-apple-darwin",
+    "x86_64-pc-windows-msvc",
+    "aarch64-pc-windows-msvc",
+    "x86_64-unknown-linux-gnu",
+    "aarch64-unknown-linux-gnu",
+]

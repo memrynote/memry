@@ -62,6 +62,23 @@ struct NoteCoverBandTests {
         let cover = NoteCoverValue.of(#"{"ref":"wash:sage","credit":"Ana","creditUrl":"not a link"}"#)
         #expect(cover?.credit == nil)
         #expect(cover?.creditUrl == nil)
+        #expect(cover?.creditLine() == nil)
+    }
+
+    @Test(arguments: [
+        ("https://unsplash.com/@ana", "Photo by Ana on Unsplash"),
+        ("https://images.UNSPLASH.com/photo-1", "Photo by Ana on Unsplash"),
+        ("https://images%EF%BC%8Eunsplash.com./photo-1", "Photo by Ana on Unsplash"),
+        ("https://commons.wikimedia.org/wiki/File:Owl.jpg", "Photo by Ana"),
+        ("https://notunsplash.com/@ana", "Photo by Ana"),
+        ("https://unsplash.com.example.org/@ana", "Photo by Ana"),
+        ("https://unsplash.com@example.org/@ana", "Photo by Ana"),
+        ("https://example.org/?ref=unsplash.com", "Photo by Ana"),
+    ])
+    func coverCreditNamesUnsplashOnlyForItsOwnLinks(url: String, label: String) throws {
+        let cover = try #require(NoteCoverValue.of(#"{"ref":"wash:sage","credit":"Ana","creditUrl":"\#(url)"}"#))
+        #expect(cover.creditLine() == label)
+        #expect(cover.creditUrl?.absoluteString == url)
     }
 
     /// Desktop's `isUnsplashCreditUrl`: Unsplash is named only for its own

@@ -19,6 +19,7 @@ import { cn } from '@/lib/utils'
 import { formatCompactRelativeTime } from '@/lib/inbox-utils'
 import type { ReminderPanel, ReminderPanelEntry } from '@/lib/reminder-panel'
 import { isHour12 } from '@/lib/time-format'
+import { getActiveLocale } from '@/lib/active-locale'
 
 interface InboxRemindersListProps {
   panel: ReminderPanel
@@ -68,7 +69,7 @@ function entryTitle(entry: ReminderPanelEntry, fallback: string): string {
 }
 
 function formatUpcoming(date: Date): string {
-  return date.toLocaleDateString(undefined, {
+  return date.toLocaleDateString(getActiveLocale(), {
     month: 'short',
     day: 'numeric',
     hour: 'numeric',

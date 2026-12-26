@@ -38,9 +38,11 @@ export function CalendarTaskStatus({
     (nextStatusId: string): void => {
       const nextType = statuses?.find((s) => s.id === nextStatusId)?.type
       const run = async (): Promise<void> => {
-        await tasksService.update({ id: taskId, statusId: nextStatusId })
+        // One write: main completes (and rolls a series) or reopens on a status
+        // that crosses done.
+        const result = await tasksService.update({ id: taskId, statusId: nextStatusId })
+        if (!result.success) throw new Error(result.error)
         if (nextType === 'done' && !isCompleted) {
-          await tasksService.complete({ id: taskId })
           toast(t('chip.task-completed'), {
             action: {
               label: tCommon('action.undo'),
@@ -51,8 +53,6 @@ export function CalendarTaskStatus({
               }
             }
           })
-        } else if (nextType !== 'done' && isCompleted) {
-          await tasksService.uncomplete(taskId)
         }
       }
       run().catch((err: unknown) => {
@@ -75,9 +75,6 @@ export function CalendarTaskStatus({
       isCompleted={isCompleted}
       size={size}
       onStatusChange={handleStatusChange}
-      // The status change above completes or reopens; the popover's own
-      // follow-up toggle would race it.
-      onToggleComplete={() => {}}
     />
   )
 }

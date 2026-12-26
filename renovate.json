@@ -26,16 +26,6 @@
     },
     {
       "matchPackageNames": [
-        "electron",
-        "electron-builder",
-        "electron-updater",
-        "@electron/rebuild"
-      ],
-      "groupName": "electron-core",
-      "automerge": false
-    },
-    {
-      "matchPackageNames": [
         "better-sqlite3",
         "keytar",
         "sodium-native",

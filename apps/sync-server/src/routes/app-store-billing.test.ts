@@ -166,7 +166,23 @@ describe('POST /auth/billing/app-store/transactions', () => {
       manageUrl: 'https://apps.apple.com/account/subscriptions',
       willRenew: null,
       canManageBilling: false,
-      appAccountToken: USER_ID
+      appAccountToken: USER_ID,
+      encryptionKeyState: 'unconfigured'
+    })
+  })
+
+  it('reports encryptionKeyState configured once the user has a confirmed recovery key', async () => {
+    sqlite.raw
+      .prepare('UPDATE users SET kdf_salt = ?, key_verifier = ?, key_confirmed_at = ? WHERE id = ?')
+      .run('salt-1', 'verifier-1', 1_700_000_000, USER_ID)
+
+    const res = await postTransaction(transaction())
+
+    expect(res.status).toBe(200)
+    await expect(res.json()).resolves.toMatchObject({
+      plan: 'pro',
+      status: 'active',
+      encryptionKeyState: 'configured'
     })
   })
 

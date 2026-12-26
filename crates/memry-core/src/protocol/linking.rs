@@ -74,6 +74,8 @@ pub const SAS_MODULUS: u32 = 1_000_000;
 /// `protocol::linking::scan_mac`, not `protocol::linking::mac::scan_mac`.
 pub mod mac;
 
+/// §3.10's `encryptedProviderAuth` block, the soft-fail one.
+pub mod provider_auth;
 /// §3.8's QR payload and §3.4's expiry predicate, before any crypto runs.
 pub mod qr;
 /// The two of §3.1's five routes that belong to the new device.

@@ -196,8 +196,7 @@
     "fileNotFound": "Không tìm thấy tệp: {target}",
     "openLinkedItemFailed": "Không thể mở mục liên kết",
     "errorPrefix": "Lỗi:",
-    "deleteFailed": "Không thể xóa mục nhật ký",
-    "bookmarkFailed": "Không thể cập nhật dấu trang"
+    "deleteFailed": "Không thể xóa mục nhật ký"
   },
   "export": {
     "noteTitle": "Nhật ký - {day} {month}, {year}"

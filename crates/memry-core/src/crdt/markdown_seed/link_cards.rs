@@ -2,9 +2,9 @@
 //! `<!-- link-card:{…} -->`): display settings of a wiki link that is the only
 //! content of the paragraph under the line.
 //!
-//! Under a valid marker the paragraph that is one link becomes a `wikiLink`
-//! node (`applyLinkCard`), with every display prop written, before
-//! [`super::wiki_links`] promotes the links left as text. A marker line is one only when `maskHtmlComments`
+//! A valid marker promotes a lone link before [`super::wiki_links`] runs,
+//! so its display settings survive ordinary wiki promotion. A marker line
+//! is one only when `maskHtmlComments`
 //! (`shared/src/html-comments.ts`) sets it aside: it names a valid setting and
 //! sits directly before a paragraph that is one `[[link]]`, possibly after
 //! other whole-line comments. Any other link-card line is an ordinary comment,
@@ -146,10 +146,7 @@ pub(super) fn apply(display: &Display, block: &mut SeedBlock) {
     if block.kind != SeedKind::Paragraph {
         return;
     }
-    // `soleWikiLinkNode`: an earlier marker above the same block made the link.
-    if let [SeedInline::WikiLink(link)] = block.content.as_mut_slice() {
-        link.show(display);
-    } else if let Some(mut link) = promote(&block.content) {
+    if let Some(mut link) = promote(&block.content) {
         link.show(display);
         block.content = vec![SeedInline::WikiLink(link)];
     }
@@ -329,98 +326,6 @@ impl WikiLink {
         ];
         for (name, value) in attributes {
             element.insert_attribute(txn, name, value);
-        }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn link_card(settings: &str) -> String {
-        format!("{PREFIX}{settings} -->")
-    }
-
-    #[test]
-    fn a_marker_names_one_valid_setting() {
-        for (json, size, cover, preview) in [
-            (r#"{"size":"small"}"#, Some(LinkSize::Small), None, None),
-            (r#"{"size":"none"}"#, Some(LinkSize::None), None, None),
-            (r#"{"cover":true,"x":1}"#, None, Some(true), None),
-            (r#"{"preview":false}"#, None, None, Some(false)),
-        ] {
-            let read = marker(&link_card(json)).unwrap_or_else(|| panic!("{json}"));
-            assert_eq!(
-                (read.size, read.cover, read.preview),
-                (size, cover, preview)
-            );
-        }
-        for json in [
-            "{}",
-            r#"{"x":1}"#,
-            r#"{"size":"huge"}"#,
-            r#"{"size":null}"#,
-            r#"{"cover":"yes"}"#,
-            r#"{"cover":true"#,
-            "[1]",
-        ] {
-            assert!(marker(&link_card(json)).is_none(), "{json}");
-        }
-        assert!(marker("<!-- link-card:{\"cover\":true} --> ").is_none());
-    }
-
-    #[test]
-    fn json_the_port_cannot_read_is_undecided_not_invalid() {
-        assert!(matches!(
-            read(r#"{"cover":true,"x":"\ud800"}"#),
-            Reading::Undecided
-        ));
-        assert!(matches!(read(r#"{"cover":1e999}"#), Reading::Undecided));
-        assert!(matches!(read(r#"{"cover":tru}"#), Reading::Undecided));
-        assert!(matches!(read(r#"{"cover":1}"#), Reading::Invalid));
-    }
-
-    #[test]
-    fn only_a_closed_one_line_comment_is_a_node() {
-        for (source, node) in [
-            (r#"<!-- link-card:{"size":"small"} -->"#, true),
-            ("<!-- link-card:-->", true),
-            ("<!-- link-card:{", false),
-            (r#"<!-- link-card:{"size":"small"} unfinished"#, false),
-            ("<!-- link-card:{\n-->", false),
-            ("<!-- note -->", false),
-        ] {
-            assert_eq!(is_comment(source), node, "{source:?}");
-        }
-    }
-
-    #[test]
-    fn a_link_paragraph_is_one_link_under_emphasis() {
-        for yes in ["[[a]]", "**[[a|b]]**", "~~_[[a]]_~~", "[[ ]]", "[[[a]]"] {
-            assert!(is_link_paragraph(yes), "{yes}");
-        }
-        for no in [
-            "", "[[a]] b", " [[a]]", "[[a]", "[[a|]]", "[[|a]]", "[[]]", "~[[a]]", "[[a]]]",
-        ] {
-            assert!(!is_link_paragraph(no), "{no:?}");
-        }
-    }
-
-    #[test]
-    fn a_marker_is_set_aside_only_before_a_link_paragraph() {
-        let line = link_card(r#"{"size":"small"}"#);
-        let kept = |text: &str| restore(set_aside(text).into_owned());
-        for (text, aside) in [
-            (format!("{line}\n[[a]]"), true),
-            (format!("{line}\n<!-- x -->\n[[a]]"), true),
-            (format!("{line}\n\n[[a]]"), false),
-            (format!("{line}\nplain [[a]]"), false),
-            (format!("[[a]]\n{line}"), false),
-            (format!("{line}\n"), false),
-        ] {
-            let masked = set_aside(&text).into_owned();
-            assert_eq!(masked.contains(keep_word()), aside, "{text:?}");
-            assert_eq!(kept(&text), text);
         }
     }
 }

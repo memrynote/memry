@@ -11,7 +11,7 @@ import {
   normalizeJournalDateFormat,
   normalizeJournalFolder,
   parseJournalDate
-} from '@memry/storage-vault/journal-format'
+} from '@/lib/journal-format'
 
 interface JournalLayout {
   journalFolder: string

@@ -44,6 +44,7 @@ import {
 import type { QuickAddSpanKind } from '@/lib/quick-add-parser'
 import type { Priority, RepeatConfig } from '@/data/task-model'
 import type { Project } from '@/data/tasks-data'
+import { isTabKey } from '@/lib/keyboard-event-key'
 
 /** Focus accent when a surface does not supply its own (Inbox's amber). */
 export const CAPTURE_ACCENT_DEFAULT = '#f59e0b'
@@ -124,7 +125,7 @@ export interface CaptureBarProps {
   }
   /** Renders the mic and the inline recorder. */
   voice?: {
-    onComplete: (audio: Blob, seconds: number) => void | Promise<void>
+    onComplete: (audio: AudioBuffer, seconds: number) => void | Promise<void>
     /** Gate the recorder (permissions, model download). Return false to abort. */
     onBeforeStart?: () => boolean | Promise<boolean>
     label: string
@@ -515,7 +516,7 @@ export const CaptureBar = ({
           setPickerIndex((prev) => Math.max(prev - 1, 0))
           return
         }
-        if (e.key === 'Enter' || e.key === 'Tab') {
+        if (e.key === 'Enter' || isTabKey(e)) {
           e.preventDefault()
           selectNote(noteOptions[pickerIndex].value)
           return
@@ -529,10 +530,16 @@ export const CaptureBar = ({
         }
       }
 
-      // Tab and → accept the ghost. Enter deliberately does not: it submits
-      // exactly what is on screen, so a suggestion is never captured by
-      // accident.
-      if (ghost && (e.key === 'Tab' || e.key === 'ArrowRight')) {
+      // Tab and the arrow toward the ghost accept it: → in LTR, ← in RTL,
+      // where the ghost paints to the left of the caret. Enter deliberately
+      // does not: it submits exactly what is on screen, so a suggestion is
+      // never captured by accident.
+      if (
+        ghost &&
+        (isTabKey(e) ||
+          e.key ===
+            (getComputedStyle(e.currentTarget).direction === 'rtl' ? 'ArrowLeft' : 'ArrowRight'))
+      ) {
         e.preventDefault()
         acceptGhost()
         return
@@ -589,7 +596,7 @@ export const CaptureBar = ({
   }, [voice, showRecorder])
 
   const handleRecordingComplete = useCallback(
-    async (audio: Blob, seconds: number): Promise<void> => {
+    async (audio: AudioBuffer, seconds: number): Promise<void> => {
       hideRecorder()
       await voice?.onComplete(audio, seconds)
     },

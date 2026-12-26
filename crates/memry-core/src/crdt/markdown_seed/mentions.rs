@@ -186,7 +186,7 @@ pub(super) fn promote(blocks: &mut [SeedBlock]) {
     for block in blocks {
         match &mut block.kind {
             SeedKind::CodeBlock { .. } | SeedKind::Diagram => {}
-            SeedKind::Table { rows } => {
+            SeedKind::Table { rows, .. } => {
                 for cell in rows.iter_mut().flat_map(|row| row.cells.iter_mut()) {
                     promote_content(&mut cell.content);
                 }

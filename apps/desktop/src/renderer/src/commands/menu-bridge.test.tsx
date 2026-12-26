@@ -1,6 +1,6 @@
+import { commands, events } from '../../../generated/bindings'
 import { act, render } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { AppMenuCommandEvent } from '@memry/contracts/ipc-channels'
 import { AppCommandOwners } from '.'
 import { resetCommandStoreForTests } from './store'
 
@@ -8,7 +8,6 @@ const mocks = vi.hoisted(() => ({
   logger: { error: vi.fn(), warn: vi.fn(), info: vi.fn(), debug: vi.fn() },
   updateSettings: vi.fn(),
   toastError: vi.fn(),
-  windowClose: vi.fn(),
   checkForUpdates: vi.fn()
 }))
 
@@ -19,22 +18,15 @@ vi.mock('@/hooks/use-general-settings', () => ({
 }))
 vi.mock('@/lib/menu-update-check', () => ({ runMenuUpdateCheck: mocks.checkForUpdates }))
 
-let send: (payload: { command: string }) => void = () => {}
+function send(payload: { command: string }) {
+  const [handler] = vi.mocked(events.menuCommandInvokedEvent.listen).mock.calls[0]
+  handler({ event: 'menu-command-invoked-event', id: 1, payload })
+}
 
 beforeEach(() => {
   resetCommandStoreForTests()
   vi.clearAllMocks()
   mocks.updateSettings.mockResolvedValue(true)
-  Object.assign(window, {
-    api: {
-      onMenuCommand: (callback: (event: AppMenuCommandEvent) => void) => {
-        // Main and the renderer ship together, so only a test sends an id the type forbids.
-        send = (payload) => callback(payload as AppMenuCommandEvent)
-        return () => {}
-      },
-      windowClose: mocks.windowClose
-    }
-  })
 })
 
 describe('native menu bridge', () => {
@@ -42,7 +34,7 @@ describe('native menu bridge', () => {
     render(<AppCommandOwners />)
 
     await act(async () => send({ command: 'app.closeWindow' }))
-    expect(mocks.windowClose).toHaveBeenCalledTimes(1)
+    expect(commands.windowClose).toHaveBeenCalledTimes(1)
 
     await act(async () => send({ command: 'app.checkForUpdates' }))
     expect(mocks.checkForUpdates).toHaveBeenCalledTimes(1)
@@ -76,7 +68,7 @@ describe('native menu bridge', () => {
     expect(mocks.logger.warn).toHaveBeenCalledWith('Ignored unknown menu command', {
       command: 'file.closeTab'
     })
-    expect(mocks.windowClose).not.toHaveBeenCalled()
+    expect(commands.windowClose).not.toHaveBeenCalled()
   })
 
   it('drops a command nothing owns right now', async () => {

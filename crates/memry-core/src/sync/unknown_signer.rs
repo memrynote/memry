@@ -12,8 +12,11 @@
 //!   which a local edit never touches (an edit clears `corrupt_reason`, so the
 //!   reason cannot be the record of it).
 //! - [`retry`] re-pulls those ids at the start of every pass, over that pass's
-//!   fresh directory, until a budget below runs out.
-//! - [`holds`] keeps a queued edit of such a row out of the push meanwhile.
+//!   fresh directory, until a budget below runs out. The desktop driver
+//!   (`driver/refusals.rs`) asks [`any_waiting`] first and refetches the
+//!   directory for it; a failed refetch counts through [`directory_failed`].
+//! - [`holds`] keeps a queued edit of such a row out of the push meanwhile
+//!   ([`held`] is the push gate's form of it).
 //! - The wait ends when the row resolves: a verified record for it
 //!   ([`resolve_verified`]) drops the `meta` row and the row's flag; the last
 //!   retry keeps the `meta` row as given up, with the flag.
@@ -43,7 +46,9 @@
 //! `sync.unknown_signer_wait:{type}:{id}` holding the passes that re-pulled
 //! it. An older build never reads them. Every pass adopts a flag with no
 //! `meta` row, which is a refusal an older build recorded only in
-//! `corrupt_reason`, also one it recorded after a downgrade.
+//! `corrupt_reason`, also one it recorded after a downgrade. A reason an
+//! earlier feat build ended with ` (no longer re-pulled)` (#5429) no longer
+//! ends with the flag, so that given-up row is not adopted again.
 
 use rusqlite::{Connection, params};
 
@@ -54,6 +59,7 @@ use crate::storage::repositories::sync_items;
 
 use super::apply::Pending;
 use super::first_sync_store::{read_meta, write_meta};
+use super::outbox::{self, OutboxRow};
 use super::pull::{PullError, PullLoop, PullReport};
 
 /// Well-formed re-pulls that left the record out before its hold gives up:
@@ -69,7 +75,7 @@ pub(crate) const MAX_FAILURES: u32 = 50;
 const KEY_PREFIX: &str = "sync.unknown_signer_wait:";
 /// The first key past every [`KEY_PREFIX`] key (`;` follows `:`).
 const KEY_END: &str = "sync.unknown_signer_wait;";
-/// Id-only keys of unreleased builds (#5426), moved once by
+/// Id-only keys of unreleased builds (#5426, and feat's #5429), moved once by
 /// [`migrate_id_only_keys`]. A local edit clears the row's flag, so such a key
 /// can be the only record of a hold.
 const OLD_KEYS: (&str, &str) = (
@@ -118,20 +124,34 @@ pub(crate) fn holds(
     Ok(read_meta(conn, &key(item_type, item_id))?.is_some_and(|value| waiting(&value)))
 }
 
+/// Why a queued row waits instead of being sent: an upsert of a row
+/// [`holds`] keeps. `None` sends it.
+pub(crate) async fn held(db: &Db, row: &OutboxRow) -> Result<Option<String>, StorageError> {
+    if row.op != outbox::OP_UPSERT {
+        return Ok(None);
+    }
+    let (item_type, item_id) = (row.item_type.clone(), row.item_id.clone());
+    let held = db
+        .call(move |conn| holds(conn, &item_type, &item_id))
+        .await?;
+    Ok(held.then(|| "held: its last pulled record waits on an unknown signer".to_owned()))
+}
+
+/// Whether any refusal waits, after the same migration and adoption as
+/// [`retry`], so a refusal an older build recorded is seen on this pass.
+pub(crate) fn any_waiting(conn: &Connection) -> Result<bool, StorageError> {
+    Ok(!waiting_holds(conn)?.is_empty())
+}
+
 /// Re-pulls, by id, every refusal still waiting. The caller built `pull` over
 /// the directory it fetched for this pass. Each settings hold is re-pulled on
 /// its own, every other hold in one batch; each outcome counts per
 /// [`counted`].
 pub(crate) async fn retry(db: &Db, pull: &PullLoop) -> Result<(), StorageError> {
     let (settings, due): (Vec<_>, Vec<_>) = db
-        .call(|conn| {
-            migrate_id_only_keys(conn)?;
-            adopt(conn)?;
-            recorded(conn)
-        })
+        .call(|conn| waiting_holds(conn))
         .await?
         .into_iter()
-        .filter(|(_, _, value)| waiting(value))
         .partition(|(item_type, _, _)| item_type == SETTINGS_ITEM_TYPE);
     for hold in settings {
         re_pull(db, pull, vec![hold]).await?;
@@ -140,6 +160,28 @@ pub(crate) async fn retry(db: &Db, pull: &PullLoop) -> Result<(), StorageError> 
         re_pull(db, pull, due).await?;
     }
     Ok(())
+}
+
+/// A directory refetch for the re-pull failed. It counts as a failed re-pull
+/// would ([`counted_error`]), and a malformed directory counts too: one failure toward [`MAX_FAILURES`] for every
+/// waiting hold, or nothing for the network or the server's health. So a
+/// directory that never loads cannot hold an edit for ever, and a server
+/// hiccup never ends a hold (#5502).
+pub(crate) async fn directory_failed(db: &Db, error: &ApiError) -> Result<(), StorageError> {
+    // A garbled directory counts too, unlike a re-pull's non-envelope answer
+    // (#5651): a directory that never loads must not hold an edit for ever.
+    let counted = match error {
+        ApiError::MalformedResponse { .. } => Counted::Failure,
+        other => counted_error(other),
+    };
+    if matches!(counted, Counted::Nothing) {
+        return Ok(());
+    }
+    db.call(move |conn| {
+        let holds = waiting_holds(conn)?;
+        count(conn, holds, counted)
+    })
+    .await
 }
 
 /// What one re-pull counts toward (VERIFY-5447 r3).
@@ -164,22 +206,26 @@ fn counted(result: &Result<PullReport, PullError>) -> Counted {
         Ok(report) if report.dropped_pages > 0 => Counted::Nothing,
         Ok(report) if report.uncovered > 0 => Counted::Attempt,
         Ok(_) => Counted::Failure,
-        Err(PullError::Api {
-            source:
-                ApiError::Status {
-                    status,
-                    code: Some(_),
-                    ..
-                },
-        }) if (400..500).contains(status) && *status != 429 => Counted::Failure,
+        Err(PullError::Api { source }) => counted_error(source),
         Err(_) => Counted::Nothing,
     }
 }
 
+/// A 4xx other than 429 with an error code is about the request; anything
+/// else (a malformed body, transport, 5xx, 429, a local failure) says nothing.
+fn counted_error(error: &ApiError) -> Counted {
+    match error {
+        ApiError::Status {
+            status,
+            code: Some(_),
+            ..
+        } if (400..500).contains(status) && *status != 429 => Counted::Failure,
+        _ => Counted::Nothing,
+    }
+}
+
 /// Re-pulls `holds` in one fetch and counts its outcome (see [`counted`])
-/// against every one still recorded after it: an attempt toward
-/// [`MAX_RETRIES`], a failure toward [`MAX_FAILURES`], or nothing. A refusal
-/// recorded again by the re-pull counts against the budget it had before.
+/// against every one still recorded after it.
 async fn re_pull(
     db: &Db,
     pull: &PullLoop,
@@ -206,28 +252,37 @@ async fn re_pull(
     if matches!(counted, Counted::Nothing) {
         return Ok(());
     }
-    db.call(move |conn| {
-        for (item_type, id, value) in holds {
-            let key = key(&item_type, &id);
-            if read_meta(conn, &key)?.is_none() {
-                continue;
-            }
-            let (mut attempts, mut failures) = (attempts_of(&value), failures_of(&value));
-            match counted {
-                Counted::Attempt => attempts += 1,
-                _ => failures += 1,
-            }
-            if attempts >= MAX_RETRIES || failures >= MAX_FAILURES {
-                eprintln!(
-                    "memry-core: {item_type} {id}: {attempts} re-pull(s) found no server copy \
-                     and {failures} failed; no longer re-pulled"
-                );
-            }
-            write_meta(conn, &key, &format!("{attempts}/{failures}"))?;
+    db.call(move |conn| count(conn, holds, counted)).await
+}
+
+/// Counts `counted` against every one of `holds` still recorded: an attempt
+/// toward [`MAX_RETRIES`], a failure toward [`MAX_FAILURES`]. A refusal
+/// recorded again since `holds` was read counts against the budget it had
+/// before.
+fn count(
+    conn: &Connection,
+    holds: Vec<(String, String, String)>,
+    counted: Counted,
+) -> Result<(), StorageError> {
+    for (item_type, id, value) in holds {
+        let key = key(&item_type, &id);
+        if read_meta(conn, &key)?.is_none() {
+            continue;
         }
-        Ok(())
-    })
-    .await
+        let (mut attempts, mut failures) = (attempts_of(&value), failures_of(&value));
+        match counted {
+            Counted::Attempt => attempts += 1,
+            _ => failures += 1,
+        }
+        if attempts >= MAX_RETRIES || failures >= MAX_FAILURES {
+            eprintln!(
+                "memry-core: {item_type} {id}: {attempts} re-pull(s) found no server copy \
+                 and {failures} failed; no longer re-pulled"
+            );
+        }
+        write_meta(conn, &key, &format!("{attempts}/{failures}"))?;
+    }
+    Ok(())
 }
 
 /// Whether a recorded value still holds: under both budgets.
@@ -248,6 +303,17 @@ fn failures_of(value: &str) -> u32 {
         .split_once('/')
         .and_then(|(_, n)| n.parse().ok())
         .unwrap_or(0)
+}
+
+/// Moves the id-only keys once, adopts the unrecorded flags, then reads every
+/// refusal still waiting, as `(type, id, value)`.
+fn waiting_holds(conn: &Connection) -> Result<Vec<(String, String, String)>, StorageError> {
+    migrate_id_only_keys(conn)?;
+    adopt(conn)?;
+    Ok(recorded(conn)?
+        .into_iter()
+        .filter(|(_, _, value)| waiting(value))
+        .collect())
 }
 
 /// Every recorded refusal, waiting or given up, as `(type, id, value)`.

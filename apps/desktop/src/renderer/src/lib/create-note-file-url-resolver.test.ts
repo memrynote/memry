@@ -8,9 +8,6 @@ const RESOLVED = 'memry-file://local/Users/me/vault/Images/Media/a.png'
 const MOBILE_NOTE_ID = '1ydx477h6jib'
 const MOBILE_NOTE = 'movies/Watchlist 2026.md'
 
-/** The URL without the note-ref query main resolves it by. */
-const pathOf = (url: string): string => url.split('?')[0]
-
 /** A vault lookup that has not answered yet — the state every editor mounts in. */
 function deferred() {
   let settle!: (value: string | null) => void
@@ -34,7 +31,7 @@ describe('createNoteFileUrlResolver', () => {
     const pending = resolve(REF)
     vault.settle(VAULT)
 
-    expect(pathOf(await pending)).toBe(RESOLVED)
+    expect(await pending).toBe(RESOLVED)
   })
 
   it('looks the vault up once no matter how many images a note has', async () => {
@@ -44,8 +41,8 @@ describe('createNoteFileUrlResolver', () => {
     const urls = await Promise.all([resolve(REF), resolve(REF), resolve('b.png')])
 
     expect(fetchVaultPath).toHaveBeenCalledTimes(1)
-    expect(pathOf(urls[0])).toBe(RESOLVED)
-    expect(pathOf(urls[2])).toBe('memry-file://local/Users/me/vault/People%20(1)/b.png')
+    expect(urls[0]).toBe(RESOLVED)
+    expect(urls[2]).toBe('memry-file://local/Users/me/vault/People%20(1)/b.png')
   })
 
   it('hands the url back untouched when the vault lookup fails', async () => {
@@ -76,7 +73,7 @@ describe('createNoteFileUrlResolver', () => {
 
     expect(await resolve(REF)).toBe(REF)
     notePath = NOTE
-    expect(pathOf(await resolve(REF))).toBe(RESOLVED)
+    expect(await resolve(REF)).toBe(RESOLVED)
   })
 })
 
@@ -93,7 +90,7 @@ describe('createNoteFileUrlResolver without a note path prop', () => {
       async () => NOTE
     )
 
-    expect(pathOf(await resolve(REF))).toBe(RESOLVED)
+    expect(await resolve(REF)).toBe(RESOLVED)
   })
 
   it('prefers the prop and never looks anything up when it is there', async () => {
@@ -104,7 +101,7 @@ describe('createNoteFileUrlResolver without a note path prop', () => {
       fetchNotePath
     )
 
-    expect(pathOf(await resolve(REF))).toBe(RESOLVED)
+    expect(await resolve(REF)).toBe(RESOLVED)
     expect(fetchNotePath).not.toHaveBeenCalled()
   })
 
@@ -128,7 +125,7 @@ describe('createNoteFileUrlResolver without a note path prop', () => {
       () => MOBILE_NOTE_ID
     )
 
-    expect(pathOf(await resolve(`attachments/${MOBILE_NOTE_ID}/IMG_0001.jpeg`))).toBe(
+    expect(await resolve(`attachments/${MOBILE_NOTE_ID}/IMG_0001.jpeg`)).toBe(
       'memry-file://local/Users/me/vault/attachments/1ydx477h6jib/IMG_0001.jpeg'
     )
   })

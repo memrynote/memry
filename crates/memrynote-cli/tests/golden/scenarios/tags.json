@@ -1,0 +1,161 @@
+{
+  "name": "tags",
+  "registry": {
+    "vaults": [
+      {
+        "path": "{vault}",
+        "name": "Vault",
+        "noteCount": 0,
+        "taskCount": 0,
+        "lastOpened": "2026-01-02T03:04:05.678Z",
+        "isDefault": true
+      }
+    ]
+  },
+  "files": {
+    "appdata/device-id.pub": "11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=\n"
+  },
+  "steps": [
+    {
+      "argv": ["--json", "tags", "list"]
+    },
+    {
+      "argv": [
+        "--json",
+        "notes",
+        "create",
+        "Alpha",
+        "--tag",
+        "Work",
+        "--tag",
+        "Home",
+        "--content",
+        "alpha body"
+      ],
+      "capture": {
+        "a": "id"
+      },
+      "sleepMs": 20
+    },
+    {
+      "argv": [
+        "--json",
+        "notes",
+        "create",
+        "Beta",
+        "--tag",
+        "work",
+        "--tag",
+        "Zeta",
+        "--content",
+        "beta body"
+      ],
+      "capture": {
+        "b": "id"
+      },
+      "sleepMs": 20
+    },
+    {
+      "argv": ["--json", "tags", "color", "Work", "--color", "#111111"]
+    },
+    {
+      "argv": ["--json", "tags", "set-color", "Home", "#222222"]
+    },
+    {
+      "argv": ["--json", "tags", "color", "Zeta", "#333333"]
+    },
+    {
+      "argv": ["--json", "tags", "list"]
+    },
+    {
+      "argv": ["tags", "list"]
+    },
+    {
+      "argv": ["--json", "tags", "notes", "WORK"]
+    },
+    {
+      "argv": ["tags", "notes", "Home"]
+    },
+    {
+      "argv": ["tags", "notes"]
+    },
+    {
+      "argv": ["--json", "tags", "notes", "  "]
+    },
+    {
+      "argv": ["--json", "tags", "notes", "nothing"]
+    },
+    {
+      "argv": ["--json", "tags", "rename", "Zeta", "Omega"]
+    },
+    {
+      "argv": ["tags", "rename", "Zeta"]
+    },
+    {
+      "argv": ["--json", "tags", "list"]
+    },
+    {
+      "argv": ["--json", "tags", "merge", "Omega", "Gamma"]
+    },
+    {
+      "argv": ["--json", "tags", "color", "Gamma", "#444444"]
+    },
+    {
+      "argv": ["--json", "tags", "merge", "Work", "work"]
+    },
+    {
+      "argv": ["tags", "merge", "Work"]
+    },
+    {
+      "argv": ["--json", "tags", "color", "Work", "--color", "#ff0000"]
+    },
+    {
+      "argv": ["--json", "tags", "set-color", "Fresh", "#00ff00"]
+    },
+    {
+      "argv": ["tags", "color", "  ", "#00ff00"]
+    },
+    {
+      "argv": ["--json", "tags", "list"]
+    },
+    {
+      "argv": ["--json", "tags", "remove-from-note", "{a}", "Home"]
+    },
+    {
+      "argv": ["--json", "tags", "remove-from-note", "{a}", ""]
+    },
+    {
+      "argv": ["--json", "tags", "remove-from-note", "nope", "Home"]
+    },
+    {
+      "argv": ["tags", "remove-from-note"]
+    },
+    {
+      "argv": ["--json", "notes", "get", "{a}"]
+    },
+    {
+      "argv": ["tags", "delete", "Work"]
+    },
+    {
+      "argv": ["--json", "tags", "delete", "Work", "--yes"]
+    },
+    {
+      "argv": ["--json", "tags", "delete", "Home", "--yes"]
+    },
+    {
+      "argv": ["tags", "delete", "--yes"]
+    },
+    {
+      "argv": ["--json", "tags", "list"]
+    },
+    {
+      "argv": ["--json", "notes", "get", "{b}"]
+    },
+    {
+      "argv": ["tags", "bogus"]
+    },
+    {
+      "argv": ["tags"]
+    }
+  ]
+}

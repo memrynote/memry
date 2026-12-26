@@ -124,10 +124,6 @@ export const SyncedSettingsSchema = z.object({
       reviewReminderTime: z.string().optional()
     })
     .optional(),
-  // Reminder notification preferences (`reminders.notificationsEnabled`,
-  // `reminders.repeatIntervalMinutes`), one field clock per leaf. A build older
-  // than this strips the group on parse and echoes its clocks (§6.9.0);
-  // `catchall` lets fields a newer build adds ride along.
   reminders: z
     .object({
       notificationsEnabled: z.boolean().optional(),

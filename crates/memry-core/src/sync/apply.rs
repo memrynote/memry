@@ -4,7 +4,7 @@
 //! Every route that brings a record into this device ends here: the
 //! steady-state page ([`super::pull::PullLoop::pull_page`]) and the first
 //! sync's metadata pass ([`super::pull::PullLoop::fetch_ids`], driven by
-//! [`super::first_sync`]) both hand their decoded items to [`apply_page`].
+//! [`super::first_sync`]) both hand their decoded items to [`apply_page_into`].
 //! That is deliberate. Chapter 06 §6.8 is a table over item types, and a table
 //! consulted at each call site is a table the next call site forgets:
 //! `task` and `project` are field-merged, `settings` has its own dotted-path
@@ -32,34 +32,37 @@
 //!   [`ApplyOutcome`] so the counters and the cursor cannot drift apart from
 //!   what actually happened (FR-032).
 //!
-//! **Nothing here re-pushes what it applied.** §6.5.2's P3 — the merging
-//! device stores the union clock and does not re-push — is upheld by
-//! [`crate::domain::task_merge`], and a [`crate::sync::outbox::enqueue`] of an
-//! applied item anywhere on this path is that regression, not a convenience.
-//! The outbox rows an apply writes are new items that exist nowhere else: a
-//! canvas conflict copy ([`crate::domain::canvas::merge`]) and a kept copy of
-//! text a delete never saw ([`super::delete_keep`]).
+//! **A concurrent merge re-queues what it applied, once** (§6.5.2 P3,
+//! [`crate::sync::hardening::requeue`]): every merge branch queues the merged row in the
+//! transaction that stores it, at the union clock and never ticked, so the
+//! union dominates the server's row and two devices that merged the same pair
+//! settle by P4 instead of ping-ponging. An apply that is not a merge queues
+//! nothing of its own. The other outbox rows an apply writes are new items
+//! that exist nowhere else: a canvas conflict copy
+//! ([`crate::domain::canvas::merge`]) and a kept copy of text a delete never
+//! saw ([`super::delete_keep`]). The one ticked re-push is §6.11.4's heal of a
+//! versioned key the remote is behind on ([`super::versioned_apply`]), which
+//! §6.11.4 bounds so two clients never ping-pong.
 
 use rusqlite::Connection;
 
 use crate::api::errors::StorageError;
-use crate::crdt::errors::CrdtError;
-use crate::crdt::update_log;
-use crate::domain::task_merge::{self, Gate};
-use crate::domain::tasks::Inbound;
-use crate::domain::{
-    attachment_refs, attachment_uploads, calendar_items, canvas, inbox, journal, notes, projects,
-    settings, tasks,
-};
-use crate::storage::nested_tx;
-use crate::storage::repositories::projectors;
-use crate::storage::repositories::sync_items::{self, ApplyOutcome, InboundRecord};
+use crate::crypto::agent_envelope::AtRestKey;
+use crate::domain::{attachment_refs, notes, settings};
+use crate::storage::repositories::sync_items::{ApplyOutcome, InboundRecord};
 
-use super::clock::{ClockOrder, VectorClock, compare};
-use super::{
-    body_debt, day_picture_refs, delete_keep, journal_day_merge, journal_merge, outbox,
-    settings_merge, store,
-};
+use super::clock::VectorClock;
+use super::delete_keep::VaultFiles;
+use super::driver::observer::AppliedFeed;
+use super::{refused_items, store};
+
+mod feed;
+mod record;
+mod tombstone;
+
+use record::apply_record;
+pub use record::{apply_inbound, apply_inbound_on};
+use tombstone::apply_tombstone;
 
 /// One decoded item, waiting for its turn in the apply order (§5.13).
 pub(crate) enum Pending {
@@ -125,6 +128,12 @@ pub(crate) struct ApplyTotals {
     /// The `note` and `journal` records this page wrote, so the pull can tell
     /// which of its body debts a skip made unnecessary.
     pub(crate) applied_documents: Vec<String>,
+    /// `(type, id)` of the records the type's schema refused, counted in
+    /// `skipped` too. The pull records them in [`super::refused_items`] under
+    /// its app version, which this step does not know.
+    pub(crate) refused: Vec<(String, String)>,
+    /// What the observers hear once the page commits.
+    pub(crate) feed: AppliedFeed,
 }
 
 /// The two item types whose bodies are CRDT documents (chapter 07, §12.3).
@@ -137,20 +146,82 @@ pub(crate) struct ApplyTotals {
 /// asking for them.
 pub(crate) const DOCUMENT_TYPES: [&str; 2] = ["note", "journal"];
 
-/// Applies one page's decoded items, in the order they were handed over.
-///
-/// `clock_device` is this device's clock id (chapter 01 §1.5), which a canvas
-/// conflict copy and a re-queued journal merge are clocked under.
-///
-/// The attachment rows of the notes it applied are written once, after the
-/// last record and outside each record's savepoint (#5675).
+/// [`apply_page_into`] fresh totals, for the tests that apply a page directly.
+#[cfg(test)]
 pub(crate) fn apply_page(
     conn: &Connection,
     pending: Vec<Pending>,
     now_ms: i64,
     clock_device: Option<&str>,
+    at_rest: &AtRestKey,
 ) -> Result<ApplyTotals, StorageError> {
     let mut totals = ApplyTotals::default();
+    apply_page_into(
+        conn,
+        pending,
+        now_ms,
+        clock_device,
+        None,
+        at_rest,
+        &mut totals,
+    )?;
+    Ok(totals)
+}
+
+/// One pulled delete, applied as a page applies it, for the desktop tests that race a peer's
+/// delete against the vault's own facts. Off in every shipped build.
+#[cfg(any(test, feature = "test-support"))]
+#[allow(clippy::too_many_arguments)]
+pub fn apply_pulled_delete(
+    conn: &Connection,
+    item_type: &str,
+    item_id: &str,
+    deleted_at: i64,
+    clock: &VectorClock,
+    now_ms: i64,
+    clock_device: &str,
+    vault: VaultFiles,
+) -> Result<(), StorageError> {
+    apply_tombstone(
+        conn,
+        item_type,
+        item_id,
+        deleted_at,
+        None,
+        Some(clock),
+        None,
+        now_ms,
+        Some(clock_device),
+        Some(&vault),
+        &mut ApplyTotals::default(),
+    )
+}
+
+/// Applies one page's decoded items, in the order they were handed over.
+///
+/// `clock_device` is this device's clock id (chapter 01 §1.5), which a canvas
+/// conflict copy and a re-queued journal merge are clocked under. `at_rest` seals the agent records
+/// ([`crate::crypto::agent_payload`]). `vault` is where a deleted note's
+/// vault file is read ([`super::delete_keep`]); `None` in a shell with no
+/// vault files.
+///
+/// The outcomes go into the caller's `totals`. Each record commits on its own,
+/// so on an error `totals` (its `feed` above all) still holds every record
+/// that committed before it: the pull tells the observers that part, because
+/// a re-pull reports those rows `Skipped` and a write-back would never run.
+///
+/// The attachment rows of the notes it applied are written once, after the
+/// last record and outside each record's savepoint (#5675).
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn apply_page_into(
+    conn: &Connection,
+    pending: Vec<Pending>,
+    now_ms: i64,
+    clock_device: Option<&str>,
+    vault: Option<&VaultFiles>,
+    at_rest: &AtRestKey,
+    totals: &mut ApplyTotals,
+) -> Result<(), StorageError> {
     let note_ids: Vec<&str> = pending
         .iter()
         .filter(
@@ -180,8 +251,10 @@ pub(crate) fn apply_page(
                     body_state_vector.as_deref(),
                     now_ms,
                     clock_device,
-                    &mut totals,
+                    vault,
+                    totals,
                 )?;
+                refused_items::resolve(conn, &item_type, &item_id)?;
             }
             Pending::Record(record) => {
                 // §5.12.1: a bare tombstone outranks the item that arrives
@@ -200,11 +273,19 @@ pub(crate) fn apply_page(
                         None,
                         now_ms,
                         clock_device,
-                        &mut totals,
+                        vault,
+                        totals,
                     )?;
+                    refused_items::resolve(conn, &record.item_type, &record.item_id)?;
                     continue;
                 }
-                match apply_inbound_on(conn, &record, now_ms, clock_device)? {
+                let existed = feed::is_live(conn, &record.item_type, &record.item_id)?;
+                let title_before = feed::title_before(conn, &record)?;
+                let (outcome, merged) = apply_record(conn, &record, now_ms, clock_device, at_rest)?;
+                let before = (existed, title_before);
+                feed::record(conn, &mut totals.feed, &record, &outcome, before, merged)?;
+                refused_items::settle(conn, &record, &outcome, &mut totals.refused)?;
+                match outcome {
                     ApplyOutcome::Applied => {
                         totals.applied += 1;
                         if DOCUMENT_TYPES.contains(&record.item_type.as_str()) {
@@ -214,7 +295,7 @@ pub(crate) fn apply_page(
                             applied_notes.push(record.item_id.clone());
                         }
                     }
-                    ApplyOutcome::Skipped => totals.skipped += 1,
+                    ApplyOutcome::Skipped | ApplyOutcome::Refused => totals.skipped += 1,
                     ApplyOutcome::Corrupt { .. } => totals.corrupt += 1,
                     ApplyOutcome::Expired => totals.expired += 1,
                 }
@@ -222,146 +303,7 @@ pub(crate) fn apply_page(
         }
     }
     attachment_refs::merge_page(conn, &stored_lists, &applied_notes)?;
-    Ok(totals)
-}
-
-/// One typed delete, as §7.15's first two consequences require it: the record
-/// row, **its projection**, and the document's body log, in one transaction.
-///
-/// Three statements and one rule each.
-///
-/// - [`store::mark_deleted`] is the record tier, and it keeps the stored
-///   payload byte for byte (§5.12: the body is never decoded).
-/// - [`projectors::delete`] is the half that was missing, and the one with
-///   teeth. Nothing else writes `notes.deleted_at`, and until it did, a note
-///   deleted on another device stayed live in every projection-driven read on
-///   this one — and, worse, stayed inside
-///   [`super::first_sync_store::recent_document_ids`]'s `deleted_at IS NULL`
-///   window, so the next first sync handed a tombstoned id to
-///   [`super::body_pull::pull_document`] and re-applied the surviving server
-///   log over a deleted note's body.
-/// - [`update_log::purge_in`] is §7.15's first consequence, for a document
-///   type only.
-///
-/// **One transaction, not three.** A crash between the record delete and the
-/// purge would leave a deleted note with a live body, which is precisely the
-/// state §7.15 forbids; a failure in any statement rolls the delete back whole
-/// and propagates, so the page aborts with the cursor unmoved and the delete
-/// arrives again. A purge that quietly did nothing would be worse than one
-/// that errors: the caller would believe the body was gone.
-///
-/// **A clocked delete is recorded, then weighed** (#2409). Its clock is kept
-/// for a later re-create of the id ([`store::record_tombstone_clock`]), and a
-/// live local row whose clock happens strictly after it keeps the item: the
-/// §5.8 client rule, and what stops this device's own late tombstone from
-/// deleting the re-create that followed it. A tombstone with no clock applies
-/// unconditionally, as it always has.
-#[allow(clippy::too_many_arguments)]
-fn apply_tombstone(
-    conn: &Connection,
-    item_type: &str,
-    item_id: &str,
-    deleted_at: i64,
-    server_cursor: Option<i64>,
-    clock: Option<&VectorClock>,
-    body_state_vector: Option<&str>,
-    now_ms: i64,
-    clock_device: Option<&str>,
-    totals: &mut ApplyTotals,
-) -> Result<(), StorageError> {
-    // Settings are never deleted (#5433), as desktop's settings handler skips
-    // a pulled delete: the row stays live and its queued edit stays queued.
-    if item_type == settings::SETTINGS_ITEM_TYPE {
-        eprintln!(
-            "memry-core: pull: {item_type}:{item_id} delete skipped: settings are never deleted"
-        );
-        totals.skipped += 1;
-        return Ok(());
-    }
-    let txn = nested_tx::begin(conn).map_err(sqlite_failed)?;
-    if let Some(clock) = clock.filter(|clock| !clock.is_empty()) {
-        store::record_tombstone_clock(&txn, item_type, item_id, clock, now_ms)?;
-        if live_clock_is_after(&txn, item_type, item_id, clock)? {
-            txn.commit().map_err(sqlite_failed)?;
-            totals.skipped += 1;
-            return Ok(());
-        }
-    }
-    delete_keep::keep(
-        &txn,
-        item_type,
-        item_id,
-        deleted_at,
-        clock,
-        body_state_vector,
-        clock_device,
-        now_ms,
-    )?;
-    store::mark_deleted(&txn, item_type, item_id, deleted_at, server_cursor, now_ms)?;
-    // A live foreign row keeps its row and body for the drain (#2984). Held
-    // before the queue drops: a queued edit holds tags never pushed. Defense
-    // in depth (VERIFY-5656): no test goes red with the order reversed.
-    let held = item_type == journal::ITEM_TYPE && {
-        journal_day_merge::mark_deleted(&txn, item_id)?;
-        journal_day_merge::hold_for_merge(&txn, item_id, clock)?
-    };
-    // Sent, the queued edit would undelete the item (VERIFY-5426). After
-    // `delete_keep::keep`, which reads the queue (rule 1). A re-create whose
-    // clock is after the delete returned above, still queued.
-    outbox::drop_upserts(&txn, item_type, item_id)?;
-    if held {
-        txn.commit().map_err(sqlite_failed)?;
-        totals.deleted += 1;
-        return Ok(());
-    }
-    projectors::delete(&txn, item_type, item_id, deleted_at)?;
-    let purged = if DOCUMENT_TYPES.contains(&item_type) {
-        // The body debt goes with the body: a pull owed before the delete
-        // would bring the server's surviving log back (#2297).
-        body_debt::settle(&txn, item_id)?;
-        // After `delete_keep::keep`, which reads the queue to decide what text
-        // this device never pushed (#5379).
-        outbox::drop_body_updates(&txn, item_type, item_id)?;
-        let purged = update_log::purge_in(&txn, item_id).map_err(crdt_failed)?;
-        // A same-id revive can still want the note's unsent pictures (§14.8.2).
-        if item_type == notes::ITEM_TYPE {
-            let kept = attachment_uploads::ids_for_note(&txn, item_id)?.len();
-            if kept > 0 {
-                eprintln!(
-                    "memry-core: attachment uploads: note {item_id} was deleted elsewhere; its {kept} unsent picture(s) stay here until it is revived or they are detached"
-                );
-            }
-        }
-        purged
-    } else {
-        0
-    };
-    txn.commit().map_err(sqlite_failed)?;
-    totals.deleted += 1;
-    if purged > 0 {
-        totals.purged_documents.push(item_id.to_owned());
-    }
     Ok(())
-}
-
-/// Whether the live local row's clock happens strictly after `tombstone`.
-///
-/// A row that is already deleted, has no clock, or whose clock will not parse
-/// is not after anything, so the delete applies exactly as before #2409.
-fn live_clock_is_after(
-    conn: &Connection,
-    item_type: &str,
-    item_id: &str,
-    tombstone: &VectorClock,
-) -> Result<bool, StorageError> {
-    let Some(row) = sync_items::load(conn, item_type, item_id)? else {
-        return Ok(false);
-    };
-    let local = row
-        .clock
-        .filter(|_| row.deleted_at.is_none())
-        .and_then(|text| serde_json::from_str::<VectorClock>(&text).ok());
-    Ok(local.is_some_and(|local| compare(&local, tombstone) == ClockOrder::After))
 }
 
 fn sqlite_failed(error: rusqlite::Error) -> StorageError {
@@ -370,230 +312,9 @@ fn sqlite_failed(error: rusqlite::Error) -> StorageError {
     }
 }
 
-/// The CRDT tier's failure, back in the storage vocabulary this path speaks.
-///
-/// [`CrdtError::Storage`] is unwrapped rather than stringified: a purge cannot
-/// fail for any CRDT reason — it decodes nothing — so the only variant reachable
-/// here is a disk or lock failure, and flattening it would turn "out of space"
-/// into "bad document".
-fn crdt_failed(error: CrdtError) -> StorageError {
-    match error {
-        CrdtError::Storage { source } => source,
-        other => StorageError::Failed {
-            what: other.to_string(),
-        },
-    }
-}
-
-/// [`apply_inbound_on`] with no device clock id.
-pub fn apply_inbound(
-    conn: &Connection,
-    record: &InboundRecord,
-    now_ms: i64,
-) -> Result<ApplyOutcome, StorageError> {
-    apply_inbound_on(conn, record, now_ms, None)
-}
-
-/// Chapter 06 §6.8's table, as the one `match` this core makes on it.
-///
-/// Every one of the four rows is here, and the fourth is the one that cost a
-/// user their edit before it was:
-///
-/// - `task` and `project` run §6.3.1's document gate followed by §6.3's
-///   per-field rule;
-/// - `settings` runs §6.9's dotted-path field clocks
-///   ([`crate::sync::settings_merge`]): the payload carries no document
-///   `clock` at all (§13.7.13, §13.9), so §6.3.1's first row would fire on
-///   every pull and the per-path clocks are the whole mechanism. §6.8 forbids
-///   inferring an algorithm from the absence of a field list, so it is named
-///   here rather than falling through `_`;
-/// - **every other subscribed type takes §6.3.1's document-level resolver**
-///   ([`apply_document`]). It is *not* an unconditional wholesale store: a
-///   stale remote `note` record used to overwrite a newer local one, and a
-///   rename made on this device vanished the moment a peer that had not seen
-///   it pushed anything. `inbox`, the calendar types and `canvas` are named
-///   because each runs its desktop handler's rule instead.
-///
-/// `clock_device` is this device's clock id, which a diverged `canvas` needs
-/// for its conflict copy. Without one, that canvas is recorded corrupt rather
-/// than losing either drawing.
-pub fn apply_inbound_on(
-    conn: &Connection,
-    record: &InboundRecord,
-    now_ms: i64,
-    clock_device: Option<&str>,
-) -> Result<ApplyOutcome, StorageError> {
-    // One journal item per day (#2939): a foreign id is owed, never stored.
-    if record.item_type == journal::ITEM_TYPE
-        && let Some(outcome) = journal_day_merge::plan_inbound(conn, record)?
-    {
-        return Ok(outcome);
-    }
-    let in_transaction = !conn.is_autocommit();
-    let merged = match record.item_type.as_str() {
-        tasks::ITEM_TYPE => tasks::apply_remote(conn, record, now_ms, clock_device),
-        projects::ITEM_TYPE => projects::apply_remote(conn, record, now_ms),
-        settings::SETTINGS_ITEM_TYPE => settings_merge::apply_remote_merged(conn, record, now_ms),
-        // `tags` and `properties` per unit, the rest by §6.3.1 (§6.12, #5508).
-        journal::ITEM_TYPE => journal_merge::apply_remote(conn, record, now_ms, clock_device),
-        // "absent key keeps, explicit null clears" (desktop's inbox handler).
-        inbox::ITEM_TYPE => inbox::merge::apply_remote(conn, record, now_ms),
-        // Desktop's four calendar handlers (spec 007 CL010/CL011).
-        t if calendar_items::is_calendar_type(t) => {
-            calendar_items::merge::apply_remote(conn, record, now_ms)
-        }
-        // Whole-document LWW plus desktop's conflict copy (canvas-handler.ts).
-        canvas::ITEM_TYPE => canvas::merge::apply_remote(conn, record, now_ms, clock_device),
-        _ => apply_document(conn, record, now_ms, clock_device),
-    };
-    match merged {
-        Ok(inbound) => Ok(outcome(inbound)),
-        // SQLite rolled back the caller's whole transaction (a full disk, an
-        // interrupt): the page's earlier records are gone, so the failure is
-        // the page's, not this record's.
-        Err(error) if in_transaction && conn.is_autocommit() => Err(error),
-        Err(error) => refuse(conn, record, &error.to_string(), now_ms),
-    }
-}
-
-/// §6.8's fourth row: §6.3.1's document-level resolver, with no per-field step
-/// under it.
-///
-/// The three actions are the chapter's, verbatim. `concurrent` is the one the
-/// table does not spell out for a type with no `fieldClocks`, and the answer
-/// falls out of what a merge *is* here: there are no fields to arbitrate, so
-/// the remote payload applies and the **merged** clock is what gets stored
-/// (§6.3.1, `mergedClock = merge(local, remote)`). Storing the remote's clock
-/// instead would drop the local's ticks, lower `clockTotal` and hand the next
-/// concurrent peer the win (§6.10).
-///
-/// **Nothing here enqueues** (§6.5.2 P3), including on the merge branch.
-fn apply_document(
-    conn: &Connection,
-    record: &InboundRecord,
-    now_ms: i64,
-    clock_device: Option<&str>,
-) -> Result<Inbound, StorageError> {
-    let kept = crate::domain::note_file::keep_own_file(conn, record)?;
-    let record = kept.as_ref().unwrap_or(record);
-    let kept_color = preserve_absent_icon_color(conn, record)?;
-    let record = kept_color.as_ref().unwrap_or(record);
-    // A day's pictures merge id by id, and the merge may owe a push (#5800).
-    if record.item_type == notes::ITEM_TYPE && day_picture_refs::is_day_note(&record.item_id) {
-        return day_picture_refs::apply_remote(conn, record, now_ms, clock_device);
-    }
-    match task_merge::document_gate(conn, record)? {
-        Gate::Wholesale => task_merge::wholesale(conn, record, now_ms),
-        Gate::Skip => Ok(Inbound::Skipped),
-        Gate::Merge {
-            remote,
-            merged_clock,
-            ..
-        } => {
-            let payload_json = task_merge::with_clock(&remote, &merged_clock)?;
-            let merged = InboundRecord {
-                payload_json,
-                ..record.clone()
-            };
-            task_merge::wholesale(conn, &merged, now_ms)
-        }
-    }
-}
-
-/// Protocol §13.4 for `iconColor` on `note` and `folder_config`:
-/// - absent `iconColor` preserves local `iconColor`
-/// - clearing `emoji`/`icon` (`null`) without explicit `iconColor` clears `iconColor` too
-fn preserve_absent_icon_color(
-    conn: &Connection,
-    record: &InboundRecord,
-) -> Result<Option<InboundRecord>, StorageError> {
-    let icon_key = match record.item_type.as_str() {
-        "note" => "emoji",
-        "folder_config" => "icon",
-        _ => return Ok(None),
-    };
-    if record.deleted_at.is_some() {
-        return Ok(None);
-    }
-    let Ok(remote) = crate::storage::repositories::StoredPayload::parse(&record.payload_json)
-    else {
-        return Ok(None);
-    };
-    if remote.object().contains_key("iconColor") {
-        return Ok(None);
-    }
-    if matches!(remote.object().get(icon_key), Some(serde_json::Value::Null)) {
-        return Ok(Some(InboundRecord {
-            payload_json: remote.merge(&[(
-                "iconColor",
-                crate::storage::repositories::Change::Set(serde_json::Value::Null),
-            )]),
-            ..record.clone()
-        }));
-    }
-    let Some(row) = sync_items::load(conn, &record.item_type, &record.item_id)? else {
-        return Ok(None);
-    };
-    let local = match (row.deleted_at, row.payload.as_deref()) {
-        (None, Some(raw)) => crate::storage::repositories::StoredPayload::parse(raw).ok(),
-        _ => None,
-    };
-    let Some(color) = local
-        .as_ref()
-        .and_then(|stored| stored.object().get("iconColor"))
-        .filter(|value| value.is_string())
-    else {
-        return Ok(None);
-    };
-    Ok(Some(InboundRecord {
-        payload_json: remote.merge(&[(
-            "iconColor",
-            crate::storage::repositories::Change::Set(color.clone()),
-        )]),
-        ..record.clone()
-    }))
-}
-
-/// The merge's own vocabulary, in the pull's.
-///
-/// `Merged`'s conflict set is deliberately dropped here. §6.5.3 and §6.5.4
-/// make the conflicts something a *caller* may show a user; §6.3.1's core
-/// obligation is that the core writes them nowhere, because desktop's
-/// `superseded` rows sync to every device as `task_activity`.
-fn outcome(inbound: Inbound) -> ApplyOutcome {
-    match inbound {
-        Inbound::Applied | Inbound::Merged { .. } => ApplyOutcome::Applied,
-        Inbound::Skipped => ApplyOutcome::Skipped,
-        Inbound::Corrupt { reason } => ApplyOutcome::Corrupt { reason },
-    }
-}
-
-/// A merge that could not proceed: the row stays, flagged, and the page goes
-/// on (§13.2 rule 5).
-///
-/// The merge branch rolled its transaction back before returning, so nothing
-/// half-written survives. Writing the flag through the same connection is also
-/// the honest test of *why* the merge failed: a payload this build cannot read
-/// leaves the flag; a disk or lock failure fails here too and propagates,
-/// rather than being recorded as a corrupt payload it never was.
-fn refuse(
-    conn: &Connection,
-    record: &InboundRecord,
-    reason: &str,
-    now_ms: i64,
-) -> Result<ApplyOutcome, StorageError> {
-    sync_items::upsert_metadata_only(
-        conn,
-        &record.item_type,
-        &record.item_id,
-        now_ms,
-        record.server_cursor,
-    )?;
-    sync_items::mark_corrupt(conn, &record.item_type, &record.item_id, reason, now_ms)?;
-    Ok(ApplyOutcome::Corrupt {
-        reason: reason.to_owned(),
-    })
-}
-
+#[cfg(test)]
+mod bench;
+#[cfg(test)]
+mod feed_tests;
 #[cfg(test)]
 mod tests;

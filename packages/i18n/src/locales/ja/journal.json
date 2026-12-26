@@ -196,8 +196,7 @@
     "fileNotFound": "ファイルが見つかりません：{target}",
     "openLinkedItemFailed": "リンク先の項目を開けませんでした",
     "errorPrefix": "エラー：",
-    "deleteFailed": "ジャーナルの記録を削除できませんでした",
-    "bookmarkFailed": "ブックマークを更新できませんでした"
+    "deleteFailed": "ジャーナルの記録を削除できませんでした"
   },
   "export": {
     "noteTitle": "ジャーナル - {year}年{month}{day}日"

@@ -14,6 +14,7 @@ import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { AssistantActions } from './assistant-actions'
 import { AgentSourceRefsProvider, CitedMemryLink } from './memry-links'
+import { isModelRejectedError } from '../model-errors'
 import { ThinkingIndicator, useSilentSince } from './thinking-indicator'
 
 /** Stable identity: a new `components` object would defeat the renderer's own memoisation. */
@@ -123,7 +124,11 @@ function AssistantMessageContent({
         )}
         {message.status === 'error' ? (
           <div className="rounded-md border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">
-            <p className="font-medium">{t('agentChat.errors.turnFailed')}</p>
+            <p className="font-medium">
+              {isModelRejectedError(message.content.data.text)
+                ? t('agentChat.errors.modelRejected')
+                : t('agentChat.errors.turnFailed')}
+            </p>
             {answerStarted && (
               <p className="mt-1 whitespace-pre-wrap break-words">{message.content.data.text}</p>
             )}

@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button'
 import { extractErrorMessage } from '@/lib/ipc-error'
 import { useT } from '@memry/i18n/renderer'
 import type { NoteFilesRetry } from '@memry/contracts/ipc-attachments'
+import { onSyncStatusChanged, syncService } from '@/services/sync-service'
 
 /**
  * A note that misses no file answers at once. Showing the notice only past this
@@ -11,7 +12,7 @@ import type { NoteFilesRetry } from '@memry/contracts/ipc-attachments'
  */
 const SHOW_DOWNLOADING_AFTER_MS = 300
 
-/** `failure` is main's error message, or what the IPC call threw. */
+/** `failure` is the command's error message, or what the call threw. */
 type DownloadState = 'idle' | 'downloading' | { failure: unknown; retry: NoteFilesRetry }
 
 /**
@@ -23,14 +24,14 @@ const asksOnSync = (state: DownloadState): boolean =>
 
 /**
  * With attachment auto-download off, a note's files stay on the server until
- * the note is opened (#5616). Mounting this asks main for them and shows the
+ * the note is opened (#5616). Mounting this asks Rust for them and shows the
  * outcome, and each sync status change asks again while a sync pass can bring
  * one; each block re-renders on its own once its file lands. Mount it with
  * `key={noteId}` so another note starts from a clean state.
  */
 export function NoteFilesDownloadNotice({ noteId }: { noteId: string }): React.JSX.Element {
   const [attempt, setAttempt] = useState(0)
-  // Each attempt mounts afresh, so Try again asks main again.
+  // Each attempt mounts afresh, so Try again asks again.
   return (
     <NoteFilesDownload
       key={attempt}
@@ -65,7 +66,7 @@ function NoteFilesDownload({
         if (current) setState('downloading')
       }, SHOW_DOWNLOADING_AFTER_MS)
       try {
-        const result = await window.api.syncAttachments.downloadNoteFiles({ noteId })
+        const result = await syncService.downloadNoteFiles(noteId)
         settled = result.success ? 'idle' : { failure: result.error, retry: result.retry ?? 'now' }
       } catch (err) {
         settled = { failure: err, retry: 'now' }
@@ -75,7 +76,7 @@ function NoteFilesDownload({
       if (current) setState(settled)
     }
     void ask()
-    const unsubscribe = window.api.onSyncStatusChanged(() => {
+    const unsubscribe = onSyncStatusChanged(() => {
       if (!asking && asksOnSync(settled)) void ask()
     })
     return () => {

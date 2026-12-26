@@ -25,10 +25,13 @@ use crate::api::errors::ApiError;
 use crate::crypto::sodium;
 use crate::protocol::account;
 use crate::protocol::http::{ApiRequest, Auth, HttpClient};
-use crate::protocol::linking::transfer::{VAULT_TRANSFER_AAD_PREFIX, VAULT_TRANSFER_VERSION};
+use crate::protocol::linking::provider_auth::seal_provider_auth;
+use crate::protocol::linking::transfer::{
+    TransferredVault, VAULT_TRANSFER_AAD_PREFIX, VAULT_TRANSFER_VERSION,
+};
 use crate::protocol::linking::{
-    self, LinkingError, confirm_mac, linking_proof_message, vault_transfer_confirm_message,
-    verify_confirm_mac,
+    self, LinkingError, LinkingSubkeys, confirm_mac, linking_proof_message,
+    vault_transfer_confirm_message, verify_confirm_mac,
 };
 use crate::seams::secure_store::{SecureStore, SecureStoreKey};
 
@@ -71,33 +74,52 @@ pub struct DeviceApprover {
     pending: Mutex<Option<Pending>>,
 }
 
-/// The `approve` body, built offline so it can be tested without a server.
-pub(crate) fn approval_body(
+/// §3.9's first step: the new device's `newDeviceConfirm`, verified under the confirm-channel
+/// key. The subkeys come back only when it verifies.
+pub(crate) fn verified_subkeys(
     session_id: &str,
     my_secret: &[u8],
     device_public_b64: &str,
     device_confirm_b64: &str,
-    master_key: &[u8],
-    vault_ids: &[String],
-) -> Result<Json, LinkingError> {
+) -> Result<LinkingSubkeys, LinkingError> {
     let device_public = linking::decode_b64("newDevicePublicKey", device_public_b64)?;
     let shared = linking::shared_secret(my_secret, &device_public)?;
     let subkeys = linking::derive_subkeys(&shared)?;
     let proof = linking_proof_message(session_id, device_public_b64)?;
     verify_confirm_mac(&proof, device_confirm_b64, &subkeys.mac)?;
+    Ok(subkeys)
+}
 
+/// The `approve` body, sealed under [`verified_subkeys`], built offline so it can be tested
+/// without a server. `provider_auth` is the desktop's plaintext for §3.10's soft-fail block
+/// (`linking-service.ts:719-728`); none sends none of its four fields.
+pub(crate) fn approval_body(
+    session_id: &str,
+    subkeys: &LinkingSubkeys,
+    master_key: &[u8],
+    vaults: &[TransferredVault],
+    provider_auth: Option<&[u8]>,
+) -> Result<Json, LinkingError> {
     let nonce = sodium::random_bytes(NONCE_BYTES);
-    let (block, key_confirm) = linking::send_master_key(session_id, master_key, &subkeys, &nonce)?;
+    let (block, key_confirm) = linking::send_master_key(session_id, master_key, subkeys, &nonce)?;
     let mut body = json!({
         "sessionId": session_id,
         "encryptedMasterKey": block.encrypted_master_key_b64,
         "encryptedKeyNonce": block.encrypted_key_nonce_b64,
         "keyConfirm": B64.encode(key_confirm),
     });
-    if !vault_ids.is_empty() {
+    if let Some(plaintext) = provider_auth {
+        let nonce = sodium::random_bytes(NONCE_BYTES);
+        let block = seal_provider_auth(session_id, plaintext, subkeys, &nonce)?;
+        body["encryptedProviderAuth"] = json!(block.sealed.ciphertext_b64);
+        body["encryptedProviderAuthNonce"] = json!(block.sealed.nonce_b64);
+        body["providerAuthConfirm"] = json!(block.sealed.confirm_b64);
+        body["providerAuthVersion"] = json!(block.version);
+    }
+    if !vaults.is_empty() {
         let plaintext = json!({
             "version": VAULT_TRANSFER_VERSION,
-            "vaults": vault_ids.iter().map(|id| json!({"vaultUuid": id})).collect::<Vec<_>>(),
+            "vaults": vaults.iter().map(TransferredVault::to_json).collect::<Vec<_>>(),
         })
         .to_string();
         let nonce = sodium::random_bytes(NONCE_BYTES);
@@ -224,6 +246,25 @@ impl DeviceApprover {
     /// vault list, and posts `POST /auth/linking/approve`. The invite is
     /// cleared either way.
     pub async fn approve(&self) -> Result<(), LinkingError> {
+        self.approve_with_fallback(Vec::new(), None).await
+    }
+
+    /// Drops the pending invite and its ephemeral secret. Blocking, no I/O.
+    pub fn cancel(&self) {
+        *self.pending.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    }
+}
+
+impl DeviceApprover {
+    /// [`Self::approve`], sending `fallback` as the vault list when the account lists none or
+    /// the list cannot be read (Electron's `collectVaultTransfer`): the desktop sends its open
+    /// vault's server id. `provider_auth` is the desktop's Google token plaintext, sealed into
+    /// §3.10's provider-auth block. Not exported over UniFFI: no token crosses the FFI.
+    pub async fn approve_with_fallback(
+        &self,
+        fallback: Vec<String>,
+        provider_auth: Option<Zeroizing<Vec<u8>>>,
+    ) -> Result<(), LinkingError> {
         let (session_id, secret) = self.current()?;
         let result = async {
             let session = self.session(&session_id).await?;
@@ -234,8 +275,7 @@ impl DeviceApprover {
             let confirm = session["newDeviceConfirm"]
                 .as_str()
                 .ok_or_else(|| malformed(path, "no newDeviceConfirm"))?;
-            // Verified inside `approval_body` before the key is used; read the
-            // key only after the session answered.
+            let subkeys = verified_subkeys(&session_id, &secret, public, confirm)?;
             let master_key = Zeroizing::new(self.store.get(SecureStoreKey::MasterKey)?.ok_or(
                 LinkingError::InvalidLength {
                     what: "master key".into(),
@@ -243,11 +283,35 @@ impl DeviceApprover {
                     actual: 0,
                 },
             )?);
-            let vaults: Vec<String> = account::vaults(&self.http)
+            // Each row with its item count and creation time (`buildVaultTransfer`,
+            // `vault-transfer.ts:57-66`), which the new device's picker shows.
+            let listed: Vec<TransferredVault> = account::vault_directory(&self.http)
                 .await
-                .map(|rows| rows.into_iter().map(|v| v.id).collect())
+                .map(|rows| {
+                    rows.into_iter()
+                        .map(|row| TransferredVault {
+                            summary: row.summary,
+                            item_count: Some(row.item_count),
+                            created_at: row.created_at,
+                        })
+                        .collect()
+                })
                 .unwrap_or_default();
-            let body = approval_body(&session_id, &secret, public, confirm, &master_key, &vaults)?;
+            let vaults = if listed.is_empty() {
+                fallback
+                    .into_iter()
+                    .map(TransferredVault::id_only)
+                    .collect()
+            } else {
+                listed
+            };
+            let body = approval_body(
+                &session_id,
+                &subkeys,
+                &master_key,
+                &vaults,
+                provider_auth.as_deref().map(Vec::as_slice),
+            )?;
             let _: Json = self
                 .http
                 .send_json(
@@ -261,11 +325,6 @@ impl DeviceApprover {
         .await;
         self.cancel();
         result
-    }
-
-    /// Drops the pending invite and its ephemeral secret. Blocking, no I/O.
-    pub fn cancel(&self) {
-        *self.pending.lock().unwrap_or_else(|e| e.into_inner()) = None;
     }
 }
 
@@ -337,6 +396,7 @@ mod tests {
         assert!(matches!(other, ApiError::Status { status: 429, .. }));
     }
     use crate::protocol::linking::MasterKeyBlock;
+    use crate::protocol::linking::provider_auth::{ProviderAuthBlock, open_provider_auth};
     use crate::protocol::linking::routes::EncryptedBlock;
     use crate::protocol::linking::transfer::open_vault_transfer;
 
@@ -356,13 +416,23 @@ mod tests {
         let device_confirm = B64.encode(confirm_mac(&proof, &device_keys.mac).expect("m"));
 
         let master = vec![7u8; 32];
-        let body = approval_body(
+        let subkeys = verified_subkeys(
             session,
             &approver_secret,
             &device_public_b64,
             &device_confirm,
+        )
+        .expect("verified");
+        let body = approval_body(
+            session,
+            &subkeys,
             &master,
-            &["vault-1".into()],
+            &[TransferredVault {
+                item_count: Some(12),
+                created_at: Some(1_700_000_000),
+                ..TransferredVault::id_only("vault-1".into())
+            }],
+            Some(br#"{"version":1,"providers":[]}"#),
         )
         .expect("body");
 
@@ -392,20 +462,62 @@ mod tests {
             &device_keys,
         )
         .expect("transfer");
-        assert_eq!(vaults[0].id, "vault-1");
+        assert_eq!(
+            (
+                vaults[0].summary.id.as_str(),
+                vaults[0].item_count,
+                vaults[0].created_at
+            ),
+            ("vault-1", Some(12), Some(1_700_000_000))
+        );
+
+        let tokens = open_provider_auth(
+            session,
+            &ProviderAuthBlock {
+                sealed: EncryptedBlock {
+                    ciphertext_b64: body["encryptedProviderAuth"].as_str().expect("p").into(),
+                    nonce_b64: body["encryptedProviderAuthNonce"]
+                        .as_str()
+                        .expect("p")
+                        .into(),
+                    confirm_b64: body["providerAuthConfirm"].as_str().expect("p").into(),
+                },
+                version: body["providerAuthVersion"].as_u64().expect("p"),
+            },
+            &device_keys,
+        )
+        .expect("provider auth");
+        assert_eq!(tokens.as_slice(), br#"{"version":1,"providers":[]}"#);
+    }
+
+    /// An approver with no Google account sends none of the block's four fields.
+    #[test]
+    fn no_provider_auth_sends_no_block() {
+        let keys = LinkingSubkeys {
+            encryption: Zeroizing::new(vec![1u8; 32]),
+            mac: Zeroizing::new(vec![2u8; 32]),
+            sas: Zeroizing::new(vec![3u8; 32]),
+        };
+        let body = approval_body("s", &keys, &[7u8; 32], &[], None).expect("body");
+        for field in [
+            "encryptedProviderAuth",
+            "encryptedProviderAuthNonce",
+            "providerAuthConfirm",
+            "providerAuthVersion",
+        ] {
+            assert!(body.get(field).is_none(), "{field} was sent");
+        }
     }
 
     #[test]
     fn a_device_confirm_that_does_not_verify_is_refused_before_sealing() {
         let (_, approver_secret) = linking::ephemeral_keypair().expect("a");
         let (device_public, _) = linking::ephemeral_keypair().expect("d");
-        let refused = approval_body(
+        let refused = verified_subkeys(
             "s",
             &approver_secret,
             &B64.encode(device_public),
             &B64.encode([0u8; 32]),
-            &[7u8; 32],
-            &[],
         );
         assert!(matches!(refused, Err(LinkingError::ConfirmMacInvalid)));
     }

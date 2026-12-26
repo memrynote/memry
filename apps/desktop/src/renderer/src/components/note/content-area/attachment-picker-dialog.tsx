@@ -17,7 +17,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
-import type { VaultAttachmentEntry } from '@memry/rpc/notes'
+import type { VaultAttachmentEntry } from '@memry/contracts/notes-api'
 import { DEFAULT_IMAGE_PREVIEW_WIDTH } from '@memry/editor-schema/blocks'
 import { useT } from '@memry/i18n/renderer'
 import { notesService } from '@/services/notes-service'
@@ -76,7 +76,7 @@ export function buildInsertedAttachmentBlock(result: InsertedAttachment) {
 
 /**
  * Video containers the app accepts (#2190). Mirrors `ALLOWED_VIDEO_EXTENSIONS`
- * in `apps/desktop/src/main/vault/attachments.ts`, which is the source of truth
+ * in `electron-final:src/main/vault/attachments.ts`, which is the source of truth
  * — the renderer cannot import from main.
  *
  * Only what Chromium plays without a transcode; `video/*` in the OS dialog

@@ -1,0 +1,45 @@
+--MultipartBoundary_Kick
+Content-Type: text/html
+
+<html lang="en-US">
+<head>
+<title>Kickoff</title>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
+<meta name="created" content="2025-03-04T09:15:00.0000000" />
+</head>
+<body data-absolute-enabled="true" style="font-family:Calibri;font-size:11pt">
+<div style="position:absolute;left:48px;top:115px;width:624px">
+<h1>Kickoff</h1>
+<p data-tag="to-do">Book the room</p>
+<p data-tag="to-do:completed">Send the agenda</p>
+<p data-tag="important">Budget is fixed</p>
+<p>Run <span style="font-family:Consolas">pnpm test</span> and <span style="font-weight:bold">ship</span> <span style="font-style:italic;text-decoration:line-through">later</span></p>
+<p><a href="onenote:https://d.docs.live.net/abc/Documents/Work/Plans.one#Meeting%20notes&amp;section-id={1}&amp;page-id={2}&amp;end">Meeting notes</a> and <a href="https://example.com/brief">the brief</a></p>
+<p>Area: <math xmlns="http://www.w3.org/1998/Math/MathML"><msup><mi>r</mi><mn>2</mn></msup><mo>&#x22C5;</mo><mi>&#x3C0;</mi></math></p>
+<img alt="Whiteboard" src="https://graph.microsoft.com/v1.0/me/onenote/resources/r-photo/$value" data-src-type="image/png" width="320" height="240" />
+<img alt="Missing scan" src="https://graph.microsoft.com/v1.0/me/onenote/resources/r-missing/$value" data-src-type="image/jpeg" />
+<p><img alt="Pasted
+ [chart]" src="data:image/gif;base64,R0lGODlhAQABAIAAAP///wAAACH5BAEAAAAALAAAAAABAAEAAAICRAEAOw==" /></p>
+<object data-attachment="Agenda.pdf" type="application/pdf" data="https://graph.microsoft.com/v1.0/me/onenote/resources/r-agenda/$value" />
+<object data-attachment="Deck.pptx" type="application/vnd.openxmlformats-officedocument.presentationml.presentation" data="https://graph.microsoft.com/v1.0/me/onenote/resources/r-deck/$value" />
+<object data-attachment="setup.exe" type="application/octet-stream" data="https://graph.microsoft.com/v1.0/me/onenote/resources/r-setup/$value" />
+<iframe src="https://www.youtube.com/embed/abc123"></iframe>
+</div>
+</body>
+</html>
+--MultipartBoundary_Kick
+Content-Type: application/inkml+xml
+
+<?xml version="1.0" encoding="UTF-8"?>
+<inkml:ink xmlns:inkml="http://www.w3.org/2003/InkML">
+  <inkml:definitions>
+    <inkml:brush xml:id="br1">
+      <inkml:brushProperty name="color" value="#1F4E79"/>
+      <inkml:brushProperty name="width" value="53"/>
+      <inkml:brushProperty name="height" value="53"/>
+    </inkml:brush>
+  </inkml:definitions>
+  <inkml:trace brushRef="#br1">1200 1500, 1300 1620, 1450 1700, 1600 1690</inkml:trace>
+  <inkml:trace brushRef="#br1">2000 1500, 2100 1800</inkml:trace>
+</inkml:ink>
+--MultipartBoundary_Kick--

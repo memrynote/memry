@@ -1,8 +1,6 @@
 //! #2845: a wiki link alone on its line carries `size`, `cover` and `preview`
 //! as ordinary attributes of its `wikiLink` element. The core reads them as
-//! `mark_attrs`, carries them through body edits, and reads the
-//! `<!-- link-card:{...} -->` marker line only where it seeds a body from
-//! markdown (desktop owns every other conversion).
+//! `mark_attrs`, carries them through body edits and seeds them from a template.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -11,7 +9,7 @@ use memry_core::crdt::DocumentRegistry;
 use memry_core::crdt::blocks::{InlineRun, extract_blocks};
 use memry_core::crdt::body_edit::{BlockEdit, apply};
 use memry_core::crdt::canonical::canonical_fragment;
-use memry_core::crdt::markdown_seed::{LinkSize, SeedInline, plan};
+use memry_core::crdt::markdown_seed::seed_document;
 use memry_core::crdt::registry::{Document, UpdateSink};
 use yrs::{
     Any, Doc, ReadTxn as _, Transact as _, Xml as _, XmlElementPrelim, XmlFragment as _,
@@ -181,19 +179,17 @@ fn an_inserted_link_stores_the_flags_as_booleans() {
     assert_card(&link(&document));
 }
 
-/// A template that holds the marker seeds the card: the paragraph that is one
-/// link becomes a `wikiLink` with the marker's settings (`markdown-seed` vectors).
 #[test]
-fn a_marker_line_seeds_the_link_it_describes() {
+fn a_seeded_card_exposes_the_same_display_attributes_as_a_peer_card() {
+    let sink: UpdateSink = Arc::new(|_, _| {});
+    let document = DocumentRegistry::new("device-link-card", sink)
+        .get_or_open("abc123def456")
+        .expect("open");
     let marker = r#"<!-- link-card:{"size":"medium","cover":true,"preview":true} -->"#;
-    let seeded = plan(&format!("{marker}\n[[Dune]]"));
-    assert!(seeded.fallbacks.is_empty(), "{:?}", seeded.fallbacks);
-    let [block] = seeded.blocks.as_slice() else {
-        panic!("one block: {:?}", seeded.blocks);
-    };
-    assert!(matches!(
-        block.content.as_slice(),
-        [SeedInline::WikiLink(link)]
-            if link.target == "Dune" && link.size == LinkSize::Medium && link.cover && link.preview
-    ));
+    let seeded = seed_document(&document, &format!("{marker}\n[[Dune]]")).expect("seed");
+    assert!(seeded.fallbacks.is_empty());
+    let blocks = extract_blocks(&document).expect("blocks");
+    assert_eq!(blocks.len(), 1);
+    assert_eq!(blocks[0].inline.len(), 1);
+    assert_card(&blocks[0].inline[0]);
 }

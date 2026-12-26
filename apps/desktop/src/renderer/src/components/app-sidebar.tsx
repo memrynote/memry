@@ -32,6 +32,7 @@ import { SidebarPanelHeader } from '@/components/sidebar/sidebar-panel-header'
 import { SidebarSection } from '@/components/sidebar-section'
 import { NotesTree, type NotesTreeActions } from '@/components/notes-tree'
 import { SidebarTagList } from '@/components/sidebar/sidebar-tag-list'
+import { SidebarEncryptionSetupRow } from '@/components/sidebar/sidebar-encryption-setup-row'
 import { SidebarUpdateRow } from '@/components/sidebar/sidebar-update-row'
 import { SidebarFeedbackButton } from '@/components/sidebar/sidebar-feedback-button'
 import { SidebarSettingsButton } from '@/components/sidebar/sidebar-settings-button'
@@ -74,6 +75,12 @@ import { getAllSupportedExtensions, getExtension, getFileType } from '@memry/sha
 import { createLogger } from '@/lib/logger'
 import { trackRendererError } from '@/lib/telemetry-diagnostics'
 import { useFileDrop, FILE_DROP_FOLDER_ATTR } from '@/hooks/use-file-drop'
+import {
+  dropErrorMessage,
+  droppedNames,
+  withStagedFiles,
+  type DroppedFiles
+} from '@/lib/drop-stage'
 import { extractErrorMessage } from '@/lib/ipc-error'
 import { runCommand } from '@/commands'
 import { useT } from '@memry/i18n/renderer'
@@ -119,6 +126,7 @@ function AppSidebarInner({ currentPage: _currentPage, viewCounts, ...props }: Ap
   const sortLabels = useSidebarSortLabels()
   const treeViewOptions = useSidebarTreeViewOptions()
   const { t: tNotes } = useT('notes')
+  const { t: tMenu } = useT('menu')
   const [tagsActions, setTagsActions] = useState<React.ReactNode>(null)
   const notesActionsRef = useRef<NotesTreeActions | null>(null)
   const [foldersExpanded, setFoldersExpanded] = useState(false)
@@ -126,10 +134,13 @@ function AppSidebarInner({ currentPage: _currentPage, viewCounts, ...props }: Ap
 
   const { showFiles } = treeViewOptions
   const handleFileDrop = useCallback(
-    async (paths: string[], targetFolder: string) => {
+    async (dropped: DroppedFiles, targetFolder: string) => {
       try {
-        // Where the file was dropped, not what happened to be selected.
-        const result = await notesService.importFiles(paths, targetFolder)
+        // Where the file was dropped, not what happened to be selected. A drop has no path, so
+        // the files are staged for the import and released when it settles.
+        const result = await withStagedFiles(dropped, (paths) =>
+          notesService.importFiles(paths, targetFolder)
+        )
         const tCommon = getI18n().getFixedT(null, 'common')
 
         if (result.imported > 0) {
@@ -137,7 +148,9 @@ function AppSidebarInner({ currentPage: _currentPage, viewCounts, ...props }: Ap
           // appear, which reads as a failed import unless the toast says why.
           const hidesSomeImports =
             !showFiles &&
-            paths.some((path) => (getFileType(getExtension(path)) ?? 'markdown') !== 'markdown')
+            droppedNames(dropped).some(
+              (name) => (getFileType(getExtension(name)) ?? 'markdown') !== 'markdown'
+            )
           const message = tCommon('toast.filesImported', { count: result.imported })
           if (hidesSomeImports) {
             toast.success(message, { description: tCommon('toast.filesHiddenInSidebar') })
@@ -152,12 +165,7 @@ function AppSidebarInner({ currentPage: _currentPage, viewCounts, ...props }: Ap
         }
       } catch (err) {
         log.error('Failed to import dropped files', err)
-        toast.error(
-          extractErrorMessage(
-            err,
-            getI18n().getFixedT(null, 'common')('phaseI.errors.failedToImportFiles')
-          )
-        )
+        toast.error(dropErrorMessage(err))
       }
     },
     [showFiles]
@@ -182,10 +190,10 @@ function AppSidebarInner({ currentPage: _currentPage, viewCounts, ...props }: Ap
 
   // Tab navigation hook
   const { openSidebarItem, isActiveItem } = useSidebarNavigation()
+  const { updateTabTitleByEntityId } = useTabActions()
   // Plain opens/creations honour the "clicking a page opens a new tab"
   // preference (#1644); openSidebarItem carries it internally for its rows.
   const { openPage } = useOpenPage()
-  const { updateTabTitleByEntityId } = useTabActions()
   const { isEnabled } = useFeatureFlags()
 
   // First-launch interactive tour (runs once per install)
@@ -381,7 +389,6 @@ function AppSidebarInner({ currentPage: _currentPage, viewCounts, ...props }: Ap
       try {
         if (editingProject) {
           await tasksContext.updateProject(project.id, project)
-          updateTabTitleByEntityId(project.id, project.name)
           toast.success(tTasks('toasts.projectUpdated'))
         } else {
           await tasksContext.addProject(project)
@@ -392,7 +399,7 @@ function AppSidebarInner({ currentPage: _currentPage, viewCounts, ...props }: Ap
         toast.error(tTasks('toasts.projectSaveError'))
       }
     },
-    [tasksContext, editingProject, tTasks, updateTabTitleByEntityId]
+    [tasksContext, editingProject, tTasks]
   )
 
   const handleRenameProject = useCallback(
@@ -406,7 +413,7 @@ function AppSidebarInner({ currentPage: _currentPage, viewCounts, ...props }: Ap
         toast.error(extractErrorMessage(error, tTasks('toasts.projectSaveError')))
       }
     },
-    [tasksContext, tTasks, updateTabTitleByEntityId]
+    [tasksContext, updateTabTitleByEntityId, tTasks]
   )
 
   const handleDeleteProject = useCallback(() => {
@@ -485,7 +492,11 @@ function AppSidebarInner({ currentPage: _currentPage, viewCounts, ...props }: Ap
             />
             <SidebarSectionAction
               icon={foldersExpanded ? ChevronsDown : ChevronsUp}
-              label={foldersExpanded ? 'Collapse all folders' : 'Expand all folders'}
+              label={
+                foldersExpanded
+                  ? tMenu('commands.collapseFolders')
+                  : tMenu('commands.expandFolders')
+              }
               onClick={() => {
                 if (foldersExpanded) {
                   notesActionsRef.current?.collapseAll()
@@ -784,6 +795,7 @@ function AppSidebarInner({ currentPage: _currentPage, viewCounts, ...props }: Ap
         </SidebarContent>
         <SidebarFooter className={cn('gap-2 p-2', isSettingsOpen && 'hidden')}>
           <GithubStarCard />
+          <SidebarEncryptionSetupRow />
           <SidebarUpdateRow />
           <SidebarVaultDots pages={vaultPages} />
         </SidebarFooter>

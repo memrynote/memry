@@ -1,3 +1,4 @@
+import { commands } from '../../../generated/bindings'
 import { DndContext } from '@dnd-kit/core'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -28,6 +29,7 @@ const source = (id: string, title: string): CalendarSourceRecord => ({
   isMemryManaged: false,
   syncCursor: null,
   syncStatus: 'ok',
+  lastError: null,
   lastSyncedAt: null,
   metadata: null,
   archivedAt: null,
@@ -69,6 +71,7 @@ const item = (
     isMemryManaged: true
   },
   binding: null,
+  snoozeOffsetMinutes: null,
   ...overrides
 })
 
@@ -87,8 +90,8 @@ const mocks = vi.hoisted(() => ({
   openTab: vi.fn(),
   promoteExternal: vi.fn(),
   reminderGet: vi.fn(),
-  setCalendarGoogleSettings: vi.fn(),
   taskUpdate: vi.fn(),
+  toastError: vi.fn(),
   setDayPanelDate: vi.fn(),
   setAnchorDate: vi.fn((next: string | ((current: string) => string)) => {
     mocks.anchorDate = typeof next === 'function' ? next(mocks.anchorDate) : next
@@ -414,6 +417,10 @@ vi.mock('@/services/tasks-service', () => ({
   }
 }))
 
+vi.mock('sonner', () => ({
+  toast: { error: mocks.toastError, success: vi.fn() }
+}))
+
 vi.mock('@/lib/logger', () => ({
   createLogger: () => ({ error: mocks.logError })
 }))
@@ -461,6 +468,12 @@ beforeEach(() => {
     })
   ]
   mocks.getSettings.mockResolvedValue({ promoteConfirmDismissed: false })
+  const getGroup = vi.mocked(commands.settingsGetGroup)
+  const defaultGet = getGroup.getMockImplementation()
+  if (!defaultGet) throw new Error('Missing settings group mock')
+  getGroup.mockImplementation((group) =>
+    group === 'calendar.google' ? mocks.getSettings() : defaultGet(group)
+  )
   mocks.createEvent.mockResolvedValue({ success: true, eventId: 'created-1' })
   mocks.updateEvent.mockResolvedValue({ success: true })
   mocks.taskUpdate.mockResolvedValue({ success: true, task: null })
@@ -482,14 +495,6 @@ beforeEach(() => {
     visibility: 'default',
     conferenceData: null
   })
-  window.api = {
-    ...window.api,
-    settings: {
-      ...window.api.settings,
-      getCalendarGoogleSettings: mocks.getSettings,
-      setCalendarGoogleSettings: mocks.setCalendarGoogleSettings
-    }
-  }
 })
 
 describe('CalendarPage callback coverage', () => {
@@ -600,7 +605,7 @@ describe('CalendarPage callback coverage', () => {
     fireEvent.click(screen.getByText('select external'))
     fireEvent.click(await screen.findByText('promote remember'))
     await waitFor(() =>
-      expect(mocks.setCalendarGoogleSettings).toHaveBeenCalledWith({
+      expect(commands.settingsSetGroup).toHaveBeenCalledWith('calendar.google', {
         promoteConfirmDismissed: true
       })
     )
@@ -786,6 +791,7 @@ describe('CalendarPage callback coverage', () => {
     fireEvent.click(screen.getByText('delete event'))
     fireEvent.click(await screen.findByText('confirm delete'))
     await waitFor(() => expect(mocks.deleteMutateAsync).toHaveBeenCalledWith('event-1'))
+    expect(mocks.toastError).not.toHaveBeenCalled()
 
     mocks.deleteMutateAsync.mockResolvedValueOnce({ success: false, error: 'Delete denied' })
     fireEvent.click(screen.getByText('delete event'))
@@ -796,5 +802,27 @@ describe('CalendarPage callback coverage', () => {
         expect.objectContaining({ eventId: 'event-1', error: 'Delete denied' })
       )
     )
+    expect(mocks.toastError).toHaveBeenCalledWith('Delete denied')
+  })
+
+  it('tells the user when deleting an event fails or the delete call rejects', async () => {
+    renderPage()
+
+    mocks.deleteMutateAsync.mockResolvedValueOnce({ success: false })
+    fireEvent.click(screen.getByText('delete event'))
+    fireEvent.click(await screen.findByText('confirm delete'))
+    await waitFor(() =>
+      expect(mocks.toastError).toHaveBeenCalledWith('phaseI.errors.failedToDeleteEvent')
+    )
+    expect(screen.queryByText('delete:memrynote event')).not.toBeInTheDocument()
+
+    mocks.deleteMutateAsync.mockRejectedValueOnce(new Error('IPC down'))
+    fireEvent.click(screen.getByText('delete event'))
+    fireEvent.click(await screen.findByText('confirm delete'))
+    await waitFor(() => expect(mocks.toastError).toHaveBeenLastCalledWith('IPC down'))
+    expect(mocks.logError).toHaveBeenLastCalledWith('Failed to delete calendar event', {
+      eventId: 'event-1',
+      error: 'IPC down'
+    })
   })
 })

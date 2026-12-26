@@ -199,6 +199,13 @@ describe('TasksTabBar', () => {
     expect(onProjectEdit).toHaveBeenCalledWith(work)
   })
 
+  it('shows the edit-project gear when it takes keyboard focus', () => {
+    renderTabBar({ projects: [makeProject()], onProjectChange: vi.fn(), onProjectEdit: vi.fn() })
+    openProjectPicker()
+    const gear = screen.getByLabelText('Edit Writing')
+    expect(gear.className.split(/\s+/)).toContain('focus-visible:opacity-100')
+  })
+
   it('selects "All projects" to clear the project scope', () => {
     const onProjectChange = vi.fn()
     renderTabBar({

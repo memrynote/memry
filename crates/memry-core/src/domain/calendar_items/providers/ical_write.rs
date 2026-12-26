@@ -7,36 +7,19 @@ use serde_json::Value;
 
 use crate::api::calendar_records::CalendarZone;
 use crate::domain::calendar::CivilDate;
+use crate::domain::calendar_items::colors::{color_id_for_ical_color, ical_color_name};
 use crate::domain::calendar_items::ical::IcalZones;
 use crate::domain::calendar_items::ical::occurrence::ObjectTimes;
 use crate::domain::calendar_items::ical::parse::{Component, NotACalendar, parse_calendar};
-use crate::domain::calendar_items::zone::LocalZone;
+use crate::domain::calendar_items::zone::{LocalZone, all_day_range};
 use crate::storage::repositories::instants;
 
 const PRODID: &str = "-//memrynote//Calendar//EN";
-const MEMRY_SOURCE: &str = "X-MEMRY-SOURCE-ID";
+pub(super) const MEMRY_SOURCE: &str = "X-MEMRY-SOURCE-ID";
 const MEMRY_SOURCE_TYPE: &str = "X-MEMRY-SOURCE-TYPE";
 const MEANINGFUL: [&str; 7] = [
     "DTSTART", "DTEND", "DURATION", "RRULE", "EXDATE", "SUMMARY", "LOCATION",
 ];
-
-/// RFC 7986 COLOR names per Google colour id (`COLOR_NAME_BY_ID`).
-fn color_name(id: &str) -> Option<&'static str> {
-    Some(match id {
-        "11" => "tomato",
-        "4" => "lightcoral",
-        "6" => "darkorange",
-        "5" => "gold",
-        "2" => "mediumseagreen",
-        "10" => "seagreen",
-        "7" => "deepskyblue",
-        "9" => "royalblue",
-        "1" => "mediumpurple",
-        "3" => "darkviolet",
-        "8" => "gray",
-        _ => return None,
-    })
-}
 
 fn stamp(ms: i64) -> String {
     let iso = instants::to_iso8601(ms).unwrap_or_default();
@@ -63,21 +46,17 @@ fn wall_stamp(ms: i64, zone: &dyn LocalZone) -> String {
     )
 }
 
-/// `timeLines`: DATE values for an all-day item (its local days on this
-/// device, §6 CL074), the item's zone when the shell resolved it, else UTC.
+/// `timeLines`: DATE values for an all-day item (its days, `allDayDateRange`,
+/// §6 CL074), the item's zone when the shell resolved it, else UTC.
 fn time_lines(event: &Value, zone: Option<&CalendarZone>, device: &dyn LocalZone) -> Vec<String> {
     let start = event["startAt"].as_str().unwrap_or("");
     let end = event["endAt"].as_str();
     let Some(start_ms) = instants::to_epoch_ms(start) else {
         return Vec::new();
     };
-    if event["isAllDay"].as_bool().unwrap_or(false) {
-        let first = crate::domain::calendar_items::zone::local_date(device, start_ms);
-        let last_exclusive = end
-            .and_then(instants::to_epoch_ms)
-            .map(|ms| crate::domain::calendar_items::zone::local_date(device, ms))
-            .filter(|d| d.days_since_epoch() > first.days_since_epoch())
-            .unwrap_or_else(|| first.add_days(1));
+    if event["isAllDay"].as_bool().unwrap_or(false)
+        && let Some((first, last_exclusive)) = all_day_range(device, start, end)
+    {
         return vec![
             format!("DTSTART;VALUE=DATE:{}", first.key().replace('-', "")),
             format!("DTEND;VALUE=DATE:{}", last_exclusive.key().replace('-', "")),
@@ -230,28 +209,12 @@ fn apply_owned(
         };
         vevent.set_text("CLASS", class);
     }
-    match event["colorId"].as_str().and_then(color_name) {
+    match event["colorId"].as_str().and_then(ical_color_name) {
         Some(name) => vevent.set_text("COLOR", Some(name)),
         None if event["colorId"].is_null() => {
             let known = vevent
                 .text("COLOR")
-                .map(|c| c.to_ascii_lowercase())
-                .is_some_and(|c| {
-                    [
-                        "tomato",
-                        "lightcoral",
-                        "darkorange",
-                        "gold",
-                        "mediumseagreen",
-                        "seagreen",
-                        "deepskyblue",
-                        "royalblue",
-                        "mediumpurple",
-                        "darkviolet",
-                        "gray",
-                    ]
-                    .contains(&c.as_str())
-                });
+                .is_some_and(|c| color_id_for_ical_color(&c).is_some());
             if known {
                 vevent.remove("COLOR");
             }

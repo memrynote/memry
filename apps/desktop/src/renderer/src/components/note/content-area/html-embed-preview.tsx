@@ -14,6 +14,7 @@ import {
   TextAlignCenter
 } from '@/lib/icons'
 import { cn } from '@/lib/utils'
+import { toWebviewUrl } from '@/lib/memry-file-url'
 
 const DEFAULT_HTML_HEIGHT = 480
 const MIN_HTML_HEIGHT = 120
@@ -85,7 +86,7 @@ interface DragState {
  *
  * What keeps that safe is the frame, not the content. `sandbox` without
  * `allow-same-origin` gives the document an opaque origin, so it cannot touch
- * this window, `window.api`, or any vault file; main repeats the same sandbox
+ * this window or any vault file; main repeats the same sandbox
  * as a CSP header so a dropped attribute cannot widen it. The file is shown as
  * it is — no sanitizing, since the sandbox, not a scrubbed copy, is the
  * boundary.
@@ -221,7 +222,7 @@ export function HtmlPreview({
         style={{ width: cardWidth }}
       >
         <iframe
-          src={src}
+          src={toWebviewUrl(src)}
           title={name}
           data-testid="html-embed"
           sandbox="allow-scripts allow-forms allow-popups"

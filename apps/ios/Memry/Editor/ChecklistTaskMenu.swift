@@ -22,6 +22,14 @@ struct ChecklistTaskMenu: ViewModifier {
 
     @Environment(\.noteTasks) private var actions
 
+    private func requestConversion(_ blockId: String) {
+        if let session, session.convertChecklist != nil {
+            session.convertToTask(blockId)
+        } else if let convert = actions?.convert {
+            Task { await convert(blockId) }
+        }
+    }
+
     func body(content: Content) -> some View {
         let canConvert = !isCanceled && actions?.convert != nil
         let canCancel = session != nil
@@ -30,9 +38,9 @@ struct ChecklistTaskMenu: ViewModifier {
         if let blockId, canConvert || canCancel || canMoveJournal || hasNest {
             content
                 .contextMenu {
-                    if canConvert, let convert = actions?.convert {
+                    if canConvert {
                         Button {
-                            Task { await convert(blockId) }
+                            requestConversion(blockId)
                         } label: {
                             Label(TasksCopy.convertToTask, systemImage: "checkmark.circle.badge.plus")
                         }
@@ -73,8 +81,8 @@ struct ChecklistTaskMenu: ViewModifier {
                     }
                 }
                 .accessibilityActions {
-                    if canConvert, let convert = actions?.convert {
-                        Button(TasksCopy.convertToTask) { Task { await convert(blockId) } }
+                    if canConvert {
+                        Button(TasksCopy.convertToTask) { requestConversion(blockId) }
                     }
                     if let session {
                         Button(isCanceled ? TasksCopy.restoreChecklistItem : TasksCopy.cancelChecklistItem) {

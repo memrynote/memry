@@ -196,8 +196,7 @@
     "fileNotFound": "Arquivo não encontrado: {target}",
     "openLinkedItemFailed": "Não foi possível abrir o item vinculado",
     "errorPrefix": "Erro:",
-    "deleteFailed": "Não foi possível excluir a entrada do diário",
-    "bookmarkFailed": "Não foi possível atualizar os favoritos"
+    "deleteFailed": "Não foi possível excluir a entrada do diário"
   },
   "export": {
     "noteTitle": "Diário - {day} de {month} de {year}"
