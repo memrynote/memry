@@ -1,0 +1,250 @@
+// #7983: a process restart must exercise the secure-store probe, not just reload the renderer.
+import { mkdir, readFile, rename, rmdir, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { decodeJwt, SignJWT } from 'jose'
+import { z } from 'zod'
+
+import type {
+  AccountInfoView,
+  AuthRefreshResult,
+  DiagnosticPreview,
+  SyncStatus
+} from '../../../src/generated/bindings'
+import { bootstrapSyncDevice, expect, test as base } from '../../fixtures/sync-proxy-fixtures'
+import { goOffline } from '../../harness/network-control'
+import { createNote, getNote } from '../../harness/notes'
+import type { Page } from '../../harness/pw-compat/page'
+import { startSharedSyncBootstrap, type SharedSyncBootstrap } from '../../harness/sync-backend'
+import { startSyncProxy } from '../../harness/sync-proxy'
+import { restart, type TauriApp } from '../../harness/tauri-lifecycle'
+import { invoke } from '../../harness/vault-commands'
+
+const account = (page: Page) => invoke<AccountInfoView>(page, 'account_get_info')
+const status = (page: Page) => invoke<SyncStatus>(page, 'sync_get_status')
+const storePath = (app: TauriApp) => join(app.dirs.appDataDir, 'e2e-secure-store.json')
+
+async function openAccount(page: Page) {
+  await page.getByRole('button', { name: 'Settings', exact: true }).click()
+  await page.getByRole('button', { name: 'Account', exact: true }).click()
+}
+
+const test = base.extend<{ registeredDevice: string }>({
+  registeredDevice: async ({ app, page, syncBootstrap }, use) => {
+    await bootstrapSyncDevice(app, syncBootstrap.deviceA)
+    await expect.poll(async () => (await status(page)).lastSyncAt != null).toBe(true)
+    const info = await account(page)
+    if (!info.signedIn || !info.deviceId || info.email !== syncBootstrap.email) {
+      throw new Error('The disposable device did not register')
+    }
+    await use(info.deviceId)
+  }
+})
+
+// Age only this stopped app's test credentials. The local Worker checks the signature and expiry.
+async function expire(
+  app: TauriApp,
+  bootstrap: SharedSyncBootstrap,
+  ...kinds: ('access' | 'refresh')[]
+) {
+  const path = storePath(app)
+  const items = z
+    .record(z.string(), z.array(z.number()))
+    .parse(JSON.parse(await readFile(path, 'utf8')))
+  for (const kind of kinds) {
+    const key = `com.memrynote.memry\0${kind}-token-${app.device}`
+    const text = Buffer.from(items[key]).toString()
+    const claims = decodeJwt(Buffer.from(text, 'base64').toString())
+    const expired = await new SignJWT(claims)
+      .setProtectedHeader({ alg: 'EdDSA' })
+      .setIssuedAt(1)
+      .setExpirationTime(2)
+      .sign(bootstrap.server.getKeys().privateKey)
+    items[key] = [...Buffer.from(Buffer.from(expired).toString('base64'))]
+  }
+  await writeFile(path, JSON.stringify(items))
+}
+
+test.use({ extraEnv: { MEMRY_ENV: 'development', MEMRY_TELEMETRY_ENABLED: 'false' } })
+
+test('a clean launch offers sign-in without refreshing or asking for billing', async ({
+  page,
+  syncProxy
+}) => {
+  await openAccount(page)
+  await expect(page.getByLabel('Email address')).toBeVisible()
+  const info = await account(page)
+  expect(info.signedIn).toBe(false)
+  expect(info.deviceId).toBeNull()
+  expect(syncProxy.requests({ pathPrefix: '/auth/refresh' }).length).toBe(0)
+  expect(syncProxy.requests({ pathPrefix: '/auth/billing' }).length).toBe(0)
+})
+
+for (const access of ['valid', 'expired']) {
+  test(`restores the same account with a live refresh and ${access} access token`, async ({
+    app,
+    page,
+    registeredDevice,
+    syncBootstrap,
+    syncProxy
+  }) => {
+    await restart(app, async () => {
+      if (access === 'expired') await expire(app, syncBootstrap, 'access')
+      syncProxy.records.length = 0
+    })
+    await expect.poll(() => syncProxy.countStatus(200, '/auth/refresh')).toBeGreaterThan(0)
+    await expect
+      .poll(() =>
+        syncProxy.records.some(
+          (r) => r.path === '/auth/billing' && r.status === 200 && r.deviceId === registeredDevice
+        )
+      )
+      .toBe(true)
+    const info = await account(page)
+    expect(info.signedIn).toBe(true)
+    expect(info.deviceId === registeredDevice).toBe(true)
+    await openAccount(page)
+    await expect(page.getByTestId('account-stats-strip')).toBeVisible()
+  })
+}
+
+test('a temporary refresh refusal keeps the restored account visible during backoff', async ({
+  app,
+  page,
+  registeredDevice,
+  syncProxy
+}) => {
+  await restart(app, async () => {
+    syncProxy.records.length = 0
+    // A bare 401 from an intermediary is not a verdict on the refresh token.
+    syncProxy.injectFault({
+      match: (method, path) => method === 'POST' && path === '/auth/refresh',
+      status: 401,
+      maxHits: 1
+    })
+  })
+  await expect.poll(() => syncProxy.faultHits()).toBe(1)
+  await openAccount(page)
+  const refresh = await invoke<AuthRefreshResult>(page, 'auth_refresh_token')
+  expect((await account(page)).deviceId === registeredDevice).toBe(true)
+  expect(syncProxy.requests({ pathPrefix: '/auth/refresh' }).length).toBe(1)
+  expect({ ...refresh, signIn: await page.getByLabel('Email address').isVisible() }).toEqual({
+    success: false,
+    sessionEnded: false,
+    signIn: false
+  })
+  await expect(page.getByTestId('account-stats-strip')).toBeVisible()
+})
+
+test('genuine expiry offers sign-in but retains local identity and offline edits', async ({
+  app,
+  page,
+  registeredDevice,
+  syncBootstrap,
+  syncProxy
+}) => {
+  await goOffline(app)
+  const draft = await createNote(page, { title: 'Offline draft' })
+  await restart(app, async () => {
+    await expire(app, syncBootstrap, 'access', 'refresh')
+    syncProxy.records.length = 0
+  })
+  await expect.poll(() => syncProxy.countStatus(401, '/auth/refresh')).toBe(1)
+  await expect.poll(async () => (await status(page)).errorCategory).toBe('auth_expired')
+  await openAccount(page)
+  await expect(page.getByLabel('Email address')).toBeVisible()
+  const info = await account(page)
+  expect(info.signedIn).toBe(true)
+  expect(info.deviceId === registeredDevice).toBe(true)
+  expect(await invoke<AuthRefreshResult>(page, 'auth_refresh_token')).toEqual({
+    success: false,
+    sessionEnded: true
+  })
+  expect(syncProxy.requests({ pathPrefix: '/auth/refresh' }).length).toBe(1)
+  expect((await getNote(page, draft.id))?.title).toBe(draft.title)
+})
+
+test('a locked store keeps the account visible and recovers without signing in', async ({
+  app,
+  page,
+  registeredDevice,
+  syncProxy
+}) => {
+  const store = storePath(app)
+  await restart(app, async () => {
+    // A directory at the file store path gives a platform read failure (Locked), not NoEntry.
+    await rename(store, `${store}.locked`)
+    await mkdir(store)
+    syncProxy.records.length = 0
+  })
+  await openAccount(page)
+  await expect(page.getByTestId('account-stats-strip')).toBeVisible()
+  const info = await account(page)
+  expect(info.signedIn).toBe(true)
+  expect(info.encryptionState).toBe('ready')
+  expect(syncProxy.requests({ pathPrefix: '/auth/refresh' }).length).toBe(0)
+  await rmdir(store)
+  await rename(`${store}.locked`, store)
+  expect((await account(page)).deviceId === registeredDevice).toBe(true)
+  expect(await invoke<AuthRefreshResult>(page, 'auth_refresh_token')).toEqual({
+    success: true,
+    sessionEnded: false
+  })
+})
+
+test('a revoked restored device reports removal rather than expiry', async ({
+  app,
+  page,
+  registeredDevice,
+  syncBootstrap,
+  syncProxy
+}) => {
+  await restart(app, async () => {
+    const db = await syncBootstrap.server.getD1()
+    await db
+      .prepare('UPDATE devices SET revoked_at = ? WHERE id = ?')
+      .bind(Math.floor(Date.now() / 1000), registeredDevice)
+      .run()
+    syncProxy.records.length = 0
+  })
+  await expect.poll(async () => (await status(page)).errorCategory).toBe('device_revoked')
+  expect(syncProxy.records.some((r) => r.status === 403 && r.deviceId === registeredDevice)).toBe(
+    true
+  )
+  expect((await account(page)).signedIn).toBe(false)
+})
+
+test('a dev profile relaunched against a separate staging issuer cannot sync as that account', async ({
+  app,
+  page,
+  registeredDevice,
+  syncProxy
+}) => {
+  // Switch the app's channel and origin, keeping both issuers on disposable loopback Workers.
+  const channel = async () => {
+    const preview = await invoke<DiagnosticPreview>(page, 'diagnostics_preview_report', {
+      trigger: { source: 'manual' }
+    })
+    return preview.report?.buildChannel
+  }
+  expect(await channel()).toBe('development')
+  const staging = await startSharedSyncBootstrap()
+  let proxy
+  try {
+    proxy = await startSyncProxy(staging.serverUrl)
+    app.control.extraEnv = { ...app.control.extraEnv, MEMRY_ENV: 'staging' }
+    app.control.syncServerUrl = proxy.url
+    await restart(app, async () => {
+      syncProxy.records.length = 0
+    })
+    expect(await channel()).toBe('staging')
+    await openAccount(page)
+    await expect(page.getByLabel('Email address')).toBeVisible()
+    expect((await account(page)).deviceId === registeredDevice).toBe(true)
+    expect(proxy.countStatus(401, '/auth/refresh')).toBe(1)
+    expect(proxy.countStatus(200, '/sync/')).toBe(0)
+    expect(syncProxy.records.length).toBe(0)
+  } finally {
+    await proxy?.close()
+    await staging.server.stop()
+  }
+})
