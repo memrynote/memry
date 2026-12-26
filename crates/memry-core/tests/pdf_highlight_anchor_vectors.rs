@@ -149,6 +149,26 @@ fn pdf_highlight_anchor_vectors() {
 
         let actual = match_anchor(&query, &pages);
         assert_eq!(actual, expected, "match: {name}");
+        if name.contains("disambiguated by prefix and suffix") {
+            assert_eq!(actual.state, AnchorState::Anchored, "{name}");
+            let best = actual.best.as_ref().expect("best candidate");
+            assert_eq!((best.page, best.char_start, best.char_end), (1, 45, 58));
+            assert!(
+                best.score > 640,
+                "expected non-zero context score: {}",
+                best.score
+            );
+        }
+        if name.contains("PDFKit ligatures, soft hyphens, and line-break hyphenation") {
+            assert_eq!(actual.state, AnchorState::Anchored, "{name}");
+            let best = actual.best.as_ref().expect("best candidate");
+            assert_eq!(best.page, 4);
+            assert!(
+                best.score > 640,
+                "expected non-zero context score: {}",
+                best.score
+            );
+        }
         checked += 1;
     }
 

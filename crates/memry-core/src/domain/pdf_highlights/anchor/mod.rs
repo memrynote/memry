@@ -6,7 +6,7 @@
 mod normalize;
 
 use std::cell::Cell;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use serde::{Deserialize, Serialize};
 
@@ -130,17 +130,16 @@ fn find_all_exact(haystack: &[char], needle: &[char]) -> Vec<usize> {
 }
 
 fn common_suffix_score(before: &[char], prefix: &[char]) -> i32 {
-    if prefix.is_empty() || before.is_empty() {
+    let mut b_end = before.len();
+    while b_end > 0 && before[b_end - 1] == ' ' {
+        b_end -= 1;
+    }
+    if prefix.is_empty() || b_end == 0 {
         return 0;
     }
-    let max_check = prefix
-        .len()
-        .min(before.len())
-        .min(ANCHOR_CONTEXT_WINDOW_CHARS);
+    let max_check = prefix.len().min(b_end).min(ANCHOR_CONTEXT_WINDOW_CHARS);
     let mut matched = 0usize;
-    while matched < max_check
-        && before[before.len() - 1 - matched] == prefix[prefix.len() - 1 - matched]
-    {
+    while matched < max_check && before[b_end - 1 - matched] == prefix[prefix.len() - 1 - matched] {
         matched += 1;
     }
     let denom = prefix.len().min(ANCHOR_CONTEXT_WINDOW_CHARS);
@@ -148,15 +147,17 @@ fn common_suffix_score(before: &[char], prefix: &[char]) -> i32 {
 }
 
 fn common_prefix_score(after: &[char], suffix: &[char]) -> i32 {
-    if suffix.is_empty() || after.is_empty() {
+    let mut a_start = 0usize;
+    while a_start < after.len() && after[a_start] == ' ' {
+        a_start += 1;
+    }
+    let a_len = after.len() - a_start;
+    if suffix.is_empty() || a_len == 0 {
         return 0;
     }
-    let max_check = suffix
-        .len()
-        .min(after.len())
-        .min(ANCHOR_CONTEXT_WINDOW_CHARS);
+    let max_check = suffix.len().min(a_len).min(ANCHOR_CONTEXT_WINDOW_CHARS);
     let mut matched = 0usize;
-    while matched < max_check && after[matched] == suffix[matched] {
+    while matched < max_check && after[a_start + matched] == suffix[matched] {
         matched += 1;
     }
     let denom = suffix.len().min(ANCHOR_CONTEXT_WINDOW_CHARS);
@@ -257,35 +258,86 @@ fn tokenize_normalized(chars: &[char]) -> Vec<TokenPos> {
 }
 
 fn find_fuzzy_matches(hay_chars: &[char], needle_tokens: &[TokenPos]) -> Vec<(usize, usize, i32)> {
-    if needle_tokens.len() < 2 {
+    let m = needle_tokens.len();
+    if m < 2 {
         return Vec::new();
     }
     let hay_tokens = tokenize_normalized(hay_chars);
-    if hay_tokens.is_empty() {
+    let n = hay_tokens.len();
+    if n == 0 {
         return Vec::new();
     }
 
-    let needle_set: HashSet<&str> = needle_tokens.iter().map(|t| t.word.as_str()).collect();
-    let window_tokens = hay_tokens.len().min(needle_tokens.len() + 2);
+    let mut need: HashMap<&str, usize> = HashMap::with_capacity(m);
+    for token in needle_tokens {
+        step(1);
+        *need.entry(token.word.as_str()).or_insert(0) += 1;
+    }
+    let start_words: HashSet<&str> = needle_tokens
+        .iter()
+        .take(m.min(3))
+        .map(|t| t.word.as_str())
+        .collect();
+    let window_tokens = n.min(m + 2);
+    let min_matched = (4 * m + 4) / 5;
+    let verify_budget = 4 * (n + m) + 64;
+    let mut verify_steps = 0usize;
+
+    let mut have: HashMap<&str, usize> = HashMap::new();
+    let mut overlap = 0usize;
+    let mut win_l = 0usize;
+    let mut win_r = 0usize;
     let mut hits = Vec::new();
 
     let mut i = 0;
-    while i < hay_tokens.len() {
+    while i < n {
         step(1);
-        if !needle_set.contains(hay_tokens[i].word.as_str()) {
+        let target_r = n.min(i + window_tokens);
+        while win_r < target_r {
+            step(1);
+            let w = hay_tokens[win_r].word.as_str();
+            if let Some(&req) = need.get(w) {
+                let entry = have.entry(w).or_insert(0);
+                if *entry < req {
+                    overlap += 1;
+                }
+                *entry += 1;
+            }
+            win_r += 1;
+        }
+        while win_l < i {
+            step(1);
+            let w = hay_tokens[win_l].word.as_str();
+            if let Some(&req) = need.get(w)
+                && let Some(entry) = have.get_mut(w)
+                && *entry > 0
+            {
+                if *entry <= req {
+                    overlap -= 1;
+                }
+                *entry -= 1;
+            }
+            win_l += 1;
+        }
+
+        if overlap < min_matched
+            || !start_words.contains(hay_tokens[i].word.as_str())
+            || verify_steps >= verify_budget
+        {
             i += 1;
             continue;
         }
-        let end_idx = hay_tokens.len().min(i + window_tokens);
+
         let mut matched = 0usize;
         let mut needle_idx = 0usize;
         let mut last_matched_idx = i;
-        for (offset, hay_token) in hay_tokens[i..end_idx].iter().enumerate() {
+        for (offset, hay_token) in hay_tokens[i..target_r].iter().enumerate() {
             step(1);
-            if needle_idx >= needle_tokens.len() {
+            verify_steps += 1;
+            if needle_idx >= m {
                 break;
             }
-            let lookahead_end = needle_tokens.len().min(needle_idx + 3);
+            let lookahead_end = m.min(needle_idx + 3);
             if let Some(found) = needle_tokens[needle_idx..lookahead_end]
                 .iter()
                 .position(|token| token.word == hay_token.word)
@@ -295,7 +347,7 @@ fn find_fuzzy_matches(hay_chars: &[char], needle_tokens: &[TokenPos]) -> Vec<(us
                 last_matched_idx = i + offset;
             }
         }
-        let similarity = ((matched * 1000) / needle_tokens.len()) as i32;
+        let similarity = ((matched * 1000) / m) as i32;
         if similarity >= 800 {
             hits.push((
                 hay_tokens[i].start,
@@ -494,8 +546,8 @@ fn make_candidate(
 ) -> PdfAnchorCandidate {
     let orig_start = norm_page.start_map[start];
     let orig_end = norm_page.end_map[end - 1];
-    let before = &hay_chars[start.saturating_sub(ANCHOR_CONTEXT_WINDOW_CHARS)..start];
-    let after = &hay_chars[end..(end + ANCHOR_CONTEXT_WINDOW_CHARS).min(hay_chars.len())];
+    let before = &hay_chars[start.saturating_sub(ANCHOR_CONTEXT_WINDOW_CHARS + 1)..start];
+    let after = &hay_chars[end..(end + ANCHOR_CONTEXT_WINDOW_CHARS + 1).min(hay_chars.len())];
     let cand_rects = overlapping_rects(&page_input.spans, orig_start, orig_end);
     let mut score = base;
     score += common_suffix_score(before, prefix_chars);

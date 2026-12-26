@@ -63,4 +63,24 @@ describe('pdf-highlight-anchors vectors', () => {
       expect(matchPdfHighlightAnchor(entry.query, entry.pages)).toEqual(entry.expected)
     })
   }
+
+  it('pins anchored semantic outcomes for prefix/suffix disambiguation and cross-engine ligatures', () => {
+    const disambig = vectors.matching.find((entry) =>
+      entry.name.includes('disambiguated by prefix and suffix')
+    )
+    expect(disambig).toBeDefined()
+    expect(disambig?.expected.state).toBe('anchored')
+    expect(disambig?.expected.matchedPage).toBe(1)
+    expect(disambig?.expected.best?.charStart).toBe(45)
+    expect(disambig?.expected.best?.charEnd).toBe(58)
+    expect(disambig?.expected.best?.score).toBeGreaterThan(640)
+
+    const ligatures = vectors.matching.find((entry) =>
+      entry.name.includes('PDFKit ligatures, soft hyphens, and line-break hyphenation')
+    )
+    expect(ligatures).toBeDefined()
+    expect(ligatures?.expected.state).toBe('anchored')
+    expect(ligatures?.expected.matchedPage).toBe(4)
+    expect(ligatures?.expected.best?.score).toBeGreaterThan(640)
+  })
 })

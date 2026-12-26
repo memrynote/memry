@@ -335,13 +335,12 @@ function findAllExact(haystack: readonly string[], needle: readonly string[]): n
 }
 
 function commonSuffixScore(before: readonly string[], prefix: readonly string[]): number {
-  if (prefix.length === 0 || before.length === 0) return 0
-  const maxCheck = Math.min(prefix.length, before.length, ANCHOR_CONTEXT_WINDOW_CHARS)
+  let bEnd = before.length
+  while (bEnd > 0 && before[bEnd - 1] === ' ') bEnd -= 1
+  if (prefix.length === 0 || bEnd === 0) return 0
+  const maxCheck = Math.min(prefix.length, bEnd, ANCHOR_CONTEXT_WINDOW_CHARS)
   let matched = 0
-  while (
-    matched < maxCheck &&
-    before[before.length - 1 - matched] === prefix[prefix.length - 1 - matched]
-  ) {
+  while (matched < maxCheck && before[bEnd - 1 - matched] === prefix[prefix.length - 1 - matched]) {
     matched += 1
   }
   const denom = Math.min(prefix.length, ANCHOR_CONTEXT_WINDOW_CHARS)
@@ -349,10 +348,13 @@ function commonSuffixScore(before: readonly string[], prefix: readonly string[])
 }
 
 function commonPrefixScore(after: readonly string[], suffix: readonly string[]): number {
-  if (suffix.length === 0 || after.length === 0) return 0
-  const maxCheck = Math.min(suffix.length, after.length, ANCHOR_CONTEXT_WINDOW_CHARS)
+  let aStart = 0
+  while (aStart < after.length && after[aStart] === ' ') aStart += 1
+  const aLen = after.length - aStart
+  if (suffix.length === 0 || aLen === 0) return 0
+  const maxCheck = Math.min(suffix.length, aLen, ANCHOR_CONTEXT_WINDOW_CHARS)
   let matched = 0
-  while (matched < maxCheck && after[matched] === suffix[matched]) {
+  while (matched < maxCheck && after[aStart + matched] === suffix[matched]) {
     matched += 1
   }
   const denom = Math.min(suffix.length, ANCHOR_CONTEXT_WINDOW_CHARS)
@@ -432,28 +434,67 @@ function findFuzzyMatches(
   pageNorm: string,
   needleTokens: readonly TokenPos[]
 ): Array<{ start: number; end: number; similarity: number }> {
-  if (needleTokens.length < 2) return []
+  const m = needleTokens.length
+  if (m < 2) return []
   const hayTokens = tokenizeNormalized(pageNorm)
-  if (hayTokens.length === 0) return []
+  const n = hayTokens.length
+  if (n === 0) return []
 
-  const needleSet = new Set(needleTokens.map((t) => t.word))
-  const windowTokens = Math.min(hayTokens.length, needleTokens.length + 2)
+  const need = new Map<string, number>()
+  for (const token of needleTokens) {
+    need.set(token.word, (need.get(token.word) ?? 0) + 1)
+  }
+  const startWords = new Set(needleTokens.slice(0, Math.min(3, m)).map((t) => t.word))
+  const windowTokens = Math.min(n, m + 2)
+  const minMatched = Math.floor((4 * m + 4) / 5)
+  const verifyBudget = 4 * (n + m) + 64
+  let verifySteps = 0
+
+  const have = new Map<string, number>()
+  let overlap = 0
+  let winL = 0
+  let winR = 0
   const hits: Array<{ start: number; end: number; similarity: number }> = []
 
   let i = 0
-  while (i < hayTokens.length) {
-    if (!needleSet.has(hayTokens[i].word)) {
+  while (i < n) {
+    const targetR = Math.min(n, i + windowTokens)
+    while (winR < targetR) {
+      const w = hayTokens[winR].word
+      const req = need.get(w)
+      if (req !== undefined) {
+        const cur = have.get(w) ?? 0
+        if (cur < req) overlap += 1
+        have.set(w, cur + 1)
+      }
+      winR += 1
+    }
+    while (winL < i) {
+      const w = hayTokens[winL].word
+      const req = need.get(w)
+      if (req !== undefined) {
+        const cur = have.get(w) ?? 0
+        if (cur > 0) {
+          if (cur <= req) overlap -= 1
+          have.set(w, cur - 1)
+        }
+      }
+      winL += 1
+    }
+
+    if (overlap < minMatched || !startWords.has(hayTokens[i].word) || verifySteps >= verifyBudget) {
       i += 1
       continue
     }
-    const endIdx = Math.min(hayTokens.length, i + windowTokens)
+
     let matched = 0
     let needleIdx = 0
     let lastMatchedIdx = i
-    for (let j = i; j < endIdx && needleIdx < needleTokens.length; j += 1) {
+    for (let j = i; j < targetR && needleIdx < m; j += 1) {
+      verifySteps += 1
       const tokenWord = hayTokens[j].word
       let foundAt = -1
-      for (let k = needleIdx; k < Math.min(needleTokens.length, needleIdx + 3); k += 1) {
+      for (let k = needleIdx; k < Math.min(m, needleIdx + 3); k += 1) {
         if (needleTokens[k].word === tokenWord) {
           foundAt = k
           break
@@ -465,7 +506,7 @@ function findFuzzyMatches(
         lastMatchedIdx = j
       }
     }
-    const similarity = Math.floor((matched * 1000) / needleTokens.length)
+    const similarity = Math.floor((matched * 1000) / m)
     if (similarity >= 800) {
       hits.push({
         start: hayTokens[i].start,
@@ -521,10 +562,10 @@ export function matchPdfHighlightAnchor(
       const end = start + needleChars.length
       const origStart = normPage.startMap[start]
       const origEnd = normPage.endMap[end - 1]
-      const before = hayChars.slice(Math.max(0, start - ANCHOR_CONTEXT_WINDOW_CHARS), start)
+      const before = hayChars.slice(Math.max(0, start - ANCHOR_CONTEXT_WINDOW_CHARS - 1), start)
       const after = hayChars.slice(
         end,
-        Math.min(hayChars.length, end + ANCHOR_CONTEXT_WINDOW_CHARS)
+        Math.min(hayChars.length, end + ANCHOR_CONTEXT_WINDOW_CHARS + 1)
       )
       const candRects = overlappingRects(pageInput.spans, origStart, origEnd)
 
@@ -560,12 +601,12 @@ export function matchPdfHighlightAnchor(
         const origStart = normPage.startMap[fuzzy.start]
         const origEnd = normPage.endMap[fuzzy.end - 1]
         const before = hayChars.slice(
-          Math.max(0, fuzzy.start - ANCHOR_CONTEXT_WINDOW_CHARS),
+          Math.max(0, fuzzy.start - ANCHOR_CONTEXT_WINDOW_CHARS - 1),
           fuzzy.start
         )
         const after = hayChars.slice(
           fuzzy.end,
-          Math.min(hayChars.length, fuzzy.end + ANCHOR_CONTEXT_WINDOW_CHARS)
+          Math.min(hayChars.length, fuzzy.end + ANCHOR_CONTEXT_WINDOW_CHARS + 1)
         )
         const candRects = overlappingRects(pageInput.spans, origStart, origEnd)
 

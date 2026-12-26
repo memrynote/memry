@@ -39,7 +39,7 @@ export function buildPdfHighlightAnchors(): Record<string, unknown> {
     },
     {
       name: 'expands typographic ligatures fi, fl, ffi, ffl, st',
-      input: 'A \ufb01eld \ufb02ower of\ufb03ce ba\ufb04e \ufb05andard'
+      input: 'A \ufb01eld \ufb02ower o\ufb03ce ba\ufb04e \ufb05andard'
     },
     {
       name: 'strips soft hyphens and zero-width marks',
@@ -170,7 +170,7 @@ export function buildPdfHighlightAnchors(): Record<string, unknown> {
       pages: [
         {
           page: 4,
-          text: 'We found a \ufb01eld \ufb02ow-\ner of\ufb03ce mea\u00addow in spring.'
+          text: 'We found a \ufb01eld \ufb02ow-\ner o\ufb03ce mea\u00addow in spring.'
         }
       ]
     },

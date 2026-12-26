@@ -98,9 +98,9 @@
     },
     {
       "name": "expands typographic ligatures fi, fl, ffi, ffl, st",
-      "input": "A ﬁeld ﬂower ofﬃce baﬄe ﬅandard",
+      "input": "A ﬁeld ﬂower oﬃce baﬄe ﬅandard",
       "expected": {
-        "text": "a field flower offfice baffle standard",
+        "text": "a field flower office baffle standard",
         "startMap": [
           0,
           1,
@@ -112,6 +112,44 @@
           6,
           7,
           7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          14,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20,
+          20,
+          20,
+          21,
+          22,
+          23,
+          23,
+          24,
+          25,
+          26,
+          27,
+          28,
+          29
+        ],
+        "endMap": [
+          1,
+          2,
+          3,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
           8,
           9,
           10,
@@ -140,46 +178,6 @@
           28,
           29,
           30
-        ],
-        "endMap": [
-          1,
-          2,
-          3,
-          3,
-          4,
-          5,
-          6,
-          7,
-          8,
-          8,
-          9,
-          10,
-          11,
-          12,
-          13,
-          14,
-          15,
-          16,
-          16,
-          16,
-          17,
-          18,
-          19,
-          20,
-          21,
-          22,
-          22,
-          22,
-          23,
-          24,
-          25,
-          25,
-          26,
-          27,
-          28,
-          29,
-          30,
-          31
         ]
       }
     },
@@ -552,31 +550,38 @@
         }
       ],
       "expected": {
-        "state": "ambiguous",
-        "matchedPage": null,
-        "best": null,
+        "state": "anchored",
+        "matchedPage": 1,
+        "best": {
+          "page": 1,
+          "charStart": 45,
+          "charEnd": 58,
+          "score": 940,
+          "excerpt": "past the gate. Target: copper meadow near the river. First l",
+          "rects": []
+        },
         "candidates": [
-          {
-            "page": 1,
-            "charStart": 8,
-            "charEnd": 21,
-            "score": 640,
-            "excerpt": "Before: copper meadow past the gate. Target:",
-            "rects": []
-          },
           {
             "page": 1,
             "charStart": 45,
             "charEnd": 58,
-            "score": 640,
+            "score": 940,
             "excerpt": "past the gate. Target: copper meadow near the river. First l",
+            "rects": []
+          },
+          {
+            "page": 1,
+            "charStart": 8,
+            "charEnd": 21,
+            "score": 661,
+            "excerpt": "Before: copper meadow past the gate. Target:",
             "rects": []
           },
           {
             "page": 14,
             "charStart": 6,
             "charEnd": 19,
-            "score": 600,
+            "score": 642,
             "excerpt": "Last: copper meadow before dusk.",
             "rects": []
           }
@@ -703,7 +708,7 @@
           "page": 1,
           "charStart": 75,
           "charEnd": 113,
-          "score": 640,
+          "score": 790,
           "excerpt": "meadow near the river. First line crosses into the next line.",
           "rects": []
         },
@@ -712,7 +717,7 @@
             "page": 1,
             "charStart": 75,
             "charEnd": 113,
-            "score": 640,
+            "score": 790,
             "excerpt": "meadow near the river. First line crosses into the next line.",
             "rects": []
           }
@@ -732,14 +737,30 @@
       "pages": [
         {
           "page": 4,
-          "text": "We found a ﬁeld ﬂow-\ner ofﬃce mea­dow in spring."
+          "text": "We found a ﬁeld ﬂow-\ner oﬃce mea­dow in spring."
         }
       ],
       "expected": {
-        "state": "unplaced",
-        "matchedPage": null,
-        "best": null,
-        "candidates": []
+        "state": "anchored",
+        "matchedPage": 4,
+        "best": {
+          "page": 4,
+          "charStart": 11,
+          "charEnd": 36,
+          "score": 940,
+          "excerpt": "We found a ﬁeld ﬂow- er oﬃce mea­dow in spring.",
+          "rects": []
+        },
+        "candidates": [
+          {
+            "page": 4,
+            "charStart": 11,
+            "charEnd": 36,
+            "score": 940,
+            "excerpt": "We found a ﬁeld ﬂow- er oﬃce mea­dow in spring.",
+            "rects": []
+          }
+        ]
       }
     },
     {

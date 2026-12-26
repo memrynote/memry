@@ -97,6 +97,64 @@ fn anchor_matcher_stays_linear_on_repetitive_adversarial_text() {
 }
 
 #[test]
+fn fuzzy_anchor_matcher_stays_linear_on_multi_token_adversarial_inputs() {
+    // 1) Repeated common token with long non-matching multi-token needle:
+    // old O(n * m) scan ran ~20,000 * 5,000 = 100,000,000 steps.
+    let hay_tokens = 20_000usize;
+    let needle_x = 5_000usize;
+    let haystack = "a ".repeat(hay_tokens);
+    let needle = format!("a {}", "x ".repeat(needle_x));
+    let query = PdfAnchorQuery {
+        kind: HighlightKind::Text,
+        target_page: 1,
+        quote: Some(needle.clone()),
+        prefix: None,
+        suffix: None,
+        rects: Vec::new(),
+    };
+    let pages = vec![PdfPageTextInput {
+        page: 1,
+        text: haystack.clone(),
+        spans: Vec::new(),
+    }];
+    assert_steps_at_most(
+        "fuzzy anchor match linear on repeated common token",
+        anchor_steps,
+        16 * (haystack.len() + needle.len()) + 2_000,
+        || {
+            let result = match_anchor(&query, &pages);
+            assert!(result.candidates.is_empty());
+        },
+    );
+
+    // 2) Scrambled bag-of-words with 100% multiset overlap at every window but
+    // failing ordered match: verify_budget still keeps total work O(n + m).
+    let scrambled_hay = "b a ".repeat(5_000);
+    let scrambled_needle = format!("{}{}", "a ".repeat(400), "b ".repeat(400));
+    let scrambled_query = PdfAnchorQuery {
+        kind: HighlightKind::Text,
+        target_page: 1,
+        quote: Some(scrambled_needle.clone()),
+        prefix: None,
+        suffix: None,
+        rects: Vec::new(),
+    };
+    let scrambled_pages = vec![PdfPageTextInput {
+        page: 1,
+        text: scrambled_hay.clone(),
+        spans: Vec::new(),
+    }];
+    assert_steps_at_most(
+        "fuzzy anchor match linear on scrambled high-overlap tokens",
+        anchor_steps,
+        24 * (scrambled_hay.len() + scrambled_needle.len()) + 2_000,
+        || {
+            let _ = match_anchor(&scrambled_query, &scrambled_pages);
+        },
+    );
+}
+
+#[test]
 fn anchor_normalization_output_is_bounded() {
     let input = "\u{FB03}\u{FB04}\u{00AD}mead-\n  ow ".repeat(1_000);
     let norm = normalize_anchor_text(&input);
