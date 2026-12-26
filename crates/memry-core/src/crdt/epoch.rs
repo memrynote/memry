@@ -137,9 +137,8 @@ pub(crate) fn open_for_write(
     require_write_lock(conn, doc_id)?;
     let document = DocumentRegistry::with_client_id(client_id(conn, device_id, doc_id)?, sink)
         .get_or_open(doc_id)?;
-    for blob in update_log::load_plan(conn, doc_id)?.blobs() {
-        document.apply_durable_update(blob)?;
-    }
+    let plan = update_log::load_plan(conn, doc_id)?;
+    document.apply_durable_updates(plan.blobs())?;
     Ok(document)
 }
 

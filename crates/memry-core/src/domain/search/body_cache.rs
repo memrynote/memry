@@ -94,11 +94,9 @@ pub(crate) fn body_document(
     let document = DocumentRegistry::new(READER_DEVICE_ID, sink)
         .get_or_open(doc_id)
         .map_err(|error| crdt_failed(doc_id, error))?;
-    for blob in blobs {
-        document
-            .apply_durable_update(blob)
-            .map_err(|error| crdt_failed(doc_id, error))?;
-    }
+    document
+        .apply_durable_updates(blobs)
+        .map_err(|error| crdt_failed(doc_id, error))?;
     Ok(Some(document))
 }
 

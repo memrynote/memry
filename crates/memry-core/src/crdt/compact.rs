@@ -67,9 +67,7 @@ pub fn compact_doc(doc_id: &str, plan: &LoadPlan) -> Result<Option<Compacted>, C
     }
     let sink: UpdateSink = Arc::new(|_, _| {});
     let document = DocumentRegistry::new(READER_DEVICE_ID, sink).get_or_open(doc_id)?;
-    for blob in plan.blobs() {
-        document.apply_durable_update(blob)?;
-    }
+    document.apply_durable_updates(plan.blobs())?;
     if document.has_missing_updates()? {
         return Ok(None);
     }

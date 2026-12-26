@@ -199,6 +199,8 @@ mod checklist_plain_proptest;
 mod checklist_plain_vectors;
 #[path = "corrupt_recovery.rs"]
 mod corrupt_recovery;
+#[path = "crdt_batch_replay_and_checkbox.rs"]
+mod crdt_batch_replay_and_checkbox;
 #[path = "crdt_blocks.rs"]
 mod crdt_blocks;
 #[path = "crdt_compact.rs"]

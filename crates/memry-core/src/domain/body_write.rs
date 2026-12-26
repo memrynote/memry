@@ -51,22 +51,42 @@ pub fn edit_block(
     device_id: &str,
     now_ms: i64,
 ) -> Result<bool, CrdtError> {
+    let (applied, _) = edit_block_with_before(conn, note_id, edit, device_id, now_ms, |_| ())?;
+    Ok(applied)
+}
+
+/// [`edit_block`], running `inspect` against the checked-out document before
+/// `edit` mutates it so callers (e.g. checkbox flip detection) reuse the
+/// resident document without a second SQLite log replay.
+pub(crate) fn edit_block_with_before<T>(
+    conn: &Connection,
+    note_id: &str,
+    edit: &BlockEdit,
+    device_id: &str,
+    now_ms: i64,
+    inspect: impl FnOnce(&crate::crdt::Document) -> T,
+) -> Result<(bool, Option<T>), CrdtError> {
     if !reads::note_exists(conn, note_id) {
-        return Ok(false);
+        return Ok((false, None));
     }
     refuse_locked(conn, note_id)?;
 
     let tx = nested_tx::begin(conn).map_err(storage_failed)?;
-    let Some(update) = author(&tx, note_id, edit, device_id)? else {
+    let mut inspected = None;
+    let Some(update) = author_with(&tx, note_id, device_id, |document| {
+        inspected = Some(inspect(document));
+        body_edit::apply(document, edit)
+    })?
+    else {
         // A write that authored nothing: setting an attribute to the value it
         // already holds. Nothing is stored and nothing is pushed — an edit
         // that changed nothing must not ship a clock and win a conflict it had
         // no business winning.
-        return Ok(true);
+        return Ok((true, inspected));
     };
     append_in(&tx, ITEM_TYPE, note_id, &update, now_ms)?;
     tx.commit().map_err(storage_failed)?;
-    Ok(true)
+    Ok((true, inspected))
 }
 
 /// Replays `doc_id`'s durable log into a document opened under `device_id`
@@ -97,9 +117,8 @@ pub fn snapshot_block(
 ) -> Result<String, CrdtError> {
     let sink: UpdateSink = Arc::new(|_, _| {});
     let document = crate::crdt::DocumentRegistry::new(device_id, sink).get_or_open(doc_id)?;
-    for blob in update_log::load_plan(conn, doc_id)?.blobs() {
-        document.apply_durable_update(blob)?;
-    }
+    let plan = update_log::load_plan(conn, doc_id)?;
+    document.apply_durable_updates(plan.blobs())?;
     body_edit::snapshot_block(&document, block_id)
 }
 
