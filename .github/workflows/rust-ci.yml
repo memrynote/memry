@@ -1152,7 +1152,7 @@ jobs:
           if [ "$RUNNER_OS" != Linux ]; then cargo test --doc -p memry-core -p memry-desktop -p memry-desktop-kernel -p memry-tauri -p memry-web --features memry-core/markdown || true; fi
 
   # The Linux nextest suite (#7683): each leg builds and runs one package group of rust-legs.jq
-  # (core, desktop in eight slices, app) in one job, with no archive. An archive job then its shards
+  # (core, desktop in five slices, app) in one job, with no archive. An archive job then its shards
   # took 29.5 minutes at the median, two job hops with an upload, a download and an extraction
   # between them; a leg is one hop. nextest's `slice:` partition is deterministic over a build's test
   # list, and every desktop leg builds the same thing.
@@ -1167,8 +1167,8 @@ jobs:
       fail-fast: false
       matrix:
         # Built by the plan job (rust-legs.jq linux_tests); the fallback, for a plan job that failed,
-        # is the same ten legs. scripts/rust-ci-gate.test.mjs checks that they agree.
-        include: ${{ fromJSON(needs.plan.outputs.tests_linux || '[{"os":"ubuntu-22.04","part":"tests","group":"core","packages":"-p memry-core -p memry-media -p memry-test-kit -p memry-web","features":"memry-core/markdown,memry-core/vec","partition":"1/1","tests":true,"doc":"-p memry-core -p memry-media -p memry-web"},{"os":"ubuntu-22.04","part":"tests","group":"desktop","packages":"-p memry-desktop -p memry-desktop-kernel","features":"memry-core/markdown","partition":"1/8","tests":true,"doc":"-p memry-desktop -p memry-desktop-kernel"},{"os":"ubuntu-22.04","part":"tests","group":"desktop","packages":"-p memry-desktop -p memry-desktop-kernel","features":"memry-core/markdown","partition":"2/8","tests":true},{"os":"ubuntu-22.04","part":"tests","group":"desktop","packages":"-p memry-desktop -p memry-desktop-kernel","features":"memry-core/markdown","partition":"3/8","tests":true},{"os":"ubuntu-22.04","part":"tests","group":"desktop","packages":"-p memry-desktop -p memry-desktop-kernel","features":"memry-core/markdown","partition":"4/8","tests":true},{"os":"ubuntu-22.04","part":"tests","group":"desktop","packages":"-p memry-desktop -p memry-desktop-kernel","features":"memry-core/markdown","partition":"5/8","tests":true},{"os":"ubuntu-22.04","part":"tests","group":"desktop","packages":"-p memry-desktop -p memry-desktop-kernel","features":"memry-core/markdown","partition":"6/8","tests":true},{"os":"ubuntu-22.04","part":"tests","group":"desktop","packages":"-p memry-desktop -p memry-desktop-kernel","features":"memry-core/markdown","partition":"7/8","tests":true},{"os":"ubuntu-22.04","part":"tests","group":"desktop","packages":"-p memry-desktop -p memry-desktop-kernel","features":"memry-core/markdown","partition":"8/8","tests":true},{"os":"ubuntu-22.04","part":"tests","group":"app","packages":"-p memry-tauri -p memrynote-cli -p xtask","features":"memry-core/markdown,memry-core/test-support,memry-desktop/test-hooks,memry-desktop/import-crash-points","partition":"1/1","tests":true,"doc":"-p memry-tauri"}]') }}
+        # is the same seven legs. scripts/rust-ci-gate.test.mjs checks that they agree.
+        include: ${{ fromJSON(needs.plan.outputs.tests_linux || '[{"os":"ubuntu-22.04","part":"tests","group":"core","packages":"-p memry-core -p memry-media -p memry-test-kit -p memry-web","features":"memry-core/markdown,memry-core/vec","partition":"1/1","tests":true,"doc":"-p memry-core -p memry-media -p memry-web"},{"os":"ubuntu-22.04","part":"tests","group":"desktop","packages":"-p memry-desktop -p memry-desktop-kernel","features":"memry-core/markdown","partition":"1/5","tests":true,"doc":"-p memry-desktop -p memry-desktop-kernel"},{"os":"ubuntu-22.04","part":"tests","group":"desktop","packages":"-p memry-desktop -p memry-desktop-kernel","features":"memry-core/markdown","partition":"2/5","tests":true},{"os":"ubuntu-22.04","part":"tests","group":"desktop","packages":"-p memry-desktop -p memry-desktop-kernel","features":"memry-core/markdown","partition":"3/5","tests":true},{"os":"ubuntu-22.04","part":"tests","group":"desktop","packages":"-p memry-desktop -p memry-desktop-kernel","features":"memry-core/markdown","partition":"4/5","tests":true},{"os":"ubuntu-22.04","part":"tests","group":"desktop","packages":"-p memry-desktop -p memry-desktop-kernel","features":"memry-core/markdown","partition":"5/5","tests":true},{"os":"ubuntu-22.04","part":"tests","group":"app","packages":"-p memry-tauri -p memrynote-cli -p xtask","features":"memry-core/markdown,memry-core/test-support,memry-desktop/test-hooks,memry-desktop/import-crash-points","partition":"1/1","tests":true,"doc":"-p memry-tauri"}]') }}
     defaults:
       run:
         shell: bash
@@ -1207,7 +1207,7 @@ jobs:
         with:
           toolchain: '1.98.1'
 
-      # One entry for the ten legs, and one writer: the warm `app` leg (`matrix.writer`, rust-legs.jq
+      # One entry for the seven legs, and one writer: the warm `app` leg (`matrix.writer`, rust-legs.jq
       # warm_legs) on refs/heads/main, after it built all three groups. rust-cache keeps only
       # the dependencies, so the entry holds each group's at its own feature set and no leg compiles a
       # third-party crate on a hit. Every other leg and every PR run only restores (#7682). A new key,

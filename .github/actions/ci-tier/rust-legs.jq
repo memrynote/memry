@@ -8,7 +8,7 @@
 # - ubuntu-22.04 `budget` (the budget entry: its release build shares nothing with the checks entry's
 #   debug one, #7745);
 # - the ubuntu-22.04 `app` test leg, which also builds the core and desktop groups so its entry
-#   serves all ten Linux test legs (#7683);
+#   serves all seven Linux test legs (#7683);
 # - windows-2022 and macos-15 `seams` (their checks entries) and partition 1 of their suites, which
 #   brings in test-archive, the writer of their archive entries (#7734).
 # windows-11-arm and macos-15-intel have no writer: they run only on the full tier, cold.
@@ -24,7 +24,7 @@
 # iOS feature check, line ceilings), `seams` (the live OS seams, the read pool release test, the
 # agent MCP client, memry-ml, the worker and memry-cli), on Linux `harness` (the sync harness: 8 of
 # seams' 17 minutes, #7745) and the nextest suite: on Linux
-# in the ten legs of linux_tests below, ten partitions on windows-2022, six on windows-11-arm: there a partition of six ran 8.7 minutes of tests after an 18-minute
+# in the seven legs of linux_tests below, ten partitions on windows-2022, six on windows-11-arm: there a partition of six ran 8.7 minutes of tests after an 18-minute
 # archive build and set the length of the merge queue's Rust CI (28 minutes at p50, 28 to 29 Nov).
 # `checks` was lint and seams in one job, 59 to 62 minutes cold. Linux adds `budget`,
 # the calendar range budget's release build and run: inside `seams` it took 18 to 22 of the leg's 32
@@ -45,7 +45,8 @@
 # Linux (#7683): each leg builds and runs one package group, with no archive. One archive job then
 # its shards took 29.5 minutes at the median, a build of the whole suite (15.5 on a cache hit) before
 # any test ran. The groups follow the dependency graph (desktop needs core; the app crates need
-# desktop) and the tests' run time, so desktop gets eight slices. `-p` resolves features over the
+# desktop) and the tests' run time, so desktop gets five slices: each builds the group again (about
+# 8.5 of a slice's 11 minutes when there were eight), and five still end before `lint`. `-p` resolves features over the
 # group only, so each group names the features the unified build gave its crates: memry-core's
 # `vec` in core (memry-desktop turns it on), and memry-core's `test-support` and memry-desktop's
 # `test-hooks` and `import-crash-points` in app (memry-desktop's dev-dependencies turn them on).
@@ -70,7 +71,7 @@ def partitions($os; $n): range(1; $n + 1) | {os: $os, part: "tests", partition: 
 def mac_partitions: partitions("macos-15"; 4);
 def linux_groups: [
   {group: "core", packages: "-p memry-core -p memry-media -p memry-test-kit -p memry-web", features: "memry-core/markdown,memry-core/vec", slices: 1, doc: "-p memry-core -p memry-media -p memry-web"},
-  {group: "desktop", packages: "-p memry-desktop -p memry-desktop-kernel", features: "memry-core/markdown", slices: 8, doc: "-p memry-desktop -p memry-desktop-kernel"},
+  {group: "desktop", packages: "-p memry-desktop -p memry-desktop-kernel", features: "memry-core/markdown", slices: 5, doc: "-p memry-desktop -p memry-desktop-kernel"},
   {group: "app", packages: "-p memry-tauri -p memrynote-cli -p xtask", features: "memry-core/markdown,memry-core/test-support,memry-desktop/test-hooks,memry-desktop/import-crash-points", slices: 1, doc: "-p memry-tauri"}
 ];
 # Slice 1 runs the former Linux lint doctests. Include memry-media so Cargo keeps the nextest
@@ -92,7 +93,7 @@ def full_leg($os): if ($os | startswith("macos")) then
 def perf_leg: {os: "ubuntu-22.04", part: "perf", perf: true};
 # The cargo entry of the Linux test legs has one writer, the warm `app` leg: its job also builds the
 # core and desktop groups (`fill`, the other groups' packages and features), so the entry holds the
-# dependencies of all ten legs at their feature sets. The warm `seams` leg runs the harness steps too,
+# dependencies of all seven legs at their feature sets. The warm `seams` leg runs the harness steps too,
 # so the checks entry it saves holds the build of both legs that restore it.
 def warm_legs: [leg("ubuntu-22.04") | select(.part == "seams" or .part == "budget" or .group == "app")
   | if .group == "app" then . + {writer: true, fill: [linux_groups[] | select(.group != "app") | "\(.packages) --features \(.features)"]}
