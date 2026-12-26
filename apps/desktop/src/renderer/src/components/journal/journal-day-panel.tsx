@@ -5,6 +5,7 @@ import { cn } from '@/lib/utils'
 import { useCalendarRange } from '@/hooks/use-calendar-range'
 import { useToday } from '@/hooks/use-today'
 import { tasksService, onTaskChange, type TaskListItem } from '@/services/tasks-service'
+import { doesTaskEventAffectCalendar } from '@/features/tasks/use-task-queries'
 import { useTasksContext } from '@/contexts/tasks'
 import { useTabActions } from '@/contexts/tabs'
 import type { Priority } from '@/data/task-model'
@@ -121,7 +122,8 @@ export function JournalDayPanel({ date, className, onHoverColor }: JournalDayPan
   })
 
   useEffect(() => {
-    const refresh = () => {
+    const refresh = (change?: Parameters<Parameters<typeof onTaskChange>[1]>[0], id?: string) => {
+      if (!doesTaskEventAffectCalendar(queryClient, change, id)) return
       void queryClient.invalidateQueries({ queryKey: ['journal-day-panel', 'tasks', date] })
       if (isToday) {
         void queryClient.invalidateQueries({ queryKey: ['journal-day-panel', 'overdue-count'] })

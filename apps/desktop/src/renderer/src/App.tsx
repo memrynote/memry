@@ -433,7 +433,12 @@ function VaultWorkspace({ vaultPath }: { vaultPath: string }): React.JSX.Element
   // currentPage is still used for sidebar highlight state
   const [currentPage] = useState<AppPage>('inbox')
 
-  const { tasks, projects } = useTaskWorkspaceData({ enabled: true })
+  const {
+    tasks,
+    projects,
+    isLoading: tasksLoading,
+    error: tasksError
+  } = useTaskWorkspaceData({ enabled: true })
   const {
     setProjects,
     updateTask: handleUpdateTask,
@@ -523,6 +528,8 @@ function VaultWorkspace({ vaultPath }: { vaultPath: string }): React.JSX.Element
         <TasksProvider
           tasks={tasks}
           projects={projectsWithCounts}
+          isLoading={tasksLoading}
+          error={tasksError}
           getOrderedTasks={taskOrder.getOrderedTasks}
         >
           <DayPanelProvider defaultOpen={true}>
