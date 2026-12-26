@@ -8,8 +8,8 @@
 //! **Only the drawn edges exist.** A call that is not an edge from the current
 //! state is `AuthError::InvalidState`, not a silent no-op and not a second
 //! sign-in racing the first. That includes the failure edges: "cancelled,
-//! expired, or rejected" from either awaiting state is the same edge back to
-//! `SignedOut`, and `Revoked` is terminal until the user acts.
+//! expired, or rejected" returns to the prior signed-out or expired session.
+//! `Revoked` is terminal until the user acts.
 //!
 //! **What the machine does not decide is when.** The proactive refresh
 //! schedule is chapter 02 §2.10 arithmetic
@@ -189,16 +189,35 @@ impl AuthSession {
         self.sign_out_marker.store_cleared();
     }
 
+    // A terminal refusal stays latched until registration or explicit sign-out. A temporary
+    // backoff also reads as SessionExpired, but the old session can still refresh in that case.
+    fn next_state(&self, state: &AuthState, event: &AuthEvent) -> Option<AuthState> {
+        let next = transition(state, event)?;
+        match event {
+            AuthEvent::OtpRequested { .. } | AuthEvent::ProviderSheetOpened { .. }
+                if *state == AuthState::SessionExpired && !self.refresh_refused() =>
+            {
+                None
+            }
+            AuthEvent::SignInFailed | AuthEvent::SetupNotRenewable if self.refresh_refused() => {
+                Some(AuthState::SessionExpired)
+            }
+            _ => Some(next),
+        }
+    }
+
     /// Applies an edge, or reports that the call was not one. A new sign-in first deletes what
     /// a refused sign-out left ([`Self::forget_last_account`]).
     fn apply(&self, event: AuthEvent, action: &str) -> Result<AuthState, AuthError> {
         let mut state = self.locked_state();
-        match transition(&state, &event) {
+        match self.next_state(&state, &event) {
             Some(next) => {
-                if matches!(
-                    event,
-                    AuthEvent::OtpRequested { .. } | AuthEvent::ProviderSheetOpened { .. }
-                ) {
+                if *state == AuthState::SignedOut
+                    && matches!(
+                        event,
+                        AuthEvent::OtpRequested { .. } | AuthEvent::ProviderSheetOpened { .. }
+                    )
+                {
                     self.forget_last_account()?;
                 }
                 if event == AuthEvent::DeviceRegistered {
@@ -212,6 +231,27 @@ impl AuthSession {
                 state: state_name(&state),
             }),
         }
+    }
+
+    // A new account must not inherit the old account's master key, signing key or outbox.
+    // Check the server-issued subject before the shell can see a successful verification.
+    fn accept_setup_token(&self, token: Option<&str>) -> Result<AuthState, AuthError> {
+        let Some(token) = token else {
+            self.apply(AuthEvent::SignInFailed, "fail a sign-in")?;
+            return Err(AuthError::NoSetupToken);
+        };
+        if self.refresh_refused() {
+            let subject = TokenClaims::parse(token)?.sub;
+            if subject.is_empty() || self.account_user_id().as_ref() != Some(&subject) {
+                self.apply(AuthEvent::SignInFailed, "fail a sign-in")?;
+                return Err(AuthError::InvalidState {
+                    action: "switch accounts".into(),
+                    state: "an expired session. Sign in with the original account".into(),
+                });
+            }
+        }
+        self.tokens.store_setup_token(token)?;
+        self.apply(AuthEvent::SetupTokenIssued, "accept a setup token")
     }
 
     /// The device's Ed25519 signing key: the one [`ensure_device_identity`]
@@ -322,7 +362,7 @@ impl AuthSession {
         self.state_now()
     }
 
-    /// `SignedOut -> AwaitingOtp`. Mints the `sessionNonce` this attempt will
+    /// `SignedOut | SessionExpired -> AwaitingOtp`. Mints the `sessionNonce` this attempt will
     /// carry on both calls (chapter 02 §2.6). The body is
     /// [`Self::request_email_code_answer`].
     pub async fn request_email_code(&self, email: String) -> Result<AuthState, AuthError> {
@@ -338,7 +378,7 @@ impl AuthSession {
 
     /// `AwaitingOtp -> SetupPending`. A wrong, expired or rate-limited code
     /// (a 4xx) stays in `AwaitingOtp`, so a resend and the right code still
-    /// finish the attempt; any other failure is `-> SignedOut`. The body is
+    /// finish the attempt; other failures end the attempt. The body is
     /// [`Self::verify_email_code_answer`].
     pub async fn verify_email_code(&self, code: String) -> Result<AuthState, AuthError> {
         Ok(self.verify_email_code_answer(code).await?.0)

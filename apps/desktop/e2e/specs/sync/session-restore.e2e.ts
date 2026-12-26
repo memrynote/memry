@@ -14,10 +14,16 @@ import { bootstrapSyncDevice, expect, test as base } from '../../fixtures/sync-p
 import { goOffline } from '../../harness/network-control'
 import { createNote, getNote } from '../../harness/notes'
 import type { Page } from '../../harness/pw-compat/page'
-import { startSharedSyncBootstrap, type SharedSyncBootstrap } from '../../harness/sync-backend'
+import {
+  OTP_CODE,
+  seedOtp,
+  startSharedSyncBootstrap,
+  type SharedSyncBootstrap
+} from '../../harness/sync-backend'
 import { startSyncProxy } from '../../harness/sync-proxy'
 import { restart, type TauriApp } from '../../harness/tauri-lifecycle'
 import { invoke } from '../../harness/vault-commands'
+import { readMainLog } from '../../harness/wait'
 
 const account = (page: Page) => invoke<AccountInfoView>(page, 'account_get_info')
 const status = (page: Page) => invoke<SyncStatus>(page, 'sync_get_status')
@@ -135,7 +141,7 @@ test('a temporary refresh refusal keeps the restored account visible during back
   await expect(page.getByTestId('account-stats-strip')).toBeVisible()
 })
 
-test('genuine expiry offers sign-in but retains local identity and offline edits', async ({
+test('genuine expiry allows reauthentication without giving another account the offline draft', async ({
   app,
   page,
   registeredDevice,
@@ -161,6 +167,181 @@ test('genuine expiry offers sign-in but retains local identity and offline edits
   })
   expect(syncProxy.requests({ pathPrefix: '/auth/refresh' }).length).toBe(1)
   expect((await getNote(page, draft.id))?.title).toBe(draft.title)
+
+  const requestCode = async (email: string, count: number) => {
+    await page.getByLabel('Email address').fill(email)
+    await page.getByRole('button', { name: 'Continue', exact: true }).click()
+    await expect.poll(() => syncProxy.countStatus(200, '/auth/otp/request')).toBe(count)
+    await expect(page.getByLabel('6-digit verification code')).toBeVisible()
+    await seedOtp(syncBootstrap, email)
+  }
+  const back = page.getByRole('button', { name: 'Use a different email' })
+  const code = page.getByLabel('6-digit verification code')
+  await requestCode(syncBootstrap.email, 1)
+  await code.fill('000000')
+  await expect(page.getByText('Invalid OTP code')).toBeVisible()
+  await back.click()
+  await expect(page.getByLabel('Email address')).toBeVisible()
+  expect((await getNote(page, draft.id))?.title).toBe(draft.title)
+
+  await requestCode('other@memry.local', 2)
+  await code.fill(OTP_CODE)
+  await expect.poll(() => syncProxy.countStatus(200, '/auth/otp/verify')).toBe(1)
+  await expect(page.getByRole('alert')).toBeVisible()
+  expect(syncProxy.requests({ method: 'POST', pathPrefix: '/auth/devices' }).length).toBe(0)
+  expect((await account(page)).email === syncBootstrap.email).toBe(true)
+  await back.click()
+
+  await requestCode(syncBootstrap.email, 3)
+  await code.fill('000000')
+  await expect(page.getByText('Invalid OTP code')).toBeVisible()
+  const recovery = Promise.withResolvers<void>()
+  syncProxy.injectFault({
+    match: (method, path) => method === 'GET' && path === '/auth/recovery-info',
+    holdResponseUntil: recovery.promise,
+    maxHits: 1
+  })
+  try {
+    await code.fill(OTP_CODE)
+    await expect.poll(() => syncProxy.countStatus(200, '/auth/recovery-info')).toBe(1)
+    await expect(code).toBeDisabled()
+    await invoke(page, 'plugin:event|emit', {
+      event: 'auth-otp-detected-event',
+      payload: { code: OTP_CODE }
+    })
+  } finally {
+    recovery.resolve()
+  }
+  await expect
+    .poll(() =>
+      syncProxy.requests({ method: 'POST', pathPrefix: '/auth/devices' }).map((r) => r.status)
+    )
+    .toEqual([200])
+  expect(syncProxy.requests({ pathPrefix: '/auth/otp/request' }).length).toBe(3)
+  expect(syncProxy.requests({ pathPrefix: '/auth/otp/verify' }).map((r) => r.status)).toEqual([
+    401, 200, 401, 200
+  ])
+  await expect(page.getByTestId('account-stats-strip')).toBeVisible()
+  expect(await code.count()).toBe(0)
+  await restart(app, async () => {
+    syncProxy.records.length = 0
+  })
+  await expect.poll(() => syncProxy.countStatus(200, '/auth/refresh')).toBeGreaterThan(0)
+  expect((await account(page)).deviceId === registeredDevice).toBe(true)
+  expect((await getNote(page, draft.id))?.title).toBe(draft.title)
+})
+
+for (const [outcome, verb, route, expectedStatus] of [
+  ['success', 'POST', '/auth/otp/verify', 200],
+  ['failure', 'POST', '/auth/otp/verify', 401],
+  ['recovery info', 'GET', '/auth/recovery-info', 200]
+] as const) {
+  test(`backing out of pending email verification ignores late ${outcome} and permits retry`, async ({
+    app,
+    page,
+    registeredDevice,
+    syncBootstrap,
+    syncProxy
+  }) => {
+    await goOffline(app)
+    const draft = await createNote(page, { title: 'Draft before cancellation' })
+    await restart(app, async () => {
+      await expire(app, syncBootstrap, 'access', 'refresh')
+      syncProxy.records.length = 0
+    })
+    await expect.poll(async () => (await status(page)).errorCategory).toBe('auth_expired')
+    await openAccount(page)
+    const email = page.getByLabel('Email address')
+    const code = page.getByLabel('6-digit verification code')
+    const request = async () => {
+      await email.fill(syncBootstrap.email)
+      await page.getByRole('button', { name: 'Continue', exact: true }).click()
+      await expect(code).toBeVisible()
+      await seedOtp(syncBootstrap, syncBootstrap.email)
+    }
+    const registrations = () =>
+      syncProxy.requests({ method: 'POST', pathPrefix: '/auth/devices' }).length
+
+    await request()
+    const gate = Promise.withResolvers<void>()
+    syncProxy.injectFault({
+      match: (method, path) => method === verb && path === route,
+      holdResponseUntil: gate.promise,
+      maxHits: 1
+    })
+    try {
+      await code.fill(outcome === 'failure' ? '000000' : OTP_CODE)
+      await expect.poll(() => syncProxy.countStatus(expectedStatus, route)).toBe(1)
+      await page.getByRole('button', { name: 'Use a different email' }).click()
+      await expect(email).toBeEnabled()
+    } finally {
+      gate.resolve()
+    }
+    // The proxy sees the response before desktop handles it. Wait for the command to settle.
+    await expect
+      .poll(() => registrations() > 0 || readMainLog(app.dirs.logDir).includes('auth_verify_otp'))
+      .toBe(true)
+    expect(registrations()).toBe(0)
+    await expect(email).toBeEnabled()
+    expect(await page.getByRole('alert').count()).toBe(0)
+    expect(await invoke<AuthRefreshResult>(page, 'auth_refresh_token')).toEqual({
+      success: false,
+      sessionEnded: true
+    })
+    expect((await getNote(page, draft.id))?.title).toBe(draft.title)
+    expect((await account(page)).deviceId === registeredDevice).toBe(true)
+
+    await request()
+    expect(syncProxy.requests({ pathPrefix: '/auth/otp/request' }).length).toBe(2)
+    await code.fill(OTP_CODE)
+    await expect(page.getByTestId('account-stats-strip')).toBeVisible()
+    expect(registrations()).toBe(1)
+    await restart(app, async () => {
+      syncProxy.records.length = 0
+    })
+    await expect.poll(() => syncProxy.countStatus(200, '/auth/refresh')).toBeGreaterThan(0)
+    expect((await account(page)).deviceId === registeredDevice).toBe(true)
+    expect((await getNote(page, draft.id))?.title).toBe(draft.title)
+  })
+}
+
+test('backing out after failed first-device registration permits a fresh email attempt', async ({
+  page,
+  syncBootstrap,
+  syncProxy
+}) => {
+  await openAccount(page)
+  const email = page.getByLabel('Email address')
+  const code = page.getByLabel('6-digit verification code')
+  const submit = async () => {
+    await email.fill(syncBootstrap.email)
+    await page.getByRole('button', { name: 'Continue', exact: true }).click()
+    await expect(code).toBeVisible()
+    await seedOtp(syncBootstrap, syncBootstrap.email)
+    await code.fill(OTP_CODE)
+  }
+
+  syncProxy.injectFault({
+    match: (method, path) => method === 'POST' && path === '/auth/devices',
+    status: 503,
+    maxHits: 4
+  })
+  await submit()
+  await expect(page.getByRole('alert')).toBeVisible({ timeout: 30_000 })
+  expect(syncProxy.faultHits()).toBe(4)
+  syncProxy.clearFaults()
+  await page.getByRole('button', { name: 'Use a different email' }).click()
+  await expect(email).toBeEnabled()
+  expect((await account(page)).signedIn).toBe(false)
+  await submit()
+  await expect(page.getByTestId('encryption-setup-create')).toBeVisible()
+  expect(syncProxy.requests({ pathPrefix: '/auth/otp/request' }).length).toBe(2)
+  expect(syncProxy.countStatus(200, '/auth/otp/verify')).toBe(2)
+  expect(
+    syncProxy
+      .requests({ method: 'POST', pathPrefix: '/auth/devices' })
+      .map((record) => record.status)
+  ).toEqual([503, 503, 503, 503, 200])
 })
 
 test('a locked store keeps the account visible and recovers without signing in', async ({

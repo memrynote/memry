@@ -55,6 +55,7 @@
           "app_info",
           "app_set_zoom_factor",
           "auth_cancel_oauth",
+          "auth_cancel_otp",
           "auth_init_oauth",
           "auth_refresh_token",
           "auth_request_otp",

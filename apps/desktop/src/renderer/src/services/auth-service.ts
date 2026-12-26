@@ -54,6 +54,8 @@ export const authService = {
       return { ...verified, deviceId: verified.deviceId ?? undefined }
     }),
 
+  cancelOtp: () => commands.authCancelOtp(),
+
   // The code goes to the address of the pending request, as in Electron.
   resendOtp: (_input: { email: string }) =>
     envelope(async () => sent(await commands.authResendOtp())),

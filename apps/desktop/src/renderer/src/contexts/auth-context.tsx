@@ -48,7 +48,8 @@ export type {
 interface AuthContextValue {
   state: AuthState
   requestOtp: (email: string) => Promise<{ expiresIn?: number }>
-  verifyOtp: (code: string) => Promise<VerifyOtpResult>
+  verifyOtp: (code: string) => Promise<VerifyOtpResult | null>
+  cancelOtp: () => Promise<void>
   resendOtp: () => Promise<{ expiresIn?: number }>
   oauthSession: InitOAuthResult | null
   isOAuthBusy: boolean
@@ -103,9 +104,15 @@ interface SignInOutcomeInput {
 
 export const AuthProvider = ({ children }: AuthProviderProps): React.JSX.Element => {
   const [state, dispatch] = useReducer(authReducer, initialState)
+  const activeVerification = useRef<symbol | null>(null)
+  const cancellingOtp = useRef(false)
 
   const applySignInOutcome = useCallback(
-    async (result: SignInOutcomeInput, routeWizard: boolean): Promise<VerifyOtpResult> => {
+    async (
+      result: SignInOutcomeInput,
+      routeWizard: boolean,
+      verification?: symbol
+    ): Promise<VerifyOtpResult | null> => {
       const { encryptionState } = result
       if (
         encryptionState === 'not-required' ||
@@ -116,6 +123,7 @@ export const AuthProvider = ({ children }: AuthProviderProps): React.JSX.Element
         let billingPlan: string | null | undefined
         if (encryptionState === 'setup-needed') {
           const info = await authService.getAccountInfo().catch(() => null)
+          if (verification && verification !== activeVerification.current) return null
           if (info?.signedIn) billingPlan = info.plan ?? null
         }
         dispatch({
@@ -227,12 +235,21 @@ export const AuthProvider = ({ children }: AuthProviderProps): React.JSX.Element
   const sessionEndedRef = useRef(false)
 
   useEffect(() => {
+    let superseded = false
+    const unsubscribe = onSessionExpired(({ reason }) => {
+      if (!isSessionEndedReason(reason)) return
+      superseded = true
+      sessionEndedRef.current = true
+      dispatch({ type: 'RESET_AUTH' })
+    })
+
     const checkAuth = async (): Promise<void> => {
       dispatch({ type: 'CHECK_START' })
       try {
         // From this device alone (keychain and config), so offline or waiting on a refresh
         // still reads as signed in.
         const result = await authService.getAccountInfo()
+        if (superseded) return
         if (result.signedIn) {
           const deviceId = result.deviceId ?? ''
           const email = result.email ?? undefined
@@ -259,6 +276,7 @@ export const AuthProvider = ({ children }: AuthProviderProps): React.JSX.Element
           // Offline at launch or right after a wake is not a sign-out: main
           // keeps the tokens and refreshes again once the server answers.
           const refreshResult = await authService.refreshToken()
+          if (superseded) return
           if (!refreshResult.success && refreshResult.sessionEnded) {
             sessionEndedRef.current = true
             dispatch({ type: 'RESET_AUTH' })
@@ -268,25 +286,21 @@ export const AuthProvider = ({ children }: AuthProviderProps): React.JSX.Element
           // it with the device list and keeps it unknown while offline.
           if (!email) {
             const devices = await deviceService.getDevices().catch(() => null)
-            if (devices?.email) dispatch({ type: 'EMAIL_RESTORED', email: devices.email })
+            if (!superseded && devices?.email)
+              dispatch({ type: 'EMAIL_RESTORED', email: devices.email })
           }
         } else {
           dispatch({ type: 'CHECK_UNAUTHENTICATED' })
         }
       } catch {
-        dispatch({ type: 'CHECK_UNAUTHENTICATED' })
+        if (!superseded) dispatch({ type: 'CHECK_UNAUTHENTICATED' })
       }
     }
     void checkAuth()
-  }, [])
-
-  useEffect(() => {
-    const unsubscribe = onSessionExpired(({ reason }) => {
-      if (!isSessionEndedReason(reason)) return
-      sessionEndedRef.current = true
-      dispatch({ type: 'RESET_AUTH' })
-    })
-    return unsubscribe
+    return () => {
+      superseded = true
+      unsubscribe()
+    }
   }, [])
 
   // A fresh token or a sync that finished after this window showed the user
@@ -390,10 +404,14 @@ export const AuthProvider = ({ children }: AuthProviderProps): React.JSX.Element
   )
 
   const verifyOtp = useCallback(
-    async (code: string): Promise<VerifyOtpResult> => {
+    async (code: string): Promise<VerifyOtpResult | null> => {
       if (!state.email) throw new Error('No email set')
+      if (cancellingOtp.current || activeVerification.current) return null
+      const verification = Symbol()
+      activeVerification.current = verification
       try {
         const result = await authService.verifyOtp({ email: state.email, code })
+        if (activeVerification.current !== verification) return null
         if (!result.success) {
           throw new Error(
             extractErrorMessage(
@@ -402,8 +420,9 @@ export const AuthProvider = ({ children }: AuthProviderProps): React.JSX.Element
             )
           )
         }
-        return await applySignInOutcome(result, false)
+        return await applySignInOutcome(result, false, verification)
       } catch (err) {
+        if (activeVerification.current !== verification) return null
         trackRendererError('auth_otp_verify_failed', err)
         const message = extractErrorMessage(
           err,
@@ -411,10 +430,29 @@ export const AuthProvider = ({ children }: AuthProviderProps): React.JSX.Element
         )
         dispatch({ type: 'SET_ERROR', error: message })
         throw new Error(message, { cause: err })
+      } finally {
+        if (activeVerification.current === verification) activeVerification.current = null
       }
     },
     [applySignInOutcome, state.email]
   )
+
+  const cancelOtp = useCallback(async () => {
+    if (cancellingOtp.current) return
+    cancellingOtp.current = true
+    try {
+      await authService.cancelOtp()
+      activeVerification.current = null
+      dispatch({ type: 'RESET_AUTH' })
+    } catch (error) {
+      dispatch({
+        type: 'WIZARD_SET_ERROR',
+        error: extractErrorMessage(error, getI18n().getFixedT(null, 'settings')('setup.otp.error'))
+      })
+    } finally {
+      cancellingOtp.current = false
+    }
+  }, [])
 
   const resendOtp = useCallback(async (): Promise<{ expiresIn?: number }> => {
     if (!state.email) throw new Error('No email set')
@@ -603,6 +641,7 @@ export const AuthProvider = ({ children }: AuthProviderProps): React.JSX.Element
       state,
       requestOtp,
       verifyOtp,
+      cancelOtp,
       resendOtp,
       oauthSession,
       isOAuthBusy,
@@ -630,6 +669,7 @@ export const AuthProvider = ({ children }: AuthProviderProps): React.JSX.Element
       state,
       requestOtp,
       verifyOtp,
+      cancelOtp,
       resendOtp,
       oauthSession,
       isOAuthBusy,

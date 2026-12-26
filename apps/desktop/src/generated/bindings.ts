@@ -15,6 +15,7 @@ export const commands = {
 	 *  still finishes in the browser finds nothing waiting.
 	 */
 	authCancelOauth: () => __TAURI_INVOKE<null>("auth_cancel_oauth"),
+	authCancelOtp: () => __TAURI_INVOKE<null>("auth_cancel_otp"),
 	/**
 	 *  `sync:auth-init-oauth`: the loopback waits, the browser opens on Google's page, and the
 	 *  loopback's one answer arrives as an event.

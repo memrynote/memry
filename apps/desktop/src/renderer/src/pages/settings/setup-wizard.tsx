@@ -60,6 +60,7 @@ export function SetupWizard({
     },
     requestOtp,
     verifyOtp,
+    cancelOtp,
     resendOtp,
     oauthSession,
     isOAuthBusy,
@@ -161,6 +162,7 @@ export function SetupWizard({
       clearWizardError()
       verifyOtp(code)
         .then((result) => {
+          if (!result) return
           setIsLoading(false)
           if (result.needsRecoveryInput) setWizardStep('linking-choice')
           else if (result.needsRecoverySetup) setWizardStep('recovery-display')
@@ -319,7 +321,7 @@ export function SetupWizard({
             email={email ?? ''}
             onVerify={handleOtpVerify}
             onResend={handleResendOtp}
-            onBack={() => setWizardStep('sign-in')}
+            onBack={() => void cancelOtp()}
             isVerifying={isLoading}
             isResending={isResending}
             error={wizardError}
