@@ -449,6 +449,83 @@ struct T165WiringTests {
             #expect(T165StubURLProtocol.captured.withLock { $0.isEmpty })
         }
 
+        @Test("Devices publishes expiry when the core already refused a refresh outside the watcher")
+        @MainActor
+        func devicesAfterRefusedRefresh() async throws {
+            T165StubURLProtocol.reset(
+                status: 401, body: #"{"error":{"code":"AUTH_TOKEN_EXPIRED","message":"expired"}}"#
+            )
+            let startup = AuthStartup(
+                emitter: CoreEvents().emitter,
+                transportConfiguration: stubbedConfiguration(),
+                keychainItems: SeededKeychainItems(seed: ["access-token": "old-access", "refresh-token": "old-refresh"])
+            )
+            await startup.begin()
+            let core = try #require(startup.coreSession)
+            await #expect(throws: ApiError.self) { _ = try await core.billing() }
+            try #require(core.state() == .sessionExpired)
+
+            let account = AccountModel(session: startup.session, filler: nil)
+            await account.loadDevices()
+
+            guard case let .ready(model) = startup.phase else {
+                Issue.record("The app root did not reach the core")
+                return
+            }
+            #expect(model.state == .sessionExpired)
+            account.syncFinished(false)
+            #expect(!account.isOffline)
+        }
+
+        @Test("Devices distinguishes a failed read from a successful empty list")
+        @MainActor
+        func retryDevices() async throws {
+            let claims = Data(#"{"device_id":"phone"}"#.utf8).base64EncodedString().replacingOccurrences(of: "=", with: "")
+            let startup = AuthStartup(
+                emitter: CoreEvents().emitter,
+                transportConfiguration: stubbedConfiguration(),
+                keychainItems: SeededKeychainItems(seed: ["access-token": "test.\(claims).test", "refresh-token": "refresh"])
+            )
+            await startup.begin()
+            let account = AccountModel(session: startup.session, filler: nil)
+            T165StubURLProtocol.reset(status: 200, body: #"{}"#)
+            await account.loadDevices()
+            #expect(account.failure?.code == "api.malformedResponse")
+            T165StubURLProtocol.reset(status: 200, body: #"{"devices":[]}"#)
+            await account.loadDevices()
+            #expect(account.failure == nil)
+            #expect(account.devices.isEmpty)
+        }
+
+        @Test("Expiry during the launch billing check keeps only a confirmed vault eligible to reopen", arguments: [true, false])
+        @MainActor
+        func expiredBeforeVaultSelection(confirmed: Bool) async throws {
+            T165StubURLProtocol.reset(
+                status: 401, body: #"{"error":{"code":"AUTH_TOKEN_EXPIRED","message":"expired"}}"#
+            )
+            let confirmation = AccountKeyConfirmationStore(defaults: try #require(UserDefaults(suiteName: UUID().uuidString)))
+            if confirmed { confirmation.markConfirmed() }
+            let startup = AuthStartup(
+                emitter: CoreEvents().emitter,
+                transportConfiguration: stubbedConfiguration(),
+                keychainItems: SeededKeychainItems(seed: [
+                    "access-token": "old-access", "refresh-token": "old-refresh", "master-key": String(repeating: "k", count: 32)
+                ]),
+                keyConfirmation: confirmation
+            )
+            await startup.begin()
+            let gate = try #require(startup.encryptionGate(for: .registered))
+            await gate.checkInitial()
+
+            guard case let .ready(model) = startup.phase else {
+                Issue.record("The app root did not reach the core")
+                return
+            }
+            try #require(model.state == .sessionExpired)
+            let selection = startup.vaultModel(for: model.state)
+            #expect((AuthRootView.shownVaults(selection, in: model.state) != nil) == confirmed)
+        }
+
         @Test("a refused refresh reopens local data but does not create a missing account vault", arguments: [true, false])
         @MainActor
         func refusedRefreshKeepsTheExistingVault(downloaded: Bool) async throws {
