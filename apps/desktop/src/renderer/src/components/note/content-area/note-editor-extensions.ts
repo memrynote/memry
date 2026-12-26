@@ -147,7 +147,9 @@ export function createNoteEditorExtensions(
       createBulletCollapsePlugin(options.bulletCollapseLabels),
       createInlineCheckboxPlugin(),
       createChecklistCancelPlugin(editor, options.checklistCancelLabels),
-      ...(options.writingTools && options.yjsDoc ? [options.writingTools.createPlugin()] : [])
+      ...(options.writingTools && options.yjsDoc
+        ? [options.writingTools.createPlugin(options.yjsDoc)]
+        : [])
     ]
 
     return {

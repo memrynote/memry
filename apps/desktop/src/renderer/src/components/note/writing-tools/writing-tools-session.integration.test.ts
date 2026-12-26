@@ -7,7 +7,8 @@
  */
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { BlockNoteEditor } from '@blocknote/core'
+import { BlockNoteEditor, createExtension } from '@blocknote/core'
+import { Extension } from '@tiptap/core'
 import type { EditorView } from '@tiptap/pm/view'
 import * as Y from 'yjs'
 import { CRDT_FRAGMENT_NAME } from '@memry/contracts/ipc-crdt'
@@ -373,5 +374,141 @@ describe('WritingToolsSession (live Y.Doc binding)', () => {
     expect(holder.querySelector('script')).toBeNull()
     expect(holder.innerHTML).not.toContain('onerror')
     expect(holder.querySelector('strong')?.textContent).toBe('there')
+  })
+
+  it('does not leak alternatives across a shared-session note switch when the next editor constructs before the old one detaches', () => {
+    const createPreRegisteredEditor = (
+      session: WritingToolsSession,
+      text: string
+    ): { doc: Y.Doc; editor: BlockNoteEditor; view: EditorView; el: HTMLDivElement } => {
+      const doc = new Y.Doc()
+      const fragment = doc.getXmlFragment(CRDT_FRAGMENT_NAME)
+      const ext = createExtension(() => ({
+        key: 'testWritingTools',
+        tiptapExtensions: [
+          Extension.create({
+            name: 'testWritingToolsPlugin',
+            priority: 1,
+            addProseMirrorPlugins: () => [session.createPlugin(doc)]
+          })
+        ]
+      }))()
+      const editor = BlockNoteEditor.create(
+        withCollaborationIfLive(fragment, { schema: editorSchema, extensions: [ext] })
+      ) as unknown as BlockNoteEditor
+      const el = document.createElement('div')
+      document.body.appendChild(el)
+      editor.mount(el)
+      editor.replaceBlocks(editor.document, [
+        { type: 'paragraph', content: [{ type: 'text', text, styles: {} }] } as never
+      ])
+      cleanups.push(() => {
+        editor.unmount()
+        el.remove()
+        doc.destroy()
+      })
+      const view = (editor as unknown as { _tiptapEditor: { view: EditorView } })._tiptapEditor.view
+      return { doc, editor, view, el }
+    }
+
+    const session = new WritingToolsSession(
+      vi.fn(),
+      (position, total) => `${position}/${total}`,
+      true
+    )
+
+    // Note A opens and creates an alternative on "important".
+    const noteA = createPreRegisteredEditor(session, 'This is an important detail.')
+    const detachA = session.attach({ editor: noteA.editor, doc: noteA.doc, container: noteA.el })
+    const blocksA = collectTextBlocks(noteA.view.state.doc)
+    const offsetA = blocksA[0].text.indexOf('important')
+    session.startAlternative(
+      blocksA[0].from + offsetA,
+      blocksA[0].from + offsetA + 'important'.length
+    )
+    session.submitDraft('critical')
+    expect(writingToolsPluginKey.getState(noteA.view.state)?.alternatives).toHaveLength(1)
+
+    // Note B constructs and mounts BEFORE Note A's effect cleanup runs (React key-switch order).
+    // Note B has zero alternatives but contains the same word "important".
+    const noteB = createPreRegisteredEditor(session, 'Another important note.')
+    expect(writingToolsPluginKey.getState(noteB.view.state)?.alternatives).toEqual([])
+    expect(noteB.el.querySelector('.writing-alt')).toBeNull()
+
+    // Now Note A detaches and Note B attaches to the shared session.
+    detachA()
+    const dispatchSpy = vi.spyOn(noteB.view, 'dispatch')
+    const detachB = session.attach({ editor: noteB.editor, doc: noteB.doc, container: noteB.el })
+    cleanups.push(detachB)
+
+    expect(writingToolsPluginKey.getState(noteB.view.state)?.alternatives).toEqual([])
+    expect(session.getSnapshot().alternatives).toEqual([])
+    expect(noteB.el.querySelector('.writing-alt')).toBeNull()
+    expect(dispatchSpy).not.toHaveBeenCalled()
+  })
+
+  it('clears stale plugin alternatives and hover state on Activity hide -> reveal when records were removed while hidden', () => {
+    const session = new WritingToolsSession(
+      vi.fn(),
+      (position, total) => `${position}/${total}`,
+      true
+    )
+    const doc = new Y.Doc()
+    const fragment = doc.getXmlFragment(CRDT_FRAGMENT_NAME)
+    const ext = createExtension(() => ({
+      key: 'testWritingTools',
+      tiptapExtensions: [
+        Extension.create({
+          name: 'testWritingToolsPlugin',
+          priority: 1,
+          addProseMirrorPlugins: () => [session.createPlugin(doc)]
+        })
+      ]
+    }))()
+    const editor = BlockNoteEditor.create(
+      withCollaborationIfLive(fragment, { schema: editorSchema, extensions: [ext] })
+    ) as unknown as BlockNoteEditor
+    const el = document.createElement('div')
+    document.body.appendChild(el)
+    editor.mount(el)
+    editor.replaceBlocks(editor.document, [
+      {
+        type: 'paragraph',
+        content: [{ type: 'text', text: 'An important phrase.', styles: {} }]
+      } as never
+    ])
+    cleanups.push(() => {
+      editor.unmount()
+      el.remove()
+      doc.destroy()
+    })
+
+    const view = (editor as unknown as { _tiptapEditor: { view: EditorView } })._tiptapEditor.view
+    const detachFirst = session.attach({ editor, doc, container: el })
+    const blocks = collectTextBlocks(view.state.doc)
+    const offset = blocks[0].text.indexOf('important')
+    session.startAlternative(blocks[0].from + offset, blocks[0].from + offset + 'important'.length)
+    session.submitDraft('crucial')
+    const [record] = readWritingAlternativesFromYDoc(doc)
+    session.hoverAlternative(record.id)
+    expect(writingToolsPluginKey.getState(view.state)?.alternatives).toHaveLength(1)
+    expect(writingToolsPluginKey.getState(view.state)?.hoveredAlternativeId).toBe(record.id)
+
+    // <Activity mode="hidden">: effect cleans up while the editor & plugin stay mounted.
+    detachFirst()
+    expect(writingToolsPluginKey.getState(view.state)?.alternatives).toHaveLength(1)
+
+    // Records are deleted while hidden (e.g. remote sync).
+    writeWritingAlternativesToYDoc(doc, [])
+
+    // <Activity mode="visible">: effect re-attaches on the same mounted editor.
+    const detachSecond = session.attach({ editor, doc, container: el })
+    cleanups.push(detachSecond)
+
+    expect(writingToolsPluginKey.getState(view.state)?.alternatives).toEqual([])
+    expect(writingToolsPluginKey.getState(view.state)?.hoveredAlternativeId).toBeNull()
+    expect(session.getSnapshot().alternatives).toEqual([])
+    expect(session.getSnapshot().hoveredAlternativeId).toBeNull()
+    expect(el.querySelector('.writing-alt')).toBeNull()
   })
 })

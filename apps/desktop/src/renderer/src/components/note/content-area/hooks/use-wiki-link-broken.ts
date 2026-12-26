@@ -89,8 +89,12 @@ export function useWikiLinkBroken(
     let cancelled = false
     let timer: ReturnType<typeof setTimeout> | null = null
     const resolvedCache = new Map<string, Resolution>()
-    let lastBroken = new Set<string>()
-    let lastObjectsKey = '[]'
+    const initialView = getLiveTiptapView(tiptap)
+    const initialState = initialView
+      ? WIKI_LINK_BROKEN_PLUGIN_KEY.getState(initialView.state)
+      : undefined
+    let lastBroken = new Set<string>(initialState?.broken ?? [])
+    let lastObjectsKey = JSON.stringify([...(initialState?.objects ?? [])])
 
     const refresh = async (): Promise<void> => {
       const view = tiptap.view
