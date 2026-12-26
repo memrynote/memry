@@ -5,22 +5,26 @@
 //! is converted to Markdown; each `<en-media>` resolves by the MD5 of its resource's bytes,
 //! which is saved as an attachment of the note.
 
+use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
+use std::fs;
 use std::path::Path;
 use std::sync::LazyLock;
 
-use md5::{Digest, Md5};
 use memry_core::markdown::frontmatter::{YamlMap, js_trim};
 use regex::{Captures, Regex};
 
 use super::assets::attachment_markdown;
-use super::enex::{EnexNote, parse_enex};
+use super::enex::{
+    ResourcePayload, StreamError, StreamedEnexNote, prescan_enex_file, stream_enex_file,
+};
 use super::html_md::{HtmlHooks, html_to_markdown, parse_html};
 use super::messages::{ImportText, importing_item, status};
 use super::{
     FileSpec, ImportContext, ImportError, ImportInput, ImportPhase, ImportSink, ImportedNote,
-    Importer, ImporterMeta, base_name, read_text_capped,
+    Importer, ImporterMeta, base_name,
 };
+use crate::attachments::{AttachmentError, MAX_FILE_SIZE};
 use crate::shell::file_open::is_reserved_device_name;
 
 const ROOT: &str = "Evernote";
@@ -248,31 +252,31 @@ impl Importer for EvernoteImporter {
             files.push((source, sanitize_filename(stem)));
         }
         ctx.set_phase(ImportPhase::Importing);
+        let cancel = ctx.cancel_token();
         for (source, notebook) in files {
             if ctx.is_cancelled() {
                 return Ok(());
             }
-            let notes = match read_text_capped(Path::new(source), MAX_ENEX_BYTES) {
-                Ok(xml) => match parse_enex(&xml) {
-                    Ok(notes) => notes,
-                    Err(error) => {
-                        tracing::warn!(scope = "import", "enex parse failed");
-                        ctx.report_failed(source, &error.to_string());
-                        continue;
-                    }
-                },
-                Err(error) => {
+            let path = Path::new(source);
+            let total = match prescan_enex_file(path, MAX_ENEX_BYTES, &cancel) {
+                Ok(total) => total,
+                Err(StreamError::Cancelled) => return Ok(()),
+                Err(StreamError::Enex(error)) => {
+                    tracing::warn!(scope = "import", "enex parse failed");
+                    ctx.report_failed(source, &error.to_string());
+                    continue;
+                }
+                Err(StreamError::Io(error)) => {
                     ctx.report_failed(source, &error.to_string());
                     continue;
                 }
             };
+            if total == 0 {
+                continue;
+            }
             let folder = notebook_folder(&notebook);
-            let total = notes.len();
             let mut done = 0;
-            for note in notes {
-                if ctx.is_cancelled() {
-                    return Ok(());
-                }
+            let streamed = stream_enex_file(path, MAX_ENEX_BYTES, &cancel, |note| {
                 ctx.status(importing_item(&note.title));
                 let title = note.title.clone();
                 match import_note(note, &folder, ctx, sink) {
@@ -286,6 +290,17 @@ impl Importer for EvernoteImporter {
                         ctx.report_failed(&title, &error);
                     }
                 }
+                Ok(())
+            });
+            match streamed {
+                Ok(()) | Err(StreamError::Cancelled) => {}
+                Err(StreamError::Enex(error)) => {
+                    tracing::warn!(scope = "import", "enex parse failed");
+                    ctx.report_failed(source, &error.to_string());
+                }
+                Err(StreamError::Io(error)) => {
+                    ctx.report_failed(source, &error.to_string());
+                }
             }
         }
         Ok(())
@@ -293,16 +308,15 @@ impl Importer for EvernoteImporter {
 }
 
 fn import_note(
-    note: EnexNote,
+    note: StreamedEnexNote,
     folder: &str,
     ctx: &mut ImportContext,
     sink: &dyn ImportSink,
 ) -> Result<(), String> {
     // `resourceByHash`: the MD5 of each resource's bytes; a later duplicate wins.
     let mut by_hash = HashMap::new();
-    for resource in &note.resources {
-        let bytes = decode_base64_lenient(&resource.base64);
-        by_hash.insert(hex::encode(Md5::digest(&bytes)), (resource, bytes));
+    for resource in note.resources {
+        by_hash.insert(resource.md5.clone(), resource);
     }
     let media = substitute_en_media(&prepare_enml(&note.content_html));
     let html = format!("<html><body>{media}</body></html>");
@@ -318,14 +332,32 @@ fn import_note(
         if !seen.insert(hash.clone()) {
             continue;
         }
-        let Some((resource, bytes)) = by_hash.get(&hash) else {
+        let Some(resource) = by_hash.remove(&hash) else {
             continue;
         };
         let name = resource
             .file_name
-            .clone()
             .unwrap_or_else(|| resource_file_name(&resource.mime, &hash));
-        match sink.save_attachment(&note_id, &name, bytes) {
+        let len = resource.payload.len();
+        if len > MAX_FILE_SIZE {
+            let err = AttachmentError::TooLarge {
+                size: len,
+                limit: MAX_FILE_SIZE,
+            };
+            ctx.report_skipped(&name, Some(ImportText::Text(err.to_string())));
+            continue;
+        }
+        let bytes: Cow<'_, [u8]> = match &resource.payload {
+            ResourcePayload::Inline(bytes) => Cow::Borrowed(bytes.as_slice()),
+            ResourcePayload::TempFile { file, .. } => match fs::read(file.path()) {
+                Ok(bytes) => Cow::Owned(bytes),
+                Err(error) => {
+                    ctx.report_skipped(&name, Some(ImportText::Text(error.to_string())));
+                    continue;
+                }
+            },
+        };
+        match sink.save_attachment(&note_id, &name, &bytes) {
             Ok(result) => {
                 saved.insert(hash, attachment_markdown(&result));
                 ctx.report_attachment();
