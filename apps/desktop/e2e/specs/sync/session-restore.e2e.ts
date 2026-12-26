@@ -193,10 +193,36 @@ test('genuine expiry allows reauthentication without giving another account the 
   await back.click()
 
   await requestCode(syncBootstrap.email, 3)
-  await code.fill(OTP_CODE)
-  await expect(page.getByTestId('account-stats-strip')).toBeVisible()
+  await code.fill('000000')
+  await expect(page.getByText('Invalid OTP code')).toBeVisible()
+  const recovery = Promise.withResolvers<void>()
+  syncProxy.injectFault({
+    match: (method, path) => method === 'GET' && path === '/auth/recovery-info',
+    holdResponseUntil: recovery.promise,
+    maxHits: 1
+  })
+  try {
+    await code.fill(OTP_CODE)
+    await expect.poll(() => syncProxy.countStatus(200, '/auth/recovery-info')).toBe(1)
+    await expect(code).toBeDisabled()
+    await invoke(page, 'plugin:event|emit', {
+      event: 'auth-otp-detected-event',
+      payload: { code: OTP_CODE }
+    })
+  } finally {
+    recovery.resolve()
+  }
+  await expect
+    .poll(() =>
+      syncProxy.requests({ method: 'POST', pathPrefix: '/auth/devices' }).map((r) => r.status)
+    )
+    .toEqual([200])
   expect(syncProxy.requests({ pathPrefix: '/auth/otp/request' }).length).toBe(3)
-  expect(syncProxy.countStatus(200, '/auth/devices')).toBeGreaterThan(0)
+  expect(syncProxy.requests({ pathPrefix: '/auth/otp/verify' }).map((r) => r.status)).toEqual([
+    401, 200, 401, 200
+  ])
+  await expect(page.getByTestId('account-stats-strip')).toBeVisible()
+  expect(await code.count()).toBe(0)
   await restart(app, async () => {
     syncProxy.records.length = 0
   })
