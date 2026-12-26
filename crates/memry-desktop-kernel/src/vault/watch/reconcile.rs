@@ -44,7 +44,7 @@ use super::echo::EchoGuard;
 use super::event::{EventSink, VaultEvent};
 use super::filter::WatchFilter;
 use super::gone::{is_gone_from_disk, is_vault_reachable};
-use super::handle::NewFiles;
+use super::handle::{NewFiles, SharedWalk};
 use super::rename::{Pending, RenameTracker, observed};
 use super::reported::Reported;
 use super::rescan::RescanReport;
@@ -93,6 +93,9 @@ pub struct Reconciler {
     pub(super) rescans: Vec<RescanReport>,
     pub(super) reported: Reported,
     pub(super) new_files: NewFiles,
+    /// One-shot slot populated by the initial open rescan when nothing is missing so the
+    /// consumer's open walk reuses the directory listing.
+    pub(super) open_walk: Option<SharedWalk>,
     /// Set when the watcher stops: long steps (a folder of a million files) end early and
     /// report nothing more.
     stop: Arc<AtomicBool>,
@@ -162,6 +165,7 @@ impl Reconciler {
             rescans: Vec::new(),
             reported: Reported::default(),
             new_files: NewFiles::Report,
+            open_walk: None,
             stop: Arc::new(AtomicBool::new(false)),
         }
     }
@@ -176,6 +180,12 @@ impl Reconciler {
     #[must_use]
     pub fn with_new_files(mut self, new_files: NewFiles) -> Self {
         self.new_files = new_files;
+        self
+    }
+
+    #[must_use]
+    pub(super) fn with_open_walk(mut self, slot: SharedWalk) -> Self {
+        self.open_walk = Some(slot);
         self
     }
 

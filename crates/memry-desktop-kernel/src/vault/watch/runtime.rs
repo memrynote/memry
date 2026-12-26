@@ -27,7 +27,7 @@ use super::debounce::Debouncer;
 use super::echo::EchoGuard;
 use super::event::{EventSink, VaultEvent};
 use super::gone::is_vault_reachable;
-use super::handle::{Gate, Msg, NewFiles, WatchHandle};
+use super::handle::{Gate, Msg, NewFiles, SharedWalk, WatchHandle};
 use super::reconcile::Reconciler;
 use super::safety::{SafetyNet, Tuning};
 use crate::vault::config::CONFIG_REL;
@@ -115,12 +115,14 @@ impl VaultWatcher {
         let stop = Arc::new(AtomicBool::new(false));
         let gate = Gate::open();
         let sink = gate.wrap(sink);
+        let open_walk = SharedWalk::default();
         let reconciler = Reconciler::new(root.clone(), exclude, files, echo, sink.clone())
             .with_stop(stop.clone())
-            .with_new_files(new_files);
+            .with_new_files(new_files)
+            .with_open_walk(open_walk.clone());
         let mut worker = Worker::new(reconciler, root, sink, tuning, (tx, rx), lost, stop.clone());
         worker.watcher = Some(watcher);
-        let handle = WatchHandle::new(worker.tx.clone(), worker.resync.clone());
+        let handle = WatchHandle::new(worker.tx.clone(), worker.resync.clone(), open_walk);
         let thread = std::thread::Builder::new()
             .name("vault-watcher".into())
             .spawn(move || worker.run())

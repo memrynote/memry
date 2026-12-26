@@ -97,13 +97,36 @@ fn an_edit_inside_the_tick_while_the_app_was_closed_is_found_by_the_open_walk() 
     };
     let id = note_id.clone();
     std::thread::sleep(QUIET);
+    // Stamp the row inside the file's coarse tick (racy-clean window, matching `rescan.rs`),
+    // as a real write + index inside that tick produces on a coarse-mtime disk.
+    let row = e
+        .core
+        .as_ref()
+        .unwrap()
+        .note_files()
+        .by_id(&id)
+        .unwrap()
+        .unwrap();
+    e.core
+        .as_ref()
+        .unwrap()
+        .note_files()
+        .upsert_stat(NoteFileStat {
+            note_id: row.note_id,
+            path: row.path,
+            file_type: row.file_type,
+            mime_type: row.mime_type,
+            file_size: row.file_size,
+            content_hash: row.content_hash,
+            file_hash: row.file_hash,
+            indexed_at: i64::try_from(TICK_S).unwrap() * 1000 + 500,
+        })
+        .unwrap();
     e.close();
     e.drain();
 
     write_in_tick(&e.vault.join("doc.pdf"), "other bytes");
     e.open();
-    // The walk's facts come before `Indexed`; the rescan after it nominates no row taken this
-    // long after the file's tick.
     let walked = e.facts_until(indexed);
     assert!(
         walked

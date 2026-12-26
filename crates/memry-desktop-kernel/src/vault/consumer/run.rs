@@ -15,7 +15,6 @@
 //! (`NewFiles::PairOnly`), so such files cannot flood it.
 
 use std::collections::BTreeSet;
-use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, TrySendError, sync_channel};
@@ -28,7 +27,7 @@ use retries::Retries;
 
 use super::Applied;
 use super::apply::{Applier, Step};
-use super::walked::{Batch, Found, Walked};
+use super::walked::{Batch, Found, WalkSnapshot, Walked};
 use crate::vault::activity::ScanActivity;
 use crate::vault::file_types::{FileType, extension, file_type_of_extension};
 use crate::vault::walk::{Limits, walk_vault_with};
@@ -331,6 +330,7 @@ impl Run {
         new: &mut Vec<Found>,
         preparing: &mut Option<Preparing>,
         scan: &mut ScanActivity,
+        snapshot: &mut WalkSnapshot,
     ) -> bool {
         let next = (!new.is_empty()).then(|| Preparing::start(&self.applier, new, &self.stop));
         let Some(previous) = std::mem::replace(preparing, next) else {
@@ -349,18 +349,22 @@ impl Run {
                 return false;
             }
             self.note_overflow();
-            self.take_waiting();
+            self.take_waiting(snapshot);
             let path = file.path.clone();
             let step = self.applier.found_alone(file, scan);
             self.settle(step, Some(&path));
         }
-        self.take_waiting();
+        self.take_waiting(snapshot);
         true
     }
 
-    /// Applies the facts waiting in the inbox.
-    fn take_waiting(&mut self) {
+    /// Applies the facts waiting in the inbox and invalidates their paths in `snapshot`.
+    fn take_waiting(&mut self, snapshot: &mut WalkSnapshot) {
+        if self.resync.owed {
+            snapshot.clear();
+        }
         while let Ok(event) = self.inbox.rx.try_recv() {
+            snapshot.invalidate_event(&event);
             self.take(event);
         }
     }
@@ -383,7 +387,10 @@ impl Run {
     fn walk(&mut self, removals_withheld: bool) {
         let theirs = self.applier.settle_crossings();
         let root = self.applier.root.clone();
-        let walk = walk_vault_with(&root, &self.exclude, Limits::DEFAULT);
+        let walk = self
+            .watch
+            .take_open_walk()
+            .unwrap_or_else(|| walk_vault_with(&root, &self.exclude, Limits::DEFAULT));
         let walk_truncated = walk.truncated.is_some() || walk.too_deep > 0;
         let complete = !walk_truncated;
         let collected = walk.unsupported.len();
@@ -402,21 +409,25 @@ impl Run {
             .files
             .into_iter()
             .partition(|path| file_type_of_extension(&extension(path)) == Some(FileType::Markdown));
+        let mut snapshot = self.applier.walk_snapshot();
         let (mut new, mut new_bytes, mut preparing) = (Vec::new(), 0, None);
         for path in others.into_iter().chain(notes) {
             if self.stopped() {
                 return;
             }
             self.note_overflow();
-            self.take_waiting();
+            self.take_waiting(&mut snapshot);
             if !self.filter.takes_file(&path) {
                 continue;
             }
-            let Ok(meta) = std::fs::symlink_metadata(PathBuf::from(&root).join(&path)) else {
+            let Ok(meta) = std::fs::symlink_metadata(root.join(&path)) else {
                 continue;
             };
             if meta.is_file() {
-                match self.applier.walked(&path, &meta, &mut scan) {
+                match self
+                    .applier
+                    .walked_with(&path, &meta, Some(&snapshot), &mut scan)
+                {
                     Walked::Applied(step) => {
                         self.settle(step, Some(&path));
                         // A batch prepared while the walk went on through known files is
@@ -424,7 +435,12 @@ impl Run {
                         // mostly known files may be the walk's end. Among new files the walk
                         // fills the next batch first, so the two overlap.
                         if preparing.as_ref().is_some_and(Preparing::is_finished)
-                            && !self.found_together(&mut Vec::new(), &mut preparing, &mut scan)
+                            && !self.found_together(
+                                &mut Vec::new(),
+                                &mut preparing,
+                                &mut scan,
+                                &mut snapshot,
+                            )
                         {
                             return;
                         }
@@ -433,7 +449,14 @@ impl Run {
                         new_bytes += file.size;
                         new.push(file);
                         let full = new.len() == FOUND_TOGETHER || new_bytes >= FOUND_TOGETHER_BYTES;
-                        if full && !self.found_together(&mut new, &mut preparing, &mut scan) {
+                        if full
+                            && !self.found_together(
+                                &mut new,
+                                &mut preparing,
+                                &mut scan,
+                                &mut snapshot,
+                            )
+                        {
                             return;
                         }
                         if new.is_empty() {
@@ -445,7 +468,7 @@ impl Run {
         }
         // The last batch put aside, then the one being prepared.
         while !new.is_empty() || preparing.is_some() {
-            if !self.found_together(&mut new, &mut preparing, &mut scan) {
+            if !self.found_together(&mut new, &mut preparing, &mut scan, &mut snapshot) {
                 return;
             }
         }
