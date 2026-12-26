@@ -825,13 +825,21 @@ describe('ci tier on the repo itself', () => {
   })
 
   it('adds its OS for an edit inside every cfg-gated module of the repo', () => {
+    // tier.sh rescans its source root on every call, so each case gets only the files that declare a
+    // gated module: the same modules as the whole repo, without reading 4000 other files.
+    const declaring = new Set(gated.map(([, , at]) => at.replace(/:\d+$/, '')))
+    const declarations = writeTree(
+      join(scratch, 'declarations'),
+      Object.fromEntries([...declaring].map((f) => [f, readFileSync(join(repo, f), 'utf8')]))
+    )
+    assert.deepEqual(osModules(declarations).toSorted(), gated.toSorted())
     for (const [prefix, os] of gated) {
       const file = prefix.endsWith('.rs')
         ? prefix
         : [`${prefix}.rs`, `${prefix}/mod.rs`].find((f) => existsSync(join(repo, f)))
       if (!file) continue
       const patches = { [file]: hunk('-    old();', '+    new();') }
-      const out = tier({ files: [file], patches, sourceRoot: repo })
+      const out = tier({ files: [file], patches, sourceRoot: declarations })
       if (os !== 'mac') assert.notEqual(out.rust_windows, 'none', file)
       if (os !== 'win') assert.notEqual(out.rust_macos, 'none', file)
     }
