@@ -226,11 +226,15 @@ pub fn boot_suspended() -> bool {
     BOOT_SUSPENDED.load(Ordering::SeqCst)
 }
 
-/// Runs the rest of a suspended boot. Call it on the main thread, where `run_registered` ran.
-pub fn resume_boot(app: &AppHandle<Wry>) -> Result<(), StageFailure> {
+/// Complete the suspended stage on the main thread, running later stages only on success.
+pub fn resume_boot(
+    app: &AppHandle<Wry>,
+    outcome: Result<(), StageFailure>,
+) -> Result<(), StageFailure> {
     if !BOOT_SUSPENDED.swap(false, Ordering::SeqCst) {
         return Ok(());
     }
+    outcome?;
     run_registered_from(app, RESUME_AT.load(Ordering::SeqCst))
 }
 
