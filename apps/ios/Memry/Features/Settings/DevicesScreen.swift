@@ -19,7 +19,36 @@ struct DevicesScreen: View {
 
     var body: some View {
         List {
-            if let failure { Section { ErrorNotice(error: failure, code: nil) } }
+            if let error = failure ?? context.account.deviceFailure {
+                Section { ErrorNotice(error: error, code: nil) }
+            }
+            if context.account.loadedDevices != nil {
+                deviceSections
+            } else if context.account.deviceFailure == nil {
+                Section { ProgressView() }
+            }
+        }
+        .settingsList()
+        .navigationTitle(SettingsCopy.devices)
+        .navigationBarTitleDisplayMode(.inline)
+        .overlay(alignment: .bottom) { SettingsToast(text: $notice) }
+        .task { await context.account.loadDevices() }
+        .refreshable { await context.account.loadDevices() }
+        .alert(SettingsCopy.renameDevice, isPresented: isRenaming) {
+            TextField(SettingsCopy.renameDevice, text: $draftName)
+                .accessibilityIdentifier("settings.devices.renameField")
+            Button(SettingsCopy.cancel, role: .cancel) {}
+            Button(SettingsCopy.rename) { let device = renaming; Task { await rename(device) } }
+                .disabled(draftName.trimmingCharacters(in: .whitespaces).isEmpty)
+        }
+        .sheet(isPresented: $linking, onDismiss: { Task { await context.account.loadDevices() } }) {
+            LinkDeviceSheet(account: context.account)
+        }
+        .sheet(isPresented: $showsPlans) { PlansView(session: context.account.session) }
+    }
+
+    private var deviceSections: some View {
+        Group {
             if let current = context.account.thisDevice {
                 Section(SettingsCopy.thisDeviceGroup) { row(current) }
             }
@@ -77,23 +106,6 @@ struct DevicesScreen: View {
                 }
             }
         }
-        .settingsList()
-        .navigationTitle(SettingsCopy.devices)
-        .navigationBarTitleDisplayMode(.inline)
-        .overlay(alignment: .bottom) { SettingsToast(text: $notice) }
-        .task { await context.account.loadDevices() }
-        .refreshable { await context.account.loadDevices() }
-        .alert(SettingsCopy.renameDevice, isPresented: isRenaming) {
-            TextField(SettingsCopy.renameDevice, text: $draftName)
-                .accessibilityIdentifier("settings.devices.renameField")
-            Button(SettingsCopy.cancel, role: .cancel) {}
-            Button(SettingsCopy.rename) { let device = renaming; Task { await rename(device) } }
-                .disabled(draftName.trimmingCharacters(in: .whitespaces).isEmpty)
-        }
-        .sheet(isPresented: $linking, onDismiss: { Task { await context.account.loadDevices() } }) {
-            LinkDeviceSheet(account: context.account)
-        }
-        .sheet(isPresented: $showsPlans) { PlansView(session: context.account.session) }
     }
 
     private var canLinkDevices: Bool {
