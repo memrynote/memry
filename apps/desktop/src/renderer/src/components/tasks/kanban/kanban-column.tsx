@@ -18,6 +18,7 @@ interface KanbanColumnProps {
   column: KanbanColumnDef
   tasks: Task[]
   allTasks: Task[]
+  subtasksByParent?: ReadonlyMap<string, Task[]>
   projects: Project[]
   focusedTaskId?: string | null
   selectedTaskId?: string | null
@@ -60,6 +61,7 @@ export const KanbanColumn = ({
   column,
   tasks,
   allTasks,
+  subtasksByParent,
   projects,
   focusedTaskId,
   selectedTaskId,
@@ -206,6 +208,7 @@ export const KanbanColumn = ({
                   sectionTaskIds={taskIds}
                   project={projectMap.get(task.projectId)}
                   allTasks={allTasks}
+                  subtasksByParent={subtasksByParent}
                   isDone={isDoneColumn || task.completedAt !== null}
                   isSelected={selectedTaskId === task.id || selectedIds?.has(task.id)}
                   isFocused={focusedTaskId === task.id}

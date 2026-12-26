@@ -344,33 +344,9 @@ impl Search {
             let Some((title, folder_path)) = note else {
                 return Ok(Vec::new());
             };
-            let keys =
-                serde_json::to_string(&wiki_target::path_link_keys(folder_path.as_deref(), &title))
-                    .map_err(|error| StorageError::Failed {
-                        what: error.to_string(),
-                    })?;
-
-            let sources: Vec<(String, String)> = index.read_blocking(|index| {
-                let mut statement = index
-                    .prepare(
-                        "SELECT source_id, target_title FROM note_links \
-                         WHERE target_id = ?1 OR target_title = ?2 COLLATE NOCASE \
-                           OR lower(target_title) IN (SELECT value FROM json_each(?3))",
-                    )
-                    .map_err(|error| StorageError::Failed {
-                        what: error.to_string(),
-                    })?;
-                let rows = statement
-                    .query_map(rusqlite::params![&note_id, &title, &keys], |row| {
-                        Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
-                    })
-                    .map_err(|error| StorageError::Failed {
-                        what: error.to_string(),
-                    })?;
-                rows.collect::<Result<Vec<_>, _>>()
-                    .map_err(|error| StorageError::Failed {
-                        what: error.to_string(),
-                    })
+            let path_keys = wiki_target::path_link_keys(folder_path.as_deref(), &title);
+            let sources = index.read_blocking(|index| {
+                links::note_backlink_sources(index, &note_id, &title, &path_keys)
             })?;
 
             // The source's own title and timestamps live in `data.db`, so the

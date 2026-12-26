@@ -121,4 +121,13 @@ impl Search {
                 .collect())
         })
     }
+
+    /// Marks `note_stats.file_hash` stale for `note_id` without dropping its row or properties
+    /// ([`note_stats::filed_tags::clear_file_hash`]), after a file-only CLI write.
+    #[doc(hidden)]
+    pub fn clear_note_stats_hash(&self, note_id: &str) -> Result<bool, StorageError> {
+        let note_id = note_id.to_owned();
+        self.index
+            .call_blocking(move |index| note_stats::filed_tags::clear_file_hash(index, &note_id))
+    }
 }

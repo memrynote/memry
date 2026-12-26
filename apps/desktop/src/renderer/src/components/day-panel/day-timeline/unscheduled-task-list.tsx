@@ -1,5 +1,6 @@
-import { useCallback, useRef, type ReactNode } from 'react'
+import { memo, useCallback, useRef, type ReactNode } from 'react'
 import { useDraggable } from '@dnd-kit/core'
+import { useVirtualizer } from '@tanstack/react-virtual'
 import { useT } from '@memry/i18n/renderer'
 import { cn } from '@/lib/utils'
 import { useCalendarDateDroppable } from '@/components/calendar/use-calendar-date-droppable'
@@ -20,6 +21,11 @@ const PRIORITY_NUM_TO_KEY: Record<number, Priority> = {
 }
 
 const COMPLETED_COLOR = '#7B9E87'
+const VIRTUALIZE_THRESHOLD = 20
+const ROW_ESTIMATE_PX = 32
+const ROW_WITH_SUBTASKS_ESTIMATE_PX = 48
+const VIRTUAL_LIST_MAX_HEIGHT_PX = 360
+const VIRTUAL_LIST_INITIAL_RECT = { width: 280, height: VIRTUAL_LIST_MAX_HEIGHT_PX }
 
 export interface TaskRowHandlers {
   /** A status pick: main completes or reopens when it crosses done. */
@@ -34,7 +40,7 @@ interface TaskRowProps extends TaskRowHandlers {
   draggable: boolean
 }
 
-function TaskRow({
+const TaskRow = memo(function TaskRow({
   task,
   statuses,
   draggable,
@@ -108,6 +114,61 @@ function TaskRow({
       )}
     </div>
   )
+})
+
+function VirtualizedDayTaskRows({
+  tasks,
+  statusesFor,
+  schedulable,
+  handlers
+}: {
+  tasks: TaskListItem[]
+  statusesFor: (projectId: string) => Status[]
+  schedulable: boolean
+  handlers: TaskRowHandlers
+}): React.JSX.Element {
+  const scrollRef = useRef<HTMLDivElement | null>(null)
+  // oxlint-disable-next-line react/incompatible-library -- @tanstack/react-virtual returns functions that are intentionally not memoized by React Compiler
+  const virtualizer = useVirtualizer({
+    count: tasks.length,
+    getScrollElement: () => scrollRef.current,
+    estimateSize: (index) =>
+      (tasks[index]?.subtaskCount ?? 0) > 0 ? ROW_WITH_SUBTASKS_ESTIMATE_PX : ROW_ESTIMATE_PX,
+    getItemKey: (index) => tasks[index]?.id ?? index,
+    overscan: 4,
+    initialRect: VIRTUAL_LIST_INITIAL_RECT
+  })
+
+  return (
+    <div
+      ref={scrollRef}
+      data-testid="day-panel-task-list-scroll"
+      className="max-h-[360px] overflow-y-auto overscroll-contain -ms-1.5 -me-1.5"
+    >
+      <div className="relative w-full" style={{ height: `${virtualizer.getTotalSize()}px` }}>
+        {virtualizer.getVirtualItems().map((virtualRow) => {
+          const task = tasks[virtualRow.index]
+          if (!task) return null
+          return (
+            <div
+              key={virtualRow.key}
+              data-index={virtualRow.index}
+              ref={virtualizer.measureElement}
+              className="absolute top-0 start-0 end-0 ps-1.5 pe-1.5 pb-1.5"
+              style={{ transform: `translateY(${virtualRow.start}px)` }}
+            >
+              <TaskRow
+                task={task}
+                statuses={statusesFor(task.projectId)}
+                draggable={schedulable}
+                {...handlers}
+              />
+            </div>
+          )
+        })}
+      </div>
+    </div>
+  )
 }
 
 /**
@@ -166,15 +227,25 @@ export function DayTaskList({
         </span>
         {headerAccessory}
       </div>
-      {tasks.map((task) => (
-        <TaskRow
-          key={task.id}
-          task={task}
-          statuses={statusesFor(task.projectId)}
-          draggable={schedulable}
-          {...handlers}
+      {tasks.length > VIRTUALIZE_THRESHOLD ? (
+        <VirtualizedDayTaskRows
+          key={date}
+          tasks={tasks}
+          statusesFor={statusesFor}
+          schedulable={schedulable}
+          handlers={handlers}
         />
-      ))}
+      ) : (
+        tasks.map((task) => (
+          <TaskRow
+            key={task.id}
+            task={task}
+            statuses={statusesFor(task.projectId)}
+            draggable={schedulable}
+            {...handlers}
+          />
+        ))
+      )}
       {schedulable && tasks.length === 0 && (
         <p className="py-1 text-[12px] text-muted-foreground">
           {t('dayTimeline.unscheduledEmpty')}

@@ -170,12 +170,12 @@
     "linkCodeInactive": "Den kopplingskoden är inte längre aktiv. Den har använts, avbrutits eller ersatts av en nyare. Visa en ny kod på din andra enhet och skanna den.",
     "recoveryPhraseMismatch": "Återställningsfrasen stämmer inte. Försök igen.",
     "cannotRemoveCurrentDevice": "Den aktuella enheten kan inte tas bort",
-    "initiateOAuthFailed": "Det gick inte att starta OAuth",
+    "initiateOAuthFailed": "Det gick inte att starta inloggningen med Google. Försök igen eller logga in med e-post.",
     "retryOAuthFailed": "Det gick inte att öppna inloggningswebbläsaren igen. Starta inloggningen på nytt.",
     "oauthExpired": "Inloggningen har gått ut. Försök igen.",
     "oauthInvalidResponse": "Det gick inte att hämta en giltig inloggningslänk. Försök igen.",
     "oauthCancelled": "Inloggningen med Google avbröts. Försök igen.",
-    "setupFirstDeviceOAuthFailed": "Det gick inte att konfigurera den första enheten via OAuth"
+    "setupFirstDeviceOAuthFailed": "Det gick inte att slutföra inloggningen med Google. Försök igen eller logga in med e-post."
   },
   "bookmark": {
     "alreadyBookmarked": "Objektet är redan bokmärkt",

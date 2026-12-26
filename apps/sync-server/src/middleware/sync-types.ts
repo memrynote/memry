@@ -10,6 +10,9 @@ import type { AppContext } from '../types'
  * handlers read the resolved value off the context.
  */
 export const syncTypesMiddleware: MiddlewareHandler<AppContext> = async (c, next) => {
+  if (typeof c.get === 'function' && c.get('syncSubscription')) {
+    return next()
+  }
   c.set('syncSubscription', resolveSyncSubscription(c.req.header(SYNC_TYPES_HEADER)))
   await next()
 }

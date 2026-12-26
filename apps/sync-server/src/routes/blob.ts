@@ -1,4 +1,4 @@
-import { Hono } from 'hono'
+import { Hono, type Context } from 'hono'
 
 import { AppError, ErrorCodes } from '../lib/errors'
 import { createLogger } from '../lib/logger'
@@ -80,6 +80,40 @@ blob.use('*', paidSyncMiddleware)
 
 const MAX_FILE_SIZE = 500 * 1024 * 1024
 const UPLOAD_SESSION_TTL = 24 * 60 * 60
+// D1 caps bound parameters per statement at 100; 90 leaves headroom for
+// fixed WHERE/scope binds across batched IN(...) statements.
+const D1_BIND_BATCH = 90
+// SQLite caps arguments to a single SQL function (`SQLITE_MAX_FUNCTION_ARG`,
+// 100–127 depending on build). Each `json_insert` append adds 2 args (`'$[#]',
+// json(?)`), so 40 entries keeps each call at 81 args and 43 bound parameters.
+const D1_JSON_INSERT_BATCH = 40
+// Bounded parallel R2 head window during direct-upload reconciliation.
+const DIRECT_CHUNK_HEAD_CONCURRENCY = 25
+
+/**
+ * Reuses the active entitlement already verified by `paidSyncMiddleware` on
+ * this request instead of issuing a redundant `users LEFT JOIN sync_entitlements`
+ * D1 round trip. Falls back to `assertFileSizeAllowed` when middleware did not
+ * populate the variable (for instance in isolated route tests).
+ */
+const checkFileSizeAllowed = async (
+  c: Context<AppContext>,
+  userId: string,
+  fileSizeBytes: number
+): Promise<void> => {
+  const entitlement = c.get('syncEntitlement')
+  if (entitlement) {
+    if (fileSizeBytes > entitlement.max_file_size) {
+      throw new AppError(
+        ErrorCodes.STORAGE_FILE_TOO_LARGE,
+        `File exceeds the ${entitlement.plan} plan file size limit`,
+        413
+      )
+    }
+    return
+  }
+  await assertFileSizeAllowed(c.env.DB, userId, fileSizeBytes)
+}
 
 const blobUploadLimit = createRateLimiter({
   keyPrefix: 'blob_upload',
@@ -285,7 +319,7 @@ blob.post('/attachments/upload/initiate', uploadSessionLimit, async (c) => {
 
   // Plan file-size limits apply to the plaintext the user picked; encryption
   // overhead must not eat into their limit. Storage is reserved on ciphertext.
-  await assertFileSizeAllowed(c.env.DB, userId, totalSize)
+  await checkFileSizeAllowed(c, userId, totalSize)
 
   const expectedEncrypted = expectedEncryptedTotal(totalSize, chunkCount, encryptedSize ?? null)
   await reserveStorage(c.env.DB, userId, expectedEncrypted)
@@ -314,14 +348,29 @@ blob.post('/attachments/upload/initiate', uploadSessionLimit, async (c) => {
     }
     const presignConfig = resolveR2PresignConfig(c.env)
     if (presignConfig) {
-      chunkUrls = {}
-      for (const hash of chunkHashes) {
+      const presignNow = new Date()
+      const keyedHashes = chunkHashes.map((hash) => {
         // Keys derive from the caller's own scope; the assertion is defense in
         // depth on the exact bytes that go into a signed URL.
         const chunkKey = generateAttachmentChunkKey(userId, vaultId, hash)
         assertPresignKeyInVault(chunkKey, userId, vaultId)
-        chunkUrls[hash] = await presignR2Url(presignConfig, { method: 'PUT', key: chunkKey })
-      }
+        return [hash, chunkKey] as const
+      })
+      chunkUrls = Object.fromEntries(
+        await Promise.all(
+          keyedHashes.map(
+            async ([hash, chunkKey]) =>
+              [
+                hash,
+                await presignR2Url(presignConfig, {
+                  method: 'PUT',
+                  key: chunkKey,
+                  now: presignNow
+                })
+              ] as const
+          )
+        )
+      )
       presignedChunks = JSON.stringify(chunkHashes)
     }
     // No credentials → fall through silently: the session is still valid, the
@@ -534,7 +583,7 @@ blob.post('/attachments/upload/:session_id/complete', chunkUploadLimit, async (c
   }
 
   // Plan file-size limit stays on the plaintext size.
-  await assertFileSizeAllowed(c.env.DB, userId, session.total_size)
+  await checkFileSizeAllowed(c, userId, session.total_size)
   let manifestKey: string | null = null
   let manifestBytes: Uint8Array | null = null
   let manifestDeltaBytes = 0
@@ -543,7 +592,7 @@ blob.post('/attachments/upload/:session_id/complete', chunkUploadLimit, async (c
     manifestKey = generateAttachmentManifestKey(userId, session.attachment_id, vaultId)
     const manifestData = JSON.stringify(body)
     manifestBytes = new TextEncoder().encode(manifestData)
-    await assertFileSizeAllowed(c.env.DB, userId, manifestBytes.byteLength)
+    await checkFileSizeAllowed(c, userId, manifestBytes.byteLength)
     const existingManifest = await c.env.STORAGE.head(manifestKey)
     manifestDeltaBytes = manifestBytes.byteLength - (existingManifest?.size ?? 0)
   }
@@ -702,27 +751,40 @@ blob.post('/attachments/dereference', dereferenceLimit, async (c) => {
     )
   }
 
-  let dereferenced = 0
-  for (const hash of new Set(parsed.data.chunkHashes)) {
-    const chunk = await c.env.DB.prepare(
-      'SELECT id, ref_count, size_bytes FROM blob_chunks WHERE user_id = ? AND vault_id = ? AND hash = ?'
-    )
-      .bind(userId, vaultId, hash)
-      .first<{ id: string; ref_count: number; size_bytes: number }>()
-    if (!chunk) continue
-
+  const uniqueHashes = [...new Set(parsed.data.chunkHashes)]
+  const statements: D1PreparedStatement[] = []
+  for (let i = 0; i < uniqueHashes.length; i += D1_BIND_BATCH) {
+    const slice = uniqueHashes.slice(i, i + D1_BIND_BATCH)
+    const placeholders = slice.map(() => '?').join(', ')
     // A held chunk keeps its bytes charged; the release of its last hold refunds them.
-    const after = await c.env.DB.prepare(
-      `UPDATE blob_chunks SET ref_count = ref_count - 1 WHERE id = ? AND ref_count > 0
-       RETURNING ref_count, ${chunkHeldSql('blob_chunks')} AS held`
+    statements.push(
+      c.env.DB.prepare(
+        `UPDATE blob_chunks SET ref_count = ref_count - 1
+         WHERE user_id = ? AND vault_id = ? AND hash IN (${placeholders}) AND ref_count > 0
+         RETURNING ref_count, size_bytes, ${chunkHeldSql('blob_chunks')} AS held`
+      ).bind(userId, vaultId, ...slice)
     )
-      .bind(chunk.id)
-      .first<{ ref_count: number; held?: number }>()
-    if (!after) continue
-    dereferenced++
-    if (after.ref_count === 0 && !after.held) {
-      await adjustStorageUsed(c.env.DB, userId, -chunk.size_bytes)
+  }
+
+  const results = await c.env.DB.batch<{
+    ref_count: number
+    size_bytes: number
+    held?: number
+  }>(statements)
+
+  let dereferenced = 0
+  let refundBytes = 0
+  for (const result of results) {
+    for (const row of result.results) {
+      dereferenced++
+      if (row.ref_count === 0 && !row.held) {
+        refundBytes += row.size_bytes
+      }
     }
+  }
+
+  if (refundBytes > 0) {
+    await adjustStorageUsed(c.env.DB, userId, -refundBytes)
   }
 
   return c.json({ dereferenced }, 200)
@@ -805,34 +867,45 @@ blob.post('/attachments/presign-batch', presignLimit, async (c) => {
     )
   }
 
-  const requested = parsed.data.chunkHashes
+  const requested = [...new Set(parsed.data.chunkHashes)]
   const found = new Map<string, string>()
   // D1 caps bound parameters per statement; 90 leaves headroom under 100 while
-  // covering the 1024-hash ceiling in ≤12 indexed lookups.
-  const D1_BIND_BATCH = 90
+  // covering the 1024-hash ceiling in ≤12 indexed lookups executed in one batch.
+  const statements: D1PreparedStatement[] = []
   for (let i = 0; i < requested.length; i += D1_BIND_BATCH) {
     const slice = requested.slice(i, i + D1_BIND_BATCH)
     const placeholders = slice.map(() => '?').join(', ')
-    const result = await c.env.DB.prepare(
-      `SELECT hash, r2_key FROM blob_chunks WHERE user_id = ? AND vault_id = ? AND hash IN (${placeholders})`
+    statements.push(
+      c.env.DB.prepare(
+        `SELECT hash, r2_key FROM blob_chunks WHERE user_id = ? AND vault_id = ? AND hash IN (${placeholders})`
+      ).bind(userId, vaultId, ...slice)
     )
-      .bind(userId, vaultId, ...slice)
-      .all<{ hash: string; r2_key: string }>()
+  }
+  const results = await c.env.DB.batch<{ hash: string; r2_key: string }>(statements)
+  for (const result of results) {
     for (const row of result.results) found.set(row.hash, row.r2_key)
   }
 
   // A hash this vault does not own is left out, and the client fetches that
   // chunk through the proxy, which answers its 404 (#5247 C47.2). A 404 here
   // reads as "no presign on this server" to desktop and proxies every chunk.
-  const urls: Record<string, string> = {}
-  for (const [hash, r2Key] of found) {
+  const now = new Date()
+  const entries = [...found.entries()]
+  for (const [, r2Key] of entries) {
     assertPresignKeyInVault(r2Key, userId, vaultId)
-    urls[hash] = await presignR2Url(config, { method: 'GET', key: r2Key })
   }
+  const urls: Record<string, string> = Object.fromEntries(
+    await Promise.all(
+      entries.map(
+        async ([hash, r2Key]) =>
+          [hash, await presignR2Url(config, { method: 'GET', key: r2Key, now })] as const
+      )
+    )
+  )
 
   return c.json({
     urls,
-    expiresAt: Math.floor(Date.now() / 1000) + DEFAULT_PRESIGN_TTL_SECONDS
+    expiresAt: Math.floor(now.getTime() / 1000) + DEFAULT_PRESIGN_TTL_SECONDS
   })
 })
 
@@ -945,7 +1018,7 @@ blob.put('/attachments/:attachment_id/manifest', blobUploadLimit, async (c) => {
   const manifestKey = generateAttachmentManifestKey(userId, attachmentId, vaultId)
 
   const body = await c.req.arrayBuffer()
-  await assertFileSizeAllowed(c.env.DB, userId, body.byteLength)
+  await checkFileSizeAllowed(c, userId, body.byteLength)
 
   const existing = await c.env.STORAGE.head(manifestKey)
   const deltaBytes = body.byteLength - (existing?.size ?? 0)
@@ -1118,6 +1191,14 @@ async function reconcileDirectChunks(
     pending.push(entry)
   }
 
+  if (pending.length === 0) return
+
+  const pendingWithKeys = pending.map((entry) => {
+    const key = generateAttachmentChunkKey(userId, vaultId, entry.h)
+    assertPresignKeyInVault(key, userId, vaultId)
+    return { entry, key }
+  })
+
   const now = Math.floor(Date.now() / 1000)
   const budget = expectedEncryptedTotal(
     session.total_size,
@@ -1125,60 +1206,75 @@ async function reconcileDirectChunks(
     session.encrypted_size
   )
   const verified: Array<{ entry: DirectChunkEntry; key: string }> = []
-  for (const entry of pending) {
-    const key = generateAttachmentChunkKey(userId, vaultId, entry.h)
-    assertPresignKeyInVault(key, userId, vaultId)
-    const obj = await env.STORAGE.head(key)
-    if (!obj) {
-      throw new AppError(
-        ErrorCodes.UPLOAD_INCOMPLETE,
-        `Direct-uploaded chunk ${entry.h} is missing from storage`,
-        400
-      )
+  for (let i = 0; i < pendingWithKeys.length; i += DIRECT_CHUNK_HEAD_CONCURRENCY) {
+    const window = pendingWithKeys.slice(i, i + DIRECT_CHUNK_HEAD_CONCURRENCY)
+    const heads = await Promise.all(
+      window.map(async ({ entry, key }) => ({
+        entry,
+        key,
+        obj: await env.STORAGE.head(key)
+      }))
+    )
+    for (const { entry, key, obj } of heads) {
+      if (!obj) {
+        throw new AppError(
+          ErrorCodes.UPLOAD_INCOMPLETE,
+          `Direct-uploaded chunk ${entry.h} is missing from storage`,
+          400
+        )
+      }
+      // Content-Length is not covered by the presigned signature, so an armed URL
+      // accepts any number of bytes. Checked BEFORE the reported-size comparison
+      // so an over-sized object is reclaimed immediately whatever `b` claims: one
+      // chunk can never legitimately exceed the whole session's ciphertext total.
+      // The reclaim skips a hash that already has a blob_chunks row, so declaring
+      // an existing chunk's hash cannot turn this into a delete of live data.
+      if (obj.size > budget) {
+        await reclaimUnusedPresignedChunks(env.DB, env.STORAGE, {
+          user_id: userId,
+          vault_id: vaultId,
+          presigned_chunks: JSON.stringify([entry.h])
+        })
+        throw new AppError(
+          ErrorCodes.UPLOAD_INCOMPLETE,
+          `Direct-uploaded chunk ${entry.h} is ${obj.size} bytes, over this session's ${budget}-byte ciphertext budget`,
+          400
+        )
+      }
+      if (obj.size !== entry.b) {
+        throw new AppError(
+          ErrorCodes.UPLOAD_INCOMPLETE,
+          `Direct-uploaded chunk ${entry.h} size mismatch: stored ${obj.size}, reported ${entry.b}`,
+          400
+        )
+      }
+      verified.push({ entry, key })
     }
-    // Content-Length is not covered by the presigned signature, so an armed URL
-    // accepts any number of bytes. Checked BEFORE the reported-size comparison
-    // so an over-sized object is reclaimed immediately whatever `b` claims: one
-    // chunk can never legitimately exceed the whole session's ciphertext total.
-    // The reclaim skips a hash that already has a blob_chunks row, so declaring
-    // an existing chunk's hash cannot turn this into a delete of live data.
-    if (obj.size > budget) {
-      await reclaimUnusedPresignedChunks(env.DB, env.STORAGE, {
-        user_id: userId,
-        vault_id: vaultId,
-        presigned_chunks: JSON.stringify([entry.h])
-      })
-      throw new AppError(
-        ErrorCodes.UPLOAD_INCOMPLETE,
-        `Direct-uploaded chunk ${entry.h} is ${obj.size} bytes, over this session's ${budget}-byte ciphertext budget`,
-        400
-      )
-    }
-    if (obj.size !== entry.b) {
-      throw new AppError(
-        ErrorCodes.UPLOAD_INCOMPLETE,
-        `Direct-uploaded chunk ${entry.h} size mismatch: stored ${obj.size}, reported ${entry.b}`,
-        400
-      )
-    }
-    verified.push({ entry, key })
   }
 
-  for (const { entry, key } of verified) {
-    await env.DB.prepare(
+  const statements: D1PreparedStatement[] = verified.map(({ entry, key }) =>
+    env.DB.prepare(
       `INSERT INTO blob_chunks (id, hash, user_id, vault_id, r2_key, size_bytes, ref_count, created_at)
          VALUES (?, ?, ?, ?, ?, ?, 1, ?)
        ON CONFLICT (user_id, vault_id, hash) DO UPDATE SET ref_count = ref_count + 1`
+    ).bind(crypto.randomUUID(), entry.h, userId, vaultId, key, entry.b, now)
+  )
+  for (let i = 0; i < verified.length; i += D1_JSON_INSERT_BATCH) {
+    const slice = verified.slice(i, i + D1_JSON_INSERT_BATCH)
+    const appendArgs = slice.map(() => `'$[#]', json(?)`).join(', ')
+    const entryPayloads = slice.map(({ entry }) =>
+      JSON.stringify({ i: entry.i, h: entry.h, b: entry.b })
     )
-      .bind(crypto.randomUUID(), entry.h, userId, vaultId, key, entry.b, now)
-      .run()
-    await env.DB.prepare(
-      `UPDATE upload_sessions
-         SET uploaded_chunks = json_insert(uploaded_chunks, '$[#]', json(?))
-       WHERE id = ? AND user_id = ? AND vault_id = ?`
+    statements.push(
+      env.DB.prepare(
+        `UPDATE upload_sessions
+           SET uploaded_chunks = json_insert(uploaded_chunks, ${appendArgs})
+         WHERE id = ? AND user_id = ? AND vault_id = ?`
+      ).bind(...entryPayloads, sessionId, userId, vaultId)
     )
-      .bind(JSON.stringify({ i: entry.i, h: entry.h, b: entry.b }), sessionId, userId, vaultId)
-      .run()
+  }
+  await env.DB.batch(statements)
+  for (const { entry } of verified) {
     uploadedEntries.push({ i: entry.i, h: entry.h, b: entry.b })
   }
 }

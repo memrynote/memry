@@ -1,12 +1,169 @@
-import type { MiddlewareHandler } from 'hono'
+import type { Context, MiddlewareHandler } from 'hono'
 
+import { CLIENT_HEADER, parseClientIdentity } from '../lib/client-identity'
 import { AppError, ErrorCodes } from '../lib/errors'
 import { isJwtExpiredError } from '../lib/jwt-errors'
 import { JwtKeyError, verifyAccessToken } from '../lib/jwt-verify'
+import { CLIENT_POLICY_SQL, type ClientPolicyRow } from '../services/client-policies'
+import {
+  SYNC_ENTITLEMENT_SQL,
+  VAULT_EXISTS_SQL,
+  type SyncEntitlement
+} from '../services/entitlements'
 import type { AppContext } from '../types'
+import { isReadRequest } from './client-gate'
+import {
+  HEADERLESS_VAULT_SQL,
+  LEGACY_VAULT_ID,
+  VAULT_ID_PATTERN,
+  type HeaderlessVaultRow
+} from './paid-sync'
 import { setupAuthMiddleware } from './setup-auth'
+import {
+  getOrInitSyncMiddlewareState,
+  getSyncMiddlewareState,
+  type PrefetchedVaultCheck,
+  type SyncMiddlewarePrefetch
+} from './sync-middleware-state'
+
+interface DeviceAuthRow {
+  id: string
+  revoked_at: string | null
+}
+
+const DEVICE_AUTH_SQL = 'SELECT id, revoked_at FROM devices WHERE id = ? AND user_id = ?'
+
+const isAccountVaultsOrStoragePath = (path: string): boolean =>
+  path === '/sync/vaults' || path.startsWith('/sync/vaults/') || path === '/sync/storage'
+
+const isSyncStatusPath = (path: string): boolean =>
+  path === '/sync/status' || path === '/sync/records/status'
+
+/**
+ * Execute the independent read-only middleware lookups (`devices`, optional
+ * `client_policies`, optional `users LEFT JOIN sync_entitlements`, and optional
+ * `sync_vaults`) in one `db.batch()` round trip on `/sync/*` requests.
+ *
+ * Every statement is read-only; callers still evaluate `device` -> `clientGate`
+ * -> `vaultId` -> `entitlement` -> `vault` in their exact original order, so
+ * error precedence and side effects stay unchanged.
+ */
+const loadDeviceAndSyncPrefetch = async (
+  c: Context<AppContext>,
+  userId: string,
+  deviceId: string
+): Promise<{ device: DeviceAuthRow | null; prefetched?: SyncMiddlewarePrefetch }> => {
+  const path = typeof c.req.path === 'string' ? c.req.path : ''
+  if (!path.startsWith('/sync/') || typeof c.env.DB.batch !== 'function') {
+    const device = await c.env.DB.prepare(DEVICE_AUTH_SQL)
+      .bind(deviceId, userId)
+      .first<DeviceAuthRow>()
+    return { device }
+  }
+
+  const statements: D1PreparedStatement[] = [
+    c.env.DB.prepare(DEVICE_AUTH_SQL).bind(deviceId, userId)
+  ]
+
+  const identity = parseClientIdentity(c.req.header(CLIENT_HEADER))
+  const needsClientPolicy =
+    identity !== null && (!isReadRequest(c.req.method, path) || isSyncStatusPath(path))
+  let clientPolicyIndex = -1
+  if (needsClientPolicy) {
+    clientPolicyIndex = statements.length
+    statements.push(c.env.DB.prepare(CLIENT_POLICY_SQL).bind(identity.platform))
+  }
+
+  const hasDevAdminAutoSeed =
+    c.env.ENVIRONMENT === 'development' && Boolean(c.env.LOCAL_ADMIN_SYNC_EMAILS?.trim())
+  const needsPaidSync = !isAccountVaultsOrStoragePath(path) && !hasDevAdminAutoSeed
+
+  let entitlementIndex = -1
+  let vaultIndex = -1
+  const headerVaultId = c.req.header('X-Memry-Vault-Id')
+  let vaultQueryMode: 'header' | 'headerless' | null = null
+
+  if (needsPaidSync) {
+    entitlementIndex = statements.length
+    statements.push(c.env.DB.prepare(SYNC_ENTITLEMENT_SQL).bind(userId))
+
+    if (headerVaultId !== undefined) {
+      if (VAULT_ID_PATTERN.test(headerVaultId)) {
+        vaultIndex = statements.length
+        vaultQueryMode = 'header'
+        statements.push(c.env.DB.prepare(VAULT_EXISTS_SQL).bind(userId, headerVaultId))
+      }
+    } else {
+      vaultIndex = statements.length
+      vaultQueryMode = 'headerless'
+      statements.push(c.env.DB.prepare(HEADERLESS_VAULT_SQL).bind(LEGACY_VAULT_ID, userId))
+    }
+  }
+
+  if (statements.length === 1) {
+    const device = await c.env.DB.prepare(DEVICE_AUTH_SQL)
+      .bind(deviceId, userId)
+      .first<DeviceAuthRow>()
+    return { device }
+  }
+
+  type BatchRow =
+    | DeviceAuthRow
+    | ClientPolicyRow
+    | SyncEntitlement
+    | { vault_id: string }
+    | HeaderlessVaultRow
+
+  const results = await c.env.DB.batch<BatchRow>(statements)
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- statement 0 selects DeviceAuthRow
+  const device = (results[0]?.results?.[0] as DeviceAuthRow | undefined) ?? null
+
+  const clientPolicy =
+    clientPolicyIndex >= 0
+      ? // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- statement at clientPolicyIndex selects ClientPolicyRow
+        ((results[clientPolicyIndex]?.results?.[0] as ClientPolicyRow | undefined) ?? null)
+      : null
+
+  const entitlement =
+    entitlementIndex >= 0
+      ? // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- statement at entitlementIndex selects SyncEntitlement
+        ((results[entitlementIndex]?.results?.[0] as SyncEntitlement | undefined) ?? null)
+      : null
+
+  let vaultCheck: PrefetchedVaultCheck | null = null
+  if (vaultIndex >= 0 && vaultQueryMode === 'header' && headerVaultId !== undefined) {
+    const row = results[vaultIndex]?.results?.[0]
+    vaultCheck = { mode: 'header', vaultId: headerVaultId, exists: row !== undefined }
+  } else if (vaultIndex >= 0 && vaultQueryMode === 'headerless') {
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- statement at vaultIndex selects HeaderlessVaultRow
+    const row = results[vaultIndex]?.results?.[0] as HeaderlessVaultRow | undefined
+    vaultCheck = {
+      mode: 'headerless',
+      cnt: row?.cnt ?? 0,
+      hasLegacy: row?.hasLegacy ?? 0,
+      onlyVaultId: row?.onlyVaultId ?? null
+    }
+  }
+
+  return {
+    device,
+    prefetched: {
+      userId,
+      clientPolicyLoaded: clientPolicyIndex >= 0,
+      clientPolicyPlatform: clientPolicyIndex >= 0 && identity ? identity.platform : null,
+      clientPolicy,
+      entitlementLoaded: entitlementIndex >= 0,
+      entitlement,
+      vaultCheck
+    }
+  }
+}
 
 export const authMiddleware: MiddlewareHandler<AppContext> = async (c, next) => {
+  if (getSyncMiddlewareState(c)?.authDone) {
+    return next()
+  }
+
   const authHeader = c.req.header('Authorization')
   if (!authHeader?.startsWith('Bearer ')) {
     throw new AppError(
@@ -35,11 +192,7 @@ export const authMiddleware: MiddlewareHandler<AppContext> = async (c, next) => 
     throw new AppError(ErrorCodes.AUTH_INVALID_TOKEN, message, 401)
   }
 
-  const device = await c.env.DB.prepare(
-    'SELECT id, revoked_at FROM devices WHERE id = ? AND user_id = ?'
-  )
-    .bind(deviceId, userId)
-    .first<{ id: string; revoked_at: string | null }>()
+  const { device, prefetched } = await loadDeviceAndSyncPrefetch(c, userId, deviceId)
 
   if (!device) {
     throw new AppError(ErrorCodes.AUTH_DEVICE_NOT_FOUND, 'Device not registered', 401)
@@ -51,6 +204,12 @@ export const authMiddleware: MiddlewareHandler<AppContext> = async (c, next) => 
 
   c.set('userId', userId)
   c.set('deviceId', deviceId)
+
+  const state = getOrInitSyncMiddlewareState(c)
+  if (state) {
+    state.authDone = true
+    if (prefetched) state.prefetched = prefetched
+  }
 
   await next()
 }

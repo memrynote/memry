@@ -205,4 +205,27 @@ describe('parseLocalDate weekday', () => {
       expect(runInTz<number>(tz, source)).toBe(3)
     }
   )
+
+  it('preserves single-day and multi-day span bounds across DST spring-forward and fall-back in America/Los_Angeles', () => {
+    const source = `
+      const { getSpanBounds, spanDateKeys } = await import(${JSON.stringify(moduleUrl)})
+      const localIso = (y, m, d, h = 0) => new Date(y, m - 1, d, h, 0, 0, 0).toISOString()
+      const springSingle = { startAt: localIso(2026, 3, 8), endAt: localIso(2026, 3, 9), isAllDay: true }
+      const springSpan = { startAt: localIso(2026, 3, 7), endAt: localIso(2026, 3, 10), isAllDay: true }
+      const fallSingle = { startAt: localIso(2026, 11, 1), endAt: localIso(2026, 11, 2), isAllDay: true }
+      const fallSpan = { startAt: localIso(2026, 10, 31), endAt: localIso(2026, 11, 3), isAllDay: true }
+      process.stdout.write(JSON.stringify({
+        springSingle: getSpanBounds(springSingle),
+        springSpanKeys: spanDateKeys(springSpan),
+        fallSingle: getSpanBounds(fallSingle),
+        fallSpanKeys: spanDateKeys(fallSpan)
+      }))
+    `
+    expect(runInTz('America/Los_Angeles', source)).toEqual({
+      springSingle: { startKey: '2026-03-08', endKey: '2026-03-08', isMultiDay: false },
+      springSpanKeys: ['2026-03-07', '2026-03-08', '2026-03-09'],
+      fallSingle: { startKey: '2026-11-01', endKey: '2026-11-01', isMultiDay: false },
+      fallSpanKeys: ['2026-10-31', '2026-11-01', '2026-11-02']
+    })
+  })
 })

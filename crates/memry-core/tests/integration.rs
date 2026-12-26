@@ -169,6 +169,8 @@ mod calendar_google_memry;
 mod calendar_google_pull;
 #[path = "calendar_ical_vectors.rs"]
 mod calendar_ical_vectors;
+#[path = "calendar_projection_perf_guards.rs"]
+mod calendar_projection_perf_guards;
 #[path = "calendar_provider_push.rs"]
 mod calendar_provider_push;
 #[path = "calendar_schema.rs"]
@@ -427,6 +429,8 @@ mod fold_chunks_store;
 mod header_tags;
 #[path = "header_tags_untrusted.rs"]
 mod header_tags_untrusted;
+#[path = "hot_query_indexes.rs"]
+mod hot_query_indexes;
 #[path = "http_client.rs"]
 mod http_client;
 #[path = "icon_colors.rs"]
@@ -559,6 +563,8 @@ mod markdown_seed_vectors;
 mod markdown_serialize_vectors;
 #[path = "markdown_stale_mask_tokens.rs"]
 mod markdown_stale_mask_tokens;
+#[path = "markdown_yxml_linear_insert.rs"]
+mod markdown_yxml_linear_insert;
 #[path = "markdown_yxml_vectors.rs"]
 mod markdown_yxml_vectors;
 #[path = "mention_mask_untrusted.rs"]
@@ -641,6 +647,8 @@ mod search_backlink_order;
 mod search_body_cache;
 #[path = "search_index_bounds.rs"]
 mod search_index_bounds;
+#[path = "search_perf_regressions.rs"]
+mod search_perf_regressions;
 #[path = "search_task_writes.rs"]
 mod search_task_writes;
 #[path = "session_refresh_errors.rs"]

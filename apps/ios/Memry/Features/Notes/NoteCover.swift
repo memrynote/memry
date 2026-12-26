@@ -206,6 +206,7 @@ struct NoteCoverBand: View {
     /// Bumped per ref, so a read for an older ref never writes (#6703).
     @State private var generation = 0
     @Environment(\.vaultSyncPasses) private var syncPasses
+    @Environment(\.displayScale) private var displayScale
     /// The shown picture's tone, read once per picture.
     @State private var pictureTone: NoteCoverTone?
 
@@ -325,7 +326,7 @@ struct NoteCoverBand: View {
             picture = .remote(url)
         case let .attachment(owners, url):
             let mine = generation, read = await resolve(owners: owners, url: url, fetching: true)
-            guard mine == generation else { return }
+            guard !Task.isCancelled, mine == generation else { return }
             (picture, provisional) = NoteCoverRead.settle(read, shown: shown, held: provisional)
         }
     }
@@ -350,9 +351,11 @@ struct NoteCoverBand: View {
             return await resolve(owners: owners, url: url, fetching: true, naming: false)
         }
         if let path = attachment.intactPath {
-            let file = AttachmentPaths.url(for: path).path(percentEncoded: false)
-            let image = UIImage(contentsOfFile: file).map(NoteCoverPicture.image)
-            return NoteCoverRead(picture: image ?? .missing, binding: bound)
+            let points = height.map { max($0 * 1.5, Tokens.Size.minimumHitArea) } ?? Tokens.Size.reading
+            let maxPixels = ImageDownsampler.pixelSize(points: points, scale: displayScale)
+            let image = await ImageThumbnailCache.shared.load(url: AttachmentPaths.url(for: path), maxPixelSize: maxPixels)
+            guard !Task.isCancelled else { return nil }
+            return NoteCoverRead(picture: image.map(NoteCoverPicture.image) ?? .missing, binding: bound)
         }
         guard fetching, let filler else { return NoteCoverRead(picture: .waiting, binding: bound) }
         do {

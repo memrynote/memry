@@ -170,12 +170,12 @@
     "linkCodeInactive": "Den tilknytningskode er ikke længere aktiv. Den er brugt, annulleret eller erstattet af en nyere. Vis en ny kode på din anden enhed, og scan den.",
     "recoveryPhraseMismatch": "Gendannelsessætningen stemmer ikke. Prøv igen.",
     "cannotRemoveCurrentDevice": "Den aktuelle enhed kan ikke fjernes",
-    "initiateOAuthFailed": "Kunne ikke starte OAuth",
+    "initiateOAuthFailed": "Kunne ikke starte login med Google. Prøv igen, eller brug e-mail.",
     "retryOAuthFailed": "Kunne ikke genåbne login-browseren. Start login forfra.",
     "oauthExpired": "Login er udløbet. Prøv igen.",
     "oauthInvalidResponse": "Kunne ikke hente et gyldigt login-link. Prøv igen.",
     "oauthCancelled": "Google-login blev annulleret. Prøv igen.",
-    "setupFirstDeviceOAuthFailed": "Kunne ikke opsætte den første enhed via OAuth"
+    "setupFirstDeviceOAuthFailed": "Kunne ikke fuldføre login med Google. Prøv igen, eller brug e-mail."
   },
   "bookmark": {
     "alreadyBookmarked": "Elementet har allerede et bogmærke",

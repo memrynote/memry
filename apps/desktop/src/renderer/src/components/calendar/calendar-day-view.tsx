@@ -1,10 +1,10 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import { useT } from '@memry/i18n/renderer'
 import { CalendarAllDayCell } from './calendar-allday-cell'
 import { CalendarItemChip } from './calendar-item-chip'
 import { CalendarTimedColumnDroppable } from './calendar-timed-column-droppable'
 import { DraggableTaskChip } from './draggable-task-chip'
-import { isMultiDaySpan, isToday, spanCoversDate } from './date-utils'
+import { getSpanBounds, isToday } from './date-utils'
 import { assignLanes } from './overlap-layout'
 import { useGeneralSettings } from '@/hooks/use-general-settings'
 import { formatHour } from '@/lib/time-format'
@@ -91,9 +91,20 @@ export function CalendarDayView({
   useTabScrollRestore({ getScrollElement: getScrollEl, key: CALENDAR_SCROLL_KEYS.day })
   // A span covering this day belongs here even when it started days ago, and it
   // shows in the all-day strip rather than as a huge block in the time grid.
-  const dayItems = items.filter((item) => spanCoversDate(item, anchorDate))
-  const timedItems = dayItems.filter((item) => !item.isAllDay && !isMultiDaySpan(item))
-  const allDayItems = dayItems.filter((item) => item.isAllDay || isMultiDaySpan(item))
+  const { timedItems, allDayItems } = useMemo(() => {
+    const timed: CalendarProjectionItem[] = []
+    const allDay: CalendarProjectionItem[] = []
+    for (const item of items) {
+      const { startKey, endKey, isMultiDay } = getSpanBounds(item)
+      if (anchorDate < startKey || anchorDate > endKey) continue
+      if (item.isAllDay || isMultiDay) {
+        allDay.push(item)
+      } else {
+        timed.push(item)
+      }
+    }
+    return { timedItems: timed, allDayItems: allDay }
+  }, [items, anchorDate])
 
   const [currentTimeOffset] = useState(() => {
     const now = new Date()

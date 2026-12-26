@@ -49,6 +49,7 @@ pub(super) fn create(
         core.to_string_lossy().into_owned(),
         OpenOptions {
             verify_integrity: true,
+            ..Default::default()
         },
     )
     .map_err(|error: StorageError| core_error(&error))?;

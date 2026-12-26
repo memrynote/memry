@@ -7,14 +7,13 @@ import { DraggableTaskChip } from './draggable-task-chip'
 import {
   dateFromDayIndex,
   dayIndexFromDate,
+  getSpanBounds,
+  getTodayDateKey,
+  getWeekdayLabels,
   getWeekViewStart,
-  isMultiDaySpan,
   isToday,
   isWeekend,
-  parseLocalDate,
-  spanEndDateKey,
-  spanStartDateKey,
-  toLocalDateKey
+  parseLocalDate
 } from './date-utils'
 import { MarqueeSelectionOverlay } from './marquee-selection-overlay'
 import { CalendarQuickCreateDialog } from './calendar-quick-create-dialog'
@@ -42,7 +41,6 @@ const ALL_DAY_ROW_PADDING = 8
 const HOURS = Array.from({ length: 24 }, (_, i) => i)
 const GRID_LINE_BG =
   'repeating-linear-gradient(to bottom, transparent, transparent 47px, var(--grid-line-color) 47px, var(--grid-line-color) 48px)'
-const SUNDAY_START = new Date(2020, 5, 7)
 
 function getEventPosition(item: CalendarProjectionItem): { top: number; height: number } {
   const start = new Date(item.startAt)
@@ -50,13 +48,6 @@ function getEventPosition(item: CalendarProjectionItem): { top: number; height: 
   const endMs = item.endAt ? new Date(item.endAt).getTime() : start.getTime() + 3600000
   const durationMinutes = (endMs - start.getTime()) / 60000
   return { top, height: Math.max(durationMinutes * (HOUR_HEIGHT / 60), 24) }
-}
-
-function getWeekdayLabels(locale: string, weekday: 'short' | 'narrow'): string[] {
-  const formatter = new Intl.DateTimeFormat(locale, { weekday })
-  return Array.from({ length: 7 }, (_, i) =>
-    formatter.format(new Date(SUNDAY_START.getFullYear(), SUNDAY_START.getMonth(), 7 + i))
-  )
 }
 
 interface CalendarWeekViewProps {
@@ -167,8 +158,8 @@ export function CalendarWeekView({
     start: vi.start,
     size: vi.size
   }))
-  const dayNames = useMemo(() => getWeekdayLabels(i18n.language, 'short'), [i18n.language])
-  const dayNamesShort = useMemo(() => getWeekdayLabels(i18n.language, 'narrow'), [i18n.language])
+  const dayNames = useMemo(() => getWeekdayLabels(i18n.language, 0, 'short'), [i18n.language])
+  const dayNamesShort = useMemo(() => getWeekdayLabels(i18n.language, 0, 'narrow'), [i18n.language])
 
   const getColumnElement = useCallback((dayIndex: number): HTMLElement | null => {
     const grid = gridRef.current
@@ -246,11 +237,23 @@ export function CalendarWeekView({
     }[] = []
     const laneEndDate: string[] = []
 
-    const spans = items.flatMap((item) =>
-      isMultiDaySpan(item)
-        ? [{ item, startDate: spanStartDateKey(item), endDate: spanEndDateKey(item) }]
-        : []
-    )
+    const spans: { item: CalendarProjectionItem; startDate: string; endDate: string }[] = []
+
+    for (const item of items) {
+      const { startKey, endKey, isMultiDay } = getSpanBounds(item)
+      if (isMultiDay) {
+        spans.push({ item, startDate: startKey, endDate: endKey })
+        continue
+      }
+      const target = item.isAllDay ? allDay : timed
+      const bucket = target.get(startKey)
+      if (bucket) {
+        bucket.push(item)
+      } else {
+        target.set(startKey, [item])
+      }
+    }
+
     spans.sort(
       (a, b) => a.startDate.localeCompare(b.startDate) || b.endDate.localeCompare(a.endDate)
     )
@@ -264,18 +267,6 @@ export function CalendarWeekView({
         dayCount: dayIndexFromDate(span.endDate) - dayIndexFromDate(span.startDate) + 1,
         lane
       })
-    }
-
-    for (const item of items) {
-      if (isMultiDaySpan(item)) continue
-      const dateKey = toLocalDateKey(item.startAt)
-      const target = item.isAllDay ? allDay : timed
-      const bucket = target.get(dateKey)
-      if (bucket) {
-        bucket.push(item)
-      } else {
-        target.set(dateKey, [item])
-      }
     }
     let maxCount = 0
     for (const bucket of allDay.values()) {
@@ -308,6 +299,7 @@ export function CalendarWeekView({
     const now = new Date()
     return now.getHours() * HOUR_HEIGHT + now.getMinutes() * (HOUR_HEIGHT / 60)
   })
+  const todayKey = getTodayDateKey()
 
   return (
     <div
@@ -330,7 +322,7 @@ export function CalendarWeekView({
           <div className="relative" style={{ width: totalSize, height: HEADER_HEIGHT }}>
             {virtualItems.map((vi) => {
               const date = dateForDayIndex(vi.index)
-              const isCurrent = isToday(date)
+              const isCurrent = date === todayKey
               const dayNum = parseInt(date.slice(-2), 10)
               const dayOfWeek = parseLocalDate(date).getDay()
               return (
@@ -505,7 +497,7 @@ export function CalendarWeekView({
             {virtualItems.map((vi) => {
               const date = dateForDayIndex(vi.index)
               const dayItems = timedByDate.get(date) ?? []
-              const today = isToday(date)
+              const today = date === todayKey
 
               return (
                 // oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- pointer-only gesture or key-interception wrapper; not itself a control, keyboard paths live on the controls inside

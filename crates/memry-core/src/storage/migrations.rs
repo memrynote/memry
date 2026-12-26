@@ -349,6 +349,11 @@ pub const DATA_MIGRATIONS: &[Migration] = &[
         name: "folder_disk_seen",
         sql: include_str!("migrations/data/0059_folder_disk_seen.sql"),
     },
+    Migration {
+        version: 60,
+        name: "hot_query_indexes",
+        sql: include_str!("migrations/data/0060_hot_query_indexes.sql"),
+    },
 ];
 
 /// `index.db`: the rebuildable search and link index.

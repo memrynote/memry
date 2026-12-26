@@ -103,7 +103,11 @@ const createMockStatement = (): MockStatement => {
 
 const createMockDb = () => ({
   prepare: vi.fn().mockReturnValue(createMockStatement()),
-  batch: vi.fn().mockResolvedValue([])
+  batch: vi
+    .fn()
+    .mockImplementation(async (stmts: Array<{ all: () => Promise<unknown> }>) =>
+      Promise.all(stmts.map((stmt) => stmt.all()))
+    )
 })
 
 // ============================================================================
@@ -707,13 +711,10 @@ describe('getSyncStatus', () => {
 
   it('should return status with pending count and connected: true', async () => {
     // #given
-    const deviceStmt = createMockStatement()
-    deviceStmt.first.mockResolvedValue({ last_cursor_seen: 10, updated_at: 1000 })
+    const statusStmt = createMockStatement()
+    statusStmt.first.mockResolvedValue({ last_sync_at: 1000, count: 5 })
 
-    const countStmt = createMockStatement()
-    countStmt.first.mockResolvedValue({ count: 5 })
-
-    db.prepare.mockReturnValueOnce(deviceStmt).mockReturnValueOnce(countStmt)
+    db.prepare.mockReturnValueOnce(statusStmt)
 
     // #when
     const result = await getSyncStatus(db as unknown as D1Database, 'user-1', 'device-1')
@@ -727,13 +728,10 @@ describe('getSyncStatus', () => {
 
   it('should return 0 pending when no device state exists', async () => {
     // #given
-    const deviceStmt = createMockStatement()
-    deviceStmt.first.mockResolvedValue(null)
+    const statusStmt = createMockStatement()
+    statusStmt.first.mockResolvedValue({ last_sync_at: null, count: 0 })
 
-    const countStmt = createMockStatement()
-    countStmt.first.mockResolvedValue({ count: 0 })
-
-    db.prepare.mockReturnValueOnce(deviceStmt).mockReturnValueOnce(countStmt)
+    db.prepare.mockReturnValueOnce(statusStmt)
 
     // #when
     const result = await getSyncStatus(db as unknown as D1Database, 'user-1', 'device-1')
@@ -743,15 +741,12 @@ describe('getSyncStatus', () => {
     expect(result.lastSyncAt).toBeUndefined()
   })
 
-  it('should return 0 pending when the count row is missing', async () => {
+  it('should return 0 pending when the count column is null', async () => {
     // #given
-    const deviceStmt = createMockStatement()
-    deviceStmt.first.mockResolvedValue({ last_cursor_seen: 10, updated_at: 1000 })
+    const statusStmt = createMockStatement()
+    statusStmt.first.mockResolvedValue({ last_sync_at: 1000, count: null })
 
-    const countStmt = createMockStatement()
-    countStmt.first.mockResolvedValue(null)
-
-    db.prepare.mockReturnValueOnce(deviceStmt).mockReturnValueOnce(countStmt)
+    db.prepare.mockReturnValueOnce(statusStmt)
 
     // #when
     const result = await getSyncStatus(db as unknown as D1Database, 'user-1', 'device-1')
@@ -1440,6 +1435,7 @@ describe('pullItems', () => {
 
     // #then
     expect(db.prepare).toHaveBeenCalledTimes(2)
+    expect(db.batch).toHaveBeenCalledTimes(1)
   })
 
   it('should reject stored rows missing signer metadata', async () => {

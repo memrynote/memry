@@ -10,6 +10,7 @@ import {
 import { PACK_TARGET_BYTES } from './pack-sizing'
 import {
   packedSnapshotIds,
+  snapshotMetaOf,
   snapshotRemainderQuery,
   snapshotRewritePending,
   snapshotSlot
@@ -60,7 +61,14 @@ export const healSnapshotRemainder = async (
       await db
         .prepare(query.sql)
         .bind(...query.bind)
-        .all<{ sort_key: number; tiebreak: string; blob_key: string; size_bytes: number }>()
+        .all<{
+          sort_key: number
+          tiebreak: string
+          blob_key: string
+          size_bytes: number
+          sequence_num: number
+          revision: string
+        }>()
     ).results ?? []
   if (rows.length === 0) return { ...noop, reason: 'not_ready' }
 
@@ -75,7 +83,8 @@ export const healSnapshotRemainder = async (
       tiebreak: row.tiebreak,
       id: row.tiebreak,
       sourceKey: row.blob_key,
-      sizeBytes: row.size_bytes
+      sizeBytes: row.size_bytes,
+      snapshot: snapshotMetaOf(row)
     })
   }
   // Still unpacked, no rewrite pending, and no kind reset since the read.

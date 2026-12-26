@@ -47,16 +47,74 @@ export const hasSubtasks = (task: Task): boolean => {
 }
 
 /**
- * Get subtasks for a parent task in order
+ * Pre-index subtasks by parent ID in a single O(N) pass, preserving each
+ * parent's `subtaskIds` order and omitting IDs absent from `allTasks`.
  */
-export const getSubtasks = (parentId: string, allTasks: Task[]): Task[] => {
+export const buildSubtasksMap = (allTasks: Task[]): Map<string, Task[]> => {
+  const byId = new Map<string, Task>()
+  for (const task of allTasks) {
+    if (!byId.has(task.id)) {
+      byId.set(task.id, task)
+    }
+  }
+
+  const map = new Map<string, Task[]>()
+  for (const task of byId.values()) {
+    if (task.subtaskIds.length === 0) continue
+    const subtasks: Task[] = []
+    for (const id of task.subtaskIds) {
+      const sub = byId.get(id)
+      if (sub !== undefined) {
+        subtasks.push(sub)
+      }
+    }
+    if (subtasks.length > 0) {
+      map.set(task.id, subtasks)
+    }
+  }
+
+  return map
+}
+
+/**
+ * Get subtasks for a parent task in order.
+ * Pass a prebuilt `subtasksByParent` map from `buildSubtasksMap` for O(1) lookup.
+ */
+export const getSubtasks = (
+  parentId: string,
+  allTasks: Task[],
+  subtasksByParent?: ReadonlyMap<string, Task[]>
+): Task[] => {
+  if (subtasksByParent) {
+    return subtasksByParent.get(parentId) ?? []
+  }
+
   const parent = allTasks.find((t) => t.id === parentId)
-  if (!parent) return []
+  if (!parent || parent.subtaskIds.length === 0) return []
+
+  if (parent.subtaskIds.length === 1) {
+    const only = allTasks.find((t) => t.id === parent.subtaskIds[0])
+    return only ? [only] : []
+  }
+
+  const wanted = new Set(parent.subtaskIds)
+  const found = new Map<string, Task>()
+  for (const task of allTasks) {
+    if (wanted.has(task.id) && !found.has(task.id)) {
+      found.set(task.id, task)
+      if (found.size === wanted.size) break
+    }
+  }
 
   // Return in order specified by subtaskIds
-  return parent.subtaskIds
-    .map((id) => allTasks.find((t) => t.id === id))
-    .filter((t): t is Task => t !== undefined)
+  const result: Task[] = []
+  for (const id of parent.subtaskIds) {
+    const sub = found.get(id)
+    if (sub !== undefined) {
+      result.push(sub)
+    }
+  }
+  return result
 }
 
 /**
@@ -111,9 +169,10 @@ export const getTopLevelTasks = (tasks: Task[]): Task[] => {
  */
 export const buildTaskTree = (tasks: Task[]): TaskWithSubtasks[] => {
   const topLevel = getTopLevelTasks(tasks)
+  const subtasksByParent = buildSubtasksMap(tasks)
 
   return topLevel.map((task) => {
-    const subtasks = getSubtasks(task.id, tasks)
+    const subtasks = getSubtasks(task.id, tasks, subtasksByParent)
     return {
       ...task,
       subtasks,

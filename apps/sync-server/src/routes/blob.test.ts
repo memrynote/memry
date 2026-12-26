@@ -620,19 +620,19 @@ describe('blob routes', () => {
 
     expect(res.status).toBe(200)
     expect(await res.json()).toEqual({ dereferenced: 2 })
+    expect(state.chunksByHash.h1?.ref_count).toBe(1)
+    expect(state.chunksByHash.h2?.ref_count).toBe(0)
 
     const decrements = state.statements.filter((entry) =>
       entry.sql.includes('UPDATE blob_chunks SET ref_count = ref_count - 1')
     )
-    expect(decrements).toHaveLength(2)
-    expect(decrements.map((entry) => entry.bindings)).toEqual(
-      expect.arrayContaining([['chunk-h1'], ['chunk-h2']])
-    )
+    expect(decrements).toHaveLength(1)
+    expect(decrements[0]?.bindings).toEqual(['user-1', 'vault-1', 'h1', 'h2'])
   })
 
   it('skips a hash that has no matching chunk instead of erroring (idempotent dereference)', async () => {
-    // The hash is not seeded in chunksByHash, so the route's lookup misses —
-    // dereferencing a hash already gone must not error.
+    // The hash is not seeded in chunksByHash, so the batched update matches
+    // zero rows — dereferencing a hash already gone must not error.
     state.chunksByHash = {}
 
     const res = await app.request(
@@ -647,11 +647,7 @@ describe('blob routes', () => {
 
     expect(res.status).toBe(200)
     expect(await res.json()).toEqual({ dereferenced: 0 })
-
-    const decrements = state.statements.filter((entry) =>
-      entry.sql.includes('UPDATE blob_chunks SET ref_count = ref_count - 1')
-    )
-    expect(decrements).toHaveLength(0)
+    expect(adjustStorageUsed).not.toHaveBeenCalled()
   })
 
   // #3015: a replayed dereference must not drive ref_count below zero, and the

@@ -2,12 +2,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useT } from '@memry/i18n/renderer'
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
 import { useGeneralSettings } from '@/hooks/use-general-settings'
-import { formatTimeOfDay } from '@/lib/time-format'
+import { formatTimeOfDay, getCachedDateTimeFormat } from '@/lib/time-format'
 import { cn } from '@/lib/utils'
 import {
   getMonthGridDaysFixed,
+  getTodayDateKey,
   getWeekdayLabels,
-  isToday,
   isSameMonth,
   parseLocalDate,
   spanDateKeys,
@@ -23,12 +23,20 @@ import { CALENDAR_SCROLL_KEYS } from '@/pages/calendar-view-state'
 
 const CLICK_DELAY_MS = 250
 
+const POPOVER_DATE_OPTIONS: Intl.DateTimeFormatOptions = {
+  weekday: 'long',
+  month: 'long',
+  day: 'numeric'
+}
+const POPOVER_DATE_KEY = 'day=numeric&month=long&weekday=long'
+
+const MONTH_LONG_OPTIONS: Intl.DateTimeFormatOptions = { month: 'long' }
+const MONTH_LONG_KEY = 'month=long'
+
 function formatPopoverDate(day: string, locale: string): string {
-  return new Intl.DateTimeFormat(locale, {
-    weekday: 'long',
-    month: 'long',
-    day: 'numeric'
-  }).format(parseLocalDate(day))
+  return getCachedDateTimeFormat(locale, POPOVER_DATE_OPTIONS, POPOVER_DATE_KEY).format(
+    parseLocalDate(day)
+  )
 }
 
 interface CalendarYearViewProps {
@@ -69,20 +77,24 @@ export function CalendarYearView({
   }, [])
 
   const year = parseLocalDate(anchorDate).getFullYear()
+  const todayKey = getTodayDateKey()
 
-  const months = useMemo(
-    () =>
-      Array.from({ length: 12 }, (_, i) => {
-        const monthDate = new Date(year, i, 1)
-        const monthAnchor = toLocalDateString(monthDate)
-        return {
-          monthAnchor,
-          label: new Intl.DateTimeFormat(i18n.language, { month: 'long' }).format(monthDate),
-          gridDays: getMonthGridDaysFixed(monthAnchor, weekStartsOn)
-        }
-      }),
-    [i18n.language, year, weekStartsOn]
-  )
+  const months = useMemo(() => {
+    const monthFormatter = getCachedDateTimeFormat(
+      i18n.language,
+      MONTH_LONG_OPTIONS,
+      MONTH_LONG_KEY
+    )
+    return Array.from({ length: 12 }, (_, i) => {
+      const monthDate = new Date(year, i, 1)
+      const monthAnchor = toLocalDateString(monthDate)
+      return {
+        monthAnchor,
+        label: monthFormatter.format(monthDate),
+        gridDays: getMonthGridDaysFixed(monthAnchor, weekStartsOn)
+      }
+    })
+  }, [i18n.language, year, weekStartsOn])
   const dayHeaders = useMemo(
     () => getWeekdayLabels(i18n.language, weekStartsOn, 'narrow'),
     [i18n.language, weekStartsOn]
@@ -162,7 +174,7 @@ export function CalendarYearView({
               <div className="grid grid-cols-7">
                 {month.gridDays.map((day) => {
                   const inMonth = isSameMonth(day, month.monthAnchor)
-                  const today = isToday(day)
+                  const today = day === todayKey
                   const dayNum = parseInt(day.slice(-2), 10)
                   const hasEvents = itemsByDay.has(day)
                   const isActive = popoverDay === day

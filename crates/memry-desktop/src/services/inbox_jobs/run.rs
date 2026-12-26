@@ -264,19 +264,8 @@ fn wait(ctx: &Ctx<'_>, due: Option<i64>) {
 /// table does not carry over, or interrupted on a device that does not resume them. Each is
 /// fetched once; after that its job's own state decides.
 fn queue_unfetched_links(inbox: &Inbox) {
-    let pending: Vec<String> = match inbox.list(true) {
-        Ok(items) => items
-            .into_iter()
-            .filter(|item| {
-                item.item_type == "link"
-                    && item.source_url.is_some()
-                    && matches!(
-                        item.processing_status.as_deref(),
-                        Some("pending" | "processing")
-                    )
-            })
-            .map(|item| item.id)
-            .collect(),
+    let pending: Vec<String> = match inbox.unfetched_link_ids() {
+        Ok(ids) => ids,
         Err(error) => {
             tracing::warn!(scope = "Inbox:Jobs", %error, "unfetched links were not read");
             return;
