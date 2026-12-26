@@ -50,11 +50,12 @@ pub enum HeadlessOpen {
 }
 
 /// Opens the vault at `path` (an existing folder) for the command line. A folder with no
-/// `.memry` is initialised as the app initialises it. `data.db` is opened as the app opens it,
-/// behind the integrity probe (one `quick_check(1)`): a damaged file, or one an unfinished
-/// recovery left, is [`HeadlessOpen::Damaged`] before anything writes to it, so the app's
-/// Repair salvages it as it was found. The verified open never runs that rescue, which also
-/// covers a Repair the app starts after the marker check below.
+/// `.memry` is initialised as the app initialises it. `data.db` is opened with
+/// `report_corrupt: true` and `verify_integrity: false`: the read-only schema probe still
+/// catches a corrupt header/schema and a pending recovery without scanning every page via
+/// `PRAGMA quick_check(1)` on every CLI command, leaving a damaged file byte-for-byte as found
+/// for the app's Repair and never running `quarantine_and_rebuild` from the CLI. Any mid-file
+/// corruption hit during a query surfaces reactively as `SQLITE_CORRUPT`.
 pub fn open_headless(path: &Path) -> Result<HeadlessOpen, SessionError> {
     let data_db = core_dir(path).join("data.db");
     if marker_path(&data_db).exists() {
@@ -64,17 +65,20 @@ pub fn open_headless(path: &Path) -> Result<HeadlessOpen, SessionError> {
         return Ok(HeadlessOpen::NotMigrated);
     }
     if path.join(".memry").join("data.db").is_file() {
-        match beside_electron(&data_db)? {
-            Beside::Mints => {}
-            Beside::Unrecorded => return Ok(HeadlessOpen::NotMigrated),
-            Beside::OverElectron => return Ok(HeadlessOpen::OverElectron),
+        match beside_electron(&data_db) {
+            Ok(Beside::Mints) => {}
+            Ok(Beside::Unrecorded) => return Ok(HeadlessOpen::NotMigrated),
+            Ok(Beside::OverElectron) => return Ok(HeadlessOpen::OverElectron),
+            Err(error) if error.is_corrupt() => return Ok(HeadlessOpen::Damaged),
+            Err(error) => return Err(error.into()),
         }
     }
     let core = prepare_core_dir(path, None)?;
     let vault = match Vault::open_with(
         core.to_string_lossy().into_owned(),
         OpenOptions {
-            verify_integrity: true,
+            verify_integrity: false,
+            report_corrupt: true,
         },
     ) {
         Err(StorageError::Corrupt { .. }) => return Ok(HeadlessOpen::Damaged),
@@ -82,7 +86,10 @@ pub fn open_headless(path: &Path) -> Result<HeadlessOpen, SessionError> {
     };
     // As the app's open: a core that cannot record it was opened does not open, or a rerun of
     // the Electron import could take it for one no app opened and replace it.
-    record_origin(path, &vault)?;
+    match record_origin(path, &vault) {
+        Err(error) if error.is_corrupt() => return Ok(HeadlessOpen::Damaged),
+        recorded => recorded?,
+    }
     Ok(HeadlessOpen::Opened(vault))
 }
 

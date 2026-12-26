@@ -89,7 +89,18 @@ const post = async (path: string, body: unknown): Promise<Response> => {
 }
 
 const crdtFrames = (): Array<Record<string, unknown>> =>
-  frames.filter((frame) => frame.type === 'crdt_updated')
+  frames.flatMap((frame) => {
+    if (Array.isArray(frame.messages)) {
+      return (frame.messages as Array<Record<string, unknown>>)
+        .filter((msg) => msg.type === 'crdt_updated')
+        .map((msg) => ({
+          excludeDeviceId: frame.excludeDeviceId,
+          vaultId: frame.vaultId,
+          ...msg
+        }))
+    }
+    return frame.type === 'crdt_updated' ? [frame] : []
+  })
 
 beforeEach(() => {
   harness = createSqliteD1()
@@ -261,6 +272,7 @@ describe('crdt_updated carries the reserved cursor (#2420)', () => {
       ]
     })
     expect([snapshotCursor('note-a'), snapshotCursor('note-b')]).toEqual([11, 12])
+    expect(frames).toHaveLength(1)
     expect(crdtFrames()).toEqual([
       expect.objectContaining({ noteId: 'note-a', cursor: 11 }),
       expect.objectContaining({ noteId: 'note-b', cursor: 12 })

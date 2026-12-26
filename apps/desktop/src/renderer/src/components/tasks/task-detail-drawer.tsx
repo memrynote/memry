@@ -6,7 +6,12 @@ import { useResizablePanel } from '@/hooks/use-resizable-panel'
 import { PanelResizeRail } from '@/components/ui/panel-resize-rail'
 import { type Task, type Priority, type RepeatConfig } from '@/data/task-model'
 import type { Project } from '@/data/tasks-data'
-import { calculateProgress, canHaveSubtasks, getSubtasks } from '@/lib/subtask-utils'
+import {
+  buildSubtasksMap,
+  calculateProgress,
+  canHaveSubtasks,
+  getSubtasks
+} from '@/lib/subtask-utils'
 import { buildTaskTree } from '@memry/domain-tasks/tree'
 import { useSubtaskTree } from '@/components/tasks/subtask-tree/subtask-tree-context'
 import {
@@ -162,10 +167,23 @@ export const TaskDetailDrawer = memo(function TaskDetailDrawer({
     [task, projects]
   )
 
-  const subtasks = useMemo(() => (task ? getSubtasks(task.id, tasks) : []), [task, tasks])
+  const subtasksByParent = useMemo(
+    () => (isOpen && task ? buildSubtasksMap(tasks) : undefined),
+    [isOpen, task, tasks]
+  )
+  const subtasks = useMemo(
+    () => (isOpen && task ? getSubtasks(task.id, tasks, subtasksByParent) : []),
+    [isOpen, task, tasks, subtasksByParent]
+  )
   const subtaskProgress = useMemo(
-    () => new Map(subtasks.map((sub) => [sub.id, calculateProgress(getSubtasks(sub.id, tasks))])),
-    [subtasks, tasks]
+    () =>
+      new Map(
+        subtasks.map((sub) => [
+          sub.id,
+          calculateProgress(getSubtasks(sub.id, tasks, subtasksByParent))
+        ])
+      ),
+    [subtasks, tasks, subtasksByParent]
   )
   // Nearest last, for the path above the title.
   const ancestors = useMemo(() => {

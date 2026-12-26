@@ -170,12 +170,12 @@
     "linkCodeInactive": "That linking code is no longer active. It was used, cancelled, or replaced by a newer one. Show a new code on your other device and scan it.",
     "recoveryPhraseMismatch": "Recovery phrase does not match. Please try again.",
     "cannotRemoveCurrentDevice": "Cannot remove the current device",
-    "initiateOAuthFailed": "Failed to initiate OAuth",
+    "initiateOAuthFailed": "Could not start Google sign-in. Try again or sign in with email.",
     "retryOAuthFailed": "Could not reopen the sign-in browser. Start sign-in again.",
     "oauthExpired": "Sign-in expired. Please try again.",
     "oauthInvalidResponse": "Could not get a valid sign-in link. Please try again.",
     "oauthCancelled": "Google sign-in was cancelled. Please try again.",
-    "setupFirstDeviceOAuthFailed": "Failed to setup first device via OAuth"
+    "setupFirstDeviceOAuthFailed": "Could not finish Google sign-in. Try again or sign in with email."
   },
   "bookmark": {
     "alreadyBookmarked": "Item is already bookmarked",

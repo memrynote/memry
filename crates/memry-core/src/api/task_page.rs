@@ -16,7 +16,7 @@ use crate::api::task_page_tree::{
 };
 use crate::api::task_records::TaskGroupItem;
 use crate::api::tasks::{
-    TaskTabCounts, TaskViewQuery, TaskViewResult, filter_projects, note_index,
+    TaskTabCounts, TaskViewQuery, TaskViewResult, load_filter_projects, note_index,
 };
 use crate::domain::calendar::{CivilDate, LocalDateTime};
 use crate::domain::task_filter::{
@@ -62,7 +62,8 @@ pub(crate) struct PageTasks {
 
 impl PageTasks {
     pub(crate) fn load(conn: &Connection, needs_notes: bool) -> Result<Self, StorageError> {
-        let records = task_records::all(conn)?;
+        let (projects, status_types) = load_filter_projects(conn)?;
+        let records = task_records::all_with_status_types(conn, &status_types)?;
         let mut by_id = HashMap::with_capacity(records.len());
         for (index, task) in records.iter().enumerate() {
             by_id.insert(task.id.clone(), index);
@@ -77,7 +78,7 @@ impl PageTasks {
             parent_links,
             view_tasks,
             filter_tasks,
-            projects: filter_projects(conn)?,
+            projects,
             notes: if needs_notes {
                 Some(note_index(conn)?)
             } else {

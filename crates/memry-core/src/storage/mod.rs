@@ -68,6 +68,16 @@ pub struct OpenOptions {
     /// ([`recovery::quarantine_and_rebuild`]); without one, `Corrupt` on every
     /// launch is a dead end. Desktop's session sets it; iOS does not.
     pub verify_integrity: bool,
+    /// Report header/schema damage and an unfinished recovery as
+    /// [`StorageError::Corrupt`] with the file left untouched, without running
+    /// a full-file `PRAGMA quick_check(1)` and without running
+    /// [`recovery::quarantine_and_rebuild`].
+    ///
+    /// Implied when `verify_integrity` is `true`. Headless/CLI opens set this
+    /// without `verify_integrity` so routine commands avoid scanning the entire
+    /// `data.db` while still leaving a damaged or mid-recovery file untouched
+    /// for the app's Repair.
+    pub report_corrupt: bool,
 }
 
 /// Opens `data.db` and brings it to the latest schema version, with the default
@@ -90,13 +100,14 @@ pub(crate) fn open_data_reporting(
     options: OpenOptions,
     warn: impl FnOnce(recovery::MissingQuarantine),
 ) -> Result<Db, StorageError> {
-    guard::refuse_foreign_schema(path)?;
+    let report_corrupt = options.verify_integrity || options.report_corrupt;
+    let schema_damaged = guard::refuse_foreign_schema_or_damaged(path)?;
     let corrupt = || StorageError::Corrupt {
         path: path.display().to_string(),
     };
     let marker = recovery::marker_state(path)?;
     match &marker {
-        recovery::Marker::Pending(_) if options.verify_integrity => return Err(corrupt()),
+        recovery::Marker::Pending(_) if report_corrupt => return Err(corrupt()),
         recovery::Marker::Pending(_) => {
             let report = recovery::quarantine_and_rebuild(path)?;
             if let Some(problems) = report.problems() {
@@ -125,9 +136,11 @@ pub(crate) fn open_data_reporting(
     }
     if options.verify_integrity {
         guard::check_integrity(path)?;
+    } else if report_corrupt && schema_damaged {
+        return Err(corrupt());
     }
     let map = |err: StorageError| {
-        if options.verify_integrity && err.is_corrupt() {
+        if report_corrupt && err.is_corrupt() {
             corrupt()
         } else {
             err

@@ -43,12 +43,35 @@ export const InlinePriorityPopover = ({
   // Subscribe to the active language so the lazy `priorityConfig` labels below
   // re-resolve when the locale changes (this component renders no other copy).
   useT('tasks')
+  const [internalOpen, setInternalOpen] = React.useState(false)
+  const isControlled = open !== undefined
+  const isOpen = isControlled ? open : internalOpen
+  const triggerRef = React.useRef<HTMLButtonElement>(null)
+  const wasOpenRef = React.useRef(false)
+  const interactedOutsideRef = React.useRef(false)
+
+  const handleOpenChange = React.useCallback(
+    (next: boolean) => {
+      if (!isControlled) setInternalOpen(next)
+      onOpenChange?.(next)
+    },
+    [isControlled, onOpenChange]
+  )
+
+  React.useLayoutEffect(() => {
+    if (!wasOpenRef.current && isOpen) {
+      interactedOutsideRef.current = false
+    } else if (wasOpenRef.current && !isOpen) {
+      const active = document.activeElement
+      if (!interactedOutsideRef.current && (!active || active === document.body)) {
+        triggerRef.current?.focus()
+      }
+      interactedOutsideRef.current = false
+    }
+    wasOpenRef.current = isOpen
+  }, [isOpen])
+
   const config = priorityConfig[priority]
-  const priorityOptions = PRIORITY_ORDER.map(({ value, shortcut }) => ({
-    value,
-    shortcut,
-    label: priorityConfig[value].label ?? value
-  }))
 
   const handleKeyDown = React.useCallback(
     (e: React.KeyboardEvent) => {
@@ -61,25 +84,57 @@ export const InlinePriorityPopover = ({
     [onPriorityChange]
   )
 
+  const triggerClassName = cn(
+    'shrink-0 rounded-sm p-0.5 transition-colors cursor-pointer',
+    'hover:bg-accent/80',
+    'focus-visible:outline-none',
+    disabled && 'pointer-events-none'
+  )
+  const ariaLabel = `Priority: ${config.label || 'none'}. Click to change.`
+
+  if (!isOpen) {
+    return (
+      <button
+        ref={triggerRef}
+        type="button"
+        disabled={disabled}
+        className={triggerClassName}
+        aria-label={ariaLabel}
+        aria-haspopup="dialog"
+        aria-expanded={false}
+        onClick={(e) => {
+          stopTriggerPropagation(e)
+          if (!disabled) handleOpenChange(true)
+        }}
+        onPointerDown={stopTriggerPropagation}
+        onKeyDown={stopTriggerPropagation}
+      >
+        <PriorityBars priority={priority} />
+      </button>
+    )
+  }
+
+  const priorityOptions = PRIORITY_ORDER.map(({ value, shortcut }) => ({
+    value,
+    shortcut,
+    label: priorityConfig[value].label ?? value
+  }))
+
   return (
     <Picker
       value={priority}
       // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the picker's option list is the closed Priority set; its onValueChange types the value as string
       onValueChange={(v) => onPriorityChange(v as Priority)}
-      open={open}
-      onOpenChange={onOpenChange}
+      open={isOpen}
+      onOpenChange={handleOpenChange}
     >
       <Picker.Trigger asChild disabled={disabled}>
         <button
+          ref={triggerRef}
           type="button"
           disabled={disabled}
-          className={cn(
-            'shrink-0 rounded-sm p-0.5 transition-colors cursor-pointer',
-            'hover:bg-accent/80',
-            'focus-visible:outline-none',
-            disabled && 'pointer-events-none'
-          )}
-          aria-label={`Priority: ${config.label || 'none'}. Click to change.`}
+          className={triggerClassName}
+          aria-label={ariaLabel}
           onClick={stopTriggerPropagation}
           onPointerDown={stopTriggerPropagation}
           onKeyDown={stopTriggerPropagation}
@@ -87,7 +142,17 @@ export const InlinePriorityPopover = ({
           <PriorityBars priority={priority} />
         </button>
       </Picker.Trigger>
-      <Picker.Content width="auto" align="start" sideOffset={4} onKeyDown={handleKeyDown}>
+      <Picker.Content
+        width="auto"
+        align="start"
+        sideOffset={4}
+        onKeyDown={handleKeyDown}
+        onInteractOutside={(e) => {
+          if (!(e.target instanceof Node && triggerRef.current?.contains(e.target))) {
+            interactedOutsideRef.current = true
+          }
+        }}
+      >
         <Picker.List>
           {priorityOptions.map((option) => {
             const isNone = option.value === 'none'

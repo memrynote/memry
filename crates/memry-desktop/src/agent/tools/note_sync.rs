@@ -4,11 +4,11 @@
 use serde_json::{Map, Value, json};
 
 use crate::session::OpenVault;
-use crate::sync::ops::{NoteSyncState, note_sync_state};
+use crate::sync::ops::{NoteSyncState, note_sync_states};
 use crate::telemetry::time::iso;
 
 /// `toNoteSyncReply`: the state, and each time the state has as an ISO instant.
-fn reply(state: NoteSyncState) -> Value {
+fn reply(state: &NoteSyncState) -> Value {
     let mut reply = Map::new();
     reply.insert("state".to_owned(), json!(state.state));
     let times = [
@@ -35,31 +35,36 @@ pub fn with_note_sync(
     items: &mut [Value],
     is_note: impl Fn(&Value) -> bool,
 ) {
-    let mut states = Vec::new();
-    for (index, item) in items.iter().enumerate() {
-        let Some(id) = item
-            .get("id")
-            .and_then(Value::as_str)
-            .filter(|_| is_note(item))
-        else {
-            continue;
-        };
-        match note_sync_state(Some(open), id.to_owned(), sync_eligible) {
-            Ok(Some(state)) => states.push((index, reply(state))),
-            Ok(None) => {}
-            Err(error) => {
-                tracing::warn!(
-                    scope = "AgentNoteSync",
-                    count = items.len(),
-                    "Could not read note sync states for an agent reply: {error}"
-                );
-                return;
-            }
-        }
+    let targets: Vec<(usize, String)> = items
+        .iter()
+        .enumerate()
+        .filter_map(|(index, item)| {
+            item.get("id")
+                .and_then(Value::as_str)
+                .filter(|_| is_note(item))
+                .map(|id| (index, id.to_owned()))
+        })
+        .collect();
+    if targets.is_empty() {
+        return;
     }
-    for (index, sync) in states {
-        if let Some(item) = items[index].as_object_mut() {
-            item.insert("sync".to_owned(), sync);
+    let ids: Vec<String> = targets.iter().map(|(_, id)| id.clone()).collect();
+    let states = match note_sync_states(Some(open), ids, sync_eligible) {
+        Ok(states) => states,
+        Err(error) => {
+            tracing::warn!(
+                scope = "AgentNoteSync",
+                count = items.len(),
+                "Could not read note sync states for an agent reply: {error}"
+            );
+            return;
+        }
+    };
+    for (index, id) in targets {
+        if let Some(state) = states.get(&id)
+            && let Some(item) = items[index].as_object_mut()
+        {
+            item.insert("sync".to_owned(), reply(state));
         }
     }
 }

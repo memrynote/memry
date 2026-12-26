@@ -131,4 +131,27 @@ describe('CalendarYearView', () => {
     })
     expect(onViewChange).toHaveBeenCalledWith('month')
   })
+
+  it('reuses cached Intl.DateTimeFormat instances across all 504 day cells and re-renders', () => {
+    const OriginalDateTimeFormat = Intl.DateTimeFormat
+    const spy = vi.spyOn(Intl, 'DateTimeFormat').mockImplementation(function (
+      ...args: ConstructorParameters<typeof Intl.DateTimeFormat>
+    ) {
+      return new OriginalDateTimeFormat(...args)
+    })
+    try {
+      const { rerender } = render(
+        <CalendarYearView anchorDate="2026-05-10" items={[eventItem, allDayItem]} />
+      )
+      const afterFirstRender = spy.mock.calls.length
+      // Before caching, 504 day aria-labels + 12 month labels + 1 weekday header constructed 517 formatters.
+      expect(afterFirstRender).toBeLessThanOrEqual(4)
+
+      rerender(<CalendarYearView anchorDate="2026-05-11" items={[eventItem, allDayItem]} />)
+      // Zero new Intl.DateTimeFormat constructions on re-render after warmup.
+      expect(spy.mock.calls.length - afterFirstRender).toBe(0)
+    } finally {
+      spy.mockRestore()
+    }
+  })
 })

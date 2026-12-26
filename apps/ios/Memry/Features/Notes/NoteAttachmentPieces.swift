@@ -119,30 +119,78 @@ struct LocalImage: View {
     let label: String
     let maxWidth: Double?
 
-    var body: some View {
-        if let image = UIImage(contentsOfFile: path.path(percentEncoded: false)) {
-            Group {
-                if LiveTextImage.isSupported {
-                    LiveTextImage(image: image, label: label)
-                } else {
-                    Image(uiImage: image)
-                        .resizable()
-                        .scaledToFit()
-                        .accessibilityLabel(label)
-                }
-            }
-            .frame(maxWidth: maxWidth.map { CGFloat($0) } ?? .infinity)
-            .clipShape(.rect(cornerRadius: Tokens.Radius.card))
+    @Environment(\.displayScale) private var displayScale
+    @State private var loaded: (path: URL, maxPixels: Int, image: UIImage?)?
+
+    private var maxPixels: Int {
+        Self.targetPixelSize(maxWidth: maxWidth, displayScale: displayScale)
+    }
+
+    static func targetPixelSize(maxWidth: Double?, displayScale: CGFloat) -> Int {
+        let targetPoints: CGFloat
+        if let maxWidth, maxWidth.isFinite, maxWidth > 0 {
+            targetPoints = min(CGFloat(maxWidth), Tokens.Size.reading)
         } else {
-            // The row says the bytes are here and they would not decode: a
-            // truncated write, or a format this platform does not read. Said
-            // plainly rather than drawn as an empty box.
-            AttachmentPlaceholder(
-                symbol: "exclamationmark.triangle",
-                label: label,
-                detail: String(localized: "This picture could not be opened")
-            )
+            targetPoints = Tokens.Size.reading
         }
+        return ImageDownsampler.pixelSize(points: targetPoints, scale: displayScale)
+    }
+
+    private var currentImage: UIImage? {
+        if let loaded, loaded.path == path, loaded.maxPixels == maxPixels {
+            return loaded.image
+        }
+        return ImageThumbnailCache.shared.cached(url: path, maxPixelSize: maxPixels)
+    }
+
+    private var didFail: Bool {
+        if let loaded, loaded.path == path, loaded.maxPixels == maxPixels {
+            return loaded.image == nil
+        }
+        return false
+    }
+
+    var body: some View {
+        Group {
+            if let image = currentImage {
+                Group {
+                    if LiveTextImage.isSupported {
+                        LiveTextImage(image: image, label: label)
+                    } else {
+                        Image(uiImage: image)
+                            .resizable()
+                            .scaledToFit()
+                            .accessibilityLabel(label)
+                    }
+                }
+                .frame(maxWidth: maxWidth.map { CGFloat($0) } ?? .infinity)
+                .clipShape(.rect(cornerRadius: Tokens.Radius.card))
+            } else if didFail {
+                // The row says the bytes are here and they would not decode: a
+                // truncated write, or a format this platform does not read. Said
+                // plainly rather than drawn as an empty box.
+                AttachmentPlaceholder(
+                    symbol: "exclamationmark.triangle",
+                    label: label,
+                    detail: String(localized: "This picture could not be opened")
+                )
+            } else {
+                RoundedRectangle(cornerRadius: Tokens.Radius.card)
+                    .fill(Tokens.Canvas.surface.color)
+                    .frame(maxWidth: maxWidth.map { CGFloat($0) } ?? .infinity)
+                    .frame(height: 160)
+            }
+        }
+        .task(id: TaskKey(path: path, maxPixels: maxPixels)) {
+            let decoded = await ImageThumbnailCache.shared.load(url: path, maxPixelSize: maxPixels)
+            guard !Task.isCancelled else { return }
+            loaded = (path, maxPixels, decoded)
+        }
+    }
+
+    private struct TaskKey: Equatable {
+        let path: URL
+        let maxPixels: Int
     }
 }
 

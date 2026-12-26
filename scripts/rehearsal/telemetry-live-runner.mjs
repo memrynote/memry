@@ -657,19 +657,11 @@ export async function runLiveScenarios({
           canaryNoteTitle,
           telemetryJsonContent: { enabled: false, installId: randomUUID() }
         })
-        const optOutApp = await spawnSandboxedApp(
-          resolvedBinary,
-          buildLiveEnv({
-            ...optOutDirs,
-            telemetryEndpoint: optOutCapture.batchUrl,
-            telemetryEnabled: true
-          })
-        )
-        try {
-          await observeFlush(optOutApp, optOutDirs, timeoutSeconds, true)
-        } finally {
-          await optOutApp.stop()
-        }
+        const optOutEnv = buildLiveEnv({
+          ...optOutDirs,
+          telemetryEndpoint: optOutCapture.batchUrl,
+          telemetryEnabled: true
+        })
 
         const corruptDirs = {
           appData: path.join(tmpRoot, 's2-corrupt', 'data'),
@@ -689,20 +681,25 @@ export async function runLiveScenarios({
           telemetryEndpoint: corruptCapture.batchUrl
         })
         for (let launch = 0; launch < 2; launch++) {
-          const corruptApp = await spawnSandboxedApp(resolvedBinary, corruptEnv)
-          try {
-            await observeFlush(corruptApp, corruptDirs, timeoutSeconds, true)
-          } finally {
-            await corruptApp.stop()
+          for (const [env, dirs] of [
+            [optOutEnv, optOutDirs],
+            [corruptEnv, corruptDirs]
+          ]) {
+            const app = await spawnSandboxedApp(resolvedBinary, env)
+            try {
+              await observeFlush(app, dirs, timeoutSeconds, true)
+            } finally {
+              await app.stop()
+            }
           }
         }
 
         rec2.check(
-          'live opted-out Electron upgrade sent 0 requests and 0 bytes',
+          'live opted-out Electron upgrade sent 0 requests and 0 bytes across two launches',
           optOutCapture.state.requests.length === 0 && optOutCapture.state.totalBytes === 0
         )
         rec2.check(
-          'live corrupt telemetry.json upgrade failed closed (0 requests and 0 bytes even with MEMRY_TELEMETRY_ENABLED=true)',
+          'live corrupt telemetry.json upgrade failed closed across two launches (0 requests and 0 bytes even with MEMRY_TELEMETRY_ENABLED=true)',
           corruptCapture.state.requests.length === 0 && corruptCapture.state.totalBytes === 0
         )
 

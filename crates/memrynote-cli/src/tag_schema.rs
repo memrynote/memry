@@ -8,6 +8,7 @@ use std::collections::{BTreeMap, HashMap};
 
 use memry_core::domain::tag_schema::{self, PropertyInfo, ResolvedTag};
 use memry_core::domain::tags::tag_key;
+use memry_desktop::notes::property_definitions::DefinitionsError;
 use memry_desktop::session::HeadlessWriter;
 use memry_desktop::tags::schema::impact::{ImpactQuery, ImpactView};
 use memry_desktop::tags::schema::view::{
@@ -17,7 +18,7 @@ use memry_desktop::tags::schema::view::{
 use memry_desktop::tags::schema::{SchemaError, Schemas};
 use serde_json::{Map, Value, json};
 
-use crate::context::VaultContext;
+use crate::context::{VaultContext, storage_error};
 use crate::note_record::record;
 use crate::output::print;
 use crate::parse::{Flags, ParsedCli};
@@ -311,7 +312,7 @@ impl Schema<'_> {
             .vault
             .vault
             .tag_schema_definitions()
-            .map_err(|error| CliError(error.to_string()))?;
+            .map_err(storage_error)?;
         Ok(tag_schema::resolve(&definitions, &|name| {
             types.get(name).cloned()
         }))
@@ -338,7 +339,7 @@ impl Schema<'_> {
             .vault
             .note_files()
             .list_notes(query)
-            .map_err(|error| CliError(error.to_string()))?
+            .map_err(storage_error)?
             .notes;
         let mut objects = Map::new();
         for row in &notes {
@@ -366,7 +367,12 @@ fn view(tag: ResolvedTag) -> Value {
     serde_json::to_value(ResolvedTagView::from(&tag)).expect("a resolved tag serializes")
 }
 
-/// A schema command's error in the words the app gives it.
+/// A schema command's error in the words the app gives it, mapping storage busy/corrupt errors
+/// through [`storage_error`].
 fn schema_error(error: SchemaError) -> CliError {
-    CliError(error.to_string())
+    match error {
+        SchemaError::Storage(error)
+        | SchemaError::Definitions(DefinitionsError::Storage(error)) => storage_error(error),
+        error => CliError(error.to_string()),
+    }
 }

@@ -170,12 +170,12 @@
     "linkCodeInactive": "이 연결 코드는 더 이상 유효하지 않습니다. 이미 사용되었거나, 취소되었거나, 더 새로운 코드로 대체되었습니다. 다른 기기에서 새 코드를 표시하고 스캔하세요.",
     "recoveryPhraseMismatch": "복구 문구가 일치하지 않습니다. 다시 시도하세요.",
     "cannotRemoveCurrentDevice": "현재 기기는 제거할 수 없습니다.",
-    "initiateOAuthFailed": "OAuth를 시작하지 못했습니다.",
+    "initiateOAuthFailed": "Google 로그인을 시작할 수 없습니다. 다시 시도하거나 이메일로 로그인하세요.",
     "retryOAuthFailed": "로그인용 브라우저를 다시 열지 못했습니다. 로그인을 처음부터 다시 시작하세요.",
     "oauthExpired": "로그인이 만료되었습니다. 다시 시도하세요.",
     "oauthInvalidResponse": "올바른 로그인 링크를 받지 못했습니다. 다시 시도하세요.",
     "oauthCancelled": "Google 로그인이 취소되었습니다. 다시 시도하세요.",
-    "setupFirstDeviceOAuthFailed": "OAuth로 첫 기기를 설정하지 못했습니다."
+    "setupFirstDeviceOAuthFailed": "Google 로그인을 완료할 수 없습니다. 다시 시도하거나 이메일로 로그인하세요."
   },
   "bookmark": {
     "alreadyBookmarked": "이미 북마크된 항목입니다.",

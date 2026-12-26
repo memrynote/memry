@@ -12,10 +12,25 @@ import { REWRITE_PENDING } from './pack-replaced-objects'
 
 type VaultScope = { userId: string; vaultId: string }
 
+export interface SnapshotMetaRow {
+  sequence_num: number
+  revision: string
+}
+
+export const snapshotMetaOf = (row: SnapshotMetaRow): PackEntryMeta => ({
+  sequenceNum: row.sequence_num,
+  revision: row.revision
+})
+
 /**
  * Every snapshot row packs, a deleted document's included, while the row
  * exists (protocol 08 §8.10): the purge removes the row and drops the packs
  * that may hold it (protocol 07 §7.15).
+ *
+ * Uses a SQLite row-value comparison `(created_at, note_id) > (?, ?)` backed
+ * by `idx_crdt_snapshots_created_note(user_id, vault_id, created_at, note_id)`
+ * for an exact index seek with no temp B-tree sort, and reads `sequence_num`
+ * and `revision` in the same scan strictly before any R2 byte fetch.
  */
 export const snapshotSelectionQuery = (
   scope: VaultScope,
@@ -23,16 +38,15 @@ export const snapshotSelectionQuery = (
   limit: number
 ): { sql: string; bind: unknown[] } => ({
   sql: `SELECT created_at AS sort_key, note_id AS tiebreak, note_id, blob_key, size_bytes,
-          created_at AS row_time
+          sequence_num, revision, created_at AS row_time
         FROM crdt_snapshots s
         WHERE user_id = ? AND vault_id = ?
-          AND (created_at > ? OR (created_at = ? AND note_id > ?))
+          AND (created_at, note_id) > (?, ?)
         ORDER BY created_at ASC, note_id ASC
         LIMIT ?`,
   bind: [
     scope.userId,
     scope.vaultId,
-    watermark.last_sort_value,
     watermark.last_sort_value,
     watermark.last_sort_tiebreak,
     limit
@@ -124,31 +138,6 @@ export const snapshotsLive = (
   ]
 })
 
-export const loadSnapshotMeta = async (
-  db: D1Database,
-  scope: VaultScope,
-  sourceKeys: string[]
-): Promise<Map<string, PackEntryMeta>> => {
-  const meta = new Map<string, PackEntryMeta>()
-  // 95-bind split mirrors sync.ts/crdt.ts: user_id + vault_id ride along, and
-  // blob keys are long — keep chunks comfortably under the D1 100-bind ceiling.
-  const CHUNK = 40
-  for (let i = 0; i < sourceKeys.length; i += CHUNK) {
-    const chunk = sourceKeys.slice(i, i + CHUNK)
-    const rows = await db
-      .prepare(
-        `SELECT blob_key, sequence_num, revision FROM crdt_snapshots
-         WHERE user_id = ? AND vault_id = ? AND blob_key IN (${chunk.map(() => '?').join(', ')})`
-      )
-      .bind(scope.userId, scope.vaultId, ...chunk)
-      .all<{ blob_key: string; sequence_num: number; revision: string }>()
-    for (const row of rows.results ?? []) {
-      meta.set(row.blob_key, { sequenceNum: row.sequence_num, revision: row.revision })
-    }
-  }
-  return meta
-}
-
 /**
  * Up to `limit` snapshot rows at or below the watermark that no listed pack
  * holds, by `pack_index.documents` (migration 0024), oldest first: a tie
@@ -163,10 +152,11 @@ export const snapshotRemainderQuery = (
   maxItemBytes: number,
   limit: number
 ): { sql: string; bind: unknown[] } => ({
-  sql: `SELECT created_at AS sort_key, note_id AS tiebreak, blob_key, size_bytes
+  sql: `SELECT created_at AS sort_key, note_id AS tiebreak, blob_key, size_bytes,
+          sequence_num, revision
         FROM crdt_snapshots s
         WHERE user_id = ? AND vault_id = ?
-          AND (created_at < ? OR (created_at = ? AND note_id <= ?))
+          AND (created_at, note_id) <= (?, ?)
           AND size_bytes <= ?
           AND note_id NOT IN (${packedSnapshotIds})
           AND NOT EXISTS (SELECT 1 FROM pack_index WHERE user_id = ? AND vault_id = ?
@@ -176,7 +166,6 @@ export const snapshotRemainderQuery = (
   bind: [
     scope.userId,
     scope.vaultId,
-    watermark.last_sort_value,
     watermark.last_sort_value,
     watermark.last_sort_tiebreak,
     maxItemBytes,

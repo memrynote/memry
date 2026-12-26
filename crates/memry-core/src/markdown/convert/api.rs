@@ -134,33 +134,39 @@ impl Converter {
         writing: Option<WritingFrontmatter>,
         embeds: &dyn EmbedResolver,
     ) -> bool {
-        let run = |txn: &mut TransactionMut| {
+        let env = self.env(Some(embeds));
+        let Ok(Some((prepared, pm_doc))) = catch_unwind(AssertUnwindSafe(|| {
+            apply::prepare_seed_for_fragment(&env, markdown, note_path, writing)
+        })) else {
+            return false;
+        };
+        let rehearse = |txn: &mut TransactionMut| {
             let fragment = yrs::WriteTxn::get_or_insert_xml_fragment(txn, BODY_FRAGMENT);
-            apply::seed_fragment(
-                &self.env(Some(embeds)),
-                markdown,
-                note_path,
-                writing.clone(),
+            apply::apply_built_seed(
+                &prepared,
+                &pm_doc,
                 txn,
                 &fragment,
-                true,
+                CriticMarks::FromMarkdown,
             )
         };
-        if !self.rehearse(doc, run) {
+        if !self.rehearse(doc, rehearse) {
             return false;
         }
         let seeded = doc.write(|txn| {
             catch_unwind(AssertUnwindSafe(|| {
                 let fragment = yrs::WriteTxn::get_or_insert_xml_fragment(txn, BODY_FRAGMENT);
-                apply::seed_fragment(
-                    &self.env(Some(embeds)),
-                    markdown,
-                    note_path,
-                    writing,
+                if !apply::apply_built_seed(
+                    &prepared,
+                    &pm_doc,
                     txn,
                     &fragment,
-                    true,
-                )
+                    CriticMarks::FromMarkdown,
+                ) {
+                    return false;
+                }
+                apply::record_markdown_source(&env, txn, &prepared.plain_text, BODY_FRAGMENT);
+                true
             }))
             .unwrap_or(false)
         });
