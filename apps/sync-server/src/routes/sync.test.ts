@@ -2102,7 +2102,7 @@ describe('sync routes', () => {
 
     // A snapshot is the only shape edits made while signed out can leave in, so
     // an unannounced batch is invisible on every peer until the next sweep.
-    it('broadcasts crdt_updated once per accepted note, and never for a rejected one', async () => {
+    it('broadcasts crdt_updated for accepted notes in a single DO fetch, and never for a rejected one', async () => {
       vi.mocked(storeSnapshotBatch).mockResolvedValueOnce([
         { noteId: 'note_a', accepted: true, sequenceNum: 1, revision: 'rev-a' },
         { noteId: 'note_b', accepted: false, reason: ErrorCodes.STORAGE_UPLOAD_FAILED },
@@ -2117,18 +2117,57 @@ describe('sync routes', () => {
       )
 
       expect(res.status).toBe(200)
-      expect(mockDoStub.fetch).toHaveBeenCalledTimes(2)
-      const broadcasts = await Promise.all(
-        mockDoStub.fetch.mock.calls.map(([request]) => (request as Request).json())
-      )
-      expect(broadcasts).toEqual([
-        { excludeDeviceId: 'device-1', vaultId: 'vault-1', type: 'crdt_updated', noteId: 'note_a' },
-        { excludeDeviceId: 'device-1', vaultId: 'vault-1', type: 'crdt_updated', noteId: 'note_c' }
-      ])
+      expect(mockDoStub.fetch).toHaveBeenCalledTimes(1)
+      const broadcast = await (mockDoStub.fetch.mock.calls[0][0] as Request).json()
+      expect(broadcast).toEqual({
+        excludeDeviceId: 'device-1',
+        vaultId: 'vault-1',
+        messages: [
+          { type: 'crdt_updated', noteId: 'note_a' },
+          { type: 'crdt_updated', noteId: 'note_c' }
+        ]
+      })
       expect(pruneUpdatesBeforeSnapshotBatch).toHaveBeenCalledWith(env.DB, 'user-1', 'vault-1', [
         { noteId: 'note_a', sequenceNum: 1 },
         { noteId: 'note_c', sequenceNum: 2 }
       ])
+    })
+
+    it('makes exactly 1 DO /broadcast fetch for a full 50-note snapshot batch', async () => {
+      const noteIds = Array.from({ length: 50 }, (_, i) => `note_${i}`)
+      vi.mocked(storeSnapshotBatch).mockResolvedValueOnce(
+        noteIds.map((noteId, i) => ({
+          noteId,
+          accepted: true as const,
+          sequenceNum: 1,
+          revision: `rev-${i}`,
+          cursor: 500 + i
+        }))
+      )
+
+      const res = await app.request(
+        'http://localhost/sync/crdt/snapshot/batch',
+        jsonPost('/sync/crdt/snapshot/batch', batchBody(noteIds)),
+        env,
+        executionCtx
+      )
+
+      expect(res.status).toBe(200)
+      expect(mockDoStub.fetch).toHaveBeenCalledTimes(1)
+      const broadcast = (await (mockDoStub.fetch.mock.calls[0][0] as Request).json()) as {
+        excludeDeviceId: string
+        vaultId: string
+        messages: Array<{ type: string; noteId: string; cursor: number }>
+      }
+      expect(broadcast.excludeDeviceId).toBe('device-1')
+      expect(broadcast.vaultId).toBe('vault-1')
+      expect(broadcast.messages).toHaveLength(50)
+      expect(broadcast.messages[0]).toEqual({ type: 'crdt_updated', noteId: 'note_0', cursor: 500 })
+      expect(broadcast.messages[49]).toEqual({
+        type: 'crdt_updated',
+        noteId: 'note_49',
+        cursor: 549
+      })
     })
 
     // Peers told early can pull while the pre-snapshot updates are still going.
@@ -2622,5 +2661,88 @@ describe('record push rate limit', () => {
       'sync_push:device:device-a',
       'sync_push:device:device-b'
     ])
+  })
+})
+
+describe('websocket connect rate limit', () => {
+  const wsOptions = () => {
+    const options = rateLimiterOptions.find((o) => o.keyPrefix === 'sync_ws')
+    if (!options) throw new Error('sync_ws limiter was not built')
+    return options
+  }
+
+  const createCountingNamespace = () => {
+    const counts = new Map<string, number>()
+    const namespace = {
+      idFromName: (name: string) => name,
+      get: (key: string) => ({
+        fetch: async () => {
+          const count = (counts.get(key) ?? 0) + 1
+          counts.set(key, count)
+          return Response.json({ count, windowStart: Math.floor(Date.now() / 1000) })
+        }
+      })
+    }
+    return { namespace, counts }
+  }
+
+  const sendWsConnect = async (
+    limiter: MiddlewareHandler<AppContext>,
+    namespace: unknown,
+    deviceId: string
+  ) => {
+    const c = {
+      env: { RATE_LIMITER: namespace },
+      get: (key: string) =>
+        key === 'userId' ? 'user-1' : key === 'deviceId' ? deviceId : undefined,
+      req: { url: 'http://localhost/sync/ws', header: () => undefined },
+      header: vi.fn()
+    }
+    const next = vi.fn().mockResolvedValue(undefined)
+    await limiter(c as never, next)
+    return next
+  }
+
+  it('is 15 per 60 s keyed by device so multi-device reconnect storms do not cross-throttle', () => {
+    expect(wsOptions()).toMatchObject({
+      keyPrefix: 'sync_ws',
+      maxRequests: 15,
+      windowSeconds: 60,
+      identifier: deviceIdentifier
+    })
+  })
+
+  it('allows 10 devices on one account to reconnect across two waves with zero 429s', async () => {
+    const { createRateLimiter } = await vi.importActual<typeof RateLimitModule>(
+      '../middleware/rate-limit'
+    )
+    const limiter = createRateLimiter(wsOptions())
+    const { namespace, counts } = createCountingNamespace()
+
+    // Wave 1 + wave 2 across 10 devices (20 total connects within 60s)
+    for (let wave = 0; wave < 2; wave++) {
+      for (let d = 0; d < 10; d++) {
+        expect(await sendWsConnect(limiter, namespace, `device-${d}`)).toHaveBeenCalled()
+      }
+    }
+
+    expect(counts.size).toBe(10)
+  })
+
+  it('still rate-limits a single misbehaving device on its 16th connect within 60s', async () => {
+    const { createRateLimiter } = await vi.importActual<typeof RateLimitModule>(
+      '../middleware/rate-limit'
+    )
+    const limiter = createRateLimiter(wsOptions())
+    const { namespace } = createCountingNamespace()
+
+    for (let i = 0; i < 15; i++) {
+      expect(await sendWsConnect(limiter, namespace, 'device-abusive')).toHaveBeenCalled()
+    }
+
+    await expect(sendWsConnect(limiter, namespace, 'device-abusive')).rejects.toMatchObject({
+      code: ErrorCodes.RATE_LIMITED,
+      statusCode: 429
+    })
   })
 })
