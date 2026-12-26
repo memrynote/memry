@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import MemryCore
 import os
@@ -290,6 +291,84 @@ struct InboxStoreTests {
         try ShareQueue.enqueue(drop(.link, link, force: true, at: 5), payload: nil, root: root)
         await vault.store.load()
         #expect(vault.store.items.filter { $0.sourceUrl == link }.count == 2)
+    }
+
+    /// Differential check: fast hex digest and JSON serialization produce
+    /// byte-for-byte identical output to the reference `String(format:)` +
+    /// `JSONEncoder` implementation across ASCII, Unicode, duplicates, and empty input.
+    @Test func known_links_file_is_byte_identical_to_reference_sha256_json() throws {
+        func referenceDigest(_ text: String) -> String {
+            SHA256.hash(data: Data(text.utf8)).map { String(format: "%02x", $0) }.joined()
+        }
+        func referenceBytes(_ addresses: [String]) throws -> Data {
+            let digests = Array(Set(addresses.map(referenceDigest))).sorted()
+            return try JSONEncoder().encode(digests)
+        }
+
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("memry-known-links-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let cases: [[String]] = [
+            [],
+            [""],
+            ["https://example.com/only-one"],
+            [
+                "https://example.com/dup",
+                "https://example.com/dup",
+                "https://example.com/path?a=1&b=2#frag",
+                "https://example.com/unicode/café/日本語/🚀",
+                "https://memrynote.com/notes/🚀?q=hello%20world"
+            ],
+            (0..<200).map { "https://example.com/item/\($0 % 150)?k=\(($0 * 2654435761) & 0xFFFF)" }
+        ]
+
+        for addresses in cases {
+            for url in addresses {
+                #expect(ShareQueue.digest(url) == referenceDigest(url))
+            }
+            ShareQueue.publishKnownLinks(addresses, root: root)
+            let actual = try Data(contentsOf: ShareQueue.knownLinksFile(root: root))
+            let expected = try referenceBytes(addresses)
+            #expect(actual == expected)
+            for url in addresses {
+                #expect(ShareQueue.isKnown(url, root: root))
+            }
+            #expect(!ShareQueue.isKnown("https://example.com/never-captured-\(addresses.count)", root: root))
+        }
+    }
+
+    /// Regression test: unchanged refreshes and non-link captures do not
+    /// re-hash or rewrite `inbox-known-links.json`, and stale generations
+    /// cannot overwrite newer state.
+    @Test func known_links_publisher_deduplicates_and_orders_generations() async throws {
+        let vault = try InboxTestVault()
+        let root = vault.directory.appendingPathComponent("group-dedup", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        vault.store.shareRoot = root
+
+        await vault.store.refresh()
+        #expect(await vault.store.knownLinksPublisher.writeCount == 1)
+
+        // Second refresh with identical empty link set skips rewriting.
+        await vault.store.refresh()
+        #expect(await vault.store.knownLinksPublisher.writeCount == 1)
+
+        // Non-link capture leaves the link set unchanged -> still 1 write.
+        _ = await vault.store.capture("[agent] plain note without link")
+        #expect(await vault.store.knownLinksPublisher.writeCount == 1)
+
+        // New link capture updates the file -> writeCount advances to 2.
+        let link = "https://example.com/agent/new-link"
+        _ = await vault.store.capture(link)
+        #expect(await vault.store.knownLinksPublisher.writeCount == 2)
+        #expect(ShareQueue.isKnown(link, root: root))
+
+        // Out-of-order older generation is ignored.
+        await vault.store.knownLinksPublisher.publish(items: [], root: root, generation: 1)
+        #expect(await vault.store.knownLinksPublisher.writeCount == 2)
+        #expect(ShareQueue.isKnown(link, root: root))
     }
 
     private static let onePixelPNG =

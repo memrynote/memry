@@ -91,8 +91,12 @@ enum ShareQueue {
 
     /// The app's live link captures, as digests (their `sourceUrl`s).
     static func publishKnownLinks(_ addresses: [String], root: URL) {
-        let digests = Array(Set(addresses.map(digest))).sorted()
-        guard let data = try? JSONEncoder().encode(digests) else { return }
+        publishKnownLinks(uniqueAddresses: Set(addresses), root: root)
+    }
+
+    static func publishKnownLinks(uniqueAddresses: Set<String>, root: URL) {
+        let digests = uniqueAddresses.map(digest).sorted()
+        let data = encodeDigestsJSON(digests)
         try? data.write(to: knownLinksFile(root: root), options: [.atomic, protectionOption])
     }
 
@@ -105,8 +109,40 @@ enum ShareQueue {
     }
 
     static func digest(_ text: String) -> String {
-        SHA256.hash(data: Data(text.utf8)).map { String(format: "%02x", $0) }.joined()
+        var copy = text
+        let hash = copy.withUTF8 { bytes in
+            var hasher = SHA256()
+            hasher.update(bufferPointer: UnsafeRawBufferPointer(bytes))
+            return hasher.finalize()
+        }
+        return String(unsafeUninitializedCapacity: 64) { buffer in
+            var offset = 0
+            for byte in hash {
+                buffer[offset] = Self.hexDigits[Int(byte >> 4)]
+                buffer[offset + 1] = Self.hexDigits[Int(byte & 0x0F)]
+                offset += 2
+            }
+            return 64
+        }
     }
+
+    /// Compact JSON array of ASCII hex digests, byte-identical to
+    /// `JSONEncoder().encode(digests)` without per-element Codable overhead.
+    private static func encodeDigestsJSON(_ digests: [String]) -> Data {
+        var data = Data()
+        data.reserveCapacity(digests.count * 67 + 2)
+        data.append(0x5B) // '['
+        for (index, digest) in digests.enumerated() {
+            if index > 0 { data.append(0x2C) } // ','
+            data.append(0x22) // '"'
+            data.append(contentsOf: digest.utf8)
+            data.append(0x22) // '"'
+        }
+        data.append(0x5D) // ']'
+        return data
+    }
+
+    private static let hexDigits: [UInt8] = Array("0123456789abcdef".utf8)
 
     private static var protection: [FileAttributeKey: Any] {
         [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication]

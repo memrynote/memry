@@ -78,6 +78,9 @@ final class InboxStore {
     /// The app group the Share extension writes to (D7); nil in tests and
     /// wherever the entitlement is missing, which turns sharing off.
     @ObservationIgnored var shareRoot: URL?
+    /// Serializes and deduplicates known-link digest writes off `@MainActor`.
+    @ObservationIgnored let knownLinksPublisher = KnownLinksPublisher()
+    @ObservationIgnored var knownLinksGeneration: UInt64 = 0
 
     // MARK: Dependencies
 
@@ -248,7 +251,7 @@ final class InboxStore {
             }
             if !background { failure = nil }
             scheduleNotifications()
-            publishKnownLinks()
+            await publishKnownLinks()
         } catch {
             report(error)
         }
