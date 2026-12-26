@@ -50,6 +50,7 @@ use crate::api::journal::Journal;
 use crate::api::note_opens::NoteOpens;
 use crate::api::notes::Notes;
 use crate::api::notes_write::NotesWriter;
+use crate::api::pdf_highlights::PdfHighlights;
 use crate::api::search::{Search, SharedPass};
 use crate::api::search_recents::SearchRecents;
 use crate::api::semantic::SemanticSearch;
@@ -81,8 +82,7 @@ pub struct Vault {
     /// The one editor host of this vault, made on the first [`Vault::editor`].
     #[cfg(feature = "markdown")]
     editor: std::sync::OnceLock<Arc<crate::api::editor::Editor>>,
-    /// The files no write of the app reaches, shared with the editor.
-    #[cfg(feature = "markdown")]
+    /// The files no write of the app reaches, shared with the editor and PDF highlights.
     excluded: crate::api::excluded_paths::ExcludedPaths,
     /// The vault key the agent stores seal under, once a shell installs it.
     at_rest_key: AtRestKey,
@@ -262,8 +262,7 @@ impl Vault {
     }
 
     /// The files no write of the app reaches: the editor opens their notes read-only and
-    /// refuses their edits (desktop #3530 13m-7b-3b). Not part of the FFI surface.
-    #[cfg(feature = "markdown")]
+    /// refuses their edits (desktop #3530 13m-7b-3b), and PDF highlights enforce redaction.
     #[doc(hidden)]
     pub fn excluded(&self) -> &crate::api::excluded_paths::ExcludedPaths {
         &self.excluded
@@ -427,6 +426,7 @@ impl Vault {
     #[uniffi::constructor]
     pub fn open(vault_id: String, directory: String) -> Result<Self, StorageError> {
         let db = open_data(&PathBuf::from(&directory).join("data.db"))?;
+        desktop_open::reconcile_pdf_sidecars_on_open(&db, &directory)?;
         Ok(Self {
             id: vault_id,
             db,
@@ -434,7 +434,6 @@ impl Vault {
             directory,
             #[cfg(feature = "markdown")]
             editor: std::sync::OnceLock::new(),
-            #[cfg(feature = "markdown")]
             excluded: Default::default(),
             at_rest_key: AtRestKey::default(),
             task_status: StatusFollow::default(),
@@ -541,6 +540,19 @@ impl Vault {
         Ok(Arc::new(Canvases::over(
             self.db.clone(),
             self.id.clone(),
+            &store,
+        )?))
+    }
+
+    /// Canonical PDF highlights (CRUD, privacy, search, backlinks, sidecar) over this vault.
+    pub fn pdf_highlights(
+        &self,
+        store: Arc<dyn SecureStore>,
+    ) -> Result<Arc<PdfHighlights>, AuthError> {
+        Ok(Arc::new(PdfHighlights::over(
+            self.db.clone(),
+            self.directory.clone(),
+            self.excluded.clone(),
             &store,
         )?))
     }

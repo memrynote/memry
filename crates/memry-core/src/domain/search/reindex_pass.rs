@@ -405,6 +405,7 @@ impl ReindexPass {
         // The inbox keeps its own watermark and is small: it is refilled in this transaction,
         // so a query never sees it emptied.
         super::inbox::reindex(&data_tx, &transaction, self.resume.full, &mut self.done)?;
+        super::pdf_highlights::reindex(&data_tx, &transaction, self.resume.full)?;
         if !self.resume.failed {
             meta_set(
                 &transaction,

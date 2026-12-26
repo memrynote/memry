@@ -305,6 +305,12 @@ fn insert(
         return Ok(None);
     }
 
+    if change.item_type() == crate::domain::pdf_highlights::ITEM_TYPE
+        && crate::domain::pdf_highlights::is_highlight_local_only(tx, change.item_id())?
+    {
+        return Ok(None);
+    }
+
     // A record enqueue supersedes: the payload is the whole item, so an older
     // row says nothing new, and a row sitting in backoff is invisible to a
     // per-id collapse and later re-pushes a stale payload. Scoped to

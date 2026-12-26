@@ -76,6 +76,7 @@ pub mod note_tasks;
 pub mod notes;
 pub mod owed_file_aliases;
 pub mod owed_file_body;
+pub mod pdf_highlights;
 pub mod projects;
 pub mod properties;
 pub mod property_admin;

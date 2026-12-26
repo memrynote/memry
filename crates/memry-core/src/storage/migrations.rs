@@ -349,6 +349,11 @@ pub const DATA_MIGRATIONS: &[Migration] = &[
         name: "folder_disk_seen",
         sql: include_str!("migrations/data/0059_folder_disk_seen.sql"),
     },
+    Migration {
+        version: 60,
+        name: "pdf_highlights",
+        sql: include_str!("migrations/data/0060_pdf_highlights.sql"),
+    },
 ];
 
 /// `index.db`: the rebuildable search and link index.
@@ -432,6 +437,11 @@ pub const INDEX_MIGRATIONS: &[Migration] = &[
         version: 15,
         name: "note_frontmatter_hash",
         sql: include_str!("migrations/index/0015_note_frontmatter_hash.sql"),
+    },
+    Migration {
+        version: 16,
+        name: "pdf_highlights",
+        sql: include_str!("migrations/index/0016_pdf_highlights.sql"),
     },
 ];
 

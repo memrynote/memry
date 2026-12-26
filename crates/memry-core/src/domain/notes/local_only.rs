@@ -72,15 +72,38 @@ pub enum LocalOnlyChange {
     TooLargeToSync { packed_bytes: usize },
 }
 
+/// Detailed outcome of [`set_with_highlights`], splitting cancelled
+/// `pdf_highlight` outbox items from the total cancelled count.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LocalOnlyWithHighlights {
+    pub change: LocalOnlyChange,
+    pub changed: bool,
+    pub cancelled_highlights: usize,
+    pub cancelled_total: usize,
+    pub queued_highlights: usize,
+}
+
 /// Sets or clears the local-only flag of a note that has a `note_files` row.
 ///
-/// One transaction: the flag and the outbox rows it changes commit together.
+/// One transaction: the flag, the note's outbox rows, and any owned
+/// `pdf_highlight` outbox rows commit together.
 pub fn set(
     conn: &Connection,
     note_id: &str,
     local_only: bool,
     now_ms: i64,
 ) -> Result<LocalOnlyChange, StorageError> {
+    set_with_highlights(conn, note_id, local_only, now_ms).map(|outcome| outcome.change)
+}
+
+/// Like [`set`], also returning how many `pdf_highlight` outbox rows were
+/// atomically cancelled or re-queued in the same transaction.
+pub fn set_with_highlights(
+    conn: &Connection,
+    note_id: &str,
+    local_only: bool,
+    now_ms: i64,
+) -> Result<LocalOnlyWithHighlights, StorageError> {
     let tx = nested_tx::begin(conn).map_err(failed)?;
     let Some(file) = note_files::by_id(&tx, note_id)? else {
         return Err(StorageError::NotFound {
@@ -88,11 +111,17 @@ pub fn set(
         });
     };
     if file.local_only == local_only {
-        return Ok(LocalOnlyChange::Unchanged);
+        return Ok(LocalOnlyWithHighlights {
+            change: LocalOnlyChange::Unchanged,
+            changed: false,
+            cancelled_highlights: 0,
+            cancelled_total: 0,
+            queued_highlights: 0,
+        });
     }
-    let change = if local_only {
+    let outcome = if local_only {
         note_files::set_local_only(&tx, note_id, true)?;
-        let dropped = tx
+        let note_dropped = tx
             .execute(
                 "DELETE FROM outbox WHERE item_type = ?1 AND item_id = ?2 AND op IN (?3, ?4)",
                 params![
@@ -103,7 +132,18 @@ pub fn set(
                 ],
             )
             .map_err(failed)?;
-        LocalOnlyChange::Enabled { dropped }
+        let cancelled_highlights =
+            crate::domain::pdf_highlights::cancel_pending_for_note(&tx, note_id)?;
+        let cancelled_total = note_dropped + cancelled_highlights;
+        LocalOnlyWithHighlights {
+            change: LocalOnlyChange::Enabled {
+                dropped: cancelled_total,
+            },
+            changed: true,
+            cancelled_highlights,
+            cancelled_total,
+            queued_highlights: 0,
+        }
     } else {
         // Decided before the first write: see the module doc.
         let pushable = is_pushable(&tx, note_id)?;
@@ -115,17 +155,30 @@ pub fn set(
         if let Some(state) = &state {
             let packed_bytes = packed_len(state);
             if packed_bytes > MAX_UPDATE_BYTES {
-                return Ok(LocalOnlyChange::TooLargeToSync { packed_bytes });
+                return Ok(LocalOnlyWithHighlights {
+                    change: LocalOnlyChange::TooLargeToSync { packed_bytes },
+                    changed: false,
+                    cancelled_highlights: 0,
+                    cancelled_total: 0,
+                    queued_highlights: 0,
+                });
             }
         }
         note_files::set_local_only(&tx, note_id, false)?;
         outbox::release_parked(&tx, note_id, None)?;
-        LocalOnlyChange::Disabled {
-            body: queue_whole_note(&tx, note_id, pushable, state, now_ms)?,
+        let body = queue_whole_note(&tx, note_id, pushable, state, now_ms)?;
+        let queued_highlights =
+            crate::domain::pdf_highlights::enqueue_active_for_note(&tx, note_id, now_ms)?;
+        LocalOnlyWithHighlights {
+            change: LocalOnlyChange::Disabled { body },
+            changed: true,
+            cancelled_highlights: 0,
+            cancelled_total: 0,
+            queued_highlights,
         }
     };
     tx.commit().map_err(failed)?;
-    Ok(change)
+    Ok(outcome)
 }
 
 /// The note's live record exists and can be pushed: it has a payload and is

@@ -32,6 +32,7 @@ import {
   InboxSyncPayloadSchema,
   JournalSyncPayloadSchema,
   NoteSyncPayloadSchema,
+  PdfHighlightSyncPayloadSchema,
   ProjectSyncPayloadSchema,
   PropertyDefinitionSyncPayloadSchema,
   ReminderSyncPayloadSchema,
@@ -67,6 +68,7 @@ const SCHEMAS: Record<string, ZodType> = {
   calendar_binding: CalendarBindingSyncPayloadSchema,
   bookmark: BookmarkSyncPayloadSchema,
   canvas: CanvasSyncPayloadSchema,
+  pdf_highlight: PdfHighlightSyncPayloadSchema,
   vault_lock: VaultLockSyncPayloadSchema,
   canvas_folder: CanvasFolderSyncPayloadSchema,
   home_page: HomePageSyncPayloadSchema,
@@ -111,12 +113,12 @@ describe('payload-schemas vectors', () => {
   it('carries the recorded case count, four per type', () => {
     const total = vectors.groups.reduce((n, g) => n + g.cases.length, 0)
     expect(total).toBe(vectors.meta.caseCount)
-    expect(vectors.groups).toHaveLength(27)
+    expect(vectors.groups).toHaveLength(28)
     for (const group of vectors.groups) expect(group.cases).toHaveLength(4)
   })
 
-  it('covers the twenty-one subscribed types and the six desktop-only types', () => {
-    expect(vectors.meta.subscribedTypes).toHaveLength(21)
+  it('covers the twenty-two subscribed types and the six desktop-only types', () => {
+    expect(vectors.meta.subscribedTypes).toHaveLength(22)
     expect(vectors.meta.desktopOnlyTypes).toEqual([
       'vault_lock',
       'canvas_folder',

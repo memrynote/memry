@@ -519,6 +519,22 @@ fileprivate struct FfiConverterUInt32: FfiConverterPrimitive {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterInt32: FfiConverterPrimitive {
+    typealias FfiType = Int32
+    typealias SwiftType = Int32
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Int32 {
+        return try lift(readInt(&buf))
+    }
+
+    public static func write(_ value: Int32, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterUInt64: FfiConverterPrimitive {
     typealias FfiType = UInt64
     typealias SwiftType = UInt64
@@ -8390,6 +8406,310 @@ public func FfiConverterTypeNotifications_lower(_ value: Notifications) -> UInt6
 
 
 
+/**
+ * Canonical PDF highlight store bound to one opened vault.
+ */
+public protocol PdfHighlightsProtocol: AnyObject, Sendable {
+    
+    func create(input: CreatePdfHighlightInput) throws  -> PdfHighlightRecord
+    
+    func get(id: String) throws  -> PdfHighlightRecord?
+    
+    func listForSource(sourceKind: SourceKind, sourceId: String) throws  -> [PdfHighlightRecord]
+    
+    func recolor(id: String, color: HighlightColor) throws  -> PdfHighlightRecord
+    
+    func reconcileSidecars(vaultDir: String?) throws  -> PdfSidecarReconcileReport
+    
+    func relocate(id: String, target: RelocatePdfHighlightInput) throws  -> PdfHighlightRecord
+    
+    func resolveReference(id: String) throws  -> PdfHighlightReference
+    
+    func search(query: String, limit: UInt32) throws  -> [PdfHighlightSearchHit]
+    
+    func setComment(id: String, comment: String?) throws  -> PdfHighlightRecord
+    
+    func setSourceLocalOnly(sourceKind: SourceKind, sourceId: String, ownerNoteId: String?, localOnly: Bool) throws  -> PdfSourceLocalOnlyResult
+    
+    func softDelete(id: String) throws  -> PdfHighlightRecord
+    
+    func sourcePrivacy(sourceKind: SourceKind, sourceId: String, ownerNoteId: String?) throws  -> PdfSourcePrivacy
+    
+    func syncEnableScopeSummary(sourceKind: SourceKind, sourceId: String, ownerNoteId: String?) throws  -> PdfSyncScopeSummary
+    
+    func undoDelete(id: String) throws  -> PdfHighlightRecord
+    
+    func usedIn(highlightId: String) throws  -> PdfHighlightUsage
+    
+}
+/**
+ * Canonical PDF highlight store bound to one opened vault.
+ */
+open class PdfHighlights: PdfHighlightsProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_memry_core_fn_clone_pdfhighlights(self.handle, $0) }
+    }
+    // No primary constructor declared for this class.
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_memry_core_fn_free_pdfhighlights(handle, $0) }
+    }
+
+    
+
+    
+open func create(input: CreatePdfHighlightInput)throws  -> PdfHighlightRecord  {
+    return try  FfiConverterTypePdfHighlightRecord_lift(try rustCallWithError(FfiConverterTypeStorageError_lift) {
+        uniffiCallStatus in
+    uniffi_memry_core_fn_method_pdfhighlights_create(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeCreatePdfHighlightInput_lower(input),uniffiCallStatus
+    )
+})
+}
+    
+open func get(id: String)throws  -> PdfHighlightRecord?  {
+    return try  FfiConverterOptionTypePdfHighlightRecord.lift(try rustCallWithError(FfiConverterTypeStorageError_lift) {
+        uniffiCallStatus in
+    uniffi_memry_core_fn_method_pdfhighlights_get(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),uniffiCallStatus
+    )
+})
+}
+    
+open func listForSource(sourceKind: SourceKind, sourceId: String)throws  -> [PdfHighlightRecord]  {
+    return try  FfiConverterSequenceTypePdfHighlightRecord.lift(try rustCallWithError(FfiConverterTypeStorageError_lift) {
+        uniffiCallStatus in
+    uniffi_memry_core_fn_method_pdfhighlights_list_for_source(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeSourceKind_lower(sourceKind),
+        FfiConverterString.lower(sourceId),uniffiCallStatus
+    )
+})
+}
+    
+open func recolor(id: String, color: HighlightColor)throws  -> PdfHighlightRecord  {
+    return try  FfiConverterTypePdfHighlightRecord_lift(try rustCallWithError(FfiConverterTypeStorageError_lift) {
+        uniffiCallStatus in
+    uniffi_memry_core_fn_method_pdfhighlights_recolor(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterTypeHighlightColor_lower(color),uniffiCallStatus
+    )
+})
+}
+    
+open func reconcileSidecars(vaultDir: String?)throws  -> PdfSidecarReconcileReport  {
+    return try  FfiConverterTypePdfSidecarReconcileReport_lift(try rustCallWithError(FfiConverterTypeStorageError_lift) {
+        uniffiCallStatus in
+    uniffi_memry_core_fn_method_pdfhighlights_reconcile_sidecars(
+            self.uniffiCloneHandle(),
+        FfiConverterOptionString.lower(vaultDir),uniffiCallStatus
+    )
+})
+}
+    
+open func relocate(id: String, target: RelocatePdfHighlightInput)throws  -> PdfHighlightRecord  {
+    return try  FfiConverterTypePdfHighlightRecord_lift(try rustCallWithError(FfiConverterTypeStorageError_lift) {
+        uniffiCallStatus in
+    uniffi_memry_core_fn_method_pdfhighlights_relocate(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterTypeRelocatePdfHighlightInput_lower(target),uniffiCallStatus
+    )
+})
+}
+    
+open func resolveReference(id: String)throws  -> PdfHighlightReference  {
+    return try  FfiConverterTypePdfHighlightReference_lift(try rustCallWithError(FfiConverterTypeStorageError_lift) {
+        uniffiCallStatus in
+    uniffi_memry_core_fn_method_pdfhighlights_resolve_reference(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),uniffiCallStatus
+    )
+})
+}
+    
+open func search(query: String, limit: UInt32)throws  -> [PdfHighlightSearchHit]  {
+    return try  FfiConverterSequenceTypePdfHighlightSearchHit.lift(try rustCallWithError(FfiConverterTypeStorageError_lift) {
+        uniffiCallStatus in
+    uniffi_memry_core_fn_method_pdfhighlights_search(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(query),
+        FfiConverterUInt32.lower(limit),uniffiCallStatus
+    )
+})
+}
+    
+open func setComment(id: String, comment: String?)throws  -> PdfHighlightRecord  {
+    return try  FfiConverterTypePdfHighlightRecord_lift(try rustCallWithError(FfiConverterTypeStorageError_lift) {
+        uniffiCallStatus in
+    uniffi_memry_core_fn_method_pdfhighlights_set_comment(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterOptionString.lower(comment),uniffiCallStatus
+    )
+})
+}
+    
+open func setSourceLocalOnly(sourceKind: SourceKind, sourceId: String, ownerNoteId: String?, localOnly: Bool)throws  -> PdfSourceLocalOnlyResult  {
+    return try  FfiConverterTypePdfSourceLocalOnlyResult_lift(try rustCallWithError(FfiConverterTypeStorageError_lift) {
+        uniffiCallStatus in
+    uniffi_memry_core_fn_method_pdfhighlights_set_source_local_only(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeSourceKind_lower(sourceKind),
+        FfiConverterString.lower(sourceId),
+        FfiConverterOptionString.lower(ownerNoteId),
+        FfiConverterBool.lower(localOnly),uniffiCallStatus
+    )
+})
+}
+    
+open func softDelete(id: String)throws  -> PdfHighlightRecord  {
+    return try  FfiConverterTypePdfHighlightRecord_lift(try rustCallWithError(FfiConverterTypeStorageError_lift) {
+        uniffiCallStatus in
+    uniffi_memry_core_fn_method_pdfhighlights_soft_delete(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),uniffiCallStatus
+    )
+})
+}
+    
+open func sourcePrivacy(sourceKind: SourceKind, sourceId: String, ownerNoteId: String?)throws  -> PdfSourcePrivacy  {
+    return try  FfiConverterTypePdfSourcePrivacy_lift(try rustCallWithError(FfiConverterTypeStorageError_lift) {
+        uniffiCallStatus in
+    uniffi_memry_core_fn_method_pdfhighlights_source_privacy(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeSourceKind_lower(sourceKind),
+        FfiConverterString.lower(sourceId),
+        FfiConverterOptionString.lower(ownerNoteId),uniffiCallStatus
+    )
+})
+}
+    
+open func syncEnableScopeSummary(sourceKind: SourceKind, sourceId: String, ownerNoteId: String?)throws  -> PdfSyncScopeSummary  {
+    return try  FfiConverterTypePdfSyncScopeSummary_lift(try rustCallWithError(FfiConverterTypeStorageError_lift) {
+        uniffiCallStatus in
+    uniffi_memry_core_fn_method_pdfhighlights_sync_enable_scope_summary(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeSourceKind_lower(sourceKind),
+        FfiConverterString.lower(sourceId),
+        FfiConverterOptionString.lower(ownerNoteId),uniffiCallStatus
+    )
+})
+}
+    
+open func undoDelete(id: String)throws  -> PdfHighlightRecord  {
+    return try  FfiConverterTypePdfHighlightRecord_lift(try rustCallWithError(FfiConverterTypeStorageError_lift) {
+        uniffiCallStatus in
+    uniffi_memry_core_fn_method_pdfhighlights_undo_delete(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),uniffiCallStatus
+    )
+})
+}
+    
+open func usedIn(highlightId: String)throws  -> PdfHighlightUsage  {
+    return try  FfiConverterTypePdfHighlightUsage_lift(try rustCallWithError(FfiConverterTypeStorageError_lift) {
+        uniffiCallStatus in
+    uniffi_memry_core_fn_method_pdfhighlights_used_in(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(highlightId),uniffiCallStatus
+    )
+})
+}
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePdfHighlights: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = PdfHighlights
+
+    public static func lift(_ handle: UInt64) throws -> PdfHighlights {
+        return PdfHighlights(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: PdfHighlights) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PdfHighlights {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: PdfHighlights, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePdfHighlights_lift(_ handle: UInt64) throws -> PdfHighlights {
+    return try FfiConverterTypePdfHighlights.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePdfHighlights_lower(_ value: PdfHighlights) -> UInt64 {
+    return FfiConverterTypePdfHighlights.lower(value)
+}
+
+
+
+
+
+
 public protocol Reachability: AnyObject, Sendable {
     
     func current()  -> Reachable
@@ -13863,6 +14183,11 @@ public protocol VaultProtocol: AnyObject, Sendable {
     func notesWriter(store: SecureStore) throws  -> NotesWriter
     
     /**
+     * Canonical PDF highlights (CRUD, privacy, search, backlinks, sidecar) over this vault.
+     */
+    func pdfHighlights(store: SecureStore) throws  -> PdfHighlights
+    
+    /**
      * The full-text search over this vault.
      *
      * **Opens `index.db`, which [`Vault::open`] does not**, and rebuilds it
@@ -14128,6 +14453,19 @@ open func notesWriter(store: SecureStore)throws  -> NotesWriter  {
     return try  FfiConverterTypeNotesWriter_lift(try rustCallWithError(FfiConverterTypeAuthError_lift) {
         uniffiCallStatus in
     uniffi_memry_core_fn_method_vault_notes_writer(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeSecureStore_lower(store),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Canonical PDF highlights (CRUD, privacy, search, backlinks, sidecar) over this vault.
+     */
+open func pdfHighlights(store: SecureStore)throws  -> PdfHighlights  {
+    return try  FfiConverterTypePdfHighlights_lift(try rustCallWithError(FfiConverterTypeAuthError_lift) {
+        uniffiCallStatus in
+    uniffi_memry_core_fn_method_vault_pdf_highlights(
             self.uniffiCloneHandle(),
         FfiConverterTypeSecureStore_lower(store),uniffiCallStatus
     )
@@ -20025,6 +20363,115 @@ public func FfiConverterTypeCheckoutToken_lower(_ value: CheckoutToken) -> RustB
 
 
 /**
+ * Input record for creating a canonical PDF highlight across FFI.
+ */
+public struct CreatePdfHighlightInput: Equatable, Hashable {
+    public var id: String?
+    public var kind: HighlightKind
+    public var color: HighlightColor
+    public var sourceKind: SourceKind
+    public var sourceId: String
+    public var ownerNoteId: String?
+    public var sourceHash: String?
+    public var sourceFilename: String
+    public var page: UInt32
+    public var quote: String?
+    public var prefix: String?
+    public var suffix: String?
+    public var rects: [NormalizedRect]
+    public var anchorState: AnchorState
+    public var comment: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String? = nil, kind: HighlightKind, color: HighlightColor, sourceKind: SourceKind, sourceId: String, ownerNoteId: String? = nil, sourceHash: String? = nil, sourceFilename: String, page: UInt32, quote: String? = nil, prefix: String? = nil, suffix: String? = nil, rects: [NormalizedRect], anchorState: AnchorState, comment: String? = nil) {
+        self.id = id
+        self.kind = kind
+        self.color = color
+        self.sourceKind = sourceKind
+        self.sourceId = sourceId
+        self.ownerNoteId = ownerNoteId
+        self.sourceHash = sourceHash
+        self.sourceFilename = sourceFilename
+        self.page = page
+        self.quote = quote
+        self.prefix = prefix
+        self.suffix = suffix
+        self.rects = rects
+        self.anchorState = anchorState
+        self.comment = comment
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CreatePdfHighlightInput: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCreatePdfHighlightInput: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CreatePdfHighlightInput {
+        return
+            try CreatePdfHighlightInput(
+                id: FfiConverterOptionString.read(from: &buf), 
+                kind: FfiConverterTypeHighlightKind.read(from: &buf), 
+                color: FfiConverterTypeHighlightColor.read(from: &buf), 
+                sourceKind: FfiConverterTypeSourceKind.read(from: &buf), 
+                sourceId: FfiConverterString.read(from: &buf), 
+                ownerNoteId: FfiConverterOptionString.read(from: &buf), 
+                sourceHash: FfiConverterOptionString.read(from: &buf), 
+                sourceFilename: FfiConverterString.read(from: &buf), 
+                page: FfiConverterUInt32.read(from: &buf), 
+                quote: FfiConverterOptionString.read(from: &buf), 
+                prefix: FfiConverterOptionString.read(from: &buf), 
+                suffix: FfiConverterOptionString.read(from: &buf), 
+                rects: FfiConverterSequenceTypeNormalizedRect.read(from: &buf), 
+                anchorState: FfiConverterTypeAnchorState.read(from: &buf), 
+                comment: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CreatePdfHighlightInput, into buf: inout [UInt8]) {
+        FfiConverterOptionString.write(value.id, into: &buf)
+        FfiConverterTypeHighlightKind.write(value.kind, into: &buf)
+        FfiConverterTypeHighlightColor.write(value.color, into: &buf)
+        FfiConverterTypeSourceKind.write(value.sourceKind, into: &buf)
+        FfiConverterString.write(value.sourceId, into: &buf)
+        FfiConverterOptionString.write(value.ownerNoteId, into: &buf)
+        FfiConverterOptionString.write(value.sourceHash, into: &buf)
+        FfiConverterString.write(value.sourceFilename, into: &buf)
+        FfiConverterUInt32.write(value.page, into: &buf)
+        FfiConverterOptionString.write(value.quote, into: &buf)
+        FfiConverterOptionString.write(value.prefix, into: &buf)
+        FfiConverterOptionString.write(value.suffix, into: &buf)
+        FfiConverterSequenceTypeNormalizedRect.write(value.rects, into: &buf)
+        FfiConverterTypeAnchorState.write(value.anchorState, into: &buf)
+        FfiConverterOptionString.write(value.comment, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCreatePdfHighlightInput_lift(_ buf: RustBuffer) throws -> CreatePdfHighlightInput {
+    return try FfiConverterTypeCreatePdfHighlightInput.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCreatePdfHighlightInput_lower(_ value: CreatePdfHighlightInput) -> RustBuffer {
+    return FfiConverterTypeCreatePdfHighlightInput.lower(value)
+}
+
+
+/**
  * What `POST /auth/devices` needs that only the shell knows.
  */
 public struct DeviceDescriptor: Equatable, Hashable {
@@ -24711,6 +25158,71 @@ public func FfiConverterTypeNewTaskInput_lower(_ value: NewTaskInput) -> RustBuf
 
 
 /**
+ * Normalized visual top-left page rectangle in `[0.0, 1.0]` coordinates.
+ */
+public struct NormalizedRect: Equatable, Hashable {
+    public var x: Double
+    public var y: Double
+    public var width: Double
+    public var height: Double
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(x: Double, y: Double, width: Double, height: Double) {
+        self.x = x
+        self.y = y
+        self.width = width
+        self.height = height
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension NormalizedRect: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeNormalizedRect: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> NormalizedRect {
+        return
+            try NormalizedRect(
+                x: FfiConverterDouble.read(from: &buf), 
+                y: FfiConverterDouble.read(from: &buf), 
+                width: FfiConverterDouble.read(from: &buf), 
+                height: FfiConverterDouble.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: NormalizedRect, into buf: inout [UInt8]) {
+        FfiConverterDouble.write(value.x, into: &buf)
+        FfiConverterDouble.write(value.y, into: &buf)
+        FfiConverterDouble.write(value.width, into: &buf)
+        FfiConverterDouble.write(value.height, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeNormalizedRect_lift(_ buf: RustBuffer) throws -> NormalizedRect {
+    return try FfiConverterTypeNormalizedRect.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeNormalizedRect_lower(_ value: NormalizedRect) -> RustBuffer {
+    return FfiConverterTypeNormalizedRect.lower(value)
+}
+
+
+/**
  * A note's body as the core can express it.
  */
 public struct NoteBody: Equatable, Hashable {
@@ -25790,6 +26302,970 @@ public func FfiConverterTypeParsedDate_lower(_ value: ParsedDate) -> RustBuffer 
 }
 
 
+public struct PdfAnchorCandidate: Equatable, Hashable {
+    public var page: UInt32
+    public var charStart: UInt32
+    public var charEnd: UInt32
+    public var score: Int32
+    public var excerpt: String
+    public var rects: [NormalizedRect]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(page: UInt32, charStart: UInt32, charEnd: UInt32, score: Int32, excerpt: String, rects: [NormalizedRect]) {
+        self.page = page
+        self.charStart = charStart
+        self.charEnd = charEnd
+        self.score = score
+        self.excerpt = excerpt
+        self.rects = rects
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension PdfAnchorCandidate: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePdfAnchorCandidate: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PdfAnchorCandidate {
+        return
+            try PdfAnchorCandidate(
+                page: FfiConverterUInt32.read(from: &buf), 
+                charStart: FfiConverterUInt32.read(from: &buf), 
+                charEnd: FfiConverterUInt32.read(from: &buf), 
+                score: FfiConverterInt32.read(from: &buf), 
+                excerpt: FfiConverterString.read(from: &buf), 
+                rects: FfiConverterSequenceTypeNormalizedRect.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: PdfAnchorCandidate, into buf: inout [UInt8]) {
+        FfiConverterUInt32.write(value.page, into: &buf)
+        FfiConverterUInt32.write(value.charStart, into: &buf)
+        FfiConverterUInt32.write(value.charEnd, into: &buf)
+        FfiConverterInt32.write(value.score, into: &buf)
+        FfiConverterString.write(value.excerpt, into: &buf)
+        FfiConverterSequenceTypeNormalizedRect.write(value.rects, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePdfAnchorCandidate_lift(_ buf: RustBuffer) throws -> PdfAnchorCandidate {
+    return try FfiConverterTypePdfAnchorCandidate.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePdfAnchorCandidate_lower(_ value: PdfAnchorCandidate) -> RustBuffer {
+    return FfiConverterTypePdfAnchorCandidate.lower(value)
+}
+
+
+public struct PdfAnchorMatchResult: Equatable, Hashable {
+    public var state: AnchorState
+    public var matchedPage: UInt32?
+    public var best: PdfAnchorCandidate?
+    public var candidates: [PdfAnchorCandidate]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(state: AnchorState, matchedPage: UInt32?, best: PdfAnchorCandidate?, candidates: [PdfAnchorCandidate]) {
+        self.state = state
+        self.matchedPage = matchedPage
+        self.best = best
+        self.candidates = candidates
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension PdfAnchorMatchResult: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePdfAnchorMatchResult: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PdfAnchorMatchResult {
+        return
+            try PdfAnchorMatchResult(
+                state: FfiConverterTypeAnchorState.read(from: &buf), 
+                matchedPage: FfiConverterOptionUInt32.read(from: &buf), 
+                best: FfiConverterOptionTypePdfAnchorCandidate.read(from: &buf), 
+                candidates: FfiConverterSequenceTypePdfAnchorCandidate.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: PdfAnchorMatchResult, into buf: inout [UInt8]) {
+        FfiConverterTypeAnchorState.write(value.state, into: &buf)
+        FfiConverterOptionUInt32.write(value.matchedPage, into: &buf)
+        FfiConverterOptionTypePdfAnchorCandidate.write(value.best, into: &buf)
+        FfiConverterSequenceTypePdfAnchorCandidate.write(value.candidates, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePdfAnchorMatchResult_lift(_ buf: RustBuffer) throws -> PdfAnchorMatchResult {
+    return try FfiConverterTypePdfAnchorMatchResult.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePdfAnchorMatchResult_lower(_ value: PdfAnchorMatchResult) -> RustBuffer {
+    return FfiConverterTypePdfAnchorMatchResult.lower(value)
+}
+
+
+public struct PdfAnchorQuery: Equatable, Hashable {
+    public var kind: HighlightKind
+    public var targetPage: UInt32
+    public var quote: String?
+    public var prefix: String?
+    public var suffix: String?
+    public var rects: [NormalizedRect]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(kind: HighlightKind, targetPage: UInt32, quote: String?, prefix: String?, suffix: String?, rects: [NormalizedRect]) {
+        self.kind = kind
+        self.targetPage = targetPage
+        self.quote = quote
+        self.prefix = prefix
+        self.suffix = suffix
+        self.rects = rects
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension PdfAnchorQuery: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePdfAnchorQuery: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PdfAnchorQuery {
+        return
+            try PdfAnchorQuery(
+                kind: FfiConverterTypeHighlightKind.read(from: &buf), 
+                targetPage: FfiConverterUInt32.read(from: &buf), 
+                quote: FfiConverterOptionString.read(from: &buf), 
+                prefix: FfiConverterOptionString.read(from: &buf), 
+                suffix: FfiConverterOptionString.read(from: &buf), 
+                rects: FfiConverterSequenceTypeNormalizedRect.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: PdfAnchorQuery, into buf: inout [UInt8]) {
+        FfiConverterTypeHighlightKind.write(value.kind, into: &buf)
+        FfiConverterUInt32.write(value.targetPage, into: &buf)
+        FfiConverterOptionString.write(value.quote, into: &buf)
+        FfiConverterOptionString.write(value.prefix, into: &buf)
+        FfiConverterOptionString.write(value.suffix, into: &buf)
+        FfiConverterSequenceTypeNormalizedRect.write(value.rects, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePdfAnchorQuery_lift(_ buf: RustBuffer) throws -> PdfAnchorQuery {
+    return try FfiConverterTypePdfAnchorQuery.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePdfAnchorQuery_lower(_ value: PdfAnchorQuery) -> RustBuffer {
+    return FfiConverterTypePdfAnchorQuery.lower(value)
+}
+
+
+public struct PdfHighlightCanvasRef: Equatable, Hashable {
+    public var canvasId: String
+    public var title: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(canvasId: String, title: String?) {
+        self.canvasId = canvasId
+        self.title = title
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension PdfHighlightCanvasRef: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePdfHighlightCanvasRef: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PdfHighlightCanvasRef {
+        return
+            try PdfHighlightCanvasRef(
+                canvasId: FfiConverterString.read(from: &buf), 
+                title: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: PdfHighlightCanvasRef, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.canvasId, into: &buf)
+        FfiConverterOptionString.write(value.title, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePdfHighlightCanvasRef_lift(_ buf: RustBuffer) throws -> PdfHighlightCanvasRef {
+    return try FfiConverterTypePdfHighlightCanvasRef.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePdfHighlightCanvasRef_lower(_ value: PdfHighlightCanvasRef) -> RustBuffer {
+    return FfiConverterTypePdfHighlightCanvasRef.lower(value)
+}
+
+
+public struct PdfHighlightNoteRef: Equatable, Hashable {
+    public var noteId: String
+    public var title: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(noteId: String, title: String) {
+        self.noteId = noteId
+        self.title = title
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension PdfHighlightNoteRef: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePdfHighlightNoteRef: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PdfHighlightNoteRef {
+        return
+            try PdfHighlightNoteRef(
+                noteId: FfiConverterString.read(from: &buf), 
+                title: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: PdfHighlightNoteRef, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.noteId, into: &buf)
+        FfiConverterString.write(value.title, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePdfHighlightNoteRef_lift(_ buf: RustBuffer) throws -> PdfHighlightNoteRef {
+    return try FfiConverterTypePdfHighlightNoteRef.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePdfHighlightNoteRef_lower(_ value: PdfHighlightNoteRef) -> RustBuffer {
+    return FfiConverterTypePdfHighlightNoteRef.lower(value)
+}
+
+
+/**
+ * UniFFI record mirroring [`PdfHighlight`].
+ */
+public struct PdfHighlightRecord: Equatable, Hashable {
+    public var id: String
+    public var kind: HighlightKind
+    public var color: HighlightColor
+    public var sourceKind: SourceKind
+    public var sourceId: String
+    public var ownerNoteId: String?
+    public var sourceHash: String?
+    public var sourceFilename: String
+    public var page: UInt32
+    public var quote: String?
+    public var prefix: String?
+    public var suffix: String?
+    public var rects: [NormalizedRect]
+    public var anchorState: AnchorState
+    public var comment: String?
+    public var commentUpdatedAt: Int64?
+    public var deletedAt: Int64?
+    public var createdAt: Int64
+    public var modifiedAt: Int64
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, kind: HighlightKind, color: HighlightColor, sourceKind: SourceKind, sourceId: String, ownerNoteId: String?, sourceHash: String?, sourceFilename: String, page: UInt32, quote: String?, prefix: String?, suffix: String?, rects: [NormalizedRect], anchorState: AnchorState, comment: String?, commentUpdatedAt: Int64?, deletedAt: Int64?, createdAt: Int64, modifiedAt: Int64) {
+        self.id = id
+        self.kind = kind
+        self.color = color
+        self.sourceKind = sourceKind
+        self.sourceId = sourceId
+        self.ownerNoteId = ownerNoteId
+        self.sourceHash = sourceHash
+        self.sourceFilename = sourceFilename
+        self.page = page
+        self.quote = quote
+        self.prefix = prefix
+        self.suffix = suffix
+        self.rects = rects
+        self.anchorState = anchorState
+        self.comment = comment
+        self.commentUpdatedAt = commentUpdatedAt
+        self.deletedAt = deletedAt
+        self.createdAt = createdAt
+        self.modifiedAt = modifiedAt
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension PdfHighlightRecord: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePdfHighlightRecord: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PdfHighlightRecord {
+        return
+            try PdfHighlightRecord(
+                id: FfiConverterString.read(from: &buf), 
+                kind: FfiConverterTypeHighlightKind.read(from: &buf), 
+                color: FfiConverterTypeHighlightColor.read(from: &buf), 
+                sourceKind: FfiConverterTypeSourceKind.read(from: &buf), 
+                sourceId: FfiConverterString.read(from: &buf), 
+                ownerNoteId: FfiConverterOptionString.read(from: &buf), 
+                sourceHash: FfiConverterOptionString.read(from: &buf), 
+                sourceFilename: FfiConverterString.read(from: &buf), 
+                page: FfiConverterUInt32.read(from: &buf), 
+                quote: FfiConverterOptionString.read(from: &buf), 
+                prefix: FfiConverterOptionString.read(from: &buf), 
+                suffix: FfiConverterOptionString.read(from: &buf), 
+                rects: FfiConverterSequenceTypeNormalizedRect.read(from: &buf), 
+                anchorState: FfiConverterTypeAnchorState.read(from: &buf), 
+                comment: FfiConverterOptionString.read(from: &buf), 
+                commentUpdatedAt: FfiConverterOptionInt64.read(from: &buf), 
+                deletedAt: FfiConverterOptionInt64.read(from: &buf), 
+                createdAt: FfiConverterInt64.read(from: &buf), 
+                modifiedAt: FfiConverterInt64.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: PdfHighlightRecord, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterTypeHighlightKind.write(value.kind, into: &buf)
+        FfiConverterTypeHighlightColor.write(value.color, into: &buf)
+        FfiConverterTypeSourceKind.write(value.sourceKind, into: &buf)
+        FfiConverterString.write(value.sourceId, into: &buf)
+        FfiConverterOptionString.write(value.ownerNoteId, into: &buf)
+        FfiConverterOptionString.write(value.sourceHash, into: &buf)
+        FfiConverterString.write(value.sourceFilename, into: &buf)
+        FfiConverterUInt32.write(value.page, into: &buf)
+        FfiConverterOptionString.write(value.quote, into: &buf)
+        FfiConverterOptionString.write(value.prefix, into: &buf)
+        FfiConverterOptionString.write(value.suffix, into: &buf)
+        FfiConverterSequenceTypeNormalizedRect.write(value.rects, into: &buf)
+        FfiConverterTypeAnchorState.write(value.anchorState, into: &buf)
+        FfiConverterOptionString.write(value.comment, into: &buf)
+        FfiConverterOptionInt64.write(value.commentUpdatedAt, into: &buf)
+        FfiConverterOptionInt64.write(value.deletedAt, into: &buf)
+        FfiConverterInt64.write(value.createdAt, into: &buf)
+        FfiConverterInt64.write(value.modifiedAt, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePdfHighlightRecord_lift(_ buf: RustBuffer) throws -> PdfHighlightRecord {
+    return try FfiConverterTypePdfHighlightRecord.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePdfHighlightRecord_lower(_ value: PdfHighlightRecord) -> RustBuffer {
+    return FfiConverterTypePdfHighlightRecord.lower(value)
+}
+
+
+public struct PdfHighlightSearchHit: Equatable, Hashable {
+    public var id: String
+    public var sourceKind: SourceKind
+    public var sourceId: String
+    public var ownerNoteId: String?
+    public var sourceFilename: String
+    public var page: UInt32
+    public var kind: HighlightKind
+    public var color: HighlightColor
+    public var quote: String?
+    public var comment: String?
+    public var score: Double
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, sourceKind: SourceKind, sourceId: String, ownerNoteId: String?, sourceFilename: String, page: UInt32, kind: HighlightKind, color: HighlightColor, quote: String?, comment: String?, score: Double) {
+        self.id = id
+        self.sourceKind = sourceKind
+        self.sourceId = sourceId
+        self.ownerNoteId = ownerNoteId
+        self.sourceFilename = sourceFilename
+        self.page = page
+        self.kind = kind
+        self.color = color
+        self.quote = quote
+        self.comment = comment
+        self.score = score
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension PdfHighlightSearchHit: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePdfHighlightSearchHit: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PdfHighlightSearchHit {
+        return
+            try PdfHighlightSearchHit(
+                id: FfiConverterString.read(from: &buf), 
+                sourceKind: FfiConverterTypeSourceKind.read(from: &buf), 
+                sourceId: FfiConverterString.read(from: &buf), 
+                ownerNoteId: FfiConverterOptionString.read(from: &buf), 
+                sourceFilename: FfiConverterString.read(from: &buf), 
+                page: FfiConverterUInt32.read(from: &buf), 
+                kind: FfiConverterTypeHighlightKind.read(from: &buf), 
+                color: FfiConverterTypeHighlightColor.read(from: &buf), 
+                quote: FfiConverterOptionString.read(from: &buf), 
+                comment: FfiConverterOptionString.read(from: &buf), 
+                score: FfiConverterDouble.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: PdfHighlightSearchHit, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterTypeSourceKind.write(value.sourceKind, into: &buf)
+        FfiConverterString.write(value.sourceId, into: &buf)
+        FfiConverterOptionString.write(value.ownerNoteId, into: &buf)
+        FfiConverterString.write(value.sourceFilename, into: &buf)
+        FfiConverterUInt32.write(value.page, into: &buf)
+        FfiConverterTypeHighlightKind.write(value.kind, into: &buf)
+        FfiConverterTypeHighlightColor.write(value.color, into: &buf)
+        FfiConverterOptionString.write(value.quote, into: &buf)
+        FfiConverterOptionString.write(value.comment, into: &buf)
+        FfiConverterDouble.write(value.score, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePdfHighlightSearchHit_lift(_ buf: RustBuffer) throws -> PdfHighlightSearchHit {
+    return try FfiConverterTypePdfHighlightSearchHit.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePdfHighlightSearchHit_lower(_ value: PdfHighlightSearchHit) -> RustBuffer {
+    return FfiConverterTypePdfHighlightSearchHit.lower(value)
+}
+
+
+public struct PdfHighlightUsage: Equatable, Hashable {
+    public var notes: [PdfHighlightNoteRef]
+    public var canvases: [PdfHighlightCanvasRef]
+    public var totalCount: UInt32
+    public var redacted: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(notes: [PdfHighlightNoteRef], canvases: [PdfHighlightCanvasRef], totalCount: UInt32, redacted: Bool) {
+        self.notes = notes
+        self.canvases = canvases
+        self.totalCount = totalCount
+        self.redacted = redacted
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension PdfHighlightUsage: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePdfHighlightUsage: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PdfHighlightUsage {
+        return
+            try PdfHighlightUsage(
+                notes: FfiConverterSequenceTypePdfHighlightNoteRef.read(from: &buf), 
+                canvases: FfiConverterSequenceTypePdfHighlightCanvasRef.read(from: &buf), 
+                totalCount: FfiConverterUInt32.read(from: &buf), 
+                redacted: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: PdfHighlightUsage, into buf: inout [UInt8]) {
+        FfiConverterSequenceTypePdfHighlightNoteRef.write(value.notes, into: &buf)
+        FfiConverterSequenceTypePdfHighlightCanvasRef.write(value.canvases, into: &buf)
+        FfiConverterUInt32.write(value.totalCount, into: &buf)
+        FfiConverterBool.write(value.redacted, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePdfHighlightUsage_lift(_ buf: RustBuffer) throws -> PdfHighlightUsage {
+    return try FfiConverterTypePdfHighlightUsage.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePdfHighlightUsage_lower(_ value: PdfHighlightUsage) -> RustBuffer {
+    return FfiConverterTypePdfHighlightUsage.lower(value)
+}
+
+
+public struct PdfPageTextInput: Equatable, Hashable {
+    public var page: UInt32
+    public var text: String
+    public var spans: [PdfPageTextSpan]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(page: UInt32, text: String, spans: [PdfPageTextSpan]) {
+        self.page = page
+        self.text = text
+        self.spans = spans
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension PdfPageTextInput: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePdfPageTextInput: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PdfPageTextInput {
+        return
+            try PdfPageTextInput(
+                page: FfiConverterUInt32.read(from: &buf), 
+                text: FfiConverterString.read(from: &buf), 
+                spans: FfiConverterSequenceTypePdfPageTextSpan.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: PdfPageTextInput, into buf: inout [UInt8]) {
+        FfiConverterUInt32.write(value.page, into: &buf)
+        FfiConverterString.write(value.text, into: &buf)
+        FfiConverterSequenceTypePdfPageTextSpan.write(value.spans, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePdfPageTextInput_lift(_ buf: RustBuffer) throws -> PdfPageTextInput {
+    return try FfiConverterTypePdfPageTextInput.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePdfPageTextInput_lower(_ value: PdfPageTextInput) -> RustBuffer {
+    return FfiConverterTypePdfPageTextInput.lower(value)
+}
+
+
+public struct PdfPageTextSpan: Equatable, Hashable {
+    public var charStart: UInt32
+    public var charEnd: UInt32
+    public var rect: NormalizedRect
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(charStart: UInt32, charEnd: UInt32, rect: NormalizedRect) {
+        self.charStart = charStart
+        self.charEnd = charEnd
+        self.rect = rect
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension PdfPageTextSpan: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePdfPageTextSpan: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PdfPageTextSpan {
+        return
+            try PdfPageTextSpan(
+                charStart: FfiConverterUInt32.read(from: &buf), 
+                charEnd: FfiConverterUInt32.read(from: &buf), 
+                rect: FfiConverterTypeNormalizedRect.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: PdfPageTextSpan, into buf: inout [UInt8]) {
+        FfiConverterUInt32.write(value.charStart, into: &buf)
+        FfiConverterUInt32.write(value.charEnd, into: &buf)
+        FfiConverterTypeNormalizedRect.write(value.rect, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePdfPageTextSpan_lift(_ buf: RustBuffer) throws -> PdfPageTextSpan {
+    return try FfiConverterTypePdfPageTextSpan.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePdfPageTextSpan_lower(_ value: PdfPageTextSpan) -> RustBuffer {
+    return FfiConverterTypePdfPageTextSpan.lower(value)
+}
+
+
+public struct PdfPointRect: Equatable, Hashable {
+    public var x0: Double
+    public var y0: Double
+    public var x1: Double
+    public var y1: Double
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(x0: Double, y0: Double, x1: Double, y1: Double) {
+        self.x0 = x0
+        self.y0 = y0
+        self.x1 = x1
+        self.y1 = y1
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension PdfPointRect: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePdfPointRect: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PdfPointRect {
+        return
+            try PdfPointRect(
+                x0: FfiConverterDouble.read(from: &buf), 
+                y0: FfiConverterDouble.read(from: &buf), 
+                x1: FfiConverterDouble.read(from: &buf), 
+                y1: FfiConverterDouble.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: PdfPointRect, into buf: inout [UInt8]) {
+        FfiConverterDouble.write(value.x0, into: &buf)
+        FfiConverterDouble.write(value.y0, into: &buf)
+        FfiConverterDouble.write(value.x1, into: &buf)
+        FfiConverterDouble.write(value.y1, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePdfPointRect_lift(_ buf: RustBuffer) throws -> PdfPointRect {
+    return try FfiConverterTypePdfPointRect.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePdfPointRect_lower(_ value: PdfPointRect) -> RustBuffer {
+    return FfiConverterTypePdfPointRect.lower(value)
+}
+
+
+/**
+ * Summary returned by [`reconcile_sidecars`].
+ */
+public struct PdfSidecarReconcileReport: Equatable, Hashable {
+    public var filesScanned: UInt32
+    public var highlightsApplied: UInt32
+    public var highlightsSkipped: UInt32
+    public var filesRejected: UInt32
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(filesScanned: UInt32, highlightsApplied: UInt32, highlightsSkipped: UInt32, filesRejected: UInt32) {
+        self.filesScanned = filesScanned
+        self.highlightsApplied = highlightsApplied
+        self.highlightsSkipped = highlightsSkipped
+        self.filesRejected = filesRejected
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension PdfSidecarReconcileReport: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePdfSidecarReconcileReport: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PdfSidecarReconcileReport {
+        return
+            try PdfSidecarReconcileReport(
+                filesScanned: FfiConverterUInt32.read(from: &buf), 
+                highlightsApplied: FfiConverterUInt32.read(from: &buf), 
+                highlightsSkipped: FfiConverterUInt32.read(from: &buf), 
+                filesRejected: FfiConverterUInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: PdfSidecarReconcileReport, into buf: inout [UInt8]) {
+        FfiConverterUInt32.write(value.filesScanned, into: &buf)
+        FfiConverterUInt32.write(value.highlightsApplied, into: &buf)
+        FfiConverterUInt32.write(value.highlightsSkipped, into: &buf)
+        FfiConverterUInt32.write(value.filesRejected, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePdfSidecarReconcileReport_lift(_ buf: RustBuffer) throws -> PdfSidecarReconcileReport {
+    return try FfiConverterTypePdfSidecarReconcileReport.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePdfSidecarReconcileReport_lower(_ value: PdfSidecarReconcileReport) -> RustBuffer {
+    return FfiConverterTypePdfSidecarReconcileReport.lower(value)
+}
+
+
+/**
+ * Outcome of toggling `local_only` on a PDF highlight source (Paper `H6` State 1/3).
+ */
+public struct PdfSourceLocalOnlyResult: Equatable, Hashable {
+    public var changed: Bool
+    public var localOnly: Bool
+    public var cancelledHighlightCount: UInt32
+    public var cancelledTotalCount: UInt32
+    public var queuedHighlightCount: UInt32
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(changed: Bool, localOnly: Bool, cancelledHighlightCount: UInt32, cancelledTotalCount: UInt32, queuedHighlightCount: UInt32) {
+        self.changed = changed
+        self.localOnly = localOnly
+        self.cancelledHighlightCount = cancelledHighlightCount
+        self.cancelledTotalCount = cancelledTotalCount
+        self.queuedHighlightCount = queuedHighlightCount
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension PdfSourceLocalOnlyResult: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePdfSourceLocalOnlyResult: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PdfSourceLocalOnlyResult {
+        return
+            try PdfSourceLocalOnlyResult(
+                changed: FfiConverterBool.read(from: &buf), 
+                localOnly: FfiConverterBool.read(from: &buf), 
+                cancelledHighlightCount: FfiConverterUInt32.read(from: &buf), 
+                cancelledTotalCount: FfiConverterUInt32.read(from: &buf), 
+                queuedHighlightCount: FfiConverterUInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: PdfSourceLocalOnlyResult, into buf: inout [UInt8]) {
+        FfiConverterBool.write(value.changed, into: &buf)
+        FfiConverterBool.write(value.localOnly, into: &buf)
+        FfiConverterUInt32.write(value.cancelledHighlightCount, into: &buf)
+        FfiConverterUInt32.write(value.cancelledTotalCount, into: &buf)
+        FfiConverterUInt32.write(value.queuedHighlightCount, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePdfSourceLocalOnlyResult_lift(_ buf: RustBuffer) throws -> PdfSourceLocalOnlyResult {
+    return try FfiConverterTypePdfSourceLocalOnlyResult.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePdfSourceLocalOnlyResult_lower(_ value: PdfSourceLocalOnlyResult) -> RustBuffer {
+    return FfiConverterTypePdfSourceLocalOnlyResult.lower(value)
+}
+
+
+/**
+ * Scope summary shown before re-enabling sync on a local-only PDF source (Paper `H6` State 3).
+ */
+public struct PdfSyncScopeSummary: Equatable, Hashable {
+    public var sourceFilename: String
+    public var pdfSizeBytes: UInt64
+    public var highlightCount: UInt32
+    public var commentCount: UInt32
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(sourceFilename: String, pdfSizeBytes: UInt64, highlightCount: UInt32, commentCount: UInt32) {
+        self.sourceFilename = sourceFilename
+        self.pdfSizeBytes = pdfSizeBytes
+        self.highlightCount = highlightCount
+        self.commentCount = commentCount
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension PdfSyncScopeSummary: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePdfSyncScopeSummary: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PdfSyncScopeSummary {
+        return
+            try PdfSyncScopeSummary(
+                sourceFilename: FfiConverterString.read(from: &buf), 
+                pdfSizeBytes: FfiConverterUInt64.read(from: &buf), 
+                highlightCount: FfiConverterUInt32.read(from: &buf), 
+                commentCount: FfiConverterUInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: PdfSyncScopeSummary, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.sourceFilename, into: &buf)
+        FfiConverterUInt64.write(value.pdfSizeBytes, into: &buf)
+        FfiConverterUInt32.write(value.highlightCount, into: &buf)
+        FfiConverterUInt32.write(value.commentCount, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePdfSyncScopeSummary_lift(_ buf: RustBuffer) throws -> PdfSyncScopeSummary {
+    return try FfiConverterTypePdfSyncScopeSummary.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePdfSyncScopeSummary_lower(_ value: PdfSyncScopeSummary) -> RustBuffer {
+    return FfiConverterTypePdfSyncScopeSummary.lower(value)
+}
+
+
 /**
  * The blocks a portal shows, in document order.
  */
@@ -26806,6 +28282,95 @@ public func FfiConverterTypeRelatedItemRecord_lift(_ buf: RustBuffer) throws -> 
 #endif
 public func FfiConverterTypeRelatedItemRecord_lower(_ value: RelatedItemRecord) -> RustBuffer {
     return FfiConverterTypeRelatedItemRecord.lower(value)
+}
+
+
+/**
+ * Input record for relocating a highlight to a moved/updated PDF or confirmed candidate.
+ */
+public struct RelocatePdfHighlightInput: Equatable, Hashable {
+    public var sourceKind: SourceKind?
+    public var sourceId: String?
+    public var ownerNoteId: String?
+    public var clearOwnerNoteId: Bool
+    public var sourceHash: String?
+    public var clearSourceHash: Bool
+    public var sourceFilename: String?
+    public var page: UInt32
+    public var rects: [NormalizedRect]
+    public var anchorState: AnchorState
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(sourceKind: SourceKind? = nil, sourceId: String? = nil, ownerNoteId: String? = nil, clearOwnerNoteId: Bool = false, sourceHash: String? = nil, clearSourceHash: Bool = false, sourceFilename: String? = nil, page: UInt32, rects: [NormalizedRect], anchorState: AnchorState) {
+        self.sourceKind = sourceKind
+        self.sourceId = sourceId
+        self.ownerNoteId = ownerNoteId
+        self.clearOwnerNoteId = clearOwnerNoteId
+        self.sourceHash = sourceHash
+        self.clearSourceHash = clearSourceHash
+        self.sourceFilename = sourceFilename
+        self.page = page
+        self.rects = rects
+        self.anchorState = anchorState
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension RelocatePdfHighlightInput: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeRelocatePdfHighlightInput: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> RelocatePdfHighlightInput {
+        return
+            try RelocatePdfHighlightInput(
+                sourceKind: FfiConverterOptionTypeSourceKind.read(from: &buf), 
+                sourceId: FfiConverterOptionString.read(from: &buf), 
+                ownerNoteId: FfiConverterOptionString.read(from: &buf), 
+                clearOwnerNoteId: FfiConverterBool.read(from: &buf), 
+                sourceHash: FfiConverterOptionString.read(from: &buf), 
+                clearSourceHash: FfiConverterBool.read(from: &buf), 
+                sourceFilename: FfiConverterOptionString.read(from: &buf), 
+                page: FfiConverterUInt32.read(from: &buf), 
+                rects: FfiConverterSequenceTypeNormalizedRect.read(from: &buf), 
+                anchorState: FfiConverterTypeAnchorState.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: RelocatePdfHighlightInput, into buf: inout [UInt8]) {
+        FfiConverterOptionTypeSourceKind.write(value.sourceKind, into: &buf)
+        FfiConverterOptionString.write(value.sourceId, into: &buf)
+        FfiConverterOptionString.write(value.ownerNoteId, into: &buf)
+        FfiConverterBool.write(value.clearOwnerNoteId, into: &buf)
+        FfiConverterOptionString.write(value.sourceHash, into: &buf)
+        FfiConverterBool.write(value.clearSourceHash, into: &buf)
+        FfiConverterOptionString.write(value.sourceFilename, into: &buf)
+        FfiConverterUInt32.write(value.page, into: &buf)
+        FfiConverterSequenceTypeNormalizedRect.write(value.rects, into: &buf)
+        FfiConverterTypeAnchorState.write(value.anchorState, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeRelocatePdfHighlightInput_lift(_ buf: RustBuffer) throws -> RelocatePdfHighlightInput {
+    return try FfiConverterTypeRelocatePdfHighlightInput.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeRelocatePdfHighlightInput_lower(_ value: RelocatePdfHighlightInput) -> RustBuffer {
+    return FfiConverterTypeRelocatePdfHighlightInput.lower(value)
 }
 
 
@@ -31391,6 +32956,79 @@ public func FfiConverterTypeWikiTargetMatch_lower(_ value: WikiTargetMatch) -> R
 }
 
 
+
+public enum AnchorState: Equatable, Hashable {
+    
+    case anchored
+    case ambiguous
+    case unplaced
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension AnchorState: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAnchorState: FfiConverterRustBuffer {
+    typealias SwiftType = AnchorState
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AnchorState {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .anchored
+        
+        case 2: return .ambiguous
+        
+        case 3: return .unplaced
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: AnchorState, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .anchored:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .ambiguous:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .unplaced:
+            writeInt(&buf, Int32(3))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAnchorState_lift(_ buf: RustBuffer) throws -> AnchorState {
+    return try FfiConverterTypeAnchorState.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAnchorState_lower(_ value: AnchorState) -> RustBuffer {
+    return FfiConverterTypeAnchorState.lower(value)
+}
+
+
+
 /**
  * Failures of one HTTP call to the sync server (chapters 00 §0.4, 00 §0.5).
  *
@@ -35676,6 +37314,162 @@ public func FfiConverterTypeFileTextOwner_lower(_ value: FileTextOwner) -> RustB
 
 
 /**
+ * The five highlight colors from Paper `H0`/`H2`.
+ */
+
+public enum HighlightColor: Equatable, Hashable {
+    
+    case yellow
+    case green
+    case blue
+    case rose
+    case lavender
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension HighlightColor: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeHighlightColor: FfiConverterRustBuffer {
+    typealias SwiftType = HighlightColor
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> HighlightColor {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .yellow
+        
+        case 2: return .green
+        
+        case 3: return .blue
+        
+        case 4: return .rose
+        
+        case 5: return .lavender
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: HighlightColor, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .yellow:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .green:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .blue:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .rose:
+            writeInt(&buf, Int32(4))
+        
+        
+        case .lavender:
+            writeInt(&buf, Int32(5))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeHighlightColor_lift(_ buf: RustBuffer) throws -> HighlightColor {
+    return try FfiConverterTypeHighlightColor.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeHighlightColor_lower(_ value: HighlightColor) -> RustBuffer {
+    return FfiConverterTypeHighlightColor.lower(value)
+}
+
+
+
+
+public enum HighlightKind: Equatable, Hashable {
+    
+    case text
+    case area
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension HighlightKind: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeHighlightKind: FfiConverterRustBuffer {
+    typealias SwiftType = HighlightKind
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> HighlightKind {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .text
+        
+        case 2: return .area
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: HighlightKind, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .text:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .area:
+            writeInt(&buf, Int32(2))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeHighlightKind_lift(_ buf: RustBuffer) throws -> HighlightKind {
+    return try FfiConverterTypeHighlightKind.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeHighlightKind_lower(_ value: HighlightKind) -> RustBuffer {
+    return FfiConverterTypeHighlightKind.lower(value)
+}
+
+
+
+/**
  * `ArticleCapture.extractionStatus`.
  */
 
@@ -36824,6 +38618,172 @@ public func FfiConverterTypeNotificationPermission_lower(_ value: NotificationPe
 
 
 /**
+ * Redaction-safe lookup outcome for a `memry://pdf-highlight/<id>` reference.
+ */
+
+public enum PdfHighlightReference: Equatable, Hashable {
+    
+    case active(highlight: PdfHighlightRecord, privacy: PdfSourcePrivacy
+    )
+    case deleted(page: UInt32
+    )
+    case excluded
+    case notFound
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension PdfHighlightReference: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePdfHighlightReference: FfiConverterRustBuffer {
+    typealias SwiftType = PdfHighlightReference
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PdfHighlightReference {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .active(highlight: try FfiConverterTypePdfHighlightRecord.read(from: &buf), privacy: try FfiConverterTypePdfSourcePrivacy.read(from: &buf)
+        )
+        
+        case 2: return .deleted(page: try FfiConverterUInt32.read(from: &buf)
+        )
+        
+        case 3: return .excluded
+        
+        case 4: return .notFound
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: PdfHighlightReference, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case let .active(highlight,privacy):
+            writeInt(&buf, Int32(1))
+            FfiConverterTypePdfHighlightRecord.write(highlight, into: &buf)
+            FfiConverterTypePdfSourcePrivacy.write(privacy, into: &buf)
+            
+        
+        case let .deleted(page):
+            writeInt(&buf, Int32(2))
+            FfiConverterUInt32.write(page, into: &buf)
+            
+        
+        case .excluded:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .notFound:
+            writeInt(&buf, Int32(4))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePdfHighlightReference_lift(_ buf: RustBuffer) throws -> PdfHighlightReference {
+    return try FfiConverterTypePdfHighlightReference.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePdfHighlightReference_lower(_ value: PdfHighlightReference) -> RustBuffer {
+    return FfiConverterTypePdfHighlightReference.lower(value)
+}
+
+
+
+/**
+ * Effective sync/visibility boundary of a PDF highlight source.
+ */
+
+public enum PdfSourcePrivacy: Equatable, Hashable {
+    
+    case syncable
+    case localOnly
+    case excluded
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension PdfSourcePrivacy: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePdfSourcePrivacy: FfiConverterRustBuffer {
+    typealias SwiftType = PdfSourcePrivacy
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PdfSourcePrivacy {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .syncable
+        
+        case 2: return .localOnly
+        
+        case 3: return .excluded
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: PdfSourcePrivacy, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .syncable:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .localOnly:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .excluded:
+            writeInt(&buf, Int32(3))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePdfSourcePrivacy_lift(_ buf: RustBuffer) throws -> PdfSourcePrivacy {
+    return try FfiConverterTypePdfSourcePrivacy.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePdfSourcePrivacy_lower(_ value: PdfSourcePrivacy) -> RustBuffer {
+    return FfiConverterTypePdfSourcePrivacy.lower(value)
+}
+
+
+
+/**
  * Why a portal shows what it shows.
  */
 
@@ -37960,6 +39920,75 @@ public func FfiConverterTypeSemanticError_lift(_ buf: RustBuffer) throws -> Sema
 public func FfiConverterTypeSemanticError_lower(_ value: SemanticError) -> RustBuffer {
     return FfiConverterTypeSemanticError.lower(value)
 }
+
+
+/**
+ * Whether the highlight targets a vault PDF file-note or a managed `/pdf` attachment.
+ */
+
+public enum SourceKind: Equatable, Hashable {
+    
+    case fileNote
+    case attachment
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension SourceKind: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeSourceKind: FfiConverterRustBuffer {
+    typealias SwiftType = SourceKind
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SourceKind {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .fileNote
+        
+        case 2: return .attachment
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: SourceKind, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .fileNote:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .attachment:
+            writeInt(&buf, Int32(2))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSourceKind_lift(_ buf: RustBuffer) throws -> SourceKind {
+    return try FfiConverterTypeSourceKind.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSourceKind_lower(_ value: SourceKind) -> RustBuffer {
+    return FfiConverterTypeSourceKind.lower(value)
+}
+
 
 
 
@@ -39940,6 +41969,54 @@ fileprivate struct FfiConverterOptionTypeParsedDate: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypePdfAnchorCandidate: FfiConverterRustBuffer {
+    typealias SwiftType = PdfAnchorCandidate?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypePdfAnchorCandidate.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypePdfAnchorCandidate.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypePdfHighlightRecord: FfiConverterRustBuffer {
+    typealias SwiftType = PdfHighlightRecord?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypePdfHighlightRecord.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypePdfHighlightRecord.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeReindexSummary: FfiConverterRustBuffer {
     typealias SwiftType = ReindexSummary?
 
@@ -40220,6 +42297,30 @@ fileprivate struct FfiConverterOptionTypeJournalBody: FfiConverterRustBuffer {
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterTypeJournalBody.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeSourceKind: FfiConverterRustBuffer {
+    typealias SwiftType = SourceKind?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeSourceKind.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeSourceKind.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -41524,6 +43625,31 @@ fileprivate struct FfiConverterSequenceTypeLinkedTask: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeNormalizedRect: FfiConverterRustBuffer {
+    typealias SwiftType = [NormalizedRect]
+
+    public static func write(_ value: [NormalizedRect], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeNormalizedRect.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [NormalizedRect] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [NormalizedRect]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeNormalizedRect.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeNoteListDetail: FfiConverterRustBuffer {
     typealias SwiftType = [NoteListDetail]
 
@@ -41641,6 +43767,181 @@ fileprivate struct FfiConverterSequenceTypeOutgoingLink: FfiConverterRustBuffer 
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeOutgoingLink.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypePdfAnchorCandidate: FfiConverterRustBuffer {
+    typealias SwiftType = [PdfAnchorCandidate]
+
+    public static func write(_ value: [PdfAnchorCandidate], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypePdfAnchorCandidate.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [PdfAnchorCandidate] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [PdfAnchorCandidate]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypePdfAnchorCandidate.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypePdfHighlightCanvasRef: FfiConverterRustBuffer {
+    typealias SwiftType = [PdfHighlightCanvasRef]
+
+    public static func write(_ value: [PdfHighlightCanvasRef], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypePdfHighlightCanvasRef.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [PdfHighlightCanvasRef] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [PdfHighlightCanvasRef]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypePdfHighlightCanvasRef.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypePdfHighlightNoteRef: FfiConverterRustBuffer {
+    typealias SwiftType = [PdfHighlightNoteRef]
+
+    public static func write(_ value: [PdfHighlightNoteRef], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypePdfHighlightNoteRef.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [PdfHighlightNoteRef] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [PdfHighlightNoteRef]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypePdfHighlightNoteRef.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypePdfHighlightRecord: FfiConverterRustBuffer {
+    typealias SwiftType = [PdfHighlightRecord]
+
+    public static func write(_ value: [PdfHighlightRecord], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypePdfHighlightRecord.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [PdfHighlightRecord] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [PdfHighlightRecord]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypePdfHighlightRecord.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypePdfHighlightSearchHit: FfiConverterRustBuffer {
+    typealias SwiftType = [PdfHighlightSearchHit]
+
+    public static func write(_ value: [PdfHighlightSearchHit], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypePdfHighlightSearchHit.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [PdfHighlightSearchHit] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [PdfHighlightSearchHit]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypePdfHighlightSearchHit.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypePdfPageTextInput: FfiConverterRustBuffer {
+    typealias SwiftType = [PdfPageTextInput]
+
+    public static func write(_ value: [PdfPageTextInput], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypePdfPageTextInput.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [PdfPageTextInput] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [PdfPageTextInput]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypePdfPageTextInput.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypePdfPageTextSpan: FfiConverterRustBuffer {
+    typealias SwiftType = [PdfPageTextSpan]
+
+    public static func write(_ value: [PdfPageTextSpan], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypePdfPageTextSpan.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [PdfPageTextSpan] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [PdfPageTextSpan]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypePdfPageTextSpan.read(from: &buf))
         }
         return seq
     }
@@ -43349,6 +45650,31 @@ public func wikiLinkCandidates(query: String, notes: [NoteSummary], limit: UInt3
 })
 }
 /**
+ * Stateless cross-engine anchor matcher exported directly over UniFFI.
+ */
+public func matchPdfHighlightAnchor(query: PdfAnchorQuery, pages: [PdfPageTextInput]) -> PdfAnchorMatchResult  {
+    return try!  FfiConverterTypePdfAnchorMatchResult_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_memry_core_fn_func_match_pdf_highlight_anchor(
+        FfiConverterTypePdfAnchorQuery_lower(query),
+        FfiConverterSequenceTypePdfPageTextInput.lower(pages),uniffiCallStatus
+    )
+})
+}
+/**
+ * Stateless PDF coordinate normalizer (CropBox + Rotate -> normalized `[0, 1]`).
+ */
+public func normalizePdfHighlightRect(rect: PdfPointRect, cropBox: PdfPointRect, rotationDeg: Int32) -> NormalizedRect  {
+    return try!  FfiConverterTypeNormalizedRect_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_memry_core_fn_func_normalize_pdf_highlight_rect(
+        FfiConverterTypePdfPointRect_lower(rect),
+        FfiConverterTypePdfPointRect_lower(cropBox),
+        FfiConverterInt32.lower(rotationDeg),uniffiCallStatus
+    )
+})
+}
+/**
  * The `dueWindows` section of `task-parsing.json` evaluated at every `at`
  * entry's `now`, in the file's own shape.
  */
@@ -43570,6 +45896,12 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_memry_core_checksum_func_wiki_link_candidates() != 17581) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_memry_core_checksum_func_match_pdf_highlight_anchor() != 53485) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_memry_core_checksum_func_normalize_pdf_highlight_rect() != 23238) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_memry_core_checksum_func_task_due_windows_conformance() != 7716) {
@@ -44310,6 +46642,51 @@ private let initializationResult: InitializationResult = {
     if (uniffi_memry_core_checksum_method_noteswriter_set_icon_with_color() != 45357) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_memry_core_checksum_method_pdfhighlights_create() != 49859) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_memry_core_checksum_method_pdfhighlights_get() != 29992) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_memry_core_checksum_method_pdfhighlights_list_for_source() != 53368) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_memry_core_checksum_method_pdfhighlights_recolor() != 64092) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_memry_core_checksum_method_pdfhighlights_reconcile_sidecars() != 29085) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_memry_core_checksum_method_pdfhighlights_relocate() != 24629) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_memry_core_checksum_method_pdfhighlights_resolve_reference() != 34312) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_memry_core_checksum_method_pdfhighlights_search() != 54875) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_memry_core_checksum_method_pdfhighlights_set_comment() != 36439) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_memry_core_checksum_method_pdfhighlights_set_source_local_only() != 54752) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_memry_core_checksum_method_pdfhighlights_soft_delete() != 28143) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_memry_core_checksum_method_pdfhighlights_source_privacy() != 20488) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_memry_core_checksum_method_pdfhighlights_sync_enable_scope_summary() != 54804) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_memry_core_checksum_method_pdfhighlights_undo_delete() != 27508) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_memry_core_checksum_method_pdfhighlights_used_in() != 22151) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_memry_core_checksum_method_runtimehost_on_background() != 23225) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -44839,6 +47216,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_memry_core_checksum_method_vault_notes_writer() != 9506) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_memry_core_checksum_method_vault_pdf_highlights() != 57632) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_memry_core_checksum_method_vault_search() != 55225) {

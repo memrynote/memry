@@ -45,13 +45,23 @@ pub fn heal_projections(conn: &Connection) -> Result<usize, StorageError> {
         return Ok(0);
     }
     let tx = nested_tx::begin(conn).map_err(failed)?;
-    let healed = replay(
+    let mut healed = replay(
         &tx,
         "SELECT s.item_type, s.item_id FROM sync_items s
          LEFT JOIN canvases c ON c.id = s.item_id
          WHERE s.item_type = 'canvas' AND s.payload IS NOT NULL
            AND s.corrupt_reason IS NULL
            AND (c.id IS NULL OR c.synced_at IS NULL OR c.synced_at < s.updated_at)
+         ORDER BY s.item_id",
+        None,
+    )?;
+    healed += replay(
+        &tx,
+        "SELECT s.item_type, s.item_id FROM sync_items s
+         LEFT JOIN pdf_highlights h ON h.id = s.item_id
+         WHERE s.item_type = 'pdf_highlight' AND s.payload IS NOT NULL
+           AND s.corrupt_reason IS NULL
+           AND (h.id IS NULL OR h.synced_at IS NULL OR h.synced_at < s.updated_at)
          ORDER BY s.item_id",
         None,
     )?;

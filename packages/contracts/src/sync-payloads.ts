@@ -1,7 +1,10 @@
 import { z } from 'zod'
 import { FieldClocksSchema, VectorClockSchema } from './sync-api'
 import { ViewConfigSchema } from './folder-view-api'
+import { PdfHighlightSyncPayloadSchema, type PdfHighlightSyncPayload } from './pdf-highlights-api'
 import { TemplatePropertySchema } from './templates-api'
+
+export { PdfHighlightSyncPayloadSchema, type PdfHighlightSyncPayload }
 
 /**
  * A sync timestamp, accepted in either shape a shipped client has ever sent.
