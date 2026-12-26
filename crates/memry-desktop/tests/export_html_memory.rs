@@ -144,6 +144,18 @@ fn mid_write_export_error_leaves_no_partial_or_temp_file() {
     assert_eq!(err.source.kind(), io::ErrorKind::BrokenPipe);
     assert_eq!(fs::read(&existing_target).unwrap(), b"original-content");
 
+    // Case 3: panic mid-write still removes the sibling `.tmp` file.
+    let panic_target = dir.path().join("panicked.html");
+    let panicked = std::panic::catch_unwind(|| {
+        let _ = atomic_write_streamed(&panic_target, |writer| {
+            writer.write_all(b"<html>before-panic")?;
+            writer.flush()?;
+            panic!("simulated mid-write panic");
+        });
+    });
+    assert!(panicked.is_err());
+    assert!(!panic_target.exists());
+
     // No `.tmp` files remain in the output directory.
     let leftovers: Vec<_> = fs::read_dir(dir.path())
         .unwrap()

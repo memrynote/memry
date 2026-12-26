@@ -136,7 +136,7 @@ impl<'q> Nearest<'q> {
             what: format!("vectors.db holds an unreadable vector for {note_id}"),
         })?;
         let cosine = self.query.dot(&vector);
-        if cosine < QUERY_FLOOR {
+        if cosine.is_nan() || cosine < QUERY_FLOOR {
             return Ok(());
         }
         let heap = if window == 0 {

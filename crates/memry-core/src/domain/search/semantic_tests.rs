@@ -248,3 +248,20 @@ fn an_unreadable_vector_after_full_heap_still_fails_the_leg() {
     rows.push(("bad".into(), 0, bad));
     assert!(nearest(&query(), rows).is_err());
 }
+
+#[test]
+fn a_nan_dot_product_is_dropped_by_the_floor() {
+    // Finite components whose dot product overflows to +inf + (-inf) = NaN.
+    let mut q_bytes = [0u8; 1024];
+    let mut v_bytes = [0u8; 1024];
+    q_bytes[0..4].copy_from_slice(&f32::MAX.to_le_bytes());
+    q_bytes[4..8].copy_from_slice(&f32::MAX.to_le_bytes());
+    v_bytes[0..4].copy_from_slice(&f32::MAX.to_le_bytes());
+    v_bytes[4..8].copy_from_slice(&(-f32::MAX).to_le_bytes());
+    let extreme_q = Vector::from_le_bytes(&q_bytes).unwrap();
+    let extreme_v = Vector::from_le_bytes(&v_bytes).unwrap();
+    assert!(extreme_q.dot(&extreme_v).is_nan());
+
+    let hits = nearest(&extreme_q, vec![("nan-dot".into(), 0, v_bytes)]).unwrap();
+    assert!(hits.is_empty(), "NaN cosine must not pass QUERY_FLOOR");
+}

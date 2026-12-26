@@ -130,36 +130,57 @@ pub fn stage_streamed_create(
 }
 
 /// Atomically replaces `target` by streaming into a sibling temp file through a
-/// buffered writer and renaming it into place once `write_body` and `flush`
-/// succeed. Any error removes the temp file and leaves `target` untouched.
+/// buffered writer, syncing the file, renaming it into place with transient
+/// retries, and syncing the directory. Any error or panic removes the temp file
+/// (after closing its handle) and leaves `target` untouched.
 pub fn atomic_write_streamed(
     target: &Path,
     write_body: impl FnOnce(&mut BufWriter<fs::File>) -> io::Result<()>,
 ) -> Result<(), WriteError> {
+    struct TempGuard {
+        path: PathBuf,
+        armed: bool,
+    }
+    impl Drop for TempGuard {
+        fn drop(&mut self) {
+            if self.armed {
+                remove_temp(&self.path, false);
+            }
+        }
+    }
+
     let fail = |source| WriteError {
         path: target.to_path_buf(),
         source,
     };
     let dir = folder_of(target);
     let temp = dir.join(temp_name());
-    let result = (|| {
-        // Default permissions (matching `std::fs::write` for user-exported files),
-        // created exclusively (`O_CREAT | O_EXCL`) so symlinks are never followed.
-        let file = OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&temp)?;
-        let mut writer = BufWriter::with_capacity(STREAM_BUF_BYTES, file);
-        write_body(&mut writer)?;
-        writer.flush()?;
-        drop(writer);
-        carry_over_attributes(target, &temp);
-        replace_file(&temp, target)
-    })();
-    if result.is_err() {
-        remove_temp(&temp, false);
-    }
-    result.map_err(fail)
+    // Declared before `file`/`writer` so on Windows the handle closes before
+    // `TempGuard::drop` unlinks `temp` on error or unwind.
+    let mut guard = TempGuard {
+        path: temp.clone(),
+        armed: true,
+    };
+    // Default permissions (matching `std::fs::write` for user-exported files),
+    // created exclusively (`O_CREAT | O_EXCL`) so symlinks are never followed.
+    let file = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&temp)
+        .map_err(fail)?;
+    let mut writer = BufWriter::with_capacity(STREAM_BUF_BYTES, file);
+    write_body(&mut writer).map_err(fail)?;
+    let file = writer
+        .into_inner()
+        .map_err(io::IntoInnerError::into_error)
+        .map_err(fail)?;
+    file.sync_all().map_err(fail)?;
+    drop(file);
+    carry_over_attributes(target, &temp);
+    with_transient_retry(&default_delays(), || replace_file(&temp, target)).map_err(fail)?;
+    guard.armed = false;
+    sync_dir(dir);
+    Ok(())
 }
 
 /// [`super::atomic_create_checked`] for bytes read from `content` as they are written, never all in

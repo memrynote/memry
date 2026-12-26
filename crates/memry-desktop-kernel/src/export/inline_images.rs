@@ -279,7 +279,7 @@ const STREAM_CHUNK_BYTES: usize = 48 * 1024;
 
 enum ApprovedFile {
     Cached(String),
-    Streamed,
+    Streamed(u64),
 }
 
 enum SrcOutcome {
@@ -325,7 +325,9 @@ impl<'h> Inliner<'h> {
                 SrcOutcome::Skipped => None,
                 SrcOutcome::Inlined(id) => match self.by_file.get(id) {
                     Some(ApprovedFile::Cached(_)) => Some(ResolvedImage::Cached(*id)),
-                    Some(ApprovedFile::Streamed) => self.reopen_streamed(src, source, between),
+                    Some(ApprovedFile::Streamed(approved_len)) => {
+                        self.reopen_streamed(src, source, *approved_len, between)
+                    }
                     None => None,
                 },
             };
@@ -366,11 +368,12 @@ impl<'h> Inliner<'h> {
         &self,
         src: &str,
         source: ImageSource<'_>,
+        approved_len: u64,
         between: &mut dyn FnMut(),
     ) -> Option<ResolvedImage> {
         let target = resolve_local_path(src, source)?;
         let (file, mime) = open_target(&target, source, between).ok()??;
-        let len = file.metadata().ok()?.len();
+        let len = file.metadata().ok()?.len().min(approved_len);
         Some(ResolvedImage::Stream { file, mime, len })
     }
 
@@ -391,8 +394,8 @@ impl<'h> Inliner<'h> {
         if let Some(approved) = self.by_file.get(&id) {
             return match approved {
                 ApprovedFile::Cached(_) => Ok((id, ResolvedImage::Cached(id))),
-                ApprovedFile::Streamed => {
-                    let len = file.metadata()?.len();
+                ApprovedFile::Streamed(approved_len) => {
+                    let len = file.metadata()?.len().min(*approved_len);
                     Ok((id, ResolvedImage::Stream { file, mime, len }))
                 }
             };
@@ -415,7 +418,7 @@ impl<'h> Inliner<'h> {
         }
         self.total += uri_len;
         READS.with(|reads| reads.set(reads.get() + 1));
-        self.by_file.insert(id, ApprovedFile::Streamed);
+        self.by_file.insert(id, ApprovedFile::Streamed(len));
         Ok((id, ResolvedImage::Stream { file, mime, len }))
     }
 
