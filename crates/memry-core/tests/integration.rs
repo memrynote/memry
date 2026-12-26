@@ -141,6 +141,8 @@ mod body_edit_split;
 mod body_tags_reindex;
 #[path = "body_write_handles.rs"]
 mod body_write_handles;
+#[path = "bulk_write_transactions.rs"]
+mod bulk_write_transactions;
 #[path = "calendar_all_day_zone.rs"]
 mod calendar_all_day_zone;
 #[path = "calendar_caldav_merge_export.rs"]
