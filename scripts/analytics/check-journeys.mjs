@@ -9,7 +9,8 @@ CREATE TABLE events AS
 SELECT id AS distinct_id, event, today() - days * INTERVAL 1 DAY + minute_offset * INTERVAL 1 MINUTE AS timestamp,
   struct_pack(install_hash := id, "$session_id" := session_key, environment := 'production',
     platform := 'darwin', app_version := '2026.1225.1', runtime := IF(id='old', 'electron', 'tauri'),
-    launch_kind := IF(id='upgrade', 'upgrade', 'fresh_install'), action := action,
+    launch_kind := IF(id='upgrade', 'upgrade', 'fresh_install'), migration_mode := NULL::VARCHAR,
+    action := action,
     result := result, surface := 'notes', save_stage := 'ipc_update', source := 'later_day',
     setting := NULL::VARCHAR, duration_ms := duration, memory_rss_mb := 32,
     hang_kind := 'main', sync_queue_age_ms := 12) AS properties
@@ -194,6 +195,44 @@ for (const n of [10, 30, 100]) {
     }
   )
 }
+const launches = `
+INSERT INTO events
+SELECT distinct_id, event_name, timestamp, struct_update(properties,
+  "$session_id" := session_key, launch_kind := kind, migration_mode := mode)
+FROM events CROSS JOIN (VALUES
+  ('first', 'app_started', 'upgrade', NULL),
+  ('first', 'migration_started', NULL, 'first'),
+  ('first', 'migration_started', NULL, 'retry'),
+  ('first', 'app_launch_phase_completed', 'upgrade', NULL),
+  ('retry', 'migration_started', NULL, 'sign_in_retry'),
+  ('retry', 'app_launch_phase_completed', 'upgrade', NULL),
+  ('routine', 'app_started', 'routine', NULL),
+  ('routine', 'migration_started', NULL, 'deferred_open'),
+  ('routine', 'app_launch_phase_completed', NULL, NULL),
+  ('missing', 'app_launch_phase_completed', NULL, NULL)
+) AS cases(session_key, event_name, kind, mode)
+WHERE event = 'app_launch_phase_completed' AND properties.duration_ms = '12';
+`
+for (const file of [
+  'performance/01-desktop-performance-summary',
+  'release-decision/05-time-to-usability'
+]) {
+  const rows = report(file, launches).filter(
+    (r) => r.metric_name === 'launch_note_readable_ms' || r.phase === 'note_readable'
+  )
+  assert.deepEqual(
+    rows.map((r) => [r.launch_kind, r.sample_count]).toSorted(),
+    [
+      ['first_migration', 1],
+      ['migration_retry', 1],
+      ['routine', 1],
+      ['unknown', 1],
+      ['upgrade', 1]
+    ],
+    file
+  )
+}
+
 const phases = report('release-decision/05-time-to-usability')
 assert.equal(phases.length, 1)
 check(phases[0], {
