@@ -75,6 +75,7 @@ use crate::sync::attachments::queue::VaultFiles;
 #[cfg(feature = "markdown")]
 pub mod block_refs;
 mod body_cache;
+mod boundary_hash;
 #[cfg(feature = "markdown")]
 mod embed_links;
 mod filter;
@@ -92,12 +93,15 @@ pub mod portal_reads;
 mod query;
 mod ranked;
 pub mod recents;
+mod refresh;
 mod reindex_pass;
+mod reindex_plan;
 pub mod semantic;
 mod snippet;
 pub(crate) mod source;
 #[cfg(feature = "markdown")]
 mod unfed_file;
+mod watermarks;
 
 pub use links::LinkChanges;
 #[doc(hidden)]
@@ -106,15 +110,16 @@ pub use literal_links::steps as literal_link_steps;
 pub(crate) use body_cache::{body_document, body_version, crdt_failed};
 pub use filter::{ModifiedRange, SearchFilter, SearchType};
 pub use inbox::{INBOX_RANK, INBOX_WATERMARK_KEY};
-#[cfg(feature = "markdown")]
-pub use maintenance::refresh_note_text;
 pub use maintenance::{
     DATA_VERSION_KEY, NOTES_WATERMARK_KEY, Reindexed, STAMPS_KEY, TASKS_WATERMARK_KEY,
-    refresh_note_fts, refresh_tasks,
 };
+#[cfg(feature = "markdown")]
+pub use refresh::refresh_note_text;
+pub use refresh::{refresh_note_fts, refresh_tasks};
 pub use reindex_pass::{
     BATCH_NOTES, BATCH_TIME, RESUME_KEY, ReindexPass, Step as ReindexStep, reindex, reindex_until,
 };
+pub(crate) use reindex_plan::SyncedAnchor;
 
 /// Refreshes a single note/journal or inbox capture's FTS row without touching
 /// `index_meta` watermarks.

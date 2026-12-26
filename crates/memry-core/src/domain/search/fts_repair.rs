@@ -18,16 +18,17 @@ use crate::api::errors::StorageError;
 use crate::storage::guard::is_damage;
 use crate::storage::nested_tx;
 
+use super::watermarks::{INBOX_TIE_KEY, NOTES_TIE_KEY, TASKS_TIE_KEY};
 use super::{
     DATA_VERSION_KEY, INBOX_WATERMARK_KEY, NOTES_WATERMARK_KEY, RESUME_KEY, TASKS_WATERMARK_KEY,
     failed,
 };
 
-/// The search tables and the `index_meta` watermark of each.
-const TABLES: [(&str, &str); 3] = [
-    ("fts_notes", NOTES_WATERMARK_KEY),
-    ("fts_tasks", TASKS_WATERMARK_KEY),
-    ("fts_inbox", INBOX_WATERMARK_KEY),
+/// The search tables, their `index_meta` watermark, and their boundary tie key.
+const TABLES: [(&str, &str, &str); 3] = [
+    ("fts_notes", NOTES_WATERMARK_KEY, NOTES_TIE_KEY),
+    ("fts_tasks", TASKS_WATERMARK_KEY, TASKS_TIE_KEY),
+    ("fts_inbox", INBOX_WATERMARK_KEY, INBOX_TIE_KEY),
 ];
 
 /// Whether a failed search or reindex may come from a damaged search table, and so is worth
@@ -56,7 +57,7 @@ pub fn suspects_damage(error: &StorageError) -> bool {
 pub fn repair(index: &Connection) -> Result<Vec<&'static str>, StorageError> {
     let transaction = nested_tx::begin(index).map_err(failed)?;
     let mut rebuilt = Vec::new();
-    for (table, watermark) in TABLES {
+    for (table, watermark, tie_key) in TABLES {
         match transaction.execute(
             &format!("INSERT INTO {table}({table}) VALUES('integrity-check')"),
             [],
@@ -91,8 +92,8 @@ pub fn repair(index: &Connection) -> Result<Vec<&'static str>, StorageError> {
         transaction.execute_batch(&rebuild).map_err(failed)?;
         transaction
             .execute(
-                "DELETE FROM index_meta WHERE key IN (?1, ?2, ?3)",
-                params![watermark, DATA_VERSION_KEY, RESUME_KEY],
+                "DELETE FROM index_meta WHERE key IN (?1, ?2, ?3, ?4)",
+                params![watermark, tie_key, DATA_VERSION_KEY, RESUME_KEY],
             )
             .map_err(failed)?;
         rebuilt.push(table);
@@ -227,6 +228,33 @@ mod tests {
             ),
             1
         );
+    }
+
+    #[test]
+    fn rebuilt_fts_notes_and_fts_inbox_keep_their_id_indexes() {
+        let index = index_with_rows();
+        index
+            .execute_batch(
+                "INSERT INTO fts_inbox (id, title, content, transcription, source_title)
+                   VALUES ('i1', 'Cap', '', '', '');
+                 UPDATE fts_notes_data SET block = x'ffffffffffffffffffffffffffffffff';
+                 UPDATE fts_inbox_data SET block = x'ffffffffffffffffffffffffffffffff';",
+            )
+            .expect("damage fts_notes and fts_inbox");
+
+        assert_eq!(repair(&index).expect("repair"), ["fts_notes", "fts_inbox"]);
+        for name in ["idx_fts_notes_content_id", "idx_fts_inbox_content_id"] {
+            assert_eq!(
+                count(
+                    &index,
+                    &format!(
+                        "SELECT count(*) FROM sqlite_master WHERE type = 'index' AND name = '{name}'"
+                    ),
+                ),
+                1,
+                "{name} recreated after repair"
+            );
+        }
     }
 
     #[test]

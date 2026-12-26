@@ -122,13 +122,10 @@ fn alias_hits(
         let Some(kind) = hit_kind(data, kind, &id)? else {
             continue;
         };
+        // `fts_notes.id` is UNINDEXED; seek `c0` via `idx_fts_notes_content_id` (index migration 0016).
         let title: Option<Option<String>> = index
-            .query_row(
-                "SELECT title FROM fts_notes WHERE id = ?1",
-                params![&id],
-                |row| row.get(0),
-            )
-            .optional()
+            .prepare_cached("SELECT c1 FROM fts_notes_content WHERE c0 = ?1 ORDER BY id LIMIT 1")
+            .and_then(|mut stmt| stmt.query_row(params![&id], |row| row.get(0)).optional())
             .map_err(failed)?;
         let Some(title) = title else {
             continue;

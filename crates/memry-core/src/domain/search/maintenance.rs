@@ -25,22 +25,18 @@
 //! the rows of anything else are dropped ([`super::reindex_pass`]). `fts_inbox` is [`super::inbox`]'s, called
 //! from here with its own watermark.
 
-use std::collections::BTreeSet;
-
 use rusqlite::{Connection, OptionalExtension as _, params};
 
 use crate::api::errors::StorageError;
 use crate::crdt::blocks::extract_blocks;
-use crate::crdt::update_log::LOCAL_NAMESPACE_PREFIX;
 use crate::domain::body_tags;
 use crate::domain::file_text::{self, FileTextOwner};
 use crate::domain::note_previews;
 use crate::domain::wiki_target::WikiNames;
-use crate::storage::nested_tx;
 use crate::storage::repositories::projectors::{strings, text};
 use crate::sync::attachments::queue::VaultFiles;
 
-use super::body_cache::{body_document, body_text, crdt_failed};
+use super::body_cache::{ReplayedDoc, body_document, body_text, body_text_and_doc, crdt_failed};
 use super::failed;
 use super::links::{self, LinkChanges};
 use super::source::{NoteRow, note_row, read_payload};
@@ -84,72 +80,14 @@ pub struct Reindexed {
     pub links: LinkChanges,
 }
 
-/// Every note or journal whose record, body log or body snapshot moved at or
-/// after `from`, and the largest stamp seen.
-pub(super) fn note_candidates(
-    data: &Connection,
-    from: i64,
-) -> Result<(BTreeSet<String>, Option<i64>), StorageError> {
-    // A `synced_at` this device never wrote is read as "changed" rather than
-    // as "older than the watermark": a NULL compares false against every
-    // bound, so the null-tolerant reading is the only one that cannot lose a
-    // row. It costs a re-index per pass and never a missing note.
-    let sql = "
-        SELECT id AS doc_id, synced_at AS stamp FROM notes
-          WHERE synced_at IS NULL OR synced_at >= ?1
-        UNION ALL
-        SELECT id, synced_at FROM journal_entries
-          WHERE synced_at IS NULL OR synced_at >= ?1
-        UNION ALL
-        SELECT CASE WHEN doc_id LIKE ?2 THEN substr(doc_id, ?3) ELSE doc_id END, created_at
-          FROM yjs_updates WHERE created_at >= ?1
-        UNION ALL
-        SELECT CASE WHEN doc_id LIKE ?2 THEN substr(doc_id, ?3) ELSE doc_id END, compacted_at
-          FROM yjs_snapshots WHERE compacted_at >= ?1";
-    let local = format!("{LOCAL_NAMESPACE_PREFIX}%");
-    let skip = LOCAL_NAMESPACE_PREFIX.len() as i64 + 1;
-    candidates(data, sql, params![from, local, skip])
-}
-
-/// Every task whose projection row moved at or after `from`.
-pub(super) fn task_candidates(
-    data: &Connection,
-    from: i64,
-) -> Result<(BTreeSet<String>, Option<i64>), StorageError> {
-    candidates(
-        data,
-        "SELECT id AS doc_id, synced_at AS stamp FROM tasks
-           WHERE synced_at IS NULL OR synced_at >= ?1",
-        params![from],
-    )
-}
-
-pub(super) fn candidates(
-    data: &Connection,
-    sql: &str,
-    bound: &[&dyn rusqlite::ToSql],
-) -> Result<(BTreeSet<String>, Option<i64>), StorageError> {
-    let mut statement = data.prepare(sql).map_err(failed)?;
-    let rows = statement
-        .query_map(bound, |row| {
-            Ok((row.get::<_, String>(0)?, row.get::<_, Option<i64>>(1)?))
-        })
-        .map_err(failed)?;
-    let mut ids = BTreeSet::new();
-    let mut high: Option<i64> = None;
-    for row in rows {
-        let (id, stamp) = row.map_err(failed)?;
-        ids.insert(id);
-        high = high.max(stamp);
-    }
-    Ok((ids, high))
-}
-
 /// Re-indexes one note or journal, and notes what that did to its links.
-/// `files` reads the note's file while the app has not fed it ([`note_content`]).
+/// `names` is `Some` for full/bulk passes (reusing the full-vault map) and `None`
+/// for small incremental passes, which load only the note's link targets via
+/// [`WikiNames::load_for`]. `files` reads the note's file while the app has not
+/// fed it ([`note_content`]).
 pub(super) fn index_note(
     data: &Connection,
-    names: &WikiNames,
+    names: Option<&WikiNames>,
     index: &Connection,
     files: Option<&dyn VaultFiles>,
     id: &str,
@@ -166,8 +104,22 @@ pub(super) fn index_note(
     #[cfg(feature = "markdown")]
     {
         let refs_after = super::block_refs::usage_rows(index, id)?;
-        let changed = super::block_refs::usage_targets(names, &refs_before, &refs_after);
-        done.links.usage.extend(changed);
+        if refs_before != refs_after {
+            let owned;
+            let resolved = match names {
+                Some(names) => names,
+                None => {
+                    let targets: Vec<&str> = refs_before
+                        .symmetric_difference(&refs_after)
+                        .filter_map(|(portal, to, ..)| (!*portal).then_some(to.as_str()))
+                        .collect();
+                    owned = WikiNames::load_for(data, targets)?;
+                    &owned
+                }
+            };
+            let changed = super::block_refs::usage_targets(resolved, &refs_before, &refs_after);
+            done.links.usage.extend(changed);
+        }
     }
     Ok(())
 }
@@ -177,7 +129,7 @@ pub(super) fn index_note(
 /// ([`super::reindex_pass`]).
 fn index_note_rows(
     data: &Connection,
-    names: &WikiNames,
+    names: Option<&WikiNames>,
     index: &Connection,
     files: Option<&dyn VaultFiles>,
     id: &str,
@@ -188,7 +140,8 @@ fn index_note_rows(
     // stopped linking somewhere really stops: an insert-only pass would leave
     // a backlink the source no longer makes.
     index
-        .execute("DELETE FROM note_links WHERE source_id = ?1", params![id])
+        .prepare_cached("DELETE FROM note_links WHERE source_id = ?1")
+        .and_then(|mut stmt| stmt.execute(params![id]))
         .map_err(failed)?;
     #[cfg(feature = "markdown")]
     super::block_refs::clear(index, id)?;
@@ -208,18 +161,12 @@ fn index_note_rows(
         NoteRow::NotPulled => return Ok(()),
         NoteRow::Live { title, tags } => (title, tags),
     };
+    let (content, doc) = note_content_and_doc(data, index, files, id, now_ms)?;
     index
-        .execute(
-            "INSERT INTO fts_notes (id, title, content, tags) VALUES (?1, ?2, ?3, ?4)",
-            params![
-                id,
-                title,
-                note_content(data, index, files, id, now_ms)?,
-                tags.join(" "),
-            ],
-        )
+        .prepare_cached("INSERT INTO fts_notes (id, title, content, tags) VALUES (?1, ?2, ?3, ?4)")
+        .and_then(|mut stmt| stmt.execute(params![id, title, content, tags.join(" ")]))
         .map_err(failed)?;
-    index_links(data, names, index, id)?;
+    index_links(data, names, index, id, doc)?;
     done.notes_indexed += 1;
     Ok(())
 }
@@ -241,7 +188,7 @@ pub(super) fn join_content(body: String, extracted: String) -> String {
 /// The body is the document's text, or the note's file, read through the
 /// shell's `files`, while the file fills an empty document the app has not fed
 /// yet ([`super::unfed_file`], #7697). With no `files` the file is not read.
-fn note_content(
+pub(super) fn note_content(
     data: &Connection,
     index: &Connection,
     files: Option<&dyn VaultFiles>,
@@ -249,6 +196,28 @@ fn note_content(
     now_ms: i64,
 ) -> Result<String, StorageError> {
     let body = body_text(data, id, now_ms)?;
+    finish_note_content(data, index, files, id, body)
+}
+
+fn note_content_and_doc(
+    data: &Connection,
+    index: &Connection,
+    files: Option<&dyn VaultFiles>,
+    id: &str,
+    now_ms: i64,
+) -> Result<(String, ReplayedDoc), StorageError> {
+    let (body, doc) = body_text_and_doc(data, id, now_ms)?;
+    let content = finish_note_content(data, index, files, id, body)?;
+    Ok((content, doc))
+}
+
+fn finish_note_content(
+    data: &Connection,
+    index: &Connection,
+    files: Option<&dyn VaultFiles>,
+    id: &str,
+    body: String,
+) -> Result<String, StorageError> {
     #[cfg(feature = "markdown")]
     let body = match (body.is_empty(), files) {
         (true, Some(files)) => super::unfed_file::unfed_file_text(data, files, id)?.unwrap_or(body),
@@ -256,7 +225,7 @@ fn note_content(
     };
     // Only the markdown build reads a note's file.
     #[cfg(not(feature = "markdown"))]
-    let _ = files;
+    let _ = (data, files);
     let owner = FileTextOwner::note(id);
     let extracted = if file_text::validate_owner(&owner).is_ok() {
         file_text::extracted_text_for(index, &owner)?
@@ -264,96 +233,6 @@ fn note_content(
         String::new()
     };
     Ok(join_content(body, extracted))
-}
-
-/// Rewrites the `content` of one note's `fts_notes` row after the text read out
-/// of its files changed, which moves no `data.db` stamp and so no watermark
-/// (Electron's `note.text-extracted`, `search-projector.ts:576-585`). Title,
-/// tags and links stay as the last reindex wrote them, and a note the index has
-/// no row for is left to the reindex that writes it. `true` when a row changed.
-/// A note that is gone or corrupt in `data.db` is an error: the caller named a
-/// note the index must not hold.
-#[cfg(feature = "markdown")]
-pub fn refresh_note_text(
-    data: &Connection,
-    index: &Connection,
-    files: Option<&dyn VaultFiles>,
-    id: &str,
-    now_ms: i64,
-) -> Result<bool, StorageError> {
-    let row = data
-        .query_row(
-            "SELECT item_type, deleted_at, corrupt_reason FROM sync_items
-             WHERE item_id = ?1 AND item_type IN ('note', 'journal')
-             ORDER BY item_type LIMIT 1",
-            params![id],
-            |row| {
-                Ok((
-                    row.get::<_, String>(0)?,
-                    row.get::<_, Option<i64>>(1)?,
-                    row.get::<_, Option<String>>(2)?,
-                ))
-            },
-        )
-        .optional()
-        .map_err(failed)?;
-    match row {
-        None | Some((_, Some(_), _)) => {
-            return Err(StorageError::NotFound {
-                what: format!("note {id} to refresh its file text"),
-            });
-        }
-        Some((item_type, None, Some(reason))) => {
-            return Err(StorageError::Failed {
-                what: format!("{item_type}/{id} is corrupt, its file text not refreshed: {reason}"),
-            });
-        }
-        Some((_, None, None)) => {}
-    }
-    // One lookup by the UNINDEXED `id`, then the write by rowid.
-    let rowid: Option<i64> = index
-        .query_row(
-            "SELECT rowid FROM fts_notes WHERE id = ?1",
-            params![id],
-            |row| row.get(0),
-        )
-        .optional()
-        .map_err(failed)?;
-    let Some(rowid) = rowid else {
-        return Ok(false);
-    };
-    index
-        .execute(
-            "UPDATE fts_notes SET content = ?2 WHERE rowid = ?1",
-            params![rowid, note_content(data, index, files, id, now_ms)?],
-        )
-        .map_err(failed)?;
-    Ok(true)
-}
-
-/// Refreshes one note or journal day's `fts_notes` row in place without
-/// moving `index_meta` watermarks, so newly extracted attachment text becomes
-/// searchable immediately without waiting for a full vault reindex.
-pub fn refresh_note_fts(
-    data: &Connection,
-    index: &Connection,
-    files: Option<&dyn VaultFiles>,
-    id: &str,
-    now_ms: i64,
-) -> Result<(), StorageError> {
-    file_text::validate_owner(&FileTextOwner::note(id))?;
-    let tx = nested_tx::begin(index).map_err(failed)?;
-    tx.execute("DELETE FROM fts_notes WHERE id = ?1", params![id])
-        .map_err(failed)?;
-    if let NoteRow::Live { title, tags } = note_row(data, id)? {
-        let content = note_content(data, &tx, files, id, now_ms)?;
-        tx.execute(
-            "INSERT INTO fts_notes (id, title, content, tags) VALUES (?1, ?2, ?3, ?4)",
-            params![id, title, content, tags.join(" ")],
-        )
-        .map_err(failed)?;
-    }
-    tx.commit().map_err(failed)
 }
 
 /// Projects one note's outgoing wiki links into `note_links` (N800).
@@ -365,14 +244,18 @@ pub fn refresh_note_fts(
 /// Journal sources are projected the same way: their body is a document keyed
 /// by the record id, and [`index_note`] reaches this for both types.
 ///
-/// The rows themselves are [`super::links::write`]'s.
+/// The rows themselves are [`super::links::write_targets`]'s.
 fn index_links(
     data: &Connection,
-    names: &WikiNames,
+    names: Option<&WikiNames>,
     index: &Connection,
     id: &str,
+    cached_doc: ReplayedDoc,
 ) -> Result<(), StorageError> {
-    let document = body_document(data, id)?;
+    let document = match cached_doc {
+        Some(doc) => doc,
+        None => body_document(data, id)?,
+    };
     let Some(document) = document else {
         return Ok(());
     };
@@ -386,7 +269,19 @@ fn index_links(
     #[cfg(not(feature = "markdown"))]
     let embeds = Vec::new();
 
-    super::links::write(names, index, id, &blocks, embeds)
+    let targets = super::links::extract_targets(&blocks, embeds);
+    if targets.is_empty() {
+        return Ok(());
+    }
+    let owned;
+    let resolved = match names {
+        Some(names) => names,
+        None => {
+            owned = WikiNames::load_for(data, targets.iter().map(String::as_str))?;
+            &owned
+        }
+    };
+    super::links::write_targets(resolved, index, id, &targets)
 }
 
 /// Re-indexes one task; the caller deleted its old rows. A task has no body
@@ -412,15 +307,15 @@ pub(super) fn index_task(
 
 /// The `fts_tasks` columns of one task.
 #[derive(PartialEq)]
-struct TaskRow {
-    title: String,
-    description: String,
-    tags: String,
+pub(super) struct TaskRow {
+    pub(super) title: String,
+    pub(super) description: String,
+    pub(super) tags: String,
 }
 
 /// The row a live task indexes as; `None` for a task that is gone, deleted,
 /// corrupt or has no payload, each counted in `done`.
-fn task_row(
+pub(super) fn task_row(
     data: &Connection,
     id: &str,
     done: &mut Reindexed,
@@ -465,78 +360,6 @@ fn task_row(
     }))
 }
 
-/// Re-indexes `ids` after a write, as Electron's search projector does on
-/// `task.upserted` and `task.deleted` (`search-projector.ts:104-118,587-591`):
-/// a live task's row is written, any other task's rows dropped, in one
-/// transaction. Leaves the watermark alone, so the next reindex reads them
-/// again and writes the same bytes.
-///
-/// Each id's rows are found through [`task_rows`], so a refresh costs the same
-/// in a vault of any size. A row is rewritten in place, keeping its rowid: a
-/// reindex pass planned before this write replaces that rowid, where a delete
-/// and insert would leave it a second row beside the one it writes. A row that
-/// already holds the task's text is left alone, so a write that changes no
-/// indexed field (a reorder, a status) writes nothing to `index.db`: a 200-task
-/// reorder rewrote 200 FTS5 rows per drag (#3538).
-pub fn refresh_tasks(
-    data: &Connection,
-    index: &Connection,
-    ids: &[String],
-) -> Result<(), StorageError> {
-    let wanted: BTreeSet<&str> = ids.iter().map(String::as_str).collect();
-    let tx = nested_tx::begin(index).map_err(failed)?;
-    let mut done = Reindexed::default();
-    for id in wanted {
-        let mut rows = task_rows(&tx, id)?.into_iter();
-        let kept = rows.next();
-        for (rowid, _) in rows {
-            tx.execute("DELETE FROM fts_tasks WHERE rowid = ?1", params![rowid])
-                .map_err(failed)?;
-        }
-        match (task_row(data, id, &mut done)?, kept) {
-            (Some(row), Some((_, Some(indexed)))) if indexed == row => Ok(0),
-            (Some(row), Some((rowid, _))) => tx.execute(
-                "UPDATE fts_tasks SET title = ?2, description = ?3, tags = ?4 WHERE rowid = ?1",
-                params![rowid, row.title, row.description, row.tags],
-            ),
-            (Some(row), None) => tx.execute(
-                "INSERT INTO fts_tasks (id, title, description, tags) VALUES (?1, ?2, ?3, ?4)",
-                params![id, row.title, row.description, row.tags],
-            ),
-            (None, Some((rowid, _))) => {
-                tx.execute("DELETE FROM fts_tasks WHERE rowid = ?1", params![rowid])
-            }
-            (None, None) => Ok(0),
-        }
-        .map_err(failed)?;
-    }
-    tx.commit().map_err(failed)
-}
-
-/// The `fts_tasks` rows of one task, lowest rowid first, each with the text it holds
-/// (`None` when a column is NULL). `fts_tasks.id` is UNINDEXED, so the lookup reads the
-/// FTS5 content table through its id index (index migration 0014); a lookup through
-/// `fts_tasks` itself scans every indexed task (#3538).
-fn task_rows(index: &Connection, id: &str) -> Result<Vec<(i64, Option<TaskRow>)>, StorageError> {
-    let mut statement = index
-        .prepare_cached("SELECT id, c1, c2, c3 FROM fts_tasks_content WHERE c0 = ?1 ORDER BY id")
-        .map_err(failed)?;
-    let rows = statement
-        .query_map(params![id], |row| {
-            let held = match (row.get(1)?, row.get(2)?, row.get(3)?) {
-                (Some(title), Some(description), Some(tags)) => Some(TaskRow {
-                    title,
-                    description,
-                    tags,
-                }),
-                _ => None,
-            };
-            Ok((row.get(0)?, held))
-        })
-        .map_err(failed)?;
-    rows.collect::<Result<_, _>>().map_err(failed)
-}
-
 /// The title `fts_notes` holds for a note or journal day. A journal's title is
 /// not projected anywhere, so it is read from the payload like every other field
 /// here, and falls back to its calendar date.
@@ -565,16 +388,19 @@ pub(super) fn journal_title(data: &Connection, id: &str) -> Result<Option<String
         .transpose()
 }
 
+pub(super) fn meta_raw(index: &Connection, key: &str) -> Result<Option<String>, StorageError> {
+    index
+        .prepare_cached("SELECT value FROM index_meta WHERE key = ?1")
+        .and_then(|mut stmt| {
+            stmt.query_row(params![key], |row| row.get::<_, Option<String>>(0))
+                .optional()
+        })
+        .map(Option::flatten)
+        .map_err(failed)
+}
+
 pub(super) fn meta_number(index: &Connection, key: &str) -> Result<Option<i64>, StorageError> {
-    let raw: Option<Option<String>> = index
-        .query_row(
-            "SELECT value FROM index_meta WHERE key = ?1",
-            params![key],
-            |row| row.get(0),
-        )
-        .optional()
-        .map_err(failed)?;
-    match raw.flatten() {
+    match meta_raw(index, key)? {
         None => Ok(None),
         // A watermark that will not parse is not read as "start from zero"
         // silently; it is read as missing, which forces the full rebuild that

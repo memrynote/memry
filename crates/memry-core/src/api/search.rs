@@ -539,9 +539,9 @@ impl Search {
     /// and never on a keystroke.
     pub fn reindex(&self) -> Result<ReindexSummary, StorageError> {
         // One pass per vault at a time (#5842): a step through another `Search` waits for it.
-        let _slot = self.pass.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut slot = self.pass.lock().unwrap_or_else(PoisonError::into_inner);
         Ok(summary(
-            self.reindex_in_batches(&|| false, &mut LinkChanges::default())?
+            self.reindex_in_batches(&mut slot.synced, &|| false, &mut LinkChanges::default())?
                 .unwrap_or_default(),
         ))
     }
@@ -555,21 +555,7 @@ impl Search {
     /// with it. A step that fails, or finds the pass stale, drops it; the next
     /// step plans again and resumes after the batches already committed.
     pub fn reindex_step(&self) -> Result<Option<ReindexSummary>, StorageError> {
-        let mut slot = self.pass.lock().unwrap_or_else(PoisonError::into_inner);
-        let mut pass = match slot.take() {
-            Some(pass) => pass,
-            None => self.plan_reindex()?,
-        };
-        let (step, _rest) =
-            self.reindex_batch(&mut pass, &|| false, &mut LinkChanges::default())?;
-        Ok(match step {
-            search::ReindexStep::Done(done) => Some(summary(done)),
-            search::ReindexStep::More => {
-                *slot = Some(pass);
-                None
-            }
-            search::ReindexStep::Stopped | search::ReindexStep::Stale => None,
-        })
+        Ok(self.step_reindex()?.map(summary))
     }
 }
 
@@ -584,7 +570,7 @@ fn summary(done: search::Reindexed) -> ReindexSummary {
 
 /// A vault's reindex pass in progress, shared by its `Search`es so two passes never
 /// interleave their batches (#5842).
-pub(crate) type SharedPass = Arc<Mutex<Option<search::ReindexPass>>>;
+pub(crate) type SharedPass = Arc<Mutex<reindex::PassSlot>>;
 
 /// Wall clock, in epoch milliseconds (data-model §A.6).
 pub(crate) fn now_ms() -> i64 {

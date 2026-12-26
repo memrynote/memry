@@ -337,11 +337,16 @@ fn a_refresh_looks_the_row_up_once_and_updates_it_by_rowid() {
     let statements = traced(&search, || {
         search.refresh_note_text("n1").expect("the refresh");
     });
-    let by_id: Vec<_> = statements
+    let fts_scans: Vec<_> = statements
         .iter()
-        .filter(|sql| sql.contains("fts_notes") && sql.contains("WHERE id"))
+        .filter(|sql| sql.contains("FROM fts_notes WHERE id"))
         .collect();
-    assert_eq!(by_id.len(), 1, "{statements:#?}");
+    assert!(fts_scans.is_empty(), "{statements:#?}");
+    let indexed_seeks: Vec<_> = statements
+        .iter()
+        .filter(|sql| sql.contains("FROM fts_notes_content WHERE c0"))
+        .collect();
+    assert_eq!(indexed_seeks.len(), 1, "{statements:#?}");
     assert!(
         statements
             .iter()
