@@ -7,6 +7,7 @@ use std::sync::Arc;
 use memry_desktop::telemetry::service::{
     BearerFuture, BearerProvider, Context, FlushReason, Sender, Service,
 };
+use memry_desktop::telemetry::time::now_ms;
 use memry_desktop::updater::webview2::Outcome;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
@@ -181,6 +182,49 @@ async fn off_sends_nothing_keeps_nothing_and_removes_the_mirror() {
     assert!(!dir.path().join("telemetry-event-queue.json").exists());
     assert_eq!(s.flush(FlushReason::Manual).await.attempted, 0);
     assert_eq!(s.config().enabled(), Some(false));
+}
+
+#[tokio::test]
+async fn only_a_matching_visit_reports_a_return_and_selection_without_local_keys() {
+    let dir = tempfile::tempdir().unwrap();
+    let (url, mut seen) = server("204 No Content").await;
+    let first = service(&dir, &url, true);
+    let vault = "vault-canary";
+    let note = "note-canary";
+    let opened_before_save = now_ms();
+    first.note_saved(vault, note);
+    first.note_visible(vault, note, opened_before_save);
+    first.search_selection(vault, Some(note));
+    drop(first);
+
+    let next = service(&dir, &url, true);
+    next.note_visible("other", note, now_ms());
+    next.search_selection(vault, Some(note));
+    next.note_visible(vault, "other", now_ms());
+    assert_eq!(next.queue_depth(), 0);
+
+    // A later tab activation must fall in a distinct epoch millisecond.
+    tokio::time::sleep(std::time::Duration::from_millis(2)).await;
+    next.note_visible(vault, note, now_ms());
+    next.search_selection(vault, Some("result-canary"));
+    next.note_visible(vault, "result-canary", now_ms());
+    next.note_visible(vault, "result-canary", now_ms());
+    assert_eq!(next.flush(FlushReason::Manual).await.accepted, 2);
+    let raw = seen.recv().await.unwrap();
+    assert!(!raw.contains("canary"));
+    let batch: serde_json::Value = serde_json::from_str(&raw).unwrap();
+    assert_eq!(batch["events"][0]["action"], "returned_to_saved");
+    assert_eq!(batch["events"][1]["action"], "confirmed");
+
+    next.search_selection(vault, Some(note));
+    next.set_enabled(false);
+    next.note_saved(vault, note);
+    next.search_selection(vault, Some(note));
+    next.set_enabled(true);
+    next.note_visible(vault, note, now_ms());
+    assert_eq!(next.queue_depth(), 0);
+    drop(next);
+    assert!(!dir.path().join("telemetry-saved-notes.json").exists());
 }
 
 struct StaticBearer(Option<String>);
