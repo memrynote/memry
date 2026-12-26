@@ -119,9 +119,6 @@ final class VaultSelectionViewModel {
     /// socket reach a server that would refuse it.
     private let syncable: @Sendable (String) -> Bool
 
-    /// Where the last open vault is remembered. Injected so a test reads and
-    /// writes its own, rather than the process-wide one every other test and
-    /// the running app share.
     private let snapshot: LaunchSnapshot
 
     /// A vault's folder on this device, for exporting a removed one.
@@ -169,8 +166,6 @@ final class VaultSelectionViewModel {
     /// when it would do something.
     private(set) var isSwitchable = false
 
-    // MARK: - The list
-
     /// Reads the registry unless the account session has already ended.
     func load() async {
         guard !isLoading else { return }
@@ -193,8 +188,7 @@ final class VaultSelectionViewModel {
             if session?.state() == .sessionExpired, await reopenAfterExpiry() { return }
             // A network fault is not a refusal. Revocation, version gates and
             // other account refusals still keep their own handling.
-            if Self.localFirstCodes.contains(mapped.code),
-               let last = session == nil ? snapshot.lastVaultSummary : snapshot.accountVault(store: secureStore) {
+            if Self.localFirstCodes.contains(mapped.code), let last = cachedVault {
                 await open(registry.named(last), source: "auto")
                 if case .opened = phase { registryNotice = mapped }
                 return
@@ -221,9 +215,15 @@ final class VaultSelectionViewModel {
         await open(pick, source: "auto")
     }
 
+    private var cachedVault: VaultSummary? {
+        guard let last = snapshot.lastVaultSummary else { return nil }
+        if session == nil || local.isUnattached(last.id) { return last }
+        return snapshot.accountVault(store: secureStore)
+    }
+
     /// Never mint a new account vault or reopen another account's copy on expiry.
     private func reopenAfterExpiry() async -> Bool {
-        if let last = snapshot.accountVault(store: secureStore), opener.hasLocalData(last.id) {
+        if let last = cachedVault, opener.hasLocalData(last.id) {
             await open(registry.named(last), source: "auto")
         } else if let localVault = local.summary, !local.isAttached {
             await open(localVault, source: "auto")

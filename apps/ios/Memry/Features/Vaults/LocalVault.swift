@@ -250,8 +250,11 @@ struct AttachingVaultRegistry: VaultRegistry {
     func vaults() async throws -> [VaultSummary] {
         var rows = try await inner.vaults()
         if rows.isEmpty { attach.store.create() }
-        _ = await attach.run(accountVaults: rows)
-        if let local = attach.store.summary, !rows.contains(where: { $0.id == local.id }) {
+        let outcome = await attach.run(accountVaults: rows)
+        // A previous attachment may belong to another account. Only this registration
+        // can add an attached vault missing from the server's list.
+        if let local = attach.store.summary, !rows.contains(where: { $0.id == local.id }),
+           !attach.store.isAttached || outcome == .attached {
             rows.append(local)
         }
         return rows

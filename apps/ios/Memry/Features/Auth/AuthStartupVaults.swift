@@ -19,7 +19,9 @@ extension AuthStartup {
     /// screen opens a local database that nothing has ever filled and reports
     /// "no notes" against an account holding ninety-four; with it, the browse
     /// surface sits on the far side of `VaultSync.firstSync`.
-    func vaultModel(for state: AuthState, snapshot: LaunchSnapshot = .shared) -> VaultSelectionViewModel? {
+    func vaultModel(
+        for state: AuthState, snapshot: LaunchSnapshot = .shared, local: LocalVaultStore = LocalVaultStore()
+    ) -> VaultSelectionViewModel? {
         guard let session else { return nil }
         switch state {
         case .registered: break
@@ -28,7 +30,6 @@ extension AuthStartup {
                   keyConfirmation.isConfirmed(for: key) else { return nil }
         default: return nil
         }
-        let local = LocalVaultStore()
         let secureStore = Keychain(emitter: emitter, items: keychainItems)
         let content = coreSession.map { LocalVaultContent(files: vaultFiles, session: $0, executor: executor) }
         return VaultSelectionViewModel(
