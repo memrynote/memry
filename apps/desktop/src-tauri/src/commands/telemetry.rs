@@ -8,6 +8,7 @@ use memry_desktop::account::AccountService;
 use memry_desktop::account::feedback::{FeedbackMode, FeedbackSubmission};
 use memry_desktop::config::RuntimeConfig;
 use memry_desktop::seams::transport::SyncTransport;
+use memry_desktop::session::Session;
 use memry_desktop::telemetry::TelemetryEvent;
 use memry_desktop::telemetry::logship::LogShip;
 use memry_desktop::telemetry::report::FeedbackSubmit;
@@ -52,6 +53,22 @@ pub async fn telemetry_track(
 ) -> Result<(), CommandError> {
     service(&app)?.track(event);
     Ok(())
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn telemetry_note_visible(
+    app: AppHandle<Wry>,
+    id: String,
+    activated_at: u64,
+) -> Result<(), CommandError> {
+    super::blocking("telemetry_note_visible", move || {
+        if let Some(open) = app.state::<Session>().current() {
+            service(&app)?.note_visible(&open.vault_id, &id, activated_at);
+        }
+        Ok(())
+    })
+    .await
 }
 
 #[tauri::command]
