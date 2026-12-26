@@ -10,6 +10,7 @@ import type { Task } from '@/data/task-model'
 interface KanbanDragOverlayProps {
   projects: Project[]
   allTasks: Task[]
+  subtasksByParent?: ReadonlyMap<string, Task[]>
 }
 
 const dropAnimation: DropAnimation = {
@@ -32,7 +33,8 @@ const crossContainerDropAnimation: DropAnimation = {
 
 export const KanbanDragOverlay = ({
   projects,
-  allTasks
+  allTasks,
+  subtasksByParent
 }: KanbanDragOverlayProps): React.JSX.Element => {
   const { dragState } = useDragContext()
   const { isDragging, overType, overId, sourceContainerId } = dragState
@@ -69,6 +71,7 @@ export const KanbanDragOverlay = ({
           task={task}
           project={project}
           allTasks={allTasks}
+          subtasksByParent={subtasksByParent}
           isDone={isDone}
           showProjectBadge={false}
         />

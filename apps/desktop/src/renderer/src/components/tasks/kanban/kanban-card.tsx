@@ -19,6 +19,7 @@ interface KanbanCardProps {
   task: Task
   project?: Project
   allTasks: Task[]
+  subtasksByParent?: ReadonlyMap<string, Task[]>
   columnId?: string
   sectionTaskIds?: string[]
   isSelected?: boolean
@@ -47,6 +48,7 @@ export const KanbanCardContent = forwardRef<HTMLDivElement, KanbanCardContentPro
       task,
       project,
       allTasks,
+      subtasksByParent,
       isSelected = false,
       isFocused = false,
       isDone = false,
@@ -67,7 +69,7 @@ export const KanbanCardContent = forwardRef<HTMLDivElement, KanbanCardContentPro
     const { dragState } = useDragContext()
     const isJustDropped = dragState.lastDroppedId === task.id
 
-    const subtasks = getSubtasks(task.id, allTasks)
+    const subtasks = getSubtasks(task.id, allTasks, subtasksByParent)
     const completedSubtasks = subtasks.filter((s) => s.completedAt !== null)
     const hasSubtasks = subtasks.length > 0
     // The next step, so a card says what is left without being opened.
