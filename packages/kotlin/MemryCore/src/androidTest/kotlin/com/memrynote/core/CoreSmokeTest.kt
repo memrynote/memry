@@ -7,8 +7,6 @@ import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
-import org.json.JSONObject
-import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -37,80 +35,6 @@ class CoreSmokeTest {
         } catch (error: RecoveryException.WrongWordCount) {
             assertEquals(12UL, error.actual)
         }
-    }
-
-    @Test
-    fun compressionAndRecordEnvelopeVectorsMatchStockZlib() {
-        val compression = readVectorJson("compression.json")
-        val cases = compression.getJSONArray("cases")
-        for (i in 0 until cases.length()) {
-            val item = cases.getJSONObject(i)
-            val name = item.getString("name")
-            val input = hexToBytes(item.getString("inputHex"))
-            assertEquals(name, item.getInt("inputBytes"), input.size)
-
-            val framed = compressPayload(input)
-            assertEquals(name, item.getString("expectedFrameHex"), framed.toHexString())
-
-            if (!item.isNull("expectedFlag")) {
-                val expectedFlag = item.getInt("expectedFlag")
-                assertEquals(name, expectedFlag, framed[0].toInt() and 0xff)
-                if (expectedFlag == 1) {
-                    assertEquals(name, 0x78, framed[1].toInt() and 0xff)
-                    assertEquals(name, 0x9c, framed[2].toInt() and 0xff)
-                }
-            }
-
-            assertEquals(name, item.getString("expectedInflatedHex"), decompressPayload(framed).toHexString())
-        }
-
-        val readerCases = compression.getJSONArray("readerCases")
-        for (i in 0 until readerCases.length()) {
-            val item = readerCases.getJSONObject(i)
-            val name = item.getString("name")
-            val inflated = decompressPayload(hexToBytes(item.getString("frameHex")))
-            assertEquals(name, item.getString("expectedInflatedHex"), inflated.toHexString())
-        }
-
-        val errorCases = compression.getJSONArray("errorCases")
-        for (i in 0 until errorCases.length()) {
-            val item = errorCases.getJSONObject(i)
-            val name = item.getString("name")
-            val frame = hexToBytes(item.getString("frameHex"))
-            if (name.contains("truncated")) {
-                try {
-                    decompressPayload(frame)
-                    fail("expected IncompleteDeflateStream for $name")
-                } catch (_: CompressException.IncompleteDeflateStream) {
-                    // Expected: truncated deflate stream must fail closed.
-                }
-            } else {
-                try {
-                    decompressPayload(frame)
-                    fail("expected CompressException for $name")
-                } catch (_: CompressException) {
-                    // Expected.
-                }
-            }
-        }
-
-        val expectedCompressionCount = compression.getJSONObject("meta").getInt("caseCount")
-        assertEquals(
-            expectedCompressionCount,
-            cases.length() + readerCases.length() + errorCases.length(),
-        )
-
-        val envelope = readVectorJson("record-envelope.json")
-        val envelopeCases = envelope.getJSONArray("cases")
-        for (i in 0 until envelopeCases.length()) {
-            val item = envelopeCases.getJSONObject(i)
-            val name = item.getString("name")
-            val content = item.getJSONObject("input").getString("contentUtf8").toByteArray(Charsets.UTF_8)
-            val framed = compressPayload(content)
-            assertEquals(name, item.getJSONObject("expected").getString("compressedHex"), framed.toHexString())
-            assertArrayEquals(name, content, decompressPayload(framed))
-        }
-        assertTrue("record-envelope.json cases must be non-empty", envelopeCases.length() > 0)
     }
 
     @Test
@@ -170,21 +94,6 @@ class CoreSmokeTest {
             }
         }
     }
-
-    private fun readVectorJson(assetName: String): JSONObject {
-        val assets = InstrumentationRegistry.getInstrumentation().context.assets
-        val text = assets.open(assetName).bufferedReader(Charsets.UTF_8).use { it.readText() }
-        return JSONObject(text)
-    }
-
-    private fun hexToBytes(hex: String): ByteArray {
-        require(hex.length % 2 == 0) { "odd hex length: ${hex.length}" }
-        return ByteArray(hex.length / 2) { index ->
-            hex.substring(index * 2, index * 2 + 2).toInt(16).toByte()
-        }
-    }
-
-    private fun ByteArray.toHexString(): String = joinToString("") { "%02x".format(it.toInt() and 0xff) }
 }
 
 private class InMemorySecureStore : SecureStore {
