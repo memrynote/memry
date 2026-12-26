@@ -9,7 +9,7 @@ import {
   proseMirrorVisibleText
 } from './critic-markup-offset-map'
 
-const PLUGIN_KEY = new PluginKey('criticMarkupDecorations')
+export const CRITIC_MARKUP_PLUGIN_KEY = new PluginKey('criticMarkupDecorations')
 
 /**
  * `getPlainMarkdown` is the editor's text as markdown, the text a mark's
@@ -26,13 +26,14 @@ export function createCriticMarkupDecorationPlugin(
   fragment?: Y.XmlFragment | null
 ): Plugin {
   return new Plugin({
-    key: PLUGIN_KEY,
+    key: CRITIC_MARKUP_PLUGIN_KEY,
     props: {
       decorations(state) {
+        const marks = getMarks()
+        if (marks.length === 0) return DecorationSet.empty
         const decorations: Decoration[] = []
         const fullText = proseMirrorVisibleText(state.doc)
         const plain = getPlainMarkdown()
-        const marks = getMarks()
         const ranges =
           fragment && marks.some((mark) => mark.kind !== 'comment')
             ? editorSuggestionRanges(Y, fragment, fullText)
