@@ -19,6 +19,8 @@
 //! later stage adds the method it uses, with a
 //! default only when a no-op is a correct answer.
 
+use std::io::Read as _;
+
 use memry_core::markdown::frontmatter::YamlMap;
 use serde_json::{Value, json};
 
@@ -306,6 +308,33 @@ pub trait ImportSink: Send + Sync {
         file_name: &str,
         bytes: &[u8],
     ) -> Result<SavedAttachment, SinkError>;
+
+    /// Streaming form of [`Self::save_attachment`] for co-located files on disk.
+    /// Production sinks copy in fixed-size chunks without loading the whole file
+    /// into RAM; sinks that inspect bytes in memory inherit this fallback.
+    fn save_attachment_file(
+        &self,
+        note_id: &str,
+        file_name: &str,
+        file: &mut std::fs::File,
+        size: u64,
+    ) -> Result<SavedAttachment, SinkError> {
+        let cap = crate::attachments::MAX_FILE_SIZE as u64;
+        if size > cap {
+            return Err(SinkError(
+                crate::attachments::AttachmentError::TooLarge {
+                    size: usize::try_from(size).unwrap_or(usize::MAX),
+                    limit: crate::attachments::MAX_FILE_SIZE,
+                }
+                .to_string(),
+            ));
+        }
+        let mut bytes = Vec::with_capacity(usize::try_from(size).unwrap_or(0));
+        file.take(cap + 1)
+            .read_to_end(&mut bytes)
+            .map_err(|error| SinkError(error.to_string()))?;
+        self.save_attachment(note_id, file_name, &bytes)
+    }
 
     /// [`Self::save_attachment`] that also takes the extensions in `extra`
     /// (`extraAllowedExtensions`, OneNote's curated list). A sink with no type list of its own
