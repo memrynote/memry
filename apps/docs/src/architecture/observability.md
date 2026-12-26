@@ -408,7 +408,7 @@ always keeps at least 2 s of the shared budget (`CLOSE_VAULT_RESERVE`). See
 | Reminders       | `reminder_created` (`source` = `preset` or `custom`; preset id in the `value` dimension), `reminder_deleted` — emitted by the reminder picker, so `surface` is the page it was opened from                                                                                                                                                    |
 | Import          | `import_completed`; Readwise sends `readwise_connected`, `readwise_sync_completed`, `readwise_disconnected` (counts, durations, error codes; never a title, highlight, URL, or token)                                                                                                                                                         |
 | Home            | `home_board_customized`                                                                                                                                                                                                                                                                                                                       |
-| Search          | `search_performed`, `search_result_opened`; the Cmd+K palette also emits `command_palette_opened` with `surface` = `search` (`search_opened` is defined but unused — it would duplicate it)                                                                                                                                                   |
+| Search          | `command_palette_opened`, `search_opened` (first nonempty query), `search_performed`, `search_result_opened` (intent or confirmed note visit)                                                                                                                                                                                                 |
 | Command palette | `command_palette_opened` with `surface` = `app` and `objectType` = `commands` when Cmd+P opens the commands palette; no event for which command ran                                                                                                                                                                                           |
 | Graph           | `graph_opened` — on graph page mount                                                                                                                                                                                                                                                                                                          |
 | Voice           | `voice_recording_completed` (duration + bytes), `transcription_completed` (success/failure + processing duration)                                                                                                                                                                                                                             |
@@ -1363,7 +1363,61 @@ The release checks below use the same path: shell or renderer → `Service::trac
 | Release blocker   | Crash marker, dump and hang watchdogs         | Query 04 counts outstanding hangs by session and kind before rolling up to active installations. An unclean exit is not a confirmed crash. No restart means no marker report.                                                                                                                                   |
 | Pre-release check | Sync passes and IPC failures                  | Query 06 uses installations with observed sync runs or errors. Check queue age and later success. Error diagnosis groups command codes and operations; throttled counts are lower bounds. Missing recovery evidence is unknown.                                                                                 |
 | Pre-release check | Renderer readiness and responsiveness         | Query 05 joins launch kind by installation and session. Use restored-note readiness, not window reveal. Performance reports count measured samples. Main-process RSS excludes WebView and sidecar memory.                                                                                                       |
-| Follow-up         | Product journeys and retention                | Cohort by first observed start. Measure a later note open after persistence, not proof that it was the same note. Compare activity with independent start and heartbeat signals. Silence alone cannot distinguish churn, opt-out and broken delivery.                                                           |
+| Pre-release check | Product journeys and retention                | Cohort by first observed start. Count confirmed note returns and search opens separately from reads and clicks. Compare activity with independent start and heartbeat signals. Silence alone cannot distinguish churn, opt-out and broken delivery.                                                             |
+
+### What counts as a return
+
+Saving A and reading B does not prove that someone found A again. Even reading A can be a
+background refresh. The renderer checks the active note tab after two seconds, before the recent
+items throttle. It requires a successful, idle note query with the same ID. A visit means that
+the note loaded in the active tab, not that the editor painted or a person read it. Brief visits,
+slow loads and selections that do not change the active note can go unobserved.
+
+- After a successful `notes_update` with a body, the desktop service remembers the last 100 distinct
+  vault/note pairs as salted digests and save times in a device-only journal. It matches a tab
+  activated after the save and less than seven days later, including after restart. A later save
+  replaces the marker. Opt-out clears the journal and pending selection. No key, digest, title,
+  query or path travels with the match.
+- Filter `note_opened` to `action = returned_to_saved`. The source distinguishes the same UTC day
+  from a later one. The first-week report also requires a delivered successful note IPC save.
+  Its save denominator includes metadata edits. Writeback alone does not establish a return.
+- A palette result records a local selection through `search_add_reason`. The service compares the
+  most recent selected note with the next loaded tab in the same vault. Navigation and recording
+  run concurrently, so their timestamps must be within one second. Only this match emits
+  `search_result_opened` with `action = confirmed`. The report requires a preceding successful
+  search in that session. The older `opened` action is intent, including recent shortcuts.
+  Other result types have no confirmation. Neither series proves a particular query was useful.
+
+Activation is a successful IPC save, task completion, inbox filing or confirmed search open in
+the first seven days. Workflow columns count installations, not ordered funnels or matched inbox
+items. A failed filing does not activate. Onboarding starts in Tauri reflect a finished wizard
+with telemetry enabled, not all wizard impressions. Start a new baseline for activation, confirmed
+visits, automatic opens and edits. Do not splice these into Electron counts. Compare first observed
+starts by runtime, launch kind, version and platform. These reports exclude missing installation
+hashes because a signed-in distinct ID can represent more than one installation.
+
+D1 and D7 use complete calendar days after the first observed start. Alive and product action
+counts overlap. An eligible installation with neither signal is unknown, not churn. Check the
+delivery report before interpreting a change. Missing pre-consent activity and exits without a
+subsequent launch remain unknown. Never infer a successful migration from silence.
+
+### Performance coverage
+
+`note_read_ms` measures the successful IPC read, not a tab visit. Save timings measure each
+successful stage separately, not the time from typing to disk. Search measures successful queries.
+Use `note_readable` only for launches with a restored note. Inspect valid sample and installation
+counts by launch kind before comparing percentiles. The default minimums are 10, 30 and 100 samples
+for p50, p95 and p99. A missing percentile is not zero.
+
+`main_process_rss_mib` is partial. It excludes web content, GPU processes and ML workers. Windows
+uses working set, Linux resident pages and macOS resident size with physical footprint as a fallback.
+Do not add process RSS values: shared pages can count twice. For isolated comparisons,
+`crates/xtask/src/measure_memory` attributes related processes and uses physical footprint on macOS,
+private bytes on Windows and proportional set size on Linux. OS-managed helpers can escape attribution.
+Compare like scenarios on one platform, not these totals with the telemetry series.
+
+With DuckDB installed, run `node scripts/analytics/check-journeys.mjs` for synthetic examples.
+It translates SQL functions locally and does not verify hosted HogQL or delivery.
 
 ## Analytics Query Pack & Release Decision View
 

@@ -17,6 +17,8 @@ import type { RecentlyOpenedItem, RecentlyOpenedItemType } from '@memry/contract
 // barrel, and reaching past it makes this hook demand a real TabProvider they
 // do not build.
 import { useActiveTab } from '@/contexts/tabs'
+import { telemetryService } from '@/services/app-services'
+import { notesKeys } from './use-notes-query'
 import { recentsService } from '@/services/recents-service'
 
 export const recentlyOpenedKeys = {
@@ -67,7 +69,14 @@ export function useRecordRecentlyOpened(): void {
 
     // Tab-switching past an item should not enter the trail, so wait out the
     // dwell before writing; unmounting the effect cancels it.
+    const activatedAt = Date.now()
     const timer = setTimeout(() => {
+      if (itemType === 'note') {
+        const read = queryClient.getQueryState<{ id: string } | null>(notesKeys.note(itemId))
+        if (read?.status === 'success' && read.fetchStatus === 'idle' && read.data?.id === itemId) {
+          void telemetryService.noteVisible(itemId, activatedAt)
+        }
+      }
       // Keyed by type as well as id: the trail's unique index is
       // (item_type, item_id), so a note and a canvas throttle separately.
       const key = `${itemType}:${itemId}`

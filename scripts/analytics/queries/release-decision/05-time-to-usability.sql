@@ -1,6 +1,6 @@
 -- report: release-decision
 -- query: time-to-usability
--- unit: launch phase events (n = sample_count) and distinct installations (coalesce(properties.install_hash, distinct_id))
+-- unit: launch phase events (n = sample_count) and distinct installations (properties.install_hash)
 -- denominator: launch samples per (runtime, app_version, platform, launch_kind, phase)
 -- comparability: fresh Tauri baseline; separates first migration (launch_kind = 'upgrade') from
 --   fresh_install and routine launches. Suppresses p50 when n < {{min_n_p50}}, p95 when n < {{min_n_p95}},
@@ -27,17 +27,19 @@ SELECT
   coalesce(l.kind, properties.launch_kind, 'unknown') AS launch_kind,
   properties.action AS phase,
   count() AS sample_count,
-  uniq(coalesce(properties.install_hash, distinct_id)) AS installations,
+  uniq(properties.install_hash) AS installations,
   if(count() >= {{min_n_p50}}, round(quantile(0.50)(toFloat(properties.duration_ms))), NULL) AS p50_ms,
   if(count() >= {{min_n_p95}}, round(quantile(0.95)(toFloat(properties.duration_ms))), NULL) AS p95_ms,
   if(count() >= {{min_n_p99}}, round(quantile(0.99)(toFloat(properties.duration_ms))), NULL) AS p99_ms
 FROM events e LEFT JOIN launches l ON e.properties.install_hash = l.installation AND e.properties.$session_id = l.session_key
 WHERE timestamp >= now() - INTERVAL {{window_hours}} HOUR
   AND properties.environment = 'production'
+  AND coalesce(properties.install_hash, '') != ''
   AND properties.platform IN ('darwin', 'win32', 'linux')
   AND properties.app_version = '{{target_version}}'
   AND event = 'app_launch_phase_completed'
   AND properties.action IN ('vault_open_ready', 'window_did_finish_load', 'window_shown', 'renderer_ready', 'note_readable')
-  AND properties.duration_ms IS NOT NULL
+  AND isFinite(toFloatOrNull(toString(properties.duration_ms)))
+  AND toFloatOrNull(toString(properties.duration_ms)) >= 0
 GROUP BY runtime, platform, launch_kind, phase
 ORDER BY platform, runtime, launch_kind, phase

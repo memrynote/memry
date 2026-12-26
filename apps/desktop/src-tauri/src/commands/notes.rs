@@ -188,6 +188,7 @@ pub async fn notes_update<R: Runtime>(
     blocking("notes_update", move || {
         let started = Instant::now();
         let note_id = input.id.clone();
+        let body_save = input.content.is_some();
         let open = open_vault(&app)?;
         let updated = service(&app)?.update(&open, input).map_err(|error| {
             let err = failed(&error);
@@ -195,6 +196,9 @@ pub async fn notes_update<R: Runtime>(
             err
         })?;
         telemetry_hooks::note_ipc_updated(&app, &note_id, started);
+        if body_save && let Some(service) = services::telemetry(&app) {
+            service.note_saved(&open.vault_id, &note_id);
+        }
         if updated.tags_changed {
             broadcast(&app, NoteTagsChangedEvent);
         }
