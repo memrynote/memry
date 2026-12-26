@@ -62,8 +62,11 @@ export interface TransformContext {
 // Value of PostHog's `$lib` for everything that arrives through the telemetry
 // pipeline. The landing site's posthog-js reports `web`; desktop reported
 // nothing at all, so Error Tracking's `library` filter dropped it.
-const posthogLib = (batch: TelemetryBatch): string =>
-  batch.platform === 'ios' ? 'memry-ios' : 'memry-desktop'
+const posthogLib = (batch: TelemetryBatch): string => {
+  if (batch.platform === 'ios') return 'memry-ios'
+  if (batch.platform === 'android') return 'memry-android'
+  return 'memry-desktop'
+}
 
 const ACCOUNT_HASH_PATTERN = /^[0-9a-f]{64}$/
 

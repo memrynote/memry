@@ -220,6 +220,12 @@ describe('productEvent', () => {
     expect(result.properties.platform).toBe('ios')
   })
 
+  it('labels Android batches memry-android and keeps platform android on the event', () => {
+    const result = productEvent(batchFixture({ platform: 'android' }), eventFixture(), ctx)
+    expect(result.properties.$lib).toBe('memry-android')
+    expect(result.properties.platform).toBe('android')
+  })
+
   it('renames page_viewed to $pageview', () => {
     const result = productEvent(batchFixture(), eventFixture({ name: 'page_viewed' }), ctx)
     expect(result.event).toBe('$pageview')
@@ -488,6 +494,16 @@ describe('exceptionEvent', () => {
       ctx
     )
     expect(result?.properties.$lib).toBe('memry-ios')
+  })
+
+  it('labels Android exceptions memry-android', () => {
+    const result = exceptionEvent(
+      batchFixture({ platform: 'android' }),
+      eventFixture({ errorCode: 'BOOM' }),
+      ctx
+    )
+    expect(result?.properties.$lib).toBe('memry-android')
+    expect(result?.properties.platform).toBe('android')
   })
 
   it('returns null for an event with no error signal', () => {
