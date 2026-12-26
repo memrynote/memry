@@ -22,9 +22,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use tauri::{AppHandle, Manager, Runtime, Wry};
 
-use super::blocking;
 use super::error::{CommandError, ErrorKind, log_failure};
 use super::notes::open_vault;
+use super::{VaultWrite, blocking};
 use crate::events::{SettingsChangedEvent, broadcast};
 use crate::shell::services::telemetry;
 
@@ -134,16 +134,16 @@ pub async fn settings_get_group(app: AppHandle<Wry>, group: String) -> Result<Va
 pub async fn settings_set_group(
     app: AppHandle<Wry>,
     group: String,
-    patch: Value,
+    patch: VaultWrite<Value>,
 ) -> Result<(), CommandError> {
-    // `writeGroupSettings`: the localized "no vault is open".
-    let (service, vault) = (service(&app), open_vault(&app)?);
-    let change = blocking("settings_set_group", move || {
-        service
-            .write_group(Some(&vault), &group, patch_of(patch)?)
-            .map_err(map_error)
-    })
-    .await?;
+    let service = service(&app);
+    let change = patch
+        .run(&app, "settings_set_group", move |vault, patch| {
+            service
+                .write_group(Some(&vault), &group, patch_of(patch)?)
+                .map_err(map_error)
+        })
+        .await?;
     announce(&app, &change.group, change.fields)
 }
 
@@ -323,25 +323,25 @@ pub async fn settings_get_ai(app: AppHandle<Wry>) -> Result<AiSettings, CommandE
 #[specta::specta]
 pub async fn settings_set_ai<R: Runtime>(
     app: AppHandle<R>,
-    patch: AiSettingsPatch,
+    patch: VaultWrite<AiSettingsPatch>,
 ) -> Result<(), CommandError> {
     let service = app.state::<SettingsService>().inner().clone();
-    let vault = open_vault(&app)?;
-    let fields = patch.fields();
-    let touches_fold = patch.touches_fold();
-    let enabled = patch.enabled;
+    let fields = patch.payload.fields();
+    let touches_fold = patch.payload.touches_fold();
+    let enabled = patch.payload.enabled;
     // The written vault's runtime: a vault switch during the write must not catch up another.
     let projections = app
         .try_state::<Session>()
         .and_then(|session| session.projections());
-    let was_enabled = blocking("settings_set_ai", move || {
-        let was_enabled = features::read(&service, Some(&vault))
-            .map_err(map_error)?
-            .enabled;
-        features::write(&service, Some(&vault), &patch).map_err(map_error)?;
-        Ok(was_enabled)
-    })
-    .await?;
+    let was_enabled = patch
+        .run(&app, "settings_set_ai", move |vault, patch| {
+            let was_enabled = features::read(&service, Some(&vault))
+                .map_err(map_error)?
+                .enabled;
+            features::write(&service, Some(&vault), &patch).map_err(map_error)?;
+            Ok(was_enabled)
+        })
+        .await?;
     let embedding = app
         .try_state::<Arc<EmbeddingService>>()
         .map(|service| service.inner().clone());

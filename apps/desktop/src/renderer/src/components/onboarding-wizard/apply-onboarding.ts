@@ -24,9 +24,10 @@ type ApplyResult =
   | { kind: 'complete' | 'open-failed' }
   | { kind: 'opened'; path: string; existingVault: boolean }
 
-function startImport(choice: ImportChoice, t: Translate): void {
+function startImport(choice: ImportChoice, expectedVaultPath: string, t: Translate): void {
   importService
     .start({
+      expectedVaultPath,
       importId: crypto.randomUUID(),
       importerId: choice.importerId,
       sourcePaths: choice.sourcePaths
@@ -85,21 +86,24 @@ export async function applyNewUser(draft: WizardDraft, t: Translate): Promise<Ap
   try {
     if (!existingVault) {
       const writes = await Promise.allSettled([
-        settingsService.setGeneralSettings(themeSettingsFor(draft.theme, draft.editorTheme)),
-        settingsService.setFeaturesSettings(draft.features),
-        settingsService.setAISettings({ enabled: draft.aiEnabled })
+        settingsService.setGeneralSettings({
+          ...themeSettingsFor(draft.theme, draft.editorTheme),
+          expectedVaultPath: path
+        }),
+        settingsService.setFeaturesSettings({ ...draft.features, expectedVaultPath: path }),
+        settingsService.setAISettings({ enabled: draft.aiEnabled, expectedVaultPath: path })
       ])
       if (writes.some((write) => write.status === 'rejected' || !write.value.success)) {
         return { kind: 'opened', path, existingVault }
       }
     }
-    await recordOnboarded('wizard')
+    await recordOnboarded(path)
   } catch {
     log.warn('Recording onboarding failed')
     return { kind: 'opened', path, existingVault }
   }
   if (!existingVault) {
-    for (const choice of activeImports(draft)) startImport(choice, t)
+    for (const choice of activeImports(draft)) startImport(choice, path, t)
   }
   if (draft.aiEnabled && draft.agent) {
     persistAgentModelPreference({ provider: draft.agent, models: {} })
@@ -113,8 +117,8 @@ export async function applyNewUser(draft: WizardDraft, t: Translate): Promise<Ap
 }
 
 /** The returning user's vault is already open; it brings its own synced settings. */
-export async function applyReturningUser(): Promise<void> {
-  await recordOnboarded('wizard')
+export async function applyReturningUser(path: string): Promise<void> {
+  await recordOnboarded(path)
   void trackTelemetry('onboarding_started', { surface: 'onboarding', action: 'returning' })
   complete('returning')
 }

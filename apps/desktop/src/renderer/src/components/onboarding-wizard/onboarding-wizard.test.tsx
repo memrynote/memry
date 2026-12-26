@@ -214,6 +214,10 @@ describe('first-run wizard', () => {
     await press(/button\.retry/)
     expect(localStorage.getItem('memry:onboarding:tour:v1')).toBe('1')
     expect(commands.vaultSwitch).toHaveBeenCalledTimes(1)
+    expect(services.setGeneralSettings).toHaveBeenCalledWith({
+      onboardingCompleted: true,
+      expectedVaultPath: '/notes'
+    })
     expect(services.setFeaturesSettings).not.toHaveBeenCalled()
   })
 
@@ -394,7 +398,23 @@ describe('first-run wizard', () => {
     )
   })
 
-  it('imports the chosen Obsidian vault through the bindings once the vault opens', async () => {
+  it('keeps the chosen Obsidian import for A when a switch interrupts Retry', async () => {
+    let current = '/x'
+    const pending = Promise.withResolvers<{ success: boolean }>()
+    services.setFeaturesSettings
+      .mockResolvedValueOnce({ success: false })
+      .mockReturnValueOnce(pending.promise)
+    services.setGeneralSettings.mockImplementation(async ({ expectedVaultPath }) => ({
+      success: !expectedVaultPath || expectedVaultPath === current
+    }))
+    vi.mocked(commands.vaultGetStatus).mockImplementation(async () => ({
+      isOpen: true,
+      path: current,
+      isIndexing: false,
+      indexProgress: 100,
+      error: null,
+      revision: 1
+    }))
     vi.mocked(commands.onboardingDetectSources).mockResolvedValue({
       obsidianVaults: [{ name: 'Research', path: '/Users/k/Research' }],
       installedApps: []
@@ -411,8 +431,20 @@ describe('first-run wizard', () => {
     await press(/keys\.continue/) // storage
     await press(/ready\.open/)
 
+    await press(/button\.retry/)
+    current = '/other'
+    await act(async () => pending.resolve({ success: true }))
+    expect(localStorage.getItem('memry:onboarding:tour:v1')).toBeNull()
+    expect(commands.importStart).not.toHaveBeenCalled()
+    expect(screen.getByRole('alert')).toBeInTheDocument()
+
+    current = '/x'
+    await press(/button\.retry/)
+    expect(commands.importStart).toHaveBeenCalledTimes(1)
+    expect(localStorage.getItem('memry:onboarding:tour:v1')).toBe('1')
     await waitFor(() =>
       expect(commands.importStart).toHaveBeenCalledWith({
+        expectedVaultPath: '/x',
         importId: expect.any(String),
         importerId: 'markdown',
         sourcePaths: ['/Users/k/Research'],
@@ -486,7 +518,10 @@ describe('first-run wizard', () => {
     await press(/ready\.open/)
 
     await waitFor(() =>
-      expect(services.setGeneralSettings).toHaveBeenCalledWith({ onboardingCompleted: true })
+      expect(services.setGeneralSettings).toHaveBeenCalledWith({
+        onboardingCompleted: true,
+        expectedVaultPath: '/x'
+      })
     )
     expect(commands.telemetrySetEnabled).toHaveBeenCalledWith(false)
     const [consentAt] = vi.mocked(commands.telemetrySetEnabled).mock.invocationCallOrder
@@ -540,12 +575,12 @@ describe('first-run wizard', () => {
     )
     await waitFor(() =>
       expect(services.setFeaturesSettings).toHaveBeenCalledWith(
-        expect.objectContaining({ tasks: false, journal: true })
+        expect.objectContaining({ tasks: false, journal: true, expectedVaultPath: '/x' })
       )
     )
-    expect(services.setAISettings).toHaveBeenCalledWith({ enabled: false })
+    expect(services.setAISettings).toHaveBeenCalledWith({ enabled: false, expectedVaultPath: '/x' })
     expect(services.setGeneralSettings).toHaveBeenCalledWith(
-      expect.objectContaining({ theme: expect.anything() })
+      expect.objectContaining({ theme: expect.anything(), expectedVaultPath: '/x' })
     )
     expect(commands.aiLoadModel).not.toHaveBeenCalled()
     // The wizard replaces the sidebar tour.
@@ -620,7 +655,9 @@ describe('first-run wizard', () => {
     expect(commands.onboardingIsMemryVault).toHaveBeenCalledWith('/Users/k/Old')
     expect(services.setFeaturesSettings).not.toHaveBeenCalled()
     expect(services.setAISettings).not.toHaveBeenCalled()
-    expect(services.setGeneralSettings.mock.calls).toEqual([[{ onboardingCompleted: true }]])
+    expect(services.setGeneralSettings.mock.calls).toEqual([
+      [{ onboardingCompleted: true, expectedVaultPath: '/Users/k/Old' }]
+    ])
   })
 
   it('keeps the user on RecoveryStep when pressing Escape instead of looping back into PlanStep', async () => {

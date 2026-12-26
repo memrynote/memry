@@ -29,7 +29,7 @@ export function VaultStep({ dispatch }: StepProps): React.JSX.Element {
         const current = await vaultService.getStatus()
         if (!current.isOpen || current.path !== path) return
       }
-      await applyReturningUser()
+      await applyReturningUser(path)
     } catch {
       setPending(path)
     } finally {
