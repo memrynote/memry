@@ -580,6 +580,25 @@ struct T165WiringTests {
             }
         }
 
+        @Test("Starting email reconnect keeps the expired vault and device identity")
+        @MainActor
+        func reconnectKeepsIdentity() async throws {
+            let phone = try Phone()
+            defer { phone.remove() }
+            let key = Data(repeating: 1, count: 32)
+            let startup = try await phone.launch(key)
+            try ensureDeviceIdentity(store: phone.store)
+            let identity = try #require(try phone.store.get(key: .deviceSigningKey))
+            let model = try await phone.expire(startup)
+            T165StubURLProtocol.reset(status: 200, body: #"{"success":true,"expiresIn":300}"#)
+            model.email = "owner@example.com"
+            await model.run(try #require(model.step.primary))
+
+            #expect(model.state == .awaitingOtp(email: "owner@example.com"))
+            #expect(try phone.store.get(key: .masterKey) == key)
+            #expect(try phone.store.get(key: .deviceSigningKey) == identity)
+        }
+
         @Test("An expired launch after reconnect opens only the account that cached the vault", arguments: [true, false])
         @MainActor
         func expiredAfterReconnect(sameAccount: Bool) async throws {
