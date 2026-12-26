@@ -181,6 +181,7 @@ function mockAuth(
       needsRecoveryInput: false
     }),
     resendOtp: vi.fn().mockResolvedValue({ expiresIn: 30 }),
+    cancelOtp: vi.fn(),
     oauthSession: null,
     isOAuthBusy: false,
     initOAuth: vi.fn().mockResolvedValue({
@@ -271,7 +272,7 @@ describe('SetupWizard', () => {
     )
 
     await user.click(screen.getByRole('button', { name: 'back to sign in' }))
-    expect(auth.setWizardStep).toHaveBeenCalledWith('sign-in')
+    expect(auth.cancelOtp).toHaveBeenCalledOnce()
   })
 
   it('fetches, advances, and confirms recovery phrases', async () => {

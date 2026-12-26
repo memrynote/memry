@@ -432,6 +432,17 @@ impl AccountService {
         Ok(())
     }
 
+    pub fn cancel_otp(&self) -> Result<(), AccountError> {
+        // A failed verification may already have ended this attempt.
+        if !matches!(
+            self.session.state(),
+            AuthState::SignedOut | AuthState::SessionExpired
+        ) {
+            self.session.abandon_email_sign_in()?;
+        }
+        Ok(())
+    }
+
     pub async fn resend_otp(&self) -> Result<Option<u64>, AccountError> {
         Ok(self.session.resend_email_code_answer().await?)
     }

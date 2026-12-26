@@ -43,6 +43,7 @@ vi.mock('../../../../generated/bindings', async () => {
       ...actual.commands,
       authRequestOtp: vi.fn<Commands['authRequestOtp']>().mockResolvedValue({ expiresIn: 60 }),
       authVerifyOtp: vi.fn<Commands['authVerifyOtp']>(),
+      authCancelOtp: vi.fn<Commands['authCancelOtp']>(),
       authInitOauth: initOAuth,
       authRetryOauth: retryOAuth,
       authCancelOauth: cancelOAuthCommand,
@@ -94,6 +95,8 @@ it.each(['success', 'failure'])(
   async (outcome) => {
     const user = userEvent.setup()
     const pending = Promise.withResolvers<AuthOtpVerified>()
+    const cancelled = Promise.withResolvers<null>()
+    vi.mocked(commands.authCancelOtp).mockReturnValueOnce(cancelled.promise)
     const verified: AuthOtpVerified = {
       isNewUser: false,
       needsSetup: false,
@@ -115,6 +118,8 @@ it.each(['success', 'failure'])(
     await enterCode()
     expect(screen.getByLabelText('6-digit verification code')).toBeDisabled()
     await user.click(screen.getByRole('button', { name: 'Use a different email' }))
+    expect(screen.queryByLabelText('Email address')).not.toBeInTheDocument()
+    await act(async () => cancelled.resolve(null))
     await waitFor(() => expect(screen.getByLabelText('Email address')).toBeEnabled())
     await act(async () => {
       if (outcome === 'success') pending.resolve(verified)

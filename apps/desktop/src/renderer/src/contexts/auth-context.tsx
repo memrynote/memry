@@ -49,6 +49,7 @@ interface AuthContextValue {
   state: AuthState
   requestOtp: (email: string) => Promise<{ expiresIn?: number }>
   verifyOtp: (code: string) => Promise<VerifyOtpResult | null>
+  cancelOtp: () => Promise<void>
   resendOtp: () => Promise<{ expiresIn?: number }>
   oauthSession: InitOAuthResult | null
   isOAuthBusy: boolean
@@ -104,6 +105,7 @@ interface SignInOutcomeInput {
 export const AuthProvider = ({ children }: AuthProviderProps): React.JSX.Element => {
   const [state, dispatch] = useReducer(authReducer, initialState)
   const otpAttempt = useRef(0)
+  const cancellingOtp = useRef(false)
 
   const applySignInOutcome = useCallback(
     async (
@@ -404,6 +406,7 @@ export const AuthProvider = ({ children }: AuthProviderProps): React.JSX.Element
   const verifyOtp = useCallback(
     async (code: string): Promise<VerifyOtpResult | null> => {
       if (!state.email) throw new Error('No email set')
+      if (cancellingOtp.current) return null
       const attempt = ++otpAttempt.current
       try {
         const result = await authService.verifyOtp({ email: state.email, code })
@@ -430,6 +433,23 @@ export const AuthProvider = ({ children }: AuthProviderProps): React.JSX.Element
     },
     [applySignInOutcome, state.email]
   )
+
+  const cancelOtp = useCallback(async () => {
+    if (cancellingOtp.current) return
+    cancellingOtp.current = true
+    try {
+      await authService.cancelOtp()
+      otpAttempt.current++
+      dispatch({ type: 'RESET_AUTH' })
+    } catch (error) {
+      dispatch({
+        type: 'WIZARD_SET_ERROR',
+        error: extractErrorMessage(error, getI18n().getFixedT(null, 'settings')('setup.otp.error'))
+      })
+    } finally {
+      cancellingOtp.current = false
+    }
+  }, [])
 
   const resendOtp = useCallback(async (): Promise<{ expiresIn?: number }> => {
     if (!state.email) throw new Error('No email set')
@@ -597,11 +617,6 @@ export const AuthProvider = ({ children }: AuthProviderProps): React.JSX.Element
   }, [cancelOAuth])
 
   const setWizardStep = useCallback((step: WizardStep, data?: WizardData) => {
-    if (step === 'sign-in') {
-      otpAttempt.current++
-      dispatch({ type: 'RESET_AUTH' })
-      return
-    }
     dispatch({ type: 'WIZARD_SET_STEP', step, data })
   }, [])
 
@@ -623,6 +638,7 @@ export const AuthProvider = ({ children }: AuthProviderProps): React.JSX.Element
       state,
       requestOtp,
       verifyOtp,
+      cancelOtp,
       resendOtp,
       oauthSession,
       isOAuthBusy,
@@ -650,6 +666,7 @@ export const AuthProvider = ({ children }: AuthProviderProps): React.JSX.Element
       state,
       requestOtp,
       verifyOtp,
+      cancelOtp,
       resendOtp,
       oauthSession,
       isOAuthBusy,

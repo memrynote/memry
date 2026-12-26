@@ -60,6 +60,7 @@ export function SetupWizard({
     },
     requestOtp,
     verifyOtp,
+    cancelOtp,
     resendOtp,
     oauthSession,
     isOAuthBusy,
@@ -320,7 +321,7 @@ export function SetupWizard({
             email={email ?? ''}
             onVerify={handleOtpVerify}
             onResend={handleResendOtp}
-            onBack={() => setWizardStep('sign-in')}
+            onBack={() => void cancelOtp()}
             isVerifying={isLoading}
             isResending={isResending}
             error={wizardError}
