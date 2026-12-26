@@ -1522,8 +1522,9 @@ jobs:
       - name: Test
         env:
           PARTITION: ${{ matrix.partition }}
-          # More than the runner's 3 (macOS) or 4 (Windows) CPUs, as in rust-tests-linux.
-          NEXTEST_TEST_THREADS: ${{ runner.os == 'macOS' && '8' || '10' }}
+          # As in rust-tests-linux. Windows keeps one test per CPU: ten at once saved about a minute a
+          # partition and one index wait passed its 25 s deadline (#8018).
+          NEXTEST_TEST_THREADS: ${{ runner.os == 'macOS' && '8' || 'num-cpus' }}
         run: |
           FILTER=
           if [ "$NEXTEST_PROFILE" = scheduled ]; then FILTER=$(node ../scripts/check-quarantine.mjs --filter); fi
