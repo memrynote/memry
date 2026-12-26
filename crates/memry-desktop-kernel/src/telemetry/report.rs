@@ -13,7 +13,7 @@ use serde_json::Value;
 
 use super::diagnostics::is_stack_frame_line;
 use super::logship::DiagnosticLine;
-use super::service::Context;
+use super::service::{Context, RUNTIME};
 use crate::redact::{RedactOptions, cap, redact_text};
 
 const BASE32: &[u8; 32] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
@@ -50,6 +50,9 @@ pub struct DiagnosticSnapshot {
 #[serde(rename_all = "camelCase")]
 pub struct DiagnosticReport {
     pub schema_version: u8,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(skip)]
+    pub runtime: Option<String>,
     pub install_id: String,
     pub session_id: String,
     pub app_version: String,
@@ -109,6 +112,7 @@ pub fn build_incident_report(trigger: &DiagnosticTrigger, inputs: BuildInputs) -
     let stack = redact_stack(trigger.stack.as_deref(), inputs.opts);
     DiagnosticReport {
         schema_version: 1,
+        runtime: Some(RUNTIME.to_owned()),
         install_id: inputs.context.install_id.clone(),
         session_id: inputs.context.session_id.clone(),
         app_version: inputs.context.app_version.clone(),
@@ -135,7 +139,14 @@ pub async fn send_incident_report(
     report: &DiagnosticReport,
     bearer: Option<&str>,
 ) -> Result<(), String> {
-    let body = serde_json::to_string(report).map_err(|e| e.to_string())?;
+    let body = if report.runtime.is_some() {
+        serde_json::to_string(report)
+    } else {
+        let mut with_runtime = report.clone();
+        with_runtime.runtime = Some(RUNTIME.to_owned());
+        serde_json::to_string(&with_runtime)
+    }
+    .map_err(|e| e.to_string())?;
     let response = send_json(transport, url, body, bearer).await?;
     if (200..300).contains(&response.status) {
         Ok(())
@@ -348,6 +359,9 @@ mod tests {
                 opts: &opts,
             },
         );
+        assert_eq!(report.runtime.as_deref(), Some("tauri"));
+        let encoded: Value = serde_json::to_value(&report).expect("json");
+        assert_eq!(encoded["runtime"], "tauri");
         let stack = report.trigger.stack.expect("stack");
         assert!(
             !stack.contains("My Secret") && !stack.contains("kaan"),

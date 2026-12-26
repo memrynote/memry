@@ -13,7 +13,7 @@ use std::cell::{Cell, RefCell};
 use std::os::windows::process::CommandExt;
 use std::path::Path;
 use std::process::Command;
-use std::sync::{OnceLock, mpsc};
+use std::sync::{Mutex, OnceLock, PoisonError, mpsc};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
@@ -65,6 +65,9 @@ const NOTICE_CLOSE_WAIT: Duration = Duration::from_secs(10);
 
 /// What `main` found before the Tauri runtime existed.
 static CHECK: OnceLock<Check> = OnceLock::new();
+/// Deferred WebView2 event when the launch continues past `Stage::Guards`, emitted in
+/// `Stage::Handlers` after `Stage::Migration` has transferred Electron's opt-out.
+static PENDING_EVENT: Mutex<Option<TelemetryEvent>> = Mutex::new(None);
 
 /// One check at a time per user session. An unelevated bootstrapper installs the runtime for the
 /// user, and the single-instance mutex of the Tauri plugin is per session too.
@@ -333,15 +336,33 @@ pub fn apply(app: &AppHandle<Wry>) -> Result<(), CommandError> {
     settle(
         check.outcome,
         |event| {
-            if crate::shell::services::telemetry_enabled(app) {
-                // The telemetry service starts later in this boot, or at the next launch when
-                // this one ends here; either way it sends what the journal holds.
+            if check.outcome.starts() {
+                // Boot continues: defer until `Stage::Handlers` (`report`), after
+                // `Stage::Migration` has carried Electron's opt-out and `Stage::Telemetry` started.
+                *PENDING_EVENT.lock().unwrap_or_else(PoisonError::into_inner) = Some(event);
+            } else if crate::shell::services::telemetry_enabled(app)
+                && !crate::migration::electron::electron_telemetry_opted_out(app)
+            {
+                // Boot halts before `Stage::Migration`: respect both Tauri and unmigrated
+                // Electron opt-out (fail-closed on corrupt Electron telemetry.json).
                 Telemetry::queue_for_next_launch(&app.state::<AppPaths>().data_dir, event);
             }
         },
         |outcome| tell_user(app, locale, outcome),
         |code| app.exit(code),
     );
+    Ok(())
+}
+
+/// Emits a deferred WebView2 runtime event once `Stage::Migration` and `Stage::Telemetry` have run.
+pub fn report(app: &AppHandle<Wry>) -> Result<(), CommandError> {
+    let event = PENDING_EVENT
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .take();
+    if let (Some(event), Some(service)) = (event, crate::shell::services::telemetry(app)) {
+        service.track_main_event(event);
+    }
     Ok(())
 }
 

@@ -6,7 +6,8 @@ import {
   desktopErrorRecord,
   desktopLogRecord,
   desktopReportRecords,
-  pushPostHogLogs
+  pushPostHogLogs,
+  toOtlpTimeUnixNano
 } from './posthog-logs'
 
 const env = {
@@ -58,8 +59,32 @@ describe('pushPostHogLogs', () => {
   it('never throws when the network fails', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('boom')))
     await expect(
-      pushPostHogLogs(env, [{ level: 'error', app: 'server', line: {} }])
+      pushPostHogLogs(env, [{ level: 'error', app: 'server', line: {} }], { retryDelayMs: 0 })
     ).resolves.toBeUndefined()
+    vi.unstubAllGlobals()
+  })
+
+  it('retries once on a transient 5xx or 429 and stamps OTLP timeUnixNano from timestampIso', async () => {
+    const nowMs = Date.parse('2026-07-22T12:00:00.000Z')
+    const recentIso = '2026-07-22T11:55:00.000Z'
+    expect(toOtlpTimeUnixNano(recentIso, nowMs)).toBe(`${Date.parse(recentIso)}000000`)
+    // Clamps extreme past (>14d) or future (>5m) back to server receive time.
+    expect(toOtlpTimeUnixNano('2020-01-01T00:00:00.000Z', nowMs)).toBe(`${nowMs}000000`)
+    expect(toOtlpTimeUnixNano('2030-01-01T00:00:00.000Z', nowMs)).toBe(`${nowMs}000000`)
+
+    const fetchSpy = vi
+      .fn()
+      .mockResolvedValueOnce(new Response('busy', { status: 503 }))
+      .mockResolvedValueOnce(new Response('{}', { status: 200 }))
+    vi.stubGlobal('fetch', fetchSpy)
+
+    await pushPostHogLogs(
+      env,
+      [{ level: 'warn', app: 'desktop', timestampIso: recentIso, line: { ok: true } }],
+      { retryDelayMs: 0 }
+    )
+
+    expect(fetchSpy).toHaveBeenCalledTimes(2)
     vi.unstubAllGlobals()
   })
 
@@ -206,13 +231,17 @@ describe('desktopErrorRecord', () => {
   }
 
   it('maps batch + event to a desktop error line with stack and an empty message when absent', () => {
-    const result = desktopErrorRecord(batch, event, 'hash123')
+    const result = desktopErrorRecord(batch, event, 'accthash', 'installhash')
     expect(result.level).toBe('error')
     expect(result.app).toBe('desktop')
     expect(result.kind).toBe('error')
-    expect(result.distinctId).toBe('hash123')
+    expect(result.distinctId).toBe('accthash')
+    expect(result.timestampIso).toBe('2026-07-04T00:00:00.000Z')
     expect(result.line).toEqual({
       name: 'app_error_seen',
+      event_id: '33333333-3333-4333-8333-333333333333',
+      occurred_at: '2026-07-04T00:00:00.000Z',
+      session_id: '22222222-2222-4222-8222-222222222222',
       error_code: 'RangeError',
       surface: 'app',
       action: 'render',
@@ -223,13 +252,33 @@ describe('desktopErrorRecord', () => {
       message: '',
       stack: 'at doThing (app://bundle.js:1:2)',
       component_stack: 'at NoteEditor',
-      install_hash: 'hash123',
+      install_hash: 'installhash',
       log_action: '',
       exit_code: '',
       http_status: '',
       server_code: '',
       retryable: ''
     })
+  })
+
+  it('re-redacts stack and componentStack as a server backstop and derives warn level for app_log_recorded', () => {
+    const warnEvent: TelemetryEvent = {
+      ...event,
+      name: 'app_log_recorded',
+      action: 'warn',
+      error: {
+        message: 'failed for leak@evil.com',
+        stack: '    at save (/Users/kaan/Vault/Secret.md:10:2)',
+        componentStack: '    at Note (/Users/kaan/app/Note.tsx:1:1)'
+      }
+    }
+    const result = desktopErrorRecord({ ...batch, runtime: 'tauri' }, warnEvent, 'acct', 'inst')
+    expect(result.level).toBe('warn')
+    expect(result.line.runtime).toBe('tauri')
+    expect(result.line.install_hash).toBe('inst')
+    expect(String(result.line.stack)).not.toContain('kaan')
+    expect(String(result.line.stack)).not.toContain('Secret.md')
+    expect(String(result.line.component_stack)).not.toContain('kaan')
   })
 
   // #1584: `sync_error` shipped `error_code: 'server_error'` with `"message":""`
@@ -303,7 +352,8 @@ describe('desktopErrorRecord', () => {
 })
 
 describe('desktopReportRecords', () => {
-  it('stamps incident_id on every line and carries the distinctId', () => {
+  it('stamps incident_id, distinctId, install_hash, session_id and preserves trigger_stack up to 4000 chars', () => {
+    const longStack = 'at fn (app.js:1:1)\n'.repeat(200).slice(0, 3500)
     const entries = desktopReportRecords(
       {
         schemaVersion: 1,
@@ -312,9 +362,10 @@ describe('desktopReportRecords', () => {
         appVersion: '1',
         buildChannel: 'production',
         platform: 'linux',
+        runtime: 'tauri',
         arch: 'x64',
         incidentId: 'MEMRY-AB12CD34',
-        trigger: { source: 'boundary' },
+        trigger: { source: 'boundary', stack: `${longStack} /Users/kaan/x` },
         snapshot: {} as never,
         lines: [
           {
@@ -326,13 +377,21 @@ describe('desktopReportRecords', () => {
           }
         ]
       } as never,
-      'h'
+      'acct-hash',
+      'inst-hash'
     )
     expect(
       entries.every(
         (e) =>
-          e.kind === 'report' && e.line.incident_id === 'MEMRY-AB12CD34' && e.distinctId === 'h'
+          e.kind === 'report' &&
+          e.line.incident_id === 'MEMRY-AB12CD34' &&
+          e.distinctId === 'acct-hash' &&
+          e.line.install_hash === 'inst-hash' &&
+          e.line.session_id === 's' &&
+          e.line.runtime === 'tauri'
       )
     ).toBe(true)
+    expect(String(entries[0].line.trigger_stack).length).toBeGreaterThan(2500)
+    expect(String(entries[0].line.trigger_stack)).not.toContain('kaan')
   })
 })

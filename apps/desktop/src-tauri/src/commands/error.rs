@@ -117,6 +117,7 @@ pub fn log_failure(command: &str, error: &CommandError) {
         );
         crate::shell::vault_boot::offer_runtime_repair_if_ready();
     }
+    crate::shell::telemetry_runtime::note_command_failure_attempt(command, &error.code);
     command_failure::reporter().report(
         command,
         FailureDetails {
@@ -125,6 +126,13 @@ pub fn log_failure(command: &str, error: &CommandError) {
             message: &error.message,
         },
     );
+}
+
+/// Logs a soft-error response (`Ok({ success: false, error })`) through the same throttled
+/// command-failure sink so user-visible failures never bypass IPC telemetry.
+pub fn log_soft_failure(command: &str, kind: ErrorKind, code: &str, message: &str) {
+    let error = CommandError::new(kind, code, message);
+    log_failure(command, &error);
 }
 
 /// Replace the sink that receives throttled failures. Step 09 (#3526) registers its telemetry

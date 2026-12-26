@@ -5513,6 +5513,9 @@ export type Metrics = {
 	retryCount?: number | null,
 	activeSeconds?: number | null,
 	value?: number | null,
+	memoryRssMb?: number | null,
+	syncQueueAgeMs?: number | null,
+	suppressedCount?: number | null,
 };
 
 /**  `idle` on a launch that migrates nothing. */

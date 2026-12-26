@@ -115,5 +115,6 @@ export async function applyNewUser(draft: WizardDraft, t: Translate): Promise<Ap
 /** The returning user's vault is already open; it brings its own synced settings. */
 export async function applyReturningUser(): Promise<void> {
   await recordOnboarded('wizard')
+  void trackTelemetry('onboarding_started', { surface: 'onboarding', action: 'returning' })
   complete('returning')
 }

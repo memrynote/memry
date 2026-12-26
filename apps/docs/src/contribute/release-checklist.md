@@ -1050,3 +1050,7 @@ Run `node scripts/release/build-checklist.mjs` with `gh` signed in. It reads the
 | `rel:assert-payload` | `node scripts/release/assert-payload.mjs <payload-dir> <os>` passes on the candidate payload | #3556 | macOS arm64 candidate |  |  |
 | `rel:assert-payload` | `node scripts/release/assert-payload.mjs <payload-dir> <os>` passes on the candidate payload | #3556 | Windows 11 ARM64 candidate |  |  |
 | `rel:assert-payload` | `node scripts/release/assert-payload.mjs <payload-dir> <os>` passes on the candidate payload | #3556 | Ubuntu 24.04 candidate |  |  |
+| `rel:telemetry-upgrade-vs-clean` | Telemetry rehearsal: sandboxed Electron upgrade and clean Tauri install produce distinguishable outcomes (`runtime`, `launch_kind`, `migration_mode`, `install_hash`) | #7981 | macOS arm64 e2e |  |  |
+| `rel:telemetry-save-recovery` | Telemetry rehearsal: failed note save followed by successful retry (`note_save_failed` + `note_save_recovered`) differs from an unresolved failure | #7981 | macOS arm64 e2e |  |  |
+| `rel:telemetry-opt-out-upgrade` | Telemetry rehearsal: opted-out Electron upgrade (and corrupt `telemetry.json`) sends zero telemetry or diagnostic log bytes | #7981 | macOS arm64 e2e |  |  |
+| `rel:telemetry-alert-rehearsal` | Telemetry rehearsal: exercise one failure and its pause-distribution alert via `scripts/analytics/release-decision.mjs` on a sandboxed upgrade | #7981 | macOS arm64 e2e |  |  |

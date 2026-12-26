@@ -14,7 +14,13 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use memry_ml_worker::{Confinement, Limits, PdfDocument, Supervisor, SystemClock, WorkerError};
+use memry_ml_worker::{
+    Confinement, ExitObserver, Limits, PdfDocument, Supervisor, SystemClock, WorkerError,
+};
+
+use crate::telemetry::events::Metrics;
+use crate::telemetry::main_warning::Level;
+use crate::telemetry::service::Service;
 
 /// Where the sidecar and the pdfium library are; the shell resolves both.
 #[derive(Debug, Clone)]
@@ -45,6 +51,35 @@ impl WorkerHandle {
     /// OS confinement (`Confinement::Pdf`) with `--role pdf`; OCR runs in a separate `--role ocr`
     /// child so Tesseract never shares a process with pdfium (#4655).
     pub fn new(paths: WorkerPaths) -> Arc<Self> {
+        Self::new_with_exits(
+            paths,
+            exit_telemetry("pdf", || None),
+            exit_telemetry("ocr", || None),
+        )
+    }
+
+    /// [`Self::new`] wired to telemetry so unexpected PDF and OCR worker exits emit
+    /// `app_log_recorded` events matching [`crate::embedding::worker::exit_telemetry`].
+    pub fn with_telemetry(
+        paths: WorkerPaths,
+        telemetry: impl Fn() -> Option<Arc<Service>> + Send + Sync + 'static,
+    ) -> Arc<Self> {
+        let telemetry = Arc::new(telemetry);
+        let pdf_telemetry = Arc::clone(&telemetry);
+        let ocr_telemetry = Arc::clone(&telemetry);
+        Self::new_with_exits(
+            paths,
+            exit_telemetry("pdf", move || pdf_telemetry()),
+            exit_telemetry("ocr", move || ocr_telemetry()),
+        )
+    }
+
+    /// [`Self::new`] with explicit exit observers for the PDF and OCR workers.
+    pub fn new_with_exits(
+        paths: WorkerPaths,
+        pdf_exits: ExitObserver,
+        ocr_exits: ExitObserver,
+    ) -> Arc<Self> {
         let pdf = Supervisor::new(
             paths.program.clone(),
             vec![
@@ -59,14 +94,16 @@ impl WorkerHandle {
         .with_confinement(Confinement::Pdf {
             pdfium_dir: paths.pdfium_dir,
         })
-        .in_background();
+        .in_background()
+        .observing_exits(pdf_exits);
         let ocr = Supervisor::new(
             paths.program,
             vec!["--role".into(), "ocr".into()],
             Limits::default(),
             Arc::new(SystemClock),
         )
-        .in_background();
+        .in_background()
+        .observing_exits(ocr_exits);
         Arc::new(Self { pdf, ocr })
     }
 
@@ -168,5 +205,101 @@ impl PdfPages for PdfDocument<'_> {
 
     fn close(self: Box<Self>) -> Result<(), String> {
         PdfDocument::close(*self).map_err(|error| error.to_string())
+    }
+}
+
+/// Unexpected sidecar exit observer for PDF and OCR workers, matching
+/// [`crate::embedding::worker::exit_telemetry`]. Never throttled: crash cadence is the signal.
+pub fn exit_telemetry(
+    role: &'static str,
+    telemetry: impl Fn() -> Option<Arc<Service>> + Send + Sync + 'static,
+) -> ExitObserver {
+    let error_code = match role {
+        "pdf" => "PdfWorkerExit",
+        "ocr" => "OcrWorkerExit",
+        _ => "MlWorkerExit",
+    };
+    Arc::new(move |phase, code| {
+        tracing::error!(
+            scope = "MlWorker",
+            role,
+            phase = phase.as_str(),
+            code,
+            "the {role} worker exited"
+        );
+        if let Some(service) = telemetry() {
+            service.track_main_log(
+                Level::Error,
+                "MlWorker",
+                &format!("worker_exit_{role}_{}", phase.as_str()),
+                Some(error_code),
+                None,
+                Some(Metrics {
+                    value: code.map(f64::from),
+                    ..Metrics::default()
+                }),
+            );
+        }
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use memry_ml_worker::ExitPhase;
+
+    use super::*;
+    use crate::telemetry::service::{Context, Sender};
+
+    #[test]
+    fn exit_telemetry_emits_structured_log_events_for_pdf_and_ocr() {
+        let dir = tempfile::tempdir().expect("tmp");
+        let context = Context {
+            install_id: "550e8400-e29b-41d4-a716-446655440000".into(),
+            session_id: "550e8400-e29b-41d4-a716-446655440001".into(),
+            app_version: "1.0.0".into(),
+            build_channel: "production".into(),
+            platform: "darwin".into(),
+            arch: "arm64".into(),
+            locale: "en".into(),
+            timezone_offset_minutes: 0,
+        };
+        let service = Arc::new(Service::start(
+            dir.path(),
+            context,
+            Sender::new(
+                "http://127.0.0.1:1/telemetry/batch",
+                crate::seams::transport::NativeTransport::loopback(),
+            ),
+            true,
+        ));
+        let pdf_obs = exit_telemetry("pdf", {
+            let s = Arc::clone(&service);
+            move || Some(Arc::clone(&s))
+        });
+        let ocr_obs = exit_telemetry("ocr", {
+            let s = Arc::clone(&service);
+            move || Some(Arc::clone(&s))
+        });
+
+        pdf_obs(ExitPhase::InFlight, Some(139));
+        ocr_obs(ExitPhase::Idle, Some(1));
+
+        let queued = service.queued();
+        assert_eq!(queued.len(), 2, "{queued:?}");
+        assert_eq!(queued[0].name, "app_log_recorded");
+        assert_eq!(queued[0].error_code.as_deref(), Some("PdfWorkerExit"));
+        assert_eq!(
+            queued[0].dimensions.as_ref().expect("d")["log_action"],
+            "worker_exit_pdf_in_flight"
+        );
+        assert_eq!(queued[0].metrics.as_ref().expect("m").value, Some(139.0));
+
+        assert_eq!(queued[1].name, "app_log_recorded");
+        assert_eq!(queued[1].error_code.as_deref(), Some("OcrWorkerExit"));
+        assert_eq!(
+            queued[1].dimensions.as_ref().expect("d")["log_action"],
+            "worker_exit_ocr_idle"
+        );
+        assert_eq!(queued[1].metrics.as_ref().expect("m").value, Some(1.0));
     }
 }

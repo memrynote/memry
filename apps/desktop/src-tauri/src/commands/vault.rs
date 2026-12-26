@@ -29,7 +29,7 @@ use tauri::{AppHandle, Manager, Runtime, Wry};
 use tauri_plugin_opener::OpenerExt;
 
 use super::blocking;
-use super::error::{CommandError, ErrorKind, log_failure};
+use super::error::{CommandError, ErrorKind, log_failure, log_soft_failure};
 use super::folders::announce_followed;
 use super::notes::open_vault;
 use crate::events::{VaultConfigChangedEvent, broadcast};
@@ -188,9 +188,18 @@ pub async fn vault_select(
                 )));
             }
         };
-        Ok(open_offering_repair(&app, &folder, |session| {
+        let response = open_offering_repair(&app, &folder, |session| {
             session.replace(&folder, OpenSource::Select)
-        }))
+        });
+        if !response.success {
+            log_soft_failure(
+                "vault_select",
+                ErrorKind::Storage,
+                "vault_select_failed",
+                response.error.as_deref().unwrap_or("vault select failed"),
+            );
+        }
+        Ok(response)
     })
     .await
 }
@@ -204,9 +213,16 @@ pub async fn vault_create(
 ) -> Result<SelectVaultResponse, CommandError> {
     let session = session(&app);
     blocking("vault_create", move || {
-        Ok(create_response(
-            session.create(&PathBuf::from(parent_path), &name),
-        ))
+        let response = create_response(session.create(&PathBuf::from(parent_path), &name));
+        if !response.success {
+            log_soft_failure(
+                "vault_create",
+                ErrorKind::Storage,
+                "vault_create_failed",
+                response.error.as_deref().unwrap_or("vault create failed"),
+            );
+        }
+        Ok(response)
     })
     .await
 }
@@ -219,9 +235,16 @@ pub async fn vault_switch(
 ) -> Result<SelectVaultResponse, CommandError> {
     blocking("vault_switch", move || {
         let target = PathBuf::from(path);
-        Ok(open_offering_repair(&app, &target, |session| {
-            session.switch(&target)
-        }))
+        let response = open_offering_repair(&app, &target, |session| session.switch(&target));
+        if !response.success {
+            log_soft_failure(
+                "vault_switch",
+                ErrorKind::Storage,
+                "vault_switch_failed",
+                response.error.as_deref().unwrap_or("vault switch failed"),
+            );
+        }
+        Ok(response)
     })
     .await
 }

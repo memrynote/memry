@@ -141,6 +141,13 @@ where
     run(app, command, move |tasks, app| {
         let written = work(tasks)?;
         announce(app, &written);
+        if written
+            .events
+            .iter()
+            .any(|event| matches!(event, TaskEvent::Updated(_)))
+        {
+            crate::shell::telemetry_hooks::track_task_updated(app);
+        }
         Ok::<_, E>(written.mutation)
     })
     .await

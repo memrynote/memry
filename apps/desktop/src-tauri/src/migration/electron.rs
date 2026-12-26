@@ -12,7 +12,8 @@ use memry_desktop::electron_import::ProfileEnv;
 use memry_desktop::electron_import::orchestrator::marker::{Marker, take_change_notice};
 use memry_desktop::electron_import::orchestrator::{
     DeferredImports, FirstLaunch, FirstLaunchInput, ImportContext, MigrationEvent,
-    MigrationEventName, MigrationTelemetry, preflight, run_first_launch, wall_clock_ms,
+    MigrationEventDetail, MigrationEventName, MigrationTelemetry, preflight, run_first_launch,
+    wall_clock_ms,
 };
 use memry_desktop::electron_import::profile::{LEGACY_APP_NAME, PROFILE_DIR_VAR, locate_profile};
 use memry_desktop::electron_import::progress::ProgressSink;
@@ -192,6 +193,42 @@ impl Backend for ElectronBackend {
     }
 }
 
+/// Returns `true` when an unmigrated Electron profile on this machine has telemetry opted out
+/// (`enabled: false`) or a corrupt/unreadable `telemetry.json` (fail-closed). Used by
+/// pre-migration guards (e.g., Windows WebView2 missing-runtime halt) so nothing is ever queued
+/// for an opted-out Electron install before `Stage::Migration` runs.
+pub fn electron_telemetry_opted_out(app: &AppHandle<Wry>) -> bool {
+    let launch = app.state::<LaunchEnv>();
+    let Some(env) = launch_profile(&launch) else {
+        return false;
+    };
+    match locate_profile(&env) {
+        Ok(Some(profile)) => profile_telemetry_opted_out(&profile.dir),
+        Ok(None) => false,
+        // Unreadable profile location -> fail closed.
+        Err(_) => true,
+    }
+}
+
+/// Pure check over an Electron profile directory's `telemetry.json`: missing file returns `false`;
+/// an existing file that is unreadable, corrupt JSON, or has `enabled: false` returns `true`.
+pub fn profile_telemetry_opted_out(profile_dir: &Path) -> bool {
+    let path = profile_dir.join(memry_desktop::telemetry::config::FILE_NAME);
+    let bytes = match std::fs::read(&path) {
+        Ok(bytes) => bytes,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return false,
+        Err(_) => return true,
+    };
+    match serde_json::from_slice::<serde_json::Value>(&bytes) {
+        Ok(serde_json::Value::Object(map)) => match map.get("enabled") {
+            Some(serde_json::Value::Bool(enabled)) => !enabled,
+            None => false,
+            Some(_) => true,
+        },
+        _ => true,
+    }
+}
+
 /// Installs `migrate_vault` as the session's open hook, so every open imports a vault the
 /// first-launch run deferred before `.memry/core` exists, and refuses one whose data has not
 /// moved, and manages the same [`DeferredImports`] for "Move this vault now". Nothing is
@@ -254,6 +291,10 @@ impl MigrationTelemetry for Events<'_> {
     fn record(&self, event: MigrationEvent) {
         self.0.record(telemetry_event(&event));
     }
+
+    fn record_detailed(&self, detail: MigrationEventDetail) {
+        self.0.record(detail.to_telemetry_event());
+    }
 }
 
 struct Owned(Arc<dyn TelemetrySink>);
@@ -261,6 +302,10 @@ struct Owned(Arc<dyn TelemetrySink>);
 impl MigrationTelemetry for Owned {
     fn record(&self, event: MigrationEvent) {
         self.0.record(telemetry_event(&event));
+    }
+
+    fn record_detailed(&self, detail: MigrationEventDetail) {
+        self.0.record(detail.to_telemetry_event());
     }
 }
 

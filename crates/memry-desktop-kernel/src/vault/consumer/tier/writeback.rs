@@ -3,7 +3,7 @@
 
 use std::collections::{BTreeSet, HashSet};
 use std::path::Path;
-use std::sync::Arc;
+use std::sync::{Arc, PoisonError};
 use std::time::Duration;
 
 use tokio::sync::broadcast;
@@ -14,10 +14,20 @@ use super::{OwedFiles, Taken, VaultTier};
 use crate::editor::versions::{WindowClose, close_step};
 use crate::session::Session;
 use crate::shell::shutdown::{StepFn, writeback_flush_timeout};
+use crate::telemetry::Service as TelemetryService;
 use crate::vault::consumer::AfterWalk;
 use crate::vault::writeback::{Leftover, Pass, WriteBack, WriteBackFailed, reconcile};
 
 impl VaultTier {
+    /// Attaches the telemetry service used by write-back passes for `note_save_failed` and
+    /// `note_save_recovered`. Takes effect immediately for open and future vault sessions.
+    pub fn set_telemetry(&self, telemetry: Option<Arc<TelemetryService>>) {
+        *self
+            .telemetry
+            .write()
+            .unwrap_or_else(PoisonError::into_inner) = telemetry;
+    }
+
     /// Writes the note's body to its vault file, on the write-back thread
     /// ([`crate::vault::writeback`]). The editor (Step 14) calls it once a body edit is durable,
     /// the sync driver (Step 17) once a page committed. Nothing happens while no vault is open.

@@ -11,10 +11,11 @@ use memry_core::storage::import::{DATA_FILE, read_marker};
 
 use super::marker::{Marker, MarkerVault};
 use super::reimport;
+use super::telemetry::{MigrationMode, classify_validation};
 use super::vault::{self, VaultPhase, settled_section, store_name};
 use super::{
     IMPORT_LOCK, ImportContext, MigrationEventName, MigrationTelemetry, Run, RunError, SCRATCH_DIR,
-    electron_profile, emit, marker_vault, preflight, probe,
+    electron_profile, emit_detailed, marker_vault, preflight, probe,
 };
 use crate::electron_import::ProfileEnv;
 use crate::electron_import::progress::{ProgressSink, ProgressUpdate};
@@ -104,6 +105,14 @@ pub fn wall_clock_ms() -> i64 {
 /// run has not finished (a vault opened now would get a native core over Electron's data, which
 /// then never moves), and refuses a folder holding Electron data that the marker does not list.
 pub fn migrate_vault(ctx: &ImportContext<'_>, vault: &Path) -> Result<(), RunError> {
+    migrate_vault_with_mode(ctx, vault, MigrationMode::DeferredOpen)
+}
+
+fn migrate_vault_with_mode(
+    ctx: &ImportContext<'_>,
+    vault: &Path,
+    mode: MigrationMode,
+) -> Result<(), RunError> {
     // A re-import the user started, which a crash cut off before its core was in place.
     reimport::resume_interrupted(&ctx.env, ctx.keychain, vault, (ctx.now_ms)())?;
     if let Some(marker) = Marker::read(&ctx.tauri_data_dir)?
@@ -139,21 +148,45 @@ pub fn migrate_vault(ctx: &ImportContext<'_>, vault: &Path) -> Result<(), RunErr
     }
     let started = Instant::now();
     let mut run = Run::load(&ctx.tauri_data_dir);
-    run.report.failure = None;
-    emit(ctx, MigrationEventName::Started, started, (1, 0), None);
+    let retry_count = u32::from(run.report.failure.take().is_some());
+    emit_detailed(
+        ctx,
+        MigrationEventName::Started,
+        started,
+        (1, 0),
+        None,
+        mode,
+        None,
+        retry_count,
+    );
     match deferred_import(ctx, &mut marker, &mut run, &entry.path) {
         Ok(()) => {
-            emit(ctx, MigrationEventName::Completed, started, (1, 0), None);
+            let validation = classify_validation(&run.report, None);
+            run.report.validation = Some(validation);
+            let _ = run.save();
+            emit_detailed(
+                ctx,
+                MigrationEventName::Completed,
+                started,
+                (1, 0),
+                None,
+                mode,
+                Some(validation),
+                retry_count,
+            );
             Ok(())
         }
         Err(error) => {
             run.fail(&error);
-            emit(
+            emit_detailed(
                 ctx,
                 MigrationEventName::Failed,
                 started,
                 (1, 0),
                 Some(error.check()),
+                mode,
+                None,
+                retry_count,
             );
             Err(error)
         }
@@ -181,7 +214,7 @@ pub fn move_vault(ctx: &ImportContext<'_>, vault: &Path) -> Result<(), RunError>
             marker.write(&ctx.tauri_data_dir)?;
         }
     }
-    migrate_vault(ctx, vault)
+    migrate_vault_with_mode(ctx, vault, MigrationMode::DeferredMove)
 }
 
 enum Lookup {

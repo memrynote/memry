@@ -119,15 +119,20 @@ describe('POST /ios-beta/join', () => {
       `PATCH https://api.resend.com/contacts/${encodeURIComponent(EMAIL)}`
     ])
     const properties = (resend[2].body as { properties: Record<string, string> }).properties
-    expect(properties.signup_source).toBe('desktop')
-    expect(properties.install_hash).toMatch(/^[0-9a-f]{64}$/)
+    expect(properties).toEqual({ signup_source: 'desktop' })
+    // Never write PostHog's install_hash onto a Resend contact keyed by plaintext email (#7981).
+    expect(properties).not.toHaveProperty('install_hash')
 
     const [posthog] = callTo('https://posthog.test')
     const event = (posthog.body as { batch: Record<string, unknown>[] }).batch[0]
+    expect(event.distinct_id).toMatch(/^[0-9a-f]{64}$/)
     expect(event).toMatchObject({
       event: 'ios_beta_joined',
-      distinct_id: properties.install_hash,
-      properties: { source: 'launch_prompt', $set: { ios_beta_joined: true } }
+      properties: {
+        install_hash: event.distinct_id,
+        source: 'launch_prompt',
+        $set: { ios_beta_joined: true }
+      }
     })
     expect(JSON.stringify(posthog.body)).not.toContain(EMAIL)
     expect(JSON.stringify(calls)).not.toContain(INSTALL_ID)

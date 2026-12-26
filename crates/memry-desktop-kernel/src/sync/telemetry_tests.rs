@@ -262,7 +262,12 @@ async fn the_supervisor_reports_failures_and_conflicts_only_with_consent() {
             assert_eq!(
                 names,
                 [
+                    ("sync_enabled".to_owned(), None),
                     ("sync_error".to_owned(), Some("server_error".to_owned())),
+                    (
+                        "sync_run_completed".to_owned(),
+                        Some("server_error".to_owned())
+                    ),
                     ("app_log_recorded".to_owned(), Some("task".to_owned())),
                 ]
             );
@@ -346,4 +351,103 @@ async fn a_revocation_from_a_pass_is_counted_once() {
     assert_eq!(events.len(), 1, "{events:?}");
     assert_eq!(events[0].2.as_deref(), Some("full"));
     supervisor.stop().await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn sync_run_completed_records_queue_age_and_recovery_after_retry() {
+    let dir = tempfile::tempdir().unwrap();
+    let service = service(&dir, true);
+    let mut rig = Rig::new();
+    rig.telemetry = Some(Arc::clone(&service));
+    let old_ms = crate::sync::run_loop::now_ms().saturating_sub(12_000);
+    rig.db
+        .call_blocking(|conn| {
+            conn.execute(
+                "INSERT INTO outbox (item_type, item_id, op, payload, enqueued_at)
+                 VALUES ('note', 'n1', 'upsert', NULL, ?1)",
+                [old_ms],
+            )
+            .map_err(|e| StorageError::Failed {
+                what: e.to_string(),
+            })?;
+            Ok(())
+        })
+        .expect("seed outbox");
+
+    lock(&rig.backend.driver.errors).push(status(503, None, "transient"));
+    let supervisor = rig.start().await;
+    settle().await;
+
+    // Next pass succeeds and recovers after the prior failure.
+    let res = supervisor.sync_now().await;
+    assert!(res.success, "{res:?}");
+    settle().await;
+
+    let completed: Vec<_> = service
+        .queued()
+        .into_iter()
+        .filter(|e| e.name == "sync_run_completed")
+        .collect();
+    assert_eq!(completed.len(), 2, "{completed:?}");
+    assert_eq!(completed[0].result.as_deref(), Some("failed"));
+    assert_eq!(
+        completed[0].dimensions.as_ref().expect("d")["recovery_state"],
+        "pending_local"
+    );
+    let age = completed[0]
+        .metrics
+        .as_ref()
+        .and_then(|m| m.sync_queue_age_ms)
+        .expect("queue age");
+    assert!(age >= 10_000.0, "expected >= 10s age, got {age}");
+
+    assert_eq!(completed[1].result.as_deref(), Some("success"));
+    assert_eq!(
+        completed[1].dimensions.as_ref().expect("d")["recovery_state"],
+        "recovered_after_retry"
+    );
+    assert!(
+        completed[1]
+            .metrics
+            .as_ref()
+            .and_then(|m| m.duration_ms)
+            .is_some()
+    );
+    supervisor.stop().await;
+}
+
+#[test]
+fn unknown_sync_item_types_and_schema_failures_emit_sync_skipped_unknown_type() {
+    let dir = tempfile::tempdir().unwrap();
+    let service = service(&dir, true);
+    let observer = ConflictTelemetry(Arc::clone(&service));
+    observer.records_applied(&[AppliedRecord {
+        item_type: "future_widget".into(),
+        item_id: "w1".into(),
+        outcome: AppliedOutcome::Skipped,
+        title_before: None,
+        conflicts: Vec::new(),
+    }]);
+    observer.item_corrupt(&CorruptItem {
+        item_type: "task".into(),
+        item_id: "t1".into(),
+        reason: "schema validation failed".into(),
+        warning: None,
+    });
+    let queued = service.queued();
+    assert_eq!(queued.len(), 2, "{queued:?}");
+    assert_eq!(queued[0].name, "sync_skipped_unknown_type");
+    assert_eq!(queued[0].action, "apply_skipped");
+    assert_eq!(queued[0].result.as_deref(), Some("skipped"));
+    assert_eq!(
+        queued[0].dimensions.as_ref().expect("d")["itemType"],
+        "future_widget"
+    );
+    assert_eq!(queued[1].name, "sync_skipped_unknown_type");
+    assert_eq!(queued[1].action, "schema_validation_failed");
+    assert_eq!(queued[1].result.as_deref(), Some("failed"));
+    assert_eq!(
+        queued[1].dimensions.as_ref().expect("d")["itemType"],
+        "task"
+    );
 }

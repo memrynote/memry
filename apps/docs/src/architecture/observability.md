@@ -186,7 +186,7 @@ The build channel is the environment the build was compiled for (`development`, 
 `production`, `crates/memry-desktop-kernel/src/config.rs`). A non-production build can be switched with
 `MEMRY_ENV` at launch; a production build ignores it. A telemetry choice the user has already
 saved always wins over the channel default (`RuntimeConfig::telemetry_enabled`), and
-`MEMRY_TELEMETRY_ENABLED=false` turns telemetry off for a run.
+`MEMRY_TELEMETRY_ENABLED=false` turns telemetry off for a run. Unreadable or malformed preferences fail closed. Repair preserves the damaged input and stores both product telemetry and automatic diagnostics as disabled. Initializing an installation ID or version is not consent.
 
 The iOS app reports through the same `/telemetry/batch` endpoint with `platform: 'ios'`. The
 sync-server labels those events `$lib = memry-ios` (desktop is `memry-desktop`), so PostHog can
@@ -250,9 +250,12 @@ the raw string — see [Error Reporting](#error-reporting).
 
 `dimensions` is the one free-form slot on an event, so its key namespace is **closed**.
 `TELEMETRY_DIMENSION_KEYS` in `packages/contracts/src/telemetry-api.ts` lists every key allowed to
-leave the device; `sanitizeTelemetryDimensions` keeps at most one entry, drops any key not on the
-list, and drops any value that fails the safe-value shape (no `@`, no `://`, no slash, ≤ 64 chars,
-not UUID-shaped).
+leave the device (including `migration_mode`, `migration_validation`, `launch_kind`, `crash_kind`,
+`hang_kind`, `save_stage`, `recovery_state`, and `pairing_step`); `sanitizeTelemetryDimensions`
+keeps up to four entries (`MAX_TELEMETRY_DIMENSIONS = 4`), drops any key not on the list, and drops
+any value that fails the safe-value shape (no `@`, no `://`, no slash, ≤ 64 chars, not UUID-shaped).
+The sync server also strips non-allowlisted dimension keys with a warning log before forwarding to
+PostHog.
 
 The shape check alone is not enough, which is why the allowlist exists: a scraped page title such
 as `Divorce settlement calculator` passes every one of those rules. Only an enumerable key
@@ -272,10 +275,7 @@ site cannot opt out by skipping a helper. The renderer wrapper
 belong in a dimension — send a metric instead (a count, a duration, or a bucket label such as
 `result_bucket`).
 
-The allowlist is deliberately **not** part of `TelemetryDimensionsSchema`. The sync-server
-validates `/telemetry/batch` with that schema and rejects a whole batch on one bad event, so
-narrowing it would make a newly deployed server 400 batches sent by already-shipped desktop
-builds. The allowlist is enforced on the client, where the data still is.
+The allowlist is deliberately **not** part of `TelemetryDimensionsSchema`. Accept old clients' envelopes and strip unknown keys without logging the keys or values. Deploy the accepting server contract before clients emit new event names.
 
 #### Failure detail on a failed request
 
@@ -298,12 +298,11 @@ unchanged — `error_code` still reads `server_error` — and these fields sit b
 An absent `server_code` on a 5xx is itself the signal: the response never reached the Worker's
 error handler, so it came from the edge and the backend has no record of it.
 
-It is a field of its own rather than a dimension for two reasons. An event may carry at most **one**
-dimension and `sync_error` already spends it on `transport`; and unlike a dimension value, every
-field here is bounded by construction (a 3-digit range, an anchored enum-ish token, a boolean), so
-it can never become a free-text channel. `sanitizeTelemetryFailure` runs at the same
-`createTelemetryClient.track()` chokepoint as the dimension allowlist and drops any field that
-would fail validation — one bad field must never cost the whole batch.
+It is a field of its own rather than a dimension because every field here is bounded by
+construction (a 3-digit range, an anchored enum-ish token, a boolean), so it can never become a
+free-text channel, and it keeps `dimensions` free for workflow context such as `transport` or
+`recovery_state`. `sanitizeTelemetryFailure` runs at the same chokepoint as the dimension allowlist
+and drops any field that would fail validation — one bad field must never cost the whole batch.
 
 The schema addition is optional and additive in both directions: an older desktop simply omits it,
 and a sync-server on older contracts strips the unknown key rather than rejecting the batch, so
@@ -392,34 +391,34 @@ always keeps at least 2 s of the shared budget (`CLOSE_VAULT_RESERVE`). See
 
 ## Event Categories
 
-| Category        | Events                                                                                                                                                                                                                                    |
-| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Surface views   | `page_viewed` — one per active-tab change; carries the tab type as `objectType`                                                                                                                                                           |
-| App lifecycle   | `app_started`, `app_backgrounded`, `app_active_heartbeat`, `app_update_installed`, `deep_link_opened` (coarse target only — `open`, `billing_start`, `billing_complete`, `billing`, `oauth`, `pair`, `unknown`; never the URL)            |
-| Onboarding      | `onboarding_started`, `onboarding_completed`                                                                                                                                                                                              |
-| Vault           | `vault_created`, `vault_opened`                                                                                                                                                                                                           |
-| Notes           | `note_created`, `note_opened`, `note_updated` (template applied, blocks appended, version restored), `note_deleted`, `note_imported`, `note_exported`                                                                                     |
-| Journal         | `journal_opened`, `journal_updated` (in the contract; the desktop does not send it)                                                                                                                                                       |
-| Tasks           | `task_created`, `task_completed`, `task_reopened`, `task_updated`, `task_deleted`                                                                                                                                                         |
-| Projects        | `project_created`, `project_opened`, `project_updated`, `project_archived`, `project_deleted`, `project_item_linked`                                                                                                                      |
-| Tags            | `tag_created`, `tag_renamed`, `tag_deleted`, `tag_merged`, `tag_category_created`                                                                                                                                                         |
-| Canvas          | `canvas_created`, `canvas_opened`, `canvas_deleted`, `canvas_card_added`, plus the rollout counters `canvas_sync_conflict_copy`, `canvas_too_large`, `canvas_asset_uploaded`, `canvas_asset_dedup_hit`, `canvas_asset_gc_reaped`          |
-| Inbox           | `inbox_captured`, `inbox_filed`, `inbox_archived`, `inbox_snoozed`                                                                                                                                                                        |
-| Calendar        | `calendar_event_created`, `calendar_event_updated`, `calendar_event_deleted`, `calendar_google_connected`, `calendar_google_disconnected`, `calendar_google_sync_completed`                                                               |
-| Reminders       | `reminder_created` (`source` = `preset` or `custom`; preset id in the `value` dimension), `reminder_deleted` — emitted by the reminder picker, so `surface` is the page it was opened from                                                |
-| Import          | `import_completed`; Readwise sends `readwise_connected`, `readwise_sync_completed`, `readwise_disconnected` (counts, durations, error codes; never a title, highlight, URL, or token)                                                     |
-| Home            | `home_board_customized`                                                                                                                                                                                                                   |
-| Search          | `search_performed`, `search_result_opened`; the Cmd+K palette also emits `command_palette_opened` with `surface` = `search` (`search_opened` is defined but unused — it would duplicate it)                                               |
-| Command palette | `command_palette_opened` with `surface` = `app` and `objectType` = `commands` when Cmd+P opens the commands palette; no event for which command ran                                                                                       |
-| Graph           | `graph_opened` — on graph page mount                                                                                                                                                                                                      |
-| Voice           | `voice_recording_completed` (duration + bytes), `transcription_completed` (success/failure + processing duration)                                                                                                                         |
-| Lens (iOS)      | `lens_scan_completed` (`source` = capture source, `objectType` = destination kind, `format` dimension = output mode, page count + duration metrics), `lens_ocr_completed` (`source` = `lens_pages`, page-count bucket in `result_bucket`) |
-| Settings        | `setting_changed` — surface only, never the value, except sync pause and resume (see [Sync runs](#sync-runs))                                                                                                                             |
-| Agent chat      | `agent_chat_started`, `agent_chat_message_sent`, `ai_action_completed` (turn result + duration)                                                                                                                                           |
-| Sync health     | `sync_enabled`, `sync_run_completed`, `sync_error` (counts/status only, plus the [failure detail](#failure-detail-on-a-failed-request)); see [Sync runs](#sync-runs)                                                                      |
-| Auth            | `signin_started`, `signin_succeeded`                                                                                                                                                                                                      |
-| Migration       | `migration_started`, `migration_completed`, `migration_failed` — the first launch that imports an install of the earlier desktop app: duration, vault and deferred counts, the failing check as `errorCode`; never a path                 |
-| Diagnostics     | `app_log_recorded`, `app_error_seen`, `app_launch_phase_completed`, `app_crashed` (see [Crash & Unclean-Shutdown Detection](#crash-unclean-shutdown-detection))                                                                           |
+| Category        | Events                                                                                                                                                                                                                                                                                                                                        |
+| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Surface views   | `page_viewed` — one per active-tab change; carries the tab type as `objectType`                                                                                                                                                                                                                                                               |
+| App lifecycle   | `app_started`, `app_backgrounded`, `app_active_heartbeat`, `app_update_installed`, `deep_link_opened` (coarse target only — `open`, `billing_start`, `billing_complete`, `billing`, `oauth`, `pair`, `unknown`; never the URL)                                                                                                                |
+| Onboarding      | `onboarding_started`, `onboarding_completed`                                                                                                                                                                                                                                                                                                  |
+| Vault           | `vault_created`, `vault_opened`                                                                                                                                                                                                                                                                                                               |
+| Notes           | `note_created`, `note_opened`, `note_updated`, `note_deleted`, `note_imported`, `note_exported`, `note_save_outcome`, `note_save_failed`, `note_save_recovered` (`save_stage`, `recovery_state`)                                                                                                                                              |
+| Journal         | `journal_opened`, `journal_updated`                                                                                                                                                                                                                                                                                                           |
+| Tasks           | `task_created`, `task_completed`, `task_reopened`, `task_updated`, `task_deleted`                                                                                                                                                                                                                                                             |
+| Projects        | `project_created`, `project_opened`, `project_updated`, `project_archived`, `project_deleted`, `project_item_linked`                                                                                                                                                                                                                          |
+| Tags            | `tag_created`, `tag_renamed`, `tag_deleted`, `tag_merged`, `tag_category_created`                                                                                                                                                                                                                                                             |
+| Canvas          | `canvas_created`, `canvas_opened`, `canvas_deleted`, `canvas_card_added`, plus the rollout counters `canvas_sync_conflict_copy`, `canvas_too_large`, `canvas_asset_uploaded`, `canvas_asset_dedup_hit`, `canvas_asset_gc_reaped`                                                                                                              |
+| Inbox           | `inbox_captured`, `inbox_filed`, `inbox_archived`, `inbox_snoozed`                                                                                                                                                                                                                                                                            |
+| Calendar        | `calendar_event_created`, `calendar_event_updated`, `calendar_event_deleted`, `calendar_google_connected`, `calendar_google_disconnected`, `calendar_google_sync_completed`                                                                                                                                                                   |
+| Reminders       | `reminder_created` (`source` = `preset` or `custom`; preset id in the `value` dimension), `reminder_deleted` — emitted by the reminder picker, so `surface` is the page it was opened from                                                                                                                                                    |
+| Import          | `import_completed`; Readwise sends `readwise_connected`, `readwise_sync_completed`, `readwise_disconnected` (counts, durations, error codes; never a title, highlight, URL, or token)                                                                                                                                                         |
+| Home            | `home_board_customized`                                                                                                                                                                                                                                                                                                                       |
+| Search          | `search_performed`, `search_result_opened`; the Cmd+K palette also emits `command_palette_opened` with `surface` = `search` (`search_opened` is defined but unused — it would duplicate it)                                                                                                                                                   |
+| Command palette | `command_palette_opened` with `surface` = `app` and `objectType` = `commands` when Cmd+P opens the commands palette; no event for which command ran                                                                                                                                                                                           |
+| Graph           | `graph_opened` — on graph page mount                                                                                                                                                                                                                                                                                                          |
+| Voice           | `voice_recording_completed` (duration + bytes), `transcription_completed` (success/failure + processing duration)                                                                                                                                                                                                                             |
+| Lens (iOS)      | `lens_scan_completed` (`source` = capture source, `objectType` = destination kind, `format` dimension = output mode, page count + duration metrics), `lens_ocr_completed` (`source` = `lens_pages`, page-count bucket in `result_bucket`)                                                                                                     |
+| Settings        | `setting_changed` — surface only, never the value, except sync pause and resume (see [Sync runs](#sync-runs))                                                                                                                                                                                                                                 |
+| Agent chat      | `agent_chat_started`, `agent_chat_message_sent`, `ai_action_completed` (turn result + duration)                                                                                                                                                                                                                                               |
+| Sync health     | `sync_enabled`, `sync_run_completed` (`sync_queue_age_ms`), `sync_error` (counts/status only, plus the [failure detail](#failure-detail-on-a-failed-request)), `device_pairing_started`, `device_pairing_completed`, `device_pairing_failed` (`pairing_step`)                                                                                 |
+| Auth            | `signin_started`, `signin_succeeded`                                                                                                                                                                                                                                                                                                          |
+| Migration       | `migration_started`, `migration_completed`, `migration_failed` — carries `migration_mode` (`first`, `retry`, `sign_in_retry`, `deferred_open`, `deferred_move`), `migration_validation` (`clean`, `partial`, `kept_vaults`, `dropped_rows`, `sign_in_again`), duration, vault/deferred counts, and failing check as `errorCode`; never a path |
+| Diagnostics     | `app_log_recorded`, `app_error_seen`, `app_launch_phase_completed`, `app_crashed` (`crash_kind`), `app_hang_detected` (`hang_kind`), `app_memory_sampled` (`memory_rss_mb`) (see [Crash & Unclean-Shutdown Detection](#crash-unclean-shutdown-detection))                                                                                     |
 
 ### Onboarding
 
@@ -437,9 +436,7 @@ Filter on `action` to keep the two apart.
 
 ### Sync runs
 
-The desktop sync loop reports failures, not runs. `sync_run_completed` is in the event contract,
-but the desktop does not send it, so a desktop chart of finished runs or of latency samples has
-no data.
+Tauri reports `sync_run_completed` for sync passes. Count only `result=success` as recovery after an earlier error. Sample queue age only when present. A missing run is not a successful sync. Historical builds without the event cannot supply a latency baseline.
 
 A sync pass that fails sends `sync_error` (`sync_error_event` in
 `crates/memry-desktop-kernel/src/sync/telemetry.rs`, called from
@@ -505,8 +502,7 @@ line for that failure may never reach the disk, but the marker survives to the n
 the process that wrote a marker removes it. A marker write failure is logged at `warn` and never
 fails the launch; a read-only disk only loses detection.
 
-The overrunning step rides in the `errorCode` rather than in a dimension, because an event ships
-at most one dimension and that slot already carries `prior_app_version`. The step name is
+The overrunning step stays in `errorCode` for compatibility. Use `crash_kind` to separate a confirmed dump from a marker-only unclean exit or shutdown failure. The step name is
 upper-cased with `-` turned into `_` (`close-vault` becomes `SHUTDOWN_TIMEOUT_CLOSE_VAULT`). The
 `SHUTDOWN_TIMEOUT` prefix is kept so a query written against the old code still matches.
 
@@ -595,8 +591,7 @@ Rules the mirror follows:
   queue, and a launch that starts with telemetry disabled deletes the mirror instead of restoring
   it.
 
-Restored events keep their own `occurredAt`; the batch envelope is stamped with the session that
-ships them, so an event resurrected from a dead session is attributed to the launch that sent it.
+New journal entries retain capture context, including session and version. A flush stops at the next context boundary. Legacy entries and events queued before the service exists have no such context and use the sending launch. A response lost after ingestion can cause a retry; deduplicate by event UUID, not timestamp.
 
 ### Native Crash Dumps
 
@@ -619,19 +614,25 @@ them.
 PostHog is the sole telemetry store (`POSTHOG_HOST`, `https://us.i.posthog.com` by default). The
 sync server transforms each accepted desktop event into a PostHog event
 (`services/posthog-transform.ts`) and posts it to the PostHog capture API's `/batch/` endpoint
-(`services/posthog.ts`, `capturePostHogEvents`). Event names are preserved from the existing
-50-event contract, with one rename: `page_viewed` → `$pageview`, which unlocks PostHog's native
-path-analysis and web-analytics views. Batch metadata (platform, arch, locale, app version, build
-channel, auth state, sync state, timezone offset) becomes person properties (`$set`); the event's
-own `dimensions` are flattened onto event properties first, then overwritten by server-derived keys
-(`surface`, `action`, `environment`, `session_id`, `$session_id`, `$lib`, `$lib_version`) so a
-client can never spoof a trusted key by naming a dimension after it. `$session_id` carries the same
-per-launch UUID as `session_id`: PostHog's session-scoped metrics and Error Tracking's `sessions`
-count read only `$session_id`, so without it every desktop event was session-less and all desktop
-traffic collapsed into a single session. `$lib` is `memry-desktop` (`$lib_version` is the app
-version), which is what Error Tracking's `library` filter matches on. Server-side business and error events (`services/analytics.ts`) post
-to the same capture API, tagged `surface: 'server'`, so one PostHog project holds every event from
-both desktop and server.
+(`services/posthog.ts`, `capturePostHogEvents`). Event names are preserved from the closed event
+contract, with one rename: `page_viewed` → `$pageview`, which unlocks PostHog's native
+path-analysis and web-analytics views. Each forwarded event carries top-level `uuid` (`event.id` on
+product events; deterministic UUIDv5 derived from `event.id` on `$exception`) for PostHog
+deduplication across retries. Batch metadata (`platform`, `arch`, `locale`, `app_version`,
+`build_channel`, `auth_state`, `sync_state`, `timezone_offset_minutes`, and optional `runtime`:
+`'electron'` or `'tauri'`) becomes person properties (`$set`); allowlisted `dimensions` are
+flattened onto event properties first, then overwritten by server-derived keys (`surface`, `action`,
+`environment`, `install_hash`, `runtime`, `client_queue_depth`, `ingest_delay_ms`, `session_id`,
+`$session_id`, `$lib`, `$lib_version`) so a client can never spoof a trusted key by naming a
+dimension after it. `install_hash` is always the HMAC of `installId` even when a signed-in batch
+resolves `distinct_id` to `accountHash`, so release-health queries can count distinct installations
+accurately without collapsing multi-device accounts. `$session_id` carries the same per-launch UUID
+as `session_id`: PostHog's session-scoped metrics and Error Tracking's `sessions` count read only
+`$session_id`, so without it every desktop event was session-less and all desktop traffic collapsed
+into a single session. `$lib` is `memry-desktop` (`$lib_version` is the app version), which is what
+Error Tracking's `library` filter matches on. Server-side business and error events
+(`services/analytics.ts`) post to the same capture API, tagged `surface: 'server'`, so one PostHog
+project holds every event from both desktop and server.
 
 The desktop iPhone beta invite (`POST /ios-beta/join`, `routes/ios-beta.ts`) adds one more
 server-side event, `ios_beta_joined`, with `source` (`launch_prompt`, `settings`, `help_menu`),
@@ -835,17 +836,21 @@ The sync server reads the client address (`CF-Connecting-IP`) only to key rate l
 telemetry). No route forwards the address to PostHog.
 
 The PostHog project setting **Discard client IP data** (Settings > Project > IP data capture)
-decides whether PostHog stores `$ip`. It is off, so landing events keep the visitor's address.
-With it on, PostHog drops `$ip` after GeoIP and bot detection have read it, so landing country and
-city stay, and desktop location stays `US` either way. posthog-js has no client option for this:
-its `ip` config option does nothing.
+decides whether PostHog stores `$ip`. It is **on** (enabled 2026-11-18, #3472): PostHog derives
+GeoIP country and city and runs bot detection, then discards `$ip` before storage. Landing events
+therefore keep country and city without retaining the visitor's IP address, and desktop events keep
+only the Cloudflare Workers egress country (`US`) regardless. `posthog-js` has no client option for
+this: its `ip` config option does nothing.
 
 ### Batch Validation & Retry
 
-Each `/telemetry/batch` payload is schema-validated on the sync server. A malformed batch is
-rejected with `400 VALIDATION_ERROR`. The server logs the failing field paths (Zod path + issue
-code only — never the field values, which may hold the raw identifiers the schema is designed to
-strip) so rejections are diagnosable without leaking data.
+Each `/telemetry/batch` payload (up to `512 KiB`) validates its envelope first, then validates each
+event individually. When the envelope is valid and at least one event passes schema validation, the
+server accepts and forwards the valid events and returns `202` with `{ accepted, rejected }`,
+logging bounded categories and counts, never client-supplied field names or values. The client records partial acceptance as a failed flush with the accepted count and retires the entire acknowledged batch. A 202 confirms Worker acceptance, not downstream PostHog delivery. Only an invalid envelope or a batch with zero valid events returns `400 VALIDATION_ERROR`.
+Server-side errors on `/telemetry/batch`, `/telemetry/logs`, and `/diagnostics/report` normalize to
+those exact paths in `server_error_seen` so ingestion health can be monitored independently of
+product charts.
 
 The desktop client treats a permanent `4xx` (any `4xx` except `429`) as unrecoverable and drops
 that batch, so one malformed event cannot wedge the queue head and replay the same rejected batch
@@ -1093,8 +1098,7 @@ different failure in another. The key set is bounded to 1,000 entries: past the 
 window has elapsed are swept, and if nothing has expired the oldest-inserted keys are dropped.
 Dropping a key only forfeits its throttle; the next failure for it is reported rather than lost.
 
-The telemetry sink (`crates/memry-desktop-kernel/src/telemetry/sink.rs`) logs the failure at `warn` with
-its command, kind, code and message (the log pipeline redacts the message before it ships), and
+The desktop `ShellFailureSink` (`apps/desktop/src-tauri/src/shell/telemetry_runtime.rs`) logs the command, kind, code and suppressed repeat count at `warn`, without the error text, and
 sends a warn-level `app_log_recorded` event with `source: ipc`, the command name as the log
 action, and the code as `errorCode`. The message never goes into the event, because it can carry
 note-derived text. A command failure is therefore never an `app_error_seen` exception.
@@ -1337,42 +1341,51 @@ detail (stacks, operational messages) that a PostHog _event_ deliberately omits.
   `level` rides in `severityText`. Everything else — the JSON body under `line` in
   `services/posthog-logs.ts` — is the log body, not an attribute.
 - **Retention**: 14 days, per PostHog Logs' own retention policy.
-- **Viewing**: log lines are searchable in PostHog's Logs product, filterable on the
-  `service.name` / `deployment.environment` / `kind` attributes and by `distinct_id`.
+- **Viewing & 14-day triage workflow**: log lines are searchable in PostHog's Logs product,
+  filterable on `service.name` (`desktop` / `server`), `deployment.environment`, `kind`
+  (`error | log | report`), `posthogDistinctId`, and the body fields `install_hash`, `session_id`,
+  `runtime`, `app_version`, `error_code`, and `incident_id`. OTLP `timeUnixNano` reflects the
+  client's `occurredAt` / `ts` (clamped fallback to server receipt time). Because PostHog Logs
+  retains records for 14 days, release checks (1h / 24h / 7d) and error triage pull stack/breadcrumb
+  evidence within that window and attach sanitized summaries to the tracking GitHub issue before
+  expiry.
 
-## Canvas Rollout Panels (Grafana / Analytics Engine)
+## Desktop coverage audit
 
-Panels for the spatial canvas rollout. Create these by hand in Grafana Cloud
-against the Analytics Engine dataset; they are recorded here so the rollout is
-reproducible and reviewable.
+The release checks below use the same path: shell or renderer → `Service::track` → event journal → `/telemetry/batch` → `productEvent` → `scripts/analytics/queries/`. Count each `install_hash` once per cohort and each `$session_id` once per launch. Never join to customer records. Keep older `distinct_id` fallback series separate: an account can represent multiple devices. Only compare historical events with equivalent triggers.
 
-`canvas_opened` fires on every successful canvas load, so a tab-switch remount
-counts again. Read it as "canvas loads", not "distinct canvases opened".
+| Priority          | Trigger and owner                             | Outcome, denominator and blind spots                                                                                                                                                                                                                                                                            |
+| ----------------- | --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Release blocker   | Startup restore (`vault_boot.rs`)             | Query 03 separates `auto` success and coded failure per attempted installation. Picker and manual opens are not automatic attempts. A ready timestamp is not a successful open.                                                                                                                                 |
+| Release blocker   | Electron import (`orchestrator/telemetry.rs`) | Query 02 follows the first observed start through retries. Count only later milestones. A missing pre-consent start, a deferred import and a missing outcome are not evidence of success.                                                                                                                       |
+| Release blocker   | Note IPC, journal and vault writeback         | Query 03 counts installations with at least one persisted or failed write. `note_updated` is an edit signal (ordinary edits throttled per note for five minutes); moves, renames and CRDT application do not confirm persistence. `note_save_outcome` separates success from a withheld write.                  |
+| Release blocker   | Failed save and retry                         | Match a later `note_save_recovered` by installation, session, surface, source, stage and numeric episode (`value`). Local keys such as vault/day never ship. Keep pending, unresolved and recovered counts separate; one installation can have all three. A restart cannot establish recovery of the same edit. |
+| Release blocker   | Crash marker, dump and hang watchdogs         | Query 04 counts outstanding hangs by session and kind before rolling up to active installations. An unclean exit is not a confirmed crash. No restart means no marker report.                                                                                                                                   |
+| Pre-release check | Sync passes and IPC failures                  | Query 06 uses installations with observed sync runs or errors. Check queue age and later success. Error diagnosis groups command codes and operations; throttled counts are lower bounds. Missing recovery evidence is unknown.                                                                                 |
+| Pre-release check | Renderer readiness and responsiveness         | Query 05 joins launch kind by installation and session. Use restored-note readiness, not window reveal. Performance reports count measured samples. Main-process RSS excludes WebView and sidecar memory.                                                                                                       |
+| Follow-up         | Product journeys and retention                | Cohort by first observed start. Measure a later note open after persistence, not proof that it was the same note. Compare activity with independent start and heartbeat signals. Silence alone cannot distinguish churn, opt-out and broken delivery.                                                           |
 
-The queries below are written against the real datapoint layout used by
-`toDataPoint()` / `writeServerPoint()` (`apps/sync-server/src/services/telemetry.ts`,
-`apps/sync-server/src/services/analytics.ts`): `blob1` holds the event name and
-`index1` holds the HMAC-hashed install id, against the dataset named in
-`apps/sync-server/wrangler.toml` (`memry_product_telemetry_production` /
-`_staging` / `_dev`). The column names are real; the exact SQL dialect accepted
-by the Analytics Engine SQL API through Grafana's Infinity datasource has not
-been verified by running these — treat them as a documented starting point,
-not verified panel queries, and adjust syntax as needed when building the
-panels.
+## Analytics Query Pack & Release Decision View
 
-| Panel              | What it answers                        | Query                                                                                                                                                                                                                      |
-| ------------------ | -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Canvas adoption    | Are people turning it on and using it? | `SELECT toStartOfInterval(timestamp, INTERVAL '1' DAY) AS day, count() AS loads, uniq(index1) AS installs FROM memry_product_telemetry_production WHERE blob1 = 'canvas_opened' GROUP BY day ORDER BY day`                 |
-| Canvases created   | Is creation growing or one-and-done?   | `SELECT toStartOfInterval(timestamp, INTERVAL '1' DAY) AS day, count() AS created FROM memry_product_telemetry_production WHERE blob1 = 'canvas_created' GROUP BY day ORDER BY day`                                        |
-| Conflict-copy rate | Is last-write-wins hurting real users? | `SELECT toStartOfInterval(timestamp, INTERVAL '1' DAY) AS day, count() AS conflicts, uniq(index1) AS installs FROM memry_product_telemetry_production WHERE blob1 = 'canvas_sync_conflict_copy' GROUP BY day ORDER BY day` |
-| Oversized canvases | Is the size cap being hit?             | `SELECT toStartOfInterval(timestamp, INTERVAL '1' DAY) AS day, count() AS blocked FROM memry_product_telemetry_production WHERE blob1 = 'canvas_too_large' GROUP BY day ORDER BY day`                                      |
-| Unknown sync types | Mixed-version tripwire                 | `SELECT toStartOfInterval(timestamp, INTERVAL '1' DAY) AS day, count() AS skipped FROM memry_product_telemetry_production WHERE blob1 = 'sync_skipped_unknown_type' GROUP BY day ORDER BY day`                             |
+Versioned HogQL queries for release decisions and ongoing reporting live in
+`scripts/analytics/queries/` (validated by `node --test scripts/analytics/release-decision.test.mjs`):
 
-Swap `memry_product_telemetry_production` for `_staging` when checking a
-staging deploy. The event names are the stable part of these queries.
+- `release-decision/` — adoption, migration outcomes, vault/save reliability, crashes/hangs/WebView2,
+  time to usability (with sparse-sample suppression), and sync health; evaluated against pause
+  thresholds by `scripts/analytics/release-decision.mjs` (see
+  [Post-release decision view and checks](/contribute/releasing#post-release-decision-view-and-checks)).
+- `product-journeys/` — meaningful-action activation, core workflows, and D1/D7 return cohorts.
+- `error-diagnosis/` — unified failure grouping across `app_error_seen`, warn-level IPC
+  `app_log_recorded`, `sync_error`, `note_save_failed`, `migration_failed`, `device_pairing_failed`,
+  and `$exception` with first/last affected versions, affected installations (`install_hash`),
+  affected sessions, repetition, and retry vs unresolved impact.
+- `performance/` — startup, note open/save, search, sync queue age, hangs, and memory (`memory_rss_mb`)
+  with sparse-sample percentile guards.
+- `telemetry-health/` — independent heartbeat/volume canary, `ingest_delay_ms`, `client_queue_depth`,
+  `suppressed_count`, `exception_message_missing`, and `server_error_seen` on telemetry routes.
 
-Go/no-go for flipping the canvas feature flag on by default is recorded in
-`docs/superpowers/specs/2026-07-22-spatial-canvas-m7-rollout-design.md` §7.
+The retired Grafana / Cloudflare Analytics Engine stack (#865) is no longer used; all product,
+release-health, and rollout queries run in PostHog HogQL.
 
 ## Server Configuration
 
@@ -1421,17 +1434,20 @@ requests (no sign-in required), are rate-limited per user/IP, Zod-validated, and
 | `POST /telemetry/logs`     | Path A (`kind=log`)    | 120 req / 60s | `DiagnosticLogBatchSchema` — 1–50 redacted log lines                                                    |
 | `POST /diagnostics/report` | Path B (`kind=report`) | 10 req / hour | `DiagnosticReportSchema` — ≤200 redacted lines + a redacted device/sync snapshot + the triggering error |
 
-A malformed payload is rejected with `400 VALIDATION_ERROR` (only the Zod path + issue code is
-logged, never values, same convention as `/telemetry/batch`). A valid payload always gets `202`,
-including when `POSTHOG_KEY` is unset — the push inside `pushPostHogLogs` is a silent no-op in
-that case, so a dev build never error-spams.
+A malformed payload is rejected with `400 VALIDATION_ERROR`. Log only bounded validation categories and counts. A valid payload returns `202`. In
+`development`, an unset `POSTHOG_KEY` makes `pushPostHogLogs` a silent no-op so local dev builds
+never error-spam; in non-development environments (`staging` and `production`), `POSTHOG_KEY` is
+enforced in `requiredSecrets` so a missing key fails loudly instead of silently blacking out
+telemetry.
 
-`/diagnostics/report` attributes to an account when the client attaches a bearer (see
-[Account identity](#account-identity)); the desktop app does not, so its reports are anonymous.
-`/telemetry/logs` is anonymous because the log shipper does not attach one. `DiagnosticReportSchema.accountId` is accepted for backward
-compatibility with older desktop builds but is **deliberately ignored** — a body field is
-client-asserted, and it would feed a `distinct_id` whose `$identify` merge is permanent, so
-identity comes only from the verified bearer. `/telemetry/batch` is unchanged by either endpoint.
+Both `/telemetry/logs` and `/diagnostics/report` attribute to an account when the desktop attaches
+its optional verified bearer via `AccountBearerProvider` (see [Account identity](#account-identity))
+while keeping `install_hash` distinct in the log record body; missing, expired, or timed-out tokens
+degrade silently to anonymous delivery keyed on `install_hash`. `DiagnosticReportSchema.accountId`
+is accepted for backward compatibility with older desktop builds but is **deliberately ignored** — a
+body field is client-asserted, and it would feed a `distinct_id` whose `$identify` merge is
+permanent, so identity comes only from the verified bearer. Rate limits key on hashed `installId`
+with IP fallback. `/telemetry/batch` is unchanged by either endpoint.
 
 ## Performance
 

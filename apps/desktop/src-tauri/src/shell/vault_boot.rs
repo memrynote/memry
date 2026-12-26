@@ -41,7 +41,7 @@ use crate::events::{
     VaultIndexRecoveredEvent, VaultListChangedEvent, VaultNoticesChangedEvent,
     WriteBackFailureReason, announce_links, broadcast,
 };
-use crate::shell::{dialogs, editor_boot, services};
+use crate::shell::{dialogs, editor_boot, services, telemetry_runtime};
 use crate::shutdown::ShutdownService;
 use crate::startup::{self, Stage};
 
@@ -134,6 +134,7 @@ fn register_vault_watcher(app: &AppHandle<Wry>, session: &Session) {
         return;
     };
     let tier = VaultTier::new(store.inner().clone());
+    tier.set_telemetry(services::telemetry(app));
     let notices = VaultNotices::new();
     tier.set_identity(NotesIdentity::noticing(
         store.inner().clone(),
@@ -416,15 +417,18 @@ fn open_last_vault(app: &AppHandle<Wry>) -> Result<(), CommandError> {
     let startup = StartupVault::default();
     services::mark_phase(app, LaunchPhase::VaultOpenStart);
     let outcome = session.open_startup(&env);
-    services::mark_phase(app, LaunchPhase::VaultOpenReady);
     match outcome {
         StartupOutcome::Opened(opened) => {
+            services::mark_phase(app, LaunchPhase::VaultOpenReady);
             let root = opened.vault.path.to_string_lossy().into_owned();
             services::set_vault_root(app, Some(root.clone()));
             *startup.0.lock().unwrap_or_else(PoisonError::into_inner) = Some(root);
         }
         StartupOutcome::Picker => {}
         StartupOutcome::Failed { path, error } => {
+            if let Some(service) = services::telemetry(app) {
+                telemetry_runtime::emit_auto_open_failed(&service, &error);
+            }
             // The picker shows either way; a damaged database is offered repair below.
             if matches!(error, memry_desktop::session::SessionError::Corrupt { .. }) {
                 let pending = app.state::<PendingRepair>();
@@ -454,7 +458,7 @@ fn offer_startup_repair(app: &AppHandle<Wry>) -> Result<(), CommandError> {
             session.open(&path, OpenSource::Startup)
         });
         if let Err(error) = outcome {
-            tracing::warn!(path = %path.display(), %error, "the vault stays closed; the picker shows");
+            tracing::warn!(code = %CommandError::from_core(&error).code, "the vault stays closed; the picker shows");
         }
     });
     Ok(())
@@ -523,6 +527,8 @@ fn forward_events(app: AppHandle<Wry>, events: Receiver<SessionEvent>) {
                     path,
                     newly_registered,
                 } => {
+                    let remote = source == OpenSource::Switch
+                        && telemetry_runtime::take_remote_download(&path);
                     services::set_vault_root(&app, Some(path));
                     if let Some(open) = app.state::<Session>().current() {
                         crate::shell::lock_events::opened(&app, &open);
@@ -530,8 +536,12 @@ fn forward_events(app: AppHandle<Wry>, events: Receiver<SessionEvent>) {
                     if source == OpenSource::Select && newly_registered {
                         track_vault(&app, "vault_created", "created", "select");
                     }
-                    // The launch's own open is not a user action.
-                    if let Some(source) = source_name(source) {
+                    let source = if remote {
+                        Some("download-remote")
+                    } else {
+                        source_name(source)
+                    };
+                    if let Some(source) = source {
                         track_vault(&app, "vault_opened", "opened", source);
                     }
                 }
@@ -545,9 +555,9 @@ fn forward_events(app: AppHandle<Wry>, events: Receiver<SessionEvent>) {
     });
 }
 
-fn source_name(source: OpenSource) -> Option<&'static str> {
+pub fn source_name(source: OpenSource) -> Option<&'static str> {
     match source {
-        OpenSource::Startup => None,
+        OpenSource::Startup => Some("auto"),
         OpenSource::Select | OpenSource::Move => Some("select"),
         OpenSource::Switch => Some("switch"),
         OpenSource::Create => Some("create"),

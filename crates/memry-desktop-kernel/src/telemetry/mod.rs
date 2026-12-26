@@ -14,6 +14,7 @@ pub mod lifecycle;
 pub mod logship;
 mod logship_breadcrumbs;
 pub mod main_warning;
+pub mod memory;
 pub mod report;
 pub mod service;
 pub mod ship_queue;
@@ -22,8 +23,10 @@ pub mod task_events;
 pub mod time;
 
 pub use config::TelemetryConfig;
-pub use crash::{CrashMarker, CrashReport};
+pub use crash::{CrashKind, CrashMarker, CrashReport};
 pub use events::{TelemetryEvent, sanitize_dimensions, sanitize_failure};
+pub use lifecycle::LaunchKind;
+pub use memory::{memory_sampled_event, record_memory_sample, sample_process_memory_rss_mb};
 pub use service::{
-    BearerFuture, BearerProvider, Context, FlushReason, FlushResult, Sender, Service,
+    BearerFuture, BearerProvider, Context, FlushReason, FlushResult, RUNTIME, Sender, Service,
 };

@@ -6,9 +6,10 @@ import type { PersistedTabState } from '@/contexts/tabs/persistence'
 // does it), so this suite clears it itself in both beforeEach and afterEach —
 // otherwise a fixture written here would leak into whatever runs next.
 
-const { prefetchPageModuleMock, trackNoteReadableMock } = vi.hoisted(() => ({
+const { prefetchPageModuleMock, trackNoteReadableMock, trackSurfaceReadyMock } = vi.hoisted(() => ({
   prefetchPageModuleMock: vi.fn(),
-  trackNoteReadableMock: vi.fn()
+  trackNoteReadableMock: vi.fn(),
+  trackSurfaceReadyMock: vi.fn()
 }))
 
 vi.mock('@/components/split-view/tab-content', () => ({
@@ -16,7 +17,8 @@ vi.mock('@/components/split-view/tab-content', () => ({
 }))
 
 vi.mock('./telemetry-diagnostics', () => ({
-  trackNoteReadable: trackNoteReadableMock
+  trackNoteReadable: trackNoteReadableMock,
+  trackSurfaceReady: trackSurfaceReadyMock
 }))
 
 const noteTabState = (overrides: Partial<PersistedTabState> = {}): PersistedTabState => ({
@@ -103,6 +105,7 @@ beforeEach(() => {
   launchInto(VAULT_A)
   prefetchPageModuleMock.mockClear()
   trackNoteReadableMock.mockClear()
+  trackSurfaceReadyMock.mockClear()
 })
 
 afterEach(() => {
@@ -244,6 +247,35 @@ describe('markLaunchNoteReadable', () => {
 
     expect(markSpy).not.toHaveBeenCalled()
     expect(trackNoteReadableMock).not.toHaveBeenCalled()
+
+    markSpy.mockRestore()
+  })
+})
+
+describe('markLaunchSurfaceReady', () => {
+  it('marks performance and tracks telemetry once for a non-note landing tab', async () => {
+    const { markLaunchSurfaceReady, SURFACE_USABLE_MARK } = await loadModule()
+
+    const markSpy = vi.spyOn(performance, 'mark')
+    markLaunchSurfaceReady('home')
+    markLaunchSurfaceReady('journal')
+
+    expect(markSpy).toHaveBeenCalledExactlyOnceWith(SURFACE_USABLE_MARK)
+    expect(trackSurfaceReadyMock).toHaveBeenCalledTimes(1)
+    expect(trackSurfaceReadyMock).toHaveBeenCalledWith('home', expect.any(Number))
+
+    markSpy.mockRestore()
+  })
+
+  it('no-ops when the launch restored a note tab', async () => {
+    seedVault(VAULT_A, noteTabState())
+    const { markLaunchSurfaceReady } = await loadModule()
+
+    const markSpy = vi.spyOn(performance, 'mark')
+    markLaunchSurfaceReady('home')
+
+    expect(markSpy).not.toHaveBeenCalled()
+    expect(trackSurfaceReadyMock).not.toHaveBeenCalled()
 
     markSpy.mockRestore()
   })

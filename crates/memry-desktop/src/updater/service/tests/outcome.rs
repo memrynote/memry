@@ -82,9 +82,12 @@ async fn a_build_still_running_after_its_install_offers_the_manual_installer() {
         )
     );
     assert!(event.metrics.as_ref().unwrap().duration_ms.unwrap() >= 4_000.0);
+    let dims = event.dimensions.as_ref().unwrap();
+    assert_eq!(dims.len(), 2, "must preserve both versions: {dims:?}");
+    assert_eq!(dims.get("prior_app_version"), Some(&RAW.to_owned()));
     assert_eq!(
-        event.dimensions.as_ref().unwrap().get("prior_app_version"),
-        Some(&RAW.to_owned())
+        dims.get("target_app_version"),
+        Some(&"v2026-11-01".to_owned())
     );
     assert!(!marker_left(rig.dir.path()));
 }

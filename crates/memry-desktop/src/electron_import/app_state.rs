@@ -178,9 +178,9 @@ fn merge_vaults(
     Some(Value::Array(list))
 }
 
-/// Electron's `telemetry.json`. A file that is not a JSON object reads as empty, as
-/// `readTelemetryConfig` does; a file that cannot be read fails, so an opt-out is never lost to
-/// a transient error.
+/// Electron's `telemetry.json`. A corrupt or non-object file sets `report.unreadable = true`
+/// so [`carry_telemetry`] fails closed (`enabled: false`) instead of silently opting an
+/// opted-out user back in; a file that cannot be read at all fails the phase.
 fn read_telemetry(
     profile: &ElectronProfile,
 ) -> Result<(Map<String, Value>, TelemetryReport), ImportError> {
@@ -195,6 +195,10 @@ fn read_telemetry(
     match serde_json::from_slice::<Value>(&bytes) {
         Ok(Value::Object(map)) => Ok((map, report)),
         _ => {
+            tracing::warn!(
+                scope = "Migration",
+                "Electron telemetry.json is corrupt or not a JSON object; failing telemetry closed"
+            );
             report.unreadable = true;
             Ok((Map::new(), report))
         }
@@ -202,7 +206,10 @@ fn read_telemetry(
 }
 
 /// The install id (when it is a UUID, which the Tauri reader requires) replaces the one this
-/// launch may have minted; an opt-out is carried, an opt-in only where Tauri has no value.
+/// launch may have minted; an opt-out is carried, an opt-in only where Tauri has no value;
+/// `lastRunVersion` is carried when Tauri does not already hold one so `lifecycle::version_check`
+/// classifies the Electron->Tauri upgrade. A corrupt Electron `telemetry.json` fails closed by
+/// persisting explicit opt-outs.
 fn carry_telemetry(
     data_dir: &Path,
     electron: &Map<String, Value>,
@@ -211,22 +218,46 @@ fn carry_telemetry(
     let tauri = TelemetryConfig::new(data_dir);
     let current = tauri.read();
     let mut updates = Map::new();
-    if let Some(id) = electron.get("installId").and_then(Value::as_str)
-        && uuid::Uuid::parse_str(id).is_ok()
-    {
-        updates.insert("installId".into(), Value::String(id.to_owned()));
-        report.install_id_carried = true;
-    }
-    for key in TELEMETRY_FLAGS {
-        match electron.get(key).and_then(Value::as_bool) {
-            Some(false) => {
-                updates.insert(key.into(), Value::Bool(false));
-                report.opt_outs_carried += 1;
+    if report.unreadable {
+        for key in TELEMETRY_FLAGS {
+            updates.insert(key.into(), Value::Bool(false));
+            report.opt_outs_carried += 1;
+        }
+    } else {
+        if let Some(id) = electron.get("installId").and_then(Value::as_str)
+            && uuid::Uuid::parse_str(id).is_ok()
+        {
+            updates.insert("installId".into(), Value::String(id.to_owned()));
+            report.install_id_carried = true;
+        }
+        for key in TELEMETRY_FLAGS {
+            match electron.get(key) {
+                Some(Value::Bool(false)) => {
+                    updates.insert(key.into(), Value::Bool(false));
+                    report.opt_outs_carried += 1;
+                }
+                Some(Value::Bool(true)) if !current.contains_key(key) => {
+                    updates.insert(key.into(), Value::Bool(true));
+                }
+                Some(Value::Bool(true)) | None => {}
+                Some(_) => {
+                    tracing::warn!(
+                        scope = "Migration",
+                        key,
+                        "Electron telemetry flag is not a boolean; failing closed"
+                    );
+                    updates.insert(key.into(), Value::Bool(false));
+                    report.opt_outs_carried += 1;
+                }
             }
-            Some(true) if !current.contains_key(key) => {
-                updates.insert(key.into(), Value::Bool(true));
-            }
-            _ => {}
+        }
+        if !current.contains_key("lastRunVersion")
+            && let Some(version) = electron.get("lastRunVersion").and_then(Value::as_str)
+            && version.len() <= 32
+            && crate::redact::is_safe_dimension_value(version)
+        {
+            updates.insert("lastRunVersion".into(), Value::String(version.to_owned()));
+            report.last_run_version_carried = true;
         }
     }
     if updates.is_empty() {
@@ -349,5 +380,8 @@ pub fn apply_pending_words(
     Ok(added)
 }
 
+#[cfg(test)]
+#[path = "app_state/telemetry_tests.rs"]
+mod telemetry_tests;
 #[cfg(test)]
 mod tests;

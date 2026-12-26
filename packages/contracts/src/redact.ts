@@ -140,17 +140,33 @@ export const NUMERIC_FIELD_KEYS = [
 ] as const
 export const ID_FIELD_KEYS = [
   'noteId',
+  'note_id',
   'journalId',
+  'journal_id',
   'taskId',
+  'task_id',
   'projectId',
+  'project_id',
   'attachmentId',
+  'attachment_id',
   'deviceId',
+  'device_id',
   'vaultId',
+  'vault_id',
   'signerDeviceId',
+  'signer_device_id',
   'installId',
+  'install_id',
   'sessionId',
+  'session_id',
   'blockId',
-  'itemId'
+  'block_id',
+  'itemId',
+  'item_id',
+  'userId',
+  'user_id',
+  'accountId',
+  'account_id'
 ] as const
 export const PATH_FIELD_KEYS = [
   'filePath',

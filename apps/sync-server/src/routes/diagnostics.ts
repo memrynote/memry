@@ -8,7 +8,11 @@ import { createRateLimiter } from '../middleware/rate-limit'
 import { safeWaitUntil } from '../services/analytics'
 import { desktopReportRecords, pushPostHogLogs } from '../services/posthog-logs'
 import { resolveDistinctId } from '../services/posthog-transform'
-import { hashTelemetryId, resolveTelemetryAccountHash } from '../services/telemetry'
+import {
+  hashTelemetryId,
+  resolveTelemetryAccountHash,
+  telemetryInstallRateLimitIdentifier
+} from '../services/telemetry'
 import type { AppContext } from '../types'
 
 const logger = createLogger('Diagnostics')
@@ -17,18 +21,22 @@ export const diagnostics = new Hono<AppContext>()
 
 diagnostics.use(
   '/report',
-  createRateLimiter({ maxRequests: 10, windowSeconds: 3600, keyPrefix: 'diagnostics' })
+  createRateLimiter({
+    maxRequests: 10,
+    windowSeconds: 3600,
+    keyPrefix: 'diagnostics',
+    identifier: telemetryInstallRateLimitIdentifier
+  })
 )
 
 diagnostics.post('/report', async (c) => {
   const body = await c.req.json().catch(() => null)
   const parsed = DiagnosticReportSchema.safeParse(body)
   if (!parsed.success) {
-    // Same privacy convention as /telemetry/batch: log path + zod code only, never values.
     logger.warn('Invalid diagnostic report', {
-      issues: parsed.error.issues
-        .slice(0, 10)
-        .map((issue) => `${issue.path.join('.') || '(root)'}:${issue.code}`)
+      metric: 'telemetry_health',
+      outcome: 'report_rejected',
+      issues: parsed.error.issues.length
     })
     throw new AppError(ErrorCodes.VALIDATION_ERROR, 'Invalid diagnostic report', 400)
   }
@@ -58,14 +66,15 @@ diagnostics.post('/report', async (c) => {
           accountHash,
           environment: c.env.ENVIRONMENT ?? 'unknown'
         })
-        return pushPostHogLogs(c.env, desktopReportRecords(report, distinctId))
+        return pushPostHogLogs(c.env, desktopReportRecords(report, distinctId, installHash))
       })
       // safeWaitUntil only guards the synchronous waitUntil() call, not this
       // promise — hashTelemetryId throws when TELEMETRY_HMAC_KEY is missing/
       // empty, which would otherwise surface as an unhandled rejection.
-      .catch((error: unknown) => {
+      .catch(() => {
         logger.warn('Diagnostic report capture failed', {
-          error: error instanceof Error ? error.message : String(error)
+          metric: 'telemetry_health',
+          outcome: 'report_capture_failed'
         })
       })
   )
