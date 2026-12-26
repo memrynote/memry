@@ -956,9 +956,9 @@ const linuxRust = [
   // The sync harness, out of seams (#7745).
   'ubuntu-22.04 harness',
   'ubuntu-22.04 budget',
-  // One job per package group, building and testing it (#7683): core, desktop in eight slices, app.
+  // One job per package group, building and testing it (#7683): core, desktop in five slices, app.
   'ubuntu-22.04 tests core 1/1',
-  ...[1, 2, 3, 4, 5, 6, 7, 8].map((n) => `ubuntu-22.04 tests desktop ${n}/8`),
+  ...[1, 2, 3, 4, 5].map((n) => `ubuntu-22.04 tests desktop ${n}/5`),
   'ubuntu-22.04 tests app 1/1'
 ]
 // A fast-tier PR whose diff does not touch what the calendar range budget times (tier.sh rust_budget).
@@ -1068,7 +1068,7 @@ describe('ci matrices', () => {
     const doc = prLegs.filter((l) => l.doc)
     assert.deepEqual(doc.map(legName), [
       'ubuntu-22.04 tests core 1/1',
-      'ubuntu-22.04 tests desktop 1/8',
+      'ubuntu-22.04 tests desktop 1/5',
       'ubuntu-22.04 tests app 1/1'
     ])
     const crates = doc.flatMap((l) => l.doc.split(/\s*-p\s+/).filter(Boolean))
@@ -2499,7 +2499,7 @@ describe('ci rust-cache saves', () => {
 // (#7682, #7683), with the steps a fast-tier PR gives them: the entry a warm leg saves is the one the
 // PR's legs restore, and a leg with fewer steps would save an entry that lacks what the PR builds (an
 // exact hit saves nothing). The app leg is the tests entry's writer and also builds the core and
-// desktop groups (`fill`), so its entry serves all ten Linux test legs.
+// desktop groups (`fill`), so its entry serves all seven Linux test legs.
 describe('ci tier cache-warm legs', () => {
   it('runs the warm legs on a scheduled SHA that already passed, and beside the full matrix otherwise', () => {
     const covered = scheduled(true)
