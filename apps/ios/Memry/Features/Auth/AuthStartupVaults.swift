@@ -41,7 +41,9 @@ extension AuthStartup {
                     // shows placeholders rather than failing.
                     try? Keychain(emitter: emitter, items: keychainItems).get(key: .masterKey)
                 },
-                attach: LocalVaultAttach(session: session, store: local) { try await content?.isEmpty($0) ?? false }
+                attach: LocalVaultAttach(
+                    session: session, store: local, snapshot: snapshot, secureStore: secureStore
+                ) { try await content?.isEmpty($0) ?? false }
             ),
             opener: vaultHandles,
             mint: accountMint,

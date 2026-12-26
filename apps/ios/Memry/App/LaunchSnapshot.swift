@@ -120,6 +120,16 @@ final class LaunchSnapshot: @unchecked Sendable {
         write()
     }
 
+    /// Registration can bind the last local vault, but must never change the selection.
+    func vaultRegistered(_ id: String, verifier: String) {
+        let updated = lock.withLock {
+            guard stored.lastVault == id else { return false }
+            stored.lastVaultVerifier = verifier
+            return true
+        }
+        if updated { write() }
+    }
+
     /// The user asked to choose again: the next launch shows the list.
     func vaultClosed() {
         lock.withLock {

@@ -180,6 +180,8 @@ struct LocalVaultContent: Sendable {
 struct LocalVaultAttach: Sendable {
     let session: any AuthSessionProtocol
     let store: LocalVaultStore
+    var snapshot: LaunchSnapshot = .shared
+    var secureStore: (any SecureStore)?
     /// Whether the vault with this id holds nothing. Production passes
     /// `LocalVaultContent.isEmpty`.
     let isEmpty: @Sendable (String) async throws -> Bool
@@ -204,7 +206,10 @@ struct LocalVaultAttach: Sendable {
             }
         }
         do {
+            // Reconnect can replace the key while registration is in flight.
+            let verifier = LaunchSnapshot.verifier(for: id, store: secureStore)
             try await session.registerVault(vaultId: id, name: store.name)
+            if let verifier { snapshot.vaultRegistered(id, verifier: verifier) }
             store.markAttached()
             Log.sync.notice("the local vault was added to the account")
             return .attached

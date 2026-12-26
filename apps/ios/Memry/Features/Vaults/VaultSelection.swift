@@ -284,8 +284,7 @@ final class VaultSelectionViewModel {
         registryNotice = nil
         isSwitchable = summaries.count > 1
         if row != open {
-            let verifier = syncable(row.id) ? LaunchSnapshot.verifier(for: row.id, store: secureStore) : nil
-            snapshot.vaultOpened(row, verifier: verifier)
+            snapshot.vaultOpened(row)
             phase = .opened(row)
         }
         // The local vault opened with no filler and may have joined the
