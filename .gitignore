@@ -27,6 +27,9 @@ public.pem
 *.p12
 *.cer
 *.certSigningRequest
+*.jks
+*.keystore
+!apps/android/debug.keystore
 
 # Databases
 identifier.sqlite

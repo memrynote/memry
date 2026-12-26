@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="scaffold_core_version">Core %1$s</string>
+    <string name="scaffold_core_loading">Loading the core</string>
+    <string name="scaffold_core_failed">The core did not load.</string>
+</resources>

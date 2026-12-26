@@ -1,0 +1,159 @@
+name: Android CI
+
+on:
+  pull_request:
+    paths:
+      - apps/android/**
+      - packages/kotlin/**
+      - crates/**
+      - packages/contracts/test-vectors/**
+      - scripts/check-line-ceilings.mjs
+      - scripts/check-architecture-boundaries.js
+      - scripts/dev-android.sh
+      - .github/workflows/android-ci.yml
+  push:
+    branches: [main]
+    paths:
+      - apps/android/**
+      - packages/kotlin/**
+      - crates/**
+      - packages/contracts/test-vectors/**
+      - scripts/check-line-ceilings.mjs
+      - scripts/check-architecture-boundaries.js
+      - scripts/dev-android.sh
+      - .github/workflows/android-ci.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'push' || github.ref != 'refs/heads/main' }}
+
+jobs:
+  check:
+    name: Static checks and unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 1
+          filter: blob:none
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/marketing/**
+
+      - name: Setup JDK 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+
+      - name: Run Android static checks and unit tests
+        working-directory: apps/android
+        run: ./gradlew ktlintCheck detekt :app:lintDebug :app:testDebugUnitTest
+
+      - name: Upload lint and detekt reports on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-check-reports
+          path: |
+            apps/android/app/build/reports/lint-results-debug.*
+            apps/android/app/build/reports/detekt/
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Setup pnpm
+        uses: ./.github/actions/setup-pnpm
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile --ignore-scripts
+
+      - name: Check architecture boundaries
+        run: pnpm check:architecture
+
+      - name: Check line ceilings
+        run: node scripts/check-line-ceilings.mjs
+
+  build:
+    name: Assemble
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 1
+          filter: blob:none
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/marketing/**
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: '1.98.1'
+          targets: aarch64-linux-android,x86_64-linux-android
+
+      # No cargo cache: extra entries evict the Linux entries PRs restore (#7682).
+
+      - name: Install Android NDK 30.0.16248370 and Build Tools 36.0.0
+        run: |
+          yes 2>/dev/null | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;30.0.16248370" "build-tools;36.0.0"
+          test -f "$ANDROID_HOME/ndk/30.0.16248370/source.properties"
+          test -x "$ANDROID_HOME/build-tools/36.0.0/zipalign"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/30.0.16248370" >> "$GITHUB_ENV"
+
+      - name: Install cargo-ndk 4.1.2
+        run: cargo install cargo-ndk --version 4.1.2 --locked
+
+      - name: Build Android native libraries
+        run: crates/memry-core/build-android.sh --release
+
+      - name: Setup JDK 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+
+      - name: Assemble debug, staging, and release APKs
+        working-directory: apps/android
+        run: ./gradlew :app:assembleDebug :app:assembleStaging :app:assembleRelease
+
+      - name: Verify 16 KB APK alignment
+        run: |
+          "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -P 16 -v 4 apps/android/app/build/outputs/apk/debug/app-debug.apk
+          "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -P 16 -v 4 apps/android/app/build/outputs/apk/staging/app-staging.apk
+
+      - name: Upload debug APK and staging R8 mapping
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-assemble-outputs
+          path: |
+            apps/android/app/build/outputs/apk/debug/app-debug.apk
+            apps/android/app/build/outputs/mapping/staging/mapping.txt
+          retention-days: 7

@@ -19,9 +19,18 @@ This directory owns the native Android app, a Jetpack Compose shell over the Rus
 
 ## Build and emulators
 
-- After a core change, run `crates/memry-core/build-android.sh` before building, or Kotlin links against a stale core.
+- After a core change, run `crates/memry-core/build-android.sh` before building, or Kotlin links against a stale core. `pnpm dev:android` builds the native libraries first.
+- The JDK is 21 through the Gradle daemon and Kotlin toolchains (`apps/android/gradle/gradle-daemon-jvm.properties`), whatever `java` is installed on the host.
+- `pnpm dev:android` targets `memry-kaan` by default. Agents pass `memry-agent` (`pnpm dev:android memry-agent`) or `memry-agent-min`.
 - Agents use the AVDs `memry-agent` (API 37, Google Play image, 16 KB pages) and `memry-agent-min` (API 31).
 - `memry-kaan` is Kaan's emulator. Agents never start, stop, wipe, or install on it.
+- Instrumented test suites run only through `pnpm android:conformance` and `pnpm android:ui` (`apps/android/scripts/connected.sh`), which refuse `memry-kaan` and export `ANDROID_SERIAL` so Gradle installs on that emulator only.
+- Build types: `debug` (`com.memrynote.app.debug`, talks to staging, unminified, pseudolocales enabled, signed with the debug keystore), `staging` (`com.memrynote.app.staging`, talks to staging, minified with R8 and resource shrinking, signed with the debug keystore), and `release` (`com.memrynote.app`, talks to production, minified, unsigned here).
+- `apps/android/debug.keystore` is committed and public (AGP's default `android` passwords and `androiddebugkey` alias) so every machine and CI signs `debug` and `staging` with one certificate:
+  - SHA-1: `F2:B1:31:68:3F:74:DD:F3:BA:DB:20:94:27:8F:1B:09:73:C9:A2:FD`
+  - SHA-256: `66:FB:6F:94:CE:63:20:4A:9F:87:B6:BE:84:7C:F8:5A:7B:7A:8F:CD:AE:7A:4F:2A:78:ED:0F:77:2F:19:BB:2A`
+- Install SDK packages with `android sdk install` at the versions pinned in `apps/android/gradle/libs.versions.toml` and AGP: `platforms/android-37.0`, `build-tools/36.0.0`, and `ndk/30.0.16248370`.
+- Add every new dependency to `apps/android/gradle/libs.versions.toml` using the coordinate-derived alias convention, with a version verified on Google Maven or Maven Central.
 
 ## Play internal testing
 
