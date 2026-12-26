@@ -25,6 +25,7 @@
 //! are attributes of the files, not of the connections, and belong to the shell
 //! through the `FileProtection` seam.
 
+pub(crate) mod change_log;
 pub mod connection;
 pub mod guard;
 pub mod import;
