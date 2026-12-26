@@ -247,12 +247,16 @@ html[data-v2-theme='dark'] .v2-root {
   }
 }
 
-.v2-root .v2-nav-item:is(:hover, :focus-visible) {
+.v2-root .v2-nav-item:is(:hover, :focus-visible, [aria-current='page']) {
   background-color: color-mix(in srgb, var(--v2-accent) 11%, var(--v2-sheet));
 
   & > svg {
     color: var(--v2-badge-warm-accent);
   }
+}
+
+.v2-root .v2-nav-item[aria-current='page'] {
+  font-weight: 600;
 }
 
 /* Hover follows the pointer even while a diagonal crossing keeps the old preview. */

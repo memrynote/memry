@@ -52,6 +52,7 @@ export const PRODUCT_APPS = [
     label: 'Mobile app',
     device: 'iPhone',
     to: '/ios-beta',
+    ctaLabel: 'Join the iOS beta',
     title: 'Your inbox on iPhone',
     description: 'Record a thought on a walk. Find it in your inbox when you’re back at your desk.'
   },
@@ -59,7 +60,8 @@ export const PRODUCT_APPS = [
     id: 'tablet',
     label: 'Tablet app',
     device: 'iPad',
-    to: null,
+    to: '/tablet',
+    ctaLabel: 'Join the iPad beta',
     title: 'More room on iPad',
     description:
       'Browse your folders while you write, with your notes and sidebar open side by side.'

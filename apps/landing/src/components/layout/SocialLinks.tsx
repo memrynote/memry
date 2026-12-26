@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { DISCORD_URL, GITHUB_URL, REDDIT_URL, TWITTER_DEV_URL, YOUTUBE_URL } from '@/lib/constants'
+import { DISCORD_URL, GITHUB_URL, REDDIT_URL, TWITTER_URL, YOUTUBE_URL } from '@/lib/constants'
 import { trackLandingEvent } from '@/lib/analytics'
 import { cn } from '@/lib/utils'
 
@@ -114,7 +114,7 @@ const SOCIAL_LINKS = [
   { label: 'Discord', href: DISCORD_URL },
   { label: 'Reddit', href: REDDIT_URL },
   { label: 'YouTube', href: YOUTUBE_URL },
-  { label: 'X', href: TWITTER_DEV_URL },
+  { label: 'X', href: TWITTER_URL },
   { label: 'GitHub', href: GITHUB_URL }
 ] as const
 

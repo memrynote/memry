@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router'
-import { ExternalLink, RotateCcw } from 'lucide-react'
+import { ExternalLink } from 'lucide-react'
 import { PageHead } from '@/components/shared/PageHead'
 import { PRICING_FAQ_ITEMS, type SyncPlanTier } from '@/lib/constants'
 import {
@@ -11,18 +11,13 @@ import {
 import { trackLandingEvent } from '@/lib/analytics'
 import { V2PageShell } from '@/v2/components/V2PageShell'
 import { V2EyebrowBadge, V2PageHero, V2TwoColFaq } from '@/v2/components/V2InnerPrimitives'
-import { V2FinalCta } from '@/v2/components/V2ClosingSections'
+import { MemryMark } from '@/v2/components/V2Primitives'
 import { PricingCadenceToggle, PricingTierCards } from '@/v2/pages/pricing/PricingTierCards'
 import {
   PURCHASES_ENABLED,
   pricingTarget,
   type PricingCadence
 } from '@/v2/pages/pricing/pricing-helpers'
-import { PricingLimitMatrix } from '@/v2/pages/pricing/PricingLimitMatrix'
-import {
-  PricingBelieverSection,
-  PricingStopPayingSection
-} from '@/v2/pages/pricing/PricingStopPayingAndBeliever'
 
 type CheckoutNotice =
   | { type: 'success'; transactionId: string | null }
@@ -34,6 +29,14 @@ type CheckoutState = {
   error: string | null
   notice: CheckoutNotice | null
 }
+
+const CORE_BILLING_FAQ_ITEMS = [
+  PRICING_FAQ_ITEMS[0],
+  PRICING_FAQ_ITEMS[1],
+  PRICING_FAQ_ITEMS[3],
+  PRICING_FAQ_ITEMS[6],
+  PRICING_FAQ_ITEMS[7]
+] as const
 
 function getCheckoutCadence(tier: SyncPlanTier, cadence: PricingCadence): PaddleCheckoutCadence {
   return tier.id === 'believer' ? 'lifetime' : cadence
@@ -72,49 +75,35 @@ export function PricingPage() {
   return (
     <>
       <PageHead page="pricing" />
-      <V2PageShell>
-        <V2PageHero
-          badge={
-            <V2EyebrowBadge
-              tone="warm"
-              icon={<RotateCcw className="size-3.5 shrink-0" strokeWidth={2} aria-hidden="true" />}
-            >
-              14-day refund on every plan
-            </V2EyebrowBadge>
-          }
-          line1="Pay for sync."
-          line2="Never for your notes."
-          subtitle="memrynote is free on your device, with no account. Sync is end-to-end encrypted, works on every device you own, and starts at $4 a month."
-          actions={<PricingCadenceToggle cadence={cadence} onChange={setCadence} />}
-        >
-          <CheckoutNoticeBanner notice={checkout.notice} />
-          <PricingTierCards
-            cadence={cadence}
-            checkoutError={checkout.error}
-            onCheckout={handleCheckout}
+      <V2PageShell contentId="v2-pricing-content">
+        <main className="flex w-full flex-col">
+          <V2PageHero
+            badge={
+              <V2EyebrowBadge tone="warm" icon={<MemryMark width={14} height={11} />}>
+                memrynote
+              </V2EyebrowBadge>
+            }
+            line1="Pricing"
+            subtitle="memrynote is free on your device. Pay only for end-to-end encrypted sync across your devices."
+            actions={<PricingCadenceToggle cadence={cadence} onChange={setCadence} />}
+          >
+            <CheckoutNoticeBanner notice={checkout.notice} />
+            <PricingTierCards
+              cadence={cadence}
+              checkoutError={checkout.error}
+              onCheckout={handleCheckout}
+            />
+          </V2PageHero>
+
+          <V2TwoColFaq
+            id="billing-faq"
+            eyebrow="Billing"
+            title="Common questions."
+            subtitle="Something else? Email billing@memrynote.com. A person answers."
+            items={CORE_BILLING_FAQ_ITEMS}
+            moreLink={{ label: 'Read all FAQs', to: '/faq' }}
           />
-        </V2PageHero>
-
-        <PricingLimitMatrix cadence={cadence} onCheckout={handleCheckout} />
-        <PricingStopPayingSection />
-        <PricingBelieverSection onCheckout={handleCheckout} />
-
-        <V2TwoColFaq
-          id="billing-faq"
-          eyebrow="Billing"
-          title="Billing questions."
-          subtitle="Something else? Email billing@memrynote.com. A person answers."
-          items={PRICING_FAQ_ITEMS}
-          moreLink={{ label: 'Read all FAQs', to: '/faq' }}
-        />
-
-        <V2FinalCta
-          location="pricing-final"
-          line1="Close the other tabs."
-          line2="Keep one calm place."
-          customSecondary={{ to: '/security', label: 'Read the security architecture' }}
-          footnote="All prices in USD. Paddle is the merchant of record."
-        />
+        </main>
       </V2PageShell>
     </>
   )

@@ -309,7 +309,7 @@ export function V2Hero({
   const activeCompanion = activeTab?.companion
 
   return (
-    <section className="relative flex w-full flex-col items-center px-5 pt-8 sm:px-6 sm:pt-12 lg:pt-[max(6.125rem,calc(33svh-10.875rem))]">
+    <section className="relative flex w-full flex-col items-center px-5 pt-14 sm:px-6 sm:pt-20 lg:pt-24">
       <div
         aria-hidden="true"
         className="v2-hero-grid-top pointer-events-none absolute start-1/2 top-0 h-[31rem] w-screen -translate-x-1/2 rtl:translate-x-1/2"

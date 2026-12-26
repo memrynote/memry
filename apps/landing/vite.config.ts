@@ -95,11 +95,49 @@ function apiDevProxy(): PluginOption {
   }
 }
 
+async function handleChangelogRssRequest(
+  server: ViteDevServer,
+  req: Connect.IncomingMessage,
+  res: ServerResponse,
+  next: Connect.NextFunction
+): Promise<void> {
+  if (req.method !== 'GET' && req.method !== 'HEAD') {
+    next()
+    return
+  }
+
+  try {
+    const mod = await server.ssrLoadModule('/src/lib/changelog.ts')
+    const buildRss: unknown = mod.buildChangelogRssXml
+    if (typeof buildRss !== 'function') {
+      next(new Error('buildChangelogRssXml export not found'))
+      return
+    }
+    const xml = String(buildRss())
+    res.statusCode = 200
+    res.setHeader('Content-Type', 'application/rss+xml; charset=utf-8')
+    res.end(req.method === 'HEAD' ? undefined : xml)
+  } catch (error) {
+    next(error)
+  }
+}
+
+function changelogRssDevPlugin(): PluginOption {
+  return {
+    name: 'changelog-rss-dev',
+    configureServer(server) {
+      server.middlewares.use('/changelog/rss.xml', (req, res, next) => {
+        void handleChangelogRssRequest(server, req, res, next)
+      })
+    }
+  }
+}
+
 export default defineConfig(({ mode }) => {
   loadApiEnv(mode)
 
   return {
-    plugins: [react(), tailwindcss(), apiDevProxy()],
+    plugins: [react(), tailwindcss(), apiDevProxy(), changelogRssDevPlugin()],
     resolve: {
       alias: {
         '@': path.resolve(__dirname, './src')

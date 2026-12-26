@@ -70,7 +70,9 @@ describe('landing v2 data and wiring invariants', () => {
       '/hero-v2/iphone/light/library.webp',
       '/hero-v2/iphone/dark/library.webp',
       '/hero-v2/iphone/light/notes.webp',
-      '/hero-v2/iphone/dark/notes.webp'
+      '/hero-v2/iphone/dark/notes.webp',
+      '/hero-v2/ipad/light/notes.webp',
+      '/hero-v2/ipad/dark/notes.webp'
     ]) {
       const assetPath = new URL(`.${extraAsset}`, `${publicDir.href}/`)
       assert.ok(existsSync(assetPath), `Missing v2 asset: ${extraAsset}`)
@@ -145,8 +147,10 @@ describe('landing v2 data and wiring invariants', () => {
     assert.equal(isStandaloneRoute('/v2'), true)
     assert.equal(isStandaloneRoute('/'), false)
     assert.equal(isStandaloneRoute('/pricing'), true)
+    assert.equal(isStandaloneRoute('/tablet'), true)
     assert.match(appSource, /isStandaloneRoute\(/)
     assert.match(serverSource, /isStandaloneRoute\(/)
     assert.match(serverSource, /['"]\/v2['"]\s*:\s*\(\)\s*=>\s*<LandingV2Page\s*\/>/)
+    assert.match(serverSource, /['"]\/tablet['"]\s*:\s*\(\)\s*=>\s*<TabletPage\s*\/>/)
   })
 })

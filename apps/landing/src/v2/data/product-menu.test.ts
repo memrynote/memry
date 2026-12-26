@@ -17,7 +17,7 @@ describe('v2 navigation destinations', () => {
       calendar: PAGE_META.calendar.path,
       agent: PAGE_META.aiAgent.path,
       mobile: V2_MOBILE_DOWNLOADS.find((item) => item.id === 'ios')?.to,
-      tablet: null,
+      tablet: '/tablet',
       integrations: null
     })
     const tools = items.flatMap((item) => ('related' in item ? [[item.id, item.related.to]] : []))

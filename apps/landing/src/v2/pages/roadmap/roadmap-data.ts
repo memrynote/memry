@@ -1,6 +1,13 @@
+import { CHANGELOG_RELEASES } from '../../../lib/changelog'
+
+export type RoadmapBadgeTone = 'stone' | 'sky' | 'lilac' | 'sage' | 'peach'
+
 export interface RoadmapItem {
   readonly title: string
   readonly caption?: string
+  readonly badge?: string
+  readonly badgeTone?: RoadmapBadgeTone
+  readonly changelogTag?: string
 }
 
 export interface LaunchedGroup {
@@ -16,16 +23,22 @@ export const ACTIVE_ITEMS: readonly RoadmapItem[] = [
   {
     title: 'Desktop moves from Electron to Tauri',
     caption:
-      'Moving the desktop app to Tauri for a smaller download, lower memory use, and a faster start, on the same encrypted vault and sync.'
+      'Moving the desktop app to Tauri for a smaller download, lower memory use, and a faster start, on the same encrypted vault and sync.',
+    badge: 'Desktop',
+    badgeTone: 'stone'
   },
   {
     title: 'iPad and Android apps',
-    caption: 'The iPhone app’s encrypted vault and sync, on a tablet layout and on Android.'
+    caption: 'The iPhone app’s encrypted vault and sync, on a tablet layout and on Android.',
+    badge: 'iPad & Android',
+    badgeTone: 'sky'
   },
   {
     title: 'iPad handwriting and PDF annotation',
     caption:
-      'Apple Pencil writing, searchable handwritten notes, and markup for PDFs inside the vault.'
+      'Apple Pencil writing, searchable handwritten notes, and markup for PDFs inside the vault.',
+    badge: 'iPadOS',
+    badgeTone: 'lilac'
   }
 ] as const
 
@@ -73,7 +86,9 @@ export const LAUNCHED_GROUPS: readonly LaunchedGroup[] = [
       {
         title: 'iPhone widgets, controls, and a Live Activity',
         caption:
-          'Home Screen and Lock Screen widgets for tasks, events, journal, notes, and inbox, controls for Control Center and the Action button, and a countdown to your next event. In the TestFlight beta.'
+          'Home Screen and Lock Screen widgets for tasks, events, journal, notes, and inbox, controls for Control Center and the Action button, and a countdown to your next event. In the TestFlight beta.',
+        badge: 'iOS',
+        changelogTag: 'v2026-12-02'
       }
     ]
   },
@@ -86,12 +101,14 @@ export const LAUNCHED_GROUPS: readonly LaunchedGroup[] = [
       {
         title: 'Native iPhone app, in TestFlight beta',
         caption:
-          'Notes, tasks, journal, inbox with a share extension, and calendar on the same end-to-end encrypted vault and offline-first sync as desktop.'
+          'Notes, tasks, journal, inbox with a share extension, and calendar on the same end-to-end encrypted vault and offline-first sync as desktop.',
+        badge: 'iOS'
       },
       {
         title: 'Graph and canvas you can edit from',
         caption:
-          'Link and tag notes straight from the graph, saved graph views, pinned layouts, canvas sections bound to a tag or property, and similar-note and tag suggestions from local embeddings.'
+          'Link and tag notes straight from the graph, saved graph views, pinned layouts, canvas sections bound to a tag or property, and similar-note and tag suggestions from local embeddings.',
+        badge: 'Desktop'
       }
     ]
   },
@@ -103,17 +120,20 @@ export const LAUNCHED_GROUPS: readonly LaunchedGroup[] = [
       {
         title: 'Calendars beyond Google',
         caption:
-          'Connect CalDAV servers, subscribe to any ICS or webcal link, and see macOS Calendar read-only without signing in. Plus a Gantt Timeline view, Google Calendar colours, and Google changes that arrive within seconds.'
+          'Connect CalDAV servers, subscribe to any ICS or webcal link, and see macOS Calendar read-only without signing in. Plus a Gantt Timeline view, Google Calendar colours, and Google changes that arrive within seconds.',
+        badge: 'Calendar'
       },
       {
         title: 'Agent Chat asks before it writes',
         caption:
-          'Every vault write shows a real preview and waits for approval, agent edits can be reviewed inside the note, and the agent can add sandboxed HTML artifacts. Antigravity CLI joins as a backend, and Gemini as an inline AI provider.'
+          'Every vault write shows a real preview and waits for approval, agent edits can be reviewed inside the note, and the agent can add sandboxed HTML artifacts. Antigravity CLI joins as a backend, and Gemini as an inline AI provider.',
+        badge: 'AI'
       },
       {
         title: 'New devices open in seconds',
         caption:
-          'Notes and attachments download in the background while you work, pending changes survive restarts, and items created on two devices at once no longer go missing.'
+          'Notes and attachments download in the background while you work, pending changes survive restarts, and items created on two devices at once no longer go missing.',
+        badge: 'Sync'
       },
       {
         title: 'Whiteboard, math, and Mermaid blocks',
@@ -549,3 +569,24 @@ export const TIMELINE_BARS: readonly TimelineBar[] = TIMELINE_ORDER.map(({ id, m
 })
 
 export const MAX_TIMELINE_COUNT = Math.max(...TIMELINE_BARS.map((b) => b.count), 1)
+
+const CHANGELOG_TAGS = new Set(CHANGELOG_RELEASES.map((release) => release.tag))
+
+const LATEST_RELEASE_BY_MONTH = new Map<string, string>()
+for (const release of CHANGELOG_RELEASES) {
+  const monthId = release.date.slice(0, 7)
+  if (!LATEST_RELEASE_BY_MONTH.has(monthId)) {
+    LATEST_RELEASE_BY_MONTH.set(monthId, release.tag)
+  }
+}
+
+export function resolveRoadmapChangelogHref(groupId: string, item?: RoadmapItem): string {
+  if (item?.changelogTag && CHANGELOG_TAGS.has(item.changelogTag)) {
+    return `/changelog#${item.changelogTag}`
+  }
+  const monthTag = LATEST_RELEASE_BY_MONTH.get(groupId)
+  if (monthTag) {
+    return `/changelog#${monthTag}`
+  }
+  return '/changelog'
+}

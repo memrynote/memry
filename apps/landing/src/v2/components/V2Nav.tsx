@@ -113,8 +113,7 @@ export function V2Nav({ theme, onToggleTheme }: { theme: V2Theme; onToggleTheme:
 
             <Link to={primary.to} className="v2-btn v2-btn-primary v2-btn-sm">
               <OSBrandGlyph kind={primary.logo} compact />
-              <span className="hidden sm:inline">{primary.label}</span>
-              <span className="sm:hidden">Download</span>
+              <span>Download</span>
             </Link>
 
             <button

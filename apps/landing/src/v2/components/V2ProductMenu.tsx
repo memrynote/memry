@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link } from 'react-router'
+import { Link, useLocation } from 'react-router'
 import {
   ArrowRight,
   ArrowUpRight,
@@ -22,6 +22,7 @@ import {
   PRODUCT_SHORTCUTS,
   type ProductItem
 } from '../data/product-menu'
+import { findActiveProductItem, isNavDestinationActive } from '../lib/nav-active'
 import { usePanelHover } from '../lib/nav-hover'
 import type { V2Theme } from '../types'
 import { V2ProductArtwork } from './V2ProductArtwork'
@@ -45,12 +46,19 @@ type MenuProps = {
 }
 
 export function V2ProductMenu({ theme, mobile, onNavigate }: MenuProps) {
-  const [active, setActive] = useState<ProductItem | null>(mobile ? null : PRODUCT_FEATURES[0])
+  const { pathname, hash } = useLocation()
+  const matched = findActiveProductItem(pathname)
+  const defaultActive = mobile ? null : (matched ?? PRODUCT_FEATURES[0])
+  const [override, setOverride] = useState<{ path: string; item: ProductItem | null } | null>(null)
+  const active = override?.path === pathname ? override.item : defaultActive
   const { panel, activate, cancel } = usePanelHover()
+  const allFeaturesCurrent = isNavDestinationActive('/features', pathname, hash)
 
   const renderItem = (item: ProductItem) => {
     const Icon = ICONS[item.id]
     const selected = active === item
+    const current = item.to !== null && isNavDestinationActive(item.to, pathname, hash)
+    const rowSelected = selected || (Boolean(mobile) && current)
     const label = (
       <>
         <Icon
@@ -73,12 +81,17 @@ export function V2ProductMenu({ theme, mobile, onNavigate }: MenuProps) {
         )}
       </>
     )
-    const rowClass = `flex h-11 flex-1 cursor-pointer items-center gap-2.5 rounded-lg px-2.5 text-start font-medium transition-none lg:h-[34px] [&>svg]:transition-none ${mobile ? '' : 'v2-product-row'} ${selected ? 'v2-product-selected' : ''}`
+    const rowClass = `flex h-11 flex-1 cursor-pointer items-center gap-2.5 rounded-lg px-2.5 text-start font-medium transition-none lg:h-[34px] [&>svg]:transition-none ${mobile ? '' : 'v2-product-row'} ${rowSelected ? 'v2-product-selected' : ''}`
+    const relatedCurrent =
+      'related' in item && isNavDestinationActive(item.related.to, pathname, hash)
     const related = 'related' in item && (
       <Link
         to={item.related.to}
+        aria-current={relatedCurrent ? 'page' : undefined}
         onClick={onNavigate}
-        className="inline-flex items-center gap-1.5 rounded-md py-2 font-medium hover:text-[var(--v2-badge-warm-accent)]"
+        className={`inline-flex items-center gap-1.5 rounded-md py-2 hover:text-[var(--v2-badge-warm-accent)] ${
+          relatedCurrent ? 'font-semibold text-[var(--v2-badge-warm-accent)]' : 'font-medium'
+        }`}
       >
         {item.id === 'inbox' ? (
           <Scissors size={15} aria-hidden="true" />
@@ -96,16 +109,21 @@ export function V2ProductMenu({ theme, mobile, onNavigate }: MenuProps) {
           className="flex items-center gap-2"
           onPointerMove={(event) => {
             if (mobile || selected || event.pointerType !== 'mouse') return
-            activate(event, () => setActive(item))
+            activate(event, () => setOverride({ path: pathname, item }))
           }}
           onPointerLeave={cancel}
           onFocus={() => {
             cancel()
-            if (!mobile) setActive(item)
+            if (!mobile) setOverride({ path: pathname, item })
           }}
         >
           {item.to ? (
-            <Link to={item.to} className={rowClass} onClick={onNavigate}>
+            <Link
+              to={item.to}
+              aria-current={current ? 'page' : undefined}
+              className={rowClass}
+              onClick={onNavigate}
+            >
               {label}
             </Link>
           ) : (
@@ -113,7 +131,9 @@ export function V2ProductMenu({ theme, mobile, onNavigate }: MenuProps) {
               type="button"
               aria-expanded={selected}
               className={rowClass}
-              onClick={() => setActive(mobile && selected ? null : item)}
+              onClick={() =>
+                setOverride({ path: pathname, item: mobile && selected ? null : item })
+              }
             >
               {label}
             </button>
@@ -141,7 +161,7 @@ export function V2ProductMenu({ theme, mobile, onNavigate }: MenuProps) {
                     onClick={onNavigate}
                     className="inline-flex items-center gap-1.5 rounded-md py-2 font-semibold text-[var(--v2-badge-warm-accent)] hover:underline"
                   >
-                    {item.id === 'mobile' ? 'Join the iOS beta' : `Explore ${item.label}`}
+                    {'ctaLabel' in item ? item.ctaLabel : `Explore ${item.label}`}
                     <ArrowRight size={16} aria-hidden="true" className="rtl:-scale-x-100" />
                   </Link>
                 )}
@@ -161,8 +181,11 @@ export function V2ProductMenu({ theme, mobile, onNavigate }: MenuProps) {
           Features
           <Link
             to="/features"
+            aria-current={allFeaturesCurrent ? 'page' : undefined}
             onClick={onNavigate}
-            className="flex items-center gap-1 rounded text-[var(--v2-badge-warm-accent)] hover:underline"
+            className={`flex items-center gap-1 rounded text-[var(--v2-badge-warm-accent)] hover:underline ${
+              allFeaturesCurrent ? 'font-semibold underline underline-offset-4' : ''
+            }`}
           >
             All features <ArrowRight size={15} aria-hidden="true" className="rtl:-scale-x-100" />
           </Link>
@@ -180,16 +203,22 @@ export function V2ProductMenu({ theme, mobile, onNavigate }: MenuProps) {
             className="flex flex-wrap items-center gap-x-4 font-medium lg:gap-x-5 lg:last:border-s lg:last:border-[var(--v2-rule-strong)] lg:last:ps-20"
           >
             <span className="text-[13px] font-normal text-[var(--v2-ink-soft)]">{label}</span>
-            {links.map((link) => (
-              <Link
-                key={link.label}
-                to={link.to}
-                onClick={onNavigate}
-                className="rounded py-2 hover:text-[var(--v2-badge-warm-accent)]"
-              >
-                {link.label}
-              </Link>
-            ))}
+            {links.map((link) => {
+              const linkCurrent = isNavDestinationActive(link.to, pathname, hash)
+              return (
+                <Link
+                  key={link.label}
+                  to={link.to}
+                  aria-current={linkCurrent ? 'page' : undefined}
+                  onClick={onNavigate}
+                  className={`rounded py-2 hover:text-[var(--v2-badge-warm-accent)] ${
+                    linkCurrent ? 'font-semibold text-[var(--v2-badge-warm-accent)]' : ''
+                  }`}
+                >
+                  {link.label}
+                </Link>
+              )
+            })}
           </div>
         ))}
       </div>

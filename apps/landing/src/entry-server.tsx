@@ -32,6 +32,7 @@ import { TermsPage } from '@/pages/Terms'
 import { PrivacyPage } from '@/pages/Privacy'
 import { RefundPage } from '@/pages/Refund'
 import { IosBetaPage } from '@/pages/IosBeta'
+import { TabletPage } from '@/pages/Tablet'
 import { CheckoutPage } from '@/pages/Checkout'
 import { LoginPage } from '@/pages/Login'
 import { AuthCallbackPage } from '@/pages/AuthCallback'
@@ -131,6 +132,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/privacy': () => <PrivacyPage />,
   '/refund': () => <RefundPage />,
   '/ios-beta': () => <IosBetaPage />,
+  '/tablet': () => <TabletPage />,
   '/blog': () => <BlogIndexPage />,
   '/blog/how-to-keep-a-plain-text-daily-journal-that-outlives-any-app': () => (
     <JournalLongevityPostPage />

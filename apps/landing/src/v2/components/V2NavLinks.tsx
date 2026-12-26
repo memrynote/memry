@@ -1,28 +1,33 @@
 import { useEffect, useId, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
-import { Link } from 'react-router'
+import { Link, useLocation } from 'react-router'
 import { ArrowUpRight, ChevronDown } from 'lucide-react'
-import { LEARN_LINKS, USE_CASE_LINKS } from '../data/nav-links'
+import { LEARN_LINKS } from '../data/nav-links'
+import { isNavDestinationActive } from '../lib/nav-active'
 import { usePanelHover } from '../lib/nav-hover'
 import type { V2Theme } from '../types'
 import { V2ProductMenu } from './V2ProductMenu'
 
-const DROPDOWNS = ['Product', 'Use Cases', 'Learn'] as const
+const DROPDOWNS = ['Product', 'Learn'] as const
+const DIRECT_LINKS = [
+  { label: 'Pricing', to: '/pricing' },
+  { label: 'Roadmap', to: '/roadmap' }
+] as const
 type Dropdown = (typeof DROPDOWNS)[number]
 type OpenMenu = { label: Dropdown; source: 'hover' | 'click' }
 type NavProps = { theme: V2Theme; mobile?: boolean; onNavigate: () => void }
 
-const triggerClass =
-  'flex h-10 w-full items-center gap-1.5 rounded-lg px-3 text-[15px] font-normal text-[var(--v2-ink-soft)] focus-visible:outline-2 focus-visible:outline-[var(--v2-green)] lg:h-[30px] lg:w-auto lg:px-2.5 lg:text-[13px]'
+const triggerBaseClass =
+  'flex h-10 w-full items-center gap-1.5 rounded-lg px-3 text-[15px] focus-visible:outline-2 focus-visible:outline-[var(--v2-green)] lg:h-[30px] lg:w-auto lg:px-2.5 lg:text-[13px]'
+const triggerClass = `${triggerBaseClass} font-normal text-[var(--v2-ink-soft)]`
 
-function LinkPanel({ menu, onNavigate }: { menu: 'Use Cases' | 'Learn'; onNavigate: () => void }) {
-  const useCases = menu === 'Use Cases'
-  const items = useCases ? USE_CASE_LINKS : LEARN_LINKS
+function LearnPanel({ onNavigate }: { onNavigate: () => void }) {
+  const { pathname, hash } = useLocation()
 
   return (
-    <div className={`grid p-2.5 ${useCases ? 'gap-x-2 gap-y-1 sm:grid-cols-2' : ''}`}>
-      {items.map((item) => {
-        const { label, icon: Icon, to } = item
+    <div className="grid p-2.5">
+      {LEARN_LINKS.map(({ label, icon: Icon, to }) => {
         const external = to.startsWith('https://')
+        const current = !external && isNavDestinationActive(to, pathname, hash)
         const className =
           'v2-nav-item flex items-center gap-3 rounded-lg px-2.5 py-2.5 font-medium transition-none'
         const content = (
@@ -31,23 +36,16 @@ function LinkPanel({ menu, onNavigate }: { menu: 'Use Cases' | 'Learn'; onNaviga
               size={17}
               strokeWidth={1.75}
               aria-hidden="true"
-              className={`shrink-0 ${useCases ? 'mt-0.5 self-start' : 'text-[var(--v2-ink-soft)]'}`}
+              className="shrink-0 text-[var(--v2-ink-soft)]"
             />
-            <span className="flex-1">
-              <span className="flex items-center gap-1">
-                {label}
-                {external && (
-                  <ArrowUpRight
-                    size={14}
-                    aria-hidden="true"
-                    className={`text-[var(--v2-ink-soft)] rtl:-scale-x-100 ${useCases ? '' : 'ms-auto'}`}
-                  />
-                )}
-              </span>
-              {'description' in item && (
-                <span className="mt-0.5 block text-[13px] leading-[18px] font-normal text-[var(--v2-ink-soft)]">
-                  {item.description}
-                </span>
+            <span className="flex flex-1 items-center gap-1">
+              {label}
+              {external && (
+                <ArrowUpRight
+                  size={14}
+                  aria-hidden="true"
+                  className="ms-auto text-[var(--v2-ink-soft)] rtl:-scale-x-100"
+                />
               )}
             </span>
           </>
@@ -65,7 +63,13 @@ function LinkPanel({ menu, onNavigate }: { menu: 'Use Cases' | 'Learn'; onNaviga
             {content}
           </a>
         ) : (
-          <Link key={label} to={to} className={className} onClick={onNavigate}>
+          <Link
+            key={label}
+            to={to}
+            aria-current={current ? 'page' : undefined}
+            className={className}
+            onClick={onNavigate}
+          >
             {content}
           </Link>
         )
@@ -75,6 +79,7 @@ function LinkPanel({ menu, onNavigate }: { menu: 'Use Cases' | 'Learn'; onNaviga
 }
 
 export function V2NavLinks({ theme, mobile, onNavigate }: NavProps) {
+  const { pathname, hash } = useLocation()
   const [menu, setMenu] = useState<OpenMenu | null>(null)
   const trigger = useRef<HTMLButtonElement>(null)
   const root = useRef<HTMLDivElement>(null)
@@ -170,7 +175,7 @@ export function V2NavLinks({ theme, mobile, onNavigate }: NavProps) {
                   {label === 'Product' ? (
                     <V2ProductMenu theme={theme} mobile={mobile} onNavigate={navigate} />
                   ) : (
-                    <LinkPanel menu={label} onNavigate={navigate} />
+                    <LearnPanel onNavigate={navigate} />
                   )}
                 </div>
               </div>
@@ -178,15 +183,26 @@ export function V2NavLinks({ theme, mobile, onNavigate }: NavProps) {
           </div>
         )
       })}
-      <Link
-        to="/roadmap"
-        className={`${triggerClass} hover:text-[var(--v2-ink)]`}
-        onPointerMove={(event) => hover(event, null)}
-        onPointerLeave={cancel}
-        onClick={navigate}
-      >
-        Roadmap
-      </Link>
+      {DIRECT_LINKS.map(({ label, to }) => {
+        const current = isNavDestinationActive(to, pathname, hash)
+        return (
+          <Link
+            key={to}
+            to={to}
+            aria-current={current ? 'page' : undefined}
+            className={`${triggerBaseClass} ${
+              current
+                ? 'font-medium text-[var(--v2-ink)]'
+                : 'font-normal text-[var(--v2-ink-soft)] hover:text-[var(--v2-ink)]'
+            }`}
+            onPointerMove={(event) => hover(event, null)}
+            onPointerLeave={cancel}
+            onClick={navigate}
+          >
+            {label}
+          </Link>
+        )
+      })}
     </div>
   )
 }

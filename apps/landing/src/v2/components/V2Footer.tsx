@@ -2,8 +2,10 @@ import { useState } from 'react'
 import { Link } from 'react-router'
 import { SocialLinks } from '@/components/layout/SocialLinks'
 import { AskAi } from '@/components/site/AskAi'
+import { ALTERNATIVES } from '@/lib/alternatives'
 import { trackLandingEvent } from '@/lib/analytics'
-import { DOCS_URL, REDDIT_URL, TWITTER_DEV_URL } from '@/lib/constants'
+import { DOCS_URL, FOOTER_LINKS, REDDIT_URL, TWITTER_DEV_URL } from '@/lib/constants'
+import { PAGE_META } from '@/lib/seo'
 import { V2FooterNodeEasterEgg } from './V2FooterNodeEasterEgg'
 import { MemryMark } from './V2Primitives'
 
@@ -47,7 +49,6 @@ const FOOTER_COLUMNS: readonly FooterColumn[] = [
     links: [
       { label: 'Security', to: '/security' },
       { label: 'Encrypted notes', to: '/encrypted-notes-app' },
-      { label: 'Compare apps', to: '/compare' },
       { label: 'Use cases', to: '/use-cases' },
       { label: 'Blog', to: '/blog' },
       { label: 'FAQ', to: '/faq' },
@@ -64,8 +65,17 @@ const FOOTER_COLUMNS: readonly FooterColumn[] = [
       { label: 'Privacy', to: '/privacy' },
       { label: 'Refunds', to: '/refund' }
     ]
+  },
+  {
+    heading: 'Alternatives',
+    links: FOOTER_LINKS.compare.map((link) => ({ label: link.label, to: link.href }))
   }
 ]
+
+const ALL_ALTERNATIVES_LINKS = ALTERNATIVES.map((alt) => ({
+  label: `vs ${alt.competitor}`,
+  to: PAGE_META[alt.pageKey].path
+}))
 
 const HEADING_CLASS =
   'text-[13px] font-semibold leading-4 tracking-[0.02em] text-[#6F6A65] lg:pb-1 lg:text-[18px] lg:font-medium lg:leading-6 lg:tracking-[-0.02em] lg:text-[#F5F0EA]'
@@ -102,6 +112,12 @@ export function V2Footer() {
             <div className="mt-6">
               <AskAi variant="plain" />
             </div>
+            <div className="mt-5">
+              <p className="text-[12.5px] text-[#8A8279]">Connect</p>
+              <div className="mt-2.5">
+                <SocialLinks variant="v2" />
+              </div>
+            </div>
           </div>
 
           <div className="grid grid-cols-2 gap-x-7 gap-y-9 lg:flex lg:flex-1 lg:justify-between lg:gap-6">
@@ -127,15 +143,28 @@ export function V2Footer() {
                 )}
               </div>
             ))}
-
-            <div className="col-span-2 flex flex-col gap-3.5 lg:col-span-1 lg:shrink-0">
-              <h3 className={HEADING_CLASS}>Connect</h3>
-              <SocialLinks variant="v2" />
-            </div>
           </div>
         </div>
 
-        <div className="mt-14 flex flex-col items-start justify-between gap-3 border-t border-white/10 pt-7 sm:flex-row sm:items-center">
+        <div className="mt-14 border-t border-white/10 pt-8">
+          <h3 className="text-[13px] font-semibold leading-4 tracking-[0.02em] text-[#6F6A65]">
+            All alternatives
+          </h3>
+          <ul className="mt-4 flex flex-wrap gap-x-5 gap-y-2.5">
+            {ALL_ALTERNATIVES_LINKS.map((item) => (
+              <li key={item.to}>
+                <Link
+                  to={item.to}
+                  className="text-[13.5px] leading-5 text-[#A39E98] transition-colors hover:text-[#F5F0EA] focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--v2-green)]"
+                >
+                  {item.label}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </div>
+
+        <div className="mt-10 flex flex-col items-start justify-between gap-3 border-t border-white/10 pt-7 sm:flex-row sm:items-center">
           <p className="text-[13px] text-[#8A8279]">
             © {currentYear} memrynote. All rights reserved.
           </p>

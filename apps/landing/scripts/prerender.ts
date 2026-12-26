@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createServer } from 'vite'
+import { buildChangelogRssXml } from '../src/lib/changelog.ts'
 import { buildLlmsTxt, buildRobotsTxt, buildSitemapXml } from '../src/lib/crawl-files.ts'
 import { buildIndexNowKeyFile, INDEXNOW_KEY_FILENAME } from '../src/lib/indexnow.ts'
 import { isStandaloneRoute } from '../src/lib/standalone-route.ts'
@@ -28,7 +29,7 @@ const DIST = path.resolve(ROOT, 'dist')
 const SEO_TAG_PATTERNS = [
   /<title[^>]*>.*?<\/title>/gi,
   /<meta[^>]*(?:name|property)=["'](?:description|og:|twitter:)[^>]*\/?>/gi,
-  /<link[^>]*rel=["']canonical["'][^>]*\/?>/gi
+  /<link[^>]*rel=["'](?:canonical|alternate)["'][^>]*\/?>/gi
 ]
 
 function extractSeoTags(html: string): { cleaned: string; headTags: string } {
@@ -200,10 +201,14 @@ async function prerender() {
       console.log(`  prerendered: ${route} -> ${path.relative(ROOT, outFile)}`)
     }
 
+    const changelogDir = path.resolve(DIST, 'changelog')
+    fs.mkdirSync(changelogDir, { recursive: true })
+    fs.writeFileSync(path.resolve(changelogDir, 'rss.xml'), buildChangelogRssXml())
     fs.writeFileSync(path.resolve(DIST, 'sitemap.xml'), buildSitemapXml())
     fs.writeFileSync(path.resolve(DIST, 'robots.txt'), buildRobotsTxt())
     fs.writeFileSync(path.resolve(DIST, 'llms.txt'), buildLlmsTxt())
     fs.writeFileSync(path.resolve(DIST, INDEXNOW_KEY_FILENAME), buildIndexNowKeyFile())
+    console.log('  wrote: dist/changelog/rss.xml')
     console.log('  wrote: dist/sitemap.xml')
     console.log('  wrote: dist/robots.txt')
     console.log('  wrote: dist/llms.txt')
