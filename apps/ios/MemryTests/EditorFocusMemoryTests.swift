@@ -110,6 +110,49 @@ extension KeyWindowSuites {
             _ = newModel
         }
 
+        @Test func a_row_returning_after_keyboard_layout_does_not_reopen_the_keyboard() async {
+            let memory = EditorFocusMemory()
+            let (model, session) = page("note-1", LandingEditor(), memory)
+            let field = draw("hello", in: session)
+            defer { field.textView.removeFromSuperview() }
+            #expect(field.textView.becomeFirstResponder())
+
+            // The keyboard shrinks the lazy stack past this row. When the
+            // keyboard closes, SwiftUI puts the same text view back.
+            field.textView.removeFromSuperview()
+            window.rootViewController?.view.addSubview(field.textView)
+            await session.tail?.value
+
+            #expect(!field.textView.isFirstResponder)
+            #expect(memory.titleMayAutofocus("note-1"))
+            _ = model
+        }
+
+        @Test func a_row_evicted_before_keyboard_notification_can_resume_inside_the_smaller_page() async throws {
+            let (model, session) = page("note-1", LandingEditor(), EditorFocusMemory())
+            let scroll = UIScrollView(frame: window.bounds)
+            scroll.contentSize = CGSize(width: 400, height: 800)
+            window.rootViewController?.view.addSubview(scroll)
+            defer { scroll.removeFromSuperview() }
+            let field = draw("hello", in: session)
+            let row = field.textView
+            scroll.addSubview(row)
+            row.frame.origin.y = 300
+            #expect(row.becomeFirstResponder())
+
+            scroll.frame.size.height = 200
+            row.removeFromSuperview()
+            scroll.frame.size.height = 400
+            scroll.addSubview(row)
+            await session.tail?.value
+
+            #expect(row.isFirstResponder)
+            let caret = try #require(row.selectedTextRange?.end)
+            let line = row.convert(row.caretRect(for: caret), to: scroll)
+            #expect(line.maxY <= scroll.bounds.minY + 200)
+            _ = model
+        }
+
         @Test(.timeLimit(.minutes(1))) func a_remembered_caret_stays_out_of_another_note_and_expires() async {
             let editor = LandingEditor()
             let memory = EditorFocusMemory()
