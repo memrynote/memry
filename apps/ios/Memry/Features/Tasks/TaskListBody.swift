@@ -92,7 +92,7 @@ struct TaskListBody<Header: View>: View {
                     )
                     .tag(row.id)
                     .moveDisabled(row.depth > 0)
-                    .modifier(TaskRowMoveActions(store: store, section: sections[item.section], row: row))
+                    .modifier(TaskRowMoveActions(store: store, section: sections[item.section], targets: item.moveTargets))
                 }
             } else {
                 TaskListGroupHeader(store: store, section: sections[item.section])
@@ -233,22 +233,18 @@ private struct TaskListFailureRow: View {
 private struct TaskRowMoveActions: ViewModifier {
     let store: TasksStore
     let section: TaskListSection
-    let row: TaskListRow
+    let targets: TaskRowMoveTargets?
 
     func body(content: Content) -> some View {
-        let tops = section.rows.enumerated().filter { $0.element.depth == 0 }.map(\.offset)
-        let place = tops.firstIndex { section.rows[$0].id == row.id }
-        if row.depth == 0, let place {
-            let index = tops[place]
+        if let targets {
             content
                 .accessibilityAction(named: TasksCopy.moveUp) {
-                    guard place > 0 else { return }
-                    move(index, to: tops[place - 1])
+                    guard let destination = targets.upDestination else { return }
+                    move(targets.index, to: destination)
                 }
                 .accessibilityAction(named: TasksCopy.moveDown) {
-                    guard place + 1 < tops.count else { return }
-                    let after = place + 2 < tops.count ? tops[place + 2] : section.rows.count
-                    move(index, to: after)
+                    guard let destination = targets.downDestination else { return }
+                    move(targets.index, to: destination)
                 }
         } else {
             content
