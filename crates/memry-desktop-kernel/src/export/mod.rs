@@ -19,9 +19,13 @@ use serde_json::{Map, Value};
 use crate::shell::file_open::is_reserved_device_name;
 
 pub use icons::{IconPart, library_icon};
-pub use inline_images::{ImageSource, MAX_DATA_URI_LEN, inline_export_images};
+pub use inline_images::{
+    ImageSource, MAX_DATA_URI_LEN, inline_export_images, inline_export_images_to_writer,
+};
 #[cfg(feature = "test-hooks")]
-pub use inline_images::{image_reads, inline_export_images_between};
+pub use inline_images::{
+    image_reads, inline_export_images_between, inline_export_images_to_writer_between,
+};
 #[cfg(feature = "test-hooks")]
 pub use markdown::steps;
 /// The command line's `notes export-html` renders through it (`crates/memrynote-cli/src/export.rs`).

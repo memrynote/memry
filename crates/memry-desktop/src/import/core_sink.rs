@@ -165,6 +165,19 @@ impl ImportSink for CoreSink {
             .map_err(failed)
     }
 
+    fn save_attachment_file(
+        &self,
+        note_id: &str,
+        file_name: &str,
+        file: &mut std::fs::File,
+        size: u64,
+    ) -> Result<SavedAttachment, SinkError> {
+        self.batched(|| {
+            attachments::save_from_reader(&self.open.path, note_id, None, file_name, file, size)
+        })
+        .map_err(failed)
+    }
+
     fn save_attachment_allowing(
         &self,
         note_id: &str,

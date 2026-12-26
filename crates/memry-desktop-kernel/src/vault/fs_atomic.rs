@@ -26,14 +26,18 @@
 //! the writers that call in here, not this module.
 
 use std::fs::{self, OpenOptions};
-use std::io::{self, Read, Write};
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 mod deferred;
+mod stream;
 
 pub use deferred::SyncBatch;
 pub(crate) use deferred::active as syncs_deferred;
+pub use stream::{
+    StageError, StagedCreate, atomic_create_streamed, atomic_write_streamed, stage_streamed_create,
+};
 
 /// Waits between attempts of a transient failure (`TRANSIENT_FS_RETRY_DELAYS_MS`).
 pub const RETRY_DELAYS_MS: [u64; 3] = [50, 150, 450];
@@ -377,7 +381,7 @@ fn rename_failure(err: &io::Error) -> RenameFailure {
 const RENAME_INTERRUPTS: usize = 3;
 
 #[cfg(unix)]
-fn create_file(temp: &Path, target: &Path) -> io::Result<()> {
+pub(super) fn create_file(temp: &Path, target: &Path) -> io::Result<()> {
     for _ in 0..=RENAME_INTERRUPTS {
         match exclusive_rename(temp, target) {
             Ok(()) => return Ok(()),
@@ -417,7 +421,7 @@ fn create_file(temp: &Path, target: &Path) -> io::Result<()> {
 }
 
 #[cfg(windows)]
-fn create_file(temp: &Path, target: &Path) -> io::Result<()> {
+pub(super) fn create_file(temp: &Path, target: &Path) -> io::Result<()> {
     // Without MOVEFILE_REPLACE_EXISTING the move fails when the target exists.
     move_file_no_replace(temp, target)
 }
@@ -463,14 +467,14 @@ fn run<P>(
     .map_err(fail)
 }
 
-fn folder_of(target: &Path) -> &Path {
+pub(super) fn folder_of(target: &Path) -> &Path {
     target
         .parent()
         .filter(|p| !p.as_os_str().is_empty())
         .unwrap_or_else(|| Path::new("."))
 }
 
-fn default_delays() -> [Duration; 3] {
+pub(super) fn default_delays() -> [Duration; 3] {
     RETRY_DELAYS_MS.map(Duration::from_millis)
 }
 
@@ -531,53 +535,6 @@ pub fn atomic_create_checked(
 
 pub fn atomic_create(target: &Path, bytes: &[u8]) -> Result<(), WriteError> {
     atomic_create_checked(target, bytes, &default_delays(), &mut || Ok(()))
-}
-
-/// [`atomic_create_checked`] for bytes read from `content` as they are written, never all in
-/// memory: a copy of another file. `content` is read to its end, so the caller bounds a reader
-/// that may not end. The temp file is filled once; only `before_commit` and the
-/// move into place are retried. On Unix the new file takes `mode`, as `fs.copyFile` kept its
-/// source's; a volume that refuses a mode (CIFS, some FUSE mounts, FAT) leaves it 0600 and the
-/// copy goes on, as a save does without its carried attributes.
-pub fn atomic_create_streamed(
-    target: &Path,
-    content: &mut dyn Read,
-    mode: fs::Permissions,
-    before_commit: BeforeCommit<'_>,
-) -> Result<(), WriteError> {
-    let fail = |source| WriteError {
-        path: target.to_path_buf(),
-        source,
-    };
-    let dir = folder_of(target);
-    fs::create_dir_all(dir).map_err(fail)?;
-    let temp = dir.join(temp_name());
-    let result = (|| {
-        let mut file = open_temp(&temp)?;
-        io::copy(content, &mut file)?;
-        #[cfg(unix)]
-        if let Err(err) = file.set_permissions(mode) {
-            tracing::warn!(
-                scope = "fs_atomic",
-                "could not keep the copied file's mode: {:?}",
-                err.kind()
-            );
-        }
-        // Windows: a read-only attribute on the temp file would keep a failed create from
-        // removing it.
-        #[cfg(not(unix))]
-        let _ = mode;
-        file.sync_all()?;
-        drop(file);
-        with_transient_retry(&default_delays(), || {
-            before_commit()?;
-            create_file(&temp, target)
-        })?;
-        sync_dir(dir);
-        Ok(())
-    })();
-    remove_temp(&temp, result.is_ok());
-    result.map_err(fail)
 }
 
 /// `base`, or the first of `<name> 1<ext>`, `<name> 2<ext>`, ... that did not exist, created
