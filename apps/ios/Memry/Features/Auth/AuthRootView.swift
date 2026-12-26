@@ -201,6 +201,7 @@ struct AuthRootView: View {
             unlock = nil
             link = nil
             if state == .sessionExpired {
+                if vaults == nil { vaults = startup.vaultModel(for: state) }
                 if vaults == nil, let localVaultId, LocalVaultStore().isUnattached(localVaultId) {
                     vaults = startup.localVaultModel()
                 }

@@ -1,3 +1,4 @@
+import Foundation
 import MemryCore
 
 // The vault half of the composition root, split out of `AuthStartup.swift` at
@@ -19,7 +20,14 @@ extension AuthStartup {
     /// "no notes" against an account holding ninety-four; with it, the browse
     /// surface sits on the far side of `VaultSync.firstSync`.
     func vaultModel(for state: AuthState) -> VaultSelectionViewModel? {
-        guard state == .registered, let session else { return nil }
+        guard let session else { return nil }
+        switch state {
+        case .registered: break
+        case .sessionExpired:
+            guard session.state() == .sessionExpired, let key = readMasterKey(),
+                  keyConfirmation.isConfirmed(for: key) else { return nil }
+        default: return nil
+        }
         let local = LocalVaultStore()
         let secureStore = Keychain(emitter: emitter, items: keychainItems)
         let content = coreSession.map { LocalVaultContent(files: vaultFiles, session: $0, executor: executor) }
@@ -74,20 +82,22 @@ extension AuthStartup {
         return EncryptionGateCoordinator(
             fetchBilling: { try await session.billing() },
             fetchKeyMaterial: { try await session.keyMaterialIfConfigured() },
-            readMasterKey: { [emitter, keychainItems] in
-                do {
-                    return try Keychain(emitter: emitter, items: keychainItems).get(key: .masterKey)
-                } catch {
-                    let mapped = ErrorMapping.userFacing(error)
-                    Log.secureStore.error("could not read the master key for encryption gate", .code(mapped.code))
-                    return nil
-                }
-            },
+            readMasterKey: readMasterKey,
             deleteMasterKey: { [emitter, keychainItems] in
                 try Keychain(emitter: emitter, items: keychainItems).delete(key: .masterKey)
             },
             keyConfirmation: keyConfirmation
         )
+    }
+
+    func readMasterKey() -> Data? {
+        do {
+            return try Keychain(emitter: emitter, items: keychainItems).get(key: .masterKey)
+        } catch {
+            let mapped = ErrorMapping.userFacing(error)
+            Log.secureStore.error("could not read the master key for encryption gate", .code(mapped.code))
+            return nil
+        }
     }
 
     /// The free path: the local vault, with no session, no filler and so no

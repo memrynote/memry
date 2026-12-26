@@ -38,7 +38,7 @@ final class RevocationWatch: AuthSessionProtocol, @unchecked Sendable {
     /// The session underneath. Held as the protocol so the whole type is
     /// testable against a scripted core.
     private let session: any AuthSessionProtocol
-    private let onSessionExpired: @Sendable () async -> Void
+    private let onSessionExpired: @MainActor @Sendable () -> Void
     private let onRevoked: @Sendable () async -> Bool
     /// One wipe, not one per concurrent caller. Fifteen calls can fail on the
     /// same revocation — chapter 02 §2.10 records exactly that shape for a dead
@@ -59,12 +59,21 @@ final class RevocationWatch: AuthSessionProtocol, @unchecked Sendable {
     ///   that made the call. Awaited for the same reason as `onRevoked`.
     init(
         session: any AuthSessionProtocol,
-        onSessionExpired: @escaping @Sendable () async -> Void,
+        onSessionExpired: @escaping @MainActor @Sendable () -> Void,
         onRevoked: @escaping @Sendable () async -> Bool
     ) {
         self.session = session
         self.onSessionExpired = onSessionExpired
         self.onRevoked = onRevoked
+    }
+
+    /// Sync uses the unwrapped core session. A refused refresh there must
+    /// reach the shell even when Settings skips its next network call.
+    @MainActor
+    func observedState() -> AuthState {
+        let state = session.state()
+        if state == .sessionExpired { onSessionExpired() }
+        return state
     }
 
     /// Every call the core can answer over the network goes through here.
@@ -78,7 +87,7 @@ final class RevocationWatch: AuthSessionProtocol, @unchecked Sendable {
                 // is deleted for any of them. A refresh the server refused
                 // moved the core to `SessionExpired` (chapter 02 §2.10), and
                 // only that state is published: the core decided it.
-                if session.state() == .sessionExpired { await onSessionExpired() }
+                _ = await observedState()
                 throw error
             }
             if claim() {
