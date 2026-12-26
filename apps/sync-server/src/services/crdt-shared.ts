@@ -58,3 +58,18 @@ export const coalesceRevision = (row: SnapshotRevisionRow): string =>
  * constant in `services/sync.ts`; the margin under 100 is deliberate.
  */
 export const D1_MAX_BIND_PARAMS = 95
+
+/**
+ * Highest sequence number ever assigned to a note across live updates, its
+ * snapshot watermark, and any post-purge floor (#2986). Expressed as three
+ * scalar `MAX()` subqueries rather than `UNION ALL` so SQLite executes a
+ * single B-tree leaf seek per table instead of scanning every stored update
+ * for the note.
+ *
+ * Binds: `(userId, vaultId, noteId)` three times.
+ */
+export const NOTE_MAX_SEQUENCE_SQL = `MAX(
+  COALESCE((SELECT MAX(sequence_num) FROM crdt_updates WHERE user_id = ? AND vault_id = ? AND note_id = ?), 0),
+  COALESCE((SELECT MAX(sequence_num) FROM crdt_snapshots WHERE user_id = ? AND vault_id = ? AND note_id = ?), 0),
+  COALESCE((SELECT MAX(floor) FROM crdt_sequence_floors WHERE user_id = ? AND vault_id = ? AND note_id = ?), 0)
+)`

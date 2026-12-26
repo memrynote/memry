@@ -926,26 +926,28 @@ const handleCrdtUpdatePush = async (c: Context<AppContext>): Promise<Response> =
   const { sequences, cursor } = stored
 
   // `cursor` (#2420) is the highest cursor this push inserted; a duplicate-only
-  // retry inserted nothing and still broadcasts, without one.
-  const doId = c.env.USER_SYNC_STATE.idFromName(userId)
-  const stub = c.env.USER_SYNC_STATE.get(doId)
-  waitUntilCaptured(
-    c,
-    stub.fetch(
-      new Request(new URL('/broadcast', c.req.url), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          excludeDeviceId: deviceId,
-          vaultId,
-          type: 'crdt_updated',
-          noteId: parsed.noteId,
-          cursor
+  // retry (or empty batch) inserted nothing, so skip the DO wake.
+  if (cursor !== undefined) {
+    const doId = c.env.USER_SYNC_STATE.idFromName(userId)
+    const stub = c.env.USER_SYNC_STATE.get(doId)
+    waitUntilCaptured(
+      c,
+      stub.fetch(
+        new Request(new URL('/broadcast', c.req.url), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            excludeDeviceId: deviceId,
+            vaultId,
+            type: 'crdt_updated',
+            noteId: parsed.noteId,
+            cursor
+          })
         })
-      })
-    ),
-    { source: 'UserSyncState', action: 'crdt_update_broadcast_failed' }
-  )
+      ),
+      { source: 'UserSyncState', action: 'crdt_update_broadcast_failed' }
+    )
+  }
 
   logCrdtTraffic({
     endpoint,
