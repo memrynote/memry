@@ -161,7 +161,10 @@ describe('createNoteEditorExtensions', () => {
     expect(firstMemryIdx).toBeLessThanOrEqual(1)
     const actualSlice = keys.slice(firstMemryIdx, firstMemryIdx + expectedPrefixes.length)
     for (let i = 0; i < expectedPrefixes.length; i++) {
-      expect(actualSlice[i]).toMatch(new RegExp(`^${expectedPrefixes[i].replace('$', '\\$')}`))
+      expect(
+        actualSlice[i]?.startsWith(expectedPrefixes[i]),
+        `expected ${actualSlice[i]} to start with ${expectedPrefixes[i]}`
+      ).toBe(true)
     }
 
     const indexOf = (prefix: string) => keys.findIndex((k) => k.startsWith(prefix))
