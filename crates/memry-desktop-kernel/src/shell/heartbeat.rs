@@ -32,7 +32,12 @@ impl HeartbeatMonitor {
     /// A check at `now_ms`. True once, when the renderer first counts as unresponsive. The
     /// monitor stays quiet until the first beat, because the page starts beating at first
     /// paint.
-    pub fn poll(&mut self, now_ms: u64, _visible: bool) -> bool {
+    pub fn poll(&mut self, now_ms: u64, observable: bool) -> bool {
+        // Webview timers or IPC delivery paused. Re-arm without inventing a recovery.
+        if !observable {
+            self.resume(now_ms);
+            return false;
+        }
         let Some(last) = self.last_beat_ms else {
             return false;
         };

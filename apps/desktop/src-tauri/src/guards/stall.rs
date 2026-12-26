@@ -65,12 +65,14 @@ fn watch(app: &AppHandle<Wry>, detector: &Arc<Mutex<StallDetector>>, origin: Ins
     loop {
         std::thread::sleep(Duration::from_millis(TICK_MS));
         let on_main = detector.clone();
+        let handle = app.clone();
         // Queued, not awaited: a blocked main thread must not block the watchdog.
         let queued = app.run_on_main_thread(move || {
-            on_main
+            let recovered = on_main
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
                 .ack(elapsed());
+            crate::windows::reveal::poll_heartbeat(&handle, recovered);
         });
         if queued.is_err() {
             // The event loop is gone: the app is exiting.
