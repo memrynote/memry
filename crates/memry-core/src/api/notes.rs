@@ -309,7 +309,7 @@ impl Notes {
     /// opens as a body. Fetch the bytes with `VaultSync::fetch_attachment`.
     pub fn file(&self, id: String) -> Result<Option<NoteFile>, StorageError> {
         self.db
-            .call_blocking(move |conn| note_file::for_note(conn, &id))
+            .read_blocking(move |conn| note_file::for_note(conn, &id))
     }
 
     /// What one body block's `url` points at (Q4).
