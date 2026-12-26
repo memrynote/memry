@@ -11,6 +11,7 @@ use std::time::Duration;
 
 use serde::Serialize;
 use serde::de::DeserializeOwned;
+use tokio::time::Instant;
 
 use super::journal::Journal;
 use super::service::{FlushReason, FlushResult, Sender};
@@ -22,6 +23,20 @@ pub const BATCH_LIMIT: usize = 50;
 pub const MAX_BATCH_BYTES: usize = 384 * 1024;
 /// Maximum number of batches a bounded shutdown flush needs to drain a full queue.
 pub const SHUTDOWN_MAX_BATCHES: usize = QUEUE_LIMIT / BATCH_LIMIT;
+
+#[derive(Debug)]
+pub enum QueueKind {
+    Events,
+    Logs,
+}
+
+struct FailureRun {
+    error: String,
+    repeats: u64,
+    reported: Instant,
+}
+
+const SUMMARY_INTERVAL: Duration = Duration::from_secs(5 * 60);
 
 struct Inner<T> {
     items: Vec<T>,
@@ -36,14 +51,15 @@ pub struct ShipQueue<T> {
     inner: Mutex<Inner<T>>,
     /// Serializes flushes so overlapping interval, urgent, manual, and shutdown calls never
     /// double-send the same batch.
-    flush_lock: tokio::sync::Mutex<()>,
+    flush_lock: tokio::sync::Mutex<Option<FailureRun>>,
+    kind: QueueKind,
     sender: Sender,
     same_batch: fn(&T, &T) -> bool,
 }
 
 impl<T: Serialize + DeserializeOwned + Clone> ShipQueue<T> {
     /// Restores what the previous process left in the mirror. Off, it removes the mirror.
-    pub fn restore(path: PathBuf, sender: Sender, enabled: bool) -> Self {
+    pub fn restore(path: PathBuf, sender: Sender, enabled: bool, kind: QueueKind) -> Self {
         let mut journal = Journal::new(path);
         let mut items = Vec::new();
         if enabled {
@@ -62,7 +78,8 @@ impl<T: Serialize + DeserializeOwned + Clone> ShipQueue<T> {
                 enabled,
                 removed: 0,
             }),
-            flush_lock: tokio::sync::Mutex::new(()),
+            flush_lock: tokio::sync::Mutex::new(None),
+            kind,
             sender,
             same_batch: |_, _| true,
         }
@@ -188,6 +205,11 @@ impl<T: Serialize + DeserializeOwned + Clone> ShipQueue<T> {
                 }
                 Err(_) => {
                     success = false;
+                    tracing::warn!(
+                        scope = "Telemetry",
+                        queue = ?self.kind,
+                        "flush deadline exceeded; queued items ship next launch"
+                    );
                     error = Some("flush deadline exceeded".to_owned());
                     break;
                 }
@@ -206,13 +228,54 @@ impl<T: Serialize + DeserializeOwned + Clone> ShipQueue<T> {
         &self,
         reason: FlushReason,
         max_bytes: usize,
-        mut body: impl FnMut(&[T], usize) -> Result<String, serde_json::Error>,
+        body: impl FnMut(&[T], usize) -> Result<String, serde_json::Error>,
     ) -> FlushResult {
-        let _flush_guard = self.flush_lock.lock().await;
+        let mut run = self.flush_lock.lock().await;
+        let (result, dropped) = self.send_batch(reason, max_bytes, body).await;
+        if let Some(error) = &result.error {
+            if let Some(last) = run.as_mut().filter(|last| last.error == *error) {
+                last.repeats += 1;
+                if last.reported.elapsed() >= SUMMARY_INTERVAL {
+                    tracing::warn!(
+                        scope = "Telemetry", queue = ?self.kind, %error,
+                        repeats = last.repeats, dropped, "flush still failing"
+                    );
+                    last.reported = Instant::now();
+                }
+            } else {
+                tracing::warn!(
+                    scope = "Telemetry", queue = ?self.kind, ?reason, %error,
+                    attempted = result.attempted, accepted = result.accepted, dropped,
+                    "flush failed"
+                );
+                *run = Some(FailureRun {
+                    error: error.clone(),
+                    repeats: 0,
+                    reported: Instant::now(),
+                });
+            }
+        } else if result.attempted > 0
+            && let Some(last) = run.take()
+        {
+            tracing::info!(
+                scope = "Telemetry", queue = ?self.kind, previous_error = %last.error,
+                repeats = last.repeats, accepted = result.accepted, "flush recovered"
+            );
+        }
+        result
+    }
+
+    /// Returns the delivery result and whether rejected items left the queue.
+    async fn send_batch(
+        &self,
+        reason: FlushReason,
+        max_bytes: usize,
+        mut body: impl FnMut(&[T], usize) -> Result<String, serde_json::Error>,
+    ) -> (FlushResult, bool) {
         let (text, size, start) = {
             let inner = self.lock();
             if !inner.enabled || inner.items.is_empty() {
-                return FlushResult::idle();
+                return (FlushResult::idle(), false);
             }
             let limit = inner
                 .items
@@ -227,7 +290,7 @@ impl<T: Serialize + DeserializeOwned + Clone> ShipQueue<T> {
                 &mut body,
             ) {
                 Ok((text, size)) => (text, size, inner.removed),
-                Err((size, error)) => return FlushResult::failed(size, error.to_string()),
+                Err((size, error)) => return (FlushResult::failed(size, error.to_string()), false),
             }
         };
         match self.sender.post_with_reason(text, reason).await {
@@ -245,19 +308,24 @@ impl<T: Serialize + DeserializeOwned + Clone> ShipQueue<T> {
                 } else {
                     match serde_json::from_slice::<Receipt>(&response.body) {
                         Ok(r) if r.accepted.checked_add(r.rejected) == Some(size) => r.accepted,
-                        _ => return FlushResult::failed(size, "invalid telemetry receipt".into()),
+                        _ => {
+                            return (
+                                FlushResult::failed(size, "invalid telemetry receipt".into()),
+                                true,
+                            );
+                        }
                     }
                 };
                 let rejected = size - accepted;
-                if rejected > 0 {
-                    tracing::warn!(scope = "Telemetry", accepted, rejected, "partial batch");
-                }
-                FlushResult {
-                    success: rejected == 0,
-                    attempted: size,
-                    accepted,
-                    error: (rejected > 0).then(|| format!("{rejected} rejected")),
-                }
+                (
+                    FlushResult {
+                        success: rejected == 0,
+                        attempted: size,
+                        accepted,
+                        error: (rejected > 0).then(|| format!("{rejected} rejected")),
+                    },
+                    rejected > 0,
+                )
             }
             Ok(response) => {
                 let status = response.status;
@@ -265,19 +333,12 @@ impl<T: Serialize + DeserializeOwned + Clone> ShipQueue<T> {
                 if permanent {
                     self.drop_sent(size, start);
                 }
-                tracing::warn!(
-                    scope = "Telemetry",
-                    "batch rejected: status={status} reason={reason:?} dropped={permanent}"
-                );
-                FlushResult::failed(size, format!("HTTP {status}"))
+                (
+                    FlushResult::failed(size, format!("HTTP {status}")),
+                    permanent,
+                )
             }
-            Err(error) => {
-                tracing::warn!(
-                    scope = "Telemetry",
-                    "flush failed: reason={reason:?} {error}"
-                );
-                FlushResult::failed(size, error)
-            }
+            Err(error) => (FlushResult::failed(size, error), false),
         }
     }
 
@@ -410,6 +471,7 @@ mod tests {
             dir.path().join("q.json"),
             Sender::new("http://127.0.0.1/batch", transport.clone()),
             true,
+            QueueKind::Events,
         ));
         for i in 0..5 {
             queue.push(i);
@@ -458,6 +520,7 @@ mod tests {
             dir.path().join("q.json"),
             Sender::new("http://127.0.0.1/batch", transport.clone()),
             true,
+            QueueKind::Events,
         );
         for i in 0..120 {
             queue.push(i);
@@ -485,6 +548,7 @@ mod tests {
             dir.path().join("q.json"),
             Sender::new("http://127.0.0.1/batch", transport.clone()),
             true,
+            QueueKind::Events,
         );
         for i in 0..10 {
             queue.push(format!("{i:02}-{}", "x".repeat(40)));
