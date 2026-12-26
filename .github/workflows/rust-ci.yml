@@ -1839,12 +1839,7 @@ jobs:
         with:
           toolchain: '1.98.1'
 
-      - name: Cache cargo
-        uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: crates
-          key: ubuntu-latest-kotlin-bindings
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+      # No cargo cache: extra entries evict the Linux entries PRs restore (#7682).
 
       - name: Regenerate Kotlin bindings
         run: crates/memry-core/build-android.sh --bindings-only
@@ -1877,12 +1872,7 @@ jobs:
           toolchain: '1.98.1'
           targets: aarch64-linux-android,x86_64-linux-android
 
-      - name: Cache cargo
-        uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: crates
-          key: ubuntu-latest-android-native
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+      # No cargo cache: extra entries evict the Linux entries PRs restore (#7682).
 
       - name: Install Android NDK 30.0.16248370
         run: |
