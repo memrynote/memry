@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { VaultScopeProvider } from '@/contexts/vault-scope'
+import { getLinkedNoteStoreCount } from '@/lib/linked-note-cache'
 import type { Task } from '@/data/task-model'
 import { notesService, type Note } from '@/services/notes-service'
 import { events } from '../../../../generated/bindings'
@@ -327,5 +328,157 @@ describe('TaskLinkedNoteIndicator caching and invalidation', () => {
 
     expect(await screen.findByText('Fetched note-flaky')).toBeInTheDocument()
     expect(notesService.getFile).toHaveBeenCalledTimes(2)
+  })
+
+  it('clears cached entries on genuine unmount (tab leave) so edits while away are not shadowed on return', async () => {
+    vi.mocked(notesService.get).mockResolvedValueOnce(makeNote('note-away', 'Original Title'))
+
+    const first = render(
+      <VaultScopeProvider vaultPath="/vault-a">
+        <TaskLinkedNoteIndicator task={makeTask('t-1', ['note-away'])} />
+      </VaultScopeProvider>
+    )
+
+    expect(await screen.findByText('Original Title')).toBeInTheDocument()
+    expect(getLinkedNoteStoreCount()).toBe(1)
+
+    // Leaving Tasks tab unmounts all indicators; microtask flush clears entries and evicts store.
+    first.unmount()
+    await act(async () => {
+      await Promise.resolve()
+    })
+    expect(getLinkedNoteStoreCount()).toBe(0)
+
+    // Note was renamed while Tasks tab was unmounted (no listener active).
+    vi.mocked(notesService.get).mockResolvedValueOnce(makeNote('note-away', 'Renamed While Away'))
+
+    render(
+      <VaultScopeProvider vaultPath="/vault-a">
+        <TaskLinkedNoteIndicator task={makeTask('t-2', ['note-away'])} />
+      </VaultScopeProvider>
+    )
+
+    expect(await screen.findByText('Renamed While Away')).toBeInTheDocument()
+  })
+
+  it('triggers 0 notes_get/notes_get_file calls when vault closes (isOpen: false) with mounted indicators', async () => {
+    render(
+      <VaultScopeProvider vaultPath="/vault-a">
+        <TaskLinkedNoteIndicator task={makeTask('t-1', ['note-1'])} />
+        <TaskLinkedNoteIndicator task={makeTask('t-2', ['note-2'])} />
+      </VaultScopeProvider>
+    )
+
+    expect(await screen.findByText('Fetched note-1')).toBeInTheDocument()
+    expect(await screen.findByText('Fetched note-2')).toBeInTheDocument()
+
+    vi.mocked(notesService.getFile).mockClear()
+    vi.mocked(notesService.get).mockClear()
+
+    act(() => {
+      emitVaultStatus(null, false)
+    })
+
+    await act(async () => {
+      await Promise.resolve()
+    })
+
+    expect(notesService.getFile).toHaveBeenCalledTimes(0)
+    expect(notesService.get).toHaveBeenCalledTimes(0)
+  })
+
+  it('ignores Vault B note events during Vault A leaving window and evicts Vault A store on unmount', async () => {
+    vi.mocked(notesService.get).mockResolvedValueOnce(makeNote('shared-1', 'Vault A Title'))
+
+    const vaultA = render(
+      <VaultScopeProvider vaultPath="/vault-a">
+        <TaskLinkedNoteIndicator task={makeTask('t-1', ['shared-1'])} />
+      </VaultScopeProvider>
+    )
+
+    expect(await screen.findByText('Vault A Title')).toBeInTheDocument()
+    expect(getLinkedNoteStoreCount()).toBe(1)
+
+    // Vault B opens while Vault A is still mounted in its leaving window.
+    act(() => {
+      emitVaultStatus('/vault-b', true)
+    })
+
+    // Vault B renames a note with the same id; Vault A must ignore it and not refetch.
+    vi.mocked(notesService.getFile).mockClear()
+    vi.mocked(notesService.get).mockClear()
+    act(() => {
+      emitNoteRenamed('shared-1', 'Vault B Hijack')
+    })
+
+    expect(screen.queryByText('Vault B Hijack')).not.toBeInTheDocument()
+    expect(notesService.getFile).toHaveBeenCalledTimes(0)
+    expect(notesService.get).toHaveBeenCalledTimes(0)
+
+    vaultA.unmount()
+    await act(async () => {
+      await Promise.resolve()
+    })
+    expect(getLinkedNoteStoreCount()).toBe(0)
+  })
+
+  it('updates mounted indicators when QueryClient notes list cache refetches in the background', async () => {
+    const queryClient = new QueryClient()
+    queryClient.setQueryData(['notes', 'list', { limit: 10000, fields: 'tree' }], {
+      notes: [
+        {
+          id: 'note-bg',
+          path: 'notes/Bg.md',
+          title: 'Old Cached Title',
+          created: new Date(),
+          modified: new Date(),
+          tags: [],
+          wordCount: 10,
+          emoji: null,
+          iconColor: null,
+          localOnly: false,
+          fileType: 'markdown'
+        }
+      ],
+      total: 1,
+      hasMore: false
+    })
+
+    render(
+      <QueryClientProvider client={queryClient}>
+        <VaultScopeProvider vaultPath="/vault-a">
+          <TaskLinkedNoteIndicator task={makeTask('t-1', ['note-bg'])} />
+        </VaultScopeProvider>
+      </QueryClientProvider>
+    )
+
+    expect(screen.getByText('Old Cached Title')).toBeInTheDocument()
+
+    // Background notes.list refetch (e.g. Activity reveal or filesystem walk) lands new title.
+    act(() => {
+      queryClient.setQueryData(['notes', 'list', { limit: 10000, fields: 'tree' }], {
+        notes: [
+          {
+            id: 'note-bg',
+            path: 'notes/Bg.md',
+            title: 'Refetched From Walk',
+            created: new Date(),
+            modified: new Date(),
+            tags: [],
+            wordCount: 10,
+            emoji: null,
+            iconColor: null,
+            localOnly: false,
+            fileType: 'markdown'
+          }
+        ],
+        total: 1,
+        hasMore: false
+      })
+    })
+
+    expect(await screen.findByText('Refetched From Walk')).toBeInTheDocument()
+    expect(notesService.getFile).toHaveBeenCalledTimes(0)
+    expect(notesService.get).toHaveBeenCalledTimes(0)
   })
 })

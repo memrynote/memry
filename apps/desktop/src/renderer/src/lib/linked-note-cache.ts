@@ -1,4 +1,4 @@
-import { useContext, useEffect, useMemo, useSyncExternalStore } from 'react'
+import { useContext, useEffect, useLayoutEffect, useMemo, useSyncExternalStore } from 'react'
 import { QueryClientContext, type QueryClient } from '@tanstack/react-query'
 import type { FileType } from '@memry/shared/file-types'
 import { useVaultScope } from '@/contexts/vault-scope'
@@ -51,6 +51,16 @@ function toLinkedNoteInfo(
   }
 }
 
+function linkedNoteInfoEquals(a: LinkedNoteInfo | undefined, b: LinkedNoteInfo): boolean {
+  return (
+    a !== undefined &&
+    a.title === b.title &&
+    a.emoji === b.emoji &&
+    a.iconColor === b.iconColor &&
+    a.fileType === b.fileType
+  )
+}
+
 function getIndexedList(response: NoteListResponse): Map<string, LinkedNoteInfo> {
   let indexed = listResponseIndex.get(response)
   if (!indexed) {
@@ -77,7 +87,30 @@ function lookupFromQueryClient(
   return undefined
 }
 
+const UNSCOPED_KEY = '__unscoped__'
+const stores = new Map<string, LinkedNoteStore>()
+let stopModuleVaultWatch: (() => void) | null = null
+
+function ensureModuleVaultWatch(): void {
+  stopModuleVaultWatch ??= subscribeToEvent(events.vaultStatusChangedEvent, ({ isOpen, path }) => {
+    for (const store of Array.from(stores.values())) {
+      store.onVaultStatus(isOpen, path)
+    }
+  })
+}
+
+function evictStore(key: string, store: LinkedNoteStore): void {
+  if (stores.get(key) !== store) return
+  store.dispose()
+  stores.delete(key)
+  if (stores.size === 0) {
+    stopModuleVaultWatch?.()
+    stopModuleVaultWatch = null
+  }
+}
+
 class LinkedNoteStore {
+  readonly key: string
   readonly scope: string | null
   private readonly entries = new Map<string, LinkedNoteInfo>()
   private readonly inFlight = new Map<string, object>()
@@ -86,18 +119,27 @@ class LinkedNoteStore {
   private totalSubscriptions = 0
   private generation = 0
   private globalVersion = 0
+  private vaultActive = true
   private loadedVaultPath: string | null = null
   private queryClient: QueryClient | undefined
-  private unsubEvents: Array<() => void> = []
-  private stopVaultWatch: (() => void) | null = null
+  private unsubNoteEvents: Array<() => void> = []
+  private unsubQueryCache: (() => void) | null = null
+  private detachToken = 0
 
-  constructor(scope: string | null) {
+  constructor(key: string, scope: string | null) {
+    this.key = key
     this.scope = scope
     this.loadedVaultPath = scope ?? getCachedVaultStatus()?.path ?? null
   }
 
-  setQueryClient(queryClient: QueryClient | undefined): void {
-    if (queryClient) this.queryClient = queryClient
+  attachQueryClient(queryClient: QueryClient | undefined): void {
+    if (queryClient === this.queryClient) return
+    this.unsubQueryCache?.()
+    this.unsubQueryCache = null
+    this.queryClient = queryClient
+    if (queryClient && this.totalSubscriptions > 0) {
+      this.subscribeQueryCache(queryClient)
+    }
   }
 
   getInfo(noteId: string, queryClient?: QueryClient): LinkedNoteInfo | undefined {
@@ -117,6 +159,8 @@ class LinkedNoteStore {
 
   subscribe(noteIds: readonly string[], listener: () => void): () => void {
     if (noteIds.length === 0) return () => undefined
+    // Cancel any deferred detach from synchronous row replacement in the same commit.
+    this.detachToken++
     const wasEmpty = this.totalSubscriptions === 0
     this.totalSubscriptions++
     for (const id of noteIds) {
@@ -127,7 +171,12 @@ class LinkedNoteStore {
       }
       set.add(listener)
     }
-    if (wasEmpty) this.attachEvents()
+    if (wasEmpty) {
+      if (this.vaultActive) this.attachNoteEvents()
+      if (this.queryClient && !this.unsubQueryCache) {
+        this.subscribeQueryCache(this.queryClient)
+      }
+    }
 
     return () => {
       for (const id of noteIds) {
@@ -137,11 +186,25 @@ class LinkedNoteStore {
         if (set.size === 0) this.listenersByNoteId.delete(id)
       }
       this.totalSubscriptions = Math.max(0, this.totalSubscriptions - 1)
-      if (this.totalSubscriptions === 0) this.detachEvents()
+      if (this.totalSubscriptions === 0) {
+        const token = ++this.detachToken
+        queueMicrotask(() => {
+          if (this.detachToken !== token || this.totalSubscriptions > 0) return
+          // Genuine unmount (tab leave or hidden vault): drop listeners, clear cached
+          // entries so edits while away are never shadowed, and release the QueryClient.
+          this.detachNoteEvents()
+          this.unsubQueryCache?.()
+          this.unsubQueryCache = null
+          this.queryClient = undefined
+          this.clearCacheOnly(false)
+          evictStore(this.key, this)
+        })
+      }
     }
   }
 
   ensureLoaded(noteId: string, queryClient?: QueryClient): void {
+    if (!this.vaultActive) return
     if (this.getInfo(noteId, queryClient) !== undefined) return
     if (this.inFlight.has(noteId)) return
 
@@ -152,7 +215,7 @@ class LinkedNoteStore {
     void (async () => {
       try {
         const file = await notesService.getFile(noteId)
-        if (this.generation !== generation || this.entries.has(noteId)) return
+        if (this.generation !== generation || !this.vaultActive || this.entries.has(noteId)) return
         if (file) {
           this.entries.set(noteId, {
             title: file.title?.trim() || FALLBACK_RELATED_TITLE,
@@ -165,7 +228,7 @@ class LinkedNoteStore {
         }
 
         const note = await notesService.get(noteId)
-        if (this.generation !== generation || this.entries.has(noteId)) return
+        if (this.generation !== generation || !this.vaultActive || this.entries.has(noteId)) return
         this.entries.set(noteId, {
           title: note?.title?.trim() || FALLBACK_RELATED_TITLE,
           emoji: note?.emoji?.trim() || null,
@@ -183,10 +246,51 @@ class LinkedNoteStore {
     })()
   }
 
+  onVaultStatus(isOpen: boolean, path: string | null): void {
+    if (!isOpen) {
+      this.vaultActive = false
+      this.loadedVaultPath = null
+      this.detachNoteEvents()
+      this.clearCacheOnly(true)
+      if (this.totalSubscriptions === 0) evictStore(this.key, this)
+      return
+    }
+    if (this.scope !== null) {
+      if (path !== this.scope) {
+        this.vaultActive = false
+        this.detachNoteEvents()
+        this.clearCacheOnly(false)
+        if (this.totalSubscriptions === 0) evictStore(this.key, this)
+      } else {
+        const wasInactive = !this.vaultActive
+        this.vaultActive = true
+        if (this.totalSubscriptions > 0) {
+          this.attachNoteEvents()
+          if (wasInactive) this.refetchActive()
+        }
+      }
+      return
+    }
+    const switched = !this.vaultActive || this.loadedVaultPath !== path
+    this.vaultActive = true
+    this.loadedVaultPath = path
+    if (switched) {
+      this.clearCacheOnly(true)
+      if (this.totalSubscriptions > 0) {
+        this.attachNoteEvents()
+        this.refetchActive()
+      } else {
+        evictStore(this.key, this)
+      }
+    }
+  }
+
   dispose(): void {
-    this.detachEvents()
-    this.stopVaultWatch?.()
-    this.stopVaultWatch = null
+    this.detachToken++
+    this.detachNoteEvents()
+    this.unsubQueryCache?.()
+    this.unsubQueryCache = null
+    this.queryClient = undefined
     this.entries.clear()
     this.inFlight.clear()
     this.versions.clear()
@@ -194,16 +298,26 @@ class LinkedNoteStore {
     this.totalSubscriptions = 0
   }
 
-  private clearForReset(): void {
+  private clearCacheOnly(notify: boolean): void {
     this.generation++
     this.globalVersion++
     this.entries.clear()
     this.inFlight.clear()
     this.versions.clear()
-    const notified = new Set<() => void>()
-    for (const [noteId, set] of this.listenersByNoteId) {
-      for (const listener of set) notified.add(listener)
+    if (notify) this.notifyAll()
+  }
+
+  private refetchActive(): void {
+    if (!this.vaultActive) return
+    for (const noteId of this.listenersByNoteId.keys()) {
       this.ensureLoaded(noteId)
+    }
+  }
+
+  private notifyAll(): void {
+    const notified = new Set<() => void>()
+    for (const set of this.listenersByNoteId.values()) {
+      for (const listener of set) notified.add(listener)
     }
     for (const listener of notified) listener()
   }
@@ -215,11 +329,39 @@ class LinkedNoteStore {
     for (const listener of set) listener()
   }
 
-  private attachEvents(): void {
-    if (this.unsubEvents.length > 0) return
+  private subscribeQueryCache(queryClient: QueryClient): void {
+    this.unsubQueryCache = queryClient.getQueryCache().subscribe((event) => {
+      if (event.type !== 'updated' || event.action.type !== 'success') return
+      const key = event.query.queryKey
+      if (key[0] !== NOTES_LIST_QUERY_KEY[0] || key[1] !== NOTES_LIST_QUERY_KEY[1]) return
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- `['notes', 'list', ...]` queries hold NoteListResponse
+      const data = event.query.state.data as NoteListResponse | undefined
+      if (!data?.notes) return
+      const indexed = getIndexedList(data)
+      for (const noteId of this.listenersByNoteId.keys()) {
+        const fresh = indexed.get(noteId)
+        if (!fresh) continue
+        const previous = this.entries.get(noteId)
+        // Drop any shadowed local entry so `getInfo` reads the fresh list cache,
+        // and notify mounted indicators whenever the visible metadata changed.
+        if (previous) {
+          this.entries.delete(noteId)
+          if (!linkedNoteInfoEquals(previous, fresh)) {
+            this.notifyNote(noteId)
+          }
+        } else {
+          this.notifyNote(noteId)
+        }
+      }
+    })
+  }
 
-    this.unsubEvents = [
+  private attachNoteEvents(): void {
+    if (this.unsubNoteEvents.length > 0) return
+
+    this.unsubNoteEvents = [
       subscribeToEvent(events.noteRenamedEvent, ({ id, newTitle }) => {
+        if (!this.vaultActive) return
         const existing = this.getInfo(id)
         if (!existing && !this.listenersByNoteId.has(id)) return
         const base = existing ?? FALLBACK_INFO
@@ -230,6 +372,7 @@ class LinkedNoteStore {
         this.notifyNote(id)
       }),
       subscribeToEvent(events.noteUpdatedEvent, ({ id, changes }) => {
+        if (!this.vaultActive) return
         if (!('title' in changes) && !('emoji' in changes) && !('iconColor' in changes)) {
           return
         }
@@ -261,6 +404,7 @@ class LinkedNoteStore {
         this.notifyNote(id)
       }),
       subscribeToEvent(events.noteDeletedEvent, ({ id }) => {
+        if (!this.vaultActive) return
         const wasKnown =
           this.entries.has(id) ||
           this.listenersByNoteId.has(id) ||
@@ -270,61 +414,47 @@ class LinkedNoteStore {
         this.notifyNote(id)
       }),
       subscribeToEvent(events.noteCreatedEvent, ({ note }) => {
+        if (!this.vaultActive) return
         if (!this.entries.has(note.id) && !this.listenersByNoteId.has(note.id)) return
         this.entries.set(note.id, toLinkedNoteInfo(note))
         this.notifyNote(note.id)
       }),
       subscribeToEvent(events.noteEventsDroppedEvent, () => {
-        this.clearForReset()
+        if (!this.vaultActive) return
+        this.clearCacheOnly(true)
+        this.refetchActive()
       })
     ]
-
-    this.stopVaultWatch ??= subscribeToEvent(events.vaultStatusChangedEvent, ({ isOpen, path }) => {
-      if (!isOpen) {
-        this.loadedVaultPath = null
-        this.clearForReset()
-        return
-      }
-      if (this.scope !== null) {
-        if (path !== this.scope) {
-          this.generation++
-          this.globalVersion++
-          this.entries.clear()
-          this.inFlight.clear()
-          this.versions.clear()
-        }
-        return
-      }
-      if (this.loadedVaultPath !== path) {
-        this.loadedVaultPath = path
-        this.clearForReset()
-      }
-    })
   }
 
-  private detachEvents(): void {
-    for (const unsub of this.unsubEvents) unsub()
-    this.unsubEvents = []
+  private detachNoteEvents(): void {
+    for (const unsub of this.unsubNoteEvents) unsub()
+    this.unsubNoteEvents = []
   }
 }
-
-const UNSCOPED_KEY = '__unscoped__'
-const stores = new Map<string, LinkedNoteStore>()
 
 function getLinkedNoteStore(scope: string | null): LinkedNoteStore {
   const key = scope ?? UNSCOPED_KEY
   let store = stores.get(key)
   if (!store) {
-    store = new LinkedNoteStore(scope)
+    store = new LinkedNoteStore(key, scope)
     stores.set(key, store)
+    ensureModuleVaultWatch()
   }
   return store
+}
+
+/** Test-only helper to verify evicted vault stores are released. */
+export function getLinkedNoteStoreCount(): number {
+  return stores.size
 }
 
 /** Test-only reset so cached linked notes and listeners do not leak across tests. */
 export function resetLinkedNoteCache(): void {
   for (const store of stores.values()) store.dispose()
   stores.clear()
+  stopModuleVaultWatch?.()
+  stopModuleVaultWatch = null
 }
 
 registerRendererCacheReset(resetLinkedNoteCache)
@@ -333,7 +463,10 @@ export function useLinkedNoteInfo(noteIds: readonly string[]): Record<string, Li
   const scope = useVaultScope()
   const queryClient = useContext(QueryClientContext)
   const store = getLinkedNoteStore(scope)
-  store.setQueryClient(queryClient)
+
+  useLayoutEffect(() => {
+    store.attachQueryClient(queryClient)
+  }, [store, queryClient])
 
   const idsKey = noteIds.join('\0')
   const stableIds = useMemo(() => (idsKey ? idsKey.split('\0') : []), [idsKey])
