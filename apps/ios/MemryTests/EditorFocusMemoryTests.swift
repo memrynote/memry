@@ -128,6 +128,31 @@ extension KeyWindowSuites {
             _ = model
         }
 
+        @Test func typing_after_backspace_removes_a_bullet_goes_into_the_paragraph() async throws {
+            let editor = LandingEditor()
+            let (model, session) = page("note-1", editor, EditorFocusMemory())
+            let scroll = UIScrollView(frame: window.bounds)
+            scroll.contentSize = CGSize(width: 400, height: 800)
+            window.rootViewController?.view.addSubview(scroll)
+            defer { scroll.removeFromSuperview() }
+            let bullet = draw("hello", in: session, on: scroll)
+            bullet.block.kind = "bulletListItem"
+            #expect(bullet.textView.becomeFirstResponder())
+            bullet.textView.selectedRange = NSRange(location: 0, length: 0)
+            bullet.textView.deleteBackward()
+            await session.tail?.value
+            try #require(editor.all.contains(.turnInto(blockId: "a", kind: "paragraph")))
+
+            // A type change redraws the row without resizing the page.
+            bullet.textView.removeFromSuperview()
+            let paragraph = draw("hello", in: session, on: scroll)
+            await session.tail?.value
+            try #require(paragraph.textView.isFirstResponder)
+            paragraph.textView.insertText("X")
+            #expect(paragraph.textView.text == "Xhello")
+            _ = model
+        }
+
         @Test(arguments: [false, true])
         func a_row_evicted_before_keyboard_notification_can_resume_inside_the_smaller_page(recreated: Bool) async throws {
             let (model, session) = page("note-1", LandingEditor(), EditorFocusMemory())

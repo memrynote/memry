@@ -25,7 +25,7 @@ final class EditorFocusMemory {
         let noteId: String
         let blockId: String
         weak var source: BlockField?
-        weak var page: UIScrollView?
+        weak var clippedPage: UIScrollView?
         let pageHeight: CGFloat?
         let selection: NSRange
         /// Every write queued before the block left, its own typing last:
@@ -89,10 +89,18 @@ extension EditorSession {
     /// until that turn ends.
     func editingEnded(_ field: BlockField, selection: NSRange) {
         guard let noteId else { return }
-        let page = Self.page(holding: field.textView)
+        let textView = field.textView
+        let page = Self.page(holding: textView)
+        // A visible row can also be replaced, e.g. Backspace turns a
+        // bullet into a paragraph. Its replacement should keep editing.
+        let clippedPage = page.flatMap { page -> UIScrollView? in
+            guard let end = textView.selectedTextRange?.end else { return nil }
+            let line = textView.convert(textView.caretRect(for: end), to: page)
+            return line.maxY > page.bounds.maxY - page.adjustedContentInset.bottom ? page : nil
+        }
         endedCaret = EditorFocusMemory.Caret(
             noteId: noteId, blockId: field.blockId, source: field,
-            page: page, pageHeight: page?.bounds.height,
+            clippedPage: clippedPage, pageHeight: page?.bounds.height,
             selection: selection, writes: tail, left: focusMemory.now()
         )
         DispatchQueue.main.async { [weak self, weak field] in
@@ -136,7 +144,7 @@ extension EditorSession {
         else { return }
         // The lazy stack can recreate the row without replacing the page.
         let returningRow = caret.source === field
-            || (caret.page != nil && caret.page === Self.page(holding: field.textView))
+            || (caret.clippedPage != nil && caret.clippedPage === Self.page(holding: field.textView))
         restoringFocus = true
         enqueue { [weak self, weak field] in
             await caret.writes?.value
