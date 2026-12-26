@@ -19,6 +19,7 @@ This directory owns the native Android app, a Jetpack Compose shell over the Rus
 
 ## Build and emulators
 
+- After a core change, run `crates/memry-core/build-android.sh` before building, or Kotlin links against a stale core.
 - Agents use the AVDs `memry-agent` (API 37, Google Play image, 16 KB pages) and `memry-agent-min` (API 31).
 - `memry-kaan` is Kaan's emulator. Agents never start, stop, wipe, or install on it.
 
