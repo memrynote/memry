@@ -87,6 +87,7 @@ describe('D1 schema', () => {
         'idx_sync_type',
         'idx_sync_deleted',
         'idx_sync_items_user_vault_item',
+        'idx_crdt_snapshots_created_note',
         'idx_device_sync_state_user',
         'idx_upload_user',
         'idx_upload_expires',
@@ -670,6 +671,58 @@ describe('D1 schema', () => {
         expect.objectContaining({ seqno: 0, name: 'user_id' }),
         expect.objectContaining({ seqno: 1, name: 'vault_id' }),
         expect.objectContaining({ seqno: 2, name: 'item_id' })
+      ])
+    })
+  })
+
+  describe('0031_crdt_snapshots_created_note', () => {
+    it('adds the composite (user_id, vault_id, created_at, note_id) index without modifying existing rows', () => {
+      const db = new Database(':memory:')
+      for (const file of migrationFiles().filter((name) => name < '0031')) {
+        db.exec(loadMigrationSql(file))
+      }
+      db.prepare(
+        `INSERT INTO users (id, email, auth_method, created_at, updated_at)
+         VALUES ('user-1', 'a@b.com', 'otp', 1, 1)`
+      ).run()
+      db.prepare(
+        `INSERT INTO crdt_snapshots
+           (id, user_id, vault_id, note_id, blob_key, sequence_num, size_bytes, signer_device_id, created_at, revision)
+         VALUES ('snap-1', 'user-1', 'vault-1', 'note-1', 'k', 7, 42, 'dev-1', 1700000000, 'rev-1')`
+      ).run()
+
+      db.exec(loadMigrationSql('0031_crdt_snapshots_created_note.sql'))
+
+      expect(
+        db
+          .prepare(
+            'SELECT id, user_id, vault_id, note_id, created_at, revision FROM crdt_snapshots WHERE id = ?'
+          )
+          .get('snap-1')
+      ).toEqual({
+        id: 'snap-1',
+        user_id: 'user-1',
+        vault_id: 'vault-1',
+        note_id: 'note-1',
+        created_at: 1700000000,
+        revision: 'rev-1'
+      })
+
+      const snapshotIndexes = db.prepare('PRAGMA index_list(crdt_snapshots)').all() as Array<{
+        name: string
+      }>
+      expect(snapshotIndexes.map((idx) => idx.name)).toContain('idx_crdt_snapshots_created_note')
+      const indexCols = db
+        .prepare('PRAGMA index_info(idx_crdt_snapshots_created_note)')
+        .all() as Array<{
+        seqno: number
+        name: string
+      }>
+      expect(indexCols).toEqual([
+        expect.objectContaining({ seqno: 0, name: 'user_id' }),
+        expect.objectContaining({ seqno: 1, name: 'vault_id' }),
+        expect.objectContaining({ seqno: 2, name: 'created_at' }),
+        expect.objectContaining({ seqno: 3, name: 'note_id' })
       ])
     })
   })
