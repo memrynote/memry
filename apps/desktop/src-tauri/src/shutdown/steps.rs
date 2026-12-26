@@ -145,12 +145,5 @@ pub async fn flush_telemetry_queues(
             None,
         ),
     };
-    let complete = events.success && logs.is_none_or(|result| result.success);
-    if !complete {
-        tracing::warn!(
-            scope = "Telemetry",
-            "telemetry flush cut short; queued events ship next launch"
-        );
-    }
-    complete
+    events.success && logs.is_none_or(|result| result.success)
 }

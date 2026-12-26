@@ -20,7 +20,7 @@ use super::config::TelemetryConfig;
 use super::events::TelemetryEvent;
 use super::journal::Journal;
 use super::journeys::Journeys;
-use super::ship_queue::{QUEUE_LIMIT, ShipQueue};
+use super::ship_queue::{QUEUE_LIMIT, QueueKind, ShipQueue};
 use super::time::{iso, now_ms};
 
 pub const FLUSH_INTERVAL: Duration = Duration::from_secs(30);
@@ -246,8 +246,13 @@ impl Service {
             vault_root: Mutex::new(None),
             config,
             context,
-            queue: ShipQueue::restore(data_dir.join(EVENT_QUEUE_FILE), sender, enabled)
-                .group_by(Captured::same_batch),
+            queue: ShipQueue::restore(
+                data_dir.join(EVENT_QUEUE_FILE),
+                sender,
+                enabled,
+                QueueKind::Events,
+            )
+            .group_by(Captured::same_batch),
             live: Mutex::new(Live {
                 auth_state: "anonymous",
                 sync_state: "unknown",

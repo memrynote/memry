@@ -64,15 +64,7 @@ async fn wait_urgent(service: &Service, ship: &LogShip) {
 }
 
 async fn flush_both(service: &Service, ship: &LogShip, reason: FlushReason) {
-    let (service_result, _ship_result) =
-        tokio::join!(service.flush(reason), ship.flush_with_reason(reason));
-    if !service_result.success {
-        tracing::warn!(
-            scope = "Telemetry",
-            "scheduled flush failed: {:?}",
-            service_result.error
-        );
-    }
+    tokio::join!(service.flush(reason), ship.flush_with_reason(reason));
 }
 
 #[cfg(test)]

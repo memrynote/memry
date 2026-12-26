@@ -4,7 +4,7 @@
 use std::sync::Arc;
 
 use memry_desktop::telemetry::service::{FlushReason, Sender};
-use memry_desktop::telemetry::ship_queue::{BATCH_LIMIT, QUEUE_LIMIT, ShipQueue};
+use memry_desktop::telemetry::ship_queue::{BATCH_LIMIT, QUEUE_LIMIT, QueueKind, ShipQueue};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 use tokio::sync::oneshot;
@@ -64,6 +64,7 @@ async fn push_during_flight(status: &'static str) -> Vec<u32> {
         dir.path().join("queue.json"),
         sender,
         true,
+        QueueKind::Events,
     ));
     for item in 0..QUEUE_LIMIT as u32 {
         queue.push(item);
