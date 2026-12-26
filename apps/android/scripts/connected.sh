@@ -20,9 +20,10 @@ fi
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 android_dir="$(cd "$script_dir/.." && pwd)"
+repo_root="$(cd "$android_dir/../.." && pwd)"
 
 serial="$("$script_dir/avd-serial.sh" "$avd")" || {
-  echo "error: AVD '$avd' is not running; start it with: android emulator start $avd" >&2
+  echo "$avd is not running: android emulator start $avd" >&2
   exit 1
 }
 
@@ -30,10 +31,17 @@ case "$suite" in
   conformance)
     tasks=(:memry-core:connectedDebugAndroidTest :app:connectedDebugAndroidTest)
     packages="com.memrynote.core,com.memrynote.app.conformance,com.memrynote.app.device"
+    result_dirs=(
+      "$repo_root/packages/kotlin/MemryCore/build/outputs/androidTest-results/connected"
+      "$android_dir/app/build/outputs/androidTest-results/connected"
+    )
     ;;
   ui)
     tasks=(:app:connectedDebugAndroidTest)
     packages="com.memrynote.app.ui,com.memrynote.app.features"
+    result_dirs=(
+      "$android_dir/app/build/outputs/androidTest-results/connected"
+    )
     ;;
   *)
     echo "error: unknown suite '$suite'; expected conformance or ui" >&2
@@ -43,7 +51,44 @@ esac
 
 export ANDROID_SERIAL="$serial"
 cd "$android_dir"
-exec ./gradlew "${tasks[@]}" \
+set +e
+./gradlew "${tasks[@]}" \
   "-Pandroid.testInstrumentationRunnerArguments.package=$packages" \
   -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true \
   "$@"
+gradle_status=$?
+set -e
+
+python3 - "$suite" "${result_dirs[@]}" <<'PY'
+import glob
+import os
+import sys
+import xml.etree.ElementTree as ET
+
+suite = sys.argv[1]
+dirs = sys.argv[2:]
+tests = 0
+failed = 0
+skipped = 0
+
+for root_dir in dirs:
+    if not os.path.isdir(root_dir):
+        continue
+    for path in sorted(glob.glob(os.path.join(root_dir, "**", "*.xml"), recursive=True)):
+        try:
+            tree = ET.parse(path)
+        except ET.ParseError:
+            continue
+        root = tree.getroot()
+        suites = [root] if root.tag == "testsuite" else list(root.findall(".//testsuite"))
+        for ts in suites:
+            tests += int(ts.attrib.get("tests", 0))
+            failed += int(ts.attrib.get("failures", 0)) + int(ts.attrib.get("errors", 0))
+            skipped += int(ts.attrib.get("skipped", 0))
+
+print(f"{suite}: {tests} tests, {failed} failed, {skipped} skipped")
+if skipped > 0:
+    print(f"A skip is not a pass: {skipped} tests did not run their checks.")
+PY
+
+exit "$gradle_status"

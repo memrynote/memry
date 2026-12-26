@@ -22,8 +22,6 @@ android {
         sourceCompatibility = JavaVersion.VERSION_21
         targetCompatibility = JavaVersion.VERSION_21
     }
-
-    sourceSets["androidTest"].assets.srcDir(rootProject.file("../../packages/contracts/test-vectors"))
 }
 
 kotlin {

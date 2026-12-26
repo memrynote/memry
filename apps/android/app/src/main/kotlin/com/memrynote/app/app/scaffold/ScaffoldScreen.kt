@@ -12,6 +12,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.memrynote.app.R
@@ -23,6 +24,7 @@ fun ScaffoldScreen(state: ScaffoldState, syncEnvironmentName: String) {
             modifier =
                 Modifier
                     .fillMaxSize()
+                    .testTag("scaffold.root")
                     .padding(insets)
                     .padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -38,7 +40,10 @@ fun ScaffoldScreen(state: ScaffoldState, syncEnvironmentName: String) {
                     is ScaffoldState.Ready -> stringResource(R.string.scaffold_core_version, state.coreVersion)
                     ScaffoldState.Failed -> stringResource(R.string.scaffold_core_failed)
                 }
-            Text(text = description)
+            Text(
+                text = description,
+                modifier = Modifier.testTag("scaffold.coreVersion")
+            )
             Text(
                 text = syncEnvironmentName,
                 style = MaterialTheme.typography.labelMedium

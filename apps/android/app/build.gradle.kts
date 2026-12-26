@@ -1,3 +1,6 @@
+import java.time.Duration
+import org.gradle.api.tasks.testing.Test
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -18,6 +21,7 @@ android {
         versionName = "0.1.0"
         versionCode = 1
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     compileOptions {
@@ -69,8 +73,16 @@ android {
     }
 
     sourceSets.getByName("staging").kotlin.directories.add("src/release/kotlin")
+    sourceSets.getByName("androidTest").assets.directories.add(
+        rootProject.file("../../packages/contracts/test-vectors").path
+    )
 
     testBuildType = "debug"
+
+    testOptions {
+        execution = "ANDROIDX_TEST_ORCHESTRATOR"
+        animationsDisabled = true
+    }
 
     lint {
         warningsAsErrors = true
@@ -120,12 +132,17 @@ tasks.named("detekt").configure {
     dependsOn("detektDebug", "detektRelease")
 }
 
+tasks.withType<Test>().configureEach {
+    timeout.set(Duration.ofMinutes(10))
+}
+
 dependencies {
     implementation(project(":memry-core"))
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.ui.asProvider())
     implementation(libs.androidx.compose.ui.tooling.preview)
     debugImplementation(libs.androidx.compose.ui.tooling)
+    debugImplementation(libs.androidx.compose.ui.test.manifest)
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.core.ktx)
@@ -137,4 +154,16 @@ dependencies {
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
+
+    androidTestImplementation(platform(libs.androidx.compose.bom))
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.androidx.test.core)
+    androidTestImplementation(libs.androidx.test.rules)
+    androidTestImplementation(libs.androidx.test.ext.junit)
+    // Compose ui-test pulls espresso-core 3.5.0, which crashes on API 37 (InputManager.getInstance removed).
+    androidTestImplementation(libs.androidx.test.espresso.core)
+    androidTestImplementation(libs.androidx.compose.ui.test.junit4)
+    androidTestImplementation(libs.kotlinx.serialization.json)
+    androidTestImplementation(libs.junit)
+    androidTestUtil(libs.androidx.test.orchestrator)
 }
