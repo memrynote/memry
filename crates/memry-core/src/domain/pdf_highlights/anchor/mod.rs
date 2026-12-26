@@ -279,7 +279,7 @@ fn find_fuzzy_matches(hay_chars: &[char], needle_tokens: &[TokenPos]) -> Vec<(us
         .map(|t| t.word.as_str())
         .collect();
     let window_tokens = n.min(m + 2);
-    let min_matched = (4 * m + 4) / 5;
+    let min_matched = (4 * m).div_ceil(5);
     let verify_budget = 4 * (n + m) + 64;
     let mut verify_steps = 0usize;
 
