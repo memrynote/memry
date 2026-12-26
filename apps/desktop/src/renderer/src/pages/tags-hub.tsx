@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { useT } from '@memry/i18n/renderer'
 import { useReducedMotionConfig } from 'motion/react'
 import {
@@ -44,7 +44,13 @@ import { useTagCategories, type HubTag } from '@/hooks/use-tag-categories'
 import { useSidebarNavigation } from '@/hooks/use-sidebar-navigation'
 import { CategoryBlock, CategoryDragChip } from '@/components/tags-hub/category-block'
 import { TagChipContent } from '@/components/tags-hub/tag-chip-item'
+import {
+  TAGS_HUB_SECTION_VIRTUALIZE_THRESHOLD,
+  VirtualizedCategorySections,
+  type HubSection
+} from '@/components/tags-hub/virtualized-category-sections'
 import { InlineCreateRow } from '@/components/tags-hub/inline-create-row'
+import { useTagSchemas } from '@/features/tag-fields/use-tag-schemas'
 import { moveCategory, applyCategoryOrder, type HubState } from '@/components/tags-hub/reorder'
 import {
   beginTagDrag,
@@ -116,7 +122,12 @@ const hubMeasuring: MeasuringConfiguration = {
 const VIEW_TOGGLE_ITEM_CLASS =
   'h-6 rounded-[5px] border-none px-2.5 text-xs/4 font-medium text-muted-foreground shadow-none hover:bg-transparent hover:text-foreground data-[state=on]:bg-card data-[state=on]:text-foreground data-[state=on]:shadow-sm'
 
-type ActiveDrag = { kind: 'tag'; tag: HubTag } | { kind: 'category'; name: string; count: number }
+/** Debounce tab-state writes while typing so keystrokes do not re-render TabsContext. */
+const SEARCH_PERSIST_DEBOUNCE_MS = 200
+
+type ActiveDrag =
+  | { kind: 'tag'; tag: HubTag }
+  | { kind: 'category'; id: string; name: string; count: number }
 
 function findHubTag(state: HubState, tag: string): HubTag | null {
   return (
@@ -164,12 +175,45 @@ export function TagsHubPage(): React.JSX.Element {
   const lastPreviewDeltaRef = useRef<{ x: number; y: number } | null>(null)
   const [activeDrag, setActiveDrag] = useState<ActiveDrag | null>(null)
 
-  const [query, setQuery] = useTabViewState<string>({
+  const [persistedQuery, setPersistedQuery] = useTabViewState<string>({
     key: TAGS_HUB_VIEW_STATE_KEYS.query,
     defaultValue: '',
     parse: parseTagsHubQuery
   })
-  const isSearching = query.trim().length > 0
+  const [query, setQueryLocal] = useState(persistedQuery)
+  const [syncedPersistedQuery, setSyncedPersistedQuery] = useState(persistedQuery)
+  if (syncedPersistedQuery !== persistedQuery) {
+    setSyncedPersistedQuery(persistedQuery)
+    setQueryLocal(persistedQuery)
+  }
+  const pendingQueryRef = useRef<string | null>(null)
+  const persistTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const setQuery = useCallback(
+    (next: string): void => {
+      setQueryLocal(next)
+      pendingQueryRef.current = next
+      if (persistTimerRef.current) clearTimeout(persistTimerRef.current)
+      persistTimerRef.current = setTimeout(() => {
+        persistTimerRef.current = null
+        if (pendingQueryRef.current !== null) {
+          setPersistedQuery(pendingQueryRef.current)
+          pendingQueryRef.current = null
+        }
+      }, SEARCH_PERSIST_DEBOUNCE_MS)
+    },
+    [setPersistedQuery]
+  )
+  useEffect(
+    () => () => {
+      if (persistTimerRef.current) clearTimeout(persistTimerRef.current)
+      // oxlint-disable-next-line react-you-might-not-need-an-effect/no-pass-ref-to-parent -- unmount flush of a debounced tab-state write: the ref holds the query string, not a DOM node
+      if (pendingQueryRef.current !== null) setPersistedQuery(pendingQueryRef.current)
+    },
+    [setPersistedQuery]
+  )
+  const deferredQuery = useDeferredValue(query)
+  const isQueryActive = query.trim().length > 0
+  const isSearching = deferredQuery.trim().length > 0
   const [view, setView] = useTabViewState<TagsHubView>({
     key: TAGS_HUB_VIEW_STATE_KEYS.view,
     defaultValue: DEFAULT_TAGS_HUB_VIEW,
@@ -177,6 +221,9 @@ export function TagsHubPage(): React.JSX.Element {
   })
   const isAz = view === 'az'
   const locale = getActiveLocale()
+  const { data: tagSchemaSnapshot } = useTagSchemas()
+  const hasFieldsLabel = t('tagFields.hub.hasFields')
+  const uncategorizedLabel = t('tagsHub.uncategorized')
 
   // Radix puts the scrolling element INSIDE the root: `ScrollArea` renders a
   // viewport that owns the overflow, and the root never scrolls. The restore
@@ -195,8 +242,12 @@ export function TagsHubPage(): React.JSX.Element {
   const displayUncategorized = override?.uncategorized ?? uncategorized
 
   const filtered = useMemo(
-    () => filterHub({ categories: displayCategories, uncategorized: displayUncategorized }, query),
-    [displayCategories, displayUncategorized, query]
+    () =>
+      filterHub(
+        { categories: displayCategories, uncategorized: displayUncategorized },
+        deferredQuery
+      ),
+    [displayCategories, displayUncategorized, deferredQuery]
   )
   const filteredCategories = filtered.categories
   const filteredUncategorized = filtered.uncategorized
@@ -205,15 +256,33 @@ export function TagsHubPage(): React.JSX.Element {
       isAz
         ? buildAzTagList(
             { categories: displayCategories, uncategorized: displayUncategorized },
-            query,
+            deferredQuery,
             locale
           )
         : [],
-    [isAz, displayCategories, displayUncategorized, query, locale]
+    [isAz, displayCategories, displayUncategorized, deferredQuery, locale]
   )
   const hasResults = isAz
     ? azTags.length > 0
     : filteredCategories.length > 0 || filteredUncategorized.length > 0
+
+  const sections = useMemo<HubSection[]>(() => {
+    const list: HubSection[] = filteredCategories.map((category) => ({
+      id: category.id,
+      name: category.name,
+      tags: category.tags
+    }))
+    if (!isSearching || filteredUncategorized.length > 0) {
+      list.push({ id: null, name: uncategorizedLabel, tags: filteredUncategorized })
+    }
+    return list
+  }, [filteredCategories, filteredUncategorized, isSearching, uncategorizedLabel])
+
+  const totalVisibleTags = useMemo(
+    () => sections.reduce((sum, section) => sum + section.tags.length, 0),
+    [sections]
+  )
+  const shouldVirtualizeSections = totalVisibleTags > TAGS_HUB_SECTION_VIRTUALIZE_THRESHOLD
 
   const sensors = useSensors(
     useSensor(PointerSensor, {
@@ -234,9 +303,12 @@ export function TagsHubPage(): React.JSX.Element {
   // way.
   // The A-Z view has no order to rearrange and no category to drop into, so it
   // takes no drag either.
-  const activeSensors = isSearching || isAz ? [] : sensors
+  const activeSensors = isQueryActive || isSearching || isAz ? [] : sensors
 
   const categoryIds = useMemo(() => filteredCategories.map((c) => c.id), [filteredCategories])
+  const sortable = !isSearching && !isAz
+  const activeDragTag = activeDrag?.kind === 'tag' ? activeDrag.tag.tag : null
+  const activeDragCategoryId = activeDrag?.kind === 'category' ? activeDrag.id : null
 
   // The overlay is the only thing that follows the cursor. Its default drop
   // animation flies the ghost into the node it is replacing — which, because
@@ -250,9 +322,26 @@ export function TagsHubPage(): React.JSX.Element {
         sideEffects: defaultDropAnimationSideEffects({ styles: { active: { opacity: '0.4' } } })
       }
 
-  const handleTagOpen = (tag: string): void => {
-    openSidebarItem({ type: 'tag', title: tag, path: '/tags/' + tag, entityId: tag })
-  }
+  const handleTagOpen = useCallback(
+    (tag: string): void => {
+      openSidebarItem({ type: 'tag', title: tag, path: '/tags/' + tag, entityId: tag })
+    },
+    [openSidebarItem]
+  )
+
+  const handleRenameCategory = useCallback(
+    (id: string, newName: string): void => {
+      void renameCategory(id, newName)
+    },
+    [renameCategory]
+  )
+
+  const handleDeleteCategory = useCallback(
+    (id: string): void => {
+      void deleteCategory(id)
+    },
+    [deleteCategory]
+  )
 
   const handleDragStart = useCallback(
     (event: DragStartEvent): void => {
@@ -278,7 +367,12 @@ export function TagsHubPage(): React.JSX.Element {
       if (activeData?.type === 'category') {
         const category = displayCategories.find((c) => c.id === event.active.id)
         if (!category) return
-        setActiveDrag({ kind: 'category', name: category.name, count: category.tags.length })
+        setActiveDrag({
+          kind: 'category',
+          id: category.id,
+          name: category.name,
+          count: category.tags.length
+        })
       }
     },
     [displayCategories, displayUncategorized, applyOverride]
@@ -348,7 +442,7 @@ export function TagsHubPage(): React.JSX.Element {
       // event arrives while a query is active, never let it reach
       // `reorder()` — reordering a filtered view would write sort orders
       // that don't reflect the real, unfiltered order.
-      if (isSearching || isAz) {
+      if (isQueryActive || isSearching || isAz) {
         applyOverride(null)
         return
       }
@@ -413,7 +507,15 @@ export function TagsHubPage(): React.JSX.Element {
       // settles, so nothing snaps back mid-flight.
       void reorder({ tags: assignments }).finally(() => applyOverride(null))
     },
-    [isSearching, isAz, displayCategories, displayUncategorized, reorder, applyOverride]
+    [
+      isQueryActive,
+      isSearching,
+      isAz,
+      displayCategories,
+      displayUncategorized,
+      reorder,
+      applyOverride
+    ]
   )
 
   const handleSearchKeyDown = (e: React.KeyboardEvent<HTMLInputElement>): void => {
@@ -500,8 +602,44 @@ export function TagsHubPage(): React.JSX.Element {
                   {t('tagsHub.search.empty')}
                 </div>
               ) : isAz ? (
-                <AzList tags={azTags} onTagOpen={handleTagOpen} />
-              ) : (
+                <AzList
+                  tags={azTags}
+                  onTagOpen={handleTagOpen}
+                  schemaSnapshot={tagSchemaSnapshot}
+                  hasFieldsLabel={hasFieldsLabel}
+                  getScrollElement={getScrollViewport}
+                />
+              ) : shouldVirtualizeSections ? (
+                sortable ? (
+                  <SortableContext items={categoryIds} strategy={verticalListSortingStrategy}>
+                    <VirtualizedCategorySections
+                      sections={sections}
+                      sortable
+                      schemaSnapshot={tagSchemaSnapshot}
+                      hasFieldsLabel={hasFieldsLabel}
+                      getScrollElement={getScrollViewport}
+                      activeDragCategoryId={activeDragCategoryId}
+                      activeDragTag={activeDragTag}
+                      onTagOpen={handleTagOpen}
+                      onRenameCategory={handleRenameCategory}
+                      onDeleteCategory={handleDeleteCategory}
+                    />
+                  </SortableContext>
+                ) : (
+                  <VirtualizedCategorySections
+                    sections={sections}
+                    sortable={false}
+                    schemaSnapshot={tagSchemaSnapshot}
+                    hasFieldsLabel={hasFieldsLabel}
+                    getScrollElement={getScrollViewport}
+                    activeDragCategoryId={null}
+                    activeDragTag={null}
+                    onTagOpen={handleTagOpen}
+                    onRenameCategory={handleRenameCategory}
+                    onDeleteCategory={handleDeleteCategory}
+                  />
+                )
+              ) : sortable ? (
                 <>
                   <SortableContext items={categoryIds} strategy={verticalListSortingStrategy}>
                     {filteredCategories.map((category, index) => (
@@ -511,18 +649,58 @@ export function TagsHubPage(): React.JSX.Element {
                         name={category.name}
                         tags={category.tags}
                         isFirst={index === 0}
+                        sortable
+                        schemaSnapshot={tagSchemaSnapshot}
+                        hasFieldsLabel={hasFieldsLabel}
+                        getScrollElement={getScrollViewport}
+                        activeDragTag={activeDragTag}
                         onTagOpen={handleTagOpen}
-                        onRename={(newName) => void renameCategory(category.id, newName)}
-                        onDelete={() => void deleteCategory(category.id)}
+                        onRename={(newName) => handleRenameCategory(category.id, newName)}
+                        onDelete={() => handleDeleteCategory(category.id)}
                       />
                     ))}
                   </SortableContext>
-                  {(!isSearching || filteredUncategorized.length > 0) && (
+                  <CategoryBlock
+                    id={null}
+                    name={uncategorizedLabel}
+                    tags={filteredUncategorized}
+                    isFirst={filteredCategories.length === 0}
+                    sortable
+                    schemaSnapshot={tagSchemaSnapshot}
+                    hasFieldsLabel={hasFieldsLabel}
+                    getScrollElement={getScrollViewport}
+                    activeDragTag={activeDragTag}
+                    onTagOpen={handleTagOpen}
+                  />
+                </>
+              ) : (
+                <>
+                  {filteredCategories.map((category, index) => (
+                    <CategoryBlock
+                      key={category.id}
+                      id={category.id}
+                      name={category.name}
+                      tags={category.tags}
+                      isFirst={index === 0}
+                      sortable={false}
+                      schemaSnapshot={tagSchemaSnapshot}
+                      hasFieldsLabel={hasFieldsLabel}
+                      getScrollElement={getScrollViewport}
+                      onTagOpen={handleTagOpen}
+                      onRename={(newName) => handleRenameCategory(category.id, newName)}
+                      onDelete={() => handleDeleteCategory(category.id)}
+                    />
+                  ))}
+                  {filteredUncategorized.length > 0 && (
                     <CategoryBlock
                       id={null}
-                      name={t('tagsHub.uncategorized')}
+                      name={uncategorizedLabel}
                       tags={filteredUncategorized}
                       isFirst={filteredCategories.length === 0}
+                      sortable={false}
+                      schemaSnapshot={tagSchemaSnapshot}
+                      hasFieldsLabel={hasFieldsLabel}
+                      getScrollElement={getScrollViewport}
                       onTagOpen={handleTagOpen}
                     />
                   )}
