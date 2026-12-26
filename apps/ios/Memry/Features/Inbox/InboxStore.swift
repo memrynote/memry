@@ -79,8 +79,7 @@ final class InboxStore {
     /// wherever the entitlement is missing, which turns sharing off.
     @ObservationIgnored var shareRoot: URL?
     /// Serializes and deduplicates known-link digest writes off `@MainActor`.
-    @ObservationIgnored let knownLinksPublisher = KnownLinksPublisher()
-    @ObservationIgnored var knownLinksGeneration: UInt64 = 0
+    @ObservationIgnored let knownLinksPublisher: KnownLinksPublisher
 
     // MARK: Dependencies
 
@@ -111,7 +110,8 @@ final class InboxStore {
         writer: (any NotesWriterProtocol)? = nil,
         tasks: (any TasksProtocol)? = nil,
         executor: CoreExecutor = .shared,
-        transcription: InboxTranscription = .onDevice
+        transcription: InboxTranscription = .onDevice,
+        knownLinksPublisher: KnownLinksPublisher = .shared
     ) {
         self.core = core
         self.vaultId = vaultId
@@ -122,6 +122,7 @@ final class InboxStore {
         self.tasks = tasks
         self.executor = executor
         self.transcription = transcription
+        self.knownLinksPublisher = knownLinksPublisher
     }
 
     /// Runs other core work (notes) on the core queue.

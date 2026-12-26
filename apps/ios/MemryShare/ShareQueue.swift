@@ -90,14 +90,21 @@ enum ShareQueue {
     }
 
     /// The app's live link captures, as digests (their `sourceUrl`s).
-    static func publishKnownLinks(_ addresses: [String], root: URL) {
+    @discardableResult
+    static func publishKnownLinks(_ addresses: [String], root: URL) -> Bool {
         publishKnownLinks(uniqueAddresses: Set(addresses), root: root)
     }
 
-    static func publishKnownLinks(uniqueAddresses: Set<String>, root: URL) {
+    @discardableResult
+    static func publishKnownLinks(uniqueAddresses: Set<String>, root: URL) -> Bool {
         let digests = uniqueAddresses.map(digest).sorted()
         let data = encodeDigestsJSON(digests)
-        try? data.write(to: knownLinksFile(root: root), options: [.atomic, protectionOption])
+        do {
+            try data.write(to: knownLinksFile(root: root), options: [.atomic, protectionOption])
+            return true
+        } catch {
+            return false
+        }
     }
 
     /// Whether the inbox already holds this exact address (the core's own

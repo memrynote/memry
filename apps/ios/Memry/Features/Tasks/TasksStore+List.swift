@@ -60,7 +60,7 @@ struct TaskListSection: Identifiable, Equatable {
         self.rows = rows
 
         var tops: [Int] = []
-        tops.reserveCapacity(rows.isEmpty ? 0 : min(count, rows.count))
+        tops.reserveCapacity(rows.isEmpty ? 0 : max(0, min(count, rows.count)))
         for (offset, row) in rows.enumerated() where row.depth == 0 {
             tops.append(offset)
         }

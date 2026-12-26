@@ -7,26 +7,40 @@ import MemryCore
 // keeps the digests the extension's duplicate notice reads current.
 
 /// Runs known-link digest hashing and atomic disk writes off `@MainActor`,
-/// serialized in generation order and skipping unchanged link URL sets.
+/// serialized per app-group root in generation order across vault switches and
+/// skipping unchanged link URL sets only after a write actually succeeds.
 actor KnownLinksPublisher {
-    private var lastPublished: (root: URL, urls: Set<String>)?
-    private var lastGeneration: UInt64 = 0
+    static let shared = KnownLinksPublisher()
+
+    @MainActor private static var generationCounter: UInt64 = 0
+
+    @MainActor
+    static func nextGeneration() -> UInt64 {
+        generationCounter &+= 1
+        return generationCounter
+    }
+
+    private var lastPublished: [URL: Set<String>] = [:]
+    private var lastGeneration: [URL: UInt64] = [:]
     private(set) var writeCount = 0
 
     func publish(items: [InboxItemRecord], root: URL, generation: UInt64) {
-        guard generation >= lastGeneration else { return }
-        lastGeneration = generation
+        let key = root.standardizedFileURL
+        let currentGen = lastGeneration[key] ?? 0
+        guard generation >= currentGen else { return }
+        lastGeneration[key] = generation
         var urls = Set<String>()
         for item in items {
             if let url = item.sourceUrl { urls.insert(url) }
         }
-        if let last = lastPublished, last.root == root, last.urls == urls,
-           FileManager.default.fileExists(atPath: ShareQueue.knownLinksFile(root: root).path) {
+        if let last = lastPublished[key], last == urls,
+           FileManager.default.fileExists(atPath: ShareQueue.knownLinksFile(root: key).path) {
             return
         }
-        ShareQueue.publishKnownLinks(uniqueAddresses: urls, root: root)
-        lastPublished = (root, urls)
-        writeCount += 1
+        if ShareQueue.publishKnownLinks(uniqueAddresses: urls, root: key) {
+            lastPublished[key] = urls
+            writeCount += 1
+        }
     }
 }
 
@@ -62,8 +76,7 @@ extension InboxStore {
     /// never hitch the main thread.
     func publishKnownLinks() async {
         guard let root = shareRoot else { return }
-        knownLinksGeneration &+= 1
-        let generation = knownLinksGeneration
+        let generation = KnownLinksPublisher.nextGeneration()
         let snapshot = items
         await knownLinksPublisher.publish(items: snapshot, root: root, generation: generation)
     }

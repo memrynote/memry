@@ -17,14 +17,14 @@ struct InboxTestVault {
     let store: InboxStore
     let directory: URL
 
-    init() throws {
+    init(knownLinksPublisher: KnownLinksPublisher = KnownLinksPublisher()) throws {
         directory = FileManager.default.temporaryDirectory.appendingPathComponent("memry-inbox-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         vault = try Vault.open(vaultId: "vault-inbox-test", directory: directory.path)
         inbox = try vault.inbox(store: TaskTestKeychain())
         store = InboxStore(
             core: inbox, vaultId: "vault-inbox-test", vaultDirectory: directory, filler: nil,
-            transcription: .scripted
+            transcription: .scripted, knownLinksPublisher: knownLinksPublisher
         )
     }
 }
@@ -369,6 +369,90 @@ struct InboxStoreTests {
         await vault.store.knownLinksPublisher.publish(items: [], root: root, generation: 1)
         #expect(await vault.store.knownLinksPublisher.writeCount == 2)
         #expect(ShareQueue.isKnown(link, root: root))
+    }
+
+    /// Regression test: switching vaults shares one `KnownLinksPublisher` and
+    /// monotonic generation counter so an in-flight publish from the previous
+    /// vault cannot overwrite the new vault's digests or desync the dedup cache.
+    @Test func vault_switch_serializes_known_links_and_blocks_stale_vault_writes() async throws {
+        let sharedPublisher = KnownLinksPublisher()
+        let vaultA = try InboxTestVault(knownLinksPublisher: sharedPublisher)
+        let vaultB = try InboxTestVault(knownLinksPublisher: sharedPublisher)
+        let sharedRoot = FileManager.default.temporaryDirectory
+            .appendingPathComponent("memry-vault-switch-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: sharedRoot, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: sharedRoot) }
+
+        vaultA.store.shareRoot = sharedRoot
+        vaultB.store.shareRoot = sharedRoot
+
+        let linkA = "https://example.com/vault-a/only"
+        let linkB = "https://example.com/vault-b/only"
+        _ = await vaultA.store.capture(linkA)
+        #expect(ShareQueue.isKnown(linkA, root: sharedRoot))
+        #expect(!ShareQueue.isKnown(linkB, root: sharedRoot))
+
+        // Capture a stale snapshot and generation from Vault A before switching to Vault B.
+        let staleItemsA = vaultA.store.items
+        let staleGenA = KnownLinksPublisher.nextGeneration()
+
+        // Switch to Vault B: its capture gets a newer generation and writes Vault B's link.
+        _ = await vaultB.store.capture(linkB)
+        let writesAfterB = await sharedPublisher.writeCount
+        #expect(ShareQueue.isKnown(linkB, root: sharedRoot))
+        #expect(!ShareQueue.isKnown(linkA, root: sharedRoot))
+
+        // Late-arriving write from Vault A with its older generation must be dropped.
+        await sharedPublisher.publish(items: staleItemsA, root: sharedRoot, generation: staleGenA)
+        #expect(await sharedPublisher.writeCount == writesAfterB)
+        #expect(ShareQueue.isKnown(linkB, root: sharedRoot))
+        #expect(!ShareQueue.isKnown(linkA, root: sharedRoot))
+
+        // Subsequent unchanged refresh on Vault B stays deduplicated and coherent with disk.
+        await vaultB.store.refresh()
+        #expect(await sharedPublisher.writeCount == writesAfterB)
+        #expect(ShareQueue.isKnown(linkB, root: sharedRoot))
+    }
+
+    /// Regression test: a transient write failure while an older file exists
+    /// does not poison `lastPublished`, so a subsequent retry with the same
+    /// link set still writes to disk and succeeds.
+    @Test func failed_known_links_write_does_not_poison_cache_and_retries() async throws {
+        let publisher = KnownLinksPublisher()
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("memry-failed-write-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer {
+            try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: root.path)
+            try? FileManager.default.removeItem(at: root)
+        }
+
+        let oldLink = "https://example.com/old-persisted"
+        let newLink = "https://example.com/new-pending"
+        let oldItems = [record(type: "link", created: Date(), sourceUrl: oldLink)]
+        let newItems = [record(type: "link", created: Date(), sourceUrl: newLink)]
+
+        // Seed an older valid file on disk.
+        await publisher.publish(items: oldItems, root: root, generation: KnownLinksPublisher.nextGeneration())
+        #expect(await publisher.writeCount == 1)
+        #expect(ShareQueue.isKnown(oldLink, root: root))
+
+        // Make the directory read-only so atomic temp-file creation fails while the old file remains.
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: root.path)
+        let directOk = ShareQueue.publishKnownLinks(uniqueAddresses: [newLink], root: root)
+        #expect(!directOk)
+
+        await publisher.publish(items: newItems, root: root, generation: KnownLinksPublisher.nextGeneration())
+        #expect(await publisher.writeCount == 1)
+        #expect(ShareQueue.isKnown(oldLink, root: root))
+        #expect(!ShareQueue.isKnown(newLink, root: root))
+
+        // Restore write permissions and retry the exact same `newItems`: must not be skipped.
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: root.path)
+        await publisher.publish(items: newItems, root: root, generation: KnownLinksPublisher.nextGeneration())
+        #expect(await publisher.writeCount == 2)
+        #expect(ShareQueue.isKnown(newLink, root: root))
+        #expect(!ShareQueue.isKnown(oldLink, root: root))
     }
 
     private static let onePixelPNG =
