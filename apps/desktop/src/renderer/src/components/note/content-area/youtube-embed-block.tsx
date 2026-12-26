@@ -10,10 +10,10 @@ function YouTubePlayer({ videoId, title }: { videoId: string; title?: string }) 
 
   if (isPlaying) {
     return (
-      <div className="relative aspect-video overflow-hidden rounded-[10px] bg-black">
+      <div className="relative aspect-video w-full overflow-hidden rounded-[10px] bg-black">
         <iframe
           src={getYouTubeEmbedUrl(videoId)}
-          className="size-full"
+          className="absolute inset-0 h-full w-full"
           // oxlint-disable-next-line react/iframe-missing-sandbox -- YouTube player needs allow-scripts with allow-same-origin to run; origin is the fixed youtube embed host
           sandbox="allow-scripts allow-same-origin allow-presentation"
           allow="autoplay; encrypted-media"
@@ -26,13 +26,18 @@ function YouTubePlayer({ videoId, title }: { videoId: string; title?: string }) 
   return (
     <button
       type="button"
-      className="relative aspect-video w-full overflow-hidden rounded-[10px] bg-muted cursor-pointer group"
+      className="relative block aspect-video w-full overflow-hidden rounded-[10px] bg-muted cursor-pointer group"
       onClick={() => setIsPlaying(true)}
     >
+      {/* Absolute positioning removes the percentage-height-in-flex dependency
+          that triggers WebKit's dirtyForLayoutFromPercentageHeightDescendant
+          re-layout across every embed on each keystroke. */}
       <img
         src={getYouTubeThumbnailUrl(videoId)}
         alt={title || 'YouTube video'}
-        className="size-full object-cover"
+        loading="lazy"
+        decoding="async"
+        className="absolute inset-0 h-full w-full object-cover"
       />
       <div className="absolute inset-0 flex items-center justify-center bg-black/20 group-hover:bg-black/30 transition-colors">
         <div className="flex items-center justify-center size-14 rounded-full bg-red-600 group-hover:bg-red-500 transition-colors shadow-lg">
@@ -45,7 +50,7 @@ function YouTubePlayer({ videoId, title }: { videoId: string; title?: string }) 
 
 // No `contentRef`: BlockNote 0.54 stopped handing one to a block declared
 // `content: "none"`, which this one is.
-function YoutubeEmbedBlockRender({
+export function YoutubeEmbedBlockRender({
   block
 }: {
   block: { props: { videoId: string; videoUrl: string } }
@@ -62,7 +67,10 @@ function YoutubeEmbedBlockRender({
   }
 
   return (
-    <div className="youtube-embed-block my-2" contentEditable={false}>
+    <div
+      className="youtube-embed-block my-2 w-full min-w-0 [contain:layout_style]"
+      contentEditable={false}
+    >
       <YouTubePlayer videoId={videoId} />
       {videoUrl && (
         <a
