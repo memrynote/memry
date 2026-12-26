@@ -205,7 +205,11 @@ test('genuine expiry allows reauthentication without giving another account the 
   expect((await getNote(page, draft.id))?.title).toBe(draft.title)
 })
 
-for (const outcome of ['success', 'failure']) {
+for (const [outcome, verb, route, expectedStatus] of [
+  ['success', 'POST', '/auth/otp/verify', 200],
+  ['failure', 'POST', '/auth/otp/verify', 401],
+  ['recovery info', 'GET', '/auth/recovery-info', 200]
+] as const) {
   test(`backing out of pending email verification ignores late ${outcome} and permits retry`, async ({
     app,
     page,
@@ -235,21 +239,19 @@ for (const outcome of ['success', 'failure']) {
     await request()
     const gate = Promise.withResolvers<void>()
     syncProxy.injectFault({
-      match: (method, path) => method === 'POST' && path === '/auth/otp/verify',
+      match: (method, path) => method === verb && path === route,
       holdUntil: gate.promise,
       maxHits: 1
     })
     try {
-      await code.fill(outcome === 'success' ? OTP_CODE : '000000')
+      await code.fill(outcome === 'failure' ? '000000' : OTP_CODE)
       await expect.poll(() => syncProxy.faultHits()).toBe(1)
       await page.getByRole('button', { name: 'Use a different email' }).click()
       await expect(email).toBeEnabled()
     } finally {
       gate.resolve()
     }
-    await expect
-      .poll(() => syncProxy.countStatus(outcome === 'success' ? 200 : 401, '/auth/otp/verify'))
-      .toBe(1)
+    await expect.poll(() => syncProxy.countStatus(expectedStatus, route)).toBe(1)
     // The proxy sees the response before desktop handles it. Wait for the command to settle.
     await expect
       .poll(() => registrations() > 0 || readMainLog(app.dirs.logDir).includes('auth_verify_otp'))
@@ -277,6 +279,41 @@ for (const outcome of ['success', 'failure']) {
     expect((await getNote(page, draft.id))?.title).toBe(draft.title)
   })
 }
+
+test('backing out after failed first-device registration permits a fresh email attempt', async ({
+  page,
+  syncBootstrap,
+  syncProxy
+}) => {
+  await openAccount(page)
+  const email = page.getByLabel('Email address')
+  const code = page.getByLabel('6-digit verification code')
+  const submit = async () => {
+    await email.fill(syncBootstrap.email)
+    await page.getByRole('button', { name: 'Continue', exact: true }).click()
+    await expect(code).toBeVisible()
+    await seedOtp(syncBootstrap, syncBootstrap.email)
+    await code.fill(OTP_CODE)
+  }
+
+  syncProxy.injectFault({
+    match: (method, path) => method === 'POST' && path === '/auth/devices',
+    status: 503,
+    maxHits: 4
+  })
+  await submit()
+  await expect(page.getByRole('alert')).toBeVisible({ timeout: 30_000 })
+  expect(syncProxy.faultHits()).toBe(4)
+  syncProxy.clearFaults()
+  await page.getByRole('button', { name: 'Use a different email' }).click()
+  await expect(email).toBeEnabled()
+  expect((await account(page)).signedIn).toBe(false)
+  await submit()
+  await expect(page.getByTestId('encryption-setup-create')).toBeVisible()
+  expect(syncProxy.requests({ pathPrefix: '/auth/otp/request' }).length).toBe(2)
+  expect(syncProxy.countStatus(200, '/auth/otp/verify')).toBe(2)
+  expect(syncProxy.countStatus(200, '/auth/devices')).toBe(1)
+})
 
 test('a locked store keeps the account visible and recovers without signing in', async ({
   app,
