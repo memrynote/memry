@@ -1259,6 +1259,9 @@ jobs:
           PACKAGES: ${{ matrix.packages }}
           FEATURES: ${{ matrix.features }}
           PARTITION: ${{ matrix.partition }}
+          # nextest's default is one test per CPU. Most of memry-desktop's test time is vault tests
+          # asleep until a file watcher goes quiet, so 4 at a time left the runner idle.
+          NEXTEST_TEST_THREADS: ${{ matrix.group == 'desktop' && '12' || 'num-cpus' }}
         run: |
           FILTER=
           # $PACKAGES is `-p <crate>` words. The filter names this group's entries only: nextest refuses a
@@ -1519,6 +1522,9 @@ jobs:
       - name: Test
         env:
           PARTITION: ${{ matrix.partition }}
+          # As in rust-tests-linux. Windows keeps one test per CPU: ten at once saved about a minute a
+          # partition and one index wait passed its 25 s deadline (#8018).
+          NEXTEST_TEST_THREADS: ${{ runner.os == 'macOS' && '8' || 'num-cpus' }}
         run: |
           FILTER=
           if [ "$NEXTEST_PROFILE" = scheduled ]; then FILTER=$(node ../scripts/check-quarantine.mjs --filter); fi
