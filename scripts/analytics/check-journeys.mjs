@@ -121,7 +121,7 @@ function report(file, extra = '') {
       input: fixture + extra + sql + ';',
       encoding: 'utf8'
     }),
-    (key, value) => (value !== null && key.endsWith('_installations') ? Number(value) : value)
+    (key, value) => (value !== null && /_(installations|events)$/.test(key) ? Number(value) : value)
   )
 }
 
