@@ -41,7 +41,7 @@ use memry_desktop::vault::config::{VaultConfig, config_path};
 use memry_desktop::vault::consumer::Applied;
 use memry_desktop::vault::move_dir::{Step, simulated_hold};
 use serde_json::{Value, json};
-use vault_env::{Env, QUIET, indexed};
+use vault_env::{Env, QUIET, at_once, indexed};
 
 use crate::vault_settings::{opened_keeping, stored};
 
@@ -475,7 +475,7 @@ pub(crate) fn crashed_after_disk(
 /// move, so each day finishes as a day and the dated note as that note.
 #[test]
 fn a_journal_folder_move_a_crash_cut_short_keeps_its_days() {
-    for config in ["journal", "Diary"] {
+    at_once(["journal", "Diary"], |config| {
         let (mut e, store) =
             opened_keeping(daily("journal"), &[("journal/2025-01-02.md", "A day\n")]);
         let notes = NotesService::new(e.tier.clone(), store.clone());
@@ -487,14 +487,14 @@ fn a_journal_folder_move_a_crash_cut_short_keeps_its_days() {
         assert!(!crossed(&facts), "{config}: {facts:?}");
         quiet(&mut e);
         settles(&mut e, &notes, &note, "Diary");
-    }
+    });
 }
 
 /// The same crash, and the next open cannot read the settings: the folder's move waits, with
 /// its notes' records, for an open that can, which finishes it as above.
 #[test]
 fn a_journal_folder_move_a_crash_cut_short_waits_for_readable_settings() {
-    for config in ["journal", "Diary"] {
+    at_once(["journal", "Diary"], |config| {
         let (mut e, store) =
             opened_keeping(daily("journal"), &[("journal/2025-01-02.md", "A day\n")]);
         let notes = NotesService::new(e.tier.clone(), store.clone());
@@ -516,14 +516,14 @@ fn a_journal_folder_move_a_crash_cut_short_waits_for_readable_settings() {
         assert!(!e.vault.join("journal").exists());
         fs::write(config_path(&e.vault), daily(config).to_string()).unwrap();
         settles(&mut e, &notes, &note, "Diary");
-    }
+    });
 }
 
 /// The same, and the settings read again before the next open: a day made then has the setting
 /// follow the folder first, so it lands beside the other days, never in `journal/` again.
 #[test]
 fn a_journal_folder_move_a_crash_cut_short_lands_a_later_day_beside_its_days() {
-    for config in ["journal", "Diary"] {
+    at_once(["journal", "Diary"], |config| {
         let (mut e, store) =
             opened_keeping(daily("journal"), &[("journal/2025-01-02.md", "A day\n")]);
         let notes = NotesService::new(e.tier.clone(), store.clone());
@@ -542,7 +542,7 @@ fn a_journal_folder_move_a_crash_cut_short_lands_a_later_day_beside_its_days() {
         std::thread::sleep(QUIET);
         e.drain();
         settles(&mut e, &notes, &note, "Diary");
-    }
+    });
 }
 
 /// A crash before the setting followed, and a folder made where the journal was before the next
@@ -569,7 +569,7 @@ fn a_journal_folder_move_a_crash_cut_short_with_a_folder_made_where_it_was_still
 /// then made by hand (R5).
 #[test]
 fn a_folder_moved_by_hand_after_an_app_move_keeps_its_notes() {
-    for undone in [false, true] {
+    at_once([false, true], |undone| {
         let (mut e, notes) = journal_vault(
             daily("journal"),
             &[("Notes/A.md", "Note A\n"), ("Notes/B.md", "Note B\n")],
@@ -608,5 +608,5 @@ fn a_folder_moved_by_hand_after_an_app_move_keeps_its_notes() {
             );
             assert!(!outbox(&e, id).contains(&"delete".to_owned()), "{id}");
         }
-    }
+    });
 }
