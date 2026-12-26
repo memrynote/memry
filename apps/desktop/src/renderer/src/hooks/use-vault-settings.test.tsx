@@ -1,3 +1,4 @@
+import { Activity, memo } from 'react'
 import { act, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { GENERAL_SETTINGS_DEFAULTS } from '@memry/contracts/settings-schemas'
@@ -379,6 +380,83 @@ describe('useVaultSettings caching and invalidation', () => {
     await waitFor(() => {
       expect(screen.getByTestId('row-0')).toHaveTextContent('YYYY-MM-DD|12h')
       expect(screen.getByTestId('row-1')).toHaveTextContent('YYYY-MM-DD|12h')
+    })
+  })
+
+  it('re-binds preserved fibers to the canonical store across Activity hide -> switch -> reveal', async () => {
+    const MemoConsumer = memo(DateFormatConsumer)
+
+    vi.mocked(commands.settingsGetGroup).mockResolvedValueOnce({
+      ...GENERAL_SETTINGS_DEFAULTS,
+      dateFormat: 'DD.MM.YYYY',
+      clockFormat: '24h'
+    })
+
+    function VaultShell({
+      mode,
+      showSibling
+    }: {
+      mode: 'visible' | 'hidden'
+      showSibling: boolean
+    }) {
+      return (
+        <Activity mode={mode}>
+          <VaultScopeProvider vaultPath="/vault-a">
+            <MemoConsumer index={0} />
+            {showSibling && <MemoConsumer index={1} />}
+          </VaultScopeProvider>
+        </Activity>
+      )
+    }
+
+    const { rerender } = render(<VaultShell mode="visible" showSibling={false} />)
+    await waitFor(() => {
+      expect(screen.getByTestId('row-0')).toHaveTextContent('DD.MM.YYYY|24h')
+    })
+    expect(getVaultSettingsStoreCount()).toBe(1)
+
+    // Switch Vault A -> Vault B: Vault A Activity hides and its store is evicted.
+    await act(async () => {
+      emitVaultStatus('/vault-b', true)
+    })
+    rerender(<VaultShell mode="hidden" showSibling={false} />)
+    await act(async () => {
+      await Promise.resolve()
+    })
+    expect(getVaultSettingsStoreCount()).toBe(0)
+
+    // Switch back Vault B -> Vault A: Activity reveals preserved MemoConsumer without re-rendering it,
+    // and a new sibling mounts alongside it. Both must share 1 canonical store and reload fresh settings.
+    vi.mocked(commands.settingsGetGroup).mockResolvedValueOnce({
+      ...GENERAL_SETTINGS_DEFAULTS,
+      dateFormat: 'YYYY-MM-DD',
+      clockFormat: '12h'
+    })
+
+    rerender(<VaultShell mode="visible" showSibling />)
+    await act(async () => {
+      emitVaultStatus('/vault-a', true)
+    })
+
+    await waitFor(() => {
+      expect(screen.getByTestId('row-0')).toHaveTextContent('YYYY-MM-DD|12h')
+      expect(screen.getByTestId('row-1')).toHaveTextContent('YYYY-MM-DD|12h')
+    })
+    expect(getVaultSettingsStoreCount()).toBe(1)
+
+    // Live settings:changed updates BOTH the preserved fiber and the newly mounted sibling.
+    vi.mocked(commands.settingsGetGroup).mockResolvedValue({
+      ...GENERAL_SETTINGS_DEFAULTS,
+      dateFormat: 'MM/DD/YYYY',
+      clockFormat: '24h'
+    })
+    await act(async () => {
+      emitSettingsChanged('general', ['dateFormat', 'clockFormat'])
+    })
+
+    await waitFor(() => {
+      expect(screen.getByTestId('row-0')).toHaveTextContent('MM/DD/YYYY|24h')
+      expect(screen.getByTestId('row-1')).toHaveTextContent('MM/DD/YYYY|24h')
     })
   })
 })

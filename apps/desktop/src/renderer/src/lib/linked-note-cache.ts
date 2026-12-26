@@ -1,4 +1,11 @@
-import { useContext, useEffect, useLayoutEffect, useMemo, useSyncExternalStore } from 'react'
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useSyncExternalStore
+} from 'react'
 import { QueryClientContext, type QueryClient } from '@tanstack/react-query'
 import type { FileType } from '@memry/shared/file-types'
 import { useVaultScope } from '@/contexts/vault-scope'
@@ -87,9 +94,23 @@ function lookupFromQueryClient(
   return undefined
 }
 
+function defaultVersionKey(noteIds: readonly string[]): string {
+  if (noteIds.length === 0) return ''
+  let key = '0'
+  for (let i = 0; i < noteIds.length; i++) key += ':0'
+  return key
+}
+
 const UNSCOPED_KEY = '__unscoped__'
 const stores = new Map<string, LinkedNoteStore>()
 let stopModuleVaultWatch: (() => void) | null = null
+// Bumped whenever a store is evicted so a recreated store after `<Activity>` hide -> reveal
+// produces a distinct snapshot key and forces preserved fibers to pick up fresh data.
+let evictedStoreEpoch = 0
+
+function storeKey(scope: string | null): string {
+  return scope ?? UNSCOPED_KEY
+}
 
 function ensureModuleVaultWatch(): void {
   stopModuleVaultWatch ??= subscribeToEvent(events.vaultStatusChangedEvent, ({ isOpen, path }) => {
@@ -101,6 +122,7 @@ function ensureModuleVaultWatch(): void {
 
 function evictStore(key: string, store: LinkedNoteStore): void {
   if (stores.get(key) !== store) return
+  evictedStoreEpoch++
   store.dispose()
   stores.delete(key)
   if (stores.size === 0) {
@@ -118,7 +140,7 @@ class LinkedNoteStore {
   private readonly listenersByNoteId = new Map<string, Set<() => void>>()
   private totalSubscriptions = 0
   private generation = 0
-  private globalVersion = 0
+  private globalVersion: number
   private vaultActive = true
   private loadedVaultPath: string | null = null
   private queryClient: QueryClient | undefined
@@ -126,9 +148,10 @@ class LinkedNoteStore {
   private unsubQueryCache: (() => void) | null = null
   private detachToken = 0
 
-  constructor(key: string, scope: string | null) {
+  constructor(key: string, scope: string | null, initialGlobalVersion: number) {
     this.key = key
     this.scope = scope
+    this.globalVersion = initialGlobalVersion
     this.loadedVaultPath = scope ?? getCachedVaultStatus()?.path ?? null
   }
 
@@ -434,10 +457,10 @@ class LinkedNoteStore {
 }
 
 function getLinkedNoteStore(scope: string | null): LinkedNoteStore {
-  const key = scope ?? UNSCOPED_KEY
+  const key = storeKey(scope)
   let store = stores.get(key)
   if (!store) {
-    store = new LinkedNoteStore(key, scope)
+    store = new LinkedNoteStore(key, scope, evictedStoreEpoch)
     stores.set(key, store)
     ensureModuleVaultWatch()
   }
@@ -455,43 +478,60 @@ export function resetLinkedNoteCache(): void {
   stores.clear()
   stopModuleVaultWatch?.()
   stopModuleVaultWatch = null
+  evictedStoreEpoch = 0
 }
 
 registerRendererCacheReset(resetLinkedNoteCache)
 
 export function useLinkedNoteInfo(noteIds: readonly string[]): Record<string, LinkedNoteInfo> {
   const scope = useVaultScope()
+  const key = storeKey(scope)
   const queryClient = useContext(QueryClientContext)
-  const store = getLinkedNoteStore(scope)
-
-  useLayoutEffect(() => {
-    store.attachQueryClient(queryClient)
-  }, [store, queryClient])
 
   const idsKey = noteIds.join('\0')
   const stableIds = useMemo(() => (idsKey ? idsKey.split('\0') : []), [idsKey])
 
-  const subscribe = useMemo(
-    () => (listener: () => void) => store.subscribe(stableIds, listener),
-    [store, stableIds]
+  // Always resolve the canonical store by `scope` at call time rather than closing over
+  // an evictable instance, so fibers preserved across `<Activity>` hide -> reveal re-bind
+  // to the live canonical store instead of a disposed one.
+  useLayoutEffect(() => {
+    if (stableIds.length === 0) return
+    getLinkedNoteStore(scope).attachQueryClient(queryClient)
+  }, [scope, queryClient, stableIds.length])
+
+  const subscribe = useCallback(
+    (listener: () => void) => {
+      if (stableIds.length === 0) return () => undefined
+      const store = getLinkedNoteStore(scope)
+      store.attachQueryClient(queryClient)
+      return store.subscribe(stableIds, listener)
+    },
+    [scope, queryClient, stableIds]
   )
-  const getSnapshot = useMemo(() => () => store.getVersionKey(stableIds), [store, stableIds])
+
+  const getSnapshot = useCallback(
+    () => stores.get(key)?.getVersionKey(stableIds) ?? defaultVersionKey(stableIds),
+    [key, stableIds]
+  )
 
   const versionKey = useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
 
   useEffect(() => {
+    if (stableIds.length === 0) return
+    const store = getLinkedNoteStore(scope)
     for (const id of stableIds) {
       store.ensureLoaded(id, queryClient)
     }
-  }, [store, stableIds, queryClient])
+  }, [scope, stableIds, queryClient])
 
   return useMemo(() => {
     if (stableIds.length === 0 || versionKey.length === 0) return EMPTY_INFO_RECORD
+    const store = stores.get(key)
     const result: Record<string, LinkedNoteInfo> = {}
     for (const id of stableIds) {
-      const info = store.getInfo(id, queryClient)
+      const info = store ? store.getInfo(id, queryClient) : lookupFromQueryClient(queryClient, id)
       if (info) result[id] = info
     }
     return result
-  }, [store, stableIds, queryClient, versionKey])
+  }, [key, stableIds, queryClient, versionKey])
 }

@@ -1,4 +1,4 @@
-import type React from 'react'
+import { Activity, memo, type ReactNode } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -276,7 +276,7 @@ describe('TaskLinkedNoteIndicator caching and invalidation', () => {
       makeNote('shared-id', 'Vault A Note', 'notes/a.md')
     )
 
-    const Wrapper = ({ vault, children }: { vault: string; children: React.ReactNode }) => (
+    const Wrapper = ({ vault, children }: { vault: string; children: ReactNode }) => (
       <VaultScopeProvider vaultPath={vault}>{children}</VaultScopeProvider>
     )
 
@@ -480,5 +480,65 @@ describe('TaskLinkedNoteIndicator caching and invalidation', () => {
     expect(await screen.findByText('Refetched From Walk')).toBeInTheDocument()
     expect(notesService.getFile).toHaveBeenCalledTimes(0)
     expect(notesService.get).toHaveBeenCalledTimes(0)
+  })
+
+  it('re-binds preserved fibers to the canonical store across Activity hide -> switch -> reveal', async () => {
+    const MemoIndicator = memo(TaskLinkedNoteIndicator)
+    const preservedTask = makeTask('t-preserved', ['note-act'])
+    const siblingTask = makeTask('t-sibling', ['note-act'])
+
+    vi.mocked(notesService.get).mockResolvedValueOnce(makeNote('note-act', 'Vault A v1'))
+
+    function VaultShell({
+      mode,
+      showSibling
+    }: {
+      mode: 'visible' | 'hidden'
+      showSibling: boolean
+    }) {
+      return (
+        <Activity mode={mode}>
+          <VaultScopeProvider vaultPath="/vault-a">
+            <MemoIndicator task={preservedTask} />
+            {showSibling && <MemoIndicator task={siblingTask} />}
+          </VaultScopeProvider>
+        </Activity>
+      )
+    }
+
+    const { rerender } = render(<VaultShell mode="visible" showSibling={false} />)
+    expect(await screen.findByText('Vault A v1')).toBeInTheDocument()
+    expect(getLinkedNoteStoreCount()).toBe(1)
+
+    // Switch Vault A -> Vault B: Vault A Activity hides and evicts store1.
+    act(() => {
+      emitVaultStatus('/vault-b', true)
+    })
+    rerender(<VaultShell mode="hidden" showSibling={false} />)
+    await act(async () => {
+      await Promise.resolve()
+    })
+    expect(getLinkedNoteStoreCount()).toBe(0)
+
+    // Switch back Vault B -> Vault A: Activity reveals preserved MemoIndicator without
+    // changing its props, and mounts a sibling referencing the same note.
+    vi.mocked(notesService.get).mockResolvedValueOnce(makeNote('note-act', 'Vault A v2'))
+
+    rerender(<VaultShell mode="visible" showSibling />)
+    act(() => {
+      emitVaultStatus('/vault-a', true)
+    })
+
+    await waitFor(() => {
+      expect(screen.getAllByText('Vault A v2')).toHaveLength(2)
+    })
+    expect(getLinkedNoteStoreCount()).toBe(1)
+
+    // Live rename event updates BOTH the preserved fiber and the newly mounted sibling.
+    act(() => {
+      emitNoteRenamed('note-act', 'Vault A v3 Live')
+    })
+
+    expect(screen.getAllByText('Vault A v3 Live')).toHaveLength(2)
   })
 })

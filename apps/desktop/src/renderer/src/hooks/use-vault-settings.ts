@@ -24,7 +24,22 @@ interface ManagedSettingsStore {
 
 const UNSCOPED_KEY = '__unscoped__'
 const stores = new Map<string, ManagedSettingsStore>()
+const defaultSnapshots = new WeakMap<object, VaultSettingsSnapshot<object>>()
 let stopModuleVaultWatch: (() => void) | null = null
+
+function storeKey(scope: string | null, group: VaultSettingsGroup): string {
+  return `${scope ?? UNSCOPED_KEY}\0${group}`
+}
+
+function getDefaultSnapshot<T extends object>(defaults: T): VaultSettingsSnapshot<T> {
+  let snapshot = defaultSnapshots.get(defaults)
+  if (!snapshot) {
+    snapshot = { settings: defaults, isLoading: true, error: null }
+    defaultSnapshots.set(defaults, snapshot)
+  }
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- WeakMap keyed by `defaults: T` stores `VaultSettingsSnapshot<T>`
+  return snapshot as VaultSettingsSnapshot<T>
+}
 
 function ensureModuleVaultWatch(): void {
   stopModuleVaultWatch ??= subscribeToEvent(events.vaultStatusChangedEvent, ({ isOpen, path }) => {
@@ -77,7 +92,7 @@ class VaultSettingsStore<T extends object> implements ManagedSettingsStore {
     this.defaults = defaults
     this.read = read
     this.describeError = describeError
-    this.snapshot = { settings: defaults, isLoading: true, error: null }
+    this.snapshot = getDefaultSnapshot(defaults)
   }
 
   setHandlers(read: () => Promise<T>, describeError: (error: unknown) => string): void {
@@ -139,7 +154,7 @@ class VaultSettingsStore<T extends object> implements ManagedSettingsStore {
           // whose vault was closed or switched away so evicted vaults never leak.
           if (!this.loaded || this.detachedByVaultSwitch) {
             if (!this.loaded) {
-              this.snapshot = { settings: this.defaults, isLoading: true, error: null }
+              this.snapshot = getDefaultSnapshot(this.defaults)
             }
             evictStore(this.key, this)
           }
@@ -269,7 +284,7 @@ function getStore<T extends object>(
   read: () => Promise<T>,
   describeError: (error: unknown) => string
 ): VaultSettingsStore<T> {
-  const key = `${scope ?? UNSCOPED_KEY}\0${group}`
+  const key = storeKey(scope, group)
   const existing = stores.get(key)
   if (existing) {
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- key pairs the group name with its fixed settings shape T
@@ -303,16 +318,38 @@ export function useVaultSettings<T extends object>(
   describeError: (error: unknown) => string = extractErrorMessage
 ) {
   const scope = useVaultScope()
-  const store = getStore(scope, group, defaults, read, describeError)
+  const key = storeKey(scope, group)
 
+  // Always resolve the canonical store by `(scope, group)` at call time rather than
+  // closing over a store instance, so a fiber preserved across `<Activity>` hide -> reveal
+  // attaches to the live store instead of an evicted instance.
   useLayoutEffect(() => {
-    store.setHandlers(read, describeError)
-  }, [store, read, describeError])
+    getStore(scope, group, defaults, read, describeError).setHandlers(read, describeError)
+  }, [scope, group, defaults, read, describeError])
 
-  const snapshot = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot)
+  const subscribe = useCallback(
+    (listener: () => void) =>
+      getStore(scope, group, defaults, read, describeError).subscribe(listener),
+    [scope, group, defaults, read, describeError]
+  )
 
-  const setError = useCallback((error: string | null) => store.setError(error), [store])
-  const applyPatch = useCallback((patch: Partial<T>) => store.applyPatch(patch), [store])
+  const getSnapshot = useCallback((): VaultSettingsSnapshot<T> => {
+    const existing = stores.get(key)
+    if (!existing) return getDefaultSnapshot(defaults)
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- key pairs the group name with its fixed settings shape T
+    return (existing as VaultSettingsStore<T>).getSnapshot()
+  }, [key, defaults])
+
+  const snapshot = useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
+
+  const setError = useCallback(
+    (error: string | null) => getStore(scope, group, defaults, read, describeError).setError(error),
+    [scope, group, defaults, read, describeError]
+  )
+  const applyPatch = useCallback(
+    (patch: Partial<T>) => getStore(scope, group, defaults, read, describeError).applyPatch(patch),
+    [scope, group, defaults, read, describeError]
+  )
 
   return {
     settings: snapshot.settings,
