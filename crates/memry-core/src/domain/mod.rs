@@ -97,6 +97,7 @@ pub mod similarity;
 pub mod sticky_draft;
 pub mod tag_admin;
 pub mod tag_body_rename;
+pub(crate) mod tag_carriers;
 pub mod tag_categories;
 pub(crate) mod tag_definition_merge;
 pub mod tag_fields;

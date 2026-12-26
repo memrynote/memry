@@ -287,11 +287,13 @@ pub fn update(
     device_id: &str,
     now_ms: i64,
 ) -> Result<Option<Durable<String>>, StorageError> {
-    let before = require_live(conn, project_id)?;
-    let written = update_leaving_notes(conn, project_id, edit, device_id, now_ms)?;
+    let tx = nested_tx::begin(conn).map_err(failed)?;
+    let before = require_live(&tx, project_id)?;
+    let written = update_leaving_notes(&tx, project_id, edit, device_id, now_ms)?;
     if let Some(name) = edit.name.filter(|name| *name != before.name) {
-        links::propagate_rename(conn, project_id, &before.name, name, device_id, now_ms)?;
+        links::propagate_rename(&tx, project_id, &before.name, name, device_id, now_ms)?;
     }
+    tx.commit().map_err(failed)?;
     Ok(written)
 }
 
@@ -379,19 +381,21 @@ pub fn reorder(
     device_id: &str,
     now_ms: i64,
 ) -> Result<Vec<Durable<String>>, StorageError> {
+    let tx = nested_tx::begin(conn).map_err(failed)?;
     for (project_id, _) in positions {
-        require_live(conn, project_id)?;
+        require_live(&tx, project_id)?;
     }
     let mut written = Vec::new();
     for (project_id, position) in positions {
         written.extend(edit_project(
-            conn,
+            &tx,
             project_id,
             vec![("position", Change::set(*position))],
             device_id,
             now_ms,
         )?);
     }
+    tx.commit().map_err(failed)?;
     Ok(written)
 }
 

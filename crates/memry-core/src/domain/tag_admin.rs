@@ -278,35 +278,7 @@ pub fn list(conn: &Connection) -> Result<Vec<TagSummary>, StorageError> {
     Ok(out)
 }
 
-/// `(item_type, item_id, tag)` for every tag entry on a live note, journal or
-/// task; optionally only entries matching `only`.
-pub(crate) fn carriers(
-    conn: &Connection,
-    only: Option<&str>,
-) -> Result<Vec<(String, String, String)>, StorageError> {
-    let mut statement = conn
-        .prepare(
-            "SELECT s.item_type, s.item_id, t.value
-               FROM sync_items s, json_each(s.payload, '$.tags') t
-              WHERE s.item_type IN ('note', 'journal', 'task')
-                AND s.deleted_at IS NULL AND s.payload IS NOT NULL
-                AND json_valid(s.payload)
-                AND json_type(s.payload, '$.tags') = 'array'
-                AND t.type = 'text'",
-        )
-        .map_err(failed)?;
-    let rows = statement
-        .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
-        .map_err(failed)?;
-    let mut out = Vec::new();
-    for row in rows {
-        let (item_type, item_id, tag): (String, String, String) = row.map_err(failed)?;
-        if only.is_none_or(|wanted| tags::same_tag(wanted, &tag)) {
-            out.push((item_type, item_id, tag));
-        }
-    }
-    Ok(out)
-}
+pub(crate) use crate::domain::tag_carriers::{carriers, carriers_of};
 
 pub(crate) fn current_tags(
     conn: &Connection,
@@ -340,7 +312,11 @@ fn write_tags(
     now_ms: i64,
 ) -> Result<(), StorageError> {
     if item_type == "task" {
-        tasks::set_tags(conn, item_id, next, device_id, now_ms)?.acknowledge();
+        if conn.is_autocommit() {
+            tasks::set_tags(conn, item_id, next, device_id, now_ms)?.acknowledge();
+        } else {
+            tasks::set_tags_in(conn, item_id, next, device_id, now_ms)?;
+        }
     } else {
         tags::set(conn, item_type, item_id, next, device_id, now_ms)?;
     }
@@ -373,11 +349,11 @@ pub(crate) fn rewrite_of(
     device_id: &str,
     now_ms: i64,
 ) -> Result<Vec<(String, String)>, StorageError> {
-    let mut items: Vec<(String, String)> = carriers(conn, Some(source))?
+    let mut items: Vec<(String, String)> = carriers_of(conn, types, Some(source))?
         .into_iter()
-        .filter(|(item_type, _, _)| types.contains(&item_type.as_str()))
         .map(|(t, id, _)| (t, id))
         .collect();
+    items.sort();
     items.dedup();
     for (item_type, item_id) in &items {
         let current = current_tags(conn, item_type, item_id)?;
@@ -516,8 +492,10 @@ pub fn merge(
     now_ms: i64,
 ) -> Result<u32, StorageError> {
     let target = merge_target(source, target)?;
-    let docs = rewrite_of(conn, &DOCUMENTS, source, Some(target), device_id, now_ms)?;
-    let tasks = merge_shared(conn, source, target, device_id, now_ms)?;
+    let tx = nested_tx::begin(conn).map_err(failed)?;
+    let docs = rewrite_of(&tx, &DOCUMENTS, source, Some(target), device_id, now_ms)?;
+    let tasks = merge_shared(&tx, source, target, device_id, now_ms)?;
+    tx.commit().map_err(failed)?;
     Ok(item_count(docs.len()).saturating_add(tasks))
 }
 
@@ -529,8 +507,10 @@ pub fn delete(
     device_id: &str,
     now_ms: i64,
 ) -> Result<u32, StorageError> {
-    let docs = rewrite_of(conn, &DOCUMENTS, tag, None, device_id, now_ms)?;
-    let tasks = delete_shared(conn, tag, device_id, now_ms)?;
+    let tx = nested_tx::begin(conn).map_err(failed)?;
+    let docs = rewrite_of(&tx, &DOCUMENTS, tag, None, device_id, now_ms)?;
+    let tasks = delete_shared(&tx, tag, device_id, now_ms)?;
+    tx.commit().map_err(failed)?;
     Ok(item_count(docs.len()).saturating_add(tasks))
 }
 
