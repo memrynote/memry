@@ -1,4 +1,4 @@
-import { useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useT } from '@memry/i18n/renderer'
 
 import {
@@ -9,6 +9,14 @@ import {
   ContextMenuShortcut,
   ContextMenuTrigger
 } from '@/components/ui/context-menu'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuShortcut,
+  DropdownMenuTrigger
+} from '@/components/ui/dropdown-menu'
 import {
   ArrowLeft,
   ArrowUp,
@@ -150,5 +158,158 @@ export const TaskRowMenu = ({
         </ContextMenuItem>
       </ContextMenuContent>
     </ContextMenu>
+  )
+}
+
+interface TaskContextMenuPopoverProps {
+  task: Task
+  x: number
+  y: number
+  /** False where the card has no inline draft to open (kanban cards). */
+  canDraft?: boolean
+  rowAbove?: Task
+  onClose: () => void
+}
+
+/**
+ * Shared pointer-anchored task menu mounted on demand (e.g., one per virtualized
+ * Kanban column) instead of one eager Radix ContextMenu subtree per card.
+ */
+export const TaskContextMenuPopover = ({
+  task,
+  x,
+  y,
+  canDraft = true,
+  rowAbove,
+  onClose
+}: TaskContextMenuPopoverProps): React.JSX.Element | null => {
+  const { t } = useT('tasks')
+  const tree = useSubtaskTree()
+  const expansion = useTaskExpansion()
+  const [open, setOpen] = useState(true)
+  const afterClose = useRef<(() => void) | null>(null)
+  const closedRef = useRef(false)
+
+  useEffect(() => {
+    if (open) return undefined
+    const timer = window.setTimeout(() => {
+      if (closedRef.current) return
+      closedRef.current = true
+      const run = afterClose.current
+      afterClose.current = null
+      run?.()
+      onClose()
+    }, 250)
+    return () => window.clearTimeout(timer)
+  }, [open, onClose])
+
+  if (!tree) return null
+
+  const isDone = task.completedAt !== null
+  const hasChildren = task.subtaskIds.length > 0
+  const grandparentId = task.parentId ? tree.parentOf(task.parentId) : null
+  const canAdd = canDraft && tree.canAddUnder(task.id)
+  const canIndent = rowAbove !== undefined && tree.canMoveUnder(task.id, rowAbove.id)
+
+  return (
+    <DropdownMenu
+      open={open}
+      onOpenChange={(nextOpen) => {
+        if (!nextOpen) setOpen(false)
+      }}
+    >
+      <DropdownMenuTrigger asChild>
+        <span
+          aria-hidden="true"
+          className="fixed size-0 pointer-events-none"
+          style={{ left: x, top: y }}
+        />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent
+        align="start"
+        sideOffset={0}
+        className="w-60"
+        data-testid="task-context-menu"
+        onContextMenu={(event) => event.preventDefault()}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault()
+          if (closedRef.current) return
+          closedRef.current = true
+          const run = afterClose.current
+          afterClose.current = null
+          run?.()
+          onClose()
+        }}
+      >
+        <DropdownMenuItem onSelect={() => tree.openTask(task.id)}>
+          <PanelRight />
+          {t('subtaskTree.menu.open')}
+          <DropdownMenuShortcut>↵</DropdownMenuShortcut>
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => tree.toggleComplete(task.id)}>
+          {isDone ? <RotateCcw /> : <CheckCircle2 />}
+          {isDone ? t('subtaskTree.menu.reopen') : t('subtaskTree.menu.complete')}
+        </DropdownMenuItem>
+
+        <DropdownMenuSeparator />
+
+        {canAdd && (
+          <DropdownMenuItem
+            onSelect={() => {
+              expansion?.expand(task.id)
+              tree.openDraft(task.id)
+            }}
+          >
+            <Plus />
+            {t('subtaskTree.addSubtask')}
+          </DropdownMenuItem>
+        )}
+        {hasChildren && (
+          <DropdownMenuItem onSelect={() => tree.zoomInto(task.id)}>
+            <ZoomIn />
+            {t('subtaskTree.menu.zoom')}
+            <DropdownMenuShortcut>⌘↵</DropdownMenuShortcut>
+          </DropdownMenuItem>
+        )}
+        <DropdownMenuItem onSelect={() => (afterClose.current = () => tree.openMoveUnder(task.id))}>
+          <Move />
+          {t('subtaskTree.menu.moveUnder')}
+          <DropdownMenuShortcut>⇧M</DropdownMenuShortcut>
+        </DropdownMenuItem>
+        {canIndent && rowAbove && (
+          <DropdownMenuItem
+            onSelect={() => {
+              expansion?.expand(rowAbove.id)
+              tree.moveUnder(task.id, rowAbove.id)
+            }}
+          >
+            <CornerDownRight />
+            {t('subtaskTree.menu.indent', { title: rowAbove.title })}
+          </DropdownMenuItem>
+        )}
+        {task.parentId && grandparentId && (
+          <DropdownMenuItem onSelect={() => tree.moveUnder(task.id, grandparentId)}>
+            <ArrowLeft />
+            {t('subtaskTree.menu.outdent')}
+          </DropdownMenuItem>
+        )}
+        {task.parentId && (
+          <DropdownMenuItem onSelect={() => tree.moveUnder(task.id, null)}>
+            <ArrowUp />
+            {t('subtaskTree.menu.topLevel')}
+          </DropdownMenuItem>
+        )}
+
+        <DropdownMenuSeparator />
+
+        <DropdownMenuItem
+          variant="destructive"
+          onSelect={() => (afterClose.current = () => tree.deleteTask(task.id))}
+        >
+          <Trash2 />
+          {t('subtaskTree.menu.delete')}
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }
