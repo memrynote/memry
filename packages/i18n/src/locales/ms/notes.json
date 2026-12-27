@@ -2256,6 +2256,9 @@
       "writing": "Menulis…",
       "writtenBy": "Ditulis oleh {agent}",
       "retry": "Larian terakhir gagal · Cuba lagi",
+      "pausedFailures": "Dijeda selepas ralat berulang · Sambung",
+      "pausedRateLimit": "Dijeda (had ejen dicapai) · Sambung",
+      "pausedBudget": "Dijeda (had kelompok dicapai) · Sambung",
       "captionOff": "Hidupkan Ringkaskan nota panjang dalam Tetapan → AI",
       "captionNoAgent": "Tiada ejen disambungkan · Tetapan → AI",
       "unknownAgent": "AI"

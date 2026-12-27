@@ -2256,6 +2256,9 @@
       "writing": "Wird geschrieben…",
       "writtenBy": "Geschrieben von {agent}",
       "retry": "Letzter Lauf fehlgeschlagen · Erneut versuchen",
+      "pausedFailures": "Nach wiederholten Fehlern pausiert · Fortsetzen",
+      "pausedRateLimit": "Pausiert (Agentenlimit erreicht) · Fortsetzen",
+      "pausedBudget": "Pausiert (Batch-Limit erreicht) · Fortsetzen",
       "captionOff": "Aktiviere „Lange Notizen zusammenfassen“ unter Einstellungen → KI",
       "captionNoAgent": "Kein Agent verbunden · Einstellungen → KI",
       "unknownAgent": "KI"

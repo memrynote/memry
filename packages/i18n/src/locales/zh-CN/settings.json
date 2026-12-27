@@ -1398,7 +1398,11 @@
       "description": "使用你已连接的智能体为长笔记生成更简短的版本，让你可以把笔记折叠为要点。在此设备上运行。",
       "error": "无法更新“总结长笔记”",
       "failed": "上次运行失败 ·",
+      "pausedFailures": "因连续错误已暂停 ·",
+      "pausedRateLimit": "已暂停（达到代理上限） ·",
+      "pausedBudget": "已暂停（达到批处理上限） ·",
       "retry": "重试",
+      "resume": "继续",
       "retryError": "无法重试总结",
       "noAgent": "未找到智能体 ·",
       "openProviders": "Open Providers"

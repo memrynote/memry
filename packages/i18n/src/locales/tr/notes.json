@@ -2256,6 +2256,9 @@
       "writing": "Yazılıyor…",
       "writtenBy": "Yazan: {agent}",
       "retry": "Son çalıştırma başarısız oldu · Yeniden dene",
+      "pausedFailures": "Tekrarlanan hatalar nedeniyle duraklatıldı · Devam et",
+      "pausedRateLimit": "Duraklatıldı (ajan limitine ulaşıldı) · Devam et",
+      "pausedBudget": "Duraklatıldı (toplu işlem limitine ulaşıldı) · Devam et",
       "captionOff": "Ayarlar → Yapay zeka bölümünde Uzun notları özetle seçeneğini açın",
       "captionNoAgent": "Bağlı ajan yok · Ayarlar → Yapay zeka",
       "unknownAgent": "Yapay zeka"

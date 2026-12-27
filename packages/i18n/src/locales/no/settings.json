@@ -1398,7 +1398,11 @@
       "description": "Skriver kortere versjoner av lange notater med den tilkoblede agenten din, slik at du kan folde et notat ned til hovedpunktene. Kjører på denne enheten.",
       "error": "Kunne ikke oppdatere oppsummering av lange notater",
       "failed": "Siste kjøring mislyktes ·",
+      "pausedFailures": "Satt på pause etter gjentatte feil ·",
+      "pausedRateLimit": "Satt på pause (agentgrense nådd) ·",
+      "pausedBudget": "Satt på pause (batchgrense nådd) ·",
       "retry": "Prøv på nytt",
+      "resume": "Fortsett",
       "retryError": "Kunne ikke prøve oppsummeringen på nytt",
       "noAgent": "Fant ingen agent ·",
       "openProviders": "Open Providers"

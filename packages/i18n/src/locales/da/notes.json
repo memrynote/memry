@@ -2256,6 +2256,9 @@
       "writing": "Skriver…",
       "writtenBy": "Skrevet af {agent}",
       "retry": "Seneste kørsel mislykkedes · Prøv igen",
+      "pausedFailures": "Sat på pause efter gentagne fejl · Genoptag",
+      "pausedRateLimit": "Sat på pause (agentgrænse nået) · Genoptag",
+      "pausedBudget": "Sat på pause (batchgrænse nået) · Genoptag",
       "captionOff": "Slå Opsummér lange noter til under Indstillinger → AI",
       "captionNoAgent": "Ingen agent tilsluttet · Indstillinger → AI",
       "unknownAgent": "AI"

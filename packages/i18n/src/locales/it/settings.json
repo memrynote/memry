@@ -1398,7 +1398,11 @@
       "description": "Scrive versioni più brevi delle note lunghe con il tuo agente collegato, così puoi comprimere una nota ai suoi punti chiave. Funziona su questo dispositivo.",
       "error": "Impossibile aggiornare Riassumi note lunghe",
       "failed": "Ultima esecuzione non riuscita ·",
+      "pausedFailures": "In pausa dopo errori ripetuti ·",
+      "pausedRateLimit": "In pausa (limite dell’agente raggiunto) ·",
+      "pausedBudget": "In pausa (limite del batch raggiunto) ·",
       "retry": "Riprova",
+      "resume": "Riprendi",
       "retryError": "Impossibile riprovare il riassunto",
       "noAgent": "Nessun agente trovato ·",
       "openProviders": "Open Providers"
