@@ -1,15 +1,14 @@
 //! Note items in the calendar range projection (split from [`super::projection_sources`] to stay
-//! under the 600-line ceiling): enabled date properties filtered in SQL via JSON1, plus optional
-//! notes by `created_at` queried directly over the date range.
+//! under the 600-line ceiling): enabled date properties queried via the trigger-maintained
+//! `note_date_properties` index (migration 0063), plus optional notes by `created_at` sought via
+//! the partial covering index `idx_notes_live_md_created`.
 
 use std::collections::{HashMap, HashSet};
 
-use rusqlite::{Connection, params, params_from_iter};
-use serde_json::Value;
+use rusqlite::{Connection, params};
 
 use crate::api::errors::StorageError;
 use crate::domain::calendar::CivilDate;
-use crate::domain::journal;
 use crate::domain::notes::failed;
 use crate::storage::repositories::instants;
 
@@ -18,12 +17,6 @@ use super::projection::{
     matches_search, native_source,
 };
 use super::zone::{LocalZone, local_date};
-
-const MAX_SQL_JSON_PROPS: usize = 32;
-
-fn is_safe_sql_json_key(name: &str) -> bool {
-    !name.is_empty() && !name.bytes().any(|b| b < 0x20 || b == b'"' || b == b'\\')
-}
 
 struct NoteCollector<'a> {
     zone: &'a dyn LocalZone,
@@ -95,109 +88,41 @@ impl<'a> NoteCollector<'a> {
     }
 }
 
-fn load_property_items_sql(
+fn load_property_items(
     conn: &Connection,
     collector: &mut NoteCollector<'_>,
 ) -> Result<(), StorageError> {
-    let names = &collector.input.enabled_property_names;
-    // Parameter layout:
-    // ?1 = start_at, ?2 = end_at,
-    // ?3..?(3+k-1) = JSON paths `$."<name>"`,
-    // ?(3+k)..?(3+2k-1) = literal quoted key substrings `"<name>"` for fast C `instr` prefilter.
-    let k = names.len();
-    let mut select_cols = String::new();
-    let mut instr_preds = Vec::with_capacity(k + 1);
-    let mut range_preds = Vec::with_capacity(k);
-    let mut bound: Vec<String> = Vec::with_capacity(2 + 2 * k);
-    bound.push(collector.input.start_at.clone());
-    bound.push(collector.input.end_at.clone());
-    for (idx, name) in names.iter().enumerate() {
-        let p = 3 + idx;
-        bound.push(format!("$.\"{name}\""));
-        select_cols.push_str(&format!(
-            ", CASE WHEN json_type(properties, ?{p}) = 'text' THEN json_extract(properties, ?{p}) END"
-        ));
-        range_preds.push(format!(
-            "(json_type(properties, ?{p}) = 'text' AND json_extract(properties, ?{p}) >= ?1 AND json_extract(properties, ?{p}) < ?2)"
-        ));
-    }
-    for (idx, name) in names.iter().enumerate() {
-        let q = 3 + k + idx;
-        bound.push(format!("\"{name}\""));
-        instr_preds.push(format!("instr(properties, ?{q}) > 0"));
-    }
-    // Keep RFC 8259 `\uXXXX` and `\/` key escapes sound under the literal `instr` prefilter.
-    instr_preds.push("instr(properties, '\\u') > 0".to_owned());
-    if names.iter().any(|name| name.contains('/')) {
-        instr_preds.push("instr(properties, '\\/') > 0".to_owned());
-    }
-
-    let sql = format!(
-        "SELECT id, title{select_cols} FROM notes
-          WHERE deleted_at IS NULL
-            AND {}
-            AND properties IS NOT NULL AND properties != '{{}}' AND properties != ''
-            AND ({})
-            AND CASE WHEN json_valid(properties) THEN ({}) ELSE 0 END",
-        journal::not_a_journal_day("id"),
-        instr_preds.join(" OR "),
-        range_preds.join(" OR "),
-    );
-    let mut stmt = conn.prepare(&sql).map_err(failed)?;
-    let rows = stmt
-        .query_map(params_from_iter(bound.iter()), |row| {
-            let id: String = row.get(0)?;
-            let title: String = row.get(1)?;
-            let mut vals = Vec::with_capacity(k);
-            for idx in 0..k {
-                vals.push(row.get::<_, Option<String>>(2 + idx)?);
-            }
-            Ok((id, title, vals))
-        })
-        .map_err(failed)?;
-    for row in rows {
-        let (id, title, vals) = row.map_err(failed)?;
-        for (name, val) in names.iter().zip(vals.iter()) {
-            if let Some(value) = val.as_deref() {
-                collector.push_property(&id, &title, name, value);
-            }
-        }
-    }
-    Ok(())
-}
-
-fn load_property_items_fallback(
-    conn: &Connection,
-    collector: &mut NoteCollector<'_>,
-) -> Result<(), StorageError> {
+    // `CROSS JOIN` pins the trigger-maintained `note_date_properties` index
+    // (migration 0063) as the outer loop before and after `ANALYZE`, seeking
+    // `(name, value)` directly and excluding journal days via PK lookup.
     let mut stmt = conn
-        .prepare(&format!(
-            "SELECT id, title, properties FROM notes
-              WHERE deleted_at IS NULL
-                AND properties IS NOT NULL AND properties != '{{}}' AND properties != ''
-                AND {}",
-            journal::not_a_journal_day("id")
-        ))
+        .prepare_cached(
+            "SELECT n.id, n.title, p.value
+               FROM note_date_properties p
+               CROSS JOIN notes n ON n.id = p.note_id
+              WHERE p.name = ?1
+                AND p.value >= ?2 AND p.value < ?3
+                AND n.deleted_at IS NULL
+                AND n.id NOT GLOB 'j[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'
+                AND NOT EXISTS (SELECT 1 FROM journal_entries j WHERE j.id = n.id)",
+        )
         .map_err(failed)?;
-    let rows = stmt
-        .query_map([], |row| {
-            Ok((
-                row.get::<_, String>(0)?,
-                row.get::<_, String>(1)?,
-                row.get::<_, String>(2)?,
-            ))
-        })
-        .map_err(failed)?;
-    for row in rows {
-        let (id, title, properties) = row.map_err(failed)?;
-        let Ok(props) = serde_json::from_str::<Value>(&properties) else {
-            continue;
-        };
-        for name in &collector.input.enabled_property_names {
-            let Some(value) = props.get(name).and_then(Value::as_str) else {
-                continue;
-            };
-            collector.push_property(&id, &title, name, value);
+    let start = collector.input.start_at.clone();
+    let end = collector.input.end_at.clone();
+    let names = collector.input.enabled_property_names.clone();
+    for name in &names {
+        let rows = stmt
+            .query_map(params![name, &start, &end], |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, String>(2)?,
+                ))
+            })
+            .map_err(failed)?;
+        for row in rows {
+            let (id, title, value) = row.map_err(failed)?;
+            collector.push_property(&id, &title, name, &value);
         }
     }
     Ok(())
@@ -214,16 +139,7 @@ pub(crate) fn note_items(
     }
     let mut collector = NoteCollector::new(zone, input, search_needle);
     if !input.enabled_property_names.is_empty() {
-        let can_use_sql = input.enabled_property_names.len() <= MAX_SQL_JSON_PROPS
-            && input
-                .enabled_property_names
-                .iter()
-                .all(|name| is_safe_sql_json_key(name));
-        if can_use_sql {
-            load_property_items_sql(conn, &mut collector)?;
-        } else {
-            load_property_items_fallback(conn, &mut collector)?;
-        }
+        load_property_items(conn, &mut collector)?;
     }
 
     if input.show_notes_by_created
@@ -237,15 +153,18 @@ pub(crate) fn note_items(
             .iter()
             .map(|item| (item.source_id.clone(), item.start_at.clone()))
             .collect();
+        // Covered by `idx_notes_live_md_created (created_at, id, title)
+        // WHERE deleted_at IS NULL AND file_type = 'markdown'` (migration 0063).
         let mut stmt = conn
-            .prepare(&format!(
-                "SELECT id, title, created_at FROM notes
-                  WHERE deleted_at IS NULL
-                    AND file_type = 'markdown'
-                    AND created_at >= ?1 AND created_at < ?2
-                    AND {}",
-                journal::not_a_journal_day("id")
-            ))
+            .prepare_cached(
+                "SELECT n.id, n.title, n.created_at
+                   FROM notes n
+                  WHERE n.deleted_at IS NULL
+                    AND n.file_type = 'markdown'
+                    AND n.created_at >= ?1 AND n.created_at < ?2
+                    AND n.id NOT GLOB 'j[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'
+                    AND NOT EXISTS (SELECT 1 FROM journal_entries j WHERE j.id = n.id)",
+            )
             .map_err(failed)?;
         let rows = stmt
             .query_map(params![start, end], |row| {
