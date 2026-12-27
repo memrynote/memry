@@ -37,7 +37,7 @@ import { toast } from 'sonner'
 import { extractErrorMessage } from '@/lib/ipc-error'
 import { useT } from '@memry/i18n/renderer'
 import { useFileActionLabels } from '@/hooks/use-file-action-labels'
-import { lazy, Suspense, useState } from 'react'
+import { lazy, Suspense, useRef, useState } from 'react'
 import { isMetadataEditableRow } from './row-metadata-editability'
 
 const LazyEmojiPicker = lazy(async () => ({
@@ -47,8 +47,8 @@ const LazyEmojiPicker = lazy(async () => ({
 const log = createLogger('Component:RowContextMenu')
 
 interface RowContextMenuProps {
-  /** Note data for the row */
-  note: NoteWithProperties
+  /** Note data for the active row (null when a previously targeted row disappeared) */
+  note: NoteWithProperties | null
   /** Whether this row is part of a multi-selection */
   isPartOfSelection: boolean
   /** Total selected notes count (for bulk actions) */
@@ -57,7 +57,9 @@ interface RowContextMenuProps {
   selectedNoteIds: string[]
   /** Optional contextmenu handler passed to the Radix trigger (e.g., to suppress menu on empty space) */
   onTriggerContextMenu?: (event: React.MouseEvent) => void
-  /** Children to wrap (the table row) */
+  /** Called when the menu closes without opening the icon picker dialog (for focus restoration) */
+  onCloseAutoFocus?: (event: Event) => void
+  /** Children to wrap (the table row or hoisted table/list container) */
   children: React.ReactNode
   /** Callback when note should be opened */
   onNoteOpen?: (noteId: string) => void
@@ -88,6 +90,7 @@ export function RowContextMenu({
   selectedCount,
   selectedNoteIds,
   onTriggerContextMenu,
+  onCloseAutoFocus,
   children,
   onNoteOpen,
   onOpenInNewTab,
@@ -102,16 +105,25 @@ export function RowContextMenu({
   // The picker is hosted in a centred dialog rather than a popover: a context
   // menu has no stable element to anchor to (the row spans the whole table),
   // and a dialog is the one placement that can never land off screen.
-  const [isIconPickerOpen, setIsIconPickerOpen] = useState(false)
+  // Keyed by note id so a hoisted menu automatically closes the dialog if the
+  // targeted row disappears or changes underneath it.
+  const [iconPickerNoteId, setIconPickerNoteId] = useState<string | null>(null)
+  const [menuOpen, setMenuOpen] = useState(false)
+  const [suppressedWhileOpen, setSuppressedWhileOpen] = useState(false)
+  const openingIconPickerRef = useRef(false)
+  if (iconPickerNoteId !== null && note?.id !== iconPickerNoteId) {
+    setIconPickerNoteId(null)
+  }
+  const isIconPickerOpen = iconPickerNoteId !== null && note?.id === iconPickerNoteId
 
   // Delete and Move to Folder are notes-only IPCs (notesService.delete /
   // notesService.move). Folder view rows are always notes (kind absent),
   // but tag view can show task and inbox rows too — those must never offer
   // (or invoke) these actions.
-  const isNote = (note.kind ?? 'note') === 'note'
+  const isNote = note !== null && (note.kind ?? 'note') === 'note'
   // The main process refuses metadata writes on a PDF/image/audio/video row,
   // so an icon item there could only ever fail.
-  const canSetIcon = isMetadataEditableRow(note) && !!onSetIcon
+  const canSetIcon = note !== null && isMetadataEditableRow(note) && !!onSetIcon
 
   // The bulk items act on `selectedNoteIds` (the note-only subset of the
   // selection), so they must be labelled with that count and hidden entirely
@@ -121,17 +133,30 @@ export function RowContextMenu({
 
   // Determine if we should show bulk actions
   const showBulkActions = isPartOfSelection && selectedCount > 1 && selectedNoteCount > 0
+  const hasMenuTarget = showBulkActions || note !== null
+
+  // Radix ContextMenu.Root is uncontrolled: if the targeted row disappears while
+  // the menu is open, unmount ContextMenuContent (releasing DismissableLayer and
+  // body pointer-events) and suppress re-showing until the next contextmenu event.
+  if (menuOpen && !hasMenuTarget) {
+    setMenuOpen(false)
+    setSuppressedWhileOpen(true)
+  }
+  const canRenderMenuContent = !suppressedWhileOpen && hasMenuTarget
 
   // Single note actions
   const handleOpen = (): void => {
+    if (!note) return
     onNoteOpen?.(note.id)
   }
 
   const handleOpenInNewTab = (): void => {
+    if (!note) return
     onOpenInNewTab?.(note.id)
   }
 
   const handleOpenExternal = async (): Promise<void> => {
+    if (!note) return
     try {
       await notesService.openExternal(note.id)
     } catch (err) {
@@ -146,6 +171,7 @@ export function RowContextMenu({
   }
 
   const handleRevealInFinder = async (): Promise<void> => {
+    if (!note) return
     try {
       await notesService.revealInFinder(note.id)
     } catch (err) {
@@ -157,6 +183,7 @@ export function RowContextMenu({
   }
 
   const handleRevealInSidebar = (): void => {
+    if (!note) return
     // Use existing reveal-in-sidebar event pattern
     window.dispatchEvent(
       new CustomEvent('reveal-in-sidebar', {
@@ -169,6 +196,7 @@ export function RowContextMenu({
   }
 
   const handleCopyLink = async (): Promise<void> => {
+    if (!note) return
     try {
       const link = `memry://note/${note.id}`
       await navigator.clipboard.writeText(link)
@@ -184,18 +212,18 @@ export function RowContextMenu({
   }
 
   const handleSetIcon = (icon: string | null): void => {
-    if (!canSetIcon) return
+    if (!note || !canSetIcon) return
     onSetIcon?.(note.id, icon)
   }
 
   const handleDelete = (): void => {
-    if (!isNote) return
+    if (!note || !isNote) return
     onDelete?.([note.id])
   }
 
   // Move to folder actions
   const handleMoveToFolder = (): void => {
-    if (!isNote) return
+    if (!note || !isNote) return
     onMoveToFolder?.([note.id])
   }
 
@@ -208,126 +236,165 @@ export function RowContextMenu({
     onDelete?.(selectedNoteIds)
   }
 
+  const handleOpenIconPicker = (): void => {
+    if (!note || !canSetIcon) return
+    openingIconPickerRef.current = true
+    setIconPickerNoteId(note.id)
+  }
+
+  const handleMenuCloseAutoFocus = (event: Event): void => {
+    if (openingIconPickerRef.current) {
+      openingIconPickerRef.current = false
+      return
+    }
+    onCloseAutoFocus?.(event)
+  }
+
+  const handleTriggerContextMenu = (event: React.MouseEvent): void => {
+    onTriggerContextMenu?.(event)
+    if (!event.defaultPrevented) {
+      setSuppressedWhileOpen(false)
+    }
+  }
+
+  const handleMenuOpenChange = (open: boolean): void => {
+    setMenuOpen(open)
+    if (!open) {
+      setSuppressedWhileOpen(false)
+    }
+  }
+
   return (
     <>
-      <ContextMenu>
-        <ContextMenuTrigger asChild onContextMenu={onTriggerContextMenu}>
+      <ContextMenu onOpenChange={handleMenuOpenChange}>
+        <ContextMenuTrigger asChild onContextMenu={handleTriggerContextMenu}>
           {children}
         </ContextMenuTrigger>
-        <ContextMenuContent className="w-52">
-          {showBulkActions ? (
-            // Bulk actions menu (multi-select)
-            <>
-              <ContextMenuItem onClick={handleBulkMoveToFolder}>
-                <FolderInput className="me-2 h-4 w-4" />
-                {tPhaseF('tree.actions.moveSelectedItems', { count: selectedNoteCount })}
-                <ContextMenuShortcut>⇧⌘M</ContextMenuShortcut>
-              </ContextMenuItem>
-              <ContextMenuSeparator />
-              <ContextMenuItem variant="destructive" onClick={handleBulkDelete}>
-                <Trash2 className="me-2 h-4 w-4" />
-                {tPhaseF('tree.actions.deleteSelectedItems', { count: selectedNoteCount })}
-              </ContextMenuItem>
-            </>
-          ) : (
-            // Single note actions menu
-            <>
-              {/* Open actions */}
-              <ContextMenuItem onClick={handleOpen}>
-                <FileText className="me-2 h-4 w-4" />
-
-                {tPhaseF('phaseF.componentsFolderViewRowContextMenu.open')}
-              </ContextMenuItem>
-              <ContextMenuItem onClick={handleOpenInNewTab}>
-                <FileText className="me-2 h-4 w-4" />
-                {tPhaseF('tree.actions.openInNewTab')}
-                <ContextMenuShortcut>⌘↵</ContextMenuShortcut>
-              </ContextMenuItem>
-
-              <ContextMenuSeparator />
-
-              {/* External actions */}
-              <ContextMenuItem onClick={() => void handleOpenExternal()}>
-                <ExternalLink className="me-2 h-4 w-4" />
-
-                {tPhaseF('phaseF.componentsFolderViewRowContextMenu.openInExternalEditor')}
-              </ContextMenuItem>
-              <ContextMenuItem onClick={() => void handleRevealInFinder()}>
-                <FolderOpen className="me-2 h-4 w-4" />
-
-                {fileActions.revealInFolder}
-              </ContextMenuItem>
-              <ContextMenuItem onClick={handleRevealInSidebar}>
-                <PanelLeft className="me-2 h-4 w-4" />
-
-                {tPhaseF('phaseF.componentsFolderViewRowContextMenu.revealInSidebar')}
-              </ContextMenuItem>
-
-              <ContextMenuSeparator />
-
-              {/* Utility actions */}
-              <ContextMenuItem onClick={() => void handleCopyLink()}>
-                <Link className="me-2 h-4 w-4" />
-
-                {tPhaseF('phaseF.componentsFolderViewRowContextMenu.copyLink')}
-              </ContextMenuItem>
-              {canSetIcon && (
-                <ContextMenuItem onClick={() => setIsIconPickerOpen(true)}>
-                  <Smile className="me-2 h-4 w-4" />
-                  {tPhaseF('tree.actions.setIcon')}
-                </ContextMenuItem>
-              )}
-              {canSetIcon && note.emoji && (
-                <ContextMenuItem onClick={() => handleSetIcon(null)}>
-                  <X className="me-2 h-4 w-4" />
-                  {tPhaseF('tree.actions.removeIcon')}
-                </ContextMenuItem>
-              )}
-              {isNote && (
-                <ContextMenuItem onClick={handleMoveToFolder}>
+        {canRenderMenuContent && (
+          <ContextMenuContent className="w-52" onCloseAutoFocus={handleMenuCloseAutoFocus}>
+            {showBulkActions ? (
+              // Bulk actions menu (multi-select)
+              <>
+                <ContextMenuItem onClick={handleBulkMoveToFolder}>
                   <FolderInput className="me-2 h-4 w-4" />
-                  {tPhaseF('editor.toolbar.moveToFolder')}
+                  {tPhaseF('tree.actions.moveSelectedItems', { count: selectedNoteCount })}
                   <ContextMenuShortcut>⇧⌘M</ContextMenuShortcut>
                 </ContextMenuItem>
-              )}
+                <ContextMenuSeparator />
+                <ContextMenuItem variant="destructive" onClick={handleBulkDelete}>
+                  <Trash2 className="me-2 h-4 w-4" />
+                  {tPhaseF('tree.actions.deleteSelectedItems', { count: selectedNoteCount })}
+                </ContextMenuItem>
+              </>
+            ) : note ? (
+              // Single note actions menu
+              <>
+                {/* Open actions */}
+                <ContextMenuItem onClick={handleOpen}>
+                  <FileText className="me-2 h-4 w-4" />
 
-              {isNote && (
-                <>
-                  <ContextMenuSeparator />
+                  {tPhaseF('phaseF.componentsFolderViewRowContextMenu.open')}
+                </ContextMenuItem>
+                <ContextMenuItem onClick={handleOpenInNewTab}>
+                  <FileText className="me-2 h-4 w-4" />
+                  {tPhaseF('tree.actions.openInNewTab')}
+                  <ContextMenuShortcut>⌘↵</ContextMenuShortcut>
+                </ContextMenuItem>
 
-                  {/* Destructive actions */}
-                  <ContextMenuItem variant="destructive" onClick={handleDelete}>
-                    <Trash2 className="me-2 h-4 w-4" />
+                <ContextMenuSeparator />
 
-                    {tPhaseF('phaseF.componentsFolderViewRowContextMenu.delete2')}
+                {/* External actions */}
+                <ContextMenuItem onClick={() => void handleOpenExternal()}>
+                  <ExternalLink className="me-2 h-4 w-4" />
+
+                  {tPhaseF('phaseF.componentsFolderViewRowContextMenu.openInExternalEditor')}
+                </ContextMenuItem>
+                <ContextMenuItem onClick={() => void handleRevealInFinder()}>
+                  <FolderOpen className="me-2 h-4 w-4" />
+
+                  {fileActions.revealInFolder}
+                </ContextMenuItem>
+                <ContextMenuItem onClick={handleRevealInSidebar}>
+                  <PanelLeft className="me-2 h-4 w-4" />
+
+                  {tPhaseF('phaseF.componentsFolderViewRowContextMenu.revealInSidebar')}
+                </ContextMenuItem>
+
+                <ContextMenuSeparator />
+
+                {/* Utility actions */}
+                <ContextMenuItem onClick={() => void handleCopyLink()}>
+                  <Link className="me-2 h-4 w-4" />
+
+                  {tPhaseF('phaseF.componentsFolderViewRowContextMenu.copyLink')}
+                </ContextMenuItem>
+                {canSetIcon && (
+                  <ContextMenuItem onClick={handleOpenIconPicker}>
+                    <Smile className="me-2 h-4 w-4" />
+                    {tPhaseF('tree.actions.setIcon')}
                   </ContextMenuItem>
-                </>
-              )}
-            </>
-          )}
-        </ContextMenuContent>
+                )}
+                {canSetIcon && note.emoji && (
+                  <ContextMenuItem onClick={() => handleSetIcon(null)}>
+                    <X className="me-2 h-4 w-4" />
+                    {tPhaseF('tree.actions.removeIcon')}
+                  </ContextMenuItem>
+                )}
+                {isNote && (
+                  <ContextMenuItem onClick={handleMoveToFolder}>
+                    <FolderInput className="me-2 h-4 w-4" />
+                    {tPhaseF('editor.toolbar.moveToFolder')}
+                    <ContextMenuShortcut>⇧⌘M</ContextMenuShortcut>
+                  </ContextMenuItem>
+                )}
+
+                {isNote && (
+                  <>
+                    <ContextMenuSeparator />
+
+                    {/* Destructive actions */}
+                    <ContextMenuItem variant="destructive" onClick={handleDelete}>
+                      <Trash2 className="me-2 h-4 w-4" />
+
+                      {tPhaseF('phaseF.componentsFolderViewRowContextMenu.delete2')}
+                    </ContextMenuItem>
+                  </>
+                )}
+              </>
+            ) : null}
+          </ContextMenuContent>
+        )}
       </ContextMenu>
 
-      <Dialog open={isIconPickerOpen} onOpenChange={setIsIconPickerOpen}>
-        <DialogContent className="w-auto max-w-none border-0 bg-transparent p-0 shadow-none">
-          <DialogHeader className="sr-only">
-            <DialogTitle>{tPhaseF('tree.actions.setIcon')}</DialogTitle>
-          </DialogHeader>
-          <Suspense fallback={null}>
-            <LazyEmojiPicker
-              isOpen
-              embedded
-              onClose={() => setIsIconPickerOpen(false)}
-              onSelect={(icon) => handleSetIcon(icon)}
-              onRemove={() => handleSetIcon(null)}
-              hasEmoji={!!note.emoji}
-              allowColor={canSetIcon && Boolean(onSetIconColor)}
-              currentIcon={note.emoji}
-              iconColor={note.iconColor}
-              onColorChange={onSetIconColor ? (color) => onSetIconColor(note.id, color) : undefined}
-            />
-          </Suspense>
-        </DialogContent>
+      <Dialog
+        open={isIconPickerOpen}
+        onOpenChange={(open) => {
+          if (!open) setIconPickerNoteId(null)
+        }}
+      >
+        {isIconPickerOpen && note && (
+          <DialogContent className="w-auto max-w-none border-0 bg-transparent p-0 shadow-none">
+            <DialogHeader className="sr-only">
+              <DialogTitle>{tPhaseF('tree.actions.setIcon')}</DialogTitle>
+            </DialogHeader>
+            <Suspense fallback={null}>
+              <LazyEmojiPicker
+                isOpen
+                embedded
+                onClose={() => setIconPickerNoteId(null)}
+                onSelect={(icon) => handleSetIcon(icon)}
+                onRemove={() => handleSetIcon(null)}
+                hasEmoji={!!note.emoji}
+                allowColor={canSetIcon && Boolean(onSetIconColor)}
+                currentIcon={note.emoji}
+                iconColor={note.iconColor}
+                onColorChange={
+                  onSetIconColor ? (color) => onSetIconColor(note.id, color) : undefined
+                }
+              />
+            </Suspense>
+          </DialogContent>
+        )}
       </Dialog>
     </>
   )

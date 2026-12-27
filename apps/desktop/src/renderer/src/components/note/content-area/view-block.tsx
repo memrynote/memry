@@ -33,7 +33,7 @@ import { useFolderView, type NoteWithProperties } from '@/hooks/use-folder-view'
 import { notesKeys, useNoteTagsQuery } from '@/hooks/use-notes-query'
 import { useSidebarNavigation } from '@/hooks/use-sidebar-navigation'
 import { getViewDisplayName } from '@/lib/contract-display-names'
-import { evaluateFilter, isFilterEmpty } from '@/lib/filter-evaluator'
+import { compileFilter, isFilterEmpty } from '@/lib/filter-evaluator'
 import { sidebarItemForRow } from '@/lib/folder-row-navigation'
 import { Check, ChevronDown } from '@/lib/icons'
 import { createLogger } from '@/lib/logger'
@@ -119,7 +119,8 @@ function applyDefinition(
   const filters = definition.filters
   if (filters && !isFilterEmpty(filters)) {
     try {
-      matched = matched.filter((note) => evaluateFilter(note, filters))
+      const matchesFilter = compileFilter(filters)
+      matched = matched.filter(matchesFilter)
     } catch (err) {
       log.warn('View block filter failed; showing unfiltered rows', err)
     }

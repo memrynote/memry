@@ -2,6 +2,7 @@ import type { NoteWithProperties } from '@memry/contracts/folder-view-api'
 import { RelationPickerCell, useTagTable } from '@/features/tag-fields/tag-table'
 import { EditablePropertyCell } from './property-cell'
 import { isMetadataEditableRow } from './row-metadata-editability'
+import type { DateFormat } from '@/lib/format-date'
 import type { PropertyType } from './property-cell'
 
 export function FieldPropertyCell({
@@ -10,6 +11,7 @@ export function FieldPropertyCell({
   value,
   type,
   highlightQuery,
+  dateFormat,
   onPropertyUpdate
 }: {
   note: NoteWithProperties
@@ -17,6 +19,7 @@ export function FieldPropertyCell({
   value: unknown
   type: PropertyType
   highlightQuery?: string
+  dateFormat?: DateFormat
   onPropertyUpdate?: (noteId: string, propertyId: string, value: unknown) => void
 }): React.JSX.Element {
   const table = useTagTable()
@@ -39,6 +42,7 @@ export function FieldPropertyCell({
       type={type}
       propertyName={columnId}
       highlightQuery={highlightQuery}
+      dateFormat={dateFormat}
       onSave={save}
     />
   )

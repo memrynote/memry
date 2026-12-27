@@ -390,6 +390,94 @@ describe('folder-view number formatting follows the app language', () => {
     expect(screen.getByText('1.234')).toBeInTheDocument()
     expect(screen.getByText('5.678')).toBeInTheDocument()
   })
+
+  it('matches toLocaleString parity across locales, negatives, floats, and invalid values', () => {
+    const samples = [0, -0, 42, -1234.567, 9876543.21]
+    for (const locale of ['en', 'tr', 'de', 'ja'] as const) {
+      setActiveLocale(locale)
+      for (const n of samples) {
+        const { unmount } = render(<PropertyCell value={n} type="number" />)
+        expect(screen.getByText(n.toLocaleString(locale))).toBeInTheDocument()
+        unmount()
+      }
+    }
+    const { unmount } = render(<PropertyCell value="not-a-number" type="number" />)
+    expect(screen.getByText('not-a-number')).toBeInTheDocument()
+    unmount()
+  })
+})
+
+describe('lazy TruncatedTooltip on TextCell', () => {
+  it('does zero scrollWidth reads on mount and only mounts Tooltip on hover/focus when truncated', () => {
+    const origScrollWidth = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollWidth')
+    const origClientWidth = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientWidth')
+    let scrollWidthReads = 0
+    let simulatedScrollWidth = 80
+
+    Object.defineProperty(HTMLElement.prototype, 'scrollWidth', {
+      configurable: true,
+      get() {
+        scrollWidthReads++
+        return simulatedScrollWidth
+      }
+    })
+    Object.defineProperty(HTMLElement.prototype, 'clientWidth', {
+      configurable: true,
+      get() {
+        return 100
+      }
+    })
+
+    try {
+      const { container, rerender } = render(
+        <PropertyCell value="Long overflowing text value" type="text" />
+      )
+      // Zero layout reads and zero tooltip content on initial mount
+      expect(scrollWidthReads).toBe(0)
+      expect(screen.getAllByText('Long overflowing text value')).toHaveLength(1)
+
+      const span = container.querySelector('span.truncate') as HTMLElement
+      // Non-truncated hover: reads once, does NOT open tooltip
+      fireEvent.mouseEnter(span)
+      expect(scrollWidthReads).toBe(1)
+      expect(screen.getAllByText('Long overflowing text value')).toHaveLength(1)
+
+      // Now simulate truncation (scrollWidth > clientWidth) and hover
+      simulatedScrollWidth = 220
+      fireEvent.mouseEnter(span)
+      expect(scrollWidthReads).toBe(2)
+      // TooltipContent now renders alongside the trigger span
+      expect(screen.getAllByText('Long overflowing text value')).toHaveLength(2)
+
+      // If value shrinks to a non-truncated string while hovered, the stale tooltip closes immediately
+      simulatedScrollWidth = 40
+      rerender(<PropertyCell value="Short" type="text" />)
+      expect(screen.getAllByText('Short')).toHaveLength(1)
+
+      // Restore truncated value and verify leave + focus/blur lifecycle
+      simulatedScrollWidth = 220
+      rerender(<PropertyCell value="Long overflowing text value" type="text" />)
+      fireEvent.mouseEnter(container.querySelector('span.truncate') as HTMLElement)
+      expect(screen.getAllByText('Long overflowing text value')).toHaveLength(2)
+
+      // Leaving closes and unmounts TooltipContent
+      const activeSpan = container.querySelector('span.truncate') as HTMLElement
+      fireEvent.mouseLeave(activeSpan)
+      expect(screen.getAllByText('Long overflowing text value')).toHaveLength(1)
+
+      // Focus also activates tooltip when truncated and blur closes it
+      const focusSpan = container.querySelector('span.truncate') as HTMLElement
+      fireEvent.focus(focusSpan)
+      expect(screen.getAllByText('Long overflowing text value')).toHaveLength(2)
+      fireEvent.blur(container.querySelector('span.truncate') as HTMLElement)
+      expect(screen.getAllByText('Long overflowing text value')).toHaveLength(1)
+    } finally {
+      if (origScrollWidth)
+        Object.defineProperty(HTMLElement.prototype, 'scrollWidth', origScrollWidth)
+      if (origClientWidth)
+        Object.defineProperty(HTMLElement.prototype, 'clientWidth', origClientWidth)
+    }
+  })
 })
 
 describe('relation property cells', () => {
