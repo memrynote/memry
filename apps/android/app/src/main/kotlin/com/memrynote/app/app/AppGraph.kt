@@ -8,6 +8,8 @@ import android.os.UserManager
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ProcessLifecycleOwner
 import com.memrynote.app.BuildConfig
+import com.memrynote.app.app.links.AppLinks
+import com.memrynote.app.app.shell.VaultTabOrder
 import com.memrynote.app.core.AndroidErrorStrings
 import com.memrynote.app.core.CoreExecutor
 import com.memrynote.app.core.DevicePrefs
@@ -23,6 +25,7 @@ import com.memrynote.app.core.telemetry.TelemetryQueueStore
 import com.memrynote.app.design.AppearanceState
 import com.memrynote.app.features.auth.AuthStartup
 import com.memrynote.app.features.auth.ShellErrors
+import com.memrynote.app.features.settings.LocalSettings
 import com.memrynote.app.features.unlock.AccountKeyConfirmationStore
 import com.memrynote.app.features.vaults.LocalVaultStore
 import com.memrynote.app.features.vaults.OpenVaultHost
@@ -156,6 +159,15 @@ class AppGraph(application: Application, private val ioDispatcher: CoroutineDisp
         )
     }
     val launchSnapshot: LaunchSnapshot by lazy { LaunchSnapshot(prefs) }
+    val localSettings: LocalSettings by lazy {
+        LocalSettings(
+            prefs = prefs,
+            telemetry = telemetry,
+            scope = scope
+        )
+    }
+    val tabOrder: VaultTabOrder by lazy { VaultTabOrder(prefs = prefs) }
+    val appLinks: AppLinks by lazy { AppLinks(telemetry = telemetry) }
     val localVaultStore: LocalVaultStore by lazy {
         LocalVaultStore(
             prefs = prefs,
@@ -210,6 +222,8 @@ class AppGraph(application: Application, private val ioDispatcher: CoroutineDisp
         scope.launch(ioDispatcher) {
             prefs.loaded.await()
             launchSnapshot.reload()
+            localSettings.reload()
+            tabOrder.reload()
             appFlow.reloadPrefs()
             TelemetryLaunch.start(
                 prefs = prefs,

@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Shell tab titles -->
+    <string name="shell_tab_home">Home</string>
+    <string name="shell_tab_notes">Notes</string>
+    <string name="shell_tab_inbox">Inbox</string>
+    <string name="shell_tab_tasks">Tasks</string>
+    <string name="shell_tab_journal">Journal</string>
+    <string name="shell_tab_calendar">Calendar</string>
+    <string name="shell_tab_more">Menu</string>
+    <string name="shell_settings_title">Settings</string>
+
+    <!-- Notes toolbar actions owned by the shell -->
+    <string name="shell_switch_vault">Switch vault</string>
+    <string name="shell_quick_capture">Quick capture</string>
+
+    <!-- Unbuilt page limitation -->
+    <string name="shell_page_limitation_detail">%1$s is not ready on Android yet. It works on desktop and iPhone.</string>
+
+    <!-- Deep link / continuation refusals -->
+    <string name="shell_link_missing_note_title">This note is not in this vault</string>
+    <string name="shell_link_missing_task_title">This task is not in this vault</string>
+    <string name="shell_link_missing_journal_title">This day is not in this vault</string>
+    <string name="shell_link_missing_project_title">This project is not in this vault</string>
+    <string name="shell_link_missing_inbox_title">This inbox item is not in this vault</string>
+    <string name="shell_link_missing_calendar_title">This event is not in this vault</string>
+    <string name="shell_link_missing_vault_title">This link is for another vault</string>
+    <string name="shell_link_missing_other_vault_detail">Switch vaults to open it on this %1$s.</string>
+    <string name="shell_link_missing_page_off_title">%1$s is off on this %2$s</string>
+    <string name="shell_link_missing_page_off_detail">Turn it on in Settings › Features to open it.</string>
+    <string name="shell_link_missing_new_note_title">New notes are not available here</string>
+    <string name="shell_link_missing_capture_title">Quick capture is not available here</string>
+    <string name="shell_link_missing_new_task_title">New tasks are not available here</string>
+    <string name="shell_link_missing_write_unavailable_detail">This %1$s cannot write to this vault.</string>
+    <string name="shell_link_missing_done">Done</string>
+</resources>

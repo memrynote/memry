@@ -18,8 +18,6 @@
     <string name="vaults_try_again">Try again</string>
     <string name="vaults_checking">Checking…</string>
     <string name="vaults_choose_another">Choose another vault</string>
-    <string name="vaults_switch">Switch vault</string>
-    <string name="vaults_opened_detail">This vault is open on this %1$s.</string>
 
     <!-- Session expiry and removed vault -->
     <string name="vaults_session_expired">Your session has expired.</string>
@@ -43,7 +41,6 @@
     <string name="vaults_local_prompt_plans">See plans with more vaults</string>
     <string name="vaults_local_prompt_not_now">Not now</string>
     <string name="vaults_local_card_detail">This vault stays on this %1$s. Your %2$s plan syncs %3$s, and it is in use.</string>
-    <string name="vaults_local_choose_action">Merge or keep this vault</string>
     <string name="vaults_plans_sheet_title">Plans with more vaults</string>
     <string name="vaults_plans_sheet_detail">Manage your plan in Settings once plans are available in this build, or on memrynote.com.</string>
     <string name="vaults_plans_sheet_done">Done</string>
