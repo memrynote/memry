@@ -1,6 +1,34 @@
 import type { InboxItemListItem } from '@/types'
+import { getActiveLocale } from '@/lib/active-locale'
 
 type InboxItem = InboxItemListItem
+
+const MAX_SHORT_DATE_FORMATTERS = 16
+const shortDateFormatterCache = new Map<string, Intl.DateTimeFormat>()
+
+/** Locale-aware short month+day label (e.g. "Oct 5") backed by a bounded Intl cache. */
+export function formatShortMonthDay(date: Date | string): string {
+  const d = date instanceof Date ? date : new Date(date)
+  const locale = getActiveLocale()
+  let formatter = shortDateFormatterCache.get(locale)
+  if (!formatter) {
+    if (shortDateFormatterCache.size >= MAX_SHORT_DATE_FORMATTERS) {
+      shortDateFormatterCache.clear()
+    }
+    formatter = new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric' })
+    shortDateFormatterCache.set(locale, formatter)
+  }
+  return formatter.format(d)
+}
+
+/**
+ * Reminders show metadata.targetTitle rather than their own title, and note
+ * titles derive from the body's first line — renaming either from the row
+ * would appear to do nothing.
+ */
+export function canRenameInboxItem(item: Pick<InboxItem, 'type'>): boolean {
+  return item.type !== 'reminder' && item.type !== 'note'
+}
 
 /** Strip light markdown/markup and collapse whitespace for a one-glance preview. */
 function normalizePreview(raw: string | null | undefined): string | null {
@@ -13,6 +41,16 @@ function normalizePreview(raw: string | null | undefined): string | null {
     .replace(/\s+/g, ' ')
     .trim()
   return text.length > 0 ? text : null
+}
+
+/**
+ * Fast O(1) check used by virtualizer size estimation before row measurement;
+ * avoids running preview markdown regexes across off-screen rows.
+ */
+export function hasRawInboxItemPreview(item: InboxItem): boolean {
+  const raw =
+    item.type === 'voice' ? (item.transcription ?? item.content) : (item.excerpt ?? item.content)
+  return Boolean(raw && raw.trim().length > 0)
 }
 
 /**

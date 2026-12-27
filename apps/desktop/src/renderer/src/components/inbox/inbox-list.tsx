@@ -6,28 +6,21 @@
  * Matches the design pattern from template-selector.
  */
 
-import { useState, useMemo, createContext, useContext } from 'react'
+import {
+  memo,
+  useState,
+  useMemo,
+  useCallback,
+  useEffect,
+  useRef,
+  createContext,
+  useContext
+} from 'react'
 import { motion, useReducedMotion } from 'motion/react'
 import { useT } from '@memry/i18n/renderer'
-import {
-  ChevronRight,
-  Link2,
-  FileText,
-  Image,
-  Mic,
-  Scissors,
-  FilePdf,
-  Share2,
-  Loader2,
-  AlertCircle,
-  RotateCcw,
-  Bell,
-  Video,
-  Pencil
-} from '@/lib/icons'
+import { ChevronRight, Pencil } from '@/lib/icons'
 import type { ReminderMetadata } from '@memry/contracts/inbox-api'
 import { Checkbox } from '@/components/ui/checkbox'
-import { Button } from '@/components/ui/button'
 import { Pill } from '@/components/ui/pill'
 import { QuickActions } from '@/components/quick-actions'
 import { InlineQuickFile } from '@/components/inline-quick-file'
@@ -40,6 +33,7 @@ import {
 } from '@/components/ui/context-menu'
 import { metadataAs } from '@/components/inbox-detail/item-metadata'
 import { InboxRowNameInput } from './inbox-row-name-input'
+import { TypeIcon, TranscriptionStatus, ItemThumbnail } from './inbox-list-primitives'
 import { isF2RenameEvent } from '@/lib/inline-rename-focus'
 import {
   formatDuration,
@@ -48,17 +42,19 @@ import {
   type TimePeriod
 } from '@/lib/inbox-utils'
 import { cn } from '@/lib/utils'
-import { getActiveLocale } from '@/lib/active-locale'
-import { toWebviewUrl } from '@/lib/memry-file-url'
 import {
   type DisplayDensity,
   DENSITY_CONFIG,
   type DensityConfig
 } from '@/hooks/use-display-density'
 import type { InboxItemListItem, InboxItemType, Folder } from '@/types'
-import { getInboxItemPreview } from './inbox-list-utils'
+import { canRenameInboxItem, formatShortMonthDay, getInboxItemPreview } from './inbox-list-utils'
 
 type InboxItem = InboxItemListItem
+
+// Grace period after the Snooze dropdown closes so Radix can finish its exit
+// animation before QuickActions unmounts on an unhovered row.
+const SNOOZE_EXIT_GRACE_MS = 200
 
 // ============================================================================
 // Context for selection and focus state
@@ -70,188 +66,19 @@ interface InboxListContextValue {
   isInBulkMode: boolean
   density: DisplayDensity
   densityConfig: DensityConfig
+  prefersReducedMotion: boolean
   onSelect: (id: string, shiftKey: boolean) => void
   onFocus: (id: string) => void
 }
 
 const InboxListContext = createContext<InboxListContextValue | null>(null)
 
-function useInboxList() {
+function useInboxList(): InboxListContextValue {
   const context = useContext(InboxListContext)
   if (!context) {
     throw new Error('InboxListItem must be used within an InboxListSection')
   }
   return context
-}
-
-// ============================================================================
-// Type Icon Colors — distinct color per capture type
-// ============================================================================
-
-const TYPE_ICON_COLORS: Record<string, string> = {
-  link: 'text-indigo-500 dark:text-indigo-400',
-  voice: 'text-amber-500 dark:text-amber-400',
-  image: 'text-emerald-500 dark:text-emerald-400',
-  clip: 'text-purple-400 dark:text-purple-300',
-  note: 'text-muted-foreground/60',
-  pdf: 'text-red-500 dark:text-red-400',
-  social: 'text-sky-400 dark:text-sky-300',
-  video: 'text-sky-500 dark:text-sky-400',
-  reminder: 'text-amber-500 dark:text-amber-400'
-}
-
-// ============================================================================
-// Type Icon - colored per capture type with transcription awareness
-// ============================================================================
-
-interface TypeIconProps {
-  type: InboxItemType
-  transcriptionStatus?: string | null
-}
-
-const TypeIcon = ({ type, transcriptionStatus }: TypeIconProps): React.JSX.Element => {
-  const iconSize = 'w-3.5 h-3.5'
-
-  if (type === 'voice') {
-    if (transcriptionStatus === 'pending' || transcriptionStatus === 'processing') {
-      return (
-        <Loader2
-          className={cn(iconSize, 'text-amber-500 dark:text-amber-400 animate-spin')}
-          aria-hidden="true"
-        />
-      )
-    }
-    if (transcriptionStatus === 'failed') {
-      return (
-        <AlertCircle
-          className={cn(iconSize, 'text-red-500 dark:text-red-400')}
-          aria-hidden="true"
-        />
-      )
-    }
-    return <Mic className={cn(iconSize, TYPE_ICON_COLORS.voice)} aria-hidden="true" />
-  }
-
-  if (type === 'reminder') {
-    return <Bell className={cn(iconSize, TYPE_ICON_COLORS.reminder)} aria-hidden="true" />
-  }
-
-  const color = TYPE_ICON_COLORS[type] || TYPE_ICON_COLORS.note
-
-  switch (type) {
-    case 'link':
-      return <Link2 className={cn(iconSize, color)} aria-hidden="true" />
-    case 'note':
-      return <FileText className={cn(iconSize, color)} aria-hidden="true" />
-    case 'image':
-      return <Image className={cn(iconSize, color)} aria-hidden="true" />
-    case 'clip':
-      return <Scissors className={cn(iconSize, color)} aria-hidden="true" />
-    case 'pdf':
-      return <FilePdf className={cn(iconSize, color)} aria-hidden="true" />
-    case 'social':
-      return <Share2 className={cn(iconSize, color)} aria-hidden="true" />
-    case 'video':
-      return <Video className={cn(iconSize, color)} aria-hidden="true" />
-    default:
-      return <FileText className={cn(iconSize, TYPE_ICON_COLORS.note)} aria-hidden="true" />
-  }
-}
-
-// ============================================================================
-// Transcription Status Badge
-// ============================================================================
-
-interface TranscriptionStatusProps {
-  item: InboxItem
-  onRetry?: (itemId: string) => void
-}
-
-const TranscriptionStatus = ({
-  item,
-  onRetry
-}: TranscriptionStatusProps): React.JSX.Element | null => {
-  const { t } = useT('inbox')
-
-  if (item.type !== 'voice') return null
-
-  const status = item.transcriptionStatus
-
-  if (status === 'complete' && item.transcription) {
-    const truncated =
-      item.transcription.length > 60
-        ? item.transcription.substring(0, 60) + '...'
-        : item.transcription
-    return (
-      <span className="text-xs text-muted-foreground/60 italic truncate max-w-[200px]">
-        "{truncated}"
-      </span>
-    )
-  }
-
-  if (status === 'pending' || status === 'processing') {
-    return (
-      <span className="flex items-center gap-1.5 text-xs text-amber-600 dark:text-amber-500">
-        <Loader2 className="w-3 h-3 animate-spin" />
-        <span>{t('list.transcribing')}</span>
-      </span>
-    )
-  }
-
-  if (status === 'failed') {
-    return (
-      <span className="flex items-center gap-1.5 text-xs text-destructive/70">
-        <AlertCircle className="w-3 h-3" />
-        <span>{t('list.transcriptionFailed')}</span>
-        {onRetry && (
-          <Button
-            variant="ghost"
-            size="sm"
-            className="h-5 px-1.5 text-xs hover:text-amber-600"
-            onClick={(e) => {
-              e.stopPropagation()
-              onRetry(item.id)
-            }}
-          >
-            <RotateCcw className="w-3 h-3 me-1" />
-            {t('list.retryTranscription')}
-          </Button>
-        )}
-      </span>
-    )
-  }
-
-  return null
-}
-
-// ============================================================================
-// Item Thumbnail - for image items
-// ============================================================================
-
-const ThumbnailImage = ({ thumbnailUrl }: { thumbnailUrl: string }): React.JSX.Element | null => {
-  const [imageError, setImageError] = useState(false)
-
-  if (imageError) return null
-
-  return (
-    <div className="w-9 h-9 rounded-md overflow-hidden bg-muted shrink-0 ring-1 ring-border/50">
-      <img
-        src={toWebviewUrl(thumbnailUrl)}
-        alt=""
-        className="w-full h-full object-cover"
-        onError={() => setImageError(true)}
-        loading="lazy"
-      />
-    </div>
-  )
-}
-
-const ItemThumbnail = ({ item }: { item: InboxItem }): React.JSX.Element | null => {
-  if (item.type !== 'image' || !item.thumbnailUrl) {
-    return null
-  }
-
-  return <ThumbnailImage key={item.thumbnailUrl} thumbnailUrl={item.thumbnailUrl} />
 }
 
 // ============================================================================
@@ -269,6 +96,10 @@ export interface InboxListSectionProps {
   collapsible?: boolean
   /** Default collapsed state (only if collapsible) */
   defaultCollapsed?: boolean
+  /** Controlled collapsed state (overrides internal state when provided) */
+  collapsed?: boolean
+  /** Callback when controlled collapsed state toggles */
+  onToggleCollapse?: () => void
   /** Currently selected item IDs */
   selectedIds: Set<string>
   /** Currently focused item ID */
@@ -291,6 +122,8 @@ export function InboxListSection({
   count,
   collapsible = false,
   defaultCollapsed = false,
+  collapsed,
+  onToggleCollapse,
   selectedIds,
   focusedId,
   density = 'comfortable',
@@ -299,16 +132,42 @@ export function InboxListSection({
   children,
   className
 }: InboxListSectionProps) {
-  const [isCollapsed, setIsCollapsed] = useState(defaultCollapsed)
+  const [uncontrolledCollapsed, setUncontrolledCollapsed] = useState(defaultCollapsed)
+  const isCollapsed = collapsed ?? uncontrolledCollapsed
   const isInBulkMode = selectedIds.size > 0
   const densityConfig = DENSITY_CONFIG[density]
-  const prefersReducedMotion = useReducedMotion()
+  const prefersReducedMotion = useReducedMotion() ?? false
 
-  const formattedTitle = title
+  const handleToggle = (): void => {
+    if (!collapsible) return
+    if (onToggleCollapse) {
+      onToggleCollapse()
+      return
+    }
+    setUncontrolledCollapsed((prev) => !prev)
+  }
 
   const contextValue = useMemo(
-    () => ({ selectedIds, focusedId, isInBulkMode, density, densityConfig, onSelect, onFocus }),
-    [selectedIds, focusedId, isInBulkMode, density, densityConfig, onSelect, onFocus]
+    () => ({
+      selectedIds,
+      focusedId,
+      isInBulkMode,
+      density,
+      densityConfig,
+      prefersReducedMotion,
+      onSelect,
+      onFocus
+    }),
+    [
+      selectedIds,
+      focusedId,
+      isInBulkMode,
+      density,
+      densityConfig,
+      prefersReducedMotion,
+      onSelect,
+      onFocus
+    ]
   )
 
   return (
@@ -323,7 +182,8 @@ export function InboxListSection({
       >
         <button
           type="button"
-          onClick={() => collapsible && setIsCollapsed(!isCollapsed)}
+          onClick={handleToggle}
+          aria-expanded={collapsible ? !isCollapsed : undefined}
           className={cn(
             'flex items-center gap-1.5 w-full text-start py-2 px-2',
             collapsible && 'cursor-pointer group'
@@ -346,7 +206,7 @@ export function InboxListSection({
               'transition-colors'
             )}
           >
-            {formattedTitle}
+            {title}
           </span>
           {count !== undefined && (
             <span className="text-[11px] leading-[14px] text-muted-foreground/50 tabular-nums">
@@ -370,6 +230,36 @@ export interface InboxListItemProps {
   item: InboxItem
   /** Time period for timestamp formatting */
   period: TimePeriod
+  /** Explicit selection state (bypasses InboxListContext fan-out when provided with isFocused/onSelect/onFocus) */
+  isSelected?: boolean
+  /** Explicit focus state */
+  isFocused?: boolean
+  /** Explicit bulk mode flag */
+  isInBulkMode?: boolean
+  /** Explicit display density */
+  density?: DisplayDensity
+  /** Lifted reduced-motion preference so rows avoid per-row matchMedia subscriptions */
+  prefersReducedMotion?: boolean
+  /** Explicit select callback */
+  onSelect?: (id: string, shiftKey: boolean) => void
+  /** Explicit focus callback */
+  onFocus?: (id: string) => void
+  /** When true, the parent owns a single hoisted Radix ContextMenu for the list */
+  useHoistedContextMenu?: boolean
+  /** Whether the hoisted context menu is currently open for this row */
+  isContextMenuOpen?: boolean
+  /** Controlled inline-rename state when the parent owns a hoisted ContextMenu */
+  isRenaming?: boolean
+  /** Request starting inline rename on this row (e.g. F2) */
+  onStartRename?: (id: string) => void
+  /** Cancel inline rename on this row */
+  onCancelRename?: () => void
+  /** Notify parent when this row's Snooze dropdown or custom dialog opens/closes */
+  onSnoozeOpenChange?: (id: string, open: boolean) => void
+  /** Total item count for virtualized ARIA list semantics */
+  ariaSetSize?: number
+  /** 1-based position in the full list for virtualized ARIA list semantics */
+  ariaPosInSet?: number
   /** Whether the item is exiting (animating out) */
   isExiting?: boolean
   /** Whether Quick-File is active on this item */
@@ -397,11 +287,36 @@ export interface InboxListItemProps {
   className?: string
 }
 
+interface ResolvedInboxListItemProps extends InboxListItemProps {
+  isSelected: boolean
+  isFocused: boolean
+  isInBulkMode: boolean
+  density: DisplayDensity
+  prefersReducedMotion: boolean
+  onSelect: (id: string, shiftKey: boolean) => void
+  onFocus: (id: string) => void
+}
+
 const EMPTY_FOLDERS: Folder[] = []
 
-export function InboxListItem({
+const InboxListItemRow = memo(function InboxListItemRow({
   item,
   period: _period,
+  isSelected,
+  isFocused,
+  isInBulkMode,
+  density,
+  prefersReducedMotion,
+  onSelect,
+  onFocus,
+  useHoistedContextMenu = false,
+  isContextMenuOpen: hoistedContextMenuOpen = false,
+  isRenaming: controlledRenaming,
+  onStartRename,
+  onCancelRename,
+  onSnoozeOpenChange,
+  ariaSetSize,
+  ariaPosInSet,
   isExiting = false,
   isQuickFileActive = false,
   quickFileQuery = '',
@@ -419,21 +334,82 @@ export function InboxListItem({
   onRetryTranscription: _onRetryTranscription,
   onRename,
   className
-}: InboxListItemProps) {
+}: ResolvedInboxListItemProps): React.JSX.Element {
   const { t } = useT('inbox')
-  const { selectedIds, focusedId, isInBulkMode, density, densityConfig, onSelect, onFocus } =
-    useInboxList()
-  const prefersReducedMotion = useReducedMotion()
-  const isSelected = selectedIds.has(item.id)
-  const isFocused = focusedId === item.id
+  const densityConfig = DENSITY_CONFIG[density]
+
   // Decided once on mount: a row whose capture is moments old arrives from the
   // capture bar's direction with a brief wash, instead of just appearing.
   const [isFreshCapture] = useState(() => {
     const createdAt = item.createdAt instanceof Date ? item.createdAt : new Date(item.createdAt)
     return Date.now() - createdAt.getTime() < 3000
   })
-  const [isRenaming, setIsRenaming] = useState(false)
-  const [contextMenuOpen, setContextMenuOpen] = useState(false)
+  const [uncontrolledRenaming, setUncontrolledRenaming] = useState(false)
+  const [localContextMenuOpen, setLocalContextMenuOpen] = useState(false)
+  const [isHovered, setIsHovered] = useState(false)
+  const [isFocusWithin, setIsFocusWithin] = useState(false)
+  const [isSnoozeOpen, setIsSnoozeOpen] = useState(false)
+  const [snoozeGraceActive, setSnoozeGraceActive] = useState(false)
+  const snoozeGraceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const snoozeOpenRef = useRef(false)
+  const onSnoozeOpenChangeRef = useRef(onSnoozeOpenChange)
+  const itemIdRef = useRef(item.id)
+
+  useEffect(() => {
+    onSnoozeOpenChangeRef.current = onSnoozeOpenChange
+    itemIdRef.current = item.id
+  }, [onSnoozeOpenChange, item.id])
+
+  useEffect(() => {
+    return () => {
+      if (snoozeGraceTimerRef.current !== null) {
+        clearTimeout(snoozeGraceTimerRef.current)
+        snoozeGraceTimerRef.current = null
+      }
+      if (snoozeOpenRef.current) {
+        snoozeOpenRef.current = false
+        onSnoozeOpenChangeRef.current?.(itemIdRef.current, false)
+      }
+    }
+  }, [])
+
+  const isRenaming = controlledRenaming ?? uncontrolledRenaming
+  const contextMenuOpen = useHoistedContextMenu ? hoistedContextMenuOpen : localContextMenuOpen
+
+  const startRename = useCallback((): void => {
+    if (controlledRenaming !== undefined) {
+      onStartRename?.(item.id)
+    } else {
+      setUncontrolledRenaming(true)
+    }
+  }, [controlledRenaming, onStartRename, item.id])
+
+  const stopRename = useCallback((): void => {
+    if (controlledRenaming !== undefined) {
+      onCancelRename?.()
+    } else {
+      setUncontrolledRenaming(false)
+    }
+  }, [controlledRenaming, onCancelRename])
+
+  const handleSnoozeOpenChange = useCallback((open: boolean): void => {
+    if (snoozeGraceTimerRef.current !== null) {
+      clearTimeout(snoozeGraceTimerRef.current)
+      snoozeGraceTimerRef.current = null
+    }
+    snoozeOpenRef.current = open
+    setIsSnoozeOpen(open)
+    if (open) {
+      setSnoozeGraceActive(false)
+    } else {
+      setSnoozeGraceActive(true)
+      snoozeGraceTimerRef.current = setTimeout(() => {
+        snoozeGraceTimerRef.current = null
+        setSnoozeGraceActive(false)
+      }, SNOOZE_EXIT_GRACE_MS)
+    }
+    onSnoozeOpenChangeRef.current?.(itemIdRef.current, open)
+  }, [])
 
   const filteredFolders = isQuickFileActive
     ? getFilteredFolders(folders, quickFileQuery, 5)
@@ -449,26 +425,15 @@ export function InboxListItem({
       ? reminderMetadata.targetTitle
       : item.title
   const displayTitle = rawDisplayTitle || t('list.untitledItem')
-  const typeLabels: Record<InboxItemType, string> = {
-    link: t('type.link'),
-    note: t('type.note'),
-    image: t('type.image'),
-    voice: t('type.voice'),
-    video: t('type.video'),
-    clip: t('type.clip'),
-    pdf: t('type.pdf'),
-    social: t('type.social'),
-    reminder: t('type.reminder')
-  }
+  const typeLabel = t(`type.${item.type}`)
 
   // Comfortable density shows a second muted line of preview text (when present).
-  const previewText = getInboxItemPreview(item)
-  const showPreview = density === 'comfortable' && previewText !== null
+  const previewText = density === 'comfortable' ? getInboxItemPreview(item) : null
+  const showPreview = previewText !== null
 
-  // Reminders show metadata.targetTitle rather than their own title, and note
-  // titles are derived from the body's first line — renaming either from the row
-  // would look like it did nothing.
-  const canRename = !!onRename && item.type !== 'reminder' && item.type !== 'note'
+  const canRename = !!onRename && canRenameInboxItem(item)
+  const shouldMountQuickActions =
+    !isInBulkMode && (isHovered || isFocusWithin || isSnoozeOpen || snoozeGraceActive)
 
   const handleClick = (): void => {
     if (isRenaming) return
@@ -485,7 +450,26 @@ export function InboxListItem({
     if (!canRename || isRenaming || isQuickFileActive || contextMenuOpen) return
     if (!isF2RenameEvent(e)) return
     e.preventDefault()
-    setIsRenaming(true)
+    startRename()
+  }
+
+  const handleMouseEnter = (): void => {
+    setIsHovered(true)
+  }
+
+  const handleMouseLeave = (): void => {
+    setIsHovered(false)
+  }
+
+  const handleRowFocus = (): void => {
+    setIsFocusWithin(true)
+  }
+
+  const handleRowBlur = (e: React.FocusEvent<HTMLDivElement>): void => {
+    const next = e.relatedTarget
+    if (!(next instanceof Node) || !e.currentTarget.contains(next)) {
+      setIsFocusWithin(false)
+    }
   }
 
   const rowProps = {
@@ -512,10 +496,16 @@ export function InboxListItem({
     ),
     role: 'listitem' as const,
     tabIndex: isFocused ? 0 : -1,
-    'aria-label': t('list.itemAria', { type: typeLabels[item.type], title: displayTitle }),
+    'aria-label': t('list.itemAria', { type: typeLabel, title: displayTitle }),
     'aria-selected': isSelected,
+    'aria-setsize': ariaSetSize,
+    'aria-posinset': ariaPosInSet,
     onClick: handleClick,
     onKeyDown: handleKeyDown,
+    onMouseEnter: handleMouseEnter,
+    onMouseLeave: handleMouseLeave,
+    onFocus: handleRowFocus,
+    onBlur: handleRowBlur,
     'data-item-id': item.id
   }
 
@@ -527,7 +517,7 @@ export function InboxListItem({
           'flex-shrink-0 transition-opacity duration-150',
           isSelected || isInBulkMode || isFocused
             ? 'opacity-100'
-            : 'opacity-0 group-hover:opacity-100'
+            : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100'
         )}
       >
         <Checkbox
@@ -589,10 +579,10 @@ export function InboxListItem({
                   initialValue={item.title}
                   ariaLabel={t('list.renameLabel')}
                   onSubmit={(next) => {
-                    setIsRenaming(false)
+                    stopRename()
                     onRename?.(item.id, next)
                   }}
-                  onCancel={() => setIsRenaming(false)}
+                  onCancel={stopRename}
                 />
               </div>
             ) : (
@@ -613,7 +603,12 @@ export function InboxListItem({
 
             {/* Voice duration pill — hidden on hover when actions show */}
             {item.type === 'voice' && item.duration != null && (
-              <div className={cn('shrink-0', !isInBulkMode && 'group-hover:opacity-0')}>
+              <div
+                className={cn(
+                  'shrink-0',
+                  !isInBulkMode && (isSnoozeOpen ? 'opacity-0' : 'group-hover:opacity-0')
+                )}
+              >
                 <Pill variant="bordered" color="amber">
                   {formatDuration(item.duration)}
                 </Pill>
@@ -631,19 +626,22 @@ export function InboxListItem({
             {item.snoozedUntil && (
               <Pill variant="filled" color="gray">
                 {t('list.snoozedUntilShort', {
-                  date: new Date(item.snoozedUntil).toLocaleDateString(getActiveLocale(), {
-                    month: 'short',
-                    day: 'numeric'
-                  })
+                  date: formatShortMonthDay(item.snoozedUntil)
                 })}
               </Pill>
             )}
 
             {/* Right slot: metadata swaps to actions on hover */}
             <div className="relative shrink-0 flex items-center">
-              {/* Metadata — visible by default, hidden on hover */}
+              {/* Metadata — visible by default, hidden on hover or while snooze picker is open */}
               <div
-                className={cn('flex items-center gap-2', !isInBulkMode && 'group-hover:opacity-0')}
+                className={cn(
+                  'flex items-center gap-2',
+                  !isInBulkMode &&
+                    (isSnoozeOpen
+                      ? 'opacity-0'
+                      : 'group-hover:opacity-0 group-focus-within:opacity-0')
+                )}
               >
                 {item.sourceUrl &&
                   (item.type === 'link' || item.type === 'social' || item.type === 'clip') && (
@@ -666,18 +664,21 @@ export function InboxListItem({
                 </span>
               </div>
 
-              {/* Actions — overlaid, visible on hover */}
-              {!isInBulkMode && (
+              {/* Actions — mounted lazily on hover/focus/open */}
+              {shouldMountQuickActions && (
                 <div
                   className={cn(
                     'absolute inset-0 flex items-center justify-end',
-                    'opacity-0 group-hover:opacity-100'
+                    isSnoozeOpen
+                      ? 'opacity-100'
+                      : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100'
                   )}
                 >
                   <QuickActions
                     itemId={item.id}
                     onArchive={onArchive}
                     onSnooze={onSnooze}
+                    onSnoozeOpenChange={handleSnoozeOpenChange}
                     variant="row"
                   />
                 </div>
@@ -712,23 +713,66 @@ export function InboxListItem({
     <div {...rowProps}>{rowContent}</div>
   )
 
-  if (!canRename) return row
+  if (!canRename || useHoistedContextMenu) return row
 
   return (
-    <ContextMenu onOpenChange={setContextMenuOpen}>
+    <ContextMenu onOpenChange={setLocalContextMenuOpen}>
       <ContextMenuTrigger asChild>{row}</ContextMenuTrigger>
       <ContextMenuContent>
-        <ContextMenuItem onSelect={() => setIsRenaming(true)}>
+        <ContextMenuItem onSelect={startRename}>
           <Pencil className="me-2 h-4 w-4" />
           {t('list.rename')}
         </ContextMenuItem>
       </ContextMenuContent>
     </ContextMenu>
   )
+})
+
+function ContextConnectedInboxListItem(props: InboxListItemProps): React.JSX.Element {
+  const ctx = useInboxList()
+  return (
+    <InboxListItemRow
+      {...props}
+      isSelected={props.isSelected ?? ctx.selectedIds.has(props.item.id)}
+      isFocused={props.isFocused ?? ctx.focusedId === props.item.id}
+      isInBulkMode={props.isInBulkMode ?? ctx.isInBulkMode}
+      density={props.density ?? ctx.density}
+      prefersReducedMotion={props.prefersReducedMotion ?? ctx.prefersReducedMotion}
+      onSelect={props.onSelect ?? ctx.onSelect}
+      onFocus={props.onFocus ?? ctx.onFocus}
+    />
+  )
 }
+
+export const InboxListItem = memo(function InboxListItem(
+  props: InboxListItemProps
+): React.JSX.Element {
+  if (
+    props.isSelected !== undefined &&
+    props.isFocused !== undefined &&
+    props.onSelect !== undefined &&
+    props.onFocus !== undefined
+  ) {
+    return (
+      <InboxListItemRow
+        {...props}
+        isSelected={props.isSelected}
+        isFocused={props.isFocused}
+        isInBulkMode={props.isInBulkMode ?? false}
+        density={props.density ?? 'comfortable'}
+        prefersReducedMotion={props.prefersReducedMotion ?? false}
+        onSelect={props.onSelect}
+        onFocus={props.onFocus}
+      />
+    )
+  }
+
+  return <ContextConnectedInboxListItem {...props} />
+})
 
 // ============================================================================
 // Export everything
 // ============================================================================
 
 export { TypeIcon, TranscriptionStatus, ItemThumbnail }
+export type { InboxItemType }

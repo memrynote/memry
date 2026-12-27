@@ -84,6 +84,9 @@ export function InboxListView({
   // Data hooks
   const {
     items: backendItems,
+    hasMore,
+    loadMore,
+    isLoadingMore,
     isLoading,
     error,
     refetch
@@ -530,6 +533,13 @@ export function InboxListView({
     [archiveWithAnimation]
   )
 
+  const handleArchiveSync = useCallback(
+    (id: string): void => {
+      void handleArchive(id)
+    },
+    [handleArchive]
+  )
+
   const handleSnooze = useCallback(
     async (id: string, snoozeUntil: string): Promise<void> => {
       const snoozedItem = items.find((item) => item.id === id)
@@ -599,6 +609,13 @@ export function InboxListView({
       clearEmptyStateDelay,
       t
     ]
+  )
+
+  const handleSnoozeSync = useCallback(
+    (id: string, snoozeUntil: string): void => {
+      void handleSnooze(id, snoozeUntil)
+    },
+    [handleSnooze]
   )
 
   // === BULK HANDLERS ===
@@ -1001,13 +1018,17 @@ export function InboxListView({
               exitingItemIds={exitingItemIds}
               density={density}
               onPreview={handlePreview}
-              onArchive={(...args) => void handleArchive(...args)}
-              onSnooze={(...args) => void handleSnooze(...args)}
+              onArchive={handleArchiveSync}
+              onSnooze={handleSnoozeSync}
               onQuickFile={handleQuickFile}
               onSelectionChange={handleSelectionChange}
               focusedItemId={focusedItemId}
               onFocusedItemChange={handleFocusedItemChange}
               isPreviewOpen={isDetailPanelOpen}
+              getScrollElement={getScrollElement}
+              hasMore={hasMore}
+              isLoadingMore={isLoadingMore}
+              onLoadMore={loadMore}
             />
           )}
         </div>
