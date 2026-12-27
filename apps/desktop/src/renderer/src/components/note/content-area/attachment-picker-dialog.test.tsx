@@ -601,4 +601,115 @@ describe('AttachmentPickerDialog virtualization', () => {
     await screen.findByTestId('attachment-picker-virtual')
     expect(cmdkList.scrollTop).toBe(0)
   })
+
+  it('resets active selection and clears pinned navRequest index when filtering while scrolled down', async () => {
+    listVaultAttachments.mockResolvedValue(makeAttachments(500))
+    renderDialog('file')
+    await screen.findByTestId('attachment-picker-virtual')
+
+    const cmdkList = document.querySelector<HTMLElement>('[cmdk-list]')!
+    const searchInput = screen.getByTestId('attachment-picker-search')
+    const selected = () => document.querySelector<HTMLElement>('[cmdk-item][data-selected="true"]')
+
+    // Step from __upload__ to doc-0050.pdf (index 50).
+    for (let i = 0; i < 51; i++) {
+      fireEvent.keyDown(searchInput, { key: 'ArrowDown' })
+    }
+    expect(selected()).toHaveTextContent('doc-0050.pdf')
+
+    // Filter to 100 items (still virtualized): scroll, selection, and pinned index all reset.
+    fireEvent.change(searchInput, { target: { value: 'doc-00' } })
+    expect(screen.getByTestId('attachment-picker-virtual')).toBeInTheDocument()
+    expect(cmdkList.scrollTop).toBe(0)
+    expect(selected()).toHaveAttribute('data-testid', 'attachment-picker-upload')
+    expect(
+      screen.getByTestId('attachment-picker-virtual').querySelector('[data-index="50"]')
+    ).toBeNull()
+  })
+
+  it('keeps virtualizer scrollOffset synced on End -> Home -> ArrowDown without scrolling upload out of view', async () => {
+    listVaultAttachments.mockResolvedValue(makeAttachments(500))
+
+    const viewportHeight = 384
+    const containerOffset = 96
+    const rowHeight = 36
+    const origGetRect = HTMLElement.prototype.getBoundingClientRect
+    const origScrollTo = HTMLElement.prototype.scrollTo
+
+    HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement): DOMRect {
+      if (this.hasAttribute('cmdk-list')) {
+        return {
+          top: 100,
+          bottom: 100 + viewportHeight,
+          left: 0,
+          right: 560,
+          width: 560,
+          height: viewportHeight,
+          x: 0,
+          y: 100,
+          toJSON: () => {}
+        }
+      }
+      if (this.dataset.testid === 'attachment-picker-virtual') {
+        const scroller = this.closest<HTMLElement>('[cmdk-list]')
+        const top = 100 + containerOffset - (scroller?.scrollTop ?? 0)
+        return {
+          top,
+          bottom: top + 500 * rowHeight,
+          left: 0,
+          right: 560,
+          width: 560,
+          height: 500 * rowHeight,
+          x: 0,
+          y: top,
+          toJSON: () => {}
+        }
+      }
+      return origGetRect.call(this)
+    }
+
+    HTMLElement.prototype.scrollTo = function (
+      this: HTMLElement,
+      options?: ScrollToOptions | number,
+      y?: number
+    ): void {
+      const nextTop = typeof options === 'number' ? (y ?? 0) : (options?.top ?? this.scrollTop)
+      this.scrollTop = Math.max(0, nextTop)
+    }
+
+    try {
+      renderDialog('file')
+      await screen.findByTestId('attachment-picker-virtual')
+
+      const cmdkList = document.querySelector<HTMLElement>('[cmdk-list]')!
+      Object.defineProperty(cmdkList, 'clientHeight', { configurable: true, value: viewportHeight })
+      Object.defineProperty(cmdkList, 'scrollHeight', {
+        configurable: true,
+        value: containerOffset + 500 * rowHeight + 6
+      })
+
+      const searchInput = screen.getByTestId('attachment-picker-search')
+      const selected = () =>
+        document.querySelector<HTMLElement>('[cmdk-item][data-selected="true"]')
+
+      // Jump to bottom -> Home -> ArrowDown to item 0: scrollTop must stay 0 so upload + item 0 remain visible.
+      fireEvent.keyDown(searchInput, { key: 'End' })
+      expect(selected()).toHaveTextContent('doc-0499.pdf')
+      expect(cmdkList.scrollTop).toBeGreaterThan(0)
+
+      fireEvent.keyDown(searchInput, { key: 'Home' })
+      expect(selected()).toHaveAttribute('data-testid', 'attachment-picker-upload')
+      expect(cmdkList.scrollTop).toBe(0)
+
+      fireEvent.keyDown(searchInput, { key: 'ArrowDown' })
+      expect(selected()).toHaveTextContent('doc-0000.pdf')
+      expect(cmdkList.scrollTop).toBe(0)
+      expect(
+        screen.getByTestId('attachment-picker-virtual').querySelector('[data-index="0"]')
+      ).not.toBeNull()
+    } finally {
+      HTMLElement.prototype.getBoundingClientRect = origGetRect
+      HTMLElement.prototype.scrollTo = origScrollTo
+    }
+  })
 })

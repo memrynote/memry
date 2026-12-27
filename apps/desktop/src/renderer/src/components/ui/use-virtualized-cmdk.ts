@@ -70,6 +70,7 @@ export interface UseVirtualizedCmdkListOptions<T> {
   loop?: boolean
   resetKey: string
   resetScrollOnMount?: boolean
+  selectedValue?: string
   groupRef?: React.RefObject<HTMLDivElement | null>
   scrollElementRef?: React.RefObject<HTMLElement | null>
 }
@@ -104,15 +105,24 @@ export function useVirtualizedCmdkList<T>({
   loop = false,
   resetKey,
   resetScrollOnMount = false,
+  selectedValue,
   groupRef,
   scrollElementRef
 }: UseVirtualizedCmdkListOptions<T>): UseVirtualizedCmdkListResult {
   const containerRef = useRef<HTMLDivElement>(null)
   const resolvedScrollElRef = useRef<HTMLElement | null>(null)
-  const [navRequest, setNavRequest] = useState<{ index: number | null; seq: number }>({
+  const [navRequest, setNavRequest] = useState<{
+    index: number | null
+    seq: number
+    resetKey: string
+  }>({
     index: null,
-    seq: 0
+    seq: 0,
+    resetKey
   })
+  if (navRequest.resetKey !== resetKey) {
+    setNavRequest({ index: null, seq: 0, resetKey })
+  }
 
   const rootScale = useMemo(() => getRootFontScale(), [])
   const estimatedRowHeight = Math.round(rowHeightPx * rootScale)
@@ -121,6 +131,7 @@ export function useVirtualizedCmdkList<T>({
   const [scrollMargin, setScrollMargin] = useState(fallbackScrollMargin)
 
   const cmdkSelectedValue = useCommandState((state) => state.value) ?? ''
+  const resolvedSelectedValue = selectedValue ?? cmdkSelectedValue
 
   const getScrollElement = useCallback(() => {
     if (resolvedScrollElRef.current?.isConnected) return resolvedScrollElRef.current
@@ -183,7 +194,7 @@ export function useVirtualizedCmdkList<T>({
   }, [items, getItemValue])
 
   const activeUnifiedIndex = useMemo(() => {
-    const normalized = cmdkSelectedValue.trim()
+    const normalized = resolvedSelectedValue.trim()
     if (normalized) {
       const leadingIdx = normalizedLeading.indexOf(normalized)
       if (leadingIdx !== -1) return leadingIdx
@@ -191,7 +202,7 @@ export function useVirtualizedCmdkList<T>({
       if (virtualIdx !== undefined) return normalizedLeading.length + virtualIdx
     }
     return normalizedLeading.length + items.length > 0 ? 0 : -1
-  }, [cmdkSelectedValue, indexByValue, items.length, normalizedLeading])
+  }, [resolvedSelectedValue, indexByValue, items.length, normalizedLeading])
 
   const activeVirtualIndex =
     activeUnifiedIndex >= normalizedLeading.length
@@ -200,13 +211,21 @@ export function useVirtualizedCmdkList<T>({
 
   // Keep the previously active virtual row mounted across one transition so
   // cmdk's item unmount cleanup never sees `aria-selected="true"` disappear and
-  // reset selection back to the first mounted row.
-  const [activeTrail, setActiveTrail] = useState<{ current: number; prev: number }>({
+  // reset selection back to the first mounted row. Clear the trail when
+  // `resetKey` changes so a stale off-screen index is never pinned after filtering.
+  const [activeTrail, setActiveTrail] = useState<{
+    current: number
+    prev: number
+    resetKey: string
+  }>({
     current: activeVirtualIndex,
-    prev: -1
+    prev: -1,
+    resetKey
   })
-  if (activeTrail.current !== activeVirtualIndex) {
-    setActiveTrail({ current: activeVirtualIndex, prev: activeTrail.current })
+  if (activeTrail.resetKey !== resetKey) {
+    setActiveTrail({ current: activeVirtualIndex, prev: -1, resetKey })
+  } else if (activeTrail.current !== activeVirtualIndex) {
+    setActiveTrail({ current: activeVirtualIndex, prev: activeTrail.current, resetKey })
   }
 
   const rangeExtractor = useCallback(
@@ -291,7 +310,7 @@ export function useVirtualizedCmdkList<T>({
     virtualizer,
     getScrollElement
   })
-  useEffect(() => {
+  useLayoutEffect(() => {
     navRef.current = {
       itemCount: items.length,
       leading: normalizedLeading,
@@ -367,6 +386,7 @@ export function useVirtualizedCmdkList<T>({
       event.preventDefault()
 
       if (nextUnified < leading.length) {
+        v.scrollToOffset(0)
         const scroller = resolveScroller()
         resetElementScrollTop(scroller)
         const leadingValue = leading[nextUnified]
@@ -374,7 +394,7 @@ export function useVirtualizedCmdkList<T>({
         if (leadingEl) {
           dispatchCmdkPointerSelect(leadingEl)
         }
-        setNavRequest((prev) => ({ index: null, seq: prev.seq + 1 }))
+        setNavRequest((prev) => ({ index: null, seq: prev.seq + 1, resetKey: prev.resetKey }))
         return
       }
 
@@ -382,7 +402,7 @@ export function useVirtualizedCmdkList<T>({
       if (nextVirtual < 0 || nextVirtual >= itemCount) return
 
       v.scrollToIndex(nextVirtual, { align: 'auto' })
-      setNavRequest((prev) => ({ index: nextVirtual, seq: prev.seq + 1 }))
+      setNavRequest((prev) => ({ index: nextVirtual, seq: prev.seq + 1, resetKey: prev.resetKey }))
     }
 
     rootEl.addEventListener('keydown', handleKeyDown, true)

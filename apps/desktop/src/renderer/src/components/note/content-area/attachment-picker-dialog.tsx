@@ -232,6 +232,7 @@ function AttachmentRowContent({ entry }: AttachmentRowContentProps) {
 interface VirtualizedAttachmentRowsProps {
   entries: readonly VaultAttachmentEntry[]
   uploading: boolean
+  selectedValue: string
   resetKey: string
   resetScrollOnMount: boolean
   groupRef: React.RefObject<HTMLDivElement | null>
@@ -241,6 +242,7 @@ interface VirtualizedAttachmentRowsProps {
 function VirtualizedAttachmentRows({
   entries,
   uploading,
+  selectedValue,
   resetKey,
   resetScrollOnMount,
   groupRef,
@@ -259,6 +261,7 @@ function VirtualizedAttachmentRows({
     initialRect: ATTACHMENT_INITIAL_RECT,
     resetKey,
     resetScrollOnMount,
+    selectedValue,
     groupRef
   })
 
@@ -324,6 +327,7 @@ export function AttachmentPickerDialog({
   const { t } = useT('notes')
   const [entries, setEntries] = useState<VaultAttachmentEntry[]>([])
   const [query, setQuery] = useState('')
+  const [selectedValue, setSelectedValue] = useState('__upload__')
   const [loading, setLoading] = useState(false)
   const [uploading, setUploading] = useState(false)
   const [display, setDisplay] = useState<'embed' | 'link'>(defaultPdfDisplay)
@@ -339,6 +343,7 @@ export function AttachmentPickerDialog({
     if (openKey !== null) {
       setLoading(true)
       setQuery('')
+      setSelectedValue('__upload__')
       setDisplay(defaultPdfDisplay)
     }
   }
@@ -458,14 +463,22 @@ export function AttachmentPickerDialog({
         aria-describedby={undefined}
       >
         <DialogTitle className="sr-only">{title}</DialogTitle>
-        <Command shouldFilter={false} className="bg-transparent">
+        <Command
+          shouldFilter={false}
+          value={selectedValue}
+          onValueChange={setSelectedValue}
+          className="bg-transparent"
+        >
           <div className="flex items-center gap-2.5 border-b px-3.5" data-cmdk-input-wrapper="">
             <Search className="h-4 w-4 shrink-0 text-muted-foreground" />
             <input
               // oxlint-disable-next-line jsx-a11y/no-autofocus -- input opens inside a popover/dialog the user just invoked, so focus must land here
               autoFocus
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
+              onChange={(e) => {
+                setQuery(e.target.value)
+                setSelectedValue(uploading ? '' : '__upload__')
+              }}
               placeholder={t(`editor.attachmentPicker.placeholder.${kind}`)}
               className="h-11 w-full bg-transparent text-sm outline-none placeholder:text-muted-foreground"
               data-testid="attachment-picker-search"
@@ -506,6 +519,7 @@ export function AttachmentPickerDialog({
                 <VirtualizedAttachmentRows
                   entries={visible}
                   uploading={uploading}
+                  selectedValue={selectedValue}
                   resetKey={resetKey}
                   resetScrollOnMount={mountMeta.resetOnVirtualMount}
                   groupRef={vaultGroupRef}

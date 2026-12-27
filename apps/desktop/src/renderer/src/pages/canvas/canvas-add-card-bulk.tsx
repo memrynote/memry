@@ -290,6 +290,7 @@ export function CanvasBulkAddEntry({ flow }: { flow: BulkAddFlow }): React.JSX.E
 interface VirtualizedBulkPickRowsProps {
   source: BulkSource
   items: readonly PickItem[]
+  selectedValue?: string
   resetKey: string
   resetScrollOnMount: boolean
   groupRef: React.RefObject<HTMLDivElement | null>
@@ -299,6 +300,7 @@ interface VirtualizedBulkPickRowsProps {
 function VirtualizedBulkPickRows({
   source,
   items,
+  selectedValue,
   resetKey,
   resetScrollOnMount,
   groupRef,
@@ -319,6 +321,7 @@ function VirtualizedBulkPickRows({
     initialRect: BULK_PICK_INITIAL_RECT,
     resetKey,
     resetScrollOnMount,
+    selectedValue,
     groupRef
   })
 
@@ -365,7 +368,15 @@ function VirtualizedBulkPickRows({
   )
 }
 
-function BulkPickList({ step, flow }: { step: PickStep; flow: BulkAddFlow }): React.JSX.Element {
+function BulkPickList({
+  step,
+  flow,
+  selectedValue
+}: {
+  step: PickStep
+  flow: BulkAddFlow
+  selectedValue?: string
+}): React.JSX.Element {
   const { t } = useT('common')
   const groupRef = useRef<HTMLDivElement | null>(null)
   const isVirtualized = flow.pickMatches.length > BULK_PICK_VIRTUALIZE_THRESHOLD
@@ -407,6 +418,7 @@ function BulkPickList({ step, flow }: { step: PickStep; flow: BulkAddFlow }): Re
         <VirtualizedBulkPickRows
           source={step.source}
           items={flow.pickMatches}
+          selectedValue={selectedValue}
           resetKey={resetKey}
           resetScrollOnMount={mountMeta.resetOnVirtualMount}
           groupRef={groupRef}
@@ -500,12 +512,18 @@ function BulkConfirm({ step, flow }: { step: ConfirmStep; flow: BulkAddFlow }): 
 }
 
 /** The list body of whichever bulk step the picker is on. */
-export function CanvasBulkAddSteps({ flow }: { flow: BulkAddFlow }): React.JSX.Element | null {
+export function CanvasBulkAddSteps({
+  flow,
+  selectedValue
+}: {
+  flow: BulkAddFlow
+  selectedValue?: string
+}): React.JSX.Element | null {
   const { t } = useT('common')
   const { step } = flow
   switch (step.kind) {
     case 'pick':
-      return <BulkPickList step={step} flow={flow} />
+      return <BulkPickList step={step} flow={flow} selectedValue={selectedValue} />
     case 'loading':
       return (
         <div data-testid="canvas-add-bulk-loading" className={NOTE_CLASS}>

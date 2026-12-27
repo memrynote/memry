@@ -116,12 +116,17 @@ export function CanvasAddCardDialog({
   // Enter would add that stale card instead of creating a note. For a
   // non-blank query the first match takes the highlight, so Enter picks an
   // existing item; the create row is one arrow-up away.
-  useEffect(() => {
-    if (!searching) {
-      // oxlint-disable-next-line react/set-state-in-effect -- effect syncs with an external system (IPC fetch/subscription); state set is the result of that sync
+  // Reset highlight synchronously during render when entering a bulk step, when
+  // its first item loads, or when the bulk filter query changes, so virtualized
+  // selection and scrollTop=0 stay in sync without pinning stale off-screen rows.
+  const bulkHighlightKey = !searching ? `${flow.firstValue}\0${query}` : null
+  const [prevBulkHighlightKey, setPrevBulkHighlightKey] = useState(bulkHighlightKey)
+  if (bulkHighlightKey !== prevBulkHighlightKey) {
+    setPrevBulkHighlightKey(bulkHighlightKey)
+    if (bulkHighlightKey !== null) {
       setValue(flow.firstValue)
     }
-  }, [searching, flow.firstValue])
+  }
 
   useEffect(() => {
     if (!searching) return
@@ -236,7 +241,7 @@ export function CanvasAddCardDialog({
         />
       </div>
       <Command.List className="max-h-80 overflow-y-auto p-2">
-        {searching ? renderSearch() : <CanvasBulkAddSteps flow={flow} />}
+        {searching ? renderSearch() : <CanvasBulkAddSteps flow={flow} selectedValue={value} />}
       </Command.List>
     </Command.Dialog>
   )

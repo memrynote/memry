@@ -645,14 +645,60 @@ describe('CoverPickerDialog lazy vault load & virtualized fromNote grid', () => 
     expect(listVaultAttachments).toHaveBeenCalledTimes(2)
   })
 
-  it('recovers from a vault attachment load error without a stuck spinner', async () => {
+  it('recovers from a vault attachment load error without a stuck spinner and retries on tab re-entry', async () => {
     const user = userEvent.setup()
-    listVaultAttachments.mockRejectedValueOnce(new Error('disk offline'))
+    listVaultAttachments
+      .mockRejectedValueOnce(new Error('disk offline'))
+      .mockResolvedValueOnce([PHOTO])
     renderPicker()
 
     await user.click(screen.getByRole('tab', { name: 'From note' }))
     expect(await screen.findByTestId('cover-picker-empty')).toBeInTheDocument()
     expect(screen.queryByTestId('cover-picker-from-note-loading')).toBeNull()
+    expect(listVaultAttachments).toHaveBeenCalledTimes(1)
+
+    // Switching away and back to From note retries cleanly after a transient error.
+    await user.click(screen.getByRole('tab', { name: 'Washes' }))
+    await user.click(screen.getByRole('tab', { name: 'From note' }))
+    expect(await screen.findAllByTestId('cover-picker-row')).toHaveLength(1)
+    expect(listVaultAttachments).toHaveBeenCalledTimes(2)
+  })
+
+  it('scrolls the highlighted tile back into view on same-row ArrowRight after scrolling away', async () => {
+    listVaultAttachments.mockResolvedValue(makeVaultImages(500))
+
+    const origScrollTo = HTMLElement.prototype.scrollTo
+    HTMLElement.prototype.scrollTo = function (
+      this: HTMLElement,
+      options?: ScrollToOptions | number,
+      y?: number
+    ): void {
+      const nextTop = typeof options === 'number' ? (y ?? 0) : (options?.top ?? this.scrollTop)
+      this.scrollTop = Math.max(0, nextTop)
+    }
+
+    try {
+      const user = userEvent.setup()
+      renderPicker()
+
+      await user.click(screen.getByRole('tab', { name: 'From note' }))
+      await screen.findByTestId('cover-picker-from-note-virtual')
+
+      const scrollPanel = panel()
+      scrollPanel.scrollTop = 2000
+      fireEvent.scroll(scrollPanel)
+      expect(scrollPanel.scrollTop).toBe(2000)
+
+      // Active tile is index 0 (row 0); ArrowRight moves to index 1 (still row 0) and scrolls row 0 back into view.
+      await user.keyboard('{ArrowRight}')
+      expect(scrollPanel.scrollTop).toBeLessThanOrEqual(8)
+      const selectedTile = scrollPanel.querySelector<HTMLElement>(
+        '[data-testid="cover-picker-row"][aria-selected="true"]'
+      )
+      expect(selectedTile).toHaveTextContent('Note 0001')
+    } finally {
+      HTMLElement.prototype.scrollTo = origScrollTo
+    }
   })
 
   it('virtualizes a 500-image fromNote grid, navigates past the viewport with ArrowDown, and applies on Enter', async () => {

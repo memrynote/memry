@@ -488,6 +488,9 @@ export function CoverPickerDialog({
   const selectTab = useCallback((next: CoverPickerTabId) => {
     setTab(next)
     setSelected(0)
+    if (next === 'fromNote') {
+      setAttachmentsState((prev) => (prev.kind === 'error' ? IDLE_ATTACHMENTS : prev))
+    }
     resetElementScrollTop(panelRef.current)
   }, [])
 

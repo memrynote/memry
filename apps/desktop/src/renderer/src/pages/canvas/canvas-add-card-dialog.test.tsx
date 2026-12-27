@@ -675,5 +675,42 @@ describe('CanvasAddCardDialog', () => {
       await screen.findByTestId('canvas-add-bulk-virtual')
       expect(cmdkList.scrollTop).toBe(0)
     })
+
+    it('resets active selection and scroll to the first match when narrowing a scrolled virtualized tag list', async () => {
+      mocks.tags = Array.from({ length: 500 }, (_, i) => ({
+        name: `tag_${String(i).padStart(4, '0')}`,
+        count: 500 - i
+      }))
+      mocks.scopeOptions = [{ viewName: null, refs: notes(2) }]
+
+      const props = setup()
+      fireEvent.click(screen.getByTestId('canvas-add-bulk-tag'))
+      await screen.findByTestId('canvas-add-bulk-virtual')
+
+      const cmdkList = document.querySelector<HTMLElement>('[cmdk-list]')!
+      const input = screen.getByTestId('canvas-add-input')
+      const selected = () =>
+        document.querySelector<HTMLElement>('[cmdk-item][data-selected="true"]')
+
+      for (let i = 0; i < 50; i++) {
+        fireEvent.keyDown(input, { key: 'ArrowDown' })
+      }
+      expect(selected()).toHaveTextContent('#tag_0050')
+
+      // Narrow to 100 tags ("tag_0000".."tag_0099") where flow.firstValue stays "tag:tag_0000".
+      fireEvent.change(input, { target: { value: 'tag_00' } })
+      expect(screen.getByTestId('canvas-add-bulk-virtual')).toBeInTheDocument()
+      expect(cmdkList.scrollTop).toBe(0)
+      expect(selected()).toHaveTextContent('#tag_0000')
+      expect(
+        screen.getByTestId('canvas-add-bulk-virtual').querySelector('[data-index="50"]')
+      ).toBeNull()
+
+      fireEvent.keyDown(input, { key: 'Enter' })
+      await waitFor(() =>
+        expect(mocks.loadScope).toHaveBeenCalledWith({ kind: 'tag', tag: 'tag_0000' })
+      )
+      await waitFor(() => expect(props.onAddAll).toHaveBeenCalledWith(notes(2)))
+    })
   })
 })

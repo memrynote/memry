@@ -169,14 +169,14 @@ function VirtualizedFromNoteGrid({
     resetElementScrollTop(getScrollElement())
   }, [query, virtualizer, getScrollElement])
 
-  const prevActiveRowRef = useRef(activeRow)
+  const prevActiveIndexRef = useRef(activeIndex)
   useLayoutEffect(() => {
-    if (prevActiveRowRef.current === activeRow) return
-    prevActiveRowRef.current = activeRow
+    if (prevActiveIndexRef.current === activeIndex) return
+    prevActiveIndexRef.current = activeIndex
     if (activeRow >= 0 && activeRow < rowCount) {
       virtualizer.scrollToIndex(activeRow, { align: 'auto' })
     }
-  }, [activeRow, rowCount, virtualizer])
+  }, [activeIndex, activeRow, rowCount, virtualizer])
 
   return (
     <div
