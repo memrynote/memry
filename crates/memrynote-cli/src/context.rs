@@ -160,6 +160,16 @@ pub fn open_domain(
     }
 }
 
+/// [`open_domain`] for read-only domain commands that only query `data.db` under the published
+/// device identity (e.g. `tasks list|stats|today|overdue|tags`, `inbox list|stats|tags`,
+/// `journal context|properties`) and never touch `index.db`. Checks `device-id.pub` before
+/// creating anything, matching [`open_domain`]'s refusal semantics without opening `index.db`.
+pub fn open_device(vault: &str, deps: &CliDeps) -> Result<(VaultContext, LocalDevice), CliError> {
+    let device = local_device(deps)?;
+    let vault = open(vault, deps)?;
+    Ok((vault, device))
+}
+
 /// The device whose public half the app left in its data folder. Never makes one.
 fn local_device(deps: &CliDeps) -> Result<LocalDevice, CliError> {
     let dir = deps.data_dir.as_ref().ok_or(NO_DEVICE)?;

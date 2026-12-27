@@ -3,7 +3,7 @@
 //! The day views are the TypeScript's filters over the app's task list ([`tasks::every`]), on
 //! the UTC date `todayIso` gave; the feed is the app's own (`TasksService::activity`).
 
-use memry_desktop::session::HeadlessDomain;
+use memry_core::api::auth::LocalDevice;
 use memry_desktop::tasks::contract::TaskView;
 use memry_desktop::tasks::service::TasksService;
 use memry_desktop::tasks::write_contract::TaskActivityListInput;
@@ -23,10 +23,10 @@ pub(crate) const READS: [&str; 5] = ["today", "upcoming", "overdue", "stats", "a
 pub(crate) fn read(
     parsed: &ParsedCli,
     io: &mut dyn CliIo,
-    _: &VaultContext,
-    domain: &HeadlessDomain,
+    vault: &VaultContext,
+    device: &LocalDevice,
 ) -> CliResult {
-    let tasks = TasksService::open_for(&domain.open, &domain.local_device);
+    let tasks = TasksService::new(vault.vault.task_store_for(device));
     let flags = &parsed.flags;
     let date = || flags.get("date").map_or_else(today, str::to_owned);
     let value = match parsed.subcommand.as_deref().unwrap_or_default() {

@@ -8,15 +8,16 @@
 use std::cmp::Ordering;
 use std::io::Write as _;
 
+use memry_core::domain::property_values::value_fits_type;
 use memry_core::domain::task_filter::locale_compare;
 use memry_core::markdown::frontmatter::js_trim;
 use memry_desktop::folder_view::{with_view, without_view};
 use memry_desktop::vault::folder_file::{self, FolderFile, FolderFileError};
 use serde_json::{Map, Value, json};
 
-use crate::context::VaultContext;
+use crate::context::{VaultContext, storage_error};
 use crate::folders::{normalize_path, walk_tree};
-use crate::note_record::record;
+use crate::note_record::{frontmatter_properties, read_parallel, record};
 use crate::notes::{self, find};
 use crate::output::print;
 use crate::parse::ParsedCli;
@@ -316,18 +317,76 @@ fn is_date(text: &str) -> bool {
         })
 }
 
+/// Maps a `note_properties` row `(value, type)` to [`property_type`]'s 5 inferred kinds.
+fn indexed_property_type(value: Option<&str>, type_name: &str) -> &'static str {
+    let Some(text) = value else {
+        return "text";
+    };
+    if !text.is_empty() && value_fits_type(type_name, text) {
+        match type_name {
+            "number" => return "number",
+            "checkbox" => return "checkbox",
+            "multiselect" | "relation" | "project" => {
+                if text.starts_with('[')
+                    && serde_json::from_str::<Value>(text).is_ok_and(|v| v.is_array())
+                {
+                    return "multiselect";
+                }
+            }
+            "date" if is_date(text) => return "date",
+            _ => {}
+        }
+    }
+    if is_date(text) {
+        return "date";
+    }
+    if text.starts_with('[') && serde_json::from_str::<Value>(text).is_ok_and(|v| v.is_array()) {
+        return "multiselect";
+    }
+    "text"
+}
+
 /// `getAvailableProperties`: the built-in columns, each property the folder's notes hold (most
 /// used first, typed by its first value) and the folder's formulas.
+/// Satisfied from `index.db` `note_properties` when fresh, falling back to parallel
+/// frontmatter-only reads on disk only for stale or unindexed notes.
 fn properties(vault: &VaultContext, folder: &str) -> Result<Value, CliError> {
+    let normalized_folder = normalize_path(folder);
+    let filter = (!normalized_folder.is_empty()).then_some(normalized_folder.as_str());
+    let rows = vault
+        .vault
+        .folder_note_properties(filter, ALL_ROWS as i64)
+        .map_err(storage_error)?;
+    let stale: Vec<usize> = rows
+        .iter()
+        .enumerate()
+        .filter_map(|(idx, row)| row.indexed_properties.is_none().then_some(idx))
+        .collect();
+    let disk_props: Vec<Map<String, Value>> = if stale.is_empty() {
+        Vec::new()
+    } else {
+        read_parallel(&stale, |&idx| {
+            frontmatter_properties(&vault.root, &rows[idx].path)
+        })?
+    };
+    let mut disk_iter = stale.into_iter().zip(disk_props).peekable();
     let mut counts: Vec<(String, u64, &'static str)> = Vec::new();
-    for note in notes::list(vault, Some(folder), ALL_ROWS)? {
-        let Some(Value::Object(properties)) = note.get("properties") else {
-            continue;
+    let mut record_prop =
+        |name: &str, kind: &'static str| match counts.iter_mut().find(|(seen, ..)| seen == name) {
+            Some((_, count, _)) => *count += 1,
+            None => counts.push((name.to_owned(), 1, kind)),
         };
-        for (name, value) in properties {
-            match counts.iter_mut().find(|(seen, ..)| seen == name) {
-                Some((_, count, _)) => *count += 1,
-                None => counts.push((name.clone(), 1, property_type(value))),
+    for (idx, row) in rows.iter().enumerate() {
+        if let Some(indexed) = &row.indexed_properties {
+            for prop in indexed {
+                record_prop(
+                    &prop.name,
+                    indexed_property_type(prop.text.as_deref(), &prop.type_name),
+                );
+            }
+        } else if let Some((_, map)) = disk_iter.next_if(|(stale_idx, _)| *stale_idx == idx) {
+            for (name, value) in &map {
+                record_prop(name, property_type(value));
             }
         }
     }

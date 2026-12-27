@@ -122,6 +122,7 @@ use std::io::{Read, Write};
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use memry_core::api::auth::LocalDevice;
 use memry_desktop::electron_import::profile::ProfileEnv;
 use memry_desktop::launch_env::LaunchEnv;
 use memry_desktop::paths::{AppPaths, default_data_dir, profile_identifier};
@@ -138,6 +139,13 @@ pub const BASE_IDENTIFIER: &str = env!("MEMRYNOTE_BASE_IDENTIFIER");
 /// The usage line of `route` in `apps/cli/src/run.ts`.
 const USAGE: &str = "Usage: memrynote [--vault <path>] <vault|notes|folders|properties|folder-view|tasks|projects|inbox|journal|tags|settings|locale|reminders|templates|bookmarks|saved-filters|calendar|sync|agent|graph|search|canvas|home-pages|icons|import|readwise>";
 
+/// How a domain command opens the vault: full [`HeadlessDomain`] (including `index.db`), or
+/// `DataOnly` (`data.db` + `device-id.pub`, skipping `index.db` completely).
+enum DomainRun {
+    Full(fn(&ParsedCli, &mut dyn CliIo, &VaultContext, &HeadlessDomain) -> CliResult),
+    DataOnly(fn(&ParsedCli, &mut dyn CliIo, &VaultContext, &LocalDevice) -> CliResult),
+}
+
 /// How one command opens the vault, with the runner that takes what that open gives, so a
 /// runner never meets an open it did not ask for.
 enum Opener {
@@ -145,8 +153,23 @@ enum Opener {
     Read(fn(&ParsedCli, &mut dyn CliIo, &VaultContext) -> CliResult),
     /// [`context::open_writer`]: the app's note, folder and tag operations.
     Writer(fn(&ParsedCli, &mut dyn CliIo, &VaultContext, &HeadlessWriter) -> CliResult),
-    /// [`context::open_domain`]: the app's domain owners (tasks, inbox, calendar, ...).
-    Domain(fn(&ParsedCli, &mut dyn CliIo, &VaultContext, &HeadlessDomain) -> CliResult),
+    /// [`context::open_domain`] or [`context::open_device`]: the app's domain owners (tasks,
+    /// inbox, calendar, ...).
+    Domain(DomainRun),
+}
+
+impl Opener {
+    fn domain(
+        run: fn(&ParsedCli, &mut dyn CliIo, &VaultContext, &HeadlessDomain) -> CliResult,
+    ) -> Self {
+        Self::Domain(DomainRun::Full(run))
+    }
+
+    fn domain_data(
+        run: fn(&ParsedCli, &mut dyn CliIo, &VaultContext, &LocalDevice) -> CliResult,
+    ) -> Self {
+        Self::Domain(DomainRun::DataOnly(run))
+    }
 }
 
 /// A group's [`Opener`] for one command line: its subcommand, and the action a subcommand such
@@ -376,9 +399,13 @@ fn run(parsed: &ParsedCli, io: &mut dyn CliIo, deps: &CliDeps) -> CliResult {
             context::index_written(&vault);
             Ok(())
         }
-        Opener::Domain(run) => {
+        Opener::Domain(DomainRun::Full(run)) => {
             let (vault, domain) = context::open_domain(&vault, deps)?;
             run(parsed, io, &vault, &domain)
+        }
+        Opener::Domain(DomainRun::DataOnly(run)) => {
+            let (vault, device) = context::open_device(&vault, deps)?;
+            run(parsed, io, &vault, &device)
         }
     }
 }

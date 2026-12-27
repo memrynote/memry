@@ -236,6 +236,85 @@ pub fn ids(conn: &Connection, folder: Option<&str>) -> Result<Vec<String>, Stora
     Ok(ids)
 }
 
+/// Live filed journal days in `modified_at DESC, id` order, capped at `limit`.
+/// Queries `journal_entries JOIN note_files` directly without scanning `notes` or
+/// running per-row `TAGS_COLUMN` / `ICON_COLOR_COLUMN` subqueries.
+pub fn list_journal_days(conn: &Connection, limit: u32) -> Result<Vec<ListedNote>, StorageError> {
+    let mut statement = conn
+        .prepare(
+            "SELECT j.id, f.path,
+                    CASE WHEN substr(name, -3) = '.md' AND length(name) > 3
+                         THEN substr(name, 1, length(name) - 3) ELSE name END,
+                    j.created_at, j.modified_at, f.file_type, f.mime_type, f.file_size,
+                    f.local_only, j.properties, j.date
+               FROM journal_entries j
+               JOIN (SELECT note_id, path, file_type, mime_type, file_size, local_only,
+                            substr(path, length(rtrim(path, replace(path, '/', ''))) + 1) AS name
+                       FROM note_files) f ON f.note_id = j.id
+              WHERE j.deleted_at IS NULL
+              ORDER BY j.modified_at DESC, j.id
+              LIMIT ?1",
+        )
+        .map_err(failed)?;
+    let rows = statement
+        .query_map([i64::from(limit)], read_journal_day)
+        .map_err(failed)?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(failed)?;
+    Ok(rows)
+}
+
+/// The live filed journal day matching `date` (`YYYY-MM-DD`), seeking `journal_entries(date)`
+/// directly without scanning all notes or days.
+pub fn journal_day_by_date(
+    conn: &Connection,
+    date: &str,
+) -> Result<Option<ListedNote>, StorageError> {
+    let mut statement = conn
+        .prepare(
+            "SELECT j.id, f.path,
+                    CASE WHEN substr(name, -3) = '.md' AND length(name) > 3
+                         THEN substr(name, 1, length(name) - 3) ELSE name END,
+                    j.created_at, j.modified_at, f.file_type, f.mime_type, f.file_size,
+                    f.local_only, j.properties, j.date
+               FROM journal_entries j
+               JOIN (SELECT note_id, path, file_type, mime_type, file_size, local_only,
+                            substr(path, length(rtrim(path, replace(path, '/', ''))) + 1) AS name
+                       FROM note_files) f ON f.note_id = j.id
+              WHERE j.deleted_at IS NULL AND j.date = ?1
+              ORDER BY j.modified_at DESC, j.id
+              LIMIT 1",
+        )
+        .map_err(failed)?;
+    let mut rows = statement
+        .query_map([date], read_journal_day)
+        .map_err(failed)?;
+    rows.next().transpose().map_err(failed)
+}
+
+fn read_journal_day(row: &Row<'_>) -> rusqlite::Result<ListedNote> {
+    let properties: Option<String> = row.get(9)?;
+    Ok(ListedNote {
+        id: row.get(0)?,
+        path: row.get(1)?,
+        title: row.get(2)?,
+        emoji: None,
+        icon_color: None,
+        created_at: row.get(3)?,
+        modified_at: row.get(4)?,
+        aliases: Vec::new(),
+        tags: Vec::new(),
+        properties: properties
+            .and_then(|json| serde_json::from_str(&json).ok())
+            .unwrap_or_default(),
+        file_type: row.get(5)?,
+        mime_type: row.get(6)?,
+        file_size: row.get(7)?,
+        local_only: row.get::<_, i64>(8)? != 0,
+        journal_date: Some(row.get(10)?),
+    })
+}
+
 /// The live note `id`, when it has a file.
 pub fn by_id(conn: &Connection, id: &str) -> Result<Option<ListedNote>, StorageError> {
     one(conn, false, "n.id = ?1", id)

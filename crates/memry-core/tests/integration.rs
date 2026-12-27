@@ -605,6 +605,8 @@ mod note_stats_vectors;
 mod offline_reconnect;
 #[path = "offset_kind.rs"]
 mod offset_kind;
+#[path = "open_keeping_clean_close.rs"]
+mod open_keeping_clean_close;
 #[path = "outbox_claim_load.rs"]
 mod outbox_claim_load;
 #[path = "outbox_crdt_batch_cap.rs"]

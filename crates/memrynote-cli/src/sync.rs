@@ -53,7 +53,7 @@ const UPDATE_SETTING_REFUSED: &str = "Changing settings needs the desktop app: i
 
 pub(crate) fn opener(parsed: &ParsedCli) -> Opener {
     if DOMAIN.contains(&parsed.subcommand.as_deref().unwrap_or_default()) {
-        Opener::Domain(run_domain)
+        Opener::domain(run_domain)
     } else {
         Opener::Read(run)
     }

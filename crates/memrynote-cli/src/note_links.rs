@@ -1,26 +1,27 @@
 //! `notes links` and `notes unlinked-mentions` (`getLinks`, `apps/cli/src/app-core/notes.ts:497-518`;
-//! `unlinkedMentions`, `note-tools.ts:285-318`), read from the notes' files as the TypeScript read
-//! them. The app's own readers (`memry_desktop::notes::links`, `notes::mentions`) answer from the
-//! link index its note index fills, which the command line never runs: right after a command line
-//! write they would miss every link. A link names the note the app resolves it to
-//! ([`memry_core::api::search::Search::resolve_link_titles`]), and a mention is the app's match
-//! (`mention_mask::find_unlinked_mentions`).
+//! `unlinkedMentions`, `note-tools.ts:285-318`).
+//!
+//! Freshly indexed notes are answered from `index.db` (`note_links` and `fts_notes` via
+//! [`memry_core::api::search::Search::cli_link_scan`]) without opening their `.md` files, while
+//! stale or unindexed files (including files just written by the command line) are read from disk
+//! in parallel so recent edits are reflected immediately with identical output shape and ordering.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io::Write;
 use std::sync::LazyLock;
 
 use memry_core::domain::link_reads::LinkTarget;
-use memry_core::domain::note_list::{ListedNote, NoteListQuery, NoteSort};
+use memry_core::domain::note_stats::MarkdownSource;
 use memry_core::domain::task_filter::locale_compare;
-use memry_core::markdown::frontmatter::{is_js_whitespace, parse_markdown_note};
+use memry_core::domain::unlinked_mentions::MIN_MENTION_NAME_LENGTH;
+use memry_core::markdown::frontmatter::{is_js_whitespace, js_trim, parse_markdown_note};
 use memry_core::markdown::shared::mention_mask::find_unlinked_mentions;
 use regex::Regex;
 use serde_json::{Value, json};
 
 use crate::CliError;
 use crate::context::{VaultContext, storage_error};
-use crate::note_record::read_raw;
+use crate::note_record::{read_parallel, read_raw};
 use crate::note_tools::{existing, search};
 
 /// `[[Title]]`, `[[Title|text]]` and `[[Title#Heading]]`: the title half (`wikilinks`).
@@ -30,9 +31,9 @@ static WIKI_LINK: LazyLock<Regex> =
 /// The text on either side of a mention in its snippet, in UTF-16 units.
 const SNIPPET_RADIUS: usize = 60;
 
-/// A note or journal day with its body.
-struct Loaded {
-    note: ListedNote,
+/// One disk-read note or journal day with its body and extracted wiki-link titles.
+struct DiskNote {
+    index: usize,
     content: String,
     links: Vec<String>,
 }
@@ -41,14 +42,13 @@ struct Loaded {
 /// days that link to it.
 pub fn links(vault: &VaultContext, id_or_path: &str) -> Result<Value, CliError> {
     let note = existing(vault, id_or_path)?;
-    let all = load_all(vault)?;
-    let content = body(vault, &note)?;
-    let outgoing = wiki_links(&content);
-    let targets = resolve(vault, &all, &outgoing)?;
-    let outgoing: Vec<Value> = outgoing
+    let content = body_at(vault, &note.path)?;
+    let outgoing_titles = wiki_links(&content);
+    let outgoing_targets = resolve_titles(vault, &outgoing_titles)?;
+    let outgoing: Vec<Value> = outgoing_titles
         .iter()
         .map(|title| {
-            let target = targets.get(title).and_then(Option::as_ref);
+            let target = outgoing_targets.get(title).and_then(Option::as_ref);
             json!({
                 "title": title,
                 "noteId": target.map(|target| &target.id),
@@ -56,46 +56,125 @@ pub fn links(vault: &VaultContext, id_or_path: &str) -> Result<Value, CliError> 
             })
         })
         .collect();
-    let backlinks: Vec<Value> = all
+
+    let scan = search(vault)?
+        .cli_link_scan(&note.id, None)
+        .map_err(storage_error)?;
+    let stale_indices: Vec<usize> = scan
+        .sources
         .iter()
-        .filter(|source| source.note.id != note.id && links_to(&targets, source, &note.id))
-        .map(|source| {
-            json!({ "id": source.note.id, "title": source.note.title, "path": source.note.path })
+        .enumerate()
+        .filter_map(|(idx, source)| {
+            (source.id != note.id && !scan.fresh_ids.contains(&source.id)).then_some(idx)
         })
+        .collect();
+    let stale_loaded = load_disk_sources(vault, &scan.sources, &stale_indices);
+    let stale_backlinks: HashSet<usize> = if stale_loaded.is_empty() {
+        HashSet::new()
+    } else {
+        let stale_titles: Vec<String> = stale_loaded
+            .iter()
+            .flat_map(|loaded| loaded.links.iter().cloned())
+            .collect();
+        let targets = resolve_titles(vault, &stale_titles)?;
+        stale_loaded
+            .iter()
+            .filter(|loaded| links_to(&targets, &loaded.links, &note.id))
+            .map(|loaded| loaded.index)
+            .collect()
+    };
+
+    let backlinks: Vec<Value> = scan
+        .sources
+        .iter()
+        .enumerate()
+        .filter(|(idx, source)| {
+            source.id != note.id
+                && if scan.fresh_ids.contains(&source.id) {
+                    scan.indexed_backlink_ids.contains(&source.id)
+                } else {
+                    stale_backlinks.contains(idx)
+                }
+        })
+        .map(|(_, source)| json!({ "id": source.id, "title": source.title, "path": source.path }))
         .collect();
     Ok(json!({ "outgoing": outgoing, "backlinks": backlinks }))
 }
 
 /// `unlinkedMentions`: the other notes and days whose body spells the note's title or one of its
-/// aliases (as its record holds them, `Search::mention_names`) without linking to it, by title (`localeCompare`), each with a snippet per mention.
+/// aliases (as its record holds them, `Vault::mention_names`) without linking to it, by title
+/// (`localeCompare`), each with a snippet per mention.
 pub fn unlinked_mentions(vault: &VaultContext, id_or_path: &str) -> Result<Value, CliError> {
     let target = existing(vault, id_or_path)?;
-    let all = load_all(vault)?;
     // The names `link-mention` counts mentions of, so an ordinal listed here names the same one.
-    let names = search(vault)?
+    let names = vault
+        .vault
         .mention_names(&target.id)
         .map_err(storage_error)?;
-    let titles: Vec<String> = all.iter().flat_map(|loaded| loaded.links.clone()).collect();
-    let targets = resolve(vault, &all, &titles)?;
+    let searchable: Vec<&str> = names
+        .iter()
+        .map(|name| js_trim(name))
+        .filter(|name| name.chars().count() >= MIN_MENTION_NAME_LENGTH)
+        .collect();
+    if searchable.is_empty() {
+        return Ok(Value::Array(Vec::new()));
+    }
+    let fts_query = safe_fts_mention_query(&searchable);
+    let scan = search(vault)?
+        .cli_link_scan(&target.id, fts_query.as_deref())
+        .map_err(storage_error)?;
+
+    let candidate_indices: Vec<usize> = scan
+        .sources
+        .iter()
+        .enumerate()
+        .filter_map(|(idx, source)| {
+            if source.id == target.id {
+                return None;
+            }
+            if scan.fresh_ids.contains(&source.id) {
+                if scan.indexed_backlink_ids.contains(&source.id) {
+                    return None;
+                }
+                if let Some(fts_hits) = &scan.fts_candidate_ids
+                    && !fts_hits.contains(&source.id)
+                {
+                    return None;
+                }
+            }
+            Some(idx)
+        })
+        .collect();
+    if candidate_indices.is_empty() {
+        return Ok(Value::Array(Vec::new()));
+    }
+
+    let loaded = load_disk_sources(vault, &scan.sources, &candidate_indices);
+    let titles: Vec<String> = loaded
+        .iter()
+        .flat_map(|item| item.links.iter().cloned())
+        .collect();
+    let targets = resolve_titles(vault, &titles)?;
     let mut out: Vec<(String, Value)> = Vec::new();
-    for source in &all {
-        if source.note.id == target.id || links_to(&targets, source, &target.id) {
+    for item in &loaded {
+        if links_to(&targets, &item.links, &target.id) {
             continue;
         }
-        let mentions = find_unlinked_mentions(&source.content, &names);
+        let mentions = find_unlinked_mentions(&item.content, &names);
         if mentions.is_empty() {
             continue;
         }
+        let source = &scan.sources[item.index];
         let contexts: Vec<Value> = mentions
             .iter()
-            .map(|mention| snippet_around(&source.content, mention.start, mention.end))
+            .map(|mention| snippet_around(&item.content, mention.start, mention.end))
             .collect();
         out.push((
-            source.note.title.clone(),
+            source.title.clone(),
             json!({
-                "sourceId": source.note.id,
-                "sourcePath": source.note.path,
-                "sourceTitle": source.note.title,
+                "sourceId": source.id,
+                "sourcePath": source.path,
+                "sourceTitle": source.title,
                 "contexts": contexts,
             }),
         ));
@@ -106,54 +185,70 @@ pub fn unlinked_mentions(vault: &VaultContext, id_or_path: &str) -> Result<Value
     ))
 }
 
-/// The markdown notes, newest first, then the journal days with a file, with their bodies, as
-/// `loadAll` reads them: a file that cannot be read (gone, or too large for the app to open as a
-/// note) takes no part.
-fn load_all(vault: &VaultContext) -> Result<Vec<Loaded>, CliError> {
-    let page = vault
-        .vault
-        .note_files()
-        .list_notes(NoteListQuery {
-            sort: NoteSort::Modified,
-            limit: u32::MAX,
-            include_journals: true,
-            ..NoteListQuery::default()
-        })
-        .map_err(storage_error)?;
-    let (notes, days): (Vec<_>, Vec<_>) = page
-        .notes
-        .into_iter()
-        .partition(|note| note.journal_date.is_none());
-    let mut loaded = Vec::new();
-    for note in notes.into_iter().chain(days) {
-        if note.file_type != "markdown" {
-            continue;
+/// Builds an FTS5 phrase OR query only when every searchable name is guaranteed to match as a
+/// superset under FTS5's `porter unicode61` tokenizer (at least one alphanumeric char, and no
+/// Greek sigma where `unicode61` does not fold final `ς` to `σ`). Returns `None` otherwise so
+/// the caller falls back to scanning disk files in parallel.
+fn safe_fts_mention_query(searchable: &[&str]) -> Option<String> {
+    let all_safe = searchable.iter().all(|name| {
+        name.chars().any(char::is_alphanumeric)
+            && !name.chars().any(|ch| matches!(ch, 'ς' | 'σ' | 'Σ'))
+    });
+    if !all_safe {
+        return None;
+    }
+    let phrases: Vec<String> = searchable
+        .iter()
+        .map(|name| format!("\"{}\"", name.replace('"', "\"\"")))
+        .collect();
+    Some(format!("content : ({})", phrases.join(" OR ")))
+}
+
+/// Reads the specified markdown sources from disk in parallel, preserving source order and
+/// printing the exact warning to stderr for any file that cannot be read.
+fn load_disk_sources(
+    vault: &VaultContext,
+    sources: &[MarkdownSource],
+    indices: &[usize],
+) -> Vec<DiskNote> {
+    if indices.is_empty() {
+        return Vec::new();
+    }
+    let results = read_parallel(indices, |&idx| {
+        let source = &sources[idx];
+        match body_at(vault, &source.path) {
+            Ok(content) => {
+                let links = wiki_links(&content);
+                Ok(Ok(DiskNote {
+                    index: idx,
+                    content,
+                    links,
+                }))
+            }
+            Err(CliError(reason)) => Ok(Err((source.path.as_str(), reason))),
         }
-        let content = match body(vault, &note) {
-            Ok(content) => content,
-            Err(CliError(reason)) => {
+    })
+    .expect("disk read closures wrap errors as Ok(Err(_))");
+
+    let mut loaded = Vec::with_capacity(results.len());
+    for outcome in results {
+        match outcome {
+            Ok(note) => loaded.push(note),
+            Err((path, reason)) => {
                 // Straight to the process's stderr, as `warn_config` warns: the output stays as
                 // the TypeScript's, which skipped such a file without a word.
                 let _ = writeln!(
                     std::io::stderr().lock(),
-                    "Warning: {} was not read ({reason}); it takes no part.",
-                    note.path
+                    "Warning: {path} was not read ({reason}); it takes no part.",
                 );
-                continue;
             }
-        };
-        let links = wiki_links(&content);
-        loaded.push(Loaded {
-            note,
-            content,
-            links,
-        });
+        }
     }
-    Ok(loaded)
+    loaded
 }
 
-fn body(vault: &VaultContext, note: &ListedNote) -> Result<String, CliError> {
-    let raw = read_raw(&vault.root, &note.path)?;
+fn body_at(vault: &VaultContext, path: &str) -> Result<String, CliError> {
+    let raw = read_raw(&vault.root, path)?;
     Ok(parse_markdown_note(&raw)
         .map_err(|error| CliError(error.to_string()))?
         .content)
@@ -168,27 +263,26 @@ fn wiki_links(content: &str) -> Vec<String> {
         .collect()
 }
 
-/// What each of `titles`, and every link of `all`, names, in one lookup.
-fn resolve(
+/// What each distinct title in `titles` names, in one `data.db` lookup (without opening `index.db`).
+fn resolve_titles(
     vault: &VaultContext,
-    all: &[Loaded],
     titles: &[String],
 ) -> Result<HashMap<String, Option<LinkTarget>>, CliError> {
-    let mut distinct: Vec<String> = titles
-        .iter()
-        .chain(all.iter().flat_map(|loaded| &loaded.links))
-        .cloned()
-        .collect();
+    if titles.is_empty() {
+        return Ok(HashMap::new());
+    }
+    let mut distinct: Vec<String> = titles.to_vec();
     distinct.sort();
     distinct.dedup();
-    let found = search(vault)?
+    let found = vault
+        .vault
         .resolve_link_titles(distinct.clone())
         .map_err(storage_error)?;
     Ok(distinct.into_iter().zip(found).collect())
 }
 
-fn links_to(targets: &HashMap<String, Option<LinkTarget>>, source: &Loaded, id: &str) -> bool {
-    source.links.iter().any(|title| {
+fn links_to(targets: &HashMap<String, Option<LinkTarget>>, links: &[String], id: &str) -> bool {
+    links.iter().any(|title| {
         targets
             .get(title)
             .and_then(Option::as_ref)
@@ -244,5 +338,15 @@ mod tests {
             wiki_links("[[ A ]] [[B|b]] [[C#h]] [[#only]] [[]]"),
             ["A", "B", "C"]
         );
+    }
+
+    #[test]
+    fn safe_fts_mention_query_skips_non_alnum_and_greek_sigma() {
+        assert_eq!(
+            safe_fts_mention_query(&["Alpha", "Quote \"Name\""]).as_deref(),
+            Some("content : (\"Alpha\" OR \"Quote \"\"Name\"\"\")")
+        );
+        assert!(safe_fts_mention_query(&["---"]).is_none());
+        assert!(safe_fts_mention_query(&["Alpha", "οδος"]).is_none());
     }
 }

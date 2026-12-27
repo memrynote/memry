@@ -41,9 +41,11 @@ use crate::markdown::shared::markdown_code::strip_markdown_comments;
 use crate::markdown::shared::task_block::scan_task_checkbox_states;
 use crate::storage::nested_tx;
 
+pub mod cli_reads;
 pub mod filed_tags;
 mod frontmatter_hash;
 mod task_ids;
+pub use cli_reads::{FiledNotePropertiesRow, IndexedLinkScan, MarkdownSource};
 pub use filed_tags::FiledNoteTagRow;
 pub use frontmatter_hash::{frontmatter_hash, frontmatter_hash_of_block};
 pub use task_ids::task_ids_of;

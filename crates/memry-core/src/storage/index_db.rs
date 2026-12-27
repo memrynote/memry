@@ -122,10 +122,18 @@ pub fn open_or_rebuild_with(
 /// [`open_or_rebuild`] for a process that is not the index's owner (the command line beside a
 /// running app): a file that would be set aside is an error naming why, and stays in place,
 /// so the owner's open handles never lose their file. A missing file is still created.
+///
+/// Honors the fail-closed clean-close sentinel (`index.db.clean-close`, #8132): skips
+/// `PRAGMA quick_check(1)` only when the sentinel matches every on-disk fingerprint field with
+/// clean sidecars and is successfully invalidated before open, and re-records the sentinel when
+/// the handle closes cleanly without corruption. Any dirty, crashed, or externally modified
+/// `index.db` fails closed and runs synchronous `PRAGMA quick_check(1)`.
 pub fn open_keeping(path: &Path) -> Result<OpenedIndex, StorageError> {
     #[cfg(feature = "vec")]
     super::vec::register()?;
-    open_tables(path, false, false)
+    let mut opened = open_tables(path, false, true)?;
+    opened.db.arm_clean_close();
+    Ok(opened)
 }
 
 /// The vector tables, after the migrations. A defect of the file (a vec0 table

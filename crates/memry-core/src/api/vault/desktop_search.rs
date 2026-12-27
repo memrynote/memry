@@ -5,10 +5,67 @@ use std::sync::Arc;
 use crate::api::errors::StorageError;
 use crate::api::search::Search;
 use crate::api::vault::Vault;
+use crate::domain::link_reads::{self, LinkTarget};
+use crate::domain::unlinked_mentions;
 use crate::storage::task_writes::TaskObserver;
 use crate::sync::attachments::queue::VaultFiles;
 
 impl Vault {
+    /// What each of `queries` names as a whole ([`link_reads::resolve_titles`]), read directly
+    /// from `data.db` without opening `index.db`. Not on the FFI surface.
+    #[doc(hidden)]
+    pub fn resolve_link_titles(
+        &self,
+        queries: Vec<String>,
+    ) -> Result<Vec<Option<LinkTarget>>, StorageError> {
+        self.db
+            .read_blocking(move |data| link_reads::resolve_titles(data, &queries))
+    }
+
+    /// What a wiki-link target names, with its heading ([`link_reads::resolve_target`]), read
+    /// directly from `data.db` without opening `index.db`. Not on the FFI surface.
+    #[doc(hidden)]
+    pub fn resolve_link_target(
+        &self,
+        target: &str,
+    ) -> Result<Option<(LinkTarget, Option<String>)>, StorageError> {
+        let target = target.to_owned();
+        self.db
+            .read_blocking(move |data| link_reads::resolve_target(data, &target))
+    }
+
+    /// The names a mention of `target_id` spells: its title (a day's date), then its aliases,
+    /// read directly from `data.db` without opening `index.db`. Not on the FFI surface.
+    #[doc(hidden)]
+    pub fn mention_names(&self, target_id: &str) -> Result<Vec<String>, StorageError> {
+        let target_id = target_id.to_owned();
+        self.db
+            .read_blocking(move |data| unlinked_mentions::target_names(data, &target_id))
+    }
+
+    /// Live filed journal days in `modified_at DESC, id` order without scanning `notes`
+    /// ([`crate::domain::note_list::list_journal_days`]). Not on the FFI surface.
+    #[doc(hidden)]
+    pub fn list_journal_days(
+        &self,
+        limit: u32,
+    ) -> Result<Vec<crate::domain::note_list::ListedNote>, StorageError> {
+        self.db
+            .read_blocking(move |data| crate::domain::note_list::list_journal_days(data, limit))
+    }
+
+    /// The live filed journal day matching `date`
+    /// ([`crate::domain::note_list::journal_day_by_date`]). Not on the FFI surface.
+    #[doc(hidden)]
+    pub fn journal_day_by_date(
+        &self,
+        date: &str,
+    ) -> Result<Option<crate::domain::note_list::ListedNote>, StorageError> {
+        let date = date.to_owned();
+        self.db
+            .read_blocking(move |data| crate::domain::note_list::journal_day_by_date(data, &date))
+    }
+
     /// [`Vault::search`] for a process that is not the index's owner (the command line beside
     /// a running app): an `index.db` that needs a rebuild is an error and stays in place, so
     /// only the app ever sets it aside. `files` is the shell's reader of this vault's files

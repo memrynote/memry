@@ -112,6 +112,40 @@ pub fn read_data_rows(conn: &Connection) -> Result<Vec<FiledNoteTagRow>, Storage
     Ok(rows)
 }
 
+/// Opens an existing `index.db` for a read-only probe without creating, migrating, or running
+/// `quick_check`. When a matching clean-close sentinel exists, opens with `SQLITE_OPEN_READ_WRITE`
+/// plus `PRAGMA query_only = ON` so SQLite removes its temporary `-shm` sidecar on close instead
+/// of leaving one behind and breaking the sentinel for the next command; otherwise opens strictly
+/// `SQLITE_OPEN_READ_ONLY` so a damaged, locked, or read-only file is never touched.
+pub(crate) fn open_index_probe(index_path: &Path) -> Option<Connection> {
+    let meta = std::fs::metadata(index_path).ok()?;
+    if meta.len() == 0 {
+        return None;
+    }
+    let conn = if crate::storage::clean_close::matches(index_path) {
+        Connection::open_with_flags(
+            index_path,
+            OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+        )
+        .or_else(|_| {
+            Connection::open_with_flags(
+                index_path,
+                OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+            )
+        })
+        .ok()?
+    } else {
+        Connection::open_with_flags(
+            index_path,
+            OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+        )
+        .ok()?
+    };
+    conn.pragma_update(None, "query_only", true).ok()?;
+    let _ = conn.busy_timeout(Duration::from_millis(BUSY_TIMEOUT_MS));
+    Some(conn)
+}
+
 /// Attaches fresh `header_tags` from `index_path` without ever creating, writing, migrating, or
 /// running `quick_check` on `index.db`. Any error opening or reading `index.db` leaves rows
 /// untouched so the caller falls back to reading frontmatter from disk.
@@ -119,19 +153,9 @@ pub fn attach_index_headers(index_path: &Path, rows: &mut [FiledNoteTagRow]) {
     if rows.is_empty() {
         return;
     }
-    let Ok(meta) = std::fs::metadata(index_path) else {
+    let Some(conn) = open_index_probe(index_path) else {
         return;
     };
-    if meta.len() == 0 {
-        return;
-    }
-    let Ok(conn) = Connection::open_with_flags(
-        index_path,
-        OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
-    ) else {
-        return;
-    };
-    let _ = conn.busy_timeout(Duration::from_millis(BUSY_TIMEOUT_MS));
     let Ok(mut stmt) = conn.prepare(
         "SELECT note_id, header_tags, file_hash, indexed_at
            FROM note_stats

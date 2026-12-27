@@ -25,7 +25,7 @@ const USAGE: &str = "Usage: memrynote icons <list|add|rename|delete> [args]";
 
 pub(crate) fn opener(parsed: &ParsedCli) -> Opener {
     match parsed.subcommand.as_deref() {
-        Some("list" | "add" | "rename" | "delete") => Opener::Domain(run),
+        Some("list" | "add" | "rename" | "delete") => Opener::domain(run),
         _ => Opener::Read(|_, _, _| Err(USAGE.into())),
     }
 }

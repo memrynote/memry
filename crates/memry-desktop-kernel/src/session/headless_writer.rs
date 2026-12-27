@@ -35,6 +35,7 @@ use crate::notes::error::NotesError;
 use crate::notes::identity::NotesIdentity;
 use crate::notes::service::{NotesService, Trash};
 use crate::vault::consumer::VaultTier;
+use crate::vault::consumer::rows::RowSession;
 #[cfg(doc)]
 use crate::vault::device::Device;
 use crate::vault::trash::move_to_trash;
@@ -49,6 +50,14 @@ pub struct HeadlessWriter {
     pub open: OpenVault,
     pub notes: Arc<NotesService>,
     pub local_device: LocalDevice,
+    tier: Arc<VaultTier>,
+    row_session: RowSession,
+}
+
+impl Drop for HeadlessWriter {
+    fn drop(&mut self) {
+        self.tier.close_headless(self.row_session);
+    }
 }
 
 /// What [`open_headless_writer`] found.
@@ -89,11 +98,13 @@ pub fn open_headless_writer_with_trash(
     };
     let tier = VaultTier::headless(device.clone());
     tier.set_identity(NotesIdentity::public(device.clone()));
-    tier.open_headless(&open, ROWS_WAIT)?;
+    let row_session = tier.open_headless(&open, ROWS_WAIT)?;
     let notes = NotesService::with_trash(tier.clone(), tier.store(), trash);
     Ok(HeadlessWriterOpen::Opened(HeadlessWriter {
         open,
         notes,
         local_device: device,
+        tier,
+        row_session,
     }))
 }
