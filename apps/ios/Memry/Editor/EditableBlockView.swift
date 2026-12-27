@@ -88,8 +88,11 @@ struct EditableBlockView: UIViewRepresentable {
         // this text view the next block, which `focus` must find it under.
         if moved { session.drawn(field) }
         // The block changed under a text view that kept the caret (a type
-        // change that kept the row's shape): nothing is left to focus.
-        if changed, session.pendingFocus == field.blockId, view.isFirstResponder {
+        // change that kept the row's shape): nothing is left to focus. Keep
+        // a pending shortcut redraw intact while this row still carries the
+        // old block kind (`block.kind != session.shortcutKind`).
+        let awaitingRedraw = session.shortcutField === field && block.kind != session.shortcutKind
+        if changed, !awaitingRedraw, session.pendingFocus == field.blockId, view.isFirstResponder {
             session.pendingFocus = nil
             session.shortcutField = nil
         }

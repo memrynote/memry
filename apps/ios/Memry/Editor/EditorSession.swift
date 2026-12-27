@@ -46,6 +46,10 @@ final class EditorSession {
     @ObservationIgnored var wikiCandidates: ((String, UInt32) async throws -> WikiLinkCandidates?)?
     @ObservationIgnored private var wikiSuggestionTask: Task<Void, Never>?
     @ObservationIgnored private var wikiSuggestionGeneration = 0
+    /// Small vaults already hold every note in `linkNotes`, so ranking them
+    /// synchronously keeps fast `[[query` + Return hardware-keyboard picks
+    /// instant; larger vaults query `Notes::wiki_link_candidates` off `@MainActor`.
+    private static let syncWikiThreshold = 250
     /// Each note's emoji by lowercased title, for the `[[` / `@` rows.
     @ObservationIgnored var icons: [String: String] = [:]
     @ObservationIgnored var titleExists: ((String) -> Bool)?
@@ -756,7 +760,7 @@ final class EditorSession {
             trigger = next
             switch next {
             case let .wiki(_, query):
-                if let fetch = wikiCandidates {
+                if let fetch = wikiCandidates, linkNotes.isEmpty || linkNotes.count > Self.syncWikiThreshold {
                     if !wasWiki { suggestions = [] }
                     let generation = wikiSuggestionGeneration
                     let (search, _) = WikiLinkText.parseQuery(query)
