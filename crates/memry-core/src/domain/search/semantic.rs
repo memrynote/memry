@@ -132,10 +132,12 @@ impl<'q> Nearest<'q> {
     }
 
     fn push(&mut self, note_id: &str, window: u32, bytes: &[u8]) -> Result<(), StorageError> {
-        let vector = Vector::from_le_bytes(bytes).ok_or_else(|| StorageError::Failed {
-            what: format!("vectors.db holds an unreadable vector for {note_id}"),
-        })?;
-        let cosine = self.query.dot(&vector);
+        let cosine = self
+            .query
+            .dot_le_bytes(bytes)
+            .ok_or_else(|| StorageError::Failed {
+                what: format!("vectors.db holds an unreadable vector for {note_id}"),
+            })?;
         if cosine.is_nan() || cosine < QUERY_FLOOR {
             return Ok(());
         }

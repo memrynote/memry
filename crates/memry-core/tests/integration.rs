@@ -593,6 +593,8 @@ mod note_embedded_attachments;
 mod note_header_status;
 #[path = "note_link_display.rs"]
 mod note_link_display;
+#[path = "note_list_files_vectors_0062.rs"]
+mod note_list_files_vectors_0062;
 #[path = "note_meta.rs"]
 mod note_meta;
 #[path = "note_refs_move.rs"]
