@@ -277,4 +277,180 @@ describe('CommandPalette "#" tag picker with 1,000 tags', () => {
     expect(onOpenChange).not.toHaveBeenCalled()
     expect(screen.queryByTestId('search-tag-picker-virtual')).toBeNull()
   })
+
+  it('keeps ArrowDown-selected tags below the fold fully visible via scrollMargin and scrollPaddingEnd', async () => {
+    vi.mocked(tagsService.getAllWithCounts).mockResolvedValue({ tags: makeTags(1000) })
+    const user = userEvent.setup()
+
+    const viewportHeight = 340
+    const containerOffset = 34 // 6px Command.List top padding + 28px SearchGroupHeading
+    const rowHeight = 34
+    const origGetRect = HTMLElement.prototype.getBoundingClientRect
+    const origScrollTo = HTMLElement.prototype.scrollTo
+
+    HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement): DOMRect {
+      if (this.hasAttribute('cmdk-list')) {
+        return {
+          top: 100,
+          bottom: 100 + viewportHeight,
+          left: 0,
+          right: 600,
+          width: 600,
+          height: viewportHeight,
+          x: 0,
+          y: 100,
+          toJSON: () => {}
+        }
+      }
+      if (this.dataset.testid === 'search-tag-picker-virtual') {
+        const scroller = this.closest<HTMLElement>('[cmdk-list]')
+        const top = 100 + containerOffset - (scroller?.scrollTop ?? 0)
+        return {
+          top,
+          bottom: top + 1000 * rowHeight,
+          left: 0,
+          right: 600,
+          width: 600,
+          height: 1000 * rowHeight,
+          x: 0,
+          y: top,
+          toJSON: () => {}
+        }
+      }
+      return origGetRect.call(this)
+    }
+
+    HTMLElement.prototype.scrollTo = function (
+      this: HTMLElement,
+      options?: ScrollToOptions | number,
+      y?: number
+    ): void {
+      const nextTop = typeof options === 'number' ? (y ?? 0) : (options?.top ?? this.scrollTop)
+      this.scrollTop = Math.max(0, nextTop)
+    }
+
+    try {
+      render(<CommandPalette open onOpenChange={vi.fn()} />)
+
+      const combobox = screen.getByRole('combobox')
+      await user.type(combobox, '#')
+      await screen.findByTestId('search-tag-picker-virtual')
+      const cmdkList = document.querySelector<HTMLElement>('[cmdk-list]')!
+      Object.defineProperty(cmdkList, 'clientHeight', { configurable: true, value: viewportHeight })
+      Object.defineProperty(cmdkList, 'scrollHeight', {
+        configurable: true,
+        value: containerOffset + 1000 * rowHeight + 6
+      })
+
+      // Step past the 340px viewport fold to index 14 (rows 13..count-2 were 0px visible without scrollMargin).
+      for (let i = 0; i < 14; i++) {
+        await user.keyboard('{ArrowDown}')
+      }
+
+      const active = document.querySelector<HTMLElement>('[cmdk-item][data-selected="true"]')
+      expect(active).toHaveTextContent('#tag_0014')
+      // Verify bottom edge of row 14 (plus 6px bottom padding) is inside the scrolled viewport.
+      expect(cmdkList.scrollTop + viewportHeight).toBeGreaterThanOrEqual(
+        containerOffset + (14 + 1) * rowHeight + 6
+      )
+    } finally {
+      HTMLElement.prototype.getBoundingClientRect = origGetRect
+      HTMLElement.prototype.scrollTo = origScrollTo
+    }
+  })
+
+  it('keeps combobox aria-activedescendant synced to the mounted active item on ArrowDown, End, and hover -> ArrowUp', async () => {
+    vi.mocked(tagsService.getAllWithCounts).mockResolvedValue({ tags: makeTags(1000) })
+    const user = userEvent.setup()
+    render(<CommandPalette open onOpenChange={vi.fn()} />)
+
+    const combobox = screen.getByRole('combobox')
+    await user.type(combobox, '#')
+    await screen.findByTestId('search-tag-picker-virtual')
+
+    const expectActiveDescendantSynced = (expectedText: string): HTMLElement => {
+      const active = document.querySelector<HTMLElement>('[cmdk-item][data-selected="true"]')
+      expect(active).not.toBeNull()
+      expect(active).toHaveTextContent(expectedText)
+      expect(active?.id).toBeTruthy()
+      expect(combobox).toHaveAttribute('aria-activedescendant', active?.id)
+      return active!
+    }
+
+    await user.keyboard('{ArrowDown}')
+    expectActiveDescendantSynced('#tag_0001')
+
+    await user.keyboard('{End}')
+    expectActiveDescendantSynced('#tag_0999')
+
+    await user.keyboard('{Home}')
+    expectActiveDescendantSynced('#tag_0000')
+
+    // Hover item #3, then ArrowUp to item #2 -> aria-activedescendant updates cleanly.
+    const item3 = screen.getByRole('option', { name: /#tag_0003/ })
+    fireEvent.pointerMove(item3)
+    expectActiveDescendantSynced('#tag_0003')
+
+    await user.keyboard('{ArrowUp}')
+    expectActiveDescendantSynced('#tag_0002')
+  })
+
+  it('supports repeated return to a previously pinned index in uncontrolled Command mode', () => {
+    render(
+      <Command shouldFilter={false}>
+        <Command.Input aria-label="tags" />
+        <Command.List>
+          <SearchTagPicker tags={makeTags(200)} menuQuery="" onPick={vi.fn()} />
+        </Command.List>
+      </Command>
+    )
+
+    const combobox = screen.getByRole('combobox')
+    fireEvent.keyDown(combobox, { key: 'End' })
+    const firstEnd = document.querySelector<HTMLElement>('[cmdk-item][data-selected="true"]')
+    expect(firstEnd).toHaveTextContent('#tag_0199')
+    expect(combobox).toHaveAttribute('aria-activedescendant', firstEnd?.id)
+
+    fireEvent.keyDown(combobox, { key: 'Home' })
+    expect(
+      document.querySelector<HTMLElement>('[cmdk-item][data-selected="true"]')
+    ).toHaveTextContent('#tag_0000')
+
+    // Returning to index 199 again must still fire selection despite matching prior index.
+    fireEvent.keyDown(combobox, { key: 'End' })
+    const secondEnd = document.querySelector<HTMLElement>('[cmdk-item][data-selected="true"]')
+    expect(secondEnd).toHaveTextContent('#tag_0199')
+    expect(combobox).toHaveAttribute('aria-activedescendant', secondEnd?.id)
+  })
+
+  it('resets virtualizer initialOffset to 0 when widening from inline to virtualized via query clear', async () => {
+    vi.mocked(tagsService.getAllWithCounts).mockResolvedValue({ tags: makeTags(1000) })
+    const user = userEvent.setup()
+    render(<CommandPalette open onOpenChange={vi.fn()} />)
+
+    const combobox = screen.getByRole('combobox')
+    await user.type(combobox, '#tag_099')
+    expect(screen.queryByTestId('search-tag-picker-virtual')).toBeNull()
+
+    const cmdkList = document.querySelector<HTMLElement>('[cmdk-list]')!
+    cmdkList.scrollTop = 180
+
+    // Widen in-place inside "#" mode (Backspace removes "tag_099", leaving "#") -> crosses <=40 -> >40.
+    await user.keyboard(
+      '{Backspace}{Backspace}{Backspace}{Backspace}{Backspace}{Backspace}{Backspace}'
+    )
+
+    const virtualContainer = await screen.findByTestId('search-tag-picker-virtual')
+    expect(cmdkList.scrollTop).toBe(0)
+    const row0 = virtualContainer.querySelector<HTMLElement>('[data-index="0"]')
+    expect(row0).not.toBeNull()
+    expect(row0?.style.transform).toBe('translateY(0px)')
+
+    // Also verify leaving "#" while scrolled and re-entering "#" starts at scrollTop 0.
+    cmdkList.scrollTop = 240
+    await user.clear(combobox)
+    await user.type(combobox, '#')
+    await screen.findByTestId('search-tag-picker-virtual')
+    expect(cmdkList.scrollTop).toBe(0)
+  })
 })

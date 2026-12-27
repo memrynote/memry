@@ -1,3 +1,4 @@
+import { StrictMode } from 'react'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -114,18 +115,24 @@ describe('FontFamilyPickerList virtualization and accessibility', () => {
     await user.type(search, 'Family 44')
 
     // 10 matches ("Font Family 440" .. "Font Family 449") <= 40 -> inline, scrollTop reset to 0.
+    // Built-in section has 0 matches, so no dangling separator is rendered.
     expect(screen.queryByTestId('font-family-picker-virtual')).toBeNull()
     expect(screen.getAllByRole('option')).toHaveLength(10)
+    expect(document.querySelector('[data-slot="picker-separator"]')).toBeNull()
     expect(listbox.scrollTop).toBe(0)
+
+    // Scroll inline results before clearing -> widening back must start at offset 0 (row 0 at 0px).
+    listbox.scrollTop = 140
+    await user.clear(search)
+    const virtualContainer = screen.getByTestId('font-family-picker-virtual')
+    expect(screen.getByRole('listbox').scrollTop).toBe(0)
+    const row0 = virtualContainer.querySelector<HTMLElement>('[data-index="0"]')
+    expect(row0).not.toBeNull()
+    expect(row0?.style.transform).toBe('translateY(0px)')
 
     // No match -> empty state.
     await user.type(search, 'zzz')
     expect(screen.getByText('appearance.typography.fontFamily.empty')).toBeInTheDocument()
-
-    // Clear -> widens back to virtualized 457 options at top.
-    await user.clear(search)
-    expect(screen.getByTestId('font-family-picker-virtual')).toBeInTheDocument()
-    expect(screen.getByRole('listbox').scrollTop).toBe(0)
   })
 
   it('supports full-list ArrowDown/ArrowUp/Home/End/Enter navigation while keeping arrows in search input', async () => {
@@ -270,6 +277,59 @@ describe('FontFamilyPickerList virtualization and accessibility', () => {
     )
     expect(indices).toContain(20)
     expect(indices).not.toContain(0)
+  })
+
+  it('keeps keyboard focus navigation clean under StrictMode and scrolls past padding without clipping', () => {
+    const origScrollTo = HTMLElement.prototype.scrollTo
+    HTMLElement.prototype.scrollTo = function (
+      this: HTMLElement,
+      options?: ScrollToOptions | number,
+      y?: number
+    ): void {
+      const nextTop = typeof options === 'number' ? (y ?? 0) : (options?.top ?? this.scrollTop)
+      this.scrollTop = Math.max(0, nextTop)
+    }
+
+    try {
+      render(
+        <StrictMode>
+          <Picker defaultOpen value="builtin:system" onValueChange={vi.fn()}>
+            <Picker.Trigger>trigger</Picker.Trigger>
+            <Picker.Content width={264} data-testid="strict-content">
+              <Picker.Search placeholder="Search fonts..." />
+              <FontFamilyPickerList
+                choice={{ kind: 'builtin', family: 'system' }}
+                systemFonts={{ status: 'ready', families: makeFonts(450) }}
+              />
+            </Picker.Content>
+          </Picker>
+        </StrictMode>
+      )
+
+      const content = screen.getByTestId('strict-content')
+      const listbox = screen.getByRole('listbox')
+      Object.defineProperty(listbox, 'clientHeight', { configurable: true, value: 288 })
+      Object.defineProperty(listbox, 'scrollHeight', { configurable: true, value: 14_000 })
+      content.focus()
+
+      // Navigate down 14 selectable options past the 288px viewport fold.
+      for (let i = 0; i < 14; i++) {
+        fireEvent.keyDown(content, { key: 'ArrowDown' })
+      }
+      expect(document.activeElement).toHaveAttribute('data-font-key', 'system:Font Family 006')
+      // Account for 4px top/bottom Picker.List padding + 2 headers + 1 separator + 14 items.
+      expect(listbox.scrollTop + 288).toBeGreaterThanOrEqual(4 + 32 + 7 * 28 + 9 + 32 + 7 * 28 + 4)
+
+      // Repeated Home -> End -> Home -> End works cleanly under StrictMode double-invoked updaters.
+      fireEvent.keyDown(content, { key: 'End' })
+      expect(document.activeElement).toHaveAttribute('data-font-key', 'system:Font Family 449')
+      fireEvent.keyDown(content, { key: 'Home' })
+      expect(document.activeElement).toHaveAttribute('data-font-key', 'builtin:system')
+      fireEvent.keyDown(content, { key: 'End' })
+      expect(document.activeElement).toHaveAttribute('data-font-key', 'system:Font Family 449')
+    } finally {
+      HTMLElement.prototype.scrollTo = origScrollTo
+    }
   })
 
   it('opens from FontFamilyPicker trigger and commits a selected system font', async () => {

@@ -25,6 +25,7 @@ import { COMPACT_SELECT } from '@/components/settings/settings-primitives'
 export const FONT_FAMILY_VIRTUALIZE_THRESHOLD = 40
 const FONT_VIRTUAL_OVERSCAN = 4
 const FONT_VIRTUAL_INITIAL_RECT: Rect = { width: 256, height: 288 }
+const FONT_LIST_PADDING_PX = 4
 
 const ROW_HEIGHT_ITEM_PX = 28
 const ROW_HEIGHT_ITEM_DESC_PX = 44
@@ -91,6 +92,7 @@ interface ScaledRowHeights {
   header: number
   status: number
   separator: number
+  listPadding: number
 }
 
 function estimateFontRowHeight(row: FontPickerRow | undefined, heights: ScaledRowHeights): number {
@@ -118,6 +120,7 @@ interface VirtualizedFontFamilyRowsProps {
   searchQuery: string
   notInstalledLabel: string
   scrollRef: React.RefObject<HTMLDivElement | null>
+  resetScrollOnMount: boolean
 }
 
 function VirtualizedFontFamilyRows({
@@ -126,15 +129,21 @@ function VirtualizedFontFamilyRows({
   selectedKey,
   searchQuery,
   notInstalledLabel,
-  scrollRef
+  scrollRef,
+  resetScrollOnMount
 }: VirtualizedFontFamilyRowsProps): React.JSX.Element {
   const containerRef = useRef<HTMLDivElement>(null)
-  const [focusedKey, setFocusedKey] = useState<string | null>(null)
-  const pendingFocusKeyRef = useRef<string | null>(null)
+  const [focusRequest, setFocusRequest] = useState<{ key: string | null; seq: number }>({
+    key: null,
+    seq: 0
+  })
   const didInitialScrollRef = useRef(false)
 
   const getScrollElement = useCallback(() => scrollRef.current, [scrollRef])
-  const getInitialOffset = useCallback(() => scrollRef.current?.scrollTop ?? 0, [scrollRef])
+  const getInitialOffset = useCallback(
+    () => (resetScrollOnMount ? 0 : (scrollRef.current?.scrollTop ?? 0)),
+    [resetScrollOnMount, scrollRef]
+  )
 
   const { rowIndexByKey, optionPosByKey, selectableRowIndices } = useMemo(() => {
     const byKey = new Map<string, number>()
@@ -152,7 +161,7 @@ function VirtualizedFontFamilyRows({
   }, [rows])
 
   const selectedRowIndex = rowIndexByKey.get(selectedKey) ?? -1
-  const focusedRowIndex = focusedKey ? (rowIndexByKey.get(focusedKey) ?? -1) : -1
+  const focusedRowIndex = focusRequest.key ? (rowIndexByKey.get(focusRequest.key) ?? -1) : -1
 
   const rangeExtractor = useCallback(
     (range: Range) => {
@@ -177,7 +186,8 @@ function VirtualizedFontFamilyRows({
       itemDesc: Math.round(ROW_HEIGHT_ITEM_DESC_PX * scale),
       header: Math.round(ROW_HEIGHT_HEADER_PX * scale),
       status: Math.round(ROW_HEIGHT_STATUS_PX * scale),
-      separator: ROW_HEIGHT_SEPARATOR_PX
+      separator: ROW_HEIGHT_SEPARATOR_PX,
+      listPadding: Math.round(FONT_LIST_PADDING_PX * scale)
     }
   }, [])
 
@@ -213,6 +223,8 @@ function VirtualizedFontFamilyRows({
     measureElement,
     overscan: FONT_VIRTUAL_OVERSCAN,
     rangeExtractor,
+    scrollMargin: scaledHeights.listPadding,
+    scrollPaddingEnd: scaledHeights.listPadding,
     initialRect: FONT_VIRTUAL_INITIAL_RECT,
     initialOffset: getInitialOffset,
     observeElementRect: observeScrollElementRect
@@ -239,18 +251,16 @@ function VirtualizedFontFamilyRows({
 
   // Move DOM focus to the target font option once pinning has mounted it.
   useLayoutEffect(() => {
-    const targetKey = pendingFocusKeyRef.current
-    if (!targetKey) return
-    const listEl = scrollRef.current
+    if (focusRequest.seq === 0 || !focusRequest.key) return
+    const listEl = containerRef.current
     if (!listEl) return
     for (const button of listEl.querySelectorAll<HTMLButtonElement>('button[data-font-key]')) {
-      if (button.dataset.fontKey === targetKey) {
-        pendingFocusKeyRef.current = null
+      if (button.dataset.fontKey === focusRequest.key) {
         button.focus()
         return
       }
     }
-  }, [focusedKey, rows, scrollRef])
+  }, [focusRequest, rows])
 
   // Keep latest navigation state in a ref so the [data-slot="picker-content"]
   // capture listener stays attached once while reading fresh rows and indices.
@@ -315,24 +325,7 @@ function VirtualizedFontFamilyRows({
 
       const targetKey = targetRow.item.key
       v.scrollToIndex(targetRowIndex, { align: 'auto' })
-      pendingFocusKeyRef.current = targetKey
-      setFocusedKey((prev) => {
-        if (prev === targetKey) {
-          const listEl = containerRef.current
-          if (listEl) {
-            for (const button of listEl.querySelectorAll<HTMLButtonElement>(
-              'button[data-font-key]'
-            )) {
-              if (button.dataset.fontKey === targetKey) {
-                pendingFocusKeyRef.current = null
-                button.focus()
-                break
-              }
-            }
-          }
-        }
-        return targetKey
-      })
+      setFocusRequest((prev) => ({ key: targetKey, seq: prev.seq + 1 }))
     }
 
     contentEl.addEventListener('keydown', handleKeyDown, true)
@@ -356,7 +349,9 @@ function VirtualizedFontFamilyRows({
             data-index={virtualRow.index}
             ref={virtualizer.measureElement}
             className="absolute top-0 start-0 end-0"
-            style={{ transform: `translateY(${virtualRow.start}px)` }}
+            style={{
+              transform: `translateY(${virtualRow.start - virtualizer.options.scrollMargin}px)`
+            }}
           >
             {row.kind === 'section-header' ? (
               <div
@@ -455,6 +450,20 @@ export function FontFamilyPickerList({
   const totalOptions = filteredBuiltIn.length + filteredSystem.length
   const isVirtualized = totalOptions > FONT_FAMILY_VIRTUALIZE_THRESHOLD
 
+  const [mountMeta, setMountMeta] = useState({
+    query: searchQuery,
+    wasVirtualized: isVirtualized,
+    resetOnVirtualMount: false
+  })
+  if (mountMeta.query !== searchQuery || mountMeta.wasVirtualized !== isVirtualized) {
+    setMountMeta({
+      query: searchQuery,
+      wasVirtualized: isVirtualized,
+      resetOnVirtualMount:
+        mountMeta.query !== searchQuery && !mountMeta.wasVirtualized && isVirtualized
+    })
+  }
+
   const builtinSectionLabel = t('appearance.typography.fontFamily.sections.builtin')
   const systemSectionLabel = t('appearance.typography.fontFamily.sections.system')
   const notInstalledLabel = t('appearance.typography.fontFamily.notInstalled')
@@ -513,6 +522,7 @@ export function FontFamilyPickerList({
           searchQuery={searchQuery}
           notInstalledLabel={notInstalledLabel}
           scrollRef={scrollRef}
+          resetScrollOnMount={mountMeta.resetOnVirtualMount}
         />
       ) : (
         <>
@@ -533,7 +543,7 @@ export function FontFamilyPickerList({
 
           {(filteredSystem.length > 0 || systemStatus) && (
             <>
-              <Picker.Separator />
+              {filteredBuiltIn.length > 0 && <Picker.Separator />}
               <Picker.Section label={systemSectionLabel}>
                 {systemStatus && (
                   <p className="py-1.5 px-2 text-muted-foreground">{systemStatus}</p>

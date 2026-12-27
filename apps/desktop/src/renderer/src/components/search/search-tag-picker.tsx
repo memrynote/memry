@@ -20,6 +20,8 @@ const log = createLogger('SearchTagPicker')
 
 export const SEARCH_TAG_VIRTUALIZE_THRESHOLD = 40
 const TAG_ROW_HEIGHT_PX = 34
+const TAG_LIST_PADDING_PX = 6
+const TAG_GROUP_HEADING_HEIGHT_PX = 28
 const TAG_VIRTUAL_OVERSCAN = 4
 const TAG_VIRTUAL_INITIAL_RECT: Rect = { width: 600, height: 340 }
 
@@ -44,6 +46,11 @@ function observeScrollElementRect<T extends Element>(
 
 function resetElementScrollTop(element: HTMLElement | null | undefined): void {
   if (element) element.scrollTop = 0
+}
+
+function dispatchCmdkPointerSelect(item: HTMLElement): void {
+  const EventCtor = typeof PointerEvent === 'function' ? PointerEvent : MouseEvent
+  item.dispatchEvent(new EventCtor('pointermove', { bubbles: true }))
 }
 
 export const tagValue = (name: string): string => `tag:${name}`
@@ -98,7 +105,6 @@ interface SearchTagPickerProps {
   onPick: (name: string) => void
   scrollElementRef?: React.RefObject<HTMLElement | null>
   selectedValue?: string
-  onSelectedValueChange?: (value: string) => void
 }
 
 interface VirtualizedTagRowsProps {
@@ -108,7 +114,7 @@ interface VirtualizedTagRowsProps {
   scrollElementRef?: React.RefObject<HTMLElement | null>
   groupRef: React.RefObject<HTMLDivElement | null>
   selectedValue?: string
-  onSelectedValueChange?: (value: string) => void
+  resetScrollOnMount: boolean
 }
 
 function VirtualizedTagRows({
@@ -118,35 +124,76 @@ function VirtualizedTagRows({
   scrollElementRef,
   groupRef,
   selectedValue,
-  onSelectedValueChange
+  resetScrollOnMount
 }: VirtualizedTagRowsProps): React.JSX.Element {
   const containerRef = useRef<HTMLDivElement>(null)
-  const [fallbackScrollEl, setFallbackScrollEl] = useState<HTMLElement | null>(null)
-  const [pinnedIndex, setPinnedIndex] = useState<number | null>(null)
-  const pendingSelectIndexRef = useRef<number | null>(null)
+  // Cache the connected [cmdk-list] element locally: cmdk's Command.List wraps
+  // its forwarded ref in an unmemoized composeRefs callback, which transiently
+  // nulls scrollElementRef.current during parent commits before child layout
+  // effects run, causing @tanstack/virtual-core to tear down and reset scrollTop.
+  const resolvedScrollElRef = useRef<HTMLElement | null>(null)
+  const [navRequest, setNavRequest] = useState<{ index: number | null; seq: number }>({
+    index: null,
+    seq: 0
+  })
+
+  const rootScale = useMemo(() => getRootFontScale(), [])
+  const estimatedRowHeight = Math.round(TAG_ROW_HEIGHT_PX * rootScale)
+  const listPaddingPx = Math.round(TAG_LIST_PADDING_PX * rootScale)
+  const fallbackScrollMargin = Math.round(
+    (TAG_LIST_PADDING_PX + TAG_GROUP_HEADING_HEIGHT_PX) * rootScale
+  )
+  const [scrollMargin, setScrollMargin] = useState(fallbackScrollMargin)
 
   const cmdkSelectedValue = useCommandState((state) => state.value)
   const resolvedSelectedValue = selectedValue ?? cmdkSelectedValue ?? ''
 
-  useLayoutEffect(() => {
-    if (scrollElementRef) return
-    const listEl =
-      groupRef.current?.closest<HTMLElement>('[cmdk-list]') ??
+  const getScrollElement = useCallback(() => {
+    if (resolvedScrollElRef.current?.isConnected) return resolvedScrollElRef.current
+    const el =
       containerRef.current?.closest<HTMLElement>('[cmdk-list]') ??
-      null
-    if (listEl) setFallbackScrollEl(listEl)
-  }, [scrollElementRef, groupRef])
-
-  const getScrollElement = useCallback(
-    () =>
-      scrollElementRef?.current ??
-      fallbackScrollEl ??
       groupRef.current?.closest<HTMLElement>('[cmdk-list]') ??
-      null,
-    [scrollElementRef, fallbackScrollEl, groupRef]
-  )
+      scrollElementRef?.current ??
+      null
+    resolvedScrollElRef.current = el
+    return el
+  }, [groupRef, scrollElementRef])
 
-  const getInitialOffset = useCallback(() => getScrollElement()?.scrollTop ?? 0, [getScrollElement])
+  const measureScrollMargin = useCallback(() => {
+    const container = containerRef.current
+    const scroller = getScrollElement()
+    if (!container || !scroller) return
+    const scrollerRect = scroller.getBoundingClientRect()
+    if (scrollerRect.height > 0) {
+      const containerRect = container.getBoundingClientRect()
+      const measured = Math.max(
+        0,
+        Math.round(containerRect.top - scrollerRect.top + scroller.scrollTop)
+      )
+      setScrollMargin((prev) => (Math.abs(prev - measured) >= 1 ? measured : prev))
+    }
+  }, [getScrollElement])
+
+  useLayoutEffect(() => {
+    measureScrollMargin()
+  }, [measureScrollMargin])
+
+  useEffect(() => {
+    if (typeof ResizeObserver === 'undefined') return undefined
+    const container = containerRef.current
+    const scroller = getScrollElement()
+    if (!container || !scroller) return undefined
+    const observer = new ResizeObserver(measureScrollMargin)
+    observer.observe(container)
+    observer.observe(scroller)
+    if (container.parentElement) observer.observe(container.parentElement)
+    return () => observer.disconnect()
+  }, [getScrollElement, measureScrollMargin])
+
+  const getInitialOffset = useCallback(
+    () => (resetScrollOnMount ? 0 : (getScrollElement()?.scrollTop ?? 0)),
+    [resetScrollOnMount, getScrollElement]
+  )
 
   const indexByValue = useMemo(() => {
     const map = new Map<string, number>()
@@ -162,28 +209,47 @@ function VirtualizedTagRows({
     return tags.length > 0 ? 0 : -1
   }, [indexByValue, resolvedSelectedValue, tags.length])
 
+  // Keep the previously active index mounted for one transition so cmdk's
+  // unmount cleanup never sees `aria-selected="true"` on a recycled row and
+  // snaps selection back to item 0 via cmdk's internal `W()` reset.
+  const [activeTrail, setActiveTrail] = useState<{ current: number; prev: number }>({
+    current: activeIndex,
+    prev: -1
+  })
+  if (activeTrail.current !== activeIndex) {
+    setActiveTrail({ current: activeIndex, prev: activeTrail.current })
+  }
+
   const rangeExtractor = useCallback(
     (range: Range) => {
       const base = defaultRangeExtractor(range)
       const extras: number[] = []
       if (activeIndex >= 0 && activeIndex < tags.length) extras.push(activeIndex)
       if (
-        pinnedIndex !== null &&
-        pinnedIndex >= 0 &&
-        pinnedIndex < tags.length &&
-        pinnedIndex !== activeIndex
+        activeTrail.prev >= 0 &&
+        activeTrail.prev < tags.length &&
+        activeTrail.prev !== activeIndex
       ) {
-        extras.push(pinnedIndex)
+        extras.push(activeTrail.prev)
+      }
+      const pinned = navRequest.index
+      if (
+        pinned !== null &&
+        pinned >= 0 &&
+        pinned < tags.length &&
+        pinned !== activeIndex &&
+        pinned !== activeTrail.prev
+      ) {
+        extras.push(pinned)
       }
       if (extras.length === 0) return base
       const merged = new Set(base)
       for (const idx of extras) merged.add(idx)
       return [...merged].toSorted((a, b) => a - b)
     },
-    [activeIndex, pinnedIndex, tags.length]
+    [activeIndex, activeTrail.prev, navRequest.index, tags.length]
   )
 
-  const estimatedRowHeight = useMemo(() => Math.round(TAG_ROW_HEIGHT_PX * getRootFontScale()), [])
   const estimateRowSize = useCallback(() => estimatedRowHeight, [estimatedRowHeight])
   const getItemKey = useCallback((index: number) => tags[index]?.name ?? index, [tags])
 
@@ -211,6 +277,8 @@ function VirtualizedTagRows({
     measureElement,
     overscan: TAG_VIRTUAL_OVERSCAN,
     rangeExtractor,
+    scrollMargin,
+    scrollPaddingEnd: listPaddingPx,
     initialRect: TAG_VIRTUAL_INITIAL_RECT,
     initialOffset: getInitialOffset,
     observeElementRect: observeScrollElementRect
@@ -221,11 +289,10 @@ function VirtualizedTagRows({
   const navRef = useRef({
     tags,
     activeIndex,
-    onSelectedValueChange,
     virtualizer
   })
   useEffect(() => {
-    navRef.current = { tags, activeIndex, onSelectedValueChange, virtualizer }
+    navRef.current = { tags, activeIndex, virtualizer }
   })
 
   // Reset virtualizer scroll position synchronously whenever the filter query
@@ -237,19 +304,18 @@ function VirtualizedTagRows({
     virtualizer.scrollToOffset(0)
   }, [menuQuery, virtualizer])
 
-  // Sync uncontrolled cmdk store when keyboard nav pinned an off-screen row.
+  // Drive cmdk selection through the mounted target item's pointermove handler
+  // (which passes shouldSkipScroll=true, updates selectedItemId / aria-activedescendant,
+  // and invokes onValueChange in controlled mode without calling scrollIntoView).
   useLayoutEffect(() => {
-    const targetIdx = pendingSelectIndexRef.current
-    if (targetIdx === null) return
-    pendingSelectIndexRef.current = null
-
+    if (navRequest.seq === 0 || navRequest.index === null) return
     const row = containerRef.current?.querySelector<HTMLElement>(
-      `[data-index="${targetIdx}"] [cmdk-item]`
+      `[data-index="${navRequest.index}"] [cmdk-item]`
     )
     if (row) {
-      row.dispatchEvent(new Event('pointermove', { bubbles: true }))
+      dispatchCmdkPointerSelect(row)
     }
-  }, [pinnedIndex, activeIndex])
+  }, [navRequest])
 
   // cmdk's built-in Arrow/Home/End handler queries only mounted DOM [cmdk-item]
   // nodes, which breaks wraparound and scrolling past overscan in a virtualized
@@ -260,12 +326,7 @@ function VirtualizedTagRows({
 
     const handleKeyDown = (event: KeyboardEvent): void => {
       if (event.defaultPrevented || event.isComposing || event.key === 'Process') return
-      const {
-        tags: list,
-        activeIndex: current,
-        onSelectedValueChange: onChange,
-        virtualizer: v
-      } = navRef.current
+      const { tags: list, activeIndex: current, virtualizer: v } = navRef.current
       if (list.length === 0) return
 
       let nextIndex: number | null = null
@@ -284,17 +345,10 @@ function VirtualizedTagRows({
       if (nextIndex === null) return
 
       event.preventDefault()
-      const nextTag = list[nextIndex]
-      if (!nextTag) return
+      if (!list[nextIndex]) return
 
-      const nextValue = tagValue(nextTag.name)
       v.scrollToIndex(nextIndex, { align: 'auto' })
-      if (onChange) {
-        onChange(nextValue)
-      } else {
-        pendingSelectIndexRef.current = nextIndex
-        setPinnedIndex(nextIndex)
-      }
+      setNavRequest((prev) => ({ index: nextIndex, seq: prev.seq + 1 }))
     }
 
     rootEl.addEventListener('keydown', handleKeyDown, true)
@@ -317,7 +371,9 @@ function VirtualizedTagRows({
             data-index={virtualRow.index}
             ref={virtualizer.measureElement}
             className="absolute top-0 start-0 end-0"
-            style={{ transform: `translateY(${virtualRow.start}px)` }}
+            style={{
+              transform: `translateY(${virtualRow.start - virtualizer.options.scrollMargin}px)`
+            }}
           >
             <SearchRow
               value={tagValue(tag.name)}
@@ -347,12 +403,26 @@ export function SearchTagPicker({
   menuQuery,
   onPick,
   scrollElementRef,
-  selectedValue,
-  onSelectedValueChange
+  selectedValue
 }: SearchTagPickerProps): React.JSX.Element {
   const { t } = useT('common')
   const groupRef = useRef<HTMLDivElement>(null)
   const prevQueryRef = useRef(menuQuery)
+
+  const isVirtualized = tags.length > SEARCH_TAG_VIRTUALIZE_THRESHOLD
+  const [mountMeta, setMountMeta] = useState({
+    query: menuQuery,
+    wasVirtualized: isVirtualized,
+    resetOnVirtualMount: false
+  })
+  if (mountMeta.query !== menuQuery || mountMeta.wasVirtualized !== isVirtualized) {
+    setMountMeta({
+      query: menuQuery,
+      wasVirtualized: isVirtualized,
+      resetOnVirtualMount:
+        mountMeta.query !== menuQuery && !mountMeta.wasVirtualized && isVirtualized
+    })
+  }
 
   // Reset scroll offset cleanly whenever the filter query changes so narrowing
   // from 1,000 tags to 5 never leaves the list scrolled past the top.
@@ -372,8 +442,6 @@ export function SearchTagPicker({
     )
   }
 
-  const isVirtualized = tags.length > SEARCH_TAG_VIRTUALIZE_THRESHOLD
-
   return (
     <Command.Group
       ref={groupRef}
@@ -392,7 +460,7 @@ export function SearchTagPicker({
           scrollElementRef={scrollElementRef}
           groupRef={groupRef}
           selectedValue={selectedValue}
-          onSelectedValueChange={onSelectedValueChange}
+          resetScrollOnMount={mountMeta.resetOnVirtualMount}
         />
       ) : (
         tags.map((tag) => (

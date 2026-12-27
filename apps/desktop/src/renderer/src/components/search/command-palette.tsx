@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import * as DialogPrimitive from '@radix-ui/react-dialog'
 import { Command } from 'cmdk'
 import { Calendar, Hash } from '@/lib/icons'
@@ -235,6 +235,15 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps): Rea
             : loading
               ? 'loading'
               : 'empty'
+
+  // Reset the shared Command.List scroll offset whenever switching views so
+  // entering "#" or "/" never inherits a stale scrollTop from another view.
+  const prevViewRef = useRef(view)
+  useLayoutEffect(() => {
+    if (prevViewRef.current === view) return
+    prevViewRef.current = view
+    if (listRef.current) listRef.current.scrollTop = 0
+  }, [view])
 
   const values = ((): string[] => {
     switch (view) {
@@ -522,7 +531,6 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps): Rea
                     onPick={pickTag}
                     scrollElementRef={listRef}
                     selectedValue={selectedValue}
-                    onSelectedValueChange={setSelected}
                   />
                 )}
                 {view === 'results' &&
