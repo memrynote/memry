@@ -95,6 +95,10 @@ export function useProjectHubVirtualizer({
   const [scrollMargin, setScrollMargin] = useState(0)
 
   const getScrollElement = useCallback(() => scrollElementRef.current, [])
+  const getInitialOffset = useCallback(
+    () => (scrollElementRef.current ?? findScrollParent(containerRef.current))?.scrollTop ?? 0,
+    [containerRef]
+  )
 
   const measureElement = useCallback(
     (
@@ -123,6 +127,7 @@ export function useProjectHubVirtualizer({
     overscan: HUB_VIRTUAL_OVERSCAN,
     scrollMargin,
     initialRect: VIRTUAL_INITIAL_RECT,
+    initialOffset: getInitialOffset,
     observeElementRect: observeScrollElementRect
   })
 

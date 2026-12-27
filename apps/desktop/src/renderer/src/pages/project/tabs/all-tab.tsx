@@ -1,8 +1,10 @@
 import { memo, useCallback, useMemo, useRef, useState } from 'react'
 import { useT } from '@memry/i18n/renderer'
 import { useTasksContext } from '@/contexts/tasks'
+import { useGeneralSettings } from '@/hooks/use-general-settings'
 import { useTabViewState } from '@/hooks/use-tab-view-state'
 import { ArrowDown, ArrowUp, ChevronDown, ChevronRight } from '@/lib/icons'
+import type { ClockFormat } from '@/lib/time-format'
 import { cn } from '@/lib/utils'
 import type { Project } from '@/data/tasks-data'
 import {
@@ -99,6 +101,7 @@ interface AllRowItemProps {
   now: Date
   taskProject: Project
   handlers: HubHandlers
+  clockFormat: ClockFormat
   ariaSetSize?: number
   ariaPosInSet?: number
   onToggleCollapsed: (noteId: string) => void
@@ -111,6 +114,7 @@ const AllRowItem = memo(function AllRowItem({
   now,
   taskProject,
   handlers,
+  clockFormat,
   ariaSetSize,
   ariaPosInSet,
   onToggleCollapsed
@@ -170,6 +174,7 @@ const AllRowItem = memo(function AllRowItem({
           <EventRow
             event={row.event}
             onOpen={handlers.onOpenEvent}
+            clockFormat={clockFormat}
             ariaSetSize={ariaSetSize}
             ariaPosInSet={ariaPosInSet}
           />
@@ -189,6 +194,9 @@ const AllRowItem = memo(function AllRowItem({
 export const AllTab = ({ source, showDone, handlers }: AllTabProps): React.JSX.Element => {
   const { t } = useT('tasks')
   const { projects } = useTasksContext()
+  const {
+    settings: { clockFormat }
+  } = useGeneralSettings()
   const [sort, setSort] = useTabViewState<AllSort | null>({
     key: PROJECT_VIEW_STATE_KEYS.allSort,
     defaultValue: null,
@@ -291,6 +299,7 @@ export const AllTab = ({ source, showDone, handlers }: AllTabProps): React.JSX.E
             return (
               <div
                 key={virtualRow.key}
+                role="presentation"
                 data-index={virtualRow.index}
                 ref={virtualizer.measureElement}
                 className="absolute start-0 top-0 w-full pb-px"
@@ -305,6 +314,7 @@ export const AllTab = ({ source, showDone, handlers }: AllTabProps): React.JSX.E
                   now={now}
                   taskProject={taskProject}
                   handlers={handlers}
+                  clockFormat={clockFormat}
                   ariaSetSize={rows.length}
                   ariaPosInSet={virtualRow.index + 1}
                   onToggleCollapsed={toggleCollapsed}
@@ -328,6 +338,7 @@ export const AllTab = ({ source, showDone, handlers }: AllTabProps): React.JSX.E
                 now={now}
                 taskProject={taskProject}
                 handlers={handlers}
+                clockFormat={clockFormat}
                 onToggleCollapsed={toggleCollapsed}
               />
             )
