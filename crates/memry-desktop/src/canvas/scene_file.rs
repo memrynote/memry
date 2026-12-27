@@ -27,6 +27,7 @@ use memry_core::domain::canvas::folder_paths::{
 };
 use sha2::{Digest as _, Sha256};
 
+use super::file_hash::{FileFingerprint, hash_canvas_file};
 use crate::shell::file_open::{LinkPolicy, OpenError, open_under_root_with};
 use crate::vault::fs_atomic::{self, RETRY_DELAYS_MS};
 use crate::vault::layout::{CANVAS_DIR, CANVAS_FILE_EXT};
@@ -281,7 +282,7 @@ fn read_capped(file: fs::File, bytes: &mut Vec<u8>) -> io::Result<()> {
 }
 
 /// ENOENT, ENOTDIR and EISDIR: the path names no document now.
-fn is_absent(error: &io::Error) -> bool {
+pub(super) fn is_absent(error: &io::Error) -> bool {
     matches!(
         error.kind(),
         io::ErrorKind::NotFound | io::ErrorKind::NotADirectory | io::ErrorKind::IsADirectory
@@ -315,6 +316,18 @@ pub fn write_canvas_file(
     text: &str,
     expect: Expect<'_>,
 ) -> Result<String, WriteError> {
+    write_canvas_file_with_stat(vault, relative, text, expect, None).map(|(sha, _)| sha)
+}
+
+/// [`write_canvas_file`] with an optional [`FileFingerprint`] from the caller's
+/// prior check and returning the written file's new fingerprint.
+pub(crate) fn write_canvas_file_with_stat(
+    vault: &Path,
+    relative: &str,
+    text: &str,
+    expect: Expect<'_>,
+    cached_fp: Option<FileFingerprint>,
+) -> Result<(String, Option<FileFingerprint>), WriteError> {
     let target = resolve_canvas_file(vault, relative)?;
     let delays = RETRY_DELAYS_MS.map(Duration::from_millis);
     let bytes = text.as_bytes();
@@ -322,8 +335,9 @@ pub fn write_canvas_file(
         Expect::New => fs_atomic::atomic_create_checked(&target, bytes, &delays, &mut || Ok(())),
         Expect::Any => fs_atomic::atomic_write_with(&target, bytes, &delays),
         Expect::Unchanged(sha256) => {
-            let mut unchanged = || match read_canvas_file(vault, relative) {
-                Ok(Some(document)) if document.sha256 == sha256 => Ok(()),
+            let cached = cached_fp.map(|fp| (fp, sha256));
+            let mut unchanged = || match hash_canvas_file(vault, relative, cached) {
+                Ok(Some((current_sha, _))) if current_sha == sha256 => Ok(()),
                 Ok(_) => Err(io::Error::other(ChangedOnDisk)),
                 Err(error) => Err(io::Error::other(error)),
             };
@@ -331,7 +345,12 @@ pub fn write_canvas_file(
         }
     };
     match written {
-        Ok(()) => Ok(sha256_hex(bytes)),
+        Ok(()) => {
+            let fp = fs::metadata(&target)
+                .ok()
+                .map(|m| FileFingerprint::from_metadata(&m));
+            Ok((sha256_hex(bytes), fp))
+        }
         Err(error) if error.already_exists() && matches!(expect, Expect::New) => {
             Err(WriteError::Exists)
         }

@@ -334,7 +334,27 @@ fn apply_merged_local_edit_in(
         stored.into_merged(changes)
     };
     let view = projectors::read(item_type, &merged_object).map_err(refuse(item_type, item_id))?;
+    write_merged_local_edit_in(
+        transaction,
+        item_type,
+        item_id,
+        &merged,
+        &view,
+        now_ms,
+        deleted_at,
+    )?;
+    Ok(merged)
+}
 
+fn write_merged_local_edit_in(
+    transaction: &Connection,
+    item_type: &str,
+    item_id: &str,
+    merged: &str,
+    view: &Object,
+    now_ms: i64,
+    deleted_at: Option<i64>,
+) -> Result<(), StorageError> {
     transaction
         .prepare_cached(
             "UPDATE sync_items SET
@@ -353,8 +373,8 @@ fn apply_merged_local_edit_in(
                 item_id,
                 merged,
                 PAYLOAD_STATE_FULL,
-                projectors::clock_text(&view),
-                projectors::field_clocks_text(&view),
+                projectors::clock_text(view),
+                projectors::field_clocks_text(view),
                 now_ms,
             ])
         })
@@ -367,10 +387,8 @@ fn apply_merged_local_edit_in(
             synced_at: now_ms,
             deleted_at,
         },
-        &view,
-    )?;
-
-    Ok(merged)
+        view,
+    )
 }
 
 /// The `deleted_at` an edit that keeps whether the item is shown projects.

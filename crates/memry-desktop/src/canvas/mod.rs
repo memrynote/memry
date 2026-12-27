@@ -6,7 +6,9 @@
 pub mod asset_release;
 pub mod asset_sync;
 pub mod assets;
+mod cache;
 pub mod dirs;
+mod file_hash;
 pub(crate) mod files;
 pub mod folders;
 pub mod library;

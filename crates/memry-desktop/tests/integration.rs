@@ -186,6 +186,8 @@ mod canvas_outside_links;
 mod canvas_reconcile;
 #[path = "canvas_reconcile_cases.rs"]
 mod canvas_reconcile_cases;
+#[path = "canvas_save_perf_regression.rs"]
+mod canvas_save_perf_regression;
 #[path = "canvas_service.rs"]
 mod canvas_service;
 #[path = "canvas_vault_id.rs"]
