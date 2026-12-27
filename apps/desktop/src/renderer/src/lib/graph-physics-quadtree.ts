@@ -318,7 +318,8 @@ export class BarnesHutQuadtree {
         if (b === QT_INTERNAL) {
           if (hot[base + 2] < distSq) {
             if (distSq <= cutoffSq) {
-              const push = hot[base + 3] / distSq
+              const push =
+                hot[base + 3] / (distSq < MIN_REPULSION_DIST_SQ ? MIN_REPULSION_DIST_SQ : distSq)
               vxi += dx * push
               vyi += dy * push
             }

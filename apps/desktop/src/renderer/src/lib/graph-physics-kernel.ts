@@ -232,6 +232,7 @@ export class SoaPhysicsKernel {
     const linkCount = this.linkCount
     if (linkCount === 0) return
 
+    const nodeCount = this.nodeCount
     const { linkDistance } = this.settings
     const alpha = this.alpha
     const x = this.x
@@ -244,8 +245,9 @@ export class SoaPhysicsKernel {
     const biases = this.linkBias
 
     for (let i = 0; i < linkCount; i++) {
-      const s = sources[i]
-      const t = targets[i]
+      const s = sources[i] | 0
+      const t = targets[i] | 0
+      if (s < 0 || s >= nodeCount || t < 0 || t >= nodeCount) continue
       const dx = x[t] + vx[t] - x[s] - vx[s]
       const dy = y[t] + vy[t] - y[s] - vy[s]
       const distSq = dx * dx + dy * dy

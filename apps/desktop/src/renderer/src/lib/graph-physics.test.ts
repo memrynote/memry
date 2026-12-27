@@ -571,6 +571,29 @@ describe('GraphPhysics', () => {
       }
     })
 
+    it('clamps multipole repulsion distance on tight sub-unit clusters in Barnes-Hut graphs', () => {
+      const graph = makeSpreadGraph(2000)
+      graph.setNodeAttribute('n0', 'x', 10)
+      graph.setNodeAttribute('n0', 'y', 10)
+      graph.setNodeAttribute('n1', 'x', 10.001)
+      graph.setNodeAttribute('n1', 'y', 10)
+      graph.setNodeAttribute('n2', 'x', 10.01)
+      graph.setNodeAttribute('n2', 'y', 10)
+
+      const physics = new GraphPhysics(graph)
+      for (let t = 0; t < 10; t++) physics.tick()
+
+      for (const id of ['n0', 'n1', 'n2']) {
+        const x = graph.getNodeAttribute(id, 'x') as number
+        const y = graph.getNodeAttribute(id, 'y') as number
+        expect(Number.isFinite(x)).toBe(true)
+        expect(Number.isFinite(y)).toBe(true)
+        // Without MIN_REPULSION_DIST_SQ clamping on QT_INTERNAL, n2 launches past x = 28,000.
+        expect(Math.hypot(x, y)).toBeLessThan(2000)
+      }
+      physics.destroy()
+    })
+
     it('handles NaN/Infinity coordinates, extreme spread, single-node, self-loops, and disconnected components', () => {
       // Single-node graph
       const single = makeGraph([['solo', 50, -30]])

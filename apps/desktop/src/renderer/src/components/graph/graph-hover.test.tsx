@@ -124,6 +124,7 @@ describe('HoverFadeAnimator', () => {
       />
     )
     expect(hoverRef.current.neighbors).toEqual(new Set(['n1', 'n2']))
+    mocks.sigma.refresh.mockClear()
 
     graph.addEdgeWithKey('e-new', 'n0', 'n5')
     rerender(
@@ -137,5 +138,6 @@ describe('HoverFadeAnimator', () => {
     )
 
     expect(hoverRef.current.neighbors).toEqual(new Set(['n1', 'n2', 'n5']))
+    expect(mocks.sigma.refresh).toHaveBeenCalledTimes(1)
   })
 })

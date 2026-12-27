@@ -251,7 +251,8 @@ export function SettledPhysics({
         paintAndNotify()
       }
 
-      const handleError = (): void => {
+      const handleError = (event: Event): void => {
+        event.preventDefault()
         if (disposed || requestId !== activeRequestId) return
         terminateWorker()
         settleSynchronously()
@@ -259,9 +260,11 @@ export function SettledPhysics({
 
       worker.addEventListener('message', handleMessage)
       worker.addEventListener('error', handleError)
+      worker.addEventListener('messageerror', handleError)
       detachWorkerListeners = () => {
         worker.removeEventListener('message', handleMessage)
         worker.removeEventListener('error', handleError)
+        worker.removeEventListener('messageerror', handleError)
       }
 
       try {

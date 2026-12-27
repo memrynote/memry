@@ -119,8 +119,9 @@ export function HoverFadeAnimator({
     const target = hoverRef.current.target
     if (!target) return
     hoverRef.current.neighbors = buildNeighborSet(graph, target)
+    refreshSigmaIfMeasurable(sigma)
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- revision marks an in-place topology patch on the same graph instance
-  }, [graph, revision, hoverRef])
+  }, [graph, revision, hoverRef, sigma])
 
   useEffect(() => {
     const state = hoverRef.current

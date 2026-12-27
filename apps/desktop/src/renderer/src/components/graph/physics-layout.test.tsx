@@ -35,14 +35,16 @@ function makeTestGraph(nodeCount: number): Graph {
   return graph
 }
 
+type MessageListener = (event: MessageEvent<PhysicsSettleResponse>) => void
+type ErrorListener = (event: Event) => void
+
 class FakePhysicsWorker {
   static instances: FakePhysicsWorker[] = []
   static throwOnConstruct = false
 
-  private readonly messageListeners = new Set<
-    (event: MessageEvent<PhysicsSettleResponse>) => void
-  >()
-  private readonly errorListeners = new Set<(event: ErrorEvent) => void>()
+  private readonly messageListeners = new Set<MessageListener>()
+  private readonly errorListeners = new Set<ErrorListener>()
+  private readonly messageErrorListeners = new Set<ErrorListener>()
   terminated = false
   posted: Array<{ request: PhysicsSettleRequest; transfer: Transferable[] | undefined }> = []
 
@@ -53,14 +55,20 @@ class FakePhysicsWorker {
     FakePhysicsWorker.instances.push(this)
   }
 
-  addEventListener(type: string, listener: (...args: any[]) => void): void {
+  addEventListener(type: 'message', listener: MessageListener): void
+  addEventListener(type: 'error' | 'messageerror', listener: ErrorListener): void
+  addEventListener(type: string, listener: MessageListener | ErrorListener): void {
     if (type === 'message') this.messageListeners.add(listener)
-    if (type === 'error') this.errorListeners.add(listener)
+    if (type === 'error') this.errorListeners.add(listener as ErrorListener)
+    if (type === 'messageerror') this.messageErrorListeners.add(listener as ErrorListener)
   }
 
-  removeEventListener(type: string, listener: (...args: any[]) => void): void {
+  removeEventListener(type: 'message', listener: MessageListener): void
+  removeEventListener(type: 'error' | 'messageerror', listener: ErrorListener): void
+  removeEventListener(type: string, listener: MessageListener | ErrorListener): void {
     if (type === 'message') this.messageListeners.delete(listener)
-    if (type === 'error') this.errorListeners.delete(listener)
+    if (type === 'error') this.errorListeners.delete(listener as ErrorListener)
+    if (type === 'messageerror') this.messageErrorListeners.delete(listener as ErrorListener)
   }
 
   postMessage(request: PhysicsSettleRequest, transfer?: Transferable[]): void {
@@ -90,9 +98,14 @@ class FakePhysicsWorker {
     for (const listener of this.messageListeners) listener(event)
   }
 
-  fail(): void {
-    const event = new ErrorEvent('error', { message: 'worker crashed' })
-    for (const listener of this.errorListeners) listener(event)
+  fail(kind: 'error' | 'messageerror' = 'error'): Event {
+    const event =
+      kind === 'error'
+        ? new ErrorEvent('error', { message: 'worker crashed', cancelable: true })
+        : new Event('messageerror', { cancelable: true })
+    const listeners = kind === 'error' ? this.errorListeners : this.messageErrorListeners
+    for (const listener of listeners) listener(event)
+    return event
   }
 }
 
@@ -216,10 +229,24 @@ describe('SettledPhysics', () => {
 
     render(<SettledPhysics graph={graph2} onLayoutChange={onLayoutChange2} />)
     const worker = FakePhysicsWorker.instances.at(-1)!
-    worker.fail()
+    const errorEvent = worker.fail('error')
 
+    expect(errorEvent.defaultPrevented).toBe(true)
     expect(worker.terminated).toBe(true)
     expect(onLayoutChange2).toHaveBeenCalledTimes(1)
     expect(mocks.sigma.refresh).toHaveBeenCalledTimes(1)
+
+    // Also handle messageerror with preventDefault + fallback
+    vi.clearAllMocks()
+    const graph3 = makeTestGraph(WORKER_SETTLE_NODE_THRESHOLD + 5)
+    mocks.activeGraph = graph3
+    const onLayoutChange3 = vi.fn()
+    render(<SettledPhysics graph={graph3} onLayoutChange={onLayoutChange3} />)
+    const worker3 = FakePhysicsWorker.instances.at(-1)!
+    const msgErrorEvent = worker3.fail('messageerror')
+
+    expect(msgErrorEvent.defaultPrevented).toBe(true)
+    expect(worker3.terminated).toBe(true)
+    expect(onLayoutChange3).toHaveBeenCalledTimes(1)
   })
 })

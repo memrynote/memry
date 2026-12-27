@@ -320,7 +320,7 @@ export function GraphCanvas({
       const hover = hoverRef.current
       const activeHover = hover.target
       const fade = hover.fade
-      if (!activeHover || fade === 0) return reduced
+      if (!activeHover || fade === 0 || hover.neighbors === null) return reduced
 
       if (node === activeHover) {
         reduced.highlighted = true
