@@ -33,7 +33,6 @@ use crate::session::{OpenStage, OpenVault, Session, canonical, lock};
 
 /// How often unheld documents past their grace period are unloaded.
 const SWEEP_EVERY: Duration = Duration::from_secs(15);
-const SWEEP_TICK: Duration = Duration::from_millis(100);
 
 /// The editor's lifecycle, for the windows (`crdt:provider-reset`, `crdt:provider-ready`), and
 /// the window edits the note file must follow.
@@ -514,17 +513,9 @@ fn recent(remote: &RemoteUpdates, note_id: &str, within: Duration) -> bool {
         .is_some_and(|at| at.elapsed() < within)
 }
 
-/// Waits `period` in short ticks; false once `cancel` is set (the vault closed).
+/// Waits `period` without polling; false once `cancel` is set (the vault closed).
 fn waited(period: Duration, cancel: &CancelToken) -> bool {
-    let mut waited = Duration::ZERO;
-    while waited < period {
-        if cancel.is_cancelled() {
-            return false;
-        }
-        std::thread::sleep(SWEEP_TICK);
-        waited += SWEEP_TICK;
-    }
-    true
+    cancel.wait_timeout(period)
 }
 
 fn now_ms() -> i64 {

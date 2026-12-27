@@ -15,7 +15,7 @@ import {
   parseCoverValue,
   type CoverValue
 } from '@memry/shared/cover-image'
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useT } from '@memry/i18n/renderer'
 import { useVault } from '@/hooks/use-vault'
 import { toWebviewUrl } from '@/lib/memry-file-url'
@@ -60,6 +60,9 @@ export interface FolderGalleryViewProps {
    * where there is no per-tab offset to restore.
    */
   scrollKey?: string
+  hasMore?: boolean
+  isLoadingMore?: boolean
+  onLoadMore?: () => void
   className?: string
 }
 
@@ -113,6 +116,9 @@ export function FolderGalleryView({
   onClearAll,
   rowActions,
   scrollKey,
+  hasMore = false,
+  isLoadingMore = false,
+  onLoadMore,
   className
 }: FolderGalleryViewProps): React.JSX.Element {
   const { t } = useT('notes')
@@ -138,6 +144,31 @@ export function FolderGalleryView({
     enabled: scrollKey !== undefined && visible.length > 0
   })
 
+  const handleScroll = useCallback(() => {
+    if (!hasMore || isLoadingMore || !onLoadMore) return
+    const el = scrollRef.current
+    if (!el) return
+    if (el.scrollTop + el.clientHeight >= el.scrollHeight - 300) {
+      onLoadMore()
+    }
+  }, [hasMore, isLoadingMore, onLoadMore])
+
+  const visibleCount = visible.length
+  useEffect(() => {
+    const el = scrollRef.current
+    if (!el || !hasMore || isLoadingMore || !onLoadMore) return undefined
+    const checkFill = () => {
+      if (el.clientHeight > 0 && (visibleCount === 0 || el.scrollHeight <= el.clientHeight + 300)) {
+        onLoadMore()
+      }
+    }
+    checkFill()
+    if (typeof ResizeObserver === 'undefined') return undefined
+    const observer = new ResizeObserver(checkFill)
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [hasMore, isLoadingMore, onLoadMore, visibleCount])
+
   if (visible.length === 0) {
     return (
       <FolderViewEmptyState
@@ -152,6 +183,7 @@ export function FolderGalleryView({
   return (
     <div
       ref={scrollRef}
+      onScroll={handleScroll}
       className={cn('flex h-full flex-wrap content-start gap-4 overflow-auto p-[18px]', className)}
     >
       {visible.map((note) => {

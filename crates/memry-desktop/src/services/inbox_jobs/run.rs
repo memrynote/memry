@@ -244,19 +244,27 @@ fn wait(ctx: &Ctx<'_>, due: Option<i64>) {
             *woken = false;
             return;
         }
-        let left = due.map(|due| due - now_ms());
-        if left.is_some_and(|left| left <= 0) {
-            return;
+        match due {
+            None => {
+                woken = ctx
+                    .jobs
+                    .wake
+                    .wait(woken)
+                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+            }
+            Some(due) => {
+                let left = due - now_ms();
+                if left <= 0 {
+                    return;
+                }
+                woken = ctx
+                    .jobs
+                    .wake
+                    .wait_timeout(woken, std::time::Duration::from_millis(left.unsigned_abs()))
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .0;
+            }
         }
-        let slice = left.map_or(POLL, |left| {
-            POLL.min(std::time::Duration::from_millis(left.unsigned_abs()))
-        });
-        woken = ctx
-            .jobs
-            .wake
-            .wait_timeout(woken, slice)
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .0;
     }
 }
 

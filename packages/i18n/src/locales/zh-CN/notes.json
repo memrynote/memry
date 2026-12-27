@@ -2256,6 +2256,9 @@
       "writing": "正在撰写…",
       "writtenBy": "由 {agent} 撰写",
       "retry": "上次运行失败 · 重试",
+      "pausedFailures": "因连续错误已暂停 · 继续",
+      "pausedRateLimit": "已暂停（达到代理上限） · 继续",
+      "pausedBudget": "已暂停（达到批处理上限） · 继续",
       "captionOff": "请在“设置 → AI”中开启“总结长笔记”",
       "captionNoAgent": "未连接智能体 · 设置 → AI",
       "unknownAgent": "AI"

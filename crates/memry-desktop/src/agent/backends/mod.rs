@@ -339,6 +339,11 @@ impl ChatBackend for ClaudeBackend {
             AgentTurnPermissions::default(),
             None,
         );
+        tracing::info!(
+            scope = "AgentCli",
+            mode = "oneshot",
+            "Spawning claude without MCP config"
+        );
         let command = CliCommand {
             program,
             args,

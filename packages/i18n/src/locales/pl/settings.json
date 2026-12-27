@@ -1398,7 +1398,11 @@
       "description": "Tworzy krótsze wersje długich notatek za pomocą połączonego agenta, dzięki czemu możesz zwinąć notatkę do najważniejszych punktów. Działa na tym urządzeniu.",
       "error": "Nie udało się zaktualizować streszczania długich notatek",
       "failed": "Ostatnie uruchomienie nie powiodło się ·",
+      "pausedFailures": "Wstrzymano po powtarzających się błędach ·",
+      "pausedRateLimit": "Wstrzymano (osiągnięto limit agenta) ·",
+      "pausedBudget": "Wstrzymano (osiągnięto limit partii) ·",
       "retry": "Spróbuj ponownie",
+      "resume": "Wznów",
       "retryError": "Nie udało się ponowić streszczania",
       "noAgent": "Nie znaleziono agenta ·",
       "openProviders": "Open Providers"

@@ -26,8 +26,17 @@ use crate::sync::triggers::keychain_retry;
 /// Told each status the held attach shows (`sync:status-changed`).
 pub type OnStatus = Arc<dyn Fn(&SyncStatus) + Send + Sync>;
 
-/// How long a held attach waits for a verifier while the network looks up.
+/// Initial wait before a held attach retries an unreachable verifier; doubles up to
+/// [`MAX_VERIFIER_RETRY`] and resets when reachability returns online.
 pub const VERIFIER_RETRY: Duration = Duration::from_secs(60);
+/// Ceiling for exponential backoff when the account verifier stays unreachable.
+pub const MAX_VERIFIER_RETRY: Duration = Duration::from_secs(30 * 60);
+
+pub(crate) fn verifier_retry(attempt: u32) -> Duration {
+    VERIFIER_RETRY
+        .saturating_mul(1u32 << attempt.min(16))
+        .min(MAX_VERIFIER_RETRY)
+}
 
 /// Why an attach runs: the launch runs `checkSyncIntegrity`, every later attach (sign-in, phrase,
 /// link, repair) the account check of `startSyncRuntime`.
@@ -106,6 +115,7 @@ impl SyncAttach {
             }
         }
         let mut keychain_attempt = 0;
+        let mut verifier_attempt: u32 = 0;
         loop {
             // Subscribed before the check, so a signal during it is not missed.
             let mut keychain = self.keychain_recovered.subscribe();
@@ -142,11 +152,14 @@ impl SyncAttach {
                 Ok(AccountKeyCheck::VerifierUnreachable) => {
                     tracing::warn!(
                         scope = "Sync",
+                        attempt = verifier_attempt,
                         "sync held: the account key verifier is unreachable"
                     );
+                    let retry = verifier_retry(verifier_attempt);
+                    verifier_attempt = verifier_attempt.saturating_add(1);
                     tokio::select! {
-                        _ = online.recv() => {}
-                        () = tokio::time::sleep(VERIFIER_RETRY) => {}
+                        _ = online.recv() => { verifier_attempt = 0; }
+                        () = tokio::time::sleep(retry) => {}
                         _ = superseded.changed() => return,
                     }
                 }
@@ -184,4 +197,15 @@ fn keychain_unavailable() -> SyncStatus {
         keychain_unavailable: true,
         socket_version_incompatible: false,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn verifier_retry_backs_off_exponentially_to_thirty_minute_cap() {
+        let secs: Vec<u64> = (0..8).map(|n| verifier_retry(n).as_secs()).collect();
+        assert_eq!(secs, [60, 120, 240, 480, 960, 1800, 1800, 1800]);
+    }
 }

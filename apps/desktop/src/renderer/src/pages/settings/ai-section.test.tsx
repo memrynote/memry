@@ -15,6 +15,8 @@ type EmbeddingProgressEvent = {
 
 const bindings = vi.hoisted(() => ({
   foldGetAgentStatus: vi.fn(),
+  foldGetLastRun: vi.fn(),
+  foldRetry: vi.fn(),
   aiGetModelStatus: vi.fn(),
   aiLoadModel: vi.fn(),
   aiReindexEmbeddings: vi.fn(),
@@ -29,7 +31,8 @@ vi.mock('../../../../generated/bindings', async () => {
     commands: {
       ...shared.commands,
       foldGetAgentStatus: bindings.foldGetAgentStatus,
-      foldGetLastRun: vi.fn(() => Promise.resolve({ status: 'idle', noteId: null })),
+      foldGetLastRun: () => bindings.foldGetLastRun(),
+      foldRetry: (noteId: string | null) => bindings.foldRetry(noteId),
       aiGetModelStatus: () => bindings.aiGetModelStatus(),
       aiLoadModel: () => bindings.aiLoadModel(),
       aiReindexEmbeddings: () => bindings.aiReindexEmbeddings()
@@ -106,6 +109,10 @@ describe('AISettings', () => {
       HTMLElement.prototype.scrollIntoView = vi.fn()
     }
 
+    bindings.foldGetLastRun = vi
+      .fn()
+      .mockResolvedValue({ status: 'idle', noteId: null, pauseReason: null })
+    bindings.foldRetry = vi.fn().mockResolvedValue(null)
     vi.spyOn(settingsService, 'getAISettings').mockResolvedValue(aiDefaults)
     vi.spyOn(settingsService, 'setAISettings').mockResolvedValue({ success: true })
     bindings.aiGetModelStatus = vi
@@ -212,6 +219,28 @@ describe('AISettings', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Open Providers' }))
     expect(await screen.findByTestId('agent-providers-panel')).toBeInTheDocument()
     expect(screen.getByText('Inline AI panel')).toBeInTheDocument()
+  })
+
+  it('shows paused status and Resume action when unattended folding tripped its breaker', async () => {
+    vi.mocked(settingsService.getAISettings).mockResolvedValue({
+      ...aiDefaults,
+      summarizeLongNotes: true
+    })
+    bindings.foldGetAgentStatus.mockResolvedValue({
+      choice: 'auto',
+      available: [{ id: 'claude_cli', label: 'Claude' }],
+      resolved: 'Claude'
+    })
+    bindings.foldGetLastRun.mockResolvedValue({
+      status: 'paused',
+      noteId: 'note-1',
+      pauseReason: 'failures'
+    })
+    render(<AISettings initialTab="on-device" />)
+
+    expect(await screen.findByText(/Paused after repeated errors/)).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Resume' }))
+    expect(bindings.foldRetry).toHaveBeenCalledWith(null)
   })
 
   it('loads settings, toggles AI, loads the embedding model, and rebuilds embeddings', async () => {

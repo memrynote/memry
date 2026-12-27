@@ -18,6 +18,10 @@ use crate::embedding::download::Abort;
 pub(super) enum Request {
     Load,
     Embed(String),
+    EmbedBatch {
+        texts: Vec<String>,
+        should_continue: Arc<dyn Fn() -> bool + Send + Sync>,
+    },
     /// Each audio op is its own request with its own deadline, so text runs between the windows
     /// of a recording (Electron's timer is per window, embeddings.ts:792-798).
     OpenAudio(PathBuf),
@@ -31,6 +35,7 @@ pub(super) enum Request {
 pub(super) enum Reply {
     Loaded,
     Embedded(Vec<f32>),
+    EmbeddedBatch(Vec<Vec<f32>>),
     AudioOpened(AudioOpened),
 }
 
@@ -39,6 +44,10 @@ impl Reply {
     pub(super) fn wrong_width(&self) -> Option<usize> {
         match self {
             Self::Embedded(vector) => Some(vector.len()).filter(|w| *w != EMBEDDING_DIMENSION),
+            Self::EmbeddedBatch(vectors) => vectors
+                .iter()
+                .map(Vec::len)
+                .find(|w| *w != EMBEDDING_DIMENSION),
             Self::Loaded | Self::AudioOpened(_) => None,
         }
     }
@@ -164,6 +173,13 @@ fn serve(
     abort: &Abort,
     progress: &(dyn Fn(ModelProgress) + Sync),
 ) -> Result<Reply, Fault> {
+    if let Request::EmbedBatch {
+        should_continue, ..
+    } = request
+        && !should_continue()
+    {
+        return Ok(Reply::EmbeddedBatch(Vec::new()));
+    }
     let loaded = match engine {
         Some(loaded) => loaded,
         None => {
@@ -192,6 +208,12 @@ fn serve(
     let outcome = match request {
         Request::Load => return Ok(Reply::Loaded),
         Request::Embed(text) => loaded.embed_text(text).map(Reply::Embedded),
+        Request::EmbedBatch {
+            texts,
+            should_continue,
+        } => loaded
+            .embed_texts(texts, should_continue.as_ref())
+            .map(Reply::EmbeddedBatch),
         Request::OpenAudio(path) => loaded.open_audio(path).map(Reply::AudioOpened),
         Request::AudioWindow { recording, window } => loaded
             .embed_audio_window(*recording, *window)

@@ -13,16 +13,27 @@ import { Plugin, PluginKey } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { wikiLinkDisplayProps } from '@memry/shared/wiki-link-props'
+import {
+  expandToTextblocks,
+  getTransactionChangedRange,
+  isFullDocRange,
+  replaceDecorationsInRange
+} from './pm-changed-range'
 import { isSoleWikiLinkAt } from './wiki-link-display'
 
 export const WIKI_LINK_CARD_PLUGIN_KEY = new PluginKey<DecorationSet>('wikiLinkCard')
 
 export const SOLE_LINK_ATTRIBUTE = 'data-wiki-link-sole'
 
-function buildDecorations(doc: ProseMirrorNode): DecorationSet {
+function collectCardDecorationsInRange(
+  doc: ProseMirrorNode,
+  from: number,
+  to: number
+): Decoration[] {
   const decorations: Decoration[] = []
-  doc.descendants((node, pos) => {
+  doc.nodesBetween(from, to, (node, pos) => {
     if (!node.isTextblock) return true
+    if (pos < from || pos + node.nodeSize > to) return false
     const link = node.firstChild
     if (link?.type.name === 'wikiLink' && isSoleWikiLinkAt(doc, pos + 1)) {
       const { size, preview } = wikiLinkDisplayProps(link.attrs)
@@ -34,6 +45,11 @@ function buildDecorations(doc: ProseMirrorNode): DecorationSet {
     }
     return false
   })
+  return decorations
+}
+
+function buildDecorations(doc: ProseMirrorNode): DecorationSet {
+  const decorations = collectCardDecorationsInRange(doc, 0, doc.content.size)
   return decorations.length > 0 ? DecorationSet.create(doc, decorations) : DecorationSet.empty
 }
 
@@ -42,8 +58,27 @@ export function createWikiLinkCardPlugin(): Plugin<DecorationSet> {
     key: WIKI_LINK_CARD_PLUGIN_KEY,
     state: {
       init: (_config, state) => buildDecorations(state.doc),
-      apply: (tr, value, _oldState, newState) =>
-        tr.docChanged ? buildDecorations(newState.doc) : value
+      apply: (tr, value, oldState, newState) => {
+        if (!tr.docChanged) return value
+        const changed = getTransactionChangedRange(tr, oldState.doc)
+        if (!changed || isFullDocRange(changed, newState.doc)) {
+          return buildDecorations(newState.doc)
+        }
+        const newBounds = expandToTextblocks(newState.doc, changed.newFrom, changed.newTo)
+        const mapped = value.map(tr.mapping, newState.doc)
+        const nextDecorations = collectCardDecorationsInRange(
+          newState.doc,
+          newBounds.from,
+          newBounds.to
+        )
+        return replaceDecorationsInRange(
+          newState.doc,
+          mapped,
+          newBounds.from,
+          newBounds.to,
+          nextDecorations
+        )
+      }
     },
     props: {
       decorations: (state) => WIKI_LINK_CARD_PLUGIN_KEY.getState(state) ?? null

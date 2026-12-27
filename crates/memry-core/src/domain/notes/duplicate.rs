@@ -96,9 +96,8 @@ fn body_snapshots(
 ) -> Result<Vec<String>, CrdtError> {
     let sink: UpdateSink = Arc::new(|_, _| {});
     let document = DocumentRegistry::new(device_id, sink).get_or_open(note_id)?;
-    for blob in update_log::load_plan(conn, note_id)?.blobs() {
-        document.apply_durable_update(blob)?;
-    }
+    let plan = update_log::load_plan(conn, note_id)?;
+    document.apply_durable_updates(plan.blobs())?;
     body_edit::top_level_block_ids(&document)?
         .iter()
         .map(|id| body_edit::snapshot_block(&document, id))

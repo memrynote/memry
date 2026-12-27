@@ -20,6 +20,7 @@ pub mod sse;
 mod turn;
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use futures_util::Stream;
 use memry_core::api::errors::SecureStoreError;
@@ -296,17 +297,54 @@ impl LocalAgent {
         prompt: &str,
         model: Option<String>,
     ) -> Result<T, StructuredError> {
+        self.complete_structured_with_timeout(prompt, model, crate::agent::chat::ONESHOT_TIMEOUT)
+            .await
+    }
+
+    /// [`Self::complete_structured`] with an explicit deadline and reply byte cap.
+    pub async fn complete_structured_with_timeout<T: DeserializeOwned>(
+        &self,
+        prompt: &str,
+        model: Option<String>,
+        timeout: Duration,
+    ) -> Result<T, StructuredError> {
         use futures_util::StreamExt as _;
         let mut input = LocalRunInput::new(prompt);
         input.tools_enabled = false;
         input.model = model;
-        let mut events = std::pin::pin!(self.run(input, None, CancellationToken::new()));
+        let cancel = CancellationToken::new();
+        let mut events = std::pin::pin!(self.run(input, None, cancel.clone()));
+        let deadline = tokio::time::sleep(timeout);
+        tokio::pin!(deadline);
         let mut text = String::new();
         let mut failure = None;
-        while let Some(event) = events.next().await {
+        loop {
+            let event = tokio::select! {
+                biased;
+                () = &mut deadline => {
+                    cancel.cancel();
+                    return Err(StructuredError::Run(format!(
+                        "timed out after {}s",
+                        timeout.as_secs()
+                    )));
+                }
+                next = events.next() => match next {
+                    Some(event) => event,
+                    None => break,
+                },
+            };
             match event {
-                BackendEvent::AssistantDelta { text: delta } => text.push_str(&delta),
-                BackendEvent::Error { message } => failure = failure.or(Some(message)),
+                BackendEvent::AssistantDelta { text: delta } => {
+                    if text.len() + delta.len() > crate::agent::chat::MAX_REPLY_BYTES {
+                        cancel.cancel();
+                        return Err(StructuredError::Run(format!(
+                            "reply is over {} bytes",
+                            crate::agent::chat::MAX_REPLY_BYTES
+                        )));
+                    }
+                    text.push_str(&delta);
+                }
+                BackendEvent::Error { message } => failure = Some(message),
                 _ => {}
             }
         }

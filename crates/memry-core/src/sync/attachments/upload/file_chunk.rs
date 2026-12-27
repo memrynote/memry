@@ -11,6 +11,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use zeroize::Zeroizing;
 
 use super::super::download::blocking;
+use super::super::store::files;
 use super::super::transfer::TransferError;
 use crate::api::errors::ApiError;
 use crate::protocol::attachment_stream::{FramerSummary, frame_in_place};
@@ -25,9 +26,26 @@ pub(super) struct FileChunks {
     pub(super) file_key: Zeroizing<Vec<u8>>,
     pub(super) nonces: Vec<Vec<u8>>,
     pub(super) expected: FramerSummary,
+    pub(super) initial_stamp: Option<String>,
     /// One chunk is read and framed at a time: the reads share the file's
     /// position, and one plaintext chunk is held at a time.
     pub(super) framing: Mutex<()>,
+}
+
+/// Checks via `fstat` whether `file` changed length or identity since pass 1.
+pub(super) fn file_changed(
+    file: &File,
+    expected_size: u64,
+    initial_stamp: Option<&str>,
+) -> Result<bool, TransferError> {
+    let meta = file.metadata()?;
+    if meta.len() != expected_size {
+        return Ok(true);
+    }
+    if let Some(expected_stamp) = initial_stamp {
+        return Ok(files::stamp(&meta).as_deref() != Some(expected_stamp));
+    }
+    Ok(false)
 }
 
 impl FileChunks {
@@ -74,11 +92,11 @@ pub(super) struct FileChunk {
 }
 
 impl FileChunk {
-    pub(super) fn new(chunks: Arc<FileChunks>, framed: FramedChunk) -> Self {
+    pub(super) fn new_bytes(chunks: Arc<FileChunks>, index: u32, framed: Vec<u8>) -> Self {
         Self {
             chunks,
-            index: framed.index,
-            framed: Mutex::new(Some(framed.framed)),
+            index,
+            framed: Mutex::new(Some(framed)),
             failure: Mutex::default(),
         }
     }

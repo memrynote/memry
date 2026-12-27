@@ -32,7 +32,7 @@ import {
   useNoteTasksChoice
 } from '@/components/note/delete-note-tasks'
 import { LargeFileViewer } from '@/components/note/large-file-viewer'
-import type { HeadingItem, HeadingInfo, Block } from '@/components/note'
+import type { HeadingItem, HeadingInfo } from '@/components/note'
 import { NoteLayout, ContentArea } from '@/components/note'
 import { isOutsideAllBlocks } from '@/components/note/content-area/marquee-hit-test'
 import { MindMapView, useMindMap, useMindMapNavigation } from '@/components/note/mind-map'
@@ -888,10 +888,6 @@ export function NotePage({ noteId }: NotePageProps) {
   }, [])
 
   const handleMarkdownChange = body.onMarkdownChange
-
-  const handleContentChange = useCallback((_blocks: Block[]) => {
-    // Content change is handled via onMarkdownChange
-  }, [])
 
   const review = useCriticMarkupReview({
     markdown: editorInitialContent,
@@ -2106,7 +2102,6 @@ export function NotePage({ noteId }: NotePageProps) {
                       void updateEditorSettings({ toolbarMode: sticky ? 'sticky' : 'floating' })
                     }
                     spellCheck={editorSettings.spellCheck}
-                    onContentChange={handleContentChange}
                     onMarkdownChange={handleMarkdownChange}
                     onHeadingsChange={handleHeadingsChange}
                     onLinkClick={handleLinkClick}
@@ -2134,6 +2129,7 @@ export function NotePage({ noteId }: NotePageProps) {
                       onPersistCurrentMarkdown: review.persistCurrentMarkdown,
                       onPlainMarkdownChange: review.handlePlainMarkdownChange,
                       onLivePlainMarkdownChange: review.followLivePlainMarkdown,
+                      onInvalidateReviewUndo: review.invalidateReviewUndo,
                       onHoveredMarkChange: review.setHoveredMarkId,
                       onMarkPositionsChange: review.setMarkPositions,
                       onReplaceMarksFromYjs: review.replaceMarksFromYjs,

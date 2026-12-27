@@ -372,6 +372,7 @@ impl PushCoordinator {
                                     epoch: doc.epoch,
                                     state: &doc.state,
                                     answered: sequence_num,
+                                    covered_seq: None,
                                     revision: revision.as_deref(),
                                 },
                             )?;

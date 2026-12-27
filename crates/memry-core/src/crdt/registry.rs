@@ -24,8 +24,9 @@
 //! The `observe_update_v1` `Subscription` is held for the document's lifetime:
 //! dropping it unsubscribes, so it lives in [`Document`] and dies with it.
 
+use std::cell::Cell;
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use sha2::{Digest as _, Sha256};
 use yrs::updates::decoder::Decode as _;
@@ -111,10 +112,13 @@ pub fn client_id_from_device_id(device_id: &str) -> u64 {
 pub struct Document {
     id: String,
     doc: Arc<Doc>,
-    /// Held for the document's lifetime. `Subscription`'s `Drop` unsubscribes,
-    /// so binding this to `_` at the call site would silence the observer
-    /// immediately (research R2).
-    _updates: Subscription,
+    sink: UpdateSink,
+    /// Attached lazily on the first local write (`apply_local_update` or
+    /// `write`), so durable replays never pay `yrs`'s per-commit
+    /// `UpdateEvent::new_v1` encode only to discard `ORIGIN_DURABLE`.
+    /// `Subscription`'s `Drop` unsubscribes, so holding it here keeps it alive
+    /// for the document's lifetime (research R2).
+    updates: Mutex<Option<Subscription>>,
 }
 
 impl Document {
@@ -142,21 +146,32 @@ impl Document {
             }
         }
 
-        let doc_id = id.to_owned();
-        let subscription = doc
-            .observe_update_v1(move |txn, event| {
-                if txn.origin() == Some(&Origin::from(ORIGIN_DURABLE)) {
-                    return;
-                }
-                sink(&doc_id, &event.update);
-            })
-            .map_err(|err| busy(id, err))?;
-
         Ok(Self {
             id: id.to_owned(),
             doc,
-            _updates: subscription,
+            sink,
+            updates: Mutex::new(None),
         })
+    }
+
+    /// Attaches the `observe_update_v1` listener once, before any local write.
+    fn ensure_observer(&self) -> Result<(), CrdtError> {
+        let mut guard = self.updates.lock().unwrap_or_else(PoisonError::into_inner);
+        if guard.is_none() {
+            let doc_id = self.id.clone();
+            let sink = Arc::clone(&self.sink);
+            let subscription = self
+                .doc
+                .observe_update_v1(move |txn, event| {
+                    if txn.origin() == Some(&Origin::from(ORIGIN_DURABLE)) {
+                        return;
+                    }
+                    sink(&doc_id, &event.update);
+                })
+                .map_err(|err| busy(&self.id, err))?;
+            *guard = Some(subscription);
+        }
+        Ok(())
     }
 
     /// The document id, exactly as the record feed spells it.
@@ -175,7 +190,60 @@ impl Document {
     /// The update sink does **not** see these. They are already recorded, and
     /// re-emitting one would enqueue a peer's edit as this device's own.
     pub fn apply_durable_update(&self, bytes: &[u8]) -> Result<(), CrdtError> {
-        self.apply(bytes, Some(ORIGIN_DURABLE)).map(drop)
+        self.apply_unchecked(bytes, Some(ORIGIN_DURABLE))
+    }
+
+    /// Applies a sequence of durable updates inside one transaction.
+    ///
+    /// In-order updates integrate directly in O(N). Once the document holds
+    /// pending updates waiting on a missing antecedent (`has_missing_updates`),
+    /// remaining updates are combined via balanced pairwise merging
+    /// (`O(N log N)`) and applied once, avoiding `yrs`'s `O(N^2)` incremental
+    /// pending-update merge loop.
+    ///
+    /// Error semantics match applying each blob in order: an undecodable blob
+    /// fails with [`CrdtError::Undecodable`] and an inapplicable one with
+    /// [`CrdtError::NotApplicable`]. The update sink never sees these bytes.
+    pub fn apply_durable_updates<'a, I>(&self, blobs: I) -> Result<(), CrdtError>
+    where
+        I: IntoIterator<Item = &'a [u8]>,
+    {
+        let mut iter = blobs.into_iter().peekable();
+        if iter.peek().is_none() {
+            return Ok(());
+        }
+        let mut txn = self
+            .doc
+            .try_transact_mut_with(ORIGIN_DURABLE)
+            .map_err(|err| busy(&self.id, err))?;
+        count_durable_txn();
+
+        let mut deferred = Vec::new();
+        for bytes in iter {
+            let update = Update::decode_v1(bytes).map_err(|err| CrdtError::Undecodable {
+                doc_id: self.id.clone(),
+                what: err.to_string(),
+            })?;
+            if deferred.is_empty() && !txn.has_missing_updates() {
+                txn.apply_update(update)
+                    .map_err(|err| CrdtError::NotApplicable {
+                        doc_id: self.id.clone(),
+                        what: err.to_string(),
+                    })?;
+            } else {
+                deferred.push(update);
+            }
+        }
+
+        if !deferred.is_empty() {
+            let merged = merge_updates_balanced(deferred);
+            txn.apply_update(merged)
+                .map_err(|err| CrdtError::NotApplicable {
+                    doc_id: self.id.clone(),
+                    what: err.to_string(),
+                })?;
+        }
+        Ok(())
     }
 
     /// [`Self::apply_durable_update`], answering whether the bytes changed the
@@ -184,22 +252,48 @@ impl Document {
     /// nothing new. Bytes that wait on an update this document lacks count as a
     /// change when they add to what it holds back, because they are new to it.
     pub fn apply_durable_update_changed(&self, bytes: &[u8]) -> Result<bool, CrdtError> {
-        self.apply(bytes, Some(ORIGIN_DURABLE))
+        self.apply_changed(bytes, Some(ORIGIN_DURABLE))
     }
 
     /// Applies bytes this device authored. The update sink sees them.
     pub fn apply_local_update(&self, bytes: &[u8]) -> Result<(), CrdtError> {
-        self.apply(bytes, None).map(drop)
+        self.ensure_observer()?;
+        self.apply_unchecked(bytes, None)
     }
 
-    fn apply(&self, bytes: &[u8], origin: Option<&'static str>) -> Result<bool, CrdtError> {
+    fn apply_unchecked(&self, bytes: &[u8], origin: Option<&'static str>) -> Result<(), CrdtError> {
         let update = Update::decode_v1(bytes).map_err(|err| CrdtError::Undecodable {
             doc_id: self.id.clone(),
             what: err.to_string(),
         })?;
 
         let mut txn = match origin {
-            Some(origin) => self.doc.try_transact_mut_with(origin),
+            Some(origin) => {
+                count_durable_txn();
+                self.doc.try_transact_mut_with(origin)
+            }
+            None => self.doc.try_transact_mut(),
+        }
+        .map_err(|err| busy(&self.id, err))?;
+
+        txn.apply_update(update)
+            .map_err(|err| CrdtError::NotApplicable {
+                doc_id: self.id.clone(),
+                what: err.to_string(),
+            })
+    }
+
+    fn apply_changed(&self, bytes: &[u8], origin: Option<&'static str>) -> Result<bool, CrdtError> {
+        let update = Update::decode_v1(bytes).map_err(|err| CrdtError::Undecodable {
+            doc_id: self.id.clone(),
+            what: err.to_string(),
+        })?;
+
+        let mut txn = match origin {
+            Some(origin) => {
+                count_durable_txn();
+                self.doc.try_transact_mut_with(origin)
+            }
             None => self.doc.try_transact_mut(),
         }
         .map_err(|err| busy(&self.id, err))?;
@@ -269,12 +363,45 @@ impl Document {
     where
         F: FnOnce(&mut TransactionMut<'_>) -> T,
     {
+        self.ensure_observer()?;
         let mut txn = self
             .doc
             .try_transact_mut()
             .map_err(|err| busy(&self.id, err))?;
         Ok(f(&mut txn))
     }
+}
+
+thread_local! {
+    static DURABLE_TXNS: Cell<usize> = const { Cell::new(0) };
+}
+
+fn count_durable_txn() {
+    DURABLE_TXNS.with(|c| c.set(c.get().saturating_add(1)));
+}
+
+/// Durable transaction opens on this thread (for complexity regression tests).
+#[doc(hidden)]
+pub fn durable_txn_count() -> usize {
+    DURABLE_TXNS.with(Cell::get)
+}
+
+/// Pairwise binary-tree merge of updates (`O(N log N)`), avoiding both
+/// `TransactionMut::apply_update`'s `O(N^2)` incremental pending merges and
+/// `Update::merge_updates`'s `O(N^2)` per-step sort over N decoders.
+fn merge_updates_balanced(mut updates: Vec<Update>) -> Update {
+    while updates.len() > 1 {
+        let mut next = Vec::with_capacity(updates.len().div_ceil(2));
+        let mut iter = updates.into_iter();
+        while let Some(a) = iter.next() {
+            match iter.next() {
+                Some(b) => next.push(Update::merge_updates([a, b])),
+                None => next.push(a),
+            }
+        }
+        updates = next;
+    }
+    updates.pop().unwrap_or_default()
 }
 
 /// What the document holds back until an update it lacks arrives: structs and

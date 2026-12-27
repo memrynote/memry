@@ -268,6 +268,7 @@ impl Loop {
             self.socket_refused = false;
         }
         self.ensure_socket();
+        self.arm_snapshot_timer();
         // Only a reading this pass learned: the driver keeps the last one, and a fixed clock
         // must not pause again on it (`push-coordinator.ts:525` checks each fresh `serverTime`).
         let fresh = driver
@@ -502,24 +503,6 @@ impl Loop {
             SyncErrorCategory::KeychainUnavailable => self.keychain_failed(),
             _ => self.back_off(),
         }
-    }
-
-    /// A snapshot came due: a pass, which ends with the push ([`run`]).
-    pub(super) fn snapshot_tick(&mut self) {
-        if let Some(driver) = &self.driver
-            && driver.snapshots_due(now_ms())
-        {
-            self.request(Trigger::Push);
-        }
-    }
-
-    /// Shutdown's final snapshot push (`stop-sync-runtime`): skipped while paused or with no
-    /// driver open. Answered on every path; a dropped reply reads as done.
-    pub(super) async fn final_snapshots(&mut self, deadline: Instant, reply: oneshot::Sender<()>) {
-        if let Some(driver) = self.driver.clone().filter(|_| !self.paused) {
-            let _ = tokio::time::timeout_at(deadline, driver.final_snapshots(deadline)).await;
-        }
-        let _ = reply.send(());
     }
 
     pub(super) async fn sync_now(&mut self, reply: oneshot::Sender<TriggerSyncResult>) {

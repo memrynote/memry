@@ -243,3 +243,27 @@ fn an_app_write_gets_the_lane_between_the_files_the_walk_applies_alone() {
     );
     assert_eq!(f.adopted().len(), FILES);
 }
+
+/// Regression: an overflow flagged after the consumer drained to idle (`rx.recv()`) wakes the
+/// consumer immediately and triggers a watcher resync.
+#[test]
+fn overflow_after_draining_to_idle_wakes_consumer_and_resyncs() {
+    let mut f = fixture();
+    let (sink, inbox) = inbox(8);
+    let signal_overflow = inbox.overflow_waker();
+    let _running = run_on(&f, sink, inbox);
+    let mut seen = Vec::new();
+    f.collect_until(&mut seen, |_, s| {
+        s.iter().any(|f| matches!(f, Applied::Indexed { .. }))
+    });
+    assert_eq!(rescans(&seen), 1);
+    // Let `follow_pending` settle past `IDLE` (250 ms) so `Run::work` parks in `rx.recv()`.
+    std::thread::sleep(Duration::from_millis(350));
+
+    signal_overflow();
+    f.collect_until(&mut seen, |_, s| rescans(s) >= 2);
+    assert!(
+        rescans(&seen) >= 2,
+        "idle consumer did not resync: {seen:?}"
+    );
+}

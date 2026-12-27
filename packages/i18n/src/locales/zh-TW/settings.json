@@ -1398,7 +1398,11 @@
       "description": "使用你連接的代理程式為長篇筆記產生較短的版本，讓你將筆記摺疊成重點。於這部裝置上執行。",
       "error": "無法更新長篇筆記摘要設定",
       "failed": "上次執行失敗 ·",
+      "pausedFailures": "因連續錯誤已暫停 ·",
+      "pausedRateLimit": "已暫停（達到代理上限） ·",
+      "pausedBudget": "已暫停（達到批次上限） ·",
       "retry": "重試",
+      "resume": "繼續",
       "retryError": "無法重試摘要",
       "noAgent": "找不到代理程式 ·",
       "openProviders": "Open Providers"

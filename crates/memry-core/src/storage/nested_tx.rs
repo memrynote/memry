@@ -193,7 +193,7 @@ mod tests {
             "pub(super) fn renumber(",
         ),
         (
-            "storage/connection.rs",
+            "storage/connection_tests.rs",
             "fn a_reader_never_sees_an_uncommitted_write_and_does_not_wait_for_it(",
         ),
         (

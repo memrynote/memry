@@ -1,31 +1,53 @@
-//! The supervisor's snapshot pushes on a paused tokio clock: the 2 s due check runs a pass that
-//! ends with the push, and the shutdown step pushes what is pending unless an update installs.
+//! The supervisor's snapshot pushes on a paused tokio clock: a one-shot timer armed only when a
+//! snapshot is pending runs a pass at its deadline (with zero 2 s idle polling when nothing is
+//! pending), and the shutdown step pushes what is pending unless an update installs.
 
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use tokio::time::{Instant, sleep};
 
-use super::super::triggers::SNAPSHOT_TICK;
-use super::rig::{Rig, settle};
+use super::rig::{Rig, lock, settle};
 
 #[tokio::test(start_paused = true)]
 async fn a_due_snapshot_runs_a_pass_that_pushes_it() {
     let rig = Rig::new();
+    let due_in = Duration::from_secs(30);
+    *lock(&rig.backend.driver.snapshot_due_at) = Some(Instant::now() + due_in);
     let _supervisor = rig.start().await;
     settle().await;
     let passes = rig.passes();
-    rig.backend
-        .driver
-        .snapshot_due
-        .store(true, Ordering::SeqCst);
-    sleep(SNAPSHOT_TICK).await;
+    // Before the scheduled deadline, zero snapshot polls occur.
+    sleep(Duration::from_secs(20)).await;
+    settle().await;
+    assert_eq!(rig.passes(), passes, "no early pass before deadline");
+    assert_eq!(rig.backend.driver.snapshot_checks.load(Ordering::SeqCst), 0);
+
+    // At the deadline, the one-shot fires once and pushes the snapshot.
+    sleep(Duration::from_secs(11)).await;
     settle().await;
     assert_eq!(rig.passes(), passes + 1, "the due check runs one pass");
     assert_eq!(rig.backend.driver.snapshot_rounds.load(Ordering::SeqCst), 1);
-    sleep(SNAPSHOT_TICK * 3).await;
+    assert_eq!(rig.backend.driver.snapshot_checks.load(Ordering::SeqCst), 1);
+
+    // Idle for an hour afterwards: zero additional snapshot polls.
+    sleep(Duration::from_secs(3600)).await;
     settle().await;
-    assert_eq!(rig.passes(), passes + 1, "nothing due, no pass");
+    assert_eq!(rig.backend.driver.snapshot_checks.load(Ordering::SeqCst), 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn idle_supervisor_performs_zero_snapshot_polls_over_one_hour() {
+    let rig = Rig::new();
+    let _supervisor = rig.start().await;
+    settle().await;
+    sleep(Duration::from_secs(3600)).await;
+    settle().await;
+    assert_eq!(
+        rig.backend.driver.snapshot_checks.load(Ordering::SeqCst),
+        0,
+        "idle supervisor must not poll snapshots_due"
+    );
 }
 
 #[tokio::test(start_paused = true)]

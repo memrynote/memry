@@ -1398,7 +1398,11 @@
       "description": "Menulis versi lebih singkat dari catatan panjang dengan agen yang terhubung, sehingga Anda dapat melipat catatan menjadi poin utamanya. Berjalan di perangkat ini.",
       "error": "Gagal memperbarui peringkasan catatan panjang",
       "failed": "Proses terakhir gagal ·",
+      "pausedFailures": "Dijeda setelah kesalahan berulang ·",
+      "pausedRateLimit": "Dijeda (batas agen tercapai) ·",
+      "pausedBudget": "Dijeda (batas batch tercapai) ·",
       "retry": "Coba lagi",
+      "resume": "Lanjutkan",
       "retryError": "Tidak dapat mencoba meringkas lagi",
       "noAgent": "Agen tidak ditemukan ·",
       "openProviders": "Open Providers"

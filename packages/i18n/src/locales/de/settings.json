@@ -1398,7 +1398,11 @@
       "description": "Schreibt mit deinem verbundenen Agenten kürzere Fassungen langer Notizen, damit du eine Notiz auf ihre Kernpunkte zusammenklappen kannst. Läuft auf diesem Gerät.",
       "error": "Das Zusammenfassen langer Notizen konnte nicht aktualisiert werden",
       "failed": "Letzter Lauf fehlgeschlagen ·",
+      "pausedFailures": "Nach wiederholten Fehlern pausiert ·",
+      "pausedRateLimit": "Pausiert (Agentenlimit erreicht) ·",
+      "pausedBudget": "Pausiert (Batch-Limit erreicht) ·",
       "retry": "Erneut versuchen",
+      "resume": "Fortsetzen",
       "retryError": "Das Zusammenfassen konnte nicht erneut versucht werden",
       "noAgent": "Kein Agent gefunden ·",
       "openProviders": "Open Providers"

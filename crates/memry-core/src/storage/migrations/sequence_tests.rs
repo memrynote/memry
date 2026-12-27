@@ -136,3 +136,51 @@ fn note_frontmatter_hash_applies_to_version_14_and_is_idempotent() {
         .expect("kept");
     assert_eq!(stats_kept, 1);
 }
+
+#[test]
+fn fts_notes_inbox_id_applies_to_version_15_and_is_idempotent() {
+    let mut index = rusqlite::Connection::open_in_memory().expect("open");
+    assert_eq!(
+        run_atomic(&mut index, &INDEX_MIGRATIONS[..15]).expect("at 15"),
+        15
+    );
+    index
+        .execute_batch(
+            "INSERT INTO fts_notes (id, title, content, tags) VALUES ('n1', 'Plan', 'body', '');
+             INSERT INTO fts_inbox (id, title, content, transcription, source_title)
+               VALUES ('i1', 'Cap', 'body', '', '');",
+        )
+        .expect("existing rows");
+    assert_eq!(
+        run_atomic(&mut index, INDEX_MIGRATIONS).expect("step to 16"),
+        latest_version(INDEX_MIGRATIONS)
+    );
+    index
+        .execute_batch(INDEX_MIGRATIONS[15].sql)
+        .expect("idempotent re-run");
+    for name in ["idx_fts_notes_content_id", "idx_fts_inbox_content_id"] {
+        let exists: i64 = index
+            .query_row(
+                "SELECT count(*) FROM sqlite_master WHERE type = 'index' AND name = ?1",
+                [name],
+                |r| r.get(0),
+            )
+            .expect("index exists");
+        assert_eq!(exists, 1, "{name}");
+    }
+    let notes_kept: i64 = index
+        .query_row(
+            "SELECT count(*) FROM fts_notes_content WHERE c0 = 'n1'",
+            [],
+            |r| r.get(0),
+        )
+        .expect("notes kept");
+    let inbox_kept: i64 = index
+        .query_row(
+            "SELECT count(*) FROM fts_inbox_content WHERE c0 = 'i1'",
+            [],
+            |r| r.get(0),
+        )
+        .expect("inbox kept");
+    assert_eq!((notes_kept, inbox_kept), (1, 1));
+}

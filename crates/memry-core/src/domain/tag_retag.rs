@@ -13,11 +13,13 @@
 use rusqlite::Connection;
 
 use crate::api::errors::StorageError;
+use crate::domain::notes::failed;
 use crate::domain::tag_admin::{
     delete_definitions, item_count, refuse, rewrite_of, upsert_definition,
 };
 use crate::domain::tag_rename::{Holder, holders_where};
 use crate::domain::{body_write, tag_schema_refs, tags};
+use crate::storage::nested_tx;
 
 /// `tags` with `source` replaced by `target`, or dropped with no `target`; a target the list
 /// holds already keeps its first spelling and place.
@@ -116,10 +118,12 @@ pub fn merge_shared(
     now_ms: i64,
 ) -> Result<u32, StorageError> {
     let target = merge_target(source, target)?;
-    let tasks = rewrite_of(conn, &["task"], source, Some(target), device_id, now_ms)?;
-    delete_definitions(conn, source, device_id, now_ms)?;
-    upsert_definition(conn, target, None, Vec::new(), device_id, now_ms)?;
-    tag_schema_refs::rewrite_definitions(conn, source, Some(target), device_id, now_ms)?;
+    let tx = nested_tx::begin(conn).map_err(failed)?;
+    let tasks = rewrite_of(&tx, &["task"], source, Some(target), device_id, now_ms)?;
+    delete_definitions(&tx, source, device_id, now_ms)?;
+    upsert_definition(&tx, target, None, Vec::new(), device_id, now_ms)?;
+    tag_schema_refs::rewrite_definitions(&tx, source, Some(target), device_id, now_ms)?;
+    tx.commit().map_err(failed)?;
     Ok(item_count(tasks.len()))
 }
 
@@ -131,8 +135,10 @@ pub fn delete_shared(
     device_id: &str,
     now_ms: i64,
 ) -> Result<u32, StorageError> {
-    let tasks = rewrite_of(conn, &["task"], tag, None, device_id, now_ms)?;
-    delete_definitions(conn, tag, device_id, now_ms)?;
+    let tx = nested_tx::begin(conn).map_err(failed)?;
+    let tasks = rewrite_of(&tx, &["task"], tag, None, device_id, now_ms)?;
+    delete_definitions(&tx, tag, device_id, now_ms)?;
+    tx.commit().map_err(failed)?;
     Ok(item_count(tasks.len()))
 }
 

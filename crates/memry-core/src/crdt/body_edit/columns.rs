@@ -56,9 +56,7 @@ fn find_tagged(txn: &TransactionMut, id: &str, tags: &[&str]) -> Option<XmlEleme
         id: &str,
         tags: &[&str],
     ) -> Option<XmlElementRef> {
-        if tags.contains(&element.tag().as_ref())
-            && attribute(txn, element, "id").as_deref() == Some(id)
-        {
+        if tags.contains(&element.tag().as_ref()) && has_id(txn, element, id) {
             return Some(element.clone());
         }
         element.children(txn).find_map(|child| match child {

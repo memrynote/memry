@@ -1,6 +1,8 @@
 import { Plugin, PluginKey } from '@tiptap/pm/state'
+import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import * as Y from 'yjs'
+import { ySyncPluginKey } from 'y-prosemirror'
 import { editorSuggestionRanges, type CriticMarkupMark } from '@memry/shared'
 import {
   editorOffsetToProseMirrorDocPos,
@@ -8,8 +10,62 @@ import {
   markdownSourceRangeEditorText,
   proseMirrorVisibleText
 } from './critic-markup-offset-map'
+import { getTransactionChangedRange, isFullDocRange } from './pm-changed-range'
 
-const PLUGIN_KEY = new PluginKey('criticMarkupDecorations')
+interface CriticMarkupDecorationState {
+  decorations: DecorationSet
+  lastMarks: readonly CriticMarkupMark[]
+  lastPlain: string
+  hasMarks: boolean
+}
+
+export const CRITIC_MARKUP_PLUGIN_KEY = new PluginKey<CriticMarkupDecorationState>(
+  'criticMarkupDecorations'
+)
+
+const EMPTY_MARKS: readonly CriticMarkupMark[] = []
+
+function buildCriticMarkupDecorations(
+  doc: ProseMirrorNode,
+  marks: readonly CriticMarkupMark[],
+  plain: string,
+  getEditorOffsetForMarkdownSourceOffset: (sourceOffset: number) => number | null,
+  fragment?: Y.XmlFragment | null
+): DecorationSet {
+  if (marks.length === 0) return DecorationSet.empty
+  const decorations: Decoration[] = []
+  const fullText = proseMirrorVisibleText(doc)
+  const ranges =
+    fragment && marks.some((mark) => mark.kind !== 'comment')
+      ? editorSuggestionRanges(Y, fragment, fullText)
+      : null
+
+  for (const mark of marks) {
+    if (!mark.visibleText) continue
+    const anchored = ranges?.get(mark.id)
+    const range =
+      anchored !== undefined
+        ? anchored
+        : 'anchorStart' in mark || 'anchorEnd' in mark
+          ? null
+          : legacyRange(mark, plain, fullText, getEditorOffsetForMarkdownSourceOffset)
+    if (!range) continue
+    const { offset, endOffset } = range
+    const from = editorOffsetToProseMirrorDocPos(doc, offset)
+    const to = editorOffsetToProseMirrorDocPos(doc, endOffset)
+    if (from === null || to === null || to <= from) continue
+
+    decorations.push(
+      Decoration.inline(from, to, {
+        class: `critic-mark-inline critic-mark-inline-${mark.kind}`,
+        'data-critic-mark-id': mark.id,
+        'data-critic-mark-kind': mark.kind
+      })
+    )
+  }
+
+  return decorations.length > 0 ? DecorationSet.create(doc, decorations) : DecorationSet.empty
+}
 
 /**
  * `getPlainMarkdown` is the editor's text as markdown, the text a mark's
@@ -24,45 +80,97 @@ export function createCriticMarkupDecorationPlugin(
   getPlainMarkdown: () => string,
   getEditorOffsetForMarkdownSourceOffset: (sourceOffset: number) => number | null,
   fragment?: Y.XmlFragment | null
-): Plugin {
-  return new Plugin({
-    key: PLUGIN_KEY,
-    props: {
-      decorations(state) {
-        const decorations: Decoration[] = []
-        const fullText = proseMirrorVisibleText(state.doc)
-        const plain = getPlainMarkdown()
+): Plugin<CriticMarkupDecorationState> {
+  const buildState = (doc: ProseMirrorNode): CriticMarkupDecorationState => {
+    const marks = getMarks()
+    if (marks.length === 0) {
+      return {
+        decorations: DecorationSet.empty,
+        lastMarks: EMPTY_MARKS,
+        lastPlain: '',
+        hasMarks: false
+      }
+    }
+    const plain = getPlainMarkdown()
+    return {
+      decorations: buildCriticMarkupDecorations(
+        doc,
+        marks,
+        plain,
+        getEditorOffsetForMarkdownSourceOffset,
+        fragment
+      ),
+      lastMarks: marks,
+      lastPlain: plain,
+      hasMarks: true
+    }
+  }
+
+  return new Plugin<CriticMarkupDecorationState>({
+    key: CRITIC_MARKUP_PLUGIN_KEY,
+    state: {
+      init: (_config, state) => buildState(state.doc),
+      apply(tr, prev, oldState, newState) {
         const marks = getMarks()
-        const ranges =
-          fragment && marks.some((mark) => mark.kind !== 'comment')
-            ? editorSuggestionRanges(Y, fragment, fullText)
-            : null
-
-        for (const mark of marks) {
-          if (!mark.visibleText) continue
-          const anchored = ranges?.get(mark.id)
-          const range =
-            anchored !== undefined
-              ? anchored
-              : 'anchorStart' in mark || 'anchorEnd' in mark
-                ? null
-                : legacyRange(mark, plain, fullText, getEditorOffsetForMarkdownSourceOffset)
-          if (!range) continue
-          const { offset, endOffset } = range
-          const from = editorOffsetToProseMirrorDocPos(state.doc, offset)
-          const to = editorOffsetToProseMirrorDocPos(state.doc, endOffset)
-          if (from === null || to === null || to <= from) continue
-
-          decorations.push(
-            Decoration.inline(from, to, {
-              class: `critic-mark-inline critic-mark-inline-${mark.kind}`,
-              'data-critic-mark-id': mark.id,
-              'data-critic-mark-kind': mark.kind
-            })
-          )
+        if (marks.length === 0) {
+          return prev.hasMarks
+            ? {
+                decorations: DecorationSet.empty,
+                lastMarks: EMPTY_MARKS,
+                lastPlain: '',
+                hasMarks: false
+              }
+            : prev
         }
 
-        return DecorationSet.create(state.doc, decorations)
+        const plain = getPlainMarkdown()
+        const explicitRefresh = Boolean(tr.getMeta('criticMarkupDecorations'))
+        const inputsChanged =
+          explicitRefresh || !prev.hasMarks || marks !== prev.lastMarks || plain !== prev.lastPlain
+
+        if (inputsChanged) return buildState(newState.doc)
+        if (!tr.docChanged) return prev
+
+        const isSyncOrigin = Boolean(
+          tr.getMeta(ySyncPluginKey)?.isChangeOrigin ||
+          ySyncPluginKey.getState(newState)?.isChangeOrigin
+        )
+        const changed = getTransactionChangedRange(tr, oldState.doc)
+        if (isSyncOrigin || !changed || isFullDocRange(changed, newState.doc)) {
+          return buildState(newState.doc)
+        }
+
+        // Rebuild if the edit overlapped an existing mark or some marks are
+        // currently unplaced (e.g. text deleted then undone/retyped within the
+        // 150 ms debounce, where `rebaseMarks` sees no net markdown diff).
+        const touchedExistingMark = prev.decorations.find(changed.oldFrom, changed.oldTo).length > 0
+        const hasUnplacedMarks = prev.decorations.find().length < marks.length
+        if (touchedExistingMark || hasUnplacedMarks) {
+          return buildState(newState.doc)
+        }
+
+        return {
+          decorations: prev.decorations.map(tr.mapping, newState.doc),
+          lastMarks: marks,
+          lastPlain: plain,
+          hasMarks: true
+        }
+      }
+    },
+    props: {
+      decorations(state) {
+        const pluginState = CRITIC_MARKUP_PLUGIN_KEY.getState(state)
+        if (pluginState) return pluginState.decorations
+        // Fallback for unit tests that invoke `props.decorations(state)` without registering the plugin.
+        const marks = getMarks()
+        if (marks.length === 0) return DecorationSet.empty
+        return buildCriticMarkupDecorations(
+          state.doc,
+          marks,
+          getPlainMarkdown(),
+          getEditorOffsetForMarkdownSourceOffset,
+          fragment
+        )
       }
     }
   })

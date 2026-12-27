@@ -2256,6 +2256,9 @@
       "writing": "Kirjoitetaan…",
       "writtenBy": "Kirjoittanut {agent}",
       "retry": "Edellinen ajo epäonnistui · Yritä uudelleen",
+      "pausedFailures": "Keskeytetty toistuvien virheiden vuoksi · Jatka",
+      "pausedRateLimit": "Keskeytetty (agentin raja saavutettu) · Jatka",
+      "pausedBudget": "Keskeytetty (eräraja saavutettu) · Jatka",
       "captionOff": "Ota Tiivistä pitkät muistiinpanot käyttöön kohdassa Asetukset → Tekoäly",
       "captionNoAgent": "Agenttia ei ole yhdistetty · Asetukset → Tekoäly",
       "unknownAgent": "Tekoäly"

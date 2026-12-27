@@ -1,4 +1,17 @@
 {
+  "invitation": {
+    "title": "今週の予定をひと目で",
+    "subtitle": "タスクと一緒に会議を表示します。",
+    "compactTitle": "カレンダーを接続",
+    "compactSubtitle": "書きながら会議の予定を確認できます。",
+    "dismiss": "今はしない",
+    "apple": "Appleカレンダー",
+    "appleHint": "このMacで読み取りのみ許可",
+    "googleHint": "Googleでログイン",
+    "caldavHint": "カレンダーサーバーにログイン",
+    "ics": "カレンダーリンク（ICS）",
+    "icsHint": "URLで読み取り専用カレンダーを照会"
+  },
   "view": {
     "day": "日",
     "week": "週",
@@ -150,7 +163,6 @@
     "use-this-calendar": "このカレンダーを使用"
   },
   "connect-prompt": {
-    "pill": "Google に接続",
     "aria": "Google Calendar に接続",
     "title": "Google Calendar への接続を完了",
     "body": "Google アカウントを接続して、カレンダーをもっと活用しましょう：",

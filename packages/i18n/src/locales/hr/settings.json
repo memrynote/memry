@@ -1398,7 +1398,11 @@
       "description": "Piše kraće verzije dugih bilješki pomoću vašeg povezanog agenta kako biste bilješku mogli sažeti na ključne točke. Izvodi se na ovom uređaju.",
       "error": "Nije uspjelo ažuriranje sažimanja dugih bilješki",
       "failed": "Zadnje pokretanje nije uspjelo ·",
+      "pausedFailures": "Pauzirano nakon ponovljenih pogrešaka ·",
+      "pausedRateLimit": "Pauzirano (dosegnuto ograničenje agenta) ·",
+      "pausedBudget": "Pauzirano (dosegnuto ograničenje grupe) ·",
       "retry": "Pokušaj ponovno",
+      "resume": "Nastavi",
       "retryError": "Ponovno sažimanje nije moguće pokrenuti",
       "noAgent": "Agent nije pronađen ·",
       "openProviders": "Open Providers"

@@ -295,7 +295,7 @@ fn done_status(task: &StoredTask, statuses: &ProjectStatuses) -> Value {
 
 /// Marks `task` done in its own project's done status, unless it already is.
 pub(super) fn close_in(batch: &mut Batch<'_>, task: &StoredTask) -> Result<bool, StorageError> {
-    let statuses = ProjectStatuses::load(batch.conn(), task.project_id())?;
+    let statuses = batch.project_statuses(task.project_id())?;
     if is_complete(task, &statuses) {
         return Ok(false);
     }
@@ -307,7 +307,7 @@ pub(super) fn close_in(batch: &mut Batch<'_>, task: &StoredTask) -> Result<bool,
 /// Reopens `task` into its project's default todo status, as the renderer's
 /// bulk bar and subtask menu do (`getDefaultTodoStatus`).
 pub(super) fn reopen_in(batch: &mut Batch<'_>, task: &StoredTask) -> Result<bool, StorageError> {
-    let statuses = ProjectStatuses::load(batch.conn(), task.project_id())?;
+    let statuses = batch.project_statuses(task.project_id())?;
     let todo = statuses
         .default_todo()
         .map(|status| json!(status.id))

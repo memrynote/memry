@@ -2,7 +2,6 @@ import React, { useEffect, useMemo, useState, useCallback, useRef } from 'react'
 
 import { buildTaskTree } from '@memry/domain-tasks/tree'
 import { useT } from '@memry/i18n/renderer'
-import { ScrollArea, ScrollBar } from '@/components/ui/scroll-area'
 import { buildSubtasksMap } from '@/lib/subtask-utils'
 import type { Task } from '@/data/task-model'
 import type { Project, SortField } from '@/data/tasks-data'
@@ -161,8 +160,8 @@ export const KanbanBoard = ({
       onClick={() => boardRef.current?.focus()}
       aria-label={t('kanban.board')}
     >
-      <ScrollArea className="h-full">
-        <div className="flex gap-3 p-4 pb-8 h-full">
+      <div className="flex-1 min-h-0 overflow-x-auto overflow-y-hidden">
+        <div className="flex items-start gap-3 p-4 pb-6 h-full">
           {columns.map((column) => (
             <KanbanColumn
               key={column.id}
@@ -182,8 +181,7 @@ export const KanbanBoard = ({
             />
           ))}
         </div>
-        <ScrollBar orientation="horizontal" />
-      </ScrollArea>
+      </div>
 
       <KanbanDragOverlay projects={projects} allTasks={tasks} subtasksByParent={subtasksByParent} />
     </div>

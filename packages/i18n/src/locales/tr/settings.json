@@ -1398,7 +1398,11 @@
       "description": "Bağlı ajanınızla uzun notların kısa sürümlerini yazar; böylece bir notu ana noktalarına katlayabilirsiniz. Bu cihazda çalışır.",
       "error": "Uzun notları özetleme ayarı güncellenemedi",
       "failed": "Son çalıştırma başarısız oldu ·",
+      "pausedFailures": "Tekrarlanan hatalar nedeniyle duraklatıldı ·",
+      "pausedRateLimit": "Duraklatıldı (ajan limitine ulaşıldı) ·",
+      "pausedBudget": "Duraklatıldı (toplu işlem limitine ulaşıldı) ·",
       "retry": "Yeniden dene",
+      "resume": "Devam et",
       "retryError": "Özetleme yeniden denenemedi",
       "noAgent": "Ajan bulunamadı ·",
       "openProviders": "Sağlayıcıları aç"

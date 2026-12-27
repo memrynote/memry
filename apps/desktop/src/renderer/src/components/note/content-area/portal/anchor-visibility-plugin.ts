@@ -42,6 +42,12 @@ import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import type { EditorView } from '@tiptap/pm/view'
 import { ySyncPluginKey } from 'y-prosemirror'
 import { extractAnchor } from '@memry/shared/portal-block'
+import {
+  expandToBlockContainers,
+  getTransactionChangedRange,
+  isFullDocRange,
+  replaceDecorationsInRange
+} from '../pm-changed-range'
 
 export const ANCHOR_HIDDEN_CLASS = 'memry-anchor'
 
@@ -54,9 +60,16 @@ interface AnchorBlock {
 }
 
 interface AnchorScan {
-  blocks: AnchorBlock[]
+  /** Only blocks currently carrying a trailing ` ^anchor`, in document order. */
+  anchored: readonly AnchorBlock[]
+  /** True when the last doc change overlapped a block that had or gained an anchor. */
+  anchorsTouched: boolean
+  /** True when the (id, anchor) pairs in the changed range actually changed. */
+  anchorsStructureChanged: boolean
   decorations: DecorationSet
 }
+
+const EMPTY_ANCHORED: readonly AnchorBlock[] = []
 
 export const anchorVisibilityKey = new PluginKey<AnchorScan>('anchorVisibility')
 
@@ -95,34 +108,160 @@ function trailingRange(block: AnchorBlock): { start: number; end: number } | nul
   return { start: at > 0 && /\s/.test(text[at - 1]) ? at - 1 : at, end: text.length }
 }
 
-function scan(doc: PMNode): AnchorScan {
-  const blocks: AnchorBlock[] = []
+function makeAnchorDecoration(block: AnchorBlock): Decoration | null {
+  const range = trailingRange(block)
+  if (!range) return null
+  return Decoration.inline(
+    posAtTextOffset(block, range.start),
+    posAtTextOffset(block, range.end),
+    { class: ANCHOR_HIDDEN_CLASS, style: 'display: none' },
+    { inclusiveStart: false, inclusiveEnd: false }
+  )
+}
+
+function scanAnchoredInRange(
+  doc: PMNode,
+  from: number,
+  to: number
+): { anchored: AnchorBlock[]; decorations: Decoration[] } {
+  const anchored: AnchorBlock[] = []
   const decorations: Decoration[] = []
+  doc.nodesBetween(from, to, (node, pos) => {
+    if (node.type.name !== 'blockContainer') return true
+    const content = node.firstChild
+    if (!content?.isTextblock || content.type.spec.code) return true
+    const contentPos = pos + 1
+    if (contentPos < from || contentPos + content.nodeSize > to) return true
+    const text = content.textContent
+    if (!text.includes('^')) return true
+    const anchor = extractAnchor(text)
+    if (!anchor) return true
+    const block: AnchorBlock = {
+      id: String(node.attrs.id),
+      pos: contentPos,
+      node: content,
+      anchor
+    }
+    anchored.push(block)
+    const deco = makeAnchorDecoration(block)
+    if (deco) decorations.push(deco)
+    return true
+  })
+  return { anchored, decorations }
+}
+
+function scan(doc: PMNode, markTouched = false): AnchorScan {
+  const { anchored, decorations } = scanAnchoredInRange(doc, 0, doc.content.size)
+  return {
+    anchored: anchored.length > 0 ? anchored : EMPTY_ANCHORED,
+    anchorsTouched: markTouched && anchored.length > 0,
+    anchorsStructureChanged: markTouched && anchored.length > 0,
+    decorations:
+      decorations.length > 0 ? DecorationSet.create(doc, decorations) : DecorationSet.empty
+  }
+}
+
+/** Full block scan used only inside `appendTransaction` when an anchored block was actually mutated. */
+function scanAllBlocks(doc: PMNode): AnchorBlock[] {
+  const blocks: AnchorBlock[] = []
   doc.descendants((node, pos) => {
     if (node.type.name !== 'blockContainer') return true
     const content = node.firstChild
     if (!content?.isTextblock || content.type.spec.code) return true
-    const block: AnchorBlock = {
+    const text = content.textContent
+    blocks.push({
       id: String(node.attrs.id),
       pos: pos + 1,
       node: content,
-      anchor: extractAnchor(content.textContent)
-    }
-    blocks.push(block)
-    const range = trailingRange(block)
-    if (range) {
-      decorations.push(
-        Decoration.inline(
-          posAtTextOffset(block, range.start),
-          posAtTextOffset(block, range.end),
-          { class: ANCHOR_HIDDEN_CLASS, style: 'display: none' },
-          { inclusiveStart: false, inclusiveEnd: false }
-        )
-      )
-    }
+      anchor: text.includes('^') ? extractAnchor(text) : null
+    })
     return true
   })
-  return { blocks, decorations: DecorationSet.create(doc, decorations) }
+  return blocks
+}
+
+function sameAnchorPairs(a: readonly AnchorBlock[], b: readonly AnchorBlock[]): boolean {
+  if (a.length !== b.length) return false
+  for (let i = 0; i < a.length; i++) {
+    if (a[i].id !== b[i].id || a[i].anchor !== b[i].anchor) return false
+  }
+  return true
+}
+
+function applyAnchorScan(
+  tr: Transaction,
+  prev: AnchorScan,
+  oldDoc: PMNode,
+  newDoc: PMNode
+): AnchorScan {
+  if (!tr.docChanged) {
+    if (!prev.anchorsTouched && !prev.anchorsStructureChanged) return prev
+    return { ...prev, anchorsTouched: false, anchorsStructureChanged: false }
+  }
+
+  const changed = getTransactionChangedRange(tr, oldDoc)
+  if (!changed || isFullDocRange(changed, newDoc)) {
+    const next = scan(newDoc)
+    const touched = prev.anchored.length > 0 || next.anchored.length > 0
+    return { ...next, anchorsTouched: touched, anchorsStructureChanged: touched }
+  }
+
+  const oldBounds = expandToBlockContainers(oldDoc, changed.oldFrom, changed.oldTo)
+  const newBounds = expandToBlockContainers(newDoc, changed.newFrom, changed.newTo)
+  const { anchored: newRangeAnchored, decorations: newRangeDecos } = scanAnchoredInRange(
+    newDoc,
+    newBounds.from,
+    newBounds.to
+  )
+
+  // Fast path: note has zero anchors and edited range gained none.
+  if (prev.anchored.length === 0 && newRangeAnchored.length === 0) {
+    if (
+      !prev.anchorsTouched &&
+      !prev.anchorsStructureChanged &&
+      prev.decorations === DecorationSet.empty
+    ) {
+      return prev
+    }
+    return {
+      anchored: EMPTY_ANCHORED,
+      anchorsTouched: false,
+      anchorsStructureChanged: false,
+      decorations: DecorationSet.empty
+    }
+  }
+
+  const oldRangeAnchored: AnchorBlock[] = []
+  const nextAnchored: AnchorBlock[] = []
+  let inserted = false
+  for (const block of prev.anchored) {
+    if (block.pos >= oldBounds.from && block.pos < oldBounds.to) {
+      oldRangeAnchored.push(block)
+      continue
+    }
+    if (!inserted && block.pos >= oldBounds.to) {
+      nextAnchored.push(...newRangeAnchored)
+      inserted = true
+    }
+    nextAnchored.push({
+      ...block,
+      pos: tr.mapping.map(block.pos, 1)
+    })
+  }
+  if (!inserted) nextAnchored.push(...newRangeAnchored)
+
+  const mapped = prev.decorations.map(tr.mapping, newDoc)
+  const anchorsTouched = oldRangeAnchored.length > 0 || newRangeAnchored.length > 0
+  const decorations = anchorsTouched
+    ? replaceDecorationsInRange(newDoc, mapped, newBounds.from, newBounds.to, newRangeDecos)
+    : mapped
+
+  return {
+    anchored: nextAnchored.length > 0 ? nextAnchored : EMPTY_ANCHORED,
+    anchorsTouched,
+    anchorsStructureChanged: anchorsTouched && !sameAnchorPairs(oldRangeAnchored, newRangeAnchored),
+    decorations
+  }
 }
 
 /** The block whose text the caret is in, or null outside a block that can carry an anchor. */
@@ -171,11 +310,11 @@ function visibleText(block: AnchorBlock): string {
 function emptiedByRangeDelete(
   trs: readonly Transaction[],
   oldState: EditorState,
-  before: AnchorScan,
-  after: AnchorScan
+  beforeAnchored: readonly AnchorBlock[],
+  afterBlocks: readonly AnchorBlock[]
 ): Set<string> {
   const emptied = new Set<string>()
-  if (oldState.selection.empty) return emptied
+  if (oldState.selection.empty || beforeAnchored.length === 0) return emptied
   const insertsText = trs.some((tr) =>
     tr.steps.some(
       (step) =>
@@ -184,8 +323,8 @@ function emptiedByRangeDelete(
     )
   )
   if (insertsText) return emptied
-  const oldById = new Map(before.blocks.map((b) => [b.id, b]))
-  for (const block of after.blocks) {
+  const oldById = new Map(beforeAnchored.map((b) => [b.id, b]))
+  for (const block of afterBlocks) {
     const old = oldById.get(block.id)
     if (old?.anchor && visibleText(old).trim() !== '' && visibleText(block).trim() === '') {
       emptied.add(block.id)
@@ -196,18 +335,18 @@ function emptiedByRangeDelete(
 
 /** Edits that put every anchor back on the one block that owns it. */
 function anchorFixes(
-  before: AnchorScan,
-  after: AnchorScan,
+  beforeAnchored: readonly AnchorBlock[],
+  afterBlocks: readonly AnchorBlock[],
   rangeEmptied: ReadonlySet<string>
 ): Edit[] {
   const edits: Edit[] = []
-  const byId = new Map(after.blocks.map((b) => [b.id, b]))
+  const byId = new Map(afterBlocks.map((b) => [b.id, b]))
   const holders = new Map<string, AnchorBlock[]>()
-  for (const block of after.blocks) {
+  for (const block of afterBlocks) {
     if (block.anchor) holders.set(block.anchor, [...(holders.get(block.anchor) ?? []), block])
   }
   const oldOwner = new Map<string, string>()
-  for (const block of before.blocks) {
+  for (const block of beforeAnchored) {
     if (block.anchor && !oldOwner.has(block.anchor)) oldOwner.set(block.anchor, block.id)
   }
 
@@ -227,7 +366,7 @@ function anchorFixes(
   for (const id of rangeEmptied) {
     const block = byId.get(id)
     if (block?.anchor) strip(block)
-    const anchor = before.blocks.find((b) => b.id === id)?.anchor
+    const anchor = beforeAnchored.find((b) => b.id === id)?.anchor
     if (anchor) released.add(anchor)
   }
 
@@ -246,7 +385,7 @@ function anchorFixes(
     const group = holders.get(anchor) ?? []
     if (!owner) {
       // The owner is gone (merged away). A token left in the middle of text is debris.
-      for (const block of after.blocks) {
+      for (const block of afterBlocks) {
         if (block.anchor === anchor) continue
         const hit = new RegExp(`(^|\\s)\\^${anchor}(?![a-z0-9-])`).exec(block.node.textContent)
         if (hit) {
@@ -298,9 +437,13 @@ interface Heal {
  * after its hidden anchor. Only the anchor the block carried before counts, so
  * text that merely contains something anchor-like is left alone.
  */
-function findHeal(before: AnchorScan, after: AnchorScan): Heal | null {
-  const oldById = new Map(before.blocks.map((b) => [b.id, b]))
-  for (const block of after.blocks) {
+function findHeal(
+  beforeAnchored: readonly AnchorBlock[],
+  afterBlocks: readonly AnchorBlock[]
+): Heal | null {
+  if (beforeAnchored.length === 0) return null
+  const oldById = new Map(beforeAnchored.map((b) => [b.id, b]))
+  for (const block of afterBlocks) {
     const old = oldById.get(block.id)
     if (!old?.anchor || block.anchor === old.anchor) continue
     const tail = `^${old.anchor}`
@@ -375,7 +518,8 @@ export function createAnchorVisibilityPlugin(): Plugin<AnchorScan> {
     key: anchorVisibilityKey,
     state: {
       init: (_config, state) => scan(state.doc),
-      apply: (tr, value) => (tr.docChanged ? scan(tr.doc) : value)
+      apply: (tr, value, oldState, newState) =>
+        applyAnchorScan(tr, value, oldState.doc, newState.doc)
     },
     props: {
       decorations: (state) => anchorVisibilityKey.getState(state)?.decorations ?? null,
@@ -459,12 +603,22 @@ export function createAnchorVisibilityPlugin(): Plugin<AnchorScan> {
       const before = anchorVisibilityKey.getState(oldState)
       const after = anchorVisibilityKey.getState(newState)
       if (!before || !after) return null
+      if (before.anchored.length === 0 && after.anchored.length === 0) return null
+
       let tr: Transaction | null = null
-      if (trs.some(isLocalDocChange)) {
-        const heal = findHeal(before, after)
+      const needsAnchorAudit =
+        trs.length > 1
+          ? before.anchored.length > 0 || after.anchored.length > 0
+          : after.anchorsTouched && (after.anchorsStructureChanged || !oldState.selection.empty)
+
+      if (needsAnchorAudit && trs.some(isLocalDocChange)) {
+        const afterBlocks = scanAllBlocks(newState.doc)
+        const heal = findHeal(before.anchored, afterBlocks)
         if (heal) return healTransaction(newState, heal)
-        const rangeEmptied = emptiedByRangeDelete(trs, oldState, before, after)
-        const edits = anchorFixes(before, after, rangeEmptied).toSorted((a, b) => b.from - a.from)
+        const rangeEmptied = emptiedByRangeDelete(trs, oldState, before.anchored, afterBlocks)
+        const edits = anchorFixes(before.anchored, afterBlocks, rangeEmptied).toSorted(
+          (a, b) => b.from - a.from
+        )
         if (edits.length > 0) {
           tr = newState.tr.setMeta(anchorVisibilityKey, 'repair')
           for (const edit of edits) {
@@ -473,10 +627,12 @@ export function createAnchorVisibilityPlugin(): Plugin<AnchorScan> {
           }
         }
       }
-      const snapped = snapCaret((tr ?? newState).selection)
-      if (snapped !== null) {
-        tr ??= newState.tr
-        tr.setSelection(TextSelection.create(tr.doc, snapped))
+      if (after.anchored.length > 0 || tr !== null) {
+        const snapped = snapCaret((tr ?? newState).selection)
+        if (snapped !== null) {
+          tr ??= newState.tr
+          tr.setSelection(TextSelection.create(tr.doc, snapped))
+        }
       }
       return tr
     }

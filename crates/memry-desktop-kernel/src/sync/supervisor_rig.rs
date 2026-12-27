@@ -86,21 +86,18 @@ pub struct FakeDriver {
     /// Rows each pass reports pushed.
     pub pushed_items: AtomicUsize,
     pub observers: Mutex<Vec<Arc<dyn memry_core::sync::driver::ApplyObserver>>>,
-    /// A snapshot is due until a pass pushes it.
+    /// A snapshot is due until a pass pushes it, or scheduled at `snapshot_due_at`.
     pub snapshot_due: AtomicBool,
-    /// Rounds of due snapshots pushed, and final rounds.
+    pub snapshot_due_at: Mutex<Option<Instant>>,
+    pub snapshot_checks: AtomicUsize,
     pub snapshot_rounds: AtomicUsize,
     pub final_rounds: AtomicUsize,
     /// The vault has not finished a first sync: the next pass is one.
     pub fresh: AtomicBool,
     pub first_syncs: AtomicUsize,
-    /// The next first sync fails with this after its first progress.
     pub first_sync_error: Mutex<Option<SyncError>>,
-    /// Every first sync fails with `first_sync_error`, as one body the server keeps refusing.
     pub first_sync_keeps_failing: AtomicBool,
-    /// The next this many passes end with bodies their budget left due.
     pub bodies_left: AtomicUsize,
-    /// What the backend hands the loop for its first syncs, and whether each saw it held.
     pub first_sync_running: FirstSyncRunning,
     pub held_in_first_sync: Mutex<Vec<bool>>,
 }
@@ -259,10 +256,23 @@ impl SyncPasses for FakeDriver {
         Ok(report)
     }
     fn snapshots_due(&self, _now_ms: i64) -> bool {
+        self.snapshot_checks.fetch_add(1, Ordering::SeqCst);
         self.snapshot_due.load(Ordering::SeqCst)
+            || lock(&self.snapshot_due_at).is_some_and(|at| at <= Instant::now())
+    }
+    fn next_snapshot_due(&self, _now_ms: i64) -> Option<Instant> {
+        if self.snapshot_due.load(Ordering::SeqCst) {
+            return Some(Instant::now());
+        }
+        *lock(&self.snapshot_due_at)
     }
     async fn push_due_snapshots(&self, _now_ms: i64) {
-        if self.snapshot_due.swap(false, Ordering::SeqCst) {
+        let was_due = self.snapshot_due.swap(false, Ordering::SeqCst);
+        let was_scheduled = {
+            let mut slot = lock(&self.snapshot_due_at);
+            slot.take_if(|at| *at <= Instant::now()).is_some()
+        };
+        if was_due || was_scheduled {
             self.snapshot_rounds.fetch_add(1, Ordering::SeqCst);
         }
     }
@@ -580,8 +590,7 @@ impl TokenProvider for StaticTokens {
     }
 }
 
-/// Lets the loop and a pass run to completion. A virtual sleep, not `advance`: the paused clock
-/// does not move while the pass's `spawn_blocking` read runs, so the pass finishes first.
+/// Lets the loop and a pass run to completion on a paused clock.
 pub async fn settle() {
     for _ in 0..4 {
         sleep(PASS).await;

@@ -353,6 +353,17 @@ fn put_baseline(
 ) -> Result<(), StorageError> {
     body.put_server_snapshot(snapshot, sequence_num, revision, now)
         .map_err(crdt_failed)?;
+    // Prune server rows the baseline already absorbed, preserving any
+    // concurrent rows above `sequence_num`.
+    body.conn()
+        .execute(
+            "DELETE FROM yjs_updates WHERE doc_id = ?1 AND seq <= ?2",
+            params![
+                update_log::Namespace::Server.row_id(body.doc_id()),
+                sequence_num
+            ],
+        )
+        .map_err(sqlite_failed)?;
     if cursor.is_none_or(|cursor| sequence_num > cursor) {
         let scope = crdt_cursor_scope(body.doc_id());
         store::write_cursor(body.conn(), &scope, Some(&sequence_num.to_string()), now)?;

@@ -4,6 +4,7 @@ import { onCalendarChanged } from '@/services/calendar-service'
 import { onSettingsChanged } from '@/services/settings-service'
 import { onSyncedRecords } from '@/services/sync-service'
 import { onTaskChange } from '@/services/tasks-service'
+import { doesTaskEventAffectCalendar } from '@/features/tasks/use-task-queries'
 import { calendarRangeKeys } from './use-calendar-range'
 
 /**
@@ -14,8 +15,18 @@ export function useCalendarChangeEvents(): void {
   const queryClient = useQueryClient()
 
   useEffect(() => {
+    let taskInvalidationPending = false
+
     const invalidateRanges = (): void => {
       void queryClient.invalidateQueries({ queryKey: calendarRangeKeys.all() })
+    }
+    const scheduleTaskRangeInvalidation = (): void => {
+      if (taskInvalidationPending) return
+      taskInvalidationPending = true
+      queueMicrotask(() => {
+        taskInvalidationPending = false
+        invalidateRanges()
+      })
     }
     const invalidateAfterChange = (queryKey: QueryKey): void => {
       // Invalidation alone reuses a pending first read, which can cache a pre-change snapshot.
@@ -41,11 +52,17 @@ export function useCalendarChangeEvents(): void {
     )
 
     // Tasks project onto the calendar, a repeating one with its later due dates.
-    // Electron's main sends `calendar:changed` for each task write
-    // (`tasks/runtime-effects.ts`); Tauri's task commands send only task events.
+    // Skip calendar invalidation when the changed task has no due/start date before or after.
     const unsubscribeTasks = onTaskChange(
       ['created', 'updated', 'deleted', 'completed', 'moved'],
-      invalidateRanges
+      (change, id) => {
+        if (!doesTaskEventAffectCalendar(queryClient, change, id)) return
+        if (id === undefined) {
+          invalidateRanges()
+          return
+        }
+        scheduleTaskRangeInvalidation()
+      }
     )
 
     // Calendar settings (e.g. "show notes on calendar") change what the projection

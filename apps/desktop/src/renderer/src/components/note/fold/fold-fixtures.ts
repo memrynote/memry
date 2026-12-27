@@ -88,6 +88,7 @@ export function layers(overrides: Partial<FoldLayers> = {}): FoldLayers {
     ],
     ready: ['key', 'takeaway', 'topic'],
     status: 'ready',
+    pauseReason: null,
     agent: 'Claude Code',
     ...overrides
   }

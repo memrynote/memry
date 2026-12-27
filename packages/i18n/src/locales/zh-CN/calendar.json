@@ -1,4 +1,17 @@
 {
+  "invitation": {
+    "title": "一览本周安排",
+    "subtitle": "在任务旁显示会议。",
+    "compactTitle": "连接日历",
+    "compactSubtitle": "写作时在这里查看会议。",
+    "dismiss": "暂不连接",
+    "apple": "Apple 日历",
+    "appleHint": "允许在此 Mac 上只读访问",
+    "googleHint": "使用 Google 登录",
+    "caldavHint": "登录日历服务器",
+    "ics": "日历链接 (ICS)",
+    "icsHint": "通过网址订阅只读日历"
+  },
   "view": {
     "day": "日",
     "week": "周",
@@ -150,7 +163,6 @@
     "use-this-calendar": "使用此日历"
   },
   "connect-prompt": {
-    "pill": "连接 Google",
     "aria": "连接 Google 日历",
     "title": "完成 Google 日历连接",
     "body": "连接 Google 账户，让日历发挥更多作用：",

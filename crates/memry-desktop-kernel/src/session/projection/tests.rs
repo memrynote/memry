@@ -3,6 +3,44 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 
 use super::*;
 
+#[test]
+fn cancel_token_wait_timeout_wakes_immediately_on_cancel() {
+    let cancel = CancelToken::default();
+    let waiter = cancel.clone();
+    let (started_tx, started_rx) = channel();
+    let (done_tx, done_rx) = channel();
+    let thread = std::thread::spawn(move || {
+        started_tx.send(()).unwrap();
+        let completed = waiter.wait_timeout(Duration::from_secs(60));
+        done_tx.send(completed).unwrap();
+    });
+    started_rx.recv().unwrap();
+    cancel.cancel();
+    assert!(
+        !done_rx.recv_timeout(Duration::from_secs(5)).unwrap(),
+        "wait_timeout must return false immediately when cancelled"
+    );
+    thread.join().unwrap();
+}
+
+#[test]
+fn cancel_token_on_cancel_invokes_callbacks_once() {
+    let cancel = CancelToken::default();
+    let hits = Arc::new(AtomicUsize::new(0));
+    let count = Arc::clone(&hits);
+    cancel.on_cancel(Arc::new(move || {
+        count.fetch_add(1, Ordering::SeqCst);
+    }));
+    assert_eq!(hits.load(Ordering::SeqCst), 0);
+    cancel.cancel();
+    assert_eq!(hits.load(Ordering::SeqCst), 1);
+    let late = Arc::clone(&hits);
+    cancel.on_cancel(Arc::new(move || {
+        late.fetch_add(1, Ordering::SeqCst);
+    }));
+    assert_eq!(hits.load(Ordering::SeqCst), 2);
+}
+
 /// A projector that records its calls and can be held inside `project`.
 struct Fake {
     name: &'static str,

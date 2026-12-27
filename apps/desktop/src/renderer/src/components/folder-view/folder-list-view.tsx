@@ -9,7 +9,7 @@
  */
 
 import { foldTag } from '@memry/shared/tag-fold'
-import { useCallback, useMemo, useRef } from 'react'
+import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { useT } from '@memry/i18n/renderer'
 import { FileText } from '@/lib/icons'
 import { cn } from '@/lib/utils'
@@ -46,6 +46,9 @@ export interface FolderListViewProps {
    * where there is no per-tab offset to restore.
    */
   scrollKey?: string
+  hasMore?: boolean
+  isLoadingMore?: boolean
+  onLoadMore?: () => void
   className?: string
 }
 
@@ -61,6 +64,9 @@ export function FolderListView({
   onClearAll,
   rowActions,
   scrollKey,
+  hasMore = false,
+  isLoadingMore = false,
+  onLoadMore,
   className
 }: FolderListViewProps): React.JSX.Element {
   const { t } = useT('notes')
@@ -84,6 +90,31 @@ export function FolderListView({
     enabled: scrollKey !== undefined && visible.length > 0
   })
 
+  const handleScroll = useCallback(() => {
+    if (!hasMore || isLoadingMore || !onLoadMore) return
+    const el = scrollRef.current
+    if (!el) return
+    if (el.scrollTop + el.clientHeight >= el.scrollHeight - 300) {
+      onLoadMore()
+    }
+  }, [hasMore, isLoadingMore, onLoadMore])
+
+  const visibleCount = visible.length
+  useEffect(() => {
+    const el = scrollRef.current
+    if (!el || !hasMore || isLoadingMore || !onLoadMore) return undefined
+    const checkFill = () => {
+      if (el.clientHeight > 0 && (visibleCount === 0 || el.scrollHeight <= el.clientHeight + 300)) {
+        onLoadMore()
+      }
+    }
+    checkFill()
+    if (typeof ResizeObserver === 'undefined') return undefined
+    const observer = new ResizeObserver(checkFill)
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [hasMore, isLoadingMore, onLoadMore, visibleCount])
+
   if (visible.length === 0) {
     return (
       <FolderViewEmptyState
@@ -98,7 +129,11 @@ export function FolderListView({
   const rowH = density === 'compact' ? 'h-8' : 'h-10'
 
   return (
-    <menu ref={scrollRef} className={cn('h-full overflow-auto py-1', className)}>
+    <menu
+      ref={scrollRef}
+      onScroll={handleScroll}
+      className={cn('h-full overflow-auto py-1', className)}
+    >
       {visible.map((note) => {
         const row = (
           <div

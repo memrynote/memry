@@ -9,7 +9,6 @@
 use std::cell::Cell;
 use std::collections::{HashMap, HashSet};
 use std::fs;
-use std::io::Read;
 use std::path::{Component, Path, PathBuf};
 use std::sync::LazyLock;
 
@@ -261,7 +260,7 @@ pub fn resolve_co_located_assets(
         let name = file_name(&decoded);
         // Electron's `readFile` of a folder failed as not found; a FIFO or device is refused
         // the same way instead of blocking the run.
-        let Ok((file, size)) = open_regular(&real) else {
+        let Ok((mut file, size)) = open_regular(&real) else {
             ctx.report_skipped(&reference, Some(ImportText::from(NOT_FOUND)));
             continue;
         };
@@ -273,16 +272,7 @@ pub fn resolve_co_located_assets(
             ctx.report_skipped(&name, Some(ImportText::Text(error.to_string())));
             continue;
         }
-        let mut bytes = Vec::new();
-        if file
-            .take(MAX_FILE_SIZE as u64 + 1)
-            .read_to_end(&mut bytes)
-            .is_err()
-        {
-            ctx.report_skipped(&reference, Some(ImportText::from(NOT_FOUND)));
-            continue;
-        }
-        match sink.save_attachment(note.note_id, &name, &bytes) {
+        match sink.save_attachment_file(note.note_id, &name, &mut file, size) {
             Ok(result) => {
                 let markdown = attachment_markdown(&result);
                 by_real.insert(real, markdown.clone());

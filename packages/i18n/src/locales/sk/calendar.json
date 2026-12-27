@@ -1,4 +1,17 @@
 {
+  "invitation": {
+    "title": "Týždeň na prvý pohľad",
+    "subtitle": "Zobrazte stretnutia vedľa úloh.",
+    "compactTitle": "Pripojiť kalendár",
+    "compactSubtitle": "Pri písaní tu uvidíte stretnutia.",
+    "dismiss": "Teraz nie",
+    "apple": "Kalendár Apple",
+    "appleHint": "Povoliť iba čítanie na tomto Macu",
+    "googleHint": "Prihlásiť sa cez Google",
+    "caldavHint": "Prihlásiť sa na server kalendára",
+    "ics": "Odkaz na kalendár (ICS)",
+    "icsHint": "Odoberať cez URL iba na čítanie"
+  },
   "view": {
     "day": "Deň",
     "week": "Týždeň",
@@ -150,7 +163,6 @@
     "use-this-calendar": "Použiť tento kalendár"
   },
   "connect-prompt": {
-    "pill": "Pripojiť Google",
     "aria": "Pripojiť Google Calendar",
     "title": "Dokončite pripojenie ku Google Calendar",
     "body": "Pripojte svoj účet Google a získajte z kalendára viac:",

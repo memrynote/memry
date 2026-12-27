@@ -1,4 +1,17 @@
 {
+  "invitation": {
+    "title": "Uken din på et øyeblikk",
+    "subtitle": "Vis møter ved siden av oppgavene dine.",
+    "compactTitle": "Koble til en kalender",
+    "compactSubtitle": "Se møter her mens du skriver.",
+    "dismiss": "Ikke nå",
+    "apple": "Apple Kalender",
+    "appleHint": "Tillat kun lesetilgang på denne Macen",
+    "googleHint": "Logg på med Google",
+    "caldavHint": "Logg på kalendertjeneren",
+    "ics": "Kalenderlenke (ICS)",
+    "icsHint": "Abonner via en skrivebeskyttet kalenderlenke"
+  },
   "view": {
     "day": "Dag",
     "week": "Uke",
@@ -150,7 +163,6 @@
     "use-this-calendar": "Bruk denne kalenderen"
   },
   "connect-prompt": {
-    "pill": "Koble til Google",
     "aria": "Koble til Google Calendar",
     "title": "Fullfør tilkoblingen til Google Calendar",
     "body": "Koble til Google-kontoen din for å gjøre mer med kalenderen:",

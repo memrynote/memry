@@ -105,7 +105,7 @@ impl Journal {
         today: String,
     ) -> Result<Vec<JournalMonthDayRecord>, CrdtError> {
         self.db
-            .call_blocking(move |conn| Ok(reads::same_day_entries(conn, &date, &today)))
+            .read_blocking(move |conn| Ok(reads::same_day_entries(conn, &date, &today)))
             .map_err(CrdtError::from)?
             .map(|days| days.into_iter().map(Into::into).collect())
     }
@@ -162,13 +162,22 @@ impl Journal {
         let device_id = self.device_id.clone();
         self.db
             .call_blocking(move |conn| {
-                let flip = journal::live_entry(conn, &date)
-                    .ok()
-                    .flatten()
-                    .and_then(|id| note_tasks::detect_checkbox_flip(conn, &id, &edit).ok())
-                    .flatten();
                 let now = now_ms();
-                let outcome = body::edit_day(conn, &date, &edit, &device_id, now);
+                let (outcome, flip) = match body::edit_day_with_before(
+                    conn,
+                    &date,
+                    &edit,
+                    &device_id,
+                    now,
+                    |document| {
+                        note_tasks::checkbox_flip_in_doc(document, &edit)
+                            .ok()
+                            .flatten()
+                    },
+                ) {
+                    Ok((done, inspected)) => (Ok(done), inspected.flatten()),
+                    Err(error) => (Err(error), None),
+                };
                 if let (Ok(done), Some(flip)) = (&outcome, flip)
                     && done.changed
                     && let Ok(before) = crate::api::tasks_write::source_notes(conn)
@@ -204,7 +213,7 @@ impl Journal {
     ) -> Result<Option<String>, CrdtError> {
         let device_id = self.device_id.clone();
         self.db
-            .call_blocking(move |conn| {
+            .read_blocking(move |conn| {
                 Ok(body::snapshot_day_block(conn, &date, &block_id, &device_id))
             })
             .map_err(CrdtError::from)?

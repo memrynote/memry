@@ -9,9 +9,11 @@ use chrono::{DateTime, Local, NaiveDate};
 use super::service::NotesService;
 use super::view::NoteView;
 use crate::export::{
-    CustomIcon, ImageSource, NoteExport, RenderOptions, inline_export_images, render_document,
+    CustomIcon, ImageSource, NoteExport, RenderOptions, inline_export_images,
+    inline_export_images_to_writer, render_document,
 };
 use crate::session::OpenVault;
+use crate::vault::fs_atomic::atomic_write_streamed;
 
 /// The `ExportNoteSchema` switches the HTML reads.
 #[derive(Debug, Clone, Copy)]
@@ -33,14 +35,11 @@ fn local_date(ms: i64) -> NaiveDate {
 }
 
 impl NotesService {
-    /// The note as Electron's `renderNoteForExport` gives it: rendered, its images inlined from
-    /// the vault or `app_data` (the app's data folder, `memry-file`'s other root).
-    pub fn note_html(
+    fn render_note_document(
         &self,
         open: &OpenVault,
         note: &NoteView,
         export: HtmlExport,
-        app_data: &Path,
     ) -> String {
         // The header asks only for a `custom:` icon, as Electron's `getCustomIcon` reads the row
         // only then. An icon that cannot be read is left out, as Electron leaves out a missing one.
@@ -69,7 +68,7 @@ impl NotesService {
         } else {
             Default::default()
         };
-        let html = render_document(
+        render_document(
             &NoteExport {
                 title: &note.title,
                 content: &note.content,
@@ -88,7 +87,19 @@ impl NotesService {
                 .include_properties
                 .then_some((&note.properties, &definitions)),
             export.include_comments,
-        );
+        )
+    }
+
+    /// The note as Electron's `renderNoteForExport` gives it: rendered, its images inlined from
+    /// the vault or `app_data` (the app's data folder, `memry-file`'s other root).
+    pub fn note_html(
+        &self,
+        open: &OpenVault,
+        note: &NoteView,
+        export: HtmlExport,
+        app_data: &Path,
+    ) -> String {
+        let html = self.render_note_document(open, note, export);
         inline_export_images(
             &html,
             ImageSource {
@@ -100,7 +111,9 @@ impl NotesService {
         )
     }
 
-    /// Writes the note's HTML to `target` (chosen by the user through the save dialog).
+    /// Streams the note's HTML and base64-inlined images directly to `target`
+    /// through an atomic sibling temp file, so large embedded images never
+    /// accumulate in memory and a mid-write failure leaves no partial file.
     pub fn export_html(
         &self,
         open: &OpenVault,
@@ -109,9 +122,16 @@ impl NotesService {
         app_data: &Path,
         target: &Path,
     ) -> std::io::Result<()> {
-        std::fs::write(
-            target,
-            self.note_html(open, note, export, app_data).as_bytes(),
-        )
+        let html = self.render_note_document(open, note, export);
+        let source = ImageSource {
+            note_path: Some(&note.path),
+            note_id: Some(&note.id),
+            vault_path: Some(&open.path),
+            app_data: Some(app_data),
+        };
+        atomic_write_streamed(target, |writer| {
+            inline_export_images_to_writer(&html, source, writer)
+        })
+        .map_err(|error| error.source)
     }
 }

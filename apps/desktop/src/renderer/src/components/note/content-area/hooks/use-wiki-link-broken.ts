@@ -27,6 +27,7 @@
  */
 
 import { useEffect, useRef } from 'react'
+import type { Transaction } from '@tiptap/pm/state'
 import type { EditorView } from '@tiptap/pm/view'
 import { splitWikiTarget } from '@memry/shared/wiki-target'
 import {
@@ -44,23 +45,32 @@ import {
 import { clearCanvasLookupCache, resolveCanvasByTitle } from '@/lib/canvas-lookup'
 import { onCanvasCreated, onCanvasDeleted, onCanvasUpdated } from '@/services/canvas-service'
 import { subscribeToEvents } from '@/services/tauri-event'
-import { registerEditorPlugin } from '../register-editor-plugin'
+import { hasEditorPlugin, registerEditorPlugin } from '../register-editor-plugin'
 import { getLiveTiptapView } from '../live-prosemirror-view'
+import { expandToTextblocks, getTransactionChangedRange, isFullDocRange } from '../pm-changed-range'
 import {
+  WIKI_LINK_BROKEN_PLUGIN_KEY,
   collectWikiLinkTargets,
   createWikiLinkBrokenPlugin,
   setBrokenWikiTargets
 } from '../wiki-link-broken-plugin'
+import { isProseMirrorDoc, rangeTouchesWikiLink } from './shared-doc-open'
 import type { ObjectLook } from '@/features/tag-fields/object-avatar'
 import { loadChipIcons, objectChipAttrs } from '@/features/tag-fields/object-chip-style'
 
 const REFRESH_DEBOUNCE_MS = 400
 
+interface TiptapUpdatePayload {
+  transaction?: Transaction
+  appendedTransactions?: Transaction[]
+}
+
 interface TiptapLike {
+  state?: { doc?: unknown }
   view?: EditorView
   editorView?: EditorView
-  on?: (event: string, handler: () => void) => void
-  off?: (event: string, handler: () => void) => void
+  on?: (event: string, handler: (payload?: TiptapUpdatePayload) => void) => void
+  off?: (event: string, handler: (payload?: TiptapUpdatePayload) => void) => void
 }
 
 type Resolution = string | boolean
@@ -69,7 +79,10 @@ export function useWikiLinkBroken(
   editor: unknown,
   objectOf: (noteId: string) => ObjectLook | null = () => null
 ): void {
-  useEffect(() => registerEditorPlugin(editor, createWikiLinkBrokenPlugin()), [editor])
+  useEffect(() => {
+    if (hasEditorPlugin(editor, WIKI_LINK_BROKEN_PLUGIN_KEY)) return undefined
+    return registerEditorPlugin(editor, createWikiLinkBrokenPlugin())
+  }, [editor])
   const objectOfRef = useRef(objectOf)
   const repaintRef = useRef<(() => void) | null>(null)
   useEffect(() => {
@@ -85,8 +98,12 @@ export function useWikiLinkBroken(
     let cancelled = false
     let timer: ReturnType<typeof setTimeout> | null = null
     const resolvedCache = new Map<string, Resolution>()
-    let lastBroken = new Set<string>()
-    let lastObjectsKey = ''
+    const initialView = getLiveTiptapView(tiptap)
+    const initialState = initialView
+      ? WIKI_LINK_BROKEN_PLUGIN_KEY.getState(initialView.state)
+      : undefined
+    let lastBroken = new Set<string>(initialState?.broken ?? [])
+    let lastObjectsKey = JSON.stringify([...(initialState?.objects ?? [])])
 
     const refresh = async (): Promise<void> => {
       const view = tiptap.view
@@ -178,6 +195,33 @@ export function useWikiLinkBroken(
       timer = setTimeout(() => void refresh(), REFRESH_DEBOUNCE_MS)
     }
 
+    const onEditorUpdate = (payload?: TiptapUpdatePayload): void => {
+      const tr = payload?.transaction
+      const appendedDocChanged = Boolean(payload?.appendedTransactions?.some((a) => a?.docChanged))
+      const liveDoc = tiptap.state?.doc ?? getLiveTiptapView(tiptap)?.state?.doc
+      const oldDoc = tr?.docs?.[0]
+      if (
+        !appendedDocChanged &&
+        tr?.docChanged &&
+        (!liveDoc || tr.doc === liveDoc) &&
+        isProseMirrorDoc(oldDoc) &&
+        isProseMirrorDoc(tr.doc)
+      ) {
+        const changed = getTransactionChangedRange(tr, oldDoc)
+        if (changed && !isFullDocRange(changed, tr.doc)) {
+          const oldBounds = expandToTextblocks(oldDoc, changed.oldFrom, changed.oldTo)
+          const newBounds = expandToTextblocks(tr.doc, changed.newFrom, changed.newTo)
+          if (
+            !rangeTouchesWikiLink(oldDoc, oldBounds.from, oldBounds.to) &&
+            !rangeTouchesWikiLink(tr.doc, newBounds.from, newBounds.to)
+          ) {
+            return
+          }
+        }
+      }
+      scheduleRefresh()
+    }
+
     const forceRefresh = (): void => {
       resolvedCache.clear()
       clearCanvasLookupCache()
@@ -186,7 +230,7 @@ export function useWikiLinkBroken(
 
     repaintRef.current = scheduleRefresh
     void refresh()
-    tiptap.on('update', scheduleRefresh)
+    tiptap.on('update', onEditorUpdate)
     const unsubscribes = [
       // The first pass resolved before these listeners went live, and a note changed in between
       // sent its event to nobody: resolve again once they listen.
@@ -211,7 +255,7 @@ export function useWikiLinkBroken(
       cancelled = true
       repaintRef.current = null
       if (timer) clearTimeout(timer)
-      tiptap.off?.('update', scheduleRefresh)
+      tiptap.off?.('update', onEditorUpdate)
       unsubscribes.forEach((unsubscribe) => unsubscribe())
     }
   }, [editor])

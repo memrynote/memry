@@ -317,6 +317,8 @@ mod importer_onenote_pages;
 mod importer_raindrop;
 #[path = "importer_roam.rs"]
 mod importer_roam;
+#[path = "importer_streaming_edges.rs"]
+mod importer_streaming_edges;
 #[path = "importer_ticktick.rs"]
 mod importer_ticktick;
 #[path = "importer_ticktick_dates.rs"]
@@ -425,6 +427,8 @@ mod metadata_vectors;
 mod move_dir;
 #[path = "move_journal.rs"]
 mod move_journal;
+#[path = "note_fold_guard.rs"]
+mod note_fold_guard;
 #[path = "note_fold_model_vectors.rs"]
 mod note_fold_model_vectors;
 #[path = "note_fold_queue.rs"]

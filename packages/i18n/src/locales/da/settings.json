@@ -1398,7 +1398,11 @@
       "description": "Skriver kortere versioner af lange noter med din tilsluttede agent, så du kan folde en note sammen til hovedpunkterne. Kører på denne enhed.",
       "error": "Kunne ikke opdatere opsummering af lange noter",
       "failed": "Seneste kørsel mislykkedes ·",
+      "pausedFailures": "Sat på pause efter gentagne fejl ·",
+      "pausedRateLimit": "Sat på pause (agentgrænse nået) ·",
+      "pausedBudget": "Sat på pause (batchgrænse nået) ·",
       "retry": "Prøv igen",
+      "resume": "Genoptag",
       "retryError": "Kunne ikke forsøge opsummeringen igen",
       "noAgent": "Ingen agent fundet ·",
       "openProviders": "Open Providers"

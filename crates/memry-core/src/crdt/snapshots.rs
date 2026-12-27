@@ -36,8 +36,7 @@ use std::sync::atomic::AtomicBool;
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use serde_json::{Value as Json, json};
-use yrs::updates::decoder::Decode as _;
-use yrs::{ReadTxn as _, Transact as _, Update};
+use yrs::ReadTxn as _;
 
 use crate::api::errors::{ApiError, StorageError};
 use crate::domain::note_files;
@@ -48,15 +47,18 @@ use crate::protocol::http::{
 };
 use crate::protocol::types::Declaration;
 use crate::storage::Db;
-use crate::sync::{body_debt, note_body_feed};
+use crate::sync::body_pull::crdt_cursor_scope;
+use crate::sync::{body_debt, note_body_feed, store as sync_store};
 
-use super::epoch::{self, Epoch};
+use super::epoch::Epoch;
 use super::errors::CrdtError;
-use super::registry::{Document, OFFSET_KIND};
-use super::update_log::{self, Namespace};
+use super::registry::{Document, DocumentRegistry, UpdateSink};
+use super::resident::LogMark;
+use super::update_log;
 pub(crate) use store::{PushedSnapshot, store_pushed_snapshot};
 
 pub use super::snapshot_cadence::{SNAPSHOT_MAX_WAIT_MS, SNAPSHOT_QUIET_MS, snapshot_is_due};
+pub use store::{claimed_watermark, stable_watermark};
 
 /// The per-note refusal of a `coversThrough` push (chapter 07 §7.7).
 pub const CRDT_SNAPSHOT_NOT_COVERED: &str = "CRDT_SNAPSHOT_NOT_COVERED";
@@ -147,11 +149,20 @@ impl SnapshotGate {
     /// encoding twice invites a document that changed in between passing the
     /// gate on one encode and shipping another.
     pub fn check(&self, document: &Document) -> Result<Result<Vec<u8>, Refusal>, CrdtError> {
+        if let Some(refusal) = self.check_without_encode(document)? {
+            return Ok(Err(refusal));
+        }
+        // Chapter 12 §12.5.1: the full-state encode, and never a walk of named
+        // roots.
+        Ok(Ok(document.encode_state()?))
+    }
+
+    fn check_without_encode(&self, document: &Document) -> Result<Option<Refusal>, CrdtError> {
         if !self.pull_completed_clean || document.has_missing_updates()? {
-            return Ok(Err(Refusal::UnmergedRemoteState));
+            return Ok(Some(Refusal::UnmergedRemoteState));
         }
         if self.purged {
-            return Ok(Err(Refusal::Purged));
+            return Ok(Some(Refusal::Purged));
         }
         // Condition 3, read as "this document has no content", which is the
         // state vector being empty rather than the encode being zero bytes:
@@ -160,11 +171,9 @@ impl SnapshotGate {
         // freshly opened document would pass a gate whose whole job is to
         // stop exactly that.
         if document.read(|txn| txn.state_vector().is_empty())? {
-            return Ok(Err(Refusal::EmptyState));
+            return Ok(Some(Refusal::EmptyState));
         }
-        // Chapter 12 §12.5.1: the full-state encode, and never a walk of named
-        // roots.
-        Ok(Ok(document.encode_state()?))
+        Ok(None)
     }
 }
 
@@ -219,6 +228,9 @@ pub(super) struct Prepared {
     pub(super) doc_id: String,
     /// The body's epoch when `document` loaded (#5356).
     epoch: Epoch,
+    /// Highest per-note server sequence proven in `state` when `coversThrough`
+    /// was claimed, or `None` for legacy §7.6 pushes.
+    covered_seq: Option<i64>,
     state: Vec<u8>,
     pub(super) payload: Json,
 }
@@ -288,7 +300,27 @@ impl SnapshotPusher {
         opened_at: Epoch,
         gate: SnapshotGate,
     ) -> Result<SnapshotOutcome, SnapshotError> {
-        let prepared = match self.prepare(document, opened_at, gate).await? {
+        let prepared = match self.prepare(document, opened_at, None, gate).await? {
+            Ok(prepared) => prepared,
+            Err(refusal) => return Ok(SnapshotOutcome::Refused(refusal)),
+        };
+        self.push_prepared(prepared).await
+    }
+
+    /// [`Self::push`] for a caller that replayed `document` from the log at
+    /// `loaded_at`: proves log coverage by comparing [`LogMark`] instead of
+    /// reading and replaying `yjs_updates` a second time.
+    pub(crate) async fn push_at_mark(
+        &self,
+        document: &Document,
+        opened_at: Epoch,
+        loaded_at: &LogMark,
+        gate: SnapshotGate,
+    ) -> Result<SnapshotOutcome, SnapshotError> {
+        let prepared = match self
+            .prepare(document, opened_at, Some(loaded_at), gate)
+            .await?
+        {
             Ok(prepared) => prepared,
             Err(refusal) => return Ok(SnapshotOutcome::Refused(refusal)),
         };
@@ -329,6 +361,7 @@ impl SnapshotPusher {
         &self,
         document: &Document,
         opened_at: Epoch,
+        loaded_at: Option<&LogMark>,
         gate: SnapshotGate,
     ) -> Result<Result<Prepared, Refusal>, SnapshotError> {
         // §7.13.2 condition 1, from the durable side: a document owed a
@@ -337,27 +370,28 @@ impl SnapshotPusher {
         // The claim is read before the log check and the encode (#2299): the
         // log only grows, so the state then holds every body at or below it.
         let owed_id = document.id().to_owned();
-        let (owed, covers_through, base_revision, local_only, now_at) = self
+        let (owed, covers_through, body_cursor, local_only, current_mark) = self
             .db
             .call(move |conn| {
-                let base = update_log::snapshot(conn, Namespace::Server, &owed_id)
-                    .map_err(crdt_to_storage)?
-                    .and_then(|row| row.server_revision);
+                let mark = LogMark::read(conn, &owed_id).map_err(crdt_to_storage)?;
+                let body_cursor = sync_store::read_cursor(conn, &crdt_cursor_scope(&owed_id))?
+                    .and_then(|text| text.parse::<i64>().ok());
                 Ok((
                     body_debt::is_owed(conn, &owed_id)?,
                     note_body_feed::covers_through(conn, &owed_id)?,
-                    base,
+                    body_cursor,
                     note_files::is_local_only(conn, &owed_id)?,
-                    epoch::capture(conn, &owed_id).map_err(crdt_to_storage)?,
+                    mark,
                 ))
             })
             .await?;
+        let base_revision = current_mark.server_revision().map(str::to_owned);
         // §7.13.2 condition 2, from the one place the flag lives.
         if local_only {
             return Ok(Err(Refusal::LocalOnly));
         }
         // #5356: purged since `document` loaded, so it holds the purged body.
-        if now_at != opened_at {
+        if current_mark.epoch() != opened_at {
             return Ok(Err(Refusal::PurgedSinceLoad));
         }
         if owed {
@@ -366,21 +400,40 @@ impl SnapshotPusher {
         // The other half: a settled debt means the rows are in the log, not
         // that this resident document has loaded them. A feed page can land
         // an update while the document is open (chapter 07 §7.17.4).
-        let plan_id = document.id().to_owned();
-        let plan = self
-            .db
-            .call(move |conn| {
-                update_log::load_plan(conn, &plan_id).map_err(|error| StorageError::Failed {
-                    what: error.to_string(),
-                })
-            })
-            .await?;
-        if !holds_every_logged_update(document, &plan)? {
-            return Ok(Err(Refusal::UnmergedRemoteState));
-        }
-        let state = match gate.check(document)? {
-            Ok(state) => state,
-            Err(refusal) => return Ok(Err(refusal)),
+        let (state, proven_server_seq) = if let Some(loaded_at) = loaded_at {
+            if current_mark != *loaded_at {
+                return Ok(Err(Refusal::UnmergedRemoteState));
+            }
+            let state = match gate.check(document)? {
+                Ok(state) => state,
+                Err(refusal) => return Ok(Err(refusal)),
+            };
+            (state, current_mark.max_server_seq())
+        } else if current_mark.is_empty() {
+            let state = match gate.check(document)? {
+                Ok(state) => state,
+                Err(refusal) => return Ok(Err(refusal)),
+            };
+            (state, 0)
+        } else {
+            let plan_id = document.id().to_owned();
+            let plan = self
+                .db
+                .call(move |conn| update_log::load_plan(conn, &plan_id).map_err(crdt_to_storage))
+                .await?;
+            let state = document.encode_state()?;
+            if !holds_every_logged_update(document, &state, &plan)? {
+                return Ok(Err(Refusal::UnmergedRemoteState));
+            }
+            if let Some(refusal) = gate.check_without_encode(document)? {
+                return Ok(Err(refusal));
+            }
+            let proven = plan
+                .server_snapshot
+                .as_ref()
+                .map_or(0, |row| row.last_seq)
+                .max(plan.server_updates.last().map_or(0, |row| row.seq));
+            (state, proven)
         };
         let doc_id = document.id().to_owned();
         let packed = self.sealer.seal_snapshot(&doc_id, &state)?;
@@ -398,9 +451,12 @@ impl SnapshotPusher {
                 payload["baseRevision"] = json!(base);
             }
         }
+        let covered_seq =
+            covers_through.and_then(|_| body_cursor.map(|cursor| cursor.min(proven_server_seq)));
         Ok(Ok(Prepared {
             doc_id,
             epoch: opened_at,
+            covered_seq,
             state,
             payload,
         }))
@@ -435,6 +491,7 @@ impl SnapshotPusher {
         let Prepared {
             doc_id,
             epoch,
+            covered_seq,
             state,
             ..
         } = prepared;
@@ -445,6 +502,7 @@ impl SnapshotPusher {
                     epoch,
                     state: &state,
                     answered,
+                    covered_seq,
                     revision: revision.as_deref(),
                 };
                 store_pushed_snapshot(conn, &doc_id, pushed)
@@ -480,48 +538,19 @@ impl SnapshotPusher {
 /// A log row that will not decode answers `false`, so the push refuses.
 fn holds_every_logged_update(
     document: &Document,
+    encoded_state: &[u8],
     plan: &update_log::LoadPlan,
 ) -> Result<bool, CrdtError> {
     if plan.is_empty() {
         return Ok(true);
     }
     let resident = document.read(|txn| txn.snapshot())?;
-    let replayed = yrs::Doc::with_options(yrs::Options {
-        offset_kind: OFFSET_KIND,
-        ..yrs::Options::default()
-    });
-    {
-        let mut txn = replayed.transact_mut();
-        for blob in std::iter::once(document.encode_state()?.as_slice()).chain(plan.blobs()) {
-            let Ok(update) = Update::decode_v1(blob) else {
-                return Ok(false);
-            };
-            if txn.apply_update(update).is_err() {
-                return Ok(false);
-            }
-        }
-    }
-    Ok(replayed.transact().snapshot() == resident)
-}
-
-/// §7.6, applied to the local row: the watermark a document's snapshot sits at
-/// **never moves forward** once one exists.
-///
-/// `answered` is what the push response carried, `existing` what this device
-/// already had. A server obeying §7.6 answers `existing` again, so the two
-/// agree and the `min` is a no-op; a server that answered higher would, if
-/// believed, make [`super::update_log::load_plan`] skip every incremental
-/// between the two numbers forever. There is no reading of this function under
-/// which the client loses an update.
-pub fn stable_watermark(existing: Option<i64>, answered: Option<i64>) -> i64 {
-    match (existing, answered) {
-        (Some(existing), Some(answered)) => existing.min(answered),
-        (Some(existing), None) => existing,
-        (None, Some(answered)) => answered,
-        // A server that answered no sequence number at all, on a document that
-        // had no snapshot: the snapshot is stored at 0, which keeps every
-        // server update pullable rather than hiding a prefix of them.
-        (None, None) => 0,
+    let sink: UpdateSink = Arc::new(|_, _| {});
+    let replayed = DocumentRegistry::with_client_id(0, sink).get_or_open(document.id())?;
+    match replayed.apply_durable_updates(std::iter::once(encoded_state).chain(plan.blobs())) {
+        Ok(()) => Ok(replayed.read(|txn| txn.snapshot())? == resident),
+        Err(CrdtError::Undecodable { .. } | CrdtError::NotApplicable { .. }) => Ok(false),
+        Err(error) => Err(error),
     }
 }
 

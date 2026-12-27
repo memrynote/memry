@@ -151,7 +151,7 @@ pub fn tag_template(
     if item_tags.is_empty() {
         return Ok(None);
     }
-    let resolved = tag_schema::resolved(conn, &|_| None)?;
+    let resolved = tag_schema::resolved_for(conn, item_tags.iter().map(String::as_str), &|_| None)?;
     Ok(item_tags.iter().find_map(|tag| {
         let template = resolved.get(&tags::tag_key(tag))?.template.as_ref()?;
         Some(TagTemplate {
@@ -180,6 +180,9 @@ pub fn groups(
     values: &Map<String, Value>,
     properties: &[PropertyDefinition],
 ) -> Result<Vec<TagFieldGroup>, StorageError> {
+    if item_tags.is_empty() {
+        return Ok(Vec::new());
+    }
     let definition = |name: &str| properties.iter().find(|d| d.name == name);
     let types = |name: &str| {
         definition(name).map(|d| PropertyInfo {
@@ -188,7 +191,7 @@ pub fn groups(
             show_on_calendar: None,
         })
     };
-    let resolved = tag_schema::resolved(conn, &types)?;
+    let resolved = tag_schema::resolved_for(conn, item_tags.iter().map(String::as_str), &types)?;
     let mut shown: HashSet<String> = HashSet::new();
     let mut seen_tags = HashSet::new();
     let mut out = Vec::new();

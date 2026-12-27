@@ -1398,7 +1398,11 @@
       "description": "Scrie versiuni mai scurte ale notițelor lungi cu agentul tău conectat, pentru a putea restrânge o notiță la punctele cheie. Rulează pe acest dispozitiv.",
       "error": "Rezumarea notițelor lungi nu a putut fi actualizată",
       "failed": "Ultima rulare a eșuat ·",
+      "pausedFailures": "Întrerupt după erori repetate ·",
+      "pausedRateLimit": "Întrerupt (limita agentului atinsă) ·",
+      "pausedBudget": "Întrerupt (limita lotului atinsă) ·",
       "retry": "Reîncearcă",
+      "resume": "Reia",
       "retryError": "Rezumarea nu a putut fi reîncercată",
       "noAgent": "Nu s-a găsit niciun agent ·",
       "openProviders": "Open Providers"

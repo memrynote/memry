@@ -657,6 +657,8 @@ New mobile product UI uses:
 - `Tokens` (`apps/ios/Memry/Design/Tokens.swift` and its extensions) for semantic colors, spacing, radius, platform sizes, motion, and type roles.
 - The shared views in `apps/ios/Memry/Design/` for component structure and states.
 
+Android carries the same `Tokens` and shared Material 3 components under `apps/android/app/src/main/kotlin/com/memrynote/app/design/`.
+
 Screens use those tokens and views. They do not introduce hex colors, repeated spacing values, or private button variants.
 
 The tokens keep the global semantic vocabulary even where Swift names differ from CSS. For example, `Tokens.Canvas.background`, `Tokens.Text.primary`, `Tokens.Line.border`, `Tokens.Interaction.destructive`, and `Tokens.Tint.base` map directly to the meanings documented here.

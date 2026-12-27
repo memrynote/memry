@@ -1,7 +1,8 @@
 //! The model run queue of the fold (`fold-service.ts`: `enqueue`, `pump`, `execute`): at most
 //! [`FOLD_CONCURRENCY`] chunks run at once, a chunk asked for by several notes runs once, and a
-//! chunk whose run failed is not asked again until a retry. [`super::service::FoldService`]
-//! owns the queue and its vault.
+//! chunk whose run failed is not asked again until a retry. [`super::guard::FoldGuard`] stops
+//! unattended dispatching on sustained failure, quota/auth errors, or rolling window budget
+//! exhaustion. [`super::service::FoldService`] owns the queue and its vault.
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::Arc;
@@ -14,6 +15,7 @@ use serde_json::Value;
 use tokio::task::AbortHandle;
 
 use super::agent::FoldAgentChoice;
+use super::guard::{FoldGuard, FoldLimits, PauseReason};
 use super::model::{ChunkAi, build_chunk_prompt, chunk_ai};
 use super::sections::ParsedChunk;
 
@@ -54,6 +56,7 @@ pub trait FoldBackend: Send + Sync {
 pub struct FoldLastRun {
     pub status: LastRunStatus,
     pub note_id: Option<String>,
+    pub pause_reason: Option<PauseReason>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
@@ -62,6 +65,7 @@ pub enum LastRunStatus {
     Idle,
     Writing,
     Failed,
+    Paused,
 }
 
 /// `jobKey`.
@@ -81,6 +85,12 @@ impl NoteIds {
     pub fn add(&mut self, note_id: &str) {
         if !self.has(note_id) {
             self.0.push(note_id.to_owned());
+        }
+    }
+
+    pub fn extend_from(&mut self, other: &Self) {
+        for id in other.iter() {
+            self.add(id);
         }
     }
 
@@ -110,6 +120,21 @@ pub struct Job {
     pub vault_id: String,
 }
 
+/// Outcome of [`Queue::start_next`].
+pub enum StartNext {
+    Started(Box<StartedJob>),
+    Idle,
+    BudgetPaused { notified: NoteIds },
+}
+
+/// Outcome of [`Queue::finish`].
+pub struct FinishOutcome {
+    pub notified: NoteIds,
+    /// `true` when persisted pause state changed and should be synced to disk.
+    pub persist_changed: bool,
+    pub tripped: bool,
+}
+
 /// The queue's state, one per open vault (Electron builds a service per vault open).
 #[derive(Default)]
 pub struct Queue {
@@ -118,7 +143,7 @@ pub struct Queue {
     /// Keys of the jobs not started yet, in order.
     pub waiting: VecDeque<String>,
     pub running: usize,
-    /// The runs in flight, aborted when the vault closes.
+    /// The runs in flight, aborted when the vault closes or the breaker trips.
     pub tasks: HashMap<String, AbortHandle>,
     /// Chunks whose last run failed, and the notes that asked; not run again until a retry.
     pub failed: HashMap<String, NoteIds>,
@@ -126,14 +151,20 @@ pub struct Queue {
     pub last_note_id: Option<String>,
     /// Chunks written so far.
     pub writes: u64,
-    /// The write count after each chunk's last write, by job key: a fold that read the cache
-    /// before one of its missing chunks was written reads again. One entry per chunk written
-    /// while the vault is open, dropped when it closes ([`Self::clear`]); not pruned sooner,
-    /// since a fold's `seen` is not tracked once it has read the cache.
+    /// The write count after each chunk's last write, by job key.
     pub written: HashMap<String, u64>,
+    /// Circuit breaker and sliding-window unattended budget.
+    pub guard: FoldGuard,
 }
 
 impl Queue {
+    pub fn with_limits(limits: FoldLimits) -> Self {
+        Self {
+            guard: FoldGuard::new(limits),
+            ..Self::default()
+        }
+    }
+
     /// Chunk `key` was written after a cache read that saw `seen` writes. A write of another
     /// chunk since does not count.
     pub fn written_since(&self, key: &str, seen: u64) -> bool {
@@ -180,52 +211,134 @@ impl Queue {
         self.waiting.push_back(key);
     }
 
-    /// The next job to start, once a run slot is free (`pump`'s loop condition).
-    pub fn start_next(&mut self) -> Option<StartedJob> {
-        if self.running >= FOLD_CONCURRENCY {
-            return None;
+    /// The next job to start, once a run slot and budget are free (`pump`'s loop condition).
+    pub fn start_next(&mut self, now_ms: i64) -> StartNext {
+        let concurrency = self.guard.effective_concurrency(FOLD_CONCURRENCY);
+        if self.running >= concurrency {
+            return StartNext::Idle;
         }
-        let key = self.waiting.pop_front()?;
+        let Some(key) = self.waiting.pop_front() else {
+            return StartNext::Idle;
+        };
+        let (model_id, note_id) = {
+            let job = self.jobs.get(&key).expect("a waiting job is in `jobs`");
+            (job.writer.model_id.clone(), job.note_ids.last().cloned())
+        };
+        if let Err(state) = self.guard.try_consume_budget(now_ms, &model_id, note_id) {
+            let mut notified = NoteIds::default();
+            if let Some(job) = self.jobs.remove(&key) {
+                notified.extend_from(&job.note_ids);
+            }
+            let dropped = 1 + self.drain_waiting(&mut notified);
+            tracing::warn!(
+                scope = SCOPE,
+                model_id = state.model_id,
+                reason = ?state.reason,
+                dropped_waiting = dropped,
+                "unattended fold paused after reaching window budget"
+            );
+            return StartNext::BudgetPaused { notified };
+        }
         let job = self.jobs.get(&key).expect("a waiting job is in `jobs`");
         self.running += 1;
-        Some(StartedJob {
+        StartNext::Started(Box::new(StartedJob {
             key,
             cache_key: job.cache_key.clone(),
             chunk: job.chunk.clone(),
             writer: job.writer.clone(),
             search: job.search.clone(),
             vault_id: job.vault_id.clone(),
-        })
+        }))
     }
 
     /// A run ended: the job leaves the queue, and the notes that asked are returned for their
-    /// update events. The notes are read at the end, so a note that joined while it ran is told.
-    pub fn finish(&mut self, key: &str, outcome: &Result<(), String>) -> NoteIds {
-        self.running -= 1;
+    /// update events. Sustained or quota/auth failures trip the breaker and cancel remaining work.
+    pub fn finish(
+        &mut self,
+        key: &str,
+        outcome: &Result<(), String>,
+        now_ms: i64,
+    ) -> FinishOutcome {
         self.tasks.remove(key);
-        let note_ids = self
-            .jobs
-            .remove(key)
-            .map(|job| job.note_ids)
-            .unwrap_or_default();
+        let Some(job) = self.jobs.remove(key) else {
+            return FinishOutcome {
+                notified: NoteIds::default(),
+                persist_changed: false,
+                tripped: false,
+            };
+        };
+        self.running = self.running.saturating_sub(1);
+        let mut notified = job.note_ids;
         match outcome {
             Ok(()) => {
                 self.writes += 1;
                 self.written.insert(key.to_owned(), self.writes);
                 self.failed.remove(key);
                 if let Some(last) = self.last_failure.clone()
-                    && note_ids.has(&last)
+                    && notified.has(&last)
                     && !self.failed.values().any(|ids| ids.has(&last))
                 {
                     self.last_failure = None;
                 }
+                let cleared = self.guard.on_success();
+                FinishOutcome {
+                    notified,
+                    persist_changed: cleared,
+                    tripped: false,
+                }
             }
-            Err(_) => {
-                self.failed.insert(key.to_owned(), note_ids.clone());
-                self.last_failure = note_ids.last().cloned();
+            Err(error) => {
+                self.failed.insert(key.to_owned(), notified.clone());
+                self.last_failure = notified.last().cloned();
+                let paused = self.guard.on_failure(
+                    error,
+                    &job.writer.model_id,
+                    notified.last().cloned(),
+                    now_ms,
+                );
+                if let Some(state) = paused {
+                    let aborted_running = self.tasks.len();
+                    for task in self.tasks.drain().map(|(_, handle)| handle) {
+                        task.abort();
+                    }
+                    let dropped_waiting = self.drain_waiting(&mut notified);
+                    for (_, remaining) in self.jobs.drain() {
+                        notified.extend_from(&remaining.note_ids);
+                    }
+                    self.running = 0;
+                    tracing::warn!(
+                        scope = SCOPE,
+                        model_id = state.model_id,
+                        reason = ?state.reason,
+                        aborted_running,
+                        dropped_waiting,
+                        "unattended fold paused after repeated or quota failures"
+                    );
+                    FinishOutcome {
+                        notified,
+                        persist_changed: true,
+                        tripped: true,
+                    }
+                } else {
+                    FinishOutcome {
+                        notified,
+                        persist_changed: false,
+                        tripped: false,
+                    }
+                }
             }
         }
-        note_ids
+    }
+
+    fn drain_waiting(&mut self, notified: &mut NoteIds) -> usize {
+        let mut dropped = 0;
+        while let Some(key) = self.waiting.pop_front() {
+            if let Some(job) = self.jobs.remove(&key) {
+                notified.extend_from(&job.note_ids);
+                dropped += 1;
+            }
+        }
+        dropped
     }
 
     /// `getLastRun`.
@@ -234,16 +347,26 @@ impl Queue {
             return FoldLastRun {
                 status: LastRunStatus::Writing,
                 note_id: self.last_note_id.clone(),
+                pause_reason: None,
+            };
+        }
+        if let Some(paused) = self.guard.pause_state() {
+            return FoldLastRun {
+                status: LastRunStatus::Paused,
+                note_id: paused.note_id.clone().or_else(|| self.last_failure.clone()),
+                pause_reason: Some(paused.reason),
             };
         }
         match &self.last_failure {
             Some(note_id) => FoldLastRun {
                 status: LastRunStatus::Failed,
                 note_id: Some(note_id.clone()),
+                pause_reason: None,
             },
             None => FoldLastRun {
                 status: LastRunStatus::Idle,
                 note_id: None,
+                pause_reason: None,
             },
         }
     }
@@ -256,13 +379,14 @@ impl Queue {
         }
     }
 
-    /// The vault closed: nothing queued starts, nothing running reports.
+    /// The vault closed: nothing queued starts, nothing running reports. Configured limits stay.
     pub fn clear(&mut self) -> HashSet<String> {
         for task in self.tasks.values() {
             task.abort();
         }
         let keys = self.jobs.keys().cloned().collect();
-        *self = Self::default();
+        let limits = self.guard.limits();
+        *self = Self::with_limits(limits);
         keys
     }
 }
