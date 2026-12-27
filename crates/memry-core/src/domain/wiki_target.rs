@@ -98,7 +98,7 @@ pub struct WikiMatch {
 }
 
 pub fn resolve(conn: &Connection, half: &str) -> Result<Option<WikiMatch>, StorageError> {
-    Ok(WikiNames::load(conn)?.resolve(half))
+    Ok(WikiNames::load_for(conn, [half])?.resolve(half))
 }
 
 pub struct WikiNames {
@@ -165,7 +165,7 @@ impl WikiNames {
         let extra: HashSet<String> = extra_ids.into_iter().map(str::to_owned).collect();
         // Both reads in one snapshot, so a rename committed between them is not half seen.
         let snapshot = if conn.is_autocommit() {
-            Some(nested_tx::begin(conn).map_err(failed)?)
+            Some(nested_tx::begin_read(conn).map_err(failed)?)
         } else {
             None
         };
@@ -185,11 +185,11 @@ impl WikiNames {
                 .map_err(failed)?;
             ids.extend(found);
         }
-        let rows = if ids.is_empty() {
-            Vec::new()
-        } else {
-            rows(conn, Some(&to_json(&ids)?))?
-        };
+        if ids.is_empty() {
+            drop(snapshot);
+            return Ok(Self::ranked(Vec::new()));
+        }
+        let rows = rows(conn, Some(&to_json(&ids)?))?;
         drop(snapshot);
         Ok(Self::ranked(rows))
     }

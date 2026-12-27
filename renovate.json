@@ -45,6 +45,31 @@
       ],
       "automerge": false,
       "minimumReleaseAge": "7 days"
+    },
+    {
+      "matchPackageNames": [
+        "com.android.tools.build:gradle",
+        "/^com\\.android\\./",
+        "/^org\\.jetbrains\\.kotlin/",
+        "gradle"
+      ],
+      "groupName": "android-build",
+      "automerge": false
+    },
+    {
+      "matchPackageNames": ["/^androidx\\./"],
+      "groupName": "androidx",
+      "automerge": false
+    },
+    {
+      "matchPackageNames": ["net.java.dev.jna:jna"],
+      "automerge": false,
+      "minimumReleaseAge": "7 days"
+    },
+    {
+      "matchPackageNames": ["/^dev\\.detekt/"],
+      "automerge": false,
+      "ignoreUnstable": false
     }
   ],
   "vulnerabilityAlerts": {

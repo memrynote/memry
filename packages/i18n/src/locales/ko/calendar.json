@@ -1,4 +1,17 @@
 {
+  "invitation": {
+    "title": "한눈에 보는 이번 주",
+    "subtitle": "할 일과 회의를 함께 표시합니다.",
+    "compactTitle": "캘린더 연결",
+    "compactSubtitle": "글을 쓰면서 여기에서 회의를 확인하세요.",
+    "dismiss": "나중에",
+    "apple": "Apple 캘린더",
+    "appleHint": "이 Mac에서 읽기 전용 접근 허용",
+    "googleHint": "Google로 로그인",
+    "caldavHint": "캘린더 서버에 로그인",
+    "ics": "캘린더 링크(ICS)",
+    "icsHint": "URL로 읽기 전용 캘린더 구독"
+  },
   "view": {
     "day": "일",
     "week": "주",
@@ -150,7 +163,6 @@
     "use-this-calendar": "이 캘린더 사용"
   },
   "connect-prompt": {
-    "pill": "Google 연결",
     "aria": "Google Calendar 연결",
     "title": "Google Calendar 연결 마무리하기",
     "body": "Google 계정을 연결해 캘린더로 더 많은 일을 하세요:",

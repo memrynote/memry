@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { createWrapper } from '@tests/utils/render'
 import { CalendarSidebar } from './calendar-sidebar'
 import { CalendarToolbar } from './calendar-toolbar'
 import { getSubLabel } from './calendar-toolbar-utils'
@@ -247,7 +248,7 @@ describe('calendar lightweight surfaces', () => {
   it('routes global day panel date picks and resizes the panel rail', async () => {
     const user = userEvent.setup()
 
-    render(<GlobalDayPanel />)
+    render(<GlobalDayPanel />, { wrapper: createWrapper() })
 
     expect(screen.getByTestId('day-panel-calendar')).toHaveTextContent('activity:yes')
     await user.click(screen.getByRole('button', { name: 'select panel date' }))

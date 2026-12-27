@@ -41,7 +41,7 @@ interface GoogleCalendarConnectDialogProps {
 
 /**
  * The OAuth hand-off shared by every "connect Google Calendar" entry point —
- * the calendar toolbar pill and the agent composer's connected-tools tray. It
+ * the calendar invitation and the agent composer's connected-tools tray. It
  * owns the mutation so callers only decide when to open it; on success it
  * invalidates the status/sources/range queries, which is what makes the
  * prompting surfaces disappear.
@@ -65,6 +65,7 @@ export function GoogleCalendarConnectDialog({
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: GOOGLE_STATUS_QUERY_KEY }),
         queryClient.invalidateQueries({ queryKey: ['calendar', 'google', 'sources'] }),
+        queryClient.invalidateQueries({ queryKey: ['calendar', 'sources'] }),
         queryClient.invalidateQueries({ queryKey: ['calendar', 'range'] })
       ])
     }

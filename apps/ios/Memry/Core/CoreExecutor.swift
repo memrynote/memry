@@ -39,20 +39,22 @@ import os
 /// `ErrorMapping.swift` (T142) is the only place a user-facing string is made
 /// from a core error (Constitution II).
 public final class CoreExecutor: Sendable {
-    /// The app's executor. One queue for the process, which is the point: a
-    /// second instance is a second serial order and the core sees interleaving
-    /// neither of them intended. Tests build their own so they do not share a
-    /// backlog.
+    /// The app's foreground executor. One serial queue for UI screens and user
+    /// writes. Tests build their own so they do not share a backlog.
     public static let shared = CoreExecutor()
+
+    /// Dedicated low-priority serial executor for read-only background exports
+    /// (such as widget snapshot generation). Reads go through `memry-core`'s
+    /// SQLite WAL reader pool without stalling foreground screens or writes on
+    /// ``shared``.
+    public static let background = CoreExecutor(label: "com.memry.core-executor.background", qos: .utility)
 
     private let queue: DispatchQueue
 
-    public init(label: String = "com.memry.core-executor") {
-        // `.userInitiated`: work on this queue is either a user action with a
-        // screen waiting on it or a short periodic poll. Nothing here is
-        // throughput work that should yield to the UI, and nothing here is
-        // background enough to deserve `.utility`.
-        queue = DispatchQueue(label: label, qos: .userInitiated)
+    public init(label: String = "com.memry.core-executor", qos: DispatchQoS = .userInitiated) {
+        // `.userInitiated` by default for foreground screens and user writes;
+        // background exporters pass `.utility` via ``background``.
+        queue = DispatchQueue(label: label, qos: qos)
     }
 
     /// Runs `work` on the core queue and awaits its result.

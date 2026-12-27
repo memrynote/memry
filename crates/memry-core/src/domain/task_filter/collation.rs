@@ -29,6 +29,7 @@
 //! code point order.
 
 use std::cmp::Ordering;
+use std::sync::OnceLock;
 
 /// One collation element: the three weights a character contributes.
 #[derive(Debug, Clone, Copy)]
@@ -129,9 +130,67 @@ const DECOMPOSITIONS: &[(u32, &str, &str)] = &[
 /// (`ø`, `ł`, `đ`, `æ`, `ß`): modelled as the stroke overlay mark.
 const STROKE_MARK: u32 = 0x0338;
 
+/// Precomputed `(primary, tertiary)` weights for every ASCII byte (`None` for
+/// ignorable controls). Every non-ignorable ASCII byte emits one element with
+/// `secondary == COMMON`, so pure-ASCII comparisons need no heap allocations.
+fn ascii_weights() -> &'static [Option<(u32, u8)>; 128] {
+    static TABLE: OnceLock<[Option<(u32, u8)>; 128]> = OnceLock::new();
+    TABLE.get_or_init(|| {
+        let mut table = [None; 128];
+        let mut buf = Vec::with_capacity(2);
+        for (byte, slot) in table.iter_mut().enumerate() {
+            buf.clear();
+            push_elements(char::from(byte as u8), &mut buf);
+            debug_assert!(buf.len() <= 1);
+            if let Some(el) = buf.first() {
+                debug_assert!(el.primary != 0 && el.secondary == COMMON);
+                *slot = Some((el.primary, el.tertiary));
+            }
+        }
+        table
+    })
+}
+
+fn locale_compare_ascii(a: &[u8], b: &[u8]) -> Ordering {
+    let table = ascii_weights();
+    let mut ai = a.iter().filter_map(|&byte| table[usize::from(byte)]);
+    let mut bi = b.iter().filter_map(|&byte| table[usize::from(byte)]);
+    loop {
+        match (ai.next(), bi.next()) {
+            (Some((ap, _)), Some((bp, _))) => match ap.cmp(&bp) {
+                Ordering::Equal => continue,
+                non_eq => return non_eq,
+            },
+            (Some(_), None) => return Ordering::Greater,
+            (None, Some(_)) => return Ordering::Less,
+            (None, None) => break,
+        }
+    }
+    // Every non-ignorable ASCII byte shares `secondary == COMMON`, and equal
+    // primary streams have equal length, so proceed straight to tertiary.
+    let mut ai = a.iter().filter_map(|&byte| table[usize::from(byte)]);
+    let mut bi = b.iter().filter_map(|&byte| table[usize::from(byte)]);
+    loop {
+        match (ai.next(), bi.next()) {
+            (Some((_, at)), Some((_, bt))) => match at.cmp(&bt) {
+                Ordering::Equal => continue,
+                non_eq => return non_eq,
+            },
+            _ => return Ordering::Equal,
+        }
+    }
+}
+
 /// `a.localeCompare(b)` under ICU root collation (see the module docs for
 /// what is exact and what is approximate).
 pub fn locale_compare(a: &str, b: &str) -> Ordering {
+    if a.is_ascii() && b.is_ascii() {
+        return locale_compare_ascii(a.as_bytes(), b.as_bytes());
+    }
+    locale_compare_unicode(a, b)
+}
+
+fn locale_compare_unicode(a: &str, b: &str) -> Ordering {
     let a = elements(a);
     let b = elements(b);
     let primaries = |list: &[Element]| -> Vec<u32> {
@@ -460,5 +519,35 @@ mod tests {
             })
             .collect();
         assert!(mismatches.is_empty(), "{}", mismatches.join("\n"));
+    }
+
+    #[test]
+    fn ascii_fast_path_matches_general_collation_for_all_ascii_pairs() {
+        for a in 0u8..128 {
+            let sa = [a];
+            let sa = std::str::from_utf8(&sa).expect("ascii");
+            for b in 0u8..128 {
+                let sb = [b];
+                let sb = std::str::from_utf8(&sb).expect("ascii");
+                assert_eq!(
+                    locale_compare(sa, sb),
+                    locale_compare_unicode(sa, sb),
+                    "mismatch for {a:#x} vs {b:#x}"
+                );
+            }
+        }
+        let samples = [
+            "", "08:30", "09:00", "14:15", "a", "A", "a\0b", "ab", "a-b", "a b", "a_b", "Task 001",
+            "task 001", "TASK 001", "Zebra", "alpha", "0", "!", "$", "~",
+        ];
+        for &a in &samples {
+            for &b in &samples {
+                assert_eq!(
+                    locale_compare(a, b),
+                    locale_compare_unicode(a, b),
+                    "mismatch for {a:?} vs {b:?}"
+                );
+            }
+        }
     }
 }

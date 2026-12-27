@@ -213,13 +213,7 @@ final class AuthStartup {
     /// Reading it as "unlocked" would skip the only screen that could recover,
     /// so "could not tell" answers `false` and the phrase screen stays.
     func isAlreadyUnlocked() -> Bool {
-        do {
-            return try Keychain(emitter: emitter, items: keychainItems).get(key: .masterKey) != nil
-        } catch {
-            let mapped = ErrorMapping.userFacing(error)
-            Log.secureStore.error("could not tell whether the master key is present", .code(mapped.code))
-            return false
-        }
+        readMasterKey() != nil
     }
 
     /// T159. The state the core applied after a sign-out or a revocation,
@@ -241,7 +235,6 @@ final class AuthStartup {
     private func sessionExpired() {
         guard let session, case let .ready(model) = phase, model.state == .registered else { return }
         Log.auth.notice("the session expired, sync needs sign-in")
-        keyConfirmation.clear()
         publish(session.state())
     }
 
@@ -344,7 +337,7 @@ final class AuthStartup {
                 }
             )
             let watched = RevocationWatch(session: session) { [weak self] in
-                await self?.sessionExpired()
+                self?.sessionExpired()
             } onRevoked: { [weak self] in
                 guard let self else { return false }
                 return await revocationDetected()

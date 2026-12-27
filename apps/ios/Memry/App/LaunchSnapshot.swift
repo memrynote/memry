@@ -8,8 +8,8 @@ import SwiftUI
 // `UserDefaults` rather than `@SceneStorage`: iOS drops scene storage when the
 // user swipes the app away, which is the relaunch this exists for.
 //
-// Only ids, offsets and the last vault's sealed name are stored, never titles
-// or text, because `UserDefaults` sits outside the vault's encryption. The
+// Only ids, offsets, a local key verifier and the last vault's sealed name
+// are stored. `UserDefaults` sits outside the vault's encryption. The
 // sealed name is the registry's ciphertext, kept so an offline launch can name
 // the vault it reopens (#5524). Sign-out clears it.
 //
@@ -36,7 +36,17 @@ final class LaunchSnapshot: @unchecked Sendable {
         var lastVault: String?
         /// Added for #5524; absent in snapshots older builds wrote.
         var lastVaultName: SealedName?
+        /// Local only. Older launchSnapshot.v1 records may have just the sealed name.
+        var lastVaultVerifier: String?
         var vaults: [String: VaultState] = [:]
+
+        var summary: VaultSummary? {
+            lastVault.map {
+                VaultSummary(
+                    id: $0, name: nil, encryptedName: lastVaultName?.encryptedName, nameNonce: lastVaultName?.nameNonce
+                )
+            }
+        }
     }
 
     private static let key = "launchSnapshot.v1"
@@ -61,26 +71,47 @@ final class LaunchSnapshot: @unchecked Sendable {
 
     /// The vault open when the app was last used, as the registry row it was
     /// opened from with only its sealed name: what an offline launch reopens.
-    var lastVaultSummary: VaultSummary? {
-        lock.withLock {
-            stored.lastVault.map {
-                VaultSummary(
-                    id: $0,
-                    name: nil,
-                    encryptedName: stored.lastVaultName?.encryptedName,
-                    nameNonce: stored.lastVaultName?.nameNonce
-                )
-            }
+    var lastVaultSummary: VaultSummary? { lock.withLock { stored.summary } }
+
+    /// A confirmed account key alone says nothing about a previous account's snapshot.
+    func accountVault(store: (any SecureStore)?) -> VaultSummary? {
+        let (summary, verifier) = lock.withLock { (stored.summary, stored.lastVaultVerifier) }
+        guard let last = summary, let store else { return nil }
+        if let verifier {
+            guard let candidate = Self.verifier(for: last.id, store: store),
+                  accountKeyVerifierMatches(local: candidate, server: verifier) else { return nil }
+            return last
+        }
+        // Before the verifier, only the authenticated registry name bound the key to this id.
+        do {
+            guard let key = try store.get(key: .masterKey),
+                  CoreVaultRegistry.opened([last], masterKey: key).first?.name != nil else { return nil }
+            return last
+        } catch {
+            Log.secureStore.error("could not verify the cached vault", .code(ErrorMapping.userFacing(error).code))
+            return nil
         }
     }
 
-    /// A vault was opened: it becomes the one to reopen, and the scope for
-    /// everything below. Records the row's sealed name too, never its opened
-    /// `name`.
-    func vaultOpened(_ summary: VaultSummary) {
+    static func verifier(for id: String, store: (any SecureStore)?) -> String? {
+        do {
+            guard let key = try store?.get(key: .masterKey) else { return nil }
+            return try localVaultKeyVerifier(vaultKey: deriveVaultKey(masterKey: key), vaultId: id)
+        } catch {
+            Log.secureStore.error("could not derive the local vault verifier", .code(ErrorMapping.userFacing(error).code))
+            return nil
+        }
+    }
+
+    /// Opening a vault records its sealed name, never the opened name.
+    func vaultOpened(_ summary: VaultSummary, verifier: String? = nil) {
         lock.withLock {
             current = summary.id
-            if stored.lastVault != summary.id { stored.lastVaultName = nil }
+            if stored.lastVault != summary.id {
+                stored.lastVaultName = nil
+                stored.lastVaultVerifier = nil
+            }
+            if let verifier { stored.lastVaultVerifier = verifier }
             stored.lastVault = summary.id
             if let sealed = summary.encryptedName, let nonce = summary.nameNonce {
                 stored.lastVaultName = SealedName(encryptedName: sealed, nameNonce: nonce)
@@ -89,12 +120,23 @@ final class LaunchSnapshot: @unchecked Sendable {
         write()
     }
 
+    /// Registration can bind the last local vault, but must never change the selection.
+    func vaultRegistered(_ id: String, verifier: String) {
+        let updated = lock.withLock {
+            guard stored.lastVault == id else { return false }
+            stored.lastVaultVerifier = verifier
+            return true
+        }
+        if updated { write() }
+    }
+
     /// The user asked to choose again: the next launch shows the list.
     func vaultClosed() {
         lock.withLock {
             current = nil
             stored.lastVault = nil
             stored.lastVaultName = nil
+            stored.lastVaultVerifier = nil
         }
         write()
     }
@@ -106,6 +148,7 @@ final class LaunchSnapshot: @unchecked Sendable {
             if let last = stored.lastVault, !ids.contains(last) {
                 stored.lastVault = nil
                 stored.lastVaultName = nil
+                stored.lastVaultVerifier = nil
             }
         }
         write()

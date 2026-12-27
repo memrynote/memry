@@ -423,16 +423,15 @@ pub fn task_card(conn: &Connection, task_id: &str) -> Result<Option<TaskCard>, S
 /// the work was never there.
 pub fn tasks_for_note(conn: &Connection, note_id: &str) -> Result<Vec<LinkedTask>, StorageError> {
     let mut statement = conn
-        .prepare(
-            "SELECT id, title, completed_at, due_date, source_note_id FROM tasks \
-             WHERE deleted_at IS NULL AND archived_at IS NULL AND ( \
-               source_note_id = ?1 \
-               OR EXISTS ( \
-                 SELECT 1 FROM json_each(COALESCE(linked_note_ids, '[]')) \
-                 WHERE json_each.value = ?1 \
-               ) \
-             ) \
-             ORDER BY COALESCE(due_date, '9999'), position, id",
+        .prepare_cached(
+            "SELECT t.id, t.title, t.completed_at, t.due_date, t.source_note_id FROM tasks t \
+             WHERE t.id IN ( \
+               SELECT id FROM tasks \
+                WHERE source_note_id = ?1 AND deleted_at IS NULL AND archived_at IS NULL \
+               UNION \
+               SELECT task_id FROM task_links WHERE target_type = 'note' AND target_id = ?1 \
+             ) AND t.deleted_at IS NULL AND t.archived_at IS NULL \
+             ORDER BY COALESCE(t.due_date, '9999'), t.position, t.id",
         )
         .map_err(failed)?;
     let rows = statement
@@ -572,29 +571,29 @@ pub fn note_comments(conn: &Connection, id: &str) -> Result<Vec<ReviewComment>, 
 }
 
 /// The body of one document, from whatever the update log already holds.
-///
-/// Chapter 07's downward body feed belongs to the sync tier, not this read.
 fn body(conn: &Connection, doc_id: &str) -> Result<NoteBody, CrdtError> {
-    let present = !update_log::load_plan(conn, doc_id)?.is_empty();
-    let document = document_of(conn, doc_id)?;
-    Ok(NoteBody {
-        text: extract_text(&document)?,
-        present,
-    })
+    let plan = update_log::load_plan(conn, doc_id)?;
+    let present = !plan.is_empty();
+    let text = if present {
+        extract_text(document_from_plan(doc_id, &plan)?.as_ref())?
+    } else {
+        String::new()
+    };
+    Ok(NoteBody { text, present })
 }
 
 /// The document a body id resolves to, rebuilt from the durable log.
-///
-/// Shared by [`body`] and [`note_blocks`], so the text preview and the rendered
-/// blocks are two readings of the **same** document rather than two loads that
-/// could disagree about which updates had arrived.
 pub(crate) fn document_of(conn: &Connection, doc_id: &str) -> Result<Arc<Document>, CrdtError> {
-    // The document id of a note body is the note record's id (chapter 07 §7.1).
     let plan = update_log::load_plan(conn, doc_id)?;
+    document_from_plan(doc_id, &plan)
+}
+
+fn document_from_plan(
+    doc_id: &str,
+    plan: &update_log::LoadPlan,
+) -> Result<Arc<Document>, CrdtError> {
     let sink: UpdateSink = Arc::new(|_, _| {});
     let document = DocumentRegistry::new(READER_DEVICE_ID, sink).get_or_open(doc_id)?;
-    for blob in plan.blobs() {
-        document.apply_durable_update(blob)?;
-    }
+    document.apply_durable_updates(plan.blobs())?;
     Ok(document)
 }

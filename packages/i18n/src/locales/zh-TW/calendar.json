@@ -1,4 +1,17 @@
 {
+  "invitation": {
+    "title": "一覽本週行程",
+    "subtitle": "在任務旁顯示會議。",
+    "compactTitle": "連接行事曆",
+    "compactSubtitle": "寫作時在這裡查看會議。",
+    "dismiss": "暫時不要",
+    "apple": "Apple 行事曆",
+    "appleHint": "允許在此 Mac 上唯讀存取",
+    "googleHint": "使用 Google 登入",
+    "caldavHint": "登入行事曆伺服器",
+    "ics": "行事曆連結 (ICS)",
+    "icsHint": "透過網址訂閱唯讀行事曆"
+  },
   "view": {
     "day": "日",
     "week": "週",
@@ -150,7 +163,6 @@
     "use-this-calendar": "使用此行事曆"
   },
   "connect-prompt": {
-    "pill": "連結 Google",
     "aria": "連結 Google Calendar",
     "title": "完成連結 Google Calendar",
     "body": "連結 Google 帳號，讓行事曆發揮更多功能：",

@@ -286,6 +286,7 @@ vi.mock('@blocknote/shadcn', () => ({
 }))
 
 vi.mock('@blocknote/xl-ai', () => ({
+  AIExtension: vi.fn(() => vi.fn(() => ({ key: 'ai' }))),
   AIMenuController: () => <div data-testid="ai-menu" />,
   AIToolbarButton: () => <button type="button">ask ai</button>,
   getAISlashMenuItems: vi.fn(() => [{ title: 'AI Write', aliases: ['ai'] }])
@@ -2615,18 +2616,32 @@ describe('ContentArea', () => {
     expect(await slashController.getItems('database')).toEqual([])
   })
 
-  it('registers the wiki-link edit plugin, prepended, through the undo-safe wrapper', () => {
+  it('registers the wiki-link edit plugin, prepended at editor creation, without post-mount registerPlugin', () => {
     render(<ContentArea noteId="note-1" />)
 
-    const call = contentAreaMocks.registerPlugin.mock.calls.find(
+    // Static plugins are built into the editor's initial extensions so mount
+    // triggers zero post-mount reconfigures / y-prosemirror `_forceRerender`s.
+    const postMountCall = contentAreaMocks.registerPlugin.mock.calls.find(
       ([plugin]) => plugin?.spec?.key === WIKI_LINK_EDIT_PLUGIN_KEY
     )
-    expect(call).toBeDefined()
+    expect(postMountCall).toBeUndefined()
 
-    // Prepended, or the default Backspace keymap deletes the chip before the
-    // plugin ever sees the key.
-    const [plugin, handlePlugins] = call!
-    expect(handlePlugins(plugin, ['existing'])).toEqual([plugin, 'existing'])
+    const notePluginsFactory = (contentAreaMocks.blockNoteOptions?.extensions ?? []).at(-1)
+    const extensions =
+      typeof notePluginsFactory === 'function'
+        ? notePluginsFactory({ editor: contentAreaMocks.editor })
+        : notePluginsFactory
+    expect(extensions?.key).toBe('memryNotePlugins')
+
+    const prependExt = extensions.tiptapExtensions?.find(
+      (ext: { name?: string }) => ext?.name === 'memryNotePrependPlugins'
+    )
+    expect(prependExt).toBeDefined()
+    expect(prependExt.config.priority).toBeGreaterThan(10_000)
+    const plugins = prependExt.config.addProseMirrorPlugins()
+    expect(
+      plugins.some((p: { spec?: { key?: unknown } }) => p?.spec?.key === WIKI_LINK_EDIT_PLUGIN_KEY)
+    ).toBe(true)
   })
 
   it('offers a "link to note" slash item that hands over to the [[ menu', async () => {

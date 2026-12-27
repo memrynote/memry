@@ -429,6 +429,361 @@ async function findIosTransportViolations() {
   return violations
 }
 
+// --- Android shell boundaries (ADR 0002 / #4554 / #4556) --------------------
+const androidSrcRoot = path.resolve(repoRoot, 'apps/android/app/src')
+const androidMainRoot = path.resolve(androidSrcRoot, 'main')
+const androidSeamRoot = path.resolve(androidMainRoot, 'kotlin/com/memrynote/app/seams')
+const androidLogFile = path.resolve(androidMainRoot, 'kotlin/com/memrynote/app/core/Log.kt')
+const androidProdRoots = ['main', 'debug', 'release'].map((dir) =>
+  path.resolve(androidSrcRoot, dir)
+)
+
+const androidBannedLogPatterns = [
+  ['android.util.Log', /(?<![A-Za-z0-9_])android\.util\.Log(?![A-Za-z0-9_])/],
+  ['println(', /(?<![A-Za-z0-9_])println\s*\(/],
+  ['printStackTrace(', /(?<![A-Za-z0-9_])printStackTrace\s*\(/],
+  ['.localizedMessage', /\.localizedMessage(?![A-Za-z0-9_])/],
+  ['stackTraceToString(', /(?<![A-Za-z0-9_])stackTraceToString\s*\(/]
+].map(([symbol, pattern]) => ({ symbol, pattern }))
+
+const androidLogCallPattern =
+  /(?<![A-Za-z0-9_])Log\.(?:app|core|auth|secureStore|storage|sync|transport|capture|`interface`)\.(?:debug|info|notice|error|fault)\s*\(/g
+const androidErrorCodeCallPattern = /(?<![A-Za-z0-9_])ErrorCode\s*\(/g
+const androidTrackCallPattern = /(?<![A-Za-z0-9_])track\s*\(/g
+
+function stripKotlinComments(source) {
+  let out = ''
+  let blockDepth = 0
+  let quote = null
+  for (let i = 0; i < source.length; i += 1) {
+    const ch = source[i]
+    const next = source[i + 1]
+    if (blockDepth > 0) {
+      if (ch === '/' && next === '*') {
+        blockDepth += 1
+        out += '  '
+        i += 1
+      } else if (ch === '*' && next === '/') {
+        blockDepth -= 1
+        out += '  '
+        i += 1
+      } else out += ch === '\n' ? '\n' : ' '
+    } else if (quote === '"""') {
+      if (ch === '"' && next === '"' && source[i + 2] === '"') {
+        quote = null
+        out += '"""'
+        i += 2
+      } else out += ch
+    } else if (quote) {
+      out += ch
+      if (ch === '\\' && i + 1 < source.length) {
+        out += next
+        i += 1
+      } else if (ch === quote) quote = null
+    } else if (ch === '/' && next === '/') {
+      while (i < source.length && source[i] !== '\n') {
+        out += ' '
+        i += 1
+      }
+      if (i < source.length) out += '\n'
+    } else if (ch === '/' && next === '*') {
+      blockDepth = 1
+      out += '  '
+      i += 1
+    } else if (ch === '"' && next === '"' && source[i + 2] === '"') {
+      quote = '"""'
+      out += '"""'
+      i += 2
+    } else if (ch === '"' || ch === "'") {
+      quote = ch
+      out += ch
+    } else out += ch
+  }
+  return out
+}
+
+const PLAIN_KT_LITERAL = /^"(?:[^"\\$]|\\.)*"$/
+const isPlainKotlinStringLiteral = (expr) => PLAIN_KT_LITERAL.test(expr.trim())
+
+function extractCallArguments(code, openParen) {
+  const args = []
+  let depth = 0
+  let quote = null
+  let start = openParen + 1
+  for (let i = openParen + 1; i < code.length; i += 1) {
+    const ch = code[i]
+    if (quote === '"""') {
+      if (ch === '"' && code[i + 1] === '"' && code[i + 2] === '"') {
+        quote = null
+        i += 2
+      }
+    } else if (quote) {
+      if (ch === '\\') i += 1
+      else if (ch === quote) quote = null
+    } else if (ch === '"' && code[i + 1] === '"' && code[i + 2] === '"') {
+      quote = '"""'
+      i += 2
+    } else if (ch === '"' || ch === "'") quote = ch
+    else if (ch === '(' || ch === '[' || ch === '{') depth += 1
+    else if (ch === ')' || ch === ']' || ch === '}') {
+      if (depth === 0 && ch === ')') {
+        const tail = code.slice(start, i).trim()
+        if (tail) args.push(tail)
+        return args
+      }
+      depth -= 1
+    } else if (ch === ',' && depth === 0) {
+      args.push(code.slice(start, i).trim())
+      start = i + 1
+    }
+  }
+  return null
+}
+
+function parseKotlinArg(raw) {
+  const m = raw.match(/^([A-Za-z_][A-Za-z0-9_]*)\s*=\s*([\s\S]+)$/)
+  return m ? { name: m[1], value: m[2].trim() } : { name: null, value: raw.trim() }
+}
+
+function scanAndroidLoggingIssues(source, isLogFile = false) {
+  const stripped = stripKotlinComments(source)
+  const issues = []
+  const lineAt = (idx) => stripped.slice(0, idx).split('\n').length
+  const prevWord = (idx) =>
+    stripped.slice(Math.max(0, idx - 24), idx).match(/([A-Za-z_]\w*)\s*$/)?.[1]
+
+  if (!isLogFile) {
+    stripped.split('\n').forEach((line, idx) => {
+      for (const { symbol, pattern } of androidBannedLogPatterns) {
+        if (pattern.test(line)) {
+          issues.push({
+            line: idx + 1,
+            symbol,
+            reason: 'banned logging or raw exception call outside core/Log.kt'
+          })
+        }
+      }
+    })
+  }
+  for (const m of stripped.matchAll(androidLogCallPattern)) {
+    const args = extractCallArguments(stripped, m.index + m[0].length - 1)?.map(parseKotlinArg)
+    const msg = args?.find((a) => a.name === 'message') ?? args?.[0]
+    if (msg && !isPlainKotlinStringLiteral(msg.value)) {
+      issues.push({
+        line: lineAt(m.index),
+        symbol: m[0].trim(),
+        reason: 'Log message must be a plain string literal'
+      })
+    }
+  }
+  for (const m of stripped.matchAll(androidErrorCodeCallPattern)) {
+    if (prevWord(m.index) === 'class') continue
+    const args = extractCallArguments(stripped, m.index + m[0].length - 1)?.map(parseKotlinArg)
+    const arg = args?.find((a) => a.name === 'text') ?? args?.[0]
+    if (arg && !isPlainKotlinStringLiteral(arg.value)) {
+      issues.push({
+        line: lineAt(m.index),
+        symbol: 'ErrorCode(',
+        reason: 'ErrorCode argument must be a plain string literal'
+      })
+    }
+  }
+  for (const m of stripped.matchAll(androidTrackCallPattern)) {
+    if (prevWord(m.index) === 'fun') continue
+    const args = extractCallArguments(stripped, m.index + m[0].length - 1)?.map(parseKotlinArg)
+    if (!args?.length) continue
+    const pos = args.filter((a) => a.name === null).map((a) => a.value)
+    for (const [name, idx, req] of [
+      ['action', 2, true],
+      ['objectType', 3, false],
+      ['source', 4, false]
+    ]) {
+      const val = args.find((a) => a.name === name)?.value ?? pos[idx]
+      if (val === undefined ? req : (req || val !== 'null') && !isPlainKotlinStringLiteral(val)) {
+        issues.push({
+          line: lineAt(m.index),
+          symbol: `track(${name})`,
+          reason: `telemetry track() ${name} must be a plain string literal`
+        })
+      }
+    }
+  }
+  return issues
+}
+
+const androidNetworkPatterns = [
+  'HttpsURLConnection',
+  'HttpURLConnection',
+  'openConnection',
+  'okhttp3'
+]
+  .toSorted((a, b) => b.length - a.length)
+  .map((symbol) => ({ symbol, pattern: new RegExp(`(?<![A-Za-z0-9_])${symbol}(?![A-Za-z0-9_])`) }))
+
+const androidGooglePatterns = [
+  'com.google.android.gms',
+  'com.google.mlkit',
+  'com.android.billingclient',
+  'com.google.android.libraries.identity',
+  'com.google.android.play',
+  'androidx.credentials'
+]
+  .toSorted((a, b) => b.length - a.length)
+  .map((prefix) => ({
+    symbol: prefix,
+    pattern: new RegExp(`(?<![A-Za-z0-9_.])${prefix.replaceAll('.', '\\.')}(?![A-Za-z0-9_])`)
+  }))
+
+const androidStoragePatterns = [
+  'EncryptedSharedPreferences',
+  'getSharedPreferences',
+  'SharedPreferences',
+  'PreferenceManager'
+]
+  .toSorted((a, b) => b.length - a.length)
+  .map((symbol) => ({ symbol, pattern: new RegExp(`(?<![A-Za-z0-9_])${symbol}(?![A-Za-z0-9_])`) }))
+
+const androidMatchFor = (line, patterns) =>
+  patterns.find(({ pattern }) => pattern.test(codeOnly(line)))?.symbol ?? null
+
+function assertAndroidMatcher() {
+  const mustCatch = [
+    ['import okhttp3.OkHttpClient', androidNetworkPatterns, 'okhttp3'],
+    ['val c: okhttp3.Call', androidNetworkPatterns, 'okhttp3'],
+    ['URL(u).openConnection() as HttpURLConnection', androidNetworkPatterns, 'HttpURLConnection'],
+    ['import com.google.android.gms.tasks.Task', androidGooglePatterns, 'com.google.android.gms'],
+    ['context.getSharedPreferences("x", 0)', androidStoragePatterns, 'getSharedPreferences']
+  ]
+  const mustAllow = [
+    'OkHttpTransport(hold)',
+    '// OkHttp lives in seams/',
+    'val okhttp3Like = 1',
+    'openConnectionSheet()'
+  ]
+
+  for (const [line, patterns, expected] of mustCatch) {
+    const actual = androidMatchFor(line, patterns)
+    if (actual !== expected) {
+      throw new Error(
+        `architecture checker self-test failed: expected ${expected} in ${JSON.stringify(line)}, got ${actual}`
+      )
+    }
+  }
+
+  for (const line of mustAllow) {
+    for (const patterns of [
+      androidNetworkPatterns,
+      androidGooglePatterns,
+      androidStoragePatterns
+    ]) {
+      const actual = androidMatchFor(line, patterns)
+      if (actual !== null) {
+        throw new Error(
+          `architecture checker self-test failed: ${JSON.stringify(line)} should be allowed, got ${actual}`
+        )
+      }
+    }
+  }
+  const mustCatchLog = [
+    ['Log.core.error("failed: $reason")', 'Log.core.error('],
+    ['Log.app.debug("a" + "b")', 'Log.app.debug('],
+    ['ErrorCode("api.$v")', 'ErrorCode('],
+    ['telemetry.track(E, S, actionVar)', 'track(action)'],
+    ['telemetry.track(E, S, "v", objectType = obj)', 'track(objectType)'],
+    ['telemetry.track(E, S, "v", source = src)', 'track(source)'],
+    ['import android.util.Log', 'android.util.Log'],
+    ['println("x")', 'println('],
+    ['e.printStackTrace()', 'printStackTrace('],
+    ['val m = e.localizedMessage', '.localizedMessage'],
+    ['val s = e.stackTraceToString()', 'stackTraceToString(']
+  ]
+  for (const [sample, expected] of mustCatchLog) {
+    if (!scanAndroidLoggingIssues(sample).some((hit) => hit.symbol === expected)) {
+      throw new Error(`architecture checker self-test failed: expected ${expected} in ${sample}`)
+    }
+  }
+  for (const ok of [
+    'Log.core.fault("uncaught core error", LogDetail.Code(code))',
+    'ErrorCode("api.rateLimited")',
+    'value class ErrorCode(val text: String)',
+    'fun track(name: TelemetryEventName, surface: TelemetrySurface, action: String) {}',
+    'telemetry.track(PAGE_VIEWED, HOME, "viewed", objectType = "home")',
+    '// Log.core.error("ignored $x") println("x") e.localizedMessage'
+  ]) {
+    if (scanAndroidLoggingIssues(ok).length > 0) {
+      throw new Error(`architecture checker self-test failed: ${ok} should be allowed`)
+    }
+  }
+}
+
+async function collectKotlinFiles(root, out = []) {
+  let entries
+  try {
+    entries = await fs.readdir(root, { withFileTypes: true })
+  } catch (error) {
+    if (error.code === 'ENOENT') return out
+    throw error
+  }
+
+  for (const entry of entries) {
+    const full = path.join(root, entry.name)
+    if (entry.isDirectory()) {
+      if (entry.name === 'build') continue
+      await collectKotlinFiles(full, out)
+    } else if (entry.name.endsWith('.kt')) {
+      out.push(full)
+    }
+  }
+  return out
+}
+
+async function findAndroidBoundaryViolations() {
+  assertAndroidMatcher()
+  const violations = []
+  const files = (await Promise.all(androidProdRoots.map((root) => collectKotlinFiles(root)))).flat()
+  for (const filePath of files) {
+    const inSeams = filePath.startsWith(`${androidSeamRoot}${path.sep}`)
+    const source = await fs.readFile(filePath, 'utf8')
+    const lines = source.split('\n')
+    lines.forEach((line, index) => {
+      const location = `${filePath}:${index + 1}`
+      if (!inSeams) {
+        const networkHit = androidMatchFor(line, androidNetworkPatterns)
+        if (networkHit) {
+          violations.push(
+            formatViolation(location, networkHit, 'network access outside apps/android/.../seams/')
+          )
+        }
+        const googleHit = androidMatchFor(line, androidGooglePatterns)
+        if (googleHit) {
+          violations.push(
+            formatViolation(
+              location,
+              googleHit,
+              'Google service API outside apps/android/.../seams/'
+            )
+          )
+        }
+      }
+      const storageHit = androidMatchFor(line, androidStoragePatterns)
+      if (storageHit) {
+        violations.push(
+          formatViolation(
+            location,
+            storageHit,
+            "SharedPreferences in apps/android: use core/DevicePrefs.kt or the feature's DataStore"
+          )
+        )
+      }
+    })
+    const isLogFile = path.resolve(filePath) === androidLogFile
+    for (const issue of scanAndroidLoggingIssues(source, isLogFile)) {
+      violations.push(formatViolation(`${filePath}:${issue.line}`, issue.symbol, issue.reason))
+    }
+  }
+  return violations
+}
+
 async function main() {
   const blockingViolations = new Set()
 
@@ -499,6 +854,10 @@ async function main() {
   }
 
   for (const violation of await findIosTransportViolations()) {
+    blockingViolations.add(violation)
+  }
+
+  for (const violation of await findAndroidBoundaryViolations()) {
     blockingViolations.add(violation)
   }
 

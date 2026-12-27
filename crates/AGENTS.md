@@ -124,8 +124,13 @@ A parser, decoder or converter of persisted or peer data (markdown, YAML, JSON, 
 
 ## Bindings
 
-- After any change to the UniFFI API in `memry-core/src/api/` or `memry-core/src/seams/`, run `crates/memry-core/build-xcframework.sh` and commit the regenerated Swift in `packages/swift/MemryCore/Sources/MemryCore/Generated/`. The script also rebuilds `packages/swift/MemryCore/MemryCoreFFI.xcframework`, which is gitignored. `rust-ci.yml` regenerates the Swift and fails when it differs from the commit.
-- The Android shell consumes the same API through Kotlin bindings in `packages/kotlin/MemryCore`. A change to the API or to a seam is complete only when the committed bindings of every shell are regenerated in the same change.
+- After any change to the UniFFI API in `memry-core/src/api/` or `memry-core/src/seams/`, run `crates/memry-core/build-xcframework.sh` and `crates/memry-core/build-android.sh --bindings-only`, and commit the regenerated Swift in `packages/swift/MemryCore/Sources/MemryCore/Generated/` and Kotlin in `packages/kotlin/MemryCore/src/main/kotlin/com/memrynote/core/memry_core.kt`. The scripts also rebuild `packages/swift/MemryCore/MemryCoreFFI.xcframework` and `packages/kotlin/MemryCore/src/main/jniLibs/{arm64-v8a,x86_64}/libmemry_core.so`, both gitignored. `rust-ci.yml` regenerates both (`swift-bindings-fresh`, `kotlin-bindings-fresh`) and fails on any difference, and builds the Android native libraries in `android-native`.
+- `crates/memry-core/uniffi.toml` configures the Kotlin generator (including `[bindings.kotlin.rename]` for `SocketHandle.close` -> `closeSocket` and `ApiError.*.message` -> `detail`, avoiding Kotlin `AutoCloseable.close` and `Throwable.message` collisions); a `[bindings.swift]` table changes the Swift output and needs the Swift diff reviewed.
+- Android links the stock zlib bundled in `libz-sys`, never the device's `libz.so`, which is Chromium's fork; `build-android.sh` enforces it.
+- Kotlin surface rules (`com.memrynote.core`):
+  - Sync exports are plain functions and methods, async exports are `suspend`. Records are immutable data classes. `Vec<u8>` is `ByteArray`, `u16`, `u32`, `u64` are `UShort`, `UInt`, `ULong`, `Option<T>` is `T?`. Error enums are sealed exception classes named `<Name without Error>Exception`.
+  - Every object holds a native handle. Objects are closed by the cleaner; long-lived ones are owned by the graphs (`AppGraph`, `VaultGraph`).
+  - The first touch of any binding loads `libjnidispatch.so` and `libmemry_core.so` and verifies checksums. It happens off the main thread.
 - `uniffi` is pinned with `=` because the bindgen and runtime versions must match exactly.
 - Errors cross the FFI as typed variants that the shell renders. Keys never cross it as strings.
 

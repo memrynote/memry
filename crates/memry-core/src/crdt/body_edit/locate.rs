@@ -28,7 +28,7 @@ fn descend(
 ) -> Option<(XmlElementRef, XmlElementRef)> {
     let tag = element.tag().clone();
     let name: &str = tag.as_ref();
-    if name == "blockContainer" && attribute(txn, element, "id").as_deref() == Some(id) {
+    if name == "blockContainer" && has_id(txn, element, id) {
         // The block is the container's first element child that is not the
         // `blockGroup` of its children.
         let block = element.children(txn).find_map(|child| match child {
@@ -50,15 +50,22 @@ fn descend(
     None
 }
 
+pub(super) fn has_id(txn: &TransactionMut, element: &XmlElementRef, id: &str) -> bool {
+    match element.get_attribute(txn, "id") {
+        Some(yrs::Out::Any(Any::String(value))) => value.as_ref() == id,
+        Some(other) => other.to_string(txn) == id,
+        None => false,
+    }
+}
+
 pub(super) fn attribute(
     txn: &TransactionMut,
     element: &XmlElementRef,
     name: &str,
 ) -> Option<String> {
     element
-        .attributes(txn)
-        .find(|(key, _)| *key == name)
-        .map(|(_, value)| value.to_string(txn))
+        .get_attribute(txn, name)
+        .map(|value| value.to_string(txn))
 }
 
 /// The refusal for an id this body does not hold.

@@ -9,7 +9,7 @@
 import { useEffect, useRef } from 'react'
 import { useT } from '@memry/i18n/renderer'
 import { createLogger } from '@/lib/logger'
-import { registerEditorPlugin } from '../register-editor-plugin'
+import { hasEditorPlugin, registerEditorPlugin } from '../register-editor-plugin'
 import { getPortalUsage, onPortalUsageChanged } from './portal-api'
 import {
   PORTAL_USAGE_CHIP_KEY,
@@ -48,13 +48,14 @@ export function usePortalUsageChips(
     if (!noteId) return undefined
     const sourceNoteId = noteId
 
-    const unregister = registerEditorPlugin(
-      editor,
-      createPortalUsageChipPlugin({
-        label: (count) => labelRef.current(count),
-        onOpen: (anchor, chip) => onOpenRef.current(anchor, chip)
-      })
-    )
+    const chipOptions = {
+      label: (count: number) => labelRef.current(count),
+      onOpen: (anchor: string, chip: HTMLElement) => onOpenRef.current(anchor, chip)
+    }
+    const alreadyRegistered = hasEditorPlugin(editor, PORTAL_USAGE_CHIP_KEY)
+    const unregister = alreadyRegistered
+      ? undefined
+      : registerEditorPlugin(editor, createPortalUsageChipPlugin(chipOptions))
 
     let lastKey: string | null = null
     let disposed = false
@@ -87,7 +88,9 @@ export function usePortalUsageChips(
       if (failed?.status === 'rejected') log.error('Portal usage lookup failed', failed.reason)
       const current = viewOf(editor)
       if (!current) return
-      current.dispatch(current.state.tr.setMeta(...usageCountsMeta(counts)))
+      const currentCounts = PORTAL_USAGE_CHIP_KEY.getState(current.state)?.counts
+      if (counts.size === 0 && (currentCounts?.size ?? 0) === 0) return
+      current.dispatch(current.state.tr.setMeta(...usageCountsMeta(counts, chipOptions)))
     }
 
     const schedule = (force: boolean, delay: number): void => {

@@ -5,7 +5,8 @@ import type { EditorView } from '@tiptap/pm/view'
 import type { Node as ProseMirrorNode, ResolvedPos } from '@tiptap/pm/model'
 import { isInlineTagName, isInlineTagPrefix, TAG_CHAR } from '@memry/shared/inline-tags'
 
-const PLUGIN_KEY = new PluginKey('hashTagInline')
+export const HASH_TAG_INLINE_PLUGIN_KEY = new PluginKey('hashTagInline')
+const PLUGIN_KEY = HASH_TAG_INLINE_PLUGIN_KEY
 /** Meta on the transaction that reads the text an input method just committed. */
 const RECHECK = 'recheck'
 /**

@@ -44,9 +44,10 @@ import {
 import { clearCanvasLookupCache, resolveCanvasByTitle } from '@/lib/canvas-lookup'
 import { onCanvasCreated, onCanvasDeleted, onCanvasUpdated } from '@/services/canvas-service'
 import { subscribeToEvents } from '@/services/tauri-event'
-import { registerEditorPlugin } from '../register-editor-plugin'
+import { hasEditorPlugin, registerEditorPlugin } from '../register-editor-plugin'
 import { getLiveTiptapView } from '../live-prosemirror-view'
 import {
+  WIKI_LINK_BROKEN_PLUGIN_KEY,
   collectWikiLinkTargets,
   createWikiLinkBrokenPlugin,
   setBrokenWikiTargets
@@ -69,7 +70,10 @@ export function useWikiLinkBroken(
   editor: unknown,
   objectOf: (noteId: string) => ObjectLook | null = () => null
 ): void {
-  useEffect(() => registerEditorPlugin(editor, createWikiLinkBrokenPlugin()), [editor])
+  useEffect(() => {
+    if (hasEditorPlugin(editor, WIKI_LINK_BROKEN_PLUGIN_KEY)) return undefined
+    return registerEditorPlugin(editor, createWikiLinkBrokenPlugin())
+  }, [editor])
   const objectOfRef = useRef(objectOf)
   const repaintRef = useRef<(() => void) | null>(null)
   useEffect(() => {
@@ -85,8 +89,12 @@ export function useWikiLinkBroken(
     let cancelled = false
     let timer: ReturnType<typeof setTimeout> | null = null
     const resolvedCache = new Map<string, Resolution>()
-    let lastBroken = new Set<string>()
-    let lastObjectsKey = ''
+    const initialView = getLiveTiptapView(tiptap)
+    const initialState = initialView
+      ? WIKI_LINK_BROKEN_PLUGIN_KEY.getState(initialView.state)
+      : undefined
+    let lastBroken = new Set<string>(initialState?.broken ?? [])
+    let lastObjectsKey = JSON.stringify([...(initialState?.objects ?? [])])
 
     const refresh = async (): Promise<void> => {
       const view = tiptap.view

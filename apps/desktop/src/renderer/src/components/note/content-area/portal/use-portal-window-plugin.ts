@@ -24,7 +24,7 @@ import { useEffect, useRef, type RefObject } from 'react'
 import type { Plugin } from '@tiptap/pm/state'
 import type { EditorView } from '@tiptap/pm/view'
 import { createLogger } from '@/lib/logger'
-import { registerEditorPlugin } from '../register-editor-plugin'
+import { registerEditorPluginBatch } from '../register-editor-plugin'
 import { createPortalBoundaryPlugin } from './portal-boundary-plugin'
 import { createPortalDropGuardPlugin } from './portal-drop-guard-plugin'
 import type { PortalPlan } from './portal-plans'
@@ -113,31 +113,14 @@ export function usePortalWindowPlugin(options: {
         onResolveRef.current(resolution)
       )
       const editor = { _tiptapEditor: tiptap }
-      const unregisterPlugin = registerEditorPlugin(editor, plugin)
-      const unregisterBoundary = registerEditorPlugin(
-        editor,
-        createPortalBoundaryPlugin({ onPlan: (next) => onPlanRef.current(next) }),
-        (boundary, plugins) => [boundary, ...plugins]
-      )
-      const unregisterDropGuard = registerEditorPlugin(editor, createPortalDropGuardPlugin())
-      const unregisterUndoRoute = registerEditorPlugin(
-        editor,
-        createPortalUndoRoutePlugin(),
-        (route, plugins) => [route, ...plugins]
-      )
-      const unregisterHitTest = registerEditorPlugin(editor, createInnermostSideMenuPlugin())
-      if (
-        !unregisterPlugin ||
-        !unregisterBoundary ||
-        !unregisterDropGuard ||
-        !unregisterUndoRoute ||
-        !unregisterHitTest
-      ) {
-        unregisterHitTest?.()
-        unregisterUndoRoute?.()
-        unregisterDropGuard?.()
-        unregisterBoundary?.()
-        unregisterPlugin?.()
+      const unregisterPlugins = registerEditorPluginBatch(editor, {
+        prepend: [
+          createPortalUndoRoutePlugin(),
+          createPortalBoundaryPlugin({ onPlan: (next) => onPlanRef.current(next) })
+        ],
+        append: [plugin, createPortalDropGuardPlugin(), createInnermostSideMenuPlugin()]
+      })
+      if (!unregisterPlugins) {
         log.error('Could not attach the portal window to the nested editor', {
           portalBlockId,
           instanceId
@@ -155,11 +138,7 @@ export function usePortalWindowPlugin(options: {
         tiptap,
         detach: () => {
           unregisterWindow()
-          unregisterHitTest()
-          unregisterUndoRoute()
-          unregisterDropGuard()
-          unregisterBoundary()
-          unregisterPlugin()
+          unregisterPlugins()
         }
       }
       viewRef.current = tiptap.view

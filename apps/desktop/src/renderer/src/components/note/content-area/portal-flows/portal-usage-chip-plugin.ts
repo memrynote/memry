@@ -19,6 +19,11 @@ export const PORTAL_USAGE_CHIP_CLASS = 'memry-portal-usage-chip'
 
 const COUNTS_META = 'portalUsageCounts'
 
+interface UsageCountsPayload {
+  counts: ReadonlyMap<string, number>
+  options?: PortalUsageChipOptions
+}
+
 export interface PortalUsageChipState {
   /** Anchors the document's blocks end with, in document order. */
   anchors: readonly string[]
@@ -66,10 +71,12 @@ function renderChip(anchor: string, count: number, options: PortalUsageChipOptio
 function build(
   doc: ProseMirrorNode,
   counts: ReadonlyMap<string, number>,
-  options: PortalUsageChipOptions
+  options: PortalUsageChipOptions,
+  hits?: readonly { anchor: string; endPos: number }[]
 ): DecorationSet {
+  if (counts.size === 0) return DecorationSet.empty
   const decorations: Decoration[] = []
-  for (const { anchor, endPos } of scanAnchoredBlocks(doc)) {
+  for (const { anchor, endPos } of hits ?? scanAnchoredBlocks(doc)) {
     const count = counts.get(anchor) ?? 0
     if (count <= 0) continue
     decorations.push(
@@ -86,6 +93,7 @@ function build(
 }
 
 export function createPortalUsageChipPlugin(options: PortalUsageChipOptions): Plugin {
+  let activeOptions = options
   return new Plugin<PortalUsageChipState>({
     key: PORTAL_USAGE_CHIP_KEY,
     state: {
@@ -95,13 +103,19 @@ export function createPortalUsageChipPlugin(options: PortalUsageChipOptions): Pl
         decorations: DecorationSet.empty
       }),
       apply: (tr, prev, _oldState, newState) => {
-        const incoming: ReadonlyMap<string, number> | undefined = tr.getMeta(COUNTS_META)
-        if (!incoming && !tr.docChanged) return prev
+        const meta: ReadonlyMap<string, number> | UsageCountsPayload | undefined =
+          tr.getMeta(COUNTS_META)
+        if (!meta && !tr.docChanged) return prev
+        const incoming = meta ? ('counts' in meta ? meta.counts : meta) : undefined
+        if (meta && 'counts' in meta && meta.options) activeOptions = meta.options
         const counts = incoming ?? prev.counts
-        const anchors = tr.docChanged
-          ? scanAnchoredBlocks(newState.doc).map((hit) => hit.anchor)
-          : prev.anchors
-        return { anchors, counts, decorations: build(newState.doc, counts, options) }
+        const hits = tr.docChanged ? scanAnchoredBlocks(newState.doc) : undefined
+        const anchors = hits ? hits.map((hit) => hit.anchor) : prev.anchors
+        return {
+          anchors,
+          counts,
+          decorations: build(newState.doc, counts, activeOptions, hits)
+        }
       }
     },
     props: {
@@ -110,7 +124,10 @@ export function createPortalUsageChipPlugin(options: PortalUsageChipOptions): Pl
   })
 }
 
-/** The transaction meta that hands a view its counts. */
-export function usageCountsMeta(counts: ReadonlyMap<string, number>): [string, unknown] {
-  return [COUNTS_META, counts]
+/** The transaction meta that hands a view its counts (and optional live handlers). */
+export function usageCountsMeta(
+  counts: ReadonlyMap<string, number>,
+  options?: PortalUsageChipOptions
+): [string, unknown] {
+  return [COUNTS_META, options ? { counts, options } : counts]
 }

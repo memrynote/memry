@@ -512,10 +512,10 @@ fn get_meta(conn: &Connection, canvas_id: &str) -> Result<Option<Canvas>, Storag
     .map_err(failed)
 }
 
-const COLUMNS: &str = "c.id, c.title, c.folder, c.icon, ic.icon_color, c.owner_note_id,
+pub(super) const COLUMNS: &str = "c.id, c.title, c.folder, c.icon, ic.icon_color, c.owner_note_id,
      COALESCE(c.created_at, 0), COALESCE(c.updated_at, 0)";
 
-fn read_row(row: &Row<'_>) -> rusqlite::Result<Canvas> {
+pub(super) fn read_row(row: &Row<'_>) -> rusqlite::Result<Canvas> {
     Ok(Canvas {
         id: row.get(0)?,
         title: row.get(1)?,
@@ -529,7 +529,7 @@ fn read_row(row: &Row<'_>) -> rusqlite::Result<Canvas> {
     })
 }
 
-fn scene_of(payload: &Object) -> &str {
+pub(super) fn scene_of(payload: &Object) -> &str {
     payload
         .get("scene")
         .and_then(Value::as_str)

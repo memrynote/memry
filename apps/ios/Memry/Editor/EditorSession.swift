@@ -223,9 +223,8 @@ final class EditorSession {
     /// The generation the page's drawn blocks include: `landedWrites` as
     /// they were read (`NoteReadViewModel.blocksGeneration`).
     @ObservationIgnored var drawnGeneration: () -> Int = { 0 }
-    /// The field whose editing just ended, and its selection, until the turn
-    /// ends (`editingEnded`).
-    @ObservationIgnored var endedField: (field: BlockField, selection: NSRange)?
+    /// Held until the end of the turn in case the row leaves its window.
+    @ObservationIgnored var endedCaret: EditorFocusMemory.Caret?
     /// A remembered caret is on its way back (`restoreFocus`).
     @ObservationIgnored var restoringFocus = false
     /// Seam for tests; the app keeps one memory (`EditorFocusMemory`).
@@ -266,8 +265,8 @@ final class EditorSession {
         // The toolbar can still be out of its window as the keys are about
         // to show; it is placed by the time they have shown.
         let shows = [UIResponder.keyboardWillShowNotification, UIResponder.keyboardDidShowNotification]
-        keyboardObservers = shows.map {
-            NotificationCenter.default.addObserver(forName: $0, object: nil, queue: .main) { [weak self] note in
+        keyboardObservers = shows.map { name in
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] note in
                 guard let frame = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
                 let screen = note.object as? UIScreen
                 let isLocal = note.userInfo?[UIResponder.keyboardIsLocalUserInfoKey] as? Bool != false
@@ -276,9 +275,15 @@ final class EditorSession {
                     // #4344: a keyboard on another screen, or another app's
                     // on this one (Split View, Stage Manager), says nothing
                     // about this window's.
-                    guard isLocal, let self, self.panel == .none, let screen, self.accessory.window != nil,
+                    guard isLocal, let self, self.panel == .none, let screen,
                           screen === self.field?.textView.window?.windowScene?.screen
                     else { return }
+                    if name == UIResponder.keyboardWillShowNotification, frame.maxY >= screen.bounds.maxY,
+                       let (page, line) = self.caretLine() {
+                        let top = screen.coordinateSpace.convert(frame, to: page).minY
+                        Self.keepVisible(line, in: page, above: top)
+                    }
+                    guard self.accessory.window != nil else { return }
                     // The keys are what lies below the toolbar on screen. The
                     // frame's height minus the toolbar's overstated them: iOS
                     // 26 gives the first frame a bottom inset more than the
@@ -351,6 +356,18 @@ final class EditorSession {
         // Common modes, so it also looks during a sheet's swipe-down drag.
         RunLoop.main.add(watch, forMode: .common)
         coveredWatch = watch
+    }
+
+    /// Journal's pager shrinks before UIKit scrolls to the caret. Move a
+    /// visible line out of the keyboard's way now, or the lazy stack can
+    /// remove its text view and end editing during that layout pass (#7851).
+    @discardableResult
+    static func keepVisible(_ line: CGRect, in page: UIScrollView, above top: CGFloat) -> Bool {
+        let visible = page.bounds.inset(by: page.adjustedContentInset)
+        guard line.minY < visible.maxY, line.maxY > visible.minY, line.maxY > top else { return false }
+        let offset = page.contentOffset.y + ceil(line.maxY - top)
+        page.contentOffset.y = offset
+        return page.contentOffset.y >= offset
     }
 
     /// Scrolls the page until the line with the caret clears the toolbar.

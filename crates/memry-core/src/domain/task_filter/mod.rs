@@ -32,6 +32,8 @@ pub use config::{
     SortField, TaskFilters, TaskSort,
 };
 pub use expression::{ExpressionContext, count_rules, matches_expression};
+pub(crate) use expression::{expression_uses_due, expression_uses_location};
+pub(crate) use filters::{apply_filter_chain, has_narrowing_filter};
 pub use filters::{
     apply_filters_and_sort, apply_filters_and_sort_with_context, count_active_filters,
     filter_by_completion, filter_by_due_date_range, filter_by_has_time, filter_by_location,
@@ -177,18 +179,4 @@ pub struct TaskNoteInfo {
     pub title: String,
     /// Vault-relative folder, `""` for the vault root.
     pub folder_path: String,
-}
-
-/// `projects.find((p) => p.id === id)?.statuses.find((s) => s.id === status)`.
-fn find_status<'a>(
-    projects: &'a [FilterProject],
-    project_id: &str,
-    status_id: &str,
-) -> Option<&'a FilterStatus> {
-    projects
-        .iter()
-        .find(|project| project.id == project_id)?
-        .statuses
-        .iter()
-        .find(|status| status.id == status_id)
 }

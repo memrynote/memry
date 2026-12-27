@@ -1,4 +1,17 @@
 {
+  "invitation": {
+    "title": "أسبوعك في لمحة",
+    "subtitle": "اعرض الاجتماعات بجانب مهامك.",
+    "compactTitle": "ربط تقويم",
+    "compactSubtitle": "شاهد اجتماعاتك هنا أثناء الكتابة.",
+    "dismiss": "ليس الآن",
+    "apple": "تقويم Apple",
+    "appleHint": "اسمح بالقراءة فقط على جهاز Mac هذا",
+    "googleHint": "سجّل الدخول باستخدام Google",
+    "caldavHint": "سجّل الدخول إلى خادم التقويم",
+    "ics": "رابط تقويم (ICS)",
+    "icsHint": "اشترك برابط تقويم للقراءة فقط"
+  },
   "view": {
     "day": "يوم",
     "week": "أسبوع",
@@ -150,7 +163,6 @@
     "use-this-calendar": "استخدام هذا التقويم"
   },
   "connect-prompt": {
-    "pill": "توصيل Google",
     "aria": "توصيل Google Calendar",
     "title": "أكمل توصيل Google Calendar",
     "body": "وصّل حساب Google للاستفادة أكثر من تقويمك:",

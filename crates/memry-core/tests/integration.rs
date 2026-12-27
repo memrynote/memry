@@ -141,6 +141,8 @@ mod body_edit_split;
 mod body_tags_reindex;
 #[path = "body_write_handles.rs"]
 mod body_write_handles;
+#[path = "bulk_write_transactions.rs"]
+mod bulk_write_transactions;
 #[path = "calendar_all_day_zone.rs"]
 mod calendar_all_day_zone;
 #[path = "calendar_caldav_merge_export.rs"]
@@ -199,6 +201,8 @@ mod checklist_plain_proptest;
 mod checklist_plain_vectors;
 #[path = "corrupt_recovery.rs"]
 mod corrupt_recovery;
+#[path = "crdt_batch_replay_and_checkbox.rs"]
+mod crdt_batch_replay_and_checkbox;
 #[path = "crdt_blocks.rs"]
 mod crdt_blocks;
 #[path = "crdt_compact.rs"]
@@ -569,6 +573,8 @@ mod markdown_yxml_linear_insert;
 mod markdown_yxml_vectors;
 #[path = "mention_mask_untrusted.rs"]
 mod mention_mask_untrusted;
+#[path = "n1_query_regressions.rs"]
+mod n1_query_regressions;
 #[path = "note_aliases.rs"]
 mod note_aliases;
 #[path = "note_blocks_vectors.rs"]
@@ -631,6 +637,8 @@ mod push_seal;
 mod push_too_large_hook;
 #[path = "read_your_writes.rs"]
 mod read_your_writes;
+#[path = "reader_pool_and_n1_regressions.rs"]
+mod reader_pool_and_n1_regressions;
 #[path = "recreate_clock_vectors.rs"]
 mod recreate_clock_vectors;
 #[path = "recurrence_vectors.rs"]

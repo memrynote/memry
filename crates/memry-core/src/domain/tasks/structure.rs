@@ -144,7 +144,7 @@ pub(super) fn move_in(
             what: format!("no project {project_id} to move task {} to", task.id),
         });
     }
-    let target = ProjectStatuses::load(batch.conn(), project_id)?;
+    let target = batch.project_statuses(project_id)?;
     move_one(batch, task, project_id, &target)?;
     for subtask_id in descendant_ids(batch.conn(), &task.id)? {
         let subtask = load_live(batch.conn(), &subtask_id)?;
@@ -159,7 +159,7 @@ fn move_one(
     project_id: &str,
     target: &ProjectStatuses,
 ) -> Result<(), StorageError> {
-    let source = ProjectStatuses::load(batch.conn(), task.project_id())?;
+    let source = batch.project_statuses(task.project_id())?;
     // `currentStatus?.type || 'todo'`.
     let kind = source.kind_of(task.status_id()).unwrap_or(StatusKind::Todo);
     let mut changes = vec![("projectId", json!(project_id))];

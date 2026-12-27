@@ -1,4 +1,17 @@
 {
+  "invitation": {
+    "title": "La settimana a colpo d’occhio",
+    "subtitle": "Mostra le riunioni accanto alle tue attività.",
+    "compactTitle": "Collega un calendario",
+    "compactSubtitle": "Consulta le riunioni mentre scrivi.",
+    "dismiss": "Non ora",
+    "apple": "Calendario Apple",
+    "appleHint": "Consenti la sola lettura su questo Mac",
+    "googleHint": "Accedi con Google",
+    "caldavHint": "Accedi al server del calendario",
+    "ics": "Link del calendario (ICS)",
+    "icsHint": "Abbonati tramite URL in sola lettura"
+  },
   "view": {
     "day": "Giorno",
     "week": "Settimana",
@@ -150,7 +163,6 @@
     "use-this-calendar": "Usa questo calendario"
   },
   "connect-prompt": {
-    "pill": "Connetti Google",
     "aria": "Connetti Google Calendar",
     "title": "Completa la connessione a Google Calendar",
     "body": "Connetti il tuo account Google per fare di più con il calendario:",

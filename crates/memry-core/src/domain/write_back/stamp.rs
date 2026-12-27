@@ -107,9 +107,7 @@ fn text(converter: &Converter, note_id: &str, blobs: &[&[u8]]) -> Result<String,
 fn opened(note_id: &str, blobs: &[&[u8]]) -> Result<Arc<Document>, CrdtError> {
     let sink: UpdateSink = Arc::new(|_, _| {});
     let document = DocumentRegistry::new(READER, sink).get_or_open(note_id)?;
-    for blob in blobs {
-        document.apply_durable_update(blob)?;
-    }
+    document.apply_durable_updates(blobs.iter().copied())?;
     Ok(document)
 }
 

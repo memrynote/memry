@@ -30,6 +30,12 @@ interface KanbanCardProps {
   onClick?: () => void
   onToggleComplete?: () => void
   onToggleSelect?: () => void
+  /** When provided, the column owns a single hoisted context menu instead of wrapping every card. */
+  onOpenContextMenu?: (
+    task: Task,
+    point: { x: number; y: number },
+    opener: HTMLElement | null
+  ) => void
 }
 
 interface KanbanCardContentProps extends KanbanCardProps {
@@ -58,6 +64,7 @@ export const KanbanCardContent = forwardRef<HTMLDivElement, KanbanCardContentPro
       onClick,
       onToggleComplete,
       onToggleSelect,
+      onOpenContextMenu,
       style,
       attributes,
       listeners,
@@ -88,7 +95,23 @@ export const KanbanCardContent = forwardRef<HTMLDivElement, KanbanCardContentPro
       onClick?.()
     }
 
-    const handleKeyDown = (e: React.KeyboardEvent): void => {
+    const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>): void => {
+      if (onOpenContextMenu && (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10'))) {
+        e.preventDefault()
+        e.stopPropagation()
+        const rect = e.currentTarget.getBoundingClientRect()
+        const isRtl = getComputedStyle(e.currentTarget).direction === 'rtl'
+        onOpenContextMenu(
+          task,
+          { x: isRtl ? rect.right - 8 : rect.left + 8, y: rect.top + 8 },
+          e.currentTarget
+        )
+        return
+      }
+      if (typeof listeners?.onKeyDown === 'function') {
+        listeners.onKeyDown(e)
+        return
+      }
       if (e.key === 'Enter') {
         e.preventDefault()
         onClick?.()
@@ -100,6 +123,13 @@ export const KanbanCardContent = forwardRef<HTMLDivElement, KanbanCardContentPro
           onToggleComplete?.()
         }
       }
+    }
+
+    const handleContextMenu = (e: React.MouseEvent<HTMLDivElement>): void => {
+      if (!onOpenContextMenu) return
+      e.preventDefault()
+      e.stopPropagation()
+      onOpenContextMenu(task, { x: e.clientX, y: e.clientY }, e.currentTarget)
     }
 
     return (
@@ -116,7 +146,7 @@ export const KanbanCardContent = forwardRef<HTMLDivElement, KanbanCardContentPro
         aria-selected={isSelected}
         aria-label={task.title}
         onClick={handleClick}
-        onKeyDown={handleKeyDown}
+        onContextMenu={onOpenContextMenu ? handleContextMenu : undefined}
         style={style}
         className={cn(
           'group flex cursor-grab rounded-md overflow-clip transition-all duration-150',
@@ -138,6 +168,7 @@ export const KanbanCardContent = forwardRef<HTMLDivElement, KanbanCardContentPro
         )}
         {...attributes}
         {...listeners}
+        onKeyDown={handleKeyDown}
       >
         {/* Content area */}
         <div
@@ -275,16 +306,22 @@ export const SortableKanbanCard = (props: KanbanCardProps): React.JSX.Element =>
     transition
   }
 
+  const card = (
+    <KanbanCardContent
+      {...props}
+      isDragging={isDragging}
+      style={style}
+      attributes={attributes}
+      listeners={listeners}
+      setNodeRef={setNodeRef}
+    />
+  )
+
+  if (props.onOpenContextMenu) return card
+
   return (
     <TaskRowMenu task={props.task} canDraft={false}>
-      <KanbanCardContent
-        {...props}
-        isDragging={isDragging}
-        style={style}
-        attributes={attributes}
-        listeners={listeners}
-        setNodeRef={setNodeRef}
-      />
+      {card}
     </TaskRowMenu>
   )
 }

@@ -110,22 +110,20 @@ pub(crate) fn body_document(
     let document = DocumentRegistry::new(READER_DEVICE_ID, sink)
         .get_or_open(doc_id)
         .map_err(|error| crdt_failed(doc_id, error))?;
-    for blob in blobs {
-        document
-            .apply_durable_update(blob)
-            .map_err(|error| crdt_failed(doc_id, error))?;
-    }
+    document
+        .apply_durable_updates(blobs)
+        .map_err(|error| crdt_failed(doc_id, error))?;
     Ok(Some(document))
 }
 
 #[derive(Clone, Copy, Default)]
-struct NamespaceState {
-    max_seq: i64,
-    count: i64,
-    snapshot: Option<(i64, i64, i64)>,
+pub(crate) struct NamespaceState {
+    pub(crate) max_seq: i64,
+    pub(crate) count: i64,
+    pub(crate) snapshot: Option<(i64, i64, i64)>,
 }
 
-fn hash_body_version(server: NamespaceState, local: NamespaceState) -> i64 {
+pub(crate) fn hash_body_version(server: NamespaceState, local: NamespaceState) -> i64 {
     // Max formatted length: two namespaces of 5 i64s + 4 colons + '|' <= 209 bytes.
     let mut cursor = Cursor::new([0u8; 256]);
     write_namespace(&mut cursor, server);

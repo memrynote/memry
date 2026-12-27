@@ -91,7 +91,7 @@ import {
   writeGlobalCalendarView
 } from './calendar-view-state'
 import { DeleteCalendarEventDialog } from '@/components/calendar/delete-calendar-event-dialog'
-import { GoogleCalendarConnectPrompt } from '@/components/calendar/google-calendar-connect-prompt'
+import { CalendarInvitation } from '@/components/calendar/calendar-invitation'
 import { AddEventToProjectDialog } from '@/components/tasks/projects/add-event-to-project-dialog'
 import { inboxService } from '@/services/inbox-service'
 import { reminderService } from '@/services/reminder-service'
@@ -1283,7 +1283,7 @@ export function CalendarPage({ className: _className }: CalendarPageProps): Reac
         onWeekVisibleRangeChange={(startDate) => setAnchorDate(startDate)}
         onPopoverSave={handlePopoverSave}
         onQuickSave={handleQuickSave}
-        googleConnectAction={<GoogleCalendarConnectPrompt />}
+        invitation={<CalendarInvitation />}
       />
       <CalendarSubscribedEventPopover
         target={subscribedPopoverState}

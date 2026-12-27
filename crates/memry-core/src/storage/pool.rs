@@ -22,15 +22,21 @@ use crate::storage::pragmas::{self, BUSY_TIMEOUT_MS, Profile};
 /// fifth reader would only queue behind the same disk.
 pub const READER_COUNT: usize = 4;
 
+/// Heap-pinned reader connections: each moves between the pool and a
+/// stack-local [`Reader`], and `attachment_body_names` keys its cache by the
+/// connection's address.
+#[allow(clippy::vec_box)]
+type IdleReaders = Vec<Box<Connection>>;
+
 pub(crate) struct ReaderPool {
-    idle: Mutex<Vec<Connection>>,
+    idle: Mutex<IdleReaders>,
     returned: Condvar,
 }
 
 /// A checked-out reader. Derefs to the connection; returns it to the pool on drop.
 pub(crate) struct Reader<'pool> {
     pool: &'pool ReaderPool,
-    conn: Option<Connection>,
+    conn: Option<Box<Connection>>,
 }
 
 impl ReaderPool {
@@ -48,7 +54,7 @@ impl ReaderPool {
                     what: format!("could not open a reader on {}: {err}", path.display()),
                 })?;
             pragmas::configure_reader(&conn, profile)?;
-            idle.push(conn);
+            idle.push(Box::new(conn));
         }
         Ok(Self {
             idle: Mutex::new(idle),
@@ -84,8 +90,20 @@ impl ReaderPool {
         }
     }
 
-    fn lock(&self) -> Result<MutexGuard<'_, Vec<Connection>>, StorageError> {
+    fn lock(&self) -> Result<MutexGuard<'_, IdleReaders>, StorageError> {
         self.idle.lock().map_err(|_| poisoned())
+    }
+}
+
+impl Drop for ReaderPool {
+    fn drop(&mut self) {
+        let idle = self
+            .idle
+            .get_mut()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        for conn in idle.iter() {
+            crate::domain::attachment_body_names::release_connection(conn);
+        }
     }
 }
 
@@ -119,6 +137,8 @@ impl Drop for Reader<'_> {
         if let Ok(mut idle) = self.pool.idle.lock() {
             idle.push(conn);
             self.pool.returned.notify_one();
+        } else {
+            crate::domain::attachment_body_names::release_connection(&conn);
         }
     }
 }

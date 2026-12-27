@@ -1,4 +1,17 @@
 {
+  "invitation": {
+    "title": "Haftanı bir bakışta gör",
+    "subtitle": "Toplantılarını görevlerinin yanında gör.",
+    "compactTitle": "Takvim bağla",
+    "compactSubtitle": "Not alırken toplantılarını burada gör.",
+    "dismiss": "Şimdi değil",
+    "apple": "Apple Takvim",
+    "appleHint": "Bu Mac’te salt okunur erişime izin ver",
+    "googleHint": "Google ile oturum aç",
+    "caldavHint": "Takvim sunucunda oturum aç",
+    "ics": "Takvim bağlantısı (ICS)",
+    "icsHint": "Salt okunur bir takvim adresine abone ol"
+  },
   "view": {
     "day": "Gün",
     "week": "Hafta",
@@ -150,7 +163,6 @@
     "use-this-calendar": "Bu takvimi kullan"
   },
   "connect-prompt": {
-    "pill": "Google'a bağlan",
     "aria": "Google Calendar'a bağlan",
     "title": "Google Calendar bağlantısını tamamlayın",
     "body": "Takviminizle daha fazlasını yapmak için Google hesabınızı bağlayın:",

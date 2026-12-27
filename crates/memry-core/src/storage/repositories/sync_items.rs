@@ -336,7 +336,7 @@ fn apply_merged_local_edit_in(
     let view = projectors::read(item_type, &merged_object).map_err(refuse(item_type, item_id))?;
 
     transaction
-        .execute(
+        .prepare_cached(
             "UPDATE sync_items SET
                  payload = ?3,
                  payload_state = ?4,
@@ -346,7 +346,9 @@ fn apply_merged_local_edit_in(
                  corrupt_reason = NULL,
                  corrupt_at = NULL
              WHERE item_type = ?1 AND item_id = ?2",
-            params![
+        )
+        .and_then(|mut statement| {
+            statement.execute(params![
                 item_type,
                 item_id,
                 merged,
@@ -354,8 +356,8 @@ fn apply_merged_local_edit_in(
                 projectors::clock_text(&view),
                 projectors::field_clocks_text(&view),
                 now_ms,
-            ],
-        )
+            ])
+        })
         .map_err(failed)?;
     projectors::project(
         transaction,

@@ -58,6 +58,17 @@ describe('TelemetryBatchSchema', () => {
       expect(result.success).toBe(true)
     })
 
+    it('accepts iOS and Android mobile batches alongside desktop batches', () => {
+      for (const platform of ['ios', 'android'] as const) {
+        const result = TelemetryBatchSchema.safeParse({
+          ...baseBatch,
+          platform,
+          arch: 'arm64'
+        })
+        expect(result.success, `expected platform "${platform}" to validate`).toBe(true)
+      }
+    })
+
     it('accepts a batch with valid metrics fields', () => {
       // #given an event with all numeric metrics fields populated
       const batch = {
