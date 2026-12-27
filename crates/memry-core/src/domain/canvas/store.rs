@@ -31,6 +31,9 @@ use super::folder_paths::normalize_folder;
 use super::scene_assets::record_scene_assets;
 use super::{CANVAS_SCENE_SYNC_CAP_BYTES, Canvas, ITEM_TYPE, NewCanvas, canonical_scene};
 
+mod patch;
+pub use patch::{RecordStamp, record_stamp};
+
 /// Whether a saved canvas was queued for push.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SyncHold {
@@ -225,14 +228,15 @@ fn update_with_scene(
 ) -> Result<Updated, StorageError> {
     let folder = edit.folder.map(normalize_folder).transpose()?;
     let tx = nested_tx::begin(conn).map_err(failed)?;
-    let stored = live(&tx, ITEM_TYPE, canvas_id, "canvas")?;
+    let stored = if scene.is_some() {
+        StoredPayload::from_object(patch::load_live_without_scene(&tx, canvas_id)?)
+    } else {
+        live(&tx, ITEM_TYPE, canvas_id, "canvas")?
+    };
     if let Some(expected) = edit.expected_updated_at {
         let updated_at: Option<i64> = tx
-            .query_row(
-                "SELECT updated_at FROM canvases WHERE id = ?1",
-                [canvas_id],
-                |row| row.get(0),
-            )
+            .prepare_cached("SELECT updated_at FROM canvases WHERE id = ?1")
+            .and_then(|mut stmt| stmt.query_row([canvas_id], |row| row.get(0)))
             .map_err(failed)?;
         if updated_at != Some(expected) {
             return Ok(Updated::Conflict);
@@ -497,18 +501,17 @@ fn commit(
 }
 
 /// Reads a live canvas's metadata columns without fetching `sync_items.payload`.
-fn get_meta(conn: &Connection, canvas_id: &str) -> Result<Option<Canvas>, StorageError> {
-    conn.query_row(
-        &format!(
-            "SELECT {COLUMNS} FROM canvases c
-             LEFT JOIN item_icon_colors ic ON ic.item_type = 'canvas' AND ic.item_id = c.id
-             JOIN sync_items s ON s.item_type = ?1 AND s.item_id = c.id
-             WHERE c.id = ?2 AND c.deleted_at IS NULL AND s.deleted_at IS NULL"
-        ),
-        params![ITEM_TYPE, canvas_id],
-        read_row,
-    )
-    .optional()
+pub fn get_meta(conn: &Connection, canvas_id: &str) -> Result<Option<Canvas>, StorageError> {
+    conn.prepare_cached(&format!(
+        "SELECT {COLUMNS} FROM canvases c
+         LEFT JOIN item_icon_colors ic ON ic.item_type = 'canvas' AND ic.item_id = c.id
+         JOIN sync_items s ON s.item_type = ?1 AND s.item_id = c.id
+         WHERE c.id = ?2 AND c.deleted_at IS NULL AND s.deleted_at IS NULL"
+    ))
+    .and_then(|mut stmt| {
+        stmt.query_row(params![ITEM_TYPE, canvas_id], read_row)
+            .optional()
+    })
     .map_err(failed)
 }
 

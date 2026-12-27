@@ -42,8 +42,8 @@ use crate::storage::repositories::StoredPayload;
 
 pub(crate) use store::record_peer_delete_asset_release;
 pub use store::{
-    CanvasCopy, CanvasEdit, Saved, SyncHold, Updated, create, delete, duplicate, get, list, new_id,
-    sync_hold, update, update_canonical,
+    CanvasCopy, CanvasEdit, RecordStamp, Saved, SyncHold, Updated, create, delete, duplicate, get,
+    get_meta, list, new_id, record_stamp, sync_hold, update, update_canonical,
 };
 
 use super::notes::failed;

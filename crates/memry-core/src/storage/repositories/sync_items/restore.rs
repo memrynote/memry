@@ -86,7 +86,7 @@ fn restore_one(conn: &Connection, item_type: &str, item_id: &str) -> Result<bool
         return Ok(false);
     };
     let view = match StoredPayload::parse(&stored)
-        .and_then(|payload| projectors::read(item_type, payload.object()))
+        .and_then(|payload| projectors::read_for_projection(item_type, payload.object()))
     {
         Ok(view) => view,
         Err(error) => {
