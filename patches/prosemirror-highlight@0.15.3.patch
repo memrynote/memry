@@ -1,8 +1,8 @@
 diff --git a/dist/index.js b/dist/index.js
-index 47ae6a1d6cd6334da5b01544b808cc1c7e461bb4..f9fa55e735b412335ffc9e46b299cef54a4af49c 100644
+index 47ae6a1d6cd6334da5b01544b808cc1c7e461bb4..55201223e131e4da9bde869430c23743fb46109d 100644
 --- a/dist/index.js
 +++ b/dist/index.js
-@@ -72,50 +72,53 @@ var DecorationCache = class DecorationCache {
+@@ -72,57 +72,55 @@ var DecorationCache = class DecorationCache {
  };
  //#endregion
  //#region src/plugin.ts
@@ -45,14 +45,7 @@ index 47ae6a1d6cd6334da5b01544b808cc1c7e461bb4..f9fa55e735b412335ffc9e46b299cef5
 -				};
 +				const refreshMeta = tr.getMeta("prosemirror-highlight-refresh");
 +				const refresh = !!refreshMeta;
-+				if (!tr.docChanged && !refresh) {
-+					return data.promises.length === 0 ? data : {
-+						cache: data.cache,
-+						decorations: data.decorations,
-+						promises: EMPTY_PROMISES,
-+						pending: data.pending
-+					};
-+				}
++				if (!tr.docChanged && !refresh) return data;
 +				if (refresh) {
 +					if (!tr.docChanged && refreshMeta === "pending") {
 +						return resolvePendingState(tr.doc, data, parser, nodeTypeSet, languageExtractor);
@@ -63,21 +56,35 @@ index 47ae6a1d6cd6334da5b01544b808cc1c7e461bb4..f9fa55e735b412335ffc9e46b299cef5
  			}
  		},
  		view: (view) => {
- 			const promises = /* @__PURE__ */ new Set();
+-			const promises = /* @__PURE__ */ new Set();
++			const pendingPromises = /* @__PURE__ */ new Set();
++			const seenPromises = /* @__PURE__ */ new WeakSet();
  			const refresh = () => {
- 				if (promises.size > 0 || view.isDestroyed) return;
+-				if (promises.size > 0 || view.isDestroyed) return;
 -				const tr = view.state.tr.setMeta("prosemirror-highlight-refresh", true);
++				if (pendingPromises.size > 0 || view.isDestroyed) return;
 +				const tr = view.state.tr.setMeta("prosemirror-highlight-refresh", "pending");
  				view.dispatch(tr);
  			};
  			const check = () => {
  				const state = key.getState(view.state);
  				for (const promise of state?.promises ?? []) {
-+					if (promises.has(promise)) continue;
- 					promises.add(promise);
+-					promises.add(promise);
++					if (seenPromises.has(promise)) continue;
++					seenPromises.add(promise);
++					pendingPromises.add(promise);
  					promise.then(() => {
- 						promises.delete(promise);
-@@ -136,42 +139,220 @@ function createHighlightPlugin({ parser, nodeTypes = ["code_block", "codeBlock"]
+-						promises.delete(promise);
++						pendingPromises.delete(promise);
+ 						refresh();
+ 					}).catch((error) => {
+ 						console.error("[prosemirror-highlight] Error resolving parser:", error);
+-						promises.delete(promise);
++						pendingPromises.delete(promise);
+ 					});
+ 				}
+ 			};
+@@ -136,42 +134,242 @@ function createHighlightPlugin({ parser, nodeTypes = ["code_block", "codeBlock"]
  		} }
  	});
  }
@@ -129,7 +136,7 @@ index 47ae6a1d6cd6334da5b01544b808cc1c7e461bb4..f9fa55e735b412335ffc9e46b299cef5
 +	const found = decorations.find(from, to);
 +	for (let i = 0; i < found.length; i++) {
 +		const d = found[i];
-+		if (d.from >= from && d.to <= to) out.push(d);
++		if (d.from === d.to ? d.from >= from && d.to <= to : d.from < to && d.to > from) out.push(d);
 +	}
 +}
 +function resolvePendingState(doc, data, parser, nodeTypeSet, languageExtractor) {
@@ -176,21 +183,18 @@ index 47ae6a1d6cd6334da5b01544b808cc1c7e461bb4..f9fa55e735b412335ffc9e46b299cef5
 +	const docSize = tr.doc.content.size;
 +	for (let i = 0; i < maps.length; i++) {
 +		const afterMap = tr.mapping.slice(i + 1);
++		const step = tr.steps[i];
++		const isReplaceAround = !!(step && typeof step.gapFrom === "number");
 +		let hadMapRange = false;
++		let stepMinFrom = Infinity;
++		let stepMaxTo = -1;
 +		maps[i].forEach((_oldStart, _oldEnd, newStart, newEnd) => {
 +			hadMapRange = true;
 +			const from = afterMap.map(newStart, -1);
 +			const to = afterMap.map(newEnd, 1);
-+			ranges.push([from, to]);
-+		});
-+		if (!hadMapRange) {
-+			const step = tr.steps[i];
-+			if (step && typeof step.pos === "number") {
-+				const mapped = afterMap.map(step.pos, 1);
-+				const node = mapped >= 0 && mapped < docSize ? tr.doc.nodeAt(mapped) : null;
-+				ranges.push([mapped, node ? mapped + node.nodeSize : Math.min(docSize, mapped + 1)]);
-+			} else if (step && typeof step.from === "number" && typeof step.to === "number") {
-+				ranges.push([afterMap.map(step.from, -1), afterMap.map(step.to, 1)]);
++			if (isReplaceAround) {
++				if (from < stepMinFrom) stepMinFrom = from;
++				if (to > stepMaxTo) stepMaxTo = to;
  			} else {
 -				const parsed = parser({
 -					content: node.textContent,
@@ -205,6 +209,20 @@ index 47ae6a1d6cd6334da5b01544b808cc1c7e461bb4..f9fa55e735b412335ffc9e46b299cef5
 -					cache.remove(pos);
 -					promises.push(parsed);
 -				} else console.error(`[prosemirror-highlight] Invalid parser result:`, parsed);
++				ranges.push([from, to]);
++			}
++		});
++		if (isReplaceAround && hadMapRange) {
++			ranges.push([stepMinFrom, stepMaxTo]);
++		}
++		if (!hadMapRange) {
++			if (step && typeof step.pos === "number") {
++				const mapped = afterMap.map(step.pos, 1);
++				const node = mapped >= 0 && mapped < docSize ? tr.doc.nodeAt(mapped) : null;
++				ranges.push([mapped, node ? mapped + node.nodeSize : Math.min(docSize, mapped + 1)]);
++			} else if (step && typeof step.from === "number" && typeof step.to === "number") {
++				ranges.push([afterMap.map(step.from, -1), afterMap.map(step.to, 1)]);
++			} else {
 +				return [[0, docSize]];
 +			}
 +		}
@@ -227,14 +245,7 @@ index 47ae6a1d6cd6334da5b01544b808cc1c7e461bb4..f9fa55e735b412335ffc9e46b299cef5
 +	const doc = tr.doc;
 +	const docSize = doc.content.size;
 +	const dirtyRanges = getChangedRanges(tr);
-+	if (dirtyRanges.length === 0) {
-+		return data.promises.length === 0 ? data : {
-+			cache: data.cache,
-+			decorations: data.decorations,
-+			promises: EMPTY_PROMISES,
-+			pending: data.pending
-+		};
-+	}
++	if (dirtyRanges.length === 0) return data;
 +	if (dirtyRanges.length === 1 && dirtyRanges[0][0] <= 0 && dirtyRanges[0][1] >= docSize) {
 +		return buildFullState(doc, parser, nodeTypeSet, languageExtractor);
 +	}
@@ -257,7 +268,13 @@ index 47ae6a1d6cd6334da5b01544b808cc1c7e461bb4..f9fa55e735b412335ffc9e46b299cef5
 +			const rawFrom = dirtyRanges[r][0];
 +			const rawTo = dirtyRanges[r][1];
 +			const scanFrom = Math.max(0, rawFrom === rawTo ? rawFrom - 1 : rawFrom);
-+			const scanTo = Math.min(docSize, rawFrom === rawTo ? rawTo + 1 : rawTo);
++			let scanTo = Math.min(docSize, rawFrom === rawTo ? rawTo + 1 : rawTo);
++			if (rawTo >= 0 && rawTo < docSize) {
++				const next = doc.nodeAt(rawTo);
++				if (next && next.type.inlineContent && nodeTypeSet.has(next.type.name) && rawTo + 1 > scanTo) {
++					scanTo = Math.min(docSize, rawTo + 1);
++				}
++			}
 +			if (scanFrom >= scanTo) continue;
 +			doc.nodesBetween(scanFrom, scanTo, (node, pos) => {
 +				if (node.type.inlineContent) {
@@ -302,13 +319,25 @@ index 47ae6a1d6cd6334da5b01544b808cc1c7e461bb4..f9fa55e735b412335ffc9e46b299cef5
 +	if (toAdd.length > 0) decorations = decorations ? decorations.add(doc, toAdd) : DecorationSet.create(doc, toAdd);
 +	if (decorations === DecorationSet.empty) decorations = void 0;
 +	const nextPending = pendingSet && pendingSet.size > 0 ? Array.from(pendingSet) : EMPTY_PENDING;
-+	if (decorations === data.decorations && promises.length === 0 && nextPending === data.pending && data.promises.length === 0) {
++	let nextPromises;
++	if (nextPending.length === 0) {
++		nextPromises = EMPTY_PROMISES;
++	} else if (promises.length === 0) {
++		nextPromises = data.promises;
++	} else if (data.promises.length === 0) {
++		nextPromises = promises;
++	} else {
++		const merged = /* @__PURE__ */ new Set(data.promises);
++		for (let i = 0; i < promises.length; i++) merged.add(promises[i]);
++		nextPromises = Array.from(merged);
++	}
++	if (decorations === data.decorations && nextPromises === data.promises && nextPending === data.pending) {
 +		return data;
 +	}
 +	return {
 +		cache: data.cache,
 +		decorations,
-+		promises: promises.length > 0 ? promises : EMPTY_PROMISES,
++		promises: nextPromises,
 +		pending: nextPending
 +	};
  }

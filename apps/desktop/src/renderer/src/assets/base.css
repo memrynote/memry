@@ -948,14 +948,20 @@
 }
 
 /* Skip layout and paint for offscreen top-level tables and code blocks on screen.
-   Scoped to top-level outers (applying content-visibility to all blocks regresses
-   5,000-block notes in WebKit), excluding interactive memry-view / memry-portal
-   code blocks and @media print so PDF/print measures every block. */
+   Scoped to main-editor top-level outers with no nested children or fold toggles
+   (applying content-visibility to all blocks regresses 5,000-block notes in WebKit;
+   excluding portal windows, nested children, fold toggles, interactive memry-view /
+   memry-portal code blocks, and @media print keeps portal gutters, nested blocks,
+   and PDF/print height measurement intact). */
 @media screen {
   :root
     .bn-editor
     > .bn-block-group
-    > .bn-block-outer:has(> .bn-block > .bn-block-content[data-content-type='table']) {
+    > .bn-block-outer:where(
+      :has(> .bn-block > .bn-block-content[data-content-type='table']):not(
+          :has(> .bn-block > .bn-block-group)
+        ):not(:has(> .bn-block > .memry-bullet-toggle))
+    ) {
     content-visibility: auto;
     contain-intrinsic-size: auto 180px;
   }
@@ -963,14 +969,21 @@
   :root
     .bn-editor
     > .bn-block-group
-    > .bn-block-outer:has(
-      > .bn-block
-        > .bn-block-content[data-content-type='codeBlock']:not([data-language='memry-view']):not(
-          [data-language='memry-portal']
-        )
+    > .bn-block-outer:where(
+      :has(
+          > .bn-block
+            > .bn-block-content[data-content-type='codeBlock']:not(
+              [data-language='memry-view']
+            ):not([data-language='memry-portal'])
+        ):not(:has(> .bn-block > .bn-block-group)):not(:has(> .bn-block > .memry-bullet-toggle))
     ) {
     content-visibility: auto;
     contain-intrinsic-size: auto 120px;
+  }
+
+  :root .portal-window .bn-editor > .bn-block-group > .bn-block-outer {
+    content-visibility: visible;
+    contain-intrinsic-size: auto none;
   }
 }
 
