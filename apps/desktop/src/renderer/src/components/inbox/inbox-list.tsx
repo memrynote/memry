@@ -397,18 +397,22 @@ const InboxListItemRow = memo(function InboxListItemRow({
       clearTimeout(snoozeGraceTimerRef.current)
       snoozeGraceTimerRef.current = null
     }
-    snoozeOpenRef.current = open
     setIsSnoozeOpen(open)
     if (open) {
+      snoozeOpenRef.current = true
       setSnoozeGraceActive(false)
+      onSnoozeOpenChangeRef.current?.(itemIdRef.current, true)
     } else {
       setSnoozeGraceActive(true)
       snoozeGraceTimerRef.current = setTimeout(() => {
         snoozeGraceTimerRef.current = null
         setSnoozeGraceActive(false)
+        if (snoozeOpenRef.current) {
+          snoozeOpenRef.current = false
+          onSnoozeOpenChangeRef.current?.(itemIdRef.current, false)
+        }
       }, SNOOZE_EXIT_GRACE_MS)
     }
-    onSnoozeOpenChangeRef.current?.(itemIdRef.current, open)
   }, [])
 
   const filteredFolders = isQuickFileActive

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, type RefObject } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState, type RefObject } from 'react'
 import {
   defaultRangeExtractor,
   measureElement as defaultMeasureElement,
@@ -40,7 +40,7 @@ const COMPACT_SECTION_GAP_PX = 16
 const COMFORTABLE_SECTION_GAP_PX = 24
 const VIRTUAL_OVERSCAN = 8
 const LOAD_MORE_THRESHOLD_PX = 300
-const LOAD_MORE_TAIL_ROWS = 5
+const FLOATING_TOOLBAR_OFFSET_PX = 46
 const VIRTUAL_INITIAL_RECT: Rect = { width: 800, height: 600 }
 const EMPTY_FOLDERS: Folder[] = []
 
@@ -142,6 +142,18 @@ export function VirtualizedInboxList({
 }: VirtualizedInboxListProps): React.JSX.Element {
   const sectionGapPx = density === 'compact' ? COMPACT_SECTION_GAP_PX : COMFORTABLE_SECTION_GAP_PX
   const fallbackItemHeight = DENSITY_CONFIG[density].rowHeight
+  const [scrollMargin, setScrollMargin] = useState(0)
+
+  const measureScrollMargin = useCallback(() => {
+    const listEl = containerRef.current
+    if (!listEl) return
+    const next = Math.max(0, listEl.offsetTop)
+    setScrollMargin((prev) => (prev === next ? prev : next))
+  }, [containerRef])
+
+  useLayoutEffect(() => {
+    measureScrollMargin()
+  }, [measureScrollMargin, isInBulkMode, density])
 
   const pinnedIndices = useMemo(() => {
     const pinned: number[] = []
@@ -226,9 +238,26 @@ export function VirtualizedInboxList({
     measureElement,
     rangeExtractor,
     overscan: VIRTUAL_OVERSCAN,
+    scrollMargin,
+    scrollPaddingStart: isInBulkMode ? 0 : FLOATING_TOOLBAR_OFFSET_PX,
     initialRect: VIRTUAL_INITIAL_RECT,
     observeElementRect: observeScrollElementRect
   })
+
+  // Parent scroll refs attach after child layout effects on initial mount; bind
+  // TanStack Virtual's scrollElement + observers and watch scrollMargin once committed.
+  useEffect(() => {
+    // oxlint-disable-next-line react-you-might-not-need-an-effect/no-pass-live-state-to-parent -- binds TanStack Virtual to the parent's scrollRef after commit; does not lift state
+    virtualizer._willUpdate()
+    if (typeof ResizeObserver === 'undefined') return undefined
+    const listEl = containerRef.current
+    const scroller = getScrollElement()
+    if (!listEl && !scroller) return undefined
+    const observer = new ResizeObserver(measureScrollMargin)
+    if (scroller) observer.observe(scroller)
+    if (listEl) observer.observe(listEl)
+    return () => observer.disconnect()
+  }, [containerRef, getScrollElement, measureScrollMargin, virtualizer])
 
   useEffect(() => {
     scrollToRowRef.current = (rowIndex: number) => {
@@ -241,30 +270,24 @@ export function VirtualizedInboxList({
 
   const virtualItems = virtualizer.getVirtualItems()
   const totalSize = virtualizer.getTotalSize()
-  const lastVirtualIndex = virtualItems.at(-1)?.index ?? -1
 
-  // Trigger infinite pagination when the rendered window nears the tail of loaded rows.
-  useEffect(() => {
-    if (!hasMore || isLoadingMore || !onLoadMore) return
-    if (virtualRows.length === 0) return
-    if (lastVirtualIndex >= virtualRows.length - LOAD_MORE_TAIL_ROWS) {
-      onLoadMore()
-    }
-  }, [hasMore, isLoadingMore, onLoadMore, lastVirtualIndex, virtualRows.length])
-
-  // Also trigger pagination on scroll near bottom and when the viewport grows taller than content.
+  // Trigger infinite pagination once per loaded page on scroll near bottom or
+  // when the viewport grows taller than the loaded rows.
   useEffect(() => {
     if (!hasMore || isLoadingMore || !onLoadMore) return undefined
     const el = getScrollElement()
     if (!el) return undefined
 
+    let requested = false
     const maybeLoadMore = (): void => {
-      if (el.clientHeight <= 0) return
+      if (requested || el.clientHeight <= 0) return
       if (el.scrollTop + el.clientHeight >= el.scrollHeight - LOAD_MORE_THRESHOLD_PX) {
+        requested = true
         onLoadMore()
       }
     }
 
+    maybeLoadMore()
     el.addEventListener('scroll', maybeLoadMore, { passive: true })
     let observer: ResizeObserver | null = null
     if (typeof ResizeObserver !== 'undefined') {
@@ -303,7 +326,9 @@ export function VirtualizedInboxList({
                   'absolute top-0 start-0 end-0',
                   virtualRow.index > 0 && headerTopSpacing
                 )}
-                style={{ transform: `translateY(${virtualRow.start}px)` }}
+                style={{
+                  transform: `translateY(${virtualRow.start - virtualizer.options.scrollMargin}px)`
+                }}
               >
                 <button
                   type="button"
@@ -339,7 +364,9 @@ export function VirtualizedInboxList({
               data-index={virtualRow.index}
               ref={virtualizer.measureElement}
               className={cn('absolute top-0 start-0 end-0 pb-px', isQuickFileActive && 'z-20')}
-              style={{ transform: `translateY(${virtualRow.start}px)` }}
+              style={{
+                transform: `translateY(${virtualRow.start - virtualizer.options.scrollMargin}px)`
+              }}
             >
               <InboxListItem
                 item={item}

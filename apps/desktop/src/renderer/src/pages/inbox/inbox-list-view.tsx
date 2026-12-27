@@ -984,7 +984,7 @@ export function InboxListView({
           ref={scrollRef}
           data-inbox-scroll
           className={cn(
-            'flex-1 overflow-y-auto',
+            'relative flex-1 min-h-0 overflow-y-auto',
             !isInBulkMode && 'pt-[46px]',
             isInBulkMode && 'pb-32'
           )}

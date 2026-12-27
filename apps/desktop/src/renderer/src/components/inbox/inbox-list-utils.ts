@@ -63,3 +63,45 @@ export function getInboxItemPreview(item: InboxItem): string | null {
     item.type === 'voice' ? (item.transcription ?? item.content) : (item.excerpt ?? item.content)
   return normalizePreview(raw)
 }
+
+/**
+ * Focuses an inbox row element matching `itemId` without selector string
+ * interpolation (CodeQL-safe).
+ */
+export function focusInboxItemElement(container: HTMLElement | null, itemId: string): boolean {
+  if (!container) return false
+  for (const el of container.querySelectorAll('[data-item-id]')) {
+    if (el.getAttribute('data-item-id') === itemId && el instanceof HTMLElement) {
+      el.focus({ preventScroll: true })
+      return true
+    }
+  }
+  return false
+}
+
+/**
+ * True when moving DOM focus to a list row will not steal focus from an input,
+ * dialog, or external widget outside the list.
+ */
+export function canManageInboxDomFocus(container: HTMLElement | null): boolean {
+  const active = document.activeElement
+  if (!active || active === document.body || active === document.documentElement) {
+    return true
+  }
+  return Boolean(container?.contains(active))
+}
+
+/**
+ * True when Space originated on a nested interactive control inside a row so
+ * keyboard activation reaches that control instead of triggering row preview.
+ */
+export function isInteractiveSpaceTarget(target: EventTarget | null): boolean {
+  return (
+    target instanceof Element &&
+    Boolean(
+      target.closest(
+        'button, a, [role="button"], [role="checkbox"], [role="menuitem"], [role="option"]'
+      )
+    )
+  )
+}

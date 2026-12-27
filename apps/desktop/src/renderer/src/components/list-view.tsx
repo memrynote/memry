@@ -14,7 +14,11 @@ import { useT } from '@memry/i18n/renderer'
 import { Loader2, Pencil } from '@/lib/icons'
 
 import { InboxListSection, InboxListItem } from '@/components/inbox'
-import { canRenameInboxItem } from '@/components/inbox/inbox-list-utils'
+import {
+  canManageInboxDomFocus,
+  canRenameInboxItem,
+  focusInboxItemElement
+} from '@/components/inbox/inbox-list-utils'
 import { getFilteredFolders } from '@/components/quick-file-dropdown'
 import {
   ContextMenu,
@@ -29,6 +33,7 @@ import { type DisplayDensity, DENSITY_CONFIG } from '@/hooks/use-display-density
 import type { InboxItemListItem, Folder } from '@/types'
 import { notesService } from '@/services/notes-service'
 import { VirtualizedInboxList, type InboxVirtualRow } from './list-view-virtual'
+import { handleListViewKeyDown } from './list-view-keyboard'
 
 type InboxItem = InboxItemListItem
 
@@ -321,157 +326,93 @@ const ListView = ({
     setQuickFileQuery('')
   }, [])
 
+  const pendingFocusItemIdRef = useRef<string | null>(null)
+  const pendingFocusRafRef = useRef<number | null>(null)
+  const cancelPendingFocus = useCallback((): void => {
+    pendingFocusItemIdRef.current = null
+    if (pendingFocusRafRef.current !== null) {
+      cancelAnimationFrame(pendingFocusRafRef.current)
+      pendingFocusRafRef.current = null
+    }
+  }, [])
+  useEffect(() => cancelPendingFocus, [cancelPendingFocus])
+
+  // Restore DOM focus as soon as a virtualized target row commits after scrolling into view.
+  useEffect(() => {
+    const pendingId = pendingFocusItemIdRef.current
+    if (!pendingId) return
+    if (isInputFocused() || !canManageInboxDomFocus(containerRef.current)) {
+      cancelPendingFocus()
+      return
+    }
+    if (focusInboxItemElement(containerRef.current, pendingId)) {
+      cancelPendingFocus()
+    }
+  })
+
+  // Cancel any pending keyboard focus restoration once the user scrolls or clicks manually.
+  useEffect(() => {
+    const el = resolveScrollElement()
+    if (!el) return undefined
+    el.addEventListener('wheel', cancelPendingFocus, { passive: true })
+    el.addEventListener('pointerdown', cancelPendingFocus, { passive: true })
+    return () => {
+      el.removeEventListener('wheel', cancelPendingFocus)
+      el.removeEventListener('pointerdown', cancelPendingFocus)
+    }
+  }, [resolveScrollElement, cancelPendingFocus])
+
   const moveFocusToItem = useCallback(
     (nextId: string): void => {
+      cancelPendingFocus()
       setFocusedItemId(nextId)
       const rowIndex = virtualRowIndexByItemId.get(nextId)
       if (rowIndex !== undefined) {
         scrollToRowRef.current?.(rowIndex)
       }
+      if (!canManageInboxDomFocus(containerRef.current)) return
+      if (focusInboxItemElement(containerRef.current, nextId)) return
+      // Off-screen virtualized row: wait for scrollToIndex to mount it (covered by both rAF and commit effect).
+      pendingFocusItemIdRef.current = nextId
+      pendingFocusRafRef.current = requestAnimationFrame(() => {
+        pendingFocusRafRef.current = null
+        const pendingId = pendingFocusItemIdRef.current
+        if (!pendingId || isInputFocused() || !canManageInboxDomFocus(containerRef.current)) {
+          pendingFocusItemIdRef.current = null
+          return
+        }
+        if (focusInboxItemElement(containerRef.current, pendingId)) {
+          pendingFocusItemIdRef.current = null
+        }
+      })
     },
-    [setFocusedItemId, virtualRowIndexByItemId]
+    [cancelPendingFocus, setFocusedItemId, virtualRowIndexByItemId]
   )
 
   const handleKeyDown = (e: KeyboardEvent): void => {
-    // Skip shortcuts when preview/detail panel is open or typing in an input/editor
-    if (isPreviewOpen || isInputFocused()) {
-      return
-    }
-
-    if (e.key === 'a' || e.key === 'A') {
-      if (e.metaKey || e.ctrlKey) {
-        e.preventDefault()
-        const allIds = new Set(visibleItems.map((i) => i.id))
-        onSelectionChange(allIds)
+    handleListViewKeyDown(e, {
+      isPreviewOpen,
+      isInBulkMode,
+      focusedItemId,
+      quickFileItemId,
+      visibleItems,
+      itemIndexById,
+      filteredFolders,
+      onPreview,
+      onSelectionChange,
+      onSelectionToggle: handleSelectionToggle,
+      onMoveFocus: moveFocusToItem,
+      onQuickFileFolderSelect: handleQuickFileFolderSelect,
+      onOpenQuickFile: (itemId) => {
+        setQuickFileItemId(itemId)
+        setQuickFileQuery('')
+        setHighlightedIndex(0)
+      },
+      onCloseQuickFile: () => {
+        setQuickFileItemId(null)
+        setQuickFileQuery('')
       }
-      return
-    }
-
-    // Do not hijack system/app modifier chords (Cmd+K, Cmd+J, Cmd+ArrowDown, etc.).
-    if (e.metaKey || e.ctrlKey || e.altKey) {
-      return
-    }
-
-    const currentIndex = focusedItemId !== null ? (itemIndexById.get(focusedItemId) ?? -1) : -1
-
-    switch (e.key) {
-      case ' ':
-        e.preventDefault()
-        if (focusedItemId && !quickFileItemId) {
-          onPreview(focusedItemId)
-        }
-        break
-
-      case 'x':
-      case 'X':
-        if (focusedItemId) {
-          e.preventDefault()
-          handleSelectionToggle(focusedItemId, e.shiftKey)
-        }
-        break
-
-      case 'ArrowDown':
-      case 'j':
-        e.preventDefault()
-        if (quickFileItemId) return
-        if (currentIndex < visibleItems.length - 1) {
-          const nextId = visibleItems[currentIndex + 1].id
-          moveFocusToItem(nextId)
-          if (e.shiftKey && isInBulkMode) {
-            handleSelectionToggle(nextId, false)
-          }
-        }
-        break
-
-      case 'ArrowUp':
-      case 'k':
-        e.preventDefault()
-        if (quickFileItemId) return
-        if (currentIndex > 0) {
-          const prevId = visibleItems[currentIndex - 1].id
-          moveFocusToItem(prevId)
-          if (e.shiftKey && isInBulkMode) {
-            handleSelectionToggle(prevId, false)
-          }
-        }
-        break
-
-      case 'Home':
-        e.preventDefault()
-        if (quickFileItemId) return
-        if (visibleItems.length > 0) {
-          moveFocusToItem(visibleItems[0].id)
-        }
-        break
-
-      case 'End':
-        e.preventDefault()
-        if (quickFileItemId) return
-        if (visibleItems.length > 0) {
-          moveFocusToItem(visibleItems[visibleItems.length - 1].id)
-        }
-        break
-
-      case 'PageDown':
-        e.preventDefault()
-        if (quickFileItemId) return
-        if (visibleItems.length > 0) {
-          const targetIndex = Math.min(currentIndex + 10, visibleItems.length - 1)
-          moveFocusToItem(visibleItems[targetIndex].id)
-        }
-        break
-
-      case 'PageUp':
-        e.preventDefault()
-        if (quickFileItemId) return
-        if (visibleItems.length > 0) {
-          const targetIndex = Math.max(currentIndex - 10, 0)
-          moveFocusToItem(visibleItems[targetIndex].id)
-        }
-        break
-
-      // Delete/Backspace and O belong to the page's useInboxKeyboard, which
-      // knows bulk mode; handling them here too acted twice per press.
-      case '1':
-      case '2':
-      case '3':
-      case '4':
-      case '5':
-        if (quickFileItemId && filteredFolders.length > 0) {
-          const index = parseInt(e.key, 10) - 1
-          if (index < filteredFolders.length) {
-            e.preventDefault()
-            handleQuickFileFolderSelect(filteredFolders[index])
-          }
-        }
-        break
-
-      case '.':
-      case 'f':
-      case 'F':
-        if (focusedItemId && !quickFileItemId && !isInBulkMode) {
-          e.preventDefault()
-          setQuickFileItemId(focusedItemId)
-          setQuickFileQuery('')
-          setHighlightedIndex(0)
-        }
-        break
-
-      case 'Enter':
-        // Preview is opened on click, Enter does nothing special now
-        break
-
-      case 'Escape':
-        if (quickFileItemId) {
-          e.preventDefault()
-          setQuickFileItemId(null)
-          setQuickFileQuery('')
-        } else if (isInBulkMode) {
-          e.preventDefault()
-          onSelectionChange(new Set())
-        }
-        break
-    }
+    })
   }
 
   // Bind the document keydown listener once and read the latest handler from a
@@ -508,22 +449,35 @@ const ListView = ({
     return () => document.removeEventListener('mousedown', handleClickOutside)
   }, [quickFileItemId])
 
-  // Non-virtualized pagination support (small pages with hasMore: true)
+  // Non-virtualized pagination support (small pages or filtered/collapsed lists with hasMore: true)
+  const loadedItemCount = items.length
   useEffect(() => {
     if (isVirtualized || !hasMore || isLoadingMore || !onLoadMore) return undefined
     const el = resolveScrollElement()
     if (!el) return undefined
 
+    let requested = false
     const maybeLoadMore = (): void => {
-      if (el.clientHeight <= 0) return
-      if (el.scrollTop + el.clientHeight >= el.scrollHeight - 300) {
+      if (requested || el.clientHeight <= 0) return
+      if (loadedItemCount === 0 || el.scrollTop + el.clientHeight >= el.scrollHeight - 300) {
+        requested = true
         onLoadMore()
       }
     }
 
+    maybeLoadMore()
     el.addEventListener('scroll', maybeLoadMore, { passive: true })
-    return () => el.removeEventListener('scroll', maybeLoadMore)
-  }, [isVirtualized, hasMore, isLoadingMore, onLoadMore, resolveScrollElement])
+    let observer: ResizeObserver | null = null
+    if (typeof ResizeObserver !== 'undefined') {
+      observer = new ResizeObserver(maybeLoadMore)
+      observer.observe(el)
+      if (containerRef.current) observer.observe(containerRef.current)
+    }
+    return () => {
+      el.removeEventListener('scroll', maybeLoadMore)
+      observer?.disconnect()
+    }
+  }, [isVirtualized, hasMore, isLoadingMore, onLoadMore, resolveScrollElement, loadedItemCount])
 
   // Quick-File handlers (ref-backed so they stay stable across keystrokes)
   const filteredFoldersRef = useRef(filteredFolders)
@@ -619,13 +573,20 @@ const ListView = ({
     [itemById]
   )
 
+  const contextMenuTarget = contextMenuItemId ? itemById.get(contextMenuItemId) : undefined
+  const canRenameContextTarget = Boolean(contextMenuTarget && canRenameInboxItem(contextMenuTarget))
+
   const handleContextRename = useCallback((): void => {
-    if (contextMenuItemId) {
+    if (!contextMenuItemId) return
+    const target = itemById.get(contextMenuItemId)
+    if (target && canRenameInboxItem(target)) {
       setRenamingItemId(contextMenuItemId)
     }
-  }, [contextMenuItemId])
+  }, [contextMenuItemId, itemById])
 
   const openContextMenuItemId = isContextMenuOpen ? contextMenuItemId : null
+  const activeRenamingItemId =
+    renamingItemId !== null && itemIndexById.has(renamingItemId) ? renamingItemId : null
 
   const listBody = isVirtualized ? (
     <VirtualizedInboxList
@@ -643,7 +604,7 @@ const ListView = ({
       quickFileQuery={quickFileQuery}
       highlightedIndex={highlightedIndex}
       vaultFolders={vaultFolders}
-      renamingItemId={renamingItemId}
+      renamingItemId={activeRenamingItemId}
       activeSnoozeItemId={activeSnoozeItemId}
       openContextMenuItemId={openContextMenuItemId}
       ariaLabel={t('list.ariaLabel')}
@@ -716,7 +677,7 @@ const ListView = ({
                     onFocus={handleItemFocus}
                     useHoistedContextMenu
                     isContextMenuOpen={openContextMenuItemId === item.id}
-                    isRenaming={renamingItemId === item.id}
+                    isRenaming={activeRenamingItemId === item.id}
                     onStartRename={handleStartRename}
                     onCancelRename={handleCancelRename}
                     onSnoozeOpenChange={handleSnoozeOpenChange}
@@ -760,7 +721,7 @@ const ListView = ({
         <div>{listBody}</div>
       </ContextMenuTrigger>
       <ContextMenuContent>
-        <ContextMenuItem onSelect={handleContextRename}>
+        <ContextMenuItem disabled={!canRenameContextTarget} onSelect={handleContextRename}>
           <Pencil className="me-2 h-4 w-4" />
           {t('list.rename')}
         </ContextMenuItem>

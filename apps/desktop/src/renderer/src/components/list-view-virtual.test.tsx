@@ -446,4 +446,159 @@ describe('ListView real-component virtualization, lazy actions, and hoisted menu
     })
     expect(onFocusedItemChange).toHaveBeenLastCalledWith('item-0')
   })
+
+  it('subtracts scrollMargin when the virtualized list is offset below the floating toolbar', () => {
+    const offsetTopDesc = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetTop')
+    const offsetHeightDesc = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetHeight')
+    Object.defineProperty(HTMLElement.prototype, 'offsetTop', {
+      configurable: true,
+      get(this: HTMLElement) {
+        return this.tagName === 'UL' ? 46 : 0
+      }
+    })
+    Object.defineProperty(HTMLElement.prototype, 'offsetHeight', {
+      configurable: true,
+      get(this: HTMLElement) {
+        return this.dataset.index !== undefined ? 36 : 0
+      }
+    })
+
+    try {
+      const { container } = renderWithQuery(
+        <StatefulListHarness items={makeInboxItems(60)} density="compact" />
+      )
+
+      const slot0 = container.querySelector<HTMLElement>('li[data-index="0"]')
+      const slot1 = container.querySelector<HTMLElement>('li[data-index="1"]')
+      expect(slot0).not.toBeNull()
+      expect(slot1).not.toBeNull()
+      expect(slot0?.style.transform).toBe('translateY(0px)')
+      expect(slot1?.style.transform).toBe('translateY(36px)')
+    } finally {
+      if (offsetTopDesc) {
+        Object.defineProperty(HTMLElement.prototype, 'offsetTop', offsetTopDesc)
+      }
+      if (offsetHeightDesc) {
+        Object.defineProperty(HTMLElement.prototype, 'offsetHeight', offsetHeightDesc)
+      }
+    }
+  })
+
+  it('triggers onLoadMore immediately for short non-virtualized lists when scrollHeight <= clientHeight', () => {
+    const onLoadMore = vi.fn()
+    const items = makeInboxItems(4)
+    const clientHeightDesc = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientHeight')
+    const scrollHeightDesc = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollHeight')
+    Object.defineProperty(HTMLElement.prototype, 'clientHeight', {
+      configurable: true,
+      get(this: HTMLElement) {
+        return this.hasAttribute('data-inbox-scroll') ? 600 : 0
+      }
+    })
+    Object.defineProperty(HTMLElement.prototype, 'scrollHeight', {
+      configurable: true,
+      get(this: HTMLElement) {
+        return this.hasAttribute('data-inbox-scroll') ? 180 : 0
+      }
+    })
+
+    try {
+      const { rerender } = renderWithQuery(
+        <StatefulListHarness items={items} hasMore isLoadingMore={false} onLoadMore={onLoadMore} />
+      )
+      expect(onLoadMore).toHaveBeenCalledTimes(1)
+
+      onLoadMore.mockClear()
+      rerender(
+        <QueryClientProvider
+          client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+        >
+          <StatefulListHarness items={items} hasMore isLoadingMore onLoadMore={onLoadMore} />
+        </QueryClientProvider>
+      )
+      expect(onLoadMore).not.toHaveBeenCalled()
+    } finally {
+      if (clientHeightDesc) {
+        Object.defineProperty(HTMLElement.prototype, 'clientHeight', clientHeightDesc)
+      }
+      if (scrollHeightDesc) {
+        Object.defineProperty(HTMLElement.prototype, 'scrollHeight', scrollHeightDesc)
+      }
+    }
+  })
+
+  it('syncs DOM focus on ArrowDown so F2 renames the newly focused row, respects Space on nested controls, and restores virtualized focus on End', async () => {
+    const user = userEvent.setup()
+    const onPreview = vi.fn()
+    const items = [
+      { ...makeInboxItems(1)[0], id: 'item-0', type: 'link' as const, title: 'Row zero' },
+      { ...makeInboxItems(1)[0], id: 'item-1', type: 'image' as const, title: 'Row one' },
+      { ...makeInboxItems(1)[0], id: 'item-2', type: 'pdf' as const, title: 'Row two' }
+    ]
+
+    const { container, unmount } = renderWithQuery(
+      <StatefulListHarness items={items} onPreview={onPreview} />
+    )
+
+    const row0 = container.querySelector<HTMLElement>('[data-item-id="item-0"]')!
+    act(() => {
+      row0.focus()
+    })
+    expect(document.activeElement).toBe(row0)
+
+    act(() => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }))
+    })
+    const row1 = container.querySelector<HTMLElement>('[data-item-id="item-1"]')!
+    expect(document.activeElement).toBe(row1)
+
+    fireEvent.keyDown(row1, { key: 'F2' })
+    const renameInput = screen.getByRole('textbox', { name: /rename/i })
+    await user.clear(renameInput)
+    await user.type(renameInput, 'Renamed row one{Enter}')
+    expect(mocks.updateInboxItem).toHaveBeenCalledWith({
+      id: 'item-1',
+      title: 'Renamed row one'
+    })
+
+    const checkbox = row1.querySelector<HTMLElement>('[role="checkbox"]')!
+    act(() => {
+      checkbox.focus()
+    })
+    const spaceOnCheckbox = new KeyboardEvent('keydown', {
+      key: ' ',
+      bubbles: true,
+      cancelable: true
+    })
+    checkbox.dispatchEvent(spaceOnCheckbox)
+    expect(onPreview).not.toHaveBeenCalled()
+    unmount()
+
+    const virtualItems = makeInboxItems(60)
+    const view = renderWithQuery(<StatefulListHarness items={virtualItems} />)
+    const scroller = screen.getByTestId('inbox-scroll-container')
+    setScrollerGeometry(scroller, 800, 600, 2400)
+    const scrollToSpy = vi.fn((arg: ScrollToOptions | number, y?: number) => {
+      const nextTop = typeof arg === 'number' ? (y ?? arg) : (arg?.top ?? 0)
+      scroller.scrollTop = nextTop
+      scroller.dispatchEvent(new Event('scroll'))
+    })
+    scroller.scrollTo = scrollToSpy as typeof scroller.scrollTo
+
+    const firstVirtualRow = view.container.querySelector<HTMLElement>('[data-item-id="item-0"]')!
+    act(() => {
+      firstVirtualRow.focus()
+    })
+    expect(document.activeElement).toBe(firstVirtualRow)
+
+    act(() => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true }))
+    })
+
+    expect(scrollToSpy).toHaveBeenCalled()
+    const lastVirtualRow = view.container.querySelector<HTMLElement>('[data-item-id="item-59"]')
+    expect(lastVirtualRow).not.toBeNull()
+    expect(document.activeElement).toBe(lastVirtualRow)
+    view.unmount()
+  })
 })
