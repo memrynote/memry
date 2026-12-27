@@ -2522,6 +2522,31 @@
       "empty": "Még nincs rá hivatkozás jegyzetekben",
       "loading": "Betöltés…",
       "untitledCanvas": "Névtelen vászon"
+    },
+    "addToCanvas": {
+      "menuAction": "Hozzáadás vászonhoz…",
+      "title": "Kiemelés hozzáadása vászonhoz",
+      "description": "Helyezzen el egy hivatkozott kártyát innen: {source} ({page}. o.) egy vásznon.",
+      "searchPlaceholder": "Vásznak keresése vagy új elnevezése…",
+      "listAria": "Célvásznak",
+      "createNew": "Új vászon létrehozása",
+      "createNamed": "„{name}” vászon létrehozása",
+      "addAction": "Hozzáadás vászonhoz",
+      "createAndAddAction": "Létrehozás és hozzáadás",
+      "addedToast": "Hozzáadva ehhez: {title}",
+      "alreadyOnCanvasToast": "Már szerepel itt: {title}",
+      "openCanvas": "Vászon megnyitása",
+      "addFailed": "Nem sikerült hozzáadni a kiemelést a vászonhoz.",
+      "excludedBlocked": "Kizárt forrásból származó kiemelések nem adhatók vásznakhoz.",
+      "confirmLocalIntoCanvas": "Megértettem, hogy ez a vászon egy csak helyi PDF-kiemelésre fog hivatkozni.",
+      "localDragBlocked": "Csak helyi kiemelések nem húzhatók közvetlenül vászonra. Használja a Hozzáadás vászonhoz opciót a megerősítéshez."
+    },
+    "canvas": {
+      "showFullPage": "Teljes oldal megjelenítése",
+      "showExcerpt": "Részlet megjelenítése",
+      "fullPageBadge": "Teljes oldal",
+      "loadingFullPage": "{page}. oldal betöltése…",
+      "fullPageAlt": "{page}. oldal kontextus előnézete"
     }
   }
 }

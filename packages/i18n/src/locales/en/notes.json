@@ -2522,6 +2522,31 @@
       "empty": "Not referenced in any notes yet",
       "loading": "Loading…",
       "untitledCanvas": "Untitled canvas"
+    },
+    "addToCanvas": {
+      "menuAction": "Add to canvas…",
+      "title": "Add highlight to canvas",
+      "description": "Place a linked card from {source} (p. {page}) onto a canvas.",
+      "searchPlaceholder": "Search canvases or name a new one…",
+      "listAria": "Target canvases",
+      "createNew": "Create new canvas",
+      "createNamed": "Create canvas “{name}”",
+      "addAction": "Add to canvas",
+      "createAndAddAction": "Create & add",
+      "addedToast": "Added to {title}",
+      "alreadyOnCanvasToast": "Already on {title}",
+      "openCanvas": "Open canvas",
+      "addFailed": "Could not add highlight to canvas.",
+      "excludedBlocked": "Highlights from an excluded source cannot be added to canvases.",
+      "confirmLocalIntoCanvas": "I understand this canvas will link to a local-only PDF highlight.",
+      "localDragBlocked": "Local-only highlights cannot be dropped directly onto a canvas. Use Add to canvas to confirm."
+    },
+    "canvas": {
+      "showFullPage": "Show full page",
+      "showExcerpt": "Show excerpt",
+      "fullPageBadge": "Full page",
+      "loadingFullPage": "Loading page {page}…",
+      "fullPageAlt": "Page {page} context preview"
     }
   }
 }

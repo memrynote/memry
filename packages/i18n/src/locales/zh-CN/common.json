@@ -660,7 +660,8 @@
       "bulkLoadFailed": "无法加载条目",
       "bulkAdded": "{count, plural, other {已添加 # 张卡片}}",
       "bulkAddedSkipped": "{count, plural, other {已添加 # 张卡片}} · {skipped} 项已在画布上",
-      "bulkAllOnCanvas": "{count, plural, =1 {已在此画布上} other {全部 # 项已在此画布上}}"
+      "bulkAllOnCanvas": "{count, plural, =1 {已在此画布上} other {全部 # 项已在此画布上}}",
+      "addGroupPdfHighlights": "PDF 高亮"
     },
     "cluster": {
       "button": "建议分组",

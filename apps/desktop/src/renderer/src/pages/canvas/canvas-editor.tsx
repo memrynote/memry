@@ -81,6 +81,7 @@ import {
   CANVAS_VIEWPORT_KEY,
   parseCanvasViewport,
   sameViewport,
+  viewportAppState,
   viewportFromAppState,
   type CanvasViewport,
   type ViewportAppState
@@ -88,6 +89,12 @@ import {
 import { InsideCanvasSurfaceContext } from './canvas-surface-context'
 import { CanvasClusterSuggest } from './canvas-cluster-suggest'
 import { useAISettingsContext } from '@/contexts/ai-settings-context'
+import { parsePdfHighlightUri } from '@memry/contracts/pdf-highlights-api'
+import {
+  initialCanvasReturnOverride,
+  openPdfHighlightFromCanvas,
+  useCanvasPdfReturnRestore
+} from './canvas-pdf-highlight-actions'
 import { openLink } from '@/lib/external-link-guard'
 
 const log = createLogger('SpatialCanvas')
@@ -106,24 +113,6 @@ const SAVE_ATTEMPTS = 3
 const isCanvasConflict = (err: unknown): boolean =>
   typeof err === 'object' && err !== null && 'code' in err && err.code === 'canvas_conflict'
 
-/**
- * The appState slice that positions the camera.
- *
- * Cast because `zoom` is typed as a branded `NormalizedZoomValue` that the
- * library does not export a constructor for. The number is Excalidraw's own,
- * round-tripped through tab state, and `parseCanvasViewport` has already held it
- * to the library's range.
- */
-const viewportAppState = (
-  viewport: CanvasViewport
-): NonNullable<ExcalidrawInitialDataState['appState']> =>
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Excalidraw's initial appState is a full AppState partial; only the camera is known here
-  ({
-    scrollX: viewport.scrollX,
-    scrollY: viewport.scrollY,
-    zoom: { value: viewport.zoom }
-  }) as NonNullable<ExcalidrawInitialDataState['appState']>
-
 /** What a host that embeds the editor can ask of it. */
 export interface CanvasEditorHandle {
   /** Persist pending changes now rather than waiting out the autosave debounce. */
@@ -132,6 +121,7 @@ export interface CanvasEditorHandle {
 
 interface CanvasEditorProps {
   canvasId: string
+  canvasTitle?: string | null
   /** Serialized scene as stored (serializeAsJSON output), '' when never drawn on. */
   initialScene: string
   /**
@@ -162,6 +152,7 @@ interface CanvasEditorProps {
 
 export const CanvasEditor = ({
   canvasId,
+  canvasTitle = null,
   initialScene,
   initialSha256,
   initialUpdatedAt,
@@ -309,36 +300,31 @@ export const CanvasEditor = ({
   const diskBaseRef = useRef<DiskBase>(diskBase([], {}))
 
   const loadInitialData = useCallback((): ExcalidrawInitialDataState | null => {
-    const viewport = restoredViewportRef.current
+    const returnOverride = initialCanvasReturnOverride(canvasId, embedded)
+    const viewport = returnOverride?.viewport ?? restoredViewportRef.current
+    const initialCamera = returnOverride?.appState ?? (viewport ? viewportAppState(viewport) : {})
     if (!initialScene) {
-      // Never drawn on — but the user may still have panned or zoomed here, and
-      // an empty canvas is the easiest place of all to get lost in.
-      return viewport
-        ? ({
-            elements: [],
-            appState: viewportAppState(viewport),
-            scrollToContent: false
-          } satisfies ExcalidrawInitialDataState)
-        : null
+      return viewport ? { elements: [], appState: initialCamera, scrollToContent: false } : null
     }
-    // serializeAsJSON output: { elements, appState, files } plus metadata
-    // keys initialData ignores. Its exported appState is already cleaned
-    // (no volatile keys, no collaborators), so it restores as-is. Corruption
-    // was already ruled out above, so a throw here cannot happen — but if it
-    // ever did, Excalidraw catches it and surfaces its own error message
-    // rather than mounting a silently empty scene.
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- untyped JSON or persisted data narrowed at its boundary; fields are read defensively after
     const parsed = JSON.parse(initialScene) as ExcalidrawInitialDataState
     diskBaseRef.current = diskBase(parsed.elements ?? [], parsed.appState)
     return {
       elements: parsed.elements ?? [],
-      appState: { ...parsed.appState, ...(viewport ? viewportAppState(viewport) : {}) },
+      appState: { ...parsed.appState, ...initialCamera },
       files: sceneFilesForWebview(parsed.files),
-      // `scrollToContent` runs AFTER the appState restore and would undo it, so
-      // it stays the fallback for a tab that has no camera of its own yet.
       scrollToContent: viewport === null
-    } satisfies ExcalidrawInitialDataState
-  }, [initialScene])
+    }
+  }, [canvasId, embedded, initialScene])
+
+  useCanvasPdfReturnRestore({
+    api,
+    canvasId,
+    wrapperRef,
+    embedded,
+    viewportRef,
+    committedViewportRef
+  })
 
   // An embedded board has no camera of its own, and `scrollToContent` only
   // centres the drawing at 100%: a sketch wider than the block would open
@@ -838,6 +824,20 @@ export const CanvasEditor = ({
    */
   const openMemryTarget = useCallback(
     async (href: string): Promise<void> => {
+      const pdfHighlightId = parsePdfHighlightUri(href)
+      if (pdfHighlightId) {
+        await openPdfHighlightFromCanvas({
+          idOrUri: pdfHighlightId,
+          excalidrawAPI: apiRef.current,
+          canvasId,
+          canvasTitle,
+          fallbackTitle: t('canvas.untitled'),
+          fallbackElementId: '',
+          embedded,
+          openTab: (tab) => openTab(tab)
+        })
+        return
+      }
       const parsed = parseMemryHref(href)
       if (!parsed) return
 
@@ -865,7 +865,7 @@ export const CanvasEditor = ({
 
       openTab(heading ? { ...tab, viewState: { ...tab.viewState, headingText: heading } } : tab)
     },
-    [openTab, t]
+    [canvasId, canvasTitle, embedded, openTab, t]
   )
 
   /**
@@ -1115,6 +1115,8 @@ export const CanvasEditor = ({
         {api ? (
           <>
             <CanvasCardLayer
+              canvasId={embedded ? undefined : canvasId}
+              canvasTitle={canvasTitle}
               excalidrawAPI={api}
               wrapperRef={wrapperRef}
               onSceneMutated={() => persisterRef.current?.notifyChange()}

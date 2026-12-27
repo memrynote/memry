@@ -660,7 +660,8 @@
       "bulkLoadFailed": "Elemente konnten nicht geladen werden",
       "bulkAdded": "{count, plural, one {# Karte hinzugefügt} other {# Karten hinzugefügt}}",
       "bulkAddedSkipped": "{count, plural, one {# Karte hinzugefügt} other {# Karten hinzugefügt}} · {skipped} bereits auf dem Canvas",
-      "bulkAllOnCanvas": "{count, plural, one {Bereits auf diesem Canvas} other {Alle # sind bereits auf diesem Canvas}}"
+      "bulkAllOnCanvas": "{count, plural, one {Bereits auf diesem Canvas} other {Alle # sind bereits auf diesem Canvas}}",
+      "addGroupPdfHighlights": "PDF-Markierungen"
     },
     "cluster": {
       "button": "Gruppen vorschlagen",

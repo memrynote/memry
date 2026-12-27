@@ -2522,6 +2522,31 @@
       "empty": "ยังไม่มีการอ้างอิงในโน้ตใด",
       "loading": "กำลังโหลด…",
       "untitledCanvas": "แคนวาสไม่มีชื่อ"
+    },
+    "addToCanvas": {
+      "menuAction": "เพิ่มไปยังแคนวาส…",
+      "title": "เพิ่มไฮไลต์ไปยังแคนวาส",
+      "description": "วางการ์ดที่ลิงก์จาก {source} (หน้า {page}) ลงบนแคนวาส",
+      "searchPlaceholder": "ค้นหาแคนวาสหรือตั้งชื่อใหม่…",
+      "listAria": "แคนวาสเป้าหมาย",
+      "createNew": "สร้างแคนวาสใหม่",
+      "createNamed": "สร้างแคนวาส “{name}”",
+      "addAction": "เพิ่มไปยังแคนวาส",
+      "createAndAddAction": "สร้างและเพิ่ม",
+      "addedToast": "เพิ่มไปยัง {title} แล้ว",
+      "alreadyOnCanvasToast": "อยู่ใน {title} แล้ว",
+      "openCanvas": "เปิดแคนวาส",
+      "addFailed": "ไม่สามารถเพิ่มไฮไลต์ไปยังแคนวาสได้",
+      "excludedBlocked": "ไม่สามารถเพิ่มไฮไลต์จากแหล่งที่ยกเว้นไปยังแคนวาสได้",
+      "confirmLocalIntoCanvas": "ฉันเข้าใจว่าแคนวาสนี้จะลิงก์ไปยังไฮไลต์ PDF แบบเฉพาะในเครื่องเท่านั้น",
+      "localDragBlocked": "ไม่สามารถวางไฮไลต์แบบเฉพาะในเครื่องลงบนแคนวาสโดยตรงได้ ใช้ “เพิ่มไปยังแคนวาส” เพื่อยืนยัน"
+    },
+    "canvas": {
+      "showFullPage": "แสดงทั้งหน้า",
+      "showExcerpt": "แสดงข้อความที่ตัดมา",
+      "fullPageBadge": "ทั้งหน้า",
+      "loadingFullPage": "กำลังโหลดหน้า {page}…",
+      "fullPageAlt": "ตัวอย่างบริบทหน้า {page}"
     }
   }
 }

@@ -19,6 +19,7 @@ import {
   Link2,
   MessageCircle,
   MoreHorizontal,
+  PenTool,
   Trash2
 } from '@/lib/icons'
 import { setPdfHighlightDragData } from '@/lib/drag-mime'
@@ -47,6 +48,7 @@ interface PdfHighlightCardProps {
   sourcePrivacy?: PdfHighlightSourcePrivacyView | null
   onJumpToPassage: (highlight: PdfHighlight) => void
   onAddToNote: (highlight: PdfHighlight) => void
+  onAddToCanvas?: (highlight: PdfHighlight) => void
   onRecoverAnchor?: (highlight: PdfHighlight) => void
   onRecolor: (highlightId: string, color: PdfHighlightColor) => void
   onEditComment: (highlightId: string, anchor: FloatingAnchorRect) => void
@@ -74,6 +76,7 @@ export function PdfHighlightCard({
   sourcePrivacy = null,
   onJumpToPassage,
   onAddToNote,
+  onAddToCanvas,
   onRecoverAnchor,
   onRecolor,
   onEditComment,
@@ -265,6 +268,15 @@ export function PdfHighlightCard({
                 <Link2 className="me-2 h-4 w-4" />
                 {t('pdfAnnotations.popover.copyLink')}
               </DropdownMenuItem>
+              {onAddToCanvas && (
+                <DropdownMenuItem
+                  data-testid="pdf-card-add-to-canvas-item"
+                  onClick={() => onAddToCanvas(highlight)}
+                >
+                  <PenTool className="me-2 h-4 w-4" />
+                  {t('pdfAnnotations.addToCanvas.menuAction')}
+                </DropdownMenuItem>
+              )}
               <DropdownMenuSeparator />
               <DropdownMenuItem
                 data-testid="pdf-card-delete-item"

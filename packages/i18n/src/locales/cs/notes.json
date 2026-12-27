@@ -2522,6 +2522,31 @@
       "empty": "Zatím bez odkazů v poznámkách",
       "loading": "Načítání…",
       "untitledCanvas": "Plátno bez názvu"
+    },
+    "addToCanvas": {
+      "menuAction": "Přidat na plátno…",
+      "title": "Přidat zvýraznění na plátno",
+      "description": "Umístěte propojenou kartu z {source} (str. {page}) na plátno.",
+      "searchPlaceholder": "Hledat plátna nebo pojmenovat nové…",
+      "listAria": "Cílová plátna",
+      "createNew": "Vytvořit nové plátno",
+      "createNamed": "Vytvořit plátno „{name}“",
+      "addAction": "Přidat na plátno",
+      "createAndAddAction": "Vytvořit a přidat",
+      "addedToast": "Přidáno na {title}",
+      "alreadyOnCanvasToast": "Již na plátně {title}",
+      "openCanvas": "Otevřít plátno",
+      "addFailed": "Zvýraznění se nepodařilo přidat na plátno.",
+      "excludedBlocked": "Zvýraznění z vyloučeného zdroje nelze přidávat na plátna.",
+      "confirmLocalIntoCanvas": "Rozumím, že toto plátno bude odkazovat na místní zvýraznění PDF.",
+      "localDragBlocked": "Pouze místní zvýraznění nelze přetáhnout přímo na plátno. Potvrďte pomocí Přidat na plátno."
+    },
+    "canvas": {
+      "showFullPage": "Zobrazit celou stránku",
+      "showExcerpt": "Zobrazit výňatek",
+      "fullPageBadge": "Celá stránka",
+      "loadingFullPage": "Načítání stránky {page}…",
+      "fullPageAlt": "Náhled kontextu stránky {page}"
     }
   }
 }

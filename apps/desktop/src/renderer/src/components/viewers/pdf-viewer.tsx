@@ -573,7 +573,14 @@ export function PdfViewer({
         onToggleAdaptToTheme={(checked) => {
           void updateEditorSettings({ pdfAdaptToTheme: checked })
         }}
-        backOriginTitle={matchingBackOrigin?.noteTitle ?? null}
+        backOriginTitle={
+          matchingBackOrigin
+            ? matchingBackOrigin.kind === 'canvas'
+              ? matchingBackOrigin.canvasTitle
+              : matchingBackOrigin.noteTitle
+            : null
+        }
+        backOriginKind={matchingBackOrigin?.kind ?? null}
         onBackToOrigin={matchingBackOrigin ? returnToBackOrigin : undefined}
         sourcePrivacy={controls.sourcePrivacy}
         onKeepLocal={controls.openKeepLocalDialog}
@@ -622,6 +629,7 @@ export function PdfViewer({
               onBackToPdf={() => setSourceNoteOpen(false)}
               onJumpToPassage={handleJumpToHighlight}
               onAddToNote={handleAddHighlightToNote}
+              onAddToCanvas={controls.openAddToCanvas}
             />
           ) : (
             /* oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- pointer-only wrapper; keyboard access is provided by the inner controls */
@@ -671,6 +679,7 @@ export function PdfViewer({
               sourcePrivacy={controls.sourcePrivacy}
               onJumpToPassage={handleJumpToHighlight}
               onAddToNote={handleAddHighlightToNote}
+              onAddToCanvas={controls.openAddToCanvas}
               onRecoverAnchor={(highlight) =>
                 void controls.openAnchorRecovery(highlight, pdfDocument)
               }
@@ -689,6 +698,7 @@ export function PdfViewer({
       <PdfAnnotationPortals
         annotations={annotations}
         onAddToNote={handleAddHighlightToNote}
+        onAddToCanvas={controls.openAddToCanvas}
         onDeleteHighlight={(id) => void controls.requestDeleteHighlight(id)}
       />
       <PdfAnnotationDialogs

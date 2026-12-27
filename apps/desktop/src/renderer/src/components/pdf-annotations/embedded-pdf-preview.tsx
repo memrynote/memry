@@ -277,9 +277,14 @@ export function EmbeddedPdfPreview({
     annotations.resolvedSource &&
     backOrigin.targetSourceKind === annotations.resolvedSource.sourceKind &&
     backOrigin.targetSourceId === annotations.resolvedSource.sourceId &&
-    backOrigin.noteId !== noteId
+    (backOrigin.kind === 'canvas' || backOrigin.noteId !== noteId)
       ? backOrigin
       : null
+  const backOriginLabel = matchingBackOrigin
+    ? matchingBackOrigin.kind === 'canvas'
+      ? matchingBackOrigin.canvasTitle
+      : matchingBackOrigin.noteTitle
+    : null
 
   const commitResize = useCallback(
     (nextWidth: number, nextHeight: number) => {
@@ -471,10 +476,15 @@ export function EmbeddedPdfPreview({
         {/* Quiet highlight count pill + optional Back-to-note pill (`C3`) */}
         {!loading && !error && (
           <div className="absolute top-2 start-2 z-10 flex items-center gap-1.5">
-            {matchingBackOrigin && (
+            {matchingBackOrigin && backOriginLabel && (
               <button
                 type="button"
-                data-testid="pdf-embed-back-to-note-btn"
+                data-testid={
+                  matchingBackOrigin.kind === 'canvas'
+                    ? 'pdf-embed-back-to-canvas-btn'
+                    : 'pdf-embed-back-to-note-btn'
+                }
+                data-origin-kind={matchingBackOrigin.kind}
                 onPointerDown={(e) => e.stopPropagation()}
                 onClick={returnToBackOrigin}
                 className="inline-flex h-6 items-center gap-1 rounded-md border border-border bg-background/95 px-2 text-[11px] font-medium text-foreground shadow-sm transition-colors hover:bg-surface-active"
@@ -482,7 +492,7 @@ export function EmbeddedPdfPreview({
                 <ArrowLeft className="h-3 w-3" />
                 <span className="max-w-[140px] truncate">
                   {tPhaseF('pdfAnnotations.navigation.backToNote', {
-                    title: matchingBackOrigin.noteTitle
+                    title: backOriginLabel
                   })}
                 </span>
               </button>
@@ -605,6 +615,7 @@ export function EmbeddedPdfPreview({
       <PdfAnnotationPortals
         annotations={annotations}
         onAddToNote={controls.openAddToNote}
+        onAddToCanvas={controls.openAddToCanvas}
         onDeleteHighlight={(id) => void controls.requestDeleteHighlight(id)}
       />
       <PdfAnnotationDialogs resolvedSource={annotations.resolvedSource} controls={controls} />

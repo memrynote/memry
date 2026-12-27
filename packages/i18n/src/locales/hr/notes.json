@@ -2522,6 +2522,31 @@
       "empty": "Još nema referenci u bilješkama",
       "loading": "Učitavanje…",
       "untitledCanvas": "Neimenovano platno"
+    },
+    "addToCanvas": {
+      "menuAction": "Dodaj na platno…",
+      "title": "Dodaj isticanje na platno",
+      "description": "Postavite povezanu karticu iz {source} (str. {page}) na platno.",
+      "searchPlaceholder": "Pretražite platna ili nazovite novo…",
+      "listAria": "Odredišna platna",
+      "createNew": "Stvori novo platno",
+      "createNamed": "Stvori platno „{name}“",
+      "addAction": "Dodaj na platno",
+      "createAndAddAction": "Stvori i dodaj",
+      "addedToast": "Dodano na {title}",
+      "alreadyOnCanvasToast": "Već je na {title}",
+      "openCanvas": "Otvori platno",
+      "addFailed": "Nije moguće dodati isticanje na platno.",
+      "excludedBlocked": "Isticanja iz isključenog izvora ne mogu se dodati na platna.",
+      "confirmLocalIntoCanvas": "Razumijem da će ovo platno imati poveznicu na isključivo lokalno PDF isticanje.",
+      "localDragBlocked": "Isključivo lokalna isticanja ne mogu se ispustiti izravno na platno. Upotrijebite Dodaj na platno za potvrdu."
+    },
+    "canvas": {
+      "showFullPage": "Prikaži cijelu stranicu",
+      "showExcerpt": "Prikaži izvadak",
+      "fullPageBadge": "Cijela stranica",
+      "loadingFullPage": "Učitavanje stranice {page}…",
+      "fullPageAlt": "Pregled konteksta stranice {page}"
     }
   }
 }

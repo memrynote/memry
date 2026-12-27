@@ -2522,6 +2522,31 @@
       "empty": "Încă fără referințe în note",
       "loading": "Se încarcă…",
       "untitledCanvas": "Planșă fără titlu"
+    },
+    "addToCanvas": {
+      "menuAction": "Adaugă pe pânză…",
+      "title": "Adaugă evidențierea pe pânză",
+      "description": "Plasează un card legat din {source} (p. {page}) pe o pânză.",
+      "searchPlaceholder": "Caută pânze sau denumește una nouă…",
+      "listAria": "Pânze țintă",
+      "createNew": "Creează pânză nouă",
+      "createNamed": "Creează pânza „{name}”",
+      "addAction": "Adaugă pe pânză",
+      "createAndAddAction": "Creează și adaugă",
+      "addedToast": "Adăugat în {title}",
+      "alreadyOnCanvasToast": "Este deja în {title}",
+      "openCanvas": "Deschide pânza",
+      "addFailed": "Nu s-a putut adăuga evidențierea pe pânză.",
+      "excludedBlocked": "Evidențierile dintr-o sursă exclusă nu pot fi adăugate pe pânze.",
+      "confirmLocalIntoCanvas": "Înțeleg că această pânză va conține o legătură către o evidențiere PDF doar locală.",
+      "localDragBlocked": "Evidențierile doar locale nu pot fi plasate direct pe o pânză. Folosește Adaugă pe pânză pentru a confirma."
+    },
+    "canvas": {
+      "showFullPage": "Afișează pagina completă",
+      "showExcerpt": "Afișează fragmentul",
+      "fullPageBadge": "Pagină completă",
+      "loadingFullPage": "Se încarcă pagina {page}…",
+      "fullPageAlt": "Previzualizare context pagina {page}"
     }
   }
 }

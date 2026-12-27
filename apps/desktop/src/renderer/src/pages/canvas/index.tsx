@@ -119,6 +119,7 @@ export const CanvasPage = ({ canvasId }: CanvasPageProps): React.JSX.Element => 
         <LazyCanvasEditor
           key={canvas.id}
           canvasId={canvas.id}
+          canvasTitle={canvas.title}
           initialScene={canvas.scene}
           initialSha256={canvas.sha256}
           initialUpdatedAt={canvas.updatedAt}

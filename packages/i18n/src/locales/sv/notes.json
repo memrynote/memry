@@ -2522,6 +2522,31 @@
       "empty": "Inte refererad i några anteckningar ännu",
       "loading": "Laddar…",
       "untitledCanvas": "Namnlös canvas"
+    },
+    "addToCanvas": {
+      "menuAction": "Lägg till på arbetsyta…",
+      "title": "Lägg till markering på arbetsyta",
+      "description": "Placera ett länkat kort från {source} (s. {page}) på en arbetsyta.",
+      "searchPlaceholder": "Sök arbetsytor eller namnge en ny…",
+      "listAria": "Målarbetsytor",
+      "createNew": "Skapa ny arbetsyta",
+      "createNamed": "Skapa arbetsytan “{name}”",
+      "addAction": "Lägg till på arbetsyta",
+      "createAndAddAction": "Skapa och lägg till",
+      "addedToast": "Lagt till på {title}",
+      "alreadyOnCanvasToast": "Finns redan på {title}",
+      "openCanvas": "Öppna arbetsyta",
+      "addFailed": "Kunde inte lägga till markeringen på arbetsytan.",
+      "excludedBlocked": "Markeringar från en exkluderad källa kan inte läggas till på arbetsytor.",
+      "confirmLocalIntoCanvas": "Jag förstår att denna arbetsyta länkar till en enbart lokal PDF-markering.",
+      "localDragBlocked": "Enbart lokala markeringar kan inte släppas direkt på en arbetsyta. Använd Lägg till på arbetsyta för att bekräfta."
+    },
+    "canvas": {
+      "showFullPage": "Visa hel sida",
+      "showExcerpt": "Visa utdrag",
+      "fullPageBadge": "Hel sida",
+      "loadingFullPage": "Läser in sida {page}…",
+      "fullPageAlt": "Kontextförhandsvisning av sida {page}"
     }
   }
 }

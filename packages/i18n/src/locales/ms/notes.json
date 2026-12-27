@@ -2522,6 +2522,31 @@
       "empty": "Belum dirujuk dalam mana-mana nota",
       "loading": "Memuatkan…",
       "untitledCanvas": "Kanvas tanpa tajuk"
+    },
+    "addToCanvas": {
+      "menuAction": "Tambah ke kanvas…",
+      "title": "Tambah sorotan ke kanvas",
+      "description": "Letakkan kad terpaut daripada {source} (h. {page}) ke atas kanvas.",
+      "searchPlaceholder": "Cari kanvas atau namakan yang baharu…",
+      "listAria": "Kanvas sasaran",
+      "createNew": "Cipta kanvas baharu",
+      "createNamed": "Cipta kanvas “{name}”",
+      "addAction": "Tambah ke kanvas",
+      "createAndAddAction": "Cipta & tambah",
+      "addedToast": "Ditambah ke {title}",
+      "alreadyOnCanvasToast": "Sudah berada di {title}",
+      "openCanvas": "Buka kanvas",
+      "addFailed": "Tidak dapat menambah sorotan ke kanvas.",
+      "excludedBlocked": "Sorotan daripada sumber yang dikecualikan tidak boleh ditambah ke kanvas.",
+      "confirmLocalIntoCanvas": "Saya faham kanvas ini akan memaut kepada sorotan PDF tempatan sahaja.",
+      "localDragBlocked": "Sorotan tempatan sahaja tidak boleh dilepaskan terus ke kanvas. Gunakan Tambah ke kanvas untuk mengesahkan."
+    },
+    "canvas": {
+      "showFullPage": "Tunjukkan halaman penuh",
+      "showExcerpt": "Tunjukkan petikan",
+      "fullPageBadge": "Halaman penuh",
+      "loadingFullPage": "Memuatkan halaman {page}…",
+      "fullPageAlt": "Pratonton konteks halaman {page}"
     }
   }
 }

@@ -2522,6 +2522,31 @@
       "empty": "Henüz hiçbir notta referans yok",
       "loading": "Yükleniyor…",
       "untitledCanvas": "Adsız tuval"
+    },
+    "addToCanvas": {
+      "menuAction": "Tuvale ekle…",
+      "title": "Vurguyu tuvale ekle",
+      "description": "{source} (s. {page}) kaynağından bağlantılı bir kartı tuvale yerleştirin.",
+      "searchPlaceholder": "Tuvallerde ara veya yeni bir ad gir…",
+      "listAria": "Hedef tuvaller",
+      "createNew": "Yeni tuval oluştur",
+      "createNamed": "“{name}” tuvalini oluştur",
+      "addAction": "Tuvale ekle",
+      "createAndAddAction": "Oluştur ve ekle",
+      "addedToast": "{title} tuvaline eklendi",
+      "alreadyOnCanvasToast": "{title} tuvalinde zaten var",
+      "openCanvas": "Tuvali aç",
+      "addFailed": "Vurgu tuvale eklenemedi.",
+      "excludedBlocked": "Hariç tutulan bir kaynaktaki vurgular tuvallerle paylaşılamaz.",
+      "confirmLocalIntoCanvas": "Bu tuvalin yalnızca yerel bir PDF vurgusuna bağlantı vereceğini anlıyorum.",
+      "localDragBlocked": "Yalnızca yerel vurgular doğrudan tuvale bırakılamaz. Onaylamak için Tuvale ekle seçeneğini kullanın."
+    },
+    "canvas": {
+      "showFullPage": "Tam sayfayı göster",
+      "showExcerpt": "Alıntıyı göster",
+      "fullPageBadge": "Tam sayfa",
+      "loadingFullPage": "Sayfa {page} yükleniyor…",
+      "fullPageAlt": "Sayfa {page} bağlam önizlemesi"
     }
   }
 }

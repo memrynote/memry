@@ -2522,6 +2522,31 @@
       "empty": "Hindi pa ginagamit sa anumang tala",
       "loading": "Naglo-load…",
       "untitledCanvas": "Canvas na walang pamagat"
+    },
+    "addToCanvas": {
+      "menuAction": "Idagdag sa canvas…",
+      "title": "Idagdag ang highlight sa canvas",
+      "description": "Maglagay ng naka-link na card mula sa {source} (p. {page}) sa isang canvas.",
+      "searchPlaceholder": "Maghanap ng canvas o magpangalan ng bago…",
+      "listAria": "Mga target na canvas",
+      "createNew": "Gumawa ng bagong canvas",
+      "createNamed": "Gumawa ng canvas na “{name}”",
+      "addAction": "Idagdag sa canvas",
+      "createAndAddAction": "Gumawa at idagdag",
+      "addedToast": "Idinagdag sa {title}",
+      "alreadyOnCanvasToast": "Nasa {title} na",
+      "openCanvas": "Buksan ang canvas",
+      "addFailed": "Hindi maidagdag ang highlight sa canvas.",
+      "excludedBlocked": "Hindi maaaring idagdag sa canvas ang mga highlight mula sa ibinukod na source.",
+      "confirmLocalIntoCanvas": "Nauunawaan kong magli-link ang canvas na ito sa isang lokal lang na PDF highlight.",
+      "localDragBlocked": "Hindi maaaring i-drop nang direkta sa canvas ang mga lokal lang na highlight. Gamitin ang Idagdag sa canvas upang kumpirmahin."
+    },
+    "canvas": {
+      "showFullPage": "Ipakita ang buong pahina",
+      "showExcerpt": "Ipakita ang sipi",
+      "fullPageBadge": "Buong pahina",
+      "loadingFullPage": "Nilo-load ang pahina {page}…",
+      "fullPageAlt": "Preview ng konteksto ng pahina {page}"
     }
   }
 }

@@ -660,7 +660,8 @@
       "bulkLoadFailed": "Не вдалося завантажити елементи",
       "bulkAdded": "{count, plural, one {Додано # картку} few {Додано # картки} many {Додано # карток} other {Додано # картки}}",
       "bulkAddedSkipped": "{count, plural, one {Додано # картку} few {Додано # картки} many {Додано # карток} other {Додано # картки}} · {skipped} уже на полотні",
-      "bulkAllOnCanvas": "{count, plural, =1 {Уже на цьому полотні} one {Усі # уже на цьому полотні} few {Усі # уже на цьому полотні} many {Усі # уже на цьому полотні} other {Усі # уже на цьому полотні}}"
+      "bulkAllOnCanvas": "{count, plural, =1 {Уже на цьому полотні} one {Усі # уже на цьому полотні} few {Усі # уже на цьому полотні} many {Усі # уже на цьому полотні} other {Усі # уже на цьому полотні}}",
+      "addGroupPdfHighlights": "Виділення PDF"
     },
     "cluster": {
       "button": "Запропонувати групи",

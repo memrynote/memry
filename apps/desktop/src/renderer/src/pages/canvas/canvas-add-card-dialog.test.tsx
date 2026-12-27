@@ -9,6 +9,7 @@ Element.prototype.scrollIntoView = vi.fn()
 interface Sources {
   results: unknown[]
   files?: unknown[]
+  pdfHighlights?: unknown[]
   events: unknown[]
   projects?: unknown[]
   loading: boolean
@@ -50,6 +51,7 @@ vi.mock('./use-canvas-add-search', () => ({
   useCanvasAddSearch: () => ({
     ...mocks.sources,
     files: mocks.sources.files ?? [],
+    pdfHighlights: mocks.sources.pdfHighlights ?? [],
     projects: mocks.sources.projects ?? []
   })
 }))

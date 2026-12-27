@@ -2522,6 +2522,31 @@
       "empty": "아직 참조하는 노트가 없습니다",
       "loading": "불러오는 중…",
       "untitledCanvas": "제목 없는 캔버스"
+    },
+    "addToCanvas": {
+      "menuAction": "캔버스에 추가…",
+      "title": "하이라이트를 캔버스에 추가",
+      "description": "{source} (p. {page})의 연결된 카드를 캔버스에 배치합니다.",
+      "searchPlaceholder": "캔버스 검색 또는 새 이름 입력…",
+      "listAria": "대상 캔버스",
+      "createNew": "새 캔버스 만들기",
+      "createNamed": "“{name}” 캔버스 만들기",
+      "addAction": "캔버스에 추가",
+      "createAndAddAction": "만들고 추가",
+      "addedToast": "{title}에 추가됨",
+      "alreadyOnCanvasToast": "{title}에 이미 있음",
+      "openCanvas": "캔버스 열기",
+      "addFailed": "하이라이트를 캔버스에 추가할 수 없습니다.",
+      "excludedBlocked": "제외된 소스의 하이라이트는 캔버스에 추가할 수 없습니다.",
+      "confirmLocalIntoCanvas": "이 캔버스가 로컬 전용 PDF 하이라이트에 연결됨을 이해합니다.",
+      "localDragBlocked": "로컬 전용 하이라이트는 캔버스에 직접 놓을 수 없습니다. 캔버스에 추가를 사용해 확인하세요."
+    },
+    "canvas": {
+      "showFullPage": "전체 페이지 보기",
+      "showExcerpt": "발췌 보기",
+      "fullPageBadge": "전체 페이지",
+      "loadingFullPage": "{page}페이지 불러오는 중…",
+      "fullPageAlt": "{page}페이지 컨텍스트 미리보기"
     }
   }
 }

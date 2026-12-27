@@ -13,6 +13,10 @@ import { useEffect, useState } from 'react'
 import type { CalendarEventSearchItem } from '@memry/contracts/calendar-api'
 import type { NoteFileType, SearchResultItem } from '@memry/contracts/search-api'
 import { calendarService } from '@/services/calendar-service'
+import {
+  pdfHighlightsService,
+  type PdfHighlightSearchHitView
+} from '@/services/pdf-highlights-service'
 import { searchService } from '@/services/search-service'
 import { tasksService, type ProjectWithStats } from '@/services/tasks-service'
 import { createLogger } from '@/lib/logger'
@@ -39,6 +43,7 @@ export interface CanvasAddSources {
   results: SearchResultItem[]
   /** Binary "note" rows only; the binary-only call's task hits duplicate `results`. */
   files: SearchResultItem[]
+  pdfHighlights: PdfHighlightSearchHitView[]
   events: CalendarEventSearchItem[]
   projects: ProjectWithStats[]
   loading: boolean
@@ -47,6 +52,7 @@ export interface CanvasAddSources {
 export function useCanvasAddSearch(open: boolean, query: string): CanvasAddSources {
   const [results, setResults] = useState<SearchResultItem[]>([])
   const [files, setFiles] = useState<SearchResultItem[]>([])
+  const [pdfHighlights, setPdfHighlights] = useState<PdfHighlightSearchHitView[]>([])
   const [events, setEvents] = useState<CalendarEventSearchItem[]>([])
   const [projects, setProjects] = useState<ProjectWithStats[]>([])
   const [loading, setLoading] = useState(false)
@@ -76,6 +82,7 @@ export function useCanvasAddSearch(open: boolean, query: string): CanvasAddSourc
       // oxlint-disable-next-line react/set-state-in-effect -- effect syncs with an external system (IPC fetch/subscription); state set is the result of that sync
       setResults([])
       setFiles([])
+      setPdfHighlights([])
       setEvents([])
       setLoading(false)
       return undefined
@@ -122,9 +129,23 @@ export function useCanvasAddSearch(open: boolean, query: string): CanvasAddSourc
           }
         }
       )
-      void Promise.all([searching, searchingFiles, searchingEvents]).then(() => {
-        if (!cancelled) setLoading(false)
-      })
+      const searchingHighlights = pdfHighlightsService.search(trimmed, 10).then(
+        (hits) => {
+          if (!cancelled) setPdfHighlights(hits)
+          return undefined
+        },
+        (err: unknown) => {
+          if (!cancelled) {
+            log.error('Canvas add-card: PDF highlight search failed', err)
+            setPdfHighlights([])
+          }
+        }
+      )
+      void Promise.all([searching, searchingFiles, searchingEvents, searchingHighlights]).then(
+        () => {
+          if (!cancelled) setLoading(false)
+        }
+      )
     }, SEARCH_DEBOUNCE_MS)
     return () => {
       cancelled = true
@@ -132,5 +153,5 @@ export function useCanvasAddSearch(open: boolean, query: string): CanvasAddSourc
     }
   }, [open, query])
 
-  return { results, files, events, projects, loading }
+  return { results, files, pdfHighlights, events, projects, loading }
 }

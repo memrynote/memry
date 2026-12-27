@@ -2522,6 +2522,31 @@
       "empty": "Ikke referert i noen notater ennå",
       "loading": "Laster…",
       "untitledCanvas": "Navnløst lerret"
+    },
+    "addToCanvas": {
+      "menuAction": "Legg til på lerret…",
+      "title": "Legg til utheving på lerret",
+      "description": "Plasser et koblet kort fra {source} (s. {page}) på et lerret.",
+      "searchPlaceholder": "Søk etter lerret eller gi et nytt navn…",
+      "listAria": "Mållerret",
+      "createNew": "Opprett nytt lerret",
+      "createNamed": "Opprett lerretet «{name}»",
+      "addAction": "Legg til på lerret",
+      "createAndAddAction": "Opprett og legg til",
+      "addedToast": "Lagt til i {title}",
+      "alreadyOnCanvasToast": "Allerede på {title}",
+      "openCanvas": "Åpne lerret",
+      "addFailed": "Kunne ikke legge til uthevingen på lerretet.",
+      "excludedBlocked": "Uthevinger fra en ekskludert kilde kan ikke legges til på lerret.",
+      "confirmLocalIntoCanvas": "Jeg forstår at dette lerretet vil lenke til en kun-lokal PDF-utheving.",
+      "localDragBlocked": "Kun-lokale uthevinger kan ikke slippes direkte på et lerret. Bruk Legg til på lerret for å bekrefte."
+    },
+    "canvas": {
+      "showFullPage": "Vis hel side",
+      "showExcerpt": "Vis utdrag",
+      "fullPageBadge": "Hel side",
+      "loadingFullPage": "Laster inn side {page}…",
+      "fullPageAlt": "Kontekstforhåndsvisning av side {page}"
     }
   }
 }

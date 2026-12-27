@@ -660,7 +660,8 @@
       "bulkLoadFailed": "Det gick inte att läsa in objekten",
       "bulkAdded": "{count, plural, one {# kort tillagt} other {# kort tillagda}}",
       "bulkAddedSkipped": "{count, plural, one {# kort tillagt} other {# kort tillagda}} · {skipped} redan på canvasen",
-      "bulkAllOnCanvas": "{count, plural, one {Finns redan på den här canvasen} other {Alla # finns redan på den här canvasen}}"
+      "bulkAllOnCanvas": "{count, plural, one {Finns redan på den här canvasen} other {Alla # finns redan på den här canvasen}}",
+      "addGroupPdfHighlights": "PDF-markeringar"
     },
     "cluster": {
       "button": "Föreslå grupper",

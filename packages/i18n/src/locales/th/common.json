@@ -660,7 +660,8 @@
       "bulkLoadFailed": "โหลดรายการไม่สำเร็จ",
       "bulkAdded": "{count, plural, other {เพิ่มการ์ด # ใบแล้ว}}",
       "bulkAddedSkipped": "{count, plural, other {เพิ่มการ์ด # ใบแล้ว}} · {skipped} รายการอยู่บนแคนวาสแล้ว",
-      "bulkAllOnCanvas": "{count, plural, =1 {อยู่บนแคนวาสนี้แล้ว} other {ทั้ง # รายการอยู่บนแคนวาสนี้แล้ว}}"
+      "bulkAllOnCanvas": "{count, plural, =1 {อยู่บนแคนวาสนี้แล้ว} other {ทั้ง # รายการอยู่บนแคนวาสนี้แล้ว}}",
+      "addGroupPdfHighlights": "ไฮไลต์ PDF"
     },
     "cluster": {
       "button": "แนะนำกลุ่ม",

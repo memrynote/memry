@@ -36,7 +36,7 @@ import {
 const log = createLogger('PdfHighlightNav')
 
 // ---------------------------------------------------------------------------
-// Back-to-note origin store (C3)
+// Back-to-origin store (C3 note cursor + G3 canvas viewport & selection)
 // ---------------------------------------------------------------------------
 
 export interface NoteCursorSnapshot {
@@ -46,7 +46,15 @@ export interface NoteCursorSnapshot {
   readonly scrollTop: number | null
 }
 
-export interface PdfHighlightBackOrigin extends NoteCursorSnapshot {
+export interface CanvasReturnSnapshot {
+  readonly scrollX: number
+  readonly scrollY: number
+  readonly zoom: number
+  readonly selectedElementIds: readonly string[]
+}
+
+export interface PdfHighlightNoteBackOrigin extends NoteCursorSnapshot {
+  readonly kind: 'note'
   readonly noteId: string
   readonly noteTitle: string
   readonly targetSourceKind: PdfHighlightSourceKind
@@ -54,6 +62,18 @@ export interface PdfHighlightBackOrigin extends NoteCursorSnapshot {
   readonly highlightId: string
   readonly createdAt: number
 }
+
+export interface PdfHighlightCanvasBackOrigin extends CanvasReturnSnapshot {
+  readonly kind: 'canvas'
+  readonly canvasId: string
+  readonly canvasTitle: string
+  readonly targetSourceKind: PdfHighlightSourceKind
+  readonly targetSourceId: string
+  readonly highlightId: string
+  readonly createdAt: number
+}
+
+export type PdfHighlightBackOrigin = PdfHighlightNoteBackOrigin | PdfHighlightCanvasBackOrigin
 
 let currentBackOrigin: PdfHighlightBackOrigin | null = null
 const backOriginListeners = new Set<() => void>()
@@ -117,6 +137,42 @@ export function consumePendingNoteCursorRestore(noteId: string): NoteCursorSnaps
 export function subscribePendingNoteCursorRestore(listener: (noteId: string) => void): () => void {
   cursorRestoreListeners.add(listener)
   return () => cursorRestoreListeners.delete(listener)
+}
+
+// ---------------------------------------------------------------------------
+// Pending canvas restore / reveal channel (G3, D4)
+// ---------------------------------------------------------------------------
+
+export type PendingCanvasRestore =
+  | { readonly kind: 'viewport'; readonly snapshot: CanvasReturnSnapshot }
+  | { readonly kind: 'reveal_highlight'; readonly highlightId: string }
+
+const pendingCanvasRestores = new Map<string, PendingCanvasRestore>()
+const canvasRestoreListeners = new Set<(canvasId: string) => void>()
+
+export function savePendingCanvasRestore(canvasId: string, snapshot: CanvasReturnSnapshot): void {
+  pendingCanvasRestores.set(canvasId, { kind: 'viewport', snapshot })
+  for (const listener of canvasRestoreListeners) listener(canvasId)
+}
+
+export function savePendingCanvasHighlightReveal(canvasId: string, highlightId: string): void {
+  pendingCanvasRestores.set(canvasId, { kind: 'reveal_highlight', highlightId })
+  for (const listener of canvasRestoreListeners) listener(canvasId)
+}
+
+export function peekPendingCanvasRestore(canvasId: string): PendingCanvasRestore | null {
+  return pendingCanvasRestores.get(canvasId) ?? null
+}
+
+export function consumePendingCanvasRestore(canvasId: string): PendingCanvasRestore | null {
+  const entry = pendingCanvasRestores.get(canvasId) ?? null
+  if (entry) pendingCanvasRestores.delete(canvasId)
+  return entry
+}
+
+export function subscribePendingCanvasRestore(listener: (canvasId: string) => void): () => void {
+  canvasRestoreListeners.add(listener)
+  return () => canvasRestoreListeners.delete(listener)
 }
 
 /** Captures the active cursor & scroll state of the note editor currently mounted for `noteId`. */
@@ -246,6 +302,10 @@ export function consumePendingEmbeddedJump(
 export interface OpenPdfHighlightOptions {
   /** Originating note to enable single-click Back-to-cursor navigation (`C3`). */
   readonly fromNote?: { readonly noteId: string; readonly noteTitle: string } | null
+  /** Originating canvas to enable single-click Back-to-canvas restoring zoom/scroll/selection (`G3`). */
+  readonly fromCanvas?:
+    | ({ readonly canvasId: string; readonly canvasTitle: string } & CanvasReturnSnapshot)
+    | null
   /** Optional explicit tab placement (`newTab`, `backgroundTab`, `side`). */
   readonly open?: WikiLinkOpenTarget
   /** Optional fallback source when jumping from a deleted-highlight reference (`Open page N`). */
@@ -258,6 +318,183 @@ export interface OpenPdfHighlightOptions {
   } | null
 }
 
+export type DispatchPdfTab = (
+  tab: Omit<Tab, 'id' | 'openedAt' | 'lastAccessedAt'>,
+  open?: WikiLinkOpenTarget
+) => void
+
+/**
+ * Imperative core of `useOpenPdfHighlight.openPdfPage`, usable by surfaces
+ * (like `CanvasEditor` / `CanvasCardLayer`) that already own `openTab` and must
+ * not subscribe to general-settings IPC on mount.
+ */
+export async function openPdfPageWithTab(
+  source: {
+    sourceKind: PdfHighlightSourceKind
+    sourceId: string
+    ownerNoteId?: string | null
+    page: number
+    filename?: string
+    highlightId?: string
+  },
+  dispatchTab: DispatchPdfTab,
+  t: (key: string) => string,
+  options?: Pick<OpenPdfHighlightOptions, 'fromNote' | 'fromCanvas' | 'open'>
+): Promise<boolean> {
+  const now = Date.now()
+
+  if (options?.fromCanvas) {
+    recordPdfHighlightBackOrigin({
+      kind: 'canvas',
+      canvasId: options.fromCanvas.canvasId,
+      canvasTitle: options.fromCanvas.canvasTitle,
+      scrollX: options.fromCanvas.scrollX,
+      scrollY: options.fromCanvas.scrollY,
+      zoom: options.fromCanvas.zoom,
+      selectedElementIds: [...options.fromCanvas.selectedElementIds],
+      targetSourceKind: source.sourceKind,
+      targetSourceId: source.sourceId,
+      highlightId: source.highlightId ?? '',
+      createdAt: now
+    })
+  } else if (options?.fromNote) {
+    const cursor = captureNoteCursorSnapshot(options.fromNote.noteId)
+    recordPdfHighlightBackOrigin({
+      kind: 'note',
+      noteId: options.fromNote.noteId,
+      noteTitle: options.fromNote.noteTitle,
+      targetSourceKind: source.sourceKind,
+      targetSourceId: source.sourceId,
+      highlightId: source.highlightId ?? '',
+      createdAt: now,
+      ...cursor
+    })
+  }
+
+  if (source.sourceKind === 'file_note') {
+    const file = await notesService.getFile(source.sourceId).catch(() => null)
+    if (!file) {
+      toast.error(t('pdfAnnotations.broken.pdfNotFoundTitle'))
+      return false
+    }
+    dispatchTab(
+      {
+        type: 'file',
+        title: file.title || source.filename || 'PDF',
+        icon: 'file-pdf',
+        path: `/file/${source.sourceId}`,
+        entityId: source.sourceId,
+        isPinned: false,
+        isModified: false,
+        isPreview: false,
+        isDeleted: false,
+        viewState: {
+          [FILE_VIEW_STATE_KEYS.pdfPage]: source.page,
+          ...(source.highlightId
+            ? {
+                [FILE_VIEW_STATE_KEYS.pdfFocusHighlightId]: source.highlightId,
+                [FILE_VIEW_STATE_KEYS.pdfFocusToken]: now
+              }
+            : {})
+        }
+      },
+      options?.open
+    )
+    return true
+  }
+
+  const ownerNoteId = source.ownerNoteId
+  if (!ownerNoteId) {
+    toast.error(t('pdfAnnotations.broken.pdfNotFoundTitle'))
+    return false
+  }
+  const ownerNote = await notesService.get(ownerNoteId).catch(() => null)
+  if (!ownerNote) {
+    toast.error(t('pdfAnnotations.broken.pdfNotFoundTitle'))
+    return false
+  }
+  requestEmbeddedPdfJump({
+    highlightId: source.highlightId ?? '',
+    page: source.page,
+    sourceKind: source.sourceKind,
+    sourceId: source.sourceId,
+    ownerNoteId,
+    token: now
+  })
+  dispatchTab(
+    {
+      type: 'note',
+      title: ownerNote.title || 'Note',
+      icon: 'file-text',
+      path: `/notes/${ownerNoteId}`,
+      entityId: ownerNoteId,
+      isPinned: false,
+      isModified: false,
+      isPreview: false,
+      isDeleted: false
+    },
+    options?.open
+  )
+  return true
+}
+
+/**
+ * Resolves `memry://pdf-highlight/<id>` (or raw highlight id), records any
+ * back-origin (`fromNote` / `fromCanvas`), and opens the PDF at the exact page.
+ */
+export async function openPdfHighlightWithTab(
+  idOrUri: string,
+  dispatchTab: DispatchPdfTab,
+  t: (key: string) => string,
+  options?: OpenPdfHighlightOptions
+): Promise<boolean> {
+  const highlightId = parsePdfHighlightUri(idOrUri) ?? idOrUri.trim()
+  if (!highlightId) return false
+
+  try {
+    const ref = await pdfHighlightsService.resolveReference(highlightId)
+    if (ref.status === 'excluded') {
+      toast.error(t('pdfAnnotations.privacy.sourceExcludedTitle'))
+      return false
+    }
+    if (ref.status === 'deleted') {
+      if (options?.fallbackSource) {
+        return await openPdfPageWithTab(
+          { ...options.fallbackSource, page: ref.page },
+          dispatchTab,
+          t,
+          { fromNote: options.fromNote, fromCanvas: options.fromCanvas, open: options.open }
+        )
+      }
+      toast.error(t('pdfAnnotations.broken.highlightDeletedTitle'))
+      return false
+    }
+    if (ref.status === 'notFound') {
+      toast.error(t('pdfAnnotations.broken.highlightNotFound'))
+      return false
+    }
+
+    const { highlight } = ref
+    return await openPdfPageWithTab(
+      {
+        sourceKind: highlight.sourceKind,
+        sourceId: highlight.sourceId,
+        ownerNoteId: highlight.ownerNoteId,
+        page: highlight.page,
+        filename: highlight.sourceFilename,
+        highlightId: highlight.id
+      },
+      dispatchTab,
+      t,
+      { fromNote: options?.fromNote, fromCanvas: options?.fromCanvas, open: options?.open }
+    )
+  } catch (error) {
+    log.error('Failed to jump to PDF highlight', highlightId, error)
+    toast.error(t('pdfAnnotations.broken.highlightNotFound'))
+    return false
+  }
+}
+
 export function useOpenPdfHighlight(): {
   openPdfHighlight: (idOrUri: string, options?: OpenPdfHighlightOptions) => Promise<boolean>
   openPdfPage: (
@@ -268,7 +505,7 @@ export function useOpenPdfHighlight(): {
       page: number
       filename?: string
     },
-    options?: Pick<OpenPdfHighlightOptions, 'fromNote' | 'open'>
+    options?: Pick<OpenPdfHighlightOptions, 'fromNote' | 'fromCanvas' | 'open'>
   ) => Promise<boolean>
   returnToBackOrigin: () => void
 } {
@@ -311,7 +548,7 @@ export function useOpenPdfHighlight(): {
   )
 
   const openPdfPage = useCallback(
-    async (
+    (
       source: {
         sourceKind: PdfHighlightSourceKind
         sourceId: string
@@ -320,143 +557,40 @@ export function useOpenPdfHighlight(): {
         filename?: string
         highlightId?: string
       },
-      options?: Pick<OpenPdfHighlightOptions, 'fromNote' | 'open'>
-    ): Promise<boolean> => {
-      const now = Date.now()
-
-      if (options?.fromNote) {
-        const cursor = captureNoteCursorSnapshot(options.fromNote.noteId)
-        recordPdfHighlightBackOrigin({
-          noteId: options.fromNote.noteId,
-          noteTitle: options.fromNote.noteTitle,
-          targetSourceKind: source.sourceKind,
-          targetSourceId: source.sourceId,
-          highlightId: source.highlightId ?? '',
-          createdAt: now,
-          ...cursor
-        })
-      }
-
-      if (source.sourceKind === 'file_note') {
-        const file = await notesService.getFile(source.sourceId).catch(() => null)
-        if (!file) {
-          toast.error(t('pdfAnnotations.broken.pdfNotFoundTitle'))
-          return false
-        }
-        dispatchTab(
-          {
-            type: 'file',
-            title: file.title || source.filename || 'PDF',
-            icon: 'file-pdf',
-            path: `/file/${source.sourceId}`,
-            entityId: source.sourceId,
-            isPinned: false,
-            isModified: false,
-            isPreview: false,
-            isDeleted: false,
-            viewState: {
-              [FILE_VIEW_STATE_KEYS.pdfPage]: source.page,
-              ...(source.highlightId
-                ? {
-                    [FILE_VIEW_STATE_KEYS.pdfFocusHighlightId]: source.highlightId,
-                    [FILE_VIEW_STATE_KEYS.pdfFocusToken]: now
-                  }
-                : {})
-            }
-          },
-          options?.open
-        )
-        return true
-      }
-
-      // Managed `/pdf` attachment embedded inside a note
-      const ownerNoteId = source.ownerNoteId
-      if (!ownerNoteId) {
-        toast.error(t('pdfAnnotations.broken.pdfNotFoundTitle'))
-        return false
-      }
-      const ownerNote = await notesService.get(ownerNoteId).catch(() => null)
-      if (!ownerNote) {
-        toast.error(t('pdfAnnotations.broken.pdfNotFoundTitle'))
-        return false
-      }
-      requestEmbeddedPdfJump({
-        highlightId: source.highlightId ?? '',
-        page: source.page,
-        sourceKind: source.sourceKind,
-        sourceId: source.sourceId,
-        ownerNoteId,
-        token: now
-      })
-      dispatchTab(
-        {
-          type: 'note',
-          title: ownerNote.title || 'Note',
-          icon: 'file-text',
-          path: `/notes/${ownerNoteId}`,
-          entityId: ownerNoteId,
-          isPinned: false,
-          isModified: false,
-          isPreview: false,
-          isDeleted: false
-        },
-        options?.open
-      )
-      return true
-    },
+      options?: Pick<OpenPdfHighlightOptions, 'fromNote' | 'fromCanvas' | 'open'>
+    ): Promise<boolean> => openPdfPageWithTab(source, dispatchTab, t, options),
     [dispatchTab, t]
   )
 
   const openPdfHighlight = useCallback(
-    async (idOrUri: string, options?: OpenPdfHighlightOptions): Promise<boolean> => {
-      const highlightId = parsePdfHighlightUri(idOrUri) ?? idOrUri.trim()
-      if (!highlightId) return false
-
-      try {
-        const ref = await pdfHighlightsService.resolveReference(highlightId)
-        if (ref.status === 'excluded') {
-          toast.error(t('pdfAnnotations.privacy.sourceExcludedTitle'))
-          return false
-        }
-        if (ref.status === 'deleted') {
-          if (options?.fallbackSource) {
-            return await openPdfPage(
-              { ...options.fallbackSource, page: ref.page },
-              { fromNote: options.fromNote, open: options.open }
-            )
-          }
-          toast.error(t('pdfAnnotations.broken.highlightDeletedTitle'))
-          return false
-        }
-        if (ref.status === 'notFound') {
-          toast.error(t('pdfAnnotations.broken.highlightNotFound'))
-          return false
-        }
-
-        const { highlight } = ref
-        return await openPdfPage(
-          {
-            sourceKind: highlight.sourceKind,
-            sourceId: highlight.sourceId,
-            ownerNoteId: highlight.ownerNoteId,
-            page: highlight.page,
-            filename: highlight.sourceFilename,
-            highlightId: highlight.id
-          },
-          { fromNote: options?.fromNote, open: options?.open }
-        )
-      } catch (error) {
-        log.error('Failed to jump to PDF highlight', highlightId, error)
-        toast.error(t('pdfAnnotations.broken.highlightNotFound'))
-        return false
-      }
-    },
-    [openPdfPage, t]
+    (idOrUri: string, options?: OpenPdfHighlightOptions): Promise<boolean> =>
+      openPdfHighlightWithTab(idOrUri, dispatchTab, t, options),
+    [dispatchTab, t]
   )
 
   const returnToBackOrigin = useCallback(() => {
     const origin = consumePdfHighlightBackOrigin()
     if (!origin) return
+    if (origin.kind === 'canvas') {
+      savePendingCanvasRestore(origin.canvasId, {
+        scrollX: origin.scrollX,
+        scrollY: origin.scrollY,
+        zoom: origin.zoom,
+        selectedElementIds: origin.selectedElementIds
+      })
+      tabs?.openTab({
+        type: 'canvas',
+        title: origin.canvasTitle || 'Canvas',
+        icon: 'pen-tool',
+        path: `/canvas/${origin.canvasId}`,
+        entityId: origin.canvasId,
+        isPinned: false,
+        isModified: false,
+        isPreview: false,
+        isDeleted: false
+      })
+      return
+    }
     savePendingNoteCursorRestore(origin.noteId, {
       blockId: origin.blockId,
       selectionFrom: origin.selectionFrom,

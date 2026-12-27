@@ -660,7 +660,8 @@
       "bulkLoadFailed": "Nu s-au putut încărca elementele",
       "bulkAdded": "{count, plural, one {# card adăugat} few {# carduri adăugate} other {# de carduri adăugate}}",
       "bulkAddedSkipped": "{count, plural, one {# card adăugat} few {# carduri adăugate} other {# de carduri adăugate}} · {skipped} deja pe canvas",
-      "bulkAllOnCanvas": "{count, plural, one {Deja pe acest canvas} few {Toate cele # sunt deja pe acest canvas} other {Toate cele # sunt deja pe acest canvas}}"
+      "bulkAllOnCanvas": "{count, plural, one {Deja pe acest canvas} few {Toate cele # sunt deja pe acest canvas} other {Toate cele # sunt deja pe acest canvas}}",
+      "addGroupPdfHighlights": "Evidențieri PDF"
     },
     "cluster": {
       "button": "Sugerează grupuri",

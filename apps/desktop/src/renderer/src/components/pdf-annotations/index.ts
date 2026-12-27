@@ -1,15 +1,24 @@
 export {
   adjustAreaRect,
   buildAreaCropCacheKey,
+  buildFullPageCacheKey,
   displayRectToViewportAnchor,
   getCachedAreaCrop,
+  getCachedFullPagePreview,
   isValidAreaRect,
   MIN_AREA_EXTENT,
   rectFromNormalizedPoints,
   renderAreaCropDataUrl,
+  renderFullPagePreviewDataUrl,
   type AreaResizeHandle,
+  type FullPagePreviewResult,
   type NormalizedPoint
 } from './area-geometry'
+export {
+  clearCachedPdfDocuments,
+  loadCachedPdfDocument,
+  useCachedPdfDocument
+} from './pdf-document-cache'
 export {
   EmbeddedPdfPreview,
   type EmbeddedPdfPreviewProps,
@@ -28,6 +37,7 @@ export {
 } from './inspector-filter'
 export { PDF_HIGHLIGHT_COLORS, PDF_HIGHLIGHT_PALETTE, type PdfHighlightColor } from './palette'
 export { PdfAnnotatedPage } from './pdf-annotated-page'
+export { PdfAddToCanvasDialog } from './pdf-add-to-canvas-dialog'
 export { PdfAddToNoteDialog } from './pdf-add-to-note-dialog'
 export {
   extractPdfPagesWithSpans,
@@ -52,25 +62,34 @@ export {
 export {
   captureNoteCursorSnapshot,
   clearPdfHighlightBackOrigin,
+  consumePendingCanvasRestore,
   consumePendingEmbeddedJump,
   consumePendingNoteCursorRestore,
   consumePdfHighlightBackOrigin,
   getPdfHighlightBackOrigin,
   insertPdfHighlightIntoNote,
+  peekPendingCanvasRestore,
   recordPdfHighlightBackOrigin,
   requestEmbeddedPdfJump,
   restoreNoteCursorSnapshot,
+  savePendingCanvasHighlightReveal,
+  savePendingCanvasRestore,
   savePendingNoteCursorRestore,
   subscribeEmbeddedPdfJump,
+  subscribePendingCanvasRestore,
   subscribePendingNoteCursorRestore,
   useOpenPdfHighlight,
   usePdfHighlightBackOrigin,
+  type CanvasReturnSnapshot,
   type InsertPdfHighlightIntoNoteInput,
   type NoteCursorSnapshot,
   type OpenPdfHighlightOptions,
   type PdfCitationInsertMode,
   type PdfHighlightBackOrigin,
-  type PdfHighlightJumpRequest
+  type PdfHighlightCanvasBackOrigin,
+  type PdfHighlightJumpRequest,
+  type PdfHighlightNoteBackOrigin,
+  type PendingCanvasRestore
 } from './pdf-highlight-navigation'
 export {
   PdfEnableSyncDialog,

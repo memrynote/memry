@@ -2522,6 +2522,31 @@
       "empty": "まだどのノートからも参照されていません",
       "loading": "読み込み中…",
       "untitledCanvas": "無題のキャンバス"
+    },
+    "addToCanvas": {
+      "menuAction": "キャンバスに追加…",
+      "title": "ハイライトをキャンバスに追加",
+      "description": "{source}（p. {page}）のリンクされたカードをキャンバスに配置します。",
+      "searchPlaceholder": "キャンバスを検索、または新しい名前を入力…",
+      "listAria": "対象のキャンバス",
+      "createNew": "新しいキャンバスを作成",
+      "createNamed": "キャンバス「{name}」を作成",
+      "addAction": "キャンバスに追加",
+      "createAndAddAction": "作成して追加",
+      "addedToast": "{title} に追加しました",
+      "alreadyOnCanvasToast": "{title} にすでにあります",
+      "openCanvas": "キャンバスを開く",
+      "addFailed": "ハイライトをキャンバスに追加できませんでした。",
+      "excludedBlocked": "除外されたソースのハイライトはキャンバスに追加できません。",
+      "confirmLocalIntoCanvas": "このキャンバスがローカル限定のPDFハイライトへリンクすることを理解しました。",
+      "localDragBlocked": "ローカル限定のハイライトはキャンバスに直接ドロップできません。「キャンバスに追加」から確認してください。"
+    },
+    "canvas": {
+      "showFullPage": "ページ全体を表示",
+      "showExcerpt": "抜粋を表示",
+      "fullPageBadge": "ページ全体",
+      "loadingFullPage": "ページ {page} を読み込み中…",
+      "fullPageAlt": "ページ {page} のコンテキストプレビュー"
     }
   }
 }

@@ -660,7 +660,8 @@
       "bulkLoadFailed": "Nem sikerült betölteni az elemeket",
       "bulkAdded": "{count, plural, one {# kártya hozzáadva} other {# kártya hozzáadva}}",
       "bulkAddedSkipped": "{count, plural, one {# kártya hozzáadva} other {# kártya hozzáadva}} · {skipped} már a vásznon",
-      "bulkAllOnCanvas": "{count, plural, one {Már ezen a vásznon van} other {Mind a # már ezen a vásznon van}}"
+      "bulkAllOnCanvas": "{count, plural, one {Már ezen a vásznon van} other {Mind a # már ezen a vásznon van}}",
+      "addGroupPdfHighlights": "PDF-kiemelések"
     },
     "cluster": {
       "button": "Csoportok javasolása",

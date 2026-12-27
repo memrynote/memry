@@ -660,7 +660,8 @@
       "bulkLoadFailed": "Impossibile caricare gli elementi",
       "bulkAdded": "{count, plural, one {# scheda aggiunta} other {# schede aggiunte}}",
       "bulkAddedSkipped": "{count, plural, one {# scheda aggiunta} other {# schede aggiunte}} · {skipped} già sulla lavagna",
-      "bulkAllOnCanvas": "{count, plural, one {Già su questa lavagna} other {Tutti i # elementi sono già su questa lavagna}}"
+      "bulkAllOnCanvas": "{count, plural, one {Già su questa lavagna} other {Tutti i # elementi sono già su questa lavagna}}",
+      "addGroupPdfHighlights": "Evidenziazioni PDF"
     },
     "cluster": {
       "button": "Suggerisci gruppi",

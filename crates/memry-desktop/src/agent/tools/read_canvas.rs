@@ -4,6 +4,7 @@
 use std::sync::Arc;
 
 use memry_core::api::calendar::VaultCalendar;
+use memry_core::api::pdf_highlights::PdfHighlightReference;
 use memry_core::domain::canvas::edges;
 use memry_core::domain::canvas::folder_paths::{canvas_path_key, normalize_stored_folder};
 use memry_core::domain::canvas::scene_refs::{self, CanvasEntityRef};
@@ -250,6 +251,20 @@ impl<'a> Titles<'a> {
                 .event(id.to_owned())
                 .map_err(internal)?
                 .map(|event| event.title),
+            "pdf_highlight" => match self
+                .open
+                .vault
+                .pdf_highlights(Arc::clone(&self.identity))
+                .map_err(internal)?
+                .resolve_reference(id.to_owned())
+                .map_err(internal)?
+            {
+                PdfHighlightReference::Active { highlight, .. } => Some(format!(
+                    "{} (p. {})",
+                    highlight.source_filename, highlight.page
+                )),
+                _ => None,
+            },
             _ => unreachable!("{entity_type} is not a canvas entity type"),
         })
     }

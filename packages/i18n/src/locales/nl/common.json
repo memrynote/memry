@@ -660,7 +660,8 @@
       "bulkLoadFailed": "Kan items niet laden",
       "bulkAdded": "{count, plural, one {# kaart toegevoegd} other {# kaarten toegevoegd}}",
       "bulkAddedSkipped": "{count, plural, one {# kaart toegevoegd} other {# kaarten toegevoegd}} · {skipped} al op het canvas",
-      "bulkAllOnCanvas": "{count, plural, one {Staat al op dit canvas} other {Alle # staan al op dit canvas}}"
+      "bulkAllOnCanvas": "{count, plural, one {Staat al op dit canvas} other {Alle # staan al op dit canvas}}",
+      "addGroupPdfHighlights": "PDF-markeringen"
     },
     "cluster": {
       "button": "Groepen voorstellen",

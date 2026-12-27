@@ -17,6 +17,7 @@ import { renderTaskDescriptionMarkdown } from '@/components/tasks/task-descripti
 import { useT } from '@memry/i18n/renderer'
 import { formatEventTime } from './canvas-cards'
 import { FileCardView, ProjectCardView } from './canvas-reference-card'
+import { PdfHighlightCanvasCardSummary } from './canvas-pdf-highlight-card'
 import type { CanvasEntityState } from './use-canvas-entities'
 
 function formatDueDate(dueDate: string | null): string | null {
@@ -91,6 +92,10 @@ export const CanvasCardSummary = ({ state }: CanvasCardSummaryProps): React.JSX.
 
   if (state.kind === 'file') {
     return <FileCardView state={state} media={false} />
+  }
+
+  if (state.kind === 'pdf_highlight') {
+    return <PdfHighlightCanvasCardSummary state={state} />
   }
 
   return (

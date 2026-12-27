@@ -37,6 +37,7 @@ export interface PendingAnchorRecovery {
 export interface UsePdfAnnotationControlsResult {
   readonly sourcePrivacy: PdfHighlightSourcePrivacyView
   readonly addToNoteTarget: PdfHighlight | null
+  readonly addToCanvasTarget: PdfHighlight | null
   readonly pendingDeleteImpact: PendingDeleteImpact | null
   readonly deletingImpact: boolean
   readonly privacyDialog: 'keep-local' | 'enable-sync' | null
@@ -44,6 +45,8 @@ export interface UsePdfAnnotationControlsResult {
   readonly pendingRecovery: PendingAnchorRecovery | null
   readonly openAddToNote: (highlight: PdfHighlight) => void
   readonly closeAddToNote: () => void
+  readonly openAddToCanvas: (highlight: PdfHighlight) => void
+  readonly closeAddToCanvas: () => void
   readonly requestDeleteHighlight: (highlightId: string) => Promise<void>
   readonly confirmDeleteImpact: () => Promise<void>
   readonly cancelDeleteImpact: () => void
@@ -70,6 +73,7 @@ export function usePdfAnnotationControls(
     privacy: PdfHighlightSourcePrivacyView
   } | null>(null)
   const [addToNoteTarget, setAddToNoteTarget] = useState<PdfHighlight | null>(null)
+  const [addToCanvasTarget, setAddToCanvasTarget] = useState<PdfHighlight | null>(null)
   const [pendingDeleteImpact, setPendingDeleteImpact] = useState<PendingDeleteImpact | null>(null)
   const [deletingImpact, setDeletingImpact] = useState(false)
   const [privacyDialog, setPrivacyDialog] = useState<'keep-local' | 'enable-sync' | null>(null)
@@ -121,6 +125,14 @@ export function usePdfAnnotationControls(
 
   const closeAddToNote = useCallback(() => {
     setAddToNoteTarget(null)
+  }, [])
+
+  const openAddToCanvas = useCallback((highlight: PdfHighlight) => {
+    setAddToCanvasTarget(highlight)
+  }, [])
+
+  const closeAddToCanvas = useCallback(() => {
+    setAddToCanvasTarget(null)
   }, [])
 
   const requestDeleteHighlight = useCallback(
@@ -251,6 +263,7 @@ export function usePdfAnnotationControls(
   return {
     sourcePrivacy,
     addToNoteTarget,
+    addToCanvasTarget,
     pendingDeleteImpact,
     deletingImpact,
     privacyDialog,
@@ -258,6 +271,8 @@ export function usePdfAnnotationControls(
     pendingRecovery,
     openAddToNote,
     closeAddToNote,
+    openAddToCanvas,
+    closeAddToCanvas,
     requestDeleteHighlight,
     confirmDeleteImpact,
     cancelDeleteImpact,

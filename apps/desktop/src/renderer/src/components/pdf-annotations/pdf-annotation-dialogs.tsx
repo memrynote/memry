@@ -9,6 +9,7 @@ import type {
   PdfHighlight,
   PdfHighlightResolvedSourceView
 } from '@/services/pdf-highlights-service'
+import { PdfAddToCanvasDialog } from './pdf-add-to-canvas-dialog'
 import { PdfAddToNoteDialog } from './pdf-add-to-note-dialog'
 import {
   PdfEnableSyncDialog,
@@ -47,6 +48,12 @@ export function PdfAnnotationDialogs({
         sourcePrivacy={controls.sourcePrivacy}
         sourceNoteId={resolvedSource?.ownerNoteId ?? resolvedSource?.sourceId ?? null}
         onClose={controls.closeAddToNote}
+      />
+
+      <PdfAddToCanvasDialog
+        highlight={controls.addToCanvasTarget}
+        sourcePrivacy={controls.sourcePrivacy}
+        onClose={controls.closeAddToCanvas}
       />
 
       <PdfHighlightDeleteDialog

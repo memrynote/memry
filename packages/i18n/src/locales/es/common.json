@@ -660,7 +660,8 @@
       "bulkLoadFailed": "No se pudieron cargar los elementos",
       "bulkAdded": "{count, plural, one {# tarjeta añadida} other {# tarjetas añadidas}}",
       "bulkAddedSkipped": "{count, plural, one {# tarjeta añadida} other {# tarjetas añadidas}} · {skipped} ya en el lienzo",
-      "bulkAllOnCanvas": "{count, plural, one {Ya está en este lienzo} other {Los # ya están en este lienzo}}"
+      "bulkAllOnCanvas": "{count, plural, one {Ya está en este lienzo} other {Los # ya están en este lienzo}}",
+      "addGroupPdfHighlights": "Resaltados de PDF"
     },
     "cluster": {
       "button": "Sugerir grupos",

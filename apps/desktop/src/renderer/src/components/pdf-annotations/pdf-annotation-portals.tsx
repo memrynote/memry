@@ -18,12 +18,14 @@ import type { UsePdfAnnotationsResult } from './use-pdf-annotations'
 interface PdfAnnotationPortalsProps {
   annotations: UsePdfAnnotationsResult
   onAddToNote?: (highlight: PdfHighlight) => void
+  onAddToCanvas?: (highlight: PdfHighlight) => void
   onDeleteHighlight?: (highlightId: string) => void
 }
 
 export function PdfAnnotationPortals({
   annotations,
   onAddToNote,
+  onAddToCanvas,
   onDeleteHighlight
 }: PdfAnnotationPortalsProps): React.JSX.Element | null {
   const { interaction, selectedHighlight, dismiss } = annotations
@@ -104,6 +106,14 @@ export function PdfAnnotationPortals({
             ? () => {
                 dismiss()
                 onAddToNote(selectedHighlight)
+              }
+            : undefined
+        }
+        onAddToCanvas={
+          onAddToCanvas
+            ? () => {
+                dismiss()
+                onAddToCanvas(selectedHighlight)
               }
             : undefined
         }

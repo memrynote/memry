@@ -20,8 +20,15 @@ use serde_json::{Map, Value};
 use super::folder_paths::js_trim;
 
 /// The entity types a card may name (`CANVAS_ENTITY_TYPES`,
-/// `packages/contracts/src/canvas-api.ts:35`).
-pub const CANVAS_ENTITY_TYPES: [&str; 5] = ["note", "task", "calendar_event", "project", "file"];
+/// `packages/contracts/src/canvas-api.ts`).
+pub const CANVAS_ENTITY_TYPES: [&str; 6] = [
+    "note",
+    "task",
+    "calendar_event",
+    "project",
+    "file",
+    "pdf_highlight",
+];
 
 /// Largest `elements` array these reads parse, in bytes of JSON text. Far
 /// above the sync cap, so every scene a user can draw is read; a bigger array

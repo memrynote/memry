@@ -660,7 +660,8 @@
       "bulkLoadFailed": "Nie udało się załadować elementów",
       "bulkAdded": "{count, plural, one {Dodano # kartę} few {Dodano # karty} many {Dodano # kart} other {Dodano # karty}}",
       "bulkAddedSkipped": "{count, plural, one {Dodano # kartę} few {Dodano # karty} many {Dodano # kart} other {Dodano # karty}} · już na kanwie: {skipped}",
-      "bulkAllOnCanvas": "{count, plural, one {Już na tej kanwie} few {Wszystkie # są już na tej kanwie} many {Wszystkie # są już na tej kanwie} other {Wszystkie # są już na tej kanwie}}"
+      "bulkAllOnCanvas": "{count, plural, one {Już na tej kanwie} few {Wszystkie # są już na tej kanwie} many {Wszystkie # są już na tej kanwie} other {Wszystkie # są już na tej kanwie}}",
+      "addGroupPdfHighlights": "Zaznaczenia PDF"
     },
     "cluster": {
       "button": "Zaproponuj grupy",

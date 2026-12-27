@@ -15,6 +15,7 @@ import type { CanvasEntityRef, CanvasEntityType } from '@memry/contracts/canvas-
 import {
   ADD_CARD_GROUP_ORDER,
   candidatesFromEvents,
+  candidatesFromPdfHighlights,
   candidatesFromProjects,
   candidatesFromSearch,
   groupCandidates,
@@ -22,7 +23,8 @@ import {
   type AddCardCandidate
 } from './canvas-add-card'
 import { CanvasAddCardRow } from './canvas-add-card-row'
-import { entityKey } from './canvas-cards'
+import { CANVAS_ITEM_DRAG_MIME, canvasDragPayload, entityKey } from './canvas-cards'
+import { cn } from '@/lib/utils'
 import { useCanvasAddSearch } from './use-canvas-add-search'
 import {
   bulkPlaceholder,
@@ -60,14 +62,17 @@ export function CanvasAddCardDialog({
   onAddAll
 }: CanvasAddCardDialogProps): React.JSX.Element {
   const { t } = useT('common')
+  const { t: tNotes } = useT('notes')
   const [query, setQuery] = useState('')
   const [value, setValue] = useState(CREATE_VALUE)
+  const [draggingOut, setDraggingOut] = useState(false)
 
   // Every way the picker closes goes through here, so the next opening starts
   // on a blank search instead of a stale query or bulk step.
   const handleOpenChange = (next: boolean): void => {
     if (!next) {
       setQuery('')
+      setDraggingOut(false)
       flow.reset()
     }
     onOpenChange(next)
@@ -85,7 +90,7 @@ export function CanvasAddCardDialog({
   })
   const { searching } = flow
   // The single-item search stays idle while a bulk step owns the input.
-  const { results, files, events, projects, loading } = useCanvasAddSearch(
+  const { results, files, pdfHighlights, events, projects, loading } = useCanvasAddSearch(
     open && searching,
     searching ? query : ''
   )
@@ -93,15 +98,19 @@ export function CanvasAddCardDialog({
   const groups = useMemo(() => {
     const merged = [
       ...candidatesFromSearch([...results, ...files]),
+      ...candidatesFromPdfHighlights(pdfHighlights, (page) =>
+        tNotes('pdfAnnotations.area.regionOnPage', { page })
+      ),
       ...candidatesFromEvents(events),
       ...candidatesFromProjects(projects, query)
     ]
     return groupCandidates(markOnCanvas(merged, onCanvasKeys))
-  }, [results, files, events, projects, query, onCanvasKeys])
+  }, [results, files, pdfHighlights, events, projects, query, onCanvasKeys, tNotes])
 
   const groupHeadings: Record<CanvasEntityType, string> = {
     note: t('canvas.card.addGroupNotes'),
     file: t('canvas.link.groupFiles'),
+    pdf_highlight: t('canvas.card.addGroupPdfHighlights'),
     task: t('canvas.card.addGroupTasks'),
     calendar_event: t('canvas.card.addGroupEvents'),
     project: t('canvas.link.groupProjects')
@@ -152,6 +161,27 @@ export function CanvasAddCardDialog({
               key={key}
               value={key}
               data-testid={`canvas-add-item-${key}`}
+              draggable={!candidate.onCanvas}
+              onDragStart={
+                candidate.onCanvas
+                  ? undefined
+                  : (event) => {
+                      event.dataTransfer.setData(
+                        CANVAS_ITEM_DRAG_MIME,
+                        canvasDragPayload(candidate.entityType, candidate.entityId)
+                      )
+                      event.dataTransfer.effectAllowed = 'copy'
+                      setDraggingOut(true)
+                    }
+              }
+              onDragEnd={
+                candidate.onCanvas
+                  ? undefined
+                  : () => {
+                      setDraggingOut(false)
+                      handleOpenChange(false)
+                    }
+              }
               onSelect={() => select(candidate)}
               className="flex cursor-pointer items-start gap-2.5 rounded-md px-2 py-2 text-sm data-[selected=true]:bg-muted"
             >
@@ -159,6 +189,7 @@ export function CanvasAddCardDialog({
                 candidate={candidate}
                 createdLabel={(date) => t('canvas.card.addCreatedAt', { date })}
                 allDayLabel={t('canvas.card.allDay')}
+                pageLabel={(page) => tNotes('pdfAnnotations.popover.pageNumber', { page })}
                 onCanvasLabel={t('canvas.card.addOnCanvas')}
               />
             </Command.Item>
@@ -212,8 +243,14 @@ export function CanvasAddCardDialog({
       // `className` lands on the cmdk root, not on the Radix parts — the scrim
       // has to go through `overlayClassName` to dim the canvas behind. Matches
       // the command palette's bg-black/50. See #872.
-      overlayClassName="fixed inset-0 z-50 bg-black/50"
-      className="fixed start-1/2 top-24 z-50 w-[32rem] max-w-[90vw] -translate-x-1/2 overflow-hidden rounded-xl border border-border bg-card shadow-lg rtl:translate-x-1/2"
+      overlayClassName={cn(
+        'fixed inset-0 z-50 bg-black/50',
+        draggingOut && 'pointer-events-none opacity-0'
+      )}
+      className={cn(
+        'fixed start-1/2 top-24 z-50 w-[32rem] max-w-[90vw] -translate-x-1/2 overflow-hidden rounded-xl border border-border bg-card shadow-lg rtl:translate-x-1/2',
+        draggingOut && 'pointer-events-none opacity-0'
+      )}
     >
       <div className="flex items-center border-b border-border">
         <CanvasBulkBackButton flow={flow} />

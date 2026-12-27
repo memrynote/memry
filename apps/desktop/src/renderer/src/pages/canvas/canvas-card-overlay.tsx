@@ -58,6 +58,14 @@ import {
   pointerFromDragEnd
 } from './canvas-drop-entity'
 import { buildMemryHref, tabFromMemryHref } from '@/lib/memry-links'
+import { MEMRY_PDF_HIGHLIGHT_DRAG_MIME } from '@/lib/drag-mime'
+import {
+  handlePdfHighlightCanvasDrop,
+  openPdfHighlightFromCanvas,
+  resolveCanvasCardSize,
+  resolveDroppedCanvasRef,
+  togglePdfCardDisplayModeInScene
+} from './canvas-pdf-highlight-actions'
 import { frameAtPoint, placeInFrame, type FrameSceneElement } from './canvas-frame-binding'
 import { noteCardClaims } from './canvas-note-lock'
 import { useNoteEditLock, lockReasonForCard } from './use-note-edit-lock'
@@ -74,24 +82,9 @@ const EXIT_PADDING = 500
 /** Stable empty default so the drop handler's deps do not change every render. */
 const EMPTY_DRAGGED_TASKS: readonly { id: string }[] = []
 
-/**
- * The sidebar tree tags every non-folder row as a note, filed binaries
- * included, because it cannot tell the two apart without a read. A binary
- * opens in the file viewer, never the markdown editor (#800), so a dropped one
- * becomes a file card. A failed read keeps the note card the drag asked for.
- */
-async function resolveDroppedRef(ref: CanvasEntityRef): Promise<CanvasEntityRef> {
-  if (ref.entityType !== 'note') return ref
-  try {
-    const file = await notesService.getFile(ref.entityId)
-    return file ? { entityType: 'file', entityId: ref.entityId } : ref
-  } catch (err) {
-    log.error('Failed to read dropped canvas item', { entityId: ref.entityId, error: err })
-    return ref
-  }
-}
-
 interface CanvasCardLayerProps {
+  canvasId?: string
+  canvasTitle?: string | null
   excalidrawAPI: ExcalidrawImperativeAPI
   /** Wrapper element hosting the canvas — capture-phase drop/dblclick attach here. */
   wrapperRef: React.RefObject<HTMLDivElement | null>
@@ -104,6 +97,8 @@ interface CanvasCardLayerProps {
 }
 
 export const CanvasCardLayer = ({
+  canvasId,
+  canvasTitle,
   excalidrawAPI,
   wrapperRef,
   onSceneMutated,
@@ -276,7 +271,7 @@ export const CanvasCardLayer = ({
     const signature = visible
       .map(
         (c) =>
-          `${c.elementId}:${Math.round(c.x)}:${Math.round(c.y)}:${Math.round(c.width)}:${Math.round(c.height)}:${c.angle.toFixed(3)}`
+          `${c.elementId}:${Math.round(c.x)}:${Math.round(c.y)}:${Math.round(c.width)}:${Math.round(c.height)}:${c.angle.toFixed(3)}:${c.pdfDisplayMode ?? ''}`
       )
       .join('|')
     const membershipChanged = !sameMembership(nextIds, visibleIdsRef.current)
@@ -336,50 +331,44 @@ export const CanvasCardLayer = ({
 
   const redirect = useCallback(
     (card: CanvasCardRef): void => {
+      if (card.entityType === 'pdf_highlight') {
+        void openPdfHighlightFromCanvas({
+          idOrUri: card.entityId,
+          excalidrawAPI,
+          canvasId,
+          canvasTitle,
+          fallbackTitle: t('canvas.untitled'),
+          fallbackElementId: card.elementId,
+          openTab: (tab) => openTab(tab)
+        })
+        return
+      }
       const state = entitiesRef.current.get(entityKey(card.entityType, card.entityId))
-      // Only kinds whose tab is titled after the item read this; the rest name
-      // their own tab ('Tasks', 'Calendar').
       const title = state?.status === 'ready' ? state.title : undefined
       const startAt =
         state?.status === 'ready' && state.kind === 'calendar_event' ? state.startAt : null
-      // A card opens through the same `memry://` grammar as an agent-chat link
-      // or a canvas element link, so all three stay in step as kinds are added.
       const href = buildMemryHref({
         kind: card.entityType,
         id: card.entityId,
         date: startAt ? startAt.slice(0, 10) : null
       })
       const tab = href ? tabFromMemryHref(href, { title, now: Date.now() }) : null
-      if (tab) {
-        openTab(tab)
-      }
+      if (tab) openTab(tab)
     },
-    [openTab]
+    [canvasId, canvasTitle, excalidrawAPI, openTab, t]
   )
 
-  /**
-   * The rectangle a new card should open at. Notes are measured from their own
-   * body — a note holding "hey" must not open at the full note frame — which
-   * costs one read before the card exists. A failed read falls back to the
-   * compact card rather than blocking the placement.
-   */
-  const resolveCardSize = useCallback(
-    async (
-      entityType: CanvasCardRef['entityType'],
-      entityId: string
-    ): Promise<{ width: number; height: number }> => {
-      if (entityType !== 'note') {
-        return cardDefaultSize(entityType)
-      }
-      try {
-        const note = await notesService.get(entityId)
-        return cardDefaultSize('note', note?.content ?? '')
-      } catch (err) {
-        log.error('Failed to size canvas note card', { entityId, error: err })
-        return cardDefaultSize('note')
+  const togglePdfDisplayMode = useCallback(
+    (card: CanvasCardRef): void => {
+      const state = entitiesRef.current.get(entityKey(card.entityType, card.entityId))
+      const kind =
+        state?.status === 'ready' && state.kind === 'pdf_highlight' ? state.highlight.kind : 'text'
+      if (togglePdfCardDisplayModeInScene(excalidrawAPI, card, kind)) {
+        onSceneMutated()
+        recompute()
       }
     },
-    []
+    [excalidrawAPI, onSceneMutated, recompute]
   )
 
   /**
@@ -654,38 +643,49 @@ export const CanvasCardLayer = ({
     }
 
     const onDragOver = (e: DragEvent): void => {
-      if (e.dataTransfer?.types.includes(CANVAS_ITEM_DRAG_MIME)) {
+      const types = e.dataTransfer?.types
+      if (
+        types?.includes(CANVAS_ITEM_DRAG_MIME) ||
+        types?.includes(MEMRY_PDF_HIGHLIGHT_DRAG_MIME)
+      ) {
         e.preventDefault()
         e.stopPropagation()
-        e.dataTransfer.dropEffect = 'copy'
+        e.dataTransfer!.dropEffect = 'copy'
       }
     }
 
     const onDrop = (e: DragEvent): void => {
-      if (!e.dataTransfer) {
+      if (!e.dataTransfer) return
+      const scene = viewportCoordsToSceneCoords(
+        { clientX: e.clientX, clientY: e.clientY },
+        excalidrawAPI.getAppState()
+      )
+      if (e.dataTransfer.types.includes(MEMRY_PDF_HIGHLIGHT_DRAG_MIME)) {
+        e.preventDefault()
+        e.stopPropagation()
+        handlePdfHighlightCanvasDrop(e.dataTransfer, (highlightId, size) =>
+          createCardElement('pdf_highlight', highlightId, scene.x, scene.y, size)
+        )
         return
       }
       const items = readCanvasDragItems((type) => e.dataTransfer!.getData(type))
-      if (items.length === 0) {
-        return
-      }
+      if (items.length === 0) return
       e.preventDefault()
       e.stopPropagation()
-      const appState = excalidrawAPI.getAppState()
-      const scene = viewportCoordsToSceneCoords(
-        { clientX: e.clientX, clientY: e.clientY },
-        appState
-      )
-      // The reads are async, but the drop point is not — capture it here.
       if (items.length > 1) {
-        void Promise.all(items.map(resolveDroppedRef)).then((refs) =>
+        void Promise.all(items.map(resolveDroppedCanvasRef)).then((refs) =>
           placeBatch(refs, { x: scene.x, y: scene.y })
         )
         return
       }
-      void resolveDroppedRef(items[0]).then(async (ref) => {
-        const size = await resolveCardSize(ref.entityType, ref.entityId)
-        createCardElement(ref.entityType, ref.entityId, scene.x, scene.y, size)
+      void resolveDroppedCanvasRef(items[0]).then(async (ref) => {
+        createCardElement(
+          ref.entityType,
+          ref.entityId,
+          scene.x,
+          scene.y,
+          await resolveCanvasCardSize(ref.entityType, ref.entityId)
+        )
       })
     }
 
@@ -807,7 +807,6 @@ export const CanvasCardLayer = ({
     excalidrawAPI,
     createCardElement,
     placeBatch,
-    resolveCardSize,
     dispatchActive,
     redirect,
     setClaimFailedTick
@@ -846,7 +845,7 @@ export const CanvasCardLayer = ({
 
   const placeCard = useCallback(
     async (entityType: CanvasCardRef['entityType'], entityId: string) => {
-      const size = await resolveCardSize(entityType, entityId)
+      const size = await resolveCanvasCardSize(entityType, entityId)
       // Read the scene AFTER the size await, so a card added meanwhile counts.
       const { cards, appState } = readScene()
       const rect = viewportSceneRect(appState, {
@@ -859,7 +858,7 @@ export const CanvasCardLayer = ({
       const { x, y } = findFreeCardCenter(cards, rect, size)
       createCardElement(entityType, entityId, x, y, size)
     },
-    [readScene, createCardElement, resolveCardSize]
+    [readScene, createCardElement]
   )
 
   const handleCreateNote = useCallback(
@@ -942,6 +941,7 @@ export const CanvasCardLayer = ({
               cardRef={card}
               state={entities.get(entityKey(card.entityType, card.entityId))}
               onRedirect={redirect}
+              onTogglePdfDisplayMode={togglePdfDisplayMode}
               rich={rich}
               locked={locked}
             />
@@ -953,6 +953,7 @@ export const CanvasCardLayer = ({
     visibleRefs,
     entities,
     redirect,
+    togglePdfDisplayMode,
     activeCardId,
     dispatchActive,
     lockCtx,

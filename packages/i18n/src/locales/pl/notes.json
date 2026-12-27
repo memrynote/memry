@@ -2522,6 +2522,31 @@
       "empty": "Brak odniesień w notatkach",
       "loading": "Ładowanie…",
       "untitledCanvas": "Tablica bez nazwy"
+    },
+    "addToCanvas": {
+      "menuAction": "Dodaj do tablicy…",
+      "title": "Dodaj zaznaczenie do tablicy",
+      "description": "Umieść połączoną kartę z {source} (s. {page}) na tablicy.",
+      "searchPlaceholder": "Szukaj tablic lub nazwij nową…",
+      "listAria": "Docelowe tablice",
+      "createNew": "Utwórz nową tablicę",
+      "createNamed": "Utwórz tablicę „{name}”",
+      "addAction": "Dodaj do tablicy",
+      "createAndAddAction": "Utwórz i dodaj",
+      "addedToast": "Dodano do {title}",
+      "alreadyOnCanvasToast": "Już na tablicy {title}",
+      "openCanvas": "Otwórz tablicę",
+      "addFailed": "Nie udało się dodać zaznaczenia do tablicy.",
+      "excludedBlocked": "Zaznaczeń z wykluczonego źródła nie można dodawać do tablic.",
+      "confirmLocalIntoCanvas": "Rozumiem, że ta tablica będzie zawierać odnośnik do wyłącznie lokalnego zaznaczenia PDF.",
+      "localDragBlocked": "Wyłącznie lokalnych zaznaczeń nie można upuszczać bezpośrednio na tablicę. Użyj Dodaj do tablicy, aby potwierdzić."
+    },
+    "canvas": {
+      "showFullPage": "Pokaż całą stronę",
+      "showExcerpt": "Pokaż fragment",
+      "fullPageBadge": "Cała strona",
+      "loadingFullPage": "Ładowanie strony {page}…",
+      "fullPageAlt": "Podgląd kontekstu strony {page}"
     }
   }
 }

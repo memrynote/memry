@@ -2522,6 +2522,31 @@
       "empty": "Nog niet genoemd in notities",
       "loading": "Laden…",
       "untitledCanvas": "Naamloos canvas"
+    },
+    "addToCanvas": {
+      "menuAction": "Toevoegen aan canvas…",
+      "title": "Markering toevoegen aan canvas",
+      "description": "Plaats een gekoppelde kaart uit {source} (p. {page}) op een canvas.",
+      "searchPlaceholder": "Zoek canvassen of geef een nieuwe een naam…",
+      "listAria": "Doelcanvassen",
+      "createNew": "Nieuw canvas maken",
+      "createNamed": "Canvas “{name}” maken",
+      "addAction": "Toevoegen aan canvas",
+      "createAndAddAction": "Maken en toevoegen",
+      "addedToast": "Toegevoegd aan {title}",
+      "alreadyOnCanvasToast": "Staat al op {title}",
+      "openCanvas": "Canvas openen",
+      "addFailed": "Kon markering niet aan canvas toevoegen.",
+      "excludedBlocked": "Markeringen uit een uitgesloten bron kunnen niet aan canvassen worden toegevoegd.",
+      "confirmLocalIntoCanvas": "Ik begrijp dat dit canvas verwijst naar een alleen-lokale PDF-markering.",
+      "localDragBlocked": "Alleen-lokale markeringen kunnen niet direct op een canvas worden neergezet. Gebruik Toevoegen aan canvas om te bevestigen."
+    },
+    "canvas": {
+      "showFullPage": "Volledige pagina tonen",
+      "showExcerpt": "Fragment tonen",
+      "fullPageBadge": "Volledige pagina",
+      "loadingFullPage": "Pagina {page} laden…",
+      "fullPageAlt": "Contextvoorbeeld van pagina {page}"
     }
   }
 }

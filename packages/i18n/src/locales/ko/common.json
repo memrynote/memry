@@ -660,7 +660,8 @@
       "bulkLoadFailed": "항목을 불러오지 못했습니다",
       "bulkAdded": "{count, plural, other {카드 #개를 추가했습니다}}",
       "bulkAddedSkipped": "{count, plural, other {카드 #개를 추가했습니다}} · {skipped}개는 이미 캔버스에 있음",
-      "bulkAllOnCanvas": "{count, plural, =1 {이미 이 캔버스에 있습니다} other {#개 모두 이미 이 캔버스에 있습니다}}"
+      "bulkAllOnCanvas": "{count, plural, =1 {이미 이 캔버스에 있습니다} other {#개 모두 이미 이 캔버스에 있습니다}}",
+      "addGroupPdfHighlights": "PDF 하이라이트"
     },
     "cluster": {
       "button": "그룹 제안",

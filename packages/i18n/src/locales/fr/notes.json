@@ -2522,6 +2522,31 @@
       "empty": "Référencé dans aucune note pour le moment",
       "loading": "Chargement…",
       "untitledCanvas": "Canevas sans titre"
+    },
+    "addToCanvas": {
+      "menuAction": "Ajouter au canevas…",
+      "title": "Ajouter le surlignage au canevas",
+      "description": "Placez une carte liée depuis {source} (p. {page}) sur un canevas.",
+      "searchPlaceholder": "Rechercher un canevas ou en nommer un nouveau…",
+      "listAria": "Canevas cibles",
+      "createNew": "Créer un nouveau canevas",
+      "createNamed": "Créer le canevas « {name} »",
+      "addAction": "Ajouter au canevas",
+      "createAndAddAction": "Créer et ajouter",
+      "addedToast": "Ajouté à {title}",
+      "alreadyOnCanvasToast": "Déjà sur {title}",
+      "openCanvas": "Ouvrir le canevas",
+      "addFailed": "Impossible d’ajouter le surlignage au canevas.",
+      "excludedBlocked": "Les surlignages d’une source exclue ne peuvent pas être ajoutés aux canevas.",
+      "confirmLocalIntoCanvas": "Je comprends que ce canevas renverra vers un surlignage PDF local uniquement.",
+      "localDragBlocked": "Les surlignages locaux uniquement ne peuvent pas être déposés directement sur un canevas. Utilisez Ajouter au canevas pour confirmer."
+    },
+    "canvas": {
+      "showFullPage": "Afficher la page entière",
+      "showExcerpt": "Afficher l’extrait",
+      "fullPageBadge": "Page entière",
+      "loadingFullPage": "Chargement de la page {page}…",
+      "fullPageAlt": "Aperçu du contexte de la page {page}"
     }
   }
 }
