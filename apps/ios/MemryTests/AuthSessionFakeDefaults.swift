@@ -9,6 +9,8 @@ import MemryCore
 struct UnscriptedSettingsCall: Error {}
 
 extension AuthSessionProtocol {
+    func abandonEmailSignIn() throws -> AuthState { throw UnscriptedSettingsCall() }
+    func abandonSetup() throws -> AuthState { throw UnscriptedSettingsCall() }
     func devices() async throws -> [AccountDevice] { throw UnscriptedSettingsCall() }
     func renameDevice(id _: String, name _: String) async throws { throw UnscriptedSettingsCall() }
     func revokeDevice(id _: String) async throws { throw UnscriptedSettingsCall() }

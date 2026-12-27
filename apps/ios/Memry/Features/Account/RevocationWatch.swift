@@ -270,6 +270,10 @@ final class RevocationWatch: AuthSessionProtocol, @unchecked Sendable {
         try session.beginProviderSignIn(provider: provider)
     }
 
+    func abandonEmailSignIn() throws -> AuthState { try session.abandonEmailSignIn() }
+
+    func abandonSetup() throws -> AuthState { try session.abandonSetup() }
+
     func abandonProviderSignIn() throws -> AuthState {
         try session.abandonProviderSignIn()
     }

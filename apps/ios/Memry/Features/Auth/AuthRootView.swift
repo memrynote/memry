@@ -47,25 +47,15 @@ struct AuthRootView: View {
             case .starting:
                 LaunchView()
             case let .ready(model):
-                // T159. The account's own affordances, wrapped around whatever
-                // is on screen: the way out under everything, the revoked
-                // screen instead of everything.
-                AccountShell(state: model.state, account: startup.account) {
-                    if model.state == .registered {
-                        registeredContent(for: model)
-                    } else if let vaults = Self.shownVaults(vaults, in: model.state) {
-                        VaultListView(model: vaults, reconnect: model.state == .sessionExpired ? {
-                            reconnecting = true
-                        } : nil)
-                    } else {
-                        entry(model)
-                    }
-                }
-                .sheet(isPresented: $reconnecting) {
+                accountShell(for: model, vaults: vaults)
+                .sheet(isPresented: $reconnecting, onDismiss: {
+                    if model.isReconnecting { Task { await model.run(.cancelReconnect) } }
+                }) {
                     SignInView(model: model, onBack: { reconnecting = false })
+                        .interactiveDismissDisabled(model.isWorking)
                 }
                 .environment(\.encryptionGate, gate)
-                .onChange(of: model.state, initial: true) { _, state in
+                .onChange(of: model.rootState, initial: true) { _, state in
                     route(for: state)
                 }
                 .onChange(of: gate?.presentation) { _, _ in
@@ -100,6 +90,21 @@ struct AuthRootView: View {
         // In-app feedback sends through the session, signed in or not.
         .environment(\.feedbackSession, startup.session)
         .task { await startup.begin() }
+    }
+
+    func accountShell(for model: SignInViewModel, vaults: VaultSelectionViewModel?) -> AccountShell<some View> {
+        let visibleVaults = Self.shownVaults(vaults, in: model.rootState)
+        // Keep the vault in the same shell branch behind the sheet. Standalone actions follow the core.
+        let shellState = visibleVaults == nil ? model.state : model.rootState
+        return AccountShell(state: shellState, account: startup.account) {
+            if model.state == .registered {
+                registeredContent(for: model)
+            } else if let visibleVaults {
+                VaultListView(model: visibleVaults, reconnect: { reconnecting = true })
+            } else {
+                entry(model)
+            }
+        }
     }
 
     @ViewBuilder
@@ -163,8 +168,6 @@ struct AuthRootView: View {
             .onAppear { WidgetFixture.chooseLocalVault() }
             #endif
         case let .signIn(canGoBack):
-            // Back only while signed out: there is nothing to return to when
-            // a session expired into this screen.
             SignInView(model: model, onBack: canGoBack ? { wantsSignIn = false } : nil)
         case .local:
             if let localVaults {
@@ -190,13 +193,10 @@ struct AuthRootView: View {
     /// Sets up or tears down the registered session's gate and models.
     private func route(for state: AuthState) {
         guard state == .registered else {
-            // "Sign in again" on an expired session signs out first. The
-            // sign-in form is what the user asked for, not the welcome pages
-            // or a local vault.
-            if state == .sessionExpired || reconnecting || (everSignedIn && localVaultId == nil) {
+            if everSignedIn && localVaultId == nil {
                 wantsSignIn = true
             }
-            if state == .revoked { reconnecting = false }
+            if state == .revoked || state == .signedOut { reconnecting = false }
             gate = nil
             unlock = nil
             link = nil

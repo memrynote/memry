@@ -1260,6 +1260,10 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_memry_core_checksum_method_authsession_complete_provider_sign_in(
     ): Int
+    external fun uniffi_memry_core_checksum_method_authsession_abandon_email_sign_in(
+    ): Int
+    external fun uniffi_memry_core_checksum_method_authsession_abandon_setup(
+    ): Int
     external fun uniffi_memry_core_checksum_method_authsession_restore(
     ): Int
     external fun uniffi_memry_core_checksum_method_authsession_billing_portal_url(
@@ -2220,6 +2224,10 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_memry_core_fn_method_authsession_complete_provider_sign_in(`ptr`: Long,`idToken`: RustBuffer.ByValue,
     ): Long
+    external fun uniffi_memry_core_fn_method_authsession_abandon_email_sign_in(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus,
+    ): RustBuffer.ByValue
+    external fun uniffi_memry_core_fn_method_authsession_abandon_setup(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus,
+    ): RustBuffer.ByValue
     external fun uniffi_memry_core_fn_method_authsession_restore(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus,
     ): RustBuffer.ByValue
     external fun uniffi_memry_core_fn_method_authsession_billing_portal_url(`ptr`: Long,
@@ -3640,6 +3648,12 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_memry_core_checksum_method_authsession_complete_provider_sign_in() and 0xFFFF) != 35896) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_memry_core_checksum_method_authsession_abandon_email_sign_in() and 0xFFFF) != 9187) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_memry_core_checksum_method_authsession_abandon_setup() and 0xFFFF) != 9884) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_memry_core_checksum_method_authsession_restore() and 0xFFFF) != 7035) {
@@ -5833,6 +5847,21 @@ public interface AuthSessionInterface {
     suspend fun `completeProviderSignIn`(`idToken`: kotlin.String): ProviderSignInOutcome
 
     /**
+     * The code screen stays open through setup. Back discards the email attempt, not
+     * the device keys or a provider's setup. A failed attempt may already have ended.
+     */
+    fun `abandonEmailSignIn`(): AuthState
+
+    /**
+     * Drops a first-device setup that has a setup token and no device yet
+     * (`SetupPending` or `SetupExpired`), so the user can sign in again
+     * without a restart. Only the setup token goes: the device key and any
+     * master key stay. It walks the drawn edges, `SetupTokenExpired` then
+     * `SetupNotRenewable`, rather than adding one.
+     */
+    fun `abandonSetup`(): AuthState
+
+    /**
      * Reads the secure store and applies §C.1's restore edge if there is a
      * session to restore.
      *
@@ -6656,6 +6685,45 @@ open class AuthSession: Disposable, AutoCloseable, AuthSessionInterface
         AuthException.ErrorHandler,
     )
     }
+
+
+    /**
+     * The code screen stays open through setup. Back discards the email attempt, not
+     * the device keys or a provider's setup. A failed attempt may already have ended.
+     */
+    @Throws(AuthException::class)override fun `abandonEmailSignIn`(): AuthState {
+            return FfiConverterTypeAuthState.lift(
+    callWithHandle {
+    uniffiRustCallWithError(AuthException) { _status ->
+    UniffiLib.uniffi_memry_core_fn_method_authsession_abandon_email_sign_in(
+        it,
+        _status)
+}
+    }
+    )
+    }
+
+
+
+    /**
+     * Drops a first-device setup that has a setup token and no device yet
+     * (`SetupPending` or `SetupExpired`), so the user can sign in again
+     * without a restart. Only the setup token goes: the device key and any
+     * master key stay. It walks the drawn edges, `SetupTokenExpired` then
+     * `SetupNotRenewable`, rather than adding one.
+     */
+    @Throws(AuthException::class)override fun `abandonSetup`(): AuthState {
+            return FfiConverterTypeAuthState.lift(
+    callWithHandle {
+    uniffiRustCallWithError(AuthException) { _status ->
+    UniffiLib.uniffi_memry_core_fn_method_authsession_abandon_setup(
+        it,
+        _status)
+}
+    }
+    )
+    }
+
 
 
     /**

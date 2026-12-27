@@ -570,6 +570,14 @@ struct T165WiringTests {
                 try #require(startup.vaultModel(for: state, snapshot: snapshot, local: local))
             }
 
+            // Simulate a lost session with its database still on disk, not a cancelled reconnect.
+            func clearSession(_ startup: AuthStartup) async throws {
+                let session = try #require(startup.session)
+                let state = try await session.signOut()
+                try #require(state == .signedOut)
+                try #require(try store.get(key: .masterKey) == nil)
+            }
+
             func expire(_ startup: AuthStartup) async throws -> SignInViewModel {
                 T165StubURLProtocol.reset(status: 401, body: #"{"error":{"code":"AUTH_TOKEN_EXPIRED","message":"expired"}}"#)
                 let gate = try #require(startup.encryptionGate(for: .registered))
@@ -578,6 +586,96 @@ struct T165WiringTests {
                 try #require(model.state == .sessionExpired)
                 return model
             }
+        }
+
+        @Test("Starting email reconnect keeps the expired vault and device identity")
+        @MainActor
+        func reconnectKeepsIdentity() async throws {
+            let phone = try Phone()
+            defer { phone.remove() }
+            let key = Data(repeating: 1, count: 32)
+            let startup = try await phone.launch(key)
+            try ensureDeviceIdentity(store: phone.store)
+            let identity = try #require(try phone.store.get(key: .deviceSigningKey))
+            let model = try await phone.expire(startup)
+            T165StubURLProtocol.reset(status: 200, body: #"{"success":true,"expiresIn":300}"#)
+            model.email = "owner@example.com"
+            await model.run(try #require(model.step.primary))
+
+            #expect(model.state == .awaitingOtp(email: "owner@example.com"))
+            #expect(model.rootState == .sessionExpired)
+            model.code = "123"
+            await model.run(.cancelReconnect)
+            #expect(model.state == .sessionExpired)
+            #expect(model.code.isEmpty)
+            #expect(model.step.secondary == .signInWithGoogle)
+            await model.run(try #require(model.step.primary))
+            #expect(model.state == .awaitingOtp(email: "owner@example.com"))
+            #expect(try phone.store.get(key: .masterKey) == key)
+            #expect(try phone.store.get(key: .deviceSigningKey) == identity)
+        }
+
+        @Test("Cancelling Google twice still allows email on the same expired session")
+        @MainActor
+        func retryGoogleThenEmail() async throws {
+            let phone = try Phone()
+            defer { phone.remove() }
+            let key = Data(repeating: 1, count: 32)
+            let startup = try await phone.launch(key)
+            let expired = try await phone.expire(startup)
+            let session = try #require(startup.session)
+            let model = SignInViewModel(
+                session: session, executor: CoreExecutor(label: "reconnect"), state: expired.state,
+                google: { .cancelled }
+            )
+
+            for _ in 0..<2 {
+                await model.run(try #require(model.step.secondary))
+                #expect(model.error == nil)
+                #expect(model.state == .sessionExpired)
+            }
+            T165StubURLProtocol.reset(status: 200, body: #"{"success":true,"expiresIn":300}"#)
+            model.email = "owner@example.com"
+            await model.run(try #require(model.step.primary))
+            #expect(model.state == .awaitingOtp(email: "owner@example.com"))
+            #expect(try phone.store.get(key: .masterKey) == key)
+        }
+
+        @Test("Only the original owner can reach device setup, and Back discards just the grant", arguments: [true, false])
+        @MainActor
+        func reconnectSetup(sameAccount: Bool) async throws {
+            func token(_ subject: String) -> String {
+                let claims = Data(#"{"sub":"\#(subject)","jti":"grant"}"#.utf8)
+                return "test.\(GoogleAuthorizationRequest.base64URL(claims)).test"
+            }
+
+            let phone = try Phone()
+            defer { phone.remove() }
+            let key = Data(repeating: 1, count: 32)
+            let startup = try await phone.launch(key)
+            try phone.store.set(key: .refreshToken, value: Data(token("owner").utf8))
+            let model = try await phone.expire(startup)
+            let root = AuthRootView(startup: startup)
+            let vaults = try phone.picker(startup, state: model.state)
+            T165StubURLProtocol.reset(status: 200, body: #"{"success":true,"expiresIn":300}"#)
+            model.email = "owner@example.com"
+            await model.run(.sendCode)
+
+            // No session pair in the registration response: the setup screen stays open for retry.
+            let grant = token(sameAccount ? "owner" : "other")
+            T165StubURLProtocol.reset(status: 200, body: #"{"success":true,"setupToken":"\#(grant)"}"#)
+            model.code = "123456"
+            await model.run(.verify)
+            if sameAccount {
+                try #require(model.state == .setupPending)
+                #expect(root.accountShell(for: model, vaults: nil).state == .setupPending)
+                #expect(root.accountShell(for: model, vaults: vaults).state == .sessionExpired)
+                await model.run(.cancelReconnect)
+                #expect(root.accountShell(for: model, vaults: nil).state == .sessionExpired)
+            }
+            #expect(model.state == .sessionExpired)
+            #expect(try phone.store.get(key: .setupToken) == nil)
+            #expect(try phone.store.get(key: .masterKey) == key)
         }
 
         @Test("An expired launch after reconnect opens only the account that cached the vault", arguments: [true, false])
@@ -593,14 +691,13 @@ struct T165WiringTests {
             let picker = try phone.picker(first)
             await picker.load()
             try #require(picker.vault?.id() == id)
-            let model = try await phone.expire(first)
+            _ = try await phone.expire(first)
             if sameAccount {
                 let vault = try #require(picker.vault)
                 _ = try vault.notesWriter(store: phone.store).create(title: "Pending", folderPath: nil)
             }
             picker.dropVault()
-            await model.run(.startOver)
-            try #require(try phone.store.get(key: .masterKey) == nil)
+            try await phone.clearSession(first)
             let nextKey = sameAccount ? firstKey : Data(repeating: 2, count: 32)
             if !sameAccount { #expect(!phone.confirmation.isConfirmed(for: nextKey)) }
             let next = try await phone.launch(nextKey)
@@ -622,7 +719,7 @@ struct T165WiringTests {
             let pending = try vault.sync(session: session).pendingChanges()
             #expect(pending > 0)
             reopened.dropVault()
-            await expired.run(.startOver)
+            try await phone.clearSession(next)
             let recovered = try await phone.launch(firstKey)
             T165StubURLProtocol.reset(status: 200, body: registry)
             let online = try phone.picker(recovered)
@@ -647,10 +744,9 @@ struct T165WiringTests {
             let attached = try #require(phone.local.id)
             try #require(phone.local.isAttached && first.vault?.id() == attached)
             try #require(first.filler != nil)
-            let expired = try await phone.expire(original)
+            _ = try await phone.expire(original)
             first.dropVault()
-            await expired.run(.startOver)
-            try #require(try phone.store.get(key: .masterKey) == nil)
+            try await phone.clearSession(original)
 
             let different = try await phone.launch(b)
             let other = UUID().uuidString.lowercased()
@@ -674,7 +770,7 @@ struct T165WiringTests {
             #expect(reopened.filler == nil)
             #expect(cold.vaultHandles.hasLocalData(attached))
             reopened.dropVault()
-            await refused.run(.startOver)
+            try await phone.clearSession(cold)
 
             let recovered = try await phone.launch(a)
             T165StubURLProtocol.reset(status: 200, body: #"{"vaults":[{"vaultUuid":"\#(attached)"}]}"#)
