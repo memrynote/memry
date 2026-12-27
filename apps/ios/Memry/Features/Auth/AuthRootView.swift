@@ -94,7 +94,9 @@ struct AuthRootView: View {
 
     func accountShell(for model: SignInViewModel, vaults: VaultSelectionViewModel?) -> AccountShell<some View> {
         let visibleVaults = Self.shownVaults(vaults, in: model.rootState)
-        return AccountShell(state: model.rootState, account: startup.account) {
+        // Keep the vault in the same shell branch behind the sheet. Standalone actions follow the core.
+        let shellState = visibleVaults == nil ? model.state : model.rootState
+        return AccountShell(state: shellState, account: startup.account) {
             if model.state == .registered {
                 registeredContent(for: model)
             } else if let visibleVaults {
