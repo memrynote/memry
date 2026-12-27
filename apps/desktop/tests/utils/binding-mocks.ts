@@ -484,6 +484,9 @@ export const events = {
   projectCreatedEvent: event(),
   projectUpdatedEvent: event(),
   projectDeletedEvent: event(),
+  templateCreatedEvent: event(),
+  templateUpdatedEvent: event(),
+  templateDeletedEvent: event(),
   vaultIndexRecoveredEvent: event(),
   localeChangedEvent: event(),
   settingsOpenSectionEvent: event()
