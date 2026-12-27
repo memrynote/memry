@@ -26,7 +26,7 @@
 //! ([`crate::crdt::body_writes`]). Outbox writes are told the same way
 //! ([`crate::storage::outbox_writes`]).
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, Weak};
 
@@ -56,6 +56,7 @@ pub struct Db {
     /// `data.db-wal` outlives the handle holding every recent write.
     readers: Option<Arc<ReaderPool>>,
     writer: Arc<Shared>,
+    path: Option<PathBuf>,
     /// Calls blocked on `writer` right now ([`Db::writers_waiting`]).
     waiting: Arc<AtomicUsize>,
     observer: Arc<OnceLock<Weak<dyn BodyObserver>>>,
@@ -125,6 +126,7 @@ impl Db {
         Ok(Self {
             writer,
             readers: Some(Arc::new(readers)),
+            path: Some(path.to_path_buf()),
             waiting: Arc::default(),
             observer: Arc::default(),
             tasks: Arc::default(),
@@ -150,12 +152,18 @@ impl Db {
                 conn: Mutex::new(conn),
             }),
             readers: None,
+            path: None,
             waiting: Arc::default(),
             observer: Arc::default(),
             tasks: Arc::default(),
             outbox: Arc::default(),
             changes,
         })
+    }
+
+    /// The on-disk path this database was opened at, or `None` for an in-memory database.
+    pub fn path(&self) -> Option<&Path> {
+        self.path.as_deref()
     }
 
     /// Runs `f` against the writer on the blocking pool.

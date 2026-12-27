@@ -105,6 +105,8 @@ mod attachment_plan;
 mod attachment_runners;
 #[path = "attachment_stream.rs"]
 mod attachment_stream;
+#[path = "attachment_sync_perf.rs"]
+mod attachment_sync_perf;
 #[path = "attachment_upload_wire.rs"]
 mod attachment_upload_wire;
 #[path = "auth_session.rs"]

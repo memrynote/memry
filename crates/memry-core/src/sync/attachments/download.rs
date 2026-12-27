@@ -3,19 +3,19 @@
 //!
 //! The manifest's signature is checked before its key is unwrapped
 //! (`fetch_manifest`, §14.4.1), and a manifest naming another attachment is
-//! refused there before any chunk is requested (§14.7). Each chunk is
-//! decrypted, checked against its plaintext hash, appended to the partial file
-//! and fsynced before the sidecar counts it ([`super::resume`]), so the file
-//! is never held in memory and an interrupted download resumes at its first
-//! missing chunk, across a restart. The destination appears only by renaming a
-//! partial whose whole-file checksum, read back from disk, matched: a partial
-//! download never replaces a good local file.
+//! refused there before any chunk is requested (§14.7). Missing chunks are
+//! fetched up to four at a time, decrypted and verified against each chunk's
+//! plaintext hash, and written at their fixed byte offsets in the partial file
+//! without holding the whole file in memory. The partial is fsynced once at
+//! completion (or once on resumable failure before the sidecar is persisted)
+//! and its whole-file SHA-256 is read back from disk before renaming into
+//! place (#7137/#7138): a partial or tampered download never replaces a good
+//! local file.
 //!
 //! A transport failure, a 429, a 5xx or a full disk keeps the partial; any
 //! other failure (a bad chunk, a 4xx) discards it so the next try starts clean.
 //! A rename that fails (the destination open in another process on Windows)
-//! keeps the fully verified partial too, where Electron discards it: the retry
-//! then only renames.
+//! keeps the fully verified partial too: the retry then only renames.
 //!
 //! One download runs per destination at a time in the process ([`hold`]),
 //! across transfers: a second one for the same file waits for it, then finds
@@ -24,24 +24,30 @@
 use std::collections::BTreeSet;
 use std::fs::{self, File};
 use std::future::Future;
-use std::io::{self, Read, Write};
+use std::io::{self, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::pin::pin;
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use sha2::{Digest, Sha256};
 use tokio::sync::Notify;
+use tokio::task::JoinSet;
 use zeroize::Zeroizing;
 
 use super::presign::UrlWindow;
-use super::resume::{self, ResumePoint, ResumeState};
+use super::resume::{self, ResumePoint};
 use super::transfer::{AttachmentTransfer, TransferError, is_disk_full, now_ms};
 use super::upload::{OnProgress, Progress, TransferPhase, TransferProgress};
-use crate::api::errors::ApiError;
 use crate::protocol::attachment_manifest::{AttachmentChunkRef, AttachmentManifest};
-use crate::protocol::attachments::{
-    AttachmentError, decode_chunk, fetch_chunk_presigned, fetch_chunk_proxied, fetch_manifest,
-};
+use crate::protocol::attachments::{AttachmentError, decode_chunk, fetch_manifest};
+use fetch::fetch_chunk_shared;
+use writers::{WriteTracker, persist_completed_sidecar};
+
+mod fetch;
+mod writers;
+
+/// Concurrent chunk downloads per file (matches upload's `MAX_CONCURRENT_CHUNKS`).
+const MAX_CONCURRENT_CHUNKS: usize = 4;
 
 /// Where a download lands.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -86,18 +92,17 @@ static LANDED: Notify = Notify::const_new();
 
 /// The partial file being written, and what it holds so far.
 struct Landing {
-    file: File,
-    state_path: PathBuf,
+    file: Arc<File>,
     point: ResumePoint,
 }
 
 /// This transfer's presigned urls (`DirectDownloadState`): one refresh after a
 /// rejected url, then the Worker for the rest of the file.
 #[derive(Default)]
-struct Direct {
-    window: Option<UrlWindow>,
-    refresh_used: bool,
-    proxied: bool,
+pub(super) struct Direct {
+    pub(super) window: Option<UrlWindow>,
+    pub(super) refresh_used: bool,
+    pub(super) proxied: bool,
 }
 
 impl AttachmentTransfer {
@@ -162,7 +167,7 @@ impl AttachmentTransfer {
             self.signers.as_ref(),
         )
         .await?;
-        let file_key = Zeroizing::new(file_key);
+        let file_key = Arc::new(Zeroizing::new(file_key));
         let dest = match &target {
             DownloadTarget::Path(path) => path.clone(),
             // A crafted manifest cannot leave the directory: base name, then
@@ -181,20 +186,10 @@ impl AttachmentTransfer {
         }
 
         let (partial, state_path) = resume::partial_paths(&dest, attachment_id, self.sanitize);
-        let landed = match self
-            .land(&manifest, &file_key, &dest, &partial, &state_path, progress)
+        let checksum = match self
+            .land(&manifest, file_key, &dest, &partial, &state_path, progress)
             .await
         {
-            Ok(()) => {
-                blocking({
-                    let partial = partial.clone();
-                    move || checksum_of(&partial)
-                })
-                .await
-            }
-            Err(error) => Err(error),
-        };
-        let checksum = match landed {
             Ok(checksum) => checksum,
             Err(error) => {
                 if !(error.is_resumable() || matches!(error, TransferError::DiskFull(_))) {
@@ -207,7 +202,14 @@ impl AttachmentTransfer {
             resume::discard(&partial, &state_path);
             return Err(AttachmentError::ChecksumMismatch.into());
         }
-        let kept = match lands().await? {
+        let decision = match lands().await {
+            Ok(decision) => decision,
+            Err(error) => {
+                persist_completed_sidecar(&manifest, &partial, &state_path).await;
+                return Err(error);
+            }
+        };
+        let kept = match decision {
             LandingDecision::Land => None,
             LandingDecision::Superseded => Some(TransferError::Superseded),
             LandingDecision::KeepLocal => Some(TransferError::LocalChangeKept),
@@ -216,7 +218,10 @@ impl AttachmentTransfer {
             resume::discard(&partial, &state_path);
             return Err(kept);
         }
-        fs::rename(&partial, &dest).map_err(io_error)?;
+        if let Err(error) = fs::rename(&partial, &dest).map_err(io_error) {
+            persist_completed_sidecar(&manifest, &partial, &state_path).await;
+            return Err(error);
+        }
         let _ = fs::remove_file(&state_path);
         Ok(Downloaded {
             path: dest,
@@ -225,17 +230,19 @@ impl AttachmentTransfer {
         })
     }
 
-    /// Fetches, checks and appends every chunk the partial does not hold yet.
+    /// Fetches, decrypts and writes up to four missing chunks concurrently at
+    /// fixed offsets, then fsyncs once and returns the whole-file SHA-256 read
+    /// back from disk.
     async fn land(
         &self,
         manifest: &AttachmentManifest,
-        file_key: &[u8],
+        file_key: Arc<Zeroizing<Vec<u8>>>,
         dest: &Path,
         partial: &Path,
         state_path: &Path,
         progress: &Progress,
-    ) -> Result<(), TransferError> {
-        let mut landing = blocking({
+    ) -> Result<String, TransferError> {
+        let Landing { file, point } = blocking({
             let (dir, partial, state_path, manifest) = (
                 dest.parent().map(Path::to_path_buf),
                 partial.to_path_buf(),
@@ -247,94 +254,218 @@ impl AttachmentTransfer {
         .await?;
 
         let chunks = resume::ordered_chunks(manifest);
-        let hashes: Vec<String> = chunks.iter().map(|c| c.encrypted_hash.clone()).collect();
-        let mut direct = Direct::default();
-        let start = usize::try_from(landing.point.chunks_done).unwrap_or(usize::MAX);
-        for (at, chunk) in chunks.iter().enumerate().skip(start) {
-            let framed = self.fetch_chunk(chunk, &hashes[at..], &mut direct).await?;
-            let state = ResumeState {
-                version: 1,
-                attachment_id: manifest.id.clone(),
-                checksum: manifest.checksum.clone(),
-                chunk_count: chunks.len() as u64,
-                chunks_done: at as u64 + 1,
-                bytes_written: landing.point.bytes_written + chunk.size,
-            };
-            let key = Zeroizing::new(file_key.to_vec());
-            let chunk = chunk.clone();
-            let (chunks_completed, bytes_transferred) = (state.chunks_done, state.bytes_written);
-            landing = blocking(move || append(landing, &framed, &key, &chunk, &state)).await?;
-            progress.tell(TransferProgress {
-                attachment_id: manifest.id.clone(),
-                path: Some(dest.to_path_buf()),
-                phase: TransferPhase::Decrypting,
-                chunks_completed: u32::try_from(chunks_completed).unwrap_or(u32::MAX),
-                total_chunks: u32::try_from(chunks.len()).unwrap_or(u32::MAX),
-                bytes_transferred,
-                total_bytes: manifest.size,
-            });
-        }
-        Ok(())
-    }
+        let offsets = resume::chunk_offsets(&chunks);
+        let total_chunks = u32::try_from(chunks.len()).unwrap_or(u32::MAX);
+        let mut completed = point.completed;
+        let mut bytes_written = point.bytes_written;
 
-    /// One chunk's framed bytes, presigned first (`downloadChunkDirectOrProxied`).
-    async fn fetch_chunk(
-        &self,
-        chunk: &AttachmentChunkRef,
-        pending: &[String],
-        direct: &mut Direct,
-    ) -> Result<Vec<u8>, AttachmentError> {
-        let hash = &chunk.encrypted_hash;
-        let Some(url) = self.presigned_url(hash, pending, direct).await else {
-            return fetch_chunk_proxied(&self.http, &self.vault_id, hash).await;
-        };
-        match fetch_chunk_presigned(&self.http, &url).await {
-            Ok(framed) => return Ok(framed),
-            Err(AttachmentError::Api(ApiError::Status { status: 403, .. }))
-                if !direct.refresh_used =>
-            {
-                // An expired or rejected signature: ask once more, then take
-                // the Worker as the answer.
-                direct.refresh_used = true;
-                direct.window = self
+        let missing: Vec<(u32, AttachmentChunkRef, u64)> = chunks
+            .iter()
+            .enumerate()
+            .filter(|(at, _)| !completed.contains(&(*at as u32)))
+            .map(|(at, chunk)| (at as u32, chunk.clone(), offsets[at]))
+            .collect();
+
+        if !missing.is_empty() {
+            let missing_hashes: Arc<Vec<String>> = Arc::new(
+                missing
+                    .iter()
+                    .map(|(_, chunk, _)| chunk.encrypted_hash.clone())
+                    .collect(),
+            );
+            let mut initial_direct = Direct::default();
+            let now = now_ms();
+            if self.presign.available(now) {
+                initial_direct.window = self
                     .presign
-                    .window(&self.http, &self.vault_id, pending, now_ms())
+                    .window(&self.http, &self.vault_id, &missing_hashes, now)
                     .await;
-                let retry = direct.window.as_ref().and_then(|w| w.urls.get(hash));
-                if let Some(url) = retry
-                    && let Ok(framed) = fetch_chunk_presigned(&self.http, url).await
-                {
-                    return Ok(framed);
+                if initial_direct.window.is_none() {
+                    // Presign unavailable or transiently failing for this batch:
+                    // proxy all chunks of this transfer instead of re-probing per chunk.
+                    initial_direct.proxied = true;
                 }
             }
-            Err(_) => {}
-        }
-        direct.proxied = true;
-        fetch_chunk_proxied(&self.http, &self.vault_id, hash).await
-    }
+            let direct = Arc::new(tokio::sync::Mutex::new(initial_direct));
+            let writes = Arc::new(WriteTracker::default());
+            let mut tasks: JoinSet<Result<(u32, u64), TransferError>> = JoinSet::new();
+            let mut first_error: Option<TransferError> = None;
 
-    /// `nextPresignedDownloadUrl`: the url still valid for `hash`, arming a
-    /// new window over the remaining chunks when there is none.
-    async fn presigned_url(
-        &self,
-        hash: &str,
-        pending: &[String],
-        direct: &mut Direct,
-    ) -> Option<String> {
-        let now = now_ms();
-        if direct.proxied || !self.presign.available(now) {
-            return None;
+            for (ordinal, chunk, offset) in missing {
+                while tasks.len() >= MAX_CONCURRENT_CHUNKS {
+                    match joined_chunk(tasks.join_next().await) {
+                        Ok(Some((done_idx, size))) => {
+                            if let Err(error) = record_chunk(
+                                &mut completed,
+                                &mut bytes_written,
+                                done_idx,
+                                size,
+                                manifest,
+                                &chunks,
+                                dest,
+                                state_path,
+                                total_chunks,
+                                progress,
+                            )
+                            .await
+                            {
+                                first_error = Some(error);
+                                break;
+                            }
+                        }
+                        Ok(None) => break,
+                        Err(error) => {
+                            first_error = Some(error);
+                            break;
+                        }
+                    }
+                }
+                if first_error.is_some() {
+                    break;
+                }
+                let http = Arc::clone(&self.http);
+                let vault_id = self.vault_id.clone();
+                let presign = Arc::clone(&self.presign);
+                let hashes = Arc::clone(&missing_hashes);
+                let direct = Arc::clone(&direct);
+                let file = Arc::clone(&file);
+                let key = Arc::clone(&file_key);
+                let writes = Arc::clone(&writes);
+                tasks.spawn(async move {
+                    let framed =
+                        fetch_chunk_shared(&http, &vault_id, &presign, &chunk, &hashes, &direct)
+                            .await?;
+                    let size = chunk.size;
+                    let guard = writes.enter();
+                    blocking(move || {
+                        // Bind `file` strictly after `_guard` so `Arc<File>` always drops
+                        // before `WriteGuard` wakes `wait_drained()` on return or unwind.
+                        let _guard = guard;
+                        let file = file;
+                        decode_and_write(&file, &framed, &key, &chunk, offset)
+                    })
+                    .await?;
+                    Ok((ordinal, size))
+                });
+            }
+
+            if first_error.is_none() {
+                while let Some(next) = tasks.join_next().await {
+                    match joined_chunk(Some(next)) {
+                        Ok(Some((done_idx, size))) => {
+                            if let Err(error) = record_chunk(
+                                &mut completed,
+                                &mut bytes_written,
+                                done_idx,
+                                size,
+                                manifest,
+                                &chunks,
+                                dest,
+                                state_path,
+                                total_chunks,
+                                progress,
+                            )
+                            .await
+                            {
+                                first_error = Some(error);
+                                break;
+                            }
+                        }
+                        Ok(None) => {}
+                        Err(error) => {
+                            first_error = Some(error);
+                            break;
+                        }
+                    }
+                }
+            }
+
+            if let Some(error) = first_error {
+                tasks.abort_all();
+                while let Some(next) = tasks.join_next().await {
+                    if let Ok(Ok((done_idx, size))) = next {
+                        completed.insert(done_idx);
+                        bytes_written += size;
+                    }
+                }
+                // Wait for any already-started `spawn_blocking(decode_and_write)`
+                // thread to finish writing and release its `Arc<File>` before
+                // `sync_all`/`persist`, `discard`, or dropping `_held`.
+                writes.wait_drained().await;
+                if (error.is_resumable() || matches!(error, TransferError::DiskFull(_)))
+                    && !completed.is_empty()
+                {
+                    let state_path = state_path.to_path_buf();
+                    let manifest = manifest.clone();
+                    let _ = blocking(move || {
+                        file.sync_all().map_err(io_error)?;
+                        let len = file.metadata().map(|m| m.len()).ok();
+                        let state =
+                            resume::build_state(&manifest, &chunks, &completed, bytes_written, len);
+                        resume::persist(&state_path, &state).map_err(io_error)
+                    })
+                    .await;
+                }
+                return Err(error);
+            }
         }
-        if let Some(window) = &direct.window
-            && now < window.expires_at_ms
-        {
-            return window.urls.get(hash).cloned();
-        }
-        direct.window = self
-            .presign
-            .window(&self.http, &self.vault_id, pending, now)
-            .await;
-        direct.window.as_ref()?.urls.get(hash).cloned()
+
+        // Single sync_all at completion + full on-disk SHA-256 verification (#7137/#7138).
+        // `file` is owned by the closure so the handle drops before `fs::rename` (Windows).
+        blocking(move || sync_and_checksum(&file)).await
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn record_chunk(
+    completed: &mut BTreeSet<u32>,
+    bytes_written: &mut u64,
+    done_idx: u32,
+    size: u64,
+    manifest: &AttachmentManifest,
+    chunks: &[AttachmentChunkRef],
+    dest: &Path,
+    state_path: &Path,
+    total_chunks: u32,
+    progress: &Progress,
+) -> Result<(), TransferError> {
+    completed.insert(done_idx);
+    *bytes_written += size;
+    progress.tell(TransferProgress {
+        attachment_id: manifest.id.clone(),
+        path: Some(dest.to_path_buf()),
+        phase: TransferPhase::Decrypting,
+        chunks_completed: u32::try_from(completed.len()).unwrap_or(u32::MAX),
+        total_chunks,
+        bytes_transferred: *bytes_written,
+        total_bytes: manifest.size,
+    });
+    if completed.len() < chunks.len() {
+        let state_path = state_path.to_path_buf();
+        let partial_path = state_path.with_extension("");
+        let manifest = manifest.clone();
+        let chunks = chunks.to_vec();
+        let completed_snapshot = completed.clone();
+        let written = *bytes_written;
+        blocking(move || {
+            let len = fs::metadata(&partial_path).map(|m| m.len()).ok();
+            let state = resume::build_state(&manifest, &chunks, &completed_snapshot, written, len);
+            resume::persist_fast(&state_path, &state).map_err(io_error)
+        })
+        .await?;
+    }
+    Ok(())
+}
+
+type LandedChunk = (u32, u64);
+type JoinedChunk = Result<Result<LandedChunk, TransferError>, tokio::task::JoinError>;
+
+fn joined_chunk(next: Option<JoinedChunk>) -> Result<Option<LandedChunk>, TransferError> {
+    match next {
+        Some(result) => result
+            .map_err(|error| TransferError::Io(io::Error::other(error.to_string())))?
+            .map(Some),
+        None => Ok(None),
     }
 }
 
@@ -342,8 +473,6 @@ impl AttachmentTransfer {
 /// until the returned guard drops.
 async fn hold(dest: &Path) -> Held {
     loop {
-        // Registered before the check, so a release between the check and the
-        // wait still wakes this one.
         let mut released = pin!(LANDED.notified());
         released.as_mut().enable();
         if in_flight().insert(dest.to_path_buf()) {
@@ -354,7 +483,6 @@ async fn hold(dest: &Path) -> Held {
 }
 
 fn in_flight() -> MutexGuard<'static, BTreeSet<PathBuf>> {
-    // A poisoned lock only means a panic elsewhere; the set is valid.
     LANDING.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
@@ -368,21 +496,24 @@ impl Drop for Held {
     }
 }
 
-/// The checksum of the file the rename puts in place: every byte in it,
-/// whoever wrote it, not only the ones this download appended (#7137).
-fn checksum_of(partial: &Path) -> Result<String, TransferError> {
-    let mut file = File::open(partial).map_err(io_error)?;
+/// Flushes the completed partial once, then hashes every byte on disk from
+/// offset 0 before rename (#7137/#7138).
+fn sync_and_checksum(file: &File) -> Result<String, TransferError> {
+    file.sync_all().map_err(io_error)?;
+    let mut reader = file;
+    reader.seek(SeekFrom::Start(0)).map_err(io_error)?;
     let mut whole = Sha256::new();
     let mut buffer = vec![0; 1 << 20];
     loop {
-        match file.read(&mut buffer).map_err(io_error)? {
+        match reader.read(&mut buffer).map_err(io_error)? {
             0 => return Ok(hex::encode(whole.finalize())),
             read => whole.update(&buffer[..read]),
         }
     }
 }
 
-/// Creates the directory, loads the resume point and reopens the partial.
+/// Creates the directory, loads the resume point and opens the partial for
+/// random-access chunk writes.
 fn open_landing(
     dir: Option<PathBuf>,
     partial: PathBuf,
@@ -393,23 +524,22 @@ fn open_landing(
         fs::create_dir_all(&dir).map_err(io_error)?;
     }
     let point = resume::load(&partial, &state_path, manifest);
-    let file = resume::private_file(&partial, point.chunks_done > 0).map_err(io_error)?;
+    let file = resume::private_random_access_file(&partial, !point.completed.is_empty())
+        .map_err(io_error)?;
     Ok(Landing {
-        file,
-        state_path,
+        file: Arc::new(file),
         point,
     })
 }
 
-/// Decrypts and checks one chunk, appends it, fsyncs, then records it: the
-/// sidecar never counts bytes the OS holds only in its page cache.
-fn append(
-    mut landing: Landing,
+/// Decrypts and checks one chunk, then writes it at its fixed byte offset.
+fn decode_and_write(
+    file: &File,
     framed: &[u8],
     file_key: &[u8],
     chunk: &AttachmentChunkRef,
-    state: &ResumeState,
-) -> Result<Landing, TransferError> {
+    offset: u64,
+) -> Result<(), TransferError> {
     let plaintext = Zeroizing::new(decode_chunk(
         framed,
         file_key,
@@ -417,14 +547,7 @@ fn append(
         &chunk.hash,
         chunk.size,
     )?);
-    landing.file.write_all(&plaintext).map_err(io_error)?;
-    landing.file.sync_all().map_err(io_error)?;
-    resume::persist(&landing.state_path, state).map_err(io_error)?;
-    landing.point = ResumePoint {
-        chunks_done: state.chunks_done,
-        bytes_written: state.bytes_written,
-    };
-    Ok(landing)
+    resume::write_all_at(file, &plaintext, offset).map_err(io_error)
 }
 
 /// `path.basename` over either separator.
