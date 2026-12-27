@@ -6,18 +6,25 @@ import com.memrynote.app.features.settings.AttachmentDownload
 import com.memrynote.app.features.sync.FakeVaultFilling
 import com.memrynote.app.features.sync.SyncTelemetry
 import com.memrynote.app.features.sync.VaultWorkScheduler
+import com.memrynote.app.features.sync.emptyFirstSyncSummary
 import com.memrynote.app.features.sync.emptySyncPassSummary
 import com.memrynote.app.features.sync.silentLog
 import com.memrynote.app.features.sync.startedTestTelemetry
 import com.memrynote.app.features.sync.testErrorMapping
 import com.memrynote.app.testing.MainDispatcherRule
+import com.memrynote.core.ApiException
 import com.memrynote.core.AppPhase
 import com.memrynote.core.AttachmentRedriveSummary
+import com.memrynote.core.InboxAttachmentSyncSummary
 import com.memrynote.core.NoHandle
 import com.memrynote.core.Reachable
+import com.memrynote.core.SyncException
+import com.memrynote.core.TransportException
 import com.memrynote.core.Vault
 import com.memrynote.core.VaultSummary
 import java.io.File
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.isActive
@@ -210,5 +217,132 @@ class VaultGraphTest {
 
         appGraph.closeVaultGraph()
         job.cancel()
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun pauseSyncCancelsWiringSoReachabilityAndLifecycleFireNoNetworkCalls() = runTest(mainDispatcherRule.dispatcher) {
+        val scheduler = CountingWorkScheduler()
+        var syncPasses = 0
+        var noteRedrives = 0
+        var inboxSyncs = 0
+        val filler =
+            FakeVaultFilling().apply {
+                isFirstSyncCompleteFn = { true }
+                syncNowFn = {
+                    syncPasses += 1
+                    emptySyncPassSummary()
+                }
+                redriveAttachmentsFn = {
+                    noteRedrives += 1
+                    AttachmentRedriveSummary(0u, 0u, 0u, 0u)
+                }
+                syncInboxAttachmentsFn = {
+                    inboxSyncs += 1
+                    InboxAttachmentSyncSummary(0u, 0u, 0u, 0u, 0u)
+                }
+            }
+        val phase = MutableStateFlow(AppPhase.FOREGROUND)
+        val reach = MutableStateFlow(Reachable.WIFI)
+        val graph = buildWiredSyncGraph(scheduler, filler, phase, reach, backgroundScope)
+
+        graph.fill?.begin()
+        advanceUntilIdle()
+        assertEquals(1, syncPasses)
+
+        graph.pauseSync()
+        val redrivesAtPause = noteRedrives
+        val inboxAtPause = inboxSyncs
+
+        reach.value = Reachable.CELLULAR
+        reach.value = Reachable.WIFI
+        graph.requestSync()
+        phase.value = AppPhase.BACKGROUND
+        phase.value = AppPhase.FOREGROUND
+        advanceUntilIdle()
+
+        assertEquals(1, syncPasses)
+        assertEquals(redrivesAtPause, noteRedrives)
+        assertEquals(inboxAtPause, inboxSyncs)
+        assertEquals(0, scheduler.finishEnqueues)
+        graph.close()
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun retriedFirstSyncTriggersFollowUpPassAfterTrueToFalseTransition() = runTest(mainDispatcherRule.dispatcher) {
+        val scheduler = CountingWorkScheduler()
+        var firstSyncAttempt = 0
+        var syncPasses = 0
+        val retryGate = CompletableDeferred<Unit>()
+        val filler =
+            FakeVaultFilling().apply {
+                isFirstSyncCompleteFn = { false }
+                firstSyncFn = {
+                    firstSyncAttempt += 1
+                    if (firstSyncAttempt == 1) {
+                        throw SyncException.Api(ApiException.Transport(TransportException.Offline()))
+                    }
+                    retryGate.await()
+                    emptyFirstSyncSummary(metadataApplied = 3u)
+                }
+                syncNowFn = {
+                    syncPasses += 1
+                    emptySyncPassSummary()
+                }
+            }
+        val phase = MutableStateFlow(AppPhase.FOREGROUND)
+        val reach = MutableStateFlow(Reachable.WIFI)
+        val graph = buildWiredSyncGraph(scheduler, filler, phase, reach, backgroundScope)
+
+        // First attempt fails offline -> isFirstSyncPending flips true -> false -> sync.start() runs once.
+        graph.fill?.begin()
+        advanceUntilIdle()
+        assertEquals(1, firstSyncAttempt)
+        assertEquals(1, syncPasses)
+
+        // User retries first sync -> isFirstSyncPending flips false -> true; writes during retry wait.
+        graph.fill?.retry()
+        runCurrent()
+        assertTrue(graph.isFirstSyncPending.value)
+        graph.requestSync()
+        advanceUntilIdle()
+        assertEquals(1, syncPasses)
+
+        // Retried first sync completes -> isFirstSyncPending flips true -> false -> follow-up pass runs.
+        retryGate.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(2, firstSyncAttempt)
+        assertFalse(graph.isFirstSyncPending.value)
+        assertEquals(2, syncPasses)
+        graph.close()
+    }
+
+    private suspend fun buildWiredSyncGraph(
+        scheduler: CountingWorkScheduler,
+        filler: FakeVaultFilling,
+        phase: MutableStateFlow<AppPhase>,
+        reach: MutableStateFlow<Reachable>,
+        bgScope: CoroutineScope
+    ): VaultGraph {
+        val appGraph = AppGraph(FakeApplication(), workSchedulerOverride = scheduler)
+        val telemetry = startedTestTelemetry(bgScope, mainDispatcherRule.dispatcher)
+        val syncTelemetry = SyncTelemetry(telemetry, testErrorMapping(), bgScope, log = silentLog())
+        return VaultGraph(
+            app = appGraph,
+            summary = VaultSummary(id = "v-sync", name = "Work"),
+            vault = Vault(NoHandle),
+            directory = File("/tmp/memry-test-sync"),
+            filler = filler,
+            phaseFlow = phase,
+            reachabilityFlow = reach,
+            currentReachability = { reach.value },
+            downloadSetting = { AttachmentDownload.WIFI },
+            errorMappingProvider = ::testErrorMapping,
+            syncTelemetryProvider = { syncTelemetry },
+            syncLog = silentLog(),
+            coreLog = silentLog(),
+            wireLifecycleTriggers = true
+        )
     }
 }

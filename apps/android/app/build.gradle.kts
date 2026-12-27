@@ -185,7 +185,6 @@ dependencies {
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.okhttp.mockwebserver)
-    testImplementation(libs.androidx.work.testing)
 
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.test.runner)
@@ -199,6 +198,5 @@ dependencies {
     androidTestImplementation(libs.junit)
     androidTestImplementation(libs.okhttp.mockwebserver)
     androidTestImplementation(libs.zxing.core)
-    androidTestImplementation(libs.androidx.work.testing)
     androidTestUtil(libs.androidx.test.orchestrator)
 }

@@ -10,6 +10,7 @@ import com.memrynote.core.SyncProgress
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -203,8 +204,8 @@ class VaultFillStore(
         drainJob?.join()
     }
 
-    private fun shouldContinueDrain(keepGoing: Boolean): Boolean =
-        keepGoing && isForeground && !closed && scope.isActive
+    private suspend fun shouldContinueDrain(keepGoing: Boolean): Boolean =
+        keepGoing && isForeground && !closed && currentCoroutineContext().isActive
 
     private suspend fun drainRounds() {
         var pulled = 0

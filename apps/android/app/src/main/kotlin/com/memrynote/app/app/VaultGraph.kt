@@ -35,7 +35,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.drop
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -66,6 +65,9 @@ class VaultGraph(
                 Dispatchers.Main.immediate +
                 app.exceptionHandler
         )
+    private val syncWiringJob: Job = SupervisorJob(scope.coroutineContext[Job])
+    private val syncWiringScope: CoroutineScope =
+        CoroutineScope(syncWiringJob + Dispatchers.Main.immediate + app.exceptionHandler)
     internal val screenStores = ScreenStores()
     val shell: ShellContributions = ShellContributions()
     val backgroundTasks: BackgroundTasks = BackgroundTasks()
@@ -182,6 +184,7 @@ class VaultGraph(
     }
 
     fun pauseSync() {
+        syncWiringJob.cancel()
         realtime?.close()
         fill?.close()
         sync.close()
@@ -208,18 +211,30 @@ class VaultGraph(
 
         realtime?.start()
 
-        scope.launch {
-            isFirstSyncPending.first { pending -> !pending }
-            sync.start()
+        syncWiringScope.launch {
+            var startedSync = false
+            var wasPending = isFirstSyncPending.value
+            isFirstSyncPending.collect { pending ->
+                val finished = !pending && (!startedSync || wasPending)
+                wasPending = pending
+                if (finished) {
+                    if (!startedSync) {
+                        startedSync = true
+                        sync.start()
+                    } else {
+                        syncWiringScope.launch { sync.syncNow() }
+                    }
+                }
+            }
         }
 
-        scope.launch {
+        syncWiringScope.launch {
             observedPhase.drop(1).collect { nextPhase ->
                 fill?.setForeground(nextPhase == AppPhase.FOREGROUND)
                 when (nextPhase) {
                     AppPhase.FOREGROUND -> {
                         if (!isFirstSyncPending.value) {
-                            scope.launch { sync.syncNow() }
+                            syncWiringScope.launch { sync.syncNow() }
                         }
                     }
 
@@ -235,14 +250,14 @@ class VaultGraph(
         }
 
         if (redriver != null) {
-            scope.launch {
+            syncWiringScope.launch {
                 observedReachability.drop(1).collect {
                     redriver.redrive()
                 }
             }
         }
 
-        scope.launch {
+        syncWiringScope.launch {
             signals.syncPassSucceeded.collect {
                 app.appFlow.onSyncPassSucceeded()
             }
@@ -252,6 +267,7 @@ class VaultGraph(
     @MainThread
     override fun close() {
         var failure: Exception? = null
+        syncWiringJob.cancel()
         realtime?.close()
         fill?.close()
         sync.close()

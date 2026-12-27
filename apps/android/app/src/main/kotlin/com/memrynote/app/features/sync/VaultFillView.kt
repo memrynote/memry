@@ -60,11 +60,11 @@ fun VaultFillContainer(
         content()
         return
     }
-    LaunchedEffect(fill) {
-        fill.begin()
-    }
     LaunchedEffect(fill, registryOutage) {
         fill.setRegistryOutage(registryOutage)
+    }
+    LaunchedEffect(fill) {
+        fill.begin()
     }
     val strip by fill.strip.collectAsStateWithLifecycle()
     val isQuiet by fill.isQuiet.collectAsStateWithLifecycle()
