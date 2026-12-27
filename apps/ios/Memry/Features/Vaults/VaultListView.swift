@@ -101,48 +101,56 @@ struct VaultListView: View {
         _ filler: (any VaultFilling)?
     ) -> some View {
         // The tab shell, not the notes screen directly: an opened vault is the
-        // whole product surface, and Notes is one of its five tabs.
-        VaultTasksScope(vault: vault, secureStore: model.secureStore, filler: filler) { tasksStore, tasksFailure in
-            VaultCalendarScope(vault: vault, secureStore: model.secureStore, filler: filler, tasks: tasksStore) {
-            VaultInboxScope(vault: vault, secureStore: model.secureStore, filler: filler) {
-                VaultSettingsScope(
-                    vault: vault, model: model, tasks: tasksStore, tasksFailed: tasksFailure != nil
-                ) { settings, browse in
-                VaultJournalScope(
-                    vault: vault,
-                    secureStore: model.secureStore,
-                    isSyncing: tasksStore?.isSyncing ?? false,
-                    tasksStore: tasksStore,
-                    filler: filler
-                ) {
-                    VaultTabsView(
-                        switchVault: model.isSwitchable && reconnect == nil ? { Task { await model.chooseAgain() } } : nil,
-                        vaultName: VaultLabel(summary).text,
-                        settings: settings,
-                        notes: {
-                        NotesListView(
-                            vault: vault,
-                            executor: .shared,
-                            filler: filler,
-                            // The writes need this device's identity, and the keychain is
-                            // where its signing key lives. A screen built without one
-                            // browses and offers no write it cannot make.
-                            store: model.secureStore
+        // whole product surface, and Notes is one of its five tabs. One search
+        // handle and one browse model serve every scope of the opened vault.
+        VaultSearchScope(vault: vault, filler: filler, secureStore: model.secureStore) { sharedSearch, sharedBrowse in
+            VaultTasksScope(
+                vault: vault,
+                secureStore: model.secureStore,
+                filler: filler,
+                sharedSearch: .shared(sharedSearch)
+            ) { tasksStore, tasksFailure in
+                VaultCalendarScope(vault: vault, secureStore: model.secureStore, filler: filler, tasks: tasksStore) {
+                VaultInboxScope(vault: vault, secureStore: model.secureStore, filler: filler) {
+                    VaultSettingsScope(
+                        vault: vault,
+                        model: model,
+                        tasks: tasksStore,
+                        tasksFailed: tasksFailure != nil,
+                        sharedBrowse: sharedBrowse
+                    ) { settings, browse in
+                    VaultJournalScope(
+                        vault: vault,
+                        secureStore: model.secureStore,
+                        isSyncing: tasksStore?.isSyncing ?? false,
+                        tasksStore: tasksStore,
+                        filler: filler,
+                        sharedSearch: .shared(sharedSearch)
+                    ) {
+                        VaultTabsView(
+                            switchVault: model.isSwitchable && reconnect == nil ? { Task { await model.chooseAgain() } } : nil,
+                            vaultName: VaultLabel(summary).text,
+                            settings: settings,
+                            notes: {
+                                NotesListView(model: sharedBrowse)
+                                    .id(ObjectIdentifier(sharedBrowse))
+                            }, tasks: {
+                                TasksTabContent(store: tasksStore, failure: tasksFailure)
+                            }, journal: {
+                                JournalTabContent()
+                            }, more: {
+                                // Settings spec: More › Settings, built next to the tasks store.
+                                MoreTabView(context: settings, browse: browse)
+                            }
                         )
-                    }, tasks: {
-                        TasksTabContent(store: tasksStore, failure: tasksFailure)
-                    }, journal: {
-                        JournalTabContent()
-                    }, more: {
-                        // Settings spec: More › Settings, built next to the tasks store.
-                        MoreTabView(context: settings, browse: browse)
-                    })
-                    .environment(\.handoffVaultId, summary.id)
+                        .environment(\.handoffVaultId, summary.id)
+                    }
+                    }
                 }
                 }
-            }
             }
         }
+        .id(summary.id)
         .semanticEmbedding(vault: vault)
         .widgetSnapshots(vault: vault, secureStore: model.secureStore, filler: filler)
     }

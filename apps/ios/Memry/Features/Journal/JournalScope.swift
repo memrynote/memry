@@ -14,6 +14,7 @@ struct VaultJournalScope<Content: View>: View {
     let tasksStore: TasksStore?
     /// The vault's sync, for on-demand body fetches and attachments.
     let filler: (any VaultFilling)?
+    var sharedSearch: SharedVaultSearch = .unshared
     @ViewBuilder let content: () -> Content
 
     @Environment(\.requestVaultSync) private var requestVaultSync
@@ -62,7 +63,12 @@ struct VaultJournalScope<Content: View>: View {
             clock.start()
             let made = JournalStore(core: try vault.journal(store: secureStore), clock: clock, vaultId: vault.id())
             made.requestSync = requestVaultSync
-            made.context = JournalTabContent.context(vault: vault, secureStore: secureStore, filler: filler)
+            made.context = JournalTabContent.context(
+                vault: vault,
+                secureStore: secureStore,
+                filler: filler,
+                sharedSearch: sharedSearch
+            )
             store = made
         } catch {
             failure = ErrorMapping.userFacing(error)

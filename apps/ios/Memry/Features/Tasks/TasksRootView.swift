@@ -117,6 +117,7 @@ struct VaultTasksScope<Content: View>: View {
     let vault: Vault
     let secureStore: (any SecureStore)?
     let filler: (any VaultFilling)?
+    var sharedSearch: SharedVaultSearch = .unshared
     @ViewBuilder let content: (TasksStore?, UserFacingError?) -> Content
     @Environment(\.scenePhase) private var scenePhase
     /// No pass while the vault's first sync is pending (`VaultFillView`): a
@@ -146,7 +147,10 @@ struct VaultTasksScope<Content: View>: View {
             }
             // A pass paused for heat resumes once the device cools.
             .onReceive(Self.posts(ProcessInfo.thermalStateDidChangeNotification)) { _ in textIndexer?.schedule() }
-            .onDisappear { textIndexer?.cancel() }
+            .onDisappear {
+                searchIndex?.cancel()
+                textIndexer?.cancel()
+            }
             .environment(\.vaultProjects, store?.projects ?? [])
             .environment(\.whiteboards, secureStore.map { CoreWhiteboardBoards(vault: vault, store: $0, executor: .shared) })
             // Pull and push on every return to the foreground, whichever tab
@@ -243,10 +247,13 @@ struct VaultTasksScope<Content: View>: View {
         guard store?.vaultId != vault.id() else { return }
         store = nil
         failure = nil
+        searchIndex?.cancel()
+        searchIndex = nil
         textIndexer?.cancel()
+        textIndexer = nil
         // A vault whose index will not open still browses; its screens then
         // have no search, as `VaultBrowseViewModel` does.
-        let search = try? CoreVaultSearch(vault: vault, executor: .shared)
+        let search = sharedSearch.resolve(vault: vault, executor: .shared)
         let index = search.map { VaultSearchIndex(search: $0) }
         searchIndex = index
         textIndexer = search.map { AttachmentOCRIndexer(store: $0) { index?.attachmentTextLanded() } }
