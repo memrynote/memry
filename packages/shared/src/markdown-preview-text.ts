@@ -15,10 +15,32 @@ const THEMATIC_BREAK = /^\s*([-*_])(\s*\1){2,}\s*$/
 const COLUMN_MARKER = /^\s*---\s*(start-multi-column|end-column|end-multi-column)\b/
 const TABLE_RULE = /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/
 
-function dropFrontmatter(lines: string[]): string[] {
-  if (lines[0]?.trim() !== '---') return lines
-  const end = lines.findIndex((line, index) => index > 0 && line.trim() === '---')
-  return end === -1 ? lines : lines.slice(end + 1)
+function frontmatterBodyStart(markdown: string): number {
+  const len = markdown.length
+  const firstNl = markdown.indexOf('\n')
+  const firstEnd =
+    firstNl === -1
+      ? len
+      : firstNl > 0 && markdown.charCodeAt(firstNl - 1) === 13
+        ? firstNl - 1
+        : firstNl
+  if (markdown.slice(0, firstEnd).trim() !== '---') return 0
+  if (firstNl === -1) return 0
+
+  let searchFrom = firstNl + 1
+  while (searchFrom < len) {
+    const hit = markdown.indexOf('---', searchFrom)
+    if (hit === -1) return 0
+    const lineStart = markdown.lastIndexOf('\n', hit - 1) + 1
+    const nl = markdown.indexOf('\n', hit + 3)
+    const lineEnd =
+      nl === -1 ? len : nl > lineStart && markdown.charCodeAt(nl - 1) === 13 ? nl - 1 : nl
+    if (markdown.slice(lineStart, lineEnd).trim() === '---') {
+      return nl === -1 ? len + 1 : nl + 1
+    }
+    searchFrom = nl === -1 ? len : nl + 1
+  }
+  return 0
 }
 
 function inlineText(line: string): string {
@@ -55,10 +77,25 @@ function blockText(line: string): string {
 
 /** The opening of `markdown` as one line of plain text, or null when it has none. */
 export function markdownPreviewText(markdown: string, maxLength = 240): string | null {
+  const len = markdown.length
   const kept: string[] = []
+  let keptLen = 0
   let inFence = false
+  let pos = frontmatterBodyStart(markdown)
 
-  for (const line of dropFrontmatter(markdown.split(/\r?\n/))) {
+  while (pos <= len) {
+    const nl = markdown.indexOf('\n', pos)
+    const lineEnd = nl === -1 ? len : nl > pos && markdown.charCodeAt(nl - 1) === 13 ? nl - 1 : nl
+    const nextPos = nl === -1 ? len + 1 : nl + 1
+
+    if (lineEnd === pos) {
+      pos = nextPos
+      continue
+    }
+
+    const line = markdown.slice(pos, lineEnd)
+    pos = nextPos
+
     if (FENCE.test(line)) {
       inFence = !inFence
       continue
@@ -67,7 +104,13 @@ export function markdownPreviewText(markdown: string, maxLength = 240): string |
       continue
     }
     const text = inlineText(blockText(line)).replace(/\s+/g, ' ').trim()
-    if (text) kept.push(text)
+    if (!text) continue
+
+    kept.push(text)
+    keptLen += text.length + (kept.length > 1 ? 1 : 0)
+    // Once the joined preview strictly exceeds maxLength, no later line can
+    // change the sliced prefix or whether the ellipsis is appended.
+    if (maxLength >= 0 && keptLen > maxLength) break
   }
 
   const joined = kept.join(' ')
