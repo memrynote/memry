@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # Run an Android connected test suite pinned to one agent AVD.
 #
-#   bash apps/android/scripts/connected.sh <conformance|ui> [gradle args...]
+#   bash apps/android/scripts/connected.sh <conformance|ui|spike-editor> [gradle args...]
 set -euo pipefail
 
 if [[ $# -lt 1 ]]; then
-  echo "usage: connected.sh <conformance|ui> [gradle args...]" >&2
+  echo "usage: connected.sh <conformance|ui|spike-editor> [gradle args...]" >&2
   exit 2
 fi
 
@@ -27,6 +27,7 @@ serial="$("$script_dir/avd-serial.sh" "$avd")" || {
   exit 1
 }
 
+extra_args=()
 case "$suite" in
   conformance)
     tasks=(:memry-core:connectedDebugAndroidTest :app:connectedDebugAndroidTest)
@@ -39,12 +40,21 @@ case "$suite" in
   ui)
     tasks=(:app:connectedDebugAndroidTest)
     packages="com.memrynote.app.ui,com.memrynote.app.features"
+    extra_args+=("-Pandroid.testInstrumentationRunnerArguments.notPackage=com.memrynote.app.spike")
+    result_dirs=(
+      "$android_dir/app/build/outputs/androidTest-results/connected"
+    )
+    ;;
+  spike-editor)
+    tasks=(:app:connectedDebugAndroidTest)
+    packages="com.memrynote.app.spike.editor"
+    extra_args+=("-Pandroid.testInstrumentationRunnerArguments.memrySpike=1")
     result_dirs=(
       "$android_dir/app/build/outputs/androidTest-results/connected"
     )
     ;;
   *)
-    echo "error: unknown suite '$suite'; expected conformance or ui" >&2
+    echo "error: unknown suite '$suite'; expected conformance, ui, or spike-editor" >&2
     exit 2
     ;;
 esac
@@ -55,6 +65,7 @@ set +e
 ./gradlew "${tasks[@]}" \
   "-Pandroid.testInstrumentationRunnerArguments.package=$packages" \
   -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true \
+  "${extra_args[@]}" \
   "$@"
 gradle_status=$?
 set -e

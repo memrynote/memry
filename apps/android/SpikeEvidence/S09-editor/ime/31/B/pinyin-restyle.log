@@ -1,0 +1,6 @@
+# script=pinyin condition=restyle candidate=B
+step=0 call=setComposingText("n", 1) text="n" sel=1..1 composing=true expectedComposing=true
+step=1 call=setComposingText("ni", 1) text="ni" sel=2..2 composing=true expectedComposing=true
+step=2 call=setComposingText("ni h", 1) text="ni h" sel=4..4 composing=true expectedComposing=true
+step=3 call=setComposingText("ni hao", 1) text="ni hao" sel=6..6 composing=true expectedComposing=true
+step=4 call=commitText("你好", 1) text="你好" sel=2..2 composing=false expectedComposing=false

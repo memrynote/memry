@@ -1,0 +1,7 @@
+# candidate=B api=37 case=m4-gboard-bs
+## emitted
+t=5080411477253 block=blk-3 sel=15..15 comp=none text="val answer = 42"
+t=5080453029836 block=blk-4 sel=0..0 comp=none text=""
+t=5084240542963 block=blk-0 sel=20..20 comp=none text="Editor spike heading"
+t=5084263253796 block=blk-1 sel=0..0 comp=none text="Hello world paragraph for testing input and selection."
+## proposed

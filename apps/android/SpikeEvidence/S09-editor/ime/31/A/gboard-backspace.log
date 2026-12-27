@@ -1,0 +1,12 @@
+# candidate=A (A2) api=31 case=m4-gboard-bs
+## emitted
+t=1315422914331 block=blk-0 sel=20..20 comp=none text="Editor spike heading"
+t=1315425004789 block=blk-1 sel=54..54 comp=none text="Hello world paragraph for testing input and selection."
+t=1315433354539 block=blk-2 sel=27..27 comp=none text="Review <CHIP> with <CHIP> on <CHIP> today."
+t=1315434564414 block=blk-3 sel=15..15 comp=none text="val answer = 42"
+t=1315436459331 block=blk-4 sel=0..0 comp=none text=""
+t=1321110265667 block=blk-1 sel=0..0 comp=none text="Hello world paragraph for testing input and selection."
+t=1322220865459 block=blk-0 sel=20..20 comp=none text="Editor spike headingHello world paragraph for testing input and selection."
+t=1322262893626 block=blk-1 sel=0..0 comp=none text="Hello world paragraph for testing input and selection."
+t=1322394635167 block=blk-0 sel=20..20 comp=13..25 text="Editor spike headingHello world paragraph for testing input and selection."
+## proposed

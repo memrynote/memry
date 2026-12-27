@@ -1,0 +1,320 @@
+{
+  "outcome": "undecided",
+  "conditions": {
+    "commit": "813bc4ca6431dc984fa2da82d44611a9c1636a9d",
+    "composeBom": "2026.09.00",
+    "composeFoundation": "1.12.1",
+    "composeUi": "1.12.1",
+    "kotlin": "2.4.21",
+    "agp": "9.5.1",
+    "host": {
+      "cpu": "Apple M5 Pro",
+      "cores": 15,
+      "ramGb": 48,
+      "os": "macOS 27.0 (26A428)",
+      "loadAverageRange": "18.2 to 52.4 (spike to 254.9 during concurrent worktree builds)"
+    },
+    "avds": {
+      "37": {
+        "name": "memry-agent",
+        "api": 37,
+        "abi": "arm64-v8a",
+        "build": "google/sdk_gphone16k_arm64/emu64a16k:17/CE2A.260420.051.A2/16418371:user/dev-keys",
+        "defaultIme": "com.google.android.inputmethod.latin/com.google.android.inputmethod.latin.LatinIME",
+        "gboardVersion": "17.2.2.895242737-preload-arm64-v8a",
+        "talkbackInstalled": true
+      },
+      "31": {
+        "name": "memry-agent-min",
+        "api": 31,
+        "abi": "arm64-v8a",
+        "build": "google/sdk_gphone64_arm64/emulator64_arm64:12/SE1A.220203.002.A1/8151367:user/release-keys",
+        "defaultIme": "com.google.android.inputmethod.latin/com.google.android.inputmethod.latin.LatinIME",
+        "gboardVersion": "10.8.03.382062350-preload-arm64-v8a",
+        "talkbackInstalled": false
+      }
+    }
+  },
+  "results": [
+    {
+      "id": "M1",
+      "candidate": "A",
+      "api": 37,
+      "pass": true,
+      "detail": "A2 passed all 5 scripts (latinAutocorrect, pinyin, kana, hangul, dictation) x idle and restyle; real Gboard English passed; CJK Gboard packs not run (only English US preinstalled without Play account)"
+    },
+    {
+      "id": "M1",
+      "candidate": "B",
+      "api": 37,
+      "pass": true,
+      "detail": "Passed all 5 scripts x idle and restyle; real Gboard English passed; CJK Gboard packs not run (only English US preinstalled)"
+    },
+    {
+      "id": "M1",
+      "candidate": "A",
+      "api": 31,
+      "pass": true,
+      "detail": "A2 passed all 5 scripts x idle and restyle; real Gboard 10.8 English autocorrect (Teh -> The), suggestion tap (quick), and glide swipe (an) passed; CJK packs not run"
+    },
+    {
+      "id": "M1",
+      "candidate": "B",
+      "api": 31,
+      "pass": true,
+      "detail": "Passed all 5 scripts x idle and restyle; real Gboard 10.8 English autocorrect, suggestion tap, and glide swipe passed; CJK packs not run"
+    },
+    {
+      "id": "M2",
+      "candidate": "A",
+      "api": 37,
+      "pass": true,
+      "detail": "A2 dirty and clean peer edits passed for latinAutocorrect and pinyin; base and commit (text, base) preserved"
+    },
+    {
+      "id": "M2",
+      "candidate": "B",
+      "api": 37,
+      "pass": true,
+      "detail": "Dirty and clean peer edits passed for latinAutocorrect and pinyin"
+    },
+    {
+      "id": "M2",
+      "candidate": "A",
+      "api": 31,
+      "pass": true,
+      "detail": "A2 dirty and clean peer edits passed for latinAutocorrect and pinyin"
+    },
+    {
+      "id": "M2",
+      "candidate": "B",
+      "api": 31,
+      "pass": false,
+      "detail": "Failed on API 31: clean latinAutocorrect final='!' after peer 'Peer' (sel 4..4), dirty pinyin replaced 'Hello' instead of appending at end due to API 31 EditText/Gboard 10.8 selection/composing state after setText"
+    },
+    {
+      "id": "M3",
+      "candidate": "A",
+      "api": 37,
+      "pass": false,
+      "detail": "cycles=50 restingImePx=883 minImePx=0 allVisible=false samples=2369 zeroFrames=167 drops=112 immDropped=false focusMismatches=0 splitTailLen=49 (Compose 1.12.1 AndroidPlatformTextInputSession StopInput/SessionMutex vsync race)"
+    },
+    {
+      "id": "M3",
+      "candidate": "B",
+      "api": 37,
+      "pass": true,
+      "detail": "cycles=50 restingImePx=883 minImePx=883 allVisible=true samples=1277 zeroFrames=0 drops=0 immDropped=false focusMismatches=0 splitTailLen=49"
+    },
+    {
+      "id": "M3",
+      "candidate": "A",
+      "api": 31,
+      "pass": false,
+      "detail": "cycles=50 restingImePx=877 minImePx=0 allVisible=false samples=1970 zeroFrames=812 drops=102 immDropped=false focusMismatches=0 splitTailLen=49 (same Compose 1.12.1 StopInput/SessionMutex race)"
+    },
+    {
+      "id": "M3",
+      "candidate": "B",
+      "api": 31,
+      "pass": true,
+      "detail": "cycles=50 restingImePx=877 minImePx=877 allVisible=true samples=1307 zeroFrames=0 drops=0 immDropped=false focusMismatches=0 splitTailLen=49"
+    },
+    {
+      "id": "M4",
+      "candidate": "A",
+      "api": 37,
+      "pass": true,
+      "detail": "Passed via A2 (leading U+200B sentinel): scripted deleteAtStart, hardware KEYCODE_DEL, and real Gboard Backspace on empty and non-empty blocks each fired once (A1 failed soft deleteSurroundingText: soft=0 hardware=1)"
+    },
+    {
+      "id": "M4",
+      "candidate": "B",
+      "api": 37,
+      "pass": true,
+      "detail": "Scripted deleteAtStart, hardware KEYCODE_DEL, and real Gboard Backspace on empty (5->4 blk) and non-empty (4->3 blk) blocks each fired once"
+    },
+    {
+      "id": "M4",
+      "candidate": "A",
+      "api": 31,
+      "pass": true,
+      "detail": "Passed via A2 sentinel: scripted, hardware, and real Gboard 10.8 Backspace on empty (5->4 blk) and non-empty (4->3 blk) blocks each fired once (A1 failed soft=0)"
+    },
+    {
+      "id": "M4",
+      "candidate": "B",
+      "api": 31,
+      "pass": true,
+      "detail": "All 4 scripted + hardware Backspace@0 cases passed after ordering View.requestFocus() before setSelection(); real Gboard 10.8 tap-focus test saw API 31 EditText selection mismatch on empty blk-4"
+    },
+    {
+      "id": "M5",
+      "candidate": "A",
+      "api": 37,
+      "pass": true,
+      "detail": "selectAllInBlock=true, Format: Bold/Italic registered via appendTextContextMenuComponents and applied; on API 37 platform Read aloud pushed Format items into overflow menu"
+    },
+    {
+      "id": "M5",
+      "candidate": "B",
+      "api": 37,
+      "pass": true,
+      "detail": "selectAllInBlock=true, Format: Bold and Format: Italic shown directly on top-level floating selection toolbar via customSelectionActionModeCallback and applied"
+    },
+    {
+      "id": "M5",
+      "candidate": "A",
+      "api": 31,
+      "pass": true,
+      "detail": "selectAllInBlock=true, Format: Bold shown directly on top-level floating selection toolbar (Cut | Copy | Select all | Format: Bold | overflow) and applied"
+    },
+    {
+      "id": "M5",
+      "candidate": "B",
+      "api": 31,
+      "pass": true,
+      "detail": "selectAllInBlock=true, Format: Bold and Format: Italic shown directly on top-level floating selection toolbar and applied"
+    },
+    {
+      "id": "M6",
+      "candidate": "A",
+      "api": 37,
+      "pass": true,
+      "detail": "All block (# , - , 1. , [] , > , ``` , ---), mark (**bold**, _it_, ~~s~~, `code`), heading+10chars, composing guard, and real Gboard #  + Helloworld passed"
+    },
+    {
+      "id": "M6",
+      "candidate": "B",
+      "api": 37,
+      "pass": false,
+      "detail": "Process crashed on Activity.onDestroy() with ArrayIndexOutOfBoundsException (length=320; index=-56) at SlotWriter.moveSlotGapTo(SlotTable.kt:4483) when block.kind changed LazyColumn contentType under constant key b:<id>"
+    },
+    {
+      "id": "M6",
+      "candidate": "A",
+      "api": 31,
+      "pass": true,
+      "detail": "All scripted block/mark/heading+10chars/composing-guard cases and real Gboard 10.8 #  + helloworld passed"
+    },
+    {
+      "id": "M6",
+      "candidate": "B",
+      "api": 31,
+      "pass": false,
+      "detail": "Process crashed on Activity.onDestroy() with identical ArrayIndexOutOfBoundsException at SlotWriter.moveSlotGapTo(SlotTable.kt:4483) under LazyColumn(key=b:<id>, contentType=block.kind)"
+    },
+    {
+      "id": "M7",
+      "candidate": "A",
+      "api": 37,
+      "pass": true,
+      "detail": "undoSteps=2 restored=['one two three four five', ''] canUndoAfterCommit=false (TextFieldState.undoState coalesces typing bursts and makes edit{} one entry)"
+    },
+    {
+      "id": "M7",
+      "candidate": "B",
+      "api": 37,
+      "pass": true,
+      "detail": "undoSteps=8 restored=['one two three four five', '', '', '', '', '', '', ''] canUndoAfterCommit=false (tracked via EditText android.R.id.undo)"
+    },
+    {
+      "id": "M7",
+      "candidate": "A",
+      "api": 31,
+      "pass": true,
+      "detail": "undoSteps=2 restored=['one two three four five', ''] canUndoAfterCommit=false"
+    },
+    {
+      "id": "M7",
+      "candidate": "B",
+      "api": 31,
+      "pass": true,
+      "detail": "undoSteps=8 restored=['one two three four five', '', '', '', '', '', '', ''] canUndoAfterCommit=false"
+    },
+    {
+      "id": "M8",
+      "candidate": "A",
+      "api": 37,
+      "pass": true,
+      "detail": "keys=[Tab, ShiftTab, Bold, Italic, Underline, Escape, Enter] enterHandled=true tabHandled=true focusedAfterUp=true focusedAfterDown=true (Ctrl+Z/Ctrl+Shift+Z not observed in API 37 run)"
+    },
+    {
+      "id": "M8",
+      "candidate": "B",
+      "api": 37,
+      "pass": true,
+      "detail": "keys=[Tab, ShiftTab, Bold, Italic, Underline, Undo, Redo, Escape, Enter] enterHandled=true tabHandled=true focusedAfterUp=true focusedAfterDown=true"
+    },
+    {
+      "id": "M8",
+      "candidate": "A",
+      "api": 31,
+      "pass": true,
+      "detail": "keys=[Tab, ShiftTab, Bold, Italic, Underline, Undo, Redo, Enter] enterHandled=true tabHandled=true focusedAfterUp=true focusedAfterDown=true"
+    },
+    {
+      "id": "M8",
+      "candidate": "B",
+      "api": 31,
+      "pass": true,
+      "detail": "keys=[Tab, ShiftTab, Bold, Italic, Underline, Undo, Redo, Enter] enterHandled=true tabHandled=true focusedAfterUp=true focusedAfterDown=true"
+    },
+    {
+      "id": "M9",
+      "candidate": "A",
+      "api": 37,
+      "pass": false,
+      "detail": "(a) firstFrameMs=416.7; (b) FAIL gfxinfo jank 49.6%-91.4% (>15% gate; debug build on loaded host avg 18-52, Slow issue draw commands); (c) PASS p50=2.89ms p95=17.22ms max=30.87ms (<=50ms); (d) PASS live=8/22; (e) PSS 96.2->97.0MB; (f) PASS offscreen pinning"
+    },
+    {
+      "id": "M9",
+      "candidate": "B",
+      "api": 37,
+      "pass": false,
+      "detail": "(a) firstFrameMs=278.1; (b) FAIL gfxinfo jank 49.3%-97.4% (>15% gate; debug build on loaded host avg 18-52); (c) PASS p50=15.34ms p95=35.62ms max=48.14ms (<=50ms); (d) PASS live=6/16; (e) PSS 106.5->96.6MB; (f) PASS offscreen pinning"
+    },
+    {
+      "id": "M9",
+      "candidate": "A",
+      "api": 31,
+      "pass": true,
+      "detail": "(a) firstFrameMs=1592.6; (b) 0% reported jank across 59 frames (p50=101ms); (c) PASS p50=7.14ms p95=41.54ms max=94.37ms (<=50ms); (d) PASS live=8/22; (e) PSS 101.0->103.9MB; (f) PASS offscreen pinning"
+    },
+    {
+      "id": "M9",
+      "candidate": "B",
+      "api": 31,
+      "pass": false,
+      "detail": "(a) firstFrameMs=716.5; (b) 0% reported jank across 44 frames (p50=133ms); (c) FAIL p50=19.47ms p95=60.14ms max=107.99ms (>50ms gate); (d) PASS live=8/22; (e) PSS 94.2->101.8MB; (f) PASS offscreen pinning"
+    },
+    {
+      "id": "M10",
+      "candidate": "A",
+      "api": 37,
+      "pass": true,
+      "detail": "Compose semantics + TalkBack enabled uiautomator dump and focus screenshots verified: heading role, chip labels (#architecture, Design Doc, @2026-11-13, zero U+FFFC), editable, SetText/SetSelection, doc order; A2 leading U+200B present in node text"
+    },
+    {
+      "id": "M10",
+      "candidate": "B",
+      "api": 37,
+      "pass": true,
+      "detail": "AccessibilityNodeInfo + TalkBack enabled uiautomator dump and focus screenshots verified: isHeading, chip labels (zero U+FFFC), char/word granularities, ACTION_SET_TEXT/ACTION_SET_SELECTION, doc order"
+    },
+    {
+      "id": "M10",
+      "candidate": "A",
+      "api": 31,
+      "pass": true,
+      "detail": "Compose semantics + uiautomator dump verified (com.google.android.marvin.talkback APK not preinstalled on API 31 emulator image)"
+    },
+    {
+      "id": "M10",
+      "candidate": "B",
+      "api": 31,
+      "pass": true,
+      "detail": "AccessibilityNodeInfo + uiautomator dump verified (com.google.android.marvin.talkback APK not preinstalled on API 31 emulator image)"
+    }
+  ]
+}

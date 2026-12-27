@@ -1,0 +1,6 @@
+# script=kana condition=idle candidate=A2
+step=0 call=setComposingText("に", 1) text="に" sel=1..1 composing=true expectedComposing=true
+step=1 call=setComposingText("にほ", 1) text="にほ" sel=2..2 composing=true expectedComposing=true
+step=2 call=setComposingText("にほん", 1) text="にほん" sel=3..3 composing=true expectedComposing=true
+step=3 call=setComposingText("日本", 1) text="日本" sel=2..2 composing=true expectedComposing=true
+step=4 call=commitText("日本", 1) text="日本" sel=2..2 composing=false expectedComposing=false
