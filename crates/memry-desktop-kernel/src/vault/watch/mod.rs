@@ -30,6 +30,7 @@ pub mod folders;
 pub mod gone;
 mod handle;
 mod home;
+mod os_watch;
 mod present;
 pub mod reconcile;
 pub mod rename;

@@ -79,6 +79,7 @@ fn a_backend_error_ends_in_a_rescan_that_finds_what_no_event_announced() {
         std::thread::sleep(Duration::from_millis(50));
     }
     stop.store(true, Ordering::Relaxed);
+    let _ = tx.try_send(Msg::Stop);
     thread.join().unwrap();
     let events = log.lock().unwrap().clone();
     assert!(changed(&log), "no rescan after the error: {events:?}");
@@ -265,6 +266,7 @@ fn a_watch_limit_hit_while_the_channel_is_full_is_still_reported() {
         std::thread::sleep(Duration::from_millis(50));
     }
     stop.store(true, Ordering::Relaxed);
+    let _ = tx.try_send(Msg::Stop);
     thread.join().unwrap();
     assert!(limited(&log), "no limit notice: {:?}", log.lock().unwrap());
 }
@@ -355,6 +357,7 @@ fn a_watch_limit_after_another_error_is_still_reported() {
         std::thread::sleep(Duration::from_millis(50));
     }
     stop.store(true, Ordering::Relaxed);
+    let _ = tx.try_send(Msg::Stop);
     thread.join().unwrap();
     let events = log.lock().unwrap().clone();
     assert!(limited(&log), "no limit notice: {events:?}");
