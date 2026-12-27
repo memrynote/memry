@@ -2,7 +2,7 @@
 
 use rusqlite::{Connection, params};
 
-use super::{MAX_CRDT_UPDATES_PER_BATCH, OP_CRDT_UPDATE, OP_DELETE, OutboxRow, failed};
+use super::{MAX_CRDT_UPDATES_PER_BATCH, OP_CRDT_UPDATE, OP_CREATE, OP_DELETE, OutboxRow, failed};
 use crate::api::errors::StorageError;
 
 /// How many of one document's rows a CRDT batch claims. The default is one
@@ -112,6 +112,10 @@ pub fn claim(
 ///
 /// Only documents provably absent from the server are eligible:
 /// - `item_type = 'note'` (excludes deterministic `journal` day IDs)
+/// - the note's initial `create` record is still unpushed in `outbox` (once
+///   pushed and acked, peers can see and edit the note, so any later body edit
+///   must go through `/sync/crdt/updates` rather than an unclaimed snapshot)
+/// - no `note_body_sync` push has ever been sent, confirmed, or snapshotted
 /// - no `crdt:<id>` cursor, no `Namespace::Server` rows in `yjs_updates` / `yjs_snapshots`
 /// - no `sync_items` row with `server_cursor IS NOT NULL` or `deleted_at IS NOT NULL`
 /// - no `body_debt` owed, epoch == 0 (never purged/revived), not `local_only`
@@ -137,6 +141,17 @@ pub fn claim_fresh_crdt_docs(
                 AND o.payload IS NOT NULL
                 AND (o.next_attempt_at IS NULL OR o.next_attempt_at <= ?1)
                 AND o.item_id NOT IN (SELECT value FROM json_each(?3))
+                AND EXISTS (
+                    SELECT 1 FROM outbox rec
+                     WHERE rec.item_type = 'note' AND rec.item_id = o.item_id AND rec.op = ?5
+                )
+                AND NOT EXISTS (
+                    SELECT 1 FROM note_body_sync nbs
+                     WHERE nbs.note_id = o.item_id
+                       AND (nbs.last_sent_at IS NOT NULL
+                            OR nbs.last_confirmed_at IS NOT NULL
+                            OR nbs.last_snapshot_at IS NOT NULL)
+                )
                 AND NOT EXISTS (
                     SELECT 1 FROM outbox bad
                      WHERE bad.op = ?2 AND bad.item_id = o.item_id
@@ -172,7 +187,7 @@ pub fn claim_fresh_crdt_docs(
         .map_err(failed)?;
     let doc_ids: Vec<String> = id_stmt
         .query_map(
-            params![now_ms, OP_CRDT_UPDATE, skipped, max_docs as i64],
+            params![now_ms, OP_CRDT_UPDATE, skipped, max_docs as i64, OP_CREATE],
             |row| row.get(0),
         )
         .map_err(failed)?

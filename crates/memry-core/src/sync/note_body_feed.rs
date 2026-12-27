@@ -561,6 +561,11 @@ fn documents_with_body_state(conn: &Connection) -> Result<Vec<String>, StorageEr
                                 WHERE c.scope = 'crdt:' || local_only.id)
                AND NOT EXISTS (SELECT 1 FROM yjs_updates u WHERE u.doc_id = local_only.id)
                AND NOT EXISTS (SELECT 1 FROM yjs_snapshots s WHERE s.doc_id = local_only.id)
+               AND NOT EXISTS (SELECT 1 FROM note_body_sync nbs
+                                WHERE nbs.note_id = local_only.id
+                                  AND (nbs.last_sent_at IS NOT NULL
+                                       OR nbs.last_confirmed_at IS NOT NULL
+                                       OR nbs.last_snapshot_at IS NOT NULL))
              )
              ORDER BY 1",
         )

@@ -162,7 +162,6 @@ impl PushCoordinator {
                 };
 
                 for doc in &batch {
-                    self.flush_started(&doc.doc_id);
                     in_flight_docs.insert(doc.doc_id.clone());
                 }
                 if let Some(tracker) = &self.self_pushed {
@@ -236,7 +235,13 @@ impl PushCoordinator {
                 Err(error)
                     if outcome.splittable
                         && (is_5xx(&error)
-                            || matches!(error, ApiError::Status { status: 413, .. })) =>
+                            || matches!(
+                                error,
+                                ApiError::Status {
+                                    status: 400 | 413 | 422,
+                                    ..
+                                }
+                            )) =>
                 {
                     // Halve batch ceiling; leave outbox rows untouched to retry smaller.
                     self.crdt_ceiling.halve(outcome.docs.len());
@@ -244,6 +249,27 @@ impl PushCoordinator {
                     if wave_halvings >= MAX_HALVINGS_PER_WAVE {
                         stop_spawning = true;
                     }
+                }
+                Err(error)
+                    if !outcome.splittable
+                        && matches!(
+                            error,
+                            ApiError::Status { status, .. }
+                                if (400..500).contains(&status)
+                                    && !matches!(status, 401 | 402 | 403 | 426)
+                        ) =>
+                {
+                    // Non-quota 4xx on a 1-doc batch is a document-level refusal
+                    // (matching `PassSnapshots::classify`): defer with backoff so
+                    // future passes do not wedge behind this document.
+                    self.defer_batch_docs(
+                        &outcome.docs,
+                        &error.to_string(),
+                        false,
+                        deferred_docs,
+                        report,
+                    )
+                    .await?;
                 }
                 Err(error) => {
                     if let Some(admission) = self.crdt_admission() {

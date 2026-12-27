@@ -178,7 +178,7 @@ fn a_rename_re_keys_every_descendant_config_and_rewrites_every_note_path() {
             "Notes".to_owned(),
             "delete".to_owned()
         )));
-        assert!(queued.contains(&("note".to_owned(), "note2".to_owned(), "upsert".to_owned())));
+        assert!(queued.contains(&("note".to_owned(), "note2".to_owned(), "create".to_owned())));
         Ok(())
     })
     .expect("rename");

@@ -3,7 +3,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use rusqlite::params;
+use rusqlite::{OptionalExtension as _, params};
 
 use super::{PullError, PullLoop};
 use crate::api::errors::StorageError;
@@ -86,30 +86,40 @@ impl PullLoop {
         }
 
         // Verify all candidates in ONE SQLite worker hop.
+        // Never skip notes that reference attachments or a non-markdown own file:
+        // `apply::feed` re-emits `AttachmentDownload` on identical skips so a
+        // deleted local attachment file is re-downloaded (#2294).
         let plan = self
             .db
             .call(move |conn| {
                 let mut stmt = conn
                     .prepare_cached(
-                        "SELECT 1 FROM sync_items
-                         WHERE item_type = ?1 AND item_id = ?2
-                           AND deleted_at IS NULL AND payload IS NOT NULL AND corrupt_at IS NULL",
+                        "SELECT item_type = 'note'
+                                AND (
+                                    (COALESCE(json_extract(payload, '$.fileType'), 'markdown') <> 'markdown'
+                                     AND json_extract(payload, '$.attachmentId') IS NOT NULL)
+                                    OR COALESCE(json_array_length(payload, '$.attachmentReferences'), 0) > 0
+                                )
+                           FROM sync_items
+                          WHERE item_type = ?1 AND item_id = ?2
+                            AND deleted_at IS NULL AND payload IS NOT NULL AND corrupt_at IS NULL",
                     )
                     .map_err(sqlite_failed)?;
                 let mut skip_ids = HashSet::with_capacity(candidates.len());
                 let mut cursors = Vec::with_capacity(candidates.len());
                 for (id, entries) in candidates {
-                    let mut all_present = true;
+                    let mut all_skippable = true;
                     for (item_type, item_id, _) in &entries {
-                        let exists = stmt
-                            .exists(params![item_type, item_id])
+                        let row: Option<bool> = stmt
+                            .query_row(params![item_type, item_id], |r| r.get(0))
+                            .optional()
                             .map_err(sqlite_failed)?;
-                        if !exists {
-                            all_present = false;
+                        if !matches!(row, Some(false)) {
+                            all_skippable = false;
                             break;
                         }
                     }
-                    if all_present {
+                    if all_skippable {
                         skip_ids.insert(id);
                         cursors.extend(entries);
                     }

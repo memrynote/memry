@@ -16,7 +16,7 @@ pub fn create_dated_with_icon_color(
 ) -> Result<Durable<String>, StorageError> {
     outbox::commit(
         conn,
-        &outbox::Change::upsert(ITEM_TYPE, note.id),
+        &outbox::Change::create(ITEM_TYPE, note.id),
         now_ms,
         |tx| {
             create_dated_in_with_icon_color(

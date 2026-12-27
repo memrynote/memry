@@ -67,6 +67,7 @@ enum EncodeOutcome {
 struct SettledBatch {
     accepted_rows: usize,
     rejected_rows: usize,
+    settled_docs: Vec<String>,
     deferred: Vec<String>,
     fallback: Vec<String>,
     retry_hints: Vec<(String, i64)>,
@@ -352,6 +353,7 @@ impl PushCoordinator {
                 let tx = nested_tx::begin(conn).map_err(storage_failed)?;
                 let mut accepted_rows = 0usize;
                 let mut rejected_rows = 0usize;
+                let mut settled_docs = Vec::new();
                 let mut deferred = Vec::new();
                 let mut fallback = Vec::new();
                 let mut retry_hints = Vec::new();
@@ -377,6 +379,7 @@ impl PushCoordinator {
                                 outbox::ack(&tx, &doc.outbox_ids)?;
                                 body_state::record(&tx, &doc.doc_id, PushEvent::Snapshot, now)?;
                                 accepted_rows += doc.outbox_ids.len();
+                                settled_docs.push(doc.doc_id);
                             } else if !outbox::drop_body_updates_if_purged_in(&tx, &doc.doc_id)? {
                                 let at = retry_at(now, doc.attempts)
                                     .min(now.saturating_add(DEFERRED_BACKOFF_MAX_MS));
@@ -406,6 +409,7 @@ impl PushCoordinator {
                             outbox::defer(&tx, &outbox_ids, &reason, Some(at))?;
                             body_state::record(&tx, &doc_id, PushEvent::Failed, now)?;
                             rejected_rows += outbox_ids.len();
+                            settled_docs.push(doc_id.clone());
                             deferred.push(doc_id.clone());
                             retry_hints.push((doc_id, at - now));
                         }
@@ -416,6 +420,7 @@ impl PushCoordinator {
                 Ok(SettledBatch {
                     accepted_rows,
                     rejected_rows,
+                    settled_docs,
                     deferred,
                     fallback,
                     retry_hints,
@@ -426,6 +431,9 @@ impl PushCoordinator {
         report.accepted += settled.accepted_rows;
         report.crdt_updates += settled.accepted_rows;
         report.rejected += settled.rejected_rows;
+        for doc_id in &settled.settled_docs {
+            self.flush_started(doc_id);
+        }
         deferred_docs.extend(settled.deferred);
         fallback_docs.extend(settled.fallback);
         for (doc_id, delay_ms) in settled.retry_hints {

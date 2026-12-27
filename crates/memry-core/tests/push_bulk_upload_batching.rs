@@ -13,11 +13,16 @@ use base64::engine::general_purpose::{STANDARD as BASE64, URL_SAFE_NO_PAD as B64
 use memry_core::api::auth::{AuthSession, DeviceDescriptor};
 use memry_core::api::errors::{SecureStoreError, StorageError, TransportError};
 use memry_core::api::vault::Vault;
+use memry_core::crdt::body_edit::BlockEdit;
+use memry_core::crdt::registry::UpdateSink;
+use memry_core::crdt::{DocumentRegistry, extract_text, update_log};
 use memry_core::crypto::keys::derive_vault_key;
 use memry_core::crypto::sodium;
+use memry_core::domain::{body_write, notes};
 use memry_core::protocol::account::{AccountSealer, DeviceSigner};
 use memry_core::protocol::auth::DevicePlatform;
 use memry_core::protocol::envelope::SyncOperation;
+use memry_core::protocol::types::Declaration;
 use memry_core::seams::reachability::{Reachability, ReachabilityObserver, Reachable};
 use memry_core::seams::secure_store::{SecureStore, SecureStoreKey};
 use memry_core::seams::transport::{
@@ -25,12 +30,12 @@ use memry_core::seams::transport::{
 };
 use memry_core::storage::repositories::sync_items::SyncItemRow;
 use memry_core::sync::body_debt;
-use memry_core::sync::driver::{DriverConfig, SyncDriver};
+use memry_core::sync::driver::{DriverConfig, PrePushHooks, SyncDriver};
+use memry_core::sync::engine::MAX_PAGES_PER_PASS;
 use memry_core::sync::first_sync::FirstSyncLimits;
-use memry_core::sync::push::{PendingRecord, PushSealer};
+use memry_core::sync::push::{CrdtFlushPacing, PendingRecord, PushSealer};
 use memry_core::sync::state::PassTrigger;
 use serde_json::{Value, json};
-use yrs::{Doc, GetString, ReadTxn, StateVector, Text, Transact, Update, updates::decoder::Decode};
 use zeroize::Zeroizing;
 
 const MASTER_KEY: [u8; 32] = [9u8; 32];
@@ -101,6 +106,10 @@ struct ServerCfg {
     interleave_foreign_after_push_n: Option<usize>,
     /// Drop the connection on the Nth HTTP request (1-indexed).
     drop_on_request_n: Option<usize>,
+    /// Return 404 for `POST /sync/crdt/snapshot/batch` (older server).
+    snapshot_batch_404: bool,
+    /// Return an HTTP status (e.g. 413 or 400) whenever a snapshot batch contains this note id.
+    fail_snapshot_batch_status_for_note: Option<(String, u16)>,
 }
 
 #[derive(Default)]
@@ -377,6 +386,16 @@ impl MockServer {
                 ok_json(&json!({ "sequences": seqs }))
             }
             ("POST", "/sync/crdt/snapshot/batch") => {
+                if s.cfg.snapshot_batch_404 {
+                    return HttpResponse {
+                        status: 404,
+                        headers: HashMap::from([(
+                            "content-type".into(),
+                            "application/json".into(),
+                        )]),
+                        body: serde_json::to_vec(&json!({ "code": "NOT_FOUND" })).unwrap(),
+                    };
+                }
                 if s.cfg.inject_429_snapshot_batch > 0 {
                     s.cfg.inject_429_snapshot_batch -= 1;
                     return HttpResponse {
@@ -405,6 +424,23 @@ impl MockServer {
                         )]),
                         body: serde_json::to_vec(
                             &json!({ "code": "INTERNAL_ERROR", "message": "too big" }),
+                        )
+                        .unwrap(),
+                    };
+                }
+                if let Some((ref bad_id, status)) = s.cfg.fail_snapshot_batch_status_for_note
+                    && snaps
+                        .iter()
+                        .any(|snap| snap["noteId"].as_str() == Some(bad_id.as_str()))
+                {
+                    return HttpResponse {
+                        status,
+                        headers: HashMap::from([(
+                            "content-type".into(),
+                            "application/json".into(),
+                        )]),
+                        body: serde_json::to_vec(
+                            &json!({ "code": "VALIDATION_ERROR", "message": "bad snapshot" }),
                         )
                         .unwrap(),
                     };
@@ -560,14 +596,6 @@ fn sf(e: impl std::fmt::Display) -> StorageError {
     }
 }
 
-fn make_update(client_id: u64, text: &str) -> Vec<u8> {
-    let doc = Doc::with_client_id(client_id);
-    let t = doc.get_or_insert_text("content");
-    t.insert(&mut doc.transact_mut(), 0, text);
-    doc.transact()
-        .encode_state_as_update_v1(&StateVector::default())
-}
-
 struct Dev {
     _dir: tempfile::TempDir,
     core: Arc<Vault>,
@@ -638,8 +666,19 @@ impl Dev {
     }
 
     async fn driver(&self) -> SyncDriver {
-        let mut cfg = DriverConfig::desktop();
-        cfg.first_sync = FirstSyncLimits::ALL;
+        self.driver_with_flush(None).await
+    }
+
+    async fn driver_with_flush(&self, crdt_flush: Option<Arc<dyn CrdtFlushPacing>>) -> SyncDriver {
+        let cfg = DriverConfig {
+            declaration: Declaration::subscribed(),
+            first_sync: FirstSyncLimits::ALL,
+            max_pages_per_pass: MAX_PAGES_PER_PASS,
+            vault_root: None,
+            own_writes: None,
+            crdt_flush,
+            pre_push_hooks: PrePushHooks::default(),
+        };
         self.core
             .sync_driver(
                 Arc::clone(&self.session),
@@ -653,59 +692,43 @@ impl Dev {
     }
 
     fn seed_fresh_notes(&self, count: usize, with_bodies: bool) {
-        let body = make_update(100, "Fresh body content.");
         let device_id = self.device_id.clone();
         self.core
             .db_handle()
             .call_blocking(move |conn| {
-                let tx = conn.unchecked_transaction().map_err(sf)?;
                 for i in 0..count {
                     let id = format!("fresh_{i:05}");
-                    let clock = format!(r#"{{"{}":1}}"#, device_id);
-                    let payload = json!({
-                        "title": format!("Note {i}"),
-                        "fileType": "markdown",
-                        "folderPath": "",
-                        "tags": [],
-                        "clock": { &device_id: 1 },
-                        "createdAt": "2026-01-01T00:00:00.000Z",
-                        "modifiedAt": "2026-01-01T00:00:00.000Z",
-                    })
-                    .to_string();
-                    tx.execute(
-                        "INSERT INTO sync_items (item_type, item_id, payload, payload_state, clock, updated_at)
-                         VALUES ('note', ?1, ?2, 'full', ?3, ?4)",
-                        rusqlite::params![id, payload, clock, NOW_MS],
-                    )
-                    .map_err(sf)?;
-                    tx.execute(
-                        "INSERT INTO notes (id, title, folder_path, file_type, created_at, modified_at)
-                         VALUES (?1, ?2, '', 'markdown', ?3, ?3)",
-                        rusqlite::params![id, format!("Note {i}"), NOW_MS],
-                    )
-                    .map_err(sf)?;
-                    tx.execute(
-                        "INSERT INTO outbox (item_type, item_id, op, payload, enqueued_at)
-                         VALUES ('note', ?1, 'create', NULL, ?2)",
-                        rusqlite::params![id, NOW_MS],
-                    )
-                    .map_err(sf)?;
+                    let title = format!("Note {i}");
+                    notes::create(
+                        conn,
+                        &notes::NewNote {
+                            id: &id,
+                            title: &title,
+                            folder_path: None,
+                            content: "",
+                            tags: &[],
+                            properties: None,
+                            emoji: None,
+                        },
+                        &device_id,
+                        NOW_MS,
+                    )?
+                    .acknowledge();
                     if with_bodies {
-                        tx.execute(
-                            "INSERT INTO yjs_updates (doc_id, seq, update_blob, created_at)
-                             VALUES (?1, 1, ?2, ?3)",
-                            rusqlite::params![format!("local.{id}"), body, NOW_MS],
-                        )
-                        .map_err(sf)?;
-                        tx.execute(
-                            "INSERT INTO outbox (item_type, item_id, op, payload, enqueued_at)
-                             VALUES ('note', ?1, 'crdt-update', ?2, ?3)",
-                            rusqlite::params![id, body, NOW_MS],
+                        body_write::edit_block(
+                            conn,
+                            &id,
+                            &BlockEdit::InsertParagraph {
+                                after_block_id: None,
+                                text: "Fresh body content.".to_owned(),
+                                new_block_id: format!("blk_{i:05}"),
+                            },
+                            &device_id,
+                            NOW_MS,
                         )
                         .map_err(sf)?;
                     }
                 }
-                tx.commit().map_err(sf)?;
                 Ok(())
             })
             .unwrap();
@@ -717,6 +740,24 @@ impl Dev {
             .call_blocking(|conn| {
                 conn.query_row("SELECT COUNT(*) FROM outbox", [], |r| r.get(0))
                     .map_err(sf)
+            })
+            .unwrap()
+    }
+
+    fn read_note_text(&self, doc_id: &str) -> String {
+        let doc_id = doc_id.to_owned();
+        let device_id = self.device_id.clone();
+        self.core
+            .db_handle()
+            .call_blocking(move |conn| {
+                let sink: UpdateSink = Arc::new(|_, _| {});
+                let doc = DocumentRegistry::new(&device_id, sink)
+                    .get_or_open(&doc_id)
+                    .map_err(sf)?;
+                for blob in update_log::load_plan(conn, &doc_id).map_err(sf)?.blobs() {
+                    doc.apply_durable_update(blob).map_err(sf)?;
+                }
+                extract_text(&doc).map_err(sf)
             })
             .unwrap()
     }
@@ -841,86 +882,81 @@ async fn concurrent_peer_edit_and_not_covered_never_clobber_peer_state() {
     drv_a.run_pass(PassTrigger::Explicit).await.unwrap();
     drv_b.run_pass(PassTrigger::Explicit).await.unwrap();
 
-    // Both A and B edit `fresh_00000` concurrently!
-    let edit_a = make_update(201, "EditA.");
-    let edit_b = make_update(202, "EditB.");
+    // Both A and B edit `fresh_00000` concurrently via real `body_write::edit_block`!
     dev_a
         .core
         .db_handle()
-        .call_blocking({
-            let edit_a = edit_a.clone();
-            move |conn| {
-                let tx = conn.unchecked_transaction().map_err(sf)?;
-                tx.execute(
-                    "INSERT INTO yjs_updates (doc_id, seq, update_blob, created_at) VALUES ('local.fresh_00000', 2, ?1, ?2)",
-                    rusqlite::params![edit_a, NOW_MS + 1],
-                ).map_err(sf)?;
-                tx.execute(
-                    "INSERT INTO outbox (item_type, item_id, op, payload, enqueued_at) VALUES ('note', 'fresh_00000', 'crdt-update', ?1, ?2)",
-                    rusqlite::params![edit_a, NOW_MS + 1],
-                ).map_err(sf)?;
-                tx.commit().map_err(sf)?;
-                Ok(())
-            }
+        .call_blocking(|conn| {
+            body_write::edit_block(
+                conn,
+                "fresh_00000",
+                &BlockEdit::InsertParagraph {
+                    after_block_id: None,
+                    text: "EditA.".to_owned(),
+                    new_block_id: "blk_edit_a".to_owned(),
+                },
+                "dev-a",
+                NOW_MS + 1,
+            )
+            .map_err(sf)?;
+            Ok(())
         })
         .unwrap();
     dev_b
         .core
         .db_handle()
-        .call_blocking({
-            let edit_b = edit_b.clone();
-            move |conn| {
-                let tx = conn.unchecked_transaction().map_err(sf)?;
-                tx.execute(
-                    "INSERT INTO yjs_updates (doc_id, seq, update_blob, created_at) VALUES ('local.fresh_00000', 2, ?1, ?2)",
-                    rusqlite::params![edit_b, NOW_MS + 2],
-                ).map_err(sf)?;
-                tx.execute(
-                    "INSERT INTO outbox (item_type, item_id, op, payload, enqueued_at) VALUES ('note', 'fresh_00000', 'crdt-update', ?1, ?2)",
-                    rusqlite::params![edit_b, NOW_MS + 2],
-                ).map_err(sf)?;
-                tx.commit().map_err(sf)?;
-                Ok(())
-            }
+        .call_blocking(|conn| {
+            body_write::edit_block(
+                conn,
+                "fresh_00000",
+                &BlockEdit::InsertParagraph {
+                    after_block_id: None,
+                    text: "EditB.".to_owned(),
+                    new_block_id: "blk_edit_b".to_owned(),
+                },
+                "dev-b",
+                NOW_MS + 2,
+            )
+            .map_err(sf)?;
+            Ok(())
         })
         .unwrap();
-    // B pushes first; A also queues 20 brand-new fresh notes (using distinct prefix).
+    // B pushes first; A also queues 20 brand-new fresh notes via real `notes::create` + `edit_block`.
     drv_b.run_pass(PassTrigger::Explicit).await.unwrap();
-    let fresh_body = make_update(301, "FreshPeerNote.");
     dev_a
         .core
         .db_handle()
-        .call_blocking(move |conn| {
-            let tx = conn.unchecked_transaction().map_err(sf)?;
+        .call_blocking(|conn| {
             for i in 1..=20 {
                 let id = format!("batch_{i:05}");
-                let payload = json!({
-                    "title": format!("B {i}"), "fileType": "markdown", "folderPath": "",
-                    "tags": [], "clock": { "dev-a": 1 },
-                    "createdAt": "2026-01-01T00:00:00.000Z", "modifiedAt": "2026-01-01T00:00:00.000Z",
-                }).to_string();
-                tx.execute(
-                    "INSERT INTO sync_items (item_type, item_id, payload, payload_state, clock, updated_at) VALUES ('note', ?1, ?2, 'full', '{\"dev-a\":1}', ?3)",
-                    rusqlite::params![id, payload, NOW_MS],
-                ).map_err(sf)?;
-                tx.execute(
-                    "INSERT INTO notes (id, title, folder_path, file_type, created_at, modified_at) VALUES (?1, ?2, '', 'markdown', ?3, ?3)",
-                    rusqlite::params![id, format!("B {i}"), NOW_MS],
-                ).map_err(sf)?;
-                tx.execute(
-                    "INSERT INTO outbox (item_type, item_id, op, payload, enqueued_at) VALUES ('note', ?1, 'create', NULL, ?2)",
-                    rusqlite::params![id, NOW_MS],
-                ).map_err(sf)?;
-                tx.execute(
-                    "INSERT INTO yjs_updates (doc_id, seq, update_blob, created_at) VALUES (?1, 1, ?2, ?3)",
-                    rusqlite::params![format!("local.{id}"), fresh_body, NOW_MS],
-                ).map_err(sf)?;
-                tx.execute(
-                    "INSERT INTO outbox (item_type, item_id, op, payload, enqueued_at) VALUES ('note', ?1, 'crdt-update', ?2, ?3)",
-                    rusqlite::params![id, fresh_body, NOW_MS],
-                ).map_err(sf)?;
+                notes::create(
+                    conn,
+                    &notes::NewNote {
+                        id: &id,
+                        title: &format!("B {i}"),
+                        folder_path: None,
+                        content: "",
+                        tags: &[],
+                        properties: None,
+                        emoji: None,
+                    },
+                    "dev-a",
+                    NOW_MS,
+                )?
+                .acknowledge();
+                body_write::edit_block(
+                    conn,
+                    &id,
+                    &BlockEdit::InsertParagraph {
+                        after_block_id: None,
+                        text: "FreshPeerNote.".to_owned(),
+                        new_block_id: format!("blk_batch_{i:05}"),
+                    },
+                    "dev-a",
+                    NOW_MS,
+                )
+                .map_err(sf)?;
             }
-            tx.commit().map_err(sf)?;
             Ok(())
         })
         .unwrap();
@@ -941,36 +977,8 @@ async fn concurrent_peer_edit_and_not_covered_never_clobber_peer_state() {
     // Sync both sides and verify exact Yjs convergence!
     drv_b.run_pass(PassTrigger::Explicit).await.unwrap();
     drv_a.run_pass(PassTrigger::Explicit).await.unwrap();
-    let read_content = |dev: &Dev| -> String {
-        dev.core
-            .db_handle()
-            .call_blocking(|conn| {
-                let doc = Doc::new();
-                let mut stmt = conn
-                    .prepare(
-                        "SELECT snapshot FROM yjs_snapshots WHERE doc_id IN ('fresh_00000', 'local.fresh_00000')
-                         UNION ALL
-                         SELECT update_blob FROM yjs_updates WHERE doc_id IN ('fresh_00000', 'local.fresh_00000')",
-                    )
-                    .map_err(sf)?;
-                let blobs: Vec<Vec<u8>> = stmt
-                    .query_map([], |r| r.get(0))
-                    .map_err(sf)?
-                    .collect::<Result<_, _>>()
-                    .map_err(sf)?;
-                {
-                    let mut txn = doc.transact_mut();
-                    for b in blobs {
-                        txn.apply_update(Update::decode_v1(&b).unwrap()).unwrap();
-                    }
-                }
-                let t = doc.get_or_insert_text("content");
-                Ok(t.get_string(&doc.transact()))
-            })
-            .unwrap()
-    };
-    let text_a = read_content(&dev_a);
-    let text_b = read_content(&dev_b);
+    let text_a = dev_a.read_note_text("fresh_00000");
+    let text_b = dev_b.read_note_text("fresh_00000");
     assert!(text_a.contains("EditA."), "A missing EditA: {text_a}");
     assert!(text_a.contains("EditB."), "A missing EditB: {text_a}");
     assert_eq!(text_a, text_b, "both devices converge identically");
@@ -1123,4 +1131,370 @@ async fn mid_upload_connection_drop_resumes_cleanly_with_zero_lost_or_duplicate_
         150,
         "all 150 records present with zero duplicates"
     );
+}
+
+/// Regression for Finding #1: an already-synced note created empty on Device A
+/// (record pushed and acked, `sync_items.server_cursor` still NULL, no
+/// `crdt:*` or `note_body_sync` row) MUST NOT be classified as fresh when A
+/// later edits it concurrently with B alongside fresh notes.
+#[tokio::test(start_paused = true)]
+async fn already_synced_empty_note_with_null_server_cursor_never_clobbers_peer_edit() {
+    let server = MockServer::new(ServerCfg::default());
+    let dev_a = Dev::new(&server, "dev-a", 21);
+    let dev_b = Dev::new(&server, "dev-b", 22);
+    let drv_a = dev_a.driver().await;
+    let drv_b = dev_b.driver().await;
+
+    // A creates 1 empty note via real `notes::create` and pushes its record (Pass 1).
+    dev_a.seed_fresh_notes(1, false);
+    drv_a.run_pass(PassTrigger::Explicit).await.unwrap();
+    // Confirm `server_cursor` on A is still NULL (push_records never stamps it)
+    // and `note_body_sync` has no row (no body was ever pushed yet).
+    let a_cursor: Option<i64> = dev_a
+        .core
+        .db_handle()
+        .call_blocking(|conn| {
+            conn.query_row(
+                "SELECT server_cursor FROM sync_items WHERE item_type = 'note' AND item_id = 'fresh_00000'",
+                [],
+                |r| r.get(0),
+            )
+            .map_err(sf)
+        })
+        .unwrap();
+    assert_eq!(a_cursor, None);
+
+    // B pulls the empty note, writes "FromPeerB." via real `body_write::edit_block` and pushes it.
+    drv_b.run_pass(PassTrigger::Explicit).await.unwrap();
+    dev_b
+        .core
+        .db_handle()
+        .call_blocking(|conn| {
+            body_write::edit_block(
+                conn,
+                "fresh_00000",
+                &BlockEdit::InsertParagraph {
+                    after_block_id: None,
+                    text: "FromPeerB.".to_owned(),
+                    new_block_id: "blk_peer_b".to_owned(),
+                },
+                "dev-b",
+                NOW_MS + 1,
+            )
+            .map_err(sf)?;
+            Ok(())
+        })
+        .unwrap();
+    drv_b.run_pass(PassTrigger::Explicit).await.unwrap();
+
+    // Concurrently, A edits `fresh_00000` AND creates 49 brand-new notes with bodies.
+    dev_a
+        .core
+        .db_handle()
+        .call_blocking(|conn| {
+            body_write::edit_block(
+                conn,
+                "fresh_00000",
+                &BlockEdit::InsertParagraph {
+                    after_block_id: None,
+                    text: "FromDeviceA.".to_owned(),
+                    new_block_id: "blk_dev_a".to_owned(),
+                },
+                "dev-a",
+                NOW_MS + 2,
+            )
+            .map_err(sf)?;
+            for i in 1..50 {
+                let id = format!("fresh_{i:05}");
+                notes::create(
+                    conn,
+                    &notes::NewNote {
+                        id: &id,
+                        title: &format!("Note {i}"),
+                        folder_path: None,
+                        content: "",
+                        tags: &[],
+                        properties: None,
+                        emoji: None,
+                    },
+                    "dev-a",
+                    NOW_MS + 2,
+                )?
+                .acknowledge();
+                body_write::edit_block(
+                    conn,
+                    &id,
+                    &BlockEdit::InsertParagraph {
+                        after_block_id: None,
+                        text: "Fresh sibling.".to_owned(),
+                        new_block_id: format!("blk_sib_{i:05}"),
+                    },
+                    "dev-a",
+                    NOW_MS + 2,
+                )
+                .map_err(sf)?;
+            }
+            Ok(())
+        })
+        .unwrap();
+
+    server.reset_counts();
+    let rep = drv_a.run_pass(PassTrigger::Explicit).await.unwrap();
+    assert_eq!(rep.error(), None);
+    assert_eq!(
+        server.route_count("POST /sync/crdt/snapshot/batch"),
+        1,
+        "49 genuinely fresh notes batch together"
+    );
+    assert_eq!(
+        server.route_count("POST /sync/crdt/updates"),
+        1,
+        "already-synced `fresh_00000` MUST go through /sync/crdt/updates, never unclaimed snapshot"
+    );
+
+    // Server must still hold B's update AND A's update for `fresh_00000` (not pruned!).
+    {
+        let st = server.state.lock().unwrap();
+        let doc = st.crdt.get("fresh_00000").expect("fresh_00000 on server");
+        assert!(
+            doc.snapshot.is_none(),
+            "fresh_00000 must not have been overwritten by an unclaimed snapshot"
+        );
+        assert_eq!(
+            doc.updates.len(),
+            2,
+            "both peer B's and device A's CRDT updates survived intact"
+        );
+    }
+
+    // Converge both devices and verify BOTH edits are present on BOTH A and B.
+    drv_a.run_pass(PassTrigger::Explicit).await.unwrap();
+    drv_b.run_pass(PassTrigger::Explicit).await.unwrap();
+    let text_a = dev_a.read_note_text("fresh_00000");
+    let text_b = dev_b.read_note_text("fresh_00000");
+    assert!(
+        text_a.contains("FromPeerB.") && text_a.contains("FromDeviceA."),
+        "{text_a:?}"
+    );
+    assert!(
+        text_b.contains("FromPeerB.") && text_b.contains("FromDeviceA."),
+        "{text_b:?}"
+    );
+    assert_eq!(text_a, text_b);
+}
+
+#[cfg(feature = "markdown")]
+#[tokio::test(start_paused = true)]
+async fn adopt_new_creates_batch_eligible_fresh_notes() {
+    use memry_core::domain::external_feed::{FeedInput, first_body};
+    use memry_core::domain::notes::identity::FileNote;
+    use memry_core::domain::notes::new_files::{NewFileNote, adopt_new};
+    use memry_core::markdown::convert::api::Converter;
+    use memry_core::markdown::schema::callout_types::CalloutTypes;
+
+    let server = MockServer::new(ServerCfg::default());
+    let dev = Dev::new(&server, "dev-adopt", 23);
+    let converter = Converter::new(CalloutTypes::new(Vec::new()));
+    let ids: Vec<String> = (0..50).map(|i| format!("adopted_{i:03}")).collect();
+    let paths: Vec<String> = (0..50).map(|i| format!("Adopted {i}.md")).collect();
+    let titles: Vec<String> = (0..50).map(|i| format!("Adopted {i}")).collect();
+    let contents: Vec<String> = (0..50).map(|i| format!("Adopted body {i}\n")).collect();
+    let bodies: Vec<_> = (0..50)
+        .map(|i| {
+            first_body(
+                &converter,
+                FeedInput {
+                    note_id: &ids[i],
+                    markdown: &contents[i],
+                    note_path: Some(&paths[i]),
+                    writing: None,
+                    frontmatter: None,
+                    embeds: None,
+                },
+                "dev-adopt",
+            )
+            .expect("first_body")
+        })
+        .collect();
+    dev.core
+        .db_handle()
+        .call_blocking(move |conn| {
+            let files: Vec<NewFileNote<'_>> = (0..50)
+                .map(|i| NewFileNote {
+                    file: FileNote {
+                        path: &paths[i],
+                        title: &titles[i],
+                        folder_path: None,
+                        body: &contents[i],
+                        aliases: None,
+                        properties: None,
+                        created_ms: NOW_MS,
+                        modified_ms: NOW_MS,
+                        electron_db_beside: false,
+                    },
+                    id: &ids[i],
+                    body: &bodies[i],
+                })
+                .collect();
+            let created = adopt_new(conn, &files, "dev-adopt", NOW_MS).map_err(sf)?;
+            assert!(created.iter().all(|ok| *ok));
+            Ok(())
+        })
+        .unwrap();
+
+    let drv = dev.driver().await;
+    server.reset_counts();
+    let rep = drv.run_pass(PassTrigger::Explicit).await.unwrap();
+    assert_eq!(rep.error(), None);
+    assert_eq!(dev.outbox_count(), 0);
+    assert_eq!(server.route_count("POST /sync/crdt/snapshot/batch"), 1);
+    assert_eq!(server.route_count("POST /sync/crdt/updates"), 0);
+    assert_eq!(server.route_count("POST /sync/crdt/updates/batch"), 0);
+    assert_eq!(server.state.lock().unwrap().crdt.len(), 50);
+}
+
+#[derive(Debug, Default)]
+struct HoldAfterStartPacer {
+    held_until: Mutex<HashMap<String, tokio::time::Instant>>,
+}
+
+impl CrdtFlushPacing for HoldAfterStartPacer {
+    fn admit(&self, doc_id: &str) -> bool {
+        let now = tokio::time::Instant::now();
+        self.held_until
+            .lock()
+            .unwrap()
+            .get(doc_id)
+            .is_none_or(|until| now >= *until)
+    }
+
+    fn started(&self, doc_id: &str) {
+        self.held_until.lock().unwrap().insert(
+            doc_id.to_owned(),
+            tokio::time::Instant::now() + Duration::from_secs(1),
+        );
+    }
+
+    fn retry_in(&self, doc_id: &str, delay: Duration) {
+        self.held_until
+            .lock()
+            .unwrap()
+            .insert(doc_id.to_owned(), tokio::time::Instant::now() + delay);
+    }
+
+    fn owes_pull(&self, _doc_id: &str) {}
+}
+
+/// Regression for Finding #3: with Desktop's `NoteBodyFlush` (1 s hold on
+/// `started`), 503 halving, 404 fallback, and per-note
+/// `CRDT_SNAPSHOT_NOT_COVERED` fallback must all complete in the SAME wave
+/// without stalling on the 1 s flush hold.
+#[tokio::test(start_paused = true)]
+async fn note_body_flush_pacing_does_not_stall_503_halving_404_or_not_covered_fallback() {
+    // Case A: 503 halving with NoteBodyFlush wired.
+    {
+        let server = MockServer::new(ServerCfg {
+            fail_snapshot_batch_503_above: Some(10),
+            ..ServerCfg::default()
+        });
+        let dev = Dev::new(&server, "dev-pacer-503", 24);
+        dev.seed_fresh_notes(50, true);
+        let pacer = Arc::new(HoldAfterStartPacer::default());
+        let drv = dev.driver_with_flush(Some(pacer)).await;
+        server.reset_counts();
+
+        let rep = drv.run_pass(PassTrigger::Explicit).await.unwrap();
+        assert_eq!(rep.error(), None);
+        assert_eq!(
+            dev.outbox_count(),
+            0,
+            "all 50 halved notes drain in one pass"
+        );
+        assert_eq!(server.state.lock().unwrap().crdt.len(), 50);
+    }
+
+    // Case B: 404 (older server) fallback with NoteBodyFlush wired.
+    {
+        let server = MockServer::new(ServerCfg {
+            snapshot_batch_404: true,
+            ..ServerCfg::default()
+        });
+        let dev = Dev::new(&server, "dev-pacer-404", 25);
+        dev.seed_fresh_notes(10, true);
+        let pacer = Arc::new(HoldAfterStartPacer::default());
+        let drv = dev.driver_with_flush(Some(pacer)).await;
+        server.reset_counts();
+
+        let rep = drv.run_pass(PassTrigger::Explicit).await.unwrap();
+        assert_eq!(rep.error(), None);
+        assert_eq!(dev.outbox_count(), 0, "all 10 notes fall back in one pass");
+        assert_eq!(server.route_count("POST /sync/crdt/snapshot/batch"), 1);
+        assert_eq!(server.route_count("POST /sync/crdt/updates"), 10);
+    }
+
+    // Case C: per-note CRDT_SNAPSHOT_NOT_COVERED fallback with NoteBodyFlush wired.
+    {
+        let server = MockServer::new(ServerCfg {
+            not_covered_note: Some("fresh_00000".into()),
+            ..ServerCfg::default()
+        });
+        let dev = Dev::new(&server, "dev-pacer-nc", 26);
+        dev.seed_fresh_notes(10, true);
+        let pacer = Arc::new(HoldAfterStartPacer::default());
+        let drv = dev.driver_with_flush(Some(pacer)).await;
+        server.reset_counts();
+
+        let rep = drv.run_pass(PassTrigger::Explicit).await.unwrap();
+        assert_eq!(rep.error(), None);
+        assert_eq!(
+            dev.outbox_count(),
+            0,
+            "not-covered note falls back in same pass"
+        );
+        assert_eq!(server.route_count("POST /sync/crdt/updates"), 1);
+    }
+}
+
+/// Regression for Finding #4: non-quota 413 or 400 on a 1-doc snapshot batch
+/// defers that document's outbox row with backoff without failing or wedging
+/// the sync pass for healthy notes.
+#[tokio::test(start_paused = true)]
+async fn single_doc_413_and_400_defer_without_wedging_pass() {
+    for status in [413u16, 400u16] {
+        let server = MockServer::new(ServerCfg {
+            fail_snapshot_batch_status_for_note: Some(("fresh_00002".into(), status)),
+            ..ServerCfg::default()
+        });
+        let dev = Dev::new(&server, &format!("dev-err-{status}"), (status % 200) as u8);
+        dev.seed_fresh_notes(5, true);
+        let drv = dev.driver().await;
+        server.reset_counts();
+
+        let rep = drv.run_pass(PassTrigger::Explicit).await.unwrap();
+        assert_eq!(rep.error(), None, "status {status} must not fail the pass");
+        // 4 healthy notes landed on server; 1 bad doc's CRDT row is deferred in backoff.
+        assert_eq!(
+            server.state.lock().unwrap().crdt.len(),
+            4,
+            "all 4 healthy notes landed despite 1-doc {status}"
+        );
+        let (bad_attempts, bad_next): (i64, Option<i64>) = dev
+            .core
+            .db_handle()
+            .call_blocking(|conn| {
+                conn.query_row(
+                    "SELECT attempt_count, next_attempt_at FROM outbox
+                      WHERE item_id = 'fresh_00002' AND op = 'crdt-update'",
+                    [],
+                    |r| Ok((r.get(0)?, r.get(1)?)),
+                )
+                .map_err(sf)
+            })
+            .unwrap();
+        assert!(bad_attempts >= 1, "bad doc recorded attempt for {status}");
+        assert!(
+            bad_next.is_some(),
+            "bad doc deferred with backoff for {status}"
+        );
+    }
 }

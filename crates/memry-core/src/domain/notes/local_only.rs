@@ -94,10 +94,11 @@ pub fn set(
         note_files::set_local_only(&tx, note_id, true)?;
         let dropped = tx
             .execute(
-                "DELETE FROM outbox WHERE item_type = ?1 AND item_id = ?2 AND op IN (?3, ?4)",
+                "DELETE FROM outbox WHERE item_type = ?1 AND item_id = ?2 AND op IN (?3, ?4, ?5)",
                 params![
                     ITEM_TYPE,
                     note_id,
+                    outbox::OP_CREATE,
                     outbox::OP_UPSERT,
                     outbox::OP_CRDT_UPDATE
                 ],

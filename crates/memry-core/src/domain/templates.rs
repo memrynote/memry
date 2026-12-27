@@ -136,7 +136,7 @@ pub fn create_note(
 ) -> Result<Durable<String>, StorageError> {
     outbox::commit(
         conn,
-        &outbox::Change::upsert(notes::ITEM_TYPE, request.note_id),
+        &outbox::Change::create(notes::ITEM_TYPE, request.note_id),
         now_ms,
         |tx| {
             let seed = seed_of(tx, request.template_id)?;

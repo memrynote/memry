@@ -86,7 +86,7 @@ pub(super) fn create_new(
     now_ms: i64,
 ) -> Result<(), CrdtError> {
     create_unqueued(tx, file, id, device_id, now_ms)?;
-    outbox::enqueue(tx, &outbox::Change::upsert(ITEM_TYPE, id), now_ms)?;
+    outbox::enqueue(tx, &outbox::Change::create(ITEM_TYPE, id), now_ms)?;
     Ok(())
 }
 

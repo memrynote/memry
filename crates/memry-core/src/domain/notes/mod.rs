@@ -143,7 +143,7 @@ pub fn create_dated(
 ) -> Result<Durable<String>, StorageError> {
     outbox::commit(
         conn,
-        &outbox::Change::upsert(ITEM_TYPE, note.id),
+        &outbox::Change::create(ITEM_TYPE, note.id),
         now_ms,
         |tx| create_dated_in(tx, note, Some(&[]), device_id, now_ms, dates),
     )

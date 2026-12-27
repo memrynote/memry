@@ -186,10 +186,13 @@ impl PushCoordinator {
                 {
                     Built::Held(reason) => {
                         let ids = item.ids();
-                        let at = retry_at(now_ms(), item.row.attempt_count);
+                        let attempts = item.row.attempt_count;
                         report.held += ids.len();
                         self.db
-                            .call(move |conn| outbox::defer(conn, &ids, &reason, Some(at)))
+                            .call(move |conn| {
+                                let at = retry_at(now_ms(), attempts);
+                                outbox::defer(conn, &ids, &reason, Some(at))
+                            })
                             .await?;
                     }
                     Built::Retired(reason) => self.retire(&item, reason, report).await?,

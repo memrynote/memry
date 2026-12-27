@@ -81,7 +81,7 @@ fn a_new_file_creates_a_note_with_the_files_dates_and_queues_it_once() {
     assert_eq!(stored["content"], json!(""));
     assert_eq!(stored["createdAt"], json!("2023-11-14T22:13:20.000Z"));
     assert_eq!(stored["modifiedAt"], json!("2023-11-14T22:21:40.000Z"));
-    assert_eq!(outbox(&db), vec![("upsert".to_owned(), "new1".to_owned())]);
+    assert_eq!(outbox(&db), vec![("create".to_owned(), "new1".to_owned())]);
 
     assert_eq!(adopt(&db, file("Inbox.md", "x"), "new2"), created("new2"));
     assert_eq!(payload(&db, "new2")["folderPath"], Value::Null);
