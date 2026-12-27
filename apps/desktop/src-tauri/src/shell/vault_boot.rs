@@ -476,6 +476,10 @@ static APP: OnceLock<AppHandle<Wry>> = OnceLock::new();
 /// failure). Offers the same repair once per app session, off the calling thread. Does
 /// nothing before the session exists.
 pub fn offer_runtime_repair_if_ready() {
+    offer_runtime_repair_for(None);
+}
+
+fn offer_runtime_repair_for(expected_data_db: Option<PathBuf>) {
     let Some(app) = APP.get() else { return };
     let app = app.clone();
     std::thread::spawn(move || {
@@ -485,7 +489,10 @@ pub fn offer_runtime_repair_if_ready() {
         let Some(prompt) = app.try_state::<RepairPrompt>() else {
             return;
         };
-        match prompt.0.offer_for_open_vault(&session, &asker(&app)) {
+        match prompt
+            .0
+            .offer_for_open_vault_if(&session, &asker(&app), expected_data_db.as_deref())
+        {
             Some(Err(error)) => tracing::error!(%error, "the mid-session repair failed"),
             Some(Ok(_)) => tracing::info!("the vault was repaired and reopened"),
             None => {}
@@ -562,7 +569,7 @@ fn forward_events(app: AppHandle<Wry>, events: Receiver<SessionEvent>) {
                         %path,
                         "background integrity check detected data.db corruption"
                     );
-                    offer_runtime_repair_if_ready();
+                    offer_runtime_repair_for(Some(PathBuf::from(path)));
                 }
             }
         }

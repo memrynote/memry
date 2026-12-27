@@ -3,7 +3,6 @@
 use std::panic::AssertUnwindSafe;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::AtomicBool;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use memry_core::api::auth::ensure_device_identity;
@@ -180,7 +179,7 @@ impl Session {
         let path_text = path.to_string_lossy().into_owned();
 
         let data_db = core.join("data.db");
-        let force_sync_check = self.take_force_sync_integrity_check();
+        let force_sync_check = self.should_force_sync_integrity_check();
         let mut missing = None;
         let vault = Vault::open_reporting(
             core.to_string_lossy().into_owned(),
@@ -192,15 +191,24 @@ impl Session {
             |warning| missing = Some(warning),
         )
         .map_err(|error| match error {
-            StorageError::Corrupt { .. } => SessionError::Corrupt {
-                path: data_db.to_string_lossy().into_owned(),
-            },
+            StorageError::Corrupt { .. } => {
+                if force_sync_check {
+                    self.clear_previous_crash();
+                }
+                SessionError::Corrupt {
+                    path: data_db.to_string_lossy().into_owned(),
+                }
+            }
             other => SessionError::Storage(other),
         })?;
-        let integrity_deferred = vault.integrity_deferred();
+        if force_sync_check {
+            self.clear_previous_crash();
+        }
+        let data_integrity_deferred = vault.integrity_deferred();
         record_origin(path, &vault)?;
         let files: Arc<dyn VaultFiles> = Arc::new(DesktopVaultFiles::new(path.to_path_buf()));
-        let (search, index_reason) = vault.search_reporting(Some(files))?;
+        let (search, index_reason, index_integrity_deferred) =
+            vault.search_reporting_with(Some(files), !force_sync_check)?;
         if let Some(reason) = &index_reason {
             self.emit(SessionEvent::IndexRecovered {
                 reason: reason.clone(),
@@ -322,15 +330,18 @@ impl Session {
             });
             warning.acknowledge();
         }
-        let corrupt_detected = Arc::new(AtomicBool::new(false));
-        let integrity_wake = Arc::new(super::integrity::IntegrityWake::default());
+        let integrity = Arc::new(super::integrity::IntegrityState::new(
+            data_integrity_deferred,
+            index_integrity_deferred,
+        ));
         let mut background = Vec::new();
-        if integrity_deferred
+        if (data_integrity_deferred || index_integrity_deferred)
             && let Some(handle) = self.spawn_background_integrity_check(
-                data_db,
+                core,
+                data_integrity_deferred,
+                index_integrity_deferred,
                 runtime.cancel_token(),
-                corrupt_detected.clone(),
-                integrity_wake.clone(),
+                Arc::clone(&integrity),
             )
         {
             background.push(handle);
@@ -345,8 +356,7 @@ impl Session {
                 background,
                 waiting_for_identity,
                 moves_recovered: moves_recovered.clone(),
-                corrupt_detected,
-                integrity_wake,
+                integrity,
             });
         }
         self.emit(SessionEvent::StatusChanged(SessionStatus {

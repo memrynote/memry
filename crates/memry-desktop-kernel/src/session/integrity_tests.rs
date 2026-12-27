@@ -1,6 +1,6 @@
 use std::fs::OpenOptions;
 use std::io::{Read as _, Seek as _, SeekFrom, Write as _};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
@@ -19,12 +19,17 @@ impl Asker for Answer {
     }
 }
 
-/// Seeds enough rows into `sync_items` so its root page is distinct from page 1,
-/// closes cleanly, and returns `(page_start, page_size)`.
-fn seed_multi_page_vault(f: &Fixture, vault: &Path) -> (u64, usize) {
+fn index_db(vault: &Path) -> PathBuf {
+    vault.join(".memry/core/index.db")
+}
+
+/// Seeds enough rows into `sync_items` (data.db) and `note_links` (index.db) so
+/// their root pages are distinct from page 1, closes cleanly, and returns
+/// `((data_page_start, data_page_size), (index_page_start, index_page_size))`.
+fn seed_multi_page_vault(f: &Fixture, vault: &Path) -> ((u64, usize), (u64, usize)) {
     let opened = f.session.open(vault, OpenSource::Select).expect("open");
     put_meta(&opened, "keep", "alive");
-    opened
+    let data_range = opened
         .vault
         .vault
         .db_handle()
@@ -40,31 +45,55 @@ fn seed_multi_page_vault(f: &Fixture, vault: &Path) -> (u64, usize) {
                     what: e.to_string(),
                 })?;
             }
-            Ok(())
+            Ok(root_page_range_on(conn, "sync_items"))
         })
         .expect("seed sync_items");
+    let index_range = opened
+        .vault
+        .search
+        .index_handle()
+        .call_blocking(|conn| {
+            let title = "Target ".repeat(40);
+            for i in 0..300 {
+                conn.execute(
+                    "INSERT INTO note_links (source_id, target_id, target_title)
+                     VALUES (?1, ?2, ?3)",
+                    rusqlite::params![format!("s{i}"), format!("t{i}"), &title],
+                )
+                .map_err(|e| StorageError::Failed {
+                    what: e.to_string(),
+                })?;
+            }
+            Ok(root_page_range_on(conn, "note_links"))
+        })
+        .expect("seed note_links");
     drop(opened);
     f.session.close();
 
     let path = data_db(vault);
     assert!(
         sentinel_path(&path).is_file(),
-        "clean close must write clean-close sentinel"
+        "clean close must write data.db clean-close sentinel"
     );
-    let conn =
-        rusqlite::Connection::open_with_flags(&path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
-            .expect("read rootpage");
+    assert!(
+        sentinel_path(&index_db(vault)).is_file(),
+        "clean close must write index.db clean-close sentinel"
+    );
+    (data_range, index_range)
+}
+
+fn root_page_range_on(conn: &rusqlite::Connection, table: &str) -> (u64, usize) {
     let root: u64 = conn
         .query_row(
-            "SELECT rootpage FROM sqlite_master WHERE name = 'sync_items'",
-            [],
+            "SELECT rootpage FROM sqlite_master WHERE name = ?1",
+            [table],
             |row| row.get::<_, i64>(0),
         )
         .expect("rootpage") as u64;
     let page_size: usize = conn
         .query_row("PRAGMA page_size", [], |row| row.get::<_, i64>(0))
         .expect("page_size") as usize;
-    assert!(root > 1, "sync_items root page must not be page 1");
+    assert!(root > 1, "{table} root page must not be page 1");
     ((root - 1) * page_size as u64, page_size)
 }
 
@@ -101,7 +130,6 @@ fn clean_close_and_reopen_skips_sync_quick_check_and_invalidates_sentinel_while_
     let vault = f.vault("clean-reopen");
     f.session.set_integrity_check_delay(Duration::ZERO);
 
-    // Seed data.db and close cleanly.
     let opened = f
         .session
         .open(&vault, OpenSource::Select)
@@ -109,26 +137,27 @@ fn clean_close_and_reopen_skips_sync_quick_check_and_invalidates_sentinel_while_
     drop(opened);
     f.session.close();
 
-    let path = data_db(&vault);
-    assert!(sentinel_path(&path).is_file(), "sentinel written on close");
+    let data_path = data_db(&vault);
+    let idx_path = index_db(&vault);
+    assert!(sentinel_path(&data_path).is_file());
+    assert!(sentinel_path(&idx_path).is_file());
 
-    // Without sentinel on an existing data.db, synchronous quick_check runs once.
-    std::fs::remove_file(sentinel_path(&path)).expect("drop sentinel");
+    // Without sentinels on existing DBs, synchronous quick_check runs on both.
+    std::fs::remove_file(sentinel_path(&data_path)).expect("drop data sentinel");
+    std::fs::remove_file(sentinel_path(&idx_path)).expect("drop index sentinel");
     let before_unclean = thread_quick_check_runs();
     let opened = f
         .session
         .open(&vault, OpenSource::Select)
-        .expect("reopen without sentinel");
-    assert_eq!(thread_quick_check_runs() - before_unclean, 1);
+        .expect("reopen without sentinels");
+    assert_eq!(thread_quick_check_runs() - before_unclean, 2);
     assert!(!opened.vault.vault.integrity_deferred());
     drop(opened);
     f.session.close();
-    assert!(
-        sentinel_path(&path).is_file(),
-        "sentinel rewritten on clean close"
-    );
+    assert!(sentinel_path(&data_path).is_file());
+    assert!(sentinel_path(&idx_path).is_file());
 
-    // Clean reopen: skips synchronous quick_check and removes sentinel while open.
+    // Clean reopen: skips synchronous quick_check on both and clears sentinels while open.
     let before_clean = thread_quick_check_runs();
     let reopened = f
         .session
@@ -137,32 +166,67 @@ fn clean_close_and_reopen_skips_sync_quick_check_and_invalidates_sentinel_while_
     assert_eq!(
         thread_quick_check_runs() - before_clean,
         0,
-        "clean reopen must skip synchronous PRAGMA quick_check(1)"
+        "clean reopen must skip synchronous PRAGMA quick_check(1) on data.db and index.db"
     );
-    assert!(
-        reopened.vault.vault.integrity_deferred(),
-        "deferred background check must be armed"
-    );
-    assert!(
-        !sentinel_path(&path).exists(),
-        "sentinel must be cleared upon open for write"
-    );
+    assert!(reopened.vault.vault.integrity_deferred());
+    assert!(!sentinel_path(&data_path).exists());
+    assert!(!sentinel_path(&idx_path).exists());
+    // Wait for deferred background checks to pass, then clean close re-stamps both sentinels.
+    f.session.wait_for_background_integrity();
     drop(reopened);
     f.session.close();
+    assert!(sentinel_path(&data_path).is_file());
+    assert!(sentinel_path(&idx_path).is_file());
+}
+
+#[test]
+fn closing_before_deferred_check_finishes_does_not_stamp_sentinel_and_forces_sync_check() {
+    let f = fixture();
+    let vault = f.vault("quick-close");
+    // Long delay ensures the background check has not completed when we close.
+    f.session.set_integrity_check_delay(Duration::from_secs(60));
+    let _ = seed_multi_page_vault(&f, &vault);
+
+    let before_deferred = thread_quick_check_runs();
+    let opened = f
+        .session
+        .open(&vault, OpenSource::Select)
+        .expect("deferred open");
+    assert_eq!(thread_quick_check_runs() - before_deferred, 0);
+    assert!(opened.vault.vault.integrity_deferred());
+    drop(opened);
+    // Close before the deferred background check ran: must NOT stamp fresh sentinels.
+    f.session.close();
     assert!(
-        sentinel_path(&path).is_file(),
-        "sentinel rewritten after clean close"
+        !sentinel_path(&data_db(&vault)).exists(),
+        "unverified session must not stamp data.db.clean-close"
     );
+    assert!(
+        !sentinel_path(&index_db(&vault)).exists(),
+        "unverified session must not stamp index.db.clean-close"
+    );
+
+    // Next open must fail closed and run synchronous quick_check(1) on both databases.
+    let before_next = thread_quick_check_runs();
+    let reopened = f
+        .session
+        .open(&vault, OpenSource::Select)
+        .expect("sync verified reopen");
+    assert_eq!(thread_quick_check_runs() - before_next, 2);
+    assert!(!reopened.vault.vault.integrity_deferred());
+    drop(reopened);
+    f.session.close();
+    assert!(sentinel_path(&data_db(&vault)).is_file());
+    assert!(sentinel_path(&index_db(&vault)).is_file());
 }
 
 #[test]
 fn crash_without_clean_close_or_previous_crash_flag_forces_sync_quick_check() {
     let f = fixture();
     let vault = f.vault("crash");
-    let (page_start, page_size) = seed_multi_page_vault(&f, &vault);
+    let ((page_start, page_size), _) = seed_multi_page_vault(&f, &vault);
     let path = data_db(&vault);
 
-    // Simulate a mid-session crash: sentinel is absent, interior page is corrupt.
     std::fs::remove_file(sentinel_path(&path)).expect("simulate missing sentinel from crash");
     corrupt_interior_page(&path, page_start, page_size, true);
     let before_sha = sha(&path);
@@ -176,18 +240,27 @@ fn crash_without_clean_close_or_previous_crash_flag_forces_sync_quick_check() {
     assert_eq!(thread_quick_check_runs() - before_runs, 1);
     assert_eq!(sha(&path), before_sha, "corrupt file left byte-identical");
 
-    // Also verify app-level CrashMarker (`mark_previous_crash`) forces sync check
-    // even when a clean-close sentinel exists on disk.
+    // App-level CrashMarker (`mark_previous_crash`) forces sync check on both DBs,
+    // and survives a transient open failure (locked DB) until a real check runs.
     let vault2 = f.vault("crash-flag");
     let _ = seed_multi_page_vault(&f, &vault2);
-    assert!(sentinel_path(&data_db(&vault2)).is_file());
+    let path2 = data_db(&vault2);
+    assert!(sentinel_path(&path2).is_file());
     f.session.mark_previous_crash();
+
+    // Transient open error (non-existent folder) must NOT consume previous_crash.
+    let missing_dir = f.dir.path().join("does-not-exist");
+    assert!(f.session.open(&missing_dir, OpenSource::Startup).is_err());
+
     let before_flag = thread_quick_check_runs();
-    let opened = f.session.open(&vault2, OpenSource::Startup).expect("open");
+    let opened = f
+        .session
+        .open(&vault2, OpenSource::Startup)
+        .expect("open after transient failure");
     assert_eq!(
         thread_quick_check_runs() - before_flag,
-        1,
-        "previous crash marker must force synchronous quick_check(1)"
+        2,
+        "previous crash marker must survive transient failure and force sync quick_check"
     );
     assert!(!opened.vault.vault.integrity_deferred());
     drop(opened);
@@ -196,10 +269,9 @@ fn crash_without_clean_close_or_previous_crash_flag_forces_sync_quick_check() {
 
 #[test]
 fn external_modification_or_dirty_wal_fails_closed_to_sync_quick_check() {
-    // 1. External mtime modification + interior page damage -> fails closed synchronously.
     let f = fixture();
     let vault = f.vault("external-mod");
-    let (page_start, page_size) = seed_multi_page_vault(&f, &vault);
+    let ((page_start, page_size), _) = seed_multi_page_vault(&f, &vault);
     let path = data_db(&vault);
     corrupt_interior_page(&path, page_start, page_size, false);
     let before_sha = sha(&path);
@@ -212,7 +284,7 @@ fn external_modification_or_dirty_wal_fails_closed_to_sync_quick_check() {
     assert_eq!(thread_quick_check_runs() - before_runs, 1);
     assert_eq!(sha(&path), before_sha, "damaged file left untouched");
 
-    // 2. Dirty non-empty -wal beside clean-close sentinel -> fails closed synchronously.
+    // Dirty non-empty -wal beside clean-close sentinel -> fails closed synchronously.
     let vault2 = f.vault("dirty-wal");
     let _ = seed_multi_page_vault(&f, &vault2);
     let path2 = data_db(&vault2);
@@ -224,7 +296,7 @@ fn external_modification_or_dirty_wal_fails_closed_to_sync_quick_check() {
     assert_eq!(
         thread_quick_check_runs() - before_wal,
         1,
-        "dirty -wal must fail closed to synchronous quick_check(1)"
+        "dirty data.db-wal must fail closed to synchronous quick_check(1)"
     );
     assert!(!opened.vault.vault.integrity_deferred());
     drop(opened);
@@ -236,24 +308,18 @@ fn silent_bit_rot_with_preserved_mtime_and_size_is_caught_in_background_and_offe
     let f = fixture();
     let vault = f.vault("bit-rot");
     f.session.set_integrity_check_delay(Duration::ZERO);
-    let (page_start, page_size) = seed_multi_page_vault(&f, &vault);
+    let ((page_start, page_size), _) = seed_multi_page_vault(&f, &vault);
     let path = data_db(&vault);
 
-    // Corrupt an interior page in-place while preserving exact (size, mtime, ino, dev, header).
     corrupt_interior_page(&path, page_start, page_size, true);
 
     let rx = f.session.subscribe();
     let before_sync = thread_quick_check_runs();
     let opened = f.session.open(&vault, OpenSource::Select).expect("open");
-    assert_eq!(
-        thread_quick_check_runs() - before_sync,
-        0,
-        "matching sentinel defers quick_check to background"
-    );
+    assert_eq!(thread_quick_check_runs() - before_sync, 0);
     assert!(opened.vault.vault.integrity_deferred());
     drop(opened);
 
-    // Background quick_check catches the silent bit-rot and emits DataCorruptionDetected.
     let mut detected = false;
     while let Ok(event) = rx.recv_timeout(Duration::from_secs(5)) {
         if matches!(event, SessionEvent::DataCorruptionDetected { .. }) {
@@ -261,19 +327,11 @@ fn silent_bit_rot_with_preserved_mtime_and_size_is_caught_in_background_and_offe
             break;
         }
     }
-    assert!(
-        detected,
-        "background quick_check(1) must detect silent bit-rot and emit DataCorruptionDetected"
-    );
+    assert!(detected, "background quick_check must detect bit-rot");
 
-    // Closing after background corruption detection must NOT write a clean-close sentinel.
     f.session.close();
-    assert!(
-        !sentinel_path(&path).exists(),
-        "closing a vault with detected corruption must not stamp clean-close"
-    );
+    assert!(!sentinel_path(&path).exists());
 
-    // Next open now runs synchronous quick_check and returns Corrupt, then repair salvages.
     let before_next = thread_quick_check_runs();
     assert!(matches!(
         f.session.open(&vault, OpenSource::Select),
@@ -281,36 +339,129 @@ fn silent_bit_rot_with_preserved_mtime_and_size_is_caught_in_background_and_offe
     ));
     assert_eq!(thread_quick_check_runs() - before_next, 1);
 
-    // Now prove the mid-session repair prompt flow end-to-end when corruption surfaces while open.
+    // Mid-session repair flow end-to-end when corruption surfaces while open.
     let vault2 = f.vault("bit-rot-repair");
-    let (p2, ps2) = seed_multi_page_vault(&f, &vault2);
-    corrupt_interior_page(&data_db(&vault2), p2, ps2, true);
+    let ((p2, ps2), _) = seed_multi_page_vault(&f, &vault2);
+    let path2 = data_db(&vault2);
+    corrupt_interior_page(&path2, p2, ps2, true);
     let rx2 = f.session.subscribe();
     let opened2 = f.session.open(&vault2, OpenSource::Select).expect("open");
     drop(opened2);
-    let mut detected2 = false;
+    let mut detected_path = None;
     while let Ok(event) = rx2.recv_timeout(Duration::from_secs(5)) {
-        if matches!(event, SessionEvent::DataCorruptionDetected { .. }) {
-            detected2 = true;
+        if let SessionEvent::DataCorruptionDetected { path } = event {
+            detected_path = Some(PathBuf::from(path));
             break;
         }
     }
-    assert!(detected2);
+    let detected_path = detected_path.expect("detected path");
 
     let prompt = RecoveryPrompt::default();
     let asker = Answer(true, AtomicUsize::new(0));
     let repaired = prompt
-        .offer_for_open_vault(&f.session, &asker)
+        .offer_for_open_vault_if(&f.session, &asker, Some(&detected_path))
         .expect("repair offered")
         .expect("repaired and reopened");
     assert_eq!(asker.1.load(Ordering::SeqCst), 1);
     drop(repaired);
     f.session.close();
-    assert_eq!(
-        meta(&vault2, "keep").as_deref(),
-        Some("alive"),
-        "user data survived repair"
+    assert_eq!(meta(&vault2, "keep").as_deref(), Some("alive"));
+}
+
+#[test]
+fn stale_corruption_event_for_previous_vault_is_ignored_after_vault_switch() {
+    let f = fixture();
+    let vault_a = f.vault("vault-a");
+    let vault_b = f.vault("vault-b");
+    let _ = seed_multi_page_vault(&f, &vault_a);
+    let _ = seed_multi_page_vault(&f, &vault_b);
+
+    let opened_b = f
+        .session
+        .open(&vault_b, OpenSource::Select)
+        .expect("open vault b");
+    drop(opened_b);
+
+    let prompt = RecoveryPrompt::default();
+    let asker = Answer(true, AtomicUsize::new(0));
+    // Stale corruption event naming vault A while vault B is open must be ignored.
+    assert!(
+        prompt
+            .offer_for_open_vault_if(&f.session, &asker, Some(&data_db(&vault_a)))
+            .is_none()
     );
+    assert_eq!(asker.1.load(Ordering::SeqCst), 0);
+    assert_eq!(
+        f.session.status().path.as_deref(),
+        Some(&*vault_b.to_string_lossy())
+    );
+    f.session.close();
+}
+
+#[test]
+fn interior_index_db_corruption_after_crash_or_silent_bit_rot_heals_without_touching_data_db() {
+    let f = fixture();
+    f.session.set_integrity_check_delay(Duration::ZERO);
+
+    // 1. After crash (no index.db.clean-close), non-FTS5 interior corruption in note_links
+    //    is caught synchronously at open and rebuilt without touching data.db.
+    let vault1 = f.vault("index-crash-interior");
+    let (_, (idx_start, idx_ps)) = seed_multi_page_vault(&f, &vault1);
+    let idx1 = index_db(&vault1);
+    std::fs::remove_file(sentinel_path(&idx1)).expect("simulate crash missing sentinel");
+    corrupt_interior_page(&idx1, idx_start, idx_ps, true);
+
+    let rx1 = f.session.subscribe();
+    let opened1 = f.session.open(&vault1, OpenSource::Select).expect("reopen");
+    assert!(opened1.index_recovered.is_some());
+    let events1 = drain(&rx1);
+    assert!(
+        events1
+            .iter()
+            .any(|e| matches!(e, SessionEvent::IndexRecovered { .. }))
+    );
+    assert!(
+        !events1
+            .iter()
+            .any(|e| matches!(e, SessionEvent::DataCorruptionDetected { .. })),
+        "index.db corruption must never misroute to data.db repair"
+    );
+    drop(opened1);
+    f.session.close();
+    assert_eq!(meta(&vault1, "keep").as_deref(), Some("alive"));
+
+    // 2. Silent bit-rot inside index.db with preserved mtime/size: caught by background check,
+    //    blocks index.db.clean-close on close, never emits DataCorruptionDetected, and rebuilds
+    //    cleanly on the next open without touching data.db.
+    let vault2 = f.vault("index-bit-rot");
+    let (_, (idx_start2, idx_ps2)) = seed_multi_page_vault(&f, &vault2);
+    let idx2 = index_db(&vault2);
+    corrupt_interior_page(&idx2, idx_start2, idx_ps2, true);
+
+    let rx2 = f.session.subscribe();
+    let opened2 = f.session.open(&vault2, OpenSource::Select).expect("open");
+    f.session.wait_for_background_integrity();
+    drop(opened2);
+    f.session.close();
+    assert!(
+        !sentinel_path(&idx2).exists(),
+        "background index.db corruption must prevent stamping index.db.clean-close"
+    );
+    assert!(
+        !drain(&rx2)
+            .iter()
+            .any(|e| matches!(e, SessionEvent::DataCorruptionDetected { .. })),
+        "index.db bit-rot must never trigger data.db repair prompt"
+    );
+
+    let reopened2 = f
+        .session
+        .open(&vault2, OpenSource::Select)
+        .expect("reopen rebuilds index");
+    assert!(reopened2.index_recovered.is_some());
+    drop(reopened2);
+    f.session.close();
+    assert_eq!(meta(&vault2, "keep").as_deref(), Some("alive"));
 }
 
 #[test]
@@ -349,7 +500,7 @@ fn corrupt_index_db_header_and_runtime_fts_page_rebuild_without_data_loss() {
     );
 
     // 1. Runtime FTS5 corruption while open -> reindex repairs and restores search without data loss.
-    let index_path = vault.join(".memry/core/index.db");
+    let index_path = index_db(&vault);
     {
         let conn = rusqlite::Connection::open(&index_path).expect("second conn");
         conn.execute_batch(

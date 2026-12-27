@@ -166,10 +166,8 @@ struct Open {
     waiting_for_identity: bool,
     /// What this open's sweep of interrupted folder moves did, for the status.
     moves_recovered: Option<MovesRecovered>,
-    /// Set when `SQLITE_CORRUPT` is observed while this vault is open so close does
-    /// not write a clean-close sentinel.
-    corrupt_detected: Arc<AtomicBool>,
-    integrity_wake: Arc<integrity::IntegrityWake>,
+    /// Integrity verification & clean-close state for `data.db` and `index.db`.
+    integrity: Arc<integrity::IntegrityState>,
 }
 
 #[derive(Default)]

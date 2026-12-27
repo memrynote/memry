@@ -22,13 +22,17 @@ use std::cell::Cell;
 use std::fs::File;
 use std::io::Read as _;
 use std::path::Path;
-use std::time::Duration;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
 
-use rusqlite::{Connection, ErrorCode, OpenFlags};
+use rusqlite::{Connection, ErrorCode, InterruptHandle, OpenFlags};
 
 use crate::api::errors::StorageError;
 use crate::storage::clean_close::header_claims_more_than_file;
 use crate::storage::pragmas::BUSY_TIMEOUT_MS;
+
+const BUSY_SLICE_MS: u64 = 25;
+const PROGRESS_HANDLER_PAGES: i32 = 32;
 
 thread_local! {
     static THREAD_QUICK_CHECK_RUNS: Cell<usize> = const { Cell::new(0) };
@@ -38,6 +42,10 @@ thread_local! {
 #[doc(hidden)]
 pub fn thread_quick_check_runs() -> usize {
     THREAD_QUICK_CHECK_RUNS.with(Cell::get)
+}
+
+pub(crate) fn record_quick_check_run() {
+    THREAD_QUICK_CHECK_RUNS.with(|c| c.set(c.get() + 1));
 }
 
 /// Whether SQLite is saying the file itself is not a usable database
@@ -159,32 +167,58 @@ fn header_looks_truncated(path: &Path) -> Result<bool, StorageError> {
 /// `journal_mode`, which rewrites the file header, and a file reported corrupt
 /// should be exactly as it was found.
 pub fn check_integrity(path: &Path) -> Result<(), StorageError> {
-    check_integrity_cancellable(path, || false)
+    check_integrity_cancellable(path, || false, |_| {})
 }
 
-/// [`check_integrity`] with a cancellation predicate checked every 4,096 SQLite
-/// VM instructions so a post-open background check aborts promptly on vault close.
+/// [`check_integrity`] with immediate cancellation via `sqlite3_interrupt`
+/// (`on_interrupt_handle`, checked on every B-tree page inside `OP_IntegrityCk`),
+/// a 32-page `progress_handler` backup, and a cancellable busy handler so closing
+/// or switching a vault never waits out `BUSY_TIMEOUT_MS`.
 pub fn check_integrity_cancellable(
     path: &Path,
-    is_cancelled: impl Fn() -> bool + Send + 'static,
+    is_cancelled: impl Fn() -> bool + Send + Sync + 'static,
+    on_interrupt_handle: impl FnOnce(InterruptHandle),
 ) -> Result<(), StorageError> {
     let corrupt = || StorageError::Corrupt {
         path: path.display().to_string(),
     };
-    let conn = match open_probe(path, Duration::from_millis(BUSY_TIMEOUT_MS))? {
+    let conn = match open_probe(path, Duration::from_millis(BUSY_SLICE_MS))? {
         Probe::Absent => return Ok(()),
         Probe::Damaged => return Err(corrupt()),
         Probe::Open(conn) => conn,
     };
-    conn.progress_handler(4096, Some(is_cancelled))
+    let cancelled = Arc::new(is_cancelled);
+    let progress_cancelled = Arc::clone(&cancelled);
+    conn.progress_handler(PROGRESS_HANDLER_PAGES, Some(move || progress_cancelled()))
         .map_err(|err| StorageError::Failed {
             what: format!(
                 "could not install progress handler on {}: {err}",
                 path.display()
             ),
         })?;
-    THREAD_QUICK_CHECK_RUNS.with(|c| c.set(c.get() + 1));
-    let verdict = conn.query_row("PRAGMA quick_check(1)", [], |row| row.get::<_, String>(0));
+    on_interrupt_handle(conn.get_interrupt_handle());
+    if cancelled() {
+        let _ = conn.progress_handler(0, None::<fn() -> bool>);
+        return Err(StorageError::Failed {
+            what: format!("quick_check on {} was cancelled", path.display()),
+        });
+    }
+    record_quick_check_run();
+    let deadline = Instant::now() + Duration::from_millis(BUSY_TIMEOUT_MS);
+    let verdict = loop {
+        match conn.query_row("PRAGMA quick_check(1)", [], |row| row.get::<_, String>(0)) {
+            Err(err)
+                if matches!(
+                    err.sqlite_error_code(),
+                    Some(ErrorCode::DatabaseBusy | ErrorCode::DatabaseLocked)
+                ) && !cancelled()
+                    && Instant::now() < deadline =>
+            {
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            result => break result,
+        }
+    };
     let _ = conn.progress_handler(0, None::<fn() -> bool>);
     match verdict {
         Ok(verdict) if verdict == "ok" => Ok(()),
@@ -318,5 +352,47 @@ mod tests {
             open_data_with(&path, verified),
             Err(StorageError::Corrupt { .. })
         ));
+    }
+
+    #[test]
+    fn cancellable_check_integrity_aborts_immediately_when_cancelled_under_lock() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        use std::sync::mpsc::channel;
+
+        let dir = temp_dir("quick-check-cancel");
+        let path = dir.path().join("data.db");
+        drop(open_data(&path).expect("create"));
+
+        // Hold an exclusive lock on a rollback-mode connection so quick_check must wait.
+        let holder = Connection::open(&path).expect("holder");
+        holder
+            .execute_batch("PRAGMA journal_mode = DELETE; BEGIN EXCLUSIVE;")
+            .expect("exclusive lock");
+
+        let cancelled = Arc::new(AtomicBool::new(false));
+        let cancel_check = Arc::clone(&cancelled);
+        let (handle_tx, handle_rx) = channel();
+        let path_bg = path.clone();
+        let worker = std::thread::spawn(move || {
+            check_integrity_cancellable(
+                &path_bg,
+                move || cancel_check.load(Ordering::SeqCst),
+                move |handle| {
+                    let _ = handle_tx.send(handle);
+                },
+            )
+        });
+
+        let handle = handle_rx.recv().expect("interrupt handle registered");
+        cancelled.store(true, Ordering::SeqCst);
+        handle.interrupt();
+
+        // Worker must abort and return Err while `holder` STILL holds the exclusive lock.
+        let outcome = worker.join().expect("join");
+        assert!(
+            matches!(outcome, Err(StorageError::Failed { .. })),
+            "expected cancelled failure, got {outcome:?}"
+        );
+        holder.execute_batch("ROLLBACK").expect("release lock");
     }
 }

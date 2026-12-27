@@ -115,6 +115,11 @@ pub(crate) fn open_data_reporting(
     warn: impl FnOnce(recovery::MissingQuarantine),
 ) -> Result<(Db, bool), StorageError> {
     let report_corrupt = options.verify_integrity || options.report_corrupt;
+    // Check the clean-close sentinel (including absence of `-shm` and non-empty
+    // `-wal`) before `refuse_foreign_schema_or_damaged` opens a read-only SQLite
+    // handle, which creates a `-shm` sidecar on WAL-mode files.
+    let sentinel_matched =
+        options.verify_integrity && options.trust_clean_close && clean_close::matches(path);
     let schema_damaged = guard::refuse_foreign_schema_or_damaged(path)?;
     let corrupt = || StorageError::Corrupt {
         path: path.display().to_string(),
@@ -149,13 +154,13 @@ pub(crate) fn open_data_reporting(
         recovery::Marker::Absent => {}
     }
     let mut integrity_deferred = false;
+    let mut sentinel_invalidated = false;
     if options.verify_integrity {
-        let can_defer = options.trust_clean_close
-            && !schema_damaged
-            && matches!(marker, recovery::Marker::Absent)
-            && clean_close::matches(path);
-        if can_defer {
+        let can_defer =
+            sentinel_matched && !schema_damaged && matches!(marker, recovery::Marker::Absent);
+        if can_defer && clean_close::invalidate(path).is_ok() {
             integrity_deferred = true;
+            sentinel_invalidated = true;
         } else {
             guard::check_integrity(path)?;
         }
@@ -171,7 +176,9 @@ pub(crate) fn open_data_reporting(
     };
     // Clear any clean-close sentinel before opening for write so a crash
     // mid-session forces synchronous quick_check(1) on the next open.
-    clean_close::invalidate(path);
+    if !sentinel_invalidated {
+        let _ = clean_close::invalidate(path);
+    }
     // A disappearing live file must not turn into a new vault between probe and open.
     let db = if matches!(marker, recovery::Marker::Missing(_)) {
         Db::open_flags(
@@ -194,7 +201,7 @@ pub(crate) fn open_data_reporting(
 /// Opens and migrates `data.db` without looking at a pending recovery: what the
 /// recovery itself uses to build the fresh database.
 pub(crate) fn open_data_unchecked(path: &Path) -> Result<Db, StorageError> {
-    clean_close::invalidate(path);
+    let _ = clean_close::invalidate(path);
     let db = Db::open(path)?;
     db.call_blocking(|conn| migrations::run_data(conn).map(drop))?;
     Ok(db)

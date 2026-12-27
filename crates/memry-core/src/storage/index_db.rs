@@ -5,10 +5,8 @@
 //! `index.db` is derived from `data.db`, so recreating it can never cost a row of
 //! user data. Four things send a file to a rebuild:
 //!
-//! - the header/truncation/schema probe or open reports damage, or SQLite says it
-//!   is not a database (full-file `PRAGMA quick_check(1)` is skipped at open
-//!   because it re-tokenizes all of `fts_notes`; runtime FTS5 corruption is
-//!   repaired on demand by `domain::search::fts_repair`);
+//! - `quick_check` (or the header/truncation/schema probe on a clean-close reopen)
+//!   reports damage, or SQLite says it is not a database;
 //! - the stored `user_version` is **newer** than this build writes, i.e. a newer
 //!   build created it and an older one opened it;
 //! - an in-place migration fails with a defect of its own (a SQL error or a
@@ -46,6 +44,7 @@ use std::ops::RangeInclusive;
 use std::path::{Path, PathBuf};
 
 use crate::api::errors::StorageError;
+use crate::storage::clean_close;
 use crate::storage::connection::{Db, Profile};
 use crate::storage::guard::{self, is_damage};
 use crate::storage::migrations::{self, INDEX_MIGRATIONS};
@@ -84,6 +83,10 @@ pub struct OpenedIndex {
     /// empty and the caller owes a reindex from `data.db`. The reason is for
     /// logs; the decision has already been made.
     pub rebuild_reason: Option<String>,
+    /// `true` when [`open_or_rebuild_with`] matched a valid clean-close sentinel
+    /// and deferred synchronous `PRAGMA quick_check(1)` to the caller's post-open
+    /// background check.
+    pub integrity_deferred: bool,
 }
 
 /// Why a file cannot be reused, and what to call it when it is set aside.
@@ -95,13 +98,25 @@ struct Rebuild {
     reason: String,
 }
 
-/// Opens `index.db`. See the module docs for what rebuilds and what errors. With
-/// feature `vec`, the vector tables are created after the migrations
-/// ([`super::vec`]).
+/// Opens `index.db` with fail-closed synchronous `PRAGMA quick_check(1)`. See the
+/// module docs for what rebuilds and what errors. With feature `vec`, the vector
+/// tables are created after the migrations ([`super::vec`]).
 pub fn open_or_rebuild(path: &Path) -> Result<OpenedIndex, StorageError> {
+    open_or_rebuild_with(path, false)
+}
+
+/// [`open_or_rebuild`] that allows deferring synchronous `PRAGMA quick_check(1)`
+/// when `trust_clean_close` is `true`, a matching clean-close sentinel exists,
+/// and the sentinel is invalidated before open. Callers that pass `true` must
+/// run a post-open background check when [`OpenedIndex::integrity_deferred`] is
+/// `true` and only stamp a new sentinel after it succeeds.
+pub fn open_or_rebuild_with(
+    path: &Path,
+    trust_clean_close: bool,
+) -> Result<OpenedIndex, StorageError> {
     #[cfg(feature = "vec")]
     super::vec::register()?;
-    open_tables(path, true)
+    open_tables(path, true, trust_clean_close)
 }
 
 /// [`open_or_rebuild`] for a process that is not the index's owner (the command line beside a
@@ -110,7 +125,7 @@ pub fn open_or_rebuild(path: &Path) -> Result<OpenedIndex, StorageError> {
 pub fn open_keeping(path: &Path) -> Result<OpenedIndex, StorageError> {
     #[cfg(feature = "vec")]
     super::vec::register()?;
-    open_tables(path, false)
+    open_tables(path, false, false)
 }
 
 /// The vector tables, after the migrations. A defect of the file (a vec0 table
@@ -139,22 +154,38 @@ fn ensure_vectors(conn: &mut rusqlite::Connection) -> Result<Option<Rebuild>, St
     }
 }
 
-fn open_tables(path: &Path, set_aside: bool) -> Result<OpenedIndex, StorageError> {
+fn open_tables(
+    path: &Path,
+    set_aside: bool,
+    trust_clean_close: bool,
+) -> Result<OpenedIndex, StorageError> {
+    // Check the clean-close sentinel (including absence of `-shm` and non-empty
+    // `-wal`) before `refuse_foreign_schema_or_damaged` opens a read-only SQLite
+    // handle, which creates a `-shm` sidecar on WAL-mode files.
+    let sentinel_matched = trust_clean_close && clean_close::matches(path);
     let schema_damaged = guard::refuse_foreign_schema_or_damaged(path)?;
     let rebuild_reason = if path.exists() {
+        let mut integrity_deferred = false;
         let inspected = if schema_damaged {
             Err(Rebuild {
                 label: "corrupt",
                 reason: "index.db header or schema is damaged".to_owned(),
             })
         } else {
-            inspect(path)?
+            let can_defer = sentinel_matched && clean_close::invalidate(path).is_ok();
+            if can_defer {
+                integrity_deferred = true;
+            } else {
+                let _ = clean_close::invalidate(path);
+            }
+            inspect(path, !can_defer)?
         };
         match inspected {
             Ok(db) => {
                 return Ok(OpenedIndex {
                     db,
                     rebuild_reason: None,
+                    integrity_deferred,
                 });
             }
             Err(rebuild) if !set_aside => {
@@ -163,12 +194,14 @@ fn open_tables(path: &Path, set_aside: bool) -> Result<OpenedIndex, StorageError
                 });
             }
             Err(rebuild) => {
+                let _ = clean_close::invalidate(path);
                 quarantine::move_aside(path, rebuild.label, quarantine::now_ms())?;
                 quarantine::prune(path, rebuild.label, KEEP_SET_ASIDE);
                 rebuild.reason
             }
         }
     } else {
+        let _ = clean_close::invalidate(path);
         MISSING_REASON.to_owned()
     };
 
@@ -176,6 +209,7 @@ fn open_tables(path: &Path, set_aside: bool) -> Result<OpenedIndex, StorageError
     Ok(OpenedIndex {
         db,
         rebuild_reason: Some(rebuild_reason),
+        integrity_deferred: false,
     })
 }
 
@@ -183,7 +217,7 @@ fn open_tables(path: &Path, set_aside: bool) -> Result<OpenedIndex, StorageError
 /// the verdict that it cannot be used (every handle on it is closed by then, so
 /// it can be renamed); the outer `Err` is a failure to look, which is not a
 /// verdict.
-fn inspect(path: &Path) -> Result<Result<Db, Rebuild>, StorageError> {
+fn inspect(path: &Path, run_quick_check: bool) -> Result<Result<Db, Rebuild>, StorageError> {
     let db = match Db::open_with(path, Profile::Index) {
         Ok(db) => db,
         Err(err) if err.is_corrupt() => {
@@ -196,6 +230,29 @@ fn inspect(path: &Path) -> Result<Result<Db, Rebuild>, StorageError> {
     };
 
     let verdict = db.call_blocking(|conn| {
+        if run_quick_check {
+            guard::record_quick_check_run();
+            match conn.query_row("PRAGMA quick_check(1)", [], |row| row.get::<_, String>(0)) {
+                Ok(check) if check == "ok" => {}
+                Ok(check) => {
+                    return Ok(Some(Rebuild {
+                        label: "corrupt",
+                        reason: format!("integrity check reported {check}"),
+                    }));
+                }
+                Err(err) if is_damage(&err) => {
+                    return Ok(Some(Rebuild {
+                        label: "corrupt",
+                        reason: format!("integrity check failed: {err}"),
+                    }));
+                }
+                Err(err) => {
+                    return Err(StorageError::Failed {
+                        what: format!("integrity check did not finish: {err}"),
+                    });
+                }
+            }
+        }
         let found = match migrations::user_version(conn) {
             Ok(version) => version,
             Err(err) if err.is_corrupt() => {

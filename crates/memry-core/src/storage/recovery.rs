@@ -306,7 +306,7 @@ fn rebuild(
     let quarantined = match pending_recovery(path)? {
         Some(quarantined) => quarantined,
         None => {
-            crate::storage::clean_close::invalidate(path);
+            let _ = crate::storage::clean_close::invalidate(path);
             let planned = free_name(path, "corrupt", now_ms());
             write_marker(path, &planned)?;
             move_to(path, &planned)?;
