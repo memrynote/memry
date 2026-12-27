@@ -2,6 +2,7 @@ import { act, renderHook } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { Task } from '@/data/task-model'
+import { validateSubtaskRelationship } from '@/lib/subtask-utils'
 
 import { useSubtaskTreeController } from './use-subtask-tree-controller'
 
@@ -11,11 +12,11 @@ vi.mock('sonner', () => ({ toast: { error: mocks.toastError } }))
 const INVALID_PARENT = "A task can't go there"
 const FAILED_TO_ADD = 'Failed to add subtask'
 
-const task = (id: string, parentId: string | null): Task => ({
+const task = (id: string, parentId: string | null, projectId = 'project-1'): Task => ({
   id,
   title: id,
   description: '',
-  projectId: 'project-1',
+  projectId,
   statusId: 'status-todo',
   priority: 'none',
   dueDate: null,
@@ -152,4 +153,65 @@ describe('useSubtaskTreeController draft row', () => {
     act(() => result.current.value.closeDraft())
     expect(result.current.value.draftParentId).toBeNull()
   })
+})
+
+describe('useSubtaskTreeController canMoveUnder parity with validateSubtaskRelationship', () => {
+  const parityTasks: Task[] = [
+    task('root-1', null, 'project-1'),
+    task('child-1', 'root-1', 'project-1'),
+    task('grandchild-1', 'child-1', 'project-1'),
+    task('leaf-1', null, 'project-1'),
+    task('other-root', null, 'project-2'),
+    task('other-child', 'other-root', 'project-2'),
+    // Corrupted 2-node cycle + self-loop + orphaned parent reference.
+    task('cycle-a', 'cycle-b', 'project-1'),
+    task('cycle-b', 'cycle-a', 'project-1'),
+    task('self-loop', 'self-loop', 'project-1'),
+    task('orphan', 'missing-parent', 'project-1')
+  ]
+
+  const allIds = [...parityTasks.map((t) => t.id), 'nonexistent-id']
+
+  it.each([false, true])(
+    'matches validateSubtaskRelationship for every (task, parent) pair when allowNested=%s',
+    (allowNested) => {
+      const { result } = renderHook(() =>
+        useSubtaskTreeController({
+          tasks: parityTasks,
+          allowNested,
+          contextIds: new Set(),
+          createTask: vi.fn(),
+          updateTask: vi.fn(),
+          onZoom: vi.fn(),
+          openTask: vi.fn(),
+          toggleComplete: vi.fn(),
+          deleteTask: vi.fn()
+        })
+      )
+
+      for (const taskId of allIds) {
+        expect(result.current.value.canMoveUnder(taskId, null)).toBe(true)
+        for (const parentId of allIds) {
+          const expected = validateSubtaskRelationship(
+            parentId,
+            taskId,
+            parityTasks,
+            allowNested
+          ).valid
+          expect(
+            result.current.value.canMoveUnder(taskId, parentId),
+            `canMoveUnder(${taskId}, ${parentId}) allowNested=${String(allowNested)}`
+          ).toBe(expected)
+        }
+      }
+
+      // Specific invariants called out explicitly.
+      expect(result.current.value.canMoveUnder('leaf-1', 'other-root')).toBe(false)
+      expect(result.current.value.canMoveUnder('root-1', 'leaf-1')).toBe(allowNested)
+      expect(result.current.value.canMoveUnder('root-1', 'grandchild-1')).toBe(false)
+      expect(result.current.value.canMoveUnder('nonexistent-id', 'leaf-1')).toBe(false)
+      expect(result.current.value.parentOf('child-1')).toBe('root-1')
+      expect(result.current.value.parentOf('nonexistent-id')).toBeNull()
+    }
+  )
 })
