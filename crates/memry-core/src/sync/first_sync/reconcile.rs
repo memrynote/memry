@@ -25,8 +25,11 @@
 //!    deletes. The delete is local: a pulled tombstone queues no push.
 //! 3. Packed tombstones already applied as pulled ones would.
 //!
-//! The unpaged manifest is one request and one consistent read. The pulls are
-//! `ceil(k / 100)` requests for the `k` items of rules 1 and 2 together.
+//! The manifest is paged (`GET /sync/manifest?limit=1000&cursor=...`),
+//! bounding each response to one indexed page and deduplicating any item
+//! rewritten between pages onto its latest cursor; an older server that omits
+//! `nextCursor` completes in one request. The pulls are `ceil(k / 100)`
+//! requests for the `k` items of rules 1 and 2 together.
 
 use std::collections::{HashMap, HashSet};
 
@@ -48,6 +51,9 @@ use super::{now_ms, sqlite_failed};
 /// Set when the reconcile finished, so a resumed first sync does not pull
 /// again what it already pulled.
 pub const META_FIRST_SYNC_RECONCILED: &str = "first_sync.reconciled";
+
+/// `MAX_MANIFEST_PAGE_LIMIT` (`apps/sync-server/src/services/sync.ts`).
+const MANIFEST_PAGE_LIMIT: u32 = 1000;
 
 /// One `GET /sync/manifest` item.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -71,19 +77,14 @@ impl FirstSync {
         {
             return Ok(());
         }
-        let request = self.pull.request("GET", "/sync/manifest");
-        let body: Json = self
-            .pull
-            .http()
-            .send_json(request)
-            .await
-            .map_err(|source| FirstSyncError::Pull {
-                source: source.into(),
-            })?;
-        report.reconcile_requests += 1;
-        let listed = read_manifest(&body);
+        let (listed, stalled) = self.fetch_manifest(report).await?;
         let held = self.db.call(|conn| held_rows(conn)).await?;
-        let plan = plan(&listed, &held, &self.pull);
+        let mut plan = plan(&listed, &held, &self.pull);
+        // A stalled cursor leaves later pages unread, so absence from `listed`
+        // cannot prove a pack-held row was deleted on the server.
+        if stalled {
+            plan.stale.clear();
+        }
 
         let forget = plan.forget;
         self.db
@@ -129,10 +130,59 @@ impl FirstSync {
                 cursor: CoreDiagnostic::cursor(cursor.as_deref()),
             });
         }
-        self.db
-            .call(|conn| write_meta(conn, META_FIRST_SYNC_RECONCILED, "1"))
-            .await?;
+        if !stalled {
+            self.db
+                .call(|conn| write_meta(conn, META_FIRST_SYNC_RECONCILED, "1"))
+                .await?;
+        }
         Ok(())
+    }
+
+    /// Reads every page of `GET /sync/manifest?limit=1000&cursor=...`,
+    /// deduplicating items updated between pages onto their latest cursor.
+    /// Older servers that omit `nextCursor` finish after the first response.
+    /// Answers `(listed, stalled)`.
+    async fn fetch_manifest(
+        &self,
+        report: &mut FirstSyncReport,
+    ) -> Result<(Vec<Listed>, bool), FirstSyncError> {
+        let mut listed: Vec<Listed> = Vec::new();
+        let mut index: HashMap<(String, String), usize> = HashMap::new();
+        let mut cursor: i64 = 0;
+        let mut stalled = false;
+        loop {
+            let path = format!("/sync/manifest?limit={MANIFEST_PAGE_LIMIT}&cursor={cursor}");
+            let request = self.elevate(self.pull.request("GET", &path)).await;
+            let body: Json = self
+                .http_send(request)
+                .await
+                .map_err(|source| FirstSyncError::Pull { source })?;
+            report.reconcile_requests += 1;
+            for item in read_manifest(&body) {
+                let key = (item.item_type.clone(), item.item_id.clone());
+                if let Some(&slot) = index.get(&key) {
+                    if listed[slot].server_cursor <= item.server_cursor {
+                        listed[slot] = item;
+                    }
+                } else {
+                    index.insert(key, listed.len());
+                    listed.push(item);
+                }
+            }
+            match body.get("nextCursor").and_then(Json::as_i64) {
+                Some(next) if next > cursor => cursor = next,
+                Some(next) => {
+                    eprintln!(
+                        "memry-core: first sync reconcile: manifest cursor did not advance \
+                         ({cursor} to {next}); reconciling the pages read so far"
+                    );
+                    stalled = true;
+                    break;
+                }
+                None => break,
+            }
+        }
+        Ok((listed, stalled))
     }
 
     /// The keys of the marker signers [`PullLoop::signing_key`] does not

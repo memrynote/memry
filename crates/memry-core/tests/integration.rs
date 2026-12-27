@@ -743,6 +743,8 @@ mod sync_note_body_feed;
 mod sync_note_body_feed_revive;
 #[path = "sync_outbox.rs"]
 mod sync_outbox;
+#[path = "sync_outbox_body_heal_perf.rs"]
+mod sync_outbox_body_heal_perf;
 #[cfg(feature = "markdown")]
 #[path = "sync_project_nested_arrays.rs"]
 mod sync_project_nested_arrays;
