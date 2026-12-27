@@ -182,6 +182,16 @@ pub fn open_index(path: &Path) -> Result<OpenedIndex, StorageError> {
     index_db::open_or_rebuild(path)
 }
 
+/// Asks SQLite's global page-cache allocator (`sqlite3_release_memory`) to
+/// reclaim as many clean pages as possible across every open connection in the
+/// process. Returns the number of bytes reclaimed.
+pub fn release_sqlite_memory() -> usize {
+    // SAFETY: `sqlite3_release_memory` is thread-safe and requires no open
+    // connection handle; bundled SQLite enables `SQLITE_ENABLE_MEMORY_MANAGEMENT`.
+    let freed = unsafe { rusqlite::ffi::sqlite3_release_memory(i32::MAX) };
+    usize::try_from(freed).unwrap_or(0)
+}
+
 #[cfg(test)]
 pub(crate) mod test_support {
     use std::path::Path;

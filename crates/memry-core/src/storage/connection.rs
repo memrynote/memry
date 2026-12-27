@@ -38,7 +38,7 @@ use crate::storage::change_log::{ChangeCursor, ChangeDelta, ChangeLog, PublishGu
 use crate::storage::outbox_writes::{self, OutboxObserver, OutboxSlot};
 use crate::storage::pool::ReaderPool;
 use crate::storage::pragmas;
-pub use crate::storage::pragmas::{BUSY_TIMEOUT_MS, Profile};
+pub use crate::storage::pragmas::{BUSY_TIMEOUT_MS, PoolBudget, Profile};
 use crate::storage::task_writes::{self, TaskObserver};
 
 const STATEMENT_CACHE_CAPACITY: usize = 64;
@@ -92,9 +92,19 @@ impl Db {
         Self::open_with(path, Profile::Data)
     }
 
-    /// As [`Db::open`], for a database with another [`Profile`] (`index.db`).
+    /// As [`Db::open`], for a database with another [`Profile`] (`index.db`, `vectors.db`).
     pub fn open_with(path: &Path, profile: Profile) -> Result<Self, StorageError> {
-        Self::open_flags(path, profile, OpenFlags::default())
+        Self::open_flags_with_budget(path, profile, OpenFlags::default(), PoolBudget::PLATFORM)
+    }
+
+    /// As [`Db::open_with`], under an explicit [`PoolBudget`] (for cross-profile
+    /// tests and benchmarks).
+    pub fn open_with_budget(
+        path: &Path,
+        profile: Profile,
+        budget: PoolBudget,
+    ) -> Result<Self, StorageError> {
+        Self::open_flags_with_budget(path, profile, OpenFlags::default(), budget)
     }
 
     pub(super) fn open_flags(
@@ -102,19 +112,32 @@ impl Db {
         profile: Profile,
         flags: OpenFlags,
     ) -> Result<Self, StorageError> {
+        Self::open_flags_with_budget(path, profile, flags, PoolBudget::PLATFORM)
+    }
+
+    fn open_flags_with_budget(
+        path: &Path,
+        profile: Profile,
+        flags: OpenFlags,
+        budget: PoolBudget,
+    ) -> Result<Self, StorageError> {
         let conn =
             Connection::open_with_flags(path, flags).map_err(|err| StorageError::Failed {
                 what: format!("could not open {}: {err}", path.display()),
             })?;
-        pragmas::configure_writer(&conn, profile)?;
+        pragmas::configure_writer_with(&conn, profile, budget)?;
         // The record apply reuses its hot statements through `prepare_cached`
         // (#5231); rusqlite's default of 16 would evict them between items.
         conn.set_prepared_statement_cache_capacity(STATEMENT_CACHE_CAPACITY);
         let changes = match profile {
             Profile::Data => Some(ChangeLog::install(&conn)?),
-            Profile::Index => None,
+            Profile::Index | Profile::Vectors => None,
         };
-        let readers = ReaderPool::open(path, profile)?;
+        let readers = if budget.reader_count(profile) > 0 {
+            Some(Arc::new(ReaderPool::open(path, profile, budget)?))
+        } else {
+            None
+        };
         let writer = Arc::new(Shared {
             conn: Mutex::new(conn),
         });
@@ -125,7 +148,7 @@ impl Db {
         }
         Ok(Self {
             writer,
-            readers: Some(Arc::new(readers)),
+            readers,
             path: Some(path.to_path_buf()),
             waiting: Arc::default(),
             observer: Arc::default(),
@@ -164,6 +187,30 @@ impl Db {
     /// The on-disk path this database was opened at, or `None` for an in-memory database.
     pub fn path(&self) -> Option<&Path> {
         self.path.as_deref()
+    }
+
+    /// Asks SQLite to release clean cached pages on the writer and idle readers
+    /// (`PRAGMA shrink_memory`) and closes excess idle pooled readers above one.
+    pub fn shrink_memory(&self) {
+        if let Ok(conn) = self.lock_writer() {
+            let _ = conn.execute_batch("PRAGMA shrink_memory");
+        }
+        if let Some(pool) = &self.readers {
+            pool.shrink_memory();
+        }
+    }
+
+    /// Non-blocking [`Db::shrink_memory`]: skips the writer or reader pool if
+    /// another thread holds its mutex, suitable for UI-thread memory warnings.
+    pub fn try_shrink_memory(&self) {
+        if let Ok(conn) = self.writer.conn.try_lock()
+            && conn.is_autocommit()
+        {
+            let _ = conn.execute_batch("PRAGMA shrink_memory");
+        }
+        if let Some(pool) = &self.readers {
+            pool.try_shrink_memory();
+        }
     }
 
     /// Runs `f` against the writer on the blocking pool.
