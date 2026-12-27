@@ -633,6 +633,8 @@ mod push_seal;
 mod push_too_large_hook;
 #[path = "read_your_writes.rs"]
 mod read_your_writes;
+#[path = "reader_pool_and_n1_regressions.rs"]
+mod reader_pool_and_n1_regressions;
 #[path = "recreate_clock_vectors.rs"]
 mod recreate_clock_vectors;
 #[path = "recurrence_vectors.rs"]
