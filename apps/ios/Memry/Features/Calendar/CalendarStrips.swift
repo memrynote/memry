@@ -41,7 +41,7 @@ struct CalendarWeekStrip: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.5)
                 .foregroundStyle(isToday ? Tokens.Text.tint.color : Tokens.Text.tertiary.color)
-            Text(CalendarDates.start(of: day).formatted(.dateTime.day()))
+            Text(CalendarDates.dayNumber(day))
                 .font(Tokens.Typography.body.font.weight(isToday || isSelected ? .semibold : .regular))
                 .foregroundStyle(numberColor(isToday: isToday, isSelected: isSelected, dim: dim))
                 .lineLimit(1)
@@ -66,7 +66,7 @@ struct CalendarWeekStrip: View {
     }
 
     static func accessibleDay(_ day: String) -> String {
-        CalendarDates.start(of: day).formatted(.dateTime.weekday(.wide).month(.wide).day())
+        CalendarDates.accessibleDay(day)
     }
 }
 
@@ -78,7 +78,7 @@ struct CalendarDayDots: View {
 
     var body: some View {
         HStack(spacing: 2) {
-            ForEach(Array(hues.prefix(limit).enumerated()), id: \.offset) { _, hue in
+            ForEach(Array(hues.enumerated()), id: \.offset) { _, hue in
                 Circle()
                     .fill(isToday ? Tokens.Text.tint.color : hue.rail.color)
                     .frame(width: Tokens.Calendar.dot, height: Tokens.Calendar.dot)
@@ -89,13 +89,41 @@ struct CalendarDayDots: View {
     }
 
     private var hues: [Tokens.Calendar.Hue] {
+        Self.distinctHues(items, limit: limit)
+    }
+
+    static func distinctHues(_ items: [CalendarItem], limit: Int = 3) -> [Tokens.Calendar.Hue] {
+        guard limit > 0, !items.isEmpty else { return [] }
+        if items.count == 1 { return [CalendarItemStyle.hue(items[0])] }
+        var buckets: [[CalendarItem]] = Array(repeating: [], count: 8)
+        for item in items {
+            buckets[visualTypeRank(item.visualType)].append(item)
+        }
         var seen: [Tokens.Calendar.Hue] = []
-        let order = CalendarVisualType.allCases.map(\.rawValue)
-        for item in items.sorted(by: { (order.firstIndex(of: $0.visualType) ?? 9) < (order.firstIndex(of: $1.visualType) ?? 9) }) {
-            let hue = CalendarItemStyle.hue(item)
-            if !seen.contains(hue) { seen.append(hue) }
+        seen.reserveCapacity(limit)
+        for bucket in buckets {
+            for item in bucket {
+                let hue = CalendarItemStyle.hue(item)
+                if !seen.contains(hue) {
+                    seen.append(hue)
+                    if seen.count >= limit { return seen }
+                }
+            }
         }
         return seen
+    }
+
+    private static func visualTypeRank(_ raw: String) -> Int {
+        switch raw {
+        case "event": 0
+        case "external_event": 1
+        case "task": 2
+        case "reminder": 3
+        case "snooze": 4
+        case "note": 5
+        case "note_date": 6
+        default: 7
+        }
     }
 }
 

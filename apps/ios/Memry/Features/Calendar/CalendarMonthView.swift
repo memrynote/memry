@@ -20,39 +20,39 @@ struct CalendarMonthView: View {
 
     var body: some View {
         let window = CalendarPeriods.window(.month, anchor: store.anchor, weekStartsOn: store.weekStartsOn, zoom: .months)
-        let items = store.items(in: window)
         let grid = CalendarDates.monthGrid(store.anchor, weekStartsOn: store.weekStartsOn)
+        let buckets = store.monthBuckets(in: window, grid: grid)
         // AX text cannot fit titled chips: the list layout below holds at every width.
         // So does a pane too narrow for titled chips beside the rail (`CalendarMonthFit.minColumn`).
         GeometryReader { proxy in
             if LayoutWidth(horizontal: horizontalSizeClass, vertical: verticalSizeClass) == .regular,
                !typeSize.isAccessibilitySize, CalendarMonthFit.showsRail(paneWidth: proxy.size.width) {
-                regularLayout(grid: grid, items: items)
+                regularLayout(grid: grid, buckets: buckets)
                     .gesture(pageGesture)
                     .gesture(CalendarScrollPage { pageMonth($0) })
                     .accessibilityElement(children: .contain)
                     .accessibilityIdentifier("calendar.month")
             } else {
-                compactLayout(grid: grid, items: items)
+                compactLayout(grid: grid, buckets: buckets)
             }
         }
     }
 
-    private func compactLayout(grid: [String], items: [CalendarItem]) -> some View {
+    private func compactLayout(grid: [String], buckets: CalendarMonthBuckets) -> some View {
         ScrollView {
             VStack(spacing: 0) {
                 if !typeSize.isAccessibilitySize {
                     weekdayHeader(grid)
                     VStack(spacing: 0) {
                         ForEach(0 ..< grid.count / 7, id: \.self) { row in
-                            weekRow(Array(grid[row * 7 ..< row * 7 + 7]), items: items)
+                            weekRow(row: row, week: Array(grid[row * 7 ..< row * 7 + 7]), buckets: buckets)
                         }
                     }
                     .onGeometryChange(for: CGSize.self) { $0.size } action: { gridSize = $0 }
                     .calendarHoldDrag(rangeGesture(grid))
                     .sensoryFeedback(.selection, trigger: dragTo)
                 }
-                CalendarAgendaList(store: store, days: [store.anchor], items: items, actions: actions, showsHeader: true)
+                CalendarAgendaList(store: store, days: [store.anchor], items: buckets.items(on: store.anchor), actions: actions, showsHeader: true)
             }
         }
         .scrollDisabled(dragFrom != nil)
@@ -86,12 +86,11 @@ struct CalendarMonthView: View {
         .accessibilityHidden(true)
     }
 
-    private func weekRow(_ week: [String], items: [CalendarItem]) -> some View {
-        let spans = items.filter { $0.isSpanning && CalendarDates.isMultiDay($0) }
-        let bars = CalendarLayout.spanRows(spans, week: week, key: \.projectionId, first: CalendarDates.spanStart, last: CalendarDates.spanEnd)
+    private func weekRow(row: Int, week: [String], buckets: CalendarMonthBuckets) -> some View {
+        let bars = row < buckets.weekBars.count ? buckets.weekBars[row] : []
         return VStack(spacing: 2) {
             HStack(spacing: 0) {
-                ForEach(week, id: \.self) { day in dayCell(day, items: items) }
+                ForEach(week, id: \.self) { day in dayCell(day, buckets: buckets) }
             }
             GeometryReader { proxy in
                 let column = proxy.size.width / 7
@@ -110,15 +109,15 @@ struct CalendarMonthView: View {
         .overlay(alignment: .top) { Rectangle().fill(Tokens.Line.border.color).frame(height: 0.5) }
     }
 
-    private func dayCell(_ day: String, items: [CalendarItem]) -> some View {
+    private func dayCell(_ day: String, buckets: CalendarMonthBuckets) -> some View {
         let inMonth = day.prefix(7) == store.anchor.prefix(7)
         let isToday = day == store.today
         let isSelected = day == store.anchor
-        let dayItems = items.filter { CalendarDates.covers($0, day) }
+        let dayItems = buckets.items(on: day)
         let selectedRange = selectionRange
         let inSelection = selectedRange.map { $0.contains(day) } ?? false
         return VStack(spacing: Tokens.Space.tight) {
-            Text(CalendarDates.start(of: day).formatted(.dateTime.day()))
+            Text(CalendarDates.dayNumber(day))
                 .font(Tokens.Typography.body.font.weight(isToday || isSelected ? .semibold : .regular))
                 .foregroundStyle(isToday ? Tokens.Tint.foreground.color : (inMonth && !CalendarDates.isWeekend(day) ? Tokens.Text.primary.color : Tokens.Text.tertiary.color))
                 .frame(width: Tokens.Calendar.dayCircle, height: Tokens.Calendar.dayCircle)
@@ -144,7 +143,7 @@ struct CalendarMonthView: View {
         }
         .onTapGesture { store.state.anchorDate = day }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(CalendarWeekStrip.accessibleDay(day)), \(CalendarCopy.itemCount(dayItems.count))")
+        .accessibilityLabel("\(CalendarDates.accessibleDay(day)), \(CalendarCopy.itemCount(dayItems.count))")
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction { store.state.anchorDate = day }
         .accessibilityIdentifier("calendar.month.\(day)")
