@@ -201,6 +201,7 @@ export function PdfAreaLayer({
   return (
     <div
       ref={layerRef}
+      dir="ltr"
       data-testid="pdf-area-layer"
       data-page={pageNumber}
       data-pdf-annotation-ui="true"

@@ -3,7 +3,7 @@
  * state for `PdfViewer` (Paper B2, #1726, #8041).
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { PDFDocumentProxy as PdfDocumentProxy } from 'pdfjs-dist'
 import {
   extractDocumentTextIndex,
@@ -50,6 +50,14 @@ export function usePdfFind({
     loading: boolean
   }>({ doc: null, index: null, loading: false })
   const indexedDocRef = useRef<PdfDocumentProxy | null>(null)
+  const findQueryRef = useRef(findQuery)
+  const numPagesRef = useRef(numPages)
+  const onNavigateToPageRef = useRef(onNavigateToPage)
+  useLayoutEffect(() => {
+    findQueryRef.current = findQuery
+    numPagesRef.current = numPages
+    onNavigateToPageRef.current = onNavigateToPage
+  })
 
   useEffect(() => {
     if (!findOpen || !pdfDocument) return undefined
@@ -61,6 +69,17 @@ export function usePdfFind({
         if (!cancelled) {
           indexedDocRef.current = pdfDocument
           setTextIndexState({ doc: pdfDocument, index, loading: false })
+          const pendingQuery = findQueryRef.current
+          if (pendingQuery.trim().length > 0) {
+            const initialMatches = findMatchesInTextIndex(
+              index.pageText,
+              numPagesRef.current,
+              pendingQuery
+            )
+            if (initialMatches[0]) {
+              onNavigateToPageRef.current(initialMatches[0].page)
+            }
+          }
         }
       })
       .catch(() => {

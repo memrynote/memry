@@ -42,6 +42,14 @@ export function PdfAreaConfirmToolbar({
         event.stopPropagation()
         onCancel()
       } else if (event.key === 'Enter') {
+        if (
+          event.target instanceof HTMLElement &&
+          event.target.closest(
+            'button, a, input, textarea, select, [role="button"], [role="radio"]'
+          )
+        ) {
+          return
+        }
         event.preventDefault()
         event.stopPropagation()
         onConfirm()

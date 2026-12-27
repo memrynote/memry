@@ -8,6 +8,8 @@ import type {
 import { PdfViewer } from '@/components/viewers/pdf-viewer'
 import { PdfAnnotatedPage } from './pdf-annotated-page'
 import { PdfAnnotationPortals } from './pdf-annotation-portals'
+import { PdfAreaConfirmToolbar } from './pdf-area-confirm-toolbar'
+import { PdfAreaLayer } from './pdf-area-layer'
 import { PdfHighlightsInspector } from './pdf-highlights-inspector'
 import { PdfSourceNoteView } from './pdf-source-note-view'
 import { usePdfAnnotations, type PdfAnnotationSourceInput } from './use-pdf-annotations'
@@ -23,6 +25,7 @@ const mocks = vi.hoisted(() => ({
   toast: vi.fn(),
   toastSuccess: vi.fn(),
   toastError: vi.fn(),
+  textContentGate: null as Promise<void> | null,
   pageTexts: new Map<number, string>([
     [1, 'Before: copper meadow past the gate. Target: copper meadow near the river.'],
     [2, ''],
@@ -84,11 +87,12 @@ vi.mock('react-pdf', async () => {
                 width: 360 * scale,
                 height: 480 * scale
               }),
-              getTextContent: () => {
+              getTextContent: async () => {
+                if (mocks.textContentGate) await mocks.textContentGate
                 const text = mocks.pageTexts.get(pageNumber) ?? `Reference page ${pageNumber}`
-                return Promise.resolve({
+                return {
                   items: text ? [{ str: text }] : []
-                })
+                }
               }
             })
         })
@@ -402,6 +406,7 @@ describe('scanned page notice and area highlight draw -> adjust -> save (D1, D2,
 describe('PdfViewer reading desk integration (B2 find, B4 inspector, B6 source note, Esc)', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    mocks.textContentGate = null
     mocks.resolveSource.mockResolvedValue(RESOLVED_SOURCE)
     mocks.list.mockResolvedValue([
       makeHighlight({ id: 'hl-p1', page: 1, quote: 'copper meadow near the river' }),
@@ -460,5 +465,119 @@ describe('PdfViewer reading desk integration (B2 find, B4 inspector, B6 source n
     // Esc now closes the inspector panel once no menus/find bar/Source Note remain open
     fireEvent.keyDown(window, { key: 'Escape' })
     expect(screen.queryByTestId('pdf-highlights-inspector')).not.toBeInTheDocument()
+  })
+
+  it('jumps to the first match when indexing completes after a query was already typed', async () => {
+    const user = userEvent.setup()
+    let releaseIndex!: () => void
+    mocks.textContentGate = new Promise<void>((resolve) => {
+      releaseIndex = resolve
+    })
+
+    render(
+      <PdfViewer
+        src="memry-file://fixture.pdf"
+        annotationSource={SOURCE_INPUT}
+        title="fixture.pdf"
+      />
+    )
+
+    await waitFor(() => expect(screen.getByTestId('pdf-page-input')).toHaveValue('1'))
+
+    await user.click(screen.getByTestId('pdf-find-toggle-btn'))
+    await user.type(screen.getByTestId('pdf-find-input'), 'before dusk')
+
+    expect(screen.getByTestId('pdf-find-count')).toHaveTextContent('pdfAnnotations.find.searching')
+    expect(screen.getByTestId('pdf-page-input')).toHaveValue('1')
+
+    releaseIndex()
+
+    await waitFor(() =>
+      expect(screen.getByTestId('pdf-find-count')).toHaveTextContent('{"current":1,"total":1}')
+    )
+    expect(screen.getByTestId('pdf-page-input')).toHaveValue('14')
+  })
+
+  it('keeps area resize handles in physical LTR coordinates inside an RTL document', () => {
+    const onUpdateDraft = vi.fn()
+    render(
+      <div dir="rtl">
+        <PdfAreaLayer
+          pageNumber={2}
+          areaMode={true}
+          draft={{
+            rect: { x: 0.15, y: 0.2, width: 0.4, height: 0.3 },
+            color: 'green'
+          }}
+          defaultColor="green"
+          onCreateDraft={vi.fn()}
+          onUpdateDraft={onUpdateDraft}
+        />
+      </div>
+    )
+
+    const layer = screen.getByTestId('pdf-area-layer')
+    expect(layer).toHaveAttribute('dir', 'ltr')
+
+    layer.getBoundingClientRect = () => ({
+      left: 0,
+      top: 0,
+      right: 400,
+      bottom: 400,
+      width: 400,
+      height: 400,
+      x: 0,
+      y: 0,
+      toJSON: () => ({})
+    })
+
+    const seHandle = screen.getByTestId('pdf-area-handle-se')
+    fireEvent.pointerDown(seHandle, { button: 0, pointerId: 1, clientX: 220, clientY: 200 })
+    fireEvent.pointerMove(seHandle, { pointerId: 1, clientX: 260, clientY: 220 })
+    fireEvent.pointerUp(seHandle, { pointerId: 1, clientX: 260, clientY: 220 })
+
+    expect(onUpdateDraft).toHaveBeenCalledWith(
+      { x: 0.15, y: 0.2, width: 0.5, height: 0.35 },
+      expect.any(Object)
+    )
+  })
+
+  it('yields Enter to focused area toolbar buttons instead of hijacking them with Save', async () => {
+    const user = userEvent.setup()
+    const onSelectColor = vi.fn()
+    const onStartComment = vi.fn()
+    const onConfirm = vi.fn()
+    const onCancel = vi.fn()
+
+    render(
+      <PdfAreaConfirmToolbar
+        color="yellow"
+        anchor={{ left: 100, top: 100, width: 120, height: 80 }}
+        onSelectColor={onSelectColor}
+        onStartComment={onStartComment}
+        onConfirm={onConfirm}
+        onCancel={onCancel}
+      />
+    )
+
+    screen.getByTestId('pdf-area-cancel-btn').focus()
+    await user.keyboard('{Enter}')
+    expect(onCancel).toHaveBeenCalledTimes(1)
+    expect(onConfirm).not.toHaveBeenCalled()
+
+    screen.getByTestId('pdf-area-comment-btn').focus()
+    await user.keyboard('{Enter}')
+    expect(onStartComment).toHaveBeenCalledTimes(1)
+    expect(onConfirm).not.toHaveBeenCalled()
+
+    screen.getByTestId('pdf-area-swatch-green').focus()
+    await user.keyboard('{Enter}')
+    expect(onSelectColor).toHaveBeenCalledWith('green')
+    expect(onConfirm).not.toHaveBeenCalled()
+
+    // Outside any button, Enter confirms and saves the draft.
+    ;(document.activeElement as HTMLElement | null)?.blur()
+    fireEvent.keyDown(window, { key: 'Enter' })
+    expect(onConfirm).toHaveBeenCalledTimes(1)
   })
 })
