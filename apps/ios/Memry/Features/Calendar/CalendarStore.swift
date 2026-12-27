@@ -32,8 +32,12 @@ struct CalendarWindow: Hashable, Sendable {
 final class CalendarStore {
     // MARK: Data
 
-    private(set) var windows: [CalendarWindow: [CalendarItem]] = [:]
-    private(set) var sources: [CalendarSourceRecord] = []
+    private(set) var windows: [CalendarWindow: [CalendarItem]] = [:] {
+        didSet { renderCache.invalidateWindows() }
+    }
+    private(set) var sources: [CalendarSourceRecord] = [] {
+        didSet { renderCache.invalidateSources() }
+    }
     private(set) var weekStartsOn = 1
     private(set) var showNotesOnCalendar = false
     private(set) var defaultEventReminderMinutes: Int?
@@ -68,6 +72,7 @@ final class CalendarStore {
     var clock: @Sendable () -> Date = { Date() }
     private var windowOrder: [CalendarWindow] = []
     private let windowLimit = 6
+    @ObservationIgnored let renderCache = CalendarRenderCache()
 
     init(
         core: any VaultCalendarProtocol,
@@ -135,7 +140,7 @@ final class CalendarStore {
     }
 
     func items(in window: CalendarWindow) -> [CalendarItem] {
-        visible(windows[window] ?? [])
+        renderCache.visibleItems(window: window, raw: windows[window] ?? [], state: state, sources: sources)
     }
 
     // MARK: Reading
