@@ -59,6 +59,11 @@ pub const BOOTSTRAP_RENEW_LEAD_SECONDS: i64 = 300;
 /// renewable: this is where Q10.2's mid-run fallback happens.
 pub const MAX_BOOTSTRAP_SESSION_LIFETIME_SECONDS: i64 = 21_600;
 
+/// Maximum times a resumed first sync may re-acquire a bootstrap session on
+/// the same client after a transient mid-run failure (never after 501/403/409
+/// or mid-run expiry).
+pub const MAX_REACQUIRES_ON_RESUME: u32 = 5;
+
 /// A live session's token and the instant it stops being honoured.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BootstrapSession {
@@ -159,10 +164,18 @@ pub struct BootstrapClient {
 #[derive(Default)]
 struct Inner {
     session: Option<BootstrapSession>,
-    /// §10.11 rule 3's latch. Set by the first `open`, never cleared.
+    /// §10.11 rule 3's latch. Set by the first `open`, cleared only by
+    /// [`BootstrapClient::prepare_for_resume`] after a non-permanent end.
     opened_once: bool,
     /// Set the moment the window ends, for whatever reason.
     finished: bool,
+    /// Permanent refusal (`501`, `403`, `404`, `409`, `429`, `401`, `402`,
+    /// `426`, `NoToken`) or mid-run renewal/expiry fallback. Blocks
+    /// [`BootstrapClient::prepare_for_resume`] so rejected servers are never
+    /// hammered across retries.
+    permanent_fallback: bool,
+    /// Number of resume re-acquisitions already granted on this client.
+    reacquires: u32,
 }
 
 impl BootstrapClient {
@@ -224,7 +237,14 @@ impl BootstrapClient {
         let body: Json = match self.http.send_json(request).await {
             Ok(body) => body,
             Err(error) => {
-                self.lock().finished = true;
+                let transient = is_transient_open_error(&error);
+                {
+                    let mut inner = self.lock();
+                    inner.finished = true;
+                    if !transient {
+                        inner.permanent_fallback = true;
+                    }
+                }
                 let (outcome, status) = open_failure(&error);
                 self.opened(outcome, status);
                 return BootstrapOpen {
@@ -241,7 +261,11 @@ impl BootstrapClient {
 
         let tail_cursor = read_tail_cursor(&body);
         let Some(session) = read_session(&body, now_s) else {
-            self.lock().finished = true;
+            {
+                let mut inner = self.lock();
+                inner.finished = true;
+                inner.permanent_fallback = true;
+            }
             self.opened(BootstrapOutcome::NoToken, 200);
             return BootstrapOpen {
                 session: None,
@@ -259,6 +283,26 @@ impl BootstrapClient {
             fallback_reason: None,
             rate_limit_s: None,
         }
+    }
+
+    /// Re-arms [`Self::open`] for a resumed first sync after a transient
+    /// mid-run drop or cancellation. Never re-arms after a permanent server
+    /// refusal (`501`, `403`, `404`, `409`, `429`, missing token) or after a
+    /// mid-run renewal/expiry fallback (§10.11 rule 3), and caps re-acquires
+    /// at [`MAX_REACQUIRES_ON_RESUME`].
+    pub fn prepare_for_resume(&self) -> bool {
+        let mut inner = self.lock();
+        if !inner.opened_once
+            || inner.session.is_some()
+            || inner.permanent_fallback
+            || inner.reacquires >= MAX_REACQUIRES_ON_RESUME
+        {
+            return false;
+        }
+        inner.opened_once = false;
+        inner.finished = false;
+        inner.reacquires += 1;
+        true
     }
 
     /// §10.11's transition, run before each elevated request or on a timer.
@@ -327,6 +371,7 @@ impl BootstrapClient {
             // discover; dropping it locally is §10.5's fallback taken early.
             inner.session = None;
             inner.finished = true;
+            inner.permanent_fallback = true;
             return None;
         }
         Some((BOOTSTRAP_TOKEN_HEADER, session.token.clone()))
@@ -395,6 +440,7 @@ impl BootstrapClient {
         let mut inner = self.lock();
         inner.session = None;
         inner.finished = true;
+        inner.permanent_fallback = true;
     }
 
     fn request(&self, method: &str, path: &str) -> ApiRequest {
@@ -409,6 +455,16 @@ impl BootstrapClient {
         self.inner
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+}
+
+/// Only transport failures or retryable 5xx (never 501/4xx) allow a resumed
+/// run to re-attempt `/sync/bootstrap`.
+fn is_transient_open_error(error: &ApiError) -> bool {
+    match error {
+        ApiError::Transport { .. } => true,
+        ApiError::Status { status, .. } => *status >= 500 && *status != 501,
+        _ => false,
     }
 }
 

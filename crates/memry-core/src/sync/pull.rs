@@ -55,6 +55,7 @@ use crate::storage::Db;
 
 use super::apply::{self, Pending};
 use super::body_pull::CrdtCipher;
+use super::bootstrap::BootstrapClient;
 use super::changes_page::{requested_ids, uncovered_ids};
 use super::driver::Observers;
 use super::driver::observer::AppliedFeed;
@@ -140,6 +141,8 @@ pub struct PullLoop {
     vault_files: Option<super::delete_keep::VaultFiles>,
     /// Contiguous self-authored push cursors that need no `POST /sync/pull`.
     self_pushed: Option<Arc<SelfPushedCursors>>,
+    /// First-sync bootstrap session that elevates `POST /sync/pull` (§10.7).
+    bootstrap: Option<Arc<BootstrapClient>>,
 }
 
 impl PullLoop {
@@ -166,7 +169,15 @@ impl PullLoop {
             signer_keys: None,
             vault_files: None,
             self_pushed: None,
+            bootstrap: None,
         }
+    }
+
+    /// Attaches a bootstrap session so `POST /sync/pull` rides on the elevated
+    /// `sync_pull` ceiling (§10.7).
+    pub fn with_bootstrap(mut self, bootstrap: Arc<BootstrapClient>) -> Self {
+        self.bootstrap = Some(bootstrap);
+        self
     }
 
     /// Skips re-pulling provably self-authored contiguous pushes tracked by

@@ -472,7 +472,8 @@ impl VaultSync {
             )
             .with_vault(&self.vault_id)
             .with_clock_device(&self.session.device_id()?)
-            .with_at_rest_key(self.at_rest.clone()),
+            .with_at_rest_key(self.at_rest.clone())
+            .with_bootstrap(Arc::clone(&bootstrap)),
         );
         let bodies = Arc::new(
             BodyPull::new(

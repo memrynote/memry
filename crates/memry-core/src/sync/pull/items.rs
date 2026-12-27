@@ -335,9 +335,12 @@ impl PullLoop {
     }
 
     pub(super) async fn fetch_bodies(&self, ids: &[String]) -> Result<Json, PullError> {
-        let request = self
+        let mut request = self
             .request("POST", "/sync/pull")
             .json(&json!({ "itemIds": ids })); // §5.11.1, defect 50
+        if let Some(bootstrap) = &self.bootstrap {
+            request = bootstrap.elevate(request, now_ms() / 1_000);
+        }
         Ok(self.http.send_json(request).await?)
     }
 
