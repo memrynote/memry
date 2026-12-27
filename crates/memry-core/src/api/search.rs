@@ -65,6 +65,8 @@ mod inbox;
 mod keeping;
 #[cfg(feature = "markdown")]
 mod objects;
+#[cfg(feature = "markdown")]
+mod property_counts;
 mod reindex;
 #[cfg(test)]
 mod reindex_tests;

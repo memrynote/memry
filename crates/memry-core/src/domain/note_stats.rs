@@ -272,6 +272,20 @@ pub fn write(
             .map_err(failed)?;
     }
     if !rows.is_empty() {
+        let non_ascii: Vec<(&str, &[String], bool)> = rows
+            .iter()
+            .filter(|row| row.stats.header_tags.iter().any(|tag| !tag.is_ascii()))
+            .map(|row| {
+                (
+                    row.note_id.as_str(),
+                    row.stats.header_tags.as_slice(),
+                    row.date.is_none(),
+                )
+            })
+            .collect();
+        if !non_ascii.is_empty() {
+            crate::storage::tag_folds::settle_index_header_tags_for(&transaction, &non_ascii)?;
+        }
         let hashes: Vec<(&str, Option<&str>)> = rows
             .iter()
             .map(|row| (row.note_id.as_str(), row.stats.frontmatter_hash.as_deref()))

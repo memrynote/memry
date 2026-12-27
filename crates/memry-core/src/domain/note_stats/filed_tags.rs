@@ -15,10 +15,12 @@ use std::time::Duration;
 use rusqlite::{Connection, OpenFlags, params};
 
 use crate::api::errors::StorageError;
+use crate::domain::note_list::ascii_prefix_bounds;
 use crate::domain::note_stats::FileTags;
 use crate::domain::notes::failed;
 use crate::domain::tags::tag_key;
 use crate::storage::pragmas::BUSY_TIMEOUT_MS;
+use crate::storage::tag_folds;
 
 /// Maximum rows returned per kind (notes, then journal days), matching `tags::tagged_notes`.
 pub const CLI_TAG_LIMIT: i64 = 10_000;
@@ -200,14 +202,34 @@ fn day_title(path: &str) -> String {
 }
 
 /// Note ids in `note_stats` whose `header_tags` carry any key in `keys` (or a
-/// `/` descendant of one). Uses an ASCII byte pre-check on pure-ASCII JSON rows
-/// to skip JSON parsing for non-matching notes without any false negatives.
+/// `/` descendant of one). Seeks `note_header_tags` via its covering primary
+/// key when no non-ASCII folds are owed, and falls back to scanning
+/// `note_stats` otherwise.
 pub fn matching_header_note_ids(
     index: &Connection,
     keys: &[String],
 ) -> Result<HashSet<String>, StorageError> {
     if keys.is_empty() {
         return Ok(HashSet::new());
+    }
+    if !tag_folds::has_index_header_owed(index)? {
+        let mut stmt = index
+            .prepare_cached(
+                "SELECT note_id FROM note_header_tags
+                  WHERE tag_folded = ?1 OR (tag_folded >= ?2 AND tag_folded < ?3)",
+            )
+            .map_err(failed)?;
+        let mut matched = HashSet::new();
+        for key in keys {
+            let (lo, hi) = ascii_prefix_bounds(key, b'/');
+            let rows = stmt
+                .query_map(params![key, lo, hi], |row| row.get::<_, String>(0))
+                .map_err(failed)?;
+            for row in rows {
+                matched.insert(row.map_err(failed)?);
+            }
+        }
+        return Ok(matched);
     }
     let ascii_keys: Option<Vec<&[u8]>> = keys
         .iter()

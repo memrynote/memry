@@ -344,6 +344,7 @@ fn inspect(path: &Path, run_quick_check: bool) -> Result<Result<Db, Rebuild>, St
                 Err(failure.into())
             };
         }
+        crate::storage::tag_folds::settle_index_header_tags(conn)?;
         #[cfg(feature = "vec")]
         return ensure_vectors(conn);
         #[cfg(not(feature = "vec"))]
