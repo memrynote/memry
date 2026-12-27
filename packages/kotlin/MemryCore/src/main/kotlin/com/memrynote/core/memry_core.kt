@@ -1186,6 +1186,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_memry_core_checksum_func_inbox_conformance(
     ): Int
+    external fun uniffi_memry_core_checksum_func_extract_article_html(
+    ): Int
     external fun uniffi_memry_core_checksum_func_journal_preview(
     ): Int
     external fun uniffi_memry_core_checksum_func_journal_weekday(
@@ -3332,6 +3334,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_memry_core_fn_func_inbox_conformance(`vectorJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
     ): RustBuffer.ByValue
+    external fun uniffi_memry_core_fn_func_extract_article_html(`html`: RustBuffer.ByValue,`url`: RustBuffer.ByValue,`now`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
+    ): RustBuffer.ByValue
     external fun uniffi_memry_core_fn_func_journal_preview(`text`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
     ): RustBuffer.ByValue
     external fun uniffi_memry_core_fn_func_journal_weekday(`date`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
@@ -3557,6 +3561,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_memry_core_checksum_func_inbox_conformance() and 0xFFFF) != 10056) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_memry_core_checksum_func_extract_article_html() and 0xFFFF) != 38009) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_memry_core_checksum_func_journal_preview() and 0xFFFF) != 62973) {
@@ -48037,6 +48044,38 @@ public object FfiConverterOptionalTypeFileTextJobRecord: FfiConverterRustBuffer<
 /**
  * @suppress
  */
+public object FfiConverterOptionalTypeInboxArticle: FfiConverterRustBuffer<InboxArticle?> {
+    override fun read(buf: ByteBuffer): InboxArticle? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeInboxArticle.read(buf)
+    }
+
+    override fun allocationSize(value: InboxArticle?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeInboxArticle.allocationSize(value)
+        }
+    }
+
+    override fun write(value: InboxArticle?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeInboxArticle.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalTypeInboxArticlePdf: FfiConverterRustBuffer<InboxArticlePdf?> {
     override fun read(buf: ByteBuffer): InboxArticlePdf? {
         if (buf.get().toInt() == 0) {
@@ -52392,6 +52431,25 @@ public object FfiConverterMapStringTypeBlockAttachment: FfiConverterRustBuffer<M
 
 
         FfiConverterString.lower(`vectorJson`),_status)
+}
+    )
+    }
+
+
+        /**
+         * Extract a readable article from fetched HTML with `memry-web` (Defuddle,
+         * `useAsync: false`, no network). Returns `None` when `html` is blank or
+         * exceeds [`MAX_ARTICLE_HTML_BYTES`], when extraction fails, or when no
+         * non-empty markdown is produced.
+         */ fun `extractArticleHtml`(`html`: kotlin.String, `url`: kotlin.String, `now`: kotlin.String): InboxArticle? {
+            return FfiConverterOptionalTypeInboxArticle.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_memry_core_fn_func_extract_article_html(
+
+
+        FfiConverterString.lower(`html`),
+        FfiConverterString.lower(`url`),
+        FfiConverterString.lower(`now`),_status)
 }
     )
     }

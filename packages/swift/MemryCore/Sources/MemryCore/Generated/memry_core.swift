@@ -39917,6 +39917,30 @@ fileprivate struct FfiConverterOptionTypeFileTextJobRecord: FfiConverterRustBuff
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeInboxArticle: FfiConverterRustBuffer {
+    typealias SwiftType = InboxArticle?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeInboxArticle.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeInboxArticle.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeInboxArticlePdf: FfiConverterRustBuffer {
     typealias SwiftType = InboxArticlePdf?
 
@@ -43713,6 +43737,22 @@ public func inboxConformance(vectorJson: String) -> String  {
 })
 }
 /**
+ * Extract a readable article from fetched HTML with `memry-web` (Defuddle,
+ * `useAsync: false`, no network). Returns `None` when `html` is blank or
+ * exceeds [`MAX_ARTICLE_HTML_BYTES`], when extraction fails, or when no
+ * non-empty markdown is produced.
+ */
+public func extractArticleHtml(html: String, url: String, now: String) -> InboxArticle?  {
+    return try!  FfiConverterOptionTypeInboxArticle.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_memry_core_fn_func_extract_article_html(
+        FfiConverterString.lower(html),
+        FfiConverterString.lower(url),
+        FfiConverterString.lower(now),uniffiCallStatus
+    )
+})
+}
+/**
  * The one-line preview desktop shows for a body (`extractPreview`, 100).
  */
 public func journalPreview(text: String) -> String  {
@@ -43991,6 +44031,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_memry_core_checksum_func_inbox_conformance() != 10056) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_memry_core_checksum_func_extract_article_html() != 38009) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_memry_core_checksum_func_journal_preview() != 62973) {

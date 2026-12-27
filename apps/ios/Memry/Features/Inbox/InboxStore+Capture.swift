@@ -69,7 +69,7 @@ extension InboxStore {
             await self?.write(background: true) { try $0.completeLink(id: id, title: title, description: description, metadataJson: json) }
             guard let page, let article = await InboxArticle.extract(html: page.html, url: url) else { return }
             await self?.write(background: true) {
-                try $0.completeArticle(id: id, contentMarkdown: article.markdown, metadataJson: article.metadataJson)
+                try $0.enrichArticle(itemId: id, article: article, heroPath: nil)
             }
         }
     }

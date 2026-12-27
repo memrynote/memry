@@ -8,6 +8,10 @@ publish = false
 description = "The article extractor (Defuddle on html5ever) and the URI escapes of the desktop app. A leaf: no memry-core, never tauri. memry-desktop re-exports it."
 autotests = false
 
+[features]
+default = ["specta"]
+specta = ["dep:specta"]
+
 [dependencies]
 serde = { workspace = true }
 # `float_roundtrip`, as memry-desktop builds it: the extractor's JSON numbers parse correctly
@@ -21,7 +25,7 @@ url = "2"
 unicode-normalization = { workspace = true }
 html5ever = "0.40.1"
 # `Type` for ArticleCapture, pinned with the Tauri crate (tauri-specta rc.26 needs this exact version).
-specta = { version = "=2.0.0-rc.26", features = ["derive", "serde_json"] }
+specta = { version = "=2.0.0-rc.26", features = ["derive", "serde_json"], optional = true }
 
 [dev-dependencies]
 memry-test-kit = { path = "../memry-test-kit" }
