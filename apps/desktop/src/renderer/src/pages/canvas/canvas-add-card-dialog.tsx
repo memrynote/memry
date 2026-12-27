@@ -120,15 +120,19 @@ export function CanvasAddCardDialog({
     if (!searching) {
       // oxlint-disable-next-line react/set-state-in-effect -- effect syncs with an external system (IPC fetch/subscription); state set is the result of that sync
       setValue(flow.firstValue)
-      return
     }
+  }, [searching, flow.firstValue])
+
+  useEffect(() => {
+    if (!searching) return
     if (query.trim() === '') {
+      // oxlint-disable-next-line react/set-state-in-effect -- keeps create row highlighted for blank search while debounced events clear
       setValue(CREATE_VALUE)
       return
     }
     const first = ADD_CARD_GROUP_ORDER.map((type) => groups[type][0]).find(Boolean)
     setValue(first ? entityKey(first.entityType, first.entityId) : CREATE_VALUE)
-  }, [groups, query, searching, flow.firstValue])
+  }, [groups, query, searching])
 
   const select = (candidate: AddCardCandidate): void => {
     if (candidate.onCanvas) {

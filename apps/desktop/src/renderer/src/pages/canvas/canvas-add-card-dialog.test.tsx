@@ -542,5 +542,138 @@ describe('CanvasAddCardDialog', () => {
       fireEvent.keyDown(screen.getByTestId('canvas-add-input'), { key: 'Backspace' })
       expect(screen.getByTestId('canvas-add-create-note')).toBeInTheDocument()
     })
+
+    it('virtualizes large tag lists, navigates past the viewport with ArrowDown/End, and picks off-screen items', async () => {
+      mocks.tags = Array.from({ length: 500 }, (_, i) => ({
+        name: `tag_${String(i).padStart(4, '0')}`,
+        count: 500 - i
+      }))
+      mocks.scopeOptions = [{ viewName: null, refs: notes(2) }]
+
+      const viewportHeight = 320
+      const containerOffset = 32
+      const rowHeight = 36
+      const origGetRect = HTMLElement.prototype.getBoundingClientRect
+      const origScrollTo = HTMLElement.prototype.scrollTo
+
+      HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement): DOMRect {
+        if (this.hasAttribute('cmdk-list')) {
+          return {
+            top: 100,
+            bottom: 100 + viewportHeight,
+            left: 0,
+            right: 496,
+            width: 496,
+            height: viewportHeight,
+            x: 0,
+            y: 100,
+            toJSON: () => {}
+          }
+        }
+        if (this.dataset.testid === 'canvas-add-bulk-virtual') {
+          const scroller = this.closest<HTMLElement>('[cmdk-list]')
+          const top = 100 + containerOffset - (scroller?.scrollTop ?? 0)
+          return {
+            top,
+            bottom: top + 500 * rowHeight,
+            left: 0,
+            right: 496,
+            width: 496,
+            height: 500 * rowHeight,
+            x: 0,
+            y: top,
+            toJSON: () => {}
+          }
+        }
+        return origGetRect.call(this)
+      }
+
+      HTMLElement.prototype.scrollTo = function (
+        this: HTMLElement,
+        options?: ScrollToOptions | number,
+        y?: number
+      ): void {
+        const nextTop = typeof options === 'number' ? (y ?? 0) : (options?.top ?? this.scrollTop)
+        this.scrollTop = Math.max(0, nextTop)
+      }
+
+      try {
+        const props = setup()
+        fireEvent.click(screen.getByTestId('canvas-add-bulk-tag'))
+        await screen.findByTestId('canvas-add-bulk-virtual')
+
+        const options = screen.getAllByRole('option')
+        expect(options.length).toBeGreaterThan(0)
+        expect(options.length).toBeLessThan(30)
+        expect(options[0]).toHaveAttribute('aria-setsize', '500')
+        expect(options[0]).toHaveAttribute('aria-posinset', '1')
+
+        const cmdkList = document.querySelector<HTMLElement>('[cmdk-list]')!
+        Object.defineProperty(cmdkList, 'clientHeight', {
+          configurable: true,
+          value: viewportHeight
+        })
+        Object.defineProperty(cmdkList, 'scrollHeight', {
+          configurable: true,
+          value: containerOffset + 500 * rowHeight + 8
+        })
+
+        const input = screen.getByTestId('canvas-add-input')
+        const selected = () =>
+          document.querySelector<HTMLElement>('[cmdk-item][data-selected="true"]')
+
+        // Step past the 320px viewport fold to index 12.
+        for (let i = 0; i < 12; i++) {
+          fireEvent.keyDown(input, { key: 'ArrowDown' })
+        }
+        expect(selected()).toHaveTextContent('#tag_0012')
+        expect(selected()).toHaveAttribute('aria-posinset', '13')
+        expect(cmdkList.scrollTop + viewportHeight).toBeGreaterThanOrEqual(
+          containerOffset + 13 * rowHeight + 8
+        )
+
+        // End jumps to tag #499, Home jumps back to tag #0, End + Enter selects #499.
+        fireEvent.keyDown(input, { key: 'End' })
+        expect(selected()).toHaveTextContent('#tag_0499')
+        expect(selected()).toHaveAttribute('aria-posinset', '500')
+
+        fireEvent.keyDown(input, { key: 'Home' })
+        expect(selected()).toHaveTextContent('#tag_0000')
+
+        fireEvent.keyDown(input, { key: 'End' })
+        fireEvent.keyDown(input, { key: 'Enter' })
+
+        await waitFor(() =>
+          expect(mocks.loadScope).toHaveBeenCalledWith({ kind: 'tag', tag: 'tag_0499' })
+        )
+        await waitFor(() => expect(props.onAddAll).toHaveBeenCalledWith(notes(2)))
+      } finally {
+        HTMLElement.prototype.getBoundingClientRect = origGetRect
+        HTMLElement.prototype.scrollTo = origScrollTo
+      }
+    })
+
+    it('virtualizes large folder lists and resets scroll when narrowing and widening the filter', async () => {
+      mocks.folders = Array.from({ length: 500 }, (_, i) => `Folder/${String(i).padStart(4, '0')}`)
+      setup()
+      fireEvent.click(screen.getByTestId('canvas-add-bulk-folder'))
+      await screen.findByTestId('canvas-add-bulk-virtual')
+
+      expect(screen.getAllByRole('option').length).toBeLessThan(30)
+
+      const cmdkList = document.querySelector<HTMLElement>('[cmdk-list]')!
+      cmdkList.scrollTop = 3600
+      fireEvent.scroll(cmdkList)
+
+      const input = screen.getByTestId('canvas-add-input')
+      fireEvent.change(input, { target: { value: 'Folder/049' } })
+      expect(screen.queryByTestId('canvas-add-bulk-virtual')).toBeNull()
+      expect(screen.getAllByRole('option')).toHaveLength(10)
+      expect(cmdkList.scrollTop).toBe(0)
+
+      fireEvent.change(input, { target: { value: '' } })
+      await screen.findByTestId('canvas-add-bulk-virtual')
+      expect(cmdkList.scrollTop).toBe(0)
+    })
   })
 })
