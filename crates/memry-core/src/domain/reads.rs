@@ -390,7 +390,7 @@ pub fn tasks_for_note(conn: &Connection, note_id: &str) -> Result<Vec<LinkedTask
     rows.collect::<Result<Vec<_>, _>>().map_err(failed)
 }
 
-fn read_summary(row: &Row<'_>) -> Result<NoteSummary, rusqlite::Error> {
+pub(crate) fn read_summary(row: &Row<'_>) -> Result<NoteSummary, rusqlite::Error> {
     Ok(NoteSummary {
         id: row.get(0)?,
         title: row.get(1)?,

@@ -82,6 +82,19 @@ final class VaultBrowseViewModel {
     private(set) var details: [String: NoteRowDetail] = [:]
 
     private var hasLoaded = false
+    @ObservationIgnored private var vaultListsStale = false
+    @ObservationIgnored private var vaultListsGeneration = 0
+
+    /// Notes and tags safe to seed a newly pushed `NoteReadView`. Empty while
+    /// an in-note mutation is still refreshing the browse snapshot so a pushed
+    /// note loads fresh instead of inheriting stale lists.
+    var freshNotesForSeed: [NoteSummary] { vaultListsStale ? [] : (outline?.allNotes ?? []) }
+    var freshTagsForSeed: [TagSummary] { vaultListsStale ? [] : tags }
+
+    func markVaultListsStale() {
+        vaultListsGeneration += 1
+        vaultListsStale = true
+    }
 
     init(
         reader: any NotesReading,
@@ -165,17 +178,23 @@ final class VaultBrowseViewModel {
         case .ready, .empty: break
         case .loading, .unreadable: return
         }
+        let generation = vaultListsGeneration
         guard let folders = try? await reader.folders(), let notes = try? await reader.list() else { return }
         phase = folders.isEmpty && notes.isEmpty ? .empty : .ready(.build(folders: folders, notes: notes))
-        await loadShortcuts()
+        if await loadShortcuts(), generation == vaultListsGeneration {
+            vaultListsStale = false
+        }
     }
 
-    private func loadShortcuts() async {
+    @discardableResult
+    private func loadShortcuts() async -> Bool {
         do {
             bookmarks = try await reader.bookmarks()
             tags = try await reader.tags()
+            return true
         } catch {
             Log.storage.error("this vault's bookmarks or tags could not be read", .code(ErrorMapping.userFacing(error).code))
+            return false
         }
     }
 
@@ -197,6 +216,7 @@ final class VaultBrowseViewModel {
     private func load() async {
         hasLoaded = true
         phase = .loading
+        let generation = vaultListsGeneration
         let folders: [FolderSummary]
         let notes: [NoteSummary]
         do {
@@ -217,9 +237,12 @@ final class VaultBrowseViewModel {
         Log.storage.info("read a vault outline", .count(notes.count))
         guard !folders.isEmpty || !notes.isEmpty else {
             phase = .empty
+            if generation == vaultListsGeneration { vaultListsStale = false }
             return
         }
         phase = .ready(.build(folders: folders, notes: notes))
-        await loadShortcuts()
+        if await loadShortcuts(), generation == vaultListsGeneration {
+            vaultListsStale = false
+        }
     }
 }

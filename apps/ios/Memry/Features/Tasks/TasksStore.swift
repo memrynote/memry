@@ -146,23 +146,19 @@ final class TasksStore {
         isLoading = true
         defer { isLoading = false }
         let core = core
+        let zone = timeZone()
+        queriedTimeZone = zone
+        let query = TaskListRules.query(state, now: clock(), zone: zone, weekStartsOn: weekStartsOn)
         do {
-            let loaded = try await executor.run {
-                // A vault with no Inbox gets desktop's, so a new task has a project.
-                _ = try core.ensureInbox()
-                return (
-                    try core.all(),
-                    try core.projects(includeArchived: true),
-                    try core.savedFilters(),
-                    try core.taskSettings(),
-                    try core.tree()
-                )
+            var snapshot = try await executor.run { try core.snapshot(query: query) }
+            // A vault with no Inbox gets desktop's, so a new task has a project.
+            if !snapshot.projects.contains(where: \.isInbox) {
+                snapshot = try await executor.run {
+                    _ = try core.ensureInbox()
+                    return try core.snapshot(query: query)
+                }
             }
-            apply(tasks: loaded.0, tree: loaded.4)
-            projects = loaded.1
-            savedFilters = loaded.2
-            settings = loaded.3
-            try await query()
+            apply(snapshot: snapshot, zone: zone)
             failure = nil
         } catch {
             report(error)
@@ -172,17 +168,23 @@ final class TasksStore {
     /// Re-reads tasks and the page query (after a write or a sync).
     func refresh() async {
         let core = core
+        let zone = timeZone()
+        queriedTimeZone = zone
+        let query = TaskListRules.query(state, now: clock(), zone: zone, weekStartsOn: weekStartsOn)
         do {
-            let loaded = try await executor.run {
-                (try core.all(), try core.projects(includeArchived: true), try core.savedFilters(), try core.tree())
-            }
-            apply(tasks: loaded.0, tree: loaded.3)
-            projects = loaded.1
-            savedFilters = loaded.2
-            try await query()
+            let snapshot = try await executor.run { try core.snapshot(query: query) }
+            apply(snapshot: snapshot, zone: zone)
         } catch {
             report(error)
         }
+    }
+
+    private func apply(snapshot: TasksPageSnapshot, zone: TimeZone) {
+        apply(tasks: snapshot.tasks, tree: snapshot.tree)
+        projects = snapshot.projects
+        savedFilters = snapshot.savedFilters
+        settings = snapshot.settings
+        if zone == timeZone() { result = snapshot.view }
     }
 
     /// Asks the core for the current tab/scope/filter/sort.

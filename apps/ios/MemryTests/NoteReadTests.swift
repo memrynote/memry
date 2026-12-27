@@ -130,6 +130,30 @@ private struct CancellingReader: NotesReading {
     }
 }
 
+/// Tracks single-pass `openBundle` and vault list/tag calls to prove body-edit
+/// reloads do not re-fetch vault-wide notes or tags.
+private final class BundleCountingReader: NotesReading, @unchecked Sendable {
+    private let counts = Mutex<[String: Int]>([:])
+    private let bundle: NoteReadBundle
+    private let notes: [NoteSummary]
+    private let vaultTags: [TagSummary]
+
+    init(bundle: NoteReadBundle, notes: [NoteSummary], tags: [TagSummary]) {
+        self.bundle = bundle
+        self.notes = notes
+        self.vaultTags = tags
+    }
+
+    func count(_ name: String) -> Int { counts.withLock { $0[name] ?? 0 } }
+    private func bump(_ name: String) { counts.withLock { $0[name, default: 0] += 1 } }
+
+    func folders() async throws -> [FolderSummary] { [] }
+    func list() async throws -> [NoteSummary] { bump("list"); return notes }
+    func tags() async throws -> [TagSummary] { bump("tags"); return vaultTags }
+    func read(id: String) async throws -> NoteDetail? { bump("read"); return bundle.detail }
+    func openBundle(id: String) async throws -> NoteBundleRead { bump("openBundle"); return .loaded(bundle) }
+}
+
 /// `@MainActor` because ``NoteReadViewModel`` is: a view model that a view
 /// mutates during `body` has no business being reachable from anywhere else.
 @MainActor
@@ -366,6 +390,81 @@ struct NoteReadTests {
         let (model, reader) = makeModel(.success(detail()), id: "note-abc")
         await model.loadIfNeeded()
         #expect(reader.callLog == ["read:note-abc"])
+    }
+
+    @Test("openBundle loads in one crossing and body-edit reload skips vault list and tags")
+    func openBundleAndReloadSkipVaultWideRefetch() async {
+        let seededNotes = [summary("n1", title: "Alpha"), summary("n2", title: "Beta")]
+        let seededTags = [TagSummary(name: "work", noteCount: 3, color: "blue")]
+        let block = Block(id: "b1", kind: "paragraph", depth: 0, props: [], inline: [])
+        let bundle = NoteReadBundle(
+            detail: detail("n1", title: "Alpha", text: "Hello", present: true),
+            file: nil,
+            blocks: [block],
+            tables: [:],
+            comments: [],
+            metadata: NoteMetadata(tags: ["work"], properties: [], aliases: [], icon: nil, coverJson: nil, tagFields: []),
+            attachments: [:],
+            taskCards: [:]
+        )
+        let reader = BundleCountingReader(bundle: bundle, notes: seededNotes, tags: seededTags)
+        let model = NoteReadViewModel(
+            route: NoteRoute(id: "n1"),
+            reader: reader,
+            initialNotes: seededNotes,
+            initialTags: seededTags
+        )
+
+        await model.loadIfNeeded()
+        #expect(reader.count("openBundle") == 1)
+        #expect(reader.count("read") == 0)
+        #expect(reader.count("list") == 0)
+        #expect(reader.count("tags") == 0)
+        #expect(model.blocks == [block])
+        #expect(model.vaultTitles == ["alpha", "beta"])
+        #expect(model.vaultTagNames == ["work"])
+
+        // Plain body-edit reload skips vault list/tags refetch.
+        await model.reload()
+        #expect(reader.count("openBundle") == 2)
+        #expect(reader.count("list") == 0)
+        #expect(reader.count("tags") == 0)
+
+        // Sync/vault-mutating reload refreshes vault list and tags.
+        await model.reload(refreshVault: true)
+        #expect(reader.count("openBundle") == 3)
+        #expect(reader.count("list") == 1)
+        #expect(reader.count("tags") == 1)
+    }
+
+    @Test("marking browse lists stale suppresses initial seeding until refresh completes")
+    func browseStaleFlagSuppressesStaleSeedsUntilRefreshed() async {
+        let seededNotes = [summary("n1", title: "Alpha")]
+        let seededTags = [TagSummary(name: "work", noteCount: 1, color: "blue")]
+        let bundle = NoteReadBundle(
+            detail: detail("n1", title: "Alpha", text: "Hello", present: true),
+            file: nil,
+            blocks: [],
+            tables: [:],
+            comments: [],
+            metadata: nil,
+            attachments: [:],
+            taskCards: [:]
+        )
+        let reader = BundleCountingReader(bundle: bundle, notes: seededNotes, tags: seededTags)
+        let browse = VaultBrowseViewModel(reader: reader)
+
+        await browse.loadIfNeeded()
+        #expect(browse.freshNotesForSeed.map(\.id) == ["n1"])
+        #expect(browse.freshTagsForSeed.map(\.name) == ["work"])
+
+        browse.markVaultListsStale()
+        #expect(browse.freshNotesForSeed.isEmpty, "stale browse lists must not seed a newly pushed NoteReadView")
+        #expect(browse.freshTagsForSeed.isEmpty)
+
+        await browse.refresh()
+        #expect(browse.freshNotesForSeed.map(\.id) == ["n1"])
+        #expect(browse.freshTagsForSeed.map(\.name) == ["work"])
     }
 }
 

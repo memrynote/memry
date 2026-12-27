@@ -57,6 +57,7 @@ pub mod journal;
 pub mod journal_ops;
 pub mod journal_rules;
 pub mod link_reads;
+pub mod note_bundle;
 #[cfg(feature = "vec")]
 pub mod note_embeddings;
 pub mod note_file;
@@ -139,6 +140,7 @@ pub mod vault_locks;
 #[cfg(feature = "vec")]
 pub mod voice_embeddings;
 pub mod wiki_suggest;
+pub mod wiki_suggest_index;
 pub mod wiki_target;
 #[cfg(feature = "markdown")]
 pub mod write_back;

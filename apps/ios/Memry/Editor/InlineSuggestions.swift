@@ -273,8 +273,13 @@ enum EditorSuggestions {
     static let limit = 10
 
     static func wiki(query: String, notes: [NoteSummary]) -> [EditorSuggestion] {
-        let (search, alias) = WikiLinkText.parseQuery(query)
+        let (search, _) = WikiLinkText.parseQuery(query)
         let ranked = wikiLinkCandidates(query: search, notes: notes, limit: UInt32(limit))
+        return wiki(query: query, ranked: ranked)
+    }
+
+    static func wiki(query: String, ranked: WikiLinkCandidates) -> [EditorSuggestion] {
+        let (search, alias) = WikiLinkText.parseQuery(query)
         if !alias.isEmpty, ranked.exact, let exact = ranked.candidates.first {
             return [EditorSuggestion(id: "alias:\(exact.linkTarget)", title: alias, subtitle: exact.title, symbol: "link", kind: .note(title: exact.linkTarget, alias: alias))]
         }

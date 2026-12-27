@@ -98,4 +98,38 @@ extension NoteReadViewModel {
             return nil
         }
     }
+
+    func applyVaultNotes(_ notes: [NoteSummary]) {
+        vaultNotes = notes
+        vaultTitles = Set(notes.map { $0.title.lowercased() })
+        vaultPaths = Set(notes.map { WikiTarget.pathKey(of: $0) })
+        vaultNoteIcons = Dictionary(
+            notes.compactMap { note in ProjectIconValue.emoji(note.emoji).map { (note.title.lowercased(), $0) } },
+            uniquingKeysWith: { first, _ in first }
+        )
+    }
+
+    func applyVaultTags(_ tags: [TagSummary]) {
+        var colors: [String: String] = [:]
+        for tag in tags {
+            if let color = tag.color, !color.isEmpty { colors[tag.name.lowercased()] = color }
+        }
+        tagColors = colors
+        vaultTagNames = tags.sorted { $0.noteCount > $1.noteCount }.map(\.name)
+    }
+
+    func refreshVaultListsIfNeeded(force: Bool) async {
+        if force || !vaultNotesLoaded {
+            guard let notes = await readVaultNotes() else { return }
+            applyVaultNotes(notes)
+            vaultNotesLoaded = true
+        }
+        if force || !vaultTagsLoaded {
+            if let tags = await readVaultTags() {
+                tagColors = tags.colors
+                vaultTagNames = tags.names
+                vaultTagsLoaded = true
+            }
+        }
+    }
 }

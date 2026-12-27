@@ -102,19 +102,20 @@ struct NotePageContent<EmptyBody: View>: View {
         let bridge = NoteEditingBridge(
             model: editorModel,
             linkNotes: model.vaultNotes,
-            icons: Dictionary(
-                model.vaultNotes.compactMap { note in ProjectIconValue.emoji(note.emoji).map { (note.title.lowercased(), $0) } },
-                uniquingKeysWith: { first, _ in first }
-            ),
+            icons: model.vaultNoteIcons,
             titleExists: model.titleExists,
             drawnGeneration: { model.blocksGeneration }
         ) { await model.reload() }
         let session = bridge.session
+        session.reloadVault = { await model.reload(refreshVault: true) }
         model.landedWrites = { [weak session] in session?.landedWrites ?? 0 }
         session.tags = model.vaultTagNames
         session.tagColors = model.tagColors
         session.blocks = { model.blocks }
         session.storedBlocks = { [reader = model.reader, id = model.route.id] in try await reader.blocks(id: id) }
+        session.wikiCandidates = { [reader = model.reader] query, limit in
+            try await reader.wikiLinkCandidates(query: query, limit: limit)
+        }
         session.openTag = openTag
         session.openWikiTarget = openTarget
         session.openWikiTargetToSide = openTargetToSide
@@ -298,7 +299,7 @@ struct NotePageContent<EmptyBody: View>: View {
         let folder = currentJournalDate == nil ? model.folderPath : nil
         guard let id = await editorModel.createNote(titled: title, in: folder) else { return }
         requestVaultSync?()
-        await model.reload()
+        await model.reload(refreshVault: true)
         open?(NoteRoute(id: id))
     }
 
@@ -317,7 +318,7 @@ struct NotePageContent<EmptyBody: View>: View {
         guard let next = InlineTagSync.next(noteTags: tags, previous: seen.tags, current: current) else { return }
         Task {
             await metadataModel.setTags(next)
-            await model.reload()
+            await model.reload(refreshVault: true)
         }
     }
 }
@@ -339,7 +340,7 @@ struct NotePropertiesBlock: View {
                 ? { names in
                     Task {
                         await metadataModel.setAliases(names)
-                        await model.reload()
+                        await model.reload(refreshVault: true)
                     }
                 } : nil,
             adding: $addingName
@@ -348,7 +349,7 @@ struct NotePropertiesBlock: View {
             NoteMetadataEditors(
                 metadata: metadata,
                 model: metadataModel,
-                reload: { await model.reload() },
+                reload: { await model.reload(refreshVault: true) },
                 noteTitle: { id in model.vaultNotes.first { $0.id == id }?.title },
                 noteIcon: { id in ProjectIconValue.emoji(model.vaultNotes.first { $0.id == id }?.emoji) },
                 tagColors: model.tagColors,

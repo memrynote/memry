@@ -62,12 +62,16 @@ pub struct Db {
     observer: Arc<OnceLock<Weak<dyn BodyObserver>>>,
     tasks: Arc<OnceLock<Weak<dyn TaskObserver>>>,
     outbox: Arc<OutboxSlot>,
+    /// Registered resident-cache key for file-backed databases, matching
+    /// `writer`'s connection id so readers share its decoded CRDT documents.
+    resident_id: Option<usize>,
     changes: Option<ChangeLog>,
 }
 
-/// The writer connection.
+/// The writer connection and per-database read caches freed on close.
 struct Shared {
     conn: Mutex<Connection>,
+    wiki_suggest: Mutex<Option<crate::domain::wiki_suggest_index::VaultSuggestIndex>>,
 }
 
 /// The last user of the connection is gone, so the database is closing, as a
@@ -140,12 +144,13 @@ impl Db {
         };
         let writer = Arc::new(Shared {
             conn: Mutex::new(conn),
+            wiki_suggest: Mutex::new(None),
         });
-        {
+        let resident_id = {
             // Registered at its final address, inside the `Arc`.
             let conn = writer.conn.lock().unwrap_or_else(PoisonError::into_inner);
-            crate::crdt::resident::open_connection(&conn);
-        }
+            Some(crate::crdt::resident::open_connection(&conn))
+        };
         Ok(Self {
             writer,
             readers,
@@ -154,6 +159,7 @@ impl Db {
             observer: Arc::default(),
             tasks: Arc::default(),
             outbox: Arc::default(),
+            resident_id,
             changes,
         })
     }
@@ -173,6 +179,7 @@ impl Db {
         Ok(Self {
             writer: Arc::new(Shared {
                 conn: Mutex::new(conn),
+                wiki_suggest: Mutex::new(None),
             }),
             readers: None,
             path: None,
@@ -180,6 +187,7 @@ impl Db {
             observer: Arc::default(),
             tasks: Arc::default(),
             outbox: Arc::default(),
+            resident_id: None,
             changes,
         })
     }
@@ -187,6 +195,19 @@ impl Db {
     /// The on-disk path this database was opened at, or `None` for an in-memory database.
     pub fn path(&self) -> Option<&Path> {
         self.path.as_deref()
+    }
+
+    /// Resident CRDT cache key shared between this database's writer and reader
+    /// pool (`None` for in-memory databases).
+    pub(crate) fn resident_id(&self) -> Option<usize> {
+        self.resident_id
+    }
+
+    /// Per-database cached `[[` suggestion index, cleared when the database closes.
+    pub(crate) fn wiki_suggest_cache(
+        &self,
+    ) -> &Mutex<Option<crate::domain::wiki_suggest_index::VaultSuggestIndex>> {
+        &self.writer.wiki_suggest
     }
 
     /// Asks SQLite to release clean cached pages on the writer and idle readers

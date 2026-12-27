@@ -449,6 +449,8 @@ mod inbox_seed_sync;
 mod inbox_suggest_vectors;
 #[path = "inbox_vectors.rs"]
 mod inbox_vectors;
+#[path = "ios_wave2_perf_regressions.rs"]
+mod ios_wave2_perf_regressions;
 #[path = "journal_body.rs"]
 mod journal_body;
 #[path = "journal_day_merge.rs"]
