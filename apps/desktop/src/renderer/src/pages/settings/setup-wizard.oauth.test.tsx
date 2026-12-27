@@ -249,9 +249,7 @@ it('keeps resend state consistent when cancelling OTP fails while a resend is in
   const user = userEvent.setup()
   const pendingResend = Promise.withResolvers<{ expiresIn: number }>()
   vi.mocked(commands.authRequestOtp).mockResolvedValueOnce({ expiresIn: 0 })
-  vi.mocked(commands.authResendOtp)
-    .mockReturnValueOnce(pendingResend.promise)
-    .mockResolvedValueOnce({ expiresIn: 45 })
+  vi.mocked(commands.authResendOtp).mockReturnValueOnce(pendingResend.promise)
   vi.mocked(commands.authCancelOtp).mockRejectedValueOnce(new Error('Cancel failed'))
   renderSignIn()
 

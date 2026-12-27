@@ -190,20 +190,18 @@ export function SetupWizard({
     clearWizardError()
     resendOtp()
       .then((result) => {
-        if (activeResendRef.current === token) {
-          activeResendRef.current = null
-          setIsResending(false)
-        }
+        if (activeResendRef.current !== token) return
+        activeResendRef.current = null
+        setIsResending(false)
         if (!result) return
         setWizardStep('otp-verification', {
           expiresAt: Date.now() + (result.expiresIn ?? 60) * 1000
         })
       })
       .catch((err: unknown) => {
-        if (activeResendRef.current === token) {
-          activeResendRef.current = null
-          setIsResending(false)
-        }
+        if (activeResendRef.current !== token) return
+        activeResendRef.current = null
+        setIsResending(false)
         setWizardError(extractErrorMessage(err, t('setup.otp.resendError')))
       })
   }, [resendOtp, setWizardStep, setWizardError, clearWizardError, t])
