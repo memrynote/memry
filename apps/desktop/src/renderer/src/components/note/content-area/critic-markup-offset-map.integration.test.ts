@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { BlockNoteEditor, BlockNoteSchema, defaultInlineContentSpecs } from '@blocknote/core'
+import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
+import type { EditorState } from '@tiptap/pm/state'
+import type { EditorView } from '@tiptap/pm/view'
 import { WikiLink } from '@memry/editor-schema/inline'
 import { splitMarkdownPreservingBlanks } from '@memry/shared/empty-lines'
 import {
@@ -350,11 +353,13 @@ describe('DocOffsetIndex exact parity with Fragment.textBetween', () => {
     ] as never)
 
     // Also insert a hardBreak inside the final paragraph to exercise inline leafText.
-    const tiptap = (editor as unknown as { _tiptapEditor: { state: any; view: any } })._tiptapEditor
+    const tiptap = (
+      editor as unknown as { _tiptapEditor: { state: EditorState; view: EditorView } }
+    )._tiptapEditor
     const hardBreak = tiptap.state.schema.nodes.hardBreak
     if (hardBreak) {
       let lastParaEnd = -1
-      tiptap.state.doc.descendants((node: any, pos: number) => {
+      tiptap.state.doc.descendants((node: ProseMirrorNode, pos: number) => {
         if (node.isTextblock && node.textContent === 'After table') {
           lastParaEnd = pos + 1 + 'After'.length
         }
@@ -366,11 +371,14 @@ describe('DocOffsetIndex exact parity with Fragment.textBetween', () => {
     }
 
     const doc = tiptap.state.doc
-    const atomText = (node: any): string => {
+    const atomText = (node: ProseMirrorNode): string => {
       const { leafText } = node.type.spec
       if (leafText) return leafText(node)
-      if (node.type.name === 'wikiLink') return node.attrs.alias || node.attrs.target || ''
-      if (node.type.name === 'hashTag') return `#${node.attrs.tag ?? ''}`
+      if (node.type.name === 'wikiLink') {
+        const { alias, target } = node.attrs as { alias?: string; target?: string }
+        return alias || target || ''
+      }
+      if (node.type.name === 'hashTag') return `#${(node.attrs as { tag?: string }).tag ?? ''}`
       return ''
     }
     const maxPos: number = doc.content.size

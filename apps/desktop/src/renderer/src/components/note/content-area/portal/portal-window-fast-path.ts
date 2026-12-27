@@ -35,6 +35,7 @@ export interface PortalWindowInternals {
   baseProtectedSpans: readonly Span[]
   baseHiddenSpans: readonly Span[]
   baseHiddenSiblings: PortalWindowBlock[]
+  maxHiddenSiblingDepth: number
   baseHiddenChildren: Record<string, PortalWindowBlock[]>
   pendingShifts: readonly PosShift[]
 }
@@ -166,6 +167,7 @@ function inspectSingleBlockContainerEdit(
   oldDoc: PMNode
 ): SingleBlockContainerEdit | null {
   if (!isSingleBlockTextEdit(tr, oldDoc)) return null
+  if (tr.docs[0] !== oldDoc) return null
   let blockId: string | null = null
   let containerPos = -1
   let contentStart = -1
@@ -182,12 +184,13 @@ function inspectSingleBlockContainerEdit(
       return null
     }
     const id = String(container.attrs.id)
+    const stepContainerPos = $from.before($from.depth - 1)
     if (i === 0) {
       blockId = id
-      containerPos = $from.before($from.depth - 1)
+      containerPos = stepContainerPos
       contentStart = $from.before($from.depth)
       oldText = $from.parent.textContent
-    } else if (id !== blockId) {
+    } else if (id !== blockId || stepContainerPos !== containerPos) {
       return null
     }
   }
@@ -247,11 +250,31 @@ export function applySingleVisibleBlockEdit(
   const nextDisplayText = stripAnchor(edit.newText).trim()
   const edited = value.visible[edit.visibleIndex]
   const textChanged = nextDisplayText !== edited.text
+  const editedDepth = edited.depth
 
-  // A note portal's hiddenSiblings carry ancestorTexts of visible ancestors;
-  // fall back to full recompute when editing a visible block's text while hidden blocks exist.
-  if (textChanged && value.spec.kind === 'note' && internals.baseHiddenSiblings.length > 0) {
+  // Any hiddenSibling deeper than `editedDepth` may carry `edited` in its
+  // `ancestorTexts` (note portals with nested hidden blocks or multi-depth
+  // blocks portals); fall back to full recompute in that case.
+  if (textChanged && internals.maxHiddenSiblingDepth > editedDepth) {
     return null
+  }
+
+  let baseHiddenChildren = internals.baseHiddenChildren
+  const updateHiddenChildrenAncestor = (parentId: string): void => {
+    const children = baseHiddenChildren[parentId]
+    if (!children || children.length === 0) return
+    if (baseHiddenChildren === internals.baseHiddenChildren) {
+      baseHiddenChildren = { ...internals.baseHiddenChildren }
+    }
+    baseHiddenChildren[parentId] = children.map((child) => {
+      const nextAncestors = child.ancestorTexts.slice()
+      nextAncestors[editedDepth] = nextDisplayText
+      return { ...child, ancestorTexts: nextAncestors }
+    })
+  }
+
+  if (textChanged) {
+    updateHiddenChildrenAncestor(edit.blockId)
   }
 
   let visible: PortalWindowBlock[] = value.visible
@@ -261,7 +284,6 @@ export function applySingleVisibleBlockEdit(
       visible[edit.visibleIndex] = { ...edited, text: nextDisplayText }
     }
     let inSubtree = textChanged
-    const editedDepth = edited.depth
     for (let i = edit.visibleIndex + 1; i < visible.length; i++) {
       const block = visible[i]
       if (inSubtree && block.depth <= editedDepth) inSubtree = false
@@ -270,22 +292,10 @@ export function applySingleVisibleBlockEdit(
         const nextAncestors = block.ancestorTexts.slice()
         nextAncestors[editedDepth] = nextDisplayText
         visible[i] = { ...block, pos: nextPos, ancestorTexts: nextAncestors }
+        updateHiddenChildrenAncestor(block.blockId)
       } else if (nextPos !== block.pos) {
         visible[i] = { ...block, pos: nextPos }
       }
-    }
-  }
-
-  let baseHiddenChildren = internals.baseHiddenChildren
-  const editedHidden = textChanged ? internals.baseHiddenChildren[edit.blockId] : undefined
-  if (editedHidden && editedHidden.length > 0) {
-    baseHiddenChildren = {
-      ...internals.baseHiddenChildren,
-      [edit.blockId]: editedHidden.map((child) => {
-        const nextAncestors = child.ancestorTexts.slice()
-        nextAncestors[edited.depth] = nextDisplayText
-        return { ...child, ancestorTexts: nextAncestors }
-      })
     }
   }
 
@@ -330,6 +340,7 @@ export function applySingleVisibleBlockEdit(
       baseProtectedSpans: baseProtected,
       baseHiddenSpans: baseHidden,
       baseHiddenSiblings,
+      maxHiddenSiblingDepth: internals.maxHiddenSiblingDepth,
       baseHiddenChildren,
       pendingShifts
     }

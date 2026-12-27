@@ -323,6 +323,12 @@ export function computePortalWindow(
     ancestors.unshift(windowBlockOf(flat[p]))
   }
 
+  const baseHiddenSiblings = resolution.hidden.siblings.map(windowBlockOf)
+  let maxHiddenSiblingDepth = -1
+  for (const sibling of baseHiddenSiblings) {
+    if (sibling.depth > maxHiddenSiblingDepth) maxHiddenSiblingDepth = sibling.depth
+  }
+
   return createWindowState(
     {
       spec,
@@ -340,7 +346,8 @@ export function computePortalWindow(
       visibleIndexById,
       baseProtectedSpans: protectedSpans,
       baseHiddenSpans: hiddenSpans,
-      baseHiddenSiblings: resolution.hidden.siblings.map(windowBlockOf),
+      baseHiddenSiblings,
+      maxHiddenSiblingDepth,
       baseHiddenChildren: hiddenChildren,
       pendingShifts: EMPTY_SHIFTS
     }

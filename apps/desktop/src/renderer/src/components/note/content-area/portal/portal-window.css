@@ -18,9 +18,22 @@
   > .bn-block-group
   > .bn-block-outer:not(.portal-window-visible):not(.portal-window-ancestor),
 .portal-window
+  .portal-window-default-hide
+  > .bn-block-group
+  > .bn-block-column-list
+  > .bn-block-column
+  > .bn-block-outer:not(.portal-window-visible):not(.portal-window-ancestor),
+.portal-window
   :is(.portal-window-visible, .portal-window-branch)
   > .bn-block
   > .bn-block-group
+  > .bn-block-outer:not(.portal-window-visible):not(.portal-window-ancestor),
+.portal-window
+  :is(.portal-window-visible, .portal-window-branch)
+  > .bn-block
+  > .bn-block-group
+  > .bn-block-column-list
+  > .bn-block-column
   > .bn-block-outer:not(.portal-window-visible):not(.portal-window-ancestor) {
   display: none !important;
 }

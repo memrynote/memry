@@ -50,7 +50,9 @@ function hiddenTexts(el: HTMLElement): string[] {
     ? [
         `.${PORTAL_HIDDEN_CLASS}`,
         `:scope > .bn-block-group > .bn-block-outer:not(.${PORTAL_VISIBLE_CLASS}):not(.${PORTAL_ANCESTOR_CLASS})`,
-        `:is(.${PORTAL_VISIBLE_CLASS}, .${PORTAL_BRANCH_CLASS}) > .bn-block > .bn-block-group > .bn-block-outer:not(.${PORTAL_VISIBLE_CLASS}):not(.${PORTAL_ANCESTOR_CLASS})`
+        `:scope > .bn-block-group > .bn-block-column-list > .bn-block-column > .bn-block-outer:not(.${PORTAL_VISIBLE_CLASS}):not(.${PORTAL_ANCESTOR_CLASS})`,
+        `:is(.${PORTAL_VISIBLE_CLASS}, .${PORTAL_BRANCH_CLASS}) > .bn-block > .bn-block-group > .bn-block-outer:not(.${PORTAL_VISIBLE_CLASS}):not(.${PORTAL_ANCESTOR_CLASS})`,
+        `:is(.${PORTAL_VISIBLE_CLASS}, .${PORTAL_BRANCH_CLASS}) > .bn-block > .bn-block-group > .bn-block-column-list > .bn-block-column > .bn-block-outer:not(.${PORTAL_VISIBLE_CLASS}):not(.${PORTAL_ANCESTOR_CLASS})`
       ].join(', ')
     : `.${PORTAL_HIDDEN_CLASS}`
   return [...el.querySelectorAll(selector)].map((node) => node.textContent?.trim() ?? '')
@@ -396,5 +398,71 @@ describe('portal window plugin', () => {
     const state = getPortalWindowState(view)!
     expect(state.rootFound).toBe(false)
     expect(state.visible).toEqual([])
+  })
+
+  it('hides non-visible blocks inside multi-column layouts in defaultHide mode', () => {
+    const { el, view } = mount(
+      [
+        para('before hidden'),
+        {
+          type: 'columnList',
+          children: [
+            { type: 'column', children: [para('col left hidden'), para('col left shown ^col11')] },
+            { type: 'column', children: [para('col right hidden')] }
+          ]
+        } as never,
+        para('after hidden')
+      ],
+      blocksTarget(['col11'])
+    )
+
+    const state = getPortalWindowState(view)!
+    expect(state.defaultHide).toBe(true)
+    expect(state.visible.map((b) => b.text)).toEqual(['col left shown'])
+    expect(hiddenTexts(el)).toEqual([
+      'before hidden',
+      'col left hidden',
+      'col right hidden',
+      'after hidden'
+    ])
+  })
+
+  it('updates ancestorTexts on hiddenChildren of visible descendants in 3-level blocks portals', () => {
+    const spec = blocksTarget(['root11'], {
+      root11: { mode: 'show', ids: ['mid111'] },
+      mid111: { mode: 'show', ids: ['kid111'] }
+    })
+    const { view } = mount(
+      [
+        para('top hidden'),
+        para('Root ^root11', [
+          para('Mid ^mid111', [para('Kid1 ^kid111'), para('Hidden Grandkid')]),
+          para('Hidden Mid Sibling')
+        ]),
+        para('tail hidden')
+      ],
+      spec
+    )
+
+    // Edit Root's text on the fast path; every descendant and hidden grandchild
+    // under Mid must update its `ancestorTexts[0]` to match a fresh recompute.
+    let rootInsertPos = -1
+    view.state.doc.descendants((node, pos) => {
+      if (node.isTextblock && node.textContent.startsWith('Root')) {
+        rootInsertPos = pos + 1 + 'Root'.length
+      }
+    })
+    view.dispatch(view.state.tr.insertText(' Renamed', rootInsertPos))
+
+    const live = getPortalWindowState(view)!
+    const fresh = computePortalWindow(view.state.doc, spec, live.created)
+    const midId = live.visible.find((b) => b.anchor === 'mid111')!.blockId
+
+    expect(live.hiddenChildren[midId]?.[0]?.ancestorTexts).toEqual(['Root Renamed', 'Mid'])
+    expect(live.visible).toEqual(fresh.visible)
+    expect(live.hiddenChildren).toEqual(fresh.hiddenChildren)
+    expect(live.hiddenSiblings).toEqual(fresh.hiddenSiblings)
+    expect(live.protectedSpans).toEqual(fresh.protectedSpans)
+    expect(live.hiddenSpans).toEqual(fresh.hiddenSpans)
   })
 })

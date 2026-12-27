@@ -296,7 +296,13 @@ export function createPortalBoundaryPlugin(callbacks: PortalWindowCallbacks): Pl
     const def: PortalDefinition = { v: 1, target: window.spec, raw: {} }
     const listed = listedAnchors(def)
     if (listed.size === 0) return
-    if (isAnchorPreservingSingleBlockEdit(localTr, before)) return
+    if (
+      localTr.docs[0] === before &&
+      localTr.doc === view.state.doc &&
+      isAnchorPreservingSingleBlockEdit(localTr, before)
+    ) {
+      return
+    }
     const was = docAnchors(before)
     const now = docAnchors(view.state.doc)
     const gone = new Set([...listed].filter((anchor) => was.has(anchor) && !now.has(anchor)))
