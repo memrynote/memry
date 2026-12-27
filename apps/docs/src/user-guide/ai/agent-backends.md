@@ -11,7 +11,8 @@ For setup, see [Agent Chat & MCP Server](/user-guide/ai/agent-mcp) and
 
 ## What each backend can reach
 
-The model menu in the prompt bar has an **Access** setting and a **Web search** switch:
+The **+** menu in the prompt bar grants a turn **Computer access** and **Web search**. Without them,
+the turn is vault only:
 
 - **Vault only**: the agent gets the memrynote vault tools. It reads and writes notes, tasks,
   journal entries and the rest of your vault, and every change asks you first unless you turned
@@ -24,7 +25,7 @@ The model menu in the prompt bar has an **Access** setting and a **Web search** 
 | --------------------------------------------------------------------------------- | ---------- | --------------- | ---------- | --------------------------- | ------------------------- | ------------------------------ |
 | Claude Code (`claude`)                                                            | Yes        | Yes             | Yes        | None                        | Effort: low to max        | Yes, in a "Thinking" block     |
 | Codex (`codex`)                                                                   | Yes        | Yes             | Yes        | None                        | Effort: low to extra high | Yes, reasoning summaries       |
-| Antigravity (`agy`)                                                               | Yes        | Yes             | Yes        | None                        | Part of the model id      | No                             |
+| Antigravity (`agy`)                                                               | Yes        | Yes             | Yes        | None                        | Effort: varies by model   | No                             |
 | Built-in model connection                                                         | Yes        | No              | No         | 24 model calls              | Default, High, Max        | Yes, when the model streams it |
 | External MCP clients (see [below](#driving-memrynote-from-an-external-cli-agent)) | Read only  | Their own       | Their own  | Their own                   | Their own                 | In their own window            |
 

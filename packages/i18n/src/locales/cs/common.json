@@ -398,7 +398,8 @@
     "composer": {
       "currentNote": "Aktuální poznámka",
       "removeAttachment": "Odebrat {label}",
-      "placeholder": "Zadejte, co má memrynote udělat… @ pro zmínku poznámky, úkolu nebo události",
+      "placeholder": "Zeptejte se, nebo napište @ pro zmínku",
+      "add": "Přidat ke zprávě",
       "send": "Odeslat",
       "connectedTools": "Připojené nástroje",
       "connectTool": "Připojit {tool}",
@@ -431,7 +432,6 @@
         "local": "Místní"
       },
       "access": {
-        "vaultOnly": "Pouze trezor",
         "computerAccess": "Přístup k počítači"
       },
       "webSearch": {
@@ -444,14 +444,13 @@
         "search": "Hledat modely…",
         "useCustom": "Použít „{query}“",
         "localEmpty": "Nebyly nalezeny žádné modely – zkontrolujte Nastavení",
-        "localSetup": "Nakonfigurovat v Nastavení…",
         "cliSetup": "Nenalezeno – nakonfigurovat v Nastavení…",
-        "runtimeUnavailable": "Agent není k dispozici – otevřít Nastavení…"
+        "runtimeUnavailable": "Agent není k dispozici – otevřít Nastavení…",
+        "addProvider": "Připojit dalšího poskytovatele"
       },
       "settings": {
         "effort": "Úsilí"
       },
-      "includeCurrentNote": "Zahrnout aktuální poznámku",
       "chooseModel": "Vybrat model",
       "claudeSettings": {
         "reasoning": {
@@ -459,7 +458,6 @@
           "medium": "Střední",
           "high": "Vysoké",
           "extraHigh": "Velmi vysoké",
-          "extraHighDefault": "Velmi vysoké (výchozí)",
           "max": "Maximální"
         }
       },
@@ -467,21 +465,16 @@
         "reasoning": {
           "low": "Nízké",
           "medium": "Střední",
-          "mediumDefault": "Střední (výchozí)",
           "high": "Vysoké",
           "extraHigh": "Velmi vysoké"
         }
       },
       "localSettings": {
         "reasoning": {
-          "defaultLabel": "Výchozí",
           "default": "Výchozí hloubka",
           "high": "Vysoká",
           "max": "Maximální"
         }
-      },
-      "permissions": {
-        "access": "Přístup"
       },
       "modelSettingsLabel": "Nastavení modelu agenta: {model}, {settings}",
       "queue": {

@@ -89,9 +89,9 @@ export function catalogFor(
 }
 
 /**
- * Antigravity model ids already name their reasoning tier, so the composer
- * shows no separate effort control for that backend. The Ollama preset ignores
- * the built-in backend's depth, so it gets none either.
+ * Whether the backend takes an effort of its own. Antigravity does not: its model ids name the
+ * effort, so the slider picks between ids instead (`composer-model-rows.ts`). The Ollama preset
+ * ignores the built-in backend's depth.
  */
 export function hasEffortControl(
   provider: AgentProvider,

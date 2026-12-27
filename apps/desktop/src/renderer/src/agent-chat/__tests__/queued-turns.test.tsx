@@ -53,7 +53,7 @@ function renderChat(): void {
 }
 
 async function send(text: string): Promise<void> {
-  const textbox = screen.getByRole('textbox', { name: /do anything/i })
+  const textbox = screen.getByRole('textbox', { name: /ask, or type @/i })
   await userEvent.click(textbox)
   await userEvent.type(textbox, text)
   await act(async () => {
@@ -89,7 +89,9 @@ function queuedTexts(): string[] {
 
 async function startTurn(): Promise<void> {
   renderChat()
-  await waitFor(() => expect(screen.getByRole('textbox', { name: /do anything/i })).toBeVisible())
+  await waitFor(() =>
+    expect(screen.getByRole('textbox', { name: /ask, or type @/i })).toBeVisible()
+  )
   await send('first')
   await screen.findByRole('button', { name: 'Stop' })
 }
@@ -147,7 +149,7 @@ describe('queued agent messages', () => {
   it('keeps the prompt editable during a turn and sends queued messages in order as turns end', async () => {
     await startTurn()
 
-    expect(screen.getByRole('textbox', { name: /do anything/i })).toHaveAttribute(
+    expect(screen.getByRole('textbox', { name: /ask, or type @/i })).toHaveAttribute(
       'contenteditable',
       'true'
     )
@@ -395,7 +397,7 @@ describe('queued agent messages', () => {
   ] as const)('returns focus to the prompt after %s', async (_label, action) => {
     await startTurn()
     await send('queued')
-    const prompt = screen.getByRole('textbox', { name: /do anything/i })
+    const prompt = screen.getByRole('textbox', { name: /ask, or type @/i })
 
     if (action === 'remove') {
       await userEvent.click(screen.getByRole('button', { name: 'Remove queued message' }))
@@ -492,7 +494,7 @@ describe('queued agent messages', () => {
 
   it('returns focus to the prompt after Stop', async () => {
     await startTurn()
-    const prompt = screen.getByRole('textbox', { name: /do anything/i })
+    const prompt = screen.getByRole('textbox', { name: /ask, or type @/i })
 
     await userEvent.click(screen.getByRole('button', { name: 'Stop' }))
 

@@ -398,7 +398,8 @@
     "composer": {
       "currentNote": "Aktuális jegyzet",
       "removeAttachment": "Eltávolítás: {label}",
-      "placeholder": "Bármit elvégezhet a memrynote-ban… @ jegyzetek, feladatok és események említéséhez",
+      "placeholder": "Kérdezzen, vagy írjon @ jelet az említéshez",
+      "add": "Hozzáadás az üzenethez",
       "send": "Küldés",
       "connectedTools": "Csatlakoztatott eszközök",
       "connectTool": "Csatlakoztatás: {tool}",
@@ -431,7 +432,6 @@
         "local": "Helyi"
       },
       "access": {
-        "vaultOnly": "Csak a széf",
         "computerAccess": "Számítógép-hozzáférés"
       },
       "webSearch": {
@@ -444,14 +444,13 @@
         "search": "Modellek keresése…",
         "useCustom": "„{query}” használata",
         "localEmpty": "Nem található modell – ellenőrizze a Beállításokat",
-        "localSetup": "Konfigurálás a Beállításokban…",
         "cliSetup": "Nem található – konfigurálás a Beállításokban…",
-        "runtimeUnavailable": "Az ügynök nem érhető el – Beállítások megnyitása…"
+        "runtimeUnavailable": "Az ügynök nem érhető el – Beállítások megnyitása…",
+        "addProvider": "Másik szolgáltató csatlakoztatása"
       },
       "settings": {
         "effort": "Ráfordítás"
       },
-      "includeCurrentNote": "Aktuális jegyzet bevonása",
       "chooseModel": "Modell kiválasztása",
       "claudeSettings": {
         "reasoning": {
@@ -459,7 +458,6 @@
           "medium": "Közepes",
           "high": "Magas",
           "extraHigh": "Extra magas",
-          "extraHighDefault": "Extra magas (alapértelmezett)",
           "max": "Maximális"
         }
       },
@@ -467,21 +465,16 @@
         "reasoning": {
           "low": "Alacsony",
           "medium": "Közepes",
-          "mediumDefault": "Közepes (alapértelmezett)",
           "high": "Magas",
           "extraHigh": "Extra magas"
         }
       },
       "localSettings": {
         "reasoning": {
-          "defaultLabel": "Alapértelmezett",
           "default": "Alapértelmezett mélység",
           "high": "Magas",
           "max": "Maximális"
         }
-      },
-      "permissions": {
-        "access": "Hozzáférés"
       },
       "modelSettingsLabel": "Ügynök modellbeállításai: {model}, {settings}",
       "queue": {

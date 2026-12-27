@@ -52,15 +52,20 @@ its executable bit between that check and the moment a turn actually starts, the
 away with a `Claude CLI failed to start: ...` (or `Codex CLI failed to start: ...`,
 `Antigravity CLI failed to start: ...`) error naming the
 reason, and the conversation is free to accept a new message as soon as the CLI is back.
-A CLI that is not detected is not hidden: the composer's model picker still lists the Claude, Codex
-and Antigravity sections with a muted "Not detected — set up in Settings…" row that opens
+The composer's model picker shows a tab for each provider you can use now. While a CLI is not
+detected, or no local model is set up, a **+** after the tabs opens
 [Settings -> AI Assistant -> Agent Permissions](/user-guide/settings#agent-permissions), where a
 CLI agents group shows the live detection status of each CLI (version when found) alongside install
 and sign-in instructions (`claude login` / `codex login` / a first interactive `agy` run).
 
-Antigravity models carry their own reasoning tier in the model id (`gemini-3.1-pro-high` versus
-`-low`), so picking an Antigravity model replaces the separate reasoning control rather than adding
-to it. Any model id your Google account can reach can be typed in, not only the listed presets.
+Antigravity names the reasoning effort in the model id (`gemini-4-neon-high` versus `-low`). The
+picker shows such a model once, and the **Effort** slider switches between its ids. Any model id your
+Google account can reach can be typed in the search box, not only the listed ones.
+
+The Claude, Codex and Antigravity lists come from the CLI itself, so a new model appears without a
+memrynote update. Each list shows only the newest release of a model family: when `gpt-6.3-astra`
+is available, `gpt-6.2-astra` is left out. An older model you already picked keeps its row and keeps
+working until you pick another one, and you can type its id in the search box to pick it again.
 
 When the model exposes its reasoning (Claude thinking, Codex reasoning summaries, and local models
 that stream reasoning), the reply opens with a "Thinking…" block that follows the reasoning as it
@@ -273,20 +278,24 @@ finish, so a backend is never left running in the background after memrynote is 
 has to be forced closed does not get to finish writing its own scratch files, so the unfinished reply
 is lost; your message and the rest of the conversation are kept.
 
-The prompt bar holds four controls. The **+** button opens the mention picker and the per-turn
-permissions menu; a dot on the button means at least one permission differs from your defaults. The
-first chip shows the active provider and model, and its menu switches either. The second chip sets
-reasoning effort. The microphone dictates a prompt by voice, and the arrow sends the turn.
+The prompt bar has two menus. The **+** button adds to the next message: the current note, a mention,
+or a text file. It also grants the turn **Web search** or **Computer access**. Everything you add
+shows as a chip above the text, and the **×** on a chip removes it. With no access chip, the turn
+stays in the vault.
+
+The model name opens the model picker. Pick a provider tab to go back to the model you last used
+there, pick a model, and set how long it thinks with the **Effort** slider. The microphone dictates a
+prompt by voice, and the arrow sends the turn.
 
 The provider is pinned per conversation; changing it after messages exist updates the conversation
 and records the switch in the chat history. Claude and Codex expose prompt-time reasoning effort
 settings, with provider-specific settings shown only for the active provider. The built-in model
 connection offers **Default**, **High**, and **Max** depth for any preset except Ollama; see
-[Provider Setup](/user-guide/ai/provider-setup#agent-chat-built-in-model). The permissions menu
-starts from your default Agent Permissions setting, then lets you send a single turn as **Vault
-only** or **Computer access**, and optionally allow web search for that turn.
+[Provider Setup](/user-guide/ai/provider-setup#agent-chat-built-in-model). Access starts from
+your default Agent Permissions setting: when that is **Computer access**, its chip is there from the
+start.
 
-**Vault only** keeps the CLI backend constrained to memrynote vault tools. **Computer access** gives the
+Without **Computer access**, the CLI backend is constrained to memrynote vault tools. The chip gives the
 backend broader local CLI access for that turn. Web search is passed through only when the selected
 backend supports it.
 
