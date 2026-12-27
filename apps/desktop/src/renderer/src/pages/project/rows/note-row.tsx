@@ -1,3 +1,4 @@
+import { memo } from 'react'
 import { useT } from '@memry/i18n/renderer'
 import { FileText, X } from '@/lib/icons'
 import { NoteIconDisplay } from '@/lib/render-note-icon'
@@ -13,21 +14,30 @@ interface NoteRowProps {
   onColorChange?: (noteId: string, iconColor: string | null) => void
   /** Supplied only in the overview rail, where a pinned note can be unpinned. */
   onUnpin?: (noteId: string) => void
+  ariaSetSize?: number
+  ariaPosInSet?: number
+  rowKey?: string
 }
 
-export const NoteRow = ({
+export const NoteRow = memo(function NoteRow({
   note,
   onOpen,
   onIconChange,
   onColorChange,
-  onUnpin
-}: NoteRowProps): React.JSX.Element => {
+  onUnpin,
+  ariaSetSize,
+  ariaPosInSet,
+  rowKey
+}: NoteRowProps): React.JSX.Element {
   const { t, i18n } = useT('tasks')
   const relative = useRelativeTime(note.modifiedAt, i18n.language)
   const noteIconColor = note.iconColor ?? null
 
   return (
     <HubRow
+      ariaSetSize={ariaSetSize}
+      ariaPosInSet={ariaPosInSet}
+      rowKey={rowKey}
       leading={
         <IconPickerButton
           hasIcon={!!note.emoji}
@@ -73,4 +83,4 @@ export const NoteRow = ({
       <span className={HUB_ROW_TITLE}>{note.title}</span>
     </HubRow>
   )
-}
+})

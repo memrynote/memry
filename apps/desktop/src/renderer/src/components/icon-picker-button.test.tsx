@@ -16,11 +16,13 @@ vi.mock('@/components/note/note-title/EmojiPicker', () => ({
 
 // The real Radix Popover does not open on click in jsdom. Stub the wrapper so the
 // trigger click flips `onOpenChange(true)` and the content renders only when open.
+const popoverMountSpy = vi.fn()
 vi.mock('@/components/ui/popover', async () => {
   const React = await import('react')
   return {
-    Popover: ({ open, onOpenChange, children }: any) =>
-      React.createElement(
+    Popover: ({ open, onOpenChange, children }: any) => {
+      popoverMountSpy(open)
+      return React.createElement(
         React.Fragment,
         null,
         React.Children.map(children, (child: any) =>
@@ -28,7 +30,8 @@ vi.mock('@/components/ui/popover', async () => {
             ? React.cloneElement(child, { open, onOpenChange })
             : child
         )
-      ),
+      )
+    },
     PopoverTrigger: ({ children, onOpenChange }: any) =>
       React.cloneElement(children, {
         onClick: (e: any) => {
@@ -252,5 +255,27 @@ describe('IconPickerButton', () => {
 
     fireEvent.click(screen.getByText('Close'))
     expect(screen.queryByTestId('emoji-picker')).toBeFalsy()
+  })
+
+  it('defers mounting Popover while closed and exposes dialog ARIA attributes', async () => {
+    popoverMountSpy.mockClear()
+    render(
+      <IconPickerButton hasIcon={false} onIconChange={vi.fn()} ariaLabel="Set icon">
+        <span>📝</span>
+      </IconPickerButton>
+    )
+
+    const trigger = screen.getByRole('button', { name: 'Set icon' })
+    expect(trigger).toHaveAttribute('aria-haspopup', 'dialog')
+    expect(trigger).toHaveAttribute('aria-expanded', 'false')
+    expect(popoverMountSpy).not.toHaveBeenCalled()
+
+    fireEvent.click(trigger)
+    expect(await screen.findByTestId('emoji-picker')).toBeInTheDocument()
+    expect(popoverMountSpy).toHaveBeenCalledWith(true)
+
+    fireEvent.click(screen.getByText('Close'))
+    expect(screen.queryByTestId('emoji-picker')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Set icon' })).toHaveFocus()
   })
 })
