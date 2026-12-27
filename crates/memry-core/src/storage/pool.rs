@@ -50,6 +50,27 @@ pub(crate) struct Reader<'pool> {
     conn: Option<Box<Connection>>,
 }
 
+/// Releases a reserved reader-creation slot if `open_one` unwinds.
+struct ReservedSlot<'pool> {
+    pool: &'pool ReaderPool,
+    armed: bool,
+}
+
+impl Drop for ReservedSlot<'_> {
+    fn drop(&mut self) {
+        if !self.armed {
+            return;
+        }
+        let mut state = self
+            .pool
+            .state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        state.created = state.created.saturating_sub(1);
+        self.pool.returned.notify_one();
+    }
+}
+
 impl ReaderPool {
     /// Opens the first read-only connection on `path`; additional connections
     /// up to `budget.reader_count(profile)` open lazily on concurrent demand.
@@ -96,8 +117,19 @@ impl ReaderPool {
     }
 
     fn checkout_within(&self, wait: Duration) -> Result<Reader<'_>, StorageError> {
+        self.checkout_with_open(wait, || {
+            Self::open_one(&self.path, self.profile, self.budget)
+        })
+    }
+
+    fn checkout_with_open(
+        &self,
+        wait: Duration,
+        mut open: impl FnMut() -> Result<Box<Connection>, StorageError>,
+    ) -> Result<Reader<'_>, StorageError> {
         let deadline = Instant::now() + wait;
         let mut state = self.lock()?;
+        let mut open_failed = false;
         loop {
             if let Some(conn) = state.idle.pop() {
                 return Ok(Reader {
@@ -105,11 +137,16 @@ impl ReaderPool {
                     conn: Some(conn),
                 });
             }
-            if state.created < self.max_readers {
+            if !open_failed && state.created < self.max_readers {
                 state.created += 1;
                 drop(state);
-                match Self::open_one(&self.path, self.profile, self.budget) {
+                let mut reserved = ReservedSlot {
+                    pool: self,
+                    armed: true,
+                };
+                match open() {
                     Ok(conn) => {
+                        reserved.armed = false;
                         return Ok(Reader {
                             pool: self,
                             conn: Some(conn),
@@ -120,8 +157,18 @@ impl ReaderPool {
                         // readers, but at least one reader is already open and
                         // will return to `idle`.
                         eprintln!("memry-core: lazy reader open fell back to wait: {err}");
+                        open_failed = true;
                         state = self.lock()?;
-                        state.created -= 1;
+                        reserved.armed = false;
+                        state.created = state.created.saturating_sub(1);
+                        // Re-check `idle` immediately: a reader returned while
+                        // `open` was running already fired `notify_one()`.
+                        if let Some(conn) = state.idle.pop() {
+                            return Ok(Reader {
+                                pool: self,
+                                conn: Some(conn),
+                            });
+                        }
                     }
                 }
             }
@@ -320,5 +367,47 @@ mod tests {
 
         pool.shrink_memory();
         assert_eq!(pool.created_count(), 1);
+    }
+
+    #[test]
+    fn a_reader_returned_during_a_failed_lazy_open_is_claimed_without_waiting() {
+        let (_dir, pool) = pool();
+        let mut r1 = Some(pool.checkout().expect("first reader"));
+        assert_eq!(pool.created_count(), 1);
+
+        // Return `r1` while lazy `open` is running and failing (as happens when
+        // another thread returns the first reader while `open_one` fails on an
+        // unlinked DB). With `Duration::ZERO`, falling straight into
+        // `wait_timeout` without re-checking `idle` would falsely exhaust.
+        let claimed = pool.checkout_with_open(Duration::ZERO, || {
+            drop(r1.take());
+            Err(StorageError::Failed {
+                what: "simulated unlinked file".to_owned(),
+            })
+        });
+        assert!(
+            claimed.is_ok(),
+            "must claim the returned reader immediately without sleeping"
+        );
+        assert_eq!(pool.created_count(), 1);
+    }
+
+    #[test]
+    fn an_unwinding_lazy_open_releases_its_reserved_slot() {
+        let (_dir, pool) = pool();
+        let _r1 = pool.checkout().expect("first reader");
+        assert_eq!(pool.created_count(), 1);
+
+        let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let _ = pool.checkout_with_open(Duration::ZERO, || {
+                panic!("simulated unwind during open_one");
+            });
+        }));
+        assert!(outcome.is_err());
+        assert_eq!(
+            pool.created_count(),
+            1,
+            "the reserved slot was released on unwind"
+        );
     }
 }

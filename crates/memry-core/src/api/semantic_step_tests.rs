@@ -557,7 +557,7 @@ async fn disable_during_a_step_leaves_no_vectors_db_behind() {
 }
 
 #[tokio::test]
-async fn release_drops_cached_vectors_db_handles_on_memory_warning_and_idle_background() {
+async fn release_shrinks_cached_vectors_db_without_dropping_the_handle() {
     let s = setup().await;
     s.write("a", "Alpha", "the first note body");
     s.finish().await;
@@ -568,22 +568,15 @@ async fn release_drops_cached_vectors_db_handles_on_memory_warning_and_idle_back
         "active vault holds a cached vectors.db handle"
     );
 
-    // Idle Background release drops the cached vectors.db handle.
+    // Idle Background and MemoryWarning shrink SQLite caches in place while
+    // keeping the single-connection handle cached (avoiding a main-thread WAL
+    // checkpoint and avoiding a full `PRAGMA quick_check` reopen on foreground).
     s.semantic.release(ReleaseReason::Background);
-    assert!(
-        lock(&s.semantic.vectors).is_empty(),
-        "idle background release dropped cached vectors.db handles"
-    );
-    // Subsequent status lazily reopens vectors.db and keeps the same counts.
-    assert_eq!(s.semantic.status(s.vault.clone()).embedded_notes, 1);
     assert_eq!(lock(&s.semantic.vectors).len(), 1);
+    assert_eq!(s.semantic.status(s.vault.clone()).embedded_notes, 1);
 
-    // MemoryWarning also drops the cached vectors.db handle.
     s.semantic.release(ReleaseReason::MemoryWarning);
-    assert!(
-        lock(&s.semantic.vectors).is_empty(),
-        "memory warning dropped cached vectors.db handles"
-    );
+    assert_eq!(lock(&s.semantic.vectors).len(), 1);
     assert_eq!(s.semantic.status(s.vault.clone()).embedded_notes, 1);
 }
 

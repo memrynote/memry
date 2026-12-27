@@ -165,21 +165,20 @@ impl SemanticSearch {
 
     /// `Background` unloads unless the embedder is running. `MemoryWarning`
     /// always unloads, and the next step stops with `MemoryPressure`.
-    ///
-    /// Also releases cached `vectors.db` handles and reclaims clean SQLite page
-    /// caches across the process when the embedder is idle or under memory
-    /// pressure, never blocking the caller thread.
     pub fn release(&self, reason: ReleaseReason) {
         self.host.release(reason);
-        let release_caches = match reason {
+        // Reclaim clean SQLite page caches when idle or under memory pressure
+        // without blocking the caller thread (iOS invokes this on @MainActor)
+        // and without closing cached `vectors.db` handles, which would run a
+        // WAL checkpoint/fsync on the main thread, race with `disable()`, and
+        // trigger a full `PRAGMA quick_check` on the next foreground reopen.
+        let shrink_caches = match reason {
             ReleaseReason::MemoryWarning => true,
             ReleaseReason::Background => self.host.is_idle(),
         };
-        if release_caches {
-            if let Ok(mut handles) = self.vectors.try_lock() {
-                let dropped: Vec<Db> = handles.drain().map(|(_, db)| db).collect();
-                drop(handles);
-                for db in &dropped {
+        if shrink_caches {
+            if let Ok(handles) = self.vectors.try_lock() {
+                for db in handles.values() {
                     db.try_shrink_memory();
                 }
             }
