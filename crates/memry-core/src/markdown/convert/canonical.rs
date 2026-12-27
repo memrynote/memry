@@ -117,6 +117,28 @@ fn read_keeps_all<T: ReadTxn>(txn: &T, fragment: &str, max_roots: usize) -> bool
     })
 }
 
+/// Single-pass fallback for `unrepresentable`, `dropped_elements`, and losslessness
+/// when serialization did not produce a [`ReadSummary`] (e.g. writing ranges or
+/// projected table order). Falls back to [`find_unrepresentable_nodes`] only when
+/// `read_fragment` fails.
+pub(super) fn fallback_read_stats<T: ReadTxn>(
+    txn: &T,
+    fragment: &str,
+    max_roots: usize,
+) -> (Vec<String>, usize, bool) {
+    let Some(frag) = txn.get_xml_fragment(fragment) else {
+        return (Vec::new(), 0, true);
+    };
+    match read_fragment(Schema::memry(), txn, &frag) {
+        Ok(read) => {
+            let lossless =
+                read.removed == 0 && read.lost == 0 && read.doc.children().len() <= max_roots;
+            (read.unrepresentable, read.removed, lossless)
+        }
+        Err(_) => (find_unrepresentable_nodes(txn, fragment), 0, false),
+    }
+}
+
 /// What `find_unrepresentable_nodes` names for a tree nested past `limits::MAX_NESTING_DEPTH`.
 pub const TOO_DEEP: &str = "<nesting too deep>";
 

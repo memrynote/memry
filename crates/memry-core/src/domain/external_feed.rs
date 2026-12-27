@@ -339,7 +339,7 @@ fn author(
     }
 
     let (sink, authored) = collecting_sink();
-    let document = epoch::open_for_write(&tx, device_id, note_id, sink)?;
+    let document = epoch::open_unshared_for_write(&tx, device_id, note_id, sink)?;
     let empty = body_is_empty(&document)?;
     let seed = write == Write::SeedIfEmpty;
     // The body as the write-back would write it. One this build cannot write out
@@ -354,7 +354,9 @@ fn author(
             embeds,
             ..SerializeOptions::default()
         };
-        let Some(body) = converter.serialize_note_body(&document, BODY_FRAGMENT, &options) else {
+        let Some((body, lossless)) =
+            converter.serialize_note_body_checked(&document, BODY_FRAGMENT, &options, 1)
+        else {
             if seed {
                 return Ok(FeedOutcome::BodyPresent);
             }
@@ -383,14 +385,13 @@ fn author(
         if seed {
             return Ok(FeedOutcome::BodyPresent);
         }
-        if !body.unrepresentable.is_empty() || !converter.reads_losslessly(&document, BODY_FRAGMENT)
-        {
+        if !body.unrepresentable.is_empty() || !lossless {
             return refuse(tx, note_id, now_ms, Refusal::BodyNotRepresentable);
         }
         Some(body)
     };
-    let outcome = converter.replace_body(
-        &document,
+    let outcome = converter.replace_unshared_body(
+        document,
         markdown,
         ReplaceOptions {
             note_path,
