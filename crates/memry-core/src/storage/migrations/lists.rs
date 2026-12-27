@@ -338,6 +338,11 @@ pub const DATA_MIGRATIONS: &[Migration] = &[
         name: "large_notes_suggest_links_attach_indexes",
         sql: include_str!("data/0064_large_notes_suggest_links_attach_indexes.sql"),
     },
+    Migration {
+        version: 65,
+        name: "aliases_inbox_tags_indexes",
+        sql: include_str!("data/0065_aliases_inbox_tags_indexes.sql"),
+    },
 ];
 
 /// `index.db`: the rebuildable search and link index.

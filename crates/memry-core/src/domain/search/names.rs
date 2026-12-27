@@ -149,24 +149,26 @@ fn alias_hits(
 /// Each live note's, or each live journal day's, stored alias list. An
 /// unreadable list is an error, not a note without aliases.
 ///
-/// Notes are read `NOT INDEXED`: the planner otherwise walks the live-title
-/// index and seeks every live note's row for its aliases, which few hold.
+/// Both branches read migration 0065's partial covering indexes
+/// (`idx_notes_live_aliases`, `idx_journal_aliases_nonnull`). `CROSS JOIN`
+/// pins `journal_aliases` as the outer loop so sparse alias tables never scan
+/// `journal_entries`.
 fn stored_aliases(
     data: &Connection,
     kind: SearchType,
 ) -> Result<Vec<(String, Vec<String>)>, StorageError> {
     let sql = match kind {
         SearchType::Journal => {
-            "SELECT j.id, a.aliases FROM journal_entries j
-             JOIN journal_aliases a ON a.journal_id = j.id
-             WHERE j.deleted_at IS NULL AND a.aliases IS NOT NULL"
+            "SELECT j.id, a.aliases FROM journal_aliases a
+             CROSS JOIN journal_entries j ON j.id = a.journal_id
+             WHERE a.aliases IS NOT NULL AND j.deleted_at IS NULL"
         }
         _ => {
-            "SELECT id, aliases FROM notes NOT INDEXED
+            "SELECT id, aliases FROM notes
              WHERE deleted_at IS NULL AND aliases IS NOT NULL"
         }
     };
-    let mut statement = data.prepare(sql).map_err(failed)?;
+    let mut statement = data.prepare_cached(sql).map_err(failed)?;
     let rows = statement
         .query_map([], |row| {
             Ok((row.get::<_, String>(0)?, row.get::<_, Option<String>>(1)?))
