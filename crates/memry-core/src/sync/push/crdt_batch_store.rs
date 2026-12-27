@@ -406,6 +406,7 @@ impl PushCoordinator {
                             reason,
                         } => {
                             let at = retry_at(now, attempts);
+                            crate::sync::fresh_body::clear(&tx, &doc_id)?;
                             outbox::defer(&tx, &outbox_ids, &reason, Some(at))?;
                             body_state::record(&tx, &doc_id, PushEvent::Failed, now)?;
                             rejected_rows += outbox_ids.len();

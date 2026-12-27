@@ -2,8 +2,9 @@
 
 use rusqlite::{Connection, params};
 
-use super::{MAX_CRDT_UPDATES_PER_BATCH, OP_CRDT_UPDATE, OP_CREATE, OP_DELETE, OutboxRow, failed};
+use super::{MAX_CRDT_UPDATES_PER_BATCH, OP_CRDT_UPDATE, OP_DELETE, OutboxRow, failed};
 use crate::api::errors::StorageError;
+use crate::sync::fresh_body::FRESH_BODY_PREFIX;
 
 /// How many of one document's rows a CRDT batch claims. The default is one
 /// request's worth of unmerged rows; a merging flush claims more
@@ -112,9 +113,10 @@ pub fn claim(
 ///
 /// Only documents provably absent from the server are eligible:
 /// - `item_type = 'note'` (excludes deterministic `journal` day IDs)
-/// - the note's initial `create` record is still unpushed in `outbox` (once
-///   pushed and acked, peers can see and edit the note, so any later body edit
-///   must go through `/sync/crdt/updates` rather than an unclaimed snapshot)
+/// - carries the durable `sync.fresh_body:<id>` marker written on fresh local
+///   note creation and permanently cleared on the first outbox ack, CRDT push,
+///   settlement, `local_only` toggle, delete, or remote landing (notes created
+///   on older builds lack the marker and are never misclassified as fresh)
 /// - no `note_body_sync` push has ever been sent, confirmed, or snapshotted
 /// - no `crdt:<id>` cursor, no `Namespace::Server` rows in `yjs_updates` / `yjs_snapshots`
 /// - no `sync_items` row with `server_cursor IS NOT NULL` or `deleted_at IS NOT NULL`
@@ -142,8 +144,7 @@ pub fn claim_fresh_crdt_docs(
                 AND (o.next_attempt_at IS NULL OR o.next_attempt_at <= ?1)
                 AND o.item_id NOT IN (SELECT value FROM json_each(?3))
                 AND EXISTS (
-                    SELECT 1 FROM outbox rec
-                     WHERE rec.item_type = 'note' AND rec.item_id = o.item_id AND rec.op = ?5
+                    SELECT 1 FROM meta fm WHERE fm.key = ?5 || o.item_id
                 )
                 AND NOT EXISTS (
                     SELECT 1 FROM note_body_sync nbs
@@ -187,7 +188,13 @@ pub fn claim_fresh_crdt_docs(
         .map_err(failed)?;
     let doc_ids: Vec<String> = id_stmt
         .query_map(
-            params![now_ms, OP_CRDT_UPDATE, skipped, max_docs as i64, OP_CREATE],
+            params![
+                now_ms,
+                OP_CRDT_UPDATE,
+                skipped,
+                max_docs as i64,
+                FRESH_BODY_PREFIX
+            ],
             |row| row.get(0),
         )
         .map_err(failed)?

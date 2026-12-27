@@ -143,7 +143,7 @@ pub fn create_dated(
 ) -> Result<Durable<String>, StorageError> {
     outbox::commit(
         conn,
-        &outbox::Change::create(ITEM_TYPE, note.id),
+        &outbox::Change::upsert(ITEM_TYPE, note.id),
         now_ms,
         |tx| create_dated_in(tx, note, Some(&[]), device_id, now_ms, dates),
     )
@@ -238,6 +238,7 @@ pub fn delete(
             crate::domain::canvas::delete_owned_in(tx, note_id, device_id, now_ms)?;
             leave_projects::leave_projects(tx, note_id, device_id, now_ms)?;
             record_deleted_note(tx, note_id, now_ms)?;
+            crate::sync::fresh_body::clear(tx, note_id)?;
             tombstone_local(tx, ITEM_TYPE, note_id, device_id, now_ms)
         },
     )

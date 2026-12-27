@@ -16,7 +16,7 @@ pub fn create_dated_with_icon_color(
 ) -> Result<Durable<String>, StorageError> {
     outbox::commit(
         conn,
-        &outbox::Change::create(ITEM_TYPE, note.id),
+        &outbox::Change::upsert(ITEM_TYPE, note.id),
         now_ms,
         |tx| {
             create_dated_in_with_icon_color(
@@ -69,6 +69,7 @@ pub(crate) fn create_dated_in_with_icon_color(
     }
     let stored = insert_local(tx, ITEM_TYPE, note.id, payload, now_ms)?;
     seed_body(tx, note.id, note.content, now_ms)?;
+    crate::sync::fresh_body::mark(tx, note.id)?;
     Ok(stored)
 }
 

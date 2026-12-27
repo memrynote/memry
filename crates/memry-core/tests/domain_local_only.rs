@@ -158,8 +158,8 @@ fn an_ordinary_note_queues_its_record_and_its_body() {
     type_line(&db, "n1", "a", "hello");
     rename(&db, "n1", "Renamed");
 
-    // The rename's record row supersedes the create's and preserves `create` until acked.
-    assert_eq!(ops(&db), ["crdt-update", "create"]);
+    // The rename's record row supersedes the create's: one row per record.
+    assert_eq!(ops(&db), ["crdt-update", "upsert"]);
 }
 
 #[test]
@@ -211,7 +211,7 @@ fn a_note_with_no_files_row_is_never_withheld() {
         .acknowledge();
         Ok(())
     });
-    assert_eq!(ops(&db), ["create"]);
+    assert_eq!(ops(&db), ["upsert"]);
 }
 
 #[test]
@@ -225,7 +225,7 @@ fn turning_it_on_drops_the_rows_queued_before_the_toggle() {
     let change = set(&db, "n1", true).expect("on");
 
     assert_eq!(change, LocalOnlyChange::Enabled { dropped: 2 });
-    assert_eq!(queued(&db), [("n2".to_owned(), "create".to_owned())]);
+    assert_eq!(queued(&db), [("n2".to_owned(), "upsert".to_owned())]);
     assert_eq!(
         set(&db, "n1", true).expect("again"),
         LocalOnlyChange::Unchanged

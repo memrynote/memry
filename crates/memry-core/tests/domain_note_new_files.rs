@@ -403,7 +403,7 @@ fn a_new_files_properties_and_aliases_go_in_with_its_dates_in_one_write() {
         assert_eq!(note["properties"], json!({ "status": "Draft" }), "{note}");
         assert_eq!(note["aliases"], json!(["Roadmap"]), "{note}");
         assert_eq!(note["clock"], json!({ DEVICE: 1 }), "{note}");
-        assert_eq!(outbox(db)[0], ("create".to_owned(), "n1".to_owned()));
+        assert_eq!(outbox(db)[0], ("upsert".to_owned(), "n1".to_owned()));
         // The baseline: a key the file dropped leaves the record, where a fill would keep it.
         let after = json!({ "owner": "Kaan" }).as_object().cloned().unwrap();
         run(db, |conn| {
@@ -494,7 +494,7 @@ fn a_project_name_no_project_has_links_nothing_and_still_creates_the_note() {
         Adopted::Created("n1".to_owned())
     );
     assert!(work_links(&db).is_empty());
-    assert_eq!(outbox(&db), [("create".to_owned(), "n1".to_owned())]);
+    assert_eq!(outbox(&db), [upsert("n1")]);
 }
 
 #[test]
@@ -531,10 +531,9 @@ fn a_batch_of_new_files_links_each_note_to_its_project() {
     assert_eq!(links, [note_link("n1"), note_link("n2")]);
     // Each note also queues its body's `crdt-update`; the record and the project go up once.
     let queued = outbox(&db);
-    for (op, id) in [("create", "n1"), ("create", "n2"), ("upsert", "p-work")] {
-        let wanted = (op.to_owned(), id.to_owned());
+    for id in ["n1", "n2", "p-work"] {
         assert_eq!(
-            queued.iter().filter(|row| **row == wanted).count(),
+            queued.iter().filter(|row| **row == upsert(id)).count(),
             1,
             "{id}: {queued:?}"
         );

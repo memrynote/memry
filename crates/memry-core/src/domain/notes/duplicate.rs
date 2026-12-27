@@ -78,7 +78,8 @@ pub fn duplicate(
     }
     insert_local(&tx, ITEM_TYPE, new_id, payload, now_ms)?;
     seed_body(&tx, new_id, "", now_ms)?;
-    outbox::enqueue(&tx, &outbox::Change::create(ITEM_TYPE, new_id), now_ms)?;
+    crate::sync::fresh_body::mark(&tx, new_id)?;
+    outbox::enqueue(&tx, &outbox::Change::upsert(ITEM_TYPE, new_id), now_ms)?;
     if let Some(update) = update {
         body_write::append_in(&tx, ITEM_TYPE, new_id, &update, now_ms)?;
     }

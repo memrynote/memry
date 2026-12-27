@@ -101,7 +101,7 @@ fn a_create_writes_the_payload_the_projection_and_the_queue_row_together() {
         assert_eq!(text, "");
         assert_eq!(seed, None);
 
-        assert_eq!(outbox_ops(conn, "note1"), vec!["create".to_owned()]);
+        assert_eq!(outbox_ops(conn, "note1"), vec!["upsert".to_owned()]);
         Ok(())
     })
     .expect("create");
@@ -131,7 +131,7 @@ fn a_rename_merges_into_the_stored_payload_and_advances_the_clock() {
         assert_eq!(title, "Renamed");
 
         // A record enqueue supersedes the earlier one for the same key.
-        assert_eq!(outbox_ops(conn, "note1"), vec!["create".to_owned()]);
+        assert_eq!(outbox_ops(conn, "note1"), vec!["upsert".to_owned()]);
         Ok(())
     })
     .expect("rename");

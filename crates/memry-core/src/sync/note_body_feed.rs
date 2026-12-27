@@ -533,10 +533,10 @@ pub fn covers_through(conn: &Connection, doc_id: &str) -> Result<Option<i64>, St
 }
 
 /// Every live document this device holds body state for: a body cursor, or a
-/// row in either namespace of the update log. Brand-new local notes queued for
-/// initial creation (`outbox.op = 'create'`, `server_cursor IS NULL`, and no
-/// server body rows or cursor) have never existed on the server and are left
-/// out, matching `body_heal::owe_unread_documents`.
+/// row in either namespace of the update log. Brand-new local notes carrying
+/// `sync.fresh_body:<id>` with no server cursor, body state, or body push
+/// history have never existed on the server and are left out, matching
+/// `body_heal::owe_unread_documents`.
 fn documents_with_body_state(conn: &Connection) -> Result<Vec<String>, StorageError> {
     let mut statement = conn
         .prepare(
@@ -552,8 +552,8 @@ fn documents_with_body_state(conn: &Connection) -> Result<Vec<String>, StorageEr
                SELECT substr(doc_id, 7) AS id FROM yjs_snapshots WHERE doc_id LIKE 'local.%'
              ) AS local_only
              WHERE NOT (
-               EXISTS (SELECT 1 FROM outbox o
-                        WHERE o.item_type = 'note' AND o.item_id = local_only.id AND o.op = 'create')
+               EXISTS (SELECT 1 FROM meta fm
+                        WHERE fm.key = 'sync.fresh_body:' || local_only.id)
                AND NOT EXISTS (SELECT 1 FROM sync_items si
                                 WHERE si.item_type = 'note' AND si.item_id = local_only.id
                                   AND si.server_cursor IS NOT NULL)

@@ -79,7 +79,7 @@ impl NotesWriter {
         let now = now_ms();
         self.db.call_blocking(|conn| {
             let dates = dates.unwrap_or((now, now));
-            let change = outbox::Change::create(notes::ITEM_TYPE, &id);
+            let change = outbox::Change::upsert(notes::ITEM_TYPE, &id);
             outbox::commit(conn, &change, now, |tx| {
                 notes::create_dated_in_with_icon_color(
                     tx,
