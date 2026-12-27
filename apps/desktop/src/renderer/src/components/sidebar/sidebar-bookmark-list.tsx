@@ -5,6 +5,15 @@
  */
 
 import * as React from 'react'
+import {
+  defaultRangeExtractor,
+  measureElement as defaultMeasureElement,
+  observeElementRect,
+  useVirtualizer,
+  type Range,
+  type Rect,
+  type Virtualizer
+} from '@tanstack/react-virtual'
 import { Star, MoreHorizontal, Trash2 } from '@/lib/icons'
 
 import { cn } from '@/lib/utils'
@@ -34,6 +43,323 @@ import { bookmarkIcon, bookmarkSidebarItem } from '@/lib/bookmark-items'
 import type { SidebarItem } from '@/contexts/tabs/types'
 import { useT } from '@memry/i18n/renderer'
 
+export const BOOKMARK_VIRTUALIZE_THRESHOLD = 40
+const BOOKMARK_ROW_HEIGHT_PX = 29
+const BOOKMARK_VIRTUAL_OVERSCAN = 6
+const BOOKMARK_VIRTUAL_INITIAL_RECT: Rect = { width: 220, height: 320 }
+
+function observeScrollElementRect<T extends Element>(
+  instance: Virtualizer<T, Element>,
+  cb: (rect: Rect) => void
+): void | (() => void) {
+  return observeElementRect(instance, (rect) => {
+    if (rect.height === 0 && rect.width === 0) {
+      cb(BOOKMARK_VIRTUAL_INITIAL_RECT)
+      return
+    }
+    cb(rect)
+  })
+}
+
+interface BookmarkRowLabels {
+  untitled: string
+  moreOptions: string
+  remove: string
+}
+
+interface BookmarkContextMenuBodyProps {
+  sidebarItem: SidebarItem
+}
+
+/**
+ * Built lazily inside Radix `<ContextMenuContent>` so closed rows pay zero cost
+ * and closing menus keep their items mounted through Radix's exit animation.
+ */
+function BookmarkContextMenuBody({ sidebarItem }: BookmarkContextMenuBodyProps): React.JSX.Element {
+  return <OpenTargetMenuItems tab={createTabFromSidebarItem(sidebarItem)} />
+}
+
+interface BookmarkDropdownMenuBodyProps {
+  bookmarkId: string
+  sidebarItem: SidebarItem
+  removeLabel: string
+  onRemove: (bookmarkId: string, event: React.MouseEvent) => void
+}
+
+/**
+ * Built lazily inside Radix `<DropdownMenuContent>` so closed rows pay zero cost
+ * and closing menus keep their items mounted through Radix's exit animation.
+ */
+function BookmarkDropdownMenuBody({
+  bookmarkId,
+  sidebarItem,
+  removeLabel,
+  onRemove
+}: BookmarkDropdownMenuBodyProps): React.JSX.Element {
+  return (
+    <>
+      <OpenTargetMenuItems
+        tab={createTabFromSidebarItem(sidebarItem)}
+        component={DropdownMenuItem}
+      />
+      <DropdownMenuSeparator />
+      <DropdownMenuItem
+        onClick={(event) => onRemove(bookmarkId, event)}
+        className="text-destructive focus:text-destructive"
+      >
+        <Trash2 className="size-4 me-2" />
+        {removeLabel}
+      </DropdownMenuItem>
+    </>
+  )
+}
+
+interface BookmarkRowProps {
+  bookmark: BookmarkWithItem
+  isActive: boolean
+  reorderable: boolean
+  labels: BookmarkRowLabels
+  onOpen: (item: SidebarItem, event: React.MouseEvent) => void
+  onMiddleClick: (item: SidebarItem, event: React.MouseEvent) => void
+  onRemove: (bookmarkId: string, event: React.MouseEvent) => void
+  onOverlayOpenChange?: (bookmarkId: string, open: boolean) => void
+}
+
+const BookmarkRow = React.memo(function BookmarkRow({
+  bookmark,
+  isActive,
+  reorderable,
+  labels,
+  onOpen,
+  onMiddleClick,
+  onRemove,
+  onOverlayOpenChange
+}: BookmarkRowProps): React.JSX.Element {
+  const overlayRef = React.useRef({ context: false, dropdown: false })
+  const onOverlayOpenChangeRef = React.useRef(onOverlayOpenChange)
+  React.useEffect(() => {
+    onOverlayOpenChangeRef.current = onOverlayOpenChange
+  }, [onOverlayOpenChange])
+
+  // Clear pinned row state if a virtualized row unmounts while a menu is open.
+  React.useEffect(() => {
+    const id = bookmark.id
+    return () => {
+      const current = overlayRef.current
+      if (current.context || current.dropdown) {
+        overlayRef.current = { context: false, dropdown: false }
+        onOverlayOpenChangeRef.current?.(id, false)
+      }
+    }
+  }, [bookmark.id])
+
+  const updateOverlay = React.useCallback(
+    (field: 'context' | 'dropdown', open: boolean) => {
+      const prev = overlayRef.current
+      const wasOpen = prev.context || prev.dropdown
+      const next = { ...prev, [field]: open }
+      overlayRef.current = next
+      const isOpen = next.context || next.dropdown
+      if (wasOpen !== isOpen) {
+        onOverlayOpenChange?.(bookmark.id, isOpen)
+      }
+    },
+    [bookmark.id, onOverlayOpenChange]
+  )
+
+  const handleContextOpenChange = React.useCallback(
+    (open: boolean) => updateOverlay('context', open),
+    [updateOverlay]
+  )
+
+  const handleDropdownOpenChange = React.useCallback(
+    (open: boolean) => updateOverlay('dropdown', open),
+    [updateOverlay]
+  )
+
+  const sidebarItem = React.useMemo(
+    () => bookmarkSidebarItem(bookmark, labels.untitled),
+    [bookmark, labels.untitled]
+  )
+  const { title, emoji, iconColor } = sidebarItem
+  const isBadgeBookmark =
+    bookmark.itemType === BookmarkItemTypes.NOTE ||
+    bookmark.itemType === BookmarkItemTypes.FOLDER ||
+    bookmark.itemType === BookmarkItemTypes.CANVAS
+
+  return (
+    <SortableBookmarkItem id={bookmark.id} disabled={!reorderable}>
+      <ContextMenu onOpenChange={handleContextOpenChange}>
+        <ContextMenuTrigger asChild>
+          <SidebarMenuButton
+            tooltip={title}
+            onClick={(event) => onOpen(sidebarItem, event)}
+            onMouseDown={(event) => onMiddleClick(sidebarItem, event)}
+            isActive={isActive}
+            className="group h-7 gap-1.5 rounded-[5px] py-0 ps-1 pe-8"
+          >
+            {/* Leading block mirrors the notes tree: expander slot + icon slot */}
+            <span className="flex shrink-0 items-center gap-0.5" aria-hidden="true">
+              <span className="size-4" />
+              <span className="flex size-5 items-center justify-center text-base leading-none">
+                {emoji ? (
+                  <NoteIconDisplay
+                    value={emoji}
+                    badge={isBadgeBookmark}
+                    iconColor={isBadgeBookmark ? iconColor : undefined}
+                    className={isBadgeBookmark ? undefined : 'shrink-0'}
+                  />
+                ) : (
+                  React.createElement(bookmarkIcon(bookmark.itemType), {
+                    className: 'size-4 shrink-0 text-sidebar-foreground'
+                  })
+                )}
+              </span>
+            </span>
+
+            <span className="sidebar-label-fade flex-1 text-[13px] text-sidebar-text-folder font-medium">
+              {title}
+            </span>
+          </SidebarMenuButton>
+        </ContextMenuTrigger>
+        <ContextMenuContent className="w-48">
+          <BookmarkContextMenuBody sidebarItem={sidebarItem} />
+        </ContextMenuContent>
+      </ContextMenu>
+
+      {/* Actions dropdown */}
+      <DropdownMenu onOpenChange={handleDropdownOpenChange}>
+        <DropdownMenuTrigger asChild>
+          <SidebarMenuAction
+            className="top-1 opacity-0 group-hover/menu-item:opacity-100 group-focus-within/menu-item:opacity-100 data-[state=open]:opacity-100 transition-opacity"
+            showOnHover
+          >
+            <MoreHorizontal className="size-4" />
+            <span className="sr-only">{labels.moreOptions}</span>
+          </SidebarMenuAction>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-40">
+          <BookmarkDropdownMenuBody
+            bookmarkId={bookmark.id}
+            sidebarItem={sidebarItem}
+            removeLabel={labels.remove}
+            onRemove={onRemove}
+          />
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </SortableBookmarkItem>
+  )
+})
+
+interface VirtualizedBookmarkRowsProps {
+  bookmarks: readonly BookmarkWithItem[]
+  reorderable: boolean
+  activeDragId: string | null
+  labels: BookmarkRowLabels
+  isActiveItem: (item: SidebarItem) => boolean
+  onOpen: (item: SidebarItem, event: React.MouseEvent) => void
+  onMiddleClick: (item: SidebarItem, event: React.MouseEvent) => void
+  onRemove: (bookmarkId: string, event: React.MouseEvent) => void
+}
+
+function VirtualizedBookmarkRows({
+  bookmarks,
+  reorderable,
+  activeDragId,
+  labels,
+  isActiveItem,
+  onOpen,
+  onMiddleClick,
+  onRemove
+}: VirtualizedBookmarkRowsProps): React.JSX.Element {
+  const scrollRef = React.useRef<HTMLDivElement>(null)
+  const [openOverlayId, setOpenOverlayId] = React.useState<string | null>(null)
+  const getScrollElement = React.useCallback(() => scrollRef.current, [])
+
+  const handleOverlayOpenChange = React.useCallback((bookmarkId: string, open: boolean) => {
+    setOpenOverlayId((current) => {
+      if (open) return bookmarkId
+      return current === bookmarkId ? null : current
+    })
+  }, [])
+
+  const pinnedIndices = React.useMemo(() => {
+    const pinned: number[] = []
+    if (openOverlayId !== null) {
+      const idx = bookmarks.findIndex((b) => b.id === openOverlayId)
+      if (idx !== -1) pinned.push(idx)
+    }
+    if (activeDragId !== null && activeDragId !== openOverlayId) {
+      const idx = bookmarks.findIndex((b) => b.id === activeDragId)
+      if (idx !== -1) pinned.push(idx)
+    }
+    return pinned
+  }, [bookmarks, openOverlayId, activeDragId])
+
+  const rangeExtractor = React.useCallback(
+    (range: Range) => {
+      const base = defaultRangeExtractor(range)
+      if (pinnedIndices.length === 0) return base
+      const merged = new Set(base)
+      for (const idx of pinnedIndices) merged.add(idx)
+      return [...merged].toSorted((a, b) => a - b)
+    },
+    [pinnedIndices]
+  )
+
+  // oxlint-disable-next-line react/incompatible-library -- @tanstack/react-virtual returns functions that are intentionally not memoized by React Compiler
+  const virtualizer = useVirtualizer({
+    count: bookmarks.length,
+    getScrollElement,
+    estimateSize: () => BOOKMARK_ROW_HEIGHT_PX,
+    getItemKey: (index) => bookmarks[index]?.id ?? index,
+    overscan: BOOKMARK_VIRTUAL_OVERSCAN,
+    rangeExtractor,
+    initialRect: BOOKMARK_VIRTUAL_INITIAL_RECT,
+    observeElementRect: observeScrollElementRect,
+    measureElement: (element, entry, instance) => {
+      const measured = defaultMeasureElement(element, entry, instance)
+      return measured > 0 ? measured : BOOKMARK_ROW_HEIGHT_PX
+    }
+  })
+
+  return (
+    <div
+      ref={scrollRef}
+      data-testid="bookmark-list-virtual-scroll"
+      className="max-h-[40vh] overflow-y-auto overflow-x-hidden [scrollbar-gutter:stable]"
+    >
+      <div className="relative w-full" style={{ height: `${virtualizer.getTotalSize()}px` }}>
+        {virtualizer.getVirtualItems().map((virtualRow) => {
+          const bookmark = bookmarks[virtualRow.index]
+          if (!bookmark) return null
+          const isActive = isActiveItem(bookmarkSidebarItem(bookmark, labels.untitled))
+          return (
+            <div
+              key={bookmark.id}
+              data-index={virtualRow.index}
+              ref={virtualizer.measureElement}
+              className={cn('absolute top-0 start-0 end-0', activeDragId === bookmark.id && 'z-10')}
+              style={{ transform: `translateY(${virtualRow.start}px)` }}
+            >
+              <BookmarkRow
+                bookmark={bookmark}
+                isActive={isActive}
+                reorderable={reorderable}
+                labels={labels}
+                onOpen={onOpen}
+                onMiddleClick={onMiddleClick}
+                onRemove={onRemove}
+                onOverlayOpenChange={handleOverlayOpenChange}
+              />
+            </div>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
 interface SidebarBookmarkListProps {
   /** Maximum number of bookmarks to show before "Show more" */
   maxVisible?: number
@@ -55,9 +381,20 @@ export function SidebarBookmarkList({
     sortOrder: 'asc'
   })
   const { isActiveItem, openSidebarItem } = useSidebarNavigation()
+  const { openInNewTab } = useOpenTarget()
   const [showAll, setShowAll] = React.useState(false)
+  const [activeDragId, setActiveDragId] = React.useState<string | null>(null)
 
   const reorderable = isReorderable(sortMode)
+
+  const labels = React.useMemo<BookmarkRowLabels>(
+    () => ({
+      untitled: t('home.widget.untitled'),
+      moreOptions: tPhaseF('phaseF.componentsSidebarSidebarBookmarkList.moreOptions'),
+      remove: tPhaseF('phaseF.componentsSidebarSidebarBookmarkList.remove')
+    }),
+    [t, tPhaseF]
+  )
 
   // Filter to only existing items
   const validBookmarks = React.useMemo(() => {
@@ -78,7 +415,16 @@ export function SidebarBookmarkList({
   // always satisfies this; any new call site (or test) must provide one too.
   // Ids here are bookmark ids; a drag that started anywhere else is ignored.
   useDndMonitor({
+    onDragStart: ({ active }) => {
+      if (!reorderable) return
+      if (active.data.current?.type !== BOOKMARK_SORT_DRAG_TYPE) return
+      setActiveDragId(String(active.id))
+    },
+    onDragCancel: () => {
+      setActiveDragId(null)
+    },
     onDragEnd: ({ active, over }) => {
+      setActiveDragId(null)
       if (!reorderable || !over || active.id === over.id) return
       if (active.data.current?.type !== BOOKMARK_SORT_DRAG_TYPE) return
       const from = validBookmarks.findIndex((b) => b.id === active.id)
@@ -89,29 +435,42 @@ export function SidebarBookmarkList({
     }
   })
 
-  const visibleBookmarks = showAll ? validBookmarks : validBookmarks.slice(0, maxVisible)
+  const visibleBookmarks = React.useMemo(
+    () => (showAll ? validBookmarks : validBookmarks.slice(0, maxVisible)),
+    [showAll, validBookmarks, maxVisible]
+  )
+  const sortableItemIds = React.useMemo(() => visibleBookmarks.map((b) => b.id), [visibleBookmarks])
   const hasMore = validBookmarks.length > maxVisible
+  const isVirtualized = visibleBookmarks.length > BOOKMARK_VIRTUALIZE_THRESHOLD
 
-  const handleBookmarkClick = (item: SidebarItem) => (e: React.MouseEvent) => {
-    e.preventDefault()
-    openSidebarItem(item)
-  }
+  const handleBookmarkClick = React.useCallback(
+    (item: SidebarItem, e: React.MouseEvent) => {
+      e.preventDefault()
+      openSidebarItem(item)
+    },
+    [openSidebarItem]
+  )
 
   // Middle-click opens the bookmarked item in a background tab — the same tab
   // the row's "Open in New Tab" menu command builds. Read on mousedown because
   // a middle click never produces `click`.
-  const { openInNewTab } = useOpenTarget()
-  const handleBookmarkMiddleClick = (item: SidebarItem) => (e: React.MouseEvent) => {
-    if (e.button !== 1) return
-    e.preventDefault()
-    openInNewTab(createTabFromSidebarItem(item), { background: true })
-  }
+  const handleBookmarkMiddleClick = React.useCallback(
+    (item: SidebarItem, e: React.MouseEvent) => {
+      if (e.button !== 1) return
+      e.preventDefault()
+      openInNewTab(createTabFromSidebarItem(item), { background: true })
+    },
+    [openInNewTab]
+  )
 
-  const handleRemoveBookmark = (bookmark: BookmarkWithItem) => async (e: React.MouseEvent) => {
-    e.preventDefault()
-    e.stopPropagation()
-    await removeBookmark(bookmark.id)
-  }
+  const handleRemoveBookmark = React.useCallback(
+    (bookmarkId: string, e: React.MouseEvent) => {
+      e.preventDefault()
+      e.stopPropagation()
+      void removeBookmark(bookmarkId)
+    },
+    [removeBookmark]
+  )
 
   if (isLoading) {
     return (
@@ -146,89 +505,32 @@ export function SidebarBookmarkList({
 
   return (
     <div className={className}>
-      <SortableContext
-        items={visibleBookmarks.map((b) => b.id)}
-        strategy={verticalListSortingStrategy}
-      >
-        {visibleBookmarks.map((bookmark) => {
-          const Icon = bookmarkIcon(bookmark.itemType)
-          const sidebarItem = bookmarkSidebarItem(bookmark, t('home.widget.untitled'))
-          const { title, emoji, iconColor } = sidebarItem
-          const isBadgeBookmark =
-            bookmark.itemType === BookmarkItemTypes.NOTE ||
-            bookmark.itemType === BookmarkItemTypes.FOLDER ||
-            bookmark.itemType === BookmarkItemTypes.CANVAS
-
-          return (
-            <SortableBookmarkItem key={bookmark.id} id={bookmark.id} disabled={!reorderable}>
-              <ContextMenu>
-                <ContextMenuTrigger asChild>
-                  <SidebarMenuButton
-                    tooltip={title}
-                    onClick={handleBookmarkClick(sidebarItem)}
-                    onMouseDown={handleBookmarkMiddleClick(sidebarItem)}
-                    isActive={isActiveItem(sidebarItem)}
-                    className="group h-7 gap-1.5 rounded-[5px] py-0 ps-1 pe-8"
-                  >
-                    {/* Leading block mirrors the notes tree: expander slot + icon slot */}
-                    <span className="flex shrink-0 items-center gap-0.5" aria-hidden="true">
-                      <span className="size-4" />
-                      <span className="flex size-5 items-center justify-center text-base leading-none">
-                        {emoji ? (
-                          <NoteIconDisplay
-                            value={emoji}
-                            badge={isBadgeBookmark}
-                            iconColor={isBadgeBookmark ? iconColor : undefined}
-                            className={isBadgeBookmark ? undefined : 'shrink-0'}
-                          />
-                        ) : (
-                          <Icon className="size-4 shrink-0 text-sidebar-foreground" />
-                        )}
-                      </span>
-                    </span>
-
-                    <span className="sidebar-label-fade flex-1 text-[13px] text-sidebar-text-folder font-medium">
-                      {title}
-                    </span>
-                  </SidebarMenuButton>
-                </ContextMenuTrigger>
-                <ContextMenuContent className="w-48">
-                  <OpenTargetMenuItems tab={createTabFromSidebarItem(sidebarItem)} />
-                </ContextMenuContent>
-              </ContextMenu>
-
-              {/* Actions dropdown */}
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <SidebarMenuAction
-                    className="top-1 opacity-0 group-hover/menu-item:opacity-100 transition-opacity"
-                    showOnHover
-                  >
-                    <MoreHorizontal className="size-4" />
-                    <span className="sr-only">
-                      {tPhaseF('phaseF.componentsSidebarSidebarBookmarkList.moreOptions')}
-                    </span>
-                  </SidebarMenuAction>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-40">
-                  <OpenTargetMenuItems
-                    tab={createTabFromSidebarItem(sidebarItem)}
-                    component={DropdownMenuItem}
-                  />
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem
-                    onClick={(...args) => void handleRemoveBookmark(bookmark)(...args)}
-                    className="text-destructive focus:text-destructive"
-                  >
-                    <Trash2 className="size-4 me-2" />
-
-                    {tPhaseF('phaseF.componentsSidebarSidebarBookmarkList.remove')}
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            </SortableBookmarkItem>
-          )
-        })}
+      <SortableContext items={sortableItemIds} strategy={verticalListSortingStrategy}>
+        {isVirtualized ? (
+          <VirtualizedBookmarkRows
+            bookmarks={visibleBookmarks}
+            reorderable={reorderable}
+            activeDragId={activeDragId}
+            labels={labels}
+            isActiveItem={isActiveItem}
+            onOpen={handleBookmarkClick}
+            onMiddleClick={handleBookmarkMiddleClick}
+            onRemove={handleRemoveBookmark}
+          />
+        ) : (
+          visibleBookmarks.map((bookmark) => (
+            <BookmarkRow
+              key={bookmark.id}
+              bookmark={bookmark}
+              isActive={isActiveItem(bookmarkSidebarItem(bookmark, labels.untitled))}
+              reorderable={reorderable}
+              labels={labels}
+              onOpen={handleBookmarkClick}
+              onMiddleClick={handleBookmarkMiddleClick}
+              onRemove={handleRemoveBookmark}
+            />
+          ))
+        )}
       </SortableContext>
 
       {/* Show more/less button */}
