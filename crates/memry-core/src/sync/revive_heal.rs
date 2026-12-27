@@ -60,35 +60,55 @@ impl Verdict {
     }
 }
 
+const CANDIDATES_SQL: &str = "SELECT item.item_type, item.item_id
+ FROM sync_tombstone_clocks AS t
+ CROSS JOIN sync_items AS item
+   ON item.item_type = t.item_type AND item.item_id = t.item_id
+ LEFT JOIN meta AS tried ON tried.key = ?2 || item.item_id
+ WHERE t.item_type IN ('note', 'journal')
+   AND item.deleted_at IS NULL
+   AND NOT EXISTS (SELECT 1 FROM yjs_doc_epochs AS e
+                   WHERE e.doc_id = item.item_id AND e.epoch > 0)
+   AND NOT EXISTS (SELECT 1 FROM outbox AS o
+                   WHERE o.item_type IN ('note', 'journal')
+                     AND o.item_id = item.item_id)
+   AND NOT EXISTS (SELECT 1 FROM meta AS m WHERE m.key = ?1 || item.item_id)
+ ORDER BY COALESCE(CAST(tried.value AS INTEGER), 0), item.item_id";
+
+const IS_CANDIDATE_SQL: &str = "SELECT EXISTS (
+   SELECT 1
+   FROM sync_tombstone_clocks AS t
+   CROSS JOIN sync_items AS item
+     ON item.item_type = t.item_type AND item.item_id = t.item_id
+   WHERE t.item_type IN ('note', 'journal')
+     AND t.item_id = ?1
+     AND item.deleted_at IS NULL
+     AND NOT EXISTS (SELECT 1 FROM yjs_doc_epochs AS e
+                     WHERE e.doc_id = item.item_id AND e.epoch > 0)
+     AND NOT EXISTS (SELECT 1 FROM outbox AS o
+                     WHERE o.item_type IN ('note', 'journal')
+                       AND o.item_id = item.item_id)
+     AND NOT EXISTS (SELECT 1 FROM meta AS m WHERE m.key = ?2 || item.item_id)
+ )";
+
 /// Every candidate as `(item_type, id)`, the ones never read first, then the
 /// longest unread.
 pub fn candidates(conn: &Connection) -> Result<Vec<(String, String)>, StorageError> {
-    select(conn, None)
-}
-
-fn select(conn: &Connection, only: Option<&str>) -> Result<Vec<(String, String)>, StorageError> {
-    let mut statement = conn
-        .prepare_cached(
-            "SELECT item.item_type, item.item_id FROM sync_items AS item
-             LEFT JOIN meta AS tried ON tried.key = ?3 || item.item_id
-             WHERE item.item_type IN ('note', 'journal')
-               AND item.deleted_at IS NULL
-               AND (?1 IS NULL OR item.item_id = ?1)
-               AND EXISTS (SELECT 1 FROM sync_tombstone_clocks AS t
-                           WHERE t.item_type = item.item_type AND t.item_id = item.item_id)
-               AND NOT EXISTS (SELECT 1 FROM yjs_doc_epochs AS e
-                               WHERE e.doc_id = item.item_id AND e.epoch > 0)
-               AND NOT EXISTS (SELECT 1 FROM outbox AS o WHERE o.item_id = item.item_id)
-               AND NOT EXISTS (SELECT 1 FROM meta AS m WHERE m.key = ?2 || item.item_id)
-             ORDER BY COALESCE(CAST(tried.value AS INTEGER), 0), item.item_id",
-        )
-        .map_err(failed)?;
+    let mut statement = conn.prepare_cached(CANDIDATES_SQL).map_err(failed)?;
     statement
-        .query_map(params![only, MARKER_PREFIX, TRIED_PREFIX], |row| {
+        .query_map(params![MARKER_PREFIX, TRIED_PREFIX], |row| {
             Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
         })
         .map_err(failed)?
         .collect::<Result<Vec<_>, _>>()
+        .map_err(failed)
+}
+
+fn is_candidate(conn: &Connection, doc_id: &str) -> Result<bool, StorageError> {
+    conn.prepare_cached(IS_CANDIDATE_SQL)
+        .and_then(|mut statement| {
+            statement.query_row(params![doc_id, MARKER_PREFIX], |row| row.get(0))
+        })
         .map_err(failed)
 }
 
@@ -144,7 +164,7 @@ fn settle(
     now_ms: i64,
 ) -> Result<Option<Verdict>, StorageError> {
     let txn = nested_tx::begin(conn).map_err(failed)?;
-    if select(&txn, Some(doc_id))?.is_empty() {
+    if !is_candidate(&txn, doc_id)? {
         return Ok(None);
     }
     let verdict = match judge(&txn) {
@@ -277,5 +297,231 @@ mod tests {
             Ok(())
         })
         .unwrap();
+    }
+
+    fn seed_revive_row(
+        conn: &Connection,
+        item_type: &str,
+        item_id: &str,
+        deleted_at: Option<i64>,
+        with_tombstone: bool,
+    ) {
+        conn.execute(
+            "INSERT INTO sync_items
+               (item_type, item_id, payload, payload_state, updated_at, deleted_at)
+             VALUES (?1, ?2, '{}', 'full', 1, ?3)",
+            params![item_type, item_id, deleted_at],
+        )
+        .expect("insert sync_items");
+        if with_tombstone {
+            conn.execute(
+                "INSERT INTO sync_tombstone_clocks (item_type, item_id, clock, updated_at)
+                 VALUES (?1, ?2, '{\"d\":1}', 1)",
+                params![item_type, item_id],
+            )
+            .expect("insert sync_tombstone_clocks");
+        }
+    }
+
+    fn test_db(label: &str) -> (Db, crate::storage::test_support::TempDir) {
+        let dir = crate::storage::test_support::temp_dir(label);
+        let db = open_data(&dir.path().join("data.db")).expect("db");
+        (db, dir)
+    }
+
+    #[test]
+    fn candidates_filters_types_outbox_epochs_markers_and_orders_tried_last() {
+        let (db, _dir) = test_db("revive-parity");
+        db.call_blocking(|conn| {
+            assert!(candidates(conn)?.is_empty());
+
+            // Live without tombstone -> excluded.
+            seed_revive_row(conn, "note", "no-tomb", None, false);
+            // Still deleted with tombstone -> excluded.
+            seed_revive_row(conn, "note", "still-deleted", Some(10), true);
+            // Non-document item with tombstone -> excluded.
+            seed_revive_row(conn, "task", "task-revived", None, true);
+            // Purged epoch > 0 -> excluded.
+            seed_revive_row(conn, "note", "epoch-one", None, true);
+            conn.execute(
+                "INSERT INTO yjs_doc_epochs (doc_id, epoch) VALUES ('epoch-one', 1)",
+                [],
+            )
+            .unwrap();
+            // Epoch == 0 -> still a candidate.
+            seed_revive_row(conn, "note", "epoch-zero", None, true);
+            conn.execute(
+                "INSERT INTO yjs_doc_epochs (doc_id, epoch) VALUES ('epoch-zero', 0)",
+                [],
+            )
+            .unwrap();
+            // Already judged -> excluded.
+            seed_revive_row(conn, "journal", "judged", None, true);
+            write_meta(conn, &format!("{MARKER_PREFIX}judged"), "healthy")?;
+
+            // Pending outbox of unrelated item_type sharing item_id does NOT block.
+            seed_revive_row(conn, "note", "shared-with-task", None, true);
+            conn.execute(
+                "INSERT INTO outbox (item_type, item_id, op, enqueued_at)
+                 VALUES ('task', 'shared-with-task', 'upsert', 1)",
+                [],
+            )
+            .unwrap();
+
+            // Pending outbox of matching doc type or dual-carrier ('note' for 'journal') DOES block.
+            seed_revive_row(conn, "journal", "dual-carrier-queued", None, true);
+            conn.execute(
+                "INSERT INTO outbox (item_type, item_id, op, enqueued_at)
+                 VALUES ('note', 'dual-carrier-queued', 'upsert', 1)",
+                [],
+            )
+            .unwrap();
+
+            // Tried ordering: untried first (id asc), then oldest tried timestamp first.
+            seed_revive_row(conn, "journal", "tried-newer", None, true);
+            write_meta(conn, &format!("{TRIED_PREFIX}tried-newer"), "200")?;
+            seed_revive_row(conn, "note", "tried-older", None, true);
+            write_meta(conn, &format!("{TRIED_PREFIX}tried-older"), "100")?;
+
+            let found = candidates(conn)?;
+            assert_eq!(
+                found,
+                vec![
+                    ("note".to_owned(), "epoch-zero".to_owned()),
+                    ("note".to_owned(), "shared-with-task".to_owned()),
+                    ("note".to_owned(), "tried-older".to_owned()),
+                    ("journal".to_owned(), "tried-newer".to_owned()),
+                ]
+            );
+
+            for (_, id) in &found {
+                assert!(is_candidate(conn, id)?, "expected candidate: {id}");
+            }
+            for excluded in [
+                "no-tomb",
+                "still-deleted",
+                "task-revived",
+                "epoch-one",
+                "judged",
+                "dual-carrier-queued",
+            ] {
+                assert!(
+                    !is_candidate(conn, excluded)?,
+                    "expected excluded: {excluded}"
+                );
+            }
+            Ok(())
+        })
+        .expect("candidates parity");
+    }
+
+    #[test]
+    fn candidates_and_is_candidate_plans_avoid_scans_pre_and_post_analyze() {
+        let (db, _dir) = test_db("revive-plans");
+        db.call_blocking(|conn| {
+            let tx = nested_tx::begin(conn).expect("tx");
+            {
+                let mut item_stmt = tx
+                    .prepare(
+                        "INSERT INTO sync_items
+                           (item_type, item_id, payload, payload_state, updated_at)
+                         VALUES ('note', ?1, '{}', 'full', 1)",
+                    )
+                    .expect("prepare");
+                for i in 0..2_000 {
+                    item_stmt
+                        .execute(params![format!("n-{i:05}")])
+                        .expect("insert");
+                }
+                let mut tomb_stmt = tx
+                    .prepare(
+                        "INSERT INTO sync_tombstone_clocks (item_type, item_id, clock, updated_at)
+                         VALUES (?1, ?2, '{\"d\":1}', 1)",
+                    )
+                    .expect("prepare");
+                for i in 0..10 {
+                    tomb_stmt
+                        .execute(params!["note", format!("n-{i:05}")])
+                        .expect("insert");
+                }
+                for i in 0..200 {
+                    tomb_stmt
+                        .execute(params!["task", format!("t-{i:05}")])
+                        .expect("insert");
+                }
+                let mut outbox_stmt = tx
+                    .prepare(
+                        "INSERT INTO outbox (item_type, item_id, op, enqueued_at)
+                         VALUES ('task', ?1, 'upsert', 1)",
+                    )
+                    .expect("prepare");
+                for i in 0..200 {
+                    outbox_stmt
+                        .execute(params![format!("t-{i:05}")])
+                        .expect("insert");
+                }
+            }
+            tx.commit().expect("commit");
+
+            for phase in ["pre-ANALYZE", "post-ANALYZE"] {
+                if phase == "post-ANALYZE" {
+                    conn.execute_batch("ANALYZE").expect("analyze");
+                }
+                let mut stmt = conn
+                    .prepare(&format!("EXPLAIN QUERY PLAN {CANDIDATES_SQL}"))
+                    .expect("explain candidates");
+                let plan: Vec<String> = stmt
+                    .query_map(params![MARKER_PREFIX, TRIED_PREFIX], |row| row.get(3))
+                    .expect("plan")
+                    .collect::<Result<_, _>>()
+                    .expect("collect");
+                assert!(
+                    !plan.iter().any(|l| l.contains("SCAN sync_items")
+                        || l.contains("SCAN item")
+                        || l.contains("SCAN outbox")
+                        || l.contains("SCAN o")),
+                    "{phase}: unexpected scan in candidates plan: {plan:?}"
+                );
+                assert!(
+                    plan.iter().any(|l| {
+                        l.contains("SEARCH item USING INDEX sqlite_autoindex_sync_items_1")
+                    }),
+                    "{phase}: expected PK probe on sync_items from tombstones: {plan:?}"
+                );
+                assert!(
+                    plan.iter()
+                        .any(|l| l.contains("sqlite_autoindex_sync_tombstone_clocks_1")),
+                    "{phase}: expected tombstone index drive with mixed types: {plan:?}"
+                );
+                assert!(
+                    plan.iter()
+                        .any(|l| l.contains("USING COVERING INDEX outbox_item")),
+                    "{phase}: expected outbox_item covering index: {plan:?}"
+                );
+
+                let mut single = conn
+                    .prepare(&format!("EXPLAIN QUERY PLAN {IS_CANDIDATE_SQL}"))
+                    .expect("explain is_candidate");
+                let single_plan: Vec<String> = single
+                    .query_map(params!["n-00001", MARKER_PREFIX], |row| row.get(3))
+                    .expect("plan")
+                    .collect::<Result<_, _>>()
+                    .expect("collect");
+                assert!(
+                    !single_plan
+                        .iter()
+                        .any(|l| l.contains("SCAN ") && l != "SCAN CONSTANT ROW"),
+                    "{phase}: unexpected scan in is_candidate plan: {single_plan:?}"
+                );
+                assert!(
+                    single_plan
+                        .iter()
+                        .any(|l| l.contains("item_type=? AND item_id=?")),
+                    "{phase}: expected PK lookup in is_candidate plan: {single_plan:?}"
+                );
+            }
+            Ok(())
+        })
+        .expect("query plan");
     }
 }

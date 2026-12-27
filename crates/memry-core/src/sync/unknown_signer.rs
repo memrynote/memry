@@ -384,3 +384,79 @@ fn failed(error: rusqlite::Error) -> StorageError {
         what: error.to_string(),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::protocol::account::UNKNOWN_SIGNER;
+    use crate::storage::repositories::sync_items::UNKNOWN_SIGNER_ROWS_SQL;
+    use crate::storage::{open_data, test_support::temp_dir};
+
+    #[test]
+    fn unknown_signer_rows_matches_flagged_rows_and_uses_corrupt_at_index() {
+        let dir = temp_dir("unknown-signer-rows");
+        let db = open_data(&dir.path().join("data.db")).expect("db");
+        db.call_blocking(|conn| {
+            let tx = crate::storage::nested_tx::begin(conn).expect("tx");
+            {
+                let mut stmt = tx
+                    .prepare(
+                        "INSERT INTO sync_items
+                           (item_type, item_id, payload, payload_state, updated_at)
+                         VALUES ('note', ?1, '{}', 'full', 1)",
+                    )
+                    .expect("prepare");
+                for i in 0..2_000 {
+                    stmt.execute(params![format!("live-{i:05}")])
+                        .expect("insert");
+                }
+            }
+            tx.commit().expect("commit");
+
+            assert!(sync_items::unknown_signer_rows(conn)?.is_empty());
+
+            // Flag one unknown-signer row and one non-unknown-signer corrupt row.
+            sync_items::mark_corrupt(
+                conn,
+                "note",
+                "live-00010",
+                &format!("could not open the record: signer device `dev-x`{UNKNOWN_SIGNER}"),
+                1_000,
+            )?;
+            sync_items::mark_corrupt(conn, "note", "live-00011", "malformed envelope", 1_001)?;
+
+            assert_eq!(
+                sync_items::unknown_signer_rows(conn)?,
+                vec![("note".to_owned(), "live-00010".to_owned())]
+            );
+            assert!(any_waiting(conn)?);
+
+            for phase in ["pre-ANALYZE", "post-ANALYZE"] {
+                if phase == "post-ANALYZE" {
+                    conn.execute_batch("ANALYZE").expect("analyze");
+                }
+                let mut stmt = conn
+                    .prepare(&format!("EXPLAIN QUERY PLAN {UNKNOWN_SIGNER_ROWS_SQL}"))
+                    .expect("explain");
+                let plan: Vec<String> = stmt
+                    .query_map([UNKNOWN_SIGNER], |row| row.get(3))
+                    .expect("plan")
+                    .collect::<Result<_, _>>()
+                    .expect("collect");
+                assert!(
+                    plan.iter()
+                        .any(|line| line.contains("USING INDEX sync_items_corrupt_at")),
+                    "{phase}: expected sync_items_corrupt_at index in plan: {plan:?}"
+                );
+                assert!(
+                    !plan
+                        .iter()
+                        .any(|line| line == "SCAN sync_items" || line.ends_with("SCAN sync_items")),
+                    "{phase}: unexpected full table scan in plan: {plan:?}"
+                );
+            }
+            Ok(())
+        })
+        .expect("unknown_signer_rows");
+    }
+}
