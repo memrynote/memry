@@ -38,6 +38,7 @@ struct HugeIconArchive: Sendable {
     private static let chunkEntrySize = 12
     private static let customStrokeWidthFlag: UInt8 = 0x80
     private static let defaultStrokeWidth: CGFloat = 1.5
+    static let maxUncompressedChunkBytes = 4 * 1024 * 1024
 
     let data: Data
     let iconCount: Int
@@ -148,7 +149,11 @@ struct HugeIconArchive: Sendable {
         }
         let descriptor = chunkDescriptor(at: chunkIndex)
         let start = payloadsStart + descriptor.compressedOffset
-        guard start >= payloadsStart, start + descriptor.compressedLength <= data.count else {
+        guard start >= payloadsStart,
+              start + descriptor.compressedLength <= data.count,
+              descriptor.uncompressedLength >= 0,
+              descriptor.uncompressedLength <= Self.maxUncompressedChunkBytes
+        else {
             throw HugeIconArchiveError.invalidChunkBounds(chunkIndex)
         }
         if descriptor.uncompressedLength == 0 { return [] }
@@ -184,6 +189,9 @@ struct HugeIconArchive: Sendable {
         chunkIndex: Int,
         localIndex: Int
     ) throws -> [HugeIconCatalog.Primitive] {
+        guard chunkIndex >= 0, chunkIndex < chunkCount else {
+            throw HugeIconArchiveError.invalidChunkBounds(chunkIndex)
+        }
         let countInChunk = min(chunkSize, iconCount - chunkIndex * chunkSize)
         guard localIndex >= 0, localIndex < countInChunk else {
             throw HugeIconArchiveError.corruptChunkRecord(chunkIndex)
@@ -219,8 +227,11 @@ private extension HugeIconArchive {
             let chunks = Int(raw.loadUnaligned(fromByteOffset: 12, as: UInt32.self).littleEndian)
             let namesLen = Int(raw.loadUnaligned(fromByteOffset: 16, as: UInt32.self).littleEndian)
             let reserved = raw.loadUnaligned(fromByteOffset: 20, as: UInt32.self).littleEndian
-            let expectedChunks = count == 0 ? 0 : (count + chunkLen - 1) / chunkLen
-            guard chunkLen > 0, reserved == 0, chunks == expectedChunks else {
+            guard chunkLen > 0, reserved == 0 else {
+                throw HugeIconArchiveError.invalidHeader
+            }
+            let expectedChunks = count == 0 ? 0 : (count - 1) / chunkLen + 1
+            guard chunks == expectedChunks else {
                 throw HugeIconArchiveError.invalidHeader
             }
             return Header(iconCount: count, chunkSize: chunkLen, chunkCount: chunks, nameBytesLength: namesLen)
@@ -246,9 +257,14 @@ private extension HugeIconArchive {
                 let entryBase = tableStart + chunkIndex * chunkEntrySize
                 let compOffset = Int(raw.loadUnaligned(fromByteOffset: entryBase, as: UInt32.self).littleEndian)
                 let compLen = Int(raw.loadUnaligned(fromByteOffset: entryBase + 4, as: UInt32.self).littleEndian)
+                let rawLen = Int(raw.loadUnaligned(fromByteOffset: entryBase + 8, as: UInt32.self).littleEndian)
                 let (spanEnd, spanOverflow) = compOffset.addingReportingOverflow(compLen)
                 let (endOffset, endOverflow) = payloadsStart.addingReportingOverflow(spanEnd)
-                guard !spanOverflow, !endOverflow, compOffset >= 0, compLen >= 0, endOffset <= data.count else {
+                guard !spanOverflow, !endOverflow,
+                      compOffset >= 0, compLen >= 0,
+                      endOffset <= data.count,
+                      rawLen >= 0, rawLen <= maxUncompressedChunkBytes
+                else {
                     throw HugeIconArchiveError.invalidChunkBounds(chunkIndex)
                 }
             }
@@ -322,7 +338,7 @@ private extension HugeIconArchive {
         let primitiveCount = Int(raw.loadUnaligned(fromByteOffset: start, as: UInt16.self).littleEndian)
         var cursor = start + 2
         var primitives: [HugeIconCatalog.Primitive] = []
-        primitives.reserveCapacity(primitiveCount)
+        primitives.reserveCapacity(min(primitiveCount, (raw.count - cursor) / 3))
         for _ in 0..<primitiveCount {
             guard cursor + 3 <= raw.count else {
                 throw HugeIconArchiveError.corruptChunkRecord(chunkIndex)
@@ -340,6 +356,9 @@ private extension HugeIconArchive {
                 }
                 let bits = raw.loadUnaligned(fromByteOffset: cursor, as: UInt64.self).littleEndian
                 strokeWidth = CGFloat(Double(bitPattern: bits))
+                guard strokeWidth.isFinite, strokeWidth > 0 else {
+                    throw HugeIconArchiveError.corruptChunkRecord(chunkIndex)
+                }
                 cursor += 8
             } else {
                 strokeWidth = Self.defaultStrokeWidth

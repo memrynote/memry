@@ -130,6 +130,7 @@
 				Design/HugeIconArchive.swift,
 				Design/HugeIcons.swift,
 				Design/MemryMark.swift,
+				Design/SVGPathParser.swift,
 				Design/StoredIconView.swift,
 				Design/ThisDevice.swift,
 				Design/Tokens.swift,

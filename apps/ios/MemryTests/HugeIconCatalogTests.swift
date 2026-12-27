@@ -198,7 +198,7 @@ struct HugeIconCatalogTests {
         #expect(before == after)
     }
 
-    @Test func archive_rejects_malformed_or_corrupt_inputs() throws {
+    @Test func archive_rejects_malformed_headers_and_oversized_chunks() throws {
         #expect(throws: HugeIconArchiveError.fileTooSmall) {
             _ = try HugeIconArchive(data: Data([0x48, 0x49, 0x43]))
         }
@@ -214,12 +214,24 @@ struct HugeIconCatalogTests {
             _ = try HugeIconArchive(data: zeroChunk)
         }
 
-        // Valid header with iconCount=1, chunkSize=64, chunkCount=1, nameBytesLength=4, but missing sections.
-        var truncated = Data([0x48, 0x49, 0x43, 0x31])
         func appendUInt32(_ data: inout Data, _ value: UInt32) {
             var encoded = value.littleEndian
             withUnsafeBytes(of: &encoded) { data.append(contentsOf: $0) }
         }
+
+        // Regression: iconCount > 0 with chunkSize == 0 must throw invalidHeader instead of trapping on div-by-zero.
+        var divZeroHeader = Data([0x48, 0x49, 0x43, 0x31])
+        appendUInt32(&divZeroHeader, 1)
+        appendUInt32(&divZeroHeader, 0)
+        appendUInt32(&divZeroHeader, 1)
+        appendUInt32(&divZeroHeader, 4)
+        appendUInt32(&divZeroHeader, 0)
+        #expect(throws: HugeIconArchiveError.invalidHeader) {
+            _ = try HugeIconArchive(data: divZeroHeader)
+        }
+
+        // Valid header with iconCount=1, chunkSize=64, chunkCount=1, nameBytesLength=4, but missing sections.
+        var truncated = Data([0x48, 0x49, 0x43, 0x31])
         appendUInt32(&truncated, 1)
         appendUInt32(&truncated, 64)
         appendUInt32(&truncated, 1)
@@ -229,7 +241,27 @@ struct HugeIconCatalogTests {
             _ = try HugeIconArchive(data: truncated)
         }
 
-        // Corrupt deflate payload inside real archive triggers decompressionFailed.
+        // Regression: oversized uncompressedLength must be rejected before allocating a decompression buffer.
+        for badRawLen in [UInt32(HugeIconArchive.maxUncompressedChunkBytes + 1), UInt32.max] {
+            var bomb = Data([0x48, 0x49, 0x43, 0x31])
+            appendUInt32(&bomb, 1)
+            appendUInt32(&bomb, 64)
+            appendUInt32(&bomb, 1)
+            appendUInt32(&bomb, 4)
+            appendUInt32(&bomb, 0)
+            appendUInt32(&bomb, 0)
+            appendUInt32(&bomb, 4)
+            bomb.append(contentsOf: Array("Test".utf8))
+            appendUInt32(&bomb, 0)
+            appendUInt32(&bomb, 0)
+            appendUInt32(&bomb, badRawLen)
+            #expect(throws: HugeIconArchiveError.invalidChunkBounds(0)) {
+                _ = try HugeIconArchive(data: bomb)
+            }
+        }
+    }
+
+    @Test func archive_rejects_corrupt_payloads_and_records() throws {
         let url = try #require(Bundle.main.url(forResource: "hugeicons", withExtension: "bin"))
         var corrupted = try Data(contentsOf: url)
         let lastByteIndex = corrupted.count - 1
@@ -244,9 +276,32 @@ struct HugeIconCatalogTests {
         let chunk0 = try corruptArchive.decompressChunk(0)
         #expect(!chunk0.isEmpty)
 
+        // Out-of-range chunkIndex in decodePrimitives triggers invalidChunkBounds.
+        #expect(throws: HugeIconArchiveError.invalidChunkBounds(-1)) {
+            _ = try corruptArchive.decodePrimitives(inChunk: chunk0, chunkIndex: -1, localIndex: 0)
+        }
+        #expect(throws: HugeIconArchiveError.invalidChunkBounds(corruptArchive.chunkCount)) {
+            _ = try corruptArchive.decodePrimitives(
+                inChunk: chunk0,
+                chunkIndex: corruptArchive.chunkCount,
+                localIndex: 0
+            )
+        }
+
         // Truncated uncompressed chunk record triggers corruptChunkRecord.
         #expect(throws: HugeIconArchiveError.corruptChunkRecord(0)) {
             _ = try corruptArchive.decodePrimitives(inChunk: [0x01], chunkIndex: 0, localIndex: 0)
+        }
+
+        // Non-finite or non-positive custom strokeWidth triggers corruptChunkRecord.
+        for badWidth in [Double.nan, Double.infinity, 0.0, -1.5] {
+            var badRecord: [UInt8] = [0x01, 0x00, 0x80, 0x02, 0x00]
+            var bits = badWidth.bitPattern.littleEndian
+            withUnsafeBytes(of: &bits) { badRecord.append(contentsOf: $0) }
+            badRecord.append(contentsOf: Array("M0".utf8))
+            #expect(throws: HugeIconArchiveError.corruptChunkRecord(0)) {
+                _ = try corruptArchive.decodePrimitives(inChunk: badRecord, chunkIndex: 0, localIndex: 0)
+            }
         }
     }
 }
