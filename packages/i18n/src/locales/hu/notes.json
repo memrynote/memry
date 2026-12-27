@@ -2417,6 +2417,111 @@
       "regionOnPage": "Terület a(z) {page}. oldalon",
       "thumbnailAlt": "Kiemelt terület a(z) {page}. oldalon",
       "resizeHandleAria": "Terület átméretező fogantyú {handle}"
+    },
+    "addToNote": {
+      "title": "Kiemelés hozzáadása jegyzethez",
+      "description": "Szúrja be ezt a kiemelést innen: {source} ({page}. o.) egy jegyzetbe.",
+      "formatLabel": "Beszúrási formátum",
+      "formatBlock": "Csatolt idézetblokk",
+      "formatBlockHint": "Élő idézet oldalugrással és színfrissítéssel",
+      "formatCitation": "Rövid szövegközi hivatkozás",
+      "formatCitationHint": "Kompakt hivatkozás rámutatásos előnézettel",
+      "includeComment": "Megjegyzésem melléklése",
+      "searchNotesPlaceholder": "Jegyzetek keresése…",
+      "notesListAria": "Céljegyzetek",
+      "noMatchingNotes": "Nincs megfelelő jegyzet.",
+      "openBadge": "Megnyitva",
+      "insertAction": "Hozzáadás jegyzethez",
+      "addedToast": "Hozzáadva ehhez: {title}",
+      "openNote": "Jegyzet megnyitása",
+      "insertFailed": "Nem sikerült hozzáadni a kiemelést a jegyzethez."
+    },
+    "broken": {
+      "pdfNotFoundTitle": "A PDF nem található",
+      "locatePdf": "PDF keresése…",
+      "openSourceNote": "Forrásjegyzet megnyitása",
+      "highlightDeletedTitle": "Kiemelés törölve",
+      "highlightDeletedDescription": "Ez a kiemelés törölve lett a PDF-ből. A hivatkozás itt marad, amíg el nem távolítja vagy vissza nem vonja a törlést.",
+      "openPage": "{page}. oldal megnyitása",
+      "removeFromNote": "Eltávolítás ebből a jegyzetből",
+      "highlightNotFound": "A PDF-kiemelés nem található."
+    },
+    "citation": {
+      "convertToShort": "Rövid hivatkozás",
+      "expandToBlock": "Bontás idézetblokká",
+      "showComment": "Megjegyzés megjelenítése",
+      "hideComment": "Megjegyzés elrejtése"
+    },
+    "deleteImpact": {
+      "title": "Törli a kiemelést?",
+      "description": "Erre a kiemelésre {count, plural, one {# jegyzet vagy vászon} other {# jegyzet vagy vászon}} hivatkozik. A törlés töröltként jelöli ezeket.",
+      "referencesHeading": "Hivatkozva itt ({count})",
+      "undoHint": "A Visszavonás gombbal azonnal visszaállíthatja a kiemelést és a hivatkozásokat."
+    },
+    "navigation": {
+      "backToNote": "Vissza ide: {title}"
+    },
+    "privacy": {
+      "localOnlyBadge": "Csak helyi",
+      "excludedBadge": "Kizárva",
+      "keepLocalMenuAction": "PDF megtartása helyben…",
+      "syncSourceMenuAction": "Forrás szinkronizálása…",
+      "keepLocalTitle": "Megtartja helyben ezt a PDF-et?",
+      "keepLocalDescription": "Állítsa le a(z) {source} és kiemelései szinkronizálását erről az eszközről.",
+      "keepLocalCancelsPending": "A PDF-hez és kiemeléseihez tartozó függőben lévő, még nem szinkronizált írások megszakadnak.",
+      "keepLocalOtherDevicesWarning": "A korábban szinkronizált példányok más eszközökön megmaradhatnak, amíg ott nem törlik őket.",
+      "keepLocalConfirm": "Helyben tartás",
+      "keptLocalToast": "A PDF csak helyire lett állítva.",
+      "keptLocalWithCancelledToast": "A PDF csak helyire lett állítva. {count, plural, one {# függő írás megszakítva.} other {# függő írás megszakítva.}}",
+      "syncSourceTitle": "Szinkronizálja ezt a forrást?",
+      "syncSourceDescription": "Engedélyezze a titkosított szinkronizálást a(z) {source} és jegyzetei számára.",
+      "scopePdfSize": "PDF mérete",
+      "scopeHighlights": "Kiemelések",
+      "scopeComments": "Megjegyzések",
+      "syncSourceConfirm": "Szinkronizálás engedélyezése",
+      "syncEnabledToast": "Szinkronizálás engedélyezve. {count, plural, one {# kiemelés sorba állítva.} other {# kiemelés sorba állítva.}}",
+      "sourceExcludedTitle": "Kizárt forrás",
+      "sourceExcludedDescription": "Ez a hivatkozás kizárt forrásra mutat. A címe és szövege rejtett.",
+      "reviewExclusions": "Kizárások áttekintése",
+      "removeReference": "Hivatkozás eltávolítása",
+      "excludedReuseBlocked": "Kizárt forrásból származó kiemelések nem adhatók jegyzetekhez.",
+      "localTargetFilterHint": "Csak helyi jegyzetek láthatók, hogy ez a helyi kiemelés ne kerüljön észrevétlenül szinkronizált jegyzetbe.",
+      "showSyncedNotes": "Szinkronizáltak mutatása ({count})",
+      "noLocalNotes": "Még nincsenek csak helyi jegyzetek.",
+      "confirmLocalIntoSynced": "Megértettem, hogy ez a szinkronizált jegyzet csak helyi PDF-kiemelésre hivatkozik.",
+      "localWikiLinkBlocked": "Ez a kiemelés csak helyi PDF-hez tartozik. A megerősítéshez használja a Hozzáadás jegyzethez opciót.",
+      "localDragBlocked": "Csak helyi kiemelések nem húzhatók közvetlenül szinkronizált jegyzetbe. Használja a Hozzáadás jegyzethez opciót.",
+      "updateFailed": "Nem sikerült frissíteni a PDF szinkronizálási beállítását."
+    },
+    "recovery": {
+      "locateDescription": "Válassza ki az áthelyezett vagy lecserélt PDF-et a tárban ehhez: {source}.",
+      "searchPdfsPlaceholder": "PDF-ek keresése a tárban…",
+      "noPdfsFound": "Nem találhatók PDF-ek ebben a tárban.",
+      "relinkAction": "PDF összekapcsolása",
+      "pdfLocatedToast": "Újrakapcsolva ehhez: {source}",
+      "locateFailed": "Nem sikerült újrakapcsolni a PDF-et.",
+      "ambiguousTitle": "Részlet helyének megerősítése",
+      "ambiguousDescription": "Ez a PDF megváltozott, és több részlet is egyezik az eredeti kiemeléssel. Válassza ki a megfelelőt, vagy hagyja elhelyezetlenül.",
+      "unmatchedTitle": "A részlet nem található a frissített PDF-ben",
+      "unmatchedDescription": "Az eredeti kiemelt szöveg nem volt automatikusan megtalálható a PDF ezen verziójában.",
+      "originalQuoteLabel": "Eredeti kiemelés ({page}. o.)",
+      "candidatesHeading": "Lehetséges egyezések ({count})",
+      "confirmMatch": "Újrarögzítés itt",
+      "findPassage": "Részlet keresése",
+      "keepUnplaced": "Elhelyezetlenül hagyás",
+      "reanchoredToast": "Kiemelés újrarögzítve a(z) {page}. oldalon",
+      "keptUnplacedToast": "Kiemelés elhelyezetlenül hagyva",
+      "reanchorFailed": "Nem sikerült frissíteni a kiemelés horgonyát."
+    },
+    "search": {
+      "groupHeading": "PDF-kiemelések"
+    },
+    "usedIn": {
+      "heading": "Felhasználva itt",
+      "countLabel": "{count} helyen használva",
+      "empty": "Még nincs rá hivatkozás jegyzetekben",
+      "loading": "Betöltés…",
+      "untitledCanvas": "Névtelen vászon"
     }
   }
 }

@@ -14,6 +14,10 @@
 export const FILE_VIEW_STATE_KEYS = {
   /** PDF: the page the main pane is showing. This IS the reading position. */
   pdfPage: 'filePdfPage',
+  /** PDF: highlight id targeted by a jump-to-passage navigation (`C3`). */
+  pdfFocusHighlightId: 'filePdfFocusHighlightId',
+  /** PDF: monotonic token so jumping to the same highlight twice re-flashes it. */
+  pdfFocusToken: 'filePdfFocusToken',
   pdfScale: 'filePdfScale',
   pdfRotation: 'filePdfRotation',
   pdfSidebarOpen: 'filePdfSidebarOpen',

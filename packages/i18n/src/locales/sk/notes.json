@@ -2417,6 +2417,111 @@
       "regionOnPage": "Oblasť na strane {page}",
       "thumbnailAlt": "Zvýraznená oblasť na strane {page}",
       "resizeHandleAria": "Úchyt na zmenu veľkosti oblasti {handle}"
+    },
+    "addToNote": {
+      "title": "Pridať zvýraznenie do poznámky",
+      "description": "Vložte toto zvýraznenie zo súboru {source} (str. {page}) do poznámky.",
+      "formatLabel": "Formát vloženia",
+      "formatBlock": "Prepojený blok citácie",
+      "formatBlockHint": "Živá citácia s prechodom na stranu a aktualizáciou farby",
+      "formatCitation": "Krátka riadková citácia",
+      "formatCitationHint": "Kompaktný odkaz s náhľadom po prejdení myšou",
+      "includeComment": "Zahrnúť môj komentár",
+      "searchNotesPlaceholder": "Hľadať poznámky…",
+      "notesListAria": "Cieľové poznámky",
+      "noMatchingNotes": "Nenašli sa žiadne zodpovedajúce poznámky.",
+      "openBadge": "Otvorená",
+      "insertAction": "Pridať do poznámky",
+      "addedToast": "Pridané do {title}",
+      "openNote": "Otvoriť poznámku",
+      "insertFailed": "Zvýraznenie sa nepodarilo pridať do poznámky."
+    },
+    "broken": {
+      "pdfNotFoundTitle": "PDF sa nenašlo",
+      "locatePdf": "Nájsť PDF…",
+      "openSourceNote": "Otvoriť zdrojovú poznámku",
+      "highlightDeletedTitle": "Zvýraznenie odstránené",
+      "highlightDeletedDescription": "Toto zvýraznenie bolo z PDF odstránené. Odkaz tu zostane, kým ho neodoberiete alebo odstránenie nevrátite späť.",
+      "openPage": "Otvoriť stranu {page}",
+      "removeFromNote": "Odobrať z tejto poznámky",
+      "highlightNotFound": "Zvýraznenie PDF sa nenašlo."
+    },
+    "citation": {
+      "convertToShort": "Krátka citácia",
+      "expandToBlock": "Rozbaliť na blok citácie",
+      "showComment": "Zobraziť komentár",
+      "hideComment": "Skryť komentár"
+    },
+    "deleteImpact": {
+      "title": "Odstrániť zvýraznenie?",
+      "description": "Toto zvýraznenie je použité v {count, plural, one {# poznámke alebo plátne} few {# poznámkach alebo plátnach} many {# poznámky alebo plátna} other {# poznámkach alebo plátnach}}. Odstránením sa tieto odkazy označia ako odstránené.",
+      "referencesHeading": "Použité v ({count})",
+      "undoHint": "Zvýraznenie a jeho živé odkazy môžete okamžite obnoviť voľbou Späť."
+    },
+    "navigation": {
+      "backToNote": "Späť na {title}"
+    },
+    "privacy": {
+      "localOnlyBadge": "Len lokálne",
+      "excludedBadge": "Vylúčené",
+      "keepLocalMenuAction": "Ponechať toto PDF lokálne…",
+      "syncSourceMenuAction": "Synchronizovať tento zdroj…",
+      "keepLocalTitle": "Ponechať toto PDF lokálne?",
+      "keepLocalDescription": "Zastaviť synchronizáciu súboru {source} a jeho zvýraznení z tohto zariadenia.",
+      "keepLocalCancelsPending": "Všetky čakajúce nezosynchronizované zápisy pre toto PDF a jeho zvýraznenia budú zrušené.",
+      "keepLocalOtherDevicesWarning": "Skôr synchronizované kópie môžu zostať na iných zariadeniach, kým ich tam neodstránite.",
+      "keepLocalConfirm": "Ponechať lokálne",
+      "keptLocalToast": "PDF nastavené ako len lokálne.",
+      "keptLocalWithCancelledToast": "PDF nastavené ako len lokálne. {count, plural, one {Zrušený # čakajúci zápis.} few {Zrušené # čakajúce zápisy.} many {Zrušeného # čakajúceho zápisu.} other {Zrušených # čakajúcich zápisov.}}",
+      "syncSourceTitle": "Synchronizovať tento zdroj?",
+      "syncSourceDescription": "Povoliť šifrovanú synchronizáciu pre {source} a jeho poznámky.",
+      "scopePdfSize": "Veľkosť PDF",
+      "scopeHighlights": "Zvýraznenia",
+      "scopeComments": "Komentáre",
+      "syncSourceConfirm": "Povoliť synchronizáciu",
+      "syncEnabledToast": "Synchronizácia povolená. {count, plural, one {Zaradené # zvýraznenie.} few {Zaradené # zvýraznenia.} many {Zaradeného # zvýraznenia.} other {Zaradených # zvýraznení.}}",
+      "sourceExcludedTitle": "Zdroj vylúčený",
+      "sourceExcludedDescription": "Tento odkaz smeruje na vylúčený zdroj. Jeho názov a text sú skryté.",
+      "reviewExclusions": "Skontrolovať vylúčenia",
+      "removeReference": "Odobrať odkaz",
+      "excludedReuseBlocked": "Zvýraznenia z vylúčeného zdroja nemožno pridať do poznámok.",
+      "localTargetFilterHint": "Zobrazujú sa iba lokálne poznámky, aby sa toto lokálne zvýraznenie potichu neskopírovalo do synchronizovanej poznámky.",
+      "showSyncedNotes": "Zobraziť synchronizované ({count})",
+      "noLocalNotes": "Zatiaľ žiadne lokálne poznámky.",
+      "confirmLocalIntoSynced": "Rozumiem, že táto synchronizovaná poznámka odkáže na lokálne zvýraznenie PDF.",
+      "localWikiLinkBlocked": "Toto zvýraznenie patrí lokálnemu PDF. Na potvrdenie použite Pridať do poznámky.",
+      "localDragBlocked": "Lokálne zvýraznenia nemožno priamo presunúť do synchronizovanej poznámky. Použite Pridať do poznámky.",
+      "updateFailed": "Nastavenie synchronizácie PDF sa nepodarilo aktualizovať."
+    },
+    "recovery": {
+      "locateDescription": "Vyberte presunuté alebo nahradené PDF v trezore pre {source}.",
+      "searchPdfsPlaceholder": "Hľadať PDF v trezore…",
+      "noPdfsFound": "V tomto trezore sa nenašli žiadne PDF.",
+      "relinkAction": "Prepojiť PDF",
+      "pdfLocatedToast": "Znova prepojené s {source}",
+      "locateFailed": "PDF sa nepodarilo znova prepojiť.",
+      "ambiguousTitle": "Potvrdiť polohu pasáže",
+      "ambiguousDescription": "Toto PDF sa zmenilo a pôvodnému zvýrazneniu zodpovedá viac miest. Vyberte správnu zhodu alebo ho nechajte neumiestnené.",
+      "unmatchedTitle": "Pasáž sa v aktualizovanom PDF nenašla",
+      "unmatchedDescription": "Pôvodne zvýraznený text sa v tejto verzii PDF nepodarilo automaticky nájsť.",
+      "originalQuoteLabel": "Pôvodné zvýraznenie (str. {page})",
+      "candidatesHeading": "Možné zhody ({count})",
+      "confirmMatch": "Znova ukotviť tu",
+      "findPassage": "Nájsť pasáž",
+      "keepUnplaced": "Ponechať neumiestnené",
+      "reanchoredToast": "Zvýraznenie znova ukotvené na strane {page}",
+      "keptUnplacedToast": "Zvýraznenie ponechané neumiestnené",
+      "reanchorFailed": "Ukotvenie zvýraznenia sa nepodarilo aktualizovať."
+    },
+    "search": {
+      "groupHeading": "Zvýraznenia PDF"
+    },
+    "usedIn": {
+      "heading": "Použité v",
+      "countLabel": "Použité v {count}",
+      "empty": "Zatiaľ bez odkazov v poznámkach",
+      "loading": "Načítava sa…",
+      "untitledCanvas": "Plátno bez názvu"
     }
   }
 }

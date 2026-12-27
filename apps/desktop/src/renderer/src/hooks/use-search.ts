@@ -9,6 +9,10 @@ import type {
   DateRange
 } from '@memry/contracts/search-api'
 import { searchService } from '@/services/search-service'
+import {
+  pdfHighlightsService,
+  type PdfHighlightSearchHitView
+} from '@/services/pdf-highlights-service'
 import { createLogger } from '@/lib/logger'
 
 const log = createLogger('Hook:Search')
@@ -19,6 +23,7 @@ const MAX_QUERY_LENGTH = 500
 interface UseSearchState {
   query: string
   results: SearchResultGroup[]
+  pdfHighlights: PdfHighlightSearchHitView[]
   totalCount: number
   queryTimeMs: number
   loading: boolean
@@ -35,6 +40,7 @@ interface UseSearchReturn {
   query: string
   setQuery: (q: string) => void
   results: SearchResultGroup[]
+  pdfHighlights: PdfHighlightSearchHitView[]
   totalCount: number
   queryTimeMs: number
   loading: boolean
@@ -54,6 +60,7 @@ export function useSearch(): UseSearchReturn {
   const [state, setState] = useState<UseSearchState>({
     query: '',
     results: [],
+    pdfHighlights: [],
     totalCount: 0,
     queryTimeMs: 0,
     loading: false,
@@ -95,6 +102,7 @@ export function useSearch(): UseSearchReturn {
       setState((prev) => ({
         ...prev,
         results: [],
+        pdfHighlights: [],
         totalCount: 0,
         queryTimeMs: 0,
         loading: false,
@@ -105,27 +113,38 @@ export function useSearch(): UseSearchReturn {
 
     setState((prev) => ({ ...prev, loading: true }))
     const requestId = ++abortRef.current
+    const includePdfHighlights =
+      (filters.types.length === 0 || filters.types.includes('note')) &&
+      filters.tags.length === 0 &&
+      filters.dateRange === null
 
     timerRef.current = setTimeout(() => {
       void (async () => {
         try {
-          const response: SearchResponse = await searchService.query({
-            text: trimmed,
-            types: filters.types,
-            tags: filters.tags,
-            dateRange: filters.dateRange,
-            projectId: null,
-            folderPath: null,
-            limit: 10,
-            offset: 0
-          })
+          const [response, pdfHighlights]: [SearchResponse, PdfHighlightSearchHitView[]] =
+            await Promise.all([
+              searchService.query({
+                text: trimmed,
+                types: filters.types,
+                tags: filters.tags,
+                dateRange: filters.dateRange,
+                projectId: null,
+                folderPath: null,
+                limit: 10,
+                offset: 0
+              }),
+              includePdfHighlights
+                ? pdfHighlightsService.search(trimmed, 8).catch(() => [])
+                : Promise.resolve([])
+            ])
 
           if (abortRef.current !== requestId) return
 
           setState((prev) => ({
             ...prev,
             results: response.groups,
-            totalCount: response.totalCount,
+            pdfHighlights,
+            totalCount: response.totalCount + pdfHighlights.length,
             queryTimeMs: response.queryTimeMs,
             loading: false,
             error: null
@@ -152,6 +171,7 @@ export function useSearch(): UseSearchReturn {
     setState({
       query: '',
       results: [],
+      pdfHighlights: [],
       totalCount: 0,
       queryTimeMs: 0,
       loading: false,
@@ -164,6 +184,7 @@ export function useSearch(): UseSearchReturn {
     query: state.query,
     setQuery,
     results: state.results,
+    pdfHighlights: state.pdfHighlights,
     totalCount: state.totalCount,
     queryTimeMs: state.queryTimeMs,
     loading: state.loading,

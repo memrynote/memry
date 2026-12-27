@@ -2417,6 +2417,111 @@
       "regionOnPage": "Área na página {page}",
       "thumbnailAlt": "Área destacada na página {page}",
       "resizeHandleAria": "Alça de redimensionamento da área {handle}"
+    },
+    "addToNote": {
+      "title": "Adicionar destaque à nota",
+      "description": "Insira este destaque de {source} (p. {page}) em uma nota.",
+      "formatLabel": "Formato de inserção",
+      "formatBlock": "Bloco de citação vinculado",
+      "formatBlockHint": "Citação dinâmica com salto para a página e atualização de cor",
+      "formatCitation": "Citação curta em linha",
+      "formatCitationHint": "Link compacto com prévia ao passar o cursor",
+      "includeComment": "Incluir meu comentário",
+      "searchNotesPlaceholder": "Pesquisar notas…",
+      "notesListAria": "Notas de destino",
+      "noMatchingNotes": "Nenhuma nota correspondente.",
+      "openBadge": "Aberta",
+      "insertAction": "Adicionar à nota",
+      "addedToast": "Adicionado a {title}",
+      "openNote": "Abrir nota",
+      "insertFailed": "Não foi possível adicionar o destaque à nota."
+    },
+    "broken": {
+      "pdfNotFoundTitle": "PDF não encontrado",
+      "locatePdf": "Localizar PDF…",
+      "openSourceNote": "Abrir nota de origem",
+      "highlightDeletedTitle": "Destaque excluído",
+      "highlightDeletedDescription": "Este destaque foi excluído do PDF. O link permanece aqui até você removê-lo ou desfazer a exclusão.",
+      "openPage": "Abrir página {page}",
+      "removeFromNote": "Remover desta nota",
+      "highlightNotFound": "Destaque de PDF não encontrado."
+    },
+    "citation": {
+      "convertToShort": "Citação curta",
+      "expandToBlock": "Expandir para bloco de citação",
+      "showComment": "Mostrar comentário",
+      "hideComment": "Ocultar comentário"
+    },
+    "deleteImpact": {
+      "title": "Excluir destaque?",
+      "description": "Este destaque é referenciado em {count, plural, one {# nota ou tela} other {# notas ou telas}}. Excluí-lo marcará essas referências como excluídas.",
+      "referencesHeading": "Referenciado em ({count})",
+      "undoHint": "Você pode restaurar o destaque e suas referências imediatamente com Desfazer."
+    },
+    "navigation": {
+      "backToNote": "Voltar para {title}"
+    },
+    "privacy": {
+      "localOnlyBadge": "Somente local",
+      "excludedBadge": "Excluído",
+      "keepLocalMenuAction": "Manter este PDF local…",
+      "syncSourceMenuAction": "Sincronizar esta fonte…",
+      "keepLocalTitle": "Manter este PDF local?",
+      "keepLocalDescription": "Pare de sincronizar {source} e seus destaques a partir deste dispositivo.",
+      "keepLocalCancelsPending": "Quaisquer gravações pendentes não sincronizadas deste PDF e seus destaques serão canceladas.",
+      "keepLocalOtherDevicesWarning": "Cópias sincronizadas anteriormente podem permanecer em outros dispositivos até serem removidas lá.",
+      "keepLocalConfirm": "Manter local",
+      "keptLocalToast": "PDF definido como somente local.",
+      "keptLocalWithCancelledToast": "PDF definido como somente local. {count, plural, one {# gravação pendente cancelada.} other {# gravações pendentes canceladas.}}",
+      "syncSourceTitle": "Sincronizar esta fonte?",
+      "syncSourceDescription": "Ativar sincronização criptografada para {source} e suas anotações.",
+      "scopePdfSize": "Tamanho do PDF",
+      "scopeHighlights": "Destaques",
+      "scopeComments": "Comentários",
+      "syncSourceConfirm": "Ativar sincronização",
+      "syncEnabledToast": "Sincronização ativada. {count, plural, one {# destaque na fila.} other {# destaques na fila.}}",
+      "sourceExcludedTitle": "Fonte excluída",
+      "sourceExcludedDescription": "Esta referência aponta para uma fonte excluída. Título e texto ficam ocultos.",
+      "reviewExclusions": "Revisar exclusões",
+      "removeReference": "Remover referência",
+      "excludedReuseBlocked": "Destaques de uma fonte excluída não podem ser adicionados a notas.",
+      "localTargetFilterHint": "Mostrando apenas notas locais para que este destaque local não seja copiado silenciosamente para uma nota sincronizada.",
+      "showSyncedNotes": "Mostrar sincronizadas ({count})",
+      "noLocalNotes": "Ainda não há notas somente locais.",
+      "confirmLocalIntoSynced": "Entendo que esta nota sincronizada apontará para um destaque de PDF somente local.",
+      "localWikiLinkBlocked": "Este destaque pertence a um PDF somente local. Use Adicionar à nota para confirmar.",
+      "localDragBlocked": "Destaques locais não podem ser arrastados diretamente para uma nota sincronizada. Use Adicionar à nota.",
+      "updateFailed": "Não foi possível atualizar a configuração de sincronização do PDF."
+    },
+    "recovery": {
+      "locateDescription": "Escolha o PDF movido ou substituído no cofre para {source}.",
+      "searchPdfsPlaceholder": "Pesquisar PDFs no cofre…",
+      "noPdfsFound": "Nenhum PDF encontrado neste cofre.",
+      "relinkAction": "Vincular PDF",
+      "pdfLocatedToast": "Revincular a {source}",
+      "locateFailed": "Não foi possível revincular o PDF.",
+      "ambiguousTitle": "Confirmar posição do trecho",
+      "ambiguousDescription": "Este PDF mudou e mais de um trecho corresponde ao destaque original. Escolha o trecho certo ou mantenha sem posição.",
+      "unmatchedTitle": "Trecho não encontrado no PDF atualizado",
+      "unmatchedDescription": "O texto destacado original não pôde ser encontrado automaticamente nesta versão do PDF.",
+      "originalQuoteLabel": "Destaque original (p. {page})",
+      "candidatesHeading": "Correspondências candidatas ({count})",
+      "confirmMatch": "Reancorar aqui",
+      "findPassage": "Encontrar trecho",
+      "keepUnplaced": "Manter sem posição",
+      "reanchoredToast": "Destaque reancorado na página {page}",
+      "keptUnplacedToast": "Destaque mantido sem posição",
+      "reanchorFailed": "Não foi possível atualizar a âncora do destaque."
+    },
+    "search": {
+      "groupHeading": "Destaques de PDF"
+    },
+    "usedIn": {
+      "heading": "Usado em",
+      "countLabel": "Usado em {count}",
+      "empty": "Ainda não referenciado em notas",
+      "loading": "Carregando…",
+      "untitledCanvas": "Tela sem título"
     }
   }
 }

@@ -1009,6 +1009,10 @@ export const useTabs = (): TabContextType => {
   return context
 }
 
+export const useTabsOptional = (): TabContextType | null => {
+  return useContext(TabContext)
+}
+
 /**
  * Hook to get a specific tab group
  */

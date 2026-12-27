@@ -12,14 +12,19 @@ import { PdfAreaConfirmToolbar } from './pdf-area-confirm-toolbar'
 import { PdfCommentComposer } from './pdf-comment-composer'
 import { PdfHighlightPopover } from './pdf-highlight-popover'
 import { PdfSelectionToolbar } from './pdf-selection-toolbar'
+import type { PdfHighlight } from '@/services/pdf-highlights-service'
 import type { UsePdfAnnotationsResult } from './use-pdf-annotations'
 
 interface PdfAnnotationPortalsProps {
   annotations: UsePdfAnnotationsResult
+  onAddToNote?: (highlight: PdfHighlight) => void
+  onDeleteHighlight?: (highlightId: string) => void
 }
 
 export function PdfAnnotationPortals({
-  annotations
+  annotations,
+  onAddToNote,
+  onDeleteHighlight
 }: PdfAnnotationPortalsProps): React.JSX.Element | null {
   const { interaction, selectedHighlight, dismiss } = annotations
 
@@ -94,9 +99,23 @@ export function PdfAnnotationPortals({
         anchor={interaction.anchor}
         onRecolor={(color) => void annotations.recolorHighlight(color)}
         onEditComment={annotations.openCommentEditor}
+        onAddToNote={
+          onAddToNote
+            ? () => {
+                dismiss()
+                onAddToNote(selectedHighlight)
+              }
+            : undefined
+        }
         onCopyText={() => void annotations.copyHighlightQuote()}
         onCopyLink={() => void annotations.copyHighlightLink()}
-        onDeleteHighlight={() => void annotations.deleteHighlight()}
+        onDeleteHighlight={() => {
+          if (onDeleteHighlight) {
+            onDeleteHighlight(selectedHighlight.id)
+          } else {
+            void annotations.deleteHighlight()
+          }
+        }}
         onDismiss={dismiss}
       />
     )

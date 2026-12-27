@@ -29,6 +29,7 @@
 import { useEffect, useRef } from 'react'
 import type { EditorView } from '@tiptap/pm/view'
 import { splitWikiTarget } from '@memry/shared/wiki-target'
+import { parsePdfHighlightUri } from '@memry/contracts/pdf-highlights-api'
 import {
   notesService,
   onNoteCreated,
@@ -36,6 +37,7 @@ import {
   onNoteLinksChanged,
   onNoteRenamed
 } from '@/services/notes-service'
+import { onPdfHighlightChanged, pdfHighlightsService } from '@/services/pdf-highlights-service'
 import {
   onJournalEntryCreated,
   onJournalEntryDeleted,
@@ -94,7 +96,13 @@ export function useWikiLinkBroken(
 
       // Raw target → the titles whose resolution decides its brokenness.
       const perTarget = new Map<string, string[]>()
+      const pdfHighlightTargets = new Map<string, string>()
       for (const target of collectWikiLinkTargets(view.state.doc)) {
+        const highlightId = parsePdfHighlightUri(target)
+        if (highlightId) {
+          pdfHighlightTargets.set(target, highlightId)
+          continue
+        }
         const { note, heading } = splitWikiTarget(target)
         if (heading !== null && !note) continue
         perTarget.set(target, heading !== null && note ? [note, target] : [target])
@@ -136,6 +144,21 @@ export function useWikiLinkBroken(
       }
 
       const broken = new Set<string>()
+      for (const [target, highlightId] of pdfHighlightTargets) {
+        const key = target.toLowerCase()
+        if (!resolvedCache.has(key)) {
+          try {
+            const ref = await pdfHighlightsService.resolveReference(highlightId)
+            resolvedCache.set(key, ref.status === 'active')
+          } catch {
+            resolvedCache.set(key, true)
+          }
+          if (cancelled) return
+        }
+        if (resolvedCache.get(key) === false) {
+          broken.add(key)
+        }
+      }
       const objectLooks = new Map<string, { look: ObjectLook; title: string }>()
       for (const [target, candidates] of perTarget) {
         const resolution = candidates
@@ -204,7 +227,8 @@ export function useWikiLinkBroken(
       ),
       onCanvasCreated(forceRefresh),
       onCanvasUpdated(forceRefresh),
-      onCanvasDeleted(forceRefresh)
+      onCanvasDeleted(forceRefresh),
+      onPdfHighlightChanged(forceRefresh)
     ]
 
     return () => {

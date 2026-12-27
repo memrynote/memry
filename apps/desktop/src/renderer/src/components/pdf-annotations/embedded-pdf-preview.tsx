@@ -13,6 +13,7 @@ import '@/lib/pdfjs-worker'
 import 'react-pdf/dist/Page/AnnotationLayer.css'
 import 'react-pdf/dist/Page/TextLayer.css'
 import {
+  ArrowLeft,
   Crop,
   FileText,
   Loader2,
@@ -26,9 +27,18 @@ import { toMediaUrl } from '@/lib/memry-file-url'
 import { cn } from '@/lib/utils'
 import { useT } from '@memry/i18n/renderer'
 import { PdfAnnotatedPage } from './pdf-annotated-page'
+import { PdfAnnotationDialogs } from './pdf-annotation-dialogs'
 import { PdfAnnotationPortals } from './pdf-annotation-portals'
 import { PdfHighlightCountBadge } from './pdf-highlight-count-badge'
+import {
+  consumePendingEmbeddedJump,
+  subscribeEmbeddedPdfJump,
+  useOpenPdfHighlight,
+  usePdfHighlightBackOrigin,
+  type PdfHighlightJumpRequest
+} from './pdf-highlight-navigation'
 import { useDarkTheme } from './use-dark-theme'
+import { usePdfAnnotationControls } from './use-pdf-annotation-controls'
 import { usePdfAnnotations, type PdfAnnotationSourceInput } from './use-pdf-annotations'
 
 const PDF_LOADING_INDICATOR = (
@@ -117,6 +127,9 @@ export function EmbeddedPdfPreview({
   }, [noteId, rawUrl, url, name])
 
   const annotations = usePdfAnnotations(annotationSource)
+  const controls = usePdfAnnotationControls(annotations)
+  const backOrigin = usePdfHighlightBackOrigin()
+  const { returnToBackOrigin } = useOpenPdfHighlight()
 
   useEffect(() => {
     if (!annotations.areaMode || annotations.interaction.kind !== 'idle') return undefined
@@ -209,6 +222,64 @@ export function EmbeddedPdfPreview({
     const row = virtualizer.getVirtualItemForOffset(el.scrollTop + PDF_PAGE_GAP)
     if (row) setCurrentPage(row.index + 1)
   }, [virtualizer])
+
+  // Embedded `/pdf` jump-to-passage (`C3`): scroll the note to this block,
+  // jump the internal virtualizer to the target page, and flash the highlight.
+  const applyEmbeddedJump = useCallback(
+    (req: PdfHighlightJumpRequest) => {
+      const reducedMotion =
+        typeof window !== 'undefined' &&
+        typeof window.matchMedia === 'function' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      viewRef.current?.scrollIntoView({
+        block: 'center',
+        behavior: reducedMotion ? 'auto' : 'smooth'
+      })
+      if (numPages > 0 && req.page >= 1 && req.page <= numPages) {
+        virtualizer.scrollToIndex(req.page - 1, { align: 'start' })
+        setCurrentPage(req.page)
+      }
+      if (req.highlightId) {
+        annotations.focusHighlight(req.highlightId)
+        annotations.flashHighlight(req.highlightId)
+      }
+    },
+    [annotations, numPages, virtualizer]
+  )
+
+  const applyEmbeddedJumpRef = useRef(applyEmbeddedJump)
+  useEffect(() => {
+    applyEmbeddedJumpRef.current = applyEmbeddedJump
+  }, [applyEmbeddedJump])
+
+  useEffect(() => {
+    const sourceId = annotations.resolvedSource?.sourceId
+    if (!sourceId || numPages <= 0) return undefined
+    const pending = consumePendingEmbeddedJump(noteId, sourceId)
+    let rafId: number | null = null
+    if (pending) {
+      rafId = window.requestAnimationFrame(() => applyEmbeddedJumpRef.current(pending))
+    }
+    const unsub = subscribeEmbeddedPdfJump((req) => {
+      if (req.sourceId === sourceId && (!req.ownerNoteId || req.ownerNoteId === noteId)) {
+        const consumed = consumePendingEmbeddedJump(noteId, sourceId)
+        applyEmbeddedJumpRef.current(consumed ?? req)
+      }
+    })
+    return () => {
+      if (rafId !== null) window.cancelAnimationFrame(rafId)
+      unsub()
+    }
+  }, [annotations.resolvedSource?.sourceId, noteId, numPages])
+
+  const matchingBackOrigin =
+    backOrigin &&
+    annotations.resolvedSource &&
+    backOrigin.targetSourceKind === annotations.resolvedSource.sourceKind &&
+    backOrigin.targetSourceId === annotations.resolvedSource.sourceId &&
+    backOrigin.noteId !== noteId
+      ? backOrigin
+      : null
 
   const commitResize = useCallback(
     (nextWidth: number, nextHeight: number) => {
@@ -397,13 +468,31 @@ export function EmbeddedPdfPreview({
           </div>
         </div>
 
-        {/* Quiet highlight count pill when highlights exist (Paper A3 / A5) */}
+        {/* Quiet highlight count pill + optional Back-to-note pill (`C3`) */}
         {!loading && !error && (
-          <PdfHighlightCountBadge
-            count={annotations.highlights.length}
-            testId="pdf-embed-highlight-count"
-            className="pointer-events-none absolute top-2 start-2 z-10 flex bg-background/90 px-2 py-0.5 shadow-sm"
-          />
+          <div className="absolute top-2 start-2 z-10 flex items-center gap-1.5">
+            {matchingBackOrigin && (
+              <button
+                type="button"
+                data-testid="pdf-embed-back-to-note-btn"
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={returnToBackOrigin}
+                className="inline-flex h-6 items-center gap-1 rounded-md border border-border bg-background/95 px-2 text-[11px] font-medium text-foreground shadow-sm transition-colors hover:bg-surface-active"
+              >
+                <ArrowLeft className="h-3 w-3" />
+                <span className="max-w-[140px] truncate">
+                  {tPhaseF('pdfAnnotations.navigation.backToNote', {
+                    title: matchingBackOrigin.noteTitle
+                  })}
+                </span>
+              </button>
+            )}
+            <PdfHighlightCountBadge
+              count={annotations.highlights.length}
+              testId="pdf-embed-highlight-count"
+              className="pointer-events-none flex bg-background/90 px-2 py-0.5 shadow-sm"
+            />
+          </div>
         )}
 
         {/* Page indicator — hover reveal, bottom-centered */}
@@ -513,7 +602,12 @@ export function EmbeddedPdfPreview({
         )}
       </div>
 
-      <PdfAnnotationPortals annotations={annotations} />
+      <PdfAnnotationPortals
+        annotations={annotations}
+        onAddToNote={controls.openAddToNote}
+        onDeleteHighlight={(id) => void controls.requestDeleteHighlight(id)}
+      />
+      <PdfAnnotationDialogs resolvedSource={annotations.resolvedSource} controls={controls} />
     </div>
   )
 }

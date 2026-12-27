@@ -53,6 +53,7 @@ export function primaryActionKey(
       return null
     }
     case 'match':
+    case 'pdf-highlight':
       return 'searchPalette.actions.openAtMatch'
     case 'matches':
       return a === 'less' ? 'searchPalette.actions.hideMatches' : 'searchPalette.actions.showAll'

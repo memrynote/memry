@@ -35,8 +35,10 @@ interface PdfHighlightsInspectorProps {
   sourceKey: string
   adaptToTheme?: boolean
   isDarkTheme?: boolean
+  isLocalOnly?: boolean
   onJumpToPassage: (highlight: PdfHighlight) => void
   onAddToNote: (highlight: PdfHighlight) => void
+  onRecoverAnchor?: (highlight: PdfHighlight) => void
   onSelectArea: () => void
   onOpenSourceNote: () => void
   onRecolor: (highlightId: string, color: PdfHighlightColor) => void
@@ -54,8 +56,10 @@ export function PdfHighlightsInspector({
   sourceKey,
   adaptToTheme = false,
   isDarkTheme = false,
+  isLocalOnly = false,
   onJumpToPassage,
   onAddToNote,
+  onRecoverAnchor,
   onSelectArea,
   onOpenSourceNote,
   onRecolor,
@@ -312,8 +316,10 @@ export function PdfHighlightsInspector({
                   sourceKey={sourceKey}
                   adaptToTheme={adaptToTheme}
                   isDarkTheme={isDarkTheme}
+                  isLocalOnly={isLocalOnly}
                   onJumpToPassage={onJumpToPassage}
                   onAddToNote={onAddToNote}
+                  onRecoverAnchor={onRecoverAnchor}
                   onRecolor={onRecolor}
                   onEditComment={onEditComment}
                   onCopyQuote={onCopyQuote}

@@ -113,6 +113,10 @@ export interface CollaborationInfo {
 export interface ContentAreaProps {
   /** Note ID for attachment uploads (T069) */
   noteId?: string
+  /** Current note title (used for back-to-note navigation from PDF citations, C3). */
+  noteTitle?: string
+  /** Whether this note stays local-only (used by E6 local-only highlight privacy guards). */
+  noteLocalOnly?: boolean
   /**
    * The note's path relative to the vault root (`Folder/Note.md`). Used to
    * resolve relative image/file URLs written by other apps (Obsidian,

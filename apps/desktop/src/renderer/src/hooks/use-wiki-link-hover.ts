@@ -13,6 +13,7 @@ import {
   onJournalExternalChange
 } from '@/services/journal-service'
 import { splitWikiTarget } from '@memry/shared/wiki-target'
+import { parsePdfHighlightUri } from '@memry/contracts/pdf-highlights-api'
 import { subscribeToEvents } from '@/services/tauri-event'
 import { previewWikiLinkTarget } from '@/lib/wiki-link-preview'
 
@@ -207,7 +208,7 @@ export function useWikiLinkHover(
       if (!linkEl) return
 
       const targetTitle = linkEl.getAttribute('data-target')?.trim()
-      if (!targetTitle) return
+      if (!targetTitle || parsePdfHighlightUri(targetTitle)) return
 
       if (dismissTimerRef.current) {
         clearTimeout(dismissTimerRef.current)

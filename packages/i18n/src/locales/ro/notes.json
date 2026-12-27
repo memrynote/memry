@@ -2417,6 +2417,111 @@
       "regionOnPage": "Zonă pe pagina {page}",
       "thumbnailAlt": "Zonă evidențiată pe pagina {page}",
       "resizeHandleAria": "Mâner de redimensionare zonă {handle}"
+    },
+    "addToNote": {
+      "title": "Adaugă evidențierea în notă",
+      "description": "Inserează această evidențiere din {source} (p. {page}) într-o notă.",
+      "formatLabel": "Format de inserare",
+      "formatBlock": "Bloc de citat legat",
+      "formatBlockHint": "Citat activ cu salt la pagină și actualizare de culoare",
+      "formatCitation": "Citare scurtă în linie",
+      "formatCitationHint": "Link compact cu previzualizare la trecerea cursorului",
+      "includeComment": "Include comentariul meu",
+      "searchNotesPlaceholder": "Caută note…",
+      "notesListAria": "Note țintă",
+      "noMatchingNotes": "Nu s-au găsit note potrivite.",
+      "openBadge": "Deschisă",
+      "insertAction": "Adaugă în notă",
+      "addedToast": "Adăugat în {title}",
+      "openNote": "Deschide nota",
+      "insertFailed": "Nu s-a putut adăuga evidențierea în notă."
+    },
+    "broken": {
+      "pdfNotFoundTitle": "PDF negăsit",
+      "locatePdf": "Localizează PDF…",
+      "openSourceNote": "Deschide nota sursă",
+      "highlightDeletedTitle": "Evidențiere ștearsă",
+      "highlightDeletedDescription": "Această evidențiere a fost ștearsă din PDF. Linkul rămâne aici până îl elimini sau anulezi ștergerea.",
+      "openPage": "Deschide pagina {page}",
+      "removeFromNote": "Elimină din această notă",
+      "highlightNotFound": "Evidențierea PDF nu a fost găsită."
+    },
+    "citation": {
+      "convertToShort": "Citare scurtă",
+      "expandToBlock": "Extinde în bloc de citat",
+      "showComment": "Arată comentariul",
+      "hideComment": "Ascunde comentariul"
+    },
+    "deleteImpact": {
+      "title": "Ștergi evidențierea?",
+      "description": "Această evidențiere apare în {count, plural, one {# notă sau planșă} few {# note sau planșe} other {# de note sau planșe}}. Ștergerea va marca acele referințe ca șterse.",
+      "referencesHeading": "Referită în ({count})",
+      "undoHint": "Poți restaura imediat evidențierea și referințele active cu Anulare."
+    },
+    "navigation": {
+      "backToNote": "Înapoi la {title}"
+    },
+    "privacy": {
+      "localOnlyBadge": "Doar local",
+      "excludedBadge": "Exclus",
+      "keepLocalMenuAction": "Păstrează acest PDF local…",
+      "syncSourceMenuAction": "Sincronizează această sursă…",
+      "keepLocalTitle": "Păstrezi acest PDF local?",
+      "keepLocalDescription": "Oprește sincronizarea {source} și a evidențierilor sale de pe acest dispozitiv.",
+      "keepLocalCancelsPending": "Orice scrieri nesincronizate în așteptare pentru acest PDF și evidențierile sale vor fi anulate.",
+      "keepLocalOtherDevicesWarning": "Copiile sincronizate anterior pot rămâne pe alte dispozitive până sunt eliminate acolo.",
+      "keepLocalConfirm": "Păstrează local",
+      "keptLocalToast": "PDF setat doar local.",
+      "keptLocalWithCancelledToast": "PDF setat doar local. {count, plural, one {# scriere în așteptare anulată.} few {# scrieri în așteptare anulate.} other {# de scrieri în așteptare anulate.}}",
+      "syncSourceTitle": "Sincronizezi această sursă?",
+      "syncSourceDescription": "Activează sincronizarea criptată pentru {source} și adnotările sale.",
+      "scopePdfSize": "Dimensiune PDF",
+      "scopeHighlights": "Evidențieri",
+      "scopeComments": "Comentarii",
+      "syncSourceConfirm": "Activează sincronizarea",
+      "syncEnabledToast": "Sincronizare activată. {count, plural, one {# evidențiere în coadă.} few {# evidențieri în coadă.} other {# de evidențieri în coadă.}}",
+      "sourceExcludedTitle": "Sursă exclusă",
+      "sourceExcludedDescription": "Această referință indică o sursă exclusă. Titlul și textul sunt ascunse.",
+      "reviewExclusions": "Verifică excluderile",
+      "removeReference": "Elimină referința",
+      "excludedReuseBlocked": "Evidențierile dintr-o sursă exclusă nu pot fi adăugate în note.",
+      "localTargetFilterHint": "Se afișează doar note locale pentru ca această evidențiere locală să nu fie copiată tăcut într-o notă sincronizată.",
+      "showSyncedNotes": "Arată sincronizate ({count})",
+      "noLocalNotes": "Încă nu există note doar locale.",
+      "confirmLocalIntoSynced": "Înțeleg că această notă sincronizată va trimite către o evidențiere PDF doar locală.",
+      "localWikiLinkBlocked": "Această evidențiere aparține unui PDF doar local. Folosește Adaugă în notă pentru confirmare.",
+      "localDragBlocked": "Evidențierile locale nu pot fi trase direct într-o notă sincronizată. Folosește Adaugă în notă.",
+      "updateFailed": "Nu s-a putut actualiza setarea de sincronizare a PDF-ului."
+    },
+    "recovery": {
+      "locateDescription": "Alege PDF-ul mutat sau înlocuit din seif pentru {source}.",
+      "searchPdfsPlaceholder": "Caută PDF-uri în seif…",
+      "noPdfsFound": "Nu s-au găsit PDF-uri în acest seif.",
+      "relinkAction": "Leagă PDF",
+      "pdfLocatedToast": "Relegat la {source}",
+      "locateFailed": "Nu s-a putut relega PDF-ul.",
+      "ambiguousTitle": "Confirmă poziția pasajului",
+      "ambiguousDescription": "Acest PDF s-a schimbat și mai multe pasaje corespund evidențierii inițiale. Alege potrivirea corectă sau păstreaz-o neplasată.",
+      "unmatchedTitle": "Pasajul nu a fost găsit în PDF-ul actualizat",
+      "unmatchedDescription": "Textul evidențiat inițial nu a putut fi potrivit automat în această versiune a PDF-ului.",
+      "originalQuoteLabel": "Evidențiere inițială (p. {page})",
+      "candidatesHeading": "Potriviri candidate ({count})",
+      "confirmMatch": "Reancorează aici",
+      "findPassage": "Găsește pasajul",
+      "keepUnplaced": "Păstrează neplasată",
+      "reanchoredToast": "Evidențierea a fost reancorată la pagina {page}",
+      "keptUnplacedToast": "Evidențierea a fost păstrată neplasată",
+      "reanchorFailed": "Nu s-a putut actualiza ancora evidențierii."
+    },
+    "search": {
+      "groupHeading": "Evidențieri PDF"
+    },
+    "usedIn": {
+      "heading": "Folosit în",
+      "countLabel": "Folosit în {count}",
+      "empty": "Încă fără referințe în note",
+      "loading": "Se încarcă…",
+      "untitledCanvas": "Planșă fără titlu"
     }
   }
 }

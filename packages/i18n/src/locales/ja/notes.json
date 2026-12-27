@@ -2417,6 +2417,111 @@
       "regionOnPage": "ページ {page} の範囲",
       "thumbnailAlt": "ページ {page} のハイライト範囲",
       "resizeHandleAria": "範囲リサイズハンドル {handle}"
+    },
+    "addToNote": {
+      "title": "ハイライトをノートに追加",
+      "description": "{source}（p. {page}）のハイライトをノートに挿入します。",
+      "formatLabel": "挿入形式",
+      "formatBlock": "リンク引用ブロック",
+      "formatBlockHint": "ページ移動と色更新に対応したライブ引用",
+      "formatCitation": "短いインライン引用",
+      "formatCitationHint": "ホバープレビュー付きのコンパクトなリンク",
+      "includeComment": "コメントを含める",
+      "searchNotesPlaceholder": "ノートを検索…",
+      "notesListAria": "挿入先ノート",
+      "noMatchingNotes": "一致するノートがありません。",
+      "openBadge": "開いています",
+      "insertAction": "ノートに追加",
+      "addedToast": "{title} に追加しました",
+      "openNote": "ノートを開く",
+      "insertFailed": "ハイライトをノートに追加できませんでした。"
+    },
+    "broken": {
+      "pdfNotFoundTitle": "PDF が見つかりません",
+      "locatePdf": "PDF を探す…",
+      "openSourceNote": "ソースノートを開く",
+      "highlightDeletedTitle": "ハイライトは削除されました",
+      "highlightDeletedDescription": "このハイライトは PDF から削除されました。リンクを削除するか削除を取り消すまで残ります。",
+      "openPage": "ページ {page} を開く",
+      "removeFromNote": "このノートから削除",
+      "highlightNotFound": "PDF ハイライトが見つかりません。"
+    },
+    "citation": {
+      "convertToShort": "短い引用にする",
+      "expandToBlock": "引用ブロックに展開",
+      "showComment": "コメントを表示",
+      "hideComment": "コメントを隠す"
+    },
+    "deleteImpact": {
+      "title": "ハイライトを削除しますか？",
+      "description": "このハイライトは {count, plural, other {# 件のノートまたはキャンバス}} で参照されています。削除すると参照先では削除済みとして表示されます。",
+      "referencesHeading": "参照先（{count}）",
+      "undoHint": "「元に戻す」ですぐにハイライトと参照を復元できます。"
+    },
+    "navigation": {
+      "backToNote": "{title} に戻る"
+    },
+    "privacy": {
+      "localOnlyBadge": "ローカルのみ",
+      "excludedBadge": "除外済み",
+      "keepLocalMenuAction": "この PDF をローカルのままにする…",
+      "syncSourceMenuAction": "このソースを同期する…",
+      "keepLocalTitle": "この PDF をローカルのままにしますか？",
+      "keepLocalDescription": "このデバイスからの {source} とハイライトの同期を停止します。",
+      "keepLocalCancelsPending": "この PDF とハイライトの未同期の書き込みはキャンセルされます。",
+      "keepLocalOtherDevicesWarning": "以前に同期されたコピーは、他のデバイスで削除されるまで残る場合があります。",
+      "keepLocalConfirm": "ローカルに保持",
+      "keptLocalToast": "PDF をローカルのみに設定しました。",
+      "keptLocalWithCancelledToast": "PDF をローカルのみに設定しました。{count, plural, other {保留中の書き込み # 件をキャンセルしました。}}",
+      "syncSourceTitle": "このソースを同期しますか？",
+      "syncSourceDescription": "{source} と注釈の暗号化同期を有効にします。",
+      "scopePdfSize": "PDF サイズ",
+      "scopeHighlights": "ハイライト",
+      "scopeComments": "コメント",
+      "syncSourceConfirm": "同期を有効にする",
+      "syncEnabledToast": "同期を有効にしました。{count, plural, other {ハイライト # 件をキューに追加しました。}}",
+      "sourceExcludedTitle": "除外されたソース",
+      "sourceExcludedDescription": "この参照は除外されたソースを指しています。タイトルと本文は非表示です。",
+      "reviewExclusions": "除外設定を確認",
+      "removeReference": "参照を削除",
+      "excludedReuseBlocked": "除外されたソースのハイライトはノートに追加できません。",
+      "localTargetFilterHint": "ローカルのハイライトが同期ノートへ意図せずコピーされないよう、ローカルノートのみ表示しています。",
+      "showSyncedNotes": "同期ノートも表示（{count}）",
+      "noLocalNotes": "ローカルのみのノートがまだありません。",
+      "confirmLocalIntoSynced": "この同期ノートがローカルのみの PDF ハイライトにリンクされることを理解しています。",
+      "localWikiLinkBlocked": "このハイライトはローカルのみの PDF に属しています。同期ノートにリンクするには「ノートに追加」で確認してください。",
+      "localDragBlocked": "ローカルのみのハイライトは同期ノートへ直接ドロップできません。「ノートに追加」で確認してください。",
+      "updateFailed": "PDF の同期設定を更新できませんでした。"
+    },
+    "recovery": {
+      "locateDescription": "{source} の移動または置換後の Vault 内 PDF を選択してください。",
+      "searchPdfsPlaceholder": "Vault 内の PDF を検索…",
+      "noPdfsFound": "この Vault に PDF が見つかりません。",
+      "relinkAction": "PDF を再リンク",
+      "pdfLocatedToast": "{source} に再リンクしました",
+      "locateFailed": "PDF を再リンクできませんでした。",
+      "ambiguousTitle": "該当箇所を確認",
+      "ambiguousDescription": "PDF が変更され、複数の箇所が元のハイライトと一致しています。正しい一致を選ぶか未配置のままにしてください。",
+      "unmatchedTitle": "更新された PDF に該当箇所が見つかりません",
+      "unmatchedDescription": "このバージョンの PDF では元のハイライトテキストを自動で一致できませんでした。",
+      "originalQuoteLabel": "元のハイライト（p. {page}）",
+      "candidatesHeading": "候補の一致（{count}）",
+      "confirmMatch": "ここに再固定",
+      "findPassage": "箇所を検索",
+      "keepUnplaced": "未配置のままにする",
+      "reanchoredToast": "ハイライトを {page} ページに再固定しました",
+      "keptUnplacedToast": "ハイライトを未配置のままにしました",
+      "reanchorFailed": "ハイライトの位置を更新できませんでした。"
+    },
+    "search": {
+      "groupHeading": "PDF ハイライト"
+    },
+    "usedIn": {
+      "heading": "参照元",
+      "countLabel": "{count} 件で使用",
+      "empty": "まだどのノートからも参照されていません",
+      "loading": "読み込み中…",
+      "untitledCanvas": "無題のキャンバス"
     }
   }
 }

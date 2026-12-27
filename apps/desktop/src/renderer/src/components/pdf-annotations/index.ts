@@ -28,7 +28,63 @@ export {
 } from './inspector-filter'
 export { PDF_HIGHLIGHT_COLORS, PDF_HIGHLIGHT_PALETTE, type PdfHighlightColor } from './palette'
 export { PdfAnnotatedPage } from './pdf-annotated-page'
+export { PdfAddToNoteDialog } from './pdf-add-to-note-dialog'
+export {
+  extractPdfPagesWithSpans,
+  matchHighlightInPdfDocument,
+  needsAnchorRecovery
+} from './pdf-anchor-recovery'
+export { PdfAnnotationDialogs } from './pdf-annotation-dialogs'
 export { PdfAnnotationPortals } from './pdf-annotation-portals'
+export {
+  buildPdfHighlightBlockPayload,
+  createPdfHighlightBlockContent,
+  extractCodeBlockText,
+  formatPdfHighlightBlockMarkdown,
+  formatPdfHighlightShortCitation,
+  parsePdfHighlightBlock,
+  PDF_HIGHLIGHT_BLOCK_LANGUAGE,
+  serializePdfHighlightBlock,
+  shortCitationLabel,
+  shortCitationTitle,
+  type PdfHighlightBlockPayload
+} from './pdf-highlight-block-codec'
+export {
+  captureNoteCursorSnapshot,
+  clearPdfHighlightBackOrigin,
+  consumePendingEmbeddedJump,
+  consumePendingNoteCursorRestore,
+  consumePdfHighlightBackOrigin,
+  getPdfHighlightBackOrigin,
+  insertPdfHighlightIntoNote,
+  recordPdfHighlightBackOrigin,
+  requestEmbeddedPdfJump,
+  restoreNoteCursorSnapshot,
+  savePendingNoteCursorRestore,
+  subscribeEmbeddedPdfJump,
+  subscribePendingNoteCursorRestore,
+  useOpenPdfHighlight,
+  usePdfHighlightBackOrigin,
+  type InsertPdfHighlightIntoNoteInput,
+  type NoteCursorSnapshot,
+  type OpenPdfHighlightOptions,
+  type PdfCitationInsertMode,
+  type PdfHighlightBackOrigin,
+  type PdfHighlightJumpRequest
+} from './pdf-highlight-navigation'
+export {
+  PdfEnableSyncDialog,
+  PdfHighlightDeleteDialog,
+  PdfKeepLocalDialog
+} from './pdf-privacy-dialogs'
+export { PdfAnchorRecoveryDialog, PdfLocateDialog } from './pdf-recovery-dialogs'
+export { PdfUsedInSection, usePdfHighlightUsage } from './pdf-used-in-section'
+export {
+  usePdfAnnotationControls,
+  type PendingAnchorRecovery,
+  type PendingDeleteImpact,
+  type UsePdfAnnotationControlsResult
+} from './use-pdf-annotation-controls'
 export { PdfAreaConfirmToolbar } from './pdf-area-confirm-toolbar'
 export { PdfAreaLayer } from './pdf-area-layer'
 export { PdfAreaThumbnail } from './pdf-area-thumbnail'

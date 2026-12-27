@@ -59,7 +59,25 @@ vi.mock('@/services/pdf-highlights-service', () => ({
     recolor: mocks.recolor,
     setComment: mocks.setComment,
     softDelete: mocks.softDelete,
-    undoDelete: mocks.undoDelete
+    undoDelete: mocks.undoDelete,
+    usedIn: vi.fn().mockResolvedValue({
+      highlightId: 'hl-1',
+      notes: [],
+      canvases: [],
+      totalCount: 0,
+      redacted: false
+    }),
+    sourcePrivacy: vi.fn().mockResolvedValue('syncable'),
+    setSourceLocalOnly: vi
+      .fn()
+      .mockResolvedValue({ privacy: 'local_only', cancelledPendingWrites: 0 }),
+    syncEnableScope: vi.fn().mockResolvedValue({
+      pdfSizeBytes: 0,
+      highlightCount: 0,
+      commentCount: 0,
+      privacy: 'local_only'
+    }),
+    relocate: vi.fn()
   },
   onPdfHighlightChanged: () => () => {}
 }))

@@ -2417,6 +2417,111 @@
       "regionOnPage": "พื้นที่ในหน้า {page}",
       "thumbnailAlt": "พื้นที่ที่ไฮไลต์ในหน้า {page}",
       "resizeHandleAria": "จุดปรับขนาดพื้นที่ {handle}"
+    },
+    "addToNote": {
+      "title": "เพิ่มไฮไลต์ลงในโน้ต",
+      "description": "แทรกไฮไลต์นี้จาก {source} (หน้า {page}) ลงในโน้ต",
+      "formatLabel": "รูปแบบการแทรก",
+      "formatBlock": "บล็อกอ้างอิงแบบเชื่อมโยง",
+      "formatBlockHint": "ข้อความอ้างอิงสดพร้อมกระโดดไปหน้าเดิมและอัปเดตสี",
+      "formatCitation": "การอ้างอิงแบบสั้นในบรรทัด",
+      "formatCitationHint": "ลิงก์กะทัดรัดพร้อมตัวอย่างเมื่อวางเมาส์",
+      "includeComment": "รวมความคิดเห็นของฉัน",
+      "searchNotesPlaceholder": "ค้นหาโน้ต…",
+      "notesListAria": "โน้ตปลายทาง",
+      "noMatchingNotes": "ไม่พบโน้ตที่ตรงกัน",
+      "openBadge": "เปิดอยู่",
+      "insertAction": "เพิ่มลงในโน้ต",
+      "addedToast": "เพิ่มลงใน {title} แล้ว",
+      "openNote": "เปิดโน้ต",
+      "insertFailed": "ไม่สามารถเพิ่มไฮไลต์ลงในโน้ตได้"
+    },
+    "broken": {
+      "pdfNotFoundTitle": "ไม่พบไฟล์ PDF",
+      "locatePdf": "ค้นหา PDF…",
+      "openSourceNote": "เปิดโน้ตต้นทาง",
+      "highlightDeletedTitle": "ลบไฮไลต์แล้ว",
+      "highlightDeletedDescription": "ไฮไลต์นี้ถูกลบออกจาก PDF แล้ว ลิงก์จะยังคงอยู่จนกว่าคุณจะลบออกหรือเลิกทำการลบ",
+      "openPage": "เปิดหน้า {page}",
+      "removeFromNote": "ลบออกจากโน้ตนี้",
+      "highlightNotFound": "ไม่พบไฮไลต์ PDF"
+    },
+    "citation": {
+      "convertToShort": "อ้างอิงแบบสั้น",
+      "expandToBlock": "ขยายเป็นบล็อกอ้างอิง",
+      "showComment": "แสดงความคิดเห็น",
+      "hideComment": "ซ่อนความคิดเห็น"
+    },
+    "deleteImpact": {
+      "title": "ลบไฮไลต์หรือไม่?",
+      "description": "ไฮไลต์นี้ถูกอ้างอิงใน {count, plural, other {# โน้ตหรือแคนวาส}} การลบจะทำเครื่องหมายการอ้างอิงเหล่านั้นว่าถูกลบแล้ว",
+      "referencesHeading": "อ้างอิงใน ({count})",
+      "undoHint": "คุณสามารถกู้คืนไฮไลต์และการอ้างอิงได้ทันทีด้วย เลิกทำ"
+    },
+    "navigation": {
+      "backToNote": "กลับไปที่ {title}"
+    },
+    "privacy": {
+      "localOnlyBadge": "เฉพาะในเครื่อง",
+      "excludedBadge": "ยกเว้นแล้ว",
+      "keepLocalMenuAction": "เก็บ PDF นี้ไว้เฉพาะในเครื่อง…",
+      "syncSourceMenuAction": "ซิงก์แหล่งข้อมูลนี้…",
+      "keepLocalTitle": "เก็บ PDF นี้ไว้เฉพาะในเครื่องหรือไม่?",
+      "keepLocalDescription": "หยุดการซิงก์ {source} และไฮไลต์จากอุปกรณ์นี้",
+      "keepLocalCancelsPending": "การเขียนที่รอดำเนินการซึ่งยังไม่ซิงก์สำหรับ PDF และไฮไลต์นี้จะถูกยกเลิก",
+      "keepLocalOtherDevicesWarning": "สำเนาที่เคยซิงก์ไว้ก่อนหน้านี้อาจยังอยู่ในอุปกรณ์อื่นจนกว่าจะลบออกที่นั่น",
+      "keepLocalConfirm": "เก็บไว้ในเครื่อง",
+      "keptLocalToast": "ตั้งค่า PDF เป็นเฉพาะในเครื่องแล้ว",
+      "keptLocalWithCancelledToast": "ตั้งค่า PDF เป็นเฉพาะในเครื่องแล้ว {count, plural, other {ยกเลิกการเขียนที่รออยู่ # รายการ}}",
+      "syncSourceTitle": "ซิงก์แหล่งข้อมูลนี้หรือไม่?",
+      "syncSourceDescription": "เปิดใช้งานการซิงก์แบบเข้ารหัสสำหรับ {source} และคำอธิบายประกอบ",
+      "scopePdfSize": "ขนาด PDF",
+      "scopeHighlights": "ไฮไลต์",
+      "scopeComments": "ความคิดเห็น",
+      "syncSourceConfirm": "เปิดการซิงก์",
+      "syncEnabledToast": "เปิดการซิงก์แล้ว {count, plural, other {จัดคิวไฮไลต์ # รายการ}}",
+      "sourceExcludedTitle": "แหล่งข้อมูลถูกยกเว้น",
+      "sourceExcludedDescription": "การอ้างอิงนี้ชี้ไปยังแหล่งข้อมูลที่ถูกยกเว้น ชื่อและข้อความจะถูกซ่อนไว้",
+      "reviewExclusions": "ตรวจสอบรายการยกเว้น",
+      "removeReference": "ลบการอ้างอิง",
+      "excludedReuseBlocked": "ไม่สามารถเพิ่มไฮไลต์จากแหล่งข้อมูลที่ถูกยกเว้นลงในโน้ตได้",
+      "localTargetFilterHint": "แสดงเฉพาะโน้ตในเครื่องเพื่อไม่ให้ไฮไลต์ในเครื่องถูกคัดลอกไปยังโน้ตที่ซิงก์โดยไม่รู้ตัว",
+      "showSyncedNotes": "แสดงโน้ตที่ซิงก์ ({count})",
+      "noLocalNotes": "ยังไม่มีโน้ตเฉพาะในเครื่อง",
+      "confirmLocalIntoSynced": "ฉันเข้าใจว่าโน้ตที่ซิงก์นี้จะลิงก์ไปยังไฮไลต์ PDF เฉพาะในเครื่อง",
+      "localWikiLinkBlocked": "ไฮไลต์นี้มาจาก PDF เฉพาะในเครื่อง ใช้ เพิ่มลงในโน้ต เพื่อยืนยัน",
+      "localDragBlocked": "ไม่สามารถวางไฮไลต์เฉพาะในเครื่องลงในโน้ตที่ซิงก์โดยตรง ใช้ เพิ่มลงในโน้ต เพื่อยืนยัน",
+      "updateFailed": "ไม่สามารถอัปเดตการตั้งค่าการซิงก์ PDF ได้"
+    },
+    "recovery": {
+      "locateDescription": "เลือกไฟล์ PDF ที่ย้ายหรือแทนที่ในคลังสำหรับ {source}",
+      "searchPdfsPlaceholder": "ค้นหา PDF ในคลัง…",
+      "noPdfsFound": "ไม่พบ PDF ในคลังนี้",
+      "relinkAction": "เชื่อมโยง PDF",
+      "pdfLocatedToast": "เชื่อมโยงใหม่กับ {source} แล้ว",
+      "locateFailed": "ไม่สามารถเชื่อมโยง PDF ใหม่ได้",
+      "ambiguousTitle": "ยืนยันตำแหน่งข้อความ",
+      "ambiguousDescription": "PDF นี้มีการเปลี่ยนแปลงและมีหลายตำแหน่งตรงกับไฮไลต์เดิม เลือกตำแหน่งที่ถูกต้องหรือเก็บไว้แบบไม่ระบุตำแหน่ง",
+      "unmatchedTitle": "ไม่พบข้อความใน PDF เวอร์ชันใหม่",
+      "unmatchedDescription": "ไม่สามารถจับคู่ข้อความไฮไลต์เดิมโดยอัตโนมัติใน PDF เวอร์ชันนี้ได้",
+      "originalQuoteLabel": "ไฮไลต์เดิม (หน้า {page})",
+      "candidatesHeading": "ตำแหน่งที่ตรงกัน ({count})",
+      "confirmMatch": "ปักหมุดที่นี่",
+      "findPassage": "ค้นหาข้อความ",
+      "keepUnplaced": "เก็บไว้แบบไม่ระบุตำแหน่ง",
+      "reanchoredToast": "ปักหมุดไฮไลต์ใหม่ที่หน้า {page} แล้ว",
+      "keptUnplacedToast": "เก็บไฮไลต์ไว้แบบไม่ระบุตำแหน่งแล้ว",
+      "reanchorFailed": "ไม่สามารถอัปเดตตำแหน่งไฮไลต์ได้"
+    },
+    "search": {
+      "groupHeading": "ไฮไลต์ PDF"
+    },
+    "usedIn": {
+      "heading": "ใช้ใน",
+      "countLabel": "ใช้ใน {count} รายการ",
+      "empty": "ยังไม่มีการอ้างอิงในโน้ตใด",
+      "loading": "กำลังโหลด…",
+      "untitledCanvas": "แคนวาสไม่มีชื่อ"
     }
   }
 }

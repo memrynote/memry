@@ -2417,6 +2417,111 @@
       "regionOnPage": "Area a pagina {page}",
       "thumbnailAlt": "Area evidenziata a pagina {page}",
       "resizeHandleAria": "Maniglia ridimensionamento area {handle}"
+    },
+    "addToNote": {
+      "title": "Aggiungi evidenziazione alla nota",
+      "description": "Inserisci questa evidenziazione da {source} (p. {page}) in una nota.",
+      "formatLabel": "Formato di inserimento",
+      "formatBlock": "Blocco citazione collegato",
+      "formatBlockHint": "Citazione dinamica con salto alla pagina e colore aggiornato",
+      "formatCitation": "Citazione breve in linea",
+      "formatCitationHint": "Link compatto con anteprima al passaggio del mouse",
+      "includeComment": "Includi il mio commento",
+      "searchNotesPlaceholder": "Cerca note…",
+      "notesListAria": "Note di destinazione",
+      "noMatchingNotes": "Nessuna nota corrispondente.",
+      "openBadge": "Aperta",
+      "insertAction": "Aggiungi alla nota",
+      "addedToast": "Aggiunto a {title}",
+      "openNote": "Apri nota",
+      "insertFailed": "Impossibile aggiungere l’evidenziazione alla nota."
+    },
+    "broken": {
+      "pdfNotFoundTitle": "PDF non trovato",
+      "locatePdf": "Individua PDF…",
+      "openSourceNote": "Apri nota di origine",
+      "highlightDeletedTitle": "Evidenziazione eliminata",
+      "highlightDeletedDescription": "Questa evidenziazione è stata eliminata dal PDF. Il collegamento resta qui finché non lo rimuovi o annulli l’eliminazione.",
+      "openPage": "Apri pagina {page}",
+      "removeFromNote": "Rimuovi da questa nota",
+      "highlightNotFound": "Evidenziazione PDF non trovata."
+    },
+    "citation": {
+      "convertToShort": "Citazione breve",
+      "expandToBlock": "Espandi in blocco citazione",
+      "showComment": "Mostra commento",
+      "hideComment": "Nascondi commento"
+    },
+    "deleteImpact": {
+      "title": "Eliminare l’evidenziazione?",
+      "description": "Questa evidenziazione è citata in {count, plural, one {# nota o lavagna} other {# note o lavagne}}. Eliminandola tali riferimenti appariranno eliminati.",
+      "referencesHeading": "Citata in ({count})",
+      "undoHint": "Puoi ripristinare subito l’evidenziazione e i suoi riferimenti con Annulla."
+    },
+    "navigation": {
+      "backToNote": "Torna a {title}"
+    },
+    "privacy": {
+      "localOnlyBadge": "Solo locale",
+      "excludedBadge": "Escluso",
+      "keepLocalMenuAction": "Mantieni questo PDF locale…",
+      "syncSourceMenuAction": "Sincronizza questa fonte…",
+      "keepLocalTitle": "Mantenere questo PDF locale?",
+      "keepLocalDescription": "Interrompi la sincronizzazione di {source} e delle sue evidenziazioni da questo dispositivo.",
+      "keepLocalCancelsPending": "Le scritture in sospeso non sincronizzate per questo PDF e le sue evidenziazioni verranno annullate.",
+      "keepLocalOtherDevicesWarning": "Le copie già sincronizzate potrebbero restare sugli altri dispositivi finché non vengono rimosse lì.",
+      "keepLocalConfirm": "Mantieni locale",
+      "keptLocalToast": "PDF impostato solo locale.",
+      "keptLocalWithCancelledToast": "PDF impostato solo locale. {count, plural, one {# scrittura in sospeso annullata.} other {# scritture in sospeso annullate.}}",
+      "syncSourceTitle": "Sincronizzare questa fonte?",
+      "syncSourceDescription": "Attiva la sincronizzazione crittografata per {source} e le sue annotazioni.",
+      "scopePdfSize": "Dimensione PDF",
+      "scopeHighlights": "Evidenziazioni",
+      "scopeComments": "Commenti",
+      "syncSourceConfirm": "Attiva sincronizzazione",
+      "syncEnabledToast": "Sincronizzazione attivata. {count, plural, one {# evidenziazione in coda.} other {# evidenziazioni in coda.}}",
+      "sourceExcludedTitle": "Fonte esclusa",
+      "sourceExcludedDescription": "Questo riferimento punta a una fonte esclusa. Titolo e testo sono nascosti.",
+      "reviewExclusions": "Controlla esclusioni",
+      "removeReference": "Rimuovi riferimento",
+      "excludedReuseBlocked": "Le evidenziazioni di una fonte esclusa non possono essere aggiunte alle note.",
+      "localTargetFilterHint": "Vengono mostrate solo note locali per evitare di copiare silenziosamente questa evidenziazione locale in una nota sincronizzata.",
+      "showSyncedNotes": "Mostra sincronizzate ({count})",
+      "noLocalNotes": "Ancora nessuna nota solo locale.",
+      "confirmLocalIntoSynced": "Comprendo che questa nota sincronizzata collegherà un’evidenziazione PDF solo locale.",
+      "localWikiLinkBlocked": "Questa evidenziazione appartiene a un PDF solo locale. Usa Aggiungi alla nota per confermare.",
+      "localDragBlocked": "Le evidenziazioni locali non possono essere trascinate direttamente in una nota sincronizzata. Usa Aggiungi alla nota.",
+      "updateFailed": "Impossibile aggiornare l’impostazione di sincronizzazione del PDF."
+    },
+    "recovery": {
+      "locateDescription": "Scegli il PDF spostato o sostituito nel vault per {source}.",
+      "searchPdfsPlaceholder": "Cerca PDF nel vault…",
+      "noPdfsFound": "Nessun PDF trovato in questo vault.",
+      "relinkAction": "Collega PDF",
+      "pdfLocatedToast": "Ricollegato a {source}",
+      "locateFailed": "Impossibile ricollegare il PDF.",
+      "ambiguousTitle": "Conferma posizione del passaggio",
+      "ambiguousDescription": "Questo PDF è cambiato e più passaggi corrispondono all’evidenziazione originale. Scegli la corrispondenza corretta o lasciala non posizionata.",
+      "unmatchedTitle": "Passaggio non trovato nel PDF aggiornato",
+      "unmatchedDescription": "Il testo evidenziato originale non è stato trovato automaticamente in questa versione del PDF.",
+      "originalQuoteLabel": "Evidenziazione originale (p. {page})",
+      "candidatesHeading": "Corrispondenze possibili ({count})",
+      "confirmMatch": "Riancora qui",
+      "findPassage": "Trova passaggio",
+      "keepUnplaced": "Lascia non posizionata",
+      "reanchoredToast": "Evidenziazione riancorata a pagina {page}",
+      "keptUnplacedToast": "Evidenziazione mantenuta non posizionata",
+      "reanchorFailed": "Impossibile aggiornare l’ancora dell’evidenziazione."
+    },
+    "search": {
+      "groupHeading": "Evidenziazioni PDF"
+    },
+    "usedIn": {
+      "heading": "Usato in",
+      "countLabel": "Usato in {count}",
+      "empty": "Nessun riferimento in altre note",
+      "loading": "Caricamento…",
+      "untitledCanvas": "Lavagna senza titolo"
     }
   }
 }

@@ -2417,6 +2417,111 @@
       "regionOnPage": "منطقة في الصفحة {page}",
       "thumbnailAlt": "منطقة مميزة في الصفحة {page}",
       "resizeHandleAria": "مقبض تغيير حجم المنطقة {handle}"
+    },
+    "addToNote": {
+      "title": "إضافة التمييز إلى ملاحظة",
+      "description": "أدرج هذا التمييز من {source} (ص {page}) في ملاحظة.",
+      "formatLabel": "تنسيق الإدراج",
+      "formatBlock": "كتلة اقتباس مرتبطة",
+      "formatBlockHint": "اقتباس مباشر مع الانتقال للصفحة وتحديث اللون",
+      "formatCitation": "استشهاد سطري مختصر",
+      "formatCitationHint": "رابط مدمج مع معاينة عند التمرير",
+      "includeComment": "تضمين تعليقي",
+      "searchNotesPlaceholder": "ابحث في الملاحظات…",
+      "notesListAria": "الملاحظات المستهدفة",
+      "noMatchingNotes": "لا توجد ملاحظات مطابقة.",
+      "openBadge": "مفتوح",
+      "insertAction": "إضافة إلى ملاحظة",
+      "addedToast": "تمت الإضافة إلى {title}",
+      "openNote": "فتح الملاحظة",
+      "insertFailed": "تعذرت إضافة التمييز إلى الملاحظة."
+    },
+    "broken": {
+      "pdfNotFoundTitle": "لم يتم العثور على ملف PDF",
+      "locatePdf": "تحديد موقع PDF…",
+      "openSourceNote": "فتح الملاحظة المصدر",
+      "highlightDeletedTitle": "تم حذف التمييز",
+      "highlightDeletedDescription": "تم حذف هذا التمييز من ملف PDF. يبقى الرابط هنا حتى تزيله أو تتراجع عن الحذف.",
+      "openPage": "فتح الصفحة {page}",
+      "removeFromNote": "إزالة من هذه الملاحظة",
+      "highlightNotFound": "لم يتم العثور على تمييز PDF."
+    },
+    "citation": {
+      "convertToShort": "استشهاد مختصر",
+      "expandToBlock": "تحويل إلى كتلة اقتباس",
+      "showComment": "إظهار التعليق",
+      "hideComment": "إخفاء التعليق"
+    },
+    "deleteImpact": {
+      "title": "حذف التمييز؟",
+      "description": "تتم الإشارة إلى هذا التمييز في {count, plural, zero {0 ملاحظات} one {ملاحظة أو لوحة واحدة} two {ملاحظتين أو لوحتين} few {# ملاحظات أو لوحات} many {# ملاحظة أو لوحة} other {# ملاحظة أو لوحة}}. سيؤدي حذفه إلى تمييز تلك المراجع كمحذوفة.",
+      "referencesHeading": "المشار إليه في ({count})",
+      "undoHint": "يمكنك استعادة التمييز ومراجعه المباشرة فورًا عبر التراجع."
+    },
+    "navigation": {
+      "backToNote": "العودة إلى {title}"
+    },
+    "privacy": {
+      "localOnlyBadge": "محلي فقط",
+      "excludedBadge": "مستبعد",
+      "keepLocalMenuAction": "إبقاء ملف PDF محليًا…",
+      "syncSourceMenuAction": "مزامنة هذا المصدر…",
+      "keepLocalTitle": "إبقاء ملف PDF محليًا؟",
+      "keepLocalDescription": "إيقاف مزامنة {source} وتمييزاته من هذا الجهاز.",
+      "keepLocalCancelsPending": "سيتم إلغاء أي عمليات كتابة معلقة غير متزامنة لهذا الملف وتمييزاته.",
+      "keepLocalOtherDevicesWarning": "قد تبقى النسخ المتزامنة سابقًا على الأجهزة الأخرى حتى تتم إزالتها هناك.",
+      "keepLocalConfirm": "إبقاء محليًا",
+      "keptLocalToast": "تم تعيين PDF كمحلي فقط.",
+      "keptLocalWithCancelledToast": "تم تعيين PDF كمحلي فقط. {count, plural, zero {لا توجد عمليات معلقة.} one {تم إلغاء عملية كتابة معلقة واحدة.} two {تم إلغاء عمليتي كتابة معلقتين.} few {تم إلغاء # عمليات كتابة معلقة.} many {تم إلغاء # عملية كتابة معلقة.} other {تم إلغاء # عملية كتابة معلقة.}}",
+      "syncSourceTitle": "مزامنة هذا المصدر؟",
+      "syncSourceDescription": "تفعيل المزامنة المشفرة لـ {source} وتعليقاته.",
+      "scopePdfSize": "حجم PDF",
+      "scopeHighlights": "التمييزات",
+      "scopeComments": "التعليقات",
+      "syncSourceConfirm": "تفعيل المزامنة",
+      "syncEnabledToast": "تم تفعيل المزامنة. {count, plural, zero {لا توجد تمييزات في الانتظار.} one {تم وضع تمييز واحد في قائمة الانتظار.} two {تم وضع تمييزين في قائمة الانتظار.} few {تم وضع # تمييزات في قائمة الانتظار.} many {تم وضع # تمييزًا في قائمة الانتظار.} other {تم وضع # تمييز في قائمة الانتظار.}}",
+      "sourceExcludedTitle": "المصدر مستبعد",
+      "sourceExcludedDescription": "يشير هذا المرجع إلى مصدر مستبعد. يتم إخفاء عنوانه ونصه.",
+      "reviewExclusions": "مراجعة الاستبعادات",
+      "removeReference": "إزالة المرجع",
+      "excludedReuseBlocked": "لا يمكن إضافة التمييزات من مصدر مستبعد إلى الملاحظات.",
+      "localTargetFilterHint": "عرض الملاحظات المحلية فقط حتى لا يُنسخ هذا التمييز المحلي بصمت إلى ملاحظة متزامنة.",
+      "showSyncedNotes": "إظهار المتزامنة ({count})",
+      "noLocalNotes": "لا توجد ملاحظات محلية فقط بعد.",
+      "confirmLocalIntoSynced": "أفهم أن هذه الملاحظة المتزامنة ستشير إلى تمييز PDF محلي فقط.",
+      "localWikiLinkBlocked": "ينتمي هذا التمييز إلى ملف PDF محلي فقط. استخدم إضافة إلى ملاحظة للتأكيد.",
+      "localDragBlocked": "لا يمكن إفلات التمييزات المحلية مباشرة في ملاحظة متزامنة. استخدم إضافة إلى ملاحظة للتأكيد.",
+      "updateFailed": "تعذر تحديث إعداد مزامنة PDF."
+    },
+    "recovery": {
+      "locateDescription": "اختر ملف PDF المنقول أو المستبدل في الخزنة لـ {source}.",
+      "searchPdfsPlaceholder": "ابحث في ملفات PDF بالخزنة…",
+      "noPdfsFound": "لم يتم العثور على ملفات PDF في هذه الخزنة.",
+      "relinkAction": "ربط PDF",
+      "pdfLocatedToast": "تمت إعادة الربط مع {source}",
+      "locateFailed": "تعذرت إعادة ربط PDF.",
+      "ambiguousTitle": "تأكيد موقع المقطع",
+      "ambiguousDescription": "تغيّر ملف PDF وتطابق أكثر من مقطع مع التمييز الأصلي. اختر المطابقة الصحيحة أو اتركه غير مثبت.",
+      "unmatchedTitle": "لم يتم العثور على المقطع في PDF المحدّث",
+      "unmatchedDescription": "تعذر مطابقة النص المميز الأصلي تلقائيًا في هذا الإصدار من PDF.",
+      "originalQuoteLabel": "التمييز الأصلي (ص {page})",
+      "candidatesHeading": "المطابقات المحتملة ({count})",
+      "confirmMatch": "إعادة التثبيت هنا",
+      "findPassage": "البحث عن المقطع",
+      "keepUnplaced": "إبقاء غير مثبت",
+      "reanchoredToast": "تمت إعادة تثبيت التمييز في الصفحة {page}",
+      "keptUnplacedToast": "تم إبقاء التمييز غير مثبت",
+      "reanchorFailed": "تعذر تحديث موضع التمييز."
+    },
+    "search": {
+      "groupHeading": "تمييزات PDF"
+    },
+    "usedIn": {
+      "heading": "مستخدم في",
+      "countLabel": "مستخدم في {count}",
+      "empty": "غير مشار إليه في أي ملاحظة بعد",
+      "loading": "جارٍ التحميل…",
+      "untitledCanvas": "لوحة بلا عنوان"
     }
   }
 }

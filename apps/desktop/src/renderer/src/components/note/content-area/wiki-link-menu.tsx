@@ -3,7 +3,10 @@
  */
 
 import type { SuggestionMenuProps } from '@blocknote/react'
-import { BookOpen, FileAudio, FileText, Hash, PenTool, Plus, Type } from '@/lib/icons'
+import type { PdfHighlightKind } from '@memry/contracts/pdf-highlights-api'
+import { BookOpen, Crop, FileAudio, FileText, Hash, PenTool, Plus, Type } from '@/lib/icons'
+import { PDF_HIGHLIGHT_PALETTE, type PdfHighlightColor } from '@/components/pdf-annotations/palette'
+import { shortCitationTitle } from '@/components/pdf-annotations/pdf-highlight-block-codec'
 import { cn } from '@/lib/utils'
 import { getActiveLocale } from '@/lib/active-locale'
 import { useT } from '@memry/i18n/renderer'
@@ -54,6 +57,16 @@ export type WikiLinkSuggestionItem = SuggestionBase &
     | { type: 'heading'; headingLevel: 1 | 2 | 3 | 4 | 5 | 6 }
     /** `filtered`: whether a heading filter is what emptied the list. */
     | { type: 'headingEmpty'; filtered: boolean }
+    | {
+        type: 'pdfHighlight'
+        highlightId: string
+        kind: PdfHighlightKind
+        color: PdfHighlightColor
+        page: number
+        sourceFilename: string
+        quote: string | null
+        comment: string | null
+      }
   )
 
 const HEADING_INDENTS = ['', 'ms-2', 'ms-4', 'ms-6', 'ms-6', 'ms-6'] as const
@@ -192,6 +205,44 @@ export function WikiLinkMenu({
                         })
                       })
                     : t('menus.wiki.journalDayUnwritten')}
+                </div>
+              </div>
+            </button>
+          )
+        }
+
+        if (item.type === 'pdfHighlight') {
+          const palette = PDF_HIGHLIGHT_PALETTE[item.color]
+          const isArea = item.kind === 'area'
+          return (
+            <button
+              type="button"
+              key={`${item.type}-${item.id}`}
+              data-testid="wiki-link-pdf-highlight-option"
+              data-highlight-id={item.highlightId}
+              aria-label={item.title || item.sourceFilename}
+              className={itemClassName}
+              onClick={() => onItemClick?.({ ...item, insertMode: 'wikiLink' })}
+              // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- ARIA widget pattern; native tag would change styling or behavior
+              role="option"
+              aria-selected={isSelected}
+            >
+              <span
+                aria-hidden="true"
+                style={{ backgroundColor: palette.swatch }}
+                className="mt-0.5 h-2.5 w-2.5 shrink-0 rounded-full border border-black/15"
+              />
+              <div className="flex min-w-0 flex-1 flex-col gap-0.5 text-start">
+                <div className="flex items-center gap-1 truncate font-medium">
+                  {isArea && <Crop className="h-3 w-3 shrink-0 opacity-70" />}
+                  <span className="truncate">
+                    {item.quote || t('pdfAnnotations.area.regionOnPage', { page: item.page })}
+                  </span>
+                </div>
+                <div className="truncate text-xs text-muted-foreground">
+                  {shortCitationTitle(item.sourceFilename)} ·{' '}
+                  {t('pdfAnnotations.popover.pageNumber', { page: item.page })}
+                  {item.comment ? ` · ${item.comment}` : ''}
                 </div>
               </div>
             </button>

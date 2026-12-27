@@ -2417,6 +2417,111 @@
       "regionOnPage": "第 {page} 頁的區域",
       "thumbnailAlt": "第 {page} 頁的標記區域",
       "resizeHandleAria": "調整區域大小控制點 {handle}"
+    },
+    "addToNote": {
+      "title": "將醒目提示加入筆記",
+      "description": "將來自 {source}（第 {page} 頁）的醒目提示插入筆記。",
+      "formatLabel": "插入格式",
+      "formatBlock": "連結引用區塊",
+      "formatBlockHint": "即時引用，支援跳轉原頁與顏色同步",
+      "formatCitation": "簡短行內引用",
+      "formatCitationHint": "精簡連結，懸停可預覽內容",
+      "includeComment": "包含我的註解",
+      "searchNotesPlaceholder": "搜尋筆記…",
+      "notesListAria": "目標筆記",
+      "noMatchingNotes": "找不到相符的筆記。",
+      "openBadge": "已開啟",
+      "insertAction": "加入筆記",
+      "addedToast": "已加入 {title}",
+      "openNote": "開啟筆記",
+      "insertFailed": "無法將醒目提示加入筆記。"
+    },
+    "broken": {
+      "pdfNotFoundTitle": "找不到 PDF",
+      "locatePdf": "定位 PDF…",
+      "openSourceNote": "開啟來源筆記",
+      "highlightDeletedTitle": "醒目提示已刪除",
+      "highlightDeletedDescription": "此醒目提示已從原 PDF 刪除。在您移除連結或復原刪除前，引用會保留在此處。",
+      "openPage": "開啟第 {page} 頁",
+      "removeFromNote": "從此筆記移除",
+      "highlightNotFound": "找不到 PDF 醒目提示。"
+    },
+    "citation": {
+      "convertToShort": "轉為簡短引用",
+      "expandToBlock": "展開為引用區塊",
+      "showComment": "顯示註解",
+      "hideComment": "隱藏註解"
+    },
+    "deleteImpact": {
+      "title": "刪除醒目提示？",
+      "description": "此醒目提示在 {count, plural, other {# 個筆記或畫布}} 中被引用。刪除後這些引用將標示為已刪除。",
+      "referencesHeading": "引用位置（{count}）",
+      "undoHint": "您可以立即透過「復原」還原醒目提示與其實時引用。"
+    },
+    "navigation": {
+      "backToNote": "返回 {title}"
+    },
+    "privacy": {
+      "localOnlyBadge": "僅限本機",
+      "excludedBadge": "已排除",
+      "keepLocalMenuAction": "僅在本機保留此 PDF…",
+      "syncSourceMenuAction": "同步此來源…",
+      "keepLocalTitle": "僅在本機保留此 PDF？",
+      "keepLocalDescription": "停止從此裝置同步 {source} 與其醒目提示。",
+      "keepLocalCancelsPending": "此 PDF 與其醒目提示的所有待同步寫入將會取消。",
+      "keepLocalOtherDevicesWarning": "先前已同步的複本可能仍留在其他裝置上，直到在該裝置移除。",
+      "keepLocalConfirm": "僅保留本機",
+      "keptLocalToast": "已將 PDF 設為僅限本機。",
+      "keptLocalWithCancelledToast": "已將 PDF 設為僅限本機。{count, plural, other {已取消 # 筆待同步寫入。}}",
+      "syncSourceTitle": "同步此來源？",
+      "syncSourceDescription": "為 {source} 與其標註啟用加密同步。",
+      "scopePdfSize": "PDF 大小",
+      "scopeHighlights": "醒目提示",
+      "scopeComments": "註解",
+      "syncSourceConfirm": "啟用同步",
+      "syncEnabledToast": "已啟用同步。{count, plural, other {已將 # 筆醒目提示加入佇列。}}",
+      "sourceExcludedTitle": "來源已排除",
+      "sourceExcludedDescription": "此引用指向已排除的來源，標題與文字已隱藏。",
+      "reviewExclusions": "檢視排除項目",
+      "removeReference": "移除引用",
+      "excludedReuseBlocked": "無法將已排除來源的醒目提示加入筆記。",
+      "localTargetFilterHint": "僅顯示本機筆記，避免將本機醒目提示悄悄複製到已同步筆記。",
+      "showSyncedNotes": "顯示已同步筆記（{count}）",
+      "noLocalNotes": "尚無僅限本機的筆記。",
+      "confirmLocalIntoSynced": "我了解此已同步筆記將連結至僅限本機的 PDF 醒目提示。",
+      "localWikiLinkBlocked": "此醒目提示屬於僅限本機的 PDF。請使用「加入筆記」確認連結至已同步筆記。",
+      "localDragBlocked": "無法將本機醒目提示直接拖曳至已同步筆記。請使用「加入筆記」確認。",
+      "updateFailed": "無法更新 PDF 同步設定。"
+    },
+    "recovery": {
+      "locateDescription": "在保管庫中選擇 {source} 移動或替換後的 PDF。",
+      "searchPdfsPlaceholder": "搜尋保管庫中的 PDF…",
+      "noPdfsFound": "此保管庫找不到 PDF。",
+      "relinkAction": "重新連結 PDF",
+      "pdfLocatedToast": "已重新連結至 {source}",
+      "locateFailed": "無法重新連結 PDF。",
+      "ambiguousTitle": "確認段落位置",
+      "ambiguousDescription": "此 PDF 已變更，有多個段落符合原始醒目提示。請選擇正確位置或維持未定位。",
+      "unmatchedTitle": "在更新後的 PDF 中找不到段落",
+      "unmatchedDescription": "無法在此版本 PDF 中自動比對原始醒目提示文字。",
+      "originalQuoteLabel": "原始醒目提示（第 {page} 頁）",
+      "candidatesHeading": "候選比對（{count}）",
+      "confirmMatch": "重新錨定此處",
+      "findPassage": "尋找段落",
+      "keepUnplaced": "維持未定位",
+      "reanchoredToast": "已將醒目提示重新錨定於第 {page} 頁",
+      "keptUnplacedToast": "已維持醒目提示未定位",
+      "reanchorFailed": "無法更新醒目提示錨點。"
+    },
+    "search": {
+      "groupHeading": "PDF 醒目提示"
+    },
+    "usedIn": {
+      "heading": "引用位置",
+      "countLabel": "已於 {count} 處引用",
+      "empty": "尚未在任何筆記中引用",
+      "loading": "載入中…",
+      "untitledCanvas": "未命名畫布"
     }
   }
 }

@@ -38,6 +38,95 @@ export const MEMRY_TASK_DRAG_MIME = 'application/x-memry-task'
  */
 export const MEMRY_TAB_DRAG_MIME = 'application/x-memry-tab'
 
+/**
+ * Set when a PDF highlight card is dragged out of the Highlights inspector
+ * into a note editor pane (`C5`, #1726, #8042).
+ */
+export const MEMRY_PDF_HIGHLIGHT_DRAG_MIME = 'application/x-memry-pdf-highlight'
+
+export interface PdfHighlightDragPayload {
+  readonly id: string
+  readonly kind: 'text' | 'area'
+  readonly color: 'yellow' | 'green' | 'blue' | 'rose' | 'lavender'
+  readonly sourceKind: 'file_note' | 'attachment'
+  readonly sourceId: string
+  readonly ownerNoteId: string | null
+  readonly sourceFilename: string
+  readonly page: number
+  readonly quote: string | null
+  readonly localOnly: boolean
+}
+
+export function setPdfHighlightDragData(
+  dataTransfer: DataTransfer,
+  payload: PdfHighlightDragPayload
+): void {
+  dataTransfer.setData(MEMRY_PDF_HIGHLIGHT_DRAG_MIME, JSON.stringify(payload))
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function parseDragHighlightColor(value: unknown): PdfHighlightDragPayload['color'] {
+  switch (value) {
+    case 'yellow':
+    case 'green':
+    case 'blue':
+    case 'rose':
+    case 'lavender':
+      return value
+    default:
+      return 'yellow'
+  }
+}
+
+export function readPdfHighlightDragData(
+  dataTransfer: DataTransfer
+): PdfHighlightDragPayload | null {
+  const raw = dataTransfer.getData(MEMRY_PDF_HIGHLIGHT_DRAG_MIME)
+  if (!raw) return null
+  try {
+    const parsed: unknown = JSON.parse(raw)
+    if (!isRecord(parsed)) return null
+    const {
+      id,
+      kind,
+      color,
+      sourceKind,
+      sourceId,
+      ownerNoteId,
+      sourceFilename,
+      page,
+      quote,
+      localOnly
+    } = parsed
+    if (
+      typeof id !== 'string' ||
+      (sourceKind !== 'file_note' && sourceKind !== 'attachment') ||
+      typeof sourceId !== 'string' ||
+      typeof sourceFilename !== 'string' ||
+      typeof page !== 'number'
+    ) {
+      return null
+    }
+    return {
+      id,
+      kind: kind === 'area' ? 'area' : 'text',
+      color: parseDragHighlightColor(color),
+      sourceKind,
+      sourceId,
+      ownerNoteId: typeof ownerNoteId === 'string' ? ownerNoteId : null,
+      sourceFilename,
+      page,
+      quote: typeof quote === 'string' ? quote : null,
+      localOnly: localOnly === true
+    }
+  } catch {
+    return null
+  }
+}
+
 export function setTabDragData(dataTransfer: DataTransfer, tab: OpenTargetTab): void {
   dataTransfer.setData(MEMRY_TAB_DRAG_MIME, JSON.stringify(tab))
 }

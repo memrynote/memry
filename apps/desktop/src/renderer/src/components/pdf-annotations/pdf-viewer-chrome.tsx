@@ -7,12 +7,16 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { Page } from 'react-pdf'
 import {
+  ArrowLeft,
   BookOpen,
   ChevronLeft,
   ChevronRight,
+  Cloud,
   Columns2,
   Crop,
+  EyeOff,
   FileText,
+  Lock,
   Maximize2,
   Moon,
   MoveVertical,
@@ -29,6 +33,7 @@ import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
   DropdownMenuContent,
+  DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
@@ -38,6 +43,7 @@ import {
 import { cn } from '@/lib/utils'
 import { useT } from '@memry/i18n/renderer'
 import type { PdfFitMode, PdfPageMode } from '@/pages/file-view-state'
+import type { PdfHighlightSourcePrivacyView } from '@/services/pdf-highlights-service'
 
 /** Rendered width of a thumbnail canvas, in CSS pixels. */
 const THUMBNAIL_WIDTH = 120
@@ -224,6 +230,14 @@ export interface PdfViewerToolbarProps {
   onChoosePageMode: (mode: PdfPageMode) => void
   adaptToTheme: boolean
   onToggleAdaptToTheme: (checked: boolean) => void
+  /** Back-to-note origin title when arrived via a `memry://pdf-highlight/<id>` jump (`C3`). */
+  backOriginTitle?: string | null
+  onBackToOrigin?: () => void
+  /** Effective PDF source privacy boundary (`H6`). */
+  sourcePrivacy?: PdfHighlightSourcePrivacyView
+  onKeepLocal?: () => void
+  onEnableSync?: () => void
+  onReviewExclusions?: () => void
 }
 
 export function PdfViewerToolbar({
@@ -255,13 +269,19 @@ export function PdfViewerToolbar({
   pageMode,
   onChoosePageMode,
   adaptToTheme,
-  onToggleAdaptToTheme
+  onToggleAdaptToTheme,
+  backOriginTitle = null,
+  onBackToOrigin,
+  sourcePrivacy,
+  onKeepLocal,
+  onEnableSync,
+  onReviewExclusions
 }: PdfViewerToolbarProps): React.JSX.Element {
   const { t } = useT('notes')
 
   return (
     <div className="flex items-center gap-1 sm:gap-2 px-2 sm:px-3 py-1.5 border-b border-border bg-background/80 backdrop-blur-sm flex-shrink-0">
-      {/* Start: thumbnails + title */}
+      {/* Start: thumbnails + optional back-to-note + title */}
       <div className="flex min-w-0 flex-1 items-center gap-2">
         <Button
           variant="ghost"
@@ -276,6 +296,22 @@ export function PdfViewerToolbar({
         >
           {sidebarOpen ? <PanelLeftClose className="h-4 w-4" /> : <PanelLeft className="h-4 w-4" />}
         </Button>
+        {backOriginTitle && onBackToOrigin && (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            data-testid="pdf-back-to-note-btn"
+            onClick={onBackToOrigin}
+            className="h-7 shrink-0 gap-1.5 px-2 text-xs"
+            title={t('pdfAnnotations.navigation.backToNote', { title: backOriginTitle })}
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            <span className="max-w-[140px] truncate">
+              {t('pdfAnnotations.navigation.backToNote', { title: backOriginTitle })}
+            </span>
+          </Button>
+        )}
         {title && (
           <span className="hidden truncate text-sm font-medium md:inline" title={title}>
             {title}
@@ -432,12 +468,74 @@ export function PdfViewerToolbar({
               <Moon className="me-2 h-4 w-4" />
               {t('phaseF.componentsViewersPdfViewer.adaptToTheme')}
             </DropdownMenuCheckboxItem>
+            {hasAnnotationSource && annotationsReady && sourcePrivacy && (
+              <>
+                <DropdownMenuSeparator />
+                {sourcePrivacy === 'syncable' && onKeepLocal && (
+                  <DropdownMenuItem data-testid="pdf-privacy-keep-local-item" onClick={onKeepLocal}>
+                    <Lock className="me-2 h-4 w-4" />
+                    {t('pdfAnnotations.privacy.keepLocalMenuAction')}
+                  </DropdownMenuItem>
+                )}
+                {sourcePrivacy === 'local_only' && onEnableSync && (
+                  <DropdownMenuItem
+                    data-testid="pdf-privacy-enable-sync-item"
+                    onClick={onEnableSync}
+                  >
+                    <Cloud className="me-2 h-4 w-4" />
+                    {t('pdfAnnotations.privacy.syncSourceMenuAction')}
+                  </DropdownMenuItem>
+                )}
+                {sourcePrivacy === 'excluded' && onReviewExclusions && (
+                  <DropdownMenuItem
+                    data-testid="pdf-privacy-review-exclusions-item"
+                    onClick={onReviewExclusions}
+                  >
+                    <EyeOff className="me-2 h-4 w-4" />
+                    {t('pdfAnnotations.privacy.reviewExclusions')}
+                  </DropdownMenuItem>
+                )}
+              </>
+            )}
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
 
-      {/* End: Highlights inspector toggle (Paper B4) + file actions */}
+      {/* End: Privacy badge (when local/excluded) + Highlights inspector toggle (Paper B4) + file actions */}
       <div className="flex flex-1 items-center justify-end gap-1.5">
+        {hasAnnotationSource &&
+          annotationsReady &&
+          sourcePrivacy === 'local_only' &&
+          onEnableSync && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              data-testid="pdf-privacy-local-pill"
+              onClick={onEnableSync}
+              className="h-7 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground"
+              title={t('pdfAnnotations.privacy.syncSourceMenuAction')}
+            >
+              <Lock className="h-3 w-3" />
+              <span className="hidden md:inline">{t('pdfAnnotations.privacy.localOnlyBadge')}</span>
+            </Button>
+          )}
+        {hasAnnotationSource &&
+          annotationsReady &&
+          sourcePrivacy === 'excluded' &&
+          onReviewExclusions && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              data-testid="pdf-privacy-excluded-pill"
+              onClick={onReviewExclusions}
+              className="h-7 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground"
+            >
+              <EyeOff className="h-3 w-3" />
+              <span className="hidden md:inline">{t('pdfAnnotations.privacy.excludedBadge')}</span>
+            </Button>
+          )}
         {hasAnnotationSource && (
           <Button
             type="button"

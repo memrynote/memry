@@ -14,6 +14,8 @@ import { createViewBlockSpec } from './view-block'
 import { VIEW_BLOCK_LANGUAGE } from '@memry/shared/view-block'
 import { createPortalBlockSpec } from './portal'
 import { PORTAL_BLOCK_LANGUAGE } from '@memry/shared/portal-block'
+import { createPdfHighlightBlockSpec } from './pdf-highlight-block'
+import { PDF_HIGHLIGHT_BLOCK_LANGUAGE } from '@/components/pdf-annotations/pdf-highlight-block-codec'
 import { createYoutubeEmbedBlock } from './youtube-embed-block'
 import { createBookmarkBlock } from './bookmark-block'
 import { createTaskBlock } from './task-block'
@@ -44,7 +46,8 @@ export const editorSchema = createMemrySchema({
   // note or block, the same way.
   codeBlockViews: {
     [VIEW_BLOCK_LANGUAGE]: createViewBlockSpec().implementation.render,
-    [PORTAL_BLOCK_LANGUAGE]: createPortalBlockSpec().implementation.render
+    [PORTAL_BLOCK_LANGUAGE]: createPortalBlockSpec().implementation.render,
+    [PDF_HIGHLIGHT_BLOCK_LANGUAGE]: createPdfHighlightBlockSpec().implementation.render
   },
   // No `...defaultBlockSpecs` here: the factory already spreads them, and
   // respreading them after it would put BlockNote's plain `codeBlock` back over

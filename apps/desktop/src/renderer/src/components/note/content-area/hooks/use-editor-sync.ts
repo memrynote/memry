@@ -299,6 +299,11 @@ function clearYjsUndoHistory(editor: any): void {
   undoManager?.stopCapturing?.()
 }
 
+export function getActiveNoteEditor(noteId?: string): any {
+  if (!noteId) return null
+  return activeNoteEditors.get(noteId) ?? null
+}
+
 export async function extractMarkdownFromActiveEditor(noteId?: string): Promise<string | null> {
   if (!noteId) return null
 

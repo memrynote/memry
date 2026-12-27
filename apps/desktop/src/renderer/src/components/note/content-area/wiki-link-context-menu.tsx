@@ -10,6 +10,7 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
+import { parsePdfHighlightUri } from '@memry/contracts/pdf-highlights-api'
 import type { WikiLinkDisplayProps } from '@memry/shared/wiki-link-props'
 import { WikiLinkDisplayPanel } from './wiki-link-display-panel'
 import { useT } from '@memry/i18n/renderer'
@@ -18,6 +19,7 @@ export type WikiLinkMenuAction =
   | 'open'
   | 'openInNewTab'
   | 'openToTheSide'
+  | 'convertToQuoteBlock'
   | 'edit'
   | 'copy'
   | 'unlink'
@@ -70,10 +72,12 @@ export function WikiLinkContextMenu({
     open: t('wikiLinkMenu.open'),
     openInNewTab: t('wikiLinkMenu.openInNewTab'),
     openToTheSide: t('wikiLinkMenu.openToTheSide'),
+    convertToQuoteBlock: t('pdfAnnotations.citation.expandToBlock'),
     edit: t('wikiLinkMenu.edit'),
     copy: t('wikiLinkMenu.copy'),
     unlink: t('wikiLinkMenu.unlink')
   }
+  const isPdfHighlightLink = parsePdfHighlightUri(target) !== null
   // Opened a microtask after mount so Radix sees closed -> open and moves focus
   // into the menu (same as EditorContextMenu).
   const [open, setOpen] = useState(false)
@@ -121,7 +125,13 @@ export function WikiLinkContextMenu({
       >
         {NAVIGATION.map(item)}
         <DropdownMenuSeparator />
-        {display && editable && (
+        {isPdfHighlightLink && editable && (
+          <>
+            {item('convertToQuoteBlock')}
+            <DropdownMenuSeparator />
+          </>
+        )}
+        {display && editable && !isPdfHighlightLink && (
           <>
             <DropdownMenuSub>
               <DropdownMenuSubTrigger data-action="display">

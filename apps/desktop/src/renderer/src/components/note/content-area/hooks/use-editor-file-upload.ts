@@ -12,7 +12,13 @@ import { getI18n } from 'react-i18next'
 import { extractErrorMessage } from '@/lib/ipc-error'
 import { toMemryFileUrl } from '@/lib/memry-file-url'
 import { noteRelativeRef } from '@/lib/resolve-note-relative-url'
-import { MEMRY_NOTE_DRAG_MIME, readTabDragData } from '@/lib/drag-mime'
+import {
+  MEMRY_NOTE_DRAG_MIME,
+  MEMRY_PDF_HIGHLIGHT_DRAG_MIME,
+  readPdfHighlightDragData,
+  readTabDragData
+} from '@/lib/drag-mime'
+import { createPdfHighlightBlockContent } from '@/components/pdf-annotations/pdf-highlight-block-codec'
 import { createWikiLinkInlineContent } from '../wiki-link'
 import { DEFAULT_IMAGE_PREVIEW_WIDTH } from '@memry/editor-schema/blocks'
 import { commands } from '../../../../../../generated/bindings'
@@ -43,6 +49,7 @@ export function isImageFile(file: File): boolean {
 interface EditorFileUploadParams {
   editor: any
   noteId?: string
+  noteLocalOnly?: boolean
   editable?: boolean
   containerRef: React.RefObject<HTMLDivElement | null>
   noteIdRef: React.RefObject<string | undefined>
@@ -79,6 +86,7 @@ interface InsertedFile {
 export function useEditorFileUpload({
   editor,
   noteId,
+  noteLocalOnly = false,
   editable,
   containerRef,
   noteIdRef,
@@ -367,6 +375,33 @@ export function useEditorFileUpload({
         return
       }
 
+      // Dragged PDF highlight card from the Highlights inspector (Paper C5, E6).
+      if (files.length === 0 && dataTransfer.types.includes(MEMRY_PDF_HIGHLIGHT_DRAG_MIME)) {
+        const highlightPayload = readPdfHighlightDragData(dataTransfer)
+        if (!highlightPayload) return
+        e.preventDefault()
+        e.stopPropagation()
+        const insertTarget = dropTarget
+        onDragReset()
+        if (!editable) return
+        if (highlightPayload.localOnly && !noteLocalOnly) {
+          toast.warning(
+            getI18n().getFixedT(null, 'notes')('pdfAnnotations.privacy.localDragBlocked')
+          )
+          return
+        }
+        const referenceBlockId = insertTarget
+          ? insertTarget.blockId
+          : editor.getTextCursorPosition().block.id
+        const placement: 'before' | 'after' = insertTarget ? insertTarget.position : 'after'
+        editor.insertBlocks(
+          [createPdfHighlightBlockContent(highlightPayload, { includeComment: false })],
+          referenceBlockId,
+          placement
+        )
+        return
+      }
+
       // Internal file-type sidebar item (no OS files on the drag).
       if (files.length === 0 && dataTransfer.types.includes(MEMRY_NOTE_DRAG_MIME)) {
         e.preventDefault()
@@ -380,7 +415,16 @@ export function useEditorFileUpload({
     return () => {
       container.removeEventListener('drop', captureDropHandler, { capture: true })
     }
-  }, [handleNonImageDrop, handleInternalItemDrop, containerRef])
+  }, [
+    handleNonImageDrop,
+    handleInternalItemDrop,
+    containerRef,
+    dropTarget,
+    onDragReset,
+    editable,
+    noteLocalOnly,
+    editor
+  ])
 
   return { uploadFile, handleNonImageDrop, handleInternalItemDrop, pasteClipboardFiles }
 }

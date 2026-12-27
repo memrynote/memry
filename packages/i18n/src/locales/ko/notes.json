@@ -2417,6 +2417,111 @@
       "regionOnPage": "{page}페이지의 영역",
       "thumbnailAlt": "{page}페이지의 하이라이트 영역",
       "resizeHandleAria": "영역 크기 조절 핸들 {handle}"
+    },
+    "addToNote": {
+      "title": "노트에 하이라이트 추가",
+      "description": "{source}(p. {page})의 하이라이트를 노트에 삽입합니다.",
+      "formatLabel": "삽입 형식",
+      "formatBlock": "연결된 인용 블록",
+      "formatBlockHint": "페이지 이동 및 색상 업데이트가 반영되는 실시간 인용",
+      "formatCitation": "짧은 인라인 인용",
+      "formatCitationHint": "마우스 오버 미리보기가 있는 간단한 링크",
+      "includeComment": "내 댓글 포함",
+      "searchNotesPlaceholder": "노트 검색…",
+      "notesListAria": "대상 노트",
+      "noMatchingNotes": "일치하는 노트가 없습니다.",
+      "openBadge": "열림",
+      "insertAction": "노트에 추가",
+      "addedToast": "{title}에 추가됨",
+      "openNote": "노트 열기",
+      "insertFailed": "하이라이트를 노트에 추가하지 못했습니다."
+    },
+    "broken": {
+      "pdfNotFoundTitle": "PDF를 찾을 수 없음",
+      "locatePdf": "PDF 찾기…",
+      "openSourceNote": "원본 노트 열기",
+      "highlightDeletedTitle": "하이라이트 삭제됨",
+      "highlightDeletedDescription": "이 하이라이트는 PDF에서 삭제되었습니다. 링크를 제거하거나 삭제를 실행 취소할 때까지 여기에 남습니다.",
+      "openPage": "{page}페이지 열기",
+      "removeFromNote": "이 노트에서 제거",
+      "highlightNotFound": "PDF 하이라이트를 찾을 수 없습니다."
+    },
+    "citation": {
+      "convertToShort": "짧은 인용",
+      "expandToBlock": "인용 블록으로 펼치기",
+      "showComment": "댓글 표시",
+      "hideComment": "댓글 숨기기"
+    },
+    "deleteImpact": {
+      "title": "하이라이트를 삭제할까요?",
+      "description": "이 하이라이트는 {count, plural, other {#개의 노트 또는 캔버스}}에서 참조되고 있습니다. 삭제하면 해당 참조가 삭제됨으로 표시됩니다.",
+      "referencesHeading": "참조된 위치 ({count})",
+      "undoHint": "실행 취소로 하이라이트와 연결된 참조를 즉시 복원할 수 있습니다."
+    },
+    "navigation": {
+      "backToNote": "{title}(으)로 돌아가기"
+    },
+    "privacy": {
+      "localOnlyBadge": "로컬 전용",
+      "excludedBadge": "제외됨",
+      "keepLocalMenuAction": "이 PDF를 로컬로 유지…",
+      "syncSourceMenuAction": "이 소스 동기화…",
+      "keepLocalTitle": "이 PDF를 로컬로 유지할까요?",
+      "keepLocalDescription": "이 기기에서 {source} 및 하이라이트 동기화를 중지합니다.",
+      "keepLocalCancelsPending": "이 PDF와 하이라이트의 대기 중인 미동기화 쓰기가 취소됩니다.",
+      "keepLocalOtherDevicesWarning": "이전에 동기화된 사본은 다른 기기에서 제거할 때까지 남아 있을 수 있습니다.",
+      "keepLocalConfirm": "로컬 유지",
+      "keptLocalToast": "PDF를 로컬 전용으로 설정했습니다.",
+      "keptLocalWithCancelledToast": "PDF를 로컬 전용으로 설정했습니다. {count, plural, other {대기 중인 쓰기 #건이 취소되었습니다.}}",
+      "syncSourceTitle": "이 소스를 동기화할까요?",
+      "syncSourceDescription": "{source} 및 주석의 암호화 동기화를 활성화합니다.",
+      "scopePdfSize": "PDF 크기",
+      "scopeHighlights": "하이라이트",
+      "scopeComments": "댓글",
+      "syncSourceConfirm": "동기화 활성화",
+      "syncEnabledToast": "동기화가 활성화되었습니다. {count, plural, other {하이라이트 #개가 대기열에 추가되었습니다.}}",
+      "sourceExcludedTitle": "제외된 소스",
+      "sourceExcludedDescription": "이 참조는 제외된 소스를 가리킵니다. 제목과 본문이 숨겨집니다.",
+      "reviewExclusions": "제외 항목 검토",
+      "removeReference": "참조 제거",
+      "excludedReuseBlocked": "제외된 소스의 하이라이트는 노트에 추가할 수 없습니다.",
+      "localTargetFilterHint": "로컬 하이라이트가 동기화 노트에 자동으로 복사되지 않도록 로컬 전용 노트만 표시합니다.",
+      "showSyncedNotes": "동기화 노트 보기 ({count})",
+      "noLocalNotes": "로컬 전용 노트가 아직 없습니다.",
+      "confirmLocalIntoSynced": "이 동기화 노트가 로컬 전용 PDF 하이라이트에 연결됨을 이해합니다.",
+      "localWikiLinkBlocked": "이 하이라이트는 로컬 전용 PDF에 속합니다. 동기화 노트에 연결하려면 노트에 추가에서 확인하세요.",
+      "localDragBlocked": "로컬 전용 하이라이트는 동기화 노트에 직접 놓을 수 없습니다. 노트에 추가에서 확인하세요.",
+      "updateFailed": "PDF 동기화 설정을 업데이트하지 못했습니다."
+    },
+    "recovery": {
+      "locateDescription": "{source}의 이동되거나 교체된 보관함 PDF를 선택하세요.",
+      "searchPdfsPlaceholder": "보관함의 PDF 검색…",
+      "noPdfsFound": "이 보관함에서 PDF를 찾을 수 없습니다.",
+      "relinkAction": "PDF 연결",
+      "pdfLocatedToast": "{source}에 다시 연결됨",
+      "locateFailed": "PDF를 다시 연결하지 못했습니다.",
+      "ambiguousTitle": "문구 위치 확인",
+      "ambiguousDescription": "이 PDF가 변경되어 원본 하이라이트와 일치하는 문구가 여러 개 있습니다. 올바른 항목을 선택하거나 미배치로 유지하세요.",
+      "unmatchedTitle": "업데이트된 PDF에서 문구를 찾을 수 없음",
+      "unmatchedDescription": "이 PDF 버전에서 원래 하이라이트된 텍스트를 자동으로 일치시킬 수 없었습니다.",
+      "originalQuoteLabel": "원본 하이라이트 (p. {page})",
+      "candidatesHeading": "일치 후보 ({count})",
+      "confirmMatch": "여기에 다시 고정",
+      "findPassage": "문구 찾기",
+      "keepUnplaced": "미배치로 유지",
+      "reanchoredToast": "{page}페이지에 하이라이트를 다시 고정했습니다",
+      "keptUnplacedToast": "하이라이트를 미배치 상태로 유지했습니다",
+      "reanchorFailed": "하이라이트 위치를 업데이트하지 못했습니다."
+    },
+    "search": {
+      "groupHeading": "PDF 하이라이트"
+    },
+    "usedIn": {
+      "heading": "사용된 위치",
+      "countLabel": "{count}곳에서 사용됨",
+      "empty": "아직 참조하는 노트가 없습니다",
+      "loading": "불러오는 중…",
+      "untitledCanvas": "제목 없는 캔버스"
     }
   }
 }
