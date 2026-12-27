@@ -58,9 +58,9 @@ extension CalendarDates {
         @inline(__always) func number(_ digits: Int) -> Int? {
             var value = 0
             for _ in 0 ..< digits {
-                let b = byte()
-                guard b >= 48, b <= 57 else { return nil }
-                value = value * 10 + Int(b - 48)
+                let ascii = byte()
+                guard ascii >= 48, ascii <= 57 else { return nil }
+                value = value * 10 + Int(ascii - 48)
             }
             return value
         }
@@ -115,10 +115,56 @@ extension CalendarDates {
         daySpan(startAt: item.startAt, endAt: item.endAt, isAllDay: item.isAllDay, timeZone: timeZone)
     }
 
+    /// Lock-free, string-free span computation for single-pass window bucketing
+    /// with precomputed `CalendarZoneOffsets`.
+    static func daySpanSlice(_ item: CalendarItem, offsets: CalendarZoneOffsets) -> CalendarSpanSlice? {
+        let startDate = date(item.startAt)
+        let endDate = item.endAt.flatMap(date)
+        let utcAllDay = isUtcAllDay(
+            isAllDay: item.isAllDay,
+            startDate: startDate,
+            endDate: endDate,
+            secondsFromGMT: offsets.secondsFromGMT(for:)
+        )
+        let startIndex: Int
+        if utcAllDay || startDate == nil {
+            guard let parts = parseYMD(String(item.startAt.prefix(10))) else { return nil }
+            startIndex = dayIndex(year: parts.year, month: parts.month, day: parts.day)
+        } else if let startDate {
+            startIndex = dayIndex(startDate, offsetSeconds: offsets.secondsFromGMT(for: startDate))
+        } else {
+            return nil
+        }
+        guard let endDate else {
+            return CalendarSpanSlice(startIndex: startIndex, endIndex: startIndex, startDate: startDate, endDate: nil)
+        }
+        let endIndex = resolveEndIndex(
+            endDate: endDate,
+            isAllDay: item.isAllDay,
+            utcAllDay: utcAllDay,
+            startIndex: startIndex,
+            secondsFromGMT: offsets.secondsFromGMT(for:)
+        )
+        return CalendarSpanSlice(startIndex: startIndex, endIndex: endIndex, startDate: startDate, endDate: endDate)
+    }
+
+    @inline(__always)
+    private static func dayIndex(_ date: Date, offsetSeconds: Int) -> Int {
+        let floored = Int64(date.timeIntervalSinceReferenceDate.rounded(.down))
+        let local = floored + Int64(offsetSeconds)
+        let daysSince2001 = local >= 0 ? local / 86_400 : (local - 86_399) / 86_400
+        return Int(daysSince2001) - 6_939
+    }
+
     static func daySpan(startAt: String, endAt: String?, isAllDay: Bool, timeZone: TimeZone) -> CalendarDaySpan {
         let startDate = date(startAt)
         let endDate = endAt.flatMap(date)
-        let utcAllDay = isUtcAllDay(isAllDay: isAllDay, startDate: startDate, endDate: endDate, timeZone: timeZone)
+        let utcAllDay = isUtcAllDay(
+            isAllDay: isAllDay,
+            startDate: startDate,
+            endDate: endDate,
+            secondsFromGMT: timeZone.secondsFromGMT(for:)
+        )
 
         let startKey: String
         let startIndex: Int
@@ -136,25 +182,44 @@ extension CalendarDates {
         guard let endDate else {
             return CalendarDaySpan(start: startKey, end: startKey, startIndex: startIndex, endIndex: startIndex)
         }
+        let endIndex = resolveEndIndex(
+            endDate: endDate,
+            isAllDay: isAllDay,
+            utcAllDay: utcAllDay,
+            startIndex: startIndex,
+            secondsFromGMT: timeZone.secondsFromGMT(for:)
+        )
+        if endIndex <= startIndex {
+            return CalendarDaySpan(start: startKey, end: startKey, startIndex: startIndex, endIndex: startIndex)
+        }
+        return CalendarDaySpan(
+            start: startKey,
+            end: key(dayIndex: endIndex),
+            startIndex: startIndex,
+            endIndex: endIndex
+        )
+    }
+
+    private static func resolveEndIndex(
+        endDate: Date,
+        isAllDay: Bool,
+        utcAllDay: Bool,
+        startIndex: Int,
+        secondsFromGMT: (Date) -> Int
+    ) -> Int {
         if utcAllDay {
-            let lastIndex = dayIndex(endDate.addingTimeInterval(-1), timeZone: .gmt)
-            if lastIndex < startIndex {
-                return CalendarDaySpan(start: startKey, end: startKey, startIndex: startIndex, endIndex: startIndex)
-            }
-            return CalendarDaySpan(start: startKey, end: key(dayIndex: lastIndex), startIndex: startIndex, endIndex: lastIndex)
+            return max(startIndex, dayIndex(endDate.addingTimeInterval(-1), offsetSeconds: 0))
         }
         let seconds = endDate.timeIntervalSinceReferenceDate
         let floored = Int64(seconds.rounded(.down))
         let fraction = seconds - Double(floored)
-        let local = floored + Int64(timeZone.secondsFromGMT(for: endDate))
+        let endOffset = secondsFromGMT(endDate)
+        let local = floored + Int64(endOffset)
         let secOfDay = ((local % 86_400) + 86_400) % 86_400
         let midnight = secOfDay == 0 && fraction < 0.001
         let inclusive = isAllDay || midnight ? endDate.addingTimeInterval(-0.001) : endDate
-        let endIndex = dayIndex(inclusive, timeZone: timeZone)
-        if endIndex < startIndex {
-            return CalendarDaySpan(start: startKey, end: startKey, startIndex: startIndex, endIndex: startIndex)
-        }
-        return CalendarDaySpan(start: startKey, end: key(dayIndex: endIndex), startIndex: startIndex, endIndex: endIndex)
+        let inclusiveOffset = isAllDay || midnight ? secondsFromGMT(inclusive) : endOffset
+        return max(startIndex, dayIndex(inclusive, offsetSeconds: inclusiveOffset))
     }
 
     static func spanStart(_ item: CalendarItem) -> String { daySpan(item).start }
@@ -172,7 +237,7 @@ extension CalendarDates {
             isAllDay: item.isAllDay,
             startDate: date(item.startAt),
             endDate: item.endAt.flatMap(date),
-            timeZone: timeZone
+            secondsFromGMT: timeZone.secondsFromGMT(for:)
         )
     }
 
@@ -180,12 +245,12 @@ extension CalendarDates {
         isAllDay: Bool,
         startDate: Date?,
         endDate: Date?,
-        timeZone: TimeZone
+        secondsFromGMT: (Date) -> Int
     ) -> Bool {
         guard isAllDay, let startDate else { return false }
         let startsAtUtcMidnight = Int64(startDate.timeIntervalSince1970).isMultiple(of: 86_400)
         let endsAtUtcMidnight = endDate.map { Int64($0.timeIntervalSince1970).isMultiple(of: 86_400) } ?? true
-        return startsAtUtcMidnight && endsAtUtcMidnight && timeZone.secondsFromGMT(for: startDate) != 0
+        return startsAtUtcMidnight && endsAtUtcMidnight && secondsFromGMT(startDate) != 0
     }
 
     static func spanDays(_ item: CalendarItem) -> Int { daySpan(item).days }
