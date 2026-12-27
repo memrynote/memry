@@ -2,6 +2,7 @@ use std::collections::HashMap;
 use std::io;
 use std::sync::atomic::{AtomicBool, AtomicU16, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use async_trait::async_trait;
 use memry_core::api::errors::TransportError;
@@ -62,13 +63,34 @@ impl CapturedLogs {
     }
 
     async fn wait_for(&self, needle: &str) {
-        loop {
-            let notified = self.written.notified();
-            if self.text().contains(needle) {
-                return;
+        let wait = async {
+            loop {
+                let notified = self.written.notified();
+                if self.text().contains(needle) {
+                    return;
+                }
+                notified.await;
             }
-            notified.await;
-        }
+        };
+        tokio::time::timeout(Duration::from_secs(4), wait)
+            .await
+            .unwrap_or_else(|_| {
+                panic!(
+                    "timed out waiting for log {needle:?}; captured:\n{}",
+                    self.text()
+                )
+            });
+    }
+
+    fn flush_warn_count(&self) -> usize {
+        self.text()
+            .lines()
+            .filter(|line| {
+                line.contains("WARN")
+                    && (line.contains("scope=\"Telemetry\"")
+                        || line.contains("scope=\"Migration\""))
+            })
+            .count()
     }
 }
 
@@ -151,7 +173,7 @@ async fn manual_migration_flush_reports_each_failure_once_through_the_queue() {
 
     let text = logs.text();
     assert_eq!(
-        text.matches("WARN").count(),
+        logs.flush_warn_count(),
         2,
         "expected exactly 2 warnings (initial 503 + distinct 429), got:\n{text}"
     );
@@ -172,5 +194,5 @@ async fn manual_migration_flush_reports_each_failure_once_through_the_queue() {
         transport.requests.load(Ordering::SeqCst),
         requests_before_opt_out
     );
-    assert_eq!(logs.text().matches("WARN").count(), 2);
+    assert_eq!(logs.flush_warn_count(), 2);
 }

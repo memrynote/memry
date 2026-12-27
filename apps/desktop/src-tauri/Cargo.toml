@@ -217,7 +217,3 @@ path = "tests/ml_link.rs"
 [[test]]
 name = "external_open"
 path = "tests/external_open.rs"
-
-[[test]]
-name = "migration_telemetry"
-path = "tests/migration_telemetry.rs"

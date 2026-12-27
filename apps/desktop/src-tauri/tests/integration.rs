@@ -150,6 +150,8 @@ mod journal;
 mod journal_calendar;
 #[path = "migration.rs"]
 mod migration;
+#[path = "migration_telemetry.rs"]
+mod migration_telemetry;
 #[path = "ml_embedding_lane.rs"]
 mod ml_embedding_lane;
 #[path = "nav_input.rs"]
