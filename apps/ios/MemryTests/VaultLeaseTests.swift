@@ -33,7 +33,7 @@ struct VaultLeaseTests {
     @Test("Switch vault and a re-pick while a background pass holds the vault keep one handle")
     func switchAndRepickWhileBackgroundHoldsKeepsOneHandle() async throws {
         let fixture = OpenerFixture()
-        fixture.snapshot.vaultOpened(fixture.summary)
+        fixture.recordVerifiedLastVault()
         let mint = TallyMint()
         let model = shell(fixture, mint: mint, rows: [fixture.summary, other])
         let background = try #require(await fixture.background(mint: mint).open(state: .registered))
@@ -52,7 +52,7 @@ struct VaultLeaseTests {
     @Test("Switch vault leaves the vault a background pass holds open, and its end closes it")
     func switchWhileBackgroundHoldsKeepsItOpen() async throws {
         let fixture = OpenerFixture()
-        fixture.snapshot.vaultOpened(fixture.summary)
+        fixture.recordVerifiedLastVault()
         let mint = TallyMint()
         let model = shell(fixture, mint: mint, rows: [fixture.summary, other])
         let background = try #require(await fixture.background(mint: mint).open(state: .registered))
@@ -72,7 +72,7 @@ struct VaultLeaseTests {
     @Test("a background pass ending leaves the shell's vault open")
     func backgroundEndLeavesTheShellsVault() async throws {
         let fixture = OpenerFixture()
-        fixture.snapshot.vaultOpened(fixture.summary)
+        fixture.recordVerifiedLastVault()
         let filler = PassFiller()
         let mint = TallyMint()
         let model = shell(fixture, mint: mint, rows: [fixture.summary, other])
@@ -98,7 +98,7 @@ struct VaultLeaseTests {
     @Test("a finished headless pass lets the vault go")
     func aFinishedHeadlessPassLetsGo() async {
         let fixture = OpenerFixture()
-        fixture.snapshot.vaultOpened(fixture.summary)
+        fixture.recordVerifiedLastVault()
         let filler = PassFiller()
         let background = fixture.background(mint: FixedMint(made: filler))
         let task = FakeTaskRun()
@@ -113,7 +113,7 @@ struct VaultLeaseTests {
     @Test("sign-out while the shell and a background pass both hold the vault drops it for both")
     func releaseAllWhileBothHold() async throws {
         let fixture = OpenerFixture()
-        fixture.snapshot.vaultOpened(fixture.summary)
+        fixture.recordVerifiedLastVault()
         let mint = TallyMint()
         let model = shell(fixture, mint: mint, rows: [fixture.summary, other])
         let background = try #require(await fixture.background(mint: mint).open(state: .registered))
@@ -143,7 +143,7 @@ struct VaultLeaseTests {
     @Test("re-picking a vault a background pass holds points the pictures back at it")
     func aJoinedOpenPointsThePicturesAtItsVault() async throws {
         let fixture = OpenerFixture()
-        fixture.snapshot.vaultOpened(fixture.summary)
+        fixture.recordVerifiedLastVault()
         let model = shell(fixture, mint: TallyMint(), rows: [fixture.summary, other])
         let background = try #require(await fixture.background(mint: nil).open(state: .registered))
         await model.load()
@@ -159,7 +159,7 @@ struct VaultLeaseTests {
     @Test("a vault model dropped without Switch vault gives its vault back")
     func aDroppedModelReleasesItsVault() async throws {
         let fixture = OpenerFixture()
-        fixture.snapshot.vaultOpened(fixture.summary)
+        fixture.recordVerifiedLastVault()
         var local: VaultSelectionViewModel? = shell(fixture, mint: TallyMint(), rows: [fixture.summary, other])
         await local?.load()
         #expect(fixture.shared.holds(fixture.id))
@@ -179,7 +179,7 @@ struct VaultLeaseTests {
     @Test("an expiry during the headless open starts no pass and lets the vault go")
     func expiryDuringTheHeadlessOpenStartsNoPass() async {
         let fixture = OpenerFixture()
-        fixture.snapshot.vaultOpened(fixture.summary)
+        fixture.recordVerifiedLastVault()
         let filler = PassFiller()
         let background = fixture.background(mint: FixedMint(made: filler))
         let gate = HeldPass()
@@ -203,7 +203,7 @@ struct VaultLeaseTests {
     @Test("a release during the background open hands out no vault and mints no filler")
     func aReleaseDuringTheBackgroundOpenYieldsNoVault() async {
         let fixture = OpenerFixture(held: true)
-        fixture.snapshot.vaultOpened(fixture.summary)
+        fixture.recordVerifiedLastVault()
         let mint = TallyMint()
         async let opened = fixture.background(mint: mint).open(state: .registered)
         while fixture.counting.calls == 0 { await Task.yield() }

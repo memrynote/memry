@@ -253,7 +253,7 @@ struct ColdRefreshWakeTests {
             fixture = OpenerFixture()
             passes = LoggedPasses(firstSyncComplete: firstSyncComplete)
             group = try TemporaryGroup()
-            fixture.snapshot.vaultOpened(fixture.summary)
+            fixture.recordVerifiedLastVault()
             background = fixture.background(mint: AnyMint(made: passes))
             vault = try #require(await background.open(state: .registered))
             tasks = try vault.vault.tasks(store: vault.secureStore)
