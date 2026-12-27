@@ -4,10 +4,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -19,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.memrynote.app.app.VaultGraph
+import com.memrynote.app.app.shell.VaultShell
 import com.memrynote.app.core.UserFacingError
 import com.memrynote.app.design.Tokens
 import com.memrynote.app.features.unlock.EncryptionGateNotice
@@ -136,7 +138,6 @@ fun VaultListContent(
     val phase = state.phase
     if (phase is VaultSelectionPhase.Opened && openVaultGraph != null) {
         OpenedVaultContainer(
-            summary = phase.vault,
             graph = openVaultGraph,
             state = state,
             actions = actions,
@@ -159,7 +160,6 @@ fun VaultListContent(
 @Suppress("LongParameterList")
 @Composable
 private fun OpenedVaultContainer(
-    summary: VaultSummary,
     graph: VaultGraph,
     state: VaultListUiState,
     actions: VaultListActions,
@@ -169,39 +169,35 @@ private fun OpenedVaultContainer(
     modifier: Modifier,
     opened: (@Composable (VaultGraph) -> Unit)?
 ) {
+    val hasBanners = hasOpenedVaultBanners(state, actions, gateState)
+    val switchVault = if (state.isSwitchable && actions.onReconnect == null) actions.onChooseAgain else null
     Column(
         modifier =
             modifier
                 .fillMaxSize()
                 .background(Tokens.Canvas.background.color)
-                .windowInsetsPadding(WindowInsets.safeDrawing)
                 .testTag("vaults.opened")
     ) {
-        OpenedVaultBanners(
-            state = state,
-            actions = actions,
-            deviceNoun = deviceNoun,
-            gateState = gateState
-        )
-
-        Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
+        if (hasBanners) {
+            Column(modifier = Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars)) {
+                OpenedVaultBanners(state = state, actions = actions, deviceNoun = deviceNoun, gateState = gateState)
+            }
+        }
+        Box(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .then(if (hasBanners) Modifier.consumeWindowInsets(WindowInsets.statusBars) else Modifier)
+        ) {
             if (opened != null) {
                 opened(graph)
             } else {
-                OpenedVaultNotice(
-                    label = VaultLabel.of(summary),
-                    deviceNoun = deviceNoun,
-                    isSwitchable = state.isSwitchable && actions.onReconnect == null,
-                    canAskAboutLocalVault = state.canAskAboutLocalVault && actions.onReconnect == null,
-                    onSwitchVault = actions.onChooseAgain,
-                    onAskAboutLocalVault = actions.onAskAboutLocalVault
-                )
+                VaultShell(graph = graph, deviceNoun = deviceNoun, switchVault = switchVault)
             }
         }
     }
-
-    val prompt = state.localPrompt
-    if (prompt != null) {
+    state.localPrompt?.let { prompt ->
         LocalVaultPromptSheet(
             prompt = prompt,
             billing = promptBilling,
@@ -214,6 +210,15 @@ private fun OpenedVaultContainer(
         )
     }
 }
+
+private fun hasOpenedVaultBanners(
+    state: VaultListUiState,
+    actions: VaultListActions,
+    gateState: EncryptionGateState?
+): Boolean = (gateState != null && gateState.isPending && actions.onRequestGate != null) ||
+    state.removedVault != null ||
+    actions.onReconnect != null ||
+    state.registryNotice != null
 
 @Composable
 private fun OpenedVaultBanners(

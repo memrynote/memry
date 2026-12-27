@@ -40,6 +40,8 @@ class VaultGraphTest {
         val vault = Vault(NoHandle)
         val vaultGraph = appGraph.openVaultGraph(summary, vault, File("/tmp/memry-test-vault"))
         val heldStore = vaultGraph.screenStores.get(Any(), "note:1") { TrackedStore() }
+        var shellClosed = 0
+        vaultGraph.shell.onClose { shellClosed += 1 }
 
         assertSame(vaultGraph, appGraph.openVault.value)
         assertEquals("vault-1", vaultGraph.vaultId)
@@ -53,6 +55,7 @@ class VaultGraphTest {
         assertFalse(vaultGraph.scope.isActive)
         assertTrue(vault.uniffiIsDestroyed)
         assertEquals(1, heldStore.closeCount)
+        assertEquals(1, shellClosed)
 
         vaultGraph.close()
         assertEquals(1, heldStore.closeCount)

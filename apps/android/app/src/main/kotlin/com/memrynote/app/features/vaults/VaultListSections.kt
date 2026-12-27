@@ -86,11 +86,16 @@ internal fun VaultSelectionContent(
                         tag = "vaults.opening"
                     )
 
+                is VaultSelectionPhase.Opened ->
+                    WorkingNotice(
+                        message = stringResource(R.string.vaults_opening, VaultLabel.of(phase.vault).localizedText()),
+                        tag = "vaults.opening"
+                    )
+
                 is VaultSelectionPhase.Choosing,
                 VaultSelectionPhase.Empty,
                 VaultSelectionPhase.Offline,
                 is VaultSelectionPhase.Unreadable,
-                is VaultSelectionPhase.Opened,
                 is VaultSelectionPhase.FailedToOpen ->
                     VaultSelectionScrollColumn(
                         phase = phase,
@@ -161,23 +166,13 @@ private fun VaultSelectionPhaseBody(
             RetryButton(stringResource(R.string.vaults_try_again), actions.onChooseAgain, "vaults.unreadable.retry")
         }
 
-        is VaultSelectionPhase.Opened -> {
-            OpenedVaultNoticeBody(
-                label = VaultLabel.of(phase.vault),
-                deviceNoun = deviceNoun,
-                isSwitchable = state.isSwitchable,
-                canAskAboutLocalVault = state.canAskAboutLocalVault,
-                onSwitchVault = actions.onChooseAgain,
-                onAskAboutLocalVault = actions.onAskAboutLocalVault
-            )
-        }
-
         is VaultSelectionPhase.FailedToOpen -> {
             FailedToOpenSection(phase = phase, isSwitchable = state.isSwitchable, onRetry = actions.onChooseAgain)
         }
 
         VaultSelectionPhase.Loading,
-        is VaultSelectionPhase.Opening -> Unit
+        is VaultSelectionPhase.Opening,
+        is VaultSelectionPhase.Opened -> Unit
     }
 }
 

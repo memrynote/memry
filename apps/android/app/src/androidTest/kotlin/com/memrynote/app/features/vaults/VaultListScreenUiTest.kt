@@ -107,7 +107,7 @@ class VaultListScreenUiTest {
     }
 
     @Test
-    fun rendersOpeningFailedToOpenAndOpenedNoticePhases() {
+    fun rendersOpeningAndFailedToOpenPhases() {
         var uiState by mutableStateOf(initialState(VaultSelectionPhase.Opening(named)))
 
         compose.setContent {
@@ -131,18 +131,10 @@ class VaultListScreenUiTest {
         compose.onNodeWithText("Choose another vault").assertIsDisplayed()
 
         compose.runOnIdle {
-            uiState =
-                uiState.copy(
-                    phase = VaultSelectionPhase.Opened(named),
-                    isSwitchable = true,
-                    canAskAboutLocalVault = true
-                )
+            uiState = uiState.copy(phase = VaultSelectionPhase.Opened(named), isSwitchable = true)
         }
         compose.waitForIdle()
-        compose.onNodeWithText("Work").assertIsDisplayed()
-        compose.onNodeWithText("This vault is open on this device.").assertIsDisplayed()
-        compose.onNodeWithTag("vaults.switchVault").assertIsDisplayed()
-        compose.onNodeWithTag("vaults.askAboutLocalVault").assertIsDisplayed()
+        compose.onNodeWithText("Opening Work").assertIsDisplayed()
     }
 
     @Test
