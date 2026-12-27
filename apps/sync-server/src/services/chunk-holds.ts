@@ -22,6 +22,9 @@ export const chunkHeldSql = (
 
 // D1 caps a statement at 100 bound parameters.
 const BIND_SLICE = 90
+// Keep each db.batch bounded to 80 statements (40 [DELETE, UPDATE] pairs on release).
+const BATCH_STATEMENT_LIMIT = 80
+const RELEASE_PAIR_BATCH = BATCH_STATEMENT_LIMIT / 2
 
 export interface ChunkHold {
   holderId: string
@@ -41,11 +44,25 @@ export const holdChunks = async (
   holds: ChunkHold[],
   now = Math.floor(Date.now() / 1000)
 ): Promise<string[]> => {
-  const missing: string[] = []
-  for (const { holderId, chunkHashes } of holds) {
-    const hashes = [...new Set(chunkHashes)]
-    await db.batch(
-      hashes.map((hash) =>
+  if (holds.length === 0) return []
+
+  const normalized = holds.map(({ holderId, chunkHashes }) => ({
+    holderId,
+    hashes: [...new Set(chunkHashes)]
+  }))
+
+  const insertStatements: D1PreparedStatement[] = []
+  const seenInserts = new Set<string>()
+  const countStatements: D1PreparedStatement[] = []
+  const countEntryIndexes: number[] = []
+
+  for (let entryIndex = 0; entryIndex < normalized.length; entryIndex++) {
+    const { holderId, hashes } = normalized[entryIndex]
+    for (const hash of hashes) {
+      const pairKey = `${holderId}\u0000${hash}`
+      if (seenInserts.has(pairKey)) continue
+      seenInserts.add(pairKey)
+      insertStatements.push(
         db
           .prepare(
             `INSERT OR IGNORE INTO attachment_chunk_holds (user_id, vault_id, holder_id, chunk_hash, created_at)
@@ -55,20 +72,43 @@ export const holdChunks = async (
           )
           .bind(userId, vaultId, holderId, hash, now, userId, vaultId, hash)
       )
-    )
-    let held = 0
+    }
+
     for (let i = 0; i < hashes.length; i += BIND_SLICE) {
       const slice = hashes.slice(i, i + BIND_SLICE)
-      held +=
-        (await db
+      countStatements.push(
+        db
           .prepare(
             `SELECT COUNT(*) AS n FROM attachment_chunk_holds
              WHERE user_id = ? AND vault_id = ? AND holder_id = ? AND chunk_hash IN (${slice.map(() => '?').join(', ')})`
           )
           .bind(userId, vaultId, holderId, ...slice)
-          .first<number>('n')) ?? 0
+      )
+      countEntryIndexes.push(entryIndex)
     }
-    if (held < hashes.length) missing.push(holderId)
+  }
+
+  const allStatements = [...insertStatements, ...countStatements]
+  if (allStatements.length === 0) return []
+
+  const insertCount = insertStatements.length
+  const heldCounts = normalized.map(() => 0)
+  for (let i = 0; i < allStatements.length; i += BATCH_STATEMENT_LIMIT) {
+    const results = await db.batch<{ n?: number }>(
+      allStatements.slice(i, i + BATCH_STATEMENT_LIMIT)
+    )
+    for (let j = 0; j < results.length; j++) {
+      const countIndex = i + j - insertCount
+      if (countIndex < 0) continue
+      heldCounts[countEntryIndexes[countIndex]] += results[j].results?.[0]?.n ?? 0
+    }
+  }
+
+  const missing: string[] = []
+  for (let entryIndex = 0; entryIndex < normalized.length; entryIndex++) {
+    if (heldCounts[entryIndex] < normalized[entryIndex].hashes.length) {
+      missing.push(normalized[entryIndex].holderId)
+    }
   }
   return missing
 }
@@ -77,10 +117,12 @@ export const holdChunks = async (
  * Drops every hold of these holders. A replay finds no rows and changes
  * nothing. A chunk left with no hold and no ref refunds its bytes here.
  *
- * Each hold's delete and its refund run in one batch, so they commit as one
- * transaction (#3034). The refund fires only when that delete removed the row
- * (`changes()`) and left the chunk free, so two concurrent releases of a
- * chunk's last holds, or a release racing the last dereference, refund once.
+ * Each hold's delete and its refund stay paired in order inside one batch
+ * transaction (#3034). Every DELETE resets SQLite's `changes()` before its
+ * paired UPDATE runs, so the refund fires only when that delete removed the
+ * row (`changes() > 0`) and left the chunk free. Two concurrent releases of a
+ * chunk's last holds, two holders of the same chunk released in one batch, or
+ * a release racing the last dereference all refund once.
  */
 export const releaseHolds = async (
   db: D1Database,
@@ -89,35 +131,63 @@ export const releaseHolds = async (
   holderIds: string[],
   now = Math.floor(Date.now() / 1000)
 ): Promise<number> => {
+  const uniqueHolderIds = [...new Set(holderIds)]
+  if (uniqueHolderIds.length === 0) return 0
+
+  const selectStatements: D1PreparedStatement[] = []
+  for (let i = 0; i < uniqueHolderIds.length; i += BIND_SLICE) {
+    const slice = uniqueHolderIds.slice(i, i + BIND_SLICE)
+    selectStatements.push(
+      db
+        .prepare(
+          `SELECT holder_id, chunk_hash FROM attachment_chunk_holds
+           WHERE user_id = ? AND vault_id = ? AND holder_id IN (${slice.map(() => '?').join(', ')})`
+        )
+        .bind(userId, vaultId, ...slice)
+    )
+  }
+
+  const pairs: Array<{ holder_id: string; chunk_hash: string }> = []
+  for (let i = 0; i < selectStatements.length; i += BATCH_STATEMENT_LIMIT) {
+    const slice = selectStatements.slice(i, i + BATCH_STATEMENT_LIMIT)
+    const results =
+      slice.length === 1
+        ? [await slice[0].all<{ holder_id: string; chunk_hash: string }>()]
+        : await db.batch<{ holder_id: string; chunk_hash: string }>(slice)
+    for (const result of results) {
+      for (const row of result.results ?? []) {
+        pairs.push(row)
+      }
+    }
+  }
+
+  if (pairs.length === 0) return 0
+
   let released = 0
-  for (const holderId of new Set(holderIds)) {
-    const rows = await db
-      .prepare(
-        `SELECT chunk_hash FROM attachment_chunk_holds WHERE user_id = ? AND vault_id = ? AND holder_id = ?`
-      )
-      .bind(userId, vaultId, holderId)
-      .all<{ chunk_hash: string }>()
-    for (const { chunk_hash: hash } of rows.results ?? []) {
-      const [deleted] = await db.batch([
-        db
-          .prepare(
-            `DELETE FROM attachment_chunk_holds
-             WHERE user_id = ? AND vault_id = ? AND holder_id = ? AND chunk_hash = ?`
-          )
-          .bind(userId, vaultId, holderId, hash),
-        db
-          .prepare(
-            `UPDATE users SET storage_used = MAX(0, storage_used - (
-               SELECT c.size_bytes FROM blob_chunks c
-               WHERE c.user_id = ? AND c.vault_id = ? AND c.hash = ?)), updated_at = ?
-             WHERE id = ? AND changes() > 0 AND EXISTS (
-               SELECT 1 FROM blob_chunks c
-               WHERE c.user_id = ? AND c.vault_id = ? AND c.hash = ? AND c.ref_count <= 0
-                 AND NOT ${chunkHeldSql('c')})`
-          )
-          .bind(userId, vaultId, hash, now, userId, userId, vaultId, hash)
-      ])
-      released += deleted.meta.changes
+  for (let i = 0; i < pairs.length; i += RELEASE_PAIR_BATCH) {
+    const slice = pairs.slice(i, i + RELEASE_PAIR_BATCH)
+    const statements = slice.flatMap(({ holder_id: holderId, chunk_hash: hash }) => [
+      db
+        .prepare(
+          `DELETE FROM attachment_chunk_holds
+           WHERE user_id = ? AND vault_id = ? AND holder_id = ? AND chunk_hash = ?`
+        )
+        .bind(userId, vaultId, holderId, hash),
+      db
+        .prepare(
+          `UPDATE users SET storage_used = MAX(0, storage_used - (
+             SELECT c.size_bytes FROM blob_chunks c
+             WHERE c.user_id = ? AND c.vault_id = ? AND c.hash = ?)), updated_at = ?
+           WHERE id = ? AND changes() > 0 AND EXISTS (
+             SELECT 1 FROM blob_chunks c
+             WHERE c.user_id = ? AND c.vault_id = ? AND c.hash = ? AND c.ref_count <= 0
+               AND NOT ${chunkHeldSql('c')})`
+        )
+        .bind(userId, vaultId, hash, now, userId, userId, vaultId, hash)
+    ])
+    const results = await db.batch(statements)
+    for (let j = 0; j < results.length; j += 2) {
+      released += results[j].meta.changes ?? 0
     }
   }
   return released
