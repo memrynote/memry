@@ -114,6 +114,15 @@ impl CrdtAdmission {
         ended
     }
 
+    /// When a cooldown that held rows ends (now if already ended), or `None` when nothing is held.
+    pub fn next_resume(&self) -> Option<Instant> {
+        let state = self.lock();
+        if !state.held {
+            return None;
+        }
+        Some(state.cooldown_until.unwrap_or_else(Instant::now))
+    }
+
     /// Holds every CRDT push when `error` is a `429` (`holdCrdtPushes`), for
     /// its `Retry-After` capped at [`MAX_COOLDOWN`].
     pub fn note(&self, error: &ApiError) {
@@ -202,13 +211,19 @@ mod tests {
     async fn a_cooldown_that_held_rows_asks_for_a_push_once_it_ends() {
         let admission = CrdtAdmission::default();
         admission.note(&rate_limited(7));
+        assert_eq!(admission.next_resume(), None, "nothing held yet");
         assert!(!admission.take_resume(), "nothing held yet");
         assert!(admission.holding());
+        assert!(
+            admission.next_resume().is_some(),
+            "held until cooldown ends"
+        );
         tokio::time::sleep(Duration::from_secs(6)).await;
         assert!(!admission.take_resume(), "still cooling down");
         tokio::time::sleep(Duration::from_secs(1)).await;
         assert!(admission.take_resume());
         assert!(!admission.take_resume(), "once");
+        assert_eq!(admission.next_resume(), None, "cleared after resume");
     }
 
     #[tokio::test(start_paused = true)]

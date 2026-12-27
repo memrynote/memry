@@ -2,18 +2,31 @@
 //!
 //! Normal traffic flushes on the 30-second periodic timer. When an error event or error log line
 //! is recorded, an urgent flush runs after a short debounce window so crashes or immediate quits
-//! do not leave diagnostics stranded on disk, subject to a cooldown that prevents storms.
+//! do not leave diagnostics stranded on disk, subject to a cooldown that prevents storms. When
+//! delivery fails (network or server outage), retries back off exponentially up to
+//! [`MAX_FLUSH_BACKOFF`] (15 min) and reset immediately on delivery recovery or an online signal.
 
 use std::sync::Arc;
 use std::time::Duration;
 
-use tokio::time::{Instant, MissedTickBehavior};
+use tokio::sync::broadcast;
+use tokio::time::Instant;
 
 use super::logship::LogShip;
-use super::service::{FlushReason, Service};
+use super::service::{FlushReason, FlushResult, Service};
 
 pub const ERROR_FLUSH_DEBOUNCE: Duration = Duration::from_secs(2);
 pub const ERROR_FLUSH_COOLDOWN: Duration = Duration::from_secs(5);
+/// Ceiling for exponential backoff after consecutive failed flushes.
+pub const MAX_FLUSH_BACKOFF: Duration = Duration::from_secs(15 * 60);
+
+fn next_interval(base: Duration, failures: u32) -> Duration {
+    if failures == 0 {
+        return base;
+    }
+    let cap = MAX_FLUSH_BACKOFF.max(base);
+    base.saturating_mul(1u32 << failures.min(16)).min(cap)
+}
 
 pub async fn run_flush_loop(
     service: Arc<Service>,
@@ -22,9 +35,22 @@ pub async fn run_flush_loop(
     debounce: Duration,
     cooldown: Duration,
 ) {
-    let mut tick = tokio::time::interval_at(Instant::now() + interval, interval);
-    tick.set_missed_tick_behavior(MissedTickBehavior::Delay);
+    run_flush_loop_with_online(service, ship, interval, debounce, cooldown, None).await;
+}
 
+pub async fn run_flush_loop_with_online(
+    service: Arc<Service>,
+    ship: Arc<LogShip>,
+    interval: Duration,
+    debounce: Duration,
+    cooldown: Duration,
+    mut online: Option<broadcast::Receiver<()>>,
+) {
+    let next_tick = tokio::time::sleep_until(Instant::now() + interval);
+    tokio::pin!(next_tick);
+
+    let mut consecutive_failures: u32 = 0;
+    let mut backoff_until: Option<Instant> = None;
     let mut last_error_flush: Option<Instant> = None;
     let mut pending_urgent: Option<Instant> = None;
     let urgent_sleep = tokio::time::sleep(Duration::ZERO);
@@ -32,9 +58,18 @@ pub async fn run_flush_loop(
 
     loop {
         tokio::select! {
-            _ = tick.tick() => {
+            _ = &mut next_tick => {
                 pending_urgent = None;
-                flush_both(&service, &ship, FlushReason::Interval).await;
+                let (ev, log) = flush_both(&service, &ship, FlushReason::Interval).await;
+                update_backoff(
+                    ev,
+                    log,
+                    interval,
+                    &mut consecutive_failures,
+                    &mut backoff_until,
+                );
+                let delay = next_interval(interval, consecutive_failures);
+                next_tick.as_mut().reset(Instant::now() + delay);
             }
             _ = wait_urgent(&service, &ship) => {
                 if pending_urgent.is_none() {
@@ -42,17 +77,67 @@ pub async fn run_flush_loop(
                     let earliest_by_debounce = now + debounce;
                     let earliest_by_cooldown = last_error_flush
                         .map_or(earliest_by_debounce, |last| last + cooldown);
-                    let target = earliest_by_debounce.max(earliest_by_cooldown);
+                    let mut target = earliest_by_debounce.max(earliest_by_cooldown);
+                    if let Some(until) = backoff_until {
+                        target = target.max(until);
+                    }
                     pending_urgent = Some(target);
                     urgent_sleep.as_mut().reset(target);
                 }
             }
             _ = &mut urgent_sleep, if pending_urgent.is_some() => {
                 pending_urgent = None;
-                flush_both(&service, &ship, FlushReason::Error).await;
+                let (ev, log) = flush_both(&service, &ship, FlushReason::Error).await;
                 last_error_flush = Some(Instant::now());
+                update_backoff(
+                    ev,
+                    log,
+                    interval,
+                    &mut consecutive_failures,
+                    &mut backoff_until,
+                );
+                let delay = next_interval(interval, consecutive_failures);
+                next_tick.as_mut().reset(Instant::now() + delay);
             }
+            res = recv_online(&mut online) => match res {
+                Ok(()) | Err(broadcast::error::RecvError::Lagged(_)) => {
+                    if consecutive_failures > 0 {
+                        consecutive_failures = 0;
+                        backoff_until = None;
+                        pending_urgent = None;
+                        next_tick.as_mut().reset(Instant::now());
+                    }
+                }
+                Err(broadcast::error::RecvError::Closed) => online = None,
+            },
         }
+    }
+}
+
+fn update_backoff(
+    ev: FlushResult,
+    log: FlushResult,
+    interval: Duration,
+    failures: &mut u32,
+    backoff_until: &mut Option<Instant>,
+) {
+    let any_failed = (ev.attempted > 0 && !ev.success) || (log.attempted > 0 && !log.success);
+    let any_succeeded = (ev.attempted > 0 && ev.success) || (log.attempted > 0 && log.success);
+    if any_failed {
+        *failures = failures.saturating_add(1);
+        *backoff_until = Some(Instant::now() + next_interval(interval, *failures));
+    } else if any_succeeded {
+        *failures = 0;
+        *backoff_until = None;
+    }
+}
+
+async fn recv_online(
+    online: &mut Option<broadcast::Receiver<()>>,
+) -> Result<(), broadcast::error::RecvError> {
+    match online {
+        Some(rx) => rx.recv().await,
+        None => std::future::pending().await,
     }
 }
 
@@ -63,8 +148,12 @@ async fn wait_urgent(service: &Service, ship: &LogShip) {
     }
 }
 
-async fn flush_both(service: &Service, ship: &LogShip, reason: FlushReason) {
-    tokio::join!(service.flush(reason), ship.flush_with_reason(reason));
+async fn flush_both(
+    service: &Service,
+    ship: &LogShip,
+    reason: FlushReason,
+) -> (FlushResult, FlushResult) {
+    tokio::join!(service.flush(reason), ship.flush_with_reason(reason))
 }
 
 #[cfg(test)]
@@ -82,7 +171,9 @@ mod tests {
     use serde_json::Map;
     use tracing::Level;
 
-    use super::{ERROR_FLUSH_COOLDOWN, ERROR_FLUSH_DEBOUNCE, run_flush_loop};
+    use super::{
+        ERROR_FLUSH_COOLDOWN, ERROR_FLUSH_DEBOUNCE, run_flush_loop, run_flush_loop_with_online,
+    };
     use crate::telemetry::logship::{Deps, LOG_QUEUE_FILE, LogOrigin, LogShip};
     use crate::telemetry::service::{Context, FLUSH_INTERVAL, Sender, Service};
 
@@ -269,7 +360,7 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn repeated_failures_are_summarized_until_delivery_recovers() {
         let dir = tempfile::tempdir().unwrap();
-        let (service, ship, transport) = setup(&dir);
+        let (service, _ship, transport) = setup(&dir);
         let file = tempfile::NamedTempFile::new().unwrap();
         let _guard = tracing::subscriber::set_default(
             tracing_subscriber::fmt()
@@ -277,18 +368,12 @@ mod tests {
                 .with_writer(file.reopen().unwrap())
                 .finish(),
         );
-        let handle = tokio::spawn(run_flush_loop(
-            service.clone(),
-            ship,
-            FLUSH_INTERVAL,
-            ERROR_FLUSH_DEBOUNCE,
-            ERROR_FLUSH_COOLDOWN,
-        ));
-        settle().await;
         let tick = async |status| {
             transport.status.store(status, Ordering::Relaxed);
             tokio::time::advance(FLUSH_INTERVAL).await;
-            settle().await;
+            service
+                .flush(crate::telemetry::service::FlushReason::Interval)
+                .await;
         };
         let logs = || std::fs::read_to_string(file.path()).unwrap();
         service.track(Service::event("app_started", "app", "start"));
@@ -312,6 +397,40 @@ mod tests {
         service.track(Service::event("app_started", "app", "start"));
         tick(429).await;
         assert_eq!(logs().matches("WARN").count(), 4);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn outage_over_one_hour_backs_off_exponentially_and_resets_on_online() {
+        let dir = tempfile::tempdir().expect("tmp");
+        let (service, ship, transport) = setup(&dir);
+        transport.status.store(503, Ordering::Relaxed);
+        let (online_tx, online_rx) = tokio::sync::broadcast::channel(4);
+        let handle = tokio::spawn(run_flush_loop_with_online(
+            service.clone(),
+            ship.clone(),
+            FLUSH_INTERVAL,
+            ERROR_FLUSH_DEBOUNCE,
+            ERROR_FLUSH_COOLDOWN,
+            Some(online_rx),
+        ));
+        settle().await;
+        service.track(Service::event("app_started", "app", "start"));
+
+        for _ in 0..360 {
+            tokio::time::advance(Duration::from_secs(10)).await;
+            settle().await;
+        }
+        // 30s -> 60s -> 120s -> 240s -> 480s -> 900s -> 900s = 7 attempts in 1 hour (was 119).
+        assert_eq!(transport.count_path("/telemetry/batch"), 7);
+        assert_eq!(service.queue_depth(), 1);
+
+        // Coming back online resets backoff and flushes immediately.
+        transport.status.store(202, Ordering::Relaxed);
+        let _ = online_tx.send(());
+        settle().await;
+        assert_eq!(transport.count_path("/telemetry/batch"), 8);
+        assert_eq!(service.queue_depth(), 0);
+
         handle.abort();
     }
 

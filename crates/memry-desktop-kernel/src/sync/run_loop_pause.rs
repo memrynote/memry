@@ -3,8 +3,9 @@
 use memry_core::api::errors::StorageError;
 use memry_core::sync::pause;
 use tokio::sync::oneshot;
+use tokio::time::Instant;
 
-use super::Loop;
+use super::{Loop, now_ms};
 use crate::sync::result::{SyncNowBlockedReason as Blocked, TriggerSyncResult};
 use crate::sync::triggers::Trigger;
 
@@ -62,7 +63,10 @@ impl Loop {
         }
         if paused {
             self.stop_socket();
+            self.snapshot_at = None;
             self.release_waiters(Blocked::Paused);
+        } else {
+            self.arm_snapshot_timer();
         }
         written.map(|()| was_paused)
     }
@@ -95,11 +99,50 @@ impl Loop {
         }
         self.abort_pass(Blocked::Unavailable);
         self.push_at = None;
+        self.snapshot_at = None;
         self.engine = None;
         self.driver = None;
         self.seen_clock = None;
         if std::mem::take(&mut self.opened) {
             self.backend.close();
         }
+    }
+
+    /// Arms the one-shot snapshot timer only when the open driver has a pending snapshot or held
+    /// CRDT cooldown and automatic passes are not blocked or backing off.
+    pub(super) fn arm_snapshot_timer(&mut self) {
+        if self.blocked().is_some()
+            || self.backoff_until.is_some_and(|u| u > Instant::now())
+            || self.keychain.is_some_and(|w| w.retry_at.is_some())
+        {
+            self.snapshot_at = None;
+            return;
+        }
+        self.snapshot_at = self
+            .driver
+            .as_ref()
+            .and_then(|driver| driver.next_snapshot_due(now_ms()));
+    }
+
+    /// A scheduled snapshot came due: run a pass (which ends with `push_due_snapshots`).
+    pub(super) fn snapshot_tick(&mut self) {
+        self.snapshot_at = None;
+        if let Some(driver) = &self.driver
+            && driver.snapshots_due(now_ms())
+        {
+            self.request(Trigger::Push);
+        }
+        if self.running.is_none() {
+            self.arm_snapshot_timer();
+        }
+    }
+
+    /// Shutdown's final snapshot push (`stop-sync-runtime`): skipped while paused or with no
+    /// driver open. Answered on every path; a dropped reply reads as done.
+    pub(super) async fn final_snapshots(&mut self, deadline: Instant, reply: oneshot::Sender<()>) {
+        if let Some(driver) = self.driver.clone().filter(|_| !self.paused) {
+            let _ = tokio::time::timeout_at(deadline, driver.final_snapshots(deadline)).await;
+        }
+        let _ = reply.send(());
     }
 }
