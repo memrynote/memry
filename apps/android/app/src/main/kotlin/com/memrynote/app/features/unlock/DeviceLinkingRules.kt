@@ -1,8 +1,17 @@
 package com.memrynote.app.features.unlock
 
+import com.memrynote.app.core.CoreExecutor
+import com.memrynote.app.core.ErrorMapping
+import com.memrynote.app.core.Log
+import com.memrynote.app.core.LogDetail
 import com.memrynote.core.ApiException
 import com.memrynote.core.LinkingException
+import com.memrynote.core.SecureStore
+import com.memrynote.core.SecureStoreKey
 import java.time.Instant
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.withContext
 
 enum class LinkPhase {
     IDLE,
@@ -86,4 +95,53 @@ internal object DeviceLinkingRules {
 
     private fun isServerSessionExpired(error: ApiException): Boolean =
         error is ApiException.Status && error.code == "LINKING_SESSION_EXPIRED"
+}
+
+@Suppress("LongParameterList")
+internal class DeviceLinkingKeyHelper(
+    private val secureStore: SecureStore,
+    private val keyConfirmation: AccountKeyConfirmationStore,
+    private val executor: CoreExecutor,
+    private val mapping: ErrorMapping,
+    private val accountEmail: () -> String?,
+    private val crypto: RecoveryCrypto,
+    private val ioDispatcher: CoroutineDispatcher,
+    private val secureStoreLog: Log
+) {
+    @Suppress("TooGenericExceptionCaught")
+    private suspend fun readMasterKey(logFailure: Boolean): ByteArray? = withContext(ioDispatcher) {
+        try {
+            secureStore.get(SecureStoreKey.MASTER_KEY)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (t: Throwable) {
+            if (logFailure) {
+                val mapped = mapping.userFacing(t)
+                secureStoreLog.error("could not tell whether the master key is present", LogDetail.Code(mapped.code))
+            }
+            null
+        }
+    }
+
+    suspend fun holdsConfirmedMasterKey(): Boolean {
+        val key = readMasterKey(logFailure = true) ?: return false
+        return try {
+            executor.run { keyConfirmation.isConfirmed(key, accountEmail()) }
+        } finally {
+            key.fill(0)
+        }
+    }
+
+    suspend fun confirmLinkedKey() {
+        val key = readMasterKey(logFailure = false)
+        val verifier =
+            key?.let { bytes ->
+                try {
+                    executor.run { runCatching { crypto.verifier(bytes) }.getOrNull() }
+                } finally {
+                    bytes.fill(0)
+                }
+            }
+        keyConfirmation.markConfirmed(keyVerifier = verifier, accountEmail = accountEmail())
+    }
 }

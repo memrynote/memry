@@ -19,7 +19,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -35,7 +34,6 @@ import com.memrynote.app.design.MemryIcons
 import com.memrynote.app.design.NoticeScreen
 import com.memrynote.app.design.Tokens
 import com.memrynote.app.design.measuredColumn
-import kotlinx.coroutines.launch
 
 private val PROGRESS_INDICATOR_SIZE = 20.dp
 private val PROGRESS_STROKE_WIDTH = 2.dp
@@ -52,10 +50,9 @@ fun AccountSetupRoute(
 ) {
     val phase by store.phase.collectAsStateWithLifecycle()
     val confirmationIndices by store.confirmationIndices.collectAsStateWithLifecycle()
-    val scope = rememberCoroutineScope()
 
     LaunchedEffect(store) {
-        store.begin()
+        store.start()
     }
     LaunchedEffect(phase) {
         when (phase) {
@@ -81,12 +78,12 @@ fun AccountSetupRoute(
         canDismiss = store.canDismiss,
         deviceNoun = deviceNoun,
         isWordCorrect = store::isCorrect,
-        onCreateKey = { scope.launch { store.createRecoveryKey() } },
+        onCreateKey = { store.requestCreateRecoveryKey() },
         onWrittenDown = store::continueToConfirmation,
         onShowPhraseAgain = store::showPhraseAgain,
         onAnswerChange = store::updateAnswer,
-        onFinishSetup = { scope.launch { store.establish() } },
-        onRetry = { scope.launch { store.startOver() } },
+        onFinishSetup = { store.requestEstablish() },
+        onRetry = { store.requestStartOver() },
         onDismiss = onDismiss,
         modifier = modifier
     )

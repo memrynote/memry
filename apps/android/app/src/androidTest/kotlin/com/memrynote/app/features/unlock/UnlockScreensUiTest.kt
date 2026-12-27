@@ -96,7 +96,8 @@ class UnlockScreensUiTest {
                 source = { AccountKeyMaterial(ByteArray(16), "v") },
                 secureStore = MemorySecureStore(),
                 keyConfirmation = confirmation,
-                mapping = mapping
+                mapping = mapping,
+                scope = scope
             )
         val linkStore =
             DeviceLinkingStore(
@@ -149,29 +150,35 @@ class UnlockScreensUiTest {
     fun withoutDeviceLinkRouteOpensPhraseDirectlyWithNoBackButton() {
         val context = compose.activity
         val mapping = ErrorMapping(AndroidErrorStrings(context), ThisDevice(context))
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         val phraseStore =
             RecoveryPhraseStore(
                 executor = CoreExecutor(threadName = "ui-test-no-link"),
                 source = { AccountKeyMaterial(ByteArray(16), "v") },
                 secureStore = MemorySecureStore(),
                 keyConfirmation = AccountKeyConfirmationStore(MemoryConfirmationStorage()),
-                mapping = mapping
+                mapping = mapping,
+                scope = scope
             )
 
-        compose.setContent {
-            MemryTheme {
-                UnlockRouteScreen(
-                    phrase = phraseStore,
-                    link = null,
-                    deviceNoun = "phone",
-                    onDismiss = null
-                )
+        try {
+            compose.setContent {
+                MemryTheme {
+                    UnlockRouteScreen(
+                        phrase = phraseStore,
+                        link = null,
+                        deviceNoun = "phone",
+                        onDismiss = null
+                    )
+                }
             }
-        }
 
-        compose.onNodeWithTag("unlock.phrase").assertIsDisplayed()
-        compose.onNodeWithTag("unlock.chooser").assertDoesNotExist()
-        compose.onNodeWithTag("unlock.phrase.backToLink").assertDoesNotExist()
+            compose.onNodeWithTag("unlock.phrase").assertIsDisplayed()
+            compose.onNodeWithTag("unlock.chooser").assertDoesNotExist()
+            compose.onNodeWithTag("unlock.phrase.backToLink").assertDoesNotExist()
+        } finally {
+            scope.cancel()
+        }
     }
 
     @Test

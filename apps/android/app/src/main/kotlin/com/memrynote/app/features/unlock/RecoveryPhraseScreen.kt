@@ -22,7 +22,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -47,7 +46,6 @@ import com.memrynote.app.design.MemryButtonKind
 import com.memrynote.app.design.MemryTextField
 import com.memrynote.app.design.Tokens
 import com.memrynote.app.design.measuredColumn
-import kotlinx.coroutines.launch
 
 private const val PHRASE_MIN_LINES = 4
 private const val PHRASE_MAX_LINES = 8
@@ -63,7 +61,6 @@ fun RecoveryPhraseRoute(
     val isWorking by store.isWorking.collectAsStateWithLifecycle()
     val error by store.error.collectAsStateWithLifecycle()
     val highlightedWord by store.highlightedWord.collectAsStateWithLifecycle()
-    val scope = rememberCoroutineScope()
 
     RecoveryPhraseScreen(
         phrase = store.phrase,
@@ -76,7 +73,7 @@ fun RecoveryPhraseRoute(
         highlightedWord = highlightedWord,
         deviceNoun = deviceNoun,
         onPhraseChange = { store.phrase = it },
-        onSubmit = { scope.launch { store.unlock() } },
+        onSubmit = { store.submitUnlock() },
         onBack = onBack,
         onDismiss = onDismiss,
         modifier = modifier

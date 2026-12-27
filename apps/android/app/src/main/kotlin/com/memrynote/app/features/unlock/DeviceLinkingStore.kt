@@ -17,7 +17,6 @@ import com.memrynote.core.DeviceLinkInterface
 import com.memrynote.core.LinkingException
 import com.memrynote.core.LinkingPoll
 import com.memrynote.core.SecureStore
-import com.memrynote.core.SecureStoreKey
 import com.memrynote.core.VaultSummary
 import java.time.Instant
 import kotlinx.coroutines.CancellationException
@@ -31,24 +30,23 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 @Suppress("LongParameterList", "TooManyFunctions")
 class DeviceLinkingStore(
     private val link: DeviceLinkInterface,
     private val capture: QrScanner,
-    private val secureStore: SecureStore,
-    private val keyConfirmation: AccountKeyConfirmationStore,
+    secureStore: SecureStore,
+    keyConfirmation: AccountKeyConfirmationStore,
     private val executor: CoreExecutor,
     private val mapping: ErrorMapping,
     private val scope: CoroutineScope,
-    private val accountEmail: () -> String? = { null },
-    private val crypto: RecoveryCrypto = CoreRecoveryCrypto,
+    accountEmail: () -> String? = { null },
+    crypto: RecoveryCrypto = CoreRecoveryCrypto,
     private val clock: () -> Instant = { Instant.now() },
     private val waitForAnswerTimeout: suspend () -> Unit = { delay(ANSWER_TIMEOUT_MS) },
-    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val authLog: Log = Log.auth,
-    private val secureStoreLog: Log = Log.secureStore
+    secureStoreLog: Log = Log.secureStore
 ) {
     private val _phase = MutableStateFlow(LinkPhase.IDLE)
     val phase: StateFlow<LinkPhase> = _phase.asStateFlow()
@@ -80,8 +78,22 @@ class DeviceLinkingStore(
      */
     var typedPayload by mutableStateOf("")
 
+    private val keys =
+        DeviceLinkingKeyHelper(
+            secureStore = secureStore,
+            keyConfirmation = keyConfirmation,
+            executor = executor,
+            mapping = mapping,
+            accountEmail = accountEmail,
+            crypto = crypto,
+            ioDispatcher = ioDispatcher,
+            secureStoreLog = secureStoreLog
+        )
+
     private var pollJob: Job? = null
     private var scanJob: Job? = null
+    private var submitJob: Job? = null
+    private var beginJob: Job? = null
     private var submissionGeneration = 0
 
     val isWorking: Boolean
@@ -95,8 +107,35 @@ class DeviceLinkingStore(
         return if (current.code == mapping.unrecognised.code) current.code.text else null
     }
 
+    fun start(): Job {
+        val current = beginJob
+        if (_phase.value != LinkPhase.IDLE || (current != null && current.isActive)) {
+            return current ?: scope.launch {}
+        }
+        return scope.launch { begin() }.also { beginJob = it }
+    }
+
+    fun startCameraScan(): Job = scope.launch { scanWithCamera() }
+
+    fun startSubmitTypedPayload(): Job {
+        val current = submitJob
+        if (!canSubmitTypedPayload || (current != null && current.isActive)) {
+            return current ?: scope.launch {}
+        }
+        return scope.launch { submitTypedPayload() }.also { submitJob = it }
+    }
+
+    fun pasteAndSubmit(pasted: String): Job {
+        typedPayload = pasted
+        return startSubmitTypedPayload()
+    }
+
+    fun requestStop(): Job = scope.launch { stop() }
+
+    fun requestStartOver(): Job = scope.launch { startOver() }
+
     suspend fun begin() {
-        if (holdsConfirmedMasterKey()) {
+        if (keys.holdsConfirmedMasterKey()) {
             setPhase(LinkPhase.ALREADY_LINKED)
             authLog.notice("device linking skipped: this device already holds the master key")
         }
@@ -105,7 +144,7 @@ class DeviceLinkingStore(
     @Suppress("TooGenericExceptionCaught")
     suspend fun scanWithCamera() {
         if (isWorking || _phase.value == LinkPhase.ALREADY_LINKED) return
-        if (holdsConfirmedMasterKey()) {
+        if (keys.holdsConfirmedMasterKey()) {
             setPhase(LinkPhase.ALREADY_LINKED)
             authLog.notice("device linking refused: this device already holds the master key")
             return
@@ -158,7 +197,7 @@ class DeviceLinkingStore(
     }
 
     internal suspend fun submit(payload: String) {
-        if (holdsConfirmedMasterKey()) {
+        if (keys.holdsConfirmedMasterKey()) {
             setPhase(LinkPhase.ALREADY_LINKED)
             authLog.notice("device linking refused: this device already holds the master key")
             return
@@ -246,7 +285,7 @@ class DeviceLinkingStore(
                 LinkingPoll.AwaitingApproval -> POLL_INTERVAL_MS
 
                 is LinkingPoll.Linked -> {
-                    confirmLinkedKey()
+                    keys.confirmLinkedKey()
                     _vaults.value = result.vaults
                     _isLinked.value = true
                     setPhase(LinkPhase.LINKED)
@@ -283,6 +322,9 @@ class DeviceLinkingStore(
         pollJob = null
         scanJob?.cancel()
         scanJob = null
+        submitJob?.cancel()
+        submitJob = null
+        submissionGeneration += 1
         capture.cancel()
         try {
             executor.run { link.cancel() }
@@ -302,65 +344,25 @@ class DeviceLinkingStore(
         stop()
     }
 
+    @Suppress("TooGenericExceptionCaught")
     fun close() {
+        val shouldCancelSession =
+            _phase.value == LinkPhase.CONFIRMING || _phase.value == LinkPhase.SUBMITTING
         pollJob?.cancel()
         pollJob = null
         scanJob?.cancel()
         scanJob = null
+        submitJob?.cancel()
+        submitJob = null
+        beginJob?.cancel()
+        beginJob = null
+        submissionGeneration += 1
         capture.cancel()
-    }
-
-    @Suppress("TooGenericExceptionCaught")
-    private suspend fun holdsConfirmedMasterKey(): Boolean {
-        val key =
-            withContext(ioDispatcher) {
-                try {
-                    secureStore.get(SecureStoreKey.MASTER_KEY)
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (t: Throwable) {
-                    val mapped = mapping.userFacing(t)
-                    secureStoreLog.error(
-                        "could not tell whether the master key is present",
-                        LogDetail.Code(mapped.code)
-                    )
-                    null
-                }
-            } ?: return false
-        return try {
-            executor.run { keyConfirmation.isConfirmed(key, accountEmail()) }
-        } finally {
-            key.fill(0)
+        if (shouldCancelSession) {
+            executor.enqueue {
+                runCatching { link.cancel() }
+            }
         }
-    }
-
-    @Suppress("TooGenericExceptionCaught")
-    private suspend fun confirmLinkedKey() {
-        val key =
-            withContext(ioDispatcher) {
-                try {
-                    secureStore.get(SecureStoreKey.MASTER_KEY)
-                } catch (_: Throwable) {
-                    null
-                }
-            }
-        val verifier =
-            if (key != null) {
-                try {
-                    executor.run {
-                        try {
-                            crypto.verifier(key)
-                        } catch (_: Throwable) {
-                            null
-                        }
-                    }
-                } finally {
-                    key.fill(0)
-                }
-            } else {
-                null
-            }
-        keyConfirmation.markConfirmed(keyVerifier = verifier, accountEmail = accountEmail())
     }
 
     private fun setPhase(next: LinkPhase) {

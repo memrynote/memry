@@ -65,6 +65,20 @@ class EncryptionGateTest {
             EncryptionGateState.resolve(expired, hasMasterKey = false, isMasterKeyConfirmed = false, now = now)
         )
 
+        // Millisecond epoch timestamps (> 10_000_000_000) normalize to seconds; <= 0 is absent.
+        val futureMillis =
+            UnlockTestFixtures.billing(
+                plan = "pro",
+                status = "active",
+                expiresAt = 1_800_000_000_000L,
+                encryptionKeyState = EncryptionKeyState.UNCONFIGURED
+            )
+        assertTrue(EncryptionGateState.isPaidActive(futureMillis, Instant.ofEpochSecond(1_700_000_000L)))
+        val pastMillis = futureMillis.copy(expiresAt = 1_600_000_000_000L)
+        assertFalse(EncryptionGateState.isPaidActive(pastMillis, Instant.ofEpochSecond(1_700_000_000L)))
+        val nonPositiveExpiry = futureMillis.copy(expiresAt = 0L)
+        assertTrue(EncryptionGateState.isPaidActive(nonPositiveExpiry, now))
+
         val paidUnconfigured =
             UnlockTestFixtures.billing(
                 plan = "plus",

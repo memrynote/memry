@@ -14,7 +14,11 @@ import com.memrynote.core.TransportException
 import com.memrynote.core.VaultSummary
 import java.time.Instant
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
@@ -262,6 +266,99 @@ class DeviceLinkingStoreTest {
         assertEquals(LinkPhase.IDLE, stalledStore.phase.value)
         assertNull(stalledStore.sasCode.value)
         assertEquals(1, stalledLink.cancels)
+    }
+
+    @Test
+    fun submitTypedPayloadSurvivesUiScopeCancellationAndEntersConfirming() = runTest {
+        val started = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val link =
+            ScriptedDeviceLink(
+                scanAnswer = {
+                    started.complete(Unit)
+                    release.await()
+                    LinkingScan(sessionId = "s-live", sasCode = "246801", expiresAt = 4_102_444_800L)
+                }
+            )
+        val store = makeStore(link, RecordingSecureStore(), newConfirmation(), this)
+        store.typedPayload = "payload-from-qr"
+
+        // Simulate QrLinkRoute firing submit and then being disposed by Back or rotation.
+        val uiScope = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher(testScheduler))
+        var submitJob: Job? = null
+        uiScope.launch {
+            submitJob = store.startSubmitTypedPayload()
+        }
+        started.await()
+        uiScope.cancel()
+        store.stopScanning()
+
+        assertEquals(LinkPhase.SUBMITTING, store.phase.value)
+        release.complete(Unit)
+        requireNotNull(submitJob).join()
+
+        assertEquals(LinkPhase.CONFIRMING, store.phase.value)
+        assertFalse(store.isWorking)
+        assertEquals("246801", store.sasCode.value)
+        assertEquals("", store.typedPayload)
+        store.close()
+    }
+
+    @Test
+    fun submitWatchdogStillFiresAfterUiScopeCancellationAndCloseCancelsPendingLink() = runTest {
+        val release = CompletableDeferred<Unit>()
+        val timeoutGate = CompletableDeferred<Unit>()
+        val stalledLink =
+            ScriptedDeviceLink(
+                scanAnswer = {
+                    release.await()
+                    LinkingScan("late", "999999", 4_102_444_800L)
+                }
+            )
+        val stalledStore =
+            makeStore(
+                link = stalledLink,
+                secureStore = RecordingSecureStore(),
+                confirmation = newConfirmation(),
+                scope = this,
+                waitForAnswerTimeout = { timeoutGate.await() }
+            )
+        stalledStore.typedPayload = "payload"
+
+        val uiScope = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher(testScheduler))
+        var submitJob: Job? = null
+        uiScope.launch { submitJob = stalledStore.startSubmitTypedPayload() }
+        testScheduler.runCurrent()
+        uiScope.cancel()
+
+        timeoutGate.complete(Unit)
+        testScheduler.runCurrent()
+        assertEquals(LinkPhase.IDLE, stalledStore.phase.value)
+        assertEquals(ErrorCode("linking.noAnswer"), stalledStore.error.value?.code)
+
+        release.complete(Unit)
+        requireNotNull(submitJob).join()
+
+        // close() mid-CONFIRMING schedules link.cancel() on CoreExecutor.
+        val cancelGate = CompletableDeferred<Unit>()
+        val pendingLink =
+            object : DeviceLinkInterface {
+                override suspend fun scan(qrPayload: String): LinkingScan = LinkingScan("s", "246801", 4_102_444_800L)
+
+                override suspend fun pollOnce(): LinkingPoll = LinkingPoll.AwaitingApproval
+
+                override fun cancel() {
+                    cancelGate.complete(Unit)
+                }
+
+                override fun isPending(): Boolean = true
+            }
+        val confirmingStore = makeStore(pendingLink, RecordingSecureStore(), newConfirmation(), this)
+        confirmingStore.typedPayload = "code"
+        confirmingStore.submitTypedPayload()
+        assertEquals(LinkPhase.CONFIRMING, confirmingStore.phase.value)
+        confirmingStore.close()
+        cancelGate.await()
     }
 
     private fun newConfirmation() = AccountKeyConfirmationStore(FakeKeyConfirmationStorage(), crypto)

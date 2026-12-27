@@ -19,6 +19,11 @@ import com.memrynote.core.TelemetryDelivery
 import com.memrynote.core.TransportException
 import com.memrynote.core.VaultSummary
 import java.util.Base64
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -34,8 +39,8 @@ class AccountSetupStoreTest {
     private val crypto = FakeRecoveryCrypto()
 
     private class ScriptedAccount(
-        var keyMaterialAnswer: () -> AccountKeyMaterial?,
-        var completeSetupAnswer: (String, String) -> Unit = { _, _ -> }
+        var keyMaterialAnswer: suspend () -> AccountKeyMaterial?,
+        var completeSetupAnswer: suspend (String, String) -> Unit = { _, _ -> }
     ) : AccountSetting {
         var asked = 0
         val published = mutableListOf<Pair<String, String>>()
@@ -65,6 +70,7 @@ class AccountSetupStoreTest {
                 keyConfirmation = confirmation,
                 executor = executor,
                 mapping = UnlockTestFixtures.mapping(),
+                scope = backgroundScope,
                 planName = "Pro",
                 accountEmail = { "user@example.com" },
                 crypto = crypto,
@@ -127,6 +133,7 @@ class AccountSetupStoreTest {
                 keyConfirmation = AccountKeyConfirmationStore(FakeKeyConfirmationStorage(), crypto),
                 executor = executor,
                 mapping = UnlockTestFixtures.mapping(),
+                scope = backgroundScope,
                 crypto = crypto,
                 ioDispatcher = UnconfinedTestDispatcher(testScheduler),
                 authLog = UnlockTestFixtures.silentLog,
@@ -157,6 +164,7 @@ class AccountSetupStoreTest {
                 keyConfirmation = AccountKeyConfirmationStore(FakeKeyConfirmationStorage(), crypto),
                 executor = executor,
                 mapping = UnlockTestFixtures.mapping(),
+                scope = backgroundScope,
                 crypto = crypto,
                 ioDispatcher = UnconfinedTestDispatcher(testScheduler),
                 authLog = UnlockTestFixtures.silentLog,
@@ -194,6 +202,7 @@ class AccountSetupStoreTest {
                 keyConfirmation = confirmation,
                 executor = executor,
                 mapping = UnlockTestFixtures.mapping(),
+                scope = backgroundScope,
                 crypto = crypto,
                 ioDispatcher = UnconfinedTestDispatcher(testScheduler),
                 authLog = UnlockTestFixtures.silentLog,
@@ -224,6 +233,7 @@ class AccountSetupStoreTest {
                 keyConfirmation = confirm2,
                 executor = executor,
                 mapping = UnlockTestFixtures.mapping(),
+                scope = backgroundScope,
                 crypto = crypto,
                 ioDispatcher = UnconfinedTestDispatcher(testScheduler),
                 authLog = UnlockTestFixtures.silentLog,
@@ -233,6 +243,65 @@ class AccountSetupStoreTest {
         assertEquals(SetupPhase.AlreadyConfigured, beginStore.phase.value)
         assertEquals(listOf(SecureStoreKey.MASTER_KEY), staleStore2.deleted)
         assertFalse(confirm2.isConfirmed)
+    }
+
+    @Test
+    fun establishSurvivesUiScopeCancellationAndStoresMasterKey() = runTest {
+        val started = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val secureStore = RecordingSecureStore()
+        val confirmation = AccountKeyConfirmationStore(FakeKeyConfirmationStorage(), crypto)
+        val account =
+            ScriptedAccount(
+                keyMaterialAnswer = { null },
+                completeSetupAnswer = { _, _ ->
+                    executor.await {
+                        started.complete(Unit)
+                        release.await()
+                    }
+                }
+            )
+        val store =
+            AccountSetupStore(
+                account = account,
+                secureStore = secureStore,
+                keyConfirmation = confirmation,
+                executor = executor,
+                mapping = UnlockTestFixtures.mapping(),
+                scope = backgroundScope,
+                planName = "Pro",
+                accountEmail = { "user@example.com" },
+                crypto = crypto,
+                ioDispatcher = UnconfinedTestDispatcher(testScheduler),
+                authLog = UnlockTestFixtures.silentLog,
+                secureStoreLog = UnlockTestFixtures.silentLog
+            )
+
+        store.start().join()
+        store.requestCreateRecoveryKey().join()
+        store.continueToConfirmation()
+
+        // Launch establish from a short-lived UI scope and cancel it mid-flight (simulating rotation).
+        val uiScope = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher(testScheduler))
+        var establishJob: kotlinx.coroutines.Job? = null
+        uiScope.launch {
+            establishJob = store.requestEstablish()
+        }
+        started.await()
+        uiScope.cancel()
+
+        // Re-running start() from a recreated composition must be a no-op while Establishing.
+        store.start()
+        assertEquals(SetupPhase.Establishing, store.phase.value)
+
+        release.complete(Unit)
+        requireNotNull(establishJob).join()
+
+        assertEquals(SetupPhase.Established, store.phase.value)
+        assertEquals(1, account.published.size)
+        assertEquals(listOf(SecureStoreKey.MASTER_KEY), secureStore.written)
+        val storedKey = requireNotNull(secureStore.current(SecureStoreKey.MASTER_KEY))
+        assertTrue(confirmation.isConfirmed(storedKey, "user@example.com"))
     }
 
     @Test

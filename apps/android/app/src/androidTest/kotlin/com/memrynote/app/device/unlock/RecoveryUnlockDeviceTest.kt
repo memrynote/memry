@@ -77,6 +77,7 @@ class RecoveryUnlockDeviceTest {
                 secureStore = secureStore,
                 keyConfirmation = confirmation,
                 mapping = ErrorMapping(AndroidErrorStrings(context), ThisDevice(context)),
+                scope = this,
                 accountEmail = { "vector@example.com" },
                 crypto = CoreRecoveryCrypto
             )

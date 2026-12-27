@@ -18,10 +18,13 @@ import java.util.Locale
 import kotlin.random.Random
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 interface AccountSetting {
@@ -76,6 +79,7 @@ class AccountSetupStore(
     private val keyConfirmation: AccountKeyConfirmationStore,
     private val executor: CoreExecutor,
     private val mapping: ErrorMapping,
+    private val scope: CoroutineScope,
     val planName: String? = null,
     private val accountEmail: () -> String? = { null },
     private val crypto: RecoveryCrypto = CoreRecoveryCrypto,
@@ -93,6 +97,8 @@ class AccountSetupStore(
     val answers: SnapshotStateMap<Int, String> = mutableStateMapOf()
 
     private var phraseText: String? = null
+    private var activeJob: Job? = null
+    private var isChecking: Boolean = false
 
     val canDismiss: Boolean
         get() =
@@ -129,9 +135,31 @@ class AccountSetupStore(
             return indices.isNotEmpty() && indices.all { index -> isCorrect(answers[index].orEmpty(), index) }
         }
 
+    fun start(): Job = launchIfIdle { begin() }
+
+    fun requestCreateRecoveryKey(): Job = launchIfIdle { createRecoveryKey() }
+
+    fun requestEstablish(): Job = launchIfIdle { establish() }
+
+    fun requestStartOver(): Job = launchIfIdle { startOver() }
+
+    fun close() {
+        activeJob?.cancel()
+        activeJob = null
+    }
+
+    private fun launchIfIdle(block: suspend () -> Unit): Job {
+        val current = activeJob
+        if (current != null && current.isActive) return current
+        val launched = scope.launch { block() }
+        activeJob = launched
+        return launched
+    }
+
     @Suppress("TooGenericExceptionCaught")
     suspend fun begin() {
-        if (_phase.value !is SetupPhase.Checking) return
+        if (_phase.value !is SetupPhase.Checking || isChecking) return
+        isChecking = true
         val nextPhase =
             try {
                 val material = account.keyMaterialIfConfigured()
@@ -148,6 +176,8 @@ class AccountSetupStore(
                 val mapped = mapping.userFacing(t)
                 authLog.error("could not tell whether this account has keys", LogDetail.Code(mapped.code))
                 SetupPhase.Failed(mapped)
+            } finally {
+                isChecking = false
             }
         _phase.value = nextPhase
     }

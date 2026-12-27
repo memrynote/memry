@@ -106,8 +106,16 @@ sealed interface EncryptionGateState {
             else -> UnlockNeeded
         }
 
+        private const val MILLIS_THRESHOLD_EPOCH = 10_000_000_000L
+        private const val MILLIS_PER_SECOND = 1_000L
+
+        internal fun normalizedExpiryEpochSeconds(raw: Long?): Long? {
+            if (raw == null || raw <= 0L) return null
+            return if (raw > MILLIS_THRESHOLD_EPOCH) raw / MILLIS_PER_SECOND else raw
+        }
+
         fun isPaidActive(billing: BillingStatus, now: Instant = Instant.now()): Boolean {
-            val expiry = billing.expiresAt
+            val expiry = normalizedExpiryEpochSeconds(billing.expiresAt)
             return billing.plan != "free" &&
                 billing.status == "active" &&
                 (expiry == null || expiry > now.epochSecond)

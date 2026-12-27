@@ -14,10 +14,13 @@ import com.memrynote.core.SecureStoreKey
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Suppress("LongParameterList")
@@ -27,6 +30,7 @@ class RecoveryPhraseStore(
     private val secureStore: SecureStore,
     private val keyConfirmation: AccountKeyConfirmationStore,
     private val mapping: ErrorMapping,
+    private val scope: CoroutineScope,
     private val accountEmail: () -> String? = { null },
     private val crypto: RecoveryCrypto = CoreRecoveryCrypto,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
@@ -50,6 +54,8 @@ class RecoveryPhraseStore(
     private val _highlightedWord = MutableStateFlow<Int?>(null)
     val highlightedWord: StateFlow<Int?> = _highlightedWord.asStateFlow()
 
+    private var unlockJob: Job? = null
+
     val typedWords: List<String>
         get() =
             phrase
@@ -66,6 +72,19 @@ class RecoveryPhraseStore(
     fun visibleErrorCode(): String? {
         val current = _error.value ?: return null
         return if (current.code == mapping.unrecognised.code) current.code.text else null
+    }
+
+    fun submitUnlock(): Job {
+        val current = unlockJob
+        if (current != null && current.isActive) return current
+        val launched = scope.launch { unlock() }
+        unlockJob = launched
+        return launched
+    }
+
+    fun close() {
+        unlockJob?.cancel()
+        unlockJob = null
     }
 
     /**

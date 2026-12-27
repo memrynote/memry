@@ -18,7 +18,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -34,7 +33,6 @@ import com.memrynote.app.design.NoticeScreen
 import com.memrynote.app.design.Tokens
 import com.memrynote.app.design.measuredColumn
 import com.memrynote.app.seams.CameraInterruption
-import kotlinx.coroutines.launch
 
 @Composable
 fun QrLinkRoute(store: DeviceLinkingStore, deviceNoun: String, onUsePhrase: () -> Unit, modifier: Modifier = Modifier) {
@@ -44,10 +42,9 @@ fun QrLinkRoute(store: DeviceLinkingStore, deviceNoun: String, onUsePhrase: () -
     val error by store.error.collectAsStateWithLifecycle()
     val surfaceRequest by store.surfaceRequest.collectAsStateWithLifecycle()
     val interruption by store.interruption.collectAsStateWithLifecycle()
-    val scope = rememberCoroutineScope()
 
     LaunchedEffect(store) {
-        store.begin()
+        store.start()
     }
     DisposableEffect(store) {
         onDispose {
@@ -68,15 +65,12 @@ fun QrLinkRoute(store: DeviceLinkingStore, deviceNoun: String, onUsePhrase: () -
         interruption = interruption,
         deviceNoun = deviceNoun,
         onTypedPayloadChange = { store.typedPayload = it },
-        onScanCamera = { scope.launch { store.scanWithCamera() } },
+        onScanCamera = { store.startCameraScan() },
         onStopScanning = store::stopScanning,
-        onSubmitTyped = { scope.launch { store.submitTypedPayload() } },
-        onPasteAndSubmit = { pasted ->
-            store.typedPayload = pasted
-            scope.launch { store.submitTypedPayload() }
-        },
-        onStopConfirming = { scope.launch { store.stop() } },
-        onStartAgain = { scope.launch { store.startOver() } },
+        onSubmitTyped = { store.startSubmitTypedPayload() },
+        onPasteAndSubmit = { store.pasteAndSubmit(it) },
+        onStopConfirming = { store.requestStop() },
+        onStartAgain = { store.requestStartOver() },
         onUsePhrase = onUsePhrase,
         modifier = modifier
     )

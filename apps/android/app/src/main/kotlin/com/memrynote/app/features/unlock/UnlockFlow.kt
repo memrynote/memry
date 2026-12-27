@@ -75,7 +75,9 @@ class UnlockFlow internal constructor(
         unlockWatchJob = null
         linkStore?.close()
         linkStore = null
+        phraseStore?.close()
         phraseStore = null
+        setupStore?.close()
         setupStore = null
         gate.close()
         flowScope.cancel()
@@ -95,6 +97,7 @@ class UnlockFlow internal constructor(
             }
 
             GatePresentation.Unlock -> {
+                setupStore?.close()
                 setupStore = null
                 val activePhrase =
                     phraseStore ?: createPhraseStore().also { created ->
@@ -145,6 +148,7 @@ class UnlockFlow internal constructor(
     }
 
     private fun clearStores() {
+        setupStore?.close()
         setupStore = null
         clearUnlockStores()
     }
@@ -154,10 +158,25 @@ class UnlockFlow internal constructor(
         unlockWatchJob = null
         linkStore?.close()
         linkStore = null
+        phraseStore?.close()
         phraseStore = null
     }
 
     companion object {
+        @Suppress("LongParameterList")
+        private class UnlockDeps(
+            val session: AuthSessionInterface,
+            val secureStore: SecureStore,
+            val keyConfirmation: AccountKeyConfirmationStore,
+            val executor: CoreExecutor,
+            val mapping: ErrorMapping,
+            val scope: CoroutineScope,
+            val accountEmail: () -> String?,
+            val crypto: RecoveryCrypto,
+            val clock: () -> Instant,
+            val ioDispatcher: CoroutineDispatcher
+        )
+
         @Suppress("LongParameterList")
         fun create(
             session: AuthSessionInterface,
@@ -189,128 +208,81 @@ class UnlockFlow internal constructor(
                     clock = clock,
                     ioDispatcher = ioDispatcher
                 )
-            val accountEmail: () -> String? = { gate.lastBilling.value?.email }
-            val setupFactory = createSetupFactory(
-                session,
-                secureStore,
-                keyConfirmation,
-                executor,
-                mapping,
-                accountEmail,
-                crypto,
-                ioDispatcher
-            )
-            val phraseFactory = createPhraseFactory(
-                session,
-                secureStore,
-                keyConfirmation,
-                executor,
-                mapping,
-                accountEmail,
-                crypto,
-                ioDispatcher
-            )
-            val linkFactory =
-                createLinkFactory(
-                    deviceLink = deviceLink,
-                    scanner = scanner,
+            val deps =
+                UnlockDeps(
+                    session = session,
                     secureStore = secureStore,
                     keyConfirmation = keyConfirmation,
                     executor = executor,
                     mapping = mapping,
-                    accountEmail = accountEmail,
+                    scope = childScope,
+                    accountEmail = { gate.lastBilling.value?.email },
                     crypto = crypto,
                     clock = clock,
                     ioDispatcher = ioDispatcher
                 )
             return UnlockFlow(
                 gate = gate,
-                createSetupStore = setupFactory,
-                createPhraseStore = phraseFactory,
-                createLinkStore = linkFactory,
+                createSetupStore = createSetupFactory(deps),
+                createPhraseStore = createPhraseFactory(deps),
+                createLinkStore = createLinkFactory(deviceLink, scanner, deps),
                 flowScope = childScope
             )
         }
 
-        @Suppress("LongParameterList")
-        private fun createSetupFactory(
-            session: AuthSessionInterface,
-            secureStore: SecureStore,
-            keyConfirmation: AccountKeyConfirmationStore,
-            executor: CoreExecutor,
-            mapping: ErrorMapping,
-            accountEmail: () -> String?,
-            crypto: RecoveryCrypto,
-            ioDispatcher: CoroutineDispatcher
-        ): (String?) -> AccountSetupStore {
-            val accountSetting = CoreAccountSetting(session = session, executor = executor)
+        private fun createSetupFactory(deps: UnlockDeps): (String?) -> AccountSetupStore {
+            val accountSetting = CoreAccountSetting(session = deps.session, executor = deps.executor)
             return { planName ->
                 AccountSetupStore(
                     account = accountSetting,
-                    secureStore = secureStore,
-                    keyConfirmation = keyConfirmation,
-                    executor = executor,
-                    mapping = mapping,
+                    secureStore = deps.secureStore,
+                    keyConfirmation = deps.keyConfirmation,
+                    executor = deps.executor,
+                    mapping = deps.mapping,
+                    scope = deps.scope,
                     planName = planName,
-                    accountEmail = accountEmail,
-                    crypto = crypto,
-                    ioDispatcher = ioDispatcher
+                    accountEmail = deps.accountEmail,
+                    crypto = deps.crypto,
+                    ioDispatcher = deps.ioDispatcher
                 )
             }
         }
 
-        @Suppress("LongParameterList")
-        private fun createPhraseFactory(
-            session: AuthSessionInterface,
-            secureStore: SecureStore,
-            keyConfirmation: AccountKeyConfirmationStore,
-            executor: CoreExecutor,
-            mapping: ErrorMapping,
-            accountEmail: () -> String?,
-            crypto: RecoveryCrypto,
-            ioDispatcher: CoroutineDispatcher
-        ): () -> RecoveryPhraseStore {
-            val keyMaterialSource = CoreAccountKeyMaterial(session = session, executor = executor)
+        private fun createPhraseFactory(deps: UnlockDeps): () -> RecoveryPhraseStore {
+            val keyMaterialSource = CoreAccountKeyMaterial(session = deps.session, executor = deps.executor)
             return {
                 RecoveryPhraseStore(
-                    executor = executor,
+                    executor = deps.executor,
                     source = keyMaterialSource,
-                    secureStore = secureStore,
-                    keyConfirmation = keyConfirmation,
-                    mapping = mapping,
-                    accountEmail = accountEmail,
-                    crypto = crypto,
-                    ioDispatcher = ioDispatcher
+                    secureStore = deps.secureStore,
+                    keyConfirmation = deps.keyConfirmation,
+                    mapping = deps.mapping,
+                    scope = deps.scope,
+                    accountEmail = deps.accountEmail,
+                    crypto = deps.crypto,
+                    ioDispatcher = deps.ioDispatcher
                 )
             }
         }
 
-        @Suppress("LongParameterList")
         private fun createLinkFactory(
             deviceLink: DeviceLinkInterface?,
             scanner: QrScanner,
-            secureStore: SecureStore,
-            keyConfirmation: AccountKeyConfirmationStore,
-            executor: CoreExecutor,
-            mapping: ErrorMapping,
-            accountEmail: () -> String?,
-            crypto: RecoveryCrypto,
-            clock: () -> Instant,
-            ioDispatcher: CoroutineDispatcher
+            deps: UnlockDeps
         ): (CoroutineScope) -> DeviceLinkingStore? = { scope ->
             deviceLink?.let { link ->
                 DeviceLinkingStore(
                     link = link,
                     capture = scanner,
-                    secureStore = secureStore,
-                    keyConfirmation = keyConfirmation,
-                    executor = executor,
-                    mapping = mapping,
+                    secureStore = deps.secureStore,
+                    keyConfirmation = deps.keyConfirmation,
+                    executor = deps.executor,
+                    mapping = deps.mapping,
                     scope = scope,
-                    accountEmail = accountEmail,
-                    crypto = crypto,
-                    clock = clock,
-                    ioDispatcher = ioDispatcher
+                    accountEmail = deps.accountEmail,
+                    crypto = deps.crypto,
+                    clock = deps.clock,
+                    ioDispatcher = deps.ioDispatcher
                 )
             }
         }

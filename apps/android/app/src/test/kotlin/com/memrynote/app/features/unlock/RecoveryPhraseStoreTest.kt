@@ -20,6 +20,12 @@ import com.memrynote.core.StorageUsage
 import com.memrynote.core.TelemetryDelivery
 import com.memrynote.core.VaultSummary
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -48,6 +54,7 @@ class RecoveryPhraseStoreTest {
                 secureStore = secureStore,
                 keyConfirmation = confirmation,
                 mapping = UnlockTestFixtures.mapping(),
+                scope = backgroundScope,
                 accountEmail = { "user@example.com" },
                 crypto = crypto,
                 ioDispatcher = UnconfinedTestDispatcher(testScheduler),
@@ -87,6 +94,7 @@ class RecoveryPhraseStoreTest {
                 secureStore = RecordingSecureStore(),
                 keyConfirmation = AccountKeyConfirmationStore(FakeKeyConfirmationStorage(), crypto),
                 mapping = UnlockTestFixtures.mapping(),
+                scope = backgroundScope,
                 crypto = crypto,
                 ioDispatcher = UnconfinedTestDispatcher(testScheduler),
                 log = Log.capturing { _, line -> logged.add(line) }
@@ -110,6 +118,7 @@ class RecoveryPhraseStoreTest {
                 secureStore = RecordingSecureStore(),
                 keyConfirmation = AccountKeyConfirmationStore(FakeKeyConfirmationStorage(), FakeRecoveryCrypto()),
                 mapping = UnlockTestFixtures.mapping(),
+                scope = backgroundScope,
                 crypto = FakeRecoveryCrypto(),
                 ioDispatcher = UnconfinedTestDispatcher(testScheduler),
                 log = UnlockTestFixtures.silentLog
@@ -135,6 +144,7 @@ class RecoveryPhraseStoreTest {
                 secureStore = RecordingSecureStore(),
                 keyConfirmation = AccountKeyConfirmationStore(FakeKeyConfirmationStorage(), oomCrypto),
                 mapping = UnlockTestFixtures.mapping(),
+                scope = backgroundScope,
                 crypto = oomCrypto,
                 ioDispatcher = UnconfinedTestDispatcher(testScheduler),
                 log = UnlockTestFixtures.silentLog
@@ -142,6 +152,56 @@ class RecoveryPhraseStoreTest {
         oomStore.phrase = "valid phrase"
         oomStore.unlock()
         assertEquals(ErrorCode("crypto.outOfMemory"), oomStore.error.value?.code)
+    }
+
+    @Test
+    fun submitUnlockSurvivesUiScopeCancellationAndUnlocksVault() = runTest {
+        val salt = ByteArray(16) { 9 }
+        val crypto = FakeRecoveryCrypto()
+        val expectedKey = crypto.derive("good phrase", salt)
+        val expectedVerifier = crypto.verifier(expectedKey)
+        val started = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val secureStore = RecordingSecureStore()
+        val confirmation = AccountKeyConfirmationStore(FakeKeyConfirmationStorage(), crypto)
+        val store =
+            RecoveryPhraseStore(
+                executor = executor,
+                source = {
+                    executor.await {
+                        started.complete(Unit)
+                        release.await()
+                        AccountKeyMaterial(salt, expectedVerifier)
+                    }
+                },
+                secureStore = secureStore,
+                keyConfirmation = confirmation,
+                mapping = UnlockTestFixtures.mapping(),
+                scope = backgroundScope,
+                accountEmail = { "user@example.com" },
+                crypto = crypto,
+                ioDispatcher = UnconfinedTestDispatcher(testScheduler),
+                log = UnlockTestFixtures.silentLog
+            )
+
+        store.phrase = "good phrase"
+        val uiScope = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher(testScheduler))
+        var unlockJob: Job? = null
+        uiScope.launch {
+            unlockJob = store.submitUnlock()
+        }
+        started.await()
+        uiScope.cancel()
+
+        assertTrue(store.isWorking.value)
+        release.complete(Unit)
+        requireNotNull(unlockJob).join()
+
+        assertFalse(store.isWorking.value)
+        assertTrue(store.isUnlocked.value)
+        assertEquals("", store.phrase)
+        assertEquals(listOf(SecureStoreKey.MASTER_KEY), secureStore.written)
+        assertTrue(confirmation.isConfirmed(expectedKey, "user@example.com"))
     }
 
     @Test

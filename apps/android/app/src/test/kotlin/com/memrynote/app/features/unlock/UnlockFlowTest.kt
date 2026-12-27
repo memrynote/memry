@@ -105,8 +105,12 @@ class UnlockFlowTest {
         val flow =
             UnlockFlow(
                 gate = gate,
-                createSetupStore = { planName -> makeSetupStore(planName, secureStore, confirmation, dispatcher) },
-                createPhraseStore = { makePhraseStore(salt, expectedVerifier, secureStore, confirmation, dispatcher) },
+                createSetupStore = { planName ->
+                    makeSetupStore(planName, flowScope, secureStore, confirmation, dispatcher)
+                },
+                createPhraseStore = {
+                    makePhraseStore(salt, expectedVerifier, flowScope, secureStore, confirmation, dispatcher)
+                },
                 createLinkStore = { scope -> makeLinkStore(scope, secureStore, confirmation, dispatcher) },
                 flowScope = flowScope
             )
@@ -115,6 +119,7 @@ class UnlockFlowTest {
 
     private fun makeSetupStore(
         planName: String?,
+        scope: CoroutineScope,
         secureStore: RecordingSecureStore,
         confirmation: AccountKeyConfirmationStore,
         dispatcher: kotlinx.coroutines.CoroutineDispatcher
@@ -129,6 +134,7 @@ class UnlockFlowTest {
         keyConfirmation = confirmation,
         executor = executor,
         mapping = UnlockTestFixtures.mapping(),
+        scope = scope,
         planName = planName,
         crypto = crypto,
         ioDispatcher = dispatcher,
@@ -136,9 +142,11 @@ class UnlockFlowTest {
         secureStoreLog = UnlockTestFixtures.silentLog
     )
 
+    @Suppress("LongParameterList")
     private fun makePhraseStore(
         salt: ByteArray,
         expectedVerifier: String,
+        scope: CoroutineScope,
         secureStore: RecordingSecureStore,
         confirmation: AccountKeyConfirmationStore,
         dispatcher: kotlinx.coroutines.CoroutineDispatcher
@@ -148,6 +156,7 @@ class UnlockFlowTest {
         secureStore = secureStore,
         keyConfirmation = confirmation,
         mapping = UnlockTestFixtures.mapping(),
+        scope = scope,
         crypto = crypto,
         ioDispatcher = dispatcher,
         log = UnlockTestFixtures.silentLog
