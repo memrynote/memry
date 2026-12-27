@@ -13,9 +13,8 @@
 
 import { foldTag } from '@memry/shared/tag-fold'
 import { memo, useState, useRef, useEffect, useLayoutEffect, useCallback, useMemo } from 'react'
-import { formatDateValue } from '@/lib/format-date'
+import { formatDateValue, type DateFormat } from '@/lib/format-date'
 import { parseFilterDay, toPlainDay } from '@/lib/filter-date-compare'
-import { getActiveLocale } from '@/lib/active-locale'
 import { useDateFormat } from '@/hooks/use-date-format'
 import {
   Check,
@@ -55,7 +54,7 @@ import { useTasksOptional } from '@/contexts/tasks'
 import { ProjectIcon } from '@/components/tasks/project-icon'
 import type { Project } from '@/data/tasks-data'
 import { TagChip } from '@/components/note/tags-row/TagChip'
-import { toTagChip, type TagMeta, type TagMetaMap } from './note-card-pieces'
+import { formatNumber, toTagChip, type TagMeta, type TagMetaMap } from './note-card-pieces'
 import { OptionCell, OptionEditorCell } from './option-cells'
 
 const log = createLogger('PropertyCell')
@@ -86,6 +85,8 @@ interface PropertyCellProps {
   propertyName?: string
   /** Query to highlight in text values */
   highlightQuery?: string
+  /** Optional hoisted date format to avoid per-cell settings subscriptions */
+  dateFormat?: DateFormat
   /** Additional CSS classes */
   className?: string
 }
@@ -146,7 +147,8 @@ interface TagsCellProps {
 
 /**
  * A span that shows a tooltip only when content is truncated.
- * Uses a ref to detect if the content overflows its container.
+ * Checks overflow lazily on hover/focus so unhovered table cells do zero
+ * layout reads (`scrollWidth`/`clientWidth`) and mount zero Radix Tooltip trees.
  */
 const TruncatedTooltip = memo(function TruncatedTooltip({
   value,
@@ -157,30 +159,39 @@ const TruncatedTooltip = memo(function TruncatedTooltip({
   children: React.ReactNode
   className?: string
 }): React.JSX.Element {
-  const [isTruncated, setIsTruncated] = useState(false)
-  const textRef = useRef<HTMLSpanElement>(null)
+  const [tooltipOpen, setTooltipOpen] = useState(false)
 
-  useEffect(() => {
-    const element = textRef.current
-    if (element) {
-      // Check if content is truncated (scrollWidth > clientWidth)
-      setIsTruncated(element.scrollWidth > element.clientWidth)
+  const handleActivate = (event: React.SyntheticEvent<HTMLSpanElement>): void => {
+    const element = event.currentTarget
+    if (element.scrollWidth > element.clientWidth) {
+      setTooltipOpen(true)
     }
-    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- value/tagKey change the rendered content, so overflow must be re-measured
-  }, [value])
+  }
 
-  if (!isTruncated) {
+  const handleDeactivate = (): void => {
+    setTooltipOpen(false)
+  }
+
+  if (!tooltipOpen) {
     return (
-      <span ref={textRef} className={cn('truncate block', className)}>
+      <span
+        onMouseEnter={handleActivate}
+        onFocus={handleActivate}
+        className={cn('truncate block', className)}
+      >
         {children}
       </span>
     )
   }
 
   return (
-    <Tooltip>
+    <Tooltip open onOpenChange={setTooltipOpen}>
       <TooltipTrigger asChild>
-        <span ref={textRef} className={cn('truncate block cursor-default', className)}>
+        <span
+          onMouseLeave={handleDeactivate}
+          onBlur={handleDeactivate}
+          className={cn('truncate block cursor-default', className)}
+        >
           {children}
         </span>
       </TooltipTrigger>
@@ -243,6 +254,7 @@ interface PropertyValueDisplayProps {
   type: PropertyType
   propertyName?: string
   highlightQuery?: string
+  dateFormat?: DateFormat
   className?: string
   urlAsLink?: boolean
 }
@@ -252,6 +264,7 @@ function PropertyValueDisplay({
   type,
   propertyName,
   highlightQuery,
+  dateFormat,
   className,
   urlAsLink = true
 }: PropertyValueDisplayProps): React.JSX.Element {
@@ -267,7 +280,9 @@ function PropertyValueDisplay({
       return <NumberCell value={value} className={className} />
 
     case 'date':
-      return <DateCell value={stringifyUnknown(value)} className={className} />
+      return (
+        <DateCell value={stringifyUnknown(value)} dateFormat={dateFormat} className={className} />
+      )
 
     case 'select':
     case 'multiselect':
@@ -320,6 +335,7 @@ export const PropertyCell = memo(function PropertyCell({
   type,
   propertyName,
   highlightQuery,
+  dateFormat,
   className
 }: PropertyCellProps): React.JSX.Element {
   return (
@@ -328,6 +344,7 @@ export const PropertyCell = memo(function PropertyCell({
       type={type}
       propertyName={propertyName}
       highlightQuery={highlightQuery}
+      dateFormat={dateFormat}
       className={className}
     />
   )
@@ -338,6 +355,7 @@ export const EditablePropertyCell = memo(function EditablePropertyCell({
   type,
   propertyName,
   highlightQuery,
+  dateFormat,
   className,
   onSave
 }: EditablePropertyCellProps): React.JSX.Element {
@@ -402,6 +420,7 @@ export const EditablePropertyCell = memo(function EditablePropertyCell({
         type={type}
         propertyName={propertyName}
         highlightQuery={highlightQuery}
+        dateFormat={dateFormat}
         className={className}
       />
     )
@@ -523,6 +542,7 @@ export const EditablePropertyCell = memo(function EditablePropertyCell({
         type={type}
         propertyName={propertyName}
         highlightQuery={highlightQuery}
+        dateFormat={dateFormat}
         className={className}
         urlAsLink={false}
       />
@@ -565,7 +585,7 @@ export const NumberCell = memo(function NumberCell({
   className?: string
 }): React.JSX.Element {
   const num = typeof value === 'number' ? value : parseFloat(String(value))
-  const formatted = isNaN(num) ? String(value) : num.toLocaleString(getActiveLocale())
+  const formatted = isNaN(num) ? String(value) : formatNumber(num)
 
   return <span className={cn('tabular-nums', className)}>{formatted}</span>
 })
@@ -587,10 +607,7 @@ export const CheckboxCell = memo(function CheckboxCell({
   )
 })
 
-/**
- * T044: Date cell - relative format
- */
-export const DateCell = memo(function DateCell({
+function SubscribedDateCell({
   value,
   className
 }: {
@@ -598,6 +615,30 @@ export const DateCell = memo(function DateCell({
   className?: string
 }): React.JSX.Element {
   const dateFormat = useDateFormat()
+  return (
+    <span className={cn('text-muted-foreground whitespace-nowrap', className)} title={value}>
+      {formatDateValue(value, dateFormat)}
+    </span>
+  )
+}
+
+/**
+ * T044: Date cell - formatted in the active user date format.
+ * Accepts an optional hoisted `dateFormat` so virtualized tables subscribe once
+ * at the table level instead of once per mounted date cell.
+ */
+export const DateCell = memo(function DateCell({
+  value,
+  dateFormat,
+  className
+}: {
+  value: string
+  dateFormat?: DateFormat
+  className?: string
+}): React.JSX.Element {
+  if (dateFormat === undefined) {
+    return <SubscribedDateCell value={value} className={className} />
+  }
   return (
     <span className={cn('text-muted-foreground whitespace-nowrap', className)} title={value}>
       {formatDateValue(value, dateFormat)}
@@ -1295,7 +1336,7 @@ export const WordCountCell = memo(function WordCountCell({
 }): React.JSX.Element {
   return (
     <span className={cn('tabular-nums text-muted-foreground text-sm', className)}>
-      {value.toLocaleString(getActiveLocale())}
+      {formatNumber(value)}
     </span>
   )
 })

@@ -37,6 +37,7 @@ import {
 } from '@tanstack/react-table'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { useTabScrollRestore } from '@/hooks/use-tab-scroll-restore'
+import { useDateFormat } from '@/hooks/use-date-format'
 import {
   DndContext,
   closestCenter,
@@ -96,7 +97,7 @@ import {
   TextCell,
   type PropertyType
 } from './property-cell'
-import type { TagMetaMap } from './note-card-pieces'
+import { findRowElementById, findRowIdFromTarget, type TagMetaMap } from './note-card-pieces'
 import { SortableColumnHeader } from './sortable-column-header'
 import { RowContextMenu } from './row-context-menu'
 import { FolderViewEmptyState } from './folder-view-empty-state'
@@ -342,6 +343,7 @@ export function GroupedTable({
 }: GroupedTableProps): React.JSX.Element {
   const { t: tPhaseF } = useT('notes')
   const { t } = useT('common')
+  const dateFormat = useDateFormat()
 
   // ============================================================================
   // State
@@ -383,6 +385,8 @@ export function GroupedTable({
 
   // Selection state
   const [focusedRowId, setFocusedRowId] = useState<string | null>(null)
+  const [contextNoteId, setContextNoteId] = useState<string | null>(null)
+  const lastContextMenuFocusRef = useRef<HTMLElement | null>(null)
   const [internalSelectedRowIds, setInternalSelectedRowIds] = useState<Set<string>>(new Set())
   const selectedRowIds = externalSelectedRowIds ?? internalSelectedRowIds
 
@@ -511,11 +515,14 @@ export function GroupedTable({
     [onTagClick, onTagRemove, tagMetaMap]
   )
 
-  const renderDateCell = useCallback((info: CellContext<NoteWithProperties, unknown>) => {
-    const value = info.getValue()
-    if (!value) return <span className="text-muted-foreground/50">—</span>
-    return <DateCell value={stringifyUnknown(value)} />
-  }, [])
+  const renderDateCell = useCallback(
+    (info: CellContext<NoteWithProperties, unknown>) => {
+      const value = info.getValue()
+      if (!value) return <span className="text-muted-foreground/50">—</span>
+      return <DateCell value={stringifyUnknown(value)} dateFormat={dateFormat} />
+    },
+    [dateFormat]
+  )
 
   const renderWordCountCell = useCallback((info: CellContext<NoteWithProperties, unknown>) => {
     const value = info.getValue()
@@ -537,38 +544,37 @@ export function GroupedTable({
             value={value}
             type={type}
             highlightQuery={highlightQuery}
+            dateFormat={dateFormat}
             onPropertyUpdate={onPropertyUpdate}
           />
         )
       }
     },
-    [highlightQuery, onPropertyUpdate, propertyTypes]
+    [dateFormat, highlightQuery, onPropertyUpdate, propertyTypes]
   )
 
   const renderFormulaCell = useCallback(
-    (_formulaName: string, expression: string) => {
-      return (info: CellContext<NoteWithProperties, unknown>): React.JSX.Element => {
-        const note = info.row.original
-        const result = evaluateFormula(expression, note)
+    (info: CellContext<NoteWithProperties, unknown>): React.JSX.Element => {
+      const result = info.getValue()
 
-        if (result === null || result === undefined) {
-          return <span className="text-muted-foreground/50">—</span>
-        }
-
-        if (typeof result === 'boolean') return <CheckboxCell value={result} />
-        if (typeof result === 'number') return <NumberCell value={result} />
-        if (result instanceof Date) return <DateCell value={result.toISOString()} />
-        if (Array.isArray(result))
-          return (
-            <TextCell
-              value={result.map(stringifyUnknown).join(', ')}
-              highlightQuery={highlightQuery}
-            />
-          )
-        return <TextCell value={stringifyUnknown(result)} highlightQuery={highlightQuery} />
+      if (result === null || result === undefined) {
+        return <span className="text-muted-foreground/50">—</span>
       }
+
+      if (typeof result === 'boolean') return <CheckboxCell value={result} />
+      if (typeof result === 'number') return <NumberCell value={result} />
+      if (result instanceof Date)
+        return <DateCell value={result.toISOString()} dateFormat={dateFormat} />
+      if (Array.isArray(result))
+        return (
+          <TextCell
+            value={result.map(stringifyUnknown).join(', ')}
+            highlightQuery={highlightQuery}
+          />
+        )
+      return <TextCell value={stringifyUnknown(result)} highlightQuery={highlightQuery} />
     },
-    [highlightQuery]
+    [dateFormat, highlightQuery]
   )
 
   // ============================================================================
@@ -690,7 +696,7 @@ export function GroupedTable({
               ...baseColumn,
               header: col.displayName ?? formulaName,
               accessorFn: (row: NoteWithProperties) => evaluateFormula(expression, row),
-              cell: renderFormulaCell(formulaName, expression)
+              cell: renderFormulaCell
             }
           }
 
@@ -920,6 +926,50 @@ export function GroupedTable({
     [rows, rowVirtualizer]
   )
 
+  const handleTriggerContextMenu = useCallback(
+    (e: React.MouseEvent) => {
+      const rowId = findRowIdFromTarget(e.target)
+      if (rowId) {
+        lastContextMenuFocusRef.current =
+          document.activeElement instanceof HTMLElement ? document.activeElement : null
+        setContextNoteId(rowId)
+        return
+      }
+      if (e.target === tableContainerRef.current && e.button !== 2 && focusedRowId) {
+        lastContextMenuFocusRef.current = tableContainerRef.current
+        setContextNoteId(focusedRowId)
+        return
+      }
+      e.preventDefault()
+    },
+    [focusedRowId]
+  )
+
+  const handleContextMenuCloseAutoFocus = useCallback(() => {
+    const target = lastContextMenuFocusRef.current
+    lastContextMenuFocusRef.current = null
+    if (
+      target &&
+      target.isConnected &&
+      (!document.activeElement || document.activeElement === document.body)
+    ) {
+      target.focus({ preventScroll: true })
+    }
+  }, [])
+
+  const firstLeafNote = useMemo(() => rows.find((r) => !r.getIsGrouped())?.original ?? null, [rows])
+  const activeContextNote = useMemo(() => {
+    if (contextNoteId !== null) {
+      return notes.find((n) => n.id === contextNoteId) ?? null
+    }
+    return firstLeafNote ?? notes[0] ?? null
+  }, [contextNoteId, firstLeafNote, notes])
+
+  const isContextNotePartOfSelection =
+    activeContextNote !== null &&
+    selectedRowIds.has(activeContextNote.id) &&
+    selectedRowIds.size > 1
+
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
       const tableRows = table.getRowModel().rows.filter((r) => !r.getIsGrouped())
@@ -1041,6 +1091,34 @@ export function GroupedTable({
           }
           break
         }
+
+        case 'ContextMenu':
+        case 'F10': {
+          if (e.key === 'F10' && !e.shiftKey) break
+          const targetRowId = findRowIdFromTarget(e.target) ?? focusedRowId
+          if (!targetRowId) break
+          e.preventDefault()
+          const rowEl = findRowElementById(tableContainerRef.current, targetRowId)
+          const anchor = rowEl ?? tableContainerRef.current
+          if (!anchor) break
+          const rect = anchor.getBoundingClientRect()
+          const clientX = Math.round(rect.left + Math.min(rect.width / 2, 120))
+          const clientY = Math.round(rect.top + rect.height / 2)
+          lastContextMenuFocusRef.current =
+            document.activeElement instanceof HTMLElement
+              ? document.activeElement
+              : tableContainerRef.current
+          setContextNoteId(targetRowId)
+          anchor.dispatchEvent(
+            new MouseEvent('contextmenu', {
+              bubbles: true,
+              cancelable: true,
+              clientX,
+              clientY
+            })
+          )
+          break
+        }
       }
     },
     [
@@ -1062,6 +1140,12 @@ export function GroupedTable({
   const totalColumnsWidth = useMemo(() => {
     return columnConfig.reduce((sum, col) => sum + (col.width ?? 150), 0)
   }, [columnConfig])
+
+  const leafRows = useMemo(() => rows.filter((r) => !r.getIsGrouped()), [rows])
+  const selectedVisibleCount = useMemo(
+    () => leafRows.reduce((n, r) => n + (selectedRowIds.has(r.original.id) ? 1 : 0), 0),
+    [leafRows, selectedRowIds]
+  )
 
   if (isLoading) {
     return (
@@ -1094,11 +1178,6 @@ export function GroupedTable({
 
   // Select-all / per-row checkbox state for the leading selection column.
   // Only leaf (non-group) rows count toward selection.
-  const leafRows = rows.filter((r) => !r.getIsGrouped())
-  const selectedVisibleCount = leafRows.reduce(
-    (n, r) => n + (selectedRowIds.has(r.original.id) ? 1 : 0),
-    0
-  )
   const headerSelectState: SelectionState =
     selectedVisibleCount === 0
       ? 'unchecked'
@@ -1127,133 +1206,134 @@ export function GroupedTable({
       modifiers={[restrictToHorizontalAxis]}
       onDragEnd={handleDragEnd}
     >
-      <div
-        ref={tableContainerRef}
-        role="grid"
-        aria-label={tPhaseF('phaseF.componentsFolderViewGroupedTable.groupedNotesTable')}
-        className={cn('w-full max-w-full overflow-auto outline-none', className)}
-        tabIndex={0}
-        onKeyDown={handleKeyDown}
+      <RowContextMenu
+        note={activeContextNote}
+        isPartOfSelection={isContextNotePartOfSelection}
+        selectedCount={selectedRowIds.size}
+        selectedNoteIds={selectedNoteIds}
+        onTriggerContextMenu={handleTriggerContextMenu}
+        onCloseAutoFocus={handleContextMenuCloseAutoFocus}
+        onNoteOpen={onNoteOpen}
+        onOpenInNewTab={onOpenInNewTab}
+        onMoveToFolder={onMoveToFolder}
+        onDelete={onDelete}
+        onSetIcon={onSetIcon}
+        onSetIconColor={onSetIconColor}
       >
-        <table
-          style={{
-            display: 'grid',
-            width: '100%',
-            minWidth: Math.max(totalColumnsWidth + SELECT_COLUMN_WIDTH, 100)
-          }}
-          className="text-sm"
+        <div
+          ref={tableContainerRef}
+          role="grid"
+          aria-label={tPhaseF('phaseF.componentsFolderViewGroupedTable.groupedNotesTable')}
+          className={cn('w-full max-w-full overflow-auto outline-none', className)}
+          tabIndex={0}
+          onKeyDown={handleKeyDown}
         >
-          {/* Sticky header */}
-          <thead
+          <table
             style={{
               display: 'grid',
-              position: 'sticky',
-              top: 0,
-              zIndex: 10
+              width: '100%',
+              minWidth: Math.max(totalColumnsWidth + SELECT_COLUMN_WIDTH, 100)
             }}
-            className="bg-background border-b"
+            className="text-sm"
           >
-            {table.getHeaderGroups().map((headerGroup) => (
-              <tr key={headerGroup.id} style={{ display: 'flex', width: '100%' }}>
-                {/* Leading select-all checkbox column (not part of resizable columns) */}
-                <th
-                  style={{ width: SELECT_COLUMN_WIDTH }}
-                  className="flex flex-shrink-0 items-center justify-center"
-                >
-                  <SelectionCheckbox
-                    state={headerSelectState}
-                    onToggle={toggleSelectAll}
-                    alwaysVisible
-                    label={tPhaseF('phaseF.componentsFolderViewGroupedTable.selectAll')}
-                  />
-                </th>
-                <SortableContext items={columnIds} strategy={horizontalListSortingStrategy}>
-                  {headerGroup.headers.map((header) => {
-                    const config = columnConfigMap.get(header.column.id) || {
-                      id: header.column.id
-                    }
-                    const icon = getColumnIcon(header.column.id, propertyTypes)
-                    return (
-                      <SortableColumnHeader
-                        key={header.id}
-                        header={header}
-                        columnConfig={config}
-                        icon={icon}
-                        sortIndex={getSortIndex(header.column.id)}
-                        totalSortedColumns={sortedColumnsCount}
-                        onWidthChange={handleWidthChange}
-                        onDisplayNameChange={onDisplayNameChange}
-                        isHighlighted={highlightedColumns.includes(header.column.id)}
-                        density={density}
-                        showColumnBorders={showColumnBorders}
-                        isLastColumn={
-                          headerGroup.headers.indexOf(header) === headerGroup.headers.length - 1
-                        }
-                      />
-                    )
-                  })}
-                </SortableContext>
-              </tr>
-            ))}
-          </thead>
+            {/* Sticky header */}
+            <thead
+              style={{
+                display: 'grid',
+                position: 'sticky',
+                top: 0,
+                zIndex: 10
+              }}
+              className="bg-background border-b"
+            >
+              {table.getHeaderGroups().map((headerGroup) => (
+                <tr key={headerGroup.id} style={{ display: 'flex', width: '100%' }}>
+                  {/* Leading select-all checkbox column (not part of resizable columns) */}
+                  <th
+                    style={{ width: SELECT_COLUMN_WIDTH }}
+                    className="flex flex-shrink-0 items-center justify-center"
+                  >
+                    <SelectionCheckbox
+                      state={headerSelectState}
+                      onToggle={toggleSelectAll}
+                      alwaysVisible
+                      label={tPhaseF('phaseF.componentsFolderViewGroupedTable.selectAll')}
+                    />
+                  </th>
+                  <SortableContext items={columnIds} strategy={horizontalListSortingStrategy}>
+                    {headerGroup.headers.map((header, headerIndex) => {
+                      const config = columnConfigMap.get(header.column.id) || {
+                        id: header.column.id
+                      }
+                      const icon = getColumnIcon(header.column.id, propertyTypes)
+                      return (
+                        <SortableColumnHeader
+                          key={header.id}
+                          header={header}
+                          columnConfig={config}
+                          icon={icon}
+                          sortIndex={getSortIndex(header.column.id)}
+                          totalSortedColumns={sortedColumnsCount}
+                          onWidthChange={handleWidthChange}
+                          onDisplayNameChange={onDisplayNameChange}
+                          isHighlighted={highlightedColumns.includes(header.column.id)}
+                          density={density}
+                          showColumnBorders={showColumnBorders}
+                          isLastColumn={headerIndex === headerGroup.headers.length - 1}
+                        />
+                      )
+                    })}
+                  </SortableContext>
+                </tr>
+              ))}
+            </thead>
 
-          {/* Virtualized table body */}
-          <tbody
-            style={{
-              display: 'grid',
-              height: `${totalSize}px`,
-              position: 'relative'
-            }}
-          >
-            {virtualRows.map((virtualRow) => {
-              const row = rows[virtualRow.index]
-              const isGroupRow = row.getIsGrouped()
+            {/* Virtualized table body */}
+            <tbody
+              style={{
+                display: 'grid',
+                height: `${totalSize}px`,
+                position: 'relative'
+              }}
+            >
+              {virtualRows.map((virtualRow) => {
+                const row = rows[virtualRow.index]
+                const isGroupRow = row.getIsGrouped()
 
-              if (isGroupRow) {
-                // Render group header row
+                if (isGroupRow) {
+                  // Render group header row
+                  return (
+                    <GroupHeaderRow
+                      key={row.id}
+                      row={row}
+                      virtualRow={virtualRow}
+                      measureElement={rowVirtualizer.measureElement}
+                      totalColumnsWidth={totalColumnsWidth}
+                      density={density}
+                      groupByProperty={groupBy?.property || ''}
+                      showSummary={groupBy?.showSummary}
+                      summaries={summaries}
+                      formulas={formulas}
+                      columns={columnConfig}
+                    />
+                  )
+                }
+
+                // Render normal data row
+                const isSelected = selectedRowIds.has(row.original.id)
+                const isFocused = focusedRowId === row.original.id
+                const isInGroup = grouping.length > 0
+                // T121: Check if this row is currently exiting (being deleted)
+                const isExiting = exitingRowIds.has(row.original.id)
+                const visibleCells = row.getVisibleCells()
+                const lastCellIndex = visibleCells.length - 1
+
                 return (
-                  <GroupHeaderRow
-                    key={row.id}
-                    row={row}
-                    virtualRow={virtualRow}
-                    measureElement={(node) => rowVirtualizer.measureElement(node)}
-                    totalColumnsWidth={totalColumnsWidth}
-                    density={density}
-                    groupByProperty={groupBy?.property || ''}
-                    showSummary={groupBy?.showSummary}
-                    summaries={summaries}
-                    formulas={formulas}
-                    columns={columnConfig}
-                  />
-                )
-              }
-
-              // Render normal data row
-              const isSelected = selectedRowIds.has(row.original.id)
-              const isFocused = focusedRowId === row.original.id
-              const isPartOfSelection = isSelected && selectedRowIds.size > 1
-              const isInGroup = grouping.length > 0
-              // T121: Check if this row is currently exiting (being deleted)
-              const isExiting = exitingRowIds.has(row.original.id)
-
-              return (
-                <RowContextMenu
-                  key={row.id}
-                  note={row.original}
-                  isPartOfSelection={isPartOfSelection}
-                  selectedCount={selectedRowIds.size}
-                  selectedNoteIds={selectedNoteIds}
-                  onNoteOpen={onNoteOpen}
-                  onOpenInNewTab={onOpenInNewTab}
-                  onMoveToFolder={onMoveToFolder}
-                  onDelete={onDelete}
-                  onSetIcon={onSetIcon}
-                  onSetIconColor={onSetIconColor}
-                >
                   <tr
+                    key={row.id}
                     data-index={virtualRow.index}
                     data-row-id={row.original.id}
-                    ref={(node) => rowVirtualizer.measureElement(node)}
+                    ref={rowVirtualizer.measureElement}
                     style={{
                       display: 'flex',
                       width: '100%',
@@ -1297,8 +1377,8 @@ export function GroupedTable({
                         label={tPhaseF('phaseF.componentsFolderViewGroupedTable.selectRow')}
                       />
                     </td>
-                    {row.getVisibleCells().map((cell, cellIndex) => {
-                      const isLastCell = cellIndex === row.getVisibleCells().length - 1
+                    {visibleCells.map((cell, cellIndex) => {
+                      const isLastCell = cellIndex === lastCellIndex
                       const adjustedWidth =
                         cell.column.getSize() - (isInGroup && cellIndex === 0 ? 24 : 0)
                       return (
@@ -1326,28 +1406,28 @@ export function GroupedTable({
                       )
                     })}
                   </tr>
-                </RowContextMenu>
-              )
-            })}
-          </tbody>
+                )
+              })}
+            </tbody>
 
-          {/* Summary Row */}
-          {showSummaries && Object.keys(summaries).length > 0 && (
-            <SummaryRow
-              columns={columnConfig}
-              notes={notes}
-              summaries={summaries}
-              formulas={formulas}
-              density={density}
-              showColumnBorders={showColumnBorders}
-              hasLeadingColumn
-              columnWidths={Object.fromEntries(
-                table.getAllColumns().map((col) => [col.id, col.getSize()])
-              )}
-            />
-          )}
-        </table>
-      </div>
+            {/* Summary Row */}
+            {showSummaries && Object.keys(summaries).length > 0 && (
+              <SummaryRow
+                columns={columnConfig}
+                notes={notes}
+                summaries={summaries}
+                formulas={formulas}
+                density={density}
+                showColumnBorders={showColumnBorders}
+                hasLeadingColumn
+                columnWidths={Object.fromEntries(
+                  table.getAllColumns().map((col) => [col.id, col.getSize()])
+                )}
+              />
+            )}
+          </table>
+        </div>
+      </RowContextMenu>
     </DndContext>
   )
 }

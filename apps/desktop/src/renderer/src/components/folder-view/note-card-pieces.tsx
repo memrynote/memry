@@ -57,6 +57,24 @@ export function findNoteIdFromTarget(target: EventTarget | null): string | null 
   return target.closest('[data-note-id]')?.getAttribute('data-note-id') ?? null
 }
 
+export function findRowIdFromTarget(target: EventTarget | null): string | null {
+  if (!(target instanceof Element)) return null
+  return target.closest('[data-row-id]')?.getAttribute('data-row-id') ?? null
+}
+
+export function findRowElementById(
+  container: HTMLElement | null,
+  rowId: string
+): HTMLElement | null {
+  if (!container) return null
+  for (const el of container.querySelectorAll('[data-row-id]')) {
+    if (el.getAttribute('data-row-id') === rowId && el instanceof HTMLElement) {
+      return el
+    }
+  }
+  return null
+}
+
 export function focusNoteElement(container: HTMLElement | null, noteId: string): boolean {
   if (!container) return false
   for (const el of container.querySelectorAll('[data-note-id]')) {
@@ -68,9 +86,14 @@ export function focusNoteElement(container: HTMLElement | null, noteId: string):
   return false
 }
 
+/** Locale-aware number formatting using a cached Intl.NumberFormat. */
+export function formatNumber(value: number): string {
+  return getNumberFormatter(getActiveLocale()).format(value)
+}
+
 /** Locale-aware compact word count ("1,234w" / "1.234w") using a cached Intl.NumberFormat. */
 export function formatWordCount(wordCount: number): string {
-  return `${getNumberFormatter(getActiveLocale()).format(wordCount)}w`
+  return `${formatNumber(wordCount)}w`
 }
 
 /** Color + icon for a tag, keyed by lowercased tag name. */

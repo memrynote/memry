@@ -1,7 +1,14 @@
 import { dirname, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { format as dateFnsFormat } from 'date-fns'
 import { describe, it, expect } from 'vitest'
-import { formatDate, parseDateInput, type DateFormat } from './format-date'
+import {
+  dateFnsPattern,
+  formatDate,
+  formatDateValue,
+  parseDateInput,
+  type DateFormat
+} from './format-date'
 import { runInTz } from './test-support/run-in-tz'
 
 const FORMATS: DateFormat[] = ['MM/DD/YYYY', 'DD/MM/YYYY', 'YYYY-MM-DD', 'DD.MM.YYYY']
@@ -66,5 +73,38 @@ describe('formatDateValue', () => {
 
   it('shows an unparseable value as written', () => {
     expect(formatInTz('UTC', 'next week')).toBe('next week')
+  })
+
+  it('matches date-fns format output across all 4 styles, leap days, rollovers, timestamps, and edge years', () => {
+    const edgeDates = [
+      new Date(2024, 1, 29, 0, 0, 0), // leap day midnight
+      new Date(2026, 11, 31, 23, 59, 59), // year-end
+      new Date(2000, 0, 1, 9, 5, 3), // single-digit components
+      new Date(500, 3, 7, 14, 8, 2), // 3-digit year
+      new Date(-5, 6, 15, 12, 0, 0) // BCE date fallback
+    ]
+    for (const f of FORMATS) {
+      for (const date of edgeDates) {
+        expect(formatDate(date, f)).toBe(dateFnsFormat(date, dateFnsPattern(f)))
+      }
+      // Valid date-only & leap day
+      expect(formatDateValue('2024-02-29', f)).toBe(
+        dateFnsFormat(new Date(2024, 1, 29), dateFnsPattern(f))
+      )
+      // Rollover date-only preserves Date rollover behavior
+      expect(formatDateValue('2026-02-30', f)).toBe(
+        dateFnsFormat(new Date(2026, 1, 30), dateFnsPattern(f))
+      )
+      // Year < 100 preserves legacy Date(year, m-1, d) behavior
+      expect(formatDateValue('0050-01-05', f)).toBe(
+        dateFnsFormat(new Date(50, 0, 5), dateFnsPattern(f))
+      )
+      // ISO timestamp matches date + HH:mm:ss
+      const ts = '2026-07-02T03:04:05.000Z'
+      const parsed = new Date(ts)
+      expect(formatDateValue(ts, f)).toBe(
+        `${dateFnsFormat(parsed, dateFnsPattern(f))} - ${dateFnsFormat(parsed, 'HH:mm:ss')}`
+      )
+    }
   })
 })
