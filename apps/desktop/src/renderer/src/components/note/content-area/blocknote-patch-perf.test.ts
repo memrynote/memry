@@ -335,5 +335,39 @@ describe('@blocknote/core patch: O(1) addNodeView, BlockContainer data-* attrs, 
       expect(css).not.toMatch(/\.bn-block-content:has\(\.ProseMirror-trailingBreak:only-child\)/)
       expect(css).not.toMatch(/\.bn-block:not\(:has\(\.bn-toggle-wrapper\)\)/)
     }
+
+    // Direct-child combinators prevent a non-toggle ancestor from drawing an indent
+    // guide line on a nested toggleListItem's children.
+    expect(bnShadcnCss).toContain(
+      '.bn-block-group .bn-block:not([data-block-toggle=true])>.bn-block-group>.bn-block-outer:not([data-prev-depth-changed]):before'
+    )
+
+    // Portal content-visibility reset (0,5,0) must outrank main-editor auto rules (0,4,0 via :where()).
+    expect(baseCss).toMatch(
+      /\.bn-block-outer:where\(\[data-block-type='table'\]:not\(\[data-has-children\]\)\)\s*\{[^}]*content-visibility:\s*auto/
+    )
+    expect(baseCss).toMatch(
+      /\.bn-block-outer:where\(\s*\[data-block-type='codeBlock'\]:not\(\[data-block-language='memry-view'\]\):not\(\s*\[data-block-language='memry-portal'\]\s*\):not\(\[data-has-children\]\)\s*\)\s*\{[^}]*content-visibility:\s*auto/
+    )
+    expect(baseCss).toMatch(
+      /:root \.portal-window \.bn-editor > \.bn-block-group > \.bn-block-outer\s*\{[^}]*content-visibility:\s*visible/
+    )
+
+    // Verify DOM selector matching for a top-level table and codeBlock inside a .portal-window.
+    const portal = document.createElement('div')
+    portal.className = 'portal-window'
+    portal.innerHTML = `
+      <div class="bn-editor">
+        <div class="bn-block-group">
+          <div class="bn-block-outer" data-block-type="table"></div>
+          <div class="bn-block-outer" data-block-type="codeBlock" data-block-language="typescript"></div>
+        </div>
+      </div>
+    `
+    const portalTable = portal.querySelector('[data-block-type="table"]')!
+    const portalCode = portal.querySelector('[data-block-type="codeBlock"]')!
+    const portalResetSelector = '.portal-window .bn-editor > .bn-block-group > .bn-block-outer'
+    expect(portalTable.matches(portalResetSelector)).toBe(true)
+    expect(portalCode.matches(portalResetSelector)).toBe(true)
   })
 })

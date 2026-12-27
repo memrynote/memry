@@ -548,16 +548,16 @@ export function useNoteBody(noteId: string | undefined, options: NoteBodyOptions
 
     // Missed events: dropped ones, and those sent before the listeners went live, after the
     // note's first read (#4270). Before that read answers, the editor has no text to compare.
-    // Skip the startup-gap re-read when both shared listeners were already live before mount
-    // (so no event could have been missed between `useNote` and subscription) or when CRDT
-    // owns the editor body (`crdt_open_doc` delivers external edits directly to the Y.Doc).
+    // Skip the startup-gap markdown re-read when CRDT owns the editor body (`crdt_open_doc`
+    // reconciles external edits directly into the Y.Doc, while `onNoteEventsDropped` still
+    // triggers `readAgain('dropped')`).
     const stop = subscribeToEvents(
       [
         (live) => onNoteUpdated(onUpdated, live),
         (live) => onNoteEventsDropped(() => readAgain('dropped'), live)
       ],
-      (info) => {
-        if (crdtBacked || info?.alreadyLive) return
+      () => {
+        if (crdtBacked) return
         if (seededRef.current?.noteId === noteId) readAgain('startup-gap')
         else readAgainOnSeedRef.current = () => readAgain('startup-gap')
       }

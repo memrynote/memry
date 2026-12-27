@@ -3,7 +3,6 @@ import { act, renderHook, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useNoteBody } from './use-note-body'
-import { onNoteEventsDropped, onNoteUpdated } from '@/services/notes-service'
 
 type Handler = (event: { payload: unknown }) => void
 
@@ -124,42 +123,29 @@ describe('useNoteBody CRDT open and listener deduplication', () => {
     unmount()
   })
 
-  it('skips redundant startup-gap notes_get when shared listeners are already live before mount', async () => {
-    // Simulate sidebar / app-level listeners already live before the note opens.
-    const stopUpdated = onNoteUpdated(() => undefined)
-    const stopDropped = onNoteEventsDropped(() => undefined)
+  it('still re-reads on dropped note events even when CRDT-backed', async () => {
+    const { result, unmount } = renderHook(
+      () =>
+        useNoteBody('crdt-note-1', {
+          surface: 'note-page',
+          showVersionHistory: () => undefined,
+          crdtBacked: true
+        }),
+      { wrapper }
+    )
+
+    await waitFor(() => expect(result.current.content).toBe('Initial markdown body'))
     await act(async () => tauri.goLive())
+    expect(tauri.notesGetCount).toBe(1)
 
-    try {
-      const { result, unmount } = renderHook(
-        () =>
-          useNoteBody('crdt-note-1', {
-            surface: 'note-page',
-            showVersionHistory: () => undefined
-          }),
-        { wrapper }
-      )
-
-      await waitFor(() => expect(result.current.content).toBe('Initial markdown body'))
-      await act(async () => undefined)
-      // Only the initial `useNote` read ran — no duplicate startup-gap `notes_get`.
-      expect(tauri.notesGetCount).toBe(1)
-
-      // Live outside edits still arrive immediately over the shared listener.
-      await act(async () => {
-        tauri.emit('note-updated-event', {
-          id: 'crdt-note-1',
-          changes: { content: 'Live outside edit' },
-          source: 'external'
-        })
-      })
-      await waitFor(() => expect(result.current.content).toBe('Live outside edit'))
-      expect(result.current.revision).toBe(1)
-      unmount()
-    } finally {
-      stopUpdated()
-      stopDropped()
-    }
+    tauri.note = makeNoteView('Recovered after dropped events')
+    await act(async () => {
+      tauri.emit('note-events-dropped-event', { dropped: 3 })
+    })
+    await waitFor(() => expect(result.current.content).toBe('Recovered after dropped events'))
+    expect(tauri.notesGetCount).toBeGreaterThan(1)
+    expect(result.current.revision).toBe(1)
+    unmount()
   })
 
   it('still performs startup-gap re-read for non-CRDT notes when listeners were not yet live', async () => {

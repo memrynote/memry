@@ -5,9 +5,6 @@ const log = createLogger('TauriEvent')
 /** The `onListening` callbacks whose `listen` call was rejected, for `subscribeToEvents` to count. */
 const failedListens = new WeakSet<() => void>()
 
-/** The `onListening` callbacks that joined a shared listener that was already live. */
-const alreadyLiveListens = new WeakSet<() => void>()
-
 interface ListenableEvent<T> {
   listen: (handler: (event: { payload: T }) => void) => Promise<() => void>
 }
@@ -16,8 +13,6 @@ interface ListenableEvent<T> {
 interface SharedListener {
   callbacks: Set<(payload: unknown) => void>
   registered: Promise<() => void>
-  /** True once `event.listen` has resolved; later subscribers joining this listener had no startup gap. */
-  live: boolean
 }
 
 /**
@@ -34,7 +29,6 @@ function join<T>(event: ListenableEvent<T>, callback: (payload: T) => void): Sha
     const callbacks = new Set<(payload: unknown) => void>()
     const created: SharedListener = {
       callbacks,
-      live: false,
       registered: event.listen((received) => {
         for (const deliver of Array.from(callbacks)) {
           // A subscriber that throws keeps the others' delivery, as its own listener did.
@@ -48,15 +42,10 @@ function join<T>(event: ListenableEvent<T>, callback: (payload: T) => void): Sha
         }
       })
     }
-    created.registered.then(
-      () => {
-        created.live = true
-      },
-      () => {
-        // A failed `listen` leaves no listener: the next subscriber asks again.
-        if (shared.get(event) === created) shared.delete(event)
-      }
-    )
+    // A failed `listen` leaves no listener: the next subscriber asks again.
+    created.registered.catch(() => {
+      if (shared.get(event) === created) shared.delete(event)
+    })
     shared.set(event, created)
     listener = created
   }
@@ -94,12 +83,9 @@ export function subscribeToEvent<T>(
     if (active) callback(payload)
   }
   const listener = join(event, deliver)
-  const wasLive = listener.live
   listener.registered.then(
     () => {
-      if (!active) return
-      if (wasLive && onListening) alreadyLiveListens.add(onListening)
-      onListening?.()
+      if (active) onListening?.()
     },
     (error: unknown) => {
       log.warn('event subscription failed', error)
@@ -119,15 +105,6 @@ export function subscribeToEvent<T>(
   }
 }
 
-export interface SubscribeToEventsInfo {
-  /**
-   * True when every subscription in the group joined a shared listener that was already live
-   * before `subscribeToEvents` ran (and none failed). In that case no event could have been
-   * missed between the caller's initial query and listener attachment.
-   */
-  alreadyLive: boolean
-}
-
 /**
  * Subscribes a group of events and runs `onListening` once every one of them reaches this page.
  * A Tauri listener goes live only when main answers its `listen` call, and an event main sends
@@ -138,21 +115,19 @@ export interface SubscribeToEventsInfo {
  */
 export function subscribeToEvents(
   subscriptions: ReadonlyArray<(onListening: () => void) => () => void>,
-  onListening: (info: SubscribeToEventsInfo) => void
+  onListening: () => void
 ): () => void {
   let waiting = subscriptions.length
   let failed = 0
-  let allAlreadyLive = subscriptions.length > 0
   const stops = subscriptions.map((subscribe) => {
     const done = () => {
       if (failedListens.has(done)) failed += 1
-      if (!alreadyLiveListens.has(done)) allAlreadyLive = false
       waiting -= 1
       if (waiting > 0) return
       if (failed > 0) {
         log.warn(`${failed} of ${subscriptions.length} event listeners failed to go live`)
       }
-      onListening({ alreadyLive: allAlreadyLive && failed === 0 })
+      onListening()
     }
     return subscribe(done)
   })

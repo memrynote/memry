@@ -449,11 +449,11 @@ export function useNote(id: string | null, options: UseNoteOptions = {}): UseNot
       // live, whose event went to nobody (#4270). A fresh cached answer was read under another
       // mount's listeners. The note page reads again itself (`useNoteBody`, `startup-gap`): a
       // second read here would race it and count another `note_opened`.
-      (info) => {
+      () => {
         // Absent at a read that answered before these listeners went live: its `notes:created`
         // may have gone to nobody.
         if (queryClient.getQueryState(key)?.data === null) return invalidate()
-        if (readOnMount || !readsAtMount || info?.alreadyLive) return
+        if (readOnMount || !readsAtMount) return
         const state = queryClient.getQueryState(key)
         const fetching = state?.fetchStatus === 'fetching'
         if (fetchingAtMount || fetching || (state?.dataUpdateCount ?? 0) > updatesAtMount) {

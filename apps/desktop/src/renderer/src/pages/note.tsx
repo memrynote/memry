@@ -689,8 +689,7 @@ export function NotePage({ noteId }: NotePageProps) {
             if (event.id === noteId) changes += 1
           }, listening)
       ],
-      (info) => {
-        if (info?.alreadyLive) return
+      () => {
         const asked = changes
         getNoteListItem(noteId)
           .then((item) => {

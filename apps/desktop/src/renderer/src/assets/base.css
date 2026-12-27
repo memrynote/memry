@@ -927,7 +927,7 @@
   :root
     .bn-editor
     > .bn-block-group
-    > .bn-block-outer[data-block-type='table']:not([data-has-children]) {
+    > .bn-block-outer:where([data-block-type='table']:not([data-has-children])) {
     content-visibility: auto;
     contain-intrinsic-size: auto 180px;
   }
@@ -935,9 +935,11 @@
   :root
     .bn-editor
     > .bn-block-group
-    > .bn-block-outer[data-block-type='codeBlock']:not([data-block-language='memry-view']):not(
-      [data-block-language='memry-portal']
-    ):not([data-has-children]) {
+    > .bn-block-outer:where(
+      [data-block-type='codeBlock']:not([data-block-language='memry-view']):not(
+          [data-block-language='memry-portal']
+        ):not([data-has-children])
+    ) {
     content-visibility: auto;
     contain-intrinsic-size: auto 120px;
   }
