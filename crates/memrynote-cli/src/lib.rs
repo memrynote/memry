@@ -396,7 +396,7 @@ fn run(parsed: &ParsedCli, io: &mut dyn CliIo, deps: &CliDeps) -> CliResult {
         Opener::Writer(run) => {
             let (vault, writer) = context::open_writer(&vault, deps)?;
             run(parsed, io, &vault, &writer)?;
-            context::index_written(&vault);
+            context::index_written(&writer.open.search);
             Ok(())
         }
         Opener::Domain(DomainRun::Full(run)) => {

@@ -24,7 +24,7 @@ use serde_json::{Map, Value, json};
 
 use crate::context::{VaultContext, notes_error, storage_error};
 use crate::note_record::{
-    file_word_count, frontmatter_properties, frontmatter_tags_exact, read_parallel, record,
+    file_word_count, frontmatter_properties, frontmatter_tags, read_parallel, record,
 };
 use crate::output::{f64_to_string, print};
 use crate::parse::ParsedCli;
@@ -230,7 +230,7 @@ fn tags(vault: &VaultContext) -> Result<Value, CliError> {
         .collect();
     if !missing.is_empty() {
         let disk = read_parallel(&missing, |&idx| {
-            frontmatter_tags_exact(&vault.root, &rows[idx].path)
+            frontmatter_tags(&vault.root, &rows[idx].path)
         })?;
         for (idx, day_tags) in missing.into_iter().zip(disk) {
             rows[idx].indexed_header_tags = Some(day_tags);

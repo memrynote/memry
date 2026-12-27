@@ -5,6 +5,7 @@ use std::io::{Seek as _, SeekFrom, Write as _};
 use std::path::Path;
 
 use memry_core::api::errors::StorageError;
+use memry_core::api::vault::Vault;
 use memry_core::storage::{clean_close, guard, index_db};
 
 fn seed_index(path: &Path) {
@@ -175,4 +176,132 @@ fn open_keeping_fails_closed_when_sentinel_cannot_be_invalidated() {
     assert_eq!(guard::thread_quick_check_runs() - before, 1);
     assert!(!opened.integrity_deferred);
     drop(opened);
+}
+
+#[test]
+fn open_keeping_disarms_clean_close_when_reindex_hits_corrupt_non_fts_table() {
+    let dir = tempfile::Builder::new()
+        .prefix("memry-open-keeping-reindex-corrupt-")
+        .tempdir()
+        .expect("tempdir");
+    let index_path = dir.path().join("index.db");
+    let sentinel = clean_close::sentinel_path(&index_path);
+    let vault = Vault::open("vault-1".to_owned(), dir.path().display().to_string()).expect("open");
+
+    vault
+        .db_handle()
+        .call_blocking(|conn| {
+            conn.execute(
+                "INSERT INTO notes (id, title, created_at, modified_at)
+                 VALUES ('n1', 'Alpha', 1000, 1000)",
+                [],
+            )
+            .map_err(|err| StorageError::Failed {
+                what: err.to_string(),
+            })?;
+            Ok(())
+        })
+        .expect("seed note");
+
+    // Initial search + reindex + multi-page `note_links` seed -> clean close stamps sentinel.
+    {
+        let search = vault.search_keeping_index(None).expect("initial search");
+        search.reindex().expect("initial reindex");
+        let title = "Target ".repeat(40);
+        search
+            .index_handle()
+            .call_blocking(|conn| {
+                for i in 0..300 {
+                    conn.execute(
+                        "INSERT INTO note_links (source_id, target_id, target_title)
+                         VALUES (?1, ?2, ?3)",
+                        rusqlite::params![format!("s{i}"), format!("t{i}"), &title],
+                    )
+                    .map_err(|err| StorageError::Failed {
+                        what: err.to_string(),
+                    })?;
+                }
+                Ok(())
+            })
+            .expect("seed note_links");
+    }
+    assert!(clean_close::matches(&index_path), "clean sentinel ready");
+
+    // Reopen with clean-close sentinel (CleanCloseGuard is armed), then corrupt `note_links` and
+    // its primary-key index rootpages on disk while FTS tables stay intact so `reindex_batch`
+    // (via `hold_writer()`) hits `SQLITE_CORRUPT` on `DELETE FROM note_links WHERE source_id = ?1`.
+    let (roots, page_size): (Vec<u64>, usize) = {
+        let conn = rusqlite::Connection::open_with_flags(
+            &index_path,
+            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+        )
+        .expect("ro");
+        let mut stmt = conn
+            .prepare(
+                "SELECT rootpage FROM sqlite_master
+                  WHERE tbl_name = 'note_links' AND rootpage > 1",
+            )
+            .expect("prepare");
+        let roots: Vec<u64> = stmt
+            .query_map([], |row| row.get::<_, i64>(0))
+            .expect("query")
+            .map(|r| r.expect("rootpage") as u64)
+            .collect();
+        let ps: i64 = conn
+            .query_row("PRAGMA page_size", [], |row| row.get(0))
+            .expect("page_size");
+        assert!(!roots.is_empty());
+        (roots, ps as usize)
+    };
+
+    let search = vault
+        .search_keeping_index(None)
+        .expect("reopen with clean sentinel");
+    assert!(!sentinel.exists(), "sentinel invalidated while open");
+
+    let mut file = fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(&index_path)
+        .expect("rw");
+    for root in roots {
+        file.seek(SeekFrom::Start((root - 1) * page_size as u64))
+            .expect("seek");
+        file.write_all(&vec![0xFF; page_size])
+            .expect("corrupt note_links page");
+    }
+    file.sync_all().expect("sync");
+    drop(file);
+
+    // Evict SQLite's page cache so `reindex_batch` reads the damaged `note_links` page from disk.
+    search.index_handle().shrink_memory();
+
+    // Insert `'s0'` with `synced_at` past the watermark so `reindex()` plans an incremental
+    // batch that executes `DELETE FROM note_links WHERE source_id = 's0'` via `hold_writer()`.
+    vault
+        .db_handle()
+        .call_blocking(|conn| {
+            conn.execute(
+                "INSERT INTO notes (id, title, created_at, modified_at, synced_at)
+                 VALUES ('s0', 'Beta', 2000, 2000, 9999999999999)",
+                [],
+            )
+            .map_err(|err| StorageError::Failed {
+                what: err.to_string(),
+            })?;
+            Ok(())
+        })
+        .expect("insert note s0");
+
+    let err = search
+        .reindex()
+        .expect_err("corrupt note_links must fail reindex");
+    assert!(err.is_corrupt(), "expected corrupt error, got: {err:?}");
+
+    drop(search);
+    drop(vault);
+    assert!(
+        !sentinel.exists(),
+        "corrupt reindex via hold_writer() must disarm CleanCloseGuard and leave no sentinel"
+    );
 }

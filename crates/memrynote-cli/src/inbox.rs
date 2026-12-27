@@ -135,11 +135,6 @@ fn run(
     let flag = |key: &str| parsed.flags.get(key);
     let value = match parsed.subcommand.as_deref().unwrap_or_default() {
         "capture" => capture(&inbox, parsed)?,
-        "get" => inbox
-            .core
-            .get(id()?.to_owned())
-            .map_err(storage_error)?
-            .map_or(Value::Null, record),
         "update" => update(&inbox, id()?, flag("title"), flag("content"))?,
         "add-tag" => {
             let id = id()?;

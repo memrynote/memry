@@ -185,21 +185,26 @@ pub fn unlinked_mentions(vault: &VaultContext, id_or_path: &str) -> Result<Value
     ))
 }
 
-/// Builds an FTS5 phrase OR query only when every searchable name is guaranteed to match as a
-/// superset under FTS5's `porter unicode61` tokenizer (at least one alphanumeric char, and no
-/// Greek sigma where `unicode61` does not fold final `ς` to `σ`). Returns `None` otherwise so
-/// the caller falls back to scanning disk files in parallel.
+/// Builds an FTS5 phrase OR query only when every searchable name is pure ASCII alphanumeric /
+/// spaces, where FTS5's `porter unicode61` tokenizer folds `A-Z` <-> `a-z` identically to
+/// `FoldedChar::of`. Any non-ASCII name (e.g. Greek `ς`/`σ`, Unicode 7–15 case pairs such as
+/// Georgian Mtavruli / Adlam / Cherokee, or combining marks) or punctuation-bearing name returns
+/// `None` so the caller falls back to scanning disk files in parallel.
+///
+/// Like core `unlinked_mentions::unlinked_mentions`, `fts_notes.content` indexes Desktop's
+/// `visible_text` (excluding raw `<...>` HTML tag markup), while final offsets and snippets come
+/// from exact `find_unlinked_mentions` over the candidate `.md` body on disk.
 fn safe_fts_mention_query(searchable: &[&str]) -> Option<String> {
     let all_safe = searchable.iter().all(|name| {
-        name.chars().any(char::is_alphanumeric)
-            && !name.chars().any(|ch| matches!(ch, 'ς' | 'σ' | 'Σ'))
+        name.bytes().any(|b| b.is_ascii_alphanumeric())
+            && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b' ')
     });
     if !all_safe {
         return None;
     }
     let phrases: Vec<String> = searchable
         .iter()
-        .map(|name| format!("\"{}\"", name.replace('"', "\"\"")))
+        .map(|name| format!("\"{name}\""))
         .collect();
     Some(format!("content : ({})", phrases.join(" OR ")))
 }
@@ -341,12 +346,16 @@ mod tests {
     }
 
     #[test]
-    fn safe_fts_mention_query_skips_non_alnum_and_greek_sigma() {
+    fn safe_fts_mention_query_accepts_only_pure_ascii_alnum_and_spaces() {
         assert_eq!(
-            safe_fts_mention_query(&["Alpha", "Quote \"Name\""]).as_deref(),
-            Some("content : (\"Alpha\" OR \"Quote \"\"Name\"\"\")")
+            safe_fts_mention_query(&["Alpha", "Budget Review 2025"]).as_deref(),
+            Some("content : (\"Alpha\" OR \"Budget Review 2025\")")
         );
+        assert!(safe_fts_mention_query(&["   "]).is_none());
         assert!(safe_fts_mention_query(&["---"]).is_none());
+        assert!(safe_fts_mention_query(&["Alpha", "Quote \"Name\""]).is_none());
+        assert!(safe_fts_mention_query(&["Alpha", "C++"]).is_none());
         assert!(safe_fts_mention_query(&["Alpha", "οδος"]).is_none());
+        assert!(safe_fts_mention_query(&["Alpha", "ᲑᲐᲠ"]).is_none());
     }
 }

@@ -90,7 +90,7 @@ impl Search {
             done => return done,
         };
         *synced = None;
-        match self
+        let result = match self
             .index
             .call_blocking(|index| search::fts_repair::repair(index))
         {
@@ -115,7 +115,9 @@ impl Search {
                 );
                 Err(error)
             }
-        }
+        };
+        self.index.disarm_on_corrupt(&result);
+        result
     }
 
     fn reindex_pass(
@@ -235,6 +237,9 @@ impl Search {
         // Let go of index.db before the rest: a save takes data.db then index.db, and
         // would wait on this writer while holding data.db (REVIEW-5503).
         drop(index_writer);
+        // `hold_writer()` bypasses `Db::call_blocking`, so disarm clean-close on any corruption
+        // observed during `pass.batch(...)`, FTS optimize, or `index_tx.commit()`.
+        self.index.disarm_on_corrupt(&batch);
         batch.inspect_err(|_| links.extend(pass.take_links()))
     }
 }

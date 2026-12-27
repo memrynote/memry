@@ -76,21 +76,6 @@ pub fn frontmatter_tags(root: &Path, path: &str) -> Result<Vec<String>, CliError
     })
 }
 
-/// Reads only the frontmatter `tags` list using [`tags`] (exact `record()["tags"]` parity),
-/// skipping body parsing, `user_properties`, `word_count`, and the 12 `strip_markup` regexes.
-pub fn frontmatter_tags_exact(root: &Path, path: &str) -> Result<Vec<String>, CliError> {
-    let raw = read_raw(root, path)?;
-    let split = split_frontmatter_block(&raw);
-    let Some(block) = split.block else {
-        return Ok(Vec::new());
-    };
-    let parsed = gray_matter_data(block).map_err(|error| CliError(error.to_string()))?;
-    Ok(match &parsed {
-        YamlValue::Map(map) => tags(map),
-        _ => Vec::new(),
-    })
-}
-
 /// Reads only the frontmatter user properties (`record()["properties"]`), skipping body
 /// `word_count` and the 12 `strip_markup` regexes.
 pub fn frontmatter_properties(root: &Path, path: &str) -> Result<Map<String, Value>, CliError> {

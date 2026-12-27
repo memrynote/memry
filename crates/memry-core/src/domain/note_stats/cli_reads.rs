@@ -8,7 +8,7 @@
 //! stays `None` (or outside `fresh_ids`) so the CLI falls back to reading only those `.md` files
 //! from disk.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
 
 use rusqlite::{Connection, params, params_from_iter, types::Value as SqlValue};
@@ -16,10 +16,11 @@ use rusqlite::{Connection, params, params_from_iter, types::Value as SqlValue};
 use crate::api::errors::StorageError;
 use crate::domain::link_reads;
 use crate::domain::note_list::ascii_prefix_bounds;
-use crate::domain::note_properties::StoredProperty;
+use crate::domain::note_properties::{self, StoredProperty};
 use crate::domain::note_stats::FiledNoteTagRow;
 use crate::domain::note_stats::filed_tags::open_index_probe;
 use crate::domain::notes::failed;
+use crate::domain::search::ReindexPass;
 use crate::domain::wiki_target::WikiNames;
 
 /// Live filed journal days (`LIMIT limit`) in `modified_at DESC, id` order, ready for
@@ -115,18 +116,32 @@ pub fn read_folder_property_rows(
     mapped.collect::<Result<Vec<_>, _>>().map_err(failed)
 }
 
+/// Live filed notes under a folder together with the vault property definitions map recorded in
+/// `index.db` (`note_properties.typed_with`) when those `note_properties` rows were written.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FolderNoteProperties {
+    pub rows: Vec<FiledNotePropertiesRow>,
+    /// `Some(map)` when `index_meta` recorded `note_properties.typed_with`; `None` when the
+    /// index is absent, unreadable, or predates `typed_with` (so callers treat all properties as
+    /// potentially definition-typed).
+    pub typed_with: Option<BTreeMap<String, String>>,
+}
+
 /// Attaches fresh `note_properties` from `index_path` over a strictly read-only probe without
-/// ever creating, writing, migrating, or running `quick_check` on `index.db`. Any error leaves
-/// `indexed_properties` as `None` so the caller falls back to frontmatter reads on disk.
-pub fn attach_index_properties(index_path: &Path, rows: &mut [FiledNotePropertiesRow]) {
+/// ever creating, writing, migrating, or running `quick_check` on `index.db`. Returns the
+/// `note_properties.typed_with` definition map recorded in `index_meta` when present. Any error
+/// leaves `indexed_properties` as `None` so the caller falls back to frontmatter reads on disk.
+pub fn attach_index_properties(
+    index_path: &Path,
+    rows: &mut [FiledNotePropertiesRow],
+) -> Option<BTreeMap<String, String>> {
     if rows.is_empty() {
-        return;
+        return None;
     }
-    let Some(conn) = open_index_probe(index_path) else {
-        return;
-    };
+    let conn = open_index_probe(index_path)?;
+    let typed_with = note_properties::typed_with(&conn).ok().flatten();
     let Ok(stats) = load_fresh_stats(&conn, true) else {
-        return;
+        return typed_with;
     };
     let mut fresh_ids = HashSet::new();
     for row in rows.iter() {
@@ -139,12 +154,12 @@ pub fn attach_index_properties(index_path: &Path, rows: &mut [FiledNotePropertie
         }
     }
     if fresh_ids.is_empty() {
-        return;
+        return typed_with;
     }
     let Ok(mut stmt) =
         conn.prepare("SELECT note_id, name, value, type FROM note_properties ORDER BY rowid")
     else {
-        return;
+        return typed_with;
     };
     let Ok(mapped) = stmt.query_map([], |row| {
         Ok((
@@ -156,12 +171,12 @@ pub fn attach_index_properties(index_path: &Path, rows: &mut [FiledNotePropertie
             },
         ))
     }) else {
-        return;
+        return typed_with;
     };
     let mut by_note: HashMap<String, Vec<StoredProperty>> = HashMap::with_capacity(fresh_ids.len());
     for entry in mapped {
         let Ok((note_id, prop)) = entry else {
-            return;
+            return typed_with;
         };
         if fresh_ids.contains(&note_id) {
             by_note.entry(note_id).or_default().push(prop);
@@ -172,6 +187,7 @@ pub fn attach_index_properties(index_path: &Path, rows: &mut [FiledNotePropertie
             row.indexed_properties = Some(by_note.remove(&row.id).unwrap_or_default());
         }
     }
+    typed_with
 }
 
 /// One live markdown note or journal day in `notes links` / `notes unlinked-mentions` order.
@@ -214,18 +230,22 @@ pub fn scan_markdown_links(
         WikiNames::load_for_with_ids(data, std::iter::empty(), std::iter::once(target_id))?;
     let (exact_keys, prefix_keys) = self_names.link_keys(target_id);
 
-    let stats = load_fresh_stats(index, false)?;
-    let fts_ids = load_fts_note_ids(index)?;
-    let mut fresh_ids = HashSet::with_capacity(sources.len().min(stats.len()));
-    for source in &sources {
-        if fts_ids.contains(&source.id)
-            && is_fresh(
-                source.file_hash.as_deref(),
-                source.modified_at,
-                stats.get(&source.id),
-            )
-        {
-            fresh_ids.insert(source.id.clone());
+    let mut fresh_ids = HashSet::new();
+    if let Some(stale_search_ids) = ReindexPass::stale_note_ids(data, index)? {
+        let stats = load_fresh_stats(index, false)?;
+        let fts_ids = load_fts_note_ids(index)?;
+        fresh_ids.reserve(sources.len().min(stats.len()));
+        for source in &sources {
+            if !stale_search_ids.contains(&source.id)
+                && fts_ids.contains(&source.id)
+                && is_fresh(
+                    source.file_hash.as_deref(),
+                    source.modified_at,
+                    stats.get(&source.id),
+                )
+            {
+                fresh_ids.insert(source.id.clone());
+            }
         }
     }
 

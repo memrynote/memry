@@ -175,6 +175,7 @@ fn open_tables(
     let rebuild_reason = if path.exists() {
         let mut integrity_deferred = false;
         let inspected = if schema_damaged {
+            let _ = clean_close::invalidate(path);
             Err(Rebuild {
                 label: "corrupt",
                 reason: "index.db header or schema is damaged".to_owned(),

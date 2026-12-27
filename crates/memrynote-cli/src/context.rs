@@ -264,17 +264,16 @@ fn warn_config(root: &Path) {
 /// app pass cut short) can take a minute on a large vault, and the caller waits on this command.
 /// The batches it committed stand, and the next pass (the app's, `vault reindex`, the next write)
 /// goes on after them.
-pub fn index_written(vault: &VaultContext) {
+pub fn index_written(search: &Search) {
     let until = std::time::Instant::now() + INDEX_WRITTEN_FOR;
-    index_written_until(vault, &|| std::time::Instant::now() >= until);
+    index_written_until(search, &|| std::time::Instant::now() >= until);
 }
 
 /// How long a write command spends on the search pass after it.
 const INDEX_WRITTEN_FOR: std::time::Duration = std::time::Duration::from_secs(1);
 
-fn index_written_until(vault: &VaultContext, stop: &dyn Fn() -> bool) {
-    let indexed = (vault.search_keeping_index())
-        .and_then(|search| search.reindex_until(stop, &mut LinkChanges::default()));
+fn index_written_until(search: &Search, stop: &dyn Fn() -> bool) {
+    let indexed = search.reindex_until(stop, &mut LinkChanges::default());
     if let Err(error) = indexed
         && !error.is_busy()
     {
@@ -379,10 +378,9 @@ mod tests {
                     _ => {}
                 }
             }
-            let (vault, _writer) = open_writer("vault", &deps).unwrap();
-            index_written_until(&vault, stop);
-            let search = vault.search_keeping_index().unwrap();
-            search.reindex_counts().unwrap()
+            let (_vault, writer) = open_writer("vault", &deps).unwrap();
+            index_written_until(&writer.open.search, stop);
+            writer.open.search.reindex_counts().unwrap()
         };
 
         let next = pass_then_next(&|| true);

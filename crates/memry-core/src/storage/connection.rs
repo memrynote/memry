@@ -223,7 +223,7 @@ impl Db {
         }
     }
 
-    fn disarm_on_corrupt<T>(&self, result: &Result<T, StorageError>) {
+    pub(crate) fn disarm_on_corrupt<T>(&self, result: &Result<T, StorageError>) {
         if let Err(err) = result
             && err.is_corrupt()
             && let Some(guard) = &self.clean_close

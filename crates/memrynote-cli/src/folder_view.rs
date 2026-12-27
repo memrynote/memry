@@ -6,9 +6,10 @@
 //! `notes list` records ([`crate::notes::list`]).
 
 use std::cmp::Ordering;
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io::Write as _;
 
-use memry_core::domain::property_values::value_fits_type;
+use memry_core::domain::note_properties::StoredProperty;
 use memry_core::domain::task_filter::locale_compare;
 use memry_core::markdown::frontmatter::js_trim;
 use memry_desktop::folder_view::{with_view, without_view};
@@ -317,76 +318,114 @@ fn is_date(text: &str) -> bool {
         })
 }
 
-/// Maps a `note_properties` row `(value, type)` to [`property_type`]'s 5 inferred kinds.
-fn indexed_property_type(value: Option<&str>, type_name: &str) -> &'static str {
-    let Some(text) = value else {
-        return "text";
+/// Returns `Some(kind)` when `prop` from `index.db` `note_properties` uniquely determines
+/// [`property_type`]'s raw-YAML kind, and `None` when a disk frontmatter read is needed to
+/// disambiguate (for example, `"[1, 2]"` vs `[1, 2]`, quoted `"42"` under a `number` definition,
+/// quoted `"true"` under a `checkbox` definition, or numeric/bool YAML under `text`/`project`).
+fn unambiguous_indexed_type(
+    prop: &StoredProperty,
+    typed_with: Option<&BTreeMap<String, String>>,
+) -> Option<&'static str> {
+    let Some(text) = prop.text.as_deref() else {
+        return Some("text");
     };
-    if !text.is_empty() && value_fits_type(type_name, text) {
-        match type_name {
-            "number" => return "number",
-            "checkbox" => return "checkbox",
-            "multiselect" | "relation" | "project" => {
-                if text.starts_with('[')
-                    && serde_json::from_str::<Value>(text).is_ok_and(|v| v.is_array())
-                {
-                    return "multiselect";
-                }
-            }
-            "date" if is_date(text) => return "date",
-            _ => {}
-        }
+    if text.starts_with('[') {
+        return None;
+    }
+    let has_definition =
+        prop.name == "project" || typed_with.is_none_or(|defs| defs.contains_key(&prop.name));
+    if !has_definition {
+        return match prop.type_name.as_str() {
+            "number" => Some("number"),
+            "checkbox" => Some("checkbox"),
+            "date" => Some("date"),
+            "relation" => Some("multiselect"),
+            "url" => Some("text"),
+            "text" => Some(if is_date(text) { "date" } else { "text" }),
+            _ => None,
+        };
+    }
+    if matches!(prop.type_name.as_str(), "number" | "checkbox") {
+        return None;
+    }
+    if text == "true" || text == "false" || text.trim().parse::<f64>().is_ok() {
+        return None;
     }
     if is_date(text) {
-        return "date";
+        return Some("date");
     }
-    if text.starts_with('[') && serde_json::from_str::<Value>(text).is_ok_and(|v| v.is_array()) {
-        return "multiselect";
-    }
-    "text"
+    Some("text")
 }
 
 /// `getAvailableProperties`: the built-in columns, each property the folder's notes hold (most
 /// used first, typed by its first value) and the folder's formulas.
 /// Satisfied from `index.db` `note_properties` when fresh, falling back to parallel
-/// frontmatter-only reads on disk only for stale or unindexed notes.
+/// frontmatter-only reads on disk for stale/unindexed notes and for the first-seen note of any
+/// property whose indexed `(value, type)` is ambiguous with raw YAML types.
 fn properties(vault: &VaultContext, folder: &str) -> Result<Value, CliError> {
     let normalized_folder = normalize_path(folder);
     let filter = (!normalized_folder.is_empty()).then_some(normalized_folder.as_str());
-    let rows = vault
+    let loaded = vault
         .vault
         .folder_note_properties(filter, ALL_ROWS as i64)
         .map_err(storage_error)?;
-    let stale: Vec<usize> = rows
-        .iter()
-        .enumerate()
-        .filter_map(|(idx, row)| row.indexed_properties.is_none().then_some(idx))
-        .collect();
-    let disk_props: Vec<Map<String, Value>> = if stale.is_empty() {
-        Vec::new()
-    } else {
-        read_parallel(&stale, |&idx| {
-            frontmatter_properties(&vault.root, &rows[idx].path)
-        })?
-    };
-    let mut disk_iter = stale.into_iter().zip(disk_props).peekable();
-    let mut counts: Vec<(String, u64, &'static str)> = Vec::new();
-    let mut record_prop =
-        |name: &str, kind: &'static str| match counts.iter_mut().find(|(seen, ..)| seen == name) {
-            Some((_, count, _)) => *count += 1,
-            None => counts.push((name.to_owned(), 1, kind)),
+    let rows = loaded.rows;
+    let typed_with = loaded.typed_with.as_ref();
+
+    let mut disk_indices: Vec<usize> = Vec::new();
+    let mut seen_first: HashSet<&str> = HashSet::new();
+    for (idx, row) in rows.iter().enumerate() {
+        let Some(indexed) = &row.indexed_properties else {
+            disk_indices.push(idx);
+            continue;
         };
+        let mut needs_disk = false;
+        for prop in indexed {
+            if seen_first.insert(prop.name.as_str())
+                && unambiguous_indexed_type(prop, typed_with).is_none()
+            {
+                needs_disk = true;
+            }
+        }
+        if needs_disk {
+            disk_indices.push(idx);
+        }
+    }
+    let disk_props: HashMap<usize, Map<String, Value>> = if disk_indices.is_empty() {
+        HashMap::new()
+    } else {
+        let parsed = read_parallel(&disk_indices, |&idx| {
+            frontmatter_properties(&vault.root, &rows[idx].path)
+        })?;
+        disk_indices.into_iter().zip(parsed).collect()
+    };
+
+    let mut counts: Vec<(String, u64, &'static str)> = Vec::new();
     for (idx, row) in rows.iter().enumerate() {
         if let Some(indexed) = &row.indexed_properties {
+            let disambiguated = disk_props.get(&idx);
             for prop in indexed {
-                record_prop(
-                    &prop.name,
-                    indexed_property_type(prop.text.as_deref(), &prop.type_name),
-                );
+                if let Some((_, count, _)) = counts.iter_mut().find(|(seen, ..)| seen == &prop.name)
+                {
+                    *count += 1;
+                } else {
+                    let kind = unambiguous_indexed_type(prop, typed_with)
+                        .or_else(|| {
+                            disambiguated
+                                .and_then(|map| map.get(&prop.name))
+                                .map(property_type)
+                        })
+                        .unwrap_or("text");
+                    counts.push((prop.name.clone(), 1, kind));
+                }
             }
-        } else if let Some((_, map)) = disk_iter.next_if(|(stale_idx, _)| *stale_idx == idx) {
-            for (name, value) in &map {
-                record_prop(name, property_type(value));
+        } else if let Some(map) = disk_props.get(&idx) {
+            for (name, value) in map {
+                if let Some((_, count, _)) = counts.iter_mut().find(|(seen, ..)| seen == name) {
+                    *count += 1;
+                } else {
+                    counts.push((name.clone(), 1, property_type(value)));
+                }
             }
         }
     }

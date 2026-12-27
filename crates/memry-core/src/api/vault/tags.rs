@@ -163,15 +163,15 @@ impl Vault {
     }
 
     /// Live filed notes under `folder` in `modified_at DESC, id` order with fresh
-    /// `note_properties` attached read-only from `index.db`, for `folder-view properties`.
-    /// Not part of the FFI surface.
+    /// `note_properties` and `typed_with` attached read-only from `index.db`, for
+    /// `folder-view properties`. Not part of the FFI surface.
     #[cfg(feature = "markdown")]
     #[doc(hidden)]
     pub fn folder_note_properties(
         &self,
         folder: Option<&str>,
         limit: i64,
-    ) -> Result<Vec<crate::domain::note_stats::FiledNotePropertiesRow>, StorageError> {
+    ) -> Result<crate::domain::note_stats::FolderNoteProperties, StorageError> {
         let folder = folder.map(str::to_owned);
         let mut rows = self.db.read_blocking(move |conn| {
             crate::domain::note_stats::cli_reads::read_folder_property_rows(
@@ -180,10 +180,10 @@ impl Vault {
                 limit,
             )
         })?;
-        crate::domain::note_stats::cli_reads::attach_index_properties(
+        let typed_with = crate::domain::note_stats::cli_reads::attach_index_properties(
             &self.directory().join("index.db"),
             &mut rows,
         );
-        Ok(rows)
+        Ok(crate::domain::note_stats::FolderNoteProperties { rows, typed_with })
     }
 }
