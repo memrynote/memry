@@ -1,4 +1,4 @@
-import { memo, useCallback, useRef } from 'react'
+import { memo, useCallback, useMemo, useRef } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import {
   observeElementRect,
@@ -137,7 +137,7 @@ export function usePropertyUsage(): Map<string, PropertyUsage> {
     queryFn: () => notesService.getPropertyUsage(),
     staleTime: READ_ON_MOUNT
   })
-  return new Map((data ?? []).map((usage) => [usage.name, usage]))
+  return useMemo(() => new Map((data ?? []).map((usage) => [usage.name, usage])), [data])
 }
 
 /**
