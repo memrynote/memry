@@ -11,6 +11,7 @@
 import * as React from 'react'
 import {
   defaultRangeExtractor,
+  measureElement as defaultMeasureElement,
   observeElementRect,
   useVirtualizer,
   type Range,
@@ -279,7 +280,6 @@ function renderDisplayRow(
 
 export interface CanvasTreeListProps {
   displayRows: readonly CanvasDisplayRow[]
-  scrollContainerRef: React.RefObject<HTMLDivElement | null>
   editingRowKey: string | null
   scrollToKeyRef: React.RefObject<((key: string) => boolean) | null>
   handlers: CanvasTreeRowHandlers
@@ -287,14 +287,14 @@ export interface CanvasTreeListProps {
 
 function VirtualizedCanvasRows({
   displayRows,
-  scrollContainerRef,
   editingRowKey,
   scrollToKeyRef,
   handlers,
   labels
 }: CanvasTreeListProps & { labels: CanvasTreeListLabels }): React.JSX.Element {
+  const scrollRef = React.useRef<HTMLDivElement>(null)
   const [pinnedRowKey, setPinnedRowKey] = React.useState<string | null>(null)
-  const getScrollElement = React.useCallback(() => scrollContainerRef.current, [scrollContainerRef])
+  const getScrollElement = React.useCallback(() => scrollRef.current, [])
 
   const handleOverlayOpenChange = React.useCallback((rowKey: string, open: boolean) => {
     setPinnedRowKey((current) => {
@@ -327,19 +327,30 @@ function VirtualizedCanvasRows({
     [pinnedIndices]
   )
 
+  const estimateRowSize = React.useCallback(
+    (index: number) =>
+      displayRows[index]?.kind === 'empty-folder'
+        ? CANVAS_EMPTY_ROW_HEIGHT_PX
+        : CANVAS_ROW_HEIGHT_PX,
+    [displayRows]
+  )
+
   // oxlint-disable-next-line react/incompatible-library -- @tanstack/react-virtual returns functions that are intentionally not memoized by React Compiler
   const virtualizer = useVirtualizer({
     count: displayRows.length,
     getScrollElement,
-    estimateSize: (index) =>
-      displayRows[index]?.kind === 'empty-folder'
-        ? CANVAS_EMPTY_ROW_HEIGHT_PX
-        : CANVAS_ROW_HEIGHT_PX,
+    estimateSize: estimateRowSize,
     getItemKey: (index) => displayRows[index]?.key ?? index,
     overscan: CANVAS_VIRTUAL_OVERSCAN,
     rangeExtractor,
     initialRect: CANVAS_VIRTUAL_INITIAL_RECT,
-    observeElementRect: observeScrollElementRect
+    observeElementRect: observeScrollElementRect,
+    measureElement: (element, entry, instance) => {
+      const measured = defaultMeasureElement(element, entry, instance)
+      if (measured > 0) return measured
+      const index = instance.indexFromElement(element)
+      return estimateRowSize(index)
+    }
   })
 
   React.useEffect(() => {
@@ -355,20 +366,28 @@ function VirtualizedCanvasRows({
   }, [displayRows, scrollToKeyRef, virtualizer])
 
   return (
-    <div className="relative w-full" style={{ height: `${virtualizer.getTotalSize()}px` }}>
-      {virtualizer.getVirtualItems().map((virtualRow) => {
-        const item = displayRows[virtualRow.index]
-        if (!item) return null
-        return (
-          <div
-            key={item.key}
-            className="absolute top-0 start-0 end-0"
-            style={{ transform: `translateY(${virtualRow.start}px)` }}
-          >
-            {renderDisplayRow(item, handlers, labels, handleOverlayOpenChange)}
-          </div>
-        )
-      })}
+    <div
+      ref={scrollRef}
+      data-testid="canvas-tree-virtual-scroll"
+      className="max-h-[40vh] overflow-y-auto overflow-x-hidden [scrollbar-gutter:stable]"
+    >
+      <div className="relative w-full" style={{ height: `${virtualizer.getTotalSize()}px` }}>
+        {virtualizer.getVirtualItems().map((virtualRow) => {
+          const item = displayRows[virtualRow.index]
+          if (!item) return null
+          return (
+            <div
+              key={item.key}
+              data-index={virtualRow.index}
+              ref={virtualizer.measureElement}
+              className="absolute top-0 start-0 end-0"
+              style={{ transform: `translateY(${virtualRow.start}px)` }}
+            >
+              {renderDisplayRow(item, handlers, labels, handleOverlayOpenChange)}
+            </div>
+          )
+        })}
+      </div>
     </div>
   )
 }

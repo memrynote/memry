@@ -978,13 +978,7 @@ export function CanvasTree({
         </div>
       )}
 
-      <div
-        ref={listRef}
-        className={cn(
-          'max-h-[40vh] overflow-y-auto overflow-x-hidden [scrollbar-gutter:stable]',
-          className
-        )}
-      >
+      <div ref={listRef} className={className}>
         {rows.length === 0 && (
           <span className="block px-2 py-1.5 text-xs text-muted-foreground">
             {t('canvas.filterNoMatches')}
@@ -993,16 +987,15 @@ export function CanvasTree({
 
         <CanvasTreeList
           displayRows={displayRows}
-          scrollContainerRef={listRef}
           editingRowKey={editingRowKey}
           scrollToKeyRef={scrollToKeyRef}
           handlers={rowHandlers}
         />
 
         {/*
-          The way out of a folder. Every other drop target IS a folder, so
-          without a strip of root below the last row a canvas dragged into one
-          could only be dragged deeper.
+          The way out of a folder. Kept outside the virtualized inner scroller
+          so dragging a canvas from the top of a large list to root stays
+          immediately reachable without scrolling to the bottom.
         */}
         <div
           data-testid="canvas-tree-root-drop"

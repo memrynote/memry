@@ -29,7 +29,6 @@ import { CANVAS_ROW_INDENT_PX, isSameCanvasFolder, type CanvasFolderOption } fro
 import {
   CanvasContextMenuBody,
   CanvasRowActions,
-  EMPTY_MENU_ENTRIES,
   useRowMenuState,
   type CanvasMenuEntry,
   type CanvasMenuSubItem
@@ -104,8 +103,9 @@ export function CanvasFolderRow({
   )
   const menus = useRowMenuState(handleOverlayOpenChange)
 
-  let entries: CanvasMenuEntry[] = EMPTY_MENU_ENTRIES
-  if (menus.menuOpen) {
+  // Built lazily inside the mounted Radix content so closed rows pay zero cost
+  // and closing menus keep their items until Radix finishes its exit animation.
+  const getEntries = (): CanvasMenuEntry[] => {
     /**
      * Targets this folder may legally move to, judged by the SAME `canDrop` the
      * drag layer uses.
@@ -144,7 +144,7 @@ export function CanvasFolderRow({
         }))
     ]
 
-    entries = [
+    return [
       {
         kind: 'item',
         id: 'new-canvas',
@@ -305,7 +305,7 @@ export function CanvasFolderRow({
 
           <CanvasRowActions
             label={t('canvas.actions.folderMenu')}
-            entries={entries}
+            getEntries={getEntries}
             onOpenChange={menus.setActionsOpen}
             isNaming={isNaming}
           />
@@ -313,7 +313,7 @@ export function CanvasFolderRow({
       </ContextMenuTrigger>
 
       <ContextMenuContent data-testid="canvas-tree-menu">
-        <CanvasContextMenuBody entries={entries} />
+        <CanvasContextMenuBody getEntries={getEntries} />
       </ContextMenuContent>
     </ContextMenu>
   )

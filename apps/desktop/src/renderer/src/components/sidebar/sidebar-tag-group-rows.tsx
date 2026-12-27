@@ -1,6 +1,7 @@
 import * as React from 'react'
 import {
   defaultRangeExtractor,
+  measureElement as defaultMeasureElement,
   observeElementRect,
   useVirtualizer,
   type Range,
@@ -84,8 +85,6 @@ interface TagTreeItemProps {
   onRenameTag: (tag: string) => void
   onOpenInNewTab: (tab: OpenTargetTab, options?: { background?: boolean }) => void
   onMenuOpenChange?: (fullPath: string, open: boolean) => void
-  className?: string
-  style?: React.CSSProperties
 }
 
 export const TagTreeItem = React.memo(function TagTreeItem({
@@ -97,18 +96,33 @@ export const TagTreeItem = React.memo(function TagTreeItem({
   onTagClick,
   onRenameTag,
   onOpenInNewTab,
-  onMenuOpenChange,
-  className,
-  style
+  onMenuOpenChange
 }: TagTreeItemProps): React.JSX.Element {
   const [menuOpen, setMenuOpen] = React.useState(false)
+  const menuOpenRef = React.useRef(false)
+  const onMenuOpenChangeRef = React.useRef(onMenuOpenChange)
+  React.useEffect(() => {
+    onMenuOpenChangeRef.current = onMenuOpenChange
+  }, [onMenuOpenChange])
+
+  // Clear pinned row state if a virtualized row unmounts while its menu is open.
+  React.useEffect(() => {
+    const path = node.fullPath
+    return () => {
+      if (menuOpenRef.current) {
+        menuOpenRef.current = false
+        onMenuOpenChangeRef.current?.(path, false)
+      }
+    }
+  }, [node.fullPath])
+
   const hasChildren = node.children.length > 0
   const colors = getTagColors(node.color ?? '', node.fullPath)
 
   // The tag pill shrink-wraps its label, so the fade mask must only apply when
   // the name is actually clipped — otherwise short names fade with room to spare.
-  // Measuring on mount/name change and sharing one container ResizeObserver at
-  // the list root avoids per-row ResizeObserver instances and state re-renders.
+  // Measuring on mount/layout-affecting prop changes and sharing one container
+  // ResizeObserver at the list root avoids per-row observers and state re-renders.
   const labelRef = React.useRef<HTMLSpanElement>(null)
 
   React.useLayoutEffect(() => {
@@ -116,10 +130,11 @@ export const TagTreeItem = React.memo(function TagTreeItem({
     if (!el) return undefined
     updateLabelOverflowMask(el)
     return registerLabel(el)
-    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- node.name re-measures label overflow when a tag is renamed
-  }, [node.name, registerLabel])
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- name, icon, and depth change available label width and re-measure overflow
+  }, [node.name, node.icon, node.depth, registerLabel])
 
   const handleMenuOpenChange = (open: boolean): void => {
+    menuOpenRef.current = open
     setMenuOpen(open)
     onMenuOpenChange?.(node.fullPath, open)
   }
@@ -159,18 +174,10 @@ export const TagTreeItem = React.memo(function TagTreeItem({
     )
   }
 
-  const rowStyle: React.CSSProperties = {
-    ...style,
-    paddingInlineStart: `${node.depth * 14 + 8}px`
-  }
-
   return (
     <div
-      className={cn(
-        'flex items-center group rounded-md transition-colors hover:bg-muted',
-        className
-      )}
-      style={rowStyle}
+      className="flex items-center group rounded-md transition-colors hover:bg-muted"
+      style={{ paddingInlineStart: `${node.depth * 14 + 8}px` }}
     >
       {hasChildren ? (
         <button
@@ -314,12 +321,17 @@ function VirtualizedTagGroupRows({
     overscan: TAG_VIRTUAL_OVERSCAN,
     rangeExtractor,
     initialRect: TAG_VIRTUAL_INITIAL_RECT,
-    observeElementRect: observeScrollElementRect
+    observeElementRect: observeScrollElementRect,
+    measureElement: (element, entry, instance) => {
+      const measured = defaultMeasureElement(element, entry, instance)
+      return measured > 0 ? measured : TAG_ROW_HEIGHT_PX
+    }
   })
 
   return (
     <div
       ref={scrollRef}
+      data-testid="tag-group-virtual-scroll"
       className="max-h-[40vh] overflow-y-auto overflow-x-hidden [scrollbar-gutter:stable]"
     >
       <div className="relative w-full" style={{ height: `${virtualizer.getTotalSize()}px` }}>
@@ -327,20 +339,25 @@ function VirtualizedTagGroupRows({
           const item = rows[virtualRow.index]
           if (!item) return null
           return (
-            <TagTreeItem
+            <div
               key={item.node.fullPath}
-              node={item.node}
-              isExpanded={item.isExpanded}
-              labels={labels}
-              registerLabel={registerLabel}
-              onToggle={onToggle}
-              onTagClick={onTagClick}
-              onRenameTag={onRenameTag}
-              onOpenInNewTab={onOpenInNewTab}
-              onMenuOpenChange={handleMenuOpenChange}
-              className="absolute top-0 start-0 end-0 h-6"
+              data-index={virtualRow.index}
+              ref={virtualizer.measureElement}
+              className="absolute top-0 start-0 end-0 pb-0.5"
               style={{ transform: `translateY(${virtualRow.start}px)` }}
-            />
+            >
+              <TagTreeItem
+                node={item.node}
+                isExpanded={item.isExpanded}
+                labels={labels}
+                registerLabel={registerLabel}
+                onToggle={onToggle}
+                onTagClick={onTagClick}
+                onRenameTag={onRenameTag}
+                onOpenInNewTab={onOpenInNewTab}
+                onMenuOpenChange={handleMenuOpenChange}
+              />
+            </div>
           )
         })}
       </div>

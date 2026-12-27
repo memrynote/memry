@@ -112,14 +112,10 @@ export function declineFocusRestoreWhileNaming(isNaming: boolean) {
   }
 }
 
-export const EMPTY_MENU_ENTRIES: CanvasMenuEntry[] = []
-
 /** What a row knows about the overlays it owns. */
 export interface RowMenuState {
   /** True while ANY menu, submenu or picker belonging to the row is on screen. */
   anyOpen: boolean
-  /** True while either the context menu or the actions dropdown is open. */
-  menuOpen: boolean
   pickerOpen: boolean
   setPickerOpen: (open: boolean) => void
   setActionsOpen: (open: boolean) => void
@@ -142,6 +138,22 @@ export function useRowMenuState(onOverlayOpenChange?: (open: boolean) => void): 
   const [actionsOpen, setActionsOpenState] = React.useState(false)
   const [contextOpen, setContextOpenState] = React.useState(false)
   const flagsRef = React.useRef({ picker: false, actions: false, context: false })
+  const onOverlayOpenChangeRef = React.useRef(onOverlayOpenChange)
+
+  React.useEffect(() => {
+    onOverlayOpenChangeRef.current = onOverlayOpenChange
+  }, [onOverlayOpenChange])
+
+  // Release any pinned-row state if a virtualized row unmounts while an overlay is open.
+  React.useEffect(() => {
+    return () => {
+      const current = flagsRef.current
+      if (current.picker || current.actions || current.context) {
+        flagsRef.current = { picker: false, actions: false, context: false }
+        onOverlayOpenChangeRef.current?.(false)
+      }
+    }
+  }, [])
 
   const updateFlag = React.useCallback(
     (field: 'picker' | 'actions' | 'context', open: boolean) => {
@@ -181,7 +193,6 @@ export function useRowMenuState(onOverlayOpenChange?: (open: boolean) => void): 
 
   return {
     anyOpen: pickerOpen || actionsOpen || contextOpen,
-    menuOpen: actionsOpen || contextOpen,
     pickerOpen,
     setPickerOpen,
     setActionsOpen,
@@ -201,10 +212,11 @@ function selectSubItem(item: CanvasMenuSubItem): void {
 }
 
 export function CanvasContextMenuBody({
-  entries
+  getEntries
 }: {
-  entries: CanvasMenuEntry[]
+  getEntries: () => CanvasMenuEntry[]
 }): React.JSX.Element {
+  const entries = getEntries()
   return (
     <>
       {entries.map((entry) => {
@@ -265,10 +277,11 @@ export function CanvasContextMenuBody({
 }
 
 export function CanvasDropdownMenuBody({
-  entries
+  getEntries
 }: {
-  entries: CanvasMenuEntry[]
+  getEntries: () => CanvasMenuEntry[]
 }): React.JSX.Element {
+  const entries = getEntries()
   return (
     <>
       {entries.map((entry) => {
@@ -331,7 +344,8 @@ export function CanvasDropdownMenuBody({
 export interface CanvasRowActionsProps {
   /** Accessible name. Icon-only, so this is the ONLY name the control has. */
   label: string
-  entries: CanvasMenuEntry[]
+  /** Built lazily once Radix mounts the open dropdown content (and kept through exit animation). */
+  getEntries: () => CanvasMenuEntry[]
   /**
    * Reports the menu opening and closing.
    *
@@ -356,7 +370,7 @@ export interface CanvasRowActionsProps {
  */
 export function CanvasRowActions({
   label,
-  entries,
+  getEntries,
   onOpenChange,
   isNaming = false
 }: CanvasRowActionsProps): React.JSX.Element {
@@ -399,7 +413,7 @@ export function CanvasRowActions({
         onClick={(event) => event.stopPropagation()}
         onCloseAutoFocus={declineFocusRestoreWhileNaming(isNaming)}
       >
-        <CanvasDropdownMenuBody entries={entries} />
+        <CanvasDropdownMenuBody getEntries={getEntries} />
       </DropdownMenuContent>
     </DropdownMenu>
   )

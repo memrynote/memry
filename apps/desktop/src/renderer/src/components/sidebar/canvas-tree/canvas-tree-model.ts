@@ -168,14 +168,6 @@ function sumDirectCanvasCount(nodes: readonly CanvasTreeNode[]): number {
   return total
 }
 
-/** Canvases anywhere beneath `nodes` — what a folder's badge and its delete state. */
-export function countCanvasNodes(nodes: CanvasTreeNode[]): number {
-  return nodes.reduce(
-    (total, node) => total + (node.kind === 'canvas' ? 1 : countCanvasNodes(node.children)),
-    0
-  )
-}
-
 /**
  * Canvas folders carry no timestamp — a BuildFolder is name/path/icon — so a
  * time mode leaves them A→Z, matching the notes tree's rule for the same

@@ -44,7 +44,6 @@ import { CANVAS_ROW_INDENT_PX, isSameCanvasFolder, type CanvasFolderOption } fro
 import {
   CanvasContextMenuBody,
   CanvasRowActions,
-  EMPTY_MENU_ENTRIES,
   useRowMenuState,
   type CanvasMenuEntry
 } from './canvas-row-menu'
@@ -179,8 +178,9 @@ export function CanvasRow({
     openInNewTab(canvasTabData(canvas, t('canvas.untitled')), { background: true })
   }
 
-  let entries: CanvasMenuEntry[] = EMPTY_MENU_ENTRIES
-  if (menus.menuOpen) {
+  // Built lazily inside the mounted Radix content so closed rows pay zero cost
+  // and closing menus keep their items until Radix finishes its exit animation.
+  const getEntries = (): CanvasMenuEntry[] => {
     /** What `[[…]]` would carry for this canvas; empty when it has no title. */
     const linkTarget = canvas.title?.trim() ?? ''
     const revealEntry: CanvasMenuEntry = {
@@ -208,7 +208,7 @@ export function CanvasRow({
       tab: canvasTabData(canvas, t('canvas.untitled'))
     }
 
-    entries = unreadable
+    return unreadable
       ? [revealEntry, { kind: 'separator', id: 'sep-delete' }, deleteEntry]
       : [
           openEntry,
@@ -392,7 +392,7 @@ export function CanvasRow({
 
           <CanvasRowActions
             label={t('canvas.actions.canvasMenu')}
-            entries={entries}
+            getEntries={getEntries}
             onOpenChange={menus.setActionsOpen}
             isNaming={isNaming}
           />
@@ -400,7 +400,7 @@ export function CanvasRow({
       </ContextMenuTrigger>
 
       <ContextMenuContent data-testid="canvas-tree-menu">
-        <CanvasContextMenuBody entries={entries} />
+        <CanvasContextMenuBody getEntries={getEntries} />
       </ContextMenuContent>
     </ContextMenu>
   )
