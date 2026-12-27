@@ -89,6 +89,10 @@ class DevicePrefs(
         val launchSnapshot: Preferences.Key<String> = stringPreferencesKey("launchSnapshot.v1")
         val telemetryLastExitTimestamp: Preferences.Key<Long> = longPreferencesKey("telemetry.lastExitTimestamp")
         val debugTelemetry: Preferences.Key<Boolean> = booleanPreferencesKey("debug.telemetry")
+        val captureCameraAsked: Preferences.Key<Boolean> = booleanPreferencesKey("capture.cameraAsked")
+        val encryptionKeyConfirmed: Preferences.Key<Boolean> = booleanPreferencesKey("encryptionKey.confirmed")
+        val encryptionKeyVerifier: Preferences.Key<String> = stringPreferencesKey("encryptionKey.verifier")
+        val encryptionKeyAccountEmail: Preferences.Key<String> = stringPreferencesKey("encryptionKey.accountEmail")
     }
 
     companion object {

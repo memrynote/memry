@@ -10,13 +10,17 @@ import com.memrynote.app.core.UserFacingError
 import com.memrynote.app.core.telemetry.Telemetry
 import com.memrynote.app.core.telemetry.TelemetryAuthState
 import com.memrynote.app.core.telemetry.TelemetrySending
+import com.memrynote.app.features.unlock.AccountKeyConfirmationStore
+import com.memrynote.app.features.unlock.UnlockFlow
 import com.memrynote.app.seams.GoogleSignInFlow
 import com.memrynote.core.AuthSession
 import com.memrynote.core.AuthSessionInterface
 import com.memrynote.core.AuthState
 import com.memrynote.core.DeviceDescriptor
+import com.memrynote.core.DeviceLinkInterface
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -44,6 +48,9 @@ class AuthStartup internal constructor(
     private val scope: CoroutineScope,
     private val deviceNoun: String,
     private val google: () -> GoogleSignInFlow?,
+    private val awaitPrefsLoaded: suspend () -> Unit = {},
+    private val clearKeyConfirmation: () -> Unit = {},
+    private val createUnlockFlow: ((AuthSessionInterface, DeviceLinkInterface?) -> UnlockFlow)? = null,
     private val log: Log = Log.app
 ) {
     constructor(app: AppGraph, google: () -> GoogleSignInFlow?) : this(
@@ -62,12 +69,29 @@ class AuthStartup internal constructor(
         telemetry = app.telemetry,
         scope = app.scope,
         deviceNoun = app.thisDevice.noun,
-        google = google
+        google = google,
+        awaitPrefsLoaded = { app.prefs.loaded.await() },
+        clearKeyConfirmation = { app.keyConfirmation.clear() },
+        createUnlockFlow = { currentSession, currentLink ->
+            UnlockFlow.create(
+                session = currentSession,
+                deviceLink = currentLink,
+                secureStore = app.secureStore,
+                keyConfirmation = app.keyConfirmation,
+                scanner = app.qrScanner,
+                executor = app.executor,
+                mapping = app.errorMapping,
+                parentScope = app.scope
+            )
+        }
     )
 
     private val beginMutex = Mutex()
     private val _phase = MutableStateFlow<AuthPhase>(AuthPhase.Starting)
     val phase: StateFlow<AuthPhase> = _phase.asStateFlow()
+
+    private val _unlock = MutableStateFlow<UnlockFlow?>(null)
+    val unlock: StateFlow<UnlockFlow?> = _unlock.asStateFlow()
 
     var session: AuthSessionInterface? = null
         private set
@@ -79,10 +103,12 @@ class AuthStartup internal constructor(
         private set
 
     private var googleFlow: GoogleSignInFlow? = null
+    private var signInStateJob: Job? = null
 
     suspend fun begin() {
         beginMutex.withLock {
             if (_phase.value !is AuthPhase.Starting) return
+            awaitPrefsLoaded()
             when (val choice = resolveEnvironment()) {
                 is SyncEnvironmentChoice.Misconfigured -> {
                     val mapped = shellErrors.syncEnvironmentFault(choice.fault)
@@ -95,24 +121,61 @@ class AuthStartup internal constructor(
         }
     }
 
+    fun onForeground() {
+        _unlock.value?.onForeground()
+    }
+
     fun publish(state: AuthState) {
         val currentSession = session ?: return
         val reported = TelemetryAuthState.from(state)
         scope.launch { telemetry.setAuthState(reported) }
-        _phase.value =
-            AuthPhase.Ready(
-                SignInStore(
-                    session = currentSession,
-                    executor = executor,
-                    mapping = errorMapping,
-                    errors = shellErrors,
-                    initial = state,
-                    google = googleFlow,
-                    telemetry = telemetry,
-                    scope = scope,
-                    deviceNoun = deviceNoun
-                )
+        val signIn =
+            SignInStore(
+                session = currentSession,
+                executor = executor,
+                mapping = errorMapping,
+                errors = shellErrors,
+                initial = state,
+                google = googleFlow,
+                telemetry = telemetry,
+                scope = scope,
+                deviceNoun = deviceNoun
             )
+        _phase.value = AuthPhase.Ready(signIn)
+        watchSignInState(signIn, currentSession)
+    }
+
+    private fun watchSignInState(signIn: SignInStore, currentSession: AuthSessionInterface) {
+        signInStateJob?.cancel()
+        handleAuthState(signIn.state.value, currentSession)
+        signInStateJob =
+            scope.launch {
+                signIn.state.collect { nextState ->
+                    handleAuthState(nextState, currentSession)
+                }
+            }
+    }
+
+    private fun handleAuthState(state: AuthState, currentSession: AuthSessionInterface) {
+        if (state is AuthState.Registered) {
+            if (_unlock.value == null) {
+                val factory = createUnlockFlow ?: return
+                val created = factory(currentSession, graph?.deviceLink)
+                _unlock.value = created
+                created.start()
+            }
+            return
+        }
+        closeUnlockFlow()
+        if (state is AuthState.SignedOut || state is AuthState.Revoked) {
+            clearKeyConfirmation()
+        }
+    }
+
+    private fun closeUnlockFlow() {
+        val existing = _unlock.value ?: return
+        _unlock.value = null
+        existing.close()
     }
 
     @Suppress("TooGenericExceptionCaught")

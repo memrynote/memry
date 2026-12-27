@@ -1,5 +1,6 @@
 package com.memrynote.app.spike.editor.b
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
@@ -142,6 +143,7 @@ internal interface BlockEditTextListener {
     fun onReplayMutations(editable: Editable)
 }
 
+@SuppressLint("AppCompatCustomView")
 @Suppress("TooManyFunctions") // Subclasses Android EditText with IME, span, key, and a11y hooks.
 class BlockEditText(context: Context) : EditText(context) {
     internal var listener: BlockEditTextListener? = null

@@ -23,7 +23,9 @@ import com.memrynote.app.core.telemetry.TelemetryQueueStore
 import com.memrynote.app.design.AppearanceState
 import com.memrynote.app.features.auth.AuthStartup
 import com.memrynote.app.features.auth.ShellErrors
+import com.memrynote.app.features.unlock.AccountKeyConfirmationStore
 import com.memrynote.app.seams.AtomicSecretFiles
+import com.memrynote.app.seams.CameraPermission
 import com.memrynote.app.seams.CredentialManagerGoogleSignIn
 import com.memrynote.app.seams.DefaultNetworkSource
 import com.memrynote.app.seams.KeystoreProbe
@@ -32,6 +34,7 @@ import com.memrynote.app.seams.KeystoreSecureStore
 import com.memrynote.app.seams.OkHttpTransport
 import com.memrynote.app.seams.PathReachability
 import com.memrynote.app.seams.ProcessExchangeHold
+import com.memrynote.app.seams.QrCodeScanner
 import com.memrynote.app.seams.SecretBox
 import com.memrynote.app.seams.SecretFiles
 import com.memrynote.app.seams.StoragePaths
@@ -128,6 +131,22 @@ class AppGraph(application: Application, private val ioDispatcher: CoroutineDisp
             exchangeHold = exchangeHold
         )
     }
+    val keyConfirmation: AccountKeyConfirmationStore by lazy { AccountKeyConfirmationStore(prefs) }
+    val cameraPermission: CameraPermission by lazy {
+        CameraPermission(
+            context = appContext,
+            prefs = prefs,
+            host = activityHost,
+            emitter = shell.emitter
+        )
+    }
+    val qrScanner: QrCodeScanner by lazy {
+        QrCodeScanner(
+            context = appContext,
+            permission = cameraPermission,
+            host = activityHost
+        )
+    }
     val launchSnapshot: LaunchSnapshot by lazy { LaunchSnapshot(prefs) }
     val lifecycle: AppLifecycle by lazy { AppLifecycle() }
     val runtimeHost: Deferred<RuntimeHost> by lazy {
@@ -186,6 +205,7 @@ class AppGraph(application: Application, private val ioDispatcher: CoroutineDisp
 
         lifecycle.onForeground {
             shell.foregrounded()
+            authStartup.onForeground()
             scope.launch { telemetry.becameActive() }
             scope.launch {
                 val host = runtimeHost.await()

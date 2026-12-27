@@ -79,6 +79,8 @@ The S09 editor architecture spike outcome is `undecided`: Candidate A (`BasicTex
 - Core calls run off the main thread, and the main thread never calls `runBlocking`.
 - A `when` over a sealed type names every case and has no `else` branch, so a new variant fails the build.
 - Composables are stateless: they take state and lambdas, and a leaf composable looks up no store.
+- Key material and linking codes never enter `rememberSaveable`, `SavedStateHandle`, or `DevicePrefs`.
+- Screens that iOS marks `privacySensitive` call `SecureWindow()`.
 - Notification text leaves the vault: the system stores it, and notification listeners read it. A task title may go in a notification title. Note and reminder text never goes in a notification body.
 - Each file under `features/` and `editor/` stays at or under 400 lines. Split a file at the ceiling before adding to it.
 
