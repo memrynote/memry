@@ -1,6 +1,7 @@
 import { PACK_REPLACED_GRACE_SECONDS } from '@memry/contracts/sync-api'
 
 import { createLogger } from '../lib/logger'
+import { markPackKindDirty } from './pack-dirty'
 import type { PackKindName } from './pack-format'
 import { ALWAYS, packKeyRange, type Guard, type VaultScope } from './pack-index-write'
 
@@ -51,6 +52,7 @@ export const packKindReset = (
   when: Guard
 ): D1PreparedStatement[] => {
   const vault = [scope.userId, scope.vaultId]
+  const now = Math.floor(Date.now() / 1000)
   return [
     db
       .prepare(
@@ -79,7 +81,8 @@ export const packKindReset = (
            last_sort_value = 0, last_sort_tiebreak = '', covered_through = NULL,
            updated_at = excluded.updated_at`
       )
-      .bind(...vault, kind, Math.floor(Date.now() / 1000), ...when.bind),
+      .bind(...vault, kind, now, ...when.bind),
+    markPackKindDirty(db, scope, kind, now, when),
     db
       .prepare(
         `DELETE FROM pack_index WHERE user_id = ? AND vault_id = ? AND item_kind = ? AND ${when.sql}`
@@ -118,6 +121,7 @@ export const recordChainReanchor = (
         `DELETE FROM pack_index WHERE user_id = ? AND vault_id = ? AND item_kind = 'record' AND ${when.sql}`
       )
       .bind(...vault, ...when.bind),
+    markPackKindDirty(db, scope, 'record', now, when),
     db
       .prepare(
         `UPDATE pack_watermarks SET last_sort_value = 0, last_sort_tiebreak = '', covered_through = 0,

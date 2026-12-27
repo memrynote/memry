@@ -36,6 +36,7 @@ import { noteBodyFeedSource } from './crdt'
 import { reserveCursors } from './cursor'
 import { getDevice, type Device } from './device'
 import { DOCUMENT_ITEM_TYPES, purgeDeletedDocumentBodies } from './document-body-purge'
+import { markPackKindDirty } from './pack-dirty'
 import { adjustStorageUsed, reserveStorage } from './quota'
 
 const logger = createLogger('SyncService')
@@ -979,6 +980,7 @@ const processPushWave = async (
         )
       }
     }
+    statements.push(markPackKindDirty(db, { userId, vaultId }, 'record', now))
 
     try {
       const results = await db.batch(cursors.batch(statements))
@@ -1178,6 +1180,9 @@ export const updateDeviceCursor = async (
     .run()
 }
 
+/** Upper bound on the pendingItems count returned by GET /sync/status. */
+export const PENDING_ITEMS_COUNT_CAP = 1000
+
 export const getSyncStatus = async (
   db: D1Database,
   userId: string,
@@ -1187,17 +1192,40 @@ export const getSyncStatus = async (
   const row = await db
     .prepare(
       `SELECT
-         d.updated_at AS last_sync_at,
+         (
+           SELECT updated_at
+           FROM device_sync_state
+           WHERE device_id = ? AND user_id = ? AND vault_id = ?
+         ) AS last_sync_at,
          (
            SELECT COUNT(*)
-           FROM sync_items
-           WHERE user_id = ? AND vault_id = ? AND server_cursor > COALESCE(d.last_cursor_seen, 0)
-         ) AS count
-       FROM (SELECT 1) AS _
-       LEFT JOIN device_sync_state d
-         ON d.device_id = ? AND d.user_id = ? AND d.vault_id = ?`
+           FROM (
+             SELECT 1
+             FROM sync_items
+             WHERE user_id = ? AND vault_id = ?
+               AND server_cursor > COALESCE(
+                 (
+                   SELECT last_cursor_seen
+                   FROM device_sync_state
+                   WHERE device_id = ? AND user_id = ? AND vault_id = ?
+                 ),
+                 0
+               )
+             LIMIT ?
+           )
+         ) AS count`
     )
-    .bind(userId, vaultId, deviceId, userId, vaultId)
+    .bind(
+      deviceId,
+      userId,
+      vaultId,
+      userId,
+      vaultId,
+      deviceId,
+      userId,
+      vaultId,
+      PENDING_ITEMS_COUNT_CAP
+    )
     .first<{ last_sync_at: number | null; count: number | null }>()
 
   return {
