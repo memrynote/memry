@@ -50,6 +50,8 @@
 //! earlier feat build ended with ` (no longer re-pulled)` (#5429) no longer
 //! ends with the flag, so that given-up row is not adopted again.
 
+use std::collections::HashSet;
+
 use rusqlite::{Connection, params};
 
 use crate::api::errors::{ApiError, StorageError};
@@ -59,7 +61,6 @@ use crate::storage::repositories::sync_items;
 
 use super::apply::Pending;
 use super::first_sync_store::{read_meta, write_meta};
-use super::outbox::{self, OutboxRow};
 use super::pull::{PullError, PullLoop, PullReport};
 
 /// Well-formed re-pulls that left the record out before its hold gives up:
@@ -113,28 +114,25 @@ pub(crate) fn resolve_verified(conn: &Connection, pending: &[Pending]) -> Result
     Ok(())
 }
 
+/// All `(item_type, item_id)` pairs currently held waiting on an unknown signer,
+/// read in one range scan for batched push pre-flight.
+pub(crate) fn waiting_set(conn: &Connection) -> Result<HashSet<(String, String)>, StorageError> {
+    Ok(recorded(conn)?
+        .into_iter()
+        .filter_map(|(item_type, id, value)| waiting(&value).then_some((item_type, id)))
+        .collect())
+}
+
 /// Whether a queued edit of this row waits: its last pulled record was
 /// refused for an unknown signer and is still being re-pulled. Sending the
 /// edit could reverse a delete this device has not verified yet.
+#[cfg(test)]
 pub(crate) fn holds(
     conn: &Connection,
     item_type: &str,
     item_id: &str,
 ) -> Result<bool, StorageError> {
     Ok(read_meta(conn, &key(item_type, item_id))?.is_some_and(|value| waiting(&value)))
-}
-
-/// Why a queued row waits instead of being sent: an upsert of a row
-/// [`holds`] keeps. `None` sends it.
-pub(crate) async fn held(db: &Db, row: &OutboxRow) -> Result<Option<String>, StorageError> {
-    if row.op != outbox::OP_UPSERT {
-        return Ok(None);
-    }
-    let (item_type, item_id) = (row.item_type.clone(), row.item_id.clone());
-    let held = db
-        .call(move |conn| holds(conn, &item_type, &item_id))
-        .await?;
-    Ok(held.then(|| "held: its last pulled record waits on an unknown signer".to_owned()))
 }
 
 /// Whether any refusal waits, after the same migration and adoption as

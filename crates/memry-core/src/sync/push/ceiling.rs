@@ -14,6 +14,7 @@ use super::{MIN_PUSH_BATCH_SIZE, PUSH_BATCH_SIZE, PUSH_CEILING_RAISE_AFTER_CLEAN
 
 #[derive(Debug)]
 struct State {
+    max: usize,
     size: usize,
     /// Consecutive answered pushes at the current, lowered size.
     clean: u32,
@@ -25,15 +26,21 @@ pub(super) struct BatchCeiling(Mutex<State>);
 
 impl Default for BatchCeiling {
     fn default() -> Self {
-        Self(Mutex::new(State {
-            size: PUSH_BATCH_SIZE,
-            clean: 0,
-            halvings: 0,
-        }))
+        Self::with_max(PUSH_BATCH_SIZE)
     }
 }
 
 impl BatchCeiling {
+    pub(super) fn with_max(max: usize) -> Self {
+        let max = max.max(MIN_PUSH_BATCH_SIZE);
+        Self(Mutex::new(State {
+            max,
+            size: max,
+            clean: 0,
+            halvings: 0,
+        }))
+    }
+
     fn state(&self) -> std::sync::MutexGuard<'_, State> {
         // Three counters with no invariant a panicking holder could break.
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
@@ -53,7 +60,7 @@ impl BatchCeiling {
     /// ceiling (`push-coordinator.ts:400`). The clean-push count starts over.
     pub(super) fn halve(&self, sent: usize) {
         let mut state = self.state();
-        state.size = (sent / 2).max(MIN_PUSH_BATCH_SIZE);
+        state.size = state.size.min(sent / 2).max(MIN_PUSH_BATCH_SIZE);
         state.clean = 0;
         state.halvings += 1;
     }
@@ -62,7 +69,7 @@ impl BatchCeiling {
     /// it when the batch was full-size, and doubles after enough in a row.
     pub(super) fn answered(&self, sent: usize) {
         let mut state = self.state();
-        if state.size >= PUSH_BATCH_SIZE || sent < state.size {
+        if state.size >= state.max || sent < state.size {
             return;
         }
         state.clean += 1;
@@ -70,6 +77,6 @@ impl BatchCeiling {
             return;
         }
         state.clean = 0;
-        state.size = (state.size * 2).min(PUSH_BATCH_SIZE);
+        state.size = (state.size * 2).min(state.max);
     }
 }

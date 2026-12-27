@@ -157,6 +157,9 @@ pub fn apply_remote_in(
     record: &InboundRecord,
     now_ms: i64,
 ) -> Result<ApplyOutcome, StorageError> {
+    if record.item_type == crate::domain::notes::ITEM_TYPE {
+        crate::sync::fresh_body::clear(transaction, &record.item_id)?;
+    }
     let prepared = StoredPayload::parse(&record.payload_json).and_then(|payload| {
         let view = projectors::read(&record.item_type, payload.object())?;
         Ok((payload, view))

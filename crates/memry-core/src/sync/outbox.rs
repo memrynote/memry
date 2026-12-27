@@ -39,7 +39,7 @@ mod claim;
 mod collapse;
 mod probe;
 mod settle;
-pub use claim::{CrdtCaps, claim, crdt_docs, crdt_docs_without_delete};
+pub use claim::{CrdtCaps, claim, claim_fresh_crdt_docs, crdt_docs, crdt_docs_without_delete};
 pub use collapse::{Collapsed, collapse_records};
 pub use probe::{RecordStats, queued_for, record_stats};
 #[cfg(test)]

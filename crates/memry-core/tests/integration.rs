@@ -627,6 +627,8 @@ mod folder_view;
 mod property_reads_load;
 #[path = "push_body_state.rs"]
 mod push_body_state;
+#[path = "push_bulk_upload_batching.rs"]
+mod push_bulk_upload_batching;
 #[path = "push_crdt_flush.rs"]
 mod push_crdt_flush;
 #[path = "push_crdt_pacing.rs"]

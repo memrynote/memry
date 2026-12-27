@@ -71,6 +71,12 @@ pub fn record(
         params![doc_id, at],
     )
     .map_err(failed)?;
+    if matches!(
+        event,
+        PushEvent::Sent | PushEvent::Confirmed | PushEvent::Snapshot
+    ) {
+        crate::sync::fresh_body::clear(conn, doc_id)?;
+    }
     conn.execute(
         &format!("UPDATE note_body_sync SET {set}, updated_at = ?2 WHERE note_id = ?1"),
         params![doc_id, at],
