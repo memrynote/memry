@@ -1,13 +1,12 @@
-import { useState } from 'react'
+import { memo, useState } from 'react'
 import { useT } from '@memry/i18n/renderer'
 import { StatusIcon } from '@/components/tasks/status-icon'
-import { priorityConfig } from '@/data/task-model'
+import { priorityConfig, type Task } from '@/data/task-model'
 import { CalendarDays, ChevronDown, Flag, Plus } from '@/lib/icons'
-import { getCachedDateTimeFormat } from '@/lib/time-format'
 import { cn } from '@/lib/utils'
 import { CalendarTaskStatus } from './calendar-task-status'
 import { ChipBar, eventBarVars, taskBarVars } from './timeline-chip'
-import { ResizeHandle, SubtaskToggle } from './timeline-row-parts'
+import { ResizeHandle, SubtaskToggle, type DayFormatter } from './timeline-row-parts'
 import { parseLocalDate } from './date-utils'
 import { TIMELINE_LIST_WIDTH } from './timeline-axis'
 import {
@@ -25,52 +24,10 @@ import {
   type TimelineTaskRow,
   type TimelineWindow
 } from './timeline-model'
+import { TIMELINE_ROW_HEIGHT } from './timeline-virtual'
 
-export const TIMELINE_ROW_HEIGHT = 32
-
-/** `YYYY-MM-DD` to a short label; the year is added only when it is not this one. */
-export type DayFormatter = (date: string) => string
-
-export function useDayFormatter(today: string): DayFormatter {
-  const { i18n } = useT('calendar')
-  const thisYear = today.slice(0, 4)
-  const short = getCachedDateTimeFormat(
-    i18n.language,
-    { month: 'short', day: 'numeric' },
-    'day=numeric&month=short'
-  )
-  const long = getCachedDateTimeFormat(
-    i18n.language,
-    { month: 'short', day: 'numeric', year: 'numeric' },
-    'day=numeric&month=short&year=numeric'
-  )
-  return (date) => (date.startsWith(thisYear) ? short : long).format(parseLocalDate(date))
-}
-
-export function useDescribeShape(
-  formatDay: DayFormatter
-): (shape: TimelineShape, isOverdue?: boolean) => string {
-  const { t } = useT('calendar')
-  return (shape, isOverdue = false) => {
-    const base = (() => {
-      switch (shape.kind) {
-        case 'span':
-          return t('timeline.span', {
-            start: formatDay(shape.start),
-            end: formatDay(shape.end),
-            count: inclusiveDays(shape.start, shape.end)
-          })
-        case 'due':
-          return t('timeline.due', { date: formatDay(shape.date) })
-        case 'start':
-          return t('timeline.starts', { date: formatDay(shape.date) })
-        default:
-          return t('timeline.no-date')
-      }
-    })()
-    return isOverdue ? `${base}, ${t('timeline.overdue')}` : base
-  }
-}
+export { TIMELINE_ROW_HEIGHT }
+export { useDayFormatter, useDescribeShape, type DayFormatter } from './timeline-row-parts'
 
 // Rough glyph width for 12px medium text. Only decides whether a title fits
 // inside its bar or goes beside it, so it errs wide.
@@ -104,10 +61,10 @@ function spanStyle(placement: TimelinePlacement, { dayWidth }: Geometry): React.
 interface GroupHeaderProps extends Geometry {
   group: TimelineGroup
   collapsed: boolean
-  onToggle: () => void
+  onToggle: (groupKey: string) => void
 }
 
-export function TimelineGroupHeader({
+export const TimelineGroupHeader = memo(function TimelineGroupHeader({
   group,
   collapsed,
   onToggle,
@@ -165,7 +122,7 @@ export function TimelineGroupHeader({
       >
         <button
           type="button"
-          onClick={onToggle}
+          onClick={() => onToggle(group.key)}
           aria-expanded={!collapsed}
           className={cn(
             '-ms-1 flex min-w-0 items-center gap-2 rounded-md px-1 py-0.5 text-start',
@@ -207,7 +164,7 @@ export function TimelineGroupHeader({
       </div>
     </div>
   )
-}
+})
 
 // ---------------------------------------------------------------------------
 // Shared row chrome
@@ -316,15 +273,15 @@ export interface TaskRowProps extends Geometry {
   isSelected: boolean
   /** Whether this parent's subtasks are listed; ignored for rows without any. */
   subtasksOpen: boolean
-  onToggleSubtasks: () => void
+  onToggleSubtasks: (taskId: string) => void
   /** Dates shown while a drag or schedule gesture is in flight. */
   preview: TimelineDates | null
   formatDay: DayFormatter
   describe: (shape: TimelineShape, isOverdue?: boolean) => string
-  onSelect: () => void
-  onOpen: (rect: DOMRect) => void
-  onBarPointerDown: (event: React.PointerEvent, edit: TimelineEdit) => void
-  onSchedulePointerDown: (event: React.PointerEvent) => void
+  onSelect: (key: string) => void
+  onOpen: (row: TimelineTaskRow) => void
+  onBarPointerDown: (event: React.PointerEvent, row: TimelineTaskRow, edit: TimelineEdit) => void
+  onSchedulePointerDown: (event: React.PointerEvent, task: Task) => void
   dayFromPointer: (event: React.PointerEvent) => string | null
 }
 
@@ -335,7 +292,7 @@ function previewShape(dates: TimelineDates): TimelineShape {
   })
 }
 
-export function TimelineTaskRowView({
+export const TimelineTaskRowView = memo(function TimelineTaskRowView({
   row,
   domId,
   window,
@@ -400,14 +357,14 @@ export function TimelineTaskRowView({
         placement={placement}
         solid={solid}
         done={isCompleted}
-        onPointerDown={(event) => onBarPointerDown(event, 'move')}
+        onPointerDown={(event) => onBarPointerDown(event, row, 'move')}
         className="cursor-grab gap-1.5 ps-[11px] pe-2.5 active:cursor-grabbing"
       >
         {!placement.clippedStart && (
           <ResizeHandle
             side="start"
             visible={solid}
-            onPointerDown={(event) => onBarPointerDown(event, 'resize-start')}
+            onPointerDown={(event) => onBarPointerDown(event, row, 'resize-start')}
           />
         )}
         {fits && !isDragging && (
@@ -430,7 +387,7 @@ export function TimelineTaskRowView({
           <ResizeHandle
             side="end"
             visible={solid}
-            onPointerDown={(event) => onBarPointerDown(event, 'resize-end')}
+            onPointerDown={(event) => onBarPointerDown(event, row, 'resize-end')}
           />
         )}
       </ChipBar>
@@ -441,7 +398,7 @@ export function TimelineTaskRowView({
       <div
         data-testid="timeline-task-milestone"
         data-kind="due"
-        onPointerDown={(event) => onBarPointerDown(event, 'move')}
+        onPointerDown={(event) => onBarPointerDown(event, row, 'move')}
         className="absolute top-0 flex h-full cursor-grab items-center justify-center active:cursor-grabbing"
         style={{ ...vars, insetInlineStart: placement.from * dayWidth, width: dayWidth }}
       >
@@ -451,12 +408,12 @@ export function TimelineTaskRowView({
             <ResizeHandle
               side="start"
               visible={solid}
-              onPointerDown={(event) => onBarPointerDown(event, 'resize-start')}
+              onPointerDown={(event) => onBarPointerDown(event, row, 'resize-start')}
             />
             <ResizeHandle
               side="end"
               visible={solid}
-              onPointerDown={(event) => onBarPointerDown(event, 'resize-end')}
+              onPointerDown={(event) => onBarPointerDown(event, row, 'resize-end')}
             />
           </>
         )}
@@ -490,7 +447,7 @@ export function TimelineTaskRowView({
         // is an outline here instead.
         solid={false}
         done={isCompleted}
-        onPointerDown={(event) => onBarPointerDown(event, 'move')}
+        onPointerDown={(event) => onBarPointerDown(event, row, 'move')}
         className={cn(
           'cursor-grab rounded-e-none bg-transparent! ps-[11px] pe-2.5 active:cursor-grabbing',
           '[--timeline-fade-to:right] rtl:[--timeline-fade-to:left]',
@@ -590,8 +547,8 @@ export function TimelineTaskRowView({
       isSelected={isSelected}
       label={`${title}, ${describe(row.shape, isOverdue)}`}
       testId="timeline-task-row"
-      onSelect={onSelect}
-      onOpen={onOpen}
+      onSelect={() => onSelect(row.key)}
+      onOpen={() => onOpen(row)}
       trackWidth={trackWidth}
       listCell={
         <>
@@ -600,7 +557,7 @@ export function TimelineTaskRowView({
               title={title}
               count={row.subtaskCount}
               open={subtasksOpen}
-              onToggle={onToggleSubtasks}
+              onToggle={() => onToggleSubtasks(task.id)}
             />
           )}
           <span
@@ -647,8 +604,8 @@ export function TimelineTaskRowView({
               onPointerLeave: () => setHoverDay(null),
               onPointerDown: (event) => {
                 if (event.button !== 0) return
-                onSelect()
-                onSchedulePointerDown(event)
+                onSelect(row.key)
+                onSchedulePointerDown(event, task)
               }
             }
           : undefined
@@ -676,7 +633,7 @@ export function TimelineTaskRowView({
       }
     />
   )
-}
+})
 
 // ---------------------------------------------------------------------------
 // Event row
@@ -687,11 +644,11 @@ export interface EventRowProps extends Geometry {
   domId: string
   isSelected: boolean
   formatDay: DayFormatter
-  onSelect: () => void
-  onOpen: (rect: DOMRect) => void
+  onSelect: (key: string) => void
+  onOpen: (row: TimelineEventRow) => void
 }
 
-export function TimelineEventRowView({
+export const TimelineEventRowView = memo(function TimelineEventRowView({
   row,
   domId,
   window,
@@ -723,8 +680,8 @@ export function TimelineEventRowView({
       isSelected={isSelected}
       label={`${item.title}, ${range}`}
       testId="timeline-event-row"
-      onSelect={onSelect}
-      onOpen={onOpen}
+      onSelect={() => onSelect(row.key)}
+      onOpen={() => onOpen(row)}
       trackWidth={trackWidth}
       listCell={
         <>
@@ -779,4 +736,4 @@ export function TimelineEventRowView({
       }
     />
   )
-}
+})

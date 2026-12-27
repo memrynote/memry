@@ -1,9 +1,14 @@
 import type { CalendarProjectionVisualType } from '@/services/calendar-service'
 
-import { spanDateKeys } from './date-utils'
+import { getSpanBounds, spanDateKeys } from './date-utils'
 import { VISUAL_TYPE_META, VISUAL_TYPE_ORDER } from './visual-type-meta'
 
 const MAX_DOTS_PER_DAY = 3
+const TYPE_COUNT = VISUAL_TYPE_ORDER.length
+const TYPE_INDEX = new Map<CalendarProjectionVisualType, number>(
+  VISUAL_TYPE_ORDER.map((type, index) => [type, index])
+)
+const TYPE_DOT_COLORS = VISUAL_TYPE_ORDER.map((type) => VISUAL_TYPE_META[type].dotColor)
 
 export interface DayDotsInput {
   visualType: CalendarProjectionVisualType
@@ -12,46 +17,50 @@ export interface DayDotsInput {
   isAllDay?: boolean
 }
 
-interface RankedItem {
-  visualType: CalendarProjectionVisualType
-  intraTypeRank: number
+function recordDot(countsByDay: Map<string, Uint8Array>, key: string, typeIndex: number): void {
+  let counts = countsByDay.get(key)
+  if (!counts) {
+    counts = new Uint8Array(TYPE_COUNT)
+    countsByDay.set(key, counts)
+  }
+  if (counts[typeIndex] < MAX_DOTS_PER_DAY) {
+    counts[typeIndex] += 1
+  }
 }
 
-function rankItemsWithinTypes(bucket: readonly DayDotsInput[]): RankedItem[] {
-  const seenCount = new Map<CalendarProjectionVisualType, number>()
-  return bucket.map((entry) => {
-    const intraTypeRank = seenCount.get(entry.visualType) ?? 0
-    seenCount.set(entry.visualType, intraTypeRank + 1)
-    return { visualType: entry.visualType, intraTypeRank }
-  })
-}
-
-function pickDotsForBucket(bucket: readonly DayDotsInput[]): string[] {
-  const ranked = rankItemsWithinTypes(bucket)
-  ranked.sort((a, b) => {
-    if (a.intraTypeRank !== b.intraTypeRank) return a.intraTypeRank - b.intraTypeRank
-    return VISUAL_TYPE_ORDER.indexOf(a.visualType) - VISUAL_TYPE_ORDER.indexOf(b.visualType)
-  })
-  return ranked
-    .slice(0, MAX_DOTS_PER_DAY)
-    .map((entry) => VISUAL_TYPE_META[entry.visualType].dotColor)
-}
-
-export function buildDayDots(items: readonly DayDotsInput[]) {
+export function buildDayDots(items: readonly DayDotsInput[]): Record<string, string[]> {
   if (items.length === 0) return {}
 
-  const bucketed: Record<string, DayDotsInput[]> = {}
+  const countsByDay = new Map<string, Uint8Array>()
   // A multi-day item dots every day it covers, not just the day it starts.
   for (const entry of items) {
-    for (const key of spanDateKeys(entry)) {
-      const existing = bucketed[key]
-      bucketed[key] = existing ? [...existing, entry] : [entry]
+    const typeIndex = TYPE_INDEX.get(entry.visualType)
+    if (typeIndex === undefined) continue
+    const { startKey, isMultiDay } = getSpanBounds(entry)
+    if (!isMultiDay) {
+      recordDot(countsByDay, startKey, typeIndex)
+    } else {
+      for (const key of spanDateKeys(entry)) {
+        recordDot(countsByDay, key, typeIndex)
+      }
     }
   }
 
   const result: Record<string, string[]> = {}
-  for (const [key, bucket] of Object.entries(bucketed)) {
-    result[key] = pickDotsForBucket(bucket)
+  for (const [key, counts] of countsByDay) {
+    const dots: string[] = []
+    for (let rank = 0; rank < MAX_DOTS_PER_DAY && dots.length < MAX_DOTS_PER_DAY; rank++) {
+      for (
+        let typeIndex = 0;
+        typeIndex < TYPE_COUNT && dots.length < MAX_DOTS_PER_DAY;
+        typeIndex++
+      ) {
+        if (counts[typeIndex] > rank) {
+          dots.push(TYPE_DOT_COLORS[typeIndex])
+        }
+      }
+    }
+    result[key] = dots
   }
 
   return result

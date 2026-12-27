@@ -1,4 +1,5 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useVirtualizer } from '@tanstack/react-virtual'
 import { useT } from '@memry/i18n/renderer'
 import { useTabActionsOptional } from '@/contexts/tabs'
 import { isMac } from '@/hooks/use-keyboard-shortcuts'
@@ -32,7 +33,6 @@ import {
   timelinePeriodStart,
   type TimelineDates,
   type TimelineEdit,
-  type TimelineGroup,
   type TimelineRow,
   type TimelineSettings,
   type TimelineTaskRow,
@@ -45,6 +45,19 @@ import {
   useDayFormatter,
   useDescribeShape
 } from './timeline-rows'
+import {
+  TIMELINE_INITIAL_RECT,
+  TIMELINE_OVERSCAN,
+  buildTimelineVirtualModel,
+  estimateTimelineItemSize,
+  getInlineScroll,
+  groupLabel,
+  groupVirtualSlice,
+  observeTimelineRect,
+  rowDomId,
+  scrollTimelineElement,
+  setInlineScroll
+} from './timeline-virtual'
 import type { AnchorRect } from './types'
 import { useTimelineDrag } from './use-timeline-drag'
 import { useTimelineTaskActions } from './use-timeline-task-actions'
@@ -68,10 +81,6 @@ interface CalendarTimelineViewProps {
   onOpenEvent?: (item: CalendarProjectionItem, rect: AnchorRect) => void
 }
 
-function rowDomId(key: string): string {
-  return `timeline-row-${key.replace(/[^a-zA-Z0-9_-]/g, '_')}`
-}
-
 function toAnchorRect(rect: DOMRect): AnchorRect {
   return { x: rect.left, y: rect.top, width: rect.width, height: rect.height }
 }
@@ -79,14 +88,6 @@ function toAnchorRect(rect: DOMRect): AnchorRect {
 function isInteractiveTarget(target: EventTarget, root: Element): boolean {
   if (!(target instanceof Element) || target === root) return false
   return target.closest('button, input, textarea, select, [contenteditable="true"]') !== null
-}
-
-function getInline(el: HTMLElement, rtl: boolean): number {
-  return rtl ? -el.scrollLeft : el.scrollLeft
-}
-
-function setInline(el: HTMLElement, x: number, rtl: boolean): void {
-  el.scrollLeft = rtl ? -x : x
 }
 
 /**
@@ -138,36 +139,55 @@ export function CalendarTimelineView({
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set())
   // Subtasks are listed by default; this holds the parents the user folded.
   const [foldedParents, setFoldedParents] = useState<ReadonlySet<string>>(() => new Set())
-  const shownRows = useCallback(
-    (group: TimelineGroup): TimelineRow[] =>
-      group.rows.filter(
-        (row) =>
-          !(row.type === 'task' && row.depth === 1 && foldedParents.has(row.task.parentId ?? ''))
-      ),
-    [foldedParents]
+  const {
+    items: flatItems,
+    visibleRows,
+    rowVirtualIndex,
+    rowIndexByKey,
+    taskRowCount,
+    eventRowCount
+  } = useMemo(
+    () => buildTimelineVirtualModel(groups, collapsed, foldedParents),
+    [groups, collapsed, foldedParents]
   )
-  const visibleRows = useMemo(
-    () => groups.flatMap((group) => (collapsed.has(group.key) ? [] : shownRows(group))),
-    [groups, collapsed, shownRows]
-  )
-  const taskRowCount = useMemo(
-    () => groups.reduce((n, g) => n + g.rows.filter((row) => row.type === 'task').length, 0),
-    [groups]
-  )
-  const eventRowCount = groups.find((group) => group.key === 'events')?.rows.length ?? 0
 
   const [selectedKey, setSelectedKey] = useState<string | null>(null)
-  const selectedRow = visibleRows.find((row) => row.key === selectedKey) ?? null
+  const selectedRowIndex = selectedKey !== null ? (rowIndexByKey.get(selectedKey) ?? -1) : -1
+  const selectedRow = selectedRowIndex >= 0 ? visibleRows[selectedRowIndex] : null
   const selectedTaskRow = selectedRow?.type === 'task' ? selectedRow : null
 
   const [panelOpen, setPanelOpen] = useState(false)
   const [panelPage, setPanelPage] = useState<TimelinePanelPage>('root')
 
   const scrollRef = useRef<HTMLDivElement | null>(null)
+  const lastScrollLeftRef = useRef<number | null>(null)
   const isRtl = useCallback(
     () => (scrollRef.current ? getComputedStyle(scrollRef.current).direction === 'rtl' : false),
     []
   )
+
+  const getScrollElement = useCallback(() => scrollRef.current, [])
+  const estimateSize = useCallback(
+    (index: number) => estimateTimelineItemSize(flatItems[index]),
+    [flatItems]
+  )
+  const getItemKey = useCallback((index: number) => flatItems[index]?.key ?? index, [flatItems])
+
+  // TanStack Virtual's `useVirtualizer()` returns unstable function refs, a
+  // known library limitation the React Compiler can't memoize around.
+  // oxlint-disable-next-line react/incompatible-library
+  const virtualizer = useVirtualizer({
+    count: flatItems.length,
+    getScrollElement,
+    estimateSize,
+    getItemKey,
+    overscan: TIMELINE_OVERSCAN,
+    scrollPaddingEnd: TIMELINE_AXIS_HEIGHT,
+    initialRect: TIMELINE_INITIAL_RECT,
+    observeElementRect: observeTimelineRect,
+    scrollToFn: scrollTimelineElement,
+    useFlushSync: false
+  })
 
   // ---------------------------------------------------------------------------
   // Scroll <-> anchor
@@ -203,7 +223,8 @@ export function CalendarTimelineView({
       const el = scrollRef.current
       if (!el) return
       const { timelineWindow: win, dayWidth: width } = latestRef.current
-      setInline(el, Math.max(0, dayOffset(date, win) * width - focusPx()), isRtl())
+      setInlineScroll(el, Math.max(0, dayOffset(date, win) * width - focusPx()), isRtl())
+      lastScrollLeftRef.current = el.scrollLeft
     },
     [focusPx, isRtl]
   )
@@ -245,7 +266,8 @@ export function CalendarTimelineView({
         dayIndexFromDate(previous.windowStart) - dayIndexFromDate(timelineWindow.start)
       if (shiftDays !== 0) {
         const rtl = isRtl()
-        setInline(el, getInline(el, rtl) + shiftDays * dayWidth, rtl)
+        setInlineScroll(el, getInlineScroll(el, rtl) + shiftDays * dayWidth, rtl)
+        lastScrollLeftRef.current = el.scrollLeft
       }
       return
     }
@@ -269,13 +291,18 @@ export function CalendarTimelineView({
   ])
 
   const handleScroll = (): void => {
+    const el = scrollRef.current
+    if (!el || lastScrollLeftRef.current === null || el.scrollLeft === lastScrollLeftRef.current) {
+      return
+    }
+    lastScrollLeftRef.current = el.scrollLeft
     if (frameRef.current) return
     frameRef.current = requestAnimationFrame(() => {
       frameRef.current = 0
-      const el = scrollRef.current
-      if (!el) return
+      const current = scrollRef.current
+      if (!current) return
       const latest = latestRef.current
-      const offset = Math.floor((getInline(el, isRtl()) + focusPx()) / latest.dayWidth)
+      const offset = Math.floor((getInlineScroll(current, isRtl()) + focusPx()) / latest.dayWidth)
       const clamped = Math.min(Math.max(offset, 0), latest.timelineWindow.dayCount - 1)
       const date = dateAtOffset(clamped, latest.timelineWindow)
       focusDateRef.current = date
@@ -299,7 +326,7 @@ export function CalendarTimelineView({
       }
       const rtl = isRtl()
       const x = dayOffset(date, win) * width
-      const visibleStart = getInline(el, rtl)
+      const visibleStart = getInlineScroll(el, rtl)
       const visibleEnd = visibleStart + el.clientWidth - TIMELINE_LIST_WIDTH
       if (x < visibleStart || x + width > visibleEnd) scrollToDate(date)
     },
@@ -310,16 +337,22 @@ export function CalendarTimelineView({
   // Writes
   // ---------------------------------------------------------------------------
 
+  const { setDates } = actions
   const commitDates = useCallback(
     (task: Task, dates: TimelineDates): void => {
-      actions.setDates(task, dates)
+      setDates(task, dates)
       const first = dates.startDate ?? dates.dueDate
       if (first) revealDay(first)
     },
-    [actions, revealDay]
+    [setDates, revealDay]
   )
 
-  const drag = useTimelineDrag({
+  const {
+    preview: dragPreview,
+    startEdit,
+    startSchedule,
+    dayFromPointer
+  } = useTimelineDrag({
     window: timelineWindow,
     dayWidth,
     scrollRef,
@@ -349,24 +382,58 @@ export function CalendarTimelineView({
   // Selection and opening
   // ---------------------------------------------------------------------------
 
-  const focusGrid = (): void => scrollRef.current?.focus({ preventScroll: true })
+  const focusGrid = useCallback((): void => {
+    scrollRef.current?.focus({ preventScroll: true })
+  }, [])
 
-  const select = (key: string): void => {
-    setSelectedKey(key)
-    focusGrid()
-  }
+  const select = useCallback(
+    (key: string): void => {
+      setSelectedKey(key)
+      focusGrid()
+    },
+    [focusGrid]
+  )
+
+  const handleToggleGroup = useCallback((groupKey: string): void => {
+    setCollapsed((current) => {
+      const next = new Set(current)
+      if (next.has(groupKey)) next.delete(groupKey)
+      else next.add(groupKey)
+      return next
+    })
+  }, [])
+
+  const handleToggleSubtasks = useCallback((taskId: string): void => {
+    setFoldedParents((current) => {
+      const next = new Set(current)
+      if (next.has(taskId)) next.delete(taskId)
+      else next.add(taskId)
+      return next
+    })
+  }, [])
+
+  const handleBarPointerDown = useCallback(
+    (event: React.PointerEvent, row: TimelineTaskRow, edit: TimelineEdit): void => {
+      select(row.key)
+      startEdit(event, row.task, row.shape, edit)
+    },
+    [select, startEdit]
+  )
 
   const moveSelection = (to: number): void => {
     const row = visibleRows[Math.min(Math.max(to, 0), visibleRows.length - 1)]
     if (!row) return
     setSelectedKey(row.key)
-    document.getElementById(rowDomId(row.key))?.scrollIntoView?.({ block: 'nearest' })
+    const flatIdx = rowVirtualIndex.get(row.key)
+    if (flatIdx !== undefined) {
+      virtualizer.scrollToIndex(flatIdx, { align: 'auto' })
+    }
     const bounds =
       row.type === 'task' ? shapeBounds(row.shape) : { first: row.start, last: row.end }
     if (bounds) revealDay(bounds.first)
   }
 
-  const rowRect = (row: TimelineRow): AnchorRect => {
+  const rowRect = useCallback((row: TimelineRow): AnchorRect => {
     const el = document.getElementById(rowDomId(row.key))
     const target =
       el?.querySelector(
@@ -377,12 +444,15 @@ export function CalendarTimelineView({
     return target
       ? toAnchorRect(target.getBoundingClientRect())
       : { x: 0, y: 0, width: 0, height: 0 }
-  }
+  }, [])
 
-  const openRow = (row: TimelineRow): void => {
-    if (row.type === 'task') onOpenTask?.(row.task.id, rowRect(row))
-    else onOpenEvent?.(row.item, rowRect(row))
-  }
+  const openRow = useCallback(
+    (row: TimelineRow): void => {
+      if (row.type === 'task') onOpenTask?.(row.task.id, rowRect(row))
+      else onOpenEvent?.(row.item, rowRect(row))
+    },
+    [onOpenTask, onOpenEvent, rowRect]
+  )
 
   const openInTasks = (task: Task): void => {
     tabActions?.openTab({
@@ -447,7 +517,7 @@ export function CalendarTimelineView({
     if (isInteractiveTarget(event.target, event.currentTarget)) return
     const mod = isMac ? event.metaKey : event.ctrlKey
     const { key, shiftKey, altKey } = event
-    const index = selectedRow ? visibleRows.indexOf(selectedRow) : -1
+    const index = selectedRowIndex
     const arrow = key === 'ArrowRight' ? 1 : key === 'ArrowLeft' ? -1 : 0
     // Arrows follow the timeline's direction, which runs leftward in RTL.
     const step = isRtl() ? -arrow : arrow
@@ -540,6 +610,25 @@ export function CalendarTimelineView({
         }
     : null
 
+  const axisTrailing = useMemo(
+    () =>
+      onSettingsChange ? (
+        <TimelineGroupBySelect
+          variant="header"
+          value={settings.groupBy}
+          onChange={(groupBy) => onSettingsChange({ ...settings, groupBy })}
+        />
+      ) : undefined,
+    [onSettingsChange, settings]
+  )
+
+  const renderedVirtualItems = virtualizer.getVirtualItems()
+  const totalVirtualHeight = virtualizer.getTotalSize()
+  const topSpacerHeight = renderedVirtualItems[0]?.start ?? 0
+  const lastRendered = renderedVirtualItems[renderedVirtualItems.length - 1]
+  const bottomSpacerHeight = lastRendered ? Math.max(0, totalVirtualHeight - lastRendered.end) : 0
+  const groupRuns = groupVirtualSlice(renderedVirtualItems, flatItems)
+
   return (
     <div className="flex h-full flex-col" data-testid="calendar-view" data-view="timeline">
       <div
@@ -562,15 +651,7 @@ export function CalendarTimelineView({
             today={today}
             listLabel={t('timeline.tasks-column')}
             listCount={taskRowCount}
-            listTrailing={
-              onSettingsChange && (
-                <TimelineGroupBySelect
-                  variant="header"
-                  value={settings.groupBy}
-                  onChange={(groupBy) => onSettingsChange({ ...settings, groupBy })}
-                />
-              )
-            }
+            listTrailing={axisTrailing}
           />
 
           <div
@@ -594,73 +675,58 @@ export function CalendarTimelineView({
                 <p className="max-w-sm text-xs text-text-secondary">{t('timeline.empty-body')}</p>
               </div>
             ) : (
-              groups.map((group) => {
-                const isCollapsed = collapsed.has(group.key)
-                return (
+              <div style={{ paddingTop: topSpacerHeight, paddingBottom: bottomSpacerHeight }}>
+                {groupRuns.map((run) => (
                   // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- div-based absolute-positioned grid; table elements would change layout
-                  <div key={group.key} role="rowgroup" aria-label={groupLabel(group, t)}>
-                    <TimelineGroupHeader
-                      {...geometry}
-                      group={group}
-                      collapsed={isCollapsed}
-                      onToggle={() =>
-                        setCollapsed((current) => {
-                          const next = new Set(current)
-                          if (next.has(group.key)) next.delete(group.key)
-                          else next.add(group.key)
-                          return next
-                        })
-                      }
-                    />
-                    {!isCollapsed &&
-                      shownRows(group).map((row) =>
-                        row.type === 'task' ? (
-                          <TimelineTaskRowView
-                            key={row.key}
+                  <div key={run.group.key} role="rowgroup" aria-label={groupLabel(run.group, t)}>
+                    {run.items.map((item) => {
+                      if (item.kind === 'group-header') {
+                        return (
+                          <TimelineGroupHeader
+                            key={item.key}
                             {...geometry}
-                            row={row}
-                            domId={rowDomId(row.key)}
-                            today={today}
-                            isSelected={isRowSelected(row)}
-                            subtasksOpen={!foldedParents.has(row.task.id)}
-                            onToggleSubtasks={() =>
-                              setFoldedParents((current) => {
-                                const next = new Set(current)
-                                if (next.has(row.task.id)) next.delete(row.task.id)
-                                else next.add(row.task.id)
-                                return next
-                              })
-                            }
-                            preview={
-                              drag.preview?.taskId === row.task.id ? drag.preview.dates : null
-                            }
-                            formatDay={formatDay}
-                            describe={describe}
-                            onSelect={() => select(row.key)}
-                            onOpen={() => openRow(row)}
-                            onBarPointerDown={(event, edit) => {
-                              select(row.key)
-                              drag.startEdit(event, row.task, row.shape, edit)
-                            }}
-                            onSchedulePointerDown={(event) => drag.startSchedule(event, row.task)}
-                            dayFromPointer={drag.dayFromPointer}
-                          />
-                        ) : (
-                          <TimelineEventRowView
-                            key={row.key}
-                            {...geometry}
-                            row={row}
-                            domId={rowDomId(row.key)}
-                            isSelected={isRowSelected(row)}
-                            formatDay={formatDay}
-                            onSelect={() => select(row.key)}
-                            onOpen={() => openRow(row)}
+                            group={item.group}
+                            collapsed={item.collapsed}
+                            onToggle={handleToggleGroup}
                           />
                         )
-                      )}
+                      }
+                      const { row } = item
+                      return row.type === 'task' ? (
+                        <TimelineTaskRowView
+                          key={row.key}
+                          {...geometry}
+                          row={row}
+                          domId={rowDomId(row.key)}
+                          today={today}
+                          isSelected={isRowSelected(row)}
+                          subtasksOpen={!foldedParents.has(row.task.id)}
+                          onToggleSubtasks={handleToggleSubtasks}
+                          preview={dragPreview?.taskId === row.task.id ? dragPreview.dates : null}
+                          formatDay={formatDay}
+                          describe={describe}
+                          onSelect={select}
+                          onOpen={openRow}
+                          onBarPointerDown={handleBarPointerDown}
+                          onSchedulePointerDown={startSchedule}
+                          dayFromPointer={dayFromPointer}
+                        />
+                      ) : (
+                        <TimelineEventRowView
+                          key={row.key}
+                          {...geometry}
+                          row={row}
+                          domId={rowDomId(row.key)}
+                          isSelected={isRowSelected(row)}
+                          formatDay={formatDay}
+                          onSelect={select}
+                          onOpen={openRow}
+                        />
+                      )
+                    })}
                   </div>
-                )
-              })
+                ))}
+              </div>
             )}
 
             <TimelineTodayLine {...geometry} today={today} />
@@ -700,24 +766,6 @@ export function CalendarTimelineView({
       />
     </div>
   )
-}
-
-function groupLabel(
-  group: ReturnType<typeof buildTimelineGroups>[number],
-  t: (key: string) => string
-): string {
-  switch (group.heading.kind) {
-    case 'project':
-      return group.heading.name
-    case 'events':
-      return t('timeline.events')
-    case 'status':
-      return t(`timeline.status.${group.heading.status}`)
-    case 'priority':
-      return t(`timeline.priority.${group.heading.priority}`)
-    default:
-      return t('timeline.tasks-column')
-  }
 }
 
 export default CalendarTimelineView
