@@ -82,6 +82,15 @@ class ErrorMapping(
                 recourse = UserFacingError.Recourse.RETRY
             )
 
+    val linkingNoAnswer: UserFacingError
+        get() =
+            copy(
+                code = ErrorCode("linking.noAnswer"),
+                title = strings.get(R.string.error_linking_no_answer_title),
+                guidance = strings.get(R.string.error_linking_no_answer_guidance),
+                recourse = UserFacingError.Recourse.RETRY
+            )
+
     internal fun copy(
         code: ErrorCode,
         title: String,

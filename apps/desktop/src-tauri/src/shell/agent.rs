@@ -29,7 +29,7 @@ use memry_desktop::session::{OpenVault, Session};
 use tauri::{AppHandle, Manager, Wry};
 
 use crate::commands::error::CommandError;
-use crate::events::{AgentEventEmittedEvent, broadcast};
+use crate::events::{AgentConversationsChangedEvent, AgentEventEmittedEvent, broadcast};
 use crate::shell::{agent_tools, services};
 use crate::startup::{self, Stage};
 
@@ -109,6 +109,22 @@ fn start(app: &AppHandle<Wry>) -> Result<(), CommandError> {
             },
             &runtime,
         );
+        // Subscribe before checking `history_persisted()` so a background transition that
+        // finishes between the check and the subscribe cannot be missed.
+        let mut persisted = store.subscribe_persisted();
+        if !store.history_persisted() {
+            let persisted_app = events_app.clone();
+            runtime.spawn(async move {
+                if persisted.recv().await.is_ok() {
+                    broadcast(
+                        &persisted_app,
+                        AgentConversationsChangedEvent {
+                            conversation_id: String::new(),
+                        },
+                    );
+                }
+            });
+        }
         let events_app = events_app.clone();
         let telemetry = telemetry.clone();
         let host = VaultGateHost::new(HostParts {

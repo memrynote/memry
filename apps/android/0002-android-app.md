@@ -4,6 +4,8 @@
 
 Accepted, 2026-11-13. Deciders: Kaan.
 
+Amended on 2026-12-27 by [ADR 0003](./0003-android-phone-parity.md) for the `1e78c36f61` phone parity baseline, target versus verified parity rules, drift tracking, and the two release environments. The original 2026-11-13 decision below is preserved verbatim.
+
 ## Context
 
 iOS proved the model of a native shell over `crates/memry-core`. The SwiftUI app holds screens, navigation, platform integrations and thin adapters, and the core owns sync, crypto, CRDT, storage, auth and domain rules (`apps/ios/AGENTS.md:3`, `:7`).

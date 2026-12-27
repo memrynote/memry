@@ -32,7 +32,9 @@ enum NoteFind {
         guard !needle.isEmpty else { return [] }
 
         return blocks.enumerated().compactMap { index, block in
-            let line = block.inline.map(\.text).joined()
+            let line = block.inline.count == 1
+                ? block.inline[0].text
+                : block.inline.map(\.text).joined()
             guard line.localizedCaseInsensitiveContains(needle) else { return nil }
             return NoteMatch(
                 id: index,
@@ -56,8 +58,6 @@ struct NoteFindView: View {
 
     @FocusState private var focused: Bool
 
-    private var matches: [NoteMatch] { NoteFind.matches(of: query, in: blocks) }
-
     var body: some View {
         VStack(alignment: .leading, spacing: Tokens.Space.small) {
             TextField("Find in note", text: $query)
@@ -68,6 +68,7 @@ struct NoteFindView: View {
                 .onChange(of: focusRequest, initial: true) { if focusRequest > 0 { focused = true } }
 
             if !query.trimmingCharacters(in: .whitespaces).isEmpty {
+                let matches = NoteFind.matches(of: query, in: blocks)
                 if matches.isEmpty {
                     // The truth, rather than an empty list that reads as a
                     // still-loading one.
@@ -83,22 +84,36 @@ struct NoteFindView: View {
                         .font(Tokens.Typography.caption.font)
                         .foregroundStyle(Tokens.Text.secondary.color)
 
-                    ForEach(matches) { match in
-                        Button {
-                            scrollTo(match.blockIndex)
-                        } label: {
-                            Text(match.line)
-                                .font(Tokens.Typography.supporting.font)
-                                .foregroundStyle(Tokens.Text.primary.color)
-                                .lineLimit(2)
-                                .multilineTextAlignment(.leading)
-                                .frame(maxWidth: .infinity, alignment: .leading)
+                    if matches.count > 4 {
+                        ScrollView {
+                            matchList(matches)
                         }
+                        .frame(maxHeight: 200)
+                        .scrollBounceBehavior(.basedOnSize)
+                    } else {
+                        matchList(matches)
                     }
                 }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func matchList(_ matches: [NoteMatch]) -> some View {
+        LazyVStack(alignment: .leading, spacing: Tokens.Space.small) {
+            ForEach(matches) { match in
+                Button {
+                    scrollTo(match.blockIndex)
+                } label: {
+                    Text(match.line)
+                        .font(Tokens.Typography.supporting.font)
+                        .foregroundStyle(Tokens.Text.primary.color)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+        }
     }
 }
 

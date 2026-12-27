@@ -100,6 +100,7 @@ pub fn transition(state: &AuthState, event: &AuthEvent) -> Option<AuthState> {
 
         (S::Refreshing, E::RefreshSucceeded) => S::Registered,
         (S::Refreshing, E::RefreshRefused) => S::SessionExpired,
+        (S::Refreshing, E::DeviceRevoked) => S::Revoked,
 
         (S::SessionExpired, E::RefreshSucceeded) => S::Registered,
         (S::SessionExpired, E::SignedOutByUser) => S::SignedOut,

@@ -219,6 +219,25 @@ class ErrorMappingTest {
     }
 
     @Test
+    fun mapsLinkingNoAnswerAndSpecificServerLinkingRefusals() {
+        assertEquals(ErrorCode("linking.noAnswer"), mapping.linkingNoAnswer.code)
+        assertEquals(UserFacingError.Recourse.RETRY, mapping.linkingNoAnswer.recourse)
+
+        fun server(status: UShort, code: String): UserFacingError =
+            mapping.userFacing(LinkingException.Api(ApiException.Status(status, code, "detail")))
+
+        val mismatch = server(403u, "LINKING_ACCOUNT_MISMATCH")
+        assertEquals(ErrorCode("linking.accountMismatch"), mismatch.code)
+        assertEquals(UserFacingError.Recourse.BLOCKED, mismatch.recourse)
+
+        assertEquals(ErrorCode("linking.sessionExpired"), server(410u, "LINKING_SESSION_EXPIRED").code)
+        assertEquals(ErrorCode("linking.scanMacInvalid"), server(403u, "LINKING_SECRET_INVALID").code)
+        assertEquals(ErrorCode("linking.codeTaken"), server(409u, "LINKING_CONCURRENT_ATTEMPT").code)
+        assertEquals(ErrorCode("linking.codeInactive"), server(409u, "LINKING_INVALID_TRANSITION").code)
+        assertEquals(ErrorCode("linking.codeInactive"), server(404u, "LINKING_SESSION_NOT_FOUND").code)
+    }
+
+    @Test
     fun funnelLogsFaultAndReturnsUnrecognisedForUnknownAndUnmappedErrors() {
         val plain = mapping.userFacing(IllegalStateException("secret-state"))
         val propWrite = mapping.userFacing(PropertyWriteException.Retyped("name", "text", "number"))

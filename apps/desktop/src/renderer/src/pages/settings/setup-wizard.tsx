@@ -84,6 +84,7 @@ export function SetupWizard({
   const [isStartingFresh, setIsStartingFresh] = useState(false)
   const [now, setNow] = useState(() => Date.now())
   const containerRef = useRef<HTMLDivElement>(null)
+  const activeResendRef = useRef<symbol | null>(null)
 
   const expiresIn = wizardExpiresAt ? Math.max(0, Math.floor((wizardExpiresAt - now) / 1000)) : 60
 
@@ -130,7 +131,11 @@ export function SetupWizard({
   }, [wizardStep, recoveryPhrase])
 
   useEffect(() => {
-    const resetLoadingTimer = window.setTimeout(() => setIsLoading(false), 0)
+    activeResendRef.current = null
+    const resetLoadingTimer = window.setTimeout(() => {
+      setIsLoading(false)
+      setIsResending(false)
+    }, 0)
     return () => window.clearTimeout(resetLoadingTimer)
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- wizardStep is the trigger: reset loading whenever the step changes
   }, [wizardStep])
@@ -178,16 +183,24 @@ export function SetupWizard({
   )
 
   const handleResendOtp = useCallback(() => {
+    if (activeResendRef.current) return
+    const token = Symbol()
+    activeResendRef.current = token
     setIsResending(true)
     clearWizardError()
     resendOtp()
       .then((result) => {
+        if (activeResendRef.current !== token) return
+        activeResendRef.current = null
         setIsResending(false)
+        if (!result) return
         setWizardStep('otp-verification', {
           expiresAt: Date.now() + (result.expiresIn ?? 60) * 1000
         })
       })
       .catch((err: unknown) => {
+        if (activeResendRef.current !== token) return
+        activeResendRef.current = null
         setIsResending(false)
         setWizardError(extractErrorMessage(err, t('setup.otp.resendError')))
       })

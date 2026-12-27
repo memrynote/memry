@@ -269,7 +269,8 @@ vi.mock('@/components/sync/sync-status', () => ({
 }))
 
 vi.mock('@/hooks/use-inbox', () => ({
-  useInboxList: () => ({ items: mocks.inboxItems })
+  useInboxBadgeCount: () =>
+    mocks.inboxItems.filter((item) => item.type !== 'reminder' || !item.viewedAt).length
 }))
 
 // A drop has no path: the real helper stages each file in the shell and hands the import the copies.

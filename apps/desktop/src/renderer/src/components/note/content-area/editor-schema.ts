@@ -4,13 +4,13 @@ import { withImageWidthInAlt, withNoteRelativeImageSource } from '@memry/editor-
 import { withImageCornerHandles } from './image-corner-handles'
 import { withImageCropView } from './image-crop-view'
 import { memryCodeBlockOptions } from '@memry/editor-schema/code-block'
-import { createReactDiagramBlockSpec } from '@blocknote/diagram-block'
+import { createLazyDiagramBlockSpec } from './diagram-block'
 import { ColumnBlock } from '@blocknote/xl-multi-column'
 import { createFileBlock } from './file-block'
 import { createCalloutBlock } from './callout-block'
 import { createMathBlock } from './math-block'
 import { createWhiteboardBlock } from './whiteboard-block'
-import { createViewBlockSpec } from './view-block'
+import { createViewBlockSpec } from './view-block-spec'
 import { VIEW_BLOCK_LANGUAGE } from '@memry/shared/view-block'
 import { createPortalBlockSpec } from './portal'
 import { PORTAL_BLOCK_LANGUAGE } from '@memry/shared/portal-block'
@@ -79,7 +79,7 @@ export const editorSchema = createMemrySchema({
     // the two configs field by field, so an upstream prop added here and
     // missing there fails the suite instead of being stripped on write-back.
     // `diagram-block.css` keeps its preview sized under the shadcn theme (#6048).
-    diagram: createReactDiagramBlockSpec(),
+    diagram: createLazyDiagramBlockSpec(),
     // Upstream's column, for its resize handles and its drag-to-the-edge drop
     // handler. Same node as the factory's headless one (blocks/column-specs.ts);
     // `columnList` stays the factory's, which carries the MCM id and settings.

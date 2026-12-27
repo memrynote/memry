@@ -95,6 +95,18 @@ function fromShim(path: string): Cli | undefined {
   return { file: path, prefix: [], app };
 }
 
+/** The target executable of a Memry terminal command shim at `path`, or `undefined` when not a shim. */
+export function readShimTarget(path: string): string | undefined {
+  let text: string;
+  try {
+    text = readHead(path, 64 * 1024);
+  } catch {
+    return undefined;
+  }
+  if (!text.includes(SHIM_MARKER)) return undefined;
+  return shimTarget(text);
+}
+
 /** The path on the shim's `exec "<path>"` line, unescaped as `escapeDoubleQuoted` escaped it. */
 export function shimTarget(text: string): string | undefined {
   const quoted = /^exec "((?:[^"\\]|\\.)*)"/m.exec(text)?.[1];

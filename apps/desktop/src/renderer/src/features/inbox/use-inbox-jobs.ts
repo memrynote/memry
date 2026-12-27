@@ -37,7 +37,7 @@ export function useInboxJobs(itemIds: string[] = []): UseInboxJobsResult {
 
   useEffect(() => {
     const invalidate = (): void => {
-      void queryClient.invalidateQueries({ queryKey: inboxKeys.all })
+      void queryClient.invalidateQueries({ queryKey: inboxKeys.jobsAll() })
     }
 
     const unsubCaptured = onInboxCaptured(invalidate)

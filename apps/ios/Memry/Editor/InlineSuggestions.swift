@@ -46,10 +46,7 @@ struct DateMentionValue: Equatable, Sendable {
 
     /// `Date.prototype.toISOString`: UTC, milliseconds, `Z`.
     static func iso(_ date: Date) -> String {
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        formatter.timeZone = TimeZone(secondsFromGMT: 0)
-        return formatter.string(from: date)
+        ISO8601FastParser.formatUTC(date)
     }
 }
 
@@ -272,9 +269,32 @@ struct EditorSuggestion: Identifiable, Equatable {
 enum EditorSuggestions {
     static let limit = 10
 
+    /// Pre-folded note title for single-pass `@` mention ranking without
+    /// per-keystroke `lowercased()` allocations.
+    struct IndexedTitle: Equatable, Sendable {
+        let title: String
+        let lower: String
+        let isASCII: Bool
+
+        init(_ title: String) {
+            self.title = title
+            self.lower = title.lowercased()
+            self.isASCII = self.lower.utf8.allSatisfy { $0 < 0x80 }
+        }
+    }
+
+    static func indexTitles(_ titles: [String]) -> [IndexedTitle] {
+        titles.map(IndexedTitle.init)
+    }
+
     static func wiki(query: String, notes: [NoteSummary]) -> [EditorSuggestion] {
-        let (search, alias) = WikiLinkText.parseQuery(query)
+        let (search, _) = WikiLinkText.parseQuery(query)
         let ranked = wikiLinkCandidates(query: search, notes: notes, limit: UInt32(limit))
+        return wiki(query: query, ranked: ranked)
+    }
+
+    static func wiki(query: String, ranked: WikiLinkCandidates) -> [EditorSuggestion] {
+        let (search, alias) = WikiLinkText.parseQuery(query)
         if !alias.isEmpty, ranked.exact, let exact = ranked.candidates.first {
             return [EditorSuggestion(id: "alias:\(exact.linkTarget)", title: alias, subtitle: exact.title, symbol: "link", kind: .note(title: exact.linkTarget, alias: alias))]
         }
@@ -303,6 +323,25 @@ enum EditorSuggestions {
         query: String, titles: [String], now: Date = .now, calendar: Calendar = .current
     ) -> [EditorSuggestion] {
         let trimmed = query.trimmingCharacters(in: .whitespaces)
+        var out = mentionDateRows(trimmed: trimmed, now: now, calendar: calendar)
+        out += rankTop(titles, trimmed, limit: limit).map(noteSuggestion)
+        return out
+    }
+
+    /// `@` menu over pre-folded titles, avoiding O(N) `map(\.title)` and
+    /// `lowercased()` allocations on every keystroke.
+    static func mention(
+        query: String, index: [IndexedTitle], now: Date = .now, calendar: Calendar = .current
+    ) -> [EditorSuggestion] {
+        let trimmed = query.trimmingCharacters(in: .whitespaces)
+        var out = mentionDateRows(trimmed: trimmed, now: now, calendar: calendar)
+        out += rankTop(index, trimmed, limit: limit).map(noteSuggestion)
+        return out
+    }
+
+    private static func mentionDateRows(
+        trimmed: String, now: Date, calendar: Calendar
+    ) -> [EditorSuggestion] {
         var out: [EditorSuggestion] = []
         if isNowQuery(trimmed) {
             var minute = now
@@ -333,13 +372,14 @@ enum EditorSuggestions {
                 symbol: "alarm", kind: .date(remind)
             ))
         }
-        out += rank(titles, trimmed).prefix(limit).map {
-            EditorSuggestion(
-                id: "note:\($0)", title: $0.isEmpty ? String(localized: "Untitled") : $0,
-                symbol: "doc.text", kind: .note(title: $0, alias: "")
-            )
-        }
         return out
+    }
+
+    private static func noteSuggestion(_ title: String) -> EditorSuggestion {
+        EditorSuggestion(
+            id: "note:\(title)", title: title.isEmpty ? String(localized: "Untitled") : title,
+            symbol: "doc.text", kind: .note(title: title, alias: "")
+        )
     }
 
     static func isNowQuery(_ query: String) -> Bool {
@@ -361,16 +401,96 @@ enum EditorSuggestions {
     /// every title in the order given (most recently modified first).
     static func rank(_ titles: [String], _ search: String) -> [String] {
         guard !search.isEmpty else { return titles }
-        let prefixed = titles.filter { $0.lowercased().hasPrefix(search.lowercased()) }
-        let contained = titles.filter {
-            !$0.lowercased().hasPrefix(search.lowercased()) && $0.localizedCaseInsensitiveContains(search)
+        let lowerSearch = search.lowercased()
+        var prefixed: [String] = []
+        var contained: [String] = []
+        for title in titles {
+            if title.lowercased().hasPrefix(lowerSearch) {
+                prefixed.append(title)
+            } else if title.localizedCaseInsensitiveContains(search) {
+                contained.append(title)
+            }
         }
         return prefixed + contained
+    }
+
+    static func rankTop(_ titles: [String], _ search: String, limit: Int = limit) -> [String] {
+        guard limit > 0 else { return [] }
+        guard !search.isEmpty else { return Array(titles.prefix(limit)) }
+        let lowerSearch = search.lowercased()
+        var prefixed: [String] = []
+        var contained: [String] = []
+        prefixed.reserveCapacity(limit)
+        contained.reserveCapacity(limit)
+        for title in titles {
+            if title.lowercased().hasPrefix(lowerSearch) {
+                prefixed.append(title)
+                if prefixed.count == limit { return prefixed }
+            } else if contained.count < limit - prefixed.count, title.localizedCaseInsensitiveContains(search) {
+                contained.append(title)
+            }
+        }
+        return prefixed + contained.prefix(limit - prefixed.count)
+    }
+
+    /// Single-pass top-`limit` ranking over pre-folded titles with early exit
+    /// once `limit` prefix matches are found.
+    static func rankTop(_ index: [IndexedTitle], _ search: String, limit: Int = limit) -> [String] {
+        guard limit > 0 else { return [] }
+        guard !search.isEmpty else { return index.prefix(limit).map(\.title) }
+        let lowerSearch = search.lowercased()
+        let asciiSearch = lowerSearch.utf8.allSatisfy { $0 < 0x80 }
+        let needleBytes = asciiSearch ? Array(lowerSearch.utf8) : []
+        var prefixed: [String] = []
+        var contained: [String] = []
+        prefixed.reserveCapacity(limit)
+        contained.reserveCapacity(limit)
+        for item in index {
+            if item.lower.hasPrefix(lowerSearch) {
+                prefixed.append(item.title)
+                if prefixed.count == limit { return prefixed }
+            } else if contained.count < limit - prefixed.count {
+                let matched = if asciiSearch && item.isASCII {
+                    containsASCII(haystack: item.lower, needle: needleBytes)
+                } else {
+                    item.title.localizedCaseInsensitiveContains(search)
+                }
+                if matched { contained.append(item.title) }
+            }
+        }
+        return prefixed + contained.prefix(limit - prefixed.count)
+    }
+
+    private static func containsASCII(haystack: String, needle: [UInt8]) -> Bool {
+        let needleCount = needle.count
+        guard needleCount > 0 else { return true }
+        let first = needle[0]
+        return haystack.utf8.withContiguousStorageIfAvailable { buf -> Bool in
+            let limit = buf.count - needleCount
+            guard limit >= 0 else { return false }
+            var i = 0
+            while i <= limit {
+                if buf[i] == first {
+                    var j = 1
+                    while j < needleCount && buf[i + j] == needle[j] { j += 1 }
+                    if j == needleCount { return true }
+                }
+                i += 1
+            }
+            return false
+        } ?? haystack.contains(String(decoding: needle, as: UTF8.self))
     }
 
     // MARK: - Dates
 
     private static let weekdays = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"]
+    private static let dateDetectorLock = NSLock()
+    private static let dateDetector = try? NSDataDetector(
+        types: NSTextCheckingResult.CheckingType.date.rawValue
+    )
+    private static let hasTimeRegex = try? NSRegularExpression(
+        pattern: "\\d{1,2}(:\\d{2})?\\s*(am|pm)|\\d{1,2}:\\d{2}"
+    )
 
     /// A date the query names, at 09:00 when it names no time (desktop's
     /// `buildDateSuggestions` base). An empty query is today.
@@ -407,12 +527,15 @@ enum EditorSuggestions {
             if let unit, let day = calendar.date(byAdding: unit, value: count, to: today) { return at9(day) }
         }
         guard lower.rangeOfCharacter(from: .decimalDigits) != nil || lower.count > 3,
-              let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.date.rawValue),
-              let match = detector.firstMatch(in: query, range: NSRange(location: 0, length: (query as NSString).length)),
-              match.range.length == (query as NSString).length,
-              let date = match.date
+              let detector = dateDetector
         else { return nil }
-        let hasTime = lower.range(of: "\\d{1,2}(:\\d{2})?\\s*(am|pm)|\\d{1,2}:\\d{2}", options: .regularExpression) != nil
+        let queryLength = (query as NSString).length
+        let match = dateDetectorLock.withLock {
+            detector.firstMatch(in: query, range: NSRange(location: 0, length: queryLength))
+        }
+        guard let match, match.range.length == queryLength, let date = match.date else { return nil }
+        let lowerLength = (lower as NSString).length
+        let hasTime = hasTimeRegex?.firstMatch(in: lower, range: NSRange(location: 0, length: lowerLength)) != nil
         return hasTime ? (date, true) : at9(calendar.startOfDay(for: date))
     }
 }

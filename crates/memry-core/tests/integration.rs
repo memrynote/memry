@@ -449,6 +449,8 @@ mod inbox_seed_sync;
 mod inbox_suggest_vectors;
 #[path = "inbox_vectors.rs"]
 mod inbox_vectors;
+#[path = "ios_wave2_perf_regressions.rs"]
+mod ios_wave2_perf_regressions;
 #[path = "journal_body.rs"]
 mod journal_body;
 #[path = "journal_day_merge.rs"]
@@ -591,6 +593,8 @@ mod note_embedded_attachments;
 mod note_header_status;
 #[path = "note_link_display.rs"]
 mod note_link_display;
+#[path = "note_list_files_vectors_0062.rs"]
+mod note_list_files_vectors_0062;
 #[path = "note_meta.rs"]
 mod note_meta;
 #[path = "note_refs_move.rs"]
@@ -635,6 +639,8 @@ mod push_bulk_upload_batching;
 mod push_crdt_flush;
 #[path = "push_crdt_pacing.rs"]
 mod push_crdt_pacing;
+#[path = "push_crdt_update_batching.rs"]
+mod push_crdt_update_batching;
 #[path = "push_crdt_update_cap.rs"]
 mod push_crdt_update_cap;
 #[path = "push_delete_wins.rs"]
@@ -743,6 +749,8 @@ mod sync_note_body_feed;
 mod sync_note_body_feed_revive;
 #[path = "sync_outbox.rs"]
 mod sync_outbox;
+#[path = "sync_outbox_body_heal_perf.rs"]
+mod sync_outbox_body_heal_perf;
 #[cfg(feature = "markdown")]
 #[path = "sync_project_nested_arrays.rs"]
 mod sync_project_nested_arrays;
@@ -806,6 +814,8 @@ mod task_views_vectors;
 mod telemetry_send;
 #[path = "text_extract_vectors.rs"]
 mod text_extract_vectors;
+#[path = "token_manager_cache.rs"]
+mod token_manager_cache;
 #[path = "tombstone.rs"]
 mod tombstone;
 #[path = "tombstone_purge.rs"]

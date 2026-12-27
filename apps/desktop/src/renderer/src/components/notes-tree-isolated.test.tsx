@@ -291,6 +291,7 @@ const createData = () => ({
   setNotePositions: vi.fn(),
   folderTemplateNames: new Map([['Work', 'Daily']]),
   setFolderTemplateNames: vi.fn(),
+  ensureFolderTemplateName: vi.fn(),
   createFolder: vi.fn(),
   refreshFolders: vi.fn(),
   setFolderIcon: vi.fn(),

@@ -2,7 +2,11 @@ import { Schema } from '@tiptap/pm/model'
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { EditorState } from '@tiptap/pm/state'
 import { describe, expect, it } from 'vitest'
-import { createWikiLinkCardPlugin, SOLE_LINK_ATTRIBUTE } from './wiki-link-card-plugin'
+import {
+  CARD_BLOCK_ATTRIBUTE,
+  createWikiLinkCardPlugin,
+  SOLE_LINK_ATTRIBUTE
+} from './wiki-link-card-plugin'
 
 const schema = new Schema({
   nodes: {
@@ -37,11 +41,14 @@ const paragraph = (...children: ProseMirrorNode[]) => schema.node('paragraph', n
 describe('createWikiLinkCardPlugin', () => {
   it('marks a link alone in its paragraph that asks for a row or a card', () => {
     expect(decorated(paragraph(link({ size: 'small' })))).toEqual([
+      { from: 0, attrs: { [CARD_BLOCK_ATTRIBUTE]: 'small' } },
       { from: 1, attrs: { [SOLE_LINK_ATTRIBUTE]: 'small' } }
     ])
-    expect(decorated(paragraph(link({ size: 'medium' })))[0].attrs[SOLE_LINK_ATTRIBUTE]).toBe(
-      'medium'
-    )
+    const medium = decorated(paragraph(link({ size: 'medium' })))
+    expect(medium).toEqual([
+      { from: 0, attrs: { [CARD_BLOCK_ATTRIBUTE]: 'medium' } },
+      { from: 1, attrs: { [SOLE_LINK_ATTRIBUTE]: 'medium' } }
+    ])
   })
 
   it('marks a chip that shows a preview', () => {
@@ -72,6 +79,13 @@ describe('createWikiLinkCardPlugin', () => {
       paragraph(link({ size: 'medium' }))
     )
 
-    expect(marked.map((m) => m.attrs[SOLE_LINK_ATTRIBUTE])).toEqual(['small', 'medium'])
+    expect(
+      marked.filter((m) => SOLE_LINK_ATTRIBUTE in m.attrs).map((m) => m.attrs[SOLE_LINK_ATTRIBUTE])
+    ).toEqual(['small', 'medium'])
+    expect(
+      marked
+        .filter((m) => CARD_BLOCK_ATTRIBUTE in m.attrs)
+        .map((m) => m.attrs[CARD_BLOCK_ATTRIBUTE])
+    ).toEqual(['small', 'medium'])
   })
 })

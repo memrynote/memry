@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { itemsInView, SNOOZE_PRESETS } from "./inbox";
+import * as runner from "./cli/run";
+import { itemsInView, listInbox, SNOOZE_PRESETS } from "./inbox";
 import type { InboxItem } from "./model/inbox-item";
 import { parseInboxList } from "./model/inbox-item";
 import { goldenOutputs } from "./model/test-support";
@@ -115,5 +116,45 @@ describe("SNOOZE_PRESETS", () => {
     const later = menu.find(({ title }) => title === "Later Today");
     expect(later?.until(new Date()).toISOString()).toBe("2026-12-16T22:00:00.000Z");
     expect(later?.until(new Date()).getTime()).toBeGreaterThan(Date.now());
+  });
+});
+
+describe("listInbox view-scoped queries", () => {
+  const cli = { file: "/fake/memrynote", prefix: [] };
+
+  afterEach(() => vi.restoreAllMocks());
+
+  it("queries active-only for inbox, snoozed-only for snoozed, and archived-only with pagination for archived", async () => {
+    const spy = vi.spyOn(runner, "runMemry").mockImplementation(async (_cli, args) => {
+      if (args.join(" ") === "inbox archived --limit 200") {
+        return {
+          items: [at("2026-12-15T10:00:00.000Z", { id: "a1", archivedAt: "2026-12-15T12:00:00.000Z" })],
+          total: 201,
+          hasMore: true,
+        };
+      }
+      if (args.join(" ") === "inbox archived --limit 200 --offset 1") {
+        return {
+          items: [
+            at("2026-12-15T10:00:00.000Z", { id: "a1", archivedAt: "2026-12-15T12:00:00.000Z" }),
+            at("2026-12-14T10:00:00.000Z", { id: "a2", archivedAt: "2026-12-14T12:00:00.000Z" }),
+          ],
+          total: 201,
+          hasMore: false,
+        };
+      }
+      return { items: [], total: 0 };
+    });
+
+    await listInbox(cli, "inbox");
+    expect(spy).toHaveBeenLastCalledWith(cli, ["inbox", "list"]);
+
+    await listInbox(cli, "snoozed");
+    expect(spy).toHaveBeenLastCalledWith(cli, ["inbox", "snoozed"]);
+
+    const archived = await listInbox(cli, "archived");
+    expect(archived.map((item) => item.id)).toEqual(["a1", "a2"]);
+    expect(spy).toHaveBeenCalledWith(cli, ["inbox", "archived", "--limit", "200"]);
+    expect(spy).toHaveBeenCalledWith(cli, ["inbox", "archived", "--limit", "200", "--offset", "1"]);
   });
 });

@@ -449,6 +449,22 @@ impl FakeServer {
                 let sent = body_json(request)["updates"].as_array().map_or(0, Vec::len);
                 json!({ "sequences": (1..=sent).collect::<Vec<_>>() }).to_string()
             }
+            "/sync/crdt/updates/push-batch" => {
+                let results: Vec<Json> = body_json(request)["items"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .map(|entry| {
+                        let sent = entry["updates"].as_array().map_or(0, Vec::len);
+                        json!({
+                            "noteId": entry["noteId"],
+                            "accepted": true,
+                            "sequences": (1..=sent).collect::<Vec<_>>()
+                        })
+                    })
+                    .collect();
+                json!({ "results": results }).to_string()
+            }
             "/sync/crdt/snapshot" => json!({"sequenceNum": 1, "revision": "r1"}).to_string(),
             "/sync/crdt/snapshot/batch" => {
                 let results: Vec<Json> = body_json(request)["snapshots"]

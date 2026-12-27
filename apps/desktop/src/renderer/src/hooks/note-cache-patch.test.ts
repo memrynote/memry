@@ -4,8 +4,12 @@ import type { NoteListItem, NoteListResponse } from '@/services/notes-service'
 import {
   diffNotesForPositions,
   folderScopeMatchesNotePath,
+  isKnownFolderForNotePath,
   isSameFolderRename,
   pairedFolderPathOf,
+  patchNoteCreatedInLists,
+  patchNoteDeletedInLists,
+  patchNoteMovedInLists,
   patchNoteRenamedInLists,
   tagScopeMatchesTags
 } from './note-cache-patch'
@@ -164,34 +168,298 @@ describe('note-cache-patch', () => {
     ).toBe(false)
   })
 
-  it('distinguishes same-folder path renames and order-only permutations from membership changes for notePositions', () => {
+  it('distinguishes same-folder path renames, small creates/moves/deletes, and bulk membership changes for notePositions', () => {
     const a = makeItem('n1', 'A', 'area-00/A.md')
     const b = makeItem('n2', 'B', 'area-00/B.md')
 
     expect(diffNotesForPositions([a, b], [a, b])).toEqual({
       membershipChanged: false,
-      renamedPaths: []
+      renamedPaths: [],
+      removedPaths: [],
+      affectedFolders: []
+    })
+
+    // Empty vault gaining its first notes triggers a full getAllPositions refetch.
+    expect(diffNotesForPositions([], [a])).toEqual({
+      membershipChanged: true,
+      renamedPaths: [],
+      removedPaths: [],
+      affectedFolders: []
     })
 
     // Order-only permutation (e.g. moving a renamed note to index 0 under modified DESC).
     expect(diffNotesForPositions([a, b], [b, makeItem('n1', 'A2', 'area-00/A2.md')])).toEqual({
       membershipChanged: false,
-      renamedPaths: [{ oldPath: 'area-00/A.md', newPath: 'area-00/A2.md' }]
+      renamedPaths: [{ oldPath: 'area-00/A.md', newPath: 'area-00/A2.md' }],
+      removedPaths: [],
+      affectedFolders: []
     })
 
     expect(diffNotesForPositions([a, b], [makeItem('n1', 'A2', 'area-00/A2.md'), b])).toEqual({
       membershipChanged: false,
-      renamedPaths: [{ oldPath: 'area-00/A.md', newPath: 'area-00/A2.md' }]
+      renamedPaths: [{ oldPath: 'area-00/A.md', newPath: 'area-00/A2.md' }],
+      removedPaths: [],
+      affectedFolders: []
     })
 
+    // Cross-folder move drops oldPath and scopes position refresh to destination folder only.
     expect(diffNotesForPositions([a, b], [makeItem('n1', 'A', 'area-01/A.md'), b])).toEqual({
-      membershipChanged: true,
-      renamedPaths: []
+      membershipChanged: false,
+      renamedPaths: [],
+      removedPaths: ['area-00/A.md'],
+      affectedFolders: ['area-01']
     })
 
+    // Single delete removes oldPath in place with 0 folder refreshes.
     expect(diffNotesForPositions([a, b], [a])).toEqual({
-      membershipChanged: true,
-      renamedPaths: []
+      membershipChanged: false,
+      renamedPaths: [],
+      removedPaths: ['area-00/B.md'],
+      affectedFolders: []
     })
+
+    // Single create refreshes only its parent folder.
+    expect(diffNotesForPositions([a, b], [makeItem('n3', 'C', 'area-02/C.md'), a, b])).toEqual({
+      membershipChanged: false,
+      renamedPaths: [],
+      removedPaths: [],
+      affectedFolders: ['area-02']
+    })
+
+    // Bulk creates across >3 folders fall back to a full getAllPositions refetch.
+    expect(
+      diffNotesForPositions(
+        [a],
+        [
+          a,
+          makeItem('n2', 'B', 'f1/B.md'),
+          makeItem('n3', 'C', 'f2/C.md'),
+          makeItem('n4', 'D', 'f3/D.md'),
+          makeItem('n5', 'E', 'f4/E.md')
+        ]
+      )
+    ).toEqual({
+      membershipChanged: true,
+      renamedPaths: [],
+      removedPaths: [],
+      affectedFolders: []
+    })
+  })
+
+  it('patches note creation across unfiltered, folder-scoped, tag-scoped, and paginated lists in place', () => {
+    const client = new QueryClient()
+    const treeKey = ['notes', 'list', { fields: 'tree', limit: 2 }] as const
+    const workKey = [
+      'notes',
+      'list',
+      { folder: 'Work', sortBy: 'title', sortOrder: 'asc' }
+    ] as const
+    const otherKey = ['notes', 'list', { folder: 'Personal' }] as const
+    const tagKey = ['notes', 'list', { tags: ['urgent'] }] as const
+
+    client.setQueryData<NoteListResponse>(treeKey, {
+      notes: [makeItem('n1', 'One', 'Work/One.md'), makeItem('n2', 'Two', 'Work/Two.md')],
+      total: 2,
+      hasMore: false
+    })
+    client.setQueryData<NoteListResponse>(workKey, {
+      notes: [makeItem('n1', 'Beta', 'Work/Beta.md')],
+      total: 1,
+      hasMore: false
+    })
+    client.setQueryData<NoteListResponse>(otherKey, {
+      notes: [makeItem('n3', 'Home', 'Personal/Home.md')],
+      total: 1,
+      hasMore: false
+    })
+    client.setQueryData<NoteListResponse>(tagKey, {
+      notes: [],
+      total: 0,
+      hasMore: false
+    })
+
+    const created: NoteListItem = {
+      ...makeItem('n-new', 'Alpha', 'Work/Alpha.md'),
+      tags: ['Urgent']
+    }
+    expect(patchNoteCreatedInLists(client, { note: created, source: 'internal' })).toBe(true)
+
+    // Tree list prepends, trims to limit=2, increments total, and sets hasMore=true.
+    const treeAfter = client.getQueryData<NoteListResponse>(treeKey)
+    expect(treeAfter?.notes.map((n) => n.id)).toEqual(['n-new', 'n1'])
+    expect(treeAfter?.total).toBe(3)
+    expect(treeAfter?.hasMore).toBe(true)
+
+    // Work title-sorted list inserts in alphabetical order.
+    const workAfter = client.getQueryData<NoteListResponse>(workKey)
+    expect(workAfter?.notes.map((n) => n.title)).toEqual(['Alpha', 'Beta'])
+    expect(workAfter?.total).toBe(2)
+
+    // Unrelated folder stays untouched.
+    expect(client.getQueryData<NoteListResponse>(otherKey)?.notes.map((n) => n.id)).toEqual(['n3'])
+
+    // Exact folded tag list receives the new note (case-insensitive exact match).
+    expect(client.getQueryData<NoteListResponse>(tagKey)?.notes.map((n) => n.id)).toEqual(['n-new'])
+
+    // Matches Rust `note_list::list`: paired folder note `Work.md` does NOT match folder `'Work'`,
+    // and hierarchical sub-tag `'urgent/p1'` does NOT match exact tag filter `'urgent'`.
+    const pairedNote: NoteListItem = {
+      ...makeItem('n-paired', 'Work', 'Work.md'),
+      tags: ['urgent/p1']
+    }
+    expect(patchNoteCreatedInLists(client, { note: pairedNote, source: 'internal' })).toBe(true)
+    expect(client.getQueryData<NoteListResponse>(workKey)?.notes.map((n) => n.id)).toEqual([
+      'n-new',
+      'n1'
+    ])
+    expect(client.getQueryData<NoteListResponse>(tagKey)?.notes.map((n) => n.id)).toEqual(['n-new'])
+
+    // Paginated sync creates fall back to invalidation so older synced notes do not jump to page 1.
+    expect(
+      patchNoteCreatedInLists(client, {
+        note: makeItem('n-sync', 'Older', 'Work/Older.md'),
+        source: 'sync'
+      })
+    ).toBe(false)
+
+    // Idempotent replay keeps list counts and items identical.
+    expect(patchNoteCreatedInLists(client, { note: created, source: 'internal' })).toBe(true)
+    expect(client.getQueryData<NoteListResponse>(treeKey)?.total).toBe(4)
+
+    // Journal note stays out of non-journal lists.
+    const journalNote = makeItem('j1', '2026-12-27', 'journal/2026-12-27.md')
+    expect(patchNoteCreatedInLists(client, { note: journalNote, source: 'internal' })).toBe(true)
+    expect(client.getQueryData<NoteListResponse>(treeKey)?.total).toBe(4)
+  })
+
+  it('patches note deletion in place for both in-page and off-page paginated notes', () => {
+    const client = new QueryClient()
+    const treeKey = ['notes', 'list', { fields: 'tree', limit: 10000 }] as const
+    client.setQueryData<NoteListResponse>(treeKey, {
+      notes: [makeItem('n1', 'One', 'Work/One.md'), makeItem('n2', 'Two', 'Work/Two.md')],
+      total: 15000,
+      hasMore: true
+    })
+
+    // In-page deletion removes row and decrements total (preserving exact hiddenNoteCount).
+    expect(patchNoteDeletedInLists(client, { id: 'n1', path: 'Work/One.md' })).toBe(true)
+    const afterInPage = client.getQueryData<NoteListResponse>(treeKey)
+    expect(afterInPage?.notes.map((n) => n.id)).toEqual(['n2'])
+    expect(afterInPage?.total).toBe(14999)
+    expect(afterInPage?.hasMore).toBe(true)
+
+    // Off-page deletion decrements total without removing loaded rows.
+    expect(patchNoteDeletedInLists(client, { id: 'n-offpage', path: 'Work/Off.md' })).toBe(true)
+    const afterOffPage = client.getQueryData<NoteListResponse>(treeKey)
+    expect(afterOffPage?.notes.map((n) => n.id)).toEqual(['n2'])
+    expect(afterOffPage?.total).toBe(14998)
+  })
+
+  it('patches note moves across unfiltered tree and source/destination folder-scoped lists', () => {
+    const client = new QueryClient()
+    const treeKey = ['notes', 'list', { fields: 'tree', limit: 10000 }] as const
+    const workKey = ['notes', 'list', { folder: 'Work' }] as const
+    const archiveKey = ['notes', 'list', { folder: 'Archive' }] as const
+
+    const noteA = makeItem('n1', 'Spec', 'Work/Spec.md')
+    const noteB = makeItem('n2', 'Stay', 'Work/Stay.md')
+    client.setQueryData<NoteListResponse>(treeKey, {
+      notes: [noteB, noteA],
+      total: 2,
+      hasMore: false
+    })
+    client.setQueryData<NoteListResponse>(workKey, {
+      notes: [noteA, noteB],
+      total: 2,
+      hasMore: false
+    })
+    client.setQueryData<NoteListResponse>(archiveKey, {
+      notes: [],
+      total: 0,
+      hasMore: false
+    })
+
+    const movedAt = new Date('2026-12-27T12:00:00.000Z')
+    expect(
+      patchNoteMovedInLists(client, {
+        id: 'n1',
+        oldPath: 'Work/Spec.md',
+        newPath: 'Archive/Spec.md',
+        modified: movedAt
+      })
+    ).toBe(true)
+
+    // Unfiltered tree updates path and bumps moved note to head (modified DESC).
+    const treeAfter = client.getQueryData<NoteListResponse>(treeKey)
+    expect(treeAfter?.notes.map((n) => [n.id, n.path])).toEqual([
+      ['n1', 'Archive/Spec.md'],
+      ['n2', 'Work/Stay.md']
+    ])
+    // Removed from source folder list, inserted into destination folder list.
+    expect(client.getQueryData<NoteListResponse>(workKey)?.notes.map((n) => n.id)).toEqual(['n2'])
+    expect(client.getQueryData<NoteListResponse>(workKey)?.total).toBe(1)
+    expect(client.getQueryData<NoteListResponse>(archiveKey)?.notes.map((n) => n.path)).toEqual([
+      'Archive/Spec.md'
+    ])
+    expect(client.getQueryData<NoteListResponse>(archiveKey)?.total).toBe(1)
+  })
+
+  it('preserves total on paginated within-scope off-page moves and respects tag filters', () => {
+    const client = new QueryClient()
+    const fullWorkKey = ['notes', 'list', { folder: 'Work', limit: 100 }] as const
+    const pagedAllKey = ['notes', 'list', { fields: 'tree', limit: 2 }] as const
+    const pagedTaggedKey = ['notes', 'list', { tags: ['urgent'], limit: 2 }] as const
+
+    const offPageNote: NoteListItem = {
+      ...makeItem('n-off', 'OffPage', 'Work/A/OffPage.md'),
+      tags: ['other']
+    }
+    client.setQueryData<NoteListResponse>(fullWorkKey, {
+      notes: [offPageNote],
+      total: 1,
+      hasMore: false
+    })
+    client.setQueryData<NoteListResponse>(pagedAllKey, {
+      notes: [makeItem('n1', 'One', 'Work/One.md'), makeItem('n2', 'Two', 'Work/Two.md')],
+      total: 50,
+      hasMore: true
+    })
+    client.setQueryData<NoteListResponse>(pagedTaggedKey, {
+      notes: [
+        { ...makeItem('t1', 'Urgent 1', 'Work/U1.md'), tags: ['urgent'] },
+        { ...makeItem('t2', 'Urgent 2', 'Work/U2.md'), tags: ['urgent'] }
+      ],
+      total: 10,
+      hasMore: true
+    })
+
+    expect(
+      patchNoteMovedInLists(client, {
+        id: 'n-off',
+        oldPath: 'Work/A/OffPage.md',
+        newPath: 'Work/B/OffPage.md'
+      })
+    ).toBe(true)
+
+    // Promoted onto page 1 of pagedAllKey, but `total` stays 50 (not inflated to 51).
+    const allAfter = client.getQueryData<NoteListResponse>(pagedAllKey)
+    expect(allAfter?.notes.map((n) => n.id)).toEqual(['n-off', 'n1'])
+    expect(allAfter?.total).toBe(50)
+    expect(allAfter?.hasMore).toBe(true)
+
+    // Non-matching tag list is untouched (does not insert `n-off`).
+    const taggedAfter = client.getQueryData<NoteListResponse>(pagedTaggedKey)
+    expect(taggedAfter?.notes.map((n) => n.id)).toEqual(['t1', 't2'])
+    expect(taggedAfter?.total).toBe(10)
+  })
+
+  it('recognizes known cached folders for note paths and flags unknown folders', () => {
+    const client = new QueryClient()
+    client.setQueryData(['notes', 'folders'], [{ path: 'Work' }, { path: 'Work/Specs' }])
+
+    expect(isKnownFolderForNotePath(client, 'Root.md')).toBe(true)
+    expect(isKnownFolderForNotePath(client, 'Work/Note.md')).toBe(true)
+    expect(isKnownFolderForNotePath(client, 'Work/Specs/Doc.md')).toBe(true)
+    expect(isKnownFolderForNotePath(client, 'BrandNew/Doc.md')).toBe(false)
   })
 })

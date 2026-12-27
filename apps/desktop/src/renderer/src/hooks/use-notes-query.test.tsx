@@ -444,6 +444,66 @@ describe('use-notes-query', () => {
     }
   })
 
+  it('patches note create, move, and delete events in place with zero list refetches, and refetches on dropped events', async () => {
+    mocks.notesService.list.mockResolvedValue({
+      notes: [listItem('n1', 'First', 'Work/First.md')],
+      total: 1,
+      hasMore: false
+    } satisfies NoteListResponse)
+
+    const { result } = renderHook(() => useNotesList({ fields: 'tree', limit: 10000 }), { wrapper })
+    await waitFor(() => expect(result.current.notes).toHaveLength(1))
+    const callsAfterBoot = mocks.notesService.list.mock.calls.length
+
+    // Create event with full NoteListItem patches in place -> 0 refetches.
+    act(() => {
+      mocks.handlers.created[0]({
+        note: listItem('n2', 'Second', 'Work/Second.md'),
+        source: 'internal'
+      })
+    })
+    await waitFor(() => expect(result.current.notes.map((n) => n.id)).toEqual(['n2', 'n1']))
+    expect(result.current.total).toBe(2)
+    expect(mocks.notesService.list).toHaveBeenCalledTimes(callsAfterBoot)
+
+    // Move event patches path in place -> 0 refetches.
+    act(() => {
+      mocks.handlers.moved[0]({
+        id: 'n1',
+        oldPath: 'Work/First.md',
+        newPath: 'Archive/First.md'
+      })
+    })
+    await waitFor(() =>
+      expect(result.current.notes.find((n) => n.id === 'n1')?.path).toBe('Archive/First.md')
+    )
+    expect(mocks.notesService.list).toHaveBeenCalledTimes(callsAfterBoot)
+
+    // Delete event removes item in place -> 0 refetches.
+    act(() => {
+      mocks.handlers.deleted[0]({
+        id: 'n2',
+        path: 'Work/Second.md',
+        source: 'internal'
+      })
+    })
+    await waitFor(() => expect(result.current.notes.map((n) => n.id)).toEqual(['n1']))
+    expect(result.current.total).toBe(1)
+    expect(mocks.notesService.list).toHaveBeenCalledTimes(callsAfterBoot)
+
+    // Dropped events fall back to a full list refetch.
+    mocks.notesService.list.mockResolvedValueOnce({
+      notes: [listItem('n-recovered', 'Recovered', 'Work/Recovered.md')],
+      total: 1,
+      hasMore: false
+    } satisfies NoteListResponse)
+    act(() => {
+      mocks.handlers.dropped[0]()
+    })
+    await waitFor(() => expect(result.current.notes[0]?.id).toBe('n-recovered'))
+    expect(mocks.notesService.list).toHaveBeenCalledTimes(callsAfterBoot + 1)
+  })
+
   // #4300: a burst of events over a list that already has data (a sync pull, a bulk import) ends in
   // a read that lands.
   it('lets the read that follows a burst of events over a list with data land', async () => {
@@ -984,5 +1044,49 @@ describe('use-notes-query', () => {
       }
     })
     await waitFor(() => expect(mocks.notesService.list).toHaveBeenCalledTimes(2))
+  })
+
+  it('switches from inline patching to a coalesced list read when a continuous burst exceeds 4 events', async () => {
+    mocks.notesService.list.mockResolvedValue({
+      notes: [listItem('n0', 'Seed', 'Work/Seed.md')],
+      total: 1,
+      hasMore: false
+    } satisfies NoteListResponse)
+
+    const { result } = renderHook(() => useNotesList({ fields: 'tree' }), { wrapper })
+    await waitFor(() => {
+      expect(result.current.notes).toHaveLength(1)
+      expect(result.current.isFetching).toBe(false)
+    })
+    const callsAfterBoot = mocks.notesService.list.mock.calls.length
+
+    // First 4 events patch in place with 0 `notes_list` refetches.
+    act(() => {
+      for (let i = 1; i <= 4; i++) {
+        mocks.handlers.created[0]({
+          note: listItem(`n${i}`, `Note ${i}`, `Work/Note ${i}.md`),
+          source: 'internal'
+        })
+      }
+    })
+    await waitFor(() => expect(result.current.notes).toHaveLength(5))
+    expect(mocks.notesService.list).toHaveBeenCalledTimes(callsAfterBoot)
+
+    // 5th event inside the burst window switches to the coalesced refresher.
+    mocks.notesService.list.mockResolvedValueOnce({
+      notes: Array.from({ length: 6 }, (_, i) =>
+        listItem(`n${i}`, `Note ${i}`, `Work/Note ${i}.md`)
+      ),
+      total: 6,
+      hasMore: false
+    } satisfies NoteListResponse)
+    act(() => {
+      mocks.handlers.created[0]({
+        note: listItem('n5', 'Note 5', 'Work/Note 5.md'),
+        source: 'internal'
+      })
+    })
+    await waitFor(() => expect(mocks.notesService.list).toHaveBeenCalledTimes(callsAfterBoot + 1))
+    await waitFor(() => expect(result.current.notes).toHaveLength(6))
   })
 })

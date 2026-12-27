@@ -8,7 +8,6 @@ import android.os.UserManager
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ProcessLifecycleOwner
 import com.memrynote.app.BuildConfig
-import com.memrynote.app.app.scaffold.ScaffoldStore
 import com.memrynote.app.core.AndroidErrorStrings
 import com.memrynote.app.core.CoreExecutor
 import com.memrynote.app.core.DevicePrefs
@@ -22,7 +21,12 @@ import com.memrynote.app.core.telemetry.Telemetry
 import com.memrynote.app.core.telemetry.TelemetryLaunch
 import com.memrynote.app.core.telemetry.TelemetryQueueStore
 import com.memrynote.app.design.AppearanceState
+import com.memrynote.app.features.auth.AuthStartup
+import com.memrynote.app.features.auth.ShellErrors
+import com.memrynote.app.features.unlock.AccountKeyConfirmationStore
 import com.memrynote.app.seams.AtomicSecretFiles
+import com.memrynote.app.seams.CameraPermission
+import com.memrynote.app.seams.CredentialManagerGoogleSignIn
 import com.memrynote.app.seams.DefaultNetworkSource
 import com.memrynote.app.seams.KeystoreProbe
 import com.memrynote.app.seams.KeystoreSecretBox
@@ -30,15 +34,16 @@ import com.memrynote.app.seams.KeystoreSecureStore
 import com.memrynote.app.seams.OkHttpTransport
 import com.memrynote.app.seams.PathReachability
 import com.memrynote.app.seams.ProcessExchangeHold
+import com.memrynote.app.seams.QrCodeScanner
 import com.memrynote.app.seams.SecretBox
 import com.memrynote.app.seams.SecretFiles
 import com.memrynote.app.seams.StoragePaths
 import com.memrynote.app.seams.SystemFileAttributes
 import com.memrynote.app.seams.VaultFiles
 import com.memrynote.core.RuntimeHost
-import com.memrynote.core.coreVersion
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
@@ -47,14 +52,20 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 
-class AppGraph(application: Application) {
+class AppGraph(application: Application, private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO) {
     val appContext: Context = application.applicationContext
     val syncEnvironmentName: String = BuildConfig.MEMRY_SYNC_ENVIRONMENT
+
+    @Volatile
+    var syncEnvironmentOverride: String? = null
+
+    val activityHost: ActivityHost = ActivityHost(fallbackContext = appContext)
     val executor: CoreExecutor = CoreExecutor()
     val appearance: AppearanceState = AppearanceState()
 
     val thisDevice: ThisDevice by lazy { ThisDevice(appContext) }
     val errorMapping: ErrorMapping by lazy { ErrorMapping(AndroidErrorStrings(appContext), thisDevice) }
+    val shellErrors: ShellErrors by lazy { ShellErrors(AndroidErrorStrings(appContext)) }
     val exceptionHandler: CoroutineExceptionHandler = coreExceptionHandler(mapping = { errorMapping })
     val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate + exceptionHandler)
 
@@ -120,6 +131,22 @@ class AppGraph(application: Application) {
             exchangeHold = exchangeHold
         )
     }
+    val keyConfirmation: AccountKeyConfirmationStore by lazy { AccountKeyConfirmationStore(prefs) }
+    val cameraPermission: CameraPermission by lazy {
+        CameraPermission(
+            context = appContext,
+            prefs = prefs,
+            host = activityHost,
+            emitter = shell.emitter
+        )
+    }
+    val qrScanner: QrCodeScanner by lazy {
+        QrCodeScanner(
+            context = appContext,
+            permission = cameraPermission,
+            host = activityHost
+        )
+    }
     val launchSnapshot: LaunchSnapshot by lazy { LaunchSnapshot(prefs) }
     val lifecycle: AppLifecycle by lazy { AppLifecycle() }
     val runtimeHost: Deferred<RuntimeHost> by lazy {
@@ -127,11 +154,18 @@ class AppGraph(application: Application) {
             executor.run { RuntimeHost() }
         }
     }
-    val scaffoldStore: ScaffoldStore =
-        ScaffoldStore(
-            readVersion = ::coreVersion,
-            runWork = executor::run
+    val authStartup: AuthStartup by lazy {
+        AuthStartup(
+            app = this,
+            google = {
+                CredentialManagerGoogleSignIn.create(
+                    appContext = appContext,
+                    serverClientId = BuildConfig.MEMRY_GOOGLE_SERVER_CLIENT_ID,
+                    host = activityHost
+                )
+            }
         )
+    }
 
     private val started = AtomicBoolean(false)
 
@@ -140,20 +174,20 @@ class AppGraph(application: Application) {
 
         // Read smallestScreenWidthDp on the main thread once at launch.
         thisDevice
-        // Start network reachability tracking and register the background exchange hold observer.
-        reachability
+        // Register the background exchange hold observer (ProcessLifecycleOwner requires main thread).
         ProcessLifecycleOwner.get().lifecycle.addObserver(exchangeHold)
         Log.attachTelemetry { message, code, subsystem ->
             telemetry.logged(message, code, subsystem)
         }
         // Start loading the native library and tokio runtime off the main thread.
         runtimeHost.start()
-        // Start the single event-hub consumer.
-        scope.launch { shell.consume() }
+        // Start network reachability tracking and the event-hub consumer off the main thread
+        // so ConnectivityManager IPC, HandlerThread startup, and StoragePaths do not block onCreate.
+        scope.launch(ioDispatcher) { reachability }
+        scope.launch(ioDispatcher) { shell.consume() }
 
-        // Kick off DevicePrefs load, then launch telemetry and report prior exits.
-        prefs.loaded.start()
-        scope.launch {
+        // Load DevicePrefs, restore launch snapshot, start telemetry, and report prior exits off the main thread.
+        scope.launch(ioDispatcher) {
             prefs.loaded.await()
             launchSnapshot.reload()
             TelemetryLaunch.start(
@@ -171,6 +205,7 @@ class AppGraph(application: Application) {
 
         lifecycle.onForeground {
             shell.foregrounded()
+            authStartup.onForeground()
             scope.launch { telemetry.becameActive() }
             scope.launch {
                 val host = runtimeHost.await()

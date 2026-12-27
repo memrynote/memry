@@ -88,9 +88,10 @@ pub fn claude_args(
     if computer {
         args.extend(["--add-dir", "/", "--permission-mode", "dontAsk"].map(OsString::from));
     }
-    if let Some((_, allowed)) = mcp
-        && !computer
-    {
+    // Under `--permission-mode dontAsk`, Claude Code auto-denies any MCP tool not listed in
+    // `--allowed-tools`, so computer-access turns must still allow the vault MCP tools (writes
+    // still stop at MemryNote's own write gate, and explicit deny rules remain enforced).
+    if let Some((_, allowed)) = mcp {
         let mut allowed = vec![allowed.to_owned()];
         if permissions.web_search_enabled {
             allowed.extend(WEB_TOOLS.map(str::to_owned));

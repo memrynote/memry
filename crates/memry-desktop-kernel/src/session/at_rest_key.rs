@@ -29,6 +29,7 @@ use memry_core::crypto::keys::{account_key_verifier, derive_vault_key, local_vau
 use memry_core::domain::agent_records;
 use memry_core::seams::secure_store::{SecureStore, SecureStoreKey};
 use tokio::runtime::Handle;
+use tokio::sync::broadcast;
 use zeroize::Zeroizing;
 
 /// Why the at-rest key could not be installed.
@@ -85,6 +86,7 @@ pub struct AtRestKeys {
     confirm: Mutex<Option<(Handle, ConfirmKey)>>,
     integrity_signed_out: IntegrityMark,
     account_key_expected: Mutex<AccountKeyExpected>,
+    key_changed: broadcast::Sender<()>,
 }
 
 /// The vault the key is for, how many guards hold it, and whether it is installed (sign-out
@@ -141,7 +143,20 @@ impl AtRestKeys {
             confirm: Mutex::default(),
             integrity_signed_out: signed_out,
             account_key_expected: Mutex::new(Arc::new(|| true)),
+            key_changed: broadcast::Sender::new(4),
         })
+    }
+
+    /// Subscribes to master-key availability notifications (e.g. encryption setup, recovery unlock,
+    /// or device linking completing after a vault is already open).
+    pub fn subscribe_key_changed(&self) -> broadcast::Receiver<()> {
+        self.key_changed.subscribe()
+    }
+
+    /// Notifies listeners (such as an open vault's ephemeral `AgentStore`) that a master key is
+    /// now available in the keychain.
+    pub fn notify_key_changed(&self) {
+        let _ = self.key_changed.send(());
     }
 
     /// Tells the key owner whether the signed-in account expects to hold a master key in the

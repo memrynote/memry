@@ -1,7 +1,7 @@
 import type { Context } from 'hono'
 
 import { DeviceRegisterRequestSchema } from '@memry/contracts/auth-api'
-import { safeBase64Decode } from '../lib/encoding'
+import { verifyEd25519 } from '../lib/encoding'
 import { AppError, ErrorCodes } from '../lib/errors'
 import { captureBusinessEvent, safeWaitUntil } from '../services/analytics'
 import { issueTokens } from '../services/auth'
@@ -14,25 +14,12 @@ const DEVICE_TEXT_UNSAFE_CHARS = /[\u0000-\u001F\u007F<>"'`&]/g
 const sanitizeDeviceText = (value: string, maxLength: number): string =>
   value.replace(DEVICE_TEXT_UNSAFE_CHARS, '').trim().slice(0, maxLength)
 
-export const verifyDeviceChallenge = async (
+export const verifyDeviceChallenge = (
   publicKeyBase64: string,
   challengePayload: string,
   signatureBase64: string
-): Promise<boolean> => {
-  const keyBytes = safeBase64Decode(publicKeyBase64)
-  const sigBytes = safeBase64Decode(signatureBase64)
-  const payloadBytes = new TextEncoder().encode(challengePayload)
-
-  const cryptoKey = await crypto.subtle.importKey(
-    'raw',
-    keyBytes,
-    { name: 'Ed25519', namedCurve: 'Ed25519' },
-    false,
-    ['verify']
-  )
-
-  return crypto.subtle.verify('Ed25519', cryptoKey, sigBytes, payloadBytes)
-}
+): Promise<boolean> =>
+  verifyEd25519(publicKeyBase64, signatureBase64, new TextEncoder().encode(challengePayload))
 
 export const registerDevice = async (c: Context<AppContext>): Promise<Response> => {
   const body = await c.req.json()
@@ -97,7 +84,12 @@ export const registerDevice = async (c: Context<AppContext>): Promise<Response> 
        SELECT 1 FROM devices WHERE user_id = ? AND auth_public_key = ? AND revoked_at IS NULL
      ) OR (SELECT COUNT(*) FROM devices WHERE user_id = ? AND revoked_at IS NULL) < ?
      ON CONFLICT(user_id, auth_public_key) DO UPDATE SET
-       name = excluded.name,
+       -- Keep a live device's custom label on renewal; clients send their hardware name
+       -- on re-registration, while explicit renames go through PATCH /devices/:id (#8106).
+       name = CASE
+         WHEN devices.revoked_at IS NULL AND TRIM(devices.name) != '' THEN devices.name
+         ELSE excluded.name
+       END,
        platform = excluded.platform,
        -- Same key, same hardware: an older build of the app re-registering
        -- sends no form factor and must not erase the one already known.

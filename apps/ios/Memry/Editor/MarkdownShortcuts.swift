@@ -36,63 +36,89 @@ enum MarkdownShortcut {
         var trailing = ""
     }
 
+    private static let headingRegex = try? NSRegularExpression(pattern: "^(#{1,6})\\s$")
+    private static let bulletRegex = try? NSRegularExpression(pattern: "^\\s?[-+*]\\s$")
+    private static let numberedRegex = try? NSRegularExpression(pattern: "^\\s?(\\d+)\\.\\s$")
+    private static let uncheckedRegex = try? NSRegularExpression(pattern: "^\\s?\\[\\s*\\]\\s$")
+    private static let checkedRegex = try? NSRegularExpression(pattern: "^\\s?\\[[Xx]\\]\\s$")
+    // `>` and every Unicode quotation mark (`\p{Quotation_Mark}`), which
+    // is also what iOS smart quotes turn a typed `"` into.
+    private static let quoteRegex = try? NSRegularExpression(
+        pattern: "^[>\"'\u{AB}\u{BB}\u{2018}-\u{201F}\u{2039}\u{203A}\u{2E42}\u{300C}-\u{300F}\u{301D}-\u{301F}\u{FE41}-\u{FE44}\u{FF02}\u{FF07}\u{FF62}\u{FF63}]\\s$"
+    )
+    private static let codeFenceRegex = try? NSRegularExpression(pattern: "^```(.*?)\\s$")
+    // `---`, and what iOS smart dashes make of it: `—-`.
+    private static let dividerRegex = try? NSRegularExpression(pattern: "^(---|\u{2014}-)$")
+
     /// The block rule `before` completes in a block of `kind`, or `nil`.
     /// Never on a column list or column, which hold no text.
     static func block(_ before: String, in kind: String) -> BlockRule? {
-        guard kind != "codeBlock", !NoteColumns.isStructural(kind), !before.contains("\u{FFFC}") else { return nil }
-        let length = (before as NSString).length
-        func matches(_ pattern: String) -> [String]? {
-            guard let regex = try? NSRegularExpression(pattern: pattern),
-                  let result = regex.firstMatch(in: before, range: NSRange(location: 0, length: length))
-            else { return nil }
-            return (0..<result.numberOfRanges).map {
-                let range = result.range(at: $0)
-                return range.location == NSNotFound ? "" : (before as NSString).substring(with: range)
+        guard kind != "codeBlock", !NoteColumns.isStructural(kind),
+              let last = before.last, last.isWhitespace || last == "-",
+              !before.contains("\u{FFFC}")
+        else { return nil }
+        let ns = before as NSString
+        let length = ns.length
+        let fullRange = NSRange(location: 0, length: length)
+        if last == "-" {
+            if dividerRegex?.firstMatch(in: before, range: fullRange) != nil {
+                return BlockRule(kind: "divider", prefixLength: length)
             }
+            return nil
         }
-        if let match = matches("^(#{1,6})\\s$") {
-            return BlockRule(kind: "heading", level: match[1].count, prefixLength: length)
+        if let result = headingRegex?.firstMatch(in: before, range: fullRange) {
+            return BlockRule(kind: "heading", level: result.range(at: 1).length, prefixLength: length)
         }
         // BlockNote's bullet rule refuses a heading.
-        if kind != "heading", matches("^\\s?[-+*]\\s$") != nil {
+        if kind != "heading", bulletRegex?.firstMatch(in: before, range: fullRange) != nil {
             return BlockRule(kind: "bulletListItem", prefixLength: length)
         }
-        if kind != "heading", let match = matches("^\\s?(\\d+)\\.\\s$"), let start = Int(match[1]) {
+        if kind != "heading",
+           let result = numberedRegex?.firstMatch(in: before, range: fullRange),
+           let start = Int(ns.substring(with: result.range(at: 1))) {
             return BlockRule(kind: "numberedListItem", props: start == 1 ? [:] : ["start": String(start)], prefixLength: length)
         }
-        if matches("^\\s?\\[\\s*\\]\\s$") != nil {
+        if uncheckedRegex?.firstMatch(in: before, range: fullRange) != nil {
             return BlockRule(kind: "checkListItem", props: ["checked": "false"], prefixLength: length)
         }
-        if matches("^\\s?\\[[Xx]\\]\\s$") != nil {
+        if checkedRegex?.firstMatch(in: before, range: fullRange) != nil {
             return BlockRule(kind: "checkListItem", props: ["checked": "true"], prefixLength: length)
         }
-        // `>` and every Unicode quotation mark (`\p{Quotation_Mark}`), which
-        // is also what iOS smart quotes turn a typed `"` into.
-        if matches("^[>\"'\u{AB}\u{BB}\u{2018}-\u{201F}\u{2039}\u{203A}\u{2E42}\u{300C}-\u{300F}\u{301D}-\u{301F}\u{FE41}-\u{FE44}\u{FF02}\u{FF07}\u{FF62}\u{FF63}]\\s$") != nil {
+        if quoteRegex?.firstMatch(in: before, range: fullRange) != nil {
             return BlockRule(kind: "quote", prefixLength: length)
         }
-        if let match = matches("^```(.*?)\\s$") {
+        if let result = codeFenceRegex?.firstMatch(in: before, range: fullRange) {
             // `getLanguageId(options, name) ?? name`, as BlockNote's rule does.
-            let name = match[1].trimmingCharacters(in: .whitespaces)
+            let name = ns.substring(with: result.range(at: 1)).trimmingCharacters(in: .whitespaces)
             let language = CodeLanguage.id(for: name) ?? name
             return BlockRule(kind: "codeBlock", props: language.isEmpty ? [:] : ["language": language], prefixLength: length)
-        }
-        // `---`, and what iOS smart dashes make of it: `—-`.
-        if matches("^(---|\u{2014}-)$") != nil {
-            return BlockRule(kind: "divider", prefixLength: length)
         }
         return nil
     }
 
-    /// TipTap's mark rules, in the order the editor registers them.
-    private static let markRules: [(mark: String, pattern: String, trailing: String)] = [
-        ("code", "(?:^|[^`])(`([^`]+)`)$", ""),
-        ("code", "(?:^|[^`])(`([^`]+)` )$", " "),
-        ("bold", "(?:^|\\s)(\\*\\*(?!\\s+\\*\\*)([^*]+)\\*\\*(?!\\s+\\*\\*))$", ""),
-        ("bold", "(?:^|\\s)(__(?!\\s+__)([^_]+)__(?!\\s+__))$", ""),
-        ("italic", "(?:^|\\s)(\\*(?!\\s+\\*)([^*]+)\\*(?!\\s+\\*))$", ""),
-        ("italic", "(?:^|\\s)(_(?!\\s+_)([^_]+)_(?!\\s+_))$", ""),
-        ("strike", "(?:^|\\s)(~~(?!\\s+~~)([^~]+)~~(?!\\s+~~))$", ""),
+    private struct CompiledMarkRule {
+        let mark: String
+        let regex: NSRegularExpression?
+        let trailing: String
+    }
+
+    /// TipTap's mark rules, precompiled in the order the editor registers them.
+    private static let codeBacktickRules: [CompiledMarkRule] = [
+        CompiledMarkRule(mark: "code", regex: try? NSRegularExpression(pattern: "(?:^|[^`])(`([^`]+)`)$"), trailing: ""),
+    ]
+    private static let codeSpaceRules: [CompiledMarkRule] = [
+        CompiledMarkRule(mark: "code", regex: try? NSRegularExpression(pattern: "(?:^|[^`])(`([^`]+)` )$"), trailing: " "),
+    ]
+    private static let starMarkRules: [CompiledMarkRule] = [
+        CompiledMarkRule(mark: "bold", regex: try? NSRegularExpression(pattern: "(?:^|\\s)(\\*\\*(?!\\s+\\*\\*)([^*]+)\\*\\*(?!\\s+\\*\\*))$"), trailing: ""),
+        CompiledMarkRule(mark: "italic", regex: try? NSRegularExpression(pattern: "(?:^|\\s)(\\*(?!\\s+\\*)([^*]+)\\*(?!\\s+\\*))$"), trailing: ""),
+    ]
+    private static let underscoreMarkRules: [CompiledMarkRule] = [
+        CompiledMarkRule(mark: "bold", regex: try? NSRegularExpression(pattern: "(?:^|\\s)(__(?!\\s+__)([^_]+)__(?!\\s+__))$"), trailing: ""),
+        CompiledMarkRule(mark: "italic", regex: try? NSRegularExpression(pattern: "(?:^|\\s)(_(?!\\s+_)([^_]+)_(?!\\s+_))$"), trailing: ""),
+    ]
+    private static let strikeMarkRules: [CompiledMarkRule] = [
+        CompiledMarkRule(mark: "strike", regex: try? NSRegularExpression(pattern: "(?:^|\\s)(~~(?!\\s+~~)([^~]+)~~(?!\\s+~~))$"), trailing: ""),
     ]
 
     /// TipTap's input-rule guard: no rule runs with a character carrying the
@@ -108,15 +134,25 @@ enum MarkdownShortcut {
     /// The mark rule `before` completes, or `nil`. Outside a code block only,
     /// where ProseMirror runs no input rules, and never on a layout row.
     static func mark(_ before: String, in kind: String) -> MarkRule? {
-        guard kind != "codeBlock", !NoteColumns.isStructural(kind) else { return nil }
-        let range = NSRange(location: 0, length: (before as NSString).length)
-        for rule in markRules {
-            guard let regex = try? NSRegularExpression(pattern: rule.pattern),
+        guard kind != "codeBlock", !NoteColumns.isStructural(kind), let lastByte = before.utf8.last else { return nil }
+        let rules: [CompiledMarkRule]
+        switch lastByte {
+        case 0x60: rules = codeBacktickRules       // '`'
+        case 0x20: rules = codeSpaceRules          // ' '
+        case 0x2A: rules = starMarkRules           // '*'
+        case 0x5F: rules = underscoreMarkRules     // '_'
+        case 0x7E: rules = strikeMarkRules         // '~'
+        default: return nil
+        }
+        let ns = before as NSString
+        let range = NSRange(location: 0, length: ns.length)
+        for rule in rules {
+            guard let regex = rule.regex,
                   let result = regex.firstMatch(in: before, range: range)
             else { continue }
             let content = result.range(at: 2)
             guard content.length > 0,
-                  (before as NSString).substring(with: content).trimmingCharacters(in: .whitespaces).isEmpty == false
+                  ns.substring(with: content).trimmingCharacters(in: .whitespaces).isEmpty == false
             else { continue }
             return MarkRule(mark: rule.mark, match: result.range(at: 1), content: content, trailing: rule.trailing)
         }

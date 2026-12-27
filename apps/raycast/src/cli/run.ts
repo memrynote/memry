@@ -2,6 +2,7 @@ import { execFile } from "node:child_process";
 import { getPreferenceValues } from "@raycast/api";
 import { isElectronApp } from "./locate";
 import type { Cli } from "./locate";
+import { invalidateReadinessCache, isReadinessFailureMessage } from "./readiness-cache";
 
 /** User text for `--stdin-json`, so it never meets the CLI's argv grammar (`crates/memrynote-cli/src/parse/stdin_json.rs`). */
 export type CliInput = { positionals?: string[]; flags?: Record<string, string | string[]> };
@@ -17,11 +18,14 @@ const MAX_BUFFER = 256 * 1024 * 1024;
 export class MemryCliError extends Error {
   /** True when the file could not be started at all (missing, not executable). */
   readonly notRunnable: boolean;
+  /** True when `execMemry` refused an Electron build without starting it. */
+  readonly electronRefused: boolean;
 
-  constructor(message: string, notRunnable = false) {
+  constructor(message: string, notRunnable = false, electronRefused = false) {
     super(message);
     this.name = "MemryCliError";
     this.notRunnable = notRunnable;
+    this.electronRefused = electronRefused;
   }
 }
 
@@ -59,11 +63,15 @@ export function execMemry(
   const command = args.slice(0, 2).join(" ");
   if (cli.app && isElectronApp(cli.app)) {
     console.warn(`memrynote ${command} refused: ${cli.app} is the Electron build`);
-    return Promise.reject(new MemryCliError("This MemryNote is the old Electron build. Update MemryNote."));
+    invalidateReadinessCache();
+    return Promise.reject(
+      new MemryCliError("This MemryNote is the old Electron build. Update MemryNote.", false, true),
+    );
   }
   return new Promise((resolve, reject) => {
     const fail = (message: string, notRunnable = false) => {
       console.warn(`memrynote ${command} failed: ${message}`);
+      if (notRunnable || isReadinessFailureMessage(message)) invalidateReadinessCache();
       reject(new MemryCliError(message, notRunnable));
     };
     const child = execFile(

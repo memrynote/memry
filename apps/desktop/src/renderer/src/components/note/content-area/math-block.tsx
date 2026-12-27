@@ -1,7 +1,4 @@
-import 'katex/dist/katex.min.css'
-
-import { useState } from 'react'
-import { renderToString } from 'katex'
+import { useEffect, useState } from 'react'
 import { createReactBlockSpec } from '@blocknote/react'
 import { mathBlockConfig } from '@memry/editor-schema/blocks'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -12,14 +9,39 @@ import { cn } from '@/lib/utils'
 import { useT } from '@memry/i18n/renderer'
 
 /**
- * KaTeX is imported, not lazily loaded, because it is already in this bundle:
- * `@streamdown/math` (AI chat markdown) and `mermaid` both depend on the same
- * `katex@0.16` copy, and `apps/desktop` now declares it directly so the block
- * and those two resolve to one module rather than two. What this block adds to
- * the renderer is the stylesheet and its fonts, which the other two never
- * import — the JS was already paid for. The mobile WebView pays neither: its
- * touch spec renders the source (#2032 is why that bundle counts bytes).
+ * KaTeX (~390 KB + font CSS) is loaded lazily on the first math block that
+ * mounts with a formula, then cached at module scope so subsequent formulas
+ * render synchronously without flicker. Ordinary markdown notes pay 0 bytes.
  */
+type KatexRenderToString = (
+  tex: string,
+  options?: { displayMode?: boolean; throwOnError?: boolean }
+) => string
+
+let cachedRenderToString: KatexRenderToString | null = null
+let katexLoadPromise: Promise<KatexRenderToString> | null = null
+
+function loadKatex(): Promise<KatexRenderToString> {
+  if (cachedRenderToString) return Promise.resolve(cachedRenderToString)
+  // Loaded lazily so KaTeX and its stylesheet stay out of the cold note-editor bundle.
+  katexLoadPromise ??= Promise.all([import('katex'), import('katex/dist/katex.min.css')])
+    .then(([mod]) => {
+      cachedRenderToString = mod.renderToString
+      return mod.renderToString
+    })
+    .catch((err: unknown) => {
+      katexLoadPromise = null
+      throw err
+    })
+  return katexLoadPromise
+}
+
+/** Test-only reset for the cached dynamic KaTeX loader. */
+export function resetKatexLoaderForTests(): void {
+  cachedRenderToString = null
+  katexLoadPromise = null
+}
+
 interface MathBlockNode {
   props: { latex: string }
 }
@@ -41,7 +63,10 @@ interface MathBlockEditor {
  * `\url` and `\includegraphics` are refused and the returned markup carries no
  * URL the user did not see — that is what makes it safe to insert as HTML.
  */
-function renderFormula(latex: string): { markup: string } | { error: string } {
+function renderFormula(
+  renderToString: KatexRenderToString,
+  latex: string
+): { markup: string } | { error: string } {
   try {
     return { markup: renderToString(latex, { displayMode: true, throwOnError: true }) }
   } catch (err) {
@@ -60,9 +85,38 @@ export function MathBlockRenderer({ block, editor }: { block: MathBlockNode; edi
   // of the textarea with it.
   const [draft, setDraft] = useState(latex)
   const [isEditing, setIsEditing] = useState(false)
+  const [katexRenderer, setKatexRenderer] = useState<KatexRenderToString | null>(
+    () => cachedRenderToString
+  )
+  const [loadError, setLoadError] = useState<string | null>(null)
 
-  const preview = renderFormula(isEditing ? draft : latex)
   const source = isEditing ? draft : latex
+
+  useEffect(() => {
+    if (!source || katexRenderer) return undefined
+    let cancelled = false
+    void loadKatex()
+      .then((fn) => {
+        if (!cancelled) {
+          setLoadError(null)
+          setKatexRenderer(() => fn)
+        }
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) setLoadError(extractErrorMessage(err, source))
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [source, katexRenderer])
+
+  const preview = !source
+    ? null
+    : katexRenderer
+      ? renderFormula(katexRenderer, source)
+      : loadError
+        ? { error: loadError }
+        : null
 
   const openEditor = (open: boolean): void => {
     if (open) {
@@ -97,6 +151,13 @@ export function MathBlockRenderer({ block, editor }: { block: MathBlockNode; edi
                 <Sigma className="size-4" />
                 {t('editor.math.empty')}
               </>
+            ) : preview === null ? (
+              <span
+                className="max-w-full overflow-x-auto overflow-y-hidden font-mono text-xs text-muted-foreground"
+                aria-busy="true"
+              >
+                {source}
+              </span>
             ) : 'markup' in preview ? (
               // KaTeX escapes every character of the source it echoes and
               // refuses link commands under the default `trust: false`, so the

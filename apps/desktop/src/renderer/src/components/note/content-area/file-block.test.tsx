@@ -227,7 +227,7 @@ describe('file block helpers', () => {
     expect(parseFileBlockMarker(aligned)).toEqual({ ...base, align: 'center' })
   })
 
-  it('renders empty, generic, transfer, and pdf previews through the block spec', () => {
+  it('renders empty, generic, transfer, and pdf previews through the block spec', async () => {
     const Render = (createFileBlock as any).render
 
     const { container, rerender } = render(
@@ -304,7 +304,7 @@ describe('file block helpers', () => {
         }}
       />
     )
-    expect(screen.getAllByTestId('pdf-document').length).toBeGreaterThan(0)
+    expect((await screen.findAllByTestId('pdf-document')).length).toBeGreaterThan(0)
     fireEvent.click(screen.getAllByText('load pdf')[0])
     // Resize handle appears once the PDF has loaded.
     const resizeHandle = screen.getByRole('slider')
@@ -328,7 +328,7 @@ describe('file block helpers', () => {
     expect(screen.queryByRole('slider')).toBeNull()
   })
 
-  it('commits a resized width to the block prop via the editor', () => {
+  it('commits a resized width to the block prop via the editor', async () => {
     const Render = (createFileBlock as any).render
     const updateBlock = vi.fn()
     const block = {
@@ -341,7 +341,7 @@ describe('file block helpers', () => {
     }
 
     render(<Render editor={{ updateBlock }} block={block} />)
-    fireEvent.click(screen.getAllByText('load pdf')[0])
+    fireEvent.click((await screen.findAllByText('load pdf'))[0])
 
     const handle = screen.getByRole('slider')
     fireEvent.keyDown(handle, { key: 'ArrowRight' })
@@ -369,7 +369,7 @@ describe('file block helpers', () => {
         }}
       />
     )
-    fireEvent.click(screen.getAllByText('load pdf')[0])
+    fireEvent.click((await screen.findAllByText('load pdf'))[0])
     // The first page's aspect lands asynchronously from pdf.js.
     await screen.findByTestId('pdf-embed-sizer')
 
@@ -389,7 +389,7 @@ describe('file block helpers', () => {
     expect(screen.getByText('1 / 2')).toBeInTheDocument()
   })
 
-  it('keeps single-page PDFs chromeless (no page controls)', () => {
+  it('keeps single-page PDFs chromeless (no page controls)', async () => {
     const Render = (createFileBlock as any).render
     mocks.pdfPageCount = 1
 
@@ -405,14 +405,14 @@ describe('file block helpers', () => {
         }}
       />
     )
-    fireEvent.click(screen.getAllByText('load pdf')[0])
+    fireEvent.click((await screen.findAllByText('load pdf'))[0])
 
     expect(screen.queryByText('1 / 1')).toBeNull()
     // The rest of the chrome-free embed still works.
     expect(screen.getByRole('slider')).toBeInTheDocument()
   })
 
-  it('commits an alignment to the block prop via the editor', () => {
+  it('commits an alignment to the block prop via the editor', async () => {
     const Render = (createFileBlock as any).render
     const updateBlock = vi.fn()
     const block = {
@@ -425,7 +425,7 @@ describe('file block helpers', () => {
     }
 
     render(<Render editor={{ updateBlock }} block={block} />)
-    fireEvent.click(screen.getAllByText('load pdf')[0])
+    fireEvent.click((await screen.findAllByText('load pdf'))[0])
     fireEvent.click(screen.getByLabelText('phaseF.componentsNoteContentAreaFileBlock.alignRight'))
 
     expect(updateBlock).toHaveBeenCalledWith(block, {

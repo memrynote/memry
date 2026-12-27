@@ -55,6 +55,8 @@ describe('D1 schema', () => {
         'crdt_snapshots',
         'upload_sessions',
         'blob_chunks',
+        'pack_backfill_dirty',
+        'pack_backfill_state',
         'google_calendar_channels',
         'release_download_counts'
       ])
@@ -82,6 +84,7 @@ describe('D1 schema', () => {
         'idx_refresh_device',
         'idx_refresh_tokens_expires',
         'idx_refresh_tokens_revoked_rotated',
+        'idx_refresh_tokens_device_active',
         'idx_linking_user',
         'idx_linking_expires',
         'idx_linking_status',
@@ -96,6 +99,8 @@ describe('D1 schema', () => {
         'idx_upload_expires',
         'idx_blob_chunks_hash',
         'idx_blob_chunks_orphans',
+        'idx_blob_chunks_r2_key',
+        'idx_pack_backfill_dirty_kind_ready',
         'idx_bootstrap_sessions_expires',
         'idx_google_channels_user',
         'idx_google_channels_expires'
@@ -796,6 +801,55 @@ describe('D1 schema', () => {
         expect.arrayContaining(['idx_refresh_tokens_expires', 'idx_refresh_tokens_revoked_rotated'])
       )
       expect(indexNames('bootstrap_sessions')).toContain('idx_bootstrap_sessions_expires')
+    })
+  })
+
+  describe('0033_pack_backfill_dirty_and_read_indexes', () => {
+    it('adds dirty-vault tracking tables and covering read indexes idempotently without modifying existing rows', () => {
+      const db = new Database(':memory:')
+      for (const file of migrationFiles().filter((name) => name < '0033')) {
+        db.exec(loadMigrationSql(file))
+      }
+      db.prepare(
+        `INSERT INTO users (id, email, auth_method, created_at, updated_at)
+         VALUES ('user-1', 'a@b.com', 'otp', 1, 1)`
+      ).run()
+      db.prepare(
+        `INSERT INTO devices (id, user_id, name, platform, app_version, auth_public_key, created_at, updated_at)
+         VALUES ('dev-1', 'user-1', 'Mac', 'macos', '1.0.0', 'pk', 1, 1)`
+      ).run()
+      db.prepare(
+        `INSERT INTO blob_chunks (id, hash, user_id, vault_id, r2_key, size_bytes, ref_count, created_at)
+         VALUES ('chunk-1', 'h1', 'user-1', 'vault-1', 'user-1/vaults/vault-1/chunks/h1', 100, 0, 1)`
+      ).run()
+      db.prepare(
+        `INSERT INTO refresh_tokens (id, user_id, device_id, token_hash, expires_at, rotated_at, revoked, created_at)
+         VALUES ('rt-1', 'user-1', 'dev-1', 'th-1', 500, NULL, 0, 100)`
+      ).run()
+
+      const migrationSql = loadMigrationSql('0033_pack_backfill_dirty_and_read_indexes.sql')
+      db.exec(migrationSql)
+      db.exec(migrationSql)
+
+      expect(
+        db.prepare('SELECT id, r2_key, ref_count FROM blob_chunks WHERE id = ?').get('chunk-1')
+      ).toEqual({
+        id: 'chunk-1',
+        r2_key: 'user-1/vaults/vault-1/chunks/h1',
+        ref_count: 0
+      })
+      expect(
+        db.prepare('SELECT id, device_id, revoked FROM refresh_tokens WHERE id = ?').get('rt-1')
+      ).toEqual({ id: 'rt-1', device_id: 'dev-1', revoked: 0 })
+
+      const indexNames = (table: string): string[] =>
+        (db.prepare(`PRAGMA index_list(${table})`).all() as Array<{ name: string }>).map(
+          (idx) => idx.name
+        )
+
+      expect(indexNames('blob_chunks')).toContain('idx_blob_chunks_r2_key')
+      expect(indexNames('refresh_tokens')).toContain('idx_refresh_tokens_device_active')
+      expect(indexNames('pack_backfill_dirty')).toContain('idx_pack_backfill_dirty_kind_ready')
     })
   })
 

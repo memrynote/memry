@@ -256,34 +256,47 @@ impl<'c> VectorStore<'c> {
     /// stale version keeps serving until it is re-embedded, as on desktop.
     /// Another model's vectors never serve. Each row borrows SQLite's column
     /// buffers directly so large vaults never materialize every vector in RAM.
+    /// Rows are visited in storage order (not sorted by `note_id, window`).
     pub fn scan_each(
         &self,
         vector_key: &str,
         mut visit: impl FnMut(&str, u32, &[u8]) -> Result<(), StorageError>,
     ) -> Result<(), StorageError> {
+        // Every write to `note_vectors` goes through `replace_note`/`prune`
+        // atomically with `note_vector_state`, so when every state row matches
+        // `vector_key` we can stream `note_vectors` directly in rowid order
+        // with zero per-row PK lookups. Dropping the unused `ORDER BY` keeps
+        // both paths on sequential rowid B-tree pages instead of random
+        // secondary-index seeks.
+        let (has_matching, has_other): (bool, bool) = self
+            .conn
+            .prepare_cached(
+                "SELECT EXISTS(SELECT 1 FROM note_vector_state WHERE vector_key = ?1),
+                        EXISTS(SELECT 1 FROM note_vector_state WHERE vector_key <> ?1)",
+            )
+            .and_then(|mut s| s.query_row([vector_key], |row| Ok((row.get(0)?, row.get(1)?))))
+            .map_err(failed)?;
+        if !has_matching {
+            return Ok(());
+        }
+        if !has_other {
+            let mut statement = self
+                .conn
+                .prepare_cached("SELECT note_id, window, embedding FROM note_vectors")
+                .map_err(failed)?;
+            let mut rows = statement.query([]).map_err(failed)?;
+            return drive_scan_rows(&mut rows, &mut visit);
+        }
         let mut statement = self
             .conn
-            .prepare(
+            .prepare_cached(
                 "SELECT v.note_id, v.window, v.embedding
-                 FROM note_vectors v JOIN note_vector_state s ON s.note_id = v.note_id
-                 WHERE s.vector_key = ?1
-                 ORDER BY v.note_id, v.window",
+                 FROM note_vectors v CROSS JOIN note_vector_state s ON s.note_id = v.note_id
+                 WHERE s.vector_key = ?1",
             )
             .map_err(failed)?;
         let mut rows = statement.query([vector_key]).map_err(failed)?;
-        while let Some(row) = rows.next().map_err(failed)? {
-            let note_id = row
-                .get_ref(0)
-                .and_then(|v| Ok(v.as_str()?))
-                .map_err(failed)?;
-            let window: u32 = row.get(1).map_err(failed)?;
-            let embedding = row
-                .get_ref(2)
-                .and_then(|v| Ok(v.as_blob()?))
-                .map_err(failed)?;
-            visit(note_id, window, embedding)?;
-        }
-        Ok(())
+        drive_scan_rows(&mut rows, &mut visit)
     }
 
     /// How many notes have vectors built with `vector_key`, at any input version.
@@ -296,6 +309,25 @@ impl<'c> VectorStore<'c> {
             )
             .map_err(failed)
     }
+}
+
+fn drive_scan_rows(
+    rows: &mut rusqlite::Rows<'_>,
+    visit: &mut impl FnMut(&str, u32, &[u8]) -> Result<(), StorageError>,
+) -> Result<(), StorageError> {
+    while let Some(row) = rows.next().map_err(failed)? {
+        let note_id = row
+            .get_ref(0)
+            .and_then(|v| Ok(v.as_str()?))
+            .map_err(failed)?;
+        let window: u32 = row.get(1).map_err(failed)?;
+        let embedding = row
+            .get_ref(2)
+            .and_then(|v| Ok(v.as_blob()?))
+            .map_err(failed)?;
+        visit(note_id, window, embedding)?;
+    }
+    Ok(())
 }
 
 fn failed(error: rusqlite::Error) -> StorageError {

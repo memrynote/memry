@@ -1,6 +1,4 @@
-import AVKit
 import MemryCore
-import PDFKit
 import SwiftUI
 
 // IB10 / IB11 / IB12. The body of a detail, per type (Paper 10-12 and the
@@ -166,12 +164,10 @@ struct InboxDetailContent: View {
 
     private var pdfBody: some View {
         VStack(alignment: .leading, spacing: Tokens.Space.inset) {
-            if let file, let page = PDFDocument(url: file)?.page(at: 0) {
-                Image(uiImage: page.thumbnail(of: CGSize(width: 600, height: 800), for: .mediaBox))
-                    .resizable()
-                    .scaledToFit()
-                    .clipShape(.rect(cornerRadius: Tokens.Radius.card))
-                    .accessibilityHidden(true)
+            if let file {
+                InboxPDFPreview(file: file) {
+                    fileElsewhere
+                }
             } else {
                 fileElsewhere
             }
@@ -184,9 +180,7 @@ struct InboxDetailContent: View {
 
     @ViewBuilder private var videoBody: some View {
         if let file {
-            VideoPlayer(player: AVPlayer(url: file))
-                .frame(height: 240)
-                .clipShape(.rect(cornerRadius: Tokens.Radius.card))
+            InboxVideoPlayer(file: file)
         } else {
             fileElsewhere
         }

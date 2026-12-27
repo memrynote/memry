@@ -13,15 +13,22 @@ import com.memrynote.app.core.ThisDevice
 import com.memrynote.core.SecureStoreException
 import com.memrynote.core.SecureStoreKey
 import java.io.IOException
+import java.security.InvalidKeyException
 import java.security.ProviderException
 import java.security.UnrecoverableKeyException
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import javax.crypto.AEADBadTagException
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
+import javax.crypto.spec.SecretKeySpec
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
@@ -367,5 +374,230 @@ class KeystoreSecureStoreTest {
         } catch (e: SecureStoreException.Failed) {
             assertTrue("unexpected description: ${e.what}", e.what.startsWith("keystore $op failed, "))
         }
+    }
+
+    @Test
+    fun androidWrappingKeyStoreCachesHandleInvalidatesOnDeleteAndSkipsCachingNull() {
+        var backingKey: SecretKey? = null
+        val loads = AtomicInteger(0)
+        val generates = AtomicInteger(0)
+        val deletes = AtomicInteger(0)
+
+        val store =
+            AndroidWrappingKeyStore(
+                loadExisting = {
+                    loads.incrementAndGet()
+                    backingKey
+                },
+                generateNew = {
+                    generates.incrementAndGet()
+                    KeyGenerator.getInstance("AES").apply { init(256) }.generateKey().also {
+                        backingKey = it
+                    }
+                },
+                deleteEntry = {
+                    deletes.incrementAndGet()
+                    backingKey = null
+                }
+            )
+
+        // Absent key is not cached as null.
+        val dummyKey: SecretKey = SecretKeySpec(ByteArray(32) { 9 }, "AES")
+        assertNull(store.get())
+        assertNull(store.get())
+        assertEquals(2, loads.get())
+        assertFalse(store.invalidate(dummyKey))
+
+        // Generating populates cache; subsequent get/getOrCreate hit memory without reloading.
+        val created = store.getOrCreate()
+        assertEquals(1, generates.get())
+        repeat(50) {
+            assertSame(created, store.get())
+            assertSame(created, store.getOrCreate())
+        }
+        assertEquals(3, loads.get())
+        assertEquals(1, generates.get())
+
+        // Invalidating with a mismatched key handle does NOT evict the active cached handle.
+        assertFalse(store.invalidate(dummyKey))
+        assertSame(created, store.get())
+        assertEquals(3, loads.get())
+
+        // Invalidating with the matching handle evicts cache so the next lookup reloads from backing store.
+        assertTrue(store.invalidate(created))
+        assertFalse(store.invalidate(created))
+        assertSame(created, store.get())
+        assertEquals(4, loads.get())
+
+        // Delete evicts cache and deletes backing entry.
+        store.delete()
+        assertEquals(1, deletes.get())
+        assertNull(store.get())
+        assertEquals(5, loads.get())
+    }
+
+    @Test
+    fun androidWrappingKeyStoreDeduplicatesConcurrentGetOrCreate() {
+        var backingKey: SecretKey? = null
+        val generates = AtomicInteger(0)
+        val store =
+            AndroidWrappingKeyStore(
+                loadExisting = { backingKey },
+                generateNew = {
+                    generates.incrementAndGet()
+                    Thread.sleep(20)
+                    KeyGenerator.getInstance("AES").apply { init(256) }.generateKey().also {
+                        backingKey = it
+                    }
+                },
+                deleteEntry = { backingKey = null }
+            )
+
+        val threads = 8
+        val startGate = CountDownLatch(1)
+        val pool = Executors.newFixedThreadPool(threads)
+        try {
+            val futures =
+                List(threads) {
+                    pool.submit<SecretKey> {
+                        startGate.await(5, TimeUnit.SECONDS)
+                        store.getOrCreate()
+                    }
+                }
+            startGate.countDown()
+            val results = futures.map { it.get(5, TimeUnit.SECONDS) }
+            assertEquals(1, generates.get())
+            val expected = results.first()
+            for (actual in results) {
+                assertSame(expected, actual)
+            }
+        } finally {
+            pool.shutdownNow()
+        }
+    }
+
+    @Test
+    fun keystoreSecretBoxInvalidatesAndReloadsOnceOnInvalidKeyWithoutEvictingOnBadTag() {
+        val invalidKey: SecretKey = SecretKeySpec(ByteArray(3) { 1 }, "AES")
+        val validKey: SecretKey = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
+        val loads = AtomicInteger(0)
+        var currentKey: SecretKey = invalidKey
+
+        val wrappingStore =
+            AndroidWrappingKeyStore(
+                loadExisting = {
+                    val count = loads.incrementAndGet()
+                    if (count == 1) {
+                        currentKey
+                    } else {
+                        currentKey = validKey
+                        validKey
+                    }
+                },
+                generateNew = { validKey },
+                deleteEntry = {}
+            )
+
+        // Seed cache with the invalid handle (simulating an invalidated TEE handle).
+        assertSame(invalidKey, wrappingStore.get())
+        assertEquals(1, loads.get())
+
+        val box = KeystoreSecretBox(wrappingStore)
+        val aad = "com.memry.sync/access-token".toByteArray()
+        val plaintext = "jwt-payload".toByteArray()
+
+        // First seal hits InvalidKeyException on cached handle, invalidates, reloads validKey, and succeeds.
+        val sealed = box.seal(aad, plaintext)
+        assertEquals(2, loads.get())
+        assertArrayEquals(plaintext, box.open(aad, sealed))
+        assertEquals(2, loads.get())
+
+        // AEADBadTagException from wrong AAD must NOT evict the healthy cached handle.
+        try {
+            box.open("wrong-aad".toByteArray(), sealed)
+            fail("expected AEADBadTagException")
+        } catch (_: AEADBadTagException) {
+            // expected
+        }
+        assertArrayEquals(plaintext, box.open(aad, sealed))
+        assertEquals(2, loads.get())
+    }
+
+    @Test
+    fun keystoreSecretBoxAvoidsDoubleIpcOnColdInvalidKeyAndRetriesOnceOnStaleCachedKey() {
+        val permanentlyInvalid: SecretKey = SecretKeySpec(ByteArray(3) { 2 }, "AES")
+        val loads = AtomicInteger(0)
+        val wrappingStore =
+            AndroidWrappingKeyStore(
+                loadExisting = {
+                    loads.incrementAndGet()
+                    permanentlyInvalid
+                },
+                generateNew = { permanentlyInvalid },
+                deleteEntry = {}
+            )
+
+        val box = KeystoreSecretBox(wrappingStore)
+
+        // Cold start (fromCache = false): loads once, evicts invalid key, throws without redundant second IPC.
+        try {
+            box.seal("aad".toByteArray(), "secret".toByteArray())
+            fail("expected InvalidKeyException")
+        } catch (_: InvalidKeyException) {
+            // expected
+        }
+        assertEquals(1, loads.get())
+        assertFalse(wrappingStore.invalidate(permanentlyInvalid))
+
+        // Warm cache hit (fromCache = true): seed cache, then fail -> evicts and retries exactly once, then evicts.
+        assertSame(permanentlyInvalid, wrappingStore.get())
+        assertEquals(2, loads.get())
+        try {
+            box.seal("aad".toByteArray(), "secret".toByteArray())
+            fail("expected InvalidKeyException")
+        } catch (_: InvalidKeyException) {
+            // expected
+        }
+        assertEquals(3, loads.get())
+        assertFalse(wrappingStore.invalidate(permanentlyInvalid))
+    }
+
+    @Test
+    fun keystoreSecretBoxInvalidateExpectedDoesNotEvictFreshlyReloadedKeyFromConcurrentCaller() {
+        val staleKey: SecretKey = SecretKeySpec(ByteArray(3) { 3 }, "AES")
+        val freshKey: SecretKey = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
+        val loads = AtomicInteger(0)
+        var backing: SecretKey = staleKey
+        val store =
+            AndroidWrappingKeyStore(
+                loadExisting = {
+                    loads.incrementAndGet()
+                    backing
+                },
+                generateNew = { freshKey },
+                deleteEntry = {}
+            )
+
+        // Two callers observe staleKey from cache.
+        val firstLookup = store.getWithOrigin()!!
+        assertFalse(firstLookup.fromCache)
+        val secondLookup = store.getWithOrigin()!!
+        assertTrue(secondLookup.fromCache)
+        assertSame(staleKey, secondLookup.key)
+
+        // Caller 1 rotates and reloads freshKey.
+        backing = freshKey
+        assertTrue(store.invalidate(firstLookup.key))
+        val reloaded = store.getWithOrigin()!!
+        assertFalse(reloaded.fromCache)
+        assertSame(freshKey, reloaded.key)
+        assertEquals(2, loads.get())
+
+        // Caller 2 tries to invalidate staleKey; must NOT evict freshKey.
+        assertFalse(store.invalidate(secondLookup.key))
+        val afterStaleInvalidate = store.getWithOrigin()!!
+        assertTrue(afterStaleInvalidate.fromCache)
+        assertSame(freshKey, afterStaleInvalidate.key)
+        assertEquals(2, loads.get())
     }
 }

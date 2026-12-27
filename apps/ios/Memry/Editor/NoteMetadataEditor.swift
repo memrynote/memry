@@ -302,14 +302,9 @@ enum NotePropertyDate {
             guard components.isValidDate(in: calendar) else { return nil }
             return calendar.date(from: components)
         }
-        let fractional = ISO8601DateFormatter()
-        fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        if let date = fractional.date(from: trimmed) { return date }
-        let plain = ISO8601DateFormatter()
-        plain.formatOptions = [.withInternetDateTime]
-        if let date = plain.date(from: trimmed) { return date }
+        if let date = ISO8601FastParser.parse(trimmed) { return date }
         // Desktop's pattern allows a missing `Z`, read as UTC like the rest.
-        return plain.date(from: trimmed + "Z")
+        return ISO8601FastParser.parse(trimmed + "Z")
     }
 
     /// The stored form of a picked day: its local midnight as
@@ -319,10 +314,7 @@ enum NotePropertyDate {
     }
 
     static func encode(_ instant: Date) -> String {
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        formatter.timeZone = TimeZone(secondsFromGMT: 0)
-        return formatter.string(from: instant)
+        ISO8601FastParser.formatUTC(instant)
     }
 
     /// What the row shows: the day, abbreviated in the reader's locale.

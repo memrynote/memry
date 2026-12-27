@@ -16,6 +16,29 @@
     <string name="error_shell_cancelled_title">Cancelled.</string>
     <string name="error_shell_unrecognised_title">Memry hit a problem it could not identify.</string>
     <string name="error_shell_unrecognised_guidance">As far as Memry can tell nothing was changed. Try again; if it keeps happening it is worth reporting.</string>
+    <string name="error_shell_sync_environment_unrecognised_title">This build of Memry names a server that does not exist.</string>
+    <string name="error_shell_sync_environment_production_refused_title">This build of Memry may not use the live server.</string>
+    <string name="error_shell_sync_environment_missing_title">This build of Memry has no server configured.</string>
+    <string name="error_shell_sync_environment_guidance">It has not contacted anything. Install a build from Google Play.</string>
+
+    <!-- Sign-in -->
+    <string name="error_sign_in_code_not_six_digits_title">A Memry code is six digits.</string>
+    <string name="error_sign_in_code_not_six_digits_guidance">Check the email again and copy the six-digit number from it.</string>
+    <string name="error_sign_in_code_requests_spent_title">Memry has sent all the codes it can to this address for now.</string>
+    <string name="error_sign_in_code_requests_spent_guidance">Check your inbox, including spam. You can ask for another one later.</string>
+
+    <!-- Google sign-in -->
+    <string name="error_google_sign_in_not_configured_title">Signing in with Google is not available in this build of Memry.</string>
+    <string name="error_google_sign_in_not_configured_guidance">You can sign in with your email address instead.</string>
+    <string name="error_google_sign_in_cancelled_title">Google sign-in was cancelled.</string>
+    <string name="error_google_sign_in_no_account_title">This device has no Google account Memry can use.</string>
+    <string name="error_google_sign_in_no_account_guidance">Add a Google account in the device settings, or sign in with your email address instead.</string>
+    <string name="error_google_sign_in_unavailable_title">Memry could not open Google sign-in on this device.</string>
+    <string name="error_google_sign_in_unavailable_guidance">Nothing was signed in. Update Google Play services, or sign in with your email address instead.</string>
+    <string name="error_google_sign_in_provider_refused_title">Google would not complete the sign-in.</string>
+    <string name="error_google_sign_in_provider_refused_guidance">Nothing was signed in. You can try again, or sign in with your email address instead.</string>
+    <string name="error_google_sign_in_token_unreadable_title">Google\'s answer was not one Memry could use.</string>
+    <string name="error_google_sign_in_token_unreadable_guidance">Nothing was signed in. Try again, or sign in with your email address instead.</string>
 
     <!-- Crypto -->
     <string name="error_crypto_invalid_length_title">Memry could not read that data.</string>
@@ -200,6 +223,14 @@
     <string name="error_linking_already_scanned_guidance">Finish that link on another device, or stop it here and scan a new code.</string>
     <string name="error_linking_poll_budget_exhausted_title">Memry is checking with the server too often.</string>
     <string name="error_linking_poll_budget_exhausted_guidance">It will check again shortly. Nothing has been lost.</string>
+    <string name="error_linking_no_answer_title">Memry did not hear back about that code.</string>
+    <string name="error_linking_no_answer_guidance">Check your connection and that your other device still shows the code, then try again.</string>
+    <string name="error_linking_account_mismatch_title">This %1$s is signed in to a different Memry account.</string>
+    <string name="error_linking_account_mismatch_guidance">The code came from a device on another account. Sign in here with that device\'s account, or show a code on a device signed in to this account.</string>
+    <string name="error_linking_code_taken_title">Another device already used that linking code.</string>
+    <string name="error_linking_code_taken_guidance">Show a new code on your other device and scan it.</string>
+    <string name="error_linking_code_inactive_title">That linking code is no longer active.</string>
+    <string name="error_linking_code_inactive_guidance">It was used, cancelled, or replaced by a newer one. Show a new code on your other device and scan it.</string>
 
     <!-- Sync -->
     <string name="error_sync_locked_title">This %1$s holds no key for your account.</string>

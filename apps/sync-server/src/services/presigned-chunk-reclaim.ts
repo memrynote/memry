@@ -75,31 +75,59 @@ export const reclaimUnusedPresignedChunks = async (
   const hashes = parsePresignedChunkHashes(session.presigned_chunks)
   if (hashes.length === 0) return 0
 
-  const registered = new Set<string>()
+  const statements: D1PreparedStatement[] = []
   for (let i = 0; i < hashes.length; i += D1_BIND_BATCH) {
     const slice = hashes.slice(i, i + D1_BIND_BATCH)
     const placeholders = slice.map(() => '?').join(', ')
-    const result = await db
-      .prepare(
-        `SELECT hash FROM blob_chunks WHERE user_id = ? AND vault_id = ? AND hash IN (${placeholders})`
-      )
-      .bind(session.user_id, session.vault_id, ...slice)
-      .all<{ hash: string }>()
+    statements.push(
+      db
+        .prepare(
+          `SELECT hash FROM blob_chunks WHERE user_id = ? AND vault_id = ? AND hash IN (${placeholders})`
+        )
+        .bind(session.user_id, session.vault_id, ...slice)
+    )
+  }
+  const registered = new Set<string>()
+  const lookupResults =
+    statements.length === 1
+      ? [await statements[0].all<{ hash: string }>()]
+      : await db.batch<{ hash: string }>(statements)
+  for (const result of lookupResults) {
     for (const row of result.results ?? []) registered.add(row.hash)
   }
 
+  const unusedKeys = hashes
+    .filter((hash) => !registered.has(hash))
+    .map((hash) => generateAttachmentChunkKey(session.user_id, session.vault_id, hash))
+  if (unusedKeys.length === 0) return 0
+
   let reclaimed = 0
-  for (const hash of hashes) {
-    if (registered.has(hash)) continue
-    const key = generateAttachmentChunkKey(session.user_id, session.vault_id, hash)
+  if (unusedKeys.length === 1) {
     try {
-      await storage.delete(key)
-      reclaimed++
+      await storage.delete(unusedKeys[0])
+      reclaimed = 1
     } catch (error) {
       logger.error('presigned chunk reclaim failed', {
         userId: session.user_id,
         vaultId: session.vault_id,
-        key,
+        key: unusedKeys[0],
+        error: error instanceof Error ? error.message : String(error)
+      })
+    }
+    return reclaimed
+  }
+
+  const R2_BULK_DELETE_LIMIT = 1000
+  for (let i = 0; i < unusedKeys.length; i += R2_BULK_DELETE_LIMIT) {
+    const batch = unusedKeys.slice(i, i + R2_BULK_DELETE_LIMIT)
+    try {
+      await storage.delete(batch)
+      reclaimed += batch.length
+    } catch (error) {
+      logger.error('presigned chunk reclaim failed', {
+        userId: session.user_id,
+        vaultId: session.vault_id,
+        count: batch.length,
         error: error instanceof Error ? error.message : String(error)
       })
     }

@@ -1,17 +1,16 @@
 import { Action, ActionPanel, Alert, Color, confirmAlert, Icon, Keyboard, List, showToast, Toast } from "@raycast/api";
 import type { Image } from "@raycast/api";
-import { showFailureToast, useCachedPromise, usePromise } from "@raycast/utils";
+import { showFailureToast, useCachedPromise } from "@raycast/utils";
 import { agendaDays, canDeleteEvent, canEditEvent, deleteEvent, itemLink, listAgenda, timeLabel } from "./agenda";
 import type { Cli } from "./cli/locate";
-import { readiness } from "./cli/readiness";
-import { performAction, ReadinessView } from "./cli/readiness-ui";
+import { performAction, ReadinessView, useReadiness } from "./cli/readiness-ui";
 import { EditEvent, EventForm } from "./event-form";
 import { listWrite } from "./list-write";
 import type { AgendaItem, SourceType } from "./model/calendar";
 import { openInApp } from "./open-in-app";
 
 export default function Command() {
-  const { data: ready, error } = usePromise(readiness);
+  const { data: ready, error } = useReadiness();
   if (error) {
     return (
       <List>

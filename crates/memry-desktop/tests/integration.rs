@@ -429,6 +429,8 @@ mod metadata_vectors;
 mod move_dir;
 #[path = "move_journal.rs"]
 mod move_journal;
+#[path = "note_fold_empty_paragraphs.rs"]
+mod note_fold_empty_paragraphs;
 #[path = "note_fold_guard.rs"]
 mod note_fold_guard;
 #[path = "note_fold_model_vectors.rs"]

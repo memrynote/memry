@@ -17,6 +17,9 @@
 
 use rusqlite::{Connection, Row, params_from_iter, types::Value as SqlValue};
 
+mod hydrate;
+use hydrate::hydrate_page_extras;
+
 use crate::api::errors::StorageError;
 use crate::domain::note_files;
 use crate::domain::notes::failed;
@@ -124,8 +127,23 @@ pub(crate) fn ascii_prefix_bounds(prefix: &str, suffix: u8) -> (String, String) 
     (lower, upper)
 }
 
+/// True when `idx_notes_live_modified` (`ON notes(modified_at DESC, id) WHERE
+/// deleted_at IS NULL`, migration 0062) satisfies the page query directly in
+/// index order with zero temp B-tree sort.
+fn use_modified_index(query: &NoteListQuery) -> bool {
+    !query.include_journals
+        && query.folder.as_deref().is_none_or(str::is_empty)
+        && query.tags.is_empty()
+        && query.sort == NoteSort::Modified
+        && !query.ascending
+}
+
 /// The `FROM ... WHERE` of the notes `query` matches, and its arguments.
-fn matching(query: &NoteListQuery, use_folded: bool) -> (String, Vec<SqlValue>) {
+fn matching(
+    query: &NoteListQuery,
+    use_folded: bool,
+    cross_join_files: bool,
+) -> (String, Vec<SqlValue>) {
     let mut filters = vec!["n.deleted_at IS NULL".to_owned()];
     let mut args: Vec<SqlValue> = Vec::new();
     if let Some(folder) = query.folder.as_deref().filter(|f| !f.is_empty()) {
@@ -165,22 +183,35 @@ fn matching(query: &NoteListQuery, use_folded: bool) -> (String, Vec<SqlValue>) 
     } else {
         "notes"
     };
+    let join = if cross_join_files {
+        "CROSS JOIN"
+    } else {
+        "JOIN"
+    };
     let from = format!(
-        "FROM {items} n JOIN note_files f ON f.note_id = n.id WHERE {}",
+        "FROM {items} n {join} note_files f ON f.note_id = n.id WHERE {}",
         filters.join(" AND ")
     );
     (from, args)
 }
 
 /// The two statements a list runs, the match count and the page, and their shared arguments.
+/// Tags and icon colors are hydrated in bulk for the returned page in [`hydrate_page_extras`]
+/// rather than via per-row correlated subqueries.
 fn statements(query: &NoteListQuery, use_folded: bool) -> (String, String, Vec<SqlValue>) {
-    let (from, args) = matching(query, use_folded);
+    let drive_by_modified = use_modified_index(query);
+    let (from, args) = matching(query, use_folded, drive_by_modified);
     let date = if query.include_journals {
         "n.date"
     } else {
         "NULL"
     };
+    let has_selective_filter =
+        query.folder.as_deref().is_some_and(|f| !f.is_empty()) || !query.tags.is_empty();
     let order = match query.sort {
+        // Unary `+` keeps identical ordering while stopping SQLite from scanning
+        // `idx_notes_live_modified` instead of seeking a selective folder or tag index.
+        NoteSort::Modified if has_selective_filter => "+n.modified_at",
         NoteSort::Modified => "n.modified_at",
         NoteSort::Created => "n.created_at",
         NoteSort::Title => "n.title",
@@ -189,7 +220,7 @@ fn statements(query: &NoteListQuery, use_folded: bool) -> (String, String, Vec<S
     // One past the page tells whether more follow.
     let fetch = i64::from(query.limit) + 1;
     let page = format!(
-        "SELECT {COLUMNS}, {TAGS_COLUMN}, {date}, {ICON_COLOR_COLUMN} {from} ORDER BY {order} {direction}, n.id \
+        "SELECT {COLUMNS}, {date} {from} ORDER BY {order} {direction}, n.id \
          LIMIT {fetch} OFFSET {}",
         query.offset
     );
@@ -203,17 +234,33 @@ pub fn list(conn: &Connection, query: &NoteListQuery) -> Result<NoteListPage, St
     let total: i64 = conn
         .query_row(&count, params_from_iter(args.iter()), |row| row.get(0))
         .map_err(failed)?;
+    let total_u32 = u32::try_from(total).unwrap_or(u32::MAX);
+    if total <= 0 || i64::from(query.offset) >= total {
+        return Ok(NoteListPage {
+            notes: Vec::new(),
+            total: total_u32,
+            has_more: false,
+        });
+    }
+    if query.limit == 0 {
+        return Ok(NoteListPage {
+            notes: Vec::new(),
+            total: total_u32,
+            has_more: true,
+        });
+    }
     let mut statement = conn.prepare(&page).map_err(failed)?;
     let mut notes = statement
-        .query_map(params_from_iter(args.iter()), read)
+        .query_map(params_from_iter(args.iter()), read_page_row)
         .map_err(failed)?
         .collect::<Result<Vec<_>, _>>()
         .map_err(failed)?;
     let has_more = notes.len() > query.limit as usize;
     notes.truncate(query.limit as usize);
+    hydrate_page_extras(conn, &mut notes, total as usize)?;
     Ok(NoteListPage {
         notes,
-        total: u32::try_from(total).unwrap_or(u32::MAX),
+        total: total_u32,
         has_more,
     })
 }
@@ -224,7 +271,7 @@ pub fn ids(conn: &Connection, folder: Option<&str>) -> Result<Vec<String>, Stora
         folder: folder.map(str::to_owned),
         ..NoteListQuery::default()
     };
-    let (from, args) = matching(&query, true);
+    let (from, args) = matching(&query, true, false);
     let mut statement = conn
         .prepare(&format!("SELECT n.id {from}"))
         .map_err(failed)?;
@@ -363,6 +410,30 @@ fn one_sql(include_journals: bool, filter: &str) -> String {
         "SELECT {COLUMNS}, {TAGS_COLUMN}, {date}, {ICON_COLOR_COLUMN} FROM {items} n JOIN note_files f \
          ON f.note_id = n.id WHERE n.deleted_at IS NULL AND {filter}"
     )
+}
+
+fn read_page_row(row: &Row<'_>) -> rusqlite::Result<ListedNote> {
+    let aliases: Option<String> = row.get(6)?;
+    let properties: Option<String> = row.get(11)?;
+    Ok(ListedNote {
+        id: row.get(0)?,
+        path: row.get(1)?,
+        title: row.get(2)?,
+        emoji: row.get(3)?,
+        icon_color: None,
+        created_at: row.get(4)?,
+        modified_at: row.get(5)?,
+        aliases: parse_stored(aliases).unwrap_or_default(),
+        tags: Vec::new(),
+        properties: properties
+            .and_then(|json| serde_json::from_str(&json).ok())
+            .unwrap_or_default(),
+        file_type: row.get(7)?,
+        mime_type: row.get(8)?,
+        file_size: row.get(9)?,
+        local_only: row.get::<_, i64>(10)? != 0,
+        journal_date: row.get(12)?,
+    })
 }
 
 fn read(row: &Row<'_>) -> rusqlite::Result<ListedNote> {

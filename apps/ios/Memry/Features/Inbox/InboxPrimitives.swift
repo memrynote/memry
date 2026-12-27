@@ -170,75 +170,151 @@ enum InboxPeriod: String, CaseIterable, Identifiable {
         }
     }
 
+    /// Precomputed local-calendar half-open millisecond ranges for Today and
+    /// Yesterday. Computes calendar/timezone/DST boundaries once per pass so
+    /// classifying each item reduces to integer comparisons.
+    struct DayBoundaries: Equatable, Sendable {
+        let todayStartMs: Int64
+        let tomorrowStartMs: Int64
+        let yesterdayStartMs: Int64
+        let yesterdayEndMs: Int64
+        let hasYesterday: Bool
+
+        init(now: Date, calendar: Calendar = .current) {
+            let todayInterval = calendar.dateInterval(of: .day, for: now)
+            let todayStart = todayInterval?.start ?? calendar.startOfDay(for: now)
+            let tomorrowStart = todayInterval?.end
+                ?? calendar.date(byAdding: .day, value: 1, to: todayStart)
+                ?? todayStart.addingTimeInterval(86_400)
+            todayStartMs = Self.epochMs(todayStart)
+            tomorrowStartMs = Self.epochMs(tomorrowStart)
+
+            if let yesterdayRef = calendar.date(byAdding: .day, value: -1, to: now),
+               let yesterdayInterval = calendar.dateInterval(of: .day, for: yesterdayRef) {
+                yesterdayStartMs = Self.epochMs(yesterdayInterval.start)
+                yesterdayEndMs = Self.epochMs(yesterdayInterval.end)
+                hasYesterday = true
+            } else {
+                yesterdayStartMs = 0
+                yesterdayEndMs = 0
+                hasYesterday = false
+            }
+        }
+
+        @inline(__always)
+        func period(for timestampMs: Int64) -> InboxPeriod {
+            if timestampMs >= todayStartMs && timestampMs < tomorrowStartMs {
+                return .today
+            }
+            if hasYesterday && timestampMs >= yesterdayStartMs && timestampMs < yesterdayEndMs {
+                return .yesterday
+            }
+            return .older
+        }
+
+        private static func epochMs(_ date: Date) -> Int64 {
+            let ms = (date.timeIntervalSince1970 * 1000).rounded(.down)
+            if ms >= Double(Int64.max) { return Int64.max }
+            if ms <= Double(Int64.min) { return Int64.min }
+            return Int64(ms)
+        }
+    }
+
     static func of(_ createdAtMs: Int64, now: Date, calendar: Calendar = .current) -> InboxPeriod {
-        let date = Date(timeIntervalSince1970: TimeInterval(createdAtMs) / 1000)
-        if calendar.isDate(date, inSameDayAs: now) { return .today }
-        if let yesterday = calendar.date(byAdding: .day, value: -1, to: now),
-           calendar.isDate(date, inSameDayAs: yesterday) { return .yesterday }
-        return .older
+        DayBoundaries(now: now, calendar: calendar).period(for: createdAtMs)
     }
 
     /// The groups that hold something, in order, each newest first.
     static func group(
-        _ items: [InboxItemRecord], now: Date, by time: (InboxItemRecord) -> Int64 = \.createdAtMs
+        _ items: [InboxItemRecord],
+        now: Date,
+        calendar: Calendar = .current,
+        by time: (InboxItemRecord) -> Int64 = \.createdAtMs
     ) -> [(InboxPeriod, [InboxItemRecord])] {
-        let buckets = Dictionary(grouping: items) { of(time($0), now: now) }
-        return allCases.compactMap { period in
-            guard let rows = buckets[period], !rows.isEmpty else { return nil }
-            return (period, rows)
+        guard !items.isEmpty else { return [] }
+        let bounds = DayBoundaries(now: now, calendar: calendar)
+        var today: [InboxItemRecord] = []
+        var yesterday: [InboxItemRecord] = []
+        var older: [InboxItemRecord] = []
+        for item in items {
+            switch bounds.period(for: time(item)) {
+            case .today: today.append(item)
+            case .yesterday: yesterday.append(item)
+            case .older: older.append(item)
+            }
         }
+        var result: [(InboxPeriod, [InboxItemRecord])] = []
+        result.reserveCapacity(3)
+        if !today.isEmpty { result.append((.today, today)) }
+        if !yesterday.isEmpty { result.append((.yesterday, yesterday)) }
+        if !older.isEmpty { result.append((.older, older)) }
+        return result
     }
 }
 
-/// A trailing thumbnail (Paper 01: 44pt, control radius, hairline), downsampled
-/// off the main actor from the vault directory when this device holds the file.
-struct InboxThumbnail: View {
-    let url: URL?
+/// Memoizes grouped Inbox sections per data revision and local day boundary so
+/// selection taps and unrelated view updates avoid re-grouping large lists.
+@MainActor
+final class InboxGroupingCache {
+    var visibleRevision: UInt64 = 0
+    var archivedRevision: UInt64 = 0
 
-    @Environment(\.displayScale) private var displayScale
-    @State private var loaded: (url: URL, maxPixels: Int, image: UIImage)?
+    private var cachedVisible: (revision: UInt64, bounds: InboxPeriod.DayBoundaries, groups: [(InboxPeriod, [InboxItemRecord])])?
+    private var cachedArchived: (revision: UInt64, bounds: InboxPeriod.DayBoundaries, groups: [(InboxPeriod, [InboxItemRecord])])?
 
-    private var maxPixels: Int {
-        ImageDownsampler.pixelSize(points: Tokens.Size.minimumHitArea, scale: displayScale)
+    func visible(bounds: InboxPeriod.DayBoundaries) -> [(InboxPeriod, [InboxItemRecord])]? {
+        guard let cachedVisible, cachedVisible.revision == visibleRevision, cachedVisible.bounds == bounds else {
+            return nil
+        }
+        return cachedVisible.groups
     }
 
-    private var image: UIImage? {
-        guard let url else { return nil }
-        if let loaded, loaded.url == url, loaded.maxPixels == maxPixels {
-            return loaded.image
-        }
-        return ImageThumbnailCache.shared.cached(url: url, maxPixelSize: maxPixels)
+    func storeVisible(_ groups: [(InboxPeriod, [InboxItemRecord])], bounds: InboxPeriod.DayBoundaries) {
+        cachedVisible = (visibleRevision, bounds, groups)
     }
 
-    var body: some View {
-        Group {
-            if let image {
-                Image(uiImage: image).resizable().scaledToFill()
-            } else {
-                Tokens.Canvas.surfaceActive.color
-            }
+    func archived(bounds: InboxPeriod.DayBoundaries) -> [(InboxPeriod, [InboxItemRecord])]? {
+        guard let cachedArchived, cachedArchived.revision == archivedRevision, cachedArchived.bounds == bounds else {
+            return nil
         }
-        .frame(width: Tokens.Size.minimumHitArea, height: Tokens.Size.minimumHitArea)
-        .clipShape(.rect(cornerRadius: Tokens.Radius.control))
-        .overlay {
-            RoundedRectangle(cornerRadius: Tokens.Radius.control)
-                .strokeBorder(Tokens.Line.border.color, lineWidth: Tokens.Size.hairline / 2)
-        }
-        .task(id: TaskKey(url: url, maxPixels: maxPixels)) {
-            guard let url else {
-                loaded = nil
-                return
-            }
-            let decoded = await ImageThumbnailCache.shared.load(url: url, maxPixelSize: maxPixels)
-            guard !Task.isCancelled else { return }
-            loaded = decoded.map { (url, maxPixels, $0) }
-        }
-        .accessibilityHidden(true)
+        return cachedArchived.groups
     }
 
-    private struct TaskKey: Equatable {
-        let url: URL?
-        let maxPixels: Int
+    func storeArchived(_ groups: [(InboxPeriod, [InboxItemRecord])], bounds: InboxPeriod.DayBoundaries) {
+        cachedArchived = (archivedRevision, bounds, groups)
+    }
+}
+
+extension InboxStore {
+    /// Grouped visible captures, memoized across selection taps and view redraws
+    /// for the same items, filter, and local calendar day.
+    func groupedVisibleItems(now: Date, calendar: Calendar = .current) -> [(InboxPeriod, [InboxItemRecord])] {
+        let currentItems = items
+        let currentHidden = hidden
+        let currentFilter = typeFilter
+        let bounds = InboxPeriod.DayBoundaries(now: now, calendar: calendar)
+        if let cached = groupingCache.visible(bounds: bounds) {
+            return cached
+        }
+        let active = currentHidden.isEmpty ? currentItems : currentItems.filter { !currentHidden.contains($0.id) }
+        let visible = Self.filtered(active, types: currentFilter)
+        let groups = InboxPeriod.group(visible, now: now, calendar: calendar)
+        groupingCache.storeVisible(groups, bounds: bounds)
+        return groups
+    }
+
+    /// Grouped archived captures (newest archived first), memoized per revision
+    /// and local calendar day.
+    func groupedArchivedItems(now: Date, calendar: Calendar = .current) -> [(InboxPeriod, [InboxItemRecord])] {
+        let currentArchived = archivedItems
+        let bounds = InboxPeriod.DayBoundaries(now: now, calendar: calendar)
+        if let cached = groupingCache.archived(bounds: bounds) {
+            return cached
+        }
+        let sorted = currentArchived.sorted { Self.archivedAt($0) > Self.archivedAt($1) }
+        let groups = InboxPeriod.group(sorted, now: now, calendar: calendar, by: Self.archivedAt)
+        groupingCache.storeArchived(groups, bounds: bounds)
+        return groups
     }
 }
 

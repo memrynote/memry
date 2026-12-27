@@ -255,8 +255,10 @@ pub fn get(
 }
 
 /// Every live conversation of the vault whose local id is `vault_id`, most
-/// recently updated first (`listByVault`): every one once the vault is bound
-/// ([`RecordVault::lists_every_record`]), else those stating its local id.
+/// recently active first (`listByVault`): ordered by the latest of the
+/// conversation's own `updated_at` and its live messages' `created_at`. Every
+/// one once the vault is bound ([`RecordVault::lists_every_record`]), else
+/// those stating its local id.
 pub fn list(
     conn: &Connection,
     key: &AtRestKey,
@@ -266,9 +268,17 @@ pub fn list(
     let ids: Vec<String> = {
         let mut statement = conn
             .prepare_cached(
-                "SELECT id FROM agent_conversations
-                 WHERE (?3 OR vault_id IN (?1, ?2)) AND deleted_at IS NULL
-                 ORDER BY updated_at DESC, id",
+                "SELECT c.id
+                 FROM agent_conversations c
+                 WHERE (?3 OR c.vault_id IN (?1, ?2)) AND c.deleted_at IS NULL
+                 ORDER BY MAX(
+                     COALESCE(c.updated_at, 0),
+                     COALESCE(
+                         (SELECT MAX(m.created_at) FROM agent_messages m
+                          WHERE m.conversation_id = c.id AND m.deleted_at IS NULL),
+                         0
+                     )
+                 ) DESC, c.id",
             )
             .map_err(failed)?;
         statement
@@ -282,7 +292,9 @@ pub fn list(
     };
     let mut conversations = Vec::with_capacity(ids.len());
     for id in ids {
-        conversations.extend(get(conn, key, &id)?);
+        if let Some(payload) = opened(conn, ITEM_TYPE, &id, key)? {
+            conversations.push(from_payload(&id, &payload));
+        }
     }
     Ok(conversations)
 }

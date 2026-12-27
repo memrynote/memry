@@ -1,6 +1,5 @@
 import AVKit
 import MemryCore
-import os
 import PDFKit
 import QuickLook
 import SwiftUI
@@ -43,13 +42,30 @@ struct NoteImageView: View {
     /// Detaches this attachment. `nil` when there is no session to do it
     /// with, which hides the action rather than offering one that fails.
     var remove: ((String) async -> Void)?
+    var notifications: NotificationCenter = .default
+
+    @State private var verified: (key: NoteAttachmentIntegrityKey, intactPath: String?)?
+    @State private var recheckToken = 0
+    @State private var decodeFailed = false
 
     var body: some View {
-        // Resolved once per pass: each resolve stats the file and parses the
-        // manifest (#6670).
-        let binding = NoteAttachmentBinding.of(url, resolve)
+        // Pure in-memory resolution in `body`; uncached disk integrity checks
+        // run off `@MainActor` via `.task(id:)`.
+        let resolved = NoteAttachmentBinding.cachedOf(url, resolve)
+        let pendingKey = resolved.pending.flatMap {
+            NoteAttachmentIntegrityKey.make(for: $0, recheckToken: recheckToken)
+        }
+        let binding = resolved.binding(using: verified, pendingKey: pendingKey)
+        let isChecking = pendingKey != nil && verified?.key != pendingKey
         VStack(alignment: .leading, spacing: Tokens.Space.small) {
-            picture(binding)
+            if isChecking {
+                RoundedRectangle(cornerRadius: Tokens.Radius.card)
+                    .fill(Tokens.Canvas.surface.color)
+                    .frame(maxWidth: previewWidth.map { CGFloat($0) } ?? .infinity)
+                    .frame(height: 160)
+            } else {
+                picture(binding, bound: resolved.bound)
+            }
             if let caption, !caption.isEmpty {
                 Text(caption)
                     .font(Tokens.Typography.caption.font)
@@ -58,13 +74,44 @@ struct NoteImageView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .modifier(AttachmentActions(binding: binding, blockId: blockId, readable: true, remove: remove))
+        .task(id: pendingKey) {
+            guard let key = pendingKey, let attachment = resolved.pending else { return }
+            let intact = await AttachmentIntegrityCache.shared.verifyAsync(
+                for: attachment,
+                baseDirectory: AttachmentPaths.imagesDirectory
+            )
+            guard !Task.isCancelled else { return }
+            verified = (key, intact)
+        }
+        .onChange(of: url) { _, _ in
+            decodeFailed = false
+            verified = nil
+        }
+        .onReceive(notifications.publisher(for: AttachmentOCRIndexer.attachmentLanded)) { _ in
+            if pendingKey != nil || decodeFailed || binding.isWaiting {
+                if let bound = resolved.bound {
+                    AttachmentIntegrityCache.shared.invalidate(for: bound, baseDirectory: AttachmentPaths.imagesDirectory)
+                }
+                decodeFailed = false
+                verified = nil
+                recheckToken &+= 1
+            }
+        }
     }
 
     @ViewBuilder
-    private func picture(_ binding: NoteAttachmentBinding) -> some View {
+    private func picture(_ binding: NoteAttachmentBinding, bound: CachedAttachment?) -> some View {
         switch binding {
         case let .file(path, label, _):
-            LocalImage(path: path, label: label, maxWidth: previewWidth)
+            LocalImage(path: path, label: label, maxWidth: previewWidth, reloadToken: recheckToken) {
+                guard !decodeFailed else { return }
+                decodeFailed = true
+                if let bound {
+                    AttachmentIntegrityCache.shared.invalidate(for: bound, baseDirectory: AttachmentPaths.imagesDirectory)
+                }
+                verified = nil
+                recheckToken &+= 1
+            }
         case let .remote(address):
             RemoteImage(address: address, label: label)
         case .waiting, .waitingFor:
@@ -104,14 +151,28 @@ struct NoteAttachmentView: View {
     var blockId: String?
     var resolve: ((String) -> BlockAttachment)?
     var remove: ((String) async -> Void)?
+    var notifications: NotificationCenter = .default
 
     @State private var previewing: URL?
     @State private var previewWidth: CGFloat = 0
+    @State private var verified: (key: NoteAttachmentIntegrityKey, intactPath: String?)?
+    @State private var recheckToken = 0
 
     var body: some View {
-        let binding = NoteAttachmentBinding.of(url, resolve)
+        let resolved = NoteAttachmentBinding.cachedOf(url, resolve)
+        let pendingKey = resolved.pending.flatMap {
+            NoteAttachmentIntegrityKey.make(for: $0, recheckToken: recheckToken)
+        }
+        let binding = resolved.binding(using: verified, pendingKey: pendingKey)
+        let isChecking = pendingKey != nil && verified?.key != pendingKey
         VStack(alignment: .leading, spacing: Tokens.Space.small) {
-            content(binding)
+            if isChecking {
+                RoundedRectangle(cornerRadius: Tokens.Radius.card)
+                    .fill(Tokens.Canvas.surface.color)
+                    .frame(height: 64)
+            } else {
+                content(binding)
+            }
             if let caption, !caption.isEmpty {
                 Text(caption)
                     .font(Tokens.Typography.caption.font)
@@ -119,6 +180,24 @@ struct NoteAttachmentView: View {
             }
         }
         .modifier(AttachmentActions(binding: binding, blockId: blockId, readable: readable(binding), remove: remove))
+        .task(id: pendingKey) {
+            guard let key = pendingKey, let attachment = resolved.pending else { return }
+            let intact = await AttachmentIntegrityCache.shared.verifyAsync(
+                for: attachment,
+                baseDirectory: AttachmentPaths.imagesDirectory
+            )
+            guard !Task.isCancelled else { return }
+            verified = (key, intact)
+        }
+        .onReceive(notifications.publisher(for: AttachmentOCRIndexer.attachmentLanded)) { _ in
+            if pendingKey != nil || binding.isWaiting {
+                if let bound = resolved.bound {
+                    AttachmentIntegrityCache.shared.invalidate(for: bound, baseDirectory: AttachmentPaths.imagesDirectory)
+                }
+                verified = nil
+                recheckToken &+= 1
+            }
+        }
     }
 
     @ViewBuilder
@@ -265,6 +344,13 @@ enum NoteAttachmentBinding: Equatable {
         }
     }
 
+    var isWaiting: Bool {
+        switch self {
+        case .waiting, .waitingFor: true
+        default: false
+        }
+    }
+
     /// The attachment id, when this binding names exactly one.
     ///
     /// `nil` for a remote url and for an ambiguous basename: neither resolves
@@ -282,50 +368,3 @@ enum NoteAttachmentBinding: Equatable {
             .map(String.init) ?? path
     }
 }
-
-/// Where the core writes attachment bytes.
-///
-/// The row stores a path **relative** to the vault's `images/` directory,
-/// because an iOS sandbox container moves between launches and an absolute
-/// path stored today is a dangling path tomorrow. The absolute form is
-/// rebuilt here, every time, from the container as it is now.
-enum AttachmentPaths {
-    /// Set by every vault open, from whichever thread runs it. Locked because
-    /// two opens racing on a bare `URL?` release the old value twice (#2677).
-    static var imagesDirectory: URL? {
-        get { images.withLock { $0 } }
-        set { images.withLock { $0 = newValue } }
-    }
-
-    private static let images = OSAllocatedUnfairLock<URL?>(initialState: nil)
-
-    static func url(for relativePath: String) -> URL {
-        let base = imagesDirectory ?? URL.temporaryDirectory
-        return base.appending(path: relativePath)
-    }
-}
-
-extension CachedAttachment {
-    /// `localPath` when all of the file is there: on disk at the manifest's
-    /// plaintext `size`. A missing or torn file reads as not downloaded, so
-    /// the page asks again and the core downloads it over (#5247).
-    var intactPath: String? { intactPath(under: AttachmentPaths.url(for:)) }
-
-    func intactPath(under url: (String) -> URL) -> String? {
-        guard let localPath, !localPath.isEmpty,
-              let attributes = try? FileManager.default.attributesOfItem(
-                  atPath: url(localPath).path(percentEncoded: false)
-              ),
-              attributes[.type] as? FileAttributeType == .typeRegular,
-              let length = (attributes[.size] as? NSNumber)?.uint64Value
-        else { return nil }
-        // A row without a manifest has no size to hold the file to.
-        guard let data = manifest?.data(using: .utf8),
-              let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let size = (object["size"] as? NSNumber)?.uint64Value
-        else { return localPath }
-        return length == size ? localPath : nil
-    }
-}
-
-// MARK: - the pieces

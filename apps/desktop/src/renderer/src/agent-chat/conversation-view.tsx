@@ -1,9 +1,11 @@
 import { useCallback, useRef } from 'react'
+import { History } from 'lucide-react'
 import { useT } from '@memry/i18n/renderer'
 
 import { Composer, type ComposerHandle } from './composer'
 import { ConversationHeader } from './conversation-header'
 import { useAgentOptional } from './agent-context'
+import { selectOrderedConversations } from './agent-context.reducer'
 import { MessageStream } from './message-stream'
 import { cn } from '@/lib/utils'
 
@@ -50,6 +52,8 @@ export function ConversationView({
 
   const messages = conversationId ? (state.messagesByConversation[conversationId] ?? []) : []
   const inFlight = conversationId ? state.inFlight[conversationId] === true : false
+  const recentConversations =
+    conversationId === null ? selectOrderedConversations(state).slice(0, 5) : []
   const currentAgent = agent
 
   function cancelTurn(): void {
@@ -81,13 +85,39 @@ export function ConversationView({
           {t('agentChat.historyNotSaved')}
         </p>
       )}
-      <MessageStream
-        messages={messages}
-        inFlight={inFlight}
-        contentClassName={isWorkspace ? cn(workspaceOuterClassName, 'pb-3 pt-6') : undefined}
-        messageListClassName={isWorkspace ? workspaceMessageListClassName : undefined}
-        onContinue={continueTurn}
-      />
+      {conversationId === null && recentConversations.length > 0 ? (
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          <div className={cn(isWorkspace ? cn(workspaceOuterClassName, 'pb-3 pt-6') : 'px-3 py-4')}>
+            <nav
+              aria-label={t('agentChat.history')}
+              className={cn('flex flex-col gap-1', isWorkspace && workspaceColumnClassName)}
+            >
+              <div className="flex items-center gap-1.5 px-2 pb-1 text-xs font-medium text-muted-foreground">
+                <History className="size-3.5 shrink-0" aria-hidden="true" />
+                <span>{t('agentChat.history')}</span>
+              </div>
+              {recentConversations.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => void currentAgent.loadConversation(item.id)}
+                  className="flex w-full min-w-0 items-center rounded-md px-2 py-1.5 text-start text-xs text-foreground transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                >
+                  <span className="min-w-0 flex-1 truncate">{item.title}</span>
+                </button>
+              ))}
+            </nav>
+          </div>
+        </div>
+      ) : (
+        <MessageStream
+          messages={messages}
+          inFlight={inFlight}
+          contentClassName={isWorkspace ? cn(workspaceOuterClassName, 'pb-3 pt-6') : undefined}
+          messageListClassName={isWorkspace ? workspaceMessageListClassName : undefined}
+          onContinue={continueTurn}
+        />
+      )}
       {isWorkspace ? (
         <div className={cn(workspaceOuterClassName, 'shrink-0 pb-10')}>
           <div className={workspaceColumnClassName}>

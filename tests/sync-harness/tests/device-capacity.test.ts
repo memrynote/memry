@@ -24,8 +24,17 @@ async function accountWithOneSlotLeft() {
   return owner
 }
 
-async function register(userId: string, key = generateSigningKeypair()) {
-  const setup = await server.createSetupToken(userId)
+async function register(
+  userId: string,
+  key = generateSigningKeypair(),
+  overrides: {
+    name?: string
+    authPublicKey?: string
+    challengeSignature?: string
+    setupToken?: string
+  } = {}
+) {
+  const setup = overrides.setupToken ?? (await server.createSetupToken(userId))
   const challengeNonce = crypto.randomUUID()
   const signature = sodium.crypto_sign_detached(
     `${challengeNonce}:${decodeJwt(setup).jti}`,
@@ -35,12 +44,12 @@ async function register(userId: string, key = generateSigningKeypair()) {
     method: 'POST',
     headers: { Authorization: `Bearer ${setup}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      name: 'Phone',
+      name: overrides.name ?? 'Phone',
       platform: 'ios',
       appVersion: '1.0.0',
-      authPublicKey: Buffer.from(key.publicKey).toString('base64'),
+      authPublicKey: overrides.authPublicKey ?? Buffer.from(key.publicKey).toString('base64'),
       challengeNonce,
-      challengeSignature: Buffer.from(signature).toString('base64')
+      challengeSignature: overrides.challengeSignature ?? Buffer.from(signature).toString('base64')
     })
   })
 }
@@ -119,4 +128,141 @@ it('admits only one of two new keys racing for the last slot', async () => {
   expect([a.status, b.status]).toContain(200)
   await expectFull(a.status === 200 ? b : a)
   expect(await activeDevices(accessToken)).toHaveLength(50)
+})
+
+// #8116: valid base64 with wrong Ed25519 key length must return 400 VALIDATION_ERROR, not 500.
+it('rejects wrong-length public keys with 400 below and at device capacity without modifying devices', async () => {
+  const oneByteKey = Buffer.from([1]).toString('base64')
+
+  // Below capacity
+  const below = await createTestDevice(server)
+  const setupBelow = await server.createSetupToken(below.userId)
+  const resBelow = await register(below.userId, undefined, {
+    authPublicKey: oneByteKey,
+    setupToken: setupBelow
+  })
+  expect(resBelow.status).toBe(400)
+  await expect(resBelow.json()).resolves.toMatchObject({
+    error: { code: 'VALIDATION_ERROR' }
+  })
+  expect(await activeDevices(below.accessToken)).toHaveLength(1)
+
+  // Single-use setup token check is preserved: replaying the same token still fails with 401.
+  const replay = await register(below.userId, undefined, { setupToken: setupBelow })
+  expect(replay.status).toBe(401)
+  await expect(replay.json()).resolves.toMatchObject({
+    error: { code: 'AUTH_INVALID_TOKEN' }
+  })
+  expect(await activeDevices(below.accessToken)).toHaveLength(1)
+
+  // Wrong-length signature fails challenge verification cleanly (401), not 500.
+  const badSig = await register(below.userId, undefined, {
+    challengeSignature: Buffer.from([1]).toString('base64')
+  })
+  expect(badSig.status).toBe(401)
+  await expect(badSig.json()).resolves.toMatchObject({
+    error: { code: 'AUTH_INVALID_TOKEN' }
+  })
+  expect(await activeDevices(below.accessToken)).toHaveLength(1)
+
+  // At capacity (50 active devices)
+  const atCap = await accountWithOneSlotLeft()
+  const existingKey = generateSigningKeypair()
+  const fiftieth = await register(atCap.userId, existingKey)
+  expect(fiftieth.status).toBe(200)
+  const { deviceId: fiftiethId } = Registration.parse(await fiftieth.json())
+
+  const resAtCap = await register(atCap.userId, undefined, { authPublicKey: oneByteKey })
+  expect(resAtCap.status).toBe(400)
+  await expect(resAtCap.json()).resolves.toMatchObject({
+    error: { code: 'VALIDATION_ERROR' }
+  })
+  const devicesAtCap = await activeDevices(atCap.accessToken)
+  expect(devicesAtCap).toHaveLength(50)
+  expect(devicesAtCap).toContainEqual(expect.objectContaining({ id: fiftiethId }))
+
+  // Existing device still renews at 50; a brand-new valid device is still rejected with 409.
+  const renewed = await register(atCap.userId, existingKey)
+  expect(renewed.status).toBe(200)
+  expect(Registration.parse(await renewed.json()).deviceId).toBe(fiftiethId)
+  await expectFull(await register(atCap.userId))
+})
+
+// #8106: re-registering an active device with its hardware name must preserve a custom rename.
+it('preserves a custom device name, id, and active count on active renewal while keeping initial register and rename working', async () => {
+  const owner = await createTestDevice(server)
+  const key = generateSigningKeypair()
+
+  // Initial registration records the provided hardware name.
+  const first = await register(owner.userId, key, { name: 'iPhone' })
+  expect(first.status).toBe(200)
+  const initial = Registration.parse(await first.json())
+  expect(await activeDevices(initial.accessToken)).toContainEqual(
+    expect.objectContaining({ id: initial.deviceId, name: 'iPhone' })
+  )
+
+  // Explicit rename updates the device label.
+  const renamed = await server.fetch(`/devices/${initial.deviceId}`, {
+    method: 'PATCH',
+    headers: {
+      Authorization: `Bearer ${initial.accessToken}`,
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({ name: 'Kaan Travel Phone' })
+  })
+  expect(renamed.status).toBe(200)
+  expect(await activeDevices(initial.accessToken)).toContainEqual(
+    expect.objectContaining({ id: initial.deviceId, name: 'Kaan Travel Phone' })
+  )
+
+  // Re-registering the same active device (e.g. standalone or open-vault reconnect) sends the
+  // default hardware name again; the custom name, id, and active count must all be preserved.
+  const renewedStandalone = await register(owner.userId, key, { name: 'iPhone' })
+  expect(renewedStandalone.status).toBe(200)
+  const session1 = Registration.parse(await renewedStandalone.json())
+  expect(session1.deviceId).toBe(initial.deviceId)
+  const afterFirstRenewal = await activeDevices(session1.accessToken)
+  expect(afterFirstRenewal).toHaveLength(2)
+  expect(afterFirstRenewal).toContainEqual(
+    expect.objectContaining({ id: initial.deviceId, name: 'Kaan Travel Phone' })
+  )
+
+  // A second renewal (e.g. open-vault sheet reconnect) also keeps the custom name and id.
+  const renewedSheet = await register(owner.userId, key, { name: 'iPhone 17' })
+  expect(renewedSheet.status).toBe(200)
+  const session2 = Registration.parse(await renewedSheet.json())
+  expect(session2.deviceId).toBe(initial.deviceId)
+  const afterSecondRenewal = await activeDevices(session2.accessToken)
+  expect(afterSecondRenewal).toHaveLength(2)
+  expect(afterSecondRenewal).toContainEqual(
+    expect.objectContaining({ id: initial.deviceId, name: 'Kaan Travel Phone' })
+  )
+
+  // Explicit rename after renewal still works.
+  const renamedAgain = await server.fetch(`/devices/${initial.deviceId}`, {
+    method: 'PATCH',
+    headers: {
+      Authorization: `Bearer ${session2.accessToken}`,
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({ name: 'Kaan Work Phone' })
+  })
+  expect(renamedAgain.status).toBe(200)
+  expect(await activeDevices(session2.accessToken)).toContainEqual(
+    expect.objectContaining({ id: initial.deviceId, name: 'Kaan Work Phone' })
+  )
+
+  // Re-registering a previously revoked device adopts the fresh registration name.
+  const revoked = await server.fetch(`/devices/${initial.deviceId}`, {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${owner.accessToken}` }
+  })
+  expect(revoked.status).toBe(200)
+  const reactivated = await register(owner.userId, key, { name: 'Fresh iPhone' })
+  expect(reactivated.status).toBe(200)
+  const session3 = Registration.parse(await reactivated.json())
+  expect(session3.deviceId).toBe(initial.deviceId)
+  expect(await activeDevices(session3.accessToken)).toContainEqual(
+    expect.objectContaining({ id: initial.deviceId, name: 'Fresh iPhone' })
+  )
 })

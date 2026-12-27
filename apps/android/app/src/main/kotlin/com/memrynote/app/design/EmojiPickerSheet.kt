@@ -61,7 +61,9 @@ fun EmojiPickerSheet(
     categoriesOverride: List<EmojiCategory>? = null
 ) {
     val context = LocalContext.current
-    var loadedCategories by remember { mutableStateOf(categoriesOverride.orEmpty()) }
+    var loadedCategories by remember(categoriesOverride) {
+        mutableStateOf(categoriesOverride ?: EmojiCatalog.cached().orEmpty())
+    }
     LaunchedEffect(context, categoriesOverride) {
         loadedCategories = categoriesOverride ?: EmojiCatalog.load(context)
     }

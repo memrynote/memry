@@ -6,5 +6,5 @@ import kotlinx.serialization.Serializable
 @Serializable
 sealed interface Route : NavKey {
     @Serializable
-    data object Scaffold : Route
+    data object Auth : Route
 }

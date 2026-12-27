@@ -4,6 +4,7 @@ export {
   useInboxList,
   useInboxItem,
   useInboxStats,
+  useInboxBadgeCount,
   useInboxTags,
   useInboxSuggestions,
   useInboxSnoozed,

@@ -73,6 +73,7 @@ fn scan(db: &Db, vector_key: &str) -> Vec<(String, u32, VectorBytes)> {
             out.push((note_id.to_owned(), window, fixed));
             Ok(())
         })?;
+        out.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
         Ok(out)
     })
 }

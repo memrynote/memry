@@ -143,8 +143,15 @@ describe('use-inbox-mutations', () => {
     await latestMutation().mutationFn('item-3' as never)
     latestMutation().onSuccess?.({}, 'item-3' as never)
     expect(inboxService.unarchive).toHaveBeenCalledWith('item-3')
+    expect(reactQuery.queryClient.removeQueries).toHaveBeenCalledWith({
+      queryKey: ['inbox', 'items', 'item-3'],
+      exact: true
+    })
     expect(reactQuery.queryClient.invalidateQueries).toHaveBeenCalledWith({
-      queryKey: ['inbox', 'archived', {}]
+      queryKey: ['inbox', 'archived']
+    })
+    expect(reactQuery.queryClient.invalidateQueries).toHaveBeenCalledWith({
+      queryKey: ['inbox', 'list']
     })
 
     renderHook(() => useDeletePermanentInboxItem())

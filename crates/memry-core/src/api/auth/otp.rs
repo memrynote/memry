@@ -269,6 +269,7 @@ impl AuthSession {
         .into_iter()
         .filter_map(|key| self.store.delete(key).err().map(|error| (key, error)))
         .collect();
+        self.tokens.invalidate_access_token_cache();
         if kept.is_empty() {
             self.sign_out_marker.store_cleared();
         } else {

@@ -9,8 +9,21 @@
 //! A payload that will not parse is an error, never a task that does not
 //! exist (FR-032's rule).
 
+use std::borrow::Cow;
+use std::cell::Cell;
 use std::collections::{HashMap, HashSet};
 use std::fmt;
+
+thread_local! {
+    static ALL_SCANS: Cell<usize> = const { Cell::new(0) };
+}
+
+/// Number of full `sync_items` task scans performed on this thread (for
+/// regression tests verifying single-pass `Tasks::snapshot`).
+#[doc(hidden)]
+pub fn all_scans() -> usize {
+    ALL_SCANS.with(Cell::get)
+}
 
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::de::{Deserialize, Deserializer, IgnoredAny, MapAccess, Visitor};
@@ -124,6 +137,7 @@ pub(crate) fn all_with_status_types(
     conn: &Connection,
     status_types: &HashMap<(String, String), StatusType>,
 ) -> Result<Vec<TaskRecord>, StorageError> {
+    ALL_SCANS.with(|c| c.set(c.get().saturating_add(1)));
     let mut statement = conn
         .prepare(
             "SELECT s.item_id, s.payload
@@ -380,9 +394,9 @@ impl<'de> Visitor<'de> for ReadVisitor {
 
     fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Read, A::Error> {
         let mut read = Map::new();
-        while let Some(key) = map.next_key::<String>()? {
-            if READ_KEYS.contains(&key.as_str()) {
-                read.insert(key, map.next_value()?);
+        while let Some(key) = map.next_key::<Cow<'de, str>>()? {
+            if READ_KEYS.contains(&key.as_ref()) {
+                read.insert(key.into_owned(), map.next_value()?);
             } else {
                 map.next_value::<IgnoredAny>()?;
             }

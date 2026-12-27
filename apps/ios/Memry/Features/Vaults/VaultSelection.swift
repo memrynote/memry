@@ -239,7 +239,7 @@ final class VaultSelectionViewModel {
     /// an answer about the account (`ErrorMapping`: offline, timeout, failed,
     /// 5xx and 408, and 429: a server asking for a pause says nothing about
     /// the account either).
-    private static let localFirstCodes: Set<ErrorCode> = [
+    static let localFirstCodes: Set<ErrorCode> = [
         offlineCode, "transport.timeout", "transport.failed", "api.statusServerFault", "api.rateLimited"
     ]
 
@@ -322,8 +322,8 @@ final class VaultSelectionViewModel {
     /// Opens one vault through `VaultFiles.openingVault`, which is the whole
     /// security half of this task. See `VaultOpening.swift`.
     func open(_ summary: VaultSummary, source: StaticString = "select") async {
-        // A switch from Settings: the old vault's snapshot goes before this one opens.
-        if case let .opened(open) = phase, open.id != summary.id { WidgetSnapshots.clear(widgetSnapshots) }
+        // A switch from Settings: the old vault's snapshot and media caches go before this one opens.
+        if case let .opened(open) = phase, open.id != summary.id { WidgetSnapshots.clear(widgetSnapshots); VaultMediaCaches.clearAll() }
         loadGeneration += 1
         phase = .opening(summary)
         do {
@@ -389,7 +389,7 @@ final class VaultSelectionViewModel {
     /// nothing else holds it. Widgets stop showing the vault.
     func dropVault() {
         localPrompt = nil
-        if vault != nil { WidgetSnapshots.clear(widgetSnapshots) }
+        if vault != nil { WidgetSnapshots.clear(widgetSnapshots); VaultMediaCaches.clearAll() }
         if let lease { opener.release(lease) }
         lease = nil
         vault = nil

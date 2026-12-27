@@ -1,6 +1,7 @@
 import { CRDT_SNAPSHOT_NOT_COVERED } from '@memry/contracts/sync-api'
 import { deleteBlobs, generateCrdtSnapshotKey, putBlob } from './blob'
 import { reserveCursors, type CursorReservation } from './cursor'
+import { markPackKindDirty } from './pack-dirty'
 import { adjustStorageUsed, reserveStorage } from './quota'
 import { D1_MAX_BIND_PARAMS, NOTE_MAX_SEQUENCE_SQL, refundReservation } from './crdt-shared'
 import { DEAD } from './document-body-purge'
@@ -484,6 +485,7 @@ const writeSnapshots = async (
       }
       layout.push(slot)
     }
+    statements.push(markPackKindDirty(db, { userId, vaultId }, 'crdt_snapshot', now))
 
     try {
       const batch = await db.batch(cursors.batch(statements))

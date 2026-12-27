@@ -76,12 +76,33 @@ final class VaultBrowseViewModel {
     /// failed read leaves them as they were rather than failing the screen.
     private(set) var bookmarks: [BookmarkEntry] = []
     private(set) var tags: [TagSummary] = []
-    /// The detailed rows' previews and tags by note id (#6317), read only
-    /// while that row style is on. Secondary like the shortcuts: a failed
-    /// read keeps what was there.
-    private(set) var details: [String: NoteRowDetail] = [:]
+    /// Bumped when `loadDetails()` lands a changed preview snapshot. Detailed
+    /// rows observe this via `detail(for:)` instead of eagerly formatting every
+    /// note on `@MainActor`.
+    private(set) var detailsRevision = 0
+    @ObservationIgnored let detailCache = NoteRowDetailCache()
+
+    /// Lazily formats and caches a single visible row's detailed preview.
+    func detail(for noteId: String) -> NoteRowDetail? {
+        _ = detailsRevision
+        return detailCache.detail(for: noteId)
+    }
 
     private var hasLoaded = false
+    @ObservationIgnored private var vaultListsStale = false
+    @ObservationIgnored private var vaultListsGeneration = 0
+    @ObservationIgnored private var detailsLoadGeneration = 0
+
+    /// Notes and tags safe to seed a newly pushed `NoteReadView`. Empty while
+    /// an in-note mutation is still refreshing the browse snapshot so a pushed
+    /// note loads fresh instead of inheriting stale lists.
+    var freshNotesForSeed: [NoteSummary] { vaultListsStale ? [] : (outline?.allNotes ?? []) }
+    var freshTagsForSeed: [TagSummary] { vaultListsStale ? [] : tags }
+
+    func markVaultListsStale() {
+        vaultListsGeneration += 1
+        vaultListsStale = true
+    }
 
     init(
         reader: any NotesReading,
@@ -113,7 +134,8 @@ final class VaultBrowseViewModel {
         executor: CoreExecutor,
         filler: (any VaultFilling)? = nil,
         store: (any SecureStore)? = nil,
-        semantic: SemanticSearch? = nil
+        semantic: SemanticSearch? = nil,
+        sharedSearch: SharedVaultSearch = .unshared
     ) {
         self.init(
             reader: CoreNotesReader(vault: vault, executor: executor),
@@ -127,7 +149,7 @@ final class VaultBrowseViewModel {
             // A vault whose index will not open is still a vault worth
             // browsing, so this failure is absorbed into "no full-text search"
             // rather than into "no screen".
-            search: try? CoreVaultSearch(vault: vault, executor: executor, semantic: semantic),
+            search: sharedSearch.resolve(vault: vault, executor: executor, semantic: semantic),
             recents: CoreSearchRecents(vault: vault, executor: executor),
             opens: CoreNoteOpens(vault: vault, executor: executor),
             noteTasks: store.map { CoreNoteTasks(vault: vault, store: $0, executor: executor) }
@@ -165,28 +187,49 @@ final class VaultBrowseViewModel {
         case .ready, .empty: break
         case .loading, .unreadable: return
         }
+        let generation = vaultListsGeneration
         guard let folders = try? await reader.folders(), let notes = try? await reader.list() else { return }
-        phase = folders.isEmpty && notes.isEmpty ? .empty : .ready(.build(folders: folders, notes: notes))
-        await loadShortcuts()
-    }
-
-    private func loadShortcuts() async {
-        do {
-            bookmarks = try await reader.bookmarks()
-            tags = try await reader.tags()
-        } catch {
-            Log.storage.error("this vault's bookmarks or tags could not be read", .code(ErrorMapping.userFacing(error).code))
+        let nextPhase: Phase = folders.isEmpty && notes.isEmpty ? .empty : .ready(.build(folders: folders, notes: notes))
+        // Preserve the existing `VaultOutline` (and its warm sort/row cache)
+        // when nothing changed on a tab switch or return from a note.
+        if phase != nextPhase {
+            phase = nextPhase
+        }
+        if await loadShortcuts(), generation == vaultListsGeneration {
+            vaultListsStale = false
         }
     }
 
-    /// Re-reads the detailed rows' previews and tags. The search reindex
-    /// fills them, so a caller runs this after each finished reindex.
+    @discardableResult
+    private func loadShortcuts() async -> Bool {
+        do {
+            bookmarks = try await reader.bookmarks()
+            tags = try await reader.tags()
+            return true
+        } catch {
+            Log.storage.error("this vault's bookmarks or tags could not be read", .code(ErrorMapping.userFacing(error).code))
+            return false
+        }
+    }
+
+    /// Re-reads the detailed rows' raw previews and tags off `@MainActor`.
+    /// Visible rows lazily format `NoteRowDetail` through `detail(for:)`.
     func loadDetails() async {
+        detailsLoadGeneration += 1
+        let generation = detailsLoadGeneration
         do {
             let rows = try await reader.listDetails()
-            // One row per note id: the core reads them from `notes`' key.
             try Task.checkCancellation()
-            details = Dictionary(rows.map { ($0.noteId, NoteRowDetail($0)) }, uniquingKeysWith: { first, _ in first })
+            guard generation == detailsLoadGeneration else { return }
+            let previous = detailCache.rawSnapshot
+            let diff = await Task.detached(priority: .userInitiated) {
+                NoteRowDetailCache.diff(rows: rows, against: previous)
+            }.value
+            try Task.checkCancellation()
+            guard generation == detailsLoadGeneration else { return }
+            guard diff.changed else { return }
+            detailCache.replace(with: diff.indexed, removedIds: diff.removedIds)
+            detailsRevision += 1
         } catch is CancellationError {
             return
         } catch {
@@ -197,6 +240,7 @@ final class VaultBrowseViewModel {
     private func load() async {
         hasLoaded = true
         phase = .loading
+        let generation = vaultListsGeneration
         let folders: [FolderSummary]
         let notes: [NoteSummary]
         do {
@@ -217,9 +261,12 @@ final class VaultBrowseViewModel {
         Log.storage.info("read a vault outline", .count(notes.count))
         guard !folders.isEmpty || !notes.isEmpty else {
             phase = .empty
+            if generation == vaultListsGeneration { vaultListsStale = false }
             return
         }
         phase = .ready(.build(folders: folders, notes: notes))
-        await loadShortcuts()
+        if await loadShortcuts(), generation == vaultListsGeneration {
+            vaultListsStale = false
+        }
     }
 }

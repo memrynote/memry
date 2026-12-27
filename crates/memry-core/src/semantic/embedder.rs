@@ -17,6 +17,27 @@ impl Vector {
         self.0.iter().zip(&other.0).map(|(a, b)| a * b).sum()
     }
 
+    /// Single-pass decode + dot product against a stored little-endian vector
+    /// blob. Returns `None` on wrong length or any non-finite component, and
+    /// sums in the exact same `0..DIMENSION` order as [`Self::dot`].
+    pub fn dot_le_bytes(&self, bytes: &[u8]) -> Option<f32> {
+        let (chunks, []) = bytes.as_chunks::<4>() else {
+            return None;
+        };
+        if chunks.len() != DIMENSION {
+            return None;
+        }
+        let mut sum = 0.0_f32;
+        for (&a, chunk) in self.0.iter().zip(chunks) {
+            let b = f32::from_le_bytes(*chunk);
+            if !b.is_finite() {
+                return None;
+            }
+            sum += a * b;
+        }
+        Some(sum)
+    }
+
     pub fn to_le_bytes(&self) -> [u8; DIMENSION * 4] {
         let mut bytes = [0; DIMENSION * 4];
         for (chunk, value) in bytes.as_chunks_mut::<4>().0.iter_mut().zip(&self.0) {

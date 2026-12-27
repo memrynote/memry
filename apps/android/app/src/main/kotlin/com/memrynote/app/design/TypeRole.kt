@@ -24,13 +24,12 @@ data class TypeRole(
         MICRO(11.sp, 16.sp)
     }
 
-    val style: TextStyle
-        get() =
-            TextStyle(
-                fontFamily = family,
-                fontWeight = weight,
-                fontSize = ramp.size,
-                lineHeight = ramp.lineHeight,
-                letterSpacing = 0.sp
-            )
+    val style: TextStyle =
+        TextStyle(
+            fontFamily = family,
+            fontWeight = weight,
+            fontSize = ramp.size,
+            lineHeight = ramp.lineHeight,
+            letterSpacing = 0.sp
+        )
 }

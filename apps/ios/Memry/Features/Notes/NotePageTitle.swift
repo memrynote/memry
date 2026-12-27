@@ -27,7 +27,7 @@ struct NotePageTitle: View {
                 setIcon: { icon, color in
                     Task {
                         await metadataModel.setIcon(icon, iconColor: color)
-                        await model.reload()
+                        await model.reload(refreshVault: true)
                     }
                 },
                 returnToBody: returnToBody.map { hand in

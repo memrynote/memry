@@ -118,9 +118,11 @@ struct LocalImage: View {
     let path: URL
     let label: String
     let maxWidth: Double?
+    var reloadToken: Int = 0
+    var onDecodeFailure: (() -> Void)?
 
     @Environment(\.displayScale) private var displayScale
-    @State private var loaded: (path: URL, maxPixels: Int, image: UIImage?)?
+    @State private var loaded: (path: URL, maxPixels: Int, reloadToken: Int, image: UIImage?)?
 
     private var maxPixels: Int {
         Self.targetPixelSize(maxWidth: maxWidth, displayScale: displayScale)
@@ -137,14 +139,14 @@ struct LocalImage: View {
     }
 
     private var currentImage: UIImage? {
-        if let loaded, loaded.path == path, loaded.maxPixels == maxPixels {
+        if let loaded, loaded.path == path, loaded.maxPixels == maxPixels, loaded.reloadToken == reloadToken {
             return loaded.image
         }
         return ImageThumbnailCache.shared.cached(url: path, maxPixelSize: maxPixels)
     }
 
     private var didFail: Bool {
-        if let loaded, loaded.path == path, loaded.maxPixels == maxPixels {
+        if let loaded, loaded.path == path, loaded.maxPixels == maxPixels, loaded.reloadToken == reloadToken {
             return loaded.image == nil
         }
         return false
@@ -181,16 +183,20 @@ struct LocalImage: View {
                     .frame(height: 160)
             }
         }
-        .task(id: TaskKey(path: path, maxPixels: maxPixels)) {
+        .task(id: TaskKey(path: path, maxPixels: maxPixels, reloadToken: reloadToken)) {
             let decoded = await ImageThumbnailCache.shared.load(url: path, maxPixelSize: maxPixels)
             guard !Task.isCancelled else { return }
-            loaded = (path, maxPixels, decoded)
+            loaded = (path, maxPixels, reloadToken, decoded)
+            if decoded == nil {
+                onDecodeFailure?()
+            }
         }
     }
 
     private struct TaskKey: Equatable {
         let path: URL
         let maxPixels: Int
+        let reloadToken: Int
     }
 }
 

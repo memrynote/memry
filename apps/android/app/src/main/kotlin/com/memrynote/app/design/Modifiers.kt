@@ -11,6 +11,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -21,8 +22,13 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 
+val LocalReduceMotion = compositionLocalOf<Boolean?> { null }
+
 @Composable
-fun rememberReduceMotion(): Boolean {
+fun rememberReduceMotion(): Boolean = LocalReduceMotion.current ?: observeReduceMotion()
+
+@Composable
+internal fun observeReduceMotion(): Boolean {
     val resolver = LocalContext.current.contentResolver
     var reduced by remember(resolver) { mutableStateOf(isReduceMotionEnabled(resolver)) }
     DisposableEffect(resolver) {

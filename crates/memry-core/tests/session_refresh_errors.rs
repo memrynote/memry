@@ -152,3 +152,23 @@ async fn a_permanently_refused_refresh_still_reports_signed_out() {
 
     assert!(matches!(error, ApiError::Unauthorized { .. }), "{error:?}");
 }
+
+/// #8038: when an expired access token triggers demand-driven refresh and
+/// `/auth/refresh` answers 403 `AUTH_DEVICE_REVOKED`, the revocation verdict
+/// must propagate immediately without retrying or latching `SessionExpired`.
+#[tokio::test(start_paused = true)]
+async fn a_revoked_device_refresh_propagates_device_revoked_without_retrying() {
+    let transport = FakeTransport::new(vec![
+        error_response(401, "AUTH_TOKEN_EXPIRED", "expired"),
+        error_response(403, "AUTH_DEVICE_REVOKED", "Device has been revoked"),
+    ]);
+    let client = session_client(transport.clone());
+
+    let error = client.send(changes()).await.unwrap_err();
+
+    assert!(
+        matches!(error, ApiError::DeviceRevoked { .. }),
+        "expected DeviceRevoked, got {error:?}"
+    );
+    assert_eq!(transport.calls_to("/auth/refresh").len(), 1);
+}
