@@ -19,6 +19,8 @@ mod article_mathml;
 mod article_metadata;
 #[path = "article_mutations.rs"]
 mod article_mutations;
+#[path = "article_perf_parity.rs"]
+mod article_perf_parity;
 #[path = "article_pipeline.rs"]
 mod article_pipeline;
 #[path = "article_removals.rs"]
