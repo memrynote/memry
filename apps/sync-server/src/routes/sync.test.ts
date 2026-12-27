@@ -94,7 +94,11 @@ vi.mock('../services/vault-deletion', () => ({
 }))
 
 vi.mock('../services/crdt', () => ({
+  CRDT_UPDATE_BATCH_MAX_NOTES: 50,
+  CRDT_UPDATE_BATCH_MAX_UPDATES_PER_NOTE: 100,
+  CRDT_UPDATE_BATCH_MAX_TOTAL_UPDATES: 250,
   storeUpdatesWithCursor: vi.fn().mockResolvedValue({ sequences: [1] }),
+  storeUpdatesBatch: vi.fn().mockResolvedValue([]),
   getUpdates: vi.fn().mockResolvedValue({ updates: [], hasMore: false }),
   getBatchUpdates: vi.fn().mockResolvedValue({}),
   getSnapshotMeta: vi.fn().mockResolvedValue(null),
@@ -183,6 +187,7 @@ import { paidSyncMiddleware } from '../middleware/paid-sync'
 import { deleteVaultData, vaultExistsForUser } from '../services/vault-deletion'
 import {
   storeUpdatesWithCursor,
+  storeUpdatesBatch,
   getUpdates,
   getBatchUpdates,
   storeSnapshot,
@@ -2346,6 +2351,175 @@ describe('sync routes', () => {
       )
       expect(res.status).toBe(413)
       expect(storeSnapshot).toHaveBeenCalled()
+    })
+
+    // ========================================================================
+    // POST /sync/crdt/updates/push-batch
+    // ========================================================================
+
+    const updateBatchBody = (noteIds: string[]) => ({
+      items: noteIds.map((noteId) => ({ noteId, updates: [btoa(`upd-${noteId}`)] }))
+    })
+
+    it('stores a CRDT update batch and broadcasts accepted new notes in 1 DO fetch', async () => {
+      vi.mocked(storeUpdatesBatch).mockResolvedValueOnce([
+        { noteId: 'note_b', accepted: true, sequences: [3, 4], cursor: 10 },
+        { noteId: 'note_dup', accepted: true, sequences: [1] },
+        { noteId: 'j2026-05-01', accepted: true, sequences: [1], cursor: 11 }
+      ])
+
+      const res = await app.request(
+        'http://localhost/sync/crdt/updates/push-batch',
+        jsonPost('/sync/crdt/updates/push-batch', {
+          items: [
+            { noteId: 'note_b', updates: [btoa('b1'), btoa('b2')] },
+            { noteId: 'note_dup', updates: [btoa('dup')] },
+            { noteId: 'j2026-05-01', updates: [btoa('j1')] }
+          ]
+        }),
+        env,
+        executionCtx
+      )
+
+      expect(res.status).toBe(200)
+      expect(await res.json()).toEqual({
+        results: [
+          { noteId: 'note_b', accepted: true, sequences: [3, 4], cursor: 10 },
+          { noteId: 'note_dup', accepted: true, sequences: [1] },
+          { noteId: 'j2026-05-01', accepted: true, sequences: [1], cursor: 11 }
+        ]
+      })
+      // Pure-retry note_dup (no cursor) is omitted from the single DO broadcast.
+      expect(mockDoStub.fetch).toHaveBeenCalledTimes(1)
+      const broadcast = await (mockDoStub.fetch.mock.calls[0][0] as Request).json()
+      expect(broadcast).toEqual({
+        excludeDeviceId: 'device-1',
+        vaultId: 'vault-1',
+        messages: [
+          { type: 'crdt_updated', noteId: 'note_b', cursor: 10 },
+          { type: 'crdt_updated', noteId: 'j2026-05-01', cursor: 11 }
+        ]
+      })
+    })
+
+    it('skips DO broadcast when every note in a push-batch is a pure retry', async () => {
+      vi.mocked(storeUpdatesBatch).mockResolvedValueOnce([
+        { noteId: 'note_a', accepted: true, sequences: [1] },
+        { noteId: 'note_b', accepted: true, sequences: [2] }
+      ])
+
+      const res = await app.request(
+        'http://localhost/sync/crdt/updates/push-batch',
+        jsonPost('/sync/crdt/updates/push-batch', updateBatchBody(['note_a', 'note_b'])),
+        env,
+        executionCtx
+      )
+
+      expect(res.status).toBe(200)
+      expect(mockDoStub.fetch).not.toHaveBeenCalled()
+    })
+
+    it('isolates an invalid or over-limit note inside push-batch without failing siblings', async () => {
+      vi.mocked(storeUpdatesBatch).mockResolvedValueOnce([
+        { noteId: 'note_ok', accepted: true, sequences: [5], cursor: 20 }
+      ])
+
+      const res = await app.request(
+        'http://localhost/sync/crdt/updates/push-batch',
+        jsonPost('/sync/crdt/updates/push-batch', {
+          items: [
+            { noteId: 'note_ok', updates: [btoa('good')] },
+            { noteId: 'note_bad_b64', updates: ['not base64 !!!'] },
+            { noteId: 'note_too_many', updates: Array.from({ length: 101 }, () => btoa('x')) }
+          ]
+        }),
+        env,
+        executionCtx
+      )
+
+      expect(res.status).toBe(200)
+      expect(await res.json()).toEqual({
+        results: [
+          { noteId: 'note_ok', accepted: true, sequences: [5], cursor: 20 },
+          { noteId: 'note_bad_b64', accepted: false, reason: ErrorCodes.VALIDATION_ERROR },
+          { noteId: 'note_too_many', accepted: false, reason: ErrorCodes.VALIDATION_ERROR }
+        ]
+      })
+      expect(vi.mocked(storeUpdatesBatch).mock.calls[0][4]).toEqual([
+        { noteId: 'note_ok', updates: [expect.any(ArrayBuffer)] }
+      ])
+    })
+
+    it('rejects duplicate noteIds, empty items, >50 notes, and >250 total updates with 400', async () => {
+      let res = await app.request(
+        'http://localhost/sync/crdt/updates/push-batch',
+        jsonPost('/sync/crdt/updates/push-batch', updateBatchBody(['note_1', 'note_1'])),
+        env,
+        executionCtx
+      )
+      expect(res.status).toBe(400)
+
+      res = await app.request(
+        'http://localhost/sync/crdt/updates/push-batch',
+        jsonPost('/sync/crdt/updates/push-batch', { items: [] }),
+        env,
+        executionCtx
+      )
+      expect(res.status).toBe(400)
+
+      const overNotes = Array.from({ length: 51 }, (_, i) => `note_${i}`)
+      res = await app.request(
+        'http://localhost/sync/crdt/updates/push-batch',
+        jsonPost('/sync/crdt/updates/push-batch', updateBatchBody(overNotes)),
+        env,
+        executionCtx
+      )
+      expect(res.status).toBe(400)
+
+      const overUpdates = Array.from({ length: 5 }, (_, i) => ({
+        noteId: `note_${i}`,
+        updates: Array.from({ length: 51 }, () => btoa('u'))
+      }))
+      res = await app.request(
+        'http://localhost/sync/crdt/updates/push-batch',
+        jsonPost('/sync/crdt/updates/push-batch', { items: overUpdates }),
+        env,
+        executionCtx
+      )
+      expect(res.status).toBe(400)
+      expect(storeUpdatesBatch).not.toHaveBeenCalled()
+    })
+
+    it('returns 413 on storage quota exceeded for push-batch and broadcasts nothing', async () => {
+      vi.mocked(storeUpdatesBatch).mockRejectedValueOnce(
+        new AppError(ErrorCodes.STORAGE_QUOTA_EXCEEDED, 'Storage quota exceeded', 413)
+      )
+
+      const res = await app.request(
+        'http://localhost/sync/crdt/updates/push-batch',
+        jsonPost('/sync/crdt/updates/push-batch', updateBatchBody(['note_a', 'note_b'])),
+        env,
+        executionCtx
+      )
+
+      expect(res.status).toBe(413)
+      expect(mockDoStub.fetch).not.toHaveBeenCalled()
+    })
+
+    it('leaves POST /sync/crdt/updates untouched on the single-note writer', async () => {
+      vi.mocked(storeUpdatesWithCursor).mockResolvedValueOnce({ sequences: [9], cursor: 44 })
+
+      const res = await app.request(
+        'http://localhost/sync/crdt/updates',
+        jsonPost('/sync/crdt/updates', { noteId: 'note_1', updates: [btoa('hello')] }),
+        env,
+        executionCtx
+      )
+
+      expect(res.status).toBe(200)
+      expect(await res.json()).toEqual({ sequences: [9] })
+      expect(storeUpdatesBatch).not.toHaveBeenCalled()
+      expect(storeUpdatesWithCursor).toHaveBeenCalledTimes(1)
     })
 
     it('returns null when no CRDT snapshot exists', async () => {

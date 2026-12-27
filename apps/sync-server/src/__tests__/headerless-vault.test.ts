@@ -303,6 +303,7 @@ const HEADERLESS_WRITES = [
   ['POST', '/sync/push'],
   ['POST', '/sync/records/push'],
   ['POST', '/sync/crdt/updates'],
+  ['POST', '/sync/crdt/updates/push-batch'],
   ['POST', '/sync/crdt/snapshot'],
   ['POST', '/sync/crdt/snapshot/batch'],
   ['DELETE', '/sync/blob/:blob_key', '/sync/blob/item-1'],

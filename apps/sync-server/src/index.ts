@@ -83,7 +83,8 @@ const MAX_BODY_BYTES_TELEMETRY = 512 * 1024
 // decoded snapshot the route would have measured.
 const CRDT_REJECTION_EVENT: Record<string, 'snapshot_rejected' | 'updates_rejected'> = {
   '/sync/crdt/snapshot': 'snapshot_rejected',
-  '/sync/crdt/updates': 'updates_rejected'
+  '/sync/crdt/updates': 'updates_rejected',
+  '/sync/crdt/updates/push-batch': 'updates_rejected'
 }
 
 const logOversizedCrdtBody = (path: string, observedBytes: number): void => {

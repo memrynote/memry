@@ -54,6 +54,8 @@ mod ceiling;
 mod crdt;
 mod crdt_batch;
 mod crdt_batch_store;
+mod crdt_updates_batch;
+mod crdt_updates_batch_store;
 mod delete_wins;
 mod flush;
 mod offline;
@@ -196,6 +198,10 @@ pub struct PushCoordinator {
     crdt_ceiling: BatchCeiling,
     /// Latched on 404 from `POST /sync/crdt/snapshot/batch`.
     crdt_batch_unsupported: AtomicBool,
+    /// Update-batch ceiling (starts at 50, halves on 5xx/413 down to 1).
+    crdt_update_ceiling: BatchCeiling,
+    /// Latched on 404/405 from `POST /sync/crdt/updates/push-batch`.
+    crdt_update_batch_unsupported: AtomicBool,
     /// Contiguous self-authored push cursors shared with `PullLoop`.
     self_pushed: Option<Arc<SelfPushedCursors>>,
     pre_push: pre_push_hook::PrePushHooks,
@@ -227,6 +233,10 @@ impl PushCoordinator {
             ceiling: BatchCeiling::default(),
             crdt_ceiling: BatchCeiling::with_max(MAX_SNAPSHOT_BATCH_ENTRIES),
             crdt_batch_unsupported: AtomicBool::new(false),
+            crdt_update_ceiling: BatchCeiling::with_max(
+                crdt_updates_batch::MAX_CRDT_UPDATE_BATCH_DOCS,
+            ),
+            crdt_update_batch_unsupported: AtomicBool::new(false),
             self_pushed: None,
             pre_push: Default::default(),
             observers: None,
@@ -303,6 +313,8 @@ impl PushCoordinator {
             self.drain_fresh_crdt_batches(&mut deferred_docs, &mut iterations, &mut report)
                 .await?;
         }
+        self.drain_crdt_update_batches(bodies, &mut deferred_docs, &mut iterations, &mut report)
+            .await?;
         while iterations < MAX_PUSH_ITERATIONS {
             let rows = waiting.rows.clone();
             let Some(batch) = self.claim_batch(&deferred_docs, rows).await? else {

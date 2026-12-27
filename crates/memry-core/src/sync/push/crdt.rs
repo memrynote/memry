@@ -148,6 +148,12 @@ impl PushCoordinator {
         self.crdt_pacing.as_ref().map(|pacing| &pacing.admission)
     }
 
+    pub(super) fn request_snapshot(&self, doc_id: &str, at: i64) {
+        if let Some(pacing) = &self.crdt_pacing {
+            pacing.requests.request(doc_id, at);
+        }
+    }
+
     /// One `POST /sync/crdt/updates` for one document (§7.2), or one snapshot
     /// when a row is too large to ride it; with `bodies` (no pull before it),
     /// no snapshot ([`PushCoordinator::owes_pull`]).
