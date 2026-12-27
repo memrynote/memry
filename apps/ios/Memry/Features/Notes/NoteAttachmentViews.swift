@@ -45,6 +45,7 @@ struct NoteImageView: View {
 
     @State private var verified: (key: NoteAttachmentIntegrityKey, intactPath: String?)?
     @State private var recheckToken = 0
+    @State private var decodeFailed = false
 
     var body: some View {
         // Pure in-memory resolution in `body`; uncached disk integrity checks
@@ -62,7 +63,7 @@ struct NoteImageView: View {
                     .frame(maxWidth: previewWidth.map { CGFloat($0) } ?? .infinity)
                     .frame(height: 160)
             } else {
-                picture(binding)
+                picture(binding, bound: resolved.bound)
             }
             if let caption, !caption.isEmpty {
                 Text(caption)
@@ -79,18 +80,33 @@ struct NoteImageView: View {
                 baseDirectory: AttachmentPaths.imagesDirectory
             )
             guard !Task.isCancelled else { return }
+            decodeFailed = false
             verified = (key, intact)
         }
         .onReceive(NotificationCenter.default.publisher(for: AttachmentOCRIndexer.attachmentLanded)) { _ in
-            if pendingKey != nil { recheckToken &+= 1 }
+            if pendingKey != nil || decodeFailed || binding.isWaiting {
+                if let bound = resolved.bound {
+                    AttachmentIntegrityCache.shared.invalidate(for: bound, baseDirectory: AttachmentPaths.imagesDirectory)
+                }
+                decodeFailed = false
+                verified = nil
+                recheckToken &+= 1
+            }
         }
     }
 
     @ViewBuilder
-    private func picture(_ binding: NoteAttachmentBinding) -> some View {
+    private func picture(_ binding: NoteAttachmentBinding, bound: CachedAttachment?) -> some View {
         switch binding {
         case let .file(path, label, _):
-            LocalImage(path: path, label: label, maxWidth: previewWidth)
+            LocalImage(path: path, label: label, maxWidth: previewWidth, reloadToken: recheckToken) {
+                decodeFailed = true
+                if let bound {
+                    AttachmentIntegrityCache.shared.invalidate(for: bound, baseDirectory: AttachmentPaths.imagesDirectory)
+                }
+                verified = nil
+                recheckToken &+= 1
+            }
         case let .remote(address):
             RemoteImage(address: address, label: label)
         case .waiting, .waitingFor:
@@ -168,7 +184,13 @@ struct NoteAttachmentView: View {
             verified = (key, intact)
         }
         .onReceive(NotificationCenter.default.publisher(for: AttachmentOCRIndexer.attachmentLanded)) { _ in
-            if pendingKey != nil { recheckToken &+= 1 }
+            if pendingKey != nil || binding.isWaiting {
+                if let bound = resolved.bound {
+                    AttachmentIntegrityCache.shared.invalidate(for: bound, baseDirectory: AttachmentPaths.imagesDirectory)
+                }
+                verified = nil
+                recheckToken &+= 1
+            }
         }
     }
 
@@ -313,6 +335,13 @@ enum NoteAttachmentBinding: Equatable {
             return .waiting
         case .ambiguous:
             return .ambiguous
+        }
+    }
+
+    var isWaiting: Bool {
+        switch self {
+        case .waiting, .waitingFor: true
+        default: false
         }
     }
 

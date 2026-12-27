@@ -8,9 +8,11 @@ import SwiftUI
 // (`viewAligned`), the next one peeking in at the trailing edge; page dots
 // below say where you are and page on tap. At regular width a column stops
 // at `maxColumnWidth`, so a wide pane shows several at once (#4350); compact
-// width keeps one column per page. The title header scrolls away
-// with the board as it does on the list. The column mode is the "…" menu's
-// "Columns" (RD12).
+// width keeps one column per page. Each non-empty column scrolls vertically
+// inside the board's viewport with a `LazyVStack`, and the board header
+// collapses into the navigation title when the active column scrolls or in
+// constrained vertical height (landscape, inline quick-add). The column mode
+// is the "…" menu's "Columns" (RD12).
 //
 // **Moving a card.** Drag it onto the column peeking at the edge; any column,
 // near or far, is in the card's long-press "Move to" menu and in its VoiceOver
@@ -23,8 +25,11 @@ struct TaskKanbanBoard<Header: View>: View {
 
     @State private var dueBuckets: [String: String] = [:]
     @State private var visibleColumn: String?
+    @State private var scrolledColumns: Set<String> = []
+    @State private var addingColumns: Set<String> = []
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.verticalSizeClass) private var verticalSizeClass
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     /// How much of the next column shows at the trailing edge.
     private static var peek: CGFloat { Tokens.Size.minimumHitArea + Tokens.Space.section }
@@ -35,13 +40,40 @@ struct TaskKanbanBoard<Header: View>: View {
         LayoutWidth(horizontal: horizontalSizeClass, vertical: verticalSizeClass) == .regular ? Self.maxColumnWidth : .infinity
     }
 
+    private var isCompactHeight: Bool { verticalSizeClass == .compact }
+    private var isInlineAdding: Bool { !addingColumns.isEmpty }
+
+    private func showsHeader(for lanes: [KanbanLane]) -> Bool {
+        guard !isCompactHeight, !isInlineAdding else { return false }
+        let activeId = visibleColumn ?? lanes.first?.id
+        return activeId.map { !scrolledColumns.contains($0) } ?? true
+    }
+
+    private var showsPageDots: Bool {
+        !isCompactHeight && !isInlineAdding
+    }
+
+    private var verticalSpacing: CGFloat {
+        (isCompactHeight || dynamicTypeSize.isAccessibilitySize) ? Tokens.Space.small : Tokens.Space.medium
+    }
+
+    private var bottomPadding: CGFloat {
+        if isInlineAdding { return 0 }
+        if isCompactHeight { return Tokens.Space.small }
+        if dynamicTypeSize.isAccessibilitySize { return Tokens.Space.medium }
+        return Tokens.Space.screenBlock
+    }
+
     var body: some View {
         let lanes = store.kanbanLanes(dueBuckets: dueBuckets)
         let allColumns = lanes.map(\.column)
-        VStack(alignment: .leading, spacing: Tokens.Space.medium) {
-            header()
-                .padding(.horizontal, TaskLayout.edge)
-                .pullToQuickOpenOnSurface()
+        let headerVisible = showsHeader(for: lanes)
+        VStack(alignment: .leading, spacing: verticalSpacing) {
+            if headerVisible {
+                header()
+                    .padding(.horizontal, TaskLayout.edge)
+                    .pullToQuickOpenOnSurface()
+            }
             ScrollView(.horizontal) {
                 LazyHStack(alignment: .top, spacing: Tokens.Space.medium) {
                     ForEach(lanes) { lane in
@@ -49,7 +81,21 @@ struct TaskKanbanBoard<Header: View>: View {
                             store: store,
                             lane: lane,
                             allColumns: allColumns,
-                            onDrop: drop
+                            onDrop: drop,
+                            onScrollCollapsedChange: { collapsed in
+                                if collapsed {
+                                    scrolledColumns.insert(lane.id)
+                                } else {
+                                    scrolledColumns.remove(lane.id)
+                                }
+                            },
+                            onAddingChange: { adding in
+                                if adding {
+                                    addingColumns.insert(lane.id)
+                                } else {
+                                    addingColumns.remove(lane.id)
+                                }
+                            }
                         )
                         .containerRelativeFrame(.horizontal) { length, _ in
                             min(max(length - Self.peek - Tokens.Space.medium, Tokens.Size.minimumHitArea), columnCap)
@@ -64,12 +110,15 @@ struct TaskKanbanBoard<Header: View>: View {
             .scrollPosition(id: $visibleColumn, anchor: .leading)
             .contentMargins(.horizontal, Tokens.Space.inset, for: .scrollContent)
             .scrollIndicators(.hidden)
-            KanbanPageDots(lanes: lanes, visibleColumn: $visibleColumn)
+            if showsPageDots {
+                KanbanPageDots(lanes: lanes, visibleColumn: $visibleColumn)
+            }
         }
-        .padding(.bottom, Tokens.Space.screenBlock)
+        .padding(.bottom, bottomPadding)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(Tokens.Canvas.background.color)
-        .onAppear { titleCollapsed = false }
+        .onAppear { titleCollapsed = !headerVisible }
+        .onChange(of: headerVisible) { _, visible in titleCollapsed = !visible }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(TasksCopy.kanbanBoard)
         .accessibilityIdentifier("tasks.kanban.board")
@@ -78,6 +127,8 @@ struct TaskKanbanBoard<Header: View>: View {
         }
         // A new column set starts at its first column (dots and scroll agree).
         .onChange(of: store.kanbanEffectiveMode) { _, _ in
+            scrolledColumns = []
+            addingColumns = []
             visibleColumn = store.kanbanLanes(dueBuckets: dueBuckets).first?.id
         }
     }

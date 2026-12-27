@@ -125,6 +125,90 @@ struct TasksKanbanVirtualizationTests {
         #expect(vault.store.ordered.contains { $0.title == "[agent] quick added" })
     }
 
+    @Test("full TaskKanbanBoard virtualizes 5,000 tasks in compact iPhone SE portrait and landscape viewports")
+    func fullBoardVirtualizes5000TasksInConstrainedViewports() async throws {
+        let vault = try TasksTestVault()
+        let projectId = try vault.project("Scale Board")
+        let templateId = try vault.task("Scale card 0", project: projectId)
+
+        // Bulk-clone 4,999 real tasks + sync_items rows in one SQLite CTE transaction.
+        let dbPath = vault.directory.appendingPathComponent(VaultFiles.dataDatabaseName).path
+        let sql = """
+        BEGIN TRANSACTION;
+        WITH RECURSIVE seq(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM seq WHERE n < 4999)
+        INSERT INTO tasks (id, title, project_id, status_id, priority, position, created_at, modified_at)
+        SELECT 'scale-' || n, 'Scale card ' || n, t.project_id, t.status_id, n % 5, n, t.created_at, t.modified_at
+        FROM seq CROSS JOIN tasks t WHERE t.id = '\(templateId)';
+        WITH RECURSIVE seq(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM seq WHERE n < 4999)
+        INSERT INTO sync_items (item_type, item_id, payload, payload_state, clock, field_clocks, updated_at)
+        SELECT 'task', 'scale-' || n,
+               json_set(s.payload, '$.title', 'Scale card ' || n, '$.position', n, '$.priority', n % 5),
+               s.payload_state, s.clock, s.field_clocks, s.updated_at
+        FROM seq CROSS JOIN sync_items s WHERE s.item_type = 'task' AND s.item_id = '\(templateId)';
+        COMMIT;
+        """
+        try execute(sql, in: dbPath)
+
+        vault.store.setKanbanMode(.canonical)
+        await vault.store.load()
+
+        let lanes = vault.store.kanbanLanes()
+        #expect(lanes.first { $0.id == "todo" }?.tasks.count == 5_000)
+
+        let scene = try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+        let viewports: [(name: String, size: CGSize, vertical: UserInterfaceSizeClass, minScrollHeight: CGFloat)] = [
+            ("iPhone SE portrait", CGSize(width: 375, height: 667), .regular, 200),
+            ("iPhone SE landscape", CGSize(width: 667, height: 375), .compact, 140)
+        ]
+
+        for viewport in viewports {
+            var collapsed = false
+            let binding = Binding(get: { collapsed }, set: { collapsed = $0 })
+            let window = UIWindow(windowScene: scene)
+            window.frame = CGRect(origin: .zero, size: viewport.size)
+            let host = UIHostingController(
+                rootView: NavigationStack {
+                    TaskKanbanBoard(store: vault.store, titleCollapsed: binding) {
+                        Text("Tasks")
+                            .font(.largeTitle.bold())
+                    }
+                }
+                .environment(\.horizontalSizeClass, .compact)
+                .environment(\.verticalSizeClass, viewport.vertical)
+                .environment(TasksRouter())
+            )
+            window.rootViewController = host
+            window.makeKeyAndVisible()
+            defer {
+                window.isHidden = true
+                window.rootViewController = nil
+            }
+
+            host.view.layoutIfNeeded()
+            try await Task.sleep(for: .milliseconds(60))
+            host.view.layoutIfNeeded()
+
+            let scrollViews = collectScrollViews(in: host.view)
+            let verticalScroll = try #require(
+                scrollViews.max { $0.contentSize.height < $1.contentSize.height },
+                "missing vertical column ScrollView for \(viewport.name)"
+            )
+            #expect(
+                verticalScroll.frame.height >= viewport.minScrollHeight,
+                "\(viewport.name): column ScrollView height \(verticalScroll.frame.height) < \(viewport.minScrollHeight)"
+            )
+            #expect(
+                verticalScroll.contentSize.height > 10_000,
+                "\(viewport.name): expected scrollable 5,000-card height, got \(verticalScroll.contentSize.height)"
+            )
+            let subviews = countViews(in: host.view)
+            #expect(subviews < 250, "\(viewport.name): expected virtualized subviews (< 250), got \(subviews)")
+            if viewport.vertical == .compact {
+                #expect(collapsed, "compact vertical height should collapse board header into nav bar")
+            }
+        }
+    }
+
     static func makeTasks(count: Int, projectId: String) -> [TaskItem] {
         (0 ..< count).map { index in
             TaskItem(

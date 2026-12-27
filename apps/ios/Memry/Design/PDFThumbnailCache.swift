@@ -3,15 +3,43 @@ import PDFKit
 import UIKit
 
 // Shared bounded cache for asynchronously rendered first-page PDF thumbnails.
-// Renders off `@MainActor` while explicitly retaining `PDFDocument` across
-// `PDFPage.thumbnail(of:for:)` so PDFKit never draws a page whose document has
-// already been released.
+// `cached(url:size:)` is strictly in-memory with zero filesystem syscalls on
+// `@MainActor`; file-identity validation (`stat`) and PDFKit rasterization run
+// off `@MainActor` in `load(url:size:)` while retaining `PDFDocument` across
+// `PDFPage.thumbnail(of:for:)`.
+
+/// Clears all in-memory media and attachment caches on sign-out or vault switch.
+enum VaultMediaCaches {
+    static func clearAll() {
+        ImageThumbnailCache.shared.removeAll()
+        PDFThumbnailCache.shared.removeAll()
+        InboxThumbnailMemoryCache.shared.removeAll()
+        AttachmentIntegrityCache.shared.removeAll()
+    }
+}
 
 /// Thread-safe, byte-bounded in-memory cache of rendered PDF first-page thumbnails.
 final class PDFThumbnailCache: @unchecked Sendable {
     static let shared = PDFThumbnailCache()
 
-    private let cache = NSCache<NSString, UIImage>()
+    struct FileIdentity: Equatable, Sendable {
+        let inode: UInt64
+        let size: Int64
+        let mtimeSec: Int
+        let mtimeNsec: Int
+    }
+
+    private final class Entry: NSObject {
+        let identity: FileIdentity
+        let image: UIImage
+
+        init(identity: FileIdentity, image: UIImage) {
+            self.identity = identity
+            self.image = image
+        }
+    }
+
+    private let cache = NSCache<NSString, Entry>()
     private let render: @Sendable (URL, CGSize) -> UIImage?
 
     init(
@@ -35,29 +63,35 @@ final class PDFThumbnailCache: @unchecked Sendable {
         }
     }
 
-    /// Synchronous cache lookup so previously rendered PDF previews appear
-    /// without flashing a placeholder.
+    /// Pure in-memory lookup with zero filesystem syscalls so SwiftUI `body`
+    /// never invokes `stat()` on `@MainActor`.
     func cached(url: URL, size: CGSize) -> UIImage? {
-        guard let key = cacheKey(url: url, size: size) else { return nil }
-        return cache.object(forKey: key)
+        guard let key = memoryKey(url: url, size: size) else { return nil }
+        return cache.object(forKey: key)?.image
     }
 
-    /// Returns a cached PDF thumbnail or renders it off `@MainActor`.
+    /// Validates on-disk file identity and renders off `@MainActor` when cold
+    /// or when the underlying PDF has been overwritten/replaced.
     func load(url: URL, size: CGSize) async -> UIImage? {
-        guard !Task.isCancelled else { return nil }
-        if let hit = cached(url: url, size: size) {
-            return hit
-        }
+        guard !Task.isCancelled, let key = memoryKey(url: url, size: size) else { return nil }
         let task = Task.detached(priority: .userInitiated) { [self] () -> UIImage? in
-            guard !Task.isCancelled,
-                  let keyBefore = cacheKey(url: url, size: size)
-            else { return nil }
+            guard !Task.isCancelled else { return nil }
+            guard let identityBefore = Self.fileIdentity(url: url) else {
+                cache.removeObject(forKey: key)
+                return nil
+            }
+            if let existing = cache.object(forKey: key), existing.identity == identityBefore {
+                return existing.image
+            }
             guard let image = render(url, size) else {
+                cache.removeObject(forKey: key)
                 return nil
             }
             guard !Task.isCancelled else { return nil }
-            if cacheKey(url: url, size: size) == keyBefore {
-                store(image, forKey: keyBefore)
+            if Self.fileIdentity(url: url) == identityBefore {
+                store(Entry(identity: identityBefore, image: image), forKey: key)
+            } else {
+                cache.removeObject(forKey: key)
             }
             return image
         }
@@ -72,22 +106,29 @@ final class PDFThumbnailCache: @unchecked Sendable {
         cache.removeAllObjects()
     }
 
-    private func store(_ image: UIImage, forKey key: NSString) {
-        let cost = image.cgImage.map { $0.bytesPerRow * $0.height } ?? 0
-        cache.setObject(image, forKey: key, cost: cost)
+    private func store(_ entry: Entry, forKey key: NSString) {
+        let cost = entry.image.cgImage.map { $0.bytesPerRow * $0.height } ?? 0
+        cache.setObject(entry, forKey: key, cost: cost)
     }
 
-    /// Incorporates inode, file size, and mtime so an overwritten PDF never
-    /// serves a stale thumbnail.
-    private func cacheKey(url: URL, size: CGSize) -> NSString? {
+    private func memoryKey(url: URL, size: CGSize) -> NSString? {
         guard size.width > 0, size.height > 0,
               size.width.isFinite, size.height.isFinite
         else { return nil }
+        let w = Int(size.width.rounded())
+        let h = Int(size.height.rounded())
+        return "\(url.path(percentEncoded: false))#\(w)x\(h)" as NSString
+    }
+
+    private static func fileIdentity(url: URL) -> FileIdentity? {
         let path = url.path(percentEncoded: false)
         var st = stat()
         guard stat(path, &st) == 0 else { return nil }
-        let w = Int(size.width.rounded())
-        let h = Int(size.height.rounded())
-        return "\(path)#\(w)x\(h)#\(st.st_ino)#\(st.st_size)#\(st.st_mtimespec.tv_sec).\(st.st_mtimespec.tv_nsec)" as NSString
+        return FileIdentity(
+            inode: st.st_ino,
+            size: st.st_size,
+            mtimeSec: st.st_mtimespec.tv_sec,
+            mtimeNsec: st.st_mtimespec.tv_nsec
+        )
     }
 }

@@ -52,33 +52,35 @@ extension NoteAttachmentBinding {
         baseDirectory: URL? = AttachmentPaths.imagesDirectory
     ) -> CachedResolution {
         guard let url, !url.isEmpty, let resolve else {
-            return CachedResolution(binding: .waiting, pending: nil)
+            return CachedResolution(binding: .waiting, pending: nil, bound: nil)
         }
         switch resolve(url) {
         case let .remote(address):
-            return CachedResolution(binding: .remote(address), pending: nil)
+            return CachedResolution(binding: .remote(address), pending: nil, bound: nil)
         case let .bound(attachment):
             guard let localPath = attachment.localPath, !localPath.isEmpty else {
-                return CachedResolution(binding: .waitingFor(attachment.attachmentId), pending: nil)
+                return CachedResolution(binding: .waitingFor(attachment.attachmentId), pending: nil, bound: attachment)
             }
             if let path = cache.cachedIntactPath(for: attachment, baseDirectory: baseDirectory) {
                 let resolvedURL = (baseDirectory ?? URL.temporaryDirectory).appending(path: path)
                 return CachedResolution(
                     binding: .file(resolvedURL, attachment.filename ?? path, attachment.attachmentId),
-                    pending: nil
+                    pending: nil,
+                    bound: attachment
                 )
             }
-            return CachedResolution(binding: .waitingFor(attachment.attachmentId), pending: attachment)
+            return CachedResolution(binding: .waitingFor(attachment.attachmentId), pending: attachment, bound: attachment)
         case .unknown:
-            return CachedResolution(binding: .waiting, pending: nil)
+            return CachedResolution(binding: .waiting, pending: nil, bound: nil)
         case .ambiguous:
-            return CachedResolution(binding: .ambiguous, pending: nil)
+            return CachedResolution(binding: .ambiguous, pending: nil, bound: nil)
         }
     }
 
     struct CachedResolution {
         let binding: NoteAttachmentBinding
         let pending: CachedAttachment?
+        let bound: CachedAttachment?
 
         func binding(
             using verified: (key: NoteAttachmentIntegrityKey, intactPath: String?)?,
@@ -140,20 +142,29 @@ final class AttachmentIntegrityCache: @unchecked Sendable {
     }
 
     /// Verifies a single attachment against disk using POSIX `lstat()` and
-    /// cached manifest size parsing. Always reflects current disk state.
+    /// cached manifest size parsing. Always reflects current disk state and
+    /// evicts any stale positive cache entry when the file is missing or torn.
     func verifyIntactPath(for attachment: CachedAttachment, under url: (String) -> URL) -> String? {
         guard let localPath = attachment.localPath, !localPath.isEmpty else { return nil }
-        let path = url(localPath).path(percentEncoded: false)
+        let fullPath = url(localPath).path(percentEncoded: false)
+        let key = cacheKey(fullPath: fullPath, manifest: attachment.manifest)
         var st = stat()
-        guard lstat(path, &st) == 0,
+        guard lstat(fullPath, &st) == 0,
               (st.st_mode & S_IFMT) == S_IFREG,
               st.st_size >= 0
-        else { return nil }
+        else {
+            verifiedPaths.removeObject(forKey: key)
+            return nil
+        }
         let length = UInt64(st.st_size)
         guard let expectedSize = manifestSize(for: attachment.manifest) else {
             return localPath
         }
-        return length == expectedSize ? localPath : nil
+        guard length == expectedSize else {
+            verifiedPaths.removeObject(forKey: key)
+            return nil
+        }
+        return localPath
     }
 
     /// Verifies integrity off `@MainActor` and caches positive intact hits.
@@ -213,7 +224,13 @@ final class AttachmentIntegrityCache: @unchecked Sendable {
     }
 
     private func cacheKey(baseDirectory: URL?, localPath: String, manifest: String?) -> NSString {
-        let base = (baseDirectory ?? URL.temporaryDirectory).path(percentEncoded: false)
-        return "\(base)#\(localPath)#\(manifest ?? "")" as NSString
+        let fullPath = (baseDirectory ?? URL.temporaryDirectory)
+            .appending(path: localPath)
+            .path(percentEncoded: false)
+        return cacheKey(fullPath: fullPath, manifest: manifest)
+    }
+
+    private func cacheKey(fullPath: String, manifest: String?) -> NSString {
+        "\(fullPath)#\(manifest ?? "")" as NSString
     }
 }

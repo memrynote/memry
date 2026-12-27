@@ -43,7 +43,7 @@ struct InboxThumbnail: View {
     let downloadGeneration: Int
 
     @Environment(\.displayScale) private var displayScale
-    @State private var loaded: (key: TaskKey, image: UIImage)?
+    @State private var loaded: (cacheKey: String, image: UIImage)?
 
     private var maxPixels: Int {
         ImageDownsampler.pixelSize(points: Tokens.Size.minimumHitArea, scale: displayScale)
@@ -61,7 +61,7 @@ struct InboxThumbnail: View {
 
     private var image: UIImage? {
         let key = taskKey
-        if let loaded, loaded.key == key {
+        if let loaded, loaded.cacheKey == key.cacheKey {
             return loaded.image
         }
         guard key.hasCandidate else { return nil }
@@ -89,7 +89,9 @@ struct InboxThumbnail: View {
                 return
             }
             if let hit = InboxThumbnailMemoryCache.shared.image(for: key.cacheKey) {
-                loaded = (key, hit)
+                if loaded?.cacheKey != key.cacheKey {
+                    loaded = (key.cacheKey, hit)
+                }
                 return
             }
             let thumb = thumbnailPath
@@ -101,7 +103,7 @@ struct InboxThumbnail: View {
             let decoded = await ImageThumbnailCache.shared.load(url: resolved, maxPixelSize: key.maxPixels)
             guard !Task.isCancelled, let decoded else { return }
             InboxThumbnailMemoryCache.shared.store(decoded, for: key.cacheKey)
-            loaded = (key, decoded)
+            loaded = (key.cacheKey, decoded)
         }
         .accessibilityHidden(true)
     }
@@ -140,7 +142,7 @@ struct InboxThumbnail: View {
         }
 
         var cacheKey: String {
-            "\(vaultPath ?? "")#\(thumbnailPath ?? "")#\(attachmentPath ?? "")#\(downloadGeneration)#\(maxPixels)"
+            "\(vaultPath ?? "")#\(thumbnailPath ?? "")#\(attachmentPath ?? "")#\(maxPixels)"
         }
     }
 }

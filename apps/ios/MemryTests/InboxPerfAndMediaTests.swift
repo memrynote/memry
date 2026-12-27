@@ -62,8 +62,10 @@ struct InboxPeriodParityTests {
             "UTC",
             "America/Los_Angeles",
             "America/New_York",
-            "America/Santiago", // midnight DST transitions
+            "America/St_Johns",   // UTC-03:30 / -02:30 DST (half-hour offset)
+            "America/Santiago",   // midnight DST transitions
             "Asia/Beirut",
+            "Asia/Kathmandu",     // UTC+05:45 (45-minute offset)
             "Asia/Tokyo",
             "Pacific/Kiritimati", // UTC+14
             "Pacific/Honolulu"    // UTC-10
@@ -221,18 +223,28 @@ struct PDFThumbnailCacheTests {
         #expect(renderCount.withLock { $0 == 1 })
         #expect(first.size.width > 0 && first.size.height > 0)
 
-        // Second load hits cache without invoking render again.
+        // Second load validates identity off MainActor and hits cache without re-rendering.
         let hit = try #require(await cache.load(url: pdfURL, size: targetSize))
         #expect(first === hit)
         #expect(cache.cached(url: pdfURL, size: targetSize) === first)
         #expect(renderCount.withLock { $0 == 1 })
 
-        // Overwriting the PDF with different content/size invalidates the cache key.
+        // Overwriting the PDF with different content/size: `cached` stays syscall-free
+        // in memory while `load` detects the FileIdentity change off MainActor,
+        // re-renders, and replaces the cache entry.
         try writeSyntheticPDF(to: pdfURL, pageCount: 5, fillColor: .systemRed)
-        #expect(cache.cached(url: pdfURL, size: targetSize) == nil)
+        #expect(cache.cached(url: pdfURL, size: targetSize) === first)
         let refreshed = try #require(await cache.load(url: pdfURL, size: targetSize))
         #expect(refreshed !== first)
+        #expect(cache.cached(url: pdfURL, size: targetSize) === refreshed)
         #expect(renderCount.withLock { $0 == 2 })
+
+        // Deleting the PDF: `cached` does not hit disk synchronously, while
+        // `load` detects the removal off MainActor and evicts the stale entry.
+        try FileManager.default.removeItem(at: pdfURL)
+        #expect(cache.cached(url: pdfURL, size: targetSize) === refreshed)
+        #expect(await cache.load(url: pdfURL, size: targetSize) == nil)
+        #expect(cache.cached(url: pdfURL, size: targetSize) == nil)
     }
 
     @Test("cancelled load returns nil without populating cache and invalid inputs return nil")
@@ -398,5 +410,53 @@ struct OffMainDiskIOTests {
             mimeType: "image/png"
         )
         #expect(cache.verifyIntactPath(for: symAtt) { dir.appendingPathComponent($0) } == nil)
+
+        // Deleting or tearing a previously cached file causes `verifyIntactPath`
+        // to evict the stale positive entry so recovery succeeds once rewritten.
+        try Data([1, 2]).write(to: fileURL)
+        #expect(cache.verifyIntactPath(for: attachment) { dir.appendingPathComponent($0) } == nil)
+        #expect(cache.cachedIntactPath(for: attachment, baseDirectory: dir) == nil)
+
+        try Data([1, 2, 3, 4, 5]).write(to: fileURL)
+        #expect(await cache.verifyAsync(for: attachment, baseDirectory: dir) == "att-1")
+        #expect(cache.cachedIntactPath(for: attachment, baseDirectory: dir) == "att-1")
+
+        try FileManager.default.removeItem(at: fileURL)
+        #expect(cache.verifyIntactPath(for: attachment) { dir.appendingPathComponent($0) } == nil)
+        #expect(cache.cachedIntactPath(for: attachment, baseDirectory: dir) == nil)
+    }
+
+    @MainActor
+    @Test("AttachmentRedriver posts attachmentLanded when note attachments download")
+    func attachmentRedriverPostsAttachmentLandedOnDownload() async {
+        final class DownloadedFiller: VaultFilling, @unchecked Sendable {
+            func redriveAttachments(reachable: Reachable) async throws -> AttachmentRedriveSummary {
+                AttachmentRedriveSummary(downloaded: 2, deferred: 0, failed: 0, remaining: 0)
+            }
+            func syncInboxAttachments(reachable: Reachable) async throws -> InboxAttachmentSyncSummary {
+                InboxAttachmentSyncSummary(uploaded: 0, downloaded: 0, deferred: 0, failed: 0, released: 0)
+            }
+            func isFirstSyncComplete() async throws -> Bool { true }
+            func firstSync(progress: @escaping @MainActor @Sendable (SyncProgress) -> Void) async throws -> FirstSyncSummary { .none }
+            func pullNoteBody(noteId: String) async throws -> BodyFetchSummary {
+                BodyFetchSummary(updates: 0, baselines: 0, stopped: false)
+            }
+        }
+
+        let center = NotificationCenter()
+        let landedCount = OSAllocatedUnfairLock(initialState: 0)
+        let token = center.addObserver(forName: AttachmentOCRIndexer.attachmentLanded, object: nil, queue: nil) { _ in
+            landedCount.withLock { $0 += 1 }
+        }
+        defer { center.removeObserver(token) }
+
+        let redriver = AttachmentRedriver(
+            filler: DownloadedFiller(),
+            reachability: { .wifi },
+            setting: { .wifi },
+            center: center
+        )
+        await redriver.redrive()
+        #expect(landedCount.withLock { $0 == 1 })
     }
 }

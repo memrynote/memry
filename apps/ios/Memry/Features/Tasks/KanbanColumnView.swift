@@ -2,16 +2,18 @@ import MemryCore
 import SwiftUI
 
 // TP049, redesigned (RD16). One kanban column (desktop `kanban-column.tsx`):
-// a surface panel that hugs its cards (the board scrolls vertically), a
-// header with the column's mark, name, count and "+", the cards, the done
-// column's fold after the first five, an inline title field for "+", and a
-// drop target.
+// a surface panel with a pinned header (mark, name, count and "+"), an inline
+// title field right below the header when adding, an empty drop zone that hugs
+// its copy when empty, or a vertically scrolling `LazyVStack` of cards with
+// the done column's fold after the first five and a column-wide drop target.
 
 struct KanbanColumnView: View {
     let store: TasksStore
     let lane: KanbanLane
     let allColumns: [KanbanColumn]
     let onDrop: (String, KanbanColumn) -> Void
+    var onScrollCollapsedChange: ((Bool) -> Void)?
+    var onAddingChange: ((Bool) -> Void)?
 
     /// Desktop's `MAX_VISIBLE_DONE`.
     static let maxVisibleDone = 5
@@ -37,6 +39,7 @@ struct KanbanColumnView: View {
             if isAdding { addField }
             if visibleTasks.isEmpty, !isAdding {
                 KanbanEmptyColumn(column: column, isTargeted: isTargeted)
+                    .pullToQuickOpenOnSurface()
             } else if !visibleTasks.isEmpty {
                 ScrollView(.vertical) {
                     LazyVStack(alignment: .leading, spacing: Tokens.Space.small) {
@@ -56,7 +59,19 @@ struct KanbanColumnView: View {
                 .pullToQuickOpen()
                 .scrollIndicators(.hidden)
                 .scrollDismissesKeyboard(.interactively)
+                .onScrollGeometryChange(for: Bool.self) { geometry in
+                    geometry.contentOffset.y + geometry.contentInsets.top > Tokens.Size.minimumHitArea
+                } action: { _, collapsed in
+                    onScrollCollapsedChange?(collapsed)
+                }
             }
+        }
+        .onChange(of: isAdding) { _, adding in
+            onAddingChange?(adding)
+        }
+        .onDisappear {
+            if isAdding { onAddingChange?(false) }
+            onScrollCollapsedChange?(false)
         }
         .padding(Tokens.Space.small)
         .background(Tokens.Canvas.surface.color, in: .rect(cornerRadius: Tokens.Radius.container))
