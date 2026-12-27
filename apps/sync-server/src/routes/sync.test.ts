@@ -101,6 +101,7 @@ vi.mock('../services/crdt', () => ({
   storeSnapshot: vi.fn().mockResolvedValue({ sequenceNum: 0, revision: 'rev-0' }),
   storeSnapshotBatch: vi.fn().mockResolvedValue([]),
   getSnapshot: vi.fn().mockResolvedValue(null),
+  getSnapshotBatch: vi.fn().mockResolvedValue({ snapshots: {}, truncated: false }),
   pruneUpdatesBeforeSnapshot: vi.fn().mockResolvedValue(0),
   pruneUpdatesBeforeSnapshotBatch: vi.fn().mockResolvedValue(0)
 }))
@@ -187,6 +188,7 @@ import {
   storeSnapshot,
   storeSnapshotBatch,
   getSnapshot,
+  getSnapshotBatch,
   pruneUpdatesBeforeSnapshot,
   pruneUpdatesBeforeSnapshotBatch
 } from '../services/crdt'
@@ -2397,6 +2399,103 @@ describe('sync routes', () => {
         executionCtx
       )
       expect(res.status).toBe(400)
+    })
+
+    it('serves batched CRDT snapshots, deduplicates noteIds, and reports truncation', async () => {
+      vi.mocked(getSnapshotBatch).mockResolvedValueOnce({
+        snapshots: {
+          note_1: {
+            snapshotData: bytes('snap-1'),
+            sequenceNum: 5,
+            signerDeviceId: 'device-2',
+            revision: 'rev-1'
+          },
+          note_2: null
+        },
+        truncated: false
+      })
+
+      const res = await app.request(
+        'http://localhost/sync/crdt/snapshots/batch',
+        jsonPost('/sync/crdt/snapshots/batch', { noteIds: ['note_1', 'note_1', 'note_2'] }),
+        env,
+        executionCtx
+      )
+
+      expect(res.status).toBe(200)
+      expect(getSnapshotBatch).toHaveBeenCalledWith(env.DB, env.STORAGE, 'user-1', 'vault-1', [
+        'note_1',
+        'note_2'
+      ])
+      expect(await res.json()).toEqual({
+        snapshots: {
+          note_1: {
+            snapshot: btoa('snap-1'),
+            sequenceNum: 5,
+            signerDeviceId: 'device-2',
+            revision: 'rev-1'
+          },
+          note_2: null
+        }
+      })
+
+      vi.mocked(getSnapshotBatch).mockResolvedValueOnce({
+        snapshots: {
+          note_1: {
+            snapshotData: bytes('snap-1'),
+            sequenceNum: 5,
+            signerDeviceId: 'device-2',
+            revision: 'rev-1'
+          }
+        },
+        truncated: true
+      })
+
+      const truncatedRes = await app.request(
+        'http://localhost/sync/crdt/snapshots/batch',
+        jsonPost('/sync/crdt/snapshots/batch', { noteIds: ['note_1', 'note_2'] }),
+        env,
+        executionCtx
+      )
+      expect(truncatedRes.status).toBe(200)
+      expect(await truncatedRes.json()).toEqual({
+        snapshots: {
+          note_1: {
+            snapshot: btoa('snap-1'),
+            sequenceNum: 5,
+            signerDeviceId: 'device-2',
+            revision: 'rev-1'
+          }
+        },
+        truncated: true
+      })
+    })
+
+    it('validates POST /sync/crdt/snapshots/batch bounds and noteId format', async () => {
+      const empty = await app.request(
+        'http://localhost/sync/crdt/snapshots/batch',
+        jsonPost('/sync/crdt/snapshots/batch', { noteIds: [] }),
+        env,
+        executionCtx
+      )
+      expect(empty.status).toBe(400)
+
+      const overCap = Array.from({ length: 51 }, (_, i) => `note_${i}`)
+      const tooMany = await app.request(
+        'http://localhost/sync/crdt/snapshots/batch',
+        jsonPost('/sync/crdt/snapshots/batch', { noteIds: overCap }),
+        env,
+        executionCtx
+      )
+      expect(tooMany.status).toBe(400)
+
+      const badId = await app.request(
+        'http://localhost/sync/crdt/snapshots/batch',
+        jsonPost('/sync/crdt/snapshots/batch', { noteIds: ['bad note'] }),
+        env,
+        executionCtx
+      )
+      expect(badId.status).toBe(400)
     })
   })
 

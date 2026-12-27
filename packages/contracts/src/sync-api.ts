@@ -888,6 +888,49 @@ export type CrdtUpdatePackEntryMeta = z.infer<typeof CrdtUpdatePackEntryMetaSche
 /** Most documents one `GET /sync/crdt/manifest` page answers (protocol 07 §7.4.1). */
 export const CRDT_MANIFEST_PAGE_LIMIT = 1000
 
+/** Most documents one `POST /sync/crdt/snapshots/batch` request may ask for. */
+export const CRDT_SNAPSHOT_BATCH_PULL_MAX_NOTES = 50
+
+const CrdtNoteIdSchema = z
+  .string()
+  .regex(/^[a-zA-Z0-9_-]+$/)
+  .max(128)
+
+/**
+ * Request body for `POST /sync/crdt/snapshots/batch`: bounded 1..=50 noteIds,
+ * deduplicated while preserving order.
+ */
+export const CrdtSnapshotBatchPullRequestSchema = z.object({
+  noteIds: z
+    .array(CrdtNoteIdSchema)
+    .min(1)
+    .max(CRDT_SNAPSHOT_BATCH_PULL_MAX_NOTES)
+    .transform((ids) => [...new Set(ids)])
+})
+
+/** One snapshot in `POST /sync/crdt/snapshots/batch`, matching `GET /sync/crdt/snapshot/:noteId`. */
+export const CrdtSnapshotEntrySchema = z.object({
+  snapshot: z.string(),
+  sequenceNum: z.number().int().min(0),
+  signerDeviceId: z.string().min(1),
+  revision: z.string().min(1)
+})
+
+/**
+ * Response body for `POST /sync/crdt/snapshots/batch`.
+ * - `snapshots[noteId] = null` means the note has no snapshot on the server.
+ * - A requested `noteId` omitted from `snapshots` (with `truncated: true`) was
+ *   deferred by the server's response byte budget and must be re-requested.
+ */
+export const CrdtSnapshotBatchPullResponseSchema = z.object({
+  snapshots: z.record(z.string(), CrdtSnapshotEntrySchema.nullable()),
+  truncated: z.boolean().optional()
+})
+
+export type CrdtSnapshotBatchPullRequest = z.infer<typeof CrdtSnapshotBatchPullRequestSchema>
+export type CrdtSnapshotEntry = z.infer<typeof CrdtSnapshotEntrySchema>
+export type CrdtSnapshotBatchPullResponse = z.infer<typeof CrdtSnapshotBatchPullResponseSchema>
+
 /**
  * One document of `GET /sync/crdt/manifest` (protocol 07 §7.4.1, #5232). `floor`
  * is 0 when the document was never purged, `snapshot` null when it has none,
