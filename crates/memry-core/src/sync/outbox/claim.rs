@@ -155,7 +155,9 @@ pub fn claim_fresh_crdt_docs(
                 )
                 AND NOT EXISTS (
                     SELECT 1 FROM outbox bad
-                     WHERE bad.op = ?2 AND bad.item_id = o.item_id
+                     WHERE bad.item_type = 'note'
+                       AND bad.op = ?2
+                       AND bad.item_id = o.item_id
                        AND (bad.payload IS NULL
                             OR (bad.next_attempt_at IS NOT NULL AND bad.next_attempt_at > ?1))
                 )
@@ -212,7 +214,8 @@ pub fn claim_fresh_crdt_docs(
             "SELECT id, item_type, item_id, op, payload, enqueued_at,
                     attempt_count, last_error, next_attempt_at
                FROM outbox
-              WHERE op = ?1
+              WHERE item_type = 'note'
+                AND op = ?1
                 AND item_id IN (SELECT value FROM json_each(?2))
               ORDER BY item_id, id",
         )
@@ -263,12 +266,20 @@ pub fn crdt_docs(conn: &Connection) -> Result<Vec<String>, StorageError> {
 
 /// Every document with a CRDT row queued and no delete row queued: those a
 /// flush may hold back without its delete overtaking its body (§A.2).
+///
+/// Matches both `note` and `journal` delete spellings so dual-carrier journal
+/// days (#5730) cannot push a `journal` delete ahead of a `note`-typed body
+/// update (or vice versa), while ignoring unrelated non-document types that
+/// share an `item_id`.
 pub fn crdt_docs_without_delete(conn: &Connection) -> Result<Vec<String>, StorageError> {
     let mut statement = conn
-        .prepare(
-            "SELECT DISTINCT item_id FROM outbox body
-              WHERE op = ?1 AND NOT EXISTS (
-                    SELECT 1 FROM outbox gone WHERE gone.op = ?2 AND gone.item_id = body.item_id)",
+        .prepare_cached(
+            "SELECT DISTINCT body.item_id FROM outbox body
+              WHERE body.op = ?1 AND NOT EXISTS (
+                    SELECT 1 FROM outbox gone
+                     WHERE gone.item_type IN ('note', 'journal')
+                       AND gone.item_id = body.item_id
+                       AND gone.op = ?2)",
         )
         .map_err(failed)?;
     let docs = statement

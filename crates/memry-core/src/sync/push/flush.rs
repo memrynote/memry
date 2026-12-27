@@ -26,6 +26,7 @@
 //! rows alone and never a snapshot: a row too large for the update route stays
 //! queued for a pass that pulls first ([`CrdtFlushPacing::owes_pull`]).
 
+use std::collections::HashSet;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -93,9 +94,10 @@ impl PushCoordinator {
             .call(move |conn| {
                 let tx = nested_tx::begin(conn).map_err(storage_failed)?;
                 if let Some(pacing) = pacing {
+                    let skip_set: HashSet<&str> = skip.iter().map(String::as_str).collect();
                     let held: Vec<String> = outbox::crdt_docs_without_delete(&tx)?
                         .into_iter()
-                        .filter(|doc| !skip.contains(doc) && !pacing.admit(doc))
+                        .filter(|doc| !skip_set.contains(doc.as_str()) && !pacing.admit(doc))
                         .collect();
                     skip.extend(held);
                 }

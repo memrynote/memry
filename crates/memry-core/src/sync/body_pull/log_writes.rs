@@ -464,11 +464,17 @@ pub(super) fn pack_freshness(
 /// live note or journal record at all, takes no packed body.
 fn record_gone(conn: &Connection, doc_id: &str) -> Result<bool, StorageError> {
     conn.prepare_cached(
-        "SELECT NOT EXISTS(SELECT 1 FROM sync_items WHERE item_id = ?1
-                             AND item_type IN ('note', 'journal') AND deleted_at IS NULL)
-             OR EXISTS(SELECT 1 FROM sync_items WHERE item_id = ?1 AND deleted_at IS NOT NULL)",
+        "SELECT COALESCE(MAX(CASE WHEN item_type IN ('note', 'journal')
+                                       AND deleted_at IS NULL THEN 1 ELSE 0 END), 0) = 0
+             OR COALESCE(MAX(CASE WHEN deleted_at IS NOT NULL THEN 1 ELSE 0 END), 0) = 1
+           FROM sync_items
+          WHERE item_type IN ('note', 'journal', ?2) AND item_id = ?1",
     )
-    .and_then(|mut statement| statement.query_row(params![doc_id], |row| row.get::<_, bool>(0)))
+    .and_then(|mut statement| {
+        statement.query_row(params![doc_id, store::BARE_TOMBSTONE_ITEM_TYPE], |row| {
+            row.get::<_, bool>(0)
+        })
+    })
     .map_err(sqlite_failed)
 }
 

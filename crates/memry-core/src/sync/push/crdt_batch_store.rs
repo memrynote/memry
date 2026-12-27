@@ -86,9 +86,10 @@ impl PushCoordinator {
             .call(move |conn| {
                 let tx = nested_tx::begin(conn).map_err(storage_failed)?;
                 if let Some(pacing) = pacing {
+                    let skip_set: HashSet<&str> = skip_owned.iter().map(String::as_str).collect();
                     let held: Vec<String> = outbox::crdt_docs_without_delete(&tx)?
                         .into_iter()
-                        .filter(|doc| !skip_owned.contains(doc) && !pacing.admit(doc))
+                        .filter(|doc| !skip_set.contains(doc.as_str()) && !pacing.admit(doc))
                         .collect();
                     skip_owned.extend(held);
                 }
