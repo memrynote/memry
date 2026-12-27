@@ -19,6 +19,7 @@ import {
   SelectValue
 } from '@/components/ui/select'
 import { useTaskActivity } from '@/hooks/use-task-activity'
+import { getCachedDateTimeFormat } from '@/lib/time-format'
 import { TaskActivityRow, actionLabel } from './task-activity-row'
 
 // Matches the activity cutoff in memry-core's tasks projector.
@@ -147,16 +148,19 @@ interface DayGroup {
   entries: TaskActivityEntry[]
 }
 
+const DAY_GROUP_OPTIONS: Intl.DateTimeFormatOptions = {
+  month: 'short',
+  day: 'numeric',
+  year: 'numeric'
+}
+const DAY_GROUP_KEY = 'day=numeric&month=short&year=numeric'
+
 function groupByDay(
   entries: TaskActivityEntry[],
   language: string,
   t: TFunction<'tasks'>
 ): DayGroup[] {
-  const dayFormatter = new Intl.DateTimeFormat(language, {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric'
-  })
+  const dayFormatter = getCachedDateTimeFormat(language, DAY_GROUP_OPTIONS, DAY_GROUP_KEY)
   const today = new Date()
   const yesterday = new Date(today.getTime() - 86_400_000)
 

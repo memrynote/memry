@@ -9,6 +9,7 @@ import type { CanvasEntityType } from '@memry/contracts/canvas-api'
 import type { CalendarEventSearchItem } from '@memry/contracts/calendar-api'
 import type { NoteFileType, SearchResultItem } from '@memry/contracts/search-api'
 import { parseDueDate } from '@/lib/task-utils'
+import { getCachedDateTimeFormat } from '@/lib/time-format'
 import { entityKey } from './canvas-cards'
 
 /**
@@ -212,18 +213,27 @@ export function candidatesFromProjects(
     }))
 }
 
+const SAME_YEAR_OPTIONS: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric' }
+const SAME_YEAR_KEY = 'day=numeric&month=short'
+const OTHER_YEAR_OPTIONS: Intl.DateTimeFormatOptions = {
+  month: 'short',
+  day: 'numeric',
+  year: 'numeric'
+}
+const OTHER_YEAR_KEY = 'day=numeric&month=short&year=numeric'
+
 /**
  * "Jul 2" for dates in the current year, "Jul 2, 2024" otherwise — an undated
  * "Jul 2" three years old reads as recent, which is exactly backwards.
  */
 function formatDate(parsed: Date, now: Date): string | null {
   if (Number.isNaN(parsed.getTime())) return null
-  return parsed.toLocaleDateString(
+  const sameYear = parsed.getFullYear() === now.getFullYear()
+  return getCachedDateTimeFormat(
     undefined,
-    parsed.getFullYear() === now.getFullYear()
-      ? { month: 'short', day: 'numeric' }
-      : { month: 'short', day: 'numeric', year: 'numeric' }
-  )
+    sameYear ? SAME_YEAR_OPTIONS : OTHER_YEAR_OPTIONS,
+    sameYear ? SAME_YEAR_KEY : OTHER_YEAR_KEY
+  ).format(parsed)
 }
 
 /** Creation timestamps, which arrive as full datetimes. */

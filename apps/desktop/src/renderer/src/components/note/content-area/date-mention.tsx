@@ -6,8 +6,15 @@ import {
   type RemindOffset
 } from '@memry/shared/date-mention'
 import { getActiveLocale } from '@/lib/active-locale'
-import { formatTimeOfDay, type ClockFormat } from '@/lib/time-format'
+import { formatDateWithCache, formatTimeOfDay, type ClockFormat } from '@/lib/time-format'
 import { getWeekStartsOn } from '@/lib/week-start'
+
+const WEEKDAY_LONG_OPTIONS: Intl.DateTimeFormatOptions = { weekday: 'long' }
+const WEEKDAY_LONG_KEY = 'weekday=long'
+const MONTH_SHORT_OPTIONS: Intl.DateTimeFormatOptions = { month: 'short' }
+const MONTH_SHORT_KEY = 'month=short'
+const LOCALE_TIME_OPTIONS: Intl.DateTimeFormatOptions = { hour: 'numeric', minute: '2-digit' }
+const LOCALE_TIME_KEY = 'hour=numeric&minute=2-digit'
 
 // Inline alarm icon (raw DOM render, so SVG markup rather than the
 // React icon component). Only reminder pills show it; a date-only pill renders
@@ -30,11 +37,11 @@ export function setDateMentionPrefs(p: { clockFormat?: ClockFormat }): void {
 }
 
 function weekdayLong(d: Date): string {
-  return d.toLocaleDateString(getActiveLocale(), { weekday: 'long' })
+  return formatDateWithCache(d, getActiveLocale(), WEEKDAY_LONG_OPTIONS, WEEKDAY_LONG_KEY)
 }
 
 function absoluteDate(d: Date): string {
-  const month = d.toLocaleDateString(getActiveLocale(), { month: 'short' })
+  const month = formatDateWithCache(d, getActiveLocale(), MONTH_SHORT_OPTIONS, MONTH_SHORT_KEY)
   return `${d.getDate()} ${month}, ${d.getFullYear()}`
 }
 
@@ -64,7 +71,7 @@ export interface DateMentionLabelOptions {
 function formatTime(d: Date, clockFormat: ClockFormat | undefined): string {
   return clockFormat
     ? formatTimeOfDay(d, clockFormat)
-    : d.toLocaleTimeString(getActiveLocale(), { hour: 'numeric', minute: '2-digit' })
+    : formatDateWithCache(d, getActiveLocale(), LOCALE_TIME_OPTIONS, LOCALE_TIME_KEY)
 }
 
 export function formatDateMentionLabel(

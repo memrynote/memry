@@ -25,8 +25,13 @@ export function isHour12(format: ClockFormat = currentClockFormat): boolean {
 // just gives Intl a Date to read the hour and minute off.
 const CLOCK_REFERENCE_YEAR = 2000
 
-const MAX_FORMATTER_CACHE_SIZE = 64
+const MAX_DATE_TIME_CACHE_SIZE = 128
+const MAX_RELATIVE_TIME_CACHE_SIZE = 64
+const MAX_NUMBER_CACHE_SIZE = 64
+
 const dateTimeFormatterCache = new Map<string, Intl.DateTimeFormat>()
+const relativeTimeFormatterCache = new Map<string, Intl.RelativeTimeFormat>()
+const numberFormatterCache = new Map<string, Intl.NumberFormat>()
 
 const HOUR_12_OPTIONS: Intl.DateTimeFormatOptions = { hour: 'numeric', hour12: true }
 const HOUR_12_KEY = 'hour=numeric&hour12=true'
@@ -45,11 +50,43 @@ const TIME_24_OPTIONS: Intl.DateTimeFormatOptions = {
 }
 const TIME_24_KEY = 'hour=numeric&hour12=false&minute=2-digit'
 
-function serializeFormatOptions(options: Intl.DateTimeFormatOptions): string {
+function normalizeLocaleKey(locale: string | undefined): string {
+  return locale === undefined ? '<default>' : locale
+}
+
+type CachedIntlOptions =
+  | Intl.DateTimeFormatOptions
+  | Intl.RelativeTimeFormatOptions
+  | Intl.NumberFormatOptions
+
+function serializeFormatOptions(options: CachedIntlOptions): string {
   const entries = Object.entries(options)
     .filter(([, value]) => value !== undefined)
     .toSorted(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
   return entries.map(([key, value]) => `${key}=${String(value)}`).join('&')
+}
+
+function getOrCreateCachedFormatter<T>(
+  cache: Map<string, T>,
+  maxSize: number,
+  key: string,
+  create: () => T
+): T {
+  const cached = cache.get(key)
+  if (cached) {
+    cache.delete(key)
+    cache.set(key, cached)
+    return cached
+  }
+  const formatter = create()
+  if (cache.size >= maxSize) {
+    const oldestKey = cache.keys().next().value
+    if (oldestKey !== undefined) {
+      cache.delete(oldestKey)
+    }
+  }
+  cache.set(key, formatter)
+  return formatter
 }
 
 /**
@@ -58,25 +95,67 @@ function serializeFormatOptions(options: Intl.DateTimeFormatOptions): string {
  */
 export function getCachedDateTimeFormat(
   locale: string | undefined,
-  options: Intl.DateTimeFormatOptions,
+  options: Intl.DateTimeFormatOptions = {},
   optionsKey?: string
 ): Intl.DateTimeFormat {
-  const key = `${locale ?? ''}|${optionsKey ?? serializeFormatOptions(options)}`
-  const cached = dateTimeFormatterCache.get(key)
-  if (cached) {
-    dateTimeFormatterCache.delete(key)
-    dateTimeFormatterCache.set(key, cached)
-    return cached
-  }
-  const formatter = new Intl.DateTimeFormat(locale, options)
-  if (dateTimeFormatterCache.size >= MAX_FORMATTER_CACHE_SIZE) {
-    const oldestKey = dateTimeFormatterCache.keys().next().value
-    if (oldestKey !== undefined) {
-      dateTimeFormatterCache.delete(oldestKey)
-    }
-  }
-  dateTimeFormatterCache.set(key, formatter)
-  return formatter
+  const key = `${normalizeLocaleKey(locale)}|${optionsKey ?? serializeFormatOptions(options)}`
+  return getOrCreateCachedFormatter(
+    dateTimeFormatterCache,
+    MAX_DATE_TIME_CACHE_SIZE,
+    key,
+    () => new Intl.DateTimeFormat(locale, options)
+  )
+}
+
+/**
+ * Formats a `Date` or epoch-ms timestamp using `getCachedDateTimeFormat`,
+ * returning `'Invalid Date'` for non-finite values to match `Date.prototype.toLocale*String`.
+ */
+export function formatDateWithCache(
+  date: Date | number,
+  locale: string | undefined,
+  options: Intl.DateTimeFormatOptions = {},
+  optionsKey?: string
+): string {
+  const time = typeof date === 'number' ? date : date.getTime()
+  if (!Number.isFinite(time)) return 'Invalid Date'
+  return getCachedDateTimeFormat(locale, options, optionsKey).format(time)
+}
+
+/**
+ * Returns a cached `Intl.RelativeTimeFormat` for `(locale, options)` from a bounded LRU cache.
+ * Hot call sites with static options may pass a precomputed canonical `optionsKey`.
+ */
+export function getCachedRelativeTimeFormat(
+  locale: string | undefined,
+  options: Intl.RelativeTimeFormatOptions = {},
+  optionsKey?: string
+): Intl.RelativeTimeFormat {
+  const key = `${normalizeLocaleKey(locale)}|${optionsKey ?? serializeFormatOptions(options)}`
+  return getOrCreateCachedFormatter(
+    relativeTimeFormatterCache,
+    MAX_RELATIVE_TIME_CACHE_SIZE,
+    key,
+    () => new Intl.RelativeTimeFormat(locale, options)
+  )
+}
+
+/**
+ * Returns a cached `Intl.NumberFormat` for `(locale, options)` from a bounded LRU cache.
+ * Hot call sites with static options may pass a precomputed canonical `optionsKey`.
+ */
+export function getCachedNumberFormat(
+  locale: string | undefined,
+  options: Intl.NumberFormatOptions = {},
+  optionsKey?: string
+): Intl.NumberFormat {
+  const key = `${normalizeLocaleKey(locale)}|${optionsKey ?? serializeFormatOptions(options)}`
+  return getOrCreateCachedFormatter(
+    numberFormatterCache,
+    MAX_NUMBER_CACHE_SIZE,
+    key,
+    () => new Intl.NumberFormat(locale, options)
+  )
 }
 
 export function formatHour(hour: number, format: ClockFormat): string {

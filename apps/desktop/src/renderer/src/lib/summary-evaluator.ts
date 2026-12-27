@@ -12,6 +12,21 @@ import { evaluateFormula } from './expression-evaluator'
 import { parseFilterDay } from './filter-date-compare'
 import { createLogger } from '@/lib/logger'
 import { getActiveLocale } from './active-locale'
+import { formatDateWithCache, getCachedNumberFormat } from './time-format'
+
+const SUMMARY_DECIMAL_OPTIONS: Intl.NumberFormatOptions = {
+  minimumFractionDigits: 0,
+  maximumFractionDigits: 2
+}
+const SUMMARY_DECIMAL_KEY = 'maximumFractionDigits=2&minimumFractionDigits=0'
+const SUMMARY_DATE_OPTIONS: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric' }
+const SUMMARY_DATE_KEY = 'day=numeric&month=short'
+const SUMMARY_DATE_YEAR_OPTIONS: Intl.DateTimeFormatOptions = {
+  month: 'short',
+  day: 'numeric',
+  year: 'numeric'
+}
+const SUMMARY_DATE_YEAR_KEY = 'day=numeric&month=short&year=numeric'
 
 const log = createLogger('Evaluator:Summary')
 
@@ -397,24 +412,23 @@ export function formatSummaryValue(result: SummaryResult, config: SummaryConfig)
 
   // Number results
   if (typeof result === 'number') {
+    const locale = getActiveLocale()
     // Format based on summary type
     if (type === 'count' || type === 'countUnique') {
-      return result.toLocaleString(getActiveLocale())
+      return getCachedNumberFormat(locale, {}, '').format(result)
     }
 
     if (type === 'average') {
       // Show 1-2 decimal places for averages
-      return result.toLocaleString(getActiveLocale(), {
-        minimumFractionDigits: 0,
-        maximumFractionDigits: 2
-      })
+      return getCachedNumberFormat(locale, SUMMARY_DECIMAL_OPTIONS, SUMMARY_DECIMAL_KEY).format(
+        result
+      )
     }
 
     // Sum, min, max - format with locale
-    return result.toLocaleString(getActiveLocale(), {
-      minimumFractionDigits: 0,
-      maximumFractionDigits: 2
-    })
+    return getCachedNumberFormat(locale, SUMMARY_DECIMAL_OPTIONS, SUMMARY_DECIMAL_KEY).format(
+      result
+    )
   }
 
   return String(result)
@@ -436,15 +450,16 @@ function formatDate(date: Date): string {
 
   // Within this year, show "Dec 25"
   if (date.getFullYear() === now.getFullYear()) {
-    return date.toLocaleDateString(getActiveLocale(), { month: 'short', day: 'numeric' })
+    return formatDateWithCache(date, getActiveLocale(), SUMMARY_DATE_OPTIONS, SUMMARY_DATE_KEY)
   }
 
   // Different year, show "Dec 25, 2024"
-  return date.toLocaleDateString(getActiveLocale(), {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric'
-  })
+  return formatDateWithCache(
+    date,
+    getActiveLocale(),
+    SUMMARY_DATE_YEAR_OPTIONS,
+    SUMMARY_DATE_YEAR_KEY
+  )
 }
 
 // ============================================================================

@@ -9,7 +9,12 @@
 
 import type { ClockFormat } from '@/lib/time-format'
 import { getActiveLocale } from '@/lib/active-locale'
-import { formatTimeOfDay } from '@/lib/time-format'
+import { formatDateWithCache, formatTimeOfDay } from '@/lib/time-format'
+
+const WEEKDAY_LONG_OPTIONS: Intl.DateTimeFormatOptions = { weekday: 'long' }
+const WEEKDAY_LONG_KEY = 'weekday=long'
+const MONTH_DAY_OPTIONS: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric' }
+const MONTH_DAY_KEY = 'day=numeric&month=short'
 
 // ============================================================================
 // Types
@@ -265,11 +270,16 @@ export function formatSnoozeTime(date: Date, clockFormat: ClockFormat = '12h'): 
   } else if (diffDays === 1) {
     return `Tomorrow at ${timeStr}`
   } else if (diffDays < 7) {
-    const dayName = date.toLocaleDateString(getActiveLocale(), { weekday: 'long' })
+    const dayName = formatDateWithCache(
+      date,
+      getActiveLocale(),
+      WEEKDAY_LONG_OPTIONS,
+      WEEKDAY_LONG_KEY
+    )
     return `${dayName} at ${timeStr}`
   } else {
-    const dateStr = date.toLocaleDateString(getActiveLocale(), { month: 'short', day: 'numeric' })
-    return `${dateStr}, ${formatTimeOfDay(date, clockFormat)}`
+    const dateStr = formatDateWithCache(date, getActiveLocale(), MONTH_DAY_OPTIONS, MONTH_DAY_KEY)
+    return `${dateStr}, ${timeStr}`
   }
 }
 

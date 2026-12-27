@@ -20,8 +20,23 @@ import {
 } from '@/lib/task-utils'
 import { nextSaturday, nextMonday, type ParsedDateResult } from '@/lib/natural-date-parser'
 import { getActiveLocale } from '@/lib/active-locale'
+import { formatDateWithCache } from '@/lib/time-format'
 import { useT } from '@memry/i18n/renderer'
 import type { TFunction } from 'i18next'
+
+const QUICK_OPTION_DATE_OPTIONS: Intl.DateTimeFormatOptions = {
+  weekday: 'short',
+  month: 'short',
+  day: 'numeric'
+}
+const QUICK_OPTION_DATE_KEY = 'day=numeric&month=short&weekday=short'
+const FULL_SELECTED_DATE_OPTIONS: Intl.DateTimeFormatOptions = {
+  weekday: 'long',
+  month: 'long',
+  day: 'numeric',
+  year: 'numeric'
+}
+const FULL_SELECTED_DATE_KEY = 'day=numeric&month=long&weekday=long&year=numeric'
 
 // ============================================================================
 // TYPES
@@ -152,11 +167,12 @@ const formatSelectedDate = (
  * Format date for quick option display (Mon, Dec 16)
  */
 const formatQuickOptionDate = (date: Date): string => {
-  return date.toLocaleDateString(getActiveLocale(), {
-    weekday: 'short',
-    month: 'short',
-    day: 'numeric'
-  })
+  return formatDateWithCache(
+    date,
+    getActiveLocale(),
+    QUICK_OPTION_DATE_OPTIONS,
+    QUICK_OPTION_DATE_KEY
+  )
 }
 
 // ============================================================================
@@ -440,12 +456,12 @@ export const DueDatePicker = ({
                   <div className="flex items-center gap-2 text-sm">
                     <CalendarIcon className="size-4 text-muted-foreground" />
                     <span className="font-medium">
-                      {date.toLocaleDateString(getActiveLocale(), {
-                        weekday: 'long',
-                        month: 'long',
-                        day: 'numeric',
-                        year: 'numeric'
-                      })}
+                      {formatDateWithCache(
+                        date,
+                        getActiveLocale(),
+                        FULL_SELECTED_DATE_OPTIONS,
+                        FULL_SELECTED_DATE_KEY
+                      )}
                     </span>
                   </div>
 

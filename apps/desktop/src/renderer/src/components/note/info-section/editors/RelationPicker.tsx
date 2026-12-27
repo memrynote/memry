@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { cn } from '@/lib/utils'
+import { getCachedDateTimeFormat } from '@/lib/time-format'
 import { formatRelationUri, type RelationKind } from '@memry/contracts/relation-uri'
 import { FileText, CheckSquare, Calendar, PenTool, BookOpen, type AppIcon } from '@/lib/icons'
 import { NoteIconDisplay } from '@/lib/render-note-icon'
@@ -43,14 +44,21 @@ export function RelationPicker({
   return <AnyRelationPicker onSelect={onSelect} />
 }
 
+const RELATION_DATE_OPTIONS: Intl.DateTimeFormatOptions = {
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric'
+}
+const RELATION_DATE_KEY = 'day=numeric&month=short&year=numeric'
+
 function AnyRelationPicker({ onSelect }: { onSelect: (uri: string) => void }): React.JSX.Element {
   const { t, i18n } = useT('notes')
   const [query, setQuery] = useState('')
-  const dateFormat = new Intl.DateTimeFormat(i18n.language, {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric'
-  })
+  const dateFormat = getCachedDateTimeFormat(
+    i18n.language,
+    RELATION_DATE_OPTIONS,
+    RELATION_DATE_KEY
+  )
   const { notes, tasks, events, canvases, journals, loading } = useRelationSearch(query)
 
   const trimmed = query.trim()

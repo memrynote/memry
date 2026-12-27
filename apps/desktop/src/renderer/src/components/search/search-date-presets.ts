@@ -1,6 +1,10 @@
 import type { DateRange } from '@memry/contracts/search-api'
 import { localDayRange } from '@/lib/local-day-range'
 import { toLocalDateString } from '@/components/calendar/date-utils'
+import { getCachedDateTimeFormat } from '@/lib/time-format'
+
+const PRESET_SPAN_OPTIONS: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric' }
+const PRESET_SPAN_KEY = 'day=numeric&month=short'
 
 export type DatePresetId = 'today' | 'this-week' | 'this-month'
 
@@ -43,7 +47,7 @@ export function datePresetRange(id: DatePresetId, now = new Date()): DateRange {
 
 /** Readable span for a preset, e.g. "Jul 14" or "Jul 12 – 14". */
 export function datePresetSpan(id: DatePresetId, locale: string, now = new Date()): string {
-  const format = new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric' })
+  const format = getCachedDateTimeFormat(locale, PRESET_SPAN_OPTIONS, PRESET_SPAN_KEY)
   const start = presetStart(id, now)
   return id === 'today' ? format.format(now) : format.formatRange(start, now)
 }

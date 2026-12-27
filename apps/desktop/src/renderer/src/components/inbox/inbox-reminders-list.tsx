@@ -18,7 +18,7 @@ import {
 import { cn } from '@/lib/utils'
 import { formatCompactRelativeTime } from '@/lib/inbox-utils'
 import type { ReminderPanel, ReminderPanelEntry } from '@/lib/reminder-panel'
-import { isHour12 } from '@/lib/time-format'
+import { formatDateWithCache, isHour12 } from '@/lib/time-format'
 import { getActiveLocale } from '@/lib/active-locale'
 
 interface InboxRemindersListProps {
@@ -68,14 +68,32 @@ function entryTitle(entry: ReminderPanelEntry, fallback: string): string {
   return entry.item.title || fallback
 }
 
+const UPCOMING_12_OPTIONS: Intl.DateTimeFormatOptions = {
+  month: 'short',
+  day: 'numeric',
+  hour: 'numeric',
+  minute: '2-digit',
+  hour12: true
+}
+const UPCOMING_12_KEY = 'day=numeric&hour=numeric&hour12=true&minute=2-digit&month=short'
+
+const UPCOMING_24_OPTIONS: Intl.DateTimeFormatOptions = {
+  month: 'short',
+  day: 'numeric',
+  hour: 'numeric',
+  minute: '2-digit',
+  hour12: false
+}
+const UPCOMING_24_KEY = 'day=numeric&hour=numeric&hour12=false&minute=2-digit&month=short'
+
 function formatUpcoming(date: Date): string {
-  return date.toLocaleDateString(getActiveLocale(), {
-    month: 'short',
-    day: 'numeric',
-    hour: 'numeric',
-    minute: '2-digit',
-    hour12: isHour12()
-  })
+  const use12h = isHour12()
+  return formatDateWithCache(
+    date,
+    getActiveLocale(),
+    use12h ? UPCOMING_12_OPTIONS : UPCOMING_24_OPTIONS,
+    use12h ? UPCOMING_12_KEY : UPCOMING_24_KEY
+  )
 }
 
 interface SectionProps {
