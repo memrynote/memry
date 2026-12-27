@@ -356,9 +356,6 @@ export function Composer({
         attachments: currentAttachments
       })
       drafts?.clear(targetConversationId, composerInstanceId)
-      if (originConversationId === null) {
-        drafts?.clear(null, composerInstanceId)
-      }
       const stillOnSubmittedConversation =
         conversationIdRef.current === targetConversationId ||
         conversationIdRef.current === originConversationId

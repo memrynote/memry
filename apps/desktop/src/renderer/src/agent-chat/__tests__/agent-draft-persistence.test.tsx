@@ -365,9 +365,10 @@ describe('Agent chat draft persistence (#8088)', () => {
     expect(await screen.findByTestId('agent-composer-input')).toHaveTextContent('Move me to a tab')
   })
 
-  it('isolates drafts per vault and preserves Vault A draft across Activity vault switch', async () => {
+  it('isolates drafts per vault and syncs Vault A across Activity vault switches without resurrecting cleared drafts', async () => {
     function MultiVaultHost(): React.JSX.Element {
       const [activeVault, setActiveVault] = useState<'/vault/a' | '/vault/b'>('/vault/a')
+      const [vaultAView, setVaultAView] = useState<'chat' | 'note'>('chat')
       return (
         <div>
           <button type="button" onClick={() => setActiveVault('/vault/a')}>
@@ -376,10 +377,20 @@ describe('Agent chat draft persistence (#8088)', () => {
           <button type="button" onClick={() => setActiveVault('/vault/b')}>
             Switch to Vault B
           </button>
+          <button
+            type="button"
+            onClick={() => setVaultAView((v) => (v === 'chat' ? 'note' : 'chat'))}
+          >
+            Toggle Vault A view
+          </button>
           <Activity mode={activeVault === '/vault/a' ? 'visible' : 'hidden'}>
             <div data-testid="vault-a">
               <VaultShell vaultPath="/vault/a">
-                <AgentConversationTab conversationId="conv-1" />
+                {vaultAView === 'chat' ? (
+                  <AgentConversationTab conversationId="conv-1" />
+                ) : (
+                  <div>Vault A note</div>
+                )}
               </VaultShell>
             </div>
           </Activity>
@@ -394,12 +405,18 @@ describe('Agent chat draft persistence (#8088)', () => {
       )
     }
 
+    const queryVaultInput = (testId: string): HTMLElement | null =>
+      screen.getByTestId(testId).querySelector<HTMLElement>('[data-testid="agent-composer-input"]')
+    const waitActivityDestroy = async (): Promise<void> => {
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 25))
+      })
+    }
+
     render(<MultiVaultHost />)
 
     const vaultAInput = await waitFor(() => {
-      const input = screen
-        .getByTestId('vault-a')
-        .querySelector<HTMLElement>('[data-testid="agent-composer-input"]')
+      const input = queryVaultInput('vault-a')
       expect(input).not.toBeNull()
       return input!
     })
@@ -409,27 +426,37 @@ describe('Agent chat draft persistence (#8088)', () => {
 
     // Switch to Vault B and let Tiptap's scheduled destroy (1ms) run for hidden Vault A.
     await userEvent.click(screen.getByRole('button', { name: 'Switch to Vault B' }))
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 25))
-    })
+    await waitActivityDestroy()
 
-    const vaultBInput = await waitFor(() => {
-      const input = screen
-        .getByTestId('vault-b')
-        .querySelector<HTMLElement>('[data-testid="agent-composer-input"]')
-      expect(input).not.toBeNull()
-      return input!
-    })
-    expect(vaultBInput).toHaveTextContent('')
+    await waitFor(() => expect(queryVaultInput('vault-b')).toHaveTextContent(''))
 
     // Switch back to Vault A: Vault A's draft is restored even after Activity hide/reveal.
     await userEvent.click(screen.getByRole('button', { name: 'Switch to Vault A' }))
-    await waitFor(() => {
-      const restoredInput = screen
-        .getByTestId('vault-a')
-        .querySelector<HTMLElement>('[data-testid="agent-composer-input"]')
-      expect(restoredInput).toHaveTextContent('Vault A private draft')
+    await waitFor(() =>
+      expect(queryVaultInput('vault-a')).toHaveTextContent('Vault A private draft')
+    )
+
+    // Remount Composer in Vault A so it mounts with a non-empty `initialDoc`, then send it.
+    await userEvent.click(screen.getByRole('button', { name: 'Toggle Vault A view' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Toggle Vault A view' }))
+    const remountedInput = await waitFor(() => {
+      const input = queryVaultInput('vault-a')
+      expect(input).toHaveTextContent('Vault A private draft')
+      return input!
     })
+    await userEvent.click(remountedInput)
+    await act(async () => {
+      await userEvent.keyboard('{Enter}')
+      await Promise.resolve()
+    })
+    await waitFor(() => expect(queryVaultInput('vault-a')).toHaveTextContent(''))
+
+    // Hide and reveal Vault A again: stale `initialDoc` must NOT resurrect the sent draft.
+    await userEvent.click(screen.getByRole('button', { name: 'Switch to Vault B' }))
+    await waitActivityDestroy()
+    await userEvent.click(screen.getByRole('button', { name: 'Switch to Vault A' }))
+    await waitActivityDestroy()
+    expect(queryVaultInput('vault-a')).toHaveTextContent('')
   })
 
   it('clears the draft after sending or discarding so it does not return on remount', async () => {

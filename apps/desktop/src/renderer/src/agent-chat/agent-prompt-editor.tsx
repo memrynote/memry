@@ -59,8 +59,8 @@ export interface AgentPromptEditorHandle {
   insertMentionTrigger: () => void
   insertMention: (attachment: MentionAttachment) => void
   seed: (parts: AgentPromptSeedPart[]) => void
-  /** Replaces editor content silently (`emitUpdate: false`) and returns the parsed value. */
-  setDoc: (doc: JSONContent | null) => AgentPromptValue
+  /** Replaces editor content silently (`emitUpdate: false`) and returns the parsed value, or null if not mounted. */
+  setDoc: (doc: JSONContent | null) => AgentPromptValue | null
 }
 
 interface AgentPromptEditorProps {
@@ -580,9 +580,13 @@ export const AgentPromptEditor = forwardRef<AgentPromptEditorHandle, AgentPrompt
           hasMountedOnceRef.current = true
           return
         }
-        const restored = getRestoreDocRef.current?.()
+        const getRestoreDocFn = getRestoreDocRef.current
+        if (!getRestoreDocFn) return
+        const restored = getRestoreDocFn()
         if (restored) {
           mountedEditor.commands.setContent(restored, { emitUpdate: false })
+        } else {
+          mountedEditor.commands.clearContent(false)
         }
       },
       onUpdate: ({ editor: updatedEditor }) => {
@@ -697,7 +701,7 @@ export const AgentPromptEditor = forwardRef<AgentPromptEditorHandle, AgentPrompt
           onValueChangeRef.current(readEditorValue(editor))
         },
         setDoc: (doc) => {
-          if (!editor) return emptyPromptValue()
+          if (!editor) return null
 
           if (doc) {
             editor.commands.setContent(doc, { emitUpdate: false })

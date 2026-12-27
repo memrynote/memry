@@ -159,8 +159,10 @@ export function useComposerFiles(
           void add(source.files)
           return
         }
+        const generation = generationRef.current
         readOsDrop().then(
           (dropped) => {
+            if (generationRef.current !== generation) return
             if (dropped.length > 0) {
               void add(dropped)
               return
@@ -169,6 +171,7 @@ export function useComposerFiles(
             toast.error(dropErrorMessage({ code: 'drop_not_dropped' }))
           },
           (error: unknown) => {
+            if (generationRef.current !== generation) return
             log.error('could not read the files of the OS drop', error)
             toast.error(dropErrorMessage(error))
           }
