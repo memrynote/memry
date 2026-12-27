@@ -54,11 +54,7 @@ export function toggleListType(editor: AnyEditor, type: ListBlockType): void {
   const nextType = blocks.every((block) => block.type === type) ? 'paragraph' : type
 
   editor.focus()
-  updateBlocksBatch(
-    editor,
-    blocks.map((block) => block.id),
-    { type: nextType }
-  )
+  updateBlocksBatch(editor, blocks, { type: nextType })
   // Retyped blocks change height, so the marquee highlights would be stale.
   getBlockSelection(editor)?.clear()
 }

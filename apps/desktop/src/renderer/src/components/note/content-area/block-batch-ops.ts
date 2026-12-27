@@ -78,29 +78,37 @@ export function getEditorProseMirrorDoc(editor: unknown): ProseMirrorNode | unde
   return host._tiptapEditor?.state?.doc
 }
 
+export type BlockTarget = string | { id: string }
+
 /**
- * Apply `update` to every id in `blockIds` in one transaction and one document
- * scan. Descending `posBeforeNode` order guarantees each edit lands strictly
- * after every remaining position (both earlier siblings and enclosing parents).
+ * Apply `update` to every block in `targets` in one transaction and one
+ * document scan. Descending `posBeforeNode` order guarantees each edit lands
+ * strictly after every remaining position (both earlier siblings and enclosing
+ * parents).
  */
 export function updateBlocksBatch(
   editor: any,
-  blockIds: readonly string[],
+  targets: readonly BlockTarget[],
   update: PartialBlock<any, any, any>
 ): void {
-  if (blockIds.length === 0) return
+  if (targets.length === 0) return
 
   editor.transact((tr?: Transaction) => {
     const doc = tr?.doc
     if (doc && typeof doc.descendants === 'function' && doc.firstChild) {
-      const matches = Array.from(collectBlockNodesById(doc, blockIds).values())
+      const ids = targets.map((target) => (typeof target === 'string' ? target : target.id))
+      const matches = Array.from(collectBlockNodesById(doc, ids).values())
       for (let i = matches.length - 1; i >= 0; i -= 1) {
         updateBlockTr(tr, matches[i].posBeforeNode, update)
       }
       return
     }
-    for (const id of new Set(blockIds)) {
-      editor.updateBlock(id, update)
+    const seen = new Set<string>()
+    for (const target of targets) {
+      const id = typeof target === 'string' ? target : target.id
+      if (seen.has(id)) continue
+      seen.add(id)
+      editor.updateBlock(target, update)
     }
   })
 }
