@@ -16,7 +16,7 @@ struct InboxListBody<Header: View>: View {
 
     var body: some View {
         let now = store.clock()
-        let groups = InboxPeriod.group(store.visibleItems, now: now)
+        let groups = store.groupedVisibleItems(now: now)
         List {
             Group {
                 header().inboxHeaderRow()

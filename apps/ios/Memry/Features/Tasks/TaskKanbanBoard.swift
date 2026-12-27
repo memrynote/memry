@@ -37,45 +37,39 @@ struct TaskKanbanBoard<Header: View>: View {
 
     var body: some View {
         let lanes = store.kanbanLanes(dueBuckets: dueBuckets)
-        ScrollView(.vertical) {
-            VStack(alignment: .leading, spacing: Tokens.Space.medium) {
-                header()
-                    .padding(.horizontal, TaskLayout.edge)
-                ScrollView(.horizontal) {
-                    // Not lazy: the row takes the tallest column's height, so a long
-                    // column off screen is not clipped when paged to.
-                    HStack(alignment: .top, spacing: Tokens.Space.medium) {
-                        ForEach(lanes) { lane in
-                            KanbanColumnView(
-                                store: store,
-                                lane: lane,
-                                allColumns: lanes.map(\.column),
-                                onDrop: drop
-                            )
-                            .containerRelativeFrame(.horizontal) { length, _ in
-                                min(max(length - Self.peek - Tokens.Space.medium, Tokens.Size.minimumHitArea), columnCap)
-                            }
-                            .id(lane.id)
+        let allColumns = lanes.map(\.column)
+        VStack(alignment: .leading, spacing: Tokens.Space.medium) {
+            header()
+                .padding(.horizontal, TaskLayout.edge)
+                .pullToQuickOpenOnSurface()
+            ScrollView(.horizontal) {
+                LazyHStack(alignment: .top, spacing: Tokens.Space.medium) {
+                    ForEach(lanes) { lane in
+                        KanbanColumnView(
+                            store: store,
+                            lane: lane,
+                            allColumns: allColumns,
+                            onDrop: drop
+                        )
+                        .containerRelativeFrame(.horizontal) { length, _ in
+                            min(max(length - Self.peek - Tokens.Space.medium, Tokens.Size.minimumHitArea), columnCap)
                         }
+                        .id(lane.id)
                     }
-                    .scrollTargetLayout()
                 }
-                .scrollTargetBehavior(.viewAligned)
-                .scrollPosition(id: $visibleColumn, anchor: .leading)
-                .contentMargins(.horizontal, Tokens.Space.inset, for: .scrollContent)
-                .scrollIndicators(.hidden)
-                KanbanPageDots(lanes: lanes, visibleColumn: $visibleColumn)
+                .scrollTargetLayout()
             }
-            .padding(.bottom, Tokens.Space.screenBlock)
+            .frame(maxHeight: .infinity, alignment: .top)
+            .scrollTargetBehavior(.viewAligned)
+            .scrollPosition(id: $visibleColumn, anchor: .leading)
+            .contentMargins(.horizontal, Tokens.Space.inset, for: .scrollContent)
+            .scrollIndicators(.hidden)
+            KanbanPageDots(lanes: lanes, visibleColumn: $visibleColumn)
         }
-        .pullToQuickOpen()
-        .scrollDismissesKeyboard(.interactively)
+        .padding(.bottom, Tokens.Space.screenBlock)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(Tokens.Canvas.background.color)
-        .onScrollGeometryChange(for: Bool.self) { geometry in
-            geometry.contentOffset.y + geometry.contentInsets.top > Tokens.Size.minimumHitArea
-        } action: { _, collapsed in
-            titleCollapsed = collapsed
-        }
+        .onAppear { titleCollapsed = false }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(TasksCopy.kanbanBoard)
         .accessibilityIdentifier("tasks.kanban.board")

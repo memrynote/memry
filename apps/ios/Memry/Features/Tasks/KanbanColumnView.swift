@@ -34,20 +34,29 @@ struct KanbanColumnView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Tokens.Space.small) {
             KanbanColumnHeader(column: column, count: lane.tasks.count, onAdd: startAdding)
+            if isAdding { addField }
             if visibleTasks.isEmpty, !isAdding {
                 KanbanEmptyColumn(column: column, isTargeted: isTargeted)
+            } else if !visibleTasks.isEmpty {
+                ScrollView(.vertical) {
+                    LazyVStack(alignment: .leading, spacing: Tokens.Space.small) {
+                        ForEach(visibleTasks, id: \.id) { task in
+                            KanbanCardView(
+                                store: store,
+                                task: task,
+                                column: column,
+                                allColumns: allColumns,
+                                onMove: { target in onDrop(task.id, target) }
+                            )
+                        }
+                        foldButtons
+                    }
+                    .padding(.bottom, Tokens.Space.tight)
+                }
+                .pullToQuickOpen()
+                .scrollIndicators(.hidden)
+                .scrollDismissesKeyboard(.interactively)
             }
-            ForEach(visibleTasks, id: \.id) { task in
-                KanbanCardView(
-                    store: store,
-                    task: task,
-                    column: column,
-                    allColumns: allColumns,
-                    onMove: { target in onDrop(task.id, target) }
-                )
-            }
-            foldButtons
-            if isAdding { addField }
         }
         .padding(Tokens.Space.small)
         .background(Tokens.Canvas.surface.color, in: .rect(cornerRadius: Tokens.Radius.container))
