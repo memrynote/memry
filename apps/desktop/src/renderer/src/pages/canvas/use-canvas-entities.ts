@@ -14,6 +14,8 @@ import { entityKey, type CanvasCardRef } from './canvas-cards'
 import {
   DANGLING,
   getCachedCanvasEntity,
+  getCanvasEntityFetchToken,
+  isCanvasEntityFetchTokenCurrent,
   isNoteEntityListenerReady,
   loadCanvasEntity,
   onNoteEntityListenerReady,
@@ -100,9 +102,13 @@ export function useCanvasEntities(visibleRefs: readonly CanvasCardRef[]): Entity
   const loadedRef = useRef<Set<string>>(new Set())
   const mountedRef = useRef(true)
   useEffect(() => {
+    const loaded = loadedRef.current
     mountedRef.current = true
     return () => {
       mountedRef.current = false
+      // Clear held keys on unmount or `<Activity>` hide so a subsequent reveal
+      // re-seeds from the cache or refetches keys invalidated while hidden.
+      loaded.clear()
     }
   }, [])
 
@@ -160,20 +166,29 @@ export function useCanvasEntities(visibleRefs: readonly CanvasCardRef[]): Entity
 
     if (toFetch.length === 0) return
 
-    // Fetch missing entities in parallel and commit resolved states in one batch.
+    // Fetch missing entities in parallel and commit only still-current results
+    // in one batch, discarding any out-of-order stale response superseded by an
+    // update/delete/vault-switch while the request was in flight.
     void Promise.all(
-      toFetch.map(async ({ key, entityType, entityId }): Promise<EntityEntry> => {
+      toFetch.map(async ({ key, entityType, entityId }): Promise<EntityEntry | null> => {
+        const token = getCanvasEntityFetchToken(key)
         try {
           const state = await loadCanvasEntity(entityType, entityId)
-          return [key, state]
+          return isCanvasEntityFetchTokenCurrent(key, token) ? [key, state] : null
         } catch (err: unknown) {
+          if (!isCanvasEntityFetchTokenCurrent(key, token)) return null
           log.error('Failed to load canvas card entity', err)
           return [key, DANGLING]
         }
       })
     ).then((resolved) => {
       if (!mountedRef.current) return
-      const liveEntries = resolved.filter(([key]) => loadedRef.current.has(key))
+      const liveEntries: EntityEntry[] = []
+      for (const entry of resolved) {
+        if (entry && loadedRef.current.has(entry[0])) {
+          liveEntries.push(entry)
+        }
+      }
       if (liveEntries.length > 0) {
         dispatch({ type: 'setMany', entries: liveEntries })
       }

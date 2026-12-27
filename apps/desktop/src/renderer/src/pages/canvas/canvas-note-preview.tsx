@@ -22,24 +22,66 @@ const log = createLogger('CanvasNotePreview')
 /** Cap preview input so a multi-hundred-KB note on a clipped card stays instant. */
 const MAX_PREVIEW_CHARS = 24_000
 const MAX_PREVIEW_BLOCKS = 160
+const MAX_PREVIEW_TABLE_ROWS = 40
 
-const SAFE_HREF_PROTOCOLS = new Set(['http:', 'https:', 'mailto:', 'memry:'])
+const SAFE_EXTERNAL_HREF_PROTOCOLS = new Set(['http:', 'https:', 'mailto:'])
 const SAFE_IMAGE_PROTOCOLS = new Set(['http:', 'https:', 'memry-file:'])
 const HTML_COMMENT_ONLY = /^\s*<!--[\s\S]*?-->\s*$/
 const CALLOUT_HEADER_RE = /^\[!([a-zA-Z0-9_-]+)\]([+-])?(?:\s+(.*))?$/
-const WIKI_LINK_RE = /\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g
+const WIKI_LINK_RE = /(!?)\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g
+const LEADING_CHECKBOX_PREFIX_RE = /^\[[ xX]\]\s+/
+const NAMED_ENTITY_RE = /&(lt|gt|quot|apos|#39|#x27|mdash|ndash|hellip|nbsp|amp);/gi
+const EMBED_ALT_KINDS = new Set(['bookmark', 'youtube'])
+
+const NAMED_ENTITIES: Readonly<Record<string, string>> = {
+  lt: '<',
+  gt: '>',
+  quot: '"',
+  apos: "'",
+  '#39': "'",
+  '#x27': "'",
+  mdash: '\u2014',
+  ndash: '\u2013',
+  hellip: '\u2026',
+  nbsp: '\u00A0',
+  amp: '&'
+}
 
 // oxlint-disable-next-line typescript/no-unsafe-type-assertion, typescript/no-unnecessary-type-parameters -- marked's Tokens.Generic has `type: string`, which defeats discriminated-union narrowing on `token.type`
 const narrow = <T extends Token>(token: Token): T => token as T
 
-function isSafeUrl(rawUrl: string, allowedProtocols: ReadonlySet<string>): boolean {
+/**
+ * Decodes common HTML entities in a single pass without double-decoding
+ * (`&amp;lt;` -> `&lt;`, never `<`). Output is always rendered as a React text
+ * child, never raw HTML.
+ */
+function decodeHtmlEntities(text: string): string {
+  if (!text.includes('&')) return text
+  return text.replace(NAMED_ENTITY_RE, (match, entity: string) => {
+    const decoded = NAMED_ENTITIES[entity.toLowerCase()]
+    return decoded ?? match
+  })
+}
+
+function parseSafeUrl(rawUrl: string, allowedProtocols: ReadonlySet<string>): string | null {
   const trimmed = rawUrl.trim()
-  if (!trimmed) return false
+  if (!trimmed) return null
   try {
     const parsed = new URL(trimmed)
-    return allowedProtocols.has(parsed.protocol.toLowerCase())
+    return allowedProtocols.has(parsed.protocol.toLowerCase()) ? trimmed : null
   } catch {
-    return false
+    return null
+  }
+}
+
+function isMemryHref(rawUrl: string): string | null {
+  const trimmed = rawUrl.trim()
+  if (!trimmed) return null
+  try {
+    const parsed = new URL(trimmed)
+    return parsed.protocol.toLowerCase() === 'memry:' ? trimmed : null
+  } catch {
+    return null
   }
 }
 
@@ -93,7 +135,8 @@ function wikiLinkLabel(rawTarget: string, rawAlias: string | undefined): string 
 }
 
 function renderTextWithWikiLinks(text: string, keyPrefix: string): ReactNode {
-  if (!text.includes('[[')) return text
+  const decoded = decodeHtmlEntities(text)
+  if (!decoded.includes('[[')) return decoded
 
   const out: ReactNode[] = []
   const pattern = new RegExp(WIKI_LINK_RE)
@@ -101,20 +144,25 @@ function renderTextWithWikiLinks(text: string, keyPrefix: string): ReactNode {
   let match: RegExpExecArray | null
   let partIndex = 0
 
-  while ((match = pattern.exec(text)) !== null) {
-    const [full, rawTarget, rawAlias] = match
+  while ((match = pattern.exec(decoded)) !== null) {
+    const [full, bang, rawTarget, rawAlias] = match
     const target = rawTarget?.trim()
     if (!target) continue
 
     if (match.index > lastIndex) {
-      out.push(text.slice(lastIndex, match.index))
+      out.push(decoded.slice(lastIndex, match.index))
     }
     const label = wikiLinkLabel(target, rawAlias)
+    const isEmbed = bang === '!'
     out.push(
       <span
         key={`${keyPrefix}-wl-${partIndex++}`}
-        data-wiki-link={target}
-        className="rounded bg-primary/10 px-1 py-0.5 font-medium text-primary"
+        data-wiki-link={isEmbed ? undefined : target}
+        data-wiki-embed={isEmbed ? target : undefined}
+        className={cn(
+          'rounded px-1 py-0.5 font-medium',
+          isEmbed ? 'bg-muted text-text-secondary' : 'bg-primary/10 text-primary'
+        )}
       >
         {label}
       </span>
@@ -122,9 +170,9 @@ function renderTextWithWikiLinks(text: string, keyPrefix: string): ReactNode {
     lastIndex = match.index + full.length
   }
 
-  if (out.length === 0) return text
-  if (lastIndex < text.length) {
-    out.push(text.slice(lastIndex))
+  if (out.length === 0) return decoded
+  if (lastIndex < decoded.length) {
+    out.push(decoded.slice(lastIndex))
   }
   return out
 }
@@ -164,7 +212,7 @@ function renderInline(tokens: Token[] | undefined, keyPrefix: string): ReactNode
             key={key}
             className="rounded bg-muted px-1 py-0.5 font-mono text-[0.88em] text-foreground"
           >
-            {narrow<Tokens.Codespan>(token).text}
+            {decodeHtmlEntities(narrow<Tokens.Codespan>(token).text)}
           </code>
         )
       case 'br':
@@ -172,28 +220,61 @@ function renderInline(tokens: Token[] | undefined, keyPrefix: string): ReactNode
       case 'link': {
         const link = narrow<Tokens.Link>(token)
         const children = renderInline(link.tokens, key)
-        if (!isSafeUrl(link.href, SAFE_HREF_PROTOCOLS)) {
-          return <span key={key}>{children.length > 0 ? children : link.text}</span>
+        const fallbackLabel = decodeHtmlEntities(link.text)
+        const externalHref = parseSafeUrl(link.href, SAFE_EXTERNAL_HREF_PROTOCOLS)
+        if (externalHref) {
+          return (
+            <a
+              key={key}
+              href={externalHref}
+              onClick={(e) => followLink(e, externalHref)}
+              className="text-primary underline underline-offset-2 hover:opacity-80"
+            >
+              {children.length > 0 ? children : fallbackLabel}
+            </a>
+          )
         }
-        return (
-          <a
-            key={key}
-            href={link.href}
-            onClick={(e) => followLink(e, link.href)}
-            className="text-primary underline underline-offset-2 hover:opacity-80"
-          >
-            {children.length > 0 ? children : link.text}
-          </a>
-        )
+        // Keep internal `memry:` links styled as chips without routing them to OS `openLink`.
+        const memryHref = isMemryHref(link.href)
+        if (memryHref) {
+          return (
+            <span
+              key={key}
+              data-memry-link={memryHref}
+              className="rounded bg-primary/10 px-1 py-0.5 font-medium text-primary"
+            >
+              {children.length > 0 ? children : fallbackLabel}
+            </span>
+          )
+        }
+        return <span key={key}>{children.length > 0 ? children : fallbackLabel}</span>
       }
       case 'image': {
         const img = narrow<Tokens.Image>(token)
-        if (isSafeUrl(img.href, SAFE_IMAGE_PROTOCOLS)) {
+        const altLower = img.text.trim().toLowerCase()
+        if (EMBED_ALT_KINDS.has(altLower)) {
+          const embedHref = parseSafeUrl(img.href, SAFE_EXTERNAL_HREF_PROTOCOLS)
+          if (embedHref) {
+            return (
+              <a
+                key={key}
+                href={embedHref}
+                data-preview-embed={altLower}
+                onClick={(e) => followLink(e, embedHref)}
+                className="my-0.5 inline-flex max-w-full truncate rounded border border-border bg-muted/60 px-2 py-0.5 text-[11px] font-medium text-primary hover:opacity-80"
+              >
+                {embedHref}
+              </a>
+            )
+          }
+        }
+        const safeSrc = parseSafeUrl(img.href, SAFE_IMAGE_PROTOCOLS)
+        if (safeSrc) {
           return (
             <img
               key={key}
-              src={img.href}
-              alt={img.text}
+              src={safeSrc}
+              alt={decodeHtmlEntities(img.text)}
               loading="lazy"
               decoding="async"
               className="my-1 max-h-32 max-w-full rounded object-contain"
@@ -205,7 +286,7 @@ function renderInline(tokens: Token[] | undefined, keyPrefix: string): ReactNode
             key={key}
             className="rounded bg-muted px-1.5 py-0.5 text-[11px] text-text-secondary"
           >
-            {img.text}
+            {decodeHtmlEntities(img.text)}
           </span>
         ) : null
       }
@@ -223,7 +304,9 @@ function renderInline(tokens: Token[] | undefined, keyPrefix: string): ReactNode
         )
       }
       case 'escape':
-        return narrow<Tokens.Escape>(token).text
+        return decodeHtmlEntities(narrow<Tokens.Escape>(token).text)
+      case 'checkbox':
+        return null
       default: {
         const raw = 'raw' in token && typeof token.raw === 'string' ? token.raw : ''
         return raw ? (
@@ -239,12 +322,15 @@ function stripCheckboxMarkers(rawText: string): {
   taskId: string | null
   canceled: boolean
 } {
-  const taskParsed = parseTaskBlockSuffix(rawText)
+  // Loose task list items in `marked.lexer` retain the leading `[ ] ` / `[x] `
+  // marker inside their first paragraph token; strip it once before parsing.
+  const withoutBox = rawText.replace(LEADING_CHECKBOX_PREFIX_RE, '')
+  const taskParsed = parseTaskBlockSuffix(withoutBox)
   if (taskParsed) {
     return { text: taskParsed.title, taskId: taskParsed.taskId, canceled: false }
   }
 
-  let rest = rawText.trimEnd()
+  let rest = withoutBox.trimEnd()
   let canceled = false
   let stripped = true
   while (stripped) {
@@ -263,15 +349,21 @@ function stripCheckboxMarkers(rawText: string): {
 
 function renderTaskListItem(item: Tokens.ListItem, key: string): ReactNode {
   const checked = item.checked === true
-  const nestedLists: Token[] = []
+  const childBlocks: Token[] = []
   let lineText = ''
+  let consumedPrimary = false
 
   for (const child of item.tokens) {
-    if (child.type === 'list') {
-      nestedLists.push(child)
-    } else if (!lineText && 'text' in child && typeof child.text === 'string') {
-      lineText = child.text
+    if (child.type === 'checkbox' || child.type === 'space') {
+      continue
     }
+    if (!consumedPrimary && (child.type === 'text' || child.type === 'paragraph')) {
+      consumedPrimary = true
+      const primary = narrow<Tokens.Text | Tokens.Paragraph>(child)
+      lineText = primary.text
+      continue
+    }
+    childBlocks.push(child)
   }
   if (!lineText) {
     lineText = item.text.split('\n')[0] ?? ''
@@ -307,8 +399,8 @@ function renderTaskListItem(item: Tokens.ListItem, key: string): ReactNode {
           {renderInline(inlineTokens, `${key}-t`)}
         </span>
       </div>
-      {nestedLists.length > 0 ? (
-        <div className="ps-4">{renderBlocks(nestedLists, `${key}-sub`)}</div>
+      {childBlocks.length > 0 ? (
+        <div className="flex flex-col gap-0.5 ps-5">{renderBlocks(childBlocks, `${key}-sub`)}</div>
       ) : null}
     </li>
   )
@@ -354,7 +446,7 @@ function renderHeading(token: Tokens.Heading, key: string): ReactNode {
       return (
         <h1
           key={key}
-          className="mt-1.5 text-[15px] font-bold leading-snug text-foreground first:mt-0"
+          className="mt-1.5 text-[15px] leading-snug font-bold text-foreground first:mt-0"
         >
           {children}
         </h1>
@@ -363,7 +455,7 @@ function renderHeading(token: Tokens.Heading, key: string): ReactNode {
       return (
         <h2
           key={key}
-          className="mt-1.5 text-[14px] font-semibold leading-snug text-foreground first:mt-0"
+          className="mt-1.5 text-[14px] leading-snug font-semibold text-foreground first:mt-0"
         >
           {children}
         </h2>
@@ -372,7 +464,7 @@ function renderHeading(token: Tokens.Heading, key: string): ReactNode {
       return (
         <h3
           key={key}
-          className="mt-1 text-[13px] font-semibold leading-snug text-foreground first:mt-0"
+          className="mt-1 text-[13px] leading-snug font-semibold text-foreground first:mt-0"
         >
           {children}
         </h3>
@@ -381,7 +473,7 @@ function renderHeading(token: Tokens.Heading, key: string): ReactNode {
       return (
         <h4
           key={key}
-          className="mt-1 text-[12px] font-semibold leading-snug text-foreground first:mt-0"
+          className="mt-1 text-[12px] leading-snug font-semibold text-foreground first:mt-0"
         >
           {children}
         </h4>
@@ -443,15 +535,16 @@ function renderTable(token: Tokens.Table, key: string): ReactNode {
     headerCells.push(
       <th
         key={cellKey}
-        className="border-b border-e border-border px-1.5 py-1 text-start font-semibold last:border-e-0"
+        className="border-e border-b border-border px-1.5 py-1 text-start font-semibold last:border-e-0"
       >
         {renderInline(cell.tokens, `${cellKey}-i`)}
       </th>
     )
   }
 
+  const rowLimit = Math.min(token.rows.length, MAX_PREVIEW_TABLE_ROWS)
   const bodyRows: ReactNode[] = []
-  for (let rowIdx = 0; rowIdx < token.rows.length; rowIdx++) {
+  for (let rowIdx = 0; rowIdx < rowLimit; rowIdx++) {
     const row = token.rows[rowIdx]
     const cells: ReactNode[] = []
     for (let col = 0; col < row.length; col++) {
@@ -466,6 +559,18 @@ function renderTable(token: Tokens.Table, key: string): ReactNode {
     bodyRows.push(
       <tr key={`${key}-r-${rowIdx}`} className="border-b border-border last:border-b-0">
         {cells}
+      </tr>
+    )
+  }
+  if (token.rows.length > rowLimit) {
+    bodyRows.push(
+      <tr key={`${key}-truncated`} data-preview-table-truncated="true">
+        <td
+          colSpan={Math.max(1, token.header.length)}
+          className="px-1.5 py-0.5 text-center text-text-tertiary"
+        >
+          {'\u2026'}
+        </td>
       </tr>
     )
   }
@@ -551,7 +656,7 @@ function renderBlocks(tokens: Token[], keyPrefix: string): ReactNode[] {
             data-language={code.lang || undefined}
             className="my-1 overflow-hidden rounded bg-muted px-2 py-1.5 font-mono text-[11px] leading-snug text-foreground"
           >
-            <code className="whitespace-pre-wrap break-words">{code.text}</code>
+            <code className="break-words whitespace-pre-wrap">{code.text}</code>
           </pre>
         )
         break
@@ -605,7 +710,7 @@ export function renderCanvasNotePreview(markdown: string): ReactNode[] {
   } catch (error) {
     log.error('Failed to render canvas note preview', error)
     return [
-      <p key="fallback" className="whitespace-pre-wrap break-words">
+      <p key="fallback" className="break-words whitespace-pre-wrap">
         {markdown}
       </p>
     ]

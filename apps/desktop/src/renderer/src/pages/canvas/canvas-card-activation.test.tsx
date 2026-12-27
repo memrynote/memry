@@ -4,7 +4,8 @@ import { describe, expect, it, vi } from 'vitest'
 const mocks = vi.hoisted(() => ({
   useCreateBlockNote: vi.fn(),
   taskPrefetchProvider: vi.fn(),
-  embeddedNoteEditor: vi.fn()
+  embeddedNoteEditor: vi.fn(),
+  shouldThrowOnActivate: false
 }))
 
 vi.mock('@memry/i18n/renderer', () => ({
@@ -28,6 +29,9 @@ vi.mock('@/components/note/content-area/task-block/task-prefetch-context', () =>
 vi.mock('./embedded-note-editor', () => ({
   EmbeddedNoteEditor: ({ noteId }: { noteId: string }) => {
     mocks.embeddedNoteEditor(noteId)
+    if (mocks.shouldThrowOnActivate) {
+      throw new Error('chunk load failed')
+    }
     return <div data-testid="live-blocknote-editor">{noteId}</div>
   }
 }))
@@ -75,5 +79,20 @@ describe('Canvas note card idle vs active mount', () => {
     expect(await screen.findByTestId('live-blocknote-editor')).toHaveTextContent('note-1')
     expect(mocks.embeddedNoteEditor).toHaveBeenCalledWith('note-1')
     expect(container.querySelector('[data-canvas-note-preview]')).toBeNull()
+  })
+
+  it('falls back to static preview when EmbeddedNoteEditor throws on activation', async () => {
+    mocks.shouldThrowOnActivate = true
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      const { container } = render(
+        <CanvasCardBody cardRef={cardRef} state={noteState} interactive />
+      )
+      expect(await screen.findByText('Overview')).toBeInTheDocument()
+      expect(container.querySelector('[data-canvas-note-preview]')).not.toBeNull()
+    } finally {
+      mocks.shouldThrowOnActivate = false
+      errorSpy.mockRestore()
+    }
   })
 })

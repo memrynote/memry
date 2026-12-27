@@ -4,8 +4,9 @@
  *
  * Keeps recently seen entity states warm across pan-out and canvas tab switches
  * without unbounded memory growth, coalesces duplicate concurrent loads (including
- * shared `tasksService.listProjects()`), and invalidates or refreshes cached
- * entries immediately when Tauri entity events arrive or the vault switches.
+ * shared `tasksService.listProjects()`), guards against out-of-order stale writes
+ * via per-key versions and vault-scoped generations, and invalidates or refreshes
+ * cached entries immediately when Tauri entity events arrive or the vault switches.
  */
 
 import {
@@ -14,6 +15,7 @@ import {
   onNoteDeleted,
   onNoteRenamed,
   onNoteMoved,
+  onNoteEventsDropped,
   type FileMetadata
 } from '@/services/notes-service'
 import {
@@ -22,12 +24,14 @@ import {
   onTaskUpdated,
   onTaskDeleted,
   onTaskCompleted,
+  onProjectCreated,
   onProjectUpdated,
   onProjectDeleted
 } from '@/services/tasks-service'
 import { calendarService, onCalendarChanged } from '@/services/calendar-service'
 import { subscribeToEvent, subscribeToEvents } from '@/services/tauri-event'
 import { registerRendererCacheReset } from '@/lib/renderer-cache-registry'
+import { getCachedVaultStatus } from '@/lib/vault-status-cache'
 import { createLogger } from '@/lib/logger'
 import { trackRendererError } from '@/lib/telemetry-diagnostics'
 import { events } from '../../../../generated/bindings'
@@ -81,6 +85,11 @@ export type CanvasEntityState =
 
 export const DANGLING: CanvasEntityState = { status: 'dangling' }
 
+export interface CanvasEntityFetchToken {
+  gen: number
+  version: number
+}
+
 export function shallowEqualEntityState(a: CanvasEntityState, b: CanvasEntityState): boolean {
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Object.keys is string[]; keys come from a CanvasEntityState value
   const ak = Object.keys(a) as (keyof CanvasEntityState)[]
@@ -100,6 +109,7 @@ type Subscriber = {
 
 const lruCache = new Map<string, CanvasEntityState>()
 const inFlight = new Map<string, Promise<CanvasEntityState>>()
+const keyVersions = new Map<string, number>()
 const subscribers = new Set<Subscriber>()
 const noteReadyWaiters = new Set<() => void>()
 
@@ -112,6 +122,27 @@ let activeVaultPath: string | null = null
 let unsubscribes: Array<() => void> = []
 /** Monotonic generation incremented on cache reset/vault switch to discard stale writes. */
 let cacheGeneration = 0
+
+function getKeyVersion(key: string): number {
+  return keyVersions.get(key) ?? 0
+}
+
+function bumpKeyVersion(key: string): number {
+  const next = getKeyVersion(key) + 1
+  keyVersions.set(key, next)
+  return next
+}
+
+export function getCanvasEntityFetchToken(key: string): CanvasEntityFetchToken {
+  return { gen: cacheGeneration, version: getKeyVersion(key) }
+}
+
+export function isCanvasEntityFetchTokenCurrent(
+  key: string,
+  token: CanvasEntityFetchToken
+): boolean {
+  return cacheGeneration === token.gen && getKeyVersion(key) === token.version
+}
 
 function touchLru(key: string, state: CanvasEntityState): void {
   if (lruCache.has(key)) {
@@ -252,12 +283,14 @@ export function loadCanvasEntity(
     if (cached) return Promise.resolve(cached)
     const pending = inFlight.get(key)
     if (pending) return pending
+  } else {
+    bumpKeyVersion(key)
   }
 
-  const gen = cacheGeneration
+  const token = getCanvasEntityFetchToken(key)
   const promise = fetchEntityFromService(entityType, entityId)
     .then((state) => {
-      if (cacheGeneration === gen) {
+      if (isCanvasEntityFetchTokenCurrent(key, token)) {
         touchLru(key, state)
       }
       return state
@@ -276,16 +309,22 @@ function invalidateOrRefresh(entityType: CanvasEntityType, entityId: string): vo
   const key = entityKey(entityType, entityId)
   lruCache.delete(key)
   inFlight.delete(key)
+  bumpKeyVersion(key)
 
   if (!isHeldByAnySubscriber(key)) {
     return
   }
 
-  void loadCanvasEntity(entityType, entityId, { force: true })
+  const promise = loadCanvasEntity(entityType, entityId, { force: true })
+  const token = getCanvasEntityFetchToken(key)
+
+  void promise
     .then((state) => {
+      if (!isCanvasEntityFetchTokenCurrent(key, token)) return
       notifySubscribers(key, state)
     })
     .catch((err: unknown) => {
+      if (!isCanvasEntityFetchTokenCurrent(key, token)) return
       log.error('Failed to refresh canvas card entity', err)
       trackRendererError('canvas_card_refresh', err)
       touchLru(key, DANGLING)
@@ -296,6 +335,7 @@ function invalidateOrRefresh(entityType: CanvasEntityType, entityId: string): vo
 function markDangling(entityType: CanvasEntityType, entityId: string): void {
   const key = entityKey(entityType, entityId)
   inFlight.delete(key)
+  bumpKeyVersion(key)
   if (isHeldByAnySubscriber(key)) {
     touchLru(key, DANGLING)
     notifySubscribers(key, DANGLING)
@@ -312,6 +352,7 @@ function refreshAllProjects(): void {
     if (key.startsWith('project:')) {
       lruCache.delete(key)
       inFlight.delete(key)
+      bumpKeyVersion(key)
     }
   }
 
@@ -328,14 +369,54 @@ function refreshAllProjects(): void {
   }
 }
 
+function refreshAllNotesAndFiles(): void {
+  const heldNotes = new Set<string>()
+  const heldFiles = new Set<string>()
+
+  for (const key of Array.from(lruCache.keys())) {
+    if (key.startsWith('note:') || key.startsWith('file:')) {
+      lruCache.delete(key)
+      inFlight.delete(key)
+      bumpKeyVersion(key)
+    }
+  }
+
+  for (const sub of subscribers) {
+    for (const key of sub.heldKeys()) {
+      if (key.startsWith('note:')) {
+        heldNotes.add(key.slice('note:'.length))
+      } else if (key.startsWith('file:')) {
+        heldFiles.add(key.slice('file:'.length))
+      }
+    }
+  }
+
+  for (const id of heldNotes) {
+    invalidateOrRefresh('note', id)
+  }
+  for (const id of heldFiles) {
+    invalidateOrRefresh('file', id)
+  }
+}
+
 function refreshNoteOrFile(id: string): void {
   invalidateOrRefresh('note', id)
   invalidateOrRefresh('file', id)
 }
 
+function handleVaultStatusChange(isOpen: boolean, path: string | null): void {
+  if (!isOpen || (activeVaultPath !== null && path !== activeVaultPath)) {
+    clearCanvasEntityCacheEntries()
+  }
+  activeVaultPath = isOpen ? path : null
+}
+
 function ensureListeners(): void {
   if (listenersAttached) return
   listenersAttached = true
+  // Seed from the current vault status so a direct Vault A -> Vault B switch
+  // sees the path change on the first event (matching linked-note-cache.ts).
+  activeVaultPath = getCachedVaultStatus()?.path ?? null
 
   unsubscribes = [
     subscribeToEvents(
@@ -347,7 +428,10 @@ function ensureListeners(): void {
           onNoteDeleted((event) => {
             markDangling('note', event.id)
             markDangling('file', event.id)
-          }, live)
+          }, live),
+        ...(typeof onNoteEventsDropped === 'function'
+          ? [(live: () => void) => onNoteEventsDropped(refreshAllNotesAndFiles, live)]
+          : [])
       ],
       () => {
         noteListenersReady = true
@@ -370,8 +454,24 @@ function ensureListeners(): void {
       markDangling('task', event.id)
       refreshAllProjects()
     }),
-    onProjectUpdated((event) => invalidateOrRefresh('project', event.id)),
-    onProjectDeleted((event) => markDangling('project', event.id)),
+    ...(typeof onProjectCreated === 'function'
+      ? [
+          onProjectCreated((event) => {
+            projectsInFlight = null
+            if (event.project?.id) {
+              invalidateOrRefresh('project', event.project.id)
+            }
+          })
+        ]
+      : []),
+    onProjectUpdated((event) => {
+      projectsInFlight = null
+      invalidateOrRefresh('project', event.id)
+    }),
+    onProjectDeleted((event) => {
+      projectsInFlight = null
+      markDangling('project', event.id)
+    }),
     onCalendarChanged((event) => {
       if (event.entityType === 'calendar_event') {
         invalidateOrRefresh('calendar_event', event.id)
@@ -384,10 +484,7 @@ function ensureListeners(): void {
   if (typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window) {
     unsubscribes.push(
       subscribeToEvent(events.vaultStatusChangedEvent, ({ isOpen, path }) => {
-        if (!isOpen || (activeVaultPath !== null && path !== activeVaultPath)) {
-          clearCanvasEntityCacheEntries()
-        }
-        activeVaultPath = isOpen ? path : null
+        handleVaultStatusChange(isOpen, path)
       })
     )
   }
@@ -397,6 +494,7 @@ export function clearCanvasEntityCacheEntries(): void {
   cacheGeneration++
   lruCache.clear()
   inFlight.clear()
+  keyVersions.clear()
   projectsInFlight = null
 }
 

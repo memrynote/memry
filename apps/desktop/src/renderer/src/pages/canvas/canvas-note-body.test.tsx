@@ -143,4 +143,85 @@ describe('CanvasNoteBody', () => {
     expect(container.textContent).toContain('Special chars: 1 < 2 & 3 > 2')
     expect(container.textContent).toContain('<script>window.__xss = 1</script>')
   })
+
+  it('renders loose task lists without duplicate checkbox prefixes and preserves nested child blocks', () => {
+    const markdown = [
+      '- [ ] Task A',
+      '',
+      '  Follow-up note under Task A',
+      '',
+      '- [x] Task B {task:t9}',
+      '',
+      '- [ ] Task C'
+    ].join('\n')
+
+    const { container } = render(<CanvasNoteBody markdown={markdown} noteId="loose-1" />)
+    const items = container.querySelectorAll('li[data-checked]')
+    expect(items).toHaveLength(3)
+    expect(items[0]?.textContent).not.toContain('[ ]')
+    expect(items[0]?.textContent).toContain('Task A')
+    expect(items[0]?.textContent).toContain('Follow-up note under Task A')
+    expect(items[1]).toHaveAttribute('data-preview-task', 't9')
+    expect(items[1]).toHaveAttribute('data-checked', 'true')
+    expect(items[1]?.textContent).not.toContain('[x]')
+    expect(items[1]?.textContent).toContain('Task B')
+    expect(items[2]?.textContent).not.toContain('[ ]')
+  })
+
+  it('renders bookmark/youtube embeds as link pills, wiki embeds without stray bang, decoded entities, trimmed/internal links, and capped tables', () => {
+    mocks.openLink.mockClear()
+    const manyRows = Array.from({ length: 55 }, (_, i) => `| Row ${i} | Val ${i} |`).join('\n')
+    const markdown = [
+      '![bookmark](https://example.com/article)',
+      '',
+      '![youtube](https://youtube.com/watch?v=dQw4w9WgXcQ)',
+      '',
+      'Image embed: ![[diagram.png]]',
+      '',
+      'Entities: Tom &amp; Jerry &mdash; &quot;hi&quot; &#39;ok&#39; &amp;lt;tag&amp;gt;',
+      '',
+      '[External]( https://memrynote.com/guide ) and [Internal](memry://note/n-99)',
+      '',
+      '| Name | Value |',
+      '| --- | --- |',
+      manyRows
+    ].join('\n')
+
+    const { container } = render(<CanvasNoteBody markdown={markdown} noteId="polish-1" />)
+
+    // Bookmark and YouTube render as embed links, never broken <img> tags.
+    expect(container.querySelector('img')).toBeNull()
+    expect(container.querySelector('[data-preview-embed="bookmark"]')).toHaveAttribute(
+      'href',
+      'https://example.com/article'
+    )
+    expect(container.querySelector('[data-preview-embed="youtube"]')).toHaveAttribute(
+      'href',
+      'https://youtube.com/watch?v=dQw4w9WgXcQ'
+    )
+
+    // Wiki embed drops the leading `!`.
+    expect(container.querySelector('[data-wiki-embed="diagram.png"]')).toHaveTextContent(
+      'diagram.png'
+    )
+    expect(container.textContent).not.toContain('!diagram.png')
+
+    // HTML entities decode in one pass without double-decoding `&amp;lt;`.
+    expect(container.textContent).toContain('Tom & Jerry \u2014 "hi" \'ok\' &lt;tag&gt;')
+
+    // External link href is trimmed; memry: link never routes to OS openLink.
+    const ext = screen.getByRole('link', { name: 'External' })
+    expect(ext).toHaveAttribute('href', 'https://memrynote.com/guide')
+    fireEvent.click(ext)
+    expect(mocks.openLink).toHaveBeenCalledWith('https://memrynote.com/guide')
+
+    const internal = container.querySelector('[data-memry-link="memry://note/n-99"]')
+    expect(internal).toHaveTextContent('Internal')
+    fireEvent.click(internal!)
+    expect(mocks.openLink).toHaveBeenCalledTimes(1)
+
+    // Tables cap rendered rows at 40 plus 1 truncation indicator row.
+    expect(container.querySelectorAll('tbody tr')).toHaveLength(41)
+    expect(container.querySelector('[data-preview-table-truncated="true"]')).not.toBeNull()
+  })
 })
