@@ -239,7 +239,7 @@ final class VaultSelectionViewModel {
     /// an answer about the account (`ErrorMapping`: offline, timeout, failed,
     /// 5xx and 408, and 429: a server asking for a pause says nothing about
     /// the account either).
-    private static let localFirstCodes: Set<ErrorCode> = [
+    static let localFirstCodes: Set<ErrorCode> = [
         offlineCode, "transport.timeout", "transport.failed", "api.statusServerFault", "api.rateLimited"
     ]
 
