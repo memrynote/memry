@@ -806,6 +806,8 @@ mod task_views_vectors;
 mod telemetry_send;
 #[path = "text_extract_vectors.rs"]
 mod text_extract_vectors;
+#[path = "token_manager_cache.rs"]
+mod token_manager_cache;
 #[path = "tombstone.rs"]
 mod tombstone;
 #[path = "tombstone_purge.rs"]
