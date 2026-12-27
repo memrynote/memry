@@ -12067,6 +12067,13 @@ public protocol TasksProtocol: AnyObject, Sendable {
     func parseQuickAdd(input: String, now: String) throws  -> QuickAddParse
     
     /**
+     * Resolves live notes and files by id using metadata-only primary-key
+     * lookups (no CRDT replay), matching [`Self::search_related`]'s kind and
+     * journal-exclusion rules.
+     */
+    func resolveRelated(ids: [String]) throws  -> [RelatedItemRecord]
+    
+    /**
      * Notes and files to offer in the related-item picker.
      */
     func searchRelated(query: String, limit: UInt32) throws  -> [RelatedItemRecord]
@@ -12972,6 +12979,21 @@ open func parseQuickAdd(input: String, now: String)throws  -> QuickAddParse  {
             self.uniffiCloneHandle(),
         FfiConverterString.lower(input),
         FfiConverterString.lower(now),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Resolves live notes and files by id using metadata-only primary-key
+     * lookups (no CRDT replay), matching [`Self::search_related`]'s kind and
+     * journal-exclusion rules.
+     */
+open func resolveRelated(ids: [String])throws  -> [RelatedItemRecord]  {
+    return try  FfiConverterSequenceTypeRelatedItemRecord.lift(try rustCallWithError(FfiConverterTypeStorageError_lift) {
+        uniffiCallStatus in
+    uniffi_memry_core_fn_method_tasks_resolve_related(
+            self.uniffiCloneHandle(),
+        FfiConverterSequenceString.lower(ids),uniffiCallStatus
     )
 })
 }
@@ -45106,6 +45128,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_memry_core_checksum_method_tasks_parse_quick_add() != 35785) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_memry_core_checksum_method_tasks_resolve_related() != 40088) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_memry_core_checksum_method_tasks_search_related() != 49394) {

@@ -43,7 +43,9 @@
 //! Desktop drops already-linked ids from the results in the drawer, after the
 //! limit; the shell does the same.
 
-use rusqlite::{Connection, OptionalExtension as _, Row, params};
+use std::collections::{HashMap, HashSet};
+
+use rusqlite::{Connection, OptionalExtension as _, Row, params, params_from_iter};
 
 use crate::api::errors::StorageError;
 use crate::domain::journal;
@@ -178,12 +180,56 @@ pub fn resolve(
     Ok(resolved)
 }
 
+/// Batch limit well below SQLite's default `SQLITE_MAX_VARIABLE_NUMBER` (999).
+const RESOLVE_CHUNK_SIZE: usize = 500;
+
+/// Resolves live notes and files by primary key, returning metadata only (no
+/// CRDT replay) with the same kind and journal-exclusion rules as [`search`].
+///
+/// Missing, deleted, canvas, calendar-event and journal ids are omitted.
+/// Duplicate input ids are deduplicated and returned in first-seen input order.
+pub fn resolve_notes(conn: &Connection, ids: &[String]) -> Result<Vec<RelatedItem>, StorageError> {
+    if ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut seen = HashSet::with_capacity(ids.len());
+    let mut unique: Vec<&str> = Vec::with_capacity(ids.len());
+    for id in ids {
+        if seen.insert(id.as_str()) {
+            unique.push(id.as_str());
+        }
+    }
+    let not_journal = journal::not_a_journal_day_qualified("n.id");
+    let mut by_id = HashMap::with_capacity(unique.len());
+    for chunk in unique.chunks(RESOLVE_CHUNK_SIZE) {
+        let placeholders = (1..=chunk.len())
+            .map(|index| format!("?{index}"))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let sql = format!(
+            "{NOTE_COLUMNS} WHERE n.id IN ({placeholders}) AND n.deleted_at IS NULL AND {not_journal}"
+        );
+        let mut statement = conn.prepare(&sql).map_err(failed)?;
+        let rows = statement
+            .query_map(params_from_iter(chunk.iter().copied()), read_note)
+            .map_err(failed)?;
+        for row in rows {
+            let item = row.map_err(failed)?;
+            by_id.insert(item.id.clone(), item);
+        }
+    }
+    Ok(unique
+        .into_iter()
+        .filter_map(|id| by_id.remove(id))
+        .collect())
+}
+
 fn resolve_note(conn: &Connection, id: &str) -> Result<LinkState, StorageError> {
     let note = conn
         .query_row(
             &format!(
                 "{NOTE_COLUMNS} WHERE n.id = ?1 AND n.deleted_at IS NULL AND {}",
-                journal::not_a_journal_day("n.id")
+                journal::not_a_journal_day_qualified("n.id")
             ),
             params![id],
             read_note,

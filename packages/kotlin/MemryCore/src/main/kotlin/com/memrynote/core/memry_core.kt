@@ -1944,6 +1944,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_memry_core_checksum_method_tasks_parse_quick_add(
     ): Int
+    external fun uniffi_memry_core_checksum_method_tasks_resolve_related(
+    ): Int
     external fun uniffi_memry_core_checksum_method_tasks_search_related(
     ): Int
     external fun uniffi_memry_core_checksum_method_tasks_snooze_reminder(
@@ -3001,6 +3003,8 @@ internal object UniffiLib {
     external fun uniffi_memry_core_fn_method_tasks_linked_items(`ptr`: Long,`taskId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
     ): RustBuffer.ByValue
     external fun uniffi_memry_core_fn_method_tasks_parse_quick_add(`ptr`: Long,`input`: RustBuffer.ByValue,`now`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
+    ): RustBuffer.ByValue
+    external fun uniffi_memry_core_fn_method_tasks_resolve_related(`ptr`: Long,`ids`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
     ): RustBuffer.ByValue
     external fun uniffi_memry_core_fn_method_tasks_search_related(`ptr`: Long,`query`: RustBuffer.ByValue,`limit`: Int,uniffi_out_err: UniffiRustCallStatus,
     ): RustBuffer.ByValue
@@ -4690,6 +4694,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_memry_core_checksum_method_tasks_parse_quick_add() and 0xFFFF) != 35785) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_memry_core_checksum_method_tasks_resolve_related() and 0xFFFF) != 40088) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_memry_core_checksum_method_tasks_search_related() and 0xFFFF) != 49394) {
@@ -21623,6 +21630,13 @@ public interface TasksInterface {
     fun `parseQuickAdd`(`input`: kotlin.String, `now`: kotlin.String): QuickAddParse
 
     /**
+     * Resolves live notes and files by id using metadata-only primary-key
+     * lookups (no CRDT replay), matching [`Self::search_related`]'s kind and
+     * journal-exclusion rules.
+     */
+    fun `resolveRelated`(`ids`: List<kotlin.String>): List<RelatedItemRecord>
+
+    /**
      * Notes and files to offer in the related-item picker.
      */
     fun `searchRelated`(`query`: kotlin.String, `limit`: kotlin.UInt): List<RelatedItemRecord>
@@ -22851,6 +22865,26 @@ open class Tasks: Disposable, AutoCloseable, TasksInterface
 
         FfiConverterString.lower(`input`),
         FfiConverterString.lower(`now`),_status)
+}
+    }
+    )
+    }
+
+
+
+    /**
+     * Resolves live notes and files by id using metadata-only primary-key
+     * lookups (no CRDT replay), matching [`Self::search_related`]'s kind and
+     * journal-exclusion rules.
+     */
+    @Throws(StorageException::class)override fun `resolveRelated`(`ids`: List<kotlin.String>): List<RelatedItemRecord> {
+            return FfiConverterSequenceTypeRelatedItemRecord.lift(
+    callWithHandle {
+    uniffiRustCallWithError(StorageException) { _status ->
+    UniffiLib.uniffi_memry_core_fn_method_tasks_resolve_related(
+        it,
+
+        FfiConverterSequenceString.lower(`ids`),_status)
 }
     }
     )
