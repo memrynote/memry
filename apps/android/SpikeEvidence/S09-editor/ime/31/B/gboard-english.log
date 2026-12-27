@@ -1,0 +1,23 @@
+# candidate=B api=31 case=gboard-en
+## emitted
+t=1362263664103 block=blk-4 sel=1..1 comp=0..1 text="T"
+t=1362896543978 block=blk-4 sel=2..2 comp=0..2 text="Te"
+t=1363521389062 block=blk-4 sel=3..3 comp=0..3 text="Teh"
+t=1365659300480 block=blk-4 sel=4..4 comp=none text="The "
+t=1367133469564 block=blk-4 sel=5..5 comp=4..5 text="The q"
+t=1367894144022 block=blk-4 sel=6..6 comp=4..6 text="The qu"
+t=1368683262856 block=blk-4 sel=7..7 comp=4..7 text="The qui"
+t=1370614716399 block=blk-4 sel=9..9 comp=none text="The quick"
+t=1372775690358 block=blk-4 sel=10..10 comp=none text="The quick "
+t=1372779435816 block=blk-4 sel=12..12 comp=10..12 text="The quick an"
+## proposed
+t=1362262846145 block=blk-4 range=0..0 composing=true handled=false text="T"
+t=1362895569062 block=blk-4 range=0..1 composing=true handled=false text="Te"
+t=1363521030395 block=blk-4 range=0..2 composing=true handled=false text="Teh"
+t=1365658545563 block=blk-4 range=0..3 composing=false handled=false text="The "
+t=1367132922147 block=blk-4 range=4..4 composing=true handled=false text="q"
+t=1367893690981 block=blk-4 range=4..5 composing=true handled=false text="qu"
+t=1368682778398 block=blk-4 range=4..6 composing=true handled=false text="qui"
+t=1370614345024 block=blk-4 range=4..7 composing=false handled=false text="quick"
+t=1372775165941 block=blk-4 range=9..9 composing=false handled=false text=" "
+t=1372779063900 block=blk-4 range=10..10 composing=true handled=false text="an"

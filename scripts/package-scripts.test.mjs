@@ -124,10 +124,18 @@ describe('android scripts', () => {
       'bash apps/android/scripts/connected.sh conformance'
     )
     assert.equal(rootPackage.scripts['android:ui'], 'bash apps/android/scripts/connected.sh ui')
+    assert.equal(
+      rootPackage.scripts['android:spike:editor'],
+      'bash apps/android/scripts/connected.sh spike-editor'
+    )
     assert.match(
       rootPackage.scripts['android:conformance'],
       /apps\/android\/scripts\/connected\.sh/
     )
     assert.match(rootPackage.scripts['android:ui'], /apps\/android\/scripts\/connected\.sh/)
+    assert.match(
+      rootPackage.scripts['android:spike:editor'],
+      /apps\/android\/scripts\/connected\.sh/
+    )
   })
 })
