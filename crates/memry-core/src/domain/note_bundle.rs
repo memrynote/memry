@@ -80,69 +80,114 @@ pub fn open(
         drop(snapshot);
         return Ok(None);
     };
-    let file = note_file::for_note(conn, id)?;
-    let metadata = note_meta::metadata(conn, id)?;
+    let file = match note_file::for_note(conn, id) {
+        Ok(file) => file,
+        Err(error) => {
+            tracing::warn!(%error, "note_bundle: failed to read note file; omitting");
+            None
+        }
+    };
+    let metadata = match note_meta::metadata(conn, id) {
+        Ok(metadata) => metadata,
+        Err(error) => {
+            tracing::warn!(%error, "note_bundle: failed to read note metadata; omitting");
+            None
+        }
+    };
 
-    let (body, blocks, tables, comments, attachments, task_cards) =
-        match resident::read_document(conn, cache_id, id)? {
-            None => (
-                NoteBody {
-                    text: String::new(),
-                    present: false,
-                },
-                Vec::new(),
-                HashMap::new(),
-                Vec::new(),
-                HashMap::new(),
-                HashMap::new(),
-            ),
-            Some(document) => {
-                let text = extract_text(document.as_ref())?;
-                let blocks = extract_blocks(document.as_ref())?;
-                let mut tables = HashMap::new();
-                for block in &blocks {
-                    if block.kind == "table"
-                        && let Some(block_id) = block.id.as_deref()
-                        && let Some(table) = extract_table(document.as_ref(), block_id)?
-                    {
-                        tables.insert(block_id.to_owned(), table);
+    let (body, blocks, tables, comments, attachments, task_cards) = match resident::read_document(
+        conn, cache_id, id,
+    )? {
+        None => (
+            NoteBody {
+                text: String::new(),
+                present: false,
+            },
+            Vec::new(),
+            HashMap::new(),
+            Vec::new(),
+            HashMap::new(),
+            HashMap::new(),
+        ),
+        Some(document) => {
+            let text = extract_text(document.as_ref())?;
+            let blocks = match extract_blocks(document.as_ref()) {
+                Ok(blocks) => blocks,
+                Err(error) => {
+                    tracing::warn!(%error, "note_bundle: failed to extract blocks; falling back to preview");
+                    Vec::new()
+                }
+            };
+            let mut tables = HashMap::new();
+            for block in &blocks {
+                if block.kind == "table"
+                    && let Some(block_id) = block.id.as_deref()
+                {
+                    match extract_table(document.as_ref(), block_id) {
+                        Ok(Some(table)) => {
+                            tables.insert(block_id.to_owned(), table);
+                        }
+                        Ok(None) => {}
+                        Err(error) => {
+                            tracing::warn!(%error, "note_bundle: failed to extract table; omitting");
+                        }
                     }
                 }
-                let comments = extract_comments(document.as_ref())?;
-                let mut attachments = HashMap::new();
-                for url in attachment_urls(&blocks) {
-                    let binding = attachments::resolve_for_block(conn, id, &url)?;
-                    attachments.insert(url, binding);
-                }
-                let mut task_cards = HashMap::new();
-                let mut seen_tasks = HashSet::new();
-                for block in &blocks {
-                    if block.kind == "taskBlock"
-                        && let Some(task_id) = block
-                            .props
-                            .iter()
-                            .find(|prop| prop.name == "taskId")
-                            .map(|prop| prop.value.as_str())
-                        && !task_id.is_empty()
-                        && seen_tasks.insert(task_id)
-                        && let Some(card) = reads::task_card(conn, task_id)?
-                    {
-                        task_cards.insert(task_id.to_owned(), card);
-                    }
-                }
-                (
-                    NoteBody {
-                        text,
-                        present: true,
-                    },
-                    blocks,
-                    tables,
-                    comments,
-                    attachments,
-                    task_cards,
-                )
             }
-        };
+            let comments = match extract_comments(document.as_ref()) {
+                Ok(comments) => comments,
+                Err(error) => {
+                    tracing::warn!(%error, "note_bundle: failed to extract review comments; omitting");
+                    Vec::new()
+                }
+            };
+            let mut attachments = HashMap::new();
+            for url in attachment_urls(&blocks) {
+                match attachments::resolve_for_block(conn, id, &url) {
+                    Ok(binding) => {
+                        attachments.insert(url, binding);
+                    }
+                    Err(error) => {
+                        tracing::warn!(%error, "note_bundle: failed to resolve block attachment; omitting");
+                    }
+                }
+            }
+            let mut task_cards = HashMap::new();
+            let mut seen_tasks = HashSet::new();
+            for block in &blocks {
+                if block.kind == "taskBlock"
+                    && let Some(task_id) = block
+                        .props
+                        .iter()
+                        .find(|prop| prop.name == "taskId")
+                        .map(|prop| prop.value.as_str())
+                    && !task_id.is_empty()
+                    && seen_tasks.insert(task_id)
+                {
+                    match reads::task_card(conn, task_id) {
+                        Ok(Some(card)) => {
+                            task_cards.insert(task_id.to_owned(), card);
+                        }
+                        Ok(None) => {}
+                        Err(error) => {
+                            tracing::warn!(%error, "note_bundle: failed to read linked task card; omitting");
+                        }
+                    }
+                }
+            }
+            (
+                NoteBody {
+                    text,
+                    present: true,
+                },
+                blocks,
+                tables,
+                comments,
+                attachments,
+                task_cards,
+            )
+        }
+    };
 
     drop(snapshot);
     Ok(Some(NoteReadBundle {

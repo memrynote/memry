@@ -231,6 +231,71 @@ fn open_bundle_matches_individual_reads_and_reuses_resident_doc() {
 }
 
 #[test]
+fn open_bundle_degrades_gracefully_on_malformed_metadata_payload() {
+    let (dir, vault) = open_temp_vault("wave2-malformed-meta-");
+    let store = signed_store();
+    let notes = vault.notes();
+    let writer = vault.notes_writer(Arc::clone(&store)).expect("writer");
+
+    let note_id = writer
+        .create("Resilient Note".into(), None)
+        .expect("create");
+    writer
+        .edit_block(
+            note_id.clone(),
+            BlockEdit::InsertParagraph {
+                after_block_id: None,
+                text: "Body survives malformed metadata".into(),
+                new_block_id: "b-survive".into(),
+            },
+        )
+        .expect("insert paragraph");
+
+    // Corrupt `tags` in `sync_items.payload` to a non-array so `note_meta::metadata`
+    // fails, matching a malformed synced payload from another client.
+    let raw_conn =
+        rusqlite::Connection::open(dir.path().join("data.db")).expect("open raw data.db");
+    let updated = raw_conn
+        .execute(
+            "UPDATE sync_items SET payload = '{\"title\":\"Resilient Note\",\"tags\":\"not-an-array\"}' \
+             WHERE item_id = ?1 AND item_type = 'note'",
+            rusqlite::params![note_id],
+        )
+        .expect("corrupt payload");
+    assert_eq!(updated, 1);
+    drop(raw_conn);
+
+    assert!(
+        notes.metadata(note_id.clone()).is_err(),
+        "direct metadata read must fail on malformed tags payload"
+    );
+
+    let bundle = notes
+        .open_bundle(note_id)
+        .expect("open_bundle must degrade gracefully instead of failing")
+        .expect("note still exists");
+    assert!(
+        bundle.metadata.is_none(),
+        "malformed metadata degrades to None rather than empty metadata"
+    );
+    assert!(bundle.detail.body.present);
+    assert!(
+        bundle
+            .detail
+            .body
+            .text
+            .contains("Body survives malformed metadata")
+    );
+    assert!(
+        bundle
+            .blocks
+            .iter()
+            .any(|b| b.id.as_deref() == Some("b-survive")),
+        "body blocks stay intact when metadata fails"
+    );
+}
+
+#[test]
 fn vault_wiki_link_candidates_matches_stateless_rank_and_caches_across_keystrokes() {
     let (_dir, vault) = open_temp_vault("wave2-wiki-");
     let store = signed_store();

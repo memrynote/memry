@@ -62,6 +62,7 @@ const KEPT: usize = 4;
 static RESIDENT: Mutex<Cache> = Mutex::new(Cache {
     open: Vec::new(),
     kept: Vec::new(),
+    purge_gen: 0,
 });
 
 struct Cache {
@@ -69,6 +70,10 @@ struct Cache {
     /// registered at open and removed as the connection closes.
     open: Vec<ConnectionId>,
     kept: Vec<Resident>,
+    /// Monotonic counter bumped on every document purge or connection release,
+    /// so an in-flight read replay started before a purge never re-inserts
+    /// decrypted plaintext after `release_document` / `release_connection`.
+    purge_gen: u64,
 }
 
 /// The address of a `Db`'s connection. Unique while the connection is open,
@@ -236,6 +241,7 @@ pub(crate) fn read_document(
     cache_id: Option<ConnectionId>,
     doc_id: &str,
 ) -> Result<Option<Arc<Document>>, CrdtError> {
+    let start_purge_gen = lock(&RESIDENT).purge_gen;
     let snapshot = if conn.is_autocommit() {
         Some(nested_tx::begin_read(conn).map_err(failed("open a read snapshot"))?)
     } else {
@@ -264,7 +270,13 @@ pub(crate) fn read_document(
     let document = DocumentRegistry::new(READER_DEVICE_ID, sink).get_or_open(doc_id)?;
     document.apply_durable_updates(plan.blobs())?;
     if let Some(connection) = cache_id {
-        keep_for_read(connection, doc_id, mark, Arc::clone(&document));
+        keep_for_read(
+            connection,
+            doc_id,
+            mark,
+            Arc::clone(&document),
+            start_purge_gen,
+        );
     }
     Ok(Some(document))
 }
@@ -290,10 +302,16 @@ fn peek_for_read(
         })
 }
 
-fn keep_for_read(connection: ConnectionId, doc_id: &str, mark: LogMark, document: Arc<Document>) {
+fn keep_for_read(
+    connection: ConnectionId,
+    doc_id: &str,
+    mark: LogMark,
+    document: Arc<Document>,
+    start_purge_gen: u64,
+) {
     let evicted = {
         let mut cache = lock(&RESIDENT);
-        if !cache.open.contains(&connection) {
+        if !cache.open.contains(&connection) || cache.purge_gen != start_purge_gen {
             return;
         }
         let key = Key {
@@ -341,27 +359,32 @@ pub(crate) fn open_connection(conn: &Connection) -> ConnectionId {
 /// Drops every body kept for `conn`, which is closing.
 pub(crate) fn release_connection(conn: &Connection) {
     let connection = connection_id(conn);
-    lock(&RESIDENT).open.retain(|open| *open != connection);
-    drop(forget(|key| key.connection == connection));
+    let evicted = {
+        let mut cache = lock(&RESIDENT);
+        cache.purge_gen = cache.purge_gen.wrapping_add(1);
+        cache.open.retain(|open| *open != connection);
+        let (gone, kept) = std::mem::take(&mut cache.kept)
+            .into_iter()
+            .partition(|kept| kept.key.connection == connection);
+        cache.kept = kept;
+        gone
+    };
+    drop(evicted);
 }
 
 /// Drops `doc_id`'s kept bodies, for a purge of its log.
 pub(crate) fn release_document(conn: &Connection, doc_id: &str) {
     let connection = connection_id(conn);
-    drop(forget(|key| {
-        key.connection == connection && key.doc_id == doc_id
-    }));
-}
-
-/// Takes the matching bodies out under the lock, so the caller drops them
-/// after it: a document's drop never runs while the cache is locked.
-fn forget(matches: impl Fn(&Key) -> bool) -> Vec<Resident> {
-    let mut cache = lock(&RESIDENT);
-    let (gone, kept) = std::mem::take(&mut cache.kept)
-        .into_iter()
-        .partition(|kept| matches(&kept.key));
-    cache.kept = kept;
-    gone
+    let evicted = {
+        let mut cache = lock(&RESIDENT);
+        cache.purge_gen = cache.purge_gen.wrapping_add(1);
+        let (gone, kept) = std::mem::take(&mut cache.kept)
+            .into_iter()
+            .partition(|kept| kept.key.connection == connection && kept.key.doc_id == doc_id);
+        cache.kept = kept;
+        gone
+    };
+    drop(evicted);
 }
 
 fn take(key: &Key) -> Option<Resident> {

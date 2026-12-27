@@ -324,7 +324,9 @@ pub fn candidates_from_db(
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner);
             if let Some(index) = guard.as_mut() {
-                index.cursor = cursor;
+                if Some(index.cursor) == prior_cursor {
+                    index.cursor = cursor;
+                }
                 return Ok(index.query(query, limit));
             }
         }
@@ -334,7 +336,9 @@ pub fn candidates_from_db(
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner);
             if let Some(index) = guard.as_mut() {
-                index.cursor = cursor;
+                if Some(index.cursor) == prior_cursor {
+                    index.cursor = cursor;
+                }
                 return Ok(index.query(query, limit));
             }
         }
@@ -359,10 +363,10 @@ pub fn candidates_from_db(
             .wiki_suggest_cache()
             .lock()
             .unwrap_or_else(PoisonError::into_inner);
-        if guard
-            .as_ref()
-            .is_none_or(|old| index.cursor.seq >= old.cursor.seq)
-        {
+        if guard.as_ref().is_none_or(|old| {
+            index.cursor.seq >= old.cursor.seq
+                && index.cursor.external_version >= old.cursor.external_version
+        }) {
             *guard = Some(index);
         }
     }
