@@ -24,6 +24,8 @@ mod account_setup;
 mod agent_envelope_vectors;
 #[path = "agent_records_sync.rs"]
 mod agent_records_sync;
+#[path = "api_article_extract.rs"]
+mod api_article_extract;
 #[path = "api_attachment_fetch.rs"]
 mod api_attachment_fetch;
 #[path = "api_content_admin_templates.rs"]
