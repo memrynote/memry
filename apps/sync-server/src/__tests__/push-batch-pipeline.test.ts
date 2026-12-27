@@ -397,7 +397,7 @@ describe('one cursor sequence across records and note bodies (#2295)', () => {
 })
 
 describe('R2 put concurrency bound', () => {
-  it('keeps at most 8 puts in flight across a 30-item batch', async () => {
+  it('keeps at most 25 puts in flight across a 40-item batch', async () => {
     let inFlight = 0
     let maxInFlight = 0
     const instrumented = {
@@ -416,15 +416,54 @@ describe('R2 put concurrency bound', () => {
     } as unknown as R2Bucket
 
     const items = await Promise.all(
-      Array.from({ length: 30 }, (_, i) =>
+      Array.from({ length: 40 }, (_, i) =>
         buildItem({ id: `conc-${String(i).padStart(2, '0')}`, clock: { [DEVICE_A]: 1 } })
       )
     )
     const result = await processRecordPushBatch(harness.db, instrumented, USER_ID, DEVICE_A, items)
 
     expect(result.rejected).toEqual([])
-    expect(maxInFlight).toBeGreaterThan(1)
-    expect(maxInFlight).toBeLessThanOrEqual(8)
+    expect(result.accepted).toHaveLength(40)
+    expect(maxInFlight).toBeGreaterThan(8)
+    expect(maxInFlight).toBeLessThanOrEqual(25)
+  })
+
+  it('isolates partial R2 put failures inside a 25-wide wave and refunds only failed bytes', async () => {
+    const failingIds = new Set(['pf-03', 'pf-19', 'pf-28'])
+    const instrumented = {
+      // oxlint-disable-next-line typescript/no-misused-spread -- test wrapper copies the db object and overrides only the methods under test
+      ...storage,
+      put: async (key: string, value: ArrayBuffer) => {
+        for (const id of failingIds) {
+          if (key.includes(`/${id}/`)) {
+            throw new Error('permission denied')
+          }
+        }
+        return storage.put(key, value)
+      }
+    } as unknown as R2Bucket
+
+    const items = await Promise.all(
+      Array.from({ length: 30 }, (_, i) =>
+        buildItem({ id: `pf-${String(i).padStart(2, '0')}`, clock: { [DEVICE_A]: 1 } })
+      )
+    )
+    const result = await processRecordPushBatch(harness.db, instrumented, USER_ID, DEVICE_A, items)
+
+    expect(result.accepted).toHaveLength(27)
+    expect(result.rejected.map((r) => r.id).toSorted()).toEqual(['pf-03', 'pf-19', 'pf-28'])
+
+    const storedTotal = (
+      harness.raw
+        .prepare('SELECT COALESCE(SUM(size_bytes), 0) AS total FROM sync_items WHERE user_id = ?')
+        .get(USER_ID) as { total: number }
+    ).total
+    const used = (
+      harness.raw.prepare('SELECT storage_used FROM users WHERE id = ?').get(USER_ID) as {
+        storage_used: number
+      }
+    ).storage_used
+    expect(used).toBe(storedTotal)
   })
 })
 

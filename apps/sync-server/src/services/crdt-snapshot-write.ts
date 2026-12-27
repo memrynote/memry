@@ -63,12 +63,12 @@ export class SnapshotNotCoveredError extends AppError {
 }
 
 /**
- * Upper bound on simultaneous R2 writes from one snapshot batch. Same value and
- * same reasoning as `R2_PUSH_PUT_CONCURRENCY` in services/sync.ts: the window
- * keeps a full batch streaming through in short waves instead of holding 50 R2
- * connections open at once, well inside the Workers subrequest budget.
+ * Upper bound on simultaneous R2 writes from one snapshot batch. Matches
+ * `R2_PUSH_PUT_CONCURRENCY` (25) and `R2_CONCURRENCY` (25) in services/sync.ts,
+ * cutting a 50-note batch from 7 sequential R2 PUT waves to 2 without changing
+ * total subrequest count.
  */
-const R2_SNAPSHOT_PUT_CONCURRENCY = 8
+const R2_SNAPSHOT_PUT_CONCURRENCY = 25
 
 /**
  * When a stored snapshot may be replaced (#2299, protocol 07 §7.7.1). It is a
