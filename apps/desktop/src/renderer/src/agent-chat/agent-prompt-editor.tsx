@@ -1,4 +1,4 @@
-import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef } from 'react'
+import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
 
 import type { AttachmentInput } from '@memry/contracts/ipc-agent'
 import type { InboxItemType } from '@memry/contracts/inbox-api'
@@ -48,6 +48,7 @@ export type AgentPromptSeedPart =
 export interface AgentPromptEditorHandle {
   clear: () => void
   focus: () => void
+  getDoc: () => JSONContent | null
   getValue: () => AgentPromptValue
   insertText: (text: string) => void
   /**
@@ -58,11 +59,17 @@ export interface AgentPromptEditorHandle {
   insertMentionTrigger: () => void
   insertMention: (attachment: MentionAttachment) => void
   seed: (parts: AgentPromptSeedPart[]) => void
+  /** Replaces editor content silently (`emitUpdate: false`) and returns the parsed value. */
+  setDoc: (doc: JSONContent | null) => AgentPromptValue
 }
 
 interface AgentPromptEditorProps {
   disabled: boolean
   placeholder: string
+  /** Initial ProseMirror document loaded when the editor mounts. */
+  initialDoc?: JSONContent | null
+  /** Reads the latest document to restore if Tiptap recreates the editor (e.g. `<Activity>` reveal). */
+  getRestoreDoc?: () => JSONContent | null
   /** Extra classes merged onto the ProseMirror element; wins over the defaults. */
   editorClassName?: string
   /**
@@ -496,6 +503,8 @@ export const AgentPromptEditor = forwardRef<AgentPromptEditorHandle, AgentPrompt
     {
       disabled,
       placeholder,
+      initialDoc,
+      getRestoreDoc,
       editorClassName,
       richTextMarks,
       renderSelectionToolbar,
@@ -508,6 +517,8 @@ export const AgentPromptEditor = forwardRef<AgentPromptEditorHandle, AgentPrompt
     ref
   ) {
     const activeMentionRef = useRef<MentionQuery | null>(null)
+    const hasMountedOnceRef = useRef(false)
+    const getRestoreDocRef = useRef(getRestoreDoc)
     const onEscapeRef = useRef(onEscape)
     const onMentionKeyDownRef = useRef(onMentionKeyDown)
     const onMentionQueryChangeRef = useRef(onMentionQueryChange)
@@ -515,21 +526,24 @@ export const AgentPromptEditor = forwardRef<AgentPromptEditorHandle, AgentPrompt
     const onValueChangeRef = useRef(onValueChange)
 
     useEffect(() => {
+      getRestoreDocRef.current = getRestoreDoc
       onEscapeRef.current = onEscape
       onMentionKeyDownRef.current = onMentionKeyDown
       onMentionQueryChangeRef.current = onMentionQueryChange
       onSubmitRef.current = onSubmit
       onValueChangeRef.current = onValueChange
-    }, [onEscape, onMentionKeyDown, onMentionQueryChange, onSubmit, onValueChange])
+    }, [getRestoreDoc, onEscape, onMentionKeyDown, onMentionQueryChange, onSubmit, onValueChange])
 
     // Init-only by contract (see `richTextMarks`), and memoising also stops
     // `StarterKit.configure` from handing `useEditor` a fresh array every render.
     // oxlint-disable-next-line react/exhaustive-deps
     const extensions = useMemo(() => buildPromptExtensions(richTextMarks ?? false, placeholder), [])
+    // Keep the initial content reference stable so Tiptap does not call `setOptions` on every render.
+    const [initialContent] = useState<JSONContent | string>(() => initialDoc ?? '')
 
     const editor = useEditor({
       extensions,
-      content: '',
+      content: initialContent,
       editable: !disabled,
       editorProps: {
         attributes: {
@@ -561,6 +575,16 @@ export const AgentPromptEditor = forwardRef<AgentPromptEditorHandle, AgentPrompt
           }
         }
       },
+      onMount: ({ editor: mountedEditor }) => {
+        if (!hasMountedOnceRef.current) {
+          hasMountedOnceRef.current = true
+          return
+        }
+        const restored = getRestoreDocRef.current?.()
+        if (restored) {
+          mountedEditor.commands.setContent(restored, { emitUpdate: false })
+        }
+      },
       onUpdate: ({ editor: updatedEditor }) => {
         onValueChangeRef.current(readEditorValue(updatedEditor))
         const mentionQuery = findMentionQuery(updatedEditor)
@@ -576,8 +600,10 @@ export const AgentPromptEditor = forwardRef<AgentPromptEditorHandle, AgentPrompt
 
     useEffect(() => {
       // Tiptap exposes editable state through the editor instance after initialization.
-      // oxlint-disable-next-line react-you-might-not-need-an-effect/no-pass-ref-to-parent
-      editor?.setEditable(!disabled)
+      // Pass `emitUpdate = false` so toggling disabled or recreating the editor under
+      // `<Activity>` does not emit a spurious `onUpdate` that would overwrite saved drafts.
+      // oxlint-disable-next-line react-you-might-not-need-an-effect/no-pass-ref-to-parent, react-you-might-not-need-an-effect/no-pass-live-state-to-parent -- syncs external Tiptap editor editable state
+      editor?.setEditable(!disabled, false)
     }, [disabled, editor])
 
     useImperativeHandle(
@@ -592,6 +618,7 @@ export const AgentPromptEditor = forwardRef<AgentPromptEditorHandle, AgentPrompt
         focus: () => {
           editor?.commands.focus('end')
         },
+        getDoc: () => (editor ? editor.getJSON() : null),
         getValue: () => readEditorValue(editor),
         insertText: (text) => {
           if (!editor || !text) return
@@ -668,6 +695,19 @@ export const AgentPromptEditor = forwardRef<AgentPromptEditorHandle, AgentPrompt
           activeMentionRef.current = null
           onMentionQueryChangeRef.current(null)
           onValueChangeRef.current(readEditorValue(editor))
+        },
+        setDoc: (doc) => {
+          if (!editor) return emptyPromptValue()
+
+          if (doc) {
+            editor.commands.setContent(doc, { emitUpdate: false })
+          } else {
+            editor.commands.clearContent(false)
+          }
+
+          activeMentionRef.current = null
+          onMentionQueryChangeRef.current(null)
+          return readEditorValue(editor)
         }
       }),
       [editor]
