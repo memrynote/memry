@@ -28,7 +28,37 @@ pub(super) struct IdItems {
     pub answered: Vec<String>,
 }
 
+/// A decoded `POST /sync/pull` chunk ready to apply, used by pipelined
+/// [`crate::sync::first_sync`] so network + crypto decode overlaps across chunks
+/// while SQLite commits stay ordered.
+pub(crate) struct FetchedChunk {
+    report: PullReport,
+    pending: Vec<Pending>,
+}
+
 impl PullLoop {
+    /// Fetches and decodes one metadata chunk without applying it yet.
+    pub(crate) async fn fetch_id_chunk(&self, ids: &[String]) -> Result<FetchedChunk, PullError> {
+        let IdItems {
+            mut report,
+            mut pending,
+            markers,
+            answered,
+            ..
+        } = self.fetch_id_items(ids, false).await?;
+        let named = self.take_markers(markers, false, &mut pending).await?;
+        tally_unserved(&mut report, &answered, &pending, &named);
+        Ok(FetchedChunk { report, pending })
+    }
+
+    /// Applies a chunk previously fetched by [`Self::fetch_id_chunk`].
+    pub(crate) async fn commit_id_chunk(
+        &self,
+        chunk: FetchedChunk,
+    ) -> Result<PullReport, PullError> {
+        self.apply_fetched(chunk.report, chunk.pending).await
+    }
+
     /// The decoded items and the purged markers `POST /sync/pull` answers
     /// for `ids`, nothing applied yet. `with_markers` declares
     /// `purged_tombstones` on the request whatever the loop declares (chapter

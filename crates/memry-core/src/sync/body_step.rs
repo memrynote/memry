@@ -2,29 +2,19 @@
 //! ([`super::body_debt`]), within a request budget, and never in the way of
 //! the push (chapter 07 §7.17.4, #2297).
 //!
-//! The pull-first rule of chapter 06 §6.5.2 is about records. Bodies are CRDT
-//! state and commute, so nothing here may stop the push that follows:
-//!
-//! - **One document's failure is that document's.** An error answer owes the
-//!   document with a backoff and the step goes on to the next one.
-//! - **A `429` or a dead network ends the step**, not the pass. Every
-//!   document not reached keeps its debt, so the next pass resumes there.
-//! - **A budget of [`BODY_REQUEST_BUDGET`] requests per pass**, well under the
-//!   server's 600 per minute for CRDT pulls. The documents past it stay owed.
-//!   The snapshot-meta probe runs once per [`PROBE_CHUNK`] documents, as
-//!   [`BodyPull::pull_documents`] does, and counts against the same budget.
-//!
-//! Only a local storage failure propagates: the debts themselves could not
-//! be kept.
-//!
-//! The step first runs the one-time [`body_heal`], so an install left with
-//! documents that hold no body state pulls them without user action.
+//! Uses `POST /sync/crdt/snapshots/batch` (up to 50 snapshots/request, with 404
+//! fallback) and 100-doc batched SQLite commits so a 50-note snapshot wake
+//! settles in 1–2 requests and 1 transaction instead of 50 sequential GETs and
+//! 100 commits.
+
+use std::sync::Arc;
 
 use crate::api::errors::{ApiError, StorageError};
 use crate::storage::Db;
 
 use super::body_pull::{
-    BodyPull, BodyPullError, BodyPullReport, PROBE_CHUNK, Probed, RateLimitPauses,
+    BodyPull, BodyPullError, BodyPullReport, ChunkOptions, PROBE_CHUNK, Probed, RateLimitPauses,
+    SharedRateLimit,
 };
 use super::{body_debt, body_heal};
 
@@ -51,6 +41,9 @@ pub async fn run(db: &Db, body_pull: &BodyPull) -> Result<BodyStep, StorageError
         .await?;
     let mut total = BodyPullReport::default();
     let mut more_due = false;
+    // Zero 429 waits: the body step must never hold the pass gate behind a wait.
+    let no_wait = SharedRateLimit::new(0, Arc::clone(body_pull.http()));
+
     'step: for chunk in due.chunks(PROBE_CHUNK) {
         if total.requests >= BODY_REQUEST_BUDGET {
             more_due = true;
@@ -64,6 +57,65 @@ pub async fn run(db: &Db, body_pull: &BodyPull) -> Result<BodyStep, StorageError
             Err(BodyPullError::Storage { source }) => return Err(source),
             Err(BodyPullError::Api { .. }) => Default::default(),
         };
+
+        // Fast path when probe returned trusted answers: batch-fetch due
+        // snapshots and commit the entire chunk + debts in ONE transaction.
+        let has_trusted = probed.values().any(|p| p.answer.is_some());
+        if has_trusted {
+            match body_pull
+                .pull_probed_chunk(
+                    chunk,
+                    probed,
+                    &no_wait,
+                    ChunkOptions {
+                        settle_debts: true,
+                        parallel_snapshot_batches: false,
+                        request_budget: Some(BODY_REQUEST_BUDGET),
+                    },
+                    total.requests,
+                )
+                .await
+            {
+                Ok(outcome) => {
+                    total.absorb(outcome.report);
+                    if outcome.budget_exhausted {
+                        more_due = true;
+                        break 'step;
+                    }
+                    for doc_id in outcome.extra_pages {
+                        if total.requests >= BODY_REQUEST_BUDGET {
+                            more_due = true;
+                            break 'step;
+                        }
+                        if let Step::Ended { .. } =
+                            pull_one(db, body_pull, &doc_id, None, &mut total).await?
+                        {
+                            break 'step;
+                        }
+                    }
+                    for (doc_id, fb_probed) in outcome.fallback {
+                        if total.requests >= BODY_REQUEST_BUDGET {
+                            more_due = true;
+                            break 'step;
+                        }
+                        if let Step::Ended { .. } =
+                            pull_one(db, body_pull, &doc_id, fb_probed, &mut total).await?
+                        {
+                            break 'step;
+                        }
+                    }
+                    continue 'step;
+                }
+                Err(BodyPullError::Storage { source }) => return Err(source),
+                Err(BodyPullError::Api { source }) if ends_the_step(&source) => break 'step,
+                Err(BodyPullError::Api { .. }) => {
+                    // Non-fatal batch error (e.g., 400/500): fall back per-doc so
+                    // one bad document never poisons its siblings.
+                    probed = Default::default();
+                }
+            }
+        }
+
         for doc_id in chunk {
             if total.requests >= BODY_REQUEST_BUDGET {
                 more_due = true;

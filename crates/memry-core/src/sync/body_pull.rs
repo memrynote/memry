@@ -56,6 +56,7 @@
 //! snapshot are replays.
 
 use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
 use base64::Engine as _;
@@ -77,6 +78,7 @@ use super::crypto_batch;
 use super::driver::observer::Observers;
 
 mod baseline;
+mod chunk_pull;
 mod log_writes;
 mod manifest;
 mod pack_seed;
@@ -84,15 +86,18 @@ mod probe;
 mod rate_limit;
 mod report;
 mod server_body;
+mod snapshot_batch;
 use probe::ProbeAnswer;
 
+pub(in crate::sync) use chunk_pull::ChunkOptions;
 pub use log_writes::BodyEpochs;
 pub use manifest::{CRDT_MANIFEST_PAGE_LIMIT, MANIFEST_READ_DEADLINE};
 pub use pack_seed::{PACK_SEED_CHUNK, PackEntrySeed, PackSeed, PackUpdateSeed};
 pub(super) use probe::Probed;
 pub use rate_limit::{MAX_RATE_LIMIT_PAUSE_S, MAX_RATE_LIMIT_PAUSES};
-pub(super) use rate_limit::{RateLimitPauses, ceil_ms};
+pub(in crate::sync) use rate_limit::{RateLimitPauses, SharedRateLimit, ceil_ms};
 pub use report::BodyPullReport;
+pub(in crate::sync) use snapshot_batch::SNAPSHOT_BATCH_LIMIT;
 
 type OpenedUpdate = (UpdateEntry, Option<Result<Vec<u8>, UnopenedCause>>);
 
@@ -193,6 +198,9 @@ pub struct BodyPull {
     vault_id: Option<String>,
     bootstrap: Option<Arc<BootstrapClient>>,
     observers: Option<Arc<Observers>>,
+    /// Latched on the first `404` from `POST /sync/crdt/snapshots/batch` so an
+    /// older server falls back immediately to `GET /sync/crdt/snapshot/:id`.
+    snapshot_batch_unsupported: Arc<AtomicBool>,
 }
 
 impl BodyPull {
@@ -210,6 +218,7 @@ impl BodyPull {
             vault_id: None,
             bootstrap: None,
             observers: None,
+            snapshot_batch_unsupported: Arc::new(AtomicBool::new(false)),
         }
     }
 

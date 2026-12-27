@@ -5,6 +5,7 @@ import { z } from 'zod'
 import {
   CRDT_MANIFEST_PAGE_LIMIT,
   CrdtSnapshotBaseRevisionSchema,
+  CrdtSnapshotBatchPullRequestSchema,
   CrdtSnapshotCoversThroughSchema,
   PullRequestSchema,
   RecordPushEnvelopeSchema,
@@ -64,6 +65,7 @@ import {
   storeSnapshot,
   storeSnapshotBatch,
   getSnapshot,
+  getSnapshotBatch,
   pruneUpdatesBeforeSnapshot,
   pruneUpdatesBeforeSnapshotBatch,
   type SnapshotBatchOutcome,
@@ -1447,6 +1449,58 @@ const handleCrdtSnapshotPull = async (c: Context<AppContext>): Promise<Response>
   })
 }
 
+const handleCrdtSnapshotBatchPull = async (c: Context<AppContext>): Promise<Response> => {
+  const userId = c.get('userId')!
+  const vaultId = c.get('vaultId')!
+  const endpoint = getRequestPath(c)
+  const startedAt = Date.now()
+  const body: unknown = await c.req.json()
+  const parsed = parseTransportRequest(CrdtSnapshotBatchPullRequestSchema, body, {
+    transport: 'crdt',
+    endpoint,
+    label: 'CRDT snapshot batch pull request'
+  })
+
+  const result = await getSnapshotBatch(c.env.DB, c.env.STORAGE, userId, vaultId, parsed.noteIds)
+
+  const snapshots: Record<
+    string,
+    {
+      snapshot: string
+      sequenceNum: number
+      signerDeviceId: string
+      revision: string
+    } | null
+  > = {}
+  let totalBytes = 0
+  for (const [noteId, entry] of Object.entries(result.snapshots)) {
+    if (!entry) {
+      snapshots[noteId] = null
+      continue
+    }
+    totalBytes += entry.snapshotData.byteLength
+    snapshots[noteId] = {
+      snapshot: safeBase64Encode(entry.snapshotData),
+      sequenceNum: entry.sequenceNum,
+      signerDeviceId: entry.signerDeviceId,
+      revision: entry.revision
+    }
+  }
+
+  logCrdtTraffic({
+    endpoint,
+    event: 'snapshot_fetched',
+    noteCount: Object.keys(snapshots).length,
+    totalBytes,
+    latencyMs: Date.now() - startedAt
+  })
+
+  return c.json({
+    snapshots,
+    ...(result.truncated ? { truncated: true } : {})
+  })
+}
+
 const crdtSync = new Hono<AppContext>()
 
 crdtSync.post('/updates', crdtPushRateLimit, handleCrdtUpdatePush)
@@ -1455,6 +1509,7 @@ crdtSync.post('/updates/batch', crdtBatchPullRateLimit, handleCrdtBatchPull)
 crdtSync.get('/manifest', crdtManifestRateLimit, handleCrdtManifest)
 crdtSync.post('/snapshot', crdtPushRateLimit, handleCrdtSnapshotPush)
 crdtSync.post('/snapshot/batch', crdtPushRateLimit, handleCrdtSnapshotBatchPush)
+crdtSync.post('/snapshots/batch', crdtBatchPullRateLimit, handleCrdtSnapshotBatchPull)
 crdtSync.get('/snapshot/:noteId', crdtPullRateLimit, handleCrdtSnapshotPull)
 
 sync.route('/crdt', crdtSync)

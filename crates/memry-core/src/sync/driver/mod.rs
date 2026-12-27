@@ -329,7 +329,7 @@ impl SyncDriver {
         let driver = Self {
             engine,
             first: FirstSyncParts {
-                pull: Arc::new(pull_loop()),
+                pull: Arc::new(pull_loop().with_bootstrap(Arc::clone(&bootstrap))),
                 bodies,
                 bootstrap,
                 packs: Arc::new(packs),
@@ -417,6 +417,7 @@ impl SyncDriver {
         self.settle_misses().await;
         let first_sync = {
             let _gate = self.engine.hold_gate().await;
+            self.first.bootstrap.prepare_for_resume();
             FirstSync::new(
                 Arc::clone(&self.first.pull),
                 Arc::clone(&self.first.bodies),

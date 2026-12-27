@@ -675,6 +675,8 @@ mod stamp_inside_hold;
 mod sync_account_key_republish;
 #[path = "sync_applied_records.rs"]
 mod sync_applied_records;
+#[path = "sync_batched_snapshot_pull.rs"]
+mod sync_batched_snapshot_pull;
 #[path = "sync_body_heal.rs"]
 mod sync_body_heal;
 #[path = "sync_body_observers.rs"]

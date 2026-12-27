@@ -47,6 +47,9 @@ use super::first_sync_store::{read_meta, write_meta};
 use super::outbox;
 use super::store::{self, RECORD_CURSOR_SCOPE};
 
+mod snapshot_batch;
+use snapshot_batch::{BatchPrefetch, fetch_snapshot, prefetch_snapshots};
+
 /// The feed-only token a client adds to `X-Memry-Sync-Types` (§5.3).
 pub const NOTE_BODY_SYNC_TYPE: &str = "note_body";
 
@@ -127,7 +130,13 @@ pub(super) async fn fetch(
         left: FETCHES_PER_PAGE,
         stopped: false,
     };
-    for entry in entries.unwrap_or_default() {
+    let entries_slice = entries.unwrap_or_default();
+    let mut prefetched =
+        match prefetch_snapshots(client, entries_slice, dropped, held, &mut fetches).await {
+            BatchPrefetch::Resolved(map) => Some(map),
+            BatchPrefetch::Unsupported => None,
+        };
+    for entry in entries_slice {
         let Some(doc_id) = entry.get("noteId").and_then(Json::as_str) else {
             continue;
         };
@@ -151,7 +160,13 @@ pub(super) async fn fetch(
                 {
                     continue;
                 }
-                if fetches.spend() {
+                if let Some(map) = prefetched.as_mut() {
+                    match map.remove(doc_id) {
+                        Some(batch_entry) => batch_entry.into_fetched(doc_id),
+                        // Duplicate snapshot ref for the same doc already landed above.
+                        None => continue,
+                    }
+                } else if fetches.spend() {
                     fetch_snapshot(client, doc_id).await
                 } else {
                     Fetched::Owed
@@ -177,14 +192,14 @@ const FETCHES_PER_PAGE: usize = 16;
 
 /// A page's request budget: [`FETCHES_PER_PAGE`] GETs, and none after a
 /// failure that stops the page.
-struct PageFetches {
-    left: usize,
-    stopped: bool,
+pub(super) struct PageFetches {
+    pub(super) left: usize,
+    pub(super) stopped: bool,
 }
 
 impl PageFetches {
     /// Takes one GET from the budget, or answers that none may be sent.
-    fn spend(&mut self) -> bool {
+    pub(super) fn spend(&mut self) -> bool {
         if self.stopped || self.left == 0 {
             return false;
         }
@@ -194,7 +209,7 @@ impl PageFetches {
 }
 
 /// One entry's outcome.
-enum Fetched {
+pub(super) enum Fetched {
     Landed(Landing),
     /// Anything that did not yield a parsed body, including a ref the server
     /// pruned (§7.17.2).
@@ -205,7 +220,7 @@ enum Fetched {
 }
 
 /// A request's failure, read for the answers that end the page's requests.
-fn failed_fetch(error: &ApiError) -> Fetched {
+pub(super) fn failed_fetch(error: &ApiError) -> Fetched {
     match error {
         // `HttpClient::send` already refreshed once and replayed a 401 on a
         // session request, as Electron's `withAuthRetry` does.
@@ -264,42 +279,9 @@ async fn fetch_update(
     })
 }
 
-/// A snapshot entry is always a ref: `GET /sync/crdt/snapshot/:id`, which may
-/// answer a newer snapshot than the entry names (§7.17.1).
-async fn fetch_snapshot(client: &FeedClient<'_>, doc_id: &str) -> Fetched {
-    let request = (client.request)("GET", &format!("/sync/crdt/snapshot/{doc_id}"))
-        .retry(RetryPolicy::never());
-    let body: Json = match client.http.send_json(request).await {
-        Ok(body) => body,
-        Err(error) => return failed_fetch(&error),
-    };
-    let (Some(encoded), Some(sequence_num)) = (
-        body.get("snapshot").and_then(Json::as_str),
-        body.get("sequenceNum").and_then(Json::as_i64),
-    ) else {
-        return Fetched::Owed;
-    };
-    let signer = body
-        .get("signerDeviceId")
-        .and_then(Json::as_str)
-        .map(str::to_owned);
-    let Some(snapshot) = open(client, doc_id, signer, encoded.to_owned()).await else {
-        return Fetched::Owed;
-    };
-    Fetched::Landed(Landing::Snapshot {
-        doc_id: doc_id.to_owned(),
-        sequence_num,
-        revision: body
-            .get("revision")
-            .and_then(Json::as_str)
-            .map(str::to_owned),
-        snapshot,
-    })
-}
-
 /// Decodes, opens and **parses** one packed body, so nothing unparseable is
 /// ever stored. On `spawn_blocking` (#3534).
-async fn open(
+pub(super) async fn open(
     client: &FeedClient<'_>,
     doc_id: &str,
     signer: Option<String>,
