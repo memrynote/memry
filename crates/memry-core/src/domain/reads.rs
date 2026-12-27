@@ -423,16 +423,15 @@ pub fn task_card(conn: &Connection, task_id: &str) -> Result<Option<TaskCard>, S
 /// the work was never there.
 pub fn tasks_for_note(conn: &Connection, note_id: &str) -> Result<Vec<LinkedTask>, StorageError> {
     let mut statement = conn
-        .prepare(
-            "SELECT id, title, completed_at, due_date, source_note_id FROM tasks \
-             WHERE deleted_at IS NULL AND archived_at IS NULL AND ( \
-               source_note_id = ?1 \
-               OR EXISTS ( \
-                 SELECT 1 FROM json_each(COALESCE(linked_note_ids, '[]')) \
-                 WHERE json_each.value = ?1 \
-               ) \
-             ) \
-             ORDER BY COALESCE(due_date, '9999'), position, id",
+        .prepare_cached(
+            "SELECT t.id, t.title, t.completed_at, t.due_date, t.source_note_id FROM tasks t \
+             WHERE t.id IN ( \
+               SELECT id FROM tasks \
+                WHERE source_note_id = ?1 AND deleted_at IS NULL AND archived_at IS NULL \
+               UNION \
+               SELECT task_id FROM task_links WHERE target_type = 'note' AND target_id = ?1 \
+             ) AND t.deleted_at IS NULL AND t.archived_at IS NULL \
+             ORDER BY COALESCE(t.due_date, '9999'), t.position, t.id",
         )
         .map_err(failed)?;
     let rows = statement
