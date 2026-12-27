@@ -78,11 +78,12 @@ fn computer_access_keeps_vault_tools_allowed_under_dont_ask() {
         access_mode: AgentAccessMode::ComputerAccess,
         web_search_enabled: false,
     };
+    let catalog_tools = allowed_agent_tools();
     let args = strings(claude_args(
         "low",
         None,
         permissions,
-        Some((Path::new("/c.json"), "mcp__memry__vault_read_note")),
+        Some((Path::new("/c.json"), &catalog_tools)),
     ));
     let tail = &args[args.iter().position(|arg| arg == "--tools").unwrap()..];
     assert_eq!(
@@ -95,11 +96,22 @@ fn computer_access_keeps_vault_tools_allowed_under_dont_ask() {
             "--permission-mode",
             "dontAsk",
             "--allowed-tools",
-            "mcp__memry__vault_read_note",
+            catalog_tools.as_str(),
             "--effort",
             "low"
         ]
     );
+    let allowed: Vec<&str> = catalog_tools.split(',').collect();
+    for tool in [
+        "mcp__memry__vault_list_folder",
+        "mcp__memry__vault_get_tags",
+        "mcp__memry__vault_search_notes",
+        "mcp__memry__memry_help_search",
+        "mcp__memry__memry_help_read",
+        "mcp__memry__vault_create_folder",
+    ] {
+        assert!(allowed.contains(&tool), "missing {tool}");
+    }
 }
 
 #[test]
