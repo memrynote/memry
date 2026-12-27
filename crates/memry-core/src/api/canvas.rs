@@ -212,7 +212,7 @@ impl Canvases {
     /// whiteboard and any "(conflict copy)" a pull made of it, which keeps the
     /// owner. Empty when the note owns none.
     pub fn list(&self, owner_note_id: String) -> Result<Vec<CanvasRecord>, StorageError> {
-        self.db.call_blocking(move |conn| {
+        self.db.read_blocking(move |conn| {
             Ok(canvas::list_owned_by(conn, &owner_note_id)?
                 .into_iter()
                 .map(CanvasRecord::from)

@@ -105,7 +105,7 @@ impl Journal {
         today: String,
     ) -> Result<Vec<JournalMonthDayRecord>, CrdtError> {
         self.db
-            .call_blocking(move |conn| Ok(reads::same_day_entries(conn, &date, &today)))
+            .read_blocking(move |conn| Ok(reads::same_day_entries(conn, &date, &today)))
             .map_err(CrdtError::from)?
             .map(|days| days.into_iter().map(Into::into).collect())
     }
@@ -213,7 +213,7 @@ impl Journal {
     ) -> Result<Option<String>, CrdtError> {
         let device_id = self.device_id.clone();
         self.db
-            .call_blocking(move |conn| {
+            .read_blocking(move |conn| {
                 Ok(body::snapshot_day_block(conn, &date, &block_id, &device_id))
             })
             .map_err(CrdtError::from)?
