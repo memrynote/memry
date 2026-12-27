@@ -366,12 +366,16 @@ pub fn reviewable_count(conn: &Connection) -> Result<i64, StorageError> {
                   WHERE i.deleted_at IS NULL AND i.filed_at IS NULL
                     AND i.snoozed_until IS NULL AND i.archived_at IS NULL
                     AND json_valid(s.payload)
-                    AND (i.type != 'reminder' OR json_extract(s.payload, '$.viewedAt') IS NULL)",
+                    AND (i.type != 'reminder'
+                         OR CASE WHEN json_valid(s.payload)
+                                 THEN json_extract(s.payload, '$.viewedAt') END IS NULL)",
                 [],
                 |row| row.get(0),
             )
             .map_err(failed);
     }
+    // `project_inbox` and `projectors::delete` keep `sync_items.deleted_at` and
+    // `inbox_items.deleted_at` in lockstep, so `sync_items_live` proves row backing.
     let non_reminders: i64 = conn
         .prepare_cached(
             "SELECT count(*)
@@ -396,7 +400,8 @@ pub fn reviewable_count(conn: &Connection) -> Result<i64, StorageError> {
                 AND i.snoozed_until IS NULL AND i.archived_at IS NULL
                 AND i.type = 'reminder'
                 AND s.payload IS NOT NULL AND json_valid(s.payload)
-                AND json_extract(s.payload, '$.viewedAt') IS NULL",
+                AND CASE WHEN json_valid(s.payload)
+                         THEN json_extract(s.payload, '$.viewedAt') END IS NULL",
         )
         .and_then(|mut s| s.query_row([], |row| row.get(0)))
         .map_err(failed)?;

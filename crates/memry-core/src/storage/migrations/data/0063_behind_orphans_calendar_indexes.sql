@@ -25,7 +25,16 @@ BEGIN
            CASE WHEN substr(new.doc_id, 1, 6) = 'local.' THEN substr(new.doc_id, 7) END
          )
      AND nf.file_type = 'markdown'
-     AND nf.content_hash IS NOT NULL;
+     AND nf.content_hash IS NOT NULL
+     AND (
+       new.created_at > nf.indexed_at
+       OR EXISTS (
+         SELECT 1 FROM note_file_marks m
+          WHERE m.note_id = nf.note_id AND m.indexed_at = nf.indexed_at
+            AND ((new.doc_id = nf.note_id AND new.seq >= m.server_seq)
+                 OR (new.doc_id = 'local.' || nf.note_id AND new.seq >= m.local_seq))
+       )
+     );
 END;
 
 CREATE TRIGGER IF NOT EXISTS note_body_dirty_yjs_updates_update
@@ -39,7 +48,16 @@ BEGIN
            CASE WHEN substr(new.doc_id, 1, 6) = 'local.' THEN substr(new.doc_id, 7) END
          )
      AND nf.file_type = 'markdown'
-     AND nf.content_hash IS NOT NULL;
+     AND nf.content_hash IS NOT NULL
+     AND (
+       new.created_at > nf.indexed_at
+       OR EXISTS (
+         SELECT 1 FROM note_file_marks m
+          WHERE m.note_id = nf.note_id AND m.indexed_at = nf.indexed_at
+            AND ((new.doc_id = nf.note_id AND new.seq >= m.server_seq)
+                 OR (new.doc_id = 'local.' || nf.note_id AND new.seq >= m.local_seq))
+       )
+     );
 END;
 
 CREATE TRIGGER IF NOT EXISTS note_body_dirty_yjs_snapshots_insert
@@ -53,7 +71,16 @@ BEGIN
            CASE WHEN substr(new.doc_id, 1, 6) = 'local.' THEN substr(new.doc_id, 7) END
          )
      AND nf.file_type = 'markdown'
-     AND nf.content_hash IS NOT NULL;
+     AND nf.content_hash IS NOT NULL
+     AND (
+       new.compacted_at > nf.indexed_at
+       OR EXISTS (
+         SELECT 1 FROM note_file_marks m
+          WHERE m.note_id = nf.note_id AND m.indexed_at = nf.indexed_at
+            AND ((new.doc_id = nf.note_id AND new.last_seq >= m.server_seq)
+                 OR (new.doc_id = 'local.' || nf.note_id AND new.last_seq >= m.local_seq))
+       )
+     );
 END;
 
 CREATE TRIGGER IF NOT EXISTS note_body_dirty_yjs_snapshots_update
@@ -67,7 +94,16 @@ BEGIN
            CASE WHEN substr(new.doc_id, 1, 6) = 'local.' THEN substr(new.doc_id, 7) END
          )
      AND nf.file_type = 'markdown'
-     AND nf.content_hash IS NOT NULL;
+     AND nf.content_hash IS NOT NULL
+     AND (
+       new.compacted_at > nf.indexed_at
+       OR EXISTS (
+         SELECT 1 FROM note_file_marks m
+          WHERE m.note_id = nf.note_id AND m.indexed_at = nf.indexed_at
+            AND ((new.doc_id = nf.note_id AND new.last_seq >= m.server_seq)
+                 OR (new.doc_id = 'local.' || nf.note_id AND new.last_seq >= m.local_seq))
+       )
+     );
 END;
 
 CREATE TRIGGER IF NOT EXISTS note_body_dirty_note_files_insert
@@ -145,7 +181,19 @@ END;
 CREATE TRIGGER IF NOT EXISTS note_body_dirty_note_file_marks_update
 AFTER UPDATE OF note_id, indexed_at, server_seq, local_seq ON note_file_marks
 BEGIN
-  DELETE FROM note_body_dirty WHERE note_id = new.note_id;
+  DELETE FROM note_body_dirty WHERE note_id = old.note_id;
+  DELETE FROM note_body_dirty WHERE note_id = new.note_id AND new.note_id <> old.note_id;
+  INSERT OR IGNORE INTO note_body_dirty (note_id)
+  SELECT nf.note_id
+    FROM note_files nf
+   WHERE nf.note_id = old.note_id
+     AND old.note_id <> new.note_id
+     AND nf.file_type = 'markdown'
+     AND nf.content_hash IS NOT NULL
+     AND (
+       EXISTS (SELECT 1 FROM yjs_updates u WHERE u.doc_id IN (nf.note_id, 'local.' || nf.note_id) AND u.created_at > nf.indexed_at)
+       OR EXISTS (SELECT 1 FROM yjs_snapshots s WHERE s.doc_id IN (nf.note_id, 'local.' || nf.note_id) AND s.compacted_at > nf.indexed_at)
+     );
   INSERT OR IGNORE INTO note_body_dirty (note_id)
   SELECT nf.note_id
     FROM note_files nf
@@ -159,6 +207,22 @@ BEGIN
               OR EXISTS (SELECT 1 FROM yjs_snapshots s WHERE s.doc_id = nf.note_id AND s.last_seq >= new.server_seq)
               OR EXISTS (SELECT 1 FROM yjs_snapshots s WHERE s.doc_id = 'local.' || nf.note_id AND s.last_seq >= new.local_seq)))
        OR EXISTS (SELECT 1 FROM yjs_updates u WHERE u.doc_id IN (nf.note_id, 'local.' || nf.note_id) AND u.created_at > nf.indexed_at)
+       OR EXISTS (SELECT 1 FROM yjs_snapshots s WHERE s.doc_id IN (nf.note_id, 'local.' || nf.note_id) AND s.compacted_at > nf.indexed_at)
+     );
+END;
+
+CREATE TRIGGER IF NOT EXISTS note_body_dirty_note_file_marks_delete
+AFTER DELETE ON note_file_marks
+BEGIN
+  DELETE FROM note_body_dirty WHERE note_id = old.note_id;
+  INSERT OR IGNORE INTO note_body_dirty (note_id)
+  SELECT nf.note_id
+    FROM note_files nf
+   WHERE nf.note_id = old.note_id
+     AND nf.file_type = 'markdown'
+     AND nf.content_hash IS NOT NULL
+     AND (
+       EXISTS (SELECT 1 FROM yjs_updates u WHERE u.doc_id IN (nf.note_id, 'local.' || nf.note_id) AND u.created_at > nf.indexed_at)
        OR EXISTS (SELECT 1 FROM yjs_snapshots s WHERE s.doc_id IN (nf.note_id, 'local.' || nf.note_id) AND s.compacted_at > nf.indexed_at)
      );
 END;

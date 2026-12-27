@@ -296,6 +296,79 @@ fn note_body_dirty_tracks_every_lifecycle_transition_without_false_negatives() {
         )
         .unwrap();
         check("after direct SQL indexed_at regression");
+
+        // 9. Clean-note compaction (`fold_local_in` with `compacted_at <= indexed_at` and
+        // `last_seq < local_seq`) must leave `note_body_dirty` empty (no unbounded growth).
+        note_files::remove(conn, "pre-row")?;
+        note_files::remove(conn, "late-hash")?;
+        note_files::remove(conn, "old-build")?;
+        conn.execute(
+            "INSERT INTO yjs_updates (doc_id, seq, update_blob, created_at)
+             VALUES ('local.compact-clean', 1, x'00', 100), ('local.compact-clean', 2, x'00', 100)",
+            [],
+        )
+        .unwrap();
+        note_files::upsert_stats_as(
+            conn,
+            &[stat("compact-clean", "compact-clean.md", 100)],
+            StampMark::Now,
+        )?;
+        let tx = conn.unchecked_transaction().unwrap();
+        update_log::fold_local_in(&tx, "compact-clean", &[0, 0], 100).unwrap();
+        tx.commit().unwrap();
+        let dirty_count: i64 = conn
+            .query_row("SELECT COUNT(*) FROM note_body_dirty", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(
+            dirty_count, 0,
+            "clean compaction must not dirty note_body_dirty"
+        );
+        check("after clean-note fold_local_in");
+
+        // 10. Deleting a `note_file_marks` row clears a mark-only dirty entry while keeping
+        // clock-behind notes dirty.
+        let mut mark_del = stat("mark-del", "mark-del.md", 200);
+        note_files::upsert_stats_as(conn, std::slice::from_ref(&mark_del), StampMark::Now)?;
+        let mark_before = note_files::stamped_mark(conn, "mark-del")?.expect("mark");
+        conn.execute(
+            "INSERT INTO yjs_updates (doc_id, seq, update_blob, created_at)
+             VALUES ('local.mark-del', 1, x'00', 200)",
+            [],
+        )
+        .unwrap();
+        mark_del.indexed_at = 200;
+        note_files::upsert_stats_as(conn, &[mark_del], StampMark::At(mark_before))?;
+        assert_eq!(note_files::behind_bodies(conn)?, vec!["mark-del"]);
+        conn.execute("DELETE FROM note_file_marks WHERE note_id = 'mark-del'", [])
+            .unwrap();
+        let dirty_after_del: i64 = conn
+            .query_row("SELECT COUNT(*) FROM note_body_dirty", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(
+            dirty_after_del, 0,
+            "deleting mark clears mark-only dirty row"
+        );
+        check("after DELETE FROM note_file_marks (mark-only)");
+
+        // Clock-behind note stays in `note_body_dirty` after `DELETE FROM note_file_marks`.
+        note_files::upsert_stats_as(
+            conn,
+            &[stat("mark-del-clock", "mark-del-clock.md", 100)],
+            StampMark::Now,
+        )?;
+        conn.execute(
+            "INSERT INTO yjs_updates (doc_id, seq, update_blob, created_at)
+             VALUES ('mark-del-clock', 1, x'00', 250)",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "DELETE FROM note_file_marks WHERE note_id = 'mark-del-clock'",
+            [],
+        )
+        .unwrap();
+        assert_eq!(note_files::behind_bodies(conn)?, vec!["mark-del-clock"]);
+        check("after DELETE FROM note_file_marks (clock-behind)");
         Ok(())
     })
     .unwrap();
@@ -455,12 +528,20 @@ fn inbox_counts_and_reminders_due_window_match_oracle_with_corrupt_and_chunks() 
         assert_eq!(inbox::reviewable_count(conn)?, 3);
         check_inbox_oracle(conn);
 
-        // Overwrite `i-note` with corrupt invalid JSON -> fallback path still matches `inbox_view`.
+        // Overwrite `i-note` and `i-rem-unviewed` with corrupt invalid JSON -> defensive CASE
+        // guard and corrupt fallback must never throw and must match `inbox_view`.
         put_inbox("i-note", "{not-json", None);
         assert_eq!(inbox::reviewable_count(conn)?, 2);
         check_inbox_oracle(conn);
+        put_inbox("i-rem-unviewed", "{not-json-reminder", None);
+        assert_eq!(inbox::reviewable_count(conn)?, 1);
+        check_inbox_oracle(conn);
 
-        // Reminders: >500 targets to exercise chunking + every target type & edge case.
+        // Reminders: >500 targets and >500 `reminder_fires` rows to exercise chunking + every
+        // target type & edge case (including snoozed and re-armed fire history).
+        let remind_at_ms = instants::to_epoch_ms("2026-11-15T09:00:00.000Z").unwrap();
+        let snooze_at_ms = instants::to_epoch_ms("2026-11-15T09:30:00.000Z").unwrap();
+        let rt2_remind_ms = instants::to_epoch_ms("2026-11-15T08:30:00.000Z").unwrap();
         let tx = conn.unchecked_transaction().unwrap();
         tx.execute(
             "INSERT INTO projects (id, name, color) VALUES ('p1', 'Alpha', '#fff')",
@@ -474,6 +555,7 @@ fn inbox_counts_and_reminders_due_window_match_oracle_with_corrupt_and_chunks() 
         .unwrap();
         for i in 0..520usize {
             let nid = format!("n-{i:04}");
+            let rid = format!("rn-{i:04}");
             tx.execute(
                 "INSERT INTO notes (id, title) VALUES (?1, ?2)",
                 params![nid, format!("Note {i}")],
@@ -487,7 +569,20 @@ fn inbox_counts_and_reminders_due_window_match_oracle_with_corrupt_and_chunks() 
             tx.execute(
                 "INSERT INTO reminders (id, target_type, target_id, remind_at, status)
                  VALUES (?1, ?2, ?3, '2026-11-15T09:00:00.000Z', 'pending')",
-                params![format!("rn-{i:04}"), kind, nid],
+                params![rid, kind, nid],
+            )
+            .unwrap();
+            // Seed fire rows across all 520 reminders (crossing BATCH_CHUNK=500):
+            // even indices fired at current `remind_at`, odd indices fired at an earlier instant.
+            let fired_for = if i % 2 == 0 {
+                remind_at_ms
+            } else {
+                remind_at_ms - 60_000
+            };
+            tx.execute(
+                "INSERT INTO reminder_fires (reminder_id, fired_for_ms, fired_at_ms)
+                 VALUES (?1, ?2, ?3)",
+                params![rid, fired_for, fired_for + 500],
             )
             .unwrap();
         }
@@ -504,14 +599,27 @@ fn inbox_counts_and_reminders_due_window_match_oracle_with_corrupt_and_chunks() 
                ('rf-future', 'journal', '2026-11-20', '2026-11-20T08:00:00.000Z', 'pending', NULL);",
         )
         .unwrap();
+        // Snoozed reminder `rt-2`: fired at its original `remind_at`, not yet at `snoozed_until`
+        // (so `fired_at_ms` is None while `triggered_at_ms` keeps the earlier fire).
+        tx.execute(
+            "INSERT INTO reminder_fires (reminder_id, fired_for_ms, fired_at_ms)
+             VALUES ('rt-2', ?1, ?2), ('rt-2', ?3, ?4)",
+            params![
+                rt2_remind_ms,
+                rt2_remind_ms + 1_000,
+                snooze_at_ms - 120_000,
+                snooze_at_ms - 119_000
+            ],
+        )
+        .unwrap();
         tx.commit().unwrap();
 
         let (due, stmts, _, _) = measure(conn, || reminders::due_window(conn, Some(now)).unwrap());
         assert_eq!(due.len(), 525);
-        // 1 reminders query + 2 note chunks (500 + 20) + 1 task chunk = 4 statements total.
+        // 1 reminders query + 1 EXISTS(reminder_fires) + 2 fire chunks + 2 note chunks + 1 task chunk = 7.
         assert!(
-            stmts <= 6,
-            "expected batched hydration (<=6 stmts), got {stmts}"
+            stmts <= 8,
+            "expected batched hydration (<=8 stmts), got {stmts}"
         );
         for item in &due {
             let expected = reminders::target_of(conn, &item.reminder)?;
@@ -521,6 +629,10 @@ fn inbox_counts_and_reminders_due_window_match_oracle_with_corrupt_and_chunks() 
             assert_eq!(item.target_due_date, expected.due_date);
             assert_eq!(item.target_due_time, expected.due_time);
             assert_eq!(item.target_project, expected.project_name);
+            let oracle = reminders::get(conn, &item.reminder.id)?
+                .expect("reminder exists");
+            assert_eq!(item.reminder.fired_at_ms, oracle.fired_at_ms);
+            assert_eq!(item.reminder.triggered_at_ms, oracle.triggered_at_ms);
         }
         Ok(())
     })
