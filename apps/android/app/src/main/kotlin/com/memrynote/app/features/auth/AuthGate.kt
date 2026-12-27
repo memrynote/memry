@@ -9,24 +9,42 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.memrynote.app.R
 import com.memrynote.app.design.MemryIcons
 import com.memrynote.app.design.NoticeScreen
+import com.memrynote.app.features.unlock.EncryptionGateState
+import com.memrynote.app.features.unlock.UnlockFlow
+import com.memrynote.app.features.unlock.UnlockGate
+import com.memrynote.core.AuthState
 
 @Composable
-fun AuthGate(startup: AuthStartup, deviceNoun: String, modifier: Modifier = Modifier, onBack: (() -> Unit)? = null) {
+fun AuthGate(
+    startup: AuthStartup,
+    deviceNoun: String,
+    modifier: Modifier = Modifier,
+    onBack: (() -> Unit)? = null,
+    unlocked: @Composable (allowsSync: Boolean, gateState: EncryptionGateState, onRequestGate: () -> Unit) -> Unit =
+        { _, _, _ -> }
+) {
     val phase by startup.phase.collectAsStateWithLifecycle()
+    val unlockFlow by startup.unlock.collectAsStateWithLifecycle()
     AuthPhaseContent(
         phase = phase,
         deviceNoun = deviceNoun,
         modifier = modifier,
-        onBack = onBack
+        onBack = onBack,
+        unlockFlow = unlockFlow,
+        unlocked = unlocked
     )
 }
 
+@Suppress("LongParameterList")
 @Composable
 internal fun AuthPhaseContent(
     phase: AuthPhase,
     deviceNoun: String,
     modifier: Modifier = Modifier,
-    onBack: (() -> Unit)? = null
+    onBack: (() -> Unit)? = null,
+    unlockFlow: UnlockFlow? = null,
+    unlocked: @Composable (allowsSync: Boolean, gateState: EncryptionGateState, onRequestGate: () -> Unit) -> Unit =
+        { _, _, _ -> }
 ) {
     when (phase) {
         AuthPhase.Starting -> LaunchScreen(modifier = modifier)
@@ -46,25 +64,34 @@ internal fun AuthPhaseContent(
         is AuthPhase.Ready -> {
             val store = phase.signIn
             val state by store.state.collectAsStateWithLifecycle()
-            val step by store.step.collectAsStateWithLifecycle()
-            val runningAction by store.runningAction.collectAsStateWithLifecycle()
-            val error by store.error.collectAsStateWithLifecycle()
-            SignInScreen(
-                step = step,
-                email = store.email,
-                code = store.code,
-                runningAction = runningAction,
-                error = error,
-                visibleCode = store.visibleErrorCode(),
-                isReconnecting = store.isReconnectingState(state),
-                deviceNoun = deviceNoun,
-                isEnabled = store::isEnabled,
-                onEmail = { store.email = it },
-                onCode = { store.code = it },
-                onAction = { store.run(it) },
-                modifier = modifier,
-                onBack = onBack
-            )
+            if (state is AuthState.Registered && unlockFlow != null) {
+                UnlockGate(
+                    flow = unlockFlow,
+                    deviceNoun = deviceNoun,
+                    unlocked = unlocked,
+                    modifier = modifier
+                )
+            } else {
+                val step by store.step.collectAsStateWithLifecycle()
+                val runningAction by store.runningAction.collectAsStateWithLifecycle()
+                val error by store.error.collectAsStateWithLifecycle()
+                SignInScreen(
+                    step = step,
+                    email = store.email,
+                    code = store.code,
+                    runningAction = runningAction,
+                    error = error,
+                    visibleCode = store.visibleErrorCode(),
+                    isReconnecting = store.isReconnectingState(state),
+                    deviceNoun = deviceNoun,
+                    isEnabled = store::isEnabled,
+                    onEmail = { store.email = it },
+                    onCode = { store.code = it },
+                    onAction = { store.run(it) },
+                    modifier = modifier,
+                    onBack = onBack
+                )
+            }
         }
     }
 }

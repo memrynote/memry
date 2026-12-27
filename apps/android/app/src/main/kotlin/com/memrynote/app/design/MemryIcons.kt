@@ -42,6 +42,21 @@ object MemryIcons {
     val folder: ImageVector
         @Composable get() = ImageVector.vectorResource(R.drawable.ic_memry_folder)
 
+    val key: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_memry_key)
+
+    val qrCode: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_memry_qr_code)
+
+    val lockOpen: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_memry_lock_open)
+
+    val copy: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_memry_copy)
+
+    val paste: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_memry_paste)
+
     val emojiPeople: ImageVector
         @Composable get() = ImageVector.vectorResource(R.drawable.ic_memry_emoji_people)
 

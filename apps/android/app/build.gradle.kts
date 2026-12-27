@@ -175,6 +175,11 @@ dependencies {
     implementation(libs.kotlinx.serialization.core)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.okhttp)
+    implementation(libs.androidx.camera.camera2)
+    implementation(libs.androidx.camera.lifecycle)
+    implementation(libs.androidx.camera.compose)
+    implementation(libs.androidx.camera.mlkit.vision)
+    implementation(libs.mlkit.barcode.scanning)
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
@@ -191,5 +196,6 @@ dependencies {
     androidTestImplementation(libs.kotlinx.serialization.json)
     androidTestImplementation(libs.junit)
     androidTestImplementation(libs.okhttp.mockwebserver)
+    androidTestImplementation(libs.zxing.core)
     androidTestUtil(libs.androidx.test.orchestrator)
 }

@@ -223,6 +223,14 @@
     <string name="error_linking_already_scanned_guidance">Finish that link on another device, or stop it here and scan a new code.</string>
     <string name="error_linking_poll_budget_exhausted_title">Memry is checking with the server too often.</string>
     <string name="error_linking_poll_budget_exhausted_guidance">It will check again shortly. Nothing has been lost.</string>
+    <string name="error_linking_no_answer_title">Memry did not hear back about that code.</string>
+    <string name="error_linking_no_answer_guidance">Check your connection and that your other device still shows the code, then try again.</string>
+    <string name="error_linking_account_mismatch_title">This %1$s is signed in to a different Memry account.</string>
+    <string name="error_linking_account_mismatch_guidance">The code came from a device on another account. Sign in here with that device\'s account, or show a code on a device signed in to this account.</string>
+    <string name="error_linking_code_taken_title">Another device already used that linking code.</string>
+    <string name="error_linking_code_taken_guidance">Show a new code on your other device and scan it.</string>
+    <string name="error_linking_code_inactive_title">That linking code is no longer active.</string>
+    <string name="error_linking_code_inactive_guidance">It was used, cancelled, or replaced by a newer one. Show a new code on your other device and scan it.</string>
 
     <!-- Sync -->
     <string name="error_sync_locked_title">This %1$s holds no key for your account.</string>

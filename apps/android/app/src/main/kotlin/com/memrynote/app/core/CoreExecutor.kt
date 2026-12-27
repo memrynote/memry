@@ -54,6 +54,14 @@ class CoreExecutor(
         }
     }
 
+    /**
+     * Submits best-effort fire-and-forget teardown work to the dedicated core thread
+     * without depending on a caller coroutine scope that may already be cancelling.
+     */
+    fun enqueue(work: () -> Unit) {
+        executor.execute(work)
+    }
+
     companion object {
         private const val DEFAULT_THREAD_NAME = "memry-core-executor"
         private const val AWAIT_PARALLELISM = 8
