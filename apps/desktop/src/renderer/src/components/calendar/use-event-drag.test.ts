@@ -461,4 +461,268 @@ describe('useEventDrag', () => {
     expect(result.current.drag).toBeNull()
     expect(onCommit).not.toHaveBeenCalled()
   })
+
+  it('suppresses synchronous trailing click after Escape on-chip release, and clears after off-chip release', async () => {
+    const onCommit = vi.fn()
+    const { result } = renderHook(() =>
+      useEventDrag({ gridRef: mockGridRef(), dateForColumn: () => '2026-04-14', onCommit })
+    )
+
+    // (a) Escape + synchronous trailing click on same chip
+    act(() => {
+      result.current.startMove(
+        {
+          button: 0,
+          clientX: 100,
+          clientY: 100,
+          preventDefault: vi.fn(),
+          stopPropagation: vi.fn()
+        } as never,
+        makeEvent(),
+        0
+      )
+    })
+    act(() => {
+      document.dispatchEvent(new MouseEvent('mousemove', { clientX: 100, clientY: 160 }))
+    })
+    const movedEscape = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true })
+    act(() => {
+      document.dispatchEvent(movedEscape)
+    })
+    expect(movedEscape.defaultPrevented).toBe(true)
+    act(() => {
+      document.dispatchEvent(new MouseEvent('mouseup'))
+    })
+    // Immediate trailing click is suppressed, then cleared
+    expect(result.current.wasDragged()).toBe(true)
+    expect(result.current.wasDragged()).toBe(false)
+
+    // (b) Escape + off-chip release (no immediate chip click): resets on next macrotask
+    act(() => {
+      result.current.startMove(
+        {
+          button: 0,
+          clientX: 100,
+          clientY: 100,
+          preventDefault: vi.fn(),
+          stopPropagation: vi.fn()
+        } as never,
+        makeEvent(),
+        0
+      )
+    })
+    act(() => {
+      document.dispatchEvent(new MouseEvent('mousemove', { clientX: 100, clientY: 160 }))
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }))
+      document.dispatchEvent(new MouseEvent('mouseup'))
+    })
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    })
+    expect(result.current.wasDragged()).toBe(false)
+
+    // (c) Escape before threshold does not preventDefault (lets dialogs handle Escape)
+    act(() => {
+      result.current.startMove(
+        {
+          button: 0,
+          clientX: 100,
+          clientY: 100,
+          preventDefault: vi.fn(),
+          stopPropagation: vi.fn()
+        } as never,
+        makeEvent(),
+        0
+      )
+    })
+    const idleEscape = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true })
+    act(() => {
+      document.dispatchEvent(idleEscape)
+    })
+    expect(idleEscape.defaultPrevented).toBe(false)
+    expect(result.current.wasDragged()).toBe(false)
+  })
+
+  it('resets wasDragged after an off-chip drop so the next click is not swallowed', async () => {
+    const onCommit = vi.fn().mockResolvedValue(undefined)
+    const { result } = renderHook(() =>
+      useEventDrag({ gridRef: mockGridRef(), dateForColumn: () => '2026-04-14', onCommit })
+    )
+
+    act(() => {
+      result.current.startMove(
+        {
+          button: 0,
+          clientX: 100,
+          clientY: 100,
+          preventDefault: vi.fn(),
+          stopPropagation: vi.fn()
+        } as never,
+        makeEvent(),
+        0
+      )
+    })
+    act(() => {
+      document.dispatchEvent(new MouseEvent('mousemove', { clientX: 100, clientY: 148 }))
+    })
+    await act(async () => {
+      document.dispatchEvent(new MouseEvent('mouseup'))
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    })
+    expect(onCommit).toHaveBeenCalledTimes(1)
+    expect(result.current.wasDragged()).toBe(false)
+  })
+
+  it('clears the drag ghost if onCommit throws synchronously', () => {
+    const onCommit = vi.fn(() => {
+      throw new Error('commit failed')
+    })
+    const { result } = renderHook(() =>
+      useEventDrag({ gridRef: mockGridRef(), dateForColumn: () => '2026-04-14', onCommit })
+    )
+
+    act(() => {
+      result.current.startMove(
+        {
+          button: 0,
+          clientX: 100,
+          clientY: 100,
+          preventDefault: vi.fn(),
+          stopPropagation: vi.fn()
+        } as never,
+        makeEvent(),
+        0
+      )
+    })
+    act(() => {
+      document.dispatchEvent(new MouseEvent('mousemove', { clientX: 100, clientY: 148 }))
+    })
+    expect(result.current.drag).not.toBeNull()
+
+    let caught: unknown = null
+    const onWindowError = (ev: ErrorEvent): void => {
+      caught = ev.error
+      ev.preventDefault()
+    }
+    window.addEventListener('error', onWindowError)
+    try {
+      act(() => {
+        document.dispatchEvent(new MouseEvent('mouseup'))
+      })
+    } finally {
+      window.removeEventListener('error', onWindowError)
+    }
+
+    expect(onCommit).toHaveBeenCalledTimes(1)
+    expect(caught).toBeInstanceOf(Error)
+    expect(result.current.drag).toBeNull()
+  })
+
+  it('does not let an earlier overlapping async commit clear a newer drag ghost', async () => {
+    let resolveFirst!: () => void
+    let resolveSecond!: () => void
+    const firstPromise = new Promise<void>((r) => {
+      resolveFirst = r
+    })
+    const secondPromise = new Promise<void>((r) => {
+      resolveSecond = r
+    })
+    const onCommit = vi.fn().mockReturnValueOnce(firstPromise).mockReturnValueOnce(secondPromise)
+
+    const { result } = renderHook(() =>
+      useEventDrag({ gridRef: mockGridRef(), dateForColumn: () => '2026-04-14', onCommit })
+    )
+
+    // Drag 1 drops while commit stays pending
+    act(() => {
+      result.current.startMove(
+        {
+          button: 0,
+          clientX: 100,
+          clientY: 100,
+          preventDefault: vi.fn(),
+          stopPropagation: vi.fn()
+        } as never,
+        makeEvent({ projectionId: 'event:e1', sourceId: 'e1' }),
+        0
+      )
+    })
+    act(() => {
+      document.dispatchEvent(new MouseEvent('mousemove', { clientX: 100, clientY: 148 }))
+      document.dispatchEvent(new MouseEvent('mouseup'))
+    })
+    expect(result.current.drag?.projectionId).toBe('event:e1')
+
+    // Drag 2 starts and drops before Drag 1's commit settles
+    act(() => {
+      result.current.startMove(
+        {
+          button: 0,
+          clientX: 100,
+          clientY: 100,
+          preventDefault: vi.fn(),
+          stopPropagation: vi.fn()
+        } as never,
+        makeEvent({ projectionId: 'event:e2', sourceId: 'e2' }),
+        0
+      )
+    })
+    act(() => {
+      document.dispatchEvent(new MouseEvent('mousemove', { clientX: 100, clientY: 196 }))
+      document.dispatchEvent(new MouseEvent('mouseup'))
+    })
+    expect(result.current.drag?.projectionId).toBe('event:e2')
+
+    // Drag 1 settles -> must NOT clear Drag 2's ghost
+    await act(async () => {
+      resolveFirst()
+      await firstPromise
+    })
+    expect(result.current.drag?.projectionId).toBe('event:e2')
+
+    // Drag 2 settles -> clears ghost
+    await act(async () => {
+      resolveSecond()
+      await secondPromise
+    })
+    expect(result.current.drag).toBeNull()
+  })
+
+  it('cancels an active drag and detaches listeners on window blur', () => {
+    const onCommit = vi.fn()
+    const { result } = renderHook(() =>
+      useEventDrag({ gridRef: mockGridRef(), dateForColumn: () => '2026-04-14', onCommit })
+    )
+
+    act(() => {
+      result.current.startMove(
+        {
+          button: 0,
+          clientX: 100,
+          clientY: 100,
+          preventDefault: vi.fn(),
+          stopPropagation: vi.fn()
+        } as never,
+        makeEvent(),
+        0
+      )
+    })
+    act(() => {
+      document.dispatchEvent(new MouseEvent('mousemove', { clientX: 100, clientY: 148 }))
+    })
+    expect(result.current.drag).not.toBeNull()
+
+    act(() => {
+      window.dispatchEvent(new Event('blur'))
+    })
+    expect(result.current.drag).toBeNull()
+    expect(result.current.wasDragged()).toBe(false)
+
+    act(() => {
+      document.dispatchEvent(new MouseEvent('mousemove', { clientX: 100, clientY: 220 }))
+      document.dispatchEvent(new MouseEvent('mouseup'))
+    })
+    expect(result.current.drag).toBeNull()
+    expect(onCommit).not.toHaveBeenCalled()
+  })
 })

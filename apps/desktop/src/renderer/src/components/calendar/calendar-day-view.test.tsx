@@ -433,11 +433,11 @@ describe('CalendarDayView overlapping layout, drag memoization, and mid-drag ref
     const cardA = screen.getByText('Overlap A').closest('.cursor-grab') as HTMLElement
     const cardB = screen.getByText('Overlap B').closest('.cursor-grab') as HTMLElement
     const cardC = screen.getByText('Solo C').closest('.cursor-grab') as HTMLElement
-    expect(cardA.style.left).toBe('0%')
+    expect(cardA.style.insetInlineStart).toBe('0%')
     expect(cardA.style.width).toBe('50%')
-    expect(cardB.style.left).toBe('50%')
+    expect(cardB.style.insetInlineStart).toBe('50%')
     expect(cardB.style.width).toBe('50%')
-    expect(cardC.style.left).toBe('0%')
+    expect(cardC.style.insetInlineStart).toBe('0%')
     expect(cardC.style.width).toBe('100%')
 
     const siblingRendersBeforeDrag = mocks.chipRenderCounts.get('event:c') ?? 0
@@ -480,5 +480,70 @@ describe('CalendarDayView overlapping layout, drag memoization, and mid-drag ref
     expect(onSelectItem).not.toHaveBeenCalled()
     fireEvent.click(screen.getByText('Overlap A (Updated)'))
     expect(onSelectItem).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not swallow the next click on a read-only event after Escape or off-chip drop', async () => {
+    const movableEvent = eventItem({
+      projectionId: 'event:movable',
+      sourceId: 'movable',
+      title: 'Movable Event',
+      startAt: '2026-05-14T09:00:00',
+      endAt: '2026-05-14T10:00:00',
+      editability: editable
+    })
+    const readOnlyExternal = eventItem({
+      projectionId: 'external:readonly',
+      sourceId: 'readonly',
+      sourceType: 'external_event',
+      title: 'Read-only External',
+      startAt: '2026-05-14T13:00:00',
+      endAt: '2026-05-14T14:00:00',
+      editability: { canMove: false, canResize: false, canEditText: false, canDelete: false }
+    })
+    const onMoveEvent = vi.fn().mockResolvedValue(undefined)
+    const onSelectItem = vi.fn()
+
+    render(
+      <CalendarDayView
+        anchorDate="2026-05-14"
+        items={[movableEvent, readOnlyExternal]}
+        selectedItemId={null}
+        onMoveEvent={onMoveEvent}
+        onSelectItem={onSelectItem}
+      />
+    )
+
+    const movableCard = screen.getByText('Movable Event').closest('.cursor-grab') as HTMLElement
+
+    // 1. Escape cancel + off-chip mouseup -> next click on read-only chip works on first click
+    fireEvent.mouseDown(movableCard, { button: 0, clientX: 50, clientY: 100 })
+    act(() => {
+      document.dispatchEvent(new MouseEvent('mousemove', { clientX: 50, clientY: 160 }))
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }))
+      document.dispatchEvent(new MouseEvent('mouseup', { clientX: 50, clientY: 160 }))
+    })
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    })
+
+    fireEvent.click(screen.getByText('Read-only External'))
+    expect(onSelectItem).toHaveBeenCalledTimes(1)
+    expect(onSelectItem).toHaveBeenLastCalledWith(readOnlyExternal, expect.any(DOMRect))
+
+    // 2. Normal off-chip drop -> next click on read-only chip works on first click
+    onSelectItem.mockClear()
+    fireEvent.mouseDown(movableCard, { button: 0, clientX: 50, clientY: 100 })
+    act(() => {
+      document.dispatchEvent(new MouseEvent('mousemove', { clientX: 50, clientY: 148 }))
+    })
+    await act(async () => {
+      document.dispatchEvent(new MouseEvent('mouseup', { clientX: 50, clientY: 148 }))
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    })
+    expect(onMoveEvent).toHaveBeenCalledTimes(1)
+
+    fireEvent.click(screen.getByText('Read-only External'))
+    expect(onSelectItem).toHaveBeenCalledTimes(1)
+    expect(onSelectItem).toHaveBeenLastCalledWith(readOnlyExternal, expect.any(DOMRect))
   })
 })

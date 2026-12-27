@@ -111,7 +111,7 @@ const TimedEventCard = memo(function TimedEventCard({
       style={{
         top,
         height,
-        left: `${leftPct}%`,
+        insetInlineStart: `${leftPct}%`,
         width: `${widthPct}%`
       }}
       onMouseDown={movable ? handleMouseDown : undefined}
