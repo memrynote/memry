@@ -295,7 +295,7 @@ impl AttachmentTransfer {
                 while tasks.len() >= MAX_CONCURRENT_CHUNKS {
                     match joined_chunk(tasks.join_next().await) {
                         Ok(Some((done_idx, size))) => {
-                            record_chunk(
+                            if let Err(error) = record_chunk(
                                 &mut completed,
                                 &mut bytes_written,
                                 done_idx,
@@ -307,7 +307,11 @@ impl AttachmentTransfer {
                                 total_chunks,
                                 progress,
                             )
-                            .await?;
+                            .await
+                            {
+                                first_error = Some(error);
+                                break;
+                            }
                         }
                         Ok(None) => break,
                         Err(error) => {
@@ -334,7 +338,10 @@ impl AttachmentTransfer {
                     let size = chunk.size;
                     let guard = writes.enter();
                     blocking(move || {
+                        // Bind `file` strictly after `_guard` so `Arc<File>` always drops
+                        // before `WriteGuard` wakes `wait_drained()` on return or unwind.
                         let _guard = guard;
+                        let file = file;
                         decode_and_write(&file, &framed, &key, &chunk, offset)
                     })
                     .await?;
@@ -346,7 +353,7 @@ impl AttachmentTransfer {
                 while let Some(next) = tasks.join_next().await {
                     match joined_chunk(Some(next)) {
                         Ok(Some((done_idx, size))) => {
-                            record_chunk(
+                            if let Err(error) = record_chunk(
                                 &mut completed,
                                 &mut bytes_written,
                                 done_idx,
@@ -358,7 +365,11 @@ impl AttachmentTransfer {
                                 total_chunks,
                                 progress,
                             )
-                            .await?;
+                            .await
+                            {
+                                first_error = Some(error);
+                                break;
+                            }
                         }
                         Ok(None) => {}
                         Err(error) => {

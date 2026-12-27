@@ -522,14 +522,32 @@ async fn an_interrupted_download_resumes_at_chunk_2_and_never_replaces_the_good_
     let hashes = chunk_hashes(&b, &id).await;
 
     let second = hashes[1].clone();
-    b.wire
-        .cut(move |request| request.url.ends_with(&format!("/chunks/{second}")));
+    let is_second =
+        move |request: &HttpRequest| request.url.ends_with(&format!("/chunks/{second}"));
+    // Hold chunk 1 until sibling chunks 0 and 2 land, then cut chunk 1; under
+    // parallel 4-chunk downloads, cutting immediately at t=0 can fail before any
+    // sibling completes its HTTP transfer.
+    let held = b.wire.hold(is_second.clone());
+    b.wire.cut(is_second);
+    let release = Arc::clone(&held);
+    let on_progress: memry_core::sync::attachments::upload::OnProgress = Arc::new(move |step| {
+        if step.phase == memry_core::sync::attachments::upload::TransferPhase::Decrypting
+            && step.chunks_completed >= 2
+        {
+            release.release();
+        }
+    });
     let error = b
         .transfer()
         .await
-        .download_to_file(&id, DownloadTarget::Path(dest.clone()))
+        .download_landing(
+            &id,
+            DownloadTarget::Path(dest.clone()),
+            || async { Ok(memry_core::sync::attachments::download::LandingDecision::Land) },
+            Some(on_progress),
+        )
         .await
-        .expect_err("the connection closes after chunk 1");
+        .expect_err("the connection closes after sibling chunks land");
     assert!(error.is_resumable(), "{error}");
     assert_eq!(
         std::fs::read(&dest).unwrap(),
@@ -638,11 +656,11 @@ async fn a_partial_electron_left_resumes_and_a_stale_one_starts_over() {
         .download_to_file(&id, DownloadTarget::Path(dest.clone()))
         .await
         .unwrap();
-    assert_eq!(
-        chunk_gets(&b.wire.sent()),
-        hashes,
-        "a stale partial starts over"
-    );
+    let mut fetched = chunk_gets(&b.wire.sent());
+    fetched.sort();
+    let mut expected = hashes;
+    expected.sort();
+    assert_eq!(fetched, expected, "a stale partial starts over");
     assert!(std::fs::read(&dest).unwrap() == plain);
 }
 

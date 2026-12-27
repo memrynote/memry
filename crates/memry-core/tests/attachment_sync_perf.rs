@@ -1387,7 +1387,12 @@ async fn auth_error_on_resume_preserves_sidecar_and_aad_and_disk_gc_work() {
     #[cfg(unix)]
     let other_id = std::os::unix::fs::MetadataExt::ino(&other_meta).to_string();
     #[cfg(not(unix))]
-    let other_id = String::new();
+    let other_id = other_meta
+        .created()
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|d| d.as_nanos().to_string())
+        .unwrap_or_default();
     let other_slot = format!("{VAULT_ID}\0other32.bin\0{other_id}");
     let swapped_sidecar = resume_dir.join(format!(
         "{}.mryup",
