@@ -178,7 +178,8 @@ private extension View {
                     search: browse.searcher,
                     open: { path.wrappedValue.append($0) },
                     openTag: { path.wrappedValue.append(TagRoute(name: $0)) },
-                    noteTasks: browse.noteTasks
+                    noteTasks: browse.noteTasks,
+                    linkIndexStore: browse.linkIndexStore
                 )
             }
         }

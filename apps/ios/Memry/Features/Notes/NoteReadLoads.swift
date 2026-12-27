@@ -82,16 +82,11 @@ extension NoteReadViewModel {
         }
     }
 
-    /// Every tag's chosen colour by lowercased name, and every tag name, most
-    /// used first. A failure answers `nil` too: the colours drawn stay.
-    func readVaultTags() async -> (colors: [String: String], names: [String])? {
+    /// Every tag summary in the vault. A failure answers `nil` so the drawn
+    /// colours stay intact.
+    func readVaultTagSummaries() async -> [TagSummary]? {
         do {
-            var colors: [String: String] = [:]
-            let tags = try await reader.tags()
-            for tag in tags {
-                if let color = tag.color, !color.isEmpty { colors[tag.name.lowercased()] = color }
-            }
-            return (colors, tags.sorted { $0.noteCount > $1.noteCount }.map(\.name))
+            return try await reader.tags()
         } catch {
             if Task.isCancelled { return nil }
             Log.storage.error("the vault's tag colours could not be read")
@@ -110,36 +105,51 @@ extension NoteReadViewModel {
         unambiguousReviewMarks = result.unambiguous
     }
 
+    func applyInitialVaultSeed(notes initialNotes: [NoteSummary], tags initialTags: [TagSummary]) {
+        if let warm = linkIndexStore?.current {
+            linkIndex = warm
+            vaultNotesLoaded = true
+            vaultTagsLoaded = true
+            return
+        }
+        if !initialNotes.isEmpty, !initialTags.isEmpty {
+            linkIndex = VaultLinkIndex.build(notes: initialNotes, tags: initialTags)
+            vaultNotesLoaded = true
+            vaultTagsLoaded = true
+        } else if !initialNotes.isEmpty {
+            applyVaultNotes(initialNotes)
+            vaultNotesLoaded = true
+        } else if !initialTags.isEmpty {
+            applyVaultTags(initialTags)
+            vaultTagsLoaded = true
+        }
+    }
+
     func applyVaultNotes(_ notes: [NoteSummary]) {
-        vaultNotes = notes
-        vaultTitles = Set(notes.map { $0.title.lowercased() })
-        vaultPaths = Set(notes.map { WikiTarget.pathKey(of: $0) })
-        vaultNoteIcons = Dictionary(
-            notes.compactMap { note in ProjectIconValue.emoji(note.emoji).map { (note.title.lowercased(), $0) } },
-            uniquingKeysWith: { first, _ in first }
-        )
-        vaultMentionIndex = EditorSuggestions.indexTitles(notes.map(\.title))
+        linkIndex = linkIndex.replacingNotes(notes)
     }
 
     func applyVaultTags(_ tags: [TagSummary]) {
-        var colors: [String: String] = [:]
-        for tag in tags {
-            if let color = tag.color, !color.isEmpty { colors[tag.name.lowercased()] = color }
-        }
-        tagColors = colors
-        vaultTagNames = tags.sorted { $0.noteCount > $1.noteCount }.map(\.name)
+        linkIndex = linkIndex.replacingTags(tags)
     }
 
     func refreshVaultListsIfNeeded(force: Bool) async {
+        if let linkIndexStore {
+            guard force || !vaultNotesLoaded || !vaultTagsLoaded else { return }
+            guard let fresh = await linkIndexStore.load(using: reader, force: force) else { return }
+            linkIndex = fresh.index
+            vaultNotesLoaded = fresh.notesLoaded
+            vaultTagsLoaded = fresh.tagsLoaded
+            return
+        }
         if force || !vaultNotesLoaded {
             guard let notes = await readVaultNotes() else { return }
             applyVaultNotes(notes)
             vaultNotesLoaded = true
         }
         if force || !vaultTagsLoaded {
-            if let tags = await readVaultTags() {
-                tagColors = tags.colors
-                vaultTagNames = tags.names
+            if let tags = await readVaultTagSummaries() {
+                applyVaultTags(tags)
                 vaultTagsLoaded = true
             }
         }
