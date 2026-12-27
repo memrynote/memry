@@ -72,6 +72,17 @@ android {
         }
     }
 
+    val versionPattern = Regex("""^\d+\.\d+\.\d+$""")
+    val configuredVersion = defaultConfig.versionName.orEmpty()
+    require(versionPattern.matches(configuredVersion)) {
+        "versionName '$configuredVersion' must match major.minor.patch (chapter 11 §11.2)"
+    }
+    buildTypes.configureEach {
+        require(versionNameSuffix == null) {
+            "buildType '$name' must not set versionNameSuffix (chapter 11 §11.2)"
+        }
+    }
+
     sourceSets.getByName("staging").kotlin.directories.add("src/release/kotlin")
     sourceSets.getByName("androidTest").assets.directories.add(
         rootProject.file("../../packages/contracts/test-vectors").path
@@ -155,9 +166,11 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.serialization.core)
     implementation(libs.kotlinx.serialization.json)
+    implementation(libs.okhttp)
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.okhttp.mockwebserver)
 
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.test.runner)
@@ -169,5 +182,6 @@ dependencies {
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
     androidTestImplementation(libs.kotlinx.serialization.json)
     androidTestImplementation(libs.junit)
+    androidTestImplementation(libs.okhttp.mockwebserver)
     androidTestUtil(libs.androidx.test.orchestrator)
 }
