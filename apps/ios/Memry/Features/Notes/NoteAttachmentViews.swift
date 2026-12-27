@@ -42,6 +42,7 @@ struct NoteImageView: View {
     /// Detaches this attachment. `nil` when there is no session to do it
     /// with, which hides the action rather than offering one that fails.
     var remove: ((String) async -> Void)?
+    var notifications: NotificationCenter = .default
 
     @State private var verified: (key: NoteAttachmentIntegrityKey, intactPath: String?)?
     @State private var recheckToken = 0
@@ -80,10 +81,13 @@ struct NoteImageView: View {
                 baseDirectory: AttachmentPaths.imagesDirectory
             )
             guard !Task.isCancelled else { return }
-            decodeFailed = false
             verified = (key, intact)
         }
-        .onReceive(NotificationCenter.default.publisher(for: AttachmentOCRIndexer.attachmentLanded)) { _ in
+        .onChange(of: url) { _, _ in
+            decodeFailed = false
+            verified = nil
+        }
+        .onReceive(notifications.publisher(for: AttachmentOCRIndexer.attachmentLanded)) { _ in
             if pendingKey != nil || decodeFailed || binding.isWaiting {
                 if let bound = resolved.bound {
                     AttachmentIntegrityCache.shared.invalidate(for: bound, baseDirectory: AttachmentPaths.imagesDirectory)
@@ -100,6 +104,7 @@ struct NoteImageView: View {
         switch binding {
         case let .file(path, label, _):
             LocalImage(path: path, label: label, maxWidth: previewWidth, reloadToken: recheckToken) {
+                guard !decodeFailed else { return }
                 decodeFailed = true
                 if let bound {
                     AttachmentIntegrityCache.shared.invalidate(for: bound, baseDirectory: AttachmentPaths.imagesDirectory)
@@ -146,6 +151,7 @@ struct NoteAttachmentView: View {
     var blockId: String?
     var resolve: ((String) -> BlockAttachment)?
     var remove: ((String) async -> Void)?
+    var notifications: NotificationCenter = .default
 
     @State private var previewing: URL?
     @State private var previewWidth: CGFloat = 0
@@ -183,7 +189,7 @@ struct NoteAttachmentView: View {
             guard !Task.isCancelled else { return }
             verified = (key, intact)
         }
-        .onReceive(NotificationCenter.default.publisher(for: AttachmentOCRIndexer.attachmentLanded)) { _ in
+        .onReceive(notifications.publisher(for: AttachmentOCRIndexer.attachmentLanded)) { _ in
             if pendingKey != nil || binding.isWaiting {
                 if let bound = resolved.bound {
                     AttachmentIntegrityCache.shared.invalidate(for: bound, baseDirectory: AttachmentPaths.imagesDirectory)

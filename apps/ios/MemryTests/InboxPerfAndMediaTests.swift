@@ -4,6 +4,7 @@ import Foundation
 import MemryCore
 import os
 import PDFKit
+import SwiftUI
 import Testing
 import UIKit
 
@@ -458,5 +459,105 @@ struct OffMainDiskIOTests {
         )
         await redriver.redrive()
         #expect(landedCount.withLock { $0 == 1 })
+    }
+}
+
+extension KeyWindowSuites {
+    @Suite("Note image corrupt decode recovery")
+    @MainActor
+    struct NoteImageCorruptRecoveryTests {
+        @Test("corrupt size-matching image settles without infinite retry loop and recovers on attachmentLanded")
+        func corruptSizeMatchingImageSettlesAndRecoversOnAttachmentLanded() async throws {
+            let validPNG = try #require(Data(base64Encoded:
+                "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+            ))
+            let corruptBytes = Data(repeating: 0x00, count: validPNG.count)
+            let dir = FileManager.default.temporaryDirectory
+                .appendingPathComponent("memry-corrupt-loop-\(UUID().uuidString)", isDirectory: true)
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            let previousDir = AttachmentPaths.imagesDirectory
+            AttachmentPaths.imagesDirectory = dir
+            defer {
+                AttachmentPaths.imagesDirectory = previousDir
+                try? FileManager.default.removeItem(at: dir)
+            }
+
+            let filename = "corrupt-\(UUID().uuidString).png"
+            let fileURL = dir.appendingPathComponent(filename)
+            try corruptBytes.write(to: fileURL)
+
+            let attachment = CachedAttachment(
+                attachmentId: "att-corrupt-\(UUID().uuidString)",
+                manifest: #"{"size":\#(validPNG.count)}"#,
+                noteRefs: ["note-1"],
+                remoteSize: Int64(validPNG.count),
+                localPath: filename,
+                downloadedAt: nil,
+                unmeteredOnly: true,
+                pinned: false,
+                filename: filename,
+                mimeType: "image/png"
+            )
+            AttachmentIntegrityCache.shared.invalidate(for: attachment, baseDirectory: dir)
+
+            let center = NotificationCenter()
+            let resolveCount = OSAllocatedUnfairLock(initialState: 0)
+            let scene = try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+            let window = UIWindow(windowScene: scene)
+            window.frame = CGRect(x: 0, y: 0, width: 390, height: 844)
+            let host = UIHostingController(
+                rootView: NoteImageView(
+                    url: filename,
+                    name: filename,
+                    caption: nil,
+                    previewWidth: 200,
+                    resolve: { _ in
+                        resolveCount.withLock { $0 += 1 }
+                        return .bound(attachment: attachment)
+                    },
+                    notifications: center
+                )
+            )
+            window.rootViewController = host
+            window.makeKeyAndVisible()
+            defer {
+                window.isHidden = true
+                window.rootViewController = nil
+            }
+
+            host.view.layoutIfNeeded()
+            // Wait for initial verify -> decode failure -> single integrity re-check -> settled failure
+            // (4 body evaluations) to settle cleanly even under parallel test load.
+            let deadline = ContinuousClock.now + .seconds(2)
+            while resolveCount.withLock({ $0 }) < 4 && ContinuousClock.now < deadline {
+                try await Task.sleep(for: .milliseconds(25))
+            }
+            try await Task.sleep(for: .milliseconds(150))
+            let countAfterSettle = resolveCount.withLock { $0 }
+            #expect(countAfterSettle >= 4 && countAfterSettle <= 8, "unexpected render count before settle: \(countAfterSettle)")
+
+            // Wait again to prove the view has settled with zero retry loop.
+            try await Task.sleep(for: .milliseconds(250))
+            let countAfterWait = resolveCount.withLock { $0 }
+            #expect(countAfterWait == countAfterSettle, "corrupt image kept re-rendering: \(countAfterSettle) -> \(countAfterWait)")
+
+            // Replace with valid PNG bytes (via atomic temp replace so inode/mtime change) and notify landed.
+            let replacement = dir.appendingPathComponent("valid-\(UUID().uuidString).png")
+            try validPNG.write(to: replacement)
+            _ = try FileManager.default.replaceItemAt(fileURL, withItemAt: replacement)
+            center.post(name: AttachmentOCRIndexer.attachmentLanded, object: nil)
+
+            let maxPixels = LocalImage.targetPixelSize(maxWidth: 200, displayScale: window.screen.scale)
+            let recoverDeadline = ContinuousClock.now + .seconds(2)
+            while ImageThumbnailCache.shared.cached(url: fileURL, maxPixelSize: maxPixels) == nil && ContinuousClock.now < recoverDeadline {
+                try await Task.sleep(for: .milliseconds(25))
+            }
+            let countAfterLanded = resolveCount.withLock { $0 }
+            #expect(countAfterLanded > countAfterWait, "attachmentLanded did not trigger recovery")
+            #expect(
+                ImageThumbnailCache.shared.cached(url: fileURL, maxPixelSize: maxPixels) != nil,
+                "recovered valid PNG should decode and populate ImageThumbnailCache"
+            )
+        }
     }
 }
