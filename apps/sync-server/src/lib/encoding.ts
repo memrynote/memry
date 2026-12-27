@@ -20,6 +20,9 @@ export const safeBase64Encode = (input: ArrayBuffer | ArrayLike<number>): string
   return btoa(result)
 }
 
+const ED25519_PUBLIC_KEY_BYTES = 32
+const ED25519_SIGNATURE_BYTES = 64
+
 export const verifyEd25519 = async (
   publicKeyBase64: string,
   signatureBase64: string,
@@ -27,6 +30,13 @@ export const verifyEd25519 = async (
 ): Promise<boolean> => {
   const keyBytes = safeBase64Decode(publicKeyBase64)
   const sigBytes = safeBase64Decode(signatureBase64)
+
+  if (keyBytes.length !== ED25519_PUBLIC_KEY_BYTES) {
+    throw new AppError(ErrorCodes.VALIDATION_ERROR, 'Invalid Ed25519 public key length', 400)
+  }
+  if (sigBytes.length !== ED25519_SIGNATURE_BYTES) {
+    return false
+  }
 
   const cryptoKey = await crypto.subtle.importKey(
     'raw',
