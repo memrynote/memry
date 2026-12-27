@@ -397,7 +397,7 @@ mod tests {
         let dir = temp_dir("unknown-signer-rows");
         let db = open_data(&dir.path().join("data.db")).expect("db");
         db.call_blocking(|conn| {
-            let tx = conn.unchecked_transaction().expect("tx");
+            let tx = crate::storage::nested_tx::begin(conn).expect("tx");
             {
                 let mut stmt = tx
                     .prepare(

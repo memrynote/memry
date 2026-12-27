@@ -419,7 +419,7 @@ mod tests {
     fn candidates_and_is_candidate_plans_avoid_scans_pre_and_post_analyze() {
         let (db, _dir) = test_db("revive-plans");
         db.call_blocking(|conn| {
-            let tx = conn.unchecked_transaction().expect("tx");
+            let tx = nested_tx::begin(conn).expect("tx");
             {
                 let mut item_stmt = tx
                     .prepare(

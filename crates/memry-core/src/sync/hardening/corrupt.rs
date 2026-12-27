@@ -214,7 +214,7 @@ mod tests {
         let total = MAX_PER_RUN + 5;
 
         db.call_blocking(|conn| {
-            let tx = conn.unchecked_transaction().expect("tx");
+            let tx = crate::storage::nested_tx::begin(conn).expect("tx");
             {
                 let mut stmt = tx
                     .prepare(
@@ -249,7 +249,7 @@ mod tests {
         let now = 10 * RETRY_COOLDOWN_MS;
 
         db.call_blocking(|conn| {
-            let tx = conn.unchecked_transaction().expect("tx");
+            let tx = crate::storage::nested_tx::begin(conn).expect("tx");
             {
                 let mut stmt = tx
                     .prepare(
