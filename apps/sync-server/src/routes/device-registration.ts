@@ -84,7 +84,12 @@ export const registerDevice = async (c: Context<AppContext>): Promise<Response> 
        SELECT 1 FROM devices WHERE user_id = ? AND auth_public_key = ? AND revoked_at IS NULL
      ) OR (SELECT COUNT(*) FROM devices WHERE user_id = ? AND revoked_at IS NULL) < ?
      ON CONFLICT(user_id, auth_public_key) DO UPDATE SET
-       name = excluded.name,
+       -- Keep a live device's custom label on renewal; clients send their hardware name
+       -- on re-registration, while explicit renames go through PATCH /devices/:id (#8106).
+       name = CASE
+         WHEN devices.revoked_at IS NULL AND TRIM(devices.name) != '' THEN devices.name
+         ELSE excluded.name
+       END,
        platform = excluded.platform,
        -- Same key, same hardware: an older build of the app re-registering
        -- sends no form factor and must not erase the one already known.
