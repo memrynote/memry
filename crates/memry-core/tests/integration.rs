@@ -201,6 +201,8 @@ mod calendar_write_vectors;
 mod checklist_plain_proptest;
 #[path = "checklist_plain_vectors.rs"]
 mod checklist_plain_vectors;
+#[path = "core_perf_parity.rs"]
+mod core_perf_parity;
 #[path = "corrupt_recovery.rs"]
 mod corrupt_recovery;
 #[path = "crdt_batch_replay_and_checkbox.rs"]

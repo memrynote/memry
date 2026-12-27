@@ -17,7 +17,7 @@ use rusqlite::{Connection, OpenFlags, params};
 use crate::api::errors::StorageError;
 use crate::domain::note_stats::FileTags;
 use crate::domain::notes::failed;
-use crate::domain::tags::tag_key;
+use crate::domain::tags::{fold, tag_key};
 use crate::storage::pragmas::BUSY_TIMEOUT_MS;
 
 /// Maximum rows returned per kind (notes, then journal days), matching `tags::tagged_notes`.
@@ -297,6 +297,70 @@ pub fn file_tags_with_dates_of(
         );
     }
     Ok(out)
+}
+
+/// Note ids in `note_stats` whose `header_tags` carry a tag whose [`fold`]
+/// equals `wanted` (already folded), or a `/` descendant when `descendants` is
+/// true. Uses a byte pre-check on pure-ASCII unescaped JSON rows to skip JSON
+/// parsing for non-matching notes without false negatives.
+pub fn matching_header_note_ids_by_fold(
+    index: &Connection,
+    wanted: &str,
+    descendants: bool,
+) -> Result<HashSet<String>, StorageError> {
+    let ascii_needle = (wanted.is_ascii() && !wanted.is_empty()).then_some(wanted.as_bytes());
+    let mut stmt = index
+        .prepare_cached("SELECT note_id, header_tags FROM note_stats WHERE header_tags <> '[]'")
+        .map_err(failed)?;
+    let mut rows = stmt.query([]).map_err(failed)?;
+    let mut matched = HashSet::new();
+    while let Some(row) = rows.next().map_err(failed)? {
+        let rusqlite::types::ValueRef::Text(raw_bytes) = row.get_ref(1).map_err(failed)? else {
+            continue;
+        };
+        if let Some(needle) = ascii_needle
+            && raw_bytes.is_ascii()
+            && !raw_bytes.contains(&b'\\')
+            && !json_ascii_may_match(raw_bytes, needle, descendants)
+        {
+            continue;
+        }
+        let Ok(raw) = std::str::from_utf8(raw_bytes) else {
+            continue;
+        };
+        let tags: Vec<String> =
+            serde_json::from_str(raw).map_err(|error| StorageError::Failed {
+                what: format!("a note_stats list will not parse: {error}"),
+            })?;
+        let hit = tags.iter().any(|tag| {
+            let folded = fold(tag);
+            folded == wanted
+                || (descendants
+                    && folded
+                        .strip_prefix(wanted)
+                        .is_some_and(|rest| rest.starts_with('/')))
+        });
+        if hit {
+            matched.insert(row.get::<_, String>(0).map_err(failed)?);
+        }
+    }
+    Ok(matched)
+}
+
+fn json_ascii_may_match(raw: &[u8], wanted: &[u8], descendants: bool) -> bool {
+    let len = wanted.len();
+    if raw.len() < len + 2 {
+        return false;
+    }
+    for i in 0..=raw.len() - len - 2 {
+        if raw[i] == b'"'
+            && raw[i + 1..i + 1 + len].eq_ignore_ascii_case(wanted)
+            && (raw[i + 1 + len] == b'"' || (descendants && raw[i + 1 + len] == b'/'))
+        {
+            return true;
+        }
+    }
+    false
 }
 
 fn contains_ascii_ci(haystack: &[u8], needle: &[u8]) -> bool {

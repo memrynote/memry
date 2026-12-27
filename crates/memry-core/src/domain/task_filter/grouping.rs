@@ -157,17 +157,15 @@ fn group_by_project(tasks: &[&FilterTask], projects: &[FilterProject]) -> Vec<Ta
         .map(|project| (project.id.as_str(), project))
         .collect();
     let mut buckets: Vec<(&FilterProject, Vec<&FilterTask>)> = Vec::new();
+    let mut bucket_index: HashMap<&str, usize> = HashMap::new();
     let mut no_project = Vec::new();
     for &task in tasks {
-        if let Some((_, bucket)) = buckets
-            .iter_mut()
-            .find(|(project, _)| project.id == task.project_id)
+        if let Some(&idx) = bucket_index.get(task.project_id.as_str()) {
+            buckets[idx].1.push(task);
+        } else if !task.project_id.is_empty()
+            && let Some(&project) = by_id.get(task.project_id.as_str())
         {
-            bucket.push(task);
-        } else if let Some(project) = by_id
-            .get(task.project_id.as_str())
-            .filter(|_| !task.project_id.is_empty())
-        {
+            bucket_index.insert(project.id.as_str(), buckets.len());
             buckets.push((project, vec![task]));
         } else {
             no_project.push(task);
@@ -307,6 +305,7 @@ fn bucket_tasks_by_note<'a>(
     note_index: &'a HashMap<String, TaskNoteInfo>,
 ) -> (Vec<NoteBucket<'a>>, Vec<&'a FilterTask>) {
     let mut by_note: Vec<NoteBucket<'a>> = Vec::new();
+    let mut note_pos: HashMap<&'a str, usize> = HashMap::new();
     let mut unfiled = Vec::new();
     for &task in tasks {
         // An empty id is falsy in the TypeScript and resolves to no note.
@@ -317,12 +316,14 @@ fn bucket_tasks_by_note<'a>(
             unfiled.push(task);
             continue;
         };
-        match by_note.iter_mut().find(|bucket| bucket.note.id == note.id) {
-            Some(bucket) => bucket.tasks.push(task),
-            None => by_note.push(NoteBucket {
+        if let Some(&idx) = note_pos.get(note.id.as_str()) {
+            by_note[idx].tasks.push(task);
+        } else {
+            note_pos.insert(note.id.as_str(), by_note.len());
+            by_note.push(NoteBucket {
                 note,
                 tasks: vec![task],
-            }),
+            });
         }
     }
     (by_note, unfiled)
@@ -334,16 +335,19 @@ fn group_by_folder(
 ) -> Vec<TaskGroup> {
     let (by_note, unfiled) = bucket_tasks_by_note(tasks, note_index);
     let mut by_folder: Vec<(&str, Vec<&FilterTask>)> = Vec::new();
+    let mut folder_pos: HashMap<&str, usize> = HashMap::new();
     for bucket in by_note {
         let path = bucket.note.folder_path.as_str();
-        match by_folder.iter_mut().find(|(listed, _)| *listed == path) {
-            Some((_, folder_tasks)) => folder_tasks.extend(bucket.tasks),
-            None => by_folder.push((path, bucket.tasks)),
+        if let Some(&idx) = folder_pos.get(path) {
+            by_folder[idx].1.extend(bucket.tasks);
+        } else {
+            folder_pos.insert(path, by_folder.len());
+            by_folder.push((path, bucket.tasks));
         }
     }
-    let root = by_folder
-        .iter()
-        .position(|(path, _)| path.is_empty())
+    let root = folder_pos
+        .get("")
+        .copied()
         .map(|index| by_folder.remove(index).1);
     by_folder.sort_by(|(a, _), (b, _)| locale_compare(a, b));
 
