@@ -1,23 +1,15 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Picker, usePickerContext, usePickerSearch } from '@/components/ui/picker'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Minus, Plus, Undo } from '@/lib/icons'
 import { useTheme } from 'next-themes'
 import { useGeneralSettings } from '@/hooks/use-general-settings'
 import { windowApi } from '@/services/window-service'
-import { useSystemFonts, type SystemFontsState } from '@/hooks/use-system-fonts'
+import { useSystemFonts } from '@/hooks/use-system-fonts'
 import {
-  BUILT_IN_FONT_FAMILIES,
-  FONT_FAMILY_MAP,
   fontChoiceFromSettings,
-  fontChoiceKey,
   fontChoiceToSettings,
-  isFontInstalled,
-  parseFontChoiceKey,
-  type BuiltInFontFamily,
-  type FontChoice
+  parseFontChoiceKey
 } from '@/lib/interface-font'
 import { toast } from 'sonner'
-import { cn } from '@/lib/utils'
 import { useT } from '@memry/i18n/renderer'
 import {
   resolveFontSizePx,
@@ -58,11 +50,11 @@ import {
   SettingsGroup,
   SettingRow,
   ACCENT_SWITCH,
-  COMPACT_SELECT,
   SEGMENTED,
   SEGMENT_ITEM,
   SETTINGS_CARD
 } from '@/components/settings/settings-primitives'
+import { FontFamilyPicker } from './font-family-picker'
 
 const STEP_BUTTON =
   'flex items-center justify-center size-6 rounded-md shrink-0 text-muted-foreground transition-colors cursor-pointer hover:text-foreground disabled:cursor-default disabled:opacity-40 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring'
@@ -226,167 +218,6 @@ function Stepper({
         </button>
       </div>
     </div>
-  )
-}
-
-const BUILT_IN_FONT_LABEL_KEYS: Record<BuiltInFontFamily, string> = {
-  system: 'system',
-  'sans-serif': 'sansSerif',
-  serif: 'serif',
-  gelasio: 'gelasio',
-  geist: 'geist',
-  inter: 'inter',
-  monospace: 'monospace'
-}
-
-const systemFontStack = (family: string): string => `"${family}"`
-
-interface FontPickerItem {
-  key: string
-  label: string
-  stack: string
-  notInstalled?: boolean
-}
-
-// Rendered inside <Picker> so it can read the search query from context.
-function FontFamilyPickerList({
-  choice,
-  systemFonts
-}: {
-  choice: FontChoice
-  systemFonts: SystemFontsState
-}): React.JSX.Element {
-  const { t } = useT('settings')
-  const { searchQuery } = usePickerContext()
-
-  const builtInItems = useMemo<FontPickerItem[]>(
-    () =>
-      BUILT_IN_FONT_FAMILIES.map((family) => ({
-        key: fontChoiceKey({ kind: 'builtin', family }),
-        label: t(`appearance.typography.fontFamily.options.${BUILT_IN_FONT_LABEL_KEYS[family]}`),
-        stack: FONT_FAMILY_MAP[family]
-      })),
-    [t]
-  )
-
-  const systemItems = useMemo<FontPickerItem[]>(() => {
-    const families = systemFonts.status === 'ready' ? systemFonts.families : []
-    const items: FontPickerItem[] = families.map((family) => ({
-      key: fontChoiceKey({ kind: 'system', family }),
-      label: family,
-      stack: systemFontStack(family)
-    }))
-
-    // A family saved before this picker shipped, or uninstalled since, is in no
-    // enumeration. List it anyway so the saved selection stays visible, and only
-    // this row needs the installed check — everything else was just enumerated.
-    const selected = choice.kind === 'system' ? choice.family : null
-    if (selected && !families.includes(selected)) {
-      items.unshift({
-        key: fontChoiceKey({ kind: 'system', family: selected }),
-        label: selected,
-        stack: systemFontStack(selected),
-        notInstalled: !isFontInstalled(selected)
-      })
-    }
-
-    return items
-  }, [choice, systemFonts])
-
-  const filteredBuiltIn = usePickerSearch(builtInItems, ['label'], searchQuery)
-  const filteredSystem = usePickerSearch(systemItems, ['label'], searchQuery)
-
-  const systemStatus =
-    systemFonts.status === 'loading'
-      ? t('appearance.typography.fontFamily.loading')
-      : systemFonts.status === 'unavailable'
-        ? t('appearance.typography.fontFamily.unavailable')
-        : null
-
-  if (filteredBuiltIn.length === 0 && filteredSystem.length === 0 && !systemStatus) {
-    return <Picker.Empty message={t('appearance.typography.fontFamily.empty')} />
-  }
-
-  return (
-    // Radix bounds the popover to the room it measured, which is several
-    // hundred pixels and grows with the window. Cap the list instead so the
-    // picker is the same readable height everywhere.
-    <Picker.List className="max-h-72 overflow-y-auto">
-      {filteredBuiltIn.length > 0 && (
-        <Picker.Section label={t('appearance.typography.fontFamily.sections.builtin')}>
-          {filteredBuiltIn.map((item) => (
-            <Picker.Item
-              key={item.key}
-              value={item.key}
-              label={item.label}
-              indicator="check"
-              className="w-full"
-              style={item.stack ? { fontFamily: item.stack } : undefined}
-            />
-          ))}
-        </Picker.Section>
-      )}
-
-      {(filteredSystem.length > 0 || systemStatus) && (
-        <>
-          <Picker.Separator />
-          <Picker.Section label={t('appearance.typography.fontFamily.sections.system')}>
-            {systemStatus && <p className="py-1.5 px-2 text-muted-foreground">{systemStatus}</p>}
-            {filteredSystem.map((item) => (
-              <Picker.Item
-                key={item.key}
-                value={item.key}
-                label={item.label}
-                description={
-                  item.notInstalled ? t('appearance.typography.fontFamily.notInstalled') : undefined
-                }
-                indicator="check"
-                className="w-full"
-                style={{ fontFamily: item.stack }}
-              />
-            ))}
-          </Picker.Section>
-        </>
-      )}
-    </Picker.List>
-  )
-}
-
-function FontFamilyPicker({
-  choice,
-  systemFonts,
-  onSelect
-}: {
-  choice: FontChoice
-  systemFonts: SystemFontsState
-  onSelect: (key: string) => void
-}): React.JSX.Element {
-  const { t } = useT('settings')
-
-  const label =
-    choice.kind === 'builtin'
-      ? t(`appearance.typography.fontFamily.options.${BUILT_IN_FONT_LABEL_KEYS[choice.family]}`)
-      : choice.family
-  const stack =
-    choice.kind === 'builtin' ? FONT_FAMILY_MAP[choice.family] : systemFontStack(choice.family)
-
-  return (
-    <Picker modal value={fontChoiceKey(choice)} onValueChange={onSelect}>
-      <Picker.Trigger
-        variant="button"
-        chevron
-        className={cn(COMPACT_SELECT, 'max-w-56')}
-        aria-label={t('appearance.typography.fontFamily.label')}
-      >
-        <span className="truncate" style={stack ? { fontFamily: stack } : undefined}>
-          {label}
-        </span>
-      </Picker.Trigger>
-      <Picker.Content width={264} align="end">
-        <Picker.Search placeholder={t('appearance.typography.fontFamily.searchPlaceholder')} />
-        <FontFamilyPickerList choice={choice} systemFonts={systemFonts} />
-      </Picker.Content>
-    </Picker>
   )
 }
 
