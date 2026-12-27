@@ -84,8 +84,17 @@ impl PushCoordinator {
                     .crdt_update_ceiling
                     .size()
                     .clamp(1, MAX_CRDT_UPDATE_BATCH_DOCS);
+                // When the ceiling has been halved to 1, still probe for at least 2
+                // eligible docs at wave start so a true solo interactive edit stays on
+                // `/sync/crdt/updates` while a multi-doc backlog sends 1-doc recovery
+                // probes through `push-batch` so `answered(1)` can raise the ceiling.
+                let claim_goal = if batches_started == 0 {
+                    target_size.max(2)
+                } else {
+                    target_size
+                };
 
-                if ready_overflow.len() < target_size {
+                if ready_overflow.len() < claim_goal {
                     let mut skip: Vec<String> = deferred_docs
                         .iter()
                         .chain(in_flight_docs.iter())
@@ -93,7 +102,7 @@ impl PushCoordinator {
                         .chain(ready_overflow.iter().map(|d| &d.doc_id))
                         .cloned()
                         .collect();
-                    let need = target_size - ready_overflow.len();
+                    let need = claim_goal - ready_overflow.len();
                     let claimed = self
                         .claim_crdt_updates_for_batch(need, &mut skip, &mut fallback_docs)
                         .await?;
@@ -158,7 +167,7 @@ impl PushCoordinator {
                 if batch.is_empty() {
                     continue;
                 }
-                if batches_started == 0 && batch.len() < 2 {
+                if batches_started == 0 && target_size > 1 && batch.len() < 2 {
                     stop_spawning = true;
                     break;
                 }

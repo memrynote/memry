@@ -104,6 +104,8 @@ struct BatchFakeState {
     stored_updates: HashMap<String, Vec<(i64, String)>>,
     /// Order in which routes & items arrived (e.g. `"crdt:j2026-05-01"`, `"delete:j2026-05-01"`).
     events: Vec<String>,
+    /// Batch sizes received on `POST /sync/crdt/updates/push-batch`, in order.
+    batch_sizes: Vec<usize>,
     by_route: BTreeMap<String, usize>,
     in_flight: usize,
     max_in_flight: usize,
@@ -120,11 +122,20 @@ impl BatchFakeServer {
                 config,
                 stored_updates: HashMap::new(),
                 events: Vec::new(),
+                batch_sizes: Vec::new(),
                 by_route: BTreeMap::new(),
                 in_flight: 0,
                 max_in_flight: 0,
             })),
         })
+    }
+
+    fn batch_sizes(&self) -> Vec<usize> {
+        self.state.lock().unwrap().batch_sizes.clone()
+    }
+
+    fn clear_503_cap(&self) {
+        self.state.lock().unwrap().config.fail_503_above = None;
     }
 
     fn route_count(&self, route: &str) -> usize {
@@ -238,6 +249,7 @@ impl Transport for BatchFakeServer {
                         ))
                     } else {
                         let items = parsed["items"].as_array().cloned().unwrap_or_default();
+                        s.batch_sizes.push(items.len());
                         if s.config.fail_503_above.is_some_and(|cap| items.len() > cap) {
                             Ok(json_resp(
                                 503,
@@ -868,6 +880,68 @@ async fn oversized_and_null_payload_docs_fall_back_while_siblings_batch() {
     assert_eq!(*snap.0.lock().unwrap(), vec!["big_doc".to_owned()]);
 }
 
+#[tokio::test]
+async fn halved_ceiling_at_one_recovers_across_wave_boundary() {
+    let db = scratch_db();
+    // Wave 1: 2 docs queued; server returns 503 on >1 items so ceiling halves 50 -> 1,
+    // then answers 2 clean 1-doc probes (clean = 2 < 3, ceiling remains 1 at wave end).
+    let server = BatchFakeServer::new(ServerConfig {
+        fail_503_above: Some(1),
+        ..Default::default()
+    });
+    for i in 0..2 {
+        let id = format!("w1_{i}");
+        db.call_blocking(move |conn| {
+            outbox::commit(
+                conn,
+                &Change::crdt_update("note", &id, sample_yjs_update(&id)),
+                1,
+                |_| Ok::<(), StorageError>(()),
+            )?;
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    let push = make_coordinator(&db, Arc::clone(&server), None, None);
+    let r1 = push.drain_wave().await.expect("wave 1 drains at size 1");
+    assert_eq!(r1.crdt_updates, 2);
+    assert_eq!(outbox_depth(&db), 0);
+    assert_eq!(server.batch_sizes(), vec![2, 1, 1]);
+    assert_eq!(server.route_count("POST /sync/crdt/updates"), 0);
+
+    // Wave 2: server healthy again; queue 8 more docs. Must NOT deadlock on single-note
+    // fallback: 1-doc probe hits clean=3, raises ceiling 1 -> 2, then batches >= 2 docs.
+    server.clear_503_cap();
+    for i in 0..8 {
+        let id = format!("w2_{i}");
+        db.call_blocking(move |conn| {
+            outbox::commit(
+                conn,
+                &Change::crdt_update("note", &id, sample_yjs_update(&id)),
+                2,
+                |_| Ok::<(), StorageError>(()),
+            )?;
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    let r2 = push.drain_wave().await.expect("wave 2 recovers batching");
+    assert_eq!(r2.crdt_updates, 8);
+    assert_eq!(outbox_depth(&db), 0);
+    assert_eq!(
+        server.route_count("POST /sync/crdt/updates"),
+        0,
+        "must stay on push-batch and recover ceiling instead of permanently falling back"
+    );
+    let wave2_sizes = &server.batch_sizes()[3..];
+    assert!(
+        wave2_sizes.iter().any(|&sz| sz >= 2),
+        "ceiling must recover above 1 across wave boundary: {wave2_sizes:?}"
+    );
+}
+
 #[test]
 fn claim_crdt_update_docs_uses_indexed_plans() {
     let db = scratch_db();
@@ -877,6 +951,19 @@ fn claim_crdt_update_docs_uses_indexed_plans() {
             .map_err(|e| StorageError::Failed {
                 what: e.to_string(),
             })?;
+        // Mix 2,000 non-CRDT task rows with 200 note + 50 journal CRDT rows so
+        // ANALYZE exercises realistic outbox selectivity.
+        for i in 0..2000 {
+            let id = format!("task_{i:04}");
+            tx.execute(
+                "INSERT INTO outbox (item_type, item_id, op, payload, enqueued_at)
+                 VALUES ('task', ?1, 'upsert', NULL, 1)",
+                rusqlite::params![id],
+            )
+            .map_err(|e| StorageError::Failed {
+                what: e.to_string(),
+            })?;
+        }
         for i in 0..200 {
             let id = format!("note_{i:04}");
             tx.execute(
@@ -888,73 +975,107 @@ fn claim_crdt_update_docs_uses_indexed_plans() {
                 what: e.to_string(),
             })?;
         }
+        for i in 0..50 {
+            let id = format!("j2026-01-{:02}_{i:02}", (i % 28) + 1);
+            tx.execute(
+                "INSERT INTO outbox (item_type, item_id, op, payload, enqueued_at)
+                 VALUES ('journal', ?1, 'crdt-update', X'0102', 1)",
+                rusqlite::params![id],
+            )
+            .map_err(|e| StorageError::Failed {
+                what: e.to_string(),
+            })?;
+        }
         tx.commit().map_err(|e| StorageError::Failed {
             what: e.to_string(),
         })?;
 
-        let plan1: Vec<String> = conn
-            .prepare(
-                "EXPLAIN QUERY PLAN
-                 SELECT o.item_id, MIN(o.item_type)
-                   FROM outbox o
-                  WHERE o.op = 'crdt-update'
-                    AND (o.next_attempt_at IS NULL OR o.next_attempt_at <= 1000)
-                    AND o.item_id NOT IN (SELECT value FROM json_each('[]'))
-                    AND NOT EXISTS (
-                        SELECT 1 FROM outbox held
-                         WHERE held.op = 'crdt-update'
-                           AND held.item_id = o.item_id
-                           AND held.id < o.id
-                           AND held.next_attempt_at IS NOT NULL
-                           AND held.next_attempt_at > 1000
-                    )
-                  GROUP BY o.item_id
-                  ORDER BY o.item_id
-                  LIMIT 50",
-            )
-            .unwrap()
-            .query_map([], |r| r.get::<_, String>(3))
-            .unwrap()
-            .map(Result::unwrap)
-            .collect();
-        assert!(
-            plan1.iter().any(|l| l.contains("idx_outbox_crdt_held")),
-            "Query 1 must use idx_outbox_crdt_held: {plan1:?}"
-        );
+        let check_plans = |phase: &str| {
+            let plan1: Vec<String> = conn
+                .prepare(
+                    "EXPLAIN QUERY PLAN
+                     SELECT DISTINCT o.item_id
+                       FROM outbox o
+                      WHERE o.item_type IN ('note', 'journal')
+                        AND o.op = 'crdt-update'
+                        AND (o.next_attempt_at IS NULL OR o.next_attempt_at <= 1000)
+                        AND o.item_id NOT IN (SELECT value FROM json_each('[]'))
+                        AND NOT EXISTS (
+                            SELECT 1 FROM outbox held
+                             WHERE held.op = 'crdt-update'
+                               AND held.item_id = o.item_id
+                               AND held.id < o.id
+                               AND held.next_attempt_at IS NOT NULL
+                               AND held.next_attempt_at > 1000
+                        )
+                      ORDER BY o.item_id
+                      LIMIT 50",
+                )
+                .unwrap()
+                .query_map([], |r| r.get::<_, String>(3))
+                .unwrap()
+                .map(Result::unwrap)
+                .collect();
+            assert!(
+                !plan1
+                    .iter()
+                    .any(|l| l.contains("SCAN o") || l.contains("SCAN outbox")),
+                "{phase}: Query 1 must not full-scan outbox: {plan1:?}"
+            );
+            assert!(
+                plan1.iter().any(|l| l.contains("outbox_item")),
+                "{phase}: Query 1 must use outbox_item: {plan1:?}"
+            );
+            assert!(
+                plan1.iter().any(|l| l.contains("idx_outbox_crdt_held")),
+                "{phase}: Query 1 must use idx_outbox_crdt_held: {plan1:?}"
+            );
 
-        let plan2: Vec<String> = conn
-            .prepare(
-                "EXPLAIN QUERY PLAN
-                 SELECT id, item_type, item_id, op, payload, enqueued_at,
-                        attempt_count, last_error, next_attempt_at
-                   FROM outbox
-                  WHERE item_type IN (SELECT value FROM json_each('[\"note\",\"journal\"]'))
-                    AND item_id IN (SELECT value FROM json_each('[\"note_0001\"]'))
-                    AND op = 'crdt-update'
-                    AND (next_attempt_at IS NULL OR next_attempt_at <= 1000)
-                    AND NOT EXISTS (
-                        SELECT 1 FROM outbox held
-                         WHERE held.op = 'crdt-update'
-                           AND held.item_id = outbox.item_id
-                           AND held.id < outbox.id
-                           AND held.next_attempt_at IS NOT NULL
-                           AND held.next_attempt_at > 1000
-                    )
-                  ORDER BY item_id, id",
-            )
-            .unwrap()
-            .query_map([], |r| r.get::<_, String>(3))
-            .unwrap()
-            .map(Result::unwrap)
-            .collect();
-        assert!(
-            plan2.iter().any(|l| l.contains("outbox_item")),
-            "Query 2 must use outbox_item index: {plan2:?}"
-        );
-        assert!(
-            plan2.iter().any(|l| l.contains("idx_outbox_crdt_held")),
-            "Query 2 must use idx_outbox_crdt_held: {plan2:?}"
-        );
+            let plan2: Vec<String> = conn
+                .prepare(
+                    "EXPLAIN QUERY PLAN
+                     SELECT id, item_type, item_id, op, payload, enqueued_at,
+                            attempt_count, last_error, next_attempt_at
+                       FROM outbox
+                      WHERE item_type IN ('note', 'journal')
+                        AND item_id IN (SELECT value FROM json_each('[\"note_0001\"]'))
+                        AND op = 'crdt-update'
+                        AND (next_attempt_at IS NULL OR next_attempt_at <= 1000)
+                        AND NOT EXISTS (
+                            SELECT 1 FROM outbox held
+                             WHERE held.op = 'crdt-update'
+                               AND held.item_id = outbox.item_id
+                               AND held.id < outbox.id
+                               AND held.next_attempt_at IS NOT NULL
+                               AND held.next_attempt_at > 1000
+                        )
+                      ORDER BY item_id, id",
+                )
+                .unwrap()
+                .query_map([], |r| r.get::<_, String>(3))
+                .unwrap()
+                .map(Result::unwrap)
+                .collect();
+            assert!(
+                !plan2.iter().any(|l| l.contains("SCAN outbox")),
+                "{phase}: Query 2 must not full-scan outbox: {plan2:?}"
+            );
+            assert!(
+                plan2.iter().any(|l| l.contains("outbox_item")),
+                "{phase}: Query 2 must use outbox_item index: {plan2:?}"
+            );
+            assert!(
+                plan2.iter().any(|l| l.contains("idx_outbox_crdt_held")),
+                "{phase}: Query 2 must use idx_outbox_crdt_held: {plan2:?}"
+            );
+        };
+
+        check_plans("pre-ANALYZE");
+        conn.execute_batch("ANALYZE")
+            .map_err(|e| StorageError::Failed {
+                what: e.to_string(),
+            })?;
+        check_plans("post-ANALYZE");
         Ok(())
     })
     .unwrap();

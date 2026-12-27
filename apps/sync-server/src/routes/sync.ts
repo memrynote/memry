@@ -1027,24 +1027,21 @@ const handleCrdtUpdateBatchPush = async (c: Context<AppContext>): Promise<Respon
   parsed.items.forEach((entry, index) => {
     try {
       if (entry.updates.length > CRDT_UPDATE_BATCH_MAX_UPDATES_PER_NOTE) {
-        throw new AppError(
-          ErrorCodes.VALIDATION_ERROR,
-          `Too many updates for note (max ${CRDT_UPDATE_BATCH_MAX_UPDATES_PER_NOTE})`,
-          400
-        )
+        const message = `Too many updates for note (max ${CRDT_UPDATE_BATCH_MAX_UPDATES_PER_NOTE})`
+        logSyncValidationFailure({ transport: 'crdt', endpoint, issue: message })
+        throw new AppError(ErrorCodes.VALIDATION_ERROR, message, 400)
       }
       const buffers: ArrayBuffer[] = []
       for (const rawUpdate of entry.updates) {
         if (typeof rawUpdate !== 'string' || rawUpdate.length > MAX_UPDATE_BYTES * 2) {
-          throw new AppError(ErrorCodes.VALIDATION_ERROR, 'Invalid CRDT update payload', 400)
+          const message = 'Invalid CRDT update payload'
+          logSyncValidationFailure({ transport: 'crdt', endpoint, issue: message })
+          throw new AppError(ErrorCodes.VALIDATION_ERROR, message, 400)
         }
         buffers.push(decodeCrdtPayload(rawUpdate, endpoint, 'Individual update exceeds 5MB limit'))
       }
       decoded.push({ index, noteId: entry.noteId, updates: buffers })
     } catch (error) {
-      if (error instanceof AppError && error.code === ErrorCodes.VALIDATION_ERROR) {
-        logSyncValidationFailure({ transport: 'crdt', endpoint, issue: error.message })
-      }
       results[index] = {
         noteId: entry.noteId,
         accepted: false,

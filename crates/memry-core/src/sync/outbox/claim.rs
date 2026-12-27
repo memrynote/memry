@@ -294,9 +294,10 @@ pub fn claim_crdt_update_docs(
     })?;
     let mut id_stmt = conn
         .prepare_cached(&format!(
-            "SELECT o.item_id, MIN(o.item_type)
+            "SELECT DISTINCT o.item_id
                FROM outbox o
-              WHERE o.op = '{OP_CRDT_UPDATE}'
+              WHERE o.item_type IN ('note', 'journal')
+                AND o.op = '{OP_CRDT_UPDATE}'
                 AND (o.next_attempt_at IS NULL OR o.next_attempt_at <= ?1)
                 AND o.item_id NOT IN (SELECT value FROM json_each(?2))
                 AND NOT EXISTS (
@@ -307,32 +308,21 @@ pub fn claim_crdt_update_docs(
                        AND held.next_attempt_at IS NOT NULL
                        AND held.next_attempt_at > ?1
                 )
-              GROUP BY o.item_id
               ORDER BY o.item_id
               LIMIT ?3"
         ))
         .map_err(failed)?;
-    let claimed_pairs: Vec<(String, String)> = id_stmt
+    let doc_ids: Vec<String> = id_stmt
         .query_map(params![now_ms, skipped, max_docs as i64], |row| {
-            Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+            row.get::<_, String>(0)
         })
         .map_err(failed)?
         .collect::<Result<Vec<_>, _>>()
         .map_err(failed)?;
-    if claimed_pairs.is_empty() {
+    if doc_ids.is_empty() {
         return Ok(Vec::new());
     }
 
-    let doc_ids: Vec<&str> = claimed_pairs.iter().map(|(id, _)| id.as_str()).collect();
-    let mut item_types: Vec<&str> = vec!["note", "journal"];
-    for (_, ty) in &claimed_pairs {
-        if !item_types.contains(&ty.as_str()) {
-            item_types.push(ty.as_str());
-        }
-    }
-    let types_json = serde_json::to_string(&item_types).map_err(|error| StorageError::Failed {
-        what: format!("could not encode claimed item types: {error}"),
-    })?;
     let ids_json = serde_json::to_string(&doc_ids).map_err(|error| StorageError::Failed {
         what: format!("could not encode claimed documents: {error}"),
     })?;
@@ -341,23 +331,23 @@ pub fn claim_crdt_update_docs(
             "SELECT id, item_type, item_id, op, payload, enqueued_at,
                     attempt_count, last_error, next_attempt_at
                FROM outbox
-              WHERE item_type IN (SELECT value FROM json_each(?1))
-                AND item_id IN (SELECT value FROM json_each(?2))
+              WHERE item_type IN ('note', 'journal')
+                AND item_id IN (SELECT value FROM json_each(?1))
                 AND op = '{OP_CRDT_UPDATE}'
-                AND (next_attempt_at IS NULL OR next_attempt_at <= ?3)
+                AND (next_attempt_at IS NULL OR next_attempt_at <= ?2)
                 AND NOT EXISTS (
                     SELECT 1 FROM outbox held
                      WHERE held.op = '{OP_CRDT_UPDATE}'
                        AND held.item_id = outbox.item_id
                        AND held.id < outbox.id
                        AND held.next_attempt_at IS NOT NULL
-                       AND held.next_attempt_at > ?3
+                       AND held.next_attempt_at > ?2
                 )
               ORDER BY item_id, id"
         ))
         .map_err(failed)?;
     let all_rows: Vec<OutboxRow> = row_stmt
-        .query_map(params![types_json, ids_json, now_ms], |row| {
+        .query_map(params![ids_json, now_ms], |row| {
             Ok(OutboxRow {
                 id: row.get(0)?,
                 item_type: row.get(1)?,
@@ -374,8 +364,7 @@ pub fn claim_crdt_update_docs(
         .collect::<Result<Vec<_>, _>>()
         .map_err(failed)?;
 
-    let mut grouped: Vec<(String, String, Vec<OutboxRow>)> =
-        Vec::with_capacity(claimed_pairs.len());
+    let mut grouped: Vec<(String, String, Vec<OutboxRow>)> = Vec::with_capacity(doc_ids.len());
     for row in all_rows {
         match grouped.last_mut() {
             Some((_, last_id, rows)) if *last_id == row.item_id => rows.push(row),
