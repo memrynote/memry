@@ -23,9 +23,11 @@ import { createLogger } from '@/lib/logger'
 import { typingHoldOf } from '@/sync/typing-hold'
 import { trackRendererError } from '@/lib/telemetry-diagnostics'
 import { isEditingWikiLinkText } from '../wiki-link-edit-plugin'
+import { activeNoteEditors, getActiveNoteEditor } from './active-note-editor-registry'
+
+export { getActiveNoteEditor }
 
 const log = createLogger('Hook:EditorSync')
-const activeNoteEditors = new Map<string, any>()
 
 /**
  * The block to exempt from wiki-link promotion, or undefined when there is none.
@@ -297,11 +299,6 @@ function clearYjsUndoHistory(editor: any): void {
   const undoManager = yUndoPluginKey.getState(state)?.undoManager
   undoManager?.clear?.(true, true)
   undoManager?.stopCapturing?.()
-}
-
-export function getActiveNoteEditor(noteId?: string): any {
-  if (!noteId) return null
-  return activeNoteEditors.get(noteId) ?? null
 }
 
 export async function extractMarkdownFromActiveEditor(noteId?: string): Promise<string | null> {

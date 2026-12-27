@@ -24,7 +24,7 @@ import { createLogger } from '@/lib/logger'
 import { FILE_VIEW_STATE_KEYS } from '@/pages/file-view-state'
 import { notesService } from '@/services/notes-service'
 import { pdfHighlightsService, type PdfHighlight } from '@/services/pdf-highlights-service'
-import { getActiveNoteEditor } from '@/components/note/content-area/hooks/use-editor-sync'
+import { getActiveNoteEditor } from '@/components/note/content-area/hooks/active-note-editor-registry'
 import { createWikiLinkInlineContent } from '@/components/note/content-area/wiki-link'
 import type { WikiLinkOpenTarget } from '@/components/note/content-area/types'
 import {

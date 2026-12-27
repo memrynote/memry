@@ -394,7 +394,19 @@ export const commands = {
     if (name === 'calendar')
       return { dayCellClickBehavior: 'journal', calendarPageClickOverride: 'calendar' }
     return {}
-  })
+  }),
+
+  pdfHighlightsList: vi.fn(async () => []),
+  pdfHighlightsGet: vi.fn(async () => null),
+  pdfHighlightsResolveReference: vi.fn(async () => ({ status: 'not_found' })),
+  pdfHighlightsSearch: vi.fn(async () => []),
+  pdfHighlightsUsedIn: vi.fn(async () => ({
+    notes: [],
+    canvases: [],
+    totalCount: 0,
+    redacted: false
+  })),
+  pdfHighlightsSourcePrivacy: vi.fn(async () => 'syncable')
 } satisfies Partial<Record<keyof typeof nativeCommands, unknown>>
 
 export const events = {
@@ -486,7 +498,8 @@ export const events = {
   projectDeletedEvent: event(),
   vaultIndexRecoveredEvent: event(),
   localeChangedEvent: event(),
-  settingsOpenSectionEvent: event()
+  settingsOpenSectionEvent: event(),
+  pdfHighlightChangedEvent: event()
 } satisfies Partial<Record<keyof typeof nativeEvents, unknown>>
 
 export function resetBindings() {
