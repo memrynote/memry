@@ -34,6 +34,7 @@ use memry_core::sync::store::{self, RECORD_CURSOR_SCOPE};
 const VERIFIED: OpenOptions = OpenOptions {
     verify_integrity: true,
     report_corrupt: true,
+    trust_clean_close: false,
 };
 const TASKS: usize = 25;
 const BULK_ROWS: usize = 1_500;
