@@ -2,8 +2,33 @@ import { describe, expect, it } from 'vitest'
 import { findOffsets } from '@/lib/find-text'
 import { findOccurrences, matchLines, occurrenceSnippet, plainLines } from './search-text'
 
+function referenceStripHtml(line: string): string {
+  let out = ''
+  let cursor = 0
+  while (cursor < line.length) {
+    const open = line.indexOf('<', cursor)
+    if (open === -1) {
+      out += line.slice(cursor)
+      break
+    }
+    const close = line.indexOf('>', open + 1)
+    if (close === -1) {
+      out += line.slice(cursor)
+      break
+    }
+    if (close === open + 1) {
+      out += line.slice(cursor, close + 1)
+      cursor = close + 1
+      continue
+    }
+    out += line.slice(cursor, open)
+    cursor = close + 1
+  }
+  return out
+}
+
 function referencePlainLine(line: string): string {
-  return line
+  const withoutMarkdown = line
     .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
     .replace(/\[\[([^\]|]+)\|([^\]]+)\]\]/g, '$2')
     .replace(/\[\[([^\]]+)\]\]/g, '$1')
@@ -12,8 +37,7 @@ function referencePlainLine(line: string): string {
     .replace(/(\*\*|__|~~|`)/g, '')
     .replace(/(^|\s)[*_](\S)/g, '$1$2')
     .replace(/(\S)[*_](\s|$)/g, '$1$2')
-    .replace(/<[^>]+>/g, '')
-    .trim()
+  return referenceStripHtml(withoutMarkdown).trim()
 }
 
 function referenceFindOccurrences(markdown: string, query: string) {

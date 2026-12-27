@@ -59,15 +59,19 @@ export function useOccurrences(
           if (bodies.has(key)) {
             markdown = bodies.get(key) ?? null
           } else {
+            let failed = false
             markdown = await loadBodyMarkdown(item).catch((err: unknown) => {
+              failed = true
               log.warn('Failed to read a note body for search matches', { id: item.id, err })
               return null
             })
-            if (bodies.size >= MAX_CACHED_BODIES) {
-              const oldest = bodies.keys().next().value
-              if (oldest !== undefined) bodies.delete(oldest)
+            if (!failed) {
+              if (bodies.size >= MAX_CACHED_BODIES) {
+                const oldest = bodies.keys().next().value
+                if (oldest !== undefined) bodies.delete(oldest)
+              }
+              bodies.set(key, markdown)
             }
-            bodies.set(key, markdown)
           }
           target.byKey.set(key, markdown ? findOccurrences(markdown, needle) : NONE)
         })

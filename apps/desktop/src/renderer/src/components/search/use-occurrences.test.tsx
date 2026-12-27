@@ -82,4 +82,34 @@ describe('useOccurrences', () => {
     expect(notesService.get).toHaveBeenCalledTimes(2)
     expect(result.current.get('result:note:n1')).toBeUndefined()
   })
+
+  it('does not cache transient body-read failures so subsequent queries can retry', async () => {
+    vi.mocked(notesService.get).mockRejectedValueOnce(new Error('temporary read error'))
+
+    const item = makeNoteItem('n2', '2026-06-01T10:00:00.000Z')
+    const { result, rerender } = renderHook(
+      ({ items, query }: { items: SearchResultItem[]; query: string }) =>
+        useOccurrences(items, query),
+      { initialProps: { items: [item], query: 'quant' } }
+    )
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(100)
+    })
+
+    expect(notesService.get).toHaveBeenCalledTimes(1)
+    expect(result.current.get('result:note:n2')).toBeUndefined()
+
+    vi.mocked(notesService.get).mockResolvedValueOnce({
+      content: 'Recovered quantum body.'
+    } as Awaited<ReturnType<typeof notesService.get>>)
+
+    rerender({ items: [item], query: 'quantum' })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(100)
+    })
+
+    expect(notesService.get).toHaveBeenCalledTimes(2)
+    expect(result.current.get('result:note:n2')?.hits).toHaveLength(1)
+  })
 })

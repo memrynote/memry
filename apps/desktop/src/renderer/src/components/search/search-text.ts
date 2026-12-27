@@ -10,7 +10,6 @@ const RE_BLOCK_PREFIX = /^\s{0,3}(#{1,6}\s+|>\s?|[-*+]\s+\[[ xX]\]\s+|[-*+]\s+|\
 const RE_EMPH_DELIM = /(\*\*|__|~~|`)/g
 const RE_EMPH_OPEN = /(^|\s)[*_](\S)/g
 const RE_EMPH_CLOSE = /(\S)[*_](\s|$)/g
-const RE_HTML = /<[^>]+>/g
 const RE_INLINE_MARKUP = /[*_[~`<]/
 
 function stripFrontmatter(markdown: string): string {
@@ -50,6 +49,31 @@ function isFenceLine(raw: string): boolean {
   return false
 }
 
+function stripHtmlTags(s: string): string {
+  let result = ''
+  let cursor = 0
+  while (cursor < s.length) {
+    const open = s.indexOf('<', cursor)
+    if (open === -1) {
+      result += s.slice(cursor)
+      break
+    }
+    const close = s.indexOf('>', open + 1)
+    if (close === -1) {
+      result += s.slice(cursor)
+      break
+    }
+    if (close === open + 1) {
+      result += s.slice(cursor, close + 1)
+      cursor = close + 1
+      continue
+    }
+    result += s.slice(cursor, open)
+    cursor = close + 1
+  }
+  return result
+}
+
 function plainLine(line: string): string {
   let s = line
   if (s.includes('[')) {
@@ -71,7 +95,7 @@ function plainLine(line: string): string {
     }
   }
   if (s.includes('<') && s.includes('>')) {
-    s = s.replace(RE_HTML, '')
+    s = stripHtmlTags(s)
   }
   return s.trim()
 }
@@ -145,6 +169,12 @@ export interface Occurrence {
 }
 
 export interface Occurrences {
+  /**
+   * Plain body lines indexed by document line order. Populated at every hit line
+   * and its immediate prev/next non-empty neighbors; non-neighbor entries may be
+   * `''` placeholders (and `[]` when `hits` is empty). Use `plainLines` when you
+   * need every stripped line of a note.
+   */
   lines: string[]
   /** Every hit in document order, so `hits[n]` is what the find bar calls match n. */
   hits: Occurrence[]

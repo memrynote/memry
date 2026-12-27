@@ -495,7 +495,10 @@ export function TagManager() {
         <Input
           placeholder={t('tags.filterPlaceholder')}
           value={search}
-          onChange={(e) => setSearch(e.target.value)}
+          onChange={(e) => {
+            setSearch(e.target.value)
+            if (scrollRef.current) scrollRef.current.scrollTop = 0
+          }}
           className="ps-8 h-8 text-xs/4 rounded-lg border-border bg-transparent"
         />
       </div>

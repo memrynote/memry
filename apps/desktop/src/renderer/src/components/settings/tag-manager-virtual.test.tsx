@@ -81,11 +81,16 @@ describe('TagManager virtualization and real Radix DropdownMenu', () => {
     expect(spacer?.style.height).toBe(`${500 * 44}px`)
   })
 
-  it('filters virtualized tags accurately and shows the no-match state', () => {
-    render(<TagManager />)
+  it('filters virtualized tags accurately, resets scroll offset, and shows the no-match state', () => {
+    const { container } = render(<TagManager />)
+    const scrollContainer = container.querySelector<HTMLDivElement>('div.overflow-y-auto')
+    expect(scrollContainer).not.toBeNull()
+    if (scrollContainer) scrollContainer.scrollTop = 1200
+
     const input = screen.getByPlaceholderText('tags.filterPlaceholder')
 
     fireEvent.change(input, { target: { value: '0490-alpha' } })
+    expect(scrollContainer?.scrollTop).toBe(0)
     expect(screen.getByText('tag-0490-alpha')).toBeInTheDocument()
     expect(screen.queryByText('tag-0000-alpha')).not.toBeInTheDocument()
 
