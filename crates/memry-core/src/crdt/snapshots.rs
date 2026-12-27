@@ -54,7 +54,7 @@ use super::epoch::{self, Epoch};
 use super::errors::CrdtError;
 use super::registry::{Document, OFFSET_KIND};
 use super::update_log::{self, Namespace};
-use store::{PushedSnapshot, store_pushed_snapshot};
+pub(crate) use store::{PushedSnapshot, store_pushed_snapshot};
 
 pub use super::snapshot_cadence::{SNAPSHOT_MAX_WAIT_MS, SNAPSHOT_QUIET_MS, snapshot_is_due};
 

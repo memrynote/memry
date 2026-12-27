@@ -18,14 +18,14 @@ use crate::sync::body_debt;
 /// Returns the watermark written and how many rows were pruned, or `None`,
 /// storing nothing and owing a pull, when the body moved off `epoch`.
 /// What the push response answered for the bytes it stored.
-pub(super) struct PushedSnapshot<'a> {
-    pub(super) epoch: Epoch,
-    pub(super) state: &'a [u8],
-    pub(super) answered: Option<i64>,
-    pub(super) revision: Option<&'a str>,
+pub(crate) struct PushedSnapshot<'a> {
+    pub(crate) epoch: Epoch,
+    pub(crate) state: &'a [u8],
+    pub(crate) answered: Option<i64>,
+    pub(crate) revision: Option<&'a str>,
 }
 
-pub(super) fn store_pushed_snapshot(
+pub(crate) fn store_pushed_snapshot(
     conn: &Connection,
     doc_id: &str,
     pushed: PushedSnapshot<'_>,

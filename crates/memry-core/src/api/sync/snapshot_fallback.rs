@@ -149,6 +149,10 @@ impl PassSnapshots {
 
 #[async_trait]
 impl SnapshotFallback for PassSnapshots {
+    fn batch_gate(&self, doc_id: &str) -> Option<SnapshotGate> {
+        Some(self.gate(doc_id))
+    }
+
     async fn push_snapshot(&self, doc_id: &str) -> Result<SnapshotFallbackOutcome, ApiError> {
         let (document, opened_at) = match self.replay(doc_id).await? {
             Ok(opened) => opened,

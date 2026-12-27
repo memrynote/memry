@@ -2,10 +2,9 @@
 //! #5406): the calls into [`delete_wins`] and the per-item deferral when one
 //! fails. A failure defers that item and never the wave.
 
-use crate::api::errors::StorageError;
 use crate::protocol::envelope::SyncOperation;
+use crate::sync::delete_wins;
 use crate::sync::outbox::{self, Collapsed};
-use crate::sync::{delete_wins, unknown_signer};
 
 use super::{PendingRecord, PushCoordinator, PushError, PushReport, now_ms, retry_at};
 
@@ -31,41 +30,6 @@ pub(super) fn undeletes(item: &PendingRecord) -> Option<String> {
 }
 
 impl PushCoordinator {
-    /// An upsert of a row the reconcile kept against an unattested marker
-    /// applies that delete here instead of being sent ([`delete_wins`]).
-    pub(super) async fn applies_kept_marker(&self, item: &Collapsed) -> Result<bool, StorageError> {
-        let (item, device) = (item.clone(), self.clock_device.clone());
-        let at_rest = self.at_rest.clone();
-        // #5849: stamped inside the hold that writes the rows.
-        let apply = move |conn: &mut _| {
-            delete_wins::apply_kept_marker(conn, &item, &device, &at_rest, now_ms())
-        };
-        self.db.call(apply).await
-    }
-
-    /// An upsert of a row whose last pulled record waits on an unknown signer
-    /// ([`unknown_signer::holds`]) is deferred, not sent: that record may be a
-    /// delete the server would let this edit reverse (#5413).
-    pub(super) async fn held_for_unknown_signer(
-        &self,
-        item: &Collapsed,
-    ) -> Result<bool, PushError> {
-        if item.row.op != outbox::OP_UPSERT {
-            return Ok(false);
-        }
-        let (item_type, item_id) = (item.row.item_type.clone(), item.row.item_id.clone());
-        let holds = move |conn: &mut _| unknown_signer::holds(conn, &item_type, &item_id);
-        if !self.db.call(holds).await? {
-            return Ok(false);
-        }
-        let (ids, at) = (item.ids(), retry_at(now_ms(), item.row.attempt_count));
-        let reason = "held: its last pulled record waits on an unknown signer";
-        self.db
-            .call(move |conn| outbox::defer(conn, &ids, reason, Some(at)))
-            .await?;
-        Ok(true)
-    }
-
     /// The items the server answered `SYNC_DELETE_WINS`, one at a time.
     pub(super) async fn settle_delete_wins(
         &self,

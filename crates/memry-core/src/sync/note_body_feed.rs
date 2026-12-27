@@ -533,7 +533,10 @@ pub fn covers_through(conn: &Connection, doc_id: &str) -> Result<Option<i64>, St
 }
 
 /// Every live document this device holds body state for: a body cursor, or a
-/// row in either namespace of the update log.
+/// row in either namespace of the update log. Brand-new local notes queued for
+/// initial creation (`outbox.op = 'create'`, `server_cursor IS NULL`, and no
+/// server body rows or cursor) have never existed on the server and are left
+/// out, matching `body_heal::owe_unread_documents`.
 fn documents_with_body_state(conn: &Connection) -> Result<Vec<String>, StorageError> {
     let mut statement = conn
         .prepare(
@@ -543,9 +546,22 @@ fn documents_with_body_state(conn: &Connection) -> Result<Vec<String>, StorageEr
              )
              WHERE id NOT LIKE 'local.%'
              UNION
-             SELECT substr(doc_id, 7) FROM yjs_updates WHERE doc_id LIKE 'local.%'
-             UNION
-             SELECT substr(doc_id, 7) FROM yjs_snapshots WHERE doc_id LIKE 'local.%'
+             SELECT id FROM (
+               SELECT substr(doc_id, 7) AS id FROM yjs_updates WHERE doc_id LIKE 'local.%'
+               UNION
+               SELECT substr(doc_id, 7) AS id FROM yjs_snapshots WHERE doc_id LIKE 'local.%'
+             ) AS local_only
+             WHERE NOT (
+               EXISTS (SELECT 1 FROM outbox o
+                        WHERE o.item_type = 'note' AND o.item_id = local_only.id AND o.op = 'create')
+               AND NOT EXISTS (SELECT 1 FROM sync_items si
+                                WHERE si.item_type = 'note' AND si.item_id = local_only.id
+                                  AND si.server_cursor IS NOT NULL)
+               AND NOT EXISTS (SELECT 1 FROM sync_cursors c
+                                WHERE c.scope = 'crdt:' || local_only.id)
+               AND NOT EXISTS (SELECT 1 FROM yjs_updates u WHERE u.doc_id = local_only.id)
+               AND NOT EXISTS (SELECT 1 FROM yjs_snapshots s WHERE s.doc_id = local_only.id)
+             )
              ORDER BY 1",
         )
         .map_err(sqlite_failed)?;

@@ -81,6 +81,7 @@ mod purged_markers;
 pub mod push;
 pub mod refused_items;
 pub mod revive_heal;
+pub mod self_pushed;
 pub mod server_vault;
 pub mod settings_merge;
 pub mod socket;
