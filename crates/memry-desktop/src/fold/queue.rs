@@ -57,6 +57,7 @@ pub struct FoldLastRun {
     pub status: LastRunStatus,
     pub note_id: Option<String>,
     pub pause_reason: Option<PauseReason>,
+    pub pause_detail: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
@@ -348,6 +349,7 @@ impl Queue {
                 status: LastRunStatus::Writing,
                 note_id: self.last_note_id.clone(),
                 pause_reason: None,
+                pause_detail: None,
             };
         }
         if let Some(paused) = self.guard.pause_state() {
@@ -355,6 +357,7 @@ impl Queue {
                 status: LastRunStatus::Paused,
                 note_id: paused.note_id.clone().or_else(|| self.last_failure.clone()),
                 pause_reason: Some(paused.reason),
+                pause_detail: paused.detail.clone(),
             };
         }
         match &self.last_failure {
@@ -362,11 +365,13 @@ impl Queue {
                 status: LastRunStatus::Failed,
                 note_id: Some(note_id.clone()),
                 pause_reason: None,
+                pause_detail: None,
             },
             None => FoldLastRun {
                 status: LastRunStatus::Idle,
                 note_id: None,
                 pause_reason: None,
+                pause_detail: None,
             },
         }
     }
