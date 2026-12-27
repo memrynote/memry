@@ -766,6 +766,8 @@ mod tag_definition_sync;
 mod tag_fields;
 #[path = "tag_fold_vectors.rs"]
 mod tag_fold_vectors;
+#[path = "tag_indexes_and_field_holders.rs"]
+mod tag_indexes_and_field_holders;
 #[path = "tag_mint.rs"]
 mod tag_mint;
 #[path = "tag_objects.rs"]
