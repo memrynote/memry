@@ -25,6 +25,7 @@ use crate::protocol::http::RetryPolicy;
 
 use super::epoch::Epoch;
 use super::registry::Document;
+use super::resident::LogMark;
 use super::snapshots::{
     CRDT_SNAPSHOT_NOT_COVERED, Prepared, SnapshotError, SnapshotGate, SnapshotOutcome,
     SnapshotPusher,
@@ -46,12 +47,36 @@ impl SnapshotPusher {
         &self,
         documents: &[(&Document, Epoch, SnapshotGate)],
     ) -> Vec<BatchOutcome> {
+        let with_marks: Vec<_> = documents
+            .iter()
+            .map(|(doc, ep, gate)| (*doc, *ep, None, *gate))
+            .collect();
+        self.push_batch_inner(&with_marks).await
+    }
+
+    /// [`Self::push_batch`] for callers holding each document's replay
+    /// [`LogMark`], skipping redundant log reads and re-replays in `prepare`.
+    pub(crate) async fn push_batch_at_marks(
+        &self,
+        documents: &[(&Document, Epoch, &LogMark, SnapshotGate)],
+    ) -> Vec<BatchOutcome> {
+        let with_marks: Vec<_> = documents
+            .iter()
+            .map(|(doc, ep, mark, gate)| (*doc, *ep, Some(*mark), *gate))
+            .collect();
+        self.push_batch_inner(&with_marks).await
+    }
+
+    async fn push_batch_inner(
+        &self,
+        documents: &[(&Document, Epoch, Option<&LogMark>, SnapshotGate)],
+    ) -> Vec<BatchOutcome> {
         // `None` until the request carrying the document answers.
         let mut outcomes: Vec<(String, Option<Result<SnapshotOutcome, SnapshotError>>)> =
             Vec::with_capacity(documents.len());
         let mut ready = Vec::new();
-        for (document, opened_at, gate) in documents {
-            let early = match self.prepare(document, *opened_at, *gate).await {
+        for (document, opened_at, loaded_at, gate) in documents {
+            let early = match self.prepare(document, *opened_at, *loaded_at, *gate).await {
                 Ok(Ok(prepared)) => {
                     ready.push((outcomes.len(), prepared));
                     None

@@ -16,6 +16,7 @@ use crate::api::errors::{ApiError, StorageError};
 use crate::crdt::epoch::{self, Epoch};
 use crate::crdt::errors::CrdtError;
 use crate::crdt::registry::{Document, UpdateSink};
+use crate::crdt::resident::LogMark;
 use crate::crdt::snapshots::SnapshotError;
 use crate::crdt::{Refusal, SnapshotGate, SnapshotOutcome, SnapshotPusher};
 use crate::storage::{Db, nested_tx};
@@ -81,12 +82,13 @@ impl PassSnapshots {
         }
     }
 
-    /// The document replayed from its durable log with the epoch read before
-    /// it loaded (a purge since refuses the push, #5356), or the class of why not.
+    /// The document replayed from its durable log with the epoch and [`LogMark`]
+    /// read in the same transaction (a purge since refuses the push, #5356, and
+    /// any concurrent update advances the mark), or the class of why not.
     pub(crate) async fn replay(
         &self,
         doc_id: &str,
-    ) -> Result<Result<(Arc<Document>, Epoch), SnapshotFallbackOutcome>, ApiError> {
+    ) -> Result<Result<(Arc<Document>, Epoch, LogMark), SnapshotFallbackOutcome>, ApiError> {
         let id = doc_id.to_owned();
         let device_id = self.device_id.clone();
         let opened = self
@@ -99,9 +101,12 @@ impl PassSnapshots {
                 let tx = nested_tx::begin(conn).map_err(|error| StorageError::Failed {
                     what: error.to_string(),
                 })?;
-                let opened = epoch::capture(&tx, &id).and_then(|opened_at| {
-                    epoch::open_for_write(&tx, &device_id, &id, sink).map(|doc| (doc, opened_at))
-                });
+                let opened = (|| {
+                    let mark = LogMark::read(&tx, &id)?;
+                    let opened_at = mark.epoch();
+                    let doc = epoch::open_for_write(&tx, &device_id, &id, sink)?;
+                    Ok((doc, opened_at, mark))
+                })();
                 tx.commit().map_err(|error| StorageError::Failed {
                     what: error.to_string(),
                 })?;
@@ -150,7 +155,7 @@ impl PassSnapshots {
 #[async_trait]
 impl SnapshotFallback for PassSnapshots {
     async fn push_snapshot(&self, doc_id: &str) -> Result<SnapshotFallbackOutcome, ApiError> {
-        let (document, opened_at) = match self.replay(doc_id).await? {
+        let (document, opened_at, loaded_at) = match self.replay(doc_id).await? {
             Ok(opened) => opened,
             Err(outcome) => return Ok(outcome),
         };
@@ -167,7 +172,10 @@ impl SnapshotFallback for PassSnapshots {
             },
             None => None,
         };
-        let pushed = self.pusher.push(&document, opened_at, gate).await;
+        let pushed = self
+            .pusher
+            .push_at_mark(&document, opened_at, &loaded_at, gate)
+            .await;
         if let (Some(admission), Err(SnapshotError::Api { source })) = (&self.admission, &pushed) {
             admission.note(source);
         }
