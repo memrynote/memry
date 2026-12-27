@@ -44,6 +44,7 @@ import { CANVAS_ROW_INDENT_PX, isSameCanvasFolder, type CanvasFolderOption } fro
 import {
   CanvasContextMenuBody,
   CanvasRowActions,
+  EMPTY_MENU_ENTRIES,
   useRowMenuState,
   type CanvasMenuEntry
 } from './canvas-row-menu'
@@ -132,6 +133,7 @@ export interface CanvasRowProps {
   onDelete: (canvas: CanvasSummary) => void
   onDragStart: (event: React.DragEvent, canvas: CanvasSummary) => void
   onDragEnd: () => void
+  onOverlayOpenChange?: (rowKey: string, open: boolean) => void
 }
 
 export function CanvasRow({
@@ -152,42 +154,19 @@ export function CanvasRow({
   onRevealInFinder,
   onDelete,
   onDragStart,
-  onDragEnd
+  onDragEnd,
+  onOverlayOpenChange
 }: CanvasRowProps): React.JSX.Element {
   const { t } = useT('common')
   const fileActions = useFileActionLabels()
-  const menus = useRowMenuState()
+  const handleOverlayOpenChange = React.useCallback(
+    (open: boolean) => onOverlayOpenChange?.(rowKey, open),
+    [onOverlayOpenChange, rowKey]
+  )
+  const menus = useRowMenuState(handleOverlayOpenChange)
 
   const title = canvas.title || t('canvas.untitled')
-  /** What `[[…]]` would carry for this canvas; empty when it has no title. */
-  const linkTarget = canvas.title?.trim() ?? ''
   const unreadable = canvas.unreadable === true
-
-  const revealEntry: CanvasMenuEntry = {
-    kind: 'item',
-    id: 'reveal',
-    label: fileActions.revealInFolder,
-    icon: FolderOpen,
-    onSelect: () => onRevealInFinder(canvas)
-  }
-  const deleteEntry: CanvasMenuEntry = {
-    kind: 'item',
-    id: 'delete',
-    label: t('button.delete'),
-    icon: Trash2,
-    destructive: true,
-    onSelect: () => onDelete(canvas)
-  }
-
-  // Nothing offered for an unreadable canvas may pretend the document is
-  // there: no rename, no duplicate, no move. Find it on disk, or drop the entry.
-  // Absent for an unreadable canvas: "open it beside this one" is a promise the
-  // document cannot keep.
-  const openEntry: CanvasMenuEntry = {
-    kind: 'open-target',
-    id: 'open-target',
-    tab: canvasTabData(canvas, t('canvas.untitled'))
-  }
 
   // Middle-click = the row's "Open in New Tab" as a gesture, opening in the
   // background. Guarded like the plain click: an unreadable canvas cannot open,
@@ -200,99 +179,129 @@ export function CanvasRow({
     openInNewTab(canvasTabData(canvas, t('canvas.untitled')), { background: true })
   }
 
-  const entries: CanvasMenuEntry[] = unreadable
-    ? [revealEntry, { kind: 'separator', id: 'sep-delete' }, deleteEntry]
-    : [
-        openEntry,
-        { kind: 'separator', id: 'sep-open' },
-        {
-          kind: 'item',
-          id: 'rename',
-          label: t('canvas.actions.rename'),
-          icon: Pencil,
-          onSelect: () => onRename(canvas)
-        },
-        {
-          kind: 'item',
-          id: 'duplicate',
-          label: t('canvas.actions.duplicate'),
-          icon: Copy,
-          onSelect: () => onDuplicate(canvas)
-        },
-        // The wiki link itself, not the file path: a path resolves to nothing in
-        // the editor, and what the writer wants is something they can paste into
-        // a note and click (#1983). Left out for an untitled canvas, which has no
-        // target a link could carry.
-        ...(linkTarget
-          ? [
-              {
-                kind: 'item' as const,
-                id: 'copy-link',
-                label: t('canvas.actions.copyLink'),
-                icon: Link,
-                onSelect: () => {
-                  void navigator.clipboard.writeText(`[[${linkTarget}]]`)
+  let entries: CanvasMenuEntry[] = EMPTY_MENU_ENTRIES
+  if (menus.menuOpen) {
+    /** What `[[…]]` would carry for this canvas; empty when it has no title. */
+    const linkTarget = canvas.title?.trim() ?? ''
+    const revealEntry: CanvasMenuEntry = {
+      kind: 'item',
+      id: 'reveal',
+      label: fileActions.revealInFolder,
+      icon: FolderOpen,
+      onSelect: () => onRevealInFinder(canvas)
+    }
+    const deleteEntry: CanvasMenuEntry = {
+      kind: 'item',
+      id: 'delete',
+      label: t('button.delete'),
+      icon: Trash2,
+      destructive: true,
+      onSelect: () => onDelete(canvas)
+    }
+    // Nothing offered for an unreadable canvas may pretend the document is
+    // there: no rename, no duplicate, no move. Find it on disk, or drop the entry.
+    // Absent for an unreadable canvas: "open it beside this one" is a promise the
+    // document cannot keep.
+    const openEntry: CanvasMenuEntry = {
+      kind: 'open-target',
+      id: 'open-target',
+      tab: canvasTabData(canvas, t('canvas.untitled'))
+    }
+
+    entries = unreadable
+      ? [revealEntry, { kind: 'separator', id: 'sep-delete' }, deleteEntry]
+      : [
+          openEntry,
+          { kind: 'separator', id: 'sep-open' },
+          {
+            kind: 'item',
+            id: 'rename',
+            label: t('canvas.actions.rename'),
+            icon: Pencil,
+            onSelect: () => onRename(canvas)
+          },
+          {
+            kind: 'item',
+            id: 'duplicate',
+            label: t('canvas.actions.duplicate'),
+            icon: Copy,
+            onSelect: () => onDuplicate(canvas)
+          },
+          // The wiki link itself, not the file path: a path resolves to nothing in
+          // the editor, and what the writer wants is something they can paste into
+          // a note and click (#1983). Left out for an untitled canvas, which has no
+          // target a link could carry.
+          ...(linkTarget
+            ? [
+                {
+                  kind: 'item' as const,
+                  id: 'copy-link',
+                  label: t('canvas.actions.copyLink'),
+                  icon: Link,
+                  onSelect: () => {
+                    void navigator.clipboard.writeText(`[[${linkTarget}]]`)
+                  }
                 }
-              }
-            ]
-          : []),
-        { kind: 'separator', id: 'sep-icon' },
-        {
-          kind: 'item',
-          id: 'set-icon',
-          label: t('canvas.actions.setIcon'),
-          icon: Smile,
-          onSelect: () => menus.setPickerOpen(true)
-        },
-        ...(canvas.icon
-          ? [
+              ]
+            : []),
+          { kind: 'separator', id: 'sep-icon' },
+          {
+            kind: 'item',
+            id: 'set-icon',
+            label: t('canvas.actions.setIcon'),
+            icon: Smile,
+            onSelect: () => menus.setPickerOpen(true)
+          },
+          ...(canvas.icon
+            ? [
+                {
+                  kind: 'item' as const,
+                  id: 'remove-icon',
+                  label: t('canvas.actions.removeIcon'),
+                  icon: X,
+                  onSelect: () => onSetIcon(canvas, null)
+                }
+              ]
+            : []),
+          { kind: 'separator', id: 'sep-move' },
+          {
+            kind: 'submenu',
+            id: 'move',
+            label: t('canvas.actions.moveToFolder'),
+            icon: FolderInput,
+            testId: 'canvas-move-menu',
+            items: [
               {
-                kind: 'item' as const,
-                id: 'remove-icon',
-                label: t('canvas.actions.removeIcon'),
-                icon: X,
-                onSelect: () => onSetIcon(canvas, null)
-              }
+                id: 'root',
+                label: t('canvas.actions.moveToRoot'),
+                depth: 0,
+                disabled: canvas.folder === null,
+                onSelect: () => onMove(canvas, null)
+              },
+              ...folderOptions.map((option) => ({
+                id: option.path,
+                label: option.name,
+                depth: option.depth,
+                disabled: isSameCanvasFolder(option.path, canvas.folder),
+                onSelect: () => onMove(canvas, option.path)
+              }))
             ]
-          : []),
-        { kind: 'separator', id: 'sep-move' },
-        {
-          kind: 'submenu',
-          id: 'move',
-          label: t('canvas.actions.moveToFolder'),
-          icon: FolderInput,
-          testId: 'canvas-move-menu',
-          items: [
-            {
-              id: 'root',
-              label: t('canvas.actions.moveToRoot'),
-              depth: 0,
-              disabled: canvas.folder === null,
-              onSelect: () => onMove(canvas, null)
-            },
-            ...folderOptions.map((option) => ({
-              id: option.path,
-              label: option.name,
-              depth: option.depth,
-              disabled: isSameCanvasFolder(option.path, canvas.folder),
-              onSelect: () => onMove(canvas, option.path)
-            }))
-          ]
-        },
-        { kind: 'separator', id: 'sep-external' },
-        {
-          kind: 'item',
-          id: 'open-external',
-          label: t('canvas.actions.openExternal'),
-          icon: ExternalLink,
-          onSelect: () => onOpenExternal(canvas)
-        },
-        revealEntry,
-        { kind: 'separator', id: 'sep-bookmark' },
-        { kind: 'bookmark', id: 'bookmark', itemType: 'canvas', itemId: canvas.id },
-        { kind: 'separator', id: 'sep-delete' },
-        deleteEntry
-      ]
+          },
+          { kind: 'separator', id: 'sep-external' },
+          {
+            kind: 'item',
+            id: 'open-external',
+            label: t('canvas.actions.openExternal'),
+            icon: ExternalLink,
+            onSelect: () => onOpenExternal(canvas)
+          },
+          revealEntry,
+          { kind: 'separator', id: 'sep-bookmark' },
+          { kind: 'bookmark', id: 'bookmark', itemType: 'canvas', itemId: canvas.id },
+          { kind: 'separator', id: 'sep-delete' },
+          deleteEntry
+        ]
+  }
 
   /**
    * The shortcuts a user brings from Finder and Explorer. They fire from the

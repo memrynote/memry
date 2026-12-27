@@ -153,8 +153,19 @@ function ensureFolder(roots: Map<string, BuildFolder>, segments: string[]): Buil
 }
 
 /** Locale-aware, case-insensitive — `Éclair` before `Zebra`, `Apple` before `zebra`. */
+const baseLabelCollator = new Intl.Collator(undefined, { sensitivity: 'base' })
+
 function compareLabels(a: string, b: string): number {
-  return a.localeCompare(b, undefined, { sensitivity: 'base' })
+  return baseLabelCollator.compare(a, b)
+}
+
+/** Sums `canvasCount` from already-built direct children in O(children). */
+function sumDirectCanvasCount(nodes: readonly CanvasTreeNode[]): number {
+  let total = 0
+  for (const node of nodes) {
+    total += node.kind === 'canvas' ? 1 : node.canvasCount
+  }
+  return total
 }
 
 /** Canvases anywhere beneath `nodes` — what a folder's badge and its delete state. */
@@ -209,7 +220,7 @@ function toNodes(
         icon: folder.icon,
         iconColor: folder.iconColor,
         depth,
-        canvasCount: countCanvasNodes(children),
+        canvasCount: sumDirectCanvasCount(children),
         materialized: !folder.hasRow,
         children
       }
@@ -344,7 +355,7 @@ function filterNodes(
     const selfMatched = ancestorMatched || searchKey(node.path).includes(needle)
     const children = filterNodes(node.children, needle, selfMatched)
     if (!selfMatched && children.length === 0) continue
-    result.push({ ...node, children, canvasCount: countCanvasNodes(children) })
+    result.push({ ...node, children, canvasCount: sumDirectCanvasCount(children) })
   }
   return result
 }
@@ -384,6 +395,43 @@ export function folderCanvasCounts(
     folderCanvasCounts(node.children, out)
   }
   return out
+}
+
+/**
+ * Every folder path in `tree` mapped to the total canvases beneath it,
+ * including `ownedCanvases` (note-owned boards that are omitted from visible
+ * tree rows but still deleted with their folder).
+ *
+ * Adds owned-canvas counts directly onto `folderCanvasCounts(tree)` via
+ * normalized path prefixes instead of rebuilding and re-sorting the tree.
+ */
+export function folderCanvasCountsWithOwned(
+  tree: CanvasTreeNode[],
+  ownedCanvases: readonly CanvasSummary[]
+): Map<string, number> {
+  const counts = folderCanvasCounts(tree)
+  if (ownedCanvases.length === 0 || counts.size === 0) return counts
+
+  const canonicalByKey = new Map<string, string>()
+  for (const path of counts.keys()) {
+    canonicalByKey.set(folderSegments(path).map(canvasPathKey).join('/'), path)
+  }
+
+  for (const canvas of ownedCanvases) {
+    const segments = folderSegments(canvas.folder)
+    if (segments.length === 0) continue
+    let key = ''
+    for (const segment of segments) {
+      const normalized = canvasPathKey(segment)
+      key = key ? `${key}/${normalized}` : normalized
+      const canonical = canonicalByKey.get(key)
+      if (canonical !== undefined) {
+        counts.set(canonical, (counts.get(canonical) ?? 0) + 1)
+      }
+    }
+  }
+
+  return counts
 }
 
 /** The folder node stored at `path`, or `null`. Compared through `canvasPathKey`. */

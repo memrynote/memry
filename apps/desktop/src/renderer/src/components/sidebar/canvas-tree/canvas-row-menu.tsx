@@ -112,10 +112,14 @@ export function declineFocusRestoreWhileNaming(isNaming: boolean) {
   }
 }
 
+export const EMPTY_MENU_ENTRIES: CanvasMenuEntry[] = []
+
 /** What a row knows about the overlays it owns. */
 export interface RowMenuState {
   /** True while ANY menu, submenu or picker belonging to the row is on screen. */
   anyOpen: boolean
+  /** True while either the context menu or the actions dropdown is open. */
+  menuOpen: boolean
   pickerOpen: boolean
   setPickerOpen: (open: boolean) => void
   setActionsOpen: (open: boolean) => void
@@ -133,13 +137,51 @@ export interface RowMenuState {
  * past. Shared by both rows because a guard that covered one of them would be
  * the same bug on the other.
  */
-export function useRowMenuState(): RowMenuState {
-  const [pickerOpen, setPickerOpen] = React.useState(false)
-  const [actionsOpen, setActionsOpen] = React.useState(false)
-  const [contextOpen, setContextOpen] = React.useState(false)
+export function useRowMenuState(onOverlayOpenChange?: (open: boolean) => void): RowMenuState {
+  const [pickerOpen, setPickerOpenState] = React.useState(false)
+  const [actionsOpen, setActionsOpenState] = React.useState(false)
+  const [contextOpen, setContextOpenState] = React.useState(false)
+  const flagsRef = React.useRef({ picker: false, actions: false, context: false })
+
+  const updateFlag = React.useCallback(
+    (field: 'picker' | 'actions' | 'context', open: boolean) => {
+      const prev = flagsRef.current
+      const wasOpen = prev.picker || prev.actions || prev.context
+      const next = { ...prev, [field]: open }
+      flagsRef.current = next
+      const isOpen = next.picker || next.actions || next.context
+      if (wasOpen !== isOpen) onOverlayOpenChange?.(isOpen)
+    },
+    [onOverlayOpenChange]
+  )
+
+  const setPickerOpen = React.useCallback(
+    (open: boolean) => {
+      setPickerOpenState(open)
+      updateFlag('picker', open)
+    },
+    [updateFlag]
+  )
+
+  const setActionsOpen = React.useCallback(
+    (open: boolean) => {
+      setActionsOpenState(open)
+      updateFlag('actions', open)
+    },
+    [updateFlag]
+  )
+
+  const setContextOpen = React.useCallback(
+    (open: boolean) => {
+      setContextOpenState(open)
+      updateFlag('context', open)
+    },
+    [updateFlag]
+  )
 
   return {
     anyOpen: pickerOpen || actionsOpen || contextOpen,
+    menuOpen: actionsOpen || contextOpen,
     pickerOpen,
     setPickerOpen,
     setActionsOpen,

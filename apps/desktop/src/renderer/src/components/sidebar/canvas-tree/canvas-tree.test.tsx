@@ -1466,4 +1466,30 @@ describe('CanvasTree', () => {
     fireEvent.click(screen.getByText('Alpha'))
     expect(onTargetFolderChange).toHaveBeenLastCalledWith(null)
   })
+
+  it('virtualizes large canvas lists while preserving filtering and row menus', async () => {
+    const manyCanvases = Array.from({ length: 120 }, (_, i) =>
+      canvas({
+        id: `c-${String(i).padStart(3, '0')}`,
+        title: `Board ${String(i).padStart(3, '0')}`
+      })
+    )
+    setData(manyCanvases)
+    renderTree()
+
+    const mountedRows = await rowsRendered()
+    // Virtualized: only a viewport window is mounted rather than all 120 rows.
+    expect(mountedRows.length).toBeGreaterThan(0)
+    expect(mountedRows.length).toBeLessThan(40)
+    expect(screen.getByText('Board 000')).toBeInTheDocument()
+
+    // Context menu builds lazily and works on a virtualized row.
+    const menu = openRowMenu('Board 000')
+    expect(within(menu).getByText('rename')).toBeInTheDocument()
+
+    // Filtering still searches every canvas, including rows outside the virtual window.
+    fireEvent.change(screen.getByLabelText('filterPlaceholder'), { target: { value: 'Board 119' } })
+    await waitFor(() => expect(screen.getByText('Board 119')).toBeInTheDocument())
+    expect(screen.getAllByTestId('canvas-tree-row')).toHaveLength(1)
+  })
 })
