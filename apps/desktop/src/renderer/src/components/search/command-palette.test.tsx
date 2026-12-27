@@ -608,8 +608,9 @@ describe('CommandPalette PDF highlights global search (C6, #8042)', () => {
           entityId: 'pdf-9',
           path: '/file/pdf-9',
           viewState: expect.objectContaining({
-            filePdfPage: 21,
-            filePdfFocusHighlightId: 'hl-search-1'
+            filePdfPage: { entityId: 'pdf-9', value: 21 },
+            filePdfFocusHighlightId: { entityId: 'pdf-9', value: 'hl-search-1' },
+            filePdfFocusToken: { entityId: 'pdf-9', value: expect.any(Number) }
           })
         }),
         expect.anything()
