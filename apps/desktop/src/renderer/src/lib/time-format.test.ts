@@ -277,6 +277,11 @@ describe('formatDateWithCache', () => {
     expect(formatDateWithCache(Number.NaN, 'en-US', opts)).toBe('Invalid Date')
     expect(formatDateWithCache(Number.POSITIVE_INFINITY, 'en-US', opts)).toBe('Invalid Date')
     expect(formatDateWithCache(Number.NEGATIVE_INFINITY, 'en-US', opts)).toBe('Invalid Date')
+    expect(formatDateWithCache(8.64e15 + 1, 'en-US', opts)).toBe('Invalid Date')
+    expect(formatDateWithCache(-8.64e15 - 1, 'en-US', opts)).toBe('Invalid Date')
+    expect(formatDateWithCache(8.64e15, 'en-US', opts)).toBe(
+      new Date(8.64e15).toLocaleDateString('en-US', opts)
+    )
   })
 })
 

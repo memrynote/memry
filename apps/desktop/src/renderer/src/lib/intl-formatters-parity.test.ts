@@ -13,6 +13,7 @@ import { formatDateShort, formatDayName } from '@/lib/task-utils/task-formatting
 import { formatSummaryValue } from '@/lib/summary-evaluator'
 import { buildUpcomingDays, buildWeekDays, relativeDayLabel } from '@/lib/home/journal-widget-data'
 import { datePresetSpan } from '@/components/search/search-date-presets'
+import { formatSocialTimestamp } from '@/components/social-card'
 
 const REGIONAL_LOCALES = ['en-US', 'tr-TR', 'de-DE', 'ja-JP', 'ar-SA'] as const
 const ACTIVE_LOCALES = ['en', 'tr', 'de', 'ja', 'ar'] as const
@@ -241,5 +242,28 @@ describe('refactored Intl formatters parity and cache reuse', () => {
     expect(dtfSpy.mock.calls.length).toBe(dtfBefore)
     expect(rtfSpy.mock.calls.length).toBe(rtfBefore)
     expect(nfSpy.mock.calls.length).toBe(nfBefore)
+  })
+
+  it('matches Date.prototype.toLocaleString for SocialCard timestamps across locales and 12h/24h', () => {
+    const locales = ['en-US', 'en-GB', 'tr-TR', 'de-DE', 'ja', 'ko-KR', 'fr-FR', 'ar-SA'] as const
+    const timestamps = [
+      new Date(2026, 0, 5, 4, 5, 6),
+      new Date(2026, 6, 15, 14, 35, 9),
+      new Date(2026, 11, 31, 0, 0, 0)
+    ]
+
+    for (const locale of locales) {
+      for (const clockFormat of CLOCK_FORMATS) {
+        setClockFormatPref(clockFormat)
+        const hour12 = clockFormat === '12h'
+        for (const date of timestamps) {
+          expect(formatSocialTimestamp(date.toISOString(), locale)).toBe(
+            date.toLocaleString(locale, { hour12 })
+          )
+        }
+      }
+    }
+
+    expect(formatSocialTimestamp('not-a-date', 'en-US')).toBe('Invalid Date')
   })
 })

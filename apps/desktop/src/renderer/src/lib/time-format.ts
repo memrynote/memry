@@ -107,9 +107,13 @@ export function getCachedDateTimeFormat(
   )
 }
 
+// ECMAScript TimeClip limit (+/- 100,000,000 days from epoch).
+const MAX_VALID_TIME_MS = 8.64e15
+
 /**
  * Formats a `Date` or epoch-ms timestamp using `getCachedDateTimeFormat`,
- * returning `'Invalid Date'` for non-finite values to match `Date.prototype.toLocale*String`.
+ * returning `'Invalid Date'` for non-finite or out-of-range values to match
+ * `Date.prototype.toLocale*String`.
  */
 export function formatDateWithCache(
   date: Date | number,
@@ -118,7 +122,7 @@ export function formatDateWithCache(
   optionsKey?: string
 ): string {
   const time = typeof date === 'number' ? date : date.getTime()
-  if (!Number.isFinite(time)) return 'Invalid Date'
+  if (!Number.isFinite(time) || Math.abs(time) > MAX_VALID_TIME_MS) return 'Invalid Date'
   return getCachedDateTimeFormat(locale, options, optionsKey).format(time)
 }
 

@@ -27,23 +27,36 @@ const SOCIAL_TIMESTAMP_12_OPTIONS: Intl.DateTimeFormatOptions = {
   month: 'numeric',
   day: 'numeric',
   hour: 'numeric',
-  minute: '2-digit',
-  second: '2-digit',
+  minute: 'numeric',
+  second: 'numeric',
   hour12: true
 }
 const SOCIAL_TIMESTAMP_12_KEY =
-  'day=numeric&hour=numeric&hour12=true&minute=2-digit&month=numeric&second=2-digit&year=numeric'
+  'day=numeric&hour=numeric&hour12=true&minute=numeric&month=numeric&second=numeric&year=numeric'
 const SOCIAL_TIMESTAMP_24_OPTIONS: Intl.DateTimeFormatOptions = {
   year: 'numeric',
   month: 'numeric',
   day: 'numeric',
   hour: 'numeric',
-  minute: '2-digit',
-  second: '2-digit',
+  minute: 'numeric',
+  second: 'numeric',
   hour12: false
 }
 const SOCIAL_TIMESTAMP_24_KEY =
-  'day=numeric&hour=numeric&hour12=false&minute=2-digit&month=numeric&second=2-digit&year=numeric'
+  'day=numeric&hour=numeric&hour12=false&minute=numeric&month=numeric&second=numeric&year=numeric'
+
+export function formatSocialTimestamp(
+  timestamp: string | number | Date,
+  locale: string = getActiveLocale()
+): string {
+  const use12h = isHour12()
+  return formatDateWithCache(
+    new Date(timestamp),
+    locale,
+    use12h ? SOCIAL_TIMESTAMP_12_OPTIONS : SOCIAL_TIMESTAMP_24_OPTIONS,
+    use12h ? SOCIAL_TIMESTAMP_12_KEY : SOCIAL_TIMESTAMP_24_KEY
+  )
+}
 
 // ============================================================================
 // Types
@@ -344,12 +357,7 @@ const SocialPreview = ({
           )}
           {timestamp && (
             <span className="text-xs text-[var(--muted-foreground)] block mt-1">
-              {formatDateWithCache(
-                new Date(timestamp),
-                getActiveLocale(),
-                isHour12() ? SOCIAL_TIMESTAMP_12_OPTIONS : SOCIAL_TIMESTAMP_24_OPTIONS,
-                isHour12() ? SOCIAL_TIMESTAMP_12_KEY : SOCIAL_TIMESTAMP_24_KEY
-              )}
+              {formatSocialTimestamp(timestamp)}
             </span>
           )}
         </div>
