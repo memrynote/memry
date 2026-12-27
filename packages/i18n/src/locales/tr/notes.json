@@ -2417,6 +2417,111 @@
       "regionOnPage": "Sayfa {page} üzerindeki alan",
       "thumbnailAlt": "Sayfa {page} üzerindeki vurgulanan alan",
       "resizeHandleAria": "{handle} alan boyutlandırma tutamacı"
+    },
+    "addToNote": {
+      "title": "Vurguyu nota ekle",
+      "description": "{source} (s. {page}) belgesindeki bu vurguyu bir nota ekleyin.",
+      "formatLabel": "Ekleme biçimi",
+      "formatBlock": "Bağlantılı alıntı bloğu",
+      "formatBlockHint": "Sayfa atlama ve canlı renk güncellemeli alıntı",
+      "formatCitation": "Kısa satır içi atıf",
+      "formatCitationHint": "Üzerine gelince önizlemeli kompakt bağlantı",
+      "includeComment": "Yorumumu dahil et",
+      "searchNotesPlaceholder": "Notlarda ara…",
+      "notesListAria": "Hedef notlar",
+      "noMatchingNotes": "Eşleşen not bulunamadı.",
+      "openBadge": "Açık",
+      "insertAction": "Nota ekle",
+      "addedToast": "{title} notuna eklendi",
+      "openNote": "Notu aç",
+      "insertFailed": "Vurgu nota eklenemedi."
+    },
+    "broken": {
+      "pdfNotFoundTitle": "PDF bulunamadı",
+      "locatePdf": "PDF konumunu bul…",
+      "openSourceNote": "Kaynak notu aç",
+      "highlightDeletedTitle": "Vurgu silindi",
+      "highlightDeletedDescription": "Bu vurgu PDF üzerinden silindi. Kaldırana veya silmeyi geri alana kadar bağlantı burada kalır.",
+      "openPage": "Sayfa {page} aç",
+      "removeFromNote": "Bu nottan kaldır",
+      "highlightNotFound": "PDF vurgusu bulunamadı."
+    },
+    "citation": {
+      "convertToShort": "Kısa atıf",
+      "expandToBlock": "Alıntı bloğuna dönüştür",
+      "showComment": "Yorumu göster",
+      "hideComment": "Yorumu gizle"
+    },
+    "deleteImpact": {
+      "title": "Vurgu silinsin mi?",
+      "description": "Bu vurgu {count, plural, one {# not veya tuvalde} other {# not veya tuvalde}} kullanılıyor. Silmek bu referansları silinmiş olarak işaretler.",
+      "referencesHeading": "Kullanıldığı yerler ({count})",
+      "undoHint": "Geri Al ile vurguyu ve canlı referanslarını hemen geri getirebilirsiniz."
+    },
+    "navigation": {
+      "backToNote": "{title} notuna dön"
+    },
+    "privacy": {
+      "localOnlyBadge": "Yalnızca yerel",
+      "excludedBadge": "Hariç tutuldu",
+      "keepLocalMenuAction": "Bu PDF yerel kalsın…",
+      "syncSourceMenuAction": "Bu kaynağı eşitle…",
+      "keepLocalTitle": "Bu PDF yerel kalsın mı?",
+      "keepLocalDescription": "{source} ve vurgularının bu cihazdan eşitlenmesini durdurun.",
+      "keepLocalCancelsPending": "Bu PDF ve vurguları için bekleyen eşitlenmemiş yazmalar iptal edilir.",
+      "keepLocalOtherDevicesWarning": "Daha önce eşitlenmiş kopyalar, kaldırılana kadar diğer cihazlarda kalabilir.",
+      "keepLocalConfirm": "Yerel tut",
+      "keptLocalToast": "PDF yalnızca yerel olarak ayarlandı.",
+      "keptLocalWithCancelledToast": "PDF yalnızca yerel olarak ayarlandı. {count, plural, one {# bekleyen yazma iptal edildi.} other {# bekleyen yazma iptal edildi.}}",
+      "syncSourceTitle": "Bu kaynak eşitlensin mi?",
+      "syncSourceDescription": "{source} ve açıklamaları için şifreli eşitlemeyi açın.",
+      "scopePdfSize": "PDF boyutu",
+      "scopeHighlights": "Vurgular",
+      "scopeComments": "Yorumlar",
+      "syncSourceConfirm": "Eşitlemeyi aç",
+      "syncEnabledToast": "Eşitleme açıldı. {count, plural, one {# vurgu kuyruğa alındı.} other {# vurgu kuyruğa alındı.}}",
+      "sourceExcludedTitle": "Kaynak hariç tutuldu",
+      "sourceExcludedDescription": "Bu referans hariç tutulan bir kaynağa işaret ediyor. Başlığı ve metni gizlenir.",
+      "reviewExclusions": "Hariç tutmaları incele",
+      "removeReference": "Referansı kaldır",
+      "excludedReuseBlocked": "Hariç tutulan bir kaynaktaki vurgular notlara eklenemez.",
+      "localTargetFilterHint": "Bu yerel vurgunun sessizce eşitlenen bir nota kopyalanmaması için yalnızca yerel notlar gösteriliyor.",
+      "showSyncedNotes": "Eşitlenenleri göster ({count})",
+      "noLocalNotes": "Henüz yalnızca yerel not yok.",
+      "confirmLocalIntoSynced": "Bu eşitlenen notun yalnızca yerel bir PDF vurgusuna bağlantı vereceğini anlıyorum.",
+      "localWikiLinkBlocked": "Bu vurgu yalnızca yerel bir PDF belgesine ait. Eşitlenen bir nota bağlamak için Nota ekle ile onaylayın.",
+      "localDragBlocked": "Yalnızca yerel vurgular eşitlenen bir nota doğrudan bırakılamaz. Onaylamak için Nota ekle seçeneğini kullanın.",
+      "updateFailed": "PDF eşitleme ayarı güncellenemedi."
+    },
+    "recovery": {
+      "locateDescription": "{source} için taşınan veya değiştirilen kasa PDF belgesini seçin.",
+      "searchPdfsPlaceholder": "Kasadaki PDF belgelerinde ara…",
+      "noPdfsFound": "Bu kasada PDF bulunamadı.",
+      "relinkAction": "PDF bağla",
+      "pdfLocatedToast": "{source} ile yeniden bağlandı",
+      "locateFailed": "PDF yeniden bağlanamadı.",
+      "ambiguousTitle": "Bölüm konumunu onayla",
+      "ambiguousDescription": "Bu PDF değişti ve özgün vurguyla birden fazla bölüm eşleşiyor. Doğru eşleşmeyi seçin veya yerleştirilmemiş bırakın.",
+      "unmatchedTitle": "Bölüm güncellenen PDF içinde bulunamadı",
+      "unmatchedDescription": "Özgün vurgulanan metin bu PDF sürümünde otomatik olarak eşleştirilemedi.",
+      "originalQuoteLabel": "Özgün vurgu (s. {page})",
+      "candidatesHeading": "Olası eşleşmeler ({count})",
+      "confirmMatch": "Buraya sabitle",
+      "findPassage": "Bölümü bul",
+      "keepUnplaced": "Yerleştirilmemiş tut",
+      "reanchoredToast": "Vurgu {page}. sayfaya yeniden sabitlendi",
+      "keptUnplacedToast": "Vurgu yerleştirilmemiş olarak tutuldu",
+      "reanchorFailed": "Vurgu konumu güncellenemedi."
+    },
+    "search": {
+      "groupHeading": "PDF Vurguları"
+    },
+    "usedIn": {
+      "heading": "Kullanıldığı yerler",
+      "countLabel": "{count} yerde kullanılıyor",
+      "empty": "Henüz hiçbir notta referans yok",
+      "loading": "Yükleniyor…",
+      "untitledCanvas": "Adsız tuval"
     }
   }
 }

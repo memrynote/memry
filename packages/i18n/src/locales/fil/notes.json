@@ -2417,6 +2417,111 @@
       "regionOnPage": "Bahagi sa pahina {page}",
       "thumbnailAlt": "Na-highlight na bahagi sa pahina {page}",
       "resizeHandleAria": "Hawakan para baguhin ang laki ng bahagi {handle}"
+    },
+    "addToNote": {
+      "title": "Idagdag ang highlight sa tala",
+      "description": "Isingit ang highlight na ito mula sa {source} (p. {page}) sa isang tala.",
+      "formatLabel": "Format ng pagsingit",
+      "formatBlock": "Naka-link na quote block",
+      "formatBlockHint": "Live na sipi na may talon sa pahina at update ng kulay",
+      "formatCitation": "Maikling inline citation",
+      "formatCitationHint": "Compact na link na may preview kapag tinutukan",
+      "includeComment": "Isama ang komento ko",
+      "searchNotesPlaceholder": "Maghanap ng mga tala…",
+      "notesListAria": "Mga target na tala",
+      "noMatchingNotes": "Walang tumutugmang tala.",
+      "openBadge": "Bukas",
+      "insertAction": "Idagdag sa tala",
+      "addedToast": "Naidagdag sa {title}",
+      "openNote": "Buksan ang tala",
+      "insertFailed": "Hindi maidagdag ang highlight sa tala."
+    },
+    "broken": {
+      "pdfNotFoundTitle": "Hindi mahanap ang PDF",
+      "locatePdf": "Hanapin ang PDF…",
+      "openSourceNote": "Buksan ang source note",
+      "highlightDeletedTitle": "Nabura ang highlight",
+      "highlightDeletedDescription": "Nabura ang highlight na ito mula sa PDF. Mananatili ang link hanggang alisin o i-undo ang pagbura.",
+      "openPage": "Buksan ang pahina {page}",
+      "removeFromNote": "Alisin sa talang ito",
+      "highlightNotFound": "Hindi mahanap ang PDF highlight."
+    },
+    "citation": {
+      "convertToShort": "Maikling citation",
+      "expandToBlock": "Palawakin sa quote block",
+      "showComment": "Ipakita ang komento",
+      "hideComment": "Itago ang komento"
+    },
+    "deleteImpact": {
+      "title": "Burahin ang highlight?",
+      "description": "Ginagamit ang highlight na ito sa {count, plural, one {# tala o canvas} other {# tala o canvas}}. Mamarkahang nabura ang mga reference na iyon.",
+      "referencesHeading": "Ginagamit sa ({count})",
+      "undoHint": "Maaari mong ibalik agad ang highlight at mga reference gamit ang I-undo."
+    },
+    "navigation": {
+      "backToNote": "Bumalik sa {title}"
+    },
+    "privacy": {
+      "localOnlyBadge": "Lokal lang",
+      "excludedBadge": "Hindi kasama",
+      "keepLocalMenuAction": "Panatilihing lokal ang PDF na ito…",
+      "syncSourceMenuAction": "I-sync ang source na ito…",
+      "keepLocalTitle": "Panatilihing lokal ang PDF na ito?",
+      "keepLocalDescription": "Itigil ang pag-sync ng {source} at mga highlight nito mula sa device na ito.",
+      "keepLocalCancelsPending": "Makakansela ang mga nakabinbing hindi pa na-sync na sulat para sa PDF na ito at mga highlight nito.",
+      "keepLocalOtherDevicesWarning": "Maaaring manatili sa ibang device ang mga na-sync dati hanggang alisin doon.",
+      "keepLocalConfirm": "Panatilihing lokal",
+      "keptLocalToast": "Itinakdang lokal lang ang PDF.",
+      "keptLocalWithCancelledToast": "Itinakdang lokal lang ang PDF. {count, plural, one {# nakabinbing sulat ang nakansela.} other {# nakabinbing sulat ang nakansela.}}",
+      "syncSourceTitle": "I-sync ang source na ito?",
+      "syncSourceDescription": "I-enable ang naka-encrypt na sync para sa {source} at mga anotasyon nito.",
+      "scopePdfSize": "Laki ng PDF",
+      "scopeHighlights": "Mga highlight",
+      "scopeComments": "Mga komento",
+      "syncSourceConfirm": "I-enable ang sync",
+      "syncEnabledToast": "Na-enable ang sync. {count, plural, one {# highlight ang nakapila.} other {# highlight ang nakapila.}}",
+      "sourceExcludedTitle": "Hindi kasama ang source",
+      "sourceExcludedDescription": "Nakatuon ang reference na ito sa isang excluded na source. Nakatago ang pamagat at teksto nito.",
+      "reviewExclusions": "Suriin ang mga exclusion",
+      "removeReference": "Alisin ang reference",
+      "excludedReuseBlocked": "Hindi maaaring idagdag sa mga tala ang mga highlight mula sa excluded na source.",
+      "localTargetFilterHint": "Mga lokal na tala lang ang ipinapakita upang hindi makopya nang tahimik ang lokal na highlight sa naka-sync na tala.",
+      "showSyncedNotes": "Ipakita ang naka-sync ({count})",
+      "noLocalNotes": "Wala pang lokal na tala.",
+      "confirmLocalIntoSynced": "Nauunawaan kong magli-link ang naka-sync na talang ito sa isang lokal lang na PDF highlight.",
+      "localWikiLinkBlocked": "Kabilang ang highlight na ito sa lokal lang na PDF. Gamitin ang Idagdag sa tala upang kumpirmahin.",
+      "localDragBlocked": "Hindi maaaring i-drop nang direkta ang lokal na highlight sa naka-sync na tala. Gamitin ang Idagdag sa tala.",
+      "updateFailed": "Hindi ma-update ang setting ng PDF sync."
+    },
+    "recovery": {
+      "locateDescription": "Piliin ang nailipat o napalitang PDF sa vault para sa {source}.",
+      "searchPdfsPlaceholder": "Maghanap ng mga PDF sa vault…",
+      "noPdfsFound": "Walang nahanap na PDF sa vault na ito.",
+      "relinkAction": "I-link ang PDF",
+      "pdfLocatedToast": "Nai-link muli sa {source}",
+      "locateFailed": "Hindi mai-link muli ang PDF.",
+      "ambiguousTitle": "Kumpirmahin ang lokasyon ng bahagi",
+      "ambiguousDescription": "Nagbago ang PDF na ito at higit sa isang bahagi ang tumutugma sa orihinal na highlight. Piliin ang tama o panatilihing walang pwesto.",
+      "unmatchedTitle": "Hindi mahanap ang bahagi sa na-update na PDF",
+      "unmatchedDescription": "Hindi awtomatikong maitugma ang orihinal na naka-highlight na teksto sa bersyong ito ng PDF.",
+      "originalQuoteLabel": "Orihinal na highlight (p. {page})",
+      "candidatesHeading": "Mga posibleng tugma ({count})",
+      "confirmMatch": "I-anchor dito",
+      "findPassage": "Hanapin ang bahagi",
+      "keepUnplaced": "Panatilihing walang pwesto",
+      "reanchoredToast": "Nai-anchor muli ang highlight sa pahina {page}",
+      "keptUnplacedToast": "Pinanatiling walang pwesto ang highlight",
+      "reanchorFailed": "Hindi ma-update ang anchor ng highlight."
+    },
+    "search": {
+      "groupHeading": "Mga PDF Highlight"
+    },
+    "usedIn": {
+      "heading": "Ginamit sa",
+      "countLabel": "Ginamit sa {count}",
+      "empty": "Hindi pa ginagamit sa anumang tala",
+      "loading": "Naglo-load…",
+      "untitledCanvas": "Canvas na walang pamagat"
     }
   }
 }

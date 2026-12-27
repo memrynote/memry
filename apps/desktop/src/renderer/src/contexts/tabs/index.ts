@@ -48,6 +48,7 @@ export { SavedSettingsTabProvider } from './saved-settings-provider'
 export {
   TabProvider,
   useTabs,
+  useTabsOptional,
   useTabGroup,
   useActiveTab,
   useActiveGroup,

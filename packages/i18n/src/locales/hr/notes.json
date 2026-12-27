@@ -2417,6 +2417,111 @@
       "regionOnPage": "Područje na stranici {page}",
       "thumbnailAlt": "Istaknuto područje na stranici {page}",
       "resizeHandleAria": "Ručica za promjenu veličine područja {handle}"
+    },
+    "addToNote": {
+      "title": "Dodaj isticanje u bilješku",
+      "description": "Umetnite ovo isticanje iz {source} (str. {page}) u bilješku.",
+      "formatLabel": "Oblik umetanja",
+      "formatBlock": "Povezani blok citata",
+      "formatBlockHint": "Citat uživo sa skokom na stranicu i ažuriranjem boje",
+      "formatCitation": "Kratki umetnuti citat",
+      "formatCitationHint": "Sažeta poveznica s pregledom pri prelasku mišem",
+      "includeComment": "Uključi moj komentar",
+      "searchNotesPlaceholder": "Pretraži bilješke…",
+      "notesListAria": "Ciljne bilješke",
+      "noMatchingNotes": "Nema podudarajućih bilješki.",
+      "openBadge": "Otvoreno",
+      "insertAction": "Dodaj u bilješku",
+      "addedToast": "Dodano u {title}",
+      "openNote": "Otvori bilješku",
+      "insertFailed": "Nije moguće dodati isticanje u bilješku."
+    },
+    "broken": {
+      "pdfNotFoundTitle": "PDF nije pronađen",
+      "locatePdf": "Pronađi PDF…",
+      "openSourceNote": "Otvori izvornu bilješku",
+      "highlightDeletedTitle": "Isticanje je izbrisano",
+      "highlightDeletedDescription": "Ovo je isticanje izbrisano iz PDF-a. Poveznica ostaje dok je ne uklonite ili ne poništite brisanje.",
+      "openPage": "Otvori stranicu {page}",
+      "removeFromNote": "Ukloni iz ove bilješke",
+      "highlightNotFound": "Isticanje PDF-a nije pronađeno."
+    },
+    "citation": {
+      "convertToShort": "Kratki citat",
+      "expandToBlock": "Proširi u blok citata",
+      "showComment": "Prikaži komentar",
+      "hideComment": "Sakrij komentar"
+    },
+    "deleteImpact": {
+      "title": "Izbrisati isticanje?",
+      "description": "Ovo se isticanje koristi u {count, plural, one {# bilješci ili platnu} few {# bilješke ili platna} other {# bilješki ili platna}}. Brisanjem će te reference biti označene kao izbrisane.",
+      "referencesHeading": "Korišteno u ({count})",
+      "undoHint": "Isticanje i njegove reference možete odmah vratiti naredbom Poništi."
+    },
+    "navigation": {
+      "backToNote": "Natrag na {title}"
+    },
+    "privacy": {
+      "localOnlyBadge": "Samo lokalno",
+      "excludedBadge": "Isključeno",
+      "keepLocalMenuAction": "Zadrži ovaj PDF lokalno…",
+      "syncSourceMenuAction": "Sinkroniziraj ovaj izvor…",
+      "keepLocalTitle": "Zadržati ovaj PDF lokalno?",
+      "keepLocalDescription": "Zaustavi sinkronizaciju datoteke {source} i njezinih isticanja s ovog uređaja.",
+      "keepLocalCancelsPending": "Sva neizvršena nesinkronizirana spremanja za ovaj PDF i isticanja bit će otkazana.",
+      "keepLocalOtherDevicesWarning": "Prethodno sinkronizirane kopije mogu ostati na drugim uređajima dok ih ondje ne uklonite.",
+      "keepLocalConfirm": "Zadrži lokalno",
+      "keptLocalToast": "PDF je postavljen samo lokalno.",
+      "keptLocalWithCancelledToast": "PDF je postavljen samo lokalno. {count, plural, one {Otkazano # spremanje na čekanju.} few {Otkazana # spremanja na čekanju.} other {Otkazano # spremanja na čekanju.}}",
+      "syncSourceTitle": "Sinkronizirati ovaj izvor?",
+      "syncSourceDescription": "Omogući šifriranu sinkronizaciju za {source} i njegove bilješke.",
+      "scopePdfSize": "Veličina PDF-a",
+      "scopeHighlights": "Isticanja",
+      "scopeComments": "Komentari",
+      "syncSourceConfirm": "Omogući sinkronizaciju",
+      "syncEnabledToast": "Sinkronizacija omogućena. {count, plural, one {# isticanje u redu čekanja.} few {# isticanja u redu čekanja.} other {# isticanja u redu čekanja.}}",
+      "sourceExcludedTitle": "Izvor je isključen",
+      "sourceExcludedDescription": "Ova referenca pokazuje na isključeni izvor. Naslov i tekst su skriveni.",
+      "reviewExclusions": "Pregledaj isključenja",
+      "removeReference": "Ukloni referencu",
+      "excludedReuseBlocked": "Isticanja iz isključenog izvora ne mogu se dodati u bilješke.",
+      "localTargetFilterHint": "Prikazuju se samo lokalne bilješke kako se ovo lokalno isticanje ne bi tiho kopiralo u sinkroniziranu bilješku.",
+      "showSyncedNotes": "Prikaži sinkronizirane ({count})",
+      "noLocalNotes": "Još nema lokalnih bilješki.",
+      "confirmLocalIntoSynced": "Razumijem da će ova sinkronizirana bilješka povezivati lokalno PDF isticanje.",
+      "localWikiLinkBlocked": "Ovo isticanje pripada lokalnom PDF-u. Koristite Dodaj u bilješku za potvrdu.",
+      "localDragBlocked": "Lokalna isticanja ne mogu se izravno ispustiti u sinkroniziranu bilješku. Koristite Dodaj u bilješku.",
+      "updateFailed": "Nije moguće ažurirati postavku sinkronizacije PDF-a."
+    },
+    "recovery": {
+      "locateDescription": "Odaberite premješteni ili zamijenjeni PDF u trezoru za {source}.",
+      "searchPdfsPlaceholder": "Pretraži PDF-ove u trezoru…",
+      "noPdfsFound": "U ovom trezoru nema PDF-ova.",
+      "relinkAction": "Poveži PDF",
+      "pdfLocatedToast": "Ponovno povezano s {source}",
+      "locateFailed": "Nije moguće ponovno povezati PDF.",
+      "ambiguousTitle": "Potvrdi položaj odlomka",
+      "ambiguousDescription": "Ovaj se PDF promijenio i više odlomaka odgovara izvornom isticanju. Odaberite pravi ili ga ostavite nepostavljenim.",
+      "unmatchedTitle": "Odlomak nije pronađen u ažuriranom PDF-u",
+      "unmatchedDescription": "Izvorno istaknuti tekst nije moguće automatski pronaći u ovoj verziji PDF-a.",
+      "originalQuoteLabel": "Izvorno isticanje (str. {page})",
+      "candidatesHeading": "Moguća podudaranja ({count})",
+      "confirmMatch": "Usidri ovdje",
+      "findPassage": "Pronađi odlomak",
+      "keepUnplaced": "Ostavi nepostavljeno",
+      "reanchoredToast": "Isticanje ponovno usidreno na stranici {page}",
+      "keptUnplacedToast": "Isticanje je ostavljeno nepostavljeno",
+      "reanchorFailed": "Nije moguće ažurirati sidro isticanja."
+    },
+    "search": {
+      "groupHeading": "PDF isticanja"
+    },
+    "usedIn": {
+      "heading": "Korišteno u",
+      "countLabel": "Korišteno u {count}",
+      "empty": "Još nema referenci u bilješkama",
+      "loading": "Učitavanje…",
+      "untitledCanvas": "Neimenovano platno"
     }
   }
 }

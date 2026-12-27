@@ -2417,6 +2417,111 @@
       "regionOnPage": "Område på side {page}",
       "thumbnailAlt": "Markert område på side {page}",
       "resizeHandleAria": "Håndtak for størrelsesendring av område {handle}"
+    },
+    "addToNote": {
+      "title": "Legg til utheving i notat",
+      "description": "Sett inn denne uthevingen fra {source} (s. {page}) i et notat.",
+      "formatLabel": "Innsettingsformat",
+      "formatBlock": "Koblet sitatblokk",
+      "formatBlockHint": "Levende sitat med sidehopp og fargeoppdateringer",
+      "formatCitation": "Kort innebygd henvisning",
+      "formatCitationHint": "Kompakt lenke med forhåndsvisning ved peking",
+      "includeComment": "Inkluder kommentaren min",
+      "searchNotesPlaceholder": "Søk i notater…",
+      "notesListAria": "Målnotater",
+      "noMatchingNotes": "Ingen samsvarende notater funnet.",
+      "openBadge": "Åpen",
+      "insertAction": "Legg til i notat",
+      "addedToast": "Lagt til i {title}",
+      "openNote": "Åpne notat",
+      "insertFailed": "Kunne ikke legge uthevingen til i notatet."
+    },
+    "broken": {
+      "pdfNotFoundTitle": "PDF ikke funnet",
+      "locatePdf": "Finn PDF…",
+      "openSourceNote": "Åpne kildenotat",
+      "highlightDeletedTitle": "Utheving slettet",
+      "highlightDeletedDescription": "Denne uthevingen ble slettet fra PDF-en. Lenken blir stående til du fjerner den eller angrer slettingen.",
+      "openPage": "Åpne side {page}",
+      "removeFromNote": "Fjern fra dette notatet",
+      "highlightNotFound": "PDF-utheving ikke funnet."
+    },
+    "citation": {
+      "convertToShort": "Kort henvisning",
+      "expandToBlock": "Utvid til sitatblokk",
+      "showComment": "Vis kommentar",
+      "hideComment": "Skjul kommentar"
+    },
+    "deleteImpact": {
+      "title": "Slette utheving?",
+      "description": "Denne uthevingen refereres i {count, plural, one {# notat eller lerret} other {# notater eller lerreter}}. Sletting markerer referansene som slettet.",
+      "referencesHeading": "Referert i ({count})",
+      "undoHint": "Du kan gjenopprette uthevingen og referansene umiddelbart med Angre."
+    },
+    "navigation": {
+      "backToNote": "Tilbake til {title}"
+    },
+    "privacy": {
+      "localOnlyBadge": "Kun lokalt",
+      "excludedBadge": "Ekskludert",
+      "keepLocalMenuAction": "Behold denne PDF-en lokalt…",
+      "syncSourceMenuAction": "Synkroniser denne kilden…",
+      "keepLocalTitle": "Beholde denne PDF-en lokalt?",
+      "keepLocalDescription": "Stopp synkronisering av {source} og uthevingene fra denne enheten.",
+      "keepLocalCancelsPending": "Ventende usynkroniserte skrivinger for denne PDF-en og uthevingene avbrytes.",
+      "keepLocalOtherDevicesWarning": "Tidligere synkroniserte kopier kan bli liggende på andre enheter til de fjernes der.",
+      "keepLocalConfirm": "Behold lokalt",
+      "keptLocalToast": "PDF satt til kun lokalt.",
+      "keptLocalWithCancelledToast": "PDF satt til kun lokalt. {count, plural, one {# ventende skriving avbrutt.} other {# ventende skrivinger avbrutt.}}",
+      "syncSourceTitle": "Synkronisere denne kilden?",
+      "syncSourceDescription": "Aktiver kryptert synkronisering for {source} og merknadene.",
+      "scopePdfSize": "PDF-størrelse",
+      "scopeHighlights": "Uthevinger",
+      "scopeComments": "Kommentarer",
+      "syncSourceConfirm": "Aktiver synkronisering",
+      "syncEnabledToast": "Synkronisering aktivert. {count, plural, one {# utheving satt i kø.} other {# uthevinger satt i kø.}}",
+      "sourceExcludedTitle": "Kilde ekskludert",
+      "sourceExcludedDescription": "Denne referansen peker til en ekskludert kilde. Tittel og tekst er skjult.",
+      "reviewExclusions": "Gå gjennom ekskluderinger",
+      "removeReference": "Fjern referanse",
+      "excludedReuseBlocked": "Uthevinger fra en ekskludert kilde kan ikke legges til i notater.",
+      "localTargetFilterHint": "Viser bare lokale notater slik at denne lokale uthevingen ikke kopieres stille inn i et synkronisert notat.",
+      "showSyncedNotes": "Vis synkroniserte ({count})",
+      "noLocalNotes": "Ingen lokale notater ennå.",
+      "confirmLocalIntoSynced": "Jeg forstår at dette synkroniserte notatet lenker til en lokal PDF-utheving.",
+      "localWikiLinkBlocked": "Denne uthevingen tilhører en lokal PDF. Bruk Legg til i notat for å bekrefte.",
+      "localDragBlocked": "Lokale uthevinger kan ikke slippes direkte i et synkronisert notat. Bruk Legg til i notat.",
+      "updateFailed": "Kunne ikke oppdatere innstillingen for PDF-synkronisering."
+    },
+    "recovery": {
+      "locateDescription": "Velg den flyttede eller erstattede PDF-en i hvelvet for {source}.",
+      "searchPdfsPlaceholder": "Søk etter PDF-er i hvelvet…",
+      "noPdfsFound": "Ingen PDF-er funnet i dette hvelvet.",
+      "relinkAction": "Koble PDF",
+      "pdfLocatedToast": "Koblet på nytt til {source}",
+      "locateFailed": "Kunne ikke koble PDF på nytt.",
+      "ambiguousTitle": "Bekreft passasjens plassering",
+      "ambiguousDescription": "Denne PDF-en ble endret og flere passasjer samsvarer med den opprinnelige uthevingen. Velg riktig treff eller behold den uplassert.",
+      "unmatchedTitle": "Passasjen ble ikke funnet i oppdatert PDF",
+      "unmatchedDescription": "Den opprinnelige uthevede teksten kunne ikke matches automatisk i denne versjonen av PDF-en.",
+      "originalQuoteLabel": "Opprinnelig utheving (s. {page})",
+      "candidatesHeading": "Mulige treff ({count})",
+      "confirmMatch": "Forankre her",
+      "findPassage": "Finn passasje",
+      "keepUnplaced": "Behold uplassert",
+      "reanchoredToast": "Utheving forankret på nytt på side {page}",
+      "keptUnplacedToast": "Utheving beholdt som uplassert",
+      "reanchorFailed": "Kunne ikke oppdatere uthevingsanker."
+    },
+    "search": {
+      "groupHeading": "PDF-uthevinger"
+    },
+    "usedIn": {
+      "heading": "Brukt i",
+      "countLabel": "Brukt i {count}",
+      "empty": "Ikke referert i noen notater ennå",
+      "loading": "Laster…",
+      "untitledCanvas": "Navnløst lerret"
     }
   }
 }

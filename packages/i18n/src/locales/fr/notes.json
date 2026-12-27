@@ -2417,6 +2417,111 @@
       "regionOnPage": "Zone sur la page {page}",
       "thumbnailAlt": "Zone surlignée sur la page {page}",
       "resizeHandleAria": "Poignée de redimensionnement de zone {handle}"
+    },
+    "addToNote": {
+      "title": "Ajouter le surlignage à une note",
+      "description": "Insérer ce surlignage de {source} (p. {page}) dans une note.",
+      "formatLabel": "Format",
+      "formatBlock": "Bloc de citation lié",
+      "formatBlockHint": "Citation dynamique avec saut à la page et couleur synchronisée",
+      "formatCitation": "Citation courte en ligne",
+      "formatCitationHint": "Lien compact avec aperçu au survol",
+      "includeComment": "Inclure mon commentaire",
+      "searchNotesPlaceholder": "Rechercher des notes…",
+      "notesListAria": "Notes cibles",
+      "noMatchingNotes": "Aucune note correspondante.",
+      "openBadge": "Ouverte",
+      "insertAction": "Ajouter à la note",
+      "addedToast": "Ajouté à {title}",
+      "openNote": "Ouvrir la note",
+      "insertFailed": "Impossible d’ajouter le surlignage à la note."
+    },
+    "broken": {
+      "pdfNotFoundTitle": "PDF introuvable",
+      "locatePdf": "Localiser le PDF…",
+      "openSourceNote": "Ouvrir la note source",
+      "highlightDeletedTitle": "Surlignage supprimé",
+      "highlightDeletedDescription": "Ce surlignage a été supprimé de son PDF. Le lien reste ici jusqu’à sa suppression ou une annulation.",
+      "openPage": "Ouvrir la page {page}",
+      "removeFromNote": "Retirer de cette note",
+      "highlightNotFound": "Surlignage PDF introuvable."
+    },
+    "citation": {
+      "convertToShort": "Citation courte",
+      "expandToBlock": "Convertir en bloc de citation",
+      "showComment": "Afficher le commentaire",
+      "hideComment": "Masquer le commentaire"
+    },
+    "deleteImpact": {
+      "title": "Supprimer le surlignage ?",
+      "description": "Ce surlignage est référencé dans {count, plural, one {# note ou canevas} other {# notes ou canevas}}. Sa suppression marquera ces références comme supprimées.",
+      "referencesHeading": "Référencé dans ({count})",
+      "undoHint": "Vous pouvez restaurer immédiatement le surlignage et ses références actives avec Annuler."
+    },
+    "navigation": {
+      "backToNote": "Retour à {title}"
+    },
+    "privacy": {
+      "localOnlyBadge": "Local uniquement",
+      "excludedBadge": "Exclu",
+      "keepLocalMenuAction": "Garder ce PDF en local…",
+      "syncSourceMenuAction": "Synchroniser cette source…",
+      "keepLocalTitle": "Garder ce PDF en local ?",
+      "keepLocalDescription": "Arrêter la synchronisation de {source} et de ses surlignages depuis cet appareil.",
+      "keepLocalCancelsPending": "Toutes les écritures en attente pour ce PDF et ses surlignages seront annulées.",
+      "keepLocalOtherDevicesWarning": "Les copies déjà synchronisées peuvent rester sur d’autres appareils tant qu’elles n’y sont pas supprimées.",
+      "keepLocalConfirm": "Garder en local",
+      "keptLocalToast": "PDF défini en local uniquement.",
+      "keptLocalWithCancelledToast": "PDF défini en local uniquement. {count, plural, one {# écriture en attente annulée.} other {# écritures en attente annulées.}}",
+      "syncSourceTitle": "Synchroniser cette source ?",
+      "syncSourceDescription": "Activer la synchronisation chiffrée pour {source} et ses annotations.",
+      "scopePdfSize": "Taille du PDF",
+      "scopeHighlights": "Surlignages",
+      "scopeComments": "Commentaires",
+      "syncSourceConfirm": "Activer la synchronisation",
+      "syncEnabledToast": "Synchronisation activée. {count, plural, one {# surlignage mis en file.} other {# surlignages mis en file.}}",
+      "sourceExcludedTitle": "Source exclue",
+      "sourceExcludedDescription": "Cette référence pointe vers une source exclue. Son titre et son texte sont masqués.",
+      "reviewExclusions": "Examiner les exclusions",
+      "removeReference": "Retirer la référence",
+      "excludedReuseBlocked": "Les surlignages d’une source exclue ne peuvent pas être ajoutés aux notes.",
+      "localTargetFilterHint": "Seules les notes locales sont affichées pour éviter de copier silencieusement ce surlignage local dans une note synchronisée.",
+      "showSyncedNotes": "Afficher les synchronisées ({count})",
+      "noLocalNotes": "Aucune note locale pour le moment.",
+      "confirmLocalIntoSynced": "Je comprends que cette note synchronisée pointera vers un surlignage PDF local uniquement.",
+      "localWikiLinkBlocked": "Ce surlignage provient d’un PDF local uniquement. Utilisez Ajouter à la note pour confirmer.",
+      "localDragBlocked": "Les surlignages locaux ne peuvent pas être déposés directement dans une note synchronisée. Utilisez Ajouter à la note.",
+      "updateFailed": "Impossible de mettre à jour le réglage de synchronisation du PDF."
+    },
+    "recovery": {
+      "locateDescription": "Sélectionnez le PDF déplacé ou remplacé dans le coffre pour {source}.",
+      "searchPdfsPlaceholder": "Rechercher des PDF dans le coffre…",
+      "noPdfsFound": "Aucun PDF trouvé dans ce coffre.",
+      "relinkAction": "Lier le PDF",
+      "pdfLocatedToast": "Relié à {source}",
+      "locateFailed": "Impossible de relier le PDF.",
+      "ambiguousTitle": "Confirmer l’emplacement du passage",
+      "ambiguousDescription": "Ce PDF a changé et plusieurs passages correspondent au surlignage d’origine. Choisissez la bonne correspondance ou laissez-le non placé.",
+      "unmatchedTitle": "Passage introuvable dans le PDF mis à jour",
+      "unmatchedDescription": "Le texte surligné d’origine n’a pas pu être retrouvé automatiquement dans cette version du PDF.",
+      "originalQuoteLabel": "Surlignage d’origine (p. {page})",
+      "candidatesHeading": "Correspondances possibles ({count})",
+      "confirmMatch": "Réancrer ici",
+      "findPassage": "Trouver le passage",
+      "keepUnplaced": "Laisser non placé",
+      "reanchoredToast": "Surlignage réancré à la page {page}",
+      "keptUnplacedToast": "Surlignage conservé non placé",
+      "reanchorFailed": "Impossible de mettre à jour l’ancre du surlignage."
+    },
+    "search": {
+      "groupHeading": "Surlignages PDF"
+    },
+    "usedIn": {
+      "heading": "Utilisé dans",
+      "countLabel": "Utilisé dans {count}",
+      "empty": "Référencé dans aucune note pour le moment",
+      "loading": "Chargement…",
+      "untitledCanvas": "Canevas sans titre"
     }
   }
 }

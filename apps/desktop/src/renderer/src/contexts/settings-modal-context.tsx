@@ -141,3 +141,7 @@ export function useSettingsModal(): SettingsModalContextValue {
   }
   return context
 }
+
+export function useSettingsModalOptional(): SettingsModalContextValue | null {
+  return useContext(SettingsModalContext)
+}

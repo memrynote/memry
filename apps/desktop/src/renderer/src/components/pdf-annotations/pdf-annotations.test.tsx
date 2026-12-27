@@ -45,7 +45,14 @@ vi.mock('@/services/pdf-highlights-service', () => ({
     recolor: mocks.recolor,
     setComment: mocks.setComment,
     softDelete: mocks.softDelete,
-    undoDelete: mocks.undoDelete
+    undoDelete: mocks.undoDelete,
+    usedIn: vi.fn().mockResolvedValue({
+      highlightId: 'hl-1',
+      notes: [],
+      canvases: [],
+      totalCount: 0,
+      redacted: false
+    })
   },
   onPdfHighlightChanged: () => () => {}
 }))

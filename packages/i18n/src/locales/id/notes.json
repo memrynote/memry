@@ -2417,6 +2417,111 @@
       "regionOnPage": "Area di halaman {page}",
       "thumbnailAlt": "Area tersorot di halaman {page}",
       "resizeHandleAria": "Pegangan ubah ukuran area {handle}"
+    },
+    "addToNote": {
+      "title": "Tambahkan sorotan ke catatan",
+      "description": "Sisipkan sorotan ini dari {source} (hal. {page}) ke dalam catatan.",
+      "formatLabel": "Format penyisipan",
+      "formatBlock": "Blok kutipan tertaut",
+      "formatBlockHint": "Kutipan langsung dengan lompat halaman dan pembaruan warna",
+      "formatCitation": "Kutipan singkat sebaris",
+      "formatCitationHint": "Tautan ringkas dengan pratinjau saat diarahkan",
+      "includeComment": "Sertakan komentar saya",
+      "searchNotesPlaceholder": "Cari catatan…",
+      "notesListAria": "Catatan tujuan",
+      "noMatchingNotes": "Tidak ada catatan yang cocok.",
+      "openBadge": "Terbuka",
+      "insertAction": "Tambahkan ke catatan",
+      "addedToast": "Ditambahkan ke {title}",
+      "openNote": "Buka catatan",
+      "insertFailed": "Gagal menambahkan sorotan ke catatan."
+    },
+    "broken": {
+      "pdfNotFoundTitle": "PDF tidak ditemukan",
+      "locatePdf": "Cari PDF…",
+      "openSourceNote": "Buka catatan sumber",
+      "highlightDeletedTitle": "Sorotan dihapus",
+      "highlightDeletedDescription": "Sorotan ini telah dihapus dari PDF. Tautan tetap di sini sampai Anda menghapusnya atau mengurungkan penghapusan.",
+      "openPage": "Buka halaman {page}",
+      "removeFromNote": "Hapus dari catatan ini",
+      "highlightNotFound": "Sorotan PDF tidak ditemukan."
+    },
+    "citation": {
+      "convertToShort": "Kutipan singkat",
+      "expandToBlock": "Perluas jadi blok kutipan",
+      "showComment": "Tampilkan komentar",
+      "hideComment": "Sembunyikan komentar"
+    },
+    "deleteImpact": {
+      "title": "Hapus sorotan?",
+      "description": "Sorotan ini dirujuk di {count, plural, other {# catatan atau kanvas}}. Menghapusnya akan menandai rujukan tersebut sebagai terhapus.",
+      "referencesHeading": "Dirujuk di ({count})",
+      "undoHint": "Anda dapat langsung memulihkan sorotan dan rujukannya dengan Urungkan."
+    },
+    "navigation": {
+      "backToNote": "Kembali ke {title}"
+    },
+    "privacy": {
+      "localOnlyBadge": "Hanya lokal",
+      "excludedBadge": "Dikecualikan",
+      "keepLocalMenuAction": "Simpan PDF ini secara lokal…",
+      "syncSourceMenuAction": "Sinkronkan sumber ini…",
+      "keepLocalTitle": "Simpan PDF ini secara lokal?",
+      "keepLocalDescription": "Hentikan sinkronisasi {source} dan sorotannya dari perangkat ini.",
+      "keepLocalCancelsPending": "Semua penulisan tertunda yang belum tersinkron untuk PDF dan sorotannya akan dibatalkan.",
+      "keepLocalOtherDevicesWarning": "Salinan yang sebelumnya tersinkron mungkin tetap ada di perangkat lain sampai dihapus di sana.",
+      "keepLocalConfirm": "Simpan lokal",
+      "keptLocalToast": "PDF diatur hanya lokal.",
+      "keptLocalWithCancelledToast": "PDF diatur hanya lokal. {count, plural, other {# penulisan tertunda dibatalkan.}}",
+      "syncSourceTitle": "Sinkronkan sumber ini?",
+      "syncSourceDescription": "Aktifkan sinkronisasi terenkripsi untuk {source} dan anotasinya.",
+      "scopePdfSize": "Ukuran PDF",
+      "scopeHighlights": "Sorotan",
+      "scopeComments": "Komentar",
+      "syncSourceConfirm": "Aktifkan sinkronisasi",
+      "syncEnabledToast": "Sinkronisasi aktif. {count, plural, other {# sorotan masuk antrean.}}",
+      "sourceExcludedTitle": "Sumber dikecualikan",
+      "sourceExcludedDescription": "Rujukan ini mengarah ke sumber yang dikecualikan. Judul dan teksnya disembunyikan.",
+      "reviewExclusions": "Tinjau pengecualian",
+      "removeReference": "Hapus rujukan",
+      "excludedReuseBlocked": "Sorotan dari sumber yang dikecualikan tidak dapat ditambahkan ke catatan.",
+      "localTargetFilterHint": "Hanya menampilkan catatan lokal agar sorotan lokal ini tidak disalin diam-diam ke catatan tersinkron.",
+      "showSyncedNotes": "Tampilkan yang tersinkron ({count})",
+      "noLocalNotes": "Belum ada catatan lokal.",
+      "confirmLocalIntoSynced": "Saya paham catatan tersinkron ini akan menautkan ke sorotan PDF khusus lokal.",
+      "localWikiLinkBlocked": "Sorotan ini milik PDF khusus lokal. Gunakan Tambahkan ke catatan untuk konfirmasi.",
+      "localDragBlocked": "Sorotan khusus lokal tidak dapat dilepas langsung ke catatan tersinkron. Gunakan Tambahkan ke catatan.",
+      "updateFailed": "Gagal memperbarui pengaturan sinkronisasi PDF."
+    },
+    "recovery": {
+      "locateDescription": "Pilih PDF yang dipindahkan atau diganti di brankas untuk {source}.",
+      "searchPdfsPlaceholder": "Cari PDF di brankas…",
+      "noPdfsFound": "Tidak ada PDF ditemukan di brankas ini.",
+      "relinkAction": "Tautkan PDF",
+      "pdfLocatedToast": "Ditautkan ulang ke {source}",
+      "locateFailed": "Gagal menautkan ulang PDF.",
+      "ambiguousTitle": "Konfirmasi lokasi kutipan",
+      "ambiguousDescription": "PDF ini berubah dan lebih dari satu bagian cocok dengan sorotan asli. Pilih yang tepat atau biarkan belum ditempatkan.",
+      "unmatchedTitle": "Bagian tidak ditemukan di PDF terbaru",
+      "unmatchedDescription": "Teks sorotan asli tidak dapat dicocokkan secara otomatis di versi PDF ini.",
+      "originalQuoteLabel": "Sorotan asli (hal. {page})",
+      "candidatesHeading": "Kecocokan kandidat ({count})",
+      "confirmMatch": "Tautkan di sini",
+      "findPassage": "Cari bagian",
+      "keepUnplaced": "Biarkan belum ditempatkan",
+      "reanchoredToast": "Sorotan ditautkan ulang di halaman {page}",
+      "keptUnplacedToast": "Sorotan dibiarkan belum ditempatkan",
+      "reanchorFailed": "Gagal memperbarui jangkar sorotan."
+    },
+    "search": {
+      "groupHeading": "Sorotan PDF"
+    },
+    "usedIn": {
+      "heading": "Digunakan di",
+      "countLabel": "Digunakan di {count}",
+      "empty": "Belum dirujuk di catatan mana pun",
+      "loading": "Memuat…",
+      "untitledCanvas": "Kanvas tanpa judul"
     }
   }
 }

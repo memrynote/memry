@@ -2417,6 +2417,111 @@
       "regionOnPage": "Area on page {page}",
       "thumbnailAlt": "Highlighted area on page {page}",
       "resizeHandleAria": "Resize area handle {handle}"
+    },
+    "addToNote": {
+      "title": "Add highlight to note",
+      "description": "Insert this highlight from {source} (p. {page}) into a note.",
+      "formatLabel": "Insert format",
+      "formatBlock": "Linked quote block",
+      "formatBlockHint": "Live quote with page jump and color updates",
+      "formatCitation": "Short inline citation",
+      "formatCitationHint": "Compact link with hover preview",
+      "includeComment": "Include my comment",
+      "searchNotesPlaceholder": "Search notes…",
+      "notesListAria": "Target notes",
+      "noMatchingNotes": "No matching notes found.",
+      "openBadge": "Open",
+      "insertAction": "Add to note",
+      "addedToast": "Added to {title}",
+      "openNote": "Open note",
+      "insertFailed": "Could not add highlight to note."
+    },
+    "broken": {
+      "pdfNotFoundTitle": "PDF not found",
+      "locatePdf": "Locate PDF…",
+      "openSourceNote": "Open source note",
+      "highlightDeletedTitle": "Highlight deleted",
+      "highlightDeletedDescription": "This highlight was deleted from its PDF. The link stays here until you remove it or undo the deletion.",
+      "openPage": "Open page {page}",
+      "removeFromNote": "Remove from this note",
+      "highlightNotFound": "PDF highlight not found."
+    },
+    "citation": {
+      "convertToShort": "Short citation",
+      "expandToBlock": "Expand to quote block",
+      "showComment": "Show comment",
+      "hideComment": "Hide comment"
+    },
+    "deleteImpact": {
+      "title": "Delete highlight?",
+      "description": "This highlight is referenced in {count, plural, one {# note or canvas} other {# notes or canvases}}. Deleting it will mark those references as deleted.",
+      "referencesHeading": "Referenced in ({count})",
+      "undoHint": "You can restore the highlight and its live references immediately with Undo."
+    },
+    "navigation": {
+      "backToNote": "Back to {title}"
+    },
+    "privacy": {
+      "localOnlyBadge": "Local only",
+      "excludedBadge": "Excluded",
+      "keepLocalMenuAction": "Keep this PDF local…",
+      "syncSourceMenuAction": "Sync this source…",
+      "keepLocalTitle": "Keep this PDF local?",
+      "keepLocalDescription": "Stop syncing {source} and its highlights from this device.",
+      "keepLocalCancelsPending": "Any pending unsynced writes for this PDF and its highlights will be cancelled.",
+      "keepLocalOtherDevicesWarning": "Previously synced copies may remain on other devices until removed there.",
+      "keepLocalConfirm": "Keep local",
+      "keptLocalToast": "PDF set to local only.",
+      "keptLocalWithCancelledToast": "PDF set to local only. {count, plural, one {# pending write cancelled.} other {# pending writes cancelled.}}",
+      "syncSourceTitle": "Sync this source?",
+      "syncSourceDescription": "Enable encrypted sync for {source} and its annotations.",
+      "scopePdfSize": "PDF size",
+      "scopeHighlights": "Highlights",
+      "scopeComments": "Comments",
+      "syncSourceConfirm": "Enable sync",
+      "syncEnabledToast": "Sync enabled. {count, plural, one {# highlight queued.} other {# highlights queued.}}",
+      "sourceExcludedTitle": "Source excluded",
+      "sourceExcludedDescription": "This reference points to an excluded source. Its title and text are hidden.",
+      "reviewExclusions": "Review exclusions",
+      "removeReference": "Remove reference",
+      "excludedReuseBlocked": "Highlights from an excluded source cannot be added to notes.",
+      "localTargetFilterHint": "Showing local-only notes so this local highlight is not silently copied into a synced note.",
+      "showSyncedNotes": "Show synced ({count})",
+      "noLocalNotes": "No local-only notes yet.",
+      "confirmLocalIntoSynced": "I understand this synced note will link to a local-only PDF highlight.",
+      "localWikiLinkBlocked": "This highlight belongs to a local-only PDF. Use Add to note to confirm linking it into a synced note.",
+      "localDragBlocked": "Local-only highlights cannot be dropped directly into a synced note. Use Add to note to confirm.",
+      "updateFailed": "Could not update PDF sync setting."
+    },
+    "recovery": {
+      "locateDescription": "Pick the moved or replaced vault PDF for {source}.",
+      "searchPdfsPlaceholder": "Search PDFs in vault…",
+      "noPdfsFound": "No PDFs found in this vault.",
+      "relinkAction": "Link PDF",
+      "pdfLocatedToast": "Relinked to {source}",
+      "locateFailed": "Could not relink PDF.",
+      "ambiguousTitle": "Confirm passage location",
+      "ambiguousDescription": "This PDF changed and more than one passage matches the original highlight. Pick the right match or keep it unplaced.",
+      "unmatchedTitle": "Passage not found in updated PDF",
+      "unmatchedDescription": "The original highlighted text could not be matched automatically in this version of the PDF.",
+      "originalQuoteLabel": "Original highlight (p. {page})",
+      "candidatesHeading": "Candidate matches ({count})",
+      "confirmMatch": "Re-anchor here",
+      "findPassage": "Find passage",
+      "keepUnplaced": "Keep unplaced",
+      "reanchoredToast": "Highlight re-anchored on page {page}",
+      "keptUnplacedToast": "Highlight kept unplaced",
+      "reanchorFailed": "Could not update highlight anchor."
+    },
+    "search": {
+      "groupHeading": "PDF Highlights"
+    },
+    "usedIn": {
+      "heading": "Used in",
+      "countLabel": "Used in {count}",
+      "empty": "Not referenced in any notes yet",
+      "loading": "Loading…",
+      "untitledCanvas": "Untitled canvas"
     }
   }
 }

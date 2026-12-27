@@ -2417,6 +2417,111 @@
       "regionOnPage": "Область на странице {page}",
       "thumbnailAlt": "Выделенная область на странице {page}",
       "resizeHandleAria": "Маркер изменения размера области {handle}"
+    },
+    "addToNote": {
+      "title": "Добавить выделение в заметку",
+      "description": "Вставьте это выделение из {source} (с. {page}) в заметку.",
+      "formatLabel": "Формат вставки",
+      "formatBlock": "Связанный блок цитаты",
+      "formatBlockHint": "Живая цитата с переходом к странице и обновлением цвета",
+      "formatCitation": "Короткая встроенная ссылка",
+      "formatCitationHint": "Компактная ссылка с предпросмотром при наведении",
+      "includeComment": "Включить мой комментарий",
+      "searchNotesPlaceholder": "Поиск заметок…",
+      "notesListAria": "Целевые заметки",
+      "noMatchingNotes": "Подходящие заметки не найдены.",
+      "openBadge": "Открыта",
+      "insertAction": "Добавить в заметку",
+      "addedToast": "Добавлено в «{title}»",
+      "openNote": "Открыть заметку",
+      "insertFailed": "Не удалось добавить выделение в заметку."
+    },
+    "broken": {
+      "pdfNotFoundTitle": "PDF не найден",
+      "locatePdf": "Найти PDF…",
+      "openSourceNote": "Открыть исходную заметку",
+      "highlightDeletedTitle": "Выделение удалено",
+      "highlightDeletedDescription": "Это выделение было удалено из PDF. Ссылка останется здесь, пока вы её не удалите или не отмените удаление.",
+      "openPage": "Открыть стр. {page}",
+      "removeFromNote": "Убрать из этой заметки",
+      "highlightNotFound": "Выделение PDF не найдено."
+    },
+    "citation": {
+      "convertToShort": "Короткая ссылка",
+      "expandToBlock": "Развернуть в цитату",
+      "showComment": "Показать комментарий",
+      "hideComment": "Скрыть комментарий"
+    },
+    "deleteImpact": {
+      "title": "Удалить выделение?",
+      "description": "Это выделение используется в {count, plural, one {# заметке или холсте} few {# заметках или холстах} many {# заметках или холстах} other {# заметках или холстах}}. При удалении эти ссылки станут недействительными.",
+      "referencesHeading": "Используется в ({count})",
+      "undoHint": "Вы можете сразу восстановить выделение и ссылки с помощью «Отменить»."
+    },
+    "navigation": {
+      "backToNote": "Назад к «{title}»"
+    },
+    "privacy": {
+      "localOnlyBadge": "Только локально",
+      "excludedBadge": "Исключено",
+      "keepLocalMenuAction": "Хранить этот PDF локально…",
+      "syncSourceMenuAction": "Синхронизировать этот источник…",
+      "keepLocalTitle": "Хранить этот PDF локально?",
+      "keepLocalDescription": "Остановить синхронизацию {source} и его выделений с этого устройства.",
+      "keepLocalCancelsPending": "Все ожидающие несинхронизированные записи для этого PDF и выделений будут отменены.",
+      "keepLocalOtherDevicesWarning": "Ранее синхронизированные копии могут остаться на других устройствах до их удаления там.",
+      "keepLocalConfirm": "Хранить локально",
+      "keptLocalToast": "PDF переведён в локальный режим.",
+      "keptLocalWithCancelledToast": "PDF переведён в локальный режим. {count, plural, one {Отменена # ожидающая запись.} few {Отменены # ожидающие записи.} many {Отменено # ожидающих записей.} other {Отменено # ожидающих записей.}}",
+      "syncSourceTitle": "Синхронизировать этот источник?",
+      "syncSourceDescription": "Включить зашифрованную синхронизацию для {source} и его аннотаций.",
+      "scopePdfSize": "Размер PDF",
+      "scopeHighlights": "Выделения",
+      "scopeComments": "Комментарии",
+      "syncSourceConfirm": "Включить синхронизацию",
+      "syncEnabledToast": "Синхронизация включена. {count, plural, one {В очереди # выделение.} few {В очереди # выделения.} many {В очереди # выделений.} other {В очереди # выделений.}}",
+      "sourceExcludedTitle": "Источник исключён",
+      "sourceExcludedDescription": "Эта ссылка указывает на исключённый источник. Название и текст скрыты.",
+      "reviewExclusions": "Проверить исключения",
+      "removeReference": "Удалить ссылку",
+      "excludedReuseBlocked": "Выделения из исключённого источника нельзя добавлять в заметки.",
+      "localTargetFilterHint": "Показаны только локальные заметки, чтобы локальное выделение не попало в синхронизируемую заметку незаметно.",
+      "showSyncedNotes": "Показать синхронизируемые ({count})",
+      "noLocalNotes": "Пока нет локальных заметок.",
+      "confirmLocalIntoSynced": "Я понимаю, что эта синхронизируемая заметка будет ссылаться на локальное выделение PDF.",
+      "localWikiLinkBlocked": "Это выделение относится к локальному PDF. Используйте «Добавить в заметку» для подтверждения.",
+      "localDragBlocked": "Локальные выделения нельзя перетаскивать прямо в синхронизируемую заметку. Используйте «Добавить в заметку».",
+      "updateFailed": "Не удалось обновить настройку синхронизации PDF."
+    },
+    "recovery": {
+      "locateDescription": "Выберите перемещённый или заменённый PDF в хранилище для {source}.",
+      "searchPdfsPlaceholder": "Поиск PDF в хранилище…",
+      "noPdfsFound": "В этом хранилище PDF не найдены.",
+      "relinkAction": "Связать PDF",
+      "pdfLocatedToast": "Пересвязано с {source}",
+      "locateFailed": "Не удалось пересвязать PDF.",
+      "ambiguousTitle": "Подтвердите место фрагмента",
+      "ambiguousDescription": "PDF изменился, и исходному выделению соответствует несколько фрагментов. Выберите верный или оставьте без привязки.",
+      "unmatchedTitle": "Фрагмент не найден в обновлённом PDF",
+      "unmatchedDescription": "Не удалось автоматически сопоставить исходный выделенный текст в этой версии PDF.",
+      "originalQuoteLabel": "Исходное выделение (с. {page})",
+      "candidatesHeading": "Возможные совпадения ({count})",
+      "confirmMatch": "Привязать здесь",
+      "findPassage": "Найти фрагмент",
+      "keepUnplaced": "Оставить без привязки",
+      "reanchoredToast": "Выделение привязано на странице {page}",
+      "keptUnplacedToast": "Выделение оставлено без привязки",
+      "reanchorFailed": "Не удалось обновить привязку выделения."
+    },
+    "search": {
+      "groupHeading": "Выделения PDF"
+    },
+    "usedIn": {
+      "heading": "Используется в",
+      "countLabel": "Используется в {count}",
+      "empty": "Пока нет ссылок из заметок",
+      "loading": "Загрузка…",
+      "untitledCanvas": "Холст без названия"
     }
   }
 }

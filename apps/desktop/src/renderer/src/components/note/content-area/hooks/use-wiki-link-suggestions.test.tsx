@@ -8,6 +8,8 @@ const mocks = vi.hoisted(() => ({
   getByPath: vi.fn(),
   listCanvases: vi.fn(),
   journalHeatmap: vi.fn(),
+  searchHighlights: vi.fn(),
+  resolveHighlightRef: vi.fn(),
   journalChanges: new Map<string, () => void>(),
   linksChanged: [] as Array<() => void>,
   logger: {
@@ -45,6 +47,13 @@ vi.mock('@/services/canvas-service', () => ({
   canvasService: { list: (...args: unknown[]) => mocks.listCanvases(...args) }
 }))
 
+vi.mock('@/services/pdf-highlights-service', () => ({
+  pdfHighlightsService: {
+    search: (...args: unknown[]) => mocks.searchHighlights(...args),
+    resolveReference: (...args: unknown[]) => mocks.resolveHighlightRef(...args)
+  }
+}))
+
 vi.mock('@/lib/logger', () => ({
   createLogger: () => mocks.logger
 }))
@@ -60,6 +69,8 @@ describe('useWikiLinkSuggestions', () => {
     vi.useFakeTimers()
     vi.setSystemTime(new Date('2026-05-10T12:00:00.000Z'))
     mocks.listCanvases.mockResolvedValue({ canvases: [] })
+    mocks.searchHighlights.mockResolvedValue([])
+    mocks.resolveHighlightRef.mockResolvedValue({ status: 'not_found' })
     mocks.listNotes.mockResolvedValue({
       notes: [
         {
@@ -782,6 +793,138 @@ describe('useWikiLinkSuggestions', () => {
       })
 
       expect(mocks.listNotes).toHaveBeenCalledTimes(2)
+    })
+  })
+
+  describe('PDF highlight wiki-link suggestions (C1, E6)', () => {
+    it('surfaces matching PDF highlights by quote/source and inserts a memry://pdf-highlight/<id> short citation', async () => {
+      mocks.searchHighlights.mockResolvedValue([
+        {
+          id: 'hl-99',
+          kind: 'text',
+          color: 'green',
+          sourceKind: 'file_note',
+          sourceId: 'pdf-1',
+          ownerNoteId: null,
+          sourceFilename: 'Systems Paper.pdf',
+          page: 14,
+          quote: 'Local-first storage never blocks reading.',
+          comment: 'Key invariant'
+        }
+      ])
+      mocks.resolveHighlightRef.mockResolvedValue({
+        status: 'active',
+        privacy: 'syncable',
+        highlight: { id: 'hl-99' }
+      })
+
+      const editor = { insertInlineContent: vi.fn() }
+      const { result } = renderHook(() => useWikiLinkSuggestions(editor))
+
+      let items = [] as Awaited<ReturnType<typeof result.current.getWikiLinkItems>>
+      await act(async () => {
+        items = await result.current.getWikiLinkItems('Local-first')
+      })
+
+      const pdfRow = items.find((item) => item.type === 'pdfHighlight')
+      expect(pdfRow).toMatchObject({
+        type: 'pdfHighlight',
+        highlightId: 'hl-99',
+        target: 'memry://pdf-highlight/hl-99',
+        alias: 'Systems Paper · p. 14',
+        page: 14
+      })
+
+      await act(async () => {
+        await result.current.handleWikiLinkSelect(pdfRow!)
+      })
+
+      expect(editor.insertInlineContent).toHaveBeenCalledWith(
+        [
+          {
+            type: 'wikiLink',
+            props: {
+              target: 'memry://pdf-highlight/hl-99',
+              alias: 'Systems Paper · p. 14'
+            }
+          }
+        ],
+        { updateSelection: true }
+      )
+    })
+
+    it('blocks inserting a local-only PDF highlight into a synced note (E6)', async () => {
+      mocks.searchHighlights.mockResolvedValue([
+        {
+          id: 'hl-local',
+          kind: 'text',
+          color: 'yellow',
+          sourceKind: 'file_note',
+          sourceId: 'pdf-local',
+          ownerNoteId: null,
+          sourceFilename: 'Private Tax.pdf',
+          page: 2,
+          quote: 'Confidential deduction note',
+          comment: null
+        }
+      ])
+      mocks.resolveHighlightRef.mockResolvedValue({
+        status: 'active',
+        privacy: 'local_only',
+        highlight: { id: 'hl-local' }
+      })
+
+      const editor = { insertInlineContent: vi.fn() }
+      const { result } = renderHook(() =>
+        useWikiLinkSuggestions(editor, undefined, { noteLocalOnly: false })
+      )
+
+      let items = [] as Awaited<ReturnType<typeof result.current.getWikiLinkItems>>
+      await act(async () => {
+        items = await result.current.getWikiLinkItems('Confidential')
+      })
+      const pdfRow = items.find((item) => item.type === 'pdfHighlight')!
+
+      await act(async () => {
+        await result.current.handleWikiLinkSelect(pdfRow)
+      })
+
+      expect(editor.insertInlineContent).not.toHaveBeenCalled()
+    })
+
+    it('blocks inserting an excluded PDF highlight even into a local-only note (H6)', async () => {
+      mocks.searchHighlights.mockResolvedValue([
+        {
+          id: 'hl-excluded',
+          kind: 'text',
+          color: 'yellow',
+          sourceKind: 'file_note',
+          sourceId: 'pdf-excluded',
+          ownerNoteId: null,
+          sourceFilename: 'Excluded.pdf',
+          page: 3,
+          quote: 'Excluded text',
+          comment: null
+        }
+      ])
+      mocks.resolveHighlightRef.mockResolvedValue({ status: 'excluded' })
+
+      const editor = { insertInlineContent: vi.fn() }
+      const { result } = renderHook(() =>
+        useWikiLinkSuggestions(editor, undefined, { noteLocalOnly: true })
+      )
+
+      let items = [] as Awaited<ReturnType<typeof result.current.getWikiLinkItems>>
+      await act(async () => {
+        items = await result.current.getWikiLinkItems('Excluded')
+      })
+      const pdfRow = items.find((item) => item.type === 'pdfHighlight')!
+
+      await act(async () => {
+        await result.current.handleWikiLinkSelect(pdfRow)
+      })
+
+      expect(editor.insertInlineContent).not.toHaveBeenCalled()
     })
   })
 })

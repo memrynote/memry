@@ -2417,6 +2417,111 @@
       "regionOnPage": "Område på sida {page}",
       "thumbnailAlt": "Markerat område på sida {page}",
       "resizeHandleAria": "Handtag för storleksändring av område {handle}"
+    },
+    "addToNote": {
+      "title": "Lägg till markering i anteckning",
+      "description": "Infoga den här markeringen från {source} (s. {page}) i en anteckning.",
+      "formatLabel": "Infogningsformat",
+      "formatBlock": "Länkat citatblock",
+      "formatBlockHint": "Livecitat med sidhopp och färguppdateringar",
+      "formatCitation": "Kort infogad hänvisning",
+      "formatCitationHint": "Kompakt länk med förhandsvisning vid hovring",
+      "includeComment": "Inkludera min kommentar",
+      "searchNotesPlaceholder": "Sök anteckningar…",
+      "notesListAria": "Målanteckningar",
+      "noMatchingNotes": "Inga matchande anteckningar hittades.",
+      "openBadge": "Öppen",
+      "insertAction": "Lägg till i anteckning",
+      "addedToast": "Tillagd i {title}",
+      "openNote": "Öppna anteckning",
+      "insertFailed": "Kunde inte lägga till markeringen i anteckningen."
+    },
+    "broken": {
+      "pdfNotFoundTitle": "PDF hittades inte",
+      "locatePdf": "Hitta PDF…",
+      "openSourceNote": "Öppna källanteckning",
+      "highlightDeletedTitle": "Markering raderad",
+      "highlightDeletedDescription": "Den här markeringen raderades från PDF-filen. Länken finns kvar tills du tar bort den eller ångrar raderingen.",
+      "openPage": "Öppna sida {page}",
+      "removeFromNote": "Ta bort från denna anteckning",
+      "highlightNotFound": "PDF-markering hittades inte."
+    },
+    "citation": {
+      "convertToShort": "Kort hänvisning",
+      "expandToBlock": "Expandera till citatblock",
+      "showComment": "Visa kommentar",
+      "hideComment": "Dölj kommentar"
+    },
+    "deleteImpact": {
+      "title": "Radera markering?",
+      "description": "Den här markeringen refereras i {count, plural, one {# anteckning eller canvas} other {# anteckningar eller canvaser}}. Radering markerar referenserna som raderade.",
+      "referencesHeading": "Refererad i ({count})",
+      "undoHint": "Du kan återställa markeringen och dess referenser direkt med Ångra."
+    },
+    "navigation": {
+      "backToNote": "Tillbaka till {title}"
+    },
+    "privacy": {
+      "localOnlyBadge": "Endast lokalt",
+      "excludedBadge": "Exkluderad",
+      "keepLocalMenuAction": "Behåll denna PDF lokalt…",
+      "syncSourceMenuAction": "Synkronisera denna källa…",
+      "keepLocalTitle": "Behåll denna PDF lokalt?",
+      "keepLocalDescription": "Sluta synkronisera {source} och dess markeringar från denna enhet.",
+      "keepLocalCancelsPending": "Väntande osynkroniserade skrivningar för denna PDF och dess markeringar avbryts.",
+      "keepLocalOtherDevicesWarning": "Tidigare synkroniserade kopior kan finnas kvar på andra enheter tills de tas bort där.",
+      "keepLocalConfirm": "Behåll lokalt",
+      "keptLocalToast": "PDF inställd på endast lokalt.",
+      "keptLocalWithCancelledToast": "PDF inställd på endast lokalt. {count, plural, one {# väntande skrivning avbröts.} other {# väntande skrivningar avbröts.}}",
+      "syncSourceTitle": "Synkronisera denna källa?",
+      "syncSourceDescription": "Aktivera krypterad synkronisering för {source} och dess anteckningar.",
+      "scopePdfSize": "PDF-storlek",
+      "scopeHighlights": "Markeringar",
+      "scopeComments": "Kommentarer",
+      "syncSourceConfirm": "Aktivera synkronisering",
+      "syncEnabledToast": "Synkronisering aktiverad. {count, plural, one {# markering köad.} other {# markeringar köade.}}",
+      "sourceExcludedTitle": "Källa exkluderad",
+      "sourceExcludedDescription": "Denna referens pekar på en exkluderad källa. Titel och text döljs.",
+      "reviewExclusions": "Granska exkluderingar",
+      "removeReference": "Ta bort referens",
+      "excludedReuseBlocked": "Markeringar från en exkluderad källa kan inte läggas till i anteckningar.",
+      "localTargetFilterHint": "Visar endast lokala anteckningar så att denna lokala markering inte kopieras i tysthet till en synkroniserad anteckning.",
+      "showSyncedNotes": "Visa synkroniserade ({count})",
+      "noLocalNotes": "Inga lokala anteckningar ännu.",
+      "confirmLocalIntoSynced": "Jag förstår att denna synkroniserade anteckning länkar till en lokal PDF-markering.",
+      "localWikiLinkBlocked": "Denna markering tillhör en lokal PDF. Använd Lägg till i anteckning för att bekräfta.",
+      "localDragBlocked": "Lokala markeringar kan inte släppas direkt i en synkroniserad anteckning. Använd Lägg till i anteckning.",
+      "updateFailed": "Kunde inte uppdatera PDF-synkroniseringsinställningen."
+    },
+    "recovery": {
+      "locateDescription": "Välj den flyttade eller ersatta PDF-filen i valvet för {source}.",
+      "searchPdfsPlaceholder": "Sök PDF-filer i valvet…",
+      "noPdfsFound": "Inga PDF-filer hittades i detta valv.",
+      "relinkAction": "Länka PDF",
+      "pdfLocatedToast": "Omlänkad till {source}",
+      "locateFailed": "Kunde inte länka om PDF.",
+      "ambiguousTitle": "Bekräfta avsnittets plats",
+      "ambiguousDescription": "Denna PDF har ändrats och flera avsnitt matchar den ursprungliga markeringen. Välj rätt träff eller behåll den oplacerad.",
+      "unmatchedTitle": "Avsnittet hittades inte i uppdaterad PDF",
+      "unmatchedDescription": "Den ursprungliga markerade texten kunde inte matchas automatiskt i denna PDF-version.",
+      "originalQuoteLabel": "Ursprunglig markering (s. {page})",
+      "candidatesHeading": "Möjliga träffar ({count})",
+      "confirmMatch": "Förankra här",
+      "findPassage": "Hitta avsnitt",
+      "keepUnplaced": "Behåll oplacerad",
+      "reanchoredToast": "Markering omförankrad på sida {page}",
+      "keptUnplacedToast": "Markering behållen som oplacerad",
+      "reanchorFailed": "Kunde inte uppdatera markeringsankaret."
+    },
+    "search": {
+      "groupHeading": "PDF-markeringar"
+    },
+    "usedIn": {
+      "heading": "Används i",
+      "countLabel": "Används i {count}",
+      "empty": "Inte refererad i några anteckningar ännu",
+      "loading": "Laddar…",
+      "untitledCanvas": "Namnlös canvas"
     }
   }
 }

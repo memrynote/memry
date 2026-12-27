@@ -16,7 +16,7 @@ import { BookOpen, Check, Crop, MessageCircle, Search, X } from '@/lib/icons'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { useT } from '@memry/i18n/renderer'
-import type { PdfHighlight } from '@/services/pdf-highlights-service'
+import type { PdfHighlight, PdfHighlightSourcePrivacyView } from '@/services/pdf-highlights-service'
 import {
   EMPTY_INSPECTOR_FILTER,
   filterHighlights,
@@ -35,8 +35,10 @@ interface PdfHighlightsInspectorProps {
   sourceKey: string
   adaptToTheme?: boolean
   isDarkTheme?: boolean
+  sourcePrivacy?: PdfHighlightSourcePrivacyView | null
   onJumpToPassage: (highlight: PdfHighlight) => void
   onAddToNote: (highlight: PdfHighlight) => void
+  onRecoverAnchor?: (highlight: PdfHighlight) => void
   onSelectArea: () => void
   onOpenSourceNote: () => void
   onRecolor: (highlightId: string, color: PdfHighlightColor) => void
@@ -54,8 +56,10 @@ export function PdfHighlightsInspector({
   sourceKey,
   adaptToTheme = false,
   isDarkTheme = false,
+  sourcePrivacy = null,
   onJumpToPassage,
   onAddToNote,
+  onRecoverAnchor,
   onSelectArea,
   onOpenSourceNote,
   onRecolor,
@@ -312,8 +316,10 @@ export function PdfHighlightsInspector({
                   sourceKey={sourceKey}
                   adaptToTheme={adaptToTheme}
                   isDarkTheme={isDarkTheme}
+                  sourcePrivacy={sourcePrivacy}
                   onJumpToPassage={onJumpToPassage}
                   onAddToNote={onAddToNote}
+                  onRecoverAnchor={onRecoverAnchor}
                   onRecolor={onRecolor}
                   onEditComment={onEditComment}
                   onCopyQuote={onCopyQuote}

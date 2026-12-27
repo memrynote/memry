@@ -2417,6 +2417,111 @@
       "regionOnPage": "אזור בעמוד {page}",
       "thumbnailAlt": "אזור מודגש בעמוד {page}",
       "resizeHandleAria": "ידית שינוי גודל אזור {handle}"
+    },
+    "addToNote": {
+      "title": "הוספת הדגשה לפתק",
+      "description": "הוסף הדגשה זו מתוך {source} (עמ׳ {page}) אל פתק.",
+      "formatLabel": "פורמט הוספה",
+      "formatBlock": "בלוק ציטוט מקושר",
+      "formatBlockHint": "ציטוט חי עם קפיצה לעמוד ועדכון צבע",
+      "formatCitation": "אזכור קצר בשורה",
+      "formatCitationHint": "קישור קומפקטי עם תצוגה מקדימה בריחוף",
+      "includeComment": "כלול את ההערה שלי",
+      "searchNotesPlaceholder": "חיפוש פתקים…",
+      "notesListAria": "פתקי יעד",
+      "noMatchingNotes": "לא נמצאו פתקים מתאימים.",
+      "openBadge": "פתוח",
+      "insertAction": "הוסף לפתק",
+      "addedToast": "נוסף אל {title}",
+      "openNote": "פתח פתק",
+      "insertFailed": "לא ניתן היה להוסיף את ההדגשה לפתק."
+    },
+    "broken": {
+      "pdfNotFoundTitle": "קובץ PDF לא נמצא",
+      "locatePdf": "איתור PDF…",
+      "openSourceNote": "פתח פתק מקור",
+      "highlightDeletedTitle": "ההדגשה נמחקה",
+      "highlightDeletedDescription": "הדגשה זו נמחקה מקובץ ה-PDF. הקישור נשאר כאן עד שתסיר אותו או תבטל את המחיקה.",
+      "openPage": "פתח עמוד {page}",
+      "removeFromNote": "הסר מפתק זה",
+      "highlightNotFound": "הדגשת PDF לא נמצאה."
+    },
+    "citation": {
+      "convertToShort": "אזכור קצר",
+      "expandToBlock": "הרחב לבלוק ציטוט",
+      "showComment": "הצג הערה",
+      "hideComment": "הסתר הערה"
+    },
+    "deleteImpact": {
+      "title": "למחוק את ההדגשה?",
+      "description": "הדגשה זו מאוזכרת ב-{count, plural, one {פתק או לוח אחד} other {# פתקים או לוחות}}. מחיקתה תסמן אזכורים אלה כמחוקים.",
+      "referencesHeading": "מאוזכר ב-({count})",
+      "undoHint": "ניתן לשחזר מיד את ההדגשה ואת האזכורים שלה באמצעות ביטול."
+    },
+    "navigation": {
+      "backToNote": "חזרה אל {title}"
+    },
+    "privacy": {
+      "localOnlyBadge": "מקומי בלבד",
+      "excludedBadge": "מוחרג",
+      "keepLocalMenuAction": "שמור PDF זה מקומית…",
+      "syncSourceMenuAction": "סנכרן מקור זה…",
+      "keepLocalTitle": "לשמור PDF זה מקומית?",
+      "keepLocalDescription": "הפסק לסנכרן את {source} ואת ההדגשות שלו ממכשיר זה.",
+      "keepLocalCancelsPending": "כל הכתיבות הממתינות שלא סונכרנו עבור PDF זה והדגשותיו יבוטלו.",
+      "keepLocalOtherDevicesWarning": "עותקים שסונכרנו בעבר עשויים להישאר במכשירים אחרים עד שיוסרו שם.",
+      "keepLocalConfirm": "שמור מקומית",
+      "keptLocalToast": "ה-PDF הוגדר כמקומי בלבד.",
+      "keptLocalWithCancelledToast": "ה-PDF הוגדר כמקומי בלבד. {count, plural, one {בוטלה כתיבה ממתינה אחת.} other {בוטלו # כתיבות ממתינות.}}",
+      "syncSourceTitle": "לסנכרן מקור זה?",
+      "syncSourceDescription": "הפעל סנכרון מוצפן עבור {source} וההערות שלו.",
+      "scopePdfSize": "גודל PDF",
+      "scopeHighlights": "הדגשות",
+      "scopeComments": "הערות",
+      "syncSourceConfirm": "הפעל סנכרון",
+      "syncEnabledToast": "הסנכרון הופעל. {count, plural, one {הדגשה אחת נוספה לתור.} other {# הדגשות נוספו לתור.}}",
+      "sourceExcludedTitle": "מקור מוחרג",
+      "sourceExcludedDescription": "אזכור זה מפנה למקור מוחרג. הכותרת והטקסט שלו מוסתרים.",
+      "reviewExclusions": "בדוק החרגות",
+      "removeReference": "הסר אזכור",
+      "excludedReuseBlocked": "לא ניתן להוסיף הדגשות ממקור מוחרג לפתקים.",
+      "localTargetFilterHint": "מוצגים רק פתקים מקומיים כדי שהדגשה מקומית זו לא תועתק בשקט לפתק מסונכרן.",
+      "showSyncedNotes": "הצג מסונכרנים ({count})",
+      "noLocalNotes": "אין עדיין פתקים מקומיים בלבד.",
+      "confirmLocalIntoSynced": "אני מבין שפתק מסונכרן זה יקשר להדגשת PDF מקומית בלבד.",
+      "localWikiLinkBlocked": "הדגשה זו שייכת ל-PDF מקומי בלבד. השתמש בהוסף לפתק כדי לאשר.",
+      "localDragBlocked": "לא ניתן לגרור הדגשות מקומיות ישירות לפתק מסונכרן. השתמש בהוסף לפתק.",
+      "updateFailed": "לא ניתן היה לעדכן את הגדרת הסנכרון של ה-PDF."
+    },
+    "recovery": {
+      "locateDescription": "בחר את ה-PDF שהועבר או הוחלף בכספת עבור {source}.",
+      "searchPdfsPlaceholder": "חיפוש קובצי PDF בכספת…",
+      "noPdfsFound": "לא נמצאו קובצי PDF בכספת זו.",
+      "relinkAction": "קשר PDF",
+      "pdfLocatedToast": "קושר מחדש אל {source}",
+      "locateFailed": "לא ניתן היה לקשר מחדש את ה-PDF.",
+      "ambiguousTitle": "אשר את מיקום הקטע",
+      "ambiguousDescription": "קובץ ה-PDF השתנה ויותר מקטע אחד תואם להדגשה המקורית. בחר את ההתאמה הנכונה או השאר ללא מיקום.",
+      "unmatchedTitle": "הקטע לא נמצא ב-PDF המעודכן",
+      "unmatchedDescription": "לא ניתן היה להתאים אוטומטית את הטקסט המודגש המקורי בגרסה זו של ה-PDF.",
+      "originalQuoteLabel": "הדגשה מקורית (עמ׳ {page})",
+      "candidatesHeading": "התאמות אפשריות ({count})",
+      "confirmMatch": "עגן כאן מחדש",
+      "findPassage": "מצא קטע",
+      "keepUnplaced": "השאר ללא מיקום",
+      "reanchoredToast": "ההדגשה עוגנה מחדש בעמוד {page}",
+      "keptUnplacedToast": "ההדגשה נשארה ללא מיקום",
+      "reanchorFailed": "לא ניתן היה לעדכן את עוגן ההדגשה."
+    },
+    "search": {
+      "groupHeading": "הדגשות PDF"
+    },
+    "usedIn": {
+      "heading": "בשימוש ב",
+      "countLabel": "בשימוש ב-{count}",
+      "empty": "עדיין לא מאוזכר בפתקים",
+      "loading": "טוען…",
+      "untitledCanvas": "לוח ללא כותרת"
     }
   }
 }

@@ -23,9 +23,11 @@ import { createLogger } from '@/lib/logger'
 import { typingHoldOf } from '@/sync/typing-hold'
 import { trackRendererError } from '@/lib/telemetry-diagnostics'
 import { isEditingWikiLinkText } from '../wiki-link-edit-plugin'
+import { activeNoteEditors, getActiveNoteEditor } from './active-note-editor-registry'
+
+export { getActiveNoteEditor }
 
 const log = createLogger('Hook:EditorSync')
-const activeNoteEditors = new Map<string, any>()
 
 /**
  * The block to exempt from wiki-link promotion, or undefined when there is none.

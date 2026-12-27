@@ -2417,6 +2417,111 @@
       "regionOnPage": "Область на сторінці {page}",
       "thumbnailAlt": "Виділена область на сторінці {page}",
       "resizeHandleAria": "Маркер зміни розміру області {handle}"
+    },
+    "addToNote": {
+      "title": "Додати виділення до нотатки",
+      "description": "Вставте це виділення з {source} (с. {page}) у нотатку.",
+      "formatLabel": "Формат вставлення",
+      "formatBlock": "Пов’язаний блок цитати",
+      "formatBlockHint": "Жива цитата з переходом до сторінки й оновленням кольору",
+      "formatCitation": "Коротке вбудоване посилання",
+      "formatCitationHint": "Компактне посилання з переглядом при наведенні",
+      "includeComment": "Додати мій коментар",
+      "searchNotesPlaceholder": "Пошук нотаток…",
+      "notesListAria": "Цільові нотатки",
+      "noMatchingNotes": "Відповідних нотаток не знайдено.",
+      "openBadge": "Відкрита",
+      "insertAction": "Додати до нотатки",
+      "addedToast": "Додано до «{title}»",
+      "openNote": "Відкрити нотатку",
+      "insertFailed": "Не вдалося додати виділення до нотатки."
+    },
+    "broken": {
+      "pdfNotFoundTitle": "PDF не знайдено",
+      "locatePdf": "Знайти PDF…",
+      "openSourceNote": "Відкрити вихідну нотатку",
+      "highlightDeletedTitle": "Виділення видалено",
+      "highlightDeletedDescription": "Це виділення було видалено з PDF. Посилання залишиться тут, доки ви його не приберете або не скасуєте видалення.",
+      "openPage": "Відкрити сторінку {page}",
+      "removeFromNote": "Прибрати з цієї нотатки",
+      "highlightNotFound": "Виділення PDF не знайдено."
+    },
+    "citation": {
+      "convertToShort": "Коротке посилання",
+      "expandToBlock": "Розгорнути в блок цитати",
+      "showComment": "Показати коментар",
+      "hideComment": "Сховати коментар"
+    },
+    "deleteImpact": {
+      "title": "Видалити виділення?",
+      "description": "Це виділення використовується у {count, plural, one {# нотатці або полотні} few {# нотатках або полотнах} many {# нотатках або полотнах} other {# нотатках або полотнах}}. Видалення позначить ці посилання як видалені.",
+      "referencesHeading": "Використовується в ({count})",
+      "undoHint": "Ви можете одразу відновити виділення та його посилання за допомогою «Скасувати»."
+    },
+    "navigation": {
+      "backToNote": "Назад до «{title}»"
+    },
+    "privacy": {
+      "localOnlyBadge": "Лише локально",
+      "excludedBadge": "Виключено",
+      "keepLocalMenuAction": "Залишити цей PDF локально…",
+      "syncSourceMenuAction": "Синхронізувати це джерело…",
+      "keepLocalTitle": "Залишити цей PDF локально?",
+      "keepLocalDescription": "Зупинити синхронізацію {source} та його виділень із цього пристрою.",
+      "keepLocalCancelsPending": "Усі очікувані несинхронізовані записи для цього PDF і виділень буде скасовано.",
+      "keepLocalOtherDevicesWarning": "Раніше синхронізовані копії можуть залишатися на інших пристроях, доки їх там не видалять.",
+      "keepLocalConfirm": "Залишити локально",
+      "keptLocalToast": "PDF переведено в локальний режим.",
+      "keptLocalWithCancelledToast": "PDF переведено в локальний режим. {count, plural, one {Скасовано # очікуваний запис.} few {Скасовано # очікувані записи.} many {Скасовано # очікуваних записів.} other {Скасовано # очікуваного запису.}}",
+      "syncSourceTitle": "Синхронізувати це джерело?",
+      "syncSourceDescription": "Увімкнути шифровану синхронізацію для {source} та його анотацій.",
+      "scopePdfSize": "Розмір PDF",
+      "scopeHighlights": "Виділення",
+      "scopeComments": "Коментарі",
+      "syncSourceConfirm": "Увімкнути синхронізацію",
+      "syncEnabledToast": "Синхронізацію увімкнено. {count, plural, one {У черзі # виділення.} few {У черзі # виділення.} many {У черзі # виділень.} other {У черзі # виділення.}}",
+      "sourceExcludedTitle": "Джерело виключено",
+      "sourceExcludedDescription": "Це посилання вказує на виключене джерело. Назву й текст приховано.",
+      "reviewExclusions": "Переглянути виключення",
+      "removeReference": "Прибрати посилання",
+      "excludedReuseBlocked": "Виділення з виключеного джерела не можна додавати до нотаток.",
+      "localTargetFilterHint": "Показано лише локальні нотатки, щоб локальне виділення не копіювалося непомітно до синхронізованої нотатки.",
+      "showSyncedNotes": "Показати синхронізовані ({count})",
+      "noLocalNotes": "Поки немає локальних нотаток.",
+      "confirmLocalIntoSynced": "Я розумію, що ця синхронізована нотатка посилатиметься на локальне виділення PDF.",
+      "localWikiLinkBlocked": "Це виділення належить до локального PDF. Використайте «Додати до нотатки» для підтвердження.",
+      "localDragBlocked": "Локальні виділення не можна перетягувати напряму в синхронізовану нотатку. Використайте «Додати до нотатки».",
+      "updateFailed": "Не вдалося оновити налаштування синхронізації PDF."
+    },
+    "recovery": {
+      "locateDescription": "Оберіть переміщений або замінений PDF у сховищі для {source}.",
+      "searchPdfsPlaceholder": "Пошук PDF у сховищі…",
+      "noPdfsFound": "У цьому сховищі PDF не знайдено.",
+      "relinkAction": "Пов’язати PDF",
+      "pdfLocatedToast": "Повторно пов’язано з {source}",
+      "locateFailed": "Не вдалося повторно пов’язати PDF.",
+      "ambiguousTitle": "Підтвердіть розташування фрагмента",
+      "ambiguousDescription": "Цей PDF змінився, і кілька фрагментів збігаються з початковим виділенням. Оберіть правильний або залиште нерозміщеним.",
+      "unmatchedTitle": "Фрагмент не знайдено в оновленому PDF",
+      "unmatchedDescription": "Початковий виділений текст не вдалося автоматично знайти в цій версії PDF.",
+      "originalQuoteLabel": "Початкове виділення (с. {page})",
+      "candidatesHeading": "Можливі збіги ({count})",
+      "confirmMatch": "Закріпити тут",
+      "findPassage": "Знайти фрагмент",
+      "keepUnplaced": "Залишити нерозміщеним",
+      "reanchoredToast": "Виділення закріплено на сторінці {page}",
+      "keptUnplacedToast": "Виділення залишено нерозміщеним",
+      "reanchorFailed": "Не вдалося оновити прив’язку виділення."
+    },
+    "search": {
+      "groupHeading": "Виділення PDF"
+    },
+    "usedIn": {
+      "heading": "Використовується в",
+      "countLabel": "Використовується в {count}",
+      "empty": "Поки немає посилань у нотатках",
+      "loading": "Завантаження…",
+      "untitledCanvas": "Полотно без назви"
     }
   }
 }

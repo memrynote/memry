@@ -10,6 +10,7 @@ import type {
 import { localDayRange } from '@/lib/local-day-range'
 import { searchService } from '@/services/search-service'
 import { notesService } from '@/services/notes-service'
+import { pdfHighlightsService } from '@/services/pdf-highlights-service'
 import { trackTelemetry } from '@/lib/telemetry'
 import { CommandPalette } from './command-palette'
 import { seedSearchPalette, takeSearchPaletteSeed } from './search-palette-seed'
@@ -29,7 +30,16 @@ vi.mock('@memry/i18n/renderer', () => ({
     i18n: { resolvedLanguage: 'en', language: 'en' }
   })
 }))
-vi.mock('@/contexts/tabs', () => ({ useTabs: () => ({ openTab }) }))
+vi.mock('@/contexts/tabs', () => ({
+  useTabs: () => ({ openTab }),
+  useTabsOptional: () => ({ openTab })
+}))
+vi.mock('@/services/pdf-highlights-service', () => ({
+  pdfHighlightsService: {
+    search: vi.fn().mockResolvedValue([]),
+    resolveReference: vi.fn().mockResolvedValue({ status: 'not_found' })
+  }
+}))
 vi.mock('@/hooks/use-vault', () => ({ useVault: () => vaultStatus }))
 vi.mock('@/lib/telemetry', () => ({ trackTelemetry: vi.fn() }))
 vi.mock('@/services/search-service', async (importActual) => ({
@@ -53,7 +63,9 @@ vi.mock('@/services/tags-service', () => ({
     })
   }
 }))
-vi.mock('@/services/notes-service', () => ({ notesService: { get: vi.fn() } }))
+vi.mock('@/services/notes-service', () => ({
+  notesService: { get: vi.fn(), getFile: vi.fn() }
+}))
 vi.mock('@/services/journal-service', () => ({ journalService: { getEntry: vi.fn() } }))
 vi.mock('@/services/tasks-service', () => ({ tasksService: { get: vi.fn() } }))
 vi.mock('@/services/inbox-service', () => ({ inboxService: { get: vi.fn() } }))
@@ -531,5 +543,77 @@ describe('CommandPalette matches inside a note', () => {
     expect(openTab).toHaveBeenCalledWith(
       expect.not.objectContaining({ viewState: expect.anything() })
     )
+  })
+})
+
+describe('CommandPalette PDF highlights global search (C6, #8042)', () => {
+  it('surfaces matching PDF highlights and jumps directly to the passage on selection', async () => {
+    respondWith([])
+    vi.mocked(pdfHighlightsService.search).mockResolvedValue([
+      {
+        id: 'hl-search-1',
+        kind: 'text',
+        color: 'blue',
+        sourceKind: 'file_note',
+        sourceId: 'pdf-9',
+        ownerNoteId: null,
+        sourceFilename: 'Distributed Systems.pdf',
+        page: 21,
+        quote: 'Consensus requires quorum overlap.',
+        comment: 'Compare with Raft',
+        score: 0.95
+      }
+    ])
+    vi.mocked(pdfHighlightsService.resolveReference).mockResolvedValue({
+      status: 'active',
+      privacy: 'syncable',
+      highlight: {
+        id: 'hl-search-1',
+        kind: 'text',
+        color: 'blue',
+        sourceKind: 'file_note',
+        sourceId: 'pdf-9',
+        ownerNoteId: null,
+        sourceHash: 'h9',
+        sourceFilename: 'Distributed Systems.pdf',
+        page: 21,
+        rects: [{ x: 0.1, y: 0.2, width: 0.5, height: 0.04 }],
+        quote: 'Consensus requires quorum overlap.',
+        prefix: null,
+        suffix: null,
+        comment: 'Compare with Raft',
+        commentUpdatedAt: 1748772000000,
+        deletedAt: null,
+        anchorState: 'anchored',
+        createdAt: 1748772000000,
+        modifiedAt: 1748772000000
+      }
+    })
+    vi.mocked(notesService.getFile).mockResolvedValue({
+      id: 'pdf-9',
+      title: 'Distributed Systems.pdf'
+    } as never)
+
+    const { user } = renderPalette()
+    await user.type(input(), 'quorum')
+
+    const option = await screen.findByTestId('search-pdf-highlight-item')
+    expect(option.textContent).toContain('Consensus requires quorum overlap.')
+    await user.click(option)
+
+    await waitFor(() => {
+      expect(openTab).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: 'file',
+          entityId: 'pdf-9',
+          path: '/file/pdf-9',
+          viewState: expect.objectContaining({
+            filePdfPage: 21,
+            filePdfFocusHighlightId: 'hl-search-1'
+          })
+        }),
+        expect.anything()
+      )
+    })
   })
 })

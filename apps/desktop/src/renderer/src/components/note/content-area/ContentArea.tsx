@@ -3,7 +3,7 @@
 import { foldTag } from '@memry/shared/tag-fold'
 import { createPortal } from 'react-dom'
 import { DelayedSpinner } from '@/components/ui/spinner'
-import { memo, useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import {
   SuggestionMenuController,
   GridSuggestionMenuController,
@@ -72,6 +72,18 @@ import { useAddNameFlow } from '../names/use-add-name-flow'
 import { BodyNotPulledNotice, DatabaseReadOnlyNotice } from '../locked-note-notice'
 import { TagSuggestionPopover } from './tag-suggestion-popover'
 import { WikiLinkPreviewCard } from './wiki-link-preview-card'
+import { PdfHighlightHoverCard } from './pdf-highlight-hover-card'
+import { PdfHighlightEditorContext } from './pdf-highlight-editor-context'
+import { usePdfHighlightCitationHover } from './hooks/use-pdf-highlight-citation-hover'
+import { parsePdfHighlightUri } from '@memry/contracts/pdf-highlights-api'
+import { pdfHighlightsService, type PdfHighlight } from '@/services/pdf-highlights-service'
+import { createPdfHighlightBlockContent } from '@/components/pdf-annotations/pdf-highlight-block-codec'
+import {
+  consumePendingNoteCursorRestore,
+  restoreNoteCursorSnapshot,
+  subscribePendingNoteCursorRestore,
+  useOpenPdfHighlight
+} from '@/components/pdf-annotations/pdf-highlight-navigation'
 import { FootnoteHoverCard, useFootnotes } from './footnote-hover-card'
 import { LinkMentionPreviewCard } from './link-mention-preview-card'
 import { BlockDropIndicator, EmptyDocumentDropIndicator } from './block-drop-indicator'
@@ -408,6 +420,8 @@ const relinkTask = (taskId: string, change: { unlink?: string; link?: string }):
 
 const ContentAreaEditor = memo(function ContentAreaEditor({
   noteId,
+  noteTitle,
+  noteLocalOnly = false,
   notePath,
   journalDate,
   initialContent,
@@ -509,6 +523,8 @@ const ContentAreaEditor = memo(function ContentAreaEditor({
   const containerRef = useRef<HTMLDivElement>(null)
   const noteIdRef = useRef<string | undefined>(noteId)
   const wikiLinkHover = useWikiLinkHover(editorContainerRef)
+  const pdfCitationHover = usePdfHighlightCitationHover(editorContainerRef)
+  const { openPdfHighlight } = useOpenPdfHighlight()
   const linkMentionHover = useLinkMentionHover(editorContainerRef)
   // Recolor inline date pills whose reminder has fired (red, per-device overlay).
   const firedDatePillAnchors = useFiredDatePillAnchors(noteId)
@@ -897,7 +913,8 @@ const ContentAreaEditor = memo(function ContentAreaEditor({
   const addNameFlow = useAddNameFlow(editor)
   const { getWikiLinkItems, handleWikiLinkSelect } = useWikiLinkSuggestions(
     editor,
-    editable ? addNameFlow.requestAddName : undefined
+    editable ? addNameFlow.requestAddName : undefined,
+    { noteLocalOnly }
   )
 
   // Hook #3b: Broken wiki-link styling — one batch resolve per mount, kept
@@ -947,6 +964,7 @@ const ContentAreaEditor = memo(function ContentAreaEditor({
   const { pasteClipboardFiles } = useEditorFileUpload({
     editor,
     noteId,
+    noteLocalOnly,
     editable,
     containerRef,
     noteIdRef,
@@ -2317,6 +2335,89 @@ const ContentAreaEditor = memo(function ContentAreaEditor({
   // at the click point, and a hover "⋯" button floats over the image.
   const [imageMenuTarget, setImageMenuTarget] = useState<ImageMenuTarget | null>(null)
 
+  // Restore cursor & scroll position when returning from a PDF jump-to-passage (`C3`).
+  useEffect(() => {
+    if (!noteId) return undefined
+    const apply = () => {
+      const snapshot = consumePendingNoteCursorRestore(noteId)
+      if (!snapshot) return
+      window.requestAnimationFrame(() => {
+        restoreNoteCursorSnapshot(editor, snapshot)
+      })
+    }
+    apply()
+    return subscribePendingNoteCursorRestore((targetNoteId) => {
+      if (targetNoteId === noteId) apply()
+    })
+  }, [noteId, editor])
+
+  const expandPdfCitationToBlock = useCallback(
+    (highlight: PdfHighlight, anchorEl?: Element | null, chipPos?: number) => {
+      if (!editable) return
+      const view = getLiveProseMirrorView(editor)
+      const blockContent = createPdfHighlightBlockContent(highlight, { includeComment: false })
+
+      let blockId: string | null = anchorEl?.closest('[data-id]')?.getAttribute('data-id') ?? null
+      if (!blockId && view && typeof chipPos === 'number') {
+        const $pos = view.state.doc.resolve(chipPos)
+        for (let d = $pos.depth; d >= 0; d -= 1) {
+          const ancestor = $pos.node(d)
+          if (typeof ancestor.attrs?.id === 'string' && ancestor.attrs.id) {
+            blockId = ancestor.attrs.id
+            break
+          }
+        }
+      }
+      if (!blockId) {
+        blockId = editor.getTextCursorPosition?.()?.block?.id ?? null
+      }
+      if (!blockId) return
+
+      const block = editor.getBlock?.(blockId)
+      if (!block) return
+
+      const isSoleCitation =
+        block.type === 'paragraph' &&
+        Array.isArray(block.content) &&
+        block.content.every((item: any) => {
+          if (typeof item === 'string') return item.trim().length === 0
+          if (item?.type === 'text') return String(item.text ?? '').trim().length === 0
+          if (item?.type === 'wikiLink') {
+            return parsePdfHighlightUri(String(item.props?.target ?? '')) === highlight.id
+          }
+          if (item?.type === 'link') {
+            return parsePdfHighlightUri(String(item.href ?? '')) === highlight.id
+          }
+          return false
+        })
+
+      if (isSoleCitation) {
+        editor.updateBlock(blockId, blockContent)
+        return
+      }
+
+      // Inline citation inside running text: strip the inline citation and place the block right below.
+      if (view && typeof chipPos === 'number') {
+        const node = view.state.doc.nodeAt(chipPos)
+        if (node?.type.name === 'wikiLink') {
+          view.dispatch(view.state.tr.delete(chipPos, chipPos + node.nodeSize))
+        }
+      }
+      editor.insertBlocks([blockContent], blockId, 'after')
+    },
+    [editable, editor]
+  )
+
+  const pdfHighlightEditorContext = useMemo(
+    () => ({
+      noteId,
+      noteTitle,
+      noteLocalOnly,
+      editable
+    }),
+    [noteId, noteTitle, noteLocalOnly, editable]
+  )
+
   // Right-click on a wiki-link chip: open it here, in a new tab or beside, or
   // edit / copy / unlink it. The chip is `contenteditable="false"`, so the
   // editor's own menu skips it.
@@ -2335,6 +2436,16 @@ const ContentAreaEditor = memo(function ContentAreaEditor({
         case 'openToTheSide':
           onInternalLinkClickRef.current?.(menu.target, 'side')
           return
+        case 'convertToQuoteBlock': {
+          const highlightId = parsePdfHighlightUri(menu.target)
+          if (!highlightId) return
+          void pdfHighlightsService.resolveReference(highlightId).then((ref) => {
+            if (ref.status === 'active') {
+              expandPdfCitationToBlock(ref.highlight, null, menu.pos)
+            }
+          })
+          return
+        }
         case 'copy':
           navigator.clipboard
             .writeText(wikiLinkToText(menu.target, menu.alias))
@@ -2360,7 +2471,7 @@ const ContentAreaEditor = memo(function ContentAreaEditor({
         view.state.tr.replaceWith(menu.pos, menu.pos + node.nodeSize, view.state.schema.text(label))
       )
     },
-    [editor, openWikiLinkSuggestions, t]
+    [editor, expandPdfCitationToBlock, openWikiLinkSuggestions, t]
   )
 
   // From a DOM element inside an image block to the block's raw stored props.
@@ -3141,761 +3252,793 @@ const ContentAreaEditor = memo(function ContentAreaEditor({
   // reaches it. Handing the same resolver down the tree is what lets a
   // note-relative PDF/attachment ref load — see `note-file-url-context`.
   return (
-    <NoteFileUrlProvider resolveFileUrl={resolveFileUrl} noteId={noteId}>
-      {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- delegating wrapper: handlers observe events bubbling from interactive children; the element is not itself a control */}
-      <div
-        ref={containerRef}
-        // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- ARIA role is intentional here and the native tag would change default styling or behavior
-        role="region"
-        aria-label={t('editor.content.regionAria')}
-        className={cn('content-area h-full flex flex-col relative', className)}
-        onDragOver={handleDragOver}
-        onDragLeave={handleDragLeave}
-        onDrop={handleDrop}
-      >
-        {isDragging && dropTarget && (
-          <BlockDropIndicator dropTarget={dropTarget} containerRef={containerRef} />
-        )}
-        {isDragging && !dropTarget && <EmptyDocumentDropIndicator />}
-
-        {yjsFragment && <BodySyncPendingHint fragment={yjsFragment} />}
-
+    <PdfHighlightEditorContext.Provider value={pdfHighlightEditorContext}>
+      <NoteFileUrlProvider resolveFileUrl={resolveFileUrl} noteId={noteId}>
         {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- delegating wrapper: handlers observe events bubbling from interactive children; the element is not itself a control */}
         <div
-          ref={setEditorContainerRef}
-          className={cn(
-            'bn-container flex-1 min-h-[300px] relative',
-            stickyToolbar && 'sticky-toolbar-enabled'
-          )}
-          role="application"
-          aria-label={t('editor.content.richTextAria')}
-          onContextMenu={handleEditorContextMenu}
-          onDoubleClick={handleEditorDoubleClick}
+          ref={containerRef}
+          // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- ARIA role is intentional here and the native tag would change default styling or behavior
+          role="region"
+          aria-label={t('editor.content.regionAria')}
+          className={cn('content-area h-full flex flex-col relative', className)}
+          onDragOver={handleDragOver}
+          onDragLeave={handleDragLeave}
+          onDrop={handleDrop}
         >
-          {!marqueeZoneEl && (
-            <BlockMarqueeOverlay rect={marquee.marqueeRect} highlights={marquee.highlightRects} />
+          {isDragging && dropTarget && (
+            <BlockDropIndicator dropTarget={dropTarget} containerRef={containerRef} />
           )}
-          {editorMenu && (
-            <EditorContextMenu
-              x={editorMenu.x}
-              y={editorMenu.y}
-              entries={editorContextMenuEntries({
-                hasSelection: editorMenu.hasSelection,
-                canUndo: editorMenu.canUndo,
-                canRedo: editorMenu.canRedo,
-                canStash: editorMenu.canStash,
-                canAddAlternative: editorMenu.canAddAlternative,
-                canComment: editorMenu.canComment,
-                aiEnabled,
-                insideGhost: editorMenu.ghostId !== null,
-                spelling: editorMenu.spelling
-              })}
-              onAction={handleEditorMenuAction}
-              onReplaceSpelling={handleEditorMenuSpelling}
-              onClose={() => setEditorMenu(null)}
-            />
-          )}
-          {wikiLinkMenu && (
-            <WikiLinkContextMenu
-              x={wikiLinkMenu.x}
-              y={wikiLinkMenu.y}
-              target={wikiLinkMenu.target}
-              editable={editable}
-              display={wikiLinkMenu.display}
-              onClose={() => {
-                setWikiLinkMenu(null)
-                // The panel stays open across changes, so the editor takes focus back
-                // only when the menu closes. Focusing it per change would pull focus
-                // out of the panel and Radix would close it.
-                getLiveProseMirrorView(editor)?.focus()
-              }}
-              onDisplayChange={(patch) => {
-                const menu = wikiLinkMenu
-                const view = getLiveProseMirrorView(editor)
-                if (view) setWikiLinkDisplayAt(view, menu.pos, menu.target, patch)
-              }}
-              onAction={(action) => {
-                const menu = wikiLinkMenu
-                setWikiLinkMenu(null)
-                // After the menu lets go of focus, so the editor can take it.
-                window.setTimeout(() => runWikiLinkMenuAction(menu, action), 0)
-              }}
-            />
-          )}
-          {imageMenuTarget && (
-            <ImageAttachmentMenu
-              target={imageMenuTarget}
-              onClose={() => setImageMenuTarget(null)}
-              onRequestRename={() => {
-                setImageRenameTarget(imageMenuTarget)
-                setImageMenuTarget(null)
-              }}
-              onRequestView={() => {
-                setLightbox({ src: imageMenuTarget.src, alt: imageMenuTarget.name })
-                setImageMenuTarget(null)
-              }}
-              onRequestCrop={
-                editable
-                  ? () => {
-                      requestImageCrop(imageMenuTarget.blockId)
-                      setImageMenuTarget(null)
-                    }
-                  : undefined
-              }
-            />
-          )}
-          {templateAnchor && (
-            <TemplateSelector
-              isOpen
-              applyMode
-              onClose={() => setTemplateAnchor(null)}
-              onSelect={(templateId) => {
-                setTemplateAnchor(null)
-                if (templateId) void insertTemplate(templateId, templateAnchor)
-              }}
-            />
-          )}
-          <TableSizePicker
-            anchorRect={tablePickerAnchor}
-            onPick={insertTableOfSize}
-            onClose={closeTableSizePicker}
-          />
-          {attachmentPicker && noteId && (
-            <AttachmentPickerDialog
-              open
-              onOpenChange={(open) => !open && setAttachmentPicker(null)}
-              noteId={noteId}
-              kind={attachmentPicker.kind}
-              defaultPdfDisplay={editorSettings.pdfDisplayMode}
-              onInsert={insertPickedAttachment}
-            />
-          )}
-          <TaskRemovalDialog
-            count={pendingRemovalCount}
-            onKeep={keepRemovedTasks}
-            onDelete={deleteRemovedTasks}
-          />
-          {moveBlockId && noteId && (
-            <MoveBlockDialog
-              open
-              onOpenChange={(open) => !open && setMoveBlockId(null)}
-              currentNoteId={noteId}
-              onSelect={(targetNoteId) => void moveBlockToTarget(targetNoteId)}
-            />
-          )}
-          {journalMove && noteId && (
-            <MoveToJournalPopover
-              anchor={journalMove.anchor}
-              currentJournalDate={journalDate}
-              onPick={(date) => void moveBlockToJournal(date)}
-              onClose={() => setJournalMove(null)}
-            />
-          )}
-          {lightbox && (
-            <ImageLightbox
-              src={lightbox.src}
-              alt={lightbox.alt}
-              onClose={() => setLightbox(null)}
-            />
-          )}
-          {imageRenameTarget && (
-            <AttachmentRenameFlow
-              url={imageRenameTarget.url}
-              name={imageRenameTarget.name}
-              open
-              onOpenChange={(open) => !open && setImageRenameTarget(null)}
-              onRenamed={applyImageRename}
-            />
-          )}
-          {imageCropTarget && (
-            <ImageCropDialog
-              src={imageCropTarget.src}
-              name={imageCropTarget.name}
-              crop={imageCropTarget.crop}
-              onOpenChange={(open) => !open && setImageCropTarget(null)}
-              onApply={applyImageCrop}
-            />
-          )}
-          {imageHoverTarget && !imageMenuTarget && (
-            <ImageHoverMenuButton
-              target={imageHoverTarget}
-              onOpenChange={handleImageHoverMenuOpenChange}
-              onRequestRename={() => setImageRenameTarget(imageHoverTarget)}
-              onRequestCrop={
-                editable ? () => requestImageCrop(imageHoverTarget.blockId) : undefined
-              }
-            />
-          )}
-          <BlockNoteView
-            editor={editor}
-            editable={editable}
-            onChange={(_editor, context): void => {
-              handleChange()
-              applyTaskIntents(context)
-            }}
-            theme={editorTheme}
-            shadCNComponents={blockNoteShadCNComponents}
-            formattingToolbar={false}
-            slashMenu={false}
-            emojiPicker={false}
-            filePanel={false}
-            linkToolbar={false}
-            // `BlockSideMenuController` below replaces the stock side menu.
-            // Left on, BlockNote renders its own on top and the default
-            // AddBlockButton's icon intercepts clicks meant for our drag handle.
-            sideMenu={false}
-            // TableBorderHandles moves the row and column controls onto the
-            // borders. Disable BlockNote's floating handles and extend buttons.
-            tableHandles={false}
+          {isDragging && !dropTarget && <EmptyDocumentDropIndicator />}
+
+          {yjsFragment && <BodySyncPendingHint fragment={yjsFragment} />}
+
+          {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- delegating wrapper: handlers observe events bubbling from interactive children; the element is not itself a control */}
+          <div
+            ref={setEditorContainerRef}
+            className={cn(
+              'bn-container flex-1 min-h-[300px] relative',
+              stickyToolbar && 'sticky-toolbar-enabled'
+            )}
+            role="application"
+            aria-label={t('editor.content.richTextAria')}
+            onContextMenu={handleEditorContextMenu}
+            onDoubleClick={handleEditorDoubleClick}
           >
-            {/* Memry's toolbar on every surface, review or not: BlockNote's stock
-              one has no list toggles, so the template editor used to be the odd
-              one out with no visible way to turn selected lines into a list. */}
-            {stickyToolbar ? (
-              <ReviewFormattingToolbar
-                variant="sticky"
-                onAddComment={review?.onAddComment}
-                onStickyChange={onStickyToolbarChange}
-                aiAvailable={aiEnabled && aiReady}
-              />
-            ) : (
-              <ReviewFormattingToolbarController
-                onAddComment={review?.onAddComment}
-                onStickyChange={onStickyToolbarChange}
-                aiAvailable={aiEnabled && aiReady}
+            {!marqueeZoneEl && (
+              <BlockMarqueeOverlay rect={marquee.marqueeRect} highlights={marquee.highlightRects} />
+            )}
+            {editorMenu && (
+              <EditorContextMenu
+                x={editorMenu.x}
+                y={editorMenu.y}
+                entries={editorContextMenuEntries({
+                  hasSelection: editorMenu.hasSelection,
+                  canUndo: editorMenu.canUndo,
+                  canRedo: editorMenu.canRedo,
+                  canStash: editorMenu.canStash,
+                  canAddAlternative: editorMenu.canAddAlternative,
+                  canComment: editorMenu.canComment,
+                  aiEnabled,
+                  insideGhost: editorMenu.ghostId !== null,
+                  spelling: editorMenu.spelling
+                })}
+                onAction={handleEditorMenuAction}
+                onReplaceSpelling={handleEditorMenuSpelling}
+                onClose={() => setEditorMenu(null)}
               />
             )}
-            {/* Memry's block menu: BlockNote's stock drag-handle menu carries
+            {wikiLinkMenu && (
+              <WikiLinkContextMenu
+                x={wikiLinkMenu.x}
+                y={wikiLinkMenu.y}
+                target={wikiLinkMenu.target}
+                editable={editable}
+                display={wikiLinkMenu.display}
+                onClose={() => {
+                  setWikiLinkMenu(null)
+                  // The panel stays open across changes, so the editor takes focus back
+                  // only when the menu closes. Focusing it per change would pull focus
+                  // out of the panel and Radix would close it.
+                  getLiveProseMirrorView(editor)?.focus()
+                }}
+                onDisplayChange={(patch) => {
+                  const menu = wikiLinkMenu
+                  const view = getLiveProseMirrorView(editor)
+                  if (view) setWikiLinkDisplayAt(view, menu.pos, menu.target, patch)
+                }}
+                onAction={(action) => {
+                  const menu = wikiLinkMenu
+                  setWikiLinkMenu(null)
+                  // After the menu lets go of focus, so the editor can take it.
+                  window.setTimeout(() => runWikiLinkMenuAction(menu, action), 0)
+                }}
+              />
+            )}
+            {imageMenuTarget && (
+              <ImageAttachmentMenu
+                target={imageMenuTarget}
+                onClose={() => setImageMenuTarget(null)}
+                onRequestRename={() => {
+                  setImageRenameTarget(imageMenuTarget)
+                  setImageMenuTarget(null)
+                }}
+                onRequestView={() => {
+                  setLightbox({ src: imageMenuTarget.src, alt: imageMenuTarget.name })
+                  setImageMenuTarget(null)
+                }}
+                onRequestCrop={
+                  editable
+                    ? () => {
+                        requestImageCrop(imageMenuTarget.blockId)
+                        setImageMenuTarget(null)
+                      }
+                    : undefined
+                }
+              />
+            )}
+            {templateAnchor && (
+              <TemplateSelector
+                isOpen
+                applyMode
+                onClose={() => setTemplateAnchor(null)}
+                onSelect={(templateId) => {
+                  setTemplateAnchor(null)
+                  if (templateId) void insertTemplate(templateId, templateAnchor)
+                }}
+              />
+            )}
+            <TableSizePicker
+              anchorRect={tablePickerAnchor}
+              onPick={insertTableOfSize}
+              onClose={closeTableSizePicker}
+            />
+            {attachmentPicker && noteId && (
+              <AttachmentPickerDialog
+                open
+                onOpenChange={(open) => !open && setAttachmentPicker(null)}
+                noteId={noteId}
+                kind={attachmentPicker.kind}
+                defaultPdfDisplay={editorSettings.pdfDisplayMode}
+                onInsert={insertPickedAttachment}
+              />
+            )}
+            <TaskRemovalDialog
+              count={pendingRemovalCount}
+              onKeep={keepRemovedTasks}
+              onDelete={deleteRemovedTasks}
+            />
+            {moveBlockId && noteId && (
+              <MoveBlockDialog
+                open
+                onOpenChange={(open) => !open && setMoveBlockId(null)}
+                currentNoteId={noteId}
+                onSelect={(targetNoteId) => void moveBlockToTarget(targetNoteId)}
+              />
+            )}
+            {journalMove && noteId && (
+              <MoveToJournalPopover
+                anchor={journalMove.anchor}
+                currentJournalDate={journalDate}
+                onPick={(date) => void moveBlockToJournal(date)}
+                onClose={() => setJournalMove(null)}
+              />
+            )}
+            {lightbox && (
+              <ImageLightbox
+                src={lightbox.src}
+                alt={lightbox.alt}
+                onClose={() => setLightbox(null)}
+              />
+            )}
+            {imageRenameTarget && (
+              <AttachmentRenameFlow
+                url={imageRenameTarget.url}
+                name={imageRenameTarget.name}
+                open
+                onOpenChange={(open) => !open && setImageRenameTarget(null)}
+                onRenamed={applyImageRename}
+              />
+            )}
+            {imageCropTarget && (
+              <ImageCropDialog
+                src={imageCropTarget.src}
+                name={imageCropTarget.name}
+                crop={imageCropTarget.crop}
+                onOpenChange={(open) => !open && setImageCropTarget(null)}
+                onApply={applyImageCrop}
+              />
+            )}
+            {imageHoverTarget && !imageMenuTarget && (
+              <ImageHoverMenuButton
+                target={imageHoverTarget}
+                onOpenChange={handleImageHoverMenuOpenChange}
+                onRequestRename={() => setImageRenameTarget(imageHoverTarget)}
+                onRequestCrop={
+                  editable ? () => requestImageCrop(imageHoverTarget.blockId) : undefined
+                }
+              />
+            )}
+            <BlockNoteView
+              editor={editor}
+              editable={editable}
+              onChange={(_editor, context): void => {
+                handleChange()
+                applyTaskIntents(context)
+              }}
+              theme={editorTheme}
+              shadCNComponents={blockNoteShadCNComponents}
+              formattingToolbar={false}
+              slashMenu={false}
+              emojiPicker={false}
+              filePanel={false}
+              linkToolbar={false}
+              // `BlockSideMenuController` below replaces the stock side menu.
+              // Left on, BlockNote renders its own on top and the default
+              // AddBlockButton's icon intercepts clicks meant for our drag handle.
+              sideMenu={false}
+              // TableBorderHandles moves the row and column controls onto the
+              // borders. Disable BlockNote's floating handles and extend buttons.
+              tableHandles={false}
+            >
+              {/* Memry's toolbar on every surface, review or not: BlockNote's stock
+              one has no list toggles, so the template editor used to be the odd
+              one out with no visible way to turn selected lines into a list. */}
+              {stickyToolbar ? (
+                <ReviewFormattingToolbar
+                  variant="sticky"
+                  onAddComment={review?.onAddComment}
+                  onStickyChange={onStickyToolbarChange}
+                  aiAvailable={aiEnabled && aiReady}
+                />
+              ) : (
+                <ReviewFormattingToolbarController
+                  onAddComment={review?.onAddComment}
+                  onStickyChange={onStickyToolbarChange}
+                  aiAvailable={aiEnabled && aiReady}
+                />
+              )}
+              {/* Memry's block menu: BlockNote's stock drag-handle menu carries
               only Delete + Colors. This one keeps both and adds Turn into,
               Duplicate, Move to and Comment. */}
-            {/* BlockNote pins the drag/plus handle flush against the block's
+              {/* BlockNote pins the drag/plus handle flush against the block's
               inline start (`left-start`, or `right-start` in RTL, no offset), which is
               exactly where the bullet-fold chevron sits. Both appear on the
               same hover, so the handle moves over by the width of the gutter
               the chevron claims. Written out rather than imported from
               `@floating-ui/react`: floating-ui is BlockNote's dependency, not
               this app's, and a middleware is just a named `fn`. */}
-            <BlockSideMenuController
-              onAddComment={review?.onAddComment}
-              onRequestMove={requestBlockMove}
-              onRequestMoveToJournal={noteId ? requestJournalMove : undefined}
-              onRequestInsertTemplate={requestTemplateInsert}
-              floatingUIOptions={{
-                useFloatingOptions: {
-                  // BlockNote hardcodes `left-start`, the block's end in RTL.
-                  placement: direction === 'rtl' ? 'right-start' : 'left-start',
-                  middleware: [BULLET_FOLD_HANDLE_OFFSET]
-                }
-              }}
-            />
-            {aiEnabled && aiReady && <AIMenuController aiMenu={CustomAIMenu} />}
-            <FilePanelController filePanel={VaultFilePanel} />
-            <PortalFlowsLayer
-              noteId={noteId}
-              notePath={notePath}
-              editable={editable}
-              ancestry={portalAncestry}
-            />
-            <LinkAddressToolbarController />
-            <SlashMenuFallbackContext value={slashMenuFallbacks}>
-              <SlashMenuController<SlashMenuItem>
-                suggestionMenuComponent={SlashMenu}
-                onItemClick={(item: SlashMenuItem) => {
-                  recordSlashMenuRecent(item.id)
-                  item.onItemClick()
-                }}
-                getItems={async (query): Promise<SlashMenuItem[]> => {
-                  // An image BLOCK cannot live in a table cell: BlockNote puts it
-                  // after the whole table and takes the caret with it, leaving the
-                  // cell empty (#1640). Same row, same label — inside a cell it
-                  // picks a file and inserts the inline node instead.
-                  const inCell = isSelectionInTableCell(editor)
-                  const defaults = getDefaultReactSlashMenuItems(editor)
-                    // Plain headings already fold their section (bullet-collapse-plugin),
-                    // so the toggle variants are not offered. Existing toggle headings
-                    // in notes keep working.
-                    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- BlockNote suggestion items carry an untyped `key` the slash menu sets
-                    .filter((item) => !(item as { key?: string }).key?.startsWith('toggle_heading'))
-                    .map((item) => {
-                      // Same reasoning for `/check`: `checkListItem` is a BLOCK,
-                      // so inside a cell BlockNote puts the checklist after the
-                      // whole table. Inside a cell the item inserts the inline
-                      // node at the caret instead — same row, same label.
-                      //
-                      // Outside a cell the row makes a PLAIN checkbox: picking
-                      // "Check List" from a menu is asking for a checkbox, and
-                      // the task is one ⌘Enter away (`As linked task`). Typing
-                      // `[] ` is still the quick way to a task.
-                      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- BlockNote suggestion items carry an untyped `key` the slash menu sets
-                      if ((item as { key?: string }).key === 'check_list') {
-                        return inCell
-                          ? {
-                              ...item,
-                              onItemClick: () =>
-                                editor.insertInlineContent([createInlineCheckboxContent(false)])
-                            }
-                          : {
-                              ...item,
-                              onItemClick: () =>
-                                // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the slash menu insert takes the schema's block shape, which a literal cannot name
-                                insertOrUpdateBlockForSlashMenu(editor, {
-                                  type: 'checkListItem',
-                                  props: { plain: true }
-                                } as any)
-                            }
-                      }
-                      // Every attachment command opens the same picker (#2161).
-                      // BlockNote's own items insert an empty block and pop the
-                      // file panel, which can only upload — so a file already in
-                      // the vault had to be found through a separate "existing
-                      // attachment" command the user had to know existed. The
-                      // picker offers upload and the vault's own files together,
-                      // narrowed to the kind that was asked for.
-                      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- BlockNote suggestion items carry an untyped `key` the slash menu sets
-                      const key = (item as { key?: string }).key
-                      if (key === 'table') {
-                        return { ...item, onItemClick: openTableSizePicker }
-                      }
-                      if (key === 'image') {
-                        // `img` and `picture` already ship as image aliases;
-                        // `photo` did not, and is what people actually type.
-                        const withPhoto = {
-                          ...item,
-                          aliases: [...(item.aliases ?? []), 'photo']
-                        }
-                        return inCell
-                          ? { ...withPhoto, onItemClick: pickImageForCell }
-                          : {
-                              ...withPhoto,
-                              onItemClick: () => openAttachmentPicker('image')
-                            }
-                      }
-                      if (key === 'video' || key === 'audio') {
-                        return {
-                          ...item,
-                          onItemClick: () => openAttachmentPicker('media')
-                        }
-                      }
-                      if (key === 'file') {
-                        return {
-                          ...item,
-                          aliases: [...(item.aliases ?? []), 'attachment', 'upload'],
-                          onItemClick: () => openAttachmentPicker('file')
-                        }
-                      }
-                      return item
-                    })
-                  // `/pdf` and `/media` are the same item as `/file` — same
-                  // picker, same insert — relabelled and pre-narrowed, because
-                  // "attach a PDF" or "add a picture or a video" is what people
-                  // are actually after and neither word matched anything before.
-                  const fileItem = defaults.find(
-                    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- BlockNote suggestion items carry an untyped `key` the slash menu sets
-                    (item) => (item as { key?: string }).key === 'file'
-                  )
-                  const kindItems = fileItem
-                    ? [
-                        {
-                          ...fileItem,
-                          key: 'pdf',
-                          title: t('editor.slashMenu.pdf.title'),
-                          subtext: t('editor.slashMenu.pdf.subtext'),
-                          aliases: ['pdf', 'document'],
-                          onItemClick: () => openAttachmentPicker('pdf')
-                        },
-                        {
-                          ...fileItem,
-                          key: 'media',
-                          title: t('editor.slashMenu.media.title'),
-                          subtext: t('editor.slashMenu.media.subtext'),
-                          // No `photo`/`picture` here: both are already image aliases, and a
-                          // second row under the same word makes the user choose
-                          // between two things that do the same thing.
-                          aliases: ['media', 'video', 'audio', 'movie'],
-                          onItemClick: () => openAttachmentPicker('media')
-                        },
-                        {
-                          ...fileItem,
-                          key: 'html',
-                          title: t('editor.slashMenu.html.title'),
-                          subtext: t('editor.slashMenu.html.subtext'),
-                          aliases: ['html', 'htm', 'webpage', 'embed'],
-                          onItemClick: () => openAttachmentPicker('html')
-                        }
-                      ]
-                    : []
-                  // The inline AI settings could not be read. The error is shown
-                  // only once the user reaches for AI, never on a plain note.
-                  const aiItems =
-                    aiEnabled && aiReady
-                      ? getAISlashMenuItems(editor)
-                      : aiEnabled && aiError
-                        ? [{ ...aiEn.slash_menu.ai, key: 'ai', onItemClick: reportAIUnavailable }]
-                        : []
-                  // `/mermaid` — upstream's own item, so the insert seeds the same
-                  // starter `graph TD` the preview needs something to draw from,
-                  // and the aliases (mermaid, flowchart, chart, graph) come with
-                  // it. Only the two strings a reader sees are Memry's, because
-                  // the package's dictionary is English-only and the rest of this
-                  // menu is translated.
-                  //
-                  // Excluded inside a table cell for the same reason as the
-                  // template item: a diagram is a BLOCK, so BlockNote lands it
-                  // after the whole table and takes the caret with it (#1640),
-                  // and unlike image and check there is no inline form to fall
-                  // back to.
-                  const diagramItems = inCell
-                    ? []
-                    : getDiagramSlashMenuItems(editor).map((item) => ({
-                        ...item,
-                        title: t('editor.diagram.title'),
-                        subtext: t('editor.diagram.subtext')
-                      }))
-                  // A column list is a block, so not in a table cell, for the
-                  // reason the diagram gives above.
-                  const columnItems = inCell
-                    ? []
-                    : getColumnSlashMenuItems(editor, {
-                        group: t('editor.columns.group'),
-                        two: {
-                          title: t('editor.columns.two.title'),
-                          subtext: t('editor.columns.two.subtext')
-                        },
-                        three: {
-                          title: t('editor.columns.three.title'),
-                          subtext: t('editor.columns.three.subtext')
-                        },
-                        four: {
-                          title: t('editor.columns.four.title'),
-                          subtext: t('editor.columns.four.subtext')
-                        },
-                        five: {
-                          title: t('editor.columns.five.title'),
-                          subtext: t('editor.columns.five.subtext')
-                        }
-                      })
-                  const calloutItem = getCalloutSlashMenuItem(editor, {
-                    title: t('editor.callout.title'),
-                    group: t('editor.callout.group'),
-                    subtext: t('editor.callout.subtext')
-                  })
-                  const customCalloutItems = getCustomCalloutSlashMenuItems(editor, {
-                    group: t('editor.callout.group'),
-                    subtext: t('editor.callout.customSubtext')
-                  })
-                  const mathItem = getMathSlashMenuItem(editor, {
-                    title: t('editor.math.title'),
-                    group: t('editor.math.group'),
-                    subtext: t('editor.math.subtext')
-                  })
-                  const taskItem = isFeatureEnabled('tasks')
-                    ? getTaskSlashMenuItem(editor, noteId)
-                    : null
-                  // `/whiteboard` makes a canvas this note owns, so it needs a
-                  // note to own it; and, being a block, it has no place in a
-                  // table cell for the same reason the diagram has none.
-                  const whiteboardItem =
-                    noteId && !inCell && isFeatureEnabled('spatialCanvas')
-                      ? getWhiteboardSlashMenuItem(
-                          editor,
-                          noteId,
-                          {
-                            title: t('editor.whiteboard.title'),
-                            group: t('editor.whiteboard.group'),
-                            subtext: t('editor.whiteboard.subtext')
-                          },
-                          async () => (await fetchNote())?.title
-                        )
-                      : null
-                  // `/view` embeds a live list of notes (#2488). A block, so not
-                  // in a table cell, for the reason the diagram gives above.
-                  const viewItem = inCell
-                    ? null
-                    : getViewSlashMenuItem(editor, {
-                        title: t('editor.viewBlock.title'),
-                        group: t('editor.viewBlock.group'),
-                        subtext: t('editor.viewBlock.subtext')
-                      })
-                  // `/new view` makes a folder beside the note and a view over it.
-                  const newViewItem = inCell
-                    ? null
-                    : getNewViewSlashMenuItem(
-                        editor,
-                        {
-                          title: t('editor.viewBlock.newViewTitle'),
-                          group: t('editor.viewBlock.group'),
-                          subtext: t('editor.viewBlock.newViewSubtext'),
-                          failed: t('editor.viewBlock.newViewFailed')
-                        },
-                        fetchNotePath
-                      )
-                  // `/portal` and `/search portal`: live windows onto other notes.
-                  const portalItems = inCell
-                    ? []
-                    : getPortalSlashMenuItems(
-                        editor,
-                        {
-                          portal: {
-                            title: t('portalFlows.slash.portal.title'),
-                            subtext: t('portalFlows.slash.portal.subtext')
-                          },
-                          searchPortal: {
-                            title: t('portalFlows.slash.searchPortal.title'),
-                            subtext: t('portalFlows.slash.searchPortal.subtext')
-                          }
-                        },
-                        t('editor.viewBlock.group')
-                      )
-                  // `/chart` is the same view block in its chart layout.
-                  const chartItem = inCell
-                    ? null
-                    : getChartSlashMenuItem(editor, {
-                        title: t('editor.chart.title'),
-                        group: t('editor.viewBlock.group'),
-                        subtext: t('editor.chart.subtext')
-                      })
-                  // `/date` and `/remind` both surface the same two-row Date group:
-                  // a plain date and a "Remind me — <subtitle>" (aliases overlap so
-                  // either trigger shows both). Selecting inserts a configurable pill.
-                  const suggestion = buildDateSuggestions('')
-                  const dateAliases = ['date', 'remind', 'reminder', 'when']
-                  const dateItems = suggestion
-                    ? [
-                        {
-                          id: 'date',
-                          title: suggestion.dateLabel,
-                          onItemClick: () => insertDatePill(suggestion.dateValue),
-                          aliases: dateAliases,
-                          group: 'Basic blocks',
-                          subtext: 'Insert a date'
-                        },
-                        {
-                          id: 'remind',
-                          title: 'Remind me',
-                          onItemClick: () => insertDatePill(suggestion.remindValue),
-                          aliases: dateAliases,
-                          group: 'Basic blocks',
-                          subtext: suggestion.remindSubtitle
-                        }
-                      ]
-                    : []
-                  // `/link` types `[[` for you and hands over to the wiki-link
-                  // menu that trigger already owns — one search UI, one place `#`
-                  // heading support lives, and the row teaches the shortcut. The
-                  // trigger characters have to enter the doc through the suggestion
-                  // plugin's own opener; inserting the text some other way leaves
-                  // the plugin with no state and no menu.
-                  const linkToNoteItem = {
-                    title: t('editor.slashMenu.linkToNote.title'),
-                    onItemClick: () =>
-                      editor
-                        .getExtension(SuggestionMenu)
-                        ?.openSuggestionMenu('[[', { deleteTriggerCharacter: true }),
-                    aliases: ['link', 'wiki', 'wikilink', 'note', 'backlink'],
-                    group: 'Basic blocks',
-                    subtext: t('editor.slashMenu.linkToNote.subtext')
+              <BlockSideMenuController
+                onAddComment={review?.onAddComment}
+                onRequestMove={requestBlockMove}
+                onRequestMoveToJournal={noteId ? requestJournalMove : undefined}
+                onRequestInsertTemplate={requestTemplateInsert}
+                floatingUIOptions={{
+                  useFloatingOptions: {
+                    // BlockNote hardcodes `left-start`, the block's end in RTL.
+                    placement: direction === 'rtl' ? 'right-start' : 'left-start',
+                    middleware: [BULLET_FOLD_HANDLE_OFFSET]
                   }
-                  // A template is a block insert. Inside a table cell it lands
-                  // after the whole table and takes the caret with it (#1640), and
-                  // unlike image and check there is no inline form to fall back to.
-                  const insertTemplateItem = {
-                    title: t('editor.slashMenu.insertTemplate.title'),
-                    onItemClick: () =>
-                      setTemplateAnchor({
-                        blockId: editor.getTextCursorPosition().block.id,
-                        placement: 'replace-if-empty'
-                      }),
-                    aliases: ['template', 'templates', 'snippet', 'insert'],
-                    group: 'Basic blocks',
-                    subtext: t('editor.slashMenu.insertTemplate.subtext')
-                  }
-                  const templateItems =
-                    query && !inCell
-                      ? templateList.map((template) => ({
-                          id: `template:${template.id}`,
-                          title: template.name,
-                          onItemClick: () =>
-                            void insertTemplate(template.id, {
-                              blockId: editor.getTextCursorPosition().block.id,
-                              placement: 'replace-if-empty'
-                            }),
-                          aliases: [] as string[],
-                          group: t('editor.slashMenu.insertTemplate.group'),
-                          subtext: template.description
-                        }))
-                      : []
-                  // Every row carries a stable id: recents are stored by it, and
-                  // it decides the row's icon, group and position (see
-                  // `slash-menu-model`). BlockNote's own rows already have one in
-                  // `key`.
-                  const items: SlashMenuItem[] = [
-                    ...defaults.map((item) => ({
-                      ...item,
-                      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- BlockNote suggestion items carry an untyped `key` the slash menu sets
-                      id: (item as { key?: string }).key ?? item.title
-                    })),
-                    ...kindItems.map((item) => ({ ...item, id: item.key })),
-                    ...diagramItems.map((item, index) => ({
-                      ...item,
-                      id: index === 0 ? 'diagram' : `diagram_${index}`
-                    })),
-                    { ...calloutItem, id: 'callout' },
-                    ...customCalloutItems,
-                    ...columnItems.map((item) => ({ ...item, id: item.key })),
-                    { ...mathItem, id: 'math' },
-                    ...(whiteboardItem ? [{ ...whiteboardItem, id: 'whiteboard' }] : []),
-                    ...(viewItem ? [{ ...viewItem, id: 'view' }] : []),
-                    ...(newViewItem ? [{ ...newViewItem, id: 'new_view' }] : []),
-                    ...portalItems,
-                    ...(chartItem ? [{ ...chartItem, id: 'chart' }] : []),
-                    ...(taskItem ? [{ ...taskItem, id: 'task' }] : []),
-                    ...dateItems,
-                    { ...linkToNoteItem, id: 'link_to_note' },
-                    ...(inCell ? [] : [{ ...insertTemplateItem, id: 'insert_template' }]),
-                    ...aiItems.map((item) => ({ ...item, id: 'ai' })),
-                    ...templateItems
-                  ]
-                  return buildSlashMenuItems({
-                    items: withSecondaryActions(convertCurrentBlockOnPick(editor, items), [
-                      {
-                        from: 'check_list',
-                        to: 'task',
-                        label: t('editor.slashMenu.secondary.asLinkedTask')
-                      },
-                      {
-                        from: 'date',
-                        to: 'remind',
-                        label: t('editor.slashMenu.secondary.asReminder')
-                      }
-                    ]),
-                    query,
-                    recentIds: readSlashMenuRecents(),
-                    labels: {
-                      recent: t('editor.slashMenu.groups.recent'),
-                      bestMatch: t('editor.slashMenu.groups.bestMatch'),
-                      blocks: t('editor.slashMenu.groups.blocks'),
-                      headings: t('editor.slashMenu.groups.headings'),
-                      insert: t('editor.slashMenu.groups.insert'),
-                      media: t('editor.slashMenu.groups.media'),
-                      ai: t('editor.slashMenu.groups.ai'),
-                      templates: t('editor.slashMenu.insertTemplate.group')
-                    }
-                  })
                 }}
               />
-            </SlashMenuFallbackContext>
-            <SuggestionMenuController
-              triggerCharacter="[["
-              getItems={getWikiLinkItems}
-              suggestionMenuComponent={WikiLinkMenu}
-              onItemClick={(item) => void handleWikiLinkSelect(item)}
-            />
-            <AddNameDialog {...addNameFlow.dialogProps} />
-            <SuggestionMenuController
-              triggerCharacter="@"
-              getItems={getMentionItems}
-              suggestionMenuComponent={MentionSuggestionMenu}
-              floatingUIOptions={MENTION_MENU_FLOATING_OPTIONS}
-              onItemClick={(item) => handleMentionSelect(item)}
-              // While the inline date ghost still has text to fill (e.g. a time
-              // being typed: `@today 12` → ghost `:00`), keep this menu closed so
-              // Tab is owned by the ghost (which fills the time) instead of the menu
-              // committing a no-time date pill.
-              shouldOpen={(tr) => !dateMentionHasGhostFill(tr)}
-            />
-            {/* Re-add BlockNote's default `:` emoji picker (disabled above via
+              {aiEnabled && aiReady && <AIMenuController aiMenu={CustomAIMenu} />}
+              <FilePanelController filePanel={VaultFilePanel} />
+              <PortalFlowsLayer
+                noteId={noteId}
+                notePath={notePath}
+                editable={editable}
+                ancestry={portalAncestry}
+              />
+              <LinkAddressToolbarController />
+              <SlashMenuFallbackContext value={slashMenuFallbacks}>
+                <SlashMenuController<SlashMenuItem>
+                  suggestionMenuComponent={SlashMenu}
+                  onItemClick={(item: SlashMenuItem) => {
+                    recordSlashMenuRecent(item.id)
+                    item.onItemClick()
+                  }}
+                  getItems={async (query): Promise<SlashMenuItem[]> => {
+                    // An image BLOCK cannot live in a table cell: BlockNote puts it
+                    // after the whole table and takes the caret with it, leaving the
+                    // cell empty (#1640). Same row, same label — inside a cell it
+                    // picks a file and inserts the inline node instead.
+                    const inCell = isSelectionInTableCell(editor)
+                    const defaults = getDefaultReactSlashMenuItems(editor)
+                      // Plain headings already fold their section (bullet-collapse-plugin),
+                      // so the toggle variants are not offered. Existing toggle headings
+                      // in notes keep working.
+                      .filter(
+                        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- BlockNote suggestion items carry an untyped `key` the slash menu sets
+                        (item) => !(item as { key?: string }).key?.startsWith('toggle_heading')
+                      )
+                      .map((item) => {
+                        // Same reasoning for `/check`: `checkListItem` is a BLOCK,
+                        // so inside a cell BlockNote puts the checklist after the
+                        // whole table. Inside a cell the item inserts the inline
+                        // node at the caret instead — same row, same label.
+                        //
+                        // Outside a cell the row makes a PLAIN checkbox: picking
+                        // "Check List" from a menu is asking for a checkbox, and
+                        // the task is one ⌘Enter away (`As linked task`). Typing
+                        // `[] ` is still the quick way to a task.
+                        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- BlockNote suggestion items carry an untyped `key` the slash menu sets
+                        if ((item as { key?: string }).key === 'check_list') {
+                          return inCell
+                            ? {
+                                ...item,
+                                onItemClick: () =>
+                                  editor.insertInlineContent([createInlineCheckboxContent(false)])
+                              }
+                            : {
+                                ...item,
+                                onItemClick: () =>
+                                  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the slash menu insert takes the schema's block shape, which a literal cannot name
+                                  insertOrUpdateBlockForSlashMenu(editor, {
+                                    type: 'checkListItem',
+                                    props: { plain: true }
+                                  } as any)
+                              }
+                        }
+                        // Every attachment command opens the same picker (#2161).
+                        // BlockNote's own items insert an empty block and pop the
+                        // file panel, which can only upload — so a file already in
+                        // the vault had to be found through a separate "existing
+                        // attachment" command the user had to know existed. The
+                        // picker offers upload and the vault's own files together,
+                        // narrowed to the kind that was asked for.
+                        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- BlockNote suggestion items carry an untyped `key` the slash menu sets
+                        const key = (item as { key?: string }).key
+                        if (key === 'table') {
+                          return { ...item, onItemClick: openTableSizePicker }
+                        }
+                        if (key === 'image') {
+                          // `img` and `picture` already ship as image aliases;
+                          // `photo` did not, and is what people actually type.
+                          const withPhoto = {
+                            ...item,
+                            aliases: [...(item.aliases ?? []), 'photo']
+                          }
+                          return inCell
+                            ? { ...withPhoto, onItemClick: pickImageForCell }
+                            : {
+                                ...withPhoto,
+                                onItemClick: () => openAttachmentPicker('image')
+                              }
+                        }
+                        if (key === 'video' || key === 'audio') {
+                          return {
+                            ...item,
+                            onItemClick: () => openAttachmentPicker('media')
+                          }
+                        }
+                        if (key === 'file') {
+                          return {
+                            ...item,
+                            aliases: [...(item.aliases ?? []), 'attachment', 'upload'],
+                            onItemClick: () => openAttachmentPicker('file')
+                          }
+                        }
+                        return item
+                      })
+                    // `/pdf` and `/media` are the same item as `/file` — same
+                    // picker, same insert — relabelled and pre-narrowed, because
+                    // "attach a PDF" or "add a picture or a video" is what people
+                    // are actually after and neither word matched anything before.
+                    const fileItem = defaults.find(
+                      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- BlockNote suggestion items carry an untyped `key` the slash menu sets
+                      (item) => (item as { key?: string }).key === 'file'
+                    )
+                    const kindItems = fileItem
+                      ? [
+                          {
+                            ...fileItem,
+                            key: 'pdf',
+                            title: t('editor.slashMenu.pdf.title'),
+                            subtext: t('editor.slashMenu.pdf.subtext'),
+                            aliases: ['pdf', 'document'],
+                            onItemClick: () => openAttachmentPicker('pdf')
+                          },
+                          {
+                            ...fileItem,
+                            key: 'media',
+                            title: t('editor.slashMenu.media.title'),
+                            subtext: t('editor.slashMenu.media.subtext'),
+                            // No `photo`/`picture` here: both are already image aliases, and a
+                            // second row under the same word makes the user choose
+                            // between two things that do the same thing.
+                            aliases: ['media', 'video', 'audio', 'movie'],
+                            onItemClick: () => openAttachmentPicker('media')
+                          },
+                          {
+                            ...fileItem,
+                            key: 'html',
+                            title: t('editor.slashMenu.html.title'),
+                            subtext: t('editor.slashMenu.html.subtext'),
+                            aliases: ['html', 'htm', 'webpage', 'embed'],
+                            onItemClick: () => openAttachmentPicker('html')
+                          }
+                        ]
+                      : []
+                    // The inline AI settings could not be read. The error is shown
+                    // only once the user reaches for AI, never on a plain note.
+                    const aiItems =
+                      aiEnabled && aiReady
+                        ? getAISlashMenuItems(editor)
+                        : aiEnabled && aiError
+                          ? [{ ...aiEn.slash_menu.ai, key: 'ai', onItemClick: reportAIUnavailable }]
+                          : []
+                    // `/mermaid` — upstream's own item, so the insert seeds the same
+                    // starter `graph TD` the preview needs something to draw from,
+                    // and the aliases (mermaid, flowchart, chart, graph) come with
+                    // it. Only the two strings a reader sees are Memry's, because
+                    // the package's dictionary is English-only and the rest of this
+                    // menu is translated.
+                    //
+                    // Excluded inside a table cell for the same reason as the
+                    // template item: a diagram is a BLOCK, so BlockNote lands it
+                    // after the whole table and takes the caret with it (#1640),
+                    // and unlike image and check there is no inline form to fall
+                    // back to.
+                    const diagramItems = inCell
+                      ? []
+                      : getDiagramSlashMenuItems(editor).map((item) => ({
+                          ...item,
+                          title: t('editor.diagram.title'),
+                          subtext: t('editor.diagram.subtext')
+                        }))
+                    // A column list is a block, so not in a table cell, for the
+                    // reason the diagram gives above.
+                    const columnItems = inCell
+                      ? []
+                      : getColumnSlashMenuItems(editor, {
+                          group: t('editor.columns.group'),
+                          two: {
+                            title: t('editor.columns.two.title'),
+                            subtext: t('editor.columns.two.subtext')
+                          },
+                          three: {
+                            title: t('editor.columns.three.title'),
+                            subtext: t('editor.columns.three.subtext')
+                          },
+                          four: {
+                            title: t('editor.columns.four.title'),
+                            subtext: t('editor.columns.four.subtext')
+                          },
+                          five: {
+                            title: t('editor.columns.five.title'),
+                            subtext: t('editor.columns.five.subtext')
+                          }
+                        })
+                    const calloutItem = getCalloutSlashMenuItem(editor, {
+                      title: t('editor.callout.title'),
+                      group: t('editor.callout.group'),
+                      subtext: t('editor.callout.subtext')
+                    })
+                    const customCalloutItems = getCustomCalloutSlashMenuItems(editor, {
+                      group: t('editor.callout.group'),
+                      subtext: t('editor.callout.customSubtext')
+                    })
+                    const mathItem = getMathSlashMenuItem(editor, {
+                      title: t('editor.math.title'),
+                      group: t('editor.math.group'),
+                      subtext: t('editor.math.subtext')
+                    })
+                    const taskItem = isFeatureEnabled('tasks')
+                      ? getTaskSlashMenuItem(editor, noteId)
+                      : null
+                    // `/whiteboard` makes a canvas this note owns, so it needs a
+                    // note to own it; and, being a block, it has no place in a
+                    // table cell for the same reason the diagram has none.
+                    const whiteboardItem =
+                      noteId && !inCell && isFeatureEnabled('spatialCanvas')
+                        ? getWhiteboardSlashMenuItem(
+                            editor,
+                            noteId,
+                            {
+                              title: t('editor.whiteboard.title'),
+                              group: t('editor.whiteboard.group'),
+                              subtext: t('editor.whiteboard.subtext')
+                            },
+                            async () => (await fetchNote())?.title
+                          )
+                        : null
+                    // `/view` embeds a live list of notes (#2488). A block, so not
+                    // in a table cell, for the reason the diagram gives above.
+                    const viewItem = inCell
+                      ? null
+                      : getViewSlashMenuItem(editor, {
+                          title: t('editor.viewBlock.title'),
+                          group: t('editor.viewBlock.group'),
+                          subtext: t('editor.viewBlock.subtext')
+                        })
+                    // `/new view` makes a folder beside the note and a view over it.
+                    const newViewItem = inCell
+                      ? null
+                      : getNewViewSlashMenuItem(
+                          editor,
+                          {
+                            title: t('editor.viewBlock.newViewTitle'),
+                            group: t('editor.viewBlock.group'),
+                            subtext: t('editor.viewBlock.newViewSubtext'),
+                            failed: t('editor.viewBlock.newViewFailed')
+                          },
+                          fetchNotePath
+                        )
+                    // `/portal` and `/search portal`: live windows onto other notes.
+                    const portalItems = inCell
+                      ? []
+                      : getPortalSlashMenuItems(
+                          editor,
+                          {
+                            portal: {
+                              title: t('portalFlows.slash.portal.title'),
+                              subtext: t('portalFlows.slash.portal.subtext')
+                            },
+                            searchPortal: {
+                              title: t('portalFlows.slash.searchPortal.title'),
+                              subtext: t('portalFlows.slash.searchPortal.subtext')
+                            }
+                          },
+                          t('editor.viewBlock.group')
+                        )
+                    // `/chart` is the same view block in its chart layout.
+                    const chartItem = inCell
+                      ? null
+                      : getChartSlashMenuItem(editor, {
+                          title: t('editor.chart.title'),
+                          group: t('editor.viewBlock.group'),
+                          subtext: t('editor.chart.subtext')
+                        })
+                    // `/date` and `/remind` both surface the same two-row Date group:
+                    // a plain date and a "Remind me — <subtitle>" (aliases overlap so
+                    // either trigger shows both). Selecting inserts a configurable pill.
+                    const suggestion = buildDateSuggestions('')
+                    const dateAliases = ['date', 'remind', 'reminder', 'when']
+                    const dateItems = suggestion
+                      ? [
+                          {
+                            id: 'date',
+                            title: suggestion.dateLabel,
+                            onItemClick: () => insertDatePill(suggestion.dateValue),
+                            aliases: dateAliases,
+                            group: 'Basic blocks',
+                            subtext: 'Insert a date'
+                          },
+                          {
+                            id: 'remind',
+                            title: 'Remind me',
+                            onItemClick: () => insertDatePill(suggestion.remindValue),
+                            aliases: dateAliases,
+                            group: 'Basic blocks',
+                            subtext: suggestion.remindSubtitle
+                          }
+                        ]
+                      : []
+                    // `/link` types `[[` for you and hands over to the wiki-link
+                    // menu that trigger already owns — one search UI, one place `#`
+                    // heading support lives, and the row teaches the shortcut. The
+                    // trigger characters have to enter the doc through the suggestion
+                    // plugin's own opener; inserting the text some other way leaves
+                    // the plugin with no state and no menu.
+                    const linkToNoteItem = {
+                      title: t('editor.slashMenu.linkToNote.title'),
+                      onItemClick: () =>
+                        editor
+                          .getExtension(SuggestionMenu)
+                          ?.openSuggestionMenu('[[', { deleteTriggerCharacter: true }),
+                      aliases: ['link', 'wiki', 'wikilink', 'note', 'backlink'],
+                      group: 'Basic blocks',
+                      subtext: t('editor.slashMenu.linkToNote.subtext')
+                    }
+                    // A template is a block insert. Inside a table cell it lands
+                    // after the whole table and takes the caret with it (#1640), and
+                    // unlike image and check there is no inline form to fall back to.
+                    const insertTemplateItem = {
+                      title: t('editor.slashMenu.insertTemplate.title'),
+                      onItemClick: () =>
+                        setTemplateAnchor({
+                          blockId: editor.getTextCursorPosition().block.id,
+                          placement: 'replace-if-empty'
+                        }),
+                      aliases: ['template', 'templates', 'snippet', 'insert'],
+                      group: 'Basic blocks',
+                      subtext: t('editor.slashMenu.insertTemplate.subtext')
+                    }
+                    const templateItems =
+                      query && !inCell
+                        ? templateList.map((template) => ({
+                            id: `template:${template.id}`,
+                            title: template.name,
+                            onItemClick: () =>
+                              void insertTemplate(template.id, {
+                                blockId: editor.getTextCursorPosition().block.id,
+                                placement: 'replace-if-empty'
+                              }),
+                            aliases: [] as string[],
+                            group: t('editor.slashMenu.insertTemplate.group'),
+                            subtext: template.description
+                          }))
+                        : []
+                    // Every row carries a stable id: recents are stored by it, and
+                    // it decides the row's icon, group and position (see
+                    // `slash-menu-model`). BlockNote's own rows already have one in
+                    // `key`.
+                    const items: SlashMenuItem[] = [
+                      ...defaults.map((item) => ({
+                        ...item,
+                        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- BlockNote suggestion items carry an untyped `key` the slash menu sets
+                        id: (item as { key?: string }).key ?? item.title
+                      })),
+                      ...kindItems.map((item) => ({ ...item, id: item.key })),
+                      ...diagramItems.map((item, index) => ({
+                        ...item,
+                        id: index === 0 ? 'diagram' : `diagram_${index}`
+                      })),
+                      { ...calloutItem, id: 'callout' },
+                      ...customCalloutItems,
+                      ...columnItems.map((item) => ({ ...item, id: item.key })),
+                      { ...mathItem, id: 'math' },
+                      ...(whiteboardItem ? [{ ...whiteboardItem, id: 'whiteboard' }] : []),
+                      ...(viewItem ? [{ ...viewItem, id: 'view' }] : []),
+                      ...(newViewItem ? [{ ...newViewItem, id: 'new_view' }] : []),
+                      ...portalItems,
+                      ...(chartItem ? [{ ...chartItem, id: 'chart' }] : []),
+                      ...(taskItem ? [{ ...taskItem, id: 'task' }] : []),
+                      ...dateItems,
+                      { ...linkToNoteItem, id: 'link_to_note' },
+                      ...(inCell ? [] : [{ ...insertTemplateItem, id: 'insert_template' }]),
+                      ...aiItems.map((item) => ({ ...item, id: 'ai' })),
+                      ...templateItems
+                    ]
+                    return buildSlashMenuItems({
+                      items: withSecondaryActions(convertCurrentBlockOnPick(editor, items), [
+                        {
+                          from: 'check_list',
+                          to: 'task',
+                          label: t('editor.slashMenu.secondary.asLinkedTask')
+                        },
+                        {
+                          from: 'date',
+                          to: 'remind',
+                          label: t('editor.slashMenu.secondary.asReminder')
+                        }
+                      ]),
+                      query,
+                      recentIds: readSlashMenuRecents(),
+                      labels: {
+                        recent: t('editor.slashMenu.groups.recent'),
+                        bestMatch: t('editor.slashMenu.groups.bestMatch'),
+                        blocks: t('editor.slashMenu.groups.blocks'),
+                        headings: t('editor.slashMenu.groups.headings'),
+                        insert: t('editor.slashMenu.groups.insert'),
+                        media: t('editor.slashMenu.groups.media'),
+                        ai: t('editor.slashMenu.groups.ai'),
+                        templates: t('editor.slashMenu.insertTemplate.group')
+                      }
+                    })
+                  }}
+                />
+              </SlashMenuFallbackContext>
+              <SuggestionMenuController
+                triggerCharacter="[["
+                getItems={getWikiLinkItems}
+                suggestionMenuComponent={WikiLinkMenu}
+                onItemClick={(item) => void handleWikiLinkSelect(item)}
+              />
+              <AddNameDialog {...addNameFlow.dialogProps} />
+              <SuggestionMenuController
+                triggerCharacter="@"
+                getItems={getMentionItems}
+                suggestionMenuComponent={MentionSuggestionMenu}
+                floatingUIOptions={MENTION_MENU_FLOATING_OPTIONS}
+                onItemClick={(item) => handleMentionSelect(item)}
+                // While the inline date ghost still has text to fill (e.g. a time
+                // being typed: `@today 12` → ghost `:00`), keep this menu closed so
+                // Tab is owned by the ghost (which fills the time) instead of the menu
+                // committing a no-time date pill.
+                shouldOpen={(tr) => !dateMentionHasGhostFill(tr)}
+              />
+              {/* Re-add BlockNote's default `:` emoji picker (disabled above via
               emojiPicker={false}), but gated so it never opens while the caret
               is inside an inline date/reminder — the `:` in `@today 23:20` must
               type a time, not pop clock emojis. */}
-            <GridSuggestionMenuController
-              triggerCharacter=":"
-              columns={10}
-              minQueryLength={2}
-              shouldOpen={(tr) => !isDateMentionActive(tr)}
-            />
-            {/* Inside the view, not beside it: the bars portal themselves onto
+              <GridSuggestionMenuController
+                triggerCharacter=":"
+                columns={10}
+                minQueryLength={2}
+                shouldOpen={(tr) => !isDateMentionActive(tr)}
+              />
+              {/* Inside the view, not beside it: the bars portal themselves onto
               the table's own border lines, but their menus are BlockNote's own
               `TableHandleMenu` / `TableCellMenu`, which need the editor and
               components contexts this view provides. */}
-            <TableBorderHandles containerEl={innerContainerEl} />
-            <CodeBlockToolbar containerEl={innerContainerEl} />
-          </BlockNoteView>
+              <TableBorderHandles containerEl={innerContainerEl} />
+              <CodeBlockToolbar containerEl={innerContainerEl} />
+            </BlockNoteView>
 
-          {aiEnabled && (
-            <TagSuggestionPopover
-              editor={editor}
-              editorContainerRef={editorContainerRef}
-              onSelect={handleTagSuggestionSelect}
+            {aiEnabled && (
+              <TagSuggestionPopover
+                editor={editor}
+                editorContainerRef={editorContainerRef}
+                onSelect={handleTagSuggestionSelect}
+              />
+            )}
+
+            <FootnoteHoverCard hover={footnoteHover} />
+
+            {pdfCitationHover.isVisible &&
+              pdfCitationHover.highlightId &&
+              pdfCitationHover.reference &&
+              pdfCitationHover.position && (
+                <PdfHighlightHoverCard
+                  highlightId={pdfCitationHover.highlightId}
+                  reference={pdfCitationHover.reference}
+                  position={pdfCitationHover.position}
+                  editable={editable}
+                  onMouseEnter={pdfCitationHover.handleCardMouseEnter}
+                  onMouseLeave={pdfCitationHover.handleCardMouseLeave}
+                  onJump={(id) => {
+                    pdfCitationHover.dismiss()
+                    void openPdfHighlight(id, {
+                      fromNote: noteId ? { noteId, noteTitle: noteTitle ?? 'Note' } : null
+                    })
+                  }}
+                  onExpandToBlock={(highlight) => {
+                    const anchor = pdfCitationHover.anchorEl
+                    pdfCitationHover.dismiss()
+                    expandPdfCitationToBlock(highlight, anchor)
+                  }}
+                />
+              )}
+
+            {wikiLinkHover.isVisible &&
+              (wikiLinkHover.preview || wikiLinkHover.missingTarget) &&
+              wikiLinkHover.position && (
+                <WikiLinkPreviewCard
+                  preview={wikiLinkHover.preview}
+                  missingTarget={wikiLinkHover.missingTarget}
+                  position={wikiLinkHover.position}
+                  onMouseEnter={wikiLinkHover.handleCardMouseEnter}
+                  onMouseLeave={wikiLinkHover.handleCardMouseLeave}
+                  onTagClick={(tag, color) =>
+                    openSidebarItem({
+                      type: 'tag',
+                      title: tag,
+                      path: '/tags/' + tag,
+                      entityId: tag,
+                      color
+                    })
+                  }
+                  onNoteClick={onInternalLinkClick}
+                />
+              )}
+
+            {linkMentionHover.isVisible &&
+              linkMentionHover.url &&
+              linkMentionHover.preview &&
+              linkMentionHover.position && (
+                <LinkMentionPreviewCard
+                  url={linkMentionHover.url}
+                  preview={linkMentionHover.preview}
+                  position={linkMentionHover.position}
+                  onMouseEnter={linkMentionHover.handleCardMouseEnter}
+                  onMouseLeave={linkMentionHover.handleCardMouseLeave}
+                />
+              )}
+
+            <PasteLinkMenu
+              isOpen={pasteLinkState.isOpen}
+              position={pasteLinkState.position}
+              options={pasteLinkState.options}
+              selectedIndex={pasteLinkState.selectedIndex}
+              onSelect={handlePasteLinkOptionSelect}
             />
-          )}
 
-          <FootnoteHoverCard hover={footnoteHover} />
+            <PdfDisplayMenu state={pdfDisplayState} onSelect={selectPdfDisplay} />
+            <CanvasChoiceMenu choice={canvasChoice} onSelect={selectCanvasChoice} />
+            {mentionCreateOverlay}
+            {inlineTagObjectOverlay}
 
-          {wikiLinkHover.isVisible &&
-            (wikiLinkHover.preview || wikiLinkHover.missingTarget) &&
-            wikiLinkHover.position && (
-              <WikiLinkPreviewCard
-                preview={wikiLinkHover.preview}
-                missingTarget={wikiLinkHover.missingTarget}
-                position={wikiLinkHover.position}
-                onMouseEnter={wikiLinkHover.handleCardMouseEnter}
-                onMouseLeave={wikiLinkHover.handleCardMouseLeave}
-                onTagClick={(tag, color) =>
-                  openSidebarItem({
-                    type: 'tag',
-                    title: tag,
-                    path: '/tags/' + tag,
-                    entityId: tag,
-                    color
-                  })
-                }
-                onNoteClick={onInternalLinkClick}
-              />
+            <DateMentionPopover
+              open={dateMentionState.open}
+              anchorId={dateMentionState.anchorId}
+              value={dateMentionState.value}
+              clockFormat={dateMentionClockFormat}
+              onChange={handleDateMentionChange}
+              onClear={handleDateMentionClear}
+              onClose={handleDateMentionClose}
+            />
+          </div>
+          {marqueeZoneEl &&
+            createPortal(
+              <BlockMarqueeOverlay
+                rect={marquee.marqueeRect}
+                highlights={marquee.highlightRects}
+              />,
+              marqueeZoneEl
             )}
-
-          {linkMentionHover.isVisible &&
-            linkMentionHover.url &&
-            linkMentionHover.preview &&
-            linkMentionHover.position && (
-              <LinkMentionPreviewCard
-                url={linkMentionHover.url}
-                preview={linkMentionHover.preview}
-                position={linkMentionHover.position}
-                onMouseEnter={linkMentionHover.handleCardMouseEnter}
-                onMouseLeave={linkMentionHover.handleCardMouseLeave}
-              />
-            )}
-
-          <PasteLinkMenu
-            isOpen={pasteLinkState.isOpen}
-            position={pasteLinkState.position}
-            options={pasteLinkState.options}
-            selectedIndex={pasteLinkState.selectedIndex}
-            onSelect={handlePasteLinkOptionSelect}
-          />
-
-          <PdfDisplayMenu state={pdfDisplayState} onSelect={selectPdfDisplay} />
-          <CanvasChoiceMenu choice={canvasChoice} onSelect={selectCanvasChoice} />
-          {mentionCreateOverlay}
-          {inlineTagObjectOverlay}
-
-          <DateMentionPopover
-            open={dateMentionState.open}
-            anchorId={dateMentionState.anchorId}
-            value={dateMentionState.value}
-            clockFormat={dateMentionClockFormat}
-            onChange={handleDateMentionChange}
-            onClear={handleDateMentionClear}
-            onClose={handleDateMentionClose}
-          />
         </div>
-        {marqueeZoneEl &&
-          createPortal(
-            <BlockMarqueeOverlay rect={marquee.marqueeRect} highlights={marquee.highlightRects} />,
-            marqueeZoneEl
-          )}
-      </div>
-    </NoteFileUrlProvider>
+      </NoteFileUrlProvider>
+    </PdfHighlightEditorContext.Provider>
   )
 })
 

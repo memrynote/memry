@@ -2417,6 +2417,111 @@
       "regionOnPage": "Gebied op pagina {page}",
       "thumbnailAlt": "Gemarkeerd gebied op pagina {page}",
       "resizeHandleAria": "Greep voor formaatwijziging van gebied {handle}"
+    },
+    "addToNote": {
+      "title": "Markering aan notitie toevoegen",
+      "description": "Voeg deze markering uit {source} (p. {page}) in een notitie in.",
+      "formatLabel": "Invoegformaat",
+      "formatBlock": "Gekoppeld citaatblok",
+      "formatBlockHint": "Live citaat met paginasprong en kleurupdates",
+      "formatCitation": "Korte inline-verwijzing",
+      "formatCitationHint": "Compacte link met voorbeeld bij aanwijzen",
+      "includeComment": "Mijn opmerking opnemen",
+      "searchNotesPlaceholder": "Notities zoeken…",
+      "notesListAria": "Doelnotities",
+      "noMatchingNotes": "Geen overeenkomende notities gevonden.",
+      "openBadge": "Open",
+      "insertAction": "Toevoegen aan notitie",
+      "addedToast": "Toegevoegd aan {title}",
+      "openNote": "Notitie openen",
+      "insertFailed": "Kan markering niet aan notitie toevoegen."
+    },
+    "broken": {
+      "pdfNotFoundTitle": "PDF niet gevonden",
+      "locatePdf": "PDF zoeken…",
+      "openSourceNote": "Bronnotitie openen",
+      "highlightDeletedTitle": "Markering verwijderd",
+      "highlightDeletedDescription": "Deze markering is uit de PDF verwijderd. De link blijft staan totdat je deze verwijdert of de verwijdering ongedaan maakt.",
+      "openPage": "Pagina {page} openen",
+      "removeFromNote": "Uit deze notitie verwijderen",
+      "highlightNotFound": "PDF-markering niet gevonden."
+    },
+    "citation": {
+      "convertToShort": "Korte verwijzing",
+      "expandToBlock": "Uitvouwen tot citaatblok",
+      "showComment": "Opmerking tonen",
+      "hideComment": "Opmerking verbergen"
+    },
+    "deleteImpact": {
+      "title": "Markering verwijderen?",
+      "description": "Deze markering wordt gebruikt in {count, plural, one {# notitie of canvas} other {# notities of canvassen}}. Verwijderen markeert die verwijzingen als verwijderd.",
+      "referencesHeading": "Gebruikt in ({count})",
+      "undoHint": "Je kunt de markering en verwijzingen direct herstellen met Ongedaan maken."
+    },
+    "navigation": {
+      "backToNote": "Terug naar {title}"
+    },
+    "privacy": {
+      "localOnlyBadge": "Alleen lokaal",
+      "excludedBadge": "Uitgesloten",
+      "keepLocalMenuAction": "Deze PDF lokaal houden…",
+      "syncSourceMenuAction": "Deze bron synchroniseren…",
+      "keepLocalTitle": "Deze PDF lokaal houden?",
+      "keepLocalDescription": "Stop met het synchroniseren van {source} en bijbehorende markeringen vanaf dit apparaat.",
+      "keepLocalCancelsPending": "Openstaande niet-gesynchroniseerde schrijfacties voor deze PDF en markeringen worden geannuleerd.",
+      "keepLocalOtherDevicesWarning": "Eerder gesynchroniseerde kopieën kunnen op andere apparaten blijven staan totdat ze daar worden verwijderd.",
+      "keepLocalConfirm": "Lokaal houden",
+      "keptLocalToast": "PDF ingesteld op alleen lokaal.",
+      "keptLocalWithCancelledToast": "PDF ingesteld op alleen lokaal. {count, plural, one {# openstaande schrijfactie geannuleerd.} other {# openstaande schrijfacties geannuleerd.}}",
+      "syncSourceTitle": "Deze bron synchroniseren?",
+      "syncSourceDescription": "Schakel versleutelde synchronisatie in voor {source} en de bijbehorende aantekeningen.",
+      "scopePdfSize": "PDF-grootte",
+      "scopeHighlights": "Markeringen",
+      "scopeComments": "Opmerkingen",
+      "syncSourceConfirm": "Synchronisatie inschakelen",
+      "syncEnabledToast": "Synchronisatie ingeschakeld. {count, plural, one {# markering in wachtrij.} other {# markeringen in wachtrij.}}",
+      "sourceExcludedTitle": "Bron uitgesloten",
+      "sourceExcludedDescription": "Deze verwijzing wijst naar een uitgesloten bron. Titel en tekst zijn verborgen.",
+      "reviewExclusions": "Uitsluitingen bekijken",
+      "removeReference": "Verwijzing verwijderen",
+      "excludedReuseBlocked": "Markeringen uit een uitgesloten bron kunnen niet aan notities worden toegevoegd.",
+      "localTargetFilterHint": "Alleen lokale notities worden getoond zodat deze lokale markering niet ongemerkt in een gesynchroniseerde notitie komt.",
+      "showSyncedNotes": "Gesynchroniseerde tonen ({count})",
+      "noLocalNotes": "Nog geen lokale notities.",
+      "confirmLocalIntoSynced": "Ik begrijp dat deze gesynchroniseerde notitie verwijst naar een lokale PDF-markering.",
+      "localWikiLinkBlocked": "Deze markering hoort bij een lokale PDF. Gebruik Toevoegen aan notitie om te bevestigen.",
+      "localDragBlocked": "Lokale markeringen kunnen niet direct in een gesynchroniseerde notitie worden gesleept. Gebruik Toevoegen aan notitie.",
+      "updateFailed": "Kan PDF-synchronisatie-instelling niet bijwerken."
+    },
+    "recovery": {
+      "locateDescription": "Kies de verplaatste of vervangen kluis-PDF voor {source}.",
+      "searchPdfsPlaceholder": "PDF’s in kluis zoeken…",
+      "noPdfsFound": "Geen PDF’s gevonden in deze kluis.",
+      "relinkAction": "PDF koppelen",
+      "pdfLocatedToast": "Opnieuw gekoppeld aan {source}",
+      "locateFailed": "Kan PDF niet opnieuw koppelen.",
+      "ambiguousTitle": "Locatie van passage bevestigen",
+      "ambiguousDescription": "Deze PDF is gewijzigd en meerdere passages komen overeen met de oorspronkelijke markering. Kies de juiste of laat ongeplaatst.",
+      "unmatchedTitle": "Passage niet gevonden in bijgewerkte PDF",
+      "unmatchedDescription": "De oorspronkelijk gemarkeerde tekst kon niet automatisch worden gevonden in deze PDF-versie.",
+      "originalQuoteLabel": "Oorspronkelijke markering (p. {page})",
+      "candidatesHeading": "Mogelijke overeenkomsten ({count})",
+      "confirmMatch": "Hier opnieuw verankeren",
+      "findPassage": "Passage zoeken",
+      "keepUnplaced": "Ongeplaatst laten",
+      "reanchoredToast": "Markering opnieuw verankerd op pagina {page}",
+      "keptUnplacedToast": "Markering ongeplaatst gelaten",
+      "reanchorFailed": "Kan markeringsanker niet bijwerken."
+    },
+    "search": {
+      "groupHeading": "PDF-markeringen"
+    },
+    "usedIn": {
+      "heading": "Gebruikt in",
+      "countLabel": "Gebruikt in {count}",
+      "empty": "Nog niet genoemd in notities",
+      "loading": "Laden…",
+      "untitledCanvas": "Naamloos canvas"
     }
   }
 }

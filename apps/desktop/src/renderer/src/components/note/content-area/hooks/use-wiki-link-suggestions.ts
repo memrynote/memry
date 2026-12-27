@@ -24,6 +24,10 @@ import {
 } from '@/services/journal-service'
 import { listTitledCanvases } from '@/lib/canvas-lookup'
 import { isJournalDayPrefix, journalDayOf } from '@/lib/journal-link-days'
+import { pdfHighlightsService } from '@/services/pdf-highlights-service'
+import { formatPdfHighlightShortCitation } from '@/components/pdf-annotations/pdf-highlight-block-codec'
+import { toast } from 'sonner'
+import { getI18n } from 'react-i18next'
 import { createWikiLinkInlineContent } from '../wiki-link'
 import { parseWikiLinkQuery, pickAlias } from '../wiki-link-utils'
 import { activeRunWikiLink, replaceActiveRunWithWikiLink } from '../wiki-link-edit-plugin'
@@ -100,7 +104,11 @@ function createAudioFileBlockContent(props: {
   }
 }
 
-export function useWikiLinkSuggestions(editor: any, onAddName?: (name: string) => void) {
+export function useWikiLinkSuggestions(
+  editor: any,
+  onAddName?: (name: string) => void,
+  options?: { readonly noteLocalOnly?: boolean }
+) {
   const notesCacheRef = useRef<{ notes: NoteSuggestion[]; fetchedAt: number } | null>(null)
 
   useEffect(() => {
@@ -344,6 +352,38 @@ export function useWikiLinkSuggestions(editor: any, onAddName?: (name: string) =
         })
       }
 
+      // PDF highlights are first-class linkable units (Paper C1, #1726, #8042):
+      // search canonical highlights by quote, comment, and source PDF filename.
+      if (search && heading === null) {
+        try {
+          const highlightHits = await pdfHighlightsService.search(search, 5)
+          for (const hit of highlightHits) {
+            const citation = formatPdfHighlightShortCitation({
+              id: hit.id,
+              page: hit.page,
+              sourceFilename: hit.sourceFilename
+            })
+            suggestions.push({
+              id: `pdf-highlight:${hit.id}`,
+              highlightId: hit.id,
+              title: hit.quote || citation.alias,
+              target: citation.target,
+              alias: alias || citation.alias,
+              exists: true,
+              type: 'pdfHighlight',
+              kind: hit.kind,
+              color: hit.color,
+              page: hit.page,
+              sourceFilename: hit.sourceFilename,
+              quote: hit.quote,
+              comment: hit.comment
+            })
+          }
+        } catch (error) {
+          log.error('Failed to load PDF highlight wiki-link suggestions', error)
+        }
+      }
+
       const hasExactMatch = search ? Boolean(exactNote ?? exactCanvas ?? day) : true
 
       if (search && !hasExactMatch) {
@@ -404,6 +444,8 @@ export function useWikiLinkSuggestions(editor: any, onAddName?: (name: string) =
     [editor]
   )
 
+  const noteLocalOnly = options?.noteLocalOnly ?? false
+
   const handleWikiLinkSelect = useCallback(
     async (item: WikiLinkSuggestionItem) => {
       if (!item.target) return
@@ -411,6 +453,26 @@ export function useWikiLinkSuggestions(editor: any, onAddName?: (name: string) =
       if (item.type === 'addName') {
         onAddName?.(item.title)
         return
+      }
+
+      if (item.type === 'pdfHighlight') {
+        try {
+          const ref = await pdfHighlightsService.resolveReference(item.highlightId)
+          if (ref.status === 'excluded') {
+            toast.warning(
+              getI18n().getFixedT(null, 'notes')('pdfAnnotations.privacy.excludedReuseBlocked')
+            )
+            return
+          }
+          if (ref.status === 'active' && ref.privacy === 'local_only' && !noteLocalOnly) {
+            toast.warning(
+              getI18n().getFixedT(null, 'notes')('pdfAnnotations.privacy.localWikiLinkBlocked')
+            )
+            return
+          }
+        } catch (error) {
+          log.error('Failed to verify PDF highlight privacy before wiki-link insert', error)
+        }
       }
 
       if (
@@ -449,7 +511,7 @@ export function useWikiLinkSuggestions(editor: any, onAddName?: (name: string) =
 
       insertWikiLink(item)
     },
-    [editor, insertWikiLink, onAddName]
+    [editor, insertWikiLink, onAddName, noteLocalOnly]
   )
 
   return { getWikiLinkItems, handleWikiLinkSelect }

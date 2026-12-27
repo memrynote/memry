@@ -16,7 +16,9 @@ const mocks = vi.hoisted(() => ({
   createdCallbacks: [] as Array<() => void>,
   renamedCallbacks: [] as Array<() => void>,
   deletedCallbacks: [] as Array<() => void>,
-  linksChangedCallbacks: [] as Array<() => void>
+  linksChangedCallbacks: [] as Array<() => void>,
+  resolveHighlightRef: vi.fn(),
+  highlightChangedCallbacks: [] as Array<() => void>
 }))
 
 vi.mock('@/services/notes-service', () => ({
@@ -44,6 +46,16 @@ vi.mock('@/services/canvas-service', () => ({
   onCanvasCreated: () => () => {},
   onCanvasUpdated: () => () => {},
   onCanvasDeleted: () => () => {}
+}))
+
+vi.mock('@/services/pdf-highlights-service', () => ({
+  pdfHighlightsService: {
+    resolveReference: (...args: unknown[]) => mocks.resolveHighlightRef(...args)
+  },
+  onPdfHighlightChanged: (callback: () => void) => {
+    mocks.highlightChangedCallbacks.push(callback)
+    return () => {}
+  }
 }))
 
 vi.mock('@/lib/logger', () => ({ createLogger: () => ({ error: vi.fn(), warn: vi.fn() }) }))
@@ -187,5 +199,35 @@ describe('useWikiLinkBroken', () => {
     await flushResolve()
 
     expect(brokenTargetsOf(editor._tiptapEditor.view.state)).toEqual(['Ghost'])
+  })
+
+  it('resolves memry://pdf-highlight/<id> links live and marks deleted or excluded ones broken (#8042)', async () => {
+    mocks.resolveTitles.mockResolvedValue({})
+    mocks.resolveHighlightRef.mockImplementation((id: string) =>
+      Promise.resolve(
+        id === 'hl-live'
+          ? { status: 'active', privacy: 'syncable', highlight: { id: 'hl-live' } }
+          : { status: 'deleted', page: 3 }
+      )
+    )
+    const editor = editorWith(['memry://pdf-highlight/hl-live', 'memry://pdf-highlight/hl-gone'])
+
+    renderHook(() => useWikiLinkBroken(editor))
+    await flushResolve()
+
+    expect(brokenTargetsOf(editor._tiptapEditor.view.state)).toEqual([
+      'memry://pdf-highlight/hl-gone'
+    ])
+
+    // Undo restores the highlight -> live event unmarks it without reload
+    mocks.resolveHighlightRef.mockResolvedValue({
+      status: 'active',
+      privacy: 'syncable',
+      highlight: { id: 'hl-gone' }
+    })
+    mocks.highlightChangedCallbacks.forEach((cb) => cb())
+    await flushResolve()
+
+    expect(brokenTargetsOf(editor._tiptapEditor.view.state)).toEqual([])
   })
 })

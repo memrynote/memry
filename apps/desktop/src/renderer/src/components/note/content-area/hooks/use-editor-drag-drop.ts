@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { findDropTarget, type DropTarget } from '../drop-target-utils'
-import { MEMRY_NOTE_DRAG_MIME } from '@/lib/drag-mime'
+import { MEMRY_NOTE_DRAG_MIME, MEMRY_PDF_HIGHLIGHT_DRAG_MIME } from '@/lib/drag-mime'
 
 function isSameDropTarget(a: DropTarget | null, b: DropTarget | null): boolean {
   if (a === b) return true
@@ -93,8 +93,9 @@ export function useEditorDragDrop({ containerRef }: EditorDragDropParams): Edito
       e.stopPropagation()
       const types = e.dataTransfer.types
       const isFileDrag = types.includes('Files')
-      const isInternalItem = types.includes(MEMRY_NOTE_DRAG_MIME)
-      // Both an OS file drop and a file-type sidebar item can be embedded.
+      const isInternalItem =
+        types.includes(MEMRY_NOTE_DRAG_MIME) || types.includes(MEMRY_PDF_HIGHLIGHT_DRAG_MIME)
+      // Both an OS file drop and internal sidebar/PDF-highlight drags can be embedded.
       if (!isFileDrag && !isInternalItem) return
       e.preventDefault()
       if (isInternalItem && !isFileDrag) e.dataTransfer.dropEffect = 'copy'

@@ -2417,6 +2417,111 @@
       "regionOnPage": "Alue sivulla {page}",
       "thumbnailAlt": "Korostettu alue sivulla {page}",
       "resizeHandleAria": "Alueen koon muuttamisen kahva {handle}"
+    },
+    "addToNote": {
+      "title": "Lisää korostus muistiinpanoon",
+      "description": "Lisää tämä korostus tiedostosta {source} (s. {page}) muistiinpanoon.",
+      "formatLabel": "Lisäysmuoto",
+      "formatBlock": "Linkitetty lainauslohko",
+      "formatBlockHint": "Elävä lainaus sivuhypyllä ja väripäivityksillä",
+      "formatCitation": "Lyhyt riviviittaus",
+      "formatCitationHint": "Tiivis linkki esikatselulla osoitettaessa",
+      "includeComment": "Sisällytä kommenttini",
+      "searchNotesPlaceholder": "Hae muistiinpanoja…",
+      "notesListAria": "Kohdemuistiinpanot",
+      "noMatchingNotes": "Vastaavia muistiinpanoja ei löytynyt.",
+      "openBadge": "Auki",
+      "insertAction": "Lisää muistiinpanoon",
+      "addedToast": "Lisätty muistiinpanoon {title}",
+      "openNote": "Avaa muistiinpano",
+      "insertFailed": "Korostusta ei voitu lisätä muistiinpanoon."
+    },
+    "broken": {
+      "pdfNotFoundTitle": "PDF-tiedostoa ei löytynyt",
+      "locatePdf": "Etsi PDF…",
+      "openSourceNote": "Avaa lähdemuistiinpano",
+      "highlightDeletedTitle": "Korostus poistettu",
+      "highlightDeletedDescription": "Tämä korostus poistettiin PDF-tiedostosta. Linkki pysyy tässä, kunnes poistat sen tai kumoat poiston.",
+      "openPage": "Avaa sivu {page}",
+      "removeFromNote": "Poista tästä muistiinpanosta",
+      "highlightNotFound": "PDF-korostusta ei löytynyt."
+    },
+    "citation": {
+      "convertToShort": "Lyhyt viittaus",
+      "expandToBlock": "Laajenna lainauslohkoksi",
+      "showComment": "Näytä kommentti",
+      "hideComment": "Piilota kommentti"
+    },
+    "deleteImpact": {
+      "title": "Poistetaanko korostus?",
+      "description": "Tähän korostukseen viitataan {count, plural, one {# muistiinpanossa tai kankaassa} other {# muistiinpanossa tai kankaassa}}. Poistaminen merkitsee viittaukset poistetuiksi.",
+      "referencesHeading": "Viitattu kohteissa ({count})",
+      "undoHint": "Voit palauttaa korostuksen ja sen viittaukset heti Kumoa-toiminnolla."
+    },
+    "navigation": {
+      "backToNote": "Takaisin: {title}"
+    },
+    "privacy": {
+      "localOnlyBadge": "Vain paikallinen",
+      "excludedBadge": "Poissuljettu",
+      "keepLocalMenuAction": "Pidä tämä PDF paikallisena…",
+      "syncSourceMenuAction": "Synkronoi tämä lähde…",
+      "keepLocalTitle": "Pidetäänkö tämä PDF paikallisena?",
+      "keepLocalDescription": "Lopeta kohteen {source} ja sen korostusten synkronointi tältä laitteelta.",
+      "keepLocalCancelsPending": "Tämän PDF:n ja sen korostusten odottavat synkronoimattomat tallennukset peruutetaan.",
+      "keepLocalOtherDevicesWarning": "Aiemmin synkronoidut kopiot voivat säilyä muilla laitteilla, kunnes ne poistetaan sieltä.",
+      "keepLocalConfirm": "Pidä paikallisena",
+      "keptLocalToast": "PDF asetettu vain paikalliseksi.",
+      "keptLocalWithCancelledToast": "PDF asetettu vain paikalliseksi. {count, plural, one {# odottava tallennus peruutettu.} other {# odottavaa tallennusta peruutettu.}}",
+      "syncSourceTitle": "Synkronoidaanko tämä lähde?",
+      "syncSourceDescription": "Ota salattu synkronointi käyttöön kohteelle {source} ja sen merkinnöille.",
+      "scopePdfSize": "PDF:n koko",
+      "scopeHighlights": "Korostukset",
+      "scopeComments": "Kommentit",
+      "syncSourceConfirm": "Ota synkronointi käyttöön",
+      "syncEnabledToast": "Synkronointi käytössä. {count, plural, one {# korostus jonossa.} other {# korostusta jonossa.}}",
+      "sourceExcludedTitle": "Lähde poissuljettu",
+      "sourceExcludedDescription": "Tämä viittaus osoittaa poissuljettuun lähteeseen. Otsikko ja teksti on piilotettu.",
+      "reviewExclusions": "Tarkista poissulkemiset",
+      "removeReference": "Poista viittaus",
+      "excludedReuseBlocked": "Poissuljetun lähteen korostuksia ei voi lisätä muistiinpanoihin.",
+      "localTargetFilterHint": "Näytetään vain paikalliset muistiinpanot, jotta paikallista korostusta ei kopioida huomaamatta synkronoituun muistiinpanoon.",
+      "showSyncedNotes": "Näytä synkronoidut ({count})",
+      "noLocalNotes": "Ei vielä vain paikallisia muistiinpanoja.",
+      "confirmLocalIntoSynced": "Ymmärrän, että tämä synkronoitu muistiinpano linkittää vain paikalliseen PDF-korostukseen.",
+      "localWikiLinkBlocked": "Tämä korostus kuuluu vain paikalliseen PDF:ään. Vahvista käyttämällä Lisää muistiinpanoon.",
+      "localDragBlocked": "Paikallisia korostuksia ei voi pudottaa suoraan synkronoituun muistiinpanoon. Käytä Lisää muistiinpanoon.",
+      "updateFailed": "PDF-synkronointiasetusta ei voitu päivittää."
+    },
+    "recovery": {
+      "locateDescription": "Valitse holvista siirretty tai korvattu PDF tiedostolle {source}.",
+      "searchPdfsPlaceholder": "Hae PDF-tiedostoja holvista…",
+      "noPdfsFound": "Tästä holvista ei löytynyt PDF-tiedostoja.",
+      "relinkAction": "Linkitä PDF",
+      "pdfLocatedToast": "Linkitetty uudelleen kohteeseen {source}",
+      "locateFailed": "PDF-tiedostoa ei voitu linkittää uudelleen.",
+      "ambiguousTitle": "Vahvista kohdan sijainti",
+      "ambiguousDescription": "Tämä PDF muuttui ja useampi kohta vastaa alkuperäistä korostusta. Valitse oikea osuma tai jätä sijoittamatta.",
+      "unmatchedTitle": "Kohtaa ei löytynyt päivitetystä PDF:stä",
+      "unmatchedDescription": "Alkuperäistä korostettua tekstiä ei voitu yhdistää automaattisesti tähän PDF-versioon.",
+      "originalQuoteLabel": "Alkuperäinen korostus (s. {page})",
+      "candidatesHeading": "Mahdolliset osumat ({count})",
+      "confirmMatch": "Ankkuroi tähän",
+      "findPassage": "Etsi kohta",
+      "keepUnplaced": "Jätä sijoittamatta",
+      "reanchoredToast": "Korostus ankkuroitu uudelleen sivulle {page}",
+      "keptUnplacedToast": "Korostus jätetty sijoittamatta",
+      "reanchorFailed": "Korostuksen ankkuria ei voitu päivittää."
+    },
+    "search": {
+      "groupHeading": "PDF-korostukset"
+    },
+    "usedIn": {
+      "heading": "Käytössä",
+      "countLabel": "Käytössä {count} kohteessa",
+      "empty": "Ei vielä viittauksia muistiinpanoissa",
+      "loading": "Ladataan…",
+      "untitledCanvas": "Nimetön kangas"
     }
   }
 }

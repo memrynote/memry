@@ -2417,6 +2417,111 @@
       "regionOnPage": "Obszar na stronie {page}",
       "thumbnailAlt": "Wyróżniony obszar na stronie {page}",
       "resizeHandleAria": "Uchwyt zmiany rozmiaru obszaru {handle}"
+    },
+    "addToNote": {
+      "title": "Dodaj zakreślenie do notatki",
+      "description": "Wstaw to zakreślenie z {source} (s. {page}) do notatki.",
+      "formatLabel": "Format wstawiania",
+      "formatBlock": "Powiązany blok cytatu",
+      "formatBlockHint": "Cytat na żywo z przejściem do strony i aktualizacją koloru",
+      "formatCitation": "Krótki cytat w linii",
+      "formatCitationHint": "Zwięzły link z podglądem po najechaniu",
+      "includeComment": "Dołącz mój komentarz",
+      "searchNotesPlaceholder": "Szukaj notatek…",
+      "notesListAria": "Notatki docelowe",
+      "noMatchingNotes": "Nie znaleziono pasujących notatek.",
+      "openBadge": "Otwarta",
+      "insertAction": "Dodaj do notatki",
+      "addedToast": "Dodano do {title}",
+      "openNote": "Otwórz notatkę",
+      "insertFailed": "Nie udało się dodać zakreślenia do notatki."
+    },
+    "broken": {
+      "pdfNotFoundTitle": "Nie znaleziono pliku PDF",
+      "locatePdf": "Wskaż plik PDF…",
+      "openSourceNote": "Otwórz notatkę źródłową",
+      "highlightDeletedTitle": "Zakreślenie usunięte",
+      "highlightDeletedDescription": "To zakreślenie zostało usunięte z pliku PDF. Link pozostanie tutaj, dopóki go nie usuniesz lub nie cofniesz usunięcia.",
+      "openPage": "Otwórz stronę {page}",
+      "removeFromNote": "Usuń z tej notatki",
+      "highlightNotFound": "Nie znaleziono zakreślenia PDF."
+    },
+    "citation": {
+      "convertToShort": "Krótki cytat",
+      "expandToBlock": "Rozwiń do bloku cytatu",
+      "showComment": "Pokaż komentarz",
+      "hideComment": "Ukryj komentarz"
+    },
+    "deleteImpact": {
+      "title": "Usunąć zakreślenie?",
+      "description": "To zakreślenie jest używane w {count, plural, one {# notatce lub tablicy} few {# notatkach lub tablicach} many {# notatkach lub tablicach} other {# notatkach lub tablicach}}. Usunięcie oznaczy te odniesienia jako usunięte.",
+      "referencesHeading": "Użyte w ({count})",
+      "undoHint": "Możesz natychmiast przywrócić zakreślenie i jego odniesienia opcją Cofnij."
+    },
+    "navigation": {
+      "backToNote": "Wróć do {title}"
+    },
+    "privacy": {
+      "localOnlyBadge": "Tylko lokalnie",
+      "excludedBadge": "Wykluczono",
+      "keepLocalMenuAction": "Zachowaj ten PDF lokalnie…",
+      "syncSourceMenuAction": "Synchronizuj to źródło…",
+      "keepLocalTitle": "Zachować ten PDF lokalnie?",
+      "keepLocalDescription": "Zatrzymaj synchronizację {source} i jego zakreśleń z tego urządzenia.",
+      "keepLocalCancelsPending": "Oczekujące niezsynchronizowane zapisy tego pliku PDF i zakreśleń zostaną anulowane.",
+      "keepLocalOtherDevicesWarning": "Wcześniej zsynchronizowane kopie mogą pozostać na innych urządzeniach do czasu ich usunięcia.",
+      "keepLocalConfirm": "Zachowaj lokalnie",
+      "keptLocalToast": "PDF ustawiony jako tylko lokalny.",
+      "keptLocalWithCancelledToast": "PDF ustawiony jako tylko lokalny. {count, plural, one {Anulowano # oczekujący zapis.} few {Anulowano # oczekujące zapisy.} many {Anulowano # oczekujących zapisów.} other {Anulowano # oczekującego zapisu.}}",
+      "syncSourceTitle": "Synchronizować to źródło?",
+      "syncSourceDescription": "Włącz szyfrowaną synchronizację dla {source} i jego adnotacji.",
+      "scopePdfSize": "Rozmiar PDF",
+      "scopeHighlights": "Zakreślenia",
+      "scopeComments": "Komentarze",
+      "syncSourceConfirm": "Włącz synchronizację",
+      "syncEnabledToast": "Synchronizacja włączona. {count, plural, one {Dodano # zakreślenie do kolejki.} few {Dodano # zakreślenia do kolejki.} many {Dodano # zakreśleń do kolejki.} other {Dodano # zakreślenia do kolejki.}}",
+      "sourceExcludedTitle": "Źródło wykluczone",
+      "sourceExcludedDescription": "To odniesienie wskazuje wykluczone źródło. Jego tytuł i treść są ukryte.",
+      "reviewExclusions": "Przejrzyj wykluczenia",
+      "removeReference": "Usuń odniesienie",
+      "excludedReuseBlocked": "Zakreśleń z wykluczonego źródła nie można dodawać do notatek.",
+      "localTargetFilterHint": "Wyświetlane są tylko lokalne notatki, aby nie kopiować lokalnego zakreślenia po cichu do synchronizowanej notatki.",
+      "showSyncedNotes": "Pokaż synchronizowane ({count})",
+      "noLocalNotes": "Brak lokalnych notatek.",
+      "confirmLocalIntoSynced": "Rozumiem, że ta synchronizowana notatka będzie wskazywać lokalne zakreślenie PDF.",
+      "localWikiLinkBlocked": "To zakreślenie należy do lokalnego pliku PDF. Użyj Dodaj do notatki, aby potwierdzić.",
+      "localDragBlocked": "Lokalnych zakreśleń nie można upuszczać bezpośrednio do synchronizowanej notatki. Użyj Dodaj do notatki.",
+      "updateFailed": "Nie udało się zaktualizować ustawienia synchronizacji PDF."
+    },
+    "recovery": {
+      "locateDescription": "Wybierz przeniesiony lub zastąpiony plik PDF w skarbcu dla {source}.",
+      "searchPdfsPlaceholder": "Szukaj plików PDF w skarbcu…",
+      "noPdfsFound": "Nie znaleziono plików PDF w tym skarbcu.",
+      "relinkAction": "Połącz PDF",
+      "pdfLocatedToast": "Ponownie połączono z {source}",
+      "locateFailed": "Nie udało się ponownie połączyć pliku PDF.",
+      "ambiguousTitle": "Potwierdź położenie fragmentu",
+      "ambiguousDescription": "Plik PDF uległ zmianie i kilka fragmentów pasuje do pierwotnego zakreślenia. Wybierz właściwe dopasowanie lub pozostaw nieumieszczone.",
+      "unmatchedTitle": "Nie znaleziono fragmentu w zaktualizowanym PDF",
+      "unmatchedDescription": "Nie udało się automatycznie dopasować pierwotnego tekstu w tej wersji pliku PDF.",
+      "originalQuoteLabel": "Pierwotne zakreślenie (s. {page})",
+      "candidatesHeading": "Możliwe dopasowania ({count})",
+      "confirmMatch": "Zakotwicz tutaj",
+      "findPassage": "Znajdź fragment",
+      "keepUnplaced": "Pozostaw nieumieszczone",
+      "reanchoredToast": "Zakreślenie zakotwiczone ponownie na stronie {page}",
+      "keptUnplacedToast": "Pozostawiono zakreślenie jako nieumieszczone",
+      "reanchorFailed": "Nie udało się zaktualizować kotwicy zakreślenia."
+    },
+    "search": {
+      "groupHeading": "Zakreślenia PDF"
+    },
+    "usedIn": {
+      "heading": "Użyte w",
+      "countLabel": "Użyte w {count}",
+      "empty": "Brak odniesień w notatkach",
+      "loading": "Ładowanie…",
+      "untitledCanvas": "Tablica bez nazwy"
     }
   }
 }

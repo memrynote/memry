@@ -2417,6 +2417,111 @@
       "regionOnPage": "Kawasan pada halaman {page}",
       "thumbnailAlt": "Kawasan terserlah pada halaman {page}",
       "resizeHandleAria": "Pemegang ubah saiz kawasan {handle}"
+    },
+    "addToNote": {
+      "title": "Tambah serlahan ke nota",
+      "description": "Masukkan serlahan ini daripada {source} (m.s. {page}) ke dalam nota.",
+      "formatLabel": "Format sisipan",
+      "formatBlock": "Blok petikan terpaut",
+      "formatBlockHint": "Petikan langsung dengan lompat halaman dan kemas kini warna",
+      "formatCitation": "Petikan ringkas sebaris",
+      "formatCitationHint": "Pautan padat dengan pratonton semasa tudingan",
+      "includeComment": "Sertakan komen saya",
+      "searchNotesPlaceholder": "Cari nota…",
+      "notesListAria": "Nota sasaran",
+      "noMatchingNotes": "Tiada nota sepadan ditemui.",
+      "openBadge": "Terbuka",
+      "insertAction": "Tambah ke nota",
+      "addedToast": "Ditambah ke {title}",
+      "openNote": "Buka nota",
+      "insertFailed": "Tidak dapat menambah serlahan ke nota."
+    },
+    "broken": {
+      "pdfNotFoundTitle": "PDF tidak ditemui",
+      "locatePdf": "Cari PDF…",
+      "openSourceNote": "Buka nota sumber",
+      "highlightDeletedTitle": "Serlahan dipadam",
+      "highlightDeletedDescription": "Serlahan ini telah dipadam daripada PDF. Pautan kekal di sini sehingga anda membuangnya atau membuat asal pemadaman.",
+      "openPage": "Buka halaman {page}",
+      "removeFromNote": "Buang daripada nota ini",
+      "highlightNotFound": "Serlahan PDF tidak ditemui."
+    },
+    "citation": {
+      "convertToShort": "Petikan ringkas",
+      "expandToBlock": "Kembangkan ke blok petikan",
+      "showComment": "Tunjuk komen",
+      "hideComment": "Sembunyi komen"
+    },
+    "deleteImpact": {
+      "title": "Padam serlahan?",
+      "description": "Serlahan ini dirujuk dalam {count, plural, other {# nota atau kanvas}}. Memadamkannya akan menandakan rujukan tersebut sebagai dipadam.",
+      "referencesHeading": "Dirujuk dalam ({count})",
+      "undoHint": "Anda boleh memulihkan serlahan dan rujukannya serta-merta dengan Buat asal."
+    },
+    "navigation": {
+      "backToNote": "Kembali ke {title}"
+    },
+    "privacy": {
+      "localOnlyBadge": "Setempat sahaja",
+      "excludedBadge": "Dikecualikan",
+      "keepLocalMenuAction": "Simpan PDF ini setempat…",
+      "syncSourceMenuAction": "Segerakkan sumber ini…",
+      "keepLocalTitle": "Simpan PDF ini setempat?",
+      "keepLocalDescription": "Hentikan penyegerakan {source} dan serlahannya daripada peranti ini.",
+      "keepLocalCancelsPending": "Sebarang penulisan belum disegerakkan untuk PDF ini dan serlahannya akan dibatalkan.",
+      "keepLocalOtherDevicesWarning": "Salinan yang pernah disegerakkan mungkin kekal pada peranti lain sehingga dipadam di sana.",
+      "keepLocalConfirm": "Simpan setempat",
+      "keptLocalToast": "PDF ditetapkan setempat sahaja.",
+      "keptLocalWithCancelledToast": "PDF ditetapkan setempat sahaja. {count, plural, other {# penulisan tertunda dibatalkan.}}",
+      "syncSourceTitle": "Segerakkan sumber ini?",
+      "syncSourceDescription": "Dayakan penyegerakan tersulit untuk {source} dan anotasinya.",
+      "scopePdfSize": "Saiz PDF",
+      "scopeHighlights": "Serlahan",
+      "scopeComments": "Komen",
+      "syncSourceConfirm": "Dayakan penyegerakan",
+      "syncEnabledToast": "Penyegerakan didayakan. {count, plural, other {# serlahan dalam giliran.}}",
+      "sourceExcludedTitle": "Sumber dikecualikan",
+      "sourceExcludedDescription": "Rujukan ini menuju ke sumber yang dikecualikan. Tajuk dan teksnya disembunyikan.",
+      "reviewExclusions": "Semak pengecualian",
+      "removeReference": "Buang rujukan",
+      "excludedReuseBlocked": "Serlahan daripada sumber yang dikecualikan tidak boleh ditambah ke nota.",
+      "localTargetFilterHint": "Hanya memaparkan nota setempat supaya serlahan setempat ini tidak disalin secara senyap ke nota disegerakkan.",
+      "showSyncedNotes": "Tunjuk disegerakkan ({count})",
+      "noLocalNotes": "Belum ada nota setempat sahaja.",
+      "confirmLocalIntoSynced": "Saya faham nota disegerakkan ini akan memaut ke serlahan PDF setempat sahaja.",
+      "localWikiLinkBlocked": "Serlahan ini milik PDF setempat sahaja. Gunakan Tambah ke nota untuk sahkan.",
+      "localDragBlocked": "Serlahan setempat tidak boleh dilepas terus ke nota disegerakkan. Gunakan Tambah ke nota.",
+      "updateFailed": "Tidak dapat mengemas kini tetapan penyegerakan PDF."
+    },
+    "recovery": {
+      "locateDescription": "Pilih PDF yang dialih atau diganti dalam peti besi untuk {source}.",
+      "searchPdfsPlaceholder": "Cari PDF dalam peti besi…",
+      "noPdfsFound": "Tiada PDF ditemui dalam peti besi ini.",
+      "relinkAction": "Pautkan PDF",
+      "pdfLocatedToast": "Dipautkan semula ke {source}",
+      "locateFailed": "Tidak dapat memautkan semula PDF.",
+      "ambiguousTitle": "Sahkan lokasi petikan",
+      "ambiguousDescription": "PDF ini telah berubah dan lebih daripada satu petikan sepadan dengan serlahan asal. Pilih padanan yang betul atau biarkan tidak diletakkan.",
+      "unmatchedTitle": "Petikan tidak ditemui dalam PDF dikemas kini",
+      "unmatchedDescription": "Teks serlahan asal tidak dapat dipadankan secara automatik dalam versi PDF ini.",
+      "originalQuoteLabel": "Serlahan asal (m.s. {page})",
+      "candidatesHeading": "Calon padanan ({count})",
+      "confirmMatch": "Sauhkan di sini",
+      "findPassage": "Cari petikan",
+      "keepUnplaced": "Biarkan tidak diletakkan",
+      "reanchoredToast": "Serlahan disauhkan semula pada halaman {page}",
+      "keptUnplacedToast": "Serlahan dibiarkan tidak diletakkan",
+      "reanchorFailed": "Tidak dapat mengemas kini sauh serlahan."
+    },
+    "search": {
+      "groupHeading": "Serlahan PDF"
+    },
+    "usedIn": {
+      "heading": "Digunakan dalam",
+      "countLabel": "Digunakan dalam {count}",
+      "empty": "Belum dirujuk dalam mana-mana nota",
+      "loading": "Memuatkan…",
+      "untitledCanvas": "Kanvas tanpa tajuk"
     }
   }
 }

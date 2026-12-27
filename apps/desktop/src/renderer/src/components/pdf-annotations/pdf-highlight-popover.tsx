@@ -4,10 +4,11 @@
  */
 
 import { useEffect, useRef } from 'react'
-import { Check, Copy, Link2, MessageCircle, Trash2 } from '@/lib/icons'
+import { Check, Copy, FilePlus, Link2, MessageCircle, Trash2 } from '@/lib/icons'
 import { cn } from '@/lib/utils'
 import { useT } from '@memry/i18n/renderer'
 import { PDF_HIGHLIGHT_COLORS, PDF_HIGHLIGHT_PALETTE, type PdfHighlightColor } from './palette'
+import { PdfUsedInSection } from './pdf-used-in-section'
 import { placeFloatingPanel, type FloatingAnchorRect } from './selection-geometry'
 
 export interface PdfHighlightPopoverTarget {
@@ -23,20 +24,22 @@ interface PdfHighlightPopoverProps {
   anchor: FloatingAnchorRect
   onRecolor: (color: PdfHighlightColor) => void
   onEditComment: () => void
+  onAddToNote?: () => void
   onCopyText: () => void
   onCopyLink: () => void
   onDeleteHighlight: () => void
   onDismiss: () => void
 }
 
-const POPOVER_WIDTH = 272
-const POPOVER_HEIGHT = 280
+const POPOVER_WIDTH = 280
+const POPOVER_HEIGHT = 360
 
 export function PdfHighlightPopover({
   highlight,
   anchor,
   onRecolor,
   onEditComment,
+  onAddToNote,
   onCopyText,
   onCopyLink,
   onDeleteHighlight,
@@ -173,6 +176,18 @@ export function PdfHighlightPopover({
         </button>
       )}
 
+      {onAddToNote && (
+        <button
+          type="button"
+          data-testid="pdf-popover-add-to-note-btn"
+          onClick={onAddToNote}
+          className="flex h-9 w-full items-center gap-2.5 rounded-md px-2.5 text-start text-[13px] text-popover-foreground transition-[background-color] hover:bg-surface-active focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground"
+        >
+          <FilePlus className="h-4 w-4 shrink-0 text-muted-foreground" />
+          <span>{t('pdfAnnotations.inspector.addToNote')}</span>
+        </button>
+      )}
+
       <button
         type="button"
         data-testid="pdf-popover-copy-link-btn"
@@ -182,6 +197,10 @@ export function PdfHighlightPopover({
         <Link2 className="h-4 w-4 shrink-0 text-muted-foreground" />
         <span>{t('pdfAnnotations.popover.copyLink')}</span>
       </button>
+
+      <div className="h-px bg-border" />
+
+      <PdfUsedInSection highlightId={highlight.id} variant="popover" onNavigate={onDismiss} />
 
       <div className="h-px bg-border" />
 

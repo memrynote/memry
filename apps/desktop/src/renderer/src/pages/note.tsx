@@ -96,6 +96,8 @@ import {
 } from '@/services/notes-service'
 import { subscribeToEvents } from '@/services/tauri-event'
 import { resolveWikiLink } from '@/lib/wikilink-resolver'
+import { parsePdfHighlightUri } from '@memry/contracts/pdf-highlights-api'
+import { useOpenPdfHighlight } from '@/components/pdf-annotations/pdf-highlight-navigation'
 import { journalDayTab } from '@/lib/memry-links'
 import { scrollToHeadingBlock, scrollToHeadingWhenReady } from '@/lib/scroll-to-heading'
 import { RESTORE_MAX_MS } from '@/hooks/use-tab-scroll-restore'
@@ -1256,9 +1258,20 @@ export function NotePage({ noteId }: NotePageProps) {
   ])
 
   // Link handlers
-  const handleLinkClick = useCallback((href: string) => {
-    openLink(href)
-  }, [])
+  const { openPdfHighlight } = useOpenPdfHighlight()
+  const handleLinkClick = useCallback(
+    (href: string) => {
+      const highlightId = parsePdfHighlightUri(href)
+      if (highlightId) {
+        void openPdfHighlight(highlightId, {
+          fromNote: noteId ? { noteId, noteTitle: note?.title || 'Note' } : null
+        })
+        return
+      }
+      openLink(href)
+    },
+    [note?.title, noteId, openPdfHighlight]
+  )
 
   // "Clicking a page opens a new tab" (#1644) covers in-note navigation too:
   // with it off, following a wiki link or a backlink navigates this tab in
@@ -1293,6 +1306,15 @@ export function NotePage({ noteId }: NotePageProps) {
     async (linkedNoteIdOrTitle: string, open?: WikiLinkOpenTarget) => {
       const target = linkedNoteIdOrTitle?.trim()
       if (!target) return
+
+      const pdfHighlightId = parsePdfHighlightUri(target)
+      if (pdfHighlightId) {
+        await openPdfHighlight(pdfHighlightId, {
+          fromNote: noteId ? { noteId, noteTitle: note?.title || 'Note' } : null,
+          open
+        })
+        return
+      }
 
       // `[[#Heading]]` addresses the note it is written in: no tab, no lookup,
       // just a jump inside content already on screen.
@@ -1388,7 +1410,15 @@ export function NotePage({ noteId }: NotePageProps) {
         toast.error(t('page.toast.openLinkedFailed'))
       }
     },
-    [openLinked, t, scrollToHeadingText, prefersReducedMotion]
+    [
+      openLinked,
+      openPdfHighlight,
+      noteId,
+      note?.title,
+      t,
+      scrollToHeadingText,
+      prefersReducedMotion
+    ]
   )
 
   // The confirmed half of the dialog above. The new note lands next to the
@@ -2094,6 +2124,8 @@ export function NotePage({ noteId }: NotePageProps) {
                   <ContentArea
                     key={noteId}
                     noteId={noteId}
+                    noteTitle={note.title}
+                    noteLocalOnly={note.localOnly}
                     editable={!isLocked}
                     onReadOnlyChange={handleReadOnlyChange}
                     notePath={note.path}

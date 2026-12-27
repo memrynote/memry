@@ -2417,6 +2417,111 @@
       "regionOnPage": "Área en la página {page}",
       "thumbnailAlt": "Área resaltada en la página {page}",
       "resizeHandleAria": "Control de tamaño de área {handle}"
+    },
+    "addToNote": {
+      "title": "Añadir resaltado a nota",
+      "description": "Inserta este resaltado de {source} (p. {page}) en una nota.",
+      "formatLabel": "Formato de inserción",
+      "formatBlock": "Bloque de cita vinculado",
+      "formatBlockHint": "Cita en vivo con salto a la página y cambios de color",
+      "formatCitation": "Cita corta en línea",
+      "formatCitationHint": "Enlace compacto con vista previa al pasar el cursor",
+      "includeComment": "Incluir mi comentario",
+      "searchNotesPlaceholder": "Buscar notas…",
+      "notesListAria": "Notas de destino",
+      "noMatchingNotes": "No se encontraron notas coincidentes.",
+      "openBadge": "Abierta",
+      "insertAction": "Añadir a nota",
+      "addedToast": "Añadido a {title}",
+      "openNote": "Abrir nota",
+      "insertFailed": "No se pudo añadir el resaltado a la nota."
+    },
+    "broken": {
+      "pdfNotFoundTitle": "PDF no encontrado",
+      "locatePdf": "Localizar PDF…",
+      "openSourceNote": "Abrir nota fuente",
+      "highlightDeletedTitle": "Resaltado eliminado",
+      "highlightDeletedDescription": "Este resaltado se eliminó de su PDF. El enlace permanece aquí hasta que lo quites o deshagas la eliminación.",
+      "openPage": "Abrir página {page}",
+      "removeFromNote": "Quitar de esta nota",
+      "highlightNotFound": "No se encontró el resaltado de PDF."
+    },
+    "citation": {
+      "convertToShort": "Cita corta",
+      "expandToBlock": "Expandir a bloque de cita",
+      "showComment": "Mostrar comentario",
+      "hideComment": "Ocultar comentario"
+    },
+    "deleteImpact": {
+      "title": "¿Eliminar resaltado?",
+      "description": "Este resaltado aparece en {count, plural, one {# nota o lienzo} other {# notas o lienzos}}. Eliminarlo marcará esas referencias como eliminadas.",
+      "referencesHeading": "Referenciado en ({count})",
+      "undoHint": "Puedes restaurar el resaltado y sus referencias activas de inmediato con Deshacer."
+    },
+    "navigation": {
+      "backToNote": "Volver a {title}"
+    },
+    "privacy": {
+      "localOnlyBadge": "Solo local",
+      "excludedBadge": "Excluido",
+      "keepLocalMenuAction": "Mantener este PDF local…",
+      "syncSourceMenuAction": "Sincronizar esta fuente…",
+      "keepLocalTitle": "¿Mantener este PDF local?",
+      "keepLocalDescription": "Deja de sincronizar {source} y sus resaltados desde este dispositivo.",
+      "keepLocalCancelsPending": "Se cancelarán las escrituras pendientes sin sincronizar de este PDF y sus resaltados.",
+      "keepLocalOtherDevicesWarning": "Las copias sincronizadas anteriormente pueden seguir en otros dispositivos hasta que se eliminen allí.",
+      "keepLocalConfirm": "Mantener local",
+      "keptLocalToast": "PDF configurado como solo local.",
+      "keptLocalWithCancelledToast": "PDF configurado como solo local. {count, plural, one {# escritura pendiente cancelada.} other {# escrituras pendientes canceladas.}}",
+      "syncSourceTitle": "¿Sincronizar esta fuente?",
+      "syncSourceDescription": "Activa la sincronización cifrada para {source} y sus anotaciones.",
+      "scopePdfSize": "Tamaño del PDF",
+      "scopeHighlights": "Resaltados",
+      "scopeComments": "Comentarios",
+      "syncSourceConfirm": "Activar sincronización",
+      "syncEnabledToast": "Sincronización activada. {count, plural, one {# resaltado en cola.} other {# resaltados en cola.}}",
+      "sourceExcludedTitle": "Fuente excluida",
+      "sourceExcludedDescription": "Esta referencia apunta a una fuente excluida. Su título y texto están ocultos.",
+      "reviewExclusions": "Revisar exclusiones",
+      "removeReference": "Quitar referencia",
+      "excludedReuseBlocked": "Los resaltados de una fuente excluida no se pueden añadir a las notas.",
+      "localTargetFilterHint": "Se muestran solo notas locales para no copiar silenciosamente este resaltado local en una nota sincronizada.",
+      "showSyncedNotes": "Mostrar sincronizadas ({count})",
+      "noLocalNotes": "Aún no hay notas solo locales.",
+      "confirmLocalIntoSynced": "Entiendo que esta nota sincronizada enlazará a un resaltado de PDF solo local.",
+      "localWikiLinkBlocked": "Este resaltado pertenece a un PDF solo local. Usa Añadir a nota para confirmar el enlace en una nota sincronizada.",
+      "localDragBlocked": "Los resaltados locales no se pueden soltar directamente en una nota sincronizada. Usa Añadir a nota para confirmar.",
+      "updateFailed": "No se pudo actualizar la configuración de sincronización del PDF."
+    },
+    "recovery": {
+      "locateDescription": "Elige el PDF movido o reemplazado en la bóveda para {source}.",
+      "searchPdfsPlaceholder": "Buscar PDF en la bóveda…",
+      "noPdfsFound": "No se encontraron PDF en esta bóveda.",
+      "relinkAction": "Vincular PDF",
+      "pdfLocatedToast": "Revinculado con {source}",
+      "locateFailed": "No se pudo revincular el PDF.",
+      "ambiguousTitle": "Confirmar ubicación del pasaje",
+      "ambiguousDescription": "Este PDF cambió y más de un pasaje coincide con el resaltado original. Elige la coincidencia correcta o déjalo sin ubicar.",
+      "unmatchedTitle": "Pasaje no encontrado en el PDF actualizado",
+      "unmatchedDescription": "No se pudo emparejar automáticamente el texto resaltado original en esta versión del PDF.",
+      "originalQuoteLabel": "Resaltado original (p. {page})",
+      "candidatesHeading": "Coincidencias candidatas ({count})",
+      "confirmMatch": "Reanclar aquí",
+      "findPassage": "Buscar pasaje",
+      "keepUnplaced": "Dejar sin ubicar",
+      "reanchoredToast": "Resaltado reanclado en la página {page}",
+      "keptUnplacedToast": "Resaltado dejado sin ubicar",
+      "reanchorFailed": "No se pudo actualizar el anclaje del resaltado."
+    },
+    "search": {
+      "groupHeading": "Resaltados de PDF"
+    },
+    "usedIn": {
+      "heading": "Usado en",
+      "countLabel": "Usado en {count}",
+      "empty": "Aún no está referenciado en ninguna nota",
+      "loading": "Cargando…",
+      "untitledCanvas": "Lienzo sin título"
     }
   }
 }

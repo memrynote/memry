@@ -8,8 +8,10 @@
 
 import { useCallback } from 'react'
 import { toast } from 'sonner'
+import { parsePdfHighlightUri } from '@memry/contracts/pdf-highlights-api'
 import { useT } from '@memry/i18n/renderer'
 import { useSidebarNavigation } from '@/hooks/use-sidebar-navigation'
+import { useOpenPdfHighlight } from '@/components/pdf-annotations/pdf-highlight-navigation'
 import { resolveWikiLink } from '@/lib/wikilink-resolver'
 import { journalDayTab } from '@/lib/memry-links'
 import { createLogger } from '@/lib/logger'
@@ -20,11 +22,17 @@ const log = createLogger('OpenWikiTarget')
 export function useOpenWikiTarget(): (target: string, open?: WikiLinkOpenTarget) => void {
   const { t } = useT('common')
   const { openSidebarItem } = useSidebarNavigation()
+  const { openPdfHighlight } = useOpenPdfHighlight()
 
   return useCallback(
     (target, open) => {
       void (async () => {
         try {
+          const highlightId = parsePdfHighlightUri(target.trim())
+          if (highlightId) {
+            await openPdfHighlight(highlightId, { open })
+            return
+          }
           const resolved = await resolveWikiLink(target)
           const options = {
             inNewTab: open === 'newTab' || open === 'backgroundTab',
@@ -55,6 +63,6 @@ export function useOpenWikiTarget(): (target: string, open?: WikiLinkOpenTarget)
         }
       })()
     },
-    [openSidebarItem, t]
+    [openSidebarItem, openPdfHighlight, t]
   )
 }

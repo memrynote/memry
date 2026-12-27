@@ -18,6 +18,7 @@ import 'react-pdf/dist/Page/AnnotationLayer.css'
 import 'react-pdf/dist/Page/TextLayer.css'
 import { Loader2 } from '@/lib/icons'
 import { cn } from '@/lib/utils'
+import { useSettingsModalOptional } from '@/contexts/settings-modal-context'
 import { useEditorSettings } from '@/hooks/use-editor-settings'
 import { useTabEntityViewState } from '@/hooks/use-tab-entity-view-state'
 import { useTabScrollRestore } from '@/hooks/use-tab-scroll-restore'
@@ -36,11 +37,13 @@ import {
   type StoredPdfFitMode,
   type PdfPageMode
 } from '@/pages/file-view-state'
-import type { PdfHighlight } from '@/services/pdf-highlights-service'
+import { pdfHighlightsService, type PdfHighlight } from '@/services/pdf-highlights-service'
 import { useT } from '@memry/i18n/renderer'
 import { toMediaUrl } from '@/lib/memry-file-url'
 import {
+  needsAnchorRecovery,
   PdfAnnotatedPage,
+  PdfAnnotationDialogs,
   PdfAnnotationPortals,
   PdfFindBar,
   PdfHighlightsInspector,
@@ -48,8 +51,11 @@ import {
   PdfThumbnailRail,
   PdfViewerToolbar,
   useDarkTheme,
+  useOpenPdfHighlight,
+  usePdfAnnotationControls,
   usePdfAnnotations,
   usePdfFind,
+  usePdfHighlightBackOrigin,
   type PdfAnnotationSourceInput
 } from '@/components/pdf-annotations'
 
@@ -104,7 +110,12 @@ export function PdfViewer({
 }: PdfViewerProps) {
   const { t: tPhaseF } = useT('notes')
   const isDarkTheme = useDarkTheme()
+  const settingsModal = useSettingsModalOptional()
+  const openSettings = settingsModal?.open ?? (() => {})
   const annotations = usePdfAnnotations(annotationSource)
+  const controls = usePdfAnnotationControls(annotations)
+  const backOrigin = usePdfHighlightBackOrigin()
+  const { returnToBackOrigin } = useOpenPdfHighlight()
   const pageScrollRef = useRef<HTMLDivElement>(null)
   const [numPages, setNumPages] = useState<number>(0)
   const [pdfDocument, setPdfDocument] = useState<PdfDocumentProxy | null>(null)
@@ -115,6 +126,17 @@ export function PdfViewer({
     defaultValue: 1,
     parse: parsePdfPage
   })
+  const [focusHighlightId] = useTabEntityViewState<string | null>({
+    key: FILE_VIEW_STATE_KEYS.pdfFocusHighlightId,
+    defaultValue: null,
+    parse: (raw) => (typeof raw === 'string' && raw.length > 0 ? raw : undefined)
+  })
+  const [focusToken] = useTabEntityViewState<number>({
+    key: FILE_VIEW_STATE_KEYS.pdfFocusToken,
+    defaultValue: 0,
+    parse: (raw) => (typeof raw === 'number' && Number.isFinite(raw) ? raw : undefined)
+  })
+  const lastHandledFocusRef = useRef<string | null>(null)
   const [storedScale, setStoredScale] = useTabEntityViewState<number | null>({
     key: FILE_VIEW_STATE_KEYS.pdfScale,
     defaultValue: null,
@@ -332,12 +354,82 @@ export function PdfViewer({
   const handleJumpToHighlight = useCallback(
     (highlight: PdfHighlight) => {
       setSourceNoteOpen(false)
+      if (needsAnchorRecovery(highlight, annotations.resolvedSource?.sourceHash)) {
+        void controls.openAnchorRecovery(highlight, pdfDocument).then((result) => {
+          if (result?.state === 'anchored' && result.best) {
+            void pdfHighlightsService
+              .relocate({
+                id: highlight.id,
+                sourceHash: annotations.resolvedSource?.sourceHash ?? undefined,
+                page: result.best.page,
+                rects: result.best.rects.length > 0 ? [...result.best.rects] : [...highlight.rects],
+                anchorState: 'anchored'
+              })
+              .then((relocated) => {
+                controls.closeAnchorRecovery()
+                annotations.focusHighlight(relocated.id)
+                goToPage(relocated.page)
+                annotations.flashHighlight(relocated.id)
+              })
+              .catch(() => null)
+          }
+        })
+        return
+      }
       annotations.focusHighlight(highlight.id)
       goToPage(highlight.page)
       annotations.flashHighlight(highlight.id)
     },
-    [annotations, goToPage]
+    [annotations, controls, goToPage, pdfDocument]
   )
+
+  const jumpToHighlightRef = useRef(handleJumpToHighlight)
+  useEffect(() => {
+    jumpToHighlightRef.current = handleJumpToHighlight
+  }, [handleJumpToHighlight])
+
+  // Deep-link / citation jump arrival (`C3`): navigate to exact page and flash
+  // (or open anchor recovery if the PDF changed and passage is ambiguous/unplaced).
+  useEffect(() => {
+    if (!focusHighlightId || numPages <= 0) return undefined
+    const target = annotations.highlights.find((item) => item.id === focusHighlightId)
+    if (!target) return undefined
+    const handleKey = `${focusHighlightId}:${focusToken}`
+    if (lastHandledFocusRef.current === handleKey) return undefined
+    lastHandledFocusRef.current = handleKey
+    const rafId = window.requestAnimationFrame(() => {
+      jumpToHighlightRef.current(target)
+    })
+    return () => window.cancelAnimationFrame(rafId)
+  }, [focusHighlightId, focusToken, numPages, annotations.highlights])
+
+  const handleAddHighlightToNote = useCallback(
+    (highlight: PdfHighlight) => {
+      if (onAddHighlightToNote) {
+        onAddHighlightToNote(highlight)
+        return
+      }
+      controls.openAddToNote(highlight)
+    },
+    [onAddHighlightToNote, controls]
+  )
+
+  const handleFindPassageFromRecovery = useCallback(
+    (query: string) => {
+      setSourceNoteOpen(false)
+      pdfFind.openFind()
+      pdfFind.setFindQuery(query)
+    },
+    [pdfFind]
+  )
+
+  const matchingBackOrigin =
+    backOrigin &&
+    annotations.resolvedSource &&
+    backOrigin.targetSourceKind === annotations.resolvedSource.sourceKind &&
+    backOrigin.targetSourceId === annotations.resolvedSource.sourceId
+      ? backOrigin
+      : null
 
   const handleSelectAreaFromInspector = useCallback(() => {
     setSourceNoteOpen(false)
@@ -481,6 +573,12 @@ export function PdfViewer({
         onToggleAdaptToTheme={(checked) => {
           void updateEditorSettings({ pdfAdaptToTheme: checked })
         }}
+        backOriginTitle={matchingBackOrigin?.noteTitle ?? null}
+        onBackToOrigin={matchingBackOrigin ? returnToBackOrigin : undefined}
+        sourcePrivacy={controls.sourcePrivacy}
+        onKeepLocal={controls.openKeepLocalDialog}
+        onEnableSync={controls.openEnableSyncDialog}
+        onReviewExclusions={() => openSettings('vault')}
       />
 
       {pdfFind.findOpen && (
@@ -523,9 +621,7 @@ export function PdfViewer({
               isDarkTheme={isDarkTheme}
               onBackToPdf={() => setSourceNoteOpen(false)}
               onJumpToPassage={handleJumpToHighlight}
-              onAddToNote={(highlight) =>
-                void annotations.addHighlightToNote(highlight, onAddHighlightToNote)
-              }
+              onAddToNote={handleAddHighlightToNote}
             />
           ) : (
             /* oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- pointer-only wrapper; keyboard access is provided by the inner controls */
@@ -572,9 +668,11 @@ export function PdfViewer({
               sourceKey={sourceKey}
               adaptToTheme={adaptToTheme}
               isDarkTheme={isDarkTheme}
+              sourcePrivacy={controls.sourcePrivacy}
               onJumpToPassage={handleJumpToHighlight}
-              onAddToNote={(highlight) =>
-                void annotations.addHighlightToNote(highlight, onAddHighlightToNote)
+              onAddToNote={handleAddHighlightToNote}
+              onRecoverAnchor={(highlight) =>
+                void controls.openAnchorRecovery(highlight, pdfDocument)
               }
               onSelectArea={handleSelectAreaFromInspector}
               onOpenSourceNote={() => setSourceNoteOpen(true)}
@@ -582,13 +680,29 @@ export function PdfViewer({
               onEditComment={annotations.openCommentEditorById}
               onCopyQuote={(id) => void annotations.copyHighlightQuoteById(id)}
               onCopyLink={(id) => void annotations.copyHighlightLinkById(id)}
-              onDelete={(id) => void annotations.deleteHighlightById(id)}
+              onDelete={(id) => void controls.requestDeleteHighlight(id)}
               onClose={closeInspector}
             />
           )}
         </div>
       </Document>
-      <PdfAnnotationPortals annotations={annotations} />
+      <PdfAnnotationPortals
+        annotations={annotations}
+        onAddToNote={handleAddHighlightToNote}
+        onDeleteHighlight={(id) => void controls.requestDeleteHighlight(id)}
+      />
+      <PdfAnnotationDialogs
+        resolvedSource={annotations.resolvedSource}
+        controls={controls}
+        onHighlightRelocated={(updated) => {
+          annotations.focusHighlight(updated.id)
+          if (updated.anchorState === 'anchored') {
+            goToPage(updated.page)
+            annotations.flashHighlight(updated.id)
+          }
+        }}
+        onFindPassage={handleFindPassageFromRecovery}
+      />
     </div>
   )
 }

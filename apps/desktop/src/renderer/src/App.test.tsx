@@ -237,6 +237,7 @@ vi.mock('@/contexts/tabs', () => ({
     <div data-testid="tab-provider">{children}</div>
   ),
   useTabs: () => ({ openTab }),
+  useTabsOptional: () => ({ openTab }),
   useTabActions: () => tabActions,
   useActiveTab: () => activeTab
 }))

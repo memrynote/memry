@@ -2417,6 +2417,111 @@
       "regionOnPage": "Vùng ở trang {page}",
       "thumbnailAlt": "Vùng được đánh dấu ở trang {page}",
       "resizeHandleAria": "Tay cầm đổi kích thước vùng {handle}"
+    },
+    "addToNote": {
+      "title": "Thêm đoạn tô sáng vào ghi chú",
+      "description": "Chèn đoạn tô sáng này từ {source} (tr. {page}) vào một ghi chú.",
+      "formatLabel": "Định dạng chèn",
+      "formatBlock": "Khối trích dẫn liên kết",
+      "formatBlockHint": "Trích dẫn trực tiếp có nhảy trang và cập nhật màu",
+      "formatCitation": "Trích dẫn ngắn trong dòng",
+      "formatCitationHint": "Liên kết gọn có xem trước khi di chuột",
+      "includeComment": "Kèm bình luận của tôi",
+      "searchNotesPlaceholder": "Tìm ghi chú…",
+      "notesListAria": "Ghi chú đích",
+      "noMatchingNotes": "Không tìm thấy ghi chú phù hợp.",
+      "openBadge": "Đang mở",
+      "insertAction": "Thêm vào ghi chú",
+      "addedToast": "Đã thêm vào {title}",
+      "openNote": "Mở ghi chú",
+      "insertFailed": "Không thể thêm đoạn tô sáng vào ghi chú."
+    },
+    "broken": {
+      "pdfNotFoundTitle": "Không tìm thấy PDF",
+      "locatePdf": "Định vị PDF…",
+      "openSourceNote": "Mở ghi chú nguồn",
+      "highlightDeletedTitle": "Đoạn tô sáng đã bị xóa",
+      "highlightDeletedDescription": "Đoạn tô sáng này đã bị xóa khỏi PDF. Liên kết vẫn ở đây cho đến khi bạn gỡ bỏ hoặc hoàn tác việc xóa.",
+      "openPage": "Mở trang {page}",
+      "removeFromNote": "Gỡ khỏi ghi chú này",
+      "highlightNotFound": "Không tìm thấy đoạn tô sáng PDF."
+    },
+    "citation": {
+      "convertToShort": "Trích dẫn ngắn",
+      "expandToBlock": "Mở rộng thành khối trích dẫn",
+      "showComment": "Hiện bình luận",
+      "hideComment": "Ẩn bình luận"
+    },
+    "deleteImpact": {
+      "title": "Xóa đoạn tô sáng?",
+      "description": "Đoạn tô sáng này đang được tham chiếu trong {count, plural, other {# ghi chú hoặc bảng vẽ}}. Xóa sẽ đánh dấu các tham chiếu đó là đã xóa.",
+      "referencesHeading": "Được tham chiếu trong ({count})",
+      "undoHint": "Bạn có thể khôi phục ngay đoạn tô sáng và các tham chiếu bằng Hoàn tác."
+    },
+    "navigation": {
+      "backToNote": "Quay lại {title}"
+    },
+    "privacy": {
+      "localOnlyBadge": "Chỉ cục bộ",
+      "excludedBadge": "Đã loại trừ",
+      "keepLocalMenuAction": "Giữ PDF này cục bộ…",
+      "syncSourceMenuAction": "Đồng bộ nguồn này…",
+      "keepLocalTitle": "Giữ PDF này cục bộ?",
+      "keepLocalDescription": "Dừng đồng bộ {source} và các đoạn tô sáng từ thiết bị này.",
+      "keepLocalCancelsPending": "Mọi bản ghi chưa đồng bộ đang chờ cho PDF và các đoạn tô sáng này sẽ bị hủy.",
+      "keepLocalOtherDevicesWarning": "Các bản sao đã đồng bộ trước đó có thể vẫn còn trên thiết bị khác cho đến khi bị xóa tại đó.",
+      "keepLocalConfirm": "Giữ cục bộ",
+      "keptLocalToast": "Đã đặt PDF thành chỉ cục bộ.",
+      "keptLocalWithCancelledToast": "Đã đặt PDF thành chỉ cục bộ. {count, plural, other {Đã hủy # bản ghi đang chờ.}}",
+      "syncSourceTitle": "Đồng bộ nguồn này?",
+      "syncSourceDescription": "Bật đồng bộ hóa mã hóa cho {source} và các chú thích.",
+      "scopePdfSize": "Kích thước PDF",
+      "scopeHighlights": "Đoạn tô sáng",
+      "scopeComments": "Bình luận",
+      "syncSourceConfirm": "Bật đồng bộ",
+      "syncEnabledToast": "Đã bật đồng bộ. {count, plural, other {Đã xếp hàng # đoạn tô sáng.}}",
+      "sourceExcludedTitle": "Nguồn bị loại trừ",
+      "sourceExcludedDescription": "Tham chiếu này trỏ tới một nguồn bị loại trừ. Tiêu đề và nội dung đã được ẩn.",
+      "reviewExclusions": "Xem danh sách loại trừ",
+      "removeReference": "Gỡ tham chiếu",
+      "excludedReuseBlocked": "Không thể thêm đoạn tô sáng từ nguồn bị loại trừ vào ghi chú.",
+      "localTargetFilterHint": "Chỉ hiển thị ghi chú cục bộ để tránh sao chép ngầm đoạn tô sáng cục bộ sang ghi chú đã đồng bộ.",
+      "showSyncedNotes": "Hiện ghi chú đã đồng bộ ({count})",
+      "noLocalNotes": "Chưa có ghi chú chỉ cục bộ.",
+      "confirmLocalIntoSynced": "Tôi hiểu ghi chú đã đồng bộ này sẽ liên kết đến đoạn tô sáng PDF chỉ cục bộ.",
+      "localWikiLinkBlocked": "Đoạn tô sáng này thuộc PDF chỉ cục bộ. Hãy dùng Thêm vào ghi chú để xác nhận.",
+      "localDragBlocked": "Không thể thả trực tiếp đoạn tô sáng cục bộ vào ghi chú đã đồng bộ. Hãy dùng Thêm vào ghi chú.",
+      "updateFailed": "Không thể cập nhật cài đặt đồng bộ PDF."
+    },
+    "recovery": {
+      "locateDescription": "Chọn tệp PDF đã di chuyển hoặc thay thế trong kho cho {source}.",
+      "searchPdfsPlaceholder": "Tìm PDF trong kho…",
+      "noPdfsFound": "Không tìm thấy PDF nào trong kho này.",
+      "relinkAction": "Liên kết PDF",
+      "pdfLocatedToast": "Đã liên kết lại với {source}",
+      "locateFailed": "Không thể liên kết lại PDF.",
+      "ambiguousTitle": "Xác nhận vị trí đoạn văn",
+      "ambiguousDescription": "PDF này đã thay đổi và có nhiều đoạn khớp với đoạn tô sáng gốc. Hãy chọn đúng đoạn hoặc giữ chưa đặt vị trí.",
+      "unmatchedTitle": "Không tìm thấy đoạn văn trong PDF mới",
+      "unmatchedDescription": "Không thể tự động khớp văn bản tô sáng gốc trong phiên bản PDF này.",
+      "originalQuoteLabel": "Đoạn tô sáng gốc (tr. {page})",
+      "candidatesHeading": "Các vị trí khớp ({count})",
+      "confirmMatch": "Neo lại tại đây",
+      "findPassage": "Tìm đoạn văn",
+      "keepUnplaced": "Giữ chưa đặt vị trí",
+      "reanchoredToast": "Đã neo lại đoạn tô sáng ở trang {page}",
+      "keptUnplacedToast": "Đã giữ đoạn tô sáng ở trạng thái chưa đặt vị trí",
+      "reanchorFailed": "Không thể cập nhật vị trí neo của đoạn tô sáng."
+    },
+    "search": {
+      "groupHeading": "Đoạn tô sáng PDF"
+    },
+    "usedIn": {
+      "heading": "Dùng trong",
+      "countLabel": "Dùng trong {count}",
+      "empty": "Chưa được tham chiếu trong ghi chú nào",
+      "loading": "Đang tải…",
+      "untitledCanvas": "Bảng vẽ chưa đặt tên"
     }
   }
 }

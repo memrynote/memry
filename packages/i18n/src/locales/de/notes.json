@@ -2417,6 +2417,111 @@
       "regionOnPage": "Bereich auf Seite {page}",
       "thumbnailAlt": "Hervorgehobener Bereich auf Seite {page}",
       "resizeHandleAria": "Größengriff für Bereich {handle}"
+    },
+    "addToNote": {
+      "title": "Markierung zu Notiz hinzufügen",
+      "description": "Diese Markierung aus {source} (S. {page}) in eine Notiz einfügen.",
+      "formatLabel": "Einfügeformat",
+      "formatBlock": "Verknüpfter Zitatblock",
+      "formatBlockHint": "Live-Zitat mit Seitensprung und Farbaktualisierung",
+      "formatCitation": "Kurzes Inline-Zitat",
+      "formatCitationHint": "Kompakter Link mit Vorschau beim Überfahren",
+      "includeComment": "Meinen Kommentar einschließen",
+      "searchNotesPlaceholder": "Notizen durchsuchen…",
+      "notesListAria": "Zielnotizen",
+      "noMatchingNotes": "Keine passenden Notizen gefunden.",
+      "openBadge": "Offen",
+      "insertAction": "Zur Notiz hinzufügen",
+      "addedToast": "Zu {title} hinzugefügt",
+      "openNote": "Notiz öffnen",
+      "insertFailed": "Markierung konnte nicht zur Notiz hinzugefügt werden."
+    },
+    "broken": {
+      "pdfNotFoundTitle": "PDF nicht gefunden",
+      "locatePdf": "PDF suchen…",
+      "openSourceNote": "Quellnotiz öffnen",
+      "highlightDeletedTitle": "Markierung gelöscht",
+      "highlightDeletedDescription": "Diese Markierung wurde aus dem PDF gelöscht. Der Verweis bleibt bestehen, bis du ihn entfernst oder das Löschen rückgängig machst.",
+      "openPage": "Seite {page} öffnen",
+      "removeFromNote": "Aus dieser Notiz entfernen",
+      "highlightNotFound": "PDF-Markierung nicht gefunden."
+    },
+    "citation": {
+      "convertToShort": "Kurzzitat",
+      "expandToBlock": "In Zitatblock umwandeln",
+      "showComment": "Kommentar anzeigen",
+      "hideComment": "Kommentar ausblenden"
+    },
+    "deleteImpact": {
+      "title": "Markierung löschen?",
+      "description": "Diese Markierung wird in {count, plural, one {# Notiz oder Canvas} other {# Notizen oder Canvases}} referenziert. Beim Löschen werden diese Verweise als gelöscht markiert.",
+      "referencesHeading": "Referenziert in ({count})",
+      "undoHint": "Du kannst die Markierung und ihre Live-Verweise sofort mit Rückgängig wiederherstellen."
+    },
+    "navigation": {
+      "backToNote": "Zurück zu {title}"
+    },
+    "privacy": {
+      "localOnlyBadge": "Nur lokal",
+      "excludedBadge": "Ausgeschlossen",
+      "keepLocalMenuAction": "Dieses PDF lokal behalten…",
+      "syncSourceMenuAction": "Diese Quelle synchronisieren…",
+      "keepLocalTitle": "Dieses PDF lokal behalten?",
+      "keepLocalDescription": "Synchronisierung von {source} und seinen Markierungen auf diesem Gerät beenden.",
+      "keepLocalCancelsPending": "Ausstehende nicht synchronisierte Schreibvorgänge für dieses PDF und seine Markierungen werden abgebrochen.",
+      "keepLocalOtherDevicesWarning": "Bereits synchronisierte Kopien können auf anderen Geräten bleiben, bis sie dort entfernt werden.",
+      "keepLocalConfirm": "Lokal behalten",
+      "keptLocalToast": "PDF auf nur lokal gesetzt.",
+      "keptLocalWithCancelledToast": "PDF auf nur lokal gesetzt. {count, plural, one {# ausstehender Schreibvorgang abgebrochen.} other {# ausstehende Schreibvorgänge abgebrochen.}}",
+      "syncSourceTitle": "Diese Quelle synchronisieren?",
+      "syncSourceDescription": "Verschlüsselte Synchronisierung für {source} und seine Anmerkungen aktivieren.",
+      "scopePdfSize": "PDF-Größe",
+      "scopeHighlights": "Markierungen",
+      "scopeComments": "Kommentare",
+      "syncSourceConfirm": "Synchronisierung aktivieren",
+      "syncEnabledToast": "Synchronisierung aktiviert. {count, plural, one {# Markierung eingereiht.} other {# Markierungen eingereiht.}}",
+      "sourceExcludedTitle": "Quelle ausgeschlossen",
+      "sourceExcludedDescription": "Dieser Verweis zeigt auf eine ausgeschlossene Quelle. Titel und Text sind verborgen.",
+      "reviewExclusions": "Ausschlüsse prüfen",
+      "removeReference": "Verweis entfernen",
+      "excludedReuseBlocked": "Markierungen aus einer ausgeschlossenen Quelle können nicht zu Notizen hinzugefügt werden.",
+      "localTargetFilterHint": "Es werden nur lokale Notizen angezeigt, damit diese lokale Markierung nicht stillschweigend in eine synchronisierte Notiz kopiert wird.",
+      "showSyncedNotes": "Synchronisierte zeigen ({count})",
+      "noLocalNotes": "Noch keine lokalen Notizen.",
+      "confirmLocalIntoSynced": "Ich verstehe, dass diese synchronisierte Notiz auf eine lokale PDF-Markierung verweist.",
+      "localWikiLinkBlocked": "Diese Markierung gehört zu einem lokalen PDF. Verwende Zu Notiz hinzufügen, um das Verknüpfen zu bestätigen.",
+      "localDragBlocked": "Lokale Markierungen können nicht direkt in eine synchronisierte Notiz gezogen werden. Verwende Zu Notiz hinzufügen.",
+      "updateFailed": "PDF-Synchronisierungseinstellung konnte nicht aktualisiert werden."
+    },
+    "recovery": {
+      "locateDescription": "Wähle das verschobene oder ersetzte Vault-PDF für {source}.",
+      "searchPdfsPlaceholder": "PDFs im Vault suchen…",
+      "noPdfsFound": "Keine PDFs in diesem Vault gefunden.",
+      "relinkAction": "PDF verknüpfen",
+      "pdfLocatedToast": "Neu verknüpft mit {source}",
+      "locateFailed": "PDF konnte nicht neu verknüpft werden.",
+      "ambiguousTitle": "Textstelle bestätigen",
+      "ambiguousDescription": "Dieses PDF wurde geändert und mehrere Stellen passen zur ursprünglichen Markierung. Wähle den passenden Treffer oder lasse sie unplatziert.",
+      "unmatchedTitle": "Stelle im aktualisierten PDF nicht gefunden",
+      "unmatchedDescription": "Der ursprünglich markierte Text konnte in dieser PDF-Version nicht automatisch zugeordnet werden.",
+      "originalQuoteLabel": "Ursprüngliche Markierung (S. {page})",
+      "candidatesHeading": "Mögliche Treffer ({count})",
+      "confirmMatch": "Hier verankern",
+      "findPassage": "Stelle suchen",
+      "keepUnplaced": "Unplatziert lassen",
+      "reanchoredToast": "Markierung auf Seite {page} neu verankert",
+      "keptUnplacedToast": "Markierung unplatziert belassen",
+      "reanchorFailed": "Markierungsanker konnte nicht aktualisiert werden."
+    },
+    "search": {
+      "groupHeading": "PDF-Markierungen"
+    },
+    "usedIn": {
+      "heading": "Verwendet in",
+      "countLabel": "Verwendet in {count}",
+      "empty": "Noch in keiner Notiz referenziert",
+      "loading": "Wird geladen…",
+      "untitledCanvas": "Unbenanntes Canvas"
     }
   }
 }

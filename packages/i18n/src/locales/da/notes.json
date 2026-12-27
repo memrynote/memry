@@ -2417,6 +2417,111 @@
       "regionOnPage": "Område på side {page}",
       "thumbnailAlt": "Fremhævet område på side {page}",
       "resizeHandleAria": "Håndtag til ændring af områdestørrelse {handle}"
+    },
+    "addToNote": {
+      "title": "Tilføj fremhævning til note",
+      "description": "Indsæt denne fremhævning fra {source} (s. {page}) i en note.",
+      "formatLabel": "Indsættelsesformat",
+      "formatBlock": "Linket citatblok",
+      "formatBlockHint": "Live-citat med sidehop og farveopdatering",
+      "formatCitation": "Kort inline-citering",
+      "formatCitationHint": "Kompakt link med forhåndsvisning ved hover",
+      "includeComment": "Medtag min kommentar",
+      "searchNotesPlaceholder": "Søg i noter…",
+      "notesListAria": "Målnoter",
+      "noMatchingNotes": "Ingen matchende noter fundet.",
+      "openBadge": "Åben",
+      "insertAction": "Tilføj til note",
+      "addedToast": "Tilføjet til {title}",
+      "openNote": "Åbn note",
+      "insertFailed": "Kunne ikke tilføje fremhævning til note."
+    },
+    "broken": {
+      "pdfNotFoundTitle": "PDF ikke fundet",
+      "locatePdf": "Find PDF…",
+      "openSourceNote": "Åbn kildenote",
+      "highlightDeletedTitle": "Fremhævning slettet",
+      "highlightDeletedDescription": "Denne fremhævning blev slettet fra PDF’en. Linket forbliver her, indtil du fjerner det eller fortryder sletningen.",
+      "openPage": "Åbn side {page}",
+      "removeFromNote": "Fjern fra denne note",
+      "highlightNotFound": "PDF-fremhævning ikke fundet."
+    },
+    "citation": {
+      "convertToShort": "Kort citering",
+      "expandToBlock": "Udvid til citatblok",
+      "showComment": "Vis kommentar",
+      "hideComment": "Skjul kommentar"
+    },
+    "deleteImpact": {
+      "title": "Slet fremhævning?",
+      "description": "Denne fremhævning refereres i {count, plural, one {# note eller lærred} other {# noter eller lærreder}}. Sletning markerer disse referencer som slettede.",
+      "referencesHeading": "Refereret i ({count})",
+      "undoHint": "Du kan gendanne fremhævningen og dens referencer med det samme via Fortryd."
+    },
+    "navigation": {
+      "backToNote": "Tilbage til {title}"
+    },
+    "privacy": {
+      "localOnlyBadge": "Kun lokal",
+      "excludedBadge": "Udeladt",
+      "keepLocalMenuAction": "Behold denne PDF lokalt…",
+      "syncSourceMenuAction": "Synkroniser denne kilde…",
+      "keepLocalTitle": "Behold denne PDF lokalt?",
+      "keepLocalDescription": "Stop synkronisering af {source} og dens fremhævninger fra denne enhed.",
+      "keepLocalCancelsPending": "Afventende usynkroniserede skrivninger for denne PDF og dens fremhævninger annulleres.",
+      "keepLocalOtherDevicesWarning": "Tidligere synkroniserede kopier kan blive på andre enheder, indtil de fjernes der.",
+      "keepLocalConfirm": "Behold lokalt",
+      "keptLocalToast": "PDF sat til kun lokal.",
+      "keptLocalWithCancelledToast": "PDF sat til kun lokal. {count, plural, one {# afventende skrivning annulleret.} other {# afventende skrivninger annulleret.}}",
+      "syncSourceTitle": "Synkroniser denne kilde?",
+      "syncSourceDescription": "Aktiver krypteret synkronisering for {source} og dens noter.",
+      "scopePdfSize": "PDF-størrelse",
+      "scopeHighlights": "Fremhævninger",
+      "scopeComments": "Kommentarer",
+      "syncSourceConfirm": "Aktiver synkronisering",
+      "syncEnabledToast": "Synkronisering aktiveret. {count, plural, one {# fremhævning i kø.} other {# fremhævninger i kø.}}",
+      "sourceExcludedTitle": "Kilde udeladt",
+      "sourceExcludedDescription": "Denne reference peger på en udeladt kilde. Titel og tekst er skjult.",
+      "reviewExclusions": "Gennemgå udeladelser",
+      "removeReference": "Fjern reference",
+      "excludedReuseBlocked": "Fremhævninger fra en udeladt kilde kan ikke tilføjes til noter.",
+      "localTargetFilterHint": "Viser kun lokale noter, så denne lokale fremhævning ikke kopieres ubemærket til en synkroniseret note.",
+      "showSyncedNotes": "Vis synkroniserede ({count})",
+      "noLocalNotes": "Ingen lokale noter endnu.",
+      "confirmLocalIntoSynced": "Jeg forstår, at denne synkroniserede note linker til en lokal PDF-fremhævning.",
+      "localWikiLinkBlocked": "Denne fremhævning tilhører en lokal PDF. Brug Tilføj til note for at bekræfte.",
+      "localDragBlocked": "Lokale fremhævninger kan ikke slippes direkte i en synkroniseret note. Brug Tilføj til note.",
+      "updateFailed": "Kunne ikke opdatere PDF-synkroniseringsindstilling."
+    },
+    "recovery": {
+      "locateDescription": "Vælg den flyttede eller erstattede PDF i hvælvingen for {source}.",
+      "searchPdfsPlaceholder": "Søg efter PDF’er i hvælving…",
+      "noPdfsFound": "Ingen PDF’er fundet i denne hvælving.",
+      "relinkAction": "Link PDF",
+      "pdfLocatedToast": "Genlinket til {source}",
+      "locateFailed": "Kunne ikke genlinke PDF.",
+      "ambiguousTitle": "Bekræft passagens placering",
+      "ambiguousDescription": "Denne PDF er ændret, og flere passager matcher den oprindelige fremhævning. Vælg det rigtige match eller behold den uplaceret.",
+      "unmatchedTitle": "Passage ikke fundet i opdateret PDF",
+      "unmatchedDescription": "Den oprindelige fremhævede tekst kunne ikke matches automatisk i denne version af PDF’en.",
+      "originalQuoteLabel": "Oprindelig fremhævning (s. {page})",
+      "candidatesHeading": "Mulige matches ({count})",
+      "confirmMatch": "Forankr her",
+      "findPassage": "Find passage",
+      "keepUnplaced": "Behold uplaceret",
+      "reanchoredToast": "Fremhævning genforankret på side {page}",
+      "keptUnplacedToast": "Fremhævning beholdt uplaceret",
+      "reanchorFailed": "Kunne ikke opdatere fremhævningsanker."
+    },
+    "search": {
+      "groupHeading": "PDF-fremhævninger"
+    },
+    "usedIn": {
+      "heading": "Brugt i",
+      "countLabel": "Brugt i {count}",
+      "empty": "Ikke refereret i nogen noter endnu",
+      "loading": "Indlæser…",
+      "untitledCanvas": "Unavngivet lærred"
     }
   }
 }

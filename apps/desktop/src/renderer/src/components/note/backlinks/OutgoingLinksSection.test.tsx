@@ -108,4 +108,14 @@ describe('OutgoingLinksSection', () => {
 
     expect(container).toBeEmptyDOMElement()
   })
+
+  it('omits memry://pdf-highlight/<id> citations from unresolved note links (#8042)', () => {
+    const { container } = render(
+      <OutgoingLinksSection
+        links={[link('memry://pdf-highlight/hl-1', null)]}
+        onLinkClick={vi.fn()}
+      />
+    )
+    expect(container).toBeEmptyDOMElement()
+  })
 })

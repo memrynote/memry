@@ -1,5 +1,6 @@
 import { useId, useMemo, useState } from 'react'
 import type { NoteLink } from '@memry/contracts/notes-api'
+import { parsePdfHighlightUri } from '@memry/contracts/pdf-highlights-api'
 import { cn } from '@/lib/utils'
 import { ArrowUpRight, ChevronDown } from '@/lib/icons'
 import { useT } from '@memry/i18n/renderer'
@@ -21,7 +22,10 @@ export function OutgoingLinksSection({
   const [visibleCount, setVisibleCount] = useState(initialCount)
 
   const sortedLinks = useMemo(
-    () => links.toSorted((a, b) => a.targetTitle.localeCompare(b.targetTitle)),
+    () =>
+      links
+        .filter((link) => parsePdfHighlightUri(link.targetTitle) === null)
+        .toSorted((a, b) => a.targetTitle.localeCompare(b.targetTitle)),
     [links]
   )
 

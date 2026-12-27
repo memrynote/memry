@@ -2417,6 +2417,111 @@
       "regionOnPage": "第 {page} 页的区域",
       "thumbnailAlt": "第 {page} 页的高亮区域",
       "resizeHandleAria": "调整区域大小控制点 {handle}"
+    },
+    "addToNote": {
+      "title": "将高亮添加到笔记",
+      "description": "将来自 {source}（第 {page} 页）的高亮插入笔记。",
+      "formatLabel": "插入格式",
+      "formatBlock": "关联引用块",
+      "formatBlockHint": "实时引用，支持跳转原页与颜色同步",
+      "formatCitation": "简短行内引用",
+      "formatCitationHint": "紧凑链接，悬停可预览内容",
+      "includeComment": "包含我的批注",
+      "searchNotesPlaceholder": "搜索笔记…",
+      "notesListAria": "目标笔记",
+      "noMatchingNotes": "未找到匹配的笔记。",
+      "openBadge": "已打开",
+      "insertAction": "添加到笔记",
+      "addedToast": "已添加到 {title}",
+      "openNote": "打开笔记",
+      "insertFailed": "无法将高亮添加到笔记。"
+    },
+    "broken": {
+      "pdfNotFoundTitle": "未找到 PDF",
+      "locatePdf": "定位 PDF…",
+      "openSourceNote": "打开来源笔记",
+      "highlightDeletedTitle": "高亮已删除",
+      "highlightDeletedDescription": "该高亮已从原 PDF 中删除。在您移除链接或撤销删除前，该引用会保留在此处。",
+      "openPage": "打开第 {page} 页",
+      "removeFromNote": "从此笔记中移除",
+      "highlightNotFound": "未找到 PDF 高亮。"
+    },
+    "citation": {
+      "convertToShort": "转为简短引用",
+      "expandToBlock": "展开为引用块",
+      "showComment": "显示批注",
+      "hideComment": "隐藏批注"
+    },
+    "deleteImpact": {
+      "title": "删除高亮？",
+      "description": "此高亮被 {count, plural, other {# 个笔记或画布}} 引用。删除后这些引用将标记为已删除。",
+      "referencesHeading": "引用位置（{count}）",
+      "undoHint": "您可以立即点击“撤销”恢复此高亮及其实时引用。"
+    },
+    "navigation": {
+      "backToNote": "返回 {title}"
+    },
+    "privacy": {
+      "localOnlyBadge": "仅本地",
+      "excludedBadge": "已排除",
+      "keepLocalMenuAction": "仅在本地保留此 PDF…",
+      "syncSourceMenuAction": "同步此来源…",
+      "keepLocalTitle": "仅在本地保留此 PDF？",
+      "keepLocalDescription": "停止从此设备同步 {source} 及其高亮。",
+      "keepLocalCancelsPending": "此 PDF 及其高亮的所有待同步写入将被取消。",
+      "keepLocalOtherDevicesWarning": "此前已同步的副本可能仍保留在其他设备上，直到在对应设备移除。",
+      "keepLocalConfirm": "仅本地保留",
+      "keptLocalToast": "已将 PDF 设为仅本地。",
+      "keptLocalWithCancelledToast": "已将 PDF 设为仅本地。{count, plural, other {已取消 # 项待同步写入。}}",
+      "syncSourceTitle": "同步此来源？",
+      "syncSourceDescription": "为 {source} 及其标注启用加密同步。",
+      "scopePdfSize": "PDF 大小",
+      "scopeHighlights": "高亮数",
+      "scopeComments": "批注数",
+      "syncSourceConfirm": "启用同步",
+      "syncEnabledToast": "已启用同步。{count, plural, other {已将 # 条高亮加入队列。}}",
+      "sourceExcludedTitle": "来源已排除",
+      "sourceExcludedDescription": "此引用指向已排除的来源，标题与内容已隐藏。",
+      "reviewExclusions": "查看排除项",
+      "removeReference": "移除引用",
+      "excludedReuseBlocked": "已排除来源中的高亮无法添加到笔记。",
+      "localTargetFilterHint": "仅显示本地笔记，避免将本地高亮静默复制到已同步笔记。",
+      "showSyncedNotes": "显示已同步笔记（{count}）",
+      "noLocalNotes": "暂无仅本地笔记。",
+      "confirmLocalIntoSynced": "我了解此已同步笔记将链接到仅本地的 PDF 高亮。",
+      "localWikiLinkBlocked": "此高亮属于仅本地 PDF。请使用“添加到笔记”确认将其链接到已同步笔记。",
+      "localDragBlocked": "无法将仅本地高亮直接拖入已同步笔记。请使用“添加到笔记”确认。",
+      "updateFailed": "无法更新 PDF 同步设置。"
+    },
+    "recovery": {
+      "locateDescription": "在库中选择 {source} 移动或替换后的 PDF 文件。",
+      "searchPdfsPlaceholder": "搜索库中的 PDF…",
+      "noPdfsFound": "此库中未找到 PDF。",
+      "relinkAction": "重新关联 PDF",
+      "pdfLocatedToast": "已重新关联到 {source}",
+      "locateFailed": "无法重新关联 PDF。",
+      "ambiguousTitle": "确认段落位置",
+      "ambiguousDescription": "此 PDF 已更改，有多个段落与原高亮匹配。请选择正确位置或保持未定位状态。",
+      "unmatchedTitle": "在更新后的 PDF 中未找到段落",
+      "unmatchedDescription": "无法在此版本 PDF 中自动匹配原始高亮文本。",
+      "originalQuoteLabel": "原始高亮（第 {page} 页）",
+      "candidatesHeading": "候选匹配（{count}）",
+      "confirmMatch": "重新锚定此处",
+      "findPassage": "查找段落",
+      "keepUnplaced": "保持未定位",
+      "reanchoredToast": "已将高亮重新锚定到第 {page} 页",
+      "keptUnplacedToast": "已保持高亮未定位",
+      "reanchorFailed": "无法更新高亮锚点。"
+    },
+    "search": {
+      "groupHeading": "PDF 高亮"
+    },
+    "usedIn": {
+      "heading": "引用自",
+      "countLabel": "被引用 {count} 次",
+      "empty": "尚未在任何笔记中引用",
+      "loading": "加载中…",
+      "untitledCanvas": "未命名画布"
     }
   }
 }

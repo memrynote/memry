@@ -41,6 +41,13 @@ import { useOpenSearchItem } from './use-open-search-item'
 import { takeSearchPaletteSeed } from './search-palette-seed'
 import { primaryActionKey } from './search-primary-action'
 import { isTabKey } from '@/lib/keyboard-event-key'
+import { useOpenPdfHighlight } from '@/components/pdf-annotations/pdf-highlight-navigation'
+import type { PdfHighlightSearchHitView } from '@/services/pdf-highlights-service'
+import {
+  PdfHighlightSearchGroup,
+  PdfHighlightSearchPreview,
+  pdfHighlightResultValue
+} from './pdf-highlight-search-group'
 
 interface CommandPaletteProps {
   open: boolean
@@ -59,10 +66,12 @@ const TYPE_BY_SHORTCUT = Object.fromEntries(
 export function CommandPalette({ open, onOpenChange }: CommandPaletteProps): React.JSX.Element {
   const { t } = useT('common')
   const openItem = useOpenSearchItem()
+  const { openPdfHighlight } = useOpenPdfHighlight()
   const {
     query,
     setQuery,
     results,
+    pdfHighlights,
     totalCount,
     queryTimeMs,
     loading,
@@ -214,11 +223,17 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps): Rea
     openItem({ id: reason.itemId, title: reason.itemTitle, type: reason.itemType })
   }
 
+  const handleSelectPdfHighlight = (hit: PdfHighlightSearchHitView): void => {
+    handleClose()
+    void openPdfHighlight(hit.id)
+  }
+
   // ---- What the body shows, and the cmdk values in render order ----------
 
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- filterMenuEntries passes i18n keys the typed t() cannot see through a generic callback
   const menuEntries = filterMenuEntries(menuQuery, (key) => t(key as never))
   const tagMatches = mode === 'tags' ? matchingTags(tags, menuQuery, filters.tags) : []
+  const hasAnyResults = results.length > 0 || pdfHighlights.length > 0
   const view =
     mode !== 'search'
       ? mode
@@ -226,7 +241,7 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps): Rea
         ? 'open'
         : error
           ? 'error'
-          : results.length > 0
+          : hasAnyResults
             ? 'results'
             : loading
               ? 'loading'
@@ -241,9 +256,12 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps): Rea
       case 'open':
         return [...reasons.map(reasonValue), ...CONTENT_TYPES.map(scopeValue), PICK_TAG_VALUE]
       case 'results':
-        return results.flatMap((group) =>
-          groupValues(group, expandedTypes.includes(group.type), matches)
-        )
+        return [
+          ...results.flatMap((group) =>
+            groupValues(group, expandedTypes.includes(group.type), matches)
+          ),
+          ...pdfHighlights.map((hit) => pdfHighlightResultValue(hit.id))
+        ]
       case 'empty':
         return emptyStateValues(filters.types.length > 0, hasFilters)
       default:
@@ -260,6 +278,10 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps): Rea
       ? results
           .flatMap((g) => g.results)
           .find((item) => resultValue(item) === (selectedMatch?.result ?? selectedValue))
+      : undefined
+  const selectedPdfHighlight =
+    view === 'results'
+      ? pdfHighlights.find((hit) => pdfHighlightResultValue(hit.id) === selectedValue)
       : undefined
   const selectedHits = selectedResult ? occurrences.get(resultValue(selectedResult)) : undefined
 
@@ -342,16 +364,18 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps): Rea
 
   const nextSection = useCallback(
     (direction: 1 | -1) => {
-      const starts = results
-        .map((group) => groupValues(group, expandedTypes.includes(group.type), matches)[0])
-        .filter(Boolean)
-      if (starts.length < 2) return
-      const current = results.findIndex((group) =>
-        groupValues(group, expandedTypes.includes(group.type), matches).includes(selectedValue)
+      const sectionValues: string[][] = results.map((group) =>
+        groupValues(group, expandedTypes.includes(group.type), matches)
       )
+      if (pdfHighlights.length > 0) {
+        sectionValues.push(pdfHighlights.map((hit) => pdfHighlightResultValue(hit.id)))
+      }
+      const starts = sectionValues.map((section) => section[0]).filter(Boolean)
+      if (starts.length < 2) return
+      const current = sectionValues.findIndex((section) => section.includes(selectedValue))
       setSelected(starts[(current + direction + starts.length) % starts.length])
     },
-    [results, expandedTypes, matches, selectedValue]
+    [results, pdfHighlights, expandedTypes, matches, selectedValue]
   )
 
   useEffect(() => {
@@ -394,8 +418,9 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps): Rea
           onRun: () => setMode('filters')
         }
       : { label: t('searchPalette.actions.back'), keyLabel: '⌫', onRun: back }
+  const sectionCount = results.length + (pdfHighlights.length > 0 ? 1 : 0)
   const secondary: SearchAction | null =
-    view === 'results' && results.length > 1
+    view === 'results' && sectionCount > 1
       ? {
           label: t('searchPalette.actions.nextSection'),
           keyLabel: '⇥',
@@ -533,6 +558,13 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps): Rea
                       onToggleMatches={toggleMatches}
                     />
                   ))}
+                {view === 'results' && (
+                  <PdfHighlightSearchGroup
+                    hits={pdfHighlights}
+                    query={query}
+                    onSelect={handleSelectPdfHighlight}
+                  />
+                )}
                 {view === 'empty' && (
                   <SearchEmptyState
                     query={query}
@@ -558,6 +590,11 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps): Rea
                         : undefined
                     }
                   />
+                </div>
+              )}
+              {!selectedResult && selectedPdfHighlight && (
+                <div className="hidden min-w-0 flex-1 min-[720px]:flex">
+                  <PdfHighlightSearchPreview hit={selectedPdfHighlight} query={query} />
                 </div>
               )}
             </div>
