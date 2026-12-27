@@ -4,8 +4,16 @@ use std::cell::OnceCell;
 
 use super::Search;
 use crate::api::errors::StorageError;
-use crate::domain::search::{self, LinkChanges};
+use crate::domain::search::{self, LinkChanges, SyncedAnchor};
 use crate::storage::nested_tx;
+
+/// Per-vault reindex state shared across `Search` handles: an in-flight stepped pass
+/// and the last committed [`SyncedAnchor`] for the in-process dirty-rowid fast path.
+#[derive(Default)]
+pub(crate) struct PassSlot {
+    pub(super) pass: Option<search::ReindexPass>,
+    pub(super) synced: Option<SyncedAnchor>,
+}
 
 impl Search {
     /// [`Search::reindex`] that `stop` can end between two rows (`false`): the batches it
@@ -13,12 +21,45 @@ impl Search {
     /// changed go into `links` as it commits, so a pass that stops, fails or is planned again
     /// still owes them to desktop's announcement. For desktop's note index, which must let go
     /// of both databases when the vault closes. Not on the FFI surface.
+    pub(super) fn step_reindex(&self) -> Result<Option<search::Reindexed>, StorageError> {
+        let mut slot = self
+            .pass
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut pass = match slot.pass.take() {
+            Some(pass) => pass,
+            None => self.plan_reindex(slot.synced.as_ref())?,
+        };
+        let (step, _rest) =
+            self.reindex_batch(&mut pass, &|| false, &mut LinkChanges::default())?;
+        Ok(match step {
+            search::ReindexStep::Done(done) => {
+                slot.synced = pass.completed_anchor();
+                Some(done)
+            }
+            search::ReindexStep::More => {
+                slot.pass = Some(pass);
+                None
+            }
+            search::ReindexStep::Stopped | search::ReindexStep::Stale => {
+                slot.synced = None;
+                None
+            }
+        })
+    }
+
     pub fn reindex_until(
         &self,
         stop: &dyn Fn() -> bool,
         links: &mut LinkChanges,
     ) -> Result<bool, StorageError> {
-        Ok(self.reindex_in_batches(stop, links)?.is_some())
+        let mut slot = self
+            .pass
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        Ok(self
+            .reindex_in_batches(&mut slot.synced, stop, links)?
+            .is_some())
     }
 
     /// Plans the pass on readers, then holds the writers of both databases for one batch at a
@@ -40,13 +81,15 @@ impl Search {
     /// finds nothing to rebuild, or fails, is logged and the pass's own error returned.
     pub(super) fn reindex_in_batches(
         &self,
+        synced: &mut Option<SyncedAnchor>,
         stop: &dyn Fn() -> bool,
         links: &mut LinkChanges,
     ) -> Result<Option<search::Reindexed>, StorageError> {
-        let error = match self.reindex_pass(stop, links) {
+        let error = match self.reindex_pass(synced, stop, links) {
             Err(error) if search::fts_repair::suspects_damage(&error) => error,
             done => return done,
         };
+        *synced = None;
         match self
             .index
             .call_blocking(|index| search::fts_repair::repair(index))
@@ -56,7 +99,7 @@ impl Search {
                     "memry-core: rebuilt the damaged search tables {rebuilt:?} after the \
                      reindex failed: {error}"
                 );
-                self.reindex_pass(stop, links)
+                self.reindex_pass(synced, stop, links)
             }
             Ok(_) => {
                 eprintln!(
@@ -77,24 +120,34 @@ impl Search {
 
     fn reindex_pass(
         &self,
+        synced: &mut Option<SyncedAnchor>,
         stop: &dyn Fn() -> bool,
         links: &mut LinkChanges,
     ) -> Result<Option<search::Reindexed>, StorageError> {
         loop {
-            let mut pass = self.plan_reindex()?;
+            let mut pass = self.plan_reindex(synced.as_ref())?;
+            if pass.is_noop() {
+                if let Some(anchor) = pass.completed_anchor() {
+                    *synced = Some(anchor);
+                }
+                return Ok(Some(search::Reindexed::default()));
+            }
             loop {
                 let (step, rest) = self.reindex_batch(&mut pass, stop, links)?;
                 match step {
                     search::ReindexStep::More => {}
                     search::ReindexStep::Done(mut done) => {
+                        *synced = pass.completed_anchor();
                         links.extend(std::mem::take(&mut done.links));
                         return Ok(Some(done));
                     }
                     search::ReindexStep::Stopped => {
+                        *synced = None;
                         links.extend(pass.take_links());
                         return Ok(None);
                     }
                     search::ReindexStep::Stale => {
+                        *synced = None;
                         links.extend(pass.take_links());
                         break;
                     }
@@ -106,11 +159,16 @@ impl Search {
         }
     }
 
-    /// Plans a pass on readers ([`search::ReindexPass::plan`]).
-    pub(super) fn plan_reindex(&self) -> Result<search::ReindexPass, StorageError> {
+    /// Plans a pass on readers, consulting `data.db`'s in-process dirty-rowid log first.
+    pub(super) fn plan_reindex(
+        &self,
+        anchor: Option<&SyncedAnchor>,
+    ) -> Result<search::ReindexPass, StorageError> {
+        let delta = self.data.try_check_changes(anchor.map(|a| a.data_cursor));
         self.data.read_blocking(|data| {
-            self.index
-                .read_blocking(|index| search::ReindexPass::plan(data, index, self.files.clone()))
+            self.index.read_blocking(|index| {
+                search::ReindexPass::plan_with_delta(data, index, self.files.clone(), anchor, delta)
+            })
         })
     }
 
@@ -123,6 +181,12 @@ impl Search {
         stop: &dyn Fn() -> bool,
         links: &mut LinkChanges,
     ) -> Result<(search::ReindexStep, Option<std::time::Duration>), StorageError> {
+        if pass.is_noop() {
+            return Ok((
+                search::ReindexStep::Done(search::Reindexed::default()),
+                None,
+            ));
+        }
         // Settling the changed names is a short take; reading every name is not, so
         // it runs on a reader.
         let index_writer = OnceCell::new();
@@ -141,7 +205,24 @@ impl Search {
                     let rest = (self.data.writers_waiting() > 0).then(|| held.elapsed());
                     Ok((step, index_tx, rest))
                 })?;
-                match index_tx.commit().map_err(search::failed) {
+                let optimize_err = match &step {
+                    search::ReindexStep::Done(done)
+                        if done.full && done.notes_indexed >= search::BATCH_NOTES =>
+                    {
+                        index_tx
+                            .execute_batch(
+                                "INSERT INTO fts_notes(fts_notes) VALUES('optimize');
+                                 INSERT INTO fts_tasks(fts_tasks) VALUES('optimize');
+                                 INSERT INTO fts_inbox(fts_inbox) VALUES('optimize');",
+                            )
+                            .err()
+                    }
+                    _ => None,
+                };
+                match optimize_err
+                    .map_or_else(|| index_tx.commit(), Err)
+                    .map_err(search::failed)
+                {
                     Ok(()) => Ok((step, rest)),
                     Err(error) => {
                         if let search::ReindexStep::Done(done) = step {

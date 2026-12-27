@@ -287,13 +287,13 @@ fn semantic_row(
     let Some(kind) = hit_kind(data, kind, &hit.note_id)? else {
         return Ok(None);
     };
+    // `fts_notes.id` is UNINDEXED; seek `c0` via `idx_fts_notes_content_id` (index migration 0016).
     let title: Option<Option<String>> = index
-        .query_row(
-            "SELECT title FROM fts_notes WHERE id = ?1",
-            params![&hit.note_id],
-            |row| row.get(0),
-        )
-        .optional()
+        .prepare_cached("SELECT c1 FROM fts_notes_content WHERE c0 = ?1 ORDER BY id LIMIT 1")
+        .and_then(|mut stmt| {
+            stmt.query_row(params![&hit.note_id], |row| row.get(0))
+                .optional()
+        })
         .map_err(failed)?;
     Ok(title.map(|title| SearchHit {
         id: hit.note_id.clone(),

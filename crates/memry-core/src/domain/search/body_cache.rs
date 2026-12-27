@@ -36,6 +36,21 @@ pub(super) fn body_text(
     doc_id: &str,
     now_ms: i64,
 ) -> Result<String, StorageError> {
+    body_text_and_doc(data, doc_id, now_ms).map(|(text, _)| text)
+}
+
+/// Cached CRDT decode result returned alongside [`body_text_and_doc`]:
+/// `None` when `note_bodies` satisfied the text from cache (doc not loaded yet),
+/// `Some(doc)` when the CRDT log was replayed.
+pub(super) type ReplayedDoc = Option<Option<Arc<Document>>>;
+
+/// As [`body_text`], also returning `Some(doc)` when this call had to replay the
+/// CRDT log so the caller can extract blocks/links without replaying a second time.
+pub(super) fn body_text_and_doc(
+    data: &Connection,
+    doc_id: &str,
+    now_ms: i64,
+) -> Result<(String, ReplayedDoc), StorageError> {
     let version = body_version(data, doc_id)?;
     let stored = data
         .query_row(
@@ -48,11 +63,12 @@ pub(super) fn body_text(
     if let Some((text, Some(source_seq))) = stored
         && source_seq == version
     {
-        return Ok(text);
+        return Ok((text, None));
     }
 
-    let text = match body_document(data, doc_id)? {
-        Some(document) => extract_text(&document).map_err(|error| crdt_failed(doc_id, error))?,
+    let document = body_document(data, doc_id)?;
+    let text = match &document {
+        Some(document) => extract_text(document).map_err(|error| crdt_failed(doc_id, error))?,
         None => String::new(),
     };
     data.execute(
@@ -73,7 +89,7 @@ pub(super) fn body_text(
         ],
     )
     .map_err(failed)?;
-    Ok(text)
+    Ok((text, Some(document)))
 }
 
 /// One note's body as a document, rebuilt from the durable log.

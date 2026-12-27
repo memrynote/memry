@@ -438,6 +438,11 @@ pub const INDEX_MIGRATIONS: &[Migration] = &[
         name: "note_frontmatter_hash",
         sql: include_str!("migrations/index/0015_note_frontmatter_hash.sql"),
     },
+    Migration {
+        version: 16,
+        name: "fts_notes_inbox_id",
+        sql: include_str!("migrations/index/0016_fts_notes_inbox_id.sql"),
+    },
 ];
 
 /// `vectors.db`: the semantic-search cache. Unlike `index.db` it migrates
