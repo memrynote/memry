@@ -19,6 +19,7 @@ import com.memrynote.core.LinkingPoll
 import com.memrynote.core.SecureStore
 import com.memrynote.core.VaultSummary
 import java.time.Instant
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -95,6 +96,7 @@ class DeviceLinkingStore(
     private var submitJob: Job? = null
     private var beginJob: Job? = null
     private var submissionGeneration = 0
+    private val closed = AtomicBoolean(false)
 
     val isWorking: Boolean
         get() = _phase.value == LinkPhase.SCANNING || _phase.value == LinkPhase.SUBMITTING
@@ -221,7 +223,14 @@ class DeviceLinkingStore(
     @Suppress("TooGenericExceptionCaught")
     private suspend fun executeScan(payload: String, attempt: Int) {
         try {
-            val scan = executor.await { link.scan(payload) }
+            val scan =
+                executor.await {
+                    val result = link.scan(payload)
+                    if (closed.get()) {
+                        executor.enqueue { runCatching { link.cancel() } }
+                    }
+                    result
+                }
             if (submissionGeneration != attempt) {
                 dropLateAnswer()
             } else {
@@ -248,6 +257,7 @@ class DeviceLinkingStore(
     private fun giveUp(attempt: Int) {
         if (submissionGeneration != attempt || _phase.value != LinkPhase.SUBMITTING) return
         submissionGeneration += 1
+        submitJob = null
         val noAnswer = mapping.linkingNoAnswer
         _error.value = noAnswer
         setPhase(LinkPhase.IDLE)
@@ -346,6 +356,7 @@ class DeviceLinkingStore(
 
     @Suppress("TooGenericExceptionCaught")
     fun close() {
+        closed.set(true)
         val shouldCancelSession =
             _phase.value == LinkPhase.CONFIRMING || _phase.value == LinkPhase.SUBMITTING
         pollJob?.cancel()

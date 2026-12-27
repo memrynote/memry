@@ -361,6 +361,99 @@ class DeviceLinkingStoreTest {
         cancelGate.await()
     }
 
+    @Test
+    fun retryAfterGiveUpSubmitsNewPayloadWhileStalledScanIsStillInFlight() = runTest {
+        val stalledStarted = CompletableDeferred<Unit>()
+        val stalledRelease = CompletableDeferred<Unit>()
+        val timeoutGate = CompletableDeferred<Unit>()
+        val link =
+            ScriptedDeviceLink(
+                scanAnswer = { payload ->
+                    if (payload == "stalled-payload") {
+                        stalledStarted.complete(Unit)
+                        stalledRelease.await()
+                        LinkingScan("stale", "111111", 4_102_444_800L)
+                    } else {
+                        LinkingScan("fresh", "654321", 4_102_444_800L)
+                    }
+                }
+            )
+        var timeoutCalls = 0
+        val store =
+            makeStore(
+                link = link,
+                secureStore = RecordingSecureStore(),
+                confirmation = newConfirmation(),
+                scope = this,
+                waitForAnswerTimeout = {
+                    timeoutCalls += 1
+                    if (timeoutCalls == 1) timeoutGate.await() else awaitCancellation()
+                }
+            )
+
+        store.typedPayload = "stalled-payload"
+        val firstJob = store.startSubmitTypedPayload()
+        stalledStarted.await()
+
+        // Watchdog fires giveUp while first scan is still suspended under CoreExecutor.await.
+        timeoutGate.complete(Unit)
+        testScheduler.runCurrent()
+        assertEquals(LinkPhase.IDLE, store.phase.value)
+        assertEquals(ErrorCode("linking.noAnswer"), store.error.value?.code)
+
+        // Retrying immediately via pasteAndSubmit must launch a new scan, not return the stalled job.
+        val retryJob = store.pasteAndSubmit("fresh-payload")
+        retryJob.join()
+        assertEquals(listOf("stalled-payload", "fresh-payload"), link.scanned)
+        assertEquals(LinkPhase.CONFIRMING, store.phase.value)
+        assertEquals("654321", store.sasCode.value)
+
+        // Late completion of the first stalled scan must not clobber the active confirming session.
+        stalledRelease.complete(Unit)
+        firstJob.join()
+        assertEquals(LinkPhase.CONFIRMING, store.phase.value)
+        assertEquals("654321", store.sasCode.value)
+        assertEquals(0, link.cancels)
+        store.close()
+    }
+
+    @Test
+    fun closeMidSubmittingCancelsLateScanCompletion() = runTest {
+        val scanStarted = CompletableDeferred<Unit>()
+        val scanRelease = CompletableDeferred<Unit>()
+        val cancelAfterScan = CompletableDeferred<Unit>()
+        var scanFinished = false
+        val link =
+            object : DeviceLinkInterface {
+                override suspend fun scan(qrPayload: String): LinkingScan {
+                    scanStarted.complete(Unit)
+                    scanRelease.await()
+                    scanFinished = true
+                    return LinkingScan("late", "246801", 4_102_444_800L)
+                }
+
+                override suspend fun pollOnce(): LinkingPoll = LinkingPoll.AwaitingApproval
+
+                override fun cancel() {
+                    if (scanFinished) {
+                        cancelAfterScan.complete(Unit)
+                    }
+                }
+
+                override fun isPending(): Boolean = true
+            }
+        val store = makeStore(link, RecordingSecureStore(), newConfirmation(), this)
+        store.typedPayload = "payload"
+        val submitJob = store.startSubmitTypedPayload()
+        scanStarted.await()
+
+        // Close mid-SUBMITTING while link.scan is still in flight under NonCancellable.
+        store.close()
+        scanRelease.complete(Unit)
+        submitJob.join()
+        cancelAfterScan.await()
+    }
+
     private fun newConfirmation() = AccountKeyConfirmationStore(FakeKeyConfirmationStorage(), crypto)
 
     @Suppress("LongParameterList")
