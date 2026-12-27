@@ -226,11 +226,14 @@ describe('useEventDrag', () => {
     expect(result.current.wasDragged()).toBe(false)
   })
 
-  it('treats a click without movement as a plain click (no commit, no suppression)', () => {
+  it('treats a click without movement as a plain click (no commit, no suppression, no rerenders)', () => {
     const onCommit = vi.fn()
-    const { result } = renderHook(() =>
-      useEventDrag({ gridRef: mockGridRef(), dateForColumn: () => '2026-04-14', onCommit })
-    )
+    let renders = 0
+    const { result } = renderHook(() => {
+      renders++
+      return useEventDrag({ gridRef: mockGridRef(), dateForColumn: () => '2026-04-14', onCommit })
+    })
+    const initialRenders = renders
     act(() => {
       result.current.startMove(
         {
@@ -243,9 +246,219 @@ describe('useEventDrag', () => {
         makeEvent(),
         0
       )
+    })
+    act(() => {
       document.dispatchEvent(new MouseEvent('mouseup'))
     })
+    expect(renders).toBe(initialRenders)
     expect(onCommit).not.toHaveBeenCalled()
     expect(result.current.wasDragged()).toBe(false)
+  })
+
+  it('dedupes drag state updates when mousemove stays in the same snapped slot', async () => {
+    const onCommit = vi.fn().mockResolvedValue(undefined)
+    let renders = 0
+    const { result } = renderHook(() => {
+      renders++
+      return useEventDrag({
+        gridRef: mockGridRef(),
+        dateForColumn: () => '2026-04-14',
+        onCommit
+      })
+    })
+
+    act(() => {
+      result.current.startMove(
+        {
+          button: 0,
+          clientX: 100,
+          clientY: 100,
+          preventDefault: vi.fn(),
+          stopPropagation: vi.fn()
+        } as never,
+        makeEvent(),
+        0
+      )
+    })
+
+    const rendersBeforeMove = renders
+    // 120 1px steps at 48px/hr (12px per 15-min snap) = 10 snapped positions
+    for (let px = 1; px <= 120; px++) {
+      act(() => {
+        document.dispatchEvent(new MouseEvent('mousemove', { clientX: 100, clientY: 100 + px }))
+      })
+    }
+    const rendersDuringMove = renders - rendersBeforeMove
+    expect(rendersDuringMove).toBeLessThanOrEqual(11)
+    expect(result.current.drag).toEqual({
+      projectionId: 'event:e1',
+      columnIndex: 0,
+      top: (minutesLocal('2026-04-14T09:00:00.000Z') + 150) * (48 / 60),
+      height: 48
+    })
+
+    await act(async () => {
+      document.dispatchEvent(new MouseEvent('mouseup'))
+    })
+    expect(onCommit).toHaveBeenCalledTimes(1)
+    const [, startAt, endAt] = onCommit.mock.calls[0]
+    expect(minutesLocal(startAt)).toBe(minutesLocal('2026-04-14T09:00:00.000Z') + 150)
+    expect(minutesLocal(endAt)).toBe(minutesLocal('2026-04-14T10:00:00.000Z') + 150)
+  })
+
+  it('updates drag column and commits target date on column-crossing drag', async () => {
+    const onCommit = vi.fn().mockResolvedValue(undefined)
+    const dates = ['2026-04-14', '2026-04-15', '2026-04-16']
+    const { result } = renderHook(() =>
+      useEventDrag({
+        gridRef: mockGridRef(),
+        dateForColumn: (col) => dates[col] ?? dates[0],
+        columnIndexAtClientX: (x) => (x < 200 ? 0 : x < 350 ? 1 : 2),
+        onCommit
+      })
+    )
+
+    act(() => {
+      result.current.startMove(
+        {
+          button: 0,
+          clientX: 100,
+          clientY: 100,
+          preventDefault: vi.fn(),
+          stopPropagation: vi.fn()
+        } as never,
+        makeEvent(),
+        0
+      )
+    })
+
+    act(() => {
+      document.dispatchEvent(new MouseEvent('mousemove', { clientX: 400, clientY: 148 }))
+    })
+    expect(result.current.drag?.columnIndex).toBe(2)
+
+    await act(async () => {
+      document.dispatchEvent(new MouseEvent('mouseup'))
+    })
+    expect(onCommit).toHaveBeenCalledTimes(1)
+    const [, startAt] = onCommit.mock.calls[0]
+    expect(new Date(startAt).getDate()).toBe(16)
+    expect(minutesLocal(startAt)).toBe(minutesLocal('2026-04-14T09:00:00.000Z') + 60)
+  })
+
+  it('resizes start and end edges with min-duration clamping and deduped renders at clamp', async () => {
+    const onCommit = vi.fn().mockResolvedValue(undefined)
+    let renders = 0
+    const item = makeEvent()
+    const baseStart = minutesLocal(item.startAt)
+    const baseEnd = minutesLocal(item.endAt!)
+
+    const { result } = renderHook(() => {
+      renders++
+      return useEventDrag({
+        gridRef: mockGridRef(),
+        dateForColumn: () => '2026-04-14',
+        onCommit
+      })
+    })
+
+    // Top edge pushed far past end -> clamps to end - 15m (height 12px)
+    act(() => {
+      result.current.startResize(
+        {
+          button: 0,
+          clientX: 100,
+          clientY: 100,
+          preventDefault: vi.fn(),
+          stopPropagation: vi.fn()
+        } as never,
+        item,
+        0,
+        'start'
+      )
+    })
+    act(() => {
+      document.dispatchEvent(new MouseEvent('mousemove', { clientX: 100, clientY: 220 }))
+    })
+    expect(result.current.drag?.height).toBe(12)
+    const rendersAtClamp = renders
+    // Further moves past the clamp produce zero extra renders
+    for (let px = 1; px <= 20; px++) {
+      act(() => {
+        document.dispatchEvent(new MouseEvent('mousemove', { clientX: 100, clientY: 220 + px }))
+      })
+    }
+    expect(renders).toBe(rendersAtClamp)
+    await act(async () => {
+      document.dispatchEvent(new MouseEvent('mouseup'))
+    })
+    expect(onCommit).toHaveBeenCalledTimes(1)
+    expect(minutesLocal(onCommit.mock.calls[0][1])).toBe(baseEnd - SNAP)
+    expect(minutesLocal(onCommit.mock.calls[0][2])).toBe(baseEnd)
+
+    // Bottom edge pulled past start -> clamps to start + 15m
+    onCommit.mockClear()
+    act(() => {
+      result.current.startResize(
+        {
+          button: 0,
+          clientX: 100,
+          clientY: 148,
+          preventDefault: vi.fn(),
+          stopPropagation: vi.fn()
+        } as never,
+        item,
+        0,
+        'end'
+      )
+    })
+    act(() => {
+      document.dispatchEvent(new MouseEvent('mousemove', { clientX: 100, clientY: 20 }))
+    })
+    expect(result.current.drag?.height).toBe(12)
+    await act(async () => {
+      document.dispatchEvent(new MouseEvent('mouseup'))
+    })
+    expect(onCommit).toHaveBeenCalledTimes(1)
+    expect(minutesLocal(onCommit.mock.calls[0][1])).toBe(baseStart)
+    expect(minutesLocal(onCommit.mock.calls[0][2])).toBe(baseStart + SNAP)
+  })
+
+  it('cancels an active drag on Escape without committing', () => {
+    const onCommit = vi.fn()
+    const { result } = renderHook(() =>
+      useEventDrag({ gridRef: mockGridRef(), dateForColumn: () => '2026-04-14', onCommit })
+    )
+
+    act(() => {
+      result.current.startMove(
+        {
+          button: 0,
+          clientX: 100,
+          clientY: 100,
+          preventDefault: vi.fn(),
+          stopPropagation: vi.fn()
+        } as never,
+        makeEvent(),
+        0
+      )
+    })
+    act(() => {
+      document.dispatchEvent(new MouseEvent('mousemove', { clientX: 100, clientY: 160 }))
+    })
+    expect(result.current.drag).not.toBeNull()
+
+    act(() => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    })
+    expect(result.current.drag).toBeNull()
+
+    // Subsequent mouse moves and mouseup do not revive or commit the cancelled drag
+    act(() => {
+      document.dispatchEvent(new MouseEvent('mousemove', { clientX: 100, clientY: 220 }))
+      document.dispatchEvent(new MouseEvent('mouseup'))
+    })
+    expect(result.current.drag).toBeNull()
+    expect(onCommit).not.toHaveBeenCalled()
   })
 })
