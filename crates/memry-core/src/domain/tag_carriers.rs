@@ -1,12 +1,18 @@
-//! Fast lookup of `(item_type, item_id, tag)` tag carriers from the projected
-//! `note_tags` and `tasks` tables, with an indexed fallback for any unprojected
-//! corrupt rows in `sync_items`.
+//! Fast lookup of `(item_type, item_id, tag)` tag carriers and aggregated
+//! `tag_admin::list` counts from the unified pre-folded `note_tag_index` and
+//! `task_tags` tables, with an indexed fallback for any unprojected corrupt
+//! rows in `sync_items`.
+
+use std::collections::BTreeMap;
 
 use rusqlite::Connection;
 
 use crate::api::errors::StorageError;
 use crate::domain::notes::failed;
+use crate::domain::reads_tags::{cmp_nocase, col_str};
+use crate::domain::tag_admin::{self, TagSummary};
 use crate::domain::tags;
+use crate::storage::tag_folds;
 
 /// `(item_type, item_id, tag)` for every tag entry on a live note, journal or
 /// task; optionally only entries matching `only`.
@@ -35,12 +41,45 @@ pub(crate) fn carriers_of(
         .prepare_cached("SELECT EXISTS(SELECT 1 FROM sync_items WHERE corrupt_at IS NOT NULL)")
         .and_then(|mut s| s.query_row([], |row| row.get(0)))
         .map_err(failed)?;
+    let use_folded = !tag_folds::has_owed(conn)?;
 
     if want_docs {
-        // `CROSS JOIN` pins `note_tags` as the outer loop so `tag_fold(nt.tag)`
-        // filters before point-probing `sync_items`'s primary key.
-        let mut statement = conn
-            .prepare_cached(
+        let sql = match (use_folded, key.is_some(), has_corrupt) {
+            (true, true, false) => {
+                "SELECT CASE nt.sync_kind WHEN 1 THEN 'note' ELSE 'journal' END, nt.note_id, nt.tag
+                   FROM note_tag_index nt
+                  WHERE nt.tag_folded = ?1
+                    AND nt.source = 0
+                    AND nt.sync_kind IN (1, 2)"
+            }
+            (true, true, true) => {
+                "SELECT s.item_type, nt.note_id, nt.tag
+                   FROM note_tag_index nt
+                  CROSS JOIN sync_items s
+                     ON s.item_type IN ('note', 'journal') AND s.item_id = nt.note_id
+                  WHERE nt.tag_folded = ?1
+                    AND nt.source = 0
+                    AND s.deleted_at IS NULL
+                    AND s.corrupt_at IS NULL
+                    AND s.payload IS NOT NULL"
+            }
+            (true, false, false) => {
+                "SELECT CASE nt.sync_kind WHEN 1 THEN 'note' ELSE 'journal' END, nt.note_id, nt.tag
+                   FROM note_tag_index nt
+                  WHERE nt.source = 0
+                    AND nt.sync_kind IN (1, 2)"
+            }
+            (true, false, true) => {
+                "SELECT s.item_type, nt.note_id, nt.tag
+                   FROM note_tag_index nt
+                  CROSS JOIN sync_items s
+                     ON s.item_type IN ('note', 'journal') AND s.item_id = nt.note_id
+                  WHERE nt.source = 0
+                    AND s.deleted_at IS NULL
+                    AND s.corrupt_at IS NULL
+                    AND s.payload IS NOT NULL"
+            }
+            (false, _, _) => {
                 "SELECT s.item_type, nt.note_id, nt.tag
                    FROM note_tags nt
                   CROSS JOIN sync_items s
@@ -49,16 +88,28 @@ pub(crate) fn carriers_of(
                     AND s.deleted_at IS NULL
                     AND s.corrupt_at IS NULL
                     AND s.payload IS NOT NULL
-                    AND (?1 IS NULL OR tag_fold(nt.tag) = ?1)",
-            )
-            .map_err(failed)?;
-        let rows = statement
-            .query_map([&key], |row| {
-                Ok((row.get::<_, String>(0)?, row.get(1)?, row.get(2)?))
-            })
-            .map_err(failed)?;
+                    AND (?1 IS NULL OR tag_fold(nt.tag) = ?1)"
+            }
+        };
+        let mut statement = conn.prepare_cached(sql).map_err(failed)?;
+        let rows = if use_folded && key.is_none() {
+            statement
+                .query_map([], |row| {
+                    Ok((row.get::<_, String>(0)?, row.get(1)?, row.get(2)?))
+                })
+                .map_err(failed)?
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(failed)?
+        } else {
+            statement
+                .query_map([&key], |row| {
+                    Ok((row.get::<_, String>(0)?, row.get(1)?, row.get(2)?))
+                })
+                .map_err(failed)?
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(failed)?
+        };
         for row in rows {
-            let row = row.map_err(failed)?;
             if types.contains(&row.0.as_str()) {
                 out.push(row);
             }
@@ -66,37 +117,80 @@ pub(crate) fn carriers_of(
     }
 
     if want_tasks {
-        let sql = if has_corrupt {
-            "SELECT 'task', t.id, je.value
-               FROM tasks t, json_each(t.tags) je
-              WHERE t.deleted_at IS NULL
-                AND t.tags IS NOT NULL
-                AND t.tags <> '[]'
-                AND json_valid(t.tags)
-                AND je.type = 'text'
-                AND (?1 IS NULL OR tag_fold(je.value) = ?1)
-                AND NOT EXISTS (
-                    SELECT 1 FROM sync_items s
-                     WHERE s.item_type = 'task'
-                       AND s.item_id = t.id
-                       AND s.corrupt_at IS NOT NULL
-                )"
-        } else {
-            "SELECT 'task', t.id, je.value
-               FROM tasks t, json_each(t.tags) je
-              WHERE t.deleted_at IS NULL
-                AND t.tags IS NOT NULL
-                AND t.tags <> '[]'
-                AND json_valid(t.tags)
-                AND je.type = 'text'
-                AND (?1 IS NULL OR tag_fold(je.value) = ?1)"
+        let sql = match (use_folded, key.is_some(), has_corrupt) {
+            (true, true, false) => {
+                "SELECT 'task', tt.task_id, tt.tag
+                   FROM task_tags tt
+                  WHERE tt.tag_folded = ?1 AND tt.sync_live = 1"
+            }
+            (true, true, true) => {
+                "SELECT 'task', tt.task_id, tt.tag
+                   FROM task_tags tt
+                  WHERE tt.tag_folded = ?1
+                    AND tt.sync_live = 1
+                    AND NOT EXISTS (
+                        SELECT 1 FROM sync_items s
+                         WHERE s.item_type = 'task'
+                           AND s.item_id = tt.task_id
+                           AND s.corrupt_at IS NOT NULL
+                    )"
+            }
+            (true, false, false) => {
+                "SELECT 'task', tt.task_id, tt.tag FROM task_tags tt WHERE tt.sync_live = 1"
+            }
+            (true, false, true) => {
+                "SELECT 'task', tt.task_id, tt.tag
+                   FROM task_tags tt
+                  WHERE tt.sync_live = 1
+                    AND NOT EXISTS (
+                        SELECT 1 FROM sync_items s
+                         WHERE s.item_type = 'task'
+                           AND s.item_id = tt.task_id
+                           AND s.corrupt_at IS NOT NULL
+                    )"
+            }
+            (false, _, true) => {
+                "SELECT 'task', t.id, je.value
+                   FROM tasks t, json_each(t.tags) je
+                  WHERE t.deleted_at IS NULL
+                    AND t.tags IS NOT NULL
+                    AND t.tags <> '[]'
+                    AND json_valid(t.tags)
+                    AND je.type = 'text'
+                    AND (?1 IS NULL OR tag_fold(je.value) = ?1)
+                    AND NOT EXISTS (
+                        SELECT 1 FROM sync_items s
+                         WHERE s.item_type = 'task'
+                           AND s.item_id = t.id
+                           AND s.corrupt_at IS NOT NULL
+                    )"
+            }
+            (false, _, false) => {
+                "SELECT 'task', t.id, je.value
+                   FROM tasks t, json_each(t.tags) je
+                  WHERE t.deleted_at IS NULL
+                    AND t.tags IS NOT NULL
+                    AND t.tags <> '[]'
+                    AND json_valid(t.tags)
+                    AND je.type = 'text'
+                    AND (?1 IS NULL OR tag_fold(je.value) = ?1)"
+            }
         };
         let mut statement = conn.prepare_cached(sql).map_err(failed)?;
-        let rows = statement
-            .query_map([&key], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
-            .map_err(failed)?;
-        for row in rows {
-            out.push(row.map_err(failed)?);
+        if use_folded && key.is_none() {
+            let rows = statement
+                .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
+                .map_err(failed)?;
+            for row in rows {
+                out.push(row.map_err(failed)?);
+            }
+        } else {
+            let rows = statement
+                .query_map([&key], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
+                .map_err(failed)?;
+            for row in rows {
+                out.push(row.map_err(failed)?);
+            }
         }
     }
 
@@ -129,6 +223,183 @@ pub(crate) fn carriers_of(
     }
 
     Ok(out)
+}
+
+/// Fast streaming `tag_admin::list` over the pre-sorted `note_tag_index` and
+/// `task_tags` B-trees when no corrupt `sync_items` rows and no unsettled
+/// non-ASCII folds exist. Zero joins and zero SQLite temp B-trees.
+/// Returns `Ok(None)` when the caller should run the fallback path.
+pub(crate) fn list_summary(conn: &Connection) -> Result<Option<Vec<TagSummary>>, StorageError> {
+    let has_corrupt: bool = conn
+        .prepare_cached("SELECT EXISTS(SELECT 1 FROM sync_items WHERE corrupt_at IS NOT NULL)")
+        .and_then(|mut s| s.query_row([], |row| row.get(0)))
+        .map_err(failed)?;
+    if has_corrupt || tag_folds::has_owed(conn)? {
+        return Ok(None);
+    }
+
+    let mut by_fold: BTreeMap<String, TagSummary> = BTreeMap::new();
+    {
+        // PK `(tag_folded, note_id, source, tag)` yields rows pre-grouped by
+        // `tag_folded` and `note_id`, so distinct note/journal counting needs
+        // no SQLite temp B-trees or per-row joins.
+        let mut stmt = conn
+            .prepare_cached(
+                "SELECT tag_folded, note_id, sync_kind, tag
+                   FROM note_tag_index
+                  WHERE sync_kind IN (1, 2)",
+            )
+            .map_err(failed)?;
+        let mut rows = stmt.query([]).map_err(failed)?;
+        let mut has_cur = false;
+        let mut cur_fold = String::new();
+        let mut cur_note = String::new();
+        let mut min_tag = String::new();
+        let mut notes: i64 = 0;
+        let mut journals: i64 = 0;
+        let flush_doc = |by_fold: &mut BTreeMap<String, TagSummary>,
+                         fold: &str,
+                         name: String,
+                         n: i64,
+                         j: i64| {
+            let entry = by_fold
+                .entry(fold.trim().to_owned())
+                .or_insert_with(|| TagSummary {
+                    name,
+                    color: None,
+                    icon: None,
+                    notes: 0,
+                    journals: 0,
+                    tasks: 0,
+                });
+            entry.notes += n;
+            entry.journals += j;
+        };
+        while let Some(row) = rows.next().map_err(failed)? {
+            let fold = col_str(row, 0)?;
+            let note_id = col_str(row, 1)?;
+            let sync_kind = row.get::<_, i64>(2).map_err(failed)?;
+            let tag = col_str(row, 3)?;
+            if !has_cur || fold != cur_fold {
+                if has_cur {
+                    flush_doc(
+                        &mut by_fold,
+                        &cur_fold,
+                        std::mem::take(&mut min_tag),
+                        notes,
+                        journals,
+                    );
+                }
+                has_cur = true;
+                cur_fold.clear();
+                cur_fold.push_str(fold);
+                cur_note.clear();
+                cur_note.push_str(note_id);
+                min_tag.clear();
+                min_tag.push_str(tag);
+                notes = i64::from(sync_kind == 1);
+                journals = i64::from(sync_kind == 2);
+            } else {
+                if note_id != cur_note {
+                    cur_note.clear();
+                    cur_note.push_str(note_id);
+                    if sync_kind == 1 {
+                        notes += 1;
+                    } else {
+                        journals += 1;
+                    }
+                }
+                if cmp_nocase(tag, &min_tag).is_lt() {
+                    min_tag.clear();
+                    min_tag.push_str(tag);
+                }
+            }
+        }
+        if has_cur {
+            flush_doc(&mut by_fold, &cur_fold, min_tag, notes, journals);
+        }
+    }
+    {
+        // PK `(tag_folded, task_id, tag)` yields rows pre-grouped by
+        // `tag_folded` and `task_id`.
+        let mut stmt = conn
+            .prepare_cached(
+                "SELECT tag_folded, task_id, tag
+                   FROM task_tags
+                  WHERE sync_live = 1",
+            )
+            .map_err(failed)?;
+        let mut rows = stmt.query([]).map_err(failed)?;
+        let mut has_cur = false;
+        let mut cur_fold = String::new();
+        let mut cur_task = String::new();
+        let mut min_tag = String::new();
+        let mut tasks: i64 = 0;
+        let flush_task =
+            |by_fold: &mut BTreeMap<String, TagSummary>, fold: &str, name: String, t: i64| {
+                let entry = by_fold
+                    .entry(fold.trim().to_owned())
+                    .or_insert_with(|| TagSummary {
+                        name,
+                        color: None,
+                        icon: None,
+                        notes: 0,
+                        journals: 0,
+                        tasks: 0,
+                    });
+                entry.tasks += t;
+            };
+        while let Some(row) = rows.next().map_err(failed)? {
+            let fold = col_str(row, 0)?;
+            let task_id = col_str(row, 1)?;
+            let tag = col_str(row, 2)?;
+            if !has_cur || fold != cur_fold {
+                if has_cur {
+                    flush_task(&mut by_fold, &cur_fold, std::mem::take(&mut min_tag), tasks);
+                }
+                has_cur = true;
+                cur_fold.clear();
+                cur_fold.push_str(fold);
+                cur_task.clear();
+                cur_task.push_str(task_id);
+                min_tag.clear();
+                min_tag.push_str(tag);
+                tasks = 1;
+            } else {
+                if task_id != cur_task {
+                    cur_task.clear();
+                    cur_task.push_str(task_id);
+                    tasks += 1;
+                }
+                if tag < min_tag.as_str() {
+                    min_tag.clear();
+                    min_tag.push_str(tag);
+                }
+            }
+        }
+        if has_cur {
+            flush_task(&mut by_fold, &cur_fold, min_tag, tasks);
+        }
+    }
+    for (key, definition) in tag_admin::definitions(conn)? {
+        let entry = by_fold.entry(key).or_insert_with(|| TagSummary {
+            name: definition.id.clone(),
+            color: None,
+            icon: None,
+            notes: 0,
+            journals: 0,
+            tasks: 0,
+        });
+        entry.color = Some(definition.color);
+        entry.icon = definition.icon;
+    }
+    let mut out: Vec<TagSummary> = by_fold.into_values().collect();
+    out.sort_by(|a, b| {
+        (b.notes + b.journals + b.tasks)
+            .cmp(&(a.notes + a.journals + a.tasks))
+            .then_with(|| tags::fold(&a.name).cmp(&tags::fold(&b.name)))
+    });
+    Ok(Some(out))
 }
 
 #[cfg(test)]

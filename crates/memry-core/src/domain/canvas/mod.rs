@@ -205,7 +205,7 @@ fn owned_ids(conn: &Connection, owner_note_id: &str) -> Result<Vec<String>, Stor
     let mut statement = conn
         .prepare_cached(
             "SELECT c.id FROM canvases c
-             JOIN sync_items s ON s.item_type = ?1 AND s.item_id = c.id
+             CROSS JOIN sync_items s ON s.item_type = ?1 AND s.item_id = c.id
              WHERE c.owner_note_id = ?2 AND c.deleted_at IS NULL AND s.deleted_at IS NULL
              ORDER BY c.id",
         )
@@ -224,8 +224,8 @@ pub fn list_owned_by(conn: &Connection, owner_note_id: &str) -> Result<Vec<Canva
     let mut statement = conn
         .prepare_cached(&format!(
             "SELECT {}, s.payload FROM canvases c
+             CROSS JOIN sync_items s ON s.item_type = ?1 AND s.item_id = c.id
              LEFT JOIN item_icon_colors ic ON ic.item_type = 'canvas' AND ic.item_id = c.id
-             JOIN sync_items s ON s.item_type = ?1 AND s.item_id = c.id
              WHERE c.owner_note_id = ?2 AND c.deleted_at IS NULL AND s.deleted_at IS NULL
              ORDER BY c.id",
             store::COLUMNS

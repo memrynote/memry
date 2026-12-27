@@ -16,6 +16,7 @@ use crate::domain::notes::failed;
 use crate::domain::tag_objects::{self, Resolved};
 use crate::domain::tag_reads;
 use crate::domain::tags::tag_key;
+use crate::storage::tag_folds;
 
 use super::Search;
 
@@ -146,9 +147,119 @@ impl Search {
         })
     }
 
+    /// Indexed candidate items carrying at least one key in `target_keys` (or a
+    /// `/` descendant) AND every key in `and_keys`, plus undated markdown
+    /// header tags for those candidate notes (avoiding full-vault scans).
+    /// Returns `None` when unsettled non-ASCII folds exist so the caller falls
+    /// back to [`Self::tag_items`].
+    #[allow(clippy::type_complexity)]
+    fn tag_items_for(
+        &self,
+        target_keys: &[String],
+        and_keys: &[String],
+        include_tasks_and_inbox: bool,
+    ) -> Result<Option<(Vec<TagItem>, HashMap<String, Vec<String>>)>, StorageError> {
+        if self.data.read_blocking(tag_folds::has_owed)? {
+            return Ok(None);
+        }
+        let target_owned = target_keys.to_vec();
+        let and_owned = and_keys.to_vec();
+        let mut note_ids = self
+            .data
+            .read_blocking(move |data| folder_view::matching_note_ids(data, &target_owned))?;
+        let target_owned2 = target_keys.to_vec();
+        let idx_ids = self.index.read_blocking(move |index| {
+            note_stats::filed_tags::matching_header_note_ids(index, &target_owned2)
+        })?;
+        note_ids.extend(idx_ids);
+
+        for extra in &and_owned {
+            if note_ids.is_empty() {
+                break;
+            }
+            let e1 = vec![extra.clone()];
+            let e2 = vec![extra.clone()];
+            let mut next = self
+                .data
+                .read_blocking(move |data| folder_view::matching_note_ids(data, &e1))?;
+            let next_idx = self.index.read_blocking(move |index| {
+                note_stats::filed_tags::matching_header_note_ids(index, &e2)
+            })?;
+            next.extend(next_idx);
+            note_ids.retain(|id| next.contains(id));
+        }
+
+        let mut items = Vec::new();
+        let mut headers = HashMap::new();
+        if !note_ids.is_empty() {
+            let ids_json = id_list(note_ids.iter().map(String::as_str))?;
+            let ids_for_index = ids_json.clone();
+            let stats_with_dates = self.index.read_blocking(move |index| {
+                note_stats::filed_tags::file_tags_with_dates_of(index, &ids_for_index)
+            })?;
+            let files: HashMap<String, note_stats::FileTags> = stats_with_dates
+                .iter()
+                .map(|(id, (ft, _))| (id.clone(), ft.clone()))
+                .collect();
+            let (notes, ftypes) = self.data.read_blocking(move |data| {
+                let ftypes = file_types_of(data, &ids_json)?;
+                let notes = tag_reads::filed_notes_of(data, &files, &ids_json)?;
+                Ok((notes, ftypes))
+            })?;
+            for (id, (ft, undated)) in stats_with_dates {
+                if undated
+                    && !ft.header_tags.is_empty()
+                    && ftypes.get(&id).is_some_and(|t| t == "markdown")
+                {
+                    headers.insert(id, ft.header_tags);
+                }
+            }
+            items.extend(
+                notes
+                    .into_iter()
+                    .filter(|note| !note.tags.is_empty())
+                    .map(|note| TagItem {
+                        file_type: ftypes
+                            .get(&note.id)
+                            .cloned()
+                            .unwrap_or_else(|| "markdown".to_owned()),
+                        container: note.path.rsplit_once('/').map(|(dir, _)| dir.to_owned()),
+                        kind: ItemKind::Note,
+                        path: Some(note.path),
+                        id: note.id,
+                        title: note.title,
+                        emoji: note.emoji,
+                        icon_color: note.icon_color,
+                        tags: note.tags,
+                        created_at: note.created_at,
+                        modified_at: note.modified_at,
+                    }),
+            );
+        }
+
+        if include_tasks_and_inbox {
+            let t_keys = target_keys.to_vec();
+            let a_keys = and_keys.to_vec();
+            let more = self.data.read_blocking(move |data| {
+                folder_view::tasks_and_inbox_matching(data, &t_keys, &a_keys)
+            })?;
+            items.extend(more);
+        }
+        Ok(Some((items, headers)))
+    }
+
     /// The items carrying `tag` (or a `/` tag under it) and each of `and_tags`.
     pub fn tag_rows(&self, tag: &str, and_tags: &[String]) -> Result<Vec<Row>, StorageError> {
-        let items = self.tag_items()?;
+        let key = tag_key(tag);
+        let extra: Vec<String> = and_tags
+            .iter()
+            .map(|t| tag_key(t))
+            .filter(|e| !e.is_empty() && *e != key)
+            .collect();
+        let items = match self.tag_items_for(&[key], &extra, true)? {
+            Some((items, _)) => items,
+            None => self.tag_items()?,
+        };
         let picked: Vec<TagItem> = folder_view::tagged(&items, tag, and_tags)
             .into_iter()
             .cloned()
@@ -169,7 +280,16 @@ impl Search {
         tag: &str,
         and_tags: &[String],
     ) -> Result<Vec<String>, StorageError> {
-        let items = self.tag_items()?;
+        let key = tag_key(tag);
+        let extra: Vec<String> = and_tags
+            .iter()
+            .map(|t| tag_key(t))
+            .filter(|e| !e.is_empty() && *e != key)
+            .collect();
+        let items = match self.tag_items_for(&[key], &extra, false)? {
+            Some((items, _)) => items,
+            None => self.tag_items()?,
+        };
         Ok(folder_view::tagged(&items, tag, and_tags)
             .into_iter()
             .filter(|item| item.kind == ItemKind::Note)
@@ -192,8 +312,18 @@ impl Search {
         };
         let own = family[0].clone();
         let in_family: HashSet<&str> = family.iter().map(String::as_str).collect();
+        let extra: Vec<String> = and_tags
+            .iter()
+            .map(|t| tag_key(t))
+            .filter(|e| !e.is_empty() && !in_family.contains(e.as_str()))
+            .collect();
+        let (items, raw_headers): (Vec<TagItem>, Vec<(String, Vec<String>)>) =
+            match self.tag_items_for(&family, &extra, true)? {
+                Some((items, header_map)) => (items, header_map.into_iter().collect()),
+                None => (self.tag_items()?, self.object_headers()?),
+            };
         let mut headers: HashMap<String, Vec<String>> = HashMap::new();
-        for (id, header) in self.object_headers()? {
+        for (id, header) in raw_headers {
             let members: Vec<String> = header
                 .iter()
                 .map(|tag| tag_key(tag))
@@ -203,32 +333,61 @@ impl Search {
                 headers.insert(id, members);
             }
         }
-        let items = self.tag_items()?;
-        let member_of = |item: &TagItem| -> Option<String> {
-            let tags: Vec<String> = match item.kind {
-                ItemKind::Inbox => return None,
-                ItemKind::Note => headers.get(&item.id).cloned().unwrap_or_default(),
-                ItemKind::Task => item
-                    .tags
-                    .iter()
-                    .map(|tag| tag_key(tag))
-                    .filter(|key| in_family.contains(key.as_str()))
-                    .collect(),
-            };
-            if tags.contains(&own) {
-                Some(own.clone())
-            } else {
-                tags.into_iter().next()
+        let extra_all: Vec<String> = and_tags
+            .iter()
+            .map(|t| tag_key(t))
+            .filter(|e| !e.is_empty())
+            .collect();
+        let folded_tags: Vec<Vec<String>> = items
+            .iter()
+            .map(|item| item.tags.iter().map(|raw| tag_key(raw)).collect())
+            .collect();
+        let carries_key = |keys: &[String], target: &str| -> bool {
+            keys.iter()
+                .any(|k| k == target || k.strip_prefix(target).is_some_and(|r| r.starts_with('/')))
+        };
+        let member_of = |item: &TagItem, keys: &[String]| -> Option<String> {
+            match item.kind {
+                ItemKind::Inbox => None,
+                ItemKind::Note => {
+                    let members = headers.get(&item.id)?;
+                    if members.iter().any(|m| m == &own) {
+                        Some(own.clone())
+                    } else {
+                        members.first().cloned()
+                    }
+                }
+                ItemKind::Task => {
+                    let mut first: Option<&str> = None;
+                    for k in keys {
+                        if in_family.contains(k.as_str()) {
+                            if k == &own {
+                                return Some(own.clone());
+                            }
+                            if first.is_none() {
+                                first = Some(k.as_str());
+                            }
+                        }
+                    }
+                    first.map(str::to_owned)
+                }
             }
         };
         let mut seen = HashSet::new();
         let mut picked: Vec<(TagItem, Option<String>)> = Vec::new();
         for (index, member) in family.iter().enumerate() {
-            for item in folder_view::tagged(&items, member, and_tags) {
+            for (item, keys) in items.iter().zip(folded_tags.iter()) {
+                if !carries_key(keys, member)
+                    || !extra_all
+                        .iter()
+                        .all(|e| e == member || carries_key(keys, e))
+                {
+                    continue;
+                }
                 if seen.contains(&(item.kind as u8, item.id.as_str())) {
                     continue;
                 }
-                let via = member_of(item);
+                let via = member_of(item, keys);
                 if index > 0 && via.is_none() {
                     continue;
                 }
@@ -352,6 +511,23 @@ fn file_types(data: &rusqlite::Connection) -> Result<HashMap<String, String>, St
         .map_err(failed)?;
     let rows = statement
         .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+        .map_err(failed)?;
+    rows.collect::<Result<_, _>>().map_err(failed)
+}
+
+/// File types for only the note ids in the JSON array `ids`.
+fn file_types_of(
+    data: &rusqlite::Connection,
+    ids: &str,
+) -> Result<HashMap<String, String>, StorageError> {
+    let mut statement = data
+        .prepare_cached(
+            "SELECT note_id, file_type FROM note_files
+              WHERE note_id IN (SELECT value FROM json_each(?1))",
+        )
+        .map_err(failed)?;
+    let rows = statement
+        .query_map([ids], |row| Ok((row.get(0)?, row.get(1)?)))
         .map_err(failed)?;
     rows.collect::<Result<_, _>>().map_err(failed)
 }

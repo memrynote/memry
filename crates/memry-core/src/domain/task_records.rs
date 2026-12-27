@@ -216,41 +216,7 @@ pub struct FieldHolders {
 
 /// Every live task's tags and filled fields, live as [`all`] reads it.
 pub fn field_holders(conn: &Connection) -> Result<FieldHolders, StorageError> {
-    let mut statement = conn
-        .prepare(
-            "SELECT s.item_id, s.payload
-               FROM sync_items s
-               JOIN tasks t ON t.id = s.item_id
-              WHERE s.item_type = 'task'
-                AND s.deleted_at IS NULL
-                AND t.deleted_at IS NULL
-                AND s.payload IS NOT NULL
-              ORDER BY t.position, t.id",
-        )
-        .map_err(failed)?;
-    let rows = statement
-        .query_map(params![], |row| {
-            Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
-        })
-        .map_err(failed)?;
-    let mut out = FieldHolders::default();
-    for row in rows {
-        let (id, payload) = row.map_err(failed)?;
-        let Ok(Value::Object(object)) = serde_json::from_str::<Value>(&payload) else {
-            out.unreadable.push(id);
-            continue;
-        };
-        let fields = versioned::plain(object.get("fields"))
-            .into_iter()
-            .map(|(name, _)| name)
-            .collect();
-        out.holders.push(TaskFieldHolder {
-            tags: strings(&object, "tags"),
-            fields,
-            id,
-        });
-    }
-    Ok(out)
+    crate::domain::task_field_holders::load(conn)
 }
 
 /// One live task, or `None`. Reads that one row and its own project's
