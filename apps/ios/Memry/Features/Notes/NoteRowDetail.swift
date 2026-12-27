@@ -177,10 +177,12 @@ struct NoteRowDetailsLoader: ViewModifier {
 final class NoteRowDetailCache {
     private final class Entry {
         let source: NoteListDetail
+        let accent: AccentColor.Palette
         let rendered: NoteRowDetail
 
-        init(source: NoteListDetail, rendered: NoteRowDetail) {
+        init(source: NoteListDetail, accent: AccentColor.Palette, rendered: NoteRowDetail) {
             self.source = source
+            self.accent = accent
             self.rendered = rendered
         }
     }
@@ -246,12 +248,13 @@ final class NoteRowDetailCache {
             cache.removeObject(forKey: key)
             return nil
         }
-        if let entry = cache.object(forKey: key), entry.source == raw {
+        let accent = AccentRuntime.palette
+        if let entry = cache.object(forKey: key), entry.source == raw, entry.accent == accent {
             hits += 1
             return entry.rendered
         }
         let rendered = NoteRowDetail(raw)
-        cache.setObject(Entry(source: raw, rendered: rendered), forKey: key)
+        cache.setObject(Entry(source: raw, accent: accent, rendered: rendered), forKey: key)
         misses += 1
         return rendered
     }

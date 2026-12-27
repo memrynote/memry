@@ -130,6 +130,7 @@ struct VaultListView: View {
                             settings: settings,
                             notes: {
                                 NotesListView(model: sharedBrowse)
+                                    .id(ObjectIdentifier(sharedBrowse))
                             }, tasks: {
                                 TasksTabContent(store: tasksStore, failure: tasksFailure)
                             }, journal: {

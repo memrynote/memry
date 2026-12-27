@@ -248,15 +248,29 @@ extension VaultOutline {
         return out
     }
 
+    /// Folds `text` to lowercase ASCII bytes only when every grapheme maps 1:1
+    /// to a single ASCII byte. Multi-byte expansions such as `ß` → `"ss"`,
+    /// `ﬁ` → `"fi"`, or `ﬆ` → `"st"` return `nil` so callers fall back to
+    /// Foundation's exact `range(of:options:)` and never match half-expansions.
     private static func foldedASCIIBytes(of text: String) -> [UInt8]? {
         if let ascii = asciiLowercaseBytes(of: text) {
             return ascii
         }
-        let folded = text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
-        for byte in folded.utf8 where byte >= 128 {
-            return nil
+        var out: [UInt8] = []
+        out.reserveCapacity(text.utf8.count)
+        for char in text {
+            let grapheme = String(char)
+            if let ascii = asciiLowercaseBytes(of: grapheme), ascii.count == 1 {
+                out.append(ascii[0])
+                continue
+            }
+            let folded = grapheme.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+            guard folded.utf8.count == 1, let byte = folded.utf8.first, byte < 128 else {
+                return nil
+            }
+            out.append(byte)
         }
-        return Array(folded.utf8)
+        return out
     }
 
     private static func asciiContains(_ haystack: [UInt8], _ needle: [UInt8]) -> Bool {

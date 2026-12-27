@@ -147,7 +147,10 @@ struct VaultTasksScope<Content: View>: View {
             }
             // A pass paused for heat resumes once the device cools.
             .onReceive(Self.posts(ProcessInfo.thermalStateDidChangeNotification)) { _ in textIndexer?.schedule() }
-            .onDisappear { textIndexer?.cancel() }
+            .onDisappear {
+                searchIndex?.cancel()
+                textIndexer?.cancel()
+            }
             .environment(\.vaultProjects, store?.projects ?? [])
             .environment(\.whiteboards, secureStore.map { CoreWhiteboardBoards(vault: vault, store: $0, executor: .shared) })
             // Pull and push on every return to the foreground, whichever tab
@@ -244,7 +247,10 @@ struct VaultTasksScope<Content: View>: View {
         guard store?.vaultId != vault.id() else { return }
         store = nil
         failure = nil
+        searchIndex?.cancel()
+        searchIndex = nil
         textIndexer?.cancel()
+        textIndexer = nil
         // A vault whose index will not open still browses; its screens then
         // have no search, as `VaultBrowseViewModel` does.
         let search = sharedSearch.resolve(vault: vault, executor: .shared)

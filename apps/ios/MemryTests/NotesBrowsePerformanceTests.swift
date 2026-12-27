@@ -1,5 +1,6 @@
 import Foundation
 import MemryCore
+import SwiftUI
 import Synchronization
 import Testing
 
@@ -149,7 +150,7 @@ private enum ReferenceBrowse {
 }
 
 @MainActor
-@Suite("Lazy NoteRowDetail cache")
+@Suite("Lazy NoteRowDetail cache", .serialized)
 struct NoteRowDetailCacheTests {
     @Test("loadDetails formats zero rows eagerly and caches visible row lookups")
     func lazyFormatAndCacheHit() async throws {
@@ -259,6 +260,102 @@ struct NoteRowDetailCacheTests {
             Issue.record("expected note row for n1")
         }
     }
+
+    @Test("overlapping loadDetails calls drop stale out-of-order results")
+    func overlappingLoadDetailsDropsStaleResult() async throws {
+        final class GatedDetailsReader: NotesReading, @unchecked Sendable {
+            private let callCount = Mutex(0)
+            let firstEntered: AsyncStream<Void>
+            private let firstEnteredCont: AsyncStream<Void>.Continuation
+            private let firstRelease: AsyncStream<Void>
+            private let firstReleaseCont: AsyncStream<Void>.Continuation
+
+            init() {
+                (firstEntered, firstEnteredCont) = AsyncStream<Void>.makeStream()
+                (firstRelease, firstReleaseCont) = AsyncStream<Void>.makeStream()
+            }
+
+            func releaseFirst() {
+                firstReleaseCont.yield()
+                firstReleaseCont.finish()
+            }
+
+            func folders() async throws -> [FolderSummary] { [] }
+            func list() async throws -> [NoteSummary] { [] }
+            func read(id _: String) async throws -> NoteDetail? { nil }
+
+            func listDetails() async throws -> [NoteListDetail] {
+                let n = callCount.withLock { c -> Int in
+                    c += 1
+                    return c
+                }
+                if n == 1 {
+                    firstEnteredCont.yield()
+                    firstEnteredCont.finish()
+                    for await _ in firstRelease { break }
+                    return [
+                        makeDetail("n1", text: "Stale snippet", tags: ["old"]),
+                        makeDetail("n2", text: "Should be gone", tags: ["stale"]),
+                    ]
+                }
+                return [
+                    makeDetail("n1", text: "Fresh snippet", tags: ["new"]),
+                ]
+            }
+        }
+
+        let reader = GatedDetailsReader()
+        let model = VaultBrowseViewModel(reader: reader)
+
+        let older = Task { await model.loadDetails() }
+        for await _ in reader.firstEntered { break }
+
+        // Newer call finishes while older call is still suspended.
+        await model.loadDetails()
+        #expect(String(try #require(model.detail(for: "n1")).preview.characters) == "Fresh snippet")
+        #expect(model.detail(for: "n2") == nil)
+
+        // Older call now returns stale data and must be ignored.
+        reader.releaseFirst()
+        await older.value
+
+        let current = try #require(model.detail(for: "n1"))
+        #expect(String(current.preview.characters) == "Fresh snippet")
+        #expect(current.tags == ["new"])
+        #expect(model.detail(for: "n2") == nil)
+    }
+
+    @Test("changing accent palette invalidates cached wiki-link preview ink")
+    func accentChangeInvalidatesCachedDetail() async throws {
+        let original = AccentRuntime.palette
+        defer { AccentRuntime.set(original) }
+
+        AccentRuntime.set(AccentColor.palette(for: "#f97316"))
+        let reader = DynamicNotesReader(details: [makeDetail("n1", text: "See [[Roadmap]]")])
+        let model = VaultBrowseViewModel(reader: reader)
+        await model.loadDetails()
+
+        let first = try #require(model.detail(for: "n1"))
+        #expect(model.detailCache.misses == 1)
+        #expect(model.detailCache.hits == 0)
+
+        // Same accent hits cache.
+        _ = model.detail(for: "n1")
+        #expect(model.detailCache.hits == 1)
+
+        // Changing accent invalidates the cached entry immediately.
+        AccentRuntime.set(AccentColor.palette(for: "#6366f1"))
+        let updated = try #require(model.detail(for: "n1"))
+        #expect(model.detailCache.misses == 2)
+        #expect(String(updated.preview.characters) == String(first.preview.characters))
+        let firstLink = first.preview.runs.first { String(first.preview[$0.range].characters) == "Roadmap" }
+        let updatedLink = updated.preview.runs.first { String(updated.preview[$0.range].characters) == "Roadmap" }
+        let firstColor = try #require(firstLink?.foregroundColor)
+        let updatedColor = try #require(updatedLink?.foregroundColor)
+        let expectedHex = AccentColor.hex(of: AccentColor.palette(for: "#6366f1").ink.color)
+        #expect(AccentColor.hex(of: updatedColor) == expectedHex)
+        #expect(AccentColor.hex(of: updatedColor) != AccentColor.hex(of: firstColor))
+    }
 }
 
 @Suite("Memoized VaultOutline browse and search rows")
@@ -316,6 +413,37 @@ struct VaultOutlineMemoizationTests {
                 #expect(actual == expected, "search mismatch for query=\(query) sort=\(sort)")
             }
         }
+    }
+
+    @Test("searchRows rejects half-expansion false positives on multi-byte Unicode folds")
+    func searchRowsRejectsMultiByteFoldHalfExpansions() {
+        let outline = VaultOutline.build(
+            folders: [],
+            notes: [
+                makeNote("strasse", "straße"),
+                makeNote("asse", "aße"),
+                makeNote("file", "ﬁle"),
+                makeNote("stop", "ﬆop"),
+                makeNote("torbel", "Törbel"),
+                makeNote("cafe1", "café"),
+                makeNote("cafe2", "cafe\u{0301}"),
+            ]
+        )
+        let queries = ["as", "se", "s", "ss", "il", "fi", "top", "st", "torbel", "cafe"]
+        for sort in BrowseSort.allCases {
+            for query in queries {
+                let actual = outline.searchRows(query: query, sort: sort)
+                let expected = ReferenceBrowse.searchRows(outline: outline, query: query, sort: sort)
+                #expect(actual == expected, "half-expansion mismatch for query=\(query) sort=\(sort)")
+            }
+        }
+        #expect(outline.searchRows(query: "as", sort: .nameAscending).isEmpty)
+        #expect(outline.searchRows(query: "se", sort: .nameAscending).isEmpty)
+        #expect(outline.searchRows(query: "s", sort: .nameAscending).map(\.id).contains("note:asse") == false)
+        #expect(outline.searchRows(query: "il", sort: .nameAscending).isEmpty)
+        #expect(outline.searchRows(query: "top", sort: .nameAscending).isEmpty)
+        #expect(outline.searchRows(query: "torbel", sort: .nameAscending).map(\.id) == ["note:torbel"])
+        #expect(Set(outline.searchRows(query: "cafe", sort: .nameAscending).map(\.id)) == ["note:cafe1", "note:cafe2"])
     }
 
     @Test("browseRows hits cache on repeated renders and invalidates on insert, rename, delete and sort change")
@@ -486,5 +614,66 @@ final class CoreVaultSearchLifecycleTests {
 
         release.signal()
         try await blocker.value
+    }
+
+    @Test("VaultSearchIndex.cancel stops an active reindex and releases its Search handle")
+    func vaultSearchIndexCancelReleasesSearch() async throws {
+        final class HeldReindexSearch: VaultSearching, @unchecked Sendable {
+            let core: CoreVaultSearch
+            let entered: AsyncStream<Void>
+            private let enteredCont: AsyncStream<Void>.Continuation
+
+            init(core: CoreVaultSearch) {
+                self.core = core
+                (entered, enteredCont) = AsyncStream<Void>.makeStream()
+            }
+
+            func search(query: String, filter: SearchFilter?, limit: UInt32) async throws -> SearchGroups {
+                try await core.search(query: query, filter: filter, limit: limit)
+            }
+            func semanticModelLoaded() async -> Bool { await core.semanticModelLoaded() }
+            func backlinks(noteId: String, order: BacklinkOrder) async throws -> [Backlink] {
+                try await core.backlinks(noteId: noteId, order: order)
+            }
+            func linksTo(targetId: String, order: BacklinkOrder) async throws -> [BacklinkRow] {
+                try await core.linksTo(targetId: targetId, order: order)
+            }
+            func unlinkedMentions(targetId: String) async throws -> [UnlinkedMention] {
+                try await core.unlinkedMentions(targetId: targetId)
+            }
+
+            func reindex() async throws {
+                enteredCont.yield()
+                enteredCont.finish()
+                try await Task.sleep(for: .seconds(30))
+            }
+        }
+
+        let vault = try await opener.open("cancel-reindex-0123456")
+        weak var weakSearch: Search?
+        var index: VaultSearchIndex?
+        let entered: AsyncStream<Void>
+        do {
+            let core = try CoreVaultSearch(vault: vault, executor: executor, reindexExecutor: .background)
+            weakSearch = core.search
+            let held = HeldReindexSearch(core: core)
+            entered = held.entered
+            index = VaultSearchIndex(search: held, debounce: .zero)
+        }
+
+        index?.schedule()
+        for await _ in entered { break }
+
+        index?.cancel()
+        await index?.settle()
+        #expect(index?.failure == nil, "cancelled reindex must not record a user-facing failure")
+        #expect(index?.completed == 0)
+
+        index = nil
+        // Allow cancelled task teardown to finish releasing its closures.
+        for _ in 0 ..< 20 where weakSearch != nil {
+            await Task.yield()
+        }
+        #expect(weakSearch == nil, "cancelling and dropping VaultSearchIndex must release CoreVaultSearch")
     }
 }

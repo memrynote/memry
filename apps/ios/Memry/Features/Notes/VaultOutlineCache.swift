@@ -35,6 +35,7 @@ final class VaultOutlineCache: Sendable {
     }
 
     private struct State: Sendable {
+        var localeIdentifier = Locale.current.identifier
         var sortedRootRows: [BrowseSort: [BrowseRow]] = [:]
         var sortedUnplacedRows: [BrowseSort: [BrowseRow]] = [:]
         var sortedFolderRows: [FolderSortKey: [BrowseRow]] = [:]
@@ -45,6 +46,18 @@ final class VaultOutlineCache: Sendable {
         var lastSearch: LastSearch?
         var browseHits = 0
         var browseMisses = 0
+
+        mutating func invalidateIfLocaleChanged(_ currentLocale: String) {
+            guard localeIdentifier != currentLocale else { return }
+            localeIdentifier = currentLocale
+            sortedRootRows.removeAll(keepingCapacity: true)
+            sortedUnplacedRows.removeAll(keepingCapacity: true)
+            sortedFolderRows.removeAll(keepingCapacity: true)
+            sortedFolderNotes.removeAll(keepingCapacity: true)
+            lastBrowse = nil
+            sortedSearchEntries.removeAll(keepingCapacity: true)
+            lastSearch = nil
+        }
     }
 
     private let state = OSAllocatedUnfairLock(initialState: State())
@@ -53,7 +66,9 @@ final class VaultOutlineCache: Sendable {
     var browseMisses: Int { state.withLock { $0.browseMisses } }
 
     func cachedBrowseRows(expanded: Set<String>, sort: BrowseSort) -> [BrowseRow]? {
-        state.withLock { box in
+        let locale = Locale.current.identifier
+        return state.withLock { box in
+            box.invalidateIfLocaleChanged(locale)
             if let last = box.lastBrowse, last.sort == sort, last.expanded == expanded {
                 box.browseHits += 1
                 return last.rows
@@ -64,13 +79,22 @@ final class VaultOutlineCache: Sendable {
     }
 
     func storeBrowseRows(_ rows: [BrowseRow], expanded: Set<String>, sort: BrowseSort) {
-        state.withLock { $0.lastBrowse = LastBrowse(expanded: expanded, sort: sort, rows: rows) }
+        let locale = Locale.current.identifier
+        state.withLock { box in
+            box.invalidateIfLocaleChanged(locale)
+            box.lastBrowse = LastBrowse(expanded: expanded, sort: sort, rows: rows)
+        }
     }
 
     func sortedRootRows(for sort: BrowseSort, build: () -> [BrowseRow]) -> [BrowseRow] {
-        if let hit = state.withLock({ $0.sortedRootRows[sort] }) { return hit }
+        let locale = Locale.current.identifier
+        if let hit = state.withLock({ box -> [BrowseRow]? in
+            box.invalidateIfLocaleChanged(locale)
+            return box.sortedRootRows[sort]
+        }) { return hit }
         let built = build()
         return state.withLock { box in
+            box.invalidateIfLocaleChanged(locale)
             if let existing = box.sortedRootRows[sort] { return existing }
             box.sortedRootRows[sort] = built
             return built
@@ -78,9 +102,14 @@ final class VaultOutlineCache: Sendable {
     }
 
     func sortedUnplacedRows(for sort: BrowseSort, build: () -> [BrowseRow]) -> [BrowseRow] {
-        if let hit = state.withLock({ $0.sortedUnplacedRows[sort] }) { return hit }
+        let locale = Locale.current.identifier
+        if let hit = state.withLock({ box -> [BrowseRow]? in
+            box.invalidateIfLocaleChanged(locale)
+            return box.sortedUnplacedRows[sort]
+        }) { return hit }
         let built = build()
         return state.withLock { box in
+            box.invalidateIfLocaleChanged(locale)
             if let existing = box.sortedUnplacedRows[sort] { return existing }
             box.sortedUnplacedRows[sort] = built
             return built
@@ -89,9 +118,14 @@ final class VaultOutlineCache: Sendable {
 
     func sortedFolderRows(path: String, depth: Int, sort: BrowseSort, build: () -> [BrowseRow]) -> [BrowseRow] {
         let key = FolderSortKey(path: path, depth: depth, sort: sort)
-        if let hit = state.withLock({ $0.sortedFolderRows[key] }) { return hit }
+        let locale = Locale.current.identifier
+        if let hit = state.withLock({ box -> [BrowseRow]? in
+            box.invalidateIfLocaleChanged(locale)
+            return box.sortedFolderRows[key]
+        }) { return hit }
         let built = build()
         return state.withLock { box in
+            box.invalidateIfLocaleChanged(locale)
             if let existing = box.sortedFolderRows[key] { return existing }
             box.sortedFolderRows[key] = built
             return built
@@ -100,9 +134,14 @@ final class VaultOutlineCache: Sendable {
 
     func sortedFolderNotes(path: String, sort: BrowseSort, build: () -> [NoteSummary]) -> [NoteSummary] {
         let key = FolderNotesKey(path: path, sort: sort)
-        if let hit = state.withLock({ $0.sortedFolderNotes[key] }) { return hit }
+        let locale = Locale.current.identifier
+        if let hit = state.withLock({ box -> [NoteSummary]? in
+            box.invalidateIfLocaleChanged(locale)
+            return box.sortedFolderNotes[key]
+        }) { return hit }
         let built = build()
         return state.withLock { box in
+            box.invalidateIfLocaleChanged(locale)
             if let existing = box.sortedFolderNotes[key] { return existing }
             box.sortedFolderNotes[key] = built
             return built
@@ -120,20 +159,31 @@ final class VaultOutlineCache: Sendable {
     }
 
     func cachedSearch(needle: String, sort: BrowseSort) -> [BrowseRow]? {
-        state.withLock { box in
+        let locale = Locale.current.identifier
+        return state.withLock { box in
+            box.invalidateIfLocaleChanged(locale)
             guard let last = box.lastSearch, last.sort == sort, last.needle == needle else { return nil }
             return last.rows
         }
     }
 
     func storeSearch(_ rows: [BrowseRow], needle: String, sort: BrowseSort) {
-        state.withLock { $0.lastSearch = LastSearch(needle: needle, sort: sort, rows: rows) }
+        let locale = Locale.current.identifier
+        state.withLock { box in
+            box.invalidateIfLocaleChanged(locale)
+            box.lastSearch = LastSearch(needle: needle, sort: sort, rows: rows)
+        }
     }
 
     func sortedSearchEntries(for sort: BrowseSort, build: () -> [FoldedNote]) -> [FoldedNote] {
-        if let hit = state.withLock({ $0.sortedSearchEntries[sort] }) { return hit }
+        let locale = Locale.current.identifier
+        if let hit = state.withLock({ box -> [FoldedNote]? in
+            box.invalidateIfLocaleChanged(locale)
+            return box.sortedSearchEntries[sort]
+        }) { return hit }
         let built = build()
         return state.withLock { box in
+            box.invalidateIfLocaleChanged(locale)
             if let existing = box.sortedSearchEntries[sort] { return existing }
             box.sortedSearchEntries[sort] = built
             return built
@@ -141,8 +191,10 @@ final class VaultOutlineCache: Sendable {
     }
 
     func cachedSortedRootNotes(for sort: BrowseSort) -> [NoteSummary]? {
-        state.withLock { box in
-            box.sortedRootRows[sort]?.compactMap { row -> NoteSummary? in
+        let locale = Locale.current.identifier
+        return state.withLock { box in
+            box.invalidateIfLocaleChanged(locale)
+            return box.sortedRootRows[sort]?.compactMap { row -> NoteSummary? in
                 if case let .note(note) = row.kind { return note }
                 return nil
             }

@@ -91,6 +91,7 @@ final class VaultBrowseViewModel {
     private var hasLoaded = false
     @ObservationIgnored private var vaultListsStale = false
     @ObservationIgnored private var vaultListsGeneration = 0
+    @ObservationIgnored private var detailsLoadGeneration = 0
 
     /// Notes and tags safe to seed a newly pushed `NoteReadView`. Empty while
     /// an in-note mutation is still refreshing the browse snapshot so a pushed
@@ -214,14 +215,18 @@ final class VaultBrowseViewModel {
     /// Re-reads the detailed rows' raw previews and tags off `@MainActor`.
     /// Visible rows lazily format `NoteRowDetail` through `detail(for:)`.
     func loadDetails() async {
+        detailsLoadGeneration += 1
+        let generation = detailsLoadGeneration
         do {
             let rows = try await reader.listDetails()
             try Task.checkCancellation()
+            guard generation == detailsLoadGeneration else { return }
             let previous = detailCache.rawSnapshot
             let diff = await Task.detached(priority: .userInitiated) {
                 NoteRowDetailCache.diff(rows: rows, against: previous)
             }.value
             try Task.checkCancellation()
+            guard generation == detailsLoadGeneration else { return }
             guard diff.changed else { return }
             detailCache.replace(with: diff.indexed, removedIds: diff.removedIds)
             detailsRevision += 1
