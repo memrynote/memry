@@ -16,8 +16,7 @@ import {
 import { showFailureToast, useCachedPromise, usePromise } from "@raycast/utils";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Cli } from "./cli/locate";
-import { readiness } from "./cli/readiness";
-import { performAction, ReadinessView } from "./cli/readiness-ui";
+import { performAction, ReadinessView, useReadiness } from "./cli/readiness-ui";
 import { listWrite } from "./list-write";
 import { HIT_KINDS, hitKind } from "./model/search-hit";
 import type { HitKind, SearchHit } from "./model/search-hit";
@@ -43,7 +42,7 @@ const KIND: Record<HitKind, { label: string; plural: string; icon: Icon }> = {
 };
 
 export default function Command() {
-  const { data: ready, error } = usePromise(readiness);
+  const { data: ready, error } = useReadiness();
   if (error) {
     return (
       <List>

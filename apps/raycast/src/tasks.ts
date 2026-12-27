@@ -29,10 +29,15 @@ export function sectionArgs(now: Date): Record<TaskSection, string[]> {
   };
 }
 
+/**
+ * Fetches overdue, today, and upcoming (tomorrow through `UPCOMING_DAYS` days ahead) open tasks in
+ * a single CLI invocation via `tasks list --due-after 0000-01-01 --due-before <until>`. The lower
+ * bound excludes undated tasks (`"" < "0000-01-01"` in `crates/memrynote-cli/src/tasks.rs`).
+ */
 export async function listTasks(cli: Cli, now = new Date()): Promise<TaskList> {
-  const args = sectionArgs(now);
-  const lists = await Promise.all(TASK_SECTIONS.map((section) => runMemry(cli, args[section])));
-  return { today: localDate(now), tasks: lists.flatMap(parseTasks) };
+  const until = localDate(addDays(now, 1 + UPCOMING_DAYS));
+  const output = await runMemry(cli, ["tasks", "list", "--due-after", "0000-01-01", "--due-before", until]);
+  return { today: localDate(now), tasks: parseTasks(output) };
 }
 
 /** The section of an open task against the local day `today`; none for a done task or one without a due date. */

@@ -3,15 +3,14 @@ import type { LaunchProps } from "@raycast/api";
 import { showFailureToast, useForm, usePromise } from "@raycast/utils";
 import { useRef } from "react";
 import type { Cli } from "./cli/locate";
-import { readiness } from "./cli/readiness";
-import { performAction, ReadinessView } from "./cli/readiness-ui";
+import { performAction, ReadinessView, useReadiness } from "./cli/readiness-ui";
 import { noteLink } from "./links";
 import { createNote, DEFAULT_FOLDER, listFolders } from "./notes";
 import type { NoteFormValues } from "./notes";
 import { openInApp } from "./open-in-app";
 
 export default function Command({ draftValues }: LaunchProps<{ draftValues: NoteFormValues }>) {
-  const { data: ready, error } = usePromise(readiness);
+  const { data: ready, error } = useReadiness();
   if (error) {
     return (
       <List>
