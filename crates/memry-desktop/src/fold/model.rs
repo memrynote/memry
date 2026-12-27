@@ -7,6 +7,7 @@ use serde_json::{Map, Value};
 
 use crate::web::extract::utils::js::{is_js_whitespace, trim as js_trim};
 
+use super::engine::local_brief_idx;
 use super::sections::ParsedChunk;
 use super::text::{count_words, is_cjk};
 use super::{FoldKey, FoldLevel, FoldSection};
@@ -36,15 +37,43 @@ pub struct ChunkAi {
 /// sentence indices inside each paragraph. Strings come back trimmed (zod's `.trim()`) and
 /// unknown keys dropped. The error names the first problem.
 pub fn chunk_ai(value: &Value, chunk: &ParsedChunk) -> Result<ChunkAi, String> {
+    parse_chunk_ai(value, chunk, None)
+}
+
+/// Validates a live model reply against `chunk`.
+///
+/// Enforces the same shape, paragraph count, required text fields, and sentence-index bounds as
+/// [`chunk_ai`], except an empty `brief: []` array for a paragraph falls back to
+/// [`local_brief_idx`] so valid model summaries (`sectionTakeaway`, `key`, `takeaway`, `topic`,
+/// `evidence`, and non-empty sibling `brief` entries) are preserved instead of failing the chunk.
+/// Unsafe replies (empty `paragraphs: []`, wrong paragraph count, non-array or out-of-range
+/// indices, blank strings, or missing fields) are still rejected.
+pub fn model_chunk_ai(
+    value: &Value,
+    chunk: &ParsedChunk,
+    language: &str,
+) -> Result<ChunkAi, String> {
+    parse_chunk_ai(value, chunk, Some(language))
+}
+
+fn parse_chunk_ai(
+    value: &Value,
+    chunk: &ParsedChunk,
+    fallback_brief_lang: Option<&str>,
+) -> Result<ChunkAi, String> {
+    let require_non_empty_brief = fallback_brief_lang.is_none();
     let object = as_object(value, "reply")?;
     let section_takeaway = line(object, "sectionTakeaway")?;
-    let paragraphs = object
+    let mut paragraphs = object
         .get("paragraphs")
         .and_then(Value::as_array)
         .ok_or("paragraphs: expected an array")?
         .iter()
         .enumerate()
-        .map(|(i, p)| paragraph(p).map_err(|error| format!("paragraphs[{i}].{error}")))
+        .map(|(i, p)| {
+            paragraph(p, require_non_empty_brief)
+                .map_err(|error| format!("paragraphs[{i}].{error}"))
+        })
         .collect::<Result<Vec<_>, _>>()?;
     // `superRefine` runs only on a reply of the right shape.
     if paragraphs.len() != chunk.paragraphs.len() {
@@ -54,7 +83,7 @@ pub fn chunk_ai(value: &Value, chunk: &ParsedChunk) -> Result<ChunkAi, String> {
             paragraphs.len()
         ));
     }
-    for (i, (p, source)) in paragraphs.iter().zip(&chunk.paragraphs).enumerate() {
+    for (i, (p, source)) in paragraphs.iter_mut().zip(&chunk.paragraphs).enumerate() {
         let count = source.sentences.len();
         if p.brief
             .iter()
@@ -62,6 +91,15 @@ pub fn chunk_ai(value: &Value, chunk: &ParsedChunk) -> Result<ChunkAi, String> {
             .any(|&n| n as usize >= count)
         {
             return Err(format!("paragraph {i}: sentence index out of range"));
+        }
+        if p.brief.is_empty() {
+            let fallback = fallback_brief_lang
+                .map(|language| local_brief_idx(&source.sentences, language))
+                .unwrap_or_default();
+            if fallback.is_empty() {
+                return Err(format!("paragraphs[{i}].brief: empty"));
+            }
+            p.brief = fallback;
         }
     }
     Ok(ChunkAi {
@@ -115,11 +153,11 @@ fn indices(object: &Map<String, Value>, field: &str, min_one: bool) -> Result<Ve
         .collect()
 }
 
-fn paragraph(value: &Value) -> Result<ChunkParagraphAi, String> {
+fn paragraph(value: &Value, require_non_empty_brief: bool) -> Result<ChunkParagraphAi, String> {
     let object = as_object(value, "paragraph")?;
     let key = as_object(object.get("key").unwrap_or(&Value::Null), "key")?;
     Ok(ChunkParagraphAi {
-        brief: indices(object, "brief", true)?,
+        brief: indices(object, "brief", require_non_empty_brief)?,
         key: FoldKey {
             takeaway: line(key, "takeaway").map_err(|e| format!("key.{e}"))?,
             reason: line(key, "reason").map_err(|e| format!("key.{e}"))?,
