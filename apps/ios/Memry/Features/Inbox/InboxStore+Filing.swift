@@ -66,10 +66,12 @@ extension InboxStore {
         }
         trackFiled(filedAction, ok: filed)
         guard filed else { return }
+        NotificationCenter.default.post(name: NoteReadViewModel.vaultChanged, object: nil)
         forgetReminderNotifications(for: item)
         let message = sidebarFallback ? InboxCopy.embedFellBackToLink : InboxCopy.filedTo(InboxFolderName.leaf(folder))
         showToast(message) { [weak self] in
             await self?.write { try $0.undoFile(id: id) }
+            NotificationCenter.default.post(name: NoteReadViewModel.vaultChanged, object: nil)
             self?.showToast(InboxCopy.changesUndone)
         }
     }
@@ -107,6 +109,7 @@ extension InboxStore {
             let path = "attachments/\(ownerId)/\(name)"
             let marked = await writeRemoving([id]) { try $0.markFiled(id: id, filedTo: path, action: "linked") }
             trackFiled("linked", ok: marked != nil)
+            if marked != nil { NotificationCenter.default.post(name: NoteReadViewModel.vaultChanged, object: nil) }
             if imageMode != .link || item.itemType != "image" { showToast(InboxCopy.linkedToNotes(notes.count)) }
             return
         }
@@ -116,6 +119,7 @@ extension InboxStore {
         }) != nil
         trackFiled("linked", ok: linked)
         guard linked else { return }
+        NotificationCenter.default.post(name: NoteReadViewModel.vaultChanged, object: nil)
         forgetReminderNotifications(for: item)
         showToast(InboxCopy.linkedToNotes(notes.count))
     }
@@ -140,6 +144,7 @@ extension InboxStore {
             processed += 1
         }
         trackBulk(.inboxFiled, "filed", processed: processed == 0 ? nil : processed)
+        if processed > 0 { NotificationCenter.default.post(name: NoteReadViewModel.vaultChanged, object: nil) }
         let name = InboxFolderName.leaf(folder)
         showToast(processed == ids.count
             ? InboxCopy.filedItemsTo(processed, name)
@@ -158,6 +163,7 @@ extension InboxStore {
         let converted = await writeRemoving([id], { try $0.convertToNote(id: id, localNow: now) }) != nil
         trackFiled("note", ok: converted)
         guard converted else { return }
+        NotificationCenter.default.post(name: NoteReadViewModel.vaultChanged, object: nil)
         forgetReminderNotifications(for: item)
         showToast(InboxCopy.convertedTo(InboxCopy.convertNote))
     }
@@ -194,6 +200,7 @@ extension InboxStore {
         let converted = await writeRemoving([id], { try $0.convertToReminder(id: id, remindAtMs: when, localNow: now) }) != nil
         trackFiled("reminder", ok: converted)
         guard converted else { return }
+        NotificationCenter.default.post(name: NoteReadViewModel.vaultChanged, object: nil)
         forgetReminderNotifications(for: item)
         showToast(InboxCopy.convertedTo(InboxCopy.convertReminder))
     }

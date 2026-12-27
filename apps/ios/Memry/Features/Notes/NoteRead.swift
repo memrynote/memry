@@ -61,6 +61,8 @@ final class NoteReadViewModel {
 
     /// Resolves an attachment's relative `localPath`; any vault open moves the default's directory (#5847).
     let attachmentURL: @Sendable (String) -> URL
+    /// Vault-scoped shared lookup index store, when opened inside a vault session.
+    @ObservationIgnored let linkIndexStore: VaultLinkIndexStore?
 
     private(set) var phase: Phase = .loading
     private(set) var fetch: Fetch = .idle
@@ -89,21 +91,16 @@ final class NoteReadViewModel {
         filler: (any VaultFilling)? = nil, reachability: (any Reachability)? = nil,
         attachmentURL: @escaping @Sendable (String) -> URL = AttachmentPaths.url(for:),
         initialNotes: [NoteSummary] = [],
-        initialTags: [TagSummary] = []
+        initialTags: [TagSummary] = [],
+        linkIndexStore: VaultLinkIndexStore? = nil
     ) {
         self.route = route
         self.reader = reader
         self.filler = filler
         self.reachability = reachability
         self.attachmentURL = attachmentURL
-        if !initialNotes.isEmpty {
-            applyVaultNotes(initialNotes)
-            vaultNotesLoaded = true
-        }
-        if !initialTags.isEmpty {
-            applyVaultTags(initialTags)
-            vaultTagsLoaded = true
-        }
+        self.linkIndexStore = linkIndexStore
+        applyInitialVaultSeed(notes: initialNotes, tags: initialTags)
     }
 
     /// Fetches this note's body, then re-reads it.
@@ -275,20 +272,15 @@ final class NoteReadViewModel {
         }
     }
 
-    /// Every note in this vault, for link validation and pickers (N602).
-    var vaultNotes: [NoteSummary] = []
-    var vaultTitles: Set<String> = []
-    /// Each note's case-folded `folder/title` path, for path-form links.
-    var vaultPaths: Set<String> = []
-    /// Each note's emoji by lowercased title, cached when `vaultNotes` updates.
-    var vaultNoteIcons: [String: String] = [:]
-    /// Pre-folded titles for `@` mention ranking, cached when `vaultNotes` updates.
-    var vaultMentionIndex: [EditorSuggestions.IndexedTitle] = []
-
-    /// Every tag's chosen colour, lowercased name to palette name or hex.
-    var tagColors: [String: String] = [:]
-    /// Every tag in the vault, most used first, for the tag field's search.
-    var vaultTagNames: [String] = []
+    /// Shared immutable lookup tables for wiki-links, mentions and tags (N602).
+    var linkIndex: VaultLinkIndex = .empty
+    var vaultNotes: [NoteSummary] { linkIndex.notes }
+    var vaultTitles: Set<String> { linkIndex.titles }
+    var vaultPaths: Set<String> { linkIndex.paths }
+    var vaultNoteIcons: [String: String] { linkIndex.noteIcons }
+    var vaultMentionIndex: [EditorSuggestions.IndexedTitle] { linkIndex.mentionIndex }
+    var tagColors: [String: String] { linkIndex.tagColors }
+    var vaultTagNames: [String] { linkIndex.tagNames }
     @ObservationIgnored var vaultNotesLoaded = false
     @ObservationIgnored var vaultTagsLoaded = false
 
@@ -307,6 +299,7 @@ final class NoteReadViewModel {
     /// re-fetching the entire vault's notes and tags.
     func reload(refreshVault: Bool = false) async {
         if refreshVault {
+            linkIndexStore?.invalidate()
             NotificationCenter.default.post(name: Self.vaultChanged, object: nil)
         }
         if case .ready = phase {

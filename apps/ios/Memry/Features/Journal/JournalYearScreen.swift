@@ -16,6 +16,7 @@ struct JournalYearScreen: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @State private var titleCollapsed = false
+    @State private var leaseId = UUID()
 
     var body: some View {
         ScrollView {
@@ -57,7 +58,10 @@ struct JournalYearScreen: View {
             GlobalSearchToolbarItem()
         }
         .accessibilityIdentifier("journal.year")
-        .task(id: reloadKey) { await store.loadYear(year) }
+        .onAppear { store.setActiveYears([Int64(year)], owner: leaseId) }
+        .onChange(of: year) { _, value in store.setActiveYears([Int64(value)], owner: leaseId) }
+        .onDisappear { store.releaseActiveYears(owner: leaseId) }
+        .task(id: reloadKey) { await store.loadYearIfNeeded(year) }
     }
 
     private var year: Int { router.rootYear }

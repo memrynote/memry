@@ -78,7 +78,8 @@ extension JournalTabContent {
         vault: Vault,
         secureStore: any SecureStore,
         filler: (any VaultFilling)?,
-        sharedSearch: SharedVaultSearch = .unshared
+        sharedSearch: SharedVaultSearch = .unshared,
+        linkIndexStore: VaultLinkIndexStore? = nil
     ) -> JournalVaultContext {
         let executor = CoreExecutor.shared
         return JournalVaultContext(
@@ -88,7 +89,8 @@ extension JournalTabContent {
             editor: CoreBlockEditor(vault: vault, store: secureStore, executor: executor),
             metadataWriter: CoreNoteMetadataWriter(vault: vault, store: secureStore, executor: executor),
             search: sharedSearch.resolve(vault: vault, executor: executor),
-            noteTasks: CoreNoteTasks(vault: vault, store: secureStore, executor: executor)
+            noteTasks: CoreNoteTasks(vault: vault, store: secureStore, executor: executor),
+            linkIndexStore: linkIndexStore
         )
     }
 }
@@ -126,7 +128,8 @@ struct JournalRootView: View {
                                 writer: context.writer,
                                 search: context.search,
                                 open: { router.path.append(.note($0.id)) },
-                                noteTasks: context.noteTasks
+                                noteTasks: context.noteTasks,
+                                linkIndexStore: context.linkIndexStore
                             )
                         }
                     }

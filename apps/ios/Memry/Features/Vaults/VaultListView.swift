@@ -125,7 +125,8 @@ struct VaultListView: View {
                         isSyncing: tasksStore?.isSyncing ?? false,
                         tasksStore: tasksStore,
                         filler: filler,
-                        sharedSearch: .shared(sharedSearch)
+                        sharedSearch: .shared(sharedSearch),
+                        linkIndexStore: sharedBrowse.linkIndexStore
                     ) {
                         VaultTabsView(
                             switchVault: model.isSwitchable && reconnect == nil ? { Task { await model.chooseAgain() } } : nil,

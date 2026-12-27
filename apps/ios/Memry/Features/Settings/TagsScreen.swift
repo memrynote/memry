@@ -118,7 +118,11 @@ struct TagsScreen: View {
         styling = nil
         let name = tag.name
         if let color, color != tag.color {
-            if case let .failure(error) = await context.run({ try $0.setTagColor(tag: name, color: color) }) { failure = error }
+            if case let .failure(error) = await context.run({ try $0.setTagColor(tag: name, color: color) }) {
+                failure = error
+            } else {
+                NotificationCenter.default.post(name: NoteReadViewModel.vaultChanged, object: nil)
+            }
         }
         if icon != tag.icon {
             if case let .failure(error) = await context.run({ try $0.setTagIcon(tag: name, icon: icon) }) { failure = error }
@@ -132,6 +136,7 @@ struct TagsScreen: View {
         switch result {
         case let .success(count):
             Telemetry.shared.track(event, surface: .tags, action: action, objectType: "tag", result: .success, metrics: TelemetryMetrics(itemCount: Double(count)))
+            NotificationCenter.default.post(name: NoteReadViewModel.vaultChanged, object: nil)
             failure = nil
             notice = message(Int(count))
         case let .failure(error):

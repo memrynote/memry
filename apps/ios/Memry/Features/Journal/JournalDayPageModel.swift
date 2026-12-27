@@ -52,7 +52,8 @@ final class JournalDayPageModel {
             reader: bridge,
             filler: context.filler,
             reachability: PathReachability.forAttachments,
-            attachmentURL: attachmentURL
+            attachmentURL: attachmentURL,
+            linkIndexStore: context.linkIndexStore
         )
         let editor = NoteEditorViewModel(
             noteId: id, editor: bridge, notes: context.writer, vaultEditor: context.editor,

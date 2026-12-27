@@ -1,5 +1,7 @@
 import Foundation
 import SwiftUI
+import Synchronization
+import UIKit
 
 /// Syntax colour for a code block, by its `language` prop.
 ///
@@ -15,323 +17,370 @@ import SwiftUI
 /// Colours are `Tokens.Code`, which are shiki's own `github-light` and
 /// `github-dark`, the themes desktop uses.
 enum CodeHighlighter {
-    enum Kind: Equatable {
-        case plain, keyword, function, string, constant, variable, comment
+    enum Kind: Int, Equatable, Sendable {
+        case plain = 0
+        case keyword = 1
+        case function = 2
+        case string = 3
+        case constant = 4
+        case variable = 5
+        case comment = 6
     }
 
-    struct Token: Equatable {
+    struct Token: Equatable, Sendable {
         let text: String
         let kind: Kind
     }
 
-    static func attributed(_ code: String, language: String?) -> AttributedString {
-        var out = AttributedString()
-        for token in tokens(code, language: language) {
-            var piece = AttributedString(token.text)
-            piece.foregroundColor = color(token.kind)
-            out.append(piece)
+    private static let cache = Mutex(HighlightCache())
+
+    static func clearCache() {
+        cache.withLock { $0.removeAll() }
+    }
+
+    static func attributed(
+        _ code: String,
+        language: String?,
+        colorScheme: ColorScheme? = nil
+    ) -> AttributedString {
+        guard !code.isEmpty else { return AttributedString() }
+        let rules = Rules.of(language)
+        let scheme = SchemeKey(colorScheme)
+        let key = CacheKey(code: code, familyId: rules.familyId, scheme: scheme)
+        if let cached = cache.withLock({ $0.get(key) }) {
+            return cached
+        }
+        let built = AttributedString(buildNSAttributed(code, rules: rules, colors: palette(for: scheme)))
+        cache.withLock { $0.insert(built, for: key, cost: code.utf8.count) }
+        return built
+    }
+
+    static func tokens(_ code: String, language: String?) -> [Token] {
+        guard !code.isEmpty else { return [] }
+        let rules = Rules.of(language)
+        var out: [Token] = []
+        var plainStart: String.Index?
+
+        func flushPlain(upTo end: String.Index) {
+            if let start = plainStart, start < end {
+                out.append(Token(text: String(code[start..<end]), kind: .plain))
+            }
+            plainStart = nil
+        }
+
+        scan(code, rules: rules) { range, kind in
+            if kind == .plain {
+                if plainStart == nil { plainStart = range.lowerBound }
+            } else {
+                flushPlain(upTo: range.lowerBound)
+                out.append(Token(text: String(code[range]), kind: kind))
+            }
+        }
+        flushPlain(upTo: code.endIndex)
+        return out
+    }
+
+    private static func buildNSAttributed(
+        _ code: String,
+        rules: Rules,
+        colors: [UIColor]
+    ) -> NSMutableAttributedString {
+        let out = NSMutableAttributedString(
+            string: code,
+            attributes: [.foregroundColor: colors[Kind.plain.rawValue]]
+        )
+        let utf8 = code.utf8
+        if utf8.allSatisfy({ $0 < 0x80 }) {
+            scanASCII(code, rules: rules) { start, end, kind in
+                guard kind != .plain else { return }
+                out.addAttribute(
+                    .foregroundColor,
+                    value: colors[kind.rawValue],
+                    range: NSRange(location: start, length: end - start)
+                )
+            }
+            return out
+        }
+
+        var cursor = code.startIndex
+        var utf16Cursor = 0
+        scanUnicode(code, rules: rules) { range, kind in
+            guard kind != .plain else { return }
+            if cursor < range.lowerBound {
+                utf16Cursor += code.utf16.distance(from: cursor, to: range.lowerBound)
+                cursor = range.lowerBound
+            }
+            let length = code.utf16.distance(from: range.lowerBound, to: range.upperBound)
+            out.addAttribute(
+                .foregroundColor,
+                value: colors[kind.rawValue],
+                range: NSRange(location: utf16Cursor, length: length)
+            )
+            utf16Cursor += length
+            cursor = range.upperBound
         }
         return out
     }
 
-    private static func color(_ kind: Kind) -> Color {
-        switch kind {
-        case .plain: Tokens.Code.plain.color
-        case .keyword: Tokens.Code.keyword.color
-        case .function: Tokens.Code.function.color
-        case .string: Tokens.Code.string.color
-        case .constant: Tokens.Code.constant.color
-        case .variable: Tokens.Code.variable.color
-        case .comment: Tokens.Code.comment.color
+    // MARK: - Single-pass scanner
+
+    private static func scan(
+        _ code: String,
+        rules: Rules,
+        emit: (Range<String.Index>, Kind) -> Void
+    ) {
+        if code.utf8.allSatisfy({ $0 < 0x80 }) {
+            let utf8 = code.utf8
+            let base = utf8.startIndex
+            scanASCII(code, rules: rules) { start, end, kind in
+                let lo = utf8.index(base, offsetBy: start)
+                let hi = utf8.index(base, offsetBy: end)
+                emit(lo..<hi, kind)
+            }
+        } else {
+            scanUnicode(code, rules: rules, emit: emit)
         }
     }
 
-    // MARK: - Scanning
+    private static func scanASCII(
+        _ code: String,
+        rules: Rules,
+        emit: (Int, Int, Kind) -> Void
+    ) {
+        let ran = code.utf8.withContiguousStorageIfAvailable { bytes in
+            scanASCIIBytes(code: code, bytes: bytes, rules: rules, emit: emit)
+            return true
+        }
+        if ran == nil {
+            let contiguous = String(code)
+            contiguous.utf8.withContiguousStorageIfAvailable { bytes in
+                scanASCIIBytes(code: contiguous, bytes: bytes, rules: rules, emit: emit)
+            }
+        }
+    }
 
-    static func tokens(_ code: String, language: String?) -> [Token] {
-        let rules = Rules.of(language)
-        let chars = Array(code)
-        var tokens: [Token] = []
-        var plain = ""
+    private static func scanASCIIBytes(
+        code: String,
+        bytes: UnsafeBufferPointer<UInt8>,
+        rules: Rules,
+        emit: (Int, Int, Kind) -> Void
+    ) {
+        let count = bytes.count
+        let utf8 = code.utf8
+        let base = utf8.startIndex
         var index = 0
-        var previousWord: String?
+        var previousWord: Substring?
 
-        func flushPlain() {
-            if !plain.isEmpty {
-                tokens.append(Token(text: plain, kind: .plain))
-                plain = ""
-            }
-        }
-        func emit(_ text: String, _ kind: Kind) {
-            flushPlain()
-            tokens.append(Token(text: text, kind: kind))
-        }
-        func starts(_ prefix: String, at position: Int) -> Bool {
-            let needle = Array(prefix)
-            guard position + needle.count <= chars.count else { return false }
-            return Array(chars[position..<position + needle.count]) == needle
+        @inline(__always)
+        func matches(_ needle: [UInt8], at pos: Int) -> Bool {
+            let len = needle.count
+            guard pos + len <= count else { return false }
+            for offset in 0..<len where bytes[pos + offset] != needle[offset] { return false }
+            return true
         }
 
-        while index < chars.count {
-            let char = chars[index]
+        while index < count {
+            let b = bytes[index]
 
-            // Comments: to the end of the line, or to a block's close.
-            if rules.lineComments.contains(where: { starts($0, at: index) }) {
+            if !rules.lineComments.isEmpty, rules.lineComments.contains(where: { matches($0, at: index) }) {
                 var end = index
-                while end < chars.count, chars[end] != "\n" { end += 1 }
-                emit(String(chars[index..<end]), .comment)
+                while end < count, bytes[end] != 0x0A, bytes[end] != 0x0D { end += 1 }
+                emit(index, end, .comment)
                 index = end
                 continue
             }
-            if let (open, close) = rules.blockComment, starts(open, at: index) {
+            if let (open, close) = rules.blockComment, matches(open, at: index) {
                 var end = index + open.count
-                while end < chars.count, !starts(close, at: end) { end += 1 }
-                end = min(chars.count, end + close.count)
-                emit(String(chars[index..<end]), .comment)
+                while end < count, !matches(close, at: end) { end += 1 }
+                end = min(count, end + close.count)
+                emit(index, end, .comment)
                 index = end
                 continue
             }
-
-            // Strings, honouring a backslash escape. A template string's
-            // `${…}` stays inside the string, as github-light colours it.
-            if rules.quotes.contains(char) {
+            if rules.isQuoteByte(b) {
                 var end = index + 1
-                while end < chars.count, chars[end] != char {
-                    if chars[end] == "\\" { end += 1 }
-                    if char != "`", chars[end] == "\n" { break }
+                while end < count, bytes[end] != b {
+                    if bytes[end] == 0x5C {
+                        end += 1
+                        if end >= count { break }
+                    }
+                    if b != 0x60, bytes[end] == 0x0A || bytes[end] == 0x0D { break }
                     end += 1
                 }
-                end = min(chars.count, end + 1)
-                emit(String(chars[index..<end]), .string)
+                end = min(count, end + 1)
+                emit(index, end, .string)
                 index = end
                 continue
             }
-
-            // Numbers, not the digits inside an identifier.
-            if char.isNumber, !(index > 0 && (chars[index - 1].isLetter || chars[index - 1] == "_")) {
+            if isASCIIDigit(b), !(index > 0 && (isASCIILetter(bytes[index - 1]) || bytes[index - 1] == 0x5F)) {
                 var end = index
-                while end < chars.count,
-                      chars[end].isHexDigit || chars[end] == "." || chars[end] == "x" || chars[end] == "_" {
+                while end < count,
+                      isASCIIHexDigit(bytes[end]) || bytes[end] == 0x2E || bytes[end] == 0x78 || bytes[end] == 0x5F {
                     end += 1
                 }
-                emit(String(chars[index..<end]), .constant)
+                emit(index, end, .constant)
                 index = end
                 continue
             }
-
-            // Words: keywords, constants, calls and types.
-            if char.isLetter || char == "_" || (char == "$" && rules.dollarIdentifiers) {
+            if isASCIILetter(b) || b == 0x5F || (b == 0x24 && rules.dollarIdentifiers) {
                 var end = index
-                while end < chars.count,
-                      chars[end].isLetter || chars[end].isNumber || chars[end] == "_"
-                      || (chars[end] == "$" && rules.dollarIdentifiers) {
+                while end < count,
+                      isASCIILetter(bytes[end]) || isASCIIDigit(bytes[end]) || bytes[end] == 0x5F
+                      || (bytes[end] == 0x24 && rules.dollarIdentifiers) {
                     end += 1
                 }
-                let word = String(chars[index..<end])
+                let word = code[utf8.index(base, offsetBy: index)..<utf8.index(base, offsetBy: end)]
                 var next = end
-                while next < chars.count, chars[next] == " " { next += 1 }
-                let isCall = next < chars.count && chars[next] == "("
-                let kind: Kind
-                if rules.keywords.contains(word) {
-                    kind = .keyword
-                } else if rules.constants.contains(word) {
-                    kind = .constant
-                } else if isCall || rules.declarers.contains(previousWord ?? "") {
-                    kind = .function
-                } else if rules.types.contains(word) || (word.first?.isUppercase == true && word.count > 1) {
-                    kind = .constant
-                } else {
-                    kind = .plain
-                }
-                if kind == .plain { plain += word } else { emit(word, kind) }
+                while next < count, bytes[next] == 0x20 { next += 1 }
+                let isCall = next < count && bytes[next] == 0x28
+                let kind = classify(
+                    word: word,
+                    startsUppercase: isASCIIUpper(b),
+                    isMultiChar: (end - index) > 1,
+                    isCall: isCall,
+                    previousWord: previousWord,
+                    rules: rules
+                )
+                emit(index, end, kind)
                 previousWord = word
                 index = end
                 continue
             }
 
-            if !char.isWhitespace { previousWord = nil }
-            plain.append(char)
+            if !isASCIIWhitespace(b) { previousWord = nil }
+            emit(index, index + 1, .plain)
             index += 1
         }
-        flushPlain()
-        return tokens
     }
 
-    // MARK: - Languages
+    private static func scanUnicode(
+        _ code: String,
+        rules: Rules,
+        emit: (Range<String.Index>, Kind) -> Void
+    ) {
+        let endOfCode = code.endIndex
+        var index = code.startIndex
+        var previousChar: Character?
+        var previousWord: Substring?
 
-    struct Rules {
-        var keywords: Set<String> = []
-        var constants: Set<String> = ["true", "false", "null", "nil", "None", "True", "False", "undefined"]
-        var types: Set<String> = []
-        /// Words after which the next identifier is a definition's name.
-        var declarers: Set<String> = []
-        var lineComments: [String] = []
-        var blockComment: (String, String)?
-        var quotes: Set<Character> = ["\"", "'"]
-        var dollarIdentifiers = false
+        @inline(__always)
+        func matches(_ needle: [UInt8], at pos: String.Index) -> Bool {
+            code[pos...].utf8.starts(with: needle)
+        }
 
-        static func of(_ language: String?) -> Rules {
-            let key = (language ?? "").lowercased()
-            if ["", "text", "plaintext", "plain", "txt", "markdown", "md", "mermaid", "latex"].contains(key) {
-                // Prose in a code block. Colouring `#` as a comment would
-                // grey out every markdown heading in it.
-                return Rules(constants: [])
+        while index < endOfCode {
+            let char = code[index]
+
+            if !rules.lineComments.isEmpty, rules.lineComments.contains(where: { matches($0, at: index) }) {
+                var end = index
+                while end < endOfCode, code[end] != "\n", code[end] != "\r\n", code[end] != "\r" {
+                    end = code.index(after: end)
+                }
+                emit(index..<end, .comment)
+                previousChar = end > index ? code[code.index(before: end)] : previousChar
+                index = end
+                continue
             }
-            return families.first { $0.names.contains(key) }?.rules()
-                // Unknown: the near-universal pieces only.
-                ?? Rules(lineComments: ["//", "#"], blockComment: ("/*", "*/"))
-        }
+            if let (open, close) = rules.blockComment, matches(open, at: index) {
+                var end = code.utf8.index(index, offsetBy: open.count)
+                while end < endOfCode, !matches(close, at: end) {
+                    end = code.index(after: end)
+                }
+                if end < endOfCode {
+                    end = code.utf8.index(end, offsetBy: close.count)
+                }
+                emit(index..<end, .comment)
+                previousChar = end > index ? code[code.index(before: end)] : previousChar
+                index = end
+                continue
+            }
+            if rules.isQuoteChar(char) {
+                var end = code.index(after: index)
+                while end < endOfCode, code[end] != char {
+                    if code[end] == "\\" {
+                        end = code.index(after: end)
+                        if end >= endOfCode { break }
+                    }
+                    if char != "`", code[end] == "\n" || code[end] == "\r\n" || code[end] == "\r" { break }
+                    end = code.index(after: end)
+                }
+                if end < endOfCode { end = code.index(after: end) }
+                emit(index..<end, .string)
+                previousChar = end > index ? code[code.index(before: end)] : previousChar
+                index = end
+                continue
+            }
+            if char.isNumber, !(previousChar.map { $0.isLetter || $0 == "_" } ?? false) {
+                var end = index
+                while end < endOfCode {
+                    let c = code[end]
+                    guard c.isHexDigit || c == "." || c == "x" || c == "_" else { break }
+                    end = code.index(after: end)
+                }
+                emit(index..<end, .constant)
+                previousChar = code[code.index(before: end)]
+                index = end
+                continue
+            }
+            if char.isLetter || char == "_" || (char == "$" && rules.dollarIdentifiers) {
+                var end = index
+                while end < endOfCode {
+                    let c = code[end]
+                    guard c.isLetter || c.isNumber || c == "_" || (c == "$" && rules.dollarIdentifiers) else { break }
+                    end = code.index(after: end)
+                }
+                let word = code[index..<end]
+                var next = end
+                while next < endOfCode, code[next] == " " { next = code.index(after: next) }
+                let isCall = next < endOfCode && code[next] == "("
+                let kind = classify(
+                    word: word,
+                    startsUppercase: char.isUppercase,
+                    isMultiChar: word.count > 1,
+                    isCall: isCall,
+                    previousWord: previousWord,
+                    rules: rules
+                )
+                emit(index..<end, kind)
+                previousWord = word
+                previousChar = code[code.index(before: end)]
+                index = end
+                continue
+            }
 
-        private static let families: [(names: Set<String>, rules: @Sendable () -> Rules)] = [
-            (["javascript", "js", "jsx", "typescript", "ts", "tsx"], javaScript),
-            (["python", "py"], python),
-            (["swift"], swift),
-            (["rust", "rs"], rust),
-            (["go", "golang"], go),
-            (["java", "kotlin", "kt", "c", "cpp", "c++", "csharp", "cs", "c#"], cFamily),
-            (["shell", "shellscript", "bash", "sh", "zsh"], shell),
-            (["sql"], sql),
-            (["ruby", "rb"], ruby),
-            (["yaml", "yml", "toml"], config),
-            (["css", "scss"], css),
-            (["html", "xml"], markup),
-            (["json"], json)
-        ]
-
-        private static func javaScript() -> Rules {
-            var rules = Rules(
-                keywords: Set("""
-                    const let var function return if else for while do switch case break \
-                    continue new class extends import export from default async await try \
-                    catch finally throw typeof instanceof in of this super yield interface \
-                    type enum implements public private protected readonly static as void
-                    """.split(separator: " ").map(String.init)),
-                types: ["string", "number", "boolean", "any", "unknown", "never", "object"],
-                declarers: ["function", "class", "interface", "type", "enum"],
-                lineComments: ["//"],
-                blockComment: ("/*", "*/"),
-                dollarIdentifiers: true
-            )
-            rules.quotes.insert("`")
-            return rules
+            if !char.isWhitespace { previousWord = nil }
+            let next = code.index(after: index)
+            emit(index..<next, .plain)
+            previousChar = char
+            index = next
         }
+    }
 
-        private static func python() -> Rules {
-            return Rules(
-                keywords: Set("""
-                    def return if elif else for while in not and or is import from as class \
-                    try except finally raise with lambda yield pass break continue global \
-                    nonlocal async await assert del
-                    """.split(separator: " ").map(String.init)),
-                types: ["int", "str", "float", "bool", "list", "dict", "set", "tuple"],
-                declarers: ["def", "class"],
-                lineComments: ["#"]
-            )
-        }
+    @inline(__always)
+    private static func classify(
+        word: Substring,
+        startsUppercase: Bool,
+        isMultiChar: Bool,
+        isCall: Bool,
+        previousWord: Substring?,
+        rules: Rules
+    ) -> Kind {
+        if rules.keywords.contains(word) { return .keyword }
+        if rules.constants.contains(word) { return .constant }
+        if isCall || (previousWord.map { rules.declarers.contains($0) } ?? false) { return .function }
+        if rules.types.contains(word) || (startsUppercase && isMultiChar) { return .constant }
+        return .plain
+    }
 
-        private static func swift() -> Rules {
-            return Rules(
-                keywords: Set("""
-                    let var func return if else guard for while in switch case default break \
-                    continue struct class enum protocol extension import init self Self \
-                    throws throw try await async private public internal fileprivate static \
-                    some any where as is
-                    """.split(separator: " ").map(String.init)),
-                declarers: ["func", "struct", "class", "enum", "protocol"],
-                lineComments: ["//"],
-                blockComment: ("/*", "*/")
-            )
-        }
-
-        private static func rust() -> Rules {
-            return Rules(
-                keywords: Set("""
-                    fn let mut pub use mod struct enum impl trait for in if else match loop \
-                    while return break continue as ref move self Self crate super where \
-                    async await dyn const static unsafe type
-                    """.split(separator: " ").map(String.init)),
-                constants: ["true", "false", "None", "Some", "Ok", "Err"],
-                declarers: ["fn", "struct", "enum", "trait", "impl", "mod"],
-                lineComments: ["//"],
-                blockComment: ("/*", "*/")
-            )
-        }
-
-        private static func go() -> Rules {
-            return Rules(
-                keywords: Set("""
-                    func package import var const type struct interface map chan go defer \
-                    return if else for range switch case default break continue select
-                    """.split(separator: " ").map(String.init)),
-                declarers: ["func", "type"],
-                lineComments: ["//"],
-                blockComment: ("/*", "*/")
-            )
-        }
-
-        private static func cFamily() -> Rules {
-            return Rules(
-                keywords: Set("""
-                    public private protected static final class interface extends implements \
-                    return if else for while do switch case break continue new void int \
-                    long double float bool boolean char struct namespace using include \
-                    fun val var override const auto
-                    """.split(separator: " ").map(String.init)),
-                declarers: ["class", "interface", "struct", "fun"],
-                lineComments: ["//"],
-                blockComment: ("/*", "*/")
-            )
-        }
-
-        private static func shell() -> Rules {
-            return Rules(
-                keywords: Set("""
-                    if then else elif fi for in do done while case esac function return \
-                    export local echo exit set unset
-                    """.split(separator: " ").map(String.init)),
-                lineComments: ["#"],
-                dollarIdentifiers: true
-            )
-        }
-
-        private static func sql() -> Rules {
-            let words = """
-                select from where insert into values update set delete create table alter \
-                drop index join left right inner outer on group by order having limit as \
-                and or not null is in distinct primary key foreign references
-                """.split(separator: " ").map(String.init)
-            return Rules(
-                keywords: Set(words + words.map { $0.uppercased() }),
-                lineComments: ["--"],
-                blockComment: ("/*", "*/")
-            )
-        }
-
-        private static func ruby() -> Rules {
-            return Rules(
-                keywords: Set("""
-                    def end if elsif else unless while until for in do return class module \
-                    require yield begin rescue ensure self
-                    """.split(separator: " ").map(String.init)),
-                declarers: ["def", "class", "module"],
-                lineComments: ["#"]
-            )
-        }
-
-        private static func config() -> Rules {
-            return Rules(lineComments: ["#"])
-        }
-
-        private static func css() -> Rules {
-            return Rules(blockComment: ("/*", "*/"))
-        }
-
-        private static func markup() -> Rules {
-            return Rules(blockComment: ("<!--", "-->"))
-        }
-
-        private static func json() -> Rules {
-            return Rules()
-        }
+    @inline(__always) private static func isASCIIDigit(_ b: UInt8) -> Bool { b >= 0x30 && b <= 0x39 }
+    @inline(__always) private static func isASCIIUpper(_ b: UInt8) -> Bool { b >= 0x41 && b <= 0x5A }
+    @inline(__always) private static func isASCIILetter(_ b: UInt8) -> Bool {
+        (b >= 0x41 && b <= 0x5A) || (b >= 0x61 && b <= 0x7A)
+    }
+    @inline(__always) private static func isASCIIHexDigit(_ b: UInt8) -> Bool {
+        isASCIIDigit(b) || (b >= 0x41 && b <= 0x46) || (b >= 0x61 && b <= 0x66)
+    }
+    @inline(__always) private static func isASCIIWhitespace(_ b: UInt8) -> Bool {
+        b == 0x20 || b == 0x09 || b == 0x0A || b == 0x0D || b == 0x0B || b == 0x0C
     }
 }
