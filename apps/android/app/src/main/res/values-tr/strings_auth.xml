@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="auth_launch_restoring">Oturumunuz geri yükleniyor</string>
+    <string name="auth_unavailable_fallback_guidance">Bu cihaz üzerinde hiçbir şey değişmedi. Memry\'yi daha sonra yeniden açın.</string>
+    <string name="auth_action_send_code">Kod gönder</string>
+    <string name="auth_action_verify">Doğrula</string>
+    <string name="auth_action_resend">Yeni kod gönder</string>
+    <string name="auth_action_register_device">Kurulumu bitir</string>
+    <string name="auth_action_renew_setup">Devam</string>
+    <string name="auth_action_start_over">Yeniden oturum açın</string>
+    <string name="auth_action_cancel_reconnect">Geri</string>
+    <string name="auth_action_google">Google ile devam et</string>
+    <string name="auth_action_abandon_provider">Bunun yerine e-posta kodu kullan</string>
+    <string name="auth_progress_send_code">Kodunuz gönderiliyor</string>
+    <string name="auth_progress_verify">Kodunuz denetleniyor</string>
+    <string name="auth_progress_resend">Yeni kod gönderiliyor</string>
+    <string name="auth_progress_register_device">Bu cihaz kuruluyor</string>
+    <string name="auth_progress_renew_setup">Devam ediliyor</string>
+    <string name="auth_progress_start_over">Çıkış yapılıyor</string>
+    <string name="auth_progress_google">Google ile oturum açılıyor</string>
+    <string name="auth_progress_going_back">Geri dönülüyor</string>
+    <string name="auth_field_email_label">E-posta</string>
+    <string name="auth_field_email_placeholder">you@example.com</string>
+    <string name="auth_field_code_label">Altı haneli kod</string>
+    <string name="auth_field_code_placeholder">000000</string>
+    <string name="auth_step_signed_out_title">Memry\'de oturum açın</string>
+    <string name="auth_step_session_expired_title">Oturumunuzun süresi doldu</string>
+    <string name="auth_step_email_detail">Memry size altı haneli bir kod gönderir. Hatırlamanız gereken bir parola yok.</string>
+    <string name="auth_step_awaiting_otp_title">Kodunuzu girin</string>
+    <string name="auth_step_awaiting_otp_detail">Memry %1$s adresine altı haneli bir kod gönderdi. Yapıştırın ya da yazın.</string>
+    <string name="auth_step_provider_title">%1$s bekleniyor</string>
+    <string name="auth_step_provider_detail">Oturum açmayı açılan pencerede bitirin ya da geri dönüp e-posta kodu kullanın.</string>
+    <string name="auth_step_setup_pending_title">Bu cihaz kuruluyor</string>
+    <string name="auth_step_setup_pending_detail">Memry bu cihaz cihazını hesabınıza kaydediyor.</string>
+    <string name="auth_step_setup_expired_title">Bu oturum açma biraz fazla uzun sürdü</string>
+    <string name="auth_step_setup_expired_detail">Memry size başka bir kod göndermeden devam edebilir.</string>
+    <string name="auth_step_registered_title">Oturum açtınız</string>
+    <string name="auth_step_registered_detail">Sırada bu cihaz üzerindeki kasanızın kilidini açmak var.</string>
+    <string name="auth_step_refreshing_title">Yeniden bağlanılıyor</string>
+    <string name="auth_step_refreshing_detail">Memry bu cihazın oturumunu yeniliyor. Bu sırada hiçbir şey kaybolmaz.</string>
+    <string name="auth_step_revoked_title">Bu cihazın erişimi iptal edildi</string>
+    <string name="auth_step_revoked_detail">Birisi bu cihaz cihazını hesabınızdan kaldırdı. Memry\'yi burada kullanmak için yeniden oturum açın.</string>
+</resources>

@@ -192,7 +192,6 @@ class VaultShellUiTest {
                     vaultReady = harness.vaultReady,
                     isShown = { it.isShown(harness.enabled.value) },
                     onReleaseScreenStores = {},
-                    deviceNoun = "device",
                     switchVault = { switchVaultClicks += 1 }
                 )
             }
@@ -252,7 +251,6 @@ class VaultShellUiTest {
                     vaultReady = harness.vaultReady,
                     isShown = { it.isShown(harness.enabled.value) },
                     onReleaseScreenStores = {},
-                    deviceNoun = "device",
                     switchVault = null
                 )
             }
@@ -318,8 +316,7 @@ class VaultShellUiTest {
                     appLinks = harness.appLinks,
                     vaultReady = harness.vaultReady,
                     isShown = { it.isShown(harness.enabled.value) },
-                    onReleaseScreenStores = {},
-                    deviceNoun = "device"
+                    onReleaseScreenStores = {}
                 )
             }
         }

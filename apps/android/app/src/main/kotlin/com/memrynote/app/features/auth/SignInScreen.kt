@@ -43,7 +43,6 @@ fun SignInScreen(
     error: UserFacingError?,
     visibleCode: String?,
     isReconnecting: Boolean,
-    deviceNoun: String,
     isEnabled: (SignInAction) -> Boolean,
     onEmail: (String) -> Unit,
     onCode: (String) -> Unit,
@@ -77,7 +76,6 @@ fun SignInScreen(
             runningAction = runningAction,
             error = error,
             visibleCode = visibleCode,
-            deviceNoun = deviceNoun,
             isEnabled = isEnabled,
             onEmail = onEmail,
             onCode = onCode,
@@ -112,7 +110,6 @@ private fun SignInBody(
     runningAction: SignInAction?,
     error: UserFacingError?,
     visibleCode: String?,
-    deviceNoun: String,
     isEnabled: (SignInAction) -> Boolean,
     onEmail: (String) -> Unit,
     onCode: (String) -> Unit,
@@ -169,7 +166,6 @@ private fun SignInBody(
             SignInActionsSection(
                 step = step,
                 runningAction = runningAction,
-                deviceNoun = deviceNoun,
                 isEnabled = isEnabled,
                 onAction = onAction
             )

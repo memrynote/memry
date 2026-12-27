@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="auth_launch_restoring">Memulihkan sesi anda</string>
+    <string name="auth_unavailable_fallback_guidance">Tiada apa-apa pada peranti ini yang diubah. Buka Memry semula kemudian.</string>
+    <string name="auth_action_send_code">Hantar kod</string>
+    <string name="auth_action_verify">Sahkan</string>
+    <string name="auth_action_resend">Hantar kod baharu</string>
+    <string name="auth_action_register_device">Selesaikan persediaan</string>
+    <string name="auth_action_renew_setup">Teruskan</string>
+    <string name="auth_action_start_over">Log masuk semula</string>
+    <string name="auth_action_cancel_reconnect">Kembali</string>
+    <string name="auth_action_google">Teruskan dengan Google</string>
+    <string name="auth_action_abandon_provider">Gunakan kod e-mel sebaliknya</string>
+    <string name="auth_progress_send_code">Menghantar kod anda</string>
+    <string name="auth_progress_verify">Menyemak kod anda</string>
+    <string name="auth_progress_resend">Menghantar kod baharu</string>
+    <string name="auth_progress_register_device">Menyediakan peranti ini</string>
+    <string name="auth_progress_renew_setup">Meneruskan</string>
+    <string name="auth_progress_start_over">Melog keluar</string>
+    <string name="auth_progress_google">Log masuk dengan Google</string>
+    <string name="auth_progress_going_back">Kembali</string>
+    <string name="auth_field_email_label">E-mel</string>
+    <string name="auth_field_email_placeholder">you@example.com</string>
+    <string name="auth_field_code_label">Kod enam digit</string>
+    <string name="auth_field_code_placeholder">000000</string>
+    <string name="auth_step_signed_out_title">Log masuk ke Memry</string>
+    <string name="auth_step_session_expired_title">Sesi anda telah tamat tempoh</string>
+    <string name="auth_step_email_detail">Memry menghantar kod enam digit kepada anda melalui e-mel. Tiada kata laluan untuk diingati.</string>
+    <string name="auth_step_awaiting_otp_title">Masukkan kod anda</string>
+    <string name="auth_step_awaiting_otp_detail">Memry menghantar kod enam digit ke %1$s. Tampal atau taipkannya.</string>
+    <string name="auth_step_provider_title">Menunggu %1$s</string>
+    <string name="auth_step_provider_detail">Selesaikan log masuk dalam tetingkap yang dibuka, atau kembali dan gunakan kod e-mel.</string>
+    <string name="auth_step_setup_pending_title">Menyediakan peranti ini</string>
+    <string name="auth_step_setup_pending_detail">Memry sedang mendaftarkan peranti ini pada akaun anda.</string>
+    <string name="auth_step_setup_expired_title">Log masuk itu mengambil masa terlalu lama</string>
+    <string name="auth_step_setup_expired_detail">Memry boleh meneruskan tanpa menghantar kod lain kepada anda melalui e-mel.</string>
+    <string name="auth_step_registered_title">Anda telah log masuk</string>
+    <string name="auth_step_registered_detail">Membuka kunci bilik kebal anda pada peranti ini adalah langkah seterusnya.</string>
+    <string name="auth_step_refreshing_title">Menyambung semula</string>
+    <string name="auth_step_refreshing_detail">Memry sedang memperbaharui sesi peranti ini. Tiada apa-apa yang hilang semasa proses ini.</string>
+    <string name="auth_step_revoked_title">Akses peranti ini telah dibatalkan</string>
+    <string name="auth_step_revoked_detail">Seseorang telah mengalih keluar peranti ini daripada akaun anda. Log masuk semula untuk menggunakan Memry di sini.</string>
+</resources>

@@ -2,7 +2,7 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
     <!-- Launch and unavailable -->
     <string name="auth_launch_restoring">Restoring your session</string>
-    <string name="auth_unavailable_fallback_guidance">Nothing on this %1$s was changed. Open Memry again later.</string>
+    <string name="auth_unavailable_fallback_guidance">Nothing on this device was changed. Open Memry again later.</string>
 
     <!-- Actions -->
     <string name="auth_action_send_code">Send code</string>
@@ -19,7 +19,7 @@
     <string name="auth_progress_send_code">Sending your code</string>
     <string name="auth_progress_verify">Checking your code</string>
     <string name="auth_progress_resend">Sending a new code</string>
-    <string name="auth_progress_register_device">Setting up this %1$s</string>
+    <string name="auth_progress_register_device">Setting up this device</string>
     <string name="auth_progress_renew_setup">Carrying on</string>
     <string name="auth_progress_start_over">Signing out</string>
     <string name="auth_progress_google">Signing in with Google</string>
@@ -39,14 +39,14 @@
     <string name="auth_step_awaiting_otp_detail">Memry sent a six-digit code to %1$s. Paste it or type it in.</string>
     <string name="auth_step_provider_title">Waiting for %1$s</string>
     <string name="auth_step_provider_detail" tools:ignore="Typos">Finish signing in in the window that opened, or go back and use an email code.</string>
-    <string name="auth_step_setup_pending_title">Setting up this %1$s</string>
-    <string name="auth_step_setup_pending_detail">Memry is registering this %1$s on your account.</string>
+    <string name="auth_step_setup_pending_title">Setting up this device</string>
+    <string name="auth_step_setup_pending_detail">Memry is registering this device on your account.</string>
     <string name="auth_step_setup_expired_title">That sign-in took a little too long</string>
     <string name="auth_step_setup_expired_detail">Memry can carry on without emailing you another code.</string>
     <string name="auth_step_registered_title">You are signed in</string>
-    <string name="auth_step_registered_detail">Unlocking your vault on this %1$s comes next.</string>
+    <string name="auth_step_registered_detail">Unlocking your vault on this device comes next.</string>
     <string name="auth_step_refreshing_title">Reconnecting</string>
-    <string name="auth_step_refreshing_detail">Memry is renewing this %1$s\'s session. Nothing is lost while it does.</string>
-    <string name="auth_step_revoked_title">This %1$s\'s access was revoked</string>
-    <string name="auth_step_revoked_detail">Someone removed this %1$s from your account. Sign in again to use Memry here.</string>
+    <string name="auth_step_refreshing_detail">Memry is renewing this device\'s session. Nothing is lost while it does.</string>
+    <string name="auth_step_revoked_title">This device\'s access was revoked</string>
+    <string name="auth_step_revoked_detail">Someone removed this device from your account. Sign in again to use Memry here.</string>
 </resources>

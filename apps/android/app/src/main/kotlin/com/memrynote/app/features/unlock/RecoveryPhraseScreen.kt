@@ -53,7 +53,6 @@ private const val PHRASE_MAX_LINES = 8
 @Composable
 fun RecoveryPhraseRoute(
     store: RecoveryPhraseStore,
-    deviceNoun: String,
     modifier: Modifier = Modifier,
     onBack: (() -> Unit)? = null,
     onDismiss: (() -> Unit)? = null
@@ -71,7 +70,6 @@ fun RecoveryPhraseRoute(
         error = error,
         visibleCode = store.visibleErrorCode(),
         highlightedWord = highlightedWord,
-        deviceNoun = deviceNoun,
         onPhraseChange = { store.phrase = it },
         onSubmit = { store.submitUnlock() },
         onBack = onBack,
@@ -91,7 +89,6 @@ fun RecoveryPhraseScreen(
     error: UserFacingError?,
     visibleCode: String?,
     highlightedWord: Int?,
-    deviceNoun: String,
     onPhraseChange: (String) -> Unit,
     onSubmit: () -> Unit,
     modifier: Modifier = Modifier,
@@ -125,7 +122,6 @@ fun RecoveryPhraseScreen(
             error = error,
             visibleCode = visibleCode,
             highlightedWord = highlightedWord,
-            deviceNoun = deviceNoun,
             focusRequester = focusRequester,
             onPhraseChange = onPhraseChange,
             onSubmit = submit,
@@ -147,7 +143,6 @@ private fun RecoveryPhraseBody(
     error: UserFacingError?,
     visibleCode: String?,
     highlightedWord: Int?,
-    deviceNoun: String,
     focusRequester: FocusRequester,
     onPhraseChange: (String) -> Unit,
     onSubmit: () -> Unit,
@@ -169,7 +164,7 @@ private fun RecoveryPhraseBody(
                     .padding(horizontal = Tokens.Space.screenInline, vertical = Tokens.Space.screenBlock),
             verticalArrangement = Arrangement.spacedBy(Tokens.Space.section)
         ) {
-            PhraseHeader(deviceNoun = deviceNoun)
+            PhraseHeader()
             PhraseInputSection(
                 phrase = phrase,
                 typedWordCount = typedWordCount,
@@ -201,7 +196,7 @@ private fun RecoveryPhraseBody(
 }
 
 @Composable
-private fun PhraseHeader(deviceNoun: String) {
+private fun PhraseHeader() {
     Column(
         modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
         verticalArrangement = Arrangement.spacedBy(Tokens.Space.small)
@@ -213,7 +208,7 @@ private fun PhraseHeader(deviceNoun: String) {
             modifier = Modifier.semantics { heading() }
         )
         Text(
-            text = stringResource(R.string.unlock_phrase_detail, deviceNoun),
+            text = stringResource(R.string.unlock_phrase_detail),
             style = Tokens.Typography.body.style,
             color = Tokens.Text.secondary.color
         )

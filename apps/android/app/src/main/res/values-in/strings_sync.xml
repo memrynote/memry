@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_strip_notes_count">Mengunduh catatan · %1$s</string>
+    <string name="sync_strip_notes_of">Mengunduh catatan · %1$s dari %2$s</string>
+    <string name="sync_strip_bodies_count">Mengunduh konten catatan · %1$s</string>
+    <string name="sync_strip_bodies_of">Mengunduh konten catatan · %1$s dari %2$s</string>
+    <string name="sync_strip_still_working_count">Masih bekerja · %1$s</string>
+    <string name="sync_strip_still_working_of">Masih bekerja · %1$s dari %2$s</string>
+    <string name="sync_progress_percent">%1$d%%</string>
+    <string name="sync_failure_arrived_below">Yang sudah tiba ada di bawah.</string>
+    <string name="sync_failure_continue">Lanjutkan penyiapan</string>
+    <string name="sync_refusal_untitled">Tanpa judul</string>
+    <string name="sync_refusal_title">Sebuah file di “%1$s” tidak dapat disinkronkan</string>
+    <string name="sync_refusal_storage_full">Penyimpanan Anda penuh. File tetap di perangkat ini dan disinkronkan setelah Anda mengosongkan ruang.</string>
+    <string name="sync_refusal_too_large">File ini terlalu besar untuk disinkronkan. File tetap di perangkat ini hingga Anda menghapusnya dari catatan.</string>
+    <string name="sync_refusal_not_allowed">Akun Anda tidak dapat mengunggah file ini. File tetap di perangkat ini hingga Anda menghapusnya dari catatan.</string>
+    <string name="sync_refusal_plan_inactive">Paket sinkronisasi Anda tidak aktif. File tetap di perangkat ini dan disinkronkan setelah Anda memperpanjangnya.</string>
+    <string name="sync_refusal_local_frame">perangkat ini tidak dapat menyiapkan file untuk sinkronisasi. File tetap di perangkat ini hingga Anda menghapusnya dari catatan.</string>
+    <string name="sync_refusal_server_rejected">Server menolak file ini. File tetap di perangkat ini hingga Anda menghapusnya dari catatan.</string>
+    <string name="sync_refusal_open_note">Buka catatan</string>
+    <string name="sync_refusal_free_up_space">Kosongkan ruang</string>
+    <string name="sync_refusal_dismiss">OK</string>
+</resources>

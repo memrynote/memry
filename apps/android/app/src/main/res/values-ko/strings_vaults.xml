@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="vaults_unnamed">이름 없는 볼트</string>
+    <string name="vaults_blank_name">이름이 비어 있는 볼트</string>
+    <string name="vaults_loading">볼트 찾는 중</string>
+    <string name="vaults_opening">%1$s 여는 중</string>
+    <string name="vaults_choose_title">볼트 선택</string>
+    <string name="vaults_choose_detail">이 계정에는 보관소가 둘 이상 있습니다. Memry는 이 기기에서 선택한 보관소를 엽니다.</string>
+    <string name="vaults_open_click_label">이 기기에서 이 볼트를 엽니다.</string>
+    <string name="vaults_empty_title">볼트를 열 수 없습니다</string>
+    <string name="vaults_offline_title">볼트를 불러오려면 인터넷에 연결하세요</string>
+    <string name="vaults_offline_detail">이 기기에 아직 보관소가 없습니다. 처음에는 보관소를 다운로드하려면 연결이 필요합니다.</string>
+    <string name="vaults_unreadable_title">볼트를 불러올 수 없습니다</string>
+    <string name="vaults_failed_title">%1$s을(를) 열 수 없습니다</string>
+    <string name="vaults_try_again">다시 시도</string>
+    <string name="vaults_checking">확인 중…</string>
+    <string name="vaults_choose_another">다른 볼트 선택</string>
+    <string name="vaults_session_expired">세션이 만료되었습니다.</string>
+    <string name="vaults_sign_in_again">다시 로그인</string>
+    <string name="vaults_removed_detail">해당 볼트는 계정에서 제거되었습니다. 사본은 이 기기에 남아 있습니다.</string>
+    <string name="vaults_removed_dismiss">닫기</string>
+    <string name="vaults_local_prompt_title">“%1$s”은(는) 계정에 없습니다</string>
+    <string name="vaults_local_prompt_detail_named_plan">이 기기의 “%1$s” 볼트에 계정에 없는 메모가 있습니다. %2$s 플랜은 %3$s을 동기화하며 “%4$s”이(가) 이미 사용 중입니다. 선택하기 전까지 이 기기에서 아무것도 전송되지 않습니다.</string>
+    <string name="vaults_local_prompt_detail_unnamed_plan">이 기기의 “%1$s” 볼트에 계정에 없는 메모가 있습니다. 현재 플랜은 %2$s을 동기화하며 “%3$s”이(가) 이미 사용 중입니다. 선택하기 전까지 이 기기에서 아무것도 전송되지 않습니다.</string>
+    <string name="vaults_local_prompt_detail_no_billing">이 기기의 “%1$s” 볼트에 계정에 없는 메모가 있습니다. 현재 플랜에는 동기화된 볼트를 더 추가할 공간이 없습니다. 선택하기 전까지 이 기기에서 아무것도 전송되지 않습니다.</string>
+    <plurals name="vaults_count">
+        <item quantity="other">보관소 %1$d개</item>
+    </plurals>
+    <string name="vaults_local_prompt_merge">“%1$s”에 병합</string>
+    <string name="vaults_local_prompt_merge_detail">노트가 “%1$s”(으)로 이동하고 다른 기기와 동기화됩니다.</string>
+    <string name="vaults_local_prompt_keep">이 기기에 유지</string>
+    <string name="vaults_local_prompt_keep_detail">이 보관소는 여기에만 있으며 동기화되지 않습니다. 보관소 전환기에서 전환하세요.</string>
+    <string name="vaults_local_prompt_plans">볼트가 더 많은 요금제 보기</string>
+    <string name="vaults_local_prompt_not_now">나중에</string>
+    <string name="vaults_local_card_detail">이 보관소는 이 기기에 남아 있습니다. %1$s 플랜은 %2$s을(를) 동기화하며 이미 사용 중입니다.</string>
+    <string name="vaults_plans_sheet_title">더 많은 볼트가 포함된 플랜</string>
+    <string name="vaults_plans_sheet_detail">이 빌드에서 플랜이 제공되면 설정에서 관리하거나 memrynote.com에서 관리하세요.</string>
+    <string name="vaults_plans_sheet_done">완료</string>
+</resources>

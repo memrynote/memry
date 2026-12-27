@@ -26,11 +26,11 @@ enum class SignInAction(@param:StringRes val labelRes: Int) {
     SIGN_IN_WITH_GOOGLE(R.string.auth_action_google),
     ABANDON_PROVIDER_SIGN_IN(R.string.auth_action_abandon_provider);
 
-    fun progressText(deviceNoun: String): UiText = when (this) {
+    fun progressText(): UiText = when (this) {
         SEND_CODE -> UiText(R.string.auth_progress_send_code)
         VERIFY -> UiText(R.string.auth_progress_verify)
         RESEND -> UiText(R.string.auth_progress_resend)
-        REGISTER_DEVICE -> UiText(R.string.auth_progress_register_device, deviceNoun)
+        REGISTER_DEVICE -> UiText(R.string.auth_progress_register_device)
         RENEW_SETUP -> UiText(R.string.auth_progress_renew_setup)
         START_OVER -> UiText(R.string.auth_progress_start_over)
         SIGN_IN_WITH_GOOGLE -> UiText(R.string.auth_progress_google)
@@ -57,7 +57,7 @@ data class SignInStep(
 
         // Exhaustive 9-state AuthState mapping; splitting or adding an else violates the contract.
         @Suppress("LongMethod")
-        fun of(state: AuthState, deviceNoun: String = "device"): SignInStep = when (state) {
+        fun of(state: AuthState): SignInStep = when (state) {
             is AuthState.SignedOut ->
                 SignInStep(
                     title = UiText(R.string.auth_step_signed_out_title),
@@ -96,8 +96,8 @@ data class SignInStep(
 
             is AuthState.SetupPending ->
                 SignInStep(
-                    title = UiText(R.string.auth_step_setup_pending_title, deviceNoun),
-                    detail = UiText(R.string.auth_step_setup_pending_detail, deviceNoun),
+                    title = UiText(R.string.auth_step_setup_pending_title),
+                    detail = UiText(R.string.auth_step_setup_pending_detail),
                     field = SignInField.ABSENT,
                     primary = SignInAction.REGISTER_DEVICE,
                     secondary = null
@@ -115,7 +115,7 @@ data class SignInStep(
             is AuthState.Registered ->
                 SignInStep(
                     title = UiText(R.string.auth_step_registered_title),
-                    detail = UiText(R.string.auth_step_registered_detail, deviceNoun),
+                    detail = UiText(R.string.auth_step_registered_detail),
                     field = SignInField.ABSENT,
                     primary = null,
                     secondary = null
@@ -124,7 +124,7 @@ data class SignInStep(
             is AuthState.Refreshing ->
                 SignInStep(
                     title = UiText(R.string.auth_step_refreshing_title),
-                    detail = UiText(R.string.auth_step_refreshing_detail, deviceNoun),
+                    detail = UiText(R.string.auth_step_refreshing_detail),
                     field = SignInField.ABSENT,
                     primary = null,
                     secondary = null
@@ -132,8 +132,8 @@ data class SignInStep(
 
             is AuthState.Revoked ->
                 SignInStep(
-                    title = UiText(R.string.auth_step_revoked_title, deviceNoun),
-                    detail = UiText(R.string.auth_step_revoked_detail, deviceNoun),
+                    title = UiText(R.string.auth_step_revoked_title),
+                    detail = UiText(R.string.auth_step_revoked_detail),
                     field = SignInField.ABSENT,
                     primary = SignInAction.START_OVER,
                     secondary = null

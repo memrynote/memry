@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="auth_launch_restoring">Ibinabalik ang iyong session</string>
+    <string name="auth_unavailable_fallback_guidance">Walang binago sa device na ito. Buksan muli ang Memry mamaya.</string>
+    <string name="auth_action_send_code">Ipadala ang code</string>
+    <string name="auth_action_verify">I-verify</string>
+    <string name="auth_action_resend">Magpadala ng bagong code</string>
+    <string name="auth_action_register_device">Tapusin ang setup</string>
+    <string name="auth_action_renew_setup">Magpatuloy</string>
+    <string name="auth_action_start_over">Mag-sign in ulit</string>
+    <string name="auth_action_cancel_reconnect">Bumalik</string>
+    <string name="auth_action_google">Magpatuloy gamit ang Google</string>
+    <string name="auth_action_abandon_provider">Gumamit na lang ng code sa email</string>
+    <string name="auth_progress_send_code">Ipinapadala ang code mo</string>
+    <string name="auth_progress_verify">Sinusuri ang iyong code</string>
+    <string name="auth_progress_resend">Nagpapadala ng bagong code</string>
+    <string name="auth_progress_register_device">Sine-set up ang device na ito</string>
+    <string name="auth_progress_renew_setup">Nagpapatuloy</string>
+    <string name="auth_progress_start_over">Nagsa-sign out</string>
+    <string name="auth_progress_google">Nagsa-sign in gamit ang Google</string>
+    <string name="auth_progress_going_back">Bumabalik</string>
+    <string name="auth_field_email_label">Email</string>
+    <string name="auth_field_email_placeholder">you@example.com</string>
+    <string name="auth_field_code_label">Anim na digit na code</string>
+    <string name="auth_field_code_placeholder">000000</string>
+    <string name="auth_step_signed_out_title">Mag-sign in sa Memry</string>
+    <string name="auth_step_session_expired_title">Nag-expire na ang iyong session</string>
+    <string name="auth_step_email_detail">Magpapadala ang Memry ng anim na digit na code sa email mo. Walang password na kailangang tandaan.</string>
+    <string name="auth_step_awaiting_otp_title">Ilagay ang iyong code</string>
+    <string name="auth_step_awaiting_otp_detail">Nagpadala ang Memry ng anim na digit na code sa %1$s. I-paste o i-type ito.</string>
+    <string name="auth_step_provider_title">Naghihintay sa %1$s</string>
+    <string name="auth_step_provider_detail">Tapusin ang pag-sign in sa window na nabuksan, o bumalik at gumamit ng email code.</string>
+    <string name="auth_step_setup_pending_title">Sine-set up ang device na ito</string>
+    <string name="auth_step_setup_pending_detail">Nirerehistro ng Memry ang device na ito sa account mo.</string>
+    <string name="auth_step_setup_expired_title">Medyo natagalan ang pag-sign in na iyon</string>
+    <string name="auth_step_setup_expired_detail">Makakapagpatuloy ang Memry nang hindi nagpapadala sa iyo ng isa pang code.</string>
+    <string name="auth_step_registered_title">Naka-sign in ka</string>
+    <string name="auth_step_registered_detail">Ang susunod ay ang pag-unlock ng vault mo sa device na ito.</string>
+    <string name="auth_step_refreshing_title">Muling kumokonekta</string>
+    <string name="auth_step_refreshing_detail">Nire-renew ng Memry ang session ng device na ito. Walang mawawala habang ginagawa ito.</string>
+    <string name="auth_step_revoked_title">Binawi ang access ng device na ito</string>
+    <string name="auth_step_revoked_detail">May nag-alis ng device na ito sa account mo. Mag-sign in muli para magamit ang Memry rito.</string>
+</resources>

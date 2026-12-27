@@ -47,7 +47,6 @@ enum class UnlockRoute {
 fun UnlockRouteScreen(
     phrase: RecoveryPhraseStore,
     link: DeviceLinkingStore?,
-    deviceNoun: String,
     modifier: Modifier = Modifier,
     onDismiss: (() -> Unit)? = null
 ) {
@@ -69,7 +68,6 @@ fun UnlockRouteScreen(
         when (current) {
             null ->
                 UnlockChooserScreen(
-                    deviceNoun = deviceNoun,
                     onScanDevice = { route = UnlockRoute.LINK },
                     onEnterPhrase = { route = UnlockRoute.PHRASE },
                     onDismiss = onDismiss
@@ -78,7 +76,6 @@ fun UnlockRouteScreen(
             UnlockRoute.PHRASE ->
                 RecoveryPhraseRoute(
                     store = phrase,
-                    deviceNoun = deviceNoun,
                     onBack = if (link != null) ({ route = null }) else null,
                     onDismiss = if (link == null) onDismiss else null
                 )
@@ -87,7 +84,6 @@ fun UnlockRouteScreen(
                 if (link != null) {
                     QrLinkRoute(
                         store = link,
-                        deviceNoun = deviceNoun,
                         onUsePhrase = { route = UnlockRoute.PHRASE }
                     )
                 }
@@ -97,7 +93,6 @@ fun UnlockRouteScreen(
 
 @Composable
 fun UnlockChooserScreen(
-    deviceNoun: String,
     onScanDevice: () -> Unit,
     onEnterPhrase: () -> Unit,
     modifier: Modifier = Modifier,
@@ -122,7 +117,7 @@ fun UnlockChooserScreen(
                         .padding(horizontal = Tokens.Space.screenInline, vertical = Tokens.Space.screenBlock),
                 verticalArrangement = Arrangement.spacedBy(Tokens.Space.section)
             ) {
-                UnlockChooserHeader(deviceNoun = deviceNoun)
+                UnlockChooserHeader()
                 UnlockChooserChoices(onScanDevice = onScanDevice, onEnterPhrase = onEnterPhrase)
                 Text(
                     text = stringResource(R.string.unlock_route_footnote),
@@ -151,7 +146,7 @@ fun UnlockChooserScreen(
 }
 
 @Composable
-private fun UnlockChooserHeader(deviceNoun: String) {
+private fun UnlockChooserHeader() {
     Column(
         modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
         verticalArrangement = Arrangement.spacedBy(Tokens.Space.small)
@@ -163,7 +158,7 @@ private fun UnlockChooserHeader(deviceNoun: String) {
             modifier = Modifier.semantics { heading() }
         )
         Text(
-            text = stringResource(R.string.unlock_route_detail, deviceNoun),
+            text = stringResource(R.string.unlock_route_detail),
             style = Tokens.Typography.body.style,
             color = Tokens.Text.secondary.color
         )

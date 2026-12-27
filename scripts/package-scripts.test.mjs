@@ -113,7 +113,7 @@ describe('android scripts', () => {
     assert.equal(rootPackage.scripts['dev:android'], 'bash scripts/dev-android.sh')
     assert.equal(
       rootPackage.scripts['android:check'],
-      'cd apps/android && ./gradlew ktlintCheck detekt :app:lintDebug :app:testDebugUnitTest'
+      'node apps/android/scripts/check-strings.mjs && cd apps/android && ./gradlew ktlintCheck detekt :app:lintDebug :app:testDebugUnitTest'
     )
     assert.equal(
       rootPackage.scripts['android:test'],

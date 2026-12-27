@@ -36,7 +36,6 @@ import com.memrynote.app.core.AndroidErrorStrings
 import com.memrynote.app.core.DevicePrefs
 import com.memrynote.app.core.ErrorMapping
 import com.memrynote.app.core.Log
-import com.memrynote.app.core.ThisDevice
 import com.memrynote.app.core.telemetry.Telemetry
 import com.memrynote.app.core.telemetry.TelemetryEvent
 import com.memrynote.app.core.telemetry.TelemetryQueueStorage
@@ -106,8 +105,7 @@ class ShellRecreationAndNoticeUiTest {
                         appLinks = appLinks,
                         vaultReady = vaultReady,
                         isShown = { it.isShown(AppFeature.entries.toSet()) },
-                        onReleaseScreenStores = screenStores::release,
-                        deviceNoun = "device"
+                        onReleaseScreenStores = screenStores::release
                     )
                 }
             }
@@ -206,7 +204,7 @@ class ShellRecreationAndNoticeUiTest {
     fun appRootDrawsLockedSecureStoreNoticeAboveContentAndPushesContentDown() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-        val mapping = ErrorMapping(AndroidErrorStrings(context), ThisDevice(context))
+        val mapping = ErrorMapping(AndroidErrorStrings(context))
         var locked = false
         val shellState =
             ShellState(

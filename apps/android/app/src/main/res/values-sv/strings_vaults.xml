@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="vaults_unnamed">Namnlöst valv</string>
+    <string name="vaults_blank_name">Valv utan namn</string>
+    <string name="vaults_loading">Letar efter dina valv</string>
+    <string name="vaults_opening">Öppnar %1$s</string>
+    <string name="vaults_choose_title">Välj ett valv</string>
+    <string name="vaults_choose_detail">Det här kontot har fler än ett. Memry öppnar det du väljer på den här enheten.</string>
+    <string name="vaults_open_click_label">Öppnar valvet på den här enheten.</string>
+    <string name="vaults_empty_title">Ditt valv kunde inte öppnas</string>
+    <string name="vaults_offline_title">Anslut till internet för att läsa in dina valv</string>
+    <string name="vaults_offline_detail">Den här enheten har inget valv än. Memry behöver en anslutning för att ladda ner ett första gången.</string>
+    <string name="vaults_unreadable_title">Dina valv kunde inte läsas in</string>
+    <string name="vaults_failed_title">%1$s kunde inte öppnas</string>
+    <string name="vaults_try_again">Försök igen</string>
+    <string name="vaults_checking">Kontrollerar…</string>
+    <string name="vaults_choose_another">Välj ett annat valv</string>
+    <string name="vaults_session_expired">Din session har gått ut.</string>
+    <string name="vaults_sign_in_again">Logga in igen</string>
+    <string name="vaults_removed_detail">Valvet togs bort från ditt konto. Kopian finns kvar på den här enheten.</string>
+    <string name="vaults_removed_dismiss">Stäng</string>
+    <string name="vaults_local_prompt_title">”%1$s” finns inte på ditt konto</string>
+    <string name="vaults_local_prompt_detail_named_plan">Valvet ”%1$s” på den här enheten har anteckningar som inte finns i ditt konto. Din %2$s-plan synkroniserar %3$s och ”%4$s” använder det redan. Inget lämnar den här enheten förrän du väljer.</string>
+    <string name="vaults_local_prompt_detail_unnamed_plan">Valvet ”%1$s” på den här enheten har anteckningar som inte finns i ditt konto. Din plan synkroniserar %2$s och ”%3$s” använder det redan. Inget lämnar den här enheten förrän du väljer.</string>
+    <string name="vaults_local_prompt_detail_no_billing">Valvet ”%1$s” på den här enheten har anteckningar som inte finns i ditt konto. Din plan har inte plats för ännu ett synkroniserat valv. Inget lämnar den här enheten förrän du väljer.</string>
+    <plurals name="vaults_count">
+        <item quantity="one">%1$d valv</item>
+        <item quantity="other">%1$d valv</item>
+    </plurals>
+    <string name="vaults_local_prompt_merge">Sammanfoga med ”%1$s”</string>
+    <string name="vaults_local_prompt_merge_detail">Dess anteckningar flyttas till ”%1$s” och synkroniseras till dina andra enheter.</string>
+    <string name="vaults_local_prompt_keep">Behåll på den här enheten</string>
+    <string name="vaults_local_prompt_keep_detail">Det stannar här och synkroniseras inte. Byt till det via valvväljaren.</string>
+    <string name="vaults_local_prompt_plans">Se abonnemang med fler valv</string>
+    <string name="vaults_local_prompt_not_now">Inte nu</string>
+    <string name="vaults_local_card_detail">Det här valvet stannar på den här enheten. Din %1$s-plan synkroniserar %2$s, och det används redan.</string>
+    <string name="vaults_plans_sheet_title">Planer med fler valv</string>
+    <string name="vaults_plans_sheet_detail">Hantera din plan i Inställningar när planer blir tillgängliga i den här versionen, eller på memrynote.com.</string>
+    <string name="vaults_plans_sheet_done">Klar</string>
+</resources>

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_strip_notes_count">Download delle note · %1$s</string>
+    <string name="sync_strip_notes_of">Download delle note · %1$s di %2$s</string>
+    <string name="sync_strip_bodies_count">Download del contenuto delle note · %1$s</string>
+    <string name="sync_strip_bodies_of">Download del contenuto delle note · %1$s di %2$s</string>
+    <string name="sync_strip_still_working_count">Ancora in corso · %1$s</string>
+    <string name="sync_strip_still_working_of">Ancora in corso · %1$s di %2$s</string>
+    <string name="sync_progress_percent">%1$d%%</string>
+    <string name="sync_failure_arrived_below">Quello che è già arrivato è qui sotto.</string>
+    <string name="sync_failure_continue">Continua la configurazione</string>
+    <string name="sync_refusal_untitled">Senza titolo</string>
+    <string name="sync_refusal_title">Impossibile sincronizzare un file in “%1$s”</string>
+    <string name="sync_refusal_storage_full">Lo spazio di archiviazione è pieno. Il file resta su questo dispositivo e si sincronizza quando liberi spazio.</string>
+    <string name="sync_refusal_too_large">Questo file è troppo grande per essere sincronizzato. Resta su questo dispositivo finché non lo rimuovi dalla nota.</string>
+    <string name="sync_refusal_not_allowed">Il tuo account non può caricare questo file. Resta su questo dispositivo finché non lo rimuovi dalla nota.</string>
+    <string name="sync_refusal_plan_inactive">Il tuo piano di sincronizzazione non è attivo. Il file resta su questo dispositivo e si sincronizza quando lo rinnovi.</string>
+    <string name="sync_refusal_local_frame">Questo dispositivo non ha potuto preparare il file per la sincronizzazione. Resta su questo dispositivo finché non lo rimuovi dalla nota.</string>
+    <string name="sync_refusal_server_rejected">Il server ha rifiutato questo file. Resta su questo dispositivo finché non lo rimuovi dalla nota.</string>
+    <string name="sync_refusal_open_note">Apri nota</string>
+    <string name="sync_refusal_free_up_space">Libera spazio</string>
+    <string name="sync_refusal_dismiss">OK</string>
+</resources>

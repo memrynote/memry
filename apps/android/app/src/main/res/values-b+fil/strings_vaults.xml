@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="vaults_unnamed">Vault na walang pangalan</string>
+    <string name="vaults_blank_name">Vault na walang pangalan</string>
+    <string name="vaults_loading">Hinahanap ang iyong mga vault</string>
+    <string name="vaults_opening">Binubuksan ang %1$s</string>
+    <string name="vaults_choose_title">Pumili ng vault</string>
+    <string name="vaults_choose_detail">Higit sa isa ang hawak ng account na ito. Bubuksan ng Memry sa device na ito ang pipiliin mo.</string>
+    <string name="vaults_open_click_label">Binubuksan ang vault na ito sa device na ito.</string>
+    <string name="vaults_empty_title">Hindi mabuksan ang iyong vault</string>
+    <string name="vaults_offline_title">Kumonekta sa internet para i-load ang iyong mga vault</string>
+    <string name="vaults_offline_detail">Wala pang vault ang device na ito. Kailangan ng Memry ng koneksyon para mag-download ng isa sa unang pagkakataon.</string>
+    <string name="vaults_unreadable_title">Hindi ma-load ang iyong mga vault</string>
+    <string name="vaults_failed_title">Hindi mabuksan ang %1$s</string>
+    <string name="vaults_try_again">Subukan ulit</string>
+    <string name="vaults_checking">Sinusuri…</string>
+    <string name="vaults_choose_another">Pumili ng ibang vault</string>
+    <string name="vaults_session_expired">Nag-expire na ang iyong session.</string>
+    <string name="vaults_sign_in_again">Mag-sign in ulit</string>
+    <string name="vaults_removed_detail">Inalis ang vault na iyon sa iyong account. Mananatili ang kopya nito sa device na ito.</string>
+    <string name="vaults_removed_dismiss">Isara</string>
+    <string name="vaults_local_prompt_title">Wala ang “%1$s” sa account mo</string>
+    <string name="vaults_local_prompt_detail_named_plan">Ang “%1$s” vault sa device na ito ay may mga talang wala sa iyong account. Nagsi-sync ang iyong %2$s plan ng %3$s, at ginagamit na ito ng “%4$s”. Walang lalabas sa device na ito hanggang sa pumili ka.</string>
+    <string name="vaults_local_prompt_detail_unnamed_plan">Ang “%1$s” vault sa device na ito ay may mga talang wala sa iyong account. Nagsi-sync ang iyong plan ng %2$s, at ginagamit na ito ng “%3$s”. Walang lalabas sa device na ito hanggang sa pumili ka.</string>
+    <string name="vaults_local_prompt_detail_no_billing">Ang “%1$s” vault sa device na ito ay may mga talang wala sa iyong account. Walang puwang ang iyong plan para sa isa pang naka-sync na vault. Walang lalabas sa device na ito hanggang sa pumili ka.</string>
+    <plurals name="vaults_count">
+        <item quantity="one">%1$d vault</item>
+        <item quantity="other">%1$d vault</item>
+    </plurals>
+    <string name="vaults_local_prompt_merge">Pagsamahin sa “%1$s”</string>
+    <string name="vaults_local_prompt_merge_detail">Ililipat ang mga tala nito sa “%1$s” at magsi-sync sa iba mong device.</string>
+    <string name="vaults_local_prompt_keep">Panatilihin sa device na ito</string>
+    <string name="vaults_local_prompt_keep_detail">Mananatili ito rito at hindi magsi-sync. Lumipat dito mula sa vault switcher.</string>
+    <string name="vaults_local_prompt_plans">Tingnan ang mga plan na may mas maraming vault</string>
+    <string name="vaults_local_prompt_not_now">Huwag muna</string>
+    <string name="vaults_local_card_detail">Mananatili ang vault na ito sa device na ito. Nagsi-sync ang iyong planong %1$s ng %2$s, at ginagamit na ito.</string>
+    <string name="vaults_plans_sheet_title">Mga plan na may mas maraming vault</string>
+    <string name="vaults_plans_sheet_detail">Pamahalaan ang iyong plan sa Mga setting kapag available na ang mga plan sa build na ito, o sa memrynote.com.</string>
+    <string name="vaults_plans_sheet_done">Tapos na</string>
+</resources>

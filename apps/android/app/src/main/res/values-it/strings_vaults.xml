@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="vaults_unnamed">Vault senza nome</string>
+    <string name="vaults_blank_name">Vault senza nome</string>
+    <string name="vaults_loading">Ricerca dei tuoi vault</string>
+    <string name="vaults_opening">Apertura di %1$s</string>
+    <string name="vaults_choose_title">Scegli un vault</string>
+    <string name="vaults_choose_detail">Questo account ne contiene più di uno. Memry apre quello che scegli su questo dispositivo.</string>
+    <string name="vaults_open_click_label">Apre questo vault su questo dispositivo.</string>
+    <string name="vaults_empty_title">Impossibile aprire il vault</string>
+    <string name="vaults_offline_title">Connettiti a internet per caricare i tuoi vault</string>
+    <string name="vaults_offline_detail">Questo dispositivo non ha ancora un vault. La prima volta Memry ha bisogno di una connessione per scaricarne uno.</string>
+    <string name="vaults_unreadable_title">Impossibile caricare i vault</string>
+    <string name="vaults_failed_title">Impossibile aprire %1$s</string>
+    <string name="vaults_try_again">Riprova</string>
+    <string name="vaults_checking">Controllo in corso…</string>
+    <string name="vaults_choose_another">Scegli un altro vault</string>
+    <string name="vaults_session_expired">La tua sessione è scaduta.</string>
+    <string name="vaults_sign_in_again">Accedi di nuovo</string>
+    <string name="vaults_removed_detail">Quel vault è stato rimosso dal tuo account. La sua copia resta su questo dispositivo.</string>
+    <string name="vaults_removed_dismiss">Ignora</string>
+    <string name="vaults_local_prompt_title">“%1$s” non è nel tuo account</string>
+    <string name="vaults_local_prompt_detail_named_plan">Il vault “%1$s” su questo dispositivo contiene note che non sono nel tuo account. Il tuo piano %2$s sincronizza %3$s e “%4$s” lo sta già usando. Nulla lascia questo dispositivo finché non scegli.</string>
+    <string name="vaults_local_prompt_detail_unnamed_plan">Il vault “%1$s” su questo dispositivo contiene note che non sono nel tuo account. Il tuo piano sincronizza %2$s e “%3$s” lo sta già usando. Nulla lascia questo dispositivo finché non scegli.</string>
+    <string name="vaults_local_prompt_detail_no_billing">Il vault “%1$s” su questo dispositivo contiene note che non sono nel tuo account. Il tuo piano non ha spazio per un altro vault sincronizzato. Nulla lascia questo dispositivo finché non scegli.</string>
+    <plurals name="vaults_count">
+        <item quantity="one">%1$d vault</item>
+        <item quantity="many">%1$d di vault</item>
+        <item quantity="other">%1$d vault</item>
+    </plurals>
+    <string name="vaults_local_prompt_merge">Unisci a “%1$s”</string>
+    <string name="vaults_local_prompt_merge_detail">Le sue note vengono spostate in “%1$s” e sincronizzate con gli altri tuoi dispositivi.</string>
+    <string name="vaults_local_prompt_keep">Mantieni su questo dispositivo</string>
+    <string name="vaults_local_prompt_keep_detail">Resta qui e non si sincronizza. Passa a questo dal selettore dei vault.</string>
+    <string name="vaults_local_prompt_plans">Vedi i piani con più vault</string>
+    <string name="vaults_local_prompt_not_now">Non ora</string>
+    <string name="vaults_local_card_detail">Questo vault resta su questo dispositivo. Il tuo piano %1$s sincronizza %2$s ed è già in uso.</string>
+    <string name="vaults_plans_sheet_title">Piani con più vault</string>
+    <string name="vaults_plans_sheet_detail">Gestisci il tuo piano nelle Impostazioni non appena i piani saranno disponibili in questa versione, oppure su memrynote.com.</string>
+    <string name="vaults_plans_sheet_done">Fine</string>
+</resources>

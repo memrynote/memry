@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="shell_tab_home">Home</string>
+    <string name="shell_tab_notes">Note</string>
+    <string name="shell_tab_inbox">Posta in arrivo</string>
+    <string name="shell_tab_tasks">Attività</string>
+    <string name="shell_tab_journal">Diario</string>
+    <string name="shell_tab_calendar">Calendario</string>
+    <string name="shell_tab_more">Menu</string>
+    <string name="shell_settings_title">Impostazioni</string>
+    <string name="shell_switch_vault">Cambia vault</string>
+    <string name="shell_quick_capture">Cattura rapida</string>
+    <string name="shell_page_limitation_detail">%1$s non è ancora pronto su Android. Funziona su desktop e iPhone.</string>
+    <string name="shell_link_missing_note_title">Questa nota non è in questo vault</string>
+    <string name="shell_link_missing_task_title">Questa attività non è in questo vault</string>
+    <string name="shell_link_missing_journal_title">Questo giorno non è in questo vault</string>
+    <string name="shell_link_missing_project_title">Questo progetto non è in questo vault</string>
+    <string name="shell_link_missing_inbox_title">Questo elemento della Posta in arrivo non è in questo vault</string>
+    <string name="shell_link_missing_calendar_title">Questo evento non è in questo vault</string>
+    <string name="shell_link_missing_vault_title">Questo link è per un altro vault</string>
+    <string name="shell_link_missing_other_vault_detail">Cambia vault per aprirlo su questo dispositivo.</string>
+    <string name="shell_link_missing_page_off_title">%1$s è disattivato su questo dispositivo</string>
+    <string name="shell_link_missing_page_off_detail">Attivalo in Impostazioni › Funzioni per aprirlo.</string>
+    <string name="shell_link_missing_new_note_title">Qui le nuove note non sono disponibili</string>
+    <string name="shell_link_missing_capture_title">Qui la cattura rapida non è disponibile</string>
+    <string name="shell_link_missing_new_task_title">Le nuove attività non sono disponibili qui</string>
+    <string name="shell_link_missing_write_unavailable_detail">Questo dispositivo non può scrivere in questo vault.</string>
+    <string name="shell_link_missing_done">Fine</string>
+</resources>

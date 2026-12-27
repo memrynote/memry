@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="design_back">Takaisin</string>
+    <string name="design_continue_with_google">Jatka Googlella</string>
+    <string name="design_or">TAI</string>
+    <string name="design_brand_name">Memry</string>
+    <string name="design_emoji_sheet_title">Kuvake</string>
+    <string name="design_emoji_remove">Poista</string>
+    <string name="design_emoji_search_placeholder">Hae emojia</string>
+    <string name="design_emoji_clear_search">Tyhjennä haku</string>
+    <string name="design_emoji_no_results">Mikään emoji ei vastaa hakua ”%1$s”.</string>
+    <string name="design_emoji_category_people">Hymiöt ja ihmiset</string>
+    <string name="design_emoji_category_nature">Eläimet ja luonto</string>
+    <string name="design_emoji_category_foods">Ruoka ja juoma</string>
+    <string name="design_emoji_category_activity">Toiminta</string>
+    <string name="design_emoji_category_places">Matkailu ja paikat</string>
+    <string name="design_emoji_category_objects">Esineet</string>
+    <string name="design_emoji_category_symbols">Symbolit</string>
+    <string name="design_emoji_category_flags">Liput</string>
+    <string name="design_undo">Kumoa</string>
+</resources>

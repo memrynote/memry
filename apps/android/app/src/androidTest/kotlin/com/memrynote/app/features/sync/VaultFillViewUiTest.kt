@@ -170,7 +170,6 @@ class VaultFillViewUiTest {
             MemryTheme {
                 AttachmentRefusalDialog(
                     alert = alert,
-                    deviceNoun = "phone",
                     onOpenNote = { openCount += 1 },
                     onFreeUpSpace = { freeCount += 1 },
                     onDismiss = { dismissCount += 1 }

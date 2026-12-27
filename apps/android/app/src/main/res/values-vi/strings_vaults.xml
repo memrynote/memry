@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="vaults_unnamed">Kho chưa đặt tên</string>
+    <string name="vaults_blank_name">Kho có tên trống</string>
+    <string name="vaults_loading">Đang tìm các kho của bạn</string>
+    <string name="vaults_opening">Đang mở %1$s</string>
+    <string name="vaults_choose_title">Chọn kho</string>
+    <string name="vaults_choose_detail">Tài khoản này có nhiều hơn một kho. Memry sẽ mở kho bạn chọn trên thiết bị này.</string>
+    <string name="vaults_open_click_label">Mở kho này trên thiết bị này.</string>
+    <string name="vaults_empty_title">Không thể mở kho của bạn</string>
+    <string name="vaults_offline_title">Kết nối internet để tải các kho</string>
+    <string name="vaults_offline_detail">thiết bị này chưa có kho. Memry cần kết nối mạng để tải kho về lần đầu.</string>
+    <string name="vaults_unreadable_title">Không thể tải các kho của bạn</string>
+    <string name="vaults_failed_title">Không thể mở %1$s</string>
+    <string name="vaults_try_again">Thử lại</string>
+    <string name="vaults_checking">Đang kiểm tra…</string>
+    <string name="vaults_choose_another">Chọn kho khác</string>
+    <string name="vaults_session_expired">Phiên của bạn đã hết hạn.</string>
+    <string name="vaults_sign_in_again">Đăng nhập lại</string>
+    <string name="vaults_removed_detail">Kho đó đã bị xóa khỏi tài khoản. Bản sao của nó vẫn ở trên thiết bị này.</string>
+    <string name="vaults_removed_dismiss">Bỏ qua</string>
+    <string name="vaults_local_prompt_title">“%1$s” không có trong tài khoản của bạn</string>
+    <string name="vaults_local_prompt_detail_named_plan">Kho “%1$s” trên thiết bị này có các ghi chú chưa có trong tài khoản của bạn. Gói %2$s của bạn đồng bộ %3$s và “%4$s” đã sử dụng suất đó. Không gì rời khỏi thiết bị này cho đến khi bạn chọn.</string>
+    <string name="vaults_local_prompt_detail_unnamed_plan">Kho “%1$s” trên thiết bị này có các ghi chú chưa có trong tài khoản của bạn. Gói của bạn đồng bộ %2$s và “%3$s” đã sử dụng suất đó. Không gì rời khỏi thiết bị này cho đến khi bạn chọn.</string>
+    <string name="vaults_local_prompt_detail_no_billing">Kho “%1$s” trên thiết bị này có các ghi chú chưa có trong tài khoản của bạn. Gói của bạn không còn chỗ cho một kho đồng bộ khác. Không gì rời khỏi thiết bị này cho đến khi bạn chọn.</string>
+    <plurals name="vaults_count">
+        <item quantity="other">%1$d kho</item>
+    </plurals>
+    <string name="vaults_local_prompt_merge">Gộp vào “%1$s”</string>
+    <string name="vaults_local_prompt_merge_detail">Ghi chú của kho này được chuyển vào “%1$s” và đồng bộ với các thiết bị khác của bạn.</string>
+    <string name="vaults_local_prompt_keep">Giữ trên thiết bị này</string>
+    <string name="vaults_local_prompt_keep_detail">Kho này ở lại đây và không đồng bộ. Chuyển sang kho này từ bộ chuyển kho.</string>
+    <string name="vaults_local_prompt_plans">Xem các gói có nhiều kho hơn</string>
+    <string name="vaults_local_prompt_not_now">Để sau</string>
+    <string name="vaults_local_card_detail">Kho này ở lại trên thiết bị này. Gói %1$s của bạn đồng bộ %2$s, và đã dùng hết.</string>
+    <string name="vaults_plans_sheet_title">Các gói có nhiều kho hơn</string>
+    <string name="vaults_plans_sheet_detail">Quản lý gói của bạn trong Cài đặt khi các gói có sẵn trong bản dựng này, hoặc tại memrynote.com.</string>
+    <string name="vaults_plans_sheet_done">Xong</string>
+</resources>

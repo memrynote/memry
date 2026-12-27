@@ -4,7 +4,6 @@ import androidx.camera.core.SurfaceRequest
 import com.memrynote.app.core.ErrorMapping
 import com.memrynote.app.core.ErrorStrings
 import com.memrynote.app.core.Log
-import com.memrynote.app.core.ThisDevice
 import com.memrynote.app.seams.CameraInterruption
 import com.memrynote.app.seams.QrScanner
 import com.memrynote.core.BillingStatus
@@ -25,7 +24,7 @@ internal object UnlockTestFixtures {
 
     val silentLog: Log = Log.capturing { _, _ -> }
 
-    fun mapping(): ErrorMapping = ErrorMapping(fakeStrings, ThisDevice(isTablet = false), silentLog)
+    fun mapping(): ErrorMapping = ErrorMapping(fakeStrings, silentLog)
 
     fun billing(
         email: String? = "user@example.com",

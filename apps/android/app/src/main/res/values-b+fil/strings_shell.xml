@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="shell_tab_home">Home</string>
+    <string name="shell_tab_notes">Mga tala</string>
+    <string name="shell_tab_inbox">Inbox</string>
+    <string name="shell_tab_tasks">Mga gawain</string>
+    <string name="shell_tab_journal">Talaarawan</string>
+    <string name="shell_tab_calendar">Kalendaryo</string>
+    <string name="shell_tab_more">Menu</string>
+    <string name="shell_settings_title">Mga setting</string>
+    <string name="shell_switch_vault">Lumipat ng vault</string>
+    <string name="shell_quick_capture">Quick Capture</string>
+    <string name="shell_page_limitation_detail">Hindi pa handa ang %1$s sa Android. Gumagana ito sa desktop at iPhone.</string>
+    <string name="shell_link_missing_note_title">Wala sa vault na ito ang talang ito</string>
+    <string name="shell_link_missing_task_title">Wala ang gawaing ito sa vault na ito</string>
+    <string name="shell_link_missing_journal_title">Wala sa vault na ito ang araw na ito</string>
+    <string name="shell_link_missing_project_title">Wala sa vault na ito ang proyektong ito</string>
+    <string name="shell_link_missing_inbox_title">Wala sa vault na ito ang inbox item na ito</string>
+    <string name="shell_link_missing_calendar_title">Wala sa vault na ito ang event na ito</string>
+    <string name="shell_link_missing_vault_title">Para sa ibang vault ang link na ito</string>
+    <string name="shell_link_missing_other_vault_detail">Lumipat ng vault para buksan ito sa device na ito.</string>
+    <string name="shell_link_missing_page_off_title">Naka-off ang %1$s sa device na ito</string>
+    <string name="shell_link_missing_page_off_detail">I-on ito sa Mga setting › Mga feature para buksan ito.</string>
+    <string name="shell_link_missing_new_note_title">Hindi available dito ang mga bagong tala</string>
+    <string name="shell_link_missing_capture_title">Hindi available dito ang mabilisang pagtatala</string>
+    <string name="shell_link_missing_new_task_title">Hindi available ang mga bagong gawain dito</string>
+    <string name="shell_link_missing_write_unavailable_detail">Hindi makasulat ang device na ito sa vault na ito.</string>
+    <string name="shell_link_missing_done">Tapos na</string>
+</resources>

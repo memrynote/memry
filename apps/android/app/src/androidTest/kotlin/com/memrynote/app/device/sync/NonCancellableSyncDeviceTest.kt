@@ -70,7 +70,7 @@ class NonCancellableSyncDeviceTest {
         val session = buildRegisteredSession(server, executor)
         val sync = executor.run { scratch.vault.sync(session) }
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val mapping = ErrorMapping(AndroidErrorStrings(context), ThisDevice(context))
+        val mapping = ErrorMapping(AndroidErrorStrings(context))
         val telemetry =
             SyncTelemetry(
                 telemetry = Telemetry(store = MemoryQueue(), scope = scope),

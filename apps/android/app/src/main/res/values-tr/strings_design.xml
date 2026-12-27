@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="design_back">Geri</string>
+    <string name="design_continue_with_google">Google ile devam et</string>
+    <string name="design_or">VEYA</string>
+    <string name="design_brand_name">Memry</string>
+    <string name="design_emoji_sheet_title">Simge</string>
+    <string name="design_emoji_remove">Kaldır</string>
+    <string name="design_emoji_search_placeholder">Emoji ara</string>
+    <string name="design_emoji_clear_search">Aramayı temizle</string>
+    <string name="design_emoji_no_results">“%1$s” ile eşleşen emoji yok.</string>
+    <string name="design_emoji_category_people">İfadeler ve insanlar</string>
+    <string name="design_emoji_category_nature">Hayvanlar ve doğa</string>
+    <string name="design_emoji_category_foods">Yiyecek ve içecek</string>
+    <string name="design_emoji_category_activity">Etkinlik</string>
+    <string name="design_emoji_category_places">Seyahat ve yerler</string>
+    <string name="design_emoji_category_objects">Nesneler</string>
+    <string name="design_emoji_category_symbols">Semboller</string>
+    <string name="design_emoji_category_flags">Bayraklar</string>
+    <string name="design_undo">Geri al</string>
+</resources>

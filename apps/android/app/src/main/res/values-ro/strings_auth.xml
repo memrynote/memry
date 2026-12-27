@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="auth_launch_restoring">Se restaurează sesiunea</string>
+    <string name="auth_unavailable_fallback_guidance">Nu s-a modificat nimic pe acest dispozitiv. Deschideți Memry din nou mai târziu.</string>
+    <string name="auth_action_send_code">Trimite codul</string>
+    <string name="auth_action_verify">Verificare</string>
+    <string name="auth_action_resend">Trimite un cod nou</string>
+    <string name="auth_action_register_device">Finalizează configurarea</string>
+    <string name="auth_action_renew_setup">Continuă</string>
+    <string name="auth_action_start_over">Conectați-vă din nou</string>
+    <string name="auth_action_cancel_reconnect">Înapoi</string>
+    <string name="auth_action_google">Continuă cu Google</string>
+    <string name="auth_action_abandon_provider">Folosiți un cod prin e-mail</string>
+    <string name="auth_progress_send_code">Se trimite codul</string>
+    <string name="auth_progress_verify">Se verifică codul</string>
+    <string name="auth_progress_resend">Se trimite un cod nou</string>
+    <string name="auth_progress_register_device">Se configurează acest dispozitiv</string>
+    <string name="auth_progress_renew_setup">Se continuă</string>
+    <string name="auth_progress_start_over">Deconectare</string>
+    <string name="auth_progress_google">Conectare cu Google</string>
+    <string name="auth_progress_going_back">Se revine</string>
+    <string name="auth_field_email_label">E-mail</string>
+    <string name="auth_field_email_placeholder">you@example.com</string>
+    <string name="auth_field_code_label">Cod de șase cifre</string>
+    <string name="auth_field_code_placeholder">000000</string>
+    <string name="auth_step_signed_out_title">Conectați-vă la Memry</string>
+    <string name="auth_step_session_expired_title">Sesiunea a expirat</string>
+    <string name="auth_step_email_detail">Memry vă trimite prin e-mail un cod de șase cifre. Nu trebuie să rețineți nicio parolă.</string>
+    <string name="auth_step_awaiting_otp_title">Introduceți codul</string>
+    <string name="auth_step_awaiting_otp_detail">Memry a trimis un cod de șase cifre la %1$s. Lipiți-l sau tastați-l.</string>
+    <string name="auth_step_provider_title">Se așteaptă %1$s</string>
+    <string name="auth_step_provider_detail">Finalizați conectarea în fereastra deschisă sau reveniți și folosiți un cod prin e-mail.</string>
+    <string name="auth_step_setup_pending_title">Se configurează acest dispozitiv</string>
+    <string name="auth_step_setup_pending_detail">Memry înregistrează acest dispozitiv în contul dvs.</string>
+    <string name="auth_step_setup_expired_title">Conectarea a durat puțin prea mult</string>
+    <string name="auth_step_setup_expired_detail">Memry poate continua fără să vă trimită alt cod prin e-mail.</string>
+    <string name="auth_step_registered_title">Sunteți conectat</string>
+    <string name="auth_step_registered_detail">Urmează deblocarea seifului pe acest dispozitiv.</string>
+    <string name="auth_step_refreshing_title">Reconectare</string>
+    <string name="auth_step_refreshing_detail">Memry reînnoiește sesiunea acestui dispozitiv. Nu se pierde nimic între timp.</string>
+    <string name="auth_step_revoked_title">Accesul acestui dispozitiv a fost revocat</string>
+    <string name="auth_step_revoked_detail">Cineva a eliminat acest dispozitiv din contul dvs. Conectați-vă din nou pentru a folosi Memry aici.</string>
+</resources>

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="design_back">Назад</string>
+    <string name="design_continue_with_google">Продолжить с Google</string>
+    <string name="design_or">ИЛИ</string>
+    <string name="design_brand_name">Memry</string>
+    <string name="design_emoji_sheet_title">Значок</string>
+    <string name="design_emoji_remove">Убрать</string>
+    <string name="design_emoji_search_placeholder">Поиск эмодзи</string>
+    <string name="design_emoji_clear_search">Очистить поиск</string>
+    <string name="design_emoji_no_results">Нет эмодзи по запросу «%1$s».</string>
+    <string name="design_emoji_category_people">Смайлики и люди</string>
+    <string name="design_emoji_category_nature">Животные и природа</string>
+    <string name="design_emoji_category_foods">Еда и напитки</string>
+    <string name="design_emoji_category_activity">Занятия</string>
+    <string name="design_emoji_category_places">Путешествия и места</string>
+    <string name="design_emoji_category_objects">Предметы</string>
+    <string name="design_emoji_category_symbols">Символы</string>
+    <string name="design_emoji_category_flags">Флаги</string>
+    <string name="design_undo">Отменить</string>
+</resources>

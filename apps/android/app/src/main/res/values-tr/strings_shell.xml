@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="shell_tab_home">Ana sayfa</string>
+    <string name="shell_tab_notes">Notlar</string>
+    <string name="shell_tab_inbox">Gelen kutusu</string>
+    <string name="shell_tab_tasks">Görevler</string>
+    <string name="shell_tab_journal">Günlük</string>
+    <string name="shell_tab_calendar">Takvim</string>
+    <string name="shell_tab_more">Menü</string>
+    <string name="shell_settings_title">Ayarlar</string>
+    <string name="shell_switch_vault">Kasa değiştir</string>
+    <string name="shell_quick_capture">Hızlı Kayıt</string>
+    <string name="shell_page_limitation_detail">%1$s henüz Android’de hazır değil. Masaüstü ve iPhone’da çalışır.</string>
+    <string name="shell_link_missing_note_title">Bu not bu kasada değil</string>
+    <string name="shell_link_missing_task_title">Bu görev bu kasada değil</string>
+    <string name="shell_link_missing_journal_title">Bu gün bu kasada değil</string>
+    <string name="shell_link_missing_project_title">Bu proje bu kasada değil</string>
+    <string name="shell_link_missing_inbox_title">Bu gelen kutusu öğesi bu kasada değil</string>
+    <string name="shell_link_missing_calendar_title">Bu etkinlik bu kasada değil</string>
+    <string name="shell_link_missing_vault_title">Bu bağlantı başka bir kasa için</string>
+    <string name="shell_link_missing_other_vault_detail">Bu cihaz üzerinde açmak için kasa değiştirin.</string>
+    <string name="shell_link_missing_page_off_title">%1$s bu cihaz üzerinde kapalı</string>
+    <string name="shell_link_missing_page_off_detail">Açmak için Ayarlar › Özellikler\'den etkinleştirin.</string>
+    <string name="shell_link_missing_new_note_title">Yeni notlar burada kullanılamıyor</string>
+    <string name="shell_link_missing_capture_title">Hızlı ekleme burada kullanılamıyor</string>
+    <string name="shell_link_missing_new_task_title">Yeni görevler burada kullanılamıyor</string>
+    <string name="shell_link_missing_write_unavailable_detail">Bu cihaz bu kasaya yazamaz.</string>
+    <string name="shell_link_missing_done">Bitti</string>
+</resources>

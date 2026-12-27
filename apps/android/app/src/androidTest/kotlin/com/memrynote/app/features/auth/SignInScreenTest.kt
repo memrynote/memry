@@ -35,14 +35,13 @@ class SignInScreenTest {
         compose.setContent {
             MemryTheme {
                 SignInScreen(
-                    step = SignInStep.of(authState, deviceNoun = "device"),
+                    step = SignInStep.of(authState),
                     email = "user@example.com",
                     code = "123456",
                     runningAction = runningAction,
                     error = null,
                     visibleCode = null,
                     isReconnecting = isReconnecting,
-                    deviceNoun = "device",
                     isEnabled = { runningAction == null },
                     onEmail = {},
                     onCode = {},
@@ -80,14 +79,13 @@ class SignInScreenTest {
         compose.setContent {
             MemryTheme {
                 SignInScreen(
-                    step = SignInStep.of(authState, deviceNoun = "device"),
+                    step = SignInStep.of(authState),
                     email = "user@example.com",
                     code = "",
                     runningAction = null,
                     error = null,
                     visibleCode = null,
                     isReconnecting = false,
-                    deviceNoun = "device",
                     isEnabled = { true },
                     onEmail = {},
                     onCode = {},
@@ -124,14 +122,13 @@ class SignInScreenTest {
         compose.setContent {
             MemryTheme {
                 SignInScreen(
-                    step = SignInStep.of(AuthState.AwaitingOtp("user@example.com"), deviceNoun = "device"),
+                    step = SignInStep.of(AuthState.AwaitingOtp("user@example.com")),
                     email = "user@example.com",
                     code = typedCode,
                     runningAction = null,
                     error = null,
                     visibleCode = null,
                     isReconnecting = false,
-                    deviceNoun = "device",
                     isEnabled = { typedCode.trim().isNotEmpty() },
                     onEmail = {},
                     onCode = { typedCode = it },

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="design_back">Natrag</string>
+    <string name="design_continue_with_google">Nastavi s Googleom</string>
+    <string name="design_or">ILI</string>
+    <string name="design_brand_name">Memry</string>
+    <string name="design_emoji_sheet_title">Ikona</string>
+    <string name="design_emoji_remove">Ukloni</string>
+    <string name="design_emoji_search_placeholder">Pretraži emoji</string>
+    <string name="design_emoji_clear_search">Očisti pretraživanje</string>
+    <string name="design_emoji_no_results">Nijedan emoji ne odgovara upitu „%1$s”.</string>
+    <string name="design_emoji_category_people">Smajlići i ljudi</string>
+    <string name="design_emoji_category_nature">Životinje i priroda</string>
+    <string name="design_emoji_category_foods">Hrana i piće</string>
+    <string name="design_emoji_category_activity">Aktivnost</string>
+    <string name="design_emoji_category_places">Putovanja i mjesta</string>
+    <string name="design_emoji_category_objects">Predmeti</string>
+    <string name="design_emoji_category_symbols">Simboli</string>
+    <string name="design_emoji_category_flags">Zastave</string>
+    <string name="design_undo">Poništi</string>
+</resources>

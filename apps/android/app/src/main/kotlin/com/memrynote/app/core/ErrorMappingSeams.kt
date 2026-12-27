@@ -12,8 +12,8 @@ internal fun ErrorMapping.mapSecureStoreError(error: SecureStoreException): User
     is SecureStoreException.Locked ->
         copy(
             ErrorCode("secureStore.locked"),
-            strings.get(R.string.error_secure_store_locked_title, device.noun),
-            strings.get(R.string.error_secure_store_locked_guidance, device.noun),
+            strings.get(R.string.error_secure_store_locked_title),
+            strings.get(R.string.error_secure_store_locked_guidance),
             UserFacingError.Recourse.RETRY_LATER
         )
 
@@ -21,7 +21,7 @@ internal fun ErrorMapping.mapSecureStoreError(error: SecureStoreException): User
         copy(
             ErrorCode("secureStore.denied"),
             strings.get(R.string.error_secure_store_denied_title),
-            strings.get(R.string.error_secure_store_denied_guidance, device.noun),
+            strings.get(R.string.error_secure_store_denied_guidance),
             UserFacingError.Recourse.RETRY
         )
 
@@ -83,7 +83,7 @@ internal fun ErrorMapping.mapStorageError(error: StorageException): UserFacingEr
     is StorageException.OutOfSpace ->
         copy(
             ErrorCode("storage.outOfSpace"),
-            strings.get(R.string.error_storage_out_of_space_title, device.noun),
+            strings.get(R.string.error_storage_out_of_space_title),
             strings.get(R.string.error_storage_out_of_space_guidance),
             UserFacingError.Recourse.RETRY
         )
@@ -116,7 +116,7 @@ internal fun ErrorMapping.mapTransportError(error: TransportException): UserFaci
         copy(
             ErrorCode("transport.offline"),
             strings.get(R.string.error_transport_offline_title),
-            strings.get(R.string.error_transport_offline_guidance, device.noun),
+            strings.get(R.string.error_transport_offline_guidance),
             UserFacingError.Recourse.RETRY_LATER
         )
 
@@ -156,7 +156,7 @@ internal fun ErrorMapping.mapTransportError(error: TransportException): UserFaci
         copy(
             ErrorCode("transport.socketClosed"),
             strings.get(R.string.error_transport_socket_closed_title),
-            strings.get(R.string.error_transport_socket_closed_guidance, device.noun),
+            strings.get(R.string.error_transport_socket_closed_guidance),
             UserFacingError.Recourse.RETRY_LATER
         )
 
@@ -164,7 +164,7 @@ internal fun ErrorMapping.mapTransportError(error: TransportException): UserFaci
         copy(
             ErrorCode("transport.handshakeRejected"),
             strings.get(R.string.error_transport_handshake_rejected_title),
-            strings.get(R.string.error_transport_handshake_rejected_guidance, device.noun),
+            strings.get(R.string.error_transport_handshake_rejected_guidance),
             UserFacingError.Recourse.RETRY_LATER
         )
 }
@@ -180,7 +180,7 @@ internal fun ErrorMapping.mapCaptureError(error: CaptureException): UserFacingEr
     is CaptureException.Restricted ->
         copy(
             ErrorCode("capture.restricted"),
-            strings.get(R.string.error_capture_restricted_title, device.noun),
+            strings.get(R.string.error_capture_restricted_title),
             strings.get(R.string.error_capture_restricted_guidance)
         )
 

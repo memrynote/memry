@@ -52,12 +52,7 @@ import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.flow.StateFlow
 
 @Composable
-fun VaultShell(
-    graph: VaultGraph,
-    deviceNoun: String,
-    modifier: Modifier = Modifier,
-    switchVault: (() -> Unit)? = null
-) {
+fun VaultShell(graph: VaultGraph, modifier: Modifier = Modifier, switchVault: (() -> Unit)? = null) {
     val enabledFeatures by graph.app.localSettings.enabledFeatures.collectAsStateWithLifecycle()
     VaultShellContent(
         vaultId = graph.vaultId,
@@ -68,7 +63,6 @@ fun VaultShell(
         vaultReady = graph.vaultReady,
         isShown = { tab -> tab.isShown(enabledFeatures) },
         onReleaseScreenStores = graph::releaseScreenStores,
-        deviceNoun = deviceNoun,
         switchVault = switchVault,
         modifier = modifier
     )
@@ -85,7 +79,6 @@ internal fun VaultShellContent(
     vaultReady: StateFlow<Boolean>,
     isShown: (VaultTab) -> Boolean,
     onReleaseScreenStores: (Any) -> Unit,
-    deviceNoun: String,
     modifier: Modifier = Modifier,
     switchVault: (() -> Unit)? = null,
     today: () -> String = { LocalDate.now().format(DateTimeFormatter.ISO_LOCAL_DATE) }
@@ -144,7 +137,6 @@ internal fun VaultShellContent(
         showsMenu = showsMenu,
         menuPages = currentLayout.menu,
         linkMissing = pendingLinkMissing.takeIf { !showsMenu && navigator.modal.isEmpty() },
-        deviceNoun = deviceNoun,
         onSelectMenuPage = { page ->
             showsMenu = false
             navigator.select(page)
@@ -315,7 +307,6 @@ private fun ShellOverlays(
     showsMenu: Boolean,
     menuPages: List<VaultTab>,
     linkMissing: LinkMissing?,
-    deviceNoun: String,
     onSelectMenuPage: (VaultTab) -> Unit,
     onDismissMenu: () -> Unit,
     onDismissLinkMissing: () -> Unit
@@ -324,7 +315,7 @@ private fun ShellOverlays(
         MenuSheet(pages = menuPages, onSelect = onSelectMenuPage, onDismiss = onDismissMenu)
     }
     if (linkMissing != null) {
-        LinkMissingSheet(missing = linkMissing, deviceNoun = deviceNoun, onDismiss = onDismissLinkMissing)
+        LinkMissingSheet(missing = linkMissing, onDismiss = onDismissLinkMissing)
     }
 }
 

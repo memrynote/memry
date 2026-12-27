@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="vaults_unnamed">Сховище без назви</string>
+    <string name="vaults_blank_name">Сховище без назви</string>
+    <string name="vaults_loading">Пошук ваших сховищ</string>
+    <string name="vaults_opening">Відкриття %1$s</string>
+    <string name="vaults_choose_title">Виберіть сховище</string>
+    <string name="vaults_choose_detail">У цьому обліковому записі їх кілька. Memry відкриває вибране вами на цьому пристрої.</string>
+    <string name="vaults_open_click_label">Відкриває це сховище на цьому пристрої.</string>
+    <string name="vaults_empty_title">Не вдалося відкрити сховище</string>
+    <string name="vaults_offline_title">Під’єднайтеся до інтернету, щоб завантажити сховища</string>
+    <string name="vaults_offline_detail">На цьому пристрої ще немає сховища. Memry потрібне з’єднання, щоб завантажити його вперше.</string>
+    <string name="vaults_unreadable_title">Не вдалося завантажити сховища</string>
+    <string name="vaults_failed_title">Не вдалося відкрити %1$s</string>
+    <string name="vaults_try_again">Спробувати ще раз</string>
+    <string name="vaults_checking">Перевірка…</string>
+    <string name="vaults_choose_another">Вибрати інше сховище</string>
+    <string name="vaults_session_expired">Ваш сеанс завершився.</string>
+    <string name="vaults_sign_in_again">Увійти знову</string>
+    <string name="vaults_removed_detail">Це сховище видалено з облікового запису. Його копія залишається на цьому пристрої.</string>
+    <string name="vaults_removed_dismiss">Відхилити</string>
+    <string name="vaults_local_prompt_title">«%1$s» немає у вашому обліковому записі</string>
+    <string name="vaults_local_prompt_detail_named_plan">У сховищі «%1$s» на цьому пристрої є нотатки, яких немає у вашому обліковому записі. Ваш тариф %2$s синхронізує %3$s, і «%4$s» уже використовує його. Нічого не залишить цей пристрій, доки ви не виберете.</string>
+    <string name="vaults_local_prompt_detail_unnamed_plan">У сховищі «%1$s» на цьому пристрої є нотатки, яких немає у вашому обліковому записі. Ваш тариф синхронізує %2$s, і «%3$s» уже використовує його. Нічого не залишить цей пристрій, доки ви не виберете.</string>
+    <string name="vaults_local_prompt_detail_no_billing">У сховищі «%1$s» на цьому пристрої є нотатки, яких немає у вашому обліковому записі. У вашому тарифі немає місця для ще одного синхронізованого сховища. Нічого не залишить цей пристрій, доки ви не виберете.</string>
+    <plurals name="vaults_count">
+        <item quantity="one">%1$d сховище</item>
+        <item quantity="few">%1$d сховища</item>
+        <item quantity="many">%1$d сховищ</item>
+        <item quantity="other">%1$d сховищ</item>
+    </plurals>
+    <string name="vaults_local_prompt_merge">Об’єднати з «%1$s»</string>
+    <string name="vaults_local_prompt_merge_detail">Його нотатки переміщуються до «%1$s» і синхронізуються з іншими вашими пристроями.</string>
+    <string name="vaults_local_prompt_keep">Зберегти на цьому пристрої</string>
+    <string name="vaults_local_prompt_keep_detail">Воно залишається тут і не синхронізується. Перейдіть до нього через перемикач сховищ.</string>
+    <string name="vaults_local_prompt_plans">Переглянути плани з більшою кількістю сховищ</string>
+    <string name="vaults_local_prompt_not_now">Не зараз</string>
+    <string name="vaults_local_card_detail">Це сховище залишається на цьому пристрої. Ваш план %1$s синхронізує %2$s, і його вже використано.</string>
+    <string name="vaults_plans_sheet_title">Тарифи з більшою кількістю сховищ</string>
+    <string name="vaults_plans_sheet_detail">Керуйте своїм тарифом у Налаштуваннях, щойно тарифи стануть доступні в цій збірці, або на memrynote.com.</string>
+    <string name="vaults_plans_sheet_done">Готово</string>
+</resources>

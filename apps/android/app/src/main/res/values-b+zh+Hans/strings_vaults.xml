@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="vaults_unnamed">未命名仓库</string>
+    <string name="vaults_blank_name">名称为空的仓库</string>
+    <string name="vaults_loading">正在查找你的仓库</string>
+    <string name="vaults_opening">正在打开 %1$s</string>
+    <string name="vaults_choose_title">选择仓库</string>
+    <string name="vaults_choose_detail">此账户中有多个仓库。Memry 会在此设备上打开你选择的那个。</string>
+    <string name="vaults_open_click_label">在此设备上打开此仓库。</string>
+    <string name="vaults_empty_title">无法打开你的仓库</string>
+    <string name="vaults_offline_title">连接互联网以载入你的仓库</string>
+    <string name="vaults_offline_detail">此设备还没有仓库。首次需要联网下载仓库。</string>
+    <string name="vaults_unreadable_title">无法载入你的仓库</string>
+    <string name="vaults_failed_title">无法打开 %1$s</string>
+    <string name="vaults_try_again">重试</string>
+    <string name="vaults_checking">正在检查…</string>
+    <string name="vaults_choose_another">选择其他仓库</string>
+    <string name="vaults_session_expired">你的会话已过期。</string>
+    <string name="vaults_sign_in_again">重新登录</string>
+    <string name="vaults_removed_detail">该仓库已从你的账户中移除。其副本仍保留在此设备上。</string>
+    <string name="vaults_removed_dismiss">忽略</string>
+    <string name="vaults_local_prompt_title">“%1$s”不在你的账户中</string>
+    <string name="vaults_local_prompt_detail_named_plan">此设备上的“%1$s”仓库中有不在你账户中的笔记。你的 %2$s 套餐可同步 %3$s，“%4$s”已经占用。在你做出选择之前，不会有任何内容离开此设备。</string>
+    <string name="vaults_local_prompt_detail_unnamed_plan">此设备上的“%1$s”仓库中有不在你账户中的笔记。你的套餐可同步 %2$s，“%3$s”已经占用。在你做出选择之前，不会有任何内容离开此设备。</string>
+    <string name="vaults_local_prompt_detail_no_billing">此设备上的“%1$s”仓库中有不在你账户中的笔记。你的套餐已无空间容纳另一个同步仓库。在你做出选择之前，不会有任何内容离开此设备。</string>
+    <plurals name="vaults_count">
+        <item quantity="other">%1$d 个仓库</item>
+    </plurals>
+    <string name="vaults_local_prompt_merge">合并到“%1$s”</string>
+    <string name="vaults_local_prompt_merge_detail">它的笔记会移入“%1$s”，并同步到你的其他设备。</string>
+    <string name="vaults_local_prompt_keep">保留在此设备上</string>
+    <string name="vaults_local_prompt_keep_detail">它保留在这里，不会同步。可从仓库切换器切换到它。</string>
+    <string name="vaults_local_prompt_plans">查看包含更多仓库的方案</string>
+    <string name="vaults_local_prompt_not_now">暂不</string>
+    <string name="vaults_local_card_detail">此仓库保留在此设备上。你的 %1$s 套餐可同步 %2$s，且已用完。</string>
+    <string name="vaults_plans_sheet_title">包含更多仓库的套餐</string>
+    <string name="vaults_plans_sheet_detail">待此版本支持套餐后，你可以在“设置”中管理套餐，或前往 memrynote.com 管理。</string>
+    <string name="vaults_plans_sheet_done">完成</string>
+</resources>

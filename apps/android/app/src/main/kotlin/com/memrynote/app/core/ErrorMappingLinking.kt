@@ -50,7 +50,7 @@ internal fun ErrorMapping.mapLinkingError(error: LinkingException): UserFacingEr
         copy(
             ErrorCode("linking.invalidVaultTransfer"),
             strings.get(R.string.error_linking_invalid_vault_transfer_title),
-            strings.get(R.string.error_linking_invalid_vault_transfer_guidance, device.noun)
+            strings.get(R.string.error_linking_invalid_vault_transfer_guidance)
         )
 
     is LinkingException.SessionExpired ->
@@ -99,7 +99,7 @@ private fun ErrorMapping.linkingRefusal(error: ApiException): UserFacingError? {
         "LINKING_ACCOUNT_MISMATCH" ->
             copy(
                 ErrorCode("linking.accountMismatch"),
-                strings.get(R.string.error_linking_account_mismatch_title, device.noun),
+                strings.get(R.string.error_linking_account_mismatch_title),
                 strings.get(R.string.error_linking_account_mismatch_guidance)
             )
 

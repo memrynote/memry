@@ -17,8 +17,8 @@ internal fun ErrorMapping.mapSyncError(error: SyncException): UserFacingError = 
     is SyncException.Locked ->
         copy(
             ErrorCode("sync.locked"),
-            strings.get(R.string.error_sync_locked_title, device.noun),
-            strings.get(R.string.error_sync_locked_guidance, device.noun)
+            strings.get(R.string.error_sync_locked_title),
+            strings.get(R.string.error_sync_locked_guidance)
         )
 
     is SyncException.UnknownNote ->

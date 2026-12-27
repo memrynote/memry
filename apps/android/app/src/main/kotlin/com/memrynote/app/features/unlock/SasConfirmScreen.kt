@@ -47,7 +47,6 @@ fun SasConfirmScreen(
     minutesRemaining: Int?,
     error: UserFacingError?,
     visibleCode: String?,
-    deviceNoun: String,
     onStop: () -> Unit,
     onStartAgain: () -> Unit,
     modifier: Modifier = Modifier
@@ -76,7 +75,7 @@ fun SasConfirmScreen(
                 when (phase) {
                     LinkPhase.EXPIRED -> SasExpiredSection(onStartAgain = onStartAgain)
 
-                    LinkPhase.LINKED -> SasLinkedSection(deviceNoun = deviceNoun)
+                    LinkPhase.LINKED -> SasLinkedSection()
 
                     LinkPhase.IDLE,
                     LinkPhase.SCANNING,
@@ -87,7 +86,6 @@ fun SasConfirmScreen(
                         SasComparisonSection(
                             sasCode = sasCode,
                             minutesRemaining = minutesRemaining,
-                            deviceNoun = deviceNoun,
                             onStop = onStop
                         )
                 }
@@ -105,7 +103,7 @@ fun SasConfirmScreen(
 }
 
 @Composable
-private fun SasComparisonSection(sasCode: String?, minutesRemaining: Int?, deviceNoun: String, onStop: () -> Unit) {
+private fun SasComparisonSection(sasCode: String?, minutesRemaining: Int?, onStop: () -> Unit) {
     val windowLine =
         if (minutesRemaining == null) {
             stringResource(R.string.unlock_sas_expires_soon)
@@ -121,7 +119,7 @@ private fun SasComparisonSection(sasCode: String?, minutesRemaining: Int?, devic
         modifier = Modifier.fillMaxWidth().testTag("unlock.sas.comparing"),
         verticalArrangement = Arrangement.spacedBy(Tokens.Space.section)
     ) {
-        SasComparisonHeader(deviceNoun = deviceNoun)
+        SasComparisonHeader()
         Column(
             modifier =
                 Modifier
@@ -156,7 +154,7 @@ private fun SasComparisonSection(sasCode: String?, minutesRemaining: Int?, devic
 }
 
 @Composable
-private fun SasComparisonHeader(deviceNoun: String) {
+private fun SasComparisonHeader() {
     Column(
         modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
         verticalArrangement = Arrangement.spacedBy(Tokens.Space.small)
@@ -168,7 +166,7 @@ private fun SasComparisonHeader(deviceNoun: String) {
             modifier = Modifier.semantics { heading() }
         )
         Text(
-            text = stringResource(R.string.unlock_sas_detail, deviceNoun),
+            text = stringResource(R.string.unlock_sas_detail),
             style = Tokens.Typography.body.style,
             color = Tokens.Text.secondary.color
         )
@@ -214,7 +212,7 @@ private fun SasExpiredSection(onStartAgain: () -> Unit) {
 }
 
 @Composable
-private fun SasLinkedSection(deviceNoun: String) {
+private fun SasLinkedSection() {
     Column(
         modifier =
             Modifier
@@ -233,14 +231,14 @@ private fun SasLinkedSection(deviceNoun: String) {
                 tint = Tokens.Text.primary.color
             )
             Text(
-                text = stringResource(R.string.unlock_sas_linked_title, deviceNoun),
+                text = stringResource(R.string.unlock_sas_linked_title),
                 style = Tokens.Typography.sectionTitle.style,
                 color = Tokens.Text.primary.color,
                 modifier = Modifier.semantics { heading() }
             )
         }
         Text(
-            text = stringResource(R.string.unlock_sas_linked_detail, deviceNoun),
+            text = stringResource(R.string.unlock_sas_linked_detail),
             style = Tokens.Typography.body.style,
             color = Tokens.Text.secondary.color
         )

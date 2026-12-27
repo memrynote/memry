@@ -17,7 +17,6 @@ import com.memrynote.core.AuthState
 @Composable
 fun AuthGate(
     startup: AuthStartup,
-    deviceNoun: String,
     modifier: Modifier = Modifier,
     onBack: (() -> Unit)? = null,
     unlocked: @Composable (allowsSync: Boolean, gateState: EncryptionGateState, onRequestGate: () -> Unit) -> Unit =
@@ -27,7 +26,6 @@ fun AuthGate(
     val unlockFlow by startup.unlock.collectAsStateWithLifecycle()
     AuthPhaseContent(
         phase = phase,
-        deviceNoun = deviceNoun,
         modifier = modifier,
         onBack = onBack,
         unlockFlow = unlockFlow,
@@ -35,11 +33,9 @@ fun AuthGate(
     )
 }
 
-@Suppress("LongParameterList")
 @Composable
 internal fun AuthPhaseContent(
     phase: AuthPhase,
-    deviceNoun: String,
     modifier: Modifier = Modifier,
     onBack: (() -> Unit)? = null,
     unlockFlow: UnlockFlow? = null,
@@ -55,7 +51,7 @@ internal fun AuthPhaseContent(
                 title = phase.error.title,
                 detail =
                     phase.error.guidance
-                        ?: stringResource(R.string.auth_unavailable_fallback_guidance, deviceNoun),
+                        ?: stringResource(R.string.auth_unavailable_fallback_guidance),
                 modifier = modifier.testTag("auth.unavailable"),
                 actions = {}
             )
@@ -67,7 +63,6 @@ internal fun AuthPhaseContent(
             if (state is AuthState.Registered && unlockFlow != null) {
                 UnlockGate(
                     flow = unlockFlow,
-                    deviceNoun = deviceNoun,
                     unlocked = unlocked,
                     modifier = modifier
                 )
@@ -83,7 +78,6 @@ internal fun AuthPhaseContent(
                     error = error,
                     visibleCode = store.visibleErrorCode(),
                     isReconnecting = store.isReconnectingState(state),
-                    deviceNoun = deviceNoun,
                     isEnabled = store::isEnabled,
                     onEmail = { store.email = it },
                     onCode = { store.code = it },

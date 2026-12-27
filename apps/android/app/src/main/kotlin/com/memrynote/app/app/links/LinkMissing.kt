@@ -47,9 +47,9 @@ sealed interface LinkMissing {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun LinkMissingSheet(missing: LinkMissing, deviceNoun: String, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
-    val title = missingTitle(missing, deviceNoun)
-    val detail = missingDetail(missing, deviceNoun)
+fun LinkMissingSheet(missing: LinkMissing, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
+    val title = missingTitle(missing)
+    val detail = missingDetail(missing)
     val icon = missingIcon(missing)
 
     MemrySheet(
@@ -97,7 +97,7 @@ fun LinkMissingSheet(missing: LinkMissing, deviceNoun: String, onDismiss: () -> 
 }
 
 @Composable
-private fun missingTitle(missing: LinkMissing, deviceNoun: String): String = when (missing) {
+private fun missingTitle(missing: LinkMissing): String = when (missing) {
     is LinkMissing.OtherVault -> stringResource(otherVaultTitleRes(missing.kind))
 
     is LinkMissing.OtherVaultDestination -> stringResource(otherVaultDestinationTitleRes(missing.kind))
@@ -105,8 +105,7 @@ private fun missingTitle(missing: LinkMissing, deviceNoun: String): String = whe
     is LinkMissing.PageOff ->
         stringResource(
             R.string.shell_link_missing_page_off_title,
-            stringResource(missing.page.titleRes),
-            deviceNoun
+            stringResource(missing.page.titleRes)
         )
 
     is LinkMissing.WriteUnavailable -> stringResource(writeUnavailableTitleRes(missing.kind))
@@ -132,16 +131,16 @@ private fun writeUnavailableTitleRes(kind: AppLinkWriteKind): Int = when (kind) 
 }
 
 @Composable
-private fun missingDetail(missing: LinkMissing, deviceNoun: String): String = when (missing) {
+private fun missingDetail(missing: LinkMissing): String = when (missing) {
     is LinkMissing.OtherVault,
     is LinkMissing.OtherVaultDestination ->
-        stringResource(R.string.shell_link_missing_other_vault_detail, deviceNoun)
+        stringResource(R.string.shell_link_missing_other_vault_detail)
 
     is LinkMissing.PageOff ->
         stringResource(R.string.shell_link_missing_page_off_detail)
 
     is LinkMissing.WriteUnavailable ->
-        stringResource(R.string.shell_link_missing_write_unavailable_detail, deviceNoun)
+        stringResource(R.string.shell_link_missing_write_unavailable_detail)
 }
 
 @Composable

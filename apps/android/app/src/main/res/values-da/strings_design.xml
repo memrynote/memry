@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="design_back">Tilbage</string>
+    <string name="design_continue_with_google">Fortsæt med Google</string>
+    <string name="design_or">ELLER</string>
+    <string name="design_brand_name">Memry</string>
+    <string name="design_emoji_sheet_title">Ikon</string>
+    <string name="design_emoji_remove">Fjern</string>
+    <string name="design_emoji_search_placeholder">Søg efter emoji</string>
+    <string name="design_emoji_clear_search">Ryd søgning</string>
+    <string name="design_emoji_no_results">Ingen emoji matcher “%1$s”.</string>
+    <string name="design_emoji_category_people">Smileys og personer</string>
+    <string name="design_emoji_category_nature">Dyr og natur</string>
+    <string name="design_emoji_category_foods">Mad og drikke</string>
+    <string name="design_emoji_category_activity">Aktivitet</string>
+    <string name="design_emoji_category_places">Rejser og steder</string>
+    <string name="design_emoji_category_objects">Objekter</string>
+    <string name="design_emoji_category_symbols">Symboler</string>
+    <string name="design_emoji_category_flags">Flag</string>
+    <string name="design_undo">Fortryd</string>
+</resources>

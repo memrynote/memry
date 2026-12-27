@@ -23,7 +23,6 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.memrynote.app.core.AndroidErrorStrings
 import com.memrynote.app.core.CoreExecutor
 import com.memrynote.app.core.ErrorMapping
-import com.memrynote.app.core.ThisDevice
 import com.memrynote.app.design.MemryTheme
 import com.memrynote.app.seams.CameraInterruption
 import com.memrynote.app.seams.QrScanner
@@ -85,8 +84,7 @@ class UnlockScreensUiTest {
     fun chooserRoutesToScanAndPhraseWithBackAndNotNowAndSkipsChooserWithoutLink() {
         val context = compose.activity
         val strings = AndroidErrorStrings(context)
-        val device = ThisDevice(context)
-        val mapping = ErrorMapping(strings, device)
+        val mapping = ErrorMapping(strings)
         val executor = CoreExecutor(threadName = "ui-test-chooser")
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         val confirmation = AccountKeyConfirmationStore(MemoryConfirmationStorage())
@@ -117,7 +115,6 @@ class UnlockScreensUiTest {
                     UnlockRouteScreen(
                         phrase = phraseStore,
                         link = linkStore,
-                        deviceNoun = device.noun,
                         onDismiss = { dismissed += 1 }
                     )
                 }
@@ -149,7 +146,7 @@ class UnlockScreensUiTest {
     @Test
     fun withoutDeviceLinkRouteOpensPhraseDirectlyWithNoBackButton() {
         val context = compose.activity
-        val mapping = ErrorMapping(AndroidErrorStrings(context), ThisDevice(context))
+        val mapping = ErrorMapping(AndroidErrorStrings(context))
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         val phraseStore =
             RecoveryPhraseStore(
@@ -167,7 +164,6 @@ class UnlockScreensUiTest {
                     UnlockRouteScreen(
                         phrase = phraseStore,
                         link = null,
-                        deviceNoun = "phone",
                         onDismiss = null
                     )
                 }
@@ -196,7 +192,6 @@ class UnlockScreensUiTest {
                     error = null,
                     visibleCode = null,
                     highlightedWord = 1,
-                    deviceNoun = "phone",
                     onPhraseChange = { phrase = it },
                     onSubmit = {}
                 )
@@ -222,7 +217,6 @@ class UnlockScreensUiTest {
                 MemryTheme {
                     PhraseScreen(
                         words = words,
-                        deviceNoun = "phone",
                         onWrittenDown = {}
                     )
                 }
@@ -277,7 +271,7 @@ class UnlockScreensUiTest {
     @Test
     fun qrLinkRendersIdleDeniedRestrictedInterruptionAndSasWindowLines() {
         val context = compose.activity
-        val mapping = ErrorMapping(AndroidErrorStrings(context), ThisDevice(context))
+        val mapping = ErrorMapping(AndroidErrorStrings(context))
         var phase by mutableStateOf(LinkPhase.IDLE)
         var error by mutableStateOf<com.memrynote.app.core.UserFacingError?>(null)
         var interruption by mutableStateOf<CameraInterruption?>(null)
@@ -296,7 +290,6 @@ class UnlockScreensUiTest {
                     visibleCode = null,
                     surfaceRequest = null,
                     interruption = interruption,
-                    deviceNoun = "phone",
                     onTypedPayloadChange = {},
                     onScanCamera = {},
                     onStopScanning = {},

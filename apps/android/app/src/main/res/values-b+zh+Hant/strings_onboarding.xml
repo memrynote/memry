@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="onboarding_welcome_title">你的所有想法，都在一個安靜的地方。</string>
+    <string name="onboarding_welcome_detail">屬於你的筆記、任務與日誌。不需帳號——現在就在這部裝置上開始寫作。</string>
+    <string name="onboarding_welcome_get_started">開始使用</string>
+    <string name="onboarding_welcome_continue">繼續</string>
+    <string name="onboarding_welcome_sign_in">已經有帳號了嗎？登入</string>
+    <string name="onboarding_welcome_open_source">Memry 是開放原始碼。隨時可以閱讀程式碼。</string>
+    <string name="onboarding_trust_title">Memry 如何保護隱私</string>
+    <string name="onboarding_trust_detail">開始之前值得知道的三件事。</string>
+    <string name="onboarding_fact_encrypted_title">離開裝置前即已加密</string>
+    <string name="onboarding_fact_encrypted_detail">你的金鑰永遠不會傳到我們的伺服器，所以我們連一則筆記都讀不到。</string>
+    <string name="onboarding_fact_offline_title">沒有訊號也能使用</string>
+    <string name="onboarding_fact_offline_detail">所有內容會先儲存在這部裝置上。重新連線後，同步會跟上進度。</string>
+    <string name="onboarding_fact_sync_title">想同步時再同步</string>
+    <string name="onboarding_fact_sync_detail">隨時新增帳號，讓你所有的裝置保持同步。</string>
+    <string name="onboarding_choice_title">你想如何開始？</string>
+    <string name="onboarding_choice_detail">在這部裝置上免費開始，或帶入你現有的儲存庫。</string>
+    <string name="onboarding_choice_local_title">在這部裝置上開始</string>
+    <string name="onboarding_choice_free_badge">免費</string>
+    <string name="onboarding_choice_local_detail">不需帳號，不需電子郵件。你的筆記就留在這裡。</string>
+    <string name="onboarding_choice_sync_title">登入並同步</string>
+    <string name="onboarding_choice_sync_detail">從其他裝置上中斷的地方繼續。端對端加密。</string>
+    <string name="onboarding_choice_start_writing">開始寫作</string>
+    <string name="onboarding_choice_continue">繼續</string>
+    <string name="onboarding_choice_footnote">之後可在「設定」中開啟同步——不會遺失任何內容。</string>
+    <string name="onboarding_choice_card_with_badge">%1$s, %2$s</string>
+</resources>

@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="shell_tab_home">หน้าหลัก</string>
+    <string name="shell_tab_notes">โน้ต</string>
+    <string name="shell_tab_inbox">กล่องขาเข้า</string>
+    <string name="shell_tab_tasks">งาน</string>
+    <string name="shell_tab_journal">บันทึกประจำวัน</string>
+    <string name="shell_tab_calendar">ปฏิทิน</string>
+    <string name="shell_tab_more">เมนู</string>
+    <string name="shell_settings_title">การตั้งค่า</string>
+    <string name="shell_switch_vault">สลับคลังข้อมูล</string>
+    <string name="shell_quick_capture">เก็บด่วน</string>
+    <string name="shell_page_limitation_detail">%1$s ยังไม่พร้อมใช้งานบน Android แต่ใช้งานได้บนเดสก์ท็อปและ iPhone</string>
+    <string name="shell_link_missing_note_title">โน้ตนี้ไม่ได้อยู่ในคลังข้อมูลนี้</string>
+    <string name="shell_link_missing_task_title">งานนี้ไม่ได้อยู่ในคลังข้อมูลนี้</string>
+    <string name="shell_link_missing_journal_title">วันนี้ไม่ได้อยู่ในคลังข้อมูลนี้</string>
+    <string name="shell_link_missing_project_title">โปรเจกต์นี้ไม่ได้อยู่ในคลังข้อมูลนี้</string>
+    <string name="shell_link_missing_inbox_title">รายการในกล่องขาเข้านี้ไม่ได้อยู่ในคลังข้อมูลนี้</string>
+    <string name="shell_link_missing_calendar_title">กิจกรรมนี้ไม่ได้อยู่ในคลังข้อมูลนี้</string>
+    <string name="shell_link_missing_vault_title">ลิงก์นี้เป็นของคลังข้อมูลอื่น</string>
+    <string name="shell_link_missing_other_vault_detail">สลับคลังข้อมูลเพื่อเปิดบน อุปกรณ์นี้</string>
+    <string name="shell_link_missing_page_off_title">%1$s ปิดอยู่บน อุปกรณ์นี้</string>
+    <string name="shell_link_missing_page_off_detail">เปิดใช้ในการตั้งค่า › ฟีเจอร์ เพื่อเปิด</string>
+    <string name="shell_link_missing_new_note_title">สร้างโน้ตใหม่ที่นี่ไม่ได้</string>
+    <string name="shell_link_missing_capture_title">เก็บด่วนไม่พร้อมใช้งานที่นี่</string>
+    <string name="shell_link_missing_new_task_title">ไม่สามารถสร้างงานใหม่ได้ที่นี่</string>
+    <string name="shell_link_missing_write_unavailable_detail">อุปกรณ์นี้เขียนลงในคลังข้อมูลนี้ไม่ได้</string>
+    <string name="shell_link_missing_done">เสร็จ</string>
+</resources>

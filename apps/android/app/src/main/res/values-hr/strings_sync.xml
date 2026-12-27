@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_strip_notes_count">Preuzimanje bilješki · %1$s</string>
+    <string name="sync_strip_notes_of">Preuzimanje bilješki · %1$s od %2$s</string>
+    <string name="sync_strip_bodies_count">Preuzimanje sadržaja bilješki · %1$s</string>
+    <string name="sync_strip_bodies_of">Preuzimanje sadržaja bilješki · %1$s od %2$s</string>
+    <string name="sync_strip_still_working_count">Još radi · %1$s</string>
+    <string name="sync_strip_still_working_of">Još radi · %1$s od %2$s</string>
+    <string name="sync_progress_percent">%1$d%%</string>
+    <string name="sync_failure_arrived_below">Ono što je već stiglo nalazi se ispod.</string>
+    <string name="sync_failure_continue">Nastavi postavljanje</string>
+    <string name="sync_refusal_untitled">Bez naslova</string>
+    <string name="sync_refusal_title">Datoteka u „%1$s” nije se mogla sinkronizirati</string>
+    <string name="sync_refusal_storage_full">Vaša je pohrana puna. Datoteka ostaje na ovom uređaju i sinkronizirat će se kad oslobodite prostor.</string>
+    <string name="sync_refusal_too_large">Ova datoteka je prevelika za sinkronizaciju. Ostaje na ovom uređaju dok je ne uklonite iz bilješke.</string>
+    <string name="sync_refusal_not_allowed">Vaš račun ne može prenijeti ovu datoteku. Ostaje na ovom uređaju dok je ne uklonite iz bilješke.</string>
+    <string name="sync_refusal_plan_inactive">Vaš plan sinkronizacije nije aktivan. Datoteka ostaje na ovom uređaju i sinkronizirat će se kad ga obnovite.</string>
+    <string name="sync_refusal_local_frame">Ovaj uređaj nije mogao pripremiti datoteku za sinkronizaciju. Ostaje na ovom uređaju dok je ne uklonite iz bilješke.</string>
+    <string name="sync_refusal_server_rejected">Poslužitelj je odbio ovu datoteku. Ostaje na ovom uređaju dok je ne uklonite iz bilješke.</string>
+    <string name="sync_refusal_open_note">Otvori bilješku</string>
+    <string name="sync_refusal_free_up_space">Oslobodi prostor</string>
+    <string name="sync_refusal_dismiss">U redu</string>
+</resources>

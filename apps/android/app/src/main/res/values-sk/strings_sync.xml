@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_strip_notes_count">Sťahujú sa poznámky · %1$s</string>
+    <string name="sync_strip_notes_of">Sťahujú sa poznámky · %1$s z %2$s</string>
+    <string name="sync_strip_bodies_count">Sťahuje sa obsah poznámok · %1$s</string>
+    <string name="sync_strip_bodies_of">Sťahuje sa obsah poznámok · %1$s z %2$s</string>
+    <string name="sync_strip_still_working_count">Stále sa pracuje · %1$s</string>
+    <string name="sync_strip_still_working_of">Stále sa pracuje · %1$s z %2$s</string>
+    <string name="sync_progress_percent">%1$d%%</string>
+    <string name="sync_failure_arrived_below">To, čo už prišlo, je nižšie.</string>
+    <string name="sync_failure_continue">Pokračovať v nastavení</string>
+    <string name="sync_refusal_untitled">Bez názvu</string>
+    <string name="sync_refusal_title">Súbor v „%1$s“ sa nepodarilo synchronizovať</string>
+    <string name="sync_refusal_storage_full">Vaše úložisko je plné. Súbor zostane na tomto zariadení a synchronizuje sa, keď uvoľníte miesto.</string>
+    <string name="sync_refusal_too_large">Tento súbor je príliš veľký na synchronizáciu. Zostane na tomto zariadení, kým ho z poznámky neodstránite.</string>
+    <string name="sync_refusal_not_allowed">Váš účet nemôže nahrať tento súbor. Zostane na tomto zariadení, kým ho z poznámky neodstránite.</string>
+    <string name="sync_refusal_plan_inactive">Váš plán synchronizácie nie je aktívny. Súbor zostane na tomto zariadení a synchronizuje sa, keď ho obnovíte.</string>
+    <string name="sync_refusal_local_frame">Toto zariadenie nemohlo pripraviť súbor na synchronizáciu. Zostane na tomto zariadení, kým ho z poznámky neodstránite.</string>
+    <string name="sync_refusal_server_rejected">Server tento súbor odmietol. Zostane na tomto zariadení, kým ho z poznámky neodstránite.</string>
+    <string name="sync_refusal_open_note">Otvoriť poznámku</string>
+    <string name="sync_refusal_free_up_space">Uvoľniť miesto</string>
+    <string name="sync_refusal_dismiss">OK</string>
+</resources>

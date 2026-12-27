@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="vaults_unnamed">כספת ללא שם</string>
+    <string name="vaults_blank_name">כספת ללא שם</string>
+    <string name="vaults_loading">מחפש את הכספות שלך</string>
+    <string name="vaults_opening">פותח את %1$s</string>
+    <string name="vaults_choose_title">בחירת כספת</string>
+    <string name="vaults_choose_detail">בחשבון הזה יש יותר מאחת. Memry פותח במכשיר הזה את זו שבוחרים.</string>
+    <string name="vaults_open_click_label">פותח את הכספת הזו במכשיר הזה.</string>
+    <string name="vaults_empty_title">לא ניתן היה לפתוח את הכספת שלך</string>
+    <string name="vaults_offline_title">יש להתחבר לאינטרנט כדי לטעון את הכספות שלך</string>
+    <string name="vaults_offline_detail">במכשיר הזה עדיין אין כספת. Memry צריך חיבור לרשת כדי להוריד אותה בפעם הראשונה.</string>
+    <string name="vaults_unreadable_title">לא ניתן היה לטעון את הכספות שלך</string>
+    <string name="vaults_failed_title">לא ניתן היה לפתוח את %1$s</string>
+    <string name="vaults_try_again">ניסיון חוזר</string>
+    <string name="vaults_checking">בודק…</string>
+    <string name="vaults_choose_another">בחירת כספת אחרת</string>
+    <string name="vaults_session_expired">תוקף ההפעלה שלך פג.</string>
+    <string name="vaults_sign_in_again">התחברות מחדש</string>
+    <string name="vaults_removed_detail">הכספת הזו הוסרה מהחשבון שלך. העותק שלה נשאר במכשיר הזה.</string>
+    <string name="vaults_removed_dismiss">סגירה</string>
+    <string name="vaults_local_prompt_title">„%1$s” לא נמצאת בחשבון שלך</string>
+    <string name="vaults_local_prompt_detail_named_plan">לכספת “%1$s” במכשיר הזה יש הערות שאינן בחשבון שלך. תוכנית %2$s שלך מסנכרנת %3$s, והכספת “%4$s” כבר משתמשת בזה. שום דבר לא עוזב את המכשיר הזה עד שתבחר.</string>
+    <string name="vaults_local_prompt_detail_unnamed_plan">לכספת “%1$s” במכשיר הזה יש הערות שאינן בחשבון שלך. התוכנית שלך מסנכרנת %2$s, והכספת “%3$s” כבר משתמשת בזה. שום דבר לא עוזב את המכשיר הזה עד שתבחר.</string>
+    <string name="vaults_local_prompt_detail_no_billing">לכספת “%1$s” במכשיר הזה יש הערות שאינן בחשבון שלך. בתוכנית שלך אין מקום לכספת מסונכרנת נוספת. שום דבר לא עוזב את המכשיר הזה עד שתבחר.</string>
+    <plurals name="vaults_count">
+        <item quantity="one">כספת %1$d</item>
+        <item quantity="two">%1$d כספות</item>
+        <item quantity="other">%1$d כספות</item>
+    </plurals>
+    <string name="vaults_local_prompt_merge">מיזוג לתוך \"%1$s\"</string>
+    <string name="vaults_local_prompt_merge_detail">הפתקים שלה עוברים אל „%1$s” ומסתנכרנים עם המכשירים האחרים שלך.</string>
+    <string name="vaults_local_prompt_keep">השארה במכשיר הזה</string>
+    <string name="vaults_local_prompt_keep_detail">היא נשארת כאן ולא מסתנכרנת. אפשר לעבור אליה ממחליף הכספות.</string>
+    <string name="vaults_local_prompt_plans">תוכניות עם יותר כספות</string>
+    <string name="vaults_local_prompt_not_now">לא עכשיו</string>
+    <string name="vaults_local_card_detail">הכספת הזו נשארת במכשיר הזה. תוכנית %1$s שלך מסנכרנת %2$s, והיא בשימוש.</string>
+    <string name="vaults_plans_sheet_title">תוכניות עם יותר כספות</string>
+    <string name="vaults_plans_sheet_detail">נהל את התוכנית שלך בהגדרות ברגע שהתוכניות יהיו זמינות בגרסה זו, או באתר memrynote.com.</string>
+    <string name="vaults_plans_sheet_done">סיום</string>
+</resources>

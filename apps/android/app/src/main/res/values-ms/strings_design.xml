@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="design_back">Kembali</string>
+    <string name="design_continue_with_google">Teruskan dengan Google</string>
+    <string name="design_or">ATAU</string>
+    <string name="design_brand_name">Memry</string>
+    <string name="design_emoji_sheet_title">Ikon</string>
+    <string name="design_emoji_remove">Alih keluar</string>
+    <string name="design_emoji_search_placeholder">Cari emoji</string>
+    <string name="design_emoji_clear_search">Kosongkan carian</string>
+    <string name="design_emoji_no_results">Tiada emoji sepadan dengan “%1$s”.</string>
+    <string name="design_emoji_category_people">Smiley &amp; orang</string>
+    <string name="design_emoji_category_nature">Haiwan &amp; alam semula jadi</string>
+    <string name="design_emoji_category_foods">Makanan &amp; minuman</string>
+    <string name="design_emoji_category_activity">Aktiviti</string>
+    <string name="design_emoji_category_places">Perjalanan &amp; tempat</string>
+    <string name="design_emoji_category_objects">Objek</string>
+    <string name="design_emoji_category_symbols">Simbol</string>
+    <string name="design_emoji_category_flags">Bendera</string>
+    <string name="design_undo">Buat asal</string>
+</resources>

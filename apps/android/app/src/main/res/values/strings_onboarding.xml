@@ -2,7 +2,7 @@
 <resources>
     <!-- Welcome screen -->
     <string name="onboarding_welcome_title">Everything you think, in one quiet place.</string>
-    <string name="onboarding_welcome_detail">Notes, tasks and journals that stay yours. No account needed — start writing on this %1$s.</string>
+    <string name="onboarding_welcome_detail">Notes, tasks and journals that stay yours. No account needed — start writing on this device.</string>
     <string name="onboarding_welcome_get_started">Get started</string>
     <string name="onboarding_welcome_continue">Continue</string>
     <string name="onboarding_welcome_sign_in">Already have an account? Sign in</string>
@@ -12,14 +12,14 @@
     <string name="onboarding_fact_encrypted_title">Encrypted before it leaves</string>
     <string name="onboarding_fact_encrypted_detail">Your key never reaches our servers, so we cannot read a single note.</string>
     <string name="onboarding_fact_offline_title">Works with no signal</string>
-    <string name="onboarding_fact_offline_detail">Everything is stored on this %1$s first. Sync catches up when you are back online.</string>
+    <string name="onboarding_fact_offline_detail">Everything is stored on this device first. Sync catches up when you are back online.</string>
     <string name="onboarding_fact_sync_title">Sync when you want it</string>
     <string name="onboarding_fact_sync_detail">Add an account any time to keep all your devices in step.</string>
 
     <!-- Start choice screen -->
     <string name="onboarding_choice_title">How would you like to begin?</string>
-    <string name="onboarding_choice_detail">Start free on this %1$s, or bring the vault you already have.</string>
-    <string name="onboarding_choice_local_title">Start on this %1$s</string>
+    <string name="onboarding_choice_detail">Start free on this device, or bring the vault you already have.</string>
+    <string name="onboarding_choice_local_title">Start on this device</string>
     <string name="onboarding_choice_free_badge">FREE</string>
     <string name="onboarding_choice_local_detail">No account, no email. Your notes stay right here.</string>
     <string name="onboarding_choice_sync_title">Sign in and sync</string>

@@ -71,8 +71,7 @@ class VaultListScreenUiTest {
                 VaultListContent(
                     state = uiState,
                     actions = testActions(onSelect = { selectedId = it.id }, onChooseAgain = { chooseAgainCount += 1 }),
-                    openVaultGraph = null,
-                    deviceNoun = "device"
+                    openVaultGraph = null
                 )
             }
         }
@@ -115,8 +114,7 @@ class VaultListScreenUiTest {
                 VaultListContent(
                     state = uiState,
                     actions = testActions(),
-                    openVaultGraph = null,
-                    deviceNoun = "device"
+                    openVaultGraph = null
                 )
             }
         }
@@ -179,7 +177,6 @@ class VaultListScreenUiTest {
                     prompt = LocalVaultPrompt(local = local, target = target, failure = blockedError),
                     billing = billing,
                     isMerging = false,
-                    deviceNoun = "device",
                     onMerge = { mergeClicks += 1 },
                     onKeep = { keepClicks += 1 },
                     onSeePlans = { plansClicks += 1 },

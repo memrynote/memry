@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="shell_tab_home">Trang chủ</string>
+    <string name="shell_tab_notes">Ghi chú</string>
+    <string name="shell_tab_inbox">Hộp thư đến</string>
+    <string name="shell_tab_tasks">Công việc</string>
+    <string name="shell_tab_journal">Nhật ký</string>
+    <string name="shell_tab_calendar">Lịch</string>
+    <string name="shell_tab_more">Menu</string>
+    <string name="shell_settings_title">Cài đặt</string>
+    <string name="shell_switch_vault">Chuyển kho</string>
+    <string name="shell_quick_capture">Ghi lại nhanh</string>
+    <string name="shell_page_limitation_detail">%1$s chưa sẵn sàng trên Android. Tính năng này hoạt động trên máy tính và iPhone.</string>
+    <string name="shell_link_missing_note_title">Ghi chú này không có trong kho này</string>
+    <string name="shell_link_missing_task_title">Nhiệm vụ này không có trong kho này</string>
+    <string name="shell_link_missing_journal_title">Ngày này không có trong kho này</string>
+    <string name="shell_link_missing_project_title">Dự án này không có trong kho này</string>
+    <string name="shell_link_missing_inbox_title">Mục hộp thư đến này không có trong kho này</string>
+    <string name="shell_link_missing_calendar_title">Sự kiện này không có trong kho này</string>
+    <string name="shell_link_missing_vault_title">Liên kết này dành cho kho khác</string>
+    <string name="shell_link_missing_other_vault_detail">Chuyển kho để mở trên thiết bị này.</string>
+    <string name="shell_link_missing_page_off_title">%1$s đang tắt trên thiết bị này</string>
+    <string name="shell_link_missing_page_off_detail">Bật trong Cài đặt › Tính năng để mở.</string>
+    <string name="shell_link_missing_new_note_title">Không thể tạo ghi chú mới ở đây</string>
+    <string name="shell_link_missing_capture_title">Không thể ghi nhanh ở đây</string>
+    <string name="shell_link_missing_new_task_title">Không thể tạo nhiệm vụ mới tại đây</string>
+    <string name="shell_link_missing_write_unavailable_detail">thiết bị này không thể ghi vào kho này.</string>
+    <string name="shell_link_missing_done">Xong</string>
+</resources>

@@ -87,7 +87,7 @@ class AppGraph(
     val appearance: AppearanceState = AppearanceState()
 
     val thisDevice: ThisDevice by lazy { ThisDevice(appContext) }
-    val errorMapping: ErrorMapping by lazy { ErrorMapping(AndroidErrorStrings(appContext), thisDevice) }
+    val errorMapping: ErrorMapping by lazy { ErrorMapping(AndroidErrorStrings(appContext)) }
     val shellErrors: ShellErrors by lazy { ShellErrors(AndroidErrorStrings(appContext)) }
     val exceptionHandler: CoroutineExceptionHandler = coreExceptionHandler(mapping = { errorMapping })
     val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate + exceptionHandler)

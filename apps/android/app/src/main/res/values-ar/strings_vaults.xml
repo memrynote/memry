@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="vaults_unnamed">خزنة بلا اسم</string>
+    <string name="vaults_blank_name">خزنة باسم فارغ</string>
+    <string name="vaults_loading">جارٍ البحث عن خزائنك</string>
+    <string name="vaults_opening">جارٍ فتح %1$s</string>
+    <string name="vaults_choose_title">اختر خزنة</string>
+    <string name="vaults_choose_detail">يحتوي هذا الحساب على أكثر من خزنة. يفتح Memry الخزنة التي تختارها على هذا الجهاز.</string>
+    <string name="vaults_open_click_label">يفتح هذه الخزنة على هذا الجهاز.</string>
+    <string name="vaults_empty_title">تعذّر فتح خزنتك</string>
+    <string name="vaults_offline_title">اتصل بالإنترنت لتحميل خزائنك</string>
+    <string name="vaults_offline_detail">لا توجد خزنة على هذا الجهاز بعد. يحتاج Memry إلى اتصال لتنزيلها في المرة الأولى.</string>
+    <string name="vaults_unreadable_title">تعذّر تحميل خزائنك</string>
+    <string name="vaults_failed_title">تعذّر فتح %1$s</string>
+    <string name="vaults_try_again">حاول مرة أخرى</string>
+    <string name="vaults_checking">جارٍ التحقق…</string>
+    <string name="vaults_choose_another">اختيار خزنة أخرى</string>
+    <string name="vaults_session_expired">انتهت جلستك.</string>
+    <string name="vaults_sign_in_again">تسجيل الدخول مجددًا</string>
+    <string name="vaults_removed_detail">أُزيلت تلك الخزنة من حسابك. تبقى نسختها على هذا الجهاز.</string>
+    <string name="vaults_removed_dismiss">إغلاق</string>
+    <string name="vaults_local_prompt_title">“%1$s” ليست في حسابك</string>
+    <string name="vaults_local_prompt_detail_named_plan">تحتوي خزنة «%1$s» على هذا الجهاز على ملاحظات ليست في حسابك. خطتك %2$s تزامن %3$s، وخزنة «%4$s» تستخدمها بالفعل. لن يغادر شيء هذا الجهاز حتى تختار.</string>
+    <string name="vaults_local_prompt_detail_unnamed_plan">تحتوي خزنة «%1$s» على هذا الجهاز على ملاحظات ليست في حسابك. خطتك تزامن %2$s، وخزنة «%3$s» تستخدمها بالفعل. لن يغادر شيء هذا الجهاز حتى تختار.</string>
+    <string name="vaults_local_prompt_detail_no_billing">تحتوي خزنة «%1$s» على هذا الجهاز على ملاحظات ليست في حسابك. لا تتسع خطتك لخزنة مزامَنة أخرى. لن يغادر شيء هذا الجهاز حتى تختار.</string>
+    <plurals name="vaults_count">
+        <item quantity="zero">%1$d خزنة</item>
+        <item quantity="one">%1$d خزنة</item>
+        <item quantity="two">%1$d خزنة</item>
+        <item quantity="few">%1$d خزائن</item>
+        <item quantity="many">%1$d خزنة</item>
+        <item quantity="other">%1$d خزنة</item>
+    </plurals>
+    <string name="vaults_local_prompt_merge">دمج في «%1$s»</string>
+    <string name="vaults_local_prompt_merge_detail">تنتقل ملاحظاتها إلى “%1$s” وتُزامَن مع أجهزتك الأخرى.</string>
+    <string name="vaults_local_prompt_keep">الإبقاء على هذا الجهاز</string>
+    <string name="vaults_local_prompt_keep_detail">تبقى هنا ولا تُزامَن. انتقل إليها من مبدّل الخزائن.</string>
+    <string name="vaults_local_prompt_plans">عرض خطط بخزائن أكثر</string>
+    <string name="vaults_local_prompt_not_now">ليس الآن</string>
+    <string name="vaults_local_card_detail">تبقى هذه الخزنة على هذا الجهاز. تزامن خطة %1$s %2$s، وهي قيد الاستخدام.</string>
+    <string name="vaults_plans_sheet_title">خطط بمزيد من الخزائن</string>
+    <string name="vaults_plans_sheet_detail">أدِر خطتك من الإعدادات بمجرد توفر الخطط في هذا الإصدار، أو على memrynote.com.</string>
+    <string name="vaults_plans_sheet_done">تم</string>
+</resources>

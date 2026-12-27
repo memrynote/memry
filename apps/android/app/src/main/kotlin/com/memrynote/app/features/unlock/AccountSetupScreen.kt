@@ -38,11 +38,9 @@ import com.memrynote.app.design.measuredColumn
 private val PROGRESS_INDICATOR_SIZE = 20.dp
 private val PROGRESS_STROKE_WIDTH = 2.dp
 
-@Suppress("LongParameterList")
 @Composable
 fun AccountSetupRoute(
     store: AccountSetupStore,
-    deviceNoun: String,
     onEstablished: () -> Unit,
     onAlreadyConfigured: () -> Unit,
     modifier: Modifier = Modifier,
@@ -76,7 +74,6 @@ fun AccountSetupRoute(
         answers = store.answers,
         canFinishConfirmation = store.canFinishConfirmation,
         canDismiss = store.canDismiss,
-        deviceNoun = deviceNoun,
         isWordCorrect = store::isCorrect,
         onCreateKey = { store.requestCreateRecoveryKey() },
         onWrittenDown = store::continueToConfirmation,
@@ -98,7 +95,6 @@ fun AccountSetupScreen(
     answers: Map<Int, String>,
     canFinishConfirmation: Boolean,
     canDismiss: Boolean,
-    deviceNoun: String,
     isWordCorrect: (String, Int) -> Boolean,
     onCreateKey: () -> Unit,
     onWrittenDown: () -> Unit,
@@ -127,7 +123,6 @@ fun AccountSetupScreen(
                     confirmationIndices = confirmationIndices,
                     answers = answers,
                     canFinishConfirmation = canFinishConfirmation,
-                    deviceNoun = deviceNoun,
                     isWordCorrect = isWordCorrect,
                     onCreateKey = onCreateKey,
                     onWrittenDown = onWrittenDown,
@@ -167,7 +162,6 @@ private fun SetupPhaseBody(
     confirmationIndices: List<Int>,
     answers: Map<Int, String>,
     canFinishConfirmation: Boolean,
-    deviceNoun: String,
     isWordCorrect: (String, Int) -> Boolean,
     onCreateKey: () -> Unit,
     onWrittenDown: () -> Unit,
@@ -186,14 +180,12 @@ private fun SetupPhaseBody(
         SetupPhase.Intro ->
             SetupIntroScreen(
                 planName = planName,
-                deviceNoun = deviceNoun,
                 onCreate = onCreateKey
             )
 
         is SetupPhase.Phrase ->
             PhraseScreen(
                 words = phase.words,
-                deviceNoun = deviceNoun,
                 onWrittenDown = onWrittenDown
             )
 

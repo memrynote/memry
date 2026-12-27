@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="onboarding_welcome_title">Kaikki ajatuksesi yhdessä rauhallisessa paikassa.</string>
+    <string name="onboarding_welcome_detail">Muistiinpanot, tehtävät ja päiväkirjat, jotka pysyvät sinun. Tiliä ei tarvita – aloita kirjoittaminen tällä laitteella.</string>
+    <string name="onboarding_welcome_get_started">Aloita</string>
+    <string name="onboarding_welcome_continue">Jatka</string>
+    <string name="onboarding_welcome_sign_in">Onko sinulla jo tili? Kirjaudu</string>
+    <string name="onboarding_welcome_open_source">Memry on avointa lähdekoodia. Lue koodi milloin tahansa.</string>
+    <string name="onboarding_trust_title">Miten Memry pitää sen yksityisenä</string>
+    <string name="onboarding_trust_detail">Kolme asiaa, jotka kannattaa tietää ennen aloittamista.</string>
+    <string name="onboarding_fact_encrypted_title">Salattu ennen kuin se lähtee</string>
+    <string name="onboarding_fact_encrypted_detail">Avaimesi ei koskaan päädy palvelimillemme, joten emme voi lukea yhtäkään muistiinpanoa.</string>
+    <string name="onboarding_fact_offline_title">Toimii ilman yhteyttä</string>
+    <string name="onboarding_fact_offline_detail">Kaikki tallennetaan ensin tähän laitteeseen. Synkronointi saa muutokset kiinni, kun olet taas verkossa.</string>
+    <string name="onboarding_fact_sync_title">Synkronoi, kun haluat</string>
+    <string name="onboarding_fact_sync_detail">Lisää tili milloin tahansa pitääksesi kaikki laitteesi ajan tasalla.</string>
+    <string name="onboarding_choice_title">Miten haluat aloittaa?</string>
+    <string name="onboarding_choice_detail">Aloita ilmaiseksi tällä laitteella tai tuo olemassa oleva holvisi.</string>
+    <string name="onboarding_choice_local_title">Aloita tällä laitteella</string>
+    <string name="onboarding_choice_free_badge">ILMAINEN</string>
+    <string name="onboarding_choice_local_detail">Ei tiliä, ei sähköpostia. Muistiinpanosi pysyvät tässä.</string>
+    <string name="onboarding_choice_sync_title">Kirjaudu ja synkronoi</string>
+    <string name="onboarding_choice_sync_detail">Jatka siitä, mihin jäit muilla laitteillasi. Päästä päähän salattu.</string>
+    <string name="onboarding_choice_start_writing">Aloita kirjoittaminen</string>
+    <string name="onboarding_choice_continue">Jatka</string>
+    <string name="onboarding_choice_footnote">Ota synkronointi käyttöön myöhemmin Asetuksissa – mitään ei menetetä.</string>
+    <string name="onboarding_choice_card_with_badge">%1$s, %2$s</string>
+</resources>

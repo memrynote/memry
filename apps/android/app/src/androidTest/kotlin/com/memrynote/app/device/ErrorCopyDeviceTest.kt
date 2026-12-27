@@ -6,7 +6,6 @@ import com.memrynote.app.core.AndroidErrorStrings
 import com.memrynote.app.core.ErrorMapping
 import com.memrynote.app.core.Log
 import com.memrynote.app.core.RateLimitWait
-import com.memrynote.app.core.ThisDevice
 import com.memrynote.core.ApiException
 import com.memrynote.core.AuthException
 import com.memrynote.core.BackgroundException
@@ -35,7 +34,7 @@ class ErrorCopyDeviceTest {
     fun resolvesEveryErrorSentenceFromRealResources() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val strings = AndroidErrorStrings(context)
-        val mapping = ErrorMapping(strings, ThisDevice(context), Log.capturing { _, _ -> })
+        val mapping = ErrorMapping(strings, Log.capturing { _, _ -> })
 
         val cases =
             shellAndCryptoCases +

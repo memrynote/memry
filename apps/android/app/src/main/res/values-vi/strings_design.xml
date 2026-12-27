@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="design_back">Quay lại</string>
+    <string name="design_continue_with_google">Tiếp tục với Google</string>
+    <string name="design_or">HOẶC</string>
+    <string name="design_brand_name">Memry</string>
+    <string name="design_emoji_sheet_title">Biểu tượng</string>
+    <string name="design_emoji_remove">Gỡ bỏ</string>
+    <string name="design_emoji_search_placeholder">Tìm emoji</string>
+    <string name="design_emoji_clear_search">Xóa tìm kiếm</string>
+    <string name="design_emoji_no_results">Không có emoji nào khớp “%1$s”.</string>
+    <string name="design_emoji_category_people">Mặt cười &amp; con người</string>
+    <string name="design_emoji_category_nature">Động vật &amp; thiên nhiên</string>
+    <string name="design_emoji_category_foods">Đồ ăn &amp; thức uống</string>
+    <string name="design_emoji_category_activity">Hoạt động</string>
+    <string name="design_emoji_category_places">Du lịch &amp; địa điểm</string>
+    <string name="design_emoji_category_objects">Đồ vật</string>
+    <string name="design_emoji_category_symbols">Ký hiệu</string>
+    <string name="design_emoji_category_flags">Cờ</string>
+    <string name="design_undo">Hoàn tác</string>
+</resources>

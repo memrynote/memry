@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="design_back">Retour</string>
+    <string name="design_continue_with_google">Continuer avec Google</string>
+    <string name="design_or">OU</string>
+    <string name="design_brand_name">Memry</string>
+    <string name="design_emoji_sheet_title">Icône</string>
+    <string name="design_emoji_remove">Retirer</string>
+    <string name="design_emoji_search_placeholder">Rechercher un emoji</string>
+    <string name="design_emoji_clear_search">Effacer la recherche</string>
+    <string name="design_emoji_no_results">Aucun emoji ne correspond à « %1$s ».</string>
+    <string name="design_emoji_category_people">Smileys et personnes</string>
+    <string name="design_emoji_category_nature">Animaux et nature</string>
+    <string name="design_emoji_category_foods">Nourriture et boissons</string>
+    <string name="design_emoji_category_activity">Activité</string>
+    <string name="design_emoji_category_places">Voyages et lieux</string>
+    <string name="design_emoji_category_objects">Objets</string>
+    <string name="design_emoji_category_symbols">Symboles</string>
+    <string name="design_emoji_category_flags">Drapeaux</string>
+    <string name="design_undo">Annuler</string>
+</resources>

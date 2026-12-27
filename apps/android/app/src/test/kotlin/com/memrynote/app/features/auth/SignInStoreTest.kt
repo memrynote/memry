@@ -6,7 +6,6 @@ import com.memrynote.app.core.ErrorMapping
 import com.memrynote.app.core.ErrorStrings
 import com.memrynote.app.core.Log
 import com.memrynote.app.core.LogLevel
-import com.memrynote.app.core.ThisDevice
 import com.memrynote.app.core.telemetry.Telemetry
 import com.memrynote.app.core.telemetry.TelemetryAuthState
 import com.memrynote.app.core.telemetry.TelemetryBatch
@@ -55,7 +54,7 @@ class SignInStoreTest {
         ErrorStrings { id, args ->
             if (args.isEmpty()) "res:$id" else "res:$id(${args.joinToString(",")})"
         }
-    private val mapping = ErrorMapping(fakeStrings, ThisDevice(isTablet = false), Log.capturing { _, _ -> })
+    private val mapping = ErrorMapping(fakeStrings, Log.capturing { _, _ -> })
     private val shellErrors = ShellErrors(fakeStrings)
 
     private class FakeSession(initial: AuthState) : AuthSessionInterface {

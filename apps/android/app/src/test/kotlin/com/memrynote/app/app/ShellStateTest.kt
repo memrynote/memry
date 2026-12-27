@@ -7,7 +7,6 @@ import com.memrynote.app.core.ErrorMapping
 import com.memrynote.app.core.ErrorStrings
 import com.memrynote.app.core.Log
 import com.memrynote.app.core.LogLevel
-import com.memrynote.app.core.ThisDevice
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
@@ -25,7 +24,6 @@ class ShellStateTest {
     private val mapping =
         ErrorMapping(
             strings = ErrorStrings { id, args -> "res:$id(${args.joinToString(",")})" },
-            device = ThisDevice(isTablet = false),
             log = Log.capturing { _, _ -> }
         )
 

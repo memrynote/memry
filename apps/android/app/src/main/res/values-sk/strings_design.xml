@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="design_back">Späť</string>
+    <string name="design_continue_with_google">Pokračovať cez Google</string>
+    <string name="design_or">ALEBO</string>
+    <string name="design_brand_name">Memry</string>
+    <string name="design_emoji_sheet_title">Ikona</string>
+    <string name="design_emoji_remove">Odstrániť</string>
+    <string name="design_emoji_search_placeholder">Hľadať emoji</string>
+    <string name="design_emoji_clear_search">Vymazať vyhľadávanie</string>
+    <string name="design_emoji_no_results">Žiadne emoji nezodpovedá „%1$s“.</string>
+    <string name="design_emoji_category_people">Smajlíky a ľudia</string>
+    <string name="design_emoji_category_nature">Zvieratá a príroda</string>
+    <string name="design_emoji_category_foods">Jedlo a nápoje</string>
+    <string name="design_emoji_category_activity">Aktivita</string>
+    <string name="design_emoji_category_places">Cestovanie a miesta</string>
+    <string name="design_emoji_category_objects">Predmety</string>
+    <string name="design_emoji_category_symbols">Symboly</string>
+    <string name="design_emoji_category_flags">Vlajky</string>
+    <string name="design_undo">Späť</string>
+</resources>

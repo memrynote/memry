@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="shell_tab_home">Kezdőlap</string>
+    <string name="shell_tab_notes">Jegyzetek</string>
+    <string name="shell_tab_inbox">Beérkezők</string>
+    <string name="shell_tab_tasks">Feladatok</string>
+    <string name="shell_tab_journal">Napló</string>
+    <string name="shell_tab_calendar">Naptár</string>
+    <string name="shell_tab_more">Menü</string>
+    <string name="shell_settings_title">Beállítások</string>
+    <string name="shell_switch_vault">Széf váltása</string>
+    <string name="shell_quick_capture">Gyors rögzítés</string>
+    <string name="shell_page_limitation_detail">A(z) %1$s még nem érhető el Androidon. Asztali gépen és iPhone-on működik.</string>
+    <string name="shell_link_missing_note_title">Ez a jegyzet nincs ebben a széfben</string>
+    <string name="shell_link_missing_task_title">Ez a feladat nincs ebben a széfben</string>
+    <string name="shell_link_missing_journal_title">Ez a nap nincs ebben a széfben</string>
+    <string name="shell_link_missing_project_title">Ez a projekt nincs ebben a széfben</string>
+    <string name="shell_link_missing_inbox_title">Ez a beérkező elem nincs ebben a széfben</string>
+    <string name="shell_link_missing_calendar_title">Ez az esemény nincs ebben a széfben</string>
+    <string name="shell_link_missing_vault_title">Ez a link egy másik széfhez tartozik</string>
+    <string name="shell_link_missing_other_vault_detail">Váltson széfet a megnyitásához ezen az eszközön.</string>
+    <string name="shell_link_missing_page_off_title">A(z) %1$s ki van kapcsolva ezen az eszközön</string>
+    <string name="shell_link_missing_page_off_detail">A megnyitásához kapcsolja be a Beállítások › Funkciók menüben.</string>
+    <string name="shell_link_missing_new_note_title">Új jegyzetek itt nem érhetők el</string>
+    <string name="shell_link_missing_capture_title">A gyors rögzítés itt nem érhető el</string>
+    <string name="shell_link_missing_new_task_title">Az új feladatok itt nem érhetők el</string>
+    <string name="shell_link_missing_write_unavailable_detail">Ez a(z) ez az eszköz nem írhat ebbe a széfbe.</string>
+    <string name="shell_link_missing_done">Kész</string>
+</resources>

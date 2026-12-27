@@ -9,7 +9,6 @@ import com.memrynote.app.core.CoreEventEmitter
 import com.memrynote.app.core.CoreExecutor
 import com.memrynote.app.core.ErrorCode
 import com.memrynote.app.core.ErrorMapping
-import com.memrynote.app.core.ThisDevice
 import com.memrynote.app.features.unlock.AccountKeyConfirmationStore
 import com.memrynote.app.features.unlock.AccountKeyMaterial
 import com.memrynote.app.features.unlock.CoreRecoveryCrypto
@@ -76,7 +75,7 @@ class RecoveryUnlockDeviceTest {
                 source = { AccountKeyMaterial(kdfSalt = salt, keyVerifier = serverVerifier) },
                 secureStore = secureStore,
                 keyConfirmation = confirmation,
-                mapping = ErrorMapping(AndroidErrorStrings(context), ThisDevice(context)),
+                mapping = ErrorMapping(AndroidErrorStrings(context)),
                 scope = this,
                 accountEmail = { "vector@example.com" },
                 crypto = CoreRecoveryCrypto

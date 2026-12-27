@@ -9,14 +9,12 @@ import com.memrynote.app.features.auth.LaunchScreen
 @Composable
 fun UnlockGate(
     flow: UnlockFlow,
-    deviceNoun: String,
     unlocked: @Composable (allowsSync: Boolean, gateState: EncryptionGateState, onRequestGate: () -> Unit) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val phase by flow.phase.collectAsStateWithLifecycle()
     UnlockPhaseContent(
         phase = phase,
-        deviceNoun = deviceNoun,
         onSetupEstablished = flow.gate::markSetupCompleted,
         onSetupAlreadyConfigured = flow.gate::markAlreadyConfigured,
         onDismissGate = flow.gate::dismissSetupForSession,
@@ -30,7 +28,6 @@ fun UnlockGate(
 @Composable
 internal fun UnlockPhaseContent(
     phase: UnlockPhase,
-    deviceNoun: String,
     onSetupEstablished: () -> Unit,
     onSetupAlreadyConfigured: () -> Unit,
     onDismissGate: () -> Unit,
@@ -44,7 +41,6 @@ internal fun UnlockPhaseContent(
         is UnlockPhase.Setup ->
             AccountSetupRoute(
                 store = phase.store,
-                deviceNoun = deviceNoun,
                 onEstablished = onSetupEstablished,
                 onAlreadyConfigured = onSetupAlreadyConfigured,
                 onDismiss = onDismissGate,
@@ -55,7 +51,6 @@ internal fun UnlockPhaseContent(
             UnlockRouteScreen(
                 phrase = phase.phrase,
                 link = phase.link,
-                deviceNoun = deviceNoun,
                 onDismiss = if (phase.canDismiss) onDismissGate else null,
                 modifier = modifier
             )

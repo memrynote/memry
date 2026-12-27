@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="shell_tab_home">Acasă</string>
+    <string name="shell_tab_notes">Notițe</string>
+    <string name="shell_tab_inbox">Inbox</string>
+    <string name="shell_tab_tasks">Sarcini</string>
+    <string name="shell_tab_journal">Jurnal</string>
+    <string name="shell_tab_calendar">Calendar</string>
+    <string name="shell_tab_more">Meniu</string>
+    <string name="shell_settings_title">Setări</string>
+    <string name="shell_switch_vault">Schimbă seiful</string>
+    <string name="shell_quick_capture">Captură rapidă</string>
+    <string name="shell_page_limitation_detail">%1$s nu este încă gata pe Android. Funcționează pe desktop și pe iPhone.</string>
+    <string name="shell_link_missing_note_title">Această notiță nu este în acest seif</string>
+    <string name="shell_link_missing_task_title">Această sarcină nu se află în acest seif</string>
+    <string name="shell_link_missing_journal_title">Această zi nu este în acest seif</string>
+    <string name="shell_link_missing_project_title">Acest proiect nu este în acest seif</string>
+    <string name="shell_link_missing_inbox_title">Acest element din inbox nu este în acest seif</string>
+    <string name="shell_link_missing_calendar_title">Acest eveniment nu este în acest seif</string>
+    <string name="shell_link_missing_vault_title">Acest link este pentru alt seif</string>
+    <string name="shell_link_missing_other_vault_detail">Schimbați seiful pentru a-l deschide pe acest dispozitiv.</string>
+    <string name="shell_link_missing_page_off_title">%1$s este dezactivat pe acest dispozitiv</string>
+    <string name="shell_link_missing_page_off_detail">Activați-l în Setări › Funcții pentru a-l deschide.</string>
+    <string name="shell_link_missing_new_note_title">Notițele noi nu sunt disponibile aici</string>
+    <string name="shell_link_missing_capture_title">Captura rapidă nu este disponibilă aici</string>
+    <string name="shell_link_missing_new_task_title">Sarcinile noi nu sunt disponibile aici</string>
+    <string name="shell_link_missing_write_unavailable_detail">Acest dispozitiv nu poate scrie în acest seif.</string>
+    <string name="shell_link_missing_done">Gata</string>
+</resources>

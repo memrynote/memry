@@ -203,17 +203,15 @@ class ReconnectDeviceTest {
         initial: AuthState
     ): SignInStore {
         val strings = AndroidErrorStrings(context)
-        val device = ThisDevice(context)
         return SignInStore(
             session = session,
             executor = executor,
-            mapping = ErrorMapping(strings, device),
+            mapping = ErrorMapping(strings),
             errors = ShellErrors(strings),
             initial = initial,
             google = GoogleSignInFlow { GoogleSignInOutcome.Cancelled },
             telemetry = Telemetry(store = MemoryQueue(), scope = scope),
-            scope = scope,
-            deviceNoun = device.noun
+            scope = scope
         )
     }
 

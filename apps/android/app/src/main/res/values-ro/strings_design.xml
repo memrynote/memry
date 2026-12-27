@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="design_back">Înapoi</string>
+    <string name="design_continue_with_google">Continuă cu Google</string>
+    <string name="design_or">SAU</string>
+    <string name="design_brand_name">Memry</string>
+    <string name="design_emoji_sheet_title">Pictogramă</string>
+    <string name="design_emoji_remove">Elimină</string>
+    <string name="design_emoji_search_placeholder">Caută emoji</string>
+    <string name="design_emoji_clear_search">Șterge căutarea</string>
+    <string name="design_emoji_no_results">Niciun emoji pentru „%1$s”.</string>
+    <string name="design_emoji_category_people">Fețe zâmbitoare și oameni</string>
+    <string name="design_emoji_category_nature">Animale și natură</string>
+    <string name="design_emoji_category_foods">Mâncare și băutură</string>
+    <string name="design_emoji_category_activity">Activitate</string>
+    <string name="design_emoji_category_places">Călătorii și locuri</string>
+    <string name="design_emoji_category_objects">Obiecte</string>
+    <string name="design_emoji_category_symbols">Simboluri</string>
+    <string name="design_emoji_category_flags">Steaguri</string>
+    <string name="design_undo">Anulează</string>
+</resources>

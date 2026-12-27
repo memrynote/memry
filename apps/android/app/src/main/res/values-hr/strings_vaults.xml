@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="vaults_unnamed">Trezor bez naziva</string>
+    <string name="vaults_blank_name">Trezor bez naziva</string>
+    <string name="vaults_loading">Traženje vaših trezora</string>
+    <string name="vaults_opening">Otvaranje: %1$s</string>
+    <string name="vaults_choose_title">Odaberite trezor</string>
+    <string name="vaults_choose_detail">Ovaj račun ima više njih. Memry na ovom uređaju otvara onaj koji odaberete.</string>
+    <string name="vaults_open_click_label">Otvara ovaj trezor na ovom uređaju.</string>
+    <string name="vaults_empty_title">Vaš trezor nije bilo moguće otvoriti</string>
+    <string name="vaults_offline_title">Povežite se s internetom za učitavanje trezora</string>
+    <string name="vaults_offline_detail">Ovaj uređaj još nema trezor. Memry treba vezu da ga prvi put preuzme.</string>
+    <string name="vaults_unreadable_title">Vaše trezore nije bilo moguće učitati</string>
+    <string name="vaults_failed_title">%1$s nije bilo moguće otvoriti</string>
+    <string name="vaults_try_again">Pokušaj ponovno</string>
+    <string name="vaults_checking">Provjera…</string>
+    <string name="vaults_choose_another">Odaberi drugi trezor</string>
+    <string name="vaults_session_expired">Vaša je sesija istekla.</string>
+    <string name="vaults_sign_in_again">Prijavite se ponovno</string>
+    <string name="vaults_removed_detail">Taj je trezor uklonjen s vašeg računa. Njegova kopija ostaje na ovom uređaju.</string>
+    <string name="vaults_removed_dismiss">Odbaci</string>
+    <string name="vaults_local_prompt_title">„%1$s” nije u vašem računu</string>
+    <string name="vaults_local_prompt_detail_named_plan">Trezor „%1$s“ na ovom uređaju ima bilješke koje nisu na vašem računu. Vaš plan %2$s sinkronizira %3$s, a „%4$s“ ga već koristi. Ništa ne napušta ovaj uređaj dok ne odaberete.</string>
+    <string name="vaults_local_prompt_detail_unnamed_plan">Trezor „%1$s“ na ovom uređaju ima bilješke koje nisu na vašem računu. Vaš plan sinkronizira %2$s, a „%3$s“ ga već koristi. Ništa ne napušta ovaj uređaj dok ne odaberete.</string>
+    <string name="vaults_local_prompt_detail_no_billing">Trezor „%1$s“ na ovom uređaju ima bilješke koje nisu na vašem računu. Vaš plan nema mjesta za još jedan sinkronizirani trezor. Ništa ne napušta ovaj uređaj dok ne odaberete.</string>
+    <plurals name="vaults_count">
+        <item quantity="one">%1$d trezor</item>
+        <item quantity="few">%1$d trezora</item>
+        <item quantity="other">%1$d trezora</item>
+    </plurals>
+    <string name="vaults_local_prompt_merge">Spoji u „%1$s”</string>
+    <string name="vaults_local_prompt_merge_detail">Njegove se bilješke premještaju u „%1$s” i sinkroniziraju na vaše druge uređaje.</string>
+    <string name="vaults_local_prompt_keep">Zadrži na ovom uređaju</string>
+    <string name="vaults_local_prompt_keep_detail">Ostaje ovdje i ne sinkronizira se. Prebacite se na njega u izborniku trezora.</string>
+    <string name="vaults_local_prompt_plans">Pogledaj planove s više trezora</string>
+    <string name="vaults_local_prompt_not_now">Ne sada</string>
+    <string name="vaults_local_card_detail">Ovaj trezor ostaje na ovom uređaju. Vaš plan %1$s sinkronizira: %2$s, i već je u upotrebi.</string>
+    <string name="vaults_plans_sheet_title">Planovi s više trezora</string>
+    <string name="vaults_plans_sheet_detail">Upravljajte svojim planom u Postavkama čim planovi budu dostupni u ovoj verziji ili na memrynote.com.</string>
+    <string name="vaults_plans_sheet_done">Gotovo</string>
+</resources>

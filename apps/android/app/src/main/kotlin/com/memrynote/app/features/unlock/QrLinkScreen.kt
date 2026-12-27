@@ -35,7 +35,7 @@ import com.memrynote.app.design.measuredColumn
 import com.memrynote.app.seams.CameraInterruption
 
 @Composable
-fun QrLinkRoute(store: DeviceLinkingStore, deviceNoun: String, onUsePhrase: () -> Unit, modifier: Modifier = Modifier) {
+fun QrLinkRoute(store: DeviceLinkingStore, onUsePhrase: () -> Unit, modifier: Modifier = Modifier) {
     val phase by store.phase.collectAsStateWithLifecycle()
     val sasCode by store.sasCode.collectAsStateWithLifecycle()
     val minutesRemaining by store.minutesRemaining.collectAsStateWithLifecycle()
@@ -63,7 +63,6 @@ fun QrLinkRoute(store: DeviceLinkingStore, deviceNoun: String, onUsePhrase: () -
         visibleCode = store.visibleErrorCode(),
         surfaceRequest = surfaceRequest,
         interruption = interruption,
-        deviceNoun = deviceNoun,
         onTypedPayloadChange = { store.typedPayload = it },
         onScanCamera = { store.startCameraScan() },
         onStopScanning = store::stopScanning,
@@ -89,7 +88,6 @@ fun QrLinkScreen(
     visibleCode: String?,
     surfaceRequest: SurfaceRequest?,
     interruption: CameraInterruption?,
-    deviceNoun: String,
     onTypedPayloadChange: (String) -> Unit,
     onScanCamera: () -> Unit,
     onStopScanning: () -> Unit,
@@ -113,7 +111,6 @@ fun QrLinkScreen(
                 minutesRemaining = minutesRemaining,
                 error = error,
                 visibleCode = visibleCode,
-                deviceNoun = deviceNoun,
                 onStop = onStopConfirming,
                 onStartAgain = onStartAgain,
                 modifier = modifier
@@ -122,7 +119,7 @@ fun QrLinkScreen(
         LinkPhase.ALREADY_LINKED ->
             NoticeScreen(
                 icon = MemryIcons.checkCircle,
-                title = stringResource(R.string.unlock_link_already_linked_title, deviceNoun),
+                title = stringResource(R.string.unlock_link_already_linked_title),
                 detail = stringResource(R.string.unlock_link_already_linked_detail),
                 modifier = modifier.testTag("unlock.link.alreadyLinked"),
                 actions = {}
@@ -141,7 +138,6 @@ fun QrLinkScreen(
                 visibleCode = visibleCode,
                 surfaceRequest = surfaceRequest,
                 interruption = interruption,
-                deviceNoun = deviceNoun,
                 onTypedPayloadChange = onTypedPayloadChange,
                 onScanCamera = onScanCamera,
                 onStopScanning = onStopScanning,
@@ -164,7 +160,6 @@ private fun QrScanContent(
     visibleCode: String?,
     surfaceRequest: SurfaceRequest?,
     interruption: CameraInterruption?,
-    deviceNoun: String,
     onTypedPayloadChange: (String) -> Unit,
     onScanCamera: () -> Unit,
     onStopScanning: () -> Unit,
@@ -193,7 +188,7 @@ private fun QrScanContent(
                         .padding(horizontal = Tokens.Space.screenInline, vertical = Tokens.Space.screenBlock),
                 verticalArrangement = Arrangement.spacedBy(Tokens.Space.section)
             ) {
-                LinkHeader(deviceNoun = deviceNoun)
+                LinkHeader()
                 CameraSection(
                     phase = phase,
                     surfaceRequest = surfaceRequest,

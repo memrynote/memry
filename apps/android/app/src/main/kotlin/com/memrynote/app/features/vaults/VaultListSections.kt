@@ -53,12 +53,7 @@ private const val VAULT_ROW_TILE_DP = 40
 private const val VAULT_ROW_MARK_DP = 20
 
 @Composable
-internal fun VaultSelectionContent(
-    state: VaultListUiState,
-    actions: VaultListActions,
-    deviceNoun: String,
-    modifier: Modifier
-) {
+internal fun VaultSelectionContent(state: VaultListUiState, actions: VaultListActions, modifier: Modifier) {
     val calmFloat = calmSpec<Float>(Tokens.Motion.NORMAL)
     Box(
         modifier =
@@ -100,8 +95,7 @@ internal fun VaultSelectionContent(
                     VaultSelectionScrollColumn(
                         phase = phase,
                         state = state,
-                        actions = actions,
-                        deviceNoun = deviceNoun
+                        actions = actions
                     )
             }
         }
@@ -109,12 +103,7 @@ internal fun VaultSelectionContent(
 }
 
 @Composable
-private fun VaultSelectionScrollColumn(
-    phase: VaultSelectionPhase,
-    state: VaultListUiState,
-    actions: VaultListActions,
-    deviceNoun: String
-) {
+private fun VaultSelectionScrollColumn(phase: VaultSelectionPhase, state: VaultListUiState, actions: VaultListActions) {
     Column(
         modifier =
             Modifier
@@ -125,26 +114,21 @@ private fun VaultSelectionScrollColumn(
         verticalArrangement = Arrangement.spacedBy(Tokens.Space.section)
     ) {
         if (state.removedVault != null) {
-            RemovedVaultBanner(deviceNoun = deviceNoun, onDismiss = actions.onDismissRemovedVault)
+            RemovedVaultBanner(onDismiss = actions.onDismissRemovedVault)
         }
-        VaultSelectionPhaseBody(phase = phase, state = state, actions = actions, deviceNoun = deviceNoun)
+        VaultSelectionPhaseBody(phase = phase, state = state, actions = actions)
     }
 }
 
 @Composable
-private fun VaultSelectionPhaseBody(
-    phase: VaultSelectionPhase,
-    state: VaultListUiState,
-    actions: VaultListActions,
-    deviceNoun: String
-) {
+private fun VaultSelectionPhaseBody(phase: VaultSelectionPhase, state: VaultListUiState, actions: VaultListActions) {
     when (phase) {
         is VaultSelectionPhase.Choosing -> {
             VaultPhaseHeader(
                 title = stringResource(R.string.vaults_choose_title),
-                detail = stringResource(R.string.vaults_choose_detail, deviceNoun)
+                detail = stringResource(R.string.vaults_choose_detail)
             )
-            VaultChoiceList(summaries = phase.vaults, deviceNoun = deviceNoun, onChoose = actions.onSelect)
+            VaultChoiceList(summaries = phase.vaults, onChoose = actions.onSelect)
         }
 
         VaultSelectionPhase.Empty -> {
@@ -155,7 +139,7 @@ private fun VaultSelectionPhaseBody(
         VaultSelectionPhase.Offline -> {
             VaultPhaseHeader(
                 title = stringResource(R.string.vaults_offline_title),
-                detail = stringResource(R.string.vaults_offline_detail, deviceNoun)
+                detail = stringResource(R.string.vaults_offline_detail)
             )
             RetryButton(stringResource(R.string.vaults_try_again), actions.onChooseAgain, "vaults.offline.retry")
         }
@@ -233,8 +217,8 @@ private fun VaultPhaseHeader(title: String, detail: String?) {
 }
 
 @Composable
-private fun VaultChoiceList(summaries: List<VaultSummary>, deviceNoun: String, onChoose: (VaultSummary) -> Unit) {
-    val clickLabel = stringResource(R.string.vaults_open_click_label, deviceNoun)
+private fun VaultChoiceList(summaries: List<VaultSummary>, onChoose: (VaultSummary) -> Unit) {
+    val clickLabel = stringResource(R.string.vaults_open_click_label)
     Column(
         modifier = Modifier.fillMaxWidth().testTag("vaults.choiceList"),
         verticalArrangement = Arrangement.spacedBy(Tokens.Space.medium)

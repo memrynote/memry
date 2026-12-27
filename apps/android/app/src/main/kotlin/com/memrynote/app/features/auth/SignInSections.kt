@@ -140,7 +140,6 @@ private fun CodeInputField(
 internal fun SignInActionsSection(
     step: SignInStep,
     runningAction: SignInAction?,
-    deviceNoun: String,
     isEnabled: (SignInAction) -> Boolean,
     onAction: (SignInAction) -> Unit
 ) {
@@ -149,7 +148,7 @@ internal fun SignInActionsSection(
         verticalArrangement = Arrangement.spacedBy(Tokens.Space.medium)
     ) {
         if (runningAction != null) {
-            SignInProgressRow(label = runningAction.progressText(deviceNoun).asString())
+            SignInProgressRow(label = runningAction.progressText().asString())
         } else {
             SignInActionButtons(step = step, isEnabled = isEnabled, onAction = onAction)
         }

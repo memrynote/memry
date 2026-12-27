@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="design_back">Tillbaka</string>
+    <string name="design_continue_with_google">Fortsätt med Google</string>
+    <string name="design_or">ELLER</string>
+    <string name="design_brand_name">Memry</string>
+    <string name="design_emoji_sheet_title">Ikon</string>
+    <string name="design_emoji_remove">Ta bort</string>
+    <string name="design_emoji_search_placeholder">Sök emoji</string>
+    <string name="design_emoji_clear_search">Rensa sökning</string>
+    <string name="design_emoji_no_results">Inga emojier matchar ”%1$s”.</string>
+    <string name="design_emoji_category_people">Smileys och personer</string>
+    <string name="design_emoji_category_nature">Djur och natur</string>
+    <string name="design_emoji_category_foods">Mat och dryck</string>
+    <string name="design_emoji_category_activity">Aktivitet</string>
+    <string name="design_emoji_category_places">Resor och platser</string>
+    <string name="design_emoji_category_objects">Föremål</string>
+    <string name="design_emoji_category_symbols">Symboler</string>
+    <string name="design_emoji_category_flags">Flaggor</string>
+    <string name="design_undo">Ångra</string>
+</resources>

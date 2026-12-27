@@ -87,7 +87,6 @@ class AttachmentRefusals {
 fun AttachmentRefusalHost(
     refusals: AttachmentRefusals,
     vaultId: String,
-    deviceNoun: String,
     onOpenNote: (String) -> Unit,
     onFreeUpSpace: () -> Unit
 ) {
@@ -95,7 +94,6 @@ fun AttachmentRefusalHost(
     val shown = pending.firstOrNull { it.vaultId == vaultId } ?: return
     AttachmentRefusalDialog(
         alert = shown,
-        deviceNoun = deviceNoun,
         onOpenNote = {
             refusals.dismiss(shown.attachmentId)
             onOpenNote(shown.noteId)
@@ -111,14 +109,13 @@ fun AttachmentRefusalHost(
 @Composable
 fun AttachmentRefusalDialog(
     alert: AttachmentRefusalAlert,
-    deviceNoun: String,
     onOpenNote: () -> Unit,
     onFreeUpSpace: () -> Unit,
     onDismiss: () -> Unit
 ) {
     val noteName = alert.noteTitle.ifEmpty { stringResource(R.string.sync_refusal_untitled) }
     val title = stringResource(R.string.sync_refusal_title, noteName)
-    val message = attachmentRefusalMessage(alert, deviceNoun)
+    val message = attachmentRefusalMessage(alert)
     val buttonColors = ButtonDefaults.textButtonColors(contentColor = Tokens.Text.tint.color)
 
     AlertDialog(
@@ -177,18 +174,18 @@ fun AttachmentRefusalDialog(
 }
 
 @Composable
-private fun attachmentRefusalMessage(alert: AttachmentRefusalAlert, deviceNoun: String): String = when (alert.refusal) {
-    AttachmentRefusal.STORAGE_FULL -> stringResource(R.string.sync_refusal_storage_full, deviceNoun)
+private fun attachmentRefusalMessage(alert: AttachmentRefusalAlert): String = when (alert.refusal) {
+    AttachmentRefusal.STORAGE_FULL -> stringResource(R.string.sync_refusal_storage_full)
 
-    AttachmentRefusal.TOO_LARGE -> stringResource(R.string.sync_refusal_too_large, deviceNoun)
+    AttachmentRefusal.TOO_LARGE -> stringResource(R.string.sync_refusal_too_large)
 
-    AttachmentRefusal.NOT_ALLOWED -> stringResource(R.string.sync_refusal_not_allowed, deviceNoun)
+    AttachmentRefusal.NOT_ALLOWED -> stringResource(R.string.sync_refusal_not_allowed)
 
     AttachmentRefusal.REJECTED ->
         when (alert.status) {
-            HTTP_PAYMENT_REQUIRED -> stringResource(R.string.sync_refusal_plan_inactive, deviceNoun)
-            LOCAL_FRAME_STATUS -> stringResource(R.string.sync_refusal_local_frame, deviceNoun)
-            else -> stringResource(R.string.sync_refusal_server_rejected, deviceNoun)
+            HTTP_PAYMENT_REQUIRED -> stringResource(R.string.sync_refusal_plan_inactive)
+            LOCAL_FRAME_STATUS -> stringResource(R.string.sync_refusal_local_frame)
+            else -> stringResource(R.string.sync_refusal_server_rejected)
         }
 }
 

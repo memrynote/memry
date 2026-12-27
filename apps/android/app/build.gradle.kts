@@ -40,7 +40,44 @@ android {
     }
 
     androidResources {
-        localeFilters += listOf("en", "en-rXA", "ar-rXB")
+        generateLocaleConfig = true
+        localeFilters +=
+            listOf(
+                "ar",
+                "cs",
+                "da",
+                "de",
+                "el",
+                "en",
+                "es",
+                "fi",
+                "b+fil",
+                "fr",
+                "iw",
+                "hr",
+                "hu",
+                "in",
+                "it",
+                "ja",
+                "ko",
+                "ms",
+                "nb",
+                "nl",
+                "pl",
+                "pt",
+                "ro",
+                "ru",
+                "sk",
+                "sv",
+                "th",
+                "tr",
+                "uk",
+                "vi",
+                "b+zh+Hans",
+                "b+zh+Hant",
+                "en-rXA",
+                "ar-rXB"
+            )
     }
 
     packaging {

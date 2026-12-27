@@ -13,7 +13,6 @@ import com.memrynote.app.core.AndroidErrorStrings
 import com.memrynote.app.core.CoreExecutor
 import com.memrynote.app.core.ErrorCode
 import com.memrynote.app.core.ErrorMapping
-import com.memrynote.app.core.ThisDevice
 import com.memrynote.app.core.UserFacingError
 import com.memrynote.app.core.telemetry.Telemetry
 import com.memrynote.app.core.telemetry.TelemetryEvent
@@ -122,26 +121,24 @@ class AuthGateTest {
     fun rendersStartingUnavailableAndReadyPhases() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val strings = AndroidErrorStrings(context)
-        val device = ThisDevice(context)
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         val store =
             SignInStore(
                 session = NoopSession(),
                 executor = CoreExecutor(threadName = "ui-test-auth-gate"),
-                mapping = ErrorMapping(strings, device),
+                mapping = ErrorMapping(strings),
                 errors = ShellErrors(strings),
                 initial = AuthState.SignedOut,
                 google = null,
                 telemetry = Telemetry(store = MemoryQueue(), scope = scope),
-                scope = scope,
-                deviceNoun = device.noun
+                scope = scope
             )
         var phase by mutableStateOf<AuthPhase>(AuthPhase.Starting)
 
         try {
             compose.setContent {
                 MemryTheme {
-                    AuthPhaseContent(phase = phase, deviceNoun = device.noun)
+                    AuthPhaseContent(phase = phase)
                 }
             }
 

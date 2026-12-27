@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="design_back">返回</string>
+    <string name="design_continue_with_google">使用 Google 繼續</string>
+    <string name="design_or">或</string>
+    <string name="design_brand_name">Memry</string>
+    <string name="design_emoji_sheet_title">圖示</string>
+    <string name="design_emoji_remove">移除</string>
+    <string name="design_emoji_search_placeholder">搜尋表情符號</string>
+    <string name="design_emoji_clear_search">清除搜尋</string>
+    <string name="design_emoji_no_results">沒有符合「%1$s」的表情符號。</string>
+    <string name="design_emoji_category_people">表情與人物</string>
+    <string name="design_emoji_category_nature">動物與自然</string>
+    <string name="design_emoji_category_foods">食物與飲料</string>
+    <string name="design_emoji_category_activity">活動</string>
+    <string name="design_emoji_category_places">旅遊與地點</string>
+    <string name="design_emoji_category_objects">物件</string>
+    <string name="design_emoji_category_symbols">符號</string>
+    <string name="design_emoji_category_flags">旗幟</string>
+    <string name="design_undo">復原</string>
+</resources>

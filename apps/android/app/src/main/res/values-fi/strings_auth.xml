@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="auth_launch_restoring">Palautetaan istuntoa</string>
+    <string name="auth_unavailable_fallback_guidance">Tässä laitteessa ei muutettu mitään. Avaa Memry myöhemmin uudelleen.</string>
+    <string name="auth_action_send_code">Lähetä koodi</string>
+    <string name="auth_action_verify">Vahvista</string>
+    <string name="auth_action_resend">Lähetä uusi koodi</string>
+    <string name="auth_action_register_device">Viimeistele käyttöönotto</string>
+    <string name="auth_action_renew_setup">Jatka</string>
+    <string name="auth_action_start_over">Kirjaudu uudelleen</string>
+    <string name="auth_action_cancel_reconnect">Takaisin</string>
+    <string name="auth_action_google">Jatka Googlella</string>
+    <string name="auth_action_abandon_provider">Käytä sähköpostikoodia</string>
+    <string name="auth_progress_send_code">Lähetetään koodia</string>
+    <string name="auth_progress_verify">Tarkistetaan koodia</string>
+    <string name="auth_progress_resend">Lähetetään uutta koodia</string>
+    <string name="auth_progress_register_device">Otetaan laitetta käyttöön</string>
+    <string name="auth_progress_renew_setup">Jatketaan</string>
+    <string name="auth_progress_start_over">Kirjaudutaan ulos</string>
+    <string name="auth_progress_google">Kirjaudutaan Googlella</string>
+    <string name="auth_progress_going_back">Palataan</string>
+    <string name="auth_field_email_label">Sähköposti</string>
+    <string name="auth_field_email_placeholder">you@example.com</string>
+    <string name="auth_field_code_label">Kuusinumeroinen koodi</string>
+    <string name="auth_field_code_placeholder">000000</string>
+    <string name="auth_step_signed_out_title">Kirjaudu Memryyn</string>
+    <string name="auth_step_session_expired_title">Istuntosi on vanhentunut</string>
+    <string name="auth_step_email_detail">Memry lähettää sinulle kuusinumeroisen koodin sähköpostitse. Salasanaa ei tarvitse muistaa.</string>
+    <string name="auth_step_awaiting_otp_title">Syötä koodisi</string>
+    <string name="auth_step_awaiting_otp_detail">Memry lähetti kuusinumeroisen koodin osoitteeseen %1$s. Liitä tai kirjoita se.</string>
+    <string name="auth_step_provider_title">Odotetaan: %1$s</string>
+    <string name="auth_step_provider_detail">Viimeistele kirjautuminen avautuneessa ikkunassa tai palaa takaisin ja käytä sähköpostikoodia.</string>
+    <string name="auth_step_setup_pending_title">Otetaan laitetta käyttöön</string>
+    <string name="auth_step_setup_pending_detail">Memry rekisteröi tätä laitetta tilillesi.</string>
+    <string name="auth_step_setup_expired_title">Kirjautuminen kesti hieman liian kauan</string>
+    <string name="auth_step_setup_expired_detail">Memry voi jatkaa lähettämättä sinulle uutta koodia.</string>
+    <string name="auth_step_registered_title">Olet kirjautunut sisään</string>
+    <string name="auth_step_registered_detail">Seuraavaksi avataan holvisi tässä laitteessa.</string>
+    <string name="auth_step_refreshing_title">Yhdistetään uudelleen</string>
+    <string name="auth_step_refreshing_detail">Memry uusii tämän laitteen istuntoa. Mitään ei menetetä sillä aikaa.</string>
+    <string name="auth_step_revoked_title">Tämän laitteen käyttöoikeus peruttiin</string>
+    <string name="auth_step_revoked_detail">Joku poisti tämän laitteen tililtäsi. Kirjaudu uudelleen käyttääksesi Memryä tässä.</string>
+</resources>

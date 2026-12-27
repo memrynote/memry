@@ -71,13 +71,13 @@ internal fun RegistryNoticeBanner(error: UserFacingError, isRechecking: Boolean,
 }
 
 @Composable
-internal fun RemovedVaultBanner(deviceNoun: String, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
+internal fun RemovedVaultBanner(onDismiss: () -> Unit, modifier: Modifier = Modifier) {
     Column(
         modifier = modifier.fillMaxWidth().testTag("vaults.removedNotice"),
         verticalArrangement = Arrangement.spacedBy(Tokens.Space.small)
     ) {
         Text(
-            text = stringResource(R.string.vaults_removed_detail, deviceNoun),
+            text = stringResource(R.string.vaults_removed_detail),
             style = Tokens.Typography.body.style,
             color = Tokens.Text.secondary.color
         )
