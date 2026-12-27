@@ -1167,6 +1167,15 @@ describe('auth routes', () => {
 
   describe('POST /auth/oauth/:provider/native', () => {
     const iosEnv = () => ({ ...env, GOOGLE_IOS_CLIENT_ID: 'mock-ios-client-id' })
+    const androidEnv = () => ({
+      ...env,
+      GOOGLE_ANDROID_SERVER_CLIENT_ID: 'mock-android-client-id'
+    })
+    const bothMobileEnv = () => ({
+      ...env,
+      GOOGLE_IOS_CLIENT_ID: 'mock-ios-client-id',
+      GOOGLE_ANDROID_SERVER_CLIENT_ID: 'mock-android-client-id'
+    })
 
     it('should reject unsupported providers', async () => {
       const res = await app.request(
@@ -1279,6 +1288,56 @@ describe('auth routes', () => {
       )
 
       // #then
+      expect(res.status).toBe(401)
+    })
+
+    it('should validate the ID token against the Android server client id when configured', async () => {
+      const res = await app.request(
+        '/auth/oauth/google/native',
+        jsonPost('/auth/oauth/google/native', { idToken: 'mock-id-token' }),
+        androidEnv()
+      )
+
+      expect(res.status).toBe(200)
+      expect(await res.json()).toEqual({
+        success: true,
+        isNewUser: true,
+        needsSetup: true,
+        isPaid: false,
+        encryptionKeyState: 'unconfigured',
+        setupToken: 'mock-setup-token'
+      })
+      const options = vi.mocked(jwtVerify).mock.calls.at(-1)?.[2] as {
+        audience?: string | string[]
+      }
+      expect(options.audience).toBe('mock-android-client-id')
+    })
+
+    it('should accept both iOS and Android audiences in order when both clients are configured', async () => {
+      const res = await app.request(
+        '/auth/oauth/google/native',
+        jsonPost('/auth/oauth/google/native', { idToken: 'mock-id-token' }),
+        bothMobileEnv()
+      )
+
+      expect(res.status).toBe(200)
+      const options = vi.mocked(jwtVerify).mock.calls.at(-1)?.[2] as {
+        audience?: string | string[]
+      }
+      expect(options.audience).toEqual(['mock-ios-client-id', 'mock-android-client-id'])
+    })
+
+    it('should reject an unverified email under the Android client id', async () => {
+      vi.mocked(jwtVerify).mockResolvedValueOnce({
+        payload: { email: 'test@example.com', email_verified: false, sub: 'google-sub-123' }
+      } as never)
+
+      const res = await app.request(
+        '/auth/oauth/google/native',
+        jsonPost('/auth/oauth/google/native', { idToken: 'mock-id-token' }),
+        androidEnv()
+      )
+
       expect(res.status).toBe(401)
     })
   })

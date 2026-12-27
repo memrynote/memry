@@ -20,6 +20,11 @@ android {
         targetSdk { version = release(libs.versions.targetSdk.get().toInt()) }
         versionName = "0.1.0"
         versionCode = 1
+        buildConfigField(
+            "String",
+            "MEMRY_GOOGLE_SERVER_CLIENT_ID",
+            "\"218961876160-j77b1m4hi95giiei9c14s5021s5b9hah.apps.googleusercontent.com\""
+        )
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -157,7 +162,10 @@ dependencies {
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.credentials)
+    implementation(libs.androidx.credentials.play.services.auth)
     implementation(libs.androidx.emoji2)
+    implementation(libs.googleid)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.process)
     implementation(libs.androidx.datastore.preferences)

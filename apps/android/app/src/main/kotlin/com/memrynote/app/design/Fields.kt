@@ -25,6 +25,7 @@ import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.hideFromAccessibility
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -47,6 +48,7 @@ fun MemryTextField(
     enabled: Boolean = true,
     readOnly: Boolean = false,
     singleLine: Boolean = true,
+    textStyle: TextStyle = Tokens.Typography.body.style,
     leadingIcon: (@Composable () -> Unit)? = null,
     trailingIcon: (@Composable () -> Unit)? = null,
     visualTransformation: VisualTransformation = VisualTransformation.None,
@@ -59,7 +61,7 @@ fun MemryTextField(
         modifier = modifier.fillMaxWidth().heightIn(min = Tokens.Size.minimumHitArea),
         enabled = enabled,
         readOnly = readOnly,
-        textStyle = Tokens.Typography.body.style,
+        textStyle = textStyle,
         label = {
             val base = LocalTextStyle.current
             Text(

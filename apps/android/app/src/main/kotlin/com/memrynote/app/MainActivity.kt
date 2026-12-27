@@ -22,6 +22,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        graph.activityHost.attach(this)
         if (savedInstanceState == null) {
             DebugFlags.apply(intent, graph)
         }
@@ -39,5 +40,10 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         DebugFlags.apply(intent, graph)
+    }
+
+    override fun onDestroy() {
+        graph.activityHost.detach(this)
+        super.onDestroy()
     }
 }
