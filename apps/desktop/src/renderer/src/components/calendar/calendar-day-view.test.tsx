@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { CalendarDayView } from './calendar-day-view'
@@ -19,7 +19,8 @@ const mocks = vi.hoisted(() => ({
     clearSelection: vi.fn()
   },
   scrollToCurrentTime: vi.fn(),
-  dragContext: null as null | { dragState: { isDragging: boolean } }
+  dragContext: null as null | { dragState: { isDragging: boolean } },
+  chipRenderCounts: new Map<string, number>()
 }))
 
 vi.mock('@/contexts/drag-context', () => ({
@@ -74,20 +75,26 @@ vi.mock('./calendar-item-chip', () => ({
     isSelected: boolean
     onClick?: (item: CalendarProjectionItem, rect: DOMRect) => void
     onDeleteItem?: (item: CalendarProjectionItem) => void
-  }) => (
-    <div>
-      <button
-        type="button"
-        data-selected={isSelected ? 'true' : 'false'}
-        onClick={() => onClick?.(item, new DOMRect(1, 2, 3, 4))}
-      >
-        {item.title}
-      </button>
-      <button type="button" onClick={() => onDeleteItem?.(item)}>
-        delete {item.title}
-      </button>
-    </div>
-  )
+  }) => {
+    mocks.chipRenderCounts.set(
+      item.projectionId,
+      (mocks.chipRenderCounts.get(item.projectionId) ?? 0) + 1
+    )
+    return (
+      <div>
+        <button
+          type="button"
+          data-selected={isSelected ? 'true' : 'false'}
+          onClick={() => onClick?.(item, new DOMRect(1, 2, 3, 4))}
+        >
+          {item.title}
+        </button>
+        <button type="button" onClick={() => onDeleteItem?.(item)}>
+          delete {item.title}
+        </button>
+      </div>
+    )
+  }
 }))
 
 vi.mock('./calendar-quick-create-dialog', () => ({
@@ -370,5 +377,173 @@ describe('CalendarDayView all-day strip reveal during task drag', () => {
     expect(allDayCall).toBeDefined()
     expect(allDayCall?.data.dateKey).toBe('2026-05-14')
     expect(allDayCall?.data.dueTime).toBeNull()
+  })
+})
+
+describe('CalendarDayView overlapping layout, drag memoization, and mid-drag refresh', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mocks.marquee.selection = null
+    mocks.marquee.isDragging = false
+    mocks.dragContext = null
+    mocks.chipRenderCounts.clear()
+  })
+
+  const editable = { canMove: true, canResize: true, canEditText: true, canDelete: true }
+
+  it('positions overlapping lanes, skips sibling chip rerenders during drag, and refreshes ghost when items update mid-drag', async () => {
+    const overlapA = eventItem({
+      projectionId: 'event:a',
+      sourceId: 'a',
+      title: 'Overlap A',
+      startAt: '2026-05-14T09:00:00',
+      endAt: '2026-05-14T10:30:00',
+      editability: editable
+    })
+    const overlapB = eventItem({
+      projectionId: 'event:b',
+      sourceId: 'b',
+      title: 'Overlap B',
+      startAt: '2026-05-14T09:30:00',
+      endAt: '2026-05-14T11:00:00',
+      editability: editable
+    })
+    const soloC = eventItem({
+      projectionId: 'event:c',
+      sourceId: 'c',
+      title: 'Solo C',
+      startAt: '2026-05-14T14:00:00',
+      endAt: '2026-05-14T15:00:00',
+      editability: editable
+    })
+    const onMoveEvent = vi.fn().mockResolvedValue(undefined)
+    const onSelectItem = vi.fn()
+
+    const { container, rerender } = render(
+      <CalendarDayView
+        anchorDate="2026-05-14"
+        items={[overlapA, overlapB, soloC]}
+        selectedItemId={null}
+        onMoveEvent={onMoveEvent}
+        onSelectItem={onSelectItem}
+      />
+    )
+
+    // Overlapping lanes: A and B share 50% width; C occupies 100%
+    const cardA = screen.getByText('Overlap A').closest('.cursor-grab') as HTMLElement
+    const cardB = screen.getByText('Overlap B').closest('.cursor-grab') as HTMLElement
+    const cardC = screen.getByText('Solo C').closest('.cursor-grab') as HTMLElement
+    expect(cardA.style.insetInlineStart).toBe('0%')
+    expect(cardA.style.width).toBe('50%')
+    expect(cardB.style.insetInlineStart).toBe('50%')
+    expect(cardB.style.width).toBe('50%')
+    expect(cardC.style.insetInlineStart).toBe('0%')
+    expect(cardC.style.width).toBe('100%')
+
+    const siblingRendersBeforeDrag = mocks.chipRenderCounts.get('event:c') ?? 0
+
+    // Drag A down 48px (+60min) in 1px steps
+    fireEvent.mouseDown(cardA, { button: 0, clientX: 50, clientY: 100 })
+    for (let px = 1; px <= 48; px++) {
+      act(() => {
+        document.dispatchEvent(new MouseEvent('mousemove', { clientX: 50, clientY: 100 + px }))
+      })
+    }
+
+    // Unaffected sibling C did not re-render during drag
+    expect(mocks.chipRenderCounts.get('event:c')).toBe(siblingRendersBeforeDrag)
+    expect(container.querySelector('.pointer-events-none.z-30')).toBeInTheDocument()
+
+    // Mid-drag items refresh updates the ghost and commits the fresh item
+    const refreshedA = { ...overlapA, title: 'Overlap A (Updated)' }
+    rerender(
+      <CalendarDayView
+        anchorDate="2026-05-14"
+        items={[refreshedA, overlapB, soloC]}
+        selectedItemId={null}
+        onMoveEvent={onMoveEvent}
+        onSelectItem={onSelectItem}
+      />
+    )
+    expect(container.querySelector('.pointer-events-none.z-30')).toHaveTextContent(
+      'Overlap A (Updated)'
+    )
+
+    await act(async () => {
+      document.dispatchEvent(new MouseEvent('mouseup', { clientX: 50, clientY: 148 }))
+    })
+    expect(onMoveEvent).toHaveBeenCalledTimes(1)
+    expect(onMoveEvent.mock.calls[0][0]).toBe(refreshedA)
+
+    // Trailing click immediately after drag is suppressed; next click selects normally
+    fireEvent.click(screen.getByText('Overlap A (Updated)'))
+    expect(onSelectItem).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByText('Overlap A (Updated)'))
+    expect(onSelectItem).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not swallow the next click on a read-only event after Escape or off-chip drop', async () => {
+    const movableEvent = eventItem({
+      projectionId: 'event:movable',
+      sourceId: 'movable',
+      title: 'Movable Event',
+      startAt: '2026-05-14T09:00:00',
+      endAt: '2026-05-14T10:00:00',
+      editability: editable
+    })
+    const readOnlyExternal = eventItem({
+      projectionId: 'external:readonly',
+      sourceId: 'readonly',
+      sourceType: 'external_event',
+      title: 'Read-only External',
+      startAt: '2026-05-14T13:00:00',
+      endAt: '2026-05-14T14:00:00',
+      editability: { canMove: false, canResize: false, canEditText: false, canDelete: false }
+    })
+    const onMoveEvent = vi.fn().mockResolvedValue(undefined)
+    const onSelectItem = vi.fn()
+
+    render(
+      <CalendarDayView
+        anchorDate="2026-05-14"
+        items={[movableEvent, readOnlyExternal]}
+        selectedItemId={null}
+        onMoveEvent={onMoveEvent}
+        onSelectItem={onSelectItem}
+      />
+    )
+
+    const movableCard = screen.getByText('Movable Event').closest('.cursor-grab') as HTMLElement
+
+    // 1. Escape cancel + off-chip mouseup -> next click on read-only chip works on first click
+    fireEvent.mouseDown(movableCard, { button: 0, clientX: 50, clientY: 100 })
+    act(() => {
+      document.dispatchEvent(new MouseEvent('mousemove', { clientX: 50, clientY: 160 }))
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }))
+      document.dispatchEvent(new MouseEvent('mouseup', { clientX: 50, clientY: 160 }))
+    })
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    })
+
+    fireEvent.click(screen.getByText('Read-only External'))
+    expect(onSelectItem).toHaveBeenCalledTimes(1)
+    expect(onSelectItem).toHaveBeenLastCalledWith(readOnlyExternal, expect.any(DOMRect))
+
+    // 2. Normal off-chip drop -> next click on read-only chip works on first click
+    onSelectItem.mockClear()
+    fireEvent.mouseDown(movableCard, { button: 0, clientX: 50, clientY: 100 })
+    act(() => {
+      document.dispatchEvent(new MouseEvent('mousemove', { clientX: 50, clientY: 148 }))
+    })
+    await act(async () => {
+      document.dispatchEvent(new MouseEvent('mouseup', { clientX: 50, clientY: 148 }))
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    })
+    expect(onMoveEvent).toHaveBeenCalledTimes(1)
+
+    fireEvent.click(screen.getByText('Read-only External'))
+    expect(onSelectItem).toHaveBeenCalledTimes(1)
+    expect(onSelectItem).toHaveBeenLastCalledWith(readOnlyExternal, expect.any(DOMRect))
   })
 })
