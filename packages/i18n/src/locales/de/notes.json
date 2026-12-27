@@ -2315,5 +2315,59 @@
     "retained": "„{folder}“ wurde unter {path} behalten, aber das Löschen wurde nicht abgeschlossen.",
     "displaced": "Unter {path} wurden unerwartete Dateien gefunden. Nichts wurde gelöscht.",
     "reveal": "Speicherort anzeigen"
+  },
+  "pdfAnnotations": {
+    "colors": {
+      "yellow": "Gelb",
+      "green": "Grün",
+      "blue": "Blau",
+      "rose": "Rosé",
+      "lavender": "Lavendel"
+    },
+    "toolbar": {
+      "highlightWithColor": "In {color} markieren",
+      "comment": "Kommentieren",
+      "copyText": "Text kopieren",
+      "highlightsCount": "{count, plural, one {# Markierung} other {# Markierungen}}",
+      "highlightsBadge": "Markierungen"
+    },
+    "popover": {
+      "changeColorTo": "Farbe zu {color} ändern",
+      "addComment": "Kommentar hinzufügen",
+      "editComment": "Kommentar bearbeiten",
+      "copyText": "Text kopieren",
+      "copyLink": "Link kopieren",
+      "deleteHighlight": "Markierung löschen",
+      "commentLabel": "Kommentar",
+      "pageNumber": "S. {page}"
+    },
+    "composer": {
+      "newTitle": "Kommentar",
+      "editTitle": "Kommentar bearbeiten",
+      "placeholder": "Kommentar hinzufügen…",
+      "cancel": "Abbrechen",
+      "submitNew": "Kommentieren",
+      "submitEdit": "Speichern",
+      "deleteComment": "Kommentar löschen",
+      "saveFailedTitle": "Dieser Kommentar konnte nicht gespeichert werden",
+      "saveFailedHint": "Dein Entwurf ist noch da. Kopiere ihn oder versuche es erneut.",
+      "copyDraft": "Text kopieren",
+      "tryAgain": "Erneut versuchen",
+      "shortcutMac": "⌘ ↵",
+      "shortcutOther": "Strg ↵"
+    },
+    "toast": {
+      "linkCopied": "Link zur Markierung kopiert",
+      "textCopied": "Kopiert",
+      "draftCopied": "Entwurf kopiert",
+      "highlightDeleted": "Markierung gelöscht",
+      "commentDeleted": "Kommentar gelöscht",
+      "undo": "Rückgängig"
+    },
+    "overlay": {
+      "highlightAria": "Markierung in {color} auf Seite {page}",
+      "highlightWithCommentAria": "Markierung in {color} mit Kommentar auf Seite {page}",
+      "openComment": "Kommentar auf Seite {page} öffnen"
+    }
   }
 }

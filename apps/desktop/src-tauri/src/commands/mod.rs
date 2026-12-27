@@ -63,6 +63,7 @@ pub mod notes_similarity;
 pub mod notes_versions;
 pub mod ocr_languages;
 pub mod onboarding;
+pub mod pdf_highlights;
 pub mod portals;
 pub mod project_capture;
 pub mod properties;

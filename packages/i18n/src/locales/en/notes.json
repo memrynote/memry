@@ -2315,5 +2315,59 @@
     "retained": "“{folder}” was kept at {path}, but the delete did not finish.",
     "displaced": "Unexpected files were found at {path}. Nothing was deleted.",
     "reveal": "Show location"
+  },
+  "pdfAnnotations": {
+    "colors": {
+      "yellow": "Yellow",
+      "green": "Green",
+      "blue": "Blue",
+      "rose": "Rose",
+      "lavender": "Lavender"
+    },
+    "toolbar": {
+      "highlightWithColor": "Highlight in {color}",
+      "comment": "Comment",
+      "copyText": "Copy text",
+      "highlightsCount": "{count, plural, one {# highlight} other {# highlights}}",
+      "highlightsBadge": "Highlights"
+    },
+    "popover": {
+      "changeColorTo": "Change color to {color}",
+      "addComment": "Add comment",
+      "editComment": "Edit comment",
+      "copyText": "Copy text",
+      "copyLink": "Copy link",
+      "deleteHighlight": "Delete highlight",
+      "commentLabel": "Comment",
+      "pageNumber": "p. {page}"
+    },
+    "composer": {
+      "newTitle": "Comment",
+      "editTitle": "Edit comment",
+      "placeholder": "Add a comment…",
+      "cancel": "Cancel",
+      "submitNew": "Comment",
+      "submitEdit": "Save",
+      "deleteComment": "Delete comment",
+      "saveFailedTitle": "Couldn't save this comment",
+      "saveFailedHint": "Your draft is still here. Copy it or try again.",
+      "copyDraft": "Copy text",
+      "tryAgain": "Try again",
+      "shortcutMac": "⌘ ↵",
+      "shortcutOther": "Ctrl ↵"
+    },
+    "toast": {
+      "linkCopied": "Highlight link copied",
+      "textCopied": "Copied",
+      "draftCopied": "Draft copied",
+      "highlightDeleted": "Highlight deleted",
+      "commentDeleted": "Comment deleted",
+      "undo": "Undo"
+    },
+    "overlay": {
+      "highlightAria": "{color} highlight on page {page}",
+      "highlightWithCommentAria": "{color} highlight with comment on page {page}",
+      "openComment": "Open comment on page {page}"
+    }
   }
 }

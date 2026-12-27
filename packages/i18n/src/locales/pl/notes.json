@@ -2315,5 +2315,59 @@
     "retained": "Folder „{folder}” pozostał w {path}, ale usuwanie nie zostało ukończone.",
     "displaced": "W lokalizacji {path} znaleziono nieoczekiwane pliki. Nic nie zostało usunięte.",
     "reveal": "Pokaż lokalizację"
+  },
+  "pdfAnnotations": {
+    "colors": {
+      "yellow": "Żółty",
+      "green": "Zielony",
+      "blue": "Niebieski",
+      "rose": "Różowy",
+      "lavender": "Lawendowy"
+    },
+    "toolbar": {
+      "highlightWithColor": "Zakreśl kolorem {color}",
+      "comment": "Skomentuj",
+      "copyText": "Kopiuj tekst",
+      "highlightsCount": "{count, plural, one {# zakreślenie} few {# zakreślenia} many {# zakreśleń} other {# zakreślenia}}",
+      "highlightsBadge": "Zakreślenia"
+    },
+    "popover": {
+      "changeColorTo": "Zmień kolor na {color}",
+      "addComment": "Dodaj komentarz",
+      "editComment": "Edytuj komentarz",
+      "copyText": "Kopiuj tekst",
+      "copyLink": "Kopiuj link",
+      "deleteHighlight": "Usuń zakreślenie",
+      "commentLabel": "Komentarz",
+      "pageNumber": "str. {page}"
+    },
+    "composer": {
+      "newTitle": "Komentarz",
+      "editTitle": "Edytuj komentarz",
+      "placeholder": "Dodaj komentarz…",
+      "cancel": "Anuluj",
+      "submitNew": "Skomentuj",
+      "submitEdit": "Zapisz",
+      "deleteComment": "Usuń komentarz",
+      "saveFailedTitle": "Nie udało się zapisać tego komentarza",
+      "saveFailedHint": "Twój szkic wciąż tu jest. Skopiuj go lub spróbuj ponownie.",
+      "copyDraft": "Kopiuj tekst",
+      "tryAgain": "Spróbuj ponownie",
+      "shortcutMac": "⌘ ↵",
+      "shortcutOther": "Ctrl ↵"
+    },
+    "toast": {
+      "linkCopied": "Skopiowano link do zakreślenia",
+      "textCopied": "Skopiowano",
+      "draftCopied": "Skopiowano szkic",
+      "highlightDeleted": "Usunięto zakreślenie",
+      "commentDeleted": "Usunięto komentarz",
+      "undo": "Cofnij"
+    },
+    "overlay": {
+      "highlightAria": "Zakreślenie ({color}) na stronie {page}",
+      "highlightWithCommentAria": "Zakreślenie ({color}) z komentarzem na stronie {page}",
+      "openComment": "Otwórz komentarz na stronie {page}"
+    }
   }
 }

@@ -2315,5 +2315,59 @@
     "retained": "「{folder}」已保留於 {path}，但刪除尚未完成。",
     "displaced": "在 {path} 發現未預期的檔案。未刪除任何內容。",
     "reveal": "顯示位置"
+  },
+  "pdfAnnotations": {
+    "colors": {
+      "yellow": "黃色",
+      "green": "綠色",
+      "blue": "藍色",
+      "rose": "玫瑰紅",
+      "lavender": "薰衣草紫"
+    },
+    "toolbar": {
+      "highlightWithColor": "以{color}標註",
+      "comment": "留言",
+      "copyText": "複製文字",
+      "highlightsCount": "{count, plural, other {# 則標註}}",
+      "highlightsBadge": "標註"
+    },
+    "popover": {
+      "changeColorTo": "將顏色變更為{color}",
+      "addComment": "新增留言",
+      "editComment": "編輯留言",
+      "copyText": "複製文字",
+      "copyLink": "複製連結",
+      "deleteHighlight": "刪除標註",
+      "commentLabel": "留言",
+      "pageNumber": "第 {page} 頁"
+    },
+    "composer": {
+      "newTitle": "留言",
+      "editTitle": "編輯留言",
+      "placeholder": "新增留言…",
+      "cancel": "取消",
+      "submitNew": "留言",
+      "submitEdit": "儲存",
+      "deleteComment": "刪除留言",
+      "saveFailedTitle": "無法儲存這則留言",
+      "saveFailedHint": "您的草稿仍留在這裡。請複製或重試。",
+      "copyDraft": "複製文字",
+      "tryAgain": "重試",
+      "shortcutMac": "⌘ ↵",
+      "shortcutOther": "Ctrl ↵"
+    },
+    "toast": {
+      "linkCopied": "已複製標註連結",
+      "textCopied": "已複製",
+      "draftCopied": "已複製草稿",
+      "highlightDeleted": "已刪除標註",
+      "commentDeleted": "已刪除留言",
+      "undo": "復原"
+    },
+    "overlay": {
+      "highlightAria": "第 {page} 頁的{color}標註",
+      "highlightWithCommentAria": "第 {page} 頁附有留言的{color}標註",
+      "openComment": "開啟第 {page} 頁的留言"
+    }
   }
 }

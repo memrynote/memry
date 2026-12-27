@@ -2315,5 +2315,59 @@
     "retained": "Se conservó «{folder}» en {path}, pero no se completó la eliminación.",
     "displaced": "Se encontraron archivos inesperados en {path}. No se eliminó nada.",
     "reveal": "Mostrar ubicación"
+  },
+  "pdfAnnotations": {
+    "colors": {
+      "yellow": "Amarillo",
+      "green": "Verde",
+      "blue": "Azul",
+      "rose": "Rosa",
+      "lavender": "Lavanda"
+    },
+    "toolbar": {
+      "highlightWithColor": "Resaltar en {color}",
+      "comment": "Comentar",
+      "copyText": "Copiar texto",
+      "highlightsCount": "{count, plural, one {# resaltado} other {# resaltados}}",
+      "highlightsBadge": "Resaltados"
+    },
+    "popover": {
+      "changeColorTo": "Cambiar color a {color}",
+      "addComment": "Añadir comentario",
+      "editComment": "Editar comentario",
+      "copyText": "Copiar texto",
+      "copyLink": "Copiar enlace",
+      "deleteHighlight": "Eliminar resaltado",
+      "commentLabel": "Comentario",
+      "pageNumber": "p. {page}"
+    },
+    "composer": {
+      "newTitle": "Comentario",
+      "editTitle": "Editar comentario",
+      "placeholder": "Añade un comentario…",
+      "cancel": "Cancelar",
+      "submitNew": "Comentar",
+      "submitEdit": "Guardar",
+      "deleteComment": "Eliminar comentario",
+      "saveFailedTitle": "No se pudo guardar este comentario",
+      "saveFailedHint": "Tu borrador sigue aquí. Cópialo o inténtalo de nuevo.",
+      "copyDraft": "Copiar texto",
+      "tryAgain": "Reintentar",
+      "shortcutMac": "⌘ ↵",
+      "shortcutOther": "Ctrl ↵"
+    },
+    "toast": {
+      "linkCopied": "Enlace del resaltado copiado",
+      "textCopied": "Copiado",
+      "draftCopied": "Borrador copiado",
+      "highlightDeleted": "Resaltado eliminado",
+      "commentDeleted": "Comentario eliminado",
+      "undo": "Deshacer"
+    },
+    "overlay": {
+      "highlightAria": "Resaltado en {color} en la página {page}",
+      "highlightWithCommentAria": "Resaltado en {color} con comentario en la página {page}",
+      "openComment": "Abrir comentario en la página {page}"
+    }
   }
 }

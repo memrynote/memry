@@ -2315,5 +2315,59 @@
     "retained": "«{folder}» ble beholdt på {path}, men slettingen ble ikke fullført.",
     "displaced": "Det ble funnet uventede filer på {path}. Ingenting ble slettet.",
     "reveal": "Vis plassering"
+  },
+  "pdfAnnotations": {
+    "colors": {
+      "yellow": "Gul",
+      "green": "Grønn",
+      "blue": "Blå",
+      "rose": "Rosa",
+      "lavender": "Lavendel"
+    },
+    "toolbar": {
+      "highlightWithColor": "Uthev i {color}",
+      "comment": "Kommenter",
+      "copyText": "Kopier tekst",
+      "highlightsCount": "{count, plural, one {# utheving} other {# uthevinger}}",
+      "highlightsBadge": "Uthevinger"
+    },
+    "popover": {
+      "changeColorTo": "Endre farge til {color}",
+      "addComment": "Legg til kommentar",
+      "editComment": "Rediger kommentar",
+      "copyText": "Kopier tekst",
+      "copyLink": "Kopier lenke",
+      "deleteHighlight": "Slett utheving",
+      "commentLabel": "Kommentar",
+      "pageNumber": "s. {page}"
+    },
+    "composer": {
+      "newTitle": "Kommentar",
+      "editTitle": "Rediger kommentar",
+      "placeholder": "Legg til en kommentar…",
+      "cancel": "Avbryt",
+      "submitNew": "Kommenter",
+      "submitEdit": "Lagre",
+      "deleteComment": "Slett kommentar",
+      "saveFailedTitle": "Kunne ikke lagre denne kommentaren",
+      "saveFailedHint": "Utkastet ditt er her fortsatt. Kopier det eller prøv på nytt.",
+      "copyDraft": "Kopier tekst",
+      "tryAgain": "Prøv på nytt",
+      "shortcutMac": "⌘ ↵",
+      "shortcutOther": "Ctrl ↵"
+    },
+    "toast": {
+      "linkCopied": "Lenke til utheving kopiert",
+      "textCopied": "Kopiert",
+      "draftCopied": "Utkast kopiert",
+      "highlightDeleted": "Utheving slettet",
+      "commentDeleted": "Kommentar slettet",
+      "undo": "Angre"
+    },
+    "overlay": {
+      "highlightAria": "{color} utheving på side {page}",
+      "highlightWithCommentAria": "{color} utheving med kommentar på side {page}",
+      "openComment": "Åpne kommentar på side {page}"
+    }
   }
 }

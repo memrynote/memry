@@ -240,6 +240,7 @@ function FileViewer({ file, run }: { file: FileMetadata; run: (id: FileCommandId
       return (
         <PdfViewer
           src={fileUrl}
+          annotationSource={{ kind: 'file_note', fileId: file.id, filename: file.title }}
           className="flex-1"
           title={file.title}
           chips={<ItemProjectChips itemType="file" itemId={file.id} maxVisible={2} />}

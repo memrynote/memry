@@ -2315,5 +2315,59 @@
     "retained": "A(z) „{folder}” megmaradt itt: {path}, de a törlés nem fejeződött be.",
     "displaced": "Váratlan fájlok találhatók itt: {path}. Semmi nem lett törölve.",
     "reveal": "Hely megnyitása"
+  },
+  "pdfAnnotations": {
+    "colors": {
+      "yellow": "Sárga",
+      "green": "Zöld",
+      "blue": "Kék",
+      "rose": "Rózsaszín",
+      "lavender": "Levendula"
+    },
+    "toolbar": {
+      "highlightWithColor": "Kiemelés ezzel a színnel: {color}",
+      "comment": "Megjegyzés",
+      "copyText": "Szöveg másolása",
+      "highlightsCount": "{count, plural, one {# kiemelés} other {# kiemelés}}",
+      "highlightsBadge": "Kiemelések"
+    },
+    "popover": {
+      "changeColorTo": "Szín módosítása erre: {color}",
+      "addComment": "Megjegyzés hozzáadása",
+      "editComment": "Megjegyzés szerkesztése",
+      "copyText": "Szöveg másolása",
+      "copyLink": "Hivatkozás másolása",
+      "deleteHighlight": "Kiemelés törlése",
+      "commentLabel": "Megjegyzés",
+      "pageNumber": "{page}. o."
+    },
+    "composer": {
+      "newTitle": "Megjegyzés",
+      "editTitle": "Megjegyzés szerkesztése",
+      "placeholder": "Megjegyzés hozzáadása…",
+      "cancel": "Mégse",
+      "submitNew": "Megjegyzés",
+      "submitEdit": "Mentés",
+      "deleteComment": "Megjegyzés törlése",
+      "saveFailedTitle": "Nem sikerült menteni ezt a megjegyzést",
+      "saveFailedHint": "A piszkozat még itt van. Másold ki, vagy próbáld újra.",
+      "copyDraft": "Szöveg másolása",
+      "tryAgain": "Újrapróbálkozás",
+      "shortcutMac": "⌘ ↵",
+      "shortcutOther": "Ctrl ↵"
+    },
+    "toast": {
+      "linkCopied": "Kiemelés hivatkozása másolva",
+      "textCopied": "Másolva",
+      "draftCopied": "Piszkozat másolva",
+      "highlightDeleted": "Kiemelés törölve",
+      "commentDeleted": "Megjegyzés törölve",
+      "undo": "Visszavonás"
+    },
+    "overlay": {
+      "highlightAria": "{color} kiemelés a(z) {page}. oldalon",
+      "highlightWithCommentAria": "{color} kiemelés megjegyzéssel a(z) {page}. oldalon",
+      "openComment": "Megjegyzés megnyitása a(z) {page}. oldalon"
+    }
   }
 }

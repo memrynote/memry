@@ -2315,5 +2315,59 @@
     "retained": "”{folder}” säilytettiin sijainnissa {path}, mutta poisto ei valmistunut.",
     "displaced": "Sijainnista {path} löytyi odottamattomia tiedostoja. Mitään ei poistettu.",
     "reveal": "Näytä sijainti"
+  },
+  "pdfAnnotations": {
+    "colors": {
+      "yellow": "Keltainen",
+      "green": "Vihreä",
+      "blue": "Sininen",
+      "rose": "Ruusu",
+      "lavender": "Laventeli"
+    },
+    "toolbar": {
+      "highlightWithColor": "Korosta värillä {color}",
+      "comment": "Kommentoi",
+      "copyText": "Kopioi teksti",
+      "highlightsCount": "{count, plural, one {# korostus} other {# korostusta}}",
+      "highlightsBadge": "Korostukset"
+    },
+    "popover": {
+      "changeColorTo": "Vaihda väriksi {color}",
+      "addComment": "Lisää kommentti",
+      "editComment": "Muokkaa kommenttia",
+      "copyText": "Kopioi teksti",
+      "copyLink": "Kopioi linkki",
+      "deleteHighlight": "Poista korostus",
+      "commentLabel": "Kommentti",
+      "pageNumber": "s. {page}"
+    },
+    "composer": {
+      "newTitle": "Kommentti",
+      "editTitle": "Muokkaa kommenttia",
+      "placeholder": "Lisää kommentti…",
+      "cancel": "Peruuta",
+      "submitNew": "Kommentoi",
+      "submitEdit": "Tallenna",
+      "deleteComment": "Poista kommentti",
+      "saveFailedTitle": "Tätä kommenttia ei voitu tallentaa",
+      "saveFailedHint": "Luonnoksesi on yhä tallella. Kopioi se tai yritä uudelleen.",
+      "copyDraft": "Kopioi teksti",
+      "tryAgain": "Yritä uudelleen",
+      "shortcutMac": "⌘ ↵",
+      "shortcutOther": "Ctrl ↵"
+    },
+    "toast": {
+      "linkCopied": "Korostuksen linkki kopioitu",
+      "textCopied": "Kopioitu",
+      "draftCopied": "Luonnos kopioitu",
+      "highlightDeleted": "Korostus poistettu",
+      "commentDeleted": "Kommentti poistettu",
+      "undo": "Kumoa"
+    },
+    "overlay": {
+      "highlightAria": "Korostus ({color}) sivulla {page}",
+      "highlightWithCommentAria": "Korostus ({color}) kommentilla sivulla {page}",
+      "openComment": "Avaa kommentti sivulla {page}"
+    }
   }
 }

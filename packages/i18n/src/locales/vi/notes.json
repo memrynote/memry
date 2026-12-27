@@ -2315,5 +2315,59 @@
     "retained": "“{folder}” được giữ tại {path}, nhưng quá trình xóa chưa hoàn tất.",
     "displaced": "Phát hiện tệp không mong muốn tại {path}. Không có gì bị xóa.",
     "reveal": "Hiển thị vị trí"
+  },
+  "pdfAnnotations": {
+    "colors": {
+      "yellow": "Vàng",
+      "green": "Xanh lá",
+      "blue": "Xanh dương",
+      "rose": "Hồng",
+      "lavender": "Oải hương"
+    },
+    "toolbar": {
+      "highlightWithColor": "Đánh dấu màu {color}",
+      "comment": "Bình luận",
+      "copyText": "Sao chép văn bản",
+      "highlightsCount": "{count, plural, other {# đoạn nổi bật}}",
+      "highlightsBadge": "Đoạn nổi bật"
+    },
+    "popover": {
+      "changeColorTo": "Đổi màu sang {color}",
+      "addComment": "Thêm bình luận",
+      "editComment": "Sửa bình luận",
+      "copyText": "Sao chép văn bản",
+      "copyLink": "Sao chép liên kết",
+      "deleteHighlight": "Xóa đoạn nổi bật",
+      "commentLabel": "Bình luận",
+      "pageNumber": "tr. {page}"
+    },
+    "composer": {
+      "newTitle": "Bình luận",
+      "editTitle": "Sửa bình luận",
+      "placeholder": "Thêm bình luận…",
+      "cancel": "Hủy",
+      "submitNew": "Bình luận",
+      "submitEdit": "Lưu",
+      "deleteComment": "Xóa bình luận",
+      "saveFailedTitle": "Không thể lưu bình luận này",
+      "saveFailedHint": "Bản nháp của bạn vẫn ở đây. Hãy sao chép hoặc thử lại.",
+      "copyDraft": "Sao chép văn bản",
+      "tryAgain": "Thử lại",
+      "shortcutMac": "⌘ ↵",
+      "shortcutOther": "Ctrl ↵"
+    },
+    "toast": {
+      "linkCopied": "Đã sao chép liên kết đoạn nổi bật",
+      "textCopied": "Đã sao chép",
+      "draftCopied": "Đã sao chép bản nháp",
+      "highlightDeleted": "Đã xóa đoạn nổi bật",
+      "commentDeleted": "Đã xóa bình luận",
+      "undo": "Hoàn tác"
+    },
+    "overlay": {
+      "highlightAria": "Đoạn nổi bật màu {color} ở trang {page}",
+      "highlightWithCommentAria": "Đoạn nổi bật màu {color} có bình luận ở trang {page}",
+      "openComment": "Mở bình luận ở trang {page}"
+    }
   }
 }

@@ -71,6 +71,14 @@ import {
 
 import { useT } from '@memry/i18n/renderer'
 import { toMediaUrl } from '@/lib/memry-file-url'
+import {
+  PdfAnnotatedPage,
+  PdfAnnotationPortals,
+  PdfHighlightCountBadge,
+  useDarkTheme,
+  usePdfAnnotations,
+  type PdfAnnotationSourceInput
+} from '@/components/pdf-annotations'
 
 // ============================================================================
 // Types
@@ -79,6 +87,8 @@ import { toMediaUrl } from '@/lib/memry-file-url'
 interface PdfViewerProps {
   /** File path or URL to the PDF */
   src: string
+  /** Canonical PDF annotation source identity when backed by a vault file or attachment. */
+  annotationSource?: PdfAnnotationSourceInput | null
   /** CSS classes */
   className?: string
   /** Name shown at the start of the toolbar. Omitted outside the file page. */
@@ -311,8 +321,17 @@ function PdfPageField({
 // PDF Viewer Component
 // ============================================================================
 
-export function PdfViewer({ src, className, title, chips, actions }: PdfViewerProps) {
+export function PdfViewer({
+  src,
+  annotationSource = null,
+  className,
+  title,
+  chips,
+  actions
+}: PdfViewerProps) {
   const { t: tPhaseF } = useT('notes')
+  const isDarkTheme = useDarkTheme()
+  const annotations = usePdfAnnotations(annotationSource)
   const pageScrollRef = useRef<HTMLDivElement>(null)
   const [numPages, setNumPages] = useState<number>(0)
   // The main pane shows one spread at a time, so the page number IS the
@@ -722,8 +741,15 @@ export function PdfViewer({ src, className, title, chips, actions }: PdfViewerPr
           </DropdownMenu>
         </div>
 
-        {/* End: what can be DONE with the file */}
-        <div className="flex flex-1 items-center justify-end gap-1">{actions}</div>
+        {/* End: quiet highlight badge + file actions */}
+        <div className="flex flex-1 items-center justify-end gap-1.5">
+          <PdfHighlightCountBadge
+            count={annotations.highlights.length}
+            testId="pdf-viewer-highlight-count"
+            className="hidden bg-muted/40 px-2 py-1 sm:inline-flex"
+          />
+          {actions}
+        </div>
       </div>
 
       {/* Main content - one Document shared by the rail and the page view, so
@@ -760,29 +786,26 @@ export function PdfViewer({ src, className, title, chips, actions }: PdfViewerPr
             className="flex-1 overflow-auto min-h-0 focus:outline-none"
           >
             <div
-              className={cn(
-                'inline-flex min-w-full justify-center p-4',
-                // Inverting is a no-op in light themes by construction, so the
-                // preference needs no theme read of its own.
-                adaptToTheme && 'dark:[filter:invert(1)_hue-rotate(180deg)]'
-              )}
+              className="inline-flex min-w-full justify-center p-4"
               style={{ gap: `${SPREAD_GAP}px` }}
             >
               {visiblePages.map((page) => (
-                <Page
+                <PdfAnnotatedPage
                   key={page}
                   pageNumber={page}
                   scale={scale}
                   rotate={rotation}
-                  renderTextLayer={true}
-                  renderAnnotationLayer={true}
-                  className="shadow-lg"
+                  adaptToTheme={adaptToTheme}
+                  isDarkTheme={isDarkTheme}
+                  annotations={annotations}
+                  pageClassName="shadow-lg"
                 />
               ))}
             </div>
           </div>
         </div>
       </Document>
+      <PdfAnnotationPortals annotations={annotations} />
     </div>
   )
 }

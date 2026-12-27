@@ -51,6 +51,7 @@ macro_rules! areas {
             locale
             linking
             notes
+            pdf_highlights
             notification
             ocr_languages
             onboarding
@@ -159,6 +160,8 @@ mod notification;
 mod ocr_languages;
 #[macro_use]
 mod onboarding;
+#[macro_use]
+mod pdf_highlights;
 #[macro_use]
 mod portals;
 #[macro_use]

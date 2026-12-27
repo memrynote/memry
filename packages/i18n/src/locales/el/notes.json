@@ -2315,5 +2315,59 @@
     "retained": "Ο φάκελος «{folder}» διατηρήθηκε στο {path}, αλλά η διαγραφή δεν ολοκληρώθηκε.",
     "displaced": "Βρέθηκαν μη αναμενόμενα αρχεία στο {path}. Δεν διαγράφηκε τίποτα.",
     "reveal": "Εμφάνιση τοποθεσίας"
+  },
+  "pdfAnnotations": {
+    "colors": {
+      "yellow": "Κίτρινο",
+      "green": "Πράσινο",
+      "blue": "Μπλε",
+      "rose": "Ροζ",
+      "lavender": "Λεβάντα"
+    },
+    "toolbar": {
+      "highlightWithColor": "Επισήμανση σε {color}",
+      "comment": "Σχόλιο",
+      "copyText": "Αντιγραφή κειμένου",
+      "highlightsCount": "{count, plural, one {# επισήμανση} other {# επισημάνσεις}}",
+      "highlightsBadge": "Επισημάνσεις"
+    },
+    "popover": {
+      "changeColorTo": "Αλλαγή χρώματος σε {color}",
+      "addComment": "Προσθήκη σχολίου",
+      "editComment": "Επεξεργασία σχολίου",
+      "copyText": "Αντιγραφή κειμένου",
+      "copyLink": "Αντιγραφή συνδέσμου",
+      "deleteHighlight": "Διαγραφή επισήμανσης",
+      "commentLabel": "Σχόλιο",
+      "pageNumber": "σελ. {page}"
+    },
+    "composer": {
+      "newTitle": "Σχόλιο",
+      "editTitle": "Επεξεργασία σχολίου",
+      "placeholder": "Προσθέστε ένα σχόλιο…",
+      "cancel": "Ακύρωση",
+      "submitNew": "Σχόλιο",
+      "submitEdit": "Αποθήκευση",
+      "deleteComment": "Διαγραφή σχολίου",
+      "saveFailedTitle": "Δεν ήταν δυνατή η αποθήκευση αυτού του σχολίου",
+      "saveFailedHint": "Το πρόχειρό σας είναι ακόμα εδώ. Αντιγράψτε το ή δοκιμάστε ξανά.",
+      "copyDraft": "Αντιγραφή κειμένου",
+      "tryAgain": "Δοκιμάστε ξανά",
+      "shortcutMac": "⌘ ↵",
+      "shortcutOther": "Ctrl ↵"
+    },
+    "toast": {
+      "linkCopied": "Ο σύνδεσμος επισήμανσης αντιγράφηκε",
+      "textCopied": "Αντιγράφηκε",
+      "draftCopied": "Το πρόχειρο αντιγράφηκε",
+      "highlightDeleted": "Η επισήμανση διαγράφηκε",
+      "commentDeleted": "Το σχόλιο διαγράφηκε",
+      "undo": "Αναίρεση"
+    },
+    "overlay": {
+      "highlightAria": "Επισήμανση ({color}) στη σελίδα {page}",
+      "highlightWithCommentAria": "Επισήμανση ({color}) με σχόλιο στη σελίδα {page}",
+      "openComment": "Άνοιγμα σχολίου στη σελίδα {page}"
+    }
   }
 }

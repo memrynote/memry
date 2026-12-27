@@ -2315,5 +2315,59 @@
     "retained": "“{folder}”已保留在 {path}，但删除未完成。",
     "displaced": "在 {path} 发现了意外文件。未删除任何内容。",
     "reveal": "显示位置"
+  },
+  "pdfAnnotations": {
+    "colors": {
+      "yellow": "黄色",
+      "green": "绿色",
+      "blue": "蓝色",
+      "rose": "玫瑰红",
+      "lavender": "薰衣草紫"
+    },
+    "toolbar": {
+      "highlightWithColor": "用{color}高亮",
+      "comment": "评论",
+      "copyText": "复制文本",
+      "highlightsCount": "{count, plural, other {# 条高亮}}",
+      "highlightsBadge": "高亮"
+    },
+    "popover": {
+      "changeColorTo": "更改颜色为{color}",
+      "addComment": "添加评论",
+      "editComment": "编辑评论",
+      "copyText": "复制文本",
+      "copyLink": "复制链接",
+      "deleteHighlight": "删除高亮",
+      "commentLabel": "评论",
+      "pageNumber": "第 {page} 页"
+    },
+    "composer": {
+      "newTitle": "评论",
+      "editTitle": "编辑评论",
+      "placeholder": "添加评论…",
+      "cancel": "取消",
+      "submitNew": "评论",
+      "submitEdit": "保存",
+      "deleteComment": "删除评论",
+      "saveFailedTitle": "无法保存此评论",
+      "saveFailedHint": "草稿仍保留在此处。请复制或重试。",
+      "copyDraft": "复制文本",
+      "tryAgain": "重试",
+      "shortcutMac": "⌘ ↵",
+      "shortcutOther": "Ctrl ↵"
+    },
+    "toast": {
+      "linkCopied": "已复制高亮链接",
+      "textCopied": "已复制",
+      "draftCopied": "已复制草稿",
+      "highlightDeleted": "已删除高亮",
+      "commentDeleted": "已删除评论",
+      "undo": "撤销"
+    },
+    "overlay": {
+      "highlightAria": "第 {page} 页的{color}高亮",
+      "highlightWithCommentAria": "第 {page} 页带评论的{color}高亮",
+      "openComment": "打开第 {page} 页的评论"
+    }
   }
 }

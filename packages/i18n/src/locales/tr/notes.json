@@ -2315,5 +2315,59 @@
     "retained": "“{folder}” {path} konumunda korundu ancak silme işlemi tamamlanmadı.",
     "displaced": "{path} konumunda beklenmeyen dosyalar bulundu. Hiçbir şey silinmedi.",
     "reveal": "Konumu göster"
+  },
+  "pdfAnnotations": {
+    "colors": {
+      "yellow": "Sarı",
+      "green": "Yeşil",
+      "blue": "Mavi",
+      "rose": "Gül",
+      "lavender": "Lavanta"
+    },
+    "toolbar": {
+      "highlightWithColor": "{color} ile işaretle",
+      "comment": "Yorum",
+      "copyText": "Metni kopyala",
+      "highlightsCount": "{count, plural, one {# işaret} other {# işaret}}",
+      "highlightsBadge": "İşaretler"
+    },
+    "popover": {
+      "changeColorTo": "Rengi {color} yap",
+      "addComment": "Yorum ekle",
+      "editComment": "Yorumu düzenle",
+      "copyText": "Metni kopyala",
+      "copyLink": "Bağlantıyı kopyala",
+      "deleteHighlight": "İşareti sil",
+      "commentLabel": "Yorum",
+      "pageNumber": "s. {page}"
+    },
+    "composer": {
+      "newTitle": "Yorum",
+      "editTitle": "Yorumu düzenle",
+      "placeholder": "Yorum yaz…",
+      "cancel": "İptal",
+      "submitNew": "Yorum ekle",
+      "submitEdit": "Kaydet",
+      "deleteComment": "Yorumu sil",
+      "saveFailedTitle": "Bu yorum kaydedilemedi",
+      "saveFailedHint": "Taslağınız korundu. Metni kopyalayabilir veya yeniden deneyebilirsiniz.",
+      "copyDraft": "Metni kopyala",
+      "tryAgain": "Tekrar dene",
+      "shortcutMac": "⌘ ↵",
+      "shortcutOther": "Ctrl ↵"
+    },
+    "toast": {
+      "linkCopied": "İşaret bağlantısı kopyalandı",
+      "textCopied": "Kopyalandı",
+      "draftCopied": "Taslak kopyalandı",
+      "highlightDeleted": "İşaret silindi",
+      "commentDeleted": "Yorum silindi",
+      "undo": "Geri al"
+    },
+    "overlay": {
+      "highlightAria": "Sayfa {page} üzerinde {color} işaret",
+      "highlightWithCommentAria": "Sayfa {page} üzerinde yorumlu {color} işaret",
+      "openComment": "Sayfa {page} üzerindeki yorumu aç"
+    }
   }
 }

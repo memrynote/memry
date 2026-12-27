@@ -2315,5 +2315,59 @@
     "retained": "“{folder}” blev beholdt ved {path}, men sletningen blev ikke fuldført.",
     "displaced": "Der blev fundet uventede filer ved {path}. Intet blev slettet.",
     "reveal": "Vis placering"
+  },
+  "pdfAnnotations": {
+    "colors": {
+      "yellow": "Gul",
+      "green": "Grøn",
+      "blue": "Blå",
+      "rose": "Rosa",
+      "lavender": "Lavendel"
+    },
+    "toolbar": {
+      "highlightWithColor": "Fremhæv med {color}",
+      "comment": "Kommentér",
+      "copyText": "Kopiér tekst",
+      "highlightsCount": "{count, plural, one {# fremhævning} other {# fremhævninger}}",
+      "highlightsBadge": "Fremhævninger"
+    },
+    "popover": {
+      "changeColorTo": "Skift farve til {color}",
+      "addComment": "Tilføj kommentar",
+      "editComment": "Redigér kommentar",
+      "copyText": "Kopiér tekst",
+      "copyLink": "Kopiér link",
+      "deleteHighlight": "Slet fremhævning",
+      "commentLabel": "Kommentar",
+      "pageNumber": "s. {page}"
+    },
+    "composer": {
+      "newTitle": "Kommentar",
+      "editTitle": "Redigér kommentar",
+      "placeholder": "Tilføj en kommentar…",
+      "cancel": "Annullér",
+      "submitNew": "Kommentér",
+      "submitEdit": "Gem",
+      "deleteComment": "Slet kommentar",
+      "saveFailedTitle": "Kunne ikke gemme denne kommentar",
+      "saveFailedHint": "Din kladde er her stadig. Kopiér den, eller prøv igen.",
+      "copyDraft": "Kopiér tekst",
+      "tryAgain": "Prøv igen",
+      "shortcutMac": "⌘ ↵",
+      "shortcutOther": "Ctrl ↵"
+    },
+    "toast": {
+      "linkCopied": "Link til fremhævning kopieret",
+      "textCopied": "Kopieret",
+      "draftCopied": "Kladde kopieret",
+      "highlightDeleted": "Fremhævning slettet",
+      "commentDeleted": "Kommentar slettet",
+      "undo": "Fortryd"
+    },
+    "overlay": {
+      "highlightAria": "{color} fremhævning på side {page}",
+      "highlightWithCommentAria": "{color} fremhævning med kommentar på side {page}",
+      "openComment": "Åbn kommentar på side {page}"
+    }
   }
 }

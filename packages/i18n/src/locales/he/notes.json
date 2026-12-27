@@ -2315,5 +2315,59 @@
     "retained": "התיקייה \"{folder}\" נשמרה ב-{path}, אך המחיקה לא הושלמה.",
     "displaced": "נמצאו קבצים בלתי צפויים ב-{path}. שום דבר לא נמחק.",
     "reveal": "הצג מיקום"
+  },
+  "pdfAnnotations": {
+    "colors": {
+      "yellow": "צהוב",
+      "green": "ירוק",
+      "blue": "כחול",
+      "rose": "ורוד",
+      "lavender": "לבנדר"
+    },
+    "toolbar": {
+      "highlightWithColor": "הדגשה בצבע {color}",
+      "comment": "הוספת הערה",
+      "copyText": "העתקת טקסט",
+      "highlightsCount": "{count, plural, one {הדגשה אחת} other {# הדגשות}}",
+      "highlightsBadge": "הדגשות"
+    },
+    "popover": {
+      "changeColorTo": "שינוי צבע ל-{color}",
+      "addComment": "הוספת הערה",
+      "editComment": "עריכת הערה",
+      "copyText": "העתקת טקסט",
+      "copyLink": "העתקת הקישור",
+      "deleteHighlight": "מחיקת הדגשה",
+      "commentLabel": "הערה",
+      "pageNumber": "עמ׳ {page}"
+    },
+    "composer": {
+      "newTitle": "הערה",
+      "editTitle": "עריכת הערה",
+      "placeholder": "הוסיפו הערה…",
+      "cancel": "ביטול",
+      "submitNew": "הוספת הערה",
+      "submitEdit": "שמירה",
+      "deleteComment": "מחיקת הערה",
+      "saveFailedTitle": "לא ניתן היה לשמור את ההערה הזו",
+      "saveFailedHint": "הטיוטה עדיין כאן. אפשר להעתיק אותה או לנסות שוב.",
+      "copyDraft": "העתקת טקסט",
+      "tryAgain": "ניסיון חוזר",
+      "shortcutMac": "⌘ ↵",
+      "shortcutOther": "Ctrl ↵"
+    },
+    "toast": {
+      "linkCopied": "הקישור להדגשה הועתק",
+      "textCopied": "הועתק",
+      "draftCopied": "הטיוטה הועתקה",
+      "highlightDeleted": "ההדגשה נמחקה",
+      "commentDeleted": "ההערה נמחקה",
+      "undo": "ביטול פעולה"
+    },
+    "overlay": {
+      "highlightAria": "הדגשה בצבע {color} בעמוד {page}",
+      "highlightWithCommentAria": "הדגשה בצבע {color} עם הערה בעמוד {page}",
+      "openComment": "פתיחת ההערה בעמוד {page}"
+    }
   }
 }

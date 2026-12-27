@@ -2315,5 +2315,59 @@
     "retained": "Složka „{folder}“ zůstala v {path}, ale smazání se nedokončilo.",
     "displaced": "V umístění {path} byly nalezeny neočekávané soubory. Nic nebylo smazáno.",
     "reveal": "Zobrazit umístění"
+  },
+  "pdfAnnotations": {
+    "colors": {
+      "yellow": "Žlutá",
+      "green": "Zelená",
+      "blue": "Modrá",
+      "rose": "Růžová",
+      "lavender": "Levandulová"
+    },
+    "toolbar": {
+      "highlightWithColor": "Zvýraznit barvou {color}",
+      "comment": "Komentovat",
+      "copyText": "Kopírovat text",
+      "highlightsCount": "{count, plural, one {# zvýraznění} few {# zvýraznění} many {# zvýraznění} other {# zvýraznění}}",
+      "highlightsBadge": "Zvýraznění"
+    },
+    "popover": {
+      "changeColorTo": "Změnit barvu na {color}",
+      "addComment": "Přidat komentář",
+      "editComment": "Upravit komentář",
+      "copyText": "Kopírovat text",
+      "copyLink": "Kopírovat odkaz",
+      "deleteHighlight": "Smazat zvýraznění",
+      "commentLabel": "Komentář",
+      "pageNumber": "str. {page}"
+    },
+    "composer": {
+      "newTitle": "Komentář",
+      "editTitle": "Upravit komentář",
+      "placeholder": "Přidejte komentář…",
+      "cancel": "Zrušit",
+      "submitNew": "Komentovat",
+      "submitEdit": "Uložit",
+      "deleteComment": "Smazat komentář",
+      "saveFailedTitle": "Tento komentář se nepodařilo uložit",
+      "saveFailedHint": "Váš koncept tu stále je. Zkopírujte ho nebo to zkuste znovu.",
+      "copyDraft": "Kopírovat text",
+      "tryAgain": "Zkusit znovu",
+      "shortcutMac": "⌘ ↵",
+      "shortcutOther": "Ctrl ↵"
+    },
+    "toast": {
+      "linkCopied": "Odkaz na zvýraznění zkopírován",
+      "textCopied": "Zkopírováno",
+      "draftCopied": "Koncept zkopírován",
+      "highlightDeleted": "Zvýraznění smazáno",
+      "commentDeleted": "Komentář smazán",
+      "undo": "Zpět"
+    },
+    "overlay": {
+      "highlightAria": "Zvýraznění ({color}) na stránce {page}",
+      "highlightWithCommentAria": "Zvýraznění ({color}) s komentářem na stránce {page}",
+      "openComment": "Otevřít komentář na stránce {page}"
+    }
   }
 }

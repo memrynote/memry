@@ -63,6 +63,7 @@ const FEATURES: &[&str] = &[
     "import",
     "large_file",
     "onboarding",
+    "pdf_highlights",
     "readwise",
     "recents",
     "search",
