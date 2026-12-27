@@ -1,61 +1,35 @@
-import type { ContentMessage, ExtractResponse, PageMetrics } from '@/lib/messages'
-import { extractFromDocument } from '@memry/article-extract/browser'
-import { toSelectionCapture } from '@/lib/capture-modes'
+import type { ContentMessage } from '@/lib/messages'
+import { createContentMessageHandler, type ContentExtractor } from '@/lib/content-handler'
 
-function grabSelection(): ExtractResponse {
-  const sel = window.getSelection()
-  if (!sel || sel.isCollapsed || sel.rangeCount === 0) {
-    return { ok: false, error: 'no-selection' }
-  }
-  // ponytail: first range only — multi-range (Ctrl-click) selections are rare;
-  // upgrade path = concat cloneContents() of every range.
-  const fragment = sel.getRangeAt(0).cloneContents()
-  const doc = document.implementation.createHTMLDocument(document.title)
-  doc.body.appendChild(fragment)
-  const base = extractFromDocument(doc, location.href)
-  return { ok: true, capture: toSelectionCapture(base, sel.toString(), document.title) }
+function isContentExtractor(value: unknown): value is ContentExtractor {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'extractPage' in value &&
+    typeof value.extractPage === 'function' &&
+    'grabSelection' in value &&
+    typeof value.grabSelection === 'function'
+  )
 }
 
-function pageMetrics(): PageMetrics {
-  return {
-    scrollHeight: document.documentElement.scrollHeight,
-    innerHeight: window.innerHeight,
-    innerWidth: window.innerWidth,
-    dpr: window.devicePixelRatio || 1,
-    scrollY: window.scrollY
-  }
+async function loadContentExtractor(): Promise<ContentExtractor> {
+  const url = browser.runtime.getURL('/content-extractor.js')
+  // Dynamic import runs inside the content script's isolated world against the
+  // extension's own packaged ESM bundle, bypassing the host page's CSP.
+  const mod: unknown = await import(/* @vite-ignore */ url)
+  const extractor = typeof mod === 'object' && mod !== null && 'default' in mod ? mod.default : null
+  if (!isContentExtractor(extractor)) throw new Error('extractor-unavailable')
+  return extractor
 }
 
 export default defineContentScript({
   // ponytail: declared on all web pages (standard clipper pattern); inert until messaged.
   matches: ['*://*/*'],
   main() {
-    // oxlint-disable-next-line typescript/no-misused-promises -- listener returns a Promise as the async sendResponse
-    browser.runtime.onMessage.addListener((message: ContentMessage) => {
-      switch (message.type) {
-        case 'EXTRACT':
-          try {
-            return Promise.resolve<ExtractResponse>({
-              ok: true,
-              capture: extractFromDocument(document, location.href)
-            })
-          } catch (err) {
-            return Promise.resolve<ExtractResponse>({ ok: false, error: String(err) })
-          }
-        case 'GRAB_SELECTION':
-          try {
-            return Promise.resolve(grabSelection())
-          } catch (err) {
-            return Promise.resolve<ExtractResponse>({ ok: false, error: String(err) })
-          }
-        case 'GET_PAGE_METRICS':
-          return Promise.resolve(pageMetrics())
-        case 'SCROLL_TO':
-          window.scrollTo(0, message.y)
-          return Promise.resolve({ ok: true })
-        default:
-          return Promise.resolve<ExtractResponse>({ ok: false, error: 'unknown-message' })
-      }
+    const handleMessage = createContentMessageHandler({
+      loadExtractor: loadContentExtractor
     })
+    // oxlint-disable-next-line typescript/no-misused-promises -- listener returns a Promise as the async sendResponse
+    browser.runtime.onMessage.addListener((message: ContentMessage) => handleMessage(message))
   }
 })
