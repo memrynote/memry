@@ -5,6 +5,7 @@
 // apps/desktop/tests/e2e/agent-chat-create-task.e2e.ts:102-127 (provider settings, the model
 // picked under Local, composer and Enter) and its helpers in
 // apps/desktop/tests/e2e/utils/agent-chat-helpers.ts:7-58.
+import { selectAgentModel } from '../../harness/agent-chat'
 import { ensureDayPanelOpen, waitForAppReady, waitForVaultReady } from '../../harness/app-helpers'
 import type { Locator } from '../../harness/pw-compat/locator'
 import type { Page } from '../../harness/pw-compat/page'
@@ -65,10 +66,7 @@ async function openLocalChat(page: Page, local: FakeLocalProvider): Promise<void
     }
   })
   await openAgentChat(page)
-  await page.getByTestId('agent-model-trigger').click()
-  await page.getByTestId('agent-model-submenu-trigger').click()
-  await page.getByRole('textbox', { name: /search models/i }).fill(FAKE_LOCAL_MODEL)
-  await page.getByRole('menuitem', { name: FAKE_LOCAL_MODEL }).first().click()
+  await selectAgentModel(page, FAKE_LOCAL_MODEL, FAKE_LOCAL_MODEL)
   await expect(composer(page)).toBeEnabled()
 }
 

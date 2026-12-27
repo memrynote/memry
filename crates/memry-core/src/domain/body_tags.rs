@@ -18,7 +18,7 @@ use crate::crdt::blocks::Block;
 use crate::domain::journal_rules::is_js_whitespace;
 use crate::domain::notes::failed;
 use crate::domain::tags;
-use crate::storage::nested_tx;
+use crate::storage::{nested_tx, tag_folds};
 
 /// `note_tags` and `note_body_tags` as one `(note_id, tag)` relation. `UNION`
 /// compares with the columns' `NOCASE`, which folds ASCII only, so one note can
@@ -180,6 +180,7 @@ pub fn write(data: &Connection, doc_id: &str, body_tags: &[String]) -> Result<()
             params![doc_id, tag],
         )
         .map_err(failed)?;
+        tag_folds::settle_one(data, tag_folds::SOURCE_BODY, doc_id, tag)?;
     }
     Ok(())
 }

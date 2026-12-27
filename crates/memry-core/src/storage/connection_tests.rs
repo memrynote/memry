@@ -211,7 +211,7 @@ async fn read_runs_on_the_blocking_pool_and_agrees_with_call() {
 }
 
 #[test]
-fn the_data_profile_sets_the_electron_pragmas_on_writer_and_readers() {
+fn writer_and_reader_pragmas_follow_the_platform_pool_budget() {
     let (_dir, db) = file_db("pragmas");
     let query = |conn: &Connection| -> Result<(i64, i64, i64, i64), StorageError> {
         let get = |sql: &str| {
@@ -228,7 +228,114 @@ fn the_data_profile_sets_the_electron_pragmas_on_writer_and_readers() {
     let from_writer = db.call_blocking(|conn| query(conn)).expect("writer");
     let from_reader = db.read_blocking(|conn| query(conn)).expect("reader");
 
-    // temp_store 2 is MEMORY.
-    assert_eq!(from_writer, (-8_000, 2, 0, BUSY_TIMEOUT_MS as i64));
-    assert_eq!(from_reader, from_writer);
+    // temp_store 2 is MEMORY; mmap_size stays 0 (no SIGBUS on truncated pages).
+    assert_eq!(
+        from_writer,
+        (
+            PoolBudget::PLATFORM.writer_cache_kib(Profile::Data),
+            2,
+            0,
+            BUSY_TIMEOUT_MS as i64,
+        )
+    );
+    assert_eq!(
+        from_reader,
+        (
+            PoolBudget::PLATFORM.reader_cache_kib(Profile::Data),
+            2,
+            0,
+            BUSY_TIMEOUT_MS as i64,
+        )
+    );
+}
+
+#[test]
+fn desktop_and_mobile_budgets_configure_index_and_vectors_profiles() {
+    let dir = crate::storage::test_support::temp_dir("budget-profiles");
+    let cache = |conn: &Connection| -> Result<i64, StorageError> {
+        conn.query_row("PRAGMA cache_size", [], |row| row.get(0))
+            .map_err(failed)
+    };
+
+    for budget in [PoolBudget::DESKTOP, PoolBudget::MOBILE] {
+        for profile in [Profile::Data, Profile::Index] {
+            let path = dir
+                .path()
+                .join(format!("{profile:?}-{}.db", budget.max_readers));
+            let db = Db::open_with_budget(&path, profile, budget).expect("open");
+            assert_eq!(
+                db.call_blocking(|c| cache(c)).expect("writer"),
+                budget.writer_cache_kib(profile)
+            );
+            assert_eq!(
+                db.read_blocking(|c| cache(c)).expect("reader"),
+                budget.reader_cache_kib(profile)
+            );
+        }
+    }
+
+    let vec_db =
+        Db::open_with(&dir.path().join("vectors.db"), Profile::Vectors).expect("open vectors");
+    assert!(
+        vec_db.readers.is_none(),
+        "vectors.db opens no pooled readers"
+    );
+    assert_eq!(
+        vec_db.call_blocking(|c| cache(c)).expect("writer"),
+        PoolBudget::PLATFORM.writer_cache_kib(Profile::Vectors)
+    );
+    vec_db
+        .call_blocking(|c| {
+            c.execute_batch("CREATE TABLE v (x INTEGER)")
+                .map_err(failed)
+        })
+        .expect("create");
+    let refused =
+        vec_db.read_blocking(|c| c.execute("INSERT INTO v VALUES (1)", []).map_err(failed));
+    assert!(
+        refused.is_err_and(|err| err.to_string().contains("readonly")),
+        "vectors.db read_blocking still enforces query_only"
+    );
+}
+
+#[test]
+fn shrink_memory_trims_excess_idle_readers_and_keeps_reads_working() {
+    let (_dir, db) = file_db("shrink-memory");
+    let pool = db.readers.as_ref().expect("reader pool");
+    assert_eq!(pool.created_count(), 1, "starts with one lazy reader");
+
+    let barrier = std::sync::Arc::new(std::sync::Barrier::new(PoolBudget::PLATFORM.max_readers));
+    std::thread::scope(|scope| {
+        for _ in 0..PoolBudget::PLATFORM.max_readers {
+            let db = db.clone();
+            let barrier = std::sync::Arc::clone(&barrier);
+            scope.spawn(move || {
+                db.read_blocking(|conn| {
+                    barrier.wait();
+                    let n: i64 = conn
+                        .query_row("SELECT SUM(n) FROM t", [], |r| r.get(0))
+                        .map_err(failed)?;
+                    assert_eq!(n, 1);
+                    Ok(())
+                })
+                .expect("concurrent read");
+            });
+        }
+    });
+    assert_eq!(pool.created_count(), PoolBudget::PLATFORM.max_readers);
+
+    db.shrink_memory();
+    assert_eq!(
+        pool.created_count(),
+        1,
+        "shrink_memory closes excess idle readers down to one"
+    );
+
+    let sum: i64 = db
+        .read_blocking(|conn| {
+            conn.query_row("SELECT SUM(n) FROM t", [], |row| row.get(0))
+                .map_err(failed)
+        })
+        .expect("read after shrink");
+    assert_eq!(sum, 1);
 }

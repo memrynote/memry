@@ -8,14 +8,16 @@
 //! record was modified at or after `indexed_at`), `indexed_header_tags` stays `None` and the
 //! caller falls back to reading that note's frontmatter from disk.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::time::Duration;
 
 use rusqlite::{Connection, OpenFlags, params};
 
 use crate::api::errors::StorageError;
+use crate::domain::note_stats::FileTags;
 use crate::domain::notes::failed;
+use crate::domain::tags::tag_key;
 use crate::storage::pragmas::BUSY_TIMEOUT_MS;
 
 /// Maximum rows returned per kind (notes, then journal days), matching `tags::tagged_notes`.
@@ -195,4 +197,116 @@ fn day_title(path: &str) -> String {
         .filter(|stem| !stem.is_empty())
         .unwrap_or(name)
         .to_owned()
+}
+
+/// Note ids in `note_stats` whose `header_tags` carry any key in `keys` (or a
+/// `/` descendant of one). Uses an ASCII byte pre-check on pure-ASCII JSON rows
+/// to skip JSON parsing for non-matching notes without any false negatives.
+pub fn matching_header_note_ids(
+    index: &Connection,
+    keys: &[String],
+) -> Result<HashSet<String>, StorageError> {
+    if keys.is_empty() {
+        return Ok(HashSet::new());
+    }
+    let ascii_keys: Option<Vec<&[u8]>> = keys
+        .iter()
+        .all(|k| k.is_ascii() && !k.is_empty())
+        .then(|| keys.iter().map(String::as_bytes).collect());
+    let mut stmt = index
+        .prepare_cached("SELECT note_id, header_tags FROM note_stats WHERE header_tags <> '[]'")
+        .map_err(failed)?;
+    let mut rows = stmt.query([]).map_err(failed)?;
+    let mut matched = HashSet::new();
+    while let Some(row) = rows.next().map_err(failed)? {
+        let rusqlite::types::ValueRef::Text(raw_bytes) = row.get_ref(1).map_err(failed)? else {
+            continue;
+        };
+        let Ok(raw) = std::str::from_utf8(raw_bytes) else {
+            continue;
+        };
+        if let Some(needles) = &ascii_keys
+            && raw.is_ascii()
+            && !raw_bytes.contains(&b'\\')
+            && !needles
+                .iter()
+                .any(|needle| contains_ascii_ci(raw_bytes, needle))
+        {
+            continue;
+        }
+        let Ok(tags) = serde_json::from_str::<Vec<String>>(raw) else {
+            continue;
+        };
+        let hit = tags.iter().any(|tag| {
+            let folded = tag_key(tag);
+            keys.iter().any(|k| {
+                folded == *k
+                    || folded
+                        .strip_prefix(k.as_str())
+                        .is_some_and(|r| r.starts_with('/'))
+            })
+        });
+        if hit {
+            matched.insert(row.get::<_, String>(0).map_err(failed)?);
+        }
+    }
+    Ok(matched)
+}
+
+/// `file_tags_of` plus whether each row is undated (`date IS NULL`), keyed by
+/// `note_id`, for the JSON array of `ids`.
+pub fn file_tags_with_dates_of(
+    index: &Connection,
+    ids: &str,
+) -> Result<HashMap<String, (FileTags, bool)>, StorageError> {
+    let mut stmt = index
+        .prepare_cached(
+            "SELECT note_id, header_tags, word_count, file_hash, date IS NULL
+               FROM note_stats
+              WHERE note_id IN (SELECT value FROM json_each(?1))",
+        )
+        .map_err(failed)?;
+    let rows = stmt
+        .query_map([ids], |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, String>(1)?,
+                row.get::<_, u32>(2)?,
+                row.get::<_, Option<String>>(3)?,
+                row.get::<_, bool>(4)?,
+            ))
+        })
+        .map_err(failed)?;
+    let mut out = HashMap::new();
+    for row in rows {
+        let (note_id, raw_tags, word_count, file_hash, undated) = row.map_err(failed)?;
+        let header_tags: Vec<String> =
+            serde_json::from_str(&raw_tags).map_err(|error| StorageError::Failed {
+                what: format!("a note_stats list will not parse: {error}"),
+            })?;
+        out.insert(
+            note_id,
+            (
+                FileTags {
+                    header_tags,
+                    word_count,
+                    file_hash,
+                },
+                undated,
+            ),
+        );
+    }
+    Ok(out)
+}
+
+fn contains_ascii_ci(haystack: &[u8], needle: &[u8]) -> bool {
+    if needle.is_empty() {
+        return true;
+    }
+    if haystack.len() < needle.len() {
+        return false;
+    }
+    haystack
+        .windows(needle.len())
+        .any(|window| window.eq_ignore_ascii_case(needle))
 }

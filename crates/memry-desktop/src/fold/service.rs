@@ -277,10 +277,10 @@ impl FoldService {
                 missing,
                 language,
             } = blocking(move || fold(&id, &vault, &prepared, lookup_writer.as_ref())).await?;
-            let (status, pause_reason) = if !foldable {
-                (FoldStatus::Short, None)
+            let (status, pause_reason, pause_detail) = if !foldable {
+                (FoldStatus::Short, None, None)
             } else if !enabled {
-                (FoldStatus::Off, None)
+                (FoldStatus::Off, None, None)
             } else if let Some(writer) = &writer {
                 let seen = (attempt < 8).then_some(written);
                 match self.queue_missing(note_id, generation, seen, &missing, &language, writer) {
@@ -291,15 +291,20 @@ impl FoldService {
                         for id in decision.notify.iter() {
                             (self.on_updated)(id);
                         }
-                        (decision.status, decision.pause_reason)
+                        (
+                            decision.status,
+                            decision.pause_reason,
+                            decision.pause_detail,
+                        )
                     }
                     None => continue,
                 }
             } else {
-                (FoldStatus::NoAgent, None)
+                (FoldStatus::NoAgent, None, None)
             };
             layers.status = status;
             layers.pause_reason = pause_reason;
+            layers.pause_detail = pause_detail;
             layers.agent = writer.map(|writer| writer.label);
             return Ok(Some(layers));
         }
@@ -316,14 +321,15 @@ impl FoldService {
         writer: &FoldWriter,
     ) -> Option<QueueDecision> {
         let mut state = lock(&self.state);
-        let plain = |status, pause_reason| QueueDecision {
+        let plain = |status, pause_reason, pause_detail| QueueDecision {
             status,
             pause_reason,
+            pause_detail,
             persist_changed: false,
             notify: NoteIds::default(),
         };
         if state.generation != generation {
-            return Some(plain(FoldStatus::Writing, None));
+            return Some(plain(FoldStatus::Writing, None, None));
         }
         let keys: Vec<String> = missing
             .iter()
@@ -342,10 +348,14 @@ impl FoldService {
         }
         state.opened.insert(note_id.to_owned());
         if missing.is_empty() {
-            return Some(plain(FoldStatus::Ready, None));
+            return Some(plain(FoldStatus::Ready, None, None));
         }
-        if let Some(reason) = state.queue.guard.paused_for(&writer.model_id) {
-            return Some(plain(FoldStatus::Paused, Some(reason)));
+        if let Some(paused) = state.queue.guard.paused_for(&writer.model_id) {
+            return Some(plain(
+                FoldStatus::Paused,
+                Some(paused.reason),
+                paused.detail.clone(),
+            ));
         }
         let mut persist_changed = false;
         if state.queue.guard.is_paused() {
@@ -359,7 +369,7 @@ impl FoldService {
             .as_ref()
             .map(|open| (open.search.clone(), open.vault_id.clone()))
         else {
-            return Some(plain(FoldStatus::Writing, None));
+            return Some(plain(FoldStatus::Writing, None, None));
         };
         for chunk in missing {
             state
@@ -370,18 +380,23 @@ impl FoldService {
         persist_changed |= budget_paused;
         let in_flight = keys.iter().any(|key| state.queue.jobs.contains_key(key));
         let failed = keys.iter().any(|key| state.queue.failed.contains_key(key));
-        let (status, pause_reason) = if in_flight {
-            (FoldStatus::Writing, None)
-        } else if let Some(reason) = state.queue.guard.paused_for(&writer.model_id) {
-            (FoldStatus::Paused, Some(reason))
+        let (status, pause_reason, pause_detail) = if in_flight {
+            (FoldStatus::Writing, None, None)
+        } else if let Some(paused) = state.queue.guard.paused_for(&writer.model_id) {
+            (
+                FoldStatus::Paused,
+                Some(paused.reason),
+                paused.detail.clone(),
+            )
         } else if failed {
-            (FoldStatus::Failed, None)
+            (FoldStatus::Failed, None, None)
         } else {
-            (FoldStatus::Writing, None)
+            (FoldStatus::Writing, None, None)
         };
         Some(QueueDecision {
             status,
             pause_reason,
+            pause_detail,
             persist_changed,
             notify,
         })

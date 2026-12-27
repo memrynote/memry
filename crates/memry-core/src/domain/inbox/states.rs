@@ -7,8 +7,8 @@ use serde_json::Value;
 
 use crate::api::errors::StorageError;
 use crate::domain::notes::{failed, iso};
-use crate::storage::nested_tx;
 use crate::storage::repositories::Change;
+use crate::storage::{nested_tx, tag_folds};
 use crate::sync::outbox::{self, Durable};
 
 use super::write::{edit, edit_in, read_back, require_live};
@@ -260,6 +260,7 @@ pub(crate) fn insert_tag(
         params![item_id, tag, now_ms],
     )
     .map_err(failed)?;
+    tag_folds::settle_one(tx, tag_folds::SOURCE_INBOX, item_id, tag)?;
     Ok(())
 }
 

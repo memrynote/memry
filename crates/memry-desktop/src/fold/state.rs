@@ -116,6 +116,7 @@ impl State {
 pub(super) struct QueueDecision {
     pub status: FoldStatus,
     pub pause_reason: Option<PauseReason>,
+    pub pause_detail: Option<String>,
     pub persist_changed: bool,
     pub notify: NoteIds,
 }

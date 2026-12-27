@@ -83,6 +83,9 @@ pub fn telemetry_enabled(app: &AppHandle<Wry>) -> bool {
 #[derive(Default)]
 pub struct WindowFocus(pub AtomicBool);
 
+/// Whether the previous app session ended uncleanly (`CrashMarker` or fresh crash dump).
+pub struct PreviousCrash(pub bool);
+
 pub fn register_stages() {
     // `AppReady` is the first mark of the launch timeline.
     startup::register(Stage::Guards, "mark app ready", mark_app_ready);
@@ -275,8 +278,9 @@ fn start_telemetry(app: &AppHandle<Wry>) -> Result<(), CommandError> {
             prior_marker_started_ms(&paths.data_dir),
         );
     let mut marker = CrashMarker::new(&paths.data_dir, &session_id, &version);
-    if let Some(report) = marker.check_previous_crash_with_dump(confirmed_dump) {
-        lifecycle::crashed(&service, &report);
+    let previous_crash = marker.check_previous_crash_with_dump(confirmed_dump);
+    if let Some(report) = &previous_crash {
+        lifecycle::crashed(&service, report);
     }
     marker.install();
 
@@ -302,6 +306,7 @@ fn start_telemetry(app: &AppHandle<Wry>) -> Result<(), CommandError> {
     app.manage(service.clone());
     app.manage(ship.clone());
     app.manage(Mutex::new(marker));
+    app.manage(PreviousCrash(previous_crash.is_some()));
     app.manage(WindowFocus::default());
     spawn_timers(app.clone(), service, ship);
     Ok(())

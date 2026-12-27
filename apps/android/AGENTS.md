@@ -34,6 +34,10 @@ This directory owns the native Android app, a Jetpack Compose shell over the Rus
 - Install SDK packages with `android sdk install` at the versions pinned in `apps/android/gradle/libs.versions.toml` and AGP: `platforms/android-37.0`, `build-tools/36.0.0`, and `ndk/30.0.16248370`.
 - Add every new dependency to `apps/android/gradle/libs.versions.toml` using the coordinate-derived alias convention, with a version verified on Google Maven or Maven Central.
 
+## Editor architecture
+
+The S09 editor architecture spike outcome is `undecided`: Candidate A (`BasicTextField` over `TextFieldState` with leading `U+200B` sentinel) passed contract rules 1–7 and M1/M2/M4/M5/M6/M7/M8/M9(c,d,f)/M10 on API 31 and API 37 but failed M3 due to Compose `1.12.1`'s `AndroidPlatformTextInputSession` `StopInput`/`SessionMutex` vsync race, while Candidate B (`EditText` in `AndroidView`) passed M3 with zero IME drops but crashed Rule 7 and M6 in Compose `1.12.1`'s `SlotWriter.moveSlotGapTo` when `LazyColumn`'s `contentType = { block.kind }` changed in place (and failed M2 and M9(c) on API 31), and both hit debug emulator fling jank in M9(b) under host load. Step 18 (#4568) remains blocked pending Kaan's choice between relaxing a gate or testing Compose `1.13.0`; see [apps/android/SpikeEvidence/S09-editor/S09-editor-architecture.md](./SpikeEvidence/S09-editor/S09-editor-architecture.md).
+
 ## Play internal testing
 
 - Debug builds talk to staging and release builds talk to production. A release build signs in to real accounts and reads production data, so agents build and run debug only. The one exception is Step 52 (#4602)'s end-to-end proof on the Play build, which Kaan approves each time.

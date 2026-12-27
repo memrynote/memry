@@ -398,7 +398,8 @@
     "composer": {
       "currentNote": "현재 노트",
       "removeAttachment": "{label} 제거",
-      "placeholder": "memrynote로 무엇이든 하세요… @로 노트, 작업, 일정 멘션",
+      "placeholder": "질문하거나 @를 입력해 멘션하세요",
+      "add": "메시지에 추가",
       "send": "보내기",
       "connectedTools": "연결된 도구",
       "connectTool": "{tool} 연결",
@@ -431,7 +432,6 @@
         "local": "로컬"
       },
       "access": {
-        "vaultOnly": "볼트만",
         "computerAccess": "컴퓨터 액세스"
       },
       "webSearch": {
@@ -444,14 +444,13 @@
         "search": "모델 검색…",
         "useCustom": "“{query}” 사용",
         "localEmpty": "모델을 찾을 수 없습니다 — 설정을 확인하세요",
-        "localSetup": "설정에서 구성…",
         "cliSetup": "감지되지 않음 — 설정에서 구성…",
-        "runtimeUnavailable": "에이전트를 사용할 수 없음 — 설정 열기…"
+        "runtimeUnavailable": "에이전트를 사용할 수 없음 — 설정 열기…",
+        "addProvider": "다른 제공업체 연결"
       },
       "settings": {
         "effort": "강도"
       },
-      "includeCurrentNote": "현재 노트 포함",
       "chooseModel": "모델 선택",
       "claudeSettings": {
         "reasoning": {
@@ -459,7 +458,6 @@
           "medium": "중간",
           "high": "높음",
           "extraHigh": "매우 높음",
-          "extraHighDefault": "매우 높음(기본값)",
           "max": "최대"
         }
       },
@@ -467,21 +465,16 @@
         "reasoning": {
           "low": "낮음",
           "medium": "중간",
-          "mediumDefault": "중간(기본값)",
           "high": "높음",
           "extraHigh": "매우 높음"
         }
       },
       "localSettings": {
         "reasoning": {
-          "defaultLabel": "기본값",
           "default": "기본 깊이",
           "high": "높음",
           "max": "최대"
         }
-      },
-      "permissions": {
-        "access": "액세스"
       },
       "modelSettingsLabel": "에이전트 모델 설정: {model}, {settings}",
       "queue": {

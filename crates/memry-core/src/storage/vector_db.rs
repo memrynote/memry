@@ -12,7 +12,7 @@ use std::path::Path;
 use rusqlite::{Connection, ErrorCode, params};
 
 use crate::api::errors::StorageError;
-use crate::storage::connection::Db;
+use crate::storage::connection::{Db, Profile};
 use crate::storage::index_db;
 use crate::storage::migrations::{self, VECTOR_MIGRATIONS};
 use crate::storage::nested_tx;
@@ -42,7 +42,7 @@ pub fn open(path: &Path, opted_in: bool) -> Result<Option<Db>, StorageError> {
     if corrupt(path)? {
         index_db::delete(path)?;
     }
-    let db = Db::open(path)?;
+    let db = Db::open_with(path, Profile::Vectors)?;
     db.call_blocking(|conn| migrations::run(conn, VECTOR_MIGRATIONS))?;
     Ok(Some(db))
 }

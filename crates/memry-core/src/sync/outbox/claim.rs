@@ -4,6 +4,7 @@ use rusqlite::{Connection, params};
 
 use super::{MAX_CRDT_UPDATES_PER_BATCH, OP_CRDT_UPDATE, OP_DELETE, OutboxRow, failed};
 use crate::api::errors::StorageError;
+use crate::sync::fresh_body::FRESH_BODY_PREFIX;
 
 /// How many of one document's rows a CRDT batch claims. The default is one
 /// request's worth of unmerged rows; a merging flush claims more
@@ -105,6 +106,146 @@ pub fn claim(
         .collect::<Result<Vec<_>, _>>()
         .map_err(failed)?;
     Ok(rows)
+}
+
+/// Claims up to `max_docs` fresh (never-synced-to-server) `note` documents with
+/// claimable CRDT rows, returning each document's claimable rows in `id` order.
+///
+/// Only documents provably absent from the server are eligible:
+/// - `item_type = 'note'` (excludes deterministic `journal` day IDs)
+/// - carries the durable `sync.fresh_body:<id>` marker written on fresh local
+///   note creation and permanently cleared on the first outbox ack, CRDT push,
+///   settlement, `local_only` toggle, delete, or remote landing (notes created
+///   on older builds lack the marker and are never misclassified as fresh)
+/// - no `note_body_sync` push has ever been sent, confirmed, or snapshotted
+/// - no `crdt:<id>` cursor, no `Namespace::Server` rows in `yjs_updates` / `yjs_snapshots`
+/// - no `sync_items` row with `server_cursor IS NOT NULL` or `deleted_at IS NOT NULL`
+/// - no `body_debt` owed, epoch == 0 (never purged/revived), not `local_only`
+/// - no deferred or NULL-payload `crdt-update` row for that document
+pub fn claim_fresh_crdt_docs(
+    conn: &Connection,
+    now_ms: i64,
+    max_docs: usize,
+    skip_docs: &[String],
+) -> Result<Vec<(String, Vec<OutboxRow>)>, StorageError> {
+    if max_docs == 0 {
+        return Ok(Vec::new());
+    }
+    let skipped = serde_json::to_string(skip_docs).map_err(|error| StorageError::Failed {
+        what: format!("could not encode the skipped documents: {error}"),
+    })?;
+    let mut id_stmt = conn
+        .prepare_cached(
+            "SELECT DISTINCT o.item_id
+               FROM outbox o
+              WHERE o.op = ?2
+                AND o.item_type = 'note'
+                AND o.payload IS NOT NULL
+                AND (o.next_attempt_at IS NULL OR o.next_attempt_at <= ?1)
+                AND o.item_id NOT IN (SELECT value FROM json_each(?3))
+                AND EXISTS (
+                    SELECT 1 FROM meta fm WHERE fm.key = ?5 || o.item_id
+                )
+                AND NOT EXISTS (
+                    SELECT 1 FROM note_body_sync nbs
+                     WHERE nbs.note_id = o.item_id
+                       AND (nbs.last_sent_at IS NOT NULL
+                            OR nbs.last_confirmed_at IS NOT NULL
+                            OR nbs.last_snapshot_at IS NOT NULL)
+                )
+                AND NOT EXISTS (
+                    SELECT 1 FROM outbox bad
+                     WHERE bad.op = ?2 AND bad.item_id = o.item_id
+                       AND (bad.payload IS NULL
+                            OR (bad.next_attempt_at IS NOT NULL AND bad.next_attempt_at > ?1))
+                )
+                AND NOT EXISTS (
+                    SELECT 1 FROM sync_cursors c WHERE c.scope = 'crdt:' || o.item_id
+                )
+                AND NOT EXISTS (
+                    SELECT 1 FROM yjs_updates u WHERE u.doc_id = o.item_id
+                )
+                AND NOT EXISTS (
+                    SELECT 1 FROM yjs_snapshots s WHERE s.doc_id = o.item_id
+                )
+                AND NOT EXISTS (
+                    SELECT 1 FROM sync_items si
+                     WHERE si.item_type = 'note' AND si.item_id = o.item_id
+                       AND (si.server_cursor IS NOT NULL OR si.deleted_at IS NOT NULL)
+                )
+                AND NOT EXISTS (
+                    SELECT 1 FROM meta m WHERE m.key = 'sync.body_owed:' || o.item_id
+                )
+                AND NOT EXISTS (
+                    SELECT 1 FROM yjs_doc_epochs e WHERE e.doc_id = o.item_id AND e.epoch > 0
+                )
+                AND NOT EXISTS (
+                    SELECT 1 FROM note_files nf WHERE nf.note_id = o.item_id AND nf.local_only <> 0
+                )
+              ORDER BY o.item_id
+              LIMIT ?4",
+        )
+        .map_err(failed)?;
+    let doc_ids: Vec<String> = id_stmt
+        .query_map(
+            params![
+                now_ms,
+                OP_CRDT_UPDATE,
+                skipped,
+                max_docs as i64,
+                FRESH_BODY_PREFIX
+            ],
+            |row| row.get(0),
+        )
+        .map_err(failed)?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(failed)?;
+    if doc_ids.is_empty() {
+        return Ok(Vec::new());
+    }
+
+    let ids_json = serde_json::to_string(&doc_ids).map_err(|error| StorageError::Failed {
+        what: format!("could not encode claimed documents: {error}"),
+    })?;
+    let mut row_stmt = conn
+        .prepare_cached(
+            "SELECT id, item_type, item_id, op, payload, enqueued_at,
+                    attempt_count, last_error, next_attempt_at
+               FROM outbox
+              WHERE op = ?1
+                AND item_id IN (SELECT value FROM json_each(?2))
+              ORDER BY item_id, id",
+        )
+        .map_err(failed)?;
+    let all_rows: Vec<OutboxRow> = row_stmt
+        .query_map(params![OP_CRDT_UPDATE, ids_json], |row| {
+            Ok(OutboxRow {
+                id: row.get(0)?,
+                item_type: row.get(1)?,
+                item_id: row.get(2)?,
+                op: row.get(3)?,
+                payload: row.get(4)?,
+                enqueued_at: row.get(5)?,
+                attempt_count: row.get(6)?,
+                last_error: row.get(7)?,
+                next_attempt_at: row.get(8)?,
+            })
+        })
+        .map_err(failed)?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(failed)?;
+
+    let mut grouped: Vec<(String, Vec<OutboxRow>)> = Vec::with_capacity(doc_ids.len());
+    for row in all_rows {
+        match grouped.last_mut() {
+            Some((last_id, rows)) if *last_id == row.item_id => rows.push(row),
+            _ => {
+                let id = row.item_id.clone();
+                grouped.push((id, vec![row]));
+            }
+        }
+    }
+    Ok(grouped)
 }
 
 /// Every document with a CRDT row queued, for a wave that skips them all.

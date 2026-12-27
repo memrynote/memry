@@ -63,6 +63,8 @@ export function FoldPill(props: FoldPillProps) {
       : layers.status === 'paused'
         ? t(pauseActionKey(layers.pauseReason))
         : null
+  const pauseDetail =
+    layers.status === 'paused' && layers.pauseReason === 'rate_limit' ? layers.pauseDetail : null
   const [copied, setCopied] = useState(false)
   useEffect(() => {
     if (!copied) return undefined
@@ -100,13 +102,25 @@ export function FoldPill(props: FoldPillProps) {
   return (
     <div className="pointer-events-none sticky bottom-7 z-30 mt-auto flex flex-col items-center gap-2 pt-6">
       {retryLabel ? (
-        <button
-          type="button"
-          onClick={onRetry}
-          className="pointer-events-auto rounded-sm text-[11.5px] text-text-secondary outline-none hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring"
-        >
-          {retryLabel}
-        </button>
+        <div className="flex max-w-full flex-col items-center gap-0.5 px-4">
+          <button
+            type="button"
+            title={pauseDetail ?? undefined}
+            onClick={onRetry}
+            className="pointer-events-auto rounded-sm text-[11.5px] text-text-secondary outline-none hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring"
+          >
+            {retryLabel}
+          </button>
+          {pauseDetail && (
+            <span
+              data-testid="note-fold-pause-detail"
+              title={pauseDetail}
+              className="pointer-events-auto max-w-[min(28rem,100%)] truncate text-[11px] text-text-tertiary"
+            >
+              {pauseDetail}
+            </span>
+          )}
+        </div>
       ) : (
         caption && <span className="text-[11.5px] text-text-tertiary">{caption}</span>
       )}

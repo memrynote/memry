@@ -40,7 +40,7 @@ use super::folder_disk_seen;
 use super::journal::not_a_journal_day;
 use super::note_positions;
 use super::notes::link_rewrite::{self, LinkNames, Renamed};
-use super::notes::{self, failed, iso, object, stamp, tombstone_local};
+use super::notes::{self, failed, iso, object, tombstone_local};
 use super::recreate::write_over_tombstone;
 use serde_json::json;
 
@@ -281,21 +281,41 @@ fn relocate(
 
     let mut moved = Vec::new();
     let mut renamed = Vec::new();
-    for (note_id, folder_path) in notes_within_but_days(&tx, from)? {
+    let modified_at = iso(now_ms)?;
+    for (note_id, folder_path, title, markdown) in notes_within_but_days(&tx, from)? {
         let target = rewritten(&folder_path, from, to);
-        if let Some(names) = LinkNames::of(&tx, &note_id)? {
-            renamed.push(Renamed {
-                note_id: note_id.clone(),
-                to: LinkNames {
-                    folder: Some(target.clone()),
-                    ..names.clone()
-                },
-                from: names,
-            });
-        }
-        let mut changes = stamp(&tx, notes::ITEM_TYPE, &note_id, device_id, now_ms)?;
-        changes.push(("folderPath", Change::set(target)));
-        sync_items::apply_local_edit_in(&tx, notes::ITEM_TYPE, &note_id, &changes, now_ms)?;
+        let names = LinkNames {
+            title,
+            folder: (!folder_path.is_empty()).then_some(folder_path),
+            markdown,
+            file_stem: None,
+        };
+        renamed.push(Renamed {
+            note_id: note_id.clone(),
+            to: LinkNames {
+                folder: Some(target.clone()),
+                ..names.clone()
+            },
+            from: names,
+        });
+        let (stored, row_deleted_at) = notes::require_payload_row(&tx, notes::ITEM_TYPE, &note_id)?;
+        let changes = [
+            (
+                "clock",
+                Change::Set(notes::next_clock(stored.object(), device_id)?),
+            ),
+            ("modifiedAt", Change::set(modified_at.clone())),
+            ("folderPath", Change::set(target)),
+        ];
+        sync_items::apply_local_edit_with_stored_in(
+            &tx,
+            notes::ITEM_TYPE,
+            &note_id,
+            stored,
+            row_deleted_at,
+            &changes,
+            now_ms,
+        )?;
         outbox::enqueue(
             &tx,
             &outbox::Change::upsert(notes::ITEM_TYPE, &note_id),
@@ -390,21 +410,24 @@ fn folders_within(tx: &Connection, root: &str) -> Result<Vec<String>, StorageErr
     Ok(found)
 }
 
-/// Every live note at or under `root`, as `(id, folder_path)`. A journal
+/// Every live note at or under `root`, as `(id, folder_path, title, markdown)`. A journal
 /// day's `notes` row is not a note: desktop's folder move leaves a day where
 /// it is (`moveIndexedNotesWithFolder`), so a folder named `journal` moves
 /// without it.
 fn notes_within_but_days(
     tx: &Connection,
     root: &str,
-) -> Result<Vec<(String, String)>, StorageError> {
+) -> Result<Vec<(String, String, String, bool)>, StorageError> {
     live_rows_within(tx, root, &not_a_journal_day("id"))
 }
 
 /// Every live `notes` row at or under `root`, a journal day's included: a
 /// folder holding only a day is still in use, as desktop refuses to move a
 /// folder onto an existing directory (`move-directory.ts`).
-fn note_rows_within(tx: &Connection, root: &str) -> Result<Vec<(String, String)>, StorageError> {
+fn note_rows_within(
+    tx: &Connection,
+    root: &str,
+) -> Result<Vec<(String, String, String, bool)>, StorageError> {
     live_rows_within(tx, root, "1")
 }
 
@@ -412,23 +435,28 @@ fn live_rows_within(
     tx: &Connection,
     root: &str,
     filter: &str,
-) -> Result<Vec<(String, String)>, StorageError> {
+) -> Result<Vec<(String, String, String, bool)>, StorageError> {
     let mut statement = tx
         .prepare(&format!(
-            "SELECT id, folder_path FROM notes
+            "SELECT id, folder_path, title, file_type FROM notes
               WHERE deleted_at IS NULL AND folder_path IS NOT NULL AND {filter} ORDER BY id"
         ))
         .map_err(failed)?;
     let rows = statement
         .query_map([], |row| {
-            Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, String>(1)?,
+                row.get::<_, String>(2)?,
+                row.get::<_, String>(3)? == "markdown",
+            ))
         })
         .map_err(failed)?;
     let mut found = Vec::new();
     for row in rows {
-        let (id, folder_path) = row.map_err(failed)?;
+        let (id, folder_path, title, markdown) = row.map_err(failed)?;
         if within(&folder_path, root) {
-            found.push((id, folder_path));
+            found.push((id, folder_path, title, markdown));
         }
     }
     Ok(found)

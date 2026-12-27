@@ -504,14 +504,18 @@ pub fn tags_of(conn: &Connection, item_id: &str) -> Result<Vec<String>, StorageE
 /// (`handleGetTags`). Grouped by `tag_fold` (§13.7.7), not `NOCASE`, which
 /// folds ASCII only; the smallest spelling is shown.
 pub fn all_tags(conn: &Connection) -> Result<Vec<(String, i64)>, StorageError> {
-    let mut statement = conn
-        .prepare(
-            "SELECT MIN(t.tag), count(DISTINCT t.item_id) FROM inbox_item_tags t
-               JOIN inbox_items i ON i.id = t.item_id AND i.deleted_at IS NULL
-              GROUP BY tag_fold(t.tag)
-              ORDER BY count(DISTINCT t.item_id) DESC, MIN(t.tag)",
-        )
-        .map_err(failed)?;
+    let sql = if !crate::storage::tag_folds::has_owed(conn)? {
+        "SELECT MIN(t.tag), count(DISTINCT t.item_id) FROM inbox_item_tags_folded t
+           CROSS JOIN inbox_items i ON i.id = t.item_id AND i.deleted_at IS NULL
+          GROUP BY t.tag_folded
+          ORDER BY count(DISTINCT t.item_id) DESC, MIN(t.tag)"
+    } else {
+        "SELECT MIN(t.tag), count(DISTINCT t.item_id) FROM inbox_item_tags t
+           JOIN inbox_items i ON i.id = t.item_id AND i.deleted_at IS NULL
+          GROUP BY tag_fold(t.tag)
+          ORDER BY count(DISTINCT t.item_id) DESC, MIN(t.tag)"
+    };
+    let mut statement = conn.prepare_cached(sql).map_err(failed)?;
     let rows = statement
         .query_map([], |row| {
             Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?))

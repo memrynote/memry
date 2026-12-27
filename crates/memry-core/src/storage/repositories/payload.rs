@@ -50,6 +50,15 @@ impl StoredPayload {
         })
     }
 
+    /// Wraps an already-parsed payload object for a non-journal local edit
+    /// whose `changes` are non-empty (so `raw` is never returned directly).
+    pub(crate) fn from_object(object: Object) -> Self {
+        Self {
+            raw: String::new(),
+            object,
+        }
+    }
+
     /// The bytes as received. This is what a push sends and what
     /// `sync_items.payload` holds.
     pub fn raw(&self) -> &str {

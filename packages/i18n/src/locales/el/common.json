@@ -398,7 +398,8 @@
     "composer": {
       "currentNote": "Τρέχουσα σημείωση",
       "removeAttachment": "Αφαίρεση του «{label}»",
-      "placeholder": "Κάντε οτιδήποτε με το memrynote… @ για αναφορά σε σημειώσεις, εργασίες και συμβάντα",
+      "placeholder": "Ρωτήστε ή πληκτρολογήστε @ για αναφορά",
+      "add": "Προσθήκη στο μήνυμα",
       "send": "Αποστολή",
       "connectedTools": "Συνδεδεμένα εργαλεία",
       "connectTool": "Σύνδεση του {tool}",
@@ -431,7 +432,6 @@
         "local": "Τοπικό"
       },
       "access": {
-        "vaultOnly": "Μόνο θησαυροφυλάκιο",
         "computerAccess": "Πρόσβαση στον υπολογιστή"
       },
       "webSearch": {
@@ -444,14 +444,13 @@
         "search": "Αναζήτηση μοντέλων…",
         "useCustom": "Χρήση του «{query}»",
         "localEmpty": "Δεν βρέθηκαν μοντέλα — ελέγξτε τις Ρυθμίσεις",
-        "localSetup": "Διαμόρφωση στις Ρυθμίσεις…",
         "cliSetup": "Δεν εντοπίστηκε — διαμόρφωση στις Ρυθμίσεις…",
-        "runtimeUnavailable": "Ο πράκτορας δεν είναι διαθέσιμος — άνοιγμα Ρυθμίσεων…"
+        "runtimeUnavailable": "Ο πράκτορας δεν είναι διαθέσιμος — άνοιγμα Ρυθμίσεων…",
+        "addProvider": "Σύνδεση άλλου παρόχου"
       },
       "settings": {
         "effort": "Προσπάθεια"
       },
-      "includeCurrentNote": "Συμπερίληψη τρέχουσας σημείωσης",
       "chooseModel": "Επιλογή μοντέλου",
       "claudeSettings": {
         "reasoning": {
@@ -459,7 +458,6 @@
           "medium": "Μεσαίο",
           "high": "Υψηλό",
           "extraHigh": "Πολύ υψηλό",
-          "extraHighDefault": "Πολύ υψηλό (προεπιλογή)",
           "max": "Μέγιστο"
         }
       },
@@ -467,21 +465,16 @@
         "reasoning": {
           "low": "Χαμηλό",
           "medium": "Μεσαίο",
-          "mediumDefault": "Μεσαίο (προεπιλογή)",
           "high": "Υψηλό",
           "extraHigh": "Πολύ υψηλό"
         }
       },
       "localSettings": {
         "reasoning": {
-          "defaultLabel": "Προεπιλογή",
           "default": "Προεπιλεγμένο βάθος",
           "high": "Υψηλό",
           "max": "Μέγιστο"
         }
-      },
-      "permissions": {
-        "access": "Πρόσβαση"
       },
       "modelSettingsLabel": "Ρυθμίσεις μοντέλου πράκτορα: {model}, {settings}",
       "queue": {

@@ -354,6 +354,11 @@ pub const DATA_MIGRATIONS: &[Migration] = &[
         name: "hot_query_indexes",
         sql: include_str!("migrations/data/0060_hot_query_indexes.sql"),
     },
+    Migration {
+        version: 61,
+        name: "tag_indexes_and_field_holders",
+        sql: include_str!("migrations/data/0061_tag_indexes_and_field_holders.sql"),
+    },
 ];
 
 /// `index.db`: the rebuildable search and link index.
@@ -475,24 +480,17 @@ pub fn user_version(conn: &Connection) -> Result<u32, StorageError> {
         })
 }
 
-/// Migrates `data.db`, as every open of the file does: reconciles earlier
-/// desktop and iOS histories ([`legacy_numbering`]), applies
-/// [`DATA_MIGRATIONS`], then projects the stored payloads a projection table
-/// does not reflect yet ([`sync_items::heal_projections`]). That runs after the
-/// last migration, with the projector of this build, so a projector written
-/// for a later schema never runs against an earlier one.
+/// Migrates `data.db`: reconciles legacy numbering, applies [`DATA_MIGRATIONS`],
+/// heals unprojected rows, and settles any non-ASCII tag folds.
 pub fn run_data(conn: &mut Connection) -> Result<u32, StorageError> {
     legacy_numbering::renumber(conn)?;
     let version = run(conn, DATA_MIGRATIONS)?;
     sync_items::heal_projections(conn)?;
+    crate::storage::tag_folds::settle(conn)?;
     Ok(version)
 }
 
-/// Applies every migration newer than the database's `user_version`, in order,
-/// and returns the version it ends at.
-///
-/// A database already at or past the last version is left untouched, so calling
-/// this on every open is the intended use.
+/// Applies every migration newer than the database's `user_version`, in order.
 pub fn run(conn: &mut Connection, migrations: &[Migration]) -> Result<u32, StorageError> {
     run_atomic(conn, migrations).map_err(StorageError::from)
 }

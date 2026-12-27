@@ -398,7 +398,8 @@
     "composer": {
       "currentNote": "現在のノート",
       "removeAttachment": "{label} を削除",
-      "placeholder": "memrynote に何でも頼めます… @ でノート、タスク、予定をメンション",
+      "placeholder": "質問を入力、@ でメンション",
+      "add": "メッセージに追加",
       "send": "送信",
       "connectedTools": "接続済みのツール",
       "connectTool": "{tool} を接続",
@@ -431,7 +432,6 @@
         "local": "ローカル"
       },
       "access": {
-        "vaultOnly": "保管庫のみ",
         "computerAccess": "コンピューターへのアクセス"
       },
       "webSearch": {
@@ -444,14 +444,13 @@
         "search": "モデルを検索…",
         "useCustom": "「{query}」を使用",
         "localEmpty": "モデルが見つかりません。設定を確認してください",
-        "localSetup": "設定でセットアップ…",
         "cliSetup": "検出されません。設定でセットアップ…",
-        "runtimeUnavailable": "エージェントを利用できません。設定を開く…"
+        "runtimeUnavailable": "エージェントを利用できません。設定を開く…",
+        "addProvider": "別のプロバイダーを接続"
       },
       "settings": {
         "effort": "推論の強度"
       },
-      "includeCurrentNote": "現在のノートを含める",
       "chooseModel": "モデルを選択",
       "claudeSettings": {
         "reasoning": {
@@ -459,7 +458,6 @@
           "medium": "中",
           "high": "高",
           "extraHigh": "超高",
-          "extraHighDefault": "超高（デフォルト）",
           "max": "最大"
         }
       },
@@ -467,21 +465,16 @@
         "reasoning": {
           "low": "低",
           "medium": "中",
-          "mediumDefault": "中（デフォルト）",
           "high": "高",
           "extraHigh": "超高"
         }
       },
       "localSettings": {
         "reasoning": {
-          "defaultLabel": "デフォルト",
           "default": "デフォルトの深さ",
           "high": "高",
           "max": "最大"
         }
-      },
-      "permissions": {
-        "access": "アクセス"
       },
       "modelSettingsLabel": "エージェントのモデル設定：{model}、{settings}",
       "queue": {

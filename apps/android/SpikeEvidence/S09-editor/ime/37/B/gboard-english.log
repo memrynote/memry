@@ -1,0 +1,21 @@
+# candidate=B api=37 case=gboard-en
+## emitted
+t=5066057685121 block=blk-4 sel=1..1 comp=none text="T"
+t=5066660790205 block=blk-4 sel=2..2 comp=none text="Te"
+t=5067513337205 block=blk-4 sel=3..3 comp=none text="Teh"
+t=5069836841664 block=blk-4 sel=4..4 comp=none text="Teh "
+t=5070869091373 block=blk-4 sel=5..5 comp=none text="Teh q"
+t=5071248989165 block=blk-4 sel=6..6 comp=none text="Teh qu"
+t=5071731060124 block=blk-4 sel=7..7 comp=none text="Teh qui"
+t=5072706680916 block=blk-4 sel=10..10 comp=none text="Teh quick "
+t=5073809348958 block=blk-4 sel=12..12 comp=none text="Teh quick an"
+## proposed
+t=5066056417704 block=blk-4 range=0..0 composing=false handled=false text="T"
+t=5066659968080 block=blk-4 range=1..1 composing=false handled=false text="e"
+t=5067512577580 block=blk-4 range=2..2 composing=false handled=false text="h"
+t=5069832479664 block=blk-4 range=3..3 composing=false handled=false text=" "
+t=5070868879373 block=blk-4 range=4..4 composing=false handled=false text="q"
+t=5071248530123 block=blk-4 range=5..5 composing=false handled=false text="u"
+t=5071730835165 block=blk-4 range=6..6 composing=false handled=false text="i"
+t=5072705016832 block=blk-4 range=7..7 composing=false handled=false text="ck "
+t=5073809189166 block=blk-4 range=10..10 composing=false handled=false text="an"

@@ -629,6 +629,8 @@ mod folder_view;
 mod property_reads_load;
 #[path = "push_body_state.rs"]
 mod push_body_state;
+#[path = "push_bulk_upload_batching.rs"]
+mod push_bulk_upload_batching;
 #[path = "push_crdt_flush.rs"]
 mod push_crdt_flush;
 #[path = "push_crdt_pacing.rs"]
@@ -774,6 +776,8 @@ mod tag_definition_sync;
 mod tag_fields;
 #[path = "tag_fold_vectors.rs"]
 mod tag_fold_vectors;
+#[path = "tag_indexes_and_field_holders.rs"]
+mod tag_indexes_and_field_holders;
 #[path = "tag_mint.rs"]
 mod tag_mint;
 #[path = "tag_objects.rs"]

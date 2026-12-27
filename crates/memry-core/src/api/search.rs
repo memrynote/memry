@@ -38,7 +38,8 @@ use crate::domain::search::{self, LinkChanges, SearchFilter, SearchHit};
 use crate::domain::task_filter::locale_compare;
 use crate::domain::unlinked_mentions::{self, UnlinkedMention};
 use crate::domain::wiki_target;
-use crate::storage::{Db, open_index};
+use crate::storage::Db;
+use crate::storage::index_db;
 use crate::sync::attachments::queue::VaultFiles;
 
 // Desktop folds notes and reads block references; iOS links none of it.
@@ -153,8 +154,23 @@ impl Search {
         semantic: Option<Arc<SemanticSearch>>,
         files: Option<Arc<dyn VaultFiles>>,
     ) -> Result<(Self, Option<String>), StorageError> {
+        Self::over_reporting_with(data, pass, directory, semantic, files, false)
+            .map(|(search, reason, _)| (search, reason))
+    }
+
+    /// [`Search::over_reporting`] that optionally defers synchronous `PRAGMA quick_check(1)`
+    /// on `index.db` via its clean-close sentinel, returning `(search, rebuild_reason, integrity_deferred)`.
+    pub(crate) fn over_reporting_with(
+        data: Db,
+        pass: SharedPass,
+        directory: &str,
+        semantic: Option<Arc<SemanticSearch>>,
+        files: Option<Arc<dyn VaultFiles>>,
+        trust_clean_close: bool,
+    ) -> Result<(Self, Option<String>, bool), StorageError> {
         let directory = PathBuf::from(directory);
-        let opened = open_index(&directory.join("index.db"))?;
+        let opened =
+            index_db::open_or_rebuild_with(&directory.join("index.db"), trust_clean_close)?;
         Ok((
             Self {
                 data,
@@ -165,6 +181,7 @@ impl Search {
                 files,
             },
             opened.rebuild_reason,
+            opened.integrity_deferred,
         ))
     }
 

@@ -231,6 +231,9 @@ pub struct TagSummary {
 
 /// Every tag in use or defined, by name.
 pub fn list(conn: &Connection) -> Result<Vec<TagSummary>, StorageError> {
+    if let Some(summary) = crate::domain::tag_carriers::list_summary(conn)? {
+        return Ok(summary);
+    }
     let mut by_fold: BTreeMap<String, TagSummary> = BTreeMap::new();
     // A body `#tag` counts like a payload tag, once per item (desktop's index).
     let mut counted = BTreeSet::new();

@@ -1,0 +1,6 @@
+# script=dictation condition=idle candidate=A2
+step=0 call=commitText("The quick brown fox jumps over the lazy dog. ", 1) text="The quick brown fox jumps over the lazy dog. " sel=45..45 composing=false expectedComposing=false
+step=1 call=commitText("Local notes stay encrypted on every device.", 1) text="The quick brown fox jumps over the lazy dog. Local notes stay encrypted on every device." sel=88..88 composing=false expectedComposing=false
+step=2 call=setComposingRegion(45, 88) text="The quick brown fox jumps over the lazy dog. Local notes stay encrypted on every device." sel=88..88 composing=true expectedComposing=true
+step=3 call=setComposingText("Local notes stay private on every device.", 1) text="The quick brown fox jumps over the lazy dog. Local notes stay private on every device." sel=86..86 composing=true expectedComposing=true
+step=4 call=finishComposingText() text="The quick brown fox jumps over the lazy dog. Local notes stay private on every device." sel=86..86 composing=false expectedComposing=false

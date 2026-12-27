@@ -79,6 +79,7 @@ pub fn open_headless(path: &Path) -> Result<HeadlessOpen, SessionError> {
         OpenOptions {
             verify_integrity: false,
             report_corrupt: true,
+            trust_clean_close: false,
         },
     ) {
         Err(StorageError::Corrupt { .. }) => return Ok(HeadlessOpen::Damaged),
