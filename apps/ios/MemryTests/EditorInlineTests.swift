@@ -117,6 +117,67 @@ struct EditorSuggestionTests {
         let items = EditorSuggestions.mention(query: "meeting", titles: ["Meeting notes"], now: .now)
         #expect(items.map(\.id) == ["note:Meeting notes"])
     }
+
+    @Test func async_wiki_candidates_ignore_stale_out_of_order_results() async throws {
+        let editor = RecordingEditor()
+        let model = NoteEditorViewModel(noteId: "note-1", editor: editor)
+        let session = model.session
+        session.model = model
+        let (firstGate, releaseFirst) = AsyncStream<Void>.makeStream()
+        let queries = Mutex<[String]>([])
+        session.wikiCandidates = { query, _ in
+            queries.withLock { $0.append(query) }
+            if query == "D" {
+                for await _ in firstGate { break }
+                return WikiLinkCandidates(
+                    candidates: [WikiLinkCandidate(noteId: "stale", title: "Stale", matchedName: nil, linkTarget: "Stale", folder: nil)],
+                    exact: false
+                )
+            }
+            return WikiLinkCandidates(
+                candidates: [WikiLinkCandidate(noteId: "fresh", title: "Dune", matchedName: nil, linkTarget: "Dune", folder: nil)],
+                exact: true
+            )
+        }
+        let style = BlockText.Style(font: .systemFont(ofSize: 17), ink: .label, titleExists: nil)
+        let block = Block(id: "p1", kind: "paragraph", depth: 0, props: [], inline: [])
+        let field = BlockField(block: block, session: session, style: style, alignment: .natural)
+        session.focusChanged(to: field)
+
+        field.typeKeys("[[D")
+        field.typeKeys("u")
+        for _ in 0..<50 where session.suggestions.isEmpty {
+            try? await Task.sleep(for: .milliseconds(5))
+        }
+        #expect(session.suggestions.map(\.id) == ["note:fresh"])
+
+        releaseFirst.yield()
+        try? await Task.sleep(for: .milliseconds(20))
+        #expect(session.suggestions.map(\.id) == ["note:fresh"], "stale earlier response must not overwrite newer suggestions")
+    }
+
+    @Test func return_after_typing_reloads_once_not_twice() async {
+        let editor = RecordingEditor()
+        let model = NoteEditorViewModel(noteId: "note-1", editor: editor)
+        let session = model.session
+        session.model = model
+        var reloads = 0
+        session.reload = { reloads += 1 }
+        let style = BlockText.Style(font: .systemFont(ofSize: 17), ink: .label, titleExists: nil)
+        let block = Block(id: "p1", kind: "paragraph", depth: 0, props: [], inline: [
+            InlineRun(text: "hello", marks: [], markAttrs: [:], target: nil)
+        ])
+        let field = BlockField(block: block, session: session, style: style, alignment: .natural)
+        field.render()
+        session.focusChanged(to: field)
+        field.textView.text = "hello world"
+        field.textView.selectedRange = NSRange(location: 11, length: 0)
+        field.dirty = true
+
+        session.returnPressed(field)
+        await session.tail?.value
+        #expect(reloads == 1, "typing + Return must reload once after commit+split, not twice")
+    }
 }
 
 @Suite("Editor text offsets")
