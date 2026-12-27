@@ -39,6 +39,7 @@ pub mod runner;
 pub mod sink;
 pub use crate::shell::source_paths;
 pub mod task_writes;
+pub(crate) mod text_stream;
 pub mod ticktick;
 pub mod todoist;
 pub mod zip;

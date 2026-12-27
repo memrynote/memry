@@ -16,6 +16,7 @@ pub mod ingest;
 pub mod pairing;
 mod routes;
 pub mod schema;
+mod schema_de;
 
 use std::convert::Infallible;
 use std::io;
