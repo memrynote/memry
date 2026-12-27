@@ -216,6 +216,20 @@ class ErrorMappingTest {
         assertEquals(UserFacingError.Recourse.BLOCKED, generic.recourse)
 
         assertEquals(ErrorCode("api.paymentRequired"), otherCode.code)
+
+        val namedLimit =
+            VaultPlanFullException.naming(
+                "Work",
+                SyncException.Api(ApiException.PaymentRequired("SYNC_VAULT_LIMIT_EXCEEDED", "d"))
+            )
+        assertTrue(namedLimit is VaultPlanFullException)
+        val mappedNamed = mapping.userFacing(namedLimit)
+        assertEquals(ErrorCode("api.vaultLimitReached"), mappedNamed.code)
+        assertTrue(mappedNamed.title.contains("Work"))
+
+        val untouched =
+            VaultPlanFullException.naming("Work", SyncException.Api(ApiException.PaymentRequired("OTHER", "d")))
+        assertTrue(untouched is SyncException.Api)
     }
 
     @Test

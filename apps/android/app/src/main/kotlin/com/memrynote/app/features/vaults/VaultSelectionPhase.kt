@@ -7,6 +7,8 @@ import com.memrynote.app.core.telemetry.Telemetry
 import com.memrynote.app.core.telemetry.TelemetryEventName
 import com.memrynote.app.core.telemetry.TelemetryResult
 import com.memrynote.app.core.telemetry.TelemetrySurface
+import com.memrynote.app.features.sync.SyncTelemetry
+import com.memrynote.app.features.sync.VaultFillerMinting
 import com.memrynote.core.AuthSessionInterface
 import com.memrynote.core.SecureStore
 import com.memrynote.core.VaultSummary
@@ -63,7 +65,9 @@ data class VaultAccountSupport(
     val syncablePredicate: (String) -> Boolean = { true },
     val localMerge: LocalVaultMerge? = null,
     val deriveVerifier: (suspend (String) -> String?)? = null,
-    val lookupAccountVault: (suspend () -> VaultSummary?)? = null
+    val lookupAccountVault: (suspend () -> VaultSummary?)? = null,
+    val fillerMint: VaultFillerMinting? = null,
+    val syncTelemetry: SyncTelemetry? = null
 )
 
 internal object VaultRegistryFaults {

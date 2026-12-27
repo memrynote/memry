@@ -2,12 +2,29 @@ package com.memrynote.app.app
 
 import android.app.Application
 import android.content.Context
+import com.memrynote.app.features.settings.AttachmentDownload
+import com.memrynote.app.features.sync.FakeVaultFilling
+import com.memrynote.app.features.sync.SyncTelemetry
+import com.memrynote.app.features.sync.VaultWorkScheduler
+import com.memrynote.app.features.sync.emptySyncPassSummary
+import com.memrynote.app.features.sync.silentLog
+import com.memrynote.app.features.sync.startedTestTelemetry
+import com.memrynote.app.features.sync.testErrorMapping
 import com.memrynote.app.testing.MainDispatcherRule
+import com.memrynote.core.AppPhase
+import com.memrynote.core.AttachmentRedriveSummary
 import com.memrynote.core.NoHandle
+import com.memrynote.core.Reachable
 import com.memrynote.core.Vault
 import com.memrynote.core.VaultSummary
 import java.io.File
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -88,5 +105,110 @@ class VaultGraphTest {
 
         appGraph.closeVaultGraph()
         assertTrue(secondVault.uniffiIsDestroyed)
+    }
+
+    private class CountingWorkScheduler : VaultWorkScheduler {
+        var periodicEnqueues = 0
+        var finishEnqueues = 0
+        var cancels = 0
+
+        override fun enqueuePeriodic() {
+            periodicEnqueues += 1
+        }
+
+        override fun enqueueFinish() {
+            finishEnqueues += 1
+        }
+
+        override fun cancelAll() {
+            cancels += 1
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun syncableVaultWiresLifecycleTriggersWorkSchedulingAndIndexSignals() = runTest(mainDispatcherRule.dispatcher) {
+        val scheduler = CountingWorkScheduler()
+        val appGraph = AppGraph(FakeApplication(), workSchedulerOverride = scheduler)
+        var syncPasses = 0
+        var redrives = 0
+        val filler =
+            FakeVaultFilling().apply {
+                isFirstSyncCompleteFn = { true }
+                syncNowFn = {
+                    syncPasses += 1
+                    emptySyncPassSummary()
+                }
+                redriveAttachmentsFn = {
+                    redrives += 1
+                    AttachmentRedriveSummary(0u, 0u, 0u, 0u)
+                }
+            }
+        val phase = MutableStateFlow(AppPhase.FOREGROUND)
+        val reach = MutableStateFlow(Reachable.WIFI)
+        val telemetry = startedTestTelemetry(backgroundScope, mainDispatcherRule.dispatcher)
+        val syncTelemetry = SyncTelemetry(telemetry, testErrorMapping(), backgroundScope, log = silentLog())
+        val graph =
+            VaultGraph(
+                app = appGraph,
+                summary = VaultSummary(id = "v-sync", name = "Work"),
+                vault = Vault(NoHandle),
+                directory = File("/tmp/memry-test-sync"),
+                filler = filler,
+                phaseFlow = phase,
+                reachabilityFlow = reach,
+                currentReachability = { reach.value },
+                downloadSetting = { AttachmentDownload.WIFI },
+                errorMappingProvider = ::testErrorMapping,
+                syncTelemetryProvider = { syncTelemetry },
+                syncLog = silentLog(),
+                coreLog = silentLog(),
+                wireLifecycleTriggers = true
+            )
+        assertEquals(1, scheduler.periodicEnqueues)
+
+        graph.fill?.begin()
+        advanceUntilIdle()
+        assertEquals(1, syncPasses)
+
+        graph.requestSync()
+        phase.value = AppPhase.BACKGROUND
+        runCurrent()
+        assertEquals(1, scheduler.finishEnqueues)
+
+        phase.value = AppPhase.FOREGROUND
+        advanceUntilIdle()
+        assertTrue(syncPasses >= 2)
+
+        val beforeRedrive = redrives
+        reach.value = Reachable.CELLULAR
+        advanceUntilIdle()
+        assertTrue(redrives > beforeRedrive)
+
+        graph.close()
+        assertEquals(1, scheduler.cancels)
+        assertTrue(filler.closed)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun localOnlyVaultSignalsIndexOwnerWithoutNetworkWork() = runTest(mainDispatcherRule.dispatcher) {
+        val appGraph = AppGraph(FakeApplication())
+        val graph = appGraph.openVaultGraph(VaultSummary(id = "local", name = "Phone"), Vault(NoHandle), File("/tmp/l"))
+        var indexSignals = 0
+        val job = backgroundScope.launch { graph.indexRequested.collect { indexSignals += 1 } }
+        runCurrent()
+
+        assertNull(graph.filler)
+        assertNull(graph.fill)
+        assertNull(graph.realtime)
+        assertNull(graph.redriver)
+        graph.requestSync()
+        runCurrent()
+        assertEquals(1, indexSignals)
+        assertEquals(0, graph.syncPasses.value)
+
+        appGraph.closeVaultGraph()
+        job.cancel()
     }
 }

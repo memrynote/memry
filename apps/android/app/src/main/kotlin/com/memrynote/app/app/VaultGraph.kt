@@ -6,6 +6,20 @@ import androidx.compose.runtime.remember
 import com.memrynote.app.app.shell.ShellContributions
 import com.memrynote.app.app.shell.ShellNavigator
 import com.memrynote.app.app.shell.VaultTabLayout
+import com.memrynote.app.core.ErrorMapping
+import com.memrynote.app.core.Log
+import com.memrynote.app.features.settings.AttachmentDownload
+import com.memrynote.app.features.sync.AttachmentRedriver
+import com.memrynote.app.features.sync.BackgroundTasks
+import com.memrynote.app.features.sync.RealtimeHolder
+import com.memrynote.app.features.sync.SyncTelemetry
+import com.memrynote.app.features.sync.VaultFillStore
+import com.memrynote.app.features.sync.VaultFilling
+import com.memrynote.app.features.sync.VaultSignals
+import com.memrynote.app.features.sync.VaultSyncScheduler
+import com.memrynote.app.features.sync.VaultWorkScheduler
+import com.memrynote.core.AppPhase
+import com.memrynote.core.Reachable
 import com.memrynote.core.Vault
 import com.memrynote.core.VaultSummary
 import java.io.File
@@ -15,13 +29,34 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 
-class VaultGraph(val app: AppGraph, val summary: VaultSummary, val vault: Vault, val directory: File) : AutoCloseable {
+@Suppress("LongParameterList")
+class VaultGraph(
+    val app: AppGraph,
+    val summary: VaultSummary,
+    val vault: Vault,
+    val directory: File,
+    val filler: VaultFilling? = null,
+    private val workScheduler: VaultWorkScheduler? = app.workScheduler,
+    private val phaseFlow: StateFlow<AppPhase>? = null,
+    private val reachabilityFlow: StateFlow<Reachable>? = null,
+    currentReachability: (() -> Reachable)? = null,
+    downloadSetting: (() -> AttachmentDownload)? = null,
+    errorMappingProvider: () -> ErrorMapping = { app.errorMapping },
+    syncTelemetryProvider: () -> SyncTelemetry = { app.syncTelemetry },
+    syncLog: Log = Log.sync,
+    coreLog: Log = Log.core,
+    private val wireLifecycleTriggers: Boolean = filler != null || phaseFlow != null || reachabilityFlow != null
+) : AutoCloseable {
     val vaultId: String
         get() = summary.id
 
@@ -33,9 +68,83 @@ class VaultGraph(val app: AppGraph, val summary: VaultSummary, val vault: Vault,
         )
     internal val screenStores = ScreenStores()
     val shell: ShellContributions = ShellContributions()
+    val backgroundTasks: BackgroundTasks = BackgroundTasks()
+
+    val signals: VaultSignals = filler?.signals ?: VaultSignals()
+    val bodyLanded: SharedFlow<Unit>
+        get() = signals.bodyLanded
+    val inboxFilesDownloaded: SharedFlow<Unit>
+        get() = signals.inboxFilesDownloaded
+    val attachmentLanded: SharedFlow<Unit>
+        get() = signals.attachmentLanded
+    val indexRequested: SharedFlow<Unit>
+        get() = signals.indexRequested
 
     private val _vaultReady = MutableStateFlow(true)
     val vaultReady: StateFlow<Boolean> = _vaultReady.asStateFlow()
+
+    private val noFillLanded = MutableStateFlow(0)
+    private val noFillPending = MutableStateFlow(false)
+
+    val fill: VaultFillStore? =
+        filler?.let { activeFiller ->
+            val currentPhase = phaseFlow ?: app.lifecycle.phase
+            VaultFillStore(
+                filler = activeFiller,
+                telemetry = syncTelemetryProvider(),
+                mapping = errorMappingProvider(),
+                scope = scope,
+                initialForeground = currentPhase.value == AppPhase.FOREGROUND,
+                log = syncLog
+            )
+        }
+
+    val firstSyncLanded: StateFlow<Int>
+        get() = fill?.landed ?: noFillLanded
+
+    val isFirstSyncPending: StateFlow<Boolean>
+        get() = fill?.isPending ?: noFillPending
+
+    val redriver: AttachmentRedriver? =
+        filler?.let { activeFiller ->
+            val reach = currentReachability ?: { app.reachability.current() }
+            val setting = downloadSetting ?: { app.localSettings.attachmentDownload.value }
+            AttachmentRedriver(
+                filler = activeFiller,
+                reachability = reach,
+                downloadSetting = setting,
+                requestSync = ::requestSync,
+                signals = signals,
+                mapping = errorMappingProvider(),
+                log = syncLog
+            )
+        }
+
+    val sync: VaultSyncScheduler =
+        VaultSyncScheduler(
+            filler = filler,
+            redriver = redriver,
+            signals = signals,
+            mapping = errorMappingProvider,
+            scope = scope,
+            syncLog = syncLog,
+            coreLog = coreLog
+        )
+
+    val syncPasses: StateFlow<Int>
+        get() = sync.passes
+
+    val realtime: RealtimeHolder? =
+        filler?.let { activeFiller ->
+            RealtimeHolder(
+                filler = activeFiller,
+                requestSync = ::requestSync,
+                phase = phaseFlow ?: app.lifecycle.phase,
+                firstSyncPending = isFirstSyncPending,
+                scope = scope,
+                log = syncLog
+            )
+        }
 
     val tabLayout: StateFlow<VaultTabLayout> by lazy {
         val initial =
@@ -58,6 +167,26 @@ class VaultGraph(val app: AppGraph, val summary: VaultSummary, val vault: Vault,
         )
     }
 
+    init {
+        workScheduler?.enqueuePeriodic()
+        if (wireLifecycleTriggers) {
+            startVaultSyncWiring()
+        }
+    }
+
+    fun requestSync() {
+        signals.emitIndexRequested()
+        if (!isFirstSyncPending.value) {
+            sync.request()
+        }
+    }
+
+    fun pauseSync() {
+        realtime?.close()
+        fill?.close()
+        sync.close()
+    }
+
     fun setVaultReady(ready: Boolean) {
         _vaultReady.value = ready
     }
@@ -73,9 +202,60 @@ class VaultGraph(val app: AppGraph, val summary: VaultSummary, val vault: Vault,
         screenStores.release(owner)
     }
 
+    private fun startVaultSyncWiring() {
+        val observedPhase = phaseFlow ?: app.lifecycle.phase
+        val observedReachability = reachabilityFlow ?: app.reachability.state
+
+        realtime?.start()
+
+        scope.launch {
+            isFirstSyncPending.first { pending -> !pending }
+            sync.start()
+        }
+
+        scope.launch {
+            observedPhase.drop(1).collect { nextPhase ->
+                fill?.setForeground(nextPhase == AppPhase.FOREGROUND)
+                when (nextPhase) {
+                    AppPhase.FOREGROUND -> {
+                        if (!isFirstSyncPending.value) {
+                            scope.launch { sync.syncNow() }
+                        }
+                    }
+
+                    AppPhase.BACKGROUND -> {
+                        if (sync.hasPendingWork()) {
+                            workScheduler?.enqueueFinish()
+                        }
+                    }
+
+                    AppPhase.EXPIRING -> Unit
+                }
+            }
+        }
+
+        if (redriver != null) {
+            scope.launch {
+                observedReachability.drop(1).collect {
+                    redriver.redrive()
+                }
+            }
+        }
+
+        scope.launch {
+            signals.syncPassSucceeded.collect {
+                app.appFlow.onSyncPassSucceeded()
+            }
+        }
+    }
+
     @MainThread
     override fun close() {
         var failure: Exception? = null
+        realtime?.close()
+        fill?.close()
+        sync.close()
+        workScheduler?.cancelAll()
         try {
             shell.runCloseActions()
         } catch (
@@ -98,6 +278,7 @@ class VaultGraph(val app: AppGraph, val summary: VaultSummary, val vault: Vault,
             }
         } finally {
             scope.cancel()
+            filler?.close()
             vault.close()
         }
         failure?.let { throw it }

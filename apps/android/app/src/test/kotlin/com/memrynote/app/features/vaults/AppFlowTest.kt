@@ -18,6 +18,7 @@ import com.memrynote.app.features.auth.AuthPhase
 import com.memrynote.app.features.auth.ShellErrors
 import com.memrynote.app.features.auth.SignInAction
 import com.memrynote.app.features.auth.SignInStore
+import com.memrynote.app.features.sync.VaultFilling
 import com.memrynote.app.features.unlock.AccountKeyConfirmationStore
 import com.memrynote.app.features.unlock.EncryptionGateCoordinator
 import com.memrynote.app.features.unlock.UnlockFlow
@@ -97,7 +98,12 @@ class AppFlowTest {
     private class RecordingHost : OpenVaultHost {
         var closeCount = 0
 
-        override fun openVaultGraph(summary: VaultSummary, vault: Vault, directory: File): VaultGraph? = null
+        override fun openVaultGraph(
+            summary: VaultSummary,
+            vault: Vault,
+            directory: File,
+            filler: VaultFilling?
+        ): VaultGraph? = null
 
         override fun closeVaultGraph() {
             closeCount += 1

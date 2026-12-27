@@ -39,6 +39,30 @@ data class UserFacingError(
         get() = if (guidance == null) title else "$title $guidance"
 }
 
+class VaultPlanFullException(val vaultName: String) : Exception() {
+    override fun equals(other: Any?): Boolean = other is VaultPlanFullException && other.vaultName == vaultName
+
+    override fun hashCode(): Int = vaultName.hashCode()
+
+    companion object {
+        private const val SYNC_VAULT_LIMIT_EXCEEDED = "SYNC_VAULT_LIMIT_EXCEEDED"
+
+        fun naming(vaultName: String, error: Throwable): Throwable {
+            val api =
+                when (error) {
+                    is ApiException -> error
+                    is SyncException.Api -> error.source
+                    else -> null
+                }
+            return if (api is ApiException.PaymentRequired && api.code == SYNC_VAULT_LIMIT_EXCEEDED) {
+                VaultPlanFullException(vaultName)
+            } else {
+                error
+            }
+        }
+    }
+}
+
 fun interface ErrorStrings {
     fun get(@StringRes id: Int, vararg args: Any): String
 
@@ -113,6 +137,9 @@ class ErrorMapping(
     )
 
     fun userFacing(error: Throwable): UserFacingError {
+        if (error is VaultPlanFullException) {
+            return userFacing(error)
+        }
         val mapped = mappedCoreError(error) ?: mappedSeamError(error)
         return when {
             mapped != null -> mapped
@@ -476,6 +503,12 @@ class ErrorMapping(
 
     fun userFacing(error: SyncException): UserFacingError = mapSyncError(error)
 
+    fun userFacing(error: VaultPlanFullException): UserFacingError = copy(
+        ErrorCode("api.vaultLimitReached"),
+        strings.get(R.string.error_api_vault_limit_reached_named_title, error.vaultName),
+        strings.get(R.string.error_api_vault_limit_reached_named_guidance, device.noun)
+    )
+
     private fun statusCopy(status: UShort): UserFacingError =
         if (status >= HTTP_SERVER_ERROR || status == HTTP_REQUEST_TIMEOUT) {
             copy(
@@ -510,5 +543,8 @@ class ErrorMapping(
         private const val HTTP_SERVER_ERROR: UShort = 500u
         private const val HTTP_REQUEST_TIMEOUT: UShort = 408u
         private const val SYNC_VAULT_LIMIT_EXCEEDED = "SYNC_VAULT_LIMIT_EXCEEDED"
+        private val SERVER_CODE_PATTERN = Regex("^[A-Z][A-Z0-9_]{0,63}$")
+
+        fun serverCode(code: String?): String? = code?.takeIf { SERVER_CODE_PATTERN.matches(it) }
     }
 }
