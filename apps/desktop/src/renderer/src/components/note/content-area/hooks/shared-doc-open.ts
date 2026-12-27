@@ -9,7 +9,7 @@ import type { Mark, Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { extractInlineTags, normalizeHashTags } from '../hash-tag'
 import { normalizeInlineCheckboxes } from '../inline-checkbox-utils'
 import type { HeadingInfo } from '../types'
-import { extractHeadings, normalizeWikiLinks } from '../wiki-link-utils'
+import { extractHeadings, normalizeWikiLinks, WIKI_LINK_PATTERN } from '../wiki-link-utils'
 import { normalizeYoutubeImages } from '../youtube-image-utils'
 
 const HEADING_LEVELS: readonly HeadingInfo['level'][] = [1, 2, 3, 4, 5, 6]
@@ -58,18 +58,158 @@ function sameNonLinkMarks(a: readonly Mark[], b: readonly Mark[]): boolean {
   return true
 }
 
-function isProseMirrorDoc(value: unknown): value is ProseMirrorNode {
+export function isProseMirrorDoc(value: unknown): value is ProseMirrorNode {
   return (
     typeof value === 'object' &&
     value !== null &&
     'forEach' in value &&
-    typeof value.forEach === 'function'
+    typeof value.forEach === 'function' &&
+    'nodesBetween' in value &&
+    typeof value.nodesBetween === 'function'
   )
 }
 
-function getLiveDoc(editor: any): ProseMirrorNode | null {
+export function getLiveDoc(editor: any): ProseMirrorNode | null {
   const doc: unknown = editor?._tiptapEditor?.state?.doc
   return isProseMirrorDoc(doc) ? doc : null
+}
+
+/**
+ * Extracts outline headings directly from a live ProseMirror document without
+ * converting the entire tree to BlockNote `Block[]`.
+ */
+export function extractHeadingsFromDoc(doc: ProseMirrorNode): HeadingInfo[] {
+  return scanSharedDoc(doc, {
+    checkHashTags: false,
+    wantHeadings: true,
+    wantInlineTags: false,
+    scanTriggers: false
+  }).headings
+}
+
+/**
+ * Extracts inline `#tags` directly from a live ProseMirror document without
+ * converting the entire tree to BlockNote `Block[]`.
+ */
+export function extractInlineTagsFromDoc(doc: ProseMirrorNode): string[] {
+  return scanSharedDoc(doc, {
+    checkHashTags: false,
+    wantHeadings: false,
+    wantInlineTags: true,
+    scanTriggers: false
+  }).inlineTags
+}
+
+/**
+ * True when any non-code textblock overlapping `[from, to]` holds a raw
+ * `[[target]]` run that `normalizeWikiLinks` could promote.
+ */
+export function rangeNeedsWikiLinkNormalization(
+  doc: ProseMirrorNode,
+  from: number,
+  to: number
+): boolean {
+  let found = false
+  doc.nodesBetween(from, to, (node) => {
+    if (found) return false
+    if (node.type.name === 'codeBlock') return false
+    if (node.isTextblock) {
+      const text = node.textContent
+      if (text.includes('[[') && text.includes(']]')) {
+        WIKI_LINK_PATTERN.lastIndex = 0
+        if (WIKI_LINK_PATTERN.test(text)) found = true
+      }
+      return false
+    }
+    return true
+  })
+  return found
+}
+
+/** Collects URLs of unhydrated `linkMention` chips overlapping `[from, to]`. */
+export function collectUnhydratedLinkMentionUrlsInRange(
+  doc: ProseMirrorNode,
+  from: number,
+  to: number
+): Set<string> {
+  const urls = new Set<string>()
+  doc.nodesBetween(from, to, (node) => {
+    if (node.type.name !== 'linkMention') return true
+    const { url, favicon, siteName, title } = node.attrs as {
+      url?: string
+      favicon?: string
+      siteName?: string
+      title?: string
+    }
+    if (url && (!favicon || !siteName || !title)) urls.add(url)
+    return false
+  })
+  return urls
+}
+
+/** True when any heading node overlaps `[from, to]`. */
+export function rangeTouchesHeading(doc: ProseMirrorNode, from: number, to: number): boolean {
+  let found = false
+  doc.nodesBetween(from, to, (node) => {
+    if (found) return false
+    if (node.type.name === 'heading') {
+      found = true
+      return false
+    }
+    return !node.isTextblock
+  })
+  return found
+}
+
+/** True when any `hashTag` node or non-code text containing `#` overlaps `[from, to]`. */
+export function rangeTouchesInlineTag(doc: ProseMirrorNode, from: number, to: number): boolean {
+  let found = false
+  doc.nodesBetween(from, to, (node) => {
+    if (found) return false
+    if (node.type.name === 'codeBlock') return false
+    if (node.type.name === 'hashTag') {
+      found = true
+      return false
+    }
+    if (node.isText) {
+      if (node.text?.includes('#')) found = true
+      return false
+    }
+    return true
+  })
+  return found
+}
+
+/** True when any `wikiLink` node overlaps `[from, to]`. */
+export function rangeTouchesWikiLink(doc: ProseMirrorNode, from: number, to: number): boolean {
+  let found = false
+  doc.nodesBetween(from, to, (node) => {
+    if (found) return false
+    if (node.type.name === 'wikiLink') {
+      found = true
+      return false
+    }
+    return true
+  })
+  return found
+}
+
+/** True when any `taskBlock` or `checkListItem` node overlaps `[from, to]`. */
+export function rangeTouchesTaskOrChecklist(
+  doc: ProseMirrorNode,
+  from: number,
+  to: number
+): boolean {
+  let found = false
+  doc.nodesBetween(from, to, (node) => {
+    if (found) return false
+    if (node.type.name === 'taskBlock' || node.type.name === 'checkListItem') {
+      found = true
+      return false
+    }
+    return !node.isTextblock
+  })
+  return found
 }
 
 /**
@@ -82,8 +222,14 @@ function getLiveDoc(editor: any): ProseMirrorNode | null {
  */
 export function scanSharedDoc(
   doc: ProseMirrorNode,
-  options: { checkHashTags: boolean; wantHeadings: boolean; wantInlineTags: boolean }
+  options: {
+    checkHashTags: boolean
+    wantHeadings: boolean
+    wantInlineTags: boolean
+    scanTriggers?: boolean
+  }
 ): SharedDocScan {
+  const scanTriggers = options.scanTriggers ?? true
   const scan: SharedDocScan = {
     needsWikiLinks: false,
     needsLinkMentions: false,
@@ -169,7 +315,7 @@ export function scanSharedDoc(
 
       if (child.isText) {
         const text = child.text ?? ''
-        if (text) scanTextForTriggers(text, child.marks, false)
+        if (scanTriggers && text) scanTextForTriggers(text, child.marks, false)
         const isLink = hasLinkMark(child.marks)
         if (isLink) {
           inLinkRun = true
@@ -201,7 +347,7 @@ export function scanSharedDoc(
         return
       }
 
-      if (child.type.name === 'linkMention') {
+      if (scanTriggers && child.type.name === 'linkMention') {
         const { url, favicon, siteName, title } = child.attrs as {
           url?: string
           favicon?: string
@@ -238,9 +384,9 @@ export function scanSharedDoc(
     if (contentNode) {
       const typeName = contentNode.type.name
       if (typeName === 'table') {
-        scanTableSubtree(contentNode)
+        if (scanTriggers) scanTableSubtree(contentNode)
       } else if (typeName === 'image') {
-        if (isTopLevel && !hasChildrenGroup && !scan.needsYoutubeImages) {
+        if (scanTriggers && isTopLevel && !hasChildrenGroup && !scan.needsYoutubeImages) {
           const { url, name, caption } = contentNode.attrs as {
             url?: string
             name?: string
@@ -251,7 +397,13 @@ export function scanSharedDoc(
           }
         }
       } else if (typeName !== 'codeBlock' && contentNode.isTextblock) {
-        scanInlineBlock(blockId, contentNode, typeName === 'heading')
+        if (
+          scanTriggers ||
+          options.wantInlineTags ||
+          (options.wantHeadings && typeName === 'heading')
+        ) {
+          scanInlineBlock(blockId, contentNode, typeName === 'heading')
+        }
       }
     }
 

@@ -3,7 +3,15 @@
 import { foldTag } from '@memry/shared/tag-fold'
 import { createPortal } from 'react-dom'
 import { DelayedSpinner } from '@/components/ui/spinner'
-import { memo, useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState
+} from 'react'
 import {
   SuggestionMenuController,
   GridSuggestionMenuController,
@@ -111,6 +119,14 @@ import { resolveProjectIdForNoteTask } from '@/lib/note-task-project'
 import { obsidianTaskImportBlocker } from '@memry/shared/obsidian-tasks'
 import { formatDateKey } from '@/lib/task-utils'
 import { editorSchema } from './editor-schema'
+import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
+import {
+  expandToBlockContainers,
+  getTransactionChangedRange,
+  isFullDocRange,
+  type ChangedRange
+} from './pm-changed-range'
+import { getLiveDoc, isProseMirrorDoc, rangeTouchesTaskOrChecklist } from './hooks/shared-doc-open'
 import { analyzeTaskIntents } from './scan-task-intents'
 import { useSidebarNavigation } from '@/hooks/use-sidebar-navigation'
 import { useEditorTeardown } from '@/hooks/use-editor-teardown'
@@ -874,6 +890,7 @@ const ContentAreaEditor = memo(function ContentAreaEditor({
       ? (markdown) => onMarkdownChange(review?.onPlainMarkdownChange?.(markdown) ?? markdown)
       : undefined,
     onLiveMarkdownChange: review?.onLivePlainMarkdownChange,
+    shouldFollowLiveMarkdown: () => reviewMarksRef.current.length > 0,
     onHeadingsChange,
     onInlineTagsChange
   })
@@ -2773,6 +2790,38 @@ const ContentAreaEditor = memo(function ContentAreaEditor({
     return () => container.removeEventListener('keydown', handleKeyDown, true)
   }, [editor])
 
+  const lastTaskTxRef = useRef<{
+    doc: ProseMirrorNode
+    oldDoc: ProseMirrorNode
+    range: ChangedRange | null
+  } | null>(null)
+  const hasPendingTaskIntentsRef = useRef(true)
+
+  useLayoutEffect(() => {
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- BlockNote exposes its tiptap instance on `_tiptapEditor`
+    const tiptap = (editor as any)?._tiptapEditor
+    if (typeof tiptap?.on !== 'function' || typeof tiptap?.off !== 'function') return undefined
+    const onTransaction = ({ transaction }: { transaction?: any }): void => {
+      if (!transaction?.docChanged) return
+      const oldDoc: unknown = transaction.docs?.[0]
+      const newDoc: unknown = transaction.doc
+      if (!isProseMirrorDoc(oldDoc) || !isProseMirrorDoc(newDoc)) {
+        lastTaskTxRef.current = null
+        return
+      }
+      lastTaskTxRef.current = {
+        doc: newDoc,
+        oldDoc,
+        range: getTransactionChangedRange(transaction, oldDoc)
+      }
+    }
+    tiptap.on('transaction', onTransaction)
+    return () => {
+      tiptap.off('transaction', onTransaction)
+      lastTaskTxRef.current = null
+    }
+  }, [editor])
+
   // Turns the editor's block tree into task side effects: checkbox → task
   // conversion, draft taskBlock creation, subtask re-parenting and deletes.
   // Only one editor per note in this window owns task auto-conversion (R17).
@@ -2799,12 +2848,44 @@ const ContentAreaEditor = memo(function ContentAreaEditor({
       return
     }
 
+    // Skip converting the entire document via `editor.document` on ordinary
+    // local edits that neither touch a taskBlock/checkListItem nor follow a
+    // pending task-intent candidate.
+    if (context && authored.size === 0 && !hasPendingTaskIntentsRef.current) {
+      const liveDoc = getLiveDoc(editor)
+      const lastTx =
+        liveDoc && lastTaskTxRef.current?.doc === liveDoc ? lastTaskTxRef.current : null
+      if (liveDoc && lastTx?.range && !isFullDocRange(lastTx.range, liveDoc)) {
+        const oldBounds = expandToBlockContainers(
+          lastTx.oldDoc,
+          lastTx.range.oldFrom,
+          lastTx.range.oldTo
+        )
+        const newBounds = expandToBlockContainers(liveDoc, lastTx.range.newFrom, lastTx.range.newTo)
+        if (
+          !rangeTouchesTaskOrChecklist(lastTx.oldDoc, oldBounds.from, oldBounds.to) &&
+          !rangeTouchesTaskOrChecklist(liveDoc, newBounds.from, newBounds.to)
+        ) {
+          return
+        }
+      }
+    }
+
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- BlockNote types blocks against its custom schema generics; this helper takes the structural shape and the editor is any-typed at this seam
     const intents = analyzeTaskIntents(editor.document as any[], taskIntentExclusions(), {
       openedBlockIds: openedBlockIdsRef.current,
       convertChecklists,
       nestedSubtasks
     })
+    hasPendingTaskIntentsRef.current = Boolean(
+      intents.subtaskCandidate ||
+      intents.standaloneCandidate ||
+      intents.emptyCheckbox ||
+      intents.draftTaskBlock ||
+      intents.demotedTaskBlocks.length > 0 ||
+      intents.unindentedTaskBlocks.length > 0 ||
+      intents.plainByContext.length > 0
+    )
 
     // Both paths convert in the same change that produced the checkbox, so a
     // `- [ ]` line never renders as a plain checkbox first. Tab-to-subtask is
@@ -3032,7 +3113,10 @@ const ContentAreaEditor = memo(function ContentAreaEditor({
 
   // Conversion turning on, once the setting is read or when the owner switches
   // it on, converts what the note already holds, as opening it would have.
-  const scanWithConversion = useEffectEvent(() => applyTaskIntents())
+  const scanWithConversion = useEffectEvent(() => {
+    hasPendingTaskIntentsRef.current = true
+    applyTaskIntents()
+  })
   useEffect(() => {
     if (convertChecklists) scanWithConversion()
   }, [convertChecklists])

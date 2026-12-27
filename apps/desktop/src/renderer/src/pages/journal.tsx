@@ -48,7 +48,7 @@ import {
   AlertDialogTitle
 } from '@/components/ui/alert-dialog'
 import { journalService } from '@/services/journal-service'
-import { ContentArea, type Block, type HeadingInfo } from '@/components/note'
+import { ContentArea, type HeadingInfo } from '@/components/note'
 import { FoldLevelControl } from '@/components/note/fold/fold-level-control'
 import { FoldSurface } from '@/components/note/fold/fold-surface'
 import { useNoteFold } from '@/components/note/fold/use-note-fold'
@@ -868,7 +868,6 @@ export function JournalPage({ className }: JournalPageProps): React.JSX.Element 
   // centered content column and the group is shifted as a unit.
   const showGridRail = hasReviewContent && isFullWidth
   const showCanvasRail = hasReviewContent && !isFullWidth && !railHidden
-  const handleContentChange = useCallback((_newBlocks: Block[]) => {}, [])
   const handleLinkClick = useCallback((href: string) => openLink(href), [])
 
   /**
@@ -1492,7 +1491,6 @@ export function JournalPage({ className }: JournalPageProps): React.JSX.Element 
                                       })
                                     }
                                     spellCheck={editorSettings.spellCheck}
-                                    onContentChange={handleContentChange}
                                     onMarkdownChange={handleMarkdownChange}
                                     onHeadingsChange={handleHeadingsChange}
                                     onLinkClick={handleLinkClick}
