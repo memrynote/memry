@@ -1,6 +1,7 @@
 //! Planning phase for [`super::reindex_pass::ReindexPass`]: fast in-process dirty-rowid
 //! planning with fallback to durable SQL watermark + boundary-hash planning.
 
+#[cfg(feature = "markdown")]
 use std::collections::HashSet;
 use std::sync::Arc;
 
@@ -55,6 +56,7 @@ impl ReindexPass {
     /// Note and journal ids whose `fts_notes` / `note_links` rows in `index` may lag `data`.
     /// Returns `None` when a full reindex is owed (`data.user_version`, `stamps.version`, or
     /// missing watermarks) or an interrupted pass (`RESUME_KEY`) is still pending.
+    #[cfg(feature = "markdown")]
     pub(crate) fn stale_note_ids(
         data: &Connection,
         index: &Connection,
