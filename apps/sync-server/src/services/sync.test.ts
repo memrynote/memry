@@ -24,6 +24,8 @@ vi.mock('../lib/encoding', () => ({
   safeBase64Decode: vi.fn().mockImplementation((input: string) => {
     return Uint8Array.from(atob(input), (ch) => ch.charCodeAt(0))
   }),
+  importEd25519PublicKey: vi.fn().mockResolvedValue({}),
+  verifyEd25519WithKey: vi.fn().mockResolvedValue(true),
   verifyEd25519: vi.fn().mockResolvedValue(true)
 }))
 
