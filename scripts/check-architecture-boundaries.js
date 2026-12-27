@@ -433,6 +433,9 @@ async function findIosTransportViolations() {
 const androidSrcRoot = path.resolve(repoRoot, 'apps/android/app/src')
 const androidMainRoot = path.resolve(androidSrcRoot, 'main')
 const androidSeamRoot = path.resolve(androidMainRoot, 'kotlin/com/memrynote/app/seams')
+const androidDesignRoots = ['main', 'debug', 'release'].map((dir) =>
+  path.resolve(androidSrcRoot, dir, 'kotlin/com/memrynote/app/design')
+)
 const androidLogFile = path.resolve(androidMainRoot, 'kotlin/com/memrynote/app/core/Log.kt')
 const androidProdRoots = ['main', 'debug', 'release'].map((dir) =>
   path.resolve(androidSrcRoot, dir)
@@ -643,8 +646,47 @@ const androidStoragePatterns = [
   .toSorted((a, b) => b.length - a.length)
   .map((symbol) => ({ symbol, pattern: new RegExp(`(?<![A-Za-z0-9_])${symbol}(?![A-Za-z0-9_])`) }))
 
+const androidDesignRules = [
+  [
+    /(?<![A-Za-z0-9_])dynamic(?:Light|Dark)ColorScheme(?![A-Za-z0-9_])/,
+    null,
+    'Material dynamic color scheme is disallowed in apps/android: use MemryTheme',
+    false
+  ],
+  [
+    /(?<![A-Za-z0-9_])Color\s*\(\s*0[xX]/,
+    'Color(0x',
+    'raw Color(0x...) literal outside apps/android/.../design/: use Tokens',
+    true
+  ],
+  [
+    /(?<![A-Za-z0-9_])fontSize\s*=\s*\d+(?:\.\d+)?\.sp(?![A-Za-z0-9_])/,
+    'fontSize = <number>.sp',
+    'hardcoded fontSize = <number>.sp outside apps/android/.../design/: use Tokens.Typography',
+    true
+  ]
+]
+
+function scanAndroidDesignIssues(source, inDesign = false) {
+  const issues = []
+  stripKotlinComments(source)
+    .split('\n')
+    .forEach((line, idx) => {
+      for (const [pattern, label, reason, allowInDesign] of androidDesignRules) {
+        if (inDesign && allowInDesign) continue
+        const match = line.match(pattern)
+        if (match) issues.push({ line: idx + 1, symbol: label ?? match[0], reason })
+      }
+    })
+  return issues
+}
+
 const androidMatchFor = (line, patterns) =>
   patterns.find(({ pattern }) => pattern.test(codeOnly(line)))?.symbol ?? null
+
+const failSelfTest = (msg) => {
+  throw new Error(`architecture checker self-test failed: ${msg}`)
+}
 
 function assertAndroidMatcher() {
   const mustCatch = [
@@ -654,37 +696,25 @@ function assertAndroidMatcher() {
     ['import com.google.android.gms.tasks.Task', androidGooglePatterns, 'com.google.android.gms'],
     ['context.getSharedPreferences("x", 0)', androidStoragePatterns, 'getSharedPreferences']
   ]
-  const mustAllow = [
+  for (const [line, patterns, expected] of mustCatch) {
+    const actual = androidMatchFor(line, patterns)
+    if (actual !== expected) {
+      failSelfTest(`expected ${expected} in ${JSON.stringify(line)}, got ${actual}`)
+    }
+  }
+  const allAndroidPatterns = [androidNetworkPatterns, androidGooglePatterns, androidStoragePatterns]
+  for (const line of [
     'OkHttpTransport(hold)',
     '// OkHttp lives in seams/',
     'val okhttp3Like = 1',
     'openConnectionSheet()'
-  ]
-
-  for (const [line, patterns, expected] of mustCatch) {
-    const actual = androidMatchFor(line, patterns)
-    if (actual !== expected) {
-      throw new Error(
-        `architecture checker self-test failed: expected ${expected} in ${JSON.stringify(line)}, got ${actual}`
-      )
-    }
-  }
-
-  for (const line of mustAllow) {
-    for (const patterns of [
-      androidNetworkPatterns,
-      androidGooglePatterns,
-      androidStoragePatterns
-    ]) {
+  ]) {
+    for (const patterns of allAndroidPatterns) {
       const actual = androidMatchFor(line, patterns)
-      if (actual !== null) {
-        throw new Error(
-          `architecture checker self-test failed: ${JSON.stringify(line)} should be allowed, got ${actual}`
-        )
-      }
+      if (actual !== null) failSelfTest(`${JSON.stringify(line)} should be allowed, got ${actual}`)
     }
   }
-  const mustCatchLog = [
+  for (const [sample, expected] of [
     ['Log.core.error("failed: $reason")', 'Log.core.error('],
     ['Log.app.debug("a" + "b")', 'Log.app.debug('],
     ['ErrorCode("api.$v")', 'ErrorCode('],
@@ -696,10 +726,9 @@ function assertAndroidMatcher() {
     ['e.printStackTrace()', 'printStackTrace('],
     ['val m = e.localizedMessage', '.localizedMessage'],
     ['val s = e.stackTraceToString()', 'stackTraceToString(']
-  ]
-  for (const [sample, expected] of mustCatchLog) {
+  ]) {
     if (!scanAndroidLoggingIssues(sample).some((hit) => hit.symbol === expected)) {
-      throw new Error(`architecture checker self-test failed: expected ${expected} in ${sample}`)
+      failSelfTest(`expected ${expected} in ${sample}`)
     }
   }
   for (const ok of [
@@ -710,8 +739,28 @@ function assertAndroidMatcher() {
     'telemetry.track(PAGE_VIEWED, HOME, "viewed", objectType = "home")',
     '// Log.core.error("ignored $x") println("x") e.localizedMessage'
   ]) {
-    if (scanAndroidLoggingIssues(ok).length > 0) {
-      throw new Error(`architecture checker self-test failed: ${ok} should be allowed`)
+    if (scanAndroidLoggingIssues(ok).length > 0) failSelfTest(`${ok} should be allowed`)
+  }
+  for (const [sample, inDesign, expected] of [
+    ['val c = Color(0xFF123456)', false, 'Color(0x'],
+    ['Text("hi", fontSize = 14.sp)', false, 'fontSize = <number>.sp'],
+    ['Text("hi", fontSize = 14.5.sp)', false, 'fontSize = <number>.sp'],
+    ['val cs = dynamicLightColorScheme(ctx)', false, 'dynamicLightColorScheme'],
+    ['val cs = dynamicDarkColorScheme(ctx)', true, 'dynamicDarkColorScheme']
+  ]) {
+    if (!scanAndroidDesignIssues(sample, inDesign).some((hit) => hit.symbol === expected)) {
+      failSelfTest(`expected ${expected} in ${sample}`)
+    }
+  }
+  for (const [sample, inDesign] of [
+    ['val c = Tokens.Text.primary.color', false],
+    ['Text("hi", style = Tokens.Typography.body.style)', false],
+    ['// Color(0xFF000000) fontSize = 12.sp dynamicLightColorScheme(ctx)', false],
+    ['val c = Color(0xFF123456)', true],
+    ['Text("hi", fontSize = 14.sp)', true]
+  ]) {
+    if (scanAndroidDesignIssues(sample, inDesign).length > 0) {
+      failSelfTest(`${sample} should be allowed`)
     }
   }
 }
@@ -724,18 +773,24 @@ async function collectKotlinFiles(root, out = []) {
     if (error.code === 'ENOENT') return out
     throw error
   }
-
   for (const entry of entries) {
     const full = path.join(root, entry.name)
     if (entry.isDirectory()) {
-      if (entry.name === 'build') continue
-      await collectKotlinFiles(full, out)
-    } else if (entry.name.endsWith('.kt')) {
-      out.push(full)
-    }
+      if (entry.name !== 'build') await collectKotlinFiles(full, out)
+    } else if (entry.name.endsWith('.kt')) out.push(full)
   }
   return out
 }
+
+const androidLineRules = [
+  [androidNetworkPatterns, true, 'network access outside apps/android/.../seams/'],
+  [androidGooglePatterns, true, 'Google service API outside apps/android/.../seams/'],
+  [
+    androidStoragePatterns,
+    false,
+    "SharedPreferences in apps/android: use core/DevicePrefs.kt or the feature's DataStore"
+  ]
+]
 
 async function findAndroidBoundaryViolations() {
   assertAndroidMatcher()
@@ -743,41 +798,20 @@ async function findAndroidBoundaryViolations() {
   const files = (await Promise.all(androidProdRoots.map((root) => collectKotlinFiles(root)))).flat()
   for (const filePath of files) {
     const inSeams = filePath.startsWith(`${androidSeamRoot}${path.sep}`)
+    const inDesign = androidDesignRoots.some((root) => filePath.startsWith(`${root}${path.sep}`))
     const source = await fs.readFile(filePath, 'utf8')
-    const lines = source.split('\n')
-    lines.forEach((line, index) => {
-      const location = `${filePath}:${index + 1}`
-      if (!inSeams) {
-        const networkHit = androidMatchFor(line, androidNetworkPatterns)
-        if (networkHit) {
-          violations.push(
-            formatViolation(location, networkHit, 'network access outside apps/android/.../seams/')
-          )
-        }
-        const googleHit = androidMatchFor(line, androidGooglePatterns)
-        if (googleHit) {
-          violations.push(
-            formatViolation(
-              location,
-              googleHit,
-              'Google service API outside apps/android/.../seams/'
-            )
-          )
-        }
-      }
-      const storageHit = androidMatchFor(line, androidStoragePatterns)
-      if (storageHit) {
-        violations.push(
-          formatViolation(
-            location,
-            storageHit,
-            "SharedPreferences in apps/android: use core/DevicePrefs.kt or the feature's DataStore"
-          )
-        )
+    source.split('\n').forEach((line, index) => {
+      for (const [patterns, allowInSeams, reason] of androidLineRules) {
+        if (inSeams && allowInSeams) continue
+        const hit = androidMatchFor(line, patterns)
+        if (hit) violations.push(formatViolation(`${filePath}:${index + 1}`, hit, reason))
       }
     })
-    const isLogFile = path.resolve(filePath) === androidLogFile
-    for (const issue of scanAndroidLoggingIssues(source, isLogFile)) {
+    const issues = [
+      ...scanAndroidLoggingIssues(source, path.resolve(filePath) === androidLogFile),
+      ...scanAndroidDesignIssues(source, inDesign)
+    ]
+    for (const issue of issues) {
       violations.push(formatViolation(`${filePath}:${issue.line}`, issue.symbol, issue.reason))
     }
   }

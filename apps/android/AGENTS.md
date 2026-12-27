@@ -81,9 +81,13 @@ This directory owns the native Android app, a Jetpack Compose shell over the Rus
 ## Design
 
 - Read `DESIGN.md` and `PRODUCT.md` before any UI change. Android adapts the desktop reference through Material 3 components and Android idioms with Memry tokens, and keeps desktop's vocabulary and semantics for every shared concept.
+- Use `Tokens` and the shared components under `design/` instead of raw `Color(0x...)` literals, hardcoded `fontSize = <number>.sp`, or screen-local button and control styling (`check:architecture` enforces this outside `design/`).
+- Use Material 3 controls with `MemryDefaults` color sets before building custom controls. Never use Material dynamic color (`dynamicLightColorScheme` / `dynamicDarkColorScheme`) and never draw blur or imitate Liquid Glass.
+- Open every bottom sheet through `MemrySheet`, resolve every icon through `MemryIcons` (Material Symbols Outlined vector drawables), and surface every undoable toast through `UndoSnackbarHost` / `showUndo`.
 - Strings are English, in `res/values/strings_<feature>.xml`, with keys `<feature>_<name>`. Copy the wording from the iOS `*Copy.swift` files unless it names an iOS-only thing.
-- Layouts use start and end.
-- Font scaling to 200 percent, TalkBack labels, reduced motion, and WCAG AA contrast are baseline requirements.
+- Layouts use start and end, and direction-bearing icons use `android:autoMirrored="true"`.
+- Font scaling to 200 percent, 48 dp minimum touch targets, TalkBack labels, reduced motion, and WCAG AA contrast are baseline requirements.
+- Attach gallery or screen screenshots in light mode, dark mode, and at font scale 2.0 to every UI PR.
 
 ## Large screens
 
