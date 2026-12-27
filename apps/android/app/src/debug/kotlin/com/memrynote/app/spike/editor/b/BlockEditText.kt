@@ -43,7 +43,6 @@ import androidx.compose.ui.text.style.TextAlign
 import com.memrynote.app.spike.editor.BlockDecoration
 import com.memrynote.app.spike.editor.BlockFieldStyle
 import com.memrynote.app.spike.editor.BlockTapTarget
-import com.memrynote.app.spike.editor.BlockTextDecorator
 import com.memrynote.app.spike.editor.BlockTextModel
 import com.memrynote.app.spike.editor.EditorKey
 import com.memrynote.app.spike.editor.FieldMenuItem
@@ -117,31 +116,29 @@ internal class EditTextSpanTracker {
     private data class SpanRenderKey(
         val shown: String,
         val runs: List<InlineRun>,
-        val inkArgb: Int,
-        val source: Boolean,
-        val decorators: List<BlockTextDecorator>
+        val style: BlockFieldStyle,
+        val density: Float
     )
 
     private var lastKey: SpanRenderKey? = null
     var hasAppliedMemrySpans: Boolean = false
 
-    fun shouldApply(shown: String, runs: List<InlineRun>, style: BlockFieldStyle): Boolean {
-        val key =
-            SpanRenderKey(
-                shown = shown,
-                runs = runs,
-                inkArgb = style.ink.toArgb(),
-                source = style.source,
-                decorators = style.decorators
-            )
-        if (lastKey == key) return false
-        lastKey = key
-        return true
+    fun shouldApply(
+        shown: String,
+        runs: List<InlineRun>,
+        style: BlockFieldStyle,
+        density: Float,
+        force: Boolean = false
+    ): Boolean {
+        val key = SpanRenderKey(shown = shown, runs = runs, style = style, density = density)
+        val apply = force || lastKey != key
+        if (apply) lastKey = key
+        return apply
     }
 
-    fun invalidate() {
+    fun invalidate(clearAppliedFlag: Boolean = true) {
         lastKey = null
-        hasAppliedMemrySpans = false
+        if (clearAppliedFlag) hasAppliedMemrySpans = false
     }
 }
 
@@ -242,7 +239,7 @@ class BlockEditText(context: Context) : EditText(context) {
 
     private var sourceMode: Boolean? = null
     private val styleTracker = EditTextStyleTracker()
-    private val spanTracker = EditTextSpanTracker()
+    private var spanTracker: EditTextSpanTracker? = null
     private var pendingComposing: Boolean? = null
     private var eatNextDelUp: Boolean = false
     private var watcherPreText: String = ""
@@ -258,6 +255,7 @@ class BlockEditText(context: Context) : EditText(context) {
         private set
 
     init {
+        spanTracker = EditTextSpanTracker()
         background = null
         setPadding(0, 0, 0, 0)
         includeFontPadding = false
@@ -297,26 +295,34 @@ class BlockEditText(context: Context) : EditText(context) {
         }
     }
 
-    fun applySpans(runs: List<InlineRun>, style: BlockFieldStyle) {
+    override fun setText(text: CharSequence?, type: BufferType?) {
+        spanTracker?.invalidate(clearAppliedFlag = true)
+        super.setText(text, type)
+    }
+
+    @JvmOverloads
+    fun applySpans(runs: List<InlineRun>, style: BlockFieldStyle, force: Boolean = false) {
         currentRuns = runs
         val editable = text ?: return
         val shown = editable.toString()
-        if (!spanTracker.shouldApply(shown, runs, style)) return
+        val density = resources.displayMetrics.density
+        val tracker = spanTracker ?: EditTextSpanTracker().also { spanTracker = it }
+        if (!tracker.shouldApply(shown, runs, style, density, force = force)) return
 
         val segs = layoutSegmentsFor(runs)
         val decorations = collectDecorations(shown, segs, style)
         currentDecorations = decorations
 
-        if (spanTracker.hasAppliedMemrySpans) {
+        if (tracker.hasAppliedMemrySpans) {
             editable.getSpans(0, editable.length, MemrySpan::class.java).forEach { editable.removeSpan(it) }
         }
-        val addedRunSpans = applyRunSpans(editable, segs, resources.displayMetrics.density)
+        val addedRunSpans = applyRunSpans(editable, segs, density)
         val addedDecSpans = applyDecorationSpans(editable, decorations)
-        spanTracker.hasAppliedMemrySpans = addedRunSpans || addedDecSpans
+        tracker.hasAppliedMemrySpans = addedRunSpans || addedDecSpans
     }
 
-    internal fun invalidateSpanCache() {
-        spanTracker.invalidate()
+    internal fun invalidateSpanCache(clearAppliedFlag: Boolean = true) {
+        spanTracker?.invalidate(clearAppliedFlag = clearAppliedFlag)
     }
 
     fun isComposingNow(): Boolean = pendingComposing ?: (text?.let { hasComposingSpan(it) } == true)
@@ -493,6 +499,7 @@ class BlockEditText(context: Context) : EditText(context) {
         beginBatchEdit()
         try {
             editable.replace(0, editable.length, watcherPreText)
+            spanTracker?.invalidate(clearAppliedFlag = false)
             val clampedStart = watcherPreSelection.start.coerceIn(0, editable.length)
             val clampedEnd = watcherPreSelection.end.coerceIn(0, editable.length)
             setSelection(clampedStart, clampedEnd)

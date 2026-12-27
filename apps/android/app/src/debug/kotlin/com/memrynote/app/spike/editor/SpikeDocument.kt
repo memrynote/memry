@@ -169,10 +169,15 @@ class SpikeDocument(initialBlocks: List<Block>) {
     val commits: List<RecordedCommit>
         get() = synchronized(lock) { commitLog.toList() }
 
+    internal val activeBlockFlowCount: Int
+        get() = synchronized(lock) { blockFlows.size }
+
     fun blockFlow(key: String): StateFlow<Block?> = synchronized(lock) {
-        blockFlows.getOrPut(key) {
-            val idx = indexByKey[key]
-            MutableStateFlow(if (idx != null) currentList[idx] else null)
+        val idx = indexByKey[key]
+        if (idx == null) {
+            EMPTY_BLOCK_FLOW
+        } else {
+            blockFlows.getOrPut(key) { MutableStateFlow(currentList[idx]) }
         }
     }
 
@@ -293,6 +298,8 @@ class SpikeDocument(initialBlocks: List<Block>) {
     }
 
     companion object {
+        private val EMPTY_BLOCK_FLOW: StateFlow<Block?> = MutableStateFlow(null)
+
         internal fun slotKeyFor(block: Block): String = "b:${block.id ?: block.hashCode()}"
     }
 }

@@ -156,13 +156,25 @@ class SpikeEventLogAndDecoratorTest {
 
         val runs = listOf(InlineRun("hello #tag", emptyList(), emptyMap(), null))
         val spanTracker = EditTextSpanTracker()
-        assertTrue(spanTracker.shouldApply("hello #tag", runs, baseStyle))
-        // Repeated recomposition with identical shown/runs/style skips span churn.
-        assertFalse(spanTracker.shouldApply("hello #tag", runs, baseStyle))
-        // Changing text triggers re-apply.
-        assertTrue(spanTracker.shouldApply("hello #tag!", runs, baseStyle))
-        // Invalidating (after view reset / setText) forces re-apply even for same inputs.
-        spanTracker.invalidate()
-        assertTrue(spanTracker.shouldApply("hello #tag!", runs, baseStyle))
+        assertTrue(spanTracker.shouldApply("hello #tag", runs, baseStyle, density = 2f))
+        spanTracker.hasAppliedMemrySpans = true
+        // Repeated recomposition with identical shown/runs/style/density skips span churn.
+        assertFalse(spanTracker.shouldApply("hello #tag", runs, baseStyle, density = 2f))
+        // Forced restyle (M1 SpikeGate.forceRestyle) must always re-apply even when inputs are unchanged.
+        assertTrue(spanTracker.shouldApply("hello #tag", runs, baseStyle, density = 2f, force = true))
+        // Subsequent non-forced recomposition remains idempotent after forced restyle.
+        assertFalse(spanTracker.shouldApply("hello #tag", runs, baseStyle, density = 2f))
+        // Style text, align, or density changes must trigger re-apply.
+        assertTrue(spanTracker.shouldApply("hello #tag", runs, baseStyle.copy(align = TextAlign.Center), density = 2f))
+        assertTrue(spanTracker.shouldApply("hello #tag", runs, baseStyle.copy(align = TextAlign.Center), density = 3f))
+        // revertAndReplay invalidation (clearAppliedFlag=false) forces span re-apply for unchanged pre-revert text.
+        spanTracker.hasAppliedMemrySpans = true
+        spanTracker.invalidate(clearAppliedFlag = false)
+        assertTrue(spanTracker.hasAppliedMemrySpans)
+        assertTrue(spanTracker.shouldApply("hello #tag", runs, baseStyle.copy(align = TextAlign.Center), density = 3f))
+        // setText invalidation (clearAppliedFlag=true) clears applied flag and forces re-apply.
+        spanTracker.invalidate(clearAppliedFlag = true)
+        assertFalse(spanTracker.hasAppliedMemrySpans)
+        assertTrue(spanTracker.shouldApply("hello #tag", runs, baseStyle.copy(align = TextAlign.Center), density = 3f))
     }
 }

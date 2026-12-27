@@ -22,7 +22,6 @@ enum class SpikeCandidate(val wireName: String, val bannerLabel: String) {
     }
 }
 
-@Stable
 class BlockFieldState(val blockId: String) {
     var text: String = ""
     var selection: TextRange = TextRange.Zero

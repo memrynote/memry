@@ -104,5 +104,15 @@ class SpikeDocumentTest {
 
         doc.clearCommits()
         assertEquals(emptyList<RecordedCommit>(), doc.commits)
+
+        // Unknown or removed keys return a shared null StateFlow without growing blockFlows.
+        assertEquals(0, doc.activeBlockFlowCount)
+        val missingA = doc.blockFlow("b:does-not-exist-1")
+        val missingB = doc.blockFlow("b:does-not-exist-2")
+        val removedAgain = doc.blockFlow(slot75Key)
+        assertNull(missingA.value)
+        assertSame(missingA, missingB)
+        assertSame(missingA, removedAgain)
+        assertEquals(0, doc.activeBlockFlowCount)
     }
 }

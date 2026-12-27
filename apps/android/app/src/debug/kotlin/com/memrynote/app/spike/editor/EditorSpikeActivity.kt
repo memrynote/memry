@@ -28,7 +28,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -240,7 +240,7 @@ class EditorSpikeActivity : ComponentActivity() {
     }
 }
 
-@Immutable
+@Stable
 data class SpikeUiState(
     val candidate: SpikeCandidate,
     val caseLabel: String,
