@@ -268,6 +268,7 @@ internal class ViewBlockFieldHandle(
             view.suppressWatcher = true
             try {
                 view.setText(shown)
+                view.invalidateSpanCache()
                 view.setSelection(targetSel.start, targetSel.end)
                 view.resetUndoTracking()
             } finally {
@@ -378,6 +379,7 @@ private fun resetBlockEditText(view: BlockEditText) {
     view.suppressWatcher = true
     try {
         view.setText("")
+        view.invalidateSpanCache()
         view.resetUndoTracking()
     } finally {
         view.suppressWatcher = false
@@ -416,6 +418,7 @@ private fun restoreDirtyViewText(view: BlockEditText, fieldState: BlockFieldStat
         view.suppressWatcher = true
         try {
             view.setText(fieldState.text)
+            view.invalidateSpanCache()
             val sel = fieldState.pendingSelection ?: fieldState.selection
             view.setSelection(
                 sel.start.coerceIn(0, fieldState.text.length),

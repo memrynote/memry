@@ -2,20 +2,22 @@ package com.memrynote.app.spike.editor
 
 import android.os.Handler
 import android.os.Looper
+import androidx.compose.runtime.Stable
 import androidx.compose.ui.text.TextRange
 import com.memrynote.core.Block
 import com.memrynote.core.InlineRun
-import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 
+@Stable
 @Suppress("TooManyFunctions") // Implements 10-method BlockFieldCallbacks contract plus session actions.
 class SpikeSession(val document: SpikeDocument, val registry: BlockFieldRegistry) : BlockFieldCallbacks {
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val eventLock = Any()
     private val backspaceCounter = AtomicInteger(0)
     private val formatCounter = AtomicInteger(0)
-    private val keyEvents = CopyOnWriteArrayList<Pair<String, EditorKey>>()
-    private val taps = CopyOnWriteArrayList<Pair<String, BlockTapTarget>>()
-    private val detachedSnapshots = CopyOnWriteArrayList<Triple<String, String, TextRange>>()
+    private val keyEvents = ArrayList<Pair<String, EditorKey>>()
+    private val taps = ArrayList<Pair<String, BlockTapTarget>>()
+    private val detachedSnapshots = ArrayList<Triple<String, String, TextRange>>()
 
     var enableMarkdownShortcuts: Boolean = true
     var enableRestyleDecorator: Boolean = false
@@ -29,21 +31,17 @@ class SpikeSession(val document: SpikeDocument, val registry: BlockFieldRegistry
         get() = formatCounter.get()
 
     val receivedKeys: List<Pair<String, EditorKey>>
-        get() = keyEvents.toList()
+        get() = synchronized(eventLock) { keyEvents.toList() }
 
     val receivedTaps: List<Pair<String, BlockTapTarget>>
-        get() = taps.toList()
+        get() = synchronized(eventLock) { taps.toList() }
 
     val detachedRecords: List<Triple<String, String, TextRange>>
-        get() = detachedSnapshots.toList()
+        get() = synchronized(eventLock) { detachedSnapshots.toList() }
 
     fun decoratorsFor(block: Block): List<BlockTextDecorator> {
         if (block.kind == "codeBlock") return emptyList()
-        return if (enableRestyleDecorator) {
-            listOf(HASH_TAG_DECORATOR, RESTYLE_STRESS_DECORATOR)
-        } else {
-            listOf(HASH_TAG_DECORATOR)
-        }
+        return if (enableRestyleDecorator) STRESS_DECORATORS else DEFAULT_DECORATORS
     }
 
     override fun attached(field: BlockFieldHandle) {
@@ -54,7 +52,9 @@ class SpikeSession(val document: SpikeDocument, val registry: BlockFieldRegistry
     }
 
     override fun detached(field: BlockFieldHandle) {
-        detachedSnapshots.add(Triple(field.blockId, field.text, field.selection))
+        synchronized(eventLock) {
+            detachedSnapshots.add(Triple(field.blockId, field.text, field.selection))
+        }
     }
 
     override fun focusChanged(field: BlockFieldHandle, focused: Boolean) {
@@ -98,14 +98,20 @@ class SpikeSession(val document: SpikeDocument, val registry: BlockFieldRegistry
     }
 
     private fun tryMarkdownShortcut(field: BlockFieldHandle, change: ProposedChange): Boolean {
+        val fieldText = field.text
+        val pos = change.range.min.coerceIn(0, fieldText.length)
         val eligible =
-            enableMarkdownShortcuts && !change.text.contains('\n') && !touchesCodeMark(field, change.range.min)
+            enableMarkdownShortcuts &&
+                field.block.kind != "codeBlock" &&
+                !change.text.contains('\n') &&
+                SpikeMarkdownShortcuts.canMatchAtEnd(fieldText, pos, change.text, field.block.kind) &&
+                !touchesCodeMark(field, pos)
         if (!eligible) return false
-        val before = field.text.substring(0, change.range.min.coerceIn(0, field.text.length)) + change.text
+        val before = fieldText.substring(0, pos) + change.text
         val blockRule = SpikeMarkdownShortcuts.matchBlock(before, field.block.kind)
         val markRule = if (blockRule == null) SpikeMarkdownShortcuts.matchMark(before, field.block.kind) else null
         return when {
-            blockRule != null && (blockRule.kind != "divider" || change.range.max >= field.text.length) -> {
+            blockRule != null && (blockRule.kind != "divider" || change.range.max >= fieldText.length) -> {
                 applyBlockShortcut(field, blockRule, change)
                 true
             }
@@ -121,9 +127,7 @@ class SpikeSession(val document: SpikeDocument, val registry: BlockFieldRegistry
 
     override fun backspaceAtStart(field: BlockFieldHandle) {
         backspaceCounter.incrementAndGet()
-        val list = document.blocks.value
-        val index = list.indexOfFirst { it.id == field.blockId }
-        val prev = if (index > 0) list[index - 1] else null
+        val prev = document.previousBlock(field.blockId)
         val prevId = prev?.id
         if (prev != null && prevId != null && prev.kind != "divider") {
             joinOrDeleteAtStart(field, prev, prevId)
@@ -154,7 +158,7 @@ class SpikeSession(val document: SpikeDocument, val registry: BlockFieldRegistry
     }
 
     override fun key(field: BlockFieldHandle, key: EditorKey): Boolean {
-        keyEvents.add(field.blockId to key)
+        synchronized(eventLock) { keyEvents.add(field.blockId to key) }
         return when (key) {
             EditorKey.Enter -> {
                 if (field.block.kind == "codeBlock") {
@@ -194,7 +198,7 @@ class SpikeSession(val document: SpikeDocument, val registry: BlockFieldRegistry
     }
 
     override fun tapped(field: BlockFieldHandle, target: BlockTapTarget) {
-        taps.add(field.blockId to target)
+        synchronized(eventLock) { taps.add(field.blockId to target) }
     }
 
     override fun formatItems(field: BlockFieldHandle): List<FieldMenuItem> {
@@ -257,9 +261,11 @@ class SpikeSession(val document: SpikeDocument, val registry: BlockFieldRegistry
     fun resetCounters() {
         backspaceCounter.set(0)
         formatCounter.set(0)
-        keyEvents.clear()
-        taps.clear()
-        detachedSnapshots.clear()
+        synchronized(eventLock) {
+            keyEvents.clear()
+            taps.clear()
+            detachedSnapshots.clear()
+        }
     }
 
     private fun handleReturn(field: BlockFieldHandle) {
@@ -365,23 +371,37 @@ class SpikeSession(val document: SpikeDocument, val registry: BlockFieldRegistry
     companion object {
         private const val TAG_BG_ALPHA = 0.14f
         private const val STRESS_BG_ALPHA = 0.10f
-        private val TAG_REGEX = Regex("(?<=^|\\s)#[A-Za-z][A-Za-z0-9_-]*")
 
         val HASH_TAG_DECORATOR =
             BlockTextDecorator { text, marksAt, style ->
-                TAG_REGEX.findAll(text).mapNotNull { match ->
-                    val start = match.range.first
-                    val end = match.range.last + 1
-                    val marks = marksAt(start)
-                    if ("code" in marks) return@mapNotNull null
-                    BlockDecoration(
-                        range = TextRange(start, end),
-                        color = style.ink,
-                        background = style.ink.copy(alpha = TAG_BG_ALPHA),
-                        pill = true,
-                        tap = BlockTapTarget.Tag(match.value.removePrefix("#"))
-                    )
-                }.toList()
+                var idx = text.indexOf('#')
+                if (idx < 0) return@BlockTextDecorator emptyList()
+                val out = ArrayList<BlockDecoration>()
+                val len = text.length
+                var bg: androidx.compose.ui.graphics.Color? = null
+                while (idx >= 0) {
+                    val boundaryOk = idx == 0 || SpikeMarkdownShortcuts.isRegexWhitespace(text[idx - 1])
+                    if (boundaryOk && idx + 1 < len && isTagStart(text[idx + 1])) {
+                        var end = idx + 2
+                        while (end < len && isTagPart(text[end])) end += 1
+                        if ("code" !in marksAt(idx)) {
+                            val pillBg = bg ?: style.ink.copy(alpha = TAG_BG_ALPHA).also { bg = it }
+                            out.add(
+                                BlockDecoration(
+                                    range = TextRange(idx, end),
+                                    color = style.ink,
+                                    background = pillBg,
+                                    pill = true,
+                                    tap = BlockTapTarget.Tag(text.substring(idx + 1, end))
+                                )
+                            )
+                        }
+                        idx = text.indexOf('#', end)
+                    } else {
+                        idx = text.indexOf('#', idx + 1)
+                    }
+                }
+                out
             }
 
         private val RESTYLE_STRESS_DECORATOR =
@@ -401,5 +421,13 @@ class SpikeSession(val document: SpikeDocument, val registry: BlockFieldRegistry
                     )
                 }
             }
+
+        private val DEFAULT_DECORATORS = listOf(HASH_TAG_DECORATOR)
+        private val STRESS_DECORATORS = listOf(HASH_TAG_DECORATOR, RESTYLE_STRESS_DECORATOR)
+
+        private fun isTagStart(ch: Char): Boolean = ch in 'A'..'Z' || ch in 'a'..'z'
+
+        private fun isTagPart(ch: Char): Boolean =
+            ch in 'A'..'Z' || ch in 'a'..'z' || ch in '0'..'9' || ch == '_' || ch == '-'
     }
 }

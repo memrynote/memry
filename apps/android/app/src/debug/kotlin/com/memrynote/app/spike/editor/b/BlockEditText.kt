@@ -43,10 +43,12 @@ import androidx.compose.ui.text.style.TextAlign
 import com.memrynote.app.spike.editor.BlockDecoration
 import com.memrynote.app.spike.editor.BlockFieldStyle
 import com.memrynote.app.spike.editor.BlockTapTarget
+import com.memrynote.app.spike.editor.BlockTextDecorator
 import com.memrynote.app.spike.editor.BlockTextModel
 import com.memrynote.app.spike.editor.EditorKey
 import com.memrynote.app.spike.editor.FieldMenuItem
 import com.memrynote.app.spike.editor.ProposedChange
+import com.memrynote.app.spike.editor.layoutSegmentsFor
 import com.memrynote.core.InlineRun
 import kotlin.math.roundToInt
 
@@ -54,6 +56,94 @@ private const val CHIP_TEXT_COLOR = 0xFF0B5E86.toInt()
 private const val CHIP_FILL_COLOR = 0x220B5E86
 private const val CODE_BG_COLOR = 0x1AEBECED
 private const val DEFAULT_TEXT_SIZE_SP = 16f
+
+internal data class AppliedEditTextStyle(
+    val textSizeSp: Float,
+    val inkArgb: Int,
+    val fontFamily: FontFamily?,
+    val bold: Boolean,
+    val lineHeightSp: Float,
+    val align: TextAlign,
+    val source: Boolean
+) {
+    companion object {
+        fun from(style: BlockFieldStyle): AppliedEditTextStyle = AppliedEditTextStyle(
+            textSizeSp = style.text.fontSize.value.takeIf { it > 0f } ?: DEFAULT_TEXT_SIZE_SP,
+            inkArgb = style.ink.toArgb(),
+            fontFamily = style.text.fontFamily,
+            bold = (style.text.fontWeight?.weight ?: FontWeight.Normal.weight) >= FontWeight.SemiBold.weight,
+            lineHeightSp = style.text.lineHeight.value,
+            align = style.align,
+            source = style.source
+        )
+    }
+}
+
+internal data class EditTextStyleDiff(
+    val next: AppliedEditTextStyle,
+    val textSizeChanged: Boolean,
+    val inkChanged: Boolean,
+    val typefaceChanged: Boolean,
+    val lineHeightChanged: Boolean,
+    val alignChanged: Boolean,
+    val sourceChanged: Boolean
+) {
+    val anyChanged: Boolean
+        get() = textSizeChanged || inkChanged || typefaceChanged || lineHeightChanged || alignChanged || sourceChanged
+}
+
+internal class EditTextStyleTracker {
+    var current: AppliedEditTextStyle? = null
+        private set
+
+    fun diffAndCommit(style: BlockFieldStyle): EditTextStyleDiff? {
+        val next = AppliedEditTextStyle.from(style)
+        val prev = current
+        if (prev == next) return null
+        current = next
+        return EditTextStyleDiff(
+            next = next,
+            textSizeChanged = prev == null || prev.textSizeSp != next.textSizeSp,
+            inkChanged = prev == null || prev.inkArgb != next.inkArgb,
+            typefaceChanged = prev == null || prev.fontFamily != next.fontFamily || prev.bold != next.bold,
+            lineHeightChanged = prev == null || prev.lineHeightSp != next.lineHeightSp,
+            alignChanged = prev == null || prev.align != next.align,
+            sourceChanged = prev == null || prev.source != next.source
+        )
+    }
+}
+
+internal class EditTextSpanTracker {
+    private data class SpanRenderKey(
+        val shown: String,
+        val runs: List<InlineRun>,
+        val inkArgb: Int,
+        val source: Boolean,
+        val decorators: List<BlockTextDecorator>
+    )
+
+    private var lastKey: SpanRenderKey? = null
+    var hasAppliedMemrySpans: Boolean = false
+
+    fun shouldApply(shown: String, runs: List<InlineRun>, style: BlockFieldStyle): Boolean {
+        val key =
+            SpanRenderKey(
+                shown = shown,
+                runs = runs,
+                inkArgb = style.ink.toArgb(),
+                source = style.source,
+                decorators = style.decorators
+            )
+        if (lastKey == key) return false
+        lastKey = key
+        return true
+    }
+
+    fun invalidate() {
+        lastKey = null
+        hasAppliedMemrySpans = false
+    }
+}
 
 private interface MemrySpan
 
@@ -151,6 +241,8 @@ class BlockEditText(context: Context) : EditText(context) {
     internal var suppressWatcher: Boolean = false
 
     private var sourceMode: Boolean? = null
+    private val styleTracker = EditTextStyleTracker()
+    private val spanTracker = EditTextSpanTracker()
     private var pendingComposing: Boolean? = null
     private var eatNextDelUp: Boolean = false
     private var watcherPreText: String = ""
@@ -177,38 +269,54 @@ class BlockEditText(context: Context) : EditText(context) {
     }
 
     fun applyStyle(style: BlockFieldStyle) {
-        val textSizeSp = style.text.fontSize.value.takeIf { it > 0f } ?: DEFAULT_TEXT_SIZE_SP
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, textSizeSp)
-        setTextColor(style.ink.toArgb())
-        val baseFamily = resolveTypefaceFamily(style.text.fontFamily)
-        val bold = (style.text.fontWeight?.weight ?: FontWeight.Normal.weight) >= FontWeight.SemiBold.weight
-        typeface = Typeface.create(baseFamily, if (bold) Typeface.BOLD else Typeface.NORMAL)
-
-        val lineHeightSp = style.text.lineHeight.value
-        if (lineHeightSp > 0f) {
+        val diff = styleTracker.diffAndCommit(style) ?: return
+        val next = diff.next
+        if (diff.textSizeChanged) {
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, next.textSizeSp)
+        }
+        if (diff.inkChanged) {
+            setTextColor(next.inkArgb)
+        }
+        if (diff.typefaceChanged) {
+            val baseFamily = resolveTypefaceFamily(next.fontFamily)
+            typeface = Typeface.create(baseFamily, if (next.bold) Typeface.BOLD else Typeface.NORMAL)
+        }
+        if (diff.lineHeightChanged && next.lineHeightSp > 0f) {
             val linePx = TypedValue.applyDimension(
                 TypedValue.COMPLEX_UNIT_SP,
-                lineHeightSp,
+                next.lineHeightSp,
                 resources.displayMetrics
             ).roundToInt()
             if (linePx > 0) lineHeight = linePx
         }
-        gravity = resolveGravity(style.align)
-        applyInputType(source = style.source, restart = isFocused)
+        if (diff.alignChanged) {
+            gravity = resolveGravity(next.align)
+        }
+        if (diff.sourceChanged) {
+            applyInputType(source = next.source, restart = isFocused)
+        }
     }
 
     fun applySpans(runs: List<InlineRun>, style: BlockFieldStyle) {
         currentRuns = runs
         val editable = text ?: return
         val shown = editable.toString()
-        val decorations =
-            style.decorators.flatMap { dec ->
-                dec.decorate(shown, { idx -> BlockTextModel.marksAt(runs, idx) }, style)
-            }
+        if (!spanTracker.shouldApply(shown, runs, style)) return
+
+        val segs = layoutSegmentsFor(runs)
+        val decorations = collectDecorations(shown, segs, style)
         currentDecorations = decorations
-        editable.getSpans(0, editable.length, MemrySpan::class.java).forEach { editable.removeSpan(it) }
-        applyRunSpans(editable, runs, resources.displayMetrics.density)
-        applyDecorationSpans(editable, decorations)
+
+        if (spanTracker.hasAppliedMemrySpans) {
+            editable.getSpans(0, editable.length, MemrySpan::class.java).forEach { editable.removeSpan(it) }
+        }
+        val addedRunSpans = applyRunSpans(editable, segs, resources.displayMetrics.density)
+        val addedDecSpans = applyDecorationSpans(editable, decorations)
+        spanTracker.hasAppliedMemrySpans = addedRunSpans || addedDecSpans
+    }
+
+    internal fun invalidateSpanCache() {
+        spanTracker.invalidate()
     }
 
     fun isComposingNow(): Boolean = pendingComposing ?: (text?.let { hasComposingSpan(it) } == true)
@@ -594,8 +702,32 @@ private fun mapPlainKeyDown(keyCode: Int, shift: Boolean): EditorKey? = when (ke
     else -> null
 }
 
-private fun applyRunSpans(editable: Editable, runs: List<InlineRun>, density: Float) {
-    for (seg in BlockTextModel.segments(runs)) {
+private fun collectDecorations(
+    shown: String,
+    segs: List<BlockTextModel.Segment>,
+    style: BlockFieldStyle
+): List<BlockDecoration> {
+    val decorators = style.decorators
+    val marksLookup: (Int) -> Set<String> = { idx -> BlockTextModel.marksAt(segs, idx) }
+    return when (decorators.size) {
+        0 -> emptyList()
+
+        1 -> decorators[0].decorate(shown, marksLookup, style)
+
+        else -> {
+            val out = ArrayList<BlockDecoration>()
+            for (i in decorators.indices) {
+                out.addAll(decorators[i].decorate(shown, marksLookup, style))
+            }
+            out
+        }
+    }
+}
+
+private fun applyRunSpans(editable: Editable, segs: List<BlockTextModel.Segment>, density: Float): Boolean {
+    var applied = false
+    for (i in segs.indices) {
+        val seg = segs[i]
         val start = seg.shownStart.coerceIn(0, editable.length)
         val end = seg.shownEnd.coerceIn(start, editable.length)
         if (end <= start) continue
@@ -612,14 +744,18 @@ private fun applyRunSpans(editable: Editable, runs: List<InlineRun>, density: Fl
                 end,
                 Spannable.SPAN_EXCLUSIVE_EXCLUSIVE
             )
-        } else {
-            applyMarkSpans(editable, seg.run.marks, start, end)
+            applied = true
+        } else if (seg.run.marks.isNotEmpty()) {
+            if (applyMarkSpans(editable, seg.run.marks, start, end)) applied = true
         }
     }
+    return applied
 }
 
-private fun applyMarkSpans(editable: Editable, marks: List<String>, start: Int, end: Int) {
-    for (mark in marks) {
+private fun applyMarkSpans(editable: Editable, marks: List<String>, start: Int, end: Int): Boolean {
+    var applied = false
+    for (i in marks.indices) {
+        val mark = marks[i]
         val span: Any? =
             when (mark) {
                 "bold" -> MemryStyleSpan(Typeface.BOLD)
@@ -629,29 +765,39 @@ private fun applyMarkSpans(editable: Editable, marks: List<String>, start: Int, 
                 "code" -> MemryTypefaceSpan("monospace")
                 else -> null
             }
-        if (span != null) editable.setSpan(span, start, end, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+        if (span != null) {
+            editable.setSpan(span, start, end, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+            applied = true
+        }
         if (mark == "code") {
             editable.setSpan(MemryBackgroundSpan(CODE_BG_COLOR), start, end, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+            applied = true
         }
     }
+    return applied
 }
 
-private fun applyDecorationSpans(editable: Editable, decorations: List<BlockDecoration>) {
-    for (dec in decorations) {
+private fun applyDecorationSpans(editable: Editable, decorations: List<BlockDecoration>): Boolean {
+    var applied = false
+    for (i in decorations.indices) {
+        val dec = decorations[i]
         val start = dec.range.min.coerceIn(0, editable.length)
         val end = dec.range.max.coerceIn(start, editable.length)
         if (end <= start) continue
         dec.color?.let {
             editable.setSpan(MemryForegroundSpan(it.toArgb()), start, end, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+            applied = true
         }
         dec.background?.let {
             editable.setSpan(MemryBackgroundSpan(it.toArgb()), start, end, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+            applied = true
         }
     }
+    return applied
 }
 
 private fun buildAccessibleText(runs: List<InlineRun>): String = buildString {
-    for (seg in BlockTextModel.segments(runs)) {
+    for (seg in layoutSegmentsFor(runs)) {
         append(if (seg.isNode) BlockTextModel.chipLabel(seg.run) else seg.text)
     }
 }

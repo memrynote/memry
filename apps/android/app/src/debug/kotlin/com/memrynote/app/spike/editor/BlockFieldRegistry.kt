@@ -1,6 +1,7 @@
 package com.memrynote.app.spike.editor
 
 import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.runtime.Stable
 import androidx.compose.ui.text.TextRange
 import com.memrynote.core.Block
 import com.memrynote.core.InlineRun
@@ -21,6 +22,7 @@ enum class SpikeCandidate(val wireName: String, val bannerLabel: String) {
     }
 }
 
+@Stable
 class BlockFieldState(val blockId: String) {
     var text: String = ""
     var selection: TextRange = TextRange.Zero
@@ -39,6 +41,7 @@ class BlockFieldState(val blockId: String) {
     internal var composeUsesSentinel: Boolean = false
 }
 
+@Stable
 class BlockFieldRegistry(
     val candidate: SpikeCandidate = SpikeCandidate.A2,
     val eventLog: SpikeEventLog = SpikeEventLog()
