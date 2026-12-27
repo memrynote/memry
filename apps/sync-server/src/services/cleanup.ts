@@ -398,7 +398,11 @@ const withRecordPacksCleared = async (
   now: number
 ): Promise<ExpiredTombstoneRow[]> => {
   const byVault = new Map<string, ExpiredTombstoneRow[]>()
-  for (const row of rows) byVault.set(row.vault_id, [...(byVault.get(row.vault_id) ?? []), row])
+  for (const row of rows) {
+    const group = byVault.get(row.vault_id)
+    if (group) group.push(row)
+    else byVault.set(row.vault_id, [row])
+  }
   const free: ExpiredTombstoneRow[] = []
   for (const [vaultId, vaultRows] of byVault) {
     const scope = { userId: vaultRows[0].user_id, vaultId }
