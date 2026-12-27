@@ -6,13 +6,14 @@ import { QuickSnoozeButton, SnoozePicker } from './snooze-picker'
 
 let dropdownOpen = false
 let setDropdownOpen: ((open: boolean) => void) | null = null
+const generalSettingsSpy = vi.fn(() => ({ settings: { clockFormat: '12h' } }))
 
 vi.mock('@memry/i18n/renderer', () => ({
   useT: () => ({ t: (key: string) => key })
 }))
 
 vi.mock('@/hooks/use-general-settings', () => ({
-  useGeneralSettings: () => ({ settings: { clockFormat: '12h' } })
+  useGeneralSettings: () => generalSettingsSpy()
 }))
 
 vi.mock('@/components/tasks/date-picker-calendar', () => ({
@@ -254,5 +255,18 @@ describe('SnoozePicker', () => {
     expect(screen.getByRole('tooltip')).toHaveTextContent(
       'phaseF.componentsSnoozeSnoozePicker.snooze5'
     )
+  })
+
+  it('defers general-settings subscription and preset formatting until the menu opens', async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    generalSettingsSpy.mockClear()
+
+    renderWithProviders(<SnoozePicker onSnooze={vi.fn()} trigger={<button>Snooze</button>} />)
+    expect(generalSettingsSpy).not.toHaveBeenCalled()
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Snooze' }))
+    expect(screen.getByRole('menu')).toBeInTheDocument()
+    expect(generalSettingsSpy).toHaveBeenCalled()
   })
 })
