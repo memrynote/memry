@@ -24,10 +24,10 @@ mod transcribe_client;
 pub use embed_client::AudioRecording;
 pub use frame::{Frame, FrameError, MAX_FRAME_LEN};
 pub use op::{
-    EMBEDDING_DIMENSION, MAX_AUDIO_BYTES, MAX_AUDIO_WINDOWS, MAX_EMBED_IMAGE_BYTES,
-    MAX_EMBED_TEXT_BYTES, MAX_FAILED_MESSAGE, MAX_LANGUAGE_BYTES, MAX_OCR_EDGE, MAX_OCR_LANGUAGES,
-    MAX_RENDER_EDGE, MAX_TRANSCRIBE_BYTES, MODEL_REPO, MODEL_REVISION, Manifest, ManifestFile,
-    ModelGroup, OpError, Request, Response,
+    EMBEDDING_DIMENSION, MAX_AUDIO_BYTES, MAX_AUDIO_WINDOWS, MAX_EMBED_BATCH_ITEMS,
+    MAX_EMBED_IMAGE_BYTES, MAX_EMBED_TEXT_BYTES, MAX_FAILED_MESSAGE, MAX_LANGUAGE_BYTES,
+    MAX_OCR_EDGE, MAX_OCR_LANGUAGES, MAX_RENDER_EDGE, MAX_TRANSCRIBE_BYTES, MODEL_REPO,
+    MODEL_REVISION, Manifest, ManifestFile, ModelGroup, OpError, Request, Response,
 };
 pub use pdf_client::{PdfDocument, RenderedPage};
 pub use priority::BackgroundDeadline;

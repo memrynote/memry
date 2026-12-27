@@ -289,11 +289,17 @@ fn delete_rows(index: &Connection, note_id: &str) -> Result<(), StorageError> {
     Ok(())
 }
 
-/// `storeNoteEmbeddings`: the note's windows (the head first) and its `similarity` vector,
-/// replacing what it had, with its state row at the current input version, the hash of the
-/// bytes they were built from and the title they were built with.
-pub fn store(
-    index: &Connection,
+/// One note's vectors for [`store_batch`].
+pub struct NoteEmbeddingBatchItem {
+    pub note_id: String,
+    pub content_hash: Option<String>,
+    pub title: String,
+    pub windows: Vec<Vec<f32>>,
+    pub similar: Vec<f32>,
+}
+
+fn store_in_tx(
+    transaction: &Connection,
     note_id: &str,
     content_hash: Option<&str>,
     title: &str,
@@ -301,10 +307,9 @@ pub fn store(
     similar: &[f32],
 ) -> Result<(), StorageError> {
     let Some((head, later)) = windows.split_first() else {
-        return delete(index, note_id);
+        return delete_rows(transaction, note_id);
     };
-    let transaction = nested_tx::begin(index).map_err(failed)?;
-    delete_chunks(&transaction, note_id)?;
+    delete_chunks(transaction, note_id)?;
     for (sql, vector) in [
         ("DELETE FROM vec_notes WHERE note_id = ?1", None),
         (
@@ -349,6 +354,47 @@ pub fn store(
             params![note_id, content_hash, title],
         )
         .map_err(failed)?;
+    Ok(())
+}
+
+/// `storeNoteEmbeddings`: the note's windows (the head first) and its `similarity` vector,
+/// replacing what it had, with its state row at the current input version, the hash of the
+/// bytes they were built from and the title they were built with.
+pub fn store(
+    index: &Connection,
+    note_id: &str,
+    content_hash: Option<&str>,
+    title: &str,
+    windows: &[Vec<f32>],
+    similar: &[f32],
+) -> Result<(), StorageError> {
+    if windows.is_empty() {
+        return delete(index, note_id);
+    }
+    let transaction = nested_tx::begin(index).map_err(failed)?;
+    store_in_tx(&transaction, note_id, content_hash, title, windows, similar)?;
+    transaction.commit().map_err(failed)
+}
+
+/// Stores a batch of notes' embeddings in a single SQLite transaction.
+pub fn store_batch(
+    index: &Connection,
+    items: &[NoteEmbeddingBatchItem],
+) -> Result<(), StorageError> {
+    if items.is_empty() {
+        return Ok(());
+    }
+    let transaction = nested_tx::begin(index).map_err(failed)?;
+    for item in items {
+        store_in_tx(
+            &transaction,
+            &item.note_id,
+            item.content_hash.as_deref(),
+            &item.title,
+            &item.windows,
+            &item.similar,
+        )?;
+    }
     transaction.commit().map_err(failed)
 }
 

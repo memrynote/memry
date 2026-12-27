@@ -12,8 +12,8 @@
 use std::path::Path;
 
 use crate::op::{
-    EMBEDDING_DIMENSION, MAX_EMBED_IMAGE_BYTES, MAX_EMBED_TEXT_BYTES, Manifest, ModelGroup,
-    Request, Response,
+    EMBEDDING_DIMENSION, MAX_EMBED_BATCH_ITEMS, MAX_EMBED_IMAGE_BYTES, MAX_EMBED_TEXT_BYTES,
+    Manifest, ModelGroup, Request, Response,
 };
 use crate::supervisor::{Lease, Supervisor, WorkerError};
 
@@ -47,6 +47,29 @@ impl Supervisor {
             return Err(over_cap("text", text.len()));
         }
         self.embedded(self.call(&Request::EmbedText { text: text.into() })?)
+    }
+
+    /// Embeds up to [`MAX_EMBED_BATCH_ITEMS`] texts in one IPC round trip.
+    pub fn embed_texts(&self, texts: &[&str]) -> Result<Vec<Vec<f32>>, WorkerError> {
+        if texts.is_empty() {
+            return Ok(Vec::new());
+        }
+        if texts.len() > MAX_EMBED_BATCH_ITEMS as usize {
+            return Err(WorkerError::Failed(format!(
+                "the batch of {} texts is over the {MAX_EMBED_BATCH_ITEMS}-item cap",
+                texts.len()
+            )));
+        }
+        for text in texts {
+            if text.len() > MAX_EMBED_TEXT_BYTES {
+                return Err(over_cap("text", text.len()));
+            }
+        }
+        let owned = texts.iter().map(|t| (*t).to_owned()).collect();
+        self.embedded_batch(
+            self.call(&Request::EmbedTextBatch { texts: owned })?,
+            texts.len(),
+        )
     }
 
     pub fn embed_image(
@@ -133,6 +156,29 @@ impl Supervisor {
                 WorkerError::Protocol("an embedding with a value that is not finite".into())
             }
             Response::Embedded(values) if values.len() == EMBEDDING_DIMENSION => return Ok(values),
+            other => unexpected(&other),
+        };
+        self.stop();
+        Err(error)
+    }
+
+    fn embedded_batch(
+        &self,
+        response: Response,
+        expected: usize,
+    ) -> Result<Vec<Vec<f32>>, WorkerError> {
+        let error = match response {
+            Response::EmbeddedBatch(vectors) if vectors.len() != expected => WorkerError::Protocol(
+                format!("expected {expected} embeddings, got {}", vectors.len()),
+            ),
+            Response::EmbeddedBatch(vectors)
+                if vectors.iter().any(|v| {
+                    v.len() != EMBEDDING_DIMENSION || v.iter().any(|x| !x.is_finite())
+                }) =>
+            {
+                WorkerError::Protocol("an embedding in batch is malformed or not finite".into())
+            }
+            Response::EmbeddedBatch(vectors) => return Ok(vectors),
             other => unexpected(&other),
         };
         self.stop();

@@ -421,3 +421,231 @@ fn a_rebuild_asked_mid_backfill_cuts_it_and_answers_with_its_counts() {
     l.settled();
     assert!(l.owed().is_empty());
 }
+
+#[test]
+fn debounced_burst_and_chunk_cache_coalesce_inferences_and_match_rebuild() {
+    use std::sync::atomic::AtomicUsize;
+    use std::time::Duration;
+
+    use memry_desktop::embedding::download::Abort;
+    use memry_desktop::embedding::projector::NoteEmbeddingProjector;
+    use memry_desktop::embedding::service::{
+        EmbedError, EmbeddingService, Engine, ModelLoader, ModelProgress, Timing,
+    };
+
+    struct BatchCountingEngine {
+        single_calls: Arc<AtomicUsize>,
+        batch_calls: Arc<AtomicUsize>,
+        inferences: Arc<AtomicUsize>,
+    }
+
+    impl Engine for BatchCountingEngine {
+        fn embed_text(&mut self, text: &str) -> Result<Vec<f32>, EmbedError> {
+            self.single_calls.fetch_add(1, Ordering::SeqCst);
+            self.inferences.fetch_add(1, Ordering::SeqCst);
+            Ok(crate::embedding_lane::vector(text))
+        }
+
+        fn embed_texts(
+            &mut self,
+            texts: &[String],
+            should_continue: &(dyn Fn() -> bool + Sync),
+        ) -> Result<Vec<Vec<f32>>, EmbedError> {
+            if !should_continue() {
+                return Ok(Vec::new());
+            }
+            self.batch_calls.fetch_add(1, Ordering::SeqCst);
+            self.inferences.fetch_add(texts.len(), Ordering::SeqCst);
+            Ok(texts
+                .iter()
+                .map(|t| crate::embedding_lane::vector(t))
+                .collect())
+        }
+    }
+
+    struct Loader {
+        single_calls: Arc<AtomicUsize>,
+        batch_calls: Arc<AtomicUsize>,
+        inferences: Arc<AtomicUsize>,
+    }
+
+    impl ModelLoader for Loader {
+        fn load(
+            &self,
+            _: &Abort,
+            _: &(dyn Fn(ModelProgress) + Sync),
+        ) -> Result<Box<dyn Engine>, String> {
+            Ok(Box::new(BatchCountingEngine {
+                single_calls: self.single_calls.clone(),
+                batch_calls: self.batch_calls.clone(),
+                inferences: self.inferences.clone(),
+            }))
+        }
+        fn downloaded(&self) -> bool {
+            true
+        }
+    }
+
+    assert_eq!(Timing::default().idle_unload, Duration::from_secs(300));
+
+    let dir = tempfile::tempdir().unwrap();
+    let vault_dir = dir.path().join("vault");
+    fs::create_dir_all(vault_dir.join("notes")).unwrap();
+    fs::create_dir_all(dir.path().join("app")).unwrap();
+    let cfg = Arc::new(memry_desktop::registry::AppConfig::load(
+        dir.path().join("app/memry-config.json"),
+    ));
+    let session =
+        memry_desktop::session::Session::new(memry_desktop::registry::VaultRegistry::new(cfg));
+    let open = session
+        .open(&vault_dir, memry_desktop::session::OpenSource::Select)
+        .unwrap()
+        .vault;
+
+    let single_calls = Arc::new(AtomicUsize::new(0));
+    let batch_calls = Arc::new(AtomicUsize::new(0));
+    let inferences = Arc::new(AtomicUsize::new(0));
+    let service = EmbeddingService::new(
+        Arc::new(Loader {
+            single_calls: single_calls.clone(),
+            batch_calls: batch_calls.clone(),
+            inferences: inferences.clone(),
+        }),
+        Arc::new(|_| {}),
+        Timing::default(),
+    );
+    let projector = NoteEmbeddingProjector::new_with_debounce(
+        &session,
+        service.clone(),
+        Arc::new(|_| true),
+        Arc::new(|| false),
+        Arc::new(|_| {}),
+        Duration::from_secs(60),
+    );
+    let cancel = CancelToken::default();
+
+    // 1) Multi-chunk note: 5 rapid edits coalesce into 1 debounced pass + reuse unchanged chunks.
+    let note_id = "burst_long".to_owned();
+    let rel = "notes/burst_long.md";
+    let mut body = String::from("---\nid: burst_long\ntitle: Burst Long\n---\n# Burst Long\n\n");
+    for p in 0..100 {
+        body.push_str(&format!(
+            "Paragraph {p}: Local-first encrypted notes synchronize CRDT documents across devices while keeping full-text and semantic vector indices up to date without leaking plaintext to servers.\n\n"
+        ));
+    }
+    let npath = open.path.join(rel);
+    fs::write(&npath, &body).unwrap();
+    open.vault
+        .db_handle()
+        .call_blocking({
+            let id = note_id.clone();
+            move |conn| {
+                conn.execute(
+                    "INSERT OR REPLACE INTO note_files (note_id, path, file_type, file_size, content_hash, indexed_at)
+                     VALUES (?1, 'notes/burst_long.md', 'markdown', 20000, 'h0', 1700000000000)",
+                    [id],
+                )
+                .unwrap();
+                Ok::<_, memry_core::api::errors::StorageError>(())
+            }
+        })
+        .unwrap();
+
+    projector.reconcile(&cancel).unwrap();
+    let init_infs = inferences.swap(0, Ordering::SeqCst);
+    assert!(init_infs >= 6, "20 KB note has >=5 chunks + similarity");
+    batch_calls.store(0, Ordering::SeqCst);
+
+    for k in 0..5 {
+        body.push_str(&format!(" edit{k}"));
+        fs::write(&npath, &body).unwrap();
+        let evt = ProjectionEvent::NoteFileChanged {
+            note_id: note_id.clone(),
+        };
+        projector.published(&evt);
+        projector.project(&evt, &cancel).unwrap();
+    }
+    assert_eq!(
+        inferences.load(Ordering::SeqCst),
+        0,
+        "edits inside debounce window do not run inference yet"
+    );
+    projector.flush_pending(&cancel);
+    let burst_infs = inferences.swap(0, Ordering::SeqCst);
+    assert!(
+        burst_infs <= 2,
+        "expected <=2 inferences (changed chunk + optional similarity), got {burst_infs}"
+    );
+    assert_eq!(batch_calls.load(Ordering::SeqCst), 1);
+
+    // Vectors stored via chunk cache must be bit-identical to a fresh cold rebuild.
+    let read_head = |id: &str| -> Vec<u8> {
+        let id = id.to_owned();
+        open.search
+            .index_handle()
+            .read_blocking(move |conn| {
+                conn.query_row(
+                    "SELECT embedding FROM vec_notes WHERE note_id = ?1",
+                    [id],
+                    |row| row.get(0),
+                )
+                .map_err(|e| memry_core::api::errors::StorageError::Failed {
+                    what: e.to_string(),
+                })
+            })
+            .unwrap()
+    };
+    let head_before = read_head(&note_id);
+    projector.rebuild(&cancel).unwrap();
+    let head_after = read_head(&note_id);
+    assert_eq!(head_before, head_after, "cached vectors must match rebuild");
+
+    // 2) Batched backfill: 64 distinct notes (128 texts) execute in <= 5 batch IPC calls.
+    open.vault
+        .db_handle()
+        .call_blocking(|conn| {
+            conn.execute("DELETE FROM note_files", []).unwrap();
+            Ok::<_, memry_core::api::errors::StorageError>(())
+        })
+        .unwrap();
+    let mut rows = Vec::new();
+    for i in 0..64 {
+        let id = format!("batch_note_{i:03}");
+        let path = format!("notes/{id}.md");
+        let text = format!(
+            "---\nid: {id}\ntitle: Batch Note {i}\n---\nUnique body content for batch note number {i} with enough words.\n"
+        );
+        fs::write(open.path.join(&path), &text).unwrap();
+        rows.push((id, path));
+    }
+    open.vault
+        .db_handle()
+        .call_blocking(move |conn| {
+            let tx = conn.unchecked_transaction().unwrap();
+            for (id, path) in rows {
+                tx.execute(
+                    "INSERT INTO note_files (note_id, path, file_type, file_size, content_hash, indexed_at)
+                     VALUES (?1, ?2, 'markdown', 120, 'hb', 1700000000000)",
+                    [id, path],
+                )
+                .unwrap();
+            }
+            tx.commit().unwrap();
+            Ok::<_, memry_core::api::errors::StorageError>(())
+        })
+        .unwrap();
+
+    batch_calls.store(0, Ordering::SeqCst);
+    single_calls.store(0, Ordering::SeqCst);
+    inferences.store(0, Ordering::SeqCst);
+    projector.reconcile(&cancel).unwrap();
+    assert_eq!(open.search.note_embedding_count().unwrap(), 64);
+    assert_eq!(single_calls.load(Ordering::SeqCst), 0);
+    assert!(
+        batch_calls.load(Ordering::SeqCst) <= 5,
+        "64 notes (128 texts) should batch into <=5 calls, got {}",
+        batch_calls.load(Ordering::SeqCst)
+    );
+    service.stop();
+    session.close();
+}

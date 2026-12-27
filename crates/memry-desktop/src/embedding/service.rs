@@ -98,6 +98,24 @@ pub enum EmbedError {
 pub trait Engine: Send {
     fn embed_text(&mut self, text: &str) -> Result<Vec<f32>, EmbedError>;
 
+    /// Embeds a batch of texts in order, stopping early if `should_continue` returns `false`.
+    /// Default fallback calls [`Self::embed_text`] per item; out-of-process workers override this
+    /// to send one batched IPC call.
+    fn embed_texts(
+        &mut self,
+        texts: &[String],
+        should_continue: &(dyn Fn() -> bool + Sync),
+    ) -> Result<Vec<Vec<f32>>, EmbedError> {
+        let mut out = Vec::with_capacity(texts.len());
+        for text in texts {
+            if !should_continue() {
+                break;
+            }
+            out.push(self.embed_text(text)?);
+        }
+        Ok(out)
+    }
+
     /// Opens the WAV file at `path`, replacing the recording open before. Its windows are
     /// embedded one request each. Test models embed text only.
     fn open_audio(&mut self, _path: &Path) -> Result<AudioOpened, EmbedError> {
@@ -179,7 +197,7 @@ impl Default for Timing {
     fn default() -> Self {
         Self {
             request_deadline: Duration::from_secs(15 * 60),
-            idle_unload: Duration::from_secs(30),
+            idle_unload: Duration::from_secs(300),
             retry_base: RETRY_BASE,
             stop_wait: Duration::from_secs(3),
             query_budget: Duration::from_secs(2),
@@ -387,7 +405,7 @@ impl EmbeddingService {
         let deadline = Instant::now() + self.timing.request_deadline;
         let counts = match request {
             Request::Load => Counts::Load,
-            Request::Embed(_) => Counts::Embed,
+            Request::Embed(_) | Request::EmbedBatch { .. } => Counts::Embed,
             Request::OpenAudio(_) | Request::AudioWindow { .. } => Counts::Encoder(Encoder::Audio),
             Request::EmbedImage(_) => Counts::Encoder(Encoder::Vision),
         };
