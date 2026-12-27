@@ -5,6 +5,7 @@ import com.memrynote.app.core.ErrorCode
 import com.memrynote.app.core.Log
 import com.memrynote.app.core.LogLevel
 import com.memrynote.app.core.LogSubsystem
+import com.memrynote.app.seams.StoragePaths
 import com.memrynote.core.TelemetryDelivery
 import java.io.File
 import kotlinx.coroutines.CompletableDeferred
@@ -381,7 +382,7 @@ class TelemetryTest {
     @Test
     fun launchGatingAllowsOnlyProductionOrDebugFlagAndNeverUnderTest() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
-        val prefs = DevicePrefs.create(tempFolder.newFolder("no_backup"), backgroundScope)
+        val prefs = DevicePrefs.create(StoragePaths(tempFolder.newFolder("no_backup")), backgroundScope)
         prefs.loaded.await()
 
         val stagingTelemetry = Telemetry(MemoryQueueStorage(), backgroundScope, dispatcher = dispatcher)

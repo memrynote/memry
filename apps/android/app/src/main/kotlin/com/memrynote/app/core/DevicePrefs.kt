@@ -7,7 +7,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
-import java.io.File
+import com.memrynote.app.seams.StoragePaths
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CompletableDeferred
@@ -92,11 +92,10 @@ class DevicePrefs(
     }
 
     companion object {
-        private const val DATASTORE_DIR = "datastore"
         private const val DATASTORE_FILE = "device-prefs.preferences_pb"
 
         fun create(
-            noBackupFilesDir: File,
+            paths: StoragePaths,
             scope: CoroutineScope,
             ioDispatcher: CoroutineDispatcher = Dispatchers.IO
         ): DevicePrefs {
@@ -106,9 +105,9 @@ class DevicePrefs(
                 PreferenceDataStoreFactory.create(
                     scope = storeScope,
                     produceFile = {
-                        val dir = File(noBackupFilesDir, DATASTORE_DIR)
-                        dir.mkdirs()
-                        File(dir, DATASTORE_FILE)
+                        val file = paths.dataStore(DATASTORE_FILE)
+                        file.parentFile?.mkdirs()
+                        file
                     }
                 )
             return DevicePrefs(dataStore = dataStore, scope = scope, ioDispatcher = ioDispatcher)

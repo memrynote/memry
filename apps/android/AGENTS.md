@@ -78,6 +78,14 @@ This directory owns the native Android app, a Jetpack Compose shell over the Rus
 - Device-local values outside the vault live in `core/DevicePrefs.kt` under `noBackupFilesDir/datastore/device-prefs.preferences_pb`. Do not create a second store or use `SharedPreferences`.
 - Read process foreground and background transitions from `app/AppLifecycle.kt` (`ProcessLifecycleOwner`), never inside a tab or feature composable.
 
+## Seams
+
+- OkHttp lives only in `seams/`. Every HTTP request and realtime WebSocket goes through `OkHttpTransport`, which adds no retry, no cache, no cookies, and no redirect following.
+- A seam method called by Rust runs synchronously on the calling Rust thread and never re-enters the core, takes `CoreExecutor`, or blocks on a coroutine. Publish shell hints only through `CoreEventEmitter`.
+- Every persistent file goes through `seams/StoragePaths.kt` under `Context.noBackupFilesDir`. Never call `createDeviceProtectedStorageContext()` (`check:architecture` flags it).
+- An unreadable secret is never reported as absent. Only a missing file under `StoragePaths.secureStore` returns `null`; a locked store throws `SecureStoreException.Locked` and emits `CoreEventTopic.SECURE_STORE_LOCKED`, and a missing wrapping key or corrupt ciphertext throws `SecureStoreException.Failed`.
+- Mobile uses no certificate pinning. TLS trusts system anchors only, and release and staging builds refuse cleartext traffic in `res/xml/network_security_config.xml`.
+
 ## Design
 
 - Read `DESIGN.md` and `PRODUCT.md` before any UI change. Android adapts the desktop reference through Material 3 components and Android idioms with Memry tokens, and keeps desktop's vocabulary and semantics for every shared concept.
