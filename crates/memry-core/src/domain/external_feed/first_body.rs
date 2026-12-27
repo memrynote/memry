@@ -3,7 +3,7 @@
 use std::sync::PoisonError;
 
 use super::{FeedInput, collecting_sink, rides_as_one_update};
-use crate::crdt::registry::{DocumentRegistry, client_id_from_device_id};
+use crate::crdt::registry::{Document, client_id_from_device_id};
 use crate::markdown::convert::api::{Converter, ReplaceOptions};
 use crate::markdown::convert::apply::{CriticMarks, ReplaceOutcome};
 use crate::markdown::shared::markdown_class::{MarkdownClassThresholds, classify_markdown_content};
@@ -51,9 +51,7 @@ pub fn first_body(
     }
     let client_id = client_id_from_device_id(device_id);
     let (sink, authored) = collecting_sink();
-    let document = DocumentRegistry::with_client_id(client_id, sink)
-        .get_or_open(input.note_id)
-        .ok()?;
+    let document = Document::open_unshared(input.note_id, client_id, sink).ok()?;
     let options = ReplaceOptions {
         note_path: input.note_path,
         writing: input.writing,
@@ -61,8 +59,8 @@ pub fn first_body(
         embeds: input.embeds,
         critic_marks: CriticMarks::FromMarkdown,
     };
-    // The document is this call's alone and is dropped unless the body replaced it.
-    if converter.replace_unshared_body(&document, markdown, options) != ReplaceOutcome::Replaced {
+    // The document is this call's alone and is consumed and dropped before returning.
+    if converter.replace_unshared_body(document, markdown, options) != ReplaceOutcome::Replaced {
         return None;
     }
     let updates = std::mem::take(&mut *authored.lock().unwrap_or_else(PoisonError::into_inner));
