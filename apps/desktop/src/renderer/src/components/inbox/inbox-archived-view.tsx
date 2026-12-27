@@ -1,6 +1,12 @@
-import { useEffect, useMemo, useRef, useState, useCallback } from 'react'
+import { useEffect, useMemo, useRef, useState, useCallback, memo } from 'react'
+import {
+  observeElementRect,
+  useVirtualizer,
+  type Rect,
+  type Virtualizer
+} from '@tanstack/react-virtual'
 import { useT } from '@memry/i18n/renderer'
-import { Archive, ArrowTurnBackward, Loader2, Trash2 } from '@/lib/icons'
+import { Archive, ArrowTurnBackward, ChevronRight, Loader2, Trash2 } from '@/lib/icons'
 import { cn } from '@/lib/utils'
 import { useTabViewState } from '@/hooks/use-tab-view-state'
 import { useTabScrollRestore } from '@/hooks/use-tab-scroll-restore'
@@ -16,14 +22,55 @@ import {
   useUnarchiveInboxItem,
   useDeletePermanentInboxItem
 } from '@/hooks/use-inbox'
-import { InboxListSection, ListTypeIcon } from '@/components/inbox'
+import { ListTypeIcon } from '@/components/inbox'
 import { InboxDetailPanel } from '@/components/inbox-detail'
-import { groupItemsByTimePeriod, formatCompactRelativeTime, extractDomain } from '@/lib/inbox-utils'
+import {
+  groupItemsByTimePeriod,
+  formatCompactRelativeTime,
+  extractDomain,
+  type TimePeriod
+} from '@/lib/inbox-utils'
 import { DENSITY_CONFIG } from '@/hooks/use-display-density'
+import { isInputFocused } from '@/hooks/use-keyboard-shortcuts'
 import type { InboxItemListItem } from '@/types'
 
 interface ArchivedInboxItem extends InboxItemListItem {
   archivedAt?: Date | string
+}
+
+type ArchivedVirtualRow =
+  | {
+      kind: 'header'
+      period: TimePeriod
+      title: string
+      count: number
+      isCollapsed: boolean
+    }
+  | {
+      kind: 'item'
+      item: ArchivedInboxItem
+    }
+
+const HEADER_ESTIMATE_PX = 34
+const ITEM_ESTIMATE_PX = 34
+const VIRTUAL_INITIAL_RECT: Rect = { width: 800, height: 600 }
+
+function observeScrollElementRect<T extends Element>(
+  instance: Virtualizer<T, Element>,
+  cb: (rect: Rect) => void
+): void | (() => void) {
+  return observeElementRect(instance, (rect) => {
+    if (rect.height === 0 && rect.width === 0) {
+      cb(VIRTUAL_INITIAL_RECT)
+      return
+    }
+    cb(rect)
+  })
+}
+
+function getArchivedTimestampMs(item: ArchivedInboxItem): number {
+  const raw = item.archivedAt ?? item.createdAt
+  return raw instanceof Date ? raw.getTime() : new Date(raw).getTime()
 }
 
 export interface InboxArchivedViewProps {
@@ -33,14 +80,17 @@ export interface InboxArchivedViewProps {
 
 const densityConfig = DENSITY_CONFIG.compact
 
-function ArchivedListItem({
+const ArchivedListItem = memo(function ArchivedListItem({
   item,
   onPreview,
   onUnarchive,
   onDelete,
   isFocused,
   isUnarchiving,
-  isDeleting
+  isDeleting,
+  measureRef,
+  dataIndex,
+  style
 }: {
   item: ArchivedInboxItem
   onPreview: (id: string) => void
@@ -49,6 +99,9 @@ function ArchivedListItem({
   isFocused: boolean
   isUnarchiving: boolean
   isDeleting: boolean
+  measureRef?: (node: HTMLLIElement | null) => void
+  dataIndex?: number
+  style?: React.CSSProperties
 }): React.JSX.Element {
   const { t } = useT('inbox')
   const displayTitle = item.title || t('list.untitled')
@@ -67,13 +120,16 @@ function ArchivedListItem({
   return (
     // oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions -- row click opens preview; keyboard access goes through the list keyboard handler
     <li
+      ref={measureRef}
+      data-index={dataIndex}
+      style={style}
       className={cn(
-        'group relative w-full',
+        'group absolute top-0 start-0 end-0 w-full',
         'flex items-center',
         'gap-2.5',
         densityConfig.itemPadding,
         densityConfig.itemRadius,
-        'transition-all duration-150 ease-out',
+        'transition-colors duration-150 ease-out',
         'cursor-pointer',
         'hover:bg-muted/50',
         isFocused && 'bg-muted'
@@ -161,7 +217,7 @@ function ArchivedListItem({
       </div>
     </li>
   )
-}
+})
 
 export function InboxArchivedView({
   className,
@@ -179,6 +235,16 @@ export function InboxArchivedView({
   const scrollRef = useRef<HTMLDivElement>(null)
   const getScrollElement = useCallback(() => scrollRef.current, [])
   const [focusedItemId, setFocusedItemId] = useState<string | null>(null)
+  const [collapsedPeriods, setCollapsedPeriods] = useState<Set<TimePeriod>>(() => new Set())
+
+  const togglePeriod = useCallback((period: TimePeriod) => {
+    setCollapsedPeriods((prev) => {
+      const next = new Set(prev)
+      if (next.has(period)) next.delete(period)
+      else next.add(period)
+      return next
+    })
+  }, [])
 
   useEffect(() => {
     const timer = setTimeout(() => setDebouncedSearch(searchQuery), 250)
@@ -202,11 +268,23 @@ export function InboxArchivedView({
     if (!items || items.length === 0) return []
 
     const archivedItems = items as ArchivedInboxItem[]
-    return [...archivedItems].toSorted((a, b) => {
-      const dateA = a.archivedAt ? new Date(a.archivedAt) : new Date(a.createdAt)
-      const dateB = b.archivedAt ? new Date(b.archivedAt) : new Date(b.createdAt)
-      return dateB.getTime() - dateA.getTime()
-    })
+    // Fast path: backend returns archived items in descending timestamp order.
+    let alreadyDescending = true
+    let prevMs = getArchivedTimestampMs(archivedItems[0])
+    for (let i = 1; i < archivedItems.length; i++) {
+      const curMs = getArchivedTimestampMs(archivedItems[i])
+      if (curMs > prevMs) {
+        alreadyDescending = false
+        break
+      }
+      prevMs = curMs
+    }
+    if (alreadyDescending) return archivedItems
+
+    return archivedItems
+      .map((item) => ({ item, ms: getArchivedTimestampMs(item) }))
+      .toSorted((a, b) => b.ms - a.ms)
+      .map((entry) => entry.item)
   }, [items])
 
   const groupedItems = useMemo(
@@ -216,6 +294,54 @@ export function InboxArchivedView({
       ),
     [sortedItems]
   )
+
+  const virtualRows = useMemo<ArchivedVirtualRow[]>(() => {
+    const rows: ArchivedVirtualRow[] = []
+    for (const group of groupedItems) {
+      const title =
+        group.period === 'TODAY'
+          ? t('list.section.today')
+          : group.period === 'YESTERDAY'
+            ? t('list.section.yesterday')
+            : t('list.section.older')
+      const isCollapsed = collapsedPeriods.has(group.period)
+      rows.push({
+        kind: 'header',
+        period: group.period,
+        title,
+        count: group.items.length,
+        isCollapsed
+      })
+      if (!isCollapsed) {
+        for (const item of group.items) {
+          rows.push({ kind: 'item', item })
+        }
+      }
+    }
+    return rows
+  }, [groupedItems, collapsedPeriods, t])
+
+  // oxlint-disable-next-line react/incompatible-library -- @tanstack/react-virtual returns functions that are intentionally not memoized by React Compiler
+  const virtualizer = useVirtualizer({
+    count: virtualRows.length,
+    getScrollElement,
+    estimateSize: (index) =>
+      virtualRows[index]?.kind === 'header' ? HEADER_ESTIMATE_PX : ITEM_ESTIMATE_PX,
+    measureElement: (element, _entry, instance) => {
+      const height = element.getBoundingClientRect().height
+      if (height > 0) return Math.ceil(height)
+      const index = Number(element.getAttribute('data-index'))
+      return Number.isFinite(index) ? instance.options.estimateSize(index) : ITEM_ESTIMATE_PX
+    },
+    getItemKey: (index) => {
+      const row = virtualRows[index]
+      if (!row) return index
+      return row.kind === 'header' ? `header-${row.period}` : row.item.id
+    },
+    overscan: 8,
+    initialRect: VIRTUAL_INITIAL_RECT,
+    observeElementRect: observeScrollElementRect
+  })
 
   useEffect(() => {
     const currentTarget = observerTarget.current
@@ -295,6 +421,47 @@ export function InboxArchivedView({
 
   const noopFile = useCallback((): void => {}, [])
 
+  const visibleItemRows = useMemo(() => {
+    const entries: Array<{ rowIndex: number; id: string }> = []
+    for (let i = 0; i < virtualRows.length; i++) {
+      const row = virtualRows[i]
+      if (row.kind === 'item') entries.push({ rowIndex: i, id: row.item.id })
+    }
+    return entries
+  }, [virtualRows])
+
+  useEffect(() => {
+    if (visibleItemRows.length === 0) return undefined
+    const handleKeyDown = (e: KeyboardEvent): void => {
+      if (isDetailPanelOpen || isInputFocused()) return
+      const currentPos = visibleItemRows.findIndex((entry) => entry.id === focusedItemId)
+      let targetPos = -1
+      if (e.key === 'ArrowDown' || e.key === 'j') {
+        targetPos = currentPos < visibleItemRows.length - 1 ? currentPos + 1 : currentPos
+      } else if (e.key === 'ArrowUp' || e.key === 'k') {
+        targetPos = currentPos > 0 ? currentPos - 1 : 0
+      } else if (e.key === 'Home') {
+        targetPos = 0
+      } else if (e.key === 'End') {
+        targetPos = visibleItemRows.length - 1
+      } else if ((e.key === 'Enter' || e.key === ' ') && focusedItemId) {
+        e.preventDefault()
+        handlePreview(focusedItemId)
+        return
+      } else {
+        return
+      }
+      if (targetPos < 0 || targetPos >= visibleItemRows.length) return
+      e.preventDefault()
+      const target = visibleItemRows[targetPos]
+      setFocusedItemId(target.id)
+      // oxlint-disable-next-line react-you-might-not-need-an-effect/no-pass-ref-to-parent -- scrollRef stays inside this component
+      virtualizer.scrollToIndex(target.rowIndex, { align: 'auto' })
+    }
+    document.addEventListener('keydown', handleKeyDown)
+    return () => document.removeEventListener('keydown', handleKeyDown)
+  }, [visibleItemRows, focusedItemId, isDetailPanelOpen, handlePreview, virtualizer])
+
   if (isLoading && items.length === 0 && !searchQuery) {
     return (
       <div className={cn('flex flex-col items-center justify-center h-64 gap-4', className)}>
@@ -308,6 +475,7 @@ export function InboxArchivedView({
       <div
         ref={scrollRef}
         data-inbox-scroll
+        data-archived-loaded-count={sortedItems.length}
         className="flex flex-col flex-1 min-w-0 h-full px-4 lg:px-6 pt-[46px] pb-4 lg:pb-6 overflow-y-auto"
       >
         {sortedItems.length === 0 && !isLoading ? (
@@ -318,49 +486,72 @@ export function InboxArchivedView({
             </p>
           </div>
         ) : (
-          <ul className="space-y-1" aria-label={t('view.archivedItemsAria')}>
-            {groupedItems.map((group) => {
-              const sectionTitle =
-                group.period === 'TODAY'
-                  ? t('list.section.today')
-                  : group.period === 'YESTERDAY'
-                    ? t('list.section.yesterday')
-                    : t('list.section.older')
+          <ul
+            className="relative w-full shrink-0"
+            style={{ height: `${virtualizer.getTotalSize()}px` }}
+            aria-label={t('view.archivedItemsAria')}
+          >
+            {virtualizer.getVirtualItems().map((virtualRow) => {
+              const row = virtualRows[virtualRow.index]
+              if (!row) return null
+
+              if (row.kind === 'header') {
+                return (
+                  <li
+                    key={virtualRow.key}
+                    role="presentation"
+                    data-index={virtualRow.index}
+                    ref={virtualizer.measureElement}
+                    className="absolute top-0 start-0 end-0"
+                    style={{ transform: `translateY(${virtualRow.start}px)` }}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => togglePeriod(row.period)}
+                      aria-expanded={!row.isCollapsed}
+                      className="flex items-center gap-1.5 w-full text-start py-2 px-2 cursor-pointer group"
+                      id={`archived-section-${row.period.toLowerCase()}`}
+                    >
+                      <ChevronRight
+                        className={cn(
+                          'w-2.5 h-2.5 text-muted-foreground/40 transition-transform duration-200',
+                          !row.isCollapsed && 'rotate-90'
+                        )}
+                      />
+                      <span className="text-xs font-semibold tracking-[0.02em] text-muted-foreground transition-colors">
+                        {row.title}
+                      </span>
+                      <span className="text-[11px] leading-[14px] text-muted-foreground/50 tabular-nums">
+                        {row.count}
+                      </span>
+                    </button>
+                  </li>
+                )
+              }
 
               return (
-                <InboxListSection
-                  key={group.period}
-                  title={sectionTitle}
-                  count={group.items.length}
-                  collapsible
-                  selectedIds={new Set<string>()}
-                  focusedId={focusedItemId}
-                  density="compact"
-                  onSelect={() => {}}
-                  onFocus={setFocusedItemId}
-                >
-                  {group.items.map((item) => (
-                    <ArchivedListItem
-                      key={item.id}
-                      item={item}
-                      onPreview={handlePreview}
-                      onUnarchive={handleUnarchive}
-                      onDelete={handleDelete}
-                      isFocused={focusedItemId === item.id}
-                      isUnarchiving={
-                        unarchiveMutation.isPending && unarchiveMutation.variables === item.id
-                      }
-                      isDeleting={deleteMutation.isPending && deleteMutation.variables === item.id}
-                    />
-                  ))}
-                </InboxListSection>
+                <ArchivedListItem
+                  key={virtualRow.key}
+                  item={row.item}
+                  measureRef={virtualizer.measureElement}
+                  dataIndex={virtualRow.index}
+                  style={{ transform: `translateY(${virtualRow.start}px)` }}
+                  onPreview={handlePreview}
+                  onUnarchive={handleUnarchive}
+                  onDelete={handleDelete}
+                  isFocused={focusedItemId === row.item.id}
+                  isUnarchiving={
+                    unarchiveMutation.isPending && unarchiveMutation.variables === row.item.id
+                  }
+                  isDeleting={deleteMutation.isPending && deleteMutation.variables === row.item.id}
+                />
               )
             })}
           </ul>
         )}
 
         {hasMore && (
-          <div ref={observerTarget} className="py-6 flex justify-center">
+          <div ref={observerTarget} className="py-6 flex justify-center shrink-0">
             {isLoadingMore && <Loader2 className="size-5 text-muted-foreground/40 animate-spin" />}
           </div>
         )}

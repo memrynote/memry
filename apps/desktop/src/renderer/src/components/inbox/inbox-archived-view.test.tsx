@@ -200,4 +200,49 @@ describe('InboxArchivedView', () => {
     unmount()
     expect(unobserve).toHaveBeenCalled()
   })
+
+  it('virtualizes 550 and 2,000 archived items with bounded DOM nodes while keeping actions and section collapse working', async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    const makeBatch = (count: number) =>
+      Array.from({ length: count }, (_, i) =>
+        makeItem(`item-${i}`, `Archived item ${i}`, {
+          archivedAt: new Date(Date.UTC(2026, 4, 10, 12, 0, 0) - i * 60_000)
+        })
+      )
+
+    mocks.archivedState.items = makeBatch(550)
+    const { rerender, container } = render(<InboxArchivedView />)
+
+    const rendered550 = container.querySelectorAll('[data-item-id]').length
+    expect(rendered550).toBeGreaterThan(0)
+    expect(rendered550).toBeLessThan(50)
+    const dom550 = container.querySelectorAll('*').length
+
+    mocks.archivedState.items = makeBatch(2000)
+    rerender(<InboxArchivedView />)
+
+    const rendered2000 = container.querySelectorAll('[data-item-id]').length
+    const dom2000 = container.querySelectorAll('*').length
+    expect(rendered2000).toBeGreaterThan(0)
+    expect(rendered2000).toBeLessThan(50)
+    // DOM stays flat when growing from 550 -> 2,000 items.
+    expect(Math.abs(dom2000 - dom550)).toBeLessThan(30)
+
+    const scroller = container.querySelector('[data-inbox-scroll]')
+    expect(scroller?.getAttribute('data-archived-loaded-count')).toBe('2000')
+
+    // Restore and delete actions work on virtualized rows.
+    const firstRow = screen.getAllByRole('listitem')[0]
+    await user.click(within(firstRow).getByRole('button', { name: /restore to inbox/i }))
+    expect(mocks.unarchive.mutate).toHaveBeenCalledWith('item-0')
+
+    await user.click(within(firstRow).getByRole('button', { name: /delete permanently/i }))
+    expect(mocks.deletePermanent.mutate).toHaveBeenCalledWith('item-0')
+
+    // Collapsing a section hides its rows from the virtual list.
+    const sectionBtn = container.querySelector('button[aria-expanded="true"]')
+    expect(sectionBtn).toBeTruthy()
+    await user.click(sectionBtn!)
+    expect(sectionBtn?.getAttribute('aria-expanded')).toBe('false')
+  })
 })

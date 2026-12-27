@@ -79,7 +79,8 @@ describe('useInboxJobs', () => {
       mocks.listeners.transcription()
       mocks.listeners.processingError()
     })
-    expect(invalidate).toHaveBeenCalledWith({ queryKey: inboxKeys.all })
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: inboxKeys.jobsAll() })
+    expect(invalidate).not.toHaveBeenCalledWith({ queryKey: inboxKeys.all })
 
     const beforeRefetchCount = mocks.getJobs.mock.calls.length
     await act(async () => {

@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from 'react'
+import { useState, useEffect, useCallback, useSyncExternalStore } from 'react'
 import { extractErrorMessage } from '@/lib/ipc-error'
 import type {
   AccountVaultInfo,
@@ -8,19 +8,7 @@ import type {
   SandboxInfo,
   SelectVaultResponse
 } from '@memry/contracts/vault-api'
-import {
-  type VaultStatus,
-  type IndexRecoveredEvent,
-  vaultService,
-  onVaultStatusChanged,
-  onVaultIndexProgress,
-  onVaultError,
-  onVaultIndexRecovered,
-  onVaultConfigChanged,
-  onVaultOpened,
-  refreshOpenedVault,
-  onVaultListChanged
-} from '../services/vault-service'
+import { vaultService, refreshOpenedVault, onVaultListChanged } from '../services/vault-service'
 import { getI18n } from 'react-i18next'
 import { clearTabStateForVault } from '@/contexts/tabs/persistence'
 import { clearVaultSidebarSnapshot } from '@/lib/vault-sidebar-snapshot'
@@ -28,23 +16,23 @@ import { clearTaskOrderForVault } from '@/hooks/use-task-order'
 import { flushAllPendingSaves } from '@/lib/save-registry'
 import { runVaultLeaveFlushes } from '@/lib/vault-workspace-lifecycle'
 import { useVaultScope } from '@/contexts/vault-scope'
-import {
-  getCachedVaultList,
-  getCachedVaultStatus,
-  setCachedVaultList,
-  setCachedVaultStatus
-} from '@/lib/vault-status-cache'
+import { getCachedVaultList, setCachedVaultList } from '@/lib/vault-status-cache'
 import {
   beginVaultSwitch,
   endVaultSwitch,
   getVaultSwitchState,
-  isVaultRevealHeld,
-  subscribeVaultSwitchState,
   type VaultSwitchDirection,
   type VaultSwitchSource
 } from '@/lib/vault-switch-state'
 import { createLogger } from '@/lib/logger'
 import { vaultFolderPath } from '@/lib/vault-folder-path'
+import {
+  clearVaultConfigInStore,
+  clearVaultRecoveryInStore,
+  getLatestVaultPath,
+  getVaultScopeStore,
+  updateVaultConfigInStore
+} from './use-vault-store'
 
 const log = createLogger('Vault')
 
@@ -92,213 +80,80 @@ export interface SwitchVaultOptions {
  */
 export function useVault() {
   const scope = useVaultScope()
-  // Seeded from the last status any instance applied, so a workspace mounting
-  // mid-switch draws its vault on the first frame (see `vault-status-cache`).
-  // A scoped instance only takes its own vault's status, as in `applyStatus`.
-  const [status, setStatusState] = useState<VaultStatus | null>(() => {
-    const cached = getCachedVaultStatus()
-    return cached && (scope === null || cached.path === scope) ? cached : null
-  })
-  const [config, setConfig] = useState<VaultConfig | null>(null)
-  const [isLoading, setIsLoading] = useState(() => status === null)
-  const [error, setError] = useState<string | null>(null)
-  const [recoveryInfo, setRecoveryInfo] = useState<IndexRecoveredEvent | null>(null)
-  const latestStatusRef = useRef<VaultStatus | null>(null)
-  // A path alone cannot distinguish two opens of the same vault.
-  const configRevision = useRef(0)
+  const [actionLoading, setActionLoading] = useState(false)
 
-  const readConfig = useCallback(async (read: Promise<VaultConfig>) => {
-    const revision = ++configRevision.current
-    const next = await read
-    if (revision === configRevision.current) setConfig(next)
-  }, [])
-
-  const setStatus = useCallback((next: VaultStatus) => {
-    setCachedVaultStatus(next)
-    setStatusState(next)
-  }, [])
-
-  /**
-   * A switch closes the open vault before it opens the next, and main reports
-   * that gap as `isOpen: false`. Passed through, every consumer drops the
-   * outgoing vault for a frame or two (App unmounts the workspace, the sidebar
-   * loses its pager), which is the flash between vaults. While a switch is in
-   * flight the gap is held back; the latest status lands when the switch ends,
-   * so a failed switch still surfaces the closed state.
-   *
-   * Inside a vault workspace, only that vault's status is taken: a workspace
-   * kept mounted for a vault the user left must not start rendering the next
-   * vault's path, or it would show it for a frame when it is revealed again.
-   */
-  const applyStatus = useCallback(
-    (next: VaultStatus) => {
-      if (scope !== null && next.path !== scope) return
-      const previous = latestStatusRef.current
-      latestStatusRef.current = next
-      if (previous && previous.path !== next.path) {
-        if (next.isOpen) {
-          void readConfig(vaultService.getConfig()).catch((err: unknown) =>
-            log.warn('Failed to read the newly opened vault config', err)
-          )
-        } else {
-          configRevision.current++
-          setConfig(null)
-        }
-      }
-      if (!next.isOpen && getVaultSwitchState().pending) return
-      // The pager is still settling: the incoming vault is revealed once it is
-      // done, with whatever status is latest by then.
-      if (isVaultRevealHeld()) return
-      setStatus(next)
-    },
-    [scope, setStatus, readConfig]
+  const subscribe = useCallback(
+    (listener: () => void) => getVaultScopeStore(scope).subscribe(listener),
+    [scope]
   )
 
-  useEffect(
-    () =>
-      subscribeVaultSwitchState(() => {
-        const latest = latestStatusRef.current
-        if (!latest || isVaultRevealHeld()) return
-        if (!latest.isOpen && getVaultSwitchState().pending) return
-        setStatus(latest)
-      }),
-    [setStatus]
-  )
+  const getSnapshot = useCallback(() => getVaultScopeStore(scope).getSnapshot(), [scope])
 
-  // Load initial status and config
-  useEffect(() => {
-    let active = true
-    const loadStatus = async () => {
-      const vaultStatus = await vaultService.getStatus()
-      if (!active) return
-      applyStatus(vaultStatus)
-      setError(extractErrorMessage(vaultStatus.error, ''))
-    }
-    const loadInitialState = async () => {
-      try {
-        await Promise.all([loadStatus(), readConfig(vaultService.getConfig())])
-      } catch (err) {
-        if (!active) return
-        const message = extractErrorMessage(
-          err,
-          getI18n().getFixedT(null, 'settings')('phaseI.errors.failedToLoadVaultStatus')
-        )
-        setError(message)
-      } finally {
-        if (active) setIsLoading(false)
-      }
-    }
-
-    void loadInitialState()
-    return () => {
-      active = false
-    }
-  }, [applyStatus, readConfig])
-
-  // Subscribe to vault events
-  useEffect(() => {
-    const unsubStatus = onVaultStatusChanged((newStatus) => {
-      applyStatus(newStatus)
-      if (newStatus.error) {
-        setError(extractErrorMessage(newStatus.error, ''))
-      }
-    })
-
-    const unsubProgress = onVaultIndexProgress((_progress) => {
-      // Progress is tracked in status.indexProgress, but this event
-      // can be used for more granular updates if needed
-    })
-
-    const unsubError = onVaultError((errorMsg) => {
-      setError(extractErrorMessage(errorMsg, ''))
-    })
-
-    const unsubOpen = onVaultOpened(async (path, read) => {
-      if (scope === null || scope === path) await readConfig(read)
-      else configRevision.current++
-    })
-    const unsubConfig = onVaultConfigChanged((next) => {
-      configRevision.current++
-      setConfig(next)
-    })
-
-    let recoveryClearTimer: ReturnType<typeof setTimeout> | undefined
-
-    const unsubRecovered = onVaultIndexRecovered((event) => {
-      setRecoveryInfo(event)
-      // Auto-clear recovery info after 10 seconds
-      clearTimeout(recoveryClearTimer)
-      recoveryClearTimer = setTimeout(() => setRecoveryInfo(null), 10000)
-    })
-
-    return () => {
-      unsubStatus()
-      unsubProgress()
-      unsubError()
-      unsubOpen()
-      unsubConfig()
-      unsubRecovered()
-      clearTimeout(recoveryClearTimer)
-    }
-  }, [applyStatus, readConfig, scope])
+  const snapshot = useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
+  const { status, config, error, recoveryInfo } = snapshot
+  const isLoading = snapshot.isLoading || actionLoading
 
   /**
    * Select a vault folder. Shows folder picker if no path provided.
    */
-  const selectVault = useCallback(async (path?: string): Promise<SelectVaultResponse> => {
-    setIsLoading(true)
-    setError(null)
+  const selectVault = useCallback(
+    async (path?: string): Promise<SelectVaultResponse> => {
+      const store = getVaultScopeStore(scope)
+      setActionLoading(true)
+      store.setError(null)
 
-    try {
-      await flushVaultBeforeLeaving()
-      const result = await vaultService.select(path)
+      try {
+        await flushVaultBeforeLeaving()
+        const result = await vaultService.select(path)
 
-      if (!result.success) {
-        setError(
-          extractErrorMessage(
-            result.error,
-            getI18n().getFixedT(null, 'settings')('phaseI.errors.failedToSelectVault')
+        if (!result.success) {
+          store.setError(
+            extractErrorMessage(
+              result.error,
+              getI18n().getFixedT(null, 'settings')('phaseI.errors.failedToSelectVault')
+            )
           )
-        )
-      } else if (result.vault) {
-        await refreshOpenedVault(result.vault.path)
-      }
+        } else if (result.vault) {
+          await refreshOpenedVault(result.vault.path)
+        }
 
-      return result
-    } catch (err) {
-      const message = extractErrorMessage(
-        err,
-        getI18n().getFixedT(null, 'settings')('phaseI.errors.failedToSelectVault')
-      )
-      setError(message)
-      return { success: false, vault: null, error: message }
-    } finally {
-      setIsLoading(false)
-    }
-  }, [])
+        return result
+      } catch (err) {
+        const message = extractErrorMessage(
+          err,
+          getI18n().getFixedT(null, 'settings')('phaseI.errors.failedToSelectVault')
+        )
+        store.setError(message)
+        return { success: false, vault: null, error: message }
+      } finally {
+        setActionLoading(false)
+      }
+    },
+    [scope]
+  )
 
   /**
    * Close the current vault.
    */
   const closeVault = useCallback(async (): Promise<void> => {
-    setIsLoading(true)
-    setError(null)
+    const store = getVaultScopeStore(scope)
+    setActionLoading(true)
+    store.setError(null)
 
     try {
       await flushVaultBeforeLeaving()
       await vaultService.close()
-      configRevision.current++
-      setConfig(null)
+      clearVaultConfigInStore(scope)
     } catch (err) {
       const message = extractErrorMessage(
         err,
         getI18n().getFixedT(null, 'settings')('phaseI.errors.failedToCloseVault')
       )
-      setError(message)
+      store.setError(message)
     } finally {
-      setIsLoading(false)
+      setActionLoading(false)
     }
-  }, [])
+  }, [scope])
 
   /**
    * Leaves the open vault for `vaultPath` through `open`, the call after which
@@ -311,9 +166,10 @@ export function useVault() {
       options: SwitchVaultOptions,
       open: () => Promise<SelectVaultResponse>
     ): Promise<SelectVaultResponse> => {
+      const store = getVaultScopeStore(scope)
       log.info('Vault switch requested', {
         source: options.source ?? 'unknown',
-        from: latestStatusRef.current?.path ?? null,
+        from: getLatestVaultPath(scope),
         to: vaultPath,
         refused: getVaultSwitchState().pending !== null
       })
@@ -326,8 +182,8 @@ export function useVault() {
           error: getI18n().getFixedT(null, 'settings')('phaseI.errors.failedToSwitchVault')
         }
       }
-      setIsLoading(true)
-      setError(null)
+      setActionLoading(true)
+      store.setError(null)
       // Marks the closed-vault gap as a switch, so App keeps the shell up instead
       // of onboarding, and the incoming vault restores its whole tab session.
       if (vaultPath !== null) {
@@ -349,7 +205,7 @@ export function useVault() {
         switched = result.success
 
         if (!result.success) {
-          setError(
+          store.setError(
             extractErrorMessage(
               result.error,
               getI18n().getFixedT(null, 'settings')('phaseI.errors.failedToSwitchVault')
@@ -365,14 +221,14 @@ export function useVault() {
           err,
           getI18n().getFixedT(null, 'settings')('phaseI.errors.failedToSwitchVault')
         )
-        setError(message)
+        store.setError(message)
         return { success: false, vault: null, error: message }
       } finally {
         if (vaultPath !== null) endVaultSwitch(switched)
-        setIsLoading(false)
+        setActionLoading(false)
       }
     },
-    []
+    [scope]
   )
 
   /**
@@ -410,12 +266,12 @@ export function useVault() {
     ): Promise<SelectVaultResponse> => {
       const folder = vault.suggestedPath.split(/[\\/]/).pop() || vault.suggestedPath
       const target = parentPath ? `${parentPath}/${folder}` : vault.suggestedPath
-      const leaving = target === latestStatusRef.current?.path ? null : target
+      const leaving = target === getLatestVaultPath(scope) ? null : target
       return runSwitch(leaving, { name: vault.name ?? folder, ...options }, () =>
         vaultService.downloadRemote(vault.vaultUuid, parentPath)
       )
     },
-    [runSwitch]
+    [runSwitch, scope]
   )
 
   /**
@@ -436,32 +292,17 @@ export function useVault() {
    * @returns the error message when the update was refused, else null
    */
   const updateConfig = useCallback(
-    async (updates: Partial<VaultConfig>): Promise<string | null> => {
-      try {
-        const revision = configRevision.current
-        const newConfig = await vaultService.updateConfig(updates)
-        if (revision === configRevision.current) {
-          configRevision.current++
-          setConfig(newConfig)
-        }
-        return null
-      } catch (err) {
-        const message = extractErrorMessage(
-          err,
-          getI18n().getFixedT(null, 'settings')('phaseI.errors.failedToUpdateConfig')
-        )
-        setError(message)
-        return message
-      }
-    },
-    []
+    (updates: Partial<VaultConfig>): Promise<string | null> =>
+      updateVaultConfigInStore(scope, updates),
+    [scope]
   )
 
   /**
    * Trigger manual reindex.
    */
   const reindex = useCallback(async (): Promise<void> => {
-    setError(null)
+    const store = getVaultScopeStore(scope)
+    store.setError(null)
 
     try {
       await vaultService.reindex()
@@ -470,22 +311,22 @@ export function useVault() {
         err,
         getI18n().getFixedT(null, 'settings')('phaseI.errors.failedToReindex')
       )
-      setError(message)
+      store.setError(message)
     }
-  }, [])
+  }, [scope])
 
   /**
    * Clear error state.
    */
   const clearError = useCallback(() => {
-    setError(null)
-  }, [])
+    getVaultScopeStore(scope).setError(null)
+  }, [scope])
 
   /**
    * Clear recovery info state.
    */
   const clearRecoveryInfo = useCallback(() => {
-    setRecoveryInfo(null)
+    clearVaultRecoveryInStore()
   }, [])
 
   return {

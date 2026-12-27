@@ -15,14 +15,10 @@ import type {
 } from '@/lib/inbox-client'
 import {
   inboxService,
-  onInboxCaptured,
   onInboxUpdated,
   onInboxArchived,
-  onInboxFiled,
-  onInboxSnoozeDue,
   onInboxTranscriptionComplete,
   onInboxMetadataComplete,
-  onInboxSnoozed,
   type InboxListInput
 } from '@/services/inbox-service'
 import {
@@ -32,6 +28,7 @@ import {
   LIST_GC_TIME,
   STATS_STALE_TIME
 } from './inbox-query-keys'
+import { subscribeInboxQueryEvents } from './inbox-cache-patch'
 import { useAISettingsContext } from '@/contexts/ai-settings-context'
 
 // =============================================================================
@@ -107,50 +104,7 @@ export function useInboxList(options: UseInboxListOptions = {}): UseInboxListRes
   const total = lastPage?.total ?? 0
   const hasMore = lastPage?.hasMore ?? false
 
-  useEffect(() => {
-    const unsubCaptured = onInboxCaptured(() => {
-      void queryClient.invalidateQueries({ queryKey: inboxKeys.lists() })
-      void queryClient.invalidateQueries({ queryKey: inboxKeys.stats() })
-    })
-
-    const unsubUpdated = onInboxUpdated(() => {
-      void queryClient.invalidateQueries({ queryKey: inboxKeys.lists() })
-    })
-
-    const unsubArchived = onInboxArchived(() => {
-      void queryClient.invalidateQueries({ queryKey: inboxKeys.lists() })
-      void queryClient.invalidateQueries({ queryKey: inboxKeys.stats() })
-      void queryClient.invalidateQueries({ queryKey: inboxKeys.archived({}) })
-    })
-
-    const unsubFiled = onInboxFiled(() => {
-      void queryClient.invalidateQueries({ queryKey: inboxKeys.lists() })
-      void queryClient.invalidateQueries({ queryKey: inboxKeys.stats() })
-    })
-
-    const unsubSnoozeDue = onInboxSnoozeDue(() => {
-      void queryClient.invalidateQueries({ queryKey: inboxKeys.lists() })
-      void queryClient.invalidateQueries({ queryKey: inboxKeys.snoozed() })
-    })
-
-    const unsubMetadata = onInboxMetadataComplete(() => {
-      void queryClient.invalidateQueries({ queryKey: inboxKeys.lists() })
-    })
-
-    const unsubTranscription = onInboxTranscriptionComplete(() => {
-      void queryClient.invalidateQueries({ queryKey: inboxKeys.lists() })
-    })
-
-    return () => {
-      unsubCaptured()
-      unsubUpdated()
-      unsubArchived()
-      unsubFiled()
-      unsubSnoozeDue()
-      unsubMetadata()
-      unsubTranscription()
-    }
-  }, [queryClient])
+  useEffect(() => subscribeInboxQueryEvents(queryClient, 'list'), [queryClient])
 
   return {
     items,
@@ -241,25 +195,7 @@ export function useInboxStats(): UseInboxStatsResult {
     staleTime: STATS_STALE_TIME
   })
 
-  useEffect(() => {
-    const unsubCaptured = onInboxCaptured(() => {
-      void queryClient.invalidateQueries({ queryKey: inboxKeys.stats() })
-    })
-
-    const unsubArchived = onInboxArchived(() => {
-      void queryClient.invalidateQueries({ queryKey: inboxKeys.stats() })
-    })
-
-    const unsubFiled = onInboxFiled(() => {
-      void queryClient.invalidateQueries({ queryKey: inboxKeys.stats() })
-    })
-
-    return () => {
-      unsubCaptured()
-      unsubArchived()
-      unsubFiled()
-    }
-  }, [queryClient])
+  useEffect(() => subscribeInboxQueryEvents(queryClient, 'stats'), [queryClient])
 
   return {
     stats: query.data ?? null,
@@ -305,20 +241,7 @@ export function useInboxSnoozed() {
     staleTime: ITEM_STALE_TIME
   })
 
-  useEffect(() => {
-    const unsubSnoozed = onInboxSnoozed(() => {
-      void queryClient.invalidateQueries({ queryKey: inboxKeys.snoozed() })
-    })
-
-    const unsubSnoozeDue = onInboxSnoozeDue(() => {
-      void queryClient.invalidateQueries({ queryKey: inboxKeys.snoozed() })
-    })
-
-    return () => {
-      unsubSnoozed()
-      unsubSnoozeDue()
-    }
-  }, [queryClient])
+  useEffect(() => subscribeInboxQueryEvents(queryClient, 'snoozed'), [queryClient])
 
   return query
 }
@@ -389,14 +312,7 @@ export function useInboxArchived(options: ArchivedListOptions = {}): UseInboxLis
   const total = lastPage?.total ?? 0
   const hasMore = lastPage?.hasMore ?? false
 
-  useEffect(() => {
-    const unsubArchived = onInboxArchived(() => {
-      void queryClient.invalidateQueries({ queryKey: inboxKeys.archived({}) })
-    })
-    return () => {
-      unsubArchived()
-    }
-  }, [queryClient])
+  useEffect(() => subscribeInboxQueryEvents(queryClient, 'archived'), [queryClient])
 
   return {
     items,

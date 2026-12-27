@@ -435,7 +435,9 @@ export function InboxListItem({
   const [isRenaming, setIsRenaming] = useState(false)
   const [contextMenuOpen, setContextMenuOpen] = useState(false)
 
-  const filteredFolders = getFilteredFolders(folders, quickFileQuery, 5)
+  const filteredFolders = isQuickFileActive
+    ? getFilteredFolders(folders, quickFileQuery, 5)
+    : EMPTY_FOLDERS
 
   // For reminder items, show the target title from metadata
   const reminderMetadata =
@@ -486,47 +488,39 @@ export function InboxListItem({
     setIsRenaming(true)
   }
 
-  const row = (
-    <motion.div
-      layout="position"
-      initial={
-        isFreshCapture ? (prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -8 }) : false
-      }
-      animate={{ opacity: 1, y: 0 }}
-      transition={
-        prefersReducedMotion ? { duration: 0 } : { type: 'spring', bounce: 0, duration: 0.35 }
-      }
-      className={cn(
-        'group relative w-full',
-        isFreshCapture && 'fresh-capture-wash',
-        'flex items-center',
-        'gap-2.5',
-        densityConfig.itemPadding,
-        densityConfig.itemRadius,
-        'transition-[background-color,opacity] duration-150 ease-out',
-        'cursor-pointer',
-        isExiting && 'item-removing',
-        'hover:bg-muted active:bg-muted/70',
-        isSelected && [
-          'bg-[var(--user-accent-color)]/[0.04]',
-          'hover:bg-[var(--user-accent-color)]/[0.06]',
-          'ring-1 ring-inset ring-[var(--user-accent-color)]/25'
-        ],
-        !isSelected &&
-          isFocused && ['bg-muted', 'ring-1 ring-inset ring-[var(--user-accent-color)]/40'],
-        item.isStale && 'opacity-60',
-        className
-      )}
-      // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- row is a div inside the grouped section container; switching to li needs a ul parent and restyling
-      role="listitem"
-      tabIndex={isFocused ? 0 : -1}
-      aria-label={t('list.itemAria', { type: typeLabels[item.type], title: displayTitle })}
-      // oxlint-disable-next-line jsx-a11y/role-supports-aria-props -- selection state is exposed to AT here; moving rows to listbox/option semantics is a follow-up
-      aria-selected={isSelected}
-      onClick={handleClick}
-      onKeyDown={handleKeyDown}
-      data-item-id={item.id}
-    >
+  const rowProps = {
+    className: cn(
+      'group relative w-full',
+      isFreshCapture && 'fresh-capture-wash',
+      'flex items-center',
+      'gap-2.5',
+      densityConfig.itemPadding,
+      densityConfig.itemRadius,
+      'transition-[background-color,opacity] duration-150 ease-out',
+      'cursor-pointer',
+      isExiting && 'item-removing',
+      'hover:bg-muted active:bg-muted/70',
+      isSelected && [
+        'bg-[var(--user-accent-color)]/[0.04]',
+        'hover:bg-[var(--user-accent-color)]/[0.06]',
+        'ring-1 ring-inset ring-[var(--user-accent-color)]/25'
+      ],
+      !isSelected &&
+        isFocused && ['bg-muted', 'ring-1 ring-inset ring-[var(--user-accent-color)]/40'],
+      item.isStale && 'opacity-60',
+      className
+    ),
+    role: 'listitem' as const,
+    tabIndex: isFocused ? 0 : -1,
+    'aria-label': t('list.itemAria', { type: typeLabels[item.type], title: displayTitle }),
+    'aria-selected': isSelected,
+    onClick: handleClick,
+    onKeyDown: handleKeyDown,
+    'data-item-id': item.id
+  }
+
+  const rowContent = (
+    <>
       {/* Checkbox */}
       <div
         className={cn(
@@ -699,7 +693,23 @@ export function InboxListItem({
           )}
         </div>
       )}
+    </>
+  )
+
+  const row = isFreshCapture ? (
+    <motion.div
+      initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -8 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={
+        prefersReducedMotion ? { duration: 0 } : { type: 'spring', bounce: 0, duration: 0.35 }
+      }
+      {...rowProps}
+    >
+      {rowContent}
     </motion.div>
+  ) : (
+    // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role, jsx-a11y/role-supports-aria-props -- row is a div inside the grouped section container; selection state is exposed to AT here
+    <div {...rowProps}>{rowContent}</div>
   )
 
   if (!canRename) return row
