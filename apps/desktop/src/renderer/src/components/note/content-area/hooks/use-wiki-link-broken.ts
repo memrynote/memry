@@ -62,9 +62,11 @@ const REFRESH_DEBOUNCE_MS = 400
 
 interface TiptapUpdatePayload {
   transaction?: Transaction
+  appendedTransactions?: Transaction[]
 }
 
 interface TiptapLike {
+  state?: { doc?: unknown }
   view?: EditorView
   editorView?: EditorView
   on?: (event: string, handler: (payload?: TiptapUpdatePayload) => void) => void
@@ -195,8 +197,16 @@ export function useWikiLinkBroken(
 
     const onEditorUpdate = (payload?: TiptapUpdatePayload): void => {
       const tr = payload?.transaction
+      const appendedDocChanged = Boolean(payload?.appendedTransactions?.some((a) => a?.docChanged))
+      const liveDoc = tiptap.state?.doc ?? getLiveTiptapView(tiptap)?.state?.doc
       const oldDoc = tr?.docs?.[0]
-      if (tr?.docChanged && isProseMirrorDoc(oldDoc) && isProseMirrorDoc(tr.doc)) {
+      if (
+        !appendedDocChanged &&
+        tr?.docChanged &&
+        (!liveDoc || tr.doc === liveDoc) &&
+        isProseMirrorDoc(oldDoc) &&
+        isProseMirrorDoc(tr.doc)
+      ) {
         const changed = getTransactionChangedRange(tr, oldDoc)
         if (changed && !isFullDocRange(changed, tr.doc)) {
           const oldBounds = expandToTextblocks(oldDoc, changed.oldFrom, changed.oldTo)

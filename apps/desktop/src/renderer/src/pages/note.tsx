@@ -2129,6 +2129,7 @@ export function NotePage({ noteId }: NotePageProps) {
                       onPersistCurrentMarkdown: review.persistCurrentMarkdown,
                       onPlainMarkdownChange: review.handlePlainMarkdownChange,
                       onLivePlainMarkdownChange: review.followLivePlainMarkdown,
+                      onInvalidateReviewUndo: review.invalidateReviewUndo,
                       onHoveredMarkChange: review.setHoveredMarkId,
                       onMarkPositionsChange: review.setMarkPositions,
                       onReplaceMarksFromYjs: review.replaceMarksFromYjs,

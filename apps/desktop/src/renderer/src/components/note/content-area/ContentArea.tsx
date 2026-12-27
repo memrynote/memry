@@ -891,6 +891,7 @@ const ContentAreaEditor = memo(function ContentAreaEditor({
       : undefined,
     onLiveMarkdownChange: review?.onLivePlainMarkdownChange,
     shouldFollowLiveMarkdown: () => reviewMarksRef.current.length > 0,
+    onSkippedLiveMarkdownChange: review?.onInvalidateReviewUndo,
     onHeadingsChange,
     onInlineTagsChange
   })
@@ -931,15 +932,32 @@ const ContentAreaEditor = memo(function ContentAreaEditor({
     tiptap.view.dispatch(tiptap.state.tr.setMeta('criticMarkupDecorations', true))
   }, [editor, review?.getEditorOffsetForMarkdownSourceOffset, review?.marks, review?.plainMarkdown])
 
+  const onLivePlainMarkdownChangeRef = useRef(review?.onLivePlainMarkdownChange)
+  // oxlint-disable-next-line react/refs -- latest-value ref so the Yjs marks effect can hydrate plainMarkdown on 0 -> >0 transitions without re-subscribing
+  onLivePlainMarkdownChangeRef.current = review?.onLivePlainMarkdownChange
+
   useEffect(() => {
     if (!isReviewEnabled || !yjsDoc || !yjsFragment) return undefined
 
+    let disposed = false
     const origin = criticMarkupYjsOriginRef.current
     const unbindUndo = yjsFragment && bindSuggestionUndo(Y, yjsFragment)
     const array = yjsDoc.getArray(CRITIC_MARKUP_MARKS_ARRAY)
     const remaps = yjsDoc.getMap(CRITIC_UNDO_ANCHORS)
     const applyYjsMarks = (): void => {
-      onReplaceMarksFromYjs?.(readCriticMarkupMarksFromYDoc(yjsDoc, Y))
+      const hadMarks = reviewMarksRef.current.length > 0
+      const nextMarks = readCriticMarkupMarksFromYDoc(yjsDoc, Y)
+      onReplaceMarksFromYjs?.(nextMarks)
+      if (!hadMarks && nextMarks.length > 0 && typeof readMarkdown === 'function') {
+        void Promise.resolve(readMarkdown()).then(
+          (markdown) => {
+            if (!disposed && typeof markdown === 'string') {
+              onLivePlainMarkdownChangeRef.current?.(markdown, false)
+            }
+          },
+          () => {}
+        )
+      }
     }
     const onArrayChange = (event: Y.YArrayEvent<unknown>): void => {
       if (event.transaction.origin !== origin) applyYjsMarks()
@@ -966,6 +984,7 @@ const ContentAreaEditor = memo(function ContentAreaEditor({
       readBody: readMarkdown
     })
     return () => {
+      disposed = true
       remaps.unobserve(applyYjsMarks)
       unbindUndo?.()
       array.unobserve(onArrayChange)

@@ -111,11 +111,25 @@ export function useTagSuggestions({
     tagColorMapRef.current = tagColorMap
     tagIconMapRef.current = tagIconMap
     reconcile()
-    const onUpdate = ({ transaction }: { transaction: any }): void => {
-      if (!transaction?.docChanged) return
-      const oldDoc = transaction.docs?.[0]
+    const onUpdate = ({
+      transaction,
+      appendedTransactions
+    }: {
+      transaction: any
+      appendedTransactions?: any[]
+    }): void => {
+      const appendedDocChanged = Boolean(appendedTransactions?.some((tr) => tr?.docChanged))
+      if (!transaction?.docChanged && !appendedDocChanged) return
+      const oldDoc = transaction?.docs?.[0]
       const doc = tiptap.state?.doc
-      if (!oldDoc || !doc || typeof doc.nodesBetween !== 'function') {
+      if (
+        !transaction?.docChanged ||
+        appendedDocChanged ||
+        !oldDoc ||
+        !doc ||
+        transaction.doc !== doc ||
+        typeof doc.nodesBetween !== 'function'
+      ) {
         reconcile()
         return
       }

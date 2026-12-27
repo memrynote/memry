@@ -184,6 +184,11 @@ interface EditorSyncParams {
    * zero review marks avoid full-document markdown serialization after every keystroke.
    */
   shouldFollowLiveMarkdown?: () => boolean
+  /**
+   * Called on a local doc change when `shouldFollowLiveMarkdown` returns false so
+   * the review controller can invalidate its undo stack without serializing markdown.
+   */
+  onSkippedLiveMarkdownChange?: () => void
   onHeadingsChange?: (headings: HeadingInfo[]) => void
   /**
    * Reports the inline `#tags` in the body. `origin` separates the tag set the
@@ -229,6 +234,7 @@ export function useEditorSync({
   onMarkdownChange,
   onLiveMarkdownChange,
   shouldFollowLiveMarkdown,
+  onSkippedLiveMarkdownChange,
   onHeadingsChange,
   onInlineTagsChange
 }: EditorSyncParams): EditorSyncResult {
@@ -245,6 +251,9 @@ export function useEditorSync({
   const shouldFollowLiveMarkdownRef = useRef(shouldFollowLiveMarkdown)
   // oxlint-disable-next-line react/refs -- latest-value ref so handleChange avoids re-binding when review marks flip
   shouldFollowLiveMarkdownRef.current = shouldFollowLiveMarkdown
+  const onSkippedLiveMarkdownChangeRef = useRef(onSkippedLiveMarkdownChange)
+  // oxlint-disable-next-line react/refs -- latest-value ref so handleChange avoids re-binding when review callbacks change
+  onSkippedLiveMarkdownChangeRef.current = onSkippedLiveMarkdownChange
   const lastTransactionRef = useRef<{
     doc: ProseMirrorNode
     range: ChangedRange | null
@@ -565,29 +574,28 @@ export function useEditorSync({
       onContentChange(getBlocks())
     }
 
-    if (
-      yjsFragment &&
-      onLiveMarkdownChange &&
-      isContentReadyRef.current &&
-      (shouldFollowLiveMarkdownRef.current?.() ?? true)
-    ) {
-      if (isRemoteUpdateRef?.current) liveSawRemoteRef.current = true
-      if (liveDebounceRef.current) clearTimeout(liveDebounceRef.current)
-      liveDebounceRef.current = setTimeout(() => {
-        liveDebounceRef.current = null
-        const local = !liveSawRemoteRef.current
-        liveSawRemoteRef.current = false
-        void serializeMarkdownPreservingSource(
-          editor,
-          // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- BlockNote types blocks against its custom schema generics; this helper takes the structural shape and the editor is any-typed at this seam
-          editor.document as Block[],
-          markdownSourceRef.current,
-          notePath
-        ).then(
-          (markdown) => onLiveMarkdownChange(markdown, local),
-          (error: unknown) => log.error('Failed to convert blocks to markdown', error)
-        )
-      }, 150)
+    if (yjsFragment && onLiveMarkdownChange && isContentReadyRef.current) {
+      if (shouldFollowLiveMarkdownRef.current?.() ?? true) {
+        if (isRemoteUpdateRef?.current) liveSawRemoteRef.current = true
+        if (liveDebounceRef.current) clearTimeout(liveDebounceRef.current)
+        liveDebounceRef.current = setTimeout(() => {
+          liveDebounceRef.current = null
+          const local = !liveSawRemoteRef.current
+          liveSawRemoteRef.current = false
+          void serializeMarkdownPreservingSource(
+            editor,
+            // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- BlockNote types blocks against its custom schema generics; this helper takes the structural shape and the editor is any-typed at this seam
+            editor.document as Block[],
+            markdownSourceRef.current,
+            notePath
+          ).then(
+            (markdown) => onLiveMarkdownChange(markdown, local),
+            (error: unknown) => log.error('Failed to convert blocks to markdown', error)
+          )
+        }, 150)
+      } else if (!isRemoteUpdateRef?.current) {
+        onSkippedLiveMarkdownChangeRef.current?.()
+      }
     }
 
     if (isRemoteUpdateRef?.current) return

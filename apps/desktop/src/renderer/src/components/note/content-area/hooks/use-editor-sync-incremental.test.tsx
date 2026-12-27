@@ -47,9 +47,12 @@ vi.mock('@/services/tauri-event', () => ({
   subscribeToEvents: () => () => {}
 }))
 
+import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state'
+import { serializeCriticMarkup } from '@memry/shared'
 import { withCollaborationIfLive } from '../collaboration-options'
 import { editorSchema } from '../editor-schema'
 import { WIKI_LINK_BROKEN_PLUGIN_KEY, createWikiLinkBrokenPlugin } from '../wiki-link-broken-plugin'
+import { useCriticMarkupReview } from '../../review/use-critic-markup-review'
 import { useEditorSync } from './use-editor-sync'
 import { useTagSuggestions } from './use-tag-suggestions'
 import { useWikiLinkBroken } from './use-wiki-link-broken'
@@ -233,6 +236,66 @@ describe('useEditorSync incremental change and zero-stall debounces', () => {
     })
     expect(foundTarget).toBe('Target Note')
   })
+
+  it('invalidates review undo stack on local typing after deleting the last mark so Cmd+Z does not resurrect it', () => {
+    vi.useFakeTimers()
+    const onMarkdownChange = vi.fn()
+    const { editor, fragment } = createCollabEditor([
+      { id: 'p1', type: 'paragraph', content: 'Hello' }
+    ])
+    const initialWithComment = serializeCriticMarkup('Hello', [
+      {
+        id: 'c1',
+        kind: 'comment',
+        visibleText: 'Hello',
+        body: 'Note',
+        start: 0,
+        end: 5
+      }
+    ])
+
+    const { result } = renderHook(() => {
+      const review = useCriticMarkupReview({
+        markdown: initialWithComment,
+        onMarkdownChange
+      })
+      const sync = useEditorSync({
+        editor,
+        noteId: 'review-undo-note',
+        yjsFragment: fragment,
+        onLiveMarkdownChange: review.followLivePlainMarkdown,
+        shouldFollowLiveMarkdown: () => review.marks.length > 0,
+        onSkippedLiveMarkdownChange: review.invalidateReviewUndo
+      })
+      return { review, sync }
+    })
+    editor.onChange(() => result.current.sync.handleChange())
+
+    expect(result.current.review.marks).toHaveLength(1)
+
+    // Delete the only review mark: undo stack now holds this deletion.
+    act(() => {
+      result.current.review.deleteMark('c1')
+    })
+    expect(result.current.review.marks).toHaveLength(0)
+
+    // User types " world" while live markdown tracking is paused (0 marks).
+    const docGetterSpy = spyOnEditorDocumentGetter()
+    const view = editor._tiptapEditor.view
+    act(() => {
+      view.dispatch(view.state.tr.insertText(' world', findTextPos(editor, 'Hello')))
+      vi.advanceTimersByTime(300)
+    })
+    expect(docGetterSpy).toHaveBeenCalledTimes(0)
+
+    // Pressing Cmd+Z must NOT be hijacked by review undo to resurrect the deleted comment.
+    let hijacked = false
+    act(() => {
+      hijacked = result.current.review.undoLastReviewAction()
+    })
+    expect(hijacked).toBe(false)
+    expect(result.current.review.marks).toHaveLength(0)
+  })
 })
 
 describe('incremental useWikiLinkBroken and useTagSuggestions', () => {
@@ -279,7 +342,56 @@ describe('incremental useWikiLinkBroken and useTagSuggestions', () => {
     expect(WIKI_LINK_BROKEN_PLUGIN_KEY.getState(view.state)?.decorations.find()).toHaveLength(1)
   })
 
-  it('scopes useTagSuggestions reconcile to the changed textblock on typing', () => {
+  it('refreshes broken wiki links when a wikiLink is created inside an appendTransaction', async () => {
+    vi.useFakeTimers()
+    mocks.resolveTitles.mockResolvedValue({})
+    mocks.listCanvases.mockResolvedValue({ canvases: [] })
+
+    const { editor } = createCollabEditor([
+      { type: 'paragraph', content: 'First line' },
+      { type: 'paragraph', content: 'Second line' }
+    ])
+    editor._tiptapEditor.registerPlugin(createWikiLinkBrokenPlugin())
+
+    // Simulate a plugin (like wiki-link-edit-plugin) whose appendTransaction inserts a wikiLink
+    // in paragraph 2 when a meta-tagged edit lands in paragraph 1.
+    const appendLinkMeta = new PluginKey<boolean>('testAppendWikiLink')
+    editor._tiptapEditor.registerPlugin(
+      new Plugin({
+        key: appendLinkMeta,
+        appendTransaction(trs, _oldState, newState) {
+          if (!trs.some((tr) => tr.getMeta(appendLinkMeta))) return null
+          const pos = findTextPos(editor, 'Second line')
+          return newState.tr.insert(
+            pos,
+            newState.schema.nodes.wikiLink.create({ target: 'AppendedMissing', alias: '' })
+          )
+        }
+      })
+    )
+
+    renderHook(() => useWikiLinkBroken(editor))
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(500)
+    })
+    mocks.resolveTitles.mockClear()
+    mocks.resolveTitles.mockResolvedValue({ AppendedMissing: null })
+
+    const view = editor._tiptapEditor.view
+    await act(async () => {
+      view.dispatch(
+        view.state.tr
+          .insertText(' edit', findTextPos(editor, 'First line'))
+          .setMeta(appendLinkMeta, true)
+      )
+      await vi.advanceTimersByTimeAsync(500)
+    })
+
+    expect(mocks.resolveTitles).toHaveBeenCalledWith(['AppendedMissing'])
+    expect(WIKI_LINK_BROKEN_PLUGIN_KEY.getState(view.state)?.decorations.find()).toHaveLength(1)
+  })
+
+  it('scopes useTagSuggestions reconcile to the changed textblock on typing and handles appendTransaction tag creation', () => {
     const { editor, el } = createCollabEditor([
       { type: 'paragraph', content: 'First line' },
       ...Array.from({ length: 40 }, (_, i) => ({
@@ -287,13 +399,39 @@ describe('incremental useWikiLinkBroken and useTagSuggestions', () => {
         content: `Line ${i}`
       }))
     ])
+
+    // Simulate IME RECHECK: a docChanged=false root tx whose appendTransaction creates a hashTag
+    // without an icon attribute.
+    const imeRecheckMeta = new PluginKey<boolean>('testImeRecheck')
+    editor._tiptapEditor.registerPlugin(
+      new Plugin({
+        key: imeRecheckMeta,
+        appendTransaction(trs, _oldState, newState) {
+          if (!trs.some((tr) => tr.getMeta(imeRecheckMeta))) return null
+          const pos = findTextPos(editor, 'Line 5')
+          return newState.tr.insert(
+            pos,
+            newState.schema.nodes.hashTag.create({ tag: 'imeTag', color: 'blue', icon: '' })
+          )
+        }
+      })
+    )
+
     const containerRef = { current: el }
     renderHook(() =>
       useTagSuggestions({
         editor,
         editorContainerRef: containerRef,
-        tagColorMap: new Map([['focus', 'blue']]),
-        tagIconMap: new Map([['focus', 'star']])
+        tagColorMap: new Map([
+          ['focus', 'blue'],
+          ['프로젝트', 'green'],
+          ['imetag', 'purple']
+        ]),
+        tagIconMap: new Map([
+          ['focus', 'star'],
+          ['프로젝트', 'rocket'],
+          ['imetag', 'sparkles']
+        ])
       })
     )
 
@@ -309,19 +447,32 @@ describe('incremental useWikiLinkBroken and useTagSuggestions', () => {
     )
     expect(boundedCall).toBeDefined()
 
-    // Inserting a hashTag node with stale color still reconciles its color + icon.
+    // Case A (IME commit): root tx has docChanged=false, appendTransaction creates hashTag.
     act(() => {
-      const chip = view.state.schema.nodes.hashTag.create({
-        tag: 'focus',
-        color: 'red',
-        icon: ''
-      })
-      view.dispatch(view.state.tr.insert(findTextPos(editor, 'updated'), chip))
+      view.dispatch(view.state.tr.setMeta(imeRecheckMeta, true))
     })
-    let reconciledAttrs: Record<string, unknown> | null = null
+    let imeAttrs: Record<string, unknown> | null = null
     view.state.doc.descendants((node) => {
-      if (node.type.name === 'hashTag') reconciledAttrs = node.attrs
+      if (node.type.name === 'hashTag' && node.attrs.tag === 'imeTag') imeAttrs = node.attrs
     })
-    expect(reconciledAttrs).toMatchObject({ tag: 'focus', color: 'blue', icon: 'star' })
+    expect(imeAttrs).toMatchObject({ tag: 'imeTag', color: 'purple', icon: 'sparkles' })
+
+    // Case B (Space after Hangul tag): root tx inserts ' ' at caret, hashTagInlinePlugin
+    // appendTransaction shrinks the paragraph by replacing `#프로젝트` with a 1-char hashTag node.
+    act(() => {
+      const insertAt = findTextPos(editor, 'updated')
+      const tr1 = view.state.tr.insertText(' #프로젝트', insertAt)
+      tr1.setSelection(TextSelection.create(tr1.doc, insertAt + ' #프로젝트'.length))
+      view.dispatch(tr1)
+      const spaceAt = findTextPos(editor, '#프로젝트')
+      const tr2 = view.state.tr.insertText(' ', spaceAt)
+      tr2.setSelection(TextSelection.create(tr2.doc, spaceAt + 1))
+      view.dispatch(tr2)
+    })
+    let hangulAttrs: Record<string, unknown> | null = null
+    view.state.doc.descendants((node) => {
+      if (node.type.name === 'hashTag' && node.attrs.tag === '프로젝트') hangulAttrs = node.attrs
+    })
+    expect(hangulAttrs).toMatchObject({ tag: '프로젝트', color: 'green', icon: 'rocket' })
   })
 })

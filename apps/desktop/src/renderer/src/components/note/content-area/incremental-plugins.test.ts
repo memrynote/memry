@@ -149,13 +149,16 @@ describe('pm-changed-range helpers', () => {
 describe('incremental criticMarkupDecorations', () => {
   it('avoids DecorationSet.create on typing/selection with 0 marks and maps incrementally with active marks', () => {
     let marks: CriticMarkupMark[] = []
-    let plain = 'Paragraph line 0 with ordinary prose'
+    let plain = 'Paragraph line 0 with unique-word prose'
     const plugin = createCriticMarkupDecorationPlugin(
       () => marks,
       () => plain,
       (offset) => offset
     )
-    let state = createIsolatedState(manyParagraphs(80), [plugin])
+    let state = createIsolatedState(
+      [{ type: 'paragraph', content: plain }, ...manyParagraphs(80)],
+      [plugin]
+    )
 
     const createSpy = vi.spyOn(DecorationSet, 'create')
     const textBetweenSpy = vi.spyOn(Object.getPrototypeOf(state.doc), 'textBetween')
@@ -168,22 +171,23 @@ describe('incremental criticMarkupDecorations', () => {
     expect(textBetweenSpy).toHaveBeenCalledTimes(0)
 
     // Activate a comment mark and refresh via meta.
+    plain = 'Paragraph line 0x with unique-word prose'
+    const start = plain.indexOf('unique-word')
     marks = [
       {
         id: 'c1',
         kind: 'comment',
-        visibleText: 'ordinary',
+        visibleText: 'unique-word',
         body: 'Note',
-        start: 22,
-        end: 30
+        start,
+        end: start + 'unique-word'.length
       }
     ]
-    plain = 'Paragraph line 0x with ordinary prose'
     state = applyTr(state, (tr) => tr.setMeta('criticMarkupDecorations', true))
     expect(createSpy).toHaveBeenCalledTimes(1)
     const afterMeta = CRITIC_MARKUP_PLUGIN_KEY.getState(state)?.decorations.find() ?? []
     expect(afterMeta).toHaveLength(1)
-    expect(state.doc.textBetween(afterMeta[0].from, afterMeta[0].to)).toBe('ordinary')
+    expect(state.doc.textBetween(afterMeta[0].from, afterMeta[0].to)).toBe('unique-word')
 
     // Selection-only tx reuses cached DecorationSet (0 DecorationSet.create, 0 textBetween).
     createSpy.mockClear()
@@ -198,7 +202,19 @@ describe('incremental criticMarkupDecorations', () => {
     expect(textBetweenSpy).toHaveBeenCalledTimes(0)
     const afterType = CRITIC_MARKUP_PLUGIN_KEY.getState(state)?.decorations.find() ?? []
     expect(afterType).toHaveLength(1)
-    expect(state.doc.textBetween(afterType[0].from, afterType[0].to)).toBe('ordinary')
+    expect(state.doc.textBetween(afterType[0].from, afterType[0].to)).toBe('unique-word')
+
+    // Deleting the commented word then retyping it before any meta refresh (same `marks` ref)
+    // must restore the highlight rather than leaving it permanently dropped.
+    const markStart = afterType[0].from
+    const markEnd = afterType[0].to
+    state = applyTr(state, (tr) => tr.delete(markStart, markEnd))
+    expect(CRITIC_MARKUP_PLUGIN_KEY.getState(state)?.decorations.find()).toHaveLength(0)
+
+    state = applyTr(state, (tr) => tr.insertText('unique-word', markStart))
+    const restored = CRITIC_MARKUP_PLUGIN_KEY.getState(state)?.decorations.find() ?? []
+    expect(restored).toHaveLength(1)
+    expect(state.doc.textBetween(restored[0].from, restored[0].to)).toBe('unique-word')
   })
 })
 
@@ -319,6 +335,48 @@ describe('incremental footnote decorations plugin', () => {
     expect(descendantsSpy).toHaveBeenCalledTimes(0)
 
     // Differential check against fresh full scan.
+    const fresh = EditorState.create({
+      doc: state.doc,
+      selection: state.selection,
+      plugins: [createFootnotePlugin()]
+    })
+    expect(serializeDecorations(FOOTNOTE_PLUGIN_KEY.getState(state)?.decorations)).toEqual(
+      serializeDecorations(FOOTNOTE_PLUGIN_KEY.getState(fresh)?.decorations)
+    )
+  })
+
+  it('absorbs an indented continuation paragraph when the separator paragraph between it and a definition is deleted', () => {
+    let state = createIsolatedState(
+      [
+        { type: 'paragraph', content: 'Ref[^a]' },
+        { type: 'paragraph', content: '[^a]: line 1' },
+        { type: 'paragraph', content: 'separator' },
+        { type: 'paragraph', content: '    line 2' }
+      ],
+      [createFootnotePlugin()]
+    )
+
+    expect(FOOTNOTE_PLUGIN_KEY.getState(state)?.definitions.get('a')?.text).toBe('line 1')
+
+    // Delete the entire `blockContainer` holding `separator` so newBounds is empty (from === to).
+    let sepFrom = -1
+    let sepTo = -1
+    state.doc.descendants((node, pos) => {
+      if (node.type.name === 'blockContainer' && node.textContent === 'separator') {
+        sepFrom = pos
+        sepTo = pos + node.nodeSize
+        return false
+      }
+      return true
+    })
+    expect(sepFrom).toBeGreaterThan(-1)
+
+    state = applyTr(state, (tr) => tr.delete(sepFrom, sepTo))
+
+    expect(FOOTNOTE_PLUGIN_KEY.getState(state)?.definitions.get('a')?.text).toBe(
+      'line 1\n    line 2'
+    )
+
     const fresh = EditorState.create({
       doc: state.doc,
       selection: state.selection,

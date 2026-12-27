@@ -1448,7 +1448,16 @@ describe('ContentArea', () => {
     const windowMarks = () => shown.review!.marks.map(({ id, start, end }) => [id, start, end])
     const editorSaves = (text: string) =>
       act(() => vi.mocked(useEditorSync).mock.lastCall![0].onMarkdownChange!(text))
-    return { shown, liveText, windowMarks, editorSaves, windowSaves }
+    return {
+      shown,
+      liveText,
+      setEditorText: (text: string) => {
+        editorText = text
+      },
+      windowMarks,
+      editorSaves,
+      windowSaves
+    }
   }
 
   const docMarks = (doc: Y.Doc) =>
@@ -1571,6 +1580,32 @@ describe('ContentArea', () => {
 
     await waitFor(() => expect(shown.review!.marks[0]?.body).toBe('edited there'))
     expect(windowMarks()).toEqual([['c-1', 16, 20]])
+  })
+
+  it('hydrates plainMarkdown from the live editor when a remote comment arrives on a 0-mark note', async () => {
+    const doc = new Y.Doc()
+    const { shown, setEditorText } = bindReviewWindow(doc, 'Initial paragraph.')
+    expect(shown.review!.marks).toEqual([])
+    expect(shown.review!.plainMarkdown).toBe('Initial paragraph.')
+
+    // Device A types new text while live markdown tracking is paused (0 marks).
+    const updatedBody = 'Initial paragraph.\n\nAdded paragraph with target word.'
+    setEditorText(updatedBody)
+    const targetStart = updatedBody.indexOf('target')
+    const remoteComment: CriticMarkupMark = {
+      id: 'c-remote',
+      kind: 'comment',
+      visibleText: 'target',
+      start: targetStart,
+      end: targetStart + 'target'.length,
+      body: 'remote comment'
+    }
+
+    // Device B adds the first comment via Yjs: marks transition 0 -> 1.
+    act(() => doc.transact(() => writeCriticMarkupMarksToYDoc(doc, [remoteComment]), 'remote'))
+
+    await waitFor(() => expect(shown.review!.marks).toHaveLength(1))
+    await waitFor(() => expect(shown.review!.plainMarkdown).toBe(updatedBody))
   })
 
   it('leaves a comment another device resolved out after typing here, with one copy of each other', async () => {

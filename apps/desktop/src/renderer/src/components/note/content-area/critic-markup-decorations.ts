@@ -140,6 +140,15 @@ export function createCriticMarkupDecorationPlugin(
           return buildState(newState.doc)
         }
 
+        // Rebuild if the edit overlapped an existing mark or some marks are
+        // currently unplaced (e.g. text deleted then undone/retyped within the
+        // 150 ms debounce, where `rebaseMarks` sees no net markdown diff).
+        const touchedExistingMark = prev.decorations.find(changed.oldFrom, changed.oldTo).length > 0
+        const hasUnplacedMarks = prev.decorations.find().length < marks.length
+        if (touchedExistingMark || hasUnplacedMarks) {
+          return buildState(newState.doc)
+        }
+
         return {
           decorations: prev.decorations.map(tr.mapping, newState.doc),
           lastMarks: marks,

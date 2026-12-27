@@ -91,6 +91,22 @@ function rangeHasIndentedContinuation(doc: ProseMirrorNode, from: number, to: nu
   return found
 }
 
+/** O(1) check of the single textblock immediately following `afterPos` for a GFM continuation indent. */
+function nextTextblockIsIndentedContinuation(doc: ProseMirrorNode, afterPos: number): boolean {
+  if (afterPos >= doc.content.size) return false
+  let checked = false
+  let indented = false
+  doc.nodesBetween(afterPos, doc.content.size, (node, pos) => {
+    if (checked) return false
+    if (!node.isTextblock) return true
+    if (pos < afterPos) return false
+    checked = true
+    indented = !node.type.spec.code && CONTINUATION_BLOCK_INDENT.test(node.textContent)
+    return false
+  })
+  return indented
+}
+
 function docHasFootnoteSyntax(doc: ProseMirrorNode): boolean {
   return rangeHasFootnoteSyntax(doc, 0, doc.content.size)
 }
@@ -255,8 +271,13 @@ export function createFootnotePlugin(onHover?: (hover: FootnoteHover | null) => 
           const touchesDef = value.definitionRanges.some(
             (def) => oldBounds.to > def.from && oldBounds.from < def.to
           )
+          const exposedContinuation =
+            value.definitionRanges.length > 0 &&
+            newBounds.from === newBounds.to &&
+            nextTextblockIsIndentedContinuation(newState.doc, newBounds.to)
           if (
             !touchesDef &&
+            !exposedContinuation &&
             !rangeHasIndentedContinuation(newState.doc, newBounds.from, newBounds.to)
           ) {
             const mappedRefs = value.references.map((ref) => ({
