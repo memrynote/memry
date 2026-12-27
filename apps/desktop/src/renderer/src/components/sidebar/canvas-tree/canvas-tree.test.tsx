@@ -1466,4 +1466,92 @@ describe('CanvasTree', () => {
     fireEvent.click(screen.getByText('Alpha'))
     expect(onTargetFolderChange).toHaveBeenLastCalledWith(null)
   })
+
+  it('virtualizes large canvas lists while preserving filtering and row menus', async () => {
+    const manyCanvases = Array.from({ length: 120 }, (_, i) =>
+      canvas({
+        id: `c-${String(i).padStart(3, '0')}`,
+        title: `Board ${String(i).padStart(3, '0')}`
+      })
+    )
+    setData(manyCanvases)
+    renderTree()
+
+    const mountedRows = await rowsRendered()
+    // Virtualized: only a viewport window is mounted rather than all 120 rows.
+    expect(mountedRows.length).toBeGreaterThan(0)
+    expect(mountedRows.length).toBeLessThan(40)
+    expect(screen.getByText('Board 000')).toBeInTheDocument()
+
+    // Context menu builds lazily inside Radix content and works on a virtualized row.
+    const menu = openRowMenu('Board 000')
+    expect(within(menu).getByText('rename')).toBeInTheDocument()
+    // Closing and reopening via the keyboard actions menu rebuilds cleanly without losing items.
+    fireEvent.keyDown(menu, { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByTestId('canvas-tree-menu')).not.toBeInTheDocument())
+    const actionsMenu = await openActionsMenu('Board 000', 'canvasMenu')
+    expect(within(actionsMenu).getByText('rename')).toBeInTheDocument()
+    fireEvent.keyDown(actionsMenu, { key: 'Escape' })
+    await waitFor(() =>
+      expect(screen.queryByTestId('canvas-row-actions-menu')).not.toBeInTheDocument()
+    )
+
+    // Virtual scroll container is mounted above threshold, and root drop sits outside it.
+    const virtualScroll = screen.getByTestId('canvas-tree-virtual-scroll')
+    const rootDrop = screen.getByTestId('canvas-tree-root-drop')
+    expect(virtualScroll.contains(rootDrop)).toBe(false)
+
+    // Filtering still searches every canvas, including rows outside the virtual window.
+    fireEvent.change(screen.getByLabelText('filterPlaceholder'), { target: { value: 'Board 119' } })
+    await waitFor(() => expect(screen.getByText('Board 119')).toBeInTheDocument())
+    expect(screen.getAllByTestId('canvas-tree-row')).toHaveLength(1)
+    // Below threshold after filtering, the nested virtual scroll container disappears.
+    expect(screen.queryByTestId('canvas-tree-virtual-scroll')).not.toBeInTheDocument()
+  })
+
+  it('omits the nested scroll container below the virtualization threshold', async () => {
+    setData([canvas({ id: 'c1', title: 'Alpha' }), canvas({ id: 'c2', title: 'Beta' })])
+    renderTree()
+    await rowsRendered()
+
+    expect(screen.queryByTestId('canvas-tree-virtual-scroll')).not.toBeInTheDocument()
+    const row = screen.getByText('Alpha').closest('[data-testid="canvas-tree-row"]') as HTMLElement
+    expect(row.parentElement?.className ?? '').not.toContain('overflow-y-auto')
+    expect(row.parentElement?.className ?? '').not.toContain('max-h-[40vh]')
+  })
+
+  it('measures dynamic virtualized canvas row heights for scaled fonts and inline rename alerts', async () => {
+    const offsetHeightDesc = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetHeight')
+    Object.defineProperty(HTMLElement.prototype, 'offsetHeight', {
+      configurable: true,
+      get(this: HTMLElement) {
+        if (this.dataset.index === '0') return 56
+        if (this.dataset.index !== undefined) return 44
+        return 0
+      }
+    })
+
+    try {
+      const manyCanvases = Array.from({ length: 80 }, (_, i) =>
+        canvas({
+          id: `c-${String(i).padStart(3, '0')}`,
+          title: `Board ${String(i).padStart(3, '0')}`
+        })
+      )
+      setData(manyCanvases)
+      renderTree()
+      await rowsRendered()
+
+      const virtualScroll = screen.getByTestId('canvas-tree-virtual-scroll')
+      const row1 = virtualScroll.querySelector<HTMLElement>('[data-index="1"]')
+      const row2 = virtualScroll.querySelector<HTMLElement>('[data-index="2"]')
+
+      expect(row1?.style.transform).toBe('translateY(56px)')
+      expect(row2?.style.transform).toBe('translateY(100px)')
+    } finally {
+      if (offsetHeightDesc) {
+        Object.defineProperty(HTMLElement.prototype, 'offsetHeight', offsetHeightDesc)
+      }
+    }
+  })
 })

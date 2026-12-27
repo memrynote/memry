@@ -23,19 +23,8 @@ import { createLogger } from '@/lib/logger'
 import { extractErrorMessage } from '@/lib/ipc-error'
 import { useT } from '@memry/i18n/renderer'
 import { useSidebarNavigation } from '@/hooks/use-sidebar-navigation'
-import type { SidebarItem } from '@/contexts/tabs/types'
 import { canvasService, type CanvasSummary } from '@/services/canvas-service'
 import { canvasFolderService } from '@/services/canvas-folder-service'
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle
-} from '@/components/ui/alert-dialog'
 import {
   buildCanvasTree,
   canDrop,
@@ -43,7 +32,7 @@ import {
   collectFolderPaths,
   filterCanvasTree,
   flattenVisible,
-  folderCanvasCounts,
+  folderCanvasCountsWithOwned,
   folderSubtreeDepth,
   rewriteExpandedFolderPaths,
   rowKeyOf,
@@ -56,10 +45,14 @@ import {
   type FolderPathChange
 } from './canvas-tree-model'
 import { useCanvasTree } from './use-canvas-tree'
-import { CanvasRow } from './canvas-row'
-import { CanvasFolderRow } from './canvas-folder-row'
 import type { CanvasRowEdit } from './canvas-row-name-input'
-import { CANVAS_ROW_INDENT_PX, type CanvasFolderOption } from './folder-options'
+import type { CanvasFolderOption } from './folder-options'
+import {
+  CanvasConfirmDialog,
+  CanvasTreeList,
+  buildCanvasDisplayRows,
+  type CanvasTreeRowHandlers
+} from './canvas-tree-list'
 
 const log = createLogger('SpatialCanvas')
 
@@ -167,61 +160,6 @@ function readDragPayload(transfer: DataTransfer, remembered: CanvasDragPayload |
   } catch {
     return null
   }
-}
-
-// ============================================================================
-// Delete confirmation
-// ============================================================================
-
-interface ConfirmDialogProps {
-  title: string
-  body: string
-  onConfirm: () => Promise<void>
-  onCancel: () => void
-}
-
-function CanvasConfirmDialog({
-  title,
-  body,
-  onConfirm,
-  onCancel
-}: ConfirmDialogProps): React.JSX.Element {
-  const { t } = useT('common')
-  const [submitting, setSubmitting] = React.useState(false)
-
-  return (
-    <AlertDialog open onOpenChange={(open) => !open && !submitting && onCancel()}>
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>{title}</AlertDialogTitle>
-          <AlertDialogDescription>{body}</AlertDialogDescription>
-        </AlertDialogHeader>
-        {/*
-          AlertDialogCancel/Action, never plain buttons. Radix's
-          AlertDialogContent preventDefaults its own auto-focus and focuses
-          `cancelRef` instead — a ref only AlertDialogCancel populates. A footer
-          of plain buttons therefore opens with focus on `document.body`, which
-          ends the keyboard delete path at its last step, and is why every other
-          AlertDialog in this app is built this way.
-        */}
-        <AlertDialogFooter>
-          <AlertDialogCancel onClick={onCancel} disabled={submitting}>
-            {t('button.cancel')}
-          </AlertDialogCancel>
-          <AlertDialogAction
-            className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-            disabled={submitting}
-            onClick={() => {
-              setSubmitting(true)
-              void onConfirm()
-            }}
-          >
-            {t('button.delete')}
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
-  )
 }
 
 // ============================================================================
@@ -343,6 +281,7 @@ export function CanvasTree({
    */
   const [pendingFocus, setPendingFocus] = React.useState<string[] | null>(null)
   const listRef = React.useRef<HTMLDivElement | null>(null)
+  const scrollToKeyRef = React.useRef<((key: string) => boolean) | null>(null)
 
   React.useEffect(() => {
     saveExpanded(expanded)
@@ -390,6 +329,10 @@ export function CanvasTree({
     () => flattenVisible(visibleTree, effectiveExpanded),
     [visibleTree, effectiveExpanded]
   )
+  const displayRows = React.useMemo(
+    () => buildCanvasDisplayRows(rows, effectiveExpanded),
+    [rows, effectiveExpanded]
+  )
   const folderOptions = React.useMemo(() => collectFolderOptions(tree), [tree])
 
   /**
@@ -401,28 +344,38 @@ export function CanvasTree({
    * delete takes them too, so they are counted here as well.
    */
   const trueFolderCounts = React.useMemo(
-    () =>
-      folderCanvasCounts(
-        ownedCanvases.length > 0
-          ? buildCanvasTree([...canvases, ...ownedCanvases], folders, sortMode)
-          : tree
-      ),
-    [tree, canvases, ownedCanvases, folders, sortMode]
+    () => folderCanvasCountsWithOwned(tree, ownedCanvases),
+    [tree, ownedCanvases]
   )
 
-  /** Focuses the first of `keys` that is actually on screen. */
+  /** Focuses the first of `keys` that is actually on screen (scrolling it in if virtualized). */
   const focusRow = React.useCallback((keys: string[]): void => {
-    const list = listRef.current
-    if (!list) return
-    const rendered = Array.from(list.querySelectorAll<HTMLElement>('[data-row-key]'))
+    const focusMounted = (): boolean => {
+      const list = listRef.current
+      if (!list) return false
+      const rendered = Array.from(list.querySelectorAll<HTMLElement>('[data-row-key]'))
+      for (const key of keys) {
+        const row = rendered.find((element) => element.dataset.rowKey === key)
+        if (!row) continue
+        // The row's label button, or — for the empty state's own affordance —
+        // the keyed element itself, which is already a button.
+        const target = row.querySelector<HTMLElement>('[data-slot="sidebar-menu-button"]') ?? row
+        target.focus()
+        return true
+      }
+      return false
+    }
+
+    if (focusMounted()) return
+    const scrollToKey = scrollToKeyRef.current
+    if (!scrollToKey) return
     for (const key of keys) {
-      const row = rendered.find((element) => element.dataset.rowKey === key)
-      if (!row) continue
-      // The row's label button, or — for the empty state's own affordance —
-      // the keyed element itself, which is already a button.
-      const target = row.querySelector<HTMLElement>('[data-slot="sidebar-menu-button"]') ?? row
-      target.focus()
-      return
+      if (scrollToKey(key)) {
+        requestAnimationFrame(() => {
+          focusMounted()
+        })
+        return
+      }
     }
   }, [])
 
@@ -549,6 +502,7 @@ export function CanvasTree({
   const editSessions = React.useRef(0)
   const beginEdit = React.useCallback((target: EditTarget, original: string) => {
     editSessions.current += 1
+    scrollToKeyRef.current?.(editKeyOf(target))
     setEditing({
       target,
       session: editSessions.current,
@@ -859,6 +813,8 @@ export function CanvasTree({
     }
   }, [confirm, t])
 
+  const editingRowKey = editing ? editKeyOf(editing.target) : null
+
   // Rendered beside every state below: a delete started from a row survives the
   // list collapsing to its empty state under it.
   const dialogs = (
@@ -925,6 +881,85 @@ export function CanvasTree({
     )
   }
 
+  const rowHandlers: CanvasTreeRowHandlers = {
+    editFor,
+    isNaming: editing !== null,
+    dropTarget,
+    folderOptions,
+    isActiveItem,
+    onFolderDragStart: (event, target) =>
+      handleDragStart(event, {
+        tree: 'canvas',
+        kind: 'folder',
+        path: target.path,
+        // Measured at dragstart, while the node is in hand: `canDrop`
+        // only ever sees the payload, and the deepest child is what
+        // the depth cap is judged on.
+        subtreeDepth: folderSubtreeDepth(target),
+        materialized: target.materialized
+      }),
+    onFolderDragOver: (event, target) => handleDragOver(event, target.path, target.path),
+    onFolderDrop: (event, target) => handleDrop(event, target.path),
+    onDragEnd: handleDragEnd,
+    onDragLeave: handleDragLeave,
+    onToggleFolder: toggleFolder,
+    onNewCanvas: handleNewCanvas,
+    onNewFolder: handleNewFolder,
+    onSetFolderIcon: (target, icon) => {
+      void run(async () => {
+        // The icon lives ONLY on the row, so a materialized folder
+        // needs one before it can carry an icon at all.
+        await ensureFolderRow(target.path, target.materialized)
+        return canvasFolderService.setIcon({ path: target.path, icon })
+      })
+    },
+    onSetFolderIconColor: (target, iconColor) => {
+      void run(async () => {
+        await ensureFolderRow(target.path, target.materialized)
+        return canvasFolderService.setIconColor({ path: target.path, iconColor })
+      })
+    },
+    onRenameFolder: (target) =>
+      beginEdit(
+        { kind: 'folder', path: target.path, materialized: target.materialized },
+        target.name
+      ),
+    onMoveFolder: handleFolderMove,
+    onDeleteFolder: (target) =>
+      setConfirm({
+        kind: 'delete-folder',
+        node: target,
+        count: trueFolderCounts.get(target.path) ?? target.canvasCount
+      }),
+    onOpenCanvas: (target) => {
+      onTargetFolderChange?.(target.folder ?? null)
+      onCanvasClick?.(target)
+    },
+    onRenameCanvas: (target) =>
+      beginEdit({ kind: 'canvas', id: target.id }, target.title || t('canvas.untitled')),
+    onDuplicateCanvas: (target) => {
+      void run(() => canvasService.duplicate(target.id))
+    },
+    onSetCanvasIcon: (target, icon) => {
+      void run(() => canvasService.update({ id: target.id, icon }))
+    },
+    onSetCanvasIconColor: (target, iconColor) => {
+      void run(() => canvasService.update({ id: target.id, iconColor }))
+    },
+    onMoveCanvas: (target, folder) => {
+      void run(() => canvasService.update({ id: target.id, folder }))
+    },
+    onOpenCanvasExternal: (target) => {
+      void run(() => canvasService.openExternal(target.id))
+    },
+    onRevealCanvasInFinder: (target) => {
+      void run(() => canvasService.revealInFinder(target.id))
+    },
+    onDeleteCanvas: (target) => setConfirm({ kind: 'delete-canvas', canvas: target }),
+    onCanvasDragStart: (event, target) =>
+      handleDragStart(event, { tree: 'canvas', kind: 'canvas', id: target.id })
+  }
+
   return (
     <>
       {showFilter && (
@@ -943,166 +978,24 @@ export function CanvasTree({
         </div>
       )}
 
-      <div
-        ref={listRef}
-        className={cn(
-          'max-h-[40vh] overflow-y-auto overflow-x-hidden [scrollbar-gutter:stable]',
-          className
-        )}
-      >
+      <div ref={listRef} className={className}>
         {rows.length === 0 && (
           <span className="block px-2 py-1.5 text-xs text-muted-foreground">
             {t('canvas.filterNoMatches')}
           </span>
         )}
 
-        {rows.map((node) => {
-          if (node.kind === 'folder') {
-            const isExpanded = effectiveExpanded.has(node.path)
-            return (
-              <React.Fragment key={rowKeyOf(node)}>
-                <CanvasFolderRow
-                  rowKey={rowKeyOf(node)}
-                  node={node}
-                  edit={editFor(rowKeyOf(node))}
-                  isNaming={editing !== null}
-                  isExpanded={isExpanded}
-                  isDropTarget={dropTarget === node.path}
-                  onDragStart={(event, target) =>
-                    handleDragStart(event, {
-                      tree: 'canvas',
-                      kind: 'folder',
-                      path: target.path,
-                      // Measured at dragstart, while the node is in hand: `canDrop`
-                      // only ever sees the payload, and the deepest child is what
-                      // the depth cap is judged on.
-                      subtreeDepth: folderSubtreeDepth(target),
-                      materialized: target.materialized
-                    })
-                  }
-                  onDragEnd={handleDragEnd}
-                  onDragOver={(event, target) => handleDragOver(event, target.path, target.path)}
-                  onDragLeave={handleDragLeave}
-                  onDrop={(event, target) => handleDrop(event, target.path)}
-                  onToggle={toggleFolder}
-                  onNewCanvas={handleNewCanvas}
-                  onNewFolder={handleNewFolder}
-                  onSetIcon={(target, icon) => {
-                    void run(async () => {
-                      // The icon lives ONLY on the row, so a materialized folder
-                      // needs one before it can carry an icon at all.
-                      await ensureFolderRow(target.path, target.materialized)
-                      return canvasFolderService.setIcon({ path: target.path, icon })
-                    })
-                  }}
-                  onSetIconColor={(target, iconColor) => {
-                    void run(async () => {
-                      await ensureFolderRow(target.path, target.materialized)
-                      return canvasFolderService.setIconColor({ path: target.path, iconColor })
-                    })
-                  }}
-                  onRename={(target) =>
-                    beginEdit(
-                      { kind: 'folder', path: target.path, materialized: target.materialized },
-                      target.name
-                    )
-                  }
-                  folderOptions={folderOptions}
-                  onMove={handleFolderMove}
-                  onDelete={(target) =>
-                    setConfirm({
-                      kind: 'delete-folder',
-                      node: target,
-                      count: trueFolderCounts.get(target.path) ?? target.canvasCount
-                    })
-                  }
-                />
-
-                {/*
-                  An expanded folder holding nothing rendered as literally
-                  nothing, which reads as a folder that failed to open. One
-                  quiet line that also does the obvious thing about it.
-                */}
-                {isExpanded && node.children.length === 0 && (
-                  <div
-                    data-testid="canvas-folder-empty"
-                    className="flex items-center gap-2 py-0.5"
-                    style={{
-                      paddingInlineStart: `${(node.depth + 1) * CANVAS_ROW_INDENT_PX + 8}px`
-                    }}
-                  >
-                    <span className="text-[11px] leading-3.5 text-muted-foreground">
-                      {t('canvas.folderEmptyHint')}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => handleNewCanvas(node.path)}
-                      className="rounded-sm text-[11px] leading-3.5 font-medium text-sidebar-section-heading transition-colors text-start hover:text-sidebar-primary"
-                    >
-                      {t('canvas.actions.newCanvasHere')}
-                    </button>
-                  </div>
-                )}
-              </React.Fragment>
-            )
-          }
-
-          const canvas = node.canvas
-          const sidebarItem: SidebarItem = {
-            type: 'canvas',
-            title: canvas.title || t('canvas.untitled'),
-            path: `/canvas/${canvas.id}`,
-            entityId: canvas.id
-          }
-
-          return (
-            <CanvasRow
-              key={rowKeyOf(node)}
-              rowKey={rowKeyOf(node)}
-              canvas={canvas}
-              edit={editFor(rowKeyOf(node))}
-              isNaming={editing !== null}
-              depth={node.depth}
-              isActive={isActiveItem(sidebarItem)}
-              folderOptions={folderOptions}
-              onOpen={(target) => {
-                onTargetFolderChange?.(target.folder ?? null)
-                onCanvasClick?.(target)
-              }}
-              onRename={(target) =>
-                beginEdit({ kind: 'canvas', id: target.id }, target.title || t('canvas.untitled'))
-              }
-              onDuplicate={(target) => {
-                void run(() => canvasService.duplicate(target.id))
-              }}
-              onSetIcon={(target, icon) => {
-                void run(() => canvasService.update({ id: target.id, icon }))
-              }}
-              onSetIconColor={(target, iconColor) => {
-                void run(() => canvasService.update({ id: target.id, iconColor }))
-              }}
-              onMove={(target, folder) => {
-                void run(() => canvasService.update({ id: target.id, folder }))
-              }}
-              onOpenExternal={(target) => {
-                void run(() => canvasService.openExternal(target.id))
-              }}
-              onRevealInFinder={(target) => {
-                void run(() => canvasService.revealInFinder(target.id))
-              }}
-              onDelete={(target) => setConfirm({ kind: 'delete-canvas', canvas: target })}
-              onDragStart={(event, target) =>
-                handleDragStart(event, { tree: 'canvas', kind: 'canvas', id: target.id })
-              }
-              onDragEnd={handleDragEnd}
-            />
-          )
-        })}
+        <CanvasTreeList
+          displayRows={displayRows}
+          editingRowKey={editingRowKey}
+          scrollToKeyRef={scrollToKeyRef}
+          handlers={rowHandlers}
+        />
 
         {/*
-          The way out of a folder. Every other drop target IS a folder, so
-          without a strip of root below the last row a canvas dragged into one
-          could only be dragged deeper.
+          The way out of a folder. Kept outside the virtualized inner scroller
+          so dragging a canvas from the top of a large list to root stays
+          immediately reachable without scrolling to the bottom.
         */}
         <div
           data-testid="canvas-tree-root-drop"

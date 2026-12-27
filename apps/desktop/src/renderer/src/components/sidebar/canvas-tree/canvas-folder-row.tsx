@@ -70,6 +70,7 @@ export interface CanvasFolderRowProps {
   onDragOver: (event: React.DragEvent, node: CanvasTreeFolderNode) => void
   onDragLeave: (event: React.DragEvent) => void
   onDrop: (event: React.DragEvent, node: CanvasTreeFolderNode) => void
+  onOverlayOpenChange?: (rowKey: string, open: boolean) => void
 }
 
 export function CanvasFolderRow({
@@ -92,111 +93,120 @@ export function CanvasFolderRow({
   onDragEnd,
   onDragOver,
   onDragLeave,
-  onDrop
+  onDrop,
+  onOverlayOpenChange
 }: CanvasFolderRowProps): React.JSX.Element {
   const { t } = useT('common')
-  const menus = useRowMenuState()
+  const handleOverlayOpenChange = React.useCallback(
+    (open: boolean) => onOverlayOpenChange?.(rowKey, open),
+    [onOverlayOpenChange, rowKey]
+  )
+  const menus = useRowMenuState(handleOverlayOpenChange)
 
-  /**
-   * Targets this folder may legally move to, judged by the SAME `canDrop` the
-   * drag layer uses.
-   *
-   * Reusing it is the point: the menu and the drag must not disagree about
-   * which moves exist, and `canDrop` already encodes both rules — a folder may
-   * not land in its own subtree (which would detach it), and its DEEPEST
-   * descendant still has to fit under the depth cap once the whole subtree
-   * rides along.
-   */
-  const dragPayload: CanvasDragPayload = {
-    tree: 'canvas',
-    kind: 'folder',
-    path: node.path,
-    subtreeDepth: folderSubtreeDepth(node),
-    materialized: node.materialized
-  }
-  const currentParent = splitFolderPath(node.path).parent
-  const moveItems: CanvasMenuSubItem[] = [
-    {
-      id: 'root',
-      label: t('canvas.actions.moveToRoot'),
-      depth: 0,
-      // Already at the root: a no-op write that would still bump `updatedAt`.
-      disabled: currentParent === null,
-      onSelect: () => onMove(node, null)
-    },
-    ...folderOptions
-      .filter((option) => canDrop(dragPayload, option.path))
-      .map((option) => ({
-        id: option.path,
-        label: option.name,
-        depth: option.depth,
-        disabled: isSameCanvasFolder(option.path, currentParent),
-        onSelect: () => onMove(node, option.path)
-      }))
-  ]
-
-  const entries: CanvasMenuEntry[] = [
-    {
-      kind: 'item',
-      id: 'new-canvas',
-      label: t('canvas.actions.newCanvasHere'),
-      icon: FilePlus,
-      onSelect: () => onNewCanvas(node.path)
-    },
-    {
-      kind: 'item',
-      id: 'new-folder',
-      label: t('canvas.actions.newFolder'),
-      icon: FolderPlus,
-      onSelect: () => onNewFolder(node.path)
-    },
-    { kind: 'separator', id: 'sep-icon' },
-    {
-      kind: 'item',
-      id: 'set-icon',
-      label: t('canvas.actions.setIcon'),
-      icon: Smile,
-      onSelect: () => menus.setPickerOpen(true)
-    },
-    ...(node.icon
-      ? [
-          {
-            kind: 'item' as const,
-            id: 'remove-icon',
-            label: t('canvas.actions.removeIcon'),
-            icon: X,
-            onSelect: () => onSetIcon(node, null)
-          }
-        ]
-      : []),
-    { kind: 'separator', id: 'sep-rename' },
-    {
-      kind: 'item',
-      id: 'rename',
-      label: t('canvas.actions.rename'),
-      icon: Pencil,
-      onSelect: () => onRename(node)
-    },
-    // The ONLY keyboard path to moving a folder: drag and drop offers none.
-    { kind: 'separator', id: 'sep-move' },
-    {
-      kind: 'submenu',
-      id: 'move',
-      label: t('canvas.actions.moveToFolder'),
-      icon: FolderInput,
-      testId: 'canvas-folder-move-menu',
-      items: moveItems
-    },
-    { kind: 'separator', id: 'sep-delete' },
-    {
-      kind: 'item',
-      id: 'delete',
-      label: t('button.delete'),
-      icon: Trash2,
-      destructive: true,
-      onSelect: () => onDelete(node)
+  // Built lazily inside the mounted Radix content so closed rows pay zero cost
+  // and closing menus keep their items until Radix finishes its exit animation.
+  const getEntries = (): CanvasMenuEntry[] => {
+    /**
+     * Targets this folder may legally move to, judged by the SAME `canDrop` the
+     * drag layer uses.
+     *
+     * Reusing it is the point: the menu and the drag must not disagree about
+     * which moves exist, and `canDrop` already encodes both rules — a folder may
+     * not land in its own subtree (which would detach it), and its DEEPEST
+     * descendant still has to fit under the depth cap once the whole subtree
+     * rides along.
+     */
+    const dragPayload: CanvasDragPayload = {
+      tree: 'canvas',
+      kind: 'folder',
+      path: node.path,
+      subtreeDepth: folderSubtreeDepth(node),
+      materialized: node.materialized
     }
-  ]
+    const currentParent = splitFolderPath(node.path).parent
+    const moveItems: CanvasMenuSubItem[] = [
+      {
+        id: 'root',
+        label: t('canvas.actions.moveToRoot'),
+        depth: 0,
+        // Already at the root: a no-op write that would still bump `updatedAt`.
+        disabled: currentParent === null,
+        onSelect: () => onMove(node, null)
+      },
+      ...folderOptions
+        .filter((option) => canDrop(dragPayload, option.path))
+        .map((option) => ({
+          id: option.path,
+          label: option.name,
+          depth: option.depth,
+          disabled: isSameCanvasFolder(option.path, currentParent),
+          onSelect: () => onMove(node, option.path)
+        }))
+    ]
+
+    return [
+      {
+        kind: 'item',
+        id: 'new-canvas',
+        label: t('canvas.actions.newCanvasHere'),
+        icon: FilePlus,
+        onSelect: () => onNewCanvas(node.path)
+      },
+      {
+        kind: 'item',
+        id: 'new-folder',
+        label: t('canvas.actions.newFolder'),
+        icon: FolderPlus,
+        onSelect: () => onNewFolder(node.path)
+      },
+      { kind: 'separator', id: 'sep-icon' },
+      {
+        kind: 'item',
+        id: 'set-icon',
+        label: t('canvas.actions.setIcon'),
+        icon: Smile,
+        onSelect: () => menus.setPickerOpen(true)
+      },
+      ...(node.icon
+        ? [
+            {
+              kind: 'item' as const,
+              id: 'remove-icon',
+              label: t('canvas.actions.removeIcon'),
+              icon: X,
+              onSelect: () => onSetIcon(node, null)
+            }
+          ]
+        : []),
+      { kind: 'separator', id: 'sep-rename' },
+      {
+        kind: 'item',
+        id: 'rename',
+        label: t('canvas.actions.rename'),
+        icon: Pencil,
+        onSelect: () => onRename(node)
+      },
+      // The ONLY keyboard path to moving a folder: drag and drop offers none.
+      { kind: 'separator', id: 'sep-move' },
+      {
+        kind: 'submenu',
+        id: 'move',
+        label: t('canvas.actions.moveToFolder'),
+        icon: FolderInput,
+        testId: 'canvas-folder-move-menu',
+        items: moveItems
+      },
+      { kind: 'separator', id: 'sep-delete' },
+      {
+        kind: 'item',
+        id: 'delete',
+        label: t('button.delete'),
+        icon: Trash2,
+        destructive: true,
+        onSelect: () => onDelete(node)
+      }
+    ]
+  }
 
   /**
    * Finder/Explorer conventions, fired from whichever control in the row has
@@ -295,7 +305,7 @@ export function CanvasFolderRow({
 
           <CanvasRowActions
             label={t('canvas.actions.folderMenu')}
-            entries={entries}
+            getEntries={getEntries}
             onOpenChange={menus.setActionsOpen}
             isNaming={isNaming}
           />
@@ -303,7 +313,7 @@ export function CanvasFolderRow({
       </ContextMenuTrigger>
 
       <ContextMenuContent data-testid="canvas-tree-menu">
-        <CanvasContextMenuBody entries={entries} />
+        <CanvasContextMenuBody getEntries={getEntries} />
       </ContextMenuContent>
     </ContextMenu>
   )
