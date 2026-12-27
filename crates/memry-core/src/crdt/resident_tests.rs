@@ -348,7 +348,9 @@ fn in_flight_read_does_not_reinsert_after_release_document() {
     db.call_blocking(|conn| {
         let (update, _) = write(conn, "secret-before-purge")?;
         commit(conn, &update)?;
-        let start_purge_gen = lock(&RESIDENT).purge_gen;
+        let start_gen = lock(&RESIDENT)
+            .connection_gen(cache_id)
+            .expect("registered connection");
         let mark = LogMark::read(conn, DAY).expect("log mark");
         let doc = read_document(conn, Some(cache_id), DAY)
             .expect("read_document")
@@ -358,7 +360,7 @@ fn in_flight_read_does_not_reinsert_after_release_document() {
             peek_for_read(cache_id, DAY).is_none(),
             "release_document must evict the document"
         );
-        keep_for_read(cache_id, DAY, mark, doc, start_purge_gen);
+        keep_for_read(cache_id, DAY, mark, doc, start_gen);
         assert!(
             peek_for_read(cache_id, DAY).is_none(),
             "in-flight replay from before purge must not re-insert plaintext"

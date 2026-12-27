@@ -62,18 +62,32 @@ const KEPT: usize = 4;
 static RESIDENT: Mutex<Cache> = Mutex::new(Cache {
     open: Vec::new(),
     kept: Vec::new(),
-    purge_gen: 0,
+    next_gen: 1,
 });
 
 struct Cache {
-    /// The connections that keep bodies: file-backed ones a `Db` owns,
-    /// registered at open and removed as the connection closes.
-    open: Vec<ConnectionId>,
+    /// Open file-backed connections and each connection's monotonic purge
+    /// generation. Closing a connection removes its entry and purging a
+    /// document bumps only that connection's generation, so an in-flight read
+    /// replay started before a purge or close never re-inserts plaintext,
+    /// without unrelated vaults invalidating each other.
+    open: Vec<(ConnectionId, u64)>,
     kept: Vec<Resident>,
-    /// Monotonic counter bumped on every document purge or connection release,
-    /// so an in-flight read replay started before a purge never re-inserts
-    /// decrypted plaintext after `release_document` / `release_connection`.
-    purge_gen: u64,
+    next_gen: u64,
+}
+
+impl Cache {
+    fn alloc_gen(&mut self) -> u64 {
+        let generation = self.next_gen;
+        self.next_gen = self.next_gen.wrapping_add(1);
+        generation
+    }
+
+    fn connection_gen(&self, connection: ConnectionId) -> Option<u64> {
+        self.open
+            .iter()
+            .find_map(|&(id, generation)| (id == connection).then_some(generation))
+    }
 }
 
 /// The address of a `Db`'s connection. Unique while the connection is open,
@@ -151,7 +165,7 @@ pub(crate) fn checkout(
 ) -> Result<Body, CrdtError> {
     epoch::require_write_lock(conn, doc_id)?;
     let connection = connection_id(conn);
-    let key = lock(&RESIDENT).open.contains(&connection).then(|| Key {
+    let key = lock(&RESIDENT).connection_gen(connection).map(|_| Key {
         connection,
         doc_id: doc_id.to_owned(),
         device_id: device_id.to_owned(),
@@ -241,7 +255,7 @@ pub(crate) fn read_document(
     cache_id: Option<ConnectionId>,
     doc_id: &str,
 ) -> Result<Option<Arc<Document>>, CrdtError> {
-    let start_purge_gen = lock(&RESIDENT).purge_gen;
+    let start_gen = cache_id.and_then(|connection| lock(&RESIDENT).connection_gen(connection));
     let snapshot = if conn.is_autocommit() {
         Some(nested_tx::begin_read(conn).map_err(failed("open a read snapshot"))?)
     } else {
@@ -269,14 +283,8 @@ pub(crate) fn read_document(
     let sink: UpdateSink = Arc::new(|_, _| {});
     let document = DocumentRegistry::new(READER_DEVICE_ID, sink).get_or_open(doc_id)?;
     document.apply_durable_updates(plan.blobs())?;
-    if let Some(connection) = cache_id {
-        keep_for_read(
-            connection,
-            doc_id,
-            mark,
-            Arc::clone(&document),
-            start_purge_gen,
-        );
+    if let (Some(connection), Some(start_gen)) = (cache_id, start_gen) {
+        keep_for_read(connection, doc_id, mark, Arc::clone(&document), start_gen);
     }
     Ok(Some(document))
 }
@@ -286,9 +294,7 @@ fn peek_for_read(
     doc_id: &str,
 ) -> Option<(Arc<Document>, LogMark, Option<Vec<u8>>)> {
     let cache = lock(&RESIDENT);
-    if !cache.open.contains(&connection) {
-        return None;
-    }
+    cache.connection_gen(connection)?;
     cache
         .kept
         .iter()
@@ -307,11 +313,11 @@ fn keep_for_read(
     doc_id: &str,
     mark: LogMark,
     document: Arc<Document>,
-    start_purge_gen: u64,
+    start_gen: u64,
 ) {
     let evicted = {
         let mut cache = lock(&RESIDENT);
-        if !cache.open.contains(&connection) || cache.purge_gen != start_purge_gen {
+        if cache.connection_gen(connection) != Some(start_gen) {
             return;
         }
         let key = Key {
@@ -352,7 +358,9 @@ fn keep_for_read(
 /// Lets `conn`, a file-backed connection a `Db` just opened, keep bodies.
 pub(crate) fn open_connection(conn: &Connection) -> ConnectionId {
     let id = connection_id(conn);
-    lock(&RESIDENT).open.push(id);
+    let mut cache = lock(&RESIDENT);
+    let generation = cache.alloc_gen();
+    cache.open.push((id, generation));
     id
 }
 
@@ -361,8 +369,7 @@ pub(crate) fn release_connection(conn: &Connection) {
     let connection = connection_id(conn);
     let evicted = {
         let mut cache = lock(&RESIDENT);
-        cache.purge_gen = cache.purge_gen.wrapping_add(1);
-        cache.open.retain(|open| *open != connection);
+        cache.open.retain(|&(open, _)| open != connection);
         let (gone, kept) = std::mem::take(&mut cache.kept)
             .into_iter()
             .partition(|kept| kept.key.connection == connection);
@@ -377,7 +384,12 @@ pub(crate) fn release_document(conn: &Connection, doc_id: &str) {
     let connection = connection_id(conn);
     let evicted = {
         let mut cache = lock(&RESIDENT);
-        cache.purge_gen = cache.purge_gen.wrapping_add(1);
+        let next_gen = cache.alloc_gen();
+        for (open, generation) in &mut cache.open {
+            if *open == connection {
+                *generation = next_gen;
+            }
+        }
         let (gone, kept) = std::mem::take(&mut cache.kept)
             .into_iter()
             .partition(|kept| kept.key.connection == connection && kept.key.doc_id == doc_id);
