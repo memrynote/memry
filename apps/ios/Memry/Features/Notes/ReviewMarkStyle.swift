@@ -31,9 +31,24 @@ enum ReviewMarkStyle {
     /// any other is read through `shownText`. A substitution's `originalText`
     /// is not in the note, so it is always read through `shownText`.
     static func resolved(_ marks: [ReviewComment], in text: String) -> [ReviewComment] {
+        guard !marks.isEmpty else { return [] }
+        return resolved(marks, index: TextIndex(text))
+    }
+
+    static func resolveAndFilter(
+        _ marks: [ReviewComment], in text: String
+    ) -> (shown: [ReviewComment], unambiguous: [ReviewComment]) {
+        guard !marks.isEmpty else { return ([], []) }
+        let index = TextIndex(text)
+        let shown = resolved(marks, index: index)
+        let unambiguous = shown.filter { index.occursOnce($0.visibleText) }
+        return (shown, unambiguous)
+    }
+
+    private static func resolved(_ marks: [ReviewComment], index: TextIndex) -> [ReviewComment] {
         marks.map { mark in
             var shown = mark
-            if text.range(of: mark.visibleText) == nil {
+            if !index.contains(mark.visibleText) {
                 shown.visibleText = shownText(mark.visibleText)
             }
             shown.originalText = mark.originalText.map(shownText)
@@ -178,10 +193,82 @@ enum ReviewMarkStyle {
     /// The marks whose covered text occurs exactly once in `text`, given as
     /// `resolved` returns them.
     static func unambiguous(_ marks: [ReviewComment], in text: String) -> [ReviewComment] {
-        marks.filter { mark in
-            let needle = mark.visibleText
-            guard !needle.isEmpty, let first = text.range(of: needle) else { return false }
-            return text.range(of: needle, range: first.upperBound..<text.endIndex) == nil
+        guard !marks.isEmpty else { return [] }
+        let index = TextIndex(text)
+        return marks.filter { index.occursOnce($0.visibleText) }
+    }
+
+    /// Reusable UTF-8 byte index over `text` that preserves Swift's grapheme
+    /// boundary and canonical-equivalence semantics (`String.range(of:)`),
+    /// normalizing to NFC lazily only when both `text` and a needle are non-ASCII.
+    private final class TextIndex {
+        private let text: String
+        private let utf8Bytes: Data
+        private let isASCII: Bool
+        private var nfc: (text: String, bytes: Data)?
+
+        init(_ text: String) {
+            self.text = text
+            self.utf8Bytes = Data(text.utf8)
+            self.isASCII = text.utf8.allSatisfy { $0 < 0x80 }
+        }
+
+        private func target(for needle: String) -> (text: String, bytes: Data, needleBytes: Data) {
+            let asciiNeedle = needle.utf8.allSatisfy { $0 < 0x80 }
+            if isASCII || asciiNeedle {
+                return (text, utf8Bytes, Data(needle.utf8))
+            }
+            let resolved: (text: String, bytes: Data)
+            if let cached = nfc {
+                resolved = cached
+            } else {
+                let normalized = text.precomposedStringWithCanonicalMapping
+                let built = (normalized, Data(normalized.utf8))
+                nfc = built
+                resolved = built
+            }
+            let normalizedNeedle = needle.precomposedStringWithCanonicalMapping
+            return (resolved.text, resolved.bytes, Data(normalizedNeedle.utf8))
+        }
+
+        func contains(_ needle: String) -> Bool {
+            guard !needle.isEmpty else { return false }
+            let (haystack, hayBytes, needleBytes) = target(for: needle)
+            guard !needleBytes.isEmpty else { return false }
+            var searchStart = hayBytes.startIndex
+            while searchStart < hayBytes.endIndex,
+                  let range = hayBytes.range(of: needleBytes, in: searchStart ..< hayBytes.endIndex) {
+                if Self.isCharacterBoundary(range, in: haystack) { return true }
+                searchStart = range.lowerBound + 1
+            }
+            return false
+        }
+
+        func occursOnce(_ needle: String) -> Bool {
+            guard !needle.isEmpty else { return false }
+            let (haystack, hayBytes, needleBytes) = target(for: needle)
+            guard !needleBytes.isEmpty else { return false }
+            var searchStart = hayBytes.startIndex
+            var count = 0
+            while searchStart < hayBytes.endIndex,
+                  let range = hayBytes.range(of: needleBytes, in: searchStart ..< hayBytes.endIndex) {
+                if Self.isCharacterBoundary(range, in: haystack) {
+                    count += 1
+                    if count >= 2 { return false }
+                    searchStart = range.upperBound
+                } else {
+                    searchStart = range.lowerBound + 1
+                }
+            }
+            return count == 1
+        }
+
+        private static func isCharacterBoundary(_ byteRange: Range<Data.Index>, in text: String) -> Bool {
+            let start = text.utf8.index(text.utf8.startIndex, offsetBy: byteRange.lowerBound)
+            let end = text.utf8.index(text.utf8.startIndex, offsetBy: byteRange.upperBound)
+            let startValid = start == text.startIndex || start.samePosition(in: text) != nil
+            guard startValid else { return false }
+            return end == text.endIndex || end.samePosition(in: text) != nil
         }
     }
 

@@ -99,6 +99,17 @@ extension NoteReadViewModel {
         }
     }
 
+    func refreshReviewMarks() {
+        guard !comments.isEmpty else {
+            if !shownComments.isEmpty { shownComments = [] }
+            if !unambiguousReviewMarks.isEmpty { unambiguousReviewMarks = [] }
+            return
+        }
+        let result = ReviewMarkStyle.resolveAndFilter(comments, in: exportText)
+        shownComments = result.shown
+        unambiguousReviewMarks = result.unambiguous
+    }
+
     func applyVaultNotes(_ notes: [NoteSummary]) {
         vaultNotes = notes
         vaultTitles = Set(notes.map { $0.title.lowercased() })
@@ -107,6 +118,7 @@ extension NoteReadViewModel {
             notes.compactMap { note in ProjectIconValue.emoji(note.emoji).map { (note.title.lowercased(), $0) } },
             uniquingKeysWith: { first, _ in first }
         )
+        vaultMentionIndex = EditorSuggestions.indexTitles(notes.map(\.title))
     }
 
     func applyVaultTags(_ tags: [TagSummary]) {

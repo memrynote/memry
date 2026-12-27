@@ -50,9 +50,9 @@ struct NotePageContent<EmptyBody: View>: View {
     @State private var brokenLink: String?
     /// The attachments' Extract text and Copy text (Lens, #5979).
     @State private var textExtraction = AttachmentTextExtraction()
-    /// The body's tags as last seen. `nil` until the note is first drawn:
+    /// The body's tags as last seen. Unseeded until the note is first drawn:
     /// opening a note seeds it and writes nothing (desktop's #1454).
-    @State private var inlineTags: (noteId: String, tags: [String])?
+    @State private var inlineTags = InlineTagTracker()
     @Environment(\.requestVaultSync) private var requestVaultSync
     @Environment(\.whiteboards) private var whiteboards
     @Environment(\.journalStore) private var journalStore
@@ -107,6 +107,7 @@ struct NotePageContent<EmptyBody: View>: View {
             drawnGeneration: { model.blocksGeneration }
         ) { await model.reload() }
         let session = bridge.session
+        session.mentionIndex = model.vaultMentionIndex
         session.reloadVault = { await model.reload(refreshVault: true) }
         model.landedWrites = { [weak session] in session?.landedWrites ?? 0 }
         session.tags = model.vaultTagNames
@@ -306,16 +307,12 @@ struct NotePageContent<EmptyBody: View>: View {
     /// A `#tag` typed into the body becomes one of the note's tags, and one
     /// deleted from it stops being one, as on desktop.
     private func syncInlineTags() {
-        let current = InlineTagSync.tags(in: model.blocks)
-        let noteId = detail.summary.id
-        guard let seen = inlineTags, seen.noteId == noteId, let tags = model.metadata?.tags,
-              editorModel.canEdit, metadataModel.canEdit
-        else {
-            if model.metadata != nil { inlineTags = (noteId, current) }
-            return
-        }
-        inlineTags = (noteId, current)
-        guard let next = InlineTagSync.next(noteTags: tags, previous: seen.tags, current: current) else { return }
+        guard let next = inlineTags.nextTags(
+            noteId: detail.summary.id,
+            blocks: model.blocks,
+            noteTags: model.metadata?.tags,
+            canEdit: editorModel.canEdit && metadataModel.canEdit
+        ) else { return }
         Task {
             await metadataModel.setTags(next)
             await model.reload(refreshVault: true)
@@ -379,9 +376,6 @@ struct NotePageEnvironment: ViewModifier {
             )
             .environment(\.taskCards, model.taskCards)
             .environment(\.noteTasks, taskBridge)
-            .environment(
-                \.reviewMarks,
-                ReviewMarkStyle.unambiguous(model.shownComments, in: model.exportText)
-            )
+            .environment(\.reviewMarks, model.unambiguousReviewMarks)
     }
 }

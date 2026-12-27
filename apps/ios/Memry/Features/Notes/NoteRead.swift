@@ -76,11 +76,9 @@ final class NoteReadViewModel {
     private(set) var attachments: [String: BlockAttachment] = [:]
     var attachmentFetches: [String: AttachmentFetchState] = [:]
     private(set) var metadata: NoteMetadata?
-    private var comments: [ReviewComment] = []
-    var shownComments: [ReviewComment] {
-        guard !comments.isEmpty else { return [] }
-        return ReviewMarkStyle.resolved(comments, in: exportText)
-    }
+    private(set) var comments: [ReviewComment] = []
+    var shownComments: [ReviewComment] = []
+    var unambiguousReviewMarks: [ReviewComment] = []
     private(set) var taskCards: [String: TaskCard] = [:]
     private var hasLoaded = false
     @ObservationIgnored private var opening: Task<Void, Never>?
@@ -245,7 +243,10 @@ final class NoteReadViewModel {
         if case let .ready(detail) = phase { blocksRead = detail.body.present }
         if let read = await readTables() { tables = read }
         await loadAttachments()
-        if let read = await readComments() { comments = read }
+        if let read = await readComments() {
+            comments = read
+            refreshReviewMarks()
+        }
         if let read = await readTaskCards() { taskCards = read }
     }
 
@@ -281,6 +282,8 @@ final class NoteReadViewModel {
     var vaultPaths: Set<String> = []
     /// Each note's emoji by lowercased title, cached when `vaultNotes` updates.
     var vaultNoteIcons: [String: String] = [:]
+    /// Pre-folded titles for `@` mention ranking, cached when `vaultNotes` updates.
+    var vaultMentionIndex: [EditorSuggestions.IndexedTitle] = []
 
     /// Every tag's chosen colour, lowercased name to palette name or hex.
     var tagColors: [String: String] = [:]
@@ -334,6 +337,7 @@ final class NoteReadViewModel {
                 blocksRead = bundle.detail.body.present
                 tables = bundle.tables
                 comments = bundle.comments
+                refreshReviewMarks()
                 metadata = bundle.metadata
                 attachments = bundle.attachments
                 taskCards = bundle.taskCards
@@ -342,6 +346,7 @@ final class NoteReadViewModel {
             case .missing:
                 Log.storage.info("a note route resolved to no note")
                 phase = .missing
+                refreshReviewMarks()
                 return
             case .unsupported:
                 break
@@ -355,6 +360,7 @@ final class NoteReadViewModel {
             Log.storage.error("this note could not be read", .code(mapped.code))
             hasLoaded = false
             phase = .unreadable(mapped)
+            refreshReviewMarks()
             return
         }
         let detail: NoteDetail?
@@ -373,17 +379,20 @@ final class NoteReadViewModel {
             hasLoaded = false
             // **Not** `.missing`. The note may be here and may hold anything.
             phase = .unreadable(mapped)
+            refreshReviewMarks()
             return
         }
         guard let detail else {
             Log.storage.info("a note route resolved to no note")
             phase = .missing
+            refreshReviewMarks()
             return
         }
         Log.storage.info("read one note")
         // Before `.ready`, so a binary note never draws as a missing body.
         await loadFile()
         phase = .ready(detail)
+        refreshReviewMarks()
         await loadBlocks()
         await loadMetadata()
         await refreshVaultListsIfNeeded(force: refreshVault)
