@@ -3,6 +3,7 @@
 
 use std::collections::HashMap;
 use std::sync::{Arc, Condvar, Mutex, PoisonError, Weak};
+use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use super::NoteEmbeddingProjector;
@@ -17,6 +18,7 @@ struct PendingState {
     running: bool,
     epoch: u64,
     cancel: Option<CancelToken>,
+    thread: Option<JoinHandle<()>>,
 }
 
 pub(super) struct ChangeDebouncer {
@@ -45,28 +47,50 @@ impl ChangeDebouncer {
         revision: Option<u64>,
         cancel: &CancelToken,
     ) {
-        let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
-        if state.running && state.cancel.as_ref().is_some_and(CancelToken::is_cancelled) {
-            state.due.clear();
-            state.running = false;
+        if cancel.is_cancelled() {
+            return;
         }
-        state
-            .due
-            .insert(note_id, (Instant::now() + self.delay, revision));
-        let need_spawn = !state.running;
-        let epoch = if need_spawn {
-            state.epoch = state.epoch.wrapping_add(1);
-            state.running = true;
-            state.cancel = Some(cancel.clone());
-            state.epoch
-        } else {
-            state.epoch
-        };
-        self.changed.notify_all();
-        drop(state);
+        let mut prev_thread = None;
+        let mut spawned = false;
+        {
+            let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+            if cancel.is_cancelled() {
+                return;
+            }
+            if state.running && state.cancel.as_ref().is_some_and(CancelToken::is_cancelled) {
+                state.due.clear();
+                state.running = false;
+            }
+            state
+                .due
+                .insert(note_id, (Instant::now() + self.delay, revision));
+            if !state.running {
+                prev_thread = state.thread.take();
+                state.epoch = state.epoch.wrapping_add(1);
+                let epoch = state.epoch;
+                state.running = true;
+                state.cancel = Some(cancel.clone());
+                let debouncer = Arc::clone(self);
+                let projector = projector.clone();
+                let cancel = cancel.clone();
+                match std::thread::Builder::new()
+                    .name("embedding-debounce".into())
+                    .spawn(move || debouncer.run(projector, cancel, epoch))
+                {
+                    Ok(handle) => {
+                        state.thread = Some(handle);
+                        spawned = true;
+                    }
+                    Err(error) => {
+                        tracing::warn!(%error, "embedding debounce thread did not start");
+                        state.running = false;
+                    }
+                }
+            }
+            self.changed.notify_all();
+        }
 
-        if need_spawn {
-            let debouncer = Arc::clone(self);
+        if spawned {
             let wake_on_cancel = Arc::clone(self);
             cancel.on_cancel(Arc::new(move || {
                 let _guard = wake_on_cancel
@@ -75,18 +99,29 @@ impl ChangeDebouncer {
                     .unwrap_or_else(PoisonError::into_inner);
                 wake_on_cancel.changed.notify_all();
             }));
-            let projector = projector.clone();
-            let cancel = cancel.clone();
-            if let Err(error) = std::thread::Builder::new()
-                .name("embedding-debounce".into())
-                .spawn(move || debouncer.run(projector, cancel, epoch))
-            {
-                tracing::warn!(%error, "embedding debounce thread did not start");
-                let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
-                if state.epoch == epoch {
-                    state.running = false;
-                }
-            }
+        }
+        if let Some(handle) = prev_thread
+            && handle.thread().id() != std::thread::current().id()
+        {
+            let _ = handle.join();
+        }
+    }
+
+    /// Cancels pending debounced work and joins the worker thread so no cloned `OpenVault`
+    /// outlives `Session::close`.
+    pub(super) fn stop_and_join(&self) {
+        let handle = {
+            let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+            state.due.clear();
+            state.epoch = state.epoch.wrapping_add(1);
+            state.running = false;
+            self.changed.notify_all();
+            state.thread.take()
+        };
+        if let Some(handle) = handle
+            && handle.thread().id() != std::thread::current().id()
+        {
+            let _ = handle.join();
         }
     }
 
@@ -169,5 +204,11 @@ impl ChangeDebouncer {
             };
             projector.flush_debounced(&ready, &cancel);
         }
+    }
+}
+
+impl Drop for ChangeDebouncer {
+    fn drop(&mut self) {
+        self.stop_and_join();
     }
 }

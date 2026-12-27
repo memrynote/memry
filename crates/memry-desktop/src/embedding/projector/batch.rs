@@ -12,8 +12,9 @@ use memry_core::domain::note_embeddings::{EmbeddableNote, NoteEmbeddingBatchItem
 use super::cache::ChunkCache;
 use super::{NoteEmbeddingProjector, Pass, Work};
 
-/// Texts sent per worker IPC round trip during batched backfill / rebuild.
-pub(super) const BACKFILL_TEXT_BATCH: usize = 32;
+/// Texts sent per worker IPC round trip during batched backfill / rebuild. Sized to stay below
+/// `Timing::query_budget` (2 s) on CPU ONNX so interactive queries are not starved.
+pub(super) const BACKFILL_TEXT_BATCH: usize = 16;
 
 struct PreparedNote<'a> {
     note: &'a EmbeddableNote,

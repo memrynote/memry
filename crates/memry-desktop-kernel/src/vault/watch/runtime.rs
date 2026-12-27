@@ -153,7 +153,7 @@ impl VaultWatcher {
     /// The OS watch stops after this returns, on its own thread ([`OsWatch`]).
     pub fn stop(&mut self) {
         self.gate.close();
-        self.stop.store(true, Ordering::Relaxed);
+        self.stop.store(true, Ordering::Release);
         self.handle.wake_stop();
         if let Some(thread) = self.thread.take()
             && thread.join().is_err()
@@ -200,7 +200,7 @@ fn watch(root: &Path, tx: &SyncSender<Msg>, lost: &Arc<Lost>) -> notify::Result<
     match armed {
         Ok(()) => {}
         Err(error) if matches!(error.kind, notify::ErrorKind::MaxFilesWatch) => {
-            lost.limit.store(true, Ordering::Relaxed);
+            lost.limit.store(true, Ordering::Release);
         }
         Err(error) => return Err(error),
     }
@@ -219,14 +219,18 @@ fn queue_event(result: notify::Result<notify::Event>, queue: &SyncSender<Msg>, f
         Ok(event) if event.need_rescan() => Msg::Rescan,
         Ok(event) => Msg::Paths(event.paths),
         Err(error) if matches!(error.kind, notify::ErrorKind::MaxFilesWatch) => {
-            flags.limit.store(true, Ordering::Relaxed);
+            flags.limit.store(true, Ordering::Release);
+            let _ = queue.try_send(Msg::Wake);
             return;
         }
         Err(error) => Msg::Error(error),
     };
     match queue.try_send(msg) {
         Ok(()) => {}
-        Err(TrySendError::Full(_)) => flags.overflow.store(true, Ordering::Relaxed),
+        Err(TrySendError::Full(_)) => {
+            flags.overflow.store(true, Ordering::Release);
+            let _ = queue.try_send(Msg::Wake);
+        }
         Err(TrySendError::Disconnected(_)) => {}
     }
 }
@@ -337,9 +341,9 @@ impl Worker {
         last_poll: Instant,
     ) -> Option<Instant> {
         if force
-            || self.lost.limit.load(Ordering::Relaxed)
-            || self.lost.overflow.load(Ordering::Relaxed)
-            || self.resync.load(Ordering::Relaxed)
+            || self.lost.limit.load(Ordering::Acquire)
+            || self.lost.overflow.load(Ordering::Acquire)
+            || self.resync.load(Ordering::Acquire)
             || debounce.has_overflow()
             || self.reconciler.has_rescan_owed()
         {
@@ -383,7 +387,7 @@ impl Worker {
         // Files removed while the app was closed get the removal a live unlink would have.
         self.rescan(false);
 
-        while !self.stop.load(Ordering::Relaxed) {
+        while !self.stop.load(Ordering::Acquire) {
             let deadline = self.next_deadline(&debounce, force_rescan, last_poll);
             let Some(mut next) = self.recv_next(deadline) else {
                 return;
@@ -417,7 +421,7 @@ impl Worker {
                         self.report(&error, now);
                         self.net.lost_events(now);
                     }
-                    Msg::Resync => {}
+                    Msg::Resync | Msg::Wake => {}
                     Msg::Stop => break,
                 }
                 taken += 1;
@@ -427,10 +431,10 @@ impl Worker {
                     None
                 };
             }
-            if self.stop.load(Ordering::Relaxed) {
+            if self.stop.load(Ordering::Acquire) {
                 break;
             }
-            if self.lost.limit.swap(false, Ordering::Relaxed) {
+            if self.lost.limit.swap(false, Ordering::AcqRel) {
                 self.report(&notify::Error::new(notify::ErrorKind::MaxFilesWatch), now);
                 self.net.lost_events(now);
             }
@@ -451,12 +455,12 @@ impl Worker {
                 }
                 force_rescan = true;
             }
-            if self.resync.swap(false, Ordering::Relaxed) {
+            if self.resync.swap(false, Ordering::AcqRel) {
                 self.reconciler.reported.clear();
                 self.reconciler.clear();
                 force_rescan = true;
             }
-            if self.lost.overflow.swap(false, Ordering::Relaxed)
+            if self.lost.overflow.swap(false, Ordering::AcqRel)
                 | debounce.take_overflow()
                 | std::mem::take(&mut force_rescan)
                 | self.reconciler.take_rescan_owed()

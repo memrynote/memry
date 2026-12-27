@@ -68,6 +68,19 @@ pub struct Inbox {
     overflow: Arc<AtomicBool>,
 }
 
+#[cfg(test)]
+impl Inbox {
+    /// Simulates the post-drain overflow race: flags `overflow` with Release and sends `Wake`.
+    pub(super) fn overflow_waker(&self) -> Box<dyn Fn() + Send + Sync> {
+        let full = self.overflow.clone();
+        let wake = self.wake.clone();
+        Box::new(move || {
+            full.store(true, Ordering::Release);
+            let _ = wake.try_send(InboxMsg::Wake);
+        })
+    }
+}
+
 /// A queue for one session: the sink the watcher reports to, and the consumer's end.
 pub fn inbox(capacity: usize) -> (EventSink, Inbox) {
     let (tx, rx) = sync_channel(capacity);
@@ -76,7 +89,10 @@ pub fn inbox(capacity: usize) -> (EventSink, Inbox) {
     let full = overflow.clone();
     let sink: EventSink = Arc::new(move |event| match tx.try_send(InboxMsg::Event(event)) {
         Ok(()) | Err(TrySendError::Disconnected(_)) => {}
-        Err(TrySendError::Full(_)) => full.store(true, Ordering::Relaxed),
+        Err(TrySendError::Full(_)) => {
+            full.store(true, Ordering::Release);
+            let _ = tx.try_send(InboxMsg::Wake);
+        }
     });
     (sink, Inbox { rx, wake, overflow })
 }
@@ -129,7 +145,7 @@ impl Consumer {
     /// Stops after the fact or the file being applied, and waits. Facts still queued are
     /// dropped: the rows do not hold them, so the next open finds them again.
     pub fn stop(&mut self) {
-        self.stop.store(true, Ordering::Relaxed);
+        self.stop.store(true, Ordering::Release);
         let _ = self.wake.try_send(InboxMsg::Wake);
         if let Some(thread) = self.thread.take()
             && thread.join().is_err()
@@ -242,14 +258,20 @@ impl Run {
                     self.follow_pending = true;
                     self.take(event);
                 }
-                Ok(InboxMsg::Wake) => continue,
+                Ok(InboxMsg::Wake) => {
+                    if self.stopped() {
+                        break;
+                    }
+                    self.note_overflow();
+                }
                 Err(RecvTimeoutError::Timeout) => {
                     if self.resync.owed && self.resync.waiting {
                         self.resync.pass_ended(Instant::now());
                     }
                     if self.follow_pending {
-                        self.follow_pending = false;
                         self.applier.follow_held();
+                        self.follow_pending =
+                            crate::journal::folder_follow::has_held_batch(&self.applier.root);
                     }
                 }
                 Err(RecvTimeoutError::Disconnected) => return,
@@ -267,11 +289,11 @@ impl Run {
     }
 
     fn stopped(&self) -> bool {
-        self.stop.load(Ordering::Relaxed)
+        self.stop.load(Ordering::Acquire)
     }
 
     fn note_overflow(&mut self) {
-        if self.inbox.overflow.swap(false, Ordering::Relaxed) && !self.resync.owed {
+        if self.inbox.overflow.swap(false, Ordering::Acquire) && !self.resync.owed {
             tracing::warn!(
                 scope = "vault_consumer",
                 "the watcher reported faster than the index could follow; resyncing"
@@ -532,5 +554,29 @@ mod tests {
         resync.pass_ended(t0);
         resync.owed = true;
         assert!(resync.due(t0), "a pass that kept up did not reset the wait");
+    }
+
+    /// Regression: overflow flags with Release ordering and attempts a wake send so a consumer
+    /// that drained to idle between `Full` and `overflow.store` wakes and resyncs.
+    #[test]
+    fn inbox_overflow_sets_flag_and_wake_wakes_idle_receiver() {
+        let (sink, inbox) = inbox(1);
+        sink(VaultEvent::Reachable);
+        // Channel is now full: second event triggers overflow.
+        sink(VaultEvent::Reachable);
+        assert!(inbox.overflow.load(Ordering::Acquire));
+        assert!(matches!(
+            inbox.rx.try_recv(),
+            Ok(InboxMsg::Event(VaultEvent::Reachable))
+        ));
+
+        // Simulate consumer blocking in `rx.recv()` while overflow flag + Wake land concurrently.
+        inbox.overflow.store(true, Ordering::Release);
+        let wake = inbox.wake.clone();
+        let rx = inbox.rx;
+        let reader = std::thread::spawn(move || rx.recv().ok());
+        let _ = wake.try_send(InboxMsg::Wake);
+        assert!(matches!(reader.join().unwrap(), Some(InboxMsg::Wake)));
+        assert!(inbox.overflow.swap(false, Ordering::Acquire));
     }
 }

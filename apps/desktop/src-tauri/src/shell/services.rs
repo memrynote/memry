@@ -307,9 +307,15 @@ fn start_telemetry(app: &AppHandle<Wry>) -> Result<(), CommandError> {
     Ok(())
 }
 
+/// Broadcast channel wired to `DesktopReachability` once `Stage::Schedulers` starts so the
+/// telemetry flush loop resets outage backoff immediately on reconnect.
+pub struct TelemetryOnline(pub tokio::sync::broadcast::Sender<()>);
+
 /// Flush every 30 seconds or shortly after an error, refresh the crash marker every minute,
 /// heartbeat every five minutes while the window is focused.
 fn spawn_timers(app: AppHandle<Wry>, service: Arc<Service>, ship: Arc<logship::LogShip>) {
+    let (online_tx, online_rx) = tokio::sync::broadcast::channel(4);
+    app.manage(TelemetryOnline(online_tx));
     let flush_service = service.clone();
     tauri::async_runtime::spawn(async move {
         flush_loop::run_flush_loop(
@@ -318,6 +324,7 @@ fn spawn_timers(app: AppHandle<Wry>, service: Arc<Service>, ship: Arc<logship::L
             FLUSH_INTERVAL,
             ERROR_FLUSH_DEBOUNCE,
             ERROR_FLUSH_COOLDOWN,
+            Some(online_rx),
         )
         .await;
     });

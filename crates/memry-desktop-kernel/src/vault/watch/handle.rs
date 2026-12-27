@@ -17,8 +17,9 @@ pub(super) enum Msg {
     Rehome(String),
     /// The file reported new at this vault-relative path is this note's now.
     Named(String, String),
-    /// Wakes a blocked worker when `resync` or `stop` is flagged.
+    /// Wakes a blocked worker when `resync`, `limit`, `overflow`, or `stop` is flagged.
     Resync,
+    Wake,
     Stop,
 }
 
@@ -99,7 +100,7 @@ impl WatchHandle {
     /// The consumer dropped events: everything reported is forgotten and a rescan with
     /// changes compares the disk with the rows, which hold what was applied.
     pub fn resync(&self) {
-        self.resync.store(true, Ordering::Relaxed);
+        self.resync.store(true, Ordering::Release);
         let _ = self.tx.try_send(Msg::Resync);
     }
 

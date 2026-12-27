@@ -642,9 +642,288 @@ fn debounced_burst_and_chunk_cache_coalesce_inferences_and_match_rebuild() {
     assert_eq!(open.search.note_embedding_count().unwrap(), 64);
     assert_eq!(single_calls.load(Ordering::SeqCst), 0);
     assert!(
-        batch_calls.load(Ordering::SeqCst) <= 5,
-        "64 notes (128 texts) should batch into <=5 calls, got {}",
+        batch_calls.load(Ordering::SeqCst) <= 9,
+        "64 notes (128 texts) should batch into <=9 calls at batch size 16, got {}",
         batch_calls.load(Ordering::SeqCst)
+    );
+    service.stop();
+    session.close();
+}
+
+/// Regression: an in-flight `flush_debounced` yields promptly when `rebuild` starts, and `rebuild`
+/// clears the chunk cache only AFTER acquiring `embed_turn` so it never reuses vectors written by
+/// the yielding flush.
+#[test]
+fn rebuild_yields_in_flight_debounced_flush_and_clears_cache_under_lock() {
+    use memry_desktop::embedding::download::Abort;
+    use memry_desktop::embedding::projector::NoteEmbeddingProjector;
+    use memry_desktop::embedding::service::{
+        EMBEDDING_DIMENSION, EmbedError, EmbeddingService, Engine, ModelLoader, ModelProgress,
+        Timing,
+    };
+    use std::sync::Barrier;
+    use std::sync::atomic::{AtomicBool, AtomicUsize};
+    use std::time::Duration;
+
+    struct GatedEngine {
+        first_hit: Arc<AtomicBool>,
+        entered: Arc<Barrier>,
+        release: Arc<Barrier>,
+        calls: Arc<AtomicUsize>,
+    }
+    impl Engine for GatedEngine {
+        fn embed_text(&mut self, text: &str) -> Result<Vec<f32>, EmbedError> {
+            let n = self.calls.fetch_add(1, Ordering::SeqCst);
+            if !self.first_hit.swap(true, Ordering::SeqCst) {
+                self.entered.wait();
+                self.release.wait();
+            }
+            let tag = (n + 1) as f32 + (text.len() % 7) as f32;
+            Ok(vec![tag; EMBEDDING_DIMENSION])
+        }
+    }
+    struct GatedLoader {
+        first_hit: Arc<AtomicBool>,
+        entered: Arc<Barrier>,
+        release: Arc<Barrier>,
+        calls: Arc<AtomicUsize>,
+    }
+    impl ModelLoader for GatedLoader {
+        fn load(
+            &self,
+            _: &Abort,
+            _: &(dyn Fn(ModelProgress) + Sync),
+        ) -> Result<Box<dyn Engine>, String> {
+            Ok(Box::new(GatedEngine {
+                first_hit: self.first_hit.clone(),
+                entered: self.entered.clone(),
+                release: self.release.clone(),
+                calls: self.calls.clone(),
+            }))
+        }
+        fn downloaded(&self) -> bool {
+            true
+        }
+    }
+
+    let dir = tempfile::tempdir().unwrap();
+    let vault_dir = dir.path().join("vault");
+    fs::create_dir_all(vault_dir.join("notes")).unwrap();
+    fs::create_dir_all(dir.path().join("app")).unwrap();
+    let cfg = Arc::new(memry_desktop::registry::AppConfig::load(
+        dir.path().join("app/memry-config.json"),
+    ));
+    let session =
+        memry_desktop::session::Session::new(memry_desktop::registry::VaultRegistry::new(cfg));
+    let open = session
+        .open(&vault_dir, memry_desktop::session::OpenSource::Select)
+        .unwrap()
+        .vault;
+
+    let note_id = "rebuild_race_note".to_owned();
+    let rel = format!("notes/{note_id}.md");
+    fs::write(
+        open.path.join(&rel),
+        format!("---\nid: {note_id}\ntitle: Race\n---\nBody text for rebuild race test.\n"),
+    )
+    .unwrap();
+    open.vault
+        .db_handle()
+        .call_blocking({
+            let id = note_id.clone();
+            let rel = rel.clone();
+            move |conn| {
+                conn.execute(
+                    "INSERT INTO note_files (note_id, path, file_type, file_size, content_hash, indexed_at)
+                     VALUES (?1, ?2, 'markdown', 80, 'hrace', 1700000000000)",
+                    [id, rel],
+                )
+                .unwrap();
+                Ok::<_, memry_core::api::errors::StorageError>(())
+            }
+        })
+        .unwrap();
+
+    let entered = Arc::new(Barrier::new(2));
+    let release = Arc::new(Barrier::new(2));
+    let calls = Arc::new(AtomicUsize::new(0));
+    let service = EmbeddingService::new(
+        Arc::new(GatedLoader {
+            first_hit: Arc::new(AtomicBool::new(false)),
+            entered: entered.clone(),
+            release: release.clone(),
+            calls: calls.clone(),
+        }),
+        Arc::new(|_| {}),
+        Timing::default(),
+    );
+    let projector = NoteEmbeddingProjector::new_with_debounce(
+        &session,
+        service.clone(),
+        Arc::new(|_| true),
+        Arc::new(|| false),
+        Arc::new(|_| {}),
+        Duration::from_millis(20),
+    );
+    let cancel = CancelToken::default();
+
+    let evt = ProjectionEvent::NoteFileChanged {
+        note_id: note_id.clone(),
+    };
+    projector.published(&evt);
+    projector.project(&evt, &cancel).unwrap();
+
+    // Wait until the debounced flush enters its first inference (holding `embed_turn`).
+    entered.wait();
+    let rebuild_proj = projector.clone();
+    let rebuild_cancel = cancel.clone();
+    let rebuild_thread = std::thread::spawn(move || rebuild_proj.rebuild(&rebuild_cancel));
+    // Give `rebuild` a moment to set `rebuild_waiting` and block on `embed_turn`, then release.
+    std::thread::sleep(Duration::from_millis(20));
+    release.wait();
+
+    let rebuilt = rebuild_thread
+        .join()
+        .unwrap()
+        .expect("rebuild must succeed");
+    assert_eq!(rebuilt.computed, 1);
+    // Flush ran 1 inference before yielding; rebuild cleared the cache AFTER taking `embed_turn`,
+    // so rebuild had to run fresh inferences for both chunk + similarity (>= 3 total calls).
+    assert!(
+        calls.load(Ordering::SeqCst) >= 3,
+        "rebuild reused cached vector from yielding debounced flush (total calls={})",
+        calls.load(Ordering::SeqCst)
+    );
+
+    service.stop();
+    session.close();
+}
+
+/// Regression: `Session::close` joins the tracked debounce thread before recording held vault
+/// refs, so an immediate reopen of the same vault never fails with `SessionError::Held`.
+#[test]
+fn closing_session_joins_debounce_thread_so_reopen_never_holds_vault() {
+    use memry_desktop::embedding::download::Abort;
+    use memry_desktop::embedding::projector::NoteEmbeddingProjector;
+    use memry_desktop::embedding::service::{
+        EMBEDDING_DIMENSION, EmbedError, EmbeddingService, Engine, ModelLoader, ModelProgress,
+        Timing,
+    };
+    use std::sync::Barrier;
+    use std::time::Duration;
+
+    struct SlowEngine {
+        entered: Arc<Barrier>,
+        release: Arc<Barrier>,
+    }
+    impl Engine for SlowEngine {
+        fn embed_text(&mut self, _: &str) -> Result<Vec<f32>, EmbedError> {
+            self.entered.wait();
+            self.release.wait();
+            Ok(vec![0.25; EMBEDDING_DIMENSION])
+        }
+    }
+    struct SlowLoader {
+        entered: Arc<Barrier>,
+        release: Arc<Barrier>,
+    }
+    impl ModelLoader for SlowLoader {
+        fn load(
+            &self,
+            _: &Abort,
+            _: &(dyn Fn(ModelProgress) + Sync),
+        ) -> Result<Box<dyn Engine>, String> {
+            Ok(Box::new(SlowEngine {
+                entered: self.entered.clone(),
+                release: self.release.clone(),
+            }))
+        }
+        fn downloaded(&self) -> bool {
+            true
+        }
+    }
+
+    let dir = tempfile::tempdir().unwrap();
+    let vault_dir = dir.path().join("vault");
+    fs::create_dir_all(vault_dir.join("notes")).unwrap();
+    fs::create_dir_all(dir.path().join("app")).unwrap();
+    let cfg = Arc::new(memry_desktop::registry::AppConfig::load(
+        dir.path().join("app/memry-config.json"),
+    ));
+    let session =
+        memry_desktop::session::Session::new(memry_desktop::registry::VaultRegistry::new(cfg));
+    let open = session
+        .open(&vault_dir, memry_desktop::session::OpenSource::Select)
+        .unwrap()
+        .vault;
+
+    let note_id = "close_join_note".to_owned();
+    let rel = format!("notes/{note_id}.md");
+    fs::write(
+        open.path.join(&rel),
+        format!("---\nid: {note_id}\ntitle: Close Join\n---\nBody text for close join test.\n"),
+    )
+    .unwrap();
+    open.vault
+        .db_handle()
+        .call_blocking({
+            let id = note_id.clone();
+            let rel = rel.clone();
+            move |conn| {
+                conn.execute(
+                    "INSERT INTO note_files (note_id, path, file_type, file_size, content_hash, indexed_at)
+                     VALUES (?1, ?2, 'markdown', 80, 'hclose', 1700000000000)",
+                    [id, rel],
+                )
+                .unwrap();
+                Ok::<_, memry_core::api::errors::StorageError>(())
+            }
+        })
+        .unwrap();
+
+    let entered = Arc::new(Barrier::new(2));
+    let release = Arc::new(Barrier::new(2));
+    let service = EmbeddingService::new(
+        Arc::new(SlowLoader {
+            entered: entered.clone(),
+            release: release.clone(),
+        }),
+        Arc::new(|_| {}),
+        Timing::default(),
+    );
+    let projector = NoteEmbeddingProjector::new_with_debounce(
+        &session,
+        service.clone(),
+        Arc::new(|_| true),
+        Arc::new(|| false),
+        Arc::new(|_| {}),
+        Duration::from_millis(20),
+    );
+    let cancel = session.projections().unwrap().cancel_token();
+    drop(open);
+
+    let evt = ProjectionEvent::NoteFileChanged { note_id };
+    projector.published(&evt);
+    projector.project(&evt, &cancel).unwrap();
+
+    // Debounce thread is now actively holding a cloned `OpenVault` inside `flush_debounced`.
+    entered.wait();
+    let release_after_close = std::thread::spawn({
+        let release = release.clone();
+        move || {
+            std::thread::sleep(Duration::from_millis(30));
+            release.wait();
+        }
+    });
+    session.close();
+    release_after_close.join().unwrap();
+
+    // Immediate reopen must succeed (no `SessionError::Held` from a lingering debounce thread).
+    let reopened = session.open(&vault_dir, memry_desktop::session::OpenSource::Select);
+    assert!(
+        reopened.is_ok(),
+        "reopen failed after close (debounce thread held OpenVault): {:?}",
+        reopened.err()
     );
     service.stop();
     session.close();

@@ -9,6 +9,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use memry_core::seams::reachability::{Reachability, ReachabilityObserver, Reachable};
 use tokio::sync::broadcast;
 use tokio::time::Instant;
 
@@ -28,17 +29,23 @@ fn next_interval(base: Duration, failures: u32) -> Duration {
     base.saturating_mul(1u32 << failures.min(16)).min(cap)
 }
 
-pub async fn run_flush_loop(
-    service: Arc<Service>,
-    ship: Arc<LogShip>,
-    interval: Duration,
-    debounce: Duration,
-    cooldown: Duration,
-) {
-    run_flush_loop_with_online(service, ship, interval, debounce, cooldown, None).await;
+/// Subscribes to `reachability` and signals `tx` whenever the host reports online, so the
+/// flush loop resets outage backoff immediately on reconnect.
+pub fn observe_reachability(reachability: &dyn Reachability, tx: broadcast::Sender<()>) {
+    struct OnlineObserver(broadcast::Sender<()>);
+
+    impl ReachabilityObserver for OnlineObserver {
+        fn on_change(&self, state: Reachable) {
+            if state != Reachable::Offline {
+                let _ = self.0.send(());
+            }
+        }
+    }
+
+    reachability.observe(Arc::new(OnlineObserver(tx)));
 }
 
-pub async fn run_flush_loop_with_online(
+pub async fn run_flush_loop(
     service: Arc<Service>,
     ship: Arc<LogShip>,
     interval: Duration,
@@ -171,9 +178,7 @@ mod tests {
     use serde_json::Map;
     use tracing::Level;
 
-    use super::{
-        ERROR_FLUSH_COOLDOWN, ERROR_FLUSH_DEBOUNCE, run_flush_loop, run_flush_loop_with_online,
-    };
+    use super::{ERROR_FLUSH_COOLDOWN, ERROR_FLUSH_DEBOUNCE, observe_reachability, run_flush_loop};
     use crate::telemetry::logship::{Deps, LOG_QUEUE_FILE, LogOrigin, LogShip};
     use crate::telemetry::service::{Context, FLUSH_INTERVAL, Sender, Service};
 
@@ -273,6 +278,7 @@ mod tests {
             FLUSH_INTERVAL,
             ERROR_FLUSH_DEBOUNCE,
             ERROR_FLUSH_COOLDOWN,
+            None,
         ));
         settle().await;
 
@@ -302,6 +308,7 @@ mod tests {
             FLUSH_INTERVAL,
             ERROR_FLUSH_DEBOUNCE,
             ERROR_FLUSH_COOLDOWN,
+            None,
         ));
         settle().await;
 
@@ -333,6 +340,7 @@ mod tests {
             FLUSH_INTERVAL,
             ERROR_FLUSH_DEBOUNCE,
             ERROR_FLUSH_COOLDOWN,
+            None,
         ));
         settle().await;
 
@@ -401,11 +409,33 @@ mod tests {
 
     #[tokio::test(start_paused = true)]
     async fn outage_over_one_hour_backs_off_exponentially_and_resets_on_online() {
+        use memry_core::seams::reachability::{Reachability, ReachabilityObserver, Reachable};
+
+        #[derive(Default)]
+        struct FakeReachability(Mutex<Vec<Arc<dyn ReachabilityObserver>>>);
+        impl FakeReachability {
+            fn notify(&self, state: Reachable) {
+                for observer in self.0.lock().unwrap().iter() {
+                    observer.on_change(state);
+                }
+            }
+        }
+        impl Reachability for FakeReachability {
+            fn current(&self) -> Reachable {
+                Reachable::Offline
+            }
+            fn observe(&self, observer: Arc<dyn ReachabilityObserver>) {
+                self.0.lock().unwrap().push(observer);
+            }
+        }
+
         let dir = tempfile::tempdir().expect("tmp");
         let (service, ship, transport) = setup(&dir);
         transport.status.store(503, Ordering::Relaxed);
+        let reachability = FakeReachability::default();
         let (online_tx, online_rx) = tokio::sync::broadcast::channel(4);
-        let handle = tokio::spawn(run_flush_loop_with_online(
+        observe_reachability(&reachability, online_tx);
+        let handle = tokio::spawn(run_flush_loop(
             service.clone(),
             ship.clone(),
             FLUSH_INTERVAL,
@@ -424,9 +454,14 @@ mod tests {
         assert_eq!(transport.count_path("/telemetry/batch"), 7);
         assert_eq!(service.queue_depth(), 1);
 
-        // Coming back online resets backoff and flushes immediately.
+        // Offline notification does not reset backoff.
+        reachability.notify(Reachable::Offline);
+        settle().await;
+        assert_eq!(transport.count_path("/telemetry/batch"), 7);
+
+        // Coming back online via reachability resets backoff and flushes immediately.
         transport.status.store(202, Ordering::Relaxed);
-        let _ = online_tx.send(());
+        reachability.notify(Reachable::Wifi);
         settle().await;
         assert_eq!(transport.count_path("/telemetry/batch"), 8);
         assert_eq!(service.queue_depth(), 0);
@@ -444,6 +479,7 @@ mod tests {
             FLUSH_INTERVAL,
             ERROR_FLUSH_DEBOUNCE,
             ERROR_FLUSH_COOLDOWN,
+            None,
         ));
         settle().await;
 

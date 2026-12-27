@@ -112,7 +112,7 @@ impl Loop {
     /// CRDT cooldown and automatic passes are not blocked or backing off.
     pub(super) fn arm_snapshot_timer(&mut self) {
         if self.blocked().is_some()
-            || self.backoff_until.is_some_and(|u| u > Instant::now())
+            || self.backoff_until.is_some_and(|u| u >= Instant::now())
             || self.keychain.is_some_and(|w| w.retry_at.is_some())
         {
             self.snapshot_at = None;

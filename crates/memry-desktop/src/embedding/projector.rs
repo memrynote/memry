@@ -125,6 +125,12 @@ impl NoteEmbeddingProjector {
         progress: ProgressSink,
         debounce: Duration,
     ) -> Arc<Self> {
+        let debouncer = ChangeDebouncer::new(debounce);
+        let closing = Arc::clone(&debouncer);
+        session.on_close(
+            "embedding-debounce",
+            Arc::new(move |_| closing.stop_and_join()),
+        );
         Arc::new_cyclic(|this| Self {
             this: this.clone(),
             session: session.clone(),
@@ -137,7 +143,7 @@ impl NoteEmbeddingProjector {
             rebuild_waiting: AtomicBool::new(false),
             embed_turn: Mutex::new(()),
             cache: ChunkCache::default(),
-            debouncer: ChangeDebouncer::new(debounce),
+            debouncer,
         })
     }
 
@@ -151,7 +157,7 @@ impl NoteEmbeddingProjector {
 
     pub(super) fn flush_debounced(&self, entries: &[(String, Option<u64>)], cancel: &CancelToken) {
         let _turn = lock(&self.embed_turn);
-        let Some(work) = self.work(cancel, false) else {
+        let Some(work) = self.work(cancel, true) else {
             return;
         };
         if (self.indexing)() || !self.may_embed(&work) {
@@ -464,10 +470,12 @@ impl Projector for NoteEmbeddingProjector {
     }
 
     fn rebuild(&self, cancel: &CancelToken) -> Result<Rebuilt, String> {
+        self.rebuild_waiting.store(true, Ordering::SeqCst);
+        self.debouncer.clear();
+        let _turn = lock(&self.embed_turn);
         self.rebuild_waiting.store(false, Ordering::SeqCst);
         self.debouncer.clear();
         self.cache.clear();
-        let _turn = lock(&self.embed_turn);
         let Some(work) = self.work(cancel, false) else {
             return Err("Projector database is no longer current".into());
         };
