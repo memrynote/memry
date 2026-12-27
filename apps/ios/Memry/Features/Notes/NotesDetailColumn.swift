@@ -158,8 +158,7 @@ struct NotesDetailColumn: View {
             open: { router.follow($0, in: slot) },
             openTag: { router.show(.tag($0)) },
             noteTasks: model.noteTasks,
-            initialNotes: model.freshNotesForSeed,
-            initialTags: model.freshTagsForSeed
+            linkIndexStore: model.linkIndexStore
         )
         .environment(\.noteInspectorFits, inspectorFits)
         .environment(\.notesPane, NotesPaneContext(router: router, slot: slot))

@@ -88,6 +88,10 @@ final class VaultBrowseViewModel {
         return detailCache.detail(for: noteId)
     }
 
+    /// Vault-scoped shared lookup index so opening notes or journal days reuses
+    /// one off-main-actor index instead of rebuilding 4× per-open tables.
+    @ObservationIgnored let linkIndexStore: VaultLinkIndexStore
+
     private var hasLoaded = false
     @ObservationIgnored private var vaultListsStale = false
     @ObservationIgnored private var vaultListsGeneration = 0
@@ -102,6 +106,7 @@ final class VaultBrowseViewModel {
     func markVaultListsStale() {
         vaultListsGeneration += 1
         vaultListsStale = true
+        linkIndexStore.invalidate()
     }
 
     init(
@@ -113,7 +118,8 @@ final class VaultBrowseViewModel {
         search: (any VaultSearching)? = nil,
         recents: (any SearchRecentsStoring)? = nil,
         opens: (any NoteOpensStoring)? = nil,
-        noteTasks: (any NoteTaskWriting)? = nil
+        noteTasks: (any NoteTaskWriting)? = nil,
+        linkIndexStore: VaultLinkIndexStore? = nil
     ) {
         self.reader = reader
         self.noteTasks = noteTasks
@@ -125,6 +131,7 @@ final class VaultBrowseViewModel {
         self.recents = recents
         self.opens = opens
         self.search = search.map { VaultSearchViewModel(search: $0, source: "notes_list") }
+        self.linkIndexStore = linkIndexStore ?? VaultLinkIndexStore()
     }
 
     /// The production initializer. `AuthRootView` -> `VaultListView` ->
@@ -135,7 +142,8 @@ final class VaultBrowseViewModel {
         filler: (any VaultFilling)? = nil,
         store: (any SecureStore)? = nil,
         semantic: SemanticSearch? = nil,
-        sharedSearch: SharedVaultSearch = .unshared
+        sharedSearch: SharedVaultSearch = .unshared,
+        linkIndexStore: VaultLinkIndexStore? = nil
     ) {
         self.init(
             reader: CoreNotesReader(vault: vault, executor: executor),
@@ -152,7 +160,8 @@ final class VaultBrowseViewModel {
             search: sharedSearch.resolve(vault: vault, executor: executor, semantic: semantic),
             recents: CoreSearchRecents(vault: vault, executor: executor),
             opens: CoreNoteOpens(vault: vault, executor: executor),
-            noteTasks: store.map { CoreNoteTasks(vault: vault, store: $0, executor: executor) }
+            noteTasks: store.map { CoreNoteTasks(vault: vault, store: $0, executor: executor) },
+            linkIndexStore: linkIndexStore ?? VaultLinkIndexStore(vaultId: vault.id())
         )
     }
 
@@ -197,6 +206,7 @@ final class VaultBrowseViewModel {
         }
         if await loadShortcuts(), generation == vaultListsGeneration {
             vaultListsStale = false
+            linkIndexStore.publish(notes: notes, tags: tags)
         }
     }
 
@@ -261,12 +271,16 @@ final class VaultBrowseViewModel {
         Log.storage.info("read a vault outline", .count(notes.count))
         guard !folders.isEmpty || !notes.isEmpty else {
             phase = .empty
-            if generation == vaultListsGeneration { vaultListsStale = false }
+            if generation == vaultListsGeneration {
+                vaultListsStale = false
+                linkIndexStore.publish(notes: [], tags: [])
+            }
             return
         }
         phase = .ready(.build(folders: folders, notes: notes))
         if await loadShortcuts(), generation == vaultListsGeneration {
             vaultListsStale = false
+            linkIndexStore.publish(notes: notes, tags: tags)
         }
     }
 }

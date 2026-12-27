@@ -54,7 +54,8 @@ struct NoteReadView: View {
         noteTasks: (any NoteTaskWriting)? = nil,
         notifications: NotificationCenter = .default,
         initialNotes: [NoteSummary] = [],
-        initialTags: [TagSummary] = []
+        initialTags: [TagSummary] = [],
+        linkIndexStore: VaultLinkIndexStore? = nil
     ) {
         self.open = open
         self.openTag = openTag
@@ -73,7 +74,8 @@ struct NoteReadView: View {
             initialValue: NoteReadViewModel(
                 route: route, reader: reader, filler: filler,
                 reachability: PathReachability.forAttachments,
-                initialNotes: initialNotes, initialTags: initialTags
+                initialNotes: initialNotes, initialTags: initialTags,
+                linkIndexStore: linkIndexStore
             )
         )
         _composer = State(

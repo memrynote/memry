@@ -277,9 +277,13 @@ enum EditorSuggestions {
         let isASCII: Bool
 
         init(_ title: String) {
+            self.init(title: title, lower: title.lowercased())
+        }
+
+        init(title: String, lower: String) {
             self.title = title
-            self.lower = title.lowercased()
-            self.isASCII = self.lower.utf8.allSatisfy { $0 < 0x80 }
+            self.lower = lower
+            self.isASCII = lower.utf8.allSatisfy { $0 < 0x80 }
         }
     }
 

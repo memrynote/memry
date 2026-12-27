@@ -78,6 +78,7 @@ final class VaultSearchSession {
         if let existing = browse, browseKey == nextBrowseKey {
             return (search, existing)
         }
+        browse?.linkIndexStore.clear()
         let created = VaultBrowseViewModel(
             vault: vault,
             executor: executor,
@@ -92,6 +93,7 @@ final class VaultSearchSession {
     }
 
     func release() {
+        browse?.linkIndexStore.clear()
         browse = nil
         browseKey = nil
         search = nil
@@ -110,6 +112,7 @@ struct VaultSearchScope<Content: View>: View {
 
     @State private var session = VaultSearchSession()
     @Environment(\.semanticSearch) private var semanticSearch
+    @Environment(\.firstSyncLanded) private var firstSyncLanded
 
     var body: some View {
         let resolved = session.resolve(
@@ -121,5 +124,14 @@ struct VaultSearchScope<Content: View>: View {
             semantic: semanticSearch as? SemanticSearch
         )
         content(resolved.search, resolved.browse)
+            .onReceive(NotificationCenter.default.publisher(for: NoteReadViewModel.vaultChanged)) { _ in
+                resolved.browse.linkIndexStore.invalidate()
+            }
+            .onReceive(NotificationCenter.default.publisher(for: NoteReadViewModel.titleSaved)) { _ in
+                resolved.browse.linkIndexStore.invalidate()
+            }
+            .onChange(of: firstSyncLanded) {
+                resolved.browse.linkIndexStore.invalidate()
+            }
     }
 }

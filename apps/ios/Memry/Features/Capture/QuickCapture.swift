@@ -132,6 +132,7 @@ final class QuickCapture {
         let title = lines.removeFirst().trimmingCharacters(in: .whitespaces)
         do {
             let id = try await writer.create(title: title, folderPath: LocalSettings.shared.newNotesFolder)
+            NotificationCenter.default.post(name: NoteReadViewModel.vaultChanged, object: nil)
             for line in lines where !line.trimmingCharacters(in: .whitespaces).isEmpty {
                 _ = try await editor?.edit(noteId: id, Self.paragraph(line))
             }

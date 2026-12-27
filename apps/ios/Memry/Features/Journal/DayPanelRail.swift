@@ -144,8 +144,10 @@ private struct JournalMiniMonth: View {
     @Environment(\.calendarStore) private var calendar
     /// The first of the month on show, or `nil` to follow `date`.
     @State private var paged: String?
+    @State private var leaseId = UUID()
 
     private var first: String { paged ?? String(date.prefix(7)) + "-01" }
+    private var monthKey: String { String(first.prefix(7)) }
     private var weekStartsOn: Int { calendar?.weekStartsOn ?? 1 }
 
     var body: some View {
@@ -175,8 +177,11 @@ private struct JournalMiniMonth: View {
             .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         }
         .onChange(of: date) { paged = nil }
-        // A write or a sync pass re-reads a loaded month in the store.
-        .task(id: first) { await store.loadMonth(year: year, month: month) }
+        .onAppear { store.setActiveMonths([monthKey], owner: leaseId) }
+        .onChange(of: monthKey) { _, key in store.setActiveMonths([key], owner: leaseId) }
+        .onDisappear { store.releaseActiveMonths(owner: leaseId) }
+        // A write or a sync pass re-reads the active month in the store.
+        .task(id: first) { await store.loadMonthIfNeeded(year: year, month: month) }
         .accessibilityIdentifier("journal.rail.month")
     }
 

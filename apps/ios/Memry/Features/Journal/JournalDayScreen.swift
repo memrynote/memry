@@ -26,6 +26,7 @@ struct JournalDayScreen: View {
     @State private var titleCollapsed = false
     @State private var fog = JournalFog.Shown()
     @State private var local = LocalSettings.shared
+    @State private var leaseId = UUID()
 
     /// Days kept either side of the shown one (desktop `PREFETCH_DAYS`).
     static let prefetchDays = 1
@@ -70,7 +71,25 @@ struct JournalDayScreen: View {
         .onChange(of: date) { _, day in
             selection = day
             titleCollapsed = false
-            pages.keep(Self.window(around: day))
+            let window = Self.window(around: day)
+            pages.keep(window)
+            registerActiveWindow(around: day)
+            Task { await pages.restoreEvicted(in: window, store: store) }
+        }
+        .onAppear {
+            registerActiveWindow(around: date)
+            let window = Self.window(around: date)
+            let currentDate = date
+            Task {
+                await pages.restoreEvicted(in: window, store: store)
+                if store.reminders[currentDate] == nil {
+                    await store.loadReminders(currentDate)
+                }
+            }
+        }
+        .onDisappear {
+            store.releaseActiveDays(owner: leaseId)
+            store.releaseActiveReminders(owner: leaseId)
         }
         .navigationTitle(titleCollapsed ? JournalCopy.inlineTitle(date) : "")
         .navigationBarTitleDisplayMode(.inline)
@@ -162,6 +181,11 @@ struct JournalDayScreen: View {
         var transaction = Transaction()
         transaction.disablesAnimations = true
         withTransaction(transaction) { router.showDay(day) }
+    }
+
+    private func registerActiveWindow(around day: String) {
+        store.setActiveDays(Set(Self.window(around: day)), owner: leaseId)
+        store.setActiveReminders([day], owner: leaseId)
     }
 
     /// A backlink or wiki link: a journal id shows that day, a note pushes.
