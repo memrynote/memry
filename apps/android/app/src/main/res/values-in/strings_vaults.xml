@@ -9,7 +9,7 @@
     <string name="vaults_open_click_label">Membuka brankas ini di perangkat ini.</string>
     <string name="vaults_empty_title">Brankas Anda tidak dapat dibuka</string>
     <string name="vaults_offline_title">Sambungkan ke internet untuk memuat brankas Anda</string>
-    <string name="vaults_offline_detail">perangkat ini belum memiliki vault. Memry memerlukan koneksi untuk mengunduhnya pertama kali.</string>
+    <string name="vaults_offline_detail">Perangkat ini belum memiliki vault. Memry memerlukan koneksi untuk mengunduhnya pertama kali.</string>
     <string name="vaults_unreadable_title">Brankas Anda tidak dapat dimuat</string>
     <string name="vaults_failed_title">%1$s tidak dapat dibuka</string>
     <string name="vaults_try_again">Coba lagi</string>

@@ -2,17 +2,17 @@
 <resources>
     <string name="unlock_gate_setup_needed_title">Instellen van herstelsleutel vereist</string>
     <string name="unlock_gate_setup_needed_detail">Synchronisatie is gepauzeerd totdat je je herstelsleutel van 24 woorden opslaat.</string>
-    <string name="unlock_gate_setup_needed_action">Set up recovery key</string>
+    <string name="unlock_gate_setup_needed_action">Herstelsleutel instellen</string>
     <string name="unlock_gate_unlock_needed_title">Synchronisatie vergrendeld</string>
     <string name="unlock_gate_unlock_needed_detail">Voer je herstelzin in of scan een ander apparaat om synchronisatie in te schakelen.</string>
     <string name="unlock_gate_unlock_needed_action">Ontgrendel synchronisatie</string>
     <string name="unlock_not_now">Niet nu</string>
     <string name="unlock_setup_intro_plan_title">Je %1$s-abonnement is actief</string>
-    <string name="unlock_setup_intro_default_title">Set up your recovery key</string>
+    <string name="unlock_setup_intro_default_title">Stel je herstelsleutel in</string>
     <string name="unlock_setup_intro_plan_summary">Maak je herstelsleutel van 24 woorden aan om end-to-end versleutelde synchronisatie in te schakelen.</string>
     <string name="unlock_setup_intro_default_summary">Maak een herstelsleutel van 24 woorden aan om je versleutelde kluis op al je apparaten te beschermen.</string>
     <string name="unlock_setup_intro_detail">Je notities worden op dit apparaat versleuteld voordat ze synchroniseren. Memry ziet je sleutel of notities nooit en kan je herstelsleutel niet opnieuw instellen als je die kwijtraakt.</string>
-    <string name="unlock_setup_intro_create">Create recovery key</string>
+    <string name="unlock_setup_intro_create">Herstelsleutel aanmaken</string>
     <string name="unlock_setup_checking">Dit account controleren</string>
     <string name="unlock_setup_establishing">Je account instellen</string>
     <string name="unlock_setup_phrase_title">Schrijf deze 24 woorden op</string>
@@ -25,7 +25,7 @@
     <string name="unlock_setup_confirm_title">Typ er drie terug</string>
     <string name="unlock_setup_confirm_detail">Zodat we allebei weten dat je de woorden van dit scherm hebt meegenomen.</string>
     <string name="unlock_setup_word_label">Woord %1$d</string>
-    <string name="unlock_setup_word_correct">Corrigeren</string>
+    <string name="unlock_setup_word_correct">Correct</string>
     <string name="unlock_setup_word_not_yet">Nog niet</string>
     <string name="unlock_setup_finish">Voltooi de configuratie</string>
     <string name="unlock_setup_show_again">Toon de woorden opnieuw</string>

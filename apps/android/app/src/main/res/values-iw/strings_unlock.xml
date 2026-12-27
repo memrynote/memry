@@ -2,17 +2,17 @@
 <resources>
     <string name="unlock_gate_setup_needed_title">נדרשת הגדרת מפתח שחזור</string>
     <string name="unlock_gate_setup_needed_detail">הסנכרון מושהה עד שתשמור את מפתח השחזור בן 24 המילים שלך.</string>
-    <string name="unlock_gate_setup_needed_action">Set up recovery key</string>
+    <string name="unlock_gate_setup_needed_action">הגדר מפתח שחזור</string>
     <string name="unlock_gate_unlock_needed_title">הסנכרון נעול</string>
     <string name="unlock_gate_unlock_needed_detail">הזן את ביטוי השחזור שלך או סרוק מכשיר אחר כדי להפעיל סנכרון.</string>
     <string name="unlock_gate_unlock_needed_action">פתיחת הסנכרון</string>
     <string name="unlock_not_now">לא עכשיו</string>
     <string name="unlock_setup_intro_plan_title">תוכנית ה-%1$s שלך פעילה</string>
-    <string name="unlock_setup_intro_default_title">Set up your recovery key</string>
+    <string name="unlock_setup_intro_default_title">הגדר את מפתח השחזור שלך</string>
     <string name="unlock_setup_intro_plan_summary">צור את מפתח השחזור בן 24 המילים שלך כדי להפעיל סנכרון מוצפן מקצה לקצה.</string>
     <string name="unlock_setup_intro_default_summary">צור מפתח שחזור בן 24 מילים כדי להגן על הכספת המוצפנת שלך בכל המכשירים.</string>
     <string name="unlock_setup_intro_detail">ההערות שלך מוצפנות במכשיר הזה לפני הסנכרון. Memry לעולם לא רואה את המפתח או את ההערות שלך, ואינו יכול לאפס את מפתח השחזור שלך אם הוא אובד.</string>
-    <string name="unlock_setup_intro_create">Create recovery key</string>
+    <string name="unlock_setup_intro_create">צור מפתח שחזור</string>
     <string name="unlock_setup_checking">בודק את החשבון הזה</string>
     <string name="unlock_setup_establishing">מגדיר את החשבון שלך</string>
     <string name="unlock_setup_phrase_title">יש לרשום את 24 המילים האלה</string>
@@ -25,7 +25,7 @@
     <string name="unlock_setup_confirm_title">יש להקליד שלוש מהן בחזרה</string>
     <string name="unlock_setup_confirm_detail">כדי ששנינו נדע שהמילים יצאו מהמסך הזה איתך.</string>
     <string name="unlock_setup_word_label">מילה %1$d</string>
-    <string name="unlock_setup_word_correct">תיקון</string>
+    <string name="unlock_setup_word_correct">נכון</string>
     <string name="unlock_setup_word_not_yet">עוד לא</string>
     <string name="unlock_setup_finish">סיום ההגדרה</string>
     <string name="unlock_setup_show_again">הצגת המילים שוב</string>

@@ -2,17 +2,17 @@
 <resources>
     <string name="unlock_gate_setup_needed_title">Configurazione della chiave di recupero necessaria</string>
     <string name="unlock_gate_setup_needed_detail">La sincronizzazione è in pausa finché non salvi la tua chiave di recupero di 24 parole.</string>
-    <string name="unlock_gate_setup_needed_action">Set up recovery key</string>
+    <string name="unlock_gate_setup_needed_action">Configura la chiave di recupero</string>
     <string name="unlock_gate_unlock_needed_title">Sincronizzazione bloccata</string>
     <string name="unlock_gate_unlock_needed_detail">Inserisci la tua frase di recupero o scansiona un altro dispositivo per attivare la sincronizzazione.</string>
     <string name="unlock_gate_unlock_needed_action">Sblocca la sincronizzazione</string>
     <string name="unlock_not_now">Non ora</string>
     <string name="unlock_setup_intro_plan_title">Il tuo piano %1$s è attivo</string>
-    <string name="unlock_setup_intro_default_title">Set up your recovery key</string>
+    <string name="unlock_setup_intro_default_title">Configura la tua chiave di recupero</string>
     <string name="unlock_setup_intro_plan_summary">Crea la tua chiave di recupero di 24 parole per attivare la sincronizzazione crittografata end-to-end.</string>
     <string name="unlock_setup_intro_default_summary">Crea una chiave di recupero di 24 parole per proteggere il tuo vault crittografato su tutti i dispositivi.</string>
     <string name="unlock_setup_intro_detail">Le tue note vengono crittografate su questo dispositivo prima della sincronizzazione. Memry non vede mai la tua chiave o le tue note e non può reimpostare la chiave di recupero se va persa.</string>
-    <string name="unlock_setup_intro_create">Create recovery key</string>
+    <string name="unlock_setup_intro_create">Crea chiave di recupero</string>
     <string name="unlock_setup_checking">Verifica di questo account</string>
     <string name="unlock_setup_establishing">Configurazione dell\'account</string>
     <string name="unlock_setup_phrase_title">Scrivi queste 24 parole</string>
@@ -25,7 +25,7 @@
     <string name="unlock_setup_confirm_title">Riscrivine tre</string>
     <string name="unlock_setup_confirm_detail">Così sappiamo entrambi che le parole sono uscite da questo schermo con te.</string>
     <string name="unlock_setup_word_label">Parola %1$d</string>
-    <string name="unlock_setup_word_correct">Correggi</string>
+    <string name="unlock_setup_word_correct">Corretto</string>
     <string name="unlock_setup_word_not_yet">Non ancora</string>
     <string name="unlock_setup_finish">Completa la configurazione</string>
     <string name="unlock_setup_show_again">Mostra di nuovo le parole</string>

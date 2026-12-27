@@ -2,17 +2,17 @@
 <resources>
     <string name="unlock_gate_setup_needed_title">Je třeba nastavit klíč pro obnovení</string>
     <string name="unlock_gate_setup_needed_detail">Synchronizace je pozastavena, dokud si neuložíte 24slovný klíč pro obnovení.</string>
-    <string name="unlock_gate_setup_needed_action">Set up recovery key</string>
+    <string name="unlock_gate_setup_needed_action">Nastavit klíč pro obnovení</string>
     <string name="unlock_gate_unlock_needed_title">Synchronizace je zamčená</string>
     <string name="unlock_gate_unlock_needed_detail">Zadejte frázi pro obnovení nebo naskenujte jiné zařízení pro zapnutí synchronizace.</string>
     <string name="unlock_gate_unlock_needed_action">Odemknout synchronizaci</string>
     <string name="unlock_not_now">Teď ne</string>
     <string name="unlock_setup_intro_plan_title">Váš tarif %1$s je aktivní</string>
-    <string name="unlock_setup_intro_default_title">Set up your recovery key</string>
+    <string name="unlock_setup_intro_default_title">Nastavte si klíč pro obnovení</string>
     <string name="unlock_setup_intro_plan_summary">Vytvořte 24slovný klíč pro obnovení a zapněte end-to-end šifrovanou synchronizaci.</string>
     <string name="unlock_setup_intro_default_summary">Vytvořte 24slovný klíč pro obnovení na ochranu vašeho šifrovaného trezoru napříč zařízeními.</string>
     <string name="unlock_setup_intro_detail">Vaše poznámky se na tomto zařízení šifrují ještě před synchronizací. Memry nikdy nevidí váš klíč ani poznámky a nemůže obnovit ztracený klíč pro obnovení.</string>
-    <string name="unlock_setup_intro_create">Create recovery key</string>
+    <string name="unlock_setup_intro_create">Vytvořit klíč pro obnovení</string>
     <string name="unlock_setup_checking">Kontrola tohoto účtu</string>
     <string name="unlock_setup_establishing">Nastavování účtu</string>
     <string name="unlock_setup_phrase_title">Zapište si těchto 24 slov</string>
@@ -25,7 +25,7 @@
     <string name="unlock_setup_confirm_title">Napište tři z nich zpět</string>
     <string name="unlock_setup_confirm_detail">Abychom oba věděli, že slova máte u sebe.</string>
     <string name="unlock_setup_word_label">Slovo %1$d</string>
-    <string name="unlock_setup_word_correct">Opravit</string>
+    <string name="unlock_setup_word_correct">Správně</string>
     <string name="unlock_setup_word_not_yet">Zatím ne</string>
     <string name="unlock_setup_finish">Dokončit nastavení</string>
     <string name="unlock_setup_show_again">Znovu zobrazit slova</string>

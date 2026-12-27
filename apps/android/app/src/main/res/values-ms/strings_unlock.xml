@@ -2,17 +2,17 @@
 <resources>
     <string name="unlock_gate_setup_needed_title">Persediaan kunci pemulihan diperlukan</string>
     <string name="unlock_gate_setup_needed_detail">Penyegerakan dijeda sehingga anda menyimpan kunci pemulihan 24 perkataan anda.</string>
-    <string name="unlock_gate_setup_needed_action">Set up recovery key</string>
+    <string name="unlock_gate_setup_needed_action">Sediakan kunci pemulihan</string>
     <string name="unlock_gate_unlock_needed_title">Penyegerakan dikunci</string>
     <string name="unlock_gate_unlock_needed_detail">Masukkan frasa pemulihan anda atau imbas peranti lain untuk menghidupkan penyegerakan.</string>
     <string name="unlock_gate_unlock_needed_action">Buka kunci segerak</string>
     <string name="unlock_not_now">Bukan sekarang</string>
     <string name="unlock_setup_intro_plan_title">Pelan %1$s anda aktif</string>
-    <string name="unlock_setup_intro_default_title">Set up your recovery key</string>
+    <string name="unlock_setup_intro_default_title">Sediakan kunci pemulihan anda</string>
     <string name="unlock_setup_intro_plan_summary">Cipta kunci pemulihan 24 perkataan anda untuk menghidupkan penyegerakan disulitkan hujung ke hujung.</string>
     <string name="unlock_setup_intro_default_summary">Cipta kunci pemulihan 24 perkataan untuk melindungi bilik kebal disulitkan anda merentas peranti.</string>
     <string name="unlock_setup_intro_detail">Nota anda disulitkan pada peranti ini sebelum disegerakkan. Memry tidak pernah melihat kunci atau nota anda, dan tidak dapat menetapkan semula kunci pemulihan jika hilang.</string>
-    <string name="unlock_setup_intro_create">Create recovery key</string>
+    <string name="unlock_setup_intro_create">Cipta kunci pemulihan</string>
     <string name="unlock_setup_checking">Menyemak akaun ini</string>
     <string name="unlock_setup_establishing">Menyediakan akaun anda</string>
     <string name="unlock_setup_phrase_title">Tulis 24 perkataan ini</string>
@@ -25,14 +25,14 @@
     <string name="unlock_setup_confirm_title">Taip semula tiga daripadanya</string>
     <string name="unlock_setup_confirm_detail">Supaya kita sama-sama tahu perkataan itu telah anda catat dari skrin ini.</string>
     <string name="unlock_setup_word_label">Perkataan %1$d</string>
-    <string name="unlock_setup_word_correct">Betulkan</string>
+    <string name="unlock_setup_word_correct">Betul</string>
     <string name="unlock_setup_word_not_yet">Belum lagi</string>
     <string name="unlock_setup_finish">Selesaikan persediaan</string>
     <string name="unlock_setup_show_again">Tunjukkan perkataan sekali lagi</string>
     <string name="unlock_setup_failed_fallback_detail">Tiada apa-apa yang diubah pada akaun anda. Cuba lagi apabila anda mempunyai sambungan.</string>
     <string name="unlock_setup_try_again">Cuba lagi</string>
     <string name="unlock_route_title">Buka kunci bilik kebal anda</string>
-    <string name="unlock_route_detail">peranti ini sudah log masuk, tetapi nota anda masih dimeterai. Pilih mana-mana kunci yang ada pada anda.</string>
+    <string name="unlock_route_detail">Peranti ini sudah log masuk, tetapi nota anda masih dimeterai. Pilih mana-mana kunci yang ada pada anda.</string>
     <string name="unlock_route_scan_title">Imbas peranti lain</string>
     <string name="unlock_route_scan_detail">Paling pantas jika Memry sudah dibuka kunci pada peranti berdekatan.</string>
     <string name="unlock_route_phrase_title">Masukkan frasa pemulihan anda</string>
@@ -64,7 +64,7 @@
     <string name="unlock_link_paste">Tampal</string>
     <string name="unlock_link_continue">Teruskan</string>
     <string name="unlock_link_use_phrase">Guna frasa pemulihan saya sebaliknya</string>
-    <string name="unlock_link_already_linked_title">peranti ini sudah dipautkan</string>
+    <string name="unlock_link_already_linked_title">Peranti ini sudah dipautkan</string>
     <string name="unlock_link_already_linked_detail">Ia sudah menyimpan kunci akaun ini, jadi tiada apa-apa untuk diimbas. Bilik kebal anda sudah sedia.</string>
     <string name="unlock_sas_title">Pastikan ini sepadan</string>
     <string name="unlock_sas_detail">Peranti anda yang lain menunjukkan enam digit yang sama. Jika ia sepadan, luluskan pemautan di sana. Tiada apa-apa dihantar ke peranti ini sehingga anda berbuat demikian.</string>
@@ -78,6 +78,6 @@
     <string name="unlock_sas_expired_title">Kod itu telah tamat tempoh</string>
     <string name="unlock_sas_expired_detail">Kod pemautan hanya sah selama beberapa minit. Tunjukkan kod baharu pada peranti anda yang lain dan imbasnya.</string>
     <string name="unlock_sas_start_again">Mula semula</string>
-    <string name="unlock_sas_linked_title">peranti ini dipautkan</string>
+    <string name="unlock_sas_linked_title">Peranti ini dipautkan</string>
     <string name="unlock_sas_linked_detail">Bilik kebal anda dibuka kunci pada peranti ini.</string>
 </resources>

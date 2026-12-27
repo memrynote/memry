@@ -9,7 +9,7 @@
     <string name="vaults_open_click_label">Membuka bilik kebal ini pada peranti ini.</string>
     <string name="vaults_empty_title">Bilik kebal anda tidak dapat dibuka</string>
     <string name="vaults_offline_title">Sambung ke internet untuk memuatkan bilik kebal anda</string>
-    <string name="vaults_offline_detail">peranti ini belum mempunyai bilik kebal. Memry memerlukan sambungan untuk memuat turunnya kali pertama.</string>
+    <string name="vaults_offline_detail">Peranti ini belum mempunyai bilik kebal. Memry memerlukan sambungan untuk memuat turunnya kali pertama.</string>
     <string name="vaults_unreadable_title">Bilik kebal anda tidak dapat dimuatkan</string>
     <string name="vaults_failed_title">%1$s tidak dapat dibuka</string>
     <string name="vaults_try_again">Cuba lagi</string>

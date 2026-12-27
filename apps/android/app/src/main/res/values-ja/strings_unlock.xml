@@ -2,17 +2,17 @@
 <resources>
     <string name="unlock_gate_setup_needed_title">リカバリーキーの設定が必要です</string>
     <string name="unlock_gate_setup_needed_detail">24語のリカバリーキーを保存するまで同期は一時停止されます。</string>
-    <string name="unlock_gate_setup_needed_action">Set up recovery key</string>
+    <string name="unlock_gate_setup_needed_action">リカバリーキーを設定</string>
     <string name="unlock_gate_unlock_needed_title">同期はロックされています</string>
     <string name="unlock_gate_unlock_needed_detail">リカバリーフレーズを入力するか別のデバイスをスキャンして同期をオンにしてください。</string>
     <string name="unlock_gate_unlock_needed_action">同期のロックを解除</string>
     <string name="unlock_not_now">今はしない</string>
     <string name="unlock_setup_intro_plan_title">%1$s プランが有効です</string>
-    <string name="unlock_setup_intro_default_title">Set up your recovery key</string>
+    <string name="unlock_setup_intro_default_title">リカバリーキーを設定</string>
     <string name="unlock_setup_intro_plan_summary">エンドツーエンド暗号化同期をオンにするには、24語のリカバリーキーを作成してください。</string>
     <string name="unlock_setup_intro_default_summary">すべてのデバイスで暗号化された保管庫を保護するため、24語のリカバリーキーを作成してください。</string>
     <string name="unlock_setup_intro_detail">メモは同期前にこのデバイス上で暗号化されます。Memry があなたのキーやメモを見ることはなく、リカバリーキーを紛失してもリセットできません。</string>
-    <string name="unlock_setup_intro_create">Create recovery key</string>
+    <string name="unlock_setup_intro_create">リカバリーキーを作成</string>
     <string name="unlock_setup_checking">このアカウントを確認中</string>
     <string name="unlock_setup_establishing">アカウントを設定中</string>
     <string name="unlock_setup_phrase_title">この24個の単語を書き留めてください</string>
@@ -25,7 +25,7 @@
     <string name="unlock_setup_confirm_title">そのうち3つを入力してください</string>
     <string name="unlock_setup_confirm_detail">単語をこの画面から確実に控えたことを確認するためです。</string>
     <string name="unlock_setup_word_label">単語 %1$d</string>
-    <string name="unlock_setup_word_correct">修正</string>
+    <string name="unlock_setup_word_correct">正しい</string>
     <string name="unlock_setup_word_not_yet">まだ</string>
     <string name="unlock_setup_finish">セットアップを完了</string>
     <string name="unlock_setup_show_again">単語をもう一度表示</string>

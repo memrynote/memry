@@ -2,17 +2,17 @@
 <resources>
     <string name="unlock_gate_setup_needed_title">Kailangan ang pag-setup ng recovery key</string>
     <string name="unlock_gate_setup_needed_detail">Naka-pause ang pag-sync hanggang sa mai-save mo ang iyong 24-salitang recovery key.</string>
-    <string name="unlock_gate_setup_needed_action">Set up recovery key</string>
+    <string name="unlock_gate_setup_needed_action">I-set up ang recovery key</string>
     <string name="unlock_gate_unlock_needed_title">Naka-lock ang sync</string>
     <string name="unlock_gate_unlock_needed_detail">Ilagay ang iyong recovery phrase o i-scan ang isa pang device upang i-on ang sync.</string>
     <string name="unlock_gate_unlock_needed_action">I-unlock ang sync</string>
     <string name="unlock_not_now">Huwag muna</string>
     <string name="unlock_setup_intro_plan_title">Aktibo ang iyong %1$s plan</string>
-    <string name="unlock_setup_intro_default_title">Set up your recovery key</string>
+    <string name="unlock_setup_intro_default_title">I-set up ang iyong recovery key</string>
     <string name="unlock_setup_intro_plan_summary">Gumawa ng iyong 24-salitang recovery key upang i-on ang end-to-end encrypted na pag-sync.</string>
     <string name="unlock_setup_intro_default_summary">Gumawa ng 24-salitang recovery key upang protektahan ang iyong naka-encrypt na vault sa iba’t ibang device.</string>
     <string name="unlock_setup_intro_detail">Naka-encrypt ang mga tala mo sa device na ito bago mag-sync. Hindi kailanman nakikita ng Memry ang iyong key o mga tala, at hindi nito mare-reset ang iyong recovery key kung mawala ito.</string>
-    <string name="unlock_setup_intro_create">Create recovery key</string>
+    <string name="unlock_setup_intro_create">Gumawa ng recovery key</string>
     <string name="unlock_setup_checking">Sinusuri ang account na ito</string>
     <string name="unlock_setup_establishing">Sine-set up ang iyong account</string>
     <string name="unlock_setup_phrase_title">Isulat ang 24 na salitang ito</string>
@@ -25,7 +25,7 @@
     <string name="unlock_setup_confirm_title">I-type ulit ang tatlo sa mga ito</string>
     <string name="unlock_setup_confirm_detail">Para pareho nating alam na dala mo ang mga salita mula sa screen na ito.</string>
     <string name="unlock_setup_word_label">Salita %1$d</string>
-    <string name="unlock_setup_word_correct">Itama</string>
+    <string name="unlock_setup_word_correct">Tama</string>
     <string name="unlock_setup_word_not_yet">Hindi pa</string>
     <string name="unlock_setup_finish">Tapusin ang setup</string>
     <string name="unlock_setup_show_again">Ipakita ulit ang mga salita</string>

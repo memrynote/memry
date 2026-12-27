@@ -24,6 +24,6 @@
     <string name="shell_link_missing_new_note_title">Không thể tạo ghi chú mới ở đây</string>
     <string name="shell_link_missing_capture_title">Không thể ghi nhanh ở đây</string>
     <string name="shell_link_missing_new_task_title">Không thể tạo nhiệm vụ mới tại đây</string>
-    <string name="shell_link_missing_write_unavailable_detail">thiết bị này không thể ghi vào kho này.</string>
+    <string name="shell_link_missing_write_unavailable_detail">Thiết bị này không thể ghi vào kho này.</string>
     <string name="shell_link_missing_done">Xong</string>
 </resources>

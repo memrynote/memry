@@ -9,7 +9,7 @@
     <string name="vaults_open_click_label">Mở kho này trên thiết bị này.</string>
     <string name="vaults_empty_title">Không thể mở kho của bạn</string>
     <string name="vaults_offline_title">Kết nối internet để tải các kho</string>
-    <string name="vaults_offline_detail">thiết bị này chưa có kho. Memry cần kết nối mạng để tải kho về lần đầu.</string>
+    <string name="vaults_offline_detail">Thiết bị này chưa có kho. Memry cần kết nối mạng để tải kho về lần đầu.</string>
     <string name="vaults_unreadable_title">Không thể tải các kho của bạn</string>
     <string name="vaults_failed_title">Không thể mở %1$s</string>
     <string name="vaults_try_again">Thử lại</string>

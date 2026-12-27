@@ -2,17 +2,17 @@
 <resources>
     <string name="unlock_gate_setup_needed_title">需要設定復原金鑰</string>
     <string name="unlock_gate_setup_needed_detail">在你儲存 24 個字的復原金鑰之前，同步會暫停。</string>
-    <string name="unlock_gate_setup_needed_action">Set up recovery key</string>
+    <string name="unlock_gate_setup_needed_action">設定復原金鑰</string>
     <string name="unlock_gate_unlock_needed_title">同步已鎖定</string>
     <string name="unlock_gate_unlock_needed_detail">輸入你的復原片語或掃描另一部裝置以開啟同步。</string>
     <string name="unlock_gate_unlock_needed_action">解鎖同步</string>
     <string name="unlock_not_now">暫時不要</string>
     <string name="unlock_setup_intro_plan_title">你的 %1$s 方案已啟用</string>
-    <string name="unlock_setup_intro_default_title">Set up your recovery key</string>
+    <string name="unlock_setup_intro_default_title">設定你的復原金鑰</string>
     <string name="unlock_setup_intro_plan_summary">建立你的 24 個字復原金鑰以開啟端對端加密同步。</string>
     <string name="unlock_setup_intro_default_summary">建立一個 24 個字的復原金鑰，以在各裝置間保護你的加密儲存庫。</string>
     <string name="unlock_setup_intro_detail">你的筆記在同步前會先在這部裝置上加密。Memry 永遠無法看到你的金鑰或筆記，若遺失復原金鑰也無法為你重設。</string>
-    <string name="unlock_setup_intro_create">Create recovery key</string>
+    <string name="unlock_setup_intro_create">建立復原金鑰</string>
     <string name="unlock_setup_checking">正在檢查此帳號</string>
     <string name="unlock_setup_establishing">正在設定你的帳號</string>
     <string name="unlock_setup_phrase_title">請抄寫下這 24 個字詞</string>
@@ -25,7 +25,7 @@
     <string name="unlock_setup_confirm_title">輸入其中三個字詞</string>
     <string name="unlock_setup_confirm_detail">這樣我們都能確定這些字詞已由你帶離此畫面。</string>
     <string name="unlock_setup_word_label">第 %1$d 個單字</string>
-    <string name="unlock_setup_word_correct">修正</string>
+    <string name="unlock_setup_word_correct">正確</string>
     <string name="unlock_setup_word_not_yet">尚未</string>
     <string name="unlock_setup_finish">完成設定</string>
     <string name="unlock_setup_show_again">再次顯示這些字詞</string>

@@ -2,17 +2,17 @@
 <resources>
     <string name="unlock_gate_setup_needed_title">يلزم إعداد مفتاح الاسترداد</string>
     <string name="unlock_gate_setup_needed_detail">تتوقف المزامنة مؤقتًا حتى تحفظ مفتاح الاسترداد المكوّن من 24 كلمة.</string>
-    <string name="unlock_gate_setup_needed_action">Set up recovery key</string>
+    <string name="unlock_gate_setup_needed_action">إعداد مفتاح الاسترداد</string>
     <string name="unlock_gate_unlock_needed_title">المزامنة مقفلة</string>
     <string name="unlock_gate_unlock_needed_detail">أدخل عبارة الاسترداد أو امسح جهازًا آخر لتشغيل المزامنة.</string>
     <string name="unlock_gate_unlock_needed_action">فتح المزامنة</string>
     <string name="unlock_not_now">ليس الآن</string>
     <string name="unlock_setup_intro_plan_title">خطتك %1$s نشطة</string>
-    <string name="unlock_setup_intro_default_title">Set up your recovery key</string>
+    <string name="unlock_setup_intro_default_title">أعدّ مفتاح الاسترداد الخاص بك</string>
     <string name="unlock_setup_intro_plan_summary">أنشئ مفتاح الاسترداد المكوّن من 24 كلمة لتشغيل المزامنة المشفّرة من طرف إلى طرف.</string>
     <string name="unlock_setup_intro_default_summary">أنشئ مفتاح استرداد مكوّنًا من 24 كلمة لحماية خزنتك المشفّرة عبر أجهزتك.</string>
     <string name="unlock_setup_intro_detail">تُشفَّر ملاحظاتك على هذا الجهاز قبل مزامنتها. لا يطّلع Memry أبدًا على مفتاحك أو ملاحظاتك، ولا يمكنه إعادة تعيين مفتاح الاسترداد إذا فُقد.</string>
-    <string name="unlock_setup_intro_create">Create recovery key</string>
+    <string name="unlock_setup_intro_create">إنشاء مفتاح استرداد</string>
     <string name="unlock_setup_checking">جارٍ التحقق من هذا الحساب</string>
     <string name="unlock_setup_establishing">جارٍ إعداد حسابك</string>
     <string name="unlock_setup_phrase_title">دوّن هذه الكلمات الـ 24</string>
@@ -25,7 +25,7 @@
     <string name="unlock_setup_confirm_title">اكتب ثلاثًا منها مرة أخرى</string>
     <string name="unlock_setup_confirm_detail">لكي نتأكد كلانا أن الكلمات غادرت هذه الشاشة معك.</string>
     <string name="unlock_setup_word_label">الكلمة %1$d</string>
-    <string name="unlock_setup_word_correct">تصحيح</string>
+    <string name="unlock_setup_word_correct">صحيح</string>
     <string name="unlock_setup_word_not_yet">ليس بعد</string>
     <string name="unlock_setup_finish">إنهاء الإعداد</string>
     <string name="unlock_setup_show_again">إظهار الكلمات مرة أخرى</string>

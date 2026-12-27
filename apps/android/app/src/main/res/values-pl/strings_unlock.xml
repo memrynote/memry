@@ -2,17 +2,17 @@
 <resources>
     <string name="unlock_gate_setup_needed_title">Wymagana konfiguracja klucza odzyskiwania</string>
     <string name="unlock_gate_setup_needed_detail">Synchronizacja jest wstrzymana, dopóki nie zapiszesz 24-wyrazowego klucza odzyskiwania.</string>
-    <string name="unlock_gate_setup_needed_action">Set up recovery key</string>
+    <string name="unlock_gate_setup_needed_action">Skonfiguruj klucz odzyskiwania</string>
     <string name="unlock_gate_unlock_needed_title">Synchronizacja zablokowana</string>
     <string name="unlock_gate_unlock_needed_detail">Wpisz frazę odzyskiwania lub zeskanuj inne urządzenie, aby włączyć synchronizację.</string>
     <string name="unlock_gate_unlock_needed_action">Odblokuj synchronizację</string>
     <string name="unlock_not_now">Nie teraz</string>
     <string name="unlock_setup_intro_plan_title">Twój plan %1$s jest aktywny</string>
-    <string name="unlock_setup_intro_default_title">Set up your recovery key</string>
+    <string name="unlock_setup_intro_default_title">Skonfiguruj klucz odzyskiwania</string>
     <string name="unlock_setup_intro_plan_summary">Utwórz 24-wyrazowy klucz odzyskiwania, aby włączyć synchronizację szyfrowaną end-to-end.</string>
     <string name="unlock_setup_intro_default_summary">Utwórz 24-wyrazowy klucz odzyskiwania, aby chronić swój zaszyfrowany sejf na wszystkich urządzeniach.</string>
     <string name="unlock_setup_intro_detail">Twoje notatki są szyfrowane na tym urządzeniu przed synchronizacją. Memry nigdy nie widzi Twojego klucza ani notatek i nie może zresetować klucza odzyskiwania w razie jego utraty.</string>
-    <string name="unlock_setup_intro_create">Create recovery key</string>
+    <string name="unlock_setup_intro_create">Utwórz klucz odzyskiwania</string>
     <string name="unlock_setup_checking">Sprawdzanie konta</string>
     <string name="unlock_setup_establishing">Konfigurowanie konta</string>
     <string name="unlock_setup_phrase_title">Zapisz te 24 słowa</string>
@@ -25,7 +25,7 @@
     <string name="unlock_setup_confirm_title">Wpisz trzy z nich</string>
     <string name="unlock_setup_confirm_detail">Abyśmy oboje mieli pewność, że słowa zostały przez Ciebie zapisane.</string>
     <string name="unlock_setup_word_label">Słowo %1$d</string>
-    <string name="unlock_setup_word_correct">Popraw</string>
+    <string name="unlock_setup_word_correct">Poprawne</string>
     <string name="unlock_setup_word_not_yet">Jeszcze nie</string>
     <string name="unlock_setup_finish">Dokończ konfigurację</string>
     <string name="unlock_setup_show_again">Pokaż słowa ponownie</string>

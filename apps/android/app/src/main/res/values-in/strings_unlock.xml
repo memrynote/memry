@@ -2,17 +2,17 @@
 <resources>
     <string name="unlock_gate_setup_needed_title">Pengaturan kunci pemulihan diperlukan</string>
     <string name="unlock_gate_setup_needed_detail">Sinkronisasi dijeda hingga Anda menyimpan kunci pemulihan 24 kata.</string>
-    <string name="unlock_gate_setup_needed_action">Set up recovery key</string>
+    <string name="unlock_gate_setup_needed_action">Siapkan kunci pemulihan</string>
     <string name="unlock_gate_unlock_needed_title">Sinkronisasi terkunci</string>
     <string name="unlock_gate_unlock_needed_detail">Masukkan frasa pemulihan Anda atau pindai perangkat lain untuk mengaktifkan sinkronisasi.</string>
     <string name="unlock_gate_unlock_needed_action">Buka sinkronisasi</string>
     <string name="unlock_not_now">Nanti saja</string>
     <string name="unlock_setup_intro_plan_title">Paket %1$s Anda aktif</string>
-    <string name="unlock_setup_intro_default_title">Set up your recovery key</string>
+    <string name="unlock_setup_intro_default_title">Siapkan kunci pemulihan Anda</string>
     <string name="unlock_setup_intro_plan_summary">Buat kunci pemulihan 24 kata Anda untuk mengaktifkan sinkronisasi terenkripsi ujung-ke-ujung.</string>
     <string name="unlock_setup_intro_default_summary">Buat kunci pemulihan 24 kata untuk melindungi brankas terenkripsi Anda di berbagai perangkat.</string>
     <string name="unlock_setup_intro_detail">Catatan Anda dienkripsi di perangkat ini sebelum disinkronkan. Memry tidak pernah melihat kunci atau catatan Anda, dan tidak dapat menyetel ulang kunci pemulihan jika hilang.</string>
-    <string name="unlock_setup_intro_create">Create recovery key</string>
+    <string name="unlock_setup_intro_create">Buat kunci pemulihan</string>
     <string name="unlock_setup_checking">Memeriksa akun ini</string>
     <string name="unlock_setup_establishing">Menyiapkan akun Anda</string>
     <string name="unlock_setup_phrase_title">Catat 24 kata ini</string>
@@ -25,14 +25,14 @@
     <string name="unlock_setup_confirm_title">Ketik ulang tiga di antaranya</string>
     <string name="unlock_setup_confirm_detail">Agar kita sama-sama tahu kata-kata itu sudah Anda catat.</string>
     <string name="unlock_setup_word_label">Kata %1$d</string>
-    <string name="unlock_setup_word_correct">Koreksi</string>
+    <string name="unlock_setup_word_correct">Benar</string>
     <string name="unlock_setup_word_not_yet">Belum</string>
     <string name="unlock_setup_finish">Selesaikan penyiapan</string>
     <string name="unlock_setup_show_again">Tampilkan kata-katanya lagi</string>
     <string name="unlock_setup_failed_fallback_detail">Tidak ada yang diubah di akun Anda. Coba lagi saat Anda memiliki koneksi.</string>
     <string name="unlock_setup_try_again">Coba lagi</string>
     <string name="unlock_route_title">Buka kunci brankas Anda</string>
-    <string name="unlock_route_detail">perangkat ini sudah masuk, tetapi catatan Anda masih tersegel. Pilih kunci mana pun yang Anda miliki.</string>
+    <string name="unlock_route_detail">Perangkat ini sudah masuk, tetapi catatan Anda masih tersegel. Pilih kunci mana pun yang Anda miliki.</string>
     <string name="unlock_route_scan_title">Pindai perangkat lain</string>
     <string name="unlock_route_scan_detail">Paling cepat jika Memry sudah terbuka di perangkat terdekat.</string>
     <string name="unlock_route_phrase_title">Masukkan frasa pemulihan Anda</string>
@@ -64,7 +64,7 @@
     <string name="unlock_link_paste">Tempel</string>
     <string name="unlock_link_continue">Lanjutkan</string>
     <string name="unlock_link_use_phrase">Gunakan frasa pemulihan saya saja</string>
-    <string name="unlock_link_already_linked_title">perangkat ini sudah ditautkan</string>
+    <string name="unlock_link_already_linked_title">Perangkat ini sudah ditautkan</string>
     <string name="unlock_link_already_linked_detail">Perangkat ini sudah menyimpan kunci akun ini, jadi tidak ada yang perlu dipindai. Brankas Anda sudah siap.</string>
     <string name="unlock_sas_title">Pastikan ini cocok</string>
     <string name="unlock_sas_detail">Perangkat Anda yang lain menampilkan enam digit yang sama. Jika cocok, setujui penautan di sana. Tidak ada yang dikirim ke perangkat ini hingga Anda menyetujuinya.</string>
@@ -78,6 +78,6 @@
     <string name="unlock_sas_expired_title">Kode itu sudah kedaluwarsa</string>
     <string name="unlock_sas_expired_detail">Kode penautan hanya berlaku beberapa menit. Tampilkan kode baru di perangkat Anda yang lain dan pindai.</string>
     <string name="unlock_sas_start_again">Mulai lagi</string>
-    <string name="unlock_sas_linked_title">perangkat ini ditautkan</string>
+    <string name="unlock_sas_linked_title">Perangkat ini ditautkan</string>
     <string name="unlock_sas_linked_detail">Brankas Anda sudah terbuka di perangkat ini.</string>
 </resources>

@@ -2,17 +2,17 @@
 <resources>
     <string name="unlock_gate_setup_needed_title">Потрібно налаштувати ключ відновлення</string>
     <string name="unlock_gate_setup_needed_detail">Синхронізацію призупинено, доки ви не збережете ключ відновлення з 24 слів.</string>
-    <string name="unlock_gate_setup_needed_action">Set up recovery key</string>
+    <string name="unlock_gate_setup_needed_action">Налаштувати ключ відновлення</string>
     <string name="unlock_gate_unlock_needed_title">Синхронізацію заблоковано</string>
     <string name="unlock_gate_unlock_needed_detail">Введіть фразу відновлення або відскануйте інший пристрій, щоб увімкнути синхронізацію.</string>
     <string name="unlock_gate_unlock_needed_action">Розблокувати синхронізацію</string>
     <string name="unlock_not_now">Не зараз</string>
     <string name="unlock_setup_intro_plan_title">Ваш тариф %1$s активний</string>
-    <string name="unlock_setup_intro_default_title">Set up your recovery key</string>
+    <string name="unlock_setup_intro_default_title">Налаштуйте ключ відновлення</string>
     <string name="unlock_setup_intro_plan_summary">Створіть ключ відновлення з 24 слів, щоб увімкнути наскрізно зашифровану синхронізацію.</string>
     <string name="unlock_setup_intro_default_summary">Створіть ключ відновлення з 24 слів, щоб захистити зашифроване сховище на всіх пристроях.</string>
     <string name="unlock_setup_intro_detail">Ваші нотатки шифруються на цьому пристрої перед синхронізацією. Memry ніколи не бачить ваш ключ або нотатки й не може скинути ключ відновлення у разі втрати.</string>
-    <string name="unlock_setup_intro_create">Create recovery key</string>
+    <string name="unlock_setup_intro_create">Створити ключ відновлення</string>
     <string name="unlock_setup_checking">Перевірка облікового запису</string>
     <string name="unlock_setup_establishing">Налаштування облікового запису</string>
     <string name="unlock_setup_phrase_title">Запишіть ці 24 слова</string>
@@ -25,7 +25,7 @@
     <string name="unlock_setup_confirm_title">Введіть три з них</string>
     <string name="unlock_setup_confirm_detail">Щоб ми обоє знали, що слова пішли з цього екрана разом із вами.</string>
     <string name="unlock_setup_word_label">Слово %1$d</string>
-    <string name="unlock_setup_word_correct">Виправити</string>
+    <string name="unlock_setup_word_correct">Правильно</string>
     <string name="unlock_setup_word_not_yet">Ще ні</string>
     <string name="unlock_setup_finish">Завершити налаштування</string>
     <string name="unlock_setup_show_again">Показати слова знову</string>

@@ -15,7 +15,7 @@
     <string name="sync_refusal_too_large">File ini terlalu besar untuk disinkronkan. File tetap di perangkat ini hingga Anda menghapusnya dari catatan.</string>
     <string name="sync_refusal_not_allowed">Akun Anda tidak dapat mengunggah file ini. File tetap di perangkat ini hingga Anda menghapusnya dari catatan.</string>
     <string name="sync_refusal_plan_inactive">Paket sinkronisasi Anda tidak aktif. File tetap di perangkat ini dan disinkronkan setelah Anda memperpanjangnya.</string>
-    <string name="sync_refusal_local_frame">perangkat ini tidak dapat menyiapkan file untuk sinkronisasi. File tetap di perangkat ini hingga Anda menghapusnya dari catatan.</string>
+    <string name="sync_refusal_local_frame">Perangkat ini tidak dapat menyiapkan file untuk sinkronisasi. File tetap di perangkat ini hingga Anda menghapusnya dari catatan.</string>
     <string name="sync_refusal_server_rejected">Server menolak file ini. File tetap di perangkat ini hingga Anda menghapusnya dari catatan.</string>
     <string name="sync_refusal_open_note">Buka catatan</string>
     <string name="sync_refusal_free_up_space">Kosongkan ruang</string>

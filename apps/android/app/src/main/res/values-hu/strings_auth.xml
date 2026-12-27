@@ -14,7 +14,7 @@
     <string name="auth_progress_send_code">Kód küldése…</string>
     <string name="auth_progress_verify">Kód ellenőrzése</string>
     <string name="auth_progress_resend">Új kód küldése…</string>
-    <string name="auth_progress_register_device">ez az eszköz beállítása</string>
+    <string name="auth_progress_register_device">Ez az eszköz beállítása</string>
     <string name="auth_progress_renew_setup">Folytatás</string>
     <string name="auth_progress_start_over">Kijelentkezés</string>
     <string name="auth_progress_google">Bejelentkezés Google-lel</string>
@@ -30,7 +30,7 @@
     <string name="auth_step_awaiting_otp_detail">A Memry hatjegyű kódot küldött ide: %1$s. Illessze be vagy írja be.</string>
     <string name="auth_step_provider_title">Várakozás: %1$s</string>
     <string name="auth_step_provider_detail">Fejezze be a bejelentkezést a megnyílt ablakban, vagy lépjen vissza, és használjon e-mailes kódot.</string>
-    <string name="auth_step_setup_pending_title">ez az eszköz beállítása</string>
+    <string name="auth_step_setup_pending_title">Ez az eszköz beállítása</string>
     <string name="auth_step_setup_pending_detail">A Memry regisztrálja ezt a készüléket a fiókjában.</string>
     <string name="auth_step_setup_expired_title">A bejelentkezés kicsit túl sokáig tartott</string>
     <string name="auth_step_setup_expired_detail">A Memry folytathatja anélkül, hogy újabb kódot küldene e-mailben.</string>

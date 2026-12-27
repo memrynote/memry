@@ -2,17 +2,17 @@
 <resources>
     <string name="unlock_gate_setup_needed_title">Palautusavain on määritettävä</string>
     <string name="unlock_gate_setup_needed_detail">Synkronointi on keskeytetty, kunnes tallennat 24 sanan palautusavaimesi.</string>
-    <string name="unlock_gate_setup_needed_action">Set up recovery key</string>
+    <string name="unlock_gate_setup_needed_action">Määritä palautusavain</string>
     <string name="unlock_gate_unlock_needed_title">Synkronointi lukittu</string>
     <string name="unlock_gate_unlock_needed_detail">Syötä palautuslauseesi tai skannaa toinen laite ottaaksesi synkronoinnin käyttöön.</string>
     <string name="unlock_gate_unlock_needed_action">Avaa synkronointi</string>
     <string name="unlock_not_now">Ei nyt</string>
     <string name="unlock_setup_intro_plan_title">%1$s-tilauksesi on aktiivinen</string>
-    <string name="unlock_setup_intro_default_title">Set up your recovery key</string>
+    <string name="unlock_setup_intro_default_title">Määritä palautusavaimesi</string>
     <string name="unlock_setup_intro_plan_summary">Luo 24 sanan palautusavaimesi ottaaksesi päästä päähän salatun synkronoinnin käyttöön.</string>
     <string name="unlock_setup_intro_default_summary">Luo 24 sanan palautusavain suojataksesi salatun holvisi kaikilla laitteilla.</string>
     <string name="unlock_setup_intro_detail">Muistiinpanosi salataan tässä laitteessa ennen synkronointia. Memry ei koskaan näe avaintasi tai muistiinpanojasi eikä voi palauttaa kadonnutta palautusavainta.</string>
-    <string name="unlock_setup_intro_create">Create recovery key</string>
+    <string name="unlock_setup_intro_create">Luo palautusavain</string>
     <string name="unlock_setup_checking">Tarkistetaan tiliä</string>
     <string name="unlock_setup_establishing">Määritetään tiliäsi</string>
     <string name="unlock_setup_phrase_title">Kirjoita nämä 24 sanaa muistiin</string>
@@ -25,7 +25,7 @@
     <string name="unlock_setup_confirm_title">Kirjoita kolme niistä takaisin</string>
     <string name="unlock_setup_confirm_detail">Jotta tiedämme molemmat, että sanat lähtivät tältä näytöltä mukaasi.</string>
     <string name="unlock_setup_word_label">Sana %1$d</string>
-    <string name="unlock_setup_word_correct">Korjaa</string>
+    <string name="unlock_setup_word_correct">Oikein</string>
     <string name="unlock_setup_word_not_yet">Ei vielä</string>
     <string name="unlock_setup_finish">Viimeistele käyttöönotto</string>
     <string name="unlock_setup_show_again">Näytä sanat uudelleen</string>

@@ -2,17 +2,17 @@
 <resources>
     <string name="unlock_gate_setup_needed_title">복구 키 설정 필요</string>
     <string name="unlock_gate_setup_needed_detail">24단어 복구 키를 저장할 때까지 동기화가 일시 중지됩니다.</string>
-    <string name="unlock_gate_setup_needed_action">Set up recovery key</string>
+    <string name="unlock_gate_setup_needed_action">복구 키 설정</string>
     <string name="unlock_gate_unlock_needed_title">동기화 잠김</string>
     <string name="unlock_gate_unlock_needed_detail">복구 문구를 입력하거나 다른 기기를 스캔해 동기화를 켜세요.</string>
     <string name="unlock_gate_unlock_needed_action">동기화 잠금 해제</string>
     <string name="unlock_not_now">나중에</string>
     <string name="unlock_setup_intro_plan_title">%1$s 플랜이 활성화되었습니다</string>
-    <string name="unlock_setup_intro_default_title">Set up your recovery key</string>
+    <string name="unlock_setup_intro_default_title">복구 키 설정</string>
     <string name="unlock_setup_intro_plan_summary">종단 간 암호화 동기화를 켜려면 24단어 복구 키를 만드세요.</string>
     <string name="unlock_setup_intro_default_summary">모든 기기에서 암호화된 볼트를 보호하려면 24단어 복구 키를 만드세요.</string>
     <string name="unlock_setup_intro_detail">메모는 동기화되기 전에 이 기기에서 암호화됩니다. Memry는 키나 메모를 볼 수 없으며, 복구 키를 분실한 경우 재설정할 수 없습니다.</string>
-    <string name="unlock_setup_intro_create">Create recovery key</string>
+    <string name="unlock_setup_intro_create">복구 키 만들기</string>
     <string name="unlock_setup_checking">이 계정 확인 중</string>
     <string name="unlock_setup_establishing">계정 설정 중</string>
     <string name="unlock_setup_phrase_title">이 24개 단어를 적어 두세요</string>
@@ -25,8 +25,8 @@
     <string name="unlock_setup_confirm_title">그중 세 단어를 다시 입력하세요</string>
     <string name="unlock_setup_confirm_detail">단어를 안전하게 적어 두셨는지 확인하기 위함입니다.</string>
     <string name="unlock_setup_word_label">단어 %1$d</string>
-    <string name="unlock_setup_word_correct">수정</string>
-    <string name="unlock_setup_word_not_yet">나중에</string>
+    <string name="unlock_setup_word_correct">맞음</string>
+    <string name="unlock_setup_word_not_yet">아직 아님</string>
     <string name="unlock_setup_finish">설정 완료</string>
     <string name="unlock_setup_show_again">단어 다시 보기</string>
     <string name="unlock_setup_failed_fallback_detail">계정에서 변경된 사항은 없습니다. 연결되면 다시 시도하세요.</string>

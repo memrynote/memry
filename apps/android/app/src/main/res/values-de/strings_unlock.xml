@@ -2,17 +2,17 @@
 <resources>
     <string name="unlock_gate_setup_needed_title">Einrichtung des Wiederherstellungsschlüssels erforderlich</string>
     <string name="unlock_gate_setup_needed_detail">Die Synchronisierung ist pausiert, bis du deinen 24-Wörter-Wiederherstellungsschlüssel speicherst.</string>
-    <string name="unlock_gate_setup_needed_action">Set up recovery key</string>
+    <string name="unlock_gate_setup_needed_action">Wiederherstellungsschlüssel einrichten</string>
     <string name="unlock_gate_unlock_needed_title">Synchronisierung gesperrt</string>
     <string name="unlock_gate_unlock_needed_detail">Gib deine Wiederherstellungsphrase ein oder scanne ein anderes Gerät, um die Synchronisierung zu aktivieren.</string>
     <string name="unlock_gate_unlock_needed_action">Synchronisierung freischalten</string>
     <string name="unlock_not_now">Nicht jetzt</string>
     <string name="unlock_setup_intro_plan_title">Dein Tarif %1$s ist aktiv</string>
-    <string name="unlock_setup_intro_default_title">Set up your recovery key</string>
+    <string name="unlock_setup_intro_default_title">Wiederherstellungsschlüssel einrichten</string>
     <string name="unlock_setup_intro_plan_summary">Erstelle deinen 24-Wörter-Wiederherstellungsschlüssel, um die Ende-zu-Ende-verschlüsselte Synchronisierung zu aktivieren.</string>
     <string name="unlock_setup_intro_default_summary">Erstelle einen 24-Wörter-Wiederherstellungsschlüssel, um deinen verschlüsselten Tresor geräteübergreifend zu schützen.</string>
     <string name="unlock_setup_intro_detail">Deine Notizen werden auf diesem Gerät verschlüsselt, bevor sie synchronisiert werden. Memry sieht niemals deinen Schlüssel oder deine Notizen und kann deinen Wiederherstellungsschlüssel bei Verlust nicht zurücksetzen.</string>
-    <string name="unlock_setup_intro_create">Create recovery key</string>
+    <string name="unlock_setup_intro_create">Wiederherstellungsschlüssel erstellen</string>
     <string name="unlock_setup_checking">Konto wird geprüft</string>
     <string name="unlock_setup_establishing">Dein Konto wird eingerichtet</string>
     <string name="unlock_setup_phrase_title">Schreib diese 24 Wörter auf</string>
@@ -25,7 +25,7 @@
     <string name="unlock_setup_confirm_title">Gib drei davon erneut ein</string>
     <string name="unlock_setup_confirm_detail">Damit wir beide wissen, dass du die Wörter mitgenommen hast.</string>
     <string name="unlock_setup_word_label">Wort %1$d</string>
-    <string name="unlock_setup_word_correct">Korrigieren</string>
+    <string name="unlock_setup_word_correct">Richtig</string>
     <string name="unlock_setup_word_not_yet">Noch nicht</string>
     <string name="unlock_setup_finish">Einrichtung abschließen</string>
     <string name="unlock_setup_show_again">Wörter erneut anzeigen</string>

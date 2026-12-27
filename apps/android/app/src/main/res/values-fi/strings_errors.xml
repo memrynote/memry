@@ -40,7 +40,7 @@
     <string name="error_crypto_decryption_failed_guidance">Se salattiin eri avaimella tai sitä on muutettu. Muut muistiinpanosi eivät ole vaarassa.</string>
     <string name="error_crypto_encryption_failed_title">Memry ei voinut salata muutosta.</string>
     <string name="error_crypto_encryption_failed_guidance">Sitä ei tallennettu. Yritä uudelleen.</string>
-    <string name="error_crypto_out_of_memory_title">laitteesta loppui muisti avauksen aikana.</string>
+    <string name="error_crypto_out_of_memory_title">Laitteesta loppui muisti avauksen aikana.</string>
     <string name="error_crypto_out_of_memory_guidance">Palautuslauseesi oli oikein. Sulje muutama appi ja yritä uudelleen.</string>
     <string name="error_crypto_invalid_base64_title">Memry ei voinut lukea koodattua arvoa.</string>
     <string name="error_crypto_invalid_base64_guidance">Se ei ollut kelvollista base64-muotoa. Tässä laitteessa ei muutettu mitään.</string>

@@ -2,17 +2,17 @@
 <resources>
     <string name="unlock_gate_setup_needed_title">Cần thiết lập khóa khôi phục</string>
     <string name="unlock_gate_setup_needed_detail">Quá trình đồng bộ tạm dừng cho đến khi bạn lưu khóa khôi phục gồm 24 từ.</string>
-    <string name="unlock_gate_setup_needed_action">Set up recovery key</string>
+    <string name="unlock_gate_setup_needed_action">Thiết lập khóa khôi phục</string>
     <string name="unlock_gate_unlock_needed_title">Đồng bộ hóa đã bị khóa</string>
     <string name="unlock_gate_unlock_needed_detail">Nhập cụm từ khôi phục hoặc quét một thiết bị khác để bật đồng bộ hóa.</string>
     <string name="unlock_gate_unlock_needed_action">Mở khóa đồng bộ</string>
     <string name="unlock_not_now">Để sau</string>
     <string name="unlock_setup_intro_plan_title">Gói %1$s của bạn đang hoạt động</string>
-    <string name="unlock_setup_intro_default_title">Set up your recovery key</string>
+    <string name="unlock_setup_intro_default_title">Thiết lập khóa khôi phục của bạn</string>
     <string name="unlock_setup_intro_plan_summary">Tạo khóa khôi phục 24 từ của bạn để bật đồng bộ hóa mã hóa đầu cuối.</string>
     <string name="unlock_setup_intro_default_summary">Tạo khóa khôi phục 24 từ để bảo vệ kho được mã hóa của bạn trên các thiết bị.</string>
     <string name="unlock_setup_intro_detail">Ghi chú của bạn được mã hóa trên thiết bị này trước khi đồng bộ. Memry không bao giờ thấy khóa hay ghi chú của bạn và không thể đặt lại khóa khôi phục nếu bị mất.</string>
-    <string name="unlock_setup_intro_create">Create recovery key</string>
+    <string name="unlock_setup_intro_create">Tạo khóa khôi phục</string>
     <string name="unlock_setup_checking">Đang kiểm tra tài khoản này</string>
     <string name="unlock_setup_establishing">Đang thiết lập tài khoản</string>
     <string name="unlock_setup_phrase_title">Hãy ghi lại 24 từ này</string>
@@ -25,14 +25,14 @@
     <string name="unlock_setup_confirm_title">Nhập lại ba từ trong số đó</string>
     <string name="unlock_setup_confirm_detail">Để cả hai chúng ta biết rằng bạn đã mang theo các từ này.</string>
     <string name="unlock_setup_word_label">Từ %1$d</string>
-    <string name="unlock_setup_word_correct">Sửa</string>
+    <string name="unlock_setup_word_correct">Đúng</string>
     <string name="unlock_setup_word_not_yet">Chưa</string>
     <string name="unlock_setup_finish">Hoàn tất thiết lập</string>
     <string name="unlock_setup_show_again">Hiện lại các từ</string>
     <string name="unlock_setup_failed_fallback_detail">Không có gì thay đổi trên tài khoản của bạn. Hãy thử lại khi có kết nối.</string>
     <string name="unlock_setup_try_again">Thử lại</string>
     <string name="unlock_route_title">Mở khóa kho của bạn</string>
-    <string name="unlock_route_detail">thiết bị này đã đăng nhập, nhưng ghi chú của bạn vẫn bị khóa. Hãy chọn khóa bạn đang có.</string>
+    <string name="unlock_route_detail">Thiết bị này đã đăng nhập, nhưng ghi chú của bạn vẫn bị khóa. Hãy chọn khóa bạn đang có.</string>
     <string name="unlock_route_scan_title">Quét thiết bị khác</string>
     <string name="unlock_route_scan_detail">Nhanh nhất nếu Memry đã được mở khóa trên một thiết bị ở gần.</string>
     <string name="unlock_route_phrase_title">Nhập cụm từ khôi phục của bạn</string>
@@ -64,7 +64,7 @@
     <string name="unlock_link_paste">Dán</string>
     <string name="unlock_link_continue">Tiếp tục</string>
     <string name="unlock_link_use_phrase">Dùng cụm từ khôi phục</string>
-    <string name="unlock_link_already_linked_title">thiết bị này đã được liên kết</string>
+    <string name="unlock_link_already_linked_title">Thiết bị này đã được liên kết</string>
     <string name="unlock_link_already_linked_detail">Thiết bị này đã có khóa của tài khoản, nên không cần quét. Các kho của bạn đã sẵn sàng.</string>
     <string name="unlock_sas_title">Kiểm tra các mã này khớp nhau</string>
     <string name="unlock_sas_detail">Thiết bị kia của bạn đang hiển thị cùng sáu chữ số. Nếu khớp, hãy phê duyệt liên kết trên thiết bị đó. Không có gì được gửi đến thiết bị này cho đến khi bạn phê duyệt.</string>
@@ -78,6 +78,6 @@
     <string name="unlock_sas_expired_title">Mã đó đã hết hạn</string>
     <string name="unlock_sas_expired_detail">Mã liên kết chỉ có hiệu lực vài phút. Hãy hiển thị mã mới trên thiết bị khác và quét lại.</string>
     <string name="unlock_sas_start_again">Bắt đầu lại</string>
-    <string name="unlock_sas_linked_title">thiết bị này đã được liên kết</string>
+    <string name="unlock_sas_linked_title">Thiết bị này đã được liên kết</string>
     <string name="unlock_sas_linked_detail">Các kho của bạn đã được mở khóa trên thiết bị này.</string>
 </resources>

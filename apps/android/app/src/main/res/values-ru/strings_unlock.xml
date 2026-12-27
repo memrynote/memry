@@ -2,17 +2,17 @@
 <resources>
     <string name="unlock_gate_setup_needed_title">Требуется настройка ключа восстановления</string>
     <string name="unlock_gate_setup_needed_detail">Синхронизация приостановлена, пока вы не сохраните ключ восстановления из 24 слов.</string>
-    <string name="unlock_gate_setup_needed_action">Set up recovery key</string>
+    <string name="unlock_gate_setup_needed_action">Настроить ключ восстановления</string>
     <string name="unlock_gate_unlock_needed_title">Синхронизация заблокирована</string>
     <string name="unlock_gate_unlock_needed_detail">Введите фразу восстановления или отсканируйте другое устройство, чтобы включить синхронизацию.</string>
     <string name="unlock_gate_unlock_needed_action">Включить синхронизацию</string>
     <string name="unlock_not_now">Не сейчас</string>
     <string name="unlock_setup_intro_plan_title">Ваш тариф %1$s активен</string>
-    <string name="unlock_setup_intro_default_title">Set up your recovery key</string>
+    <string name="unlock_setup_intro_default_title">Настройте ключ восстановления</string>
     <string name="unlock_setup_intro_plan_summary">Создайте ключ восстановления из 24 слов, чтобы включить сквозное шифрование синхронизации.</string>
     <string name="unlock_setup_intro_default_summary">Создайте ключ восстановления из 24 слов, чтобы защитить зашифрованное хранилище на всех устройствах.</string>
     <string name="unlock_setup_intro_detail">Ваши заметки шифруются на этом устройстве до синхронизации. Memry никогда не видит ваш ключ или заметки и не сможет сбросить ключ восстановления в случае его утери.</string>
-    <string name="unlock_setup_intro_create">Create recovery key</string>
+    <string name="unlock_setup_intro_create">Создать ключ восстановления</string>
     <string name="unlock_setup_checking">Проверка аккаунта</string>
     <string name="unlock_setup_establishing">Настройка аккаунта</string>
     <string name="unlock_setup_phrase_title">Запишите эти 24 слова</string>
@@ -25,8 +25,8 @@
     <string name="unlock_setup_confirm_title">Введите три из них</string>
     <string name="unlock_setup_confirm_detail">Чтобы мы оба знали, что слова ушли с этого экрана вместе с вами.</string>
     <string name="unlock_setup_word_label">Слово %1$d</string>
-    <string name="unlock_setup_word_correct">Исправить</string>
-    <string name="unlock_setup_word_not_yet">Не сейчас</string>
+    <string name="unlock_setup_word_correct">Верно</string>
+    <string name="unlock_setup_word_not_yet">Ещё нет</string>
     <string name="unlock_setup_finish">Завершить настройку</string>
     <string name="unlock_setup_show_again">Показать слова снова</string>
     <string name="unlock_setup_failed_fallback_detail">В вашем аккаунте ничего не изменено. Попробуйте снова, когда будет подключение.</string>

@@ -31,7 +31,7 @@
     <string name="auth_step_provider_title">%1$s bekleniyor</string>
     <string name="auth_step_provider_detail">Oturum açmayı açılan pencerede bitirin ya da geri dönüp e-posta kodu kullanın.</string>
     <string name="auth_step_setup_pending_title">Bu cihaz kuruluyor</string>
-    <string name="auth_step_setup_pending_detail">Memry bu cihaz cihazını hesabınıza kaydediyor.</string>
+    <string name="auth_step_setup_pending_detail">Memry bu cihazı hesabınıza kaydediyor.</string>
     <string name="auth_step_setup_expired_title">Bu oturum açma biraz fazla uzun sürdü</string>
     <string name="auth_step_setup_expired_detail">Memry size başka bir kod göndermeden devam edebilir.</string>
     <string name="auth_step_registered_title">Oturum açtınız</string>
@@ -39,5 +39,5 @@
     <string name="auth_step_refreshing_title">Yeniden bağlanılıyor</string>
     <string name="auth_step_refreshing_detail">Memry bu cihazın oturumunu yeniliyor. Bu sırada hiçbir şey kaybolmaz.</string>
     <string name="auth_step_revoked_title">Bu cihazın erişimi iptal edildi</string>
-    <string name="auth_step_revoked_detail">Birisi bu cihaz cihazını hesabınızdan kaldırdı. Memry\'yi burada kullanmak için yeniden oturum açın.</string>
+    <string name="auth_step_revoked_detail">Birisi bu cihazı hesabınızdan kaldırdı. Memry\'yi burada kullanmak için yeniden oturum açın.</string>
 </resources>

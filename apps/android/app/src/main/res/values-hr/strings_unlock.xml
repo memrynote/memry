@@ -2,17 +2,17 @@
 <resources>
     <string name="unlock_gate_setup_needed_title">Potrebno je postaviti ključ za oporavak</string>
     <string name="unlock_gate_setup_needed_detail">Sinkronizacija je pauzirana dok ne spremite svoj ključ za oporavak od 24 riječi.</string>
-    <string name="unlock_gate_setup_needed_action">Set up recovery key</string>
+    <string name="unlock_gate_setup_needed_action">Postavi ključ za oporavak</string>
     <string name="unlock_gate_unlock_needed_title">Sinkronizacija je zaključana</string>
     <string name="unlock_gate_unlock_needed_detail">Unesite frazu za oporavak ili skenirajte drugi uređaj da biste uključili sinkronizaciju.</string>
     <string name="unlock_gate_unlock_needed_action">Otključaj sinkronizaciju</string>
     <string name="unlock_not_now">Ne sada</string>
     <string name="unlock_setup_intro_plan_title">Vaš plan %1$s je aktivan</string>
-    <string name="unlock_setup_intro_default_title">Set up your recovery key</string>
+    <string name="unlock_setup_intro_default_title">Postavite svoj ključ za oporavak</string>
     <string name="unlock_setup_intro_plan_summary">Izradite svoj ključ za oporavak od 24 riječi da biste uključili sinkronizaciju s potpunom enkripcijom.</string>
     <string name="unlock_setup_intro_default_summary">Izradite ključ za oporavak od 24 riječi kako biste zaštitili svoj šifrirani trezor na svim uređajima.</string>
     <string name="unlock_setup_intro_detail">Vaše se bilješke šifriraju na ovom uređaju prije sinkronizacije. Memry nikada ne vidi vaš ključ ni bilješke i ne može resetirati ključ za oporavak ako se izgubi.</string>
-    <string name="unlock_setup_intro_create">Create recovery key</string>
+    <string name="unlock_setup_intro_create">Izradi ključ za oporavak</string>
     <string name="unlock_setup_checking">Provjera ovog računa</string>
     <string name="unlock_setup_establishing">Postavljanje računa</string>
     <string name="unlock_setup_phrase_title">Zapišite ove 24 riječi</string>
@@ -25,7 +25,7 @@
     <string name="unlock_setup_confirm_title">Upišite tri od njih</string>
     <string name="unlock_setup_confirm_detail">Kako bismo oboje znali da su riječi otišle s vama s ovog zaslona.</string>
     <string name="unlock_setup_word_label">Riječ %1$d</string>
-    <string name="unlock_setup_word_correct">Ispravi</string>
+    <string name="unlock_setup_word_correct">Točno</string>
     <string name="unlock_setup_word_not_yet">Još ne</string>
     <string name="unlock_setup_finish">Dovršite postavljanje</string>
     <string name="unlock_setup_show_again">Ponovno prikaži riječi</string>

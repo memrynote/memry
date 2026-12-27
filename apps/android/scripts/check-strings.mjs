@@ -117,7 +117,7 @@ export function extractFormatPlaceholders(rawValue) {
   const placeholders = new Map()
   let implicitIndex = 0
 
-  for (const match of cleaned.matchAll(/%(?:(\d+)\$)?([a-zA-Z@]+)/g)) {
+  for (const match of cleaned.matchAll(/%(?:(\d+)\$)?(?:[-+# 0,(]*\d*(?:\.\d+)?)?([a-zA-Z@]+)/g)) {
     const [, posRaw, conversion] = match
     if (conversion === '@' || conversion === 'lld' || conversion === 'ld' || conversion === 'li') {
       invalid.push(`iOS format specifier "${match[0]}"`)
@@ -137,7 +137,7 @@ export function extractFormatPlaceholders(rawValue) {
   }
 
   // Flag bare trailing or stray unescaped percent signs (e.g. "50% done")
-  const stripped = cleaned.replace(/%(?:\d+\$)?[a-zA-Z@]+/g, '')
+  const stripped = cleaned.replace(/%(?:\d+\$)?(?:[-+# 0,(]*\d*(?:\.\d+)?)?[a-zA-Z@]+/g, '')
   if (stripped.includes('%')) {
     invalid.push('unescaped "%" character')
   }

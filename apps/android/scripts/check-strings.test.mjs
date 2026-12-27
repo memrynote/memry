@@ -121,6 +121,16 @@ describe('extractFormatPlaceholders', () => {
     ])
   })
 
+  it('supports format width, precision, and flag modifiers', () => {
+    const parsed = extractFormatPlaceholders('%1$02d:%2$02d (%3$.1f%%)')
+    assert.deepEqual(parsed.invalid, [])
+    assert.deepEqual(parsed.specs, [
+      [1, 'd'],
+      [2, 'd'],
+      [3, 'f']
+    ])
+  })
+
   it('rejects leaked iOS format specifiers', () => {
     const parsed = extractFormatPlaceholders('Hello %@ (%lld)')
     assert.equal(parsed.invalid.length, 2)

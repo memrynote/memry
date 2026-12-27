@@ -2,17 +2,17 @@
 <resources>
     <string name="unlock_gate_setup_needed_title">Konfiguration av återställningsnyckel krävs</string>
     <string name="unlock_gate_setup_needed_detail">Synkroniseringen är pausad tills du sparar din återställningsnyckel på 24 ord.</string>
-    <string name="unlock_gate_setup_needed_action">Set up recovery key</string>
+    <string name="unlock_gate_setup_needed_action">Konfigurera återställningsnyckel</string>
     <string name="unlock_gate_unlock_needed_title">Synkronisering låst</string>
     <string name="unlock_gate_unlock_needed_detail">Ange din återställningsfras eller skanna en annan enhet för att slå på synkronisering.</string>
     <string name="unlock_gate_unlock_needed_action">Lås upp synkronisering</string>
     <string name="unlock_not_now">Inte nu</string>
     <string name="unlock_setup_intro_plan_title">Din %1$s-plan är aktiv</string>
-    <string name="unlock_setup_intro_default_title">Set up your recovery key</string>
+    <string name="unlock_setup_intro_default_title">Konfigurera din återställningsnyckel</string>
     <string name="unlock_setup_intro_plan_summary">Skapa din återställningsnyckel på 24 ord för att slå på totalsträckskrypterad synkronisering.</string>
     <string name="unlock_setup_intro_default_summary">Skapa en återställningsnyckel på 24 ord för att skydda ditt krypterade valv på alla enheter.</string>
     <string name="unlock_setup_intro_detail">Dina anteckningar krypteras på den här enheten innan de synkroniseras. Memry ser aldrig din nyckel eller dina anteckningar och kan inte återställa återställningsnyckeln om den försvinner.</string>
-    <string name="unlock_setup_intro_create">Create recovery key</string>
+    <string name="unlock_setup_intro_create">Skapa återställningsnyckel</string>
     <string name="unlock_setup_checking">Kontrollerar kontot</string>
     <string name="unlock_setup_establishing">Konfigurerar ditt konto</string>
     <string name="unlock_setup_phrase_title">Skriv ner de här 24 orden</string>
@@ -25,7 +25,7 @@
     <string name="unlock_setup_confirm_title">Skriv in tre av dem igen</string>
     <string name="unlock_setup_confirm_detail">Så att vi båda vet att orden lämnade skärmen med dig.</string>
     <string name="unlock_setup_word_label">Ord %1$d</string>
-    <string name="unlock_setup_word_correct">Korrigera</string>
+    <string name="unlock_setup_word_correct">Rätt</string>
     <string name="unlock_setup_word_not_yet">Inte än</string>
     <string name="unlock_setup_finish">Slutför konfigurationen</string>
     <string name="unlock_setup_show_again">Visa orden igen</string>

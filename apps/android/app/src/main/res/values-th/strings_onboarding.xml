@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="onboarding_welcome_title">ทุกความคิดของคุณ ในที่เงียบสงบแห่งเดียว</string>
-    <string name="onboarding_welcome_detail">โน้ต งาน และบันทึกประจำวันที่เป็นของคุณ ไม่ต้องมีบัญชี — เริ่มเขียนบน อุปกรณ์นี้ได้เลย</string>
+    <string name="onboarding_welcome_detail">โน้ต งาน และบันทึกประจำวันที่เป็นของคุณ ไม่ต้องมีบัญชี — เริ่มเขียนบนอุปกรณ์นี้ได้เลย</string>
     <string name="onboarding_welcome_get_started">เริ่มต้นใช้งาน</string>
     <string name="onboarding_welcome_continue">ดำเนินการต่อ</string>
     <string name="onboarding_welcome_sign_in">มีบัญชีอยู่แล้วใช่ไหม ลงชื่อเข้าใช้</string>
@@ -11,12 +11,12 @@
     <string name="onboarding_fact_encrypted_title">เข้ารหัสก่อนออกจากเครื่อง</string>
     <string name="onboarding_fact_encrypted_detail">กุญแจของคุณไม่เคยไปถึงเซิร์ฟเวอร์ของเรา เราจึงอ่านโน้ตของคุณไม่ได้แม้แต่รายการเดียว</string>
     <string name="onboarding_fact_offline_title">ใช้งานได้แม้ไม่มีสัญญาณ</string>
-    <string name="onboarding_fact_offline_detail">ทุกอย่างถูกเก็บบน อุปกรณ์นี้ก่อน การซิงค์จะตามทันเมื่อคุณกลับมาออนไลน์</string>
+    <string name="onboarding_fact_offline_detail">ทุกอย่างถูกเก็บบนอุปกรณ์นี้ก่อน การซิงค์จะตามทันเมื่อคุณกลับมาออนไลน์</string>
     <string name="onboarding_fact_sync_title">ซิงค์เมื่อคุณต้องการ</string>
     <string name="onboarding_fact_sync_detail">เพิ่มบัญชีได้ทุกเมื่อเพื่อให้อุปกรณ์ทั้งหมดของคุณตรงกัน</string>
     <string name="onboarding_choice_title">คุณอยากเริ่มต้นอย่างไร</string>
-    <string name="onboarding_choice_detail">เริ่มใช้ฟรีบน อุปกรณ์นี้ หรือนำคลังข้อมูลที่มีอยู่มาใช้</string>
-    <string name="onboarding_choice_local_title">เริ่มบน อุปกรณ์นี้</string>
+    <string name="onboarding_choice_detail">เริ่มใช้ฟรีบนอุปกรณ์นี้ หรือนำคลังข้อมูลที่มีอยู่มาใช้</string>
+    <string name="onboarding_choice_local_title">เริ่มบนอุปกรณ์นี้</string>
     <string name="onboarding_choice_free_badge">ฟรี</string>
     <string name="onboarding_choice_local_detail">ไม่ต้องมีบัญชี ไม่ต้องใช้อีเมล โน้ตของคุณอยู่ที่นี่</string>
     <string name="onboarding_choice_sync_title">ลงชื่อเข้าใช้และซิงค์</string>

@@ -15,7 +15,7 @@
     <string name="sync_refusal_too_large">Fail ini terlalu besar untuk disegerakkan. Ia kekal pada peranti ini sehingga anda mengalih keluarnya daripada nota.</string>
     <string name="sync_refusal_not_allowed">Akaun anda tidak boleh memuat naik fail ini. Ia kekal pada peranti ini sehingga anda mengalih keluarnya daripada nota.</string>
     <string name="sync_refusal_plan_inactive">Pelan segerak anda tidak aktif. Fail kekal pada peranti ini dan disegerakkan sebaik sahaja anda memperbaharuinya.</string>
-    <string name="sync_refusal_local_frame">peranti ini tidak dapat menyediakan fail untuk segerak. Ia kekal pada peranti ini sehingga anda mengalih keluarnya daripada nota.</string>
+    <string name="sync_refusal_local_frame">Peranti ini tidak dapat menyediakan fail untuk segerak. Ia kekal pada peranti ini sehingga anda mengalih keluarnya daripada nota.</string>
     <string name="sync_refusal_server_rejected">Pelayan menolak fail ini. Ia kekal pada peranti ini sehingga anda mengalih keluarnya daripada nota.</string>
     <string name="sync_refusal_open_note">Buka nota</string>
     <string name="sync_refusal_free_up_space">Kosongkan ruang</string>

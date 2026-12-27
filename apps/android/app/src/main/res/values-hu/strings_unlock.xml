@@ -2,17 +2,17 @@
 <resources>
     <string name="unlock_gate_setup_needed_title">Helyreállítási kulcs beállítása szükséges</string>
     <string name="unlock_gate_setup_needed_detail">A szinkronizálás szünetel, amíg el nem menti a 24 szavas helyreállítási kulcsát.</string>
-    <string name="unlock_gate_setup_needed_action">Set up recovery key</string>
+    <string name="unlock_gate_setup_needed_action">Helyreállítási kulcs beállítása</string>
     <string name="unlock_gate_unlock_needed_title">Szinkronizálás zárolva</string>
     <string name="unlock_gate_unlock_needed_detail">Adja meg a helyreállítási kifejezését, vagy olvasson be egy másik eszközt a szinkronizálás bekapcsolásához.</string>
     <string name="unlock_gate_unlock_needed_action">Szinkronizálás feloldása</string>
     <string name="unlock_not_now">Most nem</string>
     <string name="unlock_setup_intro_plan_title">A(z) %1$s csomagja aktív</string>
-    <string name="unlock_setup_intro_default_title">Set up your recovery key</string>
+    <string name="unlock_setup_intro_default_title">Helyreállítási kulcs beállítása</string>
     <string name="unlock_setup_intro_plan_summary">Hozza létre a 24 szavas helyreállítási kulcsát a végponttól végpontig titkosított szinkronizálás bekapcsolásához.</string>
     <string name="unlock_setup_intro_default_summary">Hozzon létre egy 24 szavas helyreállítási kulcsot titkosított széfje védelmére az eszközei között.</string>
     <string name="unlock_setup_intro_detail">Jegyzetei még a szinkronizálás előtt titkosításra kerülnek ezen az eszközön. A Memry soha nem látja a kulcsát vagy a jegyzeteit, és elvesztés esetén nem tudja visszaállítani a helyreállítási kulcsát.</string>
-    <string name="unlock_setup_intro_create">Create recovery key</string>
+    <string name="unlock_setup_intro_create">Helyreállítási kulcs létrehozása</string>
     <string name="unlock_setup_checking">Fiók ellenőrzése</string>
     <string name="unlock_setup_establishing">Fiók beállítása</string>
     <string name="unlock_setup_phrase_title">Írja le ezt a 24 szót</string>
@@ -25,7 +25,7 @@
     <string name="unlock_setup_confirm_title">Írjon be hármat közülük</string>
     <string name="unlock_setup_confirm_detail">Így mindketten tudjuk, hogy a szavak Önnél vannak.</string>
     <string name="unlock_setup_word_label">%1$d. szó</string>
-    <string name="unlock_setup_word_correct">Javítás</string>
+    <string name="unlock_setup_word_correct">Helyes</string>
     <string name="unlock_setup_word_not_yet">Még nem</string>
     <string name="unlock_setup_finish">Beállítás befejezése</string>
     <string name="unlock_setup_show_again">Szavak megjelenítése újra</string>

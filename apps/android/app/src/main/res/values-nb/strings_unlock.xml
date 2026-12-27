@@ -2,17 +2,17 @@
 <resources>
     <string name="unlock_gate_setup_needed_title">Oppsett av gjenopprettingsnøkkel kreves</string>
     <string name="unlock_gate_setup_needed_detail">Synkronisering er satt på pause til du lagrer gjenopprettingsnøkkelen din på 24 ord.</string>
-    <string name="unlock_gate_setup_needed_action">Set up recovery key</string>
+    <string name="unlock_gate_setup_needed_action">Sett opp gjenopprettingsnøkkel</string>
     <string name="unlock_gate_unlock_needed_title">Synkronisering er låst</string>
     <string name="unlock_gate_unlock_needed_detail">Skriv inn gjenopprettingsfrasen din eller skann en annen enhet for å slå på synkronisering.</string>
     <string name="unlock_gate_unlock_needed_action">Lås opp synkronisering</string>
     <string name="unlock_not_now">Ikke nå</string>
     <string name="unlock_setup_intro_plan_title">%1$s-abonnementet ditt er aktivt</string>
-    <string name="unlock_setup_intro_default_title">Set up your recovery key</string>
+    <string name="unlock_setup_intro_default_title">Sett opp gjenopprettingsnøkkelen din</string>
     <string name="unlock_setup_intro_plan_summary">Opprett gjenopprettingsnøkkelen din på 24 ord for å slå på ende-til-ende-kryptert synkronisering.</string>
     <string name="unlock_setup_intro_default_summary">Opprett en gjenopprettingsnøkkel på 24 ord for å beskytte det krypterte hvelvet ditt på tvers av enheter.</string>
     <string name="unlock_setup_intro_detail">Notatene dine krypteres på denne enheten før de synkroniseres. Memry ser aldri nøkkelen eller notatene dine, og kan ikke tilbakestille gjenopprettingsnøkkelen hvis den går tapt.</string>
-    <string name="unlock_setup_intro_create">Create recovery key</string>
+    <string name="unlock_setup_intro_create">Opprett gjenopprettingsnøkkel</string>
     <string name="unlock_setup_checking">Sjekker denne kontoen</string>
     <string name="unlock_setup_establishing">Setter opp kontoen din</string>
     <string name="unlock_setup_phrase_title">Skriv ned disse 24 ordene</string>
@@ -25,7 +25,7 @@
     <string name="unlock_setup_confirm_title">Skriv inn tre av dem</string>
     <string name="unlock_setup_confirm_detail">Så vi begge vet at ordene forlot denne skjermen sammen med deg.</string>
     <string name="unlock_setup_word_label">Ord %1$d</string>
-    <string name="unlock_setup_word_correct">Rett opp</string>
+    <string name="unlock_setup_word_correct">Riktig</string>
     <string name="unlock_setup_word_not_yet">Ikke ennå</string>
     <string name="unlock_setup_finish">Fullfør oppsettet</string>
     <string name="unlock_setup_show_again">Vis ordene igjen</string>

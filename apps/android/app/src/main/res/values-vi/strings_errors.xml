@@ -38,7 +38,7 @@
     <string name="error_crypto_decryption_failed_guidance">Nó được mã hóa bằng khóa khác, hoặc đã bị sửa đổi. Các ghi chú khác của bạn không bị ảnh hưởng.</string>
     <string name="error_crypto_encryption_failed_title">Memry không thể mã hóa thay đổi đó.</string>
     <string name="error_crypto_encryption_failed_guidance">Chưa được lưu. Hãy thử lại.</string>
-    <string name="error_crypto_out_of_memory_title">thiết bị của bạn đã hết bộ nhớ khi mở khóa.</string>
+    <string name="error_crypto_out_of_memory_title">Thiết bị của bạn đã hết bộ nhớ khi mở khóa.</string>
     <string name="error_crypto_out_of_memory_guidance">Cụm từ khôi phục của bạn đúng. Hãy đóng bớt vài ứng dụng, rồi thử lại.</string>
     <string name="error_crypto_invalid_base64_title">Memry không thể đọc một giá trị đã mã hóa.</string>
     <string name="error_crypto_invalid_base64_guidance">Đây không phải base64 hợp lệ. Không có gì trên thiết bị này bị thay đổi.</string>
@@ -70,7 +70,7 @@
     <string name="error_crdt_undecodable_guidance">Ghi chú trên thiết bị này được giữ nguyên.</string>
     <string name="error_crdt_not_applicable_title">Memry không thể áp dụng thay đổi cho ghi chú đó.</string>
     <string name="error_crdt_not_applicable_guidance">Ghi chú trên thiết bị này được giữ nguyên.</string>
-    <string name="error_api_storage_title">thiết bị này không thể đọc cơ sở dữ liệu Memry của chính nó.</string>
+    <string name="error_api_storage_title">Thiết bị này không thể đọc cơ sở dữ liệu Memry của chính nó.</string>
     <string name="error_api_storage_guidance">Khởi động lại Memry. Nếu lỗi tiếp diễn, hãy giải phóng dung lượng trên thiết bị này.</string>
     <string name="error_api_unauthorized_title">Memry không còn đăng nhập trên thiết bị này.</string>
     <string name="error_api_unauthorized_guidance">Hãy đăng nhập lại để tiếp tục.</string>
@@ -100,7 +100,7 @@
     <string name="error_api_payment_required_guidance">Ghi chú của bạn ở lại trên thiết bị này. Hãy chọn gói trong Cài đặt để đồng bộ chúng.</string>
     <string name="error_api_billing_portal_unavailable_title">Gói đăng ký này không được quản lý trên memrynote.com.</string>
     <string name="error_api_billing_portal_unavailable_guidance">Hãy quản lý tại nơi bạn đã đăng ký: trong Google Play mục Thanh toán và gói đăng ký, hoặc trong cài đặt Tài khoản Apple trên iPhone hay iPad.</string>
-    <string name="error_api_no_master_key_title">thiết bị này chưa được mở khóa cho tài khoản của bạn.</string>
+    <string name="error_api_no_master_key_title">Thiết bị này chưa được mở khóa cho tài khoản của bạn.</string>
     <string name="error_api_no_master_key_guidance">Nhập cụm từ khôi phục, hoặc liên kết thiết bị này từ thiết bị khác, rồi thử lại.</string>
     <string name="error_auth_invalid_state_title">Memry không thể làm điều đó từ vị trí hiện tại.</string>
     <string name="error_auth_invalid_state_guidance">Không có gì thay đổi và không có gì bị mất. Hãy bắt đầu lại bước đó.</string>
@@ -130,7 +130,7 @@
     <string name="error_storage_corrupt_guidance">Hãy đóng Memry rồi mở lại. Nếu vẫn tiếp diễn, hãy khôi phục từ bản sao lưu gần nhất hoặc bản đồng bộ.</string>
     <string name="error_storage_foreign_schema_title">Thư mục đó chứa cơ sở dữ liệu từ một phiên bản Memry khác.</string>
     <string name="error_storage_foreign_schema_guidance">Không có gì thay đổi. Hãy chọn một kho khác.</string>
-    <string name="error_storage_out_of_space_title">thiết bị này đã hết dung lượng.</string>
+    <string name="error_storage_out_of_space_title">Thiết bị này đã hết dung lượng.</string>
     <string name="error_storage_out_of_space_guidance">Hãy giải phóng dung lượng, rồi thử lại. Không có gì bị mất.</string>
     <string name="error_storage_failed_title">Memry không thể đọc hoặc ghi cơ sở dữ liệu.</string>
     <string name="error_storage_failed_guidance">Đóng Memry rồi mở lại.</string>
@@ -190,13 +190,13 @@
     <string name="error_linking_poll_budget_exhausted_guidance">Sẽ sớm kiểm tra lại. Không có gì bị mất.</string>
     <string name="error_linking_no_answer_title">Memry không nhận được phản hồi về mã đó.</string>
     <string name="error_linking_no_answer_guidance">Kiểm tra kết nối và xem thiết bị kia vẫn còn hiển thị mã không, rồi thử lại.</string>
-    <string name="error_linking_account_mismatch_title">thiết bị này đang đăng nhập vào một tài khoản Memry khác.</string>
+    <string name="error_linking_account_mismatch_title">Thiết bị này đang đăng nhập vào một tài khoản Memry khác.</string>
     <string name="error_linking_account_mismatch_guidance">Mã đến từ thiết bị thuộc tài khoản khác. Hãy đăng nhập ở đây bằng tài khoản của thiết bị đó, hoặc hiện mã trên thiết bị đã đăng nhập tài khoản này.</string>
     <string name="error_linking_code_taken_title">Một thiết bị khác đã dùng mã liên kết đó.</string>
     <string name="error_linking_code_taken_guidance">Hãy hiện mã mới trên thiết bị kia và quét mã.</string>
     <string name="error_linking_code_inactive_title">Mã liên kết đó không còn hiệu lực.</string>
     <string name="error_linking_code_inactive_guidance">Mã này đã được dùng, bị hủy hoặc đã được thay bằng mã mới hơn. Hãy hiện mã mới trên thiết bị kia và quét mã.</string>
-    <string name="error_sync_locked_title">thiết bị này không có khóa nào cho tài khoản của bạn.</string>
+    <string name="error_sync_locked_title">Thiết bị này không có khóa nào cho tài khoản của bạn.</string>
     <string name="error_sync_locked_guidance">Không có gì bị mất. Hãy mở khóa Memry trên thiết bị này trước khi tải ghi chú của bạn về.</string>
     <string name="error_sync_unknown_note_title">Kho này không có bản ghi nào về ghi chú đó.</string>
     <string name="error_sync_unknown_note_guidance">Có thể nó đã bị xóa trên thiết bị khác. Không có gì khác bị thay đổi.</string>

@@ -24,6 +24,6 @@
     <string name="shell_link_missing_new_note_title">Catatan baru tidak tersedia di sini</string>
     <string name="shell_link_missing_capture_title">Catat cepat tidak tersedia di sini</string>
     <string name="shell_link_missing_new_task_title">Tugas baru tidak tersedia di sini</string>
-    <string name="shell_link_missing_write_unavailable_detail">perangkat ini tidak dapat menulis ke brankas ini.</string>
+    <string name="shell_link_missing_write_unavailable_detail">Perangkat ini tidak dapat menulis ke brankas ini.</string>
     <string name="shell_link_missing_done">Selesai</string>
 </resources>

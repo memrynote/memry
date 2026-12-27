@@ -2,17 +2,17 @@
 <resources>
     <string name="unlock_gate_setup_needed_title">Opsætning af gendannelsesnøgle kræves</string>
     <string name="unlock_gate_setup_needed_detail">Synkronisering er sat på pause, indtil du gemmer din gendannelsesnøgle på 24 ord.</string>
-    <string name="unlock_gate_setup_needed_action">Set up recovery key</string>
+    <string name="unlock_gate_setup_needed_action">Opsæt gendannelsesnøgle</string>
     <string name="unlock_gate_unlock_needed_title">Synkronisering er låst</string>
     <string name="unlock_gate_unlock_needed_detail">Indtast din gendannelsessætning eller scan en anden enhed for at slå synkronisering til.</string>
     <string name="unlock_gate_unlock_needed_action">Lås synkronisering op</string>
     <string name="unlock_not_now">Ikke nu</string>
     <string name="unlock_setup_intro_plan_title">Dit %1$s-abonnement er aktivt</string>
-    <string name="unlock_setup_intro_default_title">Set up your recovery key</string>
+    <string name="unlock_setup_intro_default_title">Opsæt din gendannelsesnøgle</string>
     <string name="unlock_setup_intro_plan_summary">Opret din gendannelsesnøgle på 24 ord for at slå ende-til-ende-krypteret synkronisering til.</string>
     <string name="unlock_setup_intro_default_summary">Opret en gendannelsesnøgle på 24 ord for at beskytte din krypterede boks på tværs af enheder.</string>
     <string name="unlock_setup_intro_detail">Dine noter krypteres på denne enhed, før de synkroniseres. Memry ser aldrig din nøgle eller dine noter og kan ikke nulstille din gendannelsesnøgle, hvis den mistes.</string>
-    <string name="unlock_setup_intro_create">Create recovery key</string>
+    <string name="unlock_setup_intro_create">Opret gendannelsesnøgle</string>
     <string name="unlock_setup_checking">Tjekker denne konto</string>
     <string name="unlock_setup_establishing">Konfigurerer din konto</string>
     <string name="unlock_setup_phrase_title">Skriv disse 24 ord ned</string>
@@ -25,7 +25,7 @@
     <string name="unlock_setup_confirm_title">Skriv tre af dem igen</string>
     <string name="unlock_setup_confirm_detail">Så vi begge ved, at ordene forlod denne skærm sammen med dig.</string>
     <string name="unlock_setup_word_label">Ord %1$d</string>
-    <string name="unlock_setup_word_correct">Ret</string>
+    <string name="unlock_setup_word_correct">Korrekt</string>
     <string name="unlock_setup_word_not_yet">Ikke endnu</string>
     <string name="unlock_setup_finish">Færdiggør opsætning</string>
     <string name="unlock_setup_show_again">Vis ordene igen</string>

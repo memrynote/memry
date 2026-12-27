@@ -2,17 +2,17 @@
 <resources>
     <string name="unlock_gate_setup_needed_title">Este necesară configurarea cheii de recuperare</string>
     <string name="unlock_gate_setup_needed_detail">Sincronizarea este în pauză până salvați cheia de recuperare de 24 de cuvinte.</string>
-    <string name="unlock_gate_setup_needed_action">Set up recovery key</string>
+    <string name="unlock_gate_setup_needed_action">Configurează cheia de recuperare</string>
     <string name="unlock_gate_unlock_needed_title">Sincronizare blocată</string>
     <string name="unlock_gate_unlock_needed_detail">Introduceți fraza de recuperare sau scanați un alt dispozitiv pentru a activa sincronizarea.</string>
     <string name="unlock_gate_unlock_needed_action">Deblochează sincronizarea</string>
     <string name="unlock_not_now">Nu acum</string>
     <string name="unlock_setup_intro_plan_title">Planul dvs. %1$s este activ</string>
-    <string name="unlock_setup_intro_default_title">Set up your recovery key</string>
+    <string name="unlock_setup_intro_default_title">Configurați cheia de recuperare</string>
     <string name="unlock_setup_intro_plan_summary">Creați cheia de recuperare de 24 de cuvinte pentru a activa sincronizarea criptată cap-la-cap.</string>
     <string name="unlock_setup_intro_default_summary">Creați o cheie de recuperare de 24 de cuvinte pentru a vă proteja seiful criptat pe toate dispozitivele.</string>
     <string name="unlock_setup_intro_detail">Notițele dvs. sunt criptate pe acest dispozitiv înainte de sincronizare. Memry nu vă vede niciodată cheia sau notițele și nu poate reseta cheia de recuperare dacă se pierde.</string>
-    <string name="unlock_setup_intro_create">Create recovery key</string>
+    <string name="unlock_setup_intro_create">Creează cheia de recuperare</string>
     <string name="unlock_setup_checking">Se verifică acest cont</string>
     <string name="unlock_setup_establishing">Se configurează contul</string>
     <string name="unlock_setup_phrase_title">Notați aceste 24 de cuvinte</string>
@@ -25,7 +25,7 @@
     <string name="unlock_setup_confirm_title">Introduceți trei dintre ele</string>
     <string name="unlock_setup_confirm_detail">Ca să știm amândoi că ați notat cuvintele de pe acest ecran.</string>
     <string name="unlock_setup_word_label">Cuvântul %1$d</string>
-    <string name="unlock_setup_word_correct">Corectează</string>
+    <string name="unlock_setup_word_correct">Corect</string>
     <string name="unlock_setup_word_not_yet">Nu încă</string>
     <string name="unlock_setup_finish">Finalizează configurarea</string>
     <string name="unlock_setup_show_again">Afișează din nou cuvintele</string>

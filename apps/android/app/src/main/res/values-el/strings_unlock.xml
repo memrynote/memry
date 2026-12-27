@@ -2,17 +2,17 @@
 <resources>
     <string name="unlock_gate_setup_needed_title">Απαιτείται ρύθμιση κλειδιού ανάκτησης</string>
     <string name="unlock_gate_setup_needed_detail">Ο συγχρονισμός έχει τεθεί σε παύση μέχρι να αποθηκεύσετε το κλειδί ανάκτησης των 24 λέξεων.</string>
-    <string name="unlock_gate_setup_needed_action">Set up recovery key</string>
+    <string name="unlock_gate_setup_needed_action">Ρύθμιση κλειδιού ανάκτησης</string>
     <string name="unlock_gate_unlock_needed_title">Ο συγχρονισμός είναι κλειδωμένος</string>
     <string name="unlock_gate_unlock_needed_detail">Εισαγάγετε τη φράση ανάκτησης ή σαρώστε μια άλλη συσκευή για να ενεργοποιήσετε τον συγχρονισμό.</string>
     <string name="unlock_gate_unlock_needed_action">Ξεκλείδωμα συγχρονισμού</string>
     <string name="unlock_not_now">Όχι τώρα</string>
     <string name="unlock_setup_intro_plan_title">Το πρόγραμμα %1$s σας είναι ενεργό</string>
-    <string name="unlock_setup_intro_default_title">Set up your recovery key</string>
+    <string name="unlock_setup_intro_default_title">Ρυθμίστε το κλειδί ανάκτησής σας</string>
     <string name="unlock_setup_intro_plan_summary">Δημιουργήστε το κλειδί ανάκτησης των 24 λέξεων για να ενεργοποιήσετε τον κρυπτογραφημένο συγχρονισμό από άκρο σε άκρο.</string>
     <string name="unlock_setup_intro_default_summary">Δημιουργήστε ένα κλειδί ανάκτησης 24 λέξεων για να προστατεύσετε το κρυπτογραφημένο θησαυροφυλάκιό σας σε όλες τις συσκευές.</string>
     <string name="unlock_setup_intro_detail">Οι σημειώσεις σας κρυπτογραφούνται σε αυτή τη συσκευή πριν συγχρονιστούν. Το Memry δεν βλέπει ποτέ το κλειδί ή τις σημειώσεις σας και δεν μπορεί να επαναφέρει το κλειδί ανάκτησης αν χαθεί.</string>
-    <string name="unlock_setup_intro_create">Create recovery key</string>
+    <string name="unlock_setup_intro_create">Δημιουργία κλειδιού ανάκτησης</string>
     <string name="unlock_setup_checking">Έλεγχος αυτού του λογαριασμού</string>
     <string name="unlock_setup_establishing">Ρύθμιση του λογαριασμού σας</string>
     <string name="unlock_setup_phrase_title">Γράψτε αυτές τις 24 λέξεις</string>
@@ -25,7 +25,7 @@
     <string name="unlock_setup_confirm_title">Πληκτρολογήστε ξανά τρεις από αυτές</string>
     <string name="unlock_setup_confirm_detail">Για να ξέρουμε και οι δύο ότι οι λέξεις έφυγαν από αυτή την οθόνη μαζί σας.</string>
     <string name="unlock_setup_word_label">Λέξη %1$d</string>
-    <string name="unlock_setup_word_correct">Διόρθωση</string>
+    <string name="unlock_setup_word_correct">Σωστό</string>
     <string name="unlock_setup_word_not_yet">Όχι ακόμη</string>
     <string name="unlock_setup_finish">Ολοκλήρωση ρύθμισης</string>
     <string name="unlock_setup_show_again">Εμφάνιση των λέξεων ξανά</string>

@@ -38,7 +38,7 @@
     <string name="error_crypto_decryption_failed_guidance">Ia disulitkan dengan kunci yang berbeza, atau telah diubah. Nota anda yang lain tidak terjejas.</string>
     <string name="error_crypto_encryption_failed_title">Memry tidak dapat menyulitkan perubahan itu.</string>
     <string name="error_crypto_encryption_failed_guidance">Ia tidak disimpan. Cuba lagi.</string>
-    <string name="error_crypto_out_of_memory_title">peranti anda kehabisan memori semasa membuka kunci.</string>
+    <string name="error_crypto_out_of_memory_title">Peranti anda kehabisan memori semasa membuka kunci.</string>
     <string name="error_crypto_out_of_memory_guidance">Frasa pemulihan anda betul. Tutup beberapa apl, kemudian cuba lagi.</string>
     <string name="error_crypto_invalid_base64_title">Memry tidak dapat membaca nilai yang dikodkan.</string>
     <string name="error_crypto_invalid_base64_guidance">Ia bukan base64 yang sah. Tiada apa-apa pada peranti ini yang diubah.</string>
@@ -70,7 +70,7 @@
     <string name="error_crdt_undecodable_guidance">Nota pada peranti ini dibiarkan seperti sedia ada.</string>
     <string name="error_crdt_not_applicable_title">Memry tidak dapat menggunakan perubahan pada nota itu.</string>
     <string name="error_crdt_not_applicable_guidance">Nota pada peranti ini dibiarkan seperti sedia ada.</string>
-    <string name="error_api_storage_title">peranti ini tidak dapat membaca pangkalan data Memry miliknya.</string>
+    <string name="error_api_storage_title">Peranti ini tidak dapat membaca pangkalan data Memry miliknya.</string>
     <string name="error_api_storage_guidance">Mulakan semula Memry. Jika ia terus berlaku, kosongkan ruang storan pada peranti ini.</string>
     <string name="error_api_unauthorized_title">Memry tidak lagi log masuk pada peranti ini.</string>
     <string name="error_api_unauthorized_guidance">Log masuk semula untuk meneruskan.</string>
@@ -100,7 +100,7 @@
     <string name="error_api_payment_required_guidance">Nota anda kekal pada peranti ini. Pilih pelan dalam Tetapan untuk menyegerakkannya.</string>
     <string name="error_api_billing_portal_unavailable_title">Langganan ini tidak diurus di memrynote.com.</string>
     <string name="error_api_billing_portal_unavailable_guidance">Uruskannya di tempat anda melanggan: dalam Google Play di bawah Pembayaran &amp; langganan, atau dalam tetapan Akaun Apple pada iPhone atau iPad.</string>
-    <string name="error_api_no_master_key_title">peranti ini belum dibuka kunci untuk akaun anda.</string>
+    <string name="error_api_no_master_key_title">Peranti ini belum dibuka kunci untuk akaun anda.</string>
     <string name="error_api_no_master_key_guidance">Masukkan frasa pemulihan anda, atau pautkan peranti ini daripada peranti lain, kemudian cuba lagi.</string>
     <string name="error_auth_invalid_state_title">Memry tidak dapat melakukannya dari kedudukannya sekarang.</string>
     <string name="error_auth_invalid_state_guidance">Tiada apa-apa yang berubah dan tiada apa-apa yang hilang. Mulakan langkah itu semula.</string>
@@ -130,7 +130,7 @@
     <string name="error_storage_corrupt_guidance">Tutup Memry dan buka semula. Jika ia terus berlaku, pulihkan daripada sandaran terakhir atau penyegerakan anda.</string>
     <string name="error_storage_foreign_schema_title">Folder itu mengandungi pangkalan data daripada versi Memry yang lain.</string>
     <string name="error_storage_foreign_schema_guidance">Tiada apa-apa berubah. Pilih bilik kebal lain.</string>
-    <string name="error_storage_out_of_space_title">peranti ini kehabisan storan.</string>
+    <string name="error_storage_out_of_space_title">Peranti ini kehabisan storan.</string>
     <string name="error_storage_out_of_space_guidance">Kosongkan sedikit ruang, kemudian cuba lagi. Tiada apa-apa yang hilang.</string>
     <string name="error_storage_failed_title">Memry tidak dapat membaca atau menulis pangkalan datanya.</string>
     <string name="error_storage_failed_guidance">Tutup Memry dan bukanya semula.</string>
@@ -190,13 +190,13 @@
     <string name="error_linking_poll_budget_exhausted_guidance">Ia akan menyemak semula sebentar lagi. Tiada apa-apa yang hilang.</string>
     <string name="error_linking_no_answer_title">Memry tidak menerima jawapan tentang kod itu.</string>
     <string name="error_linking_no_answer_guidance">Semak sambungan anda dan pastikan peranti anda yang lain masih menunjukkan kod itu, kemudian cuba lagi.</string>
-    <string name="error_linking_account_mismatch_title">peranti ini log masuk ke akaun Memry yang lain.</string>
+    <string name="error_linking_account_mismatch_title">Peranti ini log masuk ke akaun Memry yang lain.</string>
     <string name="error_linking_account_mismatch_guidance">Kod itu datang daripada peranti pada akaun lain. Log masuk di sini dengan akaun peranti itu, atau tunjukkan kod pada peranti yang log masuk ke akaun ini.</string>
     <string name="error_linking_code_taken_title">Peranti lain sudah menggunakan kod pautan itu.</string>
     <string name="error_linking_code_taken_guidance">Tunjukkan kod baharu pada peranti anda yang lain dan imbasnya.</string>
     <string name="error_linking_code_inactive_title">Kod pautan itu tidak lagi aktif.</string>
     <string name="error_linking_code_inactive_guidance">Kod itu telah digunakan, dibatalkan atau digantikan dengan yang lebih baharu. Tunjukkan kod baharu pada peranti anda yang lain dan imbasnya.</string>
-    <string name="error_sync_locked_title">peranti ini tidak menyimpan kunci untuk akaun anda.</string>
+    <string name="error_sync_locked_title">Peranti ini tidak menyimpan kunci untuk akaun anda.</string>
     <string name="error_sync_locked_guidance">Tiada apa-apa yang hilang. Buka kunci Memry pada peranti ini sebelum ia boleh memuat turun nota anda.</string>
     <string name="error_sync_unknown_note_title">Bilik kebal ini tiada rekod nota itu.</string>
     <string name="error_sync_unknown_note_guidance">Ia mungkin telah dipadam pada peranti lain. Tiada apa-apa lagi yang diubah.</string>

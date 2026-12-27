@@ -18,8 +18,8 @@
     <string name="shell_link_missing_inbox_title">รายการในกล่องขาเข้านี้ไม่ได้อยู่ในคลังข้อมูลนี้</string>
     <string name="shell_link_missing_calendar_title">กิจกรรมนี้ไม่ได้อยู่ในคลังข้อมูลนี้</string>
     <string name="shell_link_missing_vault_title">ลิงก์นี้เป็นของคลังข้อมูลอื่น</string>
-    <string name="shell_link_missing_other_vault_detail">สลับคลังข้อมูลเพื่อเปิดบน อุปกรณ์นี้</string>
-    <string name="shell_link_missing_page_off_title">%1$s ปิดอยู่บน อุปกรณ์นี้</string>
+    <string name="shell_link_missing_other_vault_detail">สลับคลังข้อมูลเพื่อเปิดบนอุปกรณ์นี้</string>
+    <string name="shell_link_missing_page_off_title">%1$s ปิดอยู่บนอุปกรณ์นี้</string>
     <string name="shell_link_missing_page_off_detail">เปิดใช้ในการตั้งค่า › ฟีเจอร์ เพื่อเปิด</string>
     <string name="shell_link_missing_new_note_title">สร้างโน้ตใหม่ที่นี่ไม่ได้</string>
     <string name="shell_link_missing_capture_title">เก็บด่วนไม่พร้อมใช้งานที่นี่</string>

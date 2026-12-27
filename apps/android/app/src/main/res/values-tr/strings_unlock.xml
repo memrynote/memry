@@ -25,7 +25,7 @@
     <string name="unlock_setup_confirm_title">Üçünü geri yazın</string>
     <string name="unlock_setup_confirm_detail">Böylece kelimelerin bu ekrandan sizinle birlikte çıktığından ikimiz de emin oluruz.</string>
     <string name="unlock_setup_word_label">Kelime %1$d</string>
-    <string name="unlock_setup_word_correct">Düzelt</string>
+    <string name="unlock_setup_word_correct">Doğru</string>
     <string name="unlock_setup_word_not_yet">Henüz değil</string>
     <string name="unlock_setup_finish">Kurulumu bitir</string>
     <string name="unlock_setup_show_again">Kelimeleri yeniden göster</string>
@@ -67,7 +67,7 @@
     <string name="unlock_link_already_linked_title">Bu cihaz zaten bağlı</string>
     <string name="unlock_link_already_linked_detail">Bu hesabın anahtarı zaten bunda var, bu yüzden taranacak bir şey yok. Kasalarınız hazır.</string>
     <string name="unlock_sas_title">Bunların eşleştiğini kontrol edin</string>
-    <string name="unlock_sas_detail">Diğer cihazınız aynı altı haneyi gösteriyor. Eşleşiyorlarsa bağlamayı orada onaylayın. Siz onaylayana kadar bu cihaz cihazına hiçbir şey gönderilmez.</string>
+    <string name="unlock_sas_detail">Diğer cihazınız aynı altı haneyi gösteriyor. Eşleşiyorlarsa bağlamayı orada onaylayın. Siz onaylayana kadar bu cihaza hiçbir şey gönderilmez.</string>
     <string name="unlock_sas_spoken">Doğrulama kodu %1$s</string>
     <string name="unlock_sas_expires_soon">Bu kodun süresi dolmak üzere.</string>
     <plurals name="unlock_sas_expires_minutes">

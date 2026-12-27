@@ -15,7 +15,7 @@
     <string name="sync_refusal_too_large">Tệp này quá lớn để đồng bộ. Tệp ở lại trên thiết bị này cho đến khi bạn gỡ khỏi ghi chú.</string>
     <string name="sync_refusal_not_allowed">Tài khoản của bạn không thể tải lên tệp này. Tệp ở lại trên thiết bị này cho đến khi bạn gỡ khỏi ghi chú.</string>
     <string name="sync_refusal_plan_inactive">Gói đồng bộ của bạn chưa hoạt động. Tệp ở lại trên thiết bị này và sẽ đồng bộ khi bạn gia hạn.</string>
-    <string name="sync_refusal_local_frame">thiết bị này không thể chuẩn bị tệp để đồng bộ. Tệp ở lại trên thiết bị này cho đến khi bạn gỡ khỏi ghi chú.</string>
+    <string name="sync_refusal_local_frame">Thiết bị này không thể chuẩn bị tệp để đồng bộ. Tệp ở lại trên thiết bị này cho đến khi bạn gỡ khỏi ghi chú.</string>
     <string name="sync_refusal_server_rejected">Máy chủ đã từ chối tệp này. Tệp ở lại trên thiết bị này cho đến khi bạn gỡ khỏi ghi chú.</string>
     <string name="sync_refusal_open_note">Mở ghi chú</string>
     <string name="sync_refusal_free_up_space">Giải phóng dung lượng</string>

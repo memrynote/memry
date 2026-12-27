@@ -2,17 +2,17 @@
 <resources>
     <string name="unlock_gate_setup_needed_title">需要设置恢复密钥</string>
     <string name="unlock_gate_setup_needed_detail">在保存你的 24 个词恢复密钥之前，同步会暂停。</string>
-    <string name="unlock_gate_setup_needed_action">Set up recovery key</string>
+    <string name="unlock_gate_setup_needed_action">设置恢复密钥</string>
     <string name="unlock_gate_unlock_needed_title">同步已锁定</string>
     <string name="unlock_gate_unlock_needed_detail">输入你的恢复短语或扫描另一台设备以开启同步。</string>
     <string name="unlock_gate_unlock_needed_action">解锁同步</string>
     <string name="unlock_not_now">暂不</string>
     <string name="unlock_setup_intro_plan_title">你的 %1$s 套餐已激活</string>
-    <string name="unlock_setup_intro_default_title">Set up your recovery key</string>
+    <string name="unlock_setup_intro_default_title">设置你的恢复密钥</string>
     <string name="unlock_setup_intro_plan_summary">创建你的 24 个词恢复密钥以开启端到端加密同步。</string>
     <string name="unlock_setup_intro_default_summary">创建一个 24 个词的恢复密钥，以在各个设备上保护你的加密仓库。</string>
     <string name="unlock_setup_intro_detail">你的笔记会在同步前于此设备上加密。Memry 永远看不到你的密钥或笔记，若恢复密钥丢失也无法为你重置。</string>
-    <string name="unlock_setup_intro_create">Create recovery key</string>
+    <string name="unlock_setup_intro_create">创建恢复密钥</string>
     <string name="unlock_setup_checking">正在检查此账户</string>
     <string name="unlock_setup_establishing">正在设置你的账户</string>
     <string name="unlock_setup_phrase_title">请抄下这 24 个单词</string>
@@ -25,8 +25,8 @@
     <string name="unlock_setup_confirm_title">回填其中三个单词</string>
     <string name="unlock_setup_confirm_detail">这样我们双方都能确认这些单词已由你带走。</string>
     <string name="unlock_setup_word_label">第 %1$d 个单词</string>
-    <string name="unlock_setup_word_correct">校正</string>
-    <string name="unlock_setup_word_not_yet">暂不</string>
+    <string name="unlock_setup_word_correct">正确</string>
+    <string name="unlock_setup_word_not_yet">尚未完成</string>
     <string name="unlock_setup_finish">完成设置</string>
     <string name="unlock_setup_show_again">再次显示这些单词</string>
     <string name="unlock_setup_failed_fallback_detail">你的账户未做任何更改。请在联网后重试。</string>

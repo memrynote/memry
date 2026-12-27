@@ -70,7 +70,7 @@
     <string name="error_crdt_undecodable_guidance">Catatan di perangkat ini dibiarkan apa adanya.</string>
     <string name="error_crdt_not_applicable_title">Memry tidak dapat menerapkan perubahan pada catatan itu.</string>
     <string name="error_crdt_not_applicable_guidance">Catatan di perangkat ini dibiarkan apa adanya.</string>
-    <string name="error_api_storage_title">perangkat ini tidak dapat membaca database Memry-nya sendiri.</string>
+    <string name="error_api_storage_title">Perangkat ini tidak dapat membaca database Memry-nya sendiri.</string>
     <string name="error_api_storage_guidance">Mulai ulang Memry. Jika terus terjadi, kosongkan ruang penyimpanan di perangkat ini.</string>
     <string name="error_api_unauthorized_title">Memry tidak lagi masuk di perangkat ini.</string>
     <string name="error_api_unauthorized_guidance">Masuk lagi untuk melanjutkan.</string>
@@ -100,7 +100,7 @@
     <string name="error_api_payment_required_guidance">Catatan Anda tetap di perangkat ini. Pilih paket di Pengaturan untuk menyinkronkannya.</string>
     <string name="error_api_billing_portal_unavailable_title">Langganan ini tidak dikelola di memrynote.com.</string>
     <string name="error_api_billing_portal_unavailable_guidance">Kelola di tempat Anda berlangganan: di Google Play pada Pembayaran &amp; langganan, atau di pengaturan Akun Apple pada iPhone atau iPad.</string>
-    <string name="error_api_no_master_key_title">perangkat ini belum dibuka untuk akun Anda.</string>
+    <string name="error_api_no_master_key_title">Perangkat ini belum dibuka untuk akun Anda.</string>
     <string name="error_api_no_master_key_guidance">Masukkan frasa pemulihan Anda, atau tautkan perangkat ini dari perangkat lain, lalu coba lagi.</string>
     <string name="error_auth_invalid_state_title">Memry tidak dapat melakukannya dari posisi saat ini.</string>
     <string name="error_auth_invalid_state_guidance">Tidak ada yang berubah dan tidak ada yang hilang. Mulai langkah itu lagi.</string>
@@ -190,13 +190,13 @@
     <string name="error_linking_poll_budget_exhausted_guidance">Pemeriksaan akan diulang sebentar lagi. Tidak ada yang hilang.</string>
     <string name="error_linking_no_answer_title">Memry tidak mendapat jawaban tentang kode itu.</string>
     <string name="error_linking_no_answer_guidance">Periksa koneksi Anda dan pastikan perangkat lain masih menampilkan kode, lalu coba lagi.</string>
-    <string name="error_linking_account_mismatch_title">perangkat ini masuk ke akun Memry yang berbeda.</string>
+    <string name="error_linking_account_mismatch_title">Perangkat ini masuk ke akun Memry yang berbeda.</string>
     <string name="error_linking_account_mismatch_guidance">Kode ini berasal dari perangkat di akun lain. Masuk di sini dengan akun perangkat itu, atau tampilkan kode di perangkat yang masuk ke akun ini.</string>
     <string name="error_linking_code_taken_title">Perangkat lain sudah menggunakan kode penautan itu.</string>
     <string name="error_linking_code_taken_guidance">Tampilkan kode baru di perangkat Anda yang lain lalu pindai.</string>
     <string name="error_linking_code_inactive_title">Kode penautan itu tidak lagi aktif.</string>
     <string name="error_linking_code_inactive_guidance">Kode ini sudah digunakan, dibatalkan, atau diganti yang lebih baru. Tampilkan kode baru di perangkat Anda yang lain lalu pindai.</string>
-    <string name="error_sync_locked_title">perangkat ini tidak memiliki kunci untuk akun Anda.</string>
+    <string name="error_sync_locked_title">Perangkat ini tidak memiliki kunci untuk akun Anda.</string>
     <string name="error_sync_locked_guidance">Tidak ada yang hilang. Buka kunci Memry di perangkat ini agar dapat mengunduh catatan Anda.</string>
     <string name="error_sync_unknown_note_title">Vault ini tidak memiliki catatan tersebut.</string>
     <string name="error_sync_unknown_note_guidance">Item mungkin sudah dihapus di perangkat lain. Tidak ada hal lain yang berubah.</string>

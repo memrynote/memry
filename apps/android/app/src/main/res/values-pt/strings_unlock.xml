@@ -2,17 +2,17 @@
 <resources>
     <string name="unlock_gate_setup_needed_title">Configuração da chave de recuperação necessária</string>
     <string name="unlock_gate_setup_needed_detail">A sincronização fica pausada até você salvar sua chave de recuperação de 24 palavras.</string>
-    <string name="unlock_gate_setup_needed_action">Set up recovery key</string>
+    <string name="unlock_gate_setup_needed_action">Configurar chave de recuperação</string>
     <string name="unlock_gate_unlock_needed_title">Sincronização bloqueada</string>
     <string name="unlock_gate_unlock_needed_detail">Digite sua frase de recuperação ou escaneie outro dispositivo para ativar a sincronização.</string>
     <string name="unlock_gate_unlock_needed_action">Desbloquear sincronização</string>
     <string name="unlock_not_now">Agora não</string>
     <string name="unlock_setup_intro_plan_title">Seu plano %1$s está ativo</string>
-    <string name="unlock_setup_intro_default_title">Set up your recovery key</string>
+    <string name="unlock_setup_intro_default_title">Configure sua chave de recuperação</string>
     <string name="unlock_setup_intro_plan_summary">Crie sua chave de recuperação de 24 palavras para ativar a sincronização criptografada de ponta a ponta.</string>
     <string name="unlock_setup_intro_default_summary">Crie uma chave de recuperação de 24 palavras para proteger seu cofre criptografado em todos os dispositivos.</string>
     <string name="unlock_setup_intro_detail">Suas notas são criptografadas neste dispositivo antes de sincronizar. O Memry nunca vê sua chave nem suas notas e não pode redefinir sua chave de recuperação se ela for perdida.</string>
-    <string name="unlock_setup_intro_create">Create recovery key</string>
+    <string name="unlock_setup_intro_create">Criar chave de recuperação</string>
     <string name="unlock_setup_checking">Verificando esta conta</string>
     <string name="unlock_setup_establishing">Configurando sua conta</string>
     <string name="unlock_setup_phrase_title">Anote estas 24 palavras</string>
@@ -25,8 +25,8 @@
     <string name="unlock_setup_confirm_title">Digite três delas de volta</string>
     <string name="unlock_setup_confirm_detail">Assim nós dois sabemos que as palavras saíram desta tela com você.</string>
     <string name="unlock_setup_word_label">Palavra %1$d</string>
-    <string name="unlock_setup_word_correct">Corrigir</string>
-    <string name="unlock_setup_word_not_yet">Agora não</string>
+    <string name="unlock_setup_word_correct">Correto</string>
+    <string name="unlock_setup_word_not_yet">Ainda não</string>
     <string name="unlock_setup_finish">Concluir configuração</string>
     <string name="unlock_setup_show_again">Mostrar as palavras novamente</string>
     <string name="unlock_setup_failed_fallback_detail">Nada foi alterado na sua conta. Tente novamente quando tiver conexão.</string>

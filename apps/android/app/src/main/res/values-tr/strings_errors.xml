@@ -103,7 +103,7 @@
     <string name="error_api_billing_portal_unavailable_title">Bu abonelik memrynote.com üzerinden yönetilmiyor.</string>
     <string name="error_api_billing_portal_unavailable_guidance">Aboneliğinizi başladığınız yerden yönetin: Google Play’de Ödemeler ve abonelikler bölümünden ya da bir iPhone veya iPad’in Apple Hesabı ayarlarından.</string>
     <string name="error_api_no_master_key_title">Bu cihaz henüz hesabınız için kilidi açılmış değil.</string>
-    <string name="error_api_no_master_key_guidance">Kurtarma ifadenizi girin ya da bu cihaz cihazını başka bir cihazdan bağlayın, sonra yeniden deneyin.</string>
+    <string name="error_api_no_master_key_guidance">Kurtarma ifadenizi girin ya da bu cihazı başka bir cihazdan bağlayın, sonra yeniden deneyin.</string>
     <string name="error_auth_invalid_state_title">Memry bunu bulunduğu yerden yapamadı.</string>
     <string name="error_auth_invalid_state_guidance">Hiçbir şey değişmedi ve hiçbir şey kaybolmadı. O adımı yeniden başlatın.</string>
     <string name="error_auth_malformed_token_title">Memry\'nin kayıtlı oturum bilgileri okunamıyor.</string>
@@ -117,7 +117,7 @@
     <string name="error_secure_store_locked_title">Bu cihaz kilidi açılana kadar Memry anahtarlarına ulaşamaz.</string>
     <string name="error_secure_store_locked_guidance">Bu cihazın kilidini açın, sonra Memry\'yi yeniden açın. Kasanız hâlâ burada.</string>
     <string name="error_secure_store_denied_title">Android, Memry’nin anahtar deposuna erişimini reddetti.</string>
-    <string name="error_secure_store_denied_guidance">Memry\'yi kapatıp yeniden açın. Tekrarlanırsa bu cihaz cihazını yeniden başlatın.</string>
+    <string name="error_secure_store_denied_guidance">Memry\'yi kapatıp yeniden açın. Tekrarlanırsa bu cihazı yeniden başlatın.</string>
     <string name="error_secure_store_failed_title">Memry anahtarlarını anahtar deposundan okuyamadı.</string>
     <string name="error_secure_store_failed_guidance">Memry\'yi kapatıp yeniden açın.</string>
     <string name="error_storage_not_open_title">Memry\'nin veritabanı henüz açık değil.</string>
