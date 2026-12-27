@@ -222,7 +222,10 @@ fn upgrade_0016_to_0017_backfills_refs_and_header_tags_and_is_idempotent() {
     opened
         .db
         .call_blocking(|conn| {
-            assert_eq!(migrations::user_version(conn)?, 17);
+            assert_eq!(
+                migrations::user_version(conn)?,
+                migrations::latest_version(INDEX_MIGRATIONS)
+            );
             // Crash-window idempotent re-run of 0017 SQL + settle.
             conn.execute_batch(INDEX_MIGRATIONS[16].sql)
                 .expect("idempotent re-run");

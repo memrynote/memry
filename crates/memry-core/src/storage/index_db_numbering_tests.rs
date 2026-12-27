@@ -205,6 +205,7 @@ fn an_index_feat_numbered_before_file_text_moved_to_4_opens() {
             "note_frontmatter_hash",
             "fts_notes_inbox_id",
             "property_object_linked_indexes",
+            "portal_links_and_fold_chunks_indexes",
         ]
     );
     let dir = temp_dir("index-feat-file-text");
