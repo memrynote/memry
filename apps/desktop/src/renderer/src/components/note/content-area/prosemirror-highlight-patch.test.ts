@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { Schema, type Node as ProseMirrorNode } from '@tiptap/pm/model'
-import { EditorState, TextSelection } from '@tiptap/pm/state'
+import { EditorState, Plugin, TextSelection } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import { history, redo, undo } from '@tiptap/pm/history'
 import { createHighlightPlugin, withLineNumbers } from 'prosemirror-highlight'
@@ -278,21 +278,25 @@ describe('prosemirror-highlight incremental patch', () => {
     }
     assertOracle()
 
-    // 1. Language AttrStep: typescript -> python (only 1 block re-parsed)
+    // 1. Language AttrStep via tr.setNodeAttribute (emits real AttrStep with empty StepMap)
     parserSpy.mockClear()
     const c0Pos = findBlockPos(state.doc, 'codeBlock', 0)
-    state = state.apply(state.tr.setNodeMarkup(c0Pos, undefined, { language: 'python' }))
+    const attrTr = state.tr.setNodeAttribute(c0Pos, 'language', 'python')
+    const mapRanges: number[] = []
+    attrTr.mapping.maps[0].forEach((oldStart) => mapRanges.push(oldStart))
+    expect(mapRanges).toEqual([])
+    state = state.apply(attrTr)
     expect(parserSpy).toHaveBeenCalledTimes(1)
     assertOracle()
 
     // 2. Language AttrStep: python -> text (clears decorations for c0, keeps c1)
     parserSpy.mockClear()
-    state = state.apply(state.tr.setNodeMarkup(c0Pos, undefined, { language: 'text' }))
+    state = state.apply(state.tr.setNodeAttribute(c0Pos, 'language', 'text'))
     expect(parserSpy).toHaveBeenCalledTimes(1)
     assertOracle()
 
     // 3. Language AttrStep: text -> rust (restores decorations for c0)
-    state = state.apply(state.tr.setNodeMarkup(c0Pos, undefined, { language: 'rust' }))
+    state = state.apply(state.tr.setNodeAttribute(c0Pos, 'language', 'rust'))
     assertOracle()
 
     // 4. Convert codeBlock c0 -> paragraph (ReplaceAroundStep / setBlockType): must strip all leaked tokens
@@ -433,6 +437,181 @@ describe('prosemirror-highlight incremental patch', () => {
     expect(normalizeDecorations(getDecos(state, plugin))).toEqual(
       oracleDecorations(state.doc, baseParser)
     )
+  })
+
+  it.each(['selection-only', 'doc-editing'] as const)(
+    'retains async parser promises across %s appendTransaction before view.update runs',
+    async (appendKind) => {
+      const loaded = new Set<string>(['typescript'])
+      let resolveRust!: () => void
+      const rustPromise = new Promise<void>((res) => {
+        resolveRust = () => {
+          loaded.add('rust')
+          res()
+        }
+      })
+      const baseParser = makeTokenParser()
+      const parser: Parser = (opts) => {
+        if (opts.language && !loaded.has(opts.language)) return rustPromise
+        return baseParser(opts)
+      }
+
+      const triggerAppend = new Plugin({
+        appendTransaction(transactions, _oldState, newState) {
+          if (!transactions.some((t) => t.getMeta('trigger-append'))) return null
+          if (appendKind === 'selection-only') {
+            return newState.tr.setSelection(TextSelection.create(newState.doc, 3))
+          }
+          const p0 = findBlockPos(newState.doc, 'paragraph', 0)
+          return newState.tr.insertText('!', p0 + 1)
+        }
+      })
+
+      const plugin = createHighlightPlugin({ parser })
+      let state = EditorState.create({
+        doc: makeDoc([makePara('p0', 'intro'), makeCode('c0', 'const x = 1', 'typescript')]),
+        plugins: [plugin, triggerAppend]
+      })
+
+      const dispatches: unknown[] = []
+      const fakeView = {
+        get state() {
+          return state
+        },
+        isDestroyed: false,
+        dispatch(tr: typeof state.tr) {
+          dispatches.push(tr.getMeta('prosemirror-highlight-refresh'))
+          state = state.apply(tr)
+          pluginView.update?.(fakeView as never, state)
+        }
+      }
+      const pluginView = plugin.spec.view!(fakeView as never)
+
+      // Insert a rust code block in a tx followed immediately by appendTransaction
+      const insertPos = state.doc.content.size - 1
+      const tr = state.tr
+        .insert(insertPos, makeCode('c1', 'fn main() {}', 'rust'))
+        .setMeta('trigger-append', true)
+      state = state.apply(tr)
+      pluginView.update?.(fakeView as never, state)
+
+      expect(plugin.getState(state)?.promises).toContain(rustPromise)
+
+      // An unrelated edit while the promise is still in flight must not attach a second .then()
+      const p0 = findBlockPos(state.doc, 'paragraph', 0)
+      state = state.apply(state.tr.insertText('?', p0 + 1))
+      pluginView.update?.(fakeView as never, state)
+
+      resolveRust()
+      await Promise.resolve()
+      await Promise.resolve()
+
+      expect(dispatches).toEqual(['pending'])
+      expect(normalizeDecorations(getDecos(state, plugin))).toEqual(
+        oracleDecorations(state.doc, baseParser)
+      )
+    }
+  )
+
+  it('does not leak cross-block inline tokens when splitting a codeBlock mid-token', () => {
+    const baseParser = makeTokenParser()
+    const plugin = createHighlightPlugin({ parser: baseParser })
+
+    // 1. Split mid-token into two codeBlocks
+    let state = EditorState.create({
+      doc: makeDoc([makeCode('c0', 'const alphaBeta = 1', 'typescript')]),
+      plugins: [plugin]
+    })
+    const c0Pos = findBlockPos(state.doc, 'codeBlock', 0)
+    const splitPos = c0Pos + 1 + 'const alpha'.length
+    state = state.apply(state.tr.split(splitPos, 2))
+    expect(normalizeDecorations(getDecos(state, plugin))).toEqual(
+      oracleDecorations(state.doc, baseParser)
+    )
+
+    // 2. Split mid-token into codeBlock + plain paragraph
+    let state2 = EditorState.create({
+      doc: makeDoc([makeCode('c0', 'const alphaBeta = 1', 'typescript')]),
+      plugins: [plugin]
+    })
+    const c0Pos2 = findBlockPos(state2.doc, 'codeBlock', 0)
+    const splitPos2 = c0Pos2 + 1 + 'const alpha'.length
+    state2 = state2.apply(
+      state2.tr.split(splitPos2, 2, [
+        { type: schema.nodes.blockContainer },
+        { type: schema.nodes.paragraph }
+      ])
+    )
+    expect(normalizeDecorations(getDecos(state2, plugin))).toEqual(
+      oracleDecorations(state2.doc, baseParser)
+    )
+  })
+
+  it('preserves codeBlock Decoration.node across tr.wrap and tr.lift ReplaceAroundSteps', () => {
+    const wrapSchema = new Schema({
+      nodes: {
+        doc: { content: 'block+' },
+        blockquote: { group: 'block', content: 'block+', toDOM: () => ['blockquote', 0] },
+        paragraph: { group: 'block', content: 'text*', toDOM: () => ['p', 0] },
+        codeBlock: {
+          group: 'block',
+          content: 'text*',
+          code: true,
+          attrs: { language: { default: 'typescript' } },
+          toDOM: () => ['pre', ['code', 0]]
+        },
+        text: { group: 'inline' }
+      }
+    })
+
+    const baseParser = makeTokenParser()
+    const plugin = createHighlightPlugin({ parser: baseParser })
+    let state = EditorState.create({
+      doc: wrapSchema.nodes.doc.create(null, [
+        wrapSchema.nodes.paragraph.create(null, wrapSchema.text('lead')),
+        wrapSchema.nodes.codeBlock.create(
+          { language: 'typescript' },
+          wrapSchema.text('const x = 1')
+        ),
+        wrapSchema.nodes.paragraph.create(null, wrapSchema.text('tail'))
+      ]),
+      plugins: [plugin]
+    })
+
+    const assertOracle = () => {
+      expect(normalizeDecorations(getDecos(state, plugin))).toEqual(
+        oracleDecorations(state.doc, baseParser)
+      )
+    }
+    assertOracle()
+
+    // 1. Wrap codeBlock directly in blockquote (ReplaceAroundStep)
+    const cbPos = findBlockPos(state.doc, 'codeBlock', 0)
+    const cbNode = state.doc.nodeAt(cbPos)!
+    const wrapRange = state.doc
+      .resolve(cbPos + 1)
+      .blockRange(state.doc.resolve(cbPos + cbNode.nodeSize - 1))!
+    state = state.apply(state.tr.wrap(wrapRange, [{ type: wrapSchema.nodes.blockquote }]))
+    assertOracle()
+
+    // 2. Lift codeBlock back out of blockquote (ReplaceAroundStep)
+    const wrappedCbPos = findBlockPos(state.doc, 'codeBlock', 0)
+    const wrappedCbNode = state.doc.nodeAt(wrappedCbPos)!
+    const liftRange = state.doc
+      .resolve(wrappedCbPos + 1)
+      .blockRange(state.doc.resolve(wrappedCbPos + wrappedCbNode.nodeSize - 1))!
+    state = state.apply(state.tr.lift(liftRange, 0))
+    assertOracle()
+
+    // 3. Wrap [paragraph, codeBlock] together so codeBlock is the 2nd wrapped child
+    const p0Pos = findBlockPos(state.doc, 'paragraph', 0)
+    const cbPos2 = findBlockPos(state.doc, 'codeBlock', 0)
+    const cbNode2 = state.doc.nodeAt(cbPos2)!
+    const multiRange = state.doc
+      .resolve(p0Pos + 1)
+      .blockRange(state.doc.resolve(cbPos2 + cbNode2.nodeSize - 1))!
+    state = state.apply(state.tr.wrap(multiRange, [{ type: wrapSchema.nodes.blockquote }]))
+    assertOracle()
   })
 
   it('strips line-number widget decorations when a codeBlock is converted or deleted', () => {
