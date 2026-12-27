@@ -14,6 +14,10 @@ import com.memrynote.app.core.telemetry.TelemetryContext
 import com.memrynote.app.core.telemetry.TelemetryEvent
 import com.memrynote.app.core.telemetry.TelemetryEventName
 import com.memrynote.app.core.telemetry.TelemetryQueueStorage
+import com.memrynote.app.features.sync.FakeVaultFilling
+import com.memrynote.app.features.sync.SyncTelemetry
+import com.memrynote.app.features.sync.VaultFillerMinting
+import com.memrynote.app.features.sync.VaultFilling
 import com.memrynote.app.seams.FileAttributes
 import com.memrynote.app.seams.StoragePaths
 import com.memrynote.app.seams.VaultFiles
@@ -85,18 +89,33 @@ class VaultSelectionStoreTest {
         val events = mutableListOf<String>()
         var openedVault: Vault? = null
         var openedSummary: VaultSummary? = null
+        var openedFiller: VaultFilling? = null
+        var pausedCount: Int = 0
 
-        override fun openVaultGraph(summary: VaultSummary, vault: Vault, directory: File): VaultGraph? {
+        override fun openVaultGraph(
+            summary: VaultSummary,
+            vault: Vault,
+            directory: File,
+            filler: VaultFilling?
+        ): VaultGraph? {
+            openedFiller?.close()
             openedVault?.close()
             openedVault = vault
             openedSummary = summary
+            openedFiller = filler
             events.add("open:${summary.id}")
             return null
         }
 
+        override fun pauseVaultSync() {
+            pausedCount += 1
+        }
+
         override fun closeVaultGraph() {
             if (openedVault != null) {
+                openedFiller?.close()
                 openedVault?.close()
+                openedFiller = null
                 openedVault = null
                 openedSummary = null
                 events.add("close")
@@ -273,10 +292,15 @@ class VaultSelectionStoreTest {
                 registry = ScriptedRegistry(result = { listOf(vaultRow) }),
                 openVaultHost =
                     object : OpenVaultHost {
-                        override fun openVaultGraph(summary: VaultSummary, vault: Vault, directory: File): VaultGraph? {
+                        override fun openVaultGraph(
+                            summary: VaultSummary,
+                            vault: Vault,
+                            directory: File,
+                            filler: VaultFilling?
+                        ): VaultGraph? {
                             assertEquals("v1", fx.snapshot.lastVault)
                             order.add("graph")
-                            return fx.host.openVaultGraph(summary, vault, directory)
+                            return fx.host.openVaultGraph(summary, vault, directory, filler)
                         }
 
                         override fun closeVaultGraph() = fx.host.closeVaultGraph()
@@ -527,6 +551,56 @@ class VaultSelectionStoreTest {
             assertEquals(0, registryCalls)
             assertEquals(VaultSelectionPhase.Opened(cached), store.phase.value)
             assertNull(store.localPrompt.value)
+            store.close()
+        }
+
+    @Test
+    fun openMintsFillerForSyncableVaultSkipsUnsyncableAndFailsOpenWhenMintThrows() =
+        runTest(mainDispatcherRule.dispatcher) {
+            val fx = buildFixtures(startTelemetry = true)
+            val syncableVault = VaultSummary(id = "v-sync", name = "Work")
+            val localOnlyVault = VaultSummary(id = "v-local", name = "Phone")
+            val minted = FakeVaultFilling()
+            var failMint = false
+            val mint =
+                object : VaultFillerMinting {
+                    override suspend fun filler(vault: Vault, vaultId: String, vaultName: String): VaultFilling {
+                        if (failMint) throw StorageException.Failed("broken")
+                        return minted
+                    }
+                }
+            val syncTelemetry = SyncTelemetry(fx.telemetry, testMapping(), this)
+            val store =
+                makeStore(
+                    fx = fx,
+                    registry = ScriptedRegistry(result = { listOf(syncableVault, localOnlyVault) }),
+                    account =
+                        VaultAccountSupport(
+                            session = StubSession(AuthState.Registered),
+                            syncablePredicate = { it == "v-sync" },
+                            fillerMint = mint,
+                            syncTelemetry = syncTelemetry
+                        )
+                )
+
+            store.open(syncableVault)
+            advanceUntilIdle()
+            assertEquals(VaultSelectionPhase.Opened(syncableVault), store.phase.value)
+            assertEquals(minted, fx.host.openedFiller)
+            assertTrue(fx.telemetry.pending().any { it.name == TelemetryEventName.SYNC_ENABLED })
+
+            store.pauseSync()
+            assertEquals(1, fx.host.pausedCount)
+
+            store.open(localOnlyVault)
+            advanceUntilIdle()
+            assertEquals(VaultSelectionPhase.Opened(localOnlyVault), store.phase.value)
+            assertNull(fx.host.openedFiller)
+
+            failMint = true
+            store.open(syncableVault)
+            advanceUntilIdle()
+            assertTrue(store.phase.value is VaultSelectionPhase.FailedToOpen)
             store.close()
         }
 }

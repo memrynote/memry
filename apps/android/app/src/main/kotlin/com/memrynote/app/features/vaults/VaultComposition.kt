@@ -56,7 +56,8 @@ class AppVaultStoreFactory(private val app: AppGraph, private val ioDispatcher: 
                         session = session,
                         executor = app.executor,
                         secureStore = app.secureStore,
-                        syncablePredicate = { false }
+                        syncablePredicate = { false },
+                        syncTelemetry = app.syncTelemetry
                     ),
                 parentScope = app.scope,
                 ioDispatcher = ioDispatcher
@@ -77,7 +78,8 @@ class AppVaultStoreFactory(private val app: AppGraph, private val ioDispatcher: 
         account =
             VaultAccountSupport(
                 secureStore = app.secureStore,
-                syncablePredicate = { false }
+                syncablePredicate = { false },
+                syncTelemetry = app.syncTelemetry
             ),
         parentScope = app.scope,
         ioDispatcher = ioDispatcher
@@ -118,7 +120,9 @@ class AppVaultStoreFactory(private val app: AppGraph, private val ioDispatcher: 
                     executor = app.executor,
                     secureStore = app.secureStore,
                     syncablePredicate = { vaultId -> !local.isUnattached(vaultId) },
-                    localMerge = merge
+                    localMerge = merge,
+                    fillerMint = app.fillerMint(),
+                    syncTelemetry = app.syncTelemetry
                 ),
             parentScope = app.scope,
             ioDispatcher = ioDispatcher

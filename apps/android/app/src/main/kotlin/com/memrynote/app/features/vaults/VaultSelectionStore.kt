@@ -72,6 +72,7 @@ class VaultSelectionStore(
     private var loadGeneration: Int = 0
     private var isLoading: Boolean = false
     private var hasLoadedOnce: Boolean = false
+    private var hasOpenFiller: Boolean = false
 
     fun syncable(vaultId: String): Boolean = account.syncablePredicate(vaultId)
 
@@ -98,24 +99,7 @@ class VaultSelectionStore(
     }
     suspend fun accountVaults(): List<VaultSummary> = readRegistry()
 
-    @Suppress("TooGenericExceptionCaught")
-    suspend fun fetchBillingForPrompt(): BillingStatus? {
-        val currentSession = account.session
-        val currentExecutor = account.executor
-        return if (currentSession == null || currentExecutor == null) {
-            null
-        } else {
-            try {
-                currentExecutor.await { currentSession.billing() }
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (t: Throwable) {
-                val mapped = mapping.userFacing(t)
-                syncLog.error("the plan could not be read for the vault prompt", LogDetail.Code(mapped.code))
-                null
-            }
-        }
-    }
+    suspend fun fetchBillingForPrompt(): BillingStatus? = runFetchBillingForPrompt()
 
     @Suppress("TooGenericExceptionCaught")
     suspend fun load() {
@@ -180,22 +164,33 @@ class VaultSelectionStore(
                     null
                 }
             val opened = opener.open(summary.id)
+            val minted = mintFillerFor(opened = opened, summary = summary, canSync = canSync)
             if (generation != loadGeneration || !storeScope.isActive) {
+                minted?.close()
                 opened.vault.close()
                 return
             }
+            val expiredAfterOpen = currentAuthState() is AuthState.SessionExpired
+            val activeFiller = if (expiredAfterOpen) {
+                minted?.close()
+                null
+            } else {
+                minted
+            }
             snapshot.vaultOpened(summary, verifier = verifier)
-            openVaultHost.openVaultGraph(summary = summary, vault = opened.vault, directory = opened.directory)
+            openVaultHost.openVaultGraph(
+                summary = summary,
+                vault = opened.vault,
+                directory = opened.directory,
+                filler = activeFiller
+            )
+            hasOpenFiller = activeFiller != null
             _phase.value = VaultSelectionPhase.Opened(summary)
-            _localPrompt.value =
-                if (currentAuthState() is AuthState.SessionExpired) {
-                    null
-                } else {
-                    LocalVaultPrompt.of(opened = summary, local = local)
-                }
+            _localPrompt.value = if (expiredAfterOpen) null else LocalVaultPrompt.of(opened = summary, local = local)
             _canAskAboutLocalVault.value = computeCanAskAboutLocalVault()
             storageLog.notice("a vault was opened")
             telemetry.trackVaultOpened(source)
+            account.syncTelemetry?.vaultOpened(syncs = activeFiller != null)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (t: Throwable) {
@@ -218,6 +213,12 @@ class VaultSelectionStore(
 
     internal val localVaultMerge: LocalVaultMerge?
         get() = account.localMerge
+
+    internal val accountSupport: VaultAccountSupport
+        get() = account
+
+    internal val fillerMint
+        get() = account.fillerMint
 
     internal fun setMergingLocalVault(value: Boolean) {
         _isMergingLocalVault.value = value
@@ -260,6 +261,9 @@ class VaultSelectionStore(
             snapshot.vaultOpened(row)
             _phase.value = VaultSelectionPhase.Opened(row)
         }
+        if (!hasOpenFiller && account.fillerMint != null && syncable(row.id)) {
+            open(row, source = VaultOpenSource.AUTO)
+        }
     }
 
     suspend fun registryReachable() = runRegistryRecheck()
@@ -284,7 +288,9 @@ class VaultSelectionStore(
     }
 
     fun pauseSync() {
+        hasOpenFiller = false
         _localPrompt.value = null
+        openVaultHost.pauseVaultSync()
     }
     fun dismissRemovedVaultNotice() {
         _removedVault.value = null
@@ -309,6 +315,7 @@ class VaultSelectionStore(
     suspend fun mergeLocalVault(prompt: LocalVaultPrompt) = runLocalVaultMerge(prompt)
 
     fun dropVault() {
+        hasOpenFiller = false
         _localPrompt.value = null
         openVaultHost.closeVaultGraph()
     }

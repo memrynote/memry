@@ -20,9 +20,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.memrynote.app.app.VaultGraph
+import com.memrynote.app.app.shell.ShellDestination
 import com.memrynote.app.app.shell.VaultShell
 import com.memrynote.app.core.UserFacingError
 import com.memrynote.app.design.Tokens
+import com.memrynote.app.features.sync.AttachmentRefusalHost
+import com.memrynote.app.features.sync.VaultFillContainer
+import com.memrynote.app.features.sync.VaultFillStore
 import com.memrynote.app.features.unlock.EncryptionGateNotice
 import com.memrynote.app.features.unlock.EncryptionGateState
 import com.memrynote.core.BillingStatus
@@ -190,13 +194,49 @@ private fun OpenedVaultContainer(
                     .weight(1f)
                     .then(if (hasBanners) Modifier.consumeWindowInsets(WindowInsets.statusBars) else Modifier)
         ) {
-            if (opened != null) {
-                opened(graph)
-            } else {
-                VaultShell(graph = graph, deviceNoun = deviceNoun, switchVault = switchVault)
+            val registryOutage = state.registryNotice?.let(VaultFillStore::isTransientOutage) == true
+            val activeFill = if (actions.onReconnect == null) graph.fill else null
+            VaultFillContainer(
+                fill = activeFill,
+                registryOutage = registryOutage,
+                topStatusBarPadding = !hasBanners
+            ) {
+                if (opened != null) {
+                    opened(graph)
+                } else {
+                    VaultShell(graph = graph, deviceNoun = deviceNoun, switchVault = switchVault)
+                }
             }
         }
     }
+    OpenedVaultOverlays(
+        graph = graph,
+        state = state,
+        actions = actions,
+        deviceNoun = deviceNoun,
+        promptBilling = promptBilling
+    )
+}
+
+@Composable
+private fun OpenedVaultOverlays(
+    graph: VaultGraph,
+    state: VaultListUiState,
+    actions: VaultListActions,
+    deviceNoun: String,
+    promptBilling: BillingStatus?
+) {
+    AttachmentRefusalHost(
+        refusals = graph.app.attachmentRefusals,
+        vaultId = graph.vaultId,
+        deviceNoun = deviceNoun,
+        onOpenNote = { noteId ->
+            if (graph.navigator.canOpen(ShellDestination.NOTE)) {
+                graph.navigator.openNote(noteId)
+            }
+        },
+        onFreeUpSpace = actions.onSeePlans
+    )
     state.localPrompt?.let { prompt ->
         LocalVaultPromptSheet(
             prompt = prompt,

@@ -26,6 +26,15 @@ import com.memrynote.app.design.AppearanceState
 import com.memrynote.app.features.auth.AuthStartup
 import com.memrynote.app.features.auth.ShellErrors
 import com.memrynote.app.features.settings.LocalSettings
+import com.memrynote.app.features.sync.AttachmentRefusals
+import com.memrynote.app.features.sync.CoreVaultFillerMint
+import com.memrynote.app.features.sync.LocalSeedingMint
+import com.memrynote.app.features.sync.SyncTelemetry
+import com.memrynote.app.features.sync.VaultFillerMinting
+import com.memrynote.app.features.sync.VaultFilling
+import com.memrynote.app.features.sync.VaultSignals
+import com.memrynote.app.features.sync.VaultWorkScheduler
+import com.memrynote.app.features.sync.WorkManagerVaultWorkScheduler
 import com.memrynote.app.features.unlock.AccountKeyConfirmationStore
 import com.memrynote.app.features.vaults.LocalVaultStore
 import com.memrynote.app.features.vaults.OpenVaultHost
@@ -62,8 +71,11 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
-class AppGraph(application: Application, private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO) :
-    OpenVaultHost {
+class AppGraph(
+    application: Application,
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    workSchedulerOverride: VaultWorkScheduler? = null
+) : OpenVaultHost {
     val appContext: Context = application.applicationContext
     val syncEnvironmentName: String = BuildConfig.MEMRY_SYNC_ENVIRONMENT
 
@@ -88,6 +100,20 @@ class AppGraph(application: Application, private val ioDispatcher: CoroutineDisp
             scope = scope
         )
     }
+    val syncTelemetry: SyncTelemetry by lazy {
+        SyncTelemetry(
+            telemetry = telemetry,
+            mapping = errorMapping,
+            scope = scope
+        )
+    }
+    val attachmentRefusals: AttachmentRefusals by lazy { AttachmentRefusals() }
+
+    @Volatile
+    private var processWorkScheduler: VaultWorkScheduler? = workSchedulerOverride
+
+    val workScheduler: VaultWorkScheduler?
+        get() = processWorkScheduler
 
     private val secretBox: SecretBox by lazy { KeystoreSecretBox() }
     private val secretFiles: SecretFiles by lazy { AtomicSecretFiles(paths.secureStore) }
@@ -203,6 +229,9 @@ class AppGraph(application: Application, private val ioDispatcher: CoroutineDisp
 
     fun start(application: Application) {
         if (!started.compareAndSet(false, true)) return
+        if (processWorkScheduler == null) {
+            processWorkScheduler = WorkManagerVaultWorkScheduler(appContext)
+        }
 
         // Read smallestScreenWidthDp on the main thread once at launch.
         thisDevice
@@ -277,13 +306,49 @@ class AppGraph(application: Application, private val ioDispatcher: CoroutineDisp
         )
     }
 
-    override fun openVaultGraph(summary: VaultSummary, vault: Vault, directory: File): VaultGraph {
+    fun backgroundVault(): VaultGraph? = openVault.value
+
+    fun fillerMint(): VaultFillerMinting? {
+        val coreSession = authStartup.coreSession ?: return null
+        val coreMint =
+            CoreVaultFillerMint(
+                session = coreSession,
+                executor = executor,
+                signalsFactory = ::VaultSignals,
+                telemetry = syncTelemetry,
+                refusals = attachmentRefusals
+            )
+        return LocalSeedingMint(
+            inner = coreMint,
+            local = localVaultStore,
+            prefs = prefs,
+            executor = executor
+        )
+    }
+
+    override fun openVaultGraph(
+        summary: VaultSummary,
+        vault: Vault,
+        directory: File,
+        filler: VaultFilling?
+    ): VaultGraph {
         closeVaultGraph()
-        val next = VaultGraph(app = this, summary = summary, vault = vault, directory = directory)
+        val next =
+            VaultGraph(
+                app = this,
+                summary = summary,
+                vault = vault,
+                directory = directory,
+                filler = filler
+            )
         synchronized(openVaultLock) {
             _openVault.value = next
         }
         return next
+    }
+
+    override fun pauseVaultSync() {
+        openVault.value?.pauseSync()
     }
 
     override fun closeVaultGraph() {

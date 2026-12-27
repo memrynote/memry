@@ -5,6 +5,7 @@ import androidx.compose.ui.res.stringResource
 import com.memrynote.app.R
 import com.memrynote.app.app.VaultGraph
 import com.memrynote.app.core.CoreExecutor
+import com.memrynote.app.features.sync.VaultFilling
 import com.memrynote.app.seams.VaultFiles
 import com.memrynote.core.AuthSessionInterface
 import com.memrynote.core.Vault
@@ -131,7 +132,9 @@ class CoreVaultOpener(private val files: VaultFiles, private val executor: CoreE
 }
 
 interface OpenVaultHost {
-    fun openVaultGraph(summary: VaultSummary, vault: Vault, directory: File): VaultGraph?
+    fun openVaultGraph(summary: VaultSummary, vault: Vault, directory: File, filler: VaultFilling? = null): VaultGraph?
+
+    fun pauseVaultSync() = Unit
 
     fun closeVaultGraph()
 }

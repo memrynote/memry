@@ -140,6 +140,10 @@ class AppFlow internal constructor(
         _accountVaults.value?.requestRegistryRecheck()
     }
 
+    fun onSyncPassSucceeded() {
+        _accountVaults.value?.requestRegistryRecheck()
+    }
+
     fun trackOnboardingStarted() {
         telemetry.track(
             name = TelemetryEventName.ONBOARDING_STARTED,

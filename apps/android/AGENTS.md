@@ -121,6 +121,15 @@ The S09 editor architecture spike outcome is `undecided`: Candidate A (`BasicTex
 - Observe process lifecycle at the app or vault scope (`AppGraph` / `VaultGraph`), never inside a page composable, because hidden pages miss lifecycle transitions.
 - Every `memry://` deep link and vault-scoped continuation enters through `AppGraph.appLinks` (`AppLink` parser and guarded `VaultAppLinkRouting`). Do not add a second parser or advertise unwired routes.
 
+## Sync
+
+- Only `features/sync/` imports `VaultSync`; feature code talks to `VaultGraph` (`requestSync()`, `sync`, `filler`, `fill`, `redriver`, `signals`) instead.
+- Every UniFFI `suspend` sync call runs inside `CoreExecutor.await` so cancelling a coroutine never drops an in-flight Rust future mid-pass.
+- Feature stores call `VaultGraph.requestSync()` after local writes (debounced 400 ms); only pull-to-refresh and foreground wake call `VaultSyncScheduler.syncNow()`.
+- Every on-demand note body pull goes through `VaultFilling.fetchNoteBody`, which emits `bodyLanded` and `indexRequested` when content arrives; never add a second body fetch path.
+- First sync keeps the vault browsable behind `VaultFillContainer` and `FirstSyncStrip` (no full-screen setup gate), resumes incomplete body drains in bounded foreground rounds, and logs unopened rows (`first sync partial`) to diagnostics without showing a false retry banner.
+- Background work registers on `VaultGraph.backgroundTasks` (`BackgroundTasks`) rather than scheduling a second periodic WorkManager job; `WorkManagerVaultWorkScheduler` owns `vault-background` and `vault-sync-finish`.
+
 ## Large screens
 
 Layouts are phone layouts. Tablets, foldables and split screen get the phone layout at whatever size the window has (ADR 0002, decision 2).

@@ -115,6 +115,8 @@
     <string name="error_api_invalid_client_identity_guidance">Reinstalling Memry from Google Play should fix it.</string>
     <string name="error_api_vault_limit_reached_title">Your plan has no room for another synced vault.</string>
     <string name="error_api_vault_limit_reached_guidance">This vault stays on this %1$s. Choose a larger plan, or delete a vault you no longer sync.</string>
+    <string name="error_api_vault_limit_reached_named_title">“%1$s” is not syncing: your plan has no room for another synced vault.</string>
+    <string name="error_api_vault_limit_reached_named_guidance">It stays on this %1$s. Choose a larger plan, or delete a vault you no longer sync.</string>
     <string name="error_api_payment_required_title">Sync needs a plan.</string>
     <string name="error_api_payment_required_guidance">Your notes stay on this %1$s. Choose a plan in Settings to sync them.</string>
     <string name="error_api_billing_portal_unavailable_title">This subscription is not managed on memrynote.com.</string>
