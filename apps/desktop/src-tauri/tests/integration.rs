@@ -42,6 +42,8 @@ mod agent_local_provider;
 mod agent_mcp;
 #[path = "agent_note_actions.rs"]
 mod agent_note_actions;
+#[path = "agent_permissions.rs"]
+mod agent_permissions;
 #[path = "agent_preferences.rs"]
 mod agent_preferences;
 #[path = "agent_preview.rs"]
