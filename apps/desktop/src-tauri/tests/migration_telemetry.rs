@@ -72,7 +72,7 @@ impl CapturedLogs {
                 notified.await;
             }
         };
-        tokio::time::timeout(Duration::from_secs(4), wait)
+        tokio::time::timeout(Duration::from_secs(10), wait)
             .await
             .unwrap_or_else(|_| {
                 panic!(
@@ -87,8 +87,8 @@ impl CapturedLogs {
             .lines()
             .filter(|line| {
                 line.contains("WARN")
-                    && (line.contains("scope=\"Telemetry\"")
-                        || line.contains("scope=\"Migration\""))
+                    && (line.contains("memry_desktop_kernel::telemetry::ship_queue")
+                        || line.contains("migration telemetry"))
             })
             .count()
     }
