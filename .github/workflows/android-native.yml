@@ -1,0 +1,82 @@
+name: Android native libraries
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  native:
+    name: Build ${{ matrix.abi }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        abi: [arm64-v8a, x86_64]
+    env:
+      RUSTFLAGS: -D warnings
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 1
+          filter: blob:none
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/marketing/**
+            !/apps/ios/SpikeEvidence/**
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: '1.98.1'
+
+      # No cargo cache: extra entries evict the Linux entries PRs restore (#7682).
+      - name: Install Android NDK 30.0.16248370
+        run: |
+          yes 2>/dev/null | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;30.0.16248370"
+          test -f "$ANDROID_HOME/ndk/30.0.16248370/source.properties"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/30.0.16248370" >> "$GITHUB_ENV"
+
+      - name: Install cargo-ndk 4.1.2
+        run: cargo install cargo-ndk --version 4.1.2 --locked
+
+      - name: Build and verify JNI library
+        run: crates/memry-core/build-android.sh --release --native-only=${{ matrix.abi }}
+
+      - name: Upload JNI library
+        uses: actions/upload-artifact@v4
+        with:
+          name: jni-${{ matrix.abi }}
+          path: packages/kotlin/MemryCore/src/main/jniLibs
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 1
+
+  bundle:
+    needs: native
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: jni-*
+          merge-multiple: true
+          path: jniLibs
+
+      - name: Require both ABIs
+        run: |
+          test -s jniLibs/arm64-v8a/libmemry_core.so
+          test -s jniLibs/x86_64/libmemry_core.so
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: memry-core-android-jnilibs
+          path: jniLibs
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7

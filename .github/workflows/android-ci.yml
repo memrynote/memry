@@ -11,6 +11,7 @@ on:
       - scripts/check-architecture-boundaries.js
       - scripts/dev-android.sh
       - .github/workflows/android-ci.yml
+      - .github/workflows/android-native.yml
   push:
     branches: [main]
     paths:
@@ -22,6 +23,7 @@ on:
       - scripts/check-architecture-boundaries.js
       - scripts/dev-android.sh
       - .github/workflows/android-ci.yml
+      - .github/workflows/android-native.yml
   schedule:
     - cron: '41 3 * * *'
   workflow_dispatch:
@@ -93,8 +95,12 @@ jobs:
       - name: Check line ceilings
         run: node scripts/check-line-ceilings.mjs
 
+  native:
+    uses: ./.github/workflows/android-native.yml
+
   build:
     name: Assemble
+    needs: native
     runs-on: ubuntu-latest
     timeout-minutes: 45
 
@@ -109,14 +115,6 @@ jobs:
             /*
             !/marketing/**
 
-      - name: Setup Rust
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          toolchain: '1.98.1'
-          targets: aarch64-linux-android,x86_64-linux-android
-
-      # No cargo cache: extra entries evict the Linux entries PRs restore (#7682).
-
       - name: Install Android NDK 30.0.16248370 and Build Tools 36.0.0
         run: |
           yes 2>/dev/null | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
@@ -125,11 +123,12 @@ jobs:
           test -x "$ANDROID_HOME/build-tools/36.0.0/zipalign"
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/30.0.16248370" >> "$GITHUB_ENV"
 
-      - name: Install cargo-ndk 4.1.2
-        run: cargo install cargo-ndk --version 4.1.2 --locked
-
-      - name: Build Android native libraries
-        run: crates/memry-core/build-android.sh --release
+      # Assemble with the committed Kotlin that Rust CI checks for drift.
+      - name: Download Android JNI libraries
+        uses: actions/download-artifact@v4
+        with:
+          name: memry-core-android-jnilibs
+          path: packages/kotlin/MemryCore/src/main/jniLibs
 
       - name: Setup JDK 21
         uses: actions/setup-java@v6
@@ -327,7 +326,7 @@ jobs:
 
   report-failure:
     name: Open issue on failure
-    needs: [check, build, emulator, emulator-min]
+    needs: [check, native, build, emulator, emulator-min]
     if: failure() && github.event_name == 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 5
