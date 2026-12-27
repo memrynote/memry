@@ -4181,6 +4181,7 @@ export type FoldKey = {
 export type FoldLastRun = {
 	status: LastRunStatus,
 	noteId: string | null,
+	pauseReason: PauseReason | null,
 };
 
 /**  A note folded (`FoldLayers` of `@memry/contracts/note-fold`). */
@@ -4197,6 +4198,8 @@ export type FoldLayers = {
 	/**  The model levels written for every chunk of the current text. */
 	ready: FoldLevel[],
 	status: FoldStatus,
+	/**  Why unattended folding paused when `status` is [`FoldStatus::Paused`]. */
+	pauseReason: PauseReason | null,
 	/**  The agent's label, for "Written by <agent>"; `None` when no agent runs. */
 	agent: string | null,
 };
@@ -4259,7 +4262,7 @@ export type FoldSkipped = {
 };
 
 /**  What the settings row shows for a note (`FoldLayers.status`). */
-export type FoldStatus = "off" | "short" | "no_agent" | "writing" | "ready" | "failed";
+export type FoldStatus = "off" | "short" | "no_agent" | "writing" | "ready" | "failed" | "paused";
 
 /**  A word of a model line; `src` indexes the paragraph's `src_tokens` when the word occurs there. */
 export type FoldToken = {
@@ -5294,7 +5297,7 @@ export type LargeNotesResult = {
 	notes: LargeNoteEntry[],
 };
 
-export type LastRunStatus = "idle" | "writing" | "failed";
+export type LastRunStatus = "idle" | "writing" | "failed" | "paused";
 
 export type LevelWords = {
 	full: number,
@@ -6130,6 +6133,9 @@ export type PastedFiles = {
 	saved: SavedAttachment[],
 	failed: string[],
 };
+
+/**  Why unattended folding paused, shown in the fold pill and AI settings row. */
+export type PauseReason = "failures" | "rate_limit" | "budget";
 
 /**  `PauseSyncResult`. */
 export type PauseSyncResult = {

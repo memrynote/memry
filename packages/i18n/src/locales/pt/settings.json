@@ -1398,7 +1398,11 @@
       "description": "Escreve versões mais curtas de notas longas com seu agente conectado, para você recolher uma nota nos pontos principais. Executa neste dispositivo.",
       "error": "Falha ao atualizar o resumo de notas longas",
       "failed": "Última execução falhou ·",
+      "pausedFailures": "Em pausa após erros repetidos ·",
+      "pausedRateLimit": "Em pausa (limite do agente atingido) ·",
+      "pausedBudget": "Em pausa (limite do lote atingido) ·",
       "retry": "Tentar novamente",
+      "resume": "Retomar",
       "retryError": "Não foi possível tentar resumir novamente",
       "noAgent": "Nenhum agente encontrado ·",
       "openProviders": "Open Providers"

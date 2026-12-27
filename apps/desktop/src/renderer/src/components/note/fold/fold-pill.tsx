@@ -1,6 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useT } from '@memry/i18n/renderer'
-import { FOLD_LEVELS, type FoldLayers, type FoldLevel } from '@memry/contracts/note-fold'
+import {
+  FOLD_LEVELS,
+  type FoldLayers,
+  type FoldLevel,
+  type FoldPauseReason
+} from '@memry/contracts/note-fold'
 import { Check, Copy } from '@/lib/icons'
 import { createLogger } from '@/lib/logger'
 import { isMac } from '@/lib/shortcut-catalog'
@@ -38,6 +43,12 @@ function useCaption({ layers, level, openCount }: FoldPillProps): string | null 
   return null
 }
 
+function pauseActionKey(reason: FoldPauseReason | null | undefined): string {
+  if (reason === 'rate_limit') return 'fold.chrome.pausedRateLimit'
+  if (reason === 'budget') return 'fold.chrome.pausedBudget'
+  return 'fold.chrome.pausedFailures'
+}
+
 /**
  * Bottom pill, the folded view's level control: one segment per level, a click
  * switches. A level the agent cannot write is dimmed, and the line above says why.
@@ -46,7 +57,12 @@ export function FoldPill(props: FoldPillProps) {
   const { layers, level, onSelectLevel, onStep, onRetry, onCopy } = props
   const { t } = useT('notes')
   const caption = useCaption(props)
-  const failed = layers.status === 'failed'
+  const retryLabel =
+    layers.status === 'failed'
+      ? t('fold.chrome.retry')
+      : layers.status === 'paused'
+        ? t(pauseActionKey(layers.pauseReason))
+        : null
   const [copied, setCopied] = useState(false)
   useEffect(() => {
     if (!copied) return undefined
@@ -83,13 +99,13 @@ export function FoldPill(props: FoldPillProps) {
 
   return (
     <div className="pointer-events-none sticky bottom-7 z-30 mt-auto flex flex-col items-center gap-2 pt-6">
-      {failed ? (
+      {retryLabel ? (
         <button
           type="button"
           onClick={onRetry}
           className="pointer-events-auto rounded-sm text-[11.5px] text-text-secondary outline-none hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring"
         >
-          {t('fold.chrome.retry')}
+          {retryLabel}
         </button>
       ) : (
         caption && <span className="text-[11.5px] text-text-tertiary">{caption}</span>

@@ -1398,7 +1398,11 @@
       "description": "接続したエージェントで長いノートの短いバージョンを作成し、ノートを要点まで折りたためるようにします。このデバイス上で実行されます。",
       "error": "長いノートの要約設定を更新できませんでした",
       "failed": "前回の実行に失敗しました ·",
+      "pausedFailures": "エラーが続いたため一時停止中 ·",
+      "pausedRateLimit": "一時停止中（エージェント上限） ·",
+      "pausedBudget": "一時停止中（バッチ上限） ·",
       "retry": "再試行",
+      "resume": "再開",
       "retryError": "要約を再試行できませんでした",
       "noAgent": "エージェントが見つかりません ·",
       "openProviders": "Open Providers"

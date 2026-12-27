@@ -1,7 +1,12 @@
 import { Fragment, useCallback, useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { useT } from '@memry/i18n/renderer'
-import type { FoldAgentChoice, FoldAgentStatus } from '@memry/contracts/note-fold'
+import type {
+  FoldAgentChoice,
+  FoldAgentStatus,
+  FoldLastRun,
+  FoldPauseReason
+} from '@memry/contracts/note-fold'
 import { settingsService } from '@/services/settings-service'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
@@ -23,6 +28,12 @@ interface SummarizeLongNotesRowProps {
   refreshKey: string
 }
 
+function pauseStatusKey(reason: FoldPauseReason | null | undefined): string {
+  if (reason === 'rate_limit') return 'ai.summarizeLongNotes.pausedRateLimit'
+  if (reason === 'budget') return 'ai.summarizeLongNotes.pausedBudget'
+  return 'ai.summarizeLongNotes.pausedFailures'
+}
+
 export function SummarizeLongNotesRow({
   checked,
   onSaved,
@@ -31,7 +42,7 @@ export function SummarizeLongNotesRow({
   refreshKey
 }: SummarizeLongNotesRowProps) {
   const { t } = useT('settings')
-  const [failed, setFailed] = useState(false)
+  const [lastRun, setLastRun] = useState<FoldLastRun | null>(null)
   const [agentStatus, setAgentStatus] = useState<FoldAgentStatus | null>(null)
 
   const refreshAgentStatus = useCallback(async () => {
@@ -52,7 +63,7 @@ export function SummarizeLongNotesRow({
   const refreshLastRun = useCallback(async () => {
     try {
       const run = await commands.foldGetLastRun()
-      setFailed(run.status === 'failed')
+      setLastRun(run)
     } catch (error) {
       log.error('Failed to read the last fold run', error)
     }
@@ -77,7 +88,8 @@ export function SummarizeLongNotesRow({
         )
         .catch((error: unknown) => log.warn('Unsubscribing from fold updates failed', error))
     }
-  }, [checked, refreshLastRun])
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- agent and refreshKey intentionally trigger re-reading lastRun after provider changes even when no notes are open
+  }, [checked, agent, refreshKey, refreshLastRun])
 
   const handleRetry = useCallback(async () => {
     try {
@@ -104,6 +116,16 @@ export function SummarizeLongNotesRow({
     [onSaved, t]
   )
 
+  const showAction = checked && (lastRun?.status === 'failed' || lastRun?.status === 'paused')
+  const actionStatusText =
+    lastRun?.status === 'paused'
+      ? t(pauseStatusKey(lastRun.pauseReason))
+      : t('ai.summarizeLongNotes.failed')
+  const actionButtonText =
+    lastRun?.status === 'paused'
+      ? t('ai.summarizeLongNotes.resume')
+      : t('ai.summarizeLongNotes.retry')
+
   return (
     <Fragment>
       <SettingRow
@@ -111,16 +133,16 @@ export function SummarizeLongNotesRow({
         description={t('ai.summarizeLongNotes.description')}
       >
         <div className="flex items-center">
-          {checked && failed && (
+          {showAction && (
             <span className="me-3 text-xs text-text-secondary">
-              {t('ai.summarizeLongNotes.failed')}{' '}
+              {actionStatusText}{' '}
               <Button
                 variant="link"
                 size="sm"
                 className="h-auto p-0"
                 onClick={() => void handleRetry()}
               >
-                {t('ai.summarizeLongNotes.retry')}
+                {actionButtonText}
               </Button>
             </span>
           )}

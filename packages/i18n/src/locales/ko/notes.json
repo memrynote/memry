@@ -2256,6 +2256,9 @@
       "writing": "작성 중…",
       "writtenBy": "{agent}이(가) 작성",
       "retry": "마지막 실행 실패 · 다시 시도",
+      "pausedFailures": "반복 오류로 일시 중지됨 · 재개",
+      "pausedRateLimit": "일시 중지됨(에이전트 한도 도달) · 재개",
+      "pausedBudget": "일시 중지됨(배치 한도 도달) · 재개",
       "captionOff": "설정 → AI에서 긴 노트 요약을 켜세요",
       "captionNoAgent": "연결된 에이전트 없음 · 설정 → AI",
       "unknownAgent": "AI"

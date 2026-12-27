@@ -2256,6 +2256,9 @@
       "writing": "כותב…",
       "writtenBy": "נכתב על ידי {agent}",
       "retry": "ההרצה האחרונה נכשלה · ניסיון חוזר",
+      "pausedFailures": "מושהה לאחר שגיאות חוזרות · המשך",
+      "pausedRateLimit": "מושהה (הושגה מגבלת הסוכן) · המשך",
+      "pausedBudget": "מושהה (הושגה מגבלת האצווה) · המשך",
       "captionOff": "יש להפעיל את סיכום פתקים ארוכים בהגדרות ← AI",
       "captionNoAgent": "לא מחובר סוכן · הגדרות ← AI",
       "unknownAgent": "AI"
