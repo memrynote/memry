@@ -318,16 +318,16 @@ fn folder_note(
     if folder.is_empty() {
         return Ok(None);
     }
-    let prefix = format!("{folder}.");
+    let (lower, upper) = note_list::ascii_prefix_bounds(folder, b'.');
     let mut statement = data
-        .prepare(
+        .prepare_cached(
             "SELECT f.note_id, f.path, f.file_type FROM note_files f \
              JOIN notes n ON n.id = f.note_id AND n.deleted_at IS NULL \
-             WHERE substr(f.path, 1, length(?1)) = ?1 ORDER BY f.path",
+             WHERE f.path >= ?1 AND f.path < ?2 ORDER BY f.path",
         )
         .map_err(failed)?;
     let candidates = statement
-        .query_map([&prefix], |row| {
+        .query_map([&lower, &upper], |row| {
             Ok((
                 row.get::<_, String>(0)?,
                 row.get::<_, String>(1)?,
