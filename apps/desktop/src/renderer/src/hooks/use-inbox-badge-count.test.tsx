@@ -185,25 +185,25 @@ describe('useInboxBadgeCount', () => {
     await waitFor(() => expect(result.current.count).toBe(3))
   })
 
-  it('requests all reminders when reminderTotal exceeds default page size 50', async () => {
+  it('caps reminder query limit at backend max 200 even when reminderTotal exceeds 200', async () => {
     mocks.getStats.mockResolvedValue({
-      totalItems: 70,
-      itemsByType: { note: 10, reminder: 60 }
+      totalItems: 260,
+      itemsByType: { note: 10, reminder: 250 }
     })
     mocks.list.mockResolvedValue({
-      items: Array.from({ length: 60 }, (_, idx) => ({
+      items: Array.from({ length: 200 }, (_, idx) => ({
         id: `r-${idx}`,
         type: 'reminder',
         viewedAt: idx < 5 ? new Date('2026-12-01T00:00:00Z') : undefined
       })),
-      total: 60,
-      hasMore: false
+      total: 250,
+      hasMore: true
     })
 
     const { result } = renderHook(() => useInboxBadgeCount(), { wrapper: createWrapper() })
-    await waitFor(() => expect(result.current).toBe(65))
+    await waitFor(() => expect(result.current).toBe(255))
     expect(mocks.list).toHaveBeenCalledWith(
-      expect.objectContaining({ type: 'reminder', includeSnoozed: false, limit: 60 })
+      expect.objectContaining({ type: 'reminder', includeSnoozed: false, limit: 200 })
     )
   })
 })

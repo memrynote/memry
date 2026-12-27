@@ -225,7 +225,9 @@ export function useInboxBadgeCount(): number {
   const reminderList = useInboxList({
     type: 'reminder',
     includeSnoozed: false,
-    limit: Math.max(50, reminderTotal),
+    // Fixed backend max (`inbox_items::list` enforces 1..=200): avoids query-key churn
+    // when reminderTotal changes and never exceeds the server cap.
+    limit: 200,
     enabled: hasReminders
   })
 
