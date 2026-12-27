@@ -325,4 +325,16 @@ describe('agent reducer reasoning deltas', () => {
       data: { text: 'Done', reasoning: 'Look first.' }
     })
   })
+
+  it('bumps a conversation updatedAt when a newer message arrives', () => {
+    let state = hydrated([])
+    expect(state.conversations[CONVERSATION_ID].updatedAt).toBe(100)
+
+    state = agentReducer(state, {
+      type: 'event',
+      event: upsertEvent(message({ id: 'm-new', createdAt: 500 }))
+    })
+
+    expect(state.conversations[CONVERSATION_ID].updatedAt).toBe(500)
+  })
 })

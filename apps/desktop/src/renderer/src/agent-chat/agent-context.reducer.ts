@@ -707,12 +707,22 @@ function reduceAgentState(state: AgentState, action: AgentAction): AgentState {
     case 'event': {
       const event = action.event
       if (event.kind === 'message_upserted') {
+        const conversationId = event.message.conversationId
+        const existing = state.conversations[conversationId]
+        const conversations =
+          existing && event.message.createdAt > existing.updatedAt
+            ? {
+                ...state.conversations,
+                [conversationId]: { ...existing, updatedAt: event.message.createdAt }
+              }
+            : state.conversations
         return {
           ...state,
+          conversations,
           messagesByConversation: {
             ...state.messagesByConversation,
-            [event.message.conversationId]: upsertMessage(
-              state.messagesByConversation[event.message.conversationId] ?? [],
+            [conversationId]: upsertMessage(
+              state.messagesByConversation[conversationId] ?? [],
               event.message
             )
           }

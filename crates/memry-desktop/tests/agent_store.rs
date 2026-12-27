@@ -430,6 +430,58 @@ async fn no_master_key_keeps_history_in_memory() {
     assert_eq!(count(&f.plain(), "SELECT COUNT(*) FROM sync_items"), 0);
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn an_absent_master_key_moves_to_disk_when_key_becomes_available_and_survives_reopen() {
+    let f = Fixture::new(true);
+    f.keychain.inner.delete(SecureStoreKey::MasterKey).unwrap();
+    let conversation_id = {
+        let vault = f.vault();
+        let store = f.store(&vault);
+        assert!(!store.history_persisted());
+        let mut persisted = store.subscribe_persisted();
+        let conversation = store
+            .records()
+            .create_conversation(&new_conversation("Before unlock"))
+            .unwrap();
+        let question = json!({"role": "user", "data": {"text": "Remember 4271"}});
+        store
+            .records()
+            .append_message(&NewMessage {
+                role: "user",
+                ..message(&conversation.id, &question, "completed")
+            })
+            .unwrap();
+
+        f.keychain
+            .inner
+            .set(SecureStoreKey::MasterKey, vec![9u8; 32])
+            .unwrap();
+        f.keys.notify_key_changed();
+
+        eventually("history persists after key arrival", || {
+            store.history_persisted()
+        })
+        .await;
+        persisted
+            .try_recv()
+            .expect("persisted notification fired on transition to disk");
+        conversation.id
+    };
+
+    let vault = f.vault();
+    let store = f.store(&vault);
+    assert!(store.history_persisted());
+    let loaded = store
+        .records()
+        .conversation(&conversation_id)
+        .unwrap()
+        .expect("conversation persisted across reopen");
+    assert_eq!(loaded.title, "Before unlock");
+    let messages = store.records().messages(&conversation_id).unwrap();
+    assert_eq!(messages.len(), 1);
+    assert_eq!(messages[0].content["data"]["text"], "Remember 4271");
+}
+
 /// A crash in the middle of a reply keeps its text (#3545 D1), and the row never syncs.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_streaming_reply_survives_a_reopen_and_is_never_queued() {

@@ -186,6 +186,13 @@ impl ChatRecords for Ephemeral {
             Some(known) => *known = message.clone(),
             None => messages.push(message.clone()),
         }
+        drop(messages);
+        if let Some((conversation, deleted)) =
+            lock(&self.conversations).get_mut(new.conversation_id)
+            && !*deleted
+        {
+            conversation.updated_at = conversation.updated_at.max(message.created_at);
+        }
         Ok(message)
     }
 

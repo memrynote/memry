@@ -20,6 +20,8 @@ mod sealed;
 use std::ops::Deref;
 use std::sync::{OnceLock, RwLock, RwLockReadGuard};
 
+use tokio::sync::broadcast;
+
 pub use key::StoreParts;
 pub use memry_core::domain::agent_conversation::{
     Conversation, ConversationPatch, NewConversation,
@@ -63,6 +65,8 @@ pub struct AgentStore {
     retry: OnceLock<tokio::task::AbortHandle>,
     /// [`gate::run_backfill`] over this vault; it ends with the store.
     backfill: tokio::task::AbortHandle,
+    /// Fires when the store transitions from in-memory records to disk.
+    persisted: broadcast::Sender<()>,
 }
 
 enum Records {
@@ -90,7 +94,13 @@ impl AgentStore {
             records: RwLock::new(records),
             retry: OnceLock::new(),
             backfill,
+            persisted: broadcast::Sender::new(4),
         }
+    }
+
+    /// Fires when an ephemeral store moves its records to disk once the vault key becomes usable.
+    pub fn subscribe_persisted(&self) -> broadcast::Receiver<()> {
+        self.persisted.subscribe()
     }
 
     /// The records writes go to now. Hold the guard for one operation and never take a second
@@ -112,14 +122,17 @@ impl AgentStore {
     /// Writes what the agent kept in memory to `disk`, then moves every later operation there.
     /// On an error the store stays in memory and nothing is lost from it.
     fn persist(&self, disk: sealed::Sealed) -> Result<(), AgentError> {
-        let mut records = self
-            .records
-            .write()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        if let Records::Memory(memory) = &*records {
-            disk.take_over(memory)?;
+        {
+            let mut records = self
+                .records
+                .write()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            if let Records::Memory(memory) = &*records {
+                disk.take_over(memory)?;
+            }
+            *records = Records::Disk(disk);
         }
-        *records = Records::Disk(disk);
+        let _ = self.persisted.send(());
         Ok(())
     }
 }

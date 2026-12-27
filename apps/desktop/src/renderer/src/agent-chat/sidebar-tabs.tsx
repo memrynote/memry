@@ -388,7 +388,8 @@ function AgentHistoryMenu(): React.JSX.Element | null {
                 type="button"
                 aria-label={historyLabel}
                 title={historyLabel}
-                className="inline-flex size-6 shrink-0 items-center justify-center rounded-[5px] text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring data-[state=open]:bg-sidebar-accent data-[state=open]:text-foreground"
+                disabled={conversations.length === 0}
+                className="inline-flex size-6 shrink-0 items-center justify-center rounded-[5px] text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40 data-[state=open]:bg-sidebar-accent data-[state=open]:text-foreground"
               >
                 <History className="size-3.5" aria-hidden="true" />
               </button>
