@@ -111,7 +111,7 @@ describe('AISettings', () => {
 
     bindings.foldGetLastRun = vi
       .fn()
-      .mockResolvedValue({ status: 'idle', noteId: null, pauseReason: null })
+      .mockResolvedValue({ status: 'idle', noteId: null, pauseReason: null, pauseDetail: null })
     bindings.foldRetry = vi.fn().mockResolvedValue(null)
     vi.spyOn(settingsService, 'getAISettings').mockResolvedValue(aiDefaults)
     vi.spyOn(settingsService, 'setAISettings').mockResolvedValue({ success: true })
@@ -234,13 +234,39 @@ describe('AISettings', () => {
     bindings.foldGetLastRun.mockResolvedValue({
       status: 'paused',
       noteId: 'note-1',
-      pauseReason: 'failures'
+      pauseReason: 'rate_limit',
+      pauseDetail: "You've hit your limit · resets 5am"
+    })
+    render(<AISettings initialTab="on-device" />)
+
+    expect(await screen.findByText(/Paused \(agent limit reached\)/)).toBeInTheDocument()
+    expect(screen.getByTestId('summarize-pause-detail')).toHaveTextContent(
+      "You've hit your limit · resets 5am"
+    )
+    await userEvent.click(screen.getByRole('button', { name: 'Resume' }))
+    expect(bindings.foldRetry).toHaveBeenCalledWith(null)
+  })
+
+  it('hides pause detail for non-rate-limit pause reasons', async () => {
+    vi.mocked(settingsService.getAISettings).mockResolvedValue({
+      ...aiDefaults,
+      summarizeLongNotes: true
+    })
+    bindings.foldGetAgentStatus.mockResolvedValue({
+      choice: 'auto',
+      available: [{ id: 'claude_cli', label: 'Claude' }],
+      resolved: 'Claude'
+    })
+    bindings.foldGetLastRun.mockResolvedValue({
+      status: 'paused',
+      noteId: 'note-1',
+      pauseReason: 'failures',
+      pauseDetail: 'should not show'
     })
     render(<AISettings initialTab="on-device" />)
 
     expect(await screen.findByText(/Paused after repeated errors/)).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: 'Resume' }))
-    expect(bindings.foldRetry).toHaveBeenCalledWith(null)
+    expect(screen.queryByTestId('summarize-pause-detail')).not.toBeInTheDocument()
   })
 
   it('loads settings, toggles AI, loads the embedding model, and rebuilds embeddings', async () => {

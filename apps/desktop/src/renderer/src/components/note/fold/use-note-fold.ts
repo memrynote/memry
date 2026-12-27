@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
+import { toast } from 'sonner'
 import { FOLD_MIN_WORDS, type FoldLayers, type FoldLevel } from '@memry/contracts/note-fold'
 import { useTabCommands } from '@/commands'
 import type { FoldLevelControlProps } from './fold-level-control'
@@ -48,14 +49,33 @@ export function useNoteFold(noteId: string | null | undefined, wordCount: number
   // The journal keeps one hook across days, and a long note folds slower than a short one:
   // only the latest request's answer is shown, so an older note's or day's never replaces it.
   const latestRequest = useRef(0)
+  const lastStatus = useRef<{ noteId: string; status: FoldLayers['status'] } | null>(null)
 
   const refresh = useCallback(
     async (level: FoldLevel = 'full'): Promise<void> => {
       const request = ++latestRequest.current
-      if (!noteId) return
+      if (!noteId) {
+        lastStatus.current = null
+        return
+      }
       try {
         const next = await commands.foldRun(noteId, level)
-        if (request === latestRequest.current && next.noteId === noteId) setLayers(next)
+        if (request === latestRequest.current && next.noteId === noteId) {
+          const prevStatus =
+            lastStatus.current?.noteId === noteId ? lastStatus.current.status : null
+          lastStatus.current = { noteId, status: next.status }
+          setLayers(next)
+          if (
+            prevStatus === 'writing' &&
+            next.status === 'paused' &&
+            next.pauseReason === 'rate_limit' &&
+            next.pauseDetail
+          ) {
+            toast.warning(next.agent ? `${next.agent}: ${next.pauseDetail}` : next.pauseDetail, {
+              id: 'note-fold-rate-limit'
+            })
+          }
+        }
       } catch (error) {
         log.error('Failed to load fold layers', { noteId, error })
       }
@@ -129,8 +149,12 @@ export function useNoteFold(noteId: string | null | undefined, wordCount: number
       .foldRetry(noteId)
       .then((retried) => {
         if (request !== latestRequest.current) return
-        if (retried?.noteId === noteId) setLayers(retried)
-        else void refresh()
+        if (retried?.noteId === noteId) {
+          lastStatus.current = { noteId, status: retried.status }
+          setLayers(retried)
+        } else {
+          void refresh()
+        }
       })
       .catch((error: unknown) => log.error('Failed to retry fold', { noteId, error }))
   }, [noteId, refresh])

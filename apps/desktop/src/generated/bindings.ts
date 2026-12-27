@@ -4182,6 +4182,7 @@ export type FoldLastRun = {
 	status: LastRunStatus,
 	noteId: string | null,
 	pauseReason: PauseReason | null,
+	pauseDetail: string | null,
 };
 
 /**  A note folded (`FoldLayers` of `@memry/contracts/note-fold`). */
@@ -4200,6 +4201,8 @@ export type FoldLayers = {
 	status: FoldStatus,
 	/**  Why unattended folding paused when `status` is [`FoldStatus::Paused`]. */
 	pauseReason: PauseReason | null,
+	/**  Sanitized provider limit message when `pause_reason` is [`PauseReason::RateLimit`]. */
+	pauseDetail: string | null,
 	/**  The agent's label, for "Written by <agent>"; `None` when no agent runs. */
 	agent: string | null,
 };

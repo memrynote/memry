@@ -105,6 +105,8 @@ export const FoldLayersSchema = z
     status: z.enum(['off', 'short', 'no_agent', 'writing', 'ready', 'failed', 'paused']),
     /** Why unattended folding paused when `status` is `paused`; null otherwise. */
     pauseReason: FoldPauseReasonSchema.nullable(),
+    /** Sanitized provider limit message when `pauseReason` is `rate_limit`; null otherwise. */
+    pauseDetail: z.string().nullable(),
     /** Agent label for "Written by <agent>"; null when none. */
     agent: z.string().nullable()
   })
@@ -120,7 +122,8 @@ export const FoldLastRunSchema = z
   .object({
     status: z.enum(['idle', 'writing', 'failed', 'paused']),
     noteId: z.string().nullable(),
-    pauseReason: FoldPauseReasonSchema.nullable()
+    pauseReason: FoldPauseReasonSchema.nullable(),
+    pauseDetail: z.string().nullable()
   })
   .strict()
 export type FoldLastRun = z.infer<typeof FoldLastRunSchema>

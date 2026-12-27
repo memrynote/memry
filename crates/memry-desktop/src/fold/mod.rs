@@ -76,6 +76,8 @@ pub struct FoldLayers {
     pub status: FoldStatus,
     /// Why unattended folding paused when `status` is [`FoldStatus::Paused`].
     pub pause_reason: Option<PauseReason>,
+    /// Sanitized provider limit message when `pause_reason` is [`PauseReason::RateLimit`].
+    pub pause_detail: Option<String>,
     /// The agent's label, for "Written by <agent>"; `None` when no agent runs.
     pub agent: Option<String>,
 }
