@@ -31,11 +31,13 @@ use rusqlite::{Connection, params_from_iter};
 
 use crate::api::errors::StorageError;
 use crate::domain::journal_ops::links::id_list;
-use crate::domain::note_list::NoteSort;
 use crate::domain::note_stats::{self, FileTags};
 use crate::domain::notes::failed;
 use crate::domain::tag_admin::{self, default_color};
 use crate::domain::tags::{fold, tag_key};
+
+mod tagged;
+pub use tagged::{TagNotes, tagged, tagged_indexed};
 
 /// One row of the tag list (`TagWithCount`).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -67,7 +69,7 @@ pub struct TaggedNote {
 }
 
 /// A note with when its record pinned each of its tags, by position.
-type WithPins = (TaggedNote, Vec<Option<i64>>);
+pub(super) type WithPins = (TaggedNote, Vec<Option<i64>>);
 
 /// A filed note while its tags are gathered.
 struct Gathered {
@@ -122,7 +124,7 @@ impl Gathered {
 /// The live notes and journal days that have a file row, by id, each with its tags and when
 /// its record pinned each of them (by position); `only` those whose id is in that JSON array,
 /// each read by its key.
-fn filed(
+pub(super) fn filed(
     data: &Connection,
     files: &HashMap<String, FileTags>,
     only: Option<&str>,
@@ -508,66 +510,4 @@ pub fn all_names(
     let mut names: Vec<String> = names.into_iter().collect();
     names.sort_by(|a, b| a.encode_utf16().cmp(b.encode_utf16()));
     Ok(names)
-}
-
-/// A tag's colour and its notes (`GetNotesByTagResponse`).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct TagNotes {
-    /// The definition's, or the default of the tag's name.
-    pub color: String,
-    pub notes: Vec<TaggedNote>,
-}
-
-/// Whether `tag` is `wanted` (`tagIs`), or under it when `descendants` (`tagOrUnder`).
-fn matches(tag: &str, wanted: &str, descendants: bool) -> bool {
-    let key = fold(tag);
-    key == wanted || (descendants && key.starts_with(&format!("{wanted}/")))
-}
-
-/// The notes and journal days carrying `tag` (or a `/` descendant of it), pinned first by
-/// `pinned_at`, the rest by `sort` (`findNotesWithTagInfo`). A note's pin is the one its record
-/// holds for its first matching tag.
-pub fn tagged(
-    data: &Connection,
-    files: &HashMap<String, FileTags>,
-    tag: &str,
-    descendants: bool,
-    sort: NoteSort,
-    ascending: bool,
-) -> Result<TagNotes, StorageError> {
-    let wanted = fold(tag);
-    let mut pinned = Vec::new();
-    let mut rest = Vec::new();
-    for (mut note, pins) in filed(data, files, None)? {
-        let Some(at) = note
-            .tags
-            .iter()
-            .position(|kept| matches(kept, &wanted, descendants))
-        else {
-            continue;
-        };
-        note.pinned_at = pins[at];
-        if note.pinned_at.is_some() {
-            pinned.push(note);
-        } else {
-            rest.push(note);
-        }
-    }
-    pinned.sort_by_key(|note| note.pinned_at);
-    rest.sort_by(|a, b| {
-        let order = match sort {
-            NoteSort::Title => a.title.to_lowercase().cmp(&b.title.to_lowercase()),
-            NoteSort::Created => a.created_at.unwrap_or(0).cmp(&b.created_at.unwrap_or(0)),
-            NoteSort::Modified => a.modified_at.unwrap_or(0).cmp(&b.modified_at.unwrap_or(0)),
-        };
-        if ascending { order } else { order.reverse() }
-    });
-    pinned.extend(rest);
-    let color = tag_admin::definitions(data)?
-        .remove(&tag_key(tag))
-        .map_or_else(|| default_color(tag).to_owned(), |d| d.color);
-    Ok(TagNotes {
-        color,
-        notes: pinned,
-    })
 }

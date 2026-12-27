@@ -40,6 +40,9 @@
 use std::collections::HashSet;
 use std::ops::Range;
 
+mod tab_counts;
+pub use tab_counts::tab_counts;
+
 use rusqlite::{Connection, params};
 
 use crate::api::errors::StorageError;
@@ -65,16 +68,16 @@ pub struct ViewTask {
 }
 
 impl ViewTask {
-    fn is_top_level(&self) -> bool {
+    pub(super) fn is_top_level(&self) -> bool {
         self.parent_id.is_none()
     }
 
-    fn is_archived(&self) -> bool {
+    pub(super) fn is_archived(&self) -> bool {
         self.archived_at.is_some()
     }
 
     /// `hasStarted`: a start date whose day is not after today.
-    fn has_started(&self, today: CivilDate) -> bool {
+    pub(super) fn has_started(&self, today: CivilDate) -> bool {
         self.start.is_some_and(|start| start.date() <= today)
     }
 }
@@ -335,31 +338,6 @@ pub fn scoped(tasks: &[ViewTask], project_id: Option<&str>) -> Vec<ViewTask> {
         .filter(|task| project_id.is_none_or(|project| task.project_id == project))
         .cloned()
         .collect()
-}
-
-/// `getTaskTabCounts`: the badges, scoped by the project picker. A date tab
-/// counts the rows it draws: its window over the `all` list.
-pub fn tab_counts(tasks: &[ViewTask], scope: Option<&str>, now: LocalDateTime) -> TabCounts {
-    let scoped = scoped(tasks, scope);
-    let open: Vec<ViewTask> = filtered(&scoped, &Selection::View("all".into()), now)
-        .into_iter()
-        .cloned()
-        .collect();
-    TabCounts {
-        all: count(open.iter()),
-        archived: count(
-            scoped
-                .iter()
-                .filter(|task| task.is_archived() && task.is_top_level()),
-        ),
-        today: count(in_due_window(&open, DueWindow::Today, now).iter()),
-        tomorrow: count(in_due_window(&open, DueWindow::Tomorrow, now).iter()),
-        next7: count(in_due_window(&open, DueWindow::Next7, now).iter()),
-    }
-}
-
-fn count<T>(items: impl Iterator<Item = T>) -> u32 {
-    u32::try_from(items.count()).unwrap_or(u32::MAX)
 }
 
 /// A stored date: a `YYYY-MM-DD` key is local midnight, a timestamp is the
