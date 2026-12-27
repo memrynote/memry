@@ -225,6 +225,7 @@ export function useInboxBadgeCount(): number {
   const reminderList = useInboxList({
     type: 'reminder',
     includeSnoozed: false,
+    limit: Math.max(50, reminderTotal),
     enabled: hasReminders
   })
 
@@ -234,19 +235,19 @@ export function useInboxBadgeCount(): number {
     }
     const unsubSnoozed = onInboxSnoozed(invalidateStats)
     const unsubSnoozeDue = onInboxSnoozeDue(invalidateStats)
-    const unsubUpdated = hasReminders ? onInboxUpdated(invalidateStats) : undefined
+    const unsubUpdated = onInboxUpdated(invalidateStats)
     return () => {
       unsubSnoozed()
       unsubSnoozeDue()
-      unsubUpdated?.()
+      unsubUpdated()
     }
-  }, [queryClient, hasReminders])
+  }, [queryClient])
 
   if (!stats) return 0
   if (!hasReminders) return stats.totalItems
   if (reminderList.isLoading && reminderList.items.length === 0) return stats.totalItems
-  const unviewedReminders = reminderList.items.filter((item) => !item.viewedAt).length
-  return Math.max(0, stats.totalItems - reminderTotal) + unviewedReminders
+  const viewedReminders = reminderList.items.filter((item) => Boolean(item.viewedAt)).length
+  return Math.max(0, stats.totalItems - viewedReminders)
 }
 
 // =============================================================================

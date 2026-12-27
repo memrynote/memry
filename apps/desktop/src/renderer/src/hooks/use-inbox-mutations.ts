@@ -276,6 +276,7 @@ export function useSnoozeInboxItem() {
       void queryClient.invalidateQueries({ queryKey: inboxKeys.item(itemId) })
       void queryClient.invalidateQueries({ queryKey: inboxKeys.lists() })
       void queryClient.invalidateQueries({ queryKey: inboxKeys.snoozed() })
+      void queryClient.invalidateQueries({ queryKey: inboxKeys.stats() })
     }
   })
 }
@@ -289,6 +290,7 @@ export function useUnsnoozeInboxItem() {
       void queryClient.invalidateQueries({ queryKey: inboxKeys.item(itemId) })
       void queryClient.invalidateQueries({ queryKey: inboxKeys.lists() })
       void queryClient.invalidateQueries({ queryKey: inboxKeys.snoozed() })
+      void queryClient.invalidateQueries({ queryKey: inboxKeys.stats() })
     }
   })
 }

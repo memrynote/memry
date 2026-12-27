@@ -24,12 +24,15 @@ let katexLoadPromise: Promise<KatexRenderToString> | null = null
 function loadKatex(): Promise<KatexRenderToString> {
   if (cachedRenderToString) return Promise.resolve(cachedRenderToString)
   // Loaded lazily so KaTeX and its stylesheet stay out of the cold note-editor bundle.
-  katexLoadPromise ??= Promise.all([import('katex'), import('katex/dist/katex.min.css')]).then(
-    ([mod]) => {
+  katexLoadPromise ??= Promise.all([import('katex'), import('katex/dist/katex.min.css')])
+    .then(([mod]) => {
       cachedRenderToString = mod.renderToString
       return mod.renderToString
-    }
-  )
+    })
+    .catch((err: unknown) => {
+      katexLoadPromise = null
+      throw err
+    })
   return katexLoadPromise
 }
 
@@ -85,21 +88,35 @@ export function MathBlockRenderer({ block, editor }: { block: MathBlockNode; edi
   const [katexRenderer, setKatexRenderer] = useState<KatexRenderToString | null>(
     () => cachedRenderToString
   )
+  const [loadError, setLoadError] = useState<string | null>(null)
 
   const source = isEditing ? draft : latex
 
   useEffect(() => {
     if (!source || katexRenderer) return undefined
     let cancelled = false
-    void loadKatex().then((fn) => {
-      if (!cancelled) setKatexRenderer(() => fn)
-    })
+    void loadKatex()
+      .then((fn) => {
+        if (!cancelled) {
+          setLoadError(null)
+          setKatexRenderer(() => fn)
+        }
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) setLoadError(extractErrorMessage(err, source))
+      })
     return () => {
       cancelled = true
     }
   }, [source, katexRenderer])
 
-  const preview = source && katexRenderer ? renderFormula(katexRenderer, source) : null
+  const preview = !source
+    ? null
+    : katexRenderer
+      ? renderFormula(katexRenderer, source)
+      : loadError
+        ? { error: loadError }
+        : null
 
   const openEditor = (open: boolean): void => {
     if (open) {

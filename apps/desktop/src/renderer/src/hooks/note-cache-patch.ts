@@ -170,17 +170,23 @@ function normalizeListItem(raw: NoteListItem): NoteListItem {
   }
 }
 
-function matchesTagsFilter(
+/** Strict folder-prefix check matching Rust `note_list::list` (excludes paired `Work.md`). */
+function noteListFolderMatchesPath(folder: string, notePath: string): boolean {
+  const scope = normalizeVaultPath(folder).replace(/\/+$/, '')
+  const rel = normalizeVaultPath(notePath)
+  if (scope === '') return !isJournalPath(rel)
+  return rel.startsWith(`${scope}/`)
+}
+
+/** Exact folded tag equality matching Rust `note_list::list` (`tag_folded = ?`). */
+function matchesExactNoteListTags(
   noteTags: readonly string[] | undefined,
   requiredTags: readonly string[] | undefined
 ): boolean {
   if (!requiredTags || requiredTags.length === 0) return true
   if (!noteTags || noteTags.length === 0) return false
-  const folded = noteTags.map((tag) => foldTag(tag))
-  return requiredTags.every((req) => {
-    const target = foldTag(req)
-    return folded.some((noteTag) => noteTag === target || noteTag.startsWith(`${target}/`))
-  })
+  const folded = new Set(noteTags.map((tag) => foldTag(tag)))
+  return requiredTags.every((req) => folded.has(foldTag(req)))
 }
 
 function matchesNoteListFilters(
@@ -188,8 +194,8 @@ function matchesNoteListFilters(
   options: NoteListQueryOptions | undefined
 ): boolean {
   if (isJournalPath(item.path) && !options?.includeJournals) return false
-  if (options?.folder && !folderScopeMatchesNotePath(options.folder, item.path)) return false
-  if (!matchesTagsFilter(item.tags, options?.tags)) return false
+  if (options?.folder && !noteListFolderMatchesPath(options.folder, item.path)) return false
+  if (!matchesExactNoteListTags(item.tags, options?.tags)) return false
   return true
 }
 
@@ -287,7 +293,7 @@ export function patchNoteRenamedInLists(
       }
       targets.push({ queryKey, index, options })
     } else {
-      if (options?.folder && !folderScopeMatchesNotePath(options.folder, event.newPath)) {
+      if (options?.folder && !noteListFolderMatchesPath(options.folder, event.newPath)) {
         continue
       }
       return false
@@ -371,7 +377,8 @@ export function patchNoteCreatedInLists(
     if (data.notes.some((item) => item.id === noteItem.id)) continue
 
     if (data.hasMore) {
-      if (options?.sortBy === 'title') return false
+      // Synced notes may carry older timestamps that do not belong on page 1.
+      if (event.source === 'sync' || options?.sortBy === 'title') return false
       if (options?.sortOrder === 'asc') {
         updates.push({ queryKey, options, bumpTotalOnly: true })
         continue
@@ -408,6 +415,20 @@ export function patchNoteCreatedInLists(
  * when the caller should fall back to refetching (missing id, in-flight fetch, offset page,
  * or tag-filtered paginated list where an off-page note's tags are unknown).
  */
+function removeNoteFromList(cached: NoteListResponse, id: string): NoteListResponse {
+  const idx = cached.notes.findIndex((item) => item.id === id)
+  if (idx < 0) return cached
+  const nextNotes = [...cached.notes.slice(0, idx), ...cached.notes.slice(idx + 1)]
+  const nextTotal = Math.max(nextNotes.length, cached.total - 1)
+  return { ...cached, notes: nextNotes, total: nextTotal, hasMore: nextNotes.length < nextTotal }
+}
+
+function decrementListTotal(cached: NoteListResponse): NoteListResponse {
+  const nextTotal = Math.max(cached.notes.length, cached.total - 1)
+  if (nextTotal === cached.total) return cached
+  return { ...cached, total: nextTotal, hasMore: cached.notes.length < nextTotal }
+}
+
 export function patchNoteDeletedInLists(
   queryClient: QueryClient,
   event: NoteDeletePatchInput | undefined
@@ -438,7 +459,7 @@ export function patchNoteDeletedInLists(
     if (options?.tags && options.tags.length > 0) return false
     if (typeof event.path !== 'string') return false
     if (isJournalPath(event.path) && !options?.includeJournals) continue
-    if (options?.folder && !folderScopeMatchesNotePath(options.folder, event.path)) continue
+    if (options?.folder && !noteListFolderMatchesPath(options.folder, event.path)) continue
     updates.push({ queryKey, mode: 'decrement-total' })
   }
 
@@ -446,21 +467,9 @@ export function patchNoteDeletedInLists(
   for (const { queryKey, mode } of updates) {
     queryClient.setQueryData<NoteListResponse>(queryKey, (cached) => {
       if (!cached) return cached
-      if (mode === 'decrement-total') {
-        const nextTotal = Math.max(cached.notes.length, cached.total - 1)
-        if (nextTotal === cached.total) return cached
-        return { ...cached, total: nextTotal, hasMore: cached.notes.length < nextTotal }
-      }
-      const index = cached.notes.findIndex((item) => item.id === deletedId)
-      if (index < 0) return cached
-      const nextNotes = [...cached.notes.slice(0, index), ...cached.notes.slice(index + 1)]
-      const nextTotal = Math.max(nextNotes.length, cached.total - 1)
-      return {
-        ...cached,
-        notes: nextNotes,
-        total: nextTotal,
-        hasMore: nextNotes.length < nextTotal
-      }
+      return mode === 'decrement-total'
+        ? decrementListTotal(cached)
+        : removeNoteFromList(cached, deletedId)
     })
   }
 
@@ -518,6 +527,7 @@ export function patchNoteMovedInLists(
         kind: 'insert'
         options: NoteListQueryOptions | undefined
         bumpTotalOnly: boolean
+        preserveTotal: boolean
       }
 
   const actions: MoveAction[] = []
@@ -527,10 +537,8 @@ export function patchNoteMovedInLists(
     const options = parseNoteListOptions(queryKey[2])
     if (options?.offset && options.offset > 0) return false
 
-    const wasInFolder =
-      !options?.folder || folderScopeMatchesNotePath(options.folder, event.oldPath)
-    const nowInFolder =
-      !options?.folder || folderScopeMatchesNotePath(options.folder, event.newPath)
+    const wasInFolder = !options?.folder || noteListFolderMatchesPath(options.folder, event.oldPath)
+    const nowInFolder = !options?.folder || noteListFolderMatchesPath(options.folder, event.newPath)
     const index = data.notes.findIndex((item) => item.id === event.id)
 
     if (!wasInFolder && !nowInFolder) continue
@@ -540,7 +548,7 @@ export function patchNoteMovedInLists(
         actions.push({ queryKey, kind: 'remove' })
       } else if (data.hasMore) {
         if (options?.tags && options.tags.length > 0 && !sourceItem) return false
-        if (!sourceItem || matchesTagsFilter(sourceItem.tags, options?.tags)) {
+        if (!sourceItem || matchesExactNoteListTags(sourceItem.tags, options?.tags)) {
           actions.push({ queryKey, kind: 'decrement-total' })
         }
       }
@@ -549,7 +557,7 @@ export function patchNoteMovedInLists(
 
     if (!wasInFolder && nowInFolder) {
       if (!sourceItem) return false
-      if (!matchesTagsFilter(sourceItem.tags, options?.tags)) continue
+      if (!matchesExactNoteListTags(sourceItem.tags, options?.tags)) continue
       if (index >= 0) {
         actions.push({ queryKey, kind: 'update', options })
         continue
@@ -557,11 +565,23 @@ export function patchNoteMovedInLists(
       if (data.hasMore) {
         if (options?.sortBy === 'title') return false
         if (options?.sortOrder === 'asc') {
-          actions.push({ queryKey, kind: 'insert', options, bumpTotalOnly: true })
+          actions.push({
+            queryKey,
+            kind: 'insert',
+            options,
+            bumpTotalOnly: true,
+            preserveTotal: false
+          })
           continue
         }
       }
-      actions.push({ queryKey, kind: 'insert', options, bumpTotalOnly: false })
+      actions.push({
+        queryKey,
+        kind: 'insert',
+        options,
+        bumpTotalOnly: false,
+        preserveTotal: false
+      })
       continue
     }
 
@@ -576,18 +596,26 @@ export function patchNoteMovedInLists(
       }
       actions.push({ queryKey, kind: 'update', options })
     } else if (data.hasMore) {
-      // Off-page item moved within scope: if sorted by modified DESC, it would jump to page 1.
+      // Off-page item moved within scope: if sorted by modified DESC, promote to page 1
+      // without changing `total` (the note was already counted in this scope).
       if (
         (options?.sortBy === undefined || options.sortBy === 'modified') &&
         options?.sortOrder !== 'asc'
       ) {
         if (!sourceItem) return false
-        actions.push({ queryKey, kind: 'insert', options, bumpTotalOnly: false })
+        if (!matchesExactNoteListTags(sourceItem.tags, options?.tags)) continue
+        actions.push({
+          queryKey,
+          kind: 'insert',
+          options,
+          bumpTotalOnly: false,
+          preserveTotal: true
+        })
       }
     } else {
       if (options?.tags && options.tags.length > 0) {
         if (!sourceItem) continue
-        if (!matchesTagsFilter(sourceItem.tags, options.tags)) continue
+        if (!matchesExactNoteListTags(sourceItem.tags, options.tags)) continue
       }
       return false
     }
@@ -599,30 +627,13 @@ export function patchNoteMovedInLists(
   for (const action of actions) {
     queryClient.setQueryData<NoteListResponse>(action.queryKey, (cached) => {
       if (!cached) return cached
-      if (action.kind === 'remove') {
-        const idx = cached.notes.findIndex((item) => item.id === id)
-        if (idx < 0) return cached
-        const nextNotes = [...cached.notes.slice(0, idx), ...cached.notes.slice(idx + 1)]
-        const nextTotal = Math.max(nextNotes.length, cached.total - 1)
-        return {
-          ...cached,
-          notes: nextNotes,
-          total: nextTotal,
-          hasMore: nextNotes.length < nextTotal
-        }
-      }
-      if (action.kind === 'decrement-total') {
-        const nextTotal = Math.max(cached.notes.length, cached.total - 1)
-        if (nextTotal === cached.total) return cached
-        return { ...cached, total: nextTotal, hasMore: cached.notes.length < nextTotal }
-      }
+      if (action.kind === 'remove') return removeNoteFromList(cached, id)
+      if (action.kind === 'decrement-total') return decrementListTotal(cached)
       if (action.kind === 'insert') {
         if (!sourceItem || cached.notes.some((item) => item.id === id)) return cached
         const movedItem: NoteListItem = { ...sourceItem, path: newPath, modified: nextModified }
-        const nextTotal = cached.total + 1
-        if (action.bumpTotalOnly) {
-          return { ...cached, total: nextTotal, hasMore: true }
-        }
+        const nextTotal = action.preserveTotal ? cached.total : cached.total + 1
+        if (action.bumpTotalOnly) return { ...cached, total: nextTotal, hasMore: true }
         const nextNotes = insertNoteIntoList(cached.notes, movedItem, action.options)
         return {
           ...cached,

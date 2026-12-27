@@ -280,7 +280,7 @@ describe('note-cache-patch', () => {
 
     const created: NoteListItem = {
       ...makeItem('n-new', 'Alpha', 'Work/Alpha.md'),
-      tags: ['Urgent/P1']
+      tags: ['Urgent']
     }
     expect(patchNoteCreatedInLists(client, { note: created, source: 'internal' })).toBe(true)
 
@@ -298,17 +298,38 @@ describe('note-cache-patch', () => {
     // Unrelated folder stays untouched.
     expect(client.getQueryData<NoteListResponse>(otherKey)?.notes.map((n) => n.id)).toEqual(['n3'])
 
-    // Matching hierarchical tag list receives the new note.
+    // Exact folded tag list receives the new note (case-insensitive exact match).
     expect(client.getQueryData<NoteListResponse>(tagKey)?.notes.map((n) => n.id)).toEqual(['n-new'])
+
+    // Matches Rust `note_list::list`: paired folder note `Work.md` does NOT match folder `'Work'`,
+    // and hierarchical sub-tag `'urgent/p1'` does NOT match exact tag filter `'urgent'`.
+    const pairedNote: NoteListItem = {
+      ...makeItem('n-paired', 'Work', 'Work.md'),
+      tags: ['urgent/p1']
+    }
+    expect(patchNoteCreatedInLists(client, { note: pairedNote, source: 'internal' })).toBe(true)
+    expect(client.getQueryData<NoteListResponse>(workKey)?.notes.map((n) => n.id)).toEqual([
+      'n-new',
+      'n1'
+    ])
+    expect(client.getQueryData<NoteListResponse>(tagKey)?.notes.map((n) => n.id)).toEqual(['n-new'])
+
+    // Paginated sync creates fall back to invalidation so older synced notes do not jump to page 1.
+    expect(
+      patchNoteCreatedInLists(client, {
+        note: makeItem('n-sync', 'Older', 'Work/Older.md'),
+        source: 'sync'
+      })
+    ).toBe(false)
 
     // Idempotent replay keeps list counts and items identical.
     expect(patchNoteCreatedInLists(client, { note: created, source: 'internal' })).toBe(true)
-    expect(client.getQueryData<NoteListResponse>(treeKey)?.total).toBe(3)
+    expect(client.getQueryData<NoteListResponse>(treeKey)?.total).toBe(4)
 
     // Journal note stays out of non-journal lists.
     const journalNote = makeItem('j1', '2026-12-27', 'journal/2026-12-27.md')
     expect(patchNoteCreatedInLists(client, { note: journalNote, source: 'internal' })).toBe(true)
-    expect(client.getQueryData<NoteListResponse>(treeKey)?.total).toBe(3)
+    expect(client.getQueryData<NoteListResponse>(treeKey)?.total).toBe(4)
   })
 
   it('patches note deletion in place for both in-page and off-page paginated notes', () => {
@@ -381,6 +402,55 @@ describe('note-cache-patch', () => {
       'Archive/Spec.md'
     ])
     expect(client.getQueryData<NoteListResponse>(archiveKey)?.total).toBe(1)
+  })
+
+  it('preserves total on paginated within-scope off-page moves and respects tag filters', () => {
+    const client = new QueryClient()
+    const fullWorkKey = ['notes', 'list', { folder: 'Work', limit: 100 }] as const
+    const pagedAllKey = ['notes', 'list', { fields: 'tree', limit: 2 }] as const
+    const pagedTaggedKey = ['notes', 'list', { tags: ['urgent'], limit: 2 }] as const
+
+    const offPageNote: NoteListItem = {
+      ...makeItem('n-off', 'OffPage', 'Work/A/OffPage.md'),
+      tags: ['other']
+    }
+    client.setQueryData<NoteListResponse>(fullWorkKey, {
+      notes: [offPageNote],
+      total: 1,
+      hasMore: false
+    })
+    client.setQueryData<NoteListResponse>(pagedAllKey, {
+      notes: [makeItem('n1', 'One', 'Work/One.md'), makeItem('n2', 'Two', 'Work/Two.md')],
+      total: 50,
+      hasMore: true
+    })
+    client.setQueryData<NoteListResponse>(pagedTaggedKey, {
+      notes: [
+        { ...makeItem('t1', 'Urgent 1', 'Work/U1.md'), tags: ['urgent'] },
+        { ...makeItem('t2', 'Urgent 2', 'Work/U2.md'), tags: ['urgent'] }
+      ],
+      total: 10,
+      hasMore: true
+    })
+
+    expect(
+      patchNoteMovedInLists(client, {
+        id: 'n-off',
+        oldPath: 'Work/A/OffPage.md',
+        newPath: 'Work/B/OffPage.md'
+      })
+    ).toBe(true)
+
+    // Promoted onto page 1 of pagedAllKey, but `total` stays 50 (not inflated to 51).
+    const allAfter = client.getQueryData<NoteListResponse>(pagedAllKey)
+    expect(allAfter?.notes.map((n) => n.id)).toEqual(['n-off', 'n1'])
+    expect(allAfter?.total).toBe(50)
+    expect(allAfter?.hasMore).toBe(true)
+
+    // Non-matching tag list is untouched (does not insert `n-off`).
+    const taggedAfter = client.getQueryData<NoteListResponse>(pagedTaggedKey)
+    expect(taggedAfter?.notes.map((n) => n.id)).toEqual(['t1', 't2'])
+    expect(taggedAfter?.total).toBe(10)
   })
 
   it('recognizes known cached folders for note paths and flags unknown folders', () => {

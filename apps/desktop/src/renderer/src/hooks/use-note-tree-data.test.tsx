@@ -485,4 +485,86 @@ describe('useNoteTreeData truncation', () => {
     expect(mocks.notesService.getAllPositions).toHaveBeenCalledTimes(1)
     expect(mocks.notesService.getPositions).toHaveBeenCalledTimes(posCallsBeforeDelete)
   })
+
+  it('commits both folders when back-to-back events hit different folders while the first getPositions is pending', async () => {
+    const existing: NoteListItem = {
+      id: 'note-0',
+      path: 'alpha/Existing.md',
+      title: 'Existing',
+      created: new Date(0),
+      modified: new Date(0),
+      tags: [],
+      wordCount: 0,
+      emoji: null,
+      localOnly: false,
+      fileType: 'markdown'
+    } as unknown as NoteListItem
+    serve([existing])
+    mocks.notesService.getAllPositions.mockResolvedValue({
+      success: true,
+      positions: { 'alpha/Existing.md': 1 }
+    })
+
+    let resolveAlpha:
+      | ((v: { success: boolean; positions: Array<{ path: string; position: number }> }) => void)
+      | null = null
+    let resolveBeta:
+      | ((v: { success: boolean; positions: Array<{ path: string; position: number }> }) => void)
+      | null = null
+    mocks.notesService.getPositions.mockImplementation((folderPath: string) => {
+      if (folderPath === 'alpha') {
+        return new Promise((resolve) => {
+          resolveAlpha = resolve
+        })
+      }
+      if (folderPath === 'beta') {
+        return new Promise((resolve) => {
+          resolveBeta = resolve
+        })
+      }
+      return Promise.resolve({ success: true, positions: [] })
+    })
+
+    const { result } = renderHook(() => useNoteTreeData(), { wrapper })
+    await waitFor(() => expect(result.current.notePositions['alpha/Existing.md']).toBe(1))
+
+    // Fire create in `alpha` (stays pending), then immediately fire create in `beta`.
+    await act(async () => {
+      for (const cb of mocks.createdHandlers) {
+        cb({
+          note: { ...existing, id: 'note-a', path: 'alpha/A.md', title: 'A' },
+          source: 'internal'
+        })
+      }
+    })
+    await waitFor(() => expect(resolveAlpha).not.toBeNull())
+
+    await act(async () => {
+      for (const cb of mocks.createdHandlers) {
+        cb({
+          note: { ...existing, id: 'note-b', path: 'beta/B.md', title: 'B' },
+          source: 'internal'
+        })
+      }
+    })
+    await waitFor(() => expect(resolveBeta).not.toBeNull())
+
+    // Resolve `beta` first, then `alpha` — both must commit without cancelling `alpha`.
+    await act(async () => {
+      resolveBeta?.({ success: true, positions: [{ path: 'beta/B.md', position: 0 }] })
+      resolveAlpha?.({
+        success: true,
+        positions: [
+          { path: 'alpha/A.md', position: 0 },
+          { path: 'alpha/Existing.md', position: 1 }
+        ]
+      })
+    })
+
+    await waitFor(() => {
+      expect(result.current.notePositions['alpha/A.md']).toBe(0)
+      expect(result.current.notePositions['beta/B.md']).toBe(0)
+    })
+    expect(mocks.notesService.getAllPositions).toHaveBeenCalledTimes(1)
+  })
 })

@@ -65,19 +65,21 @@ let previewIdCounter = 0
 function loadMermaidRenderer(): Promise<MermaidRendererModule> {
   if (mermaidModuleCache) return Promise.resolve(mermaidModuleCache)
   // Loaded lazily so mermaid (~670 KB) stays out of the cold note-editor bundle.
-  mermaidModulePromise ??= Promise.all([
-    import('mermaid'),
-    import('@blocknote/diagram-block')
-  ]).then(([mermaidMod, diagramMod]) => {
-    const resolved: MermaidRendererModule = {
-      mermaid: mermaidMod.default,
-      initializeMermaid: diagramMod.initializeMermaid,
-      trimDiagramSVG: diagramMod.trimDiagramSVG,
-      withSVGFontFamily: diagramMod.withSVGFontFamily
-    }
-    mermaidModuleCache = resolved
-    return resolved
-  })
+  mermaidModulePromise ??= Promise.all([import('mermaid'), import('@blocknote/diagram-block')])
+    .then(([mermaidMod, diagramMod]) => {
+      const resolved: MermaidRendererModule = {
+        mermaid: mermaidMod.default,
+        initializeMermaid: diagramMod.initializeMermaid,
+        trimDiagramSVG: diagramMod.trimDiagramSVG,
+        withSVGFontFamily: diagramMod.withSVGFontFamily
+      }
+      mermaidModuleCache = resolved
+      return resolved
+    })
+    .catch((err: unknown) => {
+      mermaidModulePromise = null
+      throw err
+    })
   return mermaidModulePromise
 }
 
