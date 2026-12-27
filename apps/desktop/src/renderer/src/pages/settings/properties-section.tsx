@@ -221,7 +221,9 @@ function VirtualizedPropertyList({
     }
     const container = scrollRef.current
     if (!container) return
-    for (const row of container.querySelectorAll<HTMLElement>('[data-index]')) {
+    for (const row of container.querySelectorAll<HTMLElement>(
+      ':scope > [role="list"] > [data-index]'
+    )) {
       virtualizer.measureElement(row)
     }
   }, [expandedDef, editingOption, addingOption, addingStatusOption, scrollRef, virtualizer])

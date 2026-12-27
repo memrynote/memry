@@ -35,8 +35,6 @@ interface UseActiveHeadingResult {
   setActiveHeading: (id: string) => void
 }
 
-const COLUMN_LIST_SELECTOR = '.bn-block-column-list, [data-node-type="columnList"]'
-
 /**
  * The editor re-extracts headings 200 ms after every keystroke, so an untouched
  * outline still arrives as a brand-new array. Collapsing equal arrays onto one
@@ -62,14 +60,16 @@ function isZeroRect(rect: DOMRect): boolean {
   )
 }
 
-function isInColumnList(element: Element): boolean {
-  return typeof element.closest === 'function' && element.closest(COLUMN_LIST_SELECTOR) !== null
-}
-
-interface CachedHeadingEntry {
-  element: Element
-  parent: Element | null
-  inColumnList: boolean
+function isInColumnList(element: Element, stopAt: Element | null): boolean {
+  for (let node: Element | null = element; node && node !== stopAt; node = node.parentElement) {
+    if (
+      node.classList.contains('bn-block-column-list') ||
+      node.getAttribute('data-node-type') === 'columnList'
+    ) {
+      return true
+    }
+  }
+  return false
 }
 
 /**
@@ -85,41 +85,27 @@ export function useActiveHeading({
   const [activeHeadingId, setActiveHeadingId] = useState<string | null>(null)
   const lastScrollTimeRef = useRef(0)
   const rafIdRef = useRef<number | null>(null)
-  const headingElementsRef = useRef(new Map<string, CachedHeadingEntry>())
+  const headingElementsRef = useRef(new Map<string, Element>())
 
   const signature = useMemo(() => headingsSignature(headings), [headings])
   // oxlint-disable-next-line react/exhaustive-deps
   const stableHeadings = useMemo(() => headings, [signature])
 
-  const resolveHeadingEntry = useCallback(
-    (id: string): CachedHeadingEntry | null => {
+  const resolveHeadingElement = useCallback(
+    (id: string): Element | null => {
       const cached = headingElementsRef.current.get(id)
       // A cached node survives scrolling but not a body rewrite: once the editor
       // replaces the block, the old node is detached and its rect reads as zero.
-      if (cached?.element.isConnected) {
-        if (cached.element.parentElement !== cached.parent) {
-          cached.parent = cached.element.parentElement
-          cached.inColumnList = isInColumnList(cached.element)
-        }
-        return cached
-      }
+      if (cached?.isConnected) return cached
 
       // Scoped to this pane. In split view both panes render the same note's
       // block ids, and a document-wide lookup hands this pane the other one's
       // element — the outline would then highlight against the wrong scroller.
       const root: ParentNode = scrollContainerRef?.current ?? document
       const element = root.querySelector(`[data-id="${id}"]`)
-      if (element) {
-        const entry: CachedHeadingEntry = {
-          element,
-          parent: element.parentElement,
-          inColumnList: isInColumnList(element)
-        }
-        headingElementsRef.current.set(id, entry)
-        return entry
-      }
-      headingElementsRef.current.delete(id)
-      return null
+      if (element) headingElementsRef.current.set(id, element)
+      else headingElementsRef.current.delete(id)
+      return element
     },
     [scrollContainerRef]
   )
@@ -131,16 +117,16 @@ export function useActiveHeading({
       return
     }
 
-    const container = scrollContainerRef?.current
+    const container = scrollContainerRef?.current ?? null
 
     // When scrolled to bottom, pick the last visible heading
     if (container) {
       const atBottom = container.scrollHeight - container.scrollTop - container.clientHeight < 2
       if (atBottom) {
         for (let i = count - 1; i >= 0; i--) {
-          const entry = resolveHeadingEntry(stableHeadings[i].id)
-          if (!entry) continue
-          const rect = entry.element.getBoundingClientRect()
+          const el = resolveHeadingElement(stableHeadings[i].id)
+          if (!el) continue
+          const rect = el.getBoundingClientRect()
           if (!isZeroRect(rect) && rect.top < window.innerHeight && rect.bottom > 0) {
             setActiveHeadingId(stableHeadings[i].id)
             return
@@ -164,15 +150,15 @@ export function useActiveHeading({
     while (lo < hi) {
       const mid = (lo + hi) >>> 1
       let probe = mid
-      let measuredEntry: CachedHeadingEntry | null = null
+      let measuredElement: Element | null = null
       let measuredRect: DOMRect | null = null
 
       while (probe >= lo) {
-        const entry = resolveHeadingEntry(stableHeadings[probe].id)
-        if (entry) {
-          const rect = entry.element.getBoundingClientRect()
+        const el = resolveHeadingElement(stableHeadings[probe].id)
+        if (el) {
+          const rect = el.getBoundingClientRect()
           if (!isZeroRect(rect)) {
-            measuredEntry = entry
+            measuredElement = el
             measuredRect = rect
             break
           }
@@ -180,7 +166,7 @@ export function useActiveHeading({
         probe--
       }
 
-      if (!measuredEntry || !measuredRect) {
+      if (!measuredElement || !measuredRect) {
         // Every heading in [lo..mid] is missing or hidden; search the right half.
         lo = mid + 1
         continue
@@ -191,7 +177,7 @@ export function useActiveHeading({
         firstMeasuredRect = measuredRect
       }
 
-      if (measuredEntry.inColumnList) {
+      if (isInColumnList(measuredElement, container)) {
         hitColumnList = true
         break
       }
@@ -208,13 +194,13 @@ export function useActiveHeading({
 
     if (hitColumnList) {
       for (const heading of stableHeadings) {
-        const entry = resolveHeadingEntry(heading.id)
-        if (!entry) continue
-        const rect = entry.element.getBoundingClientRect()
+        const element = resolveHeadingElement(heading.id)
+        if (!element) continue
+        const rect = element.getBoundingClientRect()
         if (isZeroRect(rect)) continue
         if (rect.top <= offset) {
           activeId = heading.id
-        } else if (!entry.inColumnList) {
+        } else if (!isInColumnList(element, container)) {
           break
         }
       }
@@ -230,9 +216,9 @@ export function useActiveHeading({
         }
       } else {
         for (let i = 0; i < count; i++) {
-          const entry = resolveHeadingEntry(stableHeadings[i].id)
-          if (!entry) continue
-          const rect = entry.element.getBoundingClientRect()
+          const element = resolveHeadingElement(stableHeadings[i].id)
+          if (!element) continue
+          const rect = element.getBoundingClientRect()
           if (isZeroRect(rect)) continue
           if (rect.top < window.innerHeight && rect.bottom > 0) {
             activeId = stableHeadings[i].id
@@ -243,7 +229,7 @@ export function useActiveHeading({
     }
 
     setActiveHeadingId(activeId)
-  }, [stableHeadings, offset, scrollContainerRef, resolveHeadingEntry])
+  }, [stableHeadings, offset, scrollContainerRef, resolveHeadingElement])
 
   const handleScroll = useCallback(() => {
     const now = Date.now()

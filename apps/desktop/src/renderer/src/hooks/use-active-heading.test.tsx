@@ -402,4 +402,63 @@ describe('useActiveHeading', () => {
     act(flushRaf)
     expect(result.current.activeHeadingId).toBe('col2-h')
   })
+
+  it('tracks live columnList membership when a nested heading grandparent is wrapped or unwrapped', () => {
+    const pane = makePane()
+    addHeading(pane, 'before', -300)
+
+    // Headings nested inside a block group so their direct parentElement stays constant
+    // when an ancestor wraps or unwraps them inside a columnList.
+    const group1 = document.createElement('div')
+    group1.className = 'bn-block-group'
+    const h1 = addHeading(group1, 'nested-1', -100)
+
+    const group2 = document.createElement('div')
+    group2.className = 'bn-block-group'
+    const h2 = addHeading(group2, 'nested-2', 250)
+
+    pane.append(group1, group2)
+    addHeading(pane, 'after', 500)
+
+    const scrollContainerRef = { current: pane }
+    const headings = headingItems(['before', 'nested-1', 'nested-2', 'after'])
+    const { result } = renderHook(() =>
+      useActiveHeading({ headings, offset: 120, throttleMs: 0, scrollContainerRef })
+    )
+
+    // Initial monotonic layout resolves and caches nested-1 and nested-2 outside any columnList.
+    act(flushRaf)
+    expect(result.current.activeHeadingId).toBe('nested-1')
+
+    // Wrap the grandparents into a columnList without changing headings, isConnected, or parentElement.
+    const columnList = document.createElement('div')
+    columnList.className = 'bn-block-column-list'
+    const col1 = document.createElement('div')
+    const col2 = document.createElement('div')
+    col1.append(group1)
+    col2.append(group2)
+    columnList.append(col1, col2)
+    pane.insertBefore(columnList, pane.lastChild)
+
+    // Side-by-side non-monotonic rects: col1 heading is below offset (220), col2 heading is above offset (80).
+    h1.getBoundingClientRect = () => ({ top: 220, bottom: 250, height: 30, width: 200 }) as DOMRect
+    h2.getBoundingClientRect = () => ({ top: 80, bottom: 110, height: 30, width: 200 }) as DOMRect
+
+    act(() => {
+      pane.dispatchEvent(new Event('scroll'))
+    })
+    expect(result.current.activeHeadingId).toBe('nested-2')
+
+    // Unwrap grandparents back into normal block flow and confirm binary search resumes cleanly.
+    pane.insertBefore(group1, columnList)
+    pane.insertBefore(group2, columnList)
+    columnList.remove()
+    h1.getBoundingClientRect = () => ({ top: 60, bottom: 90, height: 30, width: 400 }) as DOMRect
+    h2.getBoundingClientRect = () => ({ top: 300, bottom: 330, height: 30, width: 400 }) as DOMRect
+
+    act(() => {
+      pane.dispatchEvent(new Event('scroll'))
+    })
+    expect(result.current.activeHeadingId).toBe('nested-1')
+  })
 })
