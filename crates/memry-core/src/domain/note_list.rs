@@ -21,6 +21,8 @@ use crate::api::errors::StorageError;
 use crate::domain::note_files;
 use crate::domain::notes::failed;
 use crate::domain::notes::names::parse_stored;
+use crate::domain::tags;
+use crate::storage::tag_folds;
 
 /// One listed note.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -123,7 +125,7 @@ pub(crate) fn ascii_prefix_bounds(prefix: &str, suffix: u8) -> (String, String) 
 }
 
 /// The `FROM ... WHERE` of the notes `query` matches, and its arguments.
-fn matching(query: &NoteListQuery) -> (String, Vec<SqlValue>) {
+fn matching(query: &NoteListQuery, use_folded: bool) -> (String, Vec<SqlValue>) {
     let mut filters = vec!["n.deleted_at IS NULL".to_owned()];
     let mut args: Vec<SqlValue> = Vec::new();
     if let Some(folder) = query.folder.as_deref().filter(|f| !f.is_empty()) {
@@ -136,15 +138,27 @@ fn matching(query: &NoteListQuery) -> (String, Vec<SqlValue>) {
         let hi = args.len();
         filters.push(format!("f.path >= ?{lo} AND f.path < ?{hi}"));
     }
-    for tag in &query.tags {
-        args.push(SqlValue::Text(tag.clone()));
-        filters.push(format!(
-            "(EXISTS (SELECT 1 FROM note_tags t WHERE t.note_id = n.id \
-             AND t.deleted_at IS NULL AND tag_fold(t.tag) = tag_fold(?{0})) \
-             OR EXISTS (SELECT 1 FROM note_body_tags t WHERE t.note_id = n.id \
-             AND tag_fold(t.tag) = tag_fold(?{0})))",
-            args.len()
-        ));
+    if use_folded && !query.tags.is_empty() {
+        let mut branches = Vec::with_capacity(query.tags.len());
+        for tag in &query.tags {
+            args.push(SqlValue::Text(tags::fold(tag)));
+            let idx = args.len();
+            branches.push(format!(
+                "SELECT DISTINCT note_id FROM note_tag_index WHERE tag_folded = ?{idx}"
+            ));
+        }
+        filters.push(format!("n.id IN ({})", branches.join(" INTERSECT ")));
+    } else {
+        for tag in &query.tags {
+            args.push(SqlValue::Text(tag.clone()));
+            filters.push(format!(
+                "(EXISTS (SELECT 1 FROM note_tags t WHERE t.note_id = n.id \
+                 AND t.deleted_at IS NULL AND tag_fold(t.tag) = tag_fold(?{0})) \
+                 OR EXISTS (SELECT 1 FROM note_body_tags t WHERE t.note_id = n.id \
+                 AND tag_fold(t.tag) = tag_fold(?{0})))",
+                args.len()
+            ));
+        }
     }
     let items = if query.include_journals {
         WITH_DAYS
@@ -159,8 +173,8 @@ fn matching(query: &NoteListQuery) -> (String, Vec<SqlValue>) {
 }
 
 /// The two statements a list runs, the match count and the page, and their shared arguments.
-fn statements(query: &NoteListQuery) -> (String, String, Vec<SqlValue>) {
-    let (from, args) = matching(query);
+fn statements(query: &NoteListQuery, use_folded: bool) -> (String, String, Vec<SqlValue>) {
+    let (from, args) = matching(query, use_folded);
     let date = if query.include_journals {
         "n.date"
     } else {
@@ -184,7 +198,8 @@ fn statements(query: &NoteListQuery) -> (String, String, Vec<SqlValue>) {
 
 /// The page `query` asks for.
 pub fn list(conn: &Connection, query: &NoteListQuery) -> Result<NoteListPage, StorageError> {
-    let (count, page, args) = statements(query);
+    let use_folded = query.tags.is_empty() || !tag_folds::has_owed(conn)?;
+    let (count, page, args) = statements(query, use_folded);
     let total: i64 = conn
         .query_row(&count, params_from_iter(args.iter()), |row| row.get(0))
         .map_err(failed)?;
@@ -209,7 +224,7 @@ pub fn ids(conn: &Connection, folder: Option<&str>) -> Result<Vec<String>, Stora
         folder: folder.map(str::to_owned),
         ..NoteListQuery::default()
     };
-    let (from, args) = matching(&query);
+    let (from, args) = matching(&query, true);
     let mut statement = conn
         .prepare(&format!("SELECT n.id {from}"))
         .map_err(failed)?;
@@ -335,8 +350,8 @@ mod tests {
         assert!(scans.is_empty(), "{steps:#?}");
     }
 
-    // A tag read that is not keyed by the listed note scans every tag in the vault once per
-    // listed note. The plan proves each one searches the `(note_id, tag)` keys.
+    // A tag filter seeks `note_tag_index` by `tag_folded` instead of scanning
+    // every note in the vault, and per-page tag reads still key on `note_id`.
     #[test]
     fn reads_tags_by_the_listed_note_key() {
         let db = Db::open_in_memory().expect("open");
@@ -347,19 +362,26 @@ mod tests {
             limit: 10,
             ..NoteListQuery::default()
         };
-        let (count, page, args) = statements(&query);
+        let (count, page, args) = statements(&query, true);
         let steps = [plan(&db, &count, &args), plan(&db, &page, &args)].concat();
 
-        let tag_tables = ["note_tags", "note_body_tags", " h", " b", " t"];
+        let tag_tables = [
+            "note_tags",
+            "note_body_tags",
+            "note_tag_index",
+            " h",
+            " b",
+            " t",
+        ];
         let scans: Vec<&String> = steps
             .iter()
             .filter(|step| step.starts_with("SCAN") && tag_tables.iter().any(|t| step.contains(t)))
             .collect();
         assert!(scans.is_empty(), "{steps:#?}");
-        let searches = steps
+        let folded_seeks = steps
             .iter()
-            .filter(|step| step.starts_with("SEARCH") && step.contains("sqlite_autoindex_note_"))
+            .filter(|step| step.starts_with("SEARCH") && step.contains("note_tag_index"))
             .count();
-        assert!(searches >= 5, "{steps:#?}");
+        assert!(folded_seeks >= 2, "{steps:#?}");
     }
 }

@@ -82,6 +82,7 @@ pub mod property_admin;
 #[cfg(feature = "markdown")]
 pub mod property_values;
 pub mod reads;
+pub(crate) mod reads_tags;
 pub mod readwise;
 pub mod readwise_highlights;
 pub mod recently_opened;
@@ -115,6 +116,7 @@ pub mod tag_schema_refs;
 pub mod tag_views;
 pub mod tags;
 pub mod task_activity;
+pub(crate) mod task_field_holders;
 pub mod task_filter;
 pub mod task_links;
 pub mod task_merge;

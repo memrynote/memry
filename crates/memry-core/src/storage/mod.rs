@@ -41,6 +41,7 @@ pub mod recovery_prune;
 mod recovery_sync;
 pub mod repositories;
 mod salvage;
+pub(crate) mod tag_folds;
 pub mod task_writes;
 pub mod vault_identity;
 #[cfg(feature = "vec")]
