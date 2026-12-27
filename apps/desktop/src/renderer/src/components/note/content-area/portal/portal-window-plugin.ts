@@ -31,17 +31,35 @@ import type { EditorView } from '@tiptap/pm/view'
 import { ySyncPluginKey } from 'y-prosemirror'
 import { extractAnchor, stripAnchor, type PortalTarget } from '@memry/shared/portal-block'
 import { resolvePortal, type ResolverBlock } from '@memry/shared/portal-resolve'
+import {
+  BLOCK_CONTAINER,
+  EMPTY_SHIFTS,
+  applySingleVisibleBlockEdit,
+  createWindowState,
+  getHiddenChildCount,
+  getHiddenSiblingCount,
+  isAnchorPreservingSingleBlockEdit,
+  matchSingleVisibleBlockEdit,
+  type SingleVisibleBlockEdit,
+  type Span
+} from './portal-window-fast-path'
+
+export {
+  getHiddenChildCount,
+  getHiddenSiblingCount,
+  isAnchorPreservingSingleBlockEdit,
+  matchSingleVisibleBlockEdit
+}
+export type { SingleVisibleBlockEdit }
 
 export const PORTAL_HIDDEN_CLASS = 'portal-window-hidden'
 export const PORTAL_ANCESTOR_CLASS = 'portal-window-ancestor'
+export const PORTAL_VISIBLE_CLASS = 'portal-window-visible'
+export const PORTAL_DEFAULT_HIDE_CLASS = 'portal-window-default-hide'
+export const PORTAL_BRANCH_CLASS = 'portal-window-branch'
 
 /** What a window shows: the definition's target, which is never a search. */
 export type PortalWindowSpec = Exclude<PortalTarget, { kind: 'search' }>
-
-interface Span {
-  from: number
-  to: number
-}
 
 export interface PortalWindowBlock {
   /** BlockNote id of the block in the source note. */
@@ -60,6 +78,11 @@ export interface PortalWindowBlock {
 export interface PortalWindowState {
   spec: PortalWindowSpec
   decorations: DecorationSet
+  /**
+   * True when the window uses inverted-polarity CSS (`.portal-window-default-hide`)
+   * and decorates only the visible blocks and ancestors instead of every hidden block.
+   */
+  defaultHide?: boolean
   /** True/false for a blocks target; null for a whole-note target. */
   rootFound: boolean | null
   /** First visible block's text without its anchor, for the breadcrumb. */
@@ -100,8 +123,6 @@ export const portalWindowKey = new PluginKey<PortalWindowState>('portalWindow')
 export function getPortalWindowState(view: EditorView): PortalWindowState | undefined {
   return portalWindowKey.getState(view.state)
 }
-
-const BLOCK_CONTAINER = 'blockContainer'
 
 interface FlatBlock extends ResolverBlock {
   node: PMNode
@@ -198,9 +219,10 @@ export function computePortalWindow(
     }
   })
 
-  const decorations: Decoration[] = []
   const hiddenSpans: Span[] = []
   const protectedSpans: Span[] = []
+  const outerHiddenBlocks: FlatBlock[] = []
+  const ancestorBlocks: FlatBlock[] = []
   flat.forEach((block, i) => {
     if (shown.has(block)) return
     const end = block.pos + block.node.nodeSize
@@ -209,53 +231,127 @@ export function computePortalWindow(
       if (block.parent >= 0 && !shown.has(flat[block.parent]) && !holdsVisible.has(block.parent)) {
         return
       }
-      decorations.push(Decoration.node(block.pos, end, { class: PORTAL_HIDDEN_CLASS }))
+      outerHiddenBlocks.push(block)
       hiddenSpans.push({ from: block.pos, to: end })
       protectedSpans.push({ from: block.pos, to: end })
       return
     }
     const content = block.node.firstChild
     if (content) {
-      const span = { from: block.pos + 1, to: block.pos + 1 + content.nodeSize }
-      decorations.push(Decoration.node(span.from, span.to, { class: PORTAL_HIDDEN_CLASS }))
-      hiddenSpans.push(span)
+      hiddenSpans.push({ from: block.pos + 1, to: block.pos + 1 + content.nodeSize })
     }
-    decorations.push(Decoration.node(block.pos, end, { class: PORTAL_ANCESTOR_CLASS }))
+    ancestorBlocks.push(block)
     protectedSpans.push({ from: block.pos, to: end })
   })
 
-  const visible = flat
-    .filter((block) => shown.has(block))
-    .map((block) => toWindowBlock(block, flat))
-  const byBlock = new Map(flat.map((block) => [block, toWindowBlock(block, flat)]))
-  const hiddenChildren: Record<string, PortalWindowBlock[]> = {}
-  flat.forEach((block) => {
-    const parent = block.parent >= 0 ? flat[block.parent] : null
-    // A note portal has no folds: what it hides is listed as siblings only.
-    if (spec.kind === 'note' || shown.has(block) || !parent || !shown.has(parent)) return
-    ;(hiddenChildren[String(parent.node.attrs.id)] ??= []).push(byBlock.get(block)!)
-  })
+  const defaultHide = shown.size < hiddenSpans.length
+  const decorations: Decoration[] = []
+  if (defaultHide) {
+    for (const block of flat) {
+      if (!shown.has(block)) continue
+      decorations.push(
+        Decoration.node(block.pos, block.pos + block.node.nodeSize, { class: PORTAL_VISIBLE_CLASS })
+      )
+    }
+    for (const block of ancestorBlocks) {
+      const end = block.pos + block.node.nodeSize
+      const content = block.node.firstChild
+      if (content) {
+        decorations.push(
+          Decoration.node(block.pos + 1, block.pos + 1 + content.nodeSize, {
+            class: PORTAL_HIDDEN_CLASS
+          })
+        )
+      }
+      decorations.push(
+        Decoration.node(block.pos, end, {
+          class: `${PORTAL_ANCESTOR_CLASS} ${PORTAL_BRANCH_CLASS}`
+        })
+      )
+    }
+  } else {
+    for (const block of outerHiddenBlocks) {
+      decorations.push(
+        Decoration.node(block.pos, block.pos + block.node.nodeSize, { class: PORTAL_HIDDEN_CLASS })
+      )
+    }
+    for (const block of ancestorBlocks) {
+      const end = block.pos + block.node.nodeSize
+      const content = block.node.firstChild
+      if (content) {
+        decorations.push(
+          Decoration.node(block.pos + 1, block.pos + 1 + content.nodeSize, {
+            class: PORTAL_HIDDEN_CLASS
+          })
+        )
+      }
+      decorations.push(Decoration.node(block.pos, end, { class: PORTAL_ANCESTOR_CLASS }))
+    }
+  }
 
-  const firstRoot = flat.find((block) => shown.has(block))
+  const windowBlockCache = new Map<FlatBlock, PortalWindowBlock>()
+  const windowBlockOf = (block: FlatBlock): PortalWindowBlock => {
+    let cached = windowBlockCache.get(block)
+    if (!cached) {
+      cached = toWindowBlock(block, flat)
+      windowBlockCache.set(block, cached)
+    }
+    return cached
+  }
+
+  const visible: PortalWindowBlock[] = []
+  const visibleIndexById = new Map<string, number>()
+  const hiddenChildren: Record<string, PortalWindowBlock[]> = {}
+  let firstRoot: FlatBlock | undefined
+  for (const block of flat) {
+    if (shown.has(block)) {
+      firstRoot ??= block
+      const wb = windowBlockOf(block)
+      visibleIndexById.set(wb.blockId, visible.length)
+      visible.push(wb)
+      continue
+    }
+    // A note portal has no folds: what it hides is listed as siblings only.
+    if (spec.kind === 'note') continue
+    const parent = block.parent >= 0 ? flat[block.parent] : null
+    if (!parent || !shown.has(parent)) continue
+    ;(hiddenChildren[String(parent.node.attrs.id)] ??= []).push(windowBlockOf(block))
+  }
+
   const ancestors: PortalWindowBlock[] = []
   for (let p = firstRoot?.parent ?? -1; p >= 0; p = flat[p].parent) {
-    ancestors.unshift(byBlock.get(flat[p])!)
+    ancestors.unshift(windowBlockOf(flat[p]))
   }
 
-  return {
-    spec,
-    decorations: DecorationSet.create(doc, decorations),
-    rootFound: spec.kind === 'note' ? null : resolution.status === 'ok',
-    rootText: visible[0]?.text ?? null,
-    visible,
-    hiddenSiblings: resolution.hidden.siblings.map((block) => byBlock.get(block)!),
-    hiddenChildren,
-    ancestors,
-    pending,
-    created,
-    protectedSpans,
-    hiddenSpans
+  const baseHiddenSiblings = resolution.hidden.siblings.map(windowBlockOf)
+  let maxHiddenSiblingDepth = -1
+  for (const sibling of baseHiddenSiblings) {
+    if (sibling.depth > maxHiddenSiblingDepth) maxHiddenSiblingDepth = sibling.depth
   }
+
+  return createWindowState(
+    {
+      spec,
+      decorations:
+        decorations.length > 0 ? DecorationSet.create(doc, decorations) : DecorationSet.empty,
+      defaultHide,
+      rootFound: spec.kind === 'note' ? null : resolution.status === 'ok',
+      rootText: visible[0]?.text ?? null,
+      visible,
+      ancestors,
+      pending,
+      created
+    },
+    {
+      visibleIndexById,
+      baseProtectedSpans: protectedSpans,
+      baseHiddenSpans: hiddenSpans,
+      baseHiddenSiblings,
+      maxHiddenSiblingDepth,
+      baseHiddenChildren: hiddenChildren,
+      pendingShifts: EMPTY_SHIFTS
+    }
+  )
 }
 
 /** Ids of every block in the document. */
@@ -378,6 +474,19 @@ export function createPortalWindowPlugin(
       init: (_config, state) => computePortalWindow(state.doc, initial),
       apply(tr, value, oldState) {
         const next: PortalWindowSpec | undefined = tr.getMeta(portalWindowKey)
+        const specChanged = Boolean(next && !sameSpec(next, value.spec))
+
+        // Fast path: inline text/mark edits strictly inside one visible block
+        // whose anchor did not change cannot alter visibility, created blocks,
+        // or block hierarchy. Map only the K decorations and defer span shifts.
+        if (tr.docChanged && !specChanged) {
+          const singleEdit = matchSingleVisibleBlockEdit(tr, oldState.doc, value)
+          if (singleEdit?.anchorUnchanged) {
+            const updated = applySingleVisibleBlockEdit(value, tr, singleEdit)
+            if (updated) return updated
+          }
+        }
+
         let created = value.created
         // A block a local edit creates from inside the window is pending: the
         // fence does not list it yet, and it must stay visible meanwhile.
@@ -389,7 +498,7 @@ export function createPortalWindowPlugin(
             if (added.length > 0) created = new Set([...created, ...added])
           }
         }
-        if (next && !sameSpec(next, value.spec)) {
+        if (specChanged && next) {
           // A new definition settles what the old one did not show: those
           // blocks are the ones it was written for.
           const kept = new Set([...created].filter((id) => value.pending.has(id)))
@@ -402,6 +511,10 @@ export function createPortalWindowPlugin(
       }
     },
     props: {
+      attributes: (state): Record<string, string> => {
+        const window = portalWindowKey.getState(state)
+        return window?.defaultHide ? { class: PORTAL_DEFAULT_HIDE_CLASS } : {}
+      },
       decorations: (state) => portalWindowKey.getState(state)?.decorations ?? null,
       handleKeyDown(view: EditorView, event: KeyboardEvent) {
         if (event.key.toLowerCase() !== 'a' || !(event.metaKey || event.ctrlKey)) return false
@@ -419,6 +532,7 @@ export function createPortalWindowPlugin(
       if (tr.getMeta(ySyncPluginKey)?.isChangeOrigin) return true
       const window = portalWindowKey.getState(state)
       if (!window) return true
+      if (matchSingleVisibleBlockEdit(tr, state.doc, window) !== null) return true
       return !(
         deletesProtectedBlock(tr, window.protectedSpans) ||
         cutsHiddenSpan(tr, window.hiddenSpans) ||

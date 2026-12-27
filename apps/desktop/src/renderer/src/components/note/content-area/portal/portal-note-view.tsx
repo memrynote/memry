@@ -42,6 +42,7 @@ import { PortalToolbar } from './portal-toolbar'
 import { usePortalSourceNote } from './use-portal-source-note'
 import { PortalWindow } from './portal-window'
 import { moveBlockToDrop, type PortalDropOutside } from './portal-window-drag-out'
+import { getHiddenSiblingCount } from './portal-window-plugin'
 import type { PortalWindowResolution } from './use-portal-window-plugin'
 import { usePortalInlineMarks, usePortalWindowState } from './use-portal-window-view'
 
@@ -276,7 +277,7 @@ export function PortalNoteView({
   }
 
   const active = focusWithin || menuOpen || hiddenRequest !== null
-  const hiddenSiblingCount = windowState?.hiddenSiblings.length ?? 0
+  const hiddenSiblingCount = getHiddenSiblingCount(windowState)
   const toolbar =
     active || locked ? (
       <PortalToolbar
