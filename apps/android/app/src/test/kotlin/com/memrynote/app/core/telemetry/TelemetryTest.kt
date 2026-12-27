@@ -15,6 +15,7 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonArray
@@ -401,6 +402,151 @@ class TelemetryTest {
         val debugOptIn = Telemetry(MemoryQueueStorage(), backgroundScope, dispatcher = dispatcher)
         TelemetryLaunch.start(prefs, "0.1.0", "staging", debugOptIn, underTest = false)
         assertEquals(1, debugOptIn.pending().size)
+    }
+
+    @Test
+    fun disabledColdLaunchAndBackgroundPerformZeroDiskWrites() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val telemetryDir = File(tempFolder.root, "disabled-telemetry")
+        val queueFile = File(telemetryDir, "telemetry-queue.json")
+        val deltaFile = File(telemetryDir, "telemetry-queue.json.ndjson")
+        val store = TelemetryQueueStore(queueFile, log = Log.capturing { _, _ -> })
+        val telemetry =
+            Telemetry(
+                store = store,
+                scope = backgroundScope,
+                clock = { 1_700_000_000_000L },
+                dispatcher = dispatcher,
+                log = Log.capturing { _, _ -> }
+            )
+
+        telemetry.start(testContext(), allowed = false, enabled = true, previousVersion = null)
+        telemetry.becameActive()
+        telemetry.becameInactive()
+
+        assertFalse("Disabled cold launch must not create telemetry directory", telemetryDir.exists())
+        assertFalse("Disabled cold launch must not write queue file", queueFile.exists())
+        assertFalse("Disabled cold launch must not write delta file", deltaFile.exists())
+    }
+
+    @Test
+    fun optOutDeletesExistingQueueAndDeltaFilesOnDisk() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val telemetryDir = File(tempFolder.root, "optout-telemetry")
+        val queueFile = File(telemetryDir, "telemetry-queue.json")
+        val deltaFile = File(telemetryDir, "telemetry-queue.json.ndjson")
+        val store = TelemetryQueueStore(queueFile, log = Log.capturing { _, _ -> })
+        val telemetry =
+            Telemetry(
+                store = store,
+                scope = backgroundScope,
+                clock = { 1_700_000_000_000L },
+                dispatcher = dispatcher,
+                log = Log.capturing { _, _ -> }
+            )
+
+        telemetry.start(testContext(), allowed = true, enabled = true, previousVersion = null)
+        telemetry.persistNow()
+        assertTrue(queueFile.exists())
+
+        for (i in 0 until Telemetry.PERSIST_EVERY) {
+            telemetry.record(
+                TelemetryEvent.make(
+                    name = TelemetryEventName.NOTE_OPENED,
+                    surface = TelemetrySurface.NOTES,
+                    action = "open",
+                    nowMs = 1_700_000_000_000L + i
+                )
+            )
+        }
+        assertTrue(deltaFile.exists())
+
+        telemetry.setEnabled(false)
+        assertFalse(queueFile.exists())
+        assertFalse(deltaFile.exists())
+        assertTrue(store.load().isEmpty())
+    }
+
+    @Test
+    fun queueStoreAppendsDeltaSurvivesPartialLineCrashDeduplicatesAndCompactsAtThreshold() {
+        val telemetryDir = File(tempFolder.root, "delta-telemetry")
+        val queueFile = File(telemetryDir, "telemetry-queue.json")
+        val deltaFile = File(telemetryDir, "telemetry-queue.json.ndjson")
+        val store = TelemetryQueueStore(queueFile, log = Log.capturing { _, _ -> })
+
+        fun makeEvent(index: Int): TelemetryEvent = TelemetryEvent.make(
+            name = TelemetryEventName.NOTE_UPDATED,
+            surface = TelemetrySurface.NOTES,
+            action = "updated",
+            nowMs = 1_700_000_000_000L + index
+        ).copy(id = "00000000-0000-4000-8000-${index.toString().padStart(12, '0')}")
+
+        val base = List(5) { makeEvent(it) }
+        store.save(base)
+        val baseModifiedBefore = queueFile.lastModified()
+
+        // Append writes to delta without rewriting base.
+        val batch1 = List(10) { makeEvent(5 + it) }
+        store.append(batch1) { base + batch1 }
+        assertTrue(deltaFile.exists())
+        assertEquals(baseModifiedBefore, queueFile.lastModified())
+
+        // Simulate duplicate ID overlap + truncated trailing line from a mid-write crash.
+        deltaFile.appendText("${TelemetryJson.encodeToString(base.last())}\n{\"id\":\"truncated")
+        val recovered = TelemetryQueueStore(queueFile, log = Log.capturing { _, _ -> }).load()
+        assertEquals((base + batch1).map { it.id }, recovered.map { it.id })
+
+        // Appending up to COMPACT_THRESHOLD compacts back into base JSON and removes delta file.
+        val all = ArrayList<TelemetryEvent>(recovered)
+        val freshStore = TelemetryQueueStore(queueFile, log = Log.capturing { _, _ -> })
+        freshStore.load()
+        var nextId = 100
+        while (deltaFile.exists()) {
+            val chunk = List(10) { makeEvent(nextId++) }
+            all.addAll(chunk)
+            freshStore.append(chunk) { all.takeLast(Telemetry.QUEUE_LIMIT) }
+        }
+        assertFalse(deltaFile.exists())
+        assertTrue(queueFile.exists())
+        assertEquals(all.takeLast(Telemetry.QUEUE_LIMIT).map { it.id }, freshStore.load().map { it.id })
+    }
+
+    @Test
+    fun partialFlushAfterReloadPersistsRemainingEvents() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val queueFile = File(tempFolder.root, "partial-flush/telemetry-queue.json")
+        val store = TelemetryQueueStore(queueFile, log = Log.capturing { _, _ -> })
+        val seeded =
+            List(80) { i ->
+                TelemetryEvent.make(
+                    name = TelemetryEventName.NOTE_OPENED,
+                    surface = TelemetrySurface.NOTES,
+                    action = "open",
+                    nowMs = 1_700_000_000_000L + i
+                ).copy(id = "00000000-0000-4000-8000-${i.toString().padStart(12, '0')}")
+            }
+        store.save(seeded)
+
+        val telemetry =
+            Telemetry(
+                store = store,
+                scope = backgroundScope,
+                clock = { 1_700_000_000_000L },
+                dispatcher = dispatcher,
+                log = Log.capturing { _, _ -> }
+            )
+        telemetry.start(testContext(), allowed = true, enabled = true, previousVersion = null)
+        // Flush 1st batch (50 accepted), 2nd batch returns RETRY_LATER.
+        var batchCalls = 0
+        telemetry.attach {
+            batchCalls += 1
+            if (batchCalls == 1) TelemetryDelivery.ACCEPTED else TelemetryDelivery.RETRY_LATER
+        }
+        telemetry.flush()
+
+        // 80 seeded + 1 app_started - 50 sent = 31 remaining, durably saved to disk.
+        assertEquals(31, telemetry.pending().size)
+        assertEquals(31, store.load().size)
     }
 
     companion object {

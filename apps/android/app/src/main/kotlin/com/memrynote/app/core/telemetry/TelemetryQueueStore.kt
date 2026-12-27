@@ -4,6 +4,7 @@ import androidx.core.util.AtomicFile
 import com.memrynote.app.core.Log
 import com.memrynote.app.seams.StoragePaths
 import java.io.File
+import java.io.FileOutputStream
 import java.io.IOException
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.encodeToString
@@ -12,57 +13,161 @@ interface TelemetryQueueStorage {
     fun load(): List<TelemetryEvent>
 
     fun save(events: List<TelemetryEvent>)
+
+    fun append(newEvents: List<TelemetryEvent>, snapshot: () -> List<TelemetryEvent>) {
+        save(snapshot())
+    }
 }
 
 class TelemetryQueueStore(private val file: File, private val log: Log = Log.storage) : TelemetryQueueStorage {
+    private val deltaFile = File(file.parentFile, "${file.name}$DELTA_SUFFIX")
+    private var deltaCount = 0
+
     override fun load(): List<TelemetryEvent> {
+        val baseEvents = loadBase() ?: return emptyList()
+        val deltaEvents = loadDelta()
+        deltaCount = deltaEvents.size
+        return if (deltaEvents.isEmpty()) {
+            baseEvents
+        } else {
+            val merged = LinkedHashMap<String, TelemetryEvent>(baseEvents.size + deltaEvents.size)
+            for (event in baseEvents) {
+                merged[event.id] = event
+            }
+            for (event in deltaEvents) {
+                merged[event.id] = event
+            }
+            merged.values.toList()
+        }
+    }
+
+    override fun append(newEvents: List<TelemetryEvent>, snapshot: () -> List<TelemetryEvent>) {
+        if (newEvents.isEmpty()) return
+        if (deltaCount + newEvents.size >= COMPACT_THRESHOLD) {
+            save(snapshot())
+        } else if (ensureParentDir()) {
+            writeDeltaLines(newEvents)
+        }
+    }
+
+    private fun writeDeltaLines(newEvents: List<TelemetryEvent>) {
+        try {
+            val encoded =
+                buildString {
+                    for (event in newEvents) {
+                        append(TelemetryJson.encodeToString(event))
+                        append('\n')
+                    }
+                }.toByteArray(Charsets.UTF_8)
+            FileOutputStream(deltaFile, true).use { out ->
+                out.write(encoded)
+            }
+            deltaCount += newEvents.size
+        } catch (_: IOException) {
+            log.notice("telemetry queue not saved")
+        } catch (_: SerializationException) {
+            log.notice("telemetry queue not saved")
+        }
+    }
+
+    override fun save(events: List<TelemetryEvent>) {
+        if (events.isEmpty()) {
+            deleteQueueFiles()
+            return
+        }
+        if (!ensureParentDir()) return
+        val atomicFile = AtomicFile(file)
+        var stream: FileOutputStream? = null
+        try {
+            val payload = TelemetryJson.encodeToString(events).toByteArray(Charsets.UTF_8)
+            stream = atomicFile.startWrite()
+            stream.write(payload)
+            atomicFile.finishWrite(stream)
+            if (deltaFile.exists()) {
+                deltaFile.delete()
+            }
+            deltaCount = 0
+        } catch (_: IOException) {
+            if (stream != null) {
+                atomicFile.failWrite(stream)
+            }
+            log.notice("telemetry queue not saved")
+        } catch (_: SerializationException) {
+            if (stream != null) {
+                atomicFile.failWrite(stream)
+            }
+            log.notice("telemetry queue not saved")
+        }
+    }
+
+    private fun loadBase(): List<TelemetryEvent>? {
         if (!file.exists()) return emptyList()
         return try {
             val raw = AtomicFile(file).readFully().toString(Charsets.UTF_8)
             TelemetryJson.decodeFromString<List<TelemetryEvent>>(raw)
         } catch (_: SerializationException) {
             dropUnreadable()
+            null
         } catch (_: IllegalArgumentException) {
             dropUnreadable()
+            null
         } catch (_: IOException) {
             dropUnreadable()
+            null
         }
     }
 
-    override fun save(events: List<TelemetryEvent>) {
+    private fun loadDelta(): List<TelemetryEvent> {
+        if (!deltaFile.exists()) return emptyList()
+        return try {
+            val out = ArrayList<TelemetryEvent>()
+            deltaFile.forEachLine(Charsets.UTF_8) { line ->
+                if (line.isNotBlank()) {
+                    decodeDeltaLine(line)?.let { out.add(it) }
+                }
+            }
+            out
+        } catch (_: IOException) {
+            log.notice("telemetry queue unreadable, dropped")
+            deltaFile.delete()
+            emptyList()
+        }
+    }
+
+    private fun decodeDeltaLine(line: String): TelemetryEvent? = try {
+        TelemetryJson.decodeFromString<TelemetryEvent>(line)
+    } catch (_: SerializationException) {
+        null
+    } catch (_: IllegalArgumentException) {
+        null
+    }
+
+    private fun ensureParentDir(): Boolean {
         val parent = file.parentFile
         if (parent != null && !parent.exists() && !parent.mkdirs()) {
             log.notice("telemetry queue not saved")
-            return
+            return false
         }
-        val atomicFile = AtomicFile(file)
-        var stream: java.io.FileOutputStream? = null
-        try {
-            val payload = TelemetryJson.encodeToString(events).toByteArray(Charsets.UTF_8)
-            stream = atomicFile.startWrite()
-            stream.write(payload)
-            atomicFile.finishWrite(stream)
-        } catch (_: IOException) {
-            if (stream != null) {
-                atomicFile.failWrite(stream)
-            }
-            log.notice("telemetry queue not saved")
-        } catch (_: SerializationException) {
-            if (stream != null) {
-                atomicFile.failWrite(stream)
-            }
-            log.notice("telemetry queue not saved")
-        }
+        return true
     }
 
-    private fun dropUnreadable(): List<TelemetryEvent> {
+    private fun deleteQueueFiles() {
+        AtomicFile(file).delete()
+        if (deltaFile.exists()) {
+            deltaFile.delete()
+        }
+        deltaCount = 0
+    }
+
+    private fun dropUnreadable() {
         log.notice("telemetry queue unreadable, dropped")
-        file.delete()
-        return emptyList()
+        deleteQueueFiles()
     }
 
     companion object {
         private const val QUEUE_FILE = "telemetry-queue.json"
+        private const val DELTA_SUFFIX = ".ndjson"
+        internal const val COMPACT_THRESHOLD = 500
 
         fun inPaths(paths: StoragePaths): TelemetryQueueStore = TelemetryQueueStore(File(paths.telemetry, QUEUE_FILE))
     }

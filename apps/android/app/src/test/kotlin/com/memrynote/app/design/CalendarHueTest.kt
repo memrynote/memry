@@ -3,6 +3,7 @@ package com.memrynote.app.design
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -55,5 +56,24 @@ class CalendarHueTest {
             assertTrue("light meta on surface for $hex is $lightContrast (< 4.5)", lightContrast >= 4.5)
             assertTrue("dark meta on surface for $hex is $darkContrast (< 4.5)", darkContrast >= 4.5)
         }
+    }
+
+    @Test
+    fun hueFromHexNormalizesVariantsSharesCachedInstancesAndRejectsMalformedHex() {
+        for (bad in listOf("", "   ", "#", "##123456", "#12345", "#1234567", "#12345g", "#12345G", "xyz123")) {
+            assertNull("Expected null for '$bad'", Tokens.Calendar.hueFromHex(bad))
+        }
+
+        val lower = Tokens.Calendar.hueFromHex("#d50000")!!
+        val upper = Tokens.Calendar.hueFromHex("#D50000")!!
+        val bare = Tokens.Calendar.hueFromHex("  d50000 \t")!!
+        assertSame(lower, upper)
+        assertSame(lower, bare)
+
+        val customA = Tokens.Calendar.hueFromHex("#1a2b3c")!!
+        val customB = Tokens.Calendar.hueFromHex("1A2B3C")!!
+        assertSame(customA, customB)
+        assertEquals(0x1A_2B_3CL, customA.rail.light)
+        assertEquals(0x1A_2B_3CL, customA.rail.dark)
     }
 }

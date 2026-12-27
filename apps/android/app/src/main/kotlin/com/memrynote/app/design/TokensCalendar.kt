@@ -3,6 +3,7 @@ package com.memrynote.app.design
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.roundToLong
 
 open class TokensCalendar internal constructor() {
@@ -86,9 +87,28 @@ open class TokensCalendar internal constructor() {
         else -> indigo
     }
 
+    private val precomputedEventHues: Map<Long, Tokens.Calendar.Hue> by lazy {
+        HashMap<Long, Tokens.Calendar.Hue>(eventColors.size * 2).apply {
+            for ((_, rgb) in eventColors) {
+                put(rgb, computeHueForRgb(rgb))
+            }
+        }
+    }
+
+    private val customHueCache = ConcurrentHashMap<Long, Tokens.Calendar.Hue>()
+
     fun hueFromHex(hex: String): Tokens.Calendar.Hue? {
-        val normalized = AccentColor.normalized(hex) ?: return null
-        val rgb = AccentColor.rgb(normalized)
+        val rgb = AccentColor.parseRgbOrNull(hex) ?: return null
+        return precomputedEventHues[rgb]
+            ?: customHueCache[rgb]
+            ?: computeHueForRgb(rgb).also { computed ->
+                if (customHueCache.size < MAX_CUSTOM_HUE_CACHE) {
+                    customHueCache.putIfAbsent(rgb, computed)
+                }
+            }
+    }
+
+    private fun computeHueForRgb(rgb: Long): Tokens.Calendar.Hue {
         val lightSurface = mix(LIGHT_CANVAS, rgb, surfaceAlpha.toDouble())
         val darkSurface = mix(DARK_CANVAS, rgb, DARK_SURFACE_ALPHA)
         return Tokens.Calendar.Hue(
@@ -120,5 +140,6 @@ open class TokensCalendar internal constructor() {
         const val CHANNEL_MASK = 0xFFL
         const val RED_SHIFT = 16
         const val GREEN_SHIFT = 8
+        const val MAX_CUSTOM_HUE_CACHE = 256
     }
 }

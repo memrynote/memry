@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.graphics.Color
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -97,17 +98,18 @@ open class PaletteTokens internal constructor() {
     fun hex(name: String): Long? = hexByName[name]
 
     fun color(value: String?, tag: String? = null): Color {
+        val parsedHex =
+            if (value != null && value.length == HEX_LENGTH && value.startsWith('#')) {
+                value.substring(1).toLongOrNull(HEX_RADIX)
+            } else {
+                null
+            }
         val rgb =
             value?.let { hexByName[it] }
-                ?: parseHex(value)
+                ?: parsedHex
                 ?: tag?.let { hexByName[defaultName(it)] }
                 ?: STONE_HEX
         return AdaptiveColor.colorFromRgb(rgb)
-    }
-
-    private fun parseHex(value: String?): Long? {
-        if (value == null || value.length != HEX_LENGTH || !value.startsWith('#')) return null
-        return value.substring(1).toLongOrNull(HEX_RADIX)
     }
 
     fun defaultName(tag: String): String {
@@ -119,14 +121,40 @@ open class PaletteTokens internal constructor() {
         return names[index]
     }
 
+    private val precomputedLightLabels: Map<Long, Color> by lazy {
+        HashMap<Long, Color>(hexByName.size * 2).apply {
+            for (hex in hexByName.values) {
+                val color = AdaptiveColor.colorFromRgb(hex)
+                put(color.value.toLong(), computeLightLabel(color))
+            }
+        }
+    }
+
+    private val customLightLabels = ConcurrentHashMap<Long, Color>()
+
     @Composable
     @ReadOnlyComposable
     fun label(on: Color): Color = label(on = on, dark = LocalMemryDark.current)
 
     fun label(on: Color, dark: Boolean): Color {
+        if (dark) return on
+        val opaque = if (on.alpha == 1f) on else on.copy(alpha = 1f)
+        val key = opaque.value.toLong()
+        val resolved =
+            precomputedLightLabels[key]
+                ?: customLightLabels[key]
+                ?: computeLightLabel(opaque).also { computed ->
+                    if (customLightLabels.size < MAX_CUSTOM_LABEL_CACHE) {
+                        customLightLabels.putIfAbsent(key, computed)
+                    }
+                }
+        return if (on.alpha == 1f) resolved else resolved.copy(alpha = on.alpha)
+    }
+
+    private fun computeLightLabel(on: Color): Color {
         val rgb = colorToRgb(on)
         val fill = compositeOver(rgb, chipFillAlpha.toDouble(), Tokens.Canvas.surfaceActive.light)
-        return if (dark || AdaptiveColor.contrast(rgb, fill) >= LIGHT_LABEL_CONTRAST) {
+        return if (AdaptiveColor.contrast(rgb, fill) >= LIGHT_LABEL_CONTRAST) {
             on
         } else {
             val hsl = rgbToHsl(on.red.toDouble(), on.green.toDouble(), on.blue.toDouble())
@@ -238,6 +266,7 @@ open class PaletteTokens internal constructor() {
         const val GREEK_FINAL_SIGMA = 0x03C2
         const val LIGHT_LABEL_CONTRAST = 4.6
         const val BINARY_SEARCH_STEPS = 24
+        const val MAX_CUSTOM_LABEL_CACHE = 256
         const val CHANNEL_MAX = 255
         const val CHANNEL_MASK = 0xFFL
         const val RED_SHIFT = 16

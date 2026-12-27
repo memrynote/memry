@@ -16,6 +16,12 @@ class StoredIconValueTest {
         assertNull(StoredIconValue.emoji("Folder"))
         assertNull(StoredIconValue.emoji("icon:Home"))
         assertNull(StoredIconValue.emoji("custom:abc"))
+        assertNull(StoredIconValue.emoji("\u0000\u007F"))
+        assertEquals("\u0080", StoredIconValue.emoji("\u0080"))
+        assertEquals("abc\uD83C\uDF31", StoredIconValue.emoji("abc\uD83C\uDF31"))
+        assertEquals("\u2605", StoredIconValue.emoji("\u2605"))
+        val familyZwj = "\uD83D\uDC68\u200D\uD83D\uDC69\u200D\uD83D\uDC67\u200D\uD83D\uDC66"
+        assertEquals(familyZwj, StoredIconValue.emoji(familyZwj))
     }
 
     @Test

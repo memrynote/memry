@@ -20,8 +20,11 @@ object StoredIconValue {
 
     fun emoji(value: String?): String? {
         if (value.isNullOrEmpty()) return null
-        val hasNonAscii = value.codePoints().anyMatch { it > ASCII_MAX }
-        return if (hasNonAscii) value else null
+        var index = 0
+        while (index < value.length && value[index].code <= ASCII_MAX) {
+            index += 1
+        }
+        return if (index < value.length) value else null
     }
 
     fun isCustom(value: String?): Boolean = value?.startsWith(CUSTOM_PREFIX) == true
@@ -37,27 +40,25 @@ fun StoredIcon(
     tint: Color = Tokens.Text.primary.color,
     size: Dp = DEFAULT_ICON_SIZE
 ) {
-    when {
-        StoredIconValue.isCustom(value) -> {
-            Spacer(modifier = modifier.size(size).clearAndSetSemantics {})
-        }
-
-        StoredIconValue.emoji(value) != null -> {
-            val glyph = StoredIconValue.emoji(value) ?: return
-            Text(
-                text = glyph,
-                style = Tokens.Typography.body.style,
-                modifier = modifier.clearAndSetSemantics {}
-            )
-        }
-
-        fallback != null -> {
-            Icon(
-                imageVector = fallback,
-                contentDescription = null,
-                tint = tint,
-                modifier = modifier.size(size)
-            )
-        }
+    if (StoredIconValue.isCustom(value)) {
+        Spacer(modifier = modifier.size(size).clearAndSetSemantics {})
+        return
+    }
+    val glyph = StoredIconValue.emoji(value)
+    if (glyph != null) {
+        Text(
+            text = glyph,
+            style = Tokens.Typography.body.style,
+            modifier = modifier.clearAndSetSemantics {}
+        )
+        return
+    }
+    if (fallback != null) {
+        Icon(
+            imageVector = fallback,
+            contentDescription = null,
+            tint = tint,
+            modifier = modifier.size(size)
+        )
     }
 }

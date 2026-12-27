@@ -2,12 +2,31 @@ package com.memrynote.app.design
 
 import java.io.File
 import java.security.MessageDigest
+import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runTest
+import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 
 class EmojiCatalogTest {
+    @Before
+    fun resetCacheBefore() {
+        EmojiCatalog.clearCacheForTest()
+    }
+
+    @After
+    fun resetCacheAfter() {
+        EmojiCatalog.clearCacheForTest()
+    }
     private val sampleCategories =
         listOf(
             EmojiCategory(
@@ -81,4 +100,126 @@ class EmojiCatalogTest {
     }
 
     private fun sha256(file: File): ByteArray = MessageDigest.getInstance("SHA-256").digest(file.readBytes())
+
+    @Test
+    fun loadCachedDeduplicatesRepeatAndConcurrentLoadsAndExposesSyncCache() = runTest {
+        assertNull(EmojiCatalog.cached())
+        val loads = AtomicInteger(0)
+        val started = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+
+        val jobs =
+            List(8) {
+                async {
+                    EmojiCatalog.loadCached(compatReady = { true }) {
+                        loads.incrementAndGet()
+                        started.complete(Unit)
+                        release.await()
+                        sampleCategories
+                    }
+                }
+            }
+        started.await()
+        release.complete(Unit)
+        val results = jobs.awaitAll()
+
+        assertEquals(1, loads.get())
+        assertSame(sampleCategories, EmojiCatalog.cached())
+        for (result in results) {
+            assertSame(sampleCategories, result)
+        }
+
+        // Repeat calls hit cache without invoking loader again.
+        repeat(10) {
+            assertSame(
+                sampleCategories,
+                EmojiCatalog.loadCached(compatReady = { true }) {
+                    loads.incrementAndGet()
+                    sampleCategories
+                }
+            )
+        }
+        assertEquals(1, loads.get())
+    }
+
+    @Test
+    fun loadCachedReloadsWhenEmojiCompatBecomesReadyAndNeverDowngrades() = runTest {
+        val preCompat = listOf(sampleCategories.first())
+        val postCompat = sampleCategories
+        var compatReady = false
+        val loads = AtomicInteger(0)
+
+        val first =
+            EmojiCatalog.loadCached(compatReady = { compatReady }) {
+                loads.incrementAndGet()
+                preCompat
+            }
+        assertSame(preCompat, first)
+        assertSame(preCompat, EmojiCatalog.cached())
+        assertEquals(1, loads.get())
+
+        // Transition EmojiCompat from unloaded -> loaded.
+        compatReady = true
+        // Synchronous Frame-1 cache still provides the prior non-empty catalog immediately.
+        assertSame(preCompat, EmojiCatalog.cached())
+
+        val reloaded =
+            EmojiCatalog.loadCached(compatReady = { compatReady }) {
+                loads.incrementAndGet()
+                postCompat
+            }
+        assertSame(postCompat, reloaded)
+        assertSame(postCompat, EmojiCatalog.cached())
+        assertEquals(2, loads.get())
+
+        // Subsequent calls while EmojiCompat is ready hit cache.
+        val cachedHit =
+            EmojiCatalog.loadCached(compatReady = { compatReady }) {
+                loads.incrementAndGet()
+                emptyList()
+            }
+        assertSame(postCompat, cachedHit)
+        assertEquals(2, loads.get())
+    }
+
+    @Test
+    fun loadCachedDoesNotCacheEmptyFailureAndRecoversWhenLeaderCancels() = runTest {
+        val loads = AtomicInteger(0)
+        val failed =
+            EmojiCatalog.loadCached(compatReady = { true }) {
+                loads.incrementAndGet()
+                emptyList()
+            }
+        assertTrue(failed.isEmpty())
+        assertNull(EmojiCatalog.cached())
+        assertEquals(1, loads.get())
+
+        // Leader cancels mid-load; waiter retries cleanly and succeeds.
+        val leaderStarted = CompletableDeferred<Unit>()
+        val blockLeader = CompletableDeferred<Unit>()
+        val leader =
+            launch {
+                EmojiCatalog.loadCached(compatReady = { true }) {
+                    loads.incrementAndGet()
+                    leaderStarted.complete(Unit)
+                    blockLeader.await()
+                    sampleCategories
+                }
+            }
+        leaderStarted.await()
+
+        val waiter =
+            async {
+                EmojiCatalog.loadCached(compatReady = { true }) {
+                    loads.incrementAndGet()
+                    sampleCategories
+                }
+            }
+        testScheduler.runCurrent()
+        leader.cancel()
+        val waiterResult = waiter.await()
+        assertSame(sampleCategories, waiterResult)
+        assertSame(sampleCategories, EmojiCatalog.cached())
+        assertEquals(3, loads.get())
+    }
 }

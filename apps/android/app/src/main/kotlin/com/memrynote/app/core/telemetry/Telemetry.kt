@@ -30,7 +30,7 @@ class Telemetry(
     private val store: TelemetryQueueStorage,
     private val scope: CoroutineScope,
     private val clock: TelemetryClock = TelemetryClock { System.currentTimeMillis() },
-    private val dispatcher: CoroutineDispatcher = Dispatchers.Default.limitedParallelism(1),
+    private val dispatcher: CoroutineDispatcher = Dispatchers.IO.limitedParallelism(1),
     private val log: Log = Log.app
 ) {
     private val queue = ArrayDeque<TelemetryEvent>()
@@ -44,6 +44,9 @@ class Telemetry(
     private var syncState: TelemetrySyncState = TelemetrySyncState.UNKNOWN
     private var flushing = false
     private var unsaved = 0
+    private var queueDirty = false
+    private var persistedNonEmpty = false
+    private var hasUncompactedDelta = false
     private var flushLoop: Job? = null
     private var activeSinceMs: Long? = null
 
@@ -214,16 +217,24 @@ class Telemetry(
     private fun ensureLoaded() {
         if (loaded) return
         loaded = true
-        queue.addAll(store.load().takeLast(QUEUE_LIMIT))
+        val initial = store.load().takeLast(QUEUE_LIMIT)
+        queue.addAll(initial)
+        persistedNonEmpty = initial.isNotEmpty()
     }
 
     private fun applyEnabled(on: Boolean) {
         userEnabled = on
         enabled = allowed && on
         if (!enabled) {
+            val hadData = queue.isNotEmpty() || persistedNonEmpty || hasUncompactedDelta
             queue.clear()
             unsaved = 0
-            store.save(emptyList())
+            queueDirty = false
+            hasUncompactedDelta = false
+            if (hadData) {
+                persistedNonEmpty = false
+                store.save(emptyList())
+            }
         }
     }
 
@@ -243,9 +254,10 @@ class Telemetry(
         while (queue.size > QUEUE_LIMIT) {
             queue.removeFirst()
         }
+        queueDirty = true
         unsaved += 1
         if (unsaved >= PERSIST_EVERY) {
-            persistInternal()
+            appendUnsavedInternal()
         }
     }
 
@@ -336,11 +348,42 @@ class Telemetry(
 
     private fun removeSent(events: List<TelemetryEvent>) {
         val sentIds = events.mapTo(HashSet(events.size)) { it.id }
-        queue.removeAll { it.id in sentIds }
+        if (queue.removeAll { it.id in sentIds }) {
+            queueDirty = true
+        }
+    }
+
+    private fun appendUnsavedInternal() {
+        val count = minOf(unsaved, queue.size)
+        unsaved = 0
+        if (count <= 0) return
+        val startIndex = queue.size - count
+        val newEvents = ArrayList<TelemetryEvent>(count)
+        for (index in startIndex until queue.size) {
+            newEvents.add(queue[index])
+        }
+        store.append(newEvents) { queue.toList() }
+        queueDirty = false
+        persistedNonEmpty = true
+        hasUncompactedDelta = true
     }
 
     private fun persistInternal() {
+        if (queue.isEmpty()) {
+            unsaved = 0
+            queueDirty = false
+            hasUncompactedDelta = false
+            if (persistedNonEmpty) {
+                persistedNonEmpty = false
+                store.save(emptyList())
+            }
+            return
+        }
+        if (!queueDirty && !hasUncompactedDelta && persistedNonEmpty) return
         unsaved = 0
+        queueDirty = false
+        hasUncompactedDelta = false
+        persistedNonEmpty = true
         store.save(queue.toList())
     }
 

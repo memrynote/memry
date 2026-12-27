@@ -104,4 +104,42 @@ class LaunchSnapshotTest {
         assertFalse(prefs.get(DevicePrefs.Keys.launchSnapshot).orEmpty().contains("corrupt"))
         assertTrue(prefs.get(DevicePrefs.Keys.launchSnapshot).orEmpty().contains("vault-a"))
     }
+
+    @Test
+    fun highFrequencyScrollUpdatesMutateInPlaceNormalizeZeroAndPreserveDirtyGuards() = runTest {
+        val prefs = DevicePrefs.create(StoragePaths(tempFolder.newFolder("no_backup")), backgroundScope)
+        prefs.loaded.await()
+
+        val snapshot = LaunchSnapshot(prefs)
+        snapshot.vaultOpened("vault-a")
+        val rawAfterOpen = prefs.get(DevicePrefs.Keys.launchSnapshot)
+
+        // Setting zero/negative scroll when absent does not mark dirty or write on flush.
+        snapshot.setScroll("notes", ScrollAnchor(0, 0))
+        snapshot.setScroll("notes", ScrollAnchor(-1, 0))
+        snapshot.flush()
+        assertEquals(rawAfterOpen, prefs.get(DevicePrefs.Keys.launchSnapshot))
+
+        // Rapid scroll updates across 32 keys keep exact final positions.
+        for (frame in 1..200) {
+            snapshot.setScroll("notes", ScrollAnchor(frame / 10, frame % 500))
+        }
+        assertEquals(ScrollAnchor(20, 200), snapshot.scroll("notes"))
+
+        // Returning to (0, 0) removes the entry and marks dirty so flush persists removal.
+        snapshot.flush()
+        snapshot.setScroll("notes", ScrollAnchor(0, 0))
+        assertNull(snapshot.scroll("notes"))
+        snapshot.flush()
+
+        val reloaded = LaunchSnapshot(prefs)
+        reloaded.vaultOpened("vault-a")
+        assertNull(reloaded.scroll("notes"))
+
+        // Reload updates state when clean and no vault is open.
+        val fresh = LaunchSnapshot(prefs)
+        prefs.set(DevicePrefs.Keys.launchSnapshot, """{"lastVault":"vault-z","vaults":{}}""")
+        fresh.reload()
+        assertEquals("vault-z", fresh.lastVault)
+    }
 }

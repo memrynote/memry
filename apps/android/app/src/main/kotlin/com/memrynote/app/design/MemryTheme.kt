@@ -128,6 +128,7 @@ fun MemryTheme(appearance: Appearance = Appearance(), content: @Composable () ->
         }
     val palette = remember(appearance.accentHex) { AccentColor.palette(appearance.accentHex) }
     val colorScheme = remember(dark, palette) { memryColorScheme(dark = dark, accent = palette) }
+    val reduceMotion = LocalReduceMotion.current ?: observeReduceMotion()
 
     val context = LocalContext.current
     SideEffect {
@@ -136,7 +137,8 @@ fun MemryTheme(appearance: Appearance = Appearance(), content: @Composable () ->
 
     CompositionLocalProvider(
         LocalMemryDark provides dark,
-        LocalAccentPalette provides palette
+        LocalAccentPalette provides palette,
+        LocalReduceMotion provides reduceMotion
     ) {
         MaterialTheme(
             colorScheme = colorScheme,
