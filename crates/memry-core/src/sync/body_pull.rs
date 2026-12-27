@@ -73,7 +73,7 @@ use crate::storage::Db;
 
 use super::bootstrap::BootstrapClient;
 use super::crdt_wire::{SnapshotMeta, UpdateEntry, UpdatePage, read_update_page};
-use super::crypto_batch::off_runtime;
+use super::crypto_batch;
 use super::driver::observer::Observers;
 
 mod baseline;
@@ -143,6 +143,30 @@ pub trait CrdtCipher: Send + Sync {
     /// verified here and every note keeps its item-granular baseline GET.
     fn signer_candidates(&self) -> Vec<String> {
         Vec::new()
+    }
+
+    /// Opens a packed snapshot against `candidates` in order, returning the
+    /// winning candidate index and plaintext. Implementations holding the
+    /// key directory override this to build `crdt_envelope::signed_message`
+    /// once across all candidate keys.
+    fn open_any(
+        &self,
+        doc_id: &str,
+        packed: &[u8],
+        candidates: &[String],
+    ) -> Result<(usize, Vec<u8>), EnvelopeError> {
+        let mut last_err = EnvelopeError::SignatureInvalid;
+        for (pos, device) in candidates.iter().enumerate() {
+            match self.open(&PackedUpdate {
+                doc_id,
+                signer_device_id: Some(device),
+                packed,
+            }) {
+                Ok(plain) => return Ok((pos, plain)),
+                Err(err) => last_err = err,
+            }
+        }
+        Err(last_err)
     }
 }
 
@@ -454,40 +478,49 @@ impl BodyPull {
         Ok(())
     }
 
-    /// Opens every update of a page past `cursor` in one batch on
-    /// `spawn_blocking` (#3534); a replay is not opened. `None` is an update
-    /// that does not decode or open, where §7.9 stops the document.
+    /// Opens every update of a page past `cursor` on `spawn_blocking` (#3534),
+    /// fanning large pages across up to [`crypto_batch::MAX_WORKERS`] workers
+    /// while preserving exact input order; a replay is not opened. `None` is a
+    /// replay, and `Some(Err(..))` is where §7.9 stops the document.
     async fn open_page(
         &self,
         doc_id: &str,
         cursor: i64,
         updates: Vec<UpdateEntry>,
     ) -> Result<Vec<OpenedUpdate>, BodyPullError> {
+        let to_open = updates
+            .iter()
+            .filter(|entry| entry.sequence_num > cursor)
+            .count();
+        if to_open == 0 {
+            return Ok(updates.into_iter().map(|entry| (entry, None)).collect());
+        }
         let cipher = Arc::clone(&self.cipher);
         let doc_id = doc_id.to_owned();
-        let open = move || {
-            let open_one = |entry: &UpdateEntry| {
-                let packed = BASE64
-                    .decode(&entry.data)
-                    .map_err(|_| UnopenedCause::InvalidBase64)?;
-                let signer = entry.signer_device_id.as_deref();
-                cipher
-                    .open(&PackedUpdate {
-                        doc_id: &doc_id,
-                        signer_device_id: signer,
-                        packed: &packed,
+        Ok(
+            crypto_batch::map_parallel("opening a body page", updates, to_open, move |chunk| {
+                chunk
+                    .into_iter()
+                    .map(|entry| {
+                        let opened = (entry.sequence_num > cursor).then(|| {
+                            let packed = BASE64
+                                .decode(&entry.data)
+                                .map_err(|_| UnopenedCause::InvalidBase64)?;
+                            let signer = entry.signer_device_id.as_deref();
+                            cipher
+                                .open(&PackedUpdate {
+                                    doc_id: &doc_id,
+                                    signer_device_id: signer,
+                                    packed: &packed,
+                                })
+                                .map_err(|error| UnopenedCause::body(error, signer))
+                        });
+                        (entry, opened)
                     })
-                    .map_err(|error| UnopenedCause::body(error, signer))
-            };
-            updates
-                .into_iter()
-                .map(|entry| {
-                    let opened = (entry.sequence_num > cursor).then(|| open_one(&entry));
-                    (entry, opened)
-                })
-                .collect()
-        };
-        Ok(off_runtime("opening a body page", open).await?)
+                    .collect()
+            })
+            .await?,
+        )
     }
 
     async fn fetch_page(

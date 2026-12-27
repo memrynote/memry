@@ -13,6 +13,7 @@ use crate::protocol::envelope;
 use crate::storage::repositories::sync_items;
 use crate::sync::apply::{self, Pending};
 use crate::sync::changes_page::ChangesPage;
+use crate::sync::crypto_batch;
 use crate::sync::driver::observer::CorruptItem;
 use crate::sync::hardening::purged;
 use crate::sync::hardening::quarantine;
@@ -24,15 +25,20 @@ use crate::sync::unknown_signer;
 pub(super) type Decoded = (Json, Result<Pending, DecodeError>);
 
 /// A chunk of pulled items decoding on the blocking pool, started by
-/// [`PullLoop::start_items`].
-pub(super) struct Decoding(tokio::task::JoinHandle<Vec<Decoded>>);
+/// [`PullLoop::start_items`]. Large chunks fan out across up to
+/// [`crypto_batch::MAX_WORKERS`] tasks and join in exact input order.
+pub(super) struct Decoding(Vec<tokio::task::JoinHandle<Vec<Decoded>>>);
 
 impl Decoding {
     async fn finish(self) -> Result<Vec<Decoded>, PullError> {
-        let decoded = self.0.await.map_err(|error| StorageError::Failed {
-            what: format!("decoding a pulled page failed: {error}"),
-        })?;
-        Ok(decoded)
+        let mut out = Vec::new();
+        for handle in self.0 {
+            let decoded = handle.await.map_err(|error| StorageError::Failed {
+                what: format!("decoding a pulled page failed: {error}"),
+            })?;
+            out.extend(decoded);
+        }
+        Ok(out)
     }
 }
 
@@ -166,17 +172,27 @@ impl PullLoop {
     }
 
     fn spawn_decode(&self, items: Vec<Json>) -> Decoding {
-        let declaration = self.declaration.clone();
-        let cipher = Arc::clone(&self.cipher);
-        Decoding(tokio::task::spawn_blocking(move || {
-            items
-                .into_iter()
-                .map(|item| {
-                    let decoded = pull_decode::decode(&declaration, cipher.as_ref(), &item);
-                    (item, decoded)
-                })
-                .collect()
-        }))
+        if items.is_empty() {
+            return Decoding(Vec::new());
+        }
+        let workers = crypto_batch::worker_count(items.len());
+        let slice = items.len().div_ceil(workers).max(1);
+        let mut iter = items.into_iter().peekable();
+        let mut handles = Vec::with_capacity(workers);
+        while iter.peek().is_some() {
+            let part: Vec<Json> = iter.by_ref().take(slice).collect();
+            let declaration = self.declaration.clone();
+            let cipher = Arc::clone(&self.cipher);
+            handles.push(tokio::task::spawn_blocking(move || {
+                part.into_iter()
+                    .map(|item| {
+                        let decoded = pull_decode::decode(&declaration, cipher.as_ref(), &item);
+                        (item, decoded)
+                    })
+                    .collect()
+            }));
+        }
+        Decoding(handles)
     }
 
     /// The `items` array of a `POST /sync/pull` body, taken out of it; `None`
