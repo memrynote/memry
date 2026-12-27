@@ -1586,6 +1586,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_memry_core_checksum_method_notes_attachments(
     ): Int
+    external fun uniffi_memry_core_checksum_method_notes_block_inline(
+    ): Int
     external fun uniffi_memry_core_checksum_method_notes_blocks(
     ): Int
     external fun uniffi_memry_core_checksum_method_notes_bookmarks(
@@ -1612,6 +1614,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_memry_core_checksum_method_notes_notes_tagged(
     ): Int
+    external fun uniffi_memry_core_checksum_method_notes_open_bundle(
+    ): Int
     external fun uniffi_memry_core_checksum_method_notes_portal_slice(
     ): Int
     external fun uniffi_memry_core_checksum_method_notes_read(
@@ -1627,6 +1631,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_memry_core_checksum_method_notes_task(
     ): Int
     external fun uniffi_memry_core_checksum_method_notes_templates(
+    ): Int
+    external fun uniffi_memry_core_checksum_method_notes_wiki_link_candidates(
     ): Int
     external fun uniffi_memry_core_checksum_method_noteswriter_append_block_snapshot(
     ): Int
@@ -1961,6 +1967,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_memry_core_checksum_method_tasks_location_options(
     ): Int
     external fun uniffi_memry_core_checksum_method_tasks_projects(
+    ): Int
+    external fun uniffi_memry_core_checksum_method_tasks_snapshot(
     ): Int
     external fun uniffi_memry_core_checksum_method_tasks_view(
     ): Int
@@ -2584,6 +2592,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_memry_core_fn_method_notes_attachments(`ptr`: Long,`id`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
     ): RustBuffer.ByValue
+    external fun uniffi_memry_core_fn_method_notes_block_inline(`ptr`: Long,`id`: RustBuffer.ByValue,`blockId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
+    ): RustBuffer.ByValue
     external fun uniffi_memry_core_fn_method_notes_blocks(`ptr`: Long,`id`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
     ): RustBuffer.ByValue
     external fun uniffi_memry_core_fn_method_notes_bookmarks(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus,
@@ -2610,6 +2620,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_memry_core_fn_method_notes_notes_tagged(`ptr`: Long,`tag`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
     ): RustBuffer.ByValue
+    external fun uniffi_memry_core_fn_method_notes_open_bundle(`ptr`: Long,`id`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
+    ): RustBuffer.ByValue
     external fun uniffi_memry_core_fn_method_notes_portal_slice(`ptr`: Long,`id`: RustBuffer.ByValue,`definitionJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
     ): RustBuffer.ByValue
     external fun uniffi_memry_core_fn_method_notes_read(`ptr`: Long,`id`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
@@ -2625,6 +2637,8 @@ internal object UniffiLib {
     external fun uniffi_memry_core_fn_method_notes_task(`ptr`: Long,`taskId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
     ): RustBuffer.ByValue
     external fun uniffi_memry_core_fn_method_notes_templates(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus,
+    ): RustBuffer.ByValue
+    external fun uniffi_memry_core_fn_method_notes_wiki_link_candidates(`ptr`: Long,`query`: RustBuffer.ByValue,`limit`: Int,uniffi_out_err: UniffiRustCallStatus,
     ): RustBuffer.ByValue
     external fun uniffi_memry_core_fn_clone_noteswriter(`handle`: Long,uniffi_out_err: UniffiRustCallStatus,
     ): Long
@@ -3011,6 +3025,8 @@ internal object UniffiLib {
     external fun uniffi_memry_core_fn_method_tasks_location_options(`ptr`: Long,`selectedFolderPaths`: RustBuffer.ByValue,`selectedNoteIds`: RustBuffer.ByValue,`query`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
     ): RustBuffer.ByValue
     external fun uniffi_memry_core_fn_method_tasks_projects(`ptr`: Long,`includeArchived`: Byte,uniffi_out_err: UniffiRustCallStatus,
+    ): RustBuffer.ByValue
+    external fun uniffi_memry_core_fn_method_tasks_snapshot(`ptr`: Long,`query`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
     ): RustBuffer.ByValue
     external fun uniffi_memry_core_fn_method_tasks_view(`ptr`: Long,`query`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
     ): RustBuffer.ByValue
@@ -4139,6 +4155,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_memry_core_checksum_method_notes_attachments() and 0xFFFF) != 62895) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_memry_core_checksum_method_notes_block_inline() and 0xFFFF) != 61512) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_memry_core_checksum_method_notes_blocks() and 0xFFFF) != 22042) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -4178,6 +4197,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_memry_core_checksum_method_notes_notes_tagged() and 0xFFFF) != 60547) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_memry_core_checksum_method_notes_open_bundle() and 0xFFFF) != 50166) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_memry_core_checksum_method_notes_portal_slice() and 0xFFFF) != 40009) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -4200,6 +4222,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_memry_core_checksum_method_notes_templates() and 0xFFFF) != 53193) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_memry_core_checksum_method_notes_wiki_link_candidates() and 0xFFFF) != 23841) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_memry_core_checksum_method_noteswriter_append_block_snapshot() and 0xFFFF) != 42475) {
@@ -4701,6 +4726,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_memry_core_checksum_method_tasks_projects() and 0xFFFF) != 993) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_memry_core_checksum_method_tasks_snapshot() and 0xFFFF) != 3383) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_memry_core_checksum_method_tasks_view() and 0xFFFF) != 7979) {
@@ -13452,6 +13480,12 @@ public interface NotesInterface {
     fun `attachments`(`id`: kotlin.String): List<CachedAttachment>
 
     /**
+     * One block's inline runs from a live note or journal body, reusing the
+     * resident decoded document without extracting the rest of the body.
+     */
+    fun `blockInline`(`id`: kotlin.String, `blockId`: kotlin.String): List<InlineRun>?
+
+    /**
      * One note's body as blocks, for a shell that renders it rather than
      * previewing it.
      *
@@ -13564,6 +13598,15 @@ public interface NotesInterface {
     fun `notesTagged`(`tag`: kotlin.String): List<NoteSummary>
 
     /**
+     * One note's complete render bundle — summary, body, file, blocks, tables,
+     * comments, metadata, bound attachments and task cards — read in one
+     * consistent snapshot and at most one CRDT log replay.
+     *
+     * `nil` means "no such note", matching [`Self::read`].
+     */
+    fun `openBundle`(`id`: kotlin.String): NoteReadBundle?
+
+    /**
      * What a `memry-portal` fence shows of this (source) note.
      *
      * `definition_json` is the fence body. A note this vault does not hold is
@@ -13645,6 +13688,13 @@ public interface NotesInterface {
      * Every template a note can be made from (N803).
      */
     fun `templates`(): List<TemplateSummary>
+
+    /**
+     * The `[[` menu's note rows for `query` over this vault's live notes, at
+     * most `limit`, matching [`wiki_link_candidates`] without crossing the
+     * whole vault over FFI on every keystroke.
+     */
+    fun `wikiLinkCandidates`(`query`: kotlin.String, `limit`: kotlin.UInt): WikiLinkCandidates
 
     companion object
 }
@@ -13822,6 +13872,26 @@ open class Notes: Disposable, AutoCloseable, NotesInterface
         it,
 
         FfiConverterString.lower(`id`),_status)
+}
+    }
+    )
+    }
+
+
+
+    /**
+     * One block's inline runs from a live note or journal body, reusing the
+     * resident decoded document without extracting the rest of the body.
+     */
+    @Throws(CrdtException::class)override fun `blockInline`(`id`: kotlin.String, `blockId`: kotlin.String): List<InlineRun>? {
+            return FfiConverterOptionalSequenceTypeInlineRun.lift(
+    callWithHandle {
+    uniffiRustCallWithError(CrdtException) { _status ->
+    UniffiLib.uniffi_memry_core_fn_method_notes_block_inline(
+        it,
+
+        FfiConverterString.lower(`id`),
+        FfiConverterString.lower(`blockId`),_status)
 }
     }
     )
@@ -14108,6 +14178,28 @@ open class Notes: Disposable, AutoCloseable, NotesInterface
 
 
     /**
+     * One note's complete render bundle — summary, body, file, blocks, tables,
+     * comments, metadata, bound attachments and task cards — read in one
+     * consistent snapshot and at most one CRDT log replay.
+     *
+     * `nil` means "no such note", matching [`Self::read`].
+     */
+    @Throws(CrdtException::class)override fun `openBundle`(`id`: kotlin.String): NoteReadBundle? {
+            return FfiConverterOptionalTypeNoteReadBundle.lift(
+    callWithHandle {
+    uniffiRustCallWithError(CrdtException) { _status ->
+    UniffiLib.uniffi_memry_core_fn_method_notes_open_bundle(
+        it,
+
+        FfiConverterString.lower(`id`),_status)
+}
+    }
+    )
+    }
+
+
+
+    /**
      * What a `memry-portal` fence shows of this (source) note.
      *
      * `definition_json` is the fence body. A note this vault does not hold is
@@ -14287,6 +14379,27 @@ open class Notes: Disposable, AutoCloseable, NotesInterface
     UniffiLib.uniffi_memry_core_fn_method_notes_templates(
         it,
         _status)
+}
+    }
+    )
+    }
+
+
+
+    /**
+     * The `[[` menu's note rows for `query` over this vault's live notes, at
+     * most `limit`, matching [`wiki_link_candidates`] without crossing the
+     * whole vault over FFI on every keystroke.
+     */
+    @Throws(StorageException::class)override fun `wikiLinkCandidates`(`query`: kotlin.String, `limit`: kotlin.UInt): WikiLinkCandidates {
+            return FfiConverterTypeWikiLinkCandidates.lift(
+    callWithHandle {
+    uniffiRustCallWithError(StorageException) { _status ->
+    UniffiLib.uniffi_memry_core_fn_method_notes_wiki_link_candidates(
+        it,
+
+        FfiConverterString.lower(`query`),
+        FfiConverterUInt.lower(`limit`),_status)
 }
     }
     )
@@ -21578,6 +21691,12 @@ public interface TasksInterface {
     fun `projects`(`includeArchived`: kotlin.Boolean): List<ProjectItem>
 
     /**
+     * Loads tasks, projects, saved filters, settings, hierarchy tree, and one
+     * page view in a single read snapshot, parsing task payloads once.
+     */
+    fun `snapshot`(`query`: TaskViewQuery): TasksPageSnapshot
+
+    /**
      * One Tasks-page query, answered with desktop's rules end to end.
      */
     fun `view`(`query`: TaskViewQuery): TaskViewResult
@@ -22961,6 +23080,25 @@ open class Tasks: Disposable, AutoCloseable, TasksInterface
         it,
 
         FfiConverterBoolean.lower(`includeArchived`),_status)
+}
+    }
+    )
+    }
+
+
+
+    /**
+     * Loads tasks, projects, saved filters, settings, hierarchy tree, and one
+     * page view in a single read snapshot, parsing task payloads once.
+     */
+    @Throws(StorageException::class)override fun `snapshot`(`query`: TaskViewQuery): TasksPageSnapshot {
+            return FfiConverterTypeTasksPageSnapshot.lift(
+    callWithHandle {
+    uniffiRustCallWithError(StorageException) { _status ->
+    UniffiLib.uniffi_memry_core_fn_method_tasks_snapshot(
+        it,
+
+        FfiConverterTypeTaskViewQuery.lower(`query`),_status)
 }
     }
     )
@@ -34494,6 +34632,78 @@ public object FfiConverterTypeNoteProperty: FfiConverterRustBuffer<NoteProperty>
 
 
 /**
+ * Everything a note screen needs to render one note, read in one snapshot and
+ * at most one CRDT log replay.
+ */
+data class NoteReadBundle (
+    val `detail`: NoteDetail
+    ,
+    val `file`: NoteFile?
+    ,
+    val `blocks`: List<Block>
+    ,
+    val `tables`: Map<kotlin.String, TableContent>
+    ,
+    val `comments`: List<ReviewComment>
+    ,
+    val `metadata`: NoteMetadata?
+    ,
+    val `attachments`: Map<kotlin.String, BlockAttachment>
+    ,
+    val `taskCards`: Map<kotlin.String, TaskCard>
+
+){
+
+
+
+
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeNoteReadBundle: FfiConverterRustBuffer<NoteReadBundle> {
+    override fun read(buf: ByteBuffer): NoteReadBundle {
+        return NoteReadBundle(
+            FfiConverterTypeNoteDetail.read(buf),
+            FfiConverterOptionalTypeNoteFile.read(buf),
+            FfiConverterSequenceTypeBlock.read(buf),
+            FfiConverterMapStringTypeTableContent.read(buf),
+            FfiConverterSequenceTypeReviewComment.read(buf),
+            FfiConverterOptionalTypeNoteMetadata.read(buf),
+            FfiConverterMapStringTypeBlockAttachment.read(buf),
+            FfiConverterMapStringTypeTaskCard.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: NoteReadBundle) = (
+            FfiConverterTypeNoteDetail.allocationSize(value.`detail`) +
+            FfiConverterOptionalTypeNoteFile.allocationSize(value.`file`) +
+            FfiConverterSequenceTypeBlock.allocationSize(value.`blocks`) +
+            FfiConverterMapStringTypeTableContent.allocationSize(value.`tables`) +
+            FfiConverterSequenceTypeReviewComment.allocationSize(value.`comments`) +
+            FfiConverterOptionalTypeNoteMetadata.allocationSize(value.`metadata`) +
+            FfiConverterMapStringTypeBlockAttachment.allocationSize(value.`attachments`) +
+            FfiConverterMapStringTypeTaskCard.allocationSize(value.`taskCards`)
+    )
+
+    override fun write(value: NoteReadBundle, buf: ByteBuffer) {
+            FfiConverterTypeNoteDetail.write(value.`detail`, buf)
+            FfiConverterOptionalTypeNoteFile.write(value.`file`, buf)
+            FfiConverterSequenceTypeBlock.write(value.`blocks`, buf)
+            FfiConverterMapStringTypeTableContent.write(value.`tables`, buf)
+            FfiConverterSequenceTypeReviewComment.write(value.`comments`, buf)
+            FfiConverterOptionalTypeNoteMetadata.write(value.`metadata`, buf)
+            FfiConverterMapStringTypeBlockAttachment.write(value.`attachments`, buf)
+            FfiConverterMapStringTypeTaskCard.write(value.`taskCards`, buf)
+    }
+}
+
+
+
+/**
  * One row of the `notes` projection.
  *
  * `content` is deliberately absent, as it is from the table: the body lives in
@@ -38514,6 +38724,69 @@ public object FfiConverterTypeTaskViewResult: FfiConverterRustBuffer<TaskViewRes
             FfiConverterUInt.write(value.`totalCount`, buf)
             FfiConverterUInt.write(value.`filteredCount`, buf)
             FfiConverterUInt.write(value.`ruleCount`, buf)
+    }
+}
+
+
+
+/**
+ * Everything a Tasks screen needs to load or refresh in one read snapshot,
+ * scanning and parsing `sync_items` once instead of separately for `all`,
+ * `tree`, and `view`.
+ */
+data class TasksPageSnapshot (
+    val `tasks`: List<TaskItem>
+    ,
+    val `projects`: List<ProjectItem>
+    ,
+    val `savedFilters`: List<SavedFilterItem>
+    ,
+    val `settings`: TaskSettingsItem
+    ,
+    val `tree`: List<TaskTreeEntry>
+    ,
+    val `view`: TaskViewResult
+
+){
+
+
+
+
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeTasksPageSnapshot: FfiConverterRustBuffer<TasksPageSnapshot> {
+    override fun read(buf: ByteBuffer): TasksPageSnapshot {
+        return TasksPageSnapshot(
+            FfiConverterSequenceTypeTaskItem.read(buf),
+            FfiConverterSequenceTypeProjectItem.read(buf),
+            FfiConverterSequenceTypeSavedFilterItem.read(buf),
+            FfiConverterTypeTaskSettingsItem.read(buf),
+            FfiConverterSequenceTypeTaskTreeEntry.read(buf),
+            FfiConverterTypeTaskViewResult.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: TasksPageSnapshot) = (
+            FfiConverterSequenceTypeTaskItem.allocationSize(value.`tasks`) +
+            FfiConverterSequenceTypeProjectItem.allocationSize(value.`projects`) +
+            FfiConverterSequenceTypeSavedFilterItem.allocationSize(value.`savedFilters`) +
+            FfiConverterTypeTaskSettingsItem.allocationSize(value.`settings`) +
+            FfiConverterSequenceTypeTaskTreeEntry.allocationSize(value.`tree`) +
+            FfiConverterTypeTaskViewResult.allocationSize(value.`view`)
+    )
+
+    override fun write(value: TasksPageSnapshot, buf: ByteBuffer) {
+            FfiConverterSequenceTypeTaskItem.write(value.`tasks`, buf)
+            FfiConverterSequenceTypeProjectItem.write(value.`projects`, buf)
+            FfiConverterSequenceTypeSavedFilterItem.write(value.`savedFilters`, buf)
+            FfiConverterTypeTaskSettingsItem.write(value.`settings`, buf)
+            FfiConverterSequenceTypeTaskTreeEntry.write(value.`tree`, buf)
+            FfiConverterTypeTaskViewResult.write(value.`view`, buf)
     }
 }
 
@@ -48082,6 +48355,38 @@ public object FfiConverterOptionalTypeNoteMetadata: FfiConverterRustBuffer<NoteM
 /**
  * @suppress
  */
+public object FfiConverterOptionalTypeNoteReadBundle: FfiConverterRustBuffer<NoteReadBundle?> {
+    override fun read(buf: ByteBuffer): NoteReadBundle? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeNoteReadBundle.read(buf)
+    }
+
+    override fun allocationSize(value: NoteReadBundle?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeNoteReadBundle.allocationSize(value)
+        }
+    }
+
+    override fun write(value: NoteReadBundle?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeNoteReadBundle.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalTypeNoteTaskCommand: FfiConverterRustBuffer<NoteTaskCommand?> {
     override fun read(buf: ByteBuffer): NoteTaskCommand? {
         if (buf.get().toInt() == 0) {
@@ -48648,6 +48953,38 @@ public object FfiConverterOptionalSequenceTypeBlock: FfiConverterRustBuffer<List
         } else {
             buf.put(1)
             FfiConverterSequenceTypeBlock.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalSequenceTypeInlineRun: FfiConverterRustBuffer<List<InlineRun>?> {
+    override fun read(buf: ByteBuffer): List<InlineRun>? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterSequenceTypeInlineRun.read(buf)
+    }
+
+    override fun allocationSize(value: List<InlineRun>?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterSequenceTypeInlineRun.allocationSize(value)
+        }
+    }
+
+    override fun write(value: List<InlineRun>?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterSequenceTypeInlineRun.write(value, buf)
         }
     }
 }
@@ -51446,6 +51783,123 @@ public object FfiConverterMapStringTypeCalendarZone: FfiConverterRustBuffer<Map<
         value.forEach { (k, v) ->
             FfiConverterString.write(k, buf)
             FfiConverterTypeCalendarZone.write(v, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterMapStringTypeTableContent: FfiConverterRustBuffer<Map<kotlin.String, TableContent>> {
+    override fun read(buf: ByteBuffer): Map<kotlin.String, TableContent> {
+        val len = buf.getInt()
+        return buildMap<kotlin.String, TableContent>(len) {
+            repeat(len) {
+                val k = FfiConverterString.read(buf)
+                val v = FfiConverterTypeTableContent.read(buf)
+                this[k] = v
+            }
+        }
+    }
+
+    override fun allocationSize(value: Map<kotlin.String, TableContent>): ULong {
+        val spaceForMapSize = 4UL
+        val spaceForChildren = value.map { (k, v) ->
+            FfiConverterString.allocationSize(k) +
+            FfiConverterTypeTableContent.allocationSize(v)
+        }.sum()
+        return spaceForMapSize + spaceForChildren
+    }
+
+    override fun write(value: Map<kotlin.String, TableContent>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        // The parens on `(k, v)` here ensure we're calling the right method,
+        // which is important for compatibility with older android devices.
+        // Ref https://blog.danlew.net/2017/03/16/kotlin-puzzler-whose-line-is-it-anyways/
+        value.forEach { (k, v) ->
+            FfiConverterString.write(k, buf)
+            FfiConverterTypeTableContent.write(v, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterMapStringTypeTaskCard: FfiConverterRustBuffer<Map<kotlin.String, TaskCard>> {
+    override fun read(buf: ByteBuffer): Map<kotlin.String, TaskCard> {
+        val len = buf.getInt()
+        return buildMap<kotlin.String, TaskCard>(len) {
+            repeat(len) {
+                val k = FfiConverterString.read(buf)
+                val v = FfiConverterTypeTaskCard.read(buf)
+                this[k] = v
+            }
+        }
+    }
+
+    override fun allocationSize(value: Map<kotlin.String, TaskCard>): ULong {
+        val spaceForMapSize = 4UL
+        val spaceForChildren = value.map { (k, v) ->
+            FfiConverterString.allocationSize(k) +
+            FfiConverterTypeTaskCard.allocationSize(v)
+        }.sum()
+        return spaceForMapSize + spaceForChildren
+    }
+
+    override fun write(value: Map<kotlin.String, TaskCard>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        // The parens on `(k, v)` here ensure we're calling the right method,
+        // which is important for compatibility with older android devices.
+        // Ref https://blog.danlew.net/2017/03/16/kotlin-puzzler-whose-line-is-it-anyways/
+        value.forEach { (k, v) ->
+            FfiConverterString.write(k, buf)
+            FfiConverterTypeTaskCard.write(v, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterMapStringTypeBlockAttachment: FfiConverterRustBuffer<Map<kotlin.String, BlockAttachment>> {
+    override fun read(buf: ByteBuffer): Map<kotlin.String, BlockAttachment> {
+        val len = buf.getInt()
+        return buildMap<kotlin.String, BlockAttachment>(len) {
+            repeat(len) {
+                val k = FfiConverterString.read(buf)
+                val v = FfiConverterTypeBlockAttachment.read(buf)
+                this[k] = v
+            }
+        }
+    }
+
+    override fun allocationSize(value: Map<kotlin.String, BlockAttachment>): ULong {
+        val spaceForMapSize = 4UL
+        val spaceForChildren = value.map { (k, v) ->
+            FfiConverterString.allocationSize(k) +
+            FfiConverterTypeBlockAttachment.allocationSize(v)
+        }.sum()
+        return spaceForMapSize + spaceForChildren
+    }
+
+    override fun write(value: Map<kotlin.String, BlockAttachment>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        // The parens on `(k, v)` here ensure we're calling the right method,
+        // which is important for compatibility with older android devices.
+        // Ref https://blog.danlew.net/2017/03/16/kotlin-puzzler-whose-line-is-it-anyways/
+        value.forEach { (k, v) ->
+            FfiConverterString.write(k, buf)
+            FfiConverterTypeBlockAttachment.write(v, buf)
         }
     }
 }
