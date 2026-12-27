@@ -230,6 +230,20 @@ impl Search {
             .read_blocking(move |index| note_stats::read(index, &note_id))
     }
 
+    /// Batched counts (and optional tag metadata) of each note among `note_ids` with a
+    /// `note_stats` row ([`note_stats::day_stats_of`]).
+    pub fn note_day_stats(
+        &self,
+        note_ids: Vec<String>,
+        include_tags: bool,
+    ) -> Result<HashMap<String, note_stats::DayStats>, StorageError> {
+        if note_ids.is_empty() {
+            return Ok(HashMap::new());
+        }
+        self.index
+            .read_blocking(move |index| note_stats::day_stats_of(index, &note_ids, include_tags))
+    }
+
     /// The task ids of each note among `note_ids` with a row ([`note_stats::task_ids_of`]).
     pub fn note_task_ids(
         &self,

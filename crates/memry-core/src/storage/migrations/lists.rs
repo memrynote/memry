@@ -333,6 +333,11 @@ pub const DATA_MIGRATIONS: &[Migration] = &[
         name: "behind_orphans_calendar_indexes",
         sql: include_str!("data/0063_behind_orphans_calendar_indexes.sql"),
     },
+    Migration {
+        version: 64,
+        name: "large_notes_suggest_links_attach_indexes",
+        sql: include_str!("data/0064_large_notes_suggest_links_attach_indexes.sql"),
+    },
 ];
 
 /// `index.db`: the rebuildable search and link index.

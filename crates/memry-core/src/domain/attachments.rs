@@ -550,7 +550,7 @@ pub fn missing_downloads(conn: &Connection, now: i64) -> Result<Vec<String>, Sto
     conn.prepare(
         "SELECT wanted.attachment_id FROM ( \
            SELECT attachment_id FROM attachments \
-           WHERE note_refs IS NOT NULL AND note_refs != '[]' \
+           WHERE local_path IS NULL AND note_refs IS NOT NULL AND note_refs != '[]' \
            UNION \
            SELECT attachment_id FROM notes \
            WHERE deleted_at IS NULL AND attachment_id IS NOT NULL AND attachment_id != '' \
