@@ -109,7 +109,7 @@ impl PushCoordinator {
         Ok(batch)
     }
 
-    fn crdt_caps(&self) -> CrdtCaps {
+    pub(super) fn crdt_caps(&self) -> CrdtCaps {
         match self.crdt_flush {
             Some(_) => CrdtCaps {
                 rows: MAX_ROWS_PER_FLUSH,

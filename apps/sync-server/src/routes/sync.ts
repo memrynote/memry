@@ -58,7 +58,11 @@ import { captureBusinessEvent, safeWaitUntil, waitUntilCaptured } from '../servi
 import { recordFirstSync, updateDevice } from '../services/device'
 import { getStorageBreakdown } from '../services/storage'
 import {
+  CRDT_UPDATE_BATCH_MAX_NOTES,
+  CRDT_UPDATE_BATCH_MAX_TOTAL_UPDATES,
+  CRDT_UPDATE_BATCH_MAX_UPDATES_PER_NOTE,
   storeUpdatesWithCursor,
+  storeUpdatesBatch,
   getUpdates,
   getBatchUpdates,
   getSnapshotMeta,
@@ -69,7 +73,8 @@ import {
   pruneUpdatesBeforeSnapshot,
   pruneUpdatesBeforeSnapshotBatch,
   type SnapshotBatchOutcome,
-  type SnapshotClaim
+  type SnapshotClaim,
+  type UpdateBatchOutcome
 } from '../services/crdt'
 import { getCrdtManifestPage } from '../services/crdt-manifest'
 import { enqueuePackCompaction } from '../services/pack-queue'
@@ -844,6 +849,28 @@ const CrdtPushSchema = z.object({
   updates: z.array(z.string().max(MAX_UPDATE_BYTES * 2)).max(100)
 })
 
+const CrdtUpdateBatchPushSchema = z.object({
+  items: z
+    .array(
+      z.object({
+        noteId: NoteIdSchema,
+        updates: z.array(z.unknown())
+      })
+    )
+    .min(1)
+    .max(CRDT_UPDATE_BATCH_MAX_NOTES)
+    .refine(
+      (arr) => new Set(arr.map((item) => item.noteId)).size === arr.length,
+      'Duplicate noteIds are not allowed'
+    )
+    .refine(
+      (arr) =>
+        arr.reduce((sum, item) => sum + item.updates.length, 0) <=
+        CRDT_UPDATE_BATCH_MAX_TOTAL_UPDATES,
+      `Batch exceeds maximum of ${CRDT_UPDATE_BATCH_MAX_TOTAL_UPDATES} total updates`
+    )
+})
+
 const CrdtSnapshotPushSchema = z.object({
   noteId: NoteIdSchema,
   snapshot: z.string(),
@@ -969,6 +996,145 @@ const handleCrdtUpdatePush = async (c: Context<AppContext>): Promise<Response> =
   })
 
   return c.json({ sequences })
+}
+
+/**
+ * POST /sync/crdt/updates/push-batch.
+ *
+ * Batched sibling of `POST /sync/crdt/updates` for up to 50 distinct documents:
+ * same per-update & per-document bounds, `#2296` hash dedup, atomic storage
+ * reservation, monotonic per-note `sequence_num`, dirty-pack stamping, and one
+ * DO batch `/broadcast` across all notes that inserted new rows. Answers 200
+ * with per-note `results` in request order so one invalid/oversized note never
+ * fails or falsely acks sibling notes.
+ */
+const handleCrdtUpdateBatchPush = async (c: Context<AppContext>): Promise<Response> => {
+  const userId = c.get('userId')!
+  const deviceId = c.get('deviceId')!
+  const vaultId = c.get('vaultId')!
+  const endpoint = getRequestPath(c)
+  const startedAt = Date.now()
+  const body: unknown = await c.req.json()
+  const parsed = parseTransportRequest(CrdtUpdateBatchPushSchema, body, {
+    transport: 'crdt',
+    endpoint,
+    label: 'CRDT updates batch request'
+  })
+
+  const results = Array.from<UpdateBatchOutcome | undefined>({ length: parsed.items.length })
+  const decoded: Array<{ index: number; noteId: string; updates: ArrayBuffer[] }> = []
+
+  parsed.items.forEach((entry, index) => {
+    try {
+      if (entry.updates.length > CRDT_UPDATE_BATCH_MAX_UPDATES_PER_NOTE) {
+        const message = `Too many updates for note (max ${CRDT_UPDATE_BATCH_MAX_UPDATES_PER_NOTE})`
+        logSyncValidationFailure({ transport: 'crdt', endpoint, issue: message })
+        throw new AppError(ErrorCodes.VALIDATION_ERROR, message, 400)
+      }
+      const buffers: ArrayBuffer[] = []
+      for (const rawUpdate of entry.updates) {
+        if (typeof rawUpdate !== 'string' || rawUpdate.length > MAX_UPDATE_BYTES * 2) {
+          const message = 'Invalid CRDT update payload'
+          logSyncValidationFailure({ transport: 'crdt', endpoint, issue: message })
+          throw new AppError(ErrorCodes.VALIDATION_ERROR, message, 400)
+        }
+        buffers.push(decodeCrdtPayload(rawUpdate, endpoint, 'Individual update exceeds 5MB limit'))
+      }
+      decoded.push({ index, noteId: entry.noteId, updates: buffers })
+    } catch (error) {
+      results[index] = {
+        noteId: entry.noteId,
+        accepted: false,
+        reason: error instanceof AppError ? error.code : ErrorCodes.INTERNAL_ERROR
+      }
+    }
+  })
+
+  const totalBytes = decoded.reduce(
+    (sum, entry) => sum + entry.updates.reduce((noteSum, buf) => noteSum + buf.byteLength, 0),
+    0
+  )
+  const totalUpdateCount = decoded.reduce((sum, entry) => sum + entry.updates.length, 0)
+
+  let outcomes: UpdateBatchOutcome[] = []
+  if (decoded.length > 0) {
+    try {
+      outcomes = await storeUpdatesBatch(
+        c.env.DB,
+        userId,
+        vaultId,
+        deviceId,
+        decoded.map(({ noteId, updates }) => ({ noteId, updates })),
+        c.get('client') ?? null
+      )
+    } catch (error) {
+      if (error instanceof AppError && error.code === ErrorCodes.STORAGE_QUOTA_EXCEEDED) {
+        logCrdtTraffic({
+          endpoint,
+          event: 'updates_rejected',
+          noteCount: decoded.length,
+          updateCount: totalUpdateCount,
+          totalBytes,
+          latencyMs: Date.now() - startedAt,
+          reason: error.code
+        })
+      }
+      throw error
+    }
+    decoded.forEach((entry, position) => {
+      results[entry.index] = outcomes[position]
+    })
+  }
+
+  const broadcastTargets = outcomes.filter(
+    (outcome): outcome is Extract<UpdateBatchOutcome, { accepted: true }> & { cursor: number } =>
+      outcome.accepted === true && outcome.cursor !== undefined
+  )
+
+  if (broadcastTargets.length > 0) {
+    const doId = c.env.USER_SYNC_STATE.idFromName(userId)
+    const stub = c.env.USER_SYNC_STATE.get(doId)
+    waitUntilCaptured(
+      c,
+      stub.fetch(
+        new Request(new URL('/broadcast', c.req.url), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            excludeDeviceId: deviceId,
+            vaultId,
+            messages: broadcastTargets.map((outcome) => ({
+              type: 'crdt_updated',
+              noteId: outcome.noteId,
+              cursor: outcome.cursor
+            }))
+          })
+        })
+      ),
+      { source: 'UserSyncState', action: 'crdt_update_broadcast_failed' }
+    )
+  }
+
+  const acceptedOutcomes = outcomes.filter((outcome) => outcome.accepted === true)
+  logCrdtTraffic({
+    endpoint,
+    event: 'updates_stored',
+    noteCount: acceptedOutcomes.length,
+    updateCount: acceptedOutcomes.reduce((sum, outcome) => sum + outcome.sequences.length, 0),
+    totalBytes,
+    latencyMs: Date.now() - startedAt
+  })
+
+  return c.json({
+    results: results.map(
+      (outcome, index) =>
+        outcome ?? {
+          noteId: parsed.items[index].noteId,
+          accepted: false,
+          reason: ErrorCodes.INTERNAL_ERROR
+        }
+    )
+  })
 }
 
 const handleCrdtUpdatePull = async (c: Context<AppContext>): Promise<Response> => {
@@ -1504,6 +1670,7 @@ const handleCrdtSnapshotBatchPull = async (c: Context<AppContext>): Promise<Resp
 const crdtSync = new Hono<AppContext>()
 
 crdtSync.post('/updates', crdtPushRateLimit, handleCrdtUpdatePush)
+crdtSync.post('/updates/push-batch', crdtPushRateLimit, handleCrdtUpdateBatchPush)
 crdtSync.get('/updates', crdtPullRateLimit, handleCrdtUpdatePull)
 crdtSync.post('/updates/batch', crdtBatchPullRateLimit, handleCrdtBatchPull)
 crdtSync.get('/manifest', crdtManifestRateLimit, handleCrdtManifest)

@@ -503,6 +503,15 @@ export const getBatchUpdates = async (
 }
 
 export {
+  CRDT_UPDATE_BATCH_MAX_NOTES,
+  CRDT_UPDATE_BATCH_MAX_TOTAL_UPDATES,
+  CRDT_UPDATE_BATCH_MAX_UPDATES_PER_NOTE,
+  storeUpdatesBatch,
+  type UpdateBatchInput,
+  type UpdateBatchOutcome
+} from './crdt-updates-batch'
+
+export {
   storeSnapshot,
   storeSnapshotBatch,
   type SnapshotBatchInput,

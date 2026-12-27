@@ -637,6 +637,8 @@ mod push_bulk_upload_batching;
 mod push_crdt_flush;
 #[path = "push_crdt_pacing.rs"]
 mod push_crdt_pacing;
+#[path = "push_crdt_update_batching.rs"]
+mod push_crdt_update_batching;
 #[path = "push_crdt_update_cap.rs"]
 mod push_crdt_update_cap;
 #[path = "push_delete_wins.rs"]
