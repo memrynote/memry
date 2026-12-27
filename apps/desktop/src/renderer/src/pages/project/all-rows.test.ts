@@ -127,6 +127,29 @@ describe('buildAllRows', () => {
     })
     expect(rows).toEqual([])
   })
+
+  it('orders many tasks nested under one note by due date with title tie-breaking', () => {
+    const tasks = Array.from({ length: 120 }, (_, i) =>
+      task(`Task-${String(i).padStart(3, '0')}`, i % 10 === 0 ? null : day(120 - i), {
+        sourceNoteId: 'hub'
+      })
+    )
+    const rows = build({ notes: [note('hub')], projectTasks: tasks })
+    expect(rows).toHaveLength(121)
+    expect(rows[0].key).toBe('note:hub')
+    expect(rows[0].taskSummary).toEqual({ open: 120, total: 120 })
+    // Earliest due date comes first, undated tasks come last sorted by title
+    expect(rows[1].id).toBe('Task-119')
+    const undated = rows.slice(-12).map((r) => r.id)
+    expect(undated).toEqual([...undated].toSorted((a, b) => a.localeCompare(b)))
+  })
+
+  it('prefers sourceNoteId over linkedNoteIds when a task references multiple project notes', () => {
+    const t = task('Multi', day(2), { sourceNoteId: 'source', linkedNoteIds: ['other'] })
+    const rows = build({ notes: [note('other'), note('source')], projectTasks: [t] })
+    const taskRow = rows.find((r) => r.type === 'task')
+    expect(taskRow?.parentNoteId).toBe('source')
+  })
 })
 
 describe('sortAllRows', () => {

@@ -28,7 +28,7 @@ export function TabScrollPane({
   useTabScrollRestore({ getScrollElement, key: scrollKey })
 
   return (
-    <div ref={ref} className={cn('min-h-0 flex-1 overflow-y-auto', className)}>
+    <div ref={ref} data-scroll-pane="" className={cn('min-h-0 flex-1 overflow-y-auto', className)}>
       {children}
     </div>
   )

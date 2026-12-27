@@ -9,6 +9,12 @@ interface HubRowProps {
   children: React.ReactNode
   /** Trailing metadata (tags, dates, sizes) and hover controls. */
   trailing?: React.ReactNode
+  /** Total item count for virtualized ARIA list semantics. */
+  ariaSetSize?: number
+  /** 1-based position in the full list for virtualized ARIA list semantics. */
+  ariaPosInSet?: number
+  /** Stable identifier stamped for keyboard list navigation. */
+  rowKey?: string
   className?: string
 }
 
@@ -37,11 +43,17 @@ export const HubRow = ({
   openLabel,
   children,
   trailing,
+  ariaSetSize,
+  ariaPosInSet,
+  rowKey,
   className
 }: HubRowProps): React.JSX.Element => (
   <div
     // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- ARIA role kept to preserve existing layout and styling of the element
     role="listitem"
+    aria-setsize={ariaSetSize}
+    aria-posinset={ariaPosInSet}
+    data-hub-row-key={rowKey}
     className={cn(
       'group relative flex w-full items-center gap-2.5 rounded-md px-2 py-1.5',
       'cursor-pointer transition-[background-color,opacity] duration-150 ease-out',
@@ -53,6 +65,7 @@ export const HubRow = ({
 
     <button
       type="button"
+      data-hub-row-open=""
       onClick={onOpen}
       aria-label={openLabel}
       className="flex min-w-0 flex-1 items-center gap-2 text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm"

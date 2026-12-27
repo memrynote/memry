@@ -145,4 +145,76 @@ describe('ListTab', () => {
     await userEvent.click(screen.getByRole('button', { name: /add to notes/i }))
     expect(onAddNote).toHaveBeenCalled()
   })
+
+  it('virtualizes large note lists inside an ancestor scroller with collapsible groups, ARIA counts, and keyboard nav', async () => {
+    const user = userEvent.setup()
+    const onOpenNote = vi.fn()
+    const notes = [
+      ...Array.from({ length: 5 }, (_, i) => note(`today-${i}`, at(0))),
+      ...Array.from({ length: 115 }, (_, i) => note(`older-${i}`, at(-10)))
+    ]
+    const hub = hubWith({
+      notes,
+      counts: { tasks: 0, notes: notes.length, files: 0, events: 0 }
+    })
+
+    const { container } = render(
+      <div style={{ overflowY: 'auto', height: '600px' }}>
+        <ListTab kind="notes" hub={hub} handlers={{ ...handlers, onOpenNote }} />
+      </div>
+    )
+
+    expect(container.querySelector('[data-virtualized="true"]')).not.toBeNull()
+    const mountedItems = screen.getAllByRole('listitem')
+    expect(mountedItems.length).toBeGreaterThan(0)
+    expect(mountedItems.length).toBeLessThan(120)
+    expect(mountedItems[0]).toHaveAttribute('aria-setsize', '120')
+    expect(mountedItems[0]).toHaveAttribute('aria-posinset', '1')
+
+    // Keyboard navigation moves across rows
+    const firstBtn = mountedItems[0].querySelector<HTMLButtonElement>('[data-hub-row-open]')
+    firstBtn?.focus()
+    await user.keyboard('{ArrowDown}')
+    expect(document.activeElement).toBe(
+      mountedItems[1].querySelector<HTMLButtonElement>('[data-hub-row-open]')
+    )
+
+    // Collapsing Today hides its 5 rows and updates aria-setsize to 115
+    await user.click(screen.getByRole('button', { name: /^Today/ }))
+    expect(screen.queryByText('today-0')).not.toBeInTheDocument()
+    const afterCollapse = screen.getAllByRole('listitem')
+    expect(afterCollapse[0]).toHaveAttribute('aria-setsize', '115')
+    expect(afterCollapse[0]).toHaveAttribute('aria-posinset', '1')
+    expect(screen.getByText('older-0')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: /open note older-0/i }))
+    expect(onOpenNote).toHaveBeenCalledWith('older-0')
+  })
+
+  it('virtualizes large event lists and scales cleanly at 24px root font-size', () => {
+    const events = Array.from({ length: 80 }, (_, i) => event(`ev-${i}`, at(i % 10)))
+    const hub = hubWith({
+      events,
+      counts: { tasks: 0, notes: 0, files: 0, events: events.length }
+    })
+
+    const prevFontSize = document.documentElement.style.fontSize
+    document.documentElement.style.fontSize = '24px'
+    try {
+      const { container } = render(
+        <div data-scroll-pane="" style={{ overflowY: 'auto', height: '600px' }}>
+          <ListTab kind="events" hub={hub} handlers={handlers} />
+        </div>
+      )
+      const list = container.querySelector<HTMLElement>('[data-virtualized="true"]')
+      expect(list).not.toBeNull()
+      const mounted = screen.getAllByRole('listitem')
+      expect(mounted.length).toBeGreaterThan(0)
+      expect(mounted.length).toBeLessThan(80)
+      expect(mounted[0]).toHaveAttribute('aria-setsize', '80')
+      expect(Number.parseFloat(list?.style.height ?? '0')).toBeGreaterThan(3800)
+    } finally {
+      document.documentElement.style.fontSize = prevFontSize
+    }
+  })
 })
