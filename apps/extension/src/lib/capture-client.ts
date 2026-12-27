@@ -203,15 +203,16 @@ export function createPortProber(options: PortProberOptions = {}): PortProber {
   let cacheHydrated = !cacheStore
   let negativeUntil = 0
   let negativeOverride: number | null = null
+  let probeGeneration = 0
   let inFlight: Promise<ProbeResult | null> | null = null
   let inFlightOverride: number | null = null
 
-  const readCachedPort = async (): Promise<number | null> => {
+  const readCachedPort = async (generation: number): Promise<number | null> => {
     if (cacheHydrated || !cacheStore) return cachedPort
     cacheHydrated = true
     try {
       const stored = await cacheStore.get()
-      if (cachedPort === null && isValidPort(stored)) {
+      if (generation === probeGeneration && cachedPort === null && isValidPort(stored)) {
         cachedPort = stored
       }
     } catch {
@@ -220,8 +221,8 @@ export function createPortProber(options: PortProberOptions = {}): PortProber {
     return cachedPort
   }
 
-  const persistCachedPort = async (port: number | null): Promise<void> => {
-    if (cachedPort === port) return
+  const persistCachedPort = async (port: number | null, generation: number): Promise<void> => {
+    if (generation !== probeGeneration || cachedPort === port) return
     cachedPort = port
     if (!cacheStore) return
     try {
@@ -231,9 +232,17 @@ export function createPortProber(options: PortProberOptions = {}): PortProber {
     }
   }
 
+  const recordHit = async (port: number, generation: number): Promise<void> => {
+    if (generation !== probeGeneration) return
+    negativeUntil = 0
+    negativeOverride = null
+    await persistCachedPort(port, generation)
+  }
+
   const runProbe = async (
     override: number | null,
-    candidates: number[]
+    candidates: number[],
+    generation: number
   ): Promise<ProbeResult | null> => {
     const tried = new Set<number>()
 
@@ -241,18 +250,17 @@ export function createPortProber(options: PortProberOptions = {}): PortProber {
       tried.add(override)
       const hit = await probePort(override, fetchFn)
       if (hit) {
-        negativeUntil = 0
-        await persistCachedPort(hit.port)
+        await recordHit(hit.port, generation)
         return hit
       }
     }
 
-    const remembered = await readCachedPort()
+    const remembered = await readCachedPort(generation)
     if (remembered !== null && !tried.has(remembered) && candidates.includes(remembered)) {
       tried.add(remembered)
       const hit = await probePort(remembered, fetchFn)
       if (hit) {
-        negativeUntil = 0
+        await recordHit(hit.port, generation)
         return hit
       }
     }
@@ -260,14 +268,15 @@ export function createPortProber(options: PortProberOptions = {}): PortProber {
     const remaining = candidates.filter((port) => !tried.has(port))
     const found = await probeServer(fetchFn, remaining)
     if (found) {
-      negativeUntil = 0
-      await persistCachedPort(found.port)
+      await recordHit(found.port, generation)
       return found
     }
 
-    await persistCachedPort(null)
-    negativeUntil = now() + negativeCacheTtlMs
-    negativeOverride = override
+    if (generation === probeGeneration) {
+      negativeUntil = now() + negativeCacheTtlMs
+      negativeOverride = override
+      await persistCachedPort(null, generation)
+    }
     return null
   }
 
@@ -284,11 +293,12 @@ export function createPortProber(options: PortProberOptions = {}): PortProber {
         return null
       }
 
-      if (inFlight && inFlightOverride === override) {
+      if (!fresh && inFlight && inFlightOverride === override) {
         return inFlight
       }
 
-      const task = runProbe(override, candidates)
+      const generation = ++probeGeneration
+      const task = runProbe(override, candidates, generation)
       inFlight = task
       inFlightOverride = override
       try {

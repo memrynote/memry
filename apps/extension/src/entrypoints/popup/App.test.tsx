@@ -213,12 +213,12 @@ describe('popup App', () => {
     )
     expect(captureMsg?.capture.contentMarkdown).toBe(richHtml)
 
-    // Unmount and render an empty-content draft (e.g., PDF mode): no stale text and 0 parses.
+    // Unmount and render a whitespace-only draft: no stale text and 0 DOMParser calls.
     await act(async () => {
       root?.unmount()
     })
     parseSpy.mockClear()
-    installBrowserMock(makeDraft({ mode: 'pdf', contentMarkdown: '' }))
+    installBrowserMock(makeDraft({ mode: 'pdf', contentMarkdown: '   \n\t  ' }))
     root = createRoot(container)
     await act(async () => {
       root?.render(<App />)

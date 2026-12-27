@@ -220,13 +220,13 @@ export default function App() {
   }, [phase])
 
   const draft = state.draft
-  const initialPlainContent = useMemo(
-    () => (state.initialContentHtml ? stripHtml(state.initialContentHtml) : ''),
-    [state.initialContentHtml]
-  )
   const hasInitialContent = useMemo(
     () => /\S/.test(state.initialContentHtml),
     [state.initialContentHtml]
+  )
+  const initialPlainContent = useMemo(
+    () => (hasInitialContent ? stripHtml(state.initialContentHtml) : ''),
+    [hasInitialContent, state.initialContentHtml]
   )
   const sourceHost = draft ? hostOf(draft.properties.source) : ''
   const editable = phase === 'ready' || phase === 'error' || phase === 'app-closed'

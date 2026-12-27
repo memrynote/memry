@@ -456,6 +456,64 @@ describe('createPortProber', () => {
     livePort = 7853
     expect((await prober.probe())?.port).toBe(7853)
   })
+
+  test('fresh probe bypasses a stale non-fresh in-flight probe and ignores its late null settlement', async () => {
+    let livePort: number | null = null
+    let markStaleInFlight: () => void = () => {}
+    const staleInFlight = new Promise<void>((resolve) => {
+      markStaleInFlight = resolve
+    })
+    let releaseStaleProbe: () => void = () => {}
+    const staleGate = new Promise<void>((resolve) => {
+      releaseStaleProbe = resolve
+    })
+    let stalePendingCalls = 0
+    const requested: string[] = []
+
+    const fetchFn = vi.fn(async (url: string) => {
+      requested.push(url)
+      if (livePort !== null && url === pingUrl(livePort)) {
+        return ok({ app: 'memry', paired: true, version: '1' })
+      }
+      // Hold port 7850 on the initial non-fresh scan after 7849 has already been
+      // probed so it remains in flight while the user clicks Send (`fresh: true`).
+      if (livePort === null && url === pingUrl(7850) && stalePendingCalls === 0) {
+        stalePendingCalls++
+        markStaleInFlight()
+        await staleGate
+      }
+      throw new Error('ECONNREFUSED')
+    }) as unknown as typeof fetch
+
+    const store = memoryStore()
+    const prober = createPortProber({
+      fetchFn,
+      cacheStore: store,
+      negativeCacheTtlMs: 2_000,
+      now: () => 10_000
+    })
+
+    // Start a passive probe while desktop is closed and wait until it is mid-scan.
+    const stalePromise = prober.probe()
+    await staleInFlight
+
+    // Desktop comes up on 7849; user explicitly saves (`fresh: true`).
+    livePort = 7849
+    const freshResult = await prober.probe({ fresh: true })
+    expect(freshResult?.port).toBe(7849)
+    expect(store.value).toBe(7849)
+
+    // The slower older probe now settles null; it must not clear cachedPort or poison negative cache.
+    releaseStaleProbe()
+    expect(await stalePromise).toBeNull()
+    expect(store.value).toBe(7849)
+
+    // Next passive probe still hits cached 7849 in a single fetch.
+    requested.length = 0
+    const next = await prober.probe()
+    expect(next?.port).toBe(7849)
+    expect(requested).toEqual([pingUrl(7849)])
+  })
 })
 
 describe('postRevoke', () => {
