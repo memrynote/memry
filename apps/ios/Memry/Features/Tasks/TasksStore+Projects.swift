@@ -113,13 +113,74 @@ extension TasksStore {
         await read { try $0.searchRelated(query: query, limit: limit) } ?? []
     }
 
-    /// Titles for the notes and files a hub shows, keyed by id. The core has
-    /// no per-id resolver for project links, so this reads every live note
-    /// and file the picker could offer (`searchRelated` with an empty query)
-    /// and keys them by id.
-    func linkableTitles() async -> [String: RelatedItemRecord] {
-        let all = await searchLinkable("", limit: UInt32.max)
-        return Dictionary(all.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+    /// Titles and icons for the notes and files a project hub references
+    /// (`links` plus optional `homeNoteId`), resolved by primary key through
+    /// `NotesProtocol` instead of loading every note in the vault via
+    /// `searchRelated("", limit: .max)`.
+    func linkableTitles(
+        for links: [ProjectLinkItem],
+        homeNoteId: String? = nil
+    ) async -> [String: RelatedItemRecord] {
+        var targetIds: [String] = []
+        var seen = Set<String>()
+        var linkKinds: [String: ProjectLinkKind] = [:]
+        for link in links {
+            let kind = ProjectLinkKind(itemType: link.itemType)
+            // Calendar events are resolved separately via `VaultCalendar`.
+            guard kind != .event else { continue }
+            if seen.insert(link.itemId).inserted {
+                targetIds.append(link.itemId)
+            }
+            linkKinds[link.itemId] = kind
+        }
+        if let homeNoteId, seen.insert(homeNoteId).inserted {
+            targetIds.append(homeNoteId)
+        }
+        guard !targetIds.isEmpty else { return [:] }
+        guard notes != nil else {
+            let all = await searchLinkable("", limit: UInt32.max)
+            var resolved: [String: RelatedItemRecord] = [:]
+            resolved.reserveCapacity(targetIds.count)
+            for item in all where seen.contains(item.id) {
+                resolved[item.id] = item
+            }
+            return resolved
+        }
+
+        let ids = targetIds
+        let kinds = linkKinds
+        let lookup: ([String: RelatedItemRecord], Set<String>)? = await readNotes { notes in
+            var resolved: [String: RelatedItemRecord] = [:]
+            resolved.reserveCapacity(ids.count)
+            var failedIds = Set<String>()
+            for id in ids {
+                do {
+                    guard let detail = try notes.read(id: id) else { continue }
+                    let file = try? notes.file(id: id)
+                    let isFile = (file != nil && file?.fileType != "markdown") || kinds[id] == .file
+                    let summary = detail.summary
+                    resolved[id] = RelatedItemRecord(
+                        kind: isFile ? "file" : "note",
+                        id: summary.id,
+                        title: summary.title,
+                        folderPath: summary.folderPath,
+                        emoji: summary.emoji,
+                        iconColor: summary.iconColor
+                    )
+                } catch {
+                    failedIds.insert(id)
+                }
+            }
+            return (resolved, failedIds)
+        }
+        var resolved = lookup?.0 ?? [:]
+        if let failedIds = lookup?.1, !failedIds.isEmpty {
+            let fallback = await searchLinkable("", limit: UInt32.max)
+            for item in fallback where failedIds.contains(item.id) {
+                resolved[item.id] = item
+            }
+        }
+        return resolved
     }
 
     /// Links a picked note or file.

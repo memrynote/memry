@@ -53,7 +53,7 @@ struct TasksTestVault {
         vault = try Vault.open(vaultId: vaultId, directory: directory.path)
         tasks = try vault.tasks(store: TaskTestKeychain())
         let defaults = UserDefaults(suiteName: defaultsSuite) ?? .standard
-        store = TasksStore(core: tasks, filler: filler, vaultId: vaultId, defaults: defaults)
+        store = TasksStore(core: tasks, notes: vault.notes(), filler: filler, vaultId: vaultId, defaults: defaults)
         store.clock = { TasksTestVault.referenceNow }
     }
 

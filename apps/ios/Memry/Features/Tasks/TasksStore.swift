@@ -55,12 +55,16 @@ final class TasksStore {
     /// Every live task in `position` order.
     private(set) var ordered: [TaskItem] = []
     private(set) var projects: [ProjectItem] = []
+    private(set) var projectsById: [String: ProjectItem] = [:]
     private(set) var savedFilters: [SavedFilterItem] = []
     private(set) var settings: TaskSettingsItem?
     private(set) var result: TaskViewResult?
     /// Every live task's place in the tree and the moves it allows (the core's
     /// `Tasks::tree`), by id.
     private(set) var tree: [String: TaskTreeEntry] = [:]
+    @ObservationIgnored private(set) var dataVersion: UInt64 = 0
+    @ObservationIgnored private(set) var resultVersion: UInt64 = 0
+    @ObservationIgnored let listSectionCache = TaskListSectionCache()
 
     // MARK: State
 
@@ -93,6 +97,7 @@ final class TasksStore {
     // MARK: Dependencies
 
     let core: any TasksProtocol
+    let notes: (any NotesProtocol)?
     private let executor: CoreExecutor
     private let filler: (any VaultFilling)?
     /// Retries missing attachment downloads after each pass (#3261).
@@ -113,12 +118,14 @@ final class TasksStore {
 
     init(
         core: any TasksProtocol,
+        notes: (any NotesProtocol)? = nil,
         executor: CoreExecutor = .shared,
         filler: (any VaultFilling)?,
         vaultId: String,
         defaults: UserDefaults = .standard
     ) {
         self.core = core
+        self.notes = notes
         self.executor = executor
         self.filler = filler
         attachments = filler.map { AttachmentRedriver(filler: $0) }
@@ -182,9 +189,13 @@ final class TasksStore {
     private func apply(snapshot: TasksPageSnapshot, zone: TimeZone) {
         apply(tasks: snapshot.tasks, tree: snapshot.tree)
         projects = snapshot.projects
+        projectsById = Dictionary(snapshot.projects.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         savedFilters = snapshot.savedFilters
         settings = snapshot.settings
-        if zone == timeZone() { result = snapshot.view }
+        if zone == timeZone() {
+            result = snapshot.view
+            resultVersion &+= 1
+        }
     }
 
     /// Asks the core for the current tab/scope/filter/sort.
@@ -194,7 +205,10 @@ final class TasksStore {
         queriedTimeZone = zone
         let query = TaskListRules.query(state, now: clock(), zone: zone, weekStartsOn: weekStartsOn)
         let answer = try await executor.run { try core.view(query: query) }
-        if zone == timeZone() { result = answer }
+        if zone == timeZone() {
+            result = answer
+            resultVersion &+= 1
+        }
     }
 
     /// Re-query the open list locally; a sync pass need not run or succeed.
@@ -213,6 +227,7 @@ final class TasksStore {
         tree = Dictionary(entries.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         ordered = tasks
         items = Dictionary(tasks.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        dataVersion &+= 1
     }
 
     // MARK: Writing
@@ -263,12 +278,13 @@ final class TasksStore {
     /// Reads without refreshing or syncing.
     func read<T: Sendable>(_ work: @escaping @Sendable (any TasksProtocol) throws -> T) async -> T? {
         let core = core
-        do {
-            return try await executor.run { try work(core) }
-        } catch {
-            report(error)
-            return nil
-        }
+        do { return try await executor.run { try work(core) } } catch { report(error); return nil }
+    }
+
+    /// Reads note metadata directly by id without refreshing or syncing.
+    func readNotes<T: Sendable>(_ work: @escaping @Sendable (any NotesProtocol) throws -> T) async -> T? {
+        guard let notes else { return nil }
+        do { return try await executor.run { try work(notes) } } catch { report(error); return nil }
     }
 
     /// Reverts the last undoable change.

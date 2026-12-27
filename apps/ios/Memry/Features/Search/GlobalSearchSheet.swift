@@ -62,15 +62,23 @@ struct GlobalSearchSheet: View {
     @Environment(\.vaultSearchIndex) private var searchIndex
 
     var body: some View {
+        let currentRows = rows
+        let rowIds = currentRows.map(\.id)
+        let terms = QuickOpenRow.queryTerms(for: query)
         SearchPaletteFrame(
             query: $query, isFocused: $isFocused, model: model, opened: opened,
             move: move, submit: submit, close: close
-        ) { results }
+        ) { results(rows: currentRows, queryTerms: terms) }
         .onChange(of: query) { _, query in
             highlighted = nil
             model?.run(query)
         }
-        .onChange(of: rows.map(\.id)) { highlighted = nil }
+        .onChange(of: rowIds) {
+            highlighted = nil
+            // Allow the palette's LazyVStack to expand cleanly when a new
+            // result set has more rows than the previous clamped height.
+            contentHeight = .infinity
+        }
         .task {
             if model == nil, let searcher = browse?.searcher {
                 model = VaultSearchViewModel(search: searcher, index: searchIndex)
@@ -85,13 +93,13 @@ struct GlobalSearchSheet: View {
         }
     }
 
-    @ViewBuilder private var results: some View {
+    @ViewBuilder private func results(rows currentRows: [Row], queryTerms: [String]) -> some View {
         if browse != nil, model == nil, browse?.searcher == nil {
             ContentUnavailableView(GlobalSearchCopy.unavailable, systemImage: "magnifyingglass", description: Text(GlobalSearchCopy.unavailableDetail))
         } else {
             ScrollViewReader { proxy in
                 ScrollView {
-                    VStack(spacing: 0) {
+                    LazyVStack(spacing: 0) {
                         if let model, model.isIndexStale {
                             ViewThatFits(in: .horizontal) {
                                 HStack { staleNotice; Spacer(); retry(model) }
@@ -99,7 +107,7 @@ struct GlobalSearchSheet: View {
                             }
                             .padding()
                         }
-                        list
+                        list(rows: currentRows, queryTerms: queryTerms)
                     }
                     .padding(.vertical, Tokens.Space.small)
                     .frame(maxWidth: .infinity)
@@ -115,9 +123,9 @@ struct GlobalSearchSheet: View {
         }
     }
 
-    @ViewBuilder private var list: some View {
+    @ViewBuilder private func list(rows currentRows: [Row], queryTerms: [String]) -> some View {
         switch model?.phase {
-        case .results where rows.isEmpty:
+        case .results where currentRows.isEmpty:
             VStack(spacing: Tokens.Space.tight) {
                 Text("No results for “\(query)”")
                     .font(.headline)
@@ -133,10 +141,10 @@ struct GlobalSearchSheet: View {
         case .searching:
             ProgressView()
         default:
-            ForEach(rows) { row in
+            ForEach(currentRows) { row in
                 let selected = highlighted == row.id
                 Button(action: row.open) {
-                    QuickOpenRow(hit: row.hit, query: query, stamp: row.stamp)
+                    QuickOpenRow(hit: row.hit, query: query, queryTerms: queryTerms, stamp: row.stamp)
                         .background {
                             if selected { SelectedRowFill() }
                         }

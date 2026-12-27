@@ -26,6 +26,26 @@ struct JournalDayTaskRow: View {
     private static let context = TaskMeta.Context(omitsDay: true, showsProject: true)
 
     var body: some View {
+        let due = tasks.dueLabel(task)
+        let subtasks = tasks.rowSubtaskCounts(task)
+        let linkedNotes = tasks.rowLinkedNoteCount(task)
+        let project = tasks.project(task.projectId)
+        let statusColor = task.statusId
+            .flatMap { statusId in project?.statuses.first { $0.id == statusId } }
+            .map { Tokens.Palette.color($0.color) }
+        let meta = TaskMeta.make(
+            due: due,
+            rule: task.repeat,
+            isRepeating: task.isRepeating,
+            subtasks: subtasks,
+            notes: linkedNotes,
+            project: project,
+            context: Self.context
+        )
+        let accessibilityLabel = tasks.rowAccessibilityLabel(
+            task, due: due, subtasks: subtasks, linkedNotes: linkedNotes, project: project
+        )
+
         HStack(alignment: .firstTextBaseline, spacing: Tokens.Space.medium) {
             TaskStatusLane(
                 action: toggleComplete,
@@ -35,17 +55,17 @@ struct JournalDayTaskRow: View {
                 TaskStatusIcon(
                     statusType: task.statusType,
                     isDone: task.isDone,
-                    color: tasks.rowStatus(task).map { Tokens.Palette.color($0.color) }
+                    color: statusColor
                 )
             }
-            Button(action: open) { content }
+            Button(action: open) { content(meta: meta) }
                 .buttonStyle(.plain)
         }
         .padding(.leading, edge)
         .modifier(TaskDragSource(id: task.id))
         .sensoryFeedback(.success, trigger: completions)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(tasks.rowAccessibilityLabel(task))
+        .accessibilityLabel(accessibilityLabel)
         .accessibilityHint(TasksCopy.openInTasks)
         .accessibilityAddTraits(.isButton)
         .accessibilityAction { open() }
@@ -55,7 +75,7 @@ struct JournalDayTaskRow: View {
         .accessibilityIdentifier("journal.day.task.\(task.id)")
     }
 
-    private var content: some View {
+    private func content(meta: TaskMeta) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: Tokens.Space.small) {
             VStack(alignment: .leading, spacing: Tokens.Space.tight) {
                 Text(task.title)
@@ -64,7 +84,7 @@ struct JournalDayTaskRow: View {
                     .foregroundStyle(task.isDone ? Tokens.Text.tertiary.color : Tokens.Text.primary.color)
                     .multilineTextAlignment(.leading)
                     .lineLimit(typeSize.isAccessibilitySize ? 6 : 3)
-                TaskMetaLine(meta: tasks.meta(task, context: Self.context))
+                TaskMetaLine(meta: meta)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             TaskPriorityIcon(priority: task.priority)

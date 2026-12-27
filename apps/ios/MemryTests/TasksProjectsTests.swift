@@ -189,7 +189,7 @@ struct TasksProjectsTests {
         await vault.store.setPinned(links[0], pinned: true, in: project)
         links = try #require(await vault.store.projectLinks(project))
         #expect(links[0].pinned)
-        let titles = await vault.store.linkableTitles()
+        let titles = await vault.store.linkableTitles(for: links)
         #expect(titles[noteId]?.title == "Agent Test Note")
 
         await vault.store.setHomeNote(noteId, for: project)

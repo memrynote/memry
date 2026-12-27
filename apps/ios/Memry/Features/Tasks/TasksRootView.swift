@@ -265,7 +265,7 @@ struct VaultTasksScope<Content: View>: View {
         }
         do {
             let tasks = try vault.tasks(store: secureStore)
-            let made = TasksStore(core: tasks, filler: filler, vaultId: vault.id())
+            let made = TasksStore(core: tasks, notes: vault.notes(), filler: filler, vaultId: vault.id())
             store = made
             if !firstSyncPending { Task { await made.sync() } }
         } catch {
