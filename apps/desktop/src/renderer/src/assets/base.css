@@ -947,6 +947,33 @@
   border-color: var(--border) !important;
 }
 
+/* Skip layout and paint for offscreen top-level tables and code blocks on screen.
+   Scoped to top-level outers (applying content-visibility to all blocks regresses
+   5,000-block notes in WebKit), excluding interactive memry-view / memry-portal
+   code blocks and @media print so PDF/print measures every block. */
+@media screen {
+  :root
+    .bn-editor
+    > .bn-block-group
+    > .bn-block-outer:has(> .bn-block > .bn-block-content[data-content-type='table']) {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 180px;
+  }
+
+  :root
+    .bn-editor
+    > .bn-block-group
+    > .bn-block-outer:has(
+      > .bn-block
+        > .bn-block-content[data-content-type='codeBlock']:not([data-language='memry-view']):not(
+          [data-language='memry-portal']
+        )
+    ) {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 120px;
+  }
+}
+
 /* ===== QUOTE BLOCK ===== */
 :root [data-content-type='quote'] blockquote {
   border-left-width: 3px !important;
