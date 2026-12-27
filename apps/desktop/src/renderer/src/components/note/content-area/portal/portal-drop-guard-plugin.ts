@@ -15,7 +15,7 @@ import { Plugin, PluginKey } from '@tiptap/pm/state'
 import { ReplaceAroundStep, ReplaceStep, type Step } from '@tiptap/pm/transform'
 import { ySyncPluginKey } from 'y-prosemirror'
 import { isAnchorRepair } from './anchor-visibility-plugin'
-import { portalWindowKey } from './portal-window-plugin'
+import { matchSingleVisibleBlockEdit, portalWindowKey } from './portal-window-plugin'
 
 interface Span {
   from: number
@@ -55,7 +55,9 @@ export function createPortalDropGuardPlugin(): Plugin {
       if (!tr.docChanged || tr.getMeta(ySyncPluginKey)?.isChangeOrigin || isAnchorRepair(tr))
         return true
       const window = portalWindowKey.getState(state)
-      return !window || !insertsInside(tr, window.hiddenSpans)
+      if (!window) return true
+      if (matchSingleVisibleBlockEdit(tr, state.doc, window) !== null) return true
+      return !insertsInside(tr, window.hiddenSpans)
     }
   })
 }

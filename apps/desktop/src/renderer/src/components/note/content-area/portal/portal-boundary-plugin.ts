@@ -41,6 +41,7 @@ import {
 import {
   blockIds,
   getPortalWindowState,
+  isAnchorPreservingSingleBlockEdit,
   type PortalWindowBlock,
   type PortalWindowState
 } from './portal-window-plugin'
@@ -288,12 +289,14 @@ export function createPortalBoundaryPlugin(callbacks: PortalWindowCallbacks): Pl
 
   // A local deletion (or undo) took blocks out of the source: the fence stops naming them.
   const pruneGone = (view: EditorView, before: PMNode): void => {
-    if (!portalBoundaryKey.getState(view.state)?.tr) return
+    const localTr = portalBoundaryKey.getState(view.state)?.tr
+    if (!localTr) return
     const window = getPortalWindowState(view)
     if (!window) return
     const def: PortalDefinition = { v: 1, target: window.spec, raw: {} }
     const listed = listedAnchors(def)
     if (listed.size === 0) return
+    if (isAnchorPreservingSingleBlockEdit(localTr, before)) return
     const was = docAnchors(before)
     const now = docAnchors(view.state.doc)
     const gone = new Set([...listed].filter((anchor) => was.has(anchor) && !now.has(anchor)))

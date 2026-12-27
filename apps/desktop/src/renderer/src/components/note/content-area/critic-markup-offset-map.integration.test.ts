@@ -316,3 +316,93 @@ describe('parse→serialize round-trip stability for structured markdown', () =>
     })
   }
 })
+
+describe('DocOffsetIndex exact parity with Fragment.textBetween', () => {
+  it('matches doc.textBetween at every docPos and editorOffset across rich blocks, atoms, tables, code, and Unicode', () => {
+    const editor = BlockNoteEditor.create({ schema: atomSchema })
+    editor.replaceBlocks(editor.document, [
+      { type: 'heading', props: { level: 2 }, content: ['Heading 🚀 café'] },
+      { type: 'paragraph', content: [] },
+      { type: 'paragraph', content: [] },
+      {
+        type: 'paragraph',
+        content: [
+          'Before ',
+          createWikiLinkInlineContent('Target', 'Alias'),
+          ' mid ',
+          createHashTagInlineContent('tag1'),
+          ' 👨‍👩‍👧‍👦 日本語'
+        ]
+      },
+      {
+        type: 'codeBlock',
+        props: { language: 'typescript' },
+        content: ['const x = 1\nconst y = "🚀"\nreturn x']
+      },
+      {
+        type: 'table',
+        content: {
+          type: 'tableContent',
+          rows: [{ cells: [['H1'], ['H2']] }, { cells: [['A1'], ['B2 😀']] }]
+        }
+      },
+      { type: 'paragraph', content: ['After table'] }
+    ] as never)
+
+    // Also insert a hardBreak inside the final paragraph to exercise inline leafText.
+    const tiptap = (editor as unknown as { _tiptapEditor: { state: any; view: any } })._tiptapEditor
+    const hardBreak = tiptap.state.schema.nodes.hardBreak
+    if (hardBreak) {
+      let lastParaEnd = -1
+      tiptap.state.doc.descendants((node: any, pos: number) => {
+        if (node.isTextblock && node.textContent === 'After table') {
+          lastParaEnd = pos + 1 + 'After'.length
+        }
+      })
+      if (lastParaEnd > 0) {
+        const tr = tiptap.state.tr.insert(lastParaEnd, hardBreak.create())
+        tiptap.view.dispatch(tr)
+      }
+    }
+
+    const doc = tiptap.state.doc
+    const atomText = (node: any): string => {
+      const { leafText } = node.type.spec
+      if (leafText) return leafText(node)
+      if (node.type.name === 'wikiLink') return node.attrs.alias || node.attrs.target || ''
+      if (node.type.name === 'hashTag') return `#${node.attrs.tag ?? ''}`
+      return ''
+    }
+    const maxPos: number = doc.content.size
+    const fullText: string = doc.textBetween(0, maxPos, '\n', atomText)
+    expect(proseMirrorVisibleText(doc)).toBe(fullText)
+
+    // Verify every single ProseMirror docPos in [0..maxPos].
+    for (let pos = 0; pos <= maxPos; pos++) {
+      const expected = doc.textBetween(0, pos, '\n', atomText).length
+      expect(proseMirrorDocPosToEditorOffset(doc, pos), `pos=${pos}`).toBe(expected)
+    }
+    expect(proseMirrorDocPosToEditorOffset(doc, -1)).toBeNull()
+    expect(proseMirrorDocPosToEditorOffset(doc, maxPos + 1)).toBeNull()
+
+    // Verify every single editorOffset in [0..fullText.length] matches the exact
+    // binary-search contract: smallest pos in [0..maxPos] with textBetween(0, pos).length >= offset.
+    for (let offset = 0; offset <= fullText.length; offset++) {
+      let low = 0
+      let high = maxPos
+      let expected = maxPos
+      while (low <= high) {
+        const mid = Math.floor((low + high) / 2)
+        if (doc.textBetween(0, mid, '\n', atomText).length >= offset) {
+          expected = mid
+          high = mid - 1
+        } else {
+          low = mid + 1
+        }
+      }
+      expect(editorOffsetToProseMirrorDocPos(doc, offset), `offset=${offset}`).toBe(expected)
+    }
+    expect(editorOffsetToProseMirrorDocPos(doc, -1)).toBeNull()
+    expect(editorOffsetToProseMirrorDocPos(doc, fullText.length + 1)).toBeNull()
+  })
+})

@@ -127,4 +127,23 @@ describe('CriticMarkup decorations', () => {
       )
     ).toEqual([{ text: 'two bold', at: 'One bold and '.length }])
   })
+
+  it('decorates 0, 1, 10, and 100 marks with exact ranges across multi-block notes', () => {
+    const lines = Array.from({ length: 120 }, (_, i) => `Paragraph ${i} with target${i} word.`)
+    const markdown = lines.join('\n\n')
+    const allMarks: CriticMarkupMark[] = lines.map((_, i) => {
+      const token = `target${i}`
+      const start = markdown.indexOf(token)
+      return comment(`m-${i}`, token, start, start + token.length)
+    })
+
+    for (const count of [0, 1, 10, 100]) {
+      const subset = allMarks.slice(0, count)
+      const result = highlights(markdown, subset, markdown, (offset) =>
+        markdownSourceOffsetToEditorOffset(markdown, offset)
+      )
+      expect(result).toHaveLength(count)
+      expect(result.map((h) => h.text)).toEqual(subset.map((m) => m.visibleText))
+    }
+  })
 })

@@ -8,12 +8,99 @@ interface OffsetMap {
 interface ProseMirrorDocLike {
   content?: { size?: number }
   nodeSize?: number
+  descendants?(f: (node: ProseMirrorNode, pos: number) => boolean | void): void
   textBetween?(
     from: number,
     to: number,
     blockSeparator?: string,
     leafText?: (leafNode: ProseMirrorNode) => string
   ): string
+}
+
+interface DocOffsetIndex {
+  maxPos: number
+  totalLength: number
+  count: number
+  startPos: Int32Array
+  endPos: Int32Array
+  endOffset: Int32Array
+}
+
+// Keyed by immutable ProseMirror document node identity so entries GC as soon
+// as a transaction replaces the doc.
+const docOffsetIndexCache = new WeakMap<ProseMirrorDocLike, DocOffsetIndex>()
+
+function buildDocOffsetIndex(doc: ProseMirrorDocLike): DocOffsetIndex | null {
+  if (typeof doc?.descendants !== 'function') return null
+  const cached = docOffsetIndexCache.get(doc)
+  if (cached) return cached
+
+  const maxPos = proseMirrorDocContentSize(doc)
+  let cap = 64
+  let startPos = new Int32Array(cap)
+  let endPos = new Int32Array(cap)
+  let endOffset = new Int32Array(cap)
+  let count = 0
+  let offset = 0
+  let firstBlock = true
+
+  const pushSegment = (start: number, end: number, nextOffset: number): void => {
+    if (count === cap) {
+      cap *= 2
+      const nextStart = new Int32Array(cap)
+      const nextEnd = new Int32Array(cap)
+      const nextOff = new Int32Array(cap)
+      nextStart.set(startPos)
+      nextEnd.set(endPos)
+      nextOff.set(endOffset)
+      startPos = nextStart
+      endPos = nextEnd
+      endOffset = nextOff
+    }
+    startPos[count] = start
+    endPos[count] = end
+    endOffset[count] = nextOffset
+    count++
+  }
+
+  // Mirrors `Fragment.textBetween(0, targetPos, '\n', atomText)`:
+  // every descendant with `pos < targetPos` is visited in pre-order; block
+  // separators trigger at `pos + 1` for `node.isBlock && ((node.isLeaf && leafLen > 0) || node.isTextblock)`.
+  doc.descendants((node, pos) => {
+    if (node.isText) {
+      const len = node.text?.length ?? 0
+      if (len > 0) {
+        offset += len
+        pushSegment(pos + 1, pos + len, offset)
+      }
+      return
+    }
+
+    const leafLen = node.isLeaf ? atomText(node).length : 0
+    let delta = leafLen
+    if (node.isBlock && ((node.isLeaf && leafLen > 0) || node.isTextblock)) {
+      if (firstBlock) {
+        firstBlock = false
+      } else {
+        delta += 1
+      }
+    }
+    if (delta > 0) {
+      offset += delta
+      pushSegment(pos + 1, pos + 1, offset)
+    }
+  })
+
+  const index: DocOffsetIndex = {
+    maxPos,
+    totalLength: offset,
+    count,
+    startPos: startPos.subarray(0, count),
+    endPos: endPos.subarray(0, count),
+    endOffset: endOffset.subarray(0, count)
+  }
+  docOffsetIndexCache.set(doc, index)
+  return index
 }
 
 export function markdownSourceOffsetToEditorOffset(
@@ -88,35 +175,82 @@ export function proseMirrorDocPosToEditorOffset(
   doc: ProseMirrorDocLike,
   targetPos: number
 ): number | null {
-  const maxPos = proseMirrorDocContentSize(doc)
-  if (targetPos < 0 || targetPos > maxPos) return null
-  return proseMirrorTextBetween(doc, 0, targetPos).length
+  const index = buildDocOffsetIndex(doc)
+  if (!index) {
+    const maxPos = proseMirrorDocContentSize(doc)
+    if (targetPos < 0 || targetPos > maxPos) return null
+    return proseMirrorTextBetween(doc, 0, targetPos).length
+  }
+  if (targetPos < 0 || targetPos > index.maxPos) return null
+  const { count, startPos, endPos, endOffset } = index
+  if (count === 0 || targetPos < startPos[0]) return 0
+
+  let low = 0
+  let high = count - 1
+  let idx = 0
+  while (low <= high) {
+    const mid = (low + high) >>> 1
+    if (startPos[mid] <= targetPos) {
+      idx = mid
+      low = mid + 1
+    } else {
+      high = mid - 1
+    }
+  }
+
+  if (targetPos >= endPos[idx]) return endOffset[idx]
+  const prevOffset = idx === 0 ? 0 : endOffset[idx - 1]
+  return prevOffset + (targetPos - startPos[idx] + 1)
 }
 
 export function editorOffsetToProseMirrorDocPos(
   doc: ProseMirrorDocLike,
   editorOffset: number
 ): number | null {
-  const maxPos = proseMirrorDocContentSize(doc)
-  const fullLength = proseMirrorTextBetween(doc, 0, maxPos).length
-  if (editorOffset < 0 || editorOffset > fullLength) return null
+  const index = buildDocOffsetIndex(doc)
+  if (!index) {
+    const maxPos = proseMirrorDocContentSize(doc)
+    const fullLength = proseMirrorTextBetween(doc, 0, maxPos).length
+    if (editorOffset < 0 || editorOffset > fullLength) return null
 
+    let low = 0
+    let high = maxPos
+    let best = maxPos
+
+    while (low <= high) {
+      const mid = Math.floor((low + high) / 2)
+      const length = proseMirrorTextBetween(doc, 0, mid).length
+      if (length >= editorOffset) {
+        best = mid
+        high = mid - 1
+      } else {
+        low = mid + 1
+      }
+    }
+
+    return best
+  }
+
+  if (editorOffset < 0 || editorOffset > index.totalLength) return null
+  if (editorOffset === 0) return 0
+
+  const { count, startPos, endPos, endOffset } = index
   let low = 0
-  let high = maxPos
-  let best = maxPos
-
+  let high = count - 1
+  let idx = count - 1
   while (low <= high) {
-    const mid = Math.floor((low + high) / 2)
-    const length = proseMirrorTextBetween(doc, 0, mid).length
-    if (length >= editorOffset) {
-      best = mid
+    const mid = (low + high) >>> 1
+    if (endOffset[mid] >= editorOffset) {
+      idx = mid
       high = mid - 1
     } else {
       low = mid + 1
     }
   }
 
-  return best
+  if (startPos[idx] === endPos[idx]) return startPos[idx]
+  const prevOffset = idx === 0 ? 0 : endOffset[idx - 1]
+  return startPos[idx] + (editorOffset - prevOffset - 1)
 }
 
 export function proseMirrorVisibleText(doc: ProseMirrorDocLike): string {
@@ -171,7 +305,7 @@ function computeOffsetMap(markdown: string): OffsetMap {
 
   while (source < markdown.length) {
     if (atLineStart) {
-      const prefixLength = markdownLinePrefixLength(markdown.slice(source))
+      const prefixLength = markdownLinePrefixLengthAt(markdown, source)
       if (prefixLength > 0) {
         skipHidden(prefixLength)
       }
@@ -267,9 +401,12 @@ function computeOffsetMap(markdown: string): OffsetMap {
   return { sourceToEditor, editorToSource }
 }
 
-function markdownLinePrefixLength(line: string): number {
-  const match = line.match(/^(#{1,6}\s+|>\s?|-\s+\[[ xX]\]\s+|(?:[-*+]|\d+\.)\s+)/)
-  return match?.[0].length ?? 0
+const LINE_PREFIX_RE = /#{1,6}\s+|>\s?|-\s+\[[ xX]\]\s+|(?:[-*+]|\d+\.)\s+/y
+
+function markdownLinePrefixLengthAt(markdown: string, source: number): number {
+  LINE_PREFIX_RE.lastIndex = source
+  const match = LINE_PREFIX_RE.exec(markdown)
+  return match ? match[0].length : 0
 }
 
 function readWikiLink(
