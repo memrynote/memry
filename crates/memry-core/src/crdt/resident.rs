@@ -94,7 +94,7 @@ struct Resident {
 /// both namespaces' rows. Two equal marks are the same log, because every
 /// write to it inserts a row, replaces a snapshot, or bumps the epoch.
 #[derive(Debug, Clone, PartialEq, Eq)]
-struct LogMark {
+pub(crate) struct LogMark {
     epoch: Epoch,
     server_snapshot: Option<SnapshotMark>,
     local_snapshot: Option<SnapshotMark>,
@@ -102,11 +102,12 @@ struct LogMark {
     local_rows: RowsMark,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 struct SnapshotMark {
     last_seq: i64,
     compacted_at: i64,
     len: i64,
+    server_revision: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -269,7 +270,7 @@ impl Resident {
 }
 
 impl LogMark {
-    fn read(conn: &Connection, doc_id: &str) -> Result<Self, CrdtError> {
+    pub(crate) fn read(conn: &Connection, doc_id: &str) -> Result<Self, CrdtError> {
         let server = Namespace::Server.row_id(doc_id);
         let local = Namespace::Local.row_id(doc_id);
         Ok(Self {
@@ -280,12 +281,36 @@ impl LogMark {
             local_rows: rows_mark(conn, &local)?,
         })
     }
+
+    pub(crate) fn epoch(&self) -> Epoch {
+        self.epoch
+    }
+
+    pub(crate) fn server_revision(&self) -> Option<&str> {
+        self.server_snapshot
+            .as_ref()
+            .and_then(|snap| snap.server_revision.as_deref())
+    }
+
+    pub(crate) fn is_empty(&self) -> bool {
+        self.server_snapshot.is_none()
+            && self.local_snapshot.is_none()
+            && self.server_rows.count == 0
+            && self.local_rows.count == 0
+    }
+
+    pub(crate) fn max_server_seq(&self) -> i64 {
+        let snap = self.server_snapshot.as_ref().map_or(0, |s| s.last_seq);
+        let rows = self.server_rows.high.unwrap_or(0);
+        snap.max(rows)
+    }
 }
 
 fn snapshot_mark(conn: &Connection, row_id: &str) -> Result<Option<SnapshotMark>, CrdtError> {
     Ok(conn
         .prepare_cached(
-            "SELECT last_seq, compacted_at, length(snapshot) FROM yjs_snapshots WHERE doc_id = ?1",
+            "SELECT last_seq, compacted_at, length(snapshot), server_revision
+             FROM yjs_snapshots WHERE doc_id = ?1",
         )
         .and_then(|mut statement| {
             statement
@@ -294,6 +319,7 @@ fn snapshot_mark(conn: &Connection, row_id: &str) -> Result<Option<SnapshotMark>
                         last_seq: row.get(0)?,
                         compacted_at: row.get(1)?,
                         len: row.get(2)?,
+                        server_revision: row.get(3)?,
                     })
                 })
                 .optional()
