@@ -390,3 +390,51 @@ fn an_index_held_by_another_connection_is_an_error_and_keeps_its_rows() {
 /// The index files older builds numbered differently: main's and feat/tauri-v2's lists.
 #[path = "index_db_numbering_tests.rs"]
 mod numbering;
+
+#[test]
+fn a_truncated_index_db_with_intact_header_is_set_aside_and_rebuilt() {
+    let dir = temp_dir("index-truncated");
+    let path = dir.path().join("index.db");
+    let opened = open_or_rebuild(&path).expect("create");
+    opened
+        .db
+        .call_blocking(|conn| {
+            let filler = "word ".repeat(200);
+            for i in 0..80 {
+                conn.execute(
+                    "INSERT INTO fts_notes (id, title, content, tags) VALUES (?1, ?2, ?3, '')",
+                    rusqlite::params![format!("n{i}"), format!("Note {i}"), &filler],
+                )
+                .map_err(|err| StorageError::Failed {
+                    what: err.to_string(),
+                })?;
+            }
+            conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);")
+                .map_err(|err| StorageError::Failed {
+                    what: err.to_string(),
+                })
+        })
+        .expect("seed index");
+    drop(opened);
+
+    let full_len = fs::metadata(&path).expect("meta").len();
+    assert!(full_len >= 16_384, "seeded index must span multiple pages");
+    // Keep page 1 (valid header + sqlite_master start) and truncate the tail.
+    let file = fs::OpenOptions::new()
+        .write(true)
+        .open(&path)
+        .expect("open");
+    file.set_len(4096).expect("truncate");
+    drop(file);
+
+    let reopened = open_or_rebuild(&path).expect("rebuilt");
+    assert!(
+        reopened.rebuild_reason.is_some(),
+        "truncated index.db must trigger rebuild"
+    );
+    assert!(
+        !named(dir.path(), "index.db.corrupt-").is_empty(),
+        "truncated file is moved aside"
+    );
+    assert_eq!(row_count(&reopened.db), 0);
+}

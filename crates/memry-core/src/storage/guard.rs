@@ -18,13 +18,27 @@
 //!
 //! Both checks open the file read-only and never write it.
 
+use std::cell::Cell;
+use std::fs::File;
+use std::io::Read as _;
 use std::path::Path;
 use std::time::Duration;
 
 use rusqlite::{Connection, ErrorCode, OpenFlags};
 
 use crate::api::errors::StorageError;
+use crate::storage::clean_close::header_claims_more_than_file;
 use crate::storage::pragmas::BUSY_TIMEOUT_MS;
+
+thread_local! {
+    static THREAD_QUICK_CHECK_RUNS: Cell<usize> = const { Cell::new(0) };
+}
+
+/// Number of `PRAGMA quick_check(1)` statements executed on the calling thread.
+#[doc(hidden)]
+pub fn thread_quick_check_runs() -> usize {
+    THREAD_QUICK_CHECK_RUNS.with(Cell::get)
+}
 
 /// Whether SQLite is saying the file itself is not a usable database
 /// (`SQLITE_CORRUPT*` or `SQLITE_NOTADB`), as opposed to being unable to look.
@@ -106,12 +120,35 @@ fn refuse_foreign_schema_or_damaged_within(
         Ok(true) => Err(StorageError::ForeignSchema {
             path: path.display().to_string(),
         }),
-        Ok(false) => Ok(false),
+        Ok(false) => header_looks_truncated(path),
         Err(err) if is_damage(&err) => Ok(true),
         Err(err) => Err(StorageError::Failed {
             what: format!("could not inspect {}: {err}", path.display()),
         }),
     }
+}
+
+/// Fast O(1) header check for truncated or non-SQLite files whose first page
+/// still answered `sqlite_master`. Only runs after `open_probe` and the
+/// drizzle check succeeded.
+fn header_looks_truncated(path: &Path) -> Result<bool, StorageError> {
+    let unreadable = |err: &dyn std::fmt::Display| StorageError::Failed {
+        what: format!("could not inspect {}: {err}", path.display()),
+    };
+    let meta = match std::fs::metadata(path) {
+        Ok(meta) if meta.len() > 0 => meta,
+        Ok(_) => return Ok(false),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(false),
+        Err(err) => return Err(unreadable(&err)),
+    };
+    if meta.len() < 100 {
+        return Ok(true);
+    }
+    let mut header = [0u8; 100];
+    File::open(path)
+        .and_then(|mut f| f.read_exact(&mut header))
+        .map_err(|err| unreadable(&err))?;
+    Ok(header_claims_more_than_file(&header, meta.len()))
 }
 
 /// `PRAGMA quick_check(1)` on an existing file, without opening it for writing.
@@ -122,6 +159,15 @@ fn refuse_foreign_schema_or_damaged_within(
 /// `journal_mode`, which rewrites the file header, and a file reported corrupt
 /// should be exactly as it was found.
 pub fn check_integrity(path: &Path) -> Result<(), StorageError> {
+    check_integrity_cancellable(path, || false)
+}
+
+/// [`check_integrity`] with a cancellation predicate checked every 4,096 SQLite
+/// VM instructions so a post-open background check aborts promptly on vault close.
+pub fn check_integrity_cancellable(
+    path: &Path,
+    is_cancelled: impl Fn() -> bool + Send + 'static,
+) -> Result<(), StorageError> {
     let corrupt = || StorageError::Corrupt {
         path: path.display().to_string(),
     };
@@ -130,7 +176,17 @@ pub fn check_integrity(path: &Path) -> Result<(), StorageError> {
         Probe::Damaged => return Err(corrupt()),
         Probe::Open(conn) => conn,
     };
-    match conn.query_row("PRAGMA quick_check(1)", [], |row| row.get::<_, String>(0)) {
+    conn.progress_handler(4096, Some(is_cancelled))
+        .map_err(|err| StorageError::Failed {
+            what: format!(
+                "could not install progress handler on {}: {err}",
+                path.display()
+            ),
+        })?;
+    THREAD_QUICK_CHECK_RUNS.with(|c| c.set(c.get() + 1));
+    let verdict = conn.query_row("PRAGMA quick_check(1)", [], |row| row.get::<_, String>(0));
+    let _ = conn.progress_handler(0, None::<fn() -> bool>);
+    match verdict {
         Ok(verdict) if verdict == "ok" => Ok(()),
         Ok(_) => Err(corrupt()),
         Err(err) if is_damage(&err) => Err(corrupt()),

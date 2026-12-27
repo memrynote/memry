@@ -5,7 +5,10 @@
 //! `index.db` is derived from `data.db`, so recreating it can never cost a row of
 //! user data. Four things send a file to a rebuild:
 //!
-//! - `quick_check` reports damage, or SQLite says it is not a database;
+//! - the header/truncation/schema probe or open reports damage, or SQLite says it
+//!   is not a database (full-file `PRAGMA quick_check(1)` is skipped at open
+//!   because it re-tokenizes all of `fts_notes`; runtime FTS5 corruption is
+//!   repaired on demand by `domain::search::fts_repair`);
 //! - the stored `user_version` is **newer** than this build writes, i.e. a newer
 //!   build created it and an older one opened it;
 //! - an in-place migration fails with a defect of its own (a SQL error or a
@@ -122,6 +125,10 @@ fn ensure_vectors(conn: &mut rusqlite::Connection) -> Result<Option<Rebuild>, St
             }
             Ok(None)
         }
+        Err(err) if is_damage(&err) => Ok(Some(Rebuild {
+            label: "corrupt",
+            reason: format!("vector table corrupt: {err}"),
+        })),
         Err(err) if is_migration_defect(&err) => Ok(Some(Rebuild {
             label: "old",
             reason: format!("vector table: {err}"),
@@ -133,9 +140,17 @@ fn ensure_vectors(conn: &mut rusqlite::Connection) -> Result<Option<Rebuild>, St
 }
 
 fn open_tables(path: &Path, set_aside: bool) -> Result<OpenedIndex, StorageError> {
-    guard::refuse_foreign_schema(path)?;
+    let schema_damaged = guard::refuse_foreign_schema_or_damaged(path)?;
     let rebuild_reason = if path.exists() {
-        match inspect(path)? {
+        let inspected = if schema_damaged {
+            Err(Rebuild {
+                label: "corrupt",
+                reason: "index.db header or schema is damaged".to_owned(),
+            })
+        } else {
+            inspect(path)?
+        };
+        match inspected {
             Ok(db) => {
                 return Ok(OpenedIndex {
                     db,
@@ -181,28 +196,16 @@ fn inspect(path: &Path) -> Result<Result<Db, Rebuild>, StorageError> {
     };
 
     let verdict = db.call_blocking(|conn| {
-        match conn.query_row("PRAGMA quick_check(1)", [], |row| row.get::<_, String>(0)) {
-            Ok(check) if check == "ok" => {}
-            Ok(check) => {
+        let found = match migrations::user_version(conn) {
+            Ok(version) => version,
+            Err(err) if err.is_corrupt() => {
                 return Ok(Some(Rebuild {
                     label: "corrupt",
-                    reason: format!("integrity check reported {check}"),
+                    reason: format!("could not read user_version: {err}"),
                 }));
             }
-            Err(err) if is_damage(&err) => {
-                return Ok(Some(Rebuild {
-                    label: "corrupt",
-                    reason: format!("integrity check failed: {err}"),
-                }));
-            }
-            Err(err) => {
-                return Err(StorageError::Failed {
-                    what: format!("integrity check did not finish: {err}"),
-                });
-            }
-        }
-
-        let found = migrations::user_version(conn)?;
+            Err(err) => return Err(err),
+        };
         let expected = migrations::latest_version(INDEX_MIGRATIONS);
         if found > expected {
             return Ok(Some(Rebuild {
@@ -214,14 +217,31 @@ fn inspect(path: &Path) -> Result<Result<Db, Rebuild>, StorageError> {
         }
         let mut found = found;
         for (version, table) in MAIN_TABLES {
-            if found < version || has_table(conn, table)? {
+            if found < version {
                 continue;
+            }
+            match has_table(conn, table) {
+                Ok(true) => continue,
+                Ok(false) => {}
+                Err(err) if err.is_corrupt() => {
+                    return Ok(Some(Rebuild {
+                        label: "corrupt",
+                        reason: format!("schema check failed: {err}"),
+                    }));
+                }
+                Err(err) => return Err(err),
             }
             if version == 4 && FEAT_BEFORE_FILE_TEXT.contains(&found) {
                 match insert_file_text(conn, found) {
                     Ok(repaired) => {
                         found = repaired;
                         continue;
+                    }
+                    Err(err) if is_damage(&err) => {
+                        return Ok(Some(Rebuild {
+                            label: "corrupt",
+                            reason: format!("{table} repair hit corruption at {found}: {err}"),
+                        }));
                     }
                     Err(err) if is_migration_defect(&err) => {
                         return Ok(Some(Rebuild {
@@ -247,7 +267,15 @@ fn inspect(path: &Path) -> Result<Result<Db, Rebuild>, StorageError> {
             // A defect in the migration itself will fail again next launch. A
             // lock, an I/O error or a full disk will not, and is no reason to
             // throw the index away.
-            return if is_migration_defect(&failure.error) {
+            return if is_damage(&failure.error) {
+                Ok(Some(Rebuild {
+                    label: "corrupt",
+                    reason: format!(
+                        "in-place migration from {found} to {expected} hit corruption: {}",
+                        StorageError::from(failure)
+                    ),
+                }))
+            } else if is_migration_defect(&failure.error) {
                 Ok(Some(Rebuild {
                     label: "old",
                     reason: format!(
