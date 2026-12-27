@@ -48,8 +48,12 @@ use behind::body_moved_after_stamp;
 
 pub use behind::{behind_bodies, behind_body};
 pub use large::{is_large_file, set_large_file};
+pub(crate) use marks::write as write_mark;
 pub use marks::{LogMark, StampMark, mark_unmarked, stamped_mark};
-pub use queries::{by_filename_lower, rows_of_deleted_notes};
+pub use queries::{
+    FolderNoteInfo, by_filename_lower, has_path_within, list_folder_move_info, list_within_folder,
+    rows_of_deleted_notes,
+};
 pub use text_files::{FiledTextFile, filed_text_files, gone_notes, markdown_notes};
 #[cfg(feature = "markdown")]
 pub use unfiled::days_wait;
@@ -189,9 +193,8 @@ pub fn upsert_stats_as(
     mark: StampMark,
 ) -> Result<(), StorageError> {
     let tx = nested_tx::begin(conn).map_err(failed)?;
-    for stat in stats {
-        check_path(&stat.path)?;
-        tx.execute(
+    let mut upsert = tx
+        .prepare_cached(
             "INSERT INTO note_files
                (note_id, path, file_type, mime_type, file_size, content_hash, indexed_at)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
@@ -199,7 +202,12 @@ pub fn upsert_stats_as(
                path = excluded.path, file_type = excluded.file_type,
                mime_type = excluded.mime_type, file_size = excluded.file_size,
                content_hash = excluded.content_hash, indexed_at = excluded.indexed_at",
-            params![
+        )
+        .map_err(failed)?;
+    for stat in stats {
+        check_path(&stat.path)?;
+        upsert
+            .execute(params![
                 stat.note_id,
                 stat.path,
                 stat.file_type,
@@ -207,12 +215,12 @@ pub fn upsert_stats_as(
                 stat.file_size,
                 stat.content_hash,
                 stat.indexed_at
-            ],
-        )
-        .map_err(path_taken(&stat.path))?;
+            ])
+            .map_err(path_taken(&stat.path))?;
         write_file_hash(&tx, &stat.note_id, stat.file_hash.as_deref())?;
         marks::write(&tx, &stat.note_id, stat.indexed_at, mark)?;
     }
+    drop(upsert);
     tx.commit().map_err(failed)
 }
 
@@ -230,15 +238,15 @@ fn write_file_hash(
     file_hash: Option<&str>,
 ) -> Result<(), StorageError> {
     match file_hash {
-        Some(hash) => conn.execute(
-            "INSERT INTO note_file_hashes (note_id, file_hash) VALUES (?1, ?2)
-             ON CONFLICT(note_id) DO UPDATE SET file_hash = excluded.file_hash",
-            params![note_id, hash],
-        ),
-        None => conn.execute(
-            "DELETE FROM note_file_hashes WHERE note_id = ?1",
-            params![note_id],
-        ),
+        Some(hash) => conn
+            .prepare_cached(
+                "INSERT INTO note_file_hashes (note_id, file_hash) VALUES (?1, ?2)
+                 ON CONFLICT(note_id) DO UPDATE SET file_hash = excluded.file_hash",
+            )
+            .and_then(|mut s| s.execute(params![note_id, hash])),
+        None => conn
+            .prepare_cached("DELETE FROM note_file_hashes WHERE note_id = ?1")
+            .and_then(|mut s| s.execute(params![note_id])),
     }
     .map(|_| ())
     .map_err(failed)

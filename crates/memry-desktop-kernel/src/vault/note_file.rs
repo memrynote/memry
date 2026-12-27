@@ -141,12 +141,22 @@ fn read_bytes(vault: &Path, rel: &str) -> Result<Option<Vec<u8>>, NoteFileError>
     Ok(Some(bytes))
 }
 
-/// The note at `rel`, or `None` when the file does not exist.
-pub fn read_note(vault: &Path, rel: &str) -> Result<Option<NoteFile>, NoteFileError> {
+/// The UTF-8 text of the note at `rel`, or `None` when the file does not exist.
+/// Skips computing [`content_hash`] for read-only callers that only scan the text.
+pub fn read_note_text(vault: &Path, rel: &str) -> Result<Option<String>, NoteFileError> {
     let Some(bytes) = read_bytes(vault, rel)? else {
         return Ok(None);
     };
-    let raw = String::from_utf8(bytes).map_err(|_| NoteFileError::NotUtf8)?;
+    String::from_utf8(bytes)
+        .map(Some)
+        .map_err(|_| NoteFileError::NotUtf8)
+}
+
+/// The note at `rel`, or `None` when the file does not exist.
+pub fn read_note(vault: &Path, rel: &str) -> Result<Option<NoteFile>, NoteFileError> {
+    let Some(raw) = read_note_text(vault, rel)? else {
+        return Ok(None);
+    };
     let hash = content_hash(&raw);
     Ok(Some(NoteFile { raw, hash }))
 }

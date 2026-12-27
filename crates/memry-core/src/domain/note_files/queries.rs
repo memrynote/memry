@@ -5,8 +5,107 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use rusqlite::{Connection, params};
 
-use super::{COLUMNS, NoteFile, failed, row_to_file};
+use super::{COLUMNS, NoteFile, ROWS, failed, row_to_file};
 use crate::api::errors::StorageError;
+
+/// One `note_files` row under a folder prefix with the metadata `folder_move` needs
+/// (`file_type`, live note title, and journal date if the id is a journal entry).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FolderNoteInfo {
+    pub note_id: String,
+    pub path: String,
+    pub file_type: String,
+    pub title: String,
+    pub journal_date: Option<String>,
+}
+
+/// Exclusive/inclusive `BINARY`-collated UTF-8 bounds for every path strictly under `folder/`.
+/// `'/' + 1 == '0'`: a path satisfies `path >= low && path < high` iff it starts with `"{folder}/"`.
+fn folder_prefix_bounds(folder: &str) -> Option<(String, String)> {
+    let folder = folder.strip_suffix('/').unwrap_or(folder);
+    if folder.is_empty() {
+        return None;
+    }
+    let mut low = String::with_capacity(folder.len() + 1);
+    low.push_str(folder);
+    low.push('/');
+    let mut high = String::with_capacity(folder.len() + 1);
+    high.push_str(folder);
+    high.push('0');
+    Some((low, high))
+}
+
+/// Every `note_files` row strictly under `folder/` with its live note title (empty when not a
+/// live note) and journal date (live or deleted, matching [`crate::domain::journal::date_of`]),
+/// using the `UNIQUE(path)` B-tree range scan (`path >= '{folder}/' AND path < '{folder}0'`).
+pub fn list_folder_move_info(
+    conn: &Connection,
+    folder: &str,
+) -> Result<Vec<FolderNoteInfo>, StorageError> {
+    let Some((low, high)) = folder_prefix_bounds(folder) else {
+        return Ok(Vec::new());
+    };
+    let mut statement = conn
+        .prepare_cached(
+            "SELECT f.note_id, f.path, f.file_type, COALESCE(n.title, ''), j.date
+               FROM note_files f
+               LEFT JOIN notes n ON n.id = f.note_id AND n.deleted_at IS NULL
+               LEFT JOIN journal_entries j ON j.id = f.note_id
+              WHERE f.path >= ?1 AND f.path < ?2",
+        )
+        .map_err(failed)?;
+    statement
+        .query_map(params![low, high], |row| {
+            Ok(FolderNoteInfo {
+                note_id: row.get(0)?,
+                path: row.get(1)?,
+                file_type: row.get(2)?,
+                title: row.get(3)?,
+                journal_date: row.get(4)?,
+            })
+        })
+        .map_err(failed)?
+        .collect::<Result<_, _>>()
+        .map_err(failed)
+}
+
+/// Every `note_files` row at `folder` or strictly under `folder/`, using `UNIQUE(path)` seeks.
+pub fn list_within_folder(conn: &Connection, folder: &str) -> Result<Vec<NoteFile>, StorageError> {
+    let folder = folder.strip_suffix('/').unwrap_or(folder);
+    let Some((low, high)) = folder_prefix_bounds(folder) else {
+        return Ok(Vec::new());
+    };
+    let mut statement = conn
+        .prepare_cached(&format!(
+            "SELECT {COLUMNS} FROM {ROWS} WHERE f.path = ?1
+             UNION ALL
+             SELECT {COLUMNS} FROM {ROWS} WHERE f.path >= ?2 AND f.path < ?3"
+        ))
+        .map_err(failed)?;
+    statement
+        .query_map(params![folder, low, high], row_to_file)
+        .map_err(failed)?
+        .collect::<Result<_, _>>()
+        .map_err(failed)
+}
+
+/// Whether any `note_files` row sits at `folder` or strictly under `folder/`, using `UNIQUE(path)`
+/// seeks.
+pub fn has_path_within(conn: &Connection, folder: &str) -> Result<bool, StorageError> {
+    let folder = folder.strip_suffix('/').unwrap_or(folder);
+    let Some((low, high)) = folder_prefix_bounds(folder) else {
+        return Ok(false);
+    };
+    let mut statement = conn
+        .prepare_cached(
+            "SELECT EXISTS(SELECT 1 FROM note_files WHERE path = ?1)
+                 OR EXISTS(SELECT 1 FROM note_files WHERE path >= ?2 AND path < ?3)",
+        )
+        .map_err(failed)?;
+    statement
+        .query_row(params![folder, low, high], |row| row.get(0))
+        .map_err(failed)
+}
 
 /// The markdown rows of tombstoned notes and journal days, by path, each with whether its note
 /// is owed a move ([`crate::domain::notes::identity::owed_places`]): files a deletion on
@@ -94,4 +193,253 @@ pub fn by_filename_lower(
         }
     }
     Ok(found)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::domain::journal;
+    use crate::domain::note_files::{self, NoteFileStat, StampMark};
+    use crate::domain::notes::{self, NewNote};
+    use crate::storage::migrations::{DATA_MIGRATIONS, run};
+
+    const NOW: i64 = 1_760_000_000_000;
+
+    fn migrated() -> Connection {
+        let mut conn = Connection::open_in_memory().expect("open");
+        run(&mut conn, DATA_MIGRATIONS).expect("migrate");
+        conn
+    }
+
+    fn stat(note_id: &str, path: &str, file_type: &str) -> NoteFileStat {
+        NoteFileStat {
+            note_id: note_id.to_owned(),
+            path: path.to_owned(),
+            file_type: file_type.to_owned(),
+            mime_type: None,
+            file_size: Some(10),
+            content_hash: Some("h".to_owned()),
+            file_hash: Some("h".to_owned()),
+            indexed_at: NOW,
+        }
+    }
+
+    fn eqp(conn: &Connection, sql: &str, params: &[&str]) -> Vec<String> {
+        let mut stmt = conn
+            .prepare(&format!("EXPLAIN QUERY PLAN {sql}"))
+            .expect("eqp prepare");
+        stmt.query_map(rusqlite::params_from_iter(params.iter()), |row| {
+            row.get::<_, String>(3)
+        })
+        .expect("eqp query")
+        .collect::<Result<Vec<_>, _>>()
+        .expect("eqp collect")
+    }
+
+    #[test]
+    fn folder_prefix_queries_handle_sibling_traps_unicode_and_metadata() {
+        let conn = migrated();
+        for (id, title, folder) in [
+            ("n1", "Root Note", Some("foo")),
+            ("n2", "Deep Note", Some("foo/sub")),
+            ("n3", "Deleted Note", Some("foo")),
+            ("n4", "Dash Sibling", Some("foo-bar")),
+            ("n5", "Dot Sibling", Some("foo.bak")),
+            ("n6", "Zero Sibling", Some("foo0")),
+            ("n7", "Word Sibling", Some("foobar")),
+            ("n8", "Cafe NFC", Some("Caf\u{e9}")),
+            ("n9", "Cafe NFD", Some("Cafe\u{301}")),
+            ("n10", "Cjk", Some("日本語")),
+        ] {
+            let new = NewNote {
+                id,
+                title,
+                folder_path: folder,
+                content: "",
+                tags: &[],
+                properties: None,
+                emoji: None,
+            };
+            notes::create(&conn, &new, "dev", NOW).expect("create note");
+        }
+        notes::delete(&conn, "n3", "dev", NOW + 1).expect("tombstone n3");
+        let day = journal::open_day(&conn, "2026-04-01", "dev", NOW).expect("open day");
+
+        note_files::upsert_stats_as(
+            &conn,
+            &[
+                stat("n1", "foo/Root Note.md", "markdown"),
+                stat("n2", "foo/sub/Deep Note.md", "markdown"),
+                stat("n3", "foo/Deleted Note.md", "markdown"),
+                stat("bin1", "foo/Doc.pdf", "pdf"),
+                stat(&day.id, "foo/2026-04-01.md", "markdown"),
+                stat("n4", "foo-bar/Dash Sibling.md", "markdown"),
+                stat("n5", "foo.bak/Dot Sibling.md", "markdown"),
+                stat("n6", "foo0/Zero Sibling.md", "markdown"),
+                stat("n7", "foobar/Word Sibling.md", "markdown"),
+                stat("n8", "Caf\u{e9}/Cafe NFC.md", "markdown"),
+                stat("n9", "Cafe\u{301}/Cafe NFD.md", "markdown"),
+                stat("n10", "日本語/Cjk.md", "markdown"),
+            ],
+            StampMark::Now,
+        )
+        .expect("upsert stats");
+
+        let mut moved = list_folder_move_info(&conn, "foo").expect("list_folder_move_info");
+        moved.sort_by(|a, b| a.path.cmp(&b.path));
+        assert_eq!(
+            moved,
+            vec![
+                FolderNoteInfo {
+                    note_id: day.id.clone(),
+                    path: "foo/2026-04-01.md".to_owned(),
+                    file_type: "markdown".to_owned(),
+                    title: String::new(),
+                    journal_date: Some("2026-04-01".to_owned()),
+                },
+                FolderNoteInfo {
+                    note_id: "n3".to_owned(),
+                    path: "foo/Deleted Note.md".to_owned(),
+                    file_type: "markdown".to_owned(),
+                    title: String::new(),
+                    journal_date: None,
+                },
+                FolderNoteInfo {
+                    note_id: "bin1".to_owned(),
+                    path: "foo/Doc.pdf".to_owned(),
+                    file_type: "pdf".to_owned(),
+                    title: String::new(),
+                    journal_date: None,
+                },
+                FolderNoteInfo {
+                    note_id: "n1".to_owned(),
+                    path: "foo/Root Note.md".to_owned(),
+                    file_type: "markdown".to_owned(),
+                    title: "Root Note".to_owned(),
+                    journal_date: None,
+                },
+                FolderNoteInfo {
+                    note_id: "n2".to_owned(),
+                    path: "foo/sub/Deep Note.md".to_owned(),
+                    file_type: "markdown".to_owned(),
+                    title: "Deep Note".to_owned(),
+                    journal_date: None,
+                },
+            ]
+        );
+
+        // Exact UTF-8 prefix separation: NFC and NFD folders do not bleed into each other.
+        assert_eq!(
+            list_folder_move_info(&conn, "Caf\u{e9}")
+                .unwrap()
+                .iter()
+                .map(|r| r.note_id.as_str())
+                .collect::<Vec<_>>(),
+            vec!["n8"]
+        );
+        assert_eq!(
+            list_folder_move_info(&conn, "Cafe\u{301}")
+                .unwrap()
+                .iter()
+                .map(|r| r.note_id.as_str())
+                .collect::<Vec<_>>(),
+            vec!["n9"]
+        );
+        assert_eq!(
+            list_folder_move_info(&conn, "日本語")
+                .unwrap()
+                .iter()
+                .map(|r| r.note_id.as_str())
+                .collect::<Vec<_>>(),
+            vec!["n10"]
+        );
+        assert!(list_folder_move_info(&conn, "").unwrap().is_empty());
+
+        let mut within = list_within_folder(&conn, "foo").expect("list_within_folder");
+        within.sort_by(|a, b| a.path.cmp(&b.path));
+        assert_eq!(within.len(), 5);
+        assert!(has_path_within(&conn, "foo").unwrap());
+        assert!(!has_path_within(&conn, "fo").unwrap());
+        assert!(!has_path_within(&conn, "missing").unwrap());
+        assert!(!has_path_within(&conn, "").unwrap());
+    }
+
+    #[test]
+    fn folder_prefix_queries_use_unique_path_index_before_and_after_analyze() {
+        let conn = migrated();
+        let stats: Vec<NoteFileStat> = (0..200)
+            .map(|i| {
+                stat(
+                    &format!("n{i}"),
+                    &format!("dir{:02}/note{i}.md", i % 20),
+                    "markdown",
+                )
+            })
+            .collect();
+        note_files::upsert_stats_as(&conn, &stats, StampMark::Now).expect("seed");
+
+        for pass in ["before ANALYZE", "after ANALYZE"] {
+            if pass == "after ANALYZE" {
+                conn.execute_batch("ANALYZE").expect("analyze");
+            }
+            let move_plan = eqp(
+                &conn,
+                "SELECT f.note_id, f.path, f.file_type, COALESCE(n.title, ''), j.date
+                   FROM note_files f
+                   LEFT JOIN notes n ON n.id = f.note_id AND n.deleted_at IS NULL
+                   LEFT JOIN journal_entries j ON j.id = f.note_id
+                  WHERE f.path >= ?1 AND f.path < ?2",
+                &["dir01/", "dir010"],
+            );
+            assert!(
+                move_plan
+                    .iter()
+                    .any(|s| s.contains("SEARCH f USING INDEX sqlite_autoindex_note_files_2")),
+                "{pass}: {move_plan:#?}"
+            );
+            assert!(
+                !move_plan.iter().any(|s| s.starts_with("SCAN f")),
+                "{pass}: {move_plan:#?}"
+            );
+
+            let within_plan = eqp(
+                &conn,
+                &format!(
+                    "SELECT {COLUMNS} FROM {ROWS} WHERE f.path = ?1
+                     UNION ALL
+                     SELECT {COLUMNS} FROM {ROWS} WHERE f.path >= ?2 AND f.path < ?3"
+                ),
+                &["dir01", "dir01/", "dir010"],
+            );
+            assert!(
+                within_plan
+                    .iter()
+                    .filter(|s| s.contains("SEARCH f USING INDEX sqlite_autoindex_note_files_2"))
+                    .count()
+                    >= 2,
+                "{pass}: {within_plan:#?}"
+            );
+            assert!(
+                !within_plan.iter().any(|s| s.starts_with("SCAN f")),
+                "{pass}: {within_plan:#?}"
+            );
+
+            let has_plan = eqp(
+                &conn,
+                "SELECT EXISTS(SELECT 1 FROM note_files WHERE path = ?1)
+                     OR EXISTS(SELECT 1 FROM note_files WHERE path >= ?2 AND path < ?3)",
+                &["dir01", "dir01/", "dir010"],
+            );
+            assert!(
+                has_plan
+                    .iter()
+                    .filter(|s| s.contains(
+                        "SEARCH note_files USING COVERING INDEX sqlite_autoindex_note_files_2"
+                    ))
+                    .count()
+                    >= 2,
+                "{pass}: {has_plan:#?}"
+            );
+        }
+    }
 }

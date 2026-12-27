@@ -145,83 +145,146 @@ fn forward(text: &str, at: usize, radius: usize) -> usize {
         .map_or(at, |(i, c)| at + i + c.len_utf8())
 }
 
+/// Appends `count` ASCII space bytes without intermediate heap allocations.
+fn push_spaces(out: &mut String, mut count: usize) {
+    const SPACES: &str = "                                                                ";
+    while count > 0 {
+        let chunk = count.min(SPACES.len());
+        out.push_str(&SPACES[..chunk]);
+        count -= chunk;
+    }
+}
+
+/// Appends `run` with every non-`\n` character replaced by `c.len_utf16()` ASCII spaces,
+/// preserving exact UTF-16 offsets with zero per-character allocations.
+fn push_blank_into(out: &mut String, run: &str) {
+    if run.is_ascii() {
+        let mut rest = run;
+        while let Some(nl) = rest.as_bytes().iter().position(|&b| b == b'\n') {
+            push_spaces(out, nl);
+            out.push('\n');
+            rest = &rest[nl + 1..];
+        }
+        push_spaces(out, rest.len());
+        return;
+    }
+    for c in run.chars() {
+        if c == '\n' {
+            out.push('\n');
+        } else if c.len_utf16() == 1 {
+            out.push(' ');
+        } else {
+            out.push_str("  ");
+        }
+    }
+}
+
+fn blank_string(run: &str) -> String {
+    let mut out = String::with_capacity(run.len());
+    push_blank_into(&mut out, run);
+    out
+}
+
 /// `maskMarkdown`: code, comments and linked runs blanked, every UTF-16 unit to a space.
 fn mask(markdown: &str) -> String {
-    let blank = |run: &str| -> String {
-        run.chars()
-            .map(|c| {
-                if c == '\n' {
-                    "\n".to_owned()
-                } else {
-                    " ".repeat(c.len_utf16())
-                }
-            })
-            .collect()
-    };
     let masked = replace_markdown_comments(
         &mask_markdown_code(markdown, LegacyReading::default()),
-        &mut |source, _, _| blank(source),
+        &mut |source, _, _| blank_string(source),
         "<!--",
         "<!--",
         LegacyReading::default(),
     );
-    let mut out = String::with_capacity(masked.len());
-    let mut at = 0;
+    let bytes = masked.as_bytes();
+    let mut out: Option<String> = None;
     let mut last = 0;
-    while at < masked.len() {
-        if let Some(end) = linked_run(&masked, at) {
-            out.push_str(&masked[last..at]);
-            out.push_str(&blank(&masked[at..end]));
-            at = end;
+    let mut scan = 0;
+    while let Some(rel) = bytes[scan..].iter().position(|&b| b == b'[' || b == b':') {
+        let pos = scan + rel;
+        let matched = if bytes[pos] == b'[' {
+            bracket_run(&masked, pos).map(|end| {
+                let start = if pos > last && bytes[pos - 1] == b'!' {
+                    pos - 1
+                } else {
+                    pos
+                };
+                (start, end)
+            })
+        } else if bytes[pos..].starts_with(b"://") {
+            url_run(&masked, last, pos)
+        } else {
+            None
+        };
+        if let Some((start, end)) = matched {
+            let buf = out.get_or_insert_with(|| String::with_capacity(masked.len()));
+            buf.push_str(&masked[last..start]);
+            push_blank_into(buf, &masked[start..end]);
             last = end;
-            continue;
+            scan = end;
+        } else {
+            scan = pos + 1;
         }
-        at += masked[at..].chars().next().map_or(1, char::len_utf8);
     }
-    out.push_str(&masked[last..]);
-    out
+    match out {
+        Some(mut buf) => {
+            buf.push_str(&masked[last..]);
+            buf
+        }
+        None => masked,
+    }
 }
 
-/// The end of the `LINKED_RUNS` match at `at`, if one starts there: a wiki link or embed, a
-/// markdown link or image, or a URL that starts a word.
-fn linked_run(text: &str, at: usize) -> Option<usize> {
-    let bracket = at + usize::from(text[at..].starts_with('!'));
-    if text[bracket..].starts_with('[') {
-        let not_bracket = |c: char| !matches!(c, '[' | ']' | '\n');
-        if text[bracket..].starts_with("[[") {
-            let close = run(text, bracket + 2, not_bracket);
-            if text[close..].starts_with("]]") {
-                return Some(close + 2);
-            }
+/// The end of a wiki link (`[[...]]`) or markdown link (`[...](...)`) whose `[` is at `bracket`.
+fn bracket_run(text: &str, bracket: usize) -> Option<usize> {
+    let not_bracket = |c: char| !matches!(c, '[' | ']' | '\n');
+    if text[bracket..].starts_with("[[") {
+        let close = run(text, bracket + 2, not_bracket);
+        if text[close..].starts_with("]]") {
+            return Some(close + 2);
         }
-        let close = run(text, bracket + 1, not_bracket);
-        if text[close..].starts_with("](") {
-            let end = run(text, close + 2, |c| {
-                !matches!(c, '(' | ')') && !is_js_whitespace(c)
-            });
-            if text[end..].starts_with(')') {
-                return Some(end + 1);
-            }
+    }
+    let close = run(text, bracket + 1, not_bracket);
+    if text[close..].starts_with("](") {
+        let end = run(text, close + 2, |c| {
+            !matches!(c, '(' | ')') && !is_js_whitespace(c)
+        });
+        if text[end..].starts_with(')') {
+            return Some(end + 1);
         }
+    }
+    None
+}
+
+/// The `(start, end)` of a URL whose `://` begins at `colon`, walking backward over valid scheme
+/// characters down to `floor` (the end of the prior match).
+fn url_run(text: &str, floor: usize, colon: usize) -> Option<(usize, usize)> {
+    let mut start = colon;
+    for (idx, c) in text[floor..colon].char_indices().rev() {
+        step();
+        if scheme_cont(c) {
+            start = floor + idx;
+        } else {
+            break;
+        }
+    }
+    if start == colon {
         return None;
     }
-    let first = text[at..].chars().next()?;
-    let before = text[..at].chars().next_back();
+    let first = text[start..].chars().next()?;
+    let before = text[..start].chars().next_back();
     if !scheme_letter(first)
         || before
             .is_some_and(|c| c.is_alphabetic() || c.is_numeric() || matches!(c, '+' | '.' | '-'))
     {
         return None;
     }
-    let colon = run(text, at + first.len_utf8(), |c| {
-        scheme_letter(c) || c.is_ascii_digit() || matches!(c, '+' | '.' | '-')
-    });
-    if !text[colon..].starts_with("://") {
-        return None;
-    }
-    Some(run(text, colon + 3, |c| {
+    let end = run(text, colon + 3, |c| {
         !is_js_whitespace(c) && !matches!(c, '<' | '>' | '(' | ')')
-    }))
+    });
+    Some((start, end))
+}
+
+fn scheme_cont(c: char) -> bool {
+    scheme_letter(c) || c.is_ascii_digit() || matches!(c, '+' | '.' | '-')
 }
 
 /// `[a-z]` under the `iu` flags: ASCII letters, and `ſ` and the Kelvin sign, which fold to `s`
@@ -243,6 +306,11 @@ fn run(text: &str, from: usize, keep: impl Fn(char) -> bool) -> usize {
 
 /// Maps ascending byte offsets of `masked` to the same UTF-16 offsets of `original`, in place.
 fn to_original(masked: &str, original: &str, offsets: &mut [usize]) {
+    // Masking never lengthens a character in UTF-8 (`blank(c).len() == c.len_utf16() <= c.len_utf8()`,
+    // strictly `<` for every non-ASCII character), so equal byte lengths guarantee identical offsets.
+    if offsets.is_empty() || masked.len() == original.len() {
+        return;
+    }
     let mut masked_chars = masked.char_indices().peekable();
     let mut original_chars = original.char_indices().peekable();
     let (mut masked_units, mut original_units) = (0, 0);
@@ -273,6 +341,90 @@ mod tests {
         names.iter().map(|name| (*name).to_owned()).collect()
     }
 
+    /// Reference implementation of the original char-by-char `mask()` for bit-exact parity tests.
+    fn reference_mask(markdown: &str) -> String {
+        fn ref_blank(run: &str) -> String {
+            run.chars()
+                .map(|c| {
+                    if c == '\n' {
+                        "\n".to_owned()
+                    } else {
+                        " ".repeat(c.len_utf16())
+                    }
+                })
+                .collect()
+        }
+        fn ref_run(text: &str, from: usize, keep: impl Fn(char) -> bool) -> usize {
+            text[from..]
+                .char_indices()
+                .find(|(_, c)| !keep(*c))
+                .map_or(text.len(), |(i, _)| from + i)
+        }
+        fn ref_linked_run(text: &str, at: usize) -> Option<usize> {
+            let bracket = at + usize::from(text[at..].starts_with('!'));
+            if text[bracket..].starts_with('[') {
+                let not_bracket = |c: char| !matches!(c, '[' | ']' | '\n');
+                if text[bracket..].starts_with("[[") {
+                    let close = ref_run(text, bracket + 2, not_bracket);
+                    if text[close..].starts_with("]]") {
+                        return Some(close + 2);
+                    }
+                }
+                let close = ref_run(text, bracket + 1, not_bracket);
+                if text[close..].starts_with("](") {
+                    let end = ref_run(text, close + 2, |c| {
+                        !matches!(c, '(' | ')') && !is_js_whitespace(c)
+                    });
+                    if text[end..].starts_with(')') {
+                        return Some(end + 1);
+                    }
+                }
+                return None;
+            }
+            let first = text[at..].chars().next()?;
+            let before = text[..at].chars().next_back();
+            if !scheme_letter(first)
+                || before.is_some_and(|c| {
+                    c.is_alphabetic() || c.is_numeric() || matches!(c, '+' | '.' | '-')
+                })
+            {
+                return None;
+            }
+            let colon = ref_run(text, at + first.len_utf8(), |c| {
+                scheme_letter(c) || c.is_ascii_digit() || matches!(c, '+' | '.' | '-')
+            });
+            if !text[colon..].starts_with("://") {
+                return None;
+            }
+            Some(ref_run(text, colon + 3, |c| {
+                !is_js_whitespace(c) && !matches!(c, '<' | '>' | '(' | ')')
+            }))
+        }
+
+        let masked = replace_markdown_comments(
+            &mask_markdown_code(markdown, LegacyReading::default()),
+            &mut |source, _, _| ref_blank(source),
+            "<!--",
+            "<!--",
+            LegacyReading::default(),
+        );
+        let mut out = String::with_capacity(masked.len());
+        let mut at = 0;
+        let mut last = 0;
+        while at < masked.len() {
+            if let Some(end) = ref_linked_run(&masked, at) {
+                out.push_str(&masked[last..at]);
+                out.push_str(&ref_blank(&masked[at..end]));
+                at = end;
+                last = end;
+                continue;
+            }
+            at += masked[at..].chars().next().map_or(1, char::len_utf8);
+        }
+        out.push_str(&masked[last..]);
+        out
+    }
+
     #[test]
     fn snippets_cut_with_an_ellipsis_and_read_white_space_as_spaces() {
         let text = format!("{}\tPlan\n{}", "a".repeat(70), "b".repeat(70));
@@ -287,5 +439,94 @@ mod tests {
             String::from_utf16(&units[context.link_start..context.link_end]).unwrap(),
             "Plan"
         );
+    }
+
+    #[test]
+    fn surrogate_emoji_urls_code_and_malformed_markdown_match_reference_bit_for_bit() {
+        let cases = [
+            "Plain text with Plan and no links or colons.",
+            "😀🚀 [[Plan 😀]] and [Plan 🚀](https://example.com/😀) then Plan!",
+            "<!-- Plan 😀\nmulti-line 🚀 --> Plan",
+            "`Plan 😀` and ```\nPlan 🚀\n``` then Plan",
+            "https://example.com/Plan😀 (Plan) <https://a.test/Plan> Plan",
+            "ſ://Plan and \u{212A}://Plan and 1http://Plan and éhttp://Plan",
+            "![[Plan]] ![img 😀](url) ![[a](b) ![[[Plan]] https://a![Plan](b)",
+            "[[x]]https://Plan [x](y)https://Plan [see https://Plan unclosed",
+            "a://b(c://d) 1://x://y foo[x](y)://bar a:b:c Plan",
+            "a://x![[Plan]] and https://example.com/a(Plan) and ![a](https://Plan",
+            "prefix 😀😀😀 Plan 😀😀😀 suffix",
+            &format!("<!-- {} --> Plan", "x".repeat(200)),
+        ];
+        for case in cases {
+            assert_eq!(
+                mask(case),
+                reference_mask(case),
+                "mask mismatch for {case:?}"
+            );
+            let mentions = find_unlinked_mentions(case, &names(&["Plan"]));
+            for m in &mentions {
+                assert_eq!(&case[m.start..m.end], m.text, "bad byte span in {case:?}");
+            }
+            let ctxs = mention_contexts(case, &mentions);
+            for (ctx, m) in ctxs.contexts.iter().zip(&mentions) {
+                let u: Vec<u16> = ctx.snippet.encode_utf16().collect();
+                assert_eq!(
+                    String::from_utf16(&u[ctx.link_start..ctx.link_end]).unwrap(),
+                    m.text,
+                    "bad utf16 span in {case:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn deterministic_fuzz_matches_reference_mask_bit_for_bit() {
+        let tokens = [
+            "Plan",
+            "[[",
+            "]]",
+            "[",
+            "]",
+            "![",
+            "!(",
+            "(",
+            ")",
+            "://",
+            ":",
+            "/",
+            "!",
+            " ",
+            "\n",
+            "`",
+            "```",
+            "<!--",
+            "-->",
+            "http",
+            "a+1.-",
+            "ſ",
+            "\u{212A}",
+            "é",
+            "😀",
+            "🚀",
+            "1",
+            "<",
+            ">",
+            "日本語",
+        ];
+        let mut seed: u64 = 0x9E37_79B9_7F4A_7C15;
+        let mut next = || {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            seed as usize
+        };
+        for _ in 0..1_000 {
+            let len = next() % 32;
+            let mut s = String::new();
+            for _ in 0..len {
+                s.push_str(tokens[next() % tokens.len()]);
+            }
+            assert_eq!(mask(&s), reference_mask(&s), "fuzz mismatch for {s:?}");
+        }
     }
 }

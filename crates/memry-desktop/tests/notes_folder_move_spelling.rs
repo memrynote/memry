@@ -261,3 +261,41 @@ fn a_name_two_folders_spell_in_case_only_renames_neither() {
     assert!(e.vault.join("work/Lower.md").exists());
     assert!(!e.vault.join("Projects").exists());
 }
+
+/// Moving or deleting `foo` carries/removes only `foo/` and its nested subfolders, never sibling
+/// folders whose names share the `foo` prefix (`foo-bar`, `foo0`).
+#[test]
+fn folder_move_and_delete_isolate_sibling_prefix_folders() {
+    let (mut e, notes, _store) = opened_with(move_to_trash);
+    let open = e.session.current().unwrap();
+    let in_foo = notes.create(&open, note("Inside", "foo")).unwrap().id;
+    let in_sub = notes.create(&open, note("Deep", "foo/sub")).unwrap().id;
+    let dash = notes.create(&open, note("Dash", "foo-bar")).unwrap().id;
+    let zero = notes.create(&open, note("Zero", "foo0")).unwrap().id;
+    e.drain();
+
+    notes.rename_folder(&open, "foo", "moved", |_| {}).unwrap();
+    assert_eq!(
+        rows(&e),
+        sorted(vec![
+            (dash.clone(), "foo-bar/Dash.md".to_owned()),
+            (zero.clone(), "foo0/Zero.md".to_owned()),
+            (in_foo.clone(), "moved/Inside.md".to_owned()),
+            (in_sub.clone(), "moved/sub/Deep.md".to_owned()),
+        ])
+    );
+
+    // Move back to `foo`, then delete `foo`: `foo-bar` and `foo0` must remain untouched.
+    notes.rename_folder(&open, "moved", "foo", |_| {}).unwrap();
+    notes.delete_folder(&open, "foo").unwrap();
+    assert!(!e.vault.join("foo").exists());
+    assert!(e.vault.join("foo-bar/Dash.md").exists());
+    assert!(e.vault.join("foo0/Zero.md").exists());
+    assert_eq!(
+        rows(&e),
+        sorted(vec![
+            (dash, "foo-bar/Dash.md".to_owned()),
+            (zero, "foo0/Zero.md".to_owned()),
+        ])
+    );
+}
