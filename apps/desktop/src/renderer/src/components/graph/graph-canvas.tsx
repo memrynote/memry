@@ -25,18 +25,12 @@ import {
 } from '@/lib/graph-categories'
 import { graphLabelRenderedSizeThreshold } from '@/lib/graph-labels'
 import {
-  refreshSigmaIfMeasurable,
   SIGMA_ALLOW_INVALID_CONTAINER,
   useRepaintSigmaWhenContainerRegainsWidth
 } from '@/lib/sigma-refresh'
 import { hasWebGLSupport } from '@/lib/webgl-support'
 import { RESTORED_ALPHA, type GraphPhysicsOptions, type NodePosition } from '@/lib/graph-physics'
-import {
-  LivePhysics,
-  SettledPhysics,
-  type LayoutChangeHandler,
-  type PhysicsHandle
-} from './physics-layout'
+import { LayoutManager, type LayoutChangeHandler, type PhysicsHandle } from './physics-layout'
 import { GraphPinMarkers } from './graph-pin-markers'
 import type { GraphFilterState } from '@/hooks/use-graph-filters'
 import { useTabActions } from '@/contexts/tabs'
@@ -50,6 +44,12 @@ import { GraphTooltip } from './graph-tooltip'
 import { GraphContextMenu, type ContextMenuState } from './graph-context-menu'
 import { GraphRenderUnavailable } from './graph-render-unavailable'
 import { readEdgeAttrs, readNodeAttrs } from './graph-node-attrs'
+import {
+  HoverFadeAnimator,
+  createDimmedColorCache,
+  createGraphHoverState,
+  type GraphHoverState
+} from './graph-hover'
 
 const ENTITY_TYPE_VISIBILITY: Record<string, keyof GraphFilterState> = {
   note: 'showNotes',
@@ -61,32 +61,6 @@ const ENTITY_TYPE_VISIBILITY: Record<string, keyof GraphFilterState> = {
 
 function resolveGraphVar(varName: string, fallback: string): string {
   return getComputedStyle(document.documentElement).getPropertyValue(varName).trim() || fallback
-}
-
-const HOVER_FADE_IN_MS = 250
-const HOVER_FADE_OUT_MS = 180
-
-function easeOutQuad(t: number): number {
-  return 1 - (1 - t) * (1 - t)
-}
-
-function lerpColor(from: string, to: string, t: number): string {
-  const a = from.startsWith('#') ? from.slice(1) : from
-  const b = to.startsWith('#') ? to.slice(1) : to
-  const [ar, ag, ab] = [
-    parseInt(a.slice(0, 2), 16),
-    parseInt(a.slice(2, 4), 16),
-    parseInt(a.slice(4, 6), 16)
-  ]
-  const [br, bg, bb] = [
-    parseInt(b.slice(0, 2), 16),
-    parseInt(b.slice(2, 4), 16),
-    parseInt(b.slice(4, 6), 16)
-  ]
-  const r = Math.round(ar + (br - ar) * t)
-  const g = Math.round(ag + (bg - ag) * t)
-  const bl = Math.round(ab + (bb - ab) * t)
-  return `#${((r << 16) | (g << 8) | bl).toString(16).padStart(6, '0')}`
 }
 
 interface GraphCanvasProps {
@@ -128,8 +102,7 @@ export function GraphCanvas({
   const [hoveredNode, setHoveredNode] = useState<string | null>(null)
   const [tooltipPos, setTooltipPos] = useState<{ x: number; y: number } | null>(null)
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null)
-  const fadeRef = useRef(0)
-  const hoverTargetRef = useRef<string | null>(null)
+  const hoverRef = useRef<GraphHoverState>(createGraphHoverState())
   const physicsHandleRef = useRef<PhysicsHandle | null>(null)
   const [linkDrag, setLinkDrag] = useState<LinkDragState | null>(null)
   const graphEdits = useGraphEdits()
@@ -157,11 +130,23 @@ export function GraphCanvas({
     savedLayout && Object.keys(savedLayout).length > 0 ? RESTORED_PHYSICS_OPTIONS : undefined
   )
 
-  const dimmedColor = useMemo(() => resolveGraphVar('--graph-dimmed-node', '#e4e4de'), [])
+  const dimmedColor = useMemo(
+    () => resolveGraphVar('--graph-dimmed-node', '#e4e4de'),
+    // oxlint-disable-next-line react/exhaustive-deps -- CSS variable updates on theme flip
+    [resolvedTheme]
+  )
 
-  const softEdgeColor = useMemo(() => resolveGraphVar('--graph-edge-soft', '#d5d3cd'), [])
+  const softEdgeColor = useMemo(
+    () => resolveGraphVar('--graph-edge-soft', '#d5d3cd'),
+    // oxlint-disable-next-line react/exhaustive-deps -- CSS variable updates on theme flip
+    [resolvedTheme]
+  )
 
-  const labelColor = useMemo(() => resolveGraphVar('--graph-label-color', '#1a1a1a'), [])
+  const labelColor = useMemo(
+    () => resolveGraphVar('--graph-label-color', '#1a1a1a'),
+    // oxlint-disable-next-line react/exhaustive-deps -- CSS variable updates on theme flip
+    [resolvedTheme]
+  )
 
   const colorBy = viewState?.colorBy ?? 'type'
   const collapsedIds = viewState?.collapsedCategoryIds
@@ -268,129 +253,163 @@ export function GraphCanvas({
     [categoryIndex, categoryColors, uncategorizedColor]
   )
 
+  const allEntityTypesVisible =
+    filterState.showNotes &&
+    filterState.showJournals &&
+    filterState.showTasks &&
+    filterState.showProjects &&
+    filterState.showTags
+  const showOrphans = filterState.showOrphans
+  const showCanvasEdges = filterState.showCanvasEdges
+  const selectedTagSet = useMemo(
+    () => (filterState.selectedTags.length > 0 ? new Set(filterState.selectedTags) : null),
+    [filterState.selectedTags]
+  )
+  const dimmedColorCache = useMemo(() => createDimmedColorCache(), [])
+
+  // Sigma shallow-clones graph attributes (`Object.assign({}, getNodeAttributes(key))`)
+  // before invoking reducers, so mutating `attrs` in place avoids 100k+ object allocations/frame.
   const nodeReducer = useCallback(
     (node: string, attrs: Record<string, unknown>): Partial<NodeDisplayData> => {
-      const { nodeType, tags, isOrphan, label } = readNodeAttrs(attrs)
-      const base = (
-        colorBy === 'tag-category' && nodeType !== 'group' && !attrs.isUnresolved
-          ? { ...attrs, color: categoryColorOf(node, tags) }
-          : attrs
-      ) as Partial<NodeDisplayData> & Record<string, unknown>
+      const reduced = attrs as Partial<NodeDisplayData> & Record<string, unknown>
+      const { nodeType, tags, isOrphan, label, isUnresolved } = readNodeAttrs(attrs)
 
-      const visKey = ENTITY_TYPE_VISIBILITY[nodeType]
-      if (visKey && !filterState[visKey]) {
-        return { ...base, hidden: true }
+      if (colorBy === 'tag-category' && nodeType !== 'group' && !isUnresolved) {
+        reduced.color = categoryColorOf(node, tags)
       }
 
-      if (isOrphan && !filterState.showOrphans) {
-        return { ...base, hidden: true }
-      }
-
-      if (filterState.selectedTags.length > 0) {
-        const hasMatchingTag = filterState.selectedTags.some((tag) => tags.includes(tag))
-        if (!hasMatchingTag) {
-          return { ...base, hidden: true }
+      if (!allEntityTypesVisible) {
+        const visKey = ENTITY_TYPE_VISIBILITY[nodeType]
+        if (visKey && !filterState[visKey]) {
+          reduced.hidden = true
+          return reduced
         }
       }
 
-      if (focusVisibleSet && !focusVisibleSet.has(node)) {
-        return { ...base, hidden: true }
+      if (!showOrphans && isOrphan) {
+        reduced.hidden = true
+        return reduced
       }
 
-      if (searchLower && label) {
-        const matches = label.toLowerCase().includes(searchLower)
-        if (matches) {
-          return {
-            ...base,
-            highlighted: true,
-            forceLabel: true,
-            zIndex: 1
+      if (selectedTagSet !== null) {
+        let hasMatchingTag = false
+        for (let i = 0; i < tags.length; i++) {
+          if (selectedTagSet.has(tags[i])) {
+            hasMatchingTag = true
+            break
           }
         }
-      }
-
-      const activeHover = hoverTargetRef.current
-      const fade = fadeRef.current
-
-      if (!activeHover || fade === 0) return base
-
-      const isHovered = node === activeHover
-      const isNeighbor =
-        graph.hasNode(activeHover) && graph.hasNode(node) && graph.areNeighbors(node, activeHover)
-
-      if (isHovered) {
-        return {
-          ...base,
-          highlighted: true,
-          forceLabel: true,
-          zIndex: 1
+        if (!hasMatchingTag) {
+          reduced.hidden = true
+          return reduced
         }
       }
-      if (isNeighbor) {
-        return base
+
+      if (focusVisibleSet !== null && !focusVisibleSet.has(node)) {
+        reduced.hidden = true
+        return reduced
       }
 
-      const originalColor = base.color || '#999'
-      return {
-        ...base,
-        label: fade > 0.5 ? '' : label,
-        color: lerpColor(originalColor, dimmedColor, fade),
-        zIndex: 0
+      if (searchLower && label?.toLowerCase().includes(searchLower)) {
+        reduced.highlighted = true
+        reduced.forceLabel = true
+        reduced.zIndex = 1
+        return reduced
       }
+
+      const hover = hoverRef.current
+      const activeHover = hover.target
+      const fade = hover.fade
+      if (!activeHover || fade === 0) return reduced
+
+      if (node === activeHover) {
+        reduced.highlighted = true
+        reduced.forceLabel = true
+        reduced.zIndex = 1
+        return reduced
+      }
+
+      if (hover.neighbors?.has(node)) return reduced
+
+      const originalColor = reduced.color || '#999999'
+      if (fade > 0.5) reduced.label = ''
+      reduced.color = dimmedColorCache.dim(originalColor, dimmedColor, fade)
+      reduced.zIndex = 0
+      return reduced
     },
-    [graph, filterState, focusVisibleSet, searchLower, dimmedColor, colorBy, categoryColorOf]
+    [
+      allEntityTypesVisible,
+      showOrphans,
+      selectedTagSet,
+      filterState,
+      focusVisibleSet,
+      searchLower,
+      dimmedColor,
+      dimmedColorCache,
+      colorBy,
+      categoryColorOf
+    ]
   )
 
   const edgeReducer = useCallback(
     (edge: string, attrs: Record<string, unknown>): Partial<EdgeDisplayData> => {
       if (!graph.hasEdge(edge)) return attrs
+      const reduced = attrs as Partial<EdgeDisplayData> & Record<string, unknown>
 
-      if (attrs.edgeType === 'canvas' && !filterState.showCanvasEdges) {
-        return { ...(attrs as Partial<EdgeDisplayData>), hidden: true }
+      if (!showCanvasEdges && reduced.edgeType === 'canvas') {
+        reduced.hidden = true
+        return reduced
       }
 
-      const [source, target] = graph.extremities(edge)
+      const hover = hoverRef.current
+      const activeHover = hover.target
+      const fade = hover.fade
+      const hasActiveHover = activeHover !== null && fade > 0 && hover.neighbors !== null
 
-      const sourceType = readNodeAttrs(graph.getNodeAttributes(source)).nodeType
-      const targetType = readNodeAttrs(graph.getNodeAttributes(target)).nodeType
+      if (!allEntityTypesVisible || focusVisibleSet !== null || hasActiveHover) {
+        const source = graph.source(edge)
+        const target = graph.target(edge)
 
-      const sourceVisKey = ENTITY_TYPE_VISIBILITY[sourceType]
-      const targetVisKey = ENTITY_TYPE_VISIBILITY[targetType]
-      if (
-        (sourceVisKey && !filterState[sourceVisKey]) ||
-        (targetVisKey && !filterState[targetVisKey])
-      ) {
-        return { ...(attrs as Partial<EdgeDisplayData>), hidden: true }
-      }
+        if (!allEntityTypesVisible) {
+          const sourceType = readNodeAttrs(graph.getNodeAttributes(source)).nodeType
+          const sourceVisKey = ENTITY_TYPE_VISIBILITY[sourceType]
+          if (sourceVisKey && !filterState[sourceVisKey]) {
+            reduced.hidden = true
+            return reduced
+          }
+          const targetType = readNodeAttrs(graph.getNodeAttributes(target)).nodeType
+          const targetVisKey = ENTITY_TYPE_VISIBILITY[targetType]
+          if (targetVisKey && !filterState[targetVisKey]) {
+            reduced.hidden = true
+            return reduced
+          }
+        }
 
-      if (focusVisibleSet && (!focusVisibleSet.has(source) || !focusVisibleSet.has(target))) {
-        return { ...(attrs as Partial<EdgeDisplayData>), hidden: true }
-      }
+        if (
+          focusVisibleSet !== null &&
+          (!focusVisibleSet.has(source) || !focusVisibleSet.has(target))
+        ) {
+          reduced.hidden = true
+          return reduced
+        }
 
-      const activeHover = hoverTargetRef.current
-      const fade = fadeRef.current
-
-      if (!activeHover || fade === 0 || !graph.hasNode(activeHover)) {
-        return {
-          ...(attrs as Partial<EdgeDisplayData>),
-          color: keepsOwnEdgeColor(attrs) ? readEdgeAttrs(attrs).color : softEdgeColor,
-          size: 1
+        if (hasActiveHover) {
+          if (source === activeHover || target === activeHover) {
+            const baseSize = readEdgeAttrs(attrs).size ?? 1
+            if (!keepsOwnEdgeColor(attrs)) reduced.color = softEdgeColor
+            reduced.size = 1 + (baseSize + 1) * fade
+            return reduced
+          }
+          reduced.hidden = true
+          return reduced
         }
       }
 
-      const connected = source === activeHover || target === activeHover
-      if (connected) {
-        const targetSize = (readEdgeAttrs(attrs).size ?? 1) + 2
-        return {
-          ...(attrs as Partial<EdgeDisplayData>),
-          color: keepsOwnEdgeColor(attrs) ? readEdgeAttrs(attrs).color : softEdgeColor,
-          size: 1 + (targetSize - 1) * fade
-        }
-      }
-
-      return { ...(attrs as Partial<EdgeDisplayData>), hidden: true }
+      if (!keepsOwnEdgeColor(attrs)) reduced.color = softEdgeColor
+      reduced.size = 1
+      return reduced
     },
-    [graph, filterState, focusVisibleSet, softEdgeColor]
+    [graph, showCanvasEdges, allEntityTypesVisible, filterState, focusVisibleSet, softEdgeColor]
   )
 
   const initialSigmaSettings = useMemo(
@@ -440,9 +459,11 @@ export function GraphCanvas({
           labelColor={labelColor}
         />
         <HoverFadeAnimator
+          graph={graph}
           hoveredNode={hoveredNode}
-          fadeRef={fadeRef}
-          hoverTargetRef={hoverTargetRef}
+          hoverRef={hoverRef}
+          reduceMotion={Boolean(reduceMotion)}
+          revision={revision}
         />
         <LayoutManager
           layout={graphSettings.layout}
@@ -706,64 +727,6 @@ function ContextMenuWithTabAction({
   )
 }
 
-function HoverFadeAnimator({
-  hoveredNode,
-  fadeRef,
-  hoverTargetRef
-}: {
-  hoveredNode: string | null
-  fadeRef: React.RefObject<number>
-  hoverTargetRef: React.RefObject<string | null>
-}): null {
-  const sigma = useSigma()
-  const animRef = useRef<number | null>(null)
-
-  useEffect(() => {
-    if (hoveredNode) {
-      hoverTargetRef.current = hoveredNode
-    }
-
-    const goal = hoveredNode ? 1 : 0
-    const startFade = fadeRef.current
-
-    if (startFade === goal) {
-      refreshSigmaIfMeasurable(sigma)
-      return undefined
-    }
-
-    const startTime = performance.now()
-    const duration = hoveredNode ? HOVER_FADE_IN_MS : HOVER_FADE_OUT_MS
-
-    const tick = (now: number): void => {
-      const t = Math.min((now - startTime) / duration, 1)
-      fadeRef.current = startFade + (goal - startFade) * easeOutQuad(t)
-      refreshSigmaIfMeasurable(sigma)
-
-      if (t < 1) {
-        animRef.current = requestAnimationFrame(tick)
-      } else {
-        animRef.current = null
-        if (!hoveredNode) {
-          hoverTargetRef.current = null
-          refreshSigmaIfMeasurable(sigma)
-        }
-      }
-    }
-
-    if (animRef.current !== null) cancelAnimationFrame(animRef.current)
-    animRef.current = requestAnimationFrame(tick)
-
-    return () => {
-      if (animRef.current !== null) {
-        cancelAnimationFrame(animRef.current)
-        animRef.current = null
-      }
-    }
-  }, [hoveredNode, sigma, fadeRef, hoverTargetRef])
-
-  return null
-}
-
 function SigmaSettingsSync({
   graph,
   nodeReducer,
@@ -809,71 +772,4 @@ function SigmaSettingsSync({
   }, [sigma, graph, labelColor])
 
   return null
-}
-
-function LayoutManager({
-  layout,
-  animate,
-  graph,
-  revision,
-  physicsHandleRef,
-  physicsOptions,
-  onLayoutChange
-}: {
-  layout: GraphSettings['layout']
-  animate: boolean
-  graph: Graph
-  revision: number
-  physicsHandleRef: React.RefObject<PhysicsHandle | null>
-  physicsOptions: GraphPhysicsOptions | undefined
-  onLayoutChange: LayoutChangeHandler | undefined
-}): React.JSX.Element | null {
-  useEffect(() => {
-    if (layout === 'circular') {
-      applyCircularLayout(graph)
-    } else if (layout === 'random') {
-      applyRandomLayout(graph)
-    }
-    // A patch can add nodes the static layouts have never placed.
-    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- revision re-runs the layout when the graph gained nodes
-  }, [layout, graph, revision])
-
-  if (layout !== 'forceatlas2') return null
-
-  return animate ? (
-    <LivePhysics
-      graph={graph}
-      handleRef={physicsHandleRef}
-      revision={revision}
-      options={physicsOptions}
-      onLayoutChange={onLayoutChange}
-    />
-  ) : (
-    <SettledPhysics
-      graph={graph}
-      handleRef={physicsHandleRef}
-      revision={revision}
-      options={physicsOptions}
-      onLayoutChange={onLayoutChange}
-    />
-  )
-}
-
-function applyCircularLayout(graph: Graph): void {
-  const nodes = graph.nodes()
-  const count = nodes.length
-  if (count === 0) return
-  const radius = 100 + count * 3
-  nodes.forEach((node, i) => {
-    const angle = (2 * Math.PI * i) / count
-    graph.setNodeAttribute(node, 'x', Math.cos(angle) * radius)
-    graph.setNodeAttribute(node, 'y', Math.sin(angle) * radius)
-  })
-}
-
-function applyRandomLayout(graph: Graph): void {
-  graph.forEachNode((node) => {
-    graph.setNodeAttribute(node, 'x', (Math.random() - 0.5) * 1000)
-    graph.setNodeAttribute(node, 'y', (Math.random() - 0.5) * 1000)
-  })
 }

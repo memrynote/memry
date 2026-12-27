@@ -1019,11 +1019,11 @@ describe('GraphCanvas', () => {
 
           for (const node of partial ? (partial.nodes ?? []) : graph.nodes()) {
             record.nodeReducerCalls.push(node)
-            reducer('nodeReducer')(node, graph.getNodeAttributes(node))
+            reducer('nodeReducer')(node, Object.assign({}, graph.getNodeAttributes(node)))
           }
           for (const edge of partial ? (partial.edges ?? []) : graph.edges()) {
             record.edgeReducerCalls.push(edge)
-            reducer('edgeReducer')(edge, graph.getEdgeAttributes(edge))
+            reducer('edgeReducer')(edge, Object.assign({}, graph.getEdgeAttributes(edge)))
           }
 
           if (!partial || !opts?.skipIndexation) {

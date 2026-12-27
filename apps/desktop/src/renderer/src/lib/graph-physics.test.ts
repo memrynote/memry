@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import Graph from 'graphology'
 
 import { GraphPhysics } from './graph-physics'
+import { EXACT_REPULSION_THRESHOLD, SoaPhysicsKernel } from './graph-physics-kernel'
 
 function makeGraph(
   nodes: Array<[string, number, number, number?]>,
@@ -57,46 +58,14 @@ function positions(graph: Graph): Array<[string, number, number]> {
   return out
 }
 
-/** The grid the tick reuses. Private on purpose — only the reuse tests look at it. */
-interface GridInternals {
-  grid: Map<unknown, unknown[]>
-  cellPool: unknown[][]
+/** Private kernel accessor — only the buffer-reuse & cleanup tests inspect it. */
+interface KernelInternals {
+  kernel: SoaPhysicsKernel
 }
 
-function internals(physics: GraphPhysics): GridInternals {
-  return physics as unknown as GridInternals
+function kernelOf(physics: GraphPhysics): SoaPhysicsKernel {
+  return (physics as unknown as KernelInternals).kernel
 }
-
-function binnedNodes(physics: GraphPhysics): unknown[] {
-  const out: unknown[] = []
-  for (const cell of internals(physics).grid.values()) out.push(...cell)
-  return out
-}
-
-/**
- * Positions after 120 ticks of `makeSpreadGraph(16)`, captured from the original
- * string-keyed grid (`${Math.floor(x / cellSize)},${...}` + a fresh `Map` per
- * tick). The grid is only an acceleration structure, so swapping how cells are
- * addressed must not move a single node by a single bit — these are exact.
- */
-const GOLDEN_SPREAD_16: Array<[string, number, number]> = [
-  ['n0', 13.374592190624796, 85.31019820180218],
-  ['n1', -63.40504478077077, 105.68555806828485],
-  ['n2', -31.089578232049266, 151.71702195809863],
-  ['n3', -122.82749496246768, 101.11862016166009],
-  ['n4', 14.497199600987559, 4.661536423989247],
-  ['n5', 5.471105573919566, -70.11216121173707],
-  ['n6', 78.72092452520624, -57.77896580999497],
-  ['n7', 111.20033541491098, -108.5714484994886],
-  ['n8', 170.36569149718136, -118.50090037424494],
-  ['n9', -3.692196145145418, -126.12050776324871],
-  ['n10', -100.53604670110629, 58.940910955942115],
-  ['n11', -96.17639386828299, 149.9957170597185],
-  ['n12', -46.98210943129166, -97.05925879041261],
-  ['n13', 205.38353279485526, -76.38864009200664],
-  ['n14', 118.03378949328601, -14.243118321828911],
-  ['n15', -22.68429529230571, 50.26736166843403]
-]
 
 /** Deterministic scatter with a spanning tree, so one tick exercises every force. */
 function makeMixedGraph(count: number): Graph {
@@ -130,27 +99,6 @@ function recordAttributeEvents(graph: Graph): string[] {
   })
   return seen
 }
-
-/**
- * Positions after 150 ticks of `makeMixedGraph(12)`, captured from the
- * `setNodeAttribute(id, 'x', …)` + `setNodeAttribute(id, 'y', …)` publish. How
- * a tick hands its result to graphology must not move a node by a single bit,
- * so these are exact doubles, not tolerances.
- */
-const GOLDEN_MIXED_12: Array<[string, number, number]> = [
-  ['n0', -32.682853572554095, 10.115943671329513],
-  ['n1', 34.467567410680445, -43.42329389259581],
-  ['n2', 15.67316923174072, -96.31579881675414],
-  ['n3', 3.641044913997191, 67.35618663448567],
-  ['n4', -64.2931143999873, -36.166041345753015],
-  ['n5', 73.87976930883534, -85.15404215585886],
-  ['n6', -100.71492081895607, 24.339911204926477],
-  ['n7', 56.18484769784674, 109.86992800228032],
-  ['n8', 71.68162327899498, 167.81578267528562],
-  ['n9', 90.61253201172838, -31.59692348425795],
-  ['n10', -155.60752978717684, 21.712830047666813],
-  ['n11', 24.169334125816402, 192.43890357419528]
-]
 
 describe('GraphPhysics', () => {
   it('writes simulated positions back onto the graphology graph', () => {
@@ -537,65 +485,63 @@ describe('GraphPhysics', () => {
     expect(physics.isSettled).toBe(true)
   })
 
-  describe('spatial grid', () => {
-    it('lands every node exactly where the string-keyed grid left it', () => {
-      const graph = makeSpreadGraph(16)
-      const physics = new GraphPhysics(graph)
+  describe('SoA Barnes-Hut quadtree & spatial buffers', () => {
+    it('produces deterministic, reproducible positions across runs on both exact and Barnes-Hut graphs', () => {
+      for (const count of [16, EXACT_REPULSION_THRESHOLD + 80]) {
+        const graphA = makeSpreadGraph(count)
+        const graphB = makeSpreadGraph(count)
+        const physicsA = new GraphPhysics(graphA)
+        const physicsB = new GraphPhysics(graphB)
 
-      for (let i = 0; i < 120; i++) physics.tick()
+        for (let i = 0; i < 60; i++) {
+          physicsA.tick()
+          physicsB.tick()
+        }
 
-      expect(positions(graph)).toEqual(GOLDEN_SPREAD_16)
-    })
-
-    it('reuses one number-keyed grid and one pool of cell arrays across ticks', () => {
-      const physics = new GraphPhysics(makeSpreadGraph(16))
-      physics.tick()
-      const { grid, cellPool } = internals(physics)
-
-      expect(grid).toBeInstanceOf(Map)
-      expect(grid.size).toBeGreaterThan(1)
-      expect([...new Set([...grid.keys()].map((key) => typeof key))]).toEqual(['number'])
-      const firstCell = cellPool[0]
-
-      physics.tick()
-
-      expect(internals(physics).grid).toBe(grid)
-      expect(internals(physics).cellPool).toBe(cellPool)
-      expect(internals(physics).cellPool[0]).toBe(firstCell)
-      expect([...grid.values()]).toContain(firstCell)
-    })
-
-    it('rebins every node exactly once a tick, with nothing left over from the last one', () => {
-      const physics = new GraphPhysics(makeSpreadGraph(16))
-
-      for (let i = 0; i < 5; i++) {
-        physics.tick()
-        expect(binnedNodes(physics)).toHaveLength(16)
-        expect(new Set(binnedNodes(physics)).size).toBe(16)
+        expect(positions(graphA)).toEqual(positions(graphB))
+        for (const [, x, y] of positions(graphA)) {
+          expect(Number.isFinite(x)).toBe(true)
+          expect(Number.isFinite(y)).toBe(true)
+        }
+        physicsA.destroy()
+        physicsB.destroy()
       }
+    })
 
-      // A drag of several cells: the node's old cell must not still be holding it.
-      physics.grab('n0')
-      physics.dragTo('n0', 9000, -9000)
+    it('reuses typed-array quadtree and collision buffers across ticks and releases them on destroy', () => {
+      const count = EXACT_REPULSION_THRESHOLD + 120
+      const physics = new GraphPhysics(makeSpreadGraph(count))
       physics.tick()
+      const kernel = kernelOf(physics)
+      const capAfterFirst = kernel.quadtree.nodeCapacity
+      const colLenAfterFirst = kernel.collisionTableLength
 
-      expect(binnedNodes(physics)).toHaveLength(16)
-      expect(new Set(binnedNodes(physics)).size).toBe(16)
+      expect(capAfterFirst).toBeGreaterThanOrEqual(count)
+      expect(kernel.quadtree.cellCount).toBeGreaterThan(1)
+      expect(colLenAfterFirst).toBeGreaterThanOrEqual(count)
+
+      for (let i = 0; i < 5; i++) physics.tick()
+      expect(kernel.collisionTableLength).toBe(colLenAfterFirst)
+
+      physics.destroy()
+      expect(kernel.quadtree.nodeCapacity).toBe(0)
+      expect(kernel.quadtree.cellCount).toBe(0)
+      expect(kernel.collisionTableLength).toBe(0)
     })
 
     it('runs two simulations side by side without either disturbing the other', () => {
-      const aloneA = makeSpreadGraph(16)
-      const aloneB = makeSpreadGraph(9)
+      const aloneA = makeSpreadGraph(EXACT_REPULSION_THRESHOLD + 60)
+      const aloneB = makeSpreadGraph(16)
       const physicsAloneA = new GraphPhysics(aloneA)
-      for (let i = 0; i < 60; i++) physicsAloneA.tick()
+      for (let i = 0; i < 40; i++) physicsAloneA.tick()
       const physicsAloneB = new GraphPhysics(aloneB)
-      for (let i = 0; i < 60; i++) physicsAloneB.tick()
+      for (let i = 0; i < 40; i++) physicsAloneB.tick()
 
-      const togetherA = makeSpreadGraph(16)
-      const togetherB = makeSpreadGraph(9)
+      const togetherA = makeSpreadGraph(EXACT_REPULSION_THRESHOLD + 60)
+      const togetherB = makeSpreadGraph(16)
       const physicsA = new GraphPhysics(togetherA)
       const physicsB = new GraphPhysics(togetherB)
-      for (let i = 0; i < 60; i++) {
+      for (let i = 0; i < 40; i++) {
         physicsA.tick()
         physicsB.tick()
       }
@@ -604,16 +550,90 @@ describe('GraphPhysics', () => {
       expect(positions(togetherB)).toEqual(positions(aloneB))
     })
 
-    it('lets go of the grid on destroy', () => {
-      const physics = new GraphPhysics(makeSpreadGraph(16))
-      physics.tick()
-      expect(internals(physics).grid.size).toBeGreaterThan(0)
-      expect(internals(physics).cellPool.length).toBeGreaterThan(0)
+    it('separates coincident nodes without NaN, Infinity, or quadtree overflow', () => {
+      for (const count of [20, EXACT_REPULSION_THRESHOLD + 120]) {
+        const graph = new Graph({ multi: true, type: 'undirected' })
+        for (let i = 0; i < count; i++) {
+          graph.addNode(`c${i}`, { x: 0, y: 0, size: 5 })
+        }
+        const physics = new GraphPhysics(graph)
+        for (let t = 0; t < 25; t++) physics.tick()
 
+        const coords = positions(graph)
+        const uniqueSpots = new Set<string>()
+        for (const [, x, y] of coords) {
+          expect(Number.isFinite(x)).toBe(true)
+          expect(Number.isFinite(y)).toBe(true)
+          uniqueSpots.add(`${Math.round(x * 100)},${Math.round(y * 100)}`)
+        }
+        expect(uniqueSpots.size).toBeGreaterThan(count * 0.5)
+        physics.destroy()
+      }
+    })
+
+    it('handles NaN/Infinity coordinates, extreme spread, single-node, self-loops, and disconnected components', () => {
+      // Single-node graph
+      const single = makeGraph([['solo', 50, -30]])
+      const singlePhysics = new GraphPhysics(single)
+      settle(singlePhysics)
+      expect(Number.isFinite(single.getNodeAttribute('solo', 'x'))).toBe(true)
+      expect(singlePhysics.isSettled).toBe(true)
+
+      // Extreme spread + NaN/Inf + self-loop + disconnected components
+      const graph = new Graph({ multi: true, type: 'undirected' })
+      graph.addNode('nan-node', { x: Number.NaN, y: Number.POSITIVE_INFINITY, size: Number.NaN })
+      graph.addNode('tiny-a', { x: 0, y: 0, size: 5 })
+      graph.addNode('tiny-b', { x: 1e-9, y: -1e-9, size: 5 })
+      graph.addNode('far', { x: 1e9, y: -1e9, size: 5 })
+      for (let i = 0; i < EXACT_REPULSION_THRESHOLD + 40; i++) {
+        graph.addNode(`cluster-${i}`, { x: (i % 5) * 10, y: Math.floor(i / 5) * 10, size: 4 })
+      }
+      graph.addEdgeWithKey('self', 'tiny-a', 'tiny-a', { weight: 1 })
+      graph.addEdgeWithKey('link-0', 'cluster-0', 'cluster-1', { weight: 1 })
+
+      const physics = new GraphPhysics(graph)
+      physics.grab('tiny-a')
+      physics.dragTo('tiny-a', Number.NaN, Number.NEGATIVE_INFINITY)
+      physics.release('tiny-a')
+      for (let t = 0; t < 20; t++) physics.tick()
+
+      for (const [, x, y] of positions(graph)) {
+        expect(Number.isFinite(x)).toBe(true)
+        expect(Number.isFinite(y)).toBe(true)
+      }
       physics.destroy()
+    })
 
-      expect(internals(physics).grid.size).toBe(0)
-      expect(internals(physics).cellPool).toHaveLength(0)
+    it('round-trips transferable settle payloads identically to main-thread settle and preserves pins', () => {
+      const directGraph = makeSpreadGraph(EXACT_REPULSION_THRESHOLD + 40)
+      directGraph.setNodeAttribute('n0', 'pinned', true)
+      const directPhysics = new GraphPhysics(directGraph)
+      directPhysics.settle(100)
+
+      const workerGraph = makeSpreadGraph(EXACT_REPULSION_THRESHOLD + 40)
+      workerGraph.setNodeAttribute('n0', 'pinned', true)
+      const workerPhysics = new GraphPhysics(workerGraph)
+      const { request, transfer, nodeIds } = workerPhysics.exportSettlePayload(7, 100)
+
+      expect(transfer.length).toBeGreaterThan(0)
+      const workerKernel = SoaPhysicsKernel.fromSettleRequest(request)
+      const ticks = workerKernel.settle(request.tickLimit)
+      const applied = workerPhysics.applySettledResult(
+        {
+          requestId: 7,
+          x: workerKernel.x,
+          y: workerKernel.y,
+          vx: workerKernel.vx,
+          vy: workerKernel.vy,
+          alpha: workerKernel.alpha,
+          ticks
+        },
+        nodeIds
+      )
+
+      expect(applied).toBe(true)
+      expect(positions(workerGraph)).toEqual(positions(directGraph))
+      expect(workerGraph.getNodeAttribute('n0', 'x')).toBe(directGraph.getNodeAttribute('n0', 'x'))
     })
   })
 
@@ -638,25 +658,36 @@ describe('GraphPhysics', () => {
       expect(events).toEqual([])
     })
 
-    it('lands every node exactly where the per-attribute writes left it', () => {
-      const graph = makeMixedGraph(12)
-      const physics = new GraphPhysics(graph)
+    it('reads back identical coordinates through the public accessor and snapshot', () => {
+      for (const count of [12, 300]) {
+        const graph = makeMixedGraph(count)
+        const physics = new GraphPhysics(graph)
 
-      for (let i = 0; i < 150; i++) physics.tick()
+        for (let i = 0; i < 60; i++) physics.tick()
 
-      expect(positions(graph)).toEqual(GOLDEN_MIXED_12)
+        const snap = physics.snapshot()
+        for (const [id, x, y] of positions(graph)) {
+          expect(graph.getNodeAttribute(id, 'x')).toBe(x)
+          expect(graph.getNodeAttribute(id, 'y')).toBe(y)
+          expect(snap[id]).toEqual({ x, y })
+        }
+        physics.destroy()
+      }
     })
 
-    it('reads back through the public accessor, not just the attribute object', () => {
-      const graph = makeMixedGraph(12)
+    it('recovers cached attribute refs if graphology attributes are replaced on a large graph', () => {
+      const graph = makeMixedGraph(300)
       const physics = new GraphPhysics(graph)
+      physics.tick()
 
-      for (let i = 0; i < 150; i++) physics.tick()
+      graph.forEachNode((id, attrs) => {
+        graph.replaceNodeAttributes(id, { ...attrs })
+      })
+      const before = graph.getNodeAttribute('n0', 'x') as number
+      physics.tick()
 
-      for (const [id, x, y] of GOLDEN_MIXED_12) {
-        expect(graph.getNodeAttribute(id, 'x')).toBe(x)
-        expect(graph.getNodeAttribute(id, 'y')).toBe(y)
-      }
+      expect(graph.getNodeAttribute('n0', 'x')).not.toBe(before)
+      physics.destroy()
     })
 
     it('leaves a node added after the simulation started exactly where it was put', () => {

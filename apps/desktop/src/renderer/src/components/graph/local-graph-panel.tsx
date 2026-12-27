@@ -1,6 +1,7 @@
 import { useState, useCallback, useMemo, useEffect, useRef } from 'react'
 import { SigmaContainer, useSigma } from '@react-sigma/core'
 import { useTheme } from 'next-themes'
+import { useReducedMotionConfig } from 'motion/react'
 import '@react-sigma/core/lib/style.css'
 import { X, Maximize2, Pin } from '@/lib/icons'
 // oxlint-disable-next-line import/no-named-as-default -- graphology's typings declare Graph only as the default export; the named runtime export has no types
@@ -13,7 +14,6 @@ import { useTabViewState } from '@/hooks/use-tab-view-state'
 import { cn } from '@/lib/utils'
 import { buildGraphologyGraph, keepsOwnEdgeColor } from '@/lib/graph-builder'
 import {
-  refreshSigmaIfMeasurable,
   SIGMA_ALLOW_INVALID_CONTAINER,
   useRepaintSigmaWhenContainerRegainsWidth
 } from '@/lib/sigma-refresh'
@@ -25,10 +25,9 @@ import { GraphTooltip } from './graph-tooltip'
 import { readEdgeAttrs } from './graph-node-attrs'
 import { GraphRenderUnavailable } from './graph-render-unavailable'
 import { LivePhysics, type PhysicsHandle } from './physics-layout'
+import { HoverFadeAnimator, createGraphHoverState, type GraphHoverState } from './graph-hover'
 
 const CENTER_HIGHLIGHT_COLOR = '#f59e0b'
-const HOVER_FADE_IN_MS = 250
-const HOVER_FADE_OUT_MS = 180
 
 /** Tighter than the full graph — this panel is only 250px tall. */
 const LOCAL_PHYSICS: GraphPhysicsOptions = {
@@ -38,10 +37,6 @@ const LOCAL_PHYSICS: GraphPhysicsOptions = {
 
 function resolveGraphVar(varName: string, fallback: string): string {
   return getComputedStyle(document.documentElement).getPropertyValue(varName).trim() || fallback
-}
-
-function easeOutQuad(t: number): number {
-  return 1 - (1 - t) * (1 - t)
 }
 
 /**
@@ -67,6 +62,7 @@ export function LocalGraphPanel({
 }: LocalGraphPanelProps): React.JSX.Element {
   const { t } = useT('graph')
   const { resolvedTheme } = useTheme()
+  const reduceMotion = useReducedMotionConfig()
   const [webglAvailable] = useState(() => hasWebGLSupport())
   const [pinnedNoteId, setPinnedNoteId] = useTabViewState<string | null>({
     key: LOCAL_GRAPH_PIN_KEY,
@@ -94,79 +90,91 @@ export function LocalGraphPanel({
 
   const [hoveredNode, setHoveredNode] = useState<string | null>(null)
   const [tooltipPos, setTooltipPos] = useState<{ x: number; y: number } | null>(null)
-  const fadeRef = useRef(0)
-  const hoverTargetRef = useRef<string | null>(null)
+  const hoverRef = useRef<GraphHoverState>(createGraphHoverState())
   const physicsHandleRef = useRef<PhysicsHandle | null>(null)
 
-  const dimmedColor = useMemo(() => resolveGraphVar('--graph-dimmed-node', '#e4e4de'), [])
+  const dimmedColor = useMemo(
+    () => resolveGraphVar('--graph-dimmed-node', '#e4e4de'),
+    // oxlint-disable-next-line react/exhaustive-deps -- CSS variable updates on theme flip
+    [resolvedTheme]
+  )
 
-  const softEdgeColor = useMemo(() => resolveGraphVar('--graph-edge-soft', '#d5d3cd'), [])
+  const softEdgeColor = useMemo(
+    () => resolveGraphVar('--graph-edge-soft', '#d5d3cd'),
+    // oxlint-disable-next-line react/exhaustive-deps -- CSS variable updates on theme flip
+    [resolvedTheme]
+  )
 
-  const labelColor = useMemo(() => resolveGraphVar('--graph-label-color', '#1a1a1a'), [])
+  const labelColor = useMemo(
+    () => resolveGraphVar('--graph-label-color', '#1a1a1a'),
+    // oxlint-disable-next-line react/exhaustive-deps -- CSS variable updates on theme flip
+    [resolvedTheme]
+  )
 
   const { graph, layoutRevision } = useLiveLocalGraph(data, resolvedTheme)
 
+  // Sigma shallow-clones graph attributes before invoking reducers, so mutating
+  // `attrs` in place avoids redundant per-node/per-edge object allocations.
   const nodeReducer = useCallback(
     (node: string, attrs: Record<string, unknown>): Partial<NodeDisplayData> => {
-      const isCenter = node === centerId
-      const baseAttrs = attrs as Partial<NodeDisplayData>
+      const reduced = attrs as Partial<NodeDisplayData>
 
-      if (isCenter) {
-        return {
-          ...baseAttrs,
-          size: (baseAttrs.size ?? 6) * 1.6,
-          color: CENTER_HIGHLIGHT_COLOR,
-          highlighted: true,
-          zIndex: 2,
-          forceLabel: true
-        }
+      if (node === centerId) {
+        reduced.size = (reduced.size ?? 6) * 1.6
+        reduced.color = CENTER_HIGHLIGHT_COLOR
+        reduced.highlighted = true
+        reduced.zIndex = 2
+        reduced.forceLabel = true
+        return reduced
       }
 
-      const activeHover = hoverTargetRef.current
-      const fade = fadeRef.current
-      if (!activeHover || fade === 0) return baseAttrs
+      const hover = hoverRef.current
+      const activeHover = hover.target
+      const fade = hover.fade
+      if (!activeHover || fade === 0) return reduced
 
-      const isHovered = node === activeHover
-      const isNeighbor = graph?.hasNode(activeHover) && graph.areNeighbors(node, activeHover)
+      if (node === activeHover) {
+        reduced.highlighted = true
+        reduced.zIndex = 1
+        return reduced
+      }
 
-      if (isHovered) {
-        return { ...baseAttrs, highlighted: true, zIndex: 1 }
-      }
-      if (isNeighbor || node === centerId) {
-        return baseAttrs
-      }
-      return { ...baseAttrs, label: '', color: dimmedColor, zIndex: 0 }
+      if (hover.neighbors?.has(node)) return reduced
+
+      reduced.label = ''
+      reduced.color = dimmedColor
+      reduced.zIndex = 0
+      return reduced
     },
-    [graph, centerId, dimmedColor]
+    [centerId, dimmedColor]
   )
 
   const edgeReducer = useCallback(
     (edge: string, attrs: Record<string, unknown>): Partial<EdgeDisplayData> => {
       if (!graph?.hasEdge(edge)) return attrs
+      const reduced = attrs as Partial<EdgeDisplayData>
 
-      const activeHover = hoverTargetRef.current
-      const fade = fadeRef.current
+      const hover = hoverRef.current
+      const activeHover = hover.target
+      const fade = hover.fade
 
-      if (!activeHover || fade === 0 || !graph.hasNode(activeHover)) {
-        return {
-          ...(attrs as Partial<EdgeDisplayData>),
-          color: keepsOwnEdgeColor(attrs) ? readEdgeAttrs(attrs).color : softEdgeColor,
-          size: 1
-        }
+      if (!activeHover || fade === 0 || hover.neighbors === null) {
+        if (!keepsOwnEdgeColor(attrs)) reduced.color = softEdgeColor
+        reduced.size = 1
+        return reduced
       }
 
-      const [source, target] = graph.extremities(edge)
-      const connected = source === activeHover || target === activeHover
-      if (connected) {
-        const targetSize = (readEdgeAttrs(attrs).size ?? 1) + 2
-        return {
-          ...(attrs as Partial<EdgeDisplayData>),
-          color: keepsOwnEdgeColor(attrs) ? readEdgeAttrs(attrs).color : softEdgeColor,
-          size: 1 + (targetSize - 1) * fade
-        }
+      const source = graph.source(edge)
+      const target = graph.target(edge)
+      if (source === activeHover || target === activeHover) {
+        const baseSize = readEdgeAttrs(attrs).size ?? 1
+        if (!keepsOwnEdgeColor(attrs)) reduced.color = softEdgeColor
+        reduced.size = 1 + (baseSize + 1) * fade
+        return reduced
       }
 
-      return { ...(attrs as Partial<EdgeDisplayData>), hidden: true }
+      reduced.hidden = true
+      return reduced
     },
     [graph, softEdgeColor]
   )
@@ -240,10 +248,12 @@ export function LocalGraphPanel({
 
       <SigmaContainer graph={graph} settings={initialSigmaSettings} className="h-full w-full">
         <LocalSigmaSettingsSync nodeReducer={nodeReducer} edgeReducer={edgeReducer} />
-        <LocalHoverFadeAnimator
+        <HoverFadeAnimator
+          graph={graph}
           hoveredNode={hoveredNode}
-          fadeRef={fadeRef}
-          hoverTargetRef={hoverTargetRef}
+          hoverRef={hoverRef}
+          reduceMotion={Boolean(reduceMotion)}
+          revision={layoutRevision}
         />
         {/* Remounting the simulation is how nodes a refetch added get placed: the
             graph instance outlives them now, so the effect keyed on it never re-runs. */}
@@ -451,62 +461,4 @@ function PanelHeader({
       </div>
     </>
   )
-}
-
-function LocalHoverFadeAnimator({
-  hoveredNode,
-  fadeRef,
-  hoverTargetRef
-}: {
-  hoveredNode: string | null
-  fadeRef: React.RefObject<number>
-  hoverTargetRef: React.RefObject<string | null>
-}): null {
-  const sigma = useSigma()
-  const animRef = useRef<number | null>(null)
-
-  useEffect(() => {
-    if (hoveredNode) {
-      hoverTargetRef.current = hoveredNode
-    }
-
-    const goal = hoveredNode ? 1 : 0
-    const startFade = fadeRef.current
-
-    if (startFade === goal) {
-      refreshSigmaIfMeasurable(sigma)
-      return undefined
-    }
-
-    const startTime = performance.now()
-    const duration = hoveredNode ? HOVER_FADE_IN_MS : HOVER_FADE_OUT_MS
-
-    const tick = (now: number): void => {
-      const t = Math.min((now - startTime) / duration, 1)
-      fadeRef.current = startFade + (goal - startFade) * easeOutQuad(t)
-      refreshSigmaIfMeasurable(sigma)
-
-      if (t < 1) {
-        animRef.current = requestAnimationFrame(tick)
-      } else {
-        animRef.current = null
-        if (!hoveredNode) {
-          hoverTargetRef.current = null
-          refreshSigmaIfMeasurable(sigma)
-        }
-      }
-    }
-
-    if (animRef.current !== null) cancelAnimationFrame(animRef.current)
-    animRef.current = requestAnimationFrame(tick)
-
-    return () => {
-      if (animRef.current !== null) {
-        cancelAnimationFrame(animRef.current)
-        animRef.current = null
-      }
-    }
-  }, [hoveredNode, sigma, fadeRef, hoverTargetRef])
-
-  return null
 }
