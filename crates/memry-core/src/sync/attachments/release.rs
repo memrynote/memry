@@ -18,7 +18,7 @@ use super::plan::{RELEASE_GRACE_MS, attachments_to_free, release_is_due};
 use super::server::AttachmentServer;
 use super::store::releases::{self, DeletedItem, ItemType, RecordedIds};
 use crate::api::errors::StorageError;
-use crate::domain::notes::read_attachment_references;
+use crate::domain::notes::{parse_attachment_references, read_attachment_references};
 use crate::storage::Db;
 
 /// One image row of a canvas (Step 30 owns the table).
@@ -155,16 +155,19 @@ fn still_referenced(
         None => CanvasKept::default(),
     };
     let mut statement = conn
-        .prepare("SELECT id, attachment_id FROM notes WHERE deleted_at IS NULL")
+        .prepare(
+            "SELECT attachment_id, attachment_references
+             FROM notes
+             WHERE deleted_at IS NULL
+               AND (attachment_id IS NOT NULL OR attachment_references IS NOT NULL)",
+        )
         .map_err(failed)?;
-    let notes = statement
-        .query_map([], |row| Ok((row.get::<_, String>(0)?, row.get(1)?)))
-        .map_err(failed)?
-        .collect::<Result<Vec<(String, Option<String>)>, _>>()
-        .map_err(failed)?;
-    for (id, own) in notes {
+    let mut rows = statement.query([]).map_err(failed)?;
+    while let Some(row) = rows.next().map_err(failed)? {
+        let own: Option<String> = row.get(0).map_err(failed)?;
+        let refs: Option<String> = row.get(1).map_err(failed)?;
         kept.attachment_ids
-            .extend(read_attachment_references(conn, &id)?);
+            .extend(parse_attachment_references(refs.as_deref()));
         kept.attachment_ids.extend(own);
     }
     kept.attachment_ids
@@ -370,5 +373,97 @@ fn note_is_live(conn: &Connection, note_id: &str) -> Result<bool, StorageError> 
 fn failed(error: rusqlite::Error) -> StorageError {
     StorageError::Failed {
         what: error.to_string(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::storage::{open_data, test_support::temp_dir};
+
+    fn insert_note(
+        conn: &Connection,
+        id: &str,
+        attachment_id: Option<&str>,
+        attachment_references: Option<&str>,
+        deleted_at: Option<i64>,
+    ) {
+        conn.execute(
+            "INSERT INTO notes (
+                 id, title, attachment_id, attachment_references, deleted_at, modified_at
+             ) VALUES (?1, ?1, ?2, ?3, ?4, 1000)",
+            params![id, attachment_id, attachment_references, deleted_at],
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn still_referenced_handles_empty_nulls_multiple_refs_malformed_and_deleted_notes() {
+        let dir = temp_dir("still-referenced-unit");
+        let db = open_data(&dir.path().join("data.db")).unwrap();
+
+        db.call_blocking(|conn| {
+            // Empty notes table.
+            let empty = still_referenced(conn, None, 1_000)?;
+            assert!(empty.attachment_ids.is_empty());
+            assert!(empty.content_hashes.is_empty());
+
+            // Live notes with every shape: NULL/NULL, empty array, malformed JSON, own only,
+            // refs only, both own and multiple refs.
+            insert_note(conn, "n-null", None, None, None);
+            insert_note(conn, "n-empty", None, Some("[]"), None);
+            insert_note(conn, "n-bad", None, Some("not-json"), None);
+            insert_note(conn, "n-own", Some("att-own"), None, None);
+            insert_note(conn, "n-refs", None, Some(r#"["att-r1","att-r2"]"#), None);
+            insert_note(
+                conn,
+                "n-both",
+                Some("att-both-own"),
+                Some(r#"["att-both-1","att-both-2"]"#),
+                None,
+            );
+
+            // Soft-deleted note: must NOT be collected from `notes`.
+            insert_note(
+                conn,
+                "n-deleted",
+                Some("att-del-own"),
+                Some(r#"["att-del-ref"]"#),
+                Some(500),
+            );
+
+            // Recent note delete inside grace period (> 1_000) IS kept; expired one (<= 1_000) is not.
+            releases::record(
+                conn,
+                ItemType::Note,
+                "n-recent-del",
+                Some(&["att-grace".to_owned()]),
+                1_500,
+            )?;
+            releases::record(
+                conn,
+                ItemType::Note,
+                "n-old-del",
+                Some(&["att-expired".to_owned()]),
+                500,
+            )?;
+
+            let kept = still_referenced(conn, None, 1_000)?;
+            let expected: BTreeSet<String> = [
+                "att-own",
+                "att-r1",
+                "att-r2",
+                "att-both-own",
+                "att-both-1",
+                "att-both-2",
+                "att-grace",
+            ]
+            .into_iter()
+            .map(str::to_owned)
+            .collect();
+            assert_eq!(kept.attachment_ids, expected);
+            Ok(())
+        })
+        .unwrap();
     }
 }

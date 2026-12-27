@@ -3,7 +3,7 @@
 //! numbers are the core's; this module checks desktop's request schemas and shapes the answers
 //! as desktop's handlers do.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
 use memry_core::api::errors::StorageError;
 use memry_core::api::inbox_records::InboxTypeCount;
@@ -258,28 +258,36 @@ fn tag_counts(tags: Vec<InboxTypeCount>) -> Vec<InboxTagCount> {
         .collect()
 }
 
-/// `new URL(url).hostname` (empty for a URL without a host) without a leading `www.`; `None`
-/// for a malformed URL.
-fn domain(url: &str) -> Option<String> {
-    let parsed = url::Url::parse(url).ok()?;
-    let host = parsed.host_str().unwrap_or_default();
-    Some(host.strip_prefix("www.").unwrap_or(host).to_owned())
-}
-
 /// The ten most captured domains, ties in first-seen order (`toSorted` is stable).
 fn top_domains(urls: &[String]) -> Vec<InboxDomainCount> {
-    let mut counts: Vec<(String, u32)> = Vec::new();
-    for host in urls.iter().filter_map(|url| domain(url)) {
-        match counts.iter_mut().find(|(seen, _)| *seen == host) {
-            Some((_, n)) => *n += 1,
-            None => counts.push((host, 1)),
+    let mut counts: HashMap<String, (usize, u32)> = HashMap::new();
+    for url in urls {
+        let Ok(parsed) = url::Url::parse(url) else {
+            continue;
+        };
+        let raw_host = parsed.host_str().unwrap_or_default();
+        let host = raw_host.strip_prefix("www.").unwrap_or(raw_host);
+        if let Some((_, n)) = counts.get_mut(host) {
+            *n += 1;
+        } else {
+            let first_seen = counts.len();
+            counts.insert(host.to_owned(), (first_seen, 1));
         }
     }
-    counts.sort_by_key(|(_, n)| std::cmp::Reverse(*n));
-    counts
+    let mut entries: Vec<(String, usize, u32)> = counts
         .into_iter()
-        .take(10)
-        .map(|(domain, count)| InboxDomainCount { domain, count })
+        .map(|(domain, (first_seen, count))| (domain, first_seen, count))
+        .collect();
+    if entries.len() > 10 {
+        entries.select_nth_unstable_by_key(10, |(_, first_seen, n)| {
+            (std::cmp::Reverse(*n), *first_seen)
+        });
+        entries.truncate(10);
+    }
+    entries.sort_unstable_by_key(|(_, first_seen, n)| (std::cmp::Reverse(*n), *first_seen));
+    entries
+        .into_iter()
+        .map(|(domain, _, count)| InboxDomainCount { domain, count })
         .collect()
 }
 
@@ -488,5 +496,59 @@ mod tests {
                 },
             ]
         );
+    }
+
+    #[test]
+    fn top_domains_preserves_first_seen_ties_handles_empty_and_matches_reference_at_scale() {
+        assert!(top_domains(&[]).is_empty());
+
+        // Ties spanning the top-10 cutoff must resolve in strict first-seen order.
+        let mut urls: Vec<String> = vec![
+            "".to_owned(),
+            ":::bad:::".to_owned(),
+            "mailto:user@example.com".to_owned(),
+            "https://z-first.org/1".to_owned(),
+            "https://a-second.org/1".to_owned(),
+        ];
+        for i in 0..1_500 {
+            let bucket = i % 250;
+            let prefix = if i % 2 == 0 { "www." } else { "" };
+            urls.push(format!(
+                "https://{prefix}Site-{bucket:03}.Example.com/p/{i}"
+            ));
+        }
+        // Give 15 specific domains tied high counts in reverse alphabetical order to stress ties.
+        for rank in (0..15).rev() {
+            for copy in 0..20 {
+                urls.push(format!("https://tie-{rank:02}.test/item/{copy}"));
+            }
+        }
+
+        // Reference O(N*U) implementation matching the original logic.
+        let mut ref_counts: Vec<(String, u32)> = Vec::new();
+        for url in &urls {
+            let Ok(parsed) = url::Url::parse(url) else {
+                continue;
+            };
+            let raw = parsed.host_str().unwrap_or_default();
+            let host = raw.strip_prefix("www.").unwrap_or(raw).to_owned();
+            match ref_counts.iter_mut().find(|(seen, _)| *seen == host) {
+                Some((_, n)) => *n += 1,
+                None => ref_counts.push((host, 1)),
+            }
+        }
+        ref_counts.sort_by_key(|(_, n)| std::cmp::Reverse(*n));
+        let expected: Vec<InboxDomainCount> = ref_counts
+            .into_iter()
+            .take(10)
+            .map(|(domain, count)| InboxDomainCount { domain, count })
+            .collect();
+
+        let actual = top_domains(&urls);
+        assert_eq!(actual, expected);
+        assert_eq!(actual.len(), 10);
+        // tie-14 was seen before tie-13, ..., tie-05.
+        assert_eq!(actual[0].domain, "tie-14.test");
+        assert_eq!(actual[9].domain, "tie-05.test");
     }
 }

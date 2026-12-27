@@ -2,22 +2,30 @@
 //! ports the canvas half of Electron's `stillReferenced` and `releaseCanvas`
 //! (`apps/desktop/src/main/sync/deleted-asset-release.ts`).
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::fmt::Write as _;
 use std::path::PathBuf;
 use std::sync::{Mutex, PoisonError};
 use std::{fs, io};
 
 use memry_core::api::errors::StorageError;
-use memry_core::domain::canvas::file_format::strip_file_meta;
 use memry_core::storage::nested_tx;
 use memry_core::sync::attachments::release::{CanvasAsset, CanvasAssets, CanvasKept};
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{Connection, OptionalExtension, params, params_from_iter};
+use serde::Deserialize;
 use serde_json::Value;
 
-use super::assets::{shown_hashes, store_file};
-use super::scene_file::read_canvas_file;
+use super::assets::{STORE_DIR, shown_hashes_from_json, store_file};
+use super::scene_file::read_canvas_text;
 
 const SCOPE: &str = "CanvasAssetRelease";
+const HASH_CHUNK_SIZE: usize = 500;
+
+#[derive(Deserialize)]
+struct PayloadScene {
+    #[serde(default)]
+    scene: Option<Value>,
+}
 
 /// One full `canvas_assets` row, so a kept row can be moved to a live canvas
 /// restored from the OS trash under a new id.
@@ -52,13 +60,17 @@ impl DesktopCanvasAssets {
 
     fn scene_text(&self, file_path: Option<&str>, payload: Option<&str>) -> Option<String> {
         if let Some(rel) = file_path
-            && let Ok(Some(doc)) = read_canvas_file(&self.vault, rel)
+            && let Ok(Some(text)) = read_canvas_text(&self.vault, rel)
         {
-            return Some(strip_file_meta(&doc.text));
+            return text.contains(STORE_DIR).then_some(text);
         }
-        payload
-            .and_then(|raw| serde_json::from_str::<Value>(raw).ok())
-            .and_then(|val| val.get("scene").and_then(Value::as_str).map(str::to_owned))
+        let raw = payload?;
+        if !raw.contains(STORE_DIR) {
+            return None;
+        }
+        serde_json::from_str::<PayloadScene>(raw)
+            .ok()
+            .and_then(|val| val.scene.and_then(|s| s.as_str().map(str::to_owned)))
     }
 }
 
@@ -126,10 +138,7 @@ impl CanvasAssets for DesktopCanvasAssets {
             let Some(scene) = self.scene_text(file_path.as_deref(), payload.as_deref()) else {
                 continue;
             };
-            let Ok(Value::Object(parsed)) = serde_json::from_str::<Value>(&scene) else {
-                continue;
-            };
-            for hash in shown_hashes(&parsed) {
+            for hash in shown_hashes_from_json(&scene) {
                 kept.content_hashes.insert(hash.clone());
                 owners.entry(hash).or_insert_with(|| canvas_id.clone());
             }
@@ -152,17 +161,8 @@ impl CanvasAssets for DesktopCanvasAssets {
         kept.content_hashes.extend(hashes);
 
         // Every attachment id recorded under a kept content hash stays kept too.
-        let mut att_stmt = conn
-            .prepare("SELECT attachment_id FROM canvas_assets WHERE content_hash = ?1")
-            .map_err(failed)?;
-        for hash in &kept.content_hashes {
-            let ids = att_stmt
-                .query_map(params![hash], |row| row.get::<_, String>(0))
-                .map_err(failed)?
-                .collect::<Result<Vec<_>, _>>()
-                .map_err(failed)?;
-            kept.attachment_ids.extend(ids);
-        }
+        kept.attachment_ids
+            .extend(attachment_ids_for_hashes(conn, &kept.content_hashes)?);
 
         *self
             .live_scene_owners
@@ -204,6 +204,10 @@ impl CanvasAssets for DesktopCanvasAssets {
             .collect::<Result<Vec<_>, _>>()
             .map_err(failed)?;
 
+        if rows.is_empty() {
+            return Ok(());
+        }
+
         let freed_hashes: HashSet<&str> = freed.iter().map(|a| a.content_hash.as_str()).collect();
         let owners = self
             .live_scene_owners
@@ -212,67 +216,44 @@ impl CanvasAssets for DesktopCanvasAssets {
             .clone();
 
         let tx = nested_tx::begin(conn).map_err(failed)?;
-        let mut freed_candidates: Vec<(String, String)> = Vec::new();
+        let row_hashes: Vec<&str> = rows.iter().map(|r| r.content_hash.as_str()).collect();
+        let elsewhere_hashes = hashes_elsewhere(&tx, canvas_id, &row_hashes)?;
+        let mut unshared_files = Vec::new();
         for row in rows {
             let is_freed = freed_hashes.contains(row.content_hash.as_str());
-            if !is_freed {
-                let elsewhere: bool = tx
-                    .query_row(
-                        "SELECT EXISTS (
-                             SELECT 1 FROM canvas_assets
-                             WHERE content_hash = ?1 AND canvas_id != ?2
-                         )",
-                        params![row.content_hash, canvas_id],
-                        |r| r.get(0),
-                    )
-                    .map_err(failed)?;
-                if !elsewhere {
-                    let Some(owner) = owners.get(&row.content_hash) else {
-                        // Kept only by a note reference: leave the row on the deleted canvas.
-                        continue;
-                    };
-                    tx.execute(
-                        "INSERT OR IGNORE INTO canvas_assets (
-                             vault_id, canvas_id, content_hash, attachment_id, file_id,
-                             filename, mime_type, size_bytes, chunk_hashes, created_at
-                         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
-                        params![
-                            row.vault_id,
-                            owner,
-                            row.content_hash,
-                            row.attachment_id,
-                            row.file_id,
-                            row.filename,
-                            row.mime_type,
-                            row.size_bytes,
-                            row.chunk_hashes,
-                            row.created_at,
-                        ],
-                    )
-                    .map_err(failed)?;
-                }
+            let elsewhere = elsewhere_hashes.contains(&row.content_hash);
+            if !is_freed && !elsewhere {
+                let Some(owner) = owners.get(&row.content_hash) else {
+                    // Kept only by a note reference: leave the row on the deleted canvas.
+                    continue;
+                };
+                tx.execute(
+                    "INSERT OR IGNORE INTO canvas_assets (
+                         vault_id, canvas_id, content_hash, attachment_id, file_id,
+                         filename, mime_type, size_bytes, chunk_hashes, created_at
+                     ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+                    params![
+                        row.vault_id,
+                        owner,
+                        row.content_hash,
+                        row.attachment_id,
+                        row.file_id,
+                        row.filename,
+                        row.mime_type,
+                        row.size_bytes,
+                        row.chunk_hashes,
+                        row.created_at,
+                    ],
+                )
+                .map_err(failed)?;
             }
             tx.execute(
                 "DELETE FROM canvas_assets WHERE canvas_id = ?1 AND content_hash = ?2",
                 params![canvas_id, row.content_hash],
             )
             .map_err(failed)?;
-            if is_freed {
-                freed_candidates.push((row.content_hash, row.filename));
-            }
-        }
-
-        let mut unshared_files = Vec::new();
-        for (content_hash, filename) in freed_candidates {
-            let shared: bool = tx
-                .query_row(
-                    "SELECT EXISTS (SELECT 1 FROM canvas_assets WHERE content_hash = ?1)",
-                    params![content_hash],
-                    |r| r.get(0),
-                )
-                .map_err(failed)?;
-            if !shared {
-                unshared_files.push(filename);
+            if is_freed && !elsewhere {
+                unshared_files.push(row.filename);
             }
         }
         tx.commit().map_err(failed)?;
@@ -301,8 +282,315 @@ impl CanvasAssets for DesktopCanvasAssets {
     }
 }
 
+fn distinct_vault_ids(conn: &Connection) -> Result<Vec<String>, StorageError> {
+    let mut stmt = conn
+        .prepare("SELECT DISTINCT vault_id FROM canvas_assets")
+        .map_err(failed)?;
+    stmt.query_map([], |row| row.get::<_, String>(0))
+        .map_err(failed)?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(failed)
+}
+
+fn numbered_placeholders(start_index: usize, count: usize) -> String {
+    let mut sql = String::with_capacity(count * 5);
+    for offset in 0..count {
+        if offset > 0 {
+            sql.push(',');
+        }
+        let _ = write!(sql, "?{}", start_index + offset);
+    }
+    sql
+}
+
+fn attachment_ids_for_hashes(
+    conn: &Connection,
+    hashes: &BTreeSet<String>,
+) -> Result<Vec<String>, StorageError> {
+    if hashes.is_empty() {
+        return Ok(Vec::new());
+    }
+    let vault_ids = distinct_vault_ids(conn)?;
+    if vault_ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    let hash_list: Vec<&str> = hashes.iter().map(String::as_str).collect();
+    let mut ids = Vec::new();
+    for chunk in hash_list.chunks(HASH_CHUNK_SIZE) {
+        let placeholders = numbered_placeholders(2, chunk.len());
+        let sql = format!(
+            "SELECT attachment_id FROM canvas_assets
+             WHERE vault_id = ?1 AND content_hash IN ({placeholders})"
+        );
+        let mut stmt = conn.prepare(&sql).map_err(failed)?;
+        for vault_id in &vault_ids {
+            let params = std::iter::once(vault_id.as_str()).chain(chunk.iter().copied());
+            let mut rows = stmt.query(params_from_iter(params)).map_err(failed)?;
+            while let Some(row) = rows.next().map_err(failed)? {
+                ids.push(row.get::<_, String>(0).map_err(failed)?);
+            }
+        }
+    }
+    Ok(ids)
+}
+
+fn hashes_elsewhere(
+    conn: &Connection,
+    canvas_id: &str,
+    hashes: &[&str],
+) -> Result<HashSet<String>, StorageError> {
+    if hashes.is_empty() {
+        return Ok(HashSet::new());
+    }
+    let vault_ids = distinct_vault_ids(conn)?;
+    if vault_ids.is_empty() {
+        return Ok(HashSet::new());
+    }
+    let mut found = HashSet::new();
+    for chunk in hashes.chunks(HASH_CHUNK_SIZE) {
+        let placeholders = numbered_placeholders(3, chunk.len());
+        let sql = format!(
+            "SELECT DISTINCT content_hash FROM canvas_assets
+             WHERE vault_id = ?1 AND content_hash IN ({placeholders}) AND canvas_id != ?2"
+        );
+        let mut stmt = conn.prepare(&sql).map_err(failed)?;
+        for vault_id in &vault_ids {
+            let params = [vault_id.as_str(), canvas_id]
+                .into_iter()
+                .chain(chunk.iter().copied());
+            let mut rows = stmt.query(params_from_iter(params)).map_err(failed)?;
+            while let Some(row) = rows.next().map_err(failed)? {
+                found.insert(row.get::<_, String>(0).map_err(failed)?);
+            }
+        }
+    }
+    Ok(found)
+}
+
 fn failed(error: rusqlite::Error) -> StorageError {
     StorageError::Failed {
         what: format!("canvas_assets: {error}"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use memry_core::storage::open_data;
+    use serde_json::json;
+
+    fn eqp(conn: &Connection, sql: &str, param_count: usize) -> Vec<String> {
+        let mut stmt = conn.prepare(&format!("EXPLAIN QUERY PLAN {sql}")).unwrap();
+        stmt.query_map(
+            params_from_iter(std::iter::repeat_n("x", param_count)),
+            |row| row.get::<_, String>(3),
+        )
+        .unwrap()
+        .map(Result::unwrap)
+        .collect()
+    }
+
+    fn seed_canvas(conn: &Connection, vault_id: &str, id: &str, deleted_at: Option<i64>) {
+        conn.execute(
+            "INSERT INTO canvases (id, vault_id, title, deleted_at) VALUES (?1, ?2, ?3, ?4)",
+            params![id, vault_id, id, deleted_at],
+        )
+        .unwrap();
+    }
+
+    fn seed_asset_row(
+        conn: &Connection,
+        vault_id: &str,
+        canvas_id: &str,
+        hash: &str,
+        att_id: &str,
+    ) {
+        conn.execute(
+            "INSERT INTO canvas_assets (
+                 vault_id, canvas_id, content_hash, attachment_id, file_id,
+                 filename, mime_type, size_bytes, chunk_hashes, created_at
+             ) VALUES (?1, ?2, ?3, ?4, 'f1', ?5, 'image/png', 10, '[\"c1\"]', 1000)",
+            params![vault_id, canvas_id, hash, att_id, format!("{hash}.png")],
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn canvas_assets_queries_use_dedup_index_pre_and_post_analyze() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = open_data(&dir.path().join("data.db")).unwrap();
+        db.call_blocking(|conn| {
+            seed_canvas(conn, "v1", "c-live", None);
+            seed_canvas(conn, "v1", "c-del", Some(100));
+            for i in 0..1_200 {
+                let h = format!("{i:064x}");
+                let cid = if i < 600 { "c-live" } else { "c-del" };
+                seed_asset_row(conn, "v1", cid, &h, &format!("att-{i}"));
+            }
+
+            let placeholders_att = numbered_placeholders(2, 10);
+            let sql_att = format!(
+                "SELECT attachment_id FROM canvas_assets \
+                 WHERE vault_id = ?1 AND content_hash IN ({placeholders_att})"
+            );
+            let placeholders_else = numbered_placeholders(3, 10);
+            let sql_else = format!(
+                "SELECT DISTINCT content_hash FROM canvas_assets \
+                 WHERE vault_id = ?1 AND content_hash IN ({placeholders_else}) AND canvas_id != ?2"
+            );
+            let placeholders_500 = numbered_placeholders(2, HASH_CHUNK_SIZE);
+            let sql_att_500 = format!(
+                "SELECT attachment_id FROM canvas_assets \
+                 WHERE vault_id = ?1 AND content_hash IN ({placeholders_500})"
+            );
+
+            for phase in ["pre-ANALYZE", "post-ANALYZE"] {
+                if phase == "post-ANALYZE" {
+                    conn.execute_batch("ANALYZE").unwrap();
+                }
+                for (name, sql, param_count) in [
+                    ("att_10", &sql_att, 11usize),
+                    ("else_10", &sql_else, 12usize),
+                    ("att_500", &sql_att_500, 1 + HASH_CHUNK_SIZE),
+                ] {
+                    let plan = eqp(conn, sql, param_count);
+                    let joined = plan.join(" | ");
+                    assert!(
+                        joined.contains("idx_canvas_assets_dedup"),
+                        "{phase} {name} must use idx_canvas_assets_dedup, got: {joined}"
+                    );
+                    assert!(
+                        !joined.contains("SCAN canvas_assets"),
+                        "{phase} {name} must not SCAN canvas_assets, got: {joined}"
+                    );
+                }
+            }
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    #[test]
+    fn kept_handles_escaped_json_over_500_hashes_no_asset_canvases_and_deleted_grace() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = open_data(&dir.path().join("data.db")).unwrap();
+        let escaped_hash = "a".repeat(64);
+        let unescaped_hash = "b".repeat(64);
+        let escaped_scene = format!(
+            r#"{{"elements":[],"files":{{"f1":{{"dataURL":"memry-file:\/\/local\/vault\/attachments\/canvas-assets\/{escaped_hash}.png"}}}}}}"#
+        );
+        let plain_scene = json!({
+            "elements": [],
+            "files": {
+                "f1": { "dataURL": format!("memry-file://local/vault/attachments/canvas-assets/{unescaped_hash}.png") }
+            }
+        })
+        .to_string();
+        let no_asset_scene = json!({
+            "elements": [{"id": "e1", "type": "rectangle"}],
+            "files": {}
+        })
+        .to_string();
+
+        db.call_blocking(|conn| {
+            seed_canvas(conn, "v1", "c-escaped", None);
+            seed_canvas(conn, "v1", "c-plain", None);
+            seed_canvas(conn, "v1", "c-empty", None);
+            seed_canvas(conn, "v1", "c-grace", Some(2_000));
+            seed_canvas(conn, "v1", "c-expired", Some(500));
+
+            for (cid, scene) in [
+                ("c-escaped", &escaped_scene),
+                ("c-plain", &plain_scene),
+                ("c-empty", &no_asset_scene),
+            ] {
+                let payload = json!({ "id": cid, "scene": scene }).to_string();
+                conn.execute(
+                    "INSERT INTO sync_items (item_type, item_id, payload, payload_state, updated_at)
+                     VALUES ('canvas', ?1, ?2, 'full', 1000)",
+                    params![cid, payload],
+                )
+                .unwrap();
+            }
+
+            // Attachment rows for scene hashes across two vault_ids, plus >500 grace hashes.
+            seed_asset_row(conn, "", "c-expired", &escaped_hash, "att-escaped");
+            seed_asset_row(conn, "v1", "c-expired", &unescaped_hash, "att-plain");
+            seed_asset_row(conn, "v1", "c-expired", &"f".repeat(64), "att-expired-only");
+            for i in 0..620 {
+                let h = format!("{i:064x}");
+                seed_asset_row(conn, "v1", "c-grace", &h, &format!("att-grace-{i}"));
+            }
+
+            let source = DesktopCanvasAssets::new(dir.path().to_path_buf());
+            let kept = source.kept(conn, 1_000).unwrap();
+
+            assert!(kept.content_hashes.contains(&escaped_hash));
+            assert!(kept.content_hashes.contains(&unescaped_hash));
+            assert!(kept.attachment_ids.contains("att-escaped"));
+            assert!(kept.attachment_ids.contains("att-plain"));
+            assert!(!kept.content_hashes.contains(&"f".repeat(64)));
+            assert!(!kept.attachment_ids.contains("att-expired-only"));
+            for i in 0..620 {
+                let h = format!("{i:064x}");
+                assert!(kept.content_hashes.contains(&h));
+                assert!(kept.attachment_ids.contains(&format!("att-grace-{i}")));
+            }
+            assert_eq!(kept.content_hashes.len(), 622);
+            assert_eq!(kept.attachment_ids.len(), 622);
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    #[test]
+    fn settle_preserves_shared_files_across_vaults_and_removes_unshared_freed_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = open_data(&dir.path().join("data.db")).unwrap();
+        let store = dir.path().join("attachments").join("canvas-assets");
+        fs::create_dir_all(&store).unwrap();
+        let h_unshared = "1".repeat(64);
+        let h_shared = "2".repeat(64);
+        let h_note_kept = "3".repeat(64);
+        for h in [&h_unshared, &h_shared, &h_note_kept] {
+            fs::write(store.join(format!("{h}.png")), b"png").unwrap();
+        }
+        db.call_blocking(|conn| {
+            seed_canvas(conn, "v1", "c-del", Some(100));
+            seed_canvas(conn, "v2", "c-other", None);
+            seed_asset_row(conn, "v1", "c-del", &h_unshared, "att-1");
+            seed_asset_row(conn, "v1", "c-del", &h_shared, "att-2");
+            seed_asset_row(conn, "v2", "c-other", &h_shared, "att-2");
+            seed_asset_row(conn, "v1", "c-del", &h_note_kept, "att-3");
+
+            let source = DesktopCanvasAssets::new(dir.path().to_path_buf());
+            let freed = vec![
+                CanvasAsset {
+                    content_hash: h_unshared.clone(),
+                    attachment_id: "att-1".to_owned(),
+                    chunk_hashes: vec![],
+                },
+                CanvasAsset {
+                    content_hash: h_shared.clone(),
+                    attachment_id: "att-2".to_owned(),
+                    chunk_hashes: vec![],
+                },
+            ];
+            source.settle(conn, "c-del", &freed).unwrap();
+
+            assert!(!store.join(format!("{h_unshared}.png")).exists());
+            assert!(store.join(format!("{h_shared}.png")).exists());
+            assert!(store.join(format!("{h_note_kept}.png")).exists());
+            let remaining: Vec<String> = conn
+                .prepare("SELECT content_hash FROM canvas_assets WHERE canvas_id = 'c-del'")
+                .unwrap()
+                .query_map([], |r| r.get(0))
+                .unwrap()
+                .map(Result::unwrap)
+                .collect();
+            assert_eq!(remaining, vec![h_note_kept.clone()]);
+            Ok(())
+        })
+        .unwrap();
     }
 }

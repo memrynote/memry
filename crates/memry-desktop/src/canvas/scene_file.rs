@@ -219,6 +219,12 @@ pub fn read_canvas_file(vault: &Path, relative: &str) -> Result<Option<CanvasDoc
     read_canvas_file_with(vault, relative, LinkPolicy::RejectHardLinks)
 }
 
+/// Like [`read_canvas_file`], returning only the UTF-8 text without computing its sha256 digest.
+pub(super) fn read_canvas_text(vault: &Path, relative: &str) -> Result<Option<String>, ReadError> {
+    read_canvas_bytes_with(vault, relative, LinkPolicy::RejectHardLinks)
+        .map(|opt| opt.map(bytes_to_text))
+}
+
 /// [`read_canvas_file`] under `links`. [`LinkPolicy::Allow`] reads a document with more than one
 /// hard link, as Electron's read does (`lib/paths.ts:254-306`): only for a read that never writes
 /// the file back, such as the one-time Electron import.
@@ -227,6 +233,14 @@ pub fn read_canvas_file_with(
     relative: &str,
     links: LinkPolicy,
 ) -> Result<Option<CanvasDocument>, ReadError> {
+    read_canvas_bytes_with(vault, relative, links).map(|opt| opt.map(document))
+}
+
+fn read_canvas_bytes_with(
+    vault: &Path,
+    relative: &str,
+    links: LinkPolicy,
+) -> Result<Option<Vec<u8>>, ReadError> {
     let Ok(path) = resolve_canvas_file(vault, relative) else {
         return Err(ReadError::Unreadable(OpenError::Outside));
     };
@@ -251,7 +265,7 @@ pub fn read_canvas_file_with(
         }
     });
     match opened {
-        Ok(Ok(true)) => Ok(Some(document(bytes))),
+        Ok(Ok(true)) => Ok(Some(bytes)),
         Ok(Ok(false) | Err(OpenError::NotRegular)) => Ok(None),
         Ok(Err(OpenError::Outside)) => Err(ReadError::Outside),
         Ok(Err(other)) => Err(ReadError::Unreadable(other)),
@@ -289,13 +303,19 @@ pub(super) fn is_absent(error: &io::Error) -> bool {
     )
 }
 
-fn document(bytes: Vec<u8>) -> CanvasDocument {
-    let sha256 = sha256_hex(&bytes);
-    let text = match String::from_utf8(bytes) {
+fn bytes_to_text(bytes: Vec<u8>) -> String {
+    match String::from_utf8(bytes) {
         Ok(text) => text,
         Err(error) => String::from_utf8_lossy(error.as_bytes()).into_owned(),
-    };
-    CanvasDocument { text, sha256 }
+    }
+}
+
+fn document(bytes: Vec<u8>) -> CanvasDocument {
+    let sha256 = sha256_hex(&bytes);
+    CanvasDocument {
+        text: bytes_to_text(bytes),
+        sha256,
+    }
 }
 
 fn sha256_hex(bytes: &[u8]) -> String {
