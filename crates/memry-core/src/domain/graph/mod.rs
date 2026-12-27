@@ -19,6 +19,7 @@ use serde::Serialize;
 use crate::api::errors::StorageError;
 use crate::domain::canvas::edges as canvas_edges;
 
+mod fallback;
 pub mod layouts;
 mod local;
 mod rows;
@@ -276,5 +277,7 @@ pub fn graph_data(data: &Connection, index: &Connection) -> Result<GraphData, St
 
 #[cfg(test)]
 mod bench;
+#[cfg(test)]
+mod local_tests;
 #[cfg(test)]
 mod tests;

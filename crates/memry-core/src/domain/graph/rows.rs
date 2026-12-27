@@ -4,7 +4,7 @@
 //! for the whole-vault graph or a JSON id list for the local traversal, which `json_each`
 //! expands, so a frontier of any size is one statement and no bound-parameter ceiling applies.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use rusqlite::{Connection, Row, params};
 
@@ -60,7 +60,7 @@ fn collect<T>(
     among: Among<'_>,
     map: impl FnMut(&Row<'_>) -> rusqlite::Result<T>,
 ) -> Result<Vec<T>, StorageError> {
-    let mut statement = conn.prepare(sql).map_err(failed)?;
+    let mut statement = conn.prepare_cached(sql).map_err(failed)?;
     let rows = match among {
         Among::All => statement.query_map([], map),
         Among::Ids(ids) => statement.query_map(params![ids], map),
@@ -73,10 +73,16 @@ fn collect<T>(
 /// `file_type = 'markdown'`, where a day's `date` is set and its title is the date). A note
 /// wins an id it shares with a day, as `journal_ops::links::live_items` answers it.
 pub(super) fn notes(data: &Connection, among: Among<'_>) -> Result<Vec<NoteRow>, StorageError> {
+    // On a whole-vault scan, `+n.deleted_at` avoids `idx_notes_live_title`, which would walk
+    // every live note in title order with random table lookups instead of scanning rowids.
+    let deleted_filter = match among {
+        Among::All => "+n.deleted_at IS NULL",
+        Among::Ids(_) => "n.deleted_at IS NULL",
+    };
     let sql = format!(
         "SELECT n.id, n.title, n.emoji, ic.icon_color, 0 FROM notes n \
          LEFT JOIN item_icon_colors ic ON ic.item_type = 'note' AND ic.item_id = n.id \
-         WHERE n.deleted_at IS NULL AND n.file_type = 'markdown'{} \
+         WHERE {deleted_filter} AND n.file_type = 'markdown'{} \
          UNION ALL \
          SELECT id, date, NULL, NULL, 1 FROM journal_entries WHERE deleted_at IS NULL{}",
         filter("n.id", among),
@@ -213,14 +219,89 @@ pub(super) fn links(
     })
 }
 
+/// All live markdown note and journal day ids without titles, icon colours, tags, or stats.
+pub(super) fn all_note_ids(data: &Connection) -> Result<Vec<String>, StorageError> {
+    let mut statement = data
+        .prepare_cached(
+            "SELECT id FROM notes WHERE +deleted_at IS NULL AND file_type = 'markdown' \
+             UNION ALL \
+             SELECT id FROM journal_entries WHERE deleted_at IS NULL",
+        )
+        .map_err(failed)?;
+    let rows = statement
+        .query_map([], |row| row.get::<_, String>(0))
+        .map_err(failed)?;
+    rows.collect::<Result<_, _>>().map_err(failed)
+}
+
+/// `(id, project_id)` for all live, unarchived tasks without titles.
+pub(super) fn all_task_project_ids(
+    data: &Connection,
+) -> Result<Vec<(String, String)>, StorageError> {
+    let mut statement = data
+        .prepare_cached(
+            "SELECT id, project_id FROM tasks WHERE deleted_at IS NULL AND archived_at IS NULL",
+        )
+        .map_err(failed)?;
+    let rows = statement
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+        .map_err(failed)?;
+    rows.collect::<Result<_, _>>().map_err(failed)
+}
+
+/// All live, unarchived project ids without names or icons.
+pub(super) fn all_project_ids(data: &Connection) -> Result<Vec<String>, StorageError> {
+    let mut statement = data
+        .prepare_cached("SELECT id FROM projects WHERE deleted_at IS NULL AND archived_at IS NULL")
+        .map_err(failed)?;
+    let rows = statement
+        .query_map([], |row| row.get::<_, String>(0))
+        .map_err(failed)?;
+    rows.collect::<Result<_, _>>().map_err(failed)
+}
+
+/// Which ids in the JSON array `ids` are live graph nodes (markdown notes, journal days,
+/// unarchived tasks, or unarchived projects). Used on the outer ring of `local_graph`,
+/// where depth+1 neighbours only need liveness to count `connectionCount` and never need
+/// titles, tags, icon colours, or word counts.
+pub(super) fn live_ids(data: &Connection, ids: &str) -> Result<HashSet<String>, StorageError> {
+    let mut statement = data
+        .prepare_cached(
+            "WITH want(id) AS MATERIALIZED (SELECT value FROM json_each(?1)) \
+             SELECT n.id FROM want w JOIN notes n ON n.id = w.id \
+               WHERE n.deleted_at IS NULL AND n.file_type = 'markdown' \
+             UNION ALL \
+             SELECT j.id FROM want w JOIN journal_entries j ON j.id = w.id \
+               WHERE j.deleted_at IS NULL \
+             UNION ALL \
+             SELECT t.id FROM want w JOIN tasks t ON t.id = w.id \
+               WHERE t.deleted_at IS NULL AND t.archived_at IS NULL \
+             UNION ALL \
+             SELECT p.id FROM want w JOIN projects p ON p.id = w.id \
+               WHERE p.deleted_at IS NULL AND p.archived_at IS NULL",
+        )
+        .map_err(failed)?;
+    let rows = statement
+        .query_map(params![ids], |row| row.get::<_, String>(0))
+        .map_err(failed)?;
+    rows.collect::<Result<_, _>>().map_err(failed)
+}
+
 /// `(source, property, target)` for each relation property that names a note.
+/// When seeking by `source_id`, `+target_type` suppresses `idx_property_refs_target`
+/// so SQLite seeks the covering primary key `(source_id, name, target_type, target_id)`
+/// instead of scanning every `target_type = 'note'` row.
 pub(super) fn relations(
     index: &Connection,
     column: &str,
     among: Among<'_>,
 ) -> Result<Vec<(String, String, String)>, StorageError> {
+    let target_filter = match (column, among) {
+        ("source_id", Among::Ids(_)) => "+target_type = 'note'",
+        _ => "target_type = 'note'",
+    };
     let sql = format!(
-        "SELECT source_id, name, target_id FROM property_refs WHERE target_type = 'note'{}",
+        "SELECT source_id, name, target_id FROM property_refs WHERE {target_filter}{}",
         filter(column, among)
     );
     collect(index, &sql, among, |row| {
