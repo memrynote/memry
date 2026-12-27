@@ -111,7 +111,7 @@ impl SemanticSearch {
     pub fn status(&self, vault: Arc<Vault>) -> SemanticStatus {
         let total_notes = vault
             .db_handle()
-            .call_blocking(|conn| live_note_count(conn))
+            .read_blocking(live_note_count)
             .unwrap_or_else(|error| {
                 eprintln!("memry-core: semantic status could not count notes: {error}");
                 0

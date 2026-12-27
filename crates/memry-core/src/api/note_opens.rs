@@ -39,7 +39,7 @@ impl NoteOpens {
     /// The opened items still live, newest first, at most thirty, shaped as
     /// search results; the most recently modified notes while there are none.
     pub fn list(&self) -> Result<Vec<NoteOpen>, StorageError> {
-        self.data.call_blocking(|data| {
+        self.data.read_blocking(|data| {
             Ok(opens::list(data)?
                 .into_iter()
                 .map(|opened| NoteOpen {

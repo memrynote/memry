@@ -187,7 +187,7 @@ impl Notes {
     /// this vault does not hold reads as `nil`.
     pub fn full_width(&self, id: String) -> Result<Option<bool>, StorageError> {
         self.db
-            .call_blocking(move |conn| notes::full_width(conn, &id))
+            .read_blocking(move |conn| notes::full_width(conn, &id))
     }
 
     /// What a `[[wiki link]]` points at: by vault path when the note half
@@ -330,7 +330,7 @@ impl Notes {
         url: String,
     ) -> Result<BlockAttachment, StorageError> {
         self.db
-            .call_blocking(move |conn| attachments::resolve_for_block(conn, &id, &url))
+            .read_blocking(move |conn| attachments::resolve_for_block(conn, &id, &url))
     }
 }
 

@@ -83,7 +83,7 @@ impl SearchRecents {
     /// kind shows the icon it was recorded with.
     pub fn list(&self) -> Result<Vec<SearchRecent>, StorageError> {
         let cap = self.cap;
-        self.data.call_blocking(move |data| {
+        self.data.read_blocking(move |data| {
             Ok(recents::list(data, cap)?
                 .into_iter()
                 .map(|recent| {

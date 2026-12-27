@@ -40,14 +40,14 @@ impl NotePositions {
 
     /// [`note_positions::all`]: every ordered item, for the tree's first paint.
     pub fn all(&self) -> Result<Vec<NotePosition>, StorageError> {
-        self.db.call_blocking(|conn| note_positions::all(conn))
+        self.db.read_blocking(note_positions::all)
     }
 
     /// [`note_positions::for_folder`]: the ordered items directly in `folder`, in order.
     pub fn in_folder(&self, folder: &str) -> Result<Vec<NotePosition>, StorageError> {
         let folder = folder.to_owned();
         self.db
-            .call_blocking(move |conn| note_positions::for_folder(conn, &folder))
+            .read_blocking(move |conn| note_positions::for_folder(conn, &folder))
     }
 
     /// [`note_positions::remove`]. True when the path had a slot.

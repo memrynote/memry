@@ -6,14 +6,14 @@
 //! with the vault on sign-out. A row names an item and stores no title, so
 //! [`list`] resolves each item when it reads and skips one that is gone.
 
-use rusqlite::{Connection, OptionalExtension, params};
-use serde_json::Value;
+use std::collections::HashMap;
+
+use rusqlite::{Connection, params};
 
 use crate::api::errors::StorageError;
 use crate::domain::canvas;
 use crate::domain::inbox::filing::note_path;
 use crate::storage::nested_tx;
-use crate::storage::repositories::{StoredPayload, sync_items};
 
 /// Rows kept per device (`RECENTLY_OPENED_LIMIT`, `recents-api.ts:50`).
 pub const LIMIT: u32 = 50;
@@ -81,8 +81,11 @@ pub fn record(
 /// `note_files`, canvases against their record; a deleted one is skipped.
 pub fn list(conn: &Connection, limit: u32) -> Result<Vec<Opened>, StorageError> {
     let limit = usize::try_from(limit.min(LIMIT)).unwrap_or(0);
+    if limit == 0 {
+        return Ok(Vec::new());
+    }
     let mut statement = conn
-        .prepare(
+        .prepare_cached(
             "SELECT item_type, item_id, opened_at FROM recently_opened
              ORDER BY opened_at DESC LIMIT ?1",
         )
@@ -98,25 +101,38 @@ pub fn list(conn: &Connection, limit: u32) -> Result<Vec<Opened>, StorageError> 
         .map_err(failed)?
         .collect::<Result<Vec<_>, _>>()
         .map_err(failed)?;
-    let mut items = Vec::new();
+
+    let mut note_ids = Vec::new();
+    let mut canvas_ids = Vec::new();
+    for (item_type, item_id, _) in &rows {
+        if item_type == "canvas" {
+            canvas_ids.push(item_id.as_str());
+        } else {
+            note_ids.push(item_id.as_str());
+        }
+    }
+    let notes = resolve_notes(conn, &note_ids)?;
+    let canvases = resolve_canvases(conn, &canvas_ids)?;
+
+    let mut items = Vec::with_capacity(limit.min(rows.len()));
     for (item_type, item_id, opened_at) in rows {
         if items.len() >= limit {
             break;
         }
         let resolved = match item_type.as_str() {
-            "canvas" => resolve_canvas(conn, &item_id)?,
-            _ => resolve_note(conn, &item_id)?,
+            "canvas" => canvases.get(&item_id),
+            _ => notes.get(&item_id),
         };
         if let Some((title, path, emoji, icon_color, file_type)) = resolved {
             items.push(Opened {
                 item_type,
                 item_id,
                 opened_at,
-                title,
-                path,
-                emoji,
-                icon_color,
-                file_type,
+                title: title.clone(),
+                path: path.clone(),
+                emoji: emoji.clone(),
+                icon_color: icon_color.clone(),
+                file_type: file_type.clone(),
             });
         }
     }
@@ -125,75 +141,115 @@ pub fn list(conn: &Connection, limit: u32) -> Result<Vec<Opened>, StorageError> 
 
 type Resolution = (String, String, Option<String>, Option<String>, String);
 
-fn resolve_note(conn: &Connection, id: &str) -> Result<Option<Resolution>, StorageError> {
-    let found = conn
-        .query_row(
-            "SELECT n.title, n.folder_path, n.emoji, ic.icon_color, f.path, COALESCE(f.file_type, n.file_type)
+fn ids_json(ids: &[&str]) -> Result<String, StorageError> {
+    serde_json::to_string(ids).map_err(|error| StorageError::Failed {
+        what: format!("recent ids will not serialise: {error}"),
+    })
+}
+
+fn resolve_notes(
+    conn: &Connection,
+    ids: &[&str],
+) -> Result<HashMap<String, Resolution>, StorageError> {
+    if ids.is_empty() {
+        return Ok(HashMap::new());
+    }
+    let mut statement = conn
+        .prepare_cached(
+            "SELECT n.id, n.title, n.folder_path, n.emoji, ic.icon_color, f.path, COALESCE(f.file_type, n.file_type)
                FROM notes n
                LEFT JOIN item_icon_colors ic ON ic.item_type = 'note' AND ic.item_id = n.id
                LEFT JOIN note_files f ON f.note_id = n.id
-              WHERE n.id = ?1 AND n.deleted_at IS NULL",
-            params![id],
-            |row| {
-                Ok((
-                    row.get::<_, String>(0)?,
-                    row.get::<_, Option<String>>(1)?,
-                    row.get::<_, Option<String>>(2)?,
-                    row.get::<_, Option<String>>(3)?,
-                    row.get::<_, Option<String>>(4)?,
-                    row.get::<_, Option<String>>(5)?,
-                ))
-            },
+              WHERE n.id IN (SELECT value FROM json_each(?1)) AND n.deleted_at IS NULL",
         )
-        .optional()
         .map_err(failed)?;
-    Ok(
-        found.map(|(title, folder, emoji, icon_color, path, file_type)| {
-            // A note this device has not written a file for yet shows where its
-            // file will go.
-            let path = path.unwrap_or_else(|| note_path(folder.as_deref(), &title));
+    let rows = statement
+        .query_map(params![ids_json(ids)?], |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, String>(1)?,
+                row.get::<_, Option<String>>(2)?,
+                row.get::<_, Option<String>>(3)?,
+                row.get::<_, Option<String>>(4)?,
+                row.get::<_, Option<String>>(5)?,
+                row.get::<_, Option<String>>(6)?,
+            ))
+        })
+        .map_err(failed)?;
+    let mut out = HashMap::with_capacity(ids.len());
+    for row in rows {
+        let (id, title, folder, emoji, icon_color, path, file_type) = row.map_err(failed)?;
+        // A note this device has not written a file for yet shows where its
+        // file will go.
+        let path = path.unwrap_or_else(|| note_path(folder.as_deref(), &title));
+        out.insert(
+            id,
             (
                 title,
                 path,
                 emoji.filter(|emoji| !emoji.is_empty()),
                 icon_color.filter(|color| !color.is_empty()),
                 file_type.unwrap_or_else(|| "markdown".to_owned()),
-            )
-        }),
-    )
+            ),
+        );
+    }
+    Ok(out)
 }
 
-/// A live canvas's title, its `icon`, and the path Electron's `canvasPath`
-/// falls back to without a file path: `canvases/<folder>/<title>`. Desktop
-/// writes canvas files from Step 30e on, which gives the file path.
-fn resolve_canvas(conn: &Connection, id: &str) -> Result<Option<Resolution>, StorageError> {
-    let Some(found) = canvas::get(conn, id)? else {
-        return Ok(None);
-    };
-    let payload = sync_items::load(conn, canvas::ITEM_TYPE, id)?
-        .and_then(|row| row.payload)
-        .and_then(|raw| StoredPayload::parse(&raw).ok());
-    let text = |key: &str| {
-        payload
-            .as_ref()
-            .and_then(|payload| payload.object().get(key).and_then(Value::as_str))
-            .filter(|value| !value.is_empty())
-            .map(str::to_owned)
-    };
-    let title = found.title.unwrap_or_default();
-    let path = ["canvases", text("folder").as_deref().unwrap_or(""), &title]
-        .iter()
-        .filter(|segment| !segment.is_empty())
-        .copied()
-        .collect::<Vec<_>>()
-        .join("/");
-    Ok(Some((
-        title,
-        path,
-        text("icon"),
-        found.icon_color,
-        "canvas".to_owned(),
-    )))
+/// Live canvases' title, icon, icon color, and fallback path
+/// `canvases/<folder>/<title>`, read directly from the `canvases` projection
+/// without loading or parsing `sync_items.payload` scenes.
+fn resolve_canvases(
+    conn: &Connection,
+    ids: &[&str],
+) -> Result<HashMap<String, Resolution>, StorageError> {
+    if ids.is_empty() {
+        return Ok(HashMap::new());
+    }
+    let mut statement = conn
+        .prepare_cached(
+            "SELECT c.id, c.title, c.folder, c.icon, ic.icon_color
+               FROM canvases c
+               LEFT JOIN item_icon_colors ic ON ic.item_type = 'canvas' AND ic.item_id = c.id
+               JOIN sync_items s ON s.item_type = ?1 AND s.item_id = c.id
+              WHERE c.id IN (SELECT value FROM json_each(?2))
+                AND c.deleted_at IS NULL AND s.deleted_at IS NULL",
+        )
+        .map_err(failed)?;
+    let rows = statement
+        .query_map(params![canvas::ITEM_TYPE, ids_json(ids)?], |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, Option<String>>(1)?,
+                row.get::<_, Option<String>>(2)?,
+                row.get::<_, Option<String>>(3)?,
+                row.get::<_, Option<String>>(4)?,
+            ))
+        })
+        .map_err(failed)?;
+    let mut out = HashMap::with_capacity(ids.len());
+    for row in rows {
+        let (id, title, folder, icon, icon_color) = row.map_err(failed)?;
+        let title = title.unwrap_or_default();
+        let folder = folder.filter(|value| !value.is_empty());
+        let path = ["canvases", folder.as_deref().unwrap_or(""), &title]
+            .iter()
+            .filter(|segment| !segment.is_empty())
+            .copied()
+            .collect::<Vec<_>>()
+            .join("/");
+        out.insert(
+            id,
+            (
+                title,
+                path,
+                icon.filter(|value| !value.is_empty()),
+                icon_color.filter(|color| !color.is_empty()),
+                "canvas".to_owned(),
+            ),
+        );
+    }
+    Ok(out)
 }
 
 #[cfg(test)]
@@ -201,6 +257,7 @@ mod tests {
     use super::*;
     use crate::storage::Db;
     use crate::storage::migrations::{DATA_MIGRATIONS, latest_version, run};
+    use crate::storage::repositories::sync_items;
 
     fn with_db(test: impl FnOnce(&Connection) -> Result<(), StorageError>) {
         let db = Db::open_in_memory().expect("open");
