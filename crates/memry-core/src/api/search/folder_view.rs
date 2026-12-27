@@ -7,7 +7,7 @@ use serde_json::{Map, Value};
 
 use crate::api::errors::StorageError;
 use crate::domain::folder_view::{
-    self, ItemKind, PropertyCount, Row, RowSet, RowsPage, TagItem, paired_folder_path,
+    self, ItemKind, Row, RowSet, RowsPage, TagItem, paired_folder_path,
 };
 use crate::domain::journal_ops::links::id_list;
 use crate::domain::note_list::{self, ListedNote, NoteListQuery, NoteSort};
@@ -442,33 +442,6 @@ impl Search {
         )?;
         self.index
             .read_blocking(move |index| folder_view::properties_of(index, &ids))
-    }
-
-    /// How many of the notes `ids` hold each property, `fields` added unheld
-    /// ([`folder_view::property_counts`]).
-    pub fn property_counts(
-        &self,
-        ids: &[String],
-        fields: &[(String, String)],
-    ) -> Result<Vec<PropertyCount>, StorageError> {
-        let list = id_list(ids.iter().map(String::as_str))?;
-        let held: Vec<(String, String)> = self.index.read_blocking(move |index| {
-            let mut statement = index
-                .prepare(
-                    "SELECT name, type FROM note_properties \
-                     WHERE note_id IN (SELECT value FROM json_each(?1)) ORDER BY rowid",
-                )
-                .map_err(failed)?;
-            let rows = statement
-                .query_map([&list], |row| Ok((row.get(0)?, row.get(1)?)))
-                .map_err(failed)?;
-            rows.collect::<Result<_, _>>().map_err(failed)
-        })?;
-        Ok(folder_view::property_counts(
-            held.iter()
-                .map(|(name, type_name)| (name.as_str(), type_name.as_str())),
-            fields,
-        ))
     }
 }
 

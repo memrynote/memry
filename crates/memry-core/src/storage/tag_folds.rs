@@ -13,7 +13,7 @@ use rusqlite::{Connection, params};
 use crate::api::errors::StorageError;
 use crate::domain::notes::failed;
 use crate::domain::tags;
-use crate::storage::migrations::{self, DATA_MIGRATIONS};
+use crate::storage::migrations::{self, DATA_MIGRATIONS, INDEX_MIGRATIONS};
 use crate::storage::nested_tx;
 
 pub(crate) const SOURCE_NOTE: &str = "note";
@@ -152,4 +152,62 @@ fn rewrite_one(
         }
     }
     Ok(())
+}
+
+/// Whether any `index.db` `note_stats.header_tags` row still awaits exact
+/// Unicode `tags::tag_key` settlement in `note_header_tags`. O(1) when empty.
+pub(crate) fn has_index_header_owed(conn: &Connection) -> Result<bool, StorageError> {
+    conn.prepare_cached("SELECT EXISTS(SELECT 1 FROM index_header_tag_folds_owed)")
+        .and_then(|mut s| s.query_row([], |row| row.get(0)))
+        .map_err(failed)
+}
+
+/// Settles every row queued in `index_header_tag_folds_owed`, in one
+/// transaction. Runs on `index.db` open; O(1) no-op on ASCII-only or
+/// already-settled vaults.
+pub(crate) fn settle_index_header_tags(conn: &Connection) -> Result<usize, StorageError> {
+    let latest = migrations::latest_version(INDEX_MIGRATIONS);
+    if migrations::user_version(conn)? != latest || !has_index_header_owed(conn)? {
+        return Ok(0);
+    }
+    let tx = nested_tx::begin(conn).map_err(failed)?;
+    let owed: Vec<(String, String, bool)> = {
+        let mut stmt = tx
+            .prepare_cached(
+                "SELECT s.note_id, s.header_tags, s.date IS NULL
+                   FROM index_header_tag_folds_owed o
+                   JOIN note_stats s ON s.note_id = o.note_id",
+            )
+            .map_err(failed)?;
+        let mapped = stmt
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
+            .map_err(failed)?;
+        mapped.collect::<Result<_, _>>().map_err(failed)?
+    };
+    {
+        let mut del = tx
+            .prepare_cached("DELETE FROM note_header_tags WHERE note_id = ?1")
+            .map_err(failed)?;
+        let mut ins = tx
+            .prepare_cached(
+                "INSERT OR IGNORE INTO note_header_tags (tag_folded, note_id, pos, undated)
+                 VALUES (?1, ?2, ?3, ?4)",
+            )
+            .map_err(failed)?;
+        for (note_id, raw_tags, undated) in &owed {
+            del.execute(params![note_id]).map_err(failed)?;
+            if let Ok(parsed) = serde_json::from_str::<Vec<String>>(raw_tags) {
+                let undated_i = i64::from(*undated);
+                for (pos, raw) in parsed.iter().enumerate() {
+                    let folded = tags::tag_key(raw);
+                    ins.execute(params![folded, note_id, pos as i64, undated_i])
+                        .map_err(failed)?;
+                }
+            }
+        }
+    }
+    tx.execute("DELETE FROM index_header_tag_folds_owed", [])
+        .map_err(failed)?;
+    tx.commit().map_err(failed)?;
+    Ok(owed.len())
 }

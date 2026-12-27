@@ -451,6 +451,9 @@ mod inbox_seed_sync;
 mod inbox_suggest_vectors;
 #[path = "inbox_vectors.rs"]
 mod inbox_vectors;
+#[cfg(feature = "markdown")]
+#[path = "index_migration_0017.rs"]
+mod index_migration_0017;
 #[path = "ios_wave2_perf_regressions.rs"]
 mod ios_wave2_perf_regressions;
 #[path = "journal_body.rs"]

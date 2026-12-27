@@ -15,10 +15,12 @@ use std::time::Duration;
 use rusqlite::{Connection, OpenFlags, params};
 
 use crate::api::errors::StorageError;
+use crate::domain::note_list::ascii_prefix_bounds;
 use crate::domain::note_stats::FileTags;
 use crate::domain::notes::failed;
 use crate::domain::tags::{fold, tag_key};
 use crate::storage::pragmas::BUSY_TIMEOUT_MS;
+use crate::storage::tag_folds;
 
 /// Maximum rows returned per kind (notes, then journal days), matching `tags::tagged_notes`.
 pub const CLI_TAG_LIMIT: i64 = 10_000;
@@ -224,14 +226,34 @@ fn day_title(path: &str) -> String {
 }
 
 /// Note ids in `note_stats` whose `header_tags` carry any key in `keys` (or a
-/// `/` descendant of one). Uses an ASCII byte pre-check on pure-ASCII JSON rows
-/// to skip JSON parsing for non-matching notes without any false negatives.
+/// `/` descendant of one). Seeks `note_header_tags` via its covering primary
+/// key when no non-ASCII folds are owed, and falls back to scanning
+/// `note_stats` otherwise.
 pub fn matching_header_note_ids(
     index: &Connection,
     keys: &[String],
 ) -> Result<HashSet<String>, StorageError> {
     if keys.is_empty() {
         return Ok(HashSet::new());
+    }
+    if !tag_folds::has_index_header_owed(index)? {
+        let mut stmt = index
+            .prepare_cached(
+                "SELECT note_id FROM note_header_tags
+                  WHERE tag_folded = ?1 OR (tag_folded >= ?2 AND tag_folded < ?3)",
+            )
+            .map_err(failed)?;
+        let mut matched = HashSet::new();
+        for key in keys {
+            let (lo, hi) = ascii_prefix_bounds(key, b'/');
+            let rows = stmt
+                .query_map(params![key, lo, hi], |row| row.get::<_, String>(0))
+                .map_err(failed)?;
+            for row in rows {
+                matched.insert(row.map_err(failed)?);
+            }
+        }
+        return Ok(matched);
     }
     let ascii_keys: Option<Vec<&[u8]>> = keys
         .iter()
@@ -397,4 +419,56 @@ fn contains_ascii_ci(haystack: &[u8], needle: &[u8]) -> bool {
     haystack
         .windows(needle.len())
         .any(|window| window.eq_ignore_ascii_case(needle))
+}
+
+/// Replaces `note_header_tags` in `tx` for a batch of [`super::NoteStatsRow`]s
+/// using last-wins deduplication by `note_id` and exact Unicode `tags::tag_key`
+/// folding, in at most two batched SQL statements regardless of batch size.
+pub(super) fn sync_header_tags_in(
+    tx: &Connection,
+    rows: &[super::NoteStatsRow],
+) -> Result<(), StorageError> {
+    if rows.is_empty() {
+        return Ok(());
+    }
+    let mut latest: HashMap<&str, &super::NoteStatsRow> = HashMap::with_capacity(rows.len());
+    for row in rows {
+        latest.insert(row.note_id.as_str(), row);
+    }
+    let ids_json =
+        serde_json::to_string(&latest.keys().copied().collect::<Vec<_>>()).map_err(|error| {
+            StorageError::Failed {
+                what: format!("note_stats ids will not serialise: {error}"),
+            }
+        })?;
+    tx.prepare_cached(
+        "DELETE FROM note_header_tags WHERE note_id IN (SELECT value FROM json_each(?1))",
+    )
+    .and_then(|mut s| s.execute(params![ids_json]))
+    .map_err(failed)?;
+    let entries: Vec<(String, &str, i64, i64)> = latest
+        .values()
+        .flat_map(|row| {
+            let undated = i64::from(row.date.is_none());
+            row.stats
+                .header_tags
+                .iter()
+                .enumerate()
+                .map(move |(pos, raw)| (tag_key(raw), row.note_id.as_str(), pos as i64, undated))
+        })
+        .collect();
+    if !entries.is_empty() {
+        let encoded = serde_json::to_string(&entries).map_err(|error| StorageError::Failed {
+            what: format!("header tags will not serialise: {error}"),
+        })?;
+        tx.prepare_cached(
+            "INSERT OR IGNORE INTO note_header_tags (tag_folded, note_id, pos, undated)
+             SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]'),
+                    json_extract(value, '$[2]'), json_extract(value, '$[3]')
+             FROM json_each(?1)",
+        )
+        .and_then(|mut s| s.execute(params![encoded]))
+        .map_err(failed)?;
+    }
+    Ok(())
 }
