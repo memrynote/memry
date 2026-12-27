@@ -12,8 +12,9 @@ use std::collections::HashMap;
 use std::io::Write;
 use std::sync::{Arc, Mutex, PoisonError};
 
+use memry_core::api::auth::LocalDevice;
 use memry_core::domain::task_filter::locale_compare;
-use memry_desktop::session::{HeadlessDomain, HeadlessWriter, OpenVault};
+use memry_desktop::session::{HeadlessWriter, OpenVault};
 use memry_desktop::tasks::contract::{TaskListInput, TaskUpdateInput, TaskView};
 use memry_desktop::tasks::service::TasksService;
 use memry_desktop::tasks::write_contract::{
@@ -57,9 +58,9 @@ pub(crate) const APP_NOTICE: &str = "If MemryNote is open, its task lists show t
 pub(crate) fn opener(parsed: &ParsedCli) -> Opener {
     let subcommand = parsed.subcommand.as_deref().unwrap_or_default();
     if READS.contains(&subcommand) {
-        Opener::Domain(read)
+        Opener::domain_data(read)
     } else if task_reads::READS.contains(&subcommand) {
-        Opener::Domain(task_reads::read)
+        Opener::domain_data(task_reads::read)
     } else if WRITES.contains(&subcommand) {
         Opener::Writer(write)
     } else if task_writes::WRITES.contains(&subcommand) {
@@ -72,10 +73,10 @@ pub(crate) fn opener(parsed: &ParsedCli) -> Opener {
 fn read(
     parsed: &ParsedCli,
     io: &mut dyn CliIo,
-    _: &VaultContext,
-    domain: &HeadlessDomain,
+    vault: &VaultContext,
+    device: &LocalDevice,
 ) -> CliResult {
-    let tasks = TasksService::open_for(&domain.open, &domain.local_device);
+    let tasks = TasksService::new(vault.vault.task_store_for(device));
     let value = match parsed.subcommand.as_deref().unwrap_or_default() {
         "get" => get(&tasks, require_first(&parsed.positionals, "task id")?)?,
         "list" => Value::Array(list(&tasks, &parsed.flags)?),

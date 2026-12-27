@@ -48,7 +48,7 @@ const APP_NOTICE: &str = "If MemryNote is open, its Readwise settings show these
 /// `set-options` writes on the domain open; everything else reads.
 pub(crate) fn opener(parsed: &ParsedCli) -> Opener {
     match parsed.subcommand.as_deref() {
-        Some("set-options") => Opener::Domain(set_options),
+        Some("set-options") => Opener::domain(set_options),
         _ => Opener::Read(read),
     }
 }

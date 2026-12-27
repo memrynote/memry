@@ -33,7 +33,7 @@ pub const VERSIONS: [&str; 5] = [
 pub(crate) fn opener(parsed: &ParsedCli) -> Opener {
     match parsed.subcommand.as_deref() {
         Some("restore-version") => Opener::Writer(restore),
-        Some("snapshot" | "delete-version") => Opener::Domain(write),
+        Some("snapshot" | "delete-version") => Opener::domain(write),
         _ => Opener::Read(read),
     }
 }

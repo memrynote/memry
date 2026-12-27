@@ -11,17 +11,21 @@
 use std::collections::{BTreeSet, HashMap};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use memry_core::domain::note_list::{ListedNote, NoteListQuery, NoteSort};
+use memry_core::api::auth::LocalDevice;
+use memry_core::domain::note_list::ListedNote;
 use memry_core::domain::property_values::property_type;
 use memry_core::domain::task_filter::locale_compare;
 use memry_core::markdown::frontmatter::{js_trim, json_to_yaml};
 use memry_desktop::journal::update::DayUpdate;
 use memry_desktop::notes::properties::definition_types;
-use memry_desktop::session::{HeadlessDomain, HeadlessWriter};
+use memry_desktop::session::HeadlessWriter;
+use memry_desktop::vault::device::Device;
 use serde_json::{Map, Value, json};
 
 use crate::context::{VaultContext, notes_error, storage_error};
-use crate::note_record::record;
+use crate::note_record::{
+    file_word_count, frontmatter_properties, frontmatter_tags, read_parallel, record,
+};
 use crate::output::{f64_to_string, print};
 use crate::parse::ParsedCli;
 use crate::values::{parse_number, require_first};
@@ -35,7 +39,7 @@ const DAY_LIMIT: usize = 10_000;
 pub(crate) fn opener(parsed: &ParsedCli) -> Opener {
     match parsed.subcommand.as_deref().unwrap_or_default() {
         "write" | "append" | "delete" => Opener::Writer(write),
-        "context" | "properties" => Opener::Domain(domain),
+        "context" | "properties" => Opener::domain_data(domain),
         _ => Opener::Read(read),
     }
 }
@@ -50,36 +54,36 @@ fn read(parsed: &ParsedCli, io: &mut dyn CliIo, vault: &VaultContext) -> CliResu
         Some("month") => {
             let (year, month) = (year(parsed)?, parse_number(positional(parsed, 1), 0.0)?);
             let prefix = format!("{}-{:0>2}-", f64_to_string(year), f64_to_string(month));
-            let days = days(vault)?.into_iter();
-            let month = days.filter(|row| date_of(row).starts_with(&prefix));
-            Value::Array(records(vault, month)?)
+            let month: Vec<ListedNote> = days(vault)?
+                .into_iter()
+                .filter(|row| date_of(row).starts_with(&prefix))
+                .collect();
+            Value::Array(read_parallel(&month, |row| record(&vault.root, row))?)
         }
         Some("heatmap") => {
             let prefix = format!("{}-", f64_to_string(year(parsed)?));
-            let mut out = Vec::new();
-            for row in days(vault)?
+            let matched: Vec<ListedNote> = days(vault)?
                 .into_iter()
                 .filter(|row| date_of(row).starts_with(&prefix))
-            {
-                let words = record(&vault.root, &row)?["wordCount"].clone();
-                out.push(json!({ "date": date_of(&row), "count": 1, "wordCount": words }));
-            }
+                .collect();
+            let counts = read_parallel(&matched, |row| file_word_count(&vault.root, &row.path))?;
+            let out: Vec<Value> = matched
+                .iter()
+                .zip(counts)
+                .map(|(row, words)| json!({ "date": date_of(row), "count": 1, "wordCount": words }))
+                .collect();
             Value::Array(out)
         }
         Some("stats") => {
             let year = year(parsed)?;
             let prefix = format!("{}-", f64_to_string(year));
-            let days = days(vault)?.into_iter();
-            let days: Vec<_> = days
+            let matched: Vec<ListedNote> = days(vault)?
+                .into_iter()
                 .filter(|row| date_of(row).starts_with(&prefix))
                 .collect();
-            let mut words = 0;
-            for row in &days {
-                words += record(&vault.root, row)?["wordCount"]
-                    .as_u64()
-                    .unwrap_or_default();
-            }
-            json!({ "year": year, "entries": days.len(), "words": words })
+            let counts = read_parallel(&matched, |row| file_word_count(&vault.root, &row.path))?;
+            let words: u64 = counts.into_iter().map(|count| count as u64).sum();
+            json!({ "year": year, "entries": matched.len(), "words": words })
         }
         Some("tags") => tags(vault)?,
         Some("streak") => {
@@ -151,17 +155,17 @@ fn domain(
     parsed: &ParsedCli,
     io: &mut dyn CliIo,
     vault: &VaultContext,
-    domain: &HeadlessDomain,
+    device: &LocalDevice,
 ) -> CliResult {
     let value = match parsed.subcommand.as_deref() {
         Some("context") => {
             let date = require_first(&parsed.positionals, "journal date")?;
-            day_context(domain, date)?
+            day_context(vault, device, date)?
         }
         Some("properties") => {
             let from = require_first(&parsed.positionals, "from date (YYYY-MM-DD)")?;
             let to = positional(parsed, 1).unwrap_or(from);
-            properties(vault, domain, from, to)?
+            properties(vault, device, from, to)?
         }
         _ => unreachable!("opener routes only context and properties here"),
     };
@@ -182,29 +186,15 @@ fn year(parsed: &ParsedCli) -> Result<f64, CliError> {
 
 /// The days with a file, last modified first, at most [`DAY_LIMIT`].
 fn days(vault: &VaultContext) -> Result<Vec<ListedNote>, CliError> {
-    let query = NoteListQuery {
-        sort: NoteSort::Modified,
-        ascending: false,
-        limit: u32::MAX,
-        include_journals: true,
-        ..NoteListQuery::default()
-    };
-    let page = vault
+    vault
         .vault
-        .note_files()
-        .list_notes(query)
-        .map_err(storage_error)?;
-    let days = page
-        .notes
-        .into_iter()
-        .filter(|row| row.journal_date.is_some());
-    Ok(days.take(DAY_LIMIT).collect())
+        .list_journal_days(DAY_LIMIT as u32)
+        .map_err(storage_error)
 }
 
 /// The day of `date` (`getJournalNoteMetadataByDate`).
 fn day(vault: &VaultContext, date: &str) -> Result<Option<ListedNote>, CliError> {
-    let mut days = days(vault)?.into_iter();
-    Ok(days.find(|row| row.journal_date.as_deref() == Some(date)))
+    vault.vault.journal_day_by_date(date).map_err(storage_error)
 }
 
 /// `getJournalByDate`: the day's record, `null` when it has none.
@@ -213,13 +203,6 @@ fn day_record(vault: &VaultContext, date: &str) -> Result<Value, CliError> {
         Some(row) => record(&vault.root, &row),
         None => Ok(Value::Null),
     }
-}
-
-fn records(
-    vault: &VaultContext,
-    rows: impl Iterator<Item = ListedNote>,
-) -> Result<Vec<Value>, CliError> {
-    rows.map(|row| record(&vault.root, &row)).collect()
 }
 
 /// Counts by key, in first-seen order (a JavaScript `Map`).
@@ -233,15 +216,30 @@ fn bump(counts: &mut Counts, key: &str) {
 }
 
 /// `allTags`: each trimmed tag of the days and how many days carry it, by `localeCompare`.
+/// Satisfied from `index.db` `note_stats.header_tags` when fresh, falling back to parallel
+/// frontmatter-only reads on disk only for stale or unindexed days.
 fn tags(vault: &VaultContext) -> Result<Value, CliError> {
+    let mut rows = vault
+        .vault
+        .filed_journal_tags(DAY_LIMIT as i64)
+        .map_err(storage_error)?;
+    let missing: Vec<usize> = rows
+        .iter()
+        .enumerate()
+        .filter_map(|(idx, row)| row.indexed_header_tags.is_none().then_some(idx))
+        .collect();
+    if !missing.is_empty() {
+        let disk = read_parallel(&missing, |&idx| {
+            frontmatter_tags(&vault.root, &rows[idx].path)
+        })?;
+        for (idx, day_tags) in missing.into_iter().zip(disk) {
+            rows[idx].indexed_header_tags = Some(day_tags);
+        }
+    }
     let mut counts = Counts::new();
-    for row in days(vault)? {
-        for tag in record(&vault.root, &row)?["tags"]
-            .as_array()
-            .into_iter()
-            .flatten()
-        {
-            let tag = js_trim(tag.as_str().unwrap_or_default());
+    for row in &rows {
+        for tag in row.indexed_header_tags.as_deref().unwrap_or_default() {
+            let tag = js_trim(tag);
             if tag.is_empty() {
                 continue;
             }
@@ -324,8 +322,8 @@ pub(crate) fn date_of_number(days: i64) -> String {
 
 /// `dayContext`: the open tasks due on `date` in position order, and how many open tasks are
 /// due before it (`tasks.today`, `tasks.overdue`).
-fn day_context(domain: &HeadlessDomain, date: &str) -> Result<Value, CliError> {
-    let tasks = domain.open.vault.tasks_for(&domain.local_device);
+fn day_context(vault: &VaultContext, device: &LocalDevice, date: &str) -> Result<Value, CliError> {
+    let tasks = vault.vault.tasks_for(device);
     let tasks = tasks.all().map_err(storage_error)?;
     let open = tasks
         .iter()
@@ -363,7 +361,7 @@ fn day_context(domain: &HeadlessDomain, date: &str) -> Result<Value, CliError> {
 /// and how many days carry it, most used first.
 fn properties(
     vault: &VaultContext,
-    domain: &HeadlessDomain,
+    device: &LocalDevice,
     from: &str,
     to: &str,
 ) -> Result<Value, CliError> {
@@ -382,13 +380,12 @@ fn properties(
     }
     let mut days = days(vault)?;
     days.sort_by(|a, b| a.journal_date.cmp(&b.journal_date));
+    let all_props = read_parallel(&days, |row| frontmatter_properties(&vault.root, &row.path))?;
     let mut rows = Vec::new();
     // name -> type -> count, each in first-seen order.
     let mut by_name: Vec<(String, Counts)> = Vec::new();
-    for row in &days {
-        let note = record(&vault.root, row)?;
+    for (row, properties) in days.iter().zip(all_props) {
         let date = row.journal_date.clone().unwrap_or_default();
-        let properties = note["properties"].as_object().cloned().unwrap_or_default();
         for (name, value) in &properties {
             let type_name = property_type(name, &json_to_yaml(value), None);
             let types = match by_name.iter().position(|(seen, _)| seen == name) {
@@ -411,7 +408,7 @@ fn properties(
         }
     }
     let defined: HashMap<String, String> =
-        definition_types(&vault.root, &vault.vault, &domain.device());
+        definition_types(&vault.root, &vault.vault, &Device::Public(device.clone()));
     let mut summary: Vec<(String, String, u64)> = by_name
         .into_iter()
         .map(|(name, mut types)| {

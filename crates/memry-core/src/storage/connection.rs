@@ -27,7 +27,7 @@
 //! ([`crate::storage::outbox_writes`]).
 
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, Weak};
 
 use rusqlite::{Connection, OpenFlags};
@@ -35,6 +35,7 @@ use rusqlite::{Connection, OpenFlags};
 use crate::api::errors::StorageError;
 use crate::crdt::body_writes::{self, BodyObserver};
 use crate::storage::change_log::{ChangeCursor, ChangeDelta, ChangeLog, PublishGuard};
+use crate::storage::clean_close;
 use crate::storage::outbox_writes::{self, OutboxObserver, OutboxSlot};
 use crate::storage::pool::ReaderPool;
 use crate::storage::pragmas;
@@ -56,7 +57,11 @@ pub struct Db {
     /// `data.db-wal` outlives the handle holding every recent write.
     readers: Option<Arc<ReaderPool>>,
     writer: Arc<Shared>,
-    path: Option<PathBuf>,
+    /// On-disk path and optional clean-close sentinel recorder for file-backed
+    /// databases (`None` for in-memory databases). Declared after `readers` and
+    /// `writer` so the last `Db` clone records a clean-close sentinel only after
+    /// every SQLite handle has closed and WAL has checkpointed cleanly.
+    clean_close: Option<Arc<CleanCloseGuard>>,
     /// Calls blocked on `writer` right now ([`Db::writers_waiting`]).
     waiting: Arc<AtomicUsize>,
     observer: Arc<OnceLock<Weak<dyn BodyObserver>>>,
@@ -66,6 +71,21 @@ pub struct Db {
     /// `writer`'s connection id so readers share its decoded CRDT documents.
     resident_id: Option<usize>,
     changes: Option<ChangeLog>,
+}
+
+/// Records `<db>.clean-close` when the final `Db` handle drops cleanly without
+/// panicking or observing corruption.
+struct CleanCloseGuard {
+    path: PathBuf,
+    armed: AtomicBool,
+}
+
+impl Drop for CleanCloseGuard {
+    fn drop(&mut self) {
+        if self.armed.load(Ordering::SeqCst) && !std::thread::panicking() {
+            let _ = clean_close::record(&self.path);
+        }
+    }
 }
 
 /// The writer connection and per-database read caches freed on close.
@@ -154,7 +174,10 @@ impl Db {
         Ok(Self {
             writer,
             readers,
-            path: Some(path.to_path_buf()),
+            clean_close: Some(Arc::new(CleanCloseGuard {
+                path: path.to_path_buf(),
+                armed: AtomicBool::new(false),
+            })),
             waiting: Arc::default(),
             observer: Arc::default(),
             tasks: Arc::default(),
@@ -182,7 +205,7 @@ impl Db {
                 wiki_suggest: Mutex::new(None),
             }),
             readers: None,
-            path: None,
+            clean_close: None,
             waiting: Arc::default(),
             observer: Arc::default(),
             tasks: Arc::default(),
@@ -194,7 +217,28 @@ impl Db {
 
     /// The on-disk path this database was opened at, or `None` for an in-memory database.
     pub fn path(&self) -> Option<&Path> {
-        self.path.as_deref()
+        self.clean_close
+            .as_deref()
+            .map(|guard| guard.path.as_path())
+    }
+
+    /// Arms recording `<db>.clean-close` once the last `Db` clone closes cleanly
+    /// without panicking or observing `SQLITE_CORRUPT`. Used by `index_db::open_keeping`
+    /// so headless CLI opens preserve the verified clean-close sentinel contract.
+    pub(crate) fn arm_clean_close(&self) {
+        if let Some(guard) = &self.clean_close {
+            guard.armed.store(true, Ordering::SeqCst);
+        }
+    }
+
+    pub(crate) fn disarm_on_corrupt<T>(&self, result: &Result<T, StorageError>) {
+        if let Err(err) = result
+            && err.is_corrupt()
+            && let Some(guard) = &self.clean_close
+        {
+            guard.armed.store(false, Ordering::SeqCst);
+            let _ = clean_close::invalidate(&guard.path);
+        }
     }
 
     /// Resident CRDT cache key shared between this database's writer and reader
@@ -285,6 +329,7 @@ impl Db {
         if let Some(outbox) = outbox.filter(|_| queued) {
             outbox.outbox_written();
         }
+        self.disarm_on_corrupt(&result);
         result
     }
 
@@ -295,12 +340,14 @@ impl Db {
     where
         F: FnOnce(&mut Connection) -> Result<T, StorageError>,
     {
-        body_writes::recording(false, || {
+        let result = body_writes::recording(false, || {
             let mut guard = self.lock_writer()?;
             let _publish = PublishGuard(self.changes.as_ref());
             f(&mut guard)
         })
-        .0
+        .0;
+        self.disarm_on_corrupt(&result);
+        result
     }
 
     /// Non-blocking check of the in-process dirty-rowid log and `PRAGMA data_version`.
@@ -379,7 +426,7 @@ impl Db {
     where
         F: FnOnce(&Connection) -> Result<T, StorageError>,
     {
-        match &self.readers {
+        let result = match &self.readers {
             Some(pool) => {
                 let reader = pool.checkout()?;
                 f(&reader)
@@ -393,7 +440,9 @@ impl Db {
                 let _restore = QueryOnlyOff(&writer);
                 f(&writer)
             }
-        }
+        };
+        self.disarm_on_corrupt(&result);
+        result
     }
 }
 

@@ -43,4 +43,28 @@ impl Search {
             })
         })
     }
+
+    /// Freshness-partitioned link and optional FTS mention scan for `memrynote-cli`
+    /// `notes links` and `notes unlinked-mentions`. Not on the FFI surface.
+    #[cfg(feature = "markdown")]
+    #[doc(hidden)]
+    pub fn cli_link_scan(
+        &self,
+        target_id: &str,
+        fts_query: Option<&str>,
+    ) -> Result<crate::domain::note_stats::IndexedLinkScan, StorageError> {
+        let target_id = target_id.to_owned();
+        let fts_query = fts_query.map(str::to_owned);
+        let index = self.index.clone();
+        self.data.read_blocking(move |data| {
+            index.read_blocking(|index| {
+                crate::domain::note_stats::cli_reads::scan_markdown_links(
+                    data,
+                    index,
+                    &target_id,
+                    fts_query.as_deref(),
+                )
+            })
+        })
+    }
 }

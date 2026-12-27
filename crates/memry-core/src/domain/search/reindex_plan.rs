@@ -1,6 +1,8 @@
 //! Planning phase for [`super::reindex_pass::ReindexPass`]: fast in-process dirty-rowid
 //! planning with fallback to durable SQL watermark + boundary-hash planning.
 
+#[cfg(feature = "markdown")]
+use std::collections::HashSet;
 use std::sync::Arc;
 
 use rusqlite::Connection;
@@ -49,6 +51,34 @@ impl ReindexPass {
         files: Option<Arc<dyn VaultFiles>>,
     ) -> Result<Self, StorageError> {
         Self::plan_with_delta(data, index, files, None, ChangeDelta::FullScan(None))
+    }
+
+    /// Note and journal ids whose `fts_notes` / `note_links` rows in `index` may lag `data`.
+    /// Returns `None` when a full reindex is owed (`data.user_version`, `stamps.version`, or
+    /// missing watermarks) or an interrupted pass (`RESUME_KEY`) is still pending.
+    #[cfg(feature = "markdown")]
+    pub(crate) fn stale_note_ids(
+        data: &Connection,
+        index: &Connection,
+    ) -> Result<Option<HashSet<String>>, StorageError> {
+        let version = user_version(data)?;
+        let notes_watermark = meta_number(index, NOTES_WATERMARK_KEY)?;
+        let tasks_watermark = meta_number(index, TASKS_WATERMARK_KEY)?;
+        let needs_full = meta_number(index, DATA_VERSION_KEY)? != Some(version)
+            || meta_number(index, STAMPS_KEY)? != Some(STAMPS_VERSION)
+            || notes_watermark.is_none()
+            || tasks_watermark.is_none();
+        if needs_full || meta_raw(index, RESUME_KEY)?.is_some() {
+            return Ok(None);
+        }
+        let stored_notes_tie = meta_raw(index, NOTES_TIE_KEY)?;
+        let note_cands = note_candidates_since(
+            data,
+            notes_watermark.unwrap_or(0),
+            stored_notes_tie.as_deref(),
+            false,
+        )?;
+        Ok(Some(note_cands.ids.into_iter().collect()))
     }
 
     /// Reads the durable [`IndexState`] metadata needed to validate an in-process anchor.

@@ -57,7 +57,7 @@ pub(crate) struct Calendar<'a> {
 /// Every subcommand runs on the domain open, whose device the service's writes tick their clocks
 /// under.
 pub(crate) fn opener(_: &ParsedCli) -> Opener {
-    Opener::Domain(run)
+    Opener::domain(run)
 }
 
 fn run(

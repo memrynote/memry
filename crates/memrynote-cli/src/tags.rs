@@ -17,7 +17,7 @@ use memry_desktop::tags::Hub;
 use serde_json::{Value, json};
 
 use crate::context::{VaultContext, notes_error, storage_error};
-use crate::note_record::{frontmatter_tags, tag_note_item};
+use crate::note_record::{frontmatter_tags, read_parallel, tag_note_item};
 use crate::notes::find;
 use crate::output::print;
 use crate::parse::ParsedCli;
@@ -187,44 +187,6 @@ impl Tally {
             *field(self.entry(name, DEFAULT_COLOR)) += count;
         }
     }
-}
-
-/// Maximum threads for fallback frontmatter reads and matched `tags notes` file reads.
-const READERS: usize = 8;
-
-/// Runs `f` over `items` in parallel (up to [`READERS`] threads), preserving order and returning
-/// the first error in order.
-fn read_parallel<T: Sync, R: Send>(
-    items: &[T],
-    f: impl Fn(&T) -> Result<R, CliError> + Sync,
-) -> Result<Vec<R>, CliError> {
-    if items.len() <= 1 {
-        return items.iter().map(&f).collect();
-    }
-    let readers = std::thread::available_parallelism()
-        .map_or(1, |n| n.get().min(READERS))
-        .min(items.len());
-    let chunk = items.len().div_ceil(readers).max(1);
-    let f = &f;
-    let parts: Vec<Result<Vec<R>, CliError>> = std::thread::scope(|scope| {
-        let threads: Vec<_> = items
-            .chunks(chunk)
-            .map(|part| scope.spawn(move || part.iter().map(f).collect()))
-            .collect();
-        threads
-            .into_iter()
-            .map(|thread| {
-                thread
-                    .join()
-                    .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
-            })
-            .collect()
-    });
-    let mut out = Vec::with_capacity(items.len());
-    for part in parts {
-        out.extend(part?);
-    }
-    Ok(out)
 }
 
 /// Fills any missing/stale `indexed_header_tags` via frontmatter-only reads from disk, opening
