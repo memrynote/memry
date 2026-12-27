@@ -14,6 +14,8 @@ export const inboxView = (value: unknown): InboxView | undefined => INBOX_VIEWS.
 
 /** Maximum page size `inbox archived --limit` accepts (`crates/memrynote-cli/src/inbox_reads.rs`). */
 const ARCHIVED_PAGE_SIZE = 200;
+/** Cap concurrent `inbox archived` page spawns on very large archives. */
+const ARCHIVED_CONCURRENCY = 4;
 
 /**
  * Reads captures for `view` without transferring rows belonging to other views:
@@ -34,20 +36,25 @@ async function listArchived(cli: Cli): Promise<InboxItem[]> {
   const items = parseInboxList(first);
   const meta = fields(first);
   const total = meta.get("total");
-  if (meta.get("hasMore") !== true || typeof total !== "number" || total <= items.length) return items;
+  if (meta.get("hasMore") !== true || typeof total !== "number" || !Number.isFinite(total) || total <= items.length) {
+    return items;
+  }
   const offsets: number[] = [];
   for (let offset = items.length; offset < total; offset += ARCHIVED_PAGE_SIZE) offsets.push(offset);
-  const pages = await Promise.all(
-    offsets.map((offset) =>
-      runMemry(cli, ["inbox", "archived", "--limit", String(ARCHIVED_PAGE_SIZE), "--offset", String(offset)]),
-    ),
-  );
   const seen = new Set(items.map((entry) => entry.id));
   const combined = [...items];
-  for (const entry of pages.flatMap(parseInboxList)) {
-    if (seen.has(entry.id)) continue;
-    seen.add(entry.id);
-    combined.push(entry);
+  for (let start = 0; start < offsets.length; start += ARCHIVED_CONCURRENCY) {
+    const batch = offsets.slice(start, start + ARCHIVED_CONCURRENCY);
+    const pages = await Promise.all(
+      batch.map((offset) =>
+        runMemry(cli, ["inbox", "archived", "--limit", String(ARCHIVED_PAGE_SIZE), "--offset", String(offset)]),
+      ),
+    );
+    for (const entry of pages.flatMap(parseInboxList)) {
+      if (seen.has(entry.id)) continue;
+      seen.add(entry.id);
+      combined.push(entry);
+    }
   }
   return combined;
 }

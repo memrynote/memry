@@ -138,10 +138,8 @@ describe("listTasks", () => {
   it("spawns one tasks list command bounded to dated tasks through upcoming", async () => {
     const cli = { file: "/fake/memrynote", prefix: [] };
     const spy = vi.spyOn(runner, "runMemry").mockResolvedValue([]);
-    await inZone("Europe/Istanbul", async () => {
-      const result = await listTasks(cli, new Date("2026-03-01T21:30:00.000Z"));
-      expect(result).toEqual({ today: "2026-03-02", tasks: [] });
-    });
+    const result = await inZone("Europe/Istanbul", () => listTasks(cli, new Date("2026-03-01T21:30:00.000Z")));
+    expect(result).toEqual({ today: "2026-03-02", tasks: [] });
     expect(spy).toHaveBeenCalledTimes(1);
     expect(spy).toHaveBeenCalledWith(cli, ["tasks", "list", "--due-after", "0000-01-01", "--due-before", "2026-03-10"]);
   });
