@@ -17,6 +17,8 @@ import {
   inboxService,
   onInboxUpdated,
   onInboxArchived,
+  onInboxSnoozed,
+  onInboxSnoozeDue,
   onInboxTranscriptionComplete,
   onInboxMetadataComplete,
   type InboxListInput
@@ -207,6 +209,47 @@ export function useInboxStats(): UseInboxStatsResult {
       void query.refetch()
     }
   }
+}
+
+/**
+ * Lightweight sidebar badge count backed by `inbox_get_stats` instead of pulling full
+ * `inbox_list` item payloads at boot. Only queries reminder rows when `itemsByType.reminder > 0`
+ * so viewed reminders are excluded from the badge count.
+ */
+export function useInboxBadgeCount(): number {
+  const queryClient = useQueryClient()
+  const { stats } = useInboxStats()
+  const reminderTotal = stats?.itemsByType?.reminder ?? 0
+  const hasReminders = reminderTotal > 0
+
+  const reminderList = useInboxList({
+    type: 'reminder',
+    includeSnoozed: false,
+    // Fixed backend max (`inbox_items::list` enforces 1..=200): avoids query-key churn
+    // when reminderTotal changes and never exceeds the server cap.
+    limit: 200,
+    enabled: hasReminders
+  })
+
+  useEffect(() => {
+    const invalidateStats = (): void => {
+      void queryClient.invalidateQueries({ queryKey: inboxKeys.stats() })
+    }
+    const unsubSnoozed = onInboxSnoozed(invalidateStats)
+    const unsubSnoozeDue = onInboxSnoozeDue(invalidateStats)
+    const unsubUpdated = onInboxUpdated(invalidateStats)
+    return () => {
+      unsubSnoozed()
+      unsubSnoozeDue()
+      unsubUpdated()
+    }
+  }, [queryClient])
+
+  if (!stats) return 0
+  if (!hasReminders) return stats.totalItems
+  if (reminderList.isLoading && reminderList.items.length === 0) return stats.totalItems
+  const viewedReminders = reminderList.items.filter((item) => Boolean(item.viewedAt)).length
+  return Math.max(0, stats.totalItems - viewedReminders)
 }
 
 // =============================================================================

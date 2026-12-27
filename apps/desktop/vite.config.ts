@@ -31,6 +31,119 @@ function e2eRecordPage(): Plugin {
   }
 }
 
+const mainEntryPath = resolve(appRoot, 'src/renderer/src/main.tsx')
+const mainWindowRootPath = resolve(appRoot, 'src/renderer/src/main-window-root.tsx')
+const notePagePath = resolve(appRoot, 'src/renderer/src/pages/note.tsx')
+
+function createStartupManualChunks() {
+  const reachCache = new Map<string, boolean>()
+
+  function isStaticallyReachableFrom(
+    id: string,
+    rootId: string,
+    getModuleInfo: (id: string) => { importers: readonly string[] } | null
+  ): boolean {
+    const cacheKey = `${rootId}\0${id}`
+    const cached = reachCache.get(cacheKey)
+    if (cached !== undefined) return cached
+
+    const visited = new Set<string>()
+    const stack = [id]
+    while (stack.length > 0) {
+      const cur = stack.pop()!
+      if (cur === rootId) {
+        reachCache.set(cacheKey, true)
+        return true
+      }
+      if (visited.has(cur)) continue
+      visited.add(cur)
+      const info = getModuleInfo(cur)
+      if (!info) continue
+      for (const importer of info.importers) {
+        if (!visited.has(importer)) stack.push(importer)
+      }
+    }
+    reachCache.set(cacheKey, false)
+    return false
+  }
+
+  return function manualChunks(
+    id: string,
+    { getModuleInfo }: { getModuleInfo: (id: string) => { importers: readonly string[] } | null }
+  ): string | undefined {
+    // Keep entry points, Vite runtime helpers, CSS, and asset/worker URLs untouched.
+    // CommonJS proxy modules (`\0...?commonjs-*` or `...?commonjs-*`) stay in the graph so
+    // shared deps like `react-dom/client` remain pinned in `boot-vendor` instead of being
+    // hoisted into a downstream manual chunk (which would pull that chunk into index.html).
+    const queryIdx = id.indexOf('?')
+    const query = queryIdx === -1 ? '' : id.slice(queryIdx)
+    const isCommonJsProxy = query.startsWith('?commonjs')
+    const isVirtualNonCjs = id.startsWith('\0') && !isCommonJsProxy
+    if (
+      isVirtualNonCjs ||
+      (query && !isCommonJsProxy) ||
+      id.endsWith('.css') ||
+      id === mainEntryPath ||
+      id === mainWindowRootPath ||
+      id === notePagePath
+    ) {
+      return undefined
+    }
+
+    // Pin index.html boot modules explicitly so downstream manual chunks (e.g. vendor-blocknote
+    // also importing react-dom/client) can never pull themselves into the initial HTML boot graph.
+    if (isStaticallyReachableFrom(id, mainEntryPath, getModuleInfo)) {
+      return id.includes('node_modules') ? 'boot-vendor' : 'boot-core'
+    }
+
+    // Consolidate MainWindowRoot's static dependency closure into coarse chunks
+    // (avoiding ~115 tiny per-file `tauri://` ESM fetches on every cold boot).
+    if (isStaticallyReachableFrom(id, mainWindowRootPath, getModuleInfo)) {
+      if (!id.includes('node_modules')) return 'main-window-shell'
+      if (
+        id.includes('/@radix-ui/') ||
+        id.includes('/@base-ui/') ||
+        id.includes('/@floating-ui/') ||
+        id.includes('/aria-hidden/') ||
+        id.includes('/react-remove-scroll')
+      ) {
+        return 'vendor-ui'
+      }
+      if (id.includes('/motion/') || id.includes('/framer-motion/') || id.includes('/motion-')) {
+        return 'vendor-motion'
+      }
+      if (id.includes('/@dnd-kit/')) return 'vendor-dnd'
+      if (id.includes('/date-fns/')) return 'vendor-date-fns'
+      if (id.includes('/zod/')) return 'vendor-zod'
+      if (id.includes('/@hugeicons/') || id.includes('/lucide-react/')) return 'vendor-icons'
+      return 'vendor-shell'
+    }
+
+    // Consolidate NotePage's static editor closure without touching lazy engines
+    // (mermaid, pdfjs, katex, mind-map, local-graph, view-block, emoji-mart, ai-sdk, dialogs).
+    if (isStaticallyReachableFrom(id, notePagePath, getModuleInfo)) {
+      if (!id.includes('node_modules')) return 'note-page-core'
+      if (
+        id.includes('/prosemirror-') ||
+        id.includes('/@tiptap/') ||
+        id.includes('/orderedmap/') ||
+        id.includes('/rope-sequence/') ||
+        id.includes('/w3c-keyname/')
+      ) {
+        return 'vendor-prosemirror'
+      }
+      if (id.includes('/@blocknote/')) return 'vendor-blocknote'
+      if (id.includes('/yjs/') || id.includes('/y-prosemirror/') || id.includes('/lib0/')) {
+        return 'vendor-yjs'
+      }
+      if (id.includes('/@shikijs/') || id.includes('/shiki/')) return 'vendor-shiki'
+      return 'vendor-note'
+    }
+
+    return undefined
+  }
+}
+
 export default defineConfig({
   root: resolve(appRoot, 'src/renderer'),
   base: './',
@@ -89,6 +202,9 @@ export default defineConfig({
       input: {
         index: resolve(appRoot, 'src/renderer/index.html'),
         ...(e2eBuild ? { record: recordPage } : {})
+      },
+      output: {
+        manualChunks: createStartupManualChunks()
       },
       // Every per-icon module in @hugeicons/core-free-icons tags its array literal with
       // /*#__PURE__*/, which rollup only reads on calls; left alone it emits one notice per icon.

@@ -15,15 +15,7 @@
  * @module components/note/cover-picker-dialog
  */
 
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type KeyboardEvent,
-  type MouseEvent as ReactMouseEvent
-} from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { toast } from 'sonner'
 import type {
   DownloadAttachmentFromUrlFailure,
@@ -52,6 +44,7 @@ import { Kbd } from '@/components/ui/kbd'
 import { Link as LinkIcon, Loader2, Search, Upload } from '@/lib/icons'
 import { cn } from '@/lib/utils'
 import type { CoverImageTarget } from './cover-image-target'
+import type { CoverPickerAnchor } from './cover-picker-anchor'
 import {
   attachmentKey,
   attachmentKindMatches,
@@ -187,20 +180,7 @@ const LINK_ERROR_KEYS: Record<DownloadAttachmentFromUrlFailure, string> = {
 }
 
 /** Where the picker opens: the click's viewport coordinates, not a boolean. */
-export interface CoverPickerAnchor {
-  x: number
-  y: number
-}
-
-export function coverPickerAnchorFrom(event: ReactMouseEvent<HTMLElement>): CoverPickerAnchor {
-  // Keyboard activation of a button reports a click at 0/0, which would pin the
-  // picker to the viewport corner; the button's own centre is the real origin.
-  if (event.clientX === 0 && event.clientY === 0) {
-    const rect = event.currentTarget.getBoundingClientRect()
-    return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }
-  }
-  return { x: event.clientX, y: event.clientY }
-}
+export { coverPickerAnchorFrom, type CoverPickerAnchor } from './cover-picker-anchor'
 
 export interface CoverPickerDialogProps {
   anchor: CoverPickerAnchor | null
