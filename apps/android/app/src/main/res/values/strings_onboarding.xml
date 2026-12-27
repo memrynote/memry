@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Welcome screen -->
+    <string name="onboarding_welcome_title">Everything you think, in one quiet place.</string>
+    <string name="onboarding_welcome_detail">Notes, tasks and journals that stay yours. No account needed — start writing on this %1$s.</string>
+    <string name="onboarding_welcome_get_started">Get started</string>
+    <string name="onboarding_welcome_continue">Continue</string>
+    <string name="onboarding_welcome_sign_in">Already have an account? Sign in</string>
+    <string name="onboarding_welcome_open_source">Memry is open source. Read the code any time.</string>
+    <string name="onboarding_trust_title">How Memry keeps it private</string>
+    <string name="onboarding_trust_detail">Three things worth knowing before you start.</string>
+    <string name="onboarding_fact_encrypted_title">Encrypted before it leaves</string>
+    <string name="onboarding_fact_encrypted_detail">Your key never reaches our servers, so we cannot read a single note.</string>
+    <string name="onboarding_fact_offline_title">Works with no signal</string>
+    <string name="onboarding_fact_offline_detail">Everything is stored on this %1$s first. Sync catches up when you are back online.</string>
+    <string name="onboarding_fact_sync_title">Sync when you want it</string>
+    <string name="onboarding_fact_sync_detail">Add an account any time to keep all your devices in step.</string>
+
+    <!-- Start choice screen -->
+    <string name="onboarding_choice_title">How would you like to begin?</string>
+    <string name="onboarding_choice_detail">Start free on this %1$s, or bring the vault you already have.</string>
+    <string name="onboarding_choice_local_title">Start on this %1$s</string>
+    <string name="onboarding_choice_free_badge">FREE</string>
+    <string name="onboarding_choice_local_detail">No account, no email. Your notes stay right here.</string>
+    <string name="onboarding_choice_sync_title">Sign in and sync</string>
+    <string name="onboarding_choice_sync_detail">Pick up where you left off on your other devices. End-to-end encrypted.</string>
+    <string name="onboarding_choice_start_writing">Start writing</string>
+    <string name="onboarding_choice_continue">Continue</string>
+    <string name="onboarding_choice_footnote">Turn on sync later in Settings — nothing is lost.</string>
+    <string name="onboarding_choice_card_with_badge">%1$s, %2$s</string>
+</resources>

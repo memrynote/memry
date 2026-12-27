@@ -91,6 +91,13 @@ class ErrorMapping(
                 recourse = UserFacingError.Recourse.RETRY
             )
 
+    fun vaultMergeBlocked(targetName: String): UserFacingError = copy(
+        code = ErrorCode("vault.mergeBlocked"),
+        title = strings.get(R.string.error_vault_merge_blocked_title, targetName),
+        guidance = strings.get(R.string.error_vault_merge_blocked_guidance),
+        recourse = UserFacingError.Recourse.RETRY
+    )
+
     internal fun copy(
         code: ErrorCode,
         title: String,

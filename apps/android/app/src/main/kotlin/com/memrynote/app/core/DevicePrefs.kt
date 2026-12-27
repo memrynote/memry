@@ -93,6 +93,14 @@ class DevicePrefs(
         val encryptionKeyConfirmed: Preferences.Key<Boolean> = booleanPreferencesKey("encryptionKey.confirmed")
         val encryptionKeyVerifier: Preferences.Key<String> = stringPreferencesKey("encryptionKey.verifier")
         val encryptionKeyAccountEmail: Preferences.Key<String> = stringPreferencesKey("encryptionKey.accountEmail")
+        val onboardingWelcomeSeen: Preferences.Key<Boolean> = booleanPreferencesKey("onboarding.welcomeSeen")
+        val accountEverSignedIn: Preferences.Key<Boolean> = booleanPreferencesKey("account.everSignedIn")
+        val localVaultId: Preferences.Key<String> = stringPreferencesKey("localVault.id")
+        val localVaultName: Preferences.Key<String> = stringPreferencesKey("localVault.name")
+        val localVaultAttached: Preferences.Key<Boolean> = booleanPreferencesKey("localVault.attached")
+        val localVaultRefusedByLimit: Preferences.Key<Boolean> = booleanPreferencesKey("localVault.refusedByLimit")
+        val localVaultKeptLocal: Preferences.Key<Boolean> = booleanPreferencesKey("localVault.keptLocal")
+        val localVaultSeeded: Preferences.Key<Boolean> = booleanPreferencesKey("localVault.seeded")
     }
 
     companion object {

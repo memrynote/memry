@@ -1,6 +1,14 @@
 package com.memrynote.app.app
 
 import com.memrynote.app.core.DevicePrefs
+import com.memrynote.app.core.Log
+import com.memrynote.core.SecureStore
+import com.memrynote.core.SecureStoreKey
+import com.memrynote.core.VaultSummary
+import com.memrynote.core.accountKeyVerifierMatches
+import com.memrynote.core.decryptVaultName
+import com.memrynote.core.deriveVaultKey
+import com.memrynote.core.localVaultKeyVerifier
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.encodeToString
@@ -10,7 +18,10 @@ import kotlinx.serialization.json.Json
 data class ScrollAnchor(val index: Int, val offset: Int)
 
 @Suppress("TooManyFunctions")
-class LaunchSnapshot(private val prefs: DevicePrefs) {
+class LaunchSnapshot(private val prefs: DevicePrefs, private val secureStoreLog: Log = Log.secureStore) {
+    @Serializable
+    data class SealedName(val encryptedName: String, val nameNonce: String)
+
     @Serializable
     private data class VaultState(
         val tab: String? = null,
@@ -19,7 +30,12 @@ class LaunchSnapshot(private val prefs: DevicePrefs) {
     )
 
     @Serializable
-    private data class Stored(val lastVault: String? = null, val vaults: Map<String, VaultState> = emptyMap())
+    private data class Stored(
+        val lastVault: String? = null,
+        val lastVaultName: SealedName? = null,
+        val lastVaultVerifier: String? = null,
+        val vaults: Map<String, VaultState> = emptyMap()
+    )
 
     private class MutableVaultState(
         var tab: String? = null,
@@ -35,6 +51,8 @@ class LaunchSnapshot(private val prefs: DevicePrefs) {
 
     private val lock = Any()
     private var lastVaultId: String? = null
+    private var lastVaultName: SealedName? = null
+    private var lastVaultVerifier: String? = null
     private val vaults: LinkedHashMap<String, MutableVaultState> = LinkedHashMap()
     private var dirty = false
     private var currentVaultId: String? = null
@@ -45,6 +63,19 @@ class LaunchSnapshot(private val prefs: DevicePrefs) {
 
     val lastVault: String?
         get() = synchronized(lock) { lastVaultId }
+
+    val lastVaultSummary: VaultSummary?
+        get() =
+            synchronized(lock) {
+                lastVaultId?.let { id ->
+                    VaultSummary(
+                        id = id,
+                        name = null,
+                        encryptedName = lastVaultName?.encryptedName,
+                        nameNonce = lastVaultName?.nameNonce
+                    )
+                }
+            }
 
     val tab: String?
         get() = synchronized(lock) { currentStateLocked()?.tab }
@@ -58,14 +89,111 @@ class LaunchSnapshot(private val prefs: DevicePrefs) {
     }
 
     fun vaultOpened(id: String) {
+        vaultOpened(
+            summary = VaultSummary(id = id, name = null, encryptedName = null, nameNonce = null),
+            verifier = null
+        )
+    }
+
+    fun vaultOpened(summary: VaultSummary, verifier: String? = null) {
         val payload =
             synchronized(lock) {
-                currentVaultId = id
-                lastVaultId = id
+                currentVaultId = summary.id
+                if (lastVaultId != summary.id) {
+                    lastVaultName = null
+                    lastVaultVerifier = null
+                }
+                if (verifier != null) {
+                    lastVaultVerifier = verifier
+                }
+                lastVaultId = summary.id
+                val sealed = summary.encryptedName
+                val nonce = summary.nameNonce
+                if (sealed != null && nonce != null) {
+                    lastVaultName = SealedName(encryptedName = sealed, nameNonce = nonce)
+                }
                 dirty = false
                 encodeLocked()
             }
         prefs.set(DevicePrefs.Keys.launchSnapshot, payload)
+    }
+
+    fun vaultRegistered(id: String, verifier: String) {
+        val payload =
+            synchronized(lock) {
+                if (lastVaultId != id) return
+                lastVaultVerifier = verifier
+                dirty = false
+                encodeLocked()
+            }
+        prefs.set(DevicePrefs.Keys.launchSnapshot, payload)
+    }
+
+    @Suppress("TooGenericExceptionCaught")
+    fun accountVault(
+        secureStore: SecureStore?,
+        deriveVerifier: (ByteArray, String) -> String? = Companion::localVerifierForMasterKey,
+        decryptName: (ByteArray, VaultSummary) -> String? = Companion::decryptNameForMasterKey,
+        verifierMatches: (String, String) -> Boolean = ::accountKeyVerifierMatches
+    ): VaultSummary? {
+        val (summary, storedVerifier) = readCachedSummaryAndVerifier()
+        val masterKey =
+            if (summary != null && secureStore != null) {
+                readMasterKeyForVerification(secureStore)
+            } else {
+                null
+            }
+        return if (summary == null || masterKey == null) {
+            null
+        } else {
+            verifyCachedSummary(summary, storedVerifier, masterKey, deriveVerifier, decryptName, verifierMatches)
+        }
+    }
+
+    private fun readCachedSummaryAndVerifier(): Pair<VaultSummary?, String?> = synchronized(lock) {
+        Pair(
+            lastVaultId?.let { id ->
+                VaultSummary(
+                    id = id,
+                    name = null,
+                    encryptedName = lastVaultName?.encryptedName,
+                    nameNonce = lastVaultName?.nameNonce
+                )
+            },
+            lastVaultVerifier
+        )
+    }
+
+    @Suppress("TooGenericExceptionCaught")
+    private fun readMasterKeyForVerification(secureStore: SecureStore): ByteArray? = try {
+        secureStore.get(SecureStoreKey.MASTER_KEY)
+    } catch (_: Throwable) {
+        secureStoreLog.error("could not verify the cached vault")
+        null
+    }
+
+    @Suppress("TooGenericExceptionCaught", "LongParameterList")
+    private fun verifyCachedSummary(
+        summary: VaultSummary,
+        storedVerifier: String?,
+        masterKey: ByteArray,
+        deriveVerifier: (ByteArray, String) -> String?,
+        decryptName: (ByteArray, VaultSummary) -> String?,
+        verifierMatches: (String, String) -> Boolean
+    ): VaultSummary? = try {
+        val matches =
+            if (storedVerifier != null) {
+                val candidate = deriveVerifier(masterKey, summary.id)
+                candidate != null && verifierMatches(candidate, storedVerifier)
+            } else {
+                decryptName(masterKey, summary) != null
+            }
+        if (matches) summary else null
+    } catch (_: Throwable) {
+        secureStoreLog.error("could not verify the cached vault")
+        null
+    } finally {
+        masterKey.fill(0)
     }
 
     fun vaultClosed() {
@@ -73,6 +201,8 @@ class LaunchSnapshot(private val prefs: DevicePrefs) {
             synchronized(lock) {
                 currentVaultId = null
                 lastVaultId = null
+                lastVaultName = null
+                lastVaultVerifier = null
                 dirty = false
                 encodeLocked()
             }
@@ -85,6 +215,8 @@ class LaunchSnapshot(private val prefs: DevicePrefs) {
                 vaults.keys.retainAll(keeping)
                 if (lastVaultId !in keeping) {
                     lastVaultId = null
+                    lastVaultName = null
+                    lastVaultVerifier = null
                 }
                 if (currentVaultId !in keeping) {
                     currentVaultId = null
@@ -99,6 +231,8 @@ class LaunchSnapshot(private val prefs: DevicePrefs) {
         synchronized(lock) {
             currentVaultId = null
             lastVaultId = null
+            lastVaultName = null
+            lastVaultVerifier = null
             vaults.clear()
             dirty = false
         }
@@ -181,6 +315,8 @@ class LaunchSnapshot(private val prefs: DevicePrefs) {
 
     private fun loadFromLocked(decoded: Stored) {
         lastVaultId = decoded.lastVault
+        lastVaultName = decoded.lastVaultName
+        lastVaultVerifier = decoded.lastVaultVerifier
         vaults.clear()
         for ((id, state) in decoded.vaults) {
             vaults[id] =
@@ -197,7 +333,14 @@ class LaunchSnapshot(private val prefs: DevicePrefs) {
         for ((id, state) in vaults) {
             snapshotVaults[id] = state.toSerializable()
         }
-        return SNAPSHOT_JSON.encodeToString(Stored(lastVault = lastVaultId, vaults = snapshotVaults))
+        return SNAPSHOT_JSON.encodeToString(
+            Stored(
+                lastVault = lastVaultId,
+                lastVaultName = lastVaultName,
+                lastVaultVerifier = lastVaultVerifier,
+                vaults = snapshotVaults
+            )
+        )
     }
 
     private fun decode(raw: String?): Stored {
@@ -215,5 +358,56 @@ class LaunchSnapshot(private val prefs: DevicePrefs) {
         const val SCROLL_LIMIT = 32
         private const val NOTE_SCROLL_PREFIX = "note."
         private val SNAPSHOT_JSON = Json { ignoreUnknownKeys = true }
+
+        @Suppress("TooGenericExceptionCaught")
+        fun deriveVerifier(vaultId: String, secureStore: SecureStore?, log: Log = Log.secureStore): String? {
+            val masterKey =
+                if (secureStore == null) {
+                    null
+                } else {
+                    try {
+                        secureStore.get(SecureStoreKey.MASTER_KEY)
+                    } catch (_: Throwable) {
+                        log.error("could not derive the local vault verifier")
+                        null
+                    }
+                }
+            return if (masterKey == null) {
+                null
+            } else {
+                try {
+                    localVerifierForMasterKey(masterKey, vaultId)
+                } catch (_: Throwable) {
+                    log.error("could not derive the local vault verifier")
+                    null
+                } finally {
+                    masterKey.fill(0)
+                }
+            }
+        }
+
+        internal fun localVerifierForMasterKey(masterKey: ByteArray, vaultId: String): String {
+            val vaultKey = deriveVaultKey(masterKey)
+            return try {
+                localVaultKeyVerifier(vaultKey = vaultKey, vaultId = vaultId)
+            } finally {
+                vaultKey.fill(0)
+            }
+        }
+
+        internal fun decryptNameForMasterKey(masterKey: ByteArray, summary: VaultSummary): String? {
+            val sealed = summary.encryptedName
+            val nonce = summary.nameNonce
+            return if (sealed != null && nonce != null) {
+                decryptVaultName(
+                    masterKey = masterKey,
+                    vaultId = summary.id,
+                    encryptedName = sealed,
+                    nameNonce = nonce
+                )
+            } else {
+                null
+            }
+        }
     }
 }

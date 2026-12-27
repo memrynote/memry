@@ -1,0 +1,136 @@
+package com.memrynote.app.features.vaults
+
+import com.memrynote.app.core.CoreExecutor
+import com.memrynote.app.core.DevicePrefs
+import com.memrynote.app.core.telemetry.Telemetry
+import com.memrynote.app.core.telemetry.TelemetryEventName
+import com.memrynote.app.core.telemetry.TelemetryResult
+import com.memrynote.app.core.telemetry.TelemetrySurface
+import com.memrynote.core.SecureStore
+import com.memrynote.core.VaultSummary
+import com.memrynote.core.ensureDeviceIdentity
+import java.util.Locale
+import java.util.UUID
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+class LocalVaultStore(private val prefs: DevicePrefs, private val telemetry: Telemetry, isTablet: Boolean = false) {
+    private val defaultDeviceName: String = if (isTablet) TABLET_DEFAULT_NAME else PHONE_DEFAULT_NAME
+
+    private val _idFlow = MutableStateFlow(prefs.get(DevicePrefs.Keys.localVaultId))
+    val idFlow: StateFlow<String?> = _idFlow.asStateFlow()
+
+    val id: String?
+        get() = prefs.get(DevicePrefs.Keys.localVaultId)
+
+    val name: String
+        get() = prefs.get(DevicePrefs.Keys.localVaultName) ?: PHONE_DEFAULT_NAME
+
+    val isAttached: Boolean
+        get() = prefs.get(DevicePrefs.Keys.localVaultAttached) == true
+
+    val isRefusedByLimit: Boolean
+        get() = prefs.get(DevicePrefs.Keys.localVaultRefusedByLimit) == true
+
+    val isKeptLocal: Boolean
+        get() = prefs.get(DevicePrefs.Keys.localVaultKeptLocal) == true
+
+    val summary: VaultSummary?
+        get() = id?.let { VaultSummary(id = it, name = name, encryptedName = null, nameNonce = null) }
+
+    fun reload() {
+        _idFlow.value = id
+    }
+
+    fun isUnattached(vaultId: String): Boolean = vaultId == id && !isAttached
+
+    fun create(): String {
+        val existing = id
+        if (existing != null) {
+            _idFlow.value = existing
+            return existing
+        }
+        val minted = UUID.randomUUID().toString().lowercase(Locale.ROOT)
+        // Store the name before the id so observers reacting to the id read the right name.
+        prefs.set(DevicePrefs.Keys.localVaultName, defaultDeviceName)
+        prefs.set(DevicePrefs.Keys.localVaultId, minted)
+        prefs.set(DevicePrefs.Keys.localVaultAttached, false)
+        prefs.set(DevicePrefs.Keys.localVaultRefusedByLimit, null)
+        prefs.set(DevicePrefs.Keys.localVaultKeptLocal, null)
+        _idFlow.value = minted
+        telemetry.track(
+            name = TelemetryEventName.VAULT_CREATED,
+            surface = TelemetrySurface.VAULT,
+            action = "created",
+            source = "create",
+            result = TelemetryResult.SUCCESS
+        )
+        return minted
+    }
+
+    fun markAttached() {
+        prefs.set(DevicePrefs.Keys.localVaultAttached, true)
+        prefs.set(DevicePrefs.Keys.localVaultRefusedByLimit, null)
+    }
+
+    fun markRefusedByLimit() {
+        prefs.set(DevicePrefs.Keys.localVaultRefusedByLimit, true)
+    }
+
+    fun setKeptLocal(kept: Boolean) {
+        prefs.set(DevicePrefs.Keys.localVaultKeptLocal, kept)
+    }
+
+    fun forget() {
+        prefs.set(DevicePrefs.Keys.localVaultId, null)
+        prefs.set(DevicePrefs.Keys.localVaultAttached, null)
+        prefs.set(DevicePrefs.Keys.localVaultName, null)
+        prefs.set(DevicePrefs.Keys.localVaultRefusedByLimit, null)
+        prefs.set(DevicePrefs.Keys.localVaultKeptLocal, null)
+        prefs.set(DevicePrefs.Keys.localVaultSeeded, null)
+        _idFlow.value = null
+    }
+
+    companion object {
+        const val PHONE_DEFAULT_NAME = "Android phone"
+        const val TABLET_DEFAULT_NAME = "Android tablet"
+    }
+}
+
+class LocalVaultRegistry(private val store: LocalVaultStore) : VaultRegistry {
+    override suspend fun vaults(): List<VaultSummary> = listOfNotNull(store.summary)
+
+    override suspend fun named(row: VaultSummary): VaultSummary {
+        val local = store.summary
+        return if (local != null && local.id == row.id) local else row
+    }
+}
+
+class EnsuringLocalVaultRegistry(private val store: LocalVaultStore) : VaultRegistry {
+    override suspend fun vaults(): List<VaultSummary> {
+        if (store.id == null) {
+            store.create()
+        }
+        return listOfNotNull(store.summary)
+    }
+
+    override suspend fun named(row: VaultSummary): VaultSummary {
+        val local = store.summary
+        return if (local != null && local.id == row.id) local else row
+    }
+}
+
+class IdentityEnsuringOpener(
+    private val inner: VaultOpening,
+    private val secureStore: SecureStore,
+    private val executor: CoreExecutor,
+    private val ensureIdentity: (SecureStore) -> Unit = ::ensureDeviceIdentity
+) : VaultOpening {
+    override suspend fun open(vaultId: String): OpenedVault {
+        executor.run { ensureIdentity(secureStore) }
+        return inner.open(vaultId)
+    }
+
+    override fun hasLocalData(vaultId: String): Boolean = inner.hasLocalData(vaultId)
+}
