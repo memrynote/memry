@@ -3,6 +3,7 @@
 use std::panic::AssertUnwindSafe;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use memry_core::api::auth::ensure_device_identity;
@@ -179,11 +180,13 @@ impl Session {
         let path_text = path.to_string_lossy().into_owned();
 
         let data_db = core.join("data.db");
+        let force_sync_check = self.take_force_sync_integrity_check();
         let mut missing = None;
         let vault = Vault::open_reporting(
             core.to_string_lossy().into_owned(),
             OpenOptions {
                 verify_integrity: true,
+                trust_clean_close: !force_sync_check,
                 ..Default::default()
             },
             |warning| missing = Some(warning),
@@ -194,6 +197,7 @@ impl Session {
             },
             other => SessionError::Storage(other),
         })?;
+        let integrity_deferred = vault.integrity_deferred();
         record_origin(path, &vault)?;
         let files: Arc<dyn VaultFiles> = Arc::new(DesktopVaultFiles::new(path.to_path_buf()));
         let (search, index_reason) = vault.search_reporting(Some(files))?;
@@ -318,6 +322,19 @@ impl Session {
             });
             warning.acknowledge();
         }
+        let corrupt_detected = Arc::new(AtomicBool::new(false));
+        let integrity_wake = Arc::new(super::integrity::IntegrityWake::default());
+        let mut background = Vec::new();
+        if integrity_deferred
+            && let Some(handle) = self.spawn_background_integrity_check(
+                data_db,
+                runtime.cancel_token(),
+                corrupt_detected.clone(),
+                integrity_wake.clone(),
+            )
+        {
+            background.push(handle);
+        }
         {
             let mut state = lock(&self.inner.state);
             state.error = None;
@@ -325,9 +342,11 @@ impl Session {
             state.open = Some(Open {
                 view: view.clone(),
                 runtime: runtime.clone(),
-                background: Vec::new(),
+                background,
                 waiting_for_identity,
                 moves_recovered: moves_recovered.clone(),
+                corrupt_detected,
+                integrity_wake,
             });
         }
         self.emit(SessionEvent::StatusChanged(SessionStatus {
@@ -425,7 +444,7 @@ impl Session {
             }
         }
         if let Some(open) = lock(&self.inner.state).open.as_mut() {
-            open.background = handles;
+            open.background.extend(handles);
         }
     }
 }

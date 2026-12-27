@@ -90,6 +90,7 @@ impl RecoveryPrompt {
         let path = current.path.clone();
         // Dropped before `close`: a clone keeps the old `Vault` alive and `repair` refuses.
         drop(current);
+        session.mark_corrupt_detected();
         if !self.begin_offer() {
             return None;
         }

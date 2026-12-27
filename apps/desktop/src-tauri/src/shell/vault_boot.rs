@@ -379,6 +379,12 @@ fn open_last_vault(app: &AppHandle<Wry>) -> Result<(), CommandError> {
     // Loaded by the `I18n` stage, which needs it for the language.
     let config = app.state::<Arc<AppConfig>>().inner().clone();
     let session = Session::new(VaultRegistry::new(config));
+    if app
+        .try_state::<services::PreviousCrash>()
+        .is_some_and(|c| c.0)
+    {
+        session.mark_previous_crash();
+    }
     crate::migration::electron::install_vault_migrator(app, &session);
     session.use_device_identity(app.state::<Arc<DeviceIdentityStore>>().inner().clone());
     register_settings_hook(app, &session);
@@ -550,6 +556,14 @@ fn forward_events(app: AppHandle<Wry>, events: Receiver<SessionEvent>) {
                 }
                 // The projection owners report these (Step 13).
                 SessionEvent::ProjectionReconcileFailed { .. } => {}
+                SessionEvent::DataCorruptionDetected { path } => {
+                    tracing::error!(
+                        scope = "Storage",
+                        %path,
+                        "background integrity check detected data.db corruption"
+                    );
+                    offer_runtime_repair_if_ready();
+                }
             }
         }
     });

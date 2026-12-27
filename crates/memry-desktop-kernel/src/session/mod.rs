@@ -22,6 +22,7 @@ mod error;
 mod headless;
 mod headless_writer;
 mod hooks;
+mod integrity;
 mod move_electron;
 mod open;
 pub mod projection;
@@ -35,11 +36,11 @@ mod sync;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::thread::JoinHandle;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use memry_core::api::errors::StorageError;
 use memry_core::api::search::Search;
@@ -54,8 +55,8 @@ pub use headless_writer::{
     HeadlessWriter, HeadlessWriterError, HeadlessWriterOpen, ROWS_WAIT, open_headless_writer,
     open_headless_writer_with_trash,
 };
+use hooks::Hooks;
 pub use hooks::{BackgroundHook, CloseHook, OpenHook, OpenStage, VaultMigrator};
-use hooks::{Hooks, run_with_deadline};
 pub(crate) use open::prepare_core_dir;
 use projection::{ProjectionRuntime, Projector};
 pub use repair::{CreateOrOpenError, RepairOutcome};
@@ -124,6 +125,10 @@ pub enum SessionEvent {
         projector: String,
         error: String,
     },
+    /// A post-open background `PRAGMA quick_check(1)` found damage in `data.db`.
+    DataCorruptionDetected {
+        path: String,
+    },
 }
 
 /// The open vault, as hooks and commands see it. Cheap to clone.
@@ -161,6 +166,10 @@ struct Open {
     waiting_for_identity: bool,
     /// What this open's sweep of interrupted folder moves did, for the status.
     moves_recovered: Option<MovesRecovered>,
+    /// Set when `SQLITE_CORRUPT` is observed while this vault is open so close does
+    /// not write a clean-close sentinel.
+    corrupt_detected: Arc<AtomicBool>,
+    integrity_wake: Arc<integrity::IntegrityWake>,
 }
 
 #[derive(Default)]
@@ -199,6 +208,8 @@ struct Inner {
     held: Mutex<HashMap<PathBuf, Held>>,
     hook_deadline: Duration,
     sync: Mutex<sync::SyncSlot>,
+    previous_crash: AtomicBool,
+    integrity_delay_ms: AtomicU64,
 }
 
 #[derive(Clone)]
@@ -239,6 +250,8 @@ impl Session {
                 held: Mutex::new(HashMap::new()),
                 hook_deadline,
                 sync: Mutex::new(sync::SyncSlot::default()),
+                previous_crash: AtomicBool::new(false),
+                integrity_delay_ms: AtomicU64::new(integrity::DEFAULT_BACKGROUND_CHECK_DELAY_MS),
             }),
         }
     }
@@ -512,65 +525,6 @@ impl Session {
             return;
         }
         lock(&self.inner.subscribers).retain(|tx| tx.send(event.clone()).is_ok());
-    }
-
-    fn close_locked(&self, emit_status: bool) {
-        let Some(open) = lock(&self.inner.state).open.take() else {
-            return;
-        };
-        // A reconcile pass reads the vault, so it stops before anything else closes.
-        open.runtime.cancel_token().cancel();
-        let hooks: Vec<_> = lock(&self.inner.hooks)
-            .close
-            .iter()
-            .rev()
-            .cloned()
-            .collect();
-        for (name, hook) in hooks {
-            let view = open.view.clone();
-            run_with_deadline(&name, self.inner.hook_deadline, move || hook(&view));
-        }
-        let report = open.runtime.stop(true);
-        if !report.stuck.is_empty() {
-            tracing::warn!(stuck = ?report.stuck, "the vault stays held by projection threads");
-        }
-        // Background tasks were told to stop with the runtime's token; give them the same
-        // deadline as a close hook. One that overruns keeps its clone of the vault, which
-        // `ensure_not_held` sees.
-        let end = Instant::now() + self.inner.hook_deadline;
-        for (name, handle) in open.background {
-            while !handle.is_finished() && Instant::now() < end {
-                std::thread::sleep(Duration::from_millis(5));
-            }
-            if handle.is_finished() {
-                let _ = handle.join();
-            } else {
-                tracing::warn!(task = %name, "a background task did not stop before the deadline");
-            }
-        }
-        lock(&self.inner.held).insert(
-            canonical(&open.view.path),
-            (
-                Arc::downgrade(&open.view.vault),
-                Arc::downgrade(&open.view.search),
-            ),
-        );
-        drop(open.view);
-        drop(open.runtime);
-        {
-            let mut state = lock(&self.inner.state);
-            state.error = None;
-            state.not_moved = None;
-        }
-        if emit_status {
-            self.emit(SessionEvent::StatusChanged(SessionStatus {
-                is_open: false,
-                path: None,
-                error: None,
-                not_moved: None,
-                moves_recovered: None,
-            }));
-        }
     }
 }
 
