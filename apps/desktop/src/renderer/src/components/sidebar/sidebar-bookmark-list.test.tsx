@@ -137,8 +137,16 @@ describe('SidebarBookmarkList virtualization and lazy menus', () => {
     expect(mountedRows.length).toBeLessThan(BOOKMARK_VIRTUALIZE_THRESHOLD)
     expect(screen.getByText('Bookmark 000')).toBeInTheDocument()
 
-    // Logical RTL positioning on virtualized row wrappers.
+    // Logical RTL positioning and ARIA list semantics on virtualized row wrappers.
+    const virtualList = virtualScroll.querySelector<HTMLElement>('[role="list"]')
+    expect(virtualList).not.toBeNull()
     const wrapper0 = virtualScroll.querySelector<HTMLElement>('[data-index="0"]')
+    const wrapper1 = virtualScroll.querySelector<HTMLElement>('[data-index="1"]')
+    expect(wrapper0).toHaveAttribute('role', 'listitem')
+    expect(wrapper0).toHaveAttribute('aria-setsize', '250')
+    expect(wrapper0).toHaveAttribute('aria-posinset', '1')
+    expect(wrapper1).toHaveAttribute('aria-setsize', '250')
+    expect(wrapper1).toHaveAttribute('aria-posinset', '2')
     expect(wrapper0?.className).toContain('start-0')
     expect(wrapper0?.className).toContain('end-0')
     expect(wrapper0?.className).not.toContain('left-0')
@@ -336,5 +344,60 @@ describe('SidebarBookmarkList virtualization and lazy menus', () => {
 
     expect(row0Button).toHaveAttribute('data-active', 'false')
     expect(row1Button).toHaveAttribute('data-active', 'true')
+  })
+
+  it('switches from flat to virtualized at the exact threshold boundary (40 flat vs 41 virtualized)', () => {
+    mocks.bookmarks = makeBookmarks(BOOKMARK_VIRTUALIZE_THRESHOLD)
+    const { rerender } = renderList({ maxVisible: 6 })
+    fireEvent.click(
+      screen.getByRole('button', { name: `+${BOOKMARK_VIRTUALIZE_THRESHOLD - 6} more` })
+    )
+
+    expect(screen.queryByTestId('bookmark-list-virtual-scroll')).not.toBeInTheDocument()
+    expect(screen.getAllByText(/^Bookmark \d{3}$/)).toHaveLength(BOOKMARK_VIRTUALIZE_THRESHOLD)
+
+    mocks.bookmarks = makeBookmarks(BOOKMARK_VIRTUALIZE_THRESHOLD + 1)
+    rerender(
+      <SidebarProvider>
+        <DndContext>
+          <SidebarBookmarkList maxVisible={6} />
+        </DndContext>
+      </SidebarProvider>
+    )
+
+    const virtualScroll = screen.getByTestId('bookmark-list-virtual-scroll')
+    expect(virtualScroll).toBeInTheDocument()
+    const wrapper0 = virtualScroll.querySelector<HTMLElement>('[data-index="0"]')
+    expect(wrapper0).toHaveAttribute('aria-setsize', String(BOOKMARK_VIRTUALIZE_THRESHOLD + 1))
+    expect(wrapper0).toHaveAttribute('aria-posinset', '1')
+  })
+
+  it('pins the actively dragged virtualized row and clears the pin on Escape drag cancel', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    mocks.bookmarks = makeBookmarks(80)
+    renderList({ maxVisible: 6, sortMode: 'manual' })
+    fireEvent.click(screen.getByRole('button', { name: '+74 more' }))
+
+    const virtualScroll = screen.getByTestId('bookmark-list-virtual-scroll')
+    const mountedTargets = virtualScroll.querySelectorAll<HTMLElement>('[data-sidebar="menu-item"]')
+    mountedTargets.forEach((row, index) => {
+      vi.spyOn(row, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, index * 29, 200, 29))
+    })
+
+    // Start keyboard drag on row 0: its virtual wrapper is pinned and raised with z-10.
+    fireEvent.keyDown(mountedTargets[0], { code: 'Space' })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    expect(virtualScroll.querySelector<HTMLElement>('[data-index="0"]')?.className).toContain(
+      'z-10'
+    )
+
+    // Cancelling drag with Escape clears the pin without reordering.
+    fireEvent.keyDown(mountedTargets[0], { code: 'Escape' })
+    expect(mocks.reorderBookmarks).not.toHaveBeenCalled()
+    expect(virtualScroll.querySelector<HTMLElement>('[data-index="0"]')?.className).not.toContain(
+      'z-10'
+    )
   })
 })

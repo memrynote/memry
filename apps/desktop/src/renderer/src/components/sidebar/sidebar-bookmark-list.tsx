@@ -329,7 +329,12 @@ function VirtualizedBookmarkRows({
       data-testid="bookmark-list-virtual-scroll"
       className="max-h-[40vh] overflow-y-auto overflow-x-hidden [scrollbar-gutter:stable]"
     >
-      <div className="relative w-full" style={{ height: `${virtualizer.getTotalSize()}px` }}>
+      <div
+        // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- virtualized spacer; SortableBookmarkItem renders <li>
+        role="list"
+        className="relative w-full"
+        style={{ height: `${virtualizer.getTotalSize()}px` }}
+      >
         {virtualizer.getVirtualItems().map((virtualRow) => {
           const bookmark = bookmarks[virtualRow.index]
           if (!bookmark) return null
@@ -337,6 +342,10 @@ function VirtualizedBookmarkRows({
           return (
             <div
               key={bookmark.id}
+              // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- virtualized row wrapper; SortableBookmarkItem renders <li>
+              role="listitem"
+              aria-setsize={bookmarks.length}
+              aria-posinset={virtualRow.index + 1}
               data-index={virtualRow.index}
               ref={virtualizer.measureElement}
               className={cn('absolute top-0 start-0 end-0', activeDragId === bookmark.id && 'z-10')}
@@ -409,6 +418,9 @@ export function SidebarBookmarkList({
       .toSorted(compareListItems(sortMode))
       .map((entry) => entry.bookmark)
   }, [bookmarks, sortMode])
+
+  // Clear any active drag pin if hidden inside React <Activity mode="hidden"> mid-drag.
+  React.useEffect(() => () => setActiveDragId(null), [])
 
   // REQUIRES a surrounding DndContext — useDndMonitor throws without one. The
   // app's DragProvider wraps the whole tree, so the sidebar's single call site
