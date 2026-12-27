@@ -17,6 +17,7 @@ enum VaultMediaCaches {
         AttachmentIntegrityCache.shared.removeAll()
         TaskListOrders.clearCache()
         CodeHighlighter.clearCache()
+        HugeIconCatalog.clearCache()
     }
 }
 
