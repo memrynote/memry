@@ -376,6 +376,99 @@ struct OfflineLaunchTests {
         #expect(selection.registryNotice != nil)
         #expect(opener.openedVaultIds == ["b", "b"])
     }
+
+    @Test("#8099: offline relaunch suppresses duplicate first-sync outage notice and retries once registry recovers")
+    func offlineRelaunchSuppressesCollidingFirstSyncOutageAndRetriesOnReconnect() async throws {
+        let attached = Mutex(false)
+        let filler = SwitchableFirstSyncFiller(answer: .failure(SyncError.Api(source: .Transport(source: .Offline))))
+        let mint = FixedFirstSyncMint(made: filler)
+        let snapshot = isolatedSnapshot()
+        snapshot.vaultOpened(personal)
+        let registry = SwitchableRegistry(.failure(offline))
+        let selection = VaultSelectionViewModel(
+            registry: registry,
+            opener: SharedVaultOpener(inner: ScriptedOpener()),
+            mint: mint,
+            snapshot: snapshot,
+            syncable: { _ in attached.withLock { $0 } }
+        )
+
+        // Step 1: local vault opens offline before attachment, then attaches via Try again.
+        await selection.load()
+        #expect(selection.filler == nil)
+        attached.withLock { $0 = true }
+        registry.answer(.success([personal]))
+        await selection.registryReachable()
+        #expect(selection.registryNotice == nil)
+        #expect(selection.filler != nil)
+
+        // Step 2: app terminates before firstSync finishes and relaunches offline.
+        registry.answer(.failure(offline))
+        let relaunch = VaultSelectionViewModel(
+            registry: registry,
+            opener: SharedVaultOpener(inner: ScriptedOpener()),
+            mint: mint,
+            snapshot: snapshot,
+            syncable: { _ in attached.withLock { $0 } }
+        )
+        await relaunch.load()
+        #expect(relaunch.vault != nil)
+        let notice = try #require(relaunch.registryNotice)
+        let registryOutage = VaultFillViewModel.isTransientOutage(notice)
+        #expect(registryOutage)
+        let relaunchFiller = try #require(relaunch.filler)
+
+        // First sync fails offline while RegistryNotice already explains the outage:
+        // only RegistryNotice is shown (no competing "Continue setting up" banner).
+        let fill = VaultFillViewModel(filler: relaunchFiller, registryOutage: registryOutage)
+        await fill.begin()
+        #expect(filler.attempts == 1)
+        guard case let .failed(fillError) = fill.phase else {
+            Issue.record("expected offline first sync failure, got \(fill.phase)")
+            return
+        }
+        #expect(fillError.code == "transport.offline")
+        #expect(fill.banner == .none)
+
+        // Still failing with 503 on Try again keeps the single RegistryNotice and does not spam firstSync.
+        registry.answer(.failure(ApiError.Status(status: 503, code: nil, message: "down")))
+        await relaunch.registryReachable()
+        let stillOutage = relaunch.registryNotice.map(VaultFillViewModel.isTransientOutage) ?? false
+        #expect(stillOutage)
+        await fill.setRegistryOutage(stillOutage)
+        #expect(fill.banner == .none)
+        #expect(filler.attempts == 1)
+
+        // Connectivity returns and the single Try again succeeds: RegistryNotice clears
+        // and VaultFillViewModel automatically resumes firstSync to completion.
+        registry.answer(.success([personal]))
+        filler.answer(.success(.applied(1)))
+        await relaunch.registryReachable()
+        #expect(relaunch.registryNotice == nil)
+        await fill.setRegistryOutage(false)
+        #expect(filler.attempts == 2)
+        #expect(fill.phase == .filled)
+        #expect(fill.banner == .none)
+    }
+
+    @Test("#8099: non-outage first-sync failure stays visible during a registry outage and does not auto-retry")
+    func nonOutageFirstSyncFailureRemainsVisibleDuringRegistryOutage() async {
+        let filler = SwitchableFirstSyncFiller(answer: .failure(SyncError.Locked))
+        let fill = VaultFillViewModel(filler: filler, registryOutage: true)
+
+        await fill.begin()
+        guard case let .failure(shown) = fill.banner else {
+            Issue.record("distinct non-outage failure was hidden during registry outage")
+            return
+        }
+        #expect(shown.code == ErrorMapping.locked.code)
+        #expect(filler.attempts == 1)
+
+        // Clearing the registry outage must not auto-retry a non-outage failure.
+        await fill.setRegistryOutage(false)
+        #expect(filler.attempts == 1)
+        #expect(fill.banner == .failure(shown))
+    }
 }
 
 /// A registry whose reads wait to be answered, one at a time in the order
@@ -423,6 +516,42 @@ private final class IdleFiller: VaultFilling, @unchecked Sendable {
     func firstSync(
         progress: @escaping @MainActor @Sendable (SyncProgress) -> Void
     ) async throws -> FirstSyncSummary { .none }
+    func pullNoteBody(noteId: String) async throws -> BodyFetchSummary {
+        BodyFetchSummary(updates: 0, baselines: 0, stopped: false)
+    }
+}
+
+private final class FixedFirstSyncMint: VaultFillerMinting, @unchecked Sendable {
+    let made: any VaultFilling
+    init(made: any VaultFilling) { self.made = made }
+    func filler(for vault: Vault, named name: String) async throws -> any VaultFilling { made }
+}
+
+private final class SwitchableFirstSyncFiller: VaultFilling, @unchecked Sendable {
+    private let state: Mutex<(answer: Result<FirstSyncSummary, any Error>, attempts: Int)>
+
+    init(answer: Result<FirstSyncSummary, any Error>) {
+        state = Mutex((answer, 0))
+    }
+
+    var attempts: Int { state.withLock { $0.attempts } }
+
+    func answer(_ next: Result<FirstSyncSummary, any Error>) {
+        state.withLock { $0.answer = next }
+    }
+
+    func isFirstSyncComplete() async throws -> Bool { false }
+
+    func firstSync(
+        progress: @escaping @MainActor @Sendable (SyncProgress) -> Void
+    ) async throws -> FirstSyncSummary {
+        let current = state.withLock { value -> Result<FirstSyncSummary, any Error> in
+            value.attempts += 1
+            return value.answer
+        }
+        return try current.get()
+    }
+
     func pullNoteBody(noteId: String) async throws -> BodyFetchSummary {
         BodyFetchSummary(updates: 0, baselines: 0, stopped: false)
     }

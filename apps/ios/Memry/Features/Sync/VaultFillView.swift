@@ -28,6 +28,7 @@ import SwiftUI
 
 struct VaultFillView<Content: View>: View {
     @State private var model: VaultFillViewModel
+    private let registryOutage: Bool
     /// Observed here, at the vault scope (`apps/ios/AGENTS.md`): the drain
     /// asks for rounds only in the foreground.
     @Environment(\.scenePhase) private var scenePhase
@@ -38,12 +39,22 @@ struct VaultFillView<Content: View>: View {
     ///
     /// `State(initialValue:)` so the model outlives a re-render: a model minted
     /// in `body` would start a second first sync on every frame.
-    init(filler: any VaultFilling, @ViewBuilder content: @escaping () -> Content) {
-        _model = State(initialValue: VaultFillViewModel(filler: filler))
+    init(
+        filler: any VaultFilling,
+        registryOutage: Bool = false,
+        @ViewBuilder content: @escaping () -> Content
+    ) {
+        self.registryOutage = registryOutage
+        _model = State(initialValue: VaultFillViewModel(filler: filler, registryOutage: registryOutage))
         self.content = content
     }
 
-    init(model: VaultFillViewModel, @ViewBuilder content: @escaping () -> Content) {
+    init(
+        model: VaultFillViewModel,
+        registryOutage: Bool? = nil,
+        @ViewBuilder content: @escaping () -> Content
+    ) {
+        self.registryOutage = registryOutage ?? model.registryOutage
         _model = State(initialValue: model)
         self.content = content
     }
@@ -74,6 +85,9 @@ struct VaultFillView<Content: View>: View {
         .onChange(of: scenePhase) { _, phase in
             guard phase != .inactive else { return }
             Task { await model.sceneChanged(active: phase == .active) }
+        }
+        .onChange(of: registryOutage) { _, active in
+            Task { await model.setRegistryOutage(active) }
         }
     }
 

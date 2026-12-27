@@ -73,6 +73,10 @@ final class VaultFillViewModel {
     /// and never called once, and spec-defect 136 is the sixth.
     let filler: any VaultFilling
 
+    /// `true` while `RegistryNotice` above the opened vault is already
+    /// explaining a transient network/server outage (#8099).
+    private(set) var registryOutage: Bool
+
     private var hasRun = false
     /// Set by the scene. The drain asks for a round only while it is true.
     private var isForeground = true
@@ -107,9 +111,11 @@ final class VaultFillViewModel {
 
     init(
         filler: any VaultFilling,
+        registryOutage: Bool = false,
         pause: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
     ) {
         self.filler = filler
+        self.registryOutage = registryOutage
         self.pause = pause
     }
 
@@ -191,6 +197,16 @@ final class VaultFillViewModel {
     func retry() async {
         guard case .failed = phase else { return }
         await run()
+    }
+
+    /// Updates whether `RegistryNotice` is currently explaining a transient
+    /// outage above the vault. When that outage clears, a first sync that had
+    /// failed for the same outage retries automatically (#8099).
+    func setRegistryOutage(_ active: Bool) async {
+        let cleared = registryOutage && !active
+        registryOutage = active
+        guard cleared, case let .failed(error) = phase, Self.isTransientOutage(error) else { return }
+        await retry()
     }
 
     /// The scene's phase, from the vault scope. The background cancels the

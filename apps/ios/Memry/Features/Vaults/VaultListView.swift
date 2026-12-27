@@ -79,7 +79,10 @@ struct VaultListView: View {
                 .transition(.opacity)
             }
             if reconnect == nil, let filler = model.filler {
-                VaultFillView(filler: filler) { browse(vault, summary, filler) }
+                let registryOutage = model.registryNotice.map(VaultFillViewModel.isTransientOutage) ?? false
+                VaultFillView(filler: filler, registryOutage: registryOutage) {
+                    browse(vault, summary, filler)
+                }
             } else {
                 browse(vault, summary, nil)
             }
