@@ -1045,4 +1045,48 @@ describe('use-notes-query', () => {
     })
     await waitFor(() => expect(mocks.notesService.list).toHaveBeenCalledTimes(2))
   })
+
+  it('switches from inline patching to a coalesced list read when a continuous burst exceeds 4 events', async () => {
+    mocks.notesService.list.mockResolvedValue({
+      notes: [listItem('n0', 'Seed', 'Work/Seed.md')],
+      total: 1,
+      hasMore: false
+    } satisfies NoteListResponse)
+
+    const { result } = renderHook(() => useNotesList({ fields: 'tree' }), { wrapper })
+    await waitFor(() => {
+      expect(result.current.notes).toHaveLength(1)
+      expect(result.current.isFetching).toBe(false)
+    })
+    const callsAfterBoot = mocks.notesService.list.mock.calls.length
+
+    // First 4 events patch in place with 0 `notes_list` refetches.
+    act(() => {
+      for (let i = 1; i <= 4; i++) {
+        mocks.handlers.created[0]({
+          note: listItem(`n${i}`, `Note ${i}`, `Work/Note ${i}.md`),
+          source: 'internal'
+        })
+      }
+    })
+    await waitFor(() => expect(result.current.notes).toHaveLength(5))
+    expect(mocks.notesService.list).toHaveBeenCalledTimes(callsAfterBoot)
+
+    // 5th event inside the burst window switches to the coalesced refresher.
+    mocks.notesService.list.mockResolvedValueOnce({
+      notes: Array.from({ length: 6 }, (_, i) =>
+        listItem(`n${i}`, `Note ${i}`, `Work/Note ${i}.md`)
+      ),
+      total: 6,
+      hasMore: false
+    } satisfies NoteListResponse)
+    act(() => {
+      mocks.handlers.created[0]({
+        note: listItem('n5', 'Note 5', 'Work/Note 5.md'),
+        source: 'internal'
+      })
+    })
+    await waitFor(() => expect(mocks.notesService.list).toHaveBeenCalledTimes(callsAfterBoot + 1))
+    await waitFor(() => expect(result.current.notes).toHaveLength(6))
+  })
 })

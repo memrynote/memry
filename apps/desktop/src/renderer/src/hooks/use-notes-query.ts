@@ -233,38 +233,61 @@ export const bySource =
   (event: { source: NoteEventSource }): void =>
     request(event.source !== 'sync')
 
+/**
+ * Maximum inline cache patches inside a continuous burst (`REFETCH_BURST_MS` gap) before
+ * switching to the burst-coalesced `request()` refresher. Single-note and small multi-select
+ * actions (<= 4 events) patch in place with 0 `notes_list` IPCs, while bulk bursts (folder
+ * renames moving hundreds of notes, sync pulls, or bulk imports) avoid O(burst * N) array
+ * copies and coalesce into one authoritative list read.
+ */
+const INLINE_PATCH_BURST_LIMIT = 4
+
 function createNoteListTriggers(queryClient: QueryClient): RefreshTriggers {
-  return (request) =>
-    subscribeToEvents(
+  return (request) => {
+    let burstCount = 0
+    let lastEventAt = 0
+
+    const tryInlinePatch = (patch: () => boolean, urgent: boolean): void => {
+      const now = Date.now()
+      if (now - lastEventAt > REFETCH_BURST_MS) {
+        burstCount = 0
+      }
+      lastEventAt = now
+      burstCount += 1
+      if (burstCount > INLINE_PATCH_BURST_LIMIT || !patch()) {
+        request(urgent)
+      }
+    }
+
+    return subscribeToEvents(
       [
         (live) =>
           onNoteCreated((event) => {
-            if (!patchNoteCreatedInLists(queryClient, event)) {
-              request(event.source !== 'sync')
-            }
+            tryInlinePatch(
+              () => patchNoteCreatedInLists(queryClient, event),
+              event.source !== 'sync'
+            )
           }, live),
         (live) =>
           onNoteDeleted((event) => {
-            if (!patchNoteDeletedInLists(queryClient, event)) {
-              request(event.source !== 'sync')
-            }
+            tryInlinePatch(
+              () => patchNoteDeletedInLists(queryClient, event),
+              event.source !== 'sync'
+            )
           }, live),
         (live) => onNoteUpdated(bySource(request), live),
         (live) =>
           onNoteRenamed((event) => {
-            if (!patchNoteRenamedInLists(queryClient, event)) {
-              request(true)
-            }
+            tryInlinePatch(() => patchNoteRenamedInLists(queryClient, event), true)
           }, live),
         (live) =>
           onNoteMoved((event) => {
-            if (!patchNoteMovedInLists(queryClient, event)) {
-              request(true)
-            }
+            tryInlinePatch(() => patchNoteMovedInLists(queryClient, event), true)
           }, live)
       ],
       () => request(true)
     )
+  }
 }
 
 // =============================================================================
