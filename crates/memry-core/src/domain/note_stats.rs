@@ -272,20 +272,7 @@ pub fn write(
             .map_err(failed)?;
     }
     if !rows.is_empty() {
-        let non_ascii: Vec<(&str, &[String], bool)> = rows
-            .iter()
-            .filter(|row| row.stats.header_tags.iter().any(|tag| !tag.is_ascii()))
-            .map(|row| {
-                (
-                    row.note_id.as_str(),
-                    row.stats.header_tags.as_slice(),
-                    row.date.is_none(),
-                )
-            })
-            .collect();
-        if !non_ascii.is_empty() {
-            crate::storage::tag_folds::settle_index_header_tags_for(&transaction, &non_ascii)?;
-        }
+        filed_tags::sync_header_tags_in(&transaction, rows)?;
         let hashes: Vec<(&str, Option<&str>)> = rows
             .iter()
             .map(|row| (row.note_id.as_str(), row.stats.frontmatter_hash.as_deref()))
@@ -344,10 +331,23 @@ pub fn prune(data: &Connection, index: &Connection) -> Result<usize, StorageErro
         note_properties::forget(&transaction, note_id)?;
     }
     if !gone.is_empty() {
+        let gone_json = json(&gone)?;
         transaction
             .execute(
                 "DELETE FROM note_frontmatter_hashes WHERE note_id IN (SELECT value FROM json_each(?1))",
-                params![json(&gone)?],
+                params![gone_json],
+            )
+            .map_err(failed)?;
+        transaction
+            .execute(
+                "DELETE FROM note_header_tags WHERE note_id IN (SELECT value FROM json_each(?1))",
+                params![gone_json],
+            )
+            .map_err(failed)?;
+        transaction
+            .execute(
+                "DELETE FROM index_header_tag_folds_owed WHERE note_id IN (SELECT value FROM json_each(?1))",
+                params![gone_json],
             )
             .map_err(failed)?;
     }
@@ -366,6 +366,18 @@ pub fn forget(index: &Connection, note_id: &str) -> Result<bool, StorageError> {
     transaction
         .execute(
             "DELETE FROM note_frontmatter_hashes WHERE note_id = ?1",
+            params![note_id],
+        )
+        .map_err(failed)?;
+    transaction
+        .execute(
+            "DELETE FROM note_header_tags WHERE note_id = ?1",
+            params![note_id],
+        )
+        .map_err(failed)?;
+    transaction
+        .execute(
+            "DELETE FROM index_header_tag_folds_owed WHERE note_id = ?1",
             params![note_id],
         )
         .map_err(failed)?;

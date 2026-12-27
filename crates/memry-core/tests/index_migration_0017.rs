@@ -364,24 +364,32 @@ fn incremental_writes_updates_deletes_and_prune_keep_0017_tables_in_sync() {
     note_stats::filed_tags::clear_file_hash(&index, "n1").expect("clear hash");
     assert_synced(&index, "after clear_file_hash");
 
-    // 4. Raw INSERT OR REPLACE + UPDATE on note_properties (verifies recursive_triggers=OFF safety).
-    index
-        .execute(
-            "INSERT OR REPLACE INTO note_properties (note_id, name, value, type) \
-             VALUES ('n2', 'company', 'plain text', 'text')",
-            [],
-        )
-        .expect("insert or replace");
-    assert_synced(&index, "after INSERT OR REPLACE");
-
-    index
-        .execute(
-            "UPDATE note_properties SET value = '[\"memry://note/gamma\"]', type = 'relation' \
-             WHERE note_id = 'n2' AND name = 'company'",
-            [],
-        )
-        .expect("update prop");
-    assert_synced(&index, "after UPDATE prop");
+    // 4. Duplicate note_id in a single batch (earlier entry has non-ASCII tags,
+    // later entry overwrites with ASCII-only tags) + replacing relation with plain text.
+    let n2_non_ascii = NoteStatsRow::measured(
+        MeasuredFile {
+            note_id: "n2".into(),
+            file_hash: "h2a".into(),
+            text: "---\ntags: [İş, Café]\n---\nfirst\n".into(),
+            properties: Vec::new(),
+        },
+        None,
+    );
+    let n2_ascii_wins = NoteStatsRow::measured(
+        MeasuredFile {
+            note_id: "n2".into(),
+            file_hash: "h2b".into(),
+            text: "---\ntags: [Work]\n---\nsecond\n".into(),
+            properties: vec![prop(
+                "company",
+                Some(r#"["memry://note/gamma"]"#),
+                "relation",
+            )],
+        },
+        None,
+    );
+    note_stats::write(&index, &[n2_non_ascii, n2_ascii_wins], 300).expect("dup batch write");
+    assert_synced(&index, "after duplicate-id last-wins batch");
 
     // 5. forget n2, then prune n1 (not in data.db note_files).
     assert!(note_stats::forget(&index, "n2").expect("forget"));
@@ -585,6 +593,39 @@ fn property_usage_holding_values_named_and_unfit_parity() {
         note_properties::unfit(&index, &types).expect("unfit"),
         BTreeSet::from(["done".into(), "due".into(), "rating".into(), "site".into()])
     );
+
+    // Post-ANALYZE regression: `holding` with a single low-selectivity property
+    // inserted in reverse `note_id` order must still return strictly sorted IDs
+    // and use `idx_np_name_note_type` without a temp B-tree.
+    let mut rev_index = Connection::open_in_memory().expect("rev index");
+    migrations::run(&mut rev_index, INDEX_MIGRATIONS).expect("rev migrate");
+    for i in (0..100).rev() {
+        rev_index
+            .execute(
+                "INSERT INTO note_properties (note_id, name, value, type) \
+                 VALUES (?1, 'status', 'open', 'text')",
+                params![format!("z{i:03}")],
+            )
+            .expect("rev insert");
+    }
+    rev_index.execute_batch("ANALYZE").expect("ANALYZE rev");
+    let got = note_properties::holding(&rev_index, &["status".into()]).expect("holding rev");
+    let expected: Vec<String> = (0..100).map(|i| format!("z{i:03}")).collect();
+    assert_eq!(got, expected, "holding must stay sorted post-ANALYZE");
+    let plan = eqp_lines(
+        &rev_index,
+        "SELECT note_id FROM note_properties WHERE name = ?1 ORDER BY note_id",
+        &[&"status"],
+    );
+    assert!(
+        plan.iter()
+            .any(|l| l.contains("COVERING INDEX idx_np_name_note_type")),
+        "post-ANALYZE holding plan: {plan:?}"
+    );
+    assert!(
+        !plan.iter().any(|l| l.contains("TEMP B-TREE")),
+        "post-ANALYZE holding must not sort: {plan:?}"
+    );
 }
 
 #[test]
@@ -710,36 +751,31 @@ fn explain_query_plan_pre_and_post_analyze_uses_0017_indexes() {
     let mut data = Connection::open_in_memory().expect("data");
     migrations::run(&mut data, DATA_MIGRATIONS).expect("data migrate");
 
-    for i in 0..200 {
-        let id = format!("n{i:03}");
-        index
-            .execute(
-                "INSERT INTO note_stats (note_id, word_count, character_count, snippet, \
-                 task_ids, header_tags, indexed_at, header_read) \
-                 VALUES (?1, 10, 50, 's', '[]', '[\"person\",\"work/sub\"]', 1, 1)",
-                params![id],
+    let stats_rows: Vec<NoteStatsRow> = (0..200)
+        .map(|i| {
+            let id = format!("n{i:03}");
+            NoteStatsRow::measured(
+                MeasuredFile {
+                    note_id: id,
+                    file_hash: format!("h{i:03}"),
+                    text: "---\ntags: [person, work/sub]\n---\ns\n".into(),
+                    properties: vec![
+                        prop("status", Some("open"), "text"),
+                        prop("rating", Some("5"), "number"),
+                        prop("done", Some("true"), "checkbox"),
+                        prop("company", Some(r#"["memry://note/acme"]"#), "relation"),
+                    ],
+                },
+                None,
             )
-            .expect("stats");
-        for (name, val, ty) in [
-            ("status", "open", "text"),
-            ("rating", "5", "number"),
-            ("done", "true", "checkbox"),
-            ("company", r#"["memry://note/acme"]"#, "relation"),
-        ] {
-            index
-                .execute(
-                    "INSERT INTO note_properties (note_id, name, value, type) \
-                     VALUES (?1, ?2, ?3, ?4)",
-                    params![id, name, val, ty],
-                )
-                .expect("prop");
-        }
-    }
+        })
+        .collect();
+    note_stats::write(&index, &stats_rows, 1).expect("seed stats");
 
     let check = |conn: &Connection, phase: &str| {
         let p_holding = eqp_lines(
             conn,
-            "SELECT note_id FROM note_properties WHERE name = ?1",
+            "SELECT note_id FROM note_properties WHERE name = ?1 ORDER BY note_id",
             &[&"rating"],
         );
         assert!(
@@ -748,10 +784,14 @@ fn explain_query_plan_pre_and_post_analyze_uses_0017_indexes() {
                 .any(|l| l.contains("COVERING INDEX idx_np_name_note_type")),
             "{phase} holding: {p_holding:?}"
         );
+        assert!(
+            !p_holding.iter().any(|l| l.contains("TEMP B-TREE")),
+            "{phase} holding unexpected sort: {p_holding:?}"
+        );
 
         let p_usage_cnt = eqp_lines(
             conn,
-            "SELECT name, COUNT(*) FROM note_properties GROUP BY name",
+            "SELECT name, COUNT(*) FROM note_properties GROUP BY name ORDER BY name",
             &[],
         );
         assert!(
@@ -759,6 +799,28 @@ fn explain_query_plan_pre_and_post_analyze_uses_0017_indexes() {
                 .iter()
                 .any(|l| l.contains("COVERING INDEX idx_np_name_note_type")),
             "{phase} usage counts: {p_usage_cnt:?}"
+        );
+        assert!(
+            !p_usage_cnt.iter().any(|l| l.contains("TEMP B-TREE")),
+            "{phase} usage counts unexpected sort: {p_usage_cnt:?}"
+        );
+
+        let p_pc_large = eqp_lines(
+            conn,
+            "SELECT name, note_id, type, rowid \
+             FROM note_properties INDEXED BY idx_np_name_note_type \
+             ORDER BY name, note_id",
+            &[],
+        );
+        assert!(
+            p_pc_large
+                .iter()
+                .any(|l| l.contains("COVERING INDEX idx_np_name_note_type")),
+            "{phase} property_counts_large: {p_pc_large:?}"
+        );
+        assert!(
+            !p_pc_large.iter().any(|l| l.contains("TEMP B-TREE")),
+            "{phase} property_counts_large unexpected sort: {p_pc_large:?}"
         );
 
         let p_usage_chk = eqp_lines(

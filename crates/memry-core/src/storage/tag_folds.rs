@@ -211,38 +211,3 @@ pub(crate) fn settle_index_header_tags(conn: &Connection) -> Result<usize, Stora
     tx.commit().map_err(failed)?;
     Ok(owed.len())
 }
-
-/// Settles `note_header_tags` in the caller's transaction for notes written via
-/// `note_stats::write` that carry any non-ASCII header tag.
-#[cfg(feature = "markdown")]
-pub(crate) fn settle_index_header_tags_for(
-    conn: &Connection,
-    notes: &[(&str, &[String], bool)],
-) -> Result<(), StorageError> {
-    if notes.is_empty() {
-        return Ok(());
-    }
-    let mut del_tags = conn
-        .prepare_cached("DELETE FROM note_header_tags WHERE note_id = ?1")
-        .map_err(failed)?;
-    let mut ins = conn
-        .prepare_cached(
-            "INSERT OR IGNORE INTO note_header_tags (tag_folded, note_id, pos, undated)
-             VALUES (?1, ?2, ?3, ?4)",
-        )
-        .map_err(failed)?;
-    let mut del_owed = conn
-        .prepare_cached("DELETE FROM index_header_tag_folds_owed WHERE note_id = ?1")
-        .map_err(failed)?;
-    for &(note_id, header_tags, undated) in notes {
-        del_tags.execute(params![note_id]).map_err(failed)?;
-        let undated_i = i64::from(undated);
-        for (pos, raw) in header_tags.iter().enumerate() {
-            let folded = tags::tag_key(raw);
-            ins.execute(params![folded, note_id, pos as i64, undated_i])
-                .map_err(failed)?;
-        }
-        del_owed.execute(params![note_id]).map_err(failed)?;
-    }
-    Ok(())
-}

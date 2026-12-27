@@ -90,7 +90,8 @@ impl Search {
             let mut stmt = index
                 .prepare_cached(
                     "SELECT name, note_id, type, rowid \
-                     FROM note_properties INDEXED BY idx_np_name_note_type",
+                     FROM note_properties INDEXED BY idx_np_name_note_type \
+                     ORDER BY name, note_id",
                 )
                 .map_err(failed)?;
             let mut rows = stmt.query([]).map_err(failed)?;
@@ -129,7 +130,7 @@ impl Search {
                     cursor += 1;
                     cur_count += 1;
                     let rid: i64 = row.get(3).map_err(failed)?;
-                    if rid < cur_min_rid {
+                    if cur_count == 1 || rid < cur_min_rid {
                         cur_min_rid = rid;
                         let t = text_col(row, 2)?;
                         cur_type.clear();

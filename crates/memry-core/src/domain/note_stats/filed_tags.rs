@@ -332,3 +332,55 @@ fn contains_ascii_ci(haystack: &[u8], needle: &[u8]) -> bool {
         .windows(needle.len())
         .any(|window| window.eq_ignore_ascii_case(needle))
 }
+
+/// Replaces `note_header_tags` in `tx` for a batch of [`super::NoteStatsRow`]s
+/// using last-wins deduplication by `note_id` and exact Unicode `tags::tag_key`
+/// folding, in at most two batched SQL statements regardless of batch size.
+pub(super) fn sync_header_tags_in(
+    tx: &Connection,
+    rows: &[super::NoteStatsRow],
+) -> Result<(), StorageError> {
+    if rows.is_empty() {
+        return Ok(());
+    }
+    let mut latest: HashMap<&str, &super::NoteStatsRow> = HashMap::with_capacity(rows.len());
+    for row in rows {
+        latest.insert(row.note_id.as_str(), row);
+    }
+    let ids_json =
+        serde_json::to_string(&latest.keys().copied().collect::<Vec<_>>()).map_err(|error| {
+            StorageError::Failed {
+                what: format!("note_stats ids will not serialise: {error}"),
+            }
+        })?;
+    tx.prepare_cached(
+        "DELETE FROM note_header_tags WHERE note_id IN (SELECT value FROM json_each(?1))",
+    )
+    .and_then(|mut s| s.execute(params![ids_json]))
+    .map_err(failed)?;
+    let entries: Vec<(String, &str, i64, i64)> = latest
+        .values()
+        .flat_map(|row| {
+            let undated = i64::from(row.date.is_none());
+            row.stats
+                .header_tags
+                .iter()
+                .enumerate()
+                .map(move |(pos, raw)| (tag_key(raw), row.note_id.as_str(), pos as i64, undated))
+        })
+        .collect();
+    if !entries.is_empty() {
+        let encoded = serde_json::to_string(&entries).map_err(|error| StorageError::Failed {
+            what: format!("header tags will not serialise: {error}"),
+        })?;
+        tx.prepare_cached(
+            "INSERT OR IGNORE INTO note_header_tags (tag_folded, note_id, pos, undated)
+             SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]'),
+                    json_extract(value, '$[2]'), json_extract(value, '$[3]')
+             FROM json_each(?1)",
+        )
+        .and_then(|mut s| s.execute(params![encoded]))
+        .map_err(failed)?;
+    }
+    Ok(())
+}

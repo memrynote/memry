@@ -1,16 +1,21 @@
--- index.db, migration 0017: secondary indexes and trigger-maintained lookup tables
--- for property counts/usage/holding, object search, header-tag matching, and
+-- index.db, migration 0017: secondary indexes and derived lookup tables for
+-- property counts/usage/holding, object search, header-tag matching, and
 -- incoming note-property relations (10WH).
 --
--- Everything in index.db is derived from data.db and rebuildable. All objects
--- are additive and idempotent (`IF NOT EXISTS`, `DELETE` before backfill) so an
--- interrupted migration or crash-window re-run converges cleanly.
+-- Everything in index.db is derived from data.db and rebuildable. Only this
+-- build writes this schema (older builds rebuild on `user_version > expected`),
+-- so `note_property_note_refs` and `note_header_tags` are maintained in Rust
+-- batches by `note_properties::{replace, forget}` and `note_stats::{write,
+-- forget, prune}` (matching `property_refs` in 0010 and
+-- `note_frontmatter_hashes` in 0015), avoiding per-row trigger overhead during
+-- vault reindex. All statements are additive and idempotent (`IF NOT EXISTS`,
+-- `DELETE` before backfill) so crash-window re-runs converge cleanly.
 
 -- 1. Covering secondary index for `note_properties` queries keyed by `name`
 -- (`holding`, `usage` count pass, `values_named`, `named`, `unfit`, and
 -- vault-wide `property_counts`). Trailing `(note_id, type)` covers `holding`
--- without sorting, keeps `values_named` ordered by `note_id`, and avoids table
--- lookups during `property_counts` covering scans.
+-- in `note_id` order without sorting, keeps `values_named` ordered by
+-- `note_id`, and avoids table lookups during `property_counts` covering scans.
 CREATE INDEX IF NOT EXISTS idx_np_name_note_type
   ON note_properties (name, note_id, type);
 
@@ -24,10 +29,10 @@ CREATE INDEX IF NOT EXISTS idx_np_val_type_check
     AND value <> ''
     AND NOT (type = 'checkbox' AND value IN ('true', 'false'));
 
--- 3. Trigger-maintained reverse index of note relation URIs inside
--- `note_properties` for `linked_here::incoming_refs` and `relation_changes`.
--- Unlike `property_refs` (0010), this also records scalar `"memry://note/<id>"`
--- values under list types (`relation`, `project`, `multiselect`), matching
+-- 3. Reverse index of note relation URIs inside `note_properties` for
+-- `linked_here::incoming_refs` and `relation_changes`. Unlike `property_refs`
+-- (0010), this also records scalar `"memry://note/<id>"` values under list
+-- types (`relation`, `project`, `multiselect`), matching
 -- `tag_objects::note_refs(&indexed_value(text, type))` identically while
 -- preserving `ORDER BY prop_rowid` via the WITHOUT ROWID primary key.
 CREATE TABLE IF NOT EXISTS note_property_note_refs (
@@ -38,133 +43,10 @@ CREATE TABLE IF NOT EXISTS note_property_note_refs (
   PRIMARY KEY (target_id, prop_rowid)
 ) WITHOUT ROWID;
 
-CREATE INDEX IF NOT EXISTS idx_np_note_refs_rowid
-  ON note_property_note_refs (prop_rowid);
-
 CREATE INDEX IF NOT EXISTS idx_np_note_refs_source_name
   ON note_property_note_refs (source_id, name);
 
-CREATE TRIGGER IF NOT EXISTS note_property_note_refs_insert
-AFTER INSERT ON note_properties
-BEGIN
-  -- Clear any prior entry for `(note_id, name)` so `INSERT OR REPLACE` stays
-  -- clean when `recursive_triggers` is off.
-  DELETE FROM note_property_note_refs
-   WHERE source_id = new.note_id AND name = new.name;
-
-  -- Array form: every element must be a valid `memry://<kind>/<id>` URI.
-  INSERT OR IGNORE INTO note_property_note_refs (target_id, prop_rowid, source_id, name)
-  SELECT substr(e.value, 14), new.rowid, new.note_id, new.name
-    FROM json_each(
-           CASE WHEN new.type IN ('relation', 'project', 'multiselect')
-                 AND new.value IS NOT NULL
-                 AND json_valid(new.value)
-                THEN CASE WHEN json_type(new.value) = 'array' THEN new.value END
-           END
-         ) e
-   WHERE e.type = 'text'
-     AND instr(e.value, char(0)) = 0
-     AND substr(e.value, 1, 13) = 'memry://note/'
-     AND length(e.value) > 13
-     AND substr(e.value, 14) NOT GLOB '*[^A-Za-z0-9_-]*'
-     AND NOT EXISTS (
-       SELECT 1
-         FROM json_each(new.value) d
-        WHERE NOT COALESCE(
-                d.type = 'text'
-                  AND instr(d.value, char(0)) = 0
-                  AND substr(d.value, 1, 8) = 'memry://'
-                  AND instr(substr(d.value, 9), '/') > 0
-                  AND substr(substr(d.value, 9), 1, instr(substr(d.value, 9), '/') - 1)
-                        IN ('note', 'task', 'event', 'external-event', 'canvas', 'journal')
-                  AND substr(substr(d.value, 9), instr(substr(d.value, 9), '/') + 1) <> ''
-                  AND substr(substr(d.value, 9), instr(substr(d.value, 9), '/') + 1)
-                        NOT GLOB '*[^A-Za-z0-9_-]*'
-                  AND (
-                    substr(substr(d.value, 9), 1, instr(substr(d.value, 9), '/') - 1) <> 'journal'
-                    OR substr(substr(d.value, 9), instr(substr(d.value, 9), '/') + 1)
-                         GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'
-                  ),
-                0
-              )
-     );
-
-  -- Scalar form: `indexed_value` wraps a non-array scalar into a one-item list.
-  INSERT OR IGNORE INTO note_property_note_refs (target_id, prop_rowid, source_id, name)
-  SELECT substr(new.value, 14), new.rowid, new.note_id, new.name
-   WHERE new.type IN ('relation', 'project', 'multiselect')
-     AND new.value IS NOT NULL
-     AND instr(new.value, char(0)) = 0
-     AND substr(new.value, 1, 13) = 'memry://note/'
-     AND length(new.value) > 13
-     AND substr(new.value, 14) NOT GLOB '*[^A-Za-z0-9_-]*';
-END;
-
-CREATE TRIGGER IF NOT EXISTS note_property_note_refs_update
-AFTER UPDATE ON note_properties
-WHEN old.rowid <> new.rowid
-  OR old.note_id IS NOT new.note_id
-  OR old.name IS NOT new.name
-  OR old.value IS NOT new.value
-  OR old.type IS NOT new.type
-BEGIN
-  DELETE FROM note_property_note_refs
-   WHERE prop_rowid = old.rowid
-      OR (source_id = new.note_id AND name = new.name);
-
-  INSERT OR IGNORE INTO note_property_note_refs (target_id, prop_rowid, source_id, name)
-  SELECT substr(e.value, 14), new.rowid, new.note_id, new.name
-    FROM json_each(
-           CASE WHEN new.type IN ('relation', 'project', 'multiselect')
-                 AND new.value IS NOT NULL
-                 AND json_valid(new.value)
-                THEN CASE WHEN json_type(new.value) = 'array' THEN new.value END
-           END
-         ) e
-   WHERE e.type = 'text'
-     AND instr(e.value, char(0)) = 0
-     AND substr(e.value, 1, 13) = 'memry://note/'
-     AND length(e.value) > 13
-     AND substr(e.value, 14) NOT GLOB '*[^A-Za-z0-9_-]*'
-     AND NOT EXISTS (
-       SELECT 1
-         FROM json_each(new.value) d
-        WHERE NOT COALESCE(
-                d.type = 'text'
-                  AND instr(d.value, char(0)) = 0
-                  AND substr(d.value, 1, 8) = 'memry://'
-                  AND instr(substr(d.value, 9), '/') > 0
-                  AND substr(substr(d.value, 9), 1, instr(substr(d.value, 9), '/') - 1)
-                        IN ('note', 'task', 'event', 'external-event', 'canvas', 'journal')
-                  AND substr(substr(d.value, 9), instr(substr(d.value, 9), '/') + 1) <> ''
-                  AND substr(substr(d.value, 9), instr(substr(d.value, 9), '/') + 1)
-                        NOT GLOB '*[^A-Za-z0-9_-]*'
-                  AND (
-                    substr(substr(d.value, 9), 1, instr(substr(d.value, 9), '/') - 1) <> 'journal'
-                    OR substr(substr(d.value, 9), instr(substr(d.value, 9), '/') + 1)
-                         GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'
-                  ),
-                0
-              )
-     );
-
-  INSERT OR IGNORE INTO note_property_note_refs (target_id, prop_rowid, source_id, name)
-  SELECT substr(new.value, 14), new.rowid, new.note_id, new.name
-   WHERE new.type IN ('relation', 'project', 'multiselect')
-     AND new.value IS NOT NULL
-     AND instr(new.value, char(0)) = 0
-     AND substr(new.value, 1, 13) = 'memry://note/'
-     AND length(new.value) > 13
-     AND substr(new.value, 14) NOT GLOB '*[^A-Za-z0-9_-]*';
-END;
-
-CREATE TRIGGER IF NOT EXISTS note_property_note_refs_delete
-AFTER DELETE ON note_properties
-BEGIN
-  DELETE FROM note_property_note_refs WHERE prop_rowid = old.rowid;
-END;
-
--- Idempotent backfill of `note_property_note_refs`.
+-- Idempotent backfill of `note_property_note_refs` for in-place 0016 -> 0017 upgrades.
 DELETE FROM note_property_note_refs;
 WITH elements AS (
   SELECT p.rowid AS prop_rowid, p.note_id, p.name,
@@ -214,12 +96,12 @@ SELECT substr(p.value, 14), p.rowid, p.note_id, p.name
    AND length(p.value) > 13
    AND substr(p.value, 14) NOT GLOB '*[^A-Za-z0-9_-]*';
 
--- 4. Trigger-maintained folded header-tag index over `note_stats` for
--- `Search::search_objects` and `filed_tags::matching_header_note_ids`.
--- Pure-ASCII tags fold immediately in SQL (`lower(trim(...))` matches
--- `tags::tag_key` identically); non-ASCII tags record their `note_id` in
--- `index_header_tag_folds_owed` for Rust settlement on open and in
--- `note_stats::write`.
+-- 4. Folded header-tag index over `note_stats` for `Search::search_objects`
+-- and `filed_tags::matching_header_note_ids`. Pure-ASCII tags fold in SQL
+-- during migration backfill (`lower(trim(...))` matches `tags::tag_key`);
+-- non-ASCII tags record their `note_id` in `index_header_tag_folds_owed` for
+-- Rust settlement on `index.db` open (`index_db::inspect`). Incremental writes
+-- through `note_stats::write` fold directly via `tags::tag_key` in Rust.
 CREATE TABLE IF NOT EXISTS note_header_tags (
   tag_folded TEXT NOT NULL,
   note_id    TEXT NOT NULL,
@@ -234,78 +116,6 @@ CREATE INDEX IF NOT EXISTS idx_note_header_tags_note
 CREATE TABLE IF NOT EXISTS index_header_tag_folds_owed (
   note_id TEXT PRIMARY KEY
 ) WITHOUT ROWID;
-
-CREATE TRIGGER IF NOT EXISTS note_header_tags_insert
-AFTER INSERT ON note_stats
-BEGIN
-  DELETE FROM note_header_tags WHERE note_id = new.note_id;
-  DELETE FROM index_header_tag_folds_owed WHERE note_id = new.note_id;
-
-  INSERT OR IGNORE INTO note_header_tags (tag_folded, note_id, pos, undated)
-  SELECT CASE WHEN length(j.value) = octet_length(j.value)
-              THEN lower(trim(j.value, ' ' || char(9, 10, 11, 12, 13)))
-              ELSE j.value END,
-         new.note_id,
-         CAST(j.key AS INTEGER),
-         CASE WHEN new.date IS NULL THEN 1 ELSE 0 END
-    FROM json_each(
-           CASE WHEN new.header_tags <> '[]' AND json_valid(new.header_tags)
-                THEN CASE WHEN json_type(new.header_tags) = 'array' THEN new.header_tags END
-           END
-         ) j
-   WHERE j.type = 'text';
-
-  INSERT OR IGNORE INTO index_header_tag_folds_owed (note_id)
-  SELECT new.note_id
-    FROM json_each(
-           CASE WHEN new.header_tags <> '[]' AND json_valid(new.header_tags)
-                THEN CASE WHEN json_type(new.header_tags) = 'array' THEN new.header_tags END
-           END
-         ) j
-   WHERE j.type = 'text' AND length(j.value) <> octet_length(j.value)
-   LIMIT 1;
-END;
-
-CREATE TRIGGER IF NOT EXISTS note_header_tags_update
-AFTER UPDATE ON note_stats
-WHEN old.note_id IS NOT new.note_id
-  OR old.header_tags IS NOT new.header_tags
-  OR (old.date IS NULL) <> (new.date IS NULL)
-BEGIN
-  DELETE FROM note_header_tags WHERE note_id = old.note_id OR note_id = new.note_id;
-  DELETE FROM index_header_tag_folds_owed WHERE note_id = old.note_id OR note_id = new.note_id;
-
-  INSERT OR IGNORE INTO note_header_tags (tag_folded, note_id, pos, undated)
-  SELECT CASE WHEN length(j.value) = octet_length(j.value)
-              THEN lower(trim(j.value, ' ' || char(9, 10, 11, 12, 13)))
-              ELSE j.value END,
-         new.note_id,
-         CAST(j.key AS INTEGER),
-         CASE WHEN new.date IS NULL THEN 1 ELSE 0 END
-    FROM json_each(
-           CASE WHEN new.header_tags <> '[]' AND json_valid(new.header_tags)
-                THEN CASE WHEN json_type(new.header_tags) = 'array' THEN new.header_tags END
-           END
-         ) j
-   WHERE j.type = 'text';
-
-  INSERT OR IGNORE INTO index_header_tag_folds_owed (note_id)
-  SELECT new.note_id
-    FROM json_each(
-           CASE WHEN new.header_tags <> '[]' AND json_valid(new.header_tags)
-                THEN CASE WHEN json_type(new.header_tags) = 'array' THEN new.header_tags END
-           END
-         ) j
-   WHERE j.type = 'text' AND length(j.value) <> octet_length(j.value)
-   LIMIT 1;
-END;
-
-CREATE TRIGGER IF NOT EXISTS note_header_tags_delete
-AFTER DELETE ON note_stats
-BEGIN
-  DELETE FROM note_header_tags WHERE note_id = old.note_id;
-  DELETE FROM index_header_tag_folds_owed WHERE note_id = old.note_id;
-END;
 
 -- Idempotent backfill of `note_header_tags` and `index_header_tag_folds_owed`.
 DELETE FROM note_header_tags;
