@@ -77,7 +77,7 @@ import {
   type UpdateBatchOutcome
 } from '../services/crdt'
 import { getCrdtManifestPage } from '../services/crdt-manifest'
-import { enqueuePackCompaction } from '../services/pack-queue'
+import { enqueuePackCompaction, shouldEnqueuePackNudge } from '../services/pack-queue'
 import { PACK_PURGE_RETRY_DELAY_SECONDS } from '../services/pack-replaced-objects'
 import { listPacks } from '../services/pack-list'
 import { resolveR2PresignConfig } from '../services/r2-presign'
@@ -591,13 +591,20 @@ const handleRecordPush = async (c: Context<AppContext>): Promise<Response> => {
       last_sync_at: Math.floor(Date.now() / 1000)
     })
     // Pack compaction nudge (#1839): AFTER the commit above (a failed enqueue
-    // must never fail an already-committed push). Best-effort via waitUntil —
-    // at-least-once delivery + idempotent core make duplicates harmless, and
-    // a lost message only delays packing until the next nudge or backfill.
-    waitUntilCaptured(c, enqueuePackCompaction(c.env, { userId, vaultId }), {
-      source: 'PackQueue',
-      action: 'pack_enqueue_failed'
-    })
+    // must never fail an already-committed push). Coalesced so single-item
+    // pushes do not wake the consumer for no-op `not_ready` checks; every
+    // write still stamps `pack_backfill_dirty` so tails compact on cron.
+    if (
+      shouldEnqueuePackNudge({
+        itemCount: result.accepted.length,
+        maxCursor: result.maxCursor
+      })
+    ) {
+      waitUntilCaptured(c, enqueuePackCompaction(c.env, { userId, vaultId }), {
+        source: 'PackQueue',
+        action: 'pack_enqueue_failed'
+      })
+    }
     // The body purge left pack objects due (protocol 08 §8.13): this delayed
     // message retries their deletion.
     if (result.purgeRetry) {
@@ -1330,11 +1337,19 @@ const handleCrdtSnapshotPush = async (c: Context<AppContext>): Promise<Response>
   if (!claim) await pruneUpdatesBeforeSnapshot(c.env.DB, userId, vaultId, parsed.noteId)
 
   // Snapshot pushes are pack candidates too (#1839): nudge after the store +
-  // prune settle, best-effort, same reasoning as the record push path.
-  waitUntilCaptured(c, enqueuePackCompaction(c.env, { userId, vaultId }), {
-    source: 'PackQueue',
-    action: 'pack_enqueue_failed'
-  })
+  // prune settle, coalesced on cursor stride or payload size.
+  if (
+    shouldEnqueuePackNudge({
+      itemCount: 1,
+      maxCursor: result.cursor,
+      bytes: snapshotBytes.byteLength
+    })
+  ) {
+    waitUntilCaptured(c, enqueuePackCompaction(c.env, { userId, vaultId }), {
+      source: 'PackQueue',
+      action: 'pack_enqueue_failed'
+    })
+  }
 
   // A snapshot is a body write like any other and has to wake the peers the way
   // an incremental does. It is not a duplicate of the update path: a device that
@@ -1515,12 +1530,29 @@ const handleCrdtSnapshotBatchPush = async (c: Context<AppContext>): Promise<Resp
         .map((outcome) => ({ noteId: outcome.noteId, sequenceNum: outcome.sequenceNum }))
     )
 
-    // One nudge for the whole batch — the queue message is per (user, vault),
-    // so fifty of them would be fifty copies of the same work.
-    waitUntilCaptured(c, enqueuePackCompaction(c.env, { userId, vaultId }), {
-      source: 'PackQueue',
-      action: 'pack_enqueue_failed'
-    })
+    // One nudge for the whole batch — coalesced via shouldEnqueuePackNudge so
+    // bulk snapshot uploads pack promptly while 1-note batches wait for stride.
+    let maxSnapshotCursor: number | undefined
+    for (const outcome of accepted) {
+      if (
+        outcome.cursor !== undefined &&
+        (maxSnapshotCursor === undefined || outcome.cursor > maxSnapshotCursor)
+      ) {
+        maxSnapshotCursor = outcome.cursor
+      }
+    }
+    if (
+      shouldEnqueuePackNudge({
+        itemCount: accepted.length,
+        maxCursor: maxSnapshotCursor,
+        bytes: totalBytes
+      })
+    ) {
+      waitUntilCaptured(c, enqueuePackCompaction(c.env, { userId, vaultId }), {
+        source: 'PackQueue',
+        action: 'pack_enqueue_failed'
+      })
+    }
 
     // Same reasoning and same ordering as the single-note path: peers are told
     // only after the stores AND the prune settle, delivered in a single DO

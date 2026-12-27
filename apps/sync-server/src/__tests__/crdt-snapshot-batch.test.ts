@@ -382,6 +382,64 @@ describe('storeSnapshotBatch', () => {
       ).n
     ).toBe(50)
   })
+
+  it('bounds concurrent R2 snapshot puts at 25 across a 40-note batch and isolates partial failures', async () => {
+    let inFlight = 0
+    let maxInFlight = 0
+    const failingNotes = new Set(['snap-c-04', 'snap-c-24', 'snap-c-31'])
+    const instrumented = {
+      // oxlint-disable-next-line typescript/no-misused-spread -- test wrapper overrides only put
+      ...storage,
+      put: async (key: string, value: ArrayBuffer) => {
+        inFlight++
+        maxInFlight = Math.max(maxInFlight, inFlight)
+        await new Promise((resolve) => setTimeout(resolve, 5))
+        try {
+          for (const noteId of failingNotes) {
+            if (key.includes(`/${noteId}/`)) {
+              throw new Error('permission denied')
+            }
+          }
+          return await storage.put(key, value)
+        } finally {
+          inFlight--
+        }
+      }
+    } as unknown as R2Bucket
+
+    const inputs = Array.from({ length: 40 }, (_, i) => {
+      const noteId = `snap-c-${String(i).padStart(2, '0')}`
+      return { noteId, snapshotData: bytes(`snapshot-payload-${noteId}`) }
+    })
+
+    const outcomes = await storeSnapshotBatch(
+      harness.db,
+      instrumented,
+      USER_ID,
+      VAULT_ID,
+      DEVICE_ID,
+      inputs
+    )
+
+    expect(maxInFlight).toBeGreaterThan(8)
+    expect(maxInFlight).toBeLessThanOrEqual(25)
+    expect(outcomes.filter((o) => o.accepted)).toHaveLength(37)
+    expect(
+      outcomes
+        .filter((o) => !o.accepted)
+        .map((o) => o.noteId)
+        .toSorted()
+    ).toEqual(['snap-c-04', 'snap-c-24', 'snap-c-31'])
+
+    const storedBytes = (
+      harness.raw
+        .prepare(
+          'SELECT COALESCE(SUM(size_bytes), 0) AS total FROM crdt_snapshots WHERE user_id = ?'
+        )
+        .get(USER_ID) as { total: number }
+    ).total
+    expect(storageUsed()).toBe(storedBytes)
+  })
 })
 
 describe('pruneUpdatesBeforeSnapshotBatch', () => {

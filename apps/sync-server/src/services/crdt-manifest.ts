@@ -5,12 +5,30 @@ const SCOPE = 'user_id = ? AND vault_id = ?'
 
 /**
  * The page's keys: the first `limit + 1` document ids above `after` that hold
- * an update row, a snapshot row or a floor above 0. Each arm stops at
- * `limit + 1` keys in index order, so the union holds the first `limit + 1` of
- * all three.
+ * an update row, a snapshot row or a floor above 0.
+ *
+ * `crdt_updates` holds many sequence rows per `note_id`, and SQLite's
+ * `SELECT DISTINCT note_id` scans every update row of every visited note.
+ * Instead, `upd_keys` performs a loose index scan (recursive `MIN(note_id)`
+ * seek over `idx_crdt_updates_note`), paying one B-tree seek per distinct note
+ * regardless of how many updates each note holds.
  */
 const PAGE_KEYS_SQL = `
-  SELECT note_id FROM (SELECT DISTINCT note_id FROM crdt_updates WHERE ${SCOPE} AND note_id > ? ORDER BY note_id LIMIT ?)
+  WITH RECURSIVE upd_keys(note_id) AS (
+    SELECT (
+      SELECT MIN(u.note_id) FROM crdt_updates u
+      WHERE u.user_id = ? AND u.vault_id = ? AND u.note_id > ?
+    )
+    UNION ALL
+    SELECT (
+      SELECT MIN(u.note_id) FROM crdt_updates u
+      WHERE u.user_id = ? AND u.vault_id = ? AND u.note_id > upd_keys.note_id
+    )
+    FROM upd_keys
+    WHERE upd_keys.note_id IS NOT NULL
+    LIMIT ?
+  )
+  SELECT note_id FROM upd_keys WHERE note_id IS NOT NULL
   UNION
   SELECT note_id FROM (SELECT note_id FROM crdt_snapshots WHERE ${SCOPE} AND note_id > ? ORDER BY note_id LIMIT ?)
   UNION
@@ -20,7 +38,35 @@ const PAGE_KEYS_SQL = `
 const RANGE = `${SCOPE} AND note_id > ? AND note_id <= ?`
 const FLOORS_SQL = `SELECT note_id, floor FROM crdt_sequence_floors WHERE ${RANGE} AND floor > 0`
 const SNAPSHOTS_SQL = `SELECT note_id, id, sequence_num, revision, created_at, size_bytes FROM crdt_snapshots WHERE ${RANGE}`
-const MAX_SEQUENCE_SQL = `SELECT note_id, MAX(sequence_num) AS max_seq FROM crdt_updates WHERE ${RANGE} GROUP BY note_id`
+
+/**
+ * Highest `sequence_num` per document with stored updates in `(after, last]`.
+ * Uses a recursive loose index scan over `idx_crdt_updates_note` plus one
+ * rightmost-leaf `MAX(sequence_num)` seek per distinct note instead of
+ * `GROUP BY note_id` scanning every update row in the range.
+ */
+const MAX_SEQUENCE_SQL = `
+  WITH RECURSIVE upd_notes(note_id) AS (
+    SELECT (
+      SELECT MIN(u.note_id) FROM crdt_updates u
+      WHERE u.user_id = ? AND u.vault_id = ? AND u.note_id > ?
+    )
+    UNION ALL
+    SELECT (
+      SELECT MIN(u.note_id) FROM crdt_updates u
+      WHERE u.user_id = ? AND u.vault_id = ? AND u.note_id > upd_notes.note_id
+    )
+    FROM upd_notes
+    WHERE upd_notes.note_id IS NOT NULL AND upd_notes.note_id < ?
+  )
+  SELECT
+    upd_notes.note_id,
+    (
+      SELECT MAX(u.sequence_num) FROM crdt_updates u
+      WHERE u.user_id = ? AND u.vault_id = ? AND u.note_id = upd_notes.note_id
+    ) AS max_seq
+  FROM upd_notes
+  WHERE upd_notes.note_id IS NOT NULL AND upd_notes.note_id <= ?`
 
 /**
  * One page of `GET /sync/crdt/manifest` (protocol 07 §7.4.1): per document its
@@ -39,22 +85,25 @@ export const getCrdtManifestPage = async (
   after: string,
   limit: number
 ): Promise<CrdtManifestResponse> => {
+  const pageCap = limit + 1
   const keys = await db
     .prepare(PAGE_KEYS_SQL)
     .bind(
       userId,
       vaultId,
       after,
-      limit + 1,
+      userId,
+      vaultId,
+      pageCap,
       userId,
       vaultId,
       after,
-      limit + 1,
+      pageCap,
       userId,
       vaultId,
       after,
-      limit + 1,
-      limit + 1
+      pageCap,
+      pageCap
     )
     .all<{ note_id: string }>()
   const rows = keys.results ?? []
@@ -66,7 +115,9 @@ export const getCrdtManifestPage = async (
   const [floors, snapshots, maxSequences] = await db.batch([
     db.prepare(FLOORS_SQL).bind(...range),
     db.prepare(SNAPSHOTS_SQL).bind(...range),
-    db.prepare(MAX_SEQUENCE_SQL).bind(...range)
+    db
+      .prepare(MAX_SEQUENCE_SQL)
+      .bind(userId, vaultId, after, userId, vaultId, last, userId, vaultId, last)
   ])
 
   const documents = new Map<string, CrdtManifestDocument>()

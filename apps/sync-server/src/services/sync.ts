@@ -547,12 +547,10 @@ const readPullRow = async (
 // max-size push spends ≈100 R2 puts + ≈105 batched D1 statements (lookup ≤2,
 // cursor range 2, upserts+shrinks ≤101... each statement in a db.batch counts)
 // + device reads + the broadcast DO fetch ⇒ ~215 total, comfortably under the
-// ceiling; the old serial code spent ~8 D1 round trips PER ITEM (~800) — this
-// rewrite is what buys the headroom. Free plan (50) cannot fit any large push
-// and could not before either. The window bounds simultaneous open writes so a
-// full batch streams through in ~13 short waves instead of holding 100 R2
-// connections at once.
-const R2_PUSH_PUT_CONCURRENCY = 8
+// ceiling. Matches `R2_CONCURRENCY` (25) on reads and
+// `DIRECT_CHUNK_HEAD_CONCURRENCY` (25) in routes/blob.ts, cutting a 100-item
+// push from 13 sequential R2 PUT waves to 4 without changing subrequest count.
+const R2_PUSH_PUT_CONCURRENCY = 25
 
 type PushItemOutcome = {
   accepted: boolean

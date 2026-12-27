@@ -21,6 +21,49 @@ export interface PackCompactionMessageBody {
   backfill?: PackBackfillStep
 }
 
+/**
+ * Coalescing thresholds for hot-path `PACK_QUEUE` nudges.
+ *
+ * A pack build only cuts a pack at `PACK_MIN_FILL_ROWS` (256) rows,
+ * `PACK_TARGET_BYTES` (24 MB), or after `PACK_SETTLE_SECONDS` (24 h). Sending
+ * a nudge on every single-item push wakes the consumer for 14 D1 trips that
+ * immediately return `not_ready`. Hot-path pushes nudge only for bulk batches,
+ * large payloads, or when the committed cursor crosses a stride boundary.
+ *
+ * Every write stamps `pack_backfill_dirty` inside its commit D1 batch
+ * (migration 0033), so tails below a stride boundary are still compacted by
+ * the 6-hourly `pack_backfill` cron once `PACK_SETTLE_SECONDS` elapses.
+ * Delayed purge-retry nudges (`delaySeconds > 0`) bypass this predicate.
+ */
+export const PACK_NUDGE_MIN_BATCH_ITEMS = 16
+export const PACK_NUDGE_CURSOR_STRIDE = 32
+export const PACK_NUDGE_MIN_BYTES = 4 * 1024 * 1024
+
+export interface PackNudgeTrigger {
+  /** Number of items committed by this request. */
+  itemCount: number
+  /** Highest server cursor assigned by this request, if known. */
+  maxCursor?: number
+  /** Total payload bytes committed by this request. */
+  bytes?: number
+}
+
+export const shouldEnqueuePackNudge = ({
+  itemCount,
+  maxCursor,
+  bytes = 0
+}: PackNudgeTrigger): boolean => {
+  if (itemCount <= 0) return false
+  if (itemCount >= PACK_NUDGE_MIN_BATCH_ITEMS) return true
+  if (bytes >= PACK_NUDGE_MIN_BYTES) return true
+  if (maxCursor === undefined || maxCursor <= 0) return false
+  const prevCursor = Math.max(0, maxCursor - itemCount)
+  return (
+    Math.floor(prevCursor / PACK_NUDGE_CURSOR_STRIDE) <
+    Math.floor(maxCursor / PACK_NUDGE_CURSOR_STRIDE)
+  )
+}
+
 // Backoff caps for a rate-limited send (#1997). Two short retries, upper-bounded
 // at 200ms total: the nudge rides waitUntil after the response is already sent,
 // so it may spend a little time, but never enough to matter to the invocation.
