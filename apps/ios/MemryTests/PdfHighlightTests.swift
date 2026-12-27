@@ -638,17 +638,43 @@ extension KeyWindowSuites {
             let window = UIWindow(windowScene: scene)
             let isPad = UIDevice.current.userInterfaceIdiom == .pad
             window.frame = scene.effectiveGeometry.coordinateSpace.bounds
-            defer { window.isHidden = true }
+            defer {
+                window.isHidden = true
+                window.rootViewController = nil
+            }
 
             let proofDir = ProcessInfo.processInfo.environment["MEMRY_PDF_PROOF_DIR"]
             let devicePrefix = isPad ? "ipad" : "iphone"
 
-            func mount<V: View>(_ view: V, style: UIUserInterfaceStyle = .light, snapshot name: String? = nil) async {
+            func hasHighlightOverlay(_ highlightId: String, onPageIndex pageIndex: Int) -> Bool {
+                guard let page = findPDFView(in: window)?.document?.page(at: pageIndex) else {
+                    return false
+                }
+                return page.annotations
+                    .compactMap { $0 as? PdfHighlightOverlayAnnotation }
+                    .contains { $0.highlightId == highlightId }
+            }
+
+            func mount<V: View>(
+                _ view: V,
+                style: UIUserInterfaceStyle = .light,
+                snapshot name: String? = nil,
+                until ready: (() -> Bool)? = nil
+            ) async {
                 window.overrideUserInterfaceStyle = style
                 window.rootViewController = UIHostingController(rootView: view)
                 window.makeKeyAndVisible()
-                try? await Task.sleep(for: .milliseconds(450))
                 window.layoutIfNeeded()
+                if let ready {
+                    let deadline = ContinuousClock.now + .seconds(5)
+                    while !ready(), ContinuousClock.now < deadline {
+                        try? await Task.sleep(for: .milliseconds(50))
+                        window.layoutIfNeeded()
+                    }
+                } else {
+                    try? await Task.sleep(for: .milliseconds(150))
+                    window.layoutIfNeeded()
+                }
                 if let name, let proofDir {
                     try? FileManager.default.createDirectory(atPath: proofDir, withIntermediateDirectories: true)
                     let renderer = UIGraphicsImageRenderer(bounds: window.bounds)
@@ -671,7 +697,8 @@ extension KeyWindowSuites {
                 .environment(\.vaultBrowse, browse)
                 .environment(\.pdfHighlights, store),
                 style: .light,
-                snapshot: "reader-light"
+                snapshot: "reader-light",
+                until: { hasHighlightOverlay(hl.id, onPageIndex: 1) }
             )
 
             let pdfView = findPDFView(in: window)
@@ -692,8 +719,10 @@ extension KeyWindowSuites {
                 .environment(\.vaultBrowse, browse)
                 .environment(\.pdfHighlights, store),
                 style: .dark,
-                snapshot: "reader-dark"
+                snapshot: "reader-dark",
+                until: { hasHighlightOverlay(hl.id, onPageIndex: 1) }
             )
+            #expect(hasHighlightOverlay(hl.id, onPageIndex: 1))
 
             // 3. Side-by-side / Highlights panel & Comment sheet & Citation card & H5 State 3
             let panelVM = PdfReaderViewModel(
@@ -728,7 +757,8 @@ extension KeyWindowSuites {
                     }
                     .background(Tokens.Canvas.background.color),
                     style: .light,
-                    snapshot: "split-highlights"
+                    snapshot: "split-highlights",
+                    until: { hasHighlightOverlay(hl.id, onPageIndex: 1) }
                 )
             } else {
                 await mount(
@@ -777,7 +807,8 @@ extension KeyWindowSuites {
                 .environment(\.vaultBrowse, browse)
                 .environment(\.pdfHighlights, store),
                 style: .light,
-                snapshot: "embedded-citation-h5"
+                snapshot: "embedded-citation-h5",
+                until: { findPDFView(in: window)?.document != nil }
             )
         }
 

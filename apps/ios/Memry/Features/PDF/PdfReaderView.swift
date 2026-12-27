@@ -82,11 +82,7 @@ struct PdfReaderView: View {
             .navigationTitle(model.source.displayTitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { toolbarItems }
-            .task { await model.load() }
-            .task(id: vaultSyncPasses) {
-                await model.refreshHighlights()
-                await model.refreshSyncBadge()
-            }
+            .task(id: vaultSyncPasses) { await model.load() }
             .sheet(isPresented: $showsHighlightsSheet) {
                 PdfHighlightsPanel(
                     model: model,
