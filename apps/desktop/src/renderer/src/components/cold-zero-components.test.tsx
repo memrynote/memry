@@ -85,7 +85,13 @@ vi.mock('@/contexts/tabs', () => {
       activeTabId: 'tab-1',
       tabs: [
         createTab({ id: 'tab-1', title: 'Pinned', isPinned: true, isModified: true }),
-        createTab({ id: 'tab-2', title: 'Regular', isPreview: false }),
+        createTab({
+          id: 'tab-2',
+          title: 'Regular',
+          path: '/Work/Regular',
+          entityId: 'note-2',
+          isPreview: false
+        }),
         createTab({ id: 'tab-3', title: 'Other' })
       ]
     },

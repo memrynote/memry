@@ -1,4 +1,5 @@
-import { act, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { commands } from '../../../../generated/bindings'
 import { DndContext, type DragEndEvent } from '@dnd-kit/core'
 import type * as DndCore from '@dnd-kit/core'
 import type * as DndSortable from '@dnd-kit/sortable'
@@ -7,7 +8,7 @@ import { MotionConfig } from 'motion/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { SelectedFolderProvider } from '@/contexts/selected-folder-context'
-import { TabProvider, useTabActions } from '@/contexts/tabs'
+import { TabProvider, useTabActions, useTabs } from '@/contexts/tabs'
 import type { Tab, TabGroup, TabSystemState } from '@/contexts/tabs/types'
 import { TabBarWithDrag } from './tab-bar-with-drag'
 import { TabDragProvider } from './tab-drag-provider'
@@ -214,5 +215,68 @@ describe('TabBarWithDrag memoization, overlays, and DnD reorder', () => {
     })
 
     expect(getRegularOrder()).toEqual(['tab-2', 'tab-3', 'tab-1', 'tab-4'])
+  })
+
+  it('duplicates a memoized tab with fresh viewState and scrollPanes saved via saveTabState', async () => {
+    let actionsRef: ReturnType<typeof useTabActions> | null = null
+    let latestState: TabSystemState | null = null
+
+    const Controller = ({
+      onUpdate
+    }: {
+      onUpdate: (actions: ReturnType<typeof useTabActions>, state: TabSystemState) => void
+    }): null => {
+      const actions = useTabActions()
+      const { state } = useTabs()
+      onUpdate(actions, state)
+      return null
+    }
+
+    vi.mocked(commands.shellShowContextMenu).mockResolvedValueOnce('duplicate')
+
+    const { container } = render(
+      <MotionConfig reducedMotion="always">
+        <TooltipProvider>
+          <SelectedFolderProvider>
+            <TabProvider initialState={makeState(3, 0)}>
+              <Controller
+                onUpdate={(actions, state) => {
+                  actionsRef = actions
+                  latestState = state
+                }}
+              />
+              <DndContext>
+                <TabBarWithDrag groupId="group-1" />
+              </DndContext>
+            </TabProvider>
+          </SelectedFolderProvider>
+        </TooltipProvider>
+      </MotionConfig>
+    )
+
+    // Save non-visual state (viewState + scrollPanes) — memoized TabBar skips re-rendering tab-1
+    act(() => {
+      actionsRef!.saveTabState(
+        'tab-1',
+        {
+          viewState: { filter: 'priority-high', sort: 'updated' },
+          scrollPanes: { main: { offset: 420, entityId: 'note-1' } }
+        },
+        'group-1'
+      )
+    })
+
+    const tabEl = container.querySelector('[role="tab"][data-tab-id="tab-1"]') as HTMLElement
+    expect(tabEl).not.toBeNull()
+    fireEvent.contextMenu(tabEl)
+
+    await waitFor(() => {
+      expect(latestState?.tabGroups['group-1'].tabs).toHaveLength(4)
+    })
+
+    const duplicated = latestState!.tabGroups['group-1'].tabs.at(-1)
+    expect(duplicated?.entityId).toBe('note-1')
+    expect(duplicated?.viewState).toEqual({ filter: 'priority-high', sort: 'updated' })
+    expect(duplicated?.scrollPanes).toEqual({ main: { offset: 420, entityId: 'note-1' } })
   })
 })

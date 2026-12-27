@@ -89,12 +89,12 @@ function LazyTabHoverPreview({
 
   const scheduleClose = useCallback(() => {
     clearOpenTimer()
-    if (closeTimerRef.current !== null) return
+    if (!isOpen || closeTimerRef.current !== null) return
     closeTimerRef.current = window.setTimeout(() => {
       closeTimerRef.current = null
       setIsOpen(false)
     }, CLOSE_DELAY)
-  }, [clearOpenTimer])
+  }, [isOpen, clearOpenTimer])
 
   const handlePointerEnter = useCallback(
     (e: React.PointerEvent) => {
@@ -132,10 +132,22 @@ function LazyTabHoverPreview({
 
   const handleContentPointerEnter = useCallback(
     (e: React.PointerEvent) => {
+      e.preventDefault()
       if (e.pointerType === 'touch') return
       clearCloseTimer()
     },
     [clearCloseTimer]
+  )
+
+  const handleContentPointerLeave = useCallback(
+    (e: React.PointerEvent) => {
+      // Prevent Radix HoverCardContent from starting its own internal close timer,
+      // which cannot be cancelled when the pointer returns to our trigger wrapper.
+      e.preventDefault()
+      if (e.pointerType === 'touch') return
+      scheduleClose()
+    },
+    [scheduleClose]
   )
 
   const showCard = isOpen && !disabled
@@ -160,7 +172,7 @@ function LazyTabHoverPreview({
             align="start"
             sideOffset={6}
             onPointerEnter={handleContentPointerEnter}
-            onPointerLeave={handlePointerLeave}
+            onPointerLeave={handleContentPointerLeave}
             className="w-[280px] p-0 rounded-[10px] border-border/40 shadow-[var(--shadow-dropdown)]"
           >
             <TabPreviewContent title={title} />

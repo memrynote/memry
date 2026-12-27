@@ -315,5 +315,90 @@ describe('TabHoverPreview', () => {
 
       previewSpy.mockRestore()
     })
+
+    it('stays open when pointer moves from hover content back to trigger before close delay', () => {
+      vi.useFakeTimers()
+      const previewSpy = vi.spyOn(notesService, 'previewByTitle').mockResolvedValue({
+        id: 'note-2',
+        title: 'Return Note',
+        snippet: 'Body snippet',
+        emoji: null,
+        iconColor: null,
+        tags: [],
+        createdAt: '2026-01-01T00:00:00.000Z',
+        matchedName: null,
+        path: 'Return Note.md',
+        cover: null,
+        description: null,
+        bodyText: null
+      })
+
+      const tab = createTab({ type: 'note', title: 'Return Note' })
+      render(
+        <TabHoverPreview tab={tab}>
+          <div data-testid="tab-content">Return Note</div>
+        </TabHoverPreview>
+      )
+
+      const trigger = screen.getByTestId('tab-content').closest('[data-tab-hover-trigger]')!
+
+      // Open after 400ms hover
+      fireEvent.pointerEnter(trigger, { pointerType: 'mouse' })
+      act(() => {
+        vi.advanceTimersByTime(400)
+      })
+      expect(hoverCardStats.mountedRoots).toBe(1)
+
+      // Move from trigger into hover card content (query content node, not the trigger span)
+      fireEvent.pointerLeave(trigger, { pointerType: 'mouse' })
+      const content = document.querySelector(
+        '[data-side="bottom"][data-state="open"]'
+      ) as HTMLElement
+      expect(content).not.toBeNull()
+      fireEvent.pointerEnter(content, { pointerType: 'mouse' })
+
+      // Leave content and return to trigger within 50ms
+      fireEvent.pointerLeave(content, { pointerType: 'mouse' })
+      act(() => {
+        vi.advanceTimersByTime(50)
+      })
+      fireEvent.pointerEnter(trigger, { pointerType: 'mouse' })
+
+      // Advance well past CLOSE_DELAY (200ms) — Radix must not slam the card shut
+      act(() => {
+        vi.advanceTimersByTime(250)
+      })
+      expect(hoverCardStats.mountedRoots).toBe(1)
+
+      // Escape still dismisses via Radix DismissableLayer
+      fireEvent.keyDown(document, { key: 'Escape' })
+      expect(hoverCardStats.mountedRoots).toBe(0)
+
+      previewSpy.mockRestore()
+    })
+
+    it('does not schedule close timers when sweeping across idle tabs', () => {
+      vi.useFakeTimers()
+      const setTimeoutSpy = vi.spyOn(window, 'setTimeout')
+      const tab = createTab({ type: 'note', title: 'Idle Sweep' })
+
+      render(
+        <TabHoverPreview tab={tab}>
+          <div data-testid="tab-content">Idle Sweep</div>
+        </TabHoverPreview>
+      )
+
+      const trigger = screen.getByTestId('tab-content').closest('[data-tab-hover-trigger]')!
+      setTimeoutSpy.mockClear()
+
+      // Pointer enters (1 open timer) then leaves while still idle (0 close timers)
+      fireEvent.pointerEnter(trigger, { pointerType: 'mouse' })
+      expect(setTimeoutSpy).toHaveBeenCalledTimes(1)
+
+      fireEvent.pointerLeave(trigger, { pointerType: 'mouse' })
+      expect(setTimeoutSpy).toHaveBeenCalledTimes(1)
+
+      setTimeoutSpy.mockRestore()
+    })
   })
 })

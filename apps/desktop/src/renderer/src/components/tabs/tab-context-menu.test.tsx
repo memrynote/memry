@@ -343,4 +343,57 @@ describe('TabContextMenu', () => {
     await new Promise((resolve) => setTimeout(resolve, 20))
     expect(latestState.tabGroups[group.id].tabs.map((t) => t.id)).toEqual([firstTab.id])
   })
+
+  it('does not invert pin intent when pin state flips while the context menu is open', async () => {
+    const tab = makeTab({ title: 'Pin Race', isPinned: false })
+    const group = makeGroup([tab])
+    const initialState = makeState([group])
+    let latestState = initialState
+    let pinTabFn: ((tabId: string, groupId?: string) => void) | null = null
+
+    const Controller = ({
+      onUpdate
+    }: {
+      onUpdate: (state: TabSystemState, pinTab: (tabId: string, groupId?: string) => void) => void
+    }): null => {
+      const { state, pinTab } = useTabs()
+      onUpdate(state, pinTab)
+      return null
+    }
+
+    let resolveMenu!: (choice: string | null) => void
+    vi.mocked(commands.shellShowContextMenu).mockImplementationOnce(
+      () =>
+        new Promise<string | null>((resolve) => {
+          resolveMenu = resolve
+        })
+    )
+
+    render(
+      <TabProvider initialState={initialState}>
+        <Controller
+          onUpdate={(state, pinTab) => {
+            latestState = state
+            pinTabFn = pinTab
+          }}
+        />
+        <TabContextMenu tab={tab} groupId={group.id}>
+          <button type="button">Pin Race</button>
+        </TabContextMenu>
+      </TabProvider>
+    )
+
+    fireEvent.contextMenu(screen.getByRole('button', { name: 'Pin Race' }))
+
+    // Another trigger pins the tab while the "Pin" menu item is still open
+    pinTabFn!(tab.id, group.id)
+    await waitFor(() => {
+      expect(latestState.tabGroups[group.id].tabs[0]?.isPinned).toBe(true)
+    })
+
+    // User clicks "Pin" on the menu — must stay pinned, not toggle back to unpinned
+    resolveMenu('pin')
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(latestState.tabGroups[group.id].tabs[0]?.isPinned).toBe(true)
+  })
 })

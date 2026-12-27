@@ -50,6 +50,8 @@ const TabContextMenuComponent = ({
     const group = getTabGroupSnapshot(groupId)
     const tabs = group?.tabs ?? []
     const tabIndex = tabs.findIndex((candidate) => candidate.id === tab.id)
+    const initialTab = tabIndex !== -1 ? tabs[tabIndex] : tab
+    const menuIsPinned = initialTab.isPinned
     const hasOtherTabs = tabs.length > 1
     const hasTabsToRight = tabIndex !== -1 && tabIndex < tabs.length - 1
 
@@ -59,7 +61,7 @@ const TabContextMenuComponent = ({
       { id: 'close-right', label: t('tabs.contextMenu.closeToRight'), disabled: !hasTabsToRight },
       { id: 'close-all', label: t('tabs.contextMenu.closeAll') },
       { id: 'sep1', label: '', type: 'separator' as const },
-      { id: 'pin', label: tab.isPinned ? t('tabs.unpin') : t('tabs.pin') },
+      { id: 'pin', label: menuIsPinned ? t('tabs.unpin') : t('tabs.pin') },
       { id: 'duplicate', label: t('tabs.contextMenu.duplicate') },
       { id: 'sep2', label: '', type: 'separator' as const },
       { id: 'split-right', label: t('tabs.contextMenu.splitRight'), accelerator: 'CmdOrCtrl+\\' },
@@ -73,54 +75,57 @@ const TabContextMenuComponent = ({
     if (!selectedId) return
 
     const latestGroup = getTabGroupSnapshot(groupId)
-    if (!latestGroup || !latestGroup.tabs.some((candidate) => candidate.id === tab.id)) {
+    const latestTab = latestGroup?.tabs.find((candidate) => candidate.id === tab.id)
+    if (!latestTab) {
       return
     }
 
     switch (selectedId) {
       case 'close':
-        closeTab(tab.id, groupId)
+        closeTab(latestTab.id, groupId)
         break
       case 'close-others':
-        closeOtherTabs(tab.id, groupId)
+        closeOtherTabs(latestTab.id, groupId)
         break
       case 'close-right':
-        closeTabsToRight(tab.id, groupId)
+        closeTabsToRight(latestTab.id, groupId)
         break
       case 'close-all':
         closeAllTabs(groupId)
         break
       case 'pin':
-        toggleTabPin(dispatch, tab, groupId)
+        if (latestTab.isPinned === menuIsPinned) {
+          toggleTabPin(dispatch, latestTab, groupId)
+        }
         break
       case 'duplicate':
-        duplicateTab(dispatch, tab, groupId)
+        duplicateTab(dispatch, latestTab, groupId)
         break
       case 'split-right':
         dispatch({
           type: 'MOVE_TAB_TO_NEW_SPLIT',
-          payload: { tabId: tab.id, fromGroupId: groupId, direction: 'right' }
+          payload: { tabId: latestTab.id, fromGroupId: groupId, direction: 'right' }
         })
         break
       case 'split-down':
         dispatch({
           type: 'MOVE_TAB_TO_NEW_SPLIT',
-          payload: { tabId: tab.id, fromGroupId: groupId, direction: 'down' }
+          payload: { tabId: latestTab.id, fromGroupId: groupId, direction: 'down' }
         })
         break
       case 'copy-path':
         try {
-          await navigator.clipboard.writeText(tab.path)
+          await navigator.clipboard.writeText(latestTab.path)
           toast.success(tNotes('page.toast.pathCopied'))
         } catch (err) {
-          log.error('Failed to copy tab path', { tabId: tab.id }, err)
+          log.error('Failed to copy tab path', { tabId: latestTab.id }, err)
           toast.error(tNotes('page.toast.copyPathFailed'))
         }
         break
       case 'reveal':
         window.dispatchEvent(
           new CustomEvent('reveal-in-sidebar', {
-            detail: { path: tab.path, entityId: tab.entityId }
+            detail: { path: latestTab.path, entityId: latestTab.entityId }
           })
         )
         break
