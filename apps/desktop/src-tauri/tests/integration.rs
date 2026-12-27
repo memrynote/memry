@@ -174,6 +174,8 @@ mod notes_similarity;
 mod notes_tag_mint;
 #[path = "page_release.rs"]
 mod page_release;
+#[path = "pdf_highlights.rs"]
+mod pdf_highlights;
 #[path = "post_reveal.rs"]
 mod post_reveal;
 #[path = "project_capture.rs"]

@@ -869,6 +869,22 @@ export const commands = {
 	 *  the newest version. Answers the note as it reads now; `null` for a journal day.
 	 */
 	notesRestoreVersion: (snapshotId: string) => __TAURI_INVOKE<NoteView | null>("notes_restore_version", { snapshotId }),
+	pdfHighlightsCreate: (input: PdfHighlightCreateInput) => __TAURI_INVOKE<PdfHighlightView>("pdf_highlights_create", { input }),
+	pdfHighlightsGet: (id: string) => __TAURI_INVOKE<PdfHighlightView | null>("pdf_highlights_get", { id }),
+	pdfHighlightsList: (input: PdfHighlightListInput) => __TAURI_INVOKE<PdfHighlightView[]>("pdf_highlights_list", { input }),
+	pdfHighlightsRecolor: (input: PdfHighlightRecolorInput) => __TAURI_INVOKE<PdfHighlightView>("pdf_highlights_recolor", { input }),
+	pdfHighlightsReconcileSidecars: () => __TAURI_INVOKE<PdfHighlightSidecarReportView>("pdf_highlights_reconcile_sidecars"),
+	pdfHighlightsRelocate: (input: PdfHighlightRelocateInput) => __TAURI_INVOKE<PdfHighlightView>("pdf_highlights_relocate", { input }),
+	pdfHighlightsResolveReference: (id: string) => __TAURI_INVOKE<PdfHighlightReferenceView>("pdf_highlights_resolve_reference", { id }),
+	pdfHighlightsResolveSource: (input: PdfHighlightResolveSourceInput) => __TAURI_INVOKE<PdfHighlightResolvedSourceView>("pdf_highlights_resolve_source", { input }),
+	pdfHighlightsSearch: (query: string, limit: number | null) => __TAURI_INVOKE<PdfHighlightSearchHitView[]>("pdf_highlights_search", { query, limit }),
+	pdfHighlightsSetComment: (input: PdfHighlightSetCommentInput) => __TAURI_INVOKE<PdfHighlightView>("pdf_highlights_set_comment", { input }),
+	pdfHighlightsSetSourceLocalOnly: (input: PdfHighlightSetLocalOnlyInput) => __TAURI_INVOKE<PdfHighlightSourceLocalOnlyResultView>("pdf_highlights_set_source_local_only", { input }),
+	pdfHighlightsSoftDelete: (id: string) => __TAURI_INVOKE<PdfHighlightView>("pdf_highlights_soft_delete", { id }),
+	pdfHighlightsSourcePrivacy: (input: PdfHighlightSourceInput) => __TAURI_INVOKE<PdfHighlightSourcePrivacyView>("pdf_highlights_source_privacy", { input }),
+	pdfHighlightsSyncEnableScope: (input: PdfHighlightSourceInput) => __TAURI_INVOKE<PdfHighlightSyncScopeSummaryView>("pdf_highlights_sync_enable_scope", { input }),
+	pdfHighlightsUndoDelete: (id: string) => __TAURI_INVOKE<PdfHighlightView>("pdf_highlights_undo_delete", { id }),
+	pdfHighlightsUsedIn: (id: string) => __TAURI_INVOKE<PdfHighlightUsageView>("pdf_highlights_used_in", { id }),
 	/**
 	 *  Whether notifications may show. macOS answers `prompt` until the user was asked; the first
 	 *  notification asks.
@@ -1825,6 +1841,7 @@ export const events = {
 	noteTagsChangedEvent: makeEvent<NoteTagsChangedEvent, NoteTagsChangedEvent>("note-tags-changed-event"),
 	noteUpdatedEvent: makeEvent<NoteUpdatedEvent, NoteUpdatedEvent>("note-updated-event"),
 	ocrLanguagesChangedEvent: makeEvent<OcrLanguagesChangedEvent, OcrLanguagesChangedEvent>("ocr-languages-changed-event"),
+	pdfHighlightChangedEvent: makeEvent<PdfHighlightChangedEvent, PdfHighlightChangedEvent>("pdf-highlight-changed-event"),
 	portalsUsageChangedEvent: makeEvent<PortalsUsageChangedEvent, PortalsUsageChangedEvent>("portals-usage-changed-event"),
 	projectCreatedEvent: makeEvent<ProjectCreatedEvent, ProjectCreatedEvent>("project-created-event"),
 	projectDeletedEvent: makeEvent<ProjectDeletedEvent, ProjectDeletedEvent>("project-deleted-event"),
@@ -6135,6 +6152,181 @@ export type PastedFiles = {
 export type PauseSyncResult = {
 	success: boolean,
 	wasPaused: boolean,
+};
+
+export type PdfHighlightAnchorStateView = "anchored" | "ambiguous" | "unplaced";
+
+export type PdfHighlightCanvasRefView = {
+	canvasId: string,
+	title: string | null,
+};
+
+export type PdfHighlightChangeReason = "created" | "recolored" | "comment_updated" | "deleted" | "restored" | "relocated" | "privacy_changed" | "synced" | "reconciled";
+
+/**  Broadcast after any canonical PDF highlight write or inbound sync batch commits. */
+export type PdfHighlightChangedEvent = {
+	reason: PdfHighlightChangeReason,
+	highlightId?: string | null,
+	sourceKind?: PdfHighlightSourceKindView | null,
+	sourceId?: string | null,
+};
+
+export type PdfHighlightColorView = "yellow" | "green" | "blue" | "rose" | "lavender";
+
+export type PdfHighlightCreateInput = {
+	id?: string | null,
+	kind: PdfHighlightKindView,
+	color: PdfHighlightColorView,
+	sourceKind: PdfHighlightSourceKindView,
+	sourceId: string,
+	ownerNoteId?: string | null,
+	sourceHash?: string | null,
+	sourceFilename: string,
+	page: number,
+	quote?: string | null,
+	prefix?: string | null,
+	suffix?: string | null,
+	rects: PdfHighlightRectView[],
+	anchorState?: PdfHighlightAnchorStateView | null,
+	comment?: string | null,
+};
+
+export type PdfHighlightKindView = "text" | "area";
+
+export type PdfHighlightListInput = {
+	sourceKind: PdfHighlightSourceKindView,
+	sourceId: string,
+};
+
+export type PdfHighlightNoteRefView = {
+	noteId: string,
+	title: string,
+};
+
+export type PdfHighlightRecolorInput = {
+	id: string,
+	color: PdfHighlightColorView,
+};
+
+export type PdfHighlightRectView = {
+	x: number | null,
+	y: number | null,
+	width: number | null,
+	height: number | null,
+};
+
+export type PdfHighlightReferenceView = { status: "active"; highlight: PdfHighlightView; privacy: PdfHighlightSourcePrivacyView } | { status: "deleted"; page: number } | { status: "excluded" } | { status: "notFound" };
+
+export type PdfHighlightRelocateInput = {
+	id: string,
+	sourceKind?: PdfHighlightSourceKindView | null,
+	sourceId?: string | null,
+	ownerNoteId?: string | null,
+	clearOwnerNoteId?: boolean | null,
+	sourceHash?: string | null,
+	clearSourceHash?: boolean | null,
+	sourceFilename?: string | null,
+	page: number,
+	rects: PdfHighlightRectView[],
+	anchorState: PdfHighlightAnchorStateView,
+};
+
+export type PdfHighlightResolveSourceInput = { kind: "file_note"; fileId: string } | { kind: "attachment"; noteId: string; url: string };
+
+export type PdfHighlightResolvedSourceView = {
+	sourceKind: PdfHighlightSourceKindView,
+	sourceId: string,
+	ownerNoteId: string | null,
+	sourceHash: string | null,
+	sourceFilename: string,
+	privacy: PdfHighlightSourcePrivacyView,
+};
+
+export type PdfHighlightSearchHitView = {
+	id: string,
+	sourceKind: PdfHighlightSourceKindView,
+	sourceId: string,
+	ownerNoteId: string | null,
+	sourceFilename: string,
+	page: number,
+	kind: PdfHighlightKindView,
+	color: PdfHighlightColorView,
+	quote: string | null,
+	comment: string | null,
+	score: number | null,
+};
+
+export type PdfHighlightSetCommentInput = {
+	id: string,
+	comment: string | null,
+};
+
+export type PdfHighlightSetLocalOnlyInput = {
+	sourceKind: PdfHighlightSourceKindView,
+	sourceId: string,
+	ownerNoteId?: string | null,
+	localOnly: boolean,
+};
+
+export type PdfHighlightSidecarReportView = {
+	filesScanned: number,
+	highlightsApplied: number,
+	highlightsSkipped: number,
+	filesRejected: number,
+};
+
+export type PdfHighlightSourceInput = {
+	sourceKind: PdfHighlightSourceKindView,
+	sourceId: string,
+	ownerNoteId?: string | null,
+};
+
+export type PdfHighlightSourceKindView = "file_note" | "attachment";
+
+export type PdfHighlightSourceLocalOnlyResultView = {
+	changed: boolean,
+	localOnly: boolean,
+	cancelledHighlightCount: number,
+	cancelledTotalCount: number,
+	queuedHighlightCount: number,
+};
+
+export type PdfHighlightSourcePrivacyView = "syncable" | "local_only" | "excluded";
+
+export type PdfHighlightSyncScopeSummaryView = {
+	sourceFilename: string,
+	pdfSizeBytes: number,
+	highlightCount: number,
+	commentCount: number,
+};
+
+export type PdfHighlightUsageView = {
+	notes: PdfHighlightNoteRefView[],
+	canvases: PdfHighlightCanvasRefView[],
+	totalCount: number,
+	redacted: boolean,
+};
+
+export type PdfHighlightView = {
+	id: string,
+	kind: PdfHighlightKindView,
+	color: PdfHighlightColorView,
+	sourceKind: PdfHighlightSourceKindView,
+	sourceId: string,
+	ownerNoteId: string | null,
+	sourceHash: string | null,
+	sourceFilename: string,
+	page: number,
+	quote: string | null,
+	prefix: string | null,
+	suffix: string | null,
+	rects: PdfHighlightRectView[],
+	anchorState: PdfHighlightAnchorStateView,
+	comment: string | null,
+	commentUpdatedAt: number | null,
+	deletedAt: number | null,
+	createdAt: number,
+	modifiedAt: number,
 };
 
 /**  `PlainChecklistsOptionSchema`. */

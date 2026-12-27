@@ -19,6 +19,7 @@ pub mod home;
 pub mod import;
 pub mod large_file;
 pub mod onboarding;
+pub mod pdf_highlights;
 pub mod readwise;
 pub mod recents;
 pub mod search;

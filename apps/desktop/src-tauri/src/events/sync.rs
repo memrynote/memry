@@ -20,8 +20,8 @@ use tauri::{AppHandle, Manager, Runtime};
 use super::{
     BookmarkCreatedEvent, BookmarkDeletedEvent, BookmarksReorderedEvent, HomePageCreatedEvent,
     HomePageDeletedEvent, HomePageUpdatedEvent, InboxArchivedEvent, InboxCapturedEvent,
-    InboxItemChanges, InboxUpdatedEvent, StickyDraftsChangedEvent, TaskActivityCreatedEvent,
-    broadcast,
+    InboxItemChanges, InboxUpdatedEvent, PdfHighlightChangeReason, PdfHighlightChangedEvent,
+    StickyDraftsChangedEvent, TaskActivityCreatedEvent, broadcast,
 };
 use crate::commands::inbox::opened;
 use crate::commands::inbox_crud::calendar_effects;
@@ -51,6 +51,7 @@ pub fn broadcast_sync_event<R: Runtime>(app: &AppHandle<R>, event: &SyncEvent) {
             broadcast_inbox(app, items);
             broadcast_home_pages(app, items);
             broadcast_bookmarks(app, items);
+            broadcast_pdf_highlights(app, items);
             if pulls_sticky_drafts(event) {
                 broadcast(app, StickyDraftsChangedEvent);
             }
@@ -274,6 +275,21 @@ fn broadcast_home_pages<R: Runtime>(app: &AppHandle<R>, items: &[PulledItem]) {
             ItemOperation::Update => broadcast(app, HomePageUpdatedEvent { id }),
             ItemOperation::Delete => broadcast(app, HomePageDeletedEvent { id }),
         }
+    }
+}
+
+/// Any pulled `pdf_highlight` notifies open viewers and embedded PDF blocks to refresh.
+fn broadcast_pdf_highlights<R: Runtime>(app: &AppHandle<R>, items: &[PulledItem]) {
+    if items.iter().any(|item| item.item_type == "pdf_highlight") {
+        broadcast(
+            app,
+            PdfHighlightChangedEvent {
+                reason: PdfHighlightChangeReason::Synced,
+                highlight_id: None,
+                source_kind: None,
+                source_id: None,
+            },
+        );
     }
 }
 
