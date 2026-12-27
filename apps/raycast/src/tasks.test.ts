@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import * as runner from "./cli/run";
 import { fromLocalDate, localDate } from "./dates";
 import type { Task } from "./model/task";
-import { DUE_PRESETS, dueFields, sectionArgs, sectionOf, taskChanges, tasksBySection } from "./tasks";
+import { DUE_PRESETS, dueFields, listTasks, sectionArgs, sectionOf, taskChanges, tasksBySection } from "./tasks";
 import { inZone } from "./zone-test-support";
 
 vi.mock("@raycast/api", () => ({ getPreferenceValues: vi.fn() }));
@@ -128,5 +129,18 @@ describe("DUE_PRESETS", () => {
         "Next Week 2026-12-21",
       ]);
     });
+  });
+});
+
+describe("listTasks", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it("spawns one tasks list command bounded to dated tasks through upcoming", async () => {
+    const cli = { file: "/fake/memrynote", prefix: [] };
+    const spy = vi.spyOn(runner, "runMemry").mockResolvedValue([]);
+    const result = await inZone("Europe/Istanbul", () => listTasks(cli, new Date("2026-03-01T21:30:00.000Z")));
+    expect(result).toEqual({ today: "2026-03-02", tasks: [] });
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(spy).toHaveBeenCalledWith(cli, ["tasks", "list", "--due-after", "0000-01-01", "--due-before", "2026-03-10"]);
   });
 });

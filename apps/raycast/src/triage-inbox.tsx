@@ -13,8 +13,7 @@ import {
 import { showFailureToast, useCachedPromise, usePromise } from "@raycast/utils";
 import { useState } from "react";
 import type { Cli } from "./cli/locate";
-import { readiness } from "./cli/readiness";
-import { performAction, ReadinessView } from "./cli/readiness-ui";
+import { performAction, ReadinessView, useReadiness } from "./cli/readiness-ui";
 import {
   convert,
   deleteItem,
@@ -53,7 +52,7 @@ const TYPE_ICONS: Record<string, Icon> = {
 };
 
 export default function Command() {
-  const { data: ready, error } = usePromise(readiness);
+  const { data: ready, error } = useReadiness();
   if (error) {
     return (
       <List>
@@ -71,7 +70,7 @@ type Step = { done: string; failed: string };
 
 function Triage({ cli }: { cli: Cli }) {
   const [view, setView] = useState<InboxView>("inbox");
-  const { data, isLoading, mutate } = useCachedPromise(listInbox, [cli], {
+  const { data, isLoading, mutate } = useCachedPromise(listInbox, [cli, view], {
     failureToastOptions: { title: "Could not load the inbox" },
   });
   const items = itemsInView(data ?? [], view);

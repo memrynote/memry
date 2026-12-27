@@ -13,9 +13,8 @@ import {
 import { showFailureToast, useForm, usePromise } from "@raycast/utils";
 import { useRef, useState } from "react";
 import type { Cli } from "./cli/locate";
-import { readiness } from "./cli/readiness";
 import { preferences } from "./cli/run";
-import { performAction, ReadinessView } from "./cli/readiness-ui";
+import { performAction, ReadinessView, useReadiness } from "./cli/readiness-ui";
 import { localDate } from "./dates";
 import { activeVault, appendToEntry, entryMarkdown, getEntry, shiftDay } from "./journal";
 import { journalLink } from "./links";
@@ -28,7 +27,7 @@ export default function Command() {
 
 function JournalSession() {
   const [date, setDate] = useState(() => localDate());
-  const { data: ready, error } = usePromise(readiness);
+  const { data: ready, error } = useReadiness();
   if (error) return <Detail markdown={`## Could not reach MemryNote\n\n${error.message}`} />;
   if (!ready) return <Detail isLoading />;
   if (ready.state !== "ready") return <ReadinessView readiness={ready} />;
