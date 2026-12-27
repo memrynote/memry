@@ -70,6 +70,7 @@ describe('D1 schema', () => {
     expect(indexes).toEqual(
       expect.arrayContaining([
         'idx_users_email',
+        'idx_users_lower_email',
         'idx_users_provider',
         'idx_otp_email',
         'idx_otp_expires',
@@ -86,6 +87,7 @@ describe('D1 schema', () => {
         'idx_refresh_tokens_revoked_rotated',
         'idx_refresh_tokens_device_active',
         'idx_linking_user',
+        'idx_linking_sessions_initiator',
         'idx_linking_expires',
         'idx_linking_status',
         'idx_sync_user_cursor',
@@ -93,6 +95,7 @@ describe('D1 schema', () => {
         'idx_sync_deleted',
         'idx_sync_items_user_vault_item',
         'idx_sync_items_deleted_docs',
+        'idx_sync_items_signer_device',
         'idx_crdt_snapshots_created_note',
         'idx_device_sync_state_user',
         'idx_upload_user',
@@ -100,9 +103,13 @@ describe('D1 schema', () => {
         'idx_blob_chunks_hash',
         'idx_blob_chunks_orphans',
         'idx_blob_chunks_r2_key',
+        'idx_consumed_setup_tokens_user',
         'idx_pack_backfill_dirty_kind_ready',
+        'idx_pack_replaced_user_vault_by',
+        'idx_rate_limits_window_start',
         'idx_bootstrap_sessions_expires',
         'idx_google_channels_user',
+        'idx_google_channels_device',
         'idx_google_channels_expires'
       ])
     )
@@ -850,6 +857,108 @@ describe('D1 schema', () => {
       expect(indexNames('blob_chunks')).toContain('idx_blob_chunks_r2_key')
       expect(indexNames('refresh_tokens')).toContain('idx_refresh_tokens_device_active')
       expect(indexNames('pack_backfill_dirty')).toContain('idx_pack_backfill_dirty_kind_ready')
+    })
+  })
+
+  describe('0034_auth_fk_and_cleanup_indexes', () => {
+    it('adds auth, FK cascade, purge, and cleanup indexes idempotently without modifying existing rows', () => {
+      const db = new Database(':memory:')
+      db.pragma('foreign_keys = ON')
+      for (const file of migrationFiles().filter((name) => name < '0034')) {
+        db.exec(loadMigrationSql(file))
+      }
+      db.prepare(
+        `INSERT INTO users (id, email, auth_method, created_at, updated_at)
+         VALUES ('user-1', 'Mixed@Example.COM', 'otp', 1, 1)`
+      ).run()
+      db.prepare(
+        `INSERT INTO devices (id, user_id, name, platform, app_version, auth_public_key, created_at, updated_at)
+         VALUES ('dev-1', 'user-1', 'Mac', 'macos', '1.0.0', 'pk', 1, 1)`
+      ).run()
+      db.prepare(
+        `INSERT INTO sync_items
+           (id, user_id, vault_id, item_type, item_id, blob_key, size_bytes, content_hash,
+            signature, server_cursor, created_at, updated_at, signer_device_id)
+         VALUES ('si-1', 'user-1', 'vault-1', 'note', 'note-1', 'k', 42, 'h', 's', 1, 1, 1, 'dev-1'),
+                ('si-null', 'user-1', 'vault-1', 'note', 'note-2', 'k2', 42, 'h2', 's2', 2, 1, 1, NULL)`
+      ).run()
+      db.prepare(
+        `INSERT INTO google_calendar_channels
+           (channel_id, user_id, device_id, source_id, token_hash, expires_at, created_at)
+         VALUES ('ch-1', 'user-1', 'dev-1', 'src-1', 'th', 500, 1)`
+      ).run()
+      db.prepare(
+        `INSERT INTO linking_sessions
+           (id, user_id, initiator_device_id, ephemeral_public_key, linking_secret_hash, status, expires_at, created_at)
+         VALUES ('ls-1', 'user-1', 'dev-1', 'eph', 'hash', 'pending', 500, 1)`
+      ).run()
+      db.prepare(
+        `INSERT INTO consumed_setup_tokens (jti, user_id, expires_at)
+         VALUES ('jti-1', 'user-1', 500)`
+      ).run()
+      db.prepare(
+        `INSERT INTO pack_replaced_objects (pack_key, user_id, vault_id, replaced_by, removed_at)
+         VALUES ('user-1/vaults/vault-1/packs/record/1.pack', 'user-1', 'vault-1', 'rewrite', 100)`
+      ).run()
+      db.prepare(
+        `INSERT INTO rate_limits (key, count, window_start)
+         VALUES ('rl-1', 3, 100)`
+      ).run()
+
+      const migrationSql = loadMigrationSql('0034_auth_fk_and_cleanup_indexes.sql')
+      db.exec(migrationSql)
+      db.exec(migrationSql)
+
+      expect(db.prepare('SELECT id, email FROM users WHERE id = ?').get('user-1')).toEqual({
+        id: 'user-1',
+        email: 'Mixed@Example.COM'
+      })
+      expect(db.prepare('SELECT id, signer_device_id FROM sync_items ORDER BY id').all()).toEqual([
+        { id: 'si-1', signer_device_id: 'dev-1' },
+        { id: 'si-null', signer_device_id: null }
+      ])
+      expect(db.prepare('SELECT key, count, window_start FROM rate_limits').get()).toEqual({
+        key: 'rl-1',
+        count: 3,
+        window_start: 100
+      })
+
+      const indexNames = (table: string): string[] =>
+        (db.prepare(`PRAGMA index_list(${table})`).all() as Array<{ name: string }>).map(
+          (idx) => idx.name
+        )
+
+      expect(indexNames('users')).toContain('idx_users_lower_email')
+      expect(indexNames('sync_items')).toContain('idx_sync_items_signer_device')
+      expect(indexNames('google_calendar_channels')).toContain('idx_google_channels_device')
+      expect(indexNames('linking_sessions')).toContain('idx_linking_sessions_initiator')
+      expect(indexNames('consumed_setup_tokens')).toContain('idx_consumed_setup_tokens_user')
+      expect(indexNames('pack_replaced_objects')).toContain('idx_pack_replaced_user_vault_by')
+      expect(indexNames('rate_limits')).toContain('idx_rate_limits_window_start')
+    })
+
+    it('keeps every foreign-key cascade under devices and users free of table scans', () => {
+      const db = new Database(':memory:')
+      db.pragma('foreign_keys = ON')
+      db.exec(loadSchemaSql())
+
+      const explain = (sql: string, param: string): string[] =>
+        (db.prepare(`EXPLAIN QUERY PLAN ${sql}`).all(param) as Array<{ detail: string }>).map(
+          (row) => row.detail
+        )
+
+      for (const stage of ['pre-analyze', 'post-analyze'] as const) {
+        if (stage === 'post-analyze') db.exec('ANALYZE')
+        for (const [sql, param] of [
+          ['DELETE FROM devices WHERE user_id = ?', 'u1'],
+          ['DELETE FROM devices WHERE id = ?', 'd1'],
+          ['DELETE FROM users WHERE id = ?', 'u1']
+        ] as const) {
+          const plan = explain(sql, param)
+          const scans = plan.filter((detail) => detail.startsWith('SCAN '))
+          expect(scans, `${stage} ${sql} unexpectedly scanned: ${plan.join(' | ')}`).toEqual([])
+        }
+      }
     })
   })
 
