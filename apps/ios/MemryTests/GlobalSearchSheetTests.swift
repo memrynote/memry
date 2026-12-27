@@ -212,6 +212,17 @@ extension KeyWindowSuites {
             }
             let shrunkHeight = resultsScrollView(in: window)?.frame.height ?? 0
             #expect(shrunkHeight > 80 && shrunkHeight < 300, "shrunk height was \(shrunkHeight)")
+
+            // 4. Transitioning to an empty result set still measures cleanly.
+            searchField.text = "none"
+            searchField.sendActions(for: .editingChanged)
+            try await wait { search.queries.withLock { $0 } >= 4 }
+            try await wait {
+                let h = resultsScrollView(in: window)?.frame.height ?? 0
+                return h > 40 && h < 220
+            }
+            let emptyHeight = resultsScrollView(in: window)?.frame.height ?? 0
+            #expect(emptyHeight > 40 && emptyHeight < 220, "empty result height was \(emptyHeight)")
         }
     }
 }

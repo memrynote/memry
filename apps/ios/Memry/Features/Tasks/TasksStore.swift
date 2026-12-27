@@ -97,7 +97,6 @@ final class TasksStore {
     // MARK: Dependencies
 
     let core: any TasksProtocol
-    let notes: (any NotesProtocol)?
     private let executor: CoreExecutor
     private let filler: (any VaultFilling)?
     /// Retries missing attachment downloads after each pass (#3261).
@@ -118,14 +117,12 @@ final class TasksStore {
 
     init(
         core: any TasksProtocol,
-        notes: (any NotesProtocol)? = nil,
         executor: CoreExecutor = .shared,
         filler: (any VaultFilling)?,
         vaultId: String,
         defaults: UserDefaults = .standard
     ) {
         self.core = core
-        self.notes = notes
         self.executor = executor
         self.filler = filler
         attachments = filler.map { AttachmentRedriver(filler: $0) }
@@ -279,12 +276,6 @@ final class TasksStore {
     func read<T: Sendable>(_ work: @escaping @Sendable (any TasksProtocol) throws -> T) async -> T? {
         let core = core
         do { return try await executor.run { try work(core) } } catch { report(error); return nil }
-    }
-
-    /// Reads note metadata directly by id without refreshing or syncing.
-    func readNotes<T: Sendable>(_ work: @escaping @Sendable (any NotesProtocol) throws -> T) async -> T? {
-        guard let notes else { return nil }
-        do { return try await executor.run { try work(notes) } } catch { report(error); return nil }
     }
 
     /// Reverts the last undoable change.

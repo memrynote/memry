@@ -183,11 +183,6 @@ enum TaskListRules {
         let project = projectName ?? ""
         return titles.count > 2 ? [project, "…", titles[titles.count - 1]] : [project] + titles
     }
-
-    /// The live subtasks of `parentId`, in the table's order.
-    static func subtasks(of parentId: String, in tasks: [TaskItem]) -> [TaskItem] {
-        tasks.filter { $0.parentId == parentId && $0.archivedAt == nil }
-    }
 }
 
 extension TasksViewState {

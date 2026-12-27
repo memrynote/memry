@@ -161,7 +161,7 @@ private final class TaskDateCache: @unchecked Sendable {
     private var styles: FormatStyles?
     private var todayKey = ""
     private var dayCache: [String: DayEntry] = [:]
-    private var timeCache: [String: String?] = [:]
+    private var timeCache: [String: String] = [:]
 
     func calendar(in zone: TimeZone) -> Calendar {
         lock.withLock { formattersLocked(for: zone).calendar }

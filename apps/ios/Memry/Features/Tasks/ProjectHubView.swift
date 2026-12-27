@@ -184,19 +184,17 @@ struct ProjectHubView: View {
     }
 
     private func reload() async {
-        guard let project = store.project(projectId) else { return }
+        guard store.project(projectId) != nil else { return }
         async let stats = store.projectStatsById()
         async let links = store.projectLinks(projectId)
         async let tasks = store.projectTasks(projectId)
-        let resolvedLinks = await links ?? hub.links
-        let homeNoteId = store.project(projectId)?.homeNoteId ?? project.homeNoteId
-        let titles = await store.linkableTitles(for: resolvedLinks, homeNoteId: homeNoteId)
+        async let titles = store.linkableTitles()
         hub = await ProjectHubData(
             stats: stats[projectId],
-            links: resolvedLinks,
+            links: links ?? hub.links,
             titles: titles,
             tasks: tasks ?? hub.tasks,
-            homeNoteId: homeNoteId
+            homeNoteId: store.project(projectId)?.homeNoteId
         )
     }
 }

@@ -61,9 +61,19 @@ struct GlobalSearchSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.vaultSearchIndex) private var searchIndex
 
+    private enum PhaseKind: Equatable {
+        case idle, searching, results(empty: Bool), failed
+    }
+
+    private struct LayoutResetKey: Equatable {
+        let phase: PhaseKind
+        let rowIds: [String]
+    }
+
     var body: some View {
         let currentRows = rows
         let rowIds = currentRows.map(\.id)
+        let phaseKind = currentPhaseKind(rowsEmpty: currentRows.isEmpty)
         let terms = QuickOpenRow.queryTerms(for: query)
         SearchPaletteFrame(
             query: $query, isFocused: $isFocused, model: model, opened: opened,
@@ -73,11 +83,12 @@ struct GlobalSearchSheet: View {
             highlighted = nil
             model?.run(query)
         }
-        .onChange(of: rowIds) {
+        .onChange(of: LayoutResetKey(phase: phaseKind, rowIds: rowIds)) { _, next in
             highlighted = nil
-            // Allow the palette's LazyVStack to expand cleanly when a new
-            // result set has more rows than the previous clamped height.
+            // Allow the palette's LazyVStack to re-measure cleanly across
+            // result-set and phase transitions (e.g. searching -> empty/failed).
             contentHeight = .infinity
+            _ = next
         }
         .task {
             if model == nil, let searcher = browse?.searcher {
@@ -90,6 +101,15 @@ struct GlobalSearchSheet: View {
             await opened?.load()
             // Until the sheet goes: a dismissed sheet's model stays alive.
             await model?.followIndex()
+        }
+    }
+
+    private func currentPhaseKind(rowsEmpty: Bool) -> PhaseKind {
+        switch model?.phase {
+        case .searching: .searching
+        case .failed: .failed
+        case .results: .results(empty: rowsEmpty)
+        case .idle, .none: .idle
         }
     }
 
@@ -111,7 +131,19 @@ struct GlobalSearchSheet: View {
                     }
                     .padding(.vertical, Tokens.Space.small)
                     .frame(maxWidth: .infinity)
-                    .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { contentHeight = $0 }
+                }
+                .onScrollGeometryChange(for: CGFloat.self) { geometry in
+                    // Once content exceeds the scroll viewport, report `.infinity`
+                    // so LazyVStack estimated-height refinements while scrolling
+                    // produce the same Equatable value and never re-render body.
+                    if geometry.contentSize.height > geometry.containerSize.height + 1 {
+                        return .infinity
+                    }
+                    return geometry.contentSize.height.rounded(.up)
+                } action: { _, next in
+                    if next > 0, next != contentHeight {
+                        contentHeight = next
+                    }
                 }
                 .frame(maxHeight: contentHeight)
                 .scrollBounceBehavior(.basedOnSize)
