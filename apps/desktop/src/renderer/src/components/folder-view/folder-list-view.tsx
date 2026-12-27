@@ -133,13 +133,38 @@ export function FolderListView({
   const virtualRows = rowVirtualizer.getVirtualItems()
   const totalSize = rowVirtualizer.getTotalSize()
 
+  const hasVisible = visible.length > 0
+
   useLayoutEffect(() => {
     const pendingId = pendingFocusNoteIdRef.current
     if (!pendingId) return
-    if (focusNoteElement(scrollRef.current, pendingId)) {
+    const active = document.activeElement
+    const scroller = scrollRef.current
+    const canRestoreFocus =
+      !active || active === document.body || Boolean(scroller?.contains(active))
+    if (!canRestoreFocus) {
+      pendingFocusNoteIdRef.current = null
+      return
+    }
+    if (focusNoteElement(scroller, pendingId)) {
       pendingFocusNoteIdRef.current = null
     }
   })
+
+  useEffect(() => {
+    if (!hasVisible) return undefined
+    const el = scrollRef.current
+    if (!el) return undefined
+    const clearPendingFocus = (): void => {
+      pendingFocusNoteIdRef.current = null
+    }
+    el.addEventListener('wheel', clearPendingFocus, { passive: true })
+    el.addEventListener('pointerdown', clearPendingFocus, { passive: true })
+    return () => {
+      el.removeEventListener('wheel', clearPendingFocus)
+      el.removeEventListener('pointerdown', clearPendingFocus)
+    }
+  }, [hasVisible])
 
   const handleScroll = useCallback(() => {
     if (!hasMore || isLoadingMore || !onLoadMore) return
@@ -178,6 +203,7 @@ export function FolderListView({
   const handleRowKeyDown = useCallback(
     (e: React.KeyboardEvent, noteId: string, currentIndex: number) => {
       if (e.key === 'Enter' || e.key === ' ') {
+        if (e.target !== e.currentTarget) return
         e.preventDefault()
         onNoteOpen(noteId)
         return
@@ -235,65 +261,78 @@ export function FolderListView({
       onScroll={handleScroll}
       className={cn('h-full overflow-auto py-1', className)}
     >
-      <div className="relative w-full" style={{ height: `${totalSize}px` }}>
+      <div
+        // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- virtualized spacer inside <menu>; native <ul>/<li> would nest around TagChip's <li>
+        role="list"
+        className="relative w-full"
+        style={{ height: `${totalSize}px` }}
+      >
         {virtualRows.map((virtualRow) => {
           const note = visible[virtualRow.index]
           if (!note) return null
           return (
             <div
               key={note.id}
+              // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- TagChip renders <li>; a native <li> here causes invalid nested <li> HTML
+              role="listitem"
+              aria-setsize={visible.length}
+              aria-posinset={virtualRow.index + 1}
               data-index={virtualRow.index}
-              data-note-id={note.id}
               ref={rowVirtualizer.measureElement}
-              // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- whole-row card with nested interactive children; a nested <button> would be invalid HTML
-              role="button"
-              tabIndex={0}
-              // Drops onto a canvas as a card; this view has no multi-select.
-              draggable
-              onDragStart={(e) => {
-                const ref = refFromViewRow(note)
-                startCanvasRowsDrag(e, ref ? [ref] : [])
-              }}
-              onClick={() => {
-                pendingFocusNoteIdRef.current = null
-                onNoteOpen(note.id)
-              }}
-              onContextMenu={rowActions ? () => setContextNoteId(note.id) : undefined}
-              onMouseDown={(e) => handleMiddleClick(e, () => onOpenInBackgroundTab?.(note.id))}
-              onKeyDown={(e) => handleRowKeyDown(e, note.id, virtualRow.index)}
               style={{
                 transform: `translateY(${virtualRow.start}px)`
               }}
-              className={cn(
-                'group absolute start-0 top-0 flex w-full cursor-pointer items-center gap-2.5 px-5 outline-none transition-colors hover:bg-muted/60 focus-visible:bg-muted/60',
-                rowH
-              )}
+              className="absolute start-0 top-0 w-full"
             >
-              {note.emoji ? (
-                <NoteIconDisplay value={note.emoji} badge iconColor={note.iconColor} />
-              ) : (
-                <FileText className="size-[15px] shrink-0 text-muted-foreground/70" />
-              )}
-              <span className="shrink-0 truncate text-[13px] font-medium text-foreground/90">
-                {note.title || t('editor.title.untitled')}
-              </span>
-              <NoteCardKindIcon kind={note.kind} />
-              <div className="flex shrink-0 items-center gap-1.5">
-                {note.tags.slice(0, 3).map((tag) => (
-                  <TagChip
-                    key={tag}
-                    tag={toTagChip(tag, tagMetaMap.get(foldTag(tag)))}
-                    onClick={onTagClick ? () => onTagClick(tag) : undefined}
-                  />
-                ))}
+              <div
+                data-note-id={note.id}
+                // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- whole-row card with nested interactive children; a nested <button> would be invalid HTML
+                role="button"
+                tabIndex={0}
+                // Drops onto a canvas as a card; this view has no multi-select.
+                draggable
+                onDragStart={(e) => {
+                  const ref = refFromViewRow(note)
+                  startCanvasRowsDrag(e, ref ? [ref] : [])
+                }}
+                onClick={() => {
+                  pendingFocusNoteIdRef.current = null
+                  onNoteOpen(note.id)
+                }}
+                onContextMenu={rowActions ? () => setContextNoteId(note.id) : undefined}
+                onMouseDown={(e) => handleMiddleClick(e, () => onOpenInBackgroundTab?.(note.id))}
+                onKeyDown={(e) => handleRowKeyDown(e, note.id, virtualRow.index)}
+                className={cn(
+                  'group flex w-full cursor-pointer items-center gap-2.5 px-5 outline-none transition-colors hover:bg-muted/60 focus-visible:bg-muted/60',
+                  rowH
+                )}
+              >
+                {note.emoji ? (
+                  <NoteIconDisplay value={note.emoji} badge iconColor={note.iconColor} />
+                ) : (
+                  <FileText className="size-[15px] shrink-0 text-muted-foreground/70" />
+                )}
+                <span className="shrink-0 truncate text-[13px] font-medium text-foreground/90">
+                  {note.title || t('editor.title.untitled')}
+                </span>
+                <NoteCardKindIcon kind={note.kind} />
+                <div className="flex shrink-0 items-center gap-1.5">
+                  {note.tags.slice(0, 3).map((tag) => (
+                    <TagChip
+                      key={tag}
+                      tag={toTagChip(tag, tagMetaMap.get(foldTag(tag)))}
+                      onClick={onTagClick ? () => onTagClick(tag) : undefined}
+                    />
+                  ))}
+                </div>
+                <div className="flex-1" />
+                <span className="shrink-0 text-[11px] tabular-nums text-muted-foreground/70">
+                  {formatWordCount(note.wordCount)}
+                </span>
+                <span className="w-16 shrink-0 text-end text-[11px] tabular-nums text-muted-foreground/60">
+                  {formatRelative(note.modified)}
+                </span>
               </div>
-              <div className="flex-1" />
-              <span className="shrink-0 text-[11px] tabular-nums text-muted-foreground/70">
-                {formatWordCount(note.wordCount)}
-              </span>
-              <span className="w-16 shrink-0 text-end text-[11px] tabular-nums text-muted-foreground/60">
-                {formatRelative(note.modified)}
-              </span>
             </div>
           )
         })}

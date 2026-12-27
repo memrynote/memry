@@ -11,12 +11,14 @@ import { getActiveLocale } from '@/lib/active-locale'
 import type { NoteWithProperties } from '@memry/contracts/folder-view-api'
 import type { Tag } from '@/components/note/tags-row/TagChip'
 
+const MAX_INTL_CACHE_SIZE = 16
 const numberFormatterCache = new Map<string, Intl.NumberFormat>()
 const shortDateFormatterCache = new Map<string, Intl.DateTimeFormat>()
 
 function getNumberFormatter(locale: string): Intl.NumberFormat {
   let formatter = numberFormatterCache.get(locale)
   if (!formatter) {
+    if (numberFormatterCache.size >= MAX_INTL_CACHE_SIZE) numberFormatterCache.clear()
     formatter = new Intl.NumberFormat(locale)
     numberFormatterCache.set(locale, formatter)
   }
@@ -26,6 +28,7 @@ function getNumberFormatter(locale: string): Intl.NumberFormat {
 function getShortDateFormatter(locale: string): Intl.DateTimeFormat {
   let formatter = shortDateFormatterCache.get(locale)
   if (!formatter) {
+    if (shortDateFormatterCache.size >= MAX_INTL_CACHE_SIZE) shortDateFormatterCache.clear()
     formatter = new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric' })
     shortDateFormatterCache.set(locale, formatter)
   }
@@ -56,14 +59,13 @@ export function findNoteIdFromTarget(target: EventTarget | null): string | null 
 
 export function focusNoteElement(container: HTMLElement | null, noteId: string): boolean {
   if (!container) return false
-  const escaped =
-    typeof CSS !== 'undefined' && typeof CSS.escape === 'function'
-      ? CSS.escape(noteId)
-      : noteId.replaceAll('"', '\\"')
-  const el = container.querySelector(`[data-note-id="${escaped}"]`)
-  if (!(el instanceof HTMLElement)) return false
-  el.focus({ preventScroll: true })
-  return true
+  for (const el of container.querySelectorAll('[data-note-id]')) {
+    if (el.getAttribute('data-note-id') === noteId && el instanceof HTMLElement) {
+      el.focus({ preventScroll: true })
+      return true
+    }
+  }
+  return false
 }
 
 /** Locale-aware compact word count ("1,234w" / "1.234w") using a cached Intl.NumberFormat. */

@@ -4,9 +4,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { NoteWithProperties } from '@memry/contracts/folder-view-api'
 import { FALLBACK_LOCALE } from '@memry/i18n/shared'
 import { setActiveLocale } from '@/lib/active-locale'
-import { FolderGalleryView, computeGalleryColumnCount } from './folder-gallery-view'
+import {
+  FolderGalleryView,
+  GALLERY_CARD_GAP,
+  computeGalleryColumnCount
+} from './folder-gallery-view'
 import { FolderListView } from './folder-list-view'
-import { formatRelative, formatWordCount } from './note-card-pieces'
+import { focusNoteElement, formatRelative, formatWordCount } from './note-card-pieces'
 
 vi.mock('@memry/i18n/renderer', () => ({
   useT: () => ({ t: (key: string) => key.split('.').at(-1) ?? key })
@@ -260,7 +264,7 @@ describe('FolderListView & FolderGalleryView virtualization', () => {
         rowActions={{ onDelete }}
       />
     )
-    const menu = container.querySelector('menu')
+    const menu = container.querySelector('.overflow-auto') as HTMLElement | null
     if (!menu) throw new Error('list scroller not found')
     setScrollerDimensions(menu, 900, 720)
     ro.trigger(900, 720)
@@ -326,7 +330,7 @@ describe('FolderListView & FolderGalleryView virtualization', () => {
     const list = render(
       <FolderListView notes={notes} density="compact" tagMetaMap={new Map()} onNoteOpen={vi.fn()} />
     )
-    const menu = list.container.querySelector('menu')!
+    const menu = list.container.querySelector('.overflow-auto') as HTMLElement
     setScrollerDimensions(menu, 900, 320)
     ro.trigger(900, 320)
 
@@ -416,7 +420,7 @@ describe('FolderListView & FolderGalleryView virtualization', () => {
           onNoteOpen={vi.fn()}
         />
       )
-      const spacer = container.querySelector('menu > div') as HTMLElement
+      const spacer = container.querySelector('[role="list"]') as HTMLElement
       expect(spacer.style.height).toBe(`${20 * 32}px`)
     } finally {
       rectSpy.mockRestore()
@@ -448,5 +452,115 @@ describe('FolderListView & FolderGalleryView virtualization', () => {
         expect(formatWordCount(c)).toBe(`${c.toLocaleString(locale)}w`)
       }
     }
+  })
+
+  it('triggers onLoadMore on scroll near bottom in both views and on widen reflow in FolderGalleryView', () => {
+    const ro = installControllableResizeObserver()
+    restoreObserver = ro.restore
+
+    // 1. Scroll near bottom in FolderListView
+    const onLoadMoreList = vi.fn()
+    const listNotes = makeNotes(100)
+    const list = render(
+      <FolderListView
+        notes={listNotes}
+        density="compact"
+        tagMetaMap={new Map()}
+        onNoteOpen={vi.fn()}
+        hasMore
+        onLoadMore={onLoadMoreList}
+      />
+    )
+    const menu = list.container.querySelector('.overflow-auto') as HTMLElement
+    setScrollerDimensions(menu, 900, 600)
+    ro.trigger(900, 600)
+    expect(onLoadMoreList).not.toHaveBeenCalled()
+
+    act(() => {
+      menu.scrollTop = 100 * 32 - 600 - 100
+      fireEvent.scroll(menu)
+    })
+    expect(onLoadMoreList).toHaveBeenCalledTimes(1)
+    list.unmount()
+
+    // 2. Scroll near bottom + widen-to-more-columns fill in FolderGalleryView
+    const onLoadMoreGallery = vi.fn()
+    const galleryNotes = makeNotes(15)
+    const gallery = render(
+      <FolderGalleryView
+        notes={galleryNotes}
+        tagMetaMap={new Map()}
+        onNoteOpen={vi.fn()}
+        hasMore
+        onLoadMore={onLoadMoreGallery}
+      />
+    )
+    const scroller = gallery.container.querySelector('.overflow-auto') as HTMLElement
+    setScrollerDimensions(scroller, 300, 600)
+    // Narrow: 1 column -> 15 rows -> totalSize = 15 * 204 + 14 * 16 = 3284 > 600 + 300
+    ro.trigger(300, 600)
+    expect(onLoadMoreGallery).not.toHaveBeenCalled()
+
+    // Scroll near bottom triggers onLoadMore
+    act(() => {
+      scroller.scrollTop = scroller.scrollHeight - 600 - 100
+      fireEvent.scroll(scroller)
+    })
+    expect(onLoadMoreGallery).toHaveBeenCalledTimes(1)
+    onLoadMoreGallery.mockClear()
+
+    // Reset scrollTop to top and widen to 5 columns (1500px): 15 notes -> 3 rows -> totalSize = 644 <= 600 + 300
+    scroller.scrollTop = 0
+    setScrollerDimensions(scroller, 1500, 600)
+    ro.trigger(1500, 600)
+    expect(onLoadMoreGallery).toHaveBeenCalledTimes(1)
+  })
+
+  it('pins gallery row horizontal gap to GALLERY_CARD_GAP, exposes ARIA setsize/posinset, guards nested TagChip Enter/Space, and focuses special note IDs safely', () => {
+    const onNoteOpen = vi.fn()
+    const notes = makeNotes(5)
+    notes[0] = { ...notes[0], id: 'weird\\"id\nwith\\chars', tags: ['work'] }
+
+    const gallery = render(
+      <FolderGalleryView
+        notes={notes}
+        tagMetaMap={new Map()}
+        onNoteOpen={onNoteOpen}
+        onTagClick={vi.fn()}
+      />
+    )
+    const galleryRow = gallery.container.querySelector('[role="listitem"]') as HTMLElement
+    expect(galleryRow.style.gap).toBe(`${GALLERY_CARD_GAP}px`)
+    expect(galleryRow.getAttribute('aria-setsize')).toBe('2')
+    expect(galleryRow.getAttribute('aria-posinset')).toBe('1')
+
+    // Nested TagChip Enter/Space must not open the card
+    const tagButton = screen.getAllByText('work')[0]
+    fireEvent.keyDown(tagButton, { key: 'Enter' })
+    fireEvent.keyDown(tagButton, { key: ' ' })
+    expect(onNoteOpen).not.toHaveBeenCalled()
+
+    // Direct DOM match handles quotes, backslashes, and newlines without CSS selector escaping
+    expect(focusNoteElement(gallery.container, 'weird\\"id\nwith\\chars')).toBe(true)
+    expect(document.activeElement?.getAttribute('data-note-id')).toBe('weird\\"id\nwith\\chars')
+    gallery.unmount()
+
+    // List ARIA setsize/posinset and nested TagChip Enter/Space guard
+    const list = render(
+      <FolderListView
+        notes={notes}
+        tagMetaMap={new Map()}
+        onNoteOpen={onNoteOpen}
+        onTagClick={vi.fn()}
+      />
+    )
+    const listItem = list.container.querySelector('[role="listitem"]') as HTMLElement
+    expect(listItem.getAttribute('aria-setsize')).toBe('5')
+    expect(listItem.getAttribute('aria-posinset')).toBe('1')
+
+    const listTag = screen.getAllByText('work')[0]
+    fireEvent.keyDown(listTag, { key: 'Enter' })
+    fireEvent.keyDown(listTag, { key: ' ' })
+    expect(onNoteOpen).not.toHaveBeenCalled()
   })
 })

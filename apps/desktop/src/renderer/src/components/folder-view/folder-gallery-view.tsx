@@ -235,10 +235,33 @@ export function FolderGalleryView({
   useLayoutEffect(() => {
     const pendingId = pendingFocusNoteIdRef.current
     if (!pendingId) return
-    if (focusNoteElement(scrollRef.current, pendingId)) {
+    const active = document.activeElement
+    const scroller = scrollRef.current
+    const canRestoreFocus =
+      !active || active === document.body || Boolean(scroller?.contains(active))
+    if (!canRestoreFocus) {
+      pendingFocusNoteIdRef.current = null
+      return
+    }
+    if (focusNoteElement(scroller, pendingId)) {
       pendingFocusNoteIdRef.current = null
     }
   })
+
+  useEffect(() => {
+    if (!hasVisible) return undefined
+    const el = scrollRef.current
+    if (!el) return undefined
+    const clearPendingFocus = (): void => {
+      pendingFocusNoteIdRef.current = null
+    }
+    el.addEventListener('wheel', clearPendingFocus, { passive: true })
+    el.addEventListener('pointerdown', clearPendingFocus, { passive: true })
+    return () => {
+      el.removeEventListener('wheel', clearPendingFocus)
+      el.removeEventListener('pointerdown', clearPendingFocus)
+    }
+  }, [hasVisible])
 
   const handleScroll = useCallback(() => {
     if (!hasMore || isLoadingMore || !onLoadMore) return
@@ -263,7 +286,7 @@ export function FolderGalleryView({
     const observer = new ResizeObserver(checkFill)
     observer.observe(el)
     return () => observer.disconnect()
-  }, [hasMore, isLoadingMore, onLoadMore, visibleCount])
+  }, [hasMore, isLoadingMore, onLoadMore, visibleCount, rowCount])
 
   const handleTriggerContextMenu = useCallback((e: React.MouseEvent) => {
     const noteId = findNoteIdFromTarget(e.target)
@@ -277,6 +300,7 @@ export function FolderGalleryView({
   const handleCardKeyDown = useCallback(
     (e: React.KeyboardEvent, noteId: string, currentIndex: number) => {
       if (e.key === 'Enter' || e.key === ' ') {
+        if (e.target !== e.currentTarget) return
         e.preventDefault()
         onNoteOpen(noteId)
         return
@@ -346,17 +370,27 @@ export function FolderGalleryView({
       onScroll={handleScroll}
       className={cn('h-full overflow-auto p-[18px]', className)}
     >
-      <div className="relative w-full" style={{ height: `${totalSize}px` }}>
+      <div
+        // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- virtualized spacer; native <ul>/<li> would nest around TagChip's <li>
+        role="list"
+        className="relative w-full"
+        style={{ height: `${totalSize}px` }}
+      >
         {virtualRows.map((virtualRow) => {
           const startIndex = virtualRow.index * columns
           const endIndex = Math.min(startIndex + columns, visible.length)
           return (
             <div
               key={virtualRow.key}
+              // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- TagChip renders <li>; a native <li> here causes invalid nested <li> HTML
+              role="listitem"
+              aria-setsize={rowCount}
+              aria-posinset={virtualRow.index + 1}
               data-index={virtualRow.index}
               ref={rowVirtualizer.measureElement}
-              className="absolute start-0 top-0 flex w-full gap-4"
+              className="absolute start-0 top-0 flex w-full"
               style={{
+                gap: `${GALLERY_CARD_GAP}px`,
                 transform: `translateY(${virtualRow.start}px)`
               }}
             >
