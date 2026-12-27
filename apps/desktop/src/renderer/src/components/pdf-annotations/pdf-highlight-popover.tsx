@@ -4,7 +4,7 @@
  */
 
 import { useEffect, useRef } from 'react'
-import { Check, Copy, FilePlus, Link2, MessageCircle, Trash2 } from '@/lib/icons'
+import { Check, Copy, FilePlus, Link2, MessageCircle, PenTool, Trash2 } from '@/lib/icons'
 import { cn } from '@/lib/utils'
 import { useT } from '@memry/i18n/renderer'
 import { PDF_HIGHLIGHT_COLORS, PDF_HIGHLIGHT_PALETTE, type PdfHighlightColor } from './palette'
@@ -25,6 +25,7 @@ interface PdfHighlightPopoverProps {
   onRecolor: (color: PdfHighlightColor) => void
   onEditComment: () => void
   onAddToNote?: () => void
+  onAddToCanvas?: () => void
   onCopyText: () => void
   onCopyLink: () => void
   onDeleteHighlight: () => void
@@ -40,6 +41,7 @@ export function PdfHighlightPopover({
   onRecolor,
   onEditComment,
   onAddToNote,
+  onAddToCanvas,
   onCopyText,
   onCopyLink,
   onDeleteHighlight,
@@ -185,6 +187,18 @@ export function PdfHighlightPopover({
         >
           <FilePlus className="h-4 w-4 shrink-0 text-muted-foreground" />
           <span>{t('pdfAnnotations.inspector.addToNote')}</span>
+        </button>
+      )}
+
+      {onAddToCanvas && (
+        <button
+          type="button"
+          data-testid="pdf-popover-add-to-canvas-btn"
+          onClick={onAddToCanvas}
+          className="flex h-9 w-full items-center gap-2.5 rounded-md px-2.5 text-start text-[13px] text-popover-foreground transition-[background-color] hover:bg-surface-active focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground"
+        >
+          <PenTool className="h-4 w-4 shrink-0 text-muted-foreground" />
+          <span>{t('pdfAnnotations.addToCanvas.menuAction')}</span>
         </button>
       )}
 

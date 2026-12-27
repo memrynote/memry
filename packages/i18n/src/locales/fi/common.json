@@ -660,7 +660,8 @@
       "bulkLoadFailed": "Kohteiden lataaminen epäonnistui",
       "bulkAdded": "{count, plural, one {# kortti lisätty} other {# korttia lisätty}}",
       "bulkAddedSkipped": "{count, plural, one {# kortti lisätty} other {# korttia lisätty}} · {skipped} jo taululla",
-      "bulkAllOnCanvas": "{count, plural, one {On jo tällä taululla} other {Kaikki # ovat jo tällä taululla}}"
+      "bulkAllOnCanvas": "{count, plural, one {On jo tällä taululla} other {Kaikki # ovat jo tällä taululla}}",
+      "addGroupPdfHighlights": "PDF-korostukset"
     },
     "cluster": {
       "button": "Ehdota ryhmiä",

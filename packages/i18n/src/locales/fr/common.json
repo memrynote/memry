@@ -660,7 +660,8 @@
       "bulkLoadFailed": "Impossible de charger les éléments",
       "bulkAdded": "{count, plural, one {# carte ajoutée} other {# cartes ajoutées}}",
       "bulkAddedSkipped": "{count, plural, one {# carte ajoutée} other {# cartes ajoutées}} · {skipped} déjà sur le canevas",
-      "bulkAllOnCanvas": "{count, plural, one {Déjà sur ce canevas} other {Les # sont déjà sur ce canevas}}"
+      "bulkAllOnCanvas": "{count, plural, one {Déjà sur ce canevas} other {Les # sont déjà sur ce canevas}}",
+      "addGroupPdfHighlights": "Surlignages PDF"
     },
     "cluster": {
       "button": "Suggérer des groupes",

@@ -9,11 +9,13 @@
  */
 
 import React from 'react'
-import { CalendarClock, CheckCircle, Circle, FileText } from '@/lib/icons'
+import { CalendarClock, CheckCircle, Circle, Crop, FileText, MessageCircle } from '@/lib/icons'
 import { cn } from '@/lib/utils'
 import { NoteIconDisplay } from '@/lib/render-note-icon'
 import { priorityConfig } from '@/data/task-model'
 import { DB_PRIORITY_MAP } from '@/components/note/content-area/task-block/task-block-utils'
+import { PDF_HIGHLIGHT_PALETTE } from '@/components/pdf-annotations/palette'
+import { shortCitationTitle } from '@/components/pdf-annotations/pdf-highlight-block-codec'
 import { formatEventTime } from './canvas-cards'
 import { formatDueDate, formatShortDate, type AddCardCandidate } from './canvas-add-card'
 import { FileKindIcon, fileFolder } from './canvas-reference-card'
@@ -69,6 +71,23 @@ function RowIcon({ candidate }: { candidate: AddCardCandidate }): React.JSX.Elem
     )
   }
 
+  if (detail.type === 'pdf_highlight') {
+    const swatch =
+      PDF_HIGHLIGHT_PALETTE[detail.color]?.swatch ?? PDF_HIGHLIGHT_PALETTE.yellow.swatch
+    return (
+      <span className="flex size-4 shrink-0 items-center justify-center" aria-hidden="true">
+        {detail.kind === 'area' ? (
+          <Crop className="size-3.5 text-text-tertiary" />
+        ) : (
+          <span
+            className="size-2.5 rounded-full border border-black/15"
+            style={{ backgroundColor: swatch }}
+          />
+        )}
+      </span>
+    )
+  }
+
   return <CalendarClock className="size-4 shrink-0 text-text-tertiary" aria-hidden="true" />
 }
 
@@ -107,11 +126,13 @@ function TaskRowMeta({
 function RowMeta({
   candidate,
   createdLabel,
-  allDayLabel
+  allDayLabel,
+  pageLabel
 }: {
   candidate: AddCardCandidate
   createdLabel: (date: string) => string
   allDayLabel: string
+  pageLabel: (page: number) => string
 }): React.JSX.Element | null {
   const { detail } = candidate
 
@@ -149,6 +170,23 @@ function RowMeta({
     ) : null
   }
 
+  if (detail.type === 'pdf_highlight') {
+    const hasComment = Boolean(detail.comment && detail.comment.trim().length > 0)
+    return (
+      <div className="flex items-center gap-2 text-xs text-text-tertiary">
+        <span className="truncate">{shortCitationTitle(detail.sourceFilename)}</span>
+        <Meta>
+          <span className="tabular-nums">{pageLabel(detail.page)}</span>
+        </Meta>
+        {hasComment ? (
+          <Meta>
+            <MessageCircle className="size-3" aria-hidden="true" />
+          </Meta>
+        ) : null}
+      </div>
+    )
+  }
+
   return (
     <div className="flex items-center gap-2 text-xs text-text-tertiary">
       <Meta>{formatEventTime(detail.startAt, detail.isAllDay, allDayLabel)}</Meta>
@@ -161,6 +199,7 @@ export interface CanvasAddCardRowProps {
   /** Renders "Created {date}" — passed in so this file stays i18n-hook-free. */
   createdLabel: (date: string) => string
   allDayLabel: string
+  pageLabel: (page: number) => string
   onCanvasLabel: string
 }
 
@@ -168,6 +207,7 @@ export function CanvasAddCardRow({
   candidate,
   createdLabel,
   allDayLabel,
+  pageLabel,
   onCanvasLabel
 }: CanvasAddCardRowProps): React.JSX.Element {
   const isCompletedTask = candidate.detail.type === 'task' && candidate.detail.completed
@@ -186,7 +226,12 @@ export function CanvasAddCardRow({
         >
           {candidate.title}
         </span>
-        <RowMeta candidate={candidate} createdLabel={createdLabel} allDayLabel={allDayLabel} />
+        <RowMeta
+          candidate={candidate}
+          createdLabel={createdLabel}
+          allDayLabel={allDayLabel}
+          pageLabel={pageLabel}
+        />
       </span>
       {candidate.onCanvas ? (
         <span className="mt-0.5 shrink-0 rounded-full border border-border px-1.5 py-0.5 text-[10px] text-text-tertiary">

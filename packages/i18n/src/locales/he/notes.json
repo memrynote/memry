@@ -2522,6 +2522,31 @@
       "empty": "עדיין לא מאוזכר בפתקים",
       "loading": "טוען…",
       "untitledCanvas": "לוח ללא כותרת"
+    },
+    "addToCanvas": {
+      "menuAction": "הוספה לקנבס…",
+      "title": "הוספת הדגשה לקנבס",
+      "description": "הצבת כרטיס מקושר מתוך {source} (עמ׳ {page}) על קנבס.",
+      "searchPlaceholder": "חיפוש קנבסים או מתן שם לחדש…",
+      "listAria": "קנבסי יעד",
+      "createNew": "יצירת קנבס חדש",
+      "createNamed": "יצירת הקנבס ״{name}״",
+      "addAction": "הוספה לקנבס",
+      "createAndAddAction": "יצירה והוספה",
+      "addedToast": "נוסף אל {title}",
+      "alreadyOnCanvasToast": "כבר נמצא ב-{title}",
+      "openCanvas": "פתיחת קנבס",
+      "addFailed": "לא ניתן להוסיף את ההדגשה לקנבס.",
+      "excludedBlocked": "לא ניתן להוסיף לקנבסים הדגשות ממקור שהוחרג.",
+      "confirmLocalIntoCanvas": "אני מבין שהקנבס הזה יקשר להדגשת PDF מקומית בלבד.",
+      "localDragBlocked": "לא ניתן לשחרר הדגשות מקומיות בלבד ישירות על קנבס. השתמש בהוספה לקנבס כדי לאשר."
+    },
+    "canvas": {
+      "showFullPage": "הצגת עמוד מלא",
+      "showExcerpt": "הצגת קטע",
+      "fullPageBadge": "עמוד מלא",
+      "loadingFullPage": "טוען עמוד {page}…",
+      "fullPageAlt": "תצוגה מקדימה של הקשר עמוד {page}"
     }
   }
 }

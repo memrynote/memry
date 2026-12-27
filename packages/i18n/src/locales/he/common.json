@@ -660,7 +660,8 @@
       "bulkLoadFailed": "לא ניתן לטעון את הפריטים",
       "bulkAdded": "{count, plural, one {נוסף כרטיס אחד} other {נוספו # כרטיסים}}",
       "bulkAddedSkipped": "{count, plural, one {נוסף כרטיס אחד} other {נוספו # כרטיסים}} · {skipped} כבר בקנבס",
-      "bulkAllOnCanvas": "{count, plural, one {כבר בקנבס הזה} other {כל ה-# כבר בקנבס הזה}}"
+      "bulkAllOnCanvas": "{count, plural, one {כבר בקנבס הזה} other {כל ה-# כבר בקנבס הזה}}",
+      "addGroupPdfHighlights": "הדגשות PDF"
     },
     "cluster": {
       "button": "הצעת קבוצות",

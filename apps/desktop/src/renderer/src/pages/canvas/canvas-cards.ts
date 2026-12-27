@@ -26,6 +26,26 @@ export const CARD_DEFAULT_HEIGHT = 168
 /** A file card is taller than the compact card so its preview has room above the metadata. */
 export const CARD_FILE_HEIGHT = 240
 
+/** Default sizes for PDF highlight cards (text excerpt, area crop, full-page context `D5`/`D6`). */
+export const CARD_PDF_HIGHLIGHT_WIDTH = 280
+export const CARD_PDF_HIGHLIGHT_HEIGHT = 184
+export const CARD_PDF_AREA_WIDTH = 300
+export const CARD_PDF_AREA_HEIGHT = 248
+export const CARD_PDF_FULL_PAGE_WIDTH = 420
+export const CARD_PDF_FULL_PAGE_HEIGHT = 560
+
+export type PdfHighlightCardDisplayMode = 'excerpt' | 'full_page'
+
+export function parsePdfCardDisplayMode(value: unknown): PdfHighlightCardDisplayMode {
+  return value === 'full_page' ? 'full_page' : 'excerpt'
+}
+
+export function pdfHighlightCardSize(kind: 'text' | 'area'): { width: number; height: number } {
+  return kind === 'area'
+    ? { width: CARD_PDF_AREA_WIDTH, height: CARD_PDF_AREA_HEIGHT }
+    : { width: CARD_PDF_HIGHLIGHT_WIDTH, height: CARD_PDF_HIGHLIGHT_HEIGHT }
+}
+
 /**
  * Kinds a double-click edits in place. Every other kind is a reference to
  * something with its own surface, so a double-click opens that surface instead.
@@ -120,6 +140,9 @@ export function cardDefaultSize(
 ): { width: number; height: number } {
   if (entityType === 'note') return noteCardSize(noteMarkdown)
   if (entityType === 'file') return { width: CARD_DEFAULT_WIDTH, height: CARD_FILE_HEIGHT }
+  if (entityType === 'pdf_highlight') {
+    return { width: CARD_PDF_HIGHLIGHT_WIDTH, height: CARD_PDF_HIGHLIGHT_HEIGHT }
+  }
   return { width: CARD_DEFAULT_WIDTH, height: CARD_DEFAULT_HEIGHT }
 }
 
@@ -151,6 +174,8 @@ export interface CanvasCardRef extends CanvasEntityRef {
   width: number
   height: number
   angle: number
+  /** Persisted context display mode for `pdf_highlight` cards (`D6`). */
+  pdfDisplayMode?: PdfHighlightCardDisplayMode
 }
 
 function isEntityType(value: unknown): value is CanvasEntityType {
@@ -182,7 +207,10 @@ export function getCardRef(element: CardElement): CanvasCardRef | null {
     y: element.y,
     width: element.width,
     height: element.height,
-    angle: element.angle ?? 0
+    angle: element.angle ?? 0,
+    ...(entityType === 'pdf_highlight'
+      ? { pdfDisplayMode: parsePdfCardDisplayMode(data.displayMode) }
+      : {})
   }
 }
 

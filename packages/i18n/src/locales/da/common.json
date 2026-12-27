@@ -660,7 +660,8 @@
       "bulkLoadFailed": "Kunne ikke indlæse elementer",
       "bulkAdded": "{count, plural, one {# kort tilføjet} other {# kort tilføjet}}",
       "bulkAddedSkipped": "{count, plural, one {# kort tilføjet} other {# kort tilføjet}} · {skipped} allerede på lærredet",
-      "bulkAllOnCanvas": "{count, plural, one {Allerede på dette lærred} other {Alle # er allerede på dette lærred}}"
+      "bulkAllOnCanvas": "{count, plural, one {Allerede på dette lærred} other {Alle # er allerede på dette lærred}}",
+      "addGroupPdfHighlights": "PDF-fremhævninger"
     },
     "cluster": {
       "button": "Foreslå grupper",

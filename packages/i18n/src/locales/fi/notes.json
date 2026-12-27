@@ -2522,6 +2522,31 @@
       "empty": "Ei vielä viittauksia muistiinpanoissa",
       "loading": "Ladataan…",
       "untitledCanvas": "Nimetön kangas"
+    },
+    "addToCanvas": {
+      "menuAction": "Lisää kankaalle…",
+      "title": "Lisää korostus kankaalle",
+      "description": "Aseta linkitetty kortti lähteestä {source} (s. {page}) kankaalle.",
+      "searchPlaceholder": "Hae kankaita tai nimeä uusi…",
+      "listAria": "Kohdekankaat",
+      "createNew": "Luo uusi kangas",
+      "createNamed": "Luo kangas “{name}”",
+      "addAction": "Lisää kankaalle",
+      "createAndAddAction": "Luo ja lisää",
+      "addedToast": "Lisätty kohteeseen {title}",
+      "alreadyOnCanvasToast": "On jo kankaalla {title}",
+      "openCanvas": "Avaa kangas",
+      "addFailed": "Korostusta ei voitu lisätä kankaalle.",
+      "excludedBlocked": "Poissuljetun lähteen korostuksia ei voi lisätä kankaille.",
+      "confirmLocalIntoCanvas": "Ymmärrän, että tämä kangas linkittää vain paikalliseen PDF-korostukseen.",
+      "localDragBlocked": "Vain paikallisia korostuksia ei voi pudottaa suoraan kankaalle. Vahvista valitsemalla Lisää kankaalle."
+    },
+    "canvas": {
+      "showFullPage": "Näytä koko sivu",
+      "showExcerpt": "Näytä ote",
+      "fullPageBadge": "Koko sivu",
+      "loadingFullPage": "Ladataan sivua {page}…",
+      "fullPageAlt": "Sivun {page} kontekstiesikatselu"
     }
   }
 }

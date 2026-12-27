@@ -2522,6 +2522,31 @@
       "empty": "Noch in keiner Notiz referenziert",
       "loading": "Wird geladen…",
       "untitledCanvas": "Unbenanntes Canvas"
+    },
+    "addToCanvas": {
+      "menuAction": "Zu Canvas hinzufügen…",
+      "title": "Markierung zu Canvas hinzufügen",
+      "description": "Verknüpfte Karte aus {source} (S. {page}) auf einem Canvas platzieren.",
+      "searchPlaceholder": "Canvases suchen oder neues benennen…",
+      "listAria": "Ziel-Canvases",
+      "createNew": "Neues Canvas erstellen",
+      "createNamed": "Canvas „{name}“ erstellen",
+      "addAction": "Zu Canvas hinzufügen",
+      "createAndAddAction": "Erstellen & hinzufügen",
+      "addedToast": "Zu {title} hinzugefügt",
+      "alreadyOnCanvasToast": "Bereits auf {title}",
+      "openCanvas": "Canvas öffnen",
+      "addFailed": "Markierung konnte nicht zum Canvas hinzugefügt werden.",
+      "excludedBlocked": "Markierungen aus einer ausgeschlossenen Quelle können nicht zu Canvases hinzugefügt werden.",
+      "confirmLocalIntoCanvas": "Mir ist bewusst, dass dieses Canvas auf eine rein lokale PDF-Markierung verweist.",
+      "localDragBlocked": "Rein lokale Markierungen können nicht direkt auf ein Canvas gezogen werden. Nutze „Zu Canvas hinzufügen“, um zu bestätigen."
+    },
+    "canvas": {
+      "showFullPage": "Ganze Seite anzeigen",
+      "showExcerpt": "Ausschnitt anzeigen",
+      "fullPageBadge": "Ganze Seite",
+      "loadingFullPage": "Seite {page} wird geladen…",
+      "fullPageAlt": "Kontextvorschau von Seite {page}"
     }
   }
 }

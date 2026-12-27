@@ -2522,6 +2522,31 @@
       "empty": "Belum dirujuk di catatan mana pun",
       "loading": "Memuat…",
       "untitledCanvas": "Kanvas tanpa judul"
+    },
+    "addToCanvas": {
+      "menuAction": "Tambahkan ke kanvas…",
+      "title": "Tambahkan sorotan ke kanvas",
+      "description": "Tempatkan kartu tertaut dari {source} (hal. {page}) ke kanvas.",
+      "searchPlaceholder": "Cari kanvas atau beri nama yang baru…",
+      "listAria": "Kanvas target",
+      "createNew": "Buat kanvas baru",
+      "createNamed": "Buat kanvas “{name}”",
+      "addAction": "Tambahkan ke kanvas",
+      "createAndAddAction": "Buat & tambahkan",
+      "addedToast": "Ditambahkan ke {title}",
+      "alreadyOnCanvasToast": "Sudah ada di {title}",
+      "openCanvas": "Buka kanvas",
+      "addFailed": "Tidak dapat menambahkan sorotan ke kanvas.",
+      "excludedBlocked": "Sorotan dari sumber yang dikecualikan tidak dapat ditambahkan ke kanvas.",
+      "confirmLocalIntoCanvas": "Saya mengerti kanvas ini akan menaut ke sorotan PDF khusus lokal.",
+      "localDragBlocked": "Sorotan khusus lokal tidak dapat dijatuhkan langsung ke kanvas. Gunakan Tambahkan ke kanvas untuk mengonfirmasi."
+    },
+    "canvas": {
+      "showFullPage": "Tampilkan halaman penuh",
+      "showExcerpt": "Tampilkan kutipan",
+      "fullPageBadge": "Halaman penuh",
+      "loadingFullPage": "Memuat halaman {page}…",
+      "fullPageAlt": "Pratinjau konteks halaman {page}"
     }
   }
 }

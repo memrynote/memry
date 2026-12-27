@@ -8,6 +8,8 @@
 import type { CanvasEntityType } from '@memry/contracts/canvas-api'
 import type { CalendarEventSearchItem } from '@memry/contracts/calendar-api'
 import type { NoteFileType, SearchResultItem } from '@memry/contracts/search-api'
+import type { PdfHighlightSearchHitView } from '@/services/pdf-highlights-service'
+import type { PdfHighlightColor } from '@/components/pdf-annotations/palette'
 import { parseDueDate } from '@/lib/task-utils'
 import { entityKey } from './canvas-cards'
 
@@ -39,6 +41,14 @@ export type AddCardDetail =
   | { type: 'calendar_event'; startAt: string; isAllDay: boolean }
   | { type: 'project'; color: string; taskCount: number; completedCount: number }
   | { type: 'file'; fileType: Exclude<NoteFileType, 'markdown'>; path: string }
+  | {
+      type: 'pdf_highlight'
+      kind: 'text' | 'area'
+      color: PdfHighlightColor
+      sourceFilename: string
+      page: number
+      comment: string | null
+    }
 
 export interface AddCardCandidate {
   entityType: CanvasEntityType
@@ -55,6 +65,7 @@ export type AddCardGroups = Record<CanvasEntityType, AddCardCandidate[]>
 export const ADD_CARD_GROUP_ORDER: readonly CanvasEntityType[] = [
   'note',
   'file',
+  'pdf_highlight',
   'task',
   'calendar_event',
   'project'
@@ -135,11 +146,39 @@ export function markOnCanvas(
 }
 
 export function groupCandidates(candidates: readonly AddCardCandidate[]): AddCardGroups {
-  const groups: AddCardGroups = { note: [], file: [], task: [], calendar_event: [], project: [] }
+  const groups: AddCardGroups = {
+    note: [],
+    file: [],
+    pdf_highlight: [],
+    task: [],
+    calendar_event: [],
+    project: []
+  }
   for (const candidate of candidates) {
     groups[candidate.entityType].push(candidate)
   }
   return groups
+}
+
+/** PDF highlights from `pdf_highlights_search` (excluded sources already filtered in core). */
+export function candidatesFromPdfHighlights(
+  hits: readonly PdfHighlightSearchHitView[],
+  areaLabel: (page: number) => string
+): AddCardCandidate[] {
+  return hits.map((hit) => ({
+    entityType: 'pdf_highlight' as const,
+    entityId: hit.id,
+    title: hit.quote && hit.quote.trim().length > 0 ? hit.quote.trim() : areaLabel(hit.page),
+    detail: {
+      type: 'pdf_highlight' as const,
+      kind: hit.kind,
+      color: hit.color,
+      sourceFilename: hit.sourceFilename,
+      page: hit.page,
+      comment: hit.comment
+    },
+    onCanvas: false
+  }))
 }
 
 /**

@@ -754,6 +754,7 @@ describe('Deletion impact (E2), privacy controls (H6), Used in (C4), anchor reco
 
   it('stores and consumes back-to-note origin and cursor restore snapshot (C3)', () => {
     recordPdfHighlightBackOrigin({
+      kind: 'note',
       noteId: 'note-42',
       noteTitle: 'Field Notes',
       targetSourceKind: 'file_note',
@@ -766,9 +767,10 @@ describe('Deletion impact (E2), privacy controls (H6), Used in (C4), anchor reco
       scrollTop: 320
     })
 
-    expect(getPdfHighlightBackOrigin()?.noteId).toBe('note-42')
+    const stored = getPdfHighlightBackOrigin()
+    expect(stored).toMatchObject({ kind: 'note', noteId: 'note-42' })
     const origin = consumePdfHighlightBackOrigin()
-    expect(origin?.scrollTop).toBe(320)
+    expect(origin?.kind === 'note' ? origin.scrollTop : null).toBe(320)
     expect(getPdfHighlightBackOrigin()).toBeNull()
 
     savePendingNoteCursorRestore('note-42', {

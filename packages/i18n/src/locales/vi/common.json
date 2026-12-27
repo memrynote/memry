@@ -660,7 +660,8 @@
       "bulkLoadFailed": "Không thể tải các mục",
       "bulkAdded": "{count, plural, other {Đã thêm # thẻ}}",
       "bulkAddedSkipped": "{count, plural, other {Đã thêm # thẻ}} · {skipped} mục đã có trên bảng trắng",
-      "bulkAllOnCanvas": "{count, plural, =1 {Đã có trên bảng trắng này} other {Cả # mục đều đã có trên bảng trắng này}}"
+      "bulkAllOnCanvas": "{count, plural, =1 {Đã có trên bảng trắng này} other {Cả # mục đều đã có trên bảng trắng này}}",
+      "addGroupPdfHighlights": "Đánh dấu PDF"
     },
     "cluster": {
       "button": "Gợi ý nhóm",

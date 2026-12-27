@@ -660,7 +660,8 @@
       "bulkLoadFailed": "Položky sa nepodarilo načítať",
       "bulkAdded": "{count, plural, one {Pridaná # karta} few {Pridané # karty} many {Pridané # karty} other {Pridaných # kariet}}",
       "bulkAddedSkipped": "{count, plural, one {Pridaná # karta} few {Pridané # karty} many {Pridané # karty} other {Pridaných # kariet}} · {skipped} už na plátne",
-      "bulkAllOnCanvas": "{count, plural, one {Už je na tomto plátne} few {Všetky # už sú na tomto plátne} many {Všetky # už sú na tomto plátne} other {Všetkých # už je na tomto plátne}}"
+      "bulkAllOnCanvas": "{count, plural, one {Už je na tomto plátne} few {Všetky # už sú na tomto plátne} many {Všetky # už sú na tomto plátne} other {Všetkých # už je na tomto plátne}}",
+      "addGroupPdfHighlights": "Zvýraznenia PDF"
     },
     "cluster": {
       "button": "Navrhnúť skupiny",

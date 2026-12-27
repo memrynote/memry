@@ -38,6 +38,7 @@ interface PdfHighlightsInspectorProps {
   sourcePrivacy?: PdfHighlightSourcePrivacyView | null
   onJumpToPassage: (highlight: PdfHighlight) => void
   onAddToNote: (highlight: PdfHighlight) => void
+  onAddToCanvas?: (highlight: PdfHighlight) => void
   onRecoverAnchor?: (highlight: PdfHighlight) => void
   onSelectArea: () => void
   onOpenSourceNote: () => void
@@ -59,6 +60,7 @@ export function PdfHighlightsInspector({
   sourcePrivacy = null,
   onJumpToPassage,
   onAddToNote,
+  onAddToCanvas,
   onRecoverAnchor,
   onSelectArea,
   onOpenSourceNote,
@@ -319,6 +321,7 @@ export function PdfHighlightsInspector({
                   sourcePrivacy={sourcePrivacy}
                   onJumpToPassage={onJumpToPassage}
                   onAddToNote={onAddToNote}
+                  onAddToCanvas={onAddToCanvas}
                   onRecoverAnchor={onRecoverAnchor}
                   onRecolor={onRecolor}
                   onEditComment={onEditComment}

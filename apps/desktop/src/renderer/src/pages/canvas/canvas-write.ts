@@ -16,12 +16,19 @@ import type { CanvasEntityRef } from '@memry/contracts/canvas-api'
 import type { AgentMcpCanvasWriteSkip } from '@memry/contracts/agent-mcp-channels'
 import type { CanvasFontFamily } from '@memry/contracts/canvas-draw'
 
-import { cardDefaultSize, entityKey, extractEntityRefs, getCardRefs } from './canvas-cards'
+import {
+  cardDefaultSize,
+  entityKey,
+  extractEntityRefs,
+  getCardRefs,
+  pdfHighlightCardSize
+} from './canvas-cards'
 import type { DrawPlanOptions } from './canvas-draw-plan'
 import { getLiveCanvas } from './canvas-live-registry'
 import { planCardPlacements, type SceneEditElement } from './canvas-scene-edit'
 import { canvasService } from '@/services/canvas-service'
 import { notesService } from '@/services/notes-service'
+import { pdfHighlightsService } from '@/services/pdf-highlights-service'
 
 export interface CanvasMutation {
   elements: SceneEditElement[]
@@ -44,6 +51,17 @@ export interface CanvasWriteResult<M extends CanvasMutation> {
  * size rather than failing the write — the card is one drag from right.
  */
 async function sizeFor(ref: CanvasEntityRef): Promise<{ width: number; height: number }> {
+  if (ref.entityType === 'pdf_highlight') {
+    try {
+      const resolved = await pdfHighlightsService.resolveReference(ref.entityId)
+      if (resolved.status === 'active') {
+        return pdfHighlightCardSize(resolved.highlight.kind)
+      }
+    } catch {
+      // Fall back to default highlight card size.
+    }
+    return cardDefaultSize('pdf_highlight')
+  }
   if (ref.entityType !== 'note') return cardDefaultSize(ref.entityType)
   try {
     const note = await notesService.get(ref.entityId)

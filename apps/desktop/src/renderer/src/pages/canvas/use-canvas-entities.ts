@@ -28,7 +28,15 @@ import {
   onProjectDeleted
 } from '@/services/tasks-service'
 import { calendarService, onCalendarChanged } from '@/services/calendar-service'
+import {
+  onPdfHighlightChanged,
+  pdfHighlightsService,
+  type PdfHighlight,
+  type PdfHighlightSourcePrivacyView
+} from '@/services/pdf-highlights-service'
 import { subscribeToEvents } from '@/services/tauri-event'
+import { toMediaUrl, toMemryFileUrl } from '@/lib/memry-file-url'
+import { shortCitationTitle } from '@/components/pdf-annotations/pdf-highlight-block-codec'
 import { createLogger } from '@/lib/logger'
 import { trackRendererError } from '@/lib/telemetry-diagnostics'
 import { entityKey, type CanvasCardRef } from './canvas-cards'
@@ -39,6 +47,9 @@ const log = createLogger('SpatialCanvas')
 export type CanvasEntityState =
   | { status: 'loading' }
   | { status: 'dangling' }
+  | { status: 'pdf_highlight_excluded' }
+  | { status: 'pdf_highlight_deleted'; page: number }
+  | { status: 'pdf_highlight_missing' }
   | {
       status: 'ready'
       kind: 'note'
@@ -76,6 +87,15 @@ export type CanvasEntityState =
       absolutePath: string
       fileSize: number | null
     }
+  | {
+      status: 'ready'
+      kind: 'pdf_highlight'
+      title: string
+      highlight: PdfHighlight
+      privacy: PdfHighlightSourcePrivacyView
+      pdfUrl: string | null
+      pdfMissing: boolean
+    }
 
 export { entityKey }
 
@@ -112,6 +132,25 @@ function reducer(state: EntityMap, action: Action): EntityMap {
 }
 
 function shallowEqual(a: CanvasEntityState, b: CanvasEntityState): boolean {
+  if (
+    a.status === 'ready' &&
+    b.status === 'ready' &&
+    a.kind === 'pdf_highlight' &&
+    b.kind === 'pdf_highlight'
+  ) {
+    return (
+      a.title === b.title &&
+      a.privacy === b.privacy &&
+      a.pdfUrl === b.pdfUrl &&
+      a.pdfMissing === b.pdfMissing &&
+      a.highlight.color === b.highlight.color &&
+      a.highlight.quote === b.highlight.quote &&
+      a.highlight.comment === b.highlight.comment &&
+      a.highlight.page === b.highlight.page &&
+      a.highlight.anchorState === b.highlight.anchorState &&
+      a.highlight.modifiedAt === b.highlight.modifiedAt
+    )
+  }
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Object.keys is string[]; keys come from a CanvasEntityState value
   const ak = Object.keys(a) as (keyof CanvasEntityState)[]
   const bk = Object.keys(b)
@@ -124,6 +163,26 @@ function shallowEqual(a: CanvasEntityState, b: CanvasEntityState): boolean {
 }
 
 const DANGLING: CanvasEntityState = { status: 'dangling' }
+
+async function resolveBackingPdfUrl(
+  highlight: PdfHighlight
+): Promise<{ pdfUrl: string | null; pdfMissing: boolean }> {
+  try {
+    if (highlight.sourceKind === 'file_note') {
+      const file = await notesService.getFile(highlight.sourceId)
+      if (!file) return { pdfUrl: null, pdfMissing: true }
+      return { pdfUrl: toMediaUrl(toMemryFileUrl(file.absolutePath)), pdfMissing: false }
+    }
+    if (!highlight.ownerNoteId) return { pdfUrl: null, pdfMissing: true }
+    const resolved = await notesService
+      .resolveAttachment(highlight.ownerNoteId, highlight.sourceId)
+      .catch(() => null)
+    if (!resolved?.exists) return { pdfUrl: null, pdfMissing: true }
+    return { pdfUrl: toMediaUrl(toMemryFileUrl(resolved.absolutePath)), pdfMissing: false }
+  } catch {
+    return { pdfUrl: null, pdfMissing: true }
+  }
+}
 
 // oxlint-disable-next-line typescript/consistent-return -- the switch is exhaustive over the action/entity union, so every path returns
 async function loadEntity(
@@ -194,6 +253,22 @@ async function loadEntity(
         path: file.path,
         absolutePath: file.absolutePath,
         fileSize: file.fileSize
+      }
+    }
+    case 'pdf_highlight': {
+      const ref = await pdfHighlightsService.resolveReference(entityId)
+      if (ref.status === 'excluded') return { status: 'pdf_highlight_excluded' }
+      if (ref.status === 'deleted') return { status: 'pdf_highlight_deleted', page: ref.page }
+      if (ref.status === 'notFound') return { status: 'pdf_highlight_missing' }
+      const { pdfUrl, pdfMissing } = await resolveBackingPdfUrl(ref.highlight)
+      return {
+        status: 'ready',
+        kind: 'pdf_highlight',
+        title: shortCitationTitle(ref.highlight.sourceFilename),
+        highlight: ref.highlight,
+        privacy: ref.privacy,
+        pdfUrl,
+        pdfMissing
       }
     }
   }
@@ -312,6 +387,11 @@ export function useCanvasEntities(visibleRefs: readonly CanvasCardRef[]): Entity
       refresh('note', id)
       refresh('file', id)
     }
+    const refreshAllPdfHighlights = (): void => {
+      for (const ref of wantedRef.current.values()) {
+        if (ref.entityType === 'pdf_highlight') refresh('pdf_highlight', ref.entityId)
+      }
+    }
 
     const unsubscribes = [
       subscribeToEvents(
@@ -323,10 +403,23 @@ export function useCanvasEntities(visibleRefs: readonly CanvasCardRef[]): Entity
             onNoteDeleted((event) => {
               markDangling('note', event.id)
               markDangling('file', event.id)
+              refreshAllPdfHighlights()
             }, live)
         ],
         () => setListening(true)
       ),
+      onPdfHighlightChanged((event) => {
+        if (
+          !event.highlightId ||
+          event.reason === 'privacy_changed' ||
+          event.reason === 'synced' ||
+          event.reason === 'reconciled'
+        ) {
+          refreshAllPdfHighlights()
+        } else {
+          refresh('pdf_highlight', event.highlightId)
+        }
+      }),
       onTaskChange(['created', 'moved'], refreshProjects),
       onTaskUpdated((event) => {
         refresh('task', event.id)

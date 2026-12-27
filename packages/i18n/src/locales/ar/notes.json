@@ -2522,6 +2522,31 @@
       "empty": "غير مشار إليه في أي ملاحظة بعد",
       "loading": "جارٍ التحميل…",
       "untitledCanvas": "لوحة بلا عنوان"
+    },
+    "addToCanvas": {
+      "menuAction": "إضافة إلى لوحة…",
+      "title": "إضافة التمييز إلى لوحة",
+      "description": "ضع بطاقة مرتبطة من {source} (ص {page}) على لوحة.",
+      "searchPlaceholder": "ابحث في اللوحات أو سمّ لوحة جديدة…",
+      "listAria": "اللوحات المستهدفة",
+      "createNew": "إنشاء لوحة جديدة",
+      "createNamed": "إنشاء لوحة «{name}»",
+      "addAction": "إضافة إلى اللوحة",
+      "createAndAddAction": "إنشاء وإضافة",
+      "addedToast": "تمت الإضافة إلى {title}",
+      "alreadyOnCanvasToast": "موجود بالفعل في {title}",
+      "openCanvas": "فتح اللوحة",
+      "addFailed": "تعذر إضافة التمييز إلى اللوحة.",
+      "excludedBlocked": "لا يمكن إضافة التمييزات من مصدر مستبعد إلى اللوحات.",
+      "confirmLocalIntoCanvas": "أفهم أن هذه اللوحة سترتبط بتمييز PDF محلي فقط.",
+      "localDragBlocked": "لا يمكن إفلات التمييزات المحلية فقط مباشرة على لوحة. استخدم «إضافة إلى لوحة» للتأكيد."
+    },
+    "canvas": {
+      "showFullPage": "عرض الصفحة الكاملة",
+      "showExcerpt": "عرض المقتطف",
+      "fullPageBadge": "صفحة كاملة",
+      "loadingFullPage": "جارٍ تحميل الصفحة {page}…",
+      "fullPageAlt": "معاينة سياق الصفحة {page}"
     }
   }
 }

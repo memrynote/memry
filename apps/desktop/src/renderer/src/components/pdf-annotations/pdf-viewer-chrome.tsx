@@ -230,8 +230,9 @@ export interface PdfViewerToolbarProps {
   onChoosePageMode: (mode: PdfPageMode) => void
   adaptToTheme: boolean
   onToggleAdaptToTheme: (checked: boolean) => void
-  /** Back-to-note origin title when arrived via a `memry://pdf-highlight/<id>` jump (`C3`). */
+  /** Back-to-origin title when arrived via a `memry://pdf-highlight/<id>` jump (`C3`, `G3`). */
   backOriginTitle?: string | null
+  backOriginKind?: 'note' | 'canvas' | null
   onBackToOrigin?: () => void
   /** Effective PDF source privacy boundary (`H6`). */
   sourcePrivacy?: PdfHighlightSourcePrivacyView
@@ -271,6 +272,7 @@ export function PdfViewerToolbar({
   adaptToTheme,
   onToggleAdaptToTheme,
   backOriginTitle = null,
+  backOriginKind = 'note',
   onBackToOrigin,
   sourcePrivacy,
   onKeepLocal,
@@ -301,7 +303,10 @@ export function PdfViewerToolbar({
             type="button"
             variant="outline"
             size="sm"
-            data-testid="pdf-back-to-note-btn"
+            data-testid={
+              backOriginKind === 'canvas' ? 'pdf-back-to-canvas-btn' : 'pdf-back-to-note-btn'
+            }
+            data-origin-kind={backOriginKind ?? 'note'}
             onClick={onBackToOrigin}
             className="h-7 shrink-0 gap-1.5 px-2 text-xs"
             title={t('pdfAnnotations.navigation.backToNote', { title: backOriginTitle })}

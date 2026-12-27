@@ -2522,6 +2522,31 @@
       "empty": "尚未在任何笔记中引用",
       "loading": "加载中…",
       "untitledCanvas": "未命名画布"
+    },
+    "addToCanvas": {
+      "menuAction": "添加到画布…",
+      "title": "将高亮添加到画布",
+      "description": "将来自 {source}（第 {page} 页）的关联卡片放置到画布上。",
+      "searchPlaceholder": "搜索画布或输入新画布名称…",
+      "listAria": "目标画布",
+      "createNew": "新建画布",
+      "createNamed": "新建画布“{name}”",
+      "addAction": "添加到画布",
+      "createAndAddAction": "新建并添加",
+      "addedToast": "已添加到 {title}",
+      "alreadyOnCanvasToast": "已在 {title} 中",
+      "openCanvas": "打开画布",
+      "addFailed": "无法将高亮添加到画布。",
+      "excludedBlocked": "无法将已排除来源中的高亮添加到画布。",
+      "confirmLocalIntoCanvas": "我了解此画布将链接到仅本地保存的 PDF 高亮。",
+      "localDragBlocked": "无法将仅本地高亮直接拖放到画布上。请使用“添加到画布”进行确认。"
+    },
+    "canvas": {
+      "showFullPage": "显示完整页面",
+      "showExcerpt": "显示摘录",
+      "fullPageBadge": "完整页面",
+      "loadingFullPage": "正在加载第 {page} 页…",
+      "fullPageAlt": "第 {page} 页上下文预览"
     }
   }
 }

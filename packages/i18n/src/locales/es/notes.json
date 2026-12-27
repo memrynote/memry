@@ -2522,6 +2522,31 @@
       "empty": "Aún no está referenciado en ninguna nota",
       "loading": "Cargando…",
       "untitledCanvas": "Lienzo sin título"
+    },
+    "addToCanvas": {
+      "menuAction": "Añadir a lienzo…",
+      "title": "Añadir resaltado al lienzo",
+      "description": "Coloca una tarjeta vinculada de {source} (p. {page}) en un lienzo.",
+      "searchPlaceholder": "Buscar lienzos o nombrar uno nuevo…",
+      "listAria": "Lienzos de destino",
+      "createNew": "Crear nuevo lienzo",
+      "createNamed": "Crear lienzo «{name}»",
+      "addAction": "Añadir al lienzo",
+      "createAndAddAction": "Crear y añadir",
+      "addedToast": "Añadido a {title}",
+      "alreadyOnCanvasToast": "Ya está en {title}",
+      "openCanvas": "Abrir lienzo",
+      "addFailed": "No se pudo añadir el resaltado al lienzo.",
+      "excludedBlocked": "Los resaltados de una fuente excluida no se pueden añadir a lienzos.",
+      "confirmLocalIntoCanvas": "Entiendo que este lienzo enlazará a un resaltado de PDF solo local.",
+      "localDragBlocked": "Los resaltados solo locales no se pueden soltar directamente en un lienzo. Usa Añadir a lienzo para confirmar."
+    },
+    "canvas": {
+      "showFullPage": "Mostrar página completa",
+      "showExcerpt": "Mostrar extracto",
+      "fullPageBadge": "Página completa",
+      "loadingFullPage": "Cargando página {page}…",
+      "fullPageAlt": "Vista previa de contexto de la página {page}"
     }
   }
 }

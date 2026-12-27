@@ -660,7 +660,8 @@
       "bulkLoadFailed": "無法載入項目",
       "bulkAdded": "{count, plural, other {已新增 # 張卡片}}",
       "bulkAddedSkipped": "{count, plural, other {已新增 # 張卡片}} · {skipped} 個已在畫布上",
-      "bulkAllOnCanvas": "{count, plural, =1 {已在此畫布上} other {全部 # 個項目都已在此畫布上}}"
+      "bulkAllOnCanvas": "{count, plural, =1 {已在此畫布上} other {全部 # 個項目都已在此畫布上}}",
+      "addGroupPdfHighlights": "PDF 螢光標記"
     },
     "cluster": {
       "button": "建議分組",

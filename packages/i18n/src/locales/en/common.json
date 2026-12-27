@@ -660,7 +660,8 @@
       "bulkLoadFailed": "Could not load items",
       "bulkAdded": "{count, plural, one {Added # card} other {Added # cards}}",
       "bulkAddedSkipped": "{count, plural, one {Added # card} other {Added # cards}} · {skipped} already on canvas",
-      "bulkAllOnCanvas": "{count, plural, one {Already on this canvas} other {All # are already on this canvas}}"
+      "bulkAllOnCanvas": "{count, plural, one {Already on this canvas} other {All # are already on this canvas}}",
+      "addGroupPdfHighlights": "PDF highlights"
     },
     "cluster": {
       "button": "Suggest groups",

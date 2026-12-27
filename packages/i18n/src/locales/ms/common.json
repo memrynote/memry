@@ -660,7 +660,8 @@
       "bulkLoadFailed": "Tidak dapat memuatkan item",
       "bulkAdded": "{count, plural, other {# kad ditambah}}",
       "bulkAddedSkipped": "{count, plural, other {# kad ditambah}} · {skipped} sudah ada pada kanvas",
-      "bulkAllOnCanvas": "{count, plural, one {Sudah ada pada kanvas ini} other {Kesemua # sudah ada pada kanvas ini}}"
+      "bulkAllOnCanvas": "{count, plural, one {Sudah ada pada kanvas ini} other {Kesemua # sudah ada pada kanvas ini}}",
+      "addGroupPdfHighlights": "Sorotan PDF"
     },
     "cluster": {
       "button": "Cadangkan kumpulan",

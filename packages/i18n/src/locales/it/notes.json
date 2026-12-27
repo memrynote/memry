@@ -2522,6 +2522,31 @@
       "empty": "Nessun riferimento in altre note",
       "loading": "Caricamento…",
       "untitledCanvas": "Lavagna senza titolo"
+    },
+    "addToCanvas": {
+      "menuAction": "Aggiungi a canvas…",
+      "title": "Aggiungi evidenziazione al canvas",
+      "description": "Posiziona una scheda collegata da {source} (p. {page}) su un canvas.",
+      "searchPlaceholder": "Cerca canvas o dai un nome a uno nuovo…",
+      "listAria": "Canvas di destinazione",
+      "createNew": "Crea nuovo canvas",
+      "createNamed": "Crea canvas “{name}”",
+      "addAction": "Aggiungi al canvas",
+      "createAndAddAction": "Crea e aggiungi",
+      "addedToast": "Aggiunto a {title}",
+      "alreadyOnCanvasToast": "Già presente in {title}",
+      "openCanvas": "Apri canvas",
+      "addFailed": "Impossibile aggiungere l’evidenziazione al canvas.",
+      "excludedBlocked": "Le evidenziazioni provenienti da una fonte esclusa non possono essere aggiunte ai canvas.",
+      "confirmLocalIntoCanvas": "Comprendo che questo canvas includerà un collegamento a un’evidenziazione PDF solo locale.",
+      "localDragBlocked": "Le evidenziazioni solo locali non possono essere trascinate direttamente su un canvas. Usa Aggiungi a canvas per confermare."
+    },
+    "canvas": {
+      "showFullPage": "Mostra pagina intera",
+      "showExcerpt": "Mostra estratto",
+      "fullPageBadge": "Pagina intera",
+      "loadingFullPage": "Caricamento pagina {page}…",
+      "fullPageAlt": "Anteprima del contesto della pagina {page}"
     }
   }
 }

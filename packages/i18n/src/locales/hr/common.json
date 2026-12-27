@@ -660,7 +660,8 @@
       "bulkLoadFailed": "Nije moguće učitati stavke",
       "bulkAdded": "{count, plural, one {Dodana # kartica} few {Dodane # kartice} other {Dodano # kartica}}",
       "bulkAddedSkipped": "{count, plural, one {Dodana # kartica} few {Dodane # kartice} other {Dodano # kartica}} · {skipped} već na platnu",
-      "bulkAllOnCanvas": "{count, plural, =1 {Već je na ovom platnu} one {Svih # već je na ovom platnu} few {Sve # već su na ovom platnu} other {Svih # već je na ovom platnu}}"
+      "bulkAllOnCanvas": "{count, plural, =1 {Već je na ovom platnu} one {Svih # već je na ovom platnu} few {Sve # već su na ovom platnu} other {Svih # već je na ovom platnu}}",
+      "addGroupPdfHighlights": "PDF isticanja"
     },
     "cluster": {
       "button": "Predloži grupe",

@@ -79,3 +79,17 @@ export function sameViewport(a: CanvasViewport | null, b: CanvasViewport | null)
   if (a === null || b === null) return a === b
   return a.scrollX === b.scrollX && a.scrollY === b.scrollY && a.zoom === b.zoom
 }
+
+/** Excalidraw appState camera slice built from a validated viewport. */
+export function viewportAppState(viewport: CanvasViewport): {
+  scrollX: number
+  scrollY: number
+  zoom: { value: never }
+} {
+  return {
+    scrollX: viewport.scrollX,
+    scrollY: viewport.scrollY,
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Excalidraw brands NormalizedZoomValue internally
+    zoom: { value: viewport.zoom as never }
+  }
+}

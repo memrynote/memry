@@ -660,7 +660,8 @@
       "bulkLoadFailed": "Öğeler yüklenemedi",
       "bulkAdded": "{count, plural, one {# kart eklendi} other {# kart eklendi}}",
       "bulkAddedSkipped": "{count, plural, one {# kart eklendi} other {# kart eklendi}} · {skipped} tanesi zaten tuvalde",
-      "bulkAllOnCanvas": "{count, plural, one {Zaten bu tuvalde} other {# öğenin tümü zaten bu tuvalde}}"
+      "bulkAllOnCanvas": "{count, plural, one {Zaten bu tuvalde} other {# öğenin tümü zaten bu tuvalde}}",
+      "addGroupPdfHighlights": "PDF vurguları"
     },
     "cluster": {
       "button": "Grup öner",

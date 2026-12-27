@@ -25,6 +25,11 @@ import type { NoteLockReason } from './canvas-note-lock'
 import type { CanvasEntityState } from './use-canvas-entities'
 import { CanvasCardBody } from './canvas-card-body'
 import { CanvasCardSummary } from './canvas-card-summary'
+import {
+  isPdfHighlightNonReadyState,
+  PdfHighlightCanvasCardView,
+  PdfHighlightNonReadyCardView
+} from './canvas-pdf-highlight-card'
 
 /** Marks the scroll container the overlay's wheel handler drives. */
 export const CARD_SCROLL_ATTR = 'data-canvas-card-scroll'
@@ -33,6 +38,7 @@ interface CanvasCardProps {
   cardRef: CanvasCardRef
   state: CanvasEntityState | undefined
   onRedirect: (cardRef: CanvasCardRef) => void
+  onTogglePdfDisplayMode?: (cardRef: CanvasCardRef) => void
   /**
    * False when the layer is in level-of-detail fallback (zoomed far out or too
    * many cards mounted) — the card draws the cheap summary instead.
@@ -51,6 +57,7 @@ const CanvasCardInner = ({
   cardRef,
   state,
   onRedirect,
+  onTogglePdfDisplayMode,
   rich = true,
   locked
 }: CanvasCardProps): React.JSX.Element => {
@@ -63,13 +70,20 @@ const CanvasCardInner = ({
   }
 
   const dangling = state?.status === 'dangling'
+  const pdfNonReady = isPdfHighlightNonReadyState(state) ? state : null
   const ready = state?.status === 'ready' ? state : null
+  const readyPdfHighlight = ready?.kind === 'pdf_highlight' ? ready : null
+  const showRedirectButton = !pdfNonReady
 
   return (
     <div
       className={cn(
         'group/card pointer-events-none relative flex h-full w-full flex-col overflow-hidden rounded-md border bg-white text-start shadow-sm dark:bg-zinc-900',
-        dangling ? 'border-dashed border-destructive/50' : 'border-border'
+        dangling || pdfNonReady?.status === 'pdf_highlight_missing'
+          ? 'border-dashed border-destructive/50'
+          : pdfNonReady
+            ? 'border-dashed border-border'
+            : 'border-border'
       )}
       data-canvas-card-id={cardRef.elementId}
       data-canvas-card-entity={`${cardRef.entityType}:${cardRef.entityId}`}
@@ -77,18 +91,22 @@ const CanvasCardInner = ({
       data-canvas-card-locked={locked ? 'true' : undefined}
     >
       {/* Redirect button — the one interactive region on an idle card. */}
-      <button
-        type="button"
-        data-canvas-redirect=""
-        onClick={handleRedirect}
-        onPointerDown={(e) => e.stopPropagation()}
-        className="pointer-events-auto absolute end-1.5 top-1.5 z-10 flex size-6 items-center justify-center rounded-md bg-background/70 text-text-secondary opacity-0 shadow-sm transition-opacity hover:bg-muted hover:text-foreground focus-visible:opacity-100 group-hover/card:opacity-100"
-        aria-label={t('canvas.card.open')}
-      >
-        <ArrowUpRight className="size-3.5" aria-hidden="true" />
-      </button>
+      {showRedirectButton ? (
+        <button
+          type="button"
+          data-canvas-redirect=""
+          onClick={handleRedirect}
+          onPointerDown={(e) => e.stopPropagation()}
+          className="pointer-events-auto absolute end-1.5 top-1.5 z-10 flex size-6 items-center justify-center rounded-md bg-background/70 text-text-secondary opacity-0 shadow-sm transition-opacity hover:bg-muted hover:text-foreground focus-visible:opacity-100 group-hover/card:opacity-100"
+          aria-label={t('canvas.card.open')}
+        >
+          <ArrowUpRight className="size-3.5" aria-hidden="true" />
+        </button>
+      ) : null}
 
-      {dangling ? (
+      {pdfNonReady ? (
+        <PdfHighlightNonReadyCardView state={pdfNonReady} />
+      ) : dangling ? (
         <div className="flex h-full flex-col items-center justify-center gap-1.5 p-3 text-center">
           <AlertTriangle className="size-4 text-destructive/70" aria-hidden="true" />
           <span className="text-xs text-text-tertiary">{t('canvas.card.deleted')}</span>
@@ -97,6 +115,15 @@ const CanvasCardInner = ({
         <div className="flex h-full items-center justify-center p-3">
           <span className="text-xs text-text-tertiary">{t('canvas.card.loading')}</span>
         </div>
+      ) : rich && readyPdfHighlight ? (
+        <PdfHighlightCanvasCardView
+          cardRef={cardRef}
+          state={readyPdfHighlight}
+          displayMode={cardRef.pdfDisplayMode ?? 'excerpt'}
+          onToggleDisplayMode={onTogglePdfDisplayMode}
+          onRedirect={onRedirect}
+          scrollAttrName={CARD_SCROLL_ATTR}
+        />
       ) : rich ? (
         <div
           {...{ [CARD_SCROLL_ATTR]: cardRef.elementId }}

@@ -2522,6 +2522,31 @@
       "empty": "尚未在任何筆記中引用",
       "loading": "載入中…",
       "untitledCanvas": "未命名畫布"
+    },
+    "addToCanvas": {
+      "menuAction": "加入畫布…",
+      "title": "將螢光標記加入畫布",
+      "description": "將來自 {source}（第 {page} 頁）的連結卡片放到畫布上。",
+      "searchPlaceholder": "搜尋畫布或輸入新畫布名稱…",
+      "listAria": "目標畫布",
+      "createNew": "建立新畫布",
+      "createNamed": "建立畫布「{name}」",
+      "addAction": "加入畫布",
+      "createAndAddAction": "建立並加入",
+      "addedToast": "已加入 {title}",
+      "alreadyOnCanvasToast": "已在 {title} 中",
+      "openCanvas": "開啟畫布",
+      "addFailed": "無法將螢光標記加入畫布。",
+      "excludedBlocked": "無法將已排除來源中的螢光標記加入畫布。",
+      "confirmLocalIntoCanvas": "我瞭解此畫布將連結至僅限本機的 PDF 螢光標記。",
+      "localDragBlocked": "無法將僅限本機的螢光標記直接拖放到畫布上。請使用「加入畫布」來確認。"
+    },
+    "canvas": {
+      "showFullPage": "顯示完整頁面",
+      "showExcerpt": "顯示摘錄",
+      "fullPageBadge": "完整頁面",
+      "loadingFullPage": "正在載入第 {page} 頁…",
+      "fullPageAlt": "第 {page} 頁上下文預覽"
     }
   }
 }

@@ -660,7 +660,8 @@
       "bulkLoadFailed": "項目を読み込めませんでした",
       "bulkAdded": "{count, plural, other {# 枚のカードを追加しました}}",
       "bulkAddedSkipped": "{count, plural, other {# 枚のカードを追加しました}} · {skipped} 件はすでにキャンバス上にあります",
-      "bulkAllOnCanvas": "{count, plural, =1 {すでにこのキャンバス上にあります} other {# 件すべてがすでにこのキャンバス上にあります}}"
+      "bulkAllOnCanvas": "{count, plural, =1 {すでにこのキャンバス上にあります} other {# 件すべてがすでにこのキャンバス上にあります}}",
+      "addGroupPdfHighlights": "PDFハイライト"
     },
     "cluster": {
       "button": "グループを提案",

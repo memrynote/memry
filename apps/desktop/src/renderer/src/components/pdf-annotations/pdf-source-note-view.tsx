@@ -9,7 +9,7 @@
 
 import { useMemo } from 'react'
 import type { PDFDocumentProxy as PdfDocumentProxy } from 'pdfjs-dist'
-import { ArrowLeft, ArrowUpRight, Crop, FilePlus, MessageCircle } from '@/lib/icons'
+import { ArrowLeft, ArrowUpRight, Crop, FilePlus, MessageCircle, PenTool } from '@/lib/icons'
 import { Button } from '@/components/ui/button'
 import { useT } from '@memry/i18n/renderer'
 import type { PdfHighlight } from '@/services/pdf-highlights-service'
@@ -27,6 +27,7 @@ interface PdfSourceNoteViewProps {
   onBackToPdf: () => void
   onJumpToPassage: (highlight: PdfHighlight) => void
   onAddToNote: (highlight: PdfHighlight) => void
+  onAddToCanvas?: (highlight: PdfHighlight) => void
 }
 
 export function PdfSourceNoteView({
@@ -38,7 +39,8 @@ export function PdfSourceNoteView({
   isDarkTheme = false,
   onBackToPdf,
   onJumpToPassage,
-  onAddToNote
+  onAddToNote,
+  onAddToCanvas
 }: PdfSourceNoteViewProps): React.JSX.Element {
   const { t } = useT('notes')
   const pageGroups = useMemo(() => groupHighlightsByPage(highlights), [highlights])
@@ -186,6 +188,18 @@ export function PdfSourceNoteView({
                             <FilePlus className="h-3.5 w-3.5" />
                             <span>{t('pdfAnnotations.inspector.addToNote')}</span>
                           </button>
+
+                          {onAddToCanvas && (
+                            <button
+                              type="button"
+                              data-testid="pdf-source-note-add-to-canvas-btn"
+                              onClick={() => onAddToCanvas(highlight)}
+                              className="inline-flex items-center gap-1 text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground focus-visible:rounded"
+                            >
+                              <PenTool className="h-3.5 w-3.5" />
+                              <span>{t('pdfAnnotations.addToCanvas.menuAction')}</span>
+                            </button>
+                          )}
                         </div>
                       </article>
                     )

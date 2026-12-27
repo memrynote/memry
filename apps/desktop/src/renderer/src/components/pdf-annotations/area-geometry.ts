@@ -20,8 +20,18 @@ export const MIN_AREA_EXTENT = 0.015
 const MAX_CROP_CACHE_ENTRIES = 64
 const TARGET_THUMBNAIL_WIDTH_PX = 480
 const MAX_CROP_RENDER_SCALE = 3
+const MAX_FULL_PAGE_CACHE_ENTRIES = 32
+const TARGET_FULL_PAGE_WIDTH_PX = 840
+const MAX_FULL_PAGE_RENDER_SCALE = 2
 
 const cropCache = new Map<string, string>()
+
+export interface FullPagePreviewResult {
+  readonly dataUrl: string
+  readonly aspectRatio: number
+}
+
+const fullPageCache = new Map<string, FullPagePreviewResult>()
 
 function clamp01(value: number): number {
   if (!Number.isFinite(value) || value <= 0) return 0
@@ -200,6 +210,66 @@ export async function renderAreaCropDataUrl(
   if (dataUrl?.startsWith('data:image/')) {
     setCachedAreaCrop(cacheKey, dataUrl)
     return dataUrl
+  }
+  return null
+}
+
+export function buildFullPageCacheKey(sourceKey: string, page: number): string {
+  return `${sourceKey}:fullpage:p${page}`
+}
+
+export function getCachedFullPagePreview(cacheKey: string): FullPagePreviewResult | null {
+  return fullPageCache.get(cacheKey) ?? null
+}
+
+function setCachedFullPagePreview(cacheKey: string, result: FullPagePreviewResult): void {
+  if (fullPageCache.has(cacheKey)) {
+    fullPageCache.delete(cacheKey)
+  } else if (fullPageCache.size >= MAX_FULL_PAGE_CACHE_ENTRIES) {
+    const oldestKey = fullPageCache.keys().next().value
+    if (oldestKey !== undefined) fullPageCache.delete(oldestKey)
+  }
+  fullPageCache.set(cacheKey, result)
+}
+
+/**
+ * Renders a full PDF page preview for canvas full-page context mode (`D6`).
+ * Highlight overlays are painted separately in normalized `[0, 1]` coordinates
+ * so live recoloring (`H2`) updates instantaneously without re-rendering PDF bytes.
+ */
+export async function renderFullPagePreviewDataUrl(
+  pdfDocument: PdfDocumentProxy,
+  pageNumber: number,
+  cacheKey: string
+): Promise<FullPagePreviewResult | null> {
+  const cached = getCachedFullPagePreview(cacheKey)
+  if (cached) return cached
+  if (typeof document === 'undefined' || typeof pdfDocument.getPage !== 'function') return null
+
+  const page = await pdfDocument.getPage(pageNumber)
+  if (!page || typeof page.render !== 'function') return null
+
+  const baseViewport = page.getViewport({ scale: 1 })
+  if (baseViewport.width <= 0 || baseViewport.height <= 0) return null
+
+  const aspectRatio = baseViewport.width / baseViewport.height
+  const desiredScale = TARGET_FULL_PAGE_WIDTH_PX / Math.max(1, baseViewport.width)
+  const renderScale = Math.min(Math.max(1, desiredScale), MAX_FULL_PAGE_RENDER_SCALE)
+  const viewport = page.getViewport({ scale: renderScale })
+
+  const pageCanvas = document.createElement('canvas')
+  pageCanvas.width = Math.max(1, Math.round(viewport.width))
+  pageCanvas.height = Math.max(1, Math.round(viewport.height))
+  const pageCtx = pageCanvas.getContext('2d')
+  if (!pageCtx) return null
+
+  await page.render({ canvasContext: pageCtx, canvas: pageCanvas, viewport }).promise
+
+  const dataUrl = pageCanvas.toDataURL('image/png')
+  if (dataUrl?.startsWith('data:image/')) {
+    const result: FullPagePreviewResult = { dataUrl, aspectRatio }
+    setCachedFullPagePreview(cacheKey, result)
+    return result
   }
   return null
 }

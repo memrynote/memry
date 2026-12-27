@@ -2522,6 +2522,31 @@
       "empty": "Ikke refereret i nogen noter endnu",
       "loading": "Indlæser…",
       "untitledCanvas": "Unavngivet lærred"
+    },
+    "addToCanvas": {
+      "menuAction": "Føj til lærred…",
+      "title": "Føj fremhævning til lærred",
+      "description": "Placer et linket kort fra {source} (s. {page}) på et lærred.",
+      "searchPlaceholder": "Søg i lærreder eller navngiv et nyt…",
+      "listAria": "Mållærreder",
+      "createNew": "Opret nyt lærred",
+      "createNamed": "Opret lærredet “{name}”",
+      "addAction": "Føj til lærred",
+      "createAndAddAction": "Opret og tilføj",
+      "addedToast": "Føjet til {title}",
+      "alreadyOnCanvasToast": "Allerede på {title}",
+      "openCanvas": "Åbn lærred",
+      "addFailed": "Kunne ikke føje fremhævningen til lærredet.",
+      "excludedBlocked": "Fremhævninger fra en udeladt kilde kan ikke føjes til lærreder.",
+      "confirmLocalIntoCanvas": "Jeg forstår, at dette lærred vil linke til en kun-lokal PDF-fremhævning.",
+      "localDragBlocked": "Kun-lokale fremhævninger kan ikke slippes direkte på et lærred. Brug Føj til lærred for at bekræfte."
+    },
+    "canvas": {
+      "showFullPage": "Vis hel side",
+      "showExcerpt": "Vis uddrag",
+      "fullPageBadge": "Hel side",
+      "loadingFullPage": "Indlæser side {page}…",
+      "fullPageAlt": "Kontekstforhåndsvisning af side {page}"
     }
   }
 }

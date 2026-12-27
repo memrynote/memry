@@ -2522,6 +2522,31 @@
       "empty": "Ainda não referenciado em notas",
       "loading": "Carregando…",
       "untitledCanvas": "Tela sem título"
+    },
+    "addToCanvas": {
+      "menuAction": "Adicionar ao canvas…",
+      "title": "Adicionar destaque ao canvas",
+      "description": "Coloque um cartão vinculado de {source} (p. {page}) em um canvas.",
+      "searchPlaceholder": "Pesquisar canvases ou nomear um novo…",
+      "listAria": "Canvases de destino",
+      "createNew": "Criar novo canvas",
+      "createNamed": "Criar canvas “{name}”",
+      "addAction": "Adicionar ao canvas",
+      "createAndAddAction": "Criar e adicionar",
+      "addedToast": "Adicionado a {title}",
+      "alreadyOnCanvasToast": "Já está em {title}",
+      "openCanvas": "Abrir canvas",
+      "addFailed": "Não foi possível adicionar o destaque ao canvas.",
+      "excludedBlocked": "Destaques de uma fonte excluída não podem ser adicionados a canvases.",
+      "confirmLocalIntoCanvas": "Entendo que este canvas terá um link para um destaque de PDF somente local.",
+      "localDragBlocked": "Destaques somente locais não podem ser soltos diretamente em um canvas. Use Adicionar ao canvas para confirmar."
+    },
+    "canvas": {
+      "showFullPage": "Mostrar página inteira",
+      "showExcerpt": "Mostrar trecho",
+      "fullPageBadge": "Página inteira",
+      "loadingFullPage": "Carregando página {page}…",
+      "fullPageAlt": "Prévia de contexto da página {page}"
     }
   }
 }

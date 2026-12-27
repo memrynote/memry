@@ -76,6 +76,50 @@ fn refs_cover_every_card_type_deduped_in_order() {
 }
 
 #[test]
+fn pdf_highlight_cards_extract_refs_edges_summary_and_preserve_forward_compat() {
+    let elements = json!([
+        card("H1", "pdf_highlight", "hl-1"),
+        card("N1", "note", "note-1"),
+        card("FUTURE", "future_card_v9", "f-1"),
+        arrow("a1", "H1", "N1"),
+        arrow("a2", "H1", "FUTURE"),
+    ]);
+    let raw = scene(elements);
+    assert_eq!(
+        entity_refs(&raw),
+        vec![entity("pdf_highlight", "hl-1"), entity("note", "note-1")]
+    );
+    assert_eq!(
+        entity_edges(&raw),
+        vec![CanvasEntityEdge {
+            arrow_id: "a1".into(),
+            source: entity("pdf_highlight", "hl-1"),
+            target: entity("note", "note-1"),
+        }]
+    );
+    let sum = summarize(&raw);
+    assert_eq!(
+        sum.items,
+        vec![entity("pdf_highlight", "hl-1"), entity("note", "note-1")]
+    );
+    let read = read_elements(&raw);
+    let hl_view = read
+        .elements
+        .iter()
+        .find(|el| el.id == "H1")
+        .expect("pdf_highlight element view");
+    assert_eq!(hl_view.entity_type.as_deref(), Some("pdf_highlight"));
+    assert_eq!(hl_view.entity_id.as_deref(), Some("hl-1"));
+    let future_view = read
+        .elements
+        .iter()
+        .find(|el| el.id == "FUTURE")
+        .expect("unknown future element stays readable as a plain rectangle");
+    assert_eq!(future_view.entity_type, None);
+    assert_eq!(future_view.entity_id, None);
+}
+
+#[test]
 fn refs_ignore_deleted_elements_non_rectangles_and_invalid_custom_data() {
     let elements = json!([
         {"id": "a", "type": "rectangle", "isDeleted": true, "customData": {"entityType": "note", "entityId": "n1"}},

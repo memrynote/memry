@@ -55,7 +55,9 @@ vi.mock('@memry/i18n/renderer', () => ({
   useT: () => ({ t: (key: string) => key.split('.').at(-1) ?? key })
 }))
 vi.mock('react-i18next', () => ({ getI18n: () => ({ getFixedT: () => (k: string) => k }) }))
-const toastMock = vi.hoisted(() => Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn() }))
+const toastMock = vi.hoisted(() =>
+  Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn(), warning: vi.fn() })
+)
 vi.mock('sonner', () => ({ toast: toastMock }))
 
 const mocks = vi.hoisted(() => {
@@ -68,6 +70,7 @@ const mocks = vi.hoisted(() => {
     notesCreate: vi.fn(),
     notesGet: vi.fn(),
     notesGetFile: vi.fn(),
+    resolvePdfHighlightReference: vi.fn(),
     entities: new Map<string, unknown>(),
     lockReason: null as string | null,
     // Cached per lockReason value so the returned reference is stable across
@@ -103,6 +106,11 @@ vi.mock('@/services/notes-service', () => ({
     // A new card is sized from the note's body, so placement reads it first.
     get: (id: string) => mocks.notesGet(id),
     getFile: (id: string) => mocks.notesGetFile(id)
+  }
+}))
+vi.mock('@/services/pdf-highlights-service', () => ({
+  pdfHighlightsService: {
+    resolveReference: (id: string) => mocks.resolvePdfHighlightReference(id)
   }
 }))
 vi.mock('./use-canvas-entities', async () => {
@@ -149,17 +157,37 @@ vi.mock('./canvas-note-body', () => ({
 vi.mock('./canvas-add-card-dialog', () => ({
   CanvasAddCardDialog: ({
     open,
+    onPick,
     onCreateNote,
     onReveal,
     onAddAll
   }: {
     open: boolean
+    onPick: (entityType: string, entityId: string) => void
     onCreateNote: (title: string) => void
     onReveal: (entityType: string, entityId: string) => void
     onAddAll: (refs: { entityType: string; entityId: string }[]) => void
   }) =>
     open ? (
       <>
+        <button
+          data-testid="stub-pick-pdf-local"
+          onClick={() => onPick('pdf_highlight', 'hl-local')}
+        >
+          pick local pdf highlight
+        </button>
+        <button
+          data-testid="stub-pick-pdf-excluded"
+          onClick={() => onPick('pdf_highlight', 'hl-excluded')}
+        >
+          pick excluded pdf highlight
+        </button>
+        <button
+          data-testid="stub-pick-pdf-syncable"
+          onClick={() => onPick('pdf_highlight', 'hl-syncable')}
+        >
+          pick syncable pdf highlight
+        </button>
         <button
           data-testid="stub-add-all"
           onClick={() =>
@@ -1209,5 +1237,89 @@ describe('CanvasCardLayer — recompute scoping', () => {
     act(flushFrames)
 
     expect(passes()).toBe(passesBefore)
+  })
+})
+
+describe('CanvasCardLayer PDF highlight privacy guards (H6)', () => {
+  beforeEach(() => {
+    toastMock.mockClear()
+    toastMock.warning.mockClear()
+    toastMock.error.mockClear()
+    mocks.resolvePdfHighlightReference.mockReset()
+  })
+
+  it('blocks picking or dropping local_only and excluded PDF highlights from CanvasAddCardDialog', async () => {
+    const { api, updateScene } = makeApi([])
+    const wrapper = document.createElement('div')
+    document.body.appendChild(wrapper)
+
+    function TestOverlay() {
+      const wrapperRef = useRef<HTMLDivElement | null>(wrapper)
+      return (
+        <CanvasCardLayer excalidrawAPI={api} wrapperRef={wrapperRef} onSceneMutated={() => {}} />
+      )
+    }
+
+    mocks.resolvePdfHighlightReference.mockImplementation(async (id: string) => {
+      if (id === 'hl-local') {
+        return {
+          status: 'active',
+          privacy: 'local_only',
+          highlight: { id, kind: 'text' }
+        }
+      }
+      if (id === 'hl-excluded') {
+        return { status: 'excluded' }
+      }
+      return {
+        status: 'active',
+        privacy: 'syncable',
+        highlight: { id, kind: 'text' }
+      }
+    })
+
+    const { unmount } = render(<TestOverlay />)
+    fireEvent.click(screen.getByTestId('canvas-add-card'))
+
+    // Picking local_only via Add-Card dialog must block and warn, never add a card.
+    fireEvent.click(screen.getByTestId('stub-pick-pdf-local'))
+    await waitFor(() =>
+      expect(toastMock.warning).toHaveBeenCalledWith('pdfAnnotations.addToCanvas.localDragBlocked')
+    )
+    expect(updateScene).not.toHaveBeenCalled()
+
+    // Picking excluded via Add-Card dialog must block and warn, never add a card.
+    fireEvent.click(screen.getByTestId('stub-pick-pdf-excluded'))
+    await waitFor(() =>
+      expect(toastMock.warning).toHaveBeenCalledWith('pdfAnnotations.addToCanvas.excludedBlocked')
+    )
+    expect(updateScene).not.toHaveBeenCalled()
+
+    // Drag-dropping CANVAS_ITEM_DRAG_MIME for a local_only highlight must also block and warn.
+    toastMock.warning.mockClear()
+    const dropEvent = new Event('drop', { bubbles: true, cancelable: true }) as DragEvent
+    Object.defineProperty(dropEvent, 'clientX', { value: 200 })
+    Object.defineProperty(dropEvent, 'clientY', { value: 200 })
+    Object.defineProperty(dropEvent, 'dataTransfer', {
+      value: {
+        types: [CANVAS_ITEM_DRAG_MIME],
+        getData: (type: string) =>
+          type === CANVAS_ITEM_DRAG_MIME
+            ? JSON.stringify({ entityType: 'pdf_highlight', entityId: 'hl-local' })
+            : ''
+      }
+    })
+    wrapper.dispatchEvent(dropEvent)
+    await waitFor(() =>
+      expect(toastMock.warning).toHaveBeenCalledWith('pdfAnnotations.addToCanvas.localDragBlocked')
+    )
+    expect(updateScene).not.toHaveBeenCalled()
+
+    // Picking a syncable highlight places the card normally.
+    fireEvent.click(screen.getByTestId('stub-pick-pdf-syncable'))
+    await waitFor(() => expect(updateScene).toHaveBeenCalledTimes(1))
+
+    unmount()
+    wrapper.remove()
   })
 })

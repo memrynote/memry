@@ -32,7 +32,14 @@ export { CanvasChannels }
  * out of `canvas_entity_refs`. That is what lets a canvas carrying a newer kind
  * open, save and sync on an older build without losing the card.
  */
-export const CANVAS_ENTITY_TYPES = ['note', 'task', 'calendar_event', 'project', 'file'] as const
+export const CANVAS_ENTITY_TYPES = [
+  'note',
+  'task',
+  'calendar_event',
+  'project',
+  'file',
+  'pdf_highlight'
+] as const
 export type CanvasEntityType = (typeof CANVAS_ENTITY_TYPES)[number]
 
 /**

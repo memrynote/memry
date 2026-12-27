@@ -2522,6 +2522,31 @@
       "empty": "Chưa được tham chiếu trong ghi chú nào",
       "loading": "Đang tải…",
       "untitledCanvas": "Bảng vẽ chưa đặt tên"
+    },
+    "addToCanvas": {
+      "menuAction": "Thêm vào bảng vẽ…",
+      "title": "Thêm đánh dấu vào bảng vẽ",
+      "description": "Đặt thẻ được liên kết từ {source} (tr. {page}) lên bảng vẽ.",
+      "searchPlaceholder": "Tìm bảng vẽ hoặc đặt tên bảng mới…",
+      "listAria": "Bảng vẽ đích",
+      "createNew": "Tạo bảng vẽ mới",
+      "createNamed": "Tạo bảng vẽ “{name}”",
+      "addAction": "Thêm vào bảng vẽ",
+      "createAndAddAction": "Tạo và thêm",
+      "addedToast": "Đã thêm vào {title}",
+      "alreadyOnCanvasToast": "Đã có trên {title}",
+      "openCanvas": "Mở bảng vẽ",
+      "addFailed": "Không thể thêm đánh dấu vào bảng vẽ.",
+      "excludedBlocked": "Không thể thêm đánh dấu từ nguồn bị loại trừ vào bảng vẽ.",
+      "confirmLocalIntoCanvas": "Tôi hiểu bảng vẽ này sẽ liên kết tới một đánh dấu PDF chỉ lưu cục bộ.",
+      "localDragBlocked": "Không thể thả trực tiếp đánh dấu chỉ lưu cục bộ lên bảng vẽ. Hãy dùng Thêm vào bảng vẽ để xác nhận."
+    },
+    "canvas": {
+      "showFullPage": "Hiển thị toàn trang",
+      "showExcerpt": "Hiển thị trích đoạn",
+      "fullPageBadge": "Toàn trang",
+      "loadingFullPage": "Đang tải trang {page}…",
+      "fullPageAlt": "Xem trước ngữ cảnh trang {page}"
     }
   }
 }

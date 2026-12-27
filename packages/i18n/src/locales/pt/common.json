@@ -660,7 +660,8 @@
       "bulkLoadFailed": "Não foi possível carregar os itens",
       "bulkAdded": "{count, plural, one {# cartão adicionado} other {# cartões adicionados}}",
       "bulkAddedSkipped": "{count, plural, one {# cartão adicionado} other {# cartões adicionados}} · {skipped} já no canvas",
-      "bulkAllOnCanvas": "{count, plural, one {Já está neste canvas} other {Todos os # já estão neste canvas}}"
+      "bulkAllOnCanvas": "{count, plural, one {Já está neste canvas} other {Todos os # já estão neste canvas}}",
+      "addGroupPdfHighlights": "Destaques de PDF"
     },
     "cluster": {
       "button": "Sugerir grupos",

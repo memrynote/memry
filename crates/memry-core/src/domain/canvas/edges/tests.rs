@@ -141,3 +141,74 @@ fn a_rewrite_indexes_the_scene_and_reads_drop_deleted_canvases() {
         .expect("counts");
     assert!(counts.is_empty(), "{counts:?}");
 }
+
+#[test]
+fn pdf_highlight_cards_index_into_canvas_refs_edges_counts_and_used_in() {
+    let dir = temp_dir("canvas-edges-pdf-hl");
+    let data = open_data(&dir.path().join("data.db")).expect("data.db");
+    let index = open_index(&dir.path().join("index.db"))
+        .expect("index.db")
+        .db;
+
+    let board = scene(json!([
+        card("H1", "pdf_highlight", "hl-42"),
+        card("N1", "note", "note-7"),
+        arrow("a1", "H1", "N1"),
+    ]));
+    let board_id = data
+        .call_blocking(|conn| {
+            let canvas = NewCanvas {
+                title: Some("Reading Map"),
+                scene: Some(&board),
+                ..NewCanvas::default()
+            };
+            create(conn, &canvas, VAULT_ID, DEVICE, NOW).map(|saved| saved.canvas.id)
+        })
+        .expect("canvas");
+
+    index
+        .call_blocking(|idx| rewrite(idx, &board_id, &board))
+        .expect("rewrite");
+
+    let counts = index.call_blocking(|idx| item_counts(idx)).expect("counts");
+    assert_eq!(counts.get(&board_id), Some(&2));
+
+    let edges_for_hl = data
+        .call_blocking(|d| index.call_blocking(|idx| for_entity(d, idx, "pdf_highlight", "hl-42")))
+        .expect("edges");
+    assert_eq!(edges_for_hl.len(), 1);
+    assert_eq!(edges_for_hl[0].source, entity("pdf_highlight", "hl-42"));
+    assert_eq!(edges_for_hl[0].target, entity("note", "note-7"));
+
+    let excluded = crate::api::excluded_paths::ExcludedPaths::default();
+    let usage = data
+        .call_blocking(|d| {
+            index.call_blocking(|idx| {
+                crate::domain::search::pdf_highlights::used_in(d, idx, &excluded, "hl-42")
+            })
+        })
+        .expect("used_in");
+    assert_eq!(usage.total_count, 1);
+    assert_eq!(usage.canvases.len(), 1);
+    assert_eq!(usage.canvases[0].canvas_id, board_id);
+    assert_eq!(usage.canvases[0].title.as_deref(), Some("Reading Map"));
+
+    // Removing the card from the scene clears both canvas_entity_refs and pdf_highlight_refs.
+    index
+        .call_blocking(|idx| {
+            rewrite(
+                idx,
+                &board_id,
+                &scene(json!([card("N1", "note", "note-7")])),
+            )
+        })
+        .expect("rewrite empty");
+    let usage_after = data
+        .call_blocking(|d| {
+            index.call_blocking(|idx| {
+                crate::domain::search::pdf_highlights::used_in(d, idx, &excluded, "hl-42")
+            })
+        })
+        .expect("used_in after");
+    assert_eq!(usage_after.total_count, 0);
+}

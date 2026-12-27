@@ -660,7 +660,8 @@
       "bulkLoadFailed": "Hindi ma-load ang mga item",
       "bulkAdded": "{count, plural, one {Naidagdag ang # card} other {Naidagdag ang # card}}",
       "bulkAddedSkipped": "{count, plural, one {Naidagdag ang # card} other {Naidagdag ang # card}} · {skipped} ang nasa canvas na",
-      "bulkAllOnCanvas": "{count, plural, one {Nasa canvas na ito} other {Nasa canvas na ito ang lahat ng #}}"
+      "bulkAllOnCanvas": "{count, plural, one {Nasa canvas na ito} other {Nasa canvas na ito ang lahat ng #}}",
+      "addGroupPdfHighlights": "Mga highlight sa PDF"
     },
     "cluster": {
       "button": "Magmungkahi ng mga grupo",

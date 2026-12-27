@@ -9,6 +9,8 @@
 import { notesService } from '@/services/notes-service'
 import { tasksService } from '@/services/tasks-service'
 import { calendarService } from '@/services/calendar-service'
+import { pdfHighlightsService } from '@/services/pdf-highlights-service'
+import { shortCitationTitle } from '@/components/pdf-annotations/pdf-highlight-block-codec'
 import { createLogger } from '@/lib/logger'
 
 const log = createLogger('SpatialCanvas')
@@ -28,6 +30,11 @@ async function fetchTitle(entityType: string, entityId: string): Promise<string 
   if (entityType === 'task') return (await tasksService.get(entityId))?.title ?? null
   if (entityType === 'calendar_event') {
     return (await calendarService.getEvent(entityId))?.title ?? null
+  }
+  if (entityType === 'pdf_highlight') {
+    const ref = await pdfHighlightsService.resolveReference(entityId)
+    if (ref.status !== 'active') return null
+    return `${shortCitationTitle(ref.highlight.sourceFilename)} · p. ${ref.highlight.page}`
   }
   return null
 }
