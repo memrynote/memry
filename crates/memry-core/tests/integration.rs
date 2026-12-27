@@ -223,6 +223,8 @@ mod crdt_snapshots;
 mod crdt_snapshots_mru_parallel_decode;
 #[path = "crdt_vectors.rs"]
 mod crdt_vectors;
+#[path = "data_db_0063_perf_guards.rs"]
+mod data_db_0063_perf_guards;
 #[path = "delete_attestation_vectors.rs"]
 mod delete_attestation_vectors;
 #[path = "delete_keep.rs"]

@@ -328,6 +328,11 @@ pub const DATA_MIGRATIONS: &[Migration] = &[
         name: "note_list_and_file_indexes",
         sql: include_str!("data/0062_note_list_and_file_indexes.sql"),
     },
+    Migration {
+        version: 63,
+        name: "behind_orphans_calendar_indexes",
+        sql: include_str!("data/0063_behind_orphans_calendar_indexes.sql"),
+    },
 ];
 
 /// `index.db`: the rebuildable search and link index.
