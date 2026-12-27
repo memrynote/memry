@@ -9,7 +9,7 @@ import { subscribeToEvent } from '@/services/tauri-event'
 import { onVaultStatusChanged } from '@/services/vault-service'
 import { events } from '../../../generated/bindings'
 
-type VaultSettingsGroup = 'general' | 'features'
+type VaultSettingsGroup = 'general' | 'features' | 'editor' | 'tasks' | 'noteEditor'
 
 interface VaultSettingsSnapshot<T extends object> {
   settings: T

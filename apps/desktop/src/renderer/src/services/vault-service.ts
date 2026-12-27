@@ -15,6 +15,7 @@ import {
   type VaultNoticeList
 } from '../../../generated/bindings'
 import { createLogger } from '../lib/logger'
+import { registerRendererCacheReset } from '../lib/renderer-cache-registry'
 import { subscribeToEvent } from './tauri-event'
 
 const log = createLogger('VaultService')
@@ -95,6 +96,10 @@ type WireStatus = Awaited<ReturnType<typeof commands.vaultGetStatus>>
 
 /** The highest-revision status this window received, as an event or as an answer. */
 let newest: WireStatus | null = null
+
+registerRendererCacheReset(() => {
+  newest = null
+})
 
 /**
  * `wire`, unless the window already received a newer status. An answer and the events travel
@@ -254,6 +259,23 @@ export const vaultService = {
  */
 export function onVaultListChanged(callback: () => void): () => void {
   return subscribe(events.vaultListChangedEvent, () => callback())
+}
+
+/**
+ * Subscribe to vault status events only, without issuing an extra `vault_get_status` read
+ * on registration. Used by the shared `useVault` store, which issues one deduplicated
+ * `vault_get_status` read immediately and only re-reads in `onListening` if that initial
+ * read settled before the listener went live.
+ */
+export function onVaultStatusEvent(
+  callback: (status: VaultStatus) => void,
+  onListening?: () => void
+): () => void {
+  return subscribe(
+    events.vaultStatusChangedEvent,
+    (status) => callback(newestStatus(status)),
+    onListening
+  )
 }
 
 /**
