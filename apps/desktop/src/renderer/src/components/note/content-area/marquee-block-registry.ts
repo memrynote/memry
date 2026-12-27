@@ -13,6 +13,9 @@
  * remounts on its own schedule, can read it without prop threading.
  */
 
+import { nodeToBlock } from '@blocknote/core'
+import { collectBlockNodesById, getEditorProseMirrorDoc } from './block-batch-ops'
+
 export interface BlockSelection {
   /** Selected block ids in document order. */
   getIds: () => string[]
@@ -44,6 +47,18 @@ export function getMarqueeSelectedBlocks<T>(editor: {
 }): T[] | null {
   const ids = registry.get(editor)?.getIds() ?? []
   if (ids.length === 0) return null
+  const doc = getEditorProseMirrorDoc(editor)
+  if (doc && typeof doc.descendants === 'function' && doc.firstChild) {
+    const matches = collectBlockNodesById(doc, ids)
+    const blocks: T[] = []
+    for (const id of ids) {
+      const match = matches.get(id)
+      if (!match) continue
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion, anti-slop/no-chained-type-assertions -- T is the caller's structural block type; nodeToBlock returns the same Block object as editor.getBlock
+      blocks.push(nodeToBlock(match.node, doc) as unknown as T)
+    }
+    return blocks.length > 0 ? blocks : null
+  }
   const blocks = ids
     .map((id) => editor.getBlock(id))
     .filter((block): block is T => block !== undefined)

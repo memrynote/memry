@@ -13,7 +13,11 @@ import {
   splitHtmlCommentTokens
 } from '@memry/shared/html-comments'
 import type { LegacyReading } from '@memry/shared/markdown-code'
-import { escapePrefixedDetailsMarkup, restoreDetailsMarkup } from './blocks/markdown'
+import {
+  escapePrefixedDetailsMarkup,
+  hasDetailsMarkupToken,
+  restoreDetailsMarkup
+} from './blocks/markdown'
 import { dropEmptyBlockPlaceholders, maskEmptyBlockLines } from './empty-blocks'
 import { maskCellCodeSpans, restoreCellCodeSpans } from './inline/cell-code-spans'
 import { maskEmptyLinks } from './inline/empty-links'
@@ -123,27 +127,28 @@ interface Masks {
   destinations: string[]
   /** The raw HTML the editor has no node for, by placeholder index. */
   html: string[]
+  /** True when the masked source contains a `<details>` token. */
+  hasDetails: boolean
+  /** True when the masked source contains an HTML comment token. */
+  hasComments: boolean
+  /** True when any non-break mask may appear in parsed blocks. */
+  hasTextMasks: boolean
 }
 
 /**
  * Every mask but the hard break's, undone in one string: a run's text, a link's
- * address, a prop. Each is unconditional, because a placeholder that survives
- * into a block is written into the vault as literal text.
+ * address, a prop. Runs only the masks that were actually produced for this
+ * input, in the reverse of the order they were applied in.
  */
 function restoreMasks(value: string, masks: Masks): string {
-  // The reverse of the order they were applied in: a hidden tag holds the
-  // placeholders of the masks that ran before it, a spaced address was cut
-  // from text whose `<details>` markup was already hidden, so it holds that
-  // token, and each comes back before the mask it holds the placeholder of.
-  return restoreDetailsMarkup(
-    restoreLinkDestinations(
-      restoreInlineTokens(
-        restoreRawHtml(restoreCellCodeSpans(value, masks.codeChars), masks.html),
-        masks.tokens
-      ),
-      masks.destinations
-    )
-  )
+  if (!masks.hasTextMasks) return value
+  let out = value
+  if (masks.codeChars.length > 0) out = restoreCellCodeSpans(out, masks.codeChars)
+  if (masks.html.length > 0) out = restoreRawHtml(out, masks.html)
+  if (masks.tokens.length > 0) out = restoreInlineTokens(out, masks.tokens)
+  if (masks.destinations.length > 0) out = restoreLinkDestinations(out, masks.destinations)
+  if (masks.hasDetails) out = restoreDetailsMarkup(out)
+  return out
 }
 
 /**
@@ -167,55 +172,74 @@ function endsLine(run: StyledRun | undefined): boolean {
 }
 
 function repairRuns(runs: InlineRun[], code: boolean, masks: Masks, startsLine = true): void {
-  const emptied = new Set<InlineRun>()
-  for (const [index, run] of runs.entries()) {
+  const hasBreaks = masks.breaks.length > 0
+  const hasAnyMask = masks.hasTextMasks || hasBreaks
+  let emptied: Set<InlineRun> | null = null
+  for (let index = 0; index < runs.length; index++) {
+    const run = runs[index]
     // Link text is prose too, and a hard break in it carries a token (BBF-103).
-    const linkContent = (run as StyledRun)?.type === 'link' ? (run as StyledRun).content : null
     const link = run as StyledRun | undefined
-    if (link?.href) {
+    const linkContent = link?.type === 'link' ? link.content : null
+    if (hasAnyMask && link?.href) {
       // A break is no part of an address, so its token is dropped, not spelled.
-      const address = masks.breaks.length > 0 ? dropHardBreakTokens(link.href) : link.href
+      const address = hasBreaks ? dropHardBreakTokens(link.href) : link.href
       link.href = restoreMasks(address, masks)
     }
     // An inline node's props: an image in a table cell keeps its address and
     // alt here, and any mask can sit in either.
-    if (run) restoreStringProps(run, (value) => restoreMasks(value, masks))
+    if (masks.hasTextMasks && (run as BlockLike | undefined)?.props) {
+      restoreStringProps(run, (value) => restoreMasks(value, masks))
+    }
     // A leading space in link text is the author's: CommonMark keeps it.
     if (Array.isArray(linkContent)) repairRuns(linkContent, code, masks, false)
     if (run?.type !== 'text' || typeof run.text !== 'string') continue
-    // CommonMark keeps a code span's one-sided leading space: it is the author's,
-    // at a block's start too.
-    const codeSpan = (run as StyledRun).styles?.code === true
-    const opensLine = !codeSpan && ((index === 0 && startsLine) || endsLine(runs[index - 1]))
     // A newline followed by a space is the parser's artifact in prose and the
     // author's own indentation in a code block, so the strip is prose-only.
     const original = run.text
     let stripped = original
     if (!code) {
-      stripped = stripped.replace(BREAK_ARTIFACT, '\n')
-      if (opensLine) stripped = stripped.replace(LEADING_BREAK_ARTIFACT, '')
+      if (stripped.includes('\n')) stripped = stripped.replace(BREAK_ARTIFACT, '\n')
+      if (stripped.length > 0) {
+        const first = stripped.charCodeAt(0)
+        // Only char codes <= 32 (excluding \n = 10) or >= 160 can match [^\S\n].
+        if (first !== 10 && (first <= 32 || first >= 160)) {
+          // CommonMark keeps a code span's one-sided leading space: it is the
+          // author's, at a block's start too.
+          const codeSpan = (run as StyledRun).styles?.code === true
+          const opensLine = !codeSpan && ((index === 0 && startsLine) || endsLine(runs[index - 1]))
+          if (opensLine) stripped = stripped.replace(LEADING_BREAK_ARTIFACT, '')
+        }
+      }
     }
-    // Unmask after stripping, never before: the token sits directly against
-    // the newline it marks, and the phantom space lands between the two.
-    //
-    // A code block gets the spelling back rather than the break: its bytes are
-    // literal, so two trailing spaces mean two trailing spaces there. So does a
-    // code span, which reads a line end as a space and keeps the `\` or the
-    // spaces before it.
-    const unmasked = unmaskRun(stripped, code || codeSpan, masks.breaks)
-    // Every restore is unconditional: a placeholder that survives into a block
-    // is written into the vault as literal text.
-    //
-    // A token left after that was inside a hidden tag, whose source the restore
-    // just brought back (`<x a="<br>">`): it is the spelling the author wrote.
-    const restored = restoreMasks(unmasked, masks)
-    run.text = masks.breaks.length > 0 ? restoreHardBreakSpelling(restored, masks.breaks) : restored
-    if (stripped === '' && original !== '') emptied.add(run)
+    if (hasAnyMask) {
+      const codeSpan = (run as StyledRun).styles?.code === true
+      // Unmask after stripping, never before: the token sits directly against
+      // the newline it marks, and the phantom space lands between the two.
+      //
+      // A code block gets the spelling back rather than the break: its bytes are
+      // literal, so two trailing spaces mean two trailing spaces there. So does a
+      // code span, which reads a line end as a space and keeps the `\` or the
+      // spaces before it.
+      const unmasked = unmaskRun(stripped, code || codeSpan, masks.breaks)
+      // A token left after restore was inside a hidden tag, whose source the
+      // restore just brought back (`<x a="<br>">`): it is the spelling the
+      // author wrote.
+      const restored = restoreMasks(unmasked, masks)
+      run.text = hasBreaks ? restoreHardBreakSpelling(restored, masks.breaks) : restored
+    } else if (stripped !== original) {
+      run.text = stripped
+    }
+    if (stripped === '' && original !== '') {
+      emptied ??= new Set<InlineRun>()
+      emptied.add(run)
+    }
   }
   // A run that held only the artifact would split the marks around it:
   // `**[a](u)\n[b](u)**` came back as two bold runs (BBF-104).
-  for (let index = runs.length - 1; index >= 0; index--) {
-    if (emptied.has(runs[index])) runs.splice(index, 1)
+  if (emptied !== null) {
+    for (let index = runs.length - 1; index >= 0; index--) {
+      if (emptied.has(runs[index])) runs.splice(index, 1)
+    }
   }
 }
 
@@ -223,6 +247,22 @@ interface StyledRun extends InlineRun {
   styles?: { code?: boolean }
   content?: unknown
   href?: string
+}
+
+function runsHaveHtmlCommentToken(runs: InlineRun[]): boolean {
+  for (let i = 0; i < runs.length; i++) {
+    const run = runs[i] as StyledRun | undefined
+    if (run?.type === 'text') {
+      if (typeof run.text === 'string' && hasHtmlCommentToken(run.text)) return true
+    } else if (run?.type === 'link' && Array.isArray(run.content)) {
+      const innerRuns: StyledRun[] = run.content
+      for (let j = 0; j < innerRuns.length; j++) {
+        const inner = innerRuns[j]
+        if (typeof inner?.text === 'string' && hasHtmlCommentToken(inner.text)) return true
+      }
+    }
+  }
+  return false
 }
 
 /**
@@ -239,7 +279,7 @@ interface StyledRun extends InlineRun {
  * between the span's runs, which ends the span.
  */
 function withHtmlCommentNodes(runs: InlineRun[], code: boolean, literalHtml: boolean): InlineRun[] {
-  if (!runs.some((run) => hasHtmlCommentToken(JSON.stringify(run) ?? ''))) return runs
+  if (!runsHaveHtmlCommentToken(runs)) return runs
   const out: InlineRun[] = []
   for (const run of runs as StyledRun[]) {
     if (run?.type === 'link' && Array.isArray(run.content)) {
@@ -296,30 +336,40 @@ const LITERAL_TEXT_BLOCK_TYPES: ReadonlySet<string> = new Set(['codeBlock', 'dia
  * written into the code fence, and stayed that way on every later save.
  */
 function repairBlocks(blocks: BlockLike[], masks: Masks, literalHtml: boolean): void {
+  const hasAnyMask = masks.hasTextMasks || masks.breaks.length > 0
   for (const block of blocks) {
     const code = LITERAL_TEXT_BLOCK_TYPES.has(block.type ?? '')
     // An image's alt text is a prop, not a run: it gets the author's spelling back.
-    restoreStringProps(block, (value) => {
-      // The breaks ran first, so a hidden tag or a spaced address holds theirs.
-      const restored = restoreMasks(value, masks)
-      return masks.breaks.length > 0 ? restoreHardBreakSpelling(restored, masks.breaks) : restored
-    })
+    if (hasAnyMask && block.props) {
+      restoreStringProps(block, (value) => {
+        // The breaks ran first, so a hidden tag or a spaced address holds theirs.
+        const restored = restoreMasks(value, masks)
+        return masks.breaks.length > 0 ? restoreHardBreakSpelling(restored, masks.breaks) : restored
+      })
+    }
     if (Array.isArray(block.content)) {
       repairRuns(block.content, code, masks)
-      block.content = withHtmlCommentNodes(block.content, code, literalHtml)
+      if (masks.hasComments) {
+        block.content = withHtmlCommentNodes(block.content, code, literalHtml)
+      }
     } else if (block.content && typeof block.content === 'object') {
       // A table: its runs live two levels down, in the cells.
       // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- block.content is `unknown`; a table's content is the TableContent shape and `?? []` already tolerates a missing rows
       for (const row of (block.content as TableContent).rows ?? []) {
         const cells = row?.cells ?? []
-        for (const [index, cell] of cells.entries()) {
+        for (let index = 0; index < cells.length; index++) {
+          const cell = cells[index]
           const runs = cellRuns(cell)
           if (!runs) continue
           repairRuns(runs, false, masks)
-          const expanded = withHtmlCommentNodes(runs, false, literalHtml)
-          if (Array.isArray(cell)) cells[index] = expanded
-          // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- cellRuns returned runs for a non-array cell, so it is an object with a `content` array
-          else (cell as { content: unknown }).content = expanded
+          if (masks.hasComments) {
+            const expanded = withHtmlCommentNodes(runs, false, literalHtml)
+            if (expanded !== runs) {
+              if (Array.isArray(cell)) cells[index] = expanded
+              // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- cellRuns returned runs for a non-array cell, so it is an object with a `content` array
+              else (cell as { content: unknown }).content = expanded
+            }
+          }
         }
       }
     }
@@ -357,8 +407,12 @@ function trimBlockEmphasisEdges(blocks: BlockLike[]): void {
 }
 
 function restoreStringProps(node: BlockLike, restore: (value: string) => string): void {
-  for (const [key, value] of Object.entries(node.props ?? {})) {
-    if (typeof value === 'string' && node.props) node.props[key] = restore(value)
+  const props = node.props
+  if (!props) return
+  for (const key in props) {
+    if (!Object.hasOwn(props, key)) continue
+    const value = props[key]
+    if (typeof value === 'string') props[key] = restore(value)
   }
 }
 
@@ -452,7 +506,28 @@ export async function parseMarkdownToBlocksRepaired<T>(
   const parsed = (await (repaired === null || repaired === html
     ? editor.tryParseMarkdownToBlocks(withTokensMasked)
     : editor.tryParseHTMLToBlocks(repaired))) as BlockLike[]
-  repairBlocks(parsed, { breaks, tokens, codeChars, destinations, html: rawHtml }, literalHtml)
+  const hasComments = hasHtmlCommentToken(fenced)
+  const hasDetails = hasDetailsMarkupToken(source)
+  const hasTextMasks =
+    hasDetails ||
+    tokens.length > 0 ||
+    codeChars.length > 0 ||
+    destinations.length > 0 ||
+    rawHtml.length > 0
+  repairBlocks(
+    parsed,
+    {
+      breaks,
+      tokens,
+      codeChars,
+      destinations,
+      html: rawHtml,
+      hasDetails,
+      hasComments,
+      hasTextMasks
+    },
+    literalHtml
+  )
   if (losslessBlocks) {
     dropEmptyBlockPlaceholders(parsed)
     trimBlockEmphasisEdges(parsed)

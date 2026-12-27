@@ -53,6 +53,7 @@ import { useT } from '@memry/i18n/renderer'
 import { isMac } from '@/lib/shortcut-catalog'
 import { extractErrorMessage } from '@/lib/ipc-error'
 import { createLogger } from '@/lib/logger'
+import { updateBlocksBatch } from './block-batch-ops'
 import { copyBlocksFromMenu } from './block-clipboard'
 import { BlockColorsItem } from './block-colors-item'
 import {
@@ -235,14 +236,14 @@ function TurnIntoItem() {
             className="bn-menu-item"
             onClick={() => {
               const blocks = turnIntoTargets(editor, block)
-              // `updateBlock` keeps `children`, so an indented sub-list survives
+              // `updateBlockTr` keeps `children`, so an indented sub-list survives
               // the conversion instead of being silently dropped. One
               // transaction, so one undo reverts the whole selection.
-              editor.transact(() => {
-                for (const each of blocks) {
-                  editor.updateBlock(each.id, { type: target.type, props: target.props ?? {} })
-                }
-              })
+              updateBlocksBatch(
+                editor,
+                blocks.map((each) => each.id),
+                { type: target.type, props: target.props ?? {} }
+              )
               // Without the actions (a template, a review surface) the block is
               // left an ordinary checkbox, which the owning editor converts.
               if (target.key === 'task') {
