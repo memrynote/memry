@@ -1,6 +1,8 @@
 package com.memrynote.app.spike.editor
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.Stable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextRange
@@ -40,6 +42,7 @@ fun EditableBlockField(
     }
 }
 
+@Immutable
 data class BlockFieldStyle(
     val text: TextStyle,
     val ink: Color,
@@ -87,8 +90,10 @@ interface BlockFieldHandle {
     fun clearFocus()
 }
 
+@Immutable
 data class ProposedChange(val range: TextRange, val text: String, val composing: Boolean)
 
+@Immutable
 sealed interface BlockTapTarget {
     data class Tag(val name: String) : BlockTapTarget
 
@@ -97,6 +102,7 @@ sealed interface BlockTapTarget {
     data class Date(val run: InlineRun) : BlockTapTarget
 }
 
+@Immutable
 data class BlockDecoration(
     val range: TextRange,
     val color: Color?,
@@ -105,6 +111,7 @@ data class BlockDecoration(
     val tap: BlockTapTarget?
 )
 
+@Immutable
 fun interface BlockTextDecorator {
     fun decorate(text: String, marksAt: (Int) -> Set<String>, style: BlockFieldStyle): List<BlockDecoration>
 }
@@ -121,6 +128,7 @@ enum class EditorKey {
     Escape
 }
 
+@Stable
 interface BlockFieldCallbacks {
     fun attached(field: BlockFieldHandle)
 
@@ -143,4 +151,5 @@ interface BlockFieldCallbacks {
     fun formatItems(field: BlockFieldHandle): List<FieldMenuItem>
 }
 
+@Immutable
 data class FieldMenuItem(val label: String, val checked: Boolean, val run: () -> Unit)

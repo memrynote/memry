@@ -82,7 +82,7 @@ object SpikeGate {
                 val editText = viewHandle?.editText
                 val style = viewHandle?.currentStyle
                 if (editText != null && style != null) {
-                    editText.applySpans(activity.registry.state(blockId).runs, style)
+                    editText.applySpans(activity.registry.state(blockId).runs, style, force = true)
                 }
             }
         }

@@ -43,6 +43,7 @@ import com.memrynote.app.spike.editor.BlockTapTarget
 import com.memrynote.app.spike.editor.BlockTextModel
 import com.memrynote.app.spike.editor.EditorKey
 import com.memrynote.app.spike.editor.ProposedChange
+import com.memrynote.app.spike.editor.layoutSegmentsFor
 
 private const val CHIP_INK_ARGB = 0xFF0B5E86L
 private const val CHIP_FILL_ARGB = 0x220B5E86L
@@ -97,13 +98,13 @@ internal object ComposeInputRules {
         val baseOffset = if (hasLeadingSentinel) 1 else 0
         val rawText = asCharSequence().toString()
         val shown = if (hasLeadingSentinel) rawText.substring(1) else rawText
-        val segs = BlockTextModel.segments(handle.fieldState.runs)
+        val segs = layoutSegmentsFor(handle.fieldState.runs)
         val expansions = ComposeOutputStyling.computeChipExpansions(segs, shown, baseOffset)
         tapSpans.clear()
         ComposeOutputStyling.applyChipExpansions(this, expansions, tapSpans)
         ComposeOutputStyling.applyMarkStyles(this, segs, expansions, baseOffset)
         val mapping = Triple(expansions, tapSpans, baseOffset)
-        ComposeOutputStyling.applyDecorations(this, handle, shown, styleState.value, mapping)
+        ComposeOutputStyling.applyDecorations(this, segs, shown, styleState.value, mapping)
     }
 
     fun wrapComposingInputConnection(target: InputConnection, registry: BlockFieldRegistry): InputConnection =
@@ -180,6 +181,7 @@ internal object ComposeInputRules {
 
 private object ComposeOutputStyling {
     fun computeChipExpansions(segs: List<BlockTextModel.Segment>, shown: String, baseOffset: Int): List<ChipExpansion> {
+        if (shown.indexOf(BlockTextModel.PLACEHOLDER_CHAR) < 0) return emptyList()
         val expansions = mutableListOf<ChipExpansion>()
         var delta = 0
         for (seg in segs) {
@@ -197,7 +199,12 @@ private object ComposeOutputStyling {
     }
 
     private fun toVisualOffset(shownOffset: Int, expansions: List<ChipExpansion>, baseOffset: Int, maxLen: Int): Int {
-        val shift = expansions.takeWhile { it.shownIndex < shownOffset }.sumOf { it.label.length - 1 }
+        if (expansions.isEmpty()) return (baseOffset + shownOffset).coerceIn(0, maxLen)
+        var shift = 0
+        for (exp in expansions) {
+            if (exp.shownIndex >= shownOffset) break
+            shift += exp.label.length - 1
+        }
         return (baseOffset + shownOffset + shift).coerceIn(0, maxLen)
     }
 
@@ -240,31 +247,33 @@ private object ComposeOutputStyling {
 
     fun applyDecorations(
         buffer: TextFieldBuffer,
-        handle: ComposeBlockFieldHandle,
+        segs: List<BlockTextModel.Segment>,
         shown: String,
         styleNow: BlockFieldStyle,
         mapping: Triple<List<ChipExpansion>, MutableList<VisualTapSpan>, Int>
     ) {
+        val decorators = styleNow.decorators
+        if (decorators.isEmpty()) return
         val (expansions, tapSpans, baseOffset) = mapping
-        val runs = handle.fieldState.runs
-        val decorations =
-            styleNow.decorators.flatMap { dec ->
-                dec.decorate(shown, { idx -> BlockTextModel.marksAt(runs, idx) }, styleNow)
-            }
-        for (dec in decorations) {
-            val vStart = toVisualOffset(dec.range.min, expansions, baseOffset, buffer.length)
-            val vEnd = toVisualOffset(dec.range.max, expansions, baseOffset, buffer.length)
-            if (vEnd > vStart) {
-                buffer.addStyle(
-                    SpanStyle(
-                        color = dec.color ?: Color.Unspecified,
-                        background = dec.background ?: Color.Unspecified,
-                        fontWeight = if (dec.pill) FontWeight.Medium else null
-                    ),
-                    vStart,
-                    vEnd
-                )
-                dec.tap?.let { tapSpans += VisualTapSpan(vStart, vEnd, it) }
+        val marksLookup: (Int) -> Set<String> = { idx -> BlockTextModel.marksAt(segs, idx) }
+        for (i in decorators.indices) {
+            val decorations = decorators[i].decorate(shown, marksLookup, styleNow)
+            for (j in decorations.indices) {
+                val dec = decorations[j]
+                val vStart = toVisualOffset(dec.range.min, expansions, baseOffset, buffer.length)
+                val vEnd = toVisualOffset(dec.range.max, expansions, baseOffset, buffer.length)
+                if (vEnd > vStart) {
+                    buffer.addStyle(
+                        SpanStyle(
+                            color = dec.color ?: Color.Unspecified,
+                            background = dec.background ?: Color.Unspecified,
+                            fontWeight = if (dec.pill) FontWeight.Medium else null
+                        ),
+                        vStart,
+                        vEnd
+                    )
+                    dec.tap?.let { tapSpans += VisualTapSpan(vStart, vEnd, it) }
+                }
             }
         }
     }

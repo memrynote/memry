@@ -1,43 +1,217 @@
 package com.memrynote.app.spike.editor
 
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.Stable
 import com.memrynote.core.Block
 import com.memrynote.core.BlockProp
 import com.memrynote.core.InlineRun
-import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.random.Random
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.StateFlow
 
 data class RecordedCommit(val blockId: String, val text: String, val base: String)
 
+@Immutable
+data class BlockSlot(val key: String, val blockId: String?, val kind: String)
+
+/**
+ * Immutable 32-ary persistent [List] of [Block] supporting O(log32 N) single-element updates and
+ * structural-sharing reference short-circuiting in [equals], avoiding O(N) list copies and O(N)
+ * [MutableStateFlow] equality scans on per-block commits.
+ */
+internal class PersistentBlockList private constructor(
+    override val size: Int,
+    private val shift: Int,
+    private val root: Array<Any?>
+) : AbstractList<Block>(),
+    RandomAccess {
+    @Suppress("UNCHECKED_CAST")
+    override fun get(index: Int): Block {
+        if (index !in 0 until size) {
+            throw IndexOutOfBoundsException("Index $index out of bounds for length $size")
+        }
+        var node = root
+        var s = shift
+        while (s > 0) {
+            node = node[(index ushr s) and MASK] as Array<Any?>
+            s -= BITS
+        }
+        return node[index and MASK] as Block
+    }
+
+    fun withUpdated(index: Int, value: Block): PersistentBlockList {
+        if (index !in 0 until size) {
+            throw IndexOutOfBoundsException("Index $index out of bounds for length $size")
+        }
+        if (get(index) === value) return this
+        return PersistentBlockList(size, shift, updateNode(root, shift, index, value))
+    }
+
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other is PersistentBlockList) {
+            if (size != other.size) return false
+            if (size == 0) return true
+            return shift == other.shift && nodesEqual(root, other.root, shift)
+        }
+        return super.equals(other)
+    }
+
+    override fun hashCode(): Int = super.hashCode()
+
+    companion object {
+        private const val BITS = 5
+        private const val WIDTH = 1 shl BITS
+        private const val MASK = WIDTH - 1
+        private val EMPTY = PersistentBlockList(0, 0, emptyArray())
+
+        fun fromList(items: List<Block>): PersistentBlockList = when {
+            items is PersistentBlockList -> items
+
+            items.isEmpty() -> EMPTY
+
+            else -> {
+                var level: List<Array<Any?>> = buildLeaves(items)
+                var shift = 0
+                while (level.size > 1) {
+                    level = buildParents(level)
+                    shift += BITS
+                }
+                PersistentBlockList(items.size, shift, level[0])
+            }
+        }
+
+        private fun buildLeaves(items: List<Block>): List<Array<Any?>> {
+            val count = items.size
+            val leaves = ArrayList<Array<Any?>>((count + WIDTH - 1) / WIDTH)
+            var idx = 0
+            while (idx < count) {
+                val len = minOf(WIDTH, count - idx)
+                val leaf = arrayOfNulls<Any?>(len)
+                for (i in 0 until len) leaf[i] = items[idx + i]
+                leaves.add(leaf)
+                idx += len
+            }
+            return leaves
+        }
+
+        private fun buildParents(children: List<Array<Any?>>): List<Array<Any?>> {
+            val parents = ArrayList<Array<Any?>>((children.size + WIDTH - 1) / WIDTH)
+            var pIdx = 0
+            while (pIdx < children.size) {
+                val len = minOf(WIDTH, children.size - pIdx)
+                val parent = arrayOfNulls<Any?>(len)
+                for (i in 0 until len) parent[i] = children[pIdx + i]
+                parents.add(parent)
+                pIdx += len
+            }
+            return parents
+        }
+
+        @Suppress("UNCHECKED_CAST")
+        private fun updateNode(node: Array<Any?>, shift: Int, index: Int, value: Block): Array<Any?> {
+            val slot = (index ushr shift) and MASK
+            val copy = node.copyOf()
+            copy[slot] =
+                if (shift == 0) {
+                    value
+                } else {
+                    updateNode(node[slot] as Array<Any?>, shift - BITS, index, value)
+                }
+            return copy
+        }
+
+        @Suppress("UNCHECKED_CAST")
+        private fun nodesEqual(a: Array<Any?>, b: Array<Any?>, shift: Int): Boolean {
+            var equal = a === b || a.size == b.size
+            if (equal && a !== b) {
+                for (i in 0 until a.size) {
+                    val ai = a[i]
+                    val bi = b[i]
+                    if (ai !== bi) {
+                        val childEqual =
+                            if (shift == 0) {
+                                ai == bi
+                            } else {
+                                nodesEqual(ai as Array<Any?>, bi as Array<Any?>, shift - BITS)
+                            }
+                        if (!childEqual) {
+                            equal = false
+                            break
+                        }
+                    }
+                }
+            }
+            return equal
+        }
+    }
+}
+
+@Stable
 class SpikeDocument(initialBlocks: List<Block>) {
-    val blocks: MutableStateFlow<List<Block>> = MutableStateFlow(initialBlocks)
-    private val commitLog = CopyOnWriteArrayList<RecordedCommit>()
+    private val lock = Any()
+    private var currentList: PersistentBlockList = PersistentBlockList.fromList(initialBlocks)
+    private val indexById = HashMap<String, Int>(initialBlocks.size * 2 + 1)
+    private val indexByKey = HashMap<String, Int>(initialBlocks.size * 2 + 1)
+    private val blockFlows = HashMap<String, MutableStateFlow<Block?>>()
+    private val commitLog = ArrayList<RecordedCommit>()
     private val nextId = AtomicInteger(initialBlocks.size + 1)
 
+    val blocks: MutableStateFlow<List<Block>> = MutableStateFlow(currentList)
+    private val _blockSlots = MutableStateFlow(buildBlockSlots(currentList))
+    val blockSlots: StateFlow<List<BlockSlot>> = _blockSlots
+
+    init {
+        rebuildBlockIndices(currentList, indexById, indexByKey)
+    }
+
     val commits: List<RecordedCommit>
-        get() = commitLog.toList()
+        get() = synchronized(lock) { commitLog.toList() }
 
-    fun blockById(blockId: String): Block? = blocks.value.firstOrNull { it.id == blockId }
+    internal val activeBlockFlowCount: Int
+        get() = synchronized(lock) { blockFlows.size }
 
-    fun indexOf(blockId: String): Int = blocks.value.indexOfFirst { it.id == blockId }
+    fun blockFlow(key: String): StateFlow<Block?> = synchronized(lock) {
+        val idx = indexByKey[key]
+        if (idx == null) {
+            EMPTY_BLOCK_FLOW
+        } else {
+            blockFlows.getOrPut(key) { MutableStateFlow(currentList[idx]) }
+        }
+    }
+
+    fun blockById(blockId: String): Block? = synchronized(lock) {
+        val idx = indexById[blockId] ?: return null
+        currentList[idx]
+    }
+
+    fun indexOf(blockId: String): Int = synchronized(lock) { indexById[blockId] ?: -1 }
+
+    fun previousBlock(blockId: String): Block? = synchronized(lock) {
+        val idx = indexById[blockId] ?: return null
+        if (idx > 0) currentList[idx - 1] else null
+    }
 
     fun applyPeerEdit(blockId: String, newRuns: List<InlineRun>) {
-        blocks.update { list ->
-            list.map { block ->
-                if (block.id == blockId) block.copy(inline = newRuns) else block
-            }
+        synchronized(lock) {
+            val idx = indexById[blockId] ?: return
+            val existing = currentList[idx]
+            if (existing.inline == newRuns) return
+            val updated = existing.copy(inline = newRuns)
+            updateBlockAtLocked(idx, updated, kindChanged = false)
         }
     }
 
     fun commit(blockId: String, text: String, base: String, runs: List<InlineRun>? = null) {
-        commitLog.add(RecordedCommit(blockId = blockId, text = text, base = base))
-        if (runs != null) {
-            blocks.update { list ->
-                list.map { block ->
-                    if (block.id == blockId) block.copy(inline = runs) else block
-                }
+        synchronized(lock) {
+            commitLog.add(RecordedCommit(blockId = blockId, text = text, base = base))
+            if (runs != null) {
+                val idx = indexById[blockId] ?: return
+                val existing = currentList[idx]
+                if (existing.inline == runs) return
+                val updated = existing.copy(inline = runs)
+                updateBlockAtLocked(idx, updated, kindChanged = false)
             }
         }
     }
@@ -56,36 +230,104 @@ class SpikeDocument(initialBlocks: List<Block>) {
                 props = props,
                 inline = inline
             )
-        blocks.update { list ->
-            val idx = list.indexOfFirst { it.id == afterBlockId }
-            if (idx < 0) {
-                list + created
+        synchronized(lock) {
+            val idx = indexById[afterBlockId]
+            val mutable = ArrayList<Block>(currentList.size + 1)
+            mutable.addAll(currentList)
+            if (idx == null) {
+                mutable.add(created)
             } else {
-                list.toMutableList().apply { add(idx + 1, created) }
+                mutable.add(idx + 1, created)
             }
+            val next = PersistentBlockList.fromList(mutable)
+            currentList = next
+            rebuildBlockIndices(next, indexById, indexByKey)
+            blocks.value = next
+            _blockSlots.value = buildBlockSlots(next)
+            blockFlows[slotKeyFor(created)]?.value = created
         }
         return created
     }
 
     fun removeBlock(blockId: String) {
-        blocks.update { list -> list.filterNot { it.id == blockId } }
+        synchronized(lock) {
+            val idx = indexById[blockId] ?: return
+            val removed = currentList[idx]
+            val mutable = ArrayList<Block>(currentList.size - 1)
+            for (i in currentList.indices) {
+                val item = currentList[i]
+                if (item.id != blockId) mutable.add(item)
+            }
+            val next = PersistentBlockList.fromList(mutable)
+            currentList = next
+            rebuildBlockIndices(next, indexById, indexByKey)
+            blocks.value = next
+            _blockSlots.value = buildBlockSlots(next)
+            val removedKey = slotKeyFor(removed)
+            blockFlows.remove(removedKey)?.value = null
+        }
     }
 
     fun updateBlockKind(blockId: String, kind: String, props: List<BlockProp>, inline: List<InlineRun>) {
-        blocks.update { list ->
-            list.map { block ->
-                if (block.id == blockId) {
-                    block.copy(kind = kind, props = props, inline = inline)
-                } else {
-                    block
-                }
-            }
+        synchronized(lock) {
+            val idx = indexById[blockId] ?: return
+            val existing = currentList[idx]
+            val kindChanged = existing.kind != kind
+            val updated = existing.copy(kind = kind, props = props, inline = inline)
+            if (updated == existing) return
+            updateBlockAtLocked(idx, updated, kindChanged = kindChanged)
         }
     }
 
     fun clearCommits() {
-        commitLog.clear()
+        synchronized(lock) { commitLog.clear() }
     }
+
+    private fun updateBlockAtLocked(idx: Int, updated: Block, kindChanged: Boolean) {
+        val next = currentList.withUpdated(idx, updated)
+        currentList = next
+        blocks.value = next
+        val key = slotKeyFor(updated)
+        blockFlows[key]?.value = updated
+        if (kindChanged) {
+            val prevSlots = _blockSlots.value
+            val nextSlots = prevSlots.toMutableList()
+            nextSlots[idx] = BlockSlot(key = key, blockId = updated.id, kind = updated.kind)
+            _blockSlots.value = nextSlots
+        }
+    }
+
+    companion object {
+        private val EMPTY_BLOCK_FLOW: StateFlow<Block?> = MutableStateFlow(null)
+
+        internal fun slotKeyFor(block: Block): String = "b:${block.id ?: block.hashCode()}"
+    }
+}
+
+private fun rebuildBlockIndices(
+    list: List<Block>,
+    indexById: MutableMap<String, Int>,
+    indexByKey: MutableMap<String, Int>
+) {
+    indexById.clear()
+    indexByKey.clear()
+    for (i in list.indices) {
+        val block = list[i]
+        val id = block.id
+        if (id != null && id !in indexById) {
+            indexById[id] = i
+        }
+        indexByKey[SpikeDocument.slotKeyFor(block)] = i
+    }
+}
+
+private fun buildBlockSlots(list: List<Block>): List<BlockSlot> {
+    val out = ArrayList<BlockSlot>(list.size)
+    for (i in list.indices) {
+        val block = list[i]
+        out.add(BlockSlot(key = SpikeDocument.slotKeyFor(block), blockId = block.id, kind = block.kind))
+    }
+    return out
 }
 
 object SpikeDocumentGenerator {

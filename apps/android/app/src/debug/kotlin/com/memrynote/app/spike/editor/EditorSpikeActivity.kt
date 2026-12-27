@@ -28,6 +28,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -50,12 +51,12 @@ import com.memrynote.app.design.Tokens
 import com.memrynote.app.spike.editor.a.ComposeInputRules
 import com.memrynote.core.Block
 import java.io.File
-import java.util.concurrent.CopyOnWriteArrayList
 
 data class ImeBottomSample(val frameTimeNanos: Long, val imeBottomPx: Int, val imeVisible: Boolean)
 
 class ImeInsetTracker {
-    private val samples = CopyOnWriteArrayList<ImeBottomSample>()
+    private val lock = Any()
+    private val samples = ArrayList<ImeBottomSample>()
     private var attachedView: View? = null
     private var running: Boolean = false
 
@@ -78,13 +79,15 @@ class ImeInsetTracker {
                     runningAnimations: MutableList<WindowInsetsAnimationCompat>
                 ): WindowInsetsCompat {
                     val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
-                    samples.add(
-                        ImeBottomSample(
-                            frameTimeNanos = System.nanoTime(),
-                            imeBottomPx = ime.bottom,
-                            imeVisible = insets.isVisible(WindowInsetsCompat.Type.ime())
+                    synchronized(lock) {
+                        samples.add(
+                            ImeBottomSample(
+                                frameTimeNanos = System.nanoTime(),
+                                imeBottomPx = ime.bottom,
+                                imeVisible = insets.isVisible(WindowInsetsCompat.Type.ime())
+                            )
                         )
-                    )
+                    }
                     return insets
                 }
             }
@@ -92,7 +95,7 @@ class ImeInsetTracker {
     }
 
     fun startSampling() {
-        samples.clear()
+        synchronized(lock) { samples.clear() }
         running = true
         Choreographer.getInstance().postFrameCallback(frameCallback)
     }
@@ -100,22 +103,24 @@ class ImeInsetTracker {
     fun stopSampling(): List<ImeBottomSample> {
         running = false
         Choreographer.getInstance().removeFrameCallback(frameCallback)
-        return samples.toList()
+        return synchronized(lock) { samples.toList() }
     }
 
-    fun snapshot(): List<ImeBottomSample> = samples.toList()
+    fun snapshot(): List<ImeBottomSample> = synchronized(lock) { samples.toList() }
 
     private fun sampleNow(frameTimeNanos: Long) {
         val view = attachedView ?: return
         val insets = ViewCompat.getRootWindowInsets(view) ?: return
         val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
-        samples.add(
-            ImeBottomSample(
-                frameTimeNanos = frameTimeNanos,
-                imeBottomPx = ime.bottom,
-                imeVisible = insets.isVisible(WindowInsetsCompat.Type.ime())
+        synchronized(lock) {
+            samples.add(
+                ImeBottomSample(
+                    frameTimeNanos = frameTimeNanos,
+                    imeBottomPx = ime.bottom,
+                    imeVisible = insets.isVisible(WindowInsetsCompat.Type.ime())
+                )
             )
-        )
+        }
     }
 }
 
@@ -235,6 +240,7 @@ class EditorSpikeActivity : ComponentActivity() {
     }
 }
 
+@Stable
 data class SpikeUiState(
     val candidate: SpikeCandidate,
     val caseLabel: String,
@@ -245,11 +251,8 @@ data class SpikeUiState(
 
 @Composable
 fun EditorSpikeScreen(uiState: SpikeUiState, listState: LazyListState) {
-    val blocks by uiState.document.blocks.collectAsState()
+    val blockSlots by uiState.document.blockSlots.collectAsState()
     val background = Tokens.Canvas.background.color
-    val surface = Tokens.Canvas.surface.color
-    val ink = Tokens.Text.primary.color
-    val secondaryInk = Tokens.Text.secondary.color
     val border = Tokens.Line.border.color
 
     Column(
@@ -261,27 +264,11 @@ fun EditorSpikeScreen(uiState: SpikeUiState, listState: LazyListState) {
                 .imePadding()
                 .semantics { testTagsAsResourceId = true }
     ) {
-        Row(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .background(surface)
-                    .padding(horizontal = Tokens.Space.inset, vertical = Tokens.Space.small)
-                    .testTag("spike.banner"),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = "S09 ${uiState.candidate.bannerLabel} | API ${Build.VERSION.SDK_INT} | ${uiState.caseLabel}",
-                style = Tokens.Typography.technicalCaption.style,
-                color = ink
-            )
-            Text(
-                text = "${blocks.size} blk",
-                style = Tokens.Typography.technicalCaption.style,
-                color = secondaryInk
-            )
-        }
+        SpikeBanner(
+            candidateLabel = uiState.candidate.bannerLabel,
+            caseLabel = uiState.caseLabel,
+            blockCount = blockSlots.size
+        )
         HorizontalDivider(color = border)
 
         val interceptor = remember(uiState.registry) { ComposeInputRules.buildComposingInterceptor(uiState.registry) }
@@ -295,15 +282,57 @@ fun EditorSpikeScreen(uiState: SpikeUiState, listState: LazyListState) {
                         .padding(horizontal = Tokens.Space.inset)
             ) {
                 items(
-                    items = blocks,
-                    key = { block -> "b:${block.id ?: block.hashCode()}" },
-                    contentType = { block -> block.kind }
-                ) { block ->
-                    SpikeBlockRow(block = block, registry = uiState.registry, session = uiState.session)
+                    items = blockSlots,
+                    key = { slot -> slot.key },
+                    contentType = { slot -> slot.kind }
+                ) { slot ->
+                    SpikeBlockRowSlot(
+                        slot = slot,
+                        document = uiState.document,
+                        registry = uiState.registry,
+                        session = uiState.session
+                    )
                 }
             }
         }
     }
+}
+
+@Composable
+private fun SpikeBanner(candidateLabel: String, caseLabel: String, blockCount: Int) {
+    Row(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .background(Tokens.Canvas.surface.color)
+                .padding(horizontal = Tokens.Space.inset, vertical = Tokens.Space.small)
+                .testTag("spike.banner"),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = "S09 $candidateLabel | API ${Build.VERSION.SDK_INT} | $caseLabel",
+            style = Tokens.Typography.technicalCaption.style,
+            color = Tokens.Text.primary.color
+        )
+        Text(
+            text = "$blockCount blk",
+            style = Tokens.Typography.technicalCaption.style,
+            color = Tokens.Text.secondary.color
+        )
+    }
+}
+
+@Composable
+private fun SpikeBlockRowSlot(
+    slot: BlockSlot,
+    document: SpikeDocument,
+    registry: BlockFieldRegistry,
+    session: SpikeSession
+) {
+    val block by remember(slot.key, document) { document.blockFlow(slot.key) }.collectAsState()
+    val current = block ?: return
+    SpikeBlockRow(block = current, registry = registry, session = session)
 }
 
 @Composable
