@@ -3,9 +3,9 @@
  * Compact icon-only tab for pinned items
  */
 
-import { useCallback } from 'react'
+import { memo, useCallback } from 'react'
 import type { Tab } from '@/contexts/tabs/types'
-import { useTabs } from '@/contexts/tabs'
+import { useTabActions } from '@/contexts/tabs'
 import { TabIcon } from './tab-icon'
 import { cn } from '@/lib/utils'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -25,18 +25,18 @@ interface PinnedTabProps {
 /**
  * Pinned tab component - compact icon-only display
  */
-export const PinnedTab = ({
+const PinnedTabComponent = ({
   tab,
   groupId,
   isActive,
   className
 }: PinnedTabProps): React.JSX.Element => {
   const { t: tPhaseF } = useT('common')
-  const { setActiveTab, closeTab } = useTabs()
+  const { setActiveTab, closeTab } = useTabActions()
 
-  const handleClick = (): void => {
+  const handleClick = useCallback((): void => {
     setActiveTab(tab.id, groupId)
-  }
+  }, [setActiveTab, tab.id, groupId])
 
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent): void => {
@@ -45,13 +45,16 @@ export const PinnedTab = ({
     [setActiveTab, tab.id, groupId]
   )
 
-  const handleMouseDown = (e: React.MouseEvent): void => {
-    // Middle-click to close (even pinned tabs)
-    if (e.button === 1) {
-      e.preventDefault()
-      closeTab(tab.id, groupId)
-    }
-  }
+  const handleMouseDown = useCallback(
+    (e: React.MouseEvent): void => {
+      // Middle-click to close (even pinned tabs)
+      if (e.button === 1) {
+        e.preventDefault()
+        closeTab(tab.id, groupId)
+      }
+    },
+    [closeTab, tab.id, groupId]
+  )
 
   return (
     <Tooltip>
@@ -124,5 +127,27 @@ export const PinnedTab = ({
     </Tooltip>
   )
 }
+
+export const PinnedTab = memo(PinnedTabComponent, (prevProps, nextProps) => {
+  if (prevProps.groupId !== nextProps.groupId) return false
+  if (prevProps.isActive !== nextProps.isActive) return false
+  if (prevProps.className !== nextProps.className) return false
+
+  const prevTab = prevProps.tab
+  const nextTab = nextProps.tab
+  if (prevTab === nextTab) return true
+  return (
+    prevTab.id === nextTab.id &&
+    prevTab.title === nextTab.title &&
+    prevTab.type === nextTab.type &&
+    prevTab.entityId === nextTab.entityId &&
+    prevTab.icon === nextTab.icon &&
+    prevTab.emoji === nextTab.emoji &&
+    prevTab.iconColor === nextTab.iconColor &&
+    prevTab.isModified === nextTab.isModified &&
+    prevTab.isPinned === nextTab.isPinned &&
+    prevTab.isDeleted === nextTab.isDeleted
+  )
+})
 
 export default PinnedTab

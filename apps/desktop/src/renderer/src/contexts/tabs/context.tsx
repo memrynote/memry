@@ -227,6 +227,13 @@ interface TabActionsContextType {
   getActiveTabSnapshot: () => Tab | null
 
   /**
+   * Read a tab group out of the current state WITHOUT subscribing to it.
+   * Used by event handlers (such as the tab context menu) that need group
+   * membership lazily on interaction without re-rendering every tab on state changes.
+   */
+  getTabGroupSnapshot: (groupId: string) => TabGroup | null
+
+  /**
    * Split the view.
    *
    * Returns the id of the pane it created, so a caller can act on that pane in
@@ -338,6 +345,12 @@ const TabContext = createContext<TabContextType | null>(null)
  * identity, so it never notifies its consumers after the first render.
  */
 const TabActionsContext = createContext<TabActionsContextType | null>(null)
+
+/**
+ * Published separately so `useTabSettings` consumers (like every `RegularTab`)
+ * do not re-render on active-tab switches or unrelated tab state mutations.
+ */
+const TabSettingsContext = createContext<TabSettings | null>(null)
 
 // =============================================================================
 // PROVIDER COMPONENT
@@ -729,6 +742,10 @@ export const TabProvider = ({
     return group.tabs.find((t) => t.id === group.activeTabId) ?? null
   }, [])
 
+  const getTabGroupSnapshot = useCallback((groupId: string): TabGroup | null => {
+    return stateRef.current.tabGroups[groupId] ?? null
+  }, [])
+
   const saveTabState = useCallback(
     (
       tabId: string,
@@ -892,6 +909,7 @@ export const TabProvider = ({
       saveTabState,
       getTab,
       getActiveTabSnapshot,
+      getTabGroupSnapshot,
       splitView,
       closeSplit,
       moveTabToNewSplit,
@@ -930,6 +948,7 @@ export const TabProvider = ({
       saveTabState,
       getTab,
       getActiveTabSnapshot,
+      getTabGroupSnapshot,
       splitView,
       closeSplit,
       moveTabToNewSplit,
@@ -977,18 +996,20 @@ export const TabProvider = ({
   // remount the whole app subtree.
   return (
     <TabActionsContext.Provider value={actions}>
-      <TabContext.Provider value={value}>
-        {children}
-        <UnsavedChangesDialog
-          isOpen={closeGuards.pending !== null}
-          tabTitle={pendingTabTitle}
-          onSave={
-            closeGuards.pendingCanSave ? () => void closeGuards.resolvePending('save') : undefined
-          }
-          onDiscard={() => void closeGuards.resolvePending('discard')}
-          onCancel={() => void closeGuards.resolvePending('cancel')}
-        />
-      </TabContext.Provider>
+      <TabSettingsContext.Provider value={state.settings}>
+        <TabContext.Provider value={value}>
+          {children}
+          <UnsavedChangesDialog
+            isOpen={closeGuards.pending !== null}
+            tabTitle={pendingTabTitle}
+            onSave={
+              closeGuards.pendingCanSave ? () => void closeGuards.resolvePending('save') : undefined
+            }
+            onDiscard={() => void closeGuards.resolvePending('discard')}
+            onCancel={() => void closeGuards.resolvePending('cancel')}
+          />
+        </TabContext.Provider>
+      </TabSettingsContext.Provider>
     </TabActionsContext.Provider>
   )
 }
@@ -1049,8 +1070,11 @@ export const useActiveGroupTabs = (): Tab[] => {
  * Hook to get tab settings
  */
 export const useTabSettings = (): TabSettings => {
-  const { state } = useTabs()
-  return state.settings
+  const settings = useContext(TabSettingsContext)
+  if (!settings) {
+    throw new Error('useTabSettings must be used within a TabProvider')
+  }
+  return settings
 }
 
 /**

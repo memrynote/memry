@@ -56,6 +56,7 @@ vi.mock('@/hooks/use-create-new-note', () => ({ useCreateNewNote: () => createNe
 
 vi.mock('@/contexts/tabs', () => ({
   useTabs: () => tabsApi,
+  useTabActions: () => tabsApi,
   useTabSettings: () => settings,
   useTabGroup: (groupId: string) => tabsApi.state.tabGroups[groupId as 'group-1']
 }))
