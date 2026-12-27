@@ -5,40 +5,21 @@
 //! - **What is owed lives in `index.db`.** Each note's vectors record the hash of the bytes
 //!   they were built from and the title they were built with
 //!   ([`note_embeddings`](memry_core::domain::note_embeddings)), and the reconcile embeds every
-//!   note whose file hash or title moved since. Events only make the embed
-//!   prompt: a note whose embed is skipped (AI off, indexing, a failed load, an event a close
-//!   drained or dropped, a fact published before the vault was open) stays owed across
-//!   restarts, and the reconcile finds it. Electron marks the note dirty per event instead
-//!   (`markDirty`, :188-203), which an event that never arrives cannot do.
-//! - **Deferred while indexing** (:376-378, 446-448): an event during the open's build or a
-//!   `vault_reindex` embeds nothing: its note stays owed, and [`drain_deferred`] runs the
-//!   reconcile once the index stops indexing (`drainDeferredEmbeddings`,
-//!   `vault/index.ts:996-1015`, and the build's tail, :586-599).
-//! - **Gated before every inference** (`canContinue`, :216-218): the session's cancel token
-//!   (set when the vault closes, before its close hooks stop the model), the vault still being
-//!   the one the work started on, the AI setting, and no newer event on the note. An event the
-//!   close drains therefore embeds nothing and starts no model thread (REVIEW-4548), and the
-//!   service reads the token again when it takes each request
-//!   ([`EmbeddingService::embed_in_lane`]), so a check that passed just before the close cannot
-//!   load the model after the close hook stopped it. The last
-//!   check and the store are two steps: an edit published between them gets the older
-//!   vector stored, with the hash of the older bytes, so the edit stays owed. Its queued event
-//!   replaces that vector, or the next reconcile does.
-//! - **Text read out of files** (Step 25, #3542): a markdown note's input is its body then the
-//!   opening of its attachments' text (`withAttachmentText`, :128-133, 452), and a filed PDF
-//!   or image with text is embedded from that text alone (`readFileTextOpening`,
-//!   `embedFileText`, :126, 136-155, 360-370). The recorded hash names that text too, so a new
-//!   read leaves the note owed. A file whose text is gone loses its vectors (:363-366).
-//! - **A rebuild cuts the backfill short.** Electron's rebuild marks every note dirty before it
-//!   embeds (:354), which stops a reconcile in flight at its next revision check. Here the
-//!   rebuild waits for the lane's turn, so [`Projector::rebuild_asked`] tells the reconcile
-//!   holding it to stop at its next check, leaving its notes owed for the rebuild. Otherwise
-//!   the rebuild waits out a whole backfill whose `complete` ends the renderer's pass early,
-//!   and its own pass and answer come minutes later (#3540 LIVE-23).
+//!   note whose file hash or title moved since.
+//! - **Debounced change bursts & chunk reuse.** Rapid `NoteFileChanged` write-backs during active
+//!   typing coalesce over [`CHANGE_DEBOUNCE`] (5 s), and an in-memory bounded chunk cache reuses
+//!   vectors of unchanged chunks so a small edit to a multi-chunk note embeds only changed text.
+//! - **Batched backfill.** `embed_all` batches up to [`BACKFILL_TEXT_BATCH`] texts per worker IPC
+//!   call and writes each batch in a single SQLite transaction.
 
-use std::collections::HashMap;
+mod batch;
+mod cache;
+mod debounce;
+
+use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
+use std::time::Duration;
 
 use memry_core::api::errors::StorageError;
 use memry_core::domain::embedding_input::{
@@ -50,6 +31,9 @@ use memry_core::domain::note_embeddings::{
 };
 use memry_core::markdown::frontmatter::split_frontmatter_block;
 
+use self::cache::ChunkCache;
+pub use self::debounce::CHANGE_DEBOUNCE;
+use self::debounce::ChangeDebouncer;
 use super::service::EmbeddingService;
 use crate::notes::index::NoteIndex;
 use crate::session::projection::{CancelToken, ProjectionEvent, Projector, Rebuilt};
@@ -81,6 +65,7 @@ pub type Indexing = Arc<dyn Fn() -> bool + Send + Sync>;
 pub type ProgressSink = Arc<dyn Fn(EmbeddingProgress) + Send + Sync>;
 
 pub struct NoteEmbeddingProjector {
+    this: Weak<Self>,
     session: Session,
     service: Arc<EmbeddingService>,
     ai_enabled: AiEnabled,
@@ -92,14 +77,18 @@ pub struct NoteEmbeddingProjector {
     next_revision: AtomicU64,
     /// A rebuild waits for the lane's turn: a reconcile holding it stops at its next check.
     rebuild_waiting: AtomicBool,
+    /// Serializes debounced writes with `reconcile`, `rebuild` and `NoteDeleted`.
+    embed_turn: Mutex<()>,
+    cache: ChunkCache,
+    debouncer: Arc<ChangeDebouncer>,
 }
 
 /// One pass's view: the vault it started on, the close token of its runtime, and whether it
 /// stops for a rebuild waiting for the turn (a reconcile does).
-struct Work<'a> {
-    open: OpenVault,
-    cancel: &'a CancelToken,
-    yields: bool,
+pub(super) struct Work<'a> {
+    pub(super) open: OpenVault,
+    pub(super) cancel: &'a CancelToken,
+    pub(super) yields: bool,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -118,7 +107,32 @@ impl NoteEmbeddingProjector {
         indexing: Indexing,
         progress: ProgressSink,
     ) -> Arc<Self> {
-        Arc::new(Self {
+        Self::new_with_debounce(
+            session,
+            service,
+            ai_enabled,
+            indexing,
+            progress,
+            CHANGE_DEBOUNCE,
+        )
+    }
+
+    pub fn new_with_debounce(
+        session: &Session,
+        service: Arc<EmbeddingService>,
+        ai_enabled: AiEnabled,
+        indexing: Indexing,
+        progress: ProgressSink,
+        debounce: Duration,
+    ) -> Arc<Self> {
+        let debouncer = ChangeDebouncer::new(debounce);
+        let closing = Arc::clone(&debouncer);
+        session.on_close(
+            "embedding-debounce",
+            Arc::new(move |_| closing.stop_and_join()),
+        );
+        Arc::new_cyclic(|this| Self {
+            this: this.clone(),
             session: session.clone(),
             service,
             ai_enabled,
@@ -127,7 +141,39 @@ impl NoteEmbeddingProjector {
             revisions: Mutex::default(),
             next_revision: AtomicU64::new(1),
             rebuild_waiting: AtomicBool::new(false),
+            embed_turn: Mutex::new(()),
+            cache: ChunkCache::default(),
+            debouncer,
         })
+    }
+
+    /// Flushes any debounced note changes immediately (for tests and explicit flush paths).
+    pub fn flush_pending(&self, cancel: &CancelToken) {
+        let pending = self.debouncer.take_all();
+        if !pending.is_empty() {
+            self.flush_debounced(&pending, cancel);
+        }
+    }
+
+    pub(super) fn flush_debounced(&self, entries: &[(String, Option<u64>)], cancel: &CancelToken) {
+        let _turn = lock(&self.embed_turn);
+        let Some(work) = self.work(cancel, true) else {
+            return;
+        };
+        if (self.indexing)() || !self.may_embed(&work) {
+            return;
+        }
+        for (note_id, revision) in entries {
+            if !self.may_embed(&work) {
+                break;
+            }
+            if self.revision(note_id) != *revision {
+                continue;
+            }
+            if let Err(error) = self.note_changed(&work, note_id) {
+                tracing::error!(projector = NAME, note_id, %error, "debounced note projection failed");
+            }
+        }
     }
 
     /// The open vault, unless the runtime this call came from has stopped.
@@ -143,7 +189,7 @@ impl NoteEmbeddingProjector {
     }
 
     /// `ownsDatabase() && !signal.aborted`: the vault the work started on is still open.
-    fn live(&self, work: &Work<'_>) -> bool {
+    pub(super) fn live(&self, work: &Work<'_>) -> bool {
         !work.cancel.is_cancelled()
             && self
                 .session
@@ -151,13 +197,46 @@ impl NoteEmbeddingProjector {
                 .is_some_and(|open| Arc::ptr_eq(&open.vault, &work.open.vault))
     }
 
-    fn may_embed(&self, work: &Work<'_>) -> bool {
+    pub(super) fn may_embed(&self, work: &Work<'_>) -> bool {
         self.live(work)
             && (self.ai_enabled)(&work.open)
             && !(work.yields && self.rebuild_waiting.load(Ordering::SeqCst))
     }
 
-    fn revision(&self, note_id: &str) -> Option<u64> {
+    pub(super) fn continue_guard(
+        &self,
+        work: &Work<'_>,
+        expected: Option<(String, Option<u64>)>,
+    ) -> Arc<dyn Fn() -> bool + Send + Sync> {
+        let this = self.this.clone();
+        let vault = Arc::downgrade(&work.open.vault);
+        let cancel = work.cancel.clone();
+        let yields = work.yields;
+        Arc::new(move || {
+            let Some(projector) = this.upgrade() else {
+                return false;
+            };
+            if cancel.is_cancelled() || (yields && projector.rebuild_waiting.load(Ordering::SeqCst))
+            {
+                return false;
+            }
+            let Some(open) = projector.session.current() else {
+                return false;
+            };
+            if !Weak::ptr_eq(&Arc::downgrade(&open.vault), &vault) || !(projector.ai_enabled)(&open)
+            {
+                return false;
+            }
+            if let Some((ref note_id, revision)) = expected
+                && projector.revision(note_id) != revision
+            {
+                return false;
+            }
+            true
+        })
+    }
+
+    pub(super) fn revision(&self, note_id: &str) -> Option<u64> {
         lock(&self.revisions).get(note_id).copied()
     }
 
@@ -180,7 +259,7 @@ impl NoteEmbeddingProjector {
     /// The note's input as Electron reads it (`readEmbeddableContent`, :145-155): a markdown
     /// note's body (`readVaultFile` and `parseNote(..).content`) with its attachments' text, a
     /// file note's text; and the hash its vectors record ([`embedded_hash`]).
-    fn content(
+    pub(super) fn content(
         &self,
         work: &Work<'_>,
         note: &EmbeddableNote,
@@ -210,7 +289,7 @@ impl NoteEmbeddingProjector {
     }
 
     /// `updateEmbedding` (:209-249): `Ok(true)` once the note's vectors match `revision`.
-    fn update(
+    pub(super) fn update(
         &self,
         work: &Work<'_>,
         note: &EmbeddableNote,
@@ -222,7 +301,6 @@ impl NoteEmbeddingProjector {
             return Ok(false);
         }
         let windows = build_embedding_chunks(Some(&note.title), Some(content));
-        // A file's text went between the listing and the read (`embedFileText`, :361-366).
         if windows.is_empty() || (!note.markdown && content.is_empty()) {
             work.open
                 .search
@@ -230,12 +308,47 @@ impl NoteEmbeddingProjector {
                 .map_err(text)?;
             return Ok(true);
         }
-        let mut vectors = Vec::with_capacity(windows.len());
-        for window in &windows {
-            if !current() {
-                return Ok(false);
+        let similar_input =
+            build_embedding_input(Some(&note.title), Some(content), EmbeddingTask::Similarity);
+        self.cache.sync_vault(&work.open.vault);
+        let allow_cache = self.cache.may_reuse(&note.note_id, read_hash.as_deref());
+        let mut resolved: HashMap<String, Option<Vec<f32>>> = HashMap::new();
+        let mut misses = Vec::new();
+        let mut seen_misses = HashSet::new();
+        let mut queue_input = |input: &str| -> String {
+            let key = ChunkCache::key(input);
+            if !resolved.contains_key(&key) {
+                if allow_cache && let Some(cached) = self.cache.get(&key) {
+                    resolved.insert(key.clone(), Some(cached));
+                } else if seen_misses.insert(key.clone()) {
+                    misses.push((key.clone(), input.to_owned()));
+                }
             }
-            let Some(vector) = self.service.embed_in_lane(window, work.cancel) else {
+            key
+        };
+        let window_keys: Vec<String> = windows.iter().map(|w| queue_input(w)).collect();
+        let similar_key = queue_input(&similar_input);
+
+        if !misses.is_empty()
+            && !self.embed_misses(
+                work,
+                &misses,
+                &mut resolved,
+                Some((note.note_id.clone(), revision)),
+            )
+        {
+            tracing::warn!(
+                note_id = note.note_id,
+                "note embedding remains owed after inference failed"
+            );
+            return Ok(false);
+        }
+        if !current() {
+            return Ok(false);
+        }
+        let mut vectors = Vec::with_capacity(window_keys.len());
+        for key in &window_keys {
+            let Some(vector) = resolved.get(key).and_then(Clone::clone) else {
                 tracing::warn!(
                     note_id = note.note_id,
                     "note embedding remains owed after inference failed"
@@ -244,59 +357,22 @@ impl NoteEmbeddingProjector {
             };
             vectors.push(vector);
         }
-        if !current() {
-            return Ok(false);
-        }
-        let similar_input =
-            build_embedding_input(Some(&note.title), Some(content), EmbeddingTask::Similarity);
-        let Some(similar) = self.service.embed_in_lane(&similar_input, work.cancel) else {
+        let Some(similar) = resolved.get(&similar_key).and_then(Clone::clone) else {
             tracing::warn!(
                 note_id = note.note_id,
                 "note similarity embedding remains owed after inference failed"
             );
             return Ok(false);
         };
-        if !current() {
-            return Ok(false);
-        }
         work.open
             .search
             .store_note_embeddings(note, read_hash.as_deref(), vectors, similar)
             .map_err(text)?;
+        self.cache.record_note(&note.note_id, read_hash.as_deref());
         Ok(true)
     }
 
-    /// `embedNotes` (:251-283): the notes in order, each against the revision it was listed
-    /// with; stops when the vault closes or AI turns off. The number embedded.
-    fn embed_all(&self, work: &Work<'_>, notes: &[(EmbeddableNote, Option<u64>)]) -> usize {
-        let mut computed = 0;
-        for (i, (note, revision)) in notes.iter().enumerate() {
-            if !self.may_embed(work) {
-                break;
-            }
-            if self.revision(&note.note_id) == *revision {
-                let embedded = self
-                    .content(work, note)
-                    .and_then(|read| self.update(work, note, &read, *revision));
-                match embedded {
-                    Ok(true) => computed += 1,
-                    Ok(false) => {}
-                    Err(error) => {
-                        tracing::warn!(note_id = note.note_id, %error, "failed to rebuild note embedding");
-                    }
-                }
-            }
-            if !self.live(work) {
-                break;
-            }
-            if (i + 1) % 5 == 0 || i + 1 == notes.len() {
-                self.report(i + 1, notes.len(), Pass::Embedding);
-            }
-        }
-        computed
-    }
-
-    fn report(&self, current: usize, total: usize, phase: Pass) {
+    pub(super) fn report(&self, current: usize, total: usize, phase: Pass) {
         (self.progress)(EmbeddingProgress {
             current,
             total,
@@ -309,13 +385,6 @@ impl NoteEmbeddingProjector {
         self.service.status().loaded || self.service.load()
     }
 
-    /// `note.text-extracted` and the tier's note writes (:400-425, 436-456): embed the note,
-    /// against the revision it has now, unless the index is building. A note that is not
-    /// embeddable (a file whose text is gone) loses its vectors (`embedFileText`, :363-366).
-    /// A note whose vectors were built from the input just read and its title runs no
-    /// inference (`keepIfCurrent`, :232-242): sync applies, moves and text extractions republish
-    /// notes whose text did not change. The publish already bumped its revision, so an older
-    /// computation in flight stores nothing.
     fn note_changed(&self, work: &Work<'_>, note_id: &str) -> Result<(), String> {
         if (self.indexing)() || !self.may_embed(work) {
             return Ok(());
@@ -346,7 +415,6 @@ impl Projector for NoteEmbeddingProjector {
         NAME
     }
 
-    /// Nothing reads embeddings back in the same turn, and a project can wait on a model load.
     fn background(&self) -> bool {
         true
     }
@@ -360,8 +428,6 @@ impl Projector for NoteEmbeddingProjector {
         )
     }
 
-    /// The revision bump, before the lane: an embed in flight for the note stops before it
-    /// stores a vector the event already made stale.
     fn published(&self, event: &ProjectionEvent) {
         if let ProjectionEvent::NoteDeleted { note_id, .. }
         | ProjectionEvent::NoteFileChanged { note_id }
@@ -376,22 +442,40 @@ impl Projector for NoteEmbeddingProjector {
             return Ok(());
         };
         match event {
-            ProjectionEvent::NoteDeleted { note_id, .. } => work
-                .open
-                .search
-                .delete_note_embedding(note_id)
-                .map_err(text),
+            ProjectionEvent::NoteDeleted { note_id, .. } => {
+                self.debouncer.cancel_note(note_id);
+                let _turn = lock(&self.embed_turn);
+                work.open
+                    .search
+                    .delete_note_embedding(note_id)
+                    .map_err(text)
+            }
             ProjectionEvent::NoteFileChanged { note_id }
-            | ProjectionEvent::NoteTextExtracted { note_id } => self.note_changed(&work, note_id),
+            | ProjectionEvent::NoteTextExtracted { note_id } => {
+                if self.debouncer.is_enabled() {
+                    if (self.indexing)() || !self.may_embed(&work) {
+                        return Ok(());
+                    }
+                    let revision = self.revision(note_id);
+                    self.debouncer
+                        .schedule(&self.this, note_id.clone(), revision, cancel);
+                    Ok(())
+                } else {
+                    let _turn = lock(&self.embed_turn);
+                    self.note_changed(&work, note_id)
+                }
+            }
             _ => Ok(()),
         }
     }
 
-    /// `runRebuild` (:285-358): every note owed, embedded again; old vectors stay until each
-    /// note's new ones replace them. Refused while the index builds: `note_files` may be
-    /// half filled, and the drain reconciles once it is done.
     fn rebuild(&self, cancel: &CancelToken) -> Result<Rebuilt, String> {
+        self.rebuild_waiting.store(true, Ordering::SeqCst);
+        self.debouncer.clear();
+        let _turn = lock(&self.embed_turn);
         self.rebuild_waiting.store(false, Ordering::SeqCst);
+        self.debouncer.clear();
+        self.cache.clear();
         let Some(work) = self.work(cancel, false) else {
             return Err("Projector database is no longer current".into());
         };
@@ -430,16 +514,13 @@ impl Projector for NoteEmbeddingProjector {
         })
     }
 
-    /// `reconcile` (:483-583): drop the vectors of gone notes, then embed the notes with no
-    /// vector, an older input version, a dirty mark, or another content hash or title. Left to
-    /// [`drain_deferred`] while the index builds, the prune included: `note_files` may be half
-    /// filled (Electron prunes after the walk, `vault/index.ts:586-599`). A failed model load
-    /// leaves the work owed, as does a rebuild waiting for the turn (it embeds every note).
     fn rebuild_asked(&self) {
         self.rebuild_waiting.store(true, Ordering::SeqCst);
+        self.debouncer.clear();
     }
 
     fn reconcile(&self, cancel: &CancelToken) -> Result<(), String> {
+        let _turn = lock(&self.embed_turn);
         let Some(work) = self.work(cancel, true) else {
             return Ok(());
         };
@@ -478,9 +559,7 @@ impl Projector for NoteEmbeddingProjector {
 
 /// `drainDeferredEmbeddings` (`vault/index.ts:996-1015`): once `index` has stopped indexing,
 /// the notes its build or reindex deferred are embedded, in the background, then the images
-/// (whose reconcile also waits for the build, see [`super::image_projector`]). Call it on each
-/// [`IndexReport::Indexing`](crate::notes::index::IndexReport::Indexing). Nothing while it
-/// still indexes, when no vault is open, or when no embedding lane runs.
+/// (whose reconcile also waits for the build, see [`super::image_projector`]).
 pub fn drain_deferred(session: &Session, index: &NoteIndex) {
     if index.indexing().is_none()
         && let Some(runtime) = session.projections()

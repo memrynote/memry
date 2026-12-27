@@ -153,6 +153,7 @@ fn main() -> ExitCode {
                 ),
                 Request::EmbedLoad
                 | Request::EmbedText { .. }
+                | Request::EmbedTextBatch { .. }
                 | Request::EmbedImage { .. }
                 | Request::ModelManifest { .. }
                 | Request::AudioOpen { .. }

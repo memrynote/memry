@@ -14,6 +14,8 @@
 //! durable checks. Requests go in batches of [`MAX_SNAPSHOT_BATCH_ENTRIES`], each
 //! admitted through the driver's [`crate::sync::admission::CrdtAdmission`].
 
+use std::time::Duration;
+
 use tokio::time::Instant;
 
 use crate::crdt::snapshot_batch::MAX_SNAPSHOT_BATCH_ENTRIES;
@@ -38,6 +40,20 @@ impl SyncDriver {
     /// most), or CRDT rows a `429` cooldown held, now that it ended.
     pub fn snapshots_due(&self, now_ms: i64) -> bool {
         self.snapshot_requests.any_due(now_ms) || self.admission.take_resume()
+    }
+
+    /// The next instant a snapshot push or held `429` cooldown resume becomes due, or `None` when
+    /// nothing is pending so the supervisor can sleep without polling.
+    pub fn next_snapshot_due(&self, now_ms: i64) -> Option<Instant> {
+        let snap = self.snapshot_requests.next_due_ms().map(|due_ms| {
+            let wait_ms = u64::try_from(due_ms.saturating_sub(now_ms).max(0)).unwrap_or(u64::MAX);
+            Instant::now() + Duration::from_millis(wait_ms)
+        });
+        let resume = self.admission.next_resume();
+        match (snap, resume) {
+            (Some(a), Some(b)) => Some(a.min(b)),
+            (a, b) => a.or(b),
+        }
     }
 
     /// Pushes the snapshots due at `now_ms`. Run after a pass, under its gate.

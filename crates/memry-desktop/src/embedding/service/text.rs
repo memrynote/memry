@@ -58,6 +58,46 @@ impl EmbeddingService {
         self.embed_text(text, Some(lane))
     }
 
+    /// Embeds a batch of texts in one worker round trip for a projection lane. Entries shorter
+    /// than `MIN_CONTENT_LENGTH` return `None` in their slot without invoking the worker; a full
+    /// batch failure or early stop via `should_continue` returns `None`.
+    pub fn embed_batch_in_lane(
+        self: &Arc<Self>,
+        texts: &[String],
+        lane: &CancelToken,
+        should_continue: Arc<dyn Fn() -> bool + Send + Sync>,
+    ) -> Option<Vec<Option<Vec<f32>>>> {
+        let mut indices = Vec::with_capacity(texts.len());
+        let mut valid = Vec::with_capacity(texts.len());
+        for (i, text) in texts.iter().enumerate() {
+            if !too_short(text) {
+                indices.push(i);
+                valid.push(text.clone());
+            }
+        }
+        if valid.is_empty() {
+            return Some(vec![None; texts.len()]);
+        }
+        let expected = valid.len();
+        let reply = self.infer(
+            Request::EmbedBatch {
+                texts: valid,
+                should_continue,
+            },
+            Some(lane),
+        )?;
+        match reply {
+            Reply::EmbeddedBatch(vectors) if vectors.len() == expected => {
+                let mut out = vec![None; texts.len()];
+                for (slot, vector) in indices.into_iter().zip(vectors) {
+                    out[slot] = Some(vector);
+                }
+                Some(out)
+            }
+            _ => None,
+        }
+    }
+
     /// `generateQueryEmbedding` within `queryVectorWithinBudget` (`semantic.ts:30-50`): the vector
     /// of a search's query, or `None` once it takes longer than [`Timing::query_budget`], since the
     /// query waits behind the note the background pass is embedding and a busy machine can hold
@@ -137,7 +177,7 @@ impl EmbeddingService {
         }
         match self.infer(Request::Embed(text.to_owned()), lane)? {
             Reply::Embedded(vector) => Some(vector),
-            Reply::Loaded | Reply::AudioOpened(_) => None,
+            Reply::Loaded | Reply::AudioOpened(_) | Reply::EmbeddedBatch(_) => None,
         }
     }
 
