@@ -819,6 +819,34 @@ auth.get('/billing/invoices/:id/pdf', authMiddleware, async (c) => {
   return c.json({ url })
 })
 
+const ExpiredRefreshClaimsSchema = z.object({
+  type: z.literal('refresh'),
+  sub: z.string().min(1),
+  device_id: z.string().min(1)
+})
+
+const readExpiredRefreshClaims = (err: unknown): { sub: string; device_id: string } | null => {
+  if (typeof err !== 'object' || err === null || !('payload' in err)) {
+    return null
+  }
+  const parsed = ExpiredRefreshClaimsSchema.safeParse(err.payload)
+  return parsed.success ? { sub: parsed.data.sub, device_id: parsed.data.device_id } : null
+}
+
+const assertDeviceNotRevoked = async (
+  db: D1Database,
+  userId: string,
+  deviceId: string
+): Promise<void> => {
+  const device = await db
+    .prepare('SELECT revoked_at FROM devices WHERE id = ? AND user_id = ?')
+    .bind(deviceId, userId)
+    .first<{ revoked_at: number | null }>()
+  if (device?.revoked_at) {
+    throw new AppError(ErrorCodes.AUTH_DEVICE_REVOKED, 'Device has been revoked', 403)
+  }
+}
+
 // POST /refresh
 auth.post('/refresh', refreshRateLimit, async (c) => {
   const body = await c.req.json()
@@ -840,6 +868,10 @@ auth.post('/refresh', refreshRateLimit, async (c) => {
     claims = result.payload
   } catch (err) {
     if (isJwtExpiredError(err)) {
+      const expiredClaims = readExpiredRefreshClaims(err)
+      if (expiredClaims) {
+        await assertDeviceNotRevoked(c.env.DB, expiredClaims.sub, expiredClaims.device_id)
+      }
       throw new AppError(ErrorCodes.AUTH_TOKEN_EXPIRED, 'Refresh token has expired', 401)
     }
     throw new AppError(ErrorCodes.AUTH_INVALID_TOKEN, 'Invalid refresh token', 401)
@@ -848,6 +880,8 @@ auth.post('/refresh', refreshRateLimit, async (c) => {
   if (claims.type !== 'refresh' || !claims.sub || !claims.device_id) {
     throw new AppError(ErrorCodes.AUTH_INVALID_TOKEN, 'Invalid refresh token claims', 401)
   }
+
+  await assertDeviceNotRevoked(c.env.DB, claims.sub, claims.device_id)
 
   const tokens = await rotateRefreshToken(
     c.env.DB,

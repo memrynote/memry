@@ -495,6 +495,11 @@ impl TokenManager {
                 // after a lost answer, a reused refresh token revokes every
                 // token this device holds.
                 Err(ApiError::Unauthorized { code, .. }) => return Err(self.reject(&code)),
+                // #8038: revocation is terminal — return it immediately without
+                // retrying or latching SessionExpired.
+                Err(error @ ApiError::DeviceRevoked { .. }) => {
+                    return Err(AuthError::Api { source: error });
+                }
                 Err(error) => {
                     if attempt >= REFRESH_MAX_RETRIES {
                         return Err(AuthError::Api { source: error });
