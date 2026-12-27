@@ -458,13 +458,11 @@ async fn an_absent_master_key_moves_to_disk_when_key_becomes_available_and_survi
             .unwrap();
         f.keys.notify_key_changed();
 
-        eventually("history persists after key arrival", || {
-            store.history_persisted()
-        })
-        .await;
-        persisted
-            .try_recv()
+        tokio::time::timeout(std::time::Duration::from_secs(5), persisted.recv())
+            .await
+            .expect("persisted notification arrived within 5s")
             .expect("persisted notification fired on transition to disk");
+        assert!(store.history_persisted());
         conversation.id
     };
 

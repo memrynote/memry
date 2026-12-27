@@ -122,16 +122,16 @@ impl AgentStore {
     /// Writes what the agent kept in memory to `disk`, then moves every later operation there.
     /// On an error the store stays in memory and nothing is lost from it.
     fn persist(&self, disk: sealed::Sealed) -> Result<(), AgentError> {
-        {
-            let mut records = self
-                .records
-                .write()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
-            if let Records::Memory(memory) = &*records {
-                disk.take_over(memory)?;
-            }
-            *records = Records::Disk(disk);
+        let mut records = self
+            .records
+            .write()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if let Records::Memory(memory) = &*records {
+            disk.take_over(memory)?;
         }
+        *records = Records::Disk(disk);
+        // Notify before releasing the write lock so observing `history_persisted() == true`
+        // cannot race ahead of the broadcast message.
         let _ = self.persisted.send(());
         Ok(())
     }
