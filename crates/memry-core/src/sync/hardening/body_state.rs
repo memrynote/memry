@@ -404,11 +404,27 @@ pub struct LargeNoteCandidate {
 }
 
 /// The markdown notes that sync and may meet or exceed the warning threshold
-/// (`file_size IS NULL` or `file_size >= warn_bytes()`), for [`large_notes`]
-/// to measure on disk outside the database lock. Attachments ride the blob
-/// routes, which the plan's per-file limit governs (`large-notes.ts:36`).
+/// (in `note_large_files`, `file_size IS NULL`, or `file_size >= warn_bytes()`),
+/// for [`large_notes`] to measure on disk outside the database lock when a
+/// vault walk/watcher maintains `note_files` and `note_large_files`.
+/// Attachments ride the blob routes, which the plan's per-file limit governs
+/// (`large-notes.ts:36`).
 pub fn large_note_candidates(conn: &Connection) -> Result<Vec<LargeNoteCandidate>, StorageError> {
     queries::large_note_candidates(conn, crate::api::large_notes::warn_bytes())
+}
+
+/// Every live syncing markdown note, ignoring cached `file_size` and
+/// `note_large_files`. For headless callers (such as `memrynote sync
+/// large-notes`) that open `data.db` without running a vault walk or watcher,
+/// so an offline external edit on disk is never missed.
+pub fn all_large_note_candidates(
+    conn: &Connection,
+) -> Result<Vec<LargeNoteCandidate>, StorageError> {
+    Ok(queries::all_notes(conn)?
+        .into_iter()
+        .filter(|(_, meta)| meta.file_type == "markdown" && !meta.local_only)
+        .map(|(id, meta)| LargeNoteCandidate { id, meta })
+        .collect())
 }
 
 /// `listLargeNotes`: `measure` answers a vault-relative path's file size, or

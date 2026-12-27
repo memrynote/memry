@@ -609,6 +609,8 @@ mod sticky_send;
 mod sync_backend;
 #[path = "sync_host_clients.rs"]
 mod sync_host_clients;
+#[path = "sync_large_notes.rs"]
+mod sync_large_notes;
 #[path = "sync_pack_files.rs"]
 mod sync_pack_files;
 #[path = "tag_definitions_sync.rs"]

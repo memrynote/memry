@@ -49,10 +49,14 @@ fn count_stmts<T>(conn: &Connection, f: impl FnOnce() -> T) -> (T, usize) {
 }
 
 fn explain(conn: &Connection, sql: &str) -> Vec<String> {
+    explain_params(conn, sql, [])
+}
+
+fn explain_params<P: rusqlite::Params>(conn: &Connection, sql: &str, params: P) -> Vec<String> {
     let mut stmt = conn
         .prepare(&format!("EXPLAIN QUERY PLAN {sql}"))
         .expect("prepare EQP");
-    stmt.query_map([], |row| row.get::<_, String>(3))
+    stmt.query_map(params, |row| row.get::<_, String>(3))
         .expect("query EQP")
         .collect::<Result<Vec<_>, _>>()
         .expect("collect EQP")
@@ -232,33 +236,40 @@ fn seed_realistic_data(conn: &Connection) {
 fn assert_all_plans(conn: &Connection, phase: &str) {
     let warn = warn_bytes();
 
-    // 1. large_note_candidates
-    let large_sql = format!(
-        "SELECT f.note_id, COALESCE(n.title, j.date, ''), f.path
-           FROM note_files f
-           LEFT JOIN notes n ON n.id = f.note_id
-           LEFT JOIN journal_entries j ON j.id = f.note_id
-          WHERE f.file_type = 'markdown' AND f.local_only = 0 AND f.file_size IS NULL
-            AND n.deleted_at IS NULL AND j.deleted_at IS NULL
-         UNION ALL
-         SELECT f.note_id, COALESCE(n.title, j.date, ''), f.path
-           FROM note_files f
-           LEFT JOIN notes n ON n.id = f.note_id
-           LEFT JOIN journal_entries j ON j.id = f.note_id
-          WHERE f.file_type = 'markdown' AND f.local_only = 0 AND f.file_size >= {warn}
-            AND n.deleted_at IS NULL AND j.deleted_at IS NULL"
-    );
-    let plan = explain(conn, &large_sql);
+    // 1. large_note_candidates (3-branch deduplicating UNION + CROSS JOIN)
+    let large_sql = "SELECT f.note_id, COALESCE(n.title, j.date, ''), f.path
+                       FROM (
+                         SELECT note_id FROM note_large_files
+                         UNION
+                         SELECT note_id
+                           FROM note_files
+                          WHERE file_type = 'markdown' AND local_only = 0 AND file_size IS NULL
+                         UNION
+                         SELECT note_id
+                           FROM note_files
+                          WHERE file_type = 'markdown' AND local_only = 0 AND file_size >= ?1
+                       ) c
+                       CROSS JOIN note_files f ON f.note_id = c.note_id
+                       LEFT JOIN notes n ON n.id = f.note_id
+                       LEFT JOIN journal_entries j ON j.id = f.note_id
+                      WHERE f.file_type = 'markdown' AND f.local_only = 0
+                        AND n.deleted_at IS NULL AND j.deleted_at IS NULL";
+    let plan = explain_params(conn, large_sql, [warn]);
     let joined = plan.join(" | ");
     assert_eq!(
         plan.iter()
-            .filter(|l| l.contains("SEARCH f USING INDEX idx_note_files_md_size"))
+            .filter(|l| l.contains("SEARCH note_files USING COVERING INDEX idx_note_files_md_size"))
             .count(),
         2,
-        "[{phase}] large_note_candidates must seek idx_note_files_md_size in both branches: {joined}"
+        "[{phase}] large_note_candidates must covering-seek idx_note_files_md_size in both note_files branches: {joined}"
     );
+    assert!(
+        plan.iter()
+            .any(|l| l.contains("SEARCH f USING INDEX sqlite_autoindex_note_files_1")),
+        "[{phase}] large_note_candidates outer join must PK-seek note_files f: {joined}"
+    );
+    assert_no_table_scan("large_note_candidates", phase, &plan, "note_files");
     assert_no_table_scan("large_note_candidates", phase, &plan, "f");
-    assert!(!joined.contains("TEMP B-TREE"), "[{phase}] {joined}");
 
     // 2a. inbox::suggest_history::filing_patterns
     let fp_sql = "SELECT filed_to, filed_action, count(*),
@@ -452,14 +463,20 @@ fn assert_all_plans(conn: &Connection, phase: &str) {
         assert_no_table_scan(name, phase, &plan, "sync_items");
     }
 
-    // 4e. alerts_load::load_native_events (with upper bound and without)
+    // 4e. alerts_load::load_native_events (parameterized, matching production alerts_load.rs)
     let native_bounded = "SELECT id FROM calendar_events
                            WHERE deleted_at IS NULL AND archived_at IS NULL AND reminders IS NOT NULL
-                             AND start_at <= '2026-06-01T00:00:00.000Z'
-                             AND ('2026-05-01T00:00:00.000Z' IS NULL OR start_at >= '2026-05-01T00:00:00.000Z'
-                                  OR end_at >= '2026-05-01T00:00:00.000Z'
+                             AND start_at <= ?1
+                             AND (?2 IS NULL OR start_at >= ?2 OR end_at >= ?2
                                   OR (recurrence_rule IS NOT NULL AND recurrence_rule <> '' AND recurrence_rule <> 'null'))";
-    let plan = explain(conn, native_bounded);
+    let plan = explain_params(
+        conn,
+        native_bounded,
+        params![
+            Some("2026-06-01T00:00:00.000Z"),
+            Some("2026-05-01T00:00:00.000Z")
+        ],
+    );
     let joined = plan.join(" | ");
     assert!(
         joined.contains("SEARCH calendar_events USING INDEX idx_calendar_events_reminders_live"),
@@ -468,8 +485,14 @@ fn assert_all_plans(conn: &Connection, phase: &str) {
 
     let native_unbounded = "SELECT id FROM calendar_events
                              WHERE deleted_at IS NULL AND archived_at IS NULL AND reminders IS NOT NULL
-                               AND NULL IS NULL";
-    let plan = explain(conn, native_unbounded);
+                               AND ?1 IS NULL
+                               AND (?2 IS NULL OR start_at >= ?2 OR end_at >= ?2
+                                    OR (recurrence_rule IS NOT NULL AND recurrence_rule <> '' AND recurrence_rule <> 'null'))";
+    let plan = explain_params(
+        conn,
+        native_unbounded,
+        params![Option::<&str>::None, Option::<&str>::None],
+    );
     let joined = plan.join(" | ");
     assert!(
         joined.contains("idx_calendar_events_reminders_live"),
@@ -605,6 +628,33 @@ fn large_note_candidates_matches_full_scan_and_stats_only_candidates() {
             .unwrap();
             disk_sizes.insert(path, c.disk_size);
         }
+        // Existing small note (< 1 MiB) that grew past NOTE_SYNC_MAX_BYTES on disk:
+        // consumer recorded `note_large_files` and intentionally left `note_files.file_size`
+        // at the smaller CRDT size (2048). Must still be discovered and measured.
+        tx.execute(
+            "INSERT INTO notes (id, title) VALUES ('grown-large', 'Title grown-large')",
+            [],
+        )
+        .unwrap();
+        tx.execute(
+            "INSERT INTO note_files (note_id, path, file_type, file_size, local_only, indexed_at)
+             VALUES ('grown-large', 'notes/grown-large.md', 'markdown', 2048, 0, 10)",
+            [],
+        )
+        .unwrap();
+        tx.execute("INSERT INTO note_large_files (note_id) VALUES ('grown-large')", [])
+            .unwrap();
+        disk_sizes.insert("notes/grown-large.md".to_owned(), Some(max + 25));
+
+        // Deduplication + filtering on `note_large_files`:
+        // - `over` is in BOTH `note_large_files` AND `file_size >= warn` -> returned ONCE.
+        // - `local-big` and `deleted-big` in `note_large_files` -> still excluded.
+        tx.execute(
+            "INSERT OR IGNORE INTO note_large_files (note_id) VALUES ('over'), ('local-big'), ('deleted-big')",
+            [],
+        )
+        .unwrap();
+
         // Live and deleted journal days at or above warn_bytes.
         tx.execute(
             "INSERT INTO journal_entries (id, date) VALUES ('j-live', '2026-11-01')",
@@ -634,16 +684,17 @@ fn large_note_candidates_matches_full_scan_and_stats_only_candidates() {
         tx.commit().unwrap();
 
         let candidates = body_state::large_note_candidates(conn)?;
-        // Only the 8 qualifying live syncing markdown rows (at-warn, at-max, over,
-        // null-over, null-small, shrunk, missing-disk, j-live) — never the 500 small notes.
-        assert_eq!(candidates.len(), 8);
+        // Only the 9 qualifying live syncing markdown rows (at-warn, at-max, over,
+        // null-over, null-small, shrunk, missing-disk, grown-large, j-live) — never the
+        // 500 small notes, never duplicated, never local_only or deleted.
+        assert_eq!(candidates.len(), 9);
 
         let stat_calls = AtomicUsize::new(0);
         let result = body_state::large_notes(candidates, |path| {
             stat_calls.fetch_add(1, Ordering::Relaxed);
             disk_sizes.get(path).copied().flatten()
         });
-        assert_eq!(stat_calls.load(Ordering::Relaxed), 8);
+        assert_eq!(stat_calls.load(Ordering::Relaxed), 9);
         let actual: Vec<(&str, &str, u64, SizeStatus)> = result
             .notes
             .iter()
@@ -653,12 +704,23 @@ fn large_note_candidates_matches_full_scan_and_stats_only_candidates() {
             actual,
             vec![
                 ("null-over", "Title null-over", max + 50, SizeStatus::Over),
+                ("grown-large", "Title grown-large", max + 25, SizeStatus::Over),
                 ("over", "Title over", max + 1, SizeStatus::Over),
                 ("at-max", "Title at-max", max, SizeStatus::Approaching),
                 ("j-live", "2026-11-01", warn + 10, SizeStatus::Approaching),
                 ("at-warn", "Title at-warn", warn, SizeStatus::Approaching),
             ]
         );
+
+        // Headless fallback (`all_large_note_candidates`) also finds a note whose file grew
+        // offline while neither `note_files.file_size` nor `note_large_files` was updated.
+        disk_sizes.insert("notes/small-0000.md".to_owned(), Some(max + 77));
+        let headless = body_state::large_notes(body_state::all_large_note_candidates(conn)?, |p| {
+            disk_sizes.get(p).copied().flatten()
+        });
+        assert_eq!(headless.notes[0].id, "small-0000");
+        assert_eq!(headless.notes[0].size_bytes, max + 77);
+        assert_eq!(headless.notes[0].status, SizeStatus::Over);
         Ok(())
     })
     .unwrap();
