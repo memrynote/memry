@@ -6,11 +6,14 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Box
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.memrynote.app.app.AppRoot
 import com.memrynote.app.app.DebugFlags
+import com.memrynote.app.design.MemryTheme
 
 class MainActivity : ComponentActivity() {
     private val graph
@@ -23,8 +26,11 @@ class MainActivity : ComponentActivity() {
             DebugFlags.apply(intent, graph)
         }
         setContent {
-            Box(modifier = Modifier.semantics { testTagsAsResourceId = true }) {
-                AppRoot(graph = graph)
+            val appearance by graph.appearance.appearance.collectAsStateWithLifecycle()
+            MemryTheme(appearance = appearance) {
+                Box(modifier = Modifier.semantics { testTagsAsResourceId = true }) {
+                    AppRoot(graph = graph)
+                }
             }
         }
     }

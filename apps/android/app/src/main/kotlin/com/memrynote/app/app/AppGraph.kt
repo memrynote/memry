@@ -18,6 +18,7 @@ import com.memrynote.app.core.telemetry.ExitReporter
 import com.memrynote.app.core.telemetry.Telemetry
 import com.memrynote.app.core.telemetry.TelemetryLaunch
 import com.memrynote.app.core.telemetry.TelemetryQueueStore
+import com.memrynote.app.design.AppearanceState
 import com.memrynote.core.RuntimeHost
 import com.memrynote.core.coreVersion
 import java.io.File
@@ -34,6 +35,7 @@ class AppGraph(application: Application) {
     val appContext: Context = application.applicationContext
     val syncEnvironmentName: String = BuildConfig.MEMRY_SYNC_ENVIRONMENT
     val executor: CoreExecutor = CoreExecutor()
+    val appearance: AppearanceState = AppearanceState()
 
     val thisDevice: ThisDevice by lazy { ThisDevice(appContext) }
     val errorMapping: ErrorMapping by lazy { ErrorMapping(AndroidErrorStrings(appContext), thisDevice) }

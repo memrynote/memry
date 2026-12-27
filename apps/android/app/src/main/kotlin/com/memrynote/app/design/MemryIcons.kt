@@ -1,0 +1,99 @@
+package com.memrynote.app.design
+
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.vectorResource
+import com.memrynote.app.R
+
+object MemryIcons {
+    val add: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_memry_add)
+
+    val back: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_memry_back)
+
+    val check: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_memry_check)
+
+    val chevronForward: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_memry_chevron_forward)
+
+    val arrowDown: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_memry_arrow_down)
+
+    val refresh: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_memry_refresh)
+
+    val schedule: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_memry_schedule)
+
+    val warning: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_memry_warning)
+
+    val checkCircle: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_memry_check_circle)
+
+    val search: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_memry_search)
+
+    val close: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_memry_close)
+
+    val folder: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_memry_folder)
+
+    val emojiPeople: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_memry_emoji_people)
+
+    val emojiNature: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_memry_emoji_nature)
+
+    val emojiFoods: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_memry_emoji_foods)
+
+    val emojiActivity: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_memry_emoji_activity)
+
+    val emojiPlaces: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_memry_emoji_places)
+
+    val emojiObjects: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_memry_emoji_objects)
+
+    val emojiSymbols: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_memry_emoji_symbols)
+
+    val emojiFlags: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_memry_emoji_flags)
+
+    val phone: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_memry_phone)
+
+    val phoneOff: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_memry_phone_off)
+
+    val phoneWithComputer: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_memry_phone_with_computer)
+
+    val tablet: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_memry_tablet)
+
+    val tabletOff: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_memry_tablet_off)
+
+    val tabletWithComputer: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_memry_tablet_with_computer)
+
+    @Composable
+    fun emojiCategory(id: String): ImageVector = when (id) {
+        "people" -> emojiPeople
+        "nature" -> emojiNature
+        "foods" -> emojiFoods
+        "activity" -> emojiActivity
+        "places" -> emojiPlaces
+        "objects" -> emojiObjects
+        "symbols" -> emojiSymbols
+        "flags" -> emojiFlags
+        else -> emojiObjects
+    }
+}
