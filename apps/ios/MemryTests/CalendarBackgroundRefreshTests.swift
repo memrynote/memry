@@ -83,7 +83,7 @@ struct CalendarColdRefreshTests {
     @Test(.timeLimit(.minutes(1)))
     func aColdLaunchRunsThePassOverTheHeadlessVault() async throws {
         let fixture = OpenerFixture()
-        fixture.snapshot.vaultOpened(fixture.summary)
+        fixture.recordVerifiedLastVault()
         let filler = PassFiller()
         let background = fixture.background(mint: FixedMint(made: filler))
         let task = FakeTaskRun()
@@ -121,7 +121,7 @@ struct CalendarColdRefreshTests {
     @Test(.timeLimit(.minutes(1)))
     func aColdLaunchEndsTheActivityOfAnEventNoLongerInTheVault() async throws {
         let fixture = OpenerFixture()
-        fixture.snapshot.vaultOpened(fixture.summary)
+        fixture.recordVerifiedLastVault()
         let background = fixture.background(mint: FixedMint(made: PassFiller()))
         let center = FakeActivityCenter()
         let gone = EventActivityEvent(
@@ -147,7 +147,7 @@ struct CalendarColdRefreshTests {
     @Test(.timeLimit(.minutes(1)))
     func aWakeWithTheVaultOpenReconcilesBeforeTheTaskCompletes() async throws {
         let fixture = OpenerFixture()
-        fixture.snapshot.vaultOpened(fixture.summary)
+        fixture.recordVerifiedLastVault()
         let background = fixture.background(mint: FixedMint(made: PassFiller()))
         let opened = try #require(await background.open(state: .registered))
         defer { opened.end() }

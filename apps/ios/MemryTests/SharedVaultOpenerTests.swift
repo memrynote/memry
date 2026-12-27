@@ -362,21 +362,27 @@ struct SharedVaultOpenerTests {
         #expect(fixture.snapshot.lastVault == vaultA.id)
         #expect(FileManager.default.fileExists(atPath: dirA.path))
 
-        // A bare last-vault ID alone (no verifier, no authenticated sealed name) cannot establish ownership.
+        // A bare last-vault ID alone (no verifier, no authenticated sealed name) cannot establish ownership,
+        // even under Account A's own key. Clear first so the prior verifier is actually dropped.
+        let confirmA = AccountKeyConfirmationStore(
+            defaults: try #require(UserDefaults(suiteName: "bg-8054-a-\(UUID().uuidString)"))
+        )
+        confirmA.markConfirmed(keyVerifier: try accountKeyVerifier(masterKey: Data(keyA.utf8)))
+        fixture.snapshot.vaultClosed()
         fixture.snapshot.vaultOpened(vaultA)
-        let bareId = await fixture.background(
+        let bareIdB = await fixture.background(
             mint: mint, items: itemsB, keyConfirmation: confirmB
         ).open(state: .registered)
-        #expect(bareId == nil)
+        #expect(bareIdB == nil)
+        let bareIdA = await fixture.background(
+            mint: mint, items: itemsA, keyConfirmation: confirmA
+        ).open(state: .registered)
+        #expect(bareIdA == nil)
         #expect(fixture.counting.calls == callsBefore)
         #expect(mint.minted == 0)
         #expect(fixture.snapshot.lastVault == vaultA.id)
 
         // Same-account background open still works once ownership is verified.
-        let confirmA = AccountKeyConfirmationStore(
-            defaults: try #require(UserDefaults(suiteName: "bg-8054-a-\(UUID().uuidString)"))
-        )
-        confirmA.markConfirmed(keyVerifier: try accountKeyVerifier(masterKey: Data(keyA.utf8)))
         fixture.snapshot.vaultOpened(vaultA, verifier: verifierA)
         let sameAccount = try #require(
             await fixture.background(mint: mint, items: itemsA, keyConfirmation: confirmA).open(state: .registered)
