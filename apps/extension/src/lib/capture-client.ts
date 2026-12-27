@@ -2,7 +2,9 @@ import type { ArticleCapture } from '@memry/article-extract'
 
 const DEFAULT_PORT = 7849
 const PROBE_RANGE = 8
+const MAX_PROBE_CONCURRENCY = 8
 export const PROBE_PORTS = Array.from({ length: PROBE_RANGE }, (_, i) => DEFAULT_PORT + i)
+export const DEFAULT_NEGATIVE_CACHE_TTL_MS = 2_000
 
 const CAPTURE_HEADER = 'X-Memry-Capture'
 
@@ -71,22 +73,234 @@ export async function getFolders(
   }
 }
 
-// Probe the loopback range. Returns the first live memry server, or null.
+export interface ProbeResult {
+  port: number
+  ping: PingResponse
+}
+
+export interface PortCacheStore {
+  get(): Promise<number | null>
+  set(port: number | null): Promise<void>
+}
+
+export interface PortProberOptions {
+  fetchFn?: typeof fetch
+  ports?: readonly number[]
+  getOverridePort?: () => Promise<number | null>
+  cacheStore?: PortCacheStore
+  negativeCacheTtlMs?: number
+  now?: () => number
+}
+
+export interface PortProber {
+  probe(opts?: { fresh?: boolean }): Promise<ProbeResult | null>
+}
+
+function isValidPort(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= 65535
+}
+
+async function probePort(
+  port: number,
+  fetchFn: typeof fetch,
+  signal?: AbortSignal
+): Promise<ProbeResult | null> {
+  try {
+    const res = await fetchFn(pingUrl(port), signal ? { method: 'GET', signal } : { method: 'GET' })
+    if (!res.ok) return null
+    const ping = parsePing(await res.json())
+    return ping ? { port, ping } : null
+  } catch {
+    return null
+  }
+}
+
+// Probe the loopback range in parallel with bounded concurrency. Returns the
+// first live memry server in `ports` priority order (lowest port first for
+// PROBE_PORTS), aborting lower-priority in-flight requests once a higher-
+// priority server responds.
 export async function probeServer(
   fetchFn: typeof fetch = fetch,
-  ports: number[] = PROBE_PORTS
-): Promise<{ port: number; ping: PingResponse } | null> {
-  for (const port of ports) {
+  ports: readonly number[] = PROBE_PORTS
+): Promise<ProbeResult | null> {
+  const uniquePorts = [...new Set(ports)]
+  if (uniquePorts.length === 0) return null
+  if (uniquePorts.length === 1) return probePort(uniquePorts[0], fetchFn)
+
+  return new Promise<ProbeResult | null>((resolve) => {
+    const count = uniquePorts.length
+    const results: Array<ProbeResult | null | undefined> = Array.from({ length: count })
+    const controllers: Array<AbortController | undefined> = Array.from({ length: count })
+    let bestIndex = count
+    let nextIndex = 0
+    let cursor = 0
+    let settled = false
+
+    const abortAbove = (winnerIndex: number) => {
+      for (let j = winnerIndex + 1; j < count; j++) {
+        controllers[j]?.abort()
+        controllers[j] = undefined
+      }
+    }
+
+    const tryFinish = () => {
+      if (settled) return
+      while (nextIndex < count && results[nextIndex] !== undefined) {
+        const result = results[nextIndex]
+        if (result !== null && result !== undefined) {
+          settled = true
+          abortAbove(nextIndex)
+          resolve(result)
+          return
+        }
+        nextIndex++
+      }
+      if (nextIndex >= count) {
+        settled = true
+        resolve(null)
+      }
+    }
+
+    const runWorker = async () => {
+      for (;;) {
+        if (settled) return
+        const index = cursor
+        if (index >= bestIndex || index >= count) return
+        cursor++
+        const controller = new AbortController()
+        controllers[index] = controller
+        const found = await probePort(uniquePorts[index], fetchFn, controller.signal)
+        controllers[index] = undefined
+        if (settled) return
+        results[index] = found
+        if (found !== null && index < bestIndex) {
+          bestIndex = index
+          abortAbove(index)
+        }
+        tryFinish()
+      }
+    }
+
+    const workerCount = Math.min(MAX_PROBE_CONCURRENCY, count)
+    for (let w = 0; w < workerCount; w++) {
+      void runWorker()
+    }
+  })
+}
+
+// Stateful loopback prober: probes override and last known live port first,
+// falls back to parallel range scan, coalesces concurrent probes, and briefly
+// negative-caches app-closed unless `fresh` is requested (explicit save/retry).
+export function createPortProber(options: PortProberOptions = {}): PortProber {
+  const fetchFn = options.fetchFn ?? fetch
+  const defaultPorts = options.ports ?? PROBE_PORTS
+  const getOverridePort = options.getOverridePort
+  const cacheStore = options.cacheStore
+  const negativeCacheTtlMs = options.negativeCacheTtlMs ?? DEFAULT_NEGATIVE_CACHE_TTL_MS
+  const now = options.now ?? (() => Date.now())
+
+  let cachedPort: number | null = null
+  let cacheHydrated = !cacheStore
+  let negativeUntil = 0
+  let negativeOverride: number | null = null
+  let inFlight: Promise<ProbeResult | null> | null = null
+  let inFlightOverride: number | null = null
+
+  const readCachedPort = async (): Promise<number | null> => {
+    if (cacheHydrated || !cacheStore) return cachedPort
+    cacheHydrated = true
     try {
-      const res = await fetchFn(pingUrl(port), { method: 'GET' })
-      if (!res.ok) continue
-      const ping = parsePing(await res.json())
-      if (ping) return { port, ping }
+      const stored = await cacheStore.get()
+      if (cachedPort === null && isValidPort(stored)) {
+        cachedPort = stored
+      }
     } catch {
-      // port not listening — try the next one
+      // Session storage is optional; keep in-memory cache.
+    }
+    return cachedPort
+  }
+
+  const persistCachedPort = async (port: number | null): Promise<void> => {
+    if (cachedPort === port) return
+    cachedPort = port
+    if (!cacheStore) return
+    try {
+      await cacheStore.set(port)
+    } catch {
+      // Ignore storage errors so probing never fails on unavailable session storage.
     }
   }
-  return null
+
+  const runProbe = async (
+    override: number | null,
+    candidates: number[]
+  ): Promise<ProbeResult | null> => {
+    const tried = new Set<number>()
+
+    if (override !== null) {
+      tried.add(override)
+      const hit = await probePort(override, fetchFn)
+      if (hit) {
+        negativeUntil = 0
+        await persistCachedPort(hit.port)
+        return hit
+      }
+    }
+
+    const remembered = await readCachedPort()
+    if (remembered !== null && !tried.has(remembered) && candidates.includes(remembered)) {
+      tried.add(remembered)
+      const hit = await probePort(remembered, fetchFn)
+      if (hit) {
+        negativeUntil = 0
+        return hit
+      }
+    }
+
+    const remaining = candidates.filter((port) => !tried.has(port))
+    const found = await probeServer(fetchFn, remaining)
+    if (found) {
+      negativeUntil = 0
+      await persistCachedPort(found.port)
+      return found
+    }
+
+    await persistCachedPort(null)
+    negativeUntil = now() + negativeCacheTtlMs
+    negativeOverride = override
+    return null
+  }
+
+  return {
+    async probe(opts?: { fresh?: boolean }): Promise<ProbeResult | null> {
+      const fresh = opts?.fresh ?? false
+      const rawOverride = getOverridePort ? await getOverridePort() : null
+      const override = isValidPort(rawOverride) ? rawOverride : null
+      const candidates = [
+        ...new Set(override !== null ? [override, ...defaultPorts] : defaultPorts)
+      ]
+
+      if (!fresh && negativeUntil > 0 && negativeOverride === override && now() < negativeUntil) {
+        return null
+      }
+
+      if (inFlight && inFlightOverride === override) {
+        return inFlight
+      }
+
+      const task = runProbe(override, candidates)
+      inFlight = task
+      inFlightOverride = override
+      try {
+        return await task
+      } finally {
+        if (inFlight === task) {
+          inFlight = null
+          inFlightOverride = null
+        }
+      }
+    }
+  }
 }
 
 export type ClaimResult = { ok: true; token: string } | { ok: false; error: 'pair-denied' }

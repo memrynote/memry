@@ -1,4 +1,4 @@
-import { useEffect, useReducer, useRef, useState } from 'react'
+import { useEffect, useMemo, useReducer, useRef, useState } from 'react'
 import type { ArticleCapture } from '@memry/article-extract'
 import type {
   CaptureResponse,
@@ -50,7 +50,10 @@ const STATUS: Record<ConnectionState, { tone: string; label: string }> = {
 // host permission was still blocked and cached a stale 'app-closed'.
 async function fetchStatus(): Promise<StatusResponse> {
   try {
-    const status: StatusResponse = await browser.runtime.sendMessage({ type: 'GET_STATUS' })
+    const status: StatusResponse = await browser.runtime.sendMessage({
+      type: 'GET_STATUS',
+      fresh: true
+    })
     return status
   } catch {
     return { connection: 'app-closed', port: null }
@@ -217,6 +220,15 @@ export default function App() {
   }, [phase])
 
   const draft = state.draft
+  const initialPlainContent = useMemo(
+    () => (state.initialContentHtml ? stripHtml(state.initialContentHtml) : ''),
+    [state.initialContentHtml]
+  )
+  const hasInitialContent = useMemo(
+    () => /\S/.test(state.initialContentHtml),
+    [state.initialContentHtml]
+  )
+  const sourceHost = draft ? hostOf(draft.properties.source) : ''
   const editable = phase === 'ready' || phase === 'error' || phase === 'app-closed'
   const isCard = phase !== 'extracting' && phase !== 'queued'
   const status = state.connection === 'unknown' ? STATUS.ready : STATUS[state.connection]
@@ -306,11 +318,9 @@ export default function App() {
                     className="grid size-4 shrink-0 place-items-center rounded bg-surface-active text-[9px] font-bold uppercase leading-none text-text-secondary"
                     aria-hidden
                   >
-                    {hostOf(draft.properties.source).charAt(0)}
+                    {sourceHost.charAt(0)}
                   </span>
-                  <span className="truncate text-[12px] text-text-tertiary">
-                    {hostOf(draft.properties.source)}
-                  </span>
+                  <span className="truncate text-[12px] text-text-tertiary">{sourceHost}</span>
                   {draft.mode === 'pdf' && (
                     <span className="rounded bg-surface-active px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-text-secondary">
                       PDF
@@ -348,7 +358,7 @@ export default function App() {
                   />
                 )}
 
-                {draft.contentMarkdown.trim() && (
+                {hasInitialContent && (
                   <details className="group border-t border-border pt-2.5">
                     <summary className="flex cursor-pointer select-none list-none items-center gap-1 text-[12px] font-medium text-text-secondary [&::-webkit-details-marker]:hidden">
                       <svg
@@ -367,8 +377,8 @@ export default function App() {
                         replaces it with the user's plain text. Edit-to-save lives in the app. */}
                     <textarea
                       aria-label="Content"
-                      key={draft.properties.source}
-                      defaultValue={stripHtml(draft.contentMarkdown)}
+                      key={state.draftRevision}
+                      defaultValue={initialPlainContent}
                       disabled={!editable}
                       onChange={(e) => setDraft({ ...draft, contentMarkdown: e.target.value })}
                       className="mt-1.5 max-h-64 min-h-24 w-full resize-y overflow-y-auto rounded-md border border-border bg-transparent p-2 font-sans text-[13px] leading-relaxed text-text-secondary outline-none focus:border-text-tertiary"
