@@ -278,6 +278,8 @@ pub fn graph_data(data: &Connection, index: &Connection) -> Result<GraphData, St
 #[cfg(test)]
 mod bench;
 #[cfg(test)]
+mod fallback_tests;
+#[cfg(test)]
 mod local_tests;
 #[cfg(test)]
 mod tests;

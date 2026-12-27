@@ -2,9 +2,10 @@
 //! reads only the rows touching the current ring, so opening a note's local graph costs the
 //! same on a large vault as on a small one. When a hub expands past the point where repeated
 //! `json_each` hop queries cost more than sequential whole-vault table scans, it falls back
-//! to [`super::graph_data`] plus an in-memory BFS slice so worst-case latency stays bounded
-//! by the whole-vault graph. It returns exactly what building the whole-vault graph and
-//! keeping the nodes within `depth` hops would return, the property the tests pin.
+//! to [`super::fallback::local_from_whole_vault`] (topology-first scan plus selective
+//! hydration) so worst-case latency stays bounded by the whole-vault graph. It returns
+//! exactly what building the whole-vault graph and keeping the nodes within `depth` hops
+//! would return, the property the tests pin.
 
 use std::collections::{HashMap, HashSet};
 

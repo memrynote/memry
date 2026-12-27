@@ -260,27 +260,28 @@ pub(super) fn all_project_ids(data: &Connection) -> Result<Vec<String>, StorageE
     rows.collect::<Result<_, _>>().map_err(failed)
 }
 
+/// SQL for [`live_ids`]. `CROSS JOIN` pins the materialized `want` CTE as the outer loop so
+/// SQLite never flips `journal_entries`, `tasks`, or `projects` to full table scans after
+/// `ANALYZE` (the CTE carries no `sqlite_stat1` cardinality).
+pub(super) const LIVE_IDS_SQL: &str = "WITH want(id) AS MATERIALIZED (SELECT value FROM json_each(?1)) \
+     SELECT n.id FROM want w CROSS JOIN notes n ON n.id = w.id \
+       WHERE n.deleted_at IS NULL AND n.file_type = 'markdown' \
+     UNION ALL \
+     SELECT j.id FROM want w CROSS JOIN journal_entries j ON j.id = w.id \
+       WHERE j.deleted_at IS NULL \
+     UNION ALL \
+     SELECT t.id FROM want w CROSS JOIN tasks t ON t.id = w.id \
+       WHERE t.deleted_at IS NULL AND t.archived_at IS NULL \
+     UNION ALL \
+     SELECT p.id FROM want w CROSS JOIN projects p ON p.id = w.id \
+       WHERE p.deleted_at IS NULL AND p.archived_at IS NULL";
+
 /// Which ids in the JSON array `ids` are live graph nodes (markdown notes, journal days,
 /// unarchived tasks, or unarchived projects). Used on the outer ring of `local_graph`,
 /// where depth+1 neighbours only need liveness to count `connectionCount` and never need
 /// titles, tags, icon colours, or word counts.
 pub(super) fn live_ids(data: &Connection, ids: &str) -> Result<HashSet<String>, StorageError> {
-    let mut statement = data
-        .prepare_cached(
-            "WITH want(id) AS MATERIALIZED (SELECT value FROM json_each(?1)) \
-             SELECT n.id FROM want w JOIN notes n ON n.id = w.id \
-               WHERE n.deleted_at IS NULL AND n.file_type = 'markdown' \
-             UNION ALL \
-             SELECT j.id FROM want w JOIN journal_entries j ON j.id = w.id \
-               WHERE j.deleted_at IS NULL \
-             UNION ALL \
-             SELECT t.id FROM want w JOIN tasks t ON t.id = w.id \
-               WHERE t.deleted_at IS NULL AND t.archived_at IS NULL \
-             UNION ALL \
-             SELECT p.id FROM want w JOIN projects p ON p.id = w.id \
-               WHERE p.deleted_at IS NULL AND p.archived_at IS NULL",
-        )
-        .map_err(failed)?;
+    let mut statement = data.prepare_cached(LIVE_IDS_SQL).map_err(failed)?;
     let rows = statement
         .query_map(params![ids], |row| row.get::<_, String>(0))
         .map_err(failed)?;
