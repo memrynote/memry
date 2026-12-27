@@ -14,7 +14,7 @@ use std::sync::Arc;
 
 use memry_core::api::auth::ensure_device_identity;
 use memry_core::api::errors::{AuthError, StorageError};
-use memry_core::api::pdf_highlights::PdfHighlights;
+use memry_core::api::pdf_highlights::{PdfHighlightRecord, PdfHighlightReference, PdfHighlights};
 use memry_core::domain::pdf_highlights::SourceKind;
 use memry_core::seams::secure_store::SecureStore;
 use sha2::{Digest as _, Sha256};
@@ -70,6 +70,47 @@ fn filename_of(rel: &str) -> String {
     rel.rsplit('/').next().unwrap_or(rel).to_owned()
 }
 
+fn rebind_orphaned_file_note_for_record(
+    open: &OpenVault,
+    handle: &PdfHighlights,
+    record: &PdfHighlightRecord,
+) -> Result<bool, PdfHighlightServiceError> {
+    if record.source_kind != SourceKind::FileNote {
+        return Ok(false);
+    }
+    let Some(expected_hash) = record.source_hash.as_deref() else {
+        return Ok(false);
+    };
+    if open.vault.note_files().by_id(&record.source_id)?.is_some() {
+        return Ok(false);
+    }
+    let mut pdf_candidates: Vec<(bool, String, String)> = open
+        .vault
+        .note_files()
+        .list_paths()?
+        .into_iter()
+        .filter(|(_, path)| {
+            Path::new(path)
+                .extension()
+                .and_then(|ext| ext.to_str())
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("pdf"))
+        })
+        .map(|(note_id, path)| {
+            let exact_name = filename_of(&path) == record.source_filename;
+            (exact_name, note_id, path)
+        })
+        .collect();
+    // Check filename-matching PDFs first so the common case hashes at most one file.
+    pdf_candidates.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.2.cmp(&b.2)));
+    for (_, note_id, rel_path) in pdf_candidates {
+        let disk_path = open.path.join(&rel_path);
+        if sha256_file_if_present(&disk_path).as_deref() == Some(expected_hash) {
+            return Ok(handle.rebind_orphaned_file_note_by_hash(expected_hash, &note_id)? > 0);
+        }
+    }
+    Ok(false)
+}
+
 /// Resolves either a standalone vault PDF (`FileNote`) or an embedded `/pdf` block
 /// (`Attachment`) into its canonical highlight source identifier, read-only SHA-256
 /// content hash, and effective privacy boundary.
@@ -90,6 +131,9 @@ pub fn resolve_source(
                     })?;
             let disk_path = open.path.join(&row.path);
             let source_hash = sha256_file_if_present(&disk_path);
+            if let Some(hash) = source_hash.as_deref() {
+                handle.rebind_orphaned_file_note_by_hash(hash, &file_id)?;
+            }
             let privacy = handle.source_privacy(SourceKind::FileNote, file_id.clone(), None)?;
             Ok(PdfHighlightResolvedSourceView {
                 source_kind: PdfHighlightSourceKindView::FileNote,
@@ -118,6 +162,9 @@ pub fn resolve_source(
             if let Some(file_row) = open.vault.note_files().by_path(&resolved.rel)?
                 && file_row.file_type == "pdf"
             {
+                if let Some(hash) = source_hash.as_deref() {
+                    handle.rebind_orphaned_file_note_by_hash(hash, &file_row.note_id)?;
+                }
                 let privacy =
                     handle.source_privacy(SourceKind::FileNote, file_row.note_id.clone(), None)?;
                 return Ok(PdfHighlightResolvedSourceView {
@@ -163,7 +210,14 @@ pub fn get(
     store: Arc<dyn SecureStore>,
     id: String,
 ) -> Result<Option<PdfHighlightView>, PdfHighlightServiceError> {
-    Ok(open_handle(open, store)?.get(id)?.map(Into::into))
+    let handle = open_handle(open, store)?;
+    let Some(record) = handle.get(id.clone())? else {
+        return Ok(None);
+    };
+    if rebind_orphaned_file_note_for_record(open, &handle, &record)? {
+        return Ok(handle.get(id)?.map(Into::into));
+    }
+    Ok(Some(record.into()))
 }
 
 pub fn resolve_reference(
@@ -171,7 +225,14 @@ pub fn resolve_reference(
     store: Arc<dyn SecureStore>,
     id: String,
 ) -> Result<PdfHighlightReferenceView, PdfHighlightServiceError> {
-    Ok(open_handle(open, store)?.resolve_reference(id)?.into())
+    let handle = open_handle(open, store)?;
+    let resolved = handle.resolve_reference(id.clone())?;
+    if let PdfHighlightReference::Active { ref highlight, .. } = resolved
+        && rebind_orphaned_file_note_for_record(open, &handle, highlight)?
+    {
+        return Ok(handle.resolve_reference(id)?.into());
+    }
+    Ok(resolved.into())
 }
 
 pub fn create(

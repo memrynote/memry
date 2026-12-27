@@ -615,6 +615,8 @@ mod pack_vectors;
 mod pdf_highlight_anchor_vectors;
 #[path = "pdf_highlights.rs"]
 mod pdf_highlights;
+#[path = "pdf_highlights_sync_and_rebind.rs"]
+mod pdf_highlights_sync_and_rebind;
 #[path = "pdf_highlights_untrusted.rs"]
 mod pdf_highlights_untrusted;
 #[path = "portal_reads.rs"]
