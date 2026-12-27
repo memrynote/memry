@@ -18,21 +18,13 @@
  *   parent is shown nowhere. Undated subtasks of a dated parent are not rows.
  */
 
-import {
-  addDays,
-  endOfDay,
-  endOfWeek,
-  isAfter,
-  isBefore,
-  isSameDay,
-  isWithinInterval,
-  startOfDay
-} from './dates.ts'
+import { addDays, endOfDay, endOfWeek, isSameDay, isWithinInterval, startOfDay } from './dates.ts'
 import type { ViewProject, ViewTask } from './types.ts'
-import { buildTaskTree } from '../tree.ts'
+import { buildDoneStatusLookup, isTaskDoneInLookup } from '../status-lookup.ts'
+import { buildTaskTree, type TaskTree } from '../tree.ts'
 
-const hasStarted = (task: ViewTask, today: Date): boolean =>
-  !!task.startDate && !isAfter(startOfDay(task.startDate), today)
+const hasStartedAt = (task: ViewTask, todayEndMs: number): boolean =>
+  !!task.startDate && !(task.startDate.getTime() > todayEndMs)
 
 export const isTaskCompleted = (task: ViewTask, projects: readonly ViewProject[]): boolean => {
   const project = projects.find((p) => p.id === task.projectId)
@@ -42,33 +34,117 @@ export const isTaskCompleted = (task: ViewTask, projects: readonly ViewProject[]
   return status?.type === 'done'
 }
 
+const collectSubtreeIds = <T extends ViewTask>(
+  tree: TaskTree<T>,
+  id: string,
+  out: Set<string>
+): void => {
+  if (out.has(id)) return
+  const stack: string[] = [id]
+  while (stack.length > 0) {
+    const current = stack.pop()!
+    if (out.has(current)) continue
+    out.add(current)
+    for (const child of tree.childrenOf(current)) {
+      if (!out.has(child.id)) stack.push(child.id)
+    }
+  }
+}
+
+const placedIdSet = <T extends ViewTask>(tree: TaskTree<T>): Set<string> => {
+  const placed = new Set<string>()
+  for (const root of tree.roots) {
+    collectSubtreeIds(tree, root.id, placed)
+  }
+  return placed
+}
+
 /**
  * Non-archived tasks the tree places: roots and everything below them. A task
  * under a missing or archived parent is neither, so no view shows it.
  */
 const placedTasks = <T extends ViewTask>(tasks: readonly T[]): T[] => {
   const live = tasks.filter((t) => !t.archivedAt)
-  const tree = buildTaskTree(live)
-  const placed = new Set<string>()
-  for (const root of tree.roots) {
-    placed.add(root.id)
-    for (const id of tree.descendantIds(root.id)) placed.add(id)
-  }
+  if (live.length === 0) return []
+  const placed = placedIdSet(buildTaskTree(live))
   return live.filter((t) => placed.has(t.id))
 }
 
-const includeSubtasksForMatchingParents = <T extends ViewTask>(
+const includeSubtasksFromTree = <T extends ViewTask>(
   matching: readonly T[],
-  allTasks: readonly T[]
+  allTasks: readonly T[],
+  tree: TaskTree<T>
 ): T[] => {
-  const tree = buildTaskTree(allTasks)
+  if (matching.length === 0) return []
   const included = new Set<string>()
   for (const task of matching) {
-    included.add(task.id)
-    for (const id of tree.descendantIds(task.id)) included.add(id)
+    collectSubtreeIds(tree, task.id, included)
   }
 
   return allTasks.filter((t) => included.has(t.id))
+}
+
+const hasArchivedLiveCycle = <T extends ViewTask>(
+  tasks: readonly T[],
+  liveTree: TaskTree<T>
+): boolean => {
+  const archivedById = new Map<string, T>()
+  for (const task of tasks) {
+    if (task.archivedAt) archivedById.set(task.id, task)
+  }
+  for (const task of archivedById.values()) {
+    const first = task.parentId
+    if (first === null || first === task.id) continue
+    const firstLive = liveTree.get(first)
+    const firstArch = firstLive ? undefined : archivedById.get(first)
+    const firstNode = firstLive ?? firstArch
+    if (!firstNode || firstNode.parentId === null || firstNode.parentId === first) continue
+
+    const seen = new Set<string>([task.id])
+    let sawLive = false
+    let current: string | null = first
+    while (current !== null) {
+      if (seen.has(current)) {
+        if (sawLive) return true
+        break
+      }
+      seen.add(current)
+      const live = liveTree.get(current)
+      if (live) {
+        sawLive = true
+        current = live.parentId === current ? null : live.parentId
+      } else {
+        const arch = archivedById.get(current)
+        if (!arch) break
+        current = arch.parentId === current ? null : arch.parentId
+      }
+    }
+  }
+  return false
+}
+
+const resolveAllTree = <T extends ViewTask>(
+  tasks: readonly T[],
+  liveTree: TaskTree<T>,
+  hasArchivedWithParent: boolean
+): TaskTree<T> =>
+  hasArchivedWithParent && hasArchivedLiveCycle(tasks, liveTree) ? buildTaskTree(tasks) : liveTree
+
+const partitionLiveTasks = <T extends ViewTask>(
+  tasks: readonly T[]
+): { nonArchivedTasks: T[]; hasArchivedWithParent: boolean } => {
+  const nonArchivedTasks: T[] = []
+  let hasArchivedWithParent = false
+  for (const task of tasks) {
+    if (task.archivedAt) {
+      if (task.parentId !== null && task.parentId !== task.id) {
+        hasArchivedWithParent = true
+      }
+    } else {
+      nonArchivedTasks.push(task)
+    }
+  }
+  return { nonArchivedTasks, hasArchivedWithParent }
 }
 
 /**
@@ -82,81 +158,118 @@ export const getFilteredTasks = <T extends ViewTask>(
   projects: readonly ViewProject[],
   now: Date
 ): T[] => {
-  const nonArchivedTasks = tasks.filter((t) => !t.archivedAt)
-
-  const isIncomplete = (task: T): boolean => {
-    const project = projects.find((p) => p.id === task.projectId)
-    const status = project?.statuses.find((s) => s.id === task.statusId)
-    return status?.type !== 'done'
+  if (selectedType === 'project') {
+    return tasks.filter((task) => !task.archivedAt && task.projectId === selectedId)
   }
 
-  const isComplete = (task: T): boolean => !isIncomplete(task)
-  const tree = buildTaskTree(tasks)
-  const isSubtask = (task: T): boolean => tree.parentOf(task.id) !== null
+  const { nonArchivedTasks, hasArchivedWithParent } = partitionLiveTasks(tasks)
+  if (nonArchivedTasks.length === 0) return []
 
-  const incompleteTopLevel = nonArchivedTasks.filter((t) => isIncomplete(t) && !isSubtask(t))
-  const incompletePlaced = placedTasks(tasks).filter(isIncomplete)
-  const completedTopLevel = nonArchivedTasks.filter((t) => isComplete(t) && !isSubtask(t))
+  const doneByProject = buildDoneStatusLookup(projects)
+  const liveTree = buildTaskTree(nonArchivedTasks)
 
   if (selectedType === 'view') {
-    const today = startOfDay(now)
-    const weekFromNow = addDays(today, 7)
+    if (
+      selectedId === 'today' ||
+      selectedId === 'upcoming' ||
+      selectedId === 'tomorrow' ||
+      selectedId === 'week'
+    ) {
+      const today = startOfDay(now)
+      const todayStartMs = today.getTime()
+      const todayEndMs = endOfDay(today).getTime()
+      const placed = placedIdSet(liveTree)
+      const matching: T[] = []
 
-    switch (selectedId) {
-      case 'all':
-        return includeSubtasksForMatchingParents(incompleteTopLevel, nonArchivedTasks)
+      switch (selectedId) {
+        case 'today': {
+          for (const task of nonArchivedTasks) {
+            if (!placed.has(task.id)) continue
+            if (isTaskDoneInLookup(task.projectId, task.statusId, doneByProject)) continue
+            if (hasStartedAt(task, todayEndMs)) {
+              matching.push(task)
+              continue
+            }
+            if (task.dueDate && task.dueDate.getTime() <= todayEndMs) {
+              matching.push(task)
+            }
+          }
+          return includeSubtasksFromTree(matching, nonArchivedTasks, liveTree)
+        }
 
-      case 'today': {
-        const matching = incompletePlaced.filter((task) => {
-          if (hasStarted(task, today)) return true
-          if (!task.dueDate) return false
-          const taskDate = startOfDay(task.dueDate)
-          return isSameDay(taskDate, today) || isBefore(taskDate, today)
-        })
-        return includeSubtasksForMatchingParents(matching, nonArchivedTasks)
+        case 'upcoming': {
+          const tomorrowStartMs = addDays(today, 1).getTime()
+          const weekFromNowEndMs = endOfDay(addDays(today, 7)).getTime()
+          for (const task of nonArchivedTasks) {
+            if (!placed.has(task.id)) continue
+            if (isTaskDoneInLookup(task.projectId, task.statusId, doneByProject)) continue
+            if (!task.dueDate) continue
+            const dueMs = task.dueDate.getTime()
+            if (dueMs >= tomorrowStartMs && dueMs <= weekFromNowEndMs) {
+              matching.push(task)
+            }
+          }
+          return includeSubtasksFromTree(matching, nonArchivedTasks, liveTree)
+        }
+
+        case 'tomorrow': {
+          const tomorrow = addDays(today, 1)
+          const tomorrowStartMs = tomorrow.getTime()
+          const tomorrowEndMs = endOfDay(tomorrow).getTime()
+          for (const task of nonArchivedTasks) {
+            if (!placed.has(task.id)) continue
+            if (isTaskDoneInLookup(task.projectId, task.statusId, doneByProject)) continue
+            if (!task.dueDate) continue
+            const dueMs = task.dueDate.getTime()
+            if (dueMs >= tomorrowStartMs && dueMs <= tomorrowEndMs) {
+              matching.push(task)
+            }
+          }
+          return includeSubtasksFromTree(matching, nonArchivedTasks, liveTree)
+        }
+
+        case 'week': {
+          const weekEndMs = endOfDay(endOfWeek(today)).getTime()
+          for (const task of nonArchivedTasks) {
+            if (!placed.has(task.id)) continue
+            if (isTaskDoneInLookup(task.projectId, task.statusId, doneByProject)) continue
+            if (!task.dueDate) continue
+            const dueMs = task.dueDate.getTime()
+            if (!(dueMs < todayStartMs) && !(dueMs > weekEndMs)) {
+              matching.push(task)
+            }
+          }
+          return includeSubtasksFromTree(matching, nonArchivedTasks, liveTree)
+        }
       }
+    }
 
-      case 'upcoming': {
-        const matching = incompletePlaced.filter((task) => {
-          if (!task.dueDate) return false
-          const taskDate = startOfDay(task.dueDate)
-          return isAfter(taskDate, today) && !isAfter(taskDate, weekFromNow)
-        })
-        return includeSubtasksForMatchingParents(matching, nonArchivedTasks)
+    if (selectedId === 'completed') {
+      const allTree = resolveAllTree(tasks, liveTree, hasArchivedWithParent)
+      const included = new Set<string>()
+      for (const task of nonArchivedTasks) {
+        if (
+          allTree.parentOf(task.id) === null &&
+          isTaskDoneInLookup(task.projectId, task.statusId, doneByProject)
+        ) {
+          collectSubtreeIds(liveTree, task.id, included)
+        }
       }
-
-      case 'tomorrow': {
-        const tomorrow = addDays(today, 1)
-        const matching = incompletePlaced.filter((task) => {
-          if (!task.dueDate) return false
-          return isSameDay(startOfDay(task.dueDate), tomorrow)
-        })
-        return includeSubtasksForMatchingParents(matching, nonArchivedTasks)
-      }
-
-      case 'week': {
-        const weekEnd = endOfWeek(today)
-        const matching = incompletePlaced.filter((task) => {
-          if (!task.dueDate) return false
-          const taskDate = startOfDay(task.dueDate)
-          return !isBefore(taskDate, today) && !isAfter(taskDate, weekEnd)
-        })
-        return includeSubtasksForMatchingParents(matching, nonArchivedTasks)
-      }
-
-      case 'completed':
-        return includeSubtasksForMatchingParents(completedTopLevel, nonArchivedTasks)
-
-      default:
-        return includeSubtasksForMatchingParents(incompleteTopLevel, nonArchivedTasks)
+      return nonArchivedTasks.filter((t) => included.has(t.id))
     }
   }
 
-  if (selectedType === 'project') {
-    return nonArchivedTasks.filter((task) => task.projectId === selectedId)
+  const allTree = resolveAllTree(tasks, liveTree, hasArchivedWithParent)
+  const included = new Set<string>()
+  for (const task of nonArchivedTasks) {
+    if (
+      allTree.parentOf(task.id) === null &&
+      !isTaskDoneInLookup(task.projectId, task.statusId, doneByProject)
+    ) {
+      collectSubtreeIds(liveTree, task.id, included)
+    }
   }
-
-  return includeSubtasksForMatchingParents(incompleteTopLevel, nonArchivedTasks)
+  return nonArchivedTasks.filter((t) => included.has(t.id))
 }
 
 /**
@@ -187,35 +300,40 @@ export const getTasksInDueWindow = <T extends ViewTask>(
   window: TaskDueWindow,
   now: Date
 ): T[] => {
+  const placed = placedTasks(tasks)
+  if (placed.length === 0) return []
+
   const todayStart = startOfDay(now)
+  const todayStartMs = todayStart.getTime()
+  const todayEndMs = endOfDay(todayStart).getTime()
   const [firstDay, lastDay] = DUE_WINDOW_DAYS[window]
-  const windowStart = addDays(todayStart, firstDay)
-  const windowEnd = endOfDay(addDays(todayStart, lastDay))
+  const windowStartMs = addDays(todayStart, firstDay).getTime()
+  const windowEndMs = endOfDay(addDays(todayStart, lastDay)).getTime()
   const includeOverdue = window !== 'tomorrow'
+  const doneByProject = buildDoneStatusLookup(projects)
 
   const overdue: T[] = []
   const inWindow: T[] = []
 
-  placedTasks(tasks).forEach((task) => {
-    if (isTaskCompleted(task, projects)) return
+  for (const task of placed) {
+    if (isTaskDoneInLookup(task.projectId, task.statusId, doneByProject)) continue
+    const dueMs = task.dueDate ? task.dueDate.getTime() : null
     if (
       window === 'today' &&
-      hasStarted(task, todayStart) &&
-      (!task.dueDate || !isBefore(startOfDay(task.dueDate), todayStart))
+      hasStartedAt(task, todayEndMs) &&
+      (dueMs === null || !(dueMs < todayStartMs))
     ) {
       inWindow.push(task)
-      return
+      continue
     }
-    if (!task.dueDate) return
+    if (dueMs === null) continue
 
-    const dueDate = startOfDay(task.dueDate)
-
-    if (isBefore(dueDate, todayStart)) {
+    if (dueMs < todayStartMs) {
       if (includeOverdue) overdue.push(task)
-    } else if (isWithinInterval(task.dueDate, { start: windowStart, end: windowEnd })) {
+    } else if (dueMs >= windowStartMs && dueMs <= windowEndMs) {
       inWindow.push(task)
     }
-  })
+  }
 
   return [...overdue, ...inWindow]
 }
@@ -282,16 +400,81 @@ export const getTaskTabCounts = (
   scopeProjectId: string | null,
   now: Date
 ): TaskTabCounts => {
-  const scopedTasks = scopeTasksByProject(tasks, scopeProjectId)
-  const open = getFilteredTasks(scopedTasks, 'all', 'view', projects, now)
-  const countWindow = (window: TaskDueWindow): number =>
-    getTasksInDueWindow(open, projects, window, now).length
+  const scopedTasks: ViewTask[] = []
+  const nonArchived: ViewTask[] = []
+  let archived = 0
+  let hasArchivedWithParent = false
 
-  return {
-    all: open.length,
-    archived: scopedTasks.filter((t) => t.archivedAt && t.parentId === null).length,
-    today: countWindow('today'),
-    tomorrow: countWindow('tomorrow'),
-    next7: countWindow('next7')
+  for (const task of tasks) {
+    if (scopeProjectId !== null && task.projectId !== scopeProjectId) continue
+    scopedTasks.push(task)
+    if (task.archivedAt) {
+      if (task.parentId === null) archived++
+      else if (task.parentId !== task.id) hasArchivedWithParent = true
+    } else {
+      nonArchived.push(task)
+    }
   }
+
+  if (nonArchived.length === 0) {
+    return { all: 0, archived, today: 0, tomorrow: 0, next7: 0 }
+  }
+
+  const doneByProject = buildDoneStatusLookup(projects)
+  const liveTree = buildTaskTree(nonArchived)
+  const allTree = resolveAllTree(scopedTasks, liveTree, hasArchivedWithParent)
+
+  const todayStart = startOfDay(now)
+  const todayStartMs = todayStart.getTime()
+  const todayEndMs = endOfDay(todayStart).getTime()
+  const tomorrowStart = addDays(todayStart, 1)
+  const tomorrowStartMs = tomorrowStart.getTime()
+  const tomorrowEndMs = endOfDay(tomorrowStart).getTime()
+  const next7EndMs = endOfDay(addDays(todayStart, 6)).getTime()
+
+  let all = 0
+  let today = 0
+  let tomorrow = 0
+  let next7 = 0
+
+  const stack: ViewTask[] = []
+  for (const root of nonArchived) {
+    if (allTree.parentOf(root.id) !== null) continue
+    if (isTaskDoneInLookup(root.projectId, root.statusId, doneByProject)) continue
+
+    // A task under an archived-cycle root sits in `all` (top-level in `allTree`)
+    // but has a dangling parent once archived tasks leave, so `placedTasks(open)`
+    // drops it from the date windows.
+    const placedInOpen = liveTree.parentOf(root.id) === null
+    stack.push(root)
+    while (stack.length > 0) {
+      const task = stack.pop()!
+      all++
+
+      if (placedInOpen && !isTaskDoneInLookup(task.projectId, task.statusId, doneByProject)) {
+        const dueMs = task.dueDate ? task.dueDate.getTime() : null
+        const overdue = dueMs !== null && dueMs < todayStartMs
+        if (overdue) {
+          today++
+          next7++
+        } else {
+          if (hasStartedAt(task, todayEndMs)) {
+            today++
+          } else if (dueMs !== null && dueMs >= todayStartMs && dueMs <= todayEndMs) {
+            today++
+          }
+          if (dueMs !== null) {
+            if (dueMs >= tomorrowStartMs && dueMs <= tomorrowEndMs) tomorrow++
+            if (dueMs >= todayStartMs && dueMs <= next7EndMs) next7++
+          }
+        }
+      }
+
+      for (const child of liveTree.childrenOf(task.id)) {
+        stack.push(child)
+      }
+    }
+  }
+
+  return { all, archived, today, tomorrow, next7 }
 }

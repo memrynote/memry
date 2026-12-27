@@ -10,12 +10,11 @@ import {
   endOfDay,
   endOfMonth,
   endOfWeek,
-  isBefore,
-  isWithinInterval,
   startOfDay,
   startOfWeek
 } from '../parsing/dates.ts'
 import type { Priority } from '../parsing/types.ts'
+import { buildDoneStatusLookup, isTaskDoneInLookup } from '../status-lookup.ts'
 import type {
   CompletionFilterType,
   DueDateFilter,
@@ -44,7 +43,15 @@ export const filterBySearch = <T extends FilterTask>(tasks: T[], query: string):
 
 export const filterByProjects = <T extends FilterTask>(tasks: T[], projectIds: string[]): T[] => {
   if (projectIds.length === 0) return tasks
-  return tasks.filter((task) => projectIds.includes(task.projectId))
+  if (projectIds.length === 1) {
+    const projectId = projectIds[0]
+    return tasks.filter((task) => task.projectId === projectId)
+  }
+  if (tasks.length <= 1 || projectIds.length <= 3) {
+    return tasks.filter((task) => projectIds.includes(task.projectId))
+  }
+  const allowed = new Set(projectIds)
+  return tasks.filter((task) => allowed.has(task.projectId))
 }
 
 export const filterByPriorities = <T extends FilterTask>(
@@ -52,7 +59,15 @@ export const filterByPriorities = <T extends FilterTask>(
   priorities: Priority[]
 ): T[] => {
   if (priorities.length === 0) return tasks
-  return tasks.filter((task) => priorities.includes(task.priority))
+  if (priorities.length === 1) {
+    const priority = priorities[0]
+    return tasks.filter((task) => task.priority === priority)
+  }
+  if (tasks.length <= 1 || priorities.length <= 3) {
+    return tasks.filter((task) => priorities.includes(task.priority))
+  }
+  const allowed = new Set(priorities)
+  return tasks.filter((task) => allowed.has(task.priority))
 }
 
 export const filterByTags = <T extends FilterTask>(tasks: T[], tags: string[]): T[] => {
@@ -95,15 +110,23 @@ export const filterByLocation = <T extends FilterTask>(
   })
 }
 
+const filterByDueDateWindow = <T extends FilterTask>(
+  tasks: T[],
+  startMs: number,
+  endMs: number
+): T[] =>
+  tasks.filter((t) => {
+    if (!t.dueDate) return false
+    const time = t.dueDate.getTime()
+    return time >= startMs && time <= endMs
+  })
+
 export const filterByDueDateRange = <T extends FilterTask>(
   tasks: T[],
   filter: DueDateFilter,
   now: Date,
   weekStartsOn: 0 | 1
 ): T[] => {
-  const todayStart = startOfDay(now)
-  const todayEnd = endOfDay(now)
-
   switch (filter.type) {
     case 'any':
       return tasks
@@ -111,56 +134,52 @@ export const filterByDueDateRange = <T extends FilterTask>(
     case 'none':
       return tasks.filter((t) => !t.dueDate)
 
-    case 'overdue':
+    case 'overdue': {
+      const todayStartMs = startOfDay(now).getTime()
       return tasks.filter(
-        (t) => t.dueDate && isBefore(startOfDay(t.dueDate), todayStart) && !t.completedAt
+        (t) => t.dueDate !== null && t.dueDate.getTime() < todayStartMs && !t.completedAt
       )
+    }
 
     case 'today':
-      return tasks.filter(
-        (t) => t.dueDate && isWithinInterval(t.dueDate, { start: todayStart, end: todayEnd })
-      )
+      return filterByDueDateWindow(tasks, startOfDay(now).getTime(), endOfDay(now).getTime())
 
     case 'tomorrow': {
-      const tomorrowStart = startOfDay(addDays(now, 1))
-      const tomorrowEnd = endOfDay(addDays(now, 1))
-      return tasks.filter(
-        (t) => t.dueDate && isWithinInterval(t.dueDate, { start: tomorrowStart, end: tomorrowEnd })
+      const tomorrow = addDays(now, 1)
+      return filterByDueDateWindow(
+        tasks,
+        startOfDay(tomorrow).getTime(),
+        endOfDay(tomorrow).getTime()
       )
     }
 
-    case 'this-week': {
-      const weekEnd = endOfWeek(now, weekStartsOn)
-      return tasks.filter(
-        (t) => t.dueDate && isWithinInterval(t.dueDate, { start: todayStart, end: weekEnd })
+    case 'this-week':
+      return filterByDueDateWindow(
+        tasks,
+        startOfDay(now).getTime(),
+        endOfWeek(now, weekStartsOn).getTime()
       )
-    }
 
     case 'next-week': {
-      const nextWeekStart = startOfWeek(addWeeks(now, 1), weekStartsOn)
-      const nextWeekEnd = endOfWeek(addWeeks(now, 1), weekStartsOn)
-      return tasks.filter(
-        (t) => t.dueDate && isWithinInterval(t.dueDate, { start: nextWeekStart, end: nextWeekEnd })
+      const nextWeek = addWeeks(now, 1)
+      return filterByDueDateWindow(
+        tasks,
+        startOfWeek(nextWeek, weekStartsOn).getTime(),
+        endOfWeek(nextWeek, weekStartsOn).getTime()
       )
     }
 
-    case 'this-month': {
-      const monthEnd = endOfMonth(now)
-      return tasks.filter(
-        (t) => t.dueDate && isWithinInterval(t.dueDate, { start: todayStart, end: monthEnd })
-      )
-    }
+    case 'this-month':
+      return filterByDueDateWindow(tasks, startOfDay(now).getTime(), endOfMonth(now).getTime())
 
-    case 'custom':
+    case 'custom': {
       if (!filter.customStart || !filter.customEnd) return tasks
-      return tasks.filter(
-        (t) =>
-          t.dueDate &&
-          isWithinInterval(t.dueDate, {
-            start: startOfDay(filter.customStart!),
-            end: endOfDay(filter.customEnd!)
-          })
+      return filterByDueDateWindow(
+        tasks,
+        startOfDay(filter.customStart).getTime(),
+        endOfDay(filter.customEnd).getTime()
       )
+    }
 
     default:
       return tasks
@@ -169,7 +188,15 @@ export const filterByDueDateRange = <T extends FilterTask>(
 
 export const filterByStatuses = <T extends FilterTask>(tasks: T[], statusIds: string[]): T[] => {
   if (statusIds.length === 0) return tasks
-  return tasks.filter((t) => statusIds.includes(t.statusId))
+  if (statusIds.length === 1) {
+    const statusId = statusIds[0]
+    return tasks.filter((t) => t.statusId === statusId)
+  }
+  if (tasks.length <= 1 || statusIds.length <= 3) {
+    return tasks.filter((t) => statusIds.includes(t.statusId))
+  }
+  const allowed = new Set(statusIds)
+  return tasks.filter((t) => allowed.has(t.statusId))
 }
 
 export const filterByCompletion = <T extends FilterTask>(
@@ -177,27 +204,19 @@ export const filterByCompletion = <T extends FilterTask>(
   completion: CompletionFilterType,
   projects: readonly FilterProject[]
 ): T[] => {
-  const isComplete = (task: T): boolean => {
-    const project = projects.find((p) => p.id === task.projectId)
-    const status = project?.statuses.find((s) => s.id === task.statusId)
-    return status?.type === 'done'
-  }
-
   if (completion === 'archived') {
     return tasks.filter((t) => !!t.archivedAt)
   }
 
-  const nonArchivedTasks = tasks.filter((t) => !t.archivedAt)
-
-  switch (completion) {
-    case 'active':
-      return nonArchivedTasks.filter((t) => !isComplete(t))
-    case 'completed':
-      return nonArchivedTasks.filter((t) => isComplete(t))
-    case 'all':
-    default:
-      return nonArchivedTasks
+  if (completion !== 'active' && completion !== 'completed') {
+    return tasks.filter((t) => !t.archivedAt)
   }
+
+  const doneByProject = buildDoneStatusLookup(projects)
+  const wantDone = completion === 'completed'
+  return tasks.filter(
+    (t) => !t.archivedAt && isTaskDoneInLookup(t.projectId, t.statusId, doneByProject) === wantDone
+  )
 }
 
 export const filterByRepeatType = <T extends FilterTask>(
