@@ -1,0 +1,352 @@
+diff --git a/dist/index.js b/dist/index.js
+index 47ae6a1d6cd6334da5b01544b808cc1c7e461bb4..55201223e131e4da9bde869430c23743fb46109d 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -72,57 +72,55 @@ var DecorationCache = class DecorationCache {
+ };
+ //#endregion
+ //#region src/plugin.ts
++const EMPTY_PROMISES = [];
++const EMPTY_PENDING = [];
++
+ /**
+ * Creates a plugin that highlights the contents of all nodes (via Decorations)
+ * with a type passed in blockTypes
+ */
+ function createHighlightPlugin({ parser, nodeTypes = ["code_block", "codeBlock"], languageExtractor = (node) => node.attrs.language }) {
+ 	const key = new PluginKey("prosemirror-highlight");
++	const nodeTypeSet = new Set(nodeTypes);
+ 	return new Plugin({
+ 		key,
+ 		state: {
+ 			init(_, instance) {
+-				const cache = new DecorationCache();
+-				const [decorations, promises] = calculateDecoration(instance.doc, parser, nodeTypes, languageExtractor, cache);
+-				return {
+-					cache,
+-					decorations,
+-					promises
+-				};
++				return buildFullState(instance.doc, parser, nodeTypeSet, languageExtractor);
+ 			},
+ 			apply: (tr, data) => {
+-				const cache = data.cache.invalidate(tr);
+-				const refresh = !!tr.getMeta("prosemirror-highlight-refresh");
+-				if (!tr.docChanged && !refresh) return {
+-					cache,
+-					decorations: data.decorations?.map(tr.mapping, tr.doc),
+-					promises: data.promises
+-				};
+-				const [decorations, promises] = calculateDecoration(tr.doc, parser, nodeTypes, languageExtractor, cache);
+-				return {
+-					cache,
+-					decorations,
+-					promises
+-				};
++				const refreshMeta = tr.getMeta("prosemirror-highlight-refresh");
++				const refresh = !!refreshMeta;
++				if (!tr.docChanged && !refresh) return data;
++				if (refresh) {
++					if (!tr.docChanged && refreshMeta === "pending") {
++						return resolvePendingState(tr.doc, data, parser, nodeTypeSet, languageExtractor);
++					}
++					return buildFullState(tr.doc, parser, nodeTypeSet, languageExtractor);
++				}
++				return updateIncrementalState(tr, data, parser, nodeTypeSet, languageExtractor);
+ 			}
+ 		},
+ 		view: (view) => {
+-			const promises = /* @__PURE__ */ new Set();
++			const pendingPromises = /* @__PURE__ */ new Set();
++			const seenPromises = /* @__PURE__ */ new WeakSet();
+ 			const refresh = () => {
+-				if (promises.size > 0 || view.isDestroyed) return;
+-				const tr = view.state.tr.setMeta("prosemirror-highlight-refresh", true);
++				if (pendingPromises.size > 0 || view.isDestroyed) return;
++				const tr = view.state.tr.setMeta("prosemirror-highlight-refresh", "pending");
+ 				view.dispatch(tr);
+ 			};
+ 			const check = () => {
+ 				const state = key.getState(view.state);
+ 				for (const promise of state?.promises ?? []) {
+-					promises.add(promise);
++					if (seenPromises.has(promise)) continue;
++					seenPromises.add(promise);
++					pendingPromises.add(promise);
+ 					promise.then(() => {
+-						promises.delete(promise);
++						pendingPromises.delete(promise);
+ 						refresh();
+ 					}).catch((error) => {
+ 						console.error("[prosemirror-highlight] Error resolving parser:", error);
+-						promises.delete(promise);
++						pendingPromises.delete(promise);
+ 					});
+ 				}
+ 			};
+@@ -136,42 +134,242 @@ function createHighlightPlugin({ parser, nodeTypes = ["code_block", "codeBlock"]
+ 		} }
+ 	});
+ }
+-function calculateDecoration(doc, parser, nodeTypes, languageExtractor, cache) {
++function parseBlock(node, pos, parser, languageExtractor, toAdd, promises, pendingTarget) {
++	const language = languageExtractor(node);
++	const parsed = parser({
++		content: node.textContent,
++		language: language || void 0,
++		pos,
++		size: node.nodeSize
++	});
++	if (parsed && Array.isArray(parsed)) {
++		for (let i = 0; i < parsed.length; i++) toAdd.push(parsed[i]);
++	} else if (parsed instanceof Promise) {
++		if (Array.isArray(pendingTarget)) pendingTarget.push(pos);
++		else pendingTarget.add(pos);
++		promises.push(parsed);
++	} else {
++		console.error(`[prosemirror-highlight] Invalid parser result:`, parsed);
++	}
++}
++function buildFullState(doc, parser, nodeTypeSet, languageExtractor) {
+ 	const allDecorations = [];
+ 	const promises = [];
+-	const nodes = collectCodeBlocks(doc, nodeTypes);
++	const pending = [];
++	const nodes = collectCodeBlocks(doc, nodeTypeSet);
+ 	try {
+ 		for (const [node, pos] of nodes) {
+-			const language = languageExtractor(node);
+-			const cached = cache.get(pos);
+-			if (cached) {
+-				const [_, decorations] = cached;
+-				if (decorations.length > 0) allDecorations.push(decorations);
++			parseBlock(node, pos, parser, languageExtractor, allDecorations, promises, pending);
++		}
++	} catch (error) {
++		console.error(`[prosemirror-highlight] Error parsing code blocks:`, error);
++	}
++	return {
++		cache: new DecorationCache(),
++		decorations: allDecorations.length > 0 ? DecorationSet.create(doc, allDecorations) : void 0,
++		promises: promises.length > 0 ? promises : EMPTY_PROMISES,
++		pending: pending.length > 0 ? pending : EMPTY_PENDING
++	};
++}
++function collectDecorationsInRange(decorations, from, to, out) {
++	const found = decorations.find(from, to);
++	for (let i = 0; i < found.length; i++) {
++		const d = found[i];
++		if (d.from === d.to ? d.from >= from && d.to <= to : d.from < to && d.to > from) out.push(d);
++	}
++}
++function resolvePendingState(doc, data, parser, nodeTypeSet, languageExtractor) {
++	if (!data.pending || data.pending.length === 0) {
++		return data.promises.length === 0 ? data : {
++			cache: data.cache,
++			decorations: data.decorations,
++			promises: EMPTY_PROMISES,
++			pending: EMPTY_PENDING
++		};
++	}
++	const toRemove = [];
++	const toAdd = [];
++	const promises = [];
++	const nextPending = [];
++	const seen = /* @__PURE__ */ new Set();
++	try {
++		for (let i = 0; i < data.pending.length; i++) {
++			const pos = data.pending[i];
++			if (seen.has(pos) || pos < 0 || pos >= doc.content.size) continue;
++			seen.add(pos);
++			const node = doc.nodeAt(pos);
++			if (!node || !node.type.inlineContent || !nodeTypeSet.has(node.type.name)) continue;
++			if (data.decorations) collectDecorationsInRange(data.decorations, pos, pos + node.nodeSize, toRemove);
++			parseBlock(node, pos, parser, languageExtractor, toAdd, promises, nextPending);
++		}
++	} catch (error) {
++		console.error(`[prosemirror-highlight] Error parsing code blocks:`, error);
++	}
++	let decorations = data.decorations;
++	if (decorations && toRemove.length > 0) decorations = decorations.remove(toRemove);
++	if (toAdd.length > 0) decorations = decorations ? decorations.add(doc, toAdd) : DecorationSet.create(doc, toAdd);
++	if (decorations === DecorationSet.empty) decorations = void 0;
++	return {
++		cache: data.cache,
++		decorations,
++		promises: promises.length > 0 ? promises : EMPTY_PROMISES,
++		pending: nextPending.length > 0 ? nextPending : EMPTY_PENDING
++	};
++}
++function getChangedRanges(tr) {
++	const ranges = [];
++	const maps = tr.mapping.maps;
++	const docSize = tr.doc.content.size;
++	for (let i = 0; i < maps.length; i++) {
++		const afterMap = tr.mapping.slice(i + 1);
++		const step = tr.steps[i];
++		const isReplaceAround = !!(step && typeof step.gapFrom === "number");
++		let hadMapRange = false;
++		let stepMinFrom = Infinity;
++		let stepMaxTo = -1;
++		maps[i].forEach((_oldStart, _oldEnd, newStart, newEnd) => {
++			hadMapRange = true;
++			const from = afterMap.map(newStart, -1);
++			const to = afterMap.map(newEnd, 1);
++			if (isReplaceAround) {
++				if (from < stepMinFrom) stepMinFrom = from;
++				if (to > stepMaxTo) stepMaxTo = to;
+ 			} else {
+-				const parsed = parser({
+-					content: node.textContent,
+-					language: language || void 0,
+-					pos,
+-					size: node.nodeSize
+-				});
+-				if (parsed && Array.isArray(parsed)) {
+-					cache.set(pos, node, parsed);
+-					if (parsed.length > 0) allDecorations.push(parsed);
+-				} else if (parsed instanceof Promise) {
+-					cache.remove(pos);
+-					promises.push(parsed);
+-				} else console.error(`[prosemirror-highlight] Invalid parser result:`, parsed);
++				ranges.push([from, to]);
++			}
++		});
++		if (isReplaceAround && hadMapRange) {
++			ranges.push([stepMinFrom, stepMaxTo]);
++		}
++		if (!hadMapRange) {
++			if (step && typeof step.pos === "number") {
++				const mapped = afterMap.map(step.pos, 1);
++				const node = mapped >= 0 && mapped < docSize ? tr.doc.nodeAt(mapped) : null;
++				ranges.push([mapped, node ? mapped + node.nodeSize : Math.min(docSize, mapped + 1)]);
++			} else if (step && typeof step.from === "number" && typeof step.to === "number") {
++				ranges.push([afterMap.map(step.from, -1), afterMap.map(step.to, 1)]);
++			} else {
++				return [[0, docSize]];
++			}
++		}
++	}
++	if (ranges.length <= 1) return ranges;
++	ranges.sort((a, b) => a[0] - b[0]);
++	const merged = [ranges[0]];
++	for (let i = 1; i < ranges.length; i++) {
++		const prev = merged[merged.length - 1];
++		const cur = ranges[i];
++		if (cur[0] <= prev[1]) {
++			if (cur[1] > prev[1]) prev[1] = cur[1];
++		} else {
++			merged.push(cur);
++		}
++	}
++	return merged;
++}
++function updateIncrementalState(tr, data, parser, nodeTypeSet, languageExtractor) {
++	const doc = tr.doc;
++	const docSize = doc.content.size;
++	const dirtyRanges = getChangedRanges(tr);
++	if (dirtyRanges.length === 0) return data;
++	if (dirtyRanges.length === 1 && dirtyRanges[0][0] <= 0 && dirtyRanges[0][1] >= docSize) {
++		return buildFullState(doc, parser, nodeTypeSet, languageExtractor);
++	}
++	let decorations = data.decorations ? data.decorations.map(tr.mapping, doc) : void 0;
++	if (decorations === DecorationSet.empty) decorations = void 0;
++	let pendingSet = null;
++	if (data.pending && data.pending.length > 0) {
++		pendingSet = /* @__PURE__ */ new Set();
++		for (let i = 0; i < data.pending.length; i++) {
++			const res = tr.mapping.mapResult(data.pending[i], 1);
++			if (!res.deleted && res.pos >= 0 && res.pos < docSize) pendingSet.add(res.pos);
++		}
++	}
++	const toRemove = [];
++	const toAdd = [];
++	const promises = [];
++	const visited = /* @__PURE__ */ new Set();
++	try {
++		for (let r = 0; r < dirtyRanges.length; r++) {
++			const rawFrom = dirtyRanges[r][0];
++			const rawTo = dirtyRanges[r][1];
++			const scanFrom = Math.max(0, rawFrom === rawTo ? rawFrom - 1 : rawFrom);
++			let scanTo = Math.min(docSize, rawFrom === rawTo ? rawTo + 1 : rawTo);
++			if (rawTo >= 0 && rawTo < docSize) {
++				const next = doc.nodeAt(rawTo);
++				if (next && next.type.inlineContent && nodeTypeSet.has(next.type.name) && rawTo + 1 > scanTo) {
++					scanTo = Math.min(docSize, rawTo + 1);
++				}
++			}
++			if (scanFrom >= scanTo) continue;
++			doc.nodesBetween(scanFrom, scanTo, (node, pos) => {
++				if (node.type.inlineContent) {
++					if (visited.has(pos)) return false;
++					visited.add(pos);
++					const end = pos + node.nodeSize;
++					if (pendingSet) pendingSet.delete(pos);
++					if (decorations) collectDecorationsInRange(decorations, pos, end, toRemove);
++					if (nodeTypeSet.has(node.type.name)) {
++						if (!pendingSet) pendingSet = /* @__PURE__ */ new Set();
++						parseBlock(node, pos, parser, languageExtractor, toAdd, promises, pendingSet);
++					}
++					return false;
++				}
++				if (node.isLeaf && !node.isText) {
++					if (visited.has(pos)) return false;
++					visited.add(pos);
++					if (pendingSet) pendingSet.delete(pos);
++					if (decorations) collectDecorationsInRange(decorations, pos, pos + node.nodeSize, toRemove);
++					return false;
++				}
++				return true;
++			});
++			if (decorations) {
++				const orphanCandidates = decorations.find(scanFrom, scanTo);
++				for (let i = 0; i < orphanCandidates.length; i++) {
++					const d = orphanCandidates[i];
++					if (d.from === d.to) {
++						const parent = doc.resolve(d.from).parent;
++						if (!parent.type.inlineContent || !nodeTypeSet.has(parent.type.name)) {
++							toRemove.push(d);
++						}
++					}
++				}
+ 			}
+ 		}
+ 	} catch (error) {
+ 		console.error(`[prosemirror-highlight] Error parsing code blocks:`, error);
+ 	}
+-	return [allDecorations.length > 0 ? DecorationSet.create(doc, allDecorations.flat()) : void 0, promises];
++	if (decorations && toRemove.length > 0) decorations = decorations.remove(toRemove);
++	if (toAdd.length > 0) decorations = decorations ? decorations.add(doc, toAdd) : DecorationSet.create(doc, toAdd);
++	if (decorations === DecorationSet.empty) decorations = void 0;
++	const nextPending = pendingSet && pendingSet.size > 0 ? Array.from(pendingSet) : EMPTY_PENDING;
++	let nextPromises;
++	if (nextPending.length === 0) {
++		nextPromises = EMPTY_PROMISES;
++	} else if (promises.length === 0) {
++		nextPromises = data.promises;
++	} else if (data.promises.length === 0) {
++		nextPromises = promises;
++	} else {
++		const merged = /* @__PURE__ */ new Set(data.promises);
++		for (let i = 0; i < promises.length; i++) merged.add(promises[i]);
++		nextPromises = Array.from(merged);
++	}
++	if (decorations === data.decorations && nextPromises === data.promises && nextPending === data.pending) {
++		return data;
++	}
++	return {
++		cache: data.cache,
++		decorations,
++		promises: nextPromises,
++		pending: nextPending
++	};
+ }
+-function collectCodeBlocks(doc, nodeTypes) {
++function collectCodeBlocks(doc, nodeTypeSet) {
+ 	const nodes = [];
+ 	doc.descendants((node, pos) => {
+-		if (node.type.inlineContent && nodeTypes.includes(node.type.name)) {
++		if (node.type.inlineContent && nodeTypeSet.has(node.type.name)) {
+ 			nodes.push([node, pos]);
+ 			return false;
+ 		}

@@ -170,12 +170,12 @@
     "linkCodeInactive": "Ten kod łączenia nie jest już aktywny. Został użyty, anulowany lub zastąpiony nowszym. Wyświetl nowy kod na drugim urządzeniu i zeskanuj go.",
     "recoveryPhraseMismatch": "Fraza odzyskiwania nie pasuje. Spróbuj ponownie.",
     "cannotRemoveCurrentDevice": "Nie można usunąć bieżącego urządzenia",
-    "initiateOAuthFailed": "Nie udało się rozpocząć uwierzytelniania OAuth",
+    "initiateOAuthFailed": "Nie udało się rozpocząć logowania przez Google. Spróbuj ponownie lub zaloguj się za pomocą adresu e-mail.",
     "retryOAuthFailed": "Nie udało się ponownie otworzyć przeglądarki do logowania. Zacznij logowanie od nowa.",
     "oauthExpired": "Logowanie wygasło. Spróbuj ponownie.",
     "oauthInvalidResponse": "Nie udało się uzyskać prawidłowego linku do logowania. Spróbuj ponownie.",
     "oauthCancelled": "Logowanie przez Google zostało anulowane. Spróbuj ponownie.",
-    "setupFirstDeviceOAuthFailed": "Nie udało się skonfigurować pierwszego urządzenia przez OAuth"
+    "setupFirstDeviceOAuthFailed": "Nie udało się dokończyć logowania przez Google. Spróbuj ponownie lub zaloguj się za pomocą adresu e-mail."
   },
   "bookmark": {
     "alreadyBookmarked": "Element jest już w zakładkach",

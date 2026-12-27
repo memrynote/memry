@@ -183,15 +183,24 @@ pub fn search_all(
     let active = active_types(&query.filter);
     let mut groups = Vec::new();
     let mut failed = Vec::new();
+    let combined_notes_journals =
+        active.contains(&SearchType::Note) && active.contains(&SearchType::Journal);
+    let mut combined = combined_notes_journals.then(|| {
+        let (notes_res, journals_res) = group_notes_and_journals(data, index, text, query);
+        (Some(notes_res), Some(journals_res))
+    });
+
     for kind in &active {
-        match group(data, index, text, query, *kind) {
-            Ok(results) if results.is_empty() => {}
-            Ok(results) => groups.push(Group {
-                kind: *kind,
-                results,
-            }),
-            Err(error) => failed.push((*kind, error)),
-        }
+        let res = match (kind, combined.as_mut()) {
+            (SearchType::Note, Some((notes_res, _))) => {
+                notes_res.take().unwrap_or_else(|| Ok(Vec::new()))
+            }
+            (SearchType::Journal, Some((_, journals_res))) => {
+                journals_res.take().unwrap_or_else(|| Ok(Vec::new()))
+            }
+            _ => group(data, index, text, query, *kind),
+        };
+        push_group(&mut groups, &mut failed, *kind, res);
     }
     if !semantic.is_empty() {
         match items::semantic_items(data, index, query, semantic) {
@@ -209,6 +218,152 @@ pub fn search_all(
         total_count,
         failed,
     }
+}
+
+fn push_group(
+    groups: &mut Vec<Group>,
+    failed: &mut FailedReads,
+    kind: SearchType,
+    result: Result<Vec<GroupedItem>, StorageError>,
+) {
+    match result {
+        Ok(results) if results.is_empty() => {}
+        Ok(results) => groups.push(Group { kind, results }),
+        Err(error) => failed.push((kind, error)),
+    }
+}
+
+/// Runs `Note` and `Journal` together over shared `fts_notes` on the initial
+/// ask, falling back to independent per-group calls if either scope fails or
+/// `Note` needs extra `markdown_first` asks.
+fn group_notes_and_journals(
+    data: &Connection,
+    index: &Connection,
+    text: &str,
+    query: &GroupedQuery,
+) -> (
+    Result<Vec<GroupedItem>, StorageError>,
+    Result<Vec<GroupedItem>, StorageError>,
+) {
+    let note_scope = match scope::scope(data, query, SearchType::Note) {
+        Ok(s) => s,
+        Err(err) => {
+            return (
+                Err(err),
+                group(data, index, text, query, SearchType::Journal),
+            );
+        }
+    };
+    let journal_scope = match scope::scope(data, query, SearchType::Journal) {
+        Ok(s) => s,
+        Err(err) => {
+            return (group(data, index, text, query, SearchType::Note), Err(err));
+        }
+    };
+    let (note_only, note_limit) = match note_scope {
+        scope::Scope::Nothing => (None, 0),
+        scope::Scope::Every => (None, query.limit),
+        scope::Scope::Only(ids) => (Some(ids), query.limit),
+    };
+    let (journal_only, journal_limit) = match journal_scope {
+        scope::Scope::Nothing => (None, 0),
+        scope::Scope::Every => (None, query.limit),
+        scope::Scope::Only(ids) => (Some(ids), query.limit),
+    };
+    if note_limit == 0 || journal_limit == 0 {
+        let notes = if note_limit == 0 {
+            Ok(Vec::new())
+        } else {
+            group(data, index, text, query, SearchType::Note)
+        };
+        let journals = if journal_limit == 0 {
+            Ok(Vec::new())
+        } else {
+            group(data, index, text, query, SearchType::Journal)
+        };
+        return (notes, journals);
+    }
+    let (note_hits, journal_hits) = match super::search_notes_and_journals(
+        data,
+        index,
+        text,
+        &query.filter,
+        note_only.as_ref(),
+        journal_only.as_ref(),
+        note_limit,
+        journal_limit,
+    ) {
+        Ok(pair) => pair,
+        Err(_) => {
+            // Preserve per-group error isolation if one type's tables are damaged.
+            return (
+                group(data, index, text, query, SearchType::Note),
+                group(data, index, text, query, SearchType::Journal),
+            );
+        }
+    };
+
+    let journals_res = finalize_group(
+        data,
+        index,
+        text,
+        query,
+        SearchType::Journal,
+        &journal_hits,
+        false,
+    );
+    let markdown_leads = scope::keeps_markdown(query);
+    let note_exhausted = note_hits
+        .iter()
+        .filter(|hit| hit.match_kind == super::MatchKind::Body)
+        .count()
+        < query.limit;
+    let notes_res = match items::from_hits(data, index, text, SearchType::Note, &note_hits) {
+        Ok(mut found) => {
+            if note_exhausted
+                || MAX_ASKS == 1
+                || items::leading(&found, markdown_leads) >= query.limit
+            {
+                if markdown_leads {
+                    items::markdown_first(&mut found);
+                }
+                found.truncate(query.limit);
+                items::normalize(&mut found);
+                Ok(found.into_iter().map(|(_, item)| item).collect())
+            } else {
+                group_from(
+                    data,
+                    index,
+                    text,
+                    query,
+                    SearchType::Note,
+                    note_only.as_ref(),
+                    query.limit * 2,
+                    2,
+                )
+            }
+        }
+        Err(err) => Err(err),
+    };
+    (notes_res, journals_res)
+}
+
+fn finalize_group(
+    data: &Connection,
+    index: &Connection,
+    text: &str,
+    query: &GroupedQuery,
+    kind: SearchType,
+    hits: &[super::SearchHit],
+    markdown_leads: bool,
+) -> Result<Vec<GroupedItem>, StorageError> {
+    let mut found = items::from_hits(data, index, text, kind, hits)?;
+    if markdown_leads {
+        items::markdown_first(&mut found);
+    }
+    found.truncate(query.limit);
+    items::normalize(&mut found);
+    Ok(found.into_iter().map(|(_, item)| item).collect())
 }
 
 /// One group, filtered, ordered and cut to the limit.
@@ -231,12 +386,32 @@ fn group(
         scope::Scope::Every => None,
         scope::Scope::Only(ids) => Some(ids),
     };
+    group_from(
+        data,
+        index,
+        text,
+        query,
+        kind,
+        only.as_ref(),
+        query.limit,
+        1,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn group_from(
+    data: &Connection,
+    index: &Connection,
+    text: &str,
+    query: &GroupedQuery,
+    kind: SearchType,
+    only: Option<&HashSet<String>>,
+    mut fetch: usize,
+    mut asks: usize,
+) -> Result<Vec<GroupedItem>, StorageError> {
     let markdown_leads = kind == SearchType::Note && scope::keeps_markdown(query);
-    let mut fetch = query.limit;
-    let mut asks = 1;
     loop {
-        let hits =
-            super::search_type(data, index, text, &query.filter, kind, only.as_ref(), fetch)?;
+        let hits = super::search_type(data, index, text, &query.filter, kind, only, fetch)?;
         let exhausted = hits
             .iter()
             .filter(|hit| hit.match_kind == super::MatchKind::Body)

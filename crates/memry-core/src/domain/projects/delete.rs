@@ -2,15 +2,21 @@
 //! Inbox, each through its own task write, then the project is tombstoned and
 //! its name removed from every linked markdown note.
 
+use std::collections::HashMap;
+
 use rusqlite::{Connection, params};
 
 use crate::api::errors::StorageError;
+use crate::storage::nested_tx;
 use crate::storage::repositories::Change;
+use crate::sync::field_merge::TASK_SYNCABLE_FIELDS;
 use crate::sync::outbox::{self, Durable};
 
 use super::super::notes::{self, failed};
 use super::super::tasks;
-use super::{ITEM_TYPE, equivalent_status, inbox, links, require_live};
+use super::{
+    ITEM_TYPE, equivalent_status_from, inbox, links, require_live, status_by_id, statuses,
+};
 
 /// What happens to a deleted project's tasks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -29,7 +35,7 @@ pub enum TaskDisposition {
 /// Inbox's equivalent status ([`super::equivalent_status`]), exactly as a
 /// desktop project change does. The project is tombstoned after its tasks, and
 /// its name is then removed from every linked markdown note
-/// (`propagateProjectDelete`).
+/// (`propagateProjectDelete`). Everything commits in one transaction.
 pub fn delete(
     conn: &Connection,
     project_id: &str,
@@ -37,10 +43,12 @@ pub fn delete(
     device_id: &str,
     now_ms: i64,
 ) -> Result<Durable<()>, StorageError> {
-    let project = require_live(conn, project_id)?;
-    let note_ids = links::markdown_note_ids(conn, project_id)?;
-    let deleted = delete_leaving_notes(conn, project_id, disposition, device_id, now_ms)?;
-    links::remove_name_from_notes(conn, &note_ids, &project.name, device_id, now_ms)?;
+    let tx = nested_tx::begin(conn).map_err(failed)?;
+    let project = require_live(&tx, project_id)?;
+    let note_ids = links::markdown_note_ids(&tx, project_id)?;
+    let deleted = delete_leaving_notes(&tx, project_id, disposition, device_id, now_ms)?;
+    links::remove_name_from_notes(&tx, &note_ids, &project.name, device_id, now_ms)?;
+    tx.commit().map_err(failed)?;
     Ok(deleted)
 }
 
@@ -53,7 +61,8 @@ pub fn delete_leaving_notes(
     device_id: &str,
     now_ms: i64,
 ) -> Result<Durable<()>, StorageError> {
-    let project = require_live(conn, project_id)?;
+    let tx = nested_tx::begin(conn).map_err(failed)?;
+    let project = require_live(&tx, project_id)?;
     if project.is_inbox {
         return Err(StorageError::Invalid {
             what: "cannot delete the inbox project".to_owned(),
@@ -62,34 +71,72 @@ pub fn delete_leaving_notes(
     let target = match disposition {
         TaskDisposition::Delete => None,
         TaskDisposition::MoveToInbox => {
-            Some(inbox(conn)?.ok_or_else(|| StorageError::Invalid {
+            let inbox = inbox(&tx)?.ok_or_else(|| StorageError::Invalid {
                 what: "there is no inbox project to move the tasks to".to_owned(),
-            })?)
+            })?;
+            let inbox_statuses = statuses(&tx, &inbox.id)?;
+            Some((inbox, inbox_statuses))
         }
     };
-    for (task_id, status_id) in live_tasks(conn, project_id)? {
+    let mut mapped_status: HashMap<Option<String>, Option<String>> = HashMap::new();
+    for (task_id, status_id) in live_tasks(&tx, project_id)? {
         // Re-read: a task write may cascade to subtasks listed after it.
-        if !task_is_live(conn, &task_id)? {
+        if !task_is_live(&tx, &task_id)? {
             continue;
         }
         match &target {
-            None => tasks::delete(conn, &task_id, device_id, now_ms)?.acknowledge(),
-            Some(inbox) => {
+            None => {
+                notes::tombstone_local(&tx, tasks::ITEM_TYPE, &task_id, device_id, now_ms)?;
+                outbox::enqueue(
+                    &tx,
+                    &outbox::Change::delete(tasks::ITEM_TYPE, &task_id),
+                    now_ms,
+                )?;
+            }
+            Some((inbox, inbox_statuses)) => {
                 let mut changes = vec![("projectId", Change::set(inbox.id.as_str()))];
-                if let Some(status) = equivalent_status(conn, &inbox.id, status_id.as_deref())? {
-                    changes.push(("statusId", Change::set(status.id)));
+                let next_status = match mapped_status.get(&status_id) {
+                    Some(cached) => cached.clone(),
+                    None => {
+                        let source = match status_id.as_deref() {
+                            Some(id) => status_by_id(&tx, id)?,
+                            None => None,
+                        };
+                        let resolved = equivalent_status_from(inbox_statuses, source.as_ref())
+                            .map(|status| status.id);
+                        mapped_status.insert(status_id, resolved.clone());
+                        resolved
+                    }
+                };
+                if let Some(status_id) = next_status {
+                    changes.push(("statusId", Change::set(status_id)));
                 }
-                tasks::edit(conn, &task_id, changes, device_id, now_ms)?.acknowledge();
+                tasks::edit_merged_in(
+                    &tx,
+                    tasks::ITEM_TYPE,
+                    &TASK_SYNCABLE_FIELDS,
+                    &task_id,
+                    changes,
+                    device_id,
+                    now_ms,
+                )?;
+                outbox::enqueue(
+                    &tx,
+                    &outbox::Change::upsert(tasks::ITEM_TYPE, &task_id),
+                    now_ms,
+                )?;
             }
         }
     }
 
-    outbox::commit(
-        conn,
+    let deleted = outbox::commit(
+        &tx,
         &outbox::Change::delete(ITEM_TYPE, project_id),
         now_ms,
-        |tx| notes::tombstone_local(tx, ITEM_TYPE, project_id, device_id, now_ms),
-    )
+        |inner| notes::tombstone_local(inner, ITEM_TYPE, project_id, device_id, now_ms),
+    )?;
+    tx.commit().map_err(failed)?;
+    Ok(deleted)
 }
 
 /// Every live task filed under the project, with its status id: parents

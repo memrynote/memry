@@ -20,7 +20,7 @@
  */
 
 import { FieldPropertyCell } from './field-property-cell'
-import { useMemo, useCallback, useState, useRef } from 'react'
+import { useMemo, useCallback, useState, useRef, useEffect } from 'react'
 import {
   useReactTable,
   getCoreRowModel,
@@ -191,6 +191,14 @@ interface FolderTableViewProps {
    * where there is no per-tab offset to restore.
    */
   scrollKey?: string
+  /** Whether additional pages exist on the server for on-demand infinite scroll */
+  hasMore?: boolean
+  /** Whether a next-page fetch is already in flight */
+  isLoadingMore?: boolean
+  /** Triggered when the virtualizer approaches the end of loaded rows */
+  onLoadMore?: () => void
+  /** Load every remaining page (used by Select All / Cmd+A when paginated) */
+  onLoadAll?: () => Promise<NoteWithProperties[]>
   /** Additional CSS classes */
   className?: string
 }
@@ -314,6 +322,10 @@ export function FolderTableView({
   summaries = EMPTY_SUMMARIES,
   exitingRowIds = EMPTY_ROW_IDS,
   scrollKey,
+  hasMore = false,
+  isLoadingMore = false,
+  onLoadMore,
+  onLoadAll,
   className
 }: FolderTableViewProps): React.JSX.Element {
   const { t: tPhaseF } = useT('notes')
@@ -837,6 +849,35 @@ export function FolderTableView({
 
   const virtualRows = rowVirtualizer.getVirtualItems()
 
+  // Viewport-driven infinite scroll: request the next page once the scroll position
+  // approaches the tail of loaded rows rather than eagerly draining every page on mount.
+  const handleScroll = useCallback(() => {
+    if (!hasMore || isLoadingMore || !onLoadMore) return
+    const el = tableContainerRef.current
+    if (!el) return
+    if (el.scrollTop + el.clientHeight >= el.scrollHeight - 800) {
+      onLoadMore()
+    }
+  }, [hasMore, isLoadingMore, onLoadMore])
+
+  // If the viewport is taller than loaded rows (e.g. after deletions or resize), no
+  // scrollbar exists to fire `onScroll`, so observe container size to fill the viewport.
+  const noteCount = notes.length
+  useEffect(() => {
+    const el = tableContainerRef.current
+    if (!el || !hasMore || isLoadingMore || !onLoadMore) return undefined
+    const checkFill = () => {
+      if (el.clientHeight > 0 && (noteCount === 0 || el.scrollHeight <= el.clientHeight + 800)) {
+        onLoadMore()
+      }
+    }
+    checkFill()
+    if (typeof ResizeObserver === 'undefined') return undefined
+    const observer = new ResizeObserver(checkFill)
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [hasMore, isLoadingMore, onLoadMore, noteCount])
+
   /** Total height of all rows (for scroll container sizing) */
   const totalSize = rowVirtualizer.getTotalSize()
 
@@ -1075,6 +1116,17 @@ export function FolderTableView({
         case 'a': {
           if (e.metaKey || e.ctrlKey) {
             e.preventDefault()
+            if (hasMore && onLoadAll) {
+              void onLoadAll().then((allNotes) => {
+                if (allNotes.length === 0) return
+                setSelectedRowIds(new Set(allNotes.map((n) => n.id)))
+                if (!focusedRowId) {
+                  setFocusedRowId(allNotes[0].id)
+                  scrollToRowById(allNotes[0].id)
+                }
+              })
+              break
+            }
             const allIds = new Set(tableRows.map((r) => r.original.id))
             setSelectedRowIds(allIds)
             if (!focusedRowId && tableRows.length > 0) {
@@ -1107,7 +1159,9 @@ export function FolderTableView({
       selectedNoteIds,
       selectedRowIds,
       setSelectedRowIds,
-      scrollToRowById
+      scrollToRowById,
+      hasMore,
+      onLoadAll
     ]
   )
 
@@ -1159,14 +1213,24 @@ export function FolderTableView({
   const headerSelectState: SelectionState =
     selectedVisibleCount === 0
       ? 'unchecked'
-      : selectedVisibleCount === rows.length
+      : !hasMore && selectedVisibleCount === rows.length
         ? 'checked'
         : 'indeterminate'
   const selectionActive = selectedRowIds.size > 0
   const toggleSelectAll = (): void => {
-    setSelectedRowIds(
-      headerSelectState === 'checked' ? new Set() : new Set(rows.map((r) => r.original.id))
-    )
+    if (headerSelectState === 'checked') {
+      setSelectedRowIds(new Set())
+      return
+    }
+    if (hasMore && onLoadAll) {
+      void onLoadAll().then((allNotes) => {
+        if (allNotes.length > 0) {
+          setSelectedRowIds(new Set(allNotes.map((n) => n.id)))
+        }
+      })
+      return
+    }
+    setSelectedRowIds(new Set(rows.map((r) => r.original.id)))
   }
   const toggleRowSelection = (rowId: string): void => {
     setSelectedRowIds((prev) => {
@@ -1193,6 +1257,7 @@ export function FolderTableView({
         className={cn('w-full max-w-full overflow-auto outline-none', className)}
         tabIndex={0}
         onKeyDown={handleKeyDown}
+        onScroll={handleScroll}
       >
         {/* Table with CSS Grid layout for virtualization compatibility */}
         {/* Use minWidth to allow horizontal scroll when columns exceed viewport */}

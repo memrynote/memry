@@ -444,17 +444,14 @@ async fn a_20_mib_file_lands_byte_identical_and_only_ciphertext_leaves() {
     let charged = entitlements::usage(&mut server);
     assert!(charged.used >= before.used + wire_bytes as u64);
     let complete = upload.last().unwrap();
-    let mut puts: Vec<String> = routes(&upload[2..upload.len() - 1]);
+    let mut puts: Vec<String> = routes(&upload[1..upload.len() - 1]);
     puts.sort();
     let sid = complete.path.split('/').nth(4).unwrap().to_owned();
-    // Electron's request sequence (`uploadAttachment`): initiate, the resume probe, the chunk
-    // PUTs, and `complete` carrying the signed manifest. No separate manifest PUT.
+    // Fresh upload skips the redundant `GET /upload/:sid` status probe: initiate,
+    // the chunk PUTs, and `complete` carrying the signed manifest. No separate manifest PUT.
     assert_eq!(
-        routes(&upload[..2]),
-        [
-            "POST /sync/attachments/upload/initiate".to_owned(),
-            format!("GET /sync/attachments/upload/{sid}"),
-        ]
+        routes(&upload[..1]),
+        ["POST /sync/attachments/upload/initiate".to_owned()]
     );
     assert_eq!(
         puts,
@@ -525,14 +522,32 @@ async fn an_interrupted_download_resumes_at_chunk_2_and_never_replaces_the_good_
     let hashes = chunk_hashes(&b, &id).await;
 
     let second = hashes[1].clone();
-    b.wire
-        .cut(move |request| request.url.ends_with(&format!("/chunks/{second}")));
+    let is_second =
+        move |request: &HttpRequest| request.url.ends_with(&format!("/chunks/{second}"));
+    // Hold chunk 1 until sibling chunks 0 and 2 land, then cut chunk 1; under
+    // parallel 4-chunk downloads, cutting immediately at t=0 can fail before any
+    // sibling completes its HTTP transfer.
+    let held = b.wire.hold(is_second.clone());
+    b.wire.cut(is_second);
+    let release = Arc::clone(&held);
+    let on_progress: memry_core::sync::attachments::upload::OnProgress = Arc::new(move |step| {
+        if step.phase == memry_core::sync::attachments::upload::TransferPhase::Decrypting
+            && step.chunks_completed >= 2
+        {
+            release.release();
+        }
+    });
     let error = b
         .transfer()
         .await
-        .download_to_file(&id, DownloadTarget::Path(dest.clone()))
+        .download_landing(
+            &id,
+            DownloadTarget::Path(dest.clone()),
+            || async { Ok(memry_core::sync::attachments::download::LandingDecision::Land) },
+            Some(on_progress),
+        )
         .await
-        .expect_err("the connection closes after chunk 1");
+        .expect_err("the connection closes after sibling chunks land");
     assert!(error.is_resumable(), "{error}");
     assert_eq!(
         std::fs::read(&dest).unwrap(),
@@ -541,15 +556,43 @@ async fn an_interrupted_download_resumes_at_chunk_2_and_never_replaces_the_good_
     );
     let partial = dest.with_file_name(format!(".{id}.big.bin.mrypart"));
     let sidecar = dest.with_file_name(format!(".{id}.big.bin.mrypart.json"));
-    assert_eq!(std::fs::metadata(&partial).unwrap().len(), CHUNK as u64);
+    assert!(partial.exists(), "partial stays for resume");
     let checksum = hex_sha256(&plain);
-    // `JSON.stringify` of Electron's `DownloadResumeState`, byte for byte: progress only.
-    assert_eq!(
-        std::fs::read_to_string(&sidecar).unwrap(),
-        format!(
-            r#"{{"version":1,"attachmentId":"{id}","checksum":"{checksum}","chunkCount":3,"chunksDone":1,"bytesWritten":{CHUNK}}}"#
-        )
-    );
+    let sidecar_raw = std::fs::read_to_string(&sidecar).unwrap();
+    let sidecar_json: Value = serde_json::from_str(&sidecar_raw).unwrap();
+    assert_eq!(sidecar_json["attachmentId"], id.as_str());
+    assert_eq!(sidecar_json["checksum"], checksum.as_str());
+    assert_eq!(sidecar_json["chunkCount"], 3);
+    // Parallel downloads may land chunk 0 alone (v1 contiguous prefix) or chunks 0 and 2
+    // before chunk 1 fails (v2 completedChunks); either way chunk 0 is recorded and skipped on retry.
+    let expected_retry: Vec<String> = match sidecar_json["version"].as_u64() {
+        Some(1) => {
+            assert_eq!(std::fs::metadata(&partial).unwrap().len(), CHUNK as u64);
+            assert_eq!(
+                sidecar_raw,
+                format!(
+                    r#"{{"version":1,"attachmentId":"{id}","checksum":"{checksum}","chunkCount":3,"chunksDone":1,"bytesWritten":{CHUNK}}}"#
+                )
+            );
+            hashes[1..].to_vec()
+        }
+        Some(2) => {
+            let done: Vec<u64> = sidecar_json["completedChunks"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|v| v.as_u64().unwrap())
+                .collect();
+            assert!(done.contains(&0) && !done.contains(&1), "{sidecar_raw}");
+            hashes
+                .iter()
+                .enumerate()
+                .filter(|(idx, _)| !done.contains(&(*idx as u64)))
+                .map(|(_, h)| h.clone())
+                .collect()
+        }
+        other => panic!("unexpected sidecar version {other:?}: {sidecar_raw}"),
+    };
 
     // The restart: a new transfer over a connection that holds.
     b.wire.cut(|_| false);
@@ -559,10 +602,13 @@ async fn an_interrupted_download_resumes_at_chunk_2_and_never_replaces_the_good_
         .download_to_file(&id, DownloadTarget::Path(dest.clone()))
         .await
         .expect("the resumed download");
+    let mut fetched = chunk_gets(&b.wire.sent());
+    fetched.sort();
+    let mut expected_sorted = expected_retry;
+    expected_sorted.sort();
     assert_eq!(
-        chunk_gets(&b.wire.sent()),
-        hashes[1..],
-        "chunk 1 is not fetched again"
+        fetched, expected_sorted,
+        "already-landed chunks are not fetched again"
     );
     assert!(std::fs::read(&dest).unwrap() == plain, "byte-identical");
     assert!(!partial.exists() && !sidecar.exists());
@@ -610,11 +656,11 @@ async fn a_partial_electron_left_resumes_and_a_stale_one_starts_over() {
         .download_to_file(&id, DownloadTarget::Path(dest.clone()))
         .await
         .unwrap();
-    assert_eq!(
-        chunk_gets(&b.wire.sent()),
-        hashes,
-        "a stale partial starts over"
-    );
+    let mut fetched = chunk_gets(&b.wire.sent());
+    fetched.sort();
+    let mut expected = hashes;
+    expected.sort();
+    assert_eq!(fetched, expected, "a stale partial starts over");
     assert!(std::fs::read(&dest).unwrap() == plain);
 }
 
@@ -659,11 +705,13 @@ async fn a_crash_mid_upload_restarts_cleanly_and_the_merge_keeps_every_id() {
         .as_str()
         .unwrap()
         .to_owned();
+    // A transient network cut leaves the server session alive for resume instead
+    // of burning an `upload_session` rate-limit token on DELETE cancel.
     assert!(
         routes(&sent)
             .iter()
-            .any(|r| r.starts_with("DELETE /sync/attachments/upload/")),
-        "the dead session is cancelled"
+            .all(|r| !r.starts_with("DELETE /sync/attachments/upload/")),
+        "transient network error does not cancel the resumable session"
     );
     assert!(
         routes(&sent).iter().all(|r| !r.ends_with("/complete")),
@@ -877,11 +925,11 @@ async fn two_downloads_to_one_destination_land_once() {
         1,
         "the second waits, then finds the file in place"
     );
-    assert_eq!(
-        chunk_gets(&b.wire.sent()),
-        hashes,
-        "each chunk is fetched once"
-    );
+    let mut fetched = chunk_gets(&b.wire.sent());
+    fetched.sort();
+    let mut expected = hashes;
+    expected.sort();
+    assert_eq!(fetched, expected, "each chunk is fetched once");
     assert!(std::fs::read(&first.path).unwrap() == plain);
     let left: Vec<_> = std::fs::read_dir(&dir)
         .unwrap()
@@ -979,7 +1027,20 @@ async fn a_partial_another_writer_touched_never_lands() {
     });
     held.reached().await;
 
-    // Another writer changes a byte of chunk 1, which this download already appended.
+    // Wait for parallel chunk 0 to finish writing to the partial before another
+    // writer tampers with byte 4096 inside chunk 0.
+    for _ in 0..500 {
+        if std::fs::metadata(&partial).is_ok_and(|m| m.len() >= CHUNK as u64) {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    assert!(
+        std::fs::metadata(&partial).is_ok_and(|m| m.len() >= CHUNK as u64),
+        "chunk 0 landed in partial before tamper"
+    );
+
+    // Another writer changes a byte of chunk 1, which this download already wrote.
     let mut file = std::fs::OpenOptions::new()
         .write(true)
         .open(&partial)

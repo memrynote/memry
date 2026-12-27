@@ -446,9 +446,7 @@ fn open_body(tx: &Connection, doc_id: &str) -> Result<Arc<Document>, StorageErro
 fn replay(plan: &update_log::LoadPlan, doc_id: &str) -> Result<Arc<Document>, CrdtError> {
     let sink: UpdateSink = Arc::new(|_, _| {});
     let document = DocumentRegistry::new(READER_DEVICE_ID, sink).get_or_open(doc_id)?;
-    for blob in plan.blobs() {
-        document.apply_durable_update(blob)?;
-    }
+    document.apply_durable_updates(plan.blobs())?;
     Ok(document)
 }
 

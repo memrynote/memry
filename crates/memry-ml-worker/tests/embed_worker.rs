@@ -337,3 +337,30 @@ fn an_audio_embedding_with_a_value_that_is_not_finite_is_refused_and_its_worker_
         3
     );
 }
+
+#[test]
+fn embed_texts_batches_items_and_rejects_nan_or_oversized_batches() {
+    let (worker, _) = supervisor(Vec::new());
+    assert!(worker.embed_texts(&[]).expect("empty").is_empty());
+
+    let single = worker.embed_text("alpha").expect("single");
+    let batch = worker
+        .embed_texts(&["alpha", "beta", "gamma"])
+        .expect("batch");
+    assert_eq!(batch.len(), 3);
+    assert_eq!(batch[0], single);
+    assert_eq!(batch[1], single);
+    assert_eq!(batch[2], single);
+
+    let too_many = vec!["x"; memry_ml_worker::MAX_EMBED_BATCH_ITEMS as usize + 1];
+    assert!(matches!(
+        worker.embed_texts(&too_many),
+        Err(WorkerError::Failed(_))
+    ));
+
+    assert!(matches!(
+        worker.embed_texts(&["ok", "nan"]),
+        Err(WorkerError::Protocol(_))
+    ));
+    assert_eq!(worker.pid(), None, "non-finite batch stops the worker");
+}

@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { toast } from 'sonner'
 
 import { useNoteTreeActions, type NoteTreeActionsDeps } from './use-note-tree-actions'
+import { folderConfigQueryKey } from './note-cache-patch'
 import type { NoteListItem } from './use-notes-query'
 import { buildTreeFromNotes } from '@/components/notes-tree-utils'
 import { notesService } from '@/services/notes-service'
@@ -405,7 +406,8 @@ describe('useNoteTreeActions', () => {
       (updater: (prev: Map<string, string>) => Map<string, string>) => updater(new Map())
     )
     vi.mocked(notesService.getFolderConfig).mockResolvedValue({ icon: '📁', template: 'old-tpl' })
-    const { result } = renderActions({ setFolderTemplateNames })
+    const { result, queryClient } = renderActions({ setFolderTemplateNames })
+    const setQueryDataSpy = vi.spyOn(queryClient, 'setQueryData')
 
     act(() => result.current.handleSetFolderTemplate('Work'))
     expect(result.current.folderToConfigureTemplate).toBe('Work')
@@ -414,6 +416,11 @@ describe('useNoteTreeActions', () => {
       await result.current.handleFolderTemplateSelect('tpl-1')
     })
     expect(notesService.setFolderConfig).toHaveBeenCalledWith('Work', {
+      icon: '📁',
+      template: 'tpl-1',
+      inherit: true
+    })
+    expect(setQueryDataSpy).toHaveBeenCalledWith(folderConfigQueryKey('Work'), {
       icon: '📁',
       template: 'tpl-1',
       inherit: true
@@ -428,6 +435,10 @@ describe('useNoteTreeActions', () => {
     const clearArg = vi.mocked(notesService.setFolderConfig).mock.lastCall?.[1]
     expect(clearArg).toEqual({ icon: '📁', inherit: true })
     expect(clearArg && 'template' in clearArg).toBe(false)
+    expect(setQueryDataSpy).toHaveBeenCalledWith(folderConfigQueryKey('Work'), {
+      icon: '📁',
+      inherit: true
+    })
     expect(toast.success).toHaveBeenCalledWith('phaseI.toasts.defaultTemplateCleared')
   })
 

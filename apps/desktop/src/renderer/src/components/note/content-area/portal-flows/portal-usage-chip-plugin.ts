@@ -14,10 +14,27 @@ import { Plugin, PluginKey } from '@tiptap/pm/state'
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import { extractAnchor } from '@memry/shared/portal-block'
+import {
+  expandToTextblocks,
+  getTransactionChangedRange,
+  isFullDocRange,
+  replaceDecorationsInRange
+} from '../pm-changed-range'
 
 export const PORTAL_USAGE_CHIP_CLASS = 'memry-portal-usage-chip'
 
 const COUNTS_META = 'portalUsageCounts'
+
+interface UsageCountsPayload {
+  counts: ReadonlyMap<string, number>
+  options?: PortalUsageChipOptions
+}
+
+interface AnchoredBlockHit {
+  pos: number
+  anchor: string
+  endPos: number
+}
 
 export interface PortalUsageChipState {
   /** Anchors the document's blocks end with, in document order. */
@@ -25,6 +42,8 @@ export interface PortalUsageChipState {
   /** Notes showing each anchor; an anchor absent here has no chip. */
   counts: ReadonlyMap<string, number>
   decorations: DecorationSet
+  /** Internal sorted anchor positions for incremental updates. */
+  anchoredBlocks: readonly AnchoredBlockHit[]
 }
 
 export const PORTAL_USAGE_CHIP_KEY = new PluginKey<PortalUsageChipState>('portalUsageChip')
@@ -35,16 +54,34 @@ export interface PortalUsageChipOptions {
   onOpen: (anchor: string, chip: HTMLElement) => void
 }
 
-/** Where each anchored block's text ends: the widget goes there, after the text. */
-export function scanAnchoredBlocks(doc: ProseMirrorNode): { anchor: string; endPos: number }[] {
-  const found: { anchor: string; endPos: number }[] = []
-  doc.descendants((node, pos) => {
+const EMPTY_HITS: readonly AnchoredBlockHit[] = []
+const EMPTY_ANCHORS: readonly string[] = []
+
+function scanAnchoredBlocksInRange(
+  doc: ProseMirrorNode,
+  from: number,
+  to: number
+): AnchoredBlockHit[] {
+  const found: AnchoredBlockHit[] = []
+  doc.nodesBetween(from, to, (node, pos) => {
     if (!node.isTextblock) return true
-    const anchor = extractAnchor(node.textContent)
-    if (anchor) found.push({ anchor, endPos: pos + 1 + node.content.size })
+    if (pos < from || pos + node.nodeSize > to) return false
+    const text = node.textContent
+    if (text.includes('^')) {
+      const anchor = extractAnchor(text)
+      if (anchor) found.push({ pos, anchor, endPos: pos + 1 + node.content.size })
+    }
     return false
   })
   return found
+}
+
+/** Where each anchored block's text ends: the widget goes there, after the text. */
+export function scanAnchoredBlocks(doc: ProseMirrorNode): { anchor: string; endPos: number }[] {
+  return scanAnchoredBlocksInRange(doc, 0, doc.content.size).map(({ anchor, endPos }) => ({
+    anchor,
+    endPos
+  }))
 }
 
 function renderChip(anchor: string, count: number, options: PortalUsageChipOptions): HTMLElement {
@@ -63,13 +100,14 @@ function renderChip(anchor: string, count: number, options: PortalUsageChipOptio
   return chip
 }
 
-function build(
-  doc: ProseMirrorNode,
+function buildWidgetsForHits(
+  hits: readonly { anchor: string; endPos: number }[],
   counts: ReadonlyMap<string, number>,
   options: PortalUsageChipOptions
-): DecorationSet {
+): Decoration[] {
+  if (counts.size === 0 || hits.length === 0) return []
   const decorations: Decoration[] = []
-  for (const { anchor, endPos } of scanAnchoredBlocks(doc)) {
+  for (const { anchor, endPos } of hits) {
     const count = counts.get(anchor) ?? 0
     if (count <= 0) continue
     decorations.push(
@@ -82,26 +120,138 @@ function build(
       })
     )
   }
+  return decorations
+}
+
+function build(
+  doc: ProseMirrorNode,
+  counts: ReadonlyMap<string, number>,
+  options: PortalUsageChipOptions,
+  hits: readonly { anchor: string; endPos: number }[]
+): DecorationSet {
+  const decorations = buildWidgetsForHits(hits, counts, options)
   return decorations.length > 0 ? DecorationSet.create(doc, decorations) : DecorationSet.empty
 }
 
+function sameAnchors(prev: readonly string[], next: readonly AnchoredBlockHit[]): boolean {
+  if (prev.length !== next.length) return false
+  for (let i = 0; i < prev.length; i++) {
+    if (prev[i] !== next[i].anchor) return false
+  }
+  return true
+}
+
 export function createPortalUsageChipPlugin(options: PortalUsageChipOptions): Plugin {
+  let activeOptions = options
   return new Plugin<PortalUsageChipState>({
     key: PORTAL_USAGE_CHIP_KEY,
     state: {
-      init: (_config, state) => ({
-        anchors: scanAnchoredBlocks(state.doc).map((hit) => hit.anchor),
-        counts: new Map(),
-        decorations: DecorationSet.empty
-      }),
-      apply: (tr, prev, _oldState, newState) => {
-        const incoming: ReadonlyMap<string, number> | undefined = tr.getMeta(COUNTS_META)
-        if (!incoming && !tr.docChanged) return prev
+      init: (_config, state) => {
+        const hits = scanAnchoredBlocksInRange(state.doc, 0, state.doc.content.size)
+        return {
+          anchors: hits.length > 0 ? hits.map((hit) => hit.anchor) : EMPTY_ANCHORS,
+          counts: new Map(),
+          decorations: DecorationSet.empty,
+          anchoredBlocks: hits.length > 0 ? hits : EMPTY_HITS
+        }
+      },
+      apply: (tr, prev, oldState, newState) => {
+        const meta: ReadonlyMap<string, number> | UsageCountsPayload | undefined =
+          tr.getMeta(COUNTS_META)
+        if (!meta && !tr.docChanged) return prev
+        const incoming = meta ? ('counts' in meta ? meta.counts : meta) : undefined
+        if (meta && 'counts' in meta && meta.options) activeOptions = meta.options
         const counts = incoming ?? prev.counts
-        const anchors = tr.docChanged
-          ? scanAnchoredBlocks(newState.doc).map((hit) => hit.anchor)
-          : prev.anchors
-        return { anchors, counts, decorations: build(newState.doc, counts, options) }
+
+        if (!tr.docChanged) {
+          if (counts.size === 0) {
+            return prev.decorations === DecorationSet.empty && counts === prev.counts
+              ? prev
+              : { ...prev, counts, decorations: DecorationSet.empty }
+          }
+          return {
+            ...prev,
+            counts,
+            decorations: build(newState.doc, counts, activeOptions, prev.anchoredBlocks)
+          }
+        }
+
+        const changed = getTransactionChangedRange(tr, oldState.doc)
+        if (!changed || isFullDocRange(changed, newState.doc)) {
+          const hits = scanAnchoredBlocksInRange(newState.doc, 0, newState.doc.content.size)
+          const anchors = sameAnchors(prev.anchors, hits)
+            ? prev.anchors
+            : hits.length > 0
+              ? hits.map((hit) => hit.anchor)
+              : EMPTY_ANCHORS
+          return {
+            anchors,
+            counts,
+            decorations: build(newState.doc, counts, activeOptions, hits),
+            anchoredBlocks: hits.length > 0 ? hits : EMPTY_HITS
+          }
+        }
+
+        const oldBounds = expandToTextblocks(oldState.doc, changed.oldFrom, changed.oldTo)
+        const newBounds = expandToTextblocks(newState.doc, changed.newFrom, changed.newTo)
+        const newRangeHits = scanAnchoredBlocksInRange(newState.doc, newBounds.from, newBounds.to)
+
+        // Fast path: document had no anchors and edited range still has none.
+        if (prev.anchoredBlocks.length === 0 && newRangeHits.length === 0) {
+          if (counts === prev.counts && prev.decorations === DecorationSet.empty) return prev
+          return {
+            anchors: EMPTY_ANCHORS,
+            counts,
+            decorations: DecorationSet.empty,
+            anchoredBlocks: EMPTY_HITS
+          }
+        }
+
+        const nextHits: AnchoredBlockHit[] = []
+        let inserted = false
+        for (const hit of prev.anchoredBlocks) {
+          if (hit.pos >= oldBounds.from && hit.pos < oldBounds.to) continue
+          if (!inserted && hit.pos >= oldBounds.to) {
+            nextHits.push(...newRangeHits)
+            inserted = true
+          }
+          nextHits.push({
+            pos: tr.mapping.map(hit.pos, 1),
+            endPos: tr.mapping.map(hit.endPos, 1),
+            anchor: hit.anchor
+          })
+        }
+        if (!inserted) nextHits.push(...newRangeHits)
+
+        const anchors = sameAnchors(prev.anchors, nextHits)
+          ? prev.anchors
+          : nextHits.length > 0
+            ? nextHits.map((hit) => hit.anchor)
+            : EMPTY_ANCHORS
+
+        let decorations: DecorationSet
+        if (counts.size === 0) {
+          decorations = DecorationSet.empty
+        } else if (meta) {
+          decorations = build(newState.doc, counts, activeOptions, nextHits)
+        } else {
+          const mapped = prev.decorations.map(tr.mapping, newState.doc)
+          const nextWidgets = buildWidgetsForHits(newRangeHits, counts, activeOptions)
+          decorations = replaceDecorationsInRange(
+            newState.doc,
+            mapped,
+            newBounds.from,
+            newBounds.to,
+            nextWidgets
+          )
+        }
+
+        return {
+          anchors,
+          counts,
+          decorations,
+          anchoredBlocks: nextHits.length > 0 ? nextHits : EMPTY_HITS
+        }
       }
     },
     props: {
@@ -110,7 +260,10 @@ export function createPortalUsageChipPlugin(options: PortalUsageChipOptions): Pl
   })
 }
 
-/** The transaction meta that hands a view its counts. */
-export function usageCountsMeta(counts: ReadonlyMap<string, number>): [string, unknown] {
-  return [COUNTS_META, counts]
+/** The transaction meta that hands a view its counts (and optional live handlers). */
+export function usageCountsMeta(
+  counts: ReadonlyMap<string, number>,
+  options?: PortalUsageChipOptions
+): [string, unknown] {
+  return [COUNTS_META, options ? { counts, options } : counts]
 }

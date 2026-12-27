@@ -6,6 +6,7 @@ import { useTabActions } from '@/contexts/tabs'
 import { useSidebarSortMode } from '@/hooks/use-sidebar-sort-mode'
 import { isReorderable } from '@/components/sidebar/sidebar-list-sort'
 import { notesKeys } from '@/hooks/use-notes-query'
+import { folderConfigQueryKey } from '@/hooks/note-cache-patch'
 import type { Note } from '@memry/contracts/notes-api'
 import type { NoteListItem, useNoteMutations } from '@/hooks/use-notes-query'
 import type { FolderInfo } from '@/services/notes-types'
@@ -895,12 +896,14 @@ export function useNoteTreeActions(deps: NoteTreeActionsDeps) {
       if (folderToConfigureTemplate && templateId) {
         try {
           const existing = (await notesService.getFolderConfig(folderToConfigureTemplate)) ?? {}
-          const saved = await notesService.setFolderConfig(folderToConfigureTemplate, {
+          const nextConfig = {
             ...existing,
             template: templateId,
             inherit: true
-          })
+          }
+          const saved = await notesService.setFolderConfig(folderToConfigureTemplate, nextConfig)
           if (!saved.success) throw new Error(saved.error)
+          queryClient.setQueryData(folderConfigQueryKey(folderToConfigureTemplate), nextConfig)
           const templatesResponse = await templatesService.list()
           const template = templatesResponse.templates.find((t) => t.id === templateId)
           if (template) {
@@ -923,7 +926,7 @@ export function useNoteTreeActions(deps: NoteTreeActionsDeps) {
       }
       setFolderToConfigureTemplate(null)
     },
-    [folderToConfigureTemplate, deps]
+    [folderToConfigureTemplate, deps, queryClient]
   )
 
   const handleClearFolderTemplate = useCallback(
@@ -934,6 +937,7 @@ export function useNoteTreeActions(deps: NoteTreeActionsDeps) {
         delete next.template
         const saved = await notesService.setFolderConfig(folderPath, next)
         if (!saved.success) throw new Error(saved.error)
+        queryClient.setQueryData(folderConfigQueryKey(folderPath), next)
         deps.setFolderTemplateNames((prev) => {
           const nextNames = new Map(prev)
           nextNames.delete(folderPath)
@@ -950,7 +954,7 @@ export function useNoteTreeActions(deps: NoteTreeActionsDeps) {
         )
       }
     },
-    [deps]
+    [deps, queryClient]
   )
 
   // ---- Move / Reorder ----

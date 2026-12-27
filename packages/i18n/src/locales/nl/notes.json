@@ -2256,6 +2256,9 @@
       "writing": "Schrijven…",
       "writtenBy": "Geschreven door {agent}",
       "retry": "Laatste poging mislukt · Opnieuw proberen",
+      "pausedFailures": "Gepauzeerd na herhaalde fouten · Hervatten",
+      "pausedRateLimit": "Gepauzeerd (agentlimiet bereikt) · Hervatten",
+      "pausedBudget": "Gepauzeerd (batchlimiet bereikt) · Hervatten",
       "captionOff": "Zet Lange notities samenvatten aan in Instellingen → AI",
       "captionNoAgent": "Geen agent verbonden · Instellingen → AI",
       "unknownAgent": "AI"

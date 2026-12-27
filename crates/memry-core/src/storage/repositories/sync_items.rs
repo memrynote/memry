@@ -157,8 +157,11 @@ pub fn apply_remote_in(
     record: &InboundRecord,
     now_ms: i64,
 ) -> Result<ApplyOutcome, StorageError> {
+    if record.item_type == crate::domain::notes::ITEM_TYPE {
+        crate::sync::fresh_body::clear(transaction, &record.item_id)?;
+    }
     let prepared = StoredPayload::parse(&record.payload_json).and_then(|payload| {
-        let view = projectors::read(&record.item_type, payload.object())?;
+        let view = projectors::read_for_projection(&record.item_type, payload.object())?;
         Ok((payload, view))
     });
 
@@ -333,10 +336,31 @@ fn apply_merged_local_edit_in(
     } else {
         stored.into_merged(changes)
     };
-    let view = projectors::read(item_type, &merged_object).map_err(refuse(item_type, item_id))?;
+    let view = projectors::read_for_projection(item_type, &merged_object)
+        .map_err(refuse(item_type, item_id))?;
+    write_merged_local_edit_in(
+        transaction,
+        item_type,
+        item_id,
+        &merged,
+        &view,
+        now_ms,
+        deleted_at,
+    )?;
+    Ok(merged)
+}
 
+fn write_merged_local_edit_in(
+    transaction: &Connection,
+    item_type: &str,
+    item_id: &str,
+    merged: &str,
+    view: &Object,
+    now_ms: i64,
+    deleted_at: Option<i64>,
+) -> Result<(), StorageError> {
     transaction
-        .execute(
+        .prepare_cached(
             "UPDATE sync_items SET
                  payload = ?3,
                  payload_state = ?4,
@@ -346,16 +370,18 @@ fn apply_merged_local_edit_in(
                  corrupt_reason = NULL,
                  corrupt_at = NULL
              WHERE item_type = ?1 AND item_id = ?2",
-            params![
+        )
+        .and_then(|mut statement| {
+            statement.execute(params![
                 item_type,
                 item_id,
                 merged,
                 PAYLOAD_STATE_FULL,
-                projectors::clock_text(&view),
-                projectors::field_clocks_text(&view),
+                projectors::clock_text(view),
+                projectors::field_clocks_text(view),
                 now_ms,
-            ],
-        )
+            ])
+        })
         .map_err(failed)?;
     projectors::project(
         transaction,
@@ -365,10 +391,8 @@ fn apply_merged_local_edit_in(
             synced_at: now_ms,
             deleted_at,
         },
-        &view,
-    )?;
-
-    Ok(merged)
+        view,
+    )
 }
 
 /// The `deleted_at` an edit that keeps whether the item is shown projects.

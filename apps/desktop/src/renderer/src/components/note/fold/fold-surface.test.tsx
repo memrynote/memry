@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { toast } from 'sonner'
 import type { FoldLayers, FoldLevel } from '@memry/contracts/note-fold'
 import { commands, events } from '../../../../../generated/bindings'
 import { layers } from './fold-fixtures'
@@ -233,5 +234,54 @@ describe('FoldSurface', () => {
     await userEvent.click(await screen.findByText('Pro stays at $8'))
     fireEvent.keyDown(screen.getByTestId('note-fold-overlay'), { key: 'z' })
     await waitFor(() => expect(editor.calls).toEqual(['cursor:b2:end', 'insert:z']))
+  })
+
+  it('shows why unattended folding paused, surfaces usage limit detail, and lets the reader resume', async () => {
+    const detail = "You've hit your limit · resets 5am"
+    serve(layers({ ready: [], status: 'paused', pauseReason: 'rate_limit', pauseDetail: detail }))
+    vi.mocked(commands.foldRetry).mockResolvedValue(
+      layers({ ready: [], status: 'writing', pauseReason: null, pauseDetail: null })
+    )
+    render(<Host />)
+    await chooseLevel('brief')
+
+    const resumeButton = await screen.findByRole('button', {
+      name: 'Paused (agent limit reached) · Resume'
+    })
+    expect(screen.getByTestId('note-fold-pause-detail')).toHaveTextContent(detail)
+    await userEvent.click(resumeButton)
+    expect(commands.foldRetry).toHaveBeenCalledWith('note-1')
+  })
+
+  it('toasts the usage limit message when a live fold transitions from writing to paused', async () => {
+    const warnSpy = vi.spyOn(toast, 'warning').mockImplementation(() => '')
+    try {
+      const detail = "You've hit your limit · resets 5am"
+      serve(layers({ ready: [], status: 'writing', agent: 'Claude' }))
+      let notify: (event: { noteId: string }) => void = () => {}
+      vi.mocked(events.noteFoldUpdatedEvent.listen).mockImplementationOnce((callback) => {
+        notify = (payload) => callback({ event: 'note-fold-updated-event', id: 0, payload })
+        return Promise.resolve(() => {})
+      })
+      render(<Host />)
+      await screen.findByTestId('note-fold-control')
+      expect(warnSpy).not.toHaveBeenCalled()
+
+      serve(
+        layers({
+          ready: [],
+          status: 'paused',
+          pauseReason: 'rate_limit',
+          pauseDetail: detail,
+          agent: 'Claude'
+        })
+      )
+      notify({ noteId: 'note-1' })
+      await waitFor(() =>
+        expect(warnSpy).toHaveBeenCalledWith(`Claude: ${detail}`, { id: 'note-fold-rate-limit' })
+      )
+    } finally {
+      warnSpy.mockRestore()
+    }
   })
 })

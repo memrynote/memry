@@ -1,0 +1,3 @@
+# Evidence logs under SpikeEvidence are intentionally committed.
+!*.log
+!**/*.log

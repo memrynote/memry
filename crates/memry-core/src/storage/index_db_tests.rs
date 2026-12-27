@@ -390,3 +390,126 @@ fn an_index_held_by_another_connection_is_an_error_and_keeps_its_rows() {
 /// The index files older builds numbered differently: main's and feat/tauri-v2's lists.
 #[path = "index_db_numbering_tests.rs"]
 mod numbering;
+
+#[test]
+fn a_truncated_index_db_with_intact_header_is_set_aside_and_rebuilt() {
+    let dir = temp_dir("index-truncated");
+    let path = dir.path().join("index.db");
+    let opened = open_or_rebuild(&path).expect("create");
+    opened
+        .db
+        .call_blocking(|conn| {
+            let filler = "word ".repeat(200);
+            for i in 0..80 {
+                conn.execute(
+                    "INSERT INTO fts_notes (id, title, content, tags) VALUES (?1, ?2, ?3, '')",
+                    rusqlite::params![format!("n{i}"), format!("Note {i}"), &filler],
+                )
+                .map_err(|err| StorageError::Failed {
+                    what: err.to_string(),
+                })?;
+            }
+            conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);")
+                .map_err(|err| StorageError::Failed {
+                    what: err.to_string(),
+                })
+        })
+        .expect("seed index");
+    drop(opened);
+
+    let full_len = fs::metadata(&path).expect("meta").len();
+    assert!(full_len >= 16_384, "seeded index must span multiple pages");
+    // Keep page 1 (valid header + sqlite_master start) and truncate the tail.
+    let file = fs::OpenOptions::new()
+        .write(true)
+        .open(&path)
+        .expect("open");
+    file.set_len(4096).expect("truncate");
+    drop(file);
+
+    let reopened = open_or_rebuild(&path).expect("rebuilt");
+    assert!(
+        reopened.rebuild_reason.is_some(),
+        "truncated index.db must trigger rebuild"
+    );
+    assert!(
+        !named(dir.path(), "index.db.corrupt-").is_empty(),
+        "truncated file is moved aside"
+    );
+    assert_eq!(row_count(&reopened.db), 0);
+}
+
+#[test]
+fn interior_index_page_corruption_is_caught_by_default_open_and_clean_close_defers_check() {
+    use std::io::{Seek as _, SeekFrom, Write as _};
+
+    let dir = temp_dir("index-interior");
+    let path = dir.path().join("index.db");
+    let opened = open_or_rebuild(&path).expect("create");
+    opened
+        .db
+        .call_blocking(|conn| {
+            let title = "Target ".repeat(40);
+            for i in 0..300 {
+                conn.execute(
+                    "INSERT INTO note_links (source_id, target_id, target_title) VALUES (?1, ?2, ?3)",
+                    rusqlite::params![format!("s{i}"), format!("t{i}"), &title],
+                )
+                .map_err(|err| StorageError::Failed {
+                    what: err.to_string(),
+                })?;
+            }
+            Ok(())
+        })
+        .expect("seed note_links");
+    drop(opened);
+
+    // Clean-close sentinel allows open_or_rebuild_with(..., true) to defer quick_check.
+    assert!(clean_close::record(&path).expect("record sentinel"));
+    let before = guard::thread_quick_check_runs();
+    let deferred = open_or_rebuild_with(&path, true).expect("deferred open");
+    assert_eq!(guard::thread_quick_check_runs() - before, 0);
+    assert!(deferred.integrity_deferred);
+    assert!(deferred.rebuild_reason.is_none());
+    assert!(!clean_close::sentinel_path(&path).exists());
+    drop(deferred);
+
+    // Corrupt note_links interior root page (not page 1); default open catches and rebuilds it.
+    let (root, page_size): (u64, usize) = {
+        let conn = rusqlite::Connection::open_with_flags(
+            &path,
+            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+        )
+        .expect("ro");
+        let root: i64 = conn
+            .query_row(
+                "SELECT rootpage FROM sqlite_master WHERE name = 'note_links'",
+                [],
+                |row| row.get(0),
+            )
+            .expect("rootpage");
+        let ps: i64 = conn
+            .query_row("PRAGMA page_size", [], |row| row.get(0))
+            .expect("page_size");
+        assert!(root > 1);
+        (root as u64, ps as usize)
+    };
+    let mut file = fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(&path)
+        .expect("rw");
+    file.seek(SeekFrom::Start((root - 1) * page_size as u64))
+        .expect("seek");
+    file.write_all(&vec![0xFF; page_size])
+        .expect("corrupt interior page");
+    file.sync_all().expect("sync");
+    drop(file);
+
+    let before_sync = guard::thread_quick_check_runs();
+    let rebuilt = open_or_rebuild(&path).expect("rebuilt");
+    assert_eq!(guard::thread_quick_check_runs() - before_sync, 1);
+    assert!(rebuilt.rebuild_reason.is_some());
+    assert!(!rebuilt.integrity_deferred);
+    assert!(!named(dir.path(), "index.db.corrupt-").is_empty());
+}

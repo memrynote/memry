@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import {
   DndContext,
   closestCenter,
@@ -18,7 +18,7 @@ import {
 import { restrictToParentElement } from '@dnd-kit/modifiers'
 
 import { cn } from '@/lib/utils'
-import { calculateProgress, getSubtasks } from '@/lib/subtask-utils'
+import { buildSubtasksMap, calculateProgress, getSubtasks } from '@/lib/subtask-utils'
 import {
   SortableSubtaskRow,
   type SubtaskDropProjection
@@ -38,6 +38,7 @@ interface SortableSubtaskListProps {
   subtasks: Task[]
   /** Where deeper subtasks are looked up; the list the host renders from. */
   allTasks: Task[]
+  subtasksByParent?: ReadonlyMap<string, Task[]>
   statuses: Status[]
   /** 1 for the first level under a top-level task. */
   depth?: number
@@ -74,6 +75,7 @@ export const SortableSubtaskList = ({
   parent,
   subtasks,
   allTasks,
+  subtasksByParent,
   statuses,
   depth = 1,
   onReorder,
@@ -176,6 +178,10 @@ export const SortableSubtaskList = ({
   }
 
   const subtaskIds = subtasks.map((s) => s.id)
+  const resolvedSubtasksMap = useMemo(
+    () => subtasksByParent ?? buildSubtasksMap(allTasks),
+    [subtasksByParent, allTasks]
+  )
   const showDraft = tree?.draftParentId === parent.id
 
   return (
@@ -198,7 +204,7 @@ export const SortableSubtaskList = ({
       >
         <SortableContext items={subtaskIds} strategy={verticalListSortingStrategy}>
           {subtasks.map((subtask, index) => {
-            const children = getSubtasks(subtask.id, allTasks)
+            const children = getSubtasks(subtask.id, allTasks, resolvedSubtasksMap)
             const isExpanded = expandedIds?.has(subtask.id) ?? false
             const showChildren =
               (isExpanded && children.length > 0) || tree?.draftParentId === subtask.id
@@ -222,6 +228,7 @@ export const SortableSubtaskList = ({
                     parent={subtask}
                     subtasks={isExpanded ? children : []}
                     allTasks={allTasks}
+                    subtasksByParent={resolvedSubtasksMap}
                     statuses={statuses}
                     depth={depth + 1}
                     onReorder={onReorder}

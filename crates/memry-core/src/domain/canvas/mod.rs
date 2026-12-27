@@ -38,11 +38,12 @@ use serde_json::{Map, Value, json};
 
 use crate::api::errors::StorageError;
 use crate::storage::nested_tx;
+use crate::storage::repositories::StoredPayload;
 
 pub(crate) use store::record_peer_delete_asset_release;
 pub use store::{
-    CanvasCopy, CanvasEdit, Saved, SyncHold, Updated, create, delete, duplicate, get, list, new_id,
-    sync_hold, update, update_canonical,
+    CanvasCopy, CanvasEdit, RecordStamp, Saved, SyncHold, Updated, create, delete, duplicate, get,
+    get_meta, list, new_id, record_stamp, sync_hold, update, update_canonical,
 };
 
 use super::notes::failed;
@@ -192,37 +193,60 @@ pub(crate) fn delete_owned_in(
     device_id: &str,
     now_ms: i64,
 ) -> Result<(), StorageError> {
-    for canvas in list_owned_by(tx, owner_note_id)? {
-        store::tombstone_in(tx, &canvas.id, device_id, now_ms)?;
+    for id in owned_ids(tx, owner_note_id)? {
+        store::tombstone_in(tx, &id, device_id, now_ms)?;
     }
     Ok(())
+}
+
+/// Ids of every live canvas owned by `owner_note_id`, ordered by id, without
+/// reading `sync_items.payload`.
+fn owned_ids(conn: &Connection, owner_note_id: &str) -> Result<Vec<String>, StorageError> {
+    let mut statement = conn
+        .prepare_cached(
+            "SELECT c.id FROM canvases c
+             CROSS JOIN sync_items s ON s.item_type = ?1 AND s.item_id = c.id
+             WHERE c.owner_note_id = ?2 AND c.deleted_at IS NULL AND s.deleted_at IS NULL
+             ORDER BY c.id",
+        )
+        .map_err(failed)?;
+    statement
+        .query_map(params![ITEM_TYPE, owner_note_id], |row| row.get(0))
+        .map_err(failed)?
+        .collect::<Result<_, _>>()
+        .map_err(failed)
 }
 
 /// Every live canvas whose `ownerNoteId` is `owner_note_id`, the note's own
 /// whiteboard and any "(conflict copy)" a pull made of it ([`merge`] gives the
 /// copy the same owner), ordered by id.
 pub fn list_owned_by(conn: &Connection, owner_note_id: &str) -> Result<Vec<Canvas>, StorageError> {
-    // `json_valid` first: `json_extract` over malformed text is an error, and
-    // one corrupt row must not hide every other canvas.
     let mut statement = conn
-        .prepare(
-            "SELECT item_id FROM sync_items
-              WHERE item_type = ?1 AND deleted_at IS NULL
-                AND CASE WHEN json_valid(payload)
-                         THEN json_extract(payload, '$.ownerNoteId') END = ?2
-              ORDER BY item_id",
-        )
+        .prepare_cached(&format!(
+            "SELECT {}, s.payload FROM canvases c
+             CROSS JOIN sync_items s ON s.item_type = ?1 AND s.item_id = c.id
+             LEFT JOIN item_icon_colors ic ON ic.item_type = 'canvas' AND ic.item_id = c.id
+             WHERE c.owner_note_id = ?2 AND c.deleted_at IS NULL AND s.deleted_at IS NULL
+             ORDER BY c.id",
+            store::COLUMNS
+        ))
         .map_err(failed)?;
-    let ids = statement
+    let rows = statement
         .query_map(params![ITEM_TYPE, owner_note_id], |row| {
-            row.get::<_, String>(0)
+            Ok((store::read_row(row)?, row.get::<_, Option<String>>(8)?))
         })
-        .map_err(failed)?
-        .collect::<Result<Vec<_>, _>>()
         .map_err(failed)?;
     let mut canvases = Vec::new();
-    for id in ids {
-        canvases.extend(get(conn, &id)?);
+    for row in rows {
+        let (mut canvas, payload) = row.map_err(failed)?;
+        let stored =
+            StoredPayload::parse(payload.as_deref().unwrap_or_default()).map_err(|error| {
+                StorageError::Failed {
+                    what: format!("canvas {}: {error}", canvas.id),
+                }
+            })?;
+        canvas.scene = store::scene_of(stored.object()).to_owned();
+        canvases.push(canvas);
     }
     Ok(canvases)
 }

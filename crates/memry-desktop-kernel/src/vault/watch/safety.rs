@@ -114,6 +114,14 @@ impl SafetyNet {
         self.rearm
     }
 
+    /// The earliest instant a safety rescan becomes due, or `None` when none is scheduled.
+    pub fn next_due(&self) -> Option<Instant> {
+        match (self.owed_at, self.next_periodic) {
+            (Some(a), Some(b)) => Some(a.min(b)),
+            (a, b) => a.or(b),
+        }
+    }
+
     /// True once when a rescan, with the watcher re-armed, is owed.
     pub fn rescan_due(&mut self, now: Instant) -> bool {
         let owed = self.owed_at.is_some_and(|at| at <= now);

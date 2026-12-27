@@ -6,7 +6,6 @@ import { z } from 'zod'
 import {
   RequestOtpRequestSchema,
   VerifyOtpRequestSchema,
-  DeviceRegisterRequestSchema,
   FirstDeviceSetupRequestSchema,
   RefreshTokenRequestSchema,
   NativeOAuthSchema,
@@ -18,7 +17,6 @@ import {
   type EncryptionKeyState
 } from '@memry/contracts/auth-api'
 import { buildOtpEmailHtml } from '../emails/otp-template'
-import { safeBase64Decode } from '../lib/encoding'
 import { AppError, ErrorCodes } from '../lib/errors'
 import { isJwtExpiredError } from '../lib/jwt-errors'
 import { createLogger } from '../lib/logger'
@@ -27,7 +25,6 @@ import { authMiddleware } from '../middleware/auth'
 import { createRateLimiter } from '../middleware/rate-limit'
 import { setupAuthMiddleware } from '../middleware/setup-auth'
 import {
-  issueTokens,
   revokeDeviceTokens,
   rotateRefreshToken,
   signSetupToken,
@@ -73,17 +70,13 @@ import { captureBusinessEvent, captureServerError, safeWaitUntil } from '../serv
 import { addSignupToIosBetaSegment } from '../services/ios-beta'
 import { deleteUserData } from '../services/account-deletion'
 import type { AppContext, Bindings } from '../types'
+import { registerDevice, verifyDeviceChallenge } from './device-registration'
 
 const logger = createLogger('Auth')
 
 const OTP_EXPIRY_MINUTES = 10
 const STAGING_TEST_OTP_IP_MULTIPLIER = 10
-// oxlint-disable-next-line no-control-regex -- strips control characters from device names on purpose
-const DEVICE_TEXT_UNSAFE_CHARS = /[\u0000-\u001F\u007F<>"'`&]/g
 const CHECKOUT_TOKEN_TTL_SECONDS = 10 * 60
-
-const sanitizeDeviceText = (value: string, maxLength: number): string =>
-  value.replace(DEVICE_TEXT_UNSAFE_CHARS, '').trim().slice(0, maxLength)
 
 const otpIpRateLimit = createRateLimiter({
   maxRequests: 10,
@@ -168,26 +161,6 @@ const validateGoogleIdToken = async (
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- narrowing cast at a trust boundary; the type cannot express the runtime value without a behavior-changing parser
     name: payload.name as string | undefined
   }
-}
-
-const verifyDeviceChallenge = async (
-  publicKeyBase64: string,
-  challengePayload: string,
-  signatureBase64: string
-): Promise<boolean> => {
-  const keyBytes = safeBase64Decode(publicKeyBase64)
-  const sigBytes = safeBase64Decode(signatureBase64)
-  const payloadBytes = new TextEncoder().encode(challengePayload)
-
-  const cryptoKey = await crypto.subtle.importKey(
-    'raw',
-    keyBytes,
-    { name: 'Ed25519', namedCurve: 'Ed25519' },
-    false,
-    ['verify']
-  )
-
-  return crypto.subtle.verify('Ed25519', cryptoKey, sigBytes, payloadBytes)
 }
 
 const OAUTH_STATE_EXPIRY = '5m'
@@ -590,141 +563,7 @@ auth.post('/setup-token/renew', setupRenewRateLimit, async (c) => {
   return c.json({ success: true, setupToken: renewed })
 })
 
-// POST /devices
-auth.post('/devices', setupAuthMiddleware, async (c) => {
-  const body = await c.req.json()
-  const parsed = DeviceRegisterRequestSchema.safeParse(body)
-  if (!parsed.success) {
-    throw new AppError(ErrorCodes.VALIDATION_ERROR, 'Invalid request body', 400)
-  }
-
-  const userId = c.get('userId')!
-  const tokenJti = c.get('tokenJti')!
-
-  const consumeResult = await c.env.DB.prepare(
-    'INSERT OR IGNORE INTO consumed_setup_tokens (jti, user_id, expires_at) VALUES (?, ?, ?)'
-  )
-    .bind(tokenJti, userId, Math.floor(Date.now() / 1000) + 300)
-    .run()
-
-  if ((consumeResult.meta.changes ?? 0) === 0) {
-    throw new AppError(ErrorCodes.AUTH_INVALID_TOKEN, 'Setup token already used', 401)
-  }
-
-  const activeDeviceCount = await c.env.DB.prepare(
-    'SELECT COUNT(*) as cnt FROM devices WHERE user_id = ? AND revoked_at IS NULL'
-  )
-    .bind(userId)
-    .first<{ cnt: number }>()
-
-  const MAX_DEVICES_PER_USER = 50
-  if (activeDeviceCount && activeDeviceCount.cnt >= MAX_DEVICES_PER_USER) {
-    throw new AppError(
-      ErrorCodes.AUTH_DEVICE_LIMIT_REACHED,
-      'Maximum device limit reached. Revoke an existing device first.',
-      409
-    )
-  }
-
-  const {
-    name,
-    platform,
-    formFactor,
-    osVersion,
-    appVersion,
-    authPublicKey,
-    challengeSignature,
-    challengeNonce,
-    sessionNonce,
-    vaultId
-  } = parsed.data
-
-  const sanitizedName = sanitizeDeviceText(name, 255)
-  const sanitizedPlatform = sanitizeDeviceText(platform, 32)
-  const sanitizedVaultId = sanitizeDeviceText(vaultId ?? 'default', 128)
-
-  if (!sanitizedName || !sanitizedPlatform || !sanitizedVaultId) {
-    throw new AppError(ErrorCodes.VALIDATION_ERROR, 'Invalid device metadata', 400)
-  }
-
-  const tokenSessionNonce = c.get('sessionNonce')
-  if (tokenSessionNonce && tokenSessionNonce !== sessionNonce) {
-    throw new AppError(ErrorCodes.AUTH_INVALID_TOKEN, 'Session nonce mismatch', 401)
-  }
-
-  const challengePayload = `${challengeNonce}:${tokenJti}`
-  const isValid = await verifyDeviceChallenge(authPublicKey, challengePayload, challengeSignature)
-  if (!isValid) {
-    throw new AppError(ErrorCodes.AUTH_INVALID_TOKEN, 'Device challenge verification failed', 401)
-  }
-
-  const candidateDeviceId = crypto.randomUUID()
-  const now = Math.floor(Date.now() / 1000)
-
-  const { results } = await c.env.DB.prepare(
-    `INSERT INTO devices (id, user_id, name, platform, form_factor, os_version, app_version, auth_public_key, vault_id, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-     ON CONFLICT(user_id, auth_public_key) DO UPDATE SET
-       name = excluded.name,
-       platform = excluded.platform,
-       -- Same key, same hardware: an older build of the app re-registering
-       -- sends no form factor and must not erase the one already known.
-       form_factor = COALESCE(excluded.form_factor, devices.form_factor),
-       os_version = excluded.os_version,
-       app_version = excluded.app_version,
-       vault_id = excluded.vault_id,
-       updated_at = excluded.updated_at,
-       -- Clients keep their device keypair (browser localStorage, desktop
-       -- keychain), so a re-login after a revoke lands on this conflict path
-       -- and reuses the same row. Leaving revoked_at set handed the client
-       -- valid tokens for a device authMiddleware then 403s forever
-       -- (AUTH_DEVICE_REVOKED) — signed in, but every authed call dead.
-       -- Re-registration already costs a fresh setup token plus a device
-       -- challenge signature, i.e. proven account ownership, so un-revoking
-       -- here grants nothing a new keypair would not.
-       revoked_at = NULL
-     RETURNING id`
-  )
-    .bind(
-      candidateDeviceId,
-      userId,
-      sanitizedName,
-      sanitizedPlatform,
-      formFactor ?? null,
-      osVersion ?? null,
-      appVersion,
-      authPublicKey,
-      sanitizedVaultId,
-      now,
-      now
-    )
-    .all()
-
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- D1 rows are untyped; the shape is fixed by the SELECT in this function
-  const deviceId = (results[0] as { id: string }).id
-
-  const { accessToken, refreshToken } = await issueTokens(
-    c.env.DB,
-    userId,
-    deviceId,
-    c.env.JWT_PRIVATE_KEY
-  )
-
-  safeWaitUntil(
-    c,
-    captureBusinessEvent(c.env, 'device_registered', userId, {
-      platform: sanitizedPlatform,
-      app_version: appVersion
-    })
-  )
-
-  return c.json({
-    success: true,
-    deviceId,
-    accessToken,
-    refreshToken
-  })
-})
+auth.post('/devices', setupAuthMiddleware, registerDevice)
 
 // GET /recovery-info
 auth.get('/recovery-info', setupAuthMiddleware, async (c) => {

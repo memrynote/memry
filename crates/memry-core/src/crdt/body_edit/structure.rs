@@ -515,30 +515,19 @@ pub(super) fn restore_subtree(
 }
 
 /// Appends `pieces` to `element`'s children, formatting and order kept.
+///
+/// Inserting at fixed `at` in reverse avoids `yrs::Branch::index_to_ptr`'s
+/// `O(N^2)` linked-list walk (`O(1)` per child when `element` is empty).
 pub(super) fn restore_pieces(txn: &mut TransactionMut, element: &XmlElementRef, pieces: &[Piece]) {
-    for piece in pieces {
-        let at = element.len(txn);
+    let at = element.len(txn);
+    for piece in pieces.iter().rev() {
         match piece {
             Piece::Text(chunks) => {
                 if chunks.is_empty() {
                     continue;
                 }
                 let run = element.insert(txn, at, XmlTextPrelim::new(""));
-                for (chunk, attrs) in chunks {
-                    // Appended at the run's own length, in the document's
-                    // offset unit, so no character count can drift from it.
-                    let end = run.len(txn);
-                    // An unmarked chunk is written with an explicit empty set:
-                    // a plain insert would inherit the mark of the chunk
-                    // before it.
-                    let attrs = attrs.as_deref().cloned().unwrap_or_default();
-                    match chunk {
-                        Chunk::Text(text) => run.insert_with_attributes(txn, end, text, attrs),
-                        Chunk::Embed(embed) => {
-                            run.insert_embed_with_attributes(txn, end, embed.clone(), attrs);
-                        }
-                    }
-                }
+                super::inline::write_run(txn, &run, chunks);
             }
             Piece::Element(child) => restore_subtree(txn, element, at, child),
         }

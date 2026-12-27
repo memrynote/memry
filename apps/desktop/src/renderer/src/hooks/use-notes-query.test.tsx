@@ -938,4 +938,51 @@ describe('use-notes-query', () => {
     })
     expect(queryClient.getQueryData(notesKeys.note('n1'))).toEqual(note('n1', 'First'))
   })
+
+  it('patches same-folder renames in cached note lists without refetching notes_list', async () => {
+    mocks.notesService.list.mockResolvedValue({
+      notes: [
+        { ...listItem('n1', 'Alpha'), path: 'notes/area-00/Alpha.md' },
+        { ...listItem('n2', 'Beta'), path: 'notes/area-00/Beta.md' }
+      ],
+      total: 2,
+      hasMore: false
+    } satisfies NoteListResponse)
+
+    const { result } = renderHook(() => useNotesList({ fields: 'tree', limit: 10000 }), { wrapper })
+    await waitFor(() => expect(result.current.notes).toHaveLength(2))
+    expect(mocks.notesService.list).toHaveBeenCalledTimes(1)
+
+    await act(async () => {
+      for (const handler of mocks.handlers.renamed) {
+        handler({
+          id: 'n1',
+          oldPath: 'notes/area-00/Alpha.md',
+          newPath: 'notes/area-00/Alpha Renamed.md',
+          oldTitle: 'Alpha',
+          newTitle: 'Alpha Renamed'
+        } as unknown as NoteEvent)
+      }
+    })
+
+    expect(mocks.notesService.list).toHaveBeenCalledTimes(1)
+    await waitFor(() => expect(result.current.notes[0]?.title).toBe('Alpha Renamed'))
+    expect(result.current.notes[0]?.path).toBe('notes/area-00/Alpha Renamed.md')
+    expect(result.current.notes[1]?.title).toBe('Beta')
+    expect(mocks.notesService.list).toHaveBeenCalledTimes(1)
+
+    // A cross-folder rename still falls back to refetching the list.
+    await act(async () => {
+      for (const handler of mocks.handlers.renamed) {
+        handler({
+          id: 'n1',
+          oldPath: 'notes/area-00/Alpha Renamed.md',
+          newPath: 'notes/area-01/Alpha Renamed.md',
+          oldTitle: 'Alpha Renamed',
+          newTitle: 'Alpha Renamed'
+        } as unknown as NoteEvent)
+      }
+    })
+    await waitFor(() => expect(mocks.notesService.list).toHaveBeenCalledTimes(2))
+  })
 })

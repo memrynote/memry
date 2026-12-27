@@ -12,7 +12,7 @@ use std::path::Path;
 use rusqlite::{Connection, ErrorCode, params};
 
 use crate::api::errors::StorageError;
-use crate::storage::connection::Db;
+use crate::storage::connection::{Db, Profile};
 use crate::storage::index_db;
 use crate::storage::migrations::{self, VECTOR_MIGRATIONS};
 use crate::storage::nested_tx;
@@ -42,7 +42,7 @@ pub fn open(path: &Path, opted_in: bool) -> Result<Option<Db>, StorageError> {
     if corrupt(path)? {
         index_db::delete(path)?;
     }
-    let db = Db::open(path)?;
+    let db = Db::open_with(path, Profile::Vectors)?;
     db.call_blocking(|conn| migrations::run(conn, VECTOR_MIGRATIONS))?;
     Ok(Some(db))
 }
@@ -252,10 +252,15 @@ impl<'c> VectorStore<'c> {
             .map_err(failed)
     }
 
-    /// Every window built with `vector_key`, at any input version: a stale
-    /// version keeps serving until it is re-embedded, as on desktop. Another
-    /// model's vectors never serve.
-    pub fn scan(&self, vector_key: &str) -> Result<Vec<(String, u32, VectorBytes)>, StorageError> {
+    /// Streams every window built with `vector_key`, at any input version: a
+    /// stale version keeps serving until it is re-embedded, as on desktop.
+    /// Another model's vectors never serve. Each row borrows SQLite's column
+    /// buffers directly so large vaults never materialize every vector in RAM.
+    pub fn scan_each(
+        &self,
+        vector_key: &str,
+        mut visit: impl FnMut(&str, u32, &[u8]) -> Result<(), StorageError>,
+    ) -> Result<(), StorageError> {
         let mut statement = self
             .conn
             .prepare(
@@ -265,12 +270,20 @@ impl<'c> VectorStore<'c> {
                  ORDER BY v.note_id, v.window",
             )
             .map_err(failed)?;
-        statement
-            .query_map([vector_key], |row| {
-                Ok((row.get(0)?, row.get(1)?, row.get(2)?))
-            })
-            .and_then(Iterator::collect)
-            .map_err(failed)
+        let mut rows = statement.query([vector_key]).map_err(failed)?;
+        while let Some(row) = rows.next().map_err(failed)? {
+            let note_id = row
+                .get_ref(0)
+                .and_then(|v| Ok(v.as_str()?))
+                .map_err(failed)?;
+            let window: u32 = row.get(1).map_err(failed)?;
+            let embedding = row
+                .get_ref(2)
+                .and_then(|v| Ok(v.as_blob()?))
+                .map_err(failed)?;
+            visit(note_id, window, embedding)?;
+        }
+        Ok(())
     }
 
     /// How many notes have vectors built with `vector_key`, at any input version.

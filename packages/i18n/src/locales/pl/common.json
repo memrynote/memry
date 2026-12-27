@@ -398,7 +398,8 @@
     "composer": {
       "currentNote": "Aktualna notatka",
       "removeAttachment": "Usuń {label}",
-      "placeholder": "Poproś memrynote o cokolwiek… @, aby wspomnieć o notatkach, zadaniach i wydarzeniach",
+      "placeholder": "Zapytaj lub wpisz @, aby wspomnieć",
+      "add": "Dodaj do wiadomości",
       "send": "Wyślij",
       "connectedTools": "Połączone narzędzia",
       "connectTool": "Połącz {tool}",
@@ -431,7 +432,6 @@
         "local": "Lokalny"
       },
       "access": {
-        "vaultOnly": "Tylko sejf",
         "computerAccess": "Dostęp do komputera"
       },
       "webSearch": {
@@ -444,14 +444,13 @@
         "search": "Szukaj modeli…",
         "useCustom": "Użyj „{query}”",
         "localEmpty": "Nie znaleziono modeli – sprawdź ustawienia",
-        "localSetup": "Skonfiguruj w ustawieniach…",
         "cliSetup": "Nie wykryto – skonfiguruj w ustawieniach…",
-        "runtimeUnavailable": "Agent niedostępny – otwórz ustawienia…"
+        "runtimeUnavailable": "Agent niedostępny – otwórz ustawienia…",
+        "addProvider": "Połącz innego dostawcę"
       },
       "settings": {
         "effort": "Wysiłek"
       },
-      "includeCurrentNote": "Dołącz aktualną notatkę",
       "chooseModel": "Wybierz model",
       "claudeSettings": {
         "reasoning": {
@@ -459,7 +458,6 @@
           "medium": "Średni",
           "high": "Wysoki",
           "extraHigh": "Bardzo wysoki",
-          "extraHighDefault": "Bardzo wysoki (domyślnie)",
           "max": "Maksymalny"
         }
       },
@@ -467,21 +465,16 @@
         "reasoning": {
           "low": "Niski",
           "medium": "Średni",
-          "mediumDefault": "Średni (domyślnie)",
           "high": "Wysoki",
           "extraHigh": "Bardzo wysoki"
         }
       },
       "localSettings": {
         "reasoning": {
-          "defaultLabel": "Domyślna",
           "default": "Domyślna głębokość",
           "high": "Wysoka",
           "max": "Maksymalna"
         }
-      },
-      "permissions": {
-        "access": "Dostęp"
       },
       "modelSettingsLabel": "Ustawienia modelu agenta: {model}, {settings}",
       "queue": {

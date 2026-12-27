@@ -2256,6 +2256,9 @@
       "writing": "Escrevendo…",
       "writtenBy": "Escrito por {agent}",
       "retry": "A última execução falhou · Tentar novamente",
+      "pausedFailures": "Em pausa após erros repetidos · Retomar",
+      "pausedRateLimit": "Em pausa (limite do agente atingido) · Retomar",
+      "pausedBudget": "Em pausa (limite do lote atingido) · Retomar",
       "captionOff": "Ative Resumir notas longas em Configurações → IA",
       "captionNoAgent": "Nenhum agente conectado · Configurações → IA",
       "unknownAgent": "IA"

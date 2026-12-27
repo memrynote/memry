@@ -63,7 +63,9 @@ interface UpdateInput {
   color?: CalendarEventColor
 }
 
-export function IcsCalendarSubscriptions(): React.JSX.Element {
+export function IcsCalendarSubscriptions({
+  initiallyOpen = false
+}: { initiallyOpen?: boolean } = {}): React.JSX.Element {
   const { t, i18n } = useT('settings')
   const queryClient = useQueryClient()
   const [url, setUrl] = useState('')
@@ -185,7 +187,7 @@ export function IcsCalendarSubscriptions(): React.JSX.Element {
       mono
       name={t('calendar.subscriptions.name')}
       data-testid="calendar-provider-row-ics"
-      defaultOpen={sources.length > 0}
+      defaultOpen={initiallyOpen || sources.length > 0}
       hint={
         <span className="truncate">
           {t('calendar.v2.subscriptionCount', { count: sources.length })} ·{' '}

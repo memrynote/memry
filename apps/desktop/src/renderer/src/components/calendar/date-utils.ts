@@ -25,13 +25,17 @@ export interface DateSpanLike {
 // for it would stall the grid.
 const MAX_SPAN_DAYS = 400
 
+export interface SpanBounds {
+  startKey: string
+  endKey: string
+  isMultiDay: boolean
+}
+
 export function spanStartDateKey(item: DateSpanLike): string {
   return toLocalDateKey(item.startAt)
 }
 
-/** Last day the span actually covers, inclusive. */
-export function spanEndDateKey(item: DateSpanLike): string {
-  const startKey = spanStartDateKey(item)
+function spanEndDateKeyForStart(item: DateSpanLike, startKey: string): string {
   if (!item.endAt) return startKey
   const end = new Date(item.endAt)
   if (Number.isNaN(end.getTime())) return startKey
@@ -46,26 +50,43 @@ export function spanEndDateKey(item: DateSpanLike): string {
   return endKey < startKey ? startKey : endKey
 }
 
+/** Parses `startAt` and `endAt` once to derive inclusive day bounds and span status. */
+export function getSpanBounds(item: DateSpanLike): SpanBounds {
+  const startKey = spanStartDateKey(item)
+  const endKey = spanEndDateKeyForStart(item, startKey)
+  return { startKey, endKey, isMultiDay: endKey > startKey }
+}
+
+/** Last day the span actually covers, inclusive. */
+export function spanEndDateKey(item: DateSpanLike): string {
+  return spanEndDateKeyForStart(item, spanStartDateKey(item))
+}
+
 export function spanDayCount(item: DateSpanLike): number {
-  const days = dayIndexFromDate(spanEndDateKey(item)) - dayIndexFromDate(spanStartDateKey(item)) + 1
+  const { startKey, endKey, isMultiDay } = getSpanBounds(item)
+  if (!isMultiDay) return 1
+  const days = dayIndexFromDate(endKey) - dayIndexFromDate(startKey) + 1
   return Math.min(Math.max(days, 1), MAX_SPAN_DAYS)
 }
 
 export function isMultiDaySpan(item: DateSpanLike): boolean {
-  return spanDayCount(item) > 1
+  return getSpanBounds(item).isMultiDay
 }
 
 /** True when the span covers `date` (a `YYYY-MM-DD` local day key). */
 export function spanCoversDate(item: DateSpanLike, date: string): boolean {
-  return date >= spanStartDateKey(item) && date <= spanEndDateKey(item)
+  const { startKey, endKey } = getSpanBounds(item)
+  return date >= startKey && date <= endKey
 }
 
 /** Every local day key the span covers, inclusive, start first. */
 export function spanDateKeys(item: DateSpanLike): string[] {
-  const start = spanStartDateKey(item)
-  const count = spanDayCount(item)
-  if (count === 1) return [start]
-  return Array.from({ length: count }, (_, i) => addLocalDays(start, i))
+  const { startKey, endKey, isMultiDay } = getSpanBounds(item)
+  if (!isMultiDay) return [startKey]
+  const startIdx = dayIndexFromDate(startKey)
+  const count = Math.min(Math.max(dayIndexFromDate(endKey) - startIdx + 1, 1), MAX_SPAN_DAYS)
+  if (count === 1) return [startKey]
+  return Array.from({ length: count }, (_, i) => dateFromDayIndex(startIdx + i))
 }
 
 export function parseLocalDate(value: string): Date {
@@ -133,6 +154,28 @@ export function getWeekViewStart(
   return getStartOfWeek(holdsToday ? today : anchorDate, weekStartsOn)
 }
 
+const MAX_WEEKDAY_FORMATTER_CACHE_SIZE = 32
+const weekdayFormatterCache = new Map<string, Intl.DateTimeFormat>()
+
+function getWeekdayFormatter(locale: string, weekday: 'short' | 'narrow'): Intl.DateTimeFormat {
+  const key = `${locale}|${weekday}`
+  const cached = weekdayFormatterCache.get(key)
+  if (cached) {
+    weekdayFormatterCache.delete(key)
+    weekdayFormatterCache.set(key, cached)
+    return cached
+  }
+  const formatter = new Intl.DateTimeFormat(locale, { weekday })
+  if (weekdayFormatterCache.size >= MAX_WEEKDAY_FORMATTER_CACHE_SIZE) {
+    const oldestKey = weekdayFormatterCache.keys().next().value
+    if (oldestKey !== undefined) {
+      weekdayFormatterCache.delete(oldestKey)
+    }
+  }
+  weekdayFormatterCache.set(key, formatter)
+  return formatter
+}
+
 // Weekday header labels rotated to the given week start. June 7 2020 is a
 // Sunday, so `7 + weekStartsOn` picks the first column's weekday.
 export function getWeekdayLabels(
@@ -140,7 +183,7 @@ export function getWeekdayLabels(
   weekStartsOn: 0 | 1,
   weekday: 'short' | 'narrow' = 'short'
 ): string[] {
-  const formatter = new Intl.DateTimeFormat(locale, { weekday })
+  const formatter = getWeekdayFormatter(locale, weekday)
   return Array.from({ length: 7 }, (_, i) =>
     formatter.format(new Date(2020, 5, 7 + weekStartsOn + i))
   )
@@ -167,29 +210,29 @@ export function getMonthGridDays(anchorDate: string, weekStartsOn: 0 | 1 = 0): s
   })
 }
 
+export function getTodayDateKey(): string {
+  return toLocalDateString(new Date())
+}
+
 export function isToday(value: string): boolean {
-  return value === toLocalDateString(new Date())
+  return value === getTodayDateKey()
 }
 
 export function isSameMonth(dateStr: string, anchorDate: string): boolean {
   return dateStr.slice(0, 7) === anchorDate.slice(0, 7)
 }
 
-const DAY_INDEX_EPOCH = '2020-01-01'
+const DAY_INDEX_EPOCH_MS = Date.UTC(2020, 0, 1)
 const MS_PER_DAY = 86_400_000
 
 export function dayIndexFromDate(value: string): number {
-  const date = parseLocalDate(value)
-  const epoch = parseLocalDate(DAY_INDEX_EPOCH)
-  const dateMs = Date.UTC(date.getFullYear(), date.getMonth(), date.getDate())
-  const epochMs = Date.UTC(epoch.getFullYear(), epoch.getMonth(), epoch.getDate())
-  return Math.round((dateMs - epochMs) / MS_PER_DAY)
+  const [year, month, day] = value.split('-').map(Number)
+  const dateMs = Date.UTC(year, month - 1, day)
+  return Math.round((dateMs - DAY_INDEX_EPOCH_MS) / MS_PER_DAY)
 }
 
 export function dateFromDayIndex(index: number): string {
-  const epoch = parseLocalDate(DAY_INDEX_EPOCH)
-  const utc = new Date(Date.UTC(epoch.getFullYear(), epoch.getMonth(), epoch.getDate()))
-  utc.setUTCDate(utc.getUTCDate() + index)
+  const utc = new Date(DAY_INDEX_EPOCH_MS + index * MS_PER_DAY)
   return `${utc.getUTCFullYear()}-${pad(utc.getUTCMonth() + 1)}-${pad(utc.getUTCDate())}`
 }
 

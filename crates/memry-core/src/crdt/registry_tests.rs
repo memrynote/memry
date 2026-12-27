@@ -7,16 +7,13 @@ impl Document {
     /// A minimal write used only by this module's tests: the smallest thing
     /// that produces an update, with no block shape around the text.
     fn write_text_for_test(&self, value: &str) -> Result<(), CrdtError> {
-        let mut txn = self
-            .doc
-            .try_transact_mut()
-            .map_err(|err| busy(&self.id, err))?;
-        let fragment = txn
-            .get_xml_fragment("prosemirror")
-            .expect("the root is typed at open");
-        let len = fragment.len(&txn);
-        fragment.insert(&mut txn, len, XmlTextPrelim::new(value));
-        Ok(())
+        self.write(|txn| {
+            let fragment = txn
+                .get_xml_fragment("prosemirror")
+                .expect("the root is typed at open");
+            let len = fragment.len(txn);
+            fragment.insert(txn, len, XmlTextPrelim::new(value));
+        })
     }
 }
 

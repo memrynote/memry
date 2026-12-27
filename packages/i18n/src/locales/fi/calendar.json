@@ -1,4 +1,17 @@
 {
+  "invitation": {
+    "title": "Viikkosi yhdellä silmäyksellä",
+    "subtitle": "Näytä kokoukset tehtäviesi vieressä.",
+    "compactTitle": "Yhdistä kalenteri",
+    "compactSubtitle": "Näet kokoukset tässä kirjoittaessasi.",
+    "dismiss": "Ei nyt",
+    "apple": "Applen Kalenteri",
+    "appleHint": "Salli vain luku tällä Macilla",
+    "googleHint": "Kirjaudu Google-tilillä",
+    "caldavHint": "Kirjaudu kalenteripalvelimelle",
+    "ics": "Kalenterilinkki (ICS)",
+    "icsHint": "Tilaa kalenteri URL-osoitteella vain lukuun"
+  },
   "view": {
     "day": "Päivä",
     "week": "Viikko",
@@ -150,7 +163,6 @@
     "use-this-calendar": "Käytä tätä kalenteria"
   },
   "connect-prompt": {
-    "pill": "Yhdistä Google",
     "aria": "Yhdistä Google Calendar",
     "title": "Viimeistele yhteys Google Calendariin",
     "body": "Yhdistä Google-tilisi, niin voit tehdä kalenterillasi enemmän:",

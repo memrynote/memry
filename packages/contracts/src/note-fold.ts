@@ -86,6 +86,10 @@ export const FoldSectionSchema = z
   .strict()
 export type FoldSection = z.infer<typeof FoldSectionSchema>
 
+export const FOLD_PAUSE_REASONS = ['failures', 'rate_limit', 'budget'] as const
+export const FoldPauseReasonSchema = z.enum(FOLD_PAUSE_REASONS)
+export type FoldPauseReason = z.infer<typeof FoldPauseReasonSchema>
+
 export const FoldLayersSchema = z
   .object({
     noteId: z.string(),
@@ -98,7 +102,11 @@ export const FoldLayersSchema = z
     /** Levels fully written by the model for the current text. */
     ready: z.array(FoldLevelSchema),
     /** What the settings row shows. */
-    status: z.enum(['off', 'short', 'no_agent', 'writing', 'ready', 'failed']),
+    status: z.enum(['off', 'short', 'no_agent', 'writing', 'ready', 'failed', 'paused']),
+    /** Why unattended folding paused when `status` is `paused`; null otherwise. */
+    pauseReason: FoldPauseReasonSchema.nullable(),
+    /** Sanitized provider limit message when `pauseReason` is `rate_limit`; null otherwise. */
+    pauseDetail: z.string().nullable(),
     /** Agent label for "Written by <agent>"; null when none. */
     agent: z.string().nullable()
   })
@@ -112,8 +120,10 @@ export const FoldRetryRequestSchema = z.object({ noteId: z.string().min(1).optio
 /** Global state of the most recent model run, for the Settings row. */
 export const FoldLastRunSchema = z
   .object({
-    status: z.enum(['idle', 'writing', 'failed']),
-    noteId: z.string().nullable()
+    status: z.enum(['idle', 'writing', 'failed', 'paused']),
+    noteId: z.string().nullable(),
+    pauseReason: FoldPauseReasonSchema.nullable(),
+    pauseDetail: z.string().nullable()
   })
   .strict()
 export type FoldLastRun = z.infer<typeof FoldLastRunSchema>

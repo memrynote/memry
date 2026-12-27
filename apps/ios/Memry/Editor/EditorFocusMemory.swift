@@ -24,6 +24,9 @@ final class EditorFocusMemory {
         let id = UUID()
         let noteId: String
         let blockId: String
+        weak var source: BlockField?
+        weak var clippedPage: UIScrollView?
+        let pageHeight: CGFloat?
         let selection: NSRange
         /// Every write queued before the block left, its own typing last:
         /// the page drawn again may have read the note before they landed.
@@ -36,7 +39,7 @@ final class EditorFocusMemory {
     static let lifetime: TimeInterval = 3
     /// Seam for tests.
     var now: () -> Date = Date.init
-    private var caret: Caret?
+    fileprivate var caret: Caret?
     /// A note opened to scan text into (#6120): its page puts the caret at
     /// the body's end and starts the camera there, and its title does not
     /// take the caret first. Until a block takes the caret (`forget`), or
@@ -49,10 +52,6 @@ final class EditorFocusMemory {
 
     func scanTried(_ noteId: String) {
         if scanNoteId == noteId { scanNoteId = nil }
-    }
-
-    func remember(noteId: String, blockId: String, selection: NSRange, writes: Task<Void, Never>?) {
-        caret = Caret(noteId: noteId, blockId: blockId, selection: selection, writes: writes, left: now())
     }
 
     /// The remembered caret for `noteId`, until it expires.
@@ -89,18 +88,30 @@ extension EditorSession {
     /// in the same turn (`didMoveToWindow`), so what it had is held only
     /// until that turn ends.
     func editingEnded(_ field: BlockField, selection: NSRange) {
-        endedField = (field, selection)
+        guard let noteId else { return }
+        let textView = field.textView
+        let page = Self.page(holding: textView)
+        let clippedPage = page.flatMap { page -> UIScrollView? in
+            guard let end = textView.selectedTextRange?.end else { return nil }
+            let line = textView.convert(textView.caretRect(for: end), to: page)
+            return line.maxY > page.bounds.maxY - page.adjustedContentInset.bottom ? page : nil
+        }
+        endedCaret = EditorFocusMemory.Caret(
+            noteId: noteId, blockId: field.blockId, source: field,
+            clippedPage: clippedPage, pageHeight: page?.bounds.height,
+            selection: selection, writes: tail, left: focusMemory.now()
+        )
         DispatchQueue.main.async { [weak self, weak field] in
-            if let self, self.endedField?.field === field { self.endedField = nil }
+            if let self, self.endedCaret?.source === field { self.endedCaret = nil }
         }
     }
 
     /// `field`'s text view moved into a window, or out of one.
     func field(_ field: BlockField, movedInto window: UIWindow?) {
         if window == nil {
-            guard let ended = endedField, ended.field === field, let noteId else { return }
-            endedField = nil
-            focusMemory.remember(noteId: noteId, blockId: field.blockId, selection: ended.selection, writes: tail)
+            guard let endedCaret, endedCaret.source === field else { return }
+            self.endedCaret = nil
+            focusMemory.caret = endedCaret
         } else if pendingFocus == field.blockId,
                   returnBurst?.target == field.blockId || titleBurst?.target == field.blockId {
             pendingFocus = nil
@@ -129,11 +140,19 @@ extension EditorSession {
         guard let noteId, let caret = focusMemory.caret(in: noteId),
               caret.blockId == field.blockId, !restoringFocus
         else { return }
+        // Backspace can replace even a partially visible bullet with a
+        // paragraph. Only treat a replacement as evicted if the page grew.
+        let expandedPage = if let page = caret.clippedPage, let height = caret.pageHeight {
+            page.bounds.height > height && page === Self.page(holding: field.textView)
+        } else {
+            false
+        }
+        let returningRow = caret.source === field || expandedPage
         restoringFocus = true
         enqueue { [weak self, weak field] in
             await caret.writes?.value
             guard let self else { return }
-            await self.reload()
+            if !returningRow { await self.reload() }
             self.restoringFocus = false
             guard self.focusMemory.holds(caret) else { return }
             self.focusMemory.forget()
@@ -141,8 +160,19 @@ extension EditorSession {
                   self.focusedBlockId == nil, !window.holdsCaret
             else { return }
             let textView = field.textView
-            textView.becomeFirstResponder()
             let length = textView.textStorage.length
+            // The pager can shrink before keyboardWillShow. Only reopen
+            // the keyboard for a recycled row if we can first move its
+            // caret inside the smaller viewport that evicted it (#7851).
+            if returningRow {
+                guard let height = caret.pageHeight, let page = Self.page(holding: textView),
+                      page.bounds.height > height,
+                      let end = textView.position(from: textView.beginningOfDocument, offset: min(NSMaxRange(caret.selection), length))
+                else { return }
+                let line = textView.convert(textView.caretRect(for: end), to: page)
+                guard Self.keepVisible(line, in: page, above: page.bounds.minY + height) else { return }
+            }
+            textView.becomeFirstResponder()
             let location = min(caret.selection.location, length)
             textView.selectedRange = NSRange(location: location, length: min(caret.selection.length, length - location))
             // The page may draw the landed typing after this turn: its render

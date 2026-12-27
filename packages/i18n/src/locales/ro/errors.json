@@ -170,12 +170,12 @@
     "linkCodeInactive": "Acest cod de asociere nu mai este activ. A fost folosit, anulat sau înlocuit de unul mai nou. Afișează un cod nou pe celălalt dispozitiv și scanează-l.",
     "recoveryPhraseMismatch": "Fraza de recuperare nu se potrivește. Vă rugăm să încercați din nou.",
     "cannotRemoveCurrentDevice": "Dispozitivul curent nu poate fi eliminat",
-    "initiateOAuthFailed": "Nu s-a putut iniția OAuth",
+    "initiateOAuthFailed": "Nu s-a putut începe autentificarea cu Google. Încearcă din nou sau autentifică-te prin e-mail.",
     "retryOAuthFailed": "Nu s-a putut redeschide browserul pentru conectare. Reluați conectarea.",
     "oauthExpired": "Conectarea a expirat. Încercați din nou.",
     "oauthInvalidResponse": "Nu s-a putut obține un link de conectare valid. Încercați din nou.",
     "oauthCancelled": "Conectarea cu Google a fost anulată. Încercați din nou.",
-    "setupFirstDeviceOAuthFailed": "Nu s-a putut configura primul dispozitiv prin OAuth"
+    "setupFirstDeviceOAuthFailed": "Nu s-a putut finaliza autentificarea cu Google. Încearcă din nou sau autentifică-te prin e-mail."
   },
   "bookmark": {
     "alreadyBookmarked": "Elementul este deja în marcaje",

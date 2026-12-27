@@ -9,11 +9,13 @@
 //! only Electron's six progress fields.
 
 use std::io;
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use zeroize::Zeroizing;
 
 use super::presign::Presigner;
+use super::upload::UploadResumeStore;
 use crate::api::errors::{ApiError, StorageError};
 use crate::protocol::account::DeviceSigner;
 use crate::protocol::attachment_stream::StreamError;
@@ -32,7 +34,8 @@ pub struct AttachmentTransfer {
     pub(super) signer: DeviceSigner,
     pub(super) signers: Arc<dyn SignerResolver>,
     pub(super) sanitize: SanitizeName,
-    pub(super) presign: Presigner,
+    pub(super) presign: Arc<Presigner>,
+    pub(super) upload_resume: UploadResumeStore,
 }
 
 impl AttachmentTransfer {
@@ -53,8 +56,16 @@ impl AttachmentTransfer {
             signer,
             signers,
             sanitize,
-            presign: Presigner::default(),
+            presign: Arc::new(Presigner::default()),
+            upload_resume: UploadResumeStore::default(),
         }
+    }
+
+    /// Persists encrypted resumable upload sessions under `dir` so interrupted
+    /// uploads survive a restart as well as in-process retries.
+    pub fn with_resume_dir(mut self, dir: PathBuf) -> Self {
+        self.upload_resume.set_dir(dir);
+        self
     }
 }
 

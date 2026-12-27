@@ -1,0 +1,6 @@
+# script=pinyin condition=peer-dirty candidate=A2
+step=0 call=setComposingText("n", 1) text="Hello world paragraph for testing input and selection.n" sel=55..55 composing=true expectedComposing=true
+step=1 call=setComposingText("ni", 1) text="Hello world paragraph for testing input and selection.ni" sel=56..56 composing=true expectedComposing=true
+step=2 call=setComposingText("ni h", 1) text="Hello world paragraph for testing input and selection.ni h" sel=58..58 composing=true expectedComposing=true
+step=3 call=setComposingText("ni hao", 1) text="Hello world paragraph for testing input and selection.ni hao" sel=60..60 composing=true expectedComposing=true
+step=4 call=commitText("你好", 1) text="Hello world paragraph for testing input and selection.你好" sel=56..56 composing=false expectedComposing=false

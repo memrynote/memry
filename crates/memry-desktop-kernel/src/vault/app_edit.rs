@@ -484,6 +484,12 @@ impl AppEdit {
             };
             lane.put_as_of(note_id, &row.path, stat, at)
                 .map_err(AppEditError::from)?;
+        } else if to_file {
+            // File-only CLI edits leave `content_hash`/`file_hash` unchanged for the app's
+            // watcher; clear `note_stats.file_hash` so CLI tag reads do not serve stale cached
+            // header tags (keeping `note_properties` intact). A busy index means the app is open
+            // and its watcher will re-measure the file.
+            let _ = self.search.clear_note_stats_hash(note_id);
         }
         landed()?;
         // The file holds the save's marks, which may be older than the document's: the

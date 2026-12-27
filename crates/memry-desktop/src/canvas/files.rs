@@ -69,23 +69,24 @@ fn failed(error: rusqlite::Error) -> StorageError {
 }
 
 pub(crate) fn get(conn: &Connection, canvas_id: &str) -> Result<Option<FileRow>, StorageError> {
-    conn.query_row(
+    conn.prepare_cached(
         // A mark of another file sha belongs to an earlier agreement: unknown.
         "SELECT f.file_path, f.scene_sha256, m.record_sha256
          FROM canvas_files f
          LEFT JOIN canvas_scene_marks m
            ON m.canvas_id = f.canvas_id AND m.file_sha256 = f.scene_sha256
          WHERE f.canvas_id = ?1",
-        [canvas_id],
-        |row| {
+    )
+    .and_then(|mut stmt| {
+        stmt.query_row([canvas_id], |row| {
             Ok(FileRow {
                 path: row.get(0)?,
                 sha256: row.get(1)?,
                 record_sha256: row.get(2)?,
             })
-        },
-    )
-    .optional()
+        })
+        .optional()
+    })
     .map_err(failed)
 }
 
@@ -95,29 +96,29 @@ pub(crate) fn put(
     row: &FileRow,
     now_ms: i64,
 ) -> Result<(), StorageError> {
-    conn.execute(
+    conn.prepare_cached(
         "INSERT INTO canvas_files (canvas_id, file_path, scene_sha256, written_at)
          VALUES (?1, ?2, ?3, ?4)
          ON CONFLICT (canvas_id) DO UPDATE SET
              file_path = excluded.file_path,
              scene_sha256 = excluded.scene_sha256,
              written_at = excluded.written_at",
-        params![canvas_id, row.path, row.sha256, now_ms],
     )
+    .and_then(|mut stmt| stmt.execute(params![canvas_id, row.path, row.sha256, now_ms]))
     .map_err(failed)?;
     match &row.record_sha256 {
-        Some(record_sha256) => conn.execute(
-            "INSERT INTO canvas_scene_marks (canvas_id, file_sha256, record_sha256)
-             VALUES (?1, ?2, ?3)
-             ON CONFLICT (canvas_id) DO UPDATE SET
-                 file_sha256 = excluded.file_sha256,
-                 record_sha256 = excluded.record_sha256",
-            params![canvas_id, row.sha256, record_sha256],
-        ),
-        None => conn.execute(
-            "DELETE FROM canvas_scene_marks WHERE canvas_id = ?1",
-            [canvas_id],
-        ),
+        Some(record_sha256) => conn
+            .prepare_cached(
+                "INSERT INTO canvas_scene_marks (canvas_id, file_sha256, record_sha256)
+                 VALUES (?1, ?2, ?3)
+                 ON CONFLICT (canvas_id) DO UPDATE SET
+                     file_sha256 = excluded.file_sha256,
+                     record_sha256 = excluded.record_sha256",
+            )
+            .and_then(|mut stmt| stmt.execute(params![canvas_id, row.sha256, record_sha256])),
+        None => conn
+            .prepare_cached("DELETE FROM canvas_scene_marks WHERE canvas_id = ?1")
+            .and_then(|mut stmt| stmt.execute([canvas_id])),
     }
     .map(drop)
     .map_err(failed)

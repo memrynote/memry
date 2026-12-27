@@ -387,3 +387,46 @@ pub(super) fn inline_attr(kind: &str, name: &str, value: &str) -> Any {
         _ => Any::String(value.into()),
     }
 }
+
+/// Writes `chunks` into an empty `XmlText`, keeping every chunk's mark set.
+///
+/// Uses `apply_delta` (single forward cursor, `O(M)`) unless a chunk embeds a
+/// raw `Any::String`, which `Delta::Inserted` would turn into plain text.
+pub(super) fn write_run(txn: &mut TransactionMut, run: &XmlTextRef, chunks: &Run) {
+    if chunks
+        .iter()
+        .all(|(chunk, _)| !matches!(chunk, Chunk::Embed(Any::String(_))))
+    {
+        let mut deltas = Vec::with_capacity(chunks.len());
+        for (chunk, attrs) in chunks {
+            let attrs = attrs
+                .as_deref()
+                .filter(|a| !a.is_empty())
+                .cloned()
+                .map(Box::new);
+            match chunk {
+                Chunk::Text(text) if text.is_empty() => {}
+                Chunk::Text(text) => {
+                    deltas.push(yrs::types::Delta::Inserted(Any::from(text.as_str()), attrs));
+                }
+                Chunk::Embed(embed) => {
+                    deltas.push(yrs::types::Delta::Inserted(embed.clone(), attrs));
+                }
+            }
+        }
+        if !deltas.is_empty() {
+            run.apply_delta(txn, deltas);
+        }
+        return;
+    }
+    for (chunk, attrs) in chunks {
+        let end = run.len(txn);
+        let attrs = attrs.as_deref().cloned().unwrap_or_default();
+        match chunk {
+            Chunk::Text(text) => run.insert_with_attributes(txn, end, text, attrs),
+            Chunk::Embed(embed) => {
+                run.insert_embed_with_attributes(txn, end, embed.clone(), attrs);
+            }
+        }
+    }
+}

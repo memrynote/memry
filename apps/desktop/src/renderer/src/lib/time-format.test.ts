@@ -1,5 +1,11 @@
-import { describe, expect, it } from 'vitest'
-import { formatHour, formatTimeOfDay, formatTimeString } from './time-format'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { getActiveLocale, setActiveLocale } from './active-locale'
+import {
+  formatHour,
+  formatTimeOfDay,
+  formatTimeString,
+  getCachedDateTimeFormat
+} from './time-format'
 
 describe('formatHour', () => {
   describe('12h mode', () => {
@@ -82,5 +88,91 @@ describe('formatTimeString', () => {
 
   it('24h: noon 12:00 → 12:00', () => {
     expect(formatTimeString('12:00', '24h')).toBe('12:00')
+  })
+})
+
+describe('Intl.DateTimeFormat caching', () => {
+  const originalLocale = getActiveLocale()
+
+  afterEach(() => {
+    setActiveLocale(originalLocale)
+    vi.restoreAllMocks()
+  })
+
+  it('reuses cached formatters across hundreds of calls and matches uncached output across locales', () => {
+    const OriginalDateTimeFormat = Intl.DateTimeFormat
+    const spy = vi.spyOn(Intl, 'DateTimeFormat').mockImplementation(function (
+      ...args: ConstructorParameters<typeof Intl.DateTimeFormat>
+    ) {
+      return new OriginalDateTimeFormat(...args)
+    })
+    const sampleDate = new Date(2026, 6, 15, 14, 35)
+    const locales = ['en', 'tr', 'de', 'ja', 'ar'] as const
+
+    for (const locale of locales) {
+      setActiveLocale(locale)
+      // Warmup
+      const first12 = formatTimeOfDay(sampleDate, '12h')
+      const first24 = formatTimeOfDay(sampleDate, '24h')
+      const firstHour = formatHour(15, '12h')
+      const firstStr = formatTimeString('14:35', '12h')
+
+      const callsAfterWarmup = spy.mock.calls.length
+      for (let i = 0; i < 200; i++) {
+        expect(formatTimeOfDay(sampleDate, '12h')).toBe(first12)
+        expect(formatTimeOfDay(sampleDate, '24h')).toBe(first24)
+        expect(formatHour(i % 24, '12h')).toBeTruthy()
+        expect(formatTimeString('14:35', '12h')).toBe(firstStr)
+      }
+      expect(spy.mock.calls.length).toBe(callsAfterWarmup)
+
+      // Differential parity with direct uncached Intl.DateTimeFormat
+      const uncached12 = new OriginalDateTimeFormat(locale, {
+        hour: 'numeric',
+        minute: '2-digit',
+        hour12: true
+      }).format(sampleDate)
+      const uncached24 = new OriginalDateTimeFormat(locale, {
+        hour: 'numeric',
+        minute: '2-digit',
+        hour12: false
+      }).format(sampleDate)
+      const uncachedHour = new OriginalDateTimeFormat(locale, {
+        hour: 'numeric',
+        hour12: true
+      }).format(new Date(2000, 0, 1, 15))
+      expect(first12).toBe(uncached12)
+      expect(first24).toBe(uncached24)
+      expect(firstHour).toBe(uncachedHour)
+    }
+  })
+
+  it('bounds the cache size via LRU eviction while returning identical instances on hits', () => {
+    const OriginalDateTimeFormat = Intl.DateTimeFormat
+    const first = getCachedDateTimeFormat('en-US', { month: 'short', day: 'numeric' })
+    const second = getCachedDateTimeFormat('en-US', { day: 'numeric', month: 'short' })
+    expect(second).toBe(first)
+
+    const spy = vi.spyOn(Intl, 'DateTimeFormat').mockImplementation(function (
+      ...args: ConstructorParameters<typeof Intl.DateTimeFormat>
+    ) {
+      return new OriginalDateTimeFormat(...args)
+    })
+    // Insert >64 distinct entries to prove LRU eviction bounds growth
+    for (let i = 0; i < 70; i++) {
+      getCachedDateTimeFormat('en-US', {
+        hour: 'numeric',
+        timeZone: i % 2 === 0 ? 'UTC' : 'America/New_York',
+        ...(i < 35 ? { minute: '2-digit' } : { second: '2-digit' })
+      })
+    }
+    const callsBeforeRepeat = spy.mock.calls.length
+    // Calling an existing cached combination again produces zero new constructions
+    getCachedDateTimeFormat('en-US', {
+      hour: 'numeric',
+      timeZone: 'America/New_York',
+      second: '2-digit'
+    })
+    expect(spy.mock.calls.length).toBe(callsBeforeRepeat)
   })
 })

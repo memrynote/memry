@@ -217,6 +217,10 @@ async fn a_claude_fold_run_is_a_low_effort_one_shot_with_no_tools() {
     assert_eq!(argv[tools + 1], "", "no built-in tool");
     let effort = argv.iter().position(|arg| *arg == "--effort").unwrap();
     assert_eq!(argv[effort + 1], "low");
+    assert!(
+        argv.contains(&"--strict-mcp-config"),
+        "skip personal MCP servers on one-shot runs: {argv:?}"
+    );
     assert!(!argv.contains(&"--mcp-config"), "no vault tools: {argv:?}");
     assert!(!argv.contains(&"--allowed-tools"));
     assert!(!argv.contains(&"--model"));
@@ -304,6 +308,45 @@ async fn a_cli_that_fails_or_answers_no_json_fails_the_run() {
         .await
         .expect("detected");
     assert!(agents.run(&codex, VAULT_ID, "p").await.is_err());
+}
+
+#[tokio::test]
+async fn claude_and_codex_limit_errors_surface_their_real_message() {
+    let local = local_server(false).await;
+    let clis = Clis::new();
+    clis.install(
+        "claude",
+        "2.1.5 (Claude Code)",
+        r#"echo '{"type":"result","is_error":true,"result":"You\u0027ve hit your limit · resets 5am"}'
+exit 1"#,
+    );
+    clis.install(
+        "codex",
+        "codex-cli 0.130.0",
+        r#"echo '{"type":"turn.failed","error":{"message":"usage limit reached"}}'
+exit 1"#,
+    );
+    let agents = fold_agents(&local, &clis);
+
+    let claude = agents
+        .writer(FoldAgentChoice::ClaudeCli)
+        .await
+        .expect("detected");
+    let err = agents
+        .run(&claude, VAULT_ID, "p")
+        .await
+        .expect_err("limit error");
+    assert!(err.contains("hit your limit"), "{err}");
+
+    let codex = agents
+        .writer(FoldAgentChoice::CodexCli)
+        .await
+        .expect("detected");
+    let err = agents
+        .run(&codex, VAULT_ID, "p")
+        .await
+        .expect_err("limit error");
+    assert!(err.contains("usage limit reached"), "{err}");
 }
 
 /// Before the agent runtime attaches the CLIs, the fold finds the local model only.

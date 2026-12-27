@@ -78,6 +78,31 @@ pub fn recorded_at(conn: &Connection, note_id: &str) -> Result<Option<i64>, Stor
     Ok(value.map(|value| value.parse().unwrap_or(0)))
 }
 
+/// Every marker whose note id is in `note_ids_json` (a JSON array of note ids), with the time it
+/// was recorded.
+pub fn recorded_at_many(
+    conn: &Connection,
+    note_ids_json: &str,
+) -> Result<Vec<(String, i64)>, StorageError> {
+    let mut statement = conn
+        .prepare_cached(
+            "SELECT substr(key, ?1), value FROM meta
+              WHERE key IN (SELECT ?2 || value FROM json_each(?3))",
+        )
+        .map_err(failed)?;
+    statement
+        .query_map(
+            params![PREFIX.chars().count() as i64 + 1, PREFIX, note_ids_json],
+            |row| {
+                let value: String = row.get(1)?;
+                Ok((row.get(0)?, value.parse().unwrap_or(0)))
+            },
+        )
+        .map_err(failed)?
+        .collect::<Result<_, _>>()
+        .map_err(failed)
+}
+
 /// Every marker with the time it was recorded, deleted notes included.
 pub fn all_recorded(conn: &Connection) -> Result<Vec<(String, i64)>, StorageError> {
     let mut statement = conn

@@ -27,6 +27,7 @@ import {
   getMonthGridDays,
   toStartOfLocalDayIso
 } from '@/components/calendar/date-utils'
+import { CalendarInvitation } from '@/components/calendar/calendar-invitation'
 import { buildDayDots } from '@/components/calendar/day-dots'
 import { buildDaySummaries } from '@/components/calendar/day-summary'
 import { formatDateToISO, parseISODate, getTodayString } from '@/lib/journal-utils'
@@ -292,6 +293,7 @@ function GlobalDayPanelContent({ width }: { width: number }): React.JSX.Element 
               </div>
               <div className="h-px mx-4 bg-border/30" />
               <div className="p-4">
+                {!isCalendarTabActive && isEnabled('calendar') && <CalendarInvitation compact />}
                 <JournalDayPanel date={selectedDate} onHoverColor={handleHoverColor} />
               </div>
             </div>

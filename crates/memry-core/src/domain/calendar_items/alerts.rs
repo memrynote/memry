@@ -7,7 +7,7 @@
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
-use rusqlite::{Connection, OptionalExtension as _, params, params_from_iter};
+use rusqlite::{Connection, OptionalExtension as _, params};
 use serde_json::Value;
 
 use crate::api::calendar_records::CalendarZone;
@@ -15,8 +15,10 @@ use crate::api::errors::StorageError;
 use crate::domain::notes::failed;
 use crate::storage::repositories::instants;
 
-use super::device_sources::ALL_SOURCES;
-use super::event_series::{self, IS_SERIES_SQL, Series, SeriesClock, ZoneBook};
+use super::alerts_load::{
+    EventCandidate, load_external_events, load_native_events, overridden_starts,
+};
+use super::event_series::{self, Series, SeriesClock, ZoneBook};
 use super::projection::{iso, local_all_day_span};
 use super::zone::LocalZone;
 
@@ -51,20 +53,6 @@ pub struct AlertEvalOptions<'a> {
     pub zone: &'a dyn LocalZone,
     pub local_timezone: &'a str,
     pub named_zones: &'a HashMap<String, CalendarZone>,
-}
-
-struct EventCandidate {
-    source_type: &'static str,
-    event_id: String,
-    title: String,
-    location: Option<String>,
-    start_at: String,
-    end_at: Option<String>,
-    is_all_day: bool,
-    timezone: String,
-    reminders_json: String,
-    recurrence_rule: Option<String>,
-    recurrence_exceptions: Option<String>,
 }
 
 /// Evaluates all active calendar events with reminders and returns every alert
@@ -211,12 +199,42 @@ pub(crate) struct AlertOccurrence {
     pub fire_at_ms: i64,
 }
 
+/// Read-only check used by idle ticks on a pooled reader connection: true when
+/// at least one calendar event alert would notify at `options.now_ms`.
+pub fn has_due_alerts(
+    conn: &Connection,
+    options: &AlertEvalOptions<'_>,
+) -> Result<bool, StorageError> {
+    for alert in alert_occurrences(conn, options, options.now_ms)? {
+        if alert.fire_at_ms > options.now_ms {
+            continue;
+        }
+        if notify_action(
+            conn,
+            &alert.event.alert_key,
+            options.now_ms,
+            options.repeat_interval_ms,
+        )?
+        .is_some()
+        {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
 pub(crate) fn alert_occurrences(
     conn: &Connection,
     options: &AlertEvalOptions<'_>,
     through_ms: i64,
 ) -> Result<Vec<AlertOccurrence>, StorageError> {
-    let mut candidates = load_native_events(conn)?;
+    // Pad by 3 days on both sides so all-day local-midnight shifts and ±14h
+    // offsets never cross outside the SQL window.
+    let lower_iso = instants::to_iso8601(options.now_ms.saturating_sub(3 * DAY_MS));
+    let upper_iso = instants::to_iso8601(
+        through_ms.saturating_add(i64::from(MAX_REMINDER_MINUTES) * 60_000 + 3 * DAY_MS),
+    );
+    let mut candidates = load_native_events(conn, lower_iso.as_deref(), upper_iso.as_deref())?;
     let series_ids: Vec<String> = candidates
         .iter()
         .filter(|event| event.recurrence_rule.is_some())
@@ -224,7 +242,12 @@ pub(crate) fn alert_occurrences(
         .collect();
     let overrides = overridden_starts(conn, &series_ids)?;
     if options.notify_external_events {
-        candidates.extend(load_external_events(conn, options.local_timezone)?);
+        candidates.extend(load_external_events(
+            conn,
+            options.local_timezone,
+            lower_iso.as_deref(),
+            upper_iso.as_deref(),
+        )?);
     }
     let book = ZoneBook {
         named: options.named_zones,
@@ -326,16 +349,18 @@ fn collect_occurrences(
     }
 }
 
-/// Evaluates `calendar_event_alerts` state for one `alert_key`. Returns
-/// `Some(is_repeat)` and persists the updated state if the alert should fire.
-fn should_notify_and_record(
+enum NotifyAction {
+    FirstFire,
+    Unsnooze,
+    Repeat,
+}
+
+fn notify_action(
     conn: &Connection,
     alert_key: &str,
-    event_id: &str,
-    source_type: &str,
     now_ms: i64,
     repeat_interval_ms: Option<i64>,
-) -> Result<Option<bool>, StorageError> {
+) -> Result<Option<NotifyAction>, StorageError> {
     let existing: Option<(i64, i64, Option<i64>, Option<i64>)> = conn
         .query_row(
             "SELECT first_fired_at_ms, last_notified_at_ms, snoozed_until_ms, dismissed_at_ms
@@ -346,8 +371,42 @@ fn should_notify_and_record(
         .optional()
         .map_err(failed)?;
 
-    match existing {
-        None => {
+    Ok(match existing {
+        None => Some(NotifyAction::FirstFire),
+        Some((_, _, _, Some(_))) => None,
+        Some((_, _, Some(snoozed_until), None)) => {
+            (now_ms >= snoozed_until).then_some(NotifyAction::Unsnooze)
+        }
+        Some((first_fired_at, last_notified_at, None, None)) => {
+            let Some(interval_ms) = repeat_interval_ms.filter(|&ms| ms > 0) else {
+                return Ok(None);
+            };
+            let age = now_ms.saturating_sub(first_fired_at);
+            if !(0..REPEAT_MAX_AGE_MS).contains(&age)
+                || now_ms.saturating_sub(last_notified_at) < interval_ms
+            {
+                return Ok(None);
+            }
+            Some(NotifyAction::Repeat)
+        }
+    })
+}
+
+/// Evaluates `calendar_event_alerts` state for one `alert_key`. Returns
+/// `Some(is_repeat)` and persists the updated state if the alert should fire.
+fn should_notify_and_record(
+    conn: &Connection,
+    alert_key: &str,
+    event_id: &str,
+    source_type: &str,
+    now_ms: i64,
+    repeat_interval_ms: Option<i64>,
+) -> Result<Option<bool>, StorageError> {
+    let Some(action) = notify_action(conn, alert_key, now_ms, repeat_interval_ms)? else {
+        return Ok(None);
+    };
+    match action {
+        NotifyAction::FirstFire => {
             conn.execute(
                 "INSERT INTO calendar_event_alerts
                    (alert_key, event_id, source_type, first_fired_at_ms, last_notified_at_ms,
@@ -358,11 +417,7 @@ fn should_notify_and_record(
             .map_err(failed)?;
             Ok(Some(false))
         }
-        Some((_, _, _, Some(_))) => Ok(None),
-        Some((_, _, Some(snoozed_until), None)) => {
-            if now_ms < snoozed_until {
-                return Ok(None);
-            }
+        NotifyAction::Unsnooze => {
             conn.execute(
                 "UPDATE calendar_event_alerts
                     SET snoozed_until_ms = NULL, last_notified_at_ms = ?1
@@ -372,17 +427,7 @@ fn should_notify_and_record(
             .map_err(failed)?;
             Ok(Some(false))
         }
-        Some((first_fired_at, last_notified_at, None, None)) => {
-            let Some(interval_ms) = repeat_interval_ms.filter(|&ms| ms > 0) else {
-                return Ok(None);
-            };
-            let age = now_ms.saturating_sub(first_fired_at);
-            if !(0..REPEAT_MAX_AGE_MS).contains(&age) {
-                return Ok(None);
-            }
-            if now_ms.saturating_sub(last_notified_at) < interval_ms {
-                return Ok(None);
-            }
+        NotifyAction::Repeat => {
             conn.execute(
                 "UPDATE calendar_event_alerts
                     SET last_notified_at_ms = ?1
@@ -442,119 +487,4 @@ fn expand_occurrences(
         .into_iter()
         .map(|occ| (iso(occ.start_ms), occ.end_ms.map(iso)))
         .collect()
-}
-
-fn load_native_events(conn: &Connection) -> Result<Vec<EventCandidate>, StorageError> {
-    let mut stmt = conn
-        .prepare(&format!(
-            "SELECT id, title, location, start_at, end_at, is_all_day, timezone,
-                    reminders,
-                    CASE WHEN {IS_SERIES_SQL} THEN recurrence_rule ELSE NULL END,
-                    recurrence_exceptions
-               FROM calendar_events
-              WHERE deleted_at IS NULL AND archived_at IS NULL AND reminders IS NOT NULL
-              ORDER BY start_at, id"
-        ))
-        .map_err(failed)?;
-    stmt.query_map([], |row| {
-        Ok(EventCandidate {
-            source_type: "event",
-            event_id: row.get(0)?,
-            title: row.get(1)?,
-            location: row.get(2)?,
-            start_at: row.get(3)?,
-            end_at: row.get(4)?,
-            is_all_day: row.get::<_, i64>(5)? != 0,
-            timezone: row.get(6)?,
-            reminders_json: row.get(7)?,
-            recurrence_rule: row.get(8)?,
-            recurrence_exceptions: row.get(9)?,
-        })
-    })
-    .map_err(failed)?
-    .collect::<Result<_, _>>()
-    .map_err(failed)
-}
-
-fn load_external_events(
-    conn: &Connection,
-    local_timezone: &str,
-) -> Result<Vec<EventCandidate>, StorageError> {
-    let mut out = Vec::new();
-    for (table, synced) in [
-        ("calendar_external_events", true),
-        ("calendar_local_events", false),
-    ] {
-        let sources = if synced {
-            "calendar_sources"
-        } else {
-            ALL_SOURCES
-        };
-        let live = if synced {
-            "e.deleted_at IS NULL AND e.archived_at IS NULL AND"
-        } else {
-            ""
-        };
-        let sql = format!(
-            "SELECT e.id, e.title, e.location, e.start_at, e.end_at, e.is_all_day,
-                    COALESCE(e.timezone, s.timezone, ?1), e.reminders
-               FROM {table} e
-               JOIN {sources} s ON s.id = e.source_id
-              WHERE {live} s.deleted_at IS NULL AND s.archived_at IS NULL
-                AND s.is_selected = 1
-                AND e.status != 'cancelled'
-                AND e.reminders IS NOT NULL
-              ORDER BY e.start_at, e.id"
-        );
-        let mut stmt = conn.prepare(&sql).map_err(failed)?;
-        let rows = stmt
-            .query_map([local_timezone], |row| {
-                Ok(EventCandidate {
-                    source_type: "external_event",
-                    event_id: row.get(0)?,
-                    title: row.get(1)?,
-                    location: row.get(2)?,
-                    start_at: row.get(3)?,
-                    end_at: row.get(4)?,
-                    is_all_day: row.get::<_, i64>(5)? != 0,
-                    timezone: row.get(6)?,
-                    reminders_json: row.get(7)?,
-                    recurrence_rule: None,
-                    recurrence_exceptions: None,
-                })
-            })
-            .map_err(failed)?;
-        for row in rows {
-            out.push(row.map_err(failed)?);
-        }
-    }
-    Ok(out)
-}
-
-fn overridden_starts(
-    conn: &Connection,
-    series_ids: &[String],
-) -> Result<HashMap<String, Vec<String>>, StorageError> {
-    let mut out: HashMap<String, Vec<String>> = HashMap::new();
-    if series_ids.is_empty() {
-        return Ok(out);
-    }
-    let placeholders = vec!["?"; series_ids.len()].join(",");
-    let mut stmt = conn
-        .prepare(&format!(
-            "SELECT parent_event_id, original_start_time FROM calendar_events
-              WHERE deleted_at IS NULL AND original_start_time IS NOT NULL
-                AND parent_event_id IN ({placeholders})"
-        ))
-        .map_err(failed)?;
-    let rows = stmt
-        .query_map(params_from_iter(series_ids.iter()), |row| {
-            Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
-        })
-        .map_err(failed)?;
-    for row in rows {
-        let (parent, start) = row.map_err(failed)?;
-        out.entry(parent).or_default().push(start);
-    }
-    Ok(out)
 }

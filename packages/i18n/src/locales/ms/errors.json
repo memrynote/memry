@@ -170,12 +170,12 @@
     "linkCodeInactive": "Kod pemautan itu tidak lagi aktif. Kod itu telah digunakan, dibatalkan atau digantikan dengan yang lebih baharu. Paparkan kod baharu pada peranti anda yang lain dan imbasnya.",
     "recoveryPhraseMismatch": "Frasa pemulihan tidak sepadan. Sila cuba lagi.",
     "cannotRemoveCurrentDevice": "Peranti semasa tidak boleh dialih keluar",
-    "initiateOAuthFailed": "Gagal memulakan OAuth",
+    "initiateOAuthFailed": "Tidak dapat memulakan log masuk dengan Google. Cuba lagi atau log masuk dengan e-mel.",
     "retryOAuthFailed": "Tidak dapat membuka semula pelayar untuk log masuk. Mulakan log masuk sekali lagi.",
     "oauthExpired": "Log masuk telah tamat tempoh. Sila cuba lagi.",
     "oauthInvalidResponse": "Tidak dapat mendapatkan pautan log masuk yang sah. Sila cuba lagi.",
     "oauthCancelled": "Log masuk Google dibatalkan. Sila cuba lagi.",
-    "setupFirstDeviceOAuthFailed": "Gagal menyediakan peranti pertama melalui OAuth"
+    "setupFirstDeviceOAuthFailed": "Tidak dapat melengkapkan log masuk dengan Google. Cuba lagi atau log masuk dengan e-mel."
   },
   "bookmark": {
     "alreadyBookmarked": "Item sudah ada dalam penanda halaman",

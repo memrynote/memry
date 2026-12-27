@@ -207,3 +207,11 @@ path = "tests/sync_body_apply_races.rs"
 [[test]]
 name = "task_completion_spawn_vectors"
 path = "tests/task_completion_spawn_vectors.rs"
+
+[[test]]
+name = "sqlite_pool_memory"
+path = "tests/sqlite_pool_memory.rs"
+
+[[test]]
+name = "vector_scan_memory"
+path = "tests/vector_scan_memory.rs"

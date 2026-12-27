@@ -33,13 +33,18 @@ impl SyncDriver {
         .map_err(|error| StorageError::Failed {
             what: error.to_string(),
         })?;
-        Ok(AttachmentTransfer::new(
+        let transfer = AttachmentTransfer::new(
             session.http(),
             &self.server_vault,
             vault_key,
             signer,
             Arc::clone(&self.cipher) as Arc<dyn SignerResolver>,
             sanitize,
-        ))
+        );
+        let transfer = match self.db.path().and_then(|p| p.parent()) {
+            Some(dir) => transfer.with_resume_dir(dir.join("upload-resume")),
+            None => transfer,
+        };
+        Ok(transfer)
     }
 }

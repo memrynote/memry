@@ -13,12 +13,15 @@
 //! The source comes from the clipboard and is untrusted: only a vault in the registry is read,
 //! and [`resolve`] keeps the file inside it, links included.
 
-use std::fs;
+use std::fs::{self, File};
+use std::io;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use super::{MAX_FILE_SIZE, display_name_for_stored, relative_ref, resolve, save, writable_note};
+use super::{
+    MAX_FILE_SIZE, display_name_for_stored, relative_ref, resolve, save_from_reader, writable_note,
+};
 use crate::session::OpenVault;
 
 const SCOPE: &str = "attachments";
@@ -94,23 +97,32 @@ pub fn adopt_pasted(
     let resolved = resolve(source_vault, &source.note_id, &source.note_path, reference)
         .map_err(|_| PasteFailure::SourceMissing)?;
     let file = resolved.path.ok_or(PasteFailure::SourceMissing)?;
-    let size = fs::metadata(&file)
-        .map_err(|_| PasteFailure::SourceMissing)?
-        .len();
+    let mut source_file = File::open(&file).map_err(|error| {
+        if error.kind() == io::ErrorKind::NotFound {
+            PasteFailure::SourceMissing
+        } else {
+            tracing::error!(scope = SCOPE, "opening a pasted attachment failed: {error}");
+            PasteFailure::Failed
+        }
+    })?;
+    let meta = source_file
+        .metadata()
+        .map_err(|_| PasteFailure::SourceMissing)?;
+    if !meta.is_file() {
+        return Err(PasteFailure::SourceMissing);
+    }
+    let size = meta.len();
     if size > MAX_FILE_SIZE as u64 {
         return Err(PasteFailure::Failed);
     }
-    let bytes = fs::read(&file).map_err(|error| {
-        tracing::error!(scope = SCOPE, "reading a pasted attachment failed: {error}");
-        PasteFailure::Failed
-    })?;
     let stored = resolved.rel.rsplit('/').next().unwrap_or(&resolved.rel);
-    save(
+    save_from_reader(
         &open.path,
         note_id,
         Some(&note_path),
         display_name_for_stored(stored),
-        &bytes,
+        &mut source_file,
+        size,
     )
     .map(|saved| saved.path)
     .map_err(|error| {

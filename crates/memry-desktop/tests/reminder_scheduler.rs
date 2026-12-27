@@ -380,3 +380,141 @@ fn calendar_alert_and_test_notice_text_format_cleanly() {
     assert!(!test_title.is_empty());
     assert!(!test_body.is_empty());
 }
+
+#[test]
+fn named_zone_cache_hits_on_repeated_ticks_and_matches_chrono_tz_across_dst() {
+    use chrono::{Offset, TimeZone as _};
+    use memry_core::domain::calendar_items::zone::LocalZone;
+    use memry_desktop::tasks::zone_cache;
+
+    let db = open("tz-cache-dst");
+    let zones = [
+        (
+            "America/New_York",
+            "2026-03-08T07:00:00.000Z",
+            "2026-11-01T06:00:00.000Z",
+        ),
+        (
+            "Europe/Berlin",
+            "2026-03-29T01:00:00.000Z",
+            "2026-10-25T01:00:00.000Z",
+        ),
+        (
+            "Australia/Sydney",
+            "2026-04-04T16:00:00.000Z",
+            "2026-10-03T16:00:00.000Z",
+        ),
+        (
+            "Pacific/Chatham",
+            "2025-09-27T14:00:00.000Z",
+            "2026-04-04T14:00:00.000Z",
+        ),
+        (
+            "Asia/Tokyo",
+            "2026-06-01T00:00:00.000Z",
+            "2026-12-01T00:00:00.000Z",
+        ),
+    ];
+    let created = ms("2025-01-01T00:00:00.000Z");
+    db.call_blocking(move |conn| {
+        for (idx, (tz, _, _)) in zones.iter().enumerate() {
+            create_event(
+                conn,
+                &NewEvent {
+                    title: format!("Recurring {idx}"),
+                    start_at: "2025-01-06T09:00:00.000Z".to_owned(),
+                    end_at: Some("2025-01-06T10:00:00.000Z".to_owned()),
+                    timezone: (*tz).to_owned(),
+                    recurrence_rule: Some(json!({ "rrule": "FREQ=WEEKLY" })),
+                    reminders: Some(json!({
+                        "useDefault": false,
+                        "overrides": [{ "method": "popup", "minutes": 10 }]
+                    })),
+                    ..NewEvent::default()
+                },
+                "device-a",
+                created,
+            )?;
+        }
+        Ok(())
+    })
+    .expect("seed recurring series");
+
+    let tick_at = ms("2026-03-08T04:00:00.000Z");
+    let zone = FixedZone(0);
+    // Warm up once, then verify the next minute tick hits the cache with zero misses.
+    reminders::tick_in_zone(&db, tick_at, &zone, "UTC", None).expect("tick 1");
+    let (hits_before, misses_before) = zone_cache::cache_stats();
+    reminders::tick_in_zone(&db, tick_at + 60_000, &zone, "UTC", None).expect("tick 2");
+    let (hits_after, misses_after) = zone_cache::cache_stats();
+    assert_eq!(
+        misses_after, misses_before,
+        "repeated minute tick must not rebuild cached TZ tables"
+    );
+    assert!(
+        hits_after >= hits_before + zones.len(),
+        "expected >= {} cache hits, got {}",
+        zones.len(),
+        hits_after - hits_before
+    );
+
+    // Verify exact millisecond offset equivalence with chrono_tz across spring-forward & fall-back.
+    let until = ms("2027-06-01T00:00:00.000Z");
+    for (name, spring_iso, autumn_iso) in zones {
+        let cached = zone_cache::cached_zone_from_epoch(name, until).expect("cached zone");
+        let tz: chrono_tz::Tz = name.parse().expect("chrono_tz");
+        for pivot in [ms(spring_iso), ms(autumn_iso)] {
+            for delta in [-86_400_000_i64, -3_600_000, -1, 0, 1, 3_600_000, 86_400_000] {
+                let sample = pivot + delta;
+                let expected = tz.timestamp_millis_opt(sample).single().map_or(0, |at| {
+                    i64::from(at.offset().fix().local_minus_utc()) * 1000
+                });
+                assert_eq!(
+                    cached.offset_ms(sample),
+                    expected,
+                    "offset mismatch for {name} at {sample}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn idle_tick_completes_on_read_pool_without_blocking_on_writer_lock() {
+    let db = open("idle-read-pool");
+    seed(&db, "rem_future", "2026-12-20T09:00:00.000Z");
+    let (writer_locked_tx, writer_locked_rx) = std::sync::mpsc::channel();
+    let (tick_done_tx, tick_done_rx) = std::sync::mpsc::channel();
+
+    let writer_db = db.clone();
+    let holder = std::thread::spawn(move || {
+        writer_db
+            .call_blocking(move |conn| {
+                let tx = conn.unchecked_transaction().expect("tx");
+                writer_locked_tx.send(()).expect("signal locked");
+                tick_done_rx
+                    .recv_timeout(std::time::Duration::from_secs(10))
+                    .expect("idle tick must complete without waiting on writer lock");
+                tx.commit().expect("commit");
+                Ok(())
+            })
+            .expect("writer hold");
+    });
+
+    writer_locked_rx.recv().expect("writer locked");
+    let report = reminders::tick_in_zone(
+        &db,
+        ms("2026-03-20T09:00:00.000Z"),
+        &FixedZone(0),
+        "UTC",
+        None,
+    )
+    .expect("idle tick");
+    tick_done_tx.send(()).expect("release writer");
+    holder.join().expect("join writer");
+
+    assert!(report.fired.is_empty());
+    assert!(report.repeated.is_empty());
+    assert!(report.calendar_alerts.is_empty());
+    assert_eq!(report.pending, 1);
+}

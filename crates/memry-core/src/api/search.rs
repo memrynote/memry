@@ -38,7 +38,8 @@ use crate::domain::search::{self, LinkChanges, SearchFilter, SearchHit};
 use crate::domain::task_filter::locale_compare;
 use crate::domain::unlinked_mentions::{self, UnlinkedMention};
 use crate::domain::wiki_target;
-use crate::storage::{Db, open_index};
+use crate::storage::Db;
+use crate::storage::index_db;
 use crate::sync::attachments::queue::VaultFiles;
 
 // Desktop folds notes and reads block references; iOS links none of it.
@@ -153,8 +154,23 @@ impl Search {
         semantic: Option<Arc<SemanticSearch>>,
         files: Option<Arc<dyn VaultFiles>>,
     ) -> Result<(Self, Option<String>), StorageError> {
+        Self::over_reporting_with(data, pass, directory, semantic, files, false)
+            .map(|(search, reason, _)| (search, reason))
+    }
+
+    /// [`Search::over_reporting`] that optionally defers synchronous `PRAGMA quick_check(1)`
+    /// on `index.db` via its clean-close sentinel, returning `(search, rebuild_reason, integrity_deferred)`.
+    pub(crate) fn over_reporting_with(
+        data: Db,
+        pass: SharedPass,
+        directory: &str,
+        semantic: Option<Arc<SemanticSearch>>,
+        files: Option<Arc<dyn VaultFiles>>,
+        trust_clean_close: bool,
+    ) -> Result<(Self, Option<String>, bool), StorageError> {
         let directory = PathBuf::from(directory);
-        let opened = open_index(&directory.join("index.db"))?;
+        let opened =
+            index_db::open_or_rebuild_with(&directory.join("index.db"), trust_clean_close)?;
         Ok((
             Self {
                 data,
@@ -165,6 +181,7 @@ impl Search {
                 files,
             },
             opened.rebuild_reason,
+            opened.integrity_deferred,
         ))
     }
 
@@ -344,33 +361,9 @@ impl Search {
             let Some((title, folder_path)) = note else {
                 return Ok(Vec::new());
             };
-            let keys =
-                serde_json::to_string(&wiki_target::path_link_keys(folder_path.as_deref(), &title))
-                    .map_err(|error| StorageError::Failed {
-                        what: error.to_string(),
-                    })?;
-
-            let sources: Vec<(String, String)> = index.read_blocking(|index| {
-                let mut statement = index
-                    .prepare(
-                        "SELECT source_id, target_title FROM note_links \
-                         WHERE target_id = ?1 OR target_title = ?2 COLLATE NOCASE \
-                           OR lower(target_title) IN (SELECT value FROM json_each(?3))",
-                    )
-                    .map_err(|error| StorageError::Failed {
-                        what: error.to_string(),
-                    })?;
-                let rows = statement
-                    .query_map(rusqlite::params![&note_id, &title, &keys], |row| {
-                        Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
-                    })
-                    .map_err(|error| StorageError::Failed {
-                        what: error.to_string(),
-                    })?;
-                rows.collect::<Result<Vec<_>, _>>()
-                    .map_err(|error| StorageError::Failed {
-                        what: error.to_string(),
-                    })
+            let path_keys = wiki_target::path_link_keys(folder_path.as_deref(), &title);
+            let sources = index.read_blocking(|index| {
+                links::note_backlink_sources(index, &note_id, &title, &path_keys)
             })?;
 
             // The source's own title and timestamps live in `data.db`, so the
@@ -539,9 +532,9 @@ impl Search {
     /// and never on a keystroke.
     pub fn reindex(&self) -> Result<ReindexSummary, StorageError> {
         // One pass per vault at a time (#5842): a step through another `Search` waits for it.
-        let _slot = self.pass.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut slot = self.pass.lock().unwrap_or_else(PoisonError::into_inner);
         Ok(summary(
-            self.reindex_in_batches(&|| false, &mut LinkChanges::default())?
+            self.reindex_in_batches(&mut slot.synced, &|| false, &mut LinkChanges::default())?
                 .unwrap_or_default(),
         ))
     }
@@ -555,21 +548,7 @@ impl Search {
     /// with it. A step that fails, or finds the pass stale, drops it; the next
     /// step plans again and resumes after the batches already committed.
     pub fn reindex_step(&self) -> Result<Option<ReindexSummary>, StorageError> {
-        let mut slot = self.pass.lock().unwrap_or_else(PoisonError::into_inner);
-        let mut pass = match slot.take() {
-            Some(pass) => pass,
-            None => self.plan_reindex()?,
-        };
-        let (step, _rest) =
-            self.reindex_batch(&mut pass, &|| false, &mut LinkChanges::default())?;
-        Ok(match step {
-            search::ReindexStep::Done(done) => Some(summary(done)),
-            search::ReindexStep::More => {
-                *slot = Some(pass);
-                None
-            }
-            search::ReindexStep::Stopped | search::ReindexStep::Stale => None,
-        })
+        Ok(self.step_reindex()?.map(summary))
     }
 }
 
@@ -584,7 +563,7 @@ fn summary(done: search::Reindexed) -> ReindexSummary {
 
 /// A vault's reindex pass in progress, shared by its `Search`es so two passes never
 /// interleave their batches (#5842).
-pub(crate) type SharedPass = Arc<Mutex<Option<search::ReindexPass>>>;
+pub(crate) type SharedPass = Arc<Mutex<reindex::PassSlot>>;
 
 /// Wall clock, in epoch milliseconds (data-model §A.6).
 pub(crate) fn now_ms() -> i64 {

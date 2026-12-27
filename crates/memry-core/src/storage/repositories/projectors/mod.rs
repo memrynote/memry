@@ -134,6 +134,19 @@ pub fn read(item_type: &str, parsed: &Object) -> Result<Object, ProjectionError>
     }
 }
 
+/// Reads a payload copy for [`project`], skipping megabyte fields that
+/// projection tables never read (currently `canvas.scene`, while still
+/// validating its type identically to [`read`]).
+pub(crate) fn read_for_projection(
+    item_type: &str,
+    parsed: &Object,
+) -> Result<Object, ProjectionError> {
+    if item_type == "canvas" {
+        return canvas::read_canvas_for_projection(parsed);
+    }
+    read(item_type, parsed)
+}
+
 /// Caches a read view into the typed tables.
 pub fn project(
     conn: &Connection,

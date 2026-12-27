@@ -2,13 +2,12 @@
 //! 600-line ceiling): reminders, date reminders, inbox snoozes, imported
 //! events and notes — `projection.ts`'s loaders from `loadReminderItems` on.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use rusqlite::{Connection, params_from_iter};
 use serde_json::Value;
 
 use crate::api::errors::StorageError;
-use crate::domain::journal;
 use crate::domain::notes::failed;
 use crate::domain::reminders::{self, Reminder};
 use crate::storage::repositories::instants;
@@ -17,10 +16,9 @@ use super::colors::display_hex;
 use super::device_sources::ALL_SOURCES;
 use super::projection::{
     Editability, ProjectionItem, RangeInput, SourceMeta, bindings_by_source, description_preview,
-    event_colors, iso, local_all_day_end, local_all_day_span, local_day_of, local_instant,
-    native_source, overlaps_range,
+    event_colors, iso, local_all_day_span, native_source, overlaps_range,
 };
-use super::zone::{LocalZone, local_date};
+use super::zone::LocalZone;
 
 /// The live reminders a range shows. Regular ones: `pending` by `remindAt` or
 /// `snoozed` by `snoozedUntil`, and not fired, as desktop's `triggered` status
@@ -133,20 +131,19 @@ pub(crate) fn reminders(
 
 fn note_titles(conn: &Connection, ids: &[String]) -> Result<HashMap<String, String>, StorageError> {
     let mut out = HashMap::new();
-    if ids.is_empty() {
-        return Ok(out);
-    }
-    let placeholders = vec!["?"; ids.len()].join(",");
-    let sql = format!("SELECT id, title FROM notes WHERE id IN ({placeholders})");
-    let mut stmt = conn.prepare(&sql).map_err(failed)?;
-    let rows = stmt
-        .query_map(params_from_iter(ids.iter()), |row| {
-            Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
-        })
-        .map_err(failed)?;
-    for row in rows {
-        let (id, title) = row.map_err(failed)?;
-        out.insert(id, title);
+    for chunk in ids.chunks(500) {
+        let placeholders = vec!["?"; chunk.len()].join(",");
+        let sql = format!("SELECT id, title FROM notes WHERE id IN ({placeholders})");
+        let mut stmt = conn.prepare(&sql).map_err(failed)?;
+        let rows = stmt
+            .query_map(params_from_iter(chunk.iter()), |row| {
+                Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+            })
+            .map_err(failed)?;
+        for row in rows {
+            let (id, title) = row.map_err(failed)?;
+            out.insert(id, title);
+        }
     }
     Ok(out)
 }
@@ -448,136 +445,5 @@ pub(crate) fn external_events(
     Ok(items)
 }
 
-/// `(id, title, properties, created_at, file_type)`.
-type NoteRow = (String, String, Option<String>, Option<i64>, String);
 /// `(id, title, content, snoozed_until ms, snoozedUntil verbatim)`.
 type SnoozeRow = (String, String, Option<String>, i64, Option<String>);
-
-fn note_rows(conn: &Connection) -> Result<Vec<NoteRow>, StorageError> {
-    let mut stmt = conn
-        .prepare(&format!(
-            "SELECT id, title, properties, created_at, file_type FROM notes \
-             WHERE deleted_at IS NULL AND {}",
-            journal::not_a_journal_day("id")
-        ))
-        .map_err(failed)?;
-    let rows = stmt
-        .query_map([], |row| {
-            Ok((
-                row.get(0)?,
-                row.get(1)?,
-                row.get(2)?,
-                row.get(3)?,
-                row.get(4)?,
-            ))
-        })
-        .map_err(failed)?
-        .collect::<Result<_, _>>()
-        .map_err(failed)?;
-    Ok(rows)
-}
-
-pub(crate) fn note_items(
-    conn: &Connection,
-    zone: &dyn LocalZone,
-    input: &RangeInput,
-) -> Result<Vec<ProjectionItem>, StorageError> {
-    if input.enabled_property_names.is_empty() && !input.show_notes_by_created {
-        return Ok(Vec::new());
-    }
-    let start_ms = instants::to_epoch_ms(&input.start_at);
-    let end_ms = instants::to_epoch_ms(&input.end_at);
-    let rows = note_rows(conn)?;
-    let mut property_items = Vec::new();
-    for (id, title, properties, _, _) in &rows {
-        let Some(props) = properties
-            .as_deref()
-            .and_then(|p| serde_json::from_str::<Value>(p).ok())
-        else {
-            continue;
-        };
-        for name in &input.enabled_property_names {
-            let Some(value) = props.get(name).and_then(Value::as_str) else {
-                continue;
-            };
-            // `gte(value, start) AND lt(value, end)`, as strings.
-            if value < input.start_at.as_str() || value >= input.end_at.as_str() {
-                continue;
-            }
-            let Some(date) = local_day_of(zone, value) else {
-                continue;
-            };
-            property_items.push(ProjectionItem {
-                projection_id: format!("note:{id}:{name}"),
-                source_type: "note".to_owned(),
-                source_id: id.clone(),
-                title: title.clone(),
-                description_preview: Some(name.clone()),
-                start_at: local_instant(zone, date, None),
-                end_at: Some(local_all_day_end(zone, date)),
-                is_all_day: true,
-                timezone: input.local_timezone.clone(),
-                visual_type: "note".to_owned(),
-                editability: Editability::NONE,
-                source: native_source("memrynote Notes"),
-                binding: None,
-                snooze_offset_minutes: None,
-                color: None,
-                display_color: None,
-                response_status: None,
-                note_id: None,
-                anchor_id: None,
-                is_triggered: None,
-                is_occurrence: false,
-                task: None,
-                occurrence: None,
-            });
-        }
-    }
-    let mut out = property_items.clone();
-    if input.show_notes_by_created {
-        let taken: HashSet<String> = property_items
-            .iter()
-            .map(|item| format!("{}:{}", item.source_id, item.start_at))
-            .collect();
-        for (id, title, _, created, file_type) in rows {
-            let (Some(created), Some(start), Some(end)) = (created, start_ms, end_ms) else {
-                continue;
-            };
-            if file_type != "markdown" || created < start || created >= end {
-                continue;
-            }
-            let date = local_date(zone, created);
-            let start_at = local_instant(zone, date, None);
-            if taken.contains(&format!("{id}:{start_at}")) {
-                continue;
-            }
-            out.push(ProjectionItem {
-                projection_id: format!("note-created:{id}"),
-                source_type: "note".to_owned(),
-                source_id: id,
-                title,
-                description_preview: None,
-                start_at,
-                end_at: Some(local_all_day_end(zone, date)),
-                is_all_day: true,
-                timezone: input.local_timezone.clone(),
-                visual_type: "note".to_owned(),
-                editability: Editability::NONE,
-                source: native_source("memrynote Notes"),
-                binding: None,
-                snooze_offset_minutes: None,
-                color: None,
-                display_color: None,
-                response_status: None,
-                note_id: None,
-                anchor_id: None,
-                is_triggered: None,
-                is_occurrence: false,
-                task: None,
-                occurrence: None,
-            });
-        }
-    }
-    Ok(out)
-}

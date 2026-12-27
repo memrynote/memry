@@ -398,7 +398,8 @@
     "composer": {
       "currentNote": "Notița curentă",
       "removeAttachment": "Elimină {label}",
-      "placeholder": "Fă orice cu memrynote… @ pentru a menționa notițe, sarcini și evenimente",
+      "placeholder": "Întreabă sau tastează @ pentru a menționa",
+      "add": "Adaugă la mesaj",
       "send": "Trimite",
       "connectedTools": "Instrumente conectate",
       "connectTool": "Conectează {tool}",
@@ -431,7 +432,6 @@
         "local": "Local"
       },
       "access": {
-        "vaultOnly": "Doar seiful",
         "computerAccess": "Acces la computer"
       },
       "webSearch": {
@@ -444,14 +444,13 @@
         "search": "Caută modele…",
         "useCustom": "Folosește „{query}”",
         "localEmpty": "Nu s-au găsit modele – verificați Setările",
-        "localSetup": "Configurează în Setări…",
         "cliSetup": "Nedetectat – configurează în Setări…",
-        "runtimeUnavailable": "Agent indisponibil – deschide Setările…"
+        "runtimeUnavailable": "Agent indisponibil – deschide Setările…",
+        "addProvider": "Conectează alt furnizor"
       },
       "settings": {
         "effort": "Efort"
       },
-      "includeCurrentNote": "Include notița curentă",
       "chooseModel": "Alege modelul",
       "claudeSettings": {
         "reasoning": {
@@ -459,7 +458,6 @@
           "medium": "Mediu",
           "high": "Ridicat",
           "extraHigh": "Foarte ridicat",
-          "extraHighDefault": "Foarte ridicat (implicit)",
           "max": "Maxim"
         }
       },
@@ -467,21 +465,16 @@
         "reasoning": {
           "low": "Scăzut",
           "medium": "Mediu",
-          "mediumDefault": "Mediu (implicit)",
           "high": "Ridicat",
           "extraHigh": "Foarte ridicat"
         }
       },
       "localSettings": {
         "reasoning": {
-          "defaultLabel": "Implicit",
           "default": "Profunzime implicită",
           "high": "Ridicată",
           "max": "Maximă"
         }
-      },
-      "permissions": {
-        "access": "Acces"
       },
       "modelSettingsLabel": "Setările modelului agentului: {model}, {settings}",
       "queue": {

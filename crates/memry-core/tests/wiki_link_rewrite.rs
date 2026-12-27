@@ -360,3 +360,163 @@ fn a_locked_source_keeps_its_links_through_a_rename_and_an_open_one_follows() {
     );
     assert_eq!(f.targets(&open), ["Roadmap"]);
 }
+
+/// Regression guard: inbound wiki-link rewrite scans `yjs_updates`/`yjs_snapshots`
+/// in bulk (not 6+ SQL queries per note) and commits all rewritten sources in
+/// one outer transaction (not 1 commit per backlink), while preserving exact
+/// behavior for Unicode titles, multi-update docs, journal days, and locks.
+#[test]
+fn inbound_rewrite_scans_in_bulk_and_commits_once() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    use rusqlite::trace::{TraceEvent, TraceEventCodes};
+    use yrs::{Doc, StateVector, Transact as _};
+
+    static STMTS: AtomicUsize = AtomicUsize::new(0);
+    static COMMITS: AtomicUsize = AtomicUsize::new(0);
+
+    fn trace_counts(event: TraceEvent<'_>) {
+        if let TraceEvent::Stmt(_, sql) = event {
+            STMTS.fetch_add(1, Ordering::Relaxed);
+            let trimmed = sql.trim_start();
+            if trimmed.starts_with("COMMIT") || trimmed.starts_with("END") {
+                COMMITS.fetch_add(1, Ordering::Relaxed);
+            }
+        }
+    }
+
+    let count_sql = |db: &Db, work: &dyn Fn()| -> (usize, usize) {
+        db.call_blocking(|conn| {
+            conn.trace_v2(TraceEventCodes::SQLITE_TRACE_STMT, Some(trace_counts));
+            Ok(())
+        })
+        .expect("enable trace");
+        STMTS.store(0, Ordering::SeqCst);
+        COMMITS.store(0, Ordering::SeqCst);
+        work();
+        db.call_blocking(|conn| {
+            conn.trace_v2(TraceEventCodes::empty(), None);
+            Ok(())
+        })
+        .expect("disable trace");
+        (STMTS.load(Ordering::SeqCst), COMMITS.load(Ordering::SeqCst))
+    };
+
+    let f = fixture("bulk-regression");
+    let zero_target = f.note("ZeroTarget", None);
+    let hub = f.note("Hub", None);
+    let cafe = f.note("Café", Some("Work"));
+    for i in 0..40 {
+        f.note(&format!("DirNote {i}"), Some("Work"));
+    }
+
+    // 40 notes linking to Hub (10 also link to Work/DirNote 0 and Café)
+    let mut hub_sources = Vec::new();
+    for i in 0..40 {
+        let id = if i < 10 {
+            f.linking(&[
+                ("Hub", "hub-alias"),
+                ("Work/DirNote 0#Sec", "dir-alias"),
+                ("café", "uni-alias"),
+                ("Work/CAFÉ", "uni-path"),
+            ])
+        } else {
+            f.linking(&[("Hub", "")])
+        };
+        hub_sources.push(id);
+    }
+
+    // Multi-update source: wikiLink created in snapshot with "Other", target set to "Hub" in update 2.
+    let multi = f.note("MultiSource", None);
+    {
+        let doc = Doc::with_client_id(99);
+        let frag = doc.get_or_insert_xml_fragment("prosemirror");
+        let wl = {
+            let mut txn = doc.transact_mut();
+            let g = frag.push_back(&mut txn, XmlElementPrelim::empty("blockGroup"));
+            let c = g.push_back(&mut txn, XmlElementPrelim::empty("blockContainer"));
+            c.insert_attribute(&mut txn, "id", "b1");
+            let p = c.push_back(&mut txn, XmlElementPrelim::empty("paragraph"));
+            let wl = p.push_back(&mut txn, XmlElementPrelim::empty("wikiLink"));
+            wl.insert_attribute(&mut txn, "target", "Other");
+            wl
+        };
+        let snap = doc
+            .transact()
+            .encode_state_as_update_v1(&StateVector::default());
+        let sv = doc.transact().state_vector();
+        {
+            let mut txn = doc.transact_mut();
+            wl.insert_attribute(&mut txn, "target", "Hub");
+        }
+        let upd2 = doc.transact().encode_state_as_update_v1(&sv);
+        f.db.call_blocking(|conn| {
+            let held = HeldBody::never_purged(conn, &multi).map_err(|e| StorageError::Failed {
+                what: e.to_string(),
+            })?;
+            held.put_server_snapshot(&snap, 1, Some("rev-1"), 1)
+                .map_err(|e| StorageError::Failed {
+                    what: e.to_string(),
+                })?;
+            held.append_server_update(2, &upd2, 2)
+                .map_err(|e| StorageError::Failed {
+                    what: e.to_string(),
+                })
+        })
+        .expect("seed multi");
+    }
+
+    // 1. 0-backlink rename must NOT execute per-note queries (old code: > 500 stmts for ~85 notes).
+    let writer_db = f.vault.db_handle();
+    let (stmts_zero, commits_zero) = count_sql(&writer_db, &|| {
+        f.writer
+            .rename(zero_target.clone(), "ZeroRenamed".to_string())
+            .expect("rename zero");
+    });
+    assert!(
+        stmts_zero < 60,
+        "0-backlink rename should bulk-scan in O(1) SQL statements, got {stmts_zero}"
+    );
+    assert!(
+        commits_zero <= 1,
+        "0-backlink rename should commit once, got {commits_zero}"
+    );
+
+    // 2. Folder rename (41 notes, 10 backlinks) commits at most twice (relocate + 1 rewrite tx).
+    let (_, commits_folder) = count_sql(&writer_db, &|| {
+        f.writer
+            .rename_folder("Work".to_string(), "Office".to_string())
+            .expect("rename folder");
+    });
+    assert!(
+        commits_folder <= 2,
+        "folder rename with 10 backlinks must commit <= 2 times (old code: 11), got {commits_folder}"
+    );
+
+    // 3. Hub rename (41 backlinks including multi-update doc) commits at most twice (old code: 42).
+    let (_, commits_hub) = count_sql(&writer_db, &|| {
+        f.writer
+            .rename(hub.clone(), "HubRenamed".to_string())
+            .expect("rename hub");
+    });
+    assert!(
+        commits_hub <= 2,
+        "hub rename with 41 backlinks must commit <= 2 times (old code: 42), got {commits_hub}"
+    );
+
+    // 4. Unicode title rename ("Café" -> "Bistrô").
+    f.writer
+        .rename(cafe, "Bistrô".to_string())
+        .expect("rename unicode");
+
+    assert_eq!(
+        f.targets(&hub_sources[0]),
+        [
+            "HubRenamed",
+            "Office/DirNote 0#Sec",
+            "Bistrô",
+            "Office/Bistrô"
+        ]
+    );
+    assert_eq!(f.targets(&multi), ["HubRenamed"]);
+}

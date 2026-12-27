@@ -88,6 +88,9 @@ pub struct Vault {
     at_rest_key: AtRestKey,
     /// The shell's follower of the notes a task write reaches ([`Vault::follow_task_status`]).
     task_status: StatusFollow,
+    /// Whether `open_reporting` deferred synchronous `PRAGMA quick_check(1)` to a
+    /// post-open background check via a matching clean-close sentinel.
+    integrity_deferred: bool,
 }
 
 // The desktop tag hub's accessors (Step 13j), kept apart for the line ceiling.
@@ -437,6 +440,7 @@ impl Vault {
             excluded: Default::default(),
             at_rest_key: AtRestKey::default(),
             task_status: StatusFollow::default(),
+            integrity_deferred: false,
         })
     }
 

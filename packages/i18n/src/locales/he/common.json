@@ -398,7 +398,8 @@
     "composer": {
       "currentNote": "הפתק הנוכחי",
       "removeAttachment": "הסרת {label}",
-      "placeholder": "אפשר לעשות כל דבר עם memrynote… @ לאזכור פתקים, משימות ואירועים",
+      "placeholder": "אפשר לשאול, או להקליד @ לאזכור",
+      "add": "הוספה להודעה",
       "send": "שליחה",
       "connectedTools": "כלים מחוברים",
       "connectTool": "חיבור {tool}",
@@ -431,7 +432,6 @@
         "local": "מקומי"
       },
       "access": {
-        "vaultOnly": "כספת בלבד",
         "computerAccess": "גישה למחשב"
       },
       "webSearch": {
@@ -444,14 +444,13 @@
         "search": "חיפוש מודלים…",
         "useCustom": "שימוש ב-\"{query}\"",
         "localEmpty": "לא נמצאו מודלים — כדאי לבדוק בהגדרות",
-        "localSetup": "הגדרה במסך ההגדרות…",
         "cliSetup": "לא זוהה — הגדרה במסך ההגדרות…",
-        "runtimeUnavailable": "הסוכן לא זמין — פתיחת ההגדרות…"
+        "runtimeUnavailable": "הסוכן לא זמין — פתיחת ההגדרות…",
+        "addProvider": "חיבור ספק נוסף"
       },
       "settings": {
         "effort": "מאמץ"
       },
-      "includeCurrentNote": "צירוף הפתק הנוכחי",
       "chooseModel": "בחירת מודל",
       "claudeSettings": {
         "reasoning": {
@@ -459,7 +458,6 @@
           "medium": "בינוני",
           "high": "גבוה",
           "extraHigh": "גבוה במיוחד",
-          "extraHighDefault": "גבוה במיוחד (ברירת מחדל)",
           "max": "מקסימום"
         }
       },
@@ -467,21 +465,16 @@
         "reasoning": {
           "low": "נמוך",
           "medium": "בינוני",
-          "mediumDefault": "בינוני (ברירת מחדל)",
           "high": "גבוה",
           "extraHigh": "גבוה במיוחד"
         }
       },
       "localSettings": {
         "reasoning": {
-          "defaultLabel": "ברירת מחדל",
           "default": "עומק ברירת מחדל",
           "high": "גבוה",
           "max": "מרבי"
         }
-      },
-      "permissions": {
-        "access": "גישה"
       },
       "modelSettingsLabel": "הגדרות המודל של הסוכן: {model}, {settings}",
       "queue": {

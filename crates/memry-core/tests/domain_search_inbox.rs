@@ -199,12 +199,9 @@ fn a_second_pass_picks_up_only_the_new_capture() {
     let done = reindex(&data, &index, NOW + 5_000);
 
     assert!(!done.full);
-    // The watermark compares `>=`, so the capture stamped at it is read again;
-    // the older one is not.
-    assert_eq!(
-        done.inbox_indexed, 2,
-        "the new capture and the one at the watermark"
-    );
+    // `latest` sits on the watermark unchanged (verified by its boundary fingerprint),
+    // so only `new` is indexed.
+    assert_eq!(done.inbox_indexed, 1, "only the new capture was indexed");
     let mut found = ids(&inbox(&data, &index, "heron"))
         .into_iter()
         .map(str::to_owned)

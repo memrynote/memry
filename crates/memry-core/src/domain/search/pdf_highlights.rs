@@ -1,11 +1,11 @@
 //! Full-text search (`fts_pdf_highlights`) and `used_in` backlink tracking
 //! (`pdf_highlight_refs`) for canonical PDF highlights (#1726, #8040).
 //!
-//! Both tables live in `index.db` (migration `0016`) and are rebuildable from
+//! Both tables live in `index.db` (migration `0017`) and are rebuildable from
 //! `data.db`. All reads respect [`ExcludedPaths`]: excluded sources never leak
 //! titles, quotes, or comments into search or `used_in` results.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 use rusqlite::{Connection, OptionalExtension as _, params};
 use serde_json::Value;
@@ -21,8 +21,15 @@ use crate::domain::pdf_highlights::{
 use crate::storage::nested_tx;
 
 use super::failed;
-use super::maintenance::{candidates, meta_number, meta_set};
+use super::maintenance::{meta_number, meta_raw, meta_set};
+use super::pdf_highlights_canvas;
 use super::query;
+use super::watermarks::{CandidateSet, PDF_HIGHLIGHTS_TIE_KEY, pdf_highlight_candidates_since};
+
+pub use super::pdf_highlights_canvas::{
+    CANVAS_HIGHLIGHT_REFS_WATERMARK_KEY, extract_canvas_highlight_ids_from_elements,
+    index_canvas_scene, replace_canvas_refs_if_changed,
+};
 
 /// `index_meta` key: the `fts_pdf_highlights` watermark.
 pub const PDF_HIGHLIGHTS_WATERMARK_KEY: &str = "watermark.fts_pdf_highlights";
@@ -70,7 +77,20 @@ pub(crate) fn reindex(
     index: &Connection,
     full: bool,
 ) -> Result<(), StorageError> {
-    let (from, emptied) = match meta_number(index, PDF_HIGHLIGHTS_WATERMARK_KEY)? {
+    reindex_preplanned(data, index, full, None, None)
+}
+
+/// Brings `fts_pdf_highlights` and canvas highlight refs up to date using preplanned
+/// incremental candidates when available.
+pub(super) fn reindex_preplanned(
+    data: &Connection,
+    index: &Connection,
+    full: bool,
+    preplanned_highlights: Option<&CandidateSet>,
+    preplanned_canvases: Option<&CandidateSet>,
+) -> Result<(), StorageError> {
+    let existing = meta_number(index, PDF_HIGHLIGHTS_WATERMARK_KEY)?;
+    let (from, emptied) = match existing {
         Some(from) if !full => (from, false),
         _ => {
             index
@@ -79,21 +99,31 @@ pub(crate) fn reindex(
             (0, true)
         }
     };
-    let (ids, high) = candidates(
-        data,
-        "SELECT id AS doc_id, synced_at AS stamp FROM pdf_highlights
-           WHERE synced_at IS NULL OR synced_at >= ?1",
-        params![from],
-    )?;
-    for id in &ids {
+    let scanned;
+    let candidates = match preplanned_highlights {
+        Some(planned) if !emptied => planned,
+        _ => {
+            let stored_tie = (!emptied)
+                .then(|| meta_raw(index, PDF_HIGHLIGHTS_TIE_KEY))
+                .transpose()?
+                .flatten();
+            scanned = pdf_highlight_candidates_since(data, from, stored_tie.as_deref(), emptied)?;
+            &scanned
+        }
+    };
+    for id in &candidates.ids {
         index_item(data, index, id, !emptied)?;
     }
-    reindex_canvas_refs(data, index)?;
-    meta_set(
-        index,
-        PDF_HIGHLIGHTS_WATERMARK_KEY,
-        &high.unwrap_or(from).max(from).to_string(),
-    )
+    let next_watermark = candidates.high.max(from);
+    if emptied || existing != Some(next_watermark) {
+        meta_set(
+            index,
+            PDF_HIGHLIGHTS_WATERMARK_KEY,
+            &next_watermark.to_string(),
+        )?;
+    }
+    candidates.tie.apply(index, PDF_HIGHLIGHTS_TIE_KEY)?;
+    pdf_highlights_canvas::reindex_canvas_refs(data, index, full, preplanned_canvases)
 }
 
 /// Refreshes one highlight's FTS row immediately without moving watermarks.
@@ -178,18 +208,6 @@ pub fn clear_refs(
         )
         .map(drop)
         .map_err(failed)
-}
-
-/// Extracts highlight references from an Excalidraw canvas scene JSON:
-/// - non-deleted rectangles with `customData: { entityType: "pdf_highlight", entityId: "<id>" }`
-/// - non-deleted elements with a `link`, `customData.memryHref`, or `text` containing `memry://pdf-highlight/<id>`
-pub fn index_canvas_scene(
-    index: &Connection,
-    canvas_id: &str,
-    scene: &str,
-) -> Result<(), StorageError> {
-    let ids = extract_canvas_highlight_ids(scene);
-    replace_refs(index, "canvas", canvas_id, &ids)
 }
 
 /// Searches indexed PDF highlights by quote, comment, and source title/filename
@@ -470,7 +488,7 @@ fn index_item(
     Ok(())
 }
 
-fn replace_refs(
+pub(super) fn replace_refs(
     index: &Connection,
     source_kind: &str,
     source_id: &str,
@@ -487,84 +505,4 @@ fn replace_refs(
             .map_err(failed)?;
     }
     Ok(())
-}
-
-fn reindex_canvas_refs(data: &Connection, index: &Connection) -> Result<(), StorageError> {
-    index
-        .execute(
-            "DELETE FROM pdf_highlight_refs WHERE source_kind = 'canvas'",
-            [],
-        )
-        .map_err(failed)?;
-    let mut scenes: BTreeMap<String, String> = BTreeMap::new();
-    let mut statement = data
-        .prepare(
-            "SELECT s.item_id, s.payload
-             FROM sync_items s
-             JOIN canvases c ON c.id = s.item_id
-             WHERE s.item_type = 'canvas' AND s.payload IS NOT NULL
-               AND s.deleted_at IS NULL AND c.deleted_at IS NULL",
-        )
-        .map_err(failed)?;
-    let rows = statement
-        .query_map([], |row| {
-            Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
-        })
-        .map_err(failed)?;
-    for row in rows {
-        let (canvas_id, payload_json) = row.map_err(failed)?;
-        if let Ok(Value::Object(obj)) = serde_json::from_str::<Value>(&payload_json)
-            && let Some(scene) = obj.get("scene").and_then(Value::as_str)
-        {
-            scenes.insert(canvas_id, scene.to_owned());
-        }
-    }
-    for (canvas_id, scene) in scenes {
-        index_canvas_scene(index, &canvas_id, &scene)?;
-    }
-    Ok(())
-}
-
-fn extract_canvas_highlight_ids(scene: &str) -> BTreeSet<String> {
-    let mut ids = BTreeSet::new();
-    let Ok(Value::Object(root)) = serde_json::from_str::<Value>(scene) else {
-        return ids;
-    };
-    let Some(elements) = root.get("elements").and_then(Value::as_array) else {
-        return ids;
-    };
-    for element in elements {
-        let Some(obj) = element.as_object() else {
-            continue;
-        };
-        if obj.get("isDeleted") == Some(&Value::Bool(true)) {
-            continue;
-        }
-        if let Some(custom) = obj.get("customData").and_then(Value::as_object) {
-            if custom.get("entityType").and_then(Value::as_str) == Some("pdf_highlight")
-                && let Some(entity_id) = custom
-                    .get("entityId")
-                    .and_then(Value::as_str)
-                    .filter(|s| !s.is_empty())
-            {
-                ids.insert(entity_id.to_owned());
-            }
-            if let Some(href) = custom.get("memryHref").and_then(Value::as_str) {
-                for id in extract_highlight_ids_from_text(href) {
-                    ids.insert(id);
-                }
-            }
-        }
-        if let Some(link) = obj.get("link").and_then(Value::as_str) {
-            for id in extract_highlight_ids_from_text(link) {
-                ids.insert(id);
-            }
-        }
-        if let Some(text) = obj.get("text").and_then(Value::as_str) {
-            for id in extract_highlight_ids_from_text(text) {
-                ids.insert(id);
-            }
-        }
-    }
-    ids
 }

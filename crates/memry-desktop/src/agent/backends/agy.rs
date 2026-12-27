@@ -140,7 +140,13 @@ impl AgyBackend {
             tokio::task::spawn_blocking(move || ensure_agy_config(&paths, permissions))
                 .await
                 .map_err(|error| format!("{} failed to start: {error}", AGY.label))??;
-        tracing::info!(scope = "AgentCli", project = project_id, "Spawning agy");
+        let mode = if env.is_empty() { "oneshot" } else { "turn" };
+        tracing::info!(
+            scope = "AgentCli",
+            mode,
+            project = project_id,
+            "Spawning agy"
+        );
         let command = CliCommand {
             program: prepared.program,
             args: agy_args(project_id, permissions, model),

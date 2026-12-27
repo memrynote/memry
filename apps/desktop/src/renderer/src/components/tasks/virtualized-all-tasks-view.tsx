@@ -19,7 +19,7 @@ import {
 } from '@/lib/virtual-list-utils'
 import { GroupHeader } from '@/components/tasks/group-header'
 import { createLookupContext, isTaskCompletedFast } from '@/lib/lookup-utils'
-import { calculateProgress, getTopLevelTasks } from '@/lib/subtask-utils'
+import { buildSubtasksMap, calculateProgress, getTopLevelTasks } from '@/lib/subtask-utils'
 import { useExpandedTasks } from '@/hooks'
 import { TaskExpansionContext } from '@/components/tasks/subtask-tree/task-expansion-context'
 import { useSubtaskTree } from '@/components/tasks/subtask-tree/subtask-tree-context'
@@ -316,6 +316,7 @@ export const VirtualizedAllTasksView = ({
         : listedTasks,
     [dateView, listedTasks]
   )
+  const subtasksByParent = useMemo(() => buildSubtasksMap(combinedTasks), [combinedTasks])
 
   const noteIndex = useTaskNoteIndex(sortField === 'folder' || sortField === 'note')
 
@@ -331,13 +332,21 @@ export const VirtualizedAllTasksView = ({
           collapsedGroups,
           getOrderedTasks,
           noteIndex,
-          everyTaskIsARow
+          everyTaskIsARow,
+          subtasksByParent
         ),
         { sortField, projects }
       )
     }
     return annotateFlatVirtualItems(
-      flattenTasksFlat(tasks, projects, combinedTasks, getOrderedTasks, everyTaskIsARow)
+      flattenTasksFlat(
+        tasks,
+        projects,
+        combinedTasks,
+        getOrderedTasks,
+        everyTaskIsARow,
+        subtasksByParent
+      )
     )
   }, [
     tasks,
@@ -348,7 +357,8 @@ export const VirtualizedAllTasksView = ({
     collapsedGroups,
     getOrderedTasks,
     noteIndex,
-    everyTaskIsARow
+    everyTaskIsARow,
+    subtasksByParent
   ])
 
   const doneVirtualItems = useMemo((): VirtualItem[] => {
@@ -370,11 +380,26 @@ export const VirtualizedAllTasksView = ({
     if (isCollapsed) return [header]
 
     const doneItems = annotateFlatVirtualItems(
-      flattenTasksFlat(doneTasks, projects, combinedTasks, getOrderedTasks, everyTaskIsARow),
+      flattenTasksFlat(
+        doneTasks,
+        projects,
+        combinedTasks,
+        getOrderedTasks,
+        everyTaskIsARow,
+        subtasksByParent
+      ),
       { sectionId: 'done' }
     )
     return [header, ...doneItems]
-  }, [doneTasks, projects, combinedTasks, collapsedGroups, getOrderedTasks, everyTaskIsARow])
+  }, [
+    doneTasks,
+    projects,
+    combinedTasks,
+    collapsedGroups,
+    getOrderedTasks,
+    everyTaskIsARow,
+    subtasksByParent
+  ])
 
   const allVirtualItems = useMemo(
     () => [...virtualItems, ...doneVirtualItems],

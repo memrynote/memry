@@ -2256,6 +2256,9 @@
       "writing": "Menulis…",
       "writtenBy": "Ditulis oleh {agent}",
       "retry": "Proses terakhir gagal · Coba lagi",
+      "pausedFailures": "Dijeda setelah kesalahan berulang · Lanjutkan",
+      "pausedRateLimit": "Dijeda (batas agen tercapai) · Lanjutkan",
+      "pausedBudget": "Dijeda (batas batch tercapai) · Lanjutkan",
       "captionOff": "Aktifkan Ringkas catatan panjang di Pengaturan → AI",
       "captionNoAgent": "Tidak ada agen terhubung · Pengaturan → AI",
       "unknownAgent": "AI"

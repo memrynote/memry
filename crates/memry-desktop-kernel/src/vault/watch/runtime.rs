@@ -16,27 +16,28 @@ use std::sync::Arc;
 #[cfg(any(test, feature = "test-hooks"))]
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender, TrySendError, sync_channel};
+use std::sync::mpsc::{
+    Receiver, RecvTimeoutError, SyncSender, TryRecvError, TrySendError, sync_channel,
+};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use memry_core::api::note_files::NoteFiles;
-use notify::{EventKind, RecommendedWatcher, RecursiveMode, Watcher};
+use notify::{EventKind, RecursiveMode, Watcher};
 
 use super::debounce::Debouncer;
 use super::echo::EchoGuard;
 use super::event::{EventSink, VaultEvent};
 use super::gone::is_vault_reachable;
 use super::handle::{Gate, Msg, NewFiles, WatchHandle};
+use super::os_watch::OsWatch;
 use super::reconcile::Reconciler;
 use super::safety::{SafetyNet, Tuning};
 use crate::vault::config::CONFIG_REL;
 
 /// Messages queued between the OS callback and the worker.
 pub const CHANNEL_CAPACITY: usize = 65_536;
-/// How long the worker waits for a message before it looks at the clock.
-const TICK: Duration = Duration::from_millis(50);
-/// Messages taken per tick, so a flood cannot starve the debounce and the settle.
+/// Messages taken per turn, so a flood cannot starve the debounce and the settle.
 const MAX_PER_TICK: usize = 4096;
 /// `VAULT_RETURN_POLL_MS`: how often an unreachable vault is looked at.
 const RETURN_POLL: Duration = Duration::from_secs(2);
@@ -152,7 +153,8 @@ impl VaultWatcher {
     /// The OS watch stops after this returns, on its own thread ([`OsWatch`]).
     pub fn stop(&mut self) {
         self.gate.close();
-        self.stop.store(true, Ordering::Relaxed);
+        self.stop.store(true, Ordering::Release);
+        self.handle.wake_stop();
         if let Some(thread) = self.thread.take()
             && thread.join().is_err()
         {
@@ -174,82 +176,7 @@ impl Drop for VaultWatcher {
     }
 }
 
-/// The OS watch, held so the OS keeps delivering. Dropping it stops it on a thread of its own:
-/// a backend's stop can wait on the OS for seconds (notify's FSEvents stop joins a run loop
-/// blocked in fseventsd calls, #3784), and a vault close waits for the worker that holds the
-/// watch, so it would keep every handle on the vault until then and the reopen would find the
-/// vault held. The watch holds nothing of the vault: its callback only queues into the worker's
-/// channel, which drops whatever arrives once the worker is gone. Until the stop ends, it does
-/// keep notify's thread (the fsevents loop blocked in fseventsd) and, through the callback's
-/// sender, that channel's buffer ([`CHANNEL_CAPACITY`] messages, 4 MiB) alive.
-struct OsWatch {
-    /// Taken by the drop.
-    watcher: Option<RecommendedWatcher>,
-    /// What [`OsWatch::stop_here`] unwatches.
-    root: PathBuf,
-    /// Where a test holds the stop, as a slow backend does: notify's own stop cannot be made
-    /// slow on purpose, so a test runs its closure right before it.
-    #[cfg(test)]
-    stop_hold: Arc<Mutex<Option<HoldFn>>>,
-}
-
-impl OsWatch {
-    /// Stops the watch on this thread, for a backend whose stop is quick (inotify). The unwatch
-    /// waits for notify's loop to remove every watch of the vault; a drop only asks the loop to
-    /// shut down, and it removes them later, while the caller arms a new watch.
-    fn stop_here(mut self) {
-        if let Some(watcher) = self.watcher.as_mut()
-            && let Err(error) = watcher.unwatch(&self.root)
-            && !matches!(error.kind, notify::ErrorKind::WatchNotFound)
-        {
-            tracing::warn!(
-                scope = "vault_watch",
-                kind = error_kind(&error.kind),
-                "the old OS watch did not unwatch the vault"
-            );
-        }
-        if let Some(stop) = self.take_stop() {
-            stop();
-        }
-    }
-
-    fn take_stop(&mut self) -> Option<impl FnOnce() + Send + 'static> {
-        let watcher = self.watcher.take()?;
-        #[cfg(test)]
-        let hold = self
-            .stop_hold
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .take();
-        Some(move || {
-            #[cfg(test)]
-            if let Some(hold) = hold {
-                hold();
-            }
-            drop(watcher);
-        })
-    }
-}
-
-impl Drop for OsWatch {
-    fn drop(&mut self) {
-        let Some(stop) = self.take_stop() else {
-            return;
-        };
-        if let Err(error) = std::thread::Builder::new()
-            .name("vault-watch-stop".into())
-            .spawn(stop)
-        {
-            // The watch went down with the closure, on this thread.
-            tracing::warn!(
-                scope = "vault_watch",
-                "the OS watch stopped on the closing thread: {error}"
-            );
-        }
-    }
-}
-
-/// What the OS callback could not queue, flagged for the worker, which takes the flags each tick.
+/// What the OS callback could not queue, flagged for the worker, which takes the flags each turn.
 #[derive(Default)]
 struct Lost {
     /// A message did not fit the channel: one rescan stands in for what was dropped.
@@ -273,7 +200,7 @@ fn watch(root: &Path, tx: &SyncSender<Msg>, lost: &Arc<Lost>) -> notify::Result<
     match armed {
         Ok(()) => {}
         Err(error) if matches!(error.kind, notify::ErrorKind::MaxFilesWatch) => {
-            lost.limit.store(true, Ordering::Relaxed);
+            lost.limit.store(true, Ordering::Release);
         }
         Err(error) => return Err(error),
     }
@@ -292,14 +219,18 @@ fn queue_event(result: notify::Result<notify::Event>, queue: &SyncSender<Msg>, f
         Ok(event) if event.need_rescan() => Msg::Rescan,
         Ok(event) => Msg::Paths(event.paths),
         Err(error) if matches!(error.kind, notify::ErrorKind::MaxFilesWatch) => {
-            flags.limit.store(true, Ordering::Relaxed);
+            flags.limit.store(true, Ordering::Release);
+            let _ = queue.try_send(Msg::Wake);
             return;
         }
         Err(error) => Msg::Error(error),
     };
     match queue.try_send(msg) {
         Ok(()) => {}
-        Err(TrySendError::Full(_)) => flags.overflow.store(true, Ordering::Relaxed),
+        Err(TrySendError::Full(_)) => {
+            flags.overflow.store(true, Ordering::Release);
+            let _ = queue.try_send(Msg::Wake);
+        }
         Err(TrySendError::Disconnected(_)) => {}
     }
 }
@@ -331,7 +262,7 @@ fn at_limit(_: &Path) -> bool {
     false
 }
 
-fn error_kind(kind: &notify::ErrorKind) -> &'static str {
+pub(super) fn error_kind(kind: &notify::ErrorKind) -> &'static str {
     match kind {
         notify::ErrorKind::Generic(_) => "generic",
         notify::ErrorKind::Io(_) => "io",
@@ -403,6 +334,52 @@ impl Worker {
         }
     }
 
+    fn next_deadline(
+        &self,
+        debounce: &Debouncer,
+        force: bool,
+        last_poll: Instant,
+    ) -> Option<Instant> {
+        if force
+            || self.lost.limit.load(Ordering::Acquire)
+            || self.lost.overflow.load(Ordering::Acquire)
+            || self.resync.load(Ordering::Acquire)
+            || debounce.has_overflow()
+            || self.reconciler.has_rescan_owed()
+        {
+            return Some(Instant::now());
+        }
+        if self.reconciler.is_away() {
+            return Some(last_poll + RETURN_POLL);
+        }
+        [
+            debounce.next_due(),
+            self.net.next_due(),
+            self.reconciler.next_settle_due(),
+        ]
+        .into_iter()
+        .flatten()
+        .min()
+    }
+
+    fn recv_next(&self, deadline: Option<Instant>) -> Option<Option<Msg>> {
+        match deadline {
+            Some(at) => match at.checked_duration_since(Instant::now()) {
+                Some(wait) if !wait.is_zero() => match self.rx.recv_timeout(wait) {
+                    Ok(msg) => Some(Some(msg)),
+                    Err(RecvTimeoutError::Timeout) => Some(None),
+                    Err(RecvTimeoutError::Disconnected) => None,
+                },
+                _ => match self.rx.try_recv() {
+                    Ok(msg) => Some(Some(msg)),
+                    Err(TryRecvError::Empty) => Some(None),
+                    Err(TryRecvError::Disconnected) => None,
+                },
+            },
+            None => self.rx.recv().ok().map(Some),
+        }
+    }
+
     fn work(&mut self) {
         let mut debounce = Debouncer::standard();
         let mut force_rescan = false;
@@ -410,11 +387,10 @@ impl Worker {
         // Files removed while the app was closed get the removal a live unlink would have.
         self.rescan(false);
 
-        while !self.stop.load(Ordering::Relaxed) {
-            let mut next = match self.rx.recv_timeout(TICK) {
-                Ok(msg) => Some(msg),
-                Err(RecvTimeoutError::Timeout) => None,
-                Err(RecvTimeoutError::Disconnected) => return,
+        while !self.stop.load(Ordering::Acquire) {
+            let deadline = self.next_deadline(&debounce, force_rescan, last_poll);
+            let Some(mut next) = self.recv_next(deadline) else {
+                return;
             };
             let now = Instant::now();
             let mut taken = 0;
@@ -445,6 +421,8 @@ impl Worker {
                         self.report(&error, now);
                         self.net.lost_events(now);
                     }
+                    Msg::Resync | Msg::Wake => {}
+                    Msg::Stop => break,
                 }
                 taken += 1;
                 next = if taken < MAX_PER_TICK {
@@ -453,7 +431,10 @@ impl Worker {
                     None
                 };
             }
-            if self.lost.limit.swap(false, Ordering::Relaxed) {
+            if self.stop.load(Ordering::Acquire) {
+                break;
+            }
+            if self.lost.limit.swap(false, Ordering::AcqRel) {
                 self.report(&notify::Error::new(notify::ErrorKind::MaxFilesWatch), now);
                 self.net.lost_events(now);
             }
@@ -474,12 +455,12 @@ impl Worker {
                 }
                 force_rescan = true;
             }
-            if self.resync.swap(false, Ordering::Relaxed) {
+            if self.resync.swap(false, Ordering::AcqRel) {
                 self.reconciler.reported.clear();
                 self.reconciler.clear();
                 force_rescan = true;
             }
-            if self.lost.overflow.swap(false, Ordering::Relaxed)
+            if self.lost.overflow.swap(false, Ordering::AcqRel)
                 | debounce.take_overflow()
                 | std::mem::take(&mut force_rescan)
                 | self.reconciler.take_rescan_owed()

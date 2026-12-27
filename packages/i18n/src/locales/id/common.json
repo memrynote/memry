@@ -398,7 +398,8 @@
     "composer": {
       "currentNote": "Catatan saat ini",
       "removeAttachment": "Hapus {label}",
-      "placeholder": "Lakukan apa saja dengan memrynote… @ untuk menyebut catatan, tugas, dan acara",
+      "placeholder": "Tanyakan, atau ketik @ untuk menyebut",
+      "add": "Tambahkan ke pesan",
       "send": "Kirim",
       "connectedTools": "Alat terhubung",
       "connectTool": "Hubungkan {tool}",
@@ -431,7 +432,6 @@
         "local": "Lokal"
       },
       "access": {
-        "vaultOnly": "Hanya brankas",
         "computerAccess": "Akses komputer"
       },
       "webSearch": {
@@ -444,14 +444,13 @@
         "search": "Cari model…",
         "useCustom": "Gunakan “{query}”",
         "localEmpty": "Model tidak ditemukan — periksa Pengaturan",
-        "localSetup": "Siapkan di Pengaturan…",
         "cliSetup": "Tidak terdeteksi — siapkan di Pengaturan…",
-        "runtimeUnavailable": "Agen tidak tersedia — buka Pengaturan…"
+        "runtimeUnavailable": "Agen tidak tersedia — buka Pengaturan…",
+        "addProvider": "Hubungkan penyedia lain"
       },
       "settings": {
         "effort": "Upaya"
       },
-      "includeCurrentNote": "Sertakan catatan saat ini",
       "chooseModel": "Pilih model",
       "claudeSettings": {
         "reasoning": {
@@ -459,7 +458,6 @@
           "medium": "Sedang",
           "high": "Tinggi",
           "extraHigh": "Ekstra tinggi",
-          "extraHighDefault": "Ekstra tinggi (default)",
           "max": "Maks"
         }
       },
@@ -467,21 +465,16 @@
         "reasoning": {
           "low": "Rendah",
           "medium": "Sedang",
-          "mediumDefault": "Sedang (default)",
           "high": "Tinggi",
           "extraHigh": "Ekstra tinggi"
         }
       },
       "localSettings": {
         "reasoning": {
-          "defaultLabel": "Default",
           "default": "Kedalaman default",
           "high": "Tinggi",
           "max": "Maks"
         }
-      },
-      "permissions": {
-        "access": "Akses"
       },
       "modelSettingsLabel": "Pengaturan model agen: {model}, {settings}",
       "queue": {

@@ -1398,7 +1398,11 @@
       "description": "Menulis versi lebih pendek bagi nota panjang dengan ejen anda yang disambungkan, supaya anda boleh melipat nota kepada perkara utamanya. Berjalan pada peranti ini.",
       "error": "Gagal mengemas kini ringkasan nota panjang",
       "failed": "Larian terakhir gagal ·",
+      "pausedFailures": "Dijeda selepas ralat berulang ·",
+      "pausedRateLimit": "Dijeda (had ejen dicapai) ·",
+      "pausedBudget": "Dijeda (had kelompok dicapai) ·",
       "retry": "Cuba lagi",
+      "resume": "Sambung",
       "retryError": "Tidak dapat mencuba semula meringkaskan",
       "noAgent": "Tiada ejen ditemui ·",
       "openProviders": "Open Providers"

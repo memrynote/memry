@@ -398,7 +398,8 @@
     "composer": {
       "currentNote": "Aktuel note",
       "removeAttachment": "Fjern {label}",
-      "placeholder": "Gør hvad som helst med memrynote… @ for at nævne noter, opgaver og begivenheder",
+      "placeholder": "Spørg, eller skriv @ for at nævne",
+      "add": "Føj til besked",
       "send": "Send",
       "connectedTools": "Forbundne værktøjer",
       "connectTool": "Forbind {tool}",
@@ -431,7 +432,6 @@
         "local": "Lokal"
       },
       "access": {
-        "vaultOnly": "Kun boksen",
         "computerAccess": "Computeradgang"
       },
       "webSearch": {
@@ -444,14 +444,13 @@
         "search": "Søg i modeller…",
         "useCustom": "Brug »{query}«",
         "localEmpty": "Ingen modeller fundet – tjek Indstillinger",
-        "localSetup": "Konfigurér i Indstillinger…",
         "cliSetup": "Ikke fundet – konfigurér i Indstillinger…",
-        "runtimeUnavailable": "Agenten er ikke tilgængelig – åbn Indstillinger…"
+        "runtimeUnavailable": "Agenten er ikke tilgængelig – åbn Indstillinger…",
+        "addProvider": "Tilslut en anden udbyder"
       },
       "settings": {
         "effort": "Indsats"
       },
-      "includeCurrentNote": "Medtag aktuel note",
       "chooseModel": "Vælg model",
       "claudeSettings": {
         "reasoning": {
@@ -459,7 +458,6 @@
           "medium": "Mellem",
           "high": "Høj",
           "extraHigh": "Ekstra høj",
-          "extraHighDefault": "Ekstra høj (standard)",
           "max": "Maks"
         }
       },
@@ -467,21 +465,16 @@
         "reasoning": {
           "low": "Lav",
           "medium": "Mellem",
-          "mediumDefault": "Mellem (standard)",
           "high": "Høj",
           "extraHigh": "Ekstra høj"
         }
       },
       "localSettings": {
         "reasoning": {
-          "defaultLabel": "Standard",
           "default": "Standarddybde",
           "high": "Høj",
           "max": "Maks."
         }
-      },
-      "permissions": {
-        "access": "Adgang"
       },
       "modelSettingsLabel": "Agentens modelindstillinger: {model}, {settings}",
       "queue": {

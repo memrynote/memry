@@ -1398,7 +1398,11 @@
       "description": "A csatlakoztatott ügynökkel rövidebb változatokat ír a hosszú jegyzetekről, így egy jegyzetet a lényegére hajthat össze. Ezen az eszközön fut.",
       "error": "Nem sikerült frissíteni a hosszú jegyzetek összefoglalását",
       "failed": "Az utolsó futás sikertelen ·",
+      "pausedFailures": "Szüneteltetve ismétlődő hibák miatt ·",
+      "pausedRateLimit": "Szüneteltetve (ügynöki korlát elérve) ·",
+      "pausedBudget": "Szüneteltetve (kötegkorlát elérve) ·",
       "retry": "Újrapróbálkozás",
+      "resume": "Folytatás",
       "retryError": "Nem sikerült újrapróbálni az összefoglalást",
       "noAgent": "Nem található ügynök ·",
       "openProviders": "Open Providers"

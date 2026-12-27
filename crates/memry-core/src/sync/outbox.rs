@@ -39,7 +39,7 @@ mod claim;
 mod collapse;
 mod probe;
 mod settle;
-pub use claim::{CrdtCaps, claim, crdt_docs, crdt_docs_without_delete};
+pub use claim::{CrdtCaps, claim, claim_fresh_crdt_docs, crdt_docs, crdt_docs_without_delete};
 pub use collapse::{Collapsed, collapse_records};
 pub use probe::{RecordStats, queued_for, record_stats};
 #[cfg(test)]
@@ -325,12 +325,11 @@ fn insert(
     } = change
     {
         let created: bool = tx
-            .query_row(
+            .prepare_cached(
                 "SELECT EXISTS(SELECT 1 FROM outbox
                   WHERE item_type = ?1 AND item_id = ?2 AND op = ?3)",
-                params![item_type, item_id, OP_CREATE],
-                |row| row.get(0),
             )
+            .and_then(|mut s| s.query_row(params![item_type, item_id, OP_CREATE], |row| row.get(0)))
             .map_err(failed)?;
         if created && *record_op == RecordOp::Upsert {
             op = OP_CREATE;
@@ -341,11 +340,11 @@ fn insert(
                 settle::drop_parked_body_updates(tx, item_type, item_id)?;
             }
         }
-        tx.execute(
+        tx.prepare_cached(
             "DELETE FROM outbox
               WHERE item_type = ?1 AND item_id = ?2 AND op <> ?3",
-            params![item_type, item_id, OP_CRDT_UPDATE],
         )
+        .and_then(|mut s| s.execute(params![item_type, item_id, OP_CRDT_UPDATE]))
         .map_err(failed)?;
     }
 
@@ -370,11 +369,19 @@ fn insert(
         )?;
     }
 
-    tx.execute(
+    tx.prepare_cached(
         "INSERT INTO outbox (item_type, item_id, op, payload, enqueued_at)
          VALUES (?1, ?2, ?3, ?4, ?5)",
-        params![change.item_type(), change.item_id(), op, payload, now_ms],
     )
+    .and_then(|mut s| {
+        s.execute(params![
+            change.item_type(),
+            change.item_id(),
+            op,
+            payload,
+            now_ms
+        ])
+    })
     .map_err(failed)?;
     crate::storage::outbox_writes::noted();
     Ok(Some(tx.last_insert_rowid()))

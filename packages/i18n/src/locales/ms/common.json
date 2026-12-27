@@ -398,7 +398,8 @@
     "composer": {
       "currentNote": "Nota semasa",
       "removeAttachment": "Alih keluar {label}",
-      "placeholder": "Lakukan apa-apa sahaja dengan memrynote… @ untuk menyebut nota, tugas dan acara",
+      "placeholder": "Tanya, atau taip @ untuk menyebut",
+      "add": "Tambah pada mesej",
       "send": "Hantar",
       "connectedTools": "Alat yang disambungkan",
       "connectTool": "Sambungkan {tool}",
@@ -431,7 +432,6 @@
         "local": "Setempat"
       },
       "access": {
-        "vaultOnly": "Bilik kebal sahaja",
         "computerAccess": "Akses komputer"
       },
       "webSearch": {
@@ -444,14 +444,13 @@
         "search": "Cari model…",
         "useCustom": "Gunakan “{query}”",
         "localEmpty": "Tiada model ditemui — semak Tetapan",
-        "localSetup": "Sediakan dalam Tetapan…",
         "cliSetup": "Tidak dikesan — sediakan dalam Tetapan…",
-        "runtimeUnavailable": "Ejen tidak tersedia — buka Tetapan…"
+        "runtimeUnavailable": "Ejen tidak tersedia — buka Tetapan…",
+        "addProvider": "Sambungkan penyedia lain"
       },
       "settings": {
         "effort": "Usaha"
       },
-      "includeCurrentNote": "Sertakan nota semasa",
       "chooseModel": "Pilih model",
       "claudeSettings": {
         "reasoning": {
@@ -459,7 +458,6 @@
           "medium": "Sederhana",
           "high": "Tinggi",
           "extraHigh": "Sangat tinggi",
-          "extraHighDefault": "Sangat tinggi (lalai)",
           "max": "Maks"
         }
       },
@@ -467,21 +465,16 @@
         "reasoning": {
           "low": "Rendah",
           "medium": "Sederhana",
-          "mediumDefault": "Sederhana (lalai)",
           "high": "Tinggi",
           "extraHigh": "Sangat tinggi"
         }
       },
       "localSettings": {
         "reasoning": {
-          "defaultLabel": "Lalai",
           "default": "Kedalaman lalai",
           "high": "Tinggi",
           "max": "Maksimum"
         }
-      },
-      "permissions": {
-        "access": "Akses"
       },
       "modelSettingsLabel": "Tetapan model ejen: {model}, {settings}",
       "queue": {

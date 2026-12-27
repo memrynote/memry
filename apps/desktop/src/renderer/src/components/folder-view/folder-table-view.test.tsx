@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { FolderTableView } from './folder-table-view'
 import { GroupedTable } from './grouped-table'
@@ -667,6 +667,83 @@ describe('FolderTableView', () => {
     // Suppressed so Chromium does not start autoscrolling the table.
     expect(middle).toBe(false)
     expect(onNoteOpen).not.toHaveBeenCalled()
+  })
+
+  it('loads all pages on Select All and Cmd+A when paginated and keeps header indeterminate while hasMore is true', async () => {
+    const allNotes = [
+      ...notes,
+      { ...notes[0], id: 'note-3', title: 'Gamma', path: 'Work/Gamma.md' }
+    ] as any[]
+    const onLoadAll = vi.fn(async () => allNotes)
+    const onSelectionChange = vi.fn()
+
+    render(
+      <FolderTableView
+        notes={notes}
+        columns={columns}
+        selectedRowIds={new Set(['note-1', 'note-2'])}
+        hasMore
+        onLoadAll={onLoadAll}
+        onSelectionChange={onSelectionChange}
+      />
+    )
+
+    const selectAll = screen.getByRole('checkbox', { name: 'selectAll' })
+    // Even though all loaded rows are selected, more rows exist on the server.
+    expect(selectAll).toHaveAttribute('aria-checked', 'mixed')
+
+    fireEvent.click(selectAll)
+    await waitFor(() => expect(onLoadAll).toHaveBeenCalledTimes(1))
+    await waitFor(() =>
+      expect(onSelectionChange).toHaveBeenLastCalledWith(new Set(['note-1', 'note-2', 'note-3']))
+    )
+
+    onLoadAll.mockClear()
+    onSelectionChange.mockClear()
+    const grid = screen.getByRole('grid', { name: 'notesTable' })
+    fireEvent.keyDown(grid, { key: 'a', metaKey: true })
+    await waitFor(() => expect(onLoadAll).toHaveBeenCalledTimes(1))
+    await waitFor(() =>
+      expect(onSelectionChange).toHaveBeenLastCalledWith(new Set(['note-1', 'note-2', 'note-3']))
+    )
+  })
+
+  it('triggers onLoadMore automatically when the viewport does not overflow and hasMore is true', () => {
+    const onLoadMore = vi.fn()
+    const origClientHeight = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientHeight')
+    const origScrollHeight = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollHeight')
+    Object.defineProperty(HTMLElement.prototype, 'clientHeight', {
+      configurable: true,
+      get: () => 600
+    })
+    Object.defineProperty(HTMLElement.prototype, 'scrollHeight', {
+      configurable: true,
+      get: () => 200
+    })
+
+    try {
+      render(
+        <FolderTableView
+          notes={notes}
+          columns={columns}
+          hasMore
+          isLoadingMore={false}
+          onLoadMore={onLoadMore}
+        />
+      )
+      expect(onLoadMore).toHaveBeenCalledTimes(1)
+    } finally {
+      if (origClientHeight) {
+        Object.defineProperty(HTMLElement.prototype, 'clientHeight', origClientHeight)
+      } else {
+        delete (HTMLElement.prototype as { clientHeight?: number }).clientHeight
+      }
+      if (origScrollHeight) {
+        Object.defineProperty(HTMLElement.prototype, 'scrollHeight', origScrollHeight)
+      } else {
+        delete (HTMLElement.prototype as { scrollHeight?: number }).scrollHeight
+      }
+    }
   })
 })
 

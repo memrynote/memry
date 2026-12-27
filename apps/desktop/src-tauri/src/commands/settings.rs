@@ -350,12 +350,15 @@ pub async fn settings_set_ai<R: Runtime>(
     {
         embedding.reset_failure();
     }
-    // `refreshNoteFold`: forget the agent detection, then every fetched note fetches again.
+    // `refreshNoteFold`: forget the agent detection, clear any persisted pause when the user
+    // explicitly touched fold settings, then every fetched note fetches again.
     if touches_fold {
         if let Some(agents) = app.try_state::<Arc<FoldAgents>>() {
             agents.reset();
         }
         if let Some(fold) = app.try_state::<Arc<FoldService>>() {
+            let fold_clear = fold.inner().clone();
+            let _ = tokio::task::spawn_blocking(move || fold_clear.clear_pause()).await;
             fold.refresh();
         }
     }

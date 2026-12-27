@@ -27,10 +27,12 @@ pub(crate) fn prop<'a>(value: &'a Json, key: &str) -> Option<&'a Json> {
 /// `true` when `key` is a canonical array index (`"0"`, `"17"`, below 2^32 - 1),
 /// which a JS object lists first, in ascending order.
 fn is_array_index(key: &str) -> Option<u32> {
-    if key.is_empty() || (key.len() > 1 && key.starts_with('0')) {
+    let bytes = key.as_bytes();
+    let &first = bytes.first()?;
+    if !first.is_ascii_digit() || (bytes.len() > 1 && first == b'0') {
         return None;
     }
-    if !key.bytes().all(|b| b.is_ascii_digit()) {
+    if !bytes[1..].iter().all(u8::is_ascii_digit) {
         return None;
     }
     key.parse::<u32>().ok().filter(|n| *n != u32::MAX)
@@ -135,7 +137,9 @@ fn reorder_deep(value: &mut Json) {
         }
         Json::Array(items) => items.iter_mut().for_each(reorder_deep),
         // JS holds `-0`, and every JSON text it writes prints `0`.
-        Json::Number(n) if n.as_f64().is_some_and(|x| x == 0.0 && x.is_sign_negative()) => {
+        Json::Number(n)
+            if n.is_f64() && n.as_f64().is_some_and(|x| x == 0.0 && x.is_sign_negative()) =>
+        {
             *value = Json::from(0);
         }
         _ => {}

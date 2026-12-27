@@ -122,7 +122,10 @@ export interface ProjectDeletedEvent {
 type TaskMutationResponse = Promise<TaskCreateResponse>
 /** `nextOccurrence`: the task a repeating completion created, null when none was. */
 type TaskCompleteResponse = Promise<
-  TaskCreateResponse & { nextOccurrence?: { id: string; dueDate: string } | null }
+  TaskCreateResponse & {
+    nextOccurrence?: { id: string; dueDate: string } | null
+    nextOccurrenceTask?: Task | null
+  }
 >
 type StatusMutationResponse = Promise<{ success: boolean; status: Status | null; error?: string }>
 type ProjectMutationResponse = Promise<{

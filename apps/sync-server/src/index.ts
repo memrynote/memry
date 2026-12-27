@@ -23,6 +23,7 @@ import {
   cleanupExpiredGoogleCalendarChannels,
   cleanupExpiredLinkingSessions,
   cleanupExpiredOtpCodes,
+  cleanupExpiredRefreshTokens,
   cleanupDeletedDocumentBodies,
   cleanupExpiredTombstones,
   cleanupExpiredUploadSessions,
@@ -282,6 +283,7 @@ const scheduled: ExportedHandlerScheduledHandler<Bindings> = async (event, env, 
     ['cleanup_expired_gcal_channels', cleanupExpiredGoogleCalendarChannels(env.DB)],
     ['cleanup_stale_identify_sessions', cleanupStaleIdentifySessions(env.DB)],
     ['cleanup_expired_bootstrap_sessions', cleanupExpiredBootstrapSessions(env.DB)],
+    ['cleanup_expired_refresh_tokens', cleanupExpiredRefreshTokens(env.DB)],
     // Pack backfill (#1839) rides the 6-hourly trigger: it enqueues bounded
     // per-vault backfill messages and the queue consumer builds (#5278, see
     // pack-backfill.ts), resumed via watermarks until every vault is packed.

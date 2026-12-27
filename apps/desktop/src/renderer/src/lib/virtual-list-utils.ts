@@ -1,7 +1,7 @@
 import type { Task } from '@/data/task-model'
 import type { Project, Status, SortField, SortDirection } from '@/data/tasks-data'
 import { groupTasksByStatus, type TaskGroupByStatus } from '@/lib/task-utils'
-import { getTopLevelTasks, getSubtasks, hasSubtasks } from '@/lib/subtask-utils'
+import { buildSubtasksMap, getTopLevelTasks, getSubtasks, hasSubtasks } from '@/lib/subtask-utils'
 import { groupTasksForSort } from '@/lib/task-grouping'
 import type { TaskNoteIndex } from '@/lib/task-note-index'
 
@@ -75,7 +75,7 @@ export const ITEM_HEIGHTS = {
 export const estimateItemHeight = (
   item: VirtualItem,
   expandedIds: Set<string>,
-  allTasks: Task[]
+  _allTasks?: Task[]
 ): number => {
   switch (item.type) {
     case 'status-header':
@@ -91,8 +91,9 @@ export const estimateItemHeight = (
       if (!expandedIds.has(item.task.id)) {
         return ITEM_HEIGHTS['parent-task-collapsed']
       }
-      const subtasks = allTasks.filter((t) => t.parentId === item.task.id)
-      return ITEM_HEIGHTS['parent-task-collapsed'] + subtasks.length * ITEM_HEIGHTS['subtask-row']
+      return (
+        ITEM_HEIGHTS['parent-task-collapsed'] + item.subtasks.length * ITEM_HEIGHTS['subtask-row']
+      )
     }
 
     default:
@@ -123,18 +124,20 @@ export const flattenTasksFlat = (
   projects: Project[],
   allTasks: Task[],
   getOrderedTasks?: (sectionId: string, tasks: Task[]) => Task[],
-  everyTaskIsARow = false
+  everyTaskIsARow = false,
+  subtasksByParent?: ReadonlyMap<string, Task[]>
 ): VirtualItem[] => {
   const items: VirtualItem[] = []
   const raw = rowTasks(tasks, everyTaskIsARow)
   const topLevelTasks = getOrderedTasks ? getOrderedTasks('flat', raw) : raw
   const projectMap = new Map(projects.map((p) => [p.id, p]))
+  const subtasksMap = subtasksByParent ?? buildSubtasksMap(allTasks)
 
   topLevelTasks.forEach((task) => {
     const project = projectMap.get(task.projectId)
     if (!project) return
 
-    const subtasks = getSubtasks(task.id, allTasks)
+    const subtasks = getSubtasks(task.id, allTasks, subtasksMap)
     if (isParentRow(task, subtasks, everyTaskIsARow)) {
       items.push({
         id: `parent-task-${task.id}`,
@@ -168,11 +171,13 @@ export const flattenTasksByStatus = (
   _expandedIds: Set<string>,
   allTasks: Task[],
   preserveOrder: boolean = false,
-  getOrderedTasks?: (sectionId: string, tasks: Task[]) => Task[]
+  getOrderedTasks?: (sectionId: string, tasks: Task[]) => Task[],
+  subtasksByParent?: ReadonlyMap<string, Task[]>
 ): VirtualItem[] => {
   const items: VirtualItem[] = []
   const topLevelTasks = getTopLevelTasks(tasks)
   const groupedTasks = groupTasksByStatus(topLevelTasks, project.statuses, preserveOrder)
+  const subtasksMap = subtasksByParent ?? buildSubtasksMap(allTasks)
 
   groupedTasks.forEach((group: TaskGroupByStatus) => {
     const orderedGroupTasks = getOrderedTasks
@@ -190,7 +195,7 @@ export const flattenTasksByStatus = (
       const taskHasSubtasks = hasSubtasks(task)
 
       if (taskHasSubtasks) {
-        const subtasks = getSubtasks(task.id, allTasks)
+        const subtasks = getSubtasks(task.id, allTasks, subtasksMap)
         items.push({
           id: `parent-task-${task.id}`,
           type: 'parent-task',
@@ -228,17 +233,26 @@ export const flattenTasksGrouped = (
   getOrderedTasks?: (sectionId: string, tasks: Task[]) => Task[],
   /** Only the `folder` and `note` grouping modes read this. */
   noteIndex?: TaskNoteIndex,
-  everyTaskIsARow = false
+  everyTaskIsARow = false,
+  subtasksByParent?: ReadonlyMap<string, Task[]>
 ): VirtualItem[] => {
   const rows = rowTasks(tasks, everyTaskIsARow)
   const groups = groupTasksForSort(rows, sortField, sortDirection, projects, noteIndex)
 
   if (groups.length === 0) {
-    return flattenTasksFlat(tasks, projects, allTasks, getOrderedTasks, everyTaskIsARow)
+    return flattenTasksFlat(
+      tasks,
+      projects,
+      allTasks,
+      getOrderedTasks,
+      everyTaskIsARow,
+      subtasksByParent
+    )
   }
 
   const items: VirtualItem[] = []
   const projectMap = new Map(projects.map((p) => [p.id, p]))
+  const subtasksMap = subtasksByParent ?? buildSubtasksMap(allTasks)
 
   groups.forEach((group) => {
     const isCollapsed = collapsedGroups?.has(group.key) ?? false
@@ -264,7 +278,7 @@ export const flattenTasksGrouped = (
       const project = projectMap.get(task.projectId)
       if (!project) return
 
-      const subtasks = getSubtasks(task.id, allTasks)
+      const subtasks = getSubtasks(task.id, allTasks, subtasksMap)
       if (isParentRow(task, subtasks, everyTaskIsARow)) {
         items.push({
           id: `parent-task-${task.id}`,

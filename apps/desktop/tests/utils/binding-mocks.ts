@@ -305,7 +305,12 @@ export const commands = {
 
   foldRun: vi.fn(async () => undefined),
   foldRetry: vi.fn(async () => null),
-  foldGetLastRun: vi.fn(async () => ({ status: 'idle', noteId: null })),
+  foldGetLastRun: vi.fn(async () => ({
+    status: 'idle',
+    noteId: null,
+    pauseReason: null,
+    pauseDetail: null
+  })),
   aiGetModelStatus: vi.fn(() =>
     Promise.resolve({
       name: 'EmbeddingGemma 2',
@@ -496,6 +501,9 @@ export const events = {
   projectCreatedEvent: event(),
   projectUpdatedEvent: event(),
   projectDeletedEvent: event(),
+  templateCreatedEvent: event(),
+  templateUpdatedEvent: event(),
+  templateDeletedEvent: event(),
   vaultIndexRecoveredEvent: event(),
   localeChangedEvent: event(),
   settingsOpenSectionEvent: event(),

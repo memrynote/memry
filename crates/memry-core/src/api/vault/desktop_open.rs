@@ -26,7 +26,8 @@ impl Vault {
         options: OpenOptions,
         warn: impl FnOnce(MissingQuarantine),
     ) -> Result<Self, StorageError> {
-        let db = open_data_reporting(&Path::new(&directory).join("data.db"), options, warn)?;
+        let (db, integrity_deferred) =
+            open_data_reporting(&Path::new(&directory).join("data.db"), options, warn)?;
         let id = db.call_blocking(crate::storage::vault_identity::resolve)?;
         reconcile_pdf_sidecars_on_open(&db, &directory)?;
         Ok(Self {
@@ -39,7 +40,14 @@ impl Vault {
             excluded: Default::default(),
             at_rest_key: AtRestKey::default(),
             task_status: StatusFollow::default(),
+            integrity_deferred,
         })
+    }
+
+    /// True when [`Vault::open_reporting`] deferred synchronous `PRAGMA quick_check(1)`
+    /// because a valid clean-close sentinel matched `data.db`. Not on the FFI surface.
+    pub fn integrity_deferred(&self) -> bool {
+        self.integrity_deferred
     }
 }
 

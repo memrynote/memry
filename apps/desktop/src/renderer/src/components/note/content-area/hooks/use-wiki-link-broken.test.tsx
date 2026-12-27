@@ -133,6 +133,8 @@ describe('useWikiLinkBroken', () => {
     mocks.linksChangedCallbacks.length = 0
     mocks.renamedCallbacks.length = 0
     mocks.deletedCallbacks.length = 0
+    mocks.resolveHighlightRef.mockReset()
+    mocks.highlightChangedCallbacks.length = 0
   })
 
   afterEach(() => {
@@ -228,6 +230,56 @@ describe('useWikiLinkBroken', () => {
     mocks.highlightChangedCallbacks.forEach((cb) => cb())
     await flushResolve()
 
+    expect(brokenTargetsOf(editor._tiptapEditor.view.state)).toEqual([])
+  })
+
+  it('clears stale broken-link decorations after Activity hide -> reveal when the target is created while hidden', async () => {
+    mocks.resolveTitles.mockResolvedValue({ Missing: null })
+    const editor = editorWith(['Missing'])
+
+    const first = renderHook(() => useWikiLinkBroken(editor))
+    await flushResolve()
+    expect(brokenTargetsOf(editor._tiptapEditor.view.state)).toEqual(['Missing'])
+
+    // <Activity mode="hidden">: effect cleans up while the pre-registered plugin keeps its state.
+    first.unmount()
+    expect(brokenTargetsOf(editor._tiptapEditor.view.state)).toEqual(['Missing'])
+
+    // Target note is created while hidden, then <Activity mode="visible"> re-runs the hook.
+    mocks.resolveTitles.mockResolvedValue({
+      Missing: { id: 'nte_missing', path: 'Missing.md' }
+    })
+    renderHook(() => useWikiLinkBroken(editor))
+    await flushResolve()
+
+    expect(brokenTargetsOf(editor._tiptapEditor.view.state)).toEqual([])
+  })
+
+  it('clears stale object-chip decorations after Activity hide -> reveal when object identity disappears while hidden', async () => {
+    mocks.resolveTitles.mockResolvedValue({
+      Alice: { id: 'nte_alice', path: 'Alice.md' }
+    })
+    const editor = editorWith(['Alice'])
+    const personLook = {
+      color: '#5b8def',
+      icon: 'P',
+      tag: 'person',
+      avatar: true
+    }
+
+    const first = renderHook(() => useWikiLinkBroken(editor, () => personLook))
+    await flushResolve()
+    expect(
+      WIKI_LINK_BROKEN_PLUGIN_KEY.getState(editor._tiptapEditor.view.state)?.objects.size
+    ).toBe(1)
+
+    first.unmount()
+    renderHook(() => useWikiLinkBroken(editor, () => null))
+    await flushResolve()
+
+    expect(
+      WIKI_LINK_BROKEN_PLUGIN_KEY.getState(editor._tiptapEditor.view.state)?.objects.size
+    ).toBe(0)
     expect(brokenTargetsOf(editor._tiptapEditor.view.state)).toEqual([])
   })
 })

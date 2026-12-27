@@ -1,0 +1,9 @@
+# script=hangul condition=idle candidate=B
+step=0 call=setComposingText("ㅎ", 1) text="ㅎ" sel=1..1 composing=true expectedComposing=true
+step=1 call=setComposingText("하", 1) text="하" sel=1..1 composing=true expectedComposing=true
+step=2 call=setComposingText("한", 1) text="한" sel=1..1 composing=true expectedComposing=true
+step=3 call=commitText("한", 1) text="한" sel=1..1 composing=false expectedComposing=false
+step=4 call=setComposingText("ㄱ", 1) text="한ㄱ" sel=2..2 composing=true expectedComposing=true
+step=5 call=setComposingText("그", 1) text="한그" sel=2..2 composing=true expectedComposing=true
+step=6 call=setComposingText("글", 1) text="한글" sel=2..2 composing=true expectedComposing=true
+step=7 call=finishComposingText() text="한글" sel=2..2 composing=false expectedComposing=false

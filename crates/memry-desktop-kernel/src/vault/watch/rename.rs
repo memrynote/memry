@@ -132,6 +132,11 @@ impl RenameTracker {
         due.into_iter().filter_map(|seq| self.take(seq)).collect()
     }
 
+    /// The earliest expiry of any live pending delete, or `None` when none is timed.
+    pub fn next_expiry(&self) -> Option<Instant> {
+        self.entries.values().filter_map(|e| e.expires).min()
+    }
+
     /// What a batch's adds left unclaimed, in tracking order.
     pub fn settle(&mut self, batch: Batch) -> Vec<Pending> {
         let seqs: Vec<u64> = self

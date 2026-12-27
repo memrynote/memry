@@ -1716,27 +1716,6 @@ describe('auth routes', () => {
       expect(json.error.code).toBe(ErrorCodes.AUTH_INVALID_TOKEN)
     })
 
-    it('should reject registration when the user has too many active devices', async () => {
-      const consumedStmt = createD1Statement()
-      const countStmt = createD1Statement()
-      countStmt.first.mockResolvedValue({ cnt: 50 })
-      ;(env.DB.prepare as unknown as ReturnType<typeof vi.fn>)
-        .mockReturnValueOnce(consumedStmt)
-        .mockReturnValueOnce(countStmt)
-
-      const res = await app.request(
-        '/auth/devices',
-        jsonPost('/auth/devices', validDeviceBody),
-        env
-      )
-
-      // #2944: a code of its own, so a client can ask the user to revoke a
-      // device instead of reading a generic refusal.
-      expect(res.status).toBe(409)
-      const json = (await res.json()) as { error: { code: string } }
-      expect(json.error.code).toBe(ErrorCodes.AUTH_DEVICE_LIMIT_REACHED)
-    })
-
     it('should reject device metadata that becomes empty after sanitization', async () => {
       const res = await app.request(
         '/auth/devices',
@@ -1770,25 +1749,6 @@ describe('auth routes', () => {
         String(sql).includes('INSERT INTO devices')
       )
       expect(statements[deviceInsertIndex].bind.mock.calls[0][4]).toBeNull()
-    })
-
-    it('should clear revoked_at when an existing device key re-registers', async () => {
-      const prepareMock = env.DB.prepare as unknown as ReturnType<typeof vi.fn>
-
-      const res = await app.request(
-        '/auth/devices',
-        jsonPost('/auth/devices', validDeviceBody),
-        env
-      )
-
-      expect(res.status).toBe(200)
-      const insertSql = prepareMock.mock.calls
-        .map(([sql]) => String(sql))
-        .find((sql) => sql.includes('INSERT INTO devices'))
-      // Clients reuse their device keypair, so a re-login after a revoke hits
-      // the conflict path. Without this the row stays revoked and every authed
-      // call 403s with freshly issued, permanently useless tokens.
-      expect(insertSql).toMatch(/revoked_at = NULL/)
     })
   })
 

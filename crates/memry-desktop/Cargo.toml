@@ -376,6 +376,10 @@ name = "zip_import_streaming"
 path = "tests/zip_import_streaming.rs"
 
 [[test]]
+name = "streaming_importers_memory"
+path = "tests/streaming_importers_memory.rs"
+
+[[test]]
 name = "large_file_memory"
 path = "tests/large_file_memory.rs"
 
@@ -446,3 +450,11 @@ path = "tests/watch_perf.rs"
 [[test]]
 name = "writeback_crash"
 path = "tests/writeback_crash.rs"
+
+[[test]]
+name = "export_html_memory"
+path = "tests/export_html_memory.rs"
+
+[[test]]
+name = "attachment_streaming_memory"
+path = "tests/attachment_streaming_memory.rs"

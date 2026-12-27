@@ -14,7 +14,7 @@ use memry_core::storage::repositories::instants::to_iso8601;
 use memry_desktop::ai::settings as ai_settings;
 use serde_json::{Value, json};
 
-use crate::context::VaultContext;
+use crate::context::{VaultContext, storage_error};
 use crate::output::print;
 use crate::parse::ParsedCli;
 use crate::values::{parse_object_value, require_first};
@@ -112,7 +112,7 @@ pub fn run(parsed: &ParsedCli, io: &mut dyn CliIo, vault: &VaultContext) -> CliR
 }
 
 fn failed(error: memry_core::api::errors::StorageError) -> CliError {
-    CliError(error.to_string())
+    storage_error(error)
 }
 
 fn known(name: &str) -> Result<(), CliError> {
@@ -133,8 +133,11 @@ pub fn group(reader: &SettingsReader, name: &str) -> Result<Value, CliError> {
         "graphViews" => json!({ "views": [], "lastState": null }),
         "tagSearches" => json!({ "searches": [] }),
         _ => {
-            let peek = memry_desktop::settings::peek_group(reader, name)
-                .map_err(|error| CliError(error.to_string()))?;
+            let peek = memry_desktop::settings::peek_group(reader, name).map_err(|error| {
+                storage_error(memry_core::api::errors::StorageError::Failed {
+                    what: error.to_string(),
+                })
+            })?;
             if peek.unreadable {
                 warn_unreadable(name);
             }

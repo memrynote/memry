@@ -29,13 +29,15 @@
 //! is why neither [`outbox::defer`] nor [`outbox::ack`] is reached on those
 //! branches.
 
+use std::collections::HashSet;
 use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 
 use serde_json::{Value as Json, json};
 
 use crate::api::errors::{ApiError, StorageError};
+use crate::crdt::snapshot_batch::MAX_SNAPSHOT_BATCH_ENTRIES;
 use crate::crypto::agent_envelope::AtRestKey;
-use crate::crypto::agent_payload::{HELD_REASON, open_payload};
 use crate::domain::notes::failed;
 use crate::domain::property_admin;
 use crate::protocol::envelope::{EnvelopeError, SyncOperation};
@@ -45,17 +47,18 @@ use crate::protocol::http::{
 use crate::protocol::types::Declaration;
 use crate::storage::Db;
 use crate::storage::nested_tx;
-use crate::storage::repositories::projectors::agent::is_sealed_pending;
-use crate::storage::repositories::sync_items::{self, SyncItemRow};
+use crate::storage::repositories::sync_items::SyncItemRow;
 
 mod answer;
 mod ceiling;
 mod crdt;
+mod crdt_batch;
+mod crdt_batch_store;
 mod delete_wins;
 mod flush;
-mod gate;
 mod offline;
 mod pre_push_hook;
+mod preflight;
 mod republish;
 mod settle;
 mod tombstone_intent;
@@ -63,6 +66,7 @@ mod wave;
 
 use super::outbox::{self, Batch, Collapsed, OutboxRow};
 use super::pull::PullLoop;
+use super::self_pushed::SelfPushedCursors;
 use super::{crypto_batch::off_runtime, hardening::manifest};
 use answer::{is_5xx, rejection_reason, retry_at, string_set};
 use ceiling::BatchCeiling;
@@ -153,10 +157,8 @@ pub struct PushReport {
     pub deleted_locally: usize,
 }
 
-/// What [`PushCoordinator::build`] made of one queued row.
+/// What [`PushCoordinator::without_row`] made of a row with no live tombstoned row.
 enum Built {
-    /// Read and opened, sealed with the rest of the batch.
-    Ready(Box<PendingRecord>),
     Retired(String),
     Held(String),
     /// A kept delete whose row was not tombstoned pulled its id and is now:
@@ -190,6 +192,12 @@ pub struct PushCoordinator {
     defer_unchecked: bool,
     /// §5.6's ceiling, lowered by a 5xx and raised by clean pushes.
     ceiling: BatchCeiling,
+    /// Snapshot-batch ceiling (starts at 50, halves on 5xx/413 down to 1).
+    crdt_ceiling: BatchCeiling,
+    /// Latched on 404 from `POST /sync/crdt/snapshot/batch`.
+    crdt_batch_unsupported: AtomicBool,
+    /// Contiguous self-authored push cursors shared with `PullLoop`.
+    self_pushed: Option<Arc<SelfPushedCursors>>,
     pre_push: pre_push_hook::PrePushHooks,
     /// Told each item parked or retired as too large ([`Self::with_observers`]).
     observers: Option<Arc<super::driver::Observers>>,
@@ -217,9 +225,19 @@ impl PushCoordinator {
             pull: None,
             defer_unchecked: false,
             ceiling: BatchCeiling::default(),
+            crdt_ceiling: BatchCeiling::with_max(MAX_SNAPSHOT_BATCH_ENTRIES),
+            crdt_batch_unsupported: AtomicBool::new(false),
+            self_pushed: None,
             pre_push: Default::default(),
             observers: None,
         }
+    }
+
+    /// Shares contiguous self-authored push cursors with [`PullLoop`] so
+    /// multi-pass uploads skip re-pulling their own records.
+    pub fn with_self_pushed(mut self, self_pushed: Arc<SelfPushedCursors>) -> Self {
+        self.self_pushed = Some(self_pushed);
+        self
     }
 
     /// The `X-Memry-Vault-Id` header's value, when a vault is selected (§5.2).
@@ -280,7 +298,12 @@ impl PushCoordinator {
         let mut deferred_docs: Vec<String> = Vec::new();
         // Record rows a pre-push hook deferred in this wave: one try per wave.
         let mut waiting = pre_push_hook::WaveDeferrals::default();
-        for _ in 0..MAX_PUSH_ITERATIONS {
+        let mut iterations: u32 = 0;
+        if !bodies {
+            self.drain_fresh_crdt_batches(&mut deferred_docs, &mut iterations, &mut report)
+                .await?;
+        }
+        while iterations < MAX_PUSH_ITERATIONS {
             let rows = waiting.rows.clone();
             let Some(batch) = self.claim_batch(&deferred_docs, rows).await? else {
                 break;
@@ -289,7 +312,8 @@ impl PushCoordinator {
             if bodies && matches!(batch, Batch::Records { .. }) {
                 break;
             }
-            report.iterations += 1;
+            iterations += 1;
+            report.iterations = iterations;
             match batch {
                 Batch::Crdt {
                     item_type,
@@ -310,6 +334,7 @@ impl PushCoordinator {
                 }
             }
         }
+        report.iterations = iterations;
         report.batch_ceiling = self.batch_ceiling();
         report.halvings = self.ceiling.halvings();
         Ok(report)
@@ -321,46 +346,7 @@ impl PushCoordinator {
         items: Vec<Collapsed>,
         report: &mut PushReport,
     ) -> Result<(), PushError> {
-        let mut ready: Vec<(Collapsed, PendingRecord)> = Vec::with_capacity(items.len());
-        for item in items {
-            if self.held_for_unknown_signer(&item).await? {
-                continue;
-            }
-            match self.applies_kept_marker(&item).await {
-                Ok(true) => {
-                    report.deleted_locally += 1;
-                    continue;
-                }
-                Ok(false) => {}
-                Err(error) => {
-                    self.defer_unsettled(&item, &error.to_string()).await?;
-                    report.rejected += 1;
-                    continue;
-                }
-            }
-            match self.build(&item).await? {
-                Built::Ready(pending) => ready.push((item, *pending)),
-                // A sealed agent row that does not open waits: no key is
-                // installed, or a sealed key fails under the installed one
-                // (another key, an unknown envelope version, altered bytes).
-                // Retiring it would lose it, and sending it would spread the
-                // envelope text as the value.
-                Built::Held(reason) => {
-                    let ids = item.ids();
-                    let at = retry_at(now_ms(), item.row.attempt_count);
-                    report.held += ids.len();
-                    self.db
-                        .call(move |conn| outbox::defer(conn, &ids, &reason, Some(at)))
-                        .await?;
-                }
-                // §A.2: two rows retire forever rather than retrying — a row
-                // whose payload cannot be parsed, and a row rejected as too
-                // large. Both are acked locally with a recorded reason,
-                // because a retry reproduces the same failure for ever.
-                Built::Retired(reason) => self.retire(&item, reason, report).await?,
-                Built::Refetched => {}
-            }
-        }
+        let ready = self.preflight_records(items, report).await?;
         let ready = self.republish_bodies(ready, report).await?;
         let mut sealed: Vec<Json> = Vec::with_capacity(ready.len());
         let mut sent: Vec<Collapsed> = Vec::with_capacity(ready.len());
@@ -402,8 +388,10 @@ impl PushCoordinator {
         self.ceiling.answered(sent.len());
 
         let accepted = string_set(&body, "accepted");
+        let max_cursor = body.get("maxCursor").and_then(Json::as_i64).unwrap_or(0);
         let now = now_ms();
         let mut acked: Vec<i64> = Vec::new();
+        let mut accepted_non_delete: HashSet<(String, String)> = HashSet::new();
         let mut deferred: Vec<(Vec<i64>, String, i64)> = Vec::new();
         let mut deleted_there: Vec<(String, String)> = Vec::new();
         let mut lost: Vec<Collapsed> = Vec::new();
@@ -417,6 +405,9 @@ impl PushCoordinator {
         for (item, shared) in sent.into_iter().zip(shared) {
             let key = item.row.item_id.clone();
             if accepted.iter().any(|id| id == &key) {
+                if item.row.op != outbox::OP_DELETE {
+                    accepted_non_delete.insert((item.row.item_type.clone(), key));
+                }
                 acked.extend(item.ids());
                 continue;
             }
@@ -465,50 +456,10 @@ impl PushCoordinator {
                 tx.commit().map_err(failed)
             })
             .await?;
+        if let Some(tracker) = &self.self_pushed {
+            tracker.note_record_push(accepted.len(), max_cursor, accepted_non_delete);
+        }
         self.settle_delete_wins(lost, report).await
-    }
-
-    /// Reads the live row and seals it, or names why the row retires or waits.
-    async fn build(&self, item: &Collapsed) -> Result<Built, PushError> {
-        let item_type = item.row.item_type.clone();
-        let item_id = item.row.item_id.clone();
-        let device = self.clock_device.clone();
-        let loaded = self
-            .db
-            .call(move |conn| {
-                offline::rebind(conn, &item_type, &item_id, &device, now_ms())?;
-                let row = sync_items::load(conn, &item_type, &item_id)?;
-                Ok((row, is_sealed_pending(conn, &item_type, &item_id)?))
-            })
-            .await?;
-        let (Some(row), sealed_pending) = loaded else {
-            return self.without_row(&item.row).await;
-        };
-        if let Some(built) = self.gate(&item.row, &row).await? {
-            return Ok(built);
-        }
-        let operation = match operation_of(&item.row) {
-            Some(operation) => operation,
-            None => {
-                return Ok(Built::Retired(format!(
-                    "unknown outbox op `{}`",
-                    item.row.op
-                )));
-            }
-        };
-        let mut row = row;
-        if let Some(payload) = &row.payload {
-            match open_payload(&row.item_type, payload, sealed_pending, &self.at_rest) {
-                Ok(Some(opened)) => row.payload = Some(opened),
-                Ok(None) => {}
-                Err(error) => return Ok(Built::Held(format!("{HELD_REASON}: {error}"))),
-            }
-        }
-        let pending = PendingRecord { operation, row };
-        if let Some(reason) = settle::undeletes(&pending) {
-            return Ok(Built::Retired(reason));
-        }
-        Ok(Built::Ready(Box::new(pending)))
     }
 
     /// Seals a batch on `spawn_blocking`: encryption and signing over a page
