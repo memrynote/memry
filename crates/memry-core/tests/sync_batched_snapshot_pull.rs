@@ -6,9 +6,11 @@
 //! time (`start_paused = true`), never wall-clock upper bounds.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
+
+use tokio::sync::Notify;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
@@ -162,6 +164,10 @@ struct BatchServerState {
     drop_after_requests: Option<usize>,
     /// Remaining 429s to inject on `POST /sync/crdt/snapshots/batch`.
     snapshot_batch_429s: usize,
+    bootstrap_issued: usize,
+    close_tokens: Vec<Option<String>>,
+    /// When set, `POST /sync/pull` parks on this notify until released or aborted.
+    pull_hold: Option<(usize, Arc<Notify>, Arc<Notify>)>,
     total_requests: usize,
     pull_in_flight: usize,
     max_pull_in_flight: usize,
@@ -169,8 +175,17 @@ struct BatchServerState {
     max_body_in_flight: usize,
 }
 
+struct ActivePullGuard(Arc<AtomicUsize>);
+
+impl Drop for ActivePullGuard {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
 struct BatchServer {
     state: Mutex<BatchServerState>,
+    active_pulls: Arc<AtomicUsize>,
     delay_ms: u64,
 }
 
@@ -181,6 +196,7 @@ impl BatchServer {
                 bootstrap_status: 200,
                 ..BatchServerState::default()
             }),
+            active_pulls: Arc::new(AtomicUsize::new(0)),
             delay_ms,
         })
     }
@@ -245,8 +261,12 @@ impl Transport for BatchServer {
 
         let is_pull = route == "POST /sync/pull";
         let is_body = route.contains("/sync/crdt/");
+        let _active_pull = is_pull.then(|| {
+            self.active_pulls.fetch_add(1, Ordering::SeqCst);
+            ActivePullGuard(Arc::clone(&self.active_pulls))
+        });
 
-        {
+        let pull_hold = {
             let mut s = self.state.lock().unwrap();
             s.total_requests += 1;
             *s.routes.entry(route.clone()).or_insert(0) += 1;
@@ -267,6 +287,14 @@ impl Transport for BatchServer {
                 s.body_in_flight += 1;
                 s.max_body_in_flight = s.max_body_in_flight.max(s.body_in_flight);
             }
+            if is_pull { s.pull_hold.clone() } else { None }
+        };
+
+        if let Some((target, ready, release)) = pull_hold {
+            if self.active_pulls.load(Ordering::SeqCst) >= target {
+                ready.notify_waiters();
+            }
+            release.notified().await;
         }
 
         if self.delay_ms > 0 {
@@ -283,18 +311,30 @@ impl Transport for BatchServer {
 
         match (req.method.as_str(), clean) {
             ("POST", "/sync/bootstrap") => match s.bootstrap_status {
-                200 => response(
-                    200,
-                    &json!({"session": {"token": "boot-tok", "expiresAt": 4_000_000_000i64}, "tailCursor": 100})
-                        .to_string(),
-                ),
+                200 => {
+                    s.bootstrap_issued += 1;
+                    let token = if s.bootstrap_issued == 1 {
+                        "boot-tok".to_owned()
+                    } else {
+                        format!("boot-tok-{}", s.bootstrap_issued)
+                    };
+                    response(
+                        200,
+                        &json!({"session": {"token": token, "expiresAt": 4_000_000_000i64}, "tailCursor": 100})
+                            .to_string(),
+                    )
+                }
                 status => response(
                     status,
                     &json!({"error": {"code": "BOOTSTRAP_UNAVAILABLE", "message": "unavailable"}})
                         .to_string(),
                 ),
             },
-            ("POST", "/sync/bootstrap/close") => response(200, r#"{"success":true}"#),
+            ("POST", "/sync/bootstrap/close") => {
+                s.close_tokens
+                    .push(req.headers.get(BOOTSTRAP_TOKEN_HEADER).cloned());
+                response(200, r#"{"success":true}"#)
+            }
             ("GET", "/sync/changes") => {
                 let items: Vec<Json> = s
                     .notes
@@ -381,7 +421,10 @@ impl Transport for BatchServer {
                     });
                 }
                 if s.snapshot_batch_404 {
-                    response(404, r#"{"error":{"code":"NOT_FOUND","message":"no route"}}"#)
+                    response(
+                        404,
+                        r#"{"error":{"code":"NOT_FOUND","message":"no route"}}"#,
+                    )
                 } else {
                     let parsed: Json =
                         serde_json::from_slice(req.body.as_deref().unwrap_or(b"{}")).unwrap();
@@ -864,5 +907,132 @@ async fn corrupt_snapshot_is_isolated_and_batch_commit_preserves_stop_at_gap_and
     assert!(
         !db.call_blocking(|c| body_debt::is_owed(c, "note000009"))
             .unwrap()
+    );
+}
+
+#[tokio::test]
+async fn dropping_pipelined_metadata_pass_aborts_in_flight_tasks_and_allows_immediate_resume() {
+    let dir = support::scratch_dir("cancel-metadata-pass-and-resume");
+    let db = open_data(&dir.path().join("data.db")).expect("db");
+    let (pub_key, secret) = sodium::sign_seed_keypair(&[18u8; 32]).expect("kp");
+    let server = BatchServer::new(0);
+    let payloads = server.seed_snapshots(400, &secret);
+    let ready = Arc::new(Notify::new());
+    let release = Arc::new(Notify::new());
+    server.state.lock().unwrap().pull_hold = Some((
+        METADATA_CONCURRENCY_ELEVATED,
+        Arc::clone(&ready),
+        Arc::clone(&release),
+    ));
+    let bootstrap = Arc::new(BootstrapClient::new(server.http()));
+
+    // Poll the first sync until all 4 pipelined metadata chunks are in flight, then drop it.
+    let first = build_first_sync(
+        &db,
+        &server,
+        payloads.clone(),
+        pub_key.clone(),
+        Arc::clone(&bootstrap),
+    );
+    {
+        let mut run = Box::pin(first.run(NOW_MS));
+        tokio::select! {
+            _ = &mut run => panic!("run should stay parked on pull_hold"),
+            _ = ready.notified() => {}
+        }
+        assert_eq!(
+            server.active_pulls.load(Ordering::SeqCst),
+            METADATA_CONCURRENCY_ELEVATED
+        );
+        // Drop the in-flight first sync future: AbortOnDrop aborts all 4 spawned tasks,
+        // and OpenSession::drop synchronously detaches the session before spawning close.
+        drop(run);
+    }
+
+    // Immediate resume BEFORE any yield must re-arm bootstrap instead of racing spawned close.
+    assert!(
+        bootstrap.prepare_for_resume(),
+        "OpenSession::drop detached session synchronously"
+    );
+
+    // Yield to let Tokio drop the aborted fetch_id_chunk tasks and run the spawned close.
+    for _ in 0..32 {
+        if server.active_pulls.load(Ordering::SeqCst) == 0 {
+            break;
+        }
+        tokio::task::yield_now().await;
+    }
+    assert_eq!(
+        server.active_pulls.load(Ordering::SeqCst),
+        0,
+        "all 4 spawned metadata_pass tasks aborted on drop"
+    );
+
+    // Unblock pulls and run the resumed first sync on the same BootstrapClient.
+    server.state.lock().unwrap().pull_hold = None;
+    let resumed = build_first_sync(&db, &server, payloads, pub_key, Arc::clone(&bootstrap))
+        .run(NOW_MS + 1_000)
+        .await
+        .expect("resumed ok");
+    assert!(
+        resumed.elevated,
+        "resumed run re-acquired elevation cleanly"
+    );
+    assert_eq!(resumed.metadata_applied, 400);
+    assert_eq!(resumed.bodies.baselines, 400);
+    assert_eq!(server.count("POST /sync/bootstrap"), 2);
+
+    let close_tokens = server.state.lock().unwrap().close_tokens.clone();
+    assert!(
+        close_tokens
+            .iter()
+            .any(|t| t.as_deref() == Some("boot-tok")),
+        "spawned close sent the detached first token: {close_tokens:?}"
+    );
+    assert!(
+        close_tokens
+            .iter()
+            .any(|t| t.as_deref() == Some("boot-tok-2")),
+        "resumed run closed the second token cleanly: {close_tokens:?}"
+    );
+}
+
+#[tokio::test]
+async fn close_on_drop_detaches_session_synchronously_for_immediate_prepare_for_resume() {
+    let server = BatchServer::new(0);
+    let bootstrap = Arc::new(BootstrapClient::new(server.http()));
+    let first = bootstrap.open(1_000).await;
+    assert_eq!(
+        first.session.as_ref().map(|s| s.token.as_str()),
+        Some("boot-tok")
+    );
+
+    let guard = bootstrap.close_on_drop();
+    drop(guard);
+
+    // Zero yields between drop(guard) and prepare_for_resume() + open():
+    assert!(bootstrap.session().is_none());
+    assert!(bootstrap.prepare_for_resume());
+    let second = bootstrap.open(1_001).await;
+    assert_eq!(
+        second.session.as_ref().map(|s| s.token.as_str()),
+        Some("boot-tok-2")
+    );
+
+    // Let the background close_session from the dropped guard execute and prove it
+    // sends the first token without clearing the active second session.
+    for _ in 0..32 {
+        if server.count("POST /sync/bootstrap/close") >= 1 {
+            break;
+        }
+        tokio::task::yield_now().await;
+    }
+    assert_eq!(
+        bootstrap.session().as_ref().map(|s| s.token.as_str()),
+        Some("boot-tok-2")
+    );
+    assert_eq!(
+        server.state.lock().unwrap().close_tokens,
+        vec![Some("boot-tok".to_owned())]
     );
 }

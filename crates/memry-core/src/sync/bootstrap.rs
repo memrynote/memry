@@ -140,9 +140,9 @@ pub struct CloseOnDrop(Arc<BootstrapClient>);
 
 impl Drop for CloseOnDrop {
     fn drop(&mut self) {
-        if self.0.lock().session.is_none() {
+        let Some(session) = self.0.take_session_for_close() else {
             return;
-        }
+        };
         let Ok(runtime) = tokio::runtime::Handle::try_current() else {
             eprintln!(
                 "memry-core: a dropped run left its bootstrap session open: no runtime to close it"
@@ -150,7 +150,7 @@ impl Drop for CloseOnDrop {
             return;
         };
         let client = Arc::clone(&self.0);
-        runtime.spawn(async move { client.close().await });
+        runtime.spawn(async move { client.close_session(session).await });
     }
 }
 
@@ -386,21 +386,18 @@ impl BootstrapClient {
         }
     }
 
-    /// `POST /sync/bootstrap/close`, which §10.2 says is **idempotent**.
-    ///
-    /// Best effort and deliberately unexamined: §10.8 records that elevation
-    /// is stateless, so a closed session's token keeps elevating from its own
-    /// device until its `exp` regardless. Closing is a courtesy to the
-    /// concurrency cap, not a security boundary.
-    pub async fn close(&self) {
-        let session = {
-            let mut inner = self.lock();
-            let Some(session) = inner.session.take() else {
-                return;
-            };
-            inner.finished = true;
-            session
-        };
+    /// Synchronously detaches the held session so a dropped run cannot race
+    /// with an immediate [`Self::prepare_for_resume`] before the spawned
+    /// `/sync/bootstrap/close` request runs.
+    pub fn take_session_for_close(&self) -> Option<BootstrapSession> {
+        let mut inner = self.lock();
+        let session = inner.session.take()?;
+        inner.finished = true;
+        Some(session)
+    }
+
+    /// Sends best-effort `POST /sync/bootstrap/close` for a detached session.
+    pub async fn close_session(&self, session: BootstrapSession) {
         // The server finds the session to delete through this header alone.
         let request = self
             .request("POST", "/sync/bootstrap/close")
@@ -422,6 +419,18 @@ impl BootstrapClient {
             "memry-core: bootstrap session close failed, its slot frees at expiry {}: {failure}",
             session.expires_at
         );
+    }
+
+    /// `POST /sync/bootstrap/close`, which §10.2 says is **idempotent**.
+    ///
+    /// Best effort and deliberately unexamined: §10.8 records that elevation
+    /// is stateless, so a closed session's token keeps elevating from its own
+    /// device until its `exp` regardless. Closing is a courtesy to the
+    /// concurrency cap, not a security boundary.
+    pub async fn close(&self) {
+        if let Some(session) = self.take_session_for_close() {
+            self.close_session(session).await;
+        }
     }
 
     /// A guard that closes the session when dropped, for a run that is

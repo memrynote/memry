@@ -100,44 +100,108 @@ impl SharedRateLimit {
 
     /// Waits out any active cooldown set by a sibling worker before issuing a
     /// request. Sleeps through `HttpClient::sleep_ms` so a paused driver cuts
-    /// the wait immediately.
+    /// the wait immediately, and clears the completed cooldown window once the
+    /// sleep returns so instant/cut sleeps still charge subsequent 429 waves.
     pub(in crate::sync) async fn wait_if_paused(&self) {
-        let mut waited = None;
         loop {
-            let until = self.lock().paused_until;
-            match until {
-                Some(until) if until > Instant::now() && waited != Some(until) => {
-                    waited = Some(until);
-                    let wait = until.saturating_duration_since(Instant::now());
-                    self.http.sleep_ms(ceil_ms(wait)).await;
+            let Some(until) = self.lock().paused_until else {
+                return;
+            };
+            let now = Instant::now();
+            if until <= now {
+                let mut state = self.lock();
+                if state.paused_until == Some(until) {
+                    state.paused_until = None;
                 }
-                _ => return,
+                return;
+            }
+            let wait = until.saturating_duration_since(now);
+            self.http.sleep_ms(ceil_ms(wait)).await;
+            let mut state = self.lock();
+            if state.paused_until == Some(until) {
+                state.paused_until = None;
+                return;
             }
         }
     }
 
     /// Records a 429's cooldown if the pass still has pause budget. Returns
     /// `true` when the caller should retry after [`Self::wait_if_paused`].
+    ///
+    /// Multiple concurrent workers hitting 429 for the same cooldown window
+    /// share one pause slot rather than charging `cap` once per worker.
     pub(in crate::sync) fn record_429(&self, error: &ApiError) -> bool {
+        let Some(wait_s) = error.rate_limit_wait_s() else {
+            return false;
+        };
+        if wait_s > MAX_RATE_LIMIT_PAUSE_S {
+            return false;
+        }
         let mut state = self.lock();
+        let now = Instant::now();
+        let until = now + Duration::from_secs(wait_s);
+        if let Some(held) = state.paused_until.filter(|held| *held > now) {
+            let paused_until = held.max(until);
+            state.paused_until = Some(paused_until);
+            let delta_ms =
+                u64::try_from(paused_until.duration_since(held).as_millis()).unwrap_or(u64::MAX);
+            if delta_ms > 0 {
+                self.http.paused(delta_ms);
+            }
+            return true;
+        }
         let Some(wait) = state.pauses.take(error) else {
             return false;
         };
-        let now = Instant::now();
-        let until = now + wait;
-        let held_until = state.paused_until.filter(|held| *held > now);
-        let paused_until = held_until.map_or(until, |held| held.max(until));
-        state.paused_until = Some(paused_until);
-        let waited = paused_until.duration_since(held_until.unwrap_or(now));
+        state.paused_until = Some(now + wait);
         self.http
-            .paused(u64::try_from(waited.as_millis()).unwrap_or(u64::MAX));
+            .paused(u64::try_from(wait.as_millis()).unwrap_or(u64::MAX));
         true
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
     use super::*;
+    use crate::api::errors::TransportError;
+    use crate::protocol::http::{ClientIdentity, RequestObserver, Sleeper};
+    use crate::seams::transport::{
+        HttpRequest, HttpResponse, SocketHandle, SocketListener, SocketRequest, Transport,
+    };
+
+    struct UnusedTransport;
+
+    #[async_trait::async_trait]
+    impl Transport for UnusedTransport {
+        async fn send(&self, _req: HttpRequest) -> Result<HttpResponse, TransportError> {
+            Err(TransportError::Failed {
+                what: "unused".to_owned(),
+            })
+        }
+
+        fn open_socket(
+            &self,
+            _request: SocketRequest,
+            _listener: Arc<dyn SocketListener>,
+        ) -> Result<Arc<dyn SocketHandle>, TransportError> {
+            Err(TransportError::Failed {
+                what: "unused".to_owned(),
+            })
+        }
+    }
+
+    #[derive(Default)]
+    struct PauseRecorder(Mutex<Vec<u64>>);
+
+    impl RequestObserver for PauseRecorder {
+        fn attempt(&self, _status: Option<u16>, _elapsed_ms: u64) {}
+        fn retry(&self, _status: Option<u16>, _wait_ms: u64) {}
+        fn paused(&self, wait_ms: u64) {
+            self.0.lock().unwrap().push(wait_ms);
+        }
+    }
 
     fn rate_limited(retry_after_s: Option<u64>) -> ApiError {
         ApiError::RateLimited {
@@ -170,6 +234,73 @@ mod tests {
             RateLimitPauses::new(0).take(&rate_limited(Some(1))),
             None,
             "a read that never waits"
+        );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn concurrent_429_wave_consumes_one_pause_slot_and_skips_zero_delta_reports() {
+        let observer = Arc::new(PauseRecorder::default());
+        let http = Arc::new(
+            HttpClient::new(
+                Arc::new(UnusedTransport),
+                "https://sync.example",
+                ClientIdentity::new("desktop", "1.0.0").expect("id"),
+            )
+            .observed(observer.clone()),
+        );
+        let shared = SharedRateLimit::new(2, http);
+
+        // Four concurrent workers hit 429 in the same window: only 1 slot charged.
+        assert!(shared.record_429(&rate_limited(Some(5))));
+        assert!(shared.record_429(&rate_limited(Some(5))));
+        assert!(shared.record_429(&rate_limited(Some(4))));
+        assert!(shared.record_429(&rate_limited(Some(6))));
+        assert_eq!(*observer.0.lock().unwrap(), vec![5_000, 1_000]);
+
+        // Over-limit wait or non-429 is still rejected even during an active window.
+        assert!(!shared.record_429(&rate_limited(Some(MAX_RATE_LIMIT_PAUSE_S + 1))));
+        assert!(!shared.record_429(&ApiError::Unauthorized {
+            code: "UNAUTHORIZED".to_owned(),
+            message: "nope".to_owned(),
+        }));
+
+        // After the first window ends, a second wave consumes slot 2 (of 2).
+        tokio::time::advance(Duration::from_secs(7)).await;
+        assert!(shared.record_429(&rate_limited(Some(2))));
+        assert!(shared.record_429(&rate_limited(Some(2))));
+        assert_eq!(*observer.0.lock().unwrap(), vec![5_000, 1_000, 2_000]);
+
+        // A third wave after the second window ends exhausts cap = 2.
+        tokio::time::advance(Duration::from_secs(3)).await;
+        assert!(!shared.record_429(&rate_limited(Some(2))));
+    }
+
+    struct InstantSleeper;
+
+    #[async_trait::async_trait]
+    impl Sleeper for InstantSleeper {
+        async fn sleep_ms(&self, _ms: u64) {}
+    }
+
+    #[tokio::test]
+    async fn completed_wait_clears_window_even_when_sleeper_returns_early() {
+        let http = Arc::new(
+            HttpClient::new(
+                Arc::new(UnusedTransport),
+                "https://sync.example",
+                ClientIdentity::new("desktop", "1.0.0").expect("id"),
+            )
+            .with_sleeper(Arc::new(InstantSleeper)),
+        );
+        let shared = SharedRateLimit::new(2, http);
+
+        assert!(shared.record_429(&rate_limited(Some(5))));
+        shared.wait_if_paused().await;
+        assert!(shared.record_429(&rate_limited(Some(5))));
+        shared.wait_if_paused().await;
+        assert!(
+            !shared.record_429(&rate_limited(Some(5))),
+            "early-returning sleeper must still exhaust cap across waves"
         );
     }
 }

@@ -55,8 +55,7 @@ impl FirstSync {
         }
 
         let mut next = chunks.into_iter();
-        let mut in_flight: VecDeque<JoinHandle<Result<_, PullError>>> =
-            VecDeque::with_capacity(conc);
+        let mut in_flight: AbortOnDrop<Result<_, PullError>> = AbortOnDrop::with_capacity(conc);
         let spawn_one = |pull: &Arc<PullLoop>, ids: Vec<String>| {
             let pull = Arc::clone(pull);
             tokio::spawn(async move { pull.fetch_id_chunk(&ids).await })
@@ -68,19 +67,14 @@ impl FirstSync {
             }
         }
 
-        while let Some(handle) = in_flight.pop_front() {
-            let fetched = match handle.await {
+        while let Some(handle) = in_flight.front_mut() {
+            let outcome = handle.await;
+            in_flight.pop_front();
+            let fetched = match outcome {
                 Ok(Ok(fetched)) => fetched,
-                Ok(Err(error)) => {
-                    abort_all(in_flight);
-                    return Err(error.into());
-                }
-                Err(join) if join.is_panic() => {
-                    abort_all(in_flight);
-                    std::panic::resume_unwind(join.into_panic());
-                }
+                Ok(Err(error)) => return Err(error.into()),
+                Err(join) if join.is_panic() => std::panic::resume_unwind(join.into_panic()),
                 Err(join) => {
-                    abort_all(in_flight);
                     return Err(FirstSyncError::Storage {
                         source: StorageError::Failed {
                             what: format!("metadata chunk task cancelled: {join}"),
@@ -92,23 +86,40 @@ impl FirstSync {
             if let Some(chunk) = next.next() {
                 in_flight.push_back(spawn_one(&self.pull, chunk));
             }
-            match self.pull.commit_id_chunk(fetched).await {
-                Ok(page) => {
-                    report.metadata_applied += page.applied;
-                    self.records_progress(true).await?;
-                }
-                Err(error) => {
-                    abort_all(in_flight);
-                    return Err(error.into());
-                }
-            }
+            let page = self.pull.commit_id_chunk(fetched).await?;
+            report.metadata_applied += page.applied;
+            self.records_progress(true).await?;
         }
         Ok(())
     }
 }
 
-fn abort_all<T>(mut handles: VecDeque<JoinHandle<T>>) {
-    while let Some(handle) = handles.pop_front() {
-        handle.abort();
+/// Aborts every remaining spawned fetch task if `metadata_pass` returns early or
+/// is dropped/cancelled (vault switch, background suspend, aborted run).
+struct AbortOnDrop<T>(VecDeque<JoinHandle<T>>);
+
+impl<T> AbortOnDrop<T> {
+    fn with_capacity(cap: usize) -> Self {
+        Self(VecDeque::with_capacity(cap))
+    }
+
+    fn push_back(&mut self, handle: JoinHandle<T>) {
+        self.0.push_back(handle);
+    }
+
+    fn front_mut(&mut self) -> Option<&mut JoinHandle<T>> {
+        self.0.front_mut()
+    }
+
+    fn pop_front(&mut self) -> Option<JoinHandle<T>> {
+        self.0.pop_front()
+    }
+}
+
+impl<T> Drop for AbortOnDrop<T> {
+    fn drop(&mut self) {
+        while let Some(handle) = self.0.pop_front() {
+            handle.abort();
+        }
     }
 }
