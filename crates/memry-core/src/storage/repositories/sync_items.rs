@@ -158,7 +158,7 @@ pub fn apply_remote_in(
     now_ms: i64,
 ) -> Result<ApplyOutcome, StorageError> {
     let prepared = StoredPayload::parse(&record.payload_json).and_then(|payload| {
-        let view = projectors::read(&record.item_type, payload.object())?;
+        let view = projectors::read_for_projection(&record.item_type, payload.object())?;
         Ok((payload, view))
     });
 
@@ -333,7 +333,8 @@ fn apply_merged_local_edit_in(
     } else {
         stored.into_merged(changes)
     };
-    let view = projectors::read(item_type, &merged_object).map_err(refuse(item_type, item_id))?;
+    let view = projectors::read_for_projection(item_type, &merged_object)
+        .map_err(refuse(item_type, item_id))?;
     write_merged_local_edit_in(
         transaction,
         item_type,

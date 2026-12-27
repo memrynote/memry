@@ -346,8 +346,10 @@ pub(crate) fn write_canvas_file_with_stat(
     };
     match written {
         Ok(()) => {
-            let fp = fs::metadata(&target)
+            let expected_len = bytes.len() as u64;
+            let fp = fs::symlink_metadata(&target)
                 .ok()
+                .filter(|m| m.is_file() && m.len() == expected_len)
                 .map(|m| FileFingerprint::from_metadata(&m));
             Ok((sha256_hex(bytes), fp))
         }
