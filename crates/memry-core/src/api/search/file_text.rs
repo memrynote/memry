@@ -2,7 +2,7 @@
 //! the note search row refresh after its runner saved text. The per-file writes and reads both
 //! shells share are the FFI methods of `api/file_text.rs`.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashSet};
 
 use crate::api::errors::StorageError;
 use crate::domain::file_text::{
@@ -33,6 +33,38 @@ impl Search {
     ) -> Result<Vec<TextSource>, StorageError> {
         self.index
             .read_blocking(move |index| file_text::attachment_jobs(index, note_ids.as_deref()))
+    }
+
+    /// Batched load of every `file_text_jobs` row for `note_ids`, or every row when `None`.
+    pub fn file_text_jobs_for(
+        &self,
+        note_ids: Option<Vec<String>>,
+    ) -> Result<Vec<FileTextJob>, StorageError> {
+        self.index
+            .read_blocking(move |index| file_text::jobs_for(index, note_ids.as_deref()))
+    }
+
+    /// Batched lookup of `(owner, source)` pairs that have a stored part read with `method`.
+    pub fn file_text_sources_with_method(
+        &self,
+        method: ExtractedTextMethod,
+        note_ids: Option<Vec<String>>,
+    ) -> Result<HashSet<TextSource>, StorageError> {
+        self.index.read_blocking(move |index| {
+            file_text::sources_with_method(index, method, note_ids.as_deref())
+        })
+    }
+
+    /// Persisted attachment-reference scan cache stored in `index_meta`.
+    pub fn load_file_text_scan_cache(&self) -> Result<Option<String>, StorageError> {
+        self.index
+            .read_blocking(file_text::load_attachment_scan_cache)
+    }
+
+    /// Saves the attachment-reference scan cache in `index_meta`.
+    pub fn save_file_text_scan_cache(&self, value: String) -> Result<(), StorageError> {
+        self.index
+            .call_blocking(move |index| file_text::save_attachment_scan_cache(index, &value))
     }
 
     pub fn requeue_file_text(&self, of: TextSource) -> Result<(), StorageError> {
