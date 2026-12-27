@@ -40,7 +40,12 @@ final class EditorSession {
     @ObservationIgnored var reloadVault: (() async -> Void)?
     @ObservationIgnored private var needsVaultRefresh = false
     /// Notes for the `[[` and `@` menus, most recently modified first.
-    @ObservationIgnored var linkNotes: [NoteSummary] = []
+    @ObservationIgnored var linkNotes: [NoteSummary] = [] {
+        didSet { mentionIndex = nil }
+    }
+    /// Pre-folded titles for `@` mention ranking, populated by `NoteReadViewModel`
+    /// when vault notes load or lazily from `linkNotes` when set directly.
+    @ObservationIgnored var mentionIndex: [EditorSuggestions.IndexedTitle]?
     /// Vault-backed off-`@MainActor` `[[` candidate lookup. `nil` falls back
     /// to ranking `linkNotes` synchronously (unit tests with scripted arrays).
     @ObservationIgnored var wikiCandidates: ((String, UInt32) async throws -> WikiLinkCandidates?)?
@@ -785,7 +790,15 @@ final class EditorSession {
                     suggestions = EditorSuggestions.wiki(query: query, notes: linkNotes)
                 }
             case let .mention(_, query):
-                suggestions = EditorSuggestions.mention(query: query, titles: linkNotes.map(\.title))
+                let index: [EditorSuggestions.IndexedTitle]
+                if let cached = mentionIndex {
+                    index = cached
+                } else {
+                    let built = EditorSuggestions.indexTitles(linkNotes.map(\.title))
+                    mentionIndex = built
+                    index = built
+                }
+                suggestions = EditorSuggestions.mention(query: query, index: index)
             case let .slash(_, query):
                 suggestions = slashSuggestions(query: query)
             case nil:
