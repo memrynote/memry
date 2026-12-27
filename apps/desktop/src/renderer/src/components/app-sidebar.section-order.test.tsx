@@ -175,7 +175,7 @@ vi.mock('@/components/sync/sync-status', () => ({
 }))
 
 vi.mock('@/hooks/use-inbox', () => ({
-  useInboxList: () => ({ items: [] })
+  useInboxBadgeCount: () => 0
 }))
 
 vi.mock('@/hooks/use-file-drop', () => ({

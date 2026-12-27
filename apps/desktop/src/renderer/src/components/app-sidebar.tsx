@@ -68,7 +68,7 @@ import { canvasService, type CanvasSummary } from '@/services/canvas-service'
 import { useTasksOptional } from '@/contexts/tasks'
 import { useAuth } from '@/contexts/auth-context'
 import { SyncStatus } from '@/components/sync/sync-status'
-import { useInboxList } from '@/hooks/use-inbox'
+import { useInboxBadgeCount } from '@/hooks/use-inbox'
 import type { Project } from '@/data/tasks-data'
 import type { AppPage } from '@/App'
 import { getAllSupportedExtensions, getExtension, getFileType } from '@memry/shared/file-types'
@@ -180,13 +180,8 @@ function AppSidebarInner({ currentPage: _currentPage, viewCounts, ...props }: Ap
     return viewCounts['today'] || 0
   }, [viewCounts])
 
-  // Get inbox items count (unfiled items + unviewed reminders)
-  const { items: inboxItems } = useInboxList({ includeSnoozed: false })
-  const inboxCount = useMemo(() => {
-    if (!inboxItems) return 0
-    // Count all items (unfiled by default) but for reminders, only count unviewed ones
-    return inboxItems.filter((item) => item.type !== 'reminder' || !item.viewedAt).length
-  }, [inboxItems])
+  // Get inbox items count (unfiled items + unviewed reminders) without pulling full inbox payloads
+  const inboxCount = useInboxBadgeCount()
 
   // Tab navigation hook
   const { openSidebarItem, isActiveItem } = useSidebarNavigation()

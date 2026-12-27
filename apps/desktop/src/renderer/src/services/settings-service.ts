@@ -43,7 +43,6 @@ import {
   type VoiceOpenAiKeyStatus,
   type VoiceRecordingReadiness
 } from '../../../generated/bindings'
-import { sanitizeCalloutTypeDefinitions } from '@memry/editor-schema/callout-types'
 import { createLogger } from '../lib/logger'
 import { onSyncedRecords } from './sync-service'
 import { subscribeToEvent } from './tauri-event'
@@ -111,14 +110,24 @@ function group<T>(name: string): GroupApi<T> {
 /**
  * Callout types are a synced map (`name` to definition, one clock per entry) that the UI sees as
  * a list, as in Electron's `callout-types-store.ts`: reads sanitize the map into a list.
+ *
+ * Loaded lazily so `MainWindowRoot` (which imports `settingsService` at boot) stays free of
+ * `@memry/editor-schema` and avoids pulling ProseMirror/BlockNote chunks into cold startup.
  */
+async function loadCalloutSanitizer() {
+  const { sanitizeCalloutTypeDefinitions } = await import('@memry/editor-schema/callout-types')
+  return sanitizeCalloutTypeDefinitions
+}
+
 async function readCalloutTypeList(): Promise<CalloutTypeDefinition[]> {
+  const sanitizeCalloutTypeDefinitions = await loadCalloutSanitizer()
   return sanitizeCalloutTypeDefinitions(await commands.settingsGetPath('editor.calloutTypes'))
 }
 
 /** Writes the difference to the stored map; a removed type is a `null` entry (delete marker). */
 async function writeCalloutTypeList(input: unknown): Promise<Result> {
   try {
+    const sanitizeCalloutTypeDefinitions = await loadCalloutSanitizer()
     const entries = Array.isArray(input)
       ? input.filter((d): d is { name: string } => typeof d?.name === 'string')
       : []

@@ -37,6 +37,24 @@ const log = createLogger('Tasks:Queries')
 const INCREMENTAL_EVENT_BATCH_LIMIT = 10
 /** Coalesce window for Tauri events arriving across separate macrotasks (e.g. bulk writes). */
 const INCREMENTAL_EVENT_COALESCE_MS = 16
+/**
+ * Minimum age before window focus triggers a full background reconcile of all task pages and
+ * project statuses. Local mutations and live Tauri/sync events keep the cache current in real
+ * time; focus reconcile is only a safety net for dropped remote sync pages, so Alt-Tabbing
+ * within this window avoids re-fetching 5+ task pages and 30+ status lists every focus.
+ */
+export const TASK_FOCUS_RECONCILE_INTERVAL_MS = 5 * 60 * 1000
+
+function shouldReconcileOnWindowFocus(
+  queryClient: QueryClient,
+  query: { state: { dataUpdatedAt: number; isInvalidated: boolean } }
+): boolean {
+  if (query.state.isInvalidated || query.state.dataUpdatedAt === 0) return true
+  const defaultStaleTime = queryClient.getDefaultOptions().queries?.staleTime
+  // Zero/unset staleTime (e.g. test QueryClients) reconciles immediately on focus.
+  if (typeof defaultStaleTime !== 'number' || defaultStaleTime <= 0) return true
+  return Date.now() - query.state.dataUpdatedAt >= TASK_FOCUS_RECONCILE_INTERVAL_MS
+}
 
 interface WorkspaceSubscription {
   refCount: number
@@ -106,12 +124,12 @@ function attachSubtaskIds(tasks: UiTask[]): UiTask[] {
 export function useTaskWorkspaceData({ enabled = true }: { enabled?: boolean }) {
   const queryClient = useQueryClient()
 
-  const projectsQuery = useQuery({
+  const projectsQuery = useQuery<UiProject[]>({
     queryKey: taskKeys.projects(),
     enabled,
-    // Opted out of the app-wide `refetchOnWindowFocus: false` default for the
-    // same reason as the tasks query below.
-    refetchOnWindowFocus: true,
+    // Reconcile on window focus only after the safety-net interval (or if invalidated),
+    // instead of firing N+1 status IPCs on every Alt-Tab.
+    refetchOnWindowFocus: (query) => shouldReconcileOnWindowFocus(queryClient, query),
     queryFn: async (): Promise<UiProject[]> => {
       const projectsResponse = await tasksService.listProjects()
       const baseProjects = projectsResponse.projects.map(dbProjectToUiProject)
@@ -137,16 +155,12 @@ export function useTaskWorkspaceData({ enabled = true }: { enabled?: boolean }) 
     }
   })
 
-  const tasksQuery = useQuery({
+  const tasksQuery = useQuery<UiTask[]>({
     queryKey: taskKeys.tasks(),
     enabled,
-    // This list is refreshed purely by events, and a pull on a second machine
-    // is the only writer the user cannot see. One dropped page of synced
-    // records leaves it stale forever, because the app-wide default is
-    // `refetchOnWindowFocus: false` and there is no interval. Coming back to
-    // the window is the cheapest reconcile point we have; the query reads
-    // local SQLite.
-    refetchOnWindowFocus: true,
+    // Live task events and sync-settled reconcile keep this list current. Reconcile on
+    // window focus only as a throttled safety net for dropped sync pages, not every focus.
+    refetchOnWindowFocus: (query) => shouldReconcileOnWindowFocus(queryClient, query),
     queryFn: async ({ signal }): Promise<UiTask[]> => {
       const invalidationsBefore = getTaskInvalidations()
       let tasks = await listEveryTask(signal)
@@ -274,14 +288,26 @@ export function useTaskWorkspaceData({ enabled = true }: { enabled?: boolean }) 
     }
 
     // A page of synced records sent before the listener went live names nobody, so the lists
-    // are read again once it is.
+    // are read again once it is — unless the initial cold-mount fetch is still in flight
+    // with no settled data yet, in which case cancelling/doubling that initial 5-page +
+    // N-project-status scan would fire every boot IPC twice.
+    const reconcileOnSyncedListening = (): void => {
+      const tasksState = queryClient.getQueryState(taskKeys.tasks())
+      const projectsState = queryClient.getQueryState(taskKeys.projects())
+      const tasksColdInFlight =
+        (tasksState?.dataUpdateCount ?? 0) === 0 && tasksState?.fetchStatus === 'fetching'
+      const projectsColdInFlight =
+        (projectsState?.dataUpdateCount ?? 0) === 0 && projectsState?.fetchStatus === 'fetching'
+      if (!tasksColdInFlight) invalidateTasks()
+      if (!projectsColdInFlight) invalidateProjects()
+    }
     const unsubscribeSyncedRecords = onSyncedRecords(
       ['task', 'project'],
       (items) => {
         if (items.some((item) => item.type === 'task')) invalidateTasks()
         if (items.some((item) => item.type === 'project')) invalidateProjects()
       },
-      invalidateAll
+      reconcileOnSyncedListening
     )
 
     // A window that never loses focus never reaches the refetchOnWindowFocus

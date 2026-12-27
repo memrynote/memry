@@ -45,7 +45,6 @@ import type {
 import type { PlainChecklistsOption } from '@memry/contracts/plain-checklists'
 import type { PropertyNoteUsage, PropertyUsage } from '@memry/contracts/properties-api'
 import type { SelectOption, StatusCategoryKey } from '@memry/contracts/property-types'
-import { markdownPreviewText } from '@memry/shared/markdown-preview-text'
 import { getI18n } from 'react-i18next'
 import { toast } from 'sonner'
 import {
@@ -493,12 +492,15 @@ export const notesService = {
       count
     })),
   // The card's opening is read here from the body Rust sends, with the function Electron's main
-  // ran on it; a card with a description gets no body.
+  // ran on it; a card with a description gets no body. Loaded lazily so markdown/html-comment
+  // utilities stay out of MainWindowRoot's cold startup bundle.
   previewByTitle: async (title: string): Promise<WikiLinkPreview | null> => {
     const preview = await commands.notesPreviewByTitle(title)
     if (!preview) return null
     const { body, ...rest } = preview
-    return { ...rest, bodyText: body === null ? null : markdownPreviewText(body) }
+    if (body === null) return { ...rest, bodyText: null }
+    const { markdownPreviewText } = await import('@memry/shared/markdown-preview-text')
+    return { ...rest, bodyText: markdownPreviewText(body) }
   },
   // Rejects on failure rather than answering `success: false`: the note page reads no envelope
   // and would announce a change that did not happen (a note too large to sync stays local-only).

@@ -28,7 +28,11 @@ import {
   onTemplateUpdated
 } from '@/services/templates-service'
 import { subscribeToEvents } from '@/services/tauri-event'
-import { isSameFolderRename, TEMPLATES_LIST_KEY } from './note-cache-patch'
+import {
+  isKnownFolderForNotePath,
+  isSameFolderRename,
+  TEMPLATES_LIST_KEY
+} from './note-cache-patch'
 import {
   bySource,
   holdQueryRefresher,
@@ -42,9 +46,21 @@ function createFolderTriggers(queryClient: QueryClient): RefreshTriggers {
   return (request) =>
     subscribeToEvents(
       [
-        (live) => onNoteCreated(bySource(request), live),
+        (live) =>
+          onNoteCreated((event) => {
+            if (event?.note?.path && isKnownFolderForNotePath(queryClient, event.note.path)) {
+              return
+            }
+            request(event?.source !== 'sync')
+          }, live),
         (live) => onNoteDeleted(bySource(request), live),
-        (live) => onNoteMoved(() => request(true), live),
+        (live) =>
+          onNoteMoved((event) => {
+            if (event?.newPath && isKnownFolderForNotePath(queryClient, event.newPath)) {
+              return
+            }
+            request(true)
+          }, live),
         // A same-folder title rename never creates, removes or renames a folder.
         (live) =>
           onNoteRenamed((event) => {

@@ -51,6 +51,9 @@ import type { NoteEventSource } from '../../../generated/bindings'
 import {
   FOLDER_CONFIGS_KEY,
   folderConfigQueryKey,
+  patchNoteCreatedInLists,
+  patchNoteDeletedInLists,
+  patchNoteMovedInLists,
   patchNoteRenamedInLists
 } from './note-cache-patch'
 
@@ -234,8 +237,18 @@ function createNoteListTriggers(queryClient: QueryClient): RefreshTriggers {
   return (request) =>
     subscribeToEvents(
       [
-        (live) => onNoteCreated(bySource(request), live),
-        (live) => onNoteDeleted(bySource(request), live),
+        (live) =>
+          onNoteCreated((event) => {
+            if (!patchNoteCreatedInLists(queryClient, event)) {
+              request(event.source !== 'sync')
+            }
+          }, live),
+        (live) =>
+          onNoteDeleted((event) => {
+            if (!patchNoteDeletedInLists(queryClient, event)) {
+              request(event.source !== 'sync')
+            }
+          }, live),
         (live) => onNoteUpdated(bySource(request), live),
         (live) =>
           onNoteRenamed((event) => {
@@ -243,7 +256,12 @@ function createNoteListTriggers(queryClient: QueryClient): RefreshTriggers {
               request(true)
             }
           }, live),
-        (live) => onNoteMoved(() => request(true), live)
+        (live) =>
+          onNoteMoved((event) => {
+            if (!patchNoteMovedInLists(queryClient, event)) {
+              request(true)
+            }
+          }, live)
       ],
       () => request(true)
     )

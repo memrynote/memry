@@ -186,6 +186,8 @@ interface VirtualizedNotesTreeProps {
   onClearFolderTemplate?: (folderPath: string) => void
   /** Map of folder paths to template names */
   folderTemplateNames?: Map<string, string>
+  /** Called when a folder's context menu opens to lazily hydrate its template name. */
+  onFolderMenuOpen?: (folderPath: string) => void
   /** Callback when setting folder icon */
   onSetFolderIcon?: (folderPath: string, icon: string | null) => void
   /** Callback when setting folder icon color */
@@ -304,6 +306,7 @@ interface FolderRowProps {
   onDragLeave: (e: React.DragEvent) => void
   onDrop: (e: React.DragEvent) => void
   folderTemplateName?: string
+  onFolderMenuOpen?: (folderPath: string) => void
   /** Opens the note paired onto this row (Enter). */
   onOpenNote: (note: NoteListItem) => void
   onSetNoteIcon?: (noteId: string, icon: string | null) => void
@@ -349,6 +352,7 @@ function FolderRow({
   onDragLeave,
   onDrop,
   folderTemplateName,
+  onFolderMenuOpen,
   onOpenNote,
   onSetNoteIcon,
   onSetNoteIconColor,
@@ -468,7 +472,11 @@ function FolderRow({
   )
 
   return (
-    <ContextMenu>
+    <ContextMenu
+      onOpenChange={(open) => {
+        if (open) onFolderMenuOpen?.(item.folder.path)
+      }}
+    >
       <ContextMenuTrigger asChild>
         <div
           ref={rowRef}
@@ -1139,6 +1147,7 @@ export function VirtualizedNotesTree({
   onSetFolderTemplate,
   onClearFolderTemplate,
   folderTemplateNames,
+  onFolderMenuOpen,
   onSetFolderIcon,
   onSetFolderIconColor,
   onSetNoteIcon,
@@ -1765,6 +1774,7 @@ export function VirtualizedNotesTree({
                   onDragLeave={handleDragLeave}
                   onDrop={handleDrop}
                   folderTemplateName={folderTemplateNames?.get(item.folder.path)}
+                  onFolderMenuOpen={onFolderMenuOpen}
                   onOpenNote={handleNoteDoubleClick}
                   onSetNoteIcon={onSetNoteIcon}
                   onSetNoteIconColor={onSetNoteIconColor}

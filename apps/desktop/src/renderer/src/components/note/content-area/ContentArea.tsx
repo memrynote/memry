@@ -45,7 +45,7 @@ import {
   AIMenuController,
   getAISlashMenuItems
 } from '@blocknote/xl-ai'
-import { getDiagramSlashMenuItems } from '@blocknote/diagram-block'
+import { getDiagramSlashMenuItems } from './diagram-block'
 import { multiColumnDropCursor } from '@blocknote/xl-multi-column'
 import { getColumnSlashMenuItems } from './columns-slash-menu'
 import { CustomAIMenu } from './ai-menu'
@@ -94,7 +94,11 @@ import { convertCurrentBlockOnPick } from './slash-menu-convert'
 import { useCalloutTypes } from './callout-types-store'
 import { getMathSlashMenuItem } from './math-block'
 import { getWhiteboardSlashMenuItem } from './whiteboard-block'
-import { getChartSlashMenuItem, getNewViewSlashMenuItem, getViewSlashMenuItem } from './view-block'
+import {
+  getChartSlashMenuItem,
+  getNewViewSlashMenuItem,
+  getViewSlashMenuItem
+} from './view-block-spec'
 import { isFromWhiteboard } from './whiteboard-events'
 import { buildTableContent, type TableSize } from './slash-menu-utils'
 import { TableSizePicker } from './table-size-picker'

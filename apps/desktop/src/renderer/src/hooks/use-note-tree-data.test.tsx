@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
     list: vi.fn(),
     getFolders: vi.fn(),
     getAllPositions: vi.fn(),
+    getPositions: vi.fn(),
     getFolderConfig: vi.fn(),
     setFolderConfig: vi.fn(),
     createFolder: vi.fn(),
@@ -26,6 +27,9 @@ const mocks = vi.hoisted(() => ({
   templatesService: {
     list: vi.fn()
   },
+  createdHandlers: [] as Array<(event: { note: NoteListItem; source: string }) => void>,
+  deletedHandlers: [] as Array<(event: { id: string; path: string; source: string }) => void>,
+  movedHandlers: [] as Array<(event: { id: string; oldPath: string; newPath: string }) => void>,
   renamedHandlers: [] as Array<
     (event: {
       id: string
@@ -45,9 +49,21 @@ vi.mock('@/services/notes-service', () => {
   const unsubscribe = () => vi.fn()
   return {
     notesService: mocks.notesService,
-    onNoteCreated: unsubscribe,
+    onNoteCreated: (cb: (event: { note: NoteListItem; source: string }) => void) => {
+      mocks.createdHandlers.push(cb)
+      return () => {
+        const idx = mocks.createdHandlers.indexOf(cb)
+        if (idx >= 0) mocks.createdHandlers.splice(idx, 1)
+      }
+    },
     onNoteUpdated: unsubscribe,
-    onNoteDeleted: unsubscribe,
+    onNoteDeleted: (cb: (event: { id: string; path: string; source: string }) => void) => {
+      mocks.deletedHandlers.push(cb)
+      return () => {
+        const idx = mocks.deletedHandlers.indexOf(cb)
+        if (idx >= 0) mocks.deletedHandlers.splice(idx, 1)
+      }
+    },
     onNoteRenamed: (
       cb: (event: {
         id: string
@@ -63,7 +79,13 @@ vi.mock('@/services/notes-service', () => {
         if (idx >= 0) mocks.renamedHandlers.splice(idx, 1)
       }
     },
-    onNoteMoved: unsubscribe,
+    onNoteMoved: (cb: (event: { id: string; oldPath: string; newPath: string }) => void) => {
+      mocks.movedHandlers.push(cb)
+      return () => {
+        const idx = mocks.movedHandlers.indexOf(cb)
+        if (idx >= 0) mocks.movedHandlers.splice(idx, 1)
+      }
+    },
     onNoteEventsDropped: unsubscribe,
     onTagsChanged: unsubscribe,
     onFolderConfigUpdated: unsubscribe
@@ -114,9 +136,13 @@ function serve(vault: NoteListItem[], onCall?: (options: ListOptions) => void) {
 describe('useNoteTreeData truncation', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    mocks.createdHandlers.length = 0
+    mocks.deletedHandlers.length = 0
+    mocks.movedHandlers.length = 0
     mocks.renamedHandlers.length = 0
     mocks.notesService.getFolders.mockResolvedValue([])
     mocks.notesService.getAllPositions.mockResolvedValue({ success: true, positions: {} })
+    mocks.notesService.getPositions.mockResolvedValue({ success: true, positions: [] })
     mocks.notesService.getFolderConfig.mockResolvedValue(null)
     mocks.templatesService.list.mockResolvedValue({ templates: [] })
   })
@@ -199,23 +225,13 @@ describe('useNoteTreeData truncation', () => {
     expect(result.current.isLoadingMore).toBe(false)
   })
 
-  it('skips per-folder config IPC when no templates exist and deduplicates configs when templates exist', async () => {
-    const folders = Array.from({ length: 20 }, (_, i) => ({
+  it('skips all per-folder config and template IPC at boot even on 500 folders with templates, and hydrates one folder on demand', async () => {
+    const folders = Array.from({ length: 500 }, (_, i) => ({
       path: `area-${i}`,
       icon: null,
       iconColor: null
     }))
     mocks.notesService.getFolders.mockResolvedValue(folders)
-    serve(makeVault(5))
-
-    const { rerender } = renderHook(() => useNoteTreeData(), { wrapper })
-    await waitFor(() => expect(mocks.templatesService.list).toHaveBeenCalledTimes(1))
-    expect(mocks.notesService.getFolderConfig).not.toHaveBeenCalled()
-
-    // With templates present, each folder config is fetched once and cached per QueryClient.
-    vi.clearAllMocks()
-    mocks.notesService.getFolders.mockResolvedValue(folders)
-    mocks.notesService.getAllPositions.mockResolvedValue({ success: true, positions: {} })
     mocks.templatesService.list.mockResolvedValue({
       templates: [{ id: 'tpl-1', name: 'Meeting Notes', isBuiltIn: false }]
     })
@@ -230,21 +246,32 @@ describe('useNoteTreeData truncation', () => {
     const sharedWrapper = ({ children }: { children: ReactNode }) => (
       <QueryClientProvider client={client}>{children}</QueryClientProvider>
     )
-    const { result } = renderHook(() => useNoteTreeData(), { wrapper: sharedWrapper })
+    const { result, rerender } = renderHook(() => useNoteTreeData(), { wrapper: sharedWrapper })
+    await waitFor(() => expect(result.current.folders).toHaveLength(500))
+
+    // Zero boot IPCs for folder configs or templates regardless of folder count.
+    expect(mocks.templatesService.list).not.toHaveBeenCalled()
+    expect(mocks.notesService.getFolderConfig).not.toHaveBeenCalled()
+    expect(result.current.folderTemplateNames.size).toBe(0)
+
+    // Opening a single folder's context menu hydrates only that one folder.
+    act(() => result.current.ensureFolderTemplateName('area-0'))
     await waitFor(() =>
       expect(result.current.folderTemplateNames.get('area-0')).toBe('Meeting Notes')
     )
-    expect(mocks.notesService.getFolderConfig).toHaveBeenCalledTimes(20)
+    expect(mocks.templatesService.list).toHaveBeenCalledTimes(1)
+    expect(mocks.notesService.getFolderConfig).toHaveBeenCalledTimes(1)
+    expect(mocks.notesService.getFolderConfig).toHaveBeenCalledWith('area-0')
 
-    // Refetching the folder list with the same paths triggers zero extra getFolderConfig calls.
+    // Refetching the folder list or re-opening the same menu triggers zero extra IPCs.
     mocks.notesService.getFolders.mockResolvedValue([...folders])
     await act(async () => {
       await client.invalidateQueries({ queryKey: ['notes', 'folders'] })
     })
     await waitFor(() => expect(mocks.notesService.getFolders).toHaveBeenCalledTimes(2))
-    expect(mocks.notesService.getFolderConfig).toHaveBeenCalledTimes(20)
+    act(() => result.current.ensureFolderTemplateName('area-0'))
     rerender()
-    expect(mocks.notesService.getFolderConfig).toHaveBeenCalledTimes(20)
+    expect(mocks.notesService.getFolderConfig).toHaveBeenCalledTimes(1)
   })
 
   it('patches notePositions in place on same-folder rename without refetching getAllPositions', async () => {
@@ -291,7 +318,7 @@ describe('useNoteTreeData truncation', () => {
     expect(result.current.notePositions['notes/area-00/Old.md']).toBeUndefined()
   })
 
-  it('refreshes folderTemplateNames when folderConfig or templates caches invalidate without folder paths changing', async () => {
+  it('refreshes hydrated folderTemplateNames when folderConfig or templates caches invalidate', async () => {
     const folders = [{ path: 'Work', icon: null, iconColor: null }]
     mocks.notesService.getFolders.mockResolvedValue(folders)
     mocks.templatesService.list.mockResolvedValue({ templates: [] })
@@ -306,6 +333,9 @@ describe('useNoteTreeData truncation', () => {
     )
 
     const { result } = renderHook(() => useNoteTreeData(), { wrapper: sharedWrapper })
+    await waitFor(() => expect(result.current.folders).toHaveLength(1))
+
+    act(() => result.current.ensureFolderTemplateName('Work'))
     await waitFor(() => expect(mocks.templatesService.list).toHaveBeenCalledTimes(1))
     expect(result.current.folderTemplateNames.size).toBe(0)
 
@@ -372,5 +402,87 @@ describe('useNoteTreeData truncation', () => {
     unmount()
     renderHook(() => useNoteTreeData(), { wrapper: sharedWrapper })
     await waitFor(() => expect(mocks.notesService.getAllPositions).toHaveBeenCalledTimes(3))
+  })
+
+  it('refreshes only affected folder positions on create/move and patches deletes in place without calling getAllPositions', async () => {
+    const existing: NoteListItem = {
+      id: 'note-0',
+      path: 'notes/area-00/Existing.md',
+      title: 'Existing',
+      created: new Date(0),
+      modified: new Date(0),
+      tags: [],
+      wordCount: 0,
+      emoji: null,
+      localOnly: false,
+      fileType: 'markdown'
+    } as unknown as NoteListItem
+    serve([existing])
+    mocks.notesService.getAllPositions.mockResolvedValue({
+      success: true,
+      positions: { 'notes/area-00/Existing.md': 1 }
+    })
+
+    const { result } = renderHook(() => useNoteTreeData(), { wrapper })
+    await waitFor(() => expect(result.current.notes).toHaveLength(1))
+    await waitFor(() => expect(result.current.notePositions['notes/area-00/Existing.md']).toBe(1))
+    expect(mocks.notesService.getAllPositions).toHaveBeenCalledTimes(1)
+
+    // Create a note in notes/area-00 -> calls getPositions('notes/area-00'), never getAllPositions.
+    mocks.notesService.getPositions.mockResolvedValueOnce({
+      success: true,
+      positions: [
+        { path: 'notes/area-00/Created.md', position: 0 },
+        { path: 'notes/area-00/Existing.md', position: 1 }
+      ]
+    })
+    await act(async () => {
+      for (const cb of mocks.createdHandlers) {
+        cb({
+          note: {
+            ...existing,
+            id: 'note-1',
+            path: 'notes/area-00/Created.md',
+            title: 'Created'
+          },
+          source: 'internal'
+        })
+      }
+    })
+    await waitFor(() => expect(result.current.notePositions['notes/area-00/Created.md']).toBe(0))
+    expect(mocks.notesService.getAllPositions).toHaveBeenCalledTimes(1)
+    expect(mocks.notesService.getPositions).toHaveBeenCalledWith('notes/area-00')
+
+    // Move the note to notes/area-01 -> drops old key and refreshes only notes/area-01.
+    mocks.notesService.getPositions.mockResolvedValueOnce({
+      success: true,
+      positions: [{ path: 'notes/area-01/Created.md', position: 0 }]
+    })
+    await act(async () => {
+      for (const cb of mocks.movedHandlers) {
+        cb({
+          id: 'note-1',
+          oldPath: 'notes/area-00/Created.md',
+          newPath: 'notes/area-01/Created.md'
+        })
+      }
+    })
+    await waitFor(() => expect(result.current.notePositions['notes/area-01/Created.md']).toBe(0))
+    expect(result.current.notePositions['notes/area-00/Created.md']).toBeUndefined()
+    expect(mocks.notesService.getAllPositions).toHaveBeenCalledTimes(1)
+    expect(mocks.notesService.getPositions).toHaveBeenLastCalledWith('notes/area-01')
+
+    // Delete the note -> drops key in place with 0 IPCs.
+    const posCallsBeforeDelete = mocks.notesService.getPositions.mock.calls.length
+    await act(async () => {
+      for (const cb of mocks.deletedHandlers) {
+        cb({ id: 'note-1', path: 'notes/area-01/Created.md', source: 'internal' })
+      }
+    })
+    await waitFor(() =>
+      expect(result.current.notePositions['notes/area-01/Created.md']).toBeUndefined()
+    )
+    expect(mocks.notesService.getAllPositions).toHaveBeenCalledTimes(1)
+    expect(mocks.notesService.getPositions).toHaveBeenCalledTimes(posCallsBeforeDelete)
   })
 })
