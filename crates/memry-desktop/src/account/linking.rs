@@ -486,6 +486,7 @@ impl AccountService {
                 );
             }
             self.at_rest_keys.clear();
+            self.at_rest_keys.notify_key_changed();
             self.publish_encryption_key_state(EncryptionKeyState::Configured);
             match (provider_auth, google) {
                 (Some(plaintext), Some(google)) => {

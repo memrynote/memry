@@ -20,6 +20,7 @@ import { Bot, CalendarDays, Expand, MoreHorizontal, PlusSignIcon, X } from '@/li
 import { cn } from '@/lib/utils'
 import { useCaptionButtonsVisible } from '@/lib/window-chrome'
 import { useAgentOptional } from './agent-context'
+import { selectOrderedConversations } from './agent-context.reducer'
 import { preferredConversationDefaults } from './agent-model-preference'
 import { ConversationList } from './conversation-list'
 
@@ -244,9 +245,7 @@ function useOpenActiveConversationInTab(agent: AgentState | null): (() => void) 
 }
 
 function sortedConversations(agent: AgentState): Conversation[] {
-  return Object.values(agent.state.conversations).toSorted((left, right) => {
-    return right.updatedAt - left.updatedAt
-  })
+  return selectOrderedConversations(agent.state)
 }
 
 /** The conversation actions folded into one menu (Windows, see SidebarTabs). */
@@ -388,7 +387,8 @@ function AgentHistoryMenu(): React.JSX.Element | null {
                 type="button"
                 aria-label={historyLabel}
                 title={historyLabel}
-                className="inline-flex size-6 shrink-0 items-center justify-center rounded-[5px] text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring data-[state=open]:bg-sidebar-accent data-[state=open]:text-foreground"
+                disabled={conversations.length === 0}
+                className="inline-flex size-6 shrink-0 items-center justify-center rounded-[5px] text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40 data-[state=open]:bg-sidebar-accent data-[state=open]:text-foreground"
               >
                 <History className="size-3.5" aria-hidden="true" />
               </button>

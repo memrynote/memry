@@ -68,6 +68,7 @@ impl AccountService {
                 .await?;
         }
         self.keep_master_key(&master, &verifier, &device_id, true)?;
+        self.at_rest_keys.notify_key_changed();
         self.write_sync(|sync| {
             sync.insert("email".into(), Value::from(device.email));
             sync.insert("recoveryPhraseConfirmed".into(), Value::Bool(true));

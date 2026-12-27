@@ -186,4 +186,49 @@ describe('ConversationView', () => {
     expect(screen.getByText('Stopped at the step limit.')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Continue' })).not.toBeInTheDocument()
   })
+
+  it('shows recent conversations when no conversation is active and loads one on click', () => {
+    const loadConversation = vi.fn()
+    mockUseAgentOptional.mockReturnValue({
+      state: {
+        sourceWindowId: 'window-1',
+        conversations: {
+          'conv-older': { id: 'conv-older', title: 'Older chat', updatedAt: 100 },
+          'conv-newer': { id: 'conv-newer', title: 'Recent chat', updatedAt: 500 }
+        },
+        messagesByConversation: {},
+        inFlight: {}
+      },
+      loadConversation,
+      cancelTurn: vi.fn()
+    })
+
+    render(<ConversationView conversationId={null} />)
+
+    const historyNav = screen.getByRole('navigation', { name: 'Conversation history' })
+    const buttons = Array.from(historyNav.querySelectorAll('button'))
+    expect(buttons.map((button) => button.textContent)).toEqual(['Recent chat', 'Older chat'])
+
+    fireEvent.click(buttons[0])
+    expect(loadConversation).toHaveBeenCalledWith('conv-newer')
+  })
+
+  it('omits the recent conversations section when no saved conversations exist', () => {
+    mockUseAgentOptional.mockReturnValue({
+      state: {
+        sourceWindowId: 'window-1',
+        conversations: {},
+        messagesByConversation: {},
+        inFlight: {}
+      },
+      loadConversation: vi.fn(),
+      cancelTurn: vi.fn()
+    })
+
+    render(<ConversationView conversationId={null} />)
+
+    expect(
+      screen.queryByRole('navigation', { name: 'Conversation history' })
+    ).not.toBeInTheDocument()
+  })
 })
