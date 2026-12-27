@@ -35,6 +35,10 @@ final class EditorSession {
     @ObservationIgnored private(set) var noteId: String?
     /// Re-reads the page after a write (`didChange`).
     @ObservationIgnored var reload: () async -> Void = {}
+    /// Re-reads the page and refreshes vault note/tag lists when an edit
+    /// creates a note (e.g. `[[NewNote` -> Create).
+    @ObservationIgnored var reloadVault: (() async -> Void)?
+    @ObservationIgnored private var needsVaultRefresh = false
     /// Notes for the `[[` and `@` menus, most recently modified first.
     @ObservationIgnored var linkNotes: [NoteSummary] = []
     /// Vault-backed off-`@MainActor` `[[` candidate lookup. `nil` falls back
@@ -841,6 +845,13 @@ final class EditorSession {
     func didChange() async {
         if let generation = Self.running { landed(generation) }
         requestSync?()
+        if needsVaultRefresh {
+            needsVaultRefresh = false
+            if let reloadVault {
+                await reloadVault()
+                return
+            }
+        }
         await reload()
     }
 
@@ -1744,7 +1755,9 @@ final class EditorSession {
                 case let .note(title, alias):
                     if let edit = await model.insertWikiLink(in: blockId, at: at, title: title, alias: alias) { edits.append(edit) }
                 case let .create(title, alias):
-                    await model.createNote(titled: title)
+                    if await model.createNote(titled: title) != nil {
+                        self.needsVaultRefresh = true
+                    }
                     if let edit = await model.insertWikiLink(in: blockId, at: at, title: title, alias: alias) { edits.append(edit) }
                 case let .date(value):
                     if let edit = await model.insertDateMention(in: blockId, at: at, value: value, anchorId: node.anchorId) {

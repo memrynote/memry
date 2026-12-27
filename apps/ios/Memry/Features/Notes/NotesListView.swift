@@ -141,8 +141,8 @@ struct NotesListView: View {
                                 open: { path.append($0) },
                                 openTag: { path.append(TagRoute(name: $0)) },
                                 noteTasks: model.noteTasks,
-                                initialNotes: model.outline?.allNotes ?? [],
-                                initialTags: model.tags
+                                initialNotes: model.freshNotesForSeed,
+                                initialTags: model.freshTagsForSeed
                             )
                             // A note opened over an open one replaces the path at
                             // the same depth: without its own identity the old
@@ -212,9 +212,14 @@ struct NotesListView: View {
                 // after the re-read on Back. The split view re-reads after
                 // every write instead (`NotesDetailColumn`).
                 .onReceive(NotificationCenter.default.publisher(for: NoteReadViewModel.titleSaved)) { _ in
+                    model.markVaultListsStale()
                     Task { await model.refresh() }
                 }
             }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NoteReadViewModel.vaultChanged)) { _ in
+            model.markVaultListsStale()
+            Task { await model.refresh() }
         }
         // A window that narrows to compact width keeps its place (#4344).
         .onChange(of: width) { _, width in

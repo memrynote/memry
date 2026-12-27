@@ -107,6 +107,7 @@ struct NotePageContent<EmptyBody: View>: View {
             drawnGeneration: { model.blocksGeneration }
         ) { await model.reload() }
         let session = bridge.session
+        session.reloadVault = { await model.reload(refreshVault: true) }
         model.landedWrites = { [weak session] in session?.landedWrites ?? 0 }
         session.tags = model.vaultTagNames
         session.tagColors = model.tagColors
@@ -339,7 +340,7 @@ struct NotePropertiesBlock: View {
                 ? { names in
                     Task {
                         await metadataModel.setAliases(names)
-                        await model.reload()
+                        await model.reload(refreshVault: true)
                     }
                 } : nil,
             adding: $addingName

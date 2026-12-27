@@ -436,6 +436,36 @@ struct NoteReadTests {
         #expect(reader.count("list") == 1)
         #expect(reader.count("tags") == 1)
     }
+
+    @Test("marking browse lists stale suppresses initial seeding until refresh completes")
+    func browseStaleFlagSuppressesStaleSeedsUntilRefreshed() async {
+        let seededNotes = [summary("n1", title: "Alpha")]
+        let seededTags = [TagSummary(name: "work", noteCount: 1, color: "blue")]
+        let bundle = NoteReadBundle(
+            detail: detail("n1", title: "Alpha", text: "Hello", present: true),
+            file: nil,
+            blocks: [],
+            tables: [:],
+            comments: [],
+            metadata: nil,
+            attachments: [:],
+            taskCards: [:]
+        )
+        let reader = BundleCountingReader(bundle: bundle, notes: seededNotes, tags: seededTags)
+        let browse = VaultBrowseViewModel(reader: reader)
+
+        await browse.loadIfNeeded()
+        #expect(browse.freshNotesForSeed.map(\.id) == ["n1"])
+        #expect(browse.freshTagsForSeed.map(\.name) == ["work"])
+
+        browse.markVaultListsStale()
+        #expect(browse.freshNotesForSeed.isEmpty, "stale browse lists must not seed a newly pushed NoteReadView")
+        #expect(browse.freshTagsForSeed.isEmpty)
+
+        await browse.refresh()
+        #expect(browse.freshNotesForSeed.map(\.id) == ["n1"])
+        #expect(browse.freshTagsForSeed.map(\.name) == ["work"])
+    }
 }
 
 /// This screen's own sources, located from `#filePath`.

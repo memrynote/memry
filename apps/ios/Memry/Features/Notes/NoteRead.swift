@@ -32,6 +32,9 @@ final class NoteReadViewModel {
     /// Posted with a note id once that note's title is saved. Each page on
     /// the note re-reads it (`NotePageLoad`).
     nonisolated static let titleSaved = Notification.Name("memry.note.titleSaved")
+    /// Posted when an in-note action changes vault membership, titles, folders,
+    /// icons, aliases, or tags so browse caches mark stale and refresh.
+    nonisolated static let vaultChanged = Notification.Name("memry.note.vaultChanged")
 
     let route: NoteRoute
 
@@ -300,6 +303,9 @@ final class NoteReadViewModel {
     /// Plain body edits pass `refreshVault: false` so Return/blur skips
     /// re-fetching the entire vault's notes and tags.
     func reload(refreshVault: Bool = false) async {
+        if refreshVault {
+            NotificationCenter.default.post(name: Self.vaultChanged, object: nil)
+        }
         if case .ready = phase {
             await load(quietly: true, refreshVault: refreshVault)
         } else {
