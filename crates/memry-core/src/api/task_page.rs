@@ -64,6 +64,15 @@ impl PageTasks {
     pub(crate) fn load(conn: &Connection, needs_notes: bool) -> Result<Self, StorageError> {
         let (projects, status_types) = load_filter_projects(conn)?;
         let records = task_records::all_with_status_types(conn, &status_types)?;
+        let notes = needs_notes.then(|| note_index(conn)).transpose()?;
+        Ok(Self::from_loaded(records, projects, notes))
+    }
+
+    pub(crate) fn from_loaded(
+        records: Vec<TaskRecord>,
+        projects: Vec<FilterProject>,
+        notes: Option<HashMap<String, TaskNoteInfo>>,
+    ) -> Self {
         let mut by_id = HashMap::with_capacity(records.len());
         for (index, task) in records.iter().enumerate() {
             by_id.insert(task.id.clone(), index);
@@ -72,25 +81,25 @@ impl PageTasks {
         let view_tasks: Vec<ViewTask> = records.iter().map(TaskRecord::view_task).collect();
         let filter_tasks: Vec<FilterTask> = records.iter().map(TaskRecord::filter_task).collect();
         let open_all_mask = compute_open_all_mask(&records, &view_tasks, &parent_links);
-        Ok(Self {
+        Self {
             records,
             by_id,
             parent_links,
             view_tasks,
             filter_tasks,
             projects,
-            notes: if needs_notes {
-                Some(note_index(conn)?)
-            } else {
-                None
-            },
+            notes,
             open_all_mask,
             base_sets: RefCell::default(),
             scope_views: RefCell::default(),
             tab_counts: RefCell::default(),
             static_filtered: RefCell::default(),
             static_matching: RefCell::default(),
-        })
+        }
+    }
+
+    pub(crate) fn into_records(self) -> Vec<TaskRecord> {
+        self.records
     }
 
     fn base_set(&self, archived_scope: bool, scope: Option<&str>) -> Rc<IndexTree> {

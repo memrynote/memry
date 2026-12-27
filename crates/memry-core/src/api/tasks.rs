@@ -25,14 +25,16 @@ use rusqlite::{Connection, params};
 
 use crate::api::auth::LocalDevice;
 use crate::api::errors::{AuthError, StorageError};
+use crate::api::projects::{SavedFilterItem, TaskSettingsItem};
 use crate::api::task_page::{PageTasks, query_needs_notes};
 use crate::api::task_records::{ProjectItem, TaskGroupItem, TaskItem};
+use crate::api::task_tree::{self, TaskTreeEntry};
 use crate::domain::notes::failed;
 use crate::domain::task_filter::{self, FilterProject, FilterStatus, StatusType, TaskNoteInfo};
 use crate::domain::task_records::{self, TaskRecord};
-use crate::domain::{journal, projects};
+use crate::domain::{journal, projects, saved_filters, task_settings};
 use crate::seams::secure_store::SecureStore;
-use crate::storage::Db;
+use crate::storage::{Db, nested_tx};
 
 /// The task surface over one opened vault.
 #[derive(uniffi::Object)]
@@ -126,6 +128,19 @@ pub struct TaskTabCounts {
     pub next7: u32,
 }
 
+/// Everything a Tasks screen needs to load or refresh in one read snapshot,
+/// scanning and parsing `sync_items` once instead of separately for `all`,
+/// `tree`, and `view`.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct TasksPageSnapshot {
+    pub tasks: Vec<TaskItem>,
+    pub projects: Vec<ProjectItem>,
+    pub saved_filters: Vec<SavedFilterItem>,
+    pub settings: TaskSettingsItem,
+    pub tree: Vec<TaskTreeEntry>,
+    pub view: TaskViewResult,
+}
+
 /// One row of the Location filter's picker: a folder or a note that holds
 /// tasks (desktop's `buildTaskLocationOptions`).
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -192,6 +207,72 @@ impl Tasks {
         self.db.read_blocking(move |conn| {
             let page = PageTasks::load(conn, needs_notes)?;
             queries.iter().map(|query| page.view(query)).collect()
+        })
+    }
+
+    /// Loads tasks, projects, saved filters, settings, hierarchy tree, and one
+    /// page view in a single read snapshot, parsing task payloads once.
+    pub fn snapshot(&self, query: TaskViewQuery) -> Result<TasksPageSnapshot, StorageError> {
+        let needs_notes = query_needs_notes(&query);
+        self.db.read_blocking(move |conn| {
+            let tx = if conn.is_autocommit() {
+                Some(nested_tx::begin_read(conn).map_err(failed)?)
+            } else {
+                None
+            };
+            let mut by_project = projects::statuses_by_project(conn, true)?;
+            let project_list = projects::list(conn, true)?;
+            let mut status_types = HashMap::new();
+            let mut filter_projects = Vec::with_capacity(project_list.len());
+            let mut project_items = Vec::with_capacity(project_list.len());
+            for project in project_list {
+                let raw_statuses = by_project.remove(&project.id).unwrap_or_default();
+                let filter_statuses = raw_statuses
+                    .iter()
+                    .map(|status| {
+                        let kind = status.status_type();
+                        status_types.insert((project.id.clone(), status.id.clone()), kind);
+                        FilterStatus {
+                            status_type: StatusType::from_name(kind.as_str())
+                                .unwrap_or(StatusType::InProgress),
+                            id: status.id.clone(),
+                            color: status.color.clone(),
+                            order: status.position,
+                        }
+                    })
+                    .collect();
+                filter_projects.push(FilterProject {
+                    id: project.id.clone(),
+                    name: project.name.clone(),
+                    color: project.color.clone(),
+                    statuses: filter_statuses,
+                });
+                project_items.push(ProjectItem::new(project, raw_statuses));
+            }
+            let records = task_records::all_with_status_types(conn, &status_types)?;
+            let filters = saved_filters::list(conn)?
+                .into_iter()
+                .map(SavedFilterItem::from)
+                .collect();
+            let settings = task_settings::read(conn)?;
+            let tree = task_tree::tree_entries(&records, settings.nested_subtasks);
+            let notes = needs_notes.then(|| note_index(conn)).transpose()?;
+            let page = PageTasks::from_loaded(records, filter_projects, notes);
+            let view = page.view(&query)?;
+            let tasks = page
+                .into_records()
+                .into_iter()
+                .map(TaskItem::from)
+                .collect();
+            drop(tx);
+            Ok(TasksPageSnapshot {
+                tasks,
+                projects: project_items,
+                saved_filters: filters,
+                settings: settings.into(),
+                tree,
+                view,
+            })
         })
     }
 

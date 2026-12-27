@@ -24,16 +24,36 @@
 //! would serve the deleted vault's plaintext to the new one, and the next
 //! edit would be authored on top of it and lost on replay.
 
+use std::cell::Cell;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use rusqlite::{Connection, OptionalExtension as _, params};
 
 use crate::api::errors::StorageError;
+use crate::storage::nested_tx;
 
 use super::epoch::{self, Epoch};
 use super::errors::CrdtError;
-use super::registry::{Document, UpdateSink};
-use super::update_log::Namespace;
+use super::registry::{Document, DocumentRegistry, UpdateSink};
+use super::update_log::{self, Namespace};
+
+/// The device id the read-only resident cache stores replayed documents under.
+const READER_DEVICE_ID: &str = "memry-core-reader";
+
+thread_local! {
+    static READ_REPLAYS: Cell<usize> = const { Cell::new(0) };
+}
+
+/// Number of CRDT log replays performed by [`read_document`] on this thread
+/// (for regression tests verifying resident cache hits).
+#[doc(hidden)]
+pub fn read_replays() -> usize {
+    READ_REPLAYS.with(Cell::get)
+}
+
+fn count_read_replay() {
+    READ_REPLAYS.with(|c| c.set(c.get().saturating_add(1)));
+}
 
 /// How many bodies each connection keeps decoded: the notes a user moves
 /// between. Counted per connection, so one vault's writes never evict another's.
@@ -136,6 +156,7 @@ pub(crate) fn checkout(
     let mark = LogMark::read(conn, doc_id)?;
     if let Some(key) = &key
         && let Some(resident) = take(key)
+        && Arc::strong_count(&resident.body.document) == 1
         && resident.still_current(conn, doc_id, &mark)?
     {
         let mut body = resident.body;
@@ -181,6 +202,9 @@ impl Body {
                 .into_iter()
                 .partition(|kept| {
                     kept.key == key
+                        || (kept.key.connection == key.connection
+                            && kept.key.doc_id == key.doc_id
+                            && kept.key.device_id == READER_DEVICE_ID)
                         || (kept.key.connection == key.connection && {
                             same_connection += 1;
                             same_connection >= KEPT
@@ -201,9 +225,117 @@ impl Body {
     }
 }
 
+/// Reads `doc_id`'s document for read-only extraction, reusing a fresh resident
+/// body for `cache_id` (writer- or reader-cached) when [`LogMark`] proves the
+/// durable log matches, and otherwise replaying once and caching it.
+///
+/// Returns `Ok(None)` when the update log holds no rows or snapshots for
+/// `doc_id` (a body not yet pulled onto this device).
+pub(crate) fn read_document(
+    conn: &Connection,
+    cache_id: Option<ConnectionId>,
+    doc_id: &str,
+) -> Result<Option<Arc<Document>>, CrdtError> {
+    let snapshot = if conn.is_autocommit() {
+        Some(nested_tx::begin_read(conn).map_err(failed("open a read snapshot"))?)
+    } else {
+        None
+    };
+    let mark = LogMark::read(conn, doc_id)?;
+    if mark.is_empty() {
+        drop(snapshot);
+        return Ok(None);
+    }
+    if let Some(connection) = cache_id
+        && let Some((doc, before, expected)) = peek_for_read(connection, doc_id)
+        && still_current_parts(conn, doc_id, &before, expected.as_deref(), &mark)?
+    {
+        drop(snapshot);
+        return Ok(Some(doc));
+    }
+
+    let plan = update_log::load_plan(conn, doc_id)?;
+    drop(snapshot);
+    if plan.is_empty() {
+        return Ok(None);
+    }
+    count_read_replay();
+    let sink: UpdateSink = Arc::new(|_, _| {});
+    let document = DocumentRegistry::new(READER_DEVICE_ID, sink).get_or_open(doc_id)?;
+    document.apply_durable_updates(plan.blobs())?;
+    if let Some(connection) = cache_id {
+        keep_for_read(connection, doc_id, mark, Arc::clone(&document));
+    }
+    Ok(Some(document))
+}
+
+fn peek_for_read(
+    connection: ConnectionId,
+    doc_id: &str,
+) -> Option<(Arc<Document>, LogMark, Option<Vec<u8>>)> {
+    let cache = lock(&RESIDENT);
+    if !cache.open.contains(&connection) {
+        return None;
+    }
+    cache
+        .kept
+        .iter()
+        .find(|kept| kept.key.connection == connection && kept.key.doc_id == doc_id)
+        .map(|kept| {
+            (
+                Arc::clone(&kept.body.document),
+                kept.body.mark.clone(),
+                kept.expected.clone(),
+            )
+        })
+}
+
+fn keep_for_read(connection: ConnectionId, doc_id: &str, mark: LogMark, document: Arc<Document>) {
+    let evicted = {
+        let mut cache = lock(&RESIDENT);
+        if !cache.open.contains(&connection) {
+            return;
+        }
+        let key = Key {
+            connection,
+            doc_id: doc_id.to_owned(),
+            device_id: READER_DEVICE_ID.to_owned(),
+        };
+        let mut same_connection = 0;
+        let (evicted, kept) = std::mem::take(&mut cache.kept)
+            .into_iter()
+            .partition(|kept| {
+                kept.key == key
+                    || (kept.key.connection == connection && kept.key.doc_id == doc_id)
+                    || (kept.key.connection == connection && {
+                        same_connection += 1;
+                        same_connection >= KEPT
+                    })
+            });
+        cache.kept = kept;
+        cache.kept.insert(
+            0,
+            Resident {
+                key: key.clone(),
+                body: Body {
+                    key: Some(key),
+                    mark,
+                    document,
+                    authored: Arc::new(Mutex::new(Vec::new())),
+                },
+                expected: None,
+            },
+        );
+        evicted
+    };
+    drop::<Vec<Resident>>(evicted);
+}
+
 /// Lets `conn`, a file-backed connection a `Db` just opened, keep bodies.
-pub(crate) fn open_connection(conn: &Connection) {
-    lock(&RESIDENT).open.push(connection_id(conn));
+pub(crate) fn open_connection(conn: &Connection) -> ConnectionId {
+    let id = connection_id(conn);
+    lock(&RESIDENT).open.push(id);
+    id
 }
 
 /// Drops every body kept for `conn`, which is closing.
@@ -247,26 +379,35 @@ impl Resident {
         doc_id: &str,
         now: &LogMark,
     ) -> Result<bool, CrdtError> {
-        let before = &self.body.mark;
-        let Some(expected) = &self.expected else {
-            return Ok(now == before);
-        };
-        let grown = LogMark {
-            local_rows: RowsMark {
-                count: before.local_rows.count + 1,
-                high: now.local_rows.high,
-            },
-            ..before.clone()
-        };
-        let Some(high) = now
-            .local_rows
-            .high
-            .filter(|high| Some(*high) != before.local_rows.high)
-        else {
-            return Ok(false);
-        };
-        Ok(*now == grown && local_row(conn, doc_id, high)?.as_ref() == Some(expected))
+        still_current_parts(conn, doc_id, &self.body.mark, self.expected.as_deref(), now)
     }
+}
+
+fn still_current_parts(
+    conn: &Connection,
+    doc_id: &str,
+    before: &LogMark,
+    expected: Option<&[u8]>,
+    now: &LogMark,
+) -> Result<bool, CrdtError> {
+    let Some(expected) = expected else {
+        return Ok(now == before);
+    };
+    let grown = LogMark {
+        local_rows: RowsMark {
+            count: before.local_rows.count + 1,
+            high: now.local_rows.high,
+        },
+        ..before.clone()
+    };
+    let Some(high) = now
+        .local_rows
+        .high
+        .filter(|high| Some(*high) != before.local_rows.high)
+    else {
+        return Ok(false);
+    };
+    Ok(*now == grown && local_row(conn, doc_id, high)?.as_deref() == Some(expected))
 }
 
 impl LogMark {
