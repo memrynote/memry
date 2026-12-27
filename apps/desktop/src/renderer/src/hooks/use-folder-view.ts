@@ -917,14 +917,19 @@ export function useFolderView({
 
   const scopeKind = scope.kind
   const scopeValue = scope.kind === 'folder' ? scope.path : scope.tag
-  // Memoize scope by its primitive fields so callers passing a fresh `{ kind, path }` object
+  const andTagsKey = scope.kind === 'tag' && scope.andTags?.length ? scope.andTags.join('\0') : ''
+  // Memoize scope by its primitive fields so callers passing a fresh scope object
   // literal on re-render do not churn `loadAll`'s callback identity.
   const stableScope = useMemo<ViewScope>(
     () =>
       scopeKind === 'folder'
         ? { kind: 'folder', path: scopeValue }
-        : { kind: 'tag', tag: scopeValue },
-    [scopeKind, scopeValue]
+        : {
+            kind: 'tag',
+            tag: scopeValue,
+            ...(andTagsKey ? { andTags: andTagsKey.split('\0') } : {})
+          },
+    [scopeKind, scopeValue, andTagsKey]
   )
   const currentScopeKey = scopeKey(stableScope)
   // Scoped to `{ scopeKey, loadId }` and cleared in render on scope switch so switching

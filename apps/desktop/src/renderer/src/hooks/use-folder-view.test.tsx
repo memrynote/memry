@@ -1014,6 +1014,67 @@ describe('useFolderView', () => {
     await waitFor(() => expect(result.current.notes).toHaveLength(150))
     expect(result.current.hasMore).toBe(false)
   })
+
+  it('preserves andTags on multi-tag ViewScope in loadAll and cancels when andTags changes', async () => {
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } }
+    })
+    const wrapper = ({ children }: { children: React.ReactNode }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    )
+    const allRows = Array.from({ length: 150 }, (_, i) => ({
+      id: `andtag-${i}`,
+      path: `Work/note-${i}.md`,
+      title: `Note ${i}`,
+      emoji: null,
+      folder: 'Work',
+      tags: ['work', 'urgent'],
+      created: '2026-01-01T00:00:00.000Z',
+      modified: '2026-01-02T00:00:00.000Z',
+      wordCount: 10,
+      properties: {}
+    }))
+    mocks.evaluateFilter.mockReturnValue(true)
+    folder.listWithProperties.mockImplementation(async ({ limit, offset }) => {
+      const slice = allRows.slice(offset, offset + limit)
+      return {
+        notes: slice,
+        hasMore: offset + slice.length < allRows.length,
+        total: allRows.length
+      }
+    })
+
+    const { result, rerender } = renderHook(
+      ({ andTags }: { andTags?: string[] }) =>
+        useFolderView({ scope: { kind: 'tag', tag: 'work', andTags }, pageSize: 50 }),
+      { wrapper, initialProps: { andTags: ['urgent'] as string[] | undefined } }
+    )
+    await waitFor(() => expect(result.current.isLoading).toBe(false))
+    expect(result.current.notes).toHaveLength(50)
+    const loadAllRef = result.current.loadAll
+
+    // Re-rendering with equivalent fresh andTags array keeps loadAll identity stable.
+    rerender({ andTags: ['urgent'] })
+    expect(result.current.loadAll).toBe(loadAllRef)
+
+    await act(async () => {
+      await result.current.loadAll()
+    })
+
+    expect(folder.listWithProperties).toHaveBeenLastCalledWith({
+      scope: { kind: 'tag', tag: 'work', andTags: ['urgent'] },
+      properties: undefined,
+      limit: FOLDER_VIEW_BULK_PAGE_SIZE,
+      offset: 50
+    })
+    await waitFor(() => expect(result.current.notes).toHaveLength(150))
+    expect(result.current.hasMore).toBe(false)
+
+    // Dropping andTags switches scope key (`tag:work+urgent` -> `tag:work`) and updates loadAll identity.
+    rerender({ andTags: undefined })
+    expect(result.current.loadAll).not.toBe(loadAllRef)
+    expect(result.current.isFetchingMore).toBe(false)
+  })
 })
 
 describe('resolveViewIndex', () => {
