@@ -140,18 +140,30 @@ describe('sortNotes', () => {
       'third'
     ])
 
-    // Tags and mixed number/string custom properties
+    // Tags, multiselect array custom properties, NaN, and mixed number/string properties
     const mixed = [
       note({ id: 'm1', properties: { rank: '2' } }),
       note({ id: 'm2', properties: { rank: 10 } }),
       note({ id: 'm3', properties: { rank: 1 } }),
-      note({ id: 'm4', properties: { rank: null } })
+      note({ id: 'm4', properties: { rank: null } }),
+      note({ id: 'm5', properties: { rank: Number.NaN } })
     ]
     expect(sortNotes(mixed, [{ property: 'rank', direction: 'asc' }]).map((n) => n.id)).toEqual([
       'm3',
       'm1',
       'm2',
-      'm4'
+      'm4',
+      'm5'
     ])
+
+    const multiSelect = [
+      note({ id: 'a1', properties: { labels: ['work', 'beta'] } }),
+      note({ id: 'a2', properties: { labels: [] } }),
+      note({ id: 'a3', properties: { labels: ['alpha'] } }),
+      note({ id: 'a4', properties: { labels: ['work', 'alpha'] } })
+    ]
+    expect(
+      sortNotes(multiSelect, [{ property: 'labels', direction: 'asc' }]).map((n) => n.id)
+    ).toEqual(['a3', 'a4', 'a1', 'a2'])
   })
 })

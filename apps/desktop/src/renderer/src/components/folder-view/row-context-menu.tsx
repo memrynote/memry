@@ -108,11 +108,13 @@ export function RowContextMenu({
   // Keyed by note id so a hoisted menu automatically closes the dialog if the
   // targeted row disappears or changes underneath it.
   const [iconPickerNoteId, setIconPickerNoteId] = useState<string | null>(null)
+  const [menuOpen, setMenuOpen] = useState(false)
+  const [suppressedWhileOpen, setSuppressedWhileOpen] = useState(false)
   const openingIconPickerRef = useRef(false)
   if (iconPickerNoteId !== null && note?.id !== iconPickerNoteId) {
     setIconPickerNoteId(null)
   }
-  const isIconPickerOpen = iconPickerNoteId !== null && note !== null
+  const isIconPickerOpen = iconPickerNoteId !== null && note?.id === iconPickerNoteId
 
   // Delete and Move to Folder are notes-only IPCs (notesService.delete /
   // notesService.move). Folder view rows are always notes (kind absent),
@@ -131,6 +133,16 @@ export function RowContextMenu({
 
   // Determine if we should show bulk actions
   const showBulkActions = isPartOfSelection && selectedCount > 1 && selectedNoteCount > 0
+  const hasMenuTarget = showBulkActions || note !== null
+
+  // Radix ContextMenu.Root is uncontrolled: if the targeted row disappears while
+  // the menu is open, unmount ContextMenuContent (releasing DismissableLayer and
+  // body pointer-events) and suppress re-showing until the next contextmenu event.
+  if (menuOpen && !hasMenuTarget) {
+    setMenuOpen(false)
+    setSuppressedWhileOpen(true)
+  }
+  const canRenderMenuContent = !suppressedWhileOpen && hasMenuTarget
 
   // Single note actions
   const handleOpen = (): void => {
@@ -238,104 +250,120 @@ export function RowContextMenu({
     onCloseAutoFocus?.(event)
   }
 
+  const handleTriggerContextMenu = (event: React.MouseEvent): void => {
+    onTriggerContextMenu?.(event)
+    if (!event.defaultPrevented) {
+      setSuppressedWhileOpen(false)
+    }
+  }
+
+  const handleMenuOpenChange = (open: boolean): void => {
+    setMenuOpen(open)
+    if (!open) {
+      setSuppressedWhileOpen(false)
+    }
+  }
+
   return (
     <>
-      <ContextMenu>
-        <ContextMenuTrigger asChild onContextMenu={onTriggerContextMenu}>
+      <ContextMenu onOpenChange={handleMenuOpenChange}>
+        <ContextMenuTrigger asChild onContextMenu={handleTriggerContextMenu}>
           {children}
         </ContextMenuTrigger>
-        <ContextMenuContent className="w-52" onCloseAutoFocus={handleMenuCloseAutoFocus}>
-          {showBulkActions ? (
-            // Bulk actions menu (multi-select)
-            <>
-              <ContextMenuItem onClick={handleBulkMoveToFolder}>
-                <FolderInput className="me-2 h-4 w-4" />
-                {tPhaseF('tree.actions.moveSelectedItems', { count: selectedNoteCount })}
-                <ContextMenuShortcut>⇧⌘M</ContextMenuShortcut>
-              </ContextMenuItem>
-              <ContextMenuSeparator />
-              <ContextMenuItem variant="destructive" onClick={handleBulkDelete}>
-                <Trash2 className="me-2 h-4 w-4" />
-                {tPhaseF('tree.actions.deleteSelectedItems', { count: selectedNoteCount })}
-              </ContextMenuItem>
-            </>
-          ) : note ? (
-            // Single note actions menu
-            <>
-              {/* Open actions */}
-              <ContextMenuItem onClick={handleOpen}>
-                <FileText className="me-2 h-4 w-4" />
-
-                {tPhaseF('phaseF.componentsFolderViewRowContextMenu.open')}
-              </ContextMenuItem>
-              <ContextMenuItem onClick={handleOpenInNewTab}>
-                <FileText className="me-2 h-4 w-4" />
-                {tPhaseF('tree.actions.openInNewTab')}
-                <ContextMenuShortcut>⌘↵</ContextMenuShortcut>
-              </ContextMenuItem>
-
-              <ContextMenuSeparator />
-
-              {/* External actions */}
-              <ContextMenuItem onClick={() => void handleOpenExternal()}>
-                <ExternalLink className="me-2 h-4 w-4" />
-
-                {tPhaseF('phaseF.componentsFolderViewRowContextMenu.openInExternalEditor')}
-              </ContextMenuItem>
-              <ContextMenuItem onClick={() => void handleRevealInFinder()}>
-                <FolderOpen className="me-2 h-4 w-4" />
-
-                {fileActions.revealInFolder}
-              </ContextMenuItem>
-              <ContextMenuItem onClick={handleRevealInSidebar}>
-                <PanelLeft className="me-2 h-4 w-4" />
-
-                {tPhaseF('phaseF.componentsFolderViewRowContextMenu.revealInSidebar')}
-              </ContextMenuItem>
-
-              <ContextMenuSeparator />
-
-              {/* Utility actions */}
-              <ContextMenuItem onClick={() => void handleCopyLink()}>
-                <Link className="me-2 h-4 w-4" />
-
-                {tPhaseF('phaseF.componentsFolderViewRowContextMenu.copyLink')}
-              </ContextMenuItem>
-              {canSetIcon && (
-                <ContextMenuItem onClick={handleOpenIconPicker}>
-                  <Smile className="me-2 h-4 w-4" />
-                  {tPhaseF('tree.actions.setIcon')}
-                </ContextMenuItem>
-              )}
-              {canSetIcon && note.emoji && (
-                <ContextMenuItem onClick={() => handleSetIcon(null)}>
-                  <X className="me-2 h-4 w-4" />
-                  {tPhaseF('tree.actions.removeIcon')}
-                </ContextMenuItem>
-              )}
-              {isNote && (
-                <ContextMenuItem onClick={handleMoveToFolder}>
+        {canRenderMenuContent && (
+          <ContextMenuContent className="w-52" onCloseAutoFocus={handleMenuCloseAutoFocus}>
+            {showBulkActions ? (
+              // Bulk actions menu (multi-select)
+              <>
+                <ContextMenuItem onClick={handleBulkMoveToFolder}>
                   <FolderInput className="me-2 h-4 w-4" />
-                  {tPhaseF('editor.toolbar.moveToFolder')}
+                  {tPhaseF('tree.actions.moveSelectedItems', { count: selectedNoteCount })}
                   <ContextMenuShortcut>⇧⌘M</ContextMenuShortcut>
                 </ContextMenuItem>
-              )}
+                <ContextMenuSeparator />
+                <ContextMenuItem variant="destructive" onClick={handleBulkDelete}>
+                  <Trash2 className="me-2 h-4 w-4" />
+                  {tPhaseF('tree.actions.deleteSelectedItems', { count: selectedNoteCount })}
+                </ContextMenuItem>
+              </>
+            ) : note ? (
+              // Single note actions menu
+              <>
+                {/* Open actions */}
+                <ContextMenuItem onClick={handleOpen}>
+                  <FileText className="me-2 h-4 w-4" />
 
-              {isNote && (
-                <>
-                  <ContextMenuSeparator />
+                  {tPhaseF('phaseF.componentsFolderViewRowContextMenu.open')}
+                </ContextMenuItem>
+                <ContextMenuItem onClick={handleOpenInNewTab}>
+                  <FileText className="me-2 h-4 w-4" />
+                  {tPhaseF('tree.actions.openInNewTab')}
+                  <ContextMenuShortcut>⌘↵</ContextMenuShortcut>
+                </ContextMenuItem>
 
-                  {/* Destructive actions */}
-                  <ContextMenuItem variant="destructive" onClick={handleDelete}>
-                    <Trash2 className="me-2 h-4 w-4" />
+                <ContextMenuSeparator />
 
-                    {tPhaseF('phaseF.componentsFolderViewRowContextMenu.delete2')}
+                {/* External actions */}
+                <ContextMenuItem onClick={() => void handleOpenExternal()}>
+                  <ExternalLink className="me-2 h-4 w-4" />
+
+                  {tPhaseF('phaseF.componentsFolderViewRowContextMenu.openInExternalEditor')}
+                </ContextMenuItem>
+                <ContextMenuItem onClick={() => void handleRevealInFinder()}>
+                  <FolderOpen className="me-2 h-4 w-4" />
+
+                  {fileActions.revealInFolder}
+                </ContextMenuItem>
+                <ContextMenuItem onClick={handleRevealInSidebar}>
+                  <PanelLeft className="me-2 h-4 w-4" />
+
+                  {tPhaseF('phaseF.componentsFolderViewRowContextMenu.revealInSidebar')}
+                </ContextMenuItem>
+
+                <ContextMenuSeparator />
+
+                {/* Utility actions */}
+                <ContextMenuItem onClick={() => void handleCopyLink()}>
+                  <Link className="me-2 h-4 w-4" />
+
+                  {tPhaseF('phaseF.componentsFolderViewRowContextMenu.copyLink')}
+                </ContextMenuItem>
+                {canSetIcon && (
+                  <ContextMenuItem onClick={handleOpenIconPicker}>
+                    <Smile className="me-2 h-4 w-4" />
+                    {tPhaseF('tree.actions.setIcon')}
                   </ContextMenuItem>
-                </>
-              )}
-            </>
-          ) : null}
-        </ContextMenuContent>
+                )}
+                {canSetIcon && note.emoji && (
+                  <ContextMenuItem onClick={() => handleSetIcon(null)}>
+                    <X className="me-2 h-4 w-4" />
+                    {tPhaseF('tree.actions.removeIcon')}
+                  </ContextMenuItem>
+                )}
+                {isNote && (
+                  <ContextMenuItem onClick={handleMoveToFolder}>
+                    <FolderInput className="me-2 h-4 w-4" />
+                    {tPhaseF('editor.toolbar.moveToFolder')}
+                    <ContextMenuShortcut>⇧⌘M</ContextMenuShortcut>
+                  </ContextMenuItem>
+                )}
+
+                {isNote && (
+                  <>
+                    <ContextMenuSeparator />
+
+                    {/* Destructive actions */}
+                    <ContextMenuItem variant="destructive" onClick={handleDelete}>
+                      <Trash2 className="me-2 h-4 w-4" />
+
+                      {tPhaseF('phaseF.componentsFolderViewRowContextMenu.delete2')}
+                    </ContextMenuItem>
+                  </>
+                )}
+              </>
+            ) : null}
+          </ContextMenuContent>
+        )}
       </ContextMenu>
 
       <Dialog

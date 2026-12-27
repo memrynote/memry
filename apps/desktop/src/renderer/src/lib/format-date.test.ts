@@ -75,18 +75,27 @@ describe('formatDateValue', () => {
     expect(formatInTz('UTC', 'next week')).toBe('next week')
   })
 
-  it('matches date-fns format output across all 4 styles, leap days, rollovers, timestamps, and edge years', () => {
+  it('matches date-fns format output across all 4 styles, leap days, rollovers, timestamps, year 0, and edge years', () => {
+    const yearZero = new Date(2000, 5, 15, 12, 0, 0)
+    yearZero.setFullYear(0)
     const edgeDates = [
       new Date(2024, 1, 29, 0, 0, 0), // leap day midnight
       new Date(2026, 11, 31, 23, 59, 59), // year-end
       new Date(2000, 0, 1, 9, 5, 3), // single-digit components
       new Date(500, 3, 7, 14, 8, 2), // 3-digit year
+      yearZero, // year 0 (1 BC in date-fns)
       new Date(-5, 6, 15, 12, 0, 0) // BCE date fallback
     ]
     for (const f of FORMATS) {
       for (const date of edgeDates) {
         expect(formatDate(date, f)).toBe(dateFnsFormat(date, dateFnsPattern(f)))
       }
+      // Year 0 ISO timestamp matches date-fns fallback
+      const yearZeroIso = '0000-06-15T12:00:00.000Z'
+      const parsedYearZero = new Date(yearZeroIso)
+      expect(formatDateValue(yearZeroIso, f)).toBe(
+        `${dateFnsFormat(parsedYearZero, dateFnsPattern(f))} - ${dateFnsFormat(parsedYearZero, 'HH:mm:ss')}`
+      )
       // Valid date-only & leap day
       expect(formatDateValue('2024-02-29', f)).toBe(
         dateFnsFormat(new Date(2024, 1, 29), dateFnsPattern(f))

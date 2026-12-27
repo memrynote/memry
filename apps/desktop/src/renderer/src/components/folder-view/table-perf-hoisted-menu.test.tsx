@@ -61,17 +61,33 @@ vi.mock('@dnd-kit/modifiers', () => ({
 
 vi.mock('./sortable-column-header', () => ({
   SortableColumnHeader: ({ header }: any) => (
-    <th data-testid={`header-${header.column.id}`}>{String(header.column.columnDef.header)}</th>
+    <th data-testid={`header-${header.column.id}`}>
+      <span>{String(header.column.columnDef.header)}</span>
+      {header.column.id === 'title' && (
+        <input aria-label="rename-column-input" defaultValue="Title" />
+      )}
+    </th>
   )
 }))
 
 const menuHooks = vi.hoisted(() => ({
   triggerHandler: undefined as ((e: React.MouseEvent) => void) | undefined,
+  triggerSpy: vi.fn(),
+  openChangeHandler: undefined as ((open: boolean) => void) | undefined,
   closeAutoFocusHandler: undefined as ((e: Event) => void) | undefined
 }))
 
 vi.mock('@/components/ui/context-menu', () => ({
-  ContextMenu: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+  ContextMenu: ({
+    children,
+    onOpenChange
+  }: {
+    children: React.ReactNode
+    onOpenChange?: (open: boolean) => void
+  }) => {
+    menuHooks.openChangeHandler = onOpenChange
+    return <div>{children}</div>
+  },
   ContextMenuTrigger: ({
     children,
     onContextMenu
@@ -84,6 +100,7 @@ vi.mock('@/components/ui/context-menu', () => ({
       const existing = children.props.onContextMenu
       return cloneElement(children, {
         onContextMenu: (e: React.MouseEvent) => {
+          menuHooks.triggerSpy(e)
           onContextMenu?.(e)
           existing?.(e)
         }
@@ -162,7 +179,9 @@ const columns: ColumnConfig[] = [
 describe('Hoisted table context menu & single-eval formula cells', () => {
   afterEach(() => {
     menuHooks.triggerHandler = undefined
+    menuHooks.openChangeHandler = undefined
     menuHooks.closeAutoFocusHandler = undefined
+    menuHooks.triggerSpy.mockReset()
     vi.restoreAllMocks()
   })
 
@@ -230,9 +249,10 @@ describe('Hoisted table context menu & single-eval formula cells', () => {
       menuHooks.closeAutoFocusHandler?.(new Event('closeAutoFocus'))
       expect(document.activeElement).toBe(grid)
 
-      // Open Set Icon dialog for note-4, then remove note-4 -> dialog closes cleanly
+      // Open Set Icon dialog for note-4, then remove note-4 -> dialog AND menu content close cleanly
       const row4 = container.querySelector('tr[data-row-id="note-4"]') as HTMLElement
       fireEvent.contextMenu(row4)
+      menuHooks.openChangeHandler?.(true)
       fireEvent.click(screen.getByText('setIcon'))
       expect(await screen.findByTestId('icon-dialog')).toBeInTheDocument()
 
@@ -241,7 +261,7 @@ describe('Hoisted table context menu & single-eval formula cells', () => {
       menuHooks.closeAutoFocusHandler?.(new Event('closeAutoFocus'))
       expect(document.activeElement).not.toBe(grid)
 
-      // Target row disappears from notes -> icon picker dialog must immediately close
+      // Target row disappears from notes -> icon picker dialog and ContextMenuContent must unmount
       const withoutNote4 = notes.filter((n) => n.id !== 'note-4')
       rerender(
         <TableComponent
@@ -253,8 +273,94 @@ describe('Hoisted table context menu & single-eval formula cells', () => {
         />
       )
       expect(screen.queryByTestId('icon-dialog')).toBeNull()
-      // And no single-row delete action remains clickable for a disappeared note
+      expect(screen.queryByTestId('context-menu')).toBeNull()
       expect(screen.queryByText('delete2')).toBeNull()
+
+      // Reappearing row must not spontaneously reopen the suppressed menu until next contextmenu
+      rerender(
+        <TableComponent
+          notes={notes}
+          columns={columns}
+          formulas={{ total: 'price * qty', broken: '1 +' }}
+          onDelete={onDelete}
+          onSetIcon={onSetIcon}
+        />
+      )
+      expect(screen.queryByTestId('context-menu')).toBeNull()
+
+      // Next explicit right-click restores the menu cleanly
+      const row2 = container.querySelector('tr[data-row-id="note-2"]') as HTMLElement
+      fireEvent.contextMenu(row2)
+      expect(screen.getByTestId('context-menu')).toBeInTheDocument()
+    }
+  )
+
+  it.each([
+    ['FolderTableView', FolderTableView],
+    ['GroupedTable', GroupedTable]
+  ] as const)(
+    '%s preserves native contextmenu and Shift+F10 on column-header inputs and ignores macOS Ctrl+Click on empty whitespace',
+    (_label, TableComponent) => {
+      const notes = makeNotes(5)
+      const onDelete = vi.fn()
+
+      render(
+        <TableComponent
+          notes={notes}
+          columns={columns}
+          formulas={{ total: 'price * qty', broken: '1 +' }}
+          onDelete={onDelete}
+        />
+      )
+
+      const grid = screen.getByRole('grid')
+      // Focus a row first so focusedRowId is populated
+      grid.focus()
+      fireEvent.keyDown(grid, { key: 'ArrowDown' }) // focusedRowId = 'note-0'
+
+      // (a) Right-clicking inside column-header <input> stops propagation before Radix trigger
+      // without calling preventDefault(), so the browser's native Cut/Copy/Paste menu opens.
+      const headerInput = screen.getByLabelText('rename-column-input')
+      menuHooks.triggerSpy.mockClear()
+      const inputCtxEvent = new MouseEvent('contextmenu', {
+        bubbles: true,
+        cancelable: true,
+        button: 2
+      })
+      headerInput.dispatchEvent(inputCtxEvent)
+      expect(inputCtxEvent.defaultPrevented).toBe(false)
+      expect(menuHooks.triggerSpy).not.toHaveBeenCalled()
+
+      // Shift+F10 and ContextMenu key inside the header <input> must not trigger row menu
+      const shiftF10Event = new KeyboardEvent('keydown', {
+        key: 'F10',
+        shiftKey: true,
+        bubbles: true,
+        cancelable: true
+      })
+      headerInput.dispatchEvent(shiftF10Event)
+      expect(shiftF10Event.defaultPrevented).toBe(false)
+      expect(menuHooks.triggerSpy).not.toHaveBeenCalled()
+
+      const ctxKeyEvent = new KeyboardEvent('keydown', {
+        key: 'ContextMenu',
+        bubbles: true,
+        cancelable: true
+      })
+      headerInput.dispatchEvent(ctxKeyEvent)
+      expect(ctxKeyEvent.defaultPrevented).toBe(false)
+      expect(menuHooks.triggerSpy).not.toHaveBeenCalled()
+
+      // (b) macOS Ctrl+Left-Click (button: 0, ctrlKey: true) on empty grid whitespace
+      // must NOT open the row context menu for focusedRowId.
+      const macCtrlClickEvent = new MouseEvent('contextmenu', {
+        bubbles: true,
+        cancelable: true,
+        button: 0,
+        ctrlKey: true
+      })
+      grid.dispatchEvent(macCtrlClickEvent)
+      expect(macCtrlClickEvent.defaultPrevented).toBe(true)
     }
   )
 

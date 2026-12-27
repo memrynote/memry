@@ -50,7 +50,12 @@ function getSortValue(
 
 function toSortKey(value: unknown): SortKey {
   if (value == null || value === '') return null
-  if (typeof value === 'string' || typeof value === 'number') return value
+  if (typeof value === 'string') return value
+  if (typeof value === 'number') return Number.isNaN(value) ? null : value
+  if (Array.isArray(value)) {
+    if (value.length === 0) return null
+    return value.map(stringifyUnknown).join(',')
+  }
   const str = stringifyUnknown(value)
   return str === '' ? null : str
 }

@@ -159,17 +159,22 @@ const TruncatedTooltip = memo(function TruncatedTooltip({
   children: React.ReactNode
   className?: string
 }): React.JSX.Element {
-  const [tooltipOpen, setTooltipOpen] = useState(false)
+  const [openForValue, setOpenForValue] = useState<string | null>(null)
+  const tooltipOpen = openForValue === value
 
   const handleActivate = (event: React.SyntheticEvent<HTMLSpanElement>): void => {
     const element = event.currentTarget
     if (element.scrollWidth > element.clientWidth) {
-      setTooltipOpen(true)
+      setOpenForValue(value)
     }
   }
 
   const handleDeactivate = (): void => {
-    setTooltipOpen(false)
+    setOpenForValue(null)
+  }
+
+  const handleOpenChange = (open: boolean): void => {
+    setOpenForValue(open ? value : null)
   }
 
   if (!tooltipOpen) {
@@ -185,7 +190,7 @@ const TruncatedTooltip = memo(function TruncatedTooltip({
   }
 
   return (
-    <Tooltip open onOpenChange={setTooltipOpen}>
+    <Tooltip open onOpenChange={handleOpenChange}>
       <TooltipTrigger asChild>
         <span
           onMouseLeave={handleDeactivate}

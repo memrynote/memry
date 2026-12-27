@@ -57,6 +57,11 @@ export function findNoteIdFromTarget(target: EventTarget | null): string | null 
   return target.closest('[data-note-id]')?.getAttribute('data-note-id') ?? null
 }
 
+export function isEditableElement(target: EventTarget | null): boolean {
+  if (!(target instanceof Element)) return false
+  return target.closest('input, textarea, [contenteditable="true"], [contenteditable=""]') !== null
+}
+
 export function findRowIdFromTarget(target: EventTarget | null): string | null {
   if (!(target instanceof Element)) return null
   return target.closest('[data-row-id]')?.getAttribute('data-row-id') ?? null

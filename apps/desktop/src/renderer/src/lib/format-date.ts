@@ -73,7 +73,7 @@ export function formatDate(date: Date, f: DateFormat = current): string {
   // of letting the throw escape into React render and blow up the whole tab.
   if (!(date instanceof Date) || Number.isNaN(date.getTime())) return ''
   const year = date.getFullYear()
-  if (year < 0 || !(f in PATTERNS)) return format(date, PATTERNS[f])
+  if (year <= 0 || !(f in PATTERNS)) return format(date, PATTERNS[f])
   return formatDateParts(year, date.getMonth() + 1, date.getDate(), f)
 }
 
@@ -105,7 +105,7 @@ export function formatDateValue(value: string, f: DateFormat = current): string 
   const date = new Date(value)
   if (Number.isNaN(date.getTime())) return value
   const year = date.getFullYear()
-  if (year < 0 || !(f in PATTERNS)) {
+  if (year <= 0 || !(f in PATTERNS)) {
     return `${formatDate(date, f)} - ${format(date, 'HH:mm:ss')}`
   }
   return `${formatDateParts(year, date.getMonth() + 1, date.getDate(), f)} - ${pad2(date.getHours())}:${pad2(date.getMinutes())}:${pad2(date.getSeconds())}`

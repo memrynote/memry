@@ -429,7 +429,9 @@ describe('lazy TruncatedTooltip on TextCell', () => {
     })
 
     try {
-      const { container } = render(<PropertyCell value="Long overflowing text value" type="text" />)
+      const { container, rerender } = render(
+        <PropertyCell value="Long overflowing text value" type="text" />
+      )
       // Zero layout reads and zero tooltip content on initial mount
       expect(scrollWidthReads).toBe(0)
       expect(screen.getAllByText('Long overflowing text value')).toHaveLength(1)
@@ -445,6 +447,17 @@ describe('lazy TruncatedTooltip on TextCell', () => {
       fireEvent.mouseEnter(span)
       expect(scrollWidthReads).toBe(2)
       // TooltipContent now renders alongside the trigger span
+      expect(screen.getAllByText('Long overflowing text value')).toHaveLength(2)
+
+      // If value shrinks to a non-truncated string while hovered, the stale tooltip closes immediately
+      simulatedScrollWidth = 40
+      rerender(<PropertyCell value="Short" type="text" />)
+      expect(screen.getAllByText('Short')).toHaveLength(1)
+
+      // Restore truncated value and verify leave + focus/blur lifecycle
+      simulatedScrollWidth = 220
+      rerender(<PropertyCell value="Long overflowing text value" type="text" />)
+      fireEvent.mouseEnter(container.querySelector('span.truncate') as HTMLElement)
       expect(screen.getAllByText('Long overflowing text value')).toHaveLength(2)
 
       // Leaving closes and unmounts TooltipContent

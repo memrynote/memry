@@ -97,7 +97,12 @@ import {
   TextCell,
   type PropertyType
 } from './property-cell'
-import { findRowElementById, findRowIdFromTarget, type TagMetaMap } from './note-card-pieces'
+import {
+  findRowElementById,
+  findRowIdFromTarget,
+  isEditableElement,
+  type TagMetaMap
+} from './note-card-pieces'
 import { SortableColumnHeader } from './sortable-column-header'
 import { RowContextMenu } from './row-context-menu'
 import { FolderViewEmptyState } from './folder-view-empty-state'
@@ -387,6 +392,7 @@ export function GroupedTable({
   const [focusedRowId, setFocusedRowId] = useState<string | null>(null)
   const [contextNoteId, setContextNoteId] = useState<string | null>(null)
   const lastContextMenuFocusRef = useRef<HTMLElement | null>(null)
+  const keyboardContextRowIdRef = useRef<string | null>(null)
   const [internalSelectedRowIds, setInternalSelectedRowIds] = useState<Set<string>>(new Set())
   const selectedRowIds = externalSelectedRowIds ?? internalSelectedRowIds
 
@@ -926,24 +932,31 @@ export function GroupedTable({
     [rows, rowVirtualizer]
   )
 
-  const handleTriggerContextMenu = useCallback(
-    (e: React.MouseEvent) => {
-      const rowId = findRowIdFromTarget(e.target)
-      if (rowId) {
-        lastContextMenuFocusRef.current =
-          document.activeElement instanceof HTMLElement ? document.activeElement : null
-        setContextNoteId(rowId)
-        return
-      }
-      if (e.target === tableContainerRef.current && e.button !== 2 && focusedRowId) {
-        lastContextMenuFocusRef.current = tableContainerRef.current
-        setContextNoteId(focusedRowId)
-        return
-      }
-      e.preventDefault()
-    },
-    [focusedRowId]
-  )
+  // Stop contextmenu in capture phase before Radix ContextMenuTrigger's bubble
+  // handler runs on editable inputs (e.g. column-header rename <input>, inline
+  // cell editors) without calling preventDefault() so the browser's native
+  // Cut/Copy/Paste menu still opens.
+  const handleGridContextMenuCapture = useCallback((e: React.MouseEvent) => {
+    if (isEditableElement(e.target)) {
+      e.stopPropagation()
+    }
+  }, [])
+
+  const handleTriggerContextMenu = useCallback((e: React.MouseEvent) => {
+    const keyboardRowId = keyboardContextRowIdRef.current
+    if (keyboardRowId) {
+      setContextNoteId(keyboardRowId)
+      return
+    }
+    const rowId = findRowIdFromTarget(e.target)
+    if (rowId) {
+      lastContextMenuFocusRef.current =
+        document.activeElement instanceof HTMLElement ? document.activeElement : null
+      setContextNoteId(rowId)
+      return
+    }
+    e.preventDefault()
+  }, [])
 
   const handleContextMenuCloseAutoFocus = useCallback(() => {
     const target = lastContextMenuFocusRef.current
@@ -1095,6 +1108,7 @@ export function GroupedTable({
         case 'ContextMenu':
         case 'F10': {
           if (e.key === 'F10' && !e.shiftKey) break
+          if (isEditableElement(e.target)) break
           const targetRowId = findRowIdFromTarget(e.target) ?? focusedRowId
           if (!targetRowId) break
           e.preventDefault()
@@ -1109,14 +1123,19 @@ export function GroupedTable({
               ? document.activeElement
               : tableContainerRef.current
           setContextNoteId(targetRowId)
-          anchor.dispatchEvent(
-            new MouseEvent('contextmenu', {
-              bubbles: true,
-              cancelable: true,
-              clientX,
-              clientY
-            })
-          )
+          keyboardContextRowIdRef.current = targetRowId
+          try {
+            anchor.dispatchEvent(
+              new MouseEvent('contextmenu', {
+                bubbles: true,
+                cancelable: true,
+                clientX,
+                clientY
+              })
+            )
+          } finally {
+            keyboardContextRowIdRef.current = null
+          }
           break
         }
       }
@@ -1227,6 +1246,7 @@ export function GroupedTable({
           className={cn('w-full max-w-full overflow-auto outline-none', className)}
           tabIndex={0}
           onKeyDown={handleKeyDown}
+          onContextMenuCapture={handleGridContextMenuCapture}
         >
           <table
             style={{
