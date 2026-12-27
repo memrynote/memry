@@ -11,6 +11,7 @@ use tempfile::NamedTempFile;
 use super::{EnexError, scanned};
 use crate::attachments::MAX_FILE_SIZE;
 use crate::import::open_regular;
+use crate::import::text_stream::LossyUtf8Reader;
 
 pub(super) const BUF_CAPACITY: usize = 64 * 1024;
 const INLINE_RESOURCE_CAP: usize = 64 * 1024;
@@ -94,7 +95,7 @@ impl<R: Read> Read for CappedReader<R> {
     }
 }
 
-pub(super) fn open_capped(path: &Path, cap: u64) -> io::Result<BufReader<CappedReader<File>>> {
+pub fn open_enex_file(path: &Path, cap: u64) -> io::Result<File> {
     let (file, size) = open_regular(path)?;
     if size > cap {
         return Err(io::Error::other(format!(
@@ -102,15 +103,22 @@ pub(super) fn open_capped(path: &Path, cap: u64) -> io::Result<BufReader<CappedR
             cap / (1024 * 1024)
         )));
     }
-    Ok(BufReader::with_capacity(
+    Ok(file)
+}
+
+pub(super) fn wrap_capped_lossy<R: Read>(
+    reader: R,
+    cap: u64,
+) -> BufReader<LossyUtf8Reader<CappedReader<R>>> {
+    BufReader::with_capacity(
         BUF_CAPACITY,
-        CappedReader {
-            inner: file,
+        LossyUtf8Reader::new(CappedReader {
+            inner: reader,
             cap,
             read: 0,
             count_steps: false,
-        },
-    ))
+        }),
+    )
 }
 
 /// Streaming lenient base64 decoder (`Buffer.from(s, 'base64')`) feeding MD5 + inline/temp file.

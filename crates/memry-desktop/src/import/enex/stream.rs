@@ -3,7 +3,7 @@
 //! Keeps memory bounded to a single `<note>` and a 64 KiB read buffer: `<resource><data>`
 //! base64 payloads stream directly from the `BufRead` buffer into [`Base64Sink`].
 
-use std::io::{self, BufRead, BufReader, Cursor};
+use std::io::{self, BufRead, BufReader, Cursor, Read};
 use std::path::Path;
 
 use memry_core::markdown::frontmatter::js_trim;
@@ -12,10 +12,11 @@ use quick_xml::events::{BytesStart, Event};
 use tokio_util::sync::CancellationToken;
 
 use super::base64_sink::{
-    BUF_CAPACITY, Base64Sink, CappedReader, StreamError, StreamedEnexNote, open_capped,
+    BUF_CAPACITY, Base64Sink, CappedReader, StreamError, StreamedEnexNote, open_enex_file,
+    wrap_capped_lossy,
 };
 use super::builders::{NoteBuilder, ResourceBuilder};
-use super::{EnexError, EnexNote, decode_entities};
+use super::{EnexError, EnexNote, decode_entities, decode_single_ref};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Mode {
@@ -412,17 +413,6 @@ impl ParserState {
     }
 }
 
-fn decode_single_ref(name: &str) -> String {
-    match name {
-        "apos" | "#39" | "#x27" => "'".to_owned(),
-        "gt" | "#62" | "#x3E" => ">".to_owned(),
-        "lt" | "#60" | "#x3C" => "<".to_owned(),
-        "quot" | "#34" | "#x22" => "\"".to_owned(),
-        "amp" | "#38" | "#x26" => "&".to_owned(),
-        other => format!("&{other};"),
-    }
-}
-
 /// Streams raw text bytes directly from `BufRead` up to the next `<` or `&`, avoiding
 /// buffering multi-megabyte `<data>` base64 payloads inside `quick-xml`'s event buffer.
 fn stream_direct_text<R: BufRead>(
@@ -441,16 +431,26 @@ fn stream_direct_text<R: BufRead>(
             memchr::memchr2(b'<', b'&', buf)
         };
         let take = stop.unwrap_or(buf.len());
-        if take > 0 {
+        // A bare `&` inside `<data>` without a closing `;` within 7 bytes cannot be a
+        // standard XML entity; consume it directly so `quick-xml` never buffers megabytes of
+        // base64 text after a dangling `&`.
+        let skip_dangling_amp = state.mode == Mode::Stream
+            && stop.is_some_and(|idx| {
+                buf[idx] == b'&'
+                    && buf.len().saturating_sub(idx) >= 8
+                    && !buf[idx + 1..idx + 8].contains(&b';')
+            });
+        let consume = if skip_dangling_amp { take + 1 } else { take };
+        if consume > 0 {
             if state.mode == Mode::Stream
                 && let Some(top) = state.frames.last_mut()
                 && let Some(sink) = top.data_text.as_mut()
             {
-                sink.push_bytes(&buf[..take])?;
+                sink.push_bytes(&buf[..consume])?;
             }
-            inner.consume(take);
+            inner.consume(consume);
         }
-        if stop.is_some() {
+        if stop.is_some() && !skip_dangling_amp {
             return Ok(());
         }
     }
@@ -469,6 +469,7 @@ fn drive<R: BufRead>(
         cfg.check_end_names = false;
         cfg.check_comments = false;
         cfg.expand_empty_elements = false;
+        cfg.allow_dangling_amp = true;
     }
     let mut state = ParserState::new(mode);
     let mut buf = Vec::with_capacity(4096);
@@ -513,14 +514,14 @@ fn drive<R: BufRead>(
     }
 }
 
-/// Fast pre-scan over `path`: validates file cap, regular file, root `<en-export>`, and every
-/// note's `<created>`/`<updated>` dates without allocating note bodies or base64 resources.
-pub fn prescan_enex_file(
-    path: &Path,
+/// Fast pre-scan over an already-opened reader: validates file cap, root `<en-export>`, and
+/// every note's `<created>`/`<updated>` dates without allocating note bodies or base64 resources.
+pub fn prescan_enex_reader<R: Read>(
+    input: R,
     cap: u64,
     cancel: &CancellationToken,
 ) -> Result<usize, StreamError> {
-    let reader = open_capped(path, cap)?;
+    let reader = wrap_capped_lossy(input, cap);
     drive(
         reader,
         Mode::Prescan,
@@ -530,15 +531,15 @@ pub fn prescan_enex_file(
     )
 }
 
-/// Streams `<note>` elements one at a time from `path`, decoding `<resource><data>` base64
-/// payloads directly to inline buffers or auto-cleaned temp files.
-pub fn stream_enex_file(
-    path: &Path,
+/// Streams `<note>` elements one at a time from an already-opened reader, decoding
+/// `<resource><data>` base64 payloads directly to inline buffers or auto-cleaned temp files.
+pub fn stream_enex_reader<R: Read>(
+    input: R,
     cap: u64,
     cancel: &CancellationToken,
     mut on_note: impl FnMut(StreamedEnexNote) -> Result<(), StreamError>,
 ) -> Result<(), StreamError> {
-    let reader = open_capped(path, cap)?;
+    let reader = wrap_capped_lossy(input, cap);
     drive(
         reader,
         Mode::Stream,
@@ -547,6 +548,18 @@ pub fn stream_enex_file(
         &mut |_| {},
     )?;
     Ok(())
+}
+
+/// Streams `<note>` elements one at a time from `path`, decoding `<resource><data>` base64
+/// payloads directly to inline buffers or auto-cleaned temp files.
+pub fn stream_enex_file(
+    path: &Path,
+    cap: u64,
+    cancel: &CancellationToken,
+    on_note: impl FnMut(StreamedEnexNote) -> Result<(), StreamError>,
+) -> Result<(), StreamError> {
+    let file = open_enex_file(path, cap)?;
+    stream_enex_reader(file, cap, cancel, on_note)
 }
 
 /// In-memory `parse_enex` over `&str` backed by the same streaming scanner.

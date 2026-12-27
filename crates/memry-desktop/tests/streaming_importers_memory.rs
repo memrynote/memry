@@ -232,6 +232,41 @@ fn roam_import_streams_without_buffering_the_json_dom() {
         peak < 6 * 1024 * 1024,
         "Roam 10 MiB streaming import peaked at {peak} bytes"
     );
+
+    // Hostile `"heading": [1,1,...]` array (200k elements) must stay O(1) memory, never
+    // allocating a Vec<String> of elements.
+    let heading_dos = dir.path().join("heading-dos.json");
+    {
+        let mut f = BufWriter::new(File::create(&heading_dos).unwrap());
+        write!(
+            f,
+            r#"[{{"title":"H","children":[{{"string":"Body","heading":["#
+        )
+        .unwrap();
+        for i in 0..200_000usize {
+            if i > 0 {
+                write!(f, ",").unwrap();
+            }
+            write!(f, "1").unwrap();
+        }
+        write!(f, r#"]}}]}}]"#).unwrap();
+        f.flush().unwrap();
+    }
+    let dos_input = ImportInput {
+        source_paths: vec![heading_dos.to_string_lossy().into_owned()],
+        options: None,
+    };
+    let mut dos_ctx = ImportContext::new("roam-dos", CancellationToken::new(), Box::new(|_| {}));
+    let before_dos = LIVE.load(Ordering::Relaxed);
+    PEAK.store(before_dos, Ordering::Relaxed);
+    RoamImporter.run(&dos_input, &mut dos_ctx, &sink).unwrap();
+    let dos_peak = PEAK.load(Ordering::Relaxed).saturating_sub(before_dos);
+    assert_eq!(dos_ctx.summary().imported, 1);
+    assert!(dos_ctx.summary().failed.is_empty());
+    assert!(
+        dos_peak < 2 * 1024 * 1024,
+        "Roam heading-array DoS peaked at {dos_peak} bytes"
+    );
 }
 
 #[test]

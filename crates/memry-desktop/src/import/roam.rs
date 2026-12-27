@@ -199,7 +199,13 @@ impl Importer for RoamImporter {
                     FileStreamOutcome::Ok { .. } => {}
                     FileStreamOutcome::Cancelled => return Ok(()),
                     FileStreamOutcome::FileError(err) => return Err(err.into()),
-                    _ => {}
+                    FileStreamOutcome::TotalCapExceeded => return Err(total_cap_error()),
+                    FileStreamOutcome::NotRoam { .. } => {
+                        return Err(io::Error::new(io::ErrorKind::InvalidData, NOT_ROAM).into());
+                    }
+                    FileStreamOutcome::InvalidJson { .. } => {
+                        return Err(io::Error::new(io::ErrorKind::InvalidData, INVALID_JSON).into());
+                    }
                 }
             }
             match finalize_quoted(&ref_counts, index, &mut budget) {
@@ -221,24 +227,43 @@ impl Importer for RoamImporter {
             if ctx.is_cancelled() {
                 return Ok(());
             }
+            let mut pass_error: Option<MapError> = None;
             let outcome = stream_roam_file(
                 path,
                 MAX_SOURCE_BYTES,
                 MAX_TOTAL_SOURCE_BYTES as u64,
                 &cancel,
                 |page| {
-                    if ctx.is_cancelled() {
+                    if ctx.is_cancelled() || pass_error.is_some() {
                         return;
                     }
-                    if let Ok(plan) = build_note_plan(&page, &quoted, &cancel) {
-                        write_note(plan, ctx, sink);
-                        done += 1;
-                        ctx.report_progress(done, total_pages);
+                    match build_note_plan(&page, &quoted, &cancel) {
+                        Ok(plan) => {
+                            write_note(plan, ctx, sink);
+                            done += 1;
+                            ctx.report_progress(done, total_pages);
+                        }
+                        Err(err) => pass_error = Some(err),
                     }
                 },
             );
-            if matches!(outcome, FileStreamOutcome::Cancelled) {
-                return Ok(());
+            if let Some(err) = pass_error {
+                return match map_error_to_import(err) {
+                    Some(import_err) => Err(import_err),
+                    None => Ok(()),
+                };
+            }
+            match outcome {
+                FileStreamOutcome::Ok { .. } => {}
+                FileStreamOutcome::Cancelled => return Ok(()),
+                FileStreamOutcome::FileError(err) => return Err(err.into()),
+                FileStreamOutcome::TotalCapExceeded => return Err(total_cap_error()),
+                FileStreamOutcome::NotRoam { .. } => {
+                    return Err(io::Error::new(io::ErrorKind::InvalidData, NOT_ROAM).into());
+                }
+                FileStreamOutcome::InvalidJson { .. } => {
+                    return Err(io::Error::new(io::ErrorKind::InvalidData, INVALID_JSON).into());
+                }
             }
         }
         Ok(())

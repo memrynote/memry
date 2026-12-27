@@ -322,3 +322,106 @@ fn capture_single_pass_handles_surrogates_large_spilled_pdf_and_invalid_data_url
         assert_eq!(resp.refused(), (422, "invalid-capture"));
     });
 }
+
+#[test]
+fn enex_bare_ampersands_and_invalid_utf8_do_not_drop_subsequent_notes() {
+    let dir = tempfile::tempdir().unwrap();
+
+    // 1. Bare `&` in `<title>`, `<source-url>`, and `<resource><data>` must not truncate or drop
+    //    subsequent notes.
+    let img = b"\x89PNG\r\n\x1a\nbare-amp-img";
+    let img_md5 = hex::encode(Md5::digest(img));
+    let img_b64 = BASE64.encode(img);
+    let bare_amp = dir.path().join("bare-amp.enex");
+    fs::write(
+        &bare_amp,
+        format!(
+            concat!(
+                "<?xml version=\"1.0\" encoding=\"UTF-8\"?><en-export>",
+                "<note><title>R&D Notes</title>",
+                "<content><![CDATA[<en-note><p>First</p><en-media hash=\"{img_md5}\" type=\"image/png\"/></en-note>]]></content>",
+                "<note-attributes><source-url>https://example.com/?a=1&b=2</source-url></note-attributes>",
+                "<resource><data encoding=\"base64\">{}&{}</data><mime>image/png</mime></resource>",
+                "</note>",
+                "<note><title>Second Note</title>",
+                "<content><![CDATA[<en-note><p>Survived</p></en-note>]]></content>",
+                "</note></en-export>"
+            ),
+            &img_b64[..4],
+            &img_b64[4..],
+            img_md5 = img_md5,
+        ),
+    )
+    .unwrap();
+
+    let (summary, calls) = run(&EvernoteImporter, &[&bare_amp]);
+    assert_eq!(summary.imported, 2);
+    assert_eq!(summary.attachments, 1);
+    assert!(summary.failed.is_empty());
+    let titles: Vec<&str> = calls
+        .iter()
+        .filter(|c| c["op"] == "createNote")
+        .map(|c| c["title"].as_str().unwrap())
+        .collect();
+    assert_eq!(titles, vec!["R&D Notes", "Second Note"]);
+
+    // 2. Invalid UTF-8 bytes (e.g. Latin-1 0xE9 in `Café`) decode lossily to U+FFFD without
+    //    dropping subsequent notes.
+    let latin1 = dir.path().join("latin1.enex");
+    let mut raw = Vec::new();
+    raw.extend_from_slice(b"<?xml version=\"1.0\" encoding=\"UTF-8\"?><en-export><note><title>Caf");
+    raw.push(0xe9);
+    raw.extend_from_slice(
+        b"</title><content><![CDATA[<en-note><p>One</p></en-note>]]></content></note>\
+          <note><title>After Invalid UTF-8</title>\
+          <content><![CDATA[<en-note><p>Two</p></en-note>]]></content></note></en-export>",
+    );
+    fs::write(&latin1, &raw).unwrap();
+
+    let (summary, calls) = run(&EvernoteImporter, &[&latin1]);
+    assert_eq!(summary.imported, 2);
+    assert!(summary.failed.is_empty());
+    let titles: Vec<&str> = calls
+        .iter()
+        .filter(|c| c["op"] == "createNote")
+        .map(|c| c["title"].as_str().unwrap())
+        .collect();
+    assert_eq!(titles, vec!["Caf\u{fffd}", "After Invalid UTF-8"]);
+}
+
+#[test]
+fn roam_accepts_lone_surrogates_invalid_utf8_and_heading_array_coercion() {
+    let dir = tempfile::tempdir().unwrap();
+
+    // 1. Lone UTF-16 surrogates, paired surrogates, escaped `\\ud83d`, invalid UTF-8 bytes, and
+    //    JS heading array coercion (`[3]` -> h3, `[["2"]]` -> h2, `[true]`/`[1,2]` -> 0).
+    let path = dir.path().join("surrogates-and-utf8.json");
+    let mut raw = Vec::new();
+    raw.extend_from_slice(br#"[{"title":"Caf"#);
+    raw.push(0xe9);
+    raw.extend_from_slice(
+        br#"","children":[{"uid":"b1","string":"lone \ud83d and \udc00 pair \ud83d\ude00 esc \\ud83d","heading":[3]},{"uid":"b2","string":"nested","heading":[["2"]]},{"uid":"b3","string":"bool","heading":[true]},{"uid":"b4","string":"multi","heading":[1,2,3]}]}]"#,
+    );
+    fs::write(&path, &raw).unwrap();
+
+    let (summary, calls) = run(&RoamImporter, &[&path]);
+    assert_eq!(summary.imported, 1, "failed: {:?}", summary.failed);
+    assert!(summary.failed.is_empty());
+    let created = calls.iter().find(|c| c["op"] == "createNote").unwrap();
+    assert_eq!(created["title"], "Caf\u{fffd}");
+    let body = created["content"].as_str().unwrap();
+    assert!(
+        body.contains("### lone \u{fffd} and \u{fffd} pair 😀 esc \\ud83d"),
+        "{body}"
+    );
+    assert!(body.contains("## nested"), "{body}");
+    assert!(body.contains("- bool"), "{body}");
+    assert!(body.contains("- multi"), "{body}");
+
+    // 2. Non-regular file (directory) reports FileError, never misclassified as Invalid JSON.
+    let sub_dir = dir.path().join("not-a-file.json");
+    fs::create_dir(&sub_dir).unwrap();
+    let (summary, _) = run(&RoamImporter, &[&sub_dir]);
+    assert_eq!(summary.failed.len(), 1);
+    assert_ne!(summary.failed[0].error, "Invalid JSON");
+}

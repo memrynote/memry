@@ -22,8 +22,10 @@ use std::cell::Cell;
 
 use memry_core::markdown::frontmatter::js_trim;
 
-pub use base64_sink::{ResourcePayload, StreamError, StreamedEnexNote, StreamedResource};
-pub use stream::{prescan_enex_file, stream_enex_file};
+pub use base64_sink::{
+    ResourcePayload, StreamError, StreamedEnexNote, StreamedResource, open_enex_file,
+};
+pub use stream::{prescan_enex_reader, stream_enex_file, stream_enex_reader};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EnexResource {
@@ -95,6 +97,18 @@ pub(super) fn decode_entities(text: &str) -> String {
     }
     out.push_str(rest);
     out
+}
+
+/// Decodes one XML entity reference name (`amp`, `#38`, etc.) matching [`decode_entities`].
+pub(super) fn decode_single_ref(name: &str) -> String {
+    match name {
+        "apos" | "#39" | "#x27" => "'".to_owned(),
+        "gt" | "#62" | "#x3E" => ">".to_owned(),
+        "lt" | "#60" | "#x3C" => "<".to_owned(),
+        "quot" | "#34" | "#x22" => "\"".to_owned(),
+        "amp" | "#38" | "#x26" => "&".to_owned(),
+        other => format!("&{other};"),
+    }
 }
 
 /// `parseEnexDate`: `YYYYMMDDTHHMMSSZ` as ISO 8601.

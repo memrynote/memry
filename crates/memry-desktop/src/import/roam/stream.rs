@@ -4,9 +4,11 @@
 //! `SeqAccess` visitor so only one [`RoamPage`] lives in RAM at a time — avoiding `memry_web`'s
 //! `Vec<char>` (4x file size) and untyped `JsValue` DOM.
 
+use std::cell::Cell;
 use std::fmt;
 use std::io::{self, BufReader, Read};
 use std::path::Path;
+use std::rc::Rc;
 
 use serde::de::{self, Deserialize, DeserializeSeed, Deserializer, MapAccess, SeqAccess, Visitor};
 use tokio_util::sync::CancellationToken;
@@ -15,6 +17,7 @@ use super::seeds::{
     BlockStringSeed, BoundedIgnored, HeadingSeed, OptionalStringSeed, PageUidSeed, TimeSeed,
 };
 use crate::import::open_regular;
+use crate::import::text_stream::{JsonSurrogateSanitizingReader, LossyUtf8Reader};
 
 const BUF_CAPACITY: usize = 64 * 1024;
 /// Matches `memry_web::json::MAX_DEPTH`: `chain(490)` (982 levels) imports cleanly while
@@ -70,11 +73,19 @@ pub(super) enum FileStreamOutcome {
     Cancelled,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum CapHit {
+    None,
+    FileCap,
+    TotalCap,
+}
+
 struct CappedReader<R> {
     inner: R,
     file_cap: u64,
     total_left: u64,
     read: u64,
+    cap_hit: Rc<Cell<CapHit>>,
 }
 
 impl<R: Read> Read for CappedReader<R> {
@@ -82,12 +93,14 @@ impl<R: Read> Read for CappedReader<R> {
         let n = self.inner.read(buf)?;
         self.read = self.read.saturating_add(n as u64);
         if self.read > self.file_cap {
+            self.cap_hit.set(CapHit::FileCap);
             return Err(io::Error::other(format!(
                 "File is larger than {} MB",
                 self.file_cap / (1024 * 1024)
             )));
         }
         if self.read > self.total_left {
+            self.cap_hit.set(CapHit::TotalCap);
             return Err(io::Error::other("total cap exceeded"));
         }
         Ok(n)
@@ -441,14 +454,16 @@ pub(super) fn stream_roam_file(
     if size > total_left {
         return FileStreamOutcome::TotalCapExceeded;
     }
+    let cap_hit = Rc::new(Cell::new(CapHit::None));
     let reader = BufReader::with_capacity(
         BUF_CAPACITY,
-        CappedReader {
+        JsonSurrogateSanitizingReader::new(LossyUtf8Reader::new(CappedReader {
             inner: file,
             file_cap,
             total_left,
             read: 0,
-        },
+            cap_hit: Rc::clone(&cap_hit),
+        })),
     );
     let mut de = serde_json::Deserializer::from_reader(reader);
     de.disable_recursion_limit();
@@ -466,17 +481,14 @@ pub(super) fn stream_roam_file(
         Ok(RootOutcome::Pages(pages)) => FileStreamOutcome::Ok { pages, bytes_read },
         Ok(RootOutcome::NotRoam) => FileStreamOutcome::NotRoam { bytes_read },
         Ok(RootOutcome::Cancelled) => FileStreamOutcome::Cancelled,
-        Err(err) => {
-            if err.is_io() {
-                let msg = err.to_string();
-                if msg.contains("total cap exceeded") {
-                    return FileStreamOutcome::TotalCapExceeded;
-                }
-                if msg.contains("File is larger than") {
-                    return FileStreamOutcome::FileError(io::Error::other(msg));
-                }
-            }
-            FileStreamOutcome::InvalidJson { bytes_read }
-        }
+        Err(err) => match cap_hit.get() {
+            CapHit::TotalCap => FileStreamOutcome::TotalCapExceeded,
+            CapHit::FileCap => FileStreamOutcome::FileError(io::Error::other(format!(
+                "File is larger than {} MB",
+                file_cap / (1024 * 1024)
+            ))),
+            CapHit::None if err.is_io() => FileStreamOutcome::FileError(io::Error::from(err)),
+            CapHit::None => FileStreamOutcome::InvalidJson { bytes_read },
+        },
     }
 }

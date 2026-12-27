@@ -279,12 +279,15 @@ impl<'de> Visitor<'de> for BlockStringSeed {
     }
 }
 
+/// Coerces an element inside a JSON array for JS `Number(arr)` heading semantics in O(1) memory:
+/// `Array.prototype.toString()` joins >= 2 elements with `,` (always `NaN` -> `0`), and
+/// stringifies booleans (`"true"`/`"false"` -> `NaN` -> `0`) and objects (`"[object Object]"` -> `0`).
 #[derive(Clone, Copy)]
-struct JsStringSeed(usize);
+struct ArrayHeadingSeed(usize);
 
-impl<'de> DeserializeSeed<'de> for JsStringSeed {
-    type Value = String;
-    fn deserialize<D: Deserializer<'de>>(self, d: D) -> Result<String, D::Error> {
+impl<'de> DeserializeSeed<'de> for ArrayHeadingSeed {
+    type Value = u8;
+    fn deserialize<D: Deserializer<'de>>(self, d: D) -> Result<u8, D::Error> {
         if self.0 > MAX_JSON_DEPTH {
             return Err(de::Error::custom("nesting too deep"));
         }
@@ -292,45 +295,49 @@ impl<'de> DeserializeSeed<'de> for JsStringSeed {
     }
 }
 
-impl<'de> Visitor<'de> for JsStringSeed {
-    type Value = String;
+impl<'de> Visitor<'de> for ArrayHeadingSeed {
+    type Value = u8;
     fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str("any JSON value")
     }
-    fn visit_unit<E>(self) -> Result<String, E> {
-        Ok(String::new())
+    fn visit_unit<E>(self) -> Result<u8, E> {
+        Ok(0)
     }
-    fn visit_bool<E>(self, v: bool) -> Result<String, E> {
-        Ok(if v { "true" } else { "false" }.to_owned())
+    fn visit_bool<E>(self, _: bool) -> Result<u8, E> {
+        Ok(0)
     }
-    fn visit_i64<E>(self, v: i64) -> Result<String, E> {
-        Ok(v.to_string())
+    fn visit_i64<E>(self, v: i64) -> Result<u8, E> {
+        Ok(clamp_heading(v as f64))
     }
-    fn visit_u64<E>(self, v: u64) -> Result<String, E> {
-        Ok(v.to_string())
+    fn visit_u64<E>(self, v: u64) -> Result<u8, E> {
+        Ok(clamp_heading(v as f64))
     }
-    fn visit_f64<E>(self, v: f64) -> Result<String, E> {
-        Ok(v.to_string())
+    fn visit_f64<E>(self, v: f64) -> Result<u8, E> {
+        Ok(clamp_heading(v))
     }
-    fn visit_str<E>(self, v: &str) -> Result<String, E> {
-        Ok(v.to_owned())
+    fn visit_str<E>(self, v: &str) -> Result<u8, E> {
+        Ok(if v.is_empty() {
+            0
+        } else {
+            clamp_heading(js::to_number(v))
+        })
     }
-    fn visit_string<E>(self, v: String) -> Result<String, E> {
-        Ok(v)
-    }
-    fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<String, A::Error> {
-        let mut parts = Vec::new();
-        while let Some(part) = seq.next_element_seed(JsStringSeed(self.0 + 1))? {
-            parts.push(part);
+    fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<u8, A::Error> {
+        let Some(first) = seq.next_element_seed(ArrayHeadingSeed(self.0 + 1))? else {
+            return Ok(0);
+        };
+        if seq.next_element_seed(BoundedIgnored(self.0 + 1))?.is_some() {
+            while seq.next_element_seed(BoundedIgnored(self.0 + 1))?.is_some() {}
+            return Ok(0);
         }
-        Ok(parts.join(","))
+        Ok(first)
     }
-    fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<String, A::Error> {
+    fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<u8, A::Error> {
         while map
             .next_entry_seed(BoundedIgnored(self.0 + 1), BoundedIgnored(self.0 + 1))?
             .is_some()
         {}
-        Ok("[object Object]".to_owned())
+        Ok(0)
     }
 }
 
@@ -383,11 +390,14 @@ impl<'de> Visitor<'de> for HeadingSeed {
         })
     }
     fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<u8, A::Error> {
-        let mut parts = Vec::new();
-        while let Some(part) = seq.next_element_seed(JsStringSeed(self.0 + 1))? {
-            parts.push(part);
+        let Some(first) = seq.next_element_seed(ArrayHeadingSeed(self.0 + 1))? else {
+            return Ok(0);
+        };
+        if seq.next_element_seed(BoundedIgnored(self.0 + 1))?.is_some() {
+            while seq.next_element_seed(BoundedIgnored(self.0 + 1))?.is_some() {}
+            return Ok(0);
         }
-        Ok(clamp_heading(js::to_number(&parts.join(","))))
+        Ok(first)
     }
     fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<u8, A::Error> {
         while map

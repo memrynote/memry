@@ -5,9 +5,8 @@
 //! is converted to Markdown; each `<en-media>` resolves by the MD5 of its resource's bytes,
 //! which is saved as an attachment of the note.
 
-use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
-use std::fs;
+use std::io::{Read, Seek, SeekFrom};
 use std::path::Path;
 use std::sync::LazyLock;
 
@@ -16,7 +15,8 @@ use regex::{Captures, Regex};
 
 use super::assets::attachment_markdown;
 use super::enex::{
-    ResourcePayload, StreamError, StreamedEnexNote, prescan_enex_file, stream_enex_file,
+    ResourcePayload, StreamError, StreamedEnexNote, open_enex_file, prescan_enex_reader,
+    stream_enex_reader,
 };
 use super::html_md::{HtmlHooks, html_to_markdown, parse_html};
 use super::messages::{ImportText, importing_item, status};
@@ -151,31 +151,6 @@ fn notebook_folder(notebook: &str) -> String {
     format!("{ROOT}/{name}")
 }
 
-/// `Buffer.from(base64, 'base64')`: both alphabets, anything else skipped, stop at `=`.
-pub fn decode_base64_lenient(text: &str) -> Vec<u8> {
-    let mut out = Vec::with_capacity(text.len() / 4 * 3);
-    let (mut acc, mut bits) = (0u32, 0);
-    for b in text.bytes() {
-        let value = match b {
-            b'A'..=b'Z' => b - b'A',
-            b'a'..=b'z' => b - b'a' + 26,
-            b'0'..=b'9' => b - b'0' + 52,
-            b'+' | b'-' => 62,
-            b'/' | b'_' => 63,
-            b'=' => break,
-            _ => continue,
-        };
-        acc = (acc << 6) | u32::from(value);
-        bits += 6;
-        if bits >= 8 {
-            bits -= 8;
-            out.push((acc >> bits) as u8);
-            acc &= (1 << bits) - 1;
-        }
-    }
-    out
-}
-
 /// A resource's fallback name from its MIME type.
 fn resource_file_name(mime: &str, hash: &str) -> String {
     let ext = match mime.split('/').nth(1) {
@@ -258,7 +233,14 @@ impl Importer for EvernoteImporter {
                 return Ok(());
             }
             let path = Path::new(source);
-            let total = match prescan_enex_file(path, MAX_ENEX_BYTES, &cancel) {
+            let mut file = match open_enex_file(path, MAX_ENEX_BYTES) {
+                Ok(file) => file,
+                Err(error) => {
+                    ctx.report_failed(source, &error.to_string());
+                    continue;
+                }
+            };
+            let total = match prescan_enex_reader(&mut file, MAX_ENEX_BYTES, &cancel) {
                 Ok(total) => total,
                 Err(StreamError::Cancelled) => return Ok(()),
                 Err(StreamError::Enex(error)) => {
@@ -274,9 +256,13 @@ impl Importer for EvernoteImporter {
             if total == 0 {
                 continue;
             }
+            if let Err(error) = file.seek(SeekFrom::Start(0)) {
+                ctx.report_failed(source, &error.to_string());
+                continue;
+            }
             let folder = notebook_folder(&notebook);
             let mut done = 0;
-            let streamed = stream_enex_file(path, MAX_ENEX_BYTES, &cancel, |note| {
+            let streamed = stream_enex_reader(&mut file, MAX_ENEX_BYTES, &cancel, |note| {
                 ctx.status(importing_item(&note.title));
                 let title = note.title.clone();
                 match import_note(note, &folder, ctx, sink) {
@@ -347,15 +333,22 @@ fn import_note(
             ctx.report_skipped(&name, Some(ImportText::Text(err.to_string())));
             continue;
         }
-        let bytes: Cow<'_, [u8]> = match &resource.payload {
-            ResourcePayload::Inline(bytes) => Cow::Borrowed(bytes.as_slice()),
-            ResourcePayload::TempFile { file, .. } => match fs::read(file.path()) {
-                Ok(bytes) => Cow::Owned(bytes),
-                Err(error) => {
-                    ctx.report_skipped(&name, Some(ImportText::Text(error.to_string())));
-                    continue;
+        let bytes: Vec<u8> = match resource.payload {
+            ResourcePayload::Inline(bytes) => bytes,
+            ResourcePayload::TempFile { mut file, len } => {
+                let mut buf = Vec::with_capacity(len);
+                let read = file
+                    .as_file_mut()
+                    .seek(SeekFrom::Start(0))
+                    .and_then(|_| file.as_file_mut().read_to_end(&mut buf));
+                match read {
+                    Ok(_) => buf,
+                    Err(error) => {
+                        ctx.report_skipped(&name, Some(ImportText::Text(error.to_string())));
+                        continue;
+                    }
                 }
-            },
+            }
         };
         match sink.save_attachment(&note_id, &name, &bytes) {
             Ok(result) => {

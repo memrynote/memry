@@ -4,7 +4,7 @@
 //! `Inbox::enrich_article` and `Inbox::capture_article`. This module only stores the files that
 //! row points at.
 
-use std::io::{self, BufWriter, Write};
+use std::io::{self, BufWriter, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -18,7 +18,7 @@ use memry_core::seams::secure_store::SecureStore;
 use tempfile::NamedTempFile;
 
 use super::HeroDownload;
-use super::schema::{ArticleCapture, AttachmentBytes, DecodedDataUrl, ParsedCapture};
+use super::schema::{AttachmentBytes, DecodedDataUrl, ParsedCapture};
 use crate::session::OpenVault;
 
 const INLINE_DATA_URL_CAP: usize = 64 * 1024;
@@ -43,35 +43,9 @@ impl Ingested {
     }
 }
 
-/// Captures `capture` into the open vault's Inbox: an existing live capture of the same URL is
-/// enriched unless `force`, else a new one is created.
-pub async fn ingest(
-    open: OpenVault,
-    store: Arc<dyn SecureStore>,
-    hero: Option<Arc<dyn HeroDownload>>,
-    mut capture: ArticleCapture,
-) -> Result<Ingested, String> {
-    let parsed = ParsedCapture {
-        article: capture.article,
-        screenshot: capture
-            .screenshot_data_url
-            .take()
-            .map(|s| decode_data_url_payload(&s, None)),
-        pdf: capture
-            .pdf_data_url
-            .take()
-            .map(|s| decode_data_url_payload(&s, Some("application/pdf"))),
-        pdf_filename: capture.pdf_filename.take(),
-        tags: capture.tags.take(),
-        force: capture.force,
-        folder: capture.folder.take(),
-        vault_id: capture.vault_id.take(),
-    };
-    ingest_parsed(open, store, hero, parsed).await
-}
-
-/// [`ingest`] taking a [`ParsedCapture`] whose large data URLs were already decoded directly
-/// from the request buffer without holding a second full-buffer copy in RAM.
+/// Captures a [`ParsedCapture`] into the open vault's Inbox: an existing live capture of the
+/// same URL is enriched unless `force`, else a new one is created. Large data URLs were already
+/// decoded directly from the request buffer without holding a second full-buffer copy in RAM.
 pub(super) async fn ingest_parsed(
     open: OpenVault,
     store: Arc<dyn SecureStore>,
@@ -218,7 +192,7 @@ fn store_payload(
 ) -> Result<String, String> {
     match payload {
         AttachmentBytes::Inline(bytes) => store_attachment(vault, id, &bytes, filename, mime),
-        AttachmentBytes::TempFile { file, len } => {
+        AttachmentBytes::TempFile { mut file, len } => {
             check_attachment(mime, len)?;
             let name = format!(
                 "{}-{}.{}",
@@ -229,9 +203,11 @@ fn store_payload(
             let dir = item_dir(vault, id);
             std::fs::create_dir_all(&dir).map_err(|e| e.kind().to_string())?;
             let dest = dir.join(&name);
-            let mut src = std::fs::File::open(file.path()).map_err(|e| e.kind().to_string())?;
+            let src = file.as_file_mut();
+            src.seek(SeekFrom::Start(0))
+                .map_err(|e| e.kind().to_string())?;
             let mut dst = std::fs::File::create(&dest).map_err(|e| e.kind().to_string())?;
-            io::copy(&mut src, &mut dst).map_err(|e| e.kind().to_string())?;
+            io::copy(src, &mut dst).map_err(|e| e.kind().to_string())?;
             Ok(format!("attachments/inbox/{id}/{name}"))
         }
     }
