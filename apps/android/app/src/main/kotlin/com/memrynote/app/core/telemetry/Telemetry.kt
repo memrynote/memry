@@ -219,7 +219,8 @@ class Telemetry(
         loaded = true
         val initial = store.load().takeLast(QUEUE_LIMIT)
         queue.addAll(initial)
-        persistedNonEmpty = initial.isNotEmpty()
+        hasUncompactedDelta = store.hasUncompactedDelta()
+        persistedNonEmpty = initial.isNotEmpty() || store.hasPersistedFiles()
     }
 
     private fun applyEnabled(on: Boolean) {
@@ -362,10 +363,10 @@ class Telemetry(
         for (index in startIndex until queue.size) {
             newEvents.add(queue[index])
         }
-        store.append(newEvents) { queue.toList() }
+        val stillUncompacted = store.append(newEvents) { queue.toList() }
         queueDirty = false
         persistedNonEmpty = true
-        hasUncompactedDelta = true
+        hasUncompactedDelta = stillUncompacted
     }
 
     private fun persistInternal() {

@@ -495,12 +495,19 @@ class TelemetryTest {
         deltaFile.appendText("${TelemetryJson.encodeToString(base.last())}\n{\"id\":\"truncated")
         val recovered = TelemetryQueueStore(queueFile, log = Log.capturing { _, _ -> }).load()
         assertEquals((base + batch1).map { it.id }, recovered.map { it.id })
+        // Repair during load compacts valid events into base JSON and removes the damaged delta file.
+        assertFalse(deltaFile.exists())
+        assertTrue(queueFile.exists())
 
-        // Appending up to COMPACT_THRESHOLD compacts back into base JSON and removes delta file.
+        // Appending up to COMPACT_THRESHOLD writes delta below threshold and compacts at threshold.
         val all = ArrayList<TelemetryEvent>(recovered)
         val freshStore = TelemetryQueueStore(queueFile, log = Log.capturing { _, _ -> })
         freshStore.load()
         var nextId = 100
+        val firstChunk = List(10) { makeEvent(nextId++) }
+        all.addAll(firstChunk)
+        assertTrue(freshStore.append(firstChunk) { all.takeLast(Telemetry.QUEUE_LIMIT) })
+        assertTrue(deltaFile.exists())
         while (deltaFile.exists()) {
             val chunk = List(10) { makeEvent(nextId++) }
             all.addAll(chunk)
@@ -509,6 +516,137 @@ class TelemetryTest {
         assertFalse(deltaFile.exists())
         assertTrue(queueFile.exists())
         assertEquals(all.takeLast(Telemetry.QUEUE_LIMIT).map { it.id }, freshStore.load().map { it.id })
+    }
+
+    @Test
+    fun appendAfterTruncatedUnterminatedDeltaLinePreservesNewEventBeforeCompaction() {
+        val telemetryDir = File(tempFolder.root, "truncated-append-telemetry").apply { mkdirs() }
+        val queueFile = File(telemetryDir, "telemetry-queue.json")
+        val deltaFile = File(telemetryDir, "telemetry-queue.json.ndjson")
+        val oneEvent =
+            TelemetryEvent.make(
+                name = TelemetryEventName.NOTE_CREATED,
+                surface = TelemetrySurface.NOTES,
+                action = "created",
+                nowMs = 1_700_000_000_001L
+            ).copy(id = "11111111-1111-4111-8111-000000000001")
+
+        // Case 1: direct append (without prior load) onto a truncated unterminated .ndjson line.
+        deltaFile.writeText("{\"id\":\"truncated")
+        val directStore = TelemetryQueueStore(queueFile, log = Log.capturing { _, _ -> })
+        assertTrue(directStore.append(listOf(oneEvent)) { listOf(oneEvent) })
+        val afterDirect = TelemetryQueueStore(queueFile, log = Log.capturing { _, _ -> }).load()
+        assertEquals(listOf(oneEvent.id), afterDirect.map { it.id })
+        assertFalse(deltaFile.exists())
+
+        // Case 2: load then append onto a previously truncated unterminated .ndjson line.
+        val secondEvent = oneEvent.copy(id = "11111111-1111-4111-8111-000000000002")
+        deltaFile.writeText("{\"id\":\"another-truncated-tail")
+        val repairedStore = TelemetryQueueStore(queueFile, log = Log.capturing { _, _ -> })
+        val loaded = repairedStore.load()
+        assertEquals(listOf(oneEvent.id), loaded.map { it.id })
+        assertFalse(deltaFile.exists())
+        assertTrue(repairedStore.append(listOf(secondEvent)) { listOf(oneEvent, secondEvent) })
+        val afterRepaired = TelemetryQueueStore(queueFile, log = Log.capturing { _, _ -> }).load()
+        assertEquals(listOf(oneEvent.id, secondEvent.id), afterRepaired.map { it.id })
+    }
+
+    @Test
+    fun corruptOnlyDeltaFileIsDeletedOnDisabledLaunch() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val telemetryDir = File(tempFolder.root, "corrupt-only-delta").apply { mkdirs() }
+        val queueFile = File(telemetryDir, "telemetry-queue.json")
+        val deltaFile = File(telemetryDir, "telemetry-queue.json.ndjson")
+        deltaFile.writeText("{\"id\":\"corrupt-only-unterminated")
+
+        val store = TelemetryQueueStore(queueFile, log = Log.capturing { _, _ -> })
+        val telemetry =
+            Telemetry(
+                store = store,
+                scope = backgroundScope,
+                clock = { 1_700_000_000_000L },
+                dispatcher = dispatcher,
+                log = Log.capturing { _, _ -> }
+            )
+        telemetry.start(testContext(), allowed = false, enabled = true, previousVersion = null)
+
+        assertFalse("Corrupt-only delta file must be deleted on opt-out/disabled launch", deltaFile.exists())
+        assertFalse(queueFile.exists())
+        assertTrue(telemetry.pending().isEmpty())
+    }
+
+    @Test
+    fun telemetryTracksUncompactedDeltaAcrossRestartAndThresholdCompaction() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val telemetryDir = File(tempFolder.root, "delta-tracking").apply { mkdirs() }
+        val queueFile = File(telemetryDir, "telemetry-queue.json")
+        val deltaFile = File(telemetryDir, "telemetry-queue.json.ndjson")
+
+        val seeded =
+            TelemetryEvent.make(
+                name = TelemetryEventName.NOTE_OPENED,
+                surface = TelemetrySurface.NOTES,
+                action = "open",
+                nowMs = 1_700_000_000_000L
+            ).copy(id = "22222222-2222-4222-8222-000000000001")
+        TelemetryQueueStore(queueFile, log = Log.capturing { _, _ -> }).append(listOf(seeded)) { listOf(seeded) }
+        assertTrue(deltaFile.exists())
+        assertFalse(queueFile.exists())
+
+        // New Telemetry instance loads pre-existing valid delta; persistNow() compacts it.
+        var saveCalls = 0
+        val realStore = TelemetryQueueStore(queueFile, log = Log.capturing { _, _ -> })
+        val countingStore =
+            object : TelemetryQueueStorage {
+                override fun load(): List<TelemetryEvent> = realStore.load()
+
+                override fun save(events: List<TelemetryEvent>) {
+                    saveCalls += 1
+                    realStore.save(events)
+                }
+
+                override fun append(newEvents: List<TelemetryEvent>, snapshot: () -> List<TelemetryEvent>): Boolean =
+                    realStore.append(newEvents, snapshot)
+
+                override fun hasUncompactedDelta(): Boolean = realStore.hasUncompactedDelta()
+
+                override fun hasPersistedFiles(): Boolean = realStore.hasPersistedFiles()
+            }
+
+        val telemetry =
+            Telemetry(
+                store = countingStore,
+                scope = backgroundScope,
+                clock = { 1_700_000_000_000L },
+                dispatcher = dispatcher,
+                log = Log.capturing { _, _ -> }
+            )
+        telemetry.persistNow()
+        assertEquals(1, saveCalls)
+        assertFalse(deltaFile.exists())
+        assertTrue(queueFile.exists())
+
+        // Recording exactly COMPACT_THRESHOLD events compacts inside append(); immediate persistNow() is a no-op.
+        telemetry.start(testContext(), allowed = true, enabled = true, previousVersion = null)
+        // start() queued 1 event (app_started); record 499 more -> 500 total -> triggers compaction at 500th event.
+        for (i in 0 until TelemetryQueueStore.COMPACT_THRESHOLD - 1) {
+            telemetry.record(
+                TelemetryEvent.make(
+                    name = TelemetryEventName.NOTE_OPENED,
+                    surface = TelemetrySurface.NOTES,
+                    action = "open",
+                    nowMs = 1_700_000_000_100L + i
+                ).copy(id = "33333333-3333-4333-8333-${i.toString().padStart(12, '0')}")
+            )
+        }
+        assertFalse(deltaFile.exists())
+        val savesAfterCompaction = saveCalls
+        telemetry.persistNow()
+        assertEquals(
+            "persistNow right after threshold compaction must not rewrite disk",
+            savesAfterCompaction,
+            saveCalls
+        )
     }
 
     @Test

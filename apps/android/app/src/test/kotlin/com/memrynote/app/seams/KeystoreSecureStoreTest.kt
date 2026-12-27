@@ -402,10 +402,11 @@ class KeystoreSecureStoreTest {
             )
 
         // Absent key is not cached as null.
+        val dummyKey: SecretKey = SecretKeySpec(ByteArray(32) { 9 }, "AES")
         assertNull(store.get())
         assertNull(store.get())
         assertEquals(2, loads.get())
-        assertFalse(store.invalidate())
+        assertFalse(store.invalidate(dummyKey))
 
         // Generating populates cache; subsequent get/getOrCreate hit memory without reloading.
         val created = store.getOrCreate()
@@ -417,9 +418,14 @@ class KeystoreSecureStoreTest {
         assertEquals(3, loads.get())
         assertEquals(1, generates.get())
 
-        // Explicit invalidate evicts cached handle so the next lookup reloads from backing store.
-        assertTrue(store.invalidate())
-        assertFalse(store.invalidate())
+        // Invalidating with a mismatched key handle does NOT evict the active cached handle.
+        assertFalse(store.invalidate(dummyKey))
+        assertSame(created, store.get())
+        assertEquals(3, loads.get())
+
+        // Invalidating with the matching handle evicts cache so the next lookup reloads from backing store.
+        assertTrue(store.invalidate(created))
+        assertFalse(store.invalidate(created))
         assertSame(created, store.get())
         assertEquals(4, loads.get())
 
@@ -518,7 +524,7 @@ class KeystoreSecureStoreTest {
     }
 
     @Test
-    fun keystoreSecretBoxInvalidatesAndPropagatesWhenReloadedKeyRemainsInvalid() {
+    fun keystoreSecretBoxAvoidsDoubleIpcOnColdInvalidKeyAndRetriesOnceOnStaleCachedKey() {
         val permanentlyInvalid: SecretKey = SecretKeySpec(ByteArray(3) { 2 }, "AES")
         val loads = AtomicInteger(0)
         val wrappingStore =
@@ -532,14 +538,66 @@ class KeystoreSecureStoreTest {
             )
 
         val box = KeystoreSecretBox(wrappingStore)
+
+        // Cold start (fromCache = false): loads once, evicts invalid key, throws without redundant second IPC.
         try {
             box.seal("aad".toByteArray(), "secret".toByteArray())
             fail("expected InvalidKeyException")
         } catch (_: InvalidKeyException) {
             // expected
         }
-        // Loaded once initially, invalidated, retried once, invalidated again (no loop, no stale key cached).
+        assertEquals(1, loads.get())
+        assertFalse(wrappingStore.invalidate(permanentlyInvalid))
+
+        // Warm cache hit (fromCache = true): seed cache, then fail -> evicts and retries exactly once, then evicts.
+        assertSame(permanentlyInvalid, wrappingStore.get())
         assertEquals(2, loads.get())
-        assertFalse(wrappingStore.invalidate())
+        try {
+            box.seal("aad".toByteArray(), "secret".toByteArray())
+            fail("expected InvalidKeyException")
+        } catch (_: InvalidKeyException) {
+            // expected
+        }
+        assertEquals(3, loads.get())
+        assertFalse(wrappingStore.invalidate(permanentlyInvalid))
+    }
+
+    @Test
+    fun keystoreSecretBoxInvalidateExpectedDoesNotEvictFreshlyReloadedKeyFromConcurrentCaller() {
+        val staleKey: SecretKey = SecretKeySpec(ByteArray(3) { 3 }, "AES")
+        val freshKey: SecretKey = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
+        val loads = AtomicInteger(0)
+        var backing: SecretKey = staleKey
+        val store =
+            AndroidWrappingKeyStore(
+                loadExisting = {
+                    loads.incrementAndGet()
+                    backing
+                },
+                generateNew = { freshKey },
+                deleteEntry = {}
+            )
+
+        // Two callers observe staleKey from cache.
+        val firstLookup = store.getWithOrigin()!!
+        assertFalse(firstLookup.fromCache)
+        val secondLookup = store.getWithOrigin()!!
+        assertTrue(secondLookup.fromCache)
+        assertSame(staleKey, secondLookup.key)
+
+        // Caller 1 rotates and reloads freshKey.
+        backing = freshKey
+        assertTrue(store.invalidate(firstLookup.key))
+        val reloaded = store.getWithOrigin()!!
+        assertFalse(reloaded.fromCache)
+        assertSame(freshKey, reloaded.key)
+        assertEquals(2, loads.get())
+
+        // Caller 2 tries to invalidate staleKey; must NOT evict freshKey.
+        assertFalse(store.invalidate(secondLookup.key))
+        val afterStaleInvalidate = store.getWithOrigin()!!
+        assertTrue(afterStaleInvalidate.fromCache)
+        assertSame(freshKey, afterStaleInvalidate.key)
+        assertEquals(2, loads.get())
     }
 }

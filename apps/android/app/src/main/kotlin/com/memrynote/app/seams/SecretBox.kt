@@ -20,14 +20,20 @@ interface SecretBox {
     fun destroy()
 }
 
+internal data class KeyLookup(val key: SecretKey, val fromCache: Boolean)
+
 internal interface WrappingKeyStore {
     fun get(): SecretKey?
 
     fun getOrCreate(): SecretKey
 
+    fun getWithOrigin(): KeyLookup? = get()?.let { KeyLookup(it, fromCache = false) }
+
+    fun getOrCreateWithOrigin(): KeyLookup = KeyLookup(getOrCreate(), fromCache = false)
+
     fun delete()
 
-    fun invalidate(): Boolean = false
+    fun invalidate(expected: SecretKey): Boolean = false
 }
 
 internal class AndroidWrappingKeyStore internal constructor(
@@ -70,17 +76,36 @@ internal class AndroidWrappingKeyStore internal constructor(
     @Volatile
     private var cachedKey: SecretKey? = null
 
-    override fun get(): SecretKey? {
-        cachedKey?.let { return it }
+    override fun get(): SecretKey? = getWithOrigin()?.key
+
+    override fun getOrCreate(): SecretKey = getOrCreateWithOrigin().key
+
+    override fun getWithOrigin(): KeyLookup? {
+        cachedKey?.let { return KeyLookup(it, fromCache = true) }
         return synchronized(lock) {
-            cachedKey ?: loadExisting()?.also { cachedKey = it }
+            val existing = cachedKey
+            if (existing != null) {
+                KeyLookup(existing, fromCache = true)
+            } else {
+                loadExisting()?.let { loaded ->
+                    cachedKey = loaded
+                    KeyLookup(loaded, fromCache = false)
+                }
+            }
         }
     }
 
-    override fun getOrCreate(): SecretKey {
-        cachedKey?.let { return it }
+    override fun getOrCreateWithOrigin(): KeyLookup {
+        cachedKey?.let { return KeyLookup(it, fromCache = true) }
         return synchronized(lock) {
-            cachedKey ?: (loadExisting() ?: generateNew()).also { cachedKey = it }
+            val existing = cachedKey
+            if (existing != null) {
+                KeyLookup(existing, fromCache = true)
+            } else {
+                val fresh = loadExisting() ?: generateNew()
+                cachedKey = fresh
+                KeyLookup(fresh, fromCache = false)
+            }
         }
     }
 
@@ -91,10 +116,13 @@ internal class AndroidWrappingKeyStore internal constructor(
         }
     }
 
-    override fun invalidate(): Boolean = synchronized(lock) {
-        val hadCached = cachedKey != null
-        cachedKey = null
-        hadCached
+    override fun invalidate(expected: SecretKey): Boolean = synchronized(lock) {
+        if (cachedKey === expected) {
+            cachedKey = null
+            true
+        } else {
+            false
+        }
     }
 
     companion object {
@@ -108,27 +136,28 @@ internal class AndroidWrappingKeyStore internal constructor(
 class KeystoreSecretBox internal constructor(private val keys: WrappingKeyStore) : SecretBox {
     constructor(alias: String = DEFAULT_ALIAS) : this(AndroidWrappingKeyStore(alias))
 
-    override fun seal(aad: ByteArray, plaintext: ByteArray): ByteArray = withKeyRetry {
-        val key = keys.getOrCreate()
-        val cipher = Cipher.getInstance(CIPHER_TRANSFORMATION)
-        cipher.init(Cipher.ENCRYPT_MODE, key)
-        cipher.updateAAD(aad)
-        val ciphertext = cipher.doFinal(plaintext)
-        val iv = cipher.iv
-        if (iv == null || iv.size != IV_LENGTH_BYTES) {
-            throw GeneralSecurityException("unexpected GCM IV length")
+    override fun seal(aad: ByteArray, plaintext: ByteArray): ByteArray =
+        withKeyRetry(lookup = { keys.getOrCreateWithOrigin() }) { key ->
+            val cipher = Cipher.getInstance(CIPHER_TRANSFORMATION)
+            cipher.init(Cipher.ENCRYPT_MODE, key)
+            cipher.updateAAD(aad)
+            val ciphertext = cipher.doFinal(plaintext)
+            val iv = cipher.iv
+            if (iv == null || iv.size != IV_LENGTH_BYTES) {
+                throw GeneralSecurityException("unexpected GCM IV length")
+            }
+            val output = ByteArray(1 + IV_LENGTH_BYTES + ciphertext.size)
+            output[0] = FORMAT_VERSION
+            System.arraycopy(iv, 0, output, 1, IV_LENGTH_BYTES)
+            System.arraycopy(ciphertext, 0, output, 1 + IV_LENGTH_BYTES, ciphertext.size)
+            output
         }
-        val output = ByteArray(1 + IV_LENGTH_BYTES + ciphertext.size)
-        output[0] = FORMAT_VERSION
-        System.arraycopy(iv, 0, output, 1, IV_LENGTH_BYTES)
-        System.arraycopy(ciphertext, 0, output, 1 + IV_LENGTH_BYTES, ciphertext.size)
-        output
-    }
 
     override fun open(aad: ByteArray, sealed: ByteArray): ByteArray {
         validateSealed(sealed)
-        return withKeyRetry {
-            val key = keys.get() ?: throw GeneralSecurityException("wrapping key missing")
+        return withKeyRetry(
+            lookup = { keys.getWithOrigin() ?: throw GeneralSecurityException("wrapping key missing") }
+        ) { key ->
             val cipher = Cipher.getInstance(CIPHER_TRANSFORMATION)
             val spec = GCMParameterSpec(TAG_LENGTH_BITS, sealed, 1, IV_LENGTH_BYTES)
             cipher.init(Cipher.DECRYPT_MODE, key, spec)
@@ -137,24 +166,26 @@ class KeystoreSecretBox internal constructor(private val keys: WrappingKeyStore)
         }
     }
 
-    private inline fun <T> withKeyRetry(block: () -> T): T = try {
-        block()
-    } catch (e: UserNotAuthenticatedException) {
-        keys.invalidate()
-        throw e
-    } catch (e: InvalidKeyException) {
-        if (!keys.invalidate()) throw e
-        try {
-            block()
-        } catch (retryError: InvalidKeyException) {
-            keys.invalidate()
-            throw retryError
-        } catch (retryError: ProviderException) {
-            keys.invalidate()
-            throw retryError
+    private inline fun <T> withKeyRetry(lookup: () -> KeyLookup, block: (SecretKey) -> T): T {
+        val first = lookup()
+        return try {
+            runWithInvalidation(first.key, block)
+        } catch (e: UserNotAuthenticatedException) {
+            throw e
+        } catch (e: InvalidKeyException) {
+            if (!first.fromCache) throw e
+            val retry = lookup()
+            runWithInvalidation(retry.key, block)
         }
+    }
+
+    private inline fun <T> runWithInvalidation(key: SecretKey, block: (SecretKey) -> T): T = try {
+        block(key)
+    } catch (e: InvalidKeyException) {
+        keys.invalidate(key)
+        throw e
     } catch (e: ProviderException) {
-        keys.invalidate()
+        keys.invalidate(key)
         throw e
     }
 
