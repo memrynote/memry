@@ -50,22 +50,25 @@ struct AuthRootView: View {
                 // T159. The account's own affordances, wrapped around whatever
                 // is on screen: the way out under everything, the revoked
                 // screen instead of everything.
-                AccountShell(state: model.state, account: startup.account) {
+                AccountShell(state: model.rootState, account: startup.account) {
                     if model.state == .registered {
                         registeredContent(for: model)
-                    } else if let vaults = Self.shownVaults(vaults, in: model.state) {
-                        VaultListView(model: vaults, reconnect: model.state == .sessionExpired ? {
+                    } else if let vaults = Self.shownVaults(vaults, in: model.rootState) {
+                        VaultListView(model: vaults, reconnect: model.rootState == .sessionExpired ? {
                             reconnecting = true
                         } : nil)
                     } else {
                         entry(model)
                     }
                 }
-                .sheet(isPresented: $reconnecting) {
+                .sheet(isPresented: $reconnecting, onDismiss: {
+                    if model.isReconnecting { Task { await model.run(.cancelReconnect) } }
+                }) {
                     SignInView(model: model, onBack: { reconnecting = false })
+                        .interactiveDismissDisabled(model.isWorking)
                 }
                 .environment(\.encryptionGate, gate)
-                .onChange(of: model.state, initial: true) { _, state in
+                .onChange(of: model.rootState, initial: true) { _, state in
                     route(for: state)
                 }
                 .onChange(of: gate?.presentation) { _, _ in
@@ -163,8 +166,6 @@ struct AuthRootView: View {
             .onAppear { WidgetFixture.chooseLocalVault() }
             #endif
         case let .signIn(canGoBack):
-            // Back only while signed out: there is nothing to return to when
-            // a session expired into this screen.
             SignInView(model: model, onBack: canGoBack ? { wantsSignIn = false } : nil)
         case .local:
             if let localVaults {
@@ -190,13 +191,10 @@ struct AuthRootView: View {
     /// Sets up or tears down the registered session's gate and models.
     private func route(for state: AuthState) {
         guard state == .registered else {
-            // "Sign in again" on an expired session signs out first. The
-            // sign-in form is what the user asked for, not the welcome pages
-            // or a local vault.
-            if state == .sessionExpired || reconnecting || (everSignedIn && localVaultId == nil) {
+            if everSignedIn && localVaultId == nil {
                 wantsSignIn = true
             }
-            if state == .revoked { reconnecting = false }
+            if state == .revoked || state == .signedOut { reconnecting = false }
             gate = nil
             unlock = nil
             link = nil
