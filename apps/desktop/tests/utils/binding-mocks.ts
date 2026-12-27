@@ -305,7 +305,7 @@ export const commands = {
 
   foldRun: vi.fn(async () => undefined),
   foldRetry: vi.fn(async () => null),
-  foldGetLastRun: vi.fn(async () => ({ status: 'idle', noteId: null })),
+  foldGetLastRun: vi.fn(async () => ({ status: 'idle', noteId: null, pauseReason: null })),
   aiGetModelStatus: vi.fn(() =>
     Promise.resolve({
       name: 'EmbeddingGemma 2',

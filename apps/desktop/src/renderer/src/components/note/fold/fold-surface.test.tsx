@@ -234,4 +234,19 @@ describe('FoldSurface', () => {
     fireEvent.keyDown(screen.getByTestId('note-fold-overlay'), { key: 'z' })
     await waitFor(() => expect(editor.calls).toEqual(['cursor:b2:end', 'insert:z']))
   })
+
+  it('shows why unattended folding paused and lets the reader resume from the pill', async () => {
+    serve(layers({ ready: [], status: 'paused', pauseReason: 'rate_limit' }))
+    vi.mocked(commands.foldRetry).mockResolvedValue(
+      layers({ ready: [], status: 'writing', pauseReason: null })
+    )
+    render(<Host />)
+    await chooseLevel('brief')
+
+    const resumeButton = await screen.findByRole('button', {
+      name: 'Paused (agent limit reached) · Resume'
+    })
+    await userEvent.click(resumeButton)
+    expect(commands.foldRetry).toHaveBeenCalledWith('note-1')
+  })
 })

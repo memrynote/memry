@@ -101,9 +101,10 @@ fn computer_access_takes_the_default_tools_without_an_allow_list() {
 }
 
 #[test]
-fn a_run_without_mcp_passes_no_mcp_flags() {
+fn a_run_without_mcp_skips_user_mcp_servers_with_strict_flag() {
     let args = strings(claude_args(DEFAULT_CLAUDE_EFFORT, None, VAULT_ONLY, None));
-    for flag in ["--mcp-config", "--strict-mcp-config", "--allowed-tools"] {
+    assert!(args.contains(&"--strict-mcp-config".to_owned()));
+    for flag in ["--mcp-config", "--allowed-tools"] {
         assert!(!args.contains(&flag.to_owned()), "{flag}");
     }
 }
@@ -181,6 +182,32 @@ fn a_result_without_streamed_text_is_the_reply() {
     assert_eq!(
         parse(&[json!({ "type": "result", "result": "Hello" })]),
         [delta("Hello")]
+    );
+}
+
+#[test]
+fn error_results_and_error_events_become_backend_errors() {
+    assert_eq!(
+        parse(&[
+            json!({ "type": "result", "is_error": true, "result": "You've hit your limit · resets 5am" }),
+            json!({ "type": "result", "is_error": true, "errors": ["quota exceeded", "try later"] }),
+            json!({ "type": "error", "error": { "type": "rate_limit_error", "message": "Rate limit exceeded" } }),
+            json!({ "type": "error", "message": "Auth expired" }),
+        ]),
+        [
+            BackendEvent::Error {
+                message: "You've hit your limit · resets 5am".into()
+            },
+            BackendEvent::Error {
+                message: "quota exceeded; try later".into()
+            },
+            BackendEvent::Error {
+                message: "Rate limit exceeded".into()
+            },
+            BackendEvent::Error {
+                message: "Auth expired".into()
+            },
+        ]
     );
 }
 

@@ -683,3 +683,26 @@ async fn a_structured_completion_reads_the_fenced_object_and_a_cancelled_run_sta
         .await;
     assert!(events.is_empty());
 }
+
+#[tokio::test]
+async fn a_structured_completion_over_the_reply_byte_cap_fails() {
+    let huge = format!(
+        "{{\"title\":\"{}\"}}",
+        "x".repeat(memry_desktop::agent::chat::MAX_REPLY_BYTES + 16)
+    );
+    let fake = serve(move |_| answer(&huge, false)).await;
+    let agent = agent(provider(
+        AgentLocalProviderPreset::Custom,
+        &fake.base_url,
+        MODEL,
+    ));
+    let err = agent
+        .complete_structured_with_timeout::<serde_json::Value>(
+            "Name it",
+            None,
+            std::time::Duration::from_secs(30),
+        )
+        .await
+        .expect_err("reply over byte cap must fail");
+    assert!(err.to_string().contains("reply is over"), "{err}");
+}

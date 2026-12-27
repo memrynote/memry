@@ -8,7 +8,9 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use memry_core::domain::fold_chunks::ChunkKey;
 use memry_desktop::fold::FoldStatus;
 use memry_desktop::fold::agent::FoldAgentChoice;
-use memry_desktop::fold::queue::{FOLD_CONCURRENCY, FoldLastRun, FoldWriter, LastRunStatus, Queue};
+use memry_desktop::fold::queue::{
+    FOLD_CONCURRENCY, FoldLastRun, FoldWriter, LastRunStatus, Queue, StartNext,
+};
 use memry_desktop::fold::sections::ParsedChunk;
 use serde_json::json;
 use tokio::sync::mpsc::error::TryRecvError;
@@ -97,6 +99,7 @@ async fn at_most_four_chunks_run_at_once() {
         FoldLastRun {
             status: LastRunStatus::Writing,
             note_id: Some(id.clone()),
+            pause_reason: None,
         }
     );
     // One finishes, and the fifth takes its slot.
@@ -182,6 +185,7 @@ async fn a_failed_chunk_waits_for_a_retry() {
         FoldLastRun {
             status: LastRunStatus::Failed,
             note_id: Some(id.clone()),
+            pause_reason: None,
         }
     );
 
@@ -193,7 +197,7 @@ async fn a_failed_chunk_waits_for_a_retry() {
 }
 
 /// fold-service.ts:96-99 and :109-121 (`chunkAiSchema`): a reply of the wrong shape fails the
-/// chunk and caches nothing.
+/// chunk and caches nothing. Three consecutive schema failures trip the circuit breaker.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_reply_of_the_wrong_shape_fails_and_caches_nothing() {
     let text = sectioned(3, "shape");
@@ -203,7 +207,7 @@ async fn a_reply_of_the_wrong_shape_fails_and_caches_nothing() {
     let wrong = json!({ "sectionTakeaway": "One line.", "paragraphs": [] });
     w.fake.reply((0..3).map(|_| Reply::Raw(wrong.clone())));
 
-    w.until_status(&id, FoldStatus::Failed).await;
+    w.until_status(&id, FoldStatus::Paused).await;
     let search = w.search();
     for key in chunk_keys(&text) {
         assert_eq!(search.fold_chunk(&key).expect("read"), None);
@@ -422,13 +426,19 @@ async fn only_a_write_of_a_missing_chunk_since_the_cache_read_folds_again() {
     for hash in ["missing", "other"] {
         queue.enqueue("a", &chunk(hash), "en", &writer, &w.search(), "vault");
     }
-    let missing = queue.start_next().expect("a job").key;
-    let other = queue.start_next().expect("a job").key;
+    let StartNext::Started(missing) = queue.start_next(1_000) else {
+        panic!("a job");
+    };
+    let StartNext::Started(other) = queue.start_next(1_001) else {
+        panic!("a job");
+    };
+    let missing = missing.key;
+    let other = other.key;
     let seen = queue.writes;
 
-    queue.finish(&other, &Ok(()));
+    queue.finish(&other, &Ok(()), 1_002);
     assert!(queue.written_since(&other, seen));
     assert!(!queue.written_since(&missing, seen));
-    queue.finish(&missing, &Ok(()));
+    queue.finish(&missing, &Ok(()), 1_003);
     assert!(queue.written_since(&missing, seen));
 }

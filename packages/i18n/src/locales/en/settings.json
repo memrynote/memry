@@ -1398,7 +1398,11 @@
       "description": "Writes shorter versions of long notes with your connected agent, so you can fold a note down to its key points. Runs on this device.",
       "error": "Failed to update summarize long notes",
       "failed": "Last run failed ·",
+      "pausedFailures": "Paused after repeated errors ·",
+      "pausedRateLimit": "Paused (agent limit reached) ·",
+      "pausedBudget": "Paused (batch limit reached) ·",
       "retry": "Retry",
+      "resume": "Resume",
       "retryError": "Could not retry summarizing",
       "noAgent": "No agent found ·",
       "openProviders": "Open Providers"
