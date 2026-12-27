@@ -1,24 +1,40 @@
 /* oxlint-disable typescript/no-explicit-any */
 
 import { foldTag } from '@memry/shared/tag-fold'
-import { useCallback, useEffect, useRef } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
 import { removeAndInsertBlocks, type Block, type PartialBlock } from '@blocknote/core'
+import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { ySyncPluginKey, yUndoPluginKey } from 'y-prosemirror'
 import type * as Y from 'yjs'
 import { extractHeadings, normalizeWikiLinks, normalizeLoadedMarkdown } from '../wiki-link-utils'
 import { normalizeHashTags, extractInlineTags } from '../hash-tag'
 import { normalizeNoteBlocks } from '../normalize-note-blocks'
-import { prepareSharedDocOnOpen } from './shared-doc-open'
+import {
+  expandToBlockContainers,
+  getTransactionChangedRange,
+  isFullDocRange,
+  type ChangedRange
+} from '../pm-changed-range'
+import {
+  collectUnhydratedLinkMentionUrlsInRange,
+  extractHeadingsFromDoc,
+  extractInlineTagsFromDoc,
+  getLiveDoc,
+  isProseMirrorDoc,
+  prepareSharedDocOnOpen,
+  rangeNeedsWikiLinkNormalization,
+  rangeTouchesHeading,
+  rangeTouchesInlineTag
+} from './shared-doc-open'
 import {
   parseMarkdownPreservingBlanks,
   sanitizeBlockIds,
   serializeBlocksPreservingBlanks
 } from '../markdown-utils'
 import { recordLoadedMarkdownSource, serializeMarkdownPreservingSource } from '../markdown-source'
-import { fetchLinkPreview, type UrlPreviewData } from '@/lib/url-metadata'
+import { hydrateLinkMentions } from './link-mention-hydration'
 import type { HeadingInfo, InlineTagsOrigin } from '../types'
 import { createLogger } from '@/lib/logger'
-import { typingHoldOf } from '@/sync/typing-hold'
 import { trackRendererError } from '@/lib/telemetry-diagnostics'
 import { isEditingWikiLinkText } from '../wiki-link-edit-plugin'
 
@@ -136,113 +152,6 @@ export function insertInlineContentInActiveEditor(noteId: string, content: unkno
   return true
 }
 
-/**
- * Each editor's previews by URL, so a change never refetches. Null while the
- * fetch is in flight, and for good once it failed.
- */
-const linkPreviews = new WeakMap<object, Map<string, UrlPreviewData | null>>()
-
-/**
- * Fill in the title, favicon and site name of every link mention missing them.
- *
- * The token on disk carries only the URL, so a mention built from markdown —
- * on load, by the core's seed, or by an edit fed in from outside the editor
- * (a restore, the file watcher, an agent write) — is a bare domain until this
- * runs. Running on open only left every such chip bare on a collaborative note
- * for good, which is how a page of mentions came to look like plain links
- * (#3871). So it runs on every change too, and asks for each URL once. A URL
- * already resolved is filled from memory: an outside edit or a restore that
- * rebuilds a chip bare would otherwise leave it bare until the note reopens
- * (#4475). The fill writes only attrs that differ, so it starts no change loop.
- *
- * The preview is written as the mention's attributes, on the node found again
- * when it arrives: content captured before the fetch would put back whatever
- * the block held then. Off the undo stack, because Cmd+Z must undo the user's
- * edit, not strip a chip. On a shared doc it is an attribute set, which merges
- * with the same write from another device rather than adding a node.
- *
- * `doc` is the note's shared doc, null on the markdown path: while the window holds typing for
- * an outside edit, the fill waits for the hold to end. Sent during the hold, the plugin would
- * refuse it as typing and replay it over the edit, as an undoable step that puts back a
- * mention the edit deleted. A fill from memory waits the same way.
- */
-function hydrateLinkMentions(
-  editor: any,
-  doc: Y.Doc | null,
-  preScannedUrls?: Set<string> | null
-): void {
-  const state = editor?._tiptapEditor?.state
-  if (!state?.doc || typeof editor.transact !== 'function') return
-
-  let urls: Set<string>
-  if (preScannedUrls) {
-    if (preScannedUrls.size === 0) return
-    urls = preScannedUrls
-  } else {
-    urls = new Set<string>()
-    state.doc.descendants((node: any) => {
-      if (node.type.name !== 'linkMention') return
-      const { url, favicon, siteName, title } = node.attrs
-      if (url && (!favicon || !siteName || !title)) urls.add(url)
-    })
-    if (urls.size === 0) return
-  }
-
-  let previews = linkPreviews.get(editor)
-  if (!previews) {
-    previews = new Map()
-    linkPreviews.set(editor, previews)
-  }
-
-  for (const url of urls) {
-    const known = previews.get(url)
-    if (known === null) continue
-    if (!known) previews.set(url, null)
-    // A known preview still resolves on a microtask: inside a y-prosemirror
-    // render the write would miss the Y.Doc (see `isYSyncRender`).
-    const preview = known
-      ? Promise.resolve(known)
-      : fetchLinkPreview(url).then((fetched) => {
-          previews.set(url, fetched)
-          return fetched
-        })
-    preview
-      .then((resolved) => applyLinkPreview(editor, doc, url, resolved))
-      .catch((error: unknown) => log.warn('Link mention preview failed', error))
-  }
-}
-
-async function applyLinkPreview(
-  editor: any,
-  doc: Y.Doc | null,
-  url: string,
-  preview: UrlPreviewData
-): Promise<void> {
-  if (editor?._tiptapEditor?.isDestroyed) return
-  const hold = doc ? typingHoldOf(doc) : null
-  if (hold?.held) {
-    await hold.settled()
-    await applyLinkPreview(editor, doc, url, preview)
-    return
-  }
-
-  editor.transact((tr: any) => {
-    tr.setMeta('addToHistory', false)
-    tr.doc.descendants((node: any, pos: number) => {
-      if (node.type.name !== 'linkMention' || node.attrs.url !== url) return
-      const attrs = {
-        ...node.attrs,
-        domain: preview.domain || node.attrs.domain,
-        title: preview.title || node.attrs.title,
-        favicon: preview.favicon || node.attrs.favicon,
-        siteName: preview.siteName || node.attrs.siteName
-      }
-      const changed = Object.keys(attrs).some((key) => attrs[key] !== node.attrs[key])
-      if (changed) tr.setNodeMarkup(pos, undefined, attrs)
-    })
-  })
-}
-
 interface EditorSyncParams {
   editor: any
   noteId?: string
@@ -270,6 +179,16 @@ interface EditorSyncParams {
    * no remote change came in since the last delivery, so the change is this editor's own.
    */
   onLiveMarkdownChange?: (markdown: string, local: boolean) => void
+  /**
+   * Optional predicate gating `onLiveMarkdownChange` serialization so notes with
+   * zero review marks avoid full-document markdown serialization after every keystroke.
+   */
+  shouldFollowLiveMarkdown?: () => boolean
+  /**
+   * Called on a local doc change when `shouldFollowLiveMarkdown` returns false so
+   * the review controller can invalidate its undo stack without serializing markdown.
+   */
+  onSkippedLiveMarkdownChange?: () => void
   onHeadingsChange?: (headings: HeadingInfo[]) => void
   /**
    * Reports the inline `#tags` in the body. `origin` separates the tag set the
@@ -314,6 +233,8 @@ export function useEditorSync({
   onContentChange,
   onMarkdownChange,
   onLiveMarkdownChange,
+  shouldFollowLiveMarkdown,
+  onSkippedLiveMarkdownChange,
   onHeadingsChange,
   onInlineTagsChange
 }: EditorSyncParams): EditorSyncResult {
@@ -327,6 +248,18 @@ export function useEditorSync({
   const inlineTagsDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const liveDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const liveSawRemoteRef = useRef(false)
+  const shouldFollowLiveMarkdownRef = useRef(shouldFollowLiveMarkdown)
+  // oxlint-disable-next-line react/refs -- latest-value ref so handleChange avoids re-binding when review marks flip
+  shouldFollowLiveMarkdownRef.current = shouldFollowLiveMarkdown
+  const onSkippedLiveMarkdownChangeRef = useRef(onSkippedLiveMarkdownChange)
+  // oxlint-disable-next-line react/refs -- latest-value ref so handleChange avoids re-binding when review callbacks change
+  onSkippedLiveMarkdownChangeRef.current = onSkippedLiveMarkdownChange
+  const lastTransactionRef = useRef<{
+    doc: ProseMirrorNode
+    range: ChangedRange | null
+  } | null>(null)
+  const headingsDirtyRef = useRef(false)
+  const inlineTagsDirtyRef = useRef(false)
   // The debounced markdown save, kept callable so teardown can run it early.
   const pendingMarkdownSaveRef = useRef<
     ((deliver?: (markdown: string) => void) => Promise<void>) | null
@@ -345,6 +278,55 @@ export function useEditorSync({
       if (liveDebounceRef.current) clearTimeout(liveDebounceRef.current)
     }
   }, [])
+
+  // Track changed ProseMirror ranges ahead of TipTap's `update` event so
+  // `handleChange` and the debounced outline/tag extractors only inspect edited
+  // blocks instead of converting all blocks via `editor.document`.
+  useLayoutEffect(() => {
+    const tiptap = editor?._tiptapEditor
+    if (typeof tiptap?.on !== 'function' || typeof tiptap?.off !== 'function') return undefined
+
+    const onTransaction = ({ transaction }: { transaction?: any }): void => {
+      if (!transaction?.docChanged) return
+      const oldDoc: unknown = transaction.docs?.[0]
+      const newDoc: unknown = transaction.doc
+      if (!isProseMirrorDoc(oldDoc) || !isProseMirrorDoc(newDoc)) {
+        lastTransactionRef.current = null
+        headingsDirtyRef.current = true
+        inlineTagsDirtyRef.current = true
+        return
+      }
+      const range = getTransactionChangedRange(transaction, oldDoc)
+      lastTransactionRef.current = { doc: newDoc, range }
+      if (!range || isFullDocRange(range, newDoc)) {
+        headingsDirtyRef.current = true
+        inlineTagsDirtyRef.current = true
+        return
+      }
+      const oldBounds = expandToBlockContainers(oldDoc, range.oldFrom, range.oldTo)
+      const newBounds = expandToBlockContainers(newDoc, range.newFrom, range.newTo)
+      if (
+        !headingsDirtyRef.current &&
+        (rangeTouchesHeading(oldDoc, oldBounds.from, oldBounds.to) ||
+          rangeTouchesHeading(newDoc, newBounds.from, newBounds.to))
+      ) {
+        headingsDirtyRef.current = true
+      }
+      if (
+        !inlineTagsDirtyRef.current &&
+        (rangeTouchesInlineTag(oldDoc, oldBounds.from, oldBounds.to) ||
+          rangeTouchesInlineTag(newDoc, newBounds.from, newBounds.to))
+      ) {
+        inlineTagsDirtyRef.current = true
+      }
+    }
+
+    tiptap.on('transaction', onTransaction)
+    return () => {
+      tiptap.off('transaction', onTransaction)
+      lastTransactionRef.current = null
+    }
+  }, [editor])
 
   useEffect(() => {
     if (!noteId) return undefined
@@ -530,50 +512,90 @@ export function useEditorSync({
 
   // Debounced change handler
   const handleChange = useCallback(() => {
-    const blocks = editor.document
+    const liveDoc = getLiveDoc(editor)
+    const lastTx =
+      liveDoc && lastTransactionRef.current?.doc === liveDoc ? lastTransactionRef.current : null
+    const localRange =
+      liveDoc && lastTx?.range && !isFullDocRange(lastTx.range, liveDoc) ? lastTx.range : null
+    const localBounds =
+      liveDoc && localRange
+        ? expandToBlockContainers(liveDoc, localRange.newFrom, localRange.newTo)
+        : null
 
-    // The block under the caret is exempt from wiki-link promotion while the
-    // user is editing a link's raw `[[…]]` text — see `wiki-link-edit-plugin.ts`
-    // and `NormalizeWikiLinksOptions`.
-    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- BlockNote types blocks against its custom schema generics; this helper takes the structural shape and the editor is any-typed at this seam
-    const normalized = normalizeWikiLinks(blocks as Block[], {
-      skipBlockId: editingWikiLinkBlockId(editor)
-    })
-    if (normalized.didChange) {
-      // Inside a y-prosemirror render the write would be swallowed (see
-      // `isYSyncRender`), so it waits until that render has returned. The
-      // promotion's own change event runs the rest of this handler.
-      if (isYSyncRender(editor)) {
-        queueMicrotask(() => promoteSyncedWikiLinks(editor))
-        return
+    let blocks: Block[] | null = null
+    const getBlocks = (): Block[] => {
+      if (blocks === null) {
+        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- BlockNote types blocks against its custom schema generics; this helper takes the structural shape and the editor is any-typed at this seam
+        blocks = editor.document as Block[]
       }
-      editor.replaceBlocks(editor.document, normalized.blocks)
-      return
+      return blocks
     }
 
-    hydrateLinkMentions(editor, yjsFragment?.doc ?? null)
+    // Only convert `editor.document` and run `normalizeWikiLinks` when raw
+    // `[[…]]` syntax actually appears in the changed block(s) (or on mock editors).
+    const needsWikiCheck = liveDoc
+      ? localBounds
+        ? rangeNeedsWikiLinkNormalization(liveDoc, localBounds.from, localBounds.to)
+        : rangeNeedsWikiLinkNormalization(liveDoc, 0, liveDoc.content.size)
+      : true
 
-    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- BlockNote types blocks against its custom schema generics; this helper takes the structural shape and the editor is any-typed at this seam
-    onContentChange?.(blocks as Block[])
+    if (needsWikiCheck) {
+      // The block under the caret is exempt from wiki-link promotion while the
+      // user is editing a link's raw `[[…]]` text — see `wiki-link-edit-plugin.ts`
+      // and `NormalizeWikiLinksOptions`.
+      const normalized = normalizeWikiLinks(getBlocks(), {
+        skipBlockId: editingWikiLinkBlockId(editor)
+      })
+      if (normalized.didChange) {
+        // Inside a y-prosemirror render the write would be swallowed (see
+        // `isYSyncRender`), so it waits until that render has returned. The
+        // promotion's own change event runs the rest of this handler.
+        if (isYSyncRender(editor)) {
+          queueMicrotask(() => promoteSyncedWikiLinks(editor))
+          return
+        }
+        editor.replaceBlocks(editor.document, normalized.blocks)
+        return
+      }
+    }
+
+    if (liveDoc && localBounds) {
+      const urls = collectUnhydratedLinkMentionUrlsInRange(
+        liveDoc,
+        localBounds.from,
+        localBounds.to
+      )
+      if (urls.size > 0) hydrateLinkMentions(editor, yjsFragment?.doc ?? null, urls)
+    } else {
+      hydrateLinkMentions(editor, yjsFragment?.doc ?? null)
+    }
+
+    if (onContentChange) {
+      onContentChange(getBlocks())
+    }
 
     if (yjsFragment && onLiveMarkdownChange && isContentReadyRef.current) {
-      if (isRemoteUpdateRef?.current) liveSawRemoteRef.current = true
-      if (liveDebounceRef.current) clearTimeout(liveDebounceRef.current)
-      liveDebounceRef.current = setTimeout(() => {
-        liveDebounceRef.current = null
-        const local = !liveSawRemoteRef.current
-        liveSawRemoteRef.current = false
-        void serializeMarkdownPreservingSource(
-          editor,
-          // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- BlockNote types blocks against its custom schema generics; this helper takes the structural shape and the editor is any-typed at this seam
-          editor.document as Block[],
-          markdownSourceRef.current,
-          notePath
-        ).then(
-          (markdown) => onLiveMarkdownChange(markdown, local),
-          (error: unknown) => log.error('Failed to convert blocks to markdown', error)
-        )
-      }, 150)
+      if (shouldFollowLiveMarkdownRef.current?.() ?? true) {
+        if (isRemoteUpdateRef?.current) liveSawRemoteRef.current = true
+        if (liveDebounceRef.current) clearTimeout(liveDebounceRef.current)
+        liveDebounceRef.current = setTimeout(() => {
+          liveDebounceRef.current = null
+          const local = !liveSawRemoteRef.current
+          liveSawRemoteRef.current = false
+          void serializeMarkdownPreservingSource(
+            editor,
+            // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- BlockNote types blocks against its custom schema generics; this helper takes the structural shape and the editor is any-typed at this seam
+            editor.document as Block[],
+            markdownSourceRef.current,
+            notePath
+          ).then(
+            (markdown) => onLiveMarkdownChange(markdown, local),
+            (error: unknown) => log.error('Failed to convert blocks to markdown', error)
+          )
+        }, 150)
+      } else if (!isRemoteUpdateRef?.current) {
+        onSkippedLiveMarkdownChangeRef.current?.()
+      }
     }
 
     if (isRemoteUpdateRef?.current) return
@@ -612,23 +634,32 @@ export function useEditorSync({
       }, 150)
     }
 
-    if (onHeadingsChange) {
+    if (onHeadingsChange && (!liveDoc || !lastTx || headingsDirtyRef.current)) {
       if (headingsDebounceRef.current) {
         clearTimeout(headingsDebounceRef.current)
       }
       headingsDebounceRef.current = setTimeout(() => {
-        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- BlockNote types blocks against its custom schema generics; this helper takes the structural shape and the editor is any-typed at this seam
-        const headings = extractHeadings(editor.document as Block[])
+        headingsDebounceRef.current = null
+        headingsDirtyRef.current = false
+        const currentDoc = getLiveDoc(editor)
+        const headings = currentDoc
+          ? extractHeadingsFromDoc(currentDoc)
+          : // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- BlockNote types blocks against its custom schema generics; this helper takes the structural shape and the editor is any-typed at this seam
+            extractHeadings(editor.document as Block[])
         onHeadingsChange(headings)
       }, 200)
     }
 
-    if (onInlineTagsChange) {
+    if (onInlineTagsChange && (!liveDoc || !lastTx || inlineTagsDirtyRef.current)) {
       if (inlineTagsDebounceRef.current) clearTimeout(inlineTagsDebounceRef.current)
       inlineTagsDebounceRef.current = setTimeout(() => {
-        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- BlockNote types blocks against its custom schema generics; this helper takes the structural shape and the editor is any-typed at this seam
-        const currentBlocks = editor.document as Block[]
-        const tags = extractInlineTags(currentBlocks)
+        inlineTagsDebounceRef.current = null
+        inlineTagsDirtyRef.current = false
+        const currentDoc = getLiveDoc(editor)
+        const tags = currentDoc
+          ? extractInlineTagsFromDoc(currentDoc)
+          : // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- BlockNote types blocks against its custom schema generics; this helper takes the structural shape and the editor is any-typed at this seam
+            extractInlineTags(editor.document as Block[])
         // oxlint-disable-next-line unicorn/no-array-sort -- in-place on purpose: the sorted `tags` array is what prevInlineTagsRef stores and onInlineTagsChange receives
         const tagsKey = tags.sort().join(',')
         const prevKey = prevInlineTagsRef.current.toSorted().join(',')

@@ -3,6 +3,7 @@
 import { foldTag } from '@memry/shared/tag-fold'
 import { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
 import { createHashTagInlinePlugin, HASH_TAG_INLINE_PLUGIN_KEY } from '../hash-tag-inline-plugin'
+import { expandToTextblocks, getTransactionChangedRange, isFullDocRange } from '../pm-changed-range'
 import { hasEditorPlugin, registerEditorPlugin } from '../register-editor-plugin'
 import { defaultTagColorName } from '@/components/note/tags-row/tag-colors'
 import { useSidebarNavigation } from '@/hooks/use-sidebar-navigation'
@@ -64,7 +65,7 @@ export function useTagSuggestions({
     const tiptap = editor._tiptapEditor
     if (!tiptap) return undefined
 
-    const reconcile = (): void => {
+    const reconcile = (from?: number, to?: number): void => {
       const colorMap = tagColorMapRef.current
       if (!colorMap || colorMap.size === 0) return
       const iconMap = tagIconMapRef.current
@@ -73,8 +74,11 @@ export function useTagSuggestions({
       let tr = state.tr
       let changed = false
 
-      state.doc.descendants((node: any, pos: number) => {
+      const visit = (node: any, pos: number): boolean | undefined => {
         if (node.type.name === 'hashTag') {
+          if (from !== undefined && to !== undefined && (pos < from || pos + node.nodeSize > to)) {
+            return false
+          }
           // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- ProseMirror node attrs are untyped; the node's schema defines this attr
           const tagKey = foldTag(node.attrs.tag as string)
           // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- ProseMirror node attrs are untyped; the node's schema defines this attr
@@ -88,8 +92,16 @@ export function useTagSuggestions({
             })
             changed = true
           }
+          return false
         }
-      })
+        return undefined
+      }
+
+      if (from !== undefined && to !== undefined && typeof state.doc.nodesBetween === 'function') {
+        state.doc.nodesBetween(from, to, visit)
+      } else {
+        state.doc.descendants(visit)
+      }
 
       if (changed) {
         tiptap.view.dispatch(tr)
@@ -99,8 +111,35 @@ export function useTagSuggestions({
     tagColorMapRef.current = tagColorMap
     tagIconMapRef.current = tagIconMap
     reconcile()
-    const onUpdate = ({ transaction }: { transaction: any }): void => {
-      if (transaction.docChanged) reconcile()
+    const onUpdate = ({
+      transaction,
+      appendedTransactions
+    }: {
+      transaction: any
+      appendedTransactions?: any[]
+    }): void => {
+      const appendedDocChanged = Boolean(appendedTransactions?.some((tr) => tr?.docChanged))
+      if (!transaction?.docChanged && !appendedDocChanged) return
+      const oldDoc = transaction?.docs?.[0]
+      const doc = tiptap.state?.doc
+      if (
+        !transaction?.docChanged ||
+        appendedDocChanged ||
+        !oldDoc ||
+        !doc ||
+        transaction.doc !== doc ||
+        typeof doc.nodesBetween !== 'function'
+      ) {
+        reconcile()
+        return
+      }
+      const changed = getTransactionChangedRange(transaction, oldDoc)
+      if (!changed || isFullDocRange(changed, doc)) {
+        reconcile()
+        return
+      }
+      const bounds = expandToTextblocks(doc, changed.newFrom, changed.newTo)
+      reconcile(bounds.from, bounds.to)
     }
     tiptap.on('update', onUpdate)
     return () => {
