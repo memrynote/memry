@@ -174,18 +174,24 @@ class VaultFilesTest {
                 log = Log.capturing { level, line -> logs.add(level to line) }
             )
 
-        // Fails if open does not create both data.db and index.db.
+        // Fails if open creates neither data.db nor index.db.
         try {
-            vaultFiles.openingVault("vault-empty") { dir ->
-                File(dir, VaultFiles.DATA_DATABASE_NAME).writeBytes(byteArrayOf(1))
-            }
-            fail("expected Failed when index.db is missing")
+            vaultFiles.openingVault("vault-empty") { _ -> }
+            fail("expected Failed when no database was created")
         } catch (e: StorageException.Failed) {
             assertEquals("the open created no database", e.what)
         }
         assertTrue(events.isEmpty())
 
-        // Succeeds when data.db and index.db exist.
+        // Succeeds when Vault.open creates only data.db (index.db opens lazily on search).
+        val dataOnly =
+            vaultFiles.openingVault("vault-data-only") { dir ->
+                File(dir, VaultFiles.DATA_DATABASE_NAME).writeBytes(byteArrayOf(1))
+                "data-only"
+            }
+        assertEquals("data-only", dataOnly)
+
+        // Succeeds when both data.db and index.db exist.
         val result =
             vaultFiles.openingVault("vault-main") { dir ->
                 assertTrue(dir.isDirectory)
@@ -197,10 +203,19 @@ class VaultFilesTest {
 
         assertEquals("opened", result)
         assertEquals(
-            listOf(CoreEvent(CoreEventTopic.STORAGE, CoreEventScope.Vault("vault-main"))),
+            listOf(
+                CoreEvent(CoreEventTopic.STORAGE, CoreEventScope.Vault("vault-data-only")),
+                CoreEvent(CoreEventTopic.STORAGE, CoreEventScope.Vault("vault-main"))
+            ),
             events
         )
-        assertEquals(listOf(LogLevel.INFO to "vault storage confirmed [count=4]"), logs)
+        assertEquals(
+            listOf(
+                LogLevel.INFO to "vault storage confirmed [count=3]",
+                LogLevel.INFO to "vault storage confirmed [count=4]"
+            ),
+            logs
+        )
     }
 
     @Test

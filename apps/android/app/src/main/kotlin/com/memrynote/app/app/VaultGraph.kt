@@ -3,6 +3,8 @@ package com.memrynote.app.app
 import androidx.annotation.MainThread
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import com.memrynote.core.Vault
+import com.memrynote.core.VaultSummary
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -10,7 +12,10 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 
-class VaultGraph(val app: AppGraph, val vaultId: String, val directory: File) : AutoCloseable {
+class VaultGraph(val app: AppGraph, val summary: VaultSummary, val vault: Vault, val directory: File) : AutoCloseable {
+    val vaultId: String
+        get() = summary.id
+
     val scope: CoroutineScope =
         CoroutineScope(
             SupervisorJob(app.scope.coroutineContext[Job]) +
@@ -36,6 +41,7 @@ class VaultGraph(val app: AppGraph, val vaultId: String, val directory: File) : 
             screenStores.close()
         } finally {
             scope.cancel()
+            vault.close()
         }
     }
 }

@@ -24,6 +24,8 @@ import com.memrynote.app.design.AppearanceState
 import com.memrynote.app.features.auth.AuthStartup
 import com.memrynote.app.features.auth.ShellErrors
 import com.memrynote.app.features.unlock.AccountKeyConfirmationStore
+import com.memrynote.app.features.vaults.LocalVaultStore
+import com.memrynote.app.features.vaults.OpenVaultHost
 import com.memrynote.app.seams.AtomicSecretFiles
 import com.memrynote.app.seams.CameraPermission
 import com.memrynote.app.seams.CredentialManagerGoogleSignIn
@@ -41,6 +43,8 @@ import com.memrynote.app.seams.StoragePaths
 import com.memrynote.app.seams.SystemFileAttributes
 import com.memrynote.app.seams.VaultFiles
 import com.memrynote.core.RuntimeHost
+import com.memrynote.core.Vault
+import com.memrynote.core.VaultSummary
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CoroutineDispatcher
@@ -50,9 +54,13 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
-class AppGraph(application: Application, private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO) {
+class AppGraph(application: Application, private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO) :
+    OpenVaultHost {
     val appContext: Context = application.applicationContext
     val syncEnvironmentName: String = BuildConfig.MEMRY_SYNC_ENVIRONMENT
 
@@ -148,6 +156,13 @@ class AppGraph(application: Application, private val ioDispatcher: CoroutineDisp
         )
     }
     val launchSnapshot: LaunchSnapshot by lazy { LaunchSnapshot(prefs) }
+    val localVaultStore: LocalVaultStore by lazy {
+        LocalVaultStore(
+            prefs = prefs,
+            telemetry = telemetry,
+            isTablet = thisDevice.isTablet
+        )
+    }
     val lifecycle: AppLifecycle by lazy { AppLifecycle() }
     val runtimeHost: Deferred<RuntimeHost> by lazy {
         scope.async {
@@ -166,6 +181,11 @@ class AppGraph(application: Application, private val ioDispatcher: CoroutineDisp
             }
         )
     }
+    val appFlow: AppFlow by lazy { AppFlow(this) }
+
+    private val openVaultLock = Any()
+    private val _openVault = MutableStateFlow<VaultGraph?>(null)
+    val openVault: StateFlow<VaultGraph?> = _openVault.asStateFlow()
 
     private val started = AtomicBoolean(false)
 
@@ -190,6 +210,7 @@ class AppGraph(application: Application, private val ioDispatcher: CoroutineDisp
         scope.launch(ioDispatcher) {
             prefs.loaded.await()
             launchSnapshot.reload()
+            appFlow.reloadPrefs()
             TelemetryLaunch.start(
                 prefs = prefs,
                 versionName = BuildConfig.VERSION_NAME,
@@ -206,6 +227,7 @@ class AppGraph(application: Application, private val ioDispatcher: CoroutineDisp
         lifecycle.onForeground {
             shell.foregrounded()
             authStartup.onForeground()
+            appFlow.onForeground()
             scope.launch { telemetry.becameActive() }
             scope.launch {
                 val host = runtimeHost.await()
@@ -241,6 +263,22 @@ class AppGraph(application: Application, private val ioDispatcher: CoroutineDisp
         )
     }
 
-    fun openVaultGraph(vaultId: String, directory: File): VaultGraph =
-        VaultGraph(app = this, vaultId = vaultId, directory = directory)
+    override fun openVaultGraph(summary: VaultSummary, vault: Vault, directory: File): VaultGraph {
+        closeVaultGraph()
+        val next = VaultGraph(app = this, summary = summary, vault = vault, directory = directory)
+        synchronized(openVaultLock) {
+            _openVault.value = next
+        }
+        return next
+    }
+
+    override fun closeVaultGraph() {
+        val previous =
+            synchronized(openVaultLock) {
+                val held = _openVault.value
+                _openVault.value = null
+                held
+            }
+        previous?.close()
+    }
 }

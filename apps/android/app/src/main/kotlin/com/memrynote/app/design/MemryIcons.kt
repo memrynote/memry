@@ -48,6 +48,9 @@ object MemryIcons {
     val qrCode: ImageVector
         @Composable get() = ImageVector.vectorResource(R.drawable.ic_memry_qr_code)
 
+    val lock: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_memry_lock)
+
     val lockOpen: ImageVector
         @Composable get() = ImageVector.vectorResource(R.drawable.ic_memry_lock_open)
 

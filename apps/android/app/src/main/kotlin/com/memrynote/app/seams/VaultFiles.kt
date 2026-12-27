@@ -113,15 +113,17 @@ class VaultFiles(
         val opened = open(directory)
         val dataDb = File(directory, DATA_DATABASE_NAME)
         val indexDb = File(directory, INDEX_DATABASE_NAME)
-        if (!attributes.exists(dataDb) || !attributes.exists(indexDb)) {
+        val hasDataDb = attributes.exists(dataDb)
+        val hasIndexDb = attributes.exists(indexDb)
+        if (!hasDataDb && !hasIndexDb) {
             throw failure("the open created no database")
         }
         val confirmed = buildList {
             add(directory)
             val images = File(directory, IMAGES_DIRECTORY_NAME)
             if (attributes.exists(images)) add(images)
-            add(dataDb)
-            add(indexDb)
+            if (hasDataDb) add(dataDb)
+            if (hasIndexDb) add(indexDb)
             val vectorsDb = File(directory, VECTOR_DATABASE_NAME)
             if (attributes.exists(vectorsDb)) add(vectorsDb)
         }

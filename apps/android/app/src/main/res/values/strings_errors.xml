@@ -243,4 +243,8 @@
     <string name="error_sync_attachment_corrupt_guidance">The file was incomplete or damaged in transit. Try again.</string>
     <string name="error_sync_unsupported_crypto_version_title">This version of Memry is too old to read your synced data.</string>
     <string name="error_sync_unsupported_crypto_version_guidance">Update Memry from Google Play to continue syncing.</string>
+
+    <!-- Vault merge -->
+    <string name="error_vault_merge_blocked_title">“%1$s” has changes that have not synced yet.</string>
+    <string name="error_vault_merge_blocked_guidance">Try again once it has finished syncing. Nothing was moved.</string>
 </resources>

@@ -1,7 +1,12 @@
 package com.memrynote.app.app
 
 import com.memrynote.app.core.DevicePrefs
+import com.memrynote.app.core.Log
 import com.memrynote.app.seams.StoragePaths
+import com.memrynote.core.SecureStore
+import com.memrynote.core.SecureStoreException
+import com.memrynote.core.SecureStoreKey
+import com.memrynote.core.VaultSummary
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -14,6 +19,20 @@ import org.junit.rules.TemporaryFolder
 class LaunchSnapshotTest {
     @get:Rule
     val tempFolder = TemporaryFolder()
+
+    private class StubSecureStore(var key: ByteArray? = byteArrayOf(1, 2, 3, 4), var shouldThrow: Boolean = false) :
+        SecureStore {
+        override fun get(key: SecureStoreKey): ByteArray? {
+            if (shouldThrow) throw SecureStoreException.Locked()
+            return this.key?.copyOf()
+        }
+
+        override fun set(key: SecureStoreKey, value: ByteArray) = Unit
+
+        override fun delete(key: SecureStoreKey) = Unit
+
+        override fun clear() = Unit
+    }
 
     @Test
     fun scopesWritesToOpenVaultAndRestoresAcrossInstances() = runTest {
@@ -141,5 +160,75 @@ class LaunchSnapshotTest {
         prefs.set(DevicePrefs.Keys.launchSnapshot, """{"lastVault":"vault-z","vaults":{}}""")
         fresh.reload()
         assertEquals("vault-z", fresh.lastVault)
+    }
+
+    @Test
+    fun storesSealedNameAndVerifierWithoutPlaintextAndVerifiesOwnership() = runTest {
+        val prefs = DevicePrefs.create(StoragePaths(tempFolder.newFolder("no_backup")), backgroundScope)
+        prefs.loaded.await()
+        val testLog = Log.capturing { _, _ -> }
+
+        val snapshot = LaunchSnapshot(prefs, secureStoreLog = testLog)
+        val summary =
+            VaultSummary(
+                id = "vault-a",
+                name = "Top Secret Vault Name",
+                encryptedName = "sealed-b64",
+                nameNonce = "nonce-b64"
+            )
+        snapshot.vaultOpened(summary, verifier = "ver-vault-a")
+
+        val raw = prefs.get(DevicePrefs.Keys.launchSnapshot).orEmpty()
+        assertFalse(raw.contains("Top Secret Vault Name"))
+        assertTrue(raw.contains("sealed-b64"))
+        assertTrue(raw.contains("nonce-b64"))
+        assertTrue(raw.contains("ver-vault-a"))
+
+        val reloaded = LaunchSnapshot(prefs, secureStoreLog = testLog)
+        val restored = reloaded.lastVaultSummary
+        assertEquals("vault-a", restored?.id)
+        assertNull(restored?.name)
+        assertEquals("sealed-b64", restored?.encryptedName)
+
+        val store = StubSecureStore()
+        assertEquals(
+            restored,
+            reloaded.accountVault(store, deriveVerifier = { _, id -> "ver-$id" }, verifierMatches = { a, b -> a == b })
+        )
+        assertNull(
+            reloaded.accountVault(store, deriveVerifier = { _, _ -> "other-ver" }, verifierMatches = { a, b -> a == b })
+        )
+        store.shouldThrow = true
+        assertNull(
+            reloaded.accountVault(store, deriveVerifier = { _, id -> "ver-$id" }, verifierMatches = { a, b -> a == b })
+        )
+    }
+
+    @Test
+    fun fallsBackToLegacySealedNameUpdatesRegisteredVerifierAndClearsOnClose() = runTest {
+        val prefs = DevicePrefs.create(StoragePaths(tempFolder.newFolder("no_backup")), backgroundScope)
+        prefs.loaded.await()
+        prefs.set(
+            DevicePrefs.Keys.launchSnapshot,
+            """{"lastVault":"vault-legacy","lastVaultName":{"encryptedName":"enc","nameNonce":"n"},"vaults":{}}"""
+        )
+
+        val legacy = LaunchSnapshot(prefs)
+        val store = StubSecureStore()
+        assertEquals(
+            "vault-legacy",
+            legacy.accountVault(
+                secureStore = store,
+                decryptName = { _, s -> if (s.encryptedName == "enc") "Decrypted" else null }
+            )?.id
+        )
+
+        legacy.vaultRegistered("other-id", "ignored")
+        assertFalse(prefs.get(DevicePrefs.Keys.launchSnapshot).orEmpty().contains("ignored"))
+        legacy.vaultRegistered("vault-legacy", "bound-ver")
+        assertTrue(prefs.get(DevicePrefs.Keys.launchSnapshot).orEmpty().contains("bound-ver"))
+
+        legacy.vaultClosed()
+        assertNull(legacy.lastVaultSummary)
     }
 }

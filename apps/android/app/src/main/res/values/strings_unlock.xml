@@ -9,12 +9,6 @@
     <string name="unlock_gate_unlock_needed_action">Unlock sync</string>
     <string name="unlock_not_now">Not now</string>
 
-    <!-- Post-gate vault placeholder until Step 12 -->
-    <string name="unlock_ready_title">Your vaults are unlocked on this %1$s.</string>
-    <string name="unlock_ready_detail">This %1$s holds your account\'s confirmed recovery key and is ready to sync.</string>
-    <string name="unlock_local_only_title">Your vault stays on this %1$s.</string>
-    <string name="unlock_local_only_detail">You can use Memry locally right now. Cloud sync stays paused until your plan and recovery key are ready.</string>
-
     <!-- Setup intro -->
     <string name="unlock_setup_intro_plan_title">Your %1$s plan is active</string>
     <string name="unlock_setup_intro_default_title">Set up your recovery key</string>
