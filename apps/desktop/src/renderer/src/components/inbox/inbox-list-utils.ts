@@ -1,24 +1,20 @@
 import type { InboxItemListItem } from '@/types'
 import { getActiveLocale } from '@/lib/active-locale'
+import { getCachedDateTimeFormat } from '@/lib/time-format'
 
 type InboxItem = InboxItemListItem
 
-const MAX_SHORT_DATE_FORMATTERS = 16
-const shortDateFormatterCache = new Map<string, Intl.DateTimeFormat>()
+const SHORT_MONTH_DAY_OPTIONS: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric' }
+const SHORT_MONTH_DAY_KEY = 'day=numeric&month=short'
 
-/** Locale-aware short month+day label (e.g. "Oct 5") backed by a bounded Intl cache. */
+/** Locale-aware short month+day label (e.g. "Oct 5") backed by the shared bounded Intl cache. */
 export function formatShortMonthDay(date: Date | string): string {
   const d = date instanceof Date ? date : new Date(date)
-  const locale = getActiveLocale()
-  let formatter = shortDateFormatterCache.get(locale)
-  if (!formatter) {
-    if (shortDateFormatterCache.size >= MAX_SHORT_DATE_FORMATTERS) {
-      shortDateFormatterCache.clear()
-    }
-    formatter = new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric' })
-    shortDateFormatterCache.set(locale, formatter)
-  }
-  return formatter.format(d)
+  return getCachedDateTimeFormat(
+    getActiveLocale(),
+    SHORT_MONTH_DAY_OPTIONS,
+    SHORT_MONTH_DAY_KEY
+  ).format(d)
 }
 
 /**

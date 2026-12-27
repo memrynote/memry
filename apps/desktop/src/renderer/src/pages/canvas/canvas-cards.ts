@@ -14,7 +14,7 @@ import {
   type CanvasEntityType
 } from '@memry/contracts/canvas-api'
 import { getActiveLocale } from '@/lib/active-locale'
-import { isHour12 } from '@/lib/time-format'
+import { getCachedDateTimeFormat, isHour12 } from '@/lib/time-format'
 
 /** The custom drag MIME a card drop consumes ({ entityType, entityId } JSON). */
 export const CANVAS_ITEM_DRAG_MIME = 'application/x-memry-canvas-item'
@@ -501,6 +501,21 @@ export function canvasDragPayloadMany(refs: readonly CanvasEntityRef[]): string 
   return JSON.stringify(refs.map(({ entityType, entityId }) => ({ entityType, entityId })))
 }
 
+const EVENT_DATE_OPTIONS: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric' }
+const EVENT_DATE_KEY = 'day=numeric&month=short'
+const EVENT_TIME_12_OPTIONS: Intl.DateTimeFormatOptions = {
+  hour: 'numeric',
+  minute: '2-digit',
+  hour12: true
+}
+const EVENT_TIME_12_KEY = 'hour=numeric&hour12=true&minute=2-digit'
+const EVENT_TIME_24_OPTIONS: Intl.DateTimeFormatOptions = {
+  hour: 'numeric',
+  minute: '2-digit',
+  hour12: false
+}
+const EVENT_TIME_24_KEY = 'hour=numeric&hour12=false&minute=2-digit'
+
 /**
  * Locale-formatted event time for card/picker display, e.g. "Jul 20 · 9:30 AM"
  * or "Jul 20 · All day". Shared by CanvasCard and the Add-card picker so
@@ -510,12 +525,13 @@ export function formatEventTime(startAt: string, isAllDay: boolean, allDayLabel:
   const parsed = new Date(startAt)
   if (Number.isNaN(parsed.getTime())) return startAt
   const locale = getActiveLocale()
-  const date = parsed.toLocaleDateString(locale, { month: 'short', day: 'numeric' })
+  const date = getCachedDateTimeFormat(locale, EVENT_DATE_OPTIONS, EVENT_DATE_KEY).format(parsed)
   if (isAllDay) return `${date} · ${allDayLabel}`
-  const time = parsed.toLocaleTimeString(locale, {
-    hour: 'numeric',
-    minute: '2-digit',
-    hour12: isHour12()
-  })
+  const use12h = isHour12()
+  const time = getCachedDateTimeFormat(
+    locale,
+    use12h ? EVENT_TIME_12_OPTIONS : EVENT_TIME_24_OPTIONS,
+    use12h ? EVENT_TIME_12_KEY : EVENT_TIME_24_KEY
+  ).format(parsed)
   return `${date} · ${time}`
 }

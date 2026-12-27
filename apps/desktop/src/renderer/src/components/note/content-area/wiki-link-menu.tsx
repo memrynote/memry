@@ -6,8 +6,17 @@ import type { SuggestionMenuProps } from '@blocknote/react'
 import { BookOpen, FileAudio, FileText, Hash, PenTool, Plus, Type } from '@/lib/icons'
 import { cn } from '@/lib/utils'
 import { getActiveLocale } from '@/lib/active-locale'
+import { formatDateWithCache } from '@/lib/time-format'
 import { useT } from '@memry/i18n/renderer'
 import { NoteMenuIcon } from './note-menu-icon'
+
+const JOURNAL_DAY_OPTIONS: Intl.DateTimeFormatOptions = {
+  weekday: 'long',
+  day: 'numeric',
+  month: 'long',
+  year: 'numeric'
+}
+const JOURNAL_DAY_KEY = 'day=numeric&month=long&weekday=long&year=numeric'
 
 type WikiLinkFileType = 'markdown' | 'pdf' | 'image' | 'audio' | 'video'
 type WikiLinkInsertMode = 'wikiLink' | 'embed'
@@ -184,12 +193,12 @@ export function WikiLinkMenu({
                 <div className="truncate text-xs text-muted-foreground">
                   {item.exists
                     ? t('menus.wiki.journalDay', {
-                        date: new Date(year, month - 1, day).toLocaleDateString(getActiveLocale(), {
-                          weekday: 'long',
-                          day: 'numeric',
-                          month: 'long',
-                          year: 'numeric'
-                        })
+                        date: formatDateWithCache(
+                          new Date(year, month - 1, day),
+                          getActiveLocale(),
+                          JOURNAL_DAY_OPTIONS,
+                          JOURNAL_DAY_KEY
+                        )
                       })
                     : t('menus.wiki.journalDayUnwritten')}
                 </div>

@@ -1,5 +1,13 @@
 import { replaceWikiLinks } from '@memry/shared/wiki-target'
 import type { HeatmapEntry } from '@memry/contracts/journal-api'
+import { formatDateWithCache } from '@/lib/time-format'
+
+const WEEKDAY_NARROW_OPTIONS: Intl.DateTimeFormatOptions = { weekday: 'narrow' }
+const WEEKDAY_NARROW_KEY = 'weekday=narrow'
+const WEEKDAY_SHORT_OPTIONS: Intl.DateTimeFormatOptions = { weekday: 'short' }
+const WEEKDAY_SHORT_KEY = 'weekday=short'
+const MONTH_DAY_OPTIONS: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric' }
+const MONTH_DAY_KEY = 'day=numeric&month=short'
 
 export interface WeekDay {
   iso: string
@@ -43,7 +51,7 @@ export function buildWeekDays(todayIso: string, entryDates: Set<string>, lang: s
     days.push({
       iso,
       dayNum: d.getDate(),
-      weekdayNarrow: d.toLocaleDateString(lang, { weekday: 'narrow' }),
+      weekdayNarrow: formatDateWithCache(d, lang, WEEKDAY_NARROW_OPTIONS, WEEKDAY_NARROW_KEY),
       hasEntry: entryDates.has(iso),
       isToday: iso === todayIso
     })
@@ -67,7 +75,7 @@ export function buildUpcomingDays(todayIso: string, lang: string, count = 4): Up
     days.push({
       iso: toLocalIso(d),
       dayNum: d.getDate(),
-      weekdayShort: d.toLocaleDateString(lang, { weekday: 'short' }),
+      weekdayShort: formatDateWithCache(d, lang, WEEKDAY_SHORT_OPTIONS, WEEKDAY_SHORT_KEY),
       isToday: offset === 0
     })
   }
@@ -100,7 +108,7 @@ export function relativeDayLabel(iso: string, todayIso: string, lang: string): R
   if (iso === toLocalIso(yesterday)) return { kind: 'yesterday' }
   return {
     kind: 'date',
-    text: parseIso(iso).toLocaleDateString(lang, { month: 'short', day: 'numeric' })
+    text: formatDateWithCache(parseIso(iso), lang, MONTH_DAY_OPTIONS, MONTH_DAY_KEY)
   }
 }
 

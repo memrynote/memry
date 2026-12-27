@@ -7,8 +7,13 @@ import {
   differenceInCalendarDays
 } from './task-date-utils'
 import { getActiveLocale } from '@/lib/active-locale'
-import { formatTimeString } from '@/lib/time-format'
+import { formatDateWithCache, formatTimeString } from '@/lib/time-format'
 import type { ClockFormat } from '@/lib/time-format'
+
+const SHORT_DATE_OPTIONS: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric' }
+const SHORT_DATE_KEY = 'day=numeric&month=short'
+const WEEKDAY_LONG_OPTIONS: Intl.DateTimeFormatOptions = { weekday: 'long' }
+const WEEKDAY_LONG_KEY = 'weekday=long'
 
 // ============================================================================
 // DATE FORMATTING
@@ -57,11 +62,11 @@ export const formatTime = (time: string, clockFormat: ClockFormat = '12h'): stri
 }
 
 export const formatDateShort = (date: Date): string => {
-  return date.toLocaleDateString(getActiveLocale(), { month: 'short', day: 'numeric' })
+  return formatDateWithCache(date, getActiveLocale(), SHORT_DATE_OPTIONS, SHORT_DATE_KEY)
 }
 
 export const formatDayName = (date: Date): string => {
-  return date.toLocaleDateString(getActiveLocale(), { weekday: 'long' })
+  return formatDateWithCache(date, getActiveLocale(), WEEKDAY_LONG_OPTIONS, WEEKDAY_LONG_KEY)
 }
 
 export const formatOverdueRelative = (dueDate: Date): string => {

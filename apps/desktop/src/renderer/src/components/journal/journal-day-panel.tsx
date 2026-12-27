@@ -14,6 +14,7 @@ import { ChevronDown } from '@/lib/icons'
 import { createLogger } from '@/lib/logger'
 import { extractErrorMessage } from '@/lib/ipc-error'
 import { localDayRange } from '@/lib/local-day-range'
+import { formatDateWithCache } from '@/lib/time-format'
 import { useGeneralSettings } from '@/hooks/use-general-settings'
 import { useFeatureFlags } from '@/hooks/use-feature-flags'
 import { useT } from '@memry/i18n/renderer'
@@ -333,7 +334,10 @@ export function JournalDayPanel({ date, className, onHoverColor }: JournalDayPan
   )
 }
 
+const SHORT_DATE_OPTIONS: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric' }
+const SHORT_DATE_KEY = 'day=numeric&month=short'
+
 function formatShortDate(iso: string, locale: string): string {
   const d = new Date(iso + 'T00:00:00')
-  return d.toLocaleDateString(locale, { month: 'short', day: 'numeric' })
+  return formatDateWithCache(d, locale, SHORT_DATE_OPTIONS, SHORT_DATE_KEY)
 }

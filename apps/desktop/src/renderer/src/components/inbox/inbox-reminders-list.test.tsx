@@ -6,6 +6,7 @@ import { FALLBACK_LOCALE } from '@memry/i18n/shared'
 import { InboxRemindersList } from './inbox-reminders-list'
 import type { ReminderPanelEntry } from '@/lib/reminder-panel'
 import { setActiveLocale } from '@/lib/active-locale'
+import { getClockFormatPref, setClockFormatPref } from '@/lib/time-format'
 
 vi.mock('@memry/i18n/renderer', () => ({
   useT: () => ({ t: (key: string) => key })
@@ -53,8 +54,12 @@ const pastNote: ReminderPanelEntry = {
 }
 
 describe('InboxRemindersList', () => {
+  const originalClock = getClockFormatPref()
+
   afterEach(() => {
     setActiveLocale(FALLBACK_LOCALE)
+    setClockFormatPref(originalClock)
+    vi.restoreAllMocks()
   })
 
   it('renders upcoming entries with their titles', () => {
@@ -95,5 +100,54 @@ describe('InboxRemindersList', () => {
     const row = screen.getByText('Ship release notes').closest('button') as HTMLButtonElement
     expect(row.textContent).toContain('Haz')
     expect(row.textContent).not.toContain('Jun')
+  })
+
+  it('matches 12h/24h uncached output, survives invalid dates, and reuses cached Intl across rows', () => {
+    const OriginalDateTimeFormat = Intl.DateTimeFormat
+    const spy = vi.spyOn(Intl, 'DateTimeFormat').mockImplementation(function (
+      ...args: ConstructorParameters<typeof Intl.DateTimeFormat>
+    ) {
+      return new OriginalDateTimeFormat(...args)
+    })
+
+    const date = new Date(2026, 6, 20, 15, 45)
+    const manyEntries: ReminderPanelEntry[] = Array.from({ length: 50 }, (_, i) => ({
+      kind: 'reminder-target',
+      key: `r-${i}`,
+      timeMs: date.getTime() + i * 60_000,
+      time: new Date(date.getTime() + i * 60_000),
+      nav: { targetType: 'task', targetId: `t-${i}`, targetTitle: `Task ${i}` }
+    }))
+
+    setActiveLocale('en')
+    setClockFormatPref('24h')
+    const { rerender } = render(
+      <InboxRemindersList panel={{ upcoming: manyEntries, past: [] }} onOpen={vi.fn()} />
+    )
+    const expected24 = date.toLocaleDateString('en', {
+      month: 'short',
+      day: 'numeric',
+      hour: 'numeric',
+      minute: '2-digit',
+      hour12: false
+    })
+    expect(screen.getByText('Task 0').closest('button')?.textContent).toContain(expected24)
+
+    const callsAfterWarmup = spy.mock.calls.length
+    rerender(<InboxRemindersList panel={{ upcoming: manyEntries, past: [] }} onOpen={vi.fn()} />)
+    expect(spy.mock.calls.length).toBe(callsAfterWarmup)
+
+    // Invalid date degrades cleanly to 'Invalid Date' instead of throwing
+    const invalidEntry: ReminderPanelEntry = {
+      kind: 'reminder-target',
+      key: 'r-invalid',
+      timeMs: Number.NaN,
+      time: new Date(Number.NaN),
+      nav: { targetType: 'task', targetId: 't-invalid', targetTitle: 'Broken reminder' }
+    }
+    rerender(<InboxRemindersList panel={{ upcoming: [invalidEntry], past: [] }} onOpen={vi.fn()} />)
+    expect(screen.getByText('Broken reminder').closest('button')?.textContent).toContain(
+      'Invalid Date'
+    )
   })
 })
