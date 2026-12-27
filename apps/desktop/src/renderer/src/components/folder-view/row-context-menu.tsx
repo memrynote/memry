@@ -55,6 +55,8 @@ interface RowContextMenuProps {
   selectedCount: number
   /** All selected note IDs (for bulk actions) */
   selectedNoteIds: string[]
+  /** Optional contextmenu handler passed to the Radix trigger (e.g., to suppress menu on empty space) */
+  onTriggerContextMenu?: (event: React.MouseEvent) => void
   /** Children to wrap (the table row) */
   children: React.ReactNode
   /** Callback when note should be opened */
@@ -85,6 +87,7 @@ export function RowContextMenu({
   isPartOfSelection,
   selectedCount,
   selectedNoteIds,
+  onTriggerContextMenu,
   children,
   onNoteOpen,
   onOpenInNewTab,
@@ -208,7 +211,9 @@ export function RowContextMenu({
   return (
     <>
       <ContextMenu>
-        <ContextMenuTrigger asChild>{children}</ContextMenuTrigger>
+        <ContextMenuTrigger asChild onContextMenu={onTriggerContextMenu}>
+          {children}
+        </ContextMenuTrigger>
         <ContextMenuContent className="w-52">
           {showBulkActions ? (
             // Bulk actions menu (multi-select)
