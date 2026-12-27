@@ -352,6 +352,7 @@ async fn upload_once(
     own_file: bool,
     on_progress: Option<&OnProgress>,
 ) -> Result<(String, i64, Option<String>), TransferError> {
+    let started_at = now_ms();
     let file = vault.open(rel)?;
     let before_stamp = file.metadata().ok().and_then(|meta| files::stamp(&meta));
     let uploaded = transfer
@@ -377,13 +378,13 @@ async fn upload_once(
             files::modified_ms(metadata.modified().ok()),
             files::stamp(&metadata),
         );
-        // Skip the redundant 3rd full-file SHA-256 re-read when the file's
-        // identity (inode/created + size + nanosecond mtime) matches what
-        // `upload_file` just hashed and verified, and enough time has elapsed
-        // past coarse filesystem mtime ticks (e.g. 4 ms Linux ext4 jiffies).
+        // Skip the redundant 3rd full-file SHA-256 re-read only when the file's
+        // identity matches what `upload_file` opened AND the file's mtime was
+        // already at least 2.5 s old before upload started (covering Linux ext4
+        // 4 ms ticks, HFS+/ext3/NFS 1 s ticks, and FAT32/exFAT 2 s ticks).
         let stamp_unchanged = before_stamp.is_some()
             && stamp == before_stamp
-            && modified.is_some_and(|at| read_at.saturating_sub(at) >= 50);
+            && modified.is_some_and(|at| started_at.saturating_sub(at) >= 2_500);
         if !stamp_unchanged
             && blocking(move || hex_sha256_of(file)).await? != uploaded.manifest.checksum
         {

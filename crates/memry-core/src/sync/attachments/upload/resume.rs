@@ -15,9 +15,9 @@ use std::fs::{self, File, Metadata};
 use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use zeroize::Zeroizing;
+use zeroize::{Zeroize, Zeroizing};
 
 use super::super::resume::private_file;
 use super::super::transfer::TransferError;
@@ -29,6 +29,10 @@ use crate::protocol::attachments::hex_sha256;
 const RESUME_VERSION: u32 = 1;
 const NONCE_LEN: usize = 24;
 const MAX_CACHED_SESSIONS: usize = 64;
+/// Server upload session TTL (24h): disk sidecars older than this are swept.
+const SIDECAR_TTL: Duration = Duration::from_secs(24 * 60 * 60);
+/// Orphaned temp files older than 1h are swept.
+const TMP_TTL: Duration = Duration::from_secs(60 * 60);
 /// Safety margin before server expiry so a retry never races expiry.
 pub(super) const EXPIRY_MARGIN_SECS: i64 = 60;
 
@@ -51,7 +55,22 @@ pub(super) struct ResumableUpload {
     pub(super) direct_chunks: Vec<DirectChunk>,
 }
 
+impl Drop for ResumableUpload {
+    fn drop(&mut self) {
+        self.file_key_hex.zeroize();
+        for nonce in &mut self.nonces_hex {
+            nonce.zeroize();
+        }
+    }
+}
+
+pub(super) struct DecodedKeys {
+    pub(super) file_key: Zeroizing<Vec<u8>>,
+    pub(super) nonces: Vec<Vec<u8>>,
+}
+
 impl ResumableUpload {
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn new(
         vault_id: String,
         filename: String,
@@ -82,9 +101,9 @@ impl ResumableUpload {
         }
     }
 
-    pub(super) fn decode_keys(&self) -> Option<(Zeroizing<Vec<u8>>, Vec<Vec<u8>>)> {
-        let key = Zeroizing::new(hex::decode(&self.file_key_hex).ok()?);
-        if key.len() != 32 {
+    pub(super) fn decode_keys(&self) -> Option<DecodedKeys> {
+        let file_key = Zeroizing::new(hex::decode(&self.file_key_hex).ok()?);
+        if file_key.len() != 32 {
             return None;
         }
         let nonces = self
@@ -98,7 +117,7 @@ impl ResumableUpload {
         if nonces.len() != self.summary.chunks.len() {
             return None;
         }
-        Some((key, nonces))
+        Some(DecodedKeys { file_key, nonces })
     }
 
     pub(super) fn is_expired(&self, now_secs: i64) -> bool {
@@ -136,7 +155,8 @@ impl UploadResumeStore {
             return None;
         }
         let (nonce, ciphertext) = raw.split_at(NONCE_LEN);
-        let plaintext = match sodium::aead_decrypt(ciphertext, None, nonce, vault_key) {
+        let aad = sidecar_aad(key);
+        let plaintext = match sodium::aead_decrypt(ciphertext, Some(&aad), nonce, vault_key) {
             Ok(bytes) => bytes,
             Err(_) => {
                 let _ = fs::remove_file(&path);
@@ -159,9 +179,17 @@ impl UploadResumeStore {
 
     pub(super) fn save(&self, key: String, entry: ResumableUpload, vault_key: &[u8]) {
         let now = now_secs();
+        let mut evicted = Vec::new();
         {
             let mut guard = self.sessions.lock().unwrap_or_else(PoisonError::into_inner);
-            guard.retain(|_, v| !v.is_expired(now));
+            guard.retain(|k, v| {
+                if v.is_expired(now) {
+                    evicted.push(k.clone());
+                    false
+                } else {
+                    true
+                }
+            });
             if guard.len() >= MAX_CACHED_SESSIONS
                 && !guard.contains_key(&key)
                 && let Some(oldest) = guard
@@ -170,10 +198,15 @@ impl UploadResumeStore {
                     .map(|(k, _)| k.clone())
             {
                 guard.remove(&oldest);
+                evicted.push(oldest);
             }
             guard.insert(key.clone(), entry.clone());
         }
         if let Some(dir) = &self.dir {
+            for old_key in evicted {
+                let _ = fs::remove_file(sidecar_path(dir, &old_key));
+            }
+            sweep_expired_dir(dir);
             let _ = write_encrypted(dir, &key, &entry, vault_key);
         }
     }
@@ -264,6 +297,44 @@ fn sidecar_path(dir: &Path, key: &str) -> PathBuf {
     dir.join(format!("{}.mryup", hex_sha256(key.as_bytes())))
 }
 
+/// Domain-separated AEAD AAD binding each sidecar ciphertext to its slot key.
+fn sidecar_aad(key: &str) -> Vec<u8> {
+    format!(
+        "memry:upload-resume:v{RESUME_VERSION}:{}",
+        hex_sha256(key.as_bytes())
+    )
+    .into_bytes()
+}
+
+fn sweep_expired_dir(dir: &Path) {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+    let now = SystemTime::now();
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
+            continue;
+        };
+        let ttl = if name.ends_with(".mryup") {
+            SIDECAR_TTL
+        } else if name.ends_with(".tmp") {
+            TMP_TTL
+        } else {
+            continue;
+        };
+        let stale = entry
+            .metadata()
+            .ok()
+            .and_then(|m| m.modified().ok())
+            .and_then(|modified| now.duration_since(modified).ok())
+            .is_some_and(|age| age >= ttl);
+        if stale {
+            let _ = fs::remove_file(&path);
+        }
+    }
+}
+
 fn write_encrypted(
     dir: &Path,
     key: &str,
@@ -271,10 +342,16 @@ fn write_encrypted(
     vault_key: &[u8],
 ) -> io::Result<()> {
     fs::create_dir_all(dir)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = fs::set_permissions(dir, fs::Permissions::from_mode(0o700));
+    }
     let path = sidecar_path(dir, key);
     let json = Zeroizing::new(serde_json::to_vec(entry).map_err(io::Error::other)?);
     let nonce = sodium::random_bytes(NONCE_LEN);
-    let ciphertext = sodium::aead_encrypt(&json, None, &nonce, vault_key)
+    let aad = sidecar_aad(key);
+    let ciphertext = sodium::aead_encrypt(&json, Some(&aad), &nonce, vault_key)
         .map_err(|e| io::Error::other(e.to_string()))?;
     let mut tmp = path.as_os_str().to_owned();
     tmp.push(format!(".{}.tmp", hex::encode(sodium::random_bytes(8))));

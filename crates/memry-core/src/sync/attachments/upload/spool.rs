@@ -16,6 +16,7 @@
 
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, ErrorKind, Read, Seek, SeekFrom, Write};
+#[cfg(not(unix))]
 use std::path::PathBuf;
 
 use sha2::{Digest, Sha256};
@@ -58,9 +59,11 @@ impl FramedStore {
 }
 
 /// Private `0o600` temp file holding framed ciphertext chunks for one upload.
-/// Automatically deleted on drop.
+/// Unlinked immediately on Unix so even `SIGKILL` reclaims disk space; closed
+/// before unlink in `Drop` on Windows.
 pub(super) struct CiphertextSpool {
-    file: File,
+    file: Option<File>,
+    #[cfg(not(unix))]
     path: PathBuf,
     ranges: Vec<(u64, usize)>,
     next_offset: u64,
@@ -81,8 +84,14 @@ impl CiphertextSpool {
             opts.mode(0o600);
         }
         let file = opts.open(&path)?;
+        #[cfg(unix)]
+        {
+            // Keep only the open fd so even SIGKILL leaves zero orphan files.
+            let _ = fs::remove_file(&path);
+        }
         Ok(Self {
-            file,
+            file: Some(file),
+            #[cfg(not(unix))]
             path,
             ranges: Vec::new(),
             next_offset: 0,
@@ -90,7 +99,11 @@ impl CiphertextSpool {
     }
 
     fn push(&mut self, framed: &[u8]) -> io::Result<()> {
-        self.file.write_all(framed)?;
+        let file = self
+            .file
+            .as_mut()
+            .ok_or_else(|| io::Error::other("spool closed"))?;
+        file.write_all(framed)?;
         self.ranges.push((self.next_offset, framed.len()));
         self.next_offset += framed.len() as u64;
         Ok(())
@@ -101,16 +114,25 @@ impl CiphertextSpool {
             .ranges
             .get(index as usize)
             .ok_or_else(|| io::Error::new(ErrorKind::InvalidInput, "spool index out of range"))?;
-        self.file.seek(SeekFrom::Start(offset))?;
+        let file = self
+            .file
+            .as_mut()
+            .ok_or_else(|| io::Error::other("spool closed"))?;
+        file.seek(SeekFrom::Start(offset))?;
         let mut buf = vec![0u8; len];
-        self.file.read_exact(&mut buf)?;
+        file.read_exact(&mut buf)?;
         Ok(buf)
     }
 }
 
 impl Drop for CiphertextSpool {
     fn drop(&mut self) {
-        let _ = fs::remove_file(&self.path);
+        // Close the file handle before unlinking (required on Windows).
+        drop(self.file.take());
+        #[cfg(not(unix))]
+        {
+            let _ = fs::remove_file(&self.path);
+        }
     }
 }
 

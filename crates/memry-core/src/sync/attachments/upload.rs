@@ -25,6 +25,7 @@ use zeroize::Zeroizing;
 use super::download::blocking;
 use super::store::files;
 use super::transfer::{AttachmentTransfer, TransferError, now_ms};
+use crate::api::errors::ApiError;
 use crate::crypto::sodium;
 use crate::protocol::attachment_manifest::{self, AttachmentManifest};
 use crate::protocol::attachment_stream::{
@@ -80,7 +81,7 @@ struct PreparedUpload {
 
 enum FreshOutcome {
     Reused(Uploaded),
-    Ready(PreparedUpload),
+    Ready(Box<PreparedUpload>),
 }
 
 impl AttachmentTransfer {
@@ -159,7 +160,7 @@ impl AttachmentTransfer {
                     .await?
                 {
                     FreshOutcome::Reused(uploaded) => return Ok(uploaded),
-                    FreshOutcome::Ready(prepared) => prepared,
+                    FreshOutcome::Ready(prepared) => *prepared,
                 }
             }
         };
@@ -276,10 +277,11 @@ impl AttachmentTransfer {
             return Ok(None);
         }
         let stamp_matches = initial_stamp.is_some() && saved.file_stamp.as_deref() == initial_stamp;
-        let Some((file_key, nonces)) = saved.decode_keys() else {
+        let Some(keys) = saved.decode_keys() else {
             self.upload_resume.remove(resume_key);
             return Ok(None);
         };
+        let (file_key, nonces) = (keys.file_key, keys.nonces);
         if saved.file_size != size || !stamp_matches {
             // File changed on disk since the interrupted try: cancel the stale
             // server session to free quota and start a fresh upload.
@@ -290,14 +292,18 @@ impl AttachmentTransfer {
 
         let server_status = match status(&self.http, &self.vault_id, &saved.session_id).await {
             Ok(st) => st,
-            Err(error) => {
-                let error = TransferError::from(error);
-                if error.is_resumable() {
-                    // Network is still down: preserve the saved session for the next try.
-                    return Err(error);
-                }
+            Err(AttachmentError::Api(ApiError::Status {
+                status: 400 | 404 | 410,
+                ..
+            })) => {
+                // Session expired, cancelled, or rejected by server: discard and start fresh.
                 self.upload_resume.remove(resume_key);
                 return Ok(None);
+            }
+            Err(error) => {
+                // Network error, 429, 5xx, 401/403, or DeviceRevoked: preserve the
+                // valid sidecar and propagate immediately without re-framing.
+                return Err(error.into());
             }
         };
         if server_status.attachment_id != saved.attachment_id
@@ -332,18 +338,18 @@ impl AttachmentTransfer {
             total_bytes: saved.summary.size,
         };
         let session = UploadSession {
-            session_id: saved.session_id,
+            session_id: saved.session_id.clone(),
             expires_at: server_status.expires_at,
-            chunk_urls: saved.chunk_urls,
+            chunk_urls: saved.chunk_urls.clone(),
         };
         Ok(Some(PreparedUpload {
-            attachment_id: saved.attachment_id,
+            attachment_id: saved.attachment_id.clone(),
             file_key,
             nonces,
-            summary: saved.summary,
+            summary: saved.summary.clone(),
             session,
             landed,
-            prior_direct: saved.direct_chunks,
+            prior_direct: saved.direct_chunks.clone(),
             store: FramedStore::None,
             step,
         }))
@@ -401,7 +407,7 @@ impl AttachmentTransfer {
             return Err(TransferError::FileChanged);
         }
 
-        Ok(FreshOutcome::Ready(PreparedUpload {
+        Ok(FreshOutcome::Ready(Box::new(PreparedUpload {
             attachment_id,
             file_key,
             nonces,
@@ -411,7 +417,7 @@ impl AttachmentTransfer {
             prior_direct: Vec::new(),
             store,
             step,
-        }))
+        })))
     }
 
     #[allow(clippy::too_many_arguments)]

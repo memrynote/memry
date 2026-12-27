@@ -8,9 +8,10 @@ use crate::protocol::http::HttpClient;
 use crate::sync::attachments::presign::Presigner;
 use crate::sync::attachments::transfer::now_ms;
 
-/// One chunk's framed bytes, presigned first (`downloadChunkDirectOrProxied`),
-/// coordinating URL refreshes across concurrent workers without holding the
-/// mutex across HTTP I/O.
+/// One chunk's framed bytes, presigned first (`downloadChunkDirectOrProxied`).
+/// The `direct` mutex serializes single-flight presign window refreshes so
+/// concurrent workers do not stampede `/presign-batch`, and is never held
+/// across chunk GET transfers.
 pub(super) async fn fetch_chunk_shared(
     http: &HttpClient,
     vault_id: &str,

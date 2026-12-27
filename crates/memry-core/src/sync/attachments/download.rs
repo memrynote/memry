@@ -41,8 +41,10 @@ use super::upload::{OnProgress, Progress, TransferPhase, TransferProgress};
 use crate::protocol::attachment_manifest::{AttachmentChunkRef, AttachmentManifest};
 use crate::protocol::attachments::{AttachmentError, decode_chunk, fetch_manifest};
 use fetch::fetch_chunk_shared;
+use writers::{WriteTracker, persist_completed_sidecar};
 
 mod fetch;
+mod writers;
 
 /// Concurrent chunk downloads per file (matches upload's `MAX_CONCURRENT_CHUNKS`).
 const MAX_CONCURRENT_CHUNKS: usize = 4;
@@ -200,7 +202,14 @@ impl AttachmentTransfer {
             resume::discard(&partial, &state_path);
             return Err(AttachmentError::ChecksumMismatch.into());
         }
-        let kept = match lands().await? {
+        let decision = match lands().await {
+            Ok(decision) => decision,
+            Err(error) => {
+                persist_completed_sidecar(&manifest, &partial, &state_path).await;
+                return Err(error);
+            }
+        };
+        let kept = match decision {
             LandingDecision::Land => None,
             LandingDecision::Superseded => Some(TransferError::Superseded),
             LandingDecision::KeepLocal => Some(TransferError::LocalChangeKept),
@@ -209,7 +218,10 @@ impl AttachmentTransfer {
             resume::discard(&partial, &state_path);
             return Err(kept);
         }
-        fs::rename(&partial, &dest).map_err(io_error)?;
+        if let Err(error) = fs::rename(&partial, &dest).map_err(io_error) {
+            persist_completed_sidecar(&manifest, &partial, &state_path).await;
+            return Err(error);
+        }
         let _ = fs::remove_file(&state_path);
         Ok(Downloaded {
             path: dest,
@@ -275,6 +287,7 @@ impl AttachmentTransfer {
                 }
             }
             let direct = Arc::new(tokio::sync::Mutex::new(initial_direct));
+            let writes = Arc::new(WriteTracker::default());
             let mut tasks: JoinSet<Result<(u32, u64), TransferError>> = JoinSet::new();
             let mut first_error: Option<TransferError> = None;
 
@@ -313,13 +326,18 @@ impl AttachmentTransfer {
                 let direct = Arc::clone(&direct);
                 let file = Arc::clone(&file);
                 let key = Arc::clone(&file_key);
+                let writes = Arc::clone(&writes);
                 tasks.spawn(async move {
                     let framed =
                         fetch_chunk_shared(&http, &vault_id, &presign, &chunk, &hashes, &direct)
                             .await?;
                     let size = chunk.size;
-                    blocking(move || decode_and_write(&file, &framed, &key, &chunk, offset))
-                        .await?;
+                    let guard = writes.enter();
+                    blocking(move || {
+                        let _guard = guard;
+                        decode_and_write(&file, &framed, &key, &chunk, offset)
+                    })
+                    .await?;
                     Ok((ordinal, size))
                 });
             }
@@ -359,6 +377,10 @@ impl AttachmentTransfer {
                         bytes_written += size;
                     }
                 }
+                // Wait for any already-started `spawn_blocking(decode_and_write)`
+                // thread to finish writing and release its `Arc<File>` before
+                // `sync_all`/`persist`, `discard`, or dropping `_held`.
+                writes.wait_drained().await;
                 if (error.is_resumable() || matches!(error, TransferError::DiskFull(_)))
                     && !completed.is_empty()
                 {
@@ -424,9 +446,10 @@ async fn record_chunk(
     Ok(())
 }
 
-fn joined_chunk(
-    next: Option<Result<Result<(u32, u64), TransferError>, tokio::task::JoinError>>,
-) -> Result<Option<(u32, u64)>, TransferError> {
+type LandedChunk = (u32, u64);
+type JoinedChunk = Result<Result<LandedChunk, TransferError>, tokio::task::JoinError>;
+
+fn joined_chunk(next: Option<JoinedChunk>) -> Result<Option<LandedChunk>, TransferError> {
     match next {
         Some(result) => result
             .map_err(|error| TransferError::Io(io::Error::other(error.to_string())))?

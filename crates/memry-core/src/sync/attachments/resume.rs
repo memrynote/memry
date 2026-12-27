@@ -108,8 +108,9 @@ pub fn chunk_offsets(chunks: &[AttachmentChunkRef]) -> Vec<u64> {
     offsets
 }
 
-/// Builds a v1 sidecar when `completed` is a contiguous prefix `0..k` matching
-/// `partial_len`, and a v2 sidecar otherwise.
+/// Builds a v1 sidecar for single-chunk contiguous partials, and a v2 sidecar
+/// for all multi-chunk downloads so concurrent chunk writes never invalidate a
+/// completed chunk's byte-length check on crash.
 pub fn build_state(
     manifest: &AttachmentManifest,
     chunks: &[AttachmentChunkRef],
@@ -122,7 +123,7 @@ pub fn build_state(
         .iter()
         .enumerate()
         .all(|(pos, &idx)| idx as usize == pos);
-    if is_contiguous && partial_len == Some(bytes_written) {
+    if chunks.len() <= 1 && is_contiguous && partial_len == Some(bytes_written) {
         ResumeState::V1(ResumeStateV1 {
             version: 1,
             attachment_id: manifest.id.clone(),
@@ -323,8 +324,10 @@ pub fn private_random_access_file(path: &Path, preserve: bool) -> io::Result<Fil
     options.open(path)
 }
 
-/// Writes `buf` at fixed byte `offset` in `file` without disturbing a shared
-/// cursor on Unix or Windows, enabling lock-free parallel chunk writes.
+/// Writes `buf` at fixed byte `offset` in `file`. On Unix `write_at` leaves
+/// the file offset untouched; on Windows `seek_write` updates the file cursor,
+/// which is safe because chunks write disjoint byte ranges at explicit offsets
+/// and callers seek to 0 only after all writes drain.
 pub fn write_all_at(file: &File, mut buf: &[u8], mut offset: u64) -> io::Result<()> {
     #[cfg(unix)]
     {
