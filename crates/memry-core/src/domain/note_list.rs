@@ -105,17 +105,36 @@ const TAGS_COLUMN: &str = "(SELECT json_group_array(tag) FROM (\
      AND h.deleted_at IS NULL AND tag_fold(h.tag) = tag_fold(b.tag)) \
      ORDER BY half, rank))";
 
+/// Inclusive lower and exclusive upper bounds for a `BINARY`-collated UTF-8
+/// prefix match (`path >= lower AND path < upper`) ending in an ASCII byte
+/// `suffix` (`< 0x7F`). Because `suffix + 1` is also a single-byte ASCII code
+/// point, any valid UTF-8 string `s` satisfies `lower <= s < upper` iff `s`
+/// starts with `format!("{prefix}{suffix}")`, letting SQLite use the
+/// `note_files(path)` UNIQUE B-tree index instead of scanning with `substr()`.
+pub(crate) fn ascii_prefix_bounds(prefix: &str, suffix: u8) -> (String, String) {
+    debug_assert!(suffix < 0x7F, "suffix + 1 must remain single-byte ASCII");
+    let mut lower = String::with_capacity(prefix.len() + 1);
+    lower.push_str(prefix);
+    lower.push(suffix as char);
+    let mut upper = String::with_capacity(prefix.len() + 1);
+    upper.push_str(prefix);
+    upper.push((suffix + 1) as char);
+    (lower, upper)
+}
+
 /// The `FROM ... WHERE` of the notes `query` matches, and its arguments.
 fn matching(query: &NoteListQuery) -> (String, Vec<SqlValue>) {
     let mut filters = vec!["n.deleted_at IS NULL".to_owned()];
     let mut args: Vec<SqlValue> = Vec::new();
     if let Some(folder) = query.folder.as_deref().filter(|f| !f.is_empty()) {
-        // An exact prefix, so `_` and `%` in a folder name match only themselves.
-        args.push(SqlValue::Text(format!("{folder}/")));
-        filters.push(format!(
-            "substr(f.path, 1, length(?{0})) = ?{0}",
-            args.len()
-        ));
+        // Exact BINARY UTF-8 range over `note_files(path)` UNIQUE index so `_`
+        // and `%` match only themselves and SQLite avoids a full table scan.
+        let (lower, upper) = ascii_prefix_bounds(folder, b'/');
+        args.push(SqlValue::Text(lower));
+        let lo = args.len();
+        args.push(SqlValue::Text(upper));
+        let hi = args.len();
+        filters.push(format!("f.path >= ?{lo} AND f.path < ?{hi}"));
     }
     for tag in &query.tags {
         args.push(SqlValue::Text(tag.clone()));

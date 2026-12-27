@@ -34,34 +34,29 @@
 //! `getMonthStats`). The shell shows "not on this phone" instead of "empty",
 //! the distinction [`crate::domain::reads::NoteBody::present`] draws for notes.
 
-use std::sync::Arc;
+use std::collections::HashMap;
 
 use rusqlite::{Connection, OptionalExtension as _, params};
 
 use crate::api::errors::StorageError;
 use crate::crdt::blocks::{extract_blocks, is_inline_node};
 use crate::crdt::errors::CrdtError;
-use crate::crdt::registry::{Document, DocumentRegistry, UpdateSink};
-use crate::crdt::text_extract::extract_text;
-use crate::crdt::update_log::{self, LOCAL_NAMESPACE_PREFIX};
 use crate::domain::journal::{self, ITEM_TYPE};
 use crate::domain::journal_rules::{
     ActivityLevel, JOURNAL_PREVIEW_LENGTH, JournalHeatmapDay, JournalMonthActivity, JournalStreak,
     calculate_activity_level, compute_journal_streak, count_words, extract_journal_preview,
     heatmap_day, is_same_day_in_other_year, js_trim, month_activity, month_days,
-    same_day_month_days, utf16_len,
+    same_day_month_days,
 };
 use crate::domain::note_meta::NoteProperty;
 use crate::domain::notes::names;
-use crate::domain::search::body_version;
 use crate::domain::{properties, tags};
 
+mod bodies;
 mod calendar;
 
+use bodies::{DayBody, day_bodies_in_range, day_body, rebuilt_document};
 pub use calendar::{CalendarDay, DayHeld, calendar_days, same_day_calendar_days};
-
-/// The device id bodies are rebuilt under. A read never authors an update.
-const READER_DEVICE_ID: &str = "memry-core-journal-reader";
 
 /// The payload's reserved property that carries the day itself (D5).
 const DATE_PROPERTY: &str = "date";
@@ -142,18 +137,6 @@ pub struct JournalYear {
     /// Sum of the cards' `total_chars`.
     pub total_characters: u64,
     pub streak: JournalStreak,
-}
-
-/// A day's extracted text and what the log held for it.
-struct DayBody {
-    text: String,
-    state: JournalBodyState,
-}
-
-impl DayBody {
-    fn character_count(&self) -> u64 {
-        u64::try_from(utf16_len(&self.text)).unwrap_or(u64::MAX)
-    }
 }
 
 fn failed(error: rusqlite::Error) -> StorageError {
@@ -255,28 +238,29 @@ pub fn month(
     let (year, month) = (valid_year(year)?, valid_month(month)?);
     let today = journal::valid_date(today)?;
     let prefix = format!("{year:04}-{month:02}");
-    let entries = live_entries(conn, &format!("{prefix}-01"), &format!("{prefix}-31"))?;
+    let entries = day_bodies_in_range(conn, &format!("{prefix}-01"), &format!("{prefix}-31"))?;
+    let entry_count = u32::try_from(entries.len()).unwrap_or(u32::MAX);
+    let mut by_date: HashMap<String, DayBody> = entries.into_iter().collect();
 
-    let mut days = Vec::new();
-    for calendar_day in month_days(year, month - 1, today).into_iter().rev() {
-        let body = entries
-            .iter()
-            .find(|(_, date)| *date == calendar_day.date)
-            .map(|(id, _)| day_body(conn, id))
-            .transpose()?;
-        days.push(listed_day(
-            body,
-            calendar_day.date,
-            calendar_day.is_today,
-            calendar_day.is_future,
-        ));
-    }
+    let days = month_days(year, month - 1, today)
+        .into_iter()
+        .rev()
+        .map(|calendar_day| {
+            let body = by_date.remove(&calendar_day.date);
+            listed_day(
+                body,
+                calendar_day.date,
+                calendar_day.is_today,
+                calendar_day.is_future,
+            )
+        })
+        .collect();
 
     Ok(JournalMonth {
         year,
         month,
         days,
-        entry_count: u32::try_from(entries.len()).unwrap_or(u32::MAX),
+        entry_count,
         streak: streak(conn, today)?,
     })
 }
@@ -394,17 +378,14 @@ pub fn year(conn: &Connection, year: i64, today: &str) -> Result<JournalYear, Cr
 /// `getHeatmapData`). A day whose body is not pulled reads 0 characters.
 pub fn heatmap(conn: &Connection, year: i64) -> Result<Vec<JournalHeatmapDay>, CrdtError> {
     let year = valid_year(year)?;
-    live_entries(
+    Ok(day_bodies_in_range(
         conn,
         &format!("{year:04}-01-01"),
         &format!("{year:04}-12-31"),
     )?
     .into_iter()
-    .map(|(id, date)| {
-        let body = day_body(conn, &id)?;
-        Ok(heatmap_day(&date, body.character_count()))
-    })
-    .collect()
+    .map(|(date, body)| heatmap_day(&date, body.character_count()))
+    .collect())
 }
 
 /// The current and longest runs of consecutive live days, counted from the
@@ -412,10 +393,18 @@ pub fn heatmap(conn: &Connection, year: i64) -> Result<Vec<JournalHeatmapDay>, C
 /// counts every cached entry.
 pub fn streak(conn: &Connection, today: &str) -> Result<JournalStreak, StorageError> {
     let today = journal::valid_date(today)?;
-    let dates: Vec<String> = live_entries(conn, "0000-00-00", "9999-99-99")?
-        .into_iter()
-        .map(|(_, date)| date)
-        .collect();
+    let mut statement = conn
+        .prepare_cached(
+            "SELECT date FROM journal_entries
+             WHERE deleted_at IS NULL
+             ORDER BY date",
+        )
+        .map_err(failed)?;
+    let dates: Vec<String> = statement
+        .query_map([], |row| row.get(0))
+        .map_err(failed)?
+        .collect::<Result<_, _>>()
+        .map_err(failed)?;
     Ok(compute_journal_streak(&dates, today))
 }
 
@@ -487,61 +476,6 @@ fn day_properties(conn: &Connection, id: &str) -> Result<Vec<NoteProperty>, Stor
         .collect();
     list.sort_by(|a, b| a.name.cmp(&b.name));
     Ok(list)
-}
-
-/// The day's extracted text: `note_bodies.text` when its `source_seq` matches
-/// the log's version, otherwise rebuilt from the log (module doc).
-fn day_body(conn: &Connection, id: &str) -> Result<DayBody, CrdtError> {
-    let local = format!("{LOCAL_NAMESPACE_PREFIX}{id}");
-    let mut present = false;
-    for row_id in [id, local.as_str()] {
-        present |= log_rows(conn, row_id)? > 0;
-    }
-    if !present {
-        return Ok(DayBody {
-            text: String::new(),
-            state: JournalBodyState::NotPulled,
-        });
-    }
-
-    let cached: Option<(String, Option<i64>)> = conn
-        .query_row(
-            "SELECT text, source_seq FROM note_bodies WHERE note_id = ?1",
-            params![id],
-            |row| Ok((row.get(0)?, row.get(1)?)),
-        )
-        .optional()
-        .map_err(failed)?;
-    let text = match cached {
-        Some((text, Some(source_seq))) if source_seq == body_version(conn, id)? => text,
-        _ => extract_text(&*rebuilt_document(conn, id)?)?,
-    };
-    let state = if text.is_empty() {
-        JournalBodyState::Empty
-    } else {
-        JournalBodyState::Present
-    };
-    Ok(DayBody { text, state })
-}
-
-/// Rows held for one namespace's row id.
-fn log_rows(conn: &Connection, row_id: &str) -> Result<i64, StorageError> {
-    conn.query_row(
-        "SELECT (SELECT COUNT(*) FROM yjs_updates WHERE doc_id = ?1)
-                  + (SELECT COUNT(*) FROM yjs_snapshots WHERE doc_id = ?1)",
-        params![row_id],
-        |row| row.get(0),
-    )
-    .map_err(failed)
-}
-
-/// The body rebuilt from the durable log, without writing the cache row back.
-fn rebuilt_document(conn: &Connection, id: &str) -> Result<Arc<Document>, CrdtError> {
-    let plan = update_log::load_plan(conn, id)?;
-    let sink: UpdateSink = Arc::new(|_, _| {});
-    let document = DocumentRegistry::new(READER_DEVICE_ID, sink).get_or_open(id)?;
-    document.apply_durable_updates(plan.blobs())?;
-    Ok(document)
 }
 
 fn valid_year(year: i64) -> Result<i64, StorageError> {

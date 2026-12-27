@@ -573,6 +573,8 @@ mod markdown_yxml_linear_insert;
 mod markdown_yxml_vectors;
 #[path = "mention_mask_untrusted.rs"]
 mod mention_mask_untrusted;
+#[path = "n1_query_regressions.rs"]
+mod n1_query_regressions;
 #[path = "note_aliases.rs"]
 mod note_aliases;
 #[path = "note_blocks_vectors.rs"]
