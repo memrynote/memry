@@ -2315,5 +2315,59 @@
     "retained": "“{folder}” is behouden op {path}, maar het verwijderen is niet voltooid.",
     "displaced": "Er zijn onverwachte bestanden gevonden op {path}. Er is niets verwijderd.",
     "reveal": "Locatie tonen"
+  },
+  "pdfAnnotations": {
+    "colors": {
+      "yellow": "Geel",
+      "green": "Groen",
+      "blue": "Blauw",
+      "rose": "Roze",
+      "lavender": "Lavendel"
+    },
+    "toolbar": {
+      "highlightWithColor": "Markeren in {color}",
+      "comment": "Opmerking",
+      "copyText": "Tekst kopiëren",
+      "highlightsCount": "{count, plural, one {# markering} other {# markeringen}}",
+      "highlightsBadge": "Markeringen"
+    },
+    "popover": {
+      "changeColorTo": "Kleur wijzigen naar {color}",
+      "addComment": "Opmerking toevoegen",
+      "editComment": "Opmerking bewerken",
+      "copyText": "Tekst kopiëren",
+      "copyLink": "Link kopiëren",
+      "deleteHighlight": "Markering verwijderen",
+      "commentLabel": "Opmerking",
+      "pageNumber": "p. {page}"
+    },
+    "composer": {
+      "newTitle": "Opmerking",
+      "editTitle": "Opmerking bewerken",
+      "placeholder": "Voeg een opmerking toe…",
+      "cancel": "Annuleren",
+      "submitNew": "Plaatsen",
+      "submitEdit": "Opslaan",
+      "deleteComment": "Opmerking verwijderen",
+      "saveFailedTitle": "Kan deze opmerking niet opslaan",
+      "saveFailedHint": "Je concept staat er nog. Kopieer het of probeer het opnieuw.",
+      "copyDraft": "Tekst kopiëren",
+      "tryAgain": "Opnieuw proberen",
+      "shortcutMac": "⌘ ↵",
+      "shortcutOther": "Ctrl ↵"
+    },
+    "toast": {
+      "linkCopied": "Link naar markering gekopieerd",
+      "textCopied": "Gekopieerd",
+      "draftCopied": "Concept gekopieerd",
+      "highlightDeleted": "Markering verwijderd",
+      "commentDeleted": "Opmerking verwijderd",
+      "undo": "Ongedaan maken"
+    },
+    "overlay": {
+      "highlightAria": "Markering in {color} op pagina {page}",
+      "highlightWithCommentAria": "Markering in {color} met opmerking op pagina {page}",
+      "openComment": "Opmerking op pagina {page} openen"
+    }
   }
 }

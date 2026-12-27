@@ -2362,8 +2362,7 @@
       "draftCopied": "Draft copied",
       "highlightDeleted": "Highlight deleted",
       "commentDeleted": "Comment deleted",
-      "undo": "Undo",
-      "actionFailed": "Couldn't update highlight"
+      "undo": "Undo"
     },
     "overlay": {
       "highlightAria": "{color} highlight on page {page}",

@@ -2315,5 +2315,59 @@
     "retained": "”{folder}” behölls på {path}, men borttagningen slutfördes inte.",
     "displaced": "Oväntade filer hittades på {path}. Ingenting togs bort.",
     "reveal": "Visa plats"
+  },
+  "pdfAnnotations": {
+    "colors": {
+      "yellow": "Gul",
+      "green": "Grön",
+      "blue": "Blå",
+      "rose": "Rosa",
+      "lavender": "Lavendel"
+    },
+    "toolbar": {
+      "highlightWithColor": "Markera i {color}",
+      "comment": "Kommentera",
+      "copyText": "Kopiera text",
+      "highlightsCount": "{count, plural, one {# markering} other {# markeringar}}",
+      "highlightsBadge": "Markeringar"
+    },
+    "popover": {
+      "changeColorTo": "Ändra färg till {color}",
+      "addComment": "Lägg till kommentar",
+      "editComment": "Redigera kommentar",
+      "copyText": "Kopiera text",
+      "copyLink": "Kopiera länk",
+      "deleteHighlight": "Ta bort markering",
+      "commentLabel": "Kommentar",
+      "pageNumber": "s. {page}"
+    },
+    "composer": {
+      "newTitle": "Kommentar",
+      "editTitle": "Redigera kommentar",
+      "placeholder": "Lägg till en kommentar…",
+      "cancel": "Avbryt",
+      "submitNew": "Kommentera",
+      "submitEdit": "Spara",
+      "deleteComment": "Ta bort kommentar",
+      "saveFailedTitle": "Kunde inte spara den här kommentaren",
+      "saveFailedHint": "Ditt utkast finns kvar här. Kopiera det eller försök igen.",
+      "copyDraft": "Kopiera text",
+      "tryAgain": "Försök igen",
+      "shortcutMac": "⌘ ↵",
+      "shortcutOther": "Ctrl ↵"
+    },
+    "toast": {
+      "linkCopied": "Länk till markering kopierad",
+      "textCopied": "Kopierat",
+      "draftCopied": "Utkast kopierat",
+      "highlightDeleted": "Markering borttagen",
+      "commentDeleted": "Kommentar borttagen",
+      "undo": "Ångra"
+    },
+    "overlay": {
+      "highlightAria": "{color} markering på sida {page}",
+      "highlightWithCommentAria": "{color} markering med kommentar på sida {page}",
+      "openComment": "Öppna kommentar på sida {page}"
+    }
   }
 }

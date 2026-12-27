@@ -2315,5 +2315,59 @@
     "retained": "“{folder}” disimpan di {path}, tetapi pemadaman tidak selesai.",
     "displaced": "Fail tidak dijangka ditemui di {path}. Tiada apa-apa yang dipadamkan.",
     "reveal": "Tunjukkan lokasi"
+  },
+  "pdfAnnotations": {
+    "colors": {
+      "yellow": "Kuning",
+      "green": "Hijau",
+      "blue": "Biru",
+      "rose": "Mawar",
+      "lavender": "Lavender"
+    },
+    "toolbar": {
+      "highlightWithColor": "Serlahkan dengan warna {color}",
+      "comment": "Komen",
+      "copyText": "Salin teks",
+      "highlightsCount": "{count, plural, other {# sorotan}}",
+      "highlightsBadge": "Sorotan"
+    },
+    "popover": {
+      "changeColorTo": "Tukar warna kepada {color}",
+      "addComment": "Tambah komen",
+      "editComment": "Edit komen",
+      "copyText": "Salin teks",
+      "copyLink": "Salin Pautan",
+      "deleteHighlight": "Padam sorotan",
+      "commentLabel": "Komen",
+      "pageNumber": "hlm. {page}"
+    },
+    "composer": {
+      "newTitle": "Komen",
+      "editTitle": "Edit komen",
+      "placeholder": "Tambah komen…",
+      "cancel": "Batal",
+      "submitNew": "Komen",
+      "submitEdit": "Simpan",
+      "deleteComment": "Padam komen",
+      "saveFailedTitle": "Tidak dapat menyimpan komen ini",
+      "saveFailedHint": "Draf anda masih ada di sini. Salin atau cuba lagi.",
+      "copyDraft": "Salin teks",
+      "tryAgain": "Cuba lagi",
+      "shortcutMac": "⌘ ↵",
+      "shortcutOther": "Ctrl ↵"
+    },
+    "toast": {
+      "linkCopied": "Pautan sorotan disalin",
+      "textCopied": "Disalin",
+      "draftCopied": "Draf disalin",
+      "highlightDeleted": "Sorotan dipadam",
+      "commentDeleted": "Komen dipadam",
+      "undo": "Buat asal"
+    },
+    "overlay": {
+      "highlightAria": "Sorotan {color} pada halaman {page}",
+      "highlightWithCommentAria": "Sorotan {color} dengan komen pada halaman {page}",
+      "openComment": "Buka komen pada halaman {page}"
+    }
   }
 }

@@ -2315,5 +2315,59 @@
     "retained": "“{folder}” dipertahankan di {path}, tetapi penghapusan belum selesai.",
     "displaced": "File tak terduga ditemukan di {path}. Tidak ada yang dihapus.",
     "reveal": "Tampilkan lokasi"
+  },
+  "pdfAnnotations": {
+    "colors": {
+      "yellow": "Kuning",
+      "green": "Hijau",
+      "blue": "Biru",
+      "rose": "Mawar",
+      "lavender": "Lavender"
+    },
+    "toolbar": {
+      "highlightWithColor": "Sorot dengan warna {color}",
+      "comment": "Komentari",
+      "copyText": "Salin teks",
+      "highlightsCount": "{count, plural, other {# sorotan}}",
+      "highlightsBadge": "Sorotan"
+    },
+    "popover": {
+      "changeColorTo": "Ubah warna menjadi {color}",
+      "addComment": "Tambah komentar",
+      "editComment": "Edit komentar",
+      "copyText": "Salin teks",
+      "copyLink": "Salin Tautan",
+      "deleteHighlight": "Hapus sorotan",
+      "commentLabel": "Komentar",
+      "pageNumber": "hlm. {page}"
+    },
+    "composer": {
+      "newTitle": "Komentar",
+      "editTitle": "Edit komentar",
+      "placeholder": "Tambahkan komentar…",
+      "cancel": "Batal",
+      "submitNew": "Komentari",
+      "submitEdit": "Simpan",
+      "deleteComment": "Hapus komentar",
+      "saveFailedTitle": "Tidak dapat menyimpan komentar ini",
+      "saveFailedHint": "Draf Anda masih ada di sini. Salin atau coba lagi.",
+      "copyDraft": "Salin teks",
+      "tryAgain": "Coba lagi",
+      "shortcutMac": "⌘ ↵",
+      "shortcutOther": "Ctrl ↵"
+    },
+    "toast": {
+      "linkCopied": "Tautan sorotan disalin",
+      "textCopied": "Disalin",
+      "draftCopied": "Draf disalin",
+      "highlightDeleted": "Sorotan dihapus",
+      "commentDeleted": "Komentar dihapus",
+      "undo": "Urungkan"
+    },
+    "overlay": {
+      "highlightAria": "Sorotan {color} di halaman {page}",
+      "highlightWithCommentAria": "Sorotan {color} dengan komentar di halaman {page}",
+      "openComment": "Buka komentar di halaman {page}"
+    }
   }
 }

@@ -2315,5 +2315,59 @@
     "retained": "“{folder}”이(가) {path}에 보관되었지만 삭제가 완료되지 않았습니다.",
     "displaced": "{path}에서 예상치 못한 파일이 발견되었습니다. 아무것도 삭제되지 않았습니다.",
     "reveal": "위치 보기"
+  },
+  "pdfAnnotations": {
+    "colors": {
+      "yellow": "옐로",
+      "green": "그린",
+      "blue": "블루",
+      "rose": "로즈",
+      "lavender": "라벤더"
+    },
+    "toolbar": {
+      "highlightWithColor": "{color} 색상으로 하이라이트",
+      "comment": "댓글",
+      "copyText": "텍스트 복사",
+      "highlightsCount": "{count, plural, other {하이라이트 #개}}",
+      "highlightsBadge": "하이라이트"
+    },
+    "popover": {
+      "changeColorTo": "색상을 {color}로 변경",
+      "addComment": "댓글 추가",
+      "editComment": "댓글 수정",
+      "copyText": "텍스트 복사",
+      "copyLink": "링크 복사",
+      "deleteHighlight": "하이라이트 삭제",
+      "commentLabel": "댓글",
+      "pageNumber": "{page}쪽"
+    },
+    "composer": {
+      "newTitle": "댓글",
+      "editTitle": "댓글 수정",
+      "placeholder": "댓글 추가…",
+      "cancel": "취소",
+      "submitNew": "댓글",
+      "submitEdit": "저장",
+      "deleteComment": "댓글 삭제",
+      "saveFailedTitle": "이 댓글을 저장할 수 없습니다",
+      "saveFailedHint": "초안은 그대로 남아 있습니다. 복사하거나 다시 시도하세요.",
+      "copyDraft": "텍스트 복사",
+      "tryAgain": "다시 시도",
+      "shortcutMac": "⌘ ↵",
+      "shortcutOther": "Ctrl ↵"
+    },
+    "toast": {
+      "linkCopied": "하이라이트 링크 복사됨",
+      "textCopied": "복사됨",
+      "draftCopied": "초안 복사됨",
+      "highlightDeleted": "하이라이트 삭제됨",
+      "commentDeleted": "댓글 삭제됨",
+      "undo": "실행 취소"
+    },
+    "overlay": {
+      "highlightAria": "{page}쪽 {color} 하이라이트",
+      "highlightWithCommentAria": "{page}쪽 댓글이 있는 {color} 하이라이트",
+      "openComment": "{page}쪽 댓글 열기"
+    }
   }
 }

@@ -2315,5 +2315,59 @@
     "retained": "Priečinok „{folder}“ zostal v {path}, ale vymazanie sa nedokončilo.",
     "displaced": "Na mieste {path} sa našli neočakávané súbory. Nič nebolo vymazané.",
     "reveal": "Zobraziť umiestnenie"
+  },
+  "pdfAnnotations": {
+    "colors": {
+      "yellow": "Žltá",
+      "green": "Zelená",
+      "blue": "Modrá",
+      "rose": "Ružová",
+      "lavender": "Levanduľová"
+    },
+    "toolbar": {
+      "highlightWithColor": "Zvýrazniť farbou {color}",
+      "comment": "Komentovať",
+      "copyText": "Kopírovať text",
+      "highlightsCount": "{count, plural, one {# zvýraznenie} few {# zvýraznenia} many {# zvýraznenia} other {# zvýraznení}}",
+      "highlightsBadge": "Zvýraznenia"
+    },
+    "popover": {
+      "changeColorTo": "Zmeniť farbu na {color}",
+      "addComment": "Pridať komentár",
+      "editComment": "Upraviť komentár",
+      "copyText": "Kopírovať text",
+      "copyLink": "Kopírovať odkaz",
+      "deleteHighlight": "Odstrániť zvýraznenie",
+      "commentLabel": "Komentár",
+      "pageNumber": "str. {page}"
+    },
+    "composer": {
+      "newTitle": "Komentár",
+      "editTitle": "Upraviť komentár",
+      "placeholder": "Pridajte komentár…",
+      "cancel": "Zrušiť",
+      "submitNew": "Komentovať",
+      "submitEdit": "Uložiť",
+      "deleteComment": "Odstrániť komentár",
+      "saveFailedTitle": "Tento komentár sa nepodarilo uložiť",
+      "saveFailedHint": "Váš koncept tu stále je. Skopírujte ho alebo to skúste znova.",
+      "copyDraft": "Kopírovať text",
+      "tryAgain": "Skúsiť znova",
+      "shortcutMac": "⌘ ↵",
+      "shortcutOther": "Ctrl ↵"
+    },
+    "toast": {
+      "linkCopied": "Odkaz na zvýraznenie skopírovaný",
+      "textCopied": "Skopírované",
+      "draftCopied": "Koncept skopírovaný",
+      "highlightDeleted": "Zvýraznenie odstránené",
+      "commentDeleted": "Komentár odstránený",
+      "undo": "Späť"
+    },
+    "overlay": {
+      "highlightAria": "Zvýraznenie ({color}) na strane {page}",
+      "highlightWithCommentAria": "Zvýraznenie ({color}) s komentárom na strane {page}",
+      "openComment": "Otvoriť komentár na strane {page}"
+    }
   }
 }

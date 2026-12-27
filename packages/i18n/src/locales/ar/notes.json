@@ -2315,5 +2315,59 @@
     "retained": "تم الاحتفاظ بـ «{folder}» في {path}، لكن لم يكتمل الحذف.",
     "displaced": "تم العثور على ملفات غير متوقعة في {path}. لم يُحذف أي شيء.",
     "reveal": "إظهار الموقع"
+  },
+  "pdfAnnotations": {
+    "colors": {
+      "yellow": "أصفر",
+      "green": "أخضر",
+      "blue": "أزرق",
+      "rose": "وردي",
+      "lavender": "خزامي"
+    },
+    "toolbar": {
+      "highlightWithColor": "تمييز باللون {color}",
+      "comment": "تعليق",
+      "copyText": "نسخ النص",
+      "highlightsCount": "{count, plural, zero {لا توجد تمييزات} one {تمييز واحد} two {تمييزان} few {# تمييزات} many {# تمييزًا} other {# تمييز}}",
+      "highlightsBadge": "التمييزات"
+    },
+    "popover": {
+      "changeColorTo": "تغيير اللون إلى {color}",
+      "addComment": "إضافة تعليق",
+      "editComment": "تعديل التعليق",
+      "copyText": "نسخ النص",
+      "copyLink": "نسخ الرابط",
+      "deleteHighlight": "حذف التمييز",
+      "commentLabel": "تعليق",
+      "pageNumber": "ص. {page}"
+    },
+    "composer": {
+      "newTitle": "تعليق",
+      "editTitle": "تعديل التعليق",
+      "placeholder": "أضف تعليقًا…",
+      "cancel": "إلغاء",
+      "submitNew": "تعليق",
+      "submitEdit": "حفظ",
+      "deleteComment": "حذف التعليق",
+      "saveFailedTitle": "تعذّر حفظ هذا التعليق",
+      "saveFailedHint": "مسودتك لا تزال هنا. انسخها أو حاول مرة أخرى.",
+      "copyDraft": "نسخ النص",
+      "tryAgain": "حاول مرة أخرى",
+      "shortcutMac": "⌘ ↵",
+      "shortcutOther": "Ctrl ↵"
+    },
+    "toast": {
+      "linkCopied": "تم نسخ رابط التمييز",
+      "textCopied": "تم النسخ",
+      "draftCopied": "تم نسخ المسودة",
+      "highlightDeleted": "تم حذف التمييز",
+      "commentDeleted": "تم حذف التعليق",
+      "undo": "تراجع"
+    },
+    "overlay": {
+      "highlightAria": "تمييز باللون {color} في الصفحة {page}",
+      "highlightWithCommentAria": "تمييز باللون {color} مع تعليق في الصفحة {page}",
+      "openComment": "فتح التعليق في الصفحة {page}"
+    }
   }
 }

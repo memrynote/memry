@@ -2315,5 +2315,59 @@
     "retained": "“{folder}” foi mantida em {path}, mas a exclusão não foi concluída.",
     "displaced": "Arquivos inesperados foram encontrados em {path}. Nada foi excluído.",
     "reveal": "Mostrar local"
+  },
+  "pdfAnnotations": {
+    "colors": {
+      "yellow": "Amarelo",
+      "green": "Verde",
+      "blue": "Azul",
+      "rose": "Rosa",
+      "lavender": "Lavanda"
+    },
+    "toolbar": {
+      "highlightWithColor": "Destacar em {color}",
+      "comment": "Comentar",
+      "copyText": "Copiar texto",
+      "highlightsCount": "{count, plural, one {# destaque} other {# destaques}}",
+      "highlightsBadge": "Destaques"
+    },
+    "popover": {
+      "changeColorTo": "Alterar cor para {color}",
+      "addComment": "Adicionar comentário",
+      "editComment": "Editar comentário",
+      "copyText": "Copiar texto",
+      "copyLink": "Copiar link",
+      "deleteHighlight": "Excluir destaque",
+      "commentLabel": "Comentário",
+      "pageNumber": "p. {page}"
+    },
+    "composer": {
+      "newTitle": "Comentário",
+      "editTitle": "Editar comentário",
+      "placeholder": "Adicione um comentário…",
+      "cancel": "Cancelar",
+      "submitNew": "Comentar",
+      "submitEdit": "Salvar",
+      "deleteComment": "Excluir comentário",
+      "saveFailedTitle": "Não foi possível salvar este comentário",
+      "saveFailedHint": "Seu rascunho continua aqui. Copie ou tente novamente.",
+      "copyDraft": "Copiar texto",
+      "tryAgain": "Tentar novamente",
+      "shortcutMac": "⌘ ↵",
+      "shortcutOther": "Ctrl ↵"
+    },
+    "toast": {
+      "linkCopied": "Link do destaque copiado",
+      "textCopied": "Copiado",
+      "draftCopied": "Rascunho copiado",
+      "highlightDeleted": "Destaque excluído",
+      "commentDeleted": "Comentário excluído",
+      "undo": "Desfazer"
+    },
+    "overlay": {
+      "highlightAria": "Destaque em {color} na página {page}",
+      "highlightWithCommentAria": "Destaque em {color} com comentário na página {page}",
+      "openComment": "Abrir comentário na página {page}"
+    }
   }
 }

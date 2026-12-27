@@ -2315,5 +2315,59 @@
     "retained": "Папка «{folder}» оставлена в {path}, но удаление не завершилось.",
     "displaced": "По пути {path} обнаружены неожиданные файлы. Ничего не удалено.",
     "reveal": "Показать расположение"
+  },
+  "pdfAnnotations": {
+    "colors": {
+      "yellow": "Жёлтый",
+      "green": "Зелёный",
+      "blue": "Синий",
+      "rose": "Розовый",
+      "lavender": "Лавандовый"
+    },
+    "toolbar": {
+      "highlightWithColor": "Выделить цветом «{color}»",
+      "comment": "Комментировать",
+      "copyText": "Скопировать текст",
+      "highlightsCount": "{count, plural, one {# выделение} few {# выделения} many {# выделений} other {# выделения}}",
+      "highlightsBadge": "Выделения"
+    },
+    "popover": {
+      "changeColorTo": "Изменить цвет на «{color}»",
+      "addComment": "Добавить комментарий",
+      "editComment": "Изменить комментарий",
+      "copyText": "Скопировать текст",
+      "copyLink": "Скопировать ссылку",
+      "deleteHighlight": "Удалить выделение",
+      "commentLabel": "Комментарий",
+      "pageNumber": "с. {page}"
+    },
+    "composer": {
+      "newTitle": "Комментарий",
+      "editTitle": "Изменить комментарий",
+      "placeholder": "Добавить комментарий…",
+      "cancel": "Отмена",
+      "submitNew": "Отправить",
+      "submitEdit": "Сохранить",
+      "deleteComment": "Удалить комментарий",
+      "saveFailedTitle": "Не удалось сохранить этот комментарий",
+      "saveFailedHint": "Черновик остался здесь. Скопируйте его или повторите попытку.",
+      "copyDraft": "Скопировать текст",
+      "tryAgain": "Повторить",
+      "shortcutMac": "⌘ ↵",
+      "shortcutOther": "Ctrl ↵"
+    },
+    "toast": {
+      "linkCopied": "Ссылка на выделение скопирована",
+      "textCopied": "Скопировано",
+      "draftCopied": "Черновик скопирован",
+      "highlightDeleted": "Выделение удалено",
+      "commentDeleted": "Комментарий удалён",
+      "undo": "Отменить"
+    },
+    "overlay": {
+      "highlightAria": "Выделение ({color}) на странице {page}",
+      "highlightWithCommentAria": "Выделение ({color}) с комментарием на странице {page}",
+      "openComment": "Открыть комментарий на странице {page}"
+    }
   }
 }

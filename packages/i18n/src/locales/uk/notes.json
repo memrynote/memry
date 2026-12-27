@@ -2315,5 +2315,59 @@
     "retained": "Папку «{folder}» залишено в {path}, але видалення не завершилося.",
     "displaced": "За шляхом {path} знайдено несподівані файли. Нічого не видалено.",
     "reveal": "Показати розташування"
+  },
+  "pdfAnnotations": {
+    "colors": {
+      "yellow": "Жовтий",
+      "green": "Зелений",
+      "blue": "Синій",
+      "rose": "Рожевий",
+      "lavender": "Лавандовий"
+    },
+    "toolbar": {
+      "highlightWithColor": "Виділити кольором «{color}»",
+      "comment": "Коментувати",
+      "copyText": "Копіювати текст",
+      "highlightsCount": "{count, plural, one {# виділення} few {# виділення} many {# виділень} other {# виділення}}",
+      "highlightsBadge": "Виділення"
+    },
+    "popover": {
+      "changeColorTo": "Змінити колір на «{color}»",
+      "addComment": "Додати коментар",
+      "editComment": "Редагувати коментар",
+      "copyText": "Копіювати текст",
+      "copyLink": "Копіювати посилання",
+      "deleteHighlight": "Видалити виділення",
+      "commentLabel": "Коментар",
+      "pageNumber": "с. {page}"
+    },
+    "composer": {
+      "newTitle": "Коментар",
+      "editTitle": "Редагувати коментар",
+      "placeholder": "Додати коментар…",
+      "cancel": "Скасувати",
+      "submitNew": "Надіслати",
+      "submitEdit": "Зберегти",
+      "deleteComment": "Видалити коментар",
+      "saveFailedTitle": "Не вдалося зберегти цей коментар",
+      "saveFailedHint": "Чернетка залишилася тут. Скопіюйте її або спробуйте ще раз.",
+      "copyDraft": "Копіювати текст",
+      "tryAgain": "Спробувати ще раз",
+      "shortcutMac": "⌘ ↵",
+      "shortcutOther": "Ctrl ↵"
+    },
+    "toast": {
+      "linkCopied": "Посилання на виділення скопійовано",
+      "textCopied": "Скопійовано",
+      "draftCopied": "Чернетку скопійовано",
+      "highlightDeleted": "Виділення видалено",
+      "commentDeleted": "Коментар видалено",
+      "undo": "Скасувати"
+    },
+    "overlay": {
+      "highlightAria": "Виділення ({color}) на сторінці {page}",
+      "highlightWithCommentAria": "Виділення ({color}) з коментарем на сторінці {page}",
+      "openComment": "Відкрити коментар на сторінці {page}"
+    }
   }
 }

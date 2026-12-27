@@ -2315,5 +2315,59 @@
     "retained": "„{folder}” a fost păstrat în {path}, dar ștergerea nu s-a finalizat.",
     "displaced": "Au fost găsite fișiere neașteptate la {path}. Nimic nu a fost șters.",
     "reveal": "Afișează locația"
+  },
+  "pdfAnnotations": {
+    "colors": {
+      "yellow": "Galben",
+      "green": "Verde",
+      "blue": "Albastru",
+      "rose": "Roz",
+      "lavender": "Lavandă"
+    },
+    "toolbar": {
+      "highlightWithColor": "Evidențiază cu {color}",
+      "comment": "Comentează",
+      "copyText": "Copiază textul",
+      "highlightsCount": "{count, plural, one {# evidențiere} few {# evidențieri} other {# de evidențieri}}",
+      "highlightsBadge": "Evidențieri"
+    },
+    "popover": {
+      "changeColorTo": "Schimbă culoarea în {color}",
+      "addComment": "Adaugă comentariu",
+      "editComment": "Editează comentariul",
+      "copyText": "Copiază textul",
+      "copyLink": "Copiază legătura",
+      "deleteHighlight": "Șterge evidențierea",
+      "commentLabel": "Comentariu",
+      "pageNumber": "p. {page}"
+    },
+    "composer": {
+      "newTitle": "Comentariu",
+      "editTitle": "Editează comentariul",
+      "placeholder": "Adaugă un comentariu…",
+      "cancel": "Anulează",
+      "submitNew": "Comentează",
+      "submitEdit": "Salvează",
+      "deleteComment": "Șterge comentariul",
+      "saveFailedTitle": "Nu s-a putut salva acest comentariu",
+      "saveFailedHint": "Ciorna ta este încă aici. Copiaz-o sau încearcă din nou.",
+      "copyDraft": "Copiază textul",
+      "tryAgain": "Încearcă din nou",
+      "shortcutMac": "⌘ ↵",
+      "shortcutOther": "Ctrl ↵"
+    },
+    "toast": {
+      "linkCopied": "Legătura evidențierii a fost copiată",
+      "textCopied": "Copiat",
+      "draftCopied": "Ciorna a fost copiată",
+      "highlightDeleted": "Evidențierea a fost ștearsă",
+      "commentDeleted": "Comentariul a fost șters",
+      "undo": "Anulează"
+    },
+    "overlay": {
+      "highlightAria": "Evidențiere ({color}) la pagina {page}",
+      "highlightWithCommentAria": "Evidențiere ({color}) cu comentariu la pagina {page}",
+      "openComment": "Deschide comentariul de la pagina {page}"
+    }
   }
 }

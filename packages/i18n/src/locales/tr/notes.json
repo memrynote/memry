@@ -2362,8 +2362,7 @@
       "draftCopied": "Taslak kopyalandı",
       "highlightDeleted": "İşaret silindi",
       "commentDeleted": "Yorum silindi",
-      "undo": "Geri al",
-      "actionFailed": "İşaret güncellenemedi"
+      "undo": "Geri al"
     },
     "overlay": {
       "highlightAria": "Sayfa {page} üzerinde {color} işaret",

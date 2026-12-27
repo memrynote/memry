@@ -2315,5 +2315,59 @@
     "retained": "« {folder} » a été conservé dans {path}, mais la suppression ne s'est pas terminée.",
     "displaced": "Des fichiers inattendus ont été trouvés dans {path}. Rien n'a été supprimé.",
     "reveal": "Afficher l'emplacement"
+  },
+  "pdfAnnotations": {
+    "colors": {
+      "yellow": "Jaune",
+      "green": "Vert",
+      "blue": "Bleu",
+      "rose": "Rose",
+      "lavender": "Lavande"
+    },
+    "toolbar": {
+      "highlightWithColor": "Surligner en {color}",
+      "comment": "Commenter",
+      "copyText": "Copier le texte",
+      "highlightsCount": "{count, plural, one {# surlignage} other {# surlignages}}",
+      "highlightsBadge": "Surlignages"
+    },
+    "popover": {
+      "changeColorTo": "Changer la couleur en {color}",
+      "addComment": "Ajouter un commentaire",
+      "editComment": "Modifier le commentaire",
+      "copyText": "Copier le texte",
+      "copyLink": "Copier le lien",
+      "deleteHighlight": "Supprimer le surlignage",
+      "commentLabel": "Commentaire",
+      "pageNumber": "p. {page}"
+    },
+    "composer": {
+      "newTitle": "Commentaire",
+      "editTitle": "Modifier le commentaire",
+      "placeholder": "Ajouter un commentaire…",
+      "cancel": "Annuler",
+      "submitNew": "Commenter",
+      "submitEdit": "Enregistrer",
+      "deleteComment": "Supprimer le commentaire",
+      "saveFailedTitle": "Impossible d'enregistrer ce commentaire",
+      "saveFailedHint": "Votre brouillon est toujours là. Copiez-le ou réessayez.",
+      "copyDraft": "Copier le texte",
+      "tryAgain": "Réessayer",
+      "shortcutMac": "⌘ ↵",
+      "shortcutOther": "Ctrl ↵"
+    },
+    "toast": {
+      "linkCopied": "Lien du surlignage copié",
+      "textCopied": "Copié",
+      "draftCopied": "Brouillon copié",
+      "highlightDeleted": "Surlignage supprimé",
+      "commentDeleted": "Commentaire supprimé",
+      "undo": "Annuler"
+    },
+    "overlay": {
+      "highlightAria": "Surlignage {color} à la page {page}",
+      "highlightWithCommentAria": "Surlignage {color} avec commentaire à la page {page}",
+      "openComment": "Ouvrir le commentaire à la page {page}"
+    }
   }
 }

@@ -2315,5 +2315,59 @@
     "retained": "เก็บ “{folder}” ไว้ที่ {path} แล้ว แต่การลบยังไม่เสร็จสมบูรณ์",
     "displaced": "พบไฟล์ที่ไม่คาดคิดที่ {path} ไม่มีการลบข้อมูลใดๆ",
     "reveal": "แสดงตำแหน่ง"
+  },
+  "pdfAnnotations": {
+    "colors": {
+      "yellow": "เหลือง",
+      "green": "เขียว",
+      "blue": "น้ำเงิน",
+      "rose": "ชมพู",
+      "lavender": "ลาเวนเดอร์"
+    },
+    "toolbar": {
+      "highlightWithColor": "ไฮไลต์ด้วยสี{color}",
+      "comment": "แสดงความคิดเห็น",
+      "copyText": "คัดลอกข้อความ",
+      "highlightsCount": "{count, plural, other {# ไฮไลต์}}",
+      "highlightsBadge": "ไฮไลต์"
+    },
+    "popover": {
+      "changeColorTo": "เปลี่ยนสีเป็นสี{color}",
+      "addComment": "เพิ่มความคิดเห็น",
+      "editComment": "แก้ไขความคิดเห็น",
+      "copyText": "คัดลอกข้อความ",
+      "copyLink": "คัดลอกลิงก์",
+      "deleteHighlight": "ลบไฮไลต์",
+      "commentLabel": "ความคิดเห็น",
+      "pageNumber": "หน้า {page}"
+    },
+    "composer": {
+      "newTitle": "ความคิดเห็น",
+      "editTitle": "แก้ไขความคิดเห็น",
+      "placeholder": "เพิ่มความคิดเห็น…",
+      "cancel": "ยกเลิก",
+      "submitNew": "แสดงความคิดเห็น",
+      "submitEdit": "บันทึก",
+      "deleteComment": "ลบความคิดเห็น",
+      "saveFailedTitle": "ไม่สามารถบันทึกความคิดเห็นนี้ได้",
+      "saveFailedHint": "ร่างของคุณยังอยู่ที่นี่ คัดลอกหรือลองอีกครั้ง",
+      "copyDraft": "คัดลอกข้อความ",
+      "tryAgain": "ลองอีกครั้ง",
+      "shortcutMac": "⌘ ↵",
+      "shortcutOther": "Ctrl ↵"
+    },
+    "toast": {
+      "linkCopied": "คัดลอกลิงก์ไฮไลต์แล้ว",
+      "textCopied": "คัดลอกแล้ว",
+      "draftCopied": "คัดลอกร่างแล้ว",
+      "highlightDeleted": "ลบไฮไลต์แล้ว",
+      "commentDeleted": "ลบความคิดเห็นแล้ว",
+      "undo": "เลิกทำ"
+    },
+    "overlay": {
+      "highlightAria": "ไฮไลต์สี{color}บนหน้า {page}",
+      "highlightWithCommentAria": "ไฮไลต์สี{color}พร้อมความคิดเห็นบนหน้า {page}",
+      "openComment": "เปิดความคิดเห็นบนหน้า {page}"
+    }
   }
 }

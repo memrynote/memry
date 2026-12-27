@@ -2315,5 +2315,59 @@
     "retained": "Mapa „{folder}” zadržana je na lokaciji {path}, ali brisanje nije dovršeno.",
     "displaced": "Na lokaciji {path} pronađene su neočekivane datoteke. Ništa nije izbrisano.",
     "reveal": "Prikaži lokaciju"
+  },
+  "pdfAnnotations": {
+    "colors": {
+      "yellow": "Žuta",
+      "green": "Zelena",
+      "blue": "Plava",
+      "rose": "Ružičasta",
+      "lavender": "Lavanda"
+    },
+    "toolbar": {
+      "highlightWithColor": "Istakni bojom {color}",
+      "comment": "Komentiraj",
+      "copyText": "Kopiraj tekst",
+      "highlightsCount": "{count, plural, one {# isticanje} few {# isticanja} other {# isticanja}}",
+      "highlightsBadge": "Isticanja"
+    },
+    "popover": {
+      "changeColorTo": "Promijeni boju u {color}",
+      "addComment": "Dodaj komentar",
+      "editComment": "Uredi komentar",
+      "copyText": "Kopiraj tekst",
+      "copyLink": "Kopiraj poveznicu",
+      "deleteHighlight": "Izbriši isticanje",
+      "commentLabel": "Komentar",
+      "pageNumber": "str. {page}"
+    },
+    "composer": {
+      "newTitle": "Komentar",
+      "editTitle": "Uredi komentar",
+      "placeholder": "Dodaj komentar…",
+      "cancel": "Odustani",
+      "submitNew": "Komentiraj",
+      "submitEdit": "Spremi",
+      "deleteComment": "Izbriši komentar",
+      "saveFailedTitle": "Nije bilo moguće spremiti ovaj komentar",
+      "saveFailedHint": "Tvoj nacrt je još ovdje. Kopiraj ga ili pokušaj ponovno.",
+      "copyDraft": "Kopiraj tekst",
+      "tryAgain": "Pokušaj ponovno",
+      "shortcutMac": "⌘ ↵",
+      "shortcutOther": "Ctrl ↵"
+    },
+    "toast": {
+      "linkCopied": "Poveznica na isticanje kopirana",
+      "textCopied": "Kopirano",
+      "draftCopied": "Nacrt kopiran",
+      "highlightDeleted": "Isticanje izbrisano",
+      "commentDeleted": "Komentar izbrisan",
+      "undo": "Poništi"
+    },
+    "overlay": {
+      "highlightAria": "Isticanje ({color}) na stranici {page}",
+      "highlightWithCommentAria": "Isticanje ({color}) s komentarom na stranici {page}",
+      "openComment": "Otvori komentar na stranici {page}"
+    }
   }
 }

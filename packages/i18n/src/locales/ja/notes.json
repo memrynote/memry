@@ -2315,5 +2315,59 @@
     "retained": "「{folder}」は {path} に保持されましたが、削除は完了しませんでした。",
     "displaced": "{path} に予期しないファイルが見つかりました。何も削除されていません。",
     "reveal": "場所を表示"
+  },
+  "pdfAnnotations": {
+    "colors": {
+      "yellow": "イエロー",
+      "green": "グリーン",
+      "blue": "ブルー",
+      "rose": "ローズ",
+      "lavender": "ラベンダー"
+    },
+    "toolbar": {
+      "highlightWithColor": "{color}でハイライト",
+      "comment": "コメント",
+      "copyText": "テキストをコピー",
+      "highlightsCount": "{count, plural, other {ハイライト # 件}}",
+      "highlightsBadge": "ハイライト"
+    },
+    "popover": {
+      "changeColorTo": "色を{color}に変更",
+      "addComment": "コメントを追加",
+      "editComment": "コメントを編集",
+      "copyText": "テキストをコピー",
+      "copyLink": "リンクをコピー",
+      "deleteHighlight": "ハイライトを削除",
+      "commentLabel": "コメント",
+      "pageNumber": "p. {page}"
+    },
+    "composer": {
+      "newTitle": "コメント",
+      "editTitle": "コメントを編集",
+      "placeholder": "コメントを入力…",
+      "cancel": "キャンセル",
+      "submitNew": "コメント",
+      "submitEdit": "保存",
+      "deleteComment": "コメントを削除",
+      "saveFailedTitle": "このコメントを保存できませんでした",
+      "saveFailedHint": "下書きはまだここに残っています。コピーするか、もう一度お試しください。",
+      "copyDraft": "テキストをコピー",
+      "tryAgain": "もう一度試す",
+      "shortcutMac": "⌘ ↵",
+      "shortcutOther": "Ctrl ↵"
+    },
+    "toast": {
+      "linkCopied": "ハイライトのリンクをコピーしました",
+      "textCopied": "コピーしました",
+      "draftCopied": "下書きをコピーしました",
+      "highlightDeleted": "ハイライトを削除しました",
+      "commentDeleted": "コメントを削除しました",
+      "undo": "元に戻す"
+    },
+    "overlay": {
+      "highlightAria": "{page} ページの{color}ハイライト",
+      "highlightWithCommentAria": "{page} ページのコメント付き{color}ハイライト",
+      "openComment": "{page} ページのコメントを開く"
+    }
   }
 }

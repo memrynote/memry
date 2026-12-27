@@ -2315,5 +2315,59 @@
     "retained": "Pinanatili ang “{folder}” sa {path}, ngunit hindi natapos ang pagbura.",
     "displaced": "May nakitang hindi inaasahang mga file sa {path}. Walang binura.",
     "reveal": "Ipakita ang lokasyon"
+  },
+  "pdfAnnotations": {
+    "colors": {
+      "yellow": "Dilaw",
+      "green": "Berde",
+      "blue": "Asul",
+      "rose": "Rosas",
+      "lavender": "Labanda"
+    },
+    "toolbar": {
+      "highlightWithColor": "I-highlight gamit ang {color}",
+      "comment": "Magkomento",
+      "copyText": "Kopyahin ang teksto",
+      "highlightsCount": "{count, plural, one {# highlight} other {# highlight}}",
+      "highlightsBadge": "Mga highlight"
+    },
+    "popover": {
+      "changeColorTo": "Palitan ang kulay sa {color}",
+      "addComment": "Magdagdag ng komento",
+      "editComment": "I-edit ang komento",
+      "copyText": "Kopyahin ang teksto",
+      "copyLink": "Kopyahin ang link",
+      "deleteHighlight": "Burahin ang highlight",
+      "commentLabel": "Komento",
+      "pageNumber": "p. {page}"
+    },
+    "composer": {
+      "newTitle": "Komento",
+      "editTitle": "I-edit ang komento",
+      "placeholder": "Magdagdag ng komento…",
+      "cancel": "Kanselahin",
+      "submitNew": "Magkomento",
+      "submitEdit": "I-save",
+      "deleteComment": "Burahin ang komento",
+      "saveFailedTitle": "Hindi ma-save ang komentong ito",
+      "saveFailedHint": "Nandito pa rin ang draft mo. Kopyahin ito o subukan ulit.",
+      "copyDraft": "Kopyahin ang teksto",
+      "tryAgain": "Subukan ulit",
+      "shortcutMac": "⌘ ↵",
+      "shortcutOther": "Ctrl ↵"
+    },
+    "toast": {
+      "linkCopied": "Nakopya ang link ng highlight",
+      "textCopied": "Nakopya",
+      "draftCopied": "Nakopya ang draft",
+      "highlightDeleted": "Nabura ang highlight",
+      "commentDeleted": "Nabura ang komento",
+      "undo": "I-undo"
+    },
+    "overlay": {
+      "highlightAria": "{color} na highlight sa pahina {page}",
+      "highlightWithCommentAria": "{color} na highlight na may komento sa pahina {page}",
+      "openComment": "Buksan ang komento sa pahina {page}"
+    }
   }
 }

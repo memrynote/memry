@@ -2315,5 +2315,59 @@
     "retained": "«{folder}» è stata mantenuta in {path}, ma l'eliminazione non è stata completata.",
     "displaced": "Sono stati trovati file imprevisti in {path}. Non è stato eliminato nulla.",
     "reveal": "Mostra posizione"
+  },
+  "pdfAnnotations": {
+    "colors": {
+      "yellow": "Giallo",
+      "green": "Verde",
+      "blue": "Blu",
+      "rose": "Rosa",
+      "lavender": "Lavanda"
+    },
+    "toolbar": {
+      "highlightWithColor": "Evidenzia in {color}",
+      "comment": "Commenta",
+      "copyText": "Copia testo",
+      "highlightsCount": "{count, plural, one {# evidenziazione} other {# evidenziazioni}}",
+      "highlightsBadge": "Evidenziazioni"
+    },
+    "popover": {
+      "changeColorTo": "Cambia colore in {color}",
+      "addComment": "Aggiungi commento",
+      "editComment": "Modifica commento",
+      "copyText": "Copia testo",
+      "copyLink": "Copia link",
+      "deleteHighlight": "Elimina evidenziazione",
+      "commentLabel": "Commento",
+      "pageNumber": "p. {page}"
+    },
+    "composer": {
+      "newTitle": "Commento",
+      "editTitle": "Modifica commento",
+      "placeholder": "Aggiungi un commento…",
+      "cancel": "Annulla",
+      "submitNew": "Commenta",
+      "submitEdit": "Salva",
+      "deleteComment": "Elimina commento",
+      "saveFailedTitle": "Impossibile salvare questo commento",
+      "saveFailedHint": "La tua bozza è ancora qui. Copiala o riprova.",
+      "copyDraft": "Copia testo",
+      "tryAgain": "Riprova",
+      "shortcutMac": "⌘ ↵",
+      "shortcutOther": "Ctrl ↵"
+    },
+    "toast": {
+      "linkCopied": "Link dell'evidenziazione copiato",
+      "textCopied": "Copiato",
+      "draftCopied": "Bozza copiata",
+      "highlightDeleted": "Evidenziazione eliminata",
+      "commentDeleted": "Commento eliminato",
+      "undo": "Annulla"
+    },
+    "overlay": {
+      "highlightAria": "Evidenziazione {color} a pagina {page}",
+      "highlightWithCommentAria": "Evidenziazione {color} con commento a pagina {page}",
+      "openComment": "Apri commento a pagina {page}"
+    }
   }
 }
