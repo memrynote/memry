@@ -24,6 +24,7 @@ import { isSoleWikiLinkAt } from './wiki-link-display'
 export const WIKI_LINK_CARD_PLUGIN_KEY = new PluginKey<DecorationSet>('wikiLinkCard')
 
 export const SOLE_LINK_ATTRIBUTE = 'data-wiki-link-sole'
+export const CARD_BLOCK_ATTRIBUTE = 'data-wiki-link-card'
 
 function collectCardDecorationsInRange(
   doc: ProseMirrorNode,
@@ -41,6 +42,11 @@ function collectCardDecorationsInRange(
         decorations.push(
           Decoration.node(pos + 1, pos + 1 + link.nodeSize, { [SOLE_LINK_ATTRIBUTE]: size })
         )
+        if (size === 'small' || size === 'medium') {
+          decorations.push(
+            Decoration.node(pos, pos + node.nodeSize, { [CARD_BLOCK_ATTRIBUTE]: size })
+          )
+        }
       }
     }
     return false

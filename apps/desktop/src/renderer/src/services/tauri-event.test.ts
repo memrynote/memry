@@ -147,4 +147,40 @@ describe('subscribeToEvents', () => {
 
     expect(onListening).not.toHaveBeenCalled()
   })
+
+  it('reports alreadyLive true only when every event in the group joined a live shared listener', async () => {
+    const a = served()
+    const b = served()
+    const stopA = subscribeToEvent(a.source, vi.fn())
+    const stopB = subscribeToEvent(b.source, vi.fn())
+    await settled()
+
+    const joinedLive = vi.fn()
+    const stopJoined = subscribeToEvents(
+      [
+        (done) => subscribeToEvent(a.source, vi.fn(), done),
+        (done) => subscribeToEvent(b.source, vi.fn(), done)
+      ],
+      joinedLive
+    )
+    await settled()
+    expect(joinedLive).toHaveBeenCalledWith({ alreadyLive: true })
+
+    const fresh = served()
+    const mixed = vi.fn()
+    const stopMixed = subscribeToEvents(
+      [
+        (done) => subscribeToEvent(a.source, vi.fn(), done),
+        (done) => subscribeToEvent(fresh.source, vi.fn(), done)
+      ],
+      mixed
+    )
+    await settled()
+    expect(mixed).toHaveBeenCalledWith({ alreadyLive: false })
+
+    stopMixed()
+    stopJoined()
+    stopA()
+    stopB()
+  })
 })

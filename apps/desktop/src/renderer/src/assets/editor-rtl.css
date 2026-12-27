@@ -63,8 +63,12 @@
 
 /* BlockNote draws the empty-block placeholder as an ::after after the text box, so
    a box that fills the row would push it to the far end. An empty box has no
-   lines to align and stays collapsed. */
-.bn-editor .bn-inline-content:has(> .ProseMirror-trailingBreak:only-child) {
+   lines to align and stays collapsed. Driven by `data-block-empty` on `.bn-block`
+   to avoid an editor-wide `:has()` check on every `.bn-inline-content`. */
+.bn-editor
+  .bn-block[data-block-empty='true']
+  > :is(.bn-block-content, .bn-react-node-view-renderer)
+  .bn-inline-content {
   flex-grow: 0;
 }
 
