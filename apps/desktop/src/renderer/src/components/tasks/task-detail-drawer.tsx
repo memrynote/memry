@@ -6,13 +6,7 @@ import { useResizablePanel } from '@/hooks/use-resizable-panel'
 import { PanelResizeRail } from '@/components/ui/panel-resize-rail'
 import { type Task, type Priority, type RepeatConfig } from '@/data/task-model'
 import type { Project } from '@/data/tasks-data'
-import {
-  buildSubtasksMap,
-  calculateProgress,
-  canHaveSubtasks,
-  getSubtasks
-} from '@/lib/subtask-utils'
-import { buildTaskTree } from '@memry/domain-tasks/tree'
+import { calculateProgress, canHaveSubtasks, getTaskHierarchyIndex } from '@/lib/subtask-utils'
 import { useSubtaskTree } from '@/components/tasks/subtask-tree/subtask-tree-context'
 import {
   DatePropertyRow,
@@ -167,34 +161,39 @@ export const TaskDetailDrawer = memo(function TaskDetailDrawer({
     [task, projects]
   )
 
-  const subtasksByParent = useMemo(
-    () => (isOpen && task ? buildSubtasksMap(tasks) : undefined),
-    [isOpen, task, tasks]
+  const taskIndex = useMemo(
+    () => (isOpen ? getTaskHierarchyIndex(tasks) : undefined),
+    [isOpen, tasks]
   )
+  const tasksById = taskIndex?.tasksById
+  const subtasksByParent = taskIndex?.subtasksByParent
+
   const subtasks = useMemo(
-    () => (isOpen && task ? getSubtasks(task.id, tasks, subtasksByParent) : []),
-    [isOpen, task, tasks, subtasksByParent]
+    () => (isOpen && task && subtasksByParent ? (subtasksByParent.get(task.id) ?? []) : []),
+    [isOpen, task, subtasksByParent]
   )
   const subtaskProgress = useMemo(
     () =>
       new Map(
-        subtasks.map((sub) => [
-          sub.id,
-          calculateProgress(getSubtasks(sub.id, tasks, subtasksByParent))
-        ])
+        subtasks.map((sub) => [sub.id, calculateProgress(subtasksByParent?.get(sub.id) ?? [])])
       ),
-    [subtasks, tasks, subtasksByParent]
+    [subtasks, subtasksByParent]
   )
   // Nearest last, for the path above the title.
   const ancestors = useMemo(() => {
-    if (!task) return []
-    const byId = new Map(tasks.map((x) => [x.id, x]))
-    return buildTaskTree(tasks)
-      .ancestorIds(task.id)
-      .map((id) => byId.get(id))
-      .filter((x): x is Task => x !== undefined)
-      .toReversed()
-  }, [task, tasks])
+    if (!isOpen || !task || !tasksById) return []
+    const out: Task[] = []
+    const visited = new Set<string>([task.id])
+    let parentId = task.parentId
+    while (parentId !== null && !visited.has(parentId)) {
+      const parent = tasksById.get(parentId)
+      if (!parent) break
+      visited.add(parentId)
+      out.push(parent)
+      parentId = parent.parentId
+    }
+    return out.toReversed()
+  }, [isOpen, task, tasksById])
   const subtaskTree = useSubtaskTree()
   const canAddSubtask = task
     ? subtaskTree

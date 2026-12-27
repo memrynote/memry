@@ -46,35 +46,61 @@ export const hasSubtasks = (task: Task): boolean => {
   return task.subtaskIds.length > 0
 }
 
-/**
- * Pre-index subtasks by parent ID in a single O(N) pass, preserving each
- * parent's `subtaskIds` order and omitting IDs absent from `allTasks`.
- */
-export const buildSubtasksMap = (allTasks: Task[]): Map<string, Task[]> => {
-  const byId = new Map<string, Task>()
+export interface TaskHierarchyIndex {
+  readonly tasksById: ReadonlyMap<string, Task>
+  readonly subtasksByParent: ReadonlyMap<string, Task[]>
+}
+
+const taskHierarchyIndexCache = new WeakMap<readonly Task[], TaskHierarchyIndex>()
+
+function buildTaskHierarchyIndex(allTasks: readonly Task[]): {
+  tasksById: Map<string, Task>
+  subtasksByParent: Map<string, Task[]>
+} {
+  const tasksById = new Map<string, Task>()
   for (const task of allTasks) {
-    if (!byId.has(task.id)) {
-      byId.set(task.id, task)
+    if (!tasksById.has(task.id)) {
+      tasksById.set(task.id, task)
     }
   }
 
-  const map = new Map<string, Task[]>()
-  for (const task of byId.values()) {
+  const subtasksByParent = new Map<string, Task[]>()
+  for (const task of tasksById.values()) {
     if (task.subtaskIds.length === 0) continue
     const subtasks: Task[] = []
     for (const id of task.subtaskIds) {
-      const sub = byId.get(id)
+      const sub = tasksById.get(id)
       if (sub !== undefined) {
         subtasks.push(sub)
       }
     }
     if (subtasks.length > 0) {
-      map.set(task.id, subtasks)
+      subtasksByParent.set(task.id, subtasks)
     }
   }
 
-  return map
+  return { tasksById, subtasksByParent }
 }
+
+/**
+ * Cached O(N)-once lookup index for task IDs and ordered direct subtasks,
+ * keyed by the `allTasks` array reference so task switches (including keyed
+ * drawer remounts) reuse the index in O(1).
+ */
+export const getTaskHierarchyIndex = (allTasks: readonly Task[]): TaskHierarchyIndex => {
+  const cached = taskHierarchyIndexCache.get(allTasks)
+  if (cached) return cached
+  const built = buildTaskHierarchyIndex(allTasks)
+  taskHierarchyIndexCache.set(allTasks, built)
+  return built
+}
+
+/**
+ * Pre-index subtasks by parent ID in a single O(N) pass, preserving each
+ * parent's `subtaskIds` order and omitting IDs absent from `allTasks`.
+ */
+export const buildSubtasksMap = (allTasks: Task[]): Map<string, Task[]> =>
+  buildTaskHierarchyIndex(allTasks).subtasksByParent
 
 /**
  * Get subtasks for a parent task in order.
