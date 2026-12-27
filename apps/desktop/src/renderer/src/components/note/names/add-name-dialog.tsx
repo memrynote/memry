@@ -4,10 +4,10 @@ import { useT } from '@memry/i18n/renderer'
 import { FileText } from '@/lib/icons'
 import { createLogger } from '@/lib/logger'
 import {
+  createNoteNameIndex,
   folderOf,
-  linkTargetFor,
-  rankNoteNames,
-  sharedTitles,
+  linkTargetFromIndex,
+  rankNoteNamesFromIndex,
   type NamedNote
 } from '@/lib/note-name-rank'
 import { notesService } from '@/services/notes-service'
@@ -52,8 +52,12 @@ export function AddNameDialog({ name, onClose, onPick }: AddNameDialogProps) {
     }
   }, [open])
 
-  const shared = useMemo(() => sharedTitles(notes), [notes])
-  const rows = useMemo(() => rankNoteNames(query, notes).slice(0, MAX_ROWS), [query, notes])
+  const noteIndex = useMemo(() => createNoteNameIndex(notes), [notes])
+  const shared = noteIndex.sharedTitles
+  const rows = useMemo(
+    () => rankNoteNamesFromIndex(query, noteIndex).slice(0, MAX_ROWS),
+    [query, noteIndex]
+  )
 
   return (
     <Command.Dialog
@@ -83,7 +87,7 @@ export function AddNameDialog({ name, onClose, onPick }: AddNameDialogProps) {
           <Command.Item
             key={note.id}
             value={note.id}
-            onSelect={() => onPick(note, linkTargetFor(note, shared))}
+            onSelect={() => onPick(note, linkTargetFromIndex(note, noteIndex))}
             className="flex cursor-pointer items-center gap-2.5 rounded-md px-2 py-2 text-sm data-[selected=true]:bg-muted"
           >
             <FileText className="size-4 shrink-0 text-text-tertiary" aria-hidden />

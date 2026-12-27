@@ -9,6 +9,49 @@ export interface FuzzyMatch<T> {
   matches: number[] // indices of matched characters
 }
 
+const CHAR_SPACE = 32
+const CHAR_HYPHEN = 45
+const CHAR_UNDERSCORE = 95
+
+/**
+ * Score an already-lowercased query against an already-lowercased text without
+ * allocating match-index arrays. Returns 0 when not all characters match.
+ */
+export function fuzzyScore(loweredText: string, loweredQuery: string): number {
+  const textLen = loweredText.length
+  const queryLen = loweredQuery.length
+  if (queryLen === 0 || queryLen > textLen) return 0
+
+  let score = 0
+  let queryIndex = 0
+  let consecutiveMatches = 0
+  let targetCode = loweredQuery.charCodeAt(0)
+
+  for (let i = 0; i < textLen; i++) {
+    if (loweredText.charCodeAt(i) === targetCode) {
+      let startOfWordBonus = 0
+      if (i === 0) {
+        startOfWordBonus = 20
+      } else {
+        const prev = loweredText.charCodeAt(i - 1)
+        if (prev === CHAR_SPACE || prev === CHAR_HYPHEN || prev === CHAR_UNDERSCORE) {
+          startOfWordBonus = 20
+        }
+      }
+
+      score += 100 - i + consecutiveMatches * 10 + startOfWordBonus
+      consecutiveMatches++
+      queryIndex++
+      if (queryIndex === queryLen) return score
+      targetCode = loweredQuery.charCodeAt(queryIndex)
+    } else {
+      consecutiveMatches = 0
+    }
+  }
+
+  return 0
+}
+
 /**
  * Fuzzy search through items matching non-consecutive characters
  * @param items - Array of items to search
@@ -21,94 +64,31 @@ export function fuzzySearch<T>(items: T[], query: string, keys: (keyof T)[]): T[
     return items
   }
 
-  const matches: FuzzyMatch<T>[] = []
+  const searchQuery = query.toLowerCase()
+  const keyCount = keys.length
+  const scored: Array<{ item: T; score: number }> = []
 
-  for (const item of items) {
+  for (let i = 0; i < items.length; i++) {
+    const item = items[i]
     let bestScore = 0
-    let bestMatches: number[] = []
 
-    // Try matching against each key
-    for (const key of keys) {
-      const value = String(item[key] ?? '').toLowerCase()
-      const searchQuery = query.toLowerCase()
+    for (let k = 0; k < keyCount; k++) {
+      const raw = item[keys[k]]
+      const value =
+        typeof raw === 'string' ? raw.toLowerCase() : raw == null ? '' : String(raw).toLowerCase()
 
-      const result = fuzzyMatch(value, searchQuery)
-      if (result.score > bestScore) {
-        bestScore = result.score
-        bestMatches = result.matches
+      const score = fuzzyScore(value, searchQuery)
+      if (score > bestScore) {
+        bestScore = score
       }
     }
 
     if (bestScore > 0) {
-      matches.push({
-        item,
-        score: bestScore,
-        matches: bestMatches
-      })
+      scored.push({ item, score: bestScore })
     }
   }
 
-  // Sort by score (higher is better)
-  return matches.toSorted((a, b) => b.score - a.score).map((m) => m.item)
-}
-
-/**
- * Match a query string against text using fuzzy matching
- * @param text - Text to search in
- * @param query - Query to search for
- * @returns Match score and character indices
- */
-function fuzzyMatch(text: string, query: string): { score: number; matches: number[] } {
-  let score = 0
-  const matches: number[] = []
-  let queryIndex = 0
-  let consecutiveMatches = 0
-
-  for (let i = 0; i < text.length && queryIndex < query.length; i++) {
-    if (text[i] === query[queryIndex]) {
-      matches.push(i)
-
-      // Scoring system:
-      // - Earlier matches score higher (100 - position)
-      // - Consecutive matches get bonus
-      // - Start-of-word matches get bonus
-
-      const positionScore = 100 - i
-      const consecutiveBonus = consecutiveMatches * 10
-      const startOfWordBonus = isStartOfWord(text, i) ? 20 : 0
-
-      score += positionScore + consecutiveBonus + startOfWordBonus
-      consecutiveMatches++
-      queryIndex++
-    } else {
-      consecutiveMatches = 0
-    }
-  }
-
-  // If not all characters matched, return 0 score
-  if (queryIndex !== query.length) {
-    return { score: 0, matches: [] }
-  }
-
-  return { score, matches }
-}
-
-/**
- * Check if character at index is start of a word
- * @param text - Text string
- * @param index - Character index
- * @returns true if start of word
- */
-function isStartOfWord(text: string, index: number): boolean {
-  if (index === 0) return true
-
-  const prevChar = text[index - 1]
-  const isAfterSpace = prevChar === ' '
-  const isAfterHyphen = prevChar === '-'
-  const isAfterUnderscore = prevChar === '_'
-  const isAfterCapital = /[A-Z]/.test(text[index]) && /[a-z]/.test(prevChar)
-
-  return isAfterSpace || isAfterHyphen || isAfterUnderscore || isAfterCapital
+  return scored.toSorted((a, b) => b.score - a.score).map((m) => m.item)
 }
 
 /**

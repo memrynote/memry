@@ -32,6 +32,7 @@ import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import type { EditorView } from '@tiptap/pm/view'
 import {
   BULLET_COLLAPSE_PLUGIN_KEY,
+  findCollapsibleBlockById,
   findCollapsibleBlocks,
   findCollapsibleBlocksForDecorations,
   findCollapsedHeadingSection,
@@ -69,6 +70,7 @@ export const BULLET_FOLD_GUTTER = 20
 export const COLLAPSED_CHILDREN_CLASS = 'memry-collapsed-children'
 
 const TOGGLE_META = 'bulletCollapseToggle'
+const TOGGLE_BLOCK_META = 'bulletCollapseToggleBlock'
 
 export interface BulletCollapseLabels {
   expand: string
@@ -114,6 +116,40 @@ function renderToggle(
   return button
 }
 
+function pushBlockDecorations(
+  target: Decoration[],
+  block: CollapsibleBlock,
+  isCollapsed: boolean,
+  labels: BulletCollapseLabels
+): void {
+  target.push(
+    // Anchored at the `blockGroup`'s open position with `side: -1`, so the
+    // button lands between `.bn-block-content` and `.bn-block-group` — the
+    // sibling order the `.bn-block-content:hover ~` reveal rule needs. Its
+    // own placement is absolute, so DOM order costs no layout.
+    Decoration.widget(block.togglePos, () => renderToggle(block, isCollapsed, labels), {
+      // Without a key ProseMirror rebuilds the button on every redraw, which
+      // would drop the hover state mid-click.
+      key: `${BULLET_TOGGLE_CLASS}:${block.id}:${isCollapsed}`,
+      side: -1,
+      ignoreSelection: true,
+      ownerId: block.id
+    })
+  )
+  if (isCollapsed) {
+    for (const range of block.hidden) {
+      target.push(
+        Decoration.node(
+          range.from,
+          range.to,
+          { class: COLLAPSED_CHILDREN_CLASS },
+          { ownerId: block.id }
+        )
+      )
+    }
+  }
+}
+
 function buildDecorations(
   doc: ProseMirrorNode,
   collapsed: ReadonlySet<string>,
@@ -123,27 +159,26 @@ function buildDecorations(
   const decorations: Decoration[] = []
   const resolved = blocks ?? findCollapsibleBlocksForDecorations(doc, collapsed)
   for (const block of resolved) {
-    const isCollapsed = collapsed.has(block.id)
-    decorations.push(
-      // Anchored at the `blockGroup`'s open position with `side: -1`, so the
-      // button lands between `.bn-block-content` and `.bn-block-group` — the
-      // sibling order the `.bn-block-content:hover ~` reveal rule needs. Its
-      // own placement is absolute, so DOM order costs no layout.
-      Decoration.widget(block.togglePos, () => renderToggle(block, isCollapsed, labels), {
-        // Without a key ProseMirror rebuilds the button on every redraw, which
-        // would drop the hover state mid-click.
-        key: `${BULLET_TOGGLE_CLASS}:${block.id}:${isCollapsed}`,
-        side: -1,
-        ignoreSelection: true
-      })
-    )
-    if (isCollapsed) {
-      for (const range of block.hidden) {
-        decorations.push(Decoration.node(range.from, range.to, { class: COLLAPSED_CHILDREN_CLASS }))
-      }
-    }
+    pushBlockDecorations(decorations, block, collapsed.has(block.id), labels)
   }
   return decorations.length > 0 ? DecorationSet.create(doc, decorations) : DecorationSet.empty
+}
+
+function updateDecorationsForToggle(
+  doc: ProseMirrorNode,
+  current: DecorationSet,
+  block: CollapsibleBlock,
+  isCollapsed: boolean,
+  labels: BulletCollapseLabels
+): DecorationSet {
+  const owned = current.find(
+    block.from,
+    block.sectionTo,
+    (spec: { ownerId?: string }) => spec.ownerId === block.id
+  )
+  const next: Decoration[] = []
+  pushBlockDecorations(next, block, isCollapsed, labels)
+  return current.remove(owned).add(doc, next)
 }
 
 /**
@@ -165,6 +200,19 @@ function moveSelectionOutOfSubtree(
   tr.setSelection(TextSelection.near(tr.doc.resolve(block.togglePos - 1), -1))
 }
 
+function isPreResolvedBlock(value: unknown, blockId: string): value is CollapsibleBlock {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'id' in value &&
+    'hidden' in value &&
+    'from' in value &&
+    'sectionTo' in value &&
+    value.id === blockId &&
+    Array.isArray(value.hidden)
+  )
+}
+
 /** Flips one block's fold. Exported for tests and for any future shortcut. */
 export function toggleBulletCollapse(view: EditorView, blockId: string): boolean {
   const pluginState = BULLET_COLLAPSE_PLUGIN_KEY.getState(view.state)
@@ -172,8 +220,11 @@ export function toggleBulletCollapse(view: EditorView, blockId: string): boolean
 
   const tr = view.state.tr.setMeta(TOGGLE_META, blockId)
   if (!pluginState.collapsed.has(blockId)) {
-    const block = findCollapsibleBlocks(view.state.doc).find((b) => b.id === blockId)
-    if (block) moveSelectionOutOfSubtree(view.state, tr, block)
+    const block = findCollapsibleBlockById(view.state.doc, blockId)
+    if (block) {
+      moveSelectionOutOfSubtree(view.state, tr, block)
+      tr.setMeta(TOGGLE_BLOCK_META, block)
+    }
   }
   view.dispatch(tr)
   return true
@@ -194,7 +245,27 @@ export function createBulletCollapsePlugin(labels: BulletCollapseLabels): Plugin
         const toggledId = typeof toggleMeta === 'string' ? toggleMeta : undefined
         if (toggledId !== undefined) {
           const collapsed = new Set(value.collapsed)
-          if (!collapsed.delete(toggledId)) collapsed.add(toggledId)
+          const isCollapsed = !collapsed.delete(toggledId)
+          if (isCollapsed) collapsed.add(toggledId)
+
+          if (!tr.docChanged) {
+            const preResolved: unknown = tr.getMeta(TOGGLE_BLOCK_META)
+            const block = isPreResolvedBlock(preResolved, toggledId)
+              ? preResolved
+              : findCollapsibleBlockById(newState.doc, toggledId)
+            if (!block) return { collapsed, decorations: value.decorations }
+            return {
+              collapsed,
+              decorations: updateDecorationsForToggle(
+                newState.doc,
+                value.decorations,
+                block,
+                isCollapsed,
+                labels
+              )
+            }
+          }
+
           return { collapsed, decorations: buildDecorations(newState.doc, collapsed, labels) }
         }
 
