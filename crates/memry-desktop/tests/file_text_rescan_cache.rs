@@ -1,9 +1,10 @@
 //! Regression and equivalence tests for [`FileTextRunner`]'s warm-reopen attachment scan cache,
 //! symlink-safe fast metadata resolution, and batched job/method lookups.
 
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use memry_core::domain::file_text::{FileTextJobStatus, FileTextOwner, TextSource};
 
@@ -14,10 +15,57 @@ fn attach(note_id: &str, name: &str) -> TextSource {
     TextSource::new(FileTextOwner::note(note_id), name)
 }
 
-/// Waits past the nanosecond-FS racy-timestamp window (50 ms) so file and directory timestamps
-/// settle before the caching scan runs.
-fn settle_timestamps() {
-    std::thread::sleep(Duration::from_millis(80));
+fn has_whole_second_stamp(path: &Path) -> bool {
+    let Ok(meta) = std::fs::symlink_metadata(path) else {
+        return false;
+    };
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt as _;
+        meta.mtime_nsec() == 0 || meta.ctime_nsec() == 0
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt as _;
+        meta.last_write_time().is_multiple_of(10_000_000)
+    }
+    #[cfg(not(any(unix, windows)))]
+    {
+        let _ = meta;
+        false
+    }
+}
+
+/// Ensures every listed file and directory has a settled timestamp past the racy window. If any
+/// entry landed on an exact whole second (which triggers the 2 s coarse-FS margin on ~1/250
+/// Linux HZ=250 or ~1/64 Windows ticks), bumps it off `.000` so the test never flakes.
+fn settle_paths(paths: &[&Path]) {
+    let back = SystemTime::now() - Duration::from_secs(5) - Duration::from_millis(123);
+    for _ in 0..2 {
+        let mut any_whole = false;
+        for &path in paths {
+            if !has_whole_second_stamp(path) {
+                continue;
+            }
+            any_whole = true;
+            std::thread::sleep(Duration::from_millis(20));
+            if path.is_dir() {
+                let marker = path.join(".settle-stamp");
+                let _ = std::fs::write(&marker, b"");
+                let _ = std::fs::remove_file(&marker);
+            } else if let Ok(file) = std::fs::OpenOptions::new().write(true).open(path) {
+                let _ = file.set_modified(back);
+            }
+        }
+        if !any_whole {
+            break;
+        }
+    }
+    if paths.iter().any(|p| has_whole_second_stamp(p)) {
+        std::thread::sleep(Duration::from_millis(2_100));
+    } else {
+        std::thread::sleep(Duration::from_millis(80));
+    }
 }
 
 #[test]
@@ -52,7 +100,13 @@ fn warm_reopen_reuses_persisted_attachment_cache_with_zero_note_reads() {
         ids.push(id);
     }
 
-    settle_timestamps();
+    let mut settle = Vec::with_capacity(NOTES * 2);
+    for (i, id) in ids.iter().enumerate() {
+        settle.push(f.e.vault.join(format!("notes/n{i:02}.md")));
+        settle.push(f.e.vault.join("attachments").join(id));
+    }
+    let settle_refs: Vec<&Path> = settle.iter().map(PathBuf::as_path).collect();
+    settle_paths(&settle_refs);
     f.scanned();
     for id in &ids {
         assert_eq!(
@@ -112,7 +166,12 @@ fn warm_cache_detects_added_modified_unreferenced_and_deleted_attachments_while_
         &format!("# Two\n\n![k](attachments/{n2}/keep.png)\n![d](attachments/{n2}/drop.png)\n"),
     );
 
-    settle_timestamps();
+    settle_paths(&[
+        &f.e.vault.join("n1.md"),
+        &f.e.vault.join("n2.md"),
+        &dir1,
+        &dir2,
+    ]);
     f.scanned();
     assert_eq!(
         f.settled_job(&attach(&n1, "a.png")).status,
@@ -135,7 +194,7 @@ fn warm_cache_detects_added_modified_unreferenced_and_deleted_attachments_while_
 
     // 1. Drop new b.png (already referenced by n1), modify a.png in place, and unreference
     //    drop.png by editing n2.md in place.
-    settle_timestamps();
+    std::thread::sleep(Duration::from_millis(20));
     std::fs::write(dir1.join("b.png"), b"beta-new").unwrap();
     std::fs::write(dir1.join("a.png"), b"alpha-v2-longer").unwrap();
     std::fs::write(
@@ -163,7 +222,7 @@ fn warm_cache_detects_added_modified_unreferenced_and_deleted_attachments_while_
     assert_eq!(f.text(&n2), "kept-word");
 
     // 2. Delete keep.png from disk -> job pruned on reopen.
-    settle_timestamps();
+    std::thread::sleep(Duration::from_millis(20));
     std::fs::remove_file(dir2.join("keep.png")).unwrap();
     let f = f.restart(Ocr::Real(recognize), "1.0.0");
     f.scanned();
@@ -189,7 +248,7 @@ fn cached_attachment_swapped_for_outside_symlink_is_rejected_on_reopen() {
         "n.md",
         &format!("# Note\n\n![d](attachments/{id}/doc.pdf)\n"),
     );
-    settle_timestamps();
+    settle_paths(&[&f.e.vault.join("n.md"), &folder]);
     f.scanned();
     assert_eq!(
         f.settled_job(&attach(&id, "doc.pdf")).status,
@@ -232,7 +291,7 @@ fn batched_retry_and_ocr_language_change_work_across_multiple_attachments() {
             "# Multi\n\n![](attachments/{id}/p1.pdf)\n![](attachments/{id}/p2.pdf)\n![](attachments/{id}/img.png)\n"
         ),
     );
-    settle_timestamps();
+    settle_paths(&[&f.e.vault.join("n.md"), &folder]);
     f.scanned();
     assert_eq!(
         f.settled_job(&attach(&id, "p1.pdf")).status,

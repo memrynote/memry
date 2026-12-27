@@ -16,6 +16,7 @@ use super::{
     ATTACHMENTS_DIR, FileTextRunner, RETRY_FAILED_AFTER_MS, TextFile, TextKind, attachment,
     attachment_kind, is_oversized, misses_ocr_language, text,
 };
+use crate::shell::file_open::is_plain_segment;
 use crate::vault::note_file::read_note_lossy;
 
 /// Lazily loaded sets of `(owner, source)` holding parts of a specific extraction method, shared
@@ -119,8 +120,9 @@ impl FileTextRunner {
             if self.stopped() {
                 break;
             }
-            let rel_dir = attach_root.join(note_id);
-            let dir_stamp = resolver.dir_stamp_if_direct(&rel_dir);
+            let dir_stamp = is_plain_segment(note_id)
+                .then(|| resolver.dir_stamp_if_direct(&attach_root.join(note_id)))
+                .flatten();
 
             if let Some(dir_stamp) = dir_stamp.as_ref()
                 && let Some(cached) = cache.entries.get(note_id)

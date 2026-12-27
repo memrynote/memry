@@ -16,7 +16,7 @@
 use std::collections::HashMap;
 use std::fs::Metadata;
 use std::io;
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
@@ -185,9 +185,9 @@ fn win_time_settled(filetime_100ns: u64, scan_started: SystemTime) -> bool {
         return false;
     };
     let Some(unix_100ns) = filetime_100ns.checked_sub(WINDOWS_EPOCH_TO_UNIX_100NS) else {
-        return true;
+        return false;
     };
-    let margin = if unix_100ns % 10_000_000 == 0 {
+    let margin = if unix_100ns.is_multiple_of(10_000_000) {
         RACY_MARGIN_COARSE_FS_MS
     } else {
         RACY_MARGIN_NS_FS_MS
@@ -268,48 +268,34 @@ impl FastResolver {
         if rel_dir.as_os_str().is_empty() {
             return true;
         }
-        if let Some(&safe) = self.safe_dirs.get(rel_dir) {
+        let Some((parent, last)) = split_strict_rel(rel_dir) else {
+            return false;
+        };
+        let clean = parent.join(last);
+        if let Some(&safe) = self.safe_dirs.get(&clean) {
             return safe;
         }
-        let safe = (|| -> bool {
-            let mut components = rel_dir.components();
-            let Some(Component::Normal(last)) = components.next_back() else {
-                return false;
-            };
-            if !last.to_str().is_some_and(is_plain_segment) {
-                return false;
-            }
-            let parent = components.as_path();
-            if !self.is_safe_dir(parent) {
-                return false;
-            }
-            std::fs::symlink_metadata(self.vault_path.join(rel_dir))
-                .is_ok_and(|meta| !is_link_or_reparse(&meta) && meta.file_type().is_dir())
-        })();
-        self.safe_dirs.insert(rel_dir.to_path_buf(), safe);
+        let safe = self.is_safe_dir(&parent)
+            && std::fs::symlink_metadata(self.vault_path.join(&clean))
+                .is_ok_and(|meta| !is_link_or_reparse(&meta) && meta.file_type().is_dir());
+        self.safe_dirs.insert(clean, safe);
         safe
     }
 
     /// Returns `Some(DirStamp)` iff `rel_dir` is a verified direct non-symlink directory inside
     /// `vault_path`, and records it in `safe_dirs`.
     pub(super) fn dir_stamp_if_direct(&mut self, rel_dir: &Path) -> Option<DirStamp> {
-        let mut components = rel_dir.components();
-        let Component::Normal(last) = components.next_back()? else {
-            return None;
-        };
-        if !last.to_str().is_some_and(is_plain_segment) {
+        let (parent, last) = split_strict_rel(rel_dir)?;
+        if !self.is_safe_dir(&parent) {
             return None;
         }
-        let parent = components.as_path();
-        if !self.is_safe_dir(parent) {
-            return None;
-        }
-        let meta = std::fs::symlink_metadata(self.vault_path.join(rel_dir)).ok()?;
+        let clean = parent.join(last);
+        let meta = std::fs::symlink_metadata(self.vault_path.join(&clean)).ok()?;
         if is_link_or_reparse(&meta) || !meta.file_type().is_dir() {
-            self.safe_dirs.insert(rel_dir.to_path_buf(), false);
+            self.safe_dirs.insert(clean, false);
             return None;
         }
-        self.safe_dirs.insert(rel_dir.to_path_buf(), true);
+        self.safe_dirs.insert(clean, true);
         Some(DirStamp::from_metadata(&meta))
     }
 
@@ -317,10 +303,10 @@ impl FastResolver {
     /// vault directory that `read_note_lossy` would not reject for size or hard links.
     pub(super) fn note_stamp_if_direct(&mut self, rel: &str) -> Option<FileStamp> {
         let (parent, name) = split_plain_rel(rel)?;
-        if !self.is_safe_dir(parent) {
+        if !self.is_safe_dir(&parent) {
             return None;
         }
-        let meta = std::fs::symlink_metadata(self.vault_path.join(parent).join(name)).ok()?;
+        let meta = std::fs::symlink_metadata(self.vault_path.join(&parent).join(name)).ok()?;
         if is_link_or_reparse(&meta) || !meta.file_type().is_file() || meta.len() > MAX_NOTE_BYTES {
             return None;
         }
@@ -338,9 +324,9 @@ impl FastResolver {
     /// every component along `rel` is a regular non-symlink entry inside the vault.
     pub(super) fn file_signature_for(&mut self, rel: &str) -> io::Result<Option<Signature>> {
         if let Some((parent, name)) = split_plain_rel(rel)
-            && self.is_safe_dir(parent)
+            && self.is_safe_dir(&parent)
         {
-            match std::fs::symlink_metadata(self.vault_path.join(parent).join(name)) {
+            match std::fs::symlink_metadata(self.vault_path.join(&parent).join(name)) {
                 Ok(meta) if !is_link_or_reparse(&meta) && meta.file_type().is_file() => {
                     return Ok(signature_from_metadata(&meta));
                 }
@@ -359,21 +345,36 @@ impl FastResolver {
     }
 }
 
-/// Splits a plain vault-relative path with no `.` or `..` segments into `(parent, file_name)`.
-fn split_plain_rel(rel: &str) -> Option<(&Path, &str)> {
+/// Rejects trailing separators, `.`, `..`, roots, and non-plain segments, then returns the
+/// rebuilt `(parent, leaf)` so `symlink_metadata` never receives a trailing `/` or `/.` (which
+/// follows a symlink on POSIX).
+fn split_strict_rel(path: &Path) -> Option<(PathBuf, &str)> {
+    let raw = path.to_str()?;
+    if raw.is_empty() || raw.ends_with(['/', '\\']) || raw.contains('\0') {
+        return None;
+    }
+    let mut parts: Vec<&str> = Vec::new();
+    for part in raw.split(['/', '\\']) {
+        if !is_plain_segment(part) {
+            return None;
+        }
+        parts.push(part);
+    }
+    let leaf = parts.pop()?;
+    let mut parent = PathBuf::new();
+    for seg in parts {
+        parent.push(seg);
+    }
+    Some((parent, leaf))
+}
+
+/// Splits a strict plain vault-relative path with no `.`, `..`, or trailing separator into
+/// `(parent, file_name)`.
+fn split_plain_rel(rel: &str) -> Option<(PathBuf, &str)> {
     if !is_plain_relative(rel) {
         return None;
     }
-    let path = Path::new(rel);
-    let mut components = path.components();
-    let Component::Normal(file_name) = components.next_back()? else {
-        return None;
-    };
-    let name = file_name.to_str()?;
-    if !is_plain_segment(name) {
-        return None;
-    }
-    Some((components.as_path(), name))
+    split_strict_rel(Path::new(rel))
 }
 
 #[cfg(test)]
@@ -440,6 +441,27 @@ mod tests {
             resolver
                 .dir_stamp_if_direct(Path::new("attachments/n1"))
                 .is_none()
+        );
+        // Trailing slash or `/.` must not bypass `lstat` symlink checks on POSIX.
+        assert!(!resolver.is_safe_dir(Path::new("attachments/n1/")));
+        assert!(!resolver.is_safe_dir(Path::new("attachments/n1/.")));
+        assert!(
+            resolver
+                .dir_stamp_if_direct(Path::new("attachments/n1/"))
+                .is_none()
+        );
+        assert!(
+            resolver
+                .dir_stamp_if_direct(Path::new("attachments/n1/."))
+                .is_none()
+        );
+        assert_eq!(
+            resolver
+                .file_signature_for("attachments/n1/./leak.pdf")
+                .unwrap()
+                .expect("outside dot path")
+                .signature,
+            OUTSIDE_VAULT
         );
     }
 
