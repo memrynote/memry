@@ -14,6 +14,7 @@ pub mod agent;
 pub mod engine;
 pub mod guard;
 pub mod inline;
+pub mod invalid_chunks;
 mod lookup;
 pub mod model;
 pub mod morph;
@@ -30,6 +31,7 @@ pub use guard::{
     BUDGET_WINDOW, CONSECUTIVE_FAILURE_LIMIT, FoldLimits, PauseReason, PauseState,
     SUMMARIZE_PAUSED_KEY, WINDOW_CHUNK_LIMIT,
 };
+pub use invalid_chunks::SUMMARIZE_INVALID_CHUNKS_KEY;
 
 /// Notes at or under this many words never fold (`FOLD_MIN_WORDS`).
 pub const FOLD_MIN_WORDS: u32 = 150;
