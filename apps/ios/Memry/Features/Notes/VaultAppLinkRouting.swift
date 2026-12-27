@@ -52,7 +52,7 @@ extension AppLink {
     /// built `browse` and `capture` on a cold start.
     var waitsForSettingsScope: Bool {
         switch destination {
-        case .search, .capture, .newNote: true
+        case .search, .capture, .newNote, .pdfHighlight: true
         default: false
         }
     }

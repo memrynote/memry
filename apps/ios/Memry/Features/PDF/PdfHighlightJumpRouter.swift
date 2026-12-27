@@ -236,6 +236,17 @@ struct PdfHighlightJumpPresenter: ViewModifier {
 
     private func resolveLocalFileURL(for source: PdfHighlightSource) async -> URL? {
         guard let reader = browse?.reader else { return nil }
+        return await PdfHighlightSource.resolveLocalURL(for: source, reader: reader)
+    }
+}
+
+extension PdfHighlightSource {
+    /// Resolves the intact on-disk URL for a PDF file-note or attachment from
+    /// the vault reader after a download completes (Paper H5 State 3).
+    static func resolveLocalURL(
+        for source: PdfHighlightSource,
+        reader: any NotesReading
+    ) async -> URL? {
         switch source.kind {
         case .fileNote:
             if let file = try? await reader.file(id: source.sourceId),

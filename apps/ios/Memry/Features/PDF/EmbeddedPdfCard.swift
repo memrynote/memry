@@ -18,6 +18,7 @@ struct EmbeddedPdfCard: View {
     @Environment(\.requestVaultSync) private var requestVaultSync
 
     @State private var highlights: [ResolvedPdfHighlight] = []
+    @State private var loadedDocument: PDFDocument?
     @State private var pageInputs: [PdfPageTextInput] = []
     @State private var currentPage = 1
     @State private var totalPages = 1
@@ -40,6 +41,7 @@ struct EmbeddedPdfCard: View {
                     interactive: false,
                     jumpTarget: nil,
                     onDocumentLoaded: { document in
+                        loadedDocument = document
                         totalPages = max(1, document.pageCount)
                         pageInputs = PdfAnchorBridge.extractPageInputs(from: document)
                         Task { await loadHighlights() }
@@ -148,7 +150,11 @@ struct EmbeddedPdfCard: View {
         guard let records = try? await store.listForSource(
             sourceKind: source.kind, sourceId: source.sourceId
         ) else { return }
-        highlights = PdfAnchorBridge.resolveHighlights(records, pageInputs: pageInputs)
+        highlights = PdfAnchorBridge.resolveHighlights(
+            records,
+            document: loadedDocument,
+            pageInputs: pageInputs
+        )
     }
 }
 
@@ -158,6 +164,7 @@ struct WaitingPdfAttachmentCard: View {
     let source: PdfHighlightSource
     let label: String
     let detail: String
+    var onDownload: (() -> Void)? = nil
 
     @Environment(\.vaultBrowse) private var browse
     @Environment(\.pdfHighlights) private var envHighlights
@@ -215,7 +222,9 @@ struct WaitingPdfAttachmentCard: View {
 
                     HStack(spacing: Tokens.Space.small) {
                         Button {
-                            if let downloads {
+                            if let onDownload {
+                                onDownload()
+                            } else if let downloads {
                                 Task { await downloads.fetchWaitingAttachments(tryAgain: true) }
                             } else {
                                 openingReader = true
@@ -274,15 +283,36 @@ struct WaitingPdfAttachmentCard: View {
                 sourceKind: source.kind, sourceId: source.sourceId
             ))?.filter { $0.deletedAt == nil } ?? []
         }
-        .fullScreenCover(isPresented: $openingReader) {
+        .fullScreenCover(isPresented: $openingReader, onDismiss: {
+            Task { await refreshParentAfterDownload() }
+        }) {
             PdfReaderView(
                 source: source,
                 store: highlightStore,
                 filler: browse?.filler,
                 initialPage: highlights.first.map { Int($0.page) },
                 initialHighlightId: highlights.first?.id,
-                requestSync: requestVaultSync
+                requestSync: requestVaultSync,
+                resolveLocalURL: { await resolveDownloadedURL() }
             )
+        }
+    }
+
+    private func resolveDownloadedURL() async -> URL? {
+        guard let reader = browse?.reader else { return nil }
+        let url = await PdfHighlightSource.resolveLocalURL(for: source, reader: reader)
+        if url != nil {
+            await refreshParentAfterDownload()
+        }
+        return url
+    }
+
+    private func refreshParentAfterDownload() async {
+        guard let downloads else { return }
+        if source.kind == .fileNote {
+            await downloads.loadFile()
+        } else {
+            await downloads.refreshAttachments()
         }
     }
 }

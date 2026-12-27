@@ -106,6 +106,9 @@ struct NoteAttachmentView: View {
     var remove: ((String) async -> Void)?
     var pdfSourceKind: SourceKind = .attachment
     var pdfSourceId: String? = nil
+    var pdfAttachmentId: String? = nil
+    var pdfRemoteSize: Int64? = nil
+    var pdfDownload: (() -> Void)? = nil
 
     @State private var previewing: URL?
     @State private var previewWidth: CGFloat = 0
@@ -165,19 +168,20 @@ struct NoteAttachmentView: View {
         case .waiting, .waitingFor:
             let detailText = measured.map { String(localized: "\($0) · not downloaded yet") }
                 ?? String(localized: "Not downloaded yet")
-            if isPDFName, let resolvedSourceId = pdfSourceId ?? binding.attachmentId {
+            if isPDFName, let resolvedSourceId = pdfSourceId ?? pdfAttachmentId ?? binding.attachmentId {
                 WaitingPdfAttachmentCard(
                     source: PdfHighlightSource(
                         kind: pdfSourceKind,
                         sourceId: resolvedSourceId,
                         ownerNoteId: pdfSourceKind == .attachment ? pdfOwnerNoteId : nil,
-                        attachmentId: binding.attachmentId,
+                        attachmentId: pdfAttachmentId ?? binding.attachmentId,
                         filename: label,
                         fileURL: nil,
-                        remoteSize: size.flatMap(Int64.init)
+                        remoteSize: pdfRemoteSize ?? size.flatMap(Int64.init)
                     ),
                     label: label,
-                    detail: detailText
+                    detail: detailText,
+                    onDownload: pdfDownload
                 )
             } else {
                 WaitingAttachment(

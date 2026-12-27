@@ -164,6 +164,7 @@ struct PdfHighlightTests {
         let pageInputs = PdfAnchorBridge.extractPageInputs(from: document)
         let resolved = PdfAnchorBridge.resolveHighlights(
             [textHighlight, areaHighlight],
+            document: document,
             pageInputs: pageInputs
         )
         #expect(resolved.count == 2)
@@ -197,6 +198,134 @@ struct PdfHighlightTests {
         page2.addAnnotation(overlay)
         let hashAfter = try Self.sha256Hex(of: pdfURL)
         #expect(hashAfter == hashBefore)
+    }
+
+    @Test("mid-line phrase highlight stays tight to the phrase width rather than expanding to the full line")
+    func mid_line_phrase_highlight_keeps_tight_width() async throws {
+        let env = try ScratchVault()
+        let pdfURL = try Self.makeSamplePDF(in: env.directory)
+        let document = try #require(PDFDocument(url: pdfURL))
+        let pageInputs = PdfAnchorBridge.extractPageInputs(from: document)
+
+        let fullLineSelection = try #require(
+            document.findString(
+                "We censused 480 seedlings across twelve gaps after the dry season.",
+                withOptions: []
+            ).first
+        )
+        let fullLineDraft = try #require(PdfAnchorBridge.extractSelection(fullLineSelection, in: document))
+        let fullLineWidth = try #require(fullLineDraft.rects.first).width
+
+        let phraseSelection = try #require(document.findString("480 seedlings", withOptions: []).first)
+        let phraseDraft = try #require(PdfAnchorBridge.extractSelection(phraseSelection, in: document))
+        let expectedWidth = try #require(phraseDraft.rects.first).width
+        #expect(expectedWidth < fullLineWidth * 0.35)
+
+        let localRecord = try await env.highlights.create(
+            input: CreatePdfHighlightInput(
+                kind: .text,
+                color: .yellow,
+                sourceKind: .attachment,
+                sourceId: "att-tight",
+                ownerNoteId: "note-1",
+                sourceFilename: "forest-ecology.pdf",
+                page: phraseDraft.page,
+                quote: phraseDraft.quote,
+                prefix: phraseDraft.prefix,
+                suffix: phraseDraft.suffix,
+                rects: phraseDraft.rects,
+                anchorState: .anchored
+            )
+        )
+        // Cross-engine synced highlight with empty rects must still resolve tight sub-line rects.
+        var syncedWithoutRects = localRecord
+        syncedWithoutRects.id = "hl-synced-tight"
+        syncedWithoutRects.rects = []
+
+        let resolved = PdfAnchorBridge.resolveHighlights(
+            [localRecord, syncedWithoutRects],
+            document: document,
+            pageInputs: pageInputs
+        )
+        for item in resolved {
+            let rect = try #require(item.rects.first)
+            #expect(item.page == 2)
+            #expect(rect.width < fullLineWidth * 0.35)
+            #expect(abs(rect.width - expectedWidth) < 0.02)
+        }
+    }
+
+    @MainActor
+    @Test("H5 State 3 downloadPdf transitions source.fileURL to local PDF and surfaces error when missing")
+    func download_pdf_transitions_missing_bytes_to_local_url_and_surfaces_error() async throws {
+        let env = try ScratchVault()
+        let pdfURL = try Self.makeSamplePDF(in: env.directory)
+        let missingSource = PdfHighlightSource(
+            kind: .attachment,
+            sourceId: "att-missing",
+            ownerNoteId: "note-1",
+            attachmentId: "att-missing",
+            filename: "forest-ecology.pdf",
+            fileURL: nil,
+            remoteSize: 3_200_000
+        )
+
+        let incompleteFiller = PdfDownloadTestFiller(
+            summary: AttachmentFetchSummary(downloaded: false, deferred: true, bytes: 0, localPath: nil)
+        )
+        let stuckVM = PdfReaderViewModel(
+            source: missingSource,
+            store: env.highlights,
+            filler: incompleteFiller
+        )
+        await stuckVM.downloadPdf { nil }
+        #expect(stuckVM.source.fileURL == nil)
+        #expect(stuckVM.downloadError != nil)
+        #expect(!stuckVM.isDownloadingPdf)
+
+        let okFiller = PdfDownloadTestFiller(
+            summary: AttachmentFetchSummary(downloaded: true, deferred: false, bytes: 4096, localPath: "forest-ecology.pdf")
+        )
+        let vm = PdfReaderViewModel(
+            source: missingSource,
+            store: env.highlights,
+            filler: okFiller
+        )
+        await vm.downloadPdf { pdfURL }
+        #expect(vm.source.fileURL == pdfURL)
+        #expect(vm.downloadError == nil)
+        #expect(!vm.isDownloadingPdf)
+    }
+
+    @MainActor
+    @Test("in-PDF find emits distinct deduplication tokens per step and clears on empty query")
+    func find_target_tokens_deduplicate_per_step() throws {
+        let env = try ScratchVault()
+        let pdfURL = try Self.makeSamplePDF(in: env.directory)
+        let document = try #require(PDFDocument(url: pdfURL))
+        let source = PdfHighlightSource(
+            kind: .fileNote,
+            sourceId: "file-1",
+            ownerNoteId: nil,
+            attachmentId: nil,
+            filename: "forest-ecology.pdf",
+            fileURL: pdfURL,
+            remoteSize: nil
+        )
+        let vm = PdfReaderViewModel(source: source, store: env.highlights)
+        vm.documentLoaded(document)
+        vm.findQuery = "the"
+        vm.runFind()
+
+        let first = try #require(vm.activeFindTarget)
+        #expect(vm.findMatches.count >= 2)
+        vm.stepFind(by: 1)
+        let second = try #require(vm.activeFindTarget)
+        #expect(second.token != first.token)
+
+        vm.findQuery = ""
+        vm.runFind()
+        #expect(vm.activeFindTarget == nil)
     }
 
     // MARK: - Offline Comment Lifecycle, Recolor, Soft-Delete & Undo
@@ -346,6 +475,7 @@ struct PdfHighlightTests {
         let url = try #require(URL(string: "memry://pdf-highlight/hl-42"))
         let parsed = try #require(AppLink(url: url))
         #expect(parsed == AppLink(destination: .pdfHighlight(id: "hl-42")))
+        #expect(parsed.waitsForSettingsScope)
         #expect(parsed.url.absoluteString == "memry://pdf-highlight/hl-42")
         #expect(PdfAnchorBridge.parseHighlightId(from: url) == "hl-42")
 
@@ -400,6 +530,25 @@ struct PdfHighlightTests {
 private final class OfflineReachability: Reachability, @unchecked Sendable {
     func current() -> Reachable { .offline }
     func observe(observer: ReachabilityObserver) {}
+}
+
+private final class PdfDownloadTestFiller: VaultFilling, @unchecked Sendable {
+    let summary: AttachmentFetchSummary
+
+    init(summary: AttachmentFetchSummary) {
+        self.summary = summary
+    }
+
+    func isFirstSyncComplete() async throws -> Bool { true }
+    func firstSync(progress: @escaping @MainActor @Sendable (SyncProgress) -> Void) async throws -> FirstSyncSummary {
+        .none
+    }
+    func pullNoteBody(noteId: String) async throws -> BodyFetchSummary {
+        BodyFetchSummary(updates: 0, baselines: 0, stopped: false)
+    }
+    func fetchAttachment(attachmentId: String, reachable: Reachable) async throws -> AttachmentFetchSummary {
+        summary
+    }
 }
 
 private struct FailingPdfHighlightsStore: PdfHighlightsStoring {

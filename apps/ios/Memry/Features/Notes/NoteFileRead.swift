@@ -69,11 +69,14 @@ struct NoteFileView: View {
                     url: name,
                     name: name,
                     size: nil,
-                    mimeType: file.mimeType ?? file.attachment?.mimeType,
+                    mimeType: file.mimeType ?? file.attachment?.mimeType ?? (file.fileType == "pdf" ? "application/pdf" : nil),
                     caption: nil,
                     resolve: resolve,
                     pdfSourceKind: .fileNote,
-                    pdfSourceId: noteId
+                    pdfSourceId: noteId,
+                    pdfAttachmentId: file.attachmentId,
+                    pdfRemoteSize: file.attachment?.remoteSize,
+                    pdfDownload: retry
                 )
             }
             switch fetch {

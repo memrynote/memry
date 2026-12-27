@@ -169,10 +169,12 @@ enum PdfAnchorBridge {
     }
 
     /// Resolves persisted/synced highlights against a loaded `PDFDocument` via
-    /// `MemryCore.matchPdfHighlightAnchor`, preserving area highlights and
-    /// fallback coordinates when text extraction is unavailable (scanned pages).
+    /// `MemryCore.matchPdfHighlightAnchor`, preserving tight sub-line character
+    /// bounds for text highlights and fallback coordinates for area or scanned
+    /// highlights.
     static func resolveHighlights(
         _ records: [PdfHighlightRecord],
+        document: PDFDocument? = nil,
         pageInputs: [PdfPageTextInput]
     ) -> [ResolvedPdfHighlight] {
         records.filter { $0.deletedAt == nil }.map { record in
@@ -202,7 +204,17 @@ enum PdfAnchorBridge {
             )
             let match = matchPdfHighlightAnchor(query: query, pages: pageInputs)
             if let best = match.best {
-                let rects = best.rects.isEmpty ? record.rects : best.rects
+                let tightRects = document.flatMap {
+                    matchedSelectionRects(for: best, in: $0)
+                }
+                let rects: [NormalizedRect]
+                if let tightRects, !tightRects.isEmpty {
+                    rects = tightRects
+                } else if best.page == record.page, !record.rects.isEmpty {
+                    rects = record.rects
+                } else {
+                    rects = best.rects.isEmpty ? record.rects : best.rects
+                }
                 return ResolvedPdfHighlight(
                     record: record,
                     page: best.page,
@@ -217,6 +229,45 @@ enum PdfAnchorBridge {
                 state: match.state
             )
         }
+    }
+
+    /// Resolves exact sub-line PDFKit selection rects for a matched scalar
+    /// range (`charStart..<charEnd`) on `candidate.page`.
+    private static func matchedSelectionRects(
+        for candidate: PdfAnchorCandidate,
+        in document: PDFDocument
+    ) -> [NormalizedRect]? {
+        let pageIndex = Int(candidate.page) - 1
+        guard pageIndex >= 0, pageIndex < document.pageCount,
+              let page = document.page(at: pageIndex),
+              let pageText = page.string,
+              !pageText.isEmpty
+        else { return nil }
+
+        let scalars = pageText.unicodeScalars
+        let startOffset = Int(candidate.charStart)
+        let endOffset = Int(candidate.charEnd)
+        guard startOffset >= 0, endOffset > startOffset,
+              let startIdx = scalars.index(scalars.startIndex, offsetBy: startOffset, limitedBy: scalars.endIndex),
+              let endIdx = scalars.index(scalars.startIndex, offsetBy: endOffset, limitedBy: scalars.endIndex)
+        else { return nil }
+
+        let nsRange = NSRange(startIdx ..< endIdx, in: pageText)
+        guard nsRange.location != NSNotFound, nsRange.length > 0,
+              let selection = page.selection(for: nsRange)
+        else { return nil }
+
+        let cropBox = page.bounds(for: .cropBox)
+        let rotation = page.rotation
+        let lineSelections = selection.selectionsByLine().filter { $0.pages.contains(page) }
+        let lineRects: [CGRect] = lineSelections.isEmpty
+            ? [selection.bounds(for: page)]
+            : lineSelections.map { $0.bounds(for: page) }
+        let rects = lineRects
+            .filter { $0.width > 0.5 && $0.height > 0.5 }
+            .map { normalize(rect: $0, cropBox: cropBox, rotationDegrees: rotation) }
+            .filter { $0.width > 0 && $0.height > 0 }
+        return rects.isEmpty ? nil : rects
     }
 
     // MARK: - Helpers

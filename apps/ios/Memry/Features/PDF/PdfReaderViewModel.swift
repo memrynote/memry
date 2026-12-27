@@ -41,7 +41,7 @@ final class PdfReaderViewModel {
     var findQuery = ""
     private(set) var findMatches: [PDFSelection] = []
     private(set) var findIndex: Int = 0
-    var activeFindSelection: PDFSelection?
+    var activeFindTarget: PdfFindTarget?
 
     // Sheets, errors, and toasts
     var commentSheet: PdfCommentSheetState?
@@ -148,7 +148,11 @@ final class PdfReaderViewModel {
     }
 
     private func recomputeResolved() {
-        resolved = PdfAnchorBridge.resolveHighlights(records, pageInputs: cachedPageInputs)
+        resolved = PdfAnchorBridge.resolveHighlights(
+            records,
+            document: loadedDocument,
+            pageInputs: cachedPageInputs
+        )
             .sorted { lhs, rhs in
                 if lhs.page != rhs.page { return lhs.page < rhs.page }
                 let ly = lhs.rects.first?.y ?? 0
@@ -334,32 +338,51 @@ final class PdfReaderViewModel {
         guard !needle.isEmpty, let document = loadedDocument else {
             findMatches = []
             findIndex = 0
-            activeFindSelection = nil
+            activeFindTarget = nil
             return
         }
         findMatches = document.findString(needle, withOptions: [.caseInsensitive])
         findIndex = 0
-        activeFindSelection = findMatches.first
+        activeFindTarget = findMatches.first.map(PdfFindTarget.init)
     }
 
     func stepFind(by delta: Int) {
         guard !findMatches.isEmpty else { return }
         findIndex = (findIndex + delta + findMatches.count) % findMatches.count
-        activeFindSelection = findMatches[findIndex]
+        activeFindTarget = PdfFindTarget(selection: findMatches[findIndex])
     }
 
     // MARK: - Missing PDF Download (H5 State 3)
 
     func downloadPdf(resolveURL: @escaping () async -> URL?) async {
-        guard let filler, let attachmentId = source.attachmentId, !isDownloadingPdf else { return }
+        guard !isDownloadingPdf else { return }
+        guard let filler, let attachmentId = source.attachmentId else {
+            downloadError = UserFacingError(
+                code: "pdf.downloadUnavailable",
+                title: String(localized: "Couldn't download this PDF."),
+                guidance: String(localized: "Reconnect or open the note again to try downloading."),
+                recourse: .retry,
+                isUserVisible: true
+            )
+            return
+        }
         isDownloadingPdf = true
         downloadError = nil
         do {
-            _ = try await filler.fetchAttachment(attachmentId: attachmentId, reachable: .wifi)
+            let summary = try await filler.fetchAttachment(attachmentId: attachmentId, reachable: .wifi)
             if let local = await resolveURL() {
                 source.fileURL = local
+                isDownloadingPdf = false
+                return
             }
             isDownloadingPdf = false
+            downloadError = UserFacingError(
+                code: summary.downloaded ? "pdf.missingLocalBytes" : "pdf.downloadIncomplete",
+                title: String(localized: "Couldn't open the downloaded PDF."),
+                guidance: String(localized: "Check your connection and try again."),
+                recourse: .retry,
+                isUserVisible: true
+            )
         } catch {
             isDownloadingPdf = false
             downloadError = ErrorMapping.userFacing(error)

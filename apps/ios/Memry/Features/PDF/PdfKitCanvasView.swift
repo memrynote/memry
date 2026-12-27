@@ -20,6 +20,22 @@ struct PdfJumpTarget: Equatable {
     }
 }
 
+/// Tokenized in-PDF find navigation request so each match jumps once and never
+/// hijacks later scrolls, highlight taps, or user text selections.
+struct PdfFindTarget: Equatable {
+    let token: UUID
+    let selection: PDFSelection
+
+    init(selection: PDFSelection) {
+        self.token = UUID()
+        self.selection = selection
+    }
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.token == rhs.token
+    }
+}
+
 /// SwiftUI bridge around `AnnotatablePDFView`.
 struct PdfKitCanvasView: UIViewRepresentable {
     let url: URL
@@ -29,7 +45,7 @@ struct PdfKitCanvasView: UIViewRepresentable {
     let nightMode: Bool
     let interactive: Bool
     let jumpTarget: PdfJumpTarget?
-    var findSelection: PDFSelection?
+    var findTarget: PdfFindTarget?
     var onDocumentLoaded: ((PDFDocument) -> Void)?
     var onPageChanged: ((Int, Int) -> Void)?
     var onSelectionChanged: ((PdfSelectionDraft?) -> Void)?
@@ -63,10 +79,7 @@ struct PdfKitCanvasView: UIViewRepresentable {
         coordinator.updateNightMode(nightMode, in: view)
         coordinator.syncOverlays(in: view)
         coordinator.applyJumpIfNeeded(jumpTarget, in: view)
-        if let findSelection {
-            view.setCurrentSelection(findSelection, animate: true)
-            view.go(to: findSelection)
-        }
+        coordinator.applyFindIfNeeded(findTarget, in: view)
     }
 
     static func dismantleUIView(_ view: AnnotatablePDFView, coordinator: Coordinator) {
@@ -80,6 +93,7 @@ struct PdfKitCanvasView: UIViewRepresentable {
         private lazy var documentDelegate = NightModePDFDocumentDelegate(nightModeBox: nightModeBox)
         private var loadedURL: URL?
         private var lastJumpToken: UUID?
+        private var lastFindToken: UUID?
         private var lastOverlayKey: OverlayKey?
         private var observers: [NSObjectProtocol] = []
         private weak var pdfView: AnnotatablePDFView?
@@ -227,6 +241,14 @@ struct PdfKitCanvasView: UIViewRepresentable {
             } else {
                 view.go(to: page)
             }
+            Task { @MainActor [weak self] in self?.reportPage() }
+        }
+
+        func applyFindIfNeeded(_ target: PdfFindTarget?, in view: AnnotatablePDFView) {
+            guard let target, target.token != lastFindToken else { return }
+            lastFindToken = target.token
+            view.setCurrentSelection(target.selection, animate: true)
+            view.go(to: target.selection)
             Task { @MainActor [weak self] in self?.reportPage() }
         }
 

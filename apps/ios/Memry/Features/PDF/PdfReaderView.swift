@@ -146,7 +146,7 @@ struct PdfReaderView: View {
                         nightMode: isNightReading,
                         interactive: true,
                         jumpTarget: model.jumpTarget,
-                        findSelection: model.activeFindSelection,
+                        findTarget: model.activeFindTarget,
                         onDocumentLoaded: { model.documentLoaded($0) },
                         onPageChanged: { current, total in
                             model.currentPage = current
