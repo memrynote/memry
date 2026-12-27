@@ -42,6 +42,7 @@ vi.mock('../../../../generated/bindings', async () => {
     commands: {
       ...actual.commands,
       authRequestOtp: vi.fn<Commands['authRequestOtp']>().mockResolvedValue({ expiresIn: 60 }),
+      authResendOtp: vi.fn<Commands['authResendOtp']>().mockResolvedValue({ expiresIn: 60 }),
       authVerifyOtp: vi.fn<Commands['authVerifyOtp']>(),
       authCancelOtp: vi.fn<Commands['authCancelOtp']>(),
       authInitOauth: initOAuth,
@@ -133,6 +134,78 @@ it.each(['success', 'failure'])(
     await waitFor(() =>
       expect(screen.getByLabelText('Authentication status')).toHaveTextContent(/^authenticated$/)
     )
+  }
+)
+
+it.each(['success', 'failure'])(
+  'ignores a delayed resend %s after returning to email entry and leaves a fresh attempt intact',
+  async (outcome) => {
+    const user = userEvent.setup()
+    const pendingResend = Promise.withResolvers<{ expiresIn: number }>()
+    const verified: AuthOtpVerified = {
+      isNewUser: false,
+      needsSetup: false,
+      needsRecoveryInput: false,
+      deviceId: 'known-device',
+      isPaid: false,
+      encryptionState: 'ready'
+    }
+    vi.mocked(commands.authRequestOtp).mockResolvedValue({ expiresIn: 0 })
+    vi.mocked(commands.authResendOtp)
+      .mockReturnValueOnce(pendingResend.promise)
+      .mockResolvedValue({ expiresIn: 45 })
+    vi.mocked(commands.authCancelOtp).mockResolvedValue(null)
+    vi.mocked(commands.authVerifyOtp).mockResolvedValue(verified)
+    renderSignIn()
+
+    await user.type(await screen.findByLabelText('Email address'), 'first@example.invalid')
+    await user.click(screen.getByRole('button', { name: 'Continue' }))
+    await user.click(await screen.findByRole('button', { name: 'Resend code' }))
+    await user.click(screen.getByRole('button', { name: 'Use a different email' }))
+    await waitFor(() => expect(screen.getByLabelText('Email address')).toBeEnabled())
+
+    await act(async () => {
+      if (outcome === 'success') pendingResend.resolve({ expiresIn: 60 })
+      else pendingResend.reject(new Error('Rate limited'))
+    })
+
+    // Must stay on email entry, never reopen OTP without an email or surface a stale error.
+    expect(screen.getByLabelText('Email address')).toBeEnabled()
+    expect(screen.queryByLabelText('6-digit verification code')).not.toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(screen.getByLabelText('Authentication status')).toHaveTextContent(/^unauthenticated$/)
+
+    // A second delayed resend that settles after a new email attempt has already started
+    // must also leave the new attempt untouched, and valid resend + single verify must succeed.
+    const staleForNewAttempt = Promise.withResolvers<{ expiresIn: number }>()
+    vi.mocked(commands.authResendOtp)
+      .mockReturnValueOnce(staleForNewAttempt.promise)
+      .mockResolvedValueOnce({ expiresIn: 45 })
+
+    await user.type(screen.getByLabelText('Email address'), 'second@example.invalid')
+    await user.click(screen.getByRole('button', { name: 'Continue' }))
+    await user.click(await screen.findByRole('button', { name: 'Resend code' }))
+    await user.click(screen.getByRole('button', { name: 'Use a different email' }))
+    await waitFor(() => expect(screen.getByLabelText('Email address')).toBeEnabled())
+
+    await user.type(screen.getByLabelText('Email address'), 'third@example.invalid')
+    await user.click(screen.getByRole('button', { name: 'Continue' }))
+    expect(await screen.findByLabelText('6-digit verification code')).toBeEnabled()
+
+    await act(async () => {
+      if (outcome === 'success') staleForNewAttempt.resolve({ expiresIn: 99 })
+      else staleForNewAttempt.reject(new Error('Stale resend error'))
+    })
+
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(screen.getByText(/third@example\.invalid/)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Resend code' }))
+    await waitFor(() => expect(commands.authResendOtp).toHaveBeenCalledTimes(3))
+    await user.type(screen.getByLabelText('6-digit verification code'), '654321')
+    await waitFor(() =>
+      expect(screen.getByLabelText('Authentication status')).toHaveTextContent(/^authenticated$/)
+    )
+    expect(commands.authVerifyOtp).toHaveBeenCalledExactlyOnceWith('654321')
   }
 )
 

@@ -50,7 +50,7 @@ interface AuthContextValue {
   requestOtp: (email: string) => Promise<{ expiresIn?: number }>
   verifyOtp: (code: string) => Promise<VerifyOtpResult | null>
   cancelOtp: () => Promise<void>
-  resendOtp: () => Promise<{ expiresIn?: number }>
+  resendOtp: () => Promise<{ expiresIn?: number } | null>
   oauthSession: InitOAuthResult | null
   isOAuthBusy: boolean
   initOAuth: () => Promise<InitOAuthResult | null>
@@ -105,7 +105,15 @@ interface SignInOutcomeInput {
 export const AuthProvider = ({ children }: AuthProviderProps): React.JSX.Element => {
   const [state, dispatch] = useReducer(authReducer, initialState)
   const activeVerification = useRef<symbol | null>(null)
+  const activeResend = useRef<symbol | null>(null)
+  const otpAttempt = useRef(0)
   const cancellingOtp = useRef(false)
+
+  const invalidateOtpAttempt = useCallback(() => {
+    otpAttempt.current += 1
+    activeVerification.current = null
+    activeResend.current = null
+  }, [])
 
   const applySignInOutcome = useCallback(
     async (
@@ -240,6 +248,7 @@ export const AuthProvider = ({ children }: AuthProviderProps): React.JSX.Element
       if (!isSessionEndedReason(reason)) return
       superseded = true
       sessionEndedRef.current = true
+      invalidateOtpAttempt()
       dispatch({ type: 'RESET_AUTH' })
     })
 
@@ -301,7 +310,7 @@ export const AuthProvider = ({ children }: AuthProviderProps): React.JSX.Element
       superseded = true
       unsubscribe()
     }
-  }, [])
+  }, [invalidateOtpAttempt])
 
   // A fresh token or a sync that finished after this window showed the user
   // as signed out proves main still holds a live session.
@@ -377,6 +386,7 @@ export const AuthProvider = ({ children }: AuthProviderProps): React.JSX.Element
   const requestOtp = useCallback(
     async (email: string): Promise<{ expiresIn?: number }> => {
       cancelOAuth()
+      invalidateOtpAttempt()
       dispatch({ type: 'SET_AUTHENTICATING' })
       try {
         const result = await authService.requestOtp({ email })
@@ -400,7 +410,7 @@ export const AuthProvider = ({ children }: AuthProviderProps): React.JSX.Element
         throw new Error(message, { cause: err })
       }
     },
-    [cancelOAuth]
+    [cancelOAuth, invalidateOtpAttempt]
   )
 
   const verifyOtp = useCallback(
@@ -442,7 +452,7 @@ export const AuthProvider = ({ children }: AuthProviderProps): React.JSX.Element
     cancellingOtp.current = true
     try {
       await authService.cancelOtp()
-      activeVerification.current = null
+      invalidateOtpAttempt()
       dispatch({ type: 'RESET_AUTH' })
     } catch (error) {
       dispatch({
@@ -452,12 +462,23 @@ export const AuthProvider = ({ children }: AuthProviderProps): React.JSX.Element
     } finally {
       cancellingOtp.current = false
     }
-  }, [])
+  }, [invalidateOtpAttempt])
 
-  const resendOtp = useCallback(async (): Promise<{ expiresIn?: number }> => {
+  const resendOtp = useCallback(async (): Promise<{ expiresIn?: number } | null> => {
     if (!state.email) throw new Error('No email set')
+    if (cancellingOtp.current || activeResend.current) return null
+    const attempt = otpAttempt.current
+    const resend = Symbol()
+    activeResend.current = resend
     try {
       const result = await authService.resendOtp({ email: state.email })
+      if (
+        cancellingOtp.current ||
+        activeResend.current !== resend ||
+        otpAttempt.current !== attempt
+      ) {
+        return null
+      }
       if (!result.success) {
         throw new Error(
           extractErrorMessage(
@@ -468,6 +489,13 @@ export const AuthProvider = ({ children }: AuthProviderProps): React.JSX.Element
       }
       return { expiresIn: result.expiresIn }
     } catch (err) {
+      if (
+        cancellingOtp.current ||
+        activeResend.current !== resend ||
+        otpAttempt.current !== attempt
+      ) {
+        return null
+      }
       trackRendererError('auth_otp_resend_failed', err)
       const message = extractErrorMessage(
         err,
@@ -475,6 +503,8 @@ export const AuthProvider = ({ children }: AuthProviderProps): React.JSX.Element
       )
       dispatch({ type: 'SET_ERROR', error: message })
       throw new Error(message, { cause: err })
+    } finally {
+      if (activeResend.current === resend) activeResend.current = null
     }
   }, [state.email])
 
@@ -605,6 +635,7 @@ export const AuthProvider = ({ children }: AuthProviderProps): React.JSX.Element
 
   const logout = useCallback(async (): Promise<void> => {
     cancelOAuth()
+    invalidateOtpAttempt()
     try {
       const { keychainWarning } = await authService.logout()
       // Signed out either way; the entries the keychain kept are the user's to remove.
@@ -612,12 +643,13 @@ export const AuthProvider = ({ children }: AuthProviderProps): React.JSX.Element
     } finally {
       dispatch({ type: 'RESET_AUTH' })
     }
-  }, [cancelOAuth])
+  }, [cancelOAuth, invalidateOtpAttempt])
 
   const resetAuthState = useCallback(() => {
     cancelOAuth()
+    invalidateOtpAttempt()
     dispatch({ type: 'RESET_AUTH' })
-  }, [cancelOAuth])
+  }, [cancelOAuth, invalidateOtpAttempt])
 
   const setWizardStep = useCallback((step: WizardStep, data?: WizardData) => {
     dispatch({ type: 'WIZARD_SET_STEP', step, data })
@@ -633,8 +665,9 @@ export const AuthProvider = ({ children }: AuthProviderProps): React.JSX.Element
 
   const resetWizard = useCallback(() => {
     cancelOAuth()
+    invalidateOtpAttempt()
     dispatch({ type: 'WIZARD_RESET' })
-  }, [cancelOAuth])
+  }, [cancelOAuth, invalidateOtpAttempt])
 
   const value = useMemo<AuthContextValue>(
     () => ({

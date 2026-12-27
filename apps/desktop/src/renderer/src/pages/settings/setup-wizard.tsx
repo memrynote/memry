@@ -84,6 +84,7 @@ export function SetupWizard({
   const [isStartingFresh, setIsStartingFresh] = useState(false)
   const [now, setNow] = useState(() => Date.now())
   const containerRef = useRef<HTMLDivElement>(null)
+  const resendAttemptRef = useRef(0)
 
   const expiresIn = wizardExpiresAt ? Math.max(0, Math.floor((wizardExpiresAt - now) / 1000)) : 60
 
@@ -140,6 +141,8 @@ export function SetupWizard({
 
   const handleEmailSubmit = useCallback(
     (submittedEmail: string) => {
+      resendAttemptRef.current += 1
+      setIsResending(false)
       setIsLoading(true)
       setEmailError(null)
       clearWizardError()
@@ -178,20 +181,30 @@ export function SetupWizard({
   )
 
   const handleResendOtp = useCallback(() => {
+    const attempt = ++resendAttemptRef.current
     setIsResending(true)
     clearWizardError()
     resendOtp()
       .then((result) => {
+        if (resendAttemptRef.current !== attempt) return
         setIsResending(false)
+        if (!result) return
         setWizardStep('otp-verification', {
           expiresAt: Date.now() + (result.expiresIn ?? 60) * 1000
         })
       })
       .catch((err: unknown) => {
+        if (resendAttemptRef.current !== attempt) return
         setIsResending(false)
         setWizardError(extractErrorMessage(err, t('setup.otp.resendError')))
       })
   }, [resendOtp, setWizardStep, setWizardError, clearWizardError, t])
+
+  const handleCancelOtp = useCallback(() => {
+    resendAttemptRef.current += 1
+    setIsResending(false)
+    void cancelOtp()
+  }, [cancelOtp])
 
   const handleGoogleClick = useCallback(() => {
     if (isLoading || isOAuthBusy) return
@@ -328,7 +341,7 @@ export function SetupWizard({
             email={email ?? ''}
             onVerify={handleOtpVerify}
             onResend={handleResendOtp}
-            onBack={() => void cancelOtp()}
+            onBack={handleCancelOtp}
             isVerifying={isLoading}
             isResending={isResending}
             error={wizardError}
