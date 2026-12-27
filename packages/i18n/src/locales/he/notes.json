@@ -2362,12 +2362,61 @@
       "draftCopied": "הטיוטה הועתקה",
       "highlightDeleted": "ההדגשה נמחקה",
       "commentDeleted": "ההערה נמחקה",
-      "undo": "ביטול פעולה"
+      "undo": "ביטול פעולה",
+      "citationCopied": "ציטוט ההדגשה הועתק"
     },
     "overlay": {
       "highlightAria": "הדגשה בצבע {color} בעמוד {page}",
       "highlightWithCommentAria": "הדגשה בצבע {color} עם הערה בעמוד {page}",
       "openComment": "פתיחת ההערה בעמוד {page}"
+    },
+    "find": {
+      "toggleButton": "חיפוש ב-PDF",
+      "barAria": "חיפוש ב-PDF",
+      "placeholder": "חיפוש ב-PDF…",
+      "searching": "מחפש…",
+      "matchPosition": "{current} מתוך {total}",
+      "noMatches": "אין תוצאות",
+      "previous": "תוצאה קודמת",
+      "next": "תוצאה הבאה",
+      "close": "סגירת חיפוש"
+    },
+    "inspector": {
+      "panelAria": "הדגשות והערות",
+      "close": "סגירת הדגשות",
+      "emptyTitle": "אין עדיין הדגשות",
+      "emptyDescription": "בחרו טקסט בכל עמוד כדי להדגיש אותו, או הדגישו אזור בתרשימים ובעמודים סרוקים.",
+      "searchPlaceholder": "חיפוש בהדגשות ובהערות…",
+      "clearSearch": "ניקוי חיפוש",
+      "filterByColorAria": "סינון לפי צבע",
+      "filterByColor": "סינון לפי {color}",
+      "withComments": "עם הערות",
+      "showingCount": "מוצגות {shown} מתוך {total}",
+      "clearFiltersShort": "נקה",
+      "noMatchesTitle": "אין תוצאות",
+      "noMatchesDescription": "אין הדגשות התואמות לחיפוש או למסננים הנוכחיים.",
+      "clearSearchAndFilters": "ניקוי חיפוש ומסננים",
+      "goToPassage": "מעבר לקטע",
+      "addToNote": "הוספה לפתק",
+      "moreActions": "פעולות נוספות"
+    },
+    "sourceNote": {
+      "openButton": "פתק מקור",
+      "backToPdf": "חזרה ל-PDF",
+      "eyebrow": "פתק מקור",
+      "pageHeading": "עמוד {page}",
+      "jumpToPage": "עמ׳ {page} · מעבר לקטע"
+    },
+    "area": {
+      "selectArea": "בחירת אזור",
+      "selectingArea": "מסמן אזור…",
+      "scannedPageNotice": "בעמוד זה אין טקסט שניתן לבחור. הדגישו אזור במקום זאת.",
+      "confirmToolbarAria": "אפשרויות הדגשת אזור",
+      "save": "שמירה",
+      "badge": "אזור",
+      "regionOnPage": "אזור בעמוד {page}",
+      "thumbnailAlt": "אזור מודגש בעמוד {page}",
+      "resizeHandleAria": "ידית שינוי גודל אזור {handle}"
     }
   }
 }

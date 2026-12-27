@@ -2362,12 +2362,61 @@
       "draftCopied": "Черновик скопирован",
       "highlightDeleted": "Выделение удалено",
       "commentDeleted": "Комментарий удалён",
-      "undo": "Отменить"
+      "undo": "Отменить",
+      "citationCopied": "Цитата выделения скопирована"
     },
     "overlay": {
       "highlightAria": "Выделение ({color}) на странице {page}",
       "highlightWithCommentAria": "Выделение ({color}) с комментарием на странице {page}",
       "openComment": "Открыть комментарий на странице {page}"
+    },
+    "find": {
+      "toggleButton": "Найти в PDF",
+      "barAria": "Найти в PDF",
+      "placeholder": "Найти в PDF…",
+      "searching": "Поиск…",
+      "matchPosition": "{current} из {total}",
+      "noMatches": "Нет совпадений",
+      "previous": "Предыдущее совпадение",
+      "next": "Следующее совпадение",
+      "close": "Закрыть поиск"
+    },
+    "inspector": {
+      "panelAria": "Выделения и комментарии",
+      "close": "Закрыть выделения",
+      "emptyTitle": "Выделений пока нет",
+      "emptyDescription": "Выделите текст на любой странице или отметьте область на схемах и отсканированных страницах.",
+      "searchPlaceholder": "Поиск по выделениям и комментариям…",
+      "clearSearch": "Очистить поиск",
+      "filterByColorAria": "Фильтр по цвету",
+      "filterByColor": "Фильтр по цвету: {color}",
+      "withComments": "С комментариями",
+      "showingCount": "Показано {shown} из {total}",
+      "clearFiltersShort": "Сбросить",
+      "noMatchesTitle": "Нет совпадений",
+      "noMatchesDescription": "Нет выделений, соответствующих текущему поиску или фильтрам.",
+      "clearSearchAndFilters": "Сбросить поиск и фильтры",
+      "goToPassage": "Перейти к фрагменту",
+      "addToNote": "Добавить в заметку",
+      "moreActions": "Другие действия"
+    },
+    "sourceNote": {
+      "openButton": "Заметка источника",
+      "backToPdf": "Назад к PDF",
+      "eyebrow": "Заметка источника",
+      "pageHeading": "Страница {page}",
+      "jumpToPage": "с. {page} · Перейти к фрагменту"
+    },
+    "area": {
+      "selectArea": "Выбрать область",
+      "selectingArea": "Выделение области…",
+      "scannedPageNotice": "На этой странице нет выделяемого текста. Выделите область вместо текста.",
+      "confirmToolbarAria": "Параметры выделения области",
+      "save": "Сохранить",
+      "badge": "Область",
+      "regionOnPage": "Область на странице {page}",
+      "thumbnailAlt": "Выделенная область на странице {page}",
+      "resizeHandleAria": "Маркер изменения размера области {handle}"
     }
   }
 }

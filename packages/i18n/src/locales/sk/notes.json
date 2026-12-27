@@ -2362,12 +2362,61 @@
       "draftCopied": "Koncept skopírovaný",
       "highlightDeleted": "Zvýraznenie odstránené",
       "commentDeleted": "Komentár odstránený",
-      "undo": "Späť"
+      "undo": "Späť",
+      "citationCopied": "Citácia zvýraznenia bola skopírovaná"
     },
     "overlay": {
       "highlightAria": "Zvýraznenie ({color}) na strane {page}",
       "highlightWithCommentAria": "Zvýraznenie ({color}) s komentárom na strane {page}",
       "openComment": "Otvoriť komentár na strane {page}"
+    },
+    "find": {
+      "toggleButton": "Nájsť v PDF",
+      "barAria": "Nájsť v PDF",
+      "placeholder": "Nájsť v PDF…",
+      "searching": "Hľadá sa…",
+      "matchPosition": "{current} z {total}",
+      "noMatches": "Žiadne zhody",
+      "previous": "Predchádzajúca zhoda",
+      "next": "Ďalšia zhoda",
+      "close": "Zavrieť hľadanie"
+    },
+    "inspector": {
+      "panelAria": "Zvýraznenia a komentáre",
+      "close": "Zavrieť zvýraznenia",
+      "emptyTitle": "Zatiaľ žiadne zvýraznenia",
+      "emptyDescription": "Vyberte text na ľubovoľnej strane alebo zvýraznite oblasť v diagramoch a naskenovaných stranách.",
+      "searchPlaceholder": "Hľadať v zvýrazneniach a komentároch…",
+      "clearSearch": "Vymazať hľadanie",
+      "filterByColorAria": "Filtrovať podľa farby",
+      "filterByColor": "Filtrovať podľa {color}",
+      "withComments": "S komentármi",
+      "showingCount": "Zobrazených {shown} z {total}",
+      "clearFiltersShort": "Vymazať",
+      "noMatchesTitle": "Žiadne zhody",
+      "noMatchesDescription": "Aktuálnemu hľadaniu ani filtrom nezodpovedá žiadne zvýraznenie.",
+      "clearSearchAndFilters": "Vymazať hľadanie a filtre",
+      "goToPassage": "Prejsť na pasáž",
+      "addToNote": "Pridať do poznámky",
+      "moreActions": "Ďalšie akcie"
+    },
+    "sourceNote": {
+      "openButton": "Zdrojová poznámka",
+      "backToPdf": "Späť do PDF",
+      "eyebrow": "Zdrojová poznámka",
+      "pageHeading": "Strana {page}",
+      "jumpToPage": "str. {page} · Prejsť na pasáž"
+    },
+    "area": {
+      "selectArea": "Vybrať oblasť",
+      "selectingArea": "Kreslenie oblasti…",
+      "scannedPageNotice": "Táto strana neobsahuje vyberateľný text. Zvýraznite radšej oblasť.",
+      "confirmToolbarAria": "Možnosti zvýraznenia oblasti",
+      "save": "Uložiť",
+      "badge": "Oblasť",
+      "regionOnPage": "Oblasť na strane {page}",
+      "thumbnailAlt": "Zvýraznená oblasť na strane {page}",
+      "resizeHandleAria": "Úchyt na zmenu veľkosti oblasti {handle}"
     }
   }
 }

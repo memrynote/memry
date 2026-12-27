@@ -2362,12 +2362,61 @@
       "draftCopied": "Entwurf kopiert",
       "highlightDeleted": "Markierung gelöscht",
       "commentDeleted": "Kommentar gelöscht",
-      "undo": "Rückgängig"
+      "undo": "Rückgängig",
+      "citationCopied": "Hervorhebungszitat kopiert"
     },
     "overlay": {
       "highlightAria": "Markierung in {color} auf Seite {page}",
       "highlightWithCommentAria": "Markierung in {color} mit Kommentar auf Seite {page}",
       "openComment": "Kommentar auf Seite {page} öffnen"
+    },
+    "find": {
+      "toggleButton": "In PDF suchen",
+      "barAria": "In PDF suchen",
+      "placeholder": "In PDF suchen…",
+      "searching": "Suche läuft…",
+      "matchPosition": "{current} von {total}",
+      "noMatches": "Keine Treffer",
+      "previous": "Vorheriger Treffer",
+      "next": "Nächster Treffer",
+      "close": "Suche schließen"
+    },
+    "inspector": {
+      "panelAria": "Hervorhebungen und Kommentare",
+      "close": "Hervorhebungen schließen",
+      "emptyTitle": "Noch keine Hervorhebungen",
+      "emptyDescription": "Markiere Text auf einer Seite oder hebe einen Bereich in Diagrammen und gescannten Seiten hervor.",
+      "searchPlaceholder": "Hervorhebungen und Kommentare durchsuchen…",
+      "clearSearch": "Suche löschen",
+      "filterByColorAria": "Nach Farbe filtern",
+      "filterByColor": "Nach {color} filtern",
+      "withComments": "Mit Kommentaren",
+      "showingCount": "{shown} von {total} angezeigt",
+      "clearFiltersShort": "Zurücksetzen",
+      "noMatchesTitle": "Keine Treffer",
+      "noMatchesDescription": "Keine Hervorhebung entspricht deiner aktuellen Suche oder den Filtern.",
+      "clearSearchAndFilters": "Suche und Filter zurücksetzen",
+      "goToPassage": "Zur Textstelle",
+      "addToNote": "Zur Notiz hinzufügen",
+      "moreActions": "Weitere Aktionen"
+    },
+    "sourceNote": {
+      "openButton": "Quellennotiz",
+      "backToPdf": "Zurück zum PDF",
+      "eyebrow": "Quellennotiz",
+      "pageHeading": "Seite {page}",
+      "jumpToPage": "S. {page} · Zur Textstelle"
+    },
+    "area": {
+      "selectArea": "Bereich auswählen",
+      "selectingArea": "Bereich zeichnen…",
+      "scannedPageNotice": "Diese Seite enthält keinen auswählbaren Text. Hebe stattdessen einen Bereich hervor.",
+      "confirmToolbarAria": "Optionen für Bereichshervorhebung",
+      "save": "Speichern",
+      "badge": "Bereich",
+      "regionOnPage": "Bereich auf Seite {page}",
+      "thumbnailAlt": "Hervorgehobener Bereich auf Seite {page}",
+      "resizeHandleAria": "Größengriff für Bereich {handle}"
     }
   }
 }

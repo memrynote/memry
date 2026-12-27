@@ -2362,12 +2362,61 @@
       "draftCopied": "Draf disalin",
       "highlightDeleted": "Sorotan dipadam",
       "commentDeleted": "Komen dipadam",
-      "undo": "Buat asal"
+      "undo": "Buat asal",
+      "citationCopied": "Petikan sorotan disalin"
     },
     "overlay": {
       "highlightAria": "Sorotan {color} pada halaman {page}",
       "highlightWithCommentAria": "Sorotan {color} dengan komen pada halaman {page}",
       "openComment": "Buka komen pada halaman {page}"
+    },
+    "find": {
+      "toggleButton": "Cari dalam PDF",
+      "barAria": "Cari dalam PDF",
+      "placeholder": "Cari dalam PDF…",
+      "searching": "Mencari…",
+      "matchPosition": "{current} daripada {total}",
+      "noMatches": "Tiada padanan",
+      "previous": "Padanan sebelumnya",
+      "next": "Padanan seterusnya",
+      "close": "Tutup carian"
+    },
+    "inspector": {
+      "panelAria": "Sorotan dan komen",
+      "close": "Tutup sorotan",
+      "emptyTitle": "Belum ada sorotan",
+      "emptyDescription": "Pilih teks pada mana-mana halaman untuk menyerlahkannya, atau serlahkan kawasan pada rajah dan halaman imbasan.",
+      "searchPlaceholder": "Cari sorotan dan komen…",
+      "clearSearch": "Kosongkan carian",
+      "filterByColorAria": "Tapis mengikut warna",
+      "filterByColor": "Tapis mengikut {color}",
+      "withComments": "Dengan komen",
+      "showingCount": "Menunjukkan {shown} daripada {total}",
+      "clearFiltersShort": "Kosongkan",
+      "noMatchesTitle": "Tiada padanan",
+      "noMatchesDescription": "Tiada sorotan yang sepadan dengan carian atau penapis semasa anda.",
+      "clearSearchAndFilters": "Kosongkan carian dan penapis",
+      "goToPassage": "Pergi ke petikan",
+      "addToNote": "Tambah ke nota",
+      "moreActions": "Lagi tindakan"
+    },
+    "sourceNote": {
+      "openButton": "Nota sumber",
+      "backToPdf": "Kembali ke PDF",
+      "eyebrow": "Nota sumber",
+      "pageHeading": "Halaman {page}",
+      "jumpToPage": "m.s. {page} · Pergi ke petikan"
+    },
+    "area": {
+      "selectArea": "Pilih kawasan",
+      "selectingArea": "Melukis kawasan…",
+      "scannedPageNotice": "Halaman ini tiada teks yang boleh dipilih. Serlahkan satu kawasan sebaliknya.",
+      "confirmToolbarAria": "Pilihan sorotan kawasan",
+      "save": "Simpan",
+      "badge": "Kawasan",
+      "regionOnPage": "Kawasan pada halaman {page}",
+      "thumbnailAlt": "Kawasan terserlah pada halaman {page}",
+      "resizeHandleAria": "Pemegang ubah saiz kawasan {handle}"
     }
   }
 }

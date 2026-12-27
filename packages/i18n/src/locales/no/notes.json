@@ -2362,12 +2362,61 @@
       "draftCopied": "Utkast kopiert",
       "highlightDeleted": "Utheving slettet",
       "commentDeleted": "Kommentar slettet",
-      "undo": "Angre"
+      "undo": "Angre",
+      "citationCopied": "Markeringssitat kopiert"
     },
     "overlay": {
       "highlightAria": "{color} utheving på side {page}",
       "highlightWithCommentAria": "{color} utheving med kommentar på side {page}",
       "openComment": "Åpne kommentar på side {page}"
+    },
+    "find": {
+      "toggleButton": "Finn i PDF",
+      "barAria": "Finn i PDF",
+      "placeholder": "Finn i PDF…",
+      "searching": "Søker…",
+      "matchPosition": "{current} av {total}",
+      "noMatches": "Ingen treff",
+      "previous": "Forrige treff",
+      "next": "Neste treff",
+      "close": "Lukk søk"
+    },
+    "inspector": {
+      "panelAria": "Markeringer og kommentarer",
+      "close": "Lukk markeringer",
+      "emptyTitle": "Ingen markeringer ennå",
+      "emptyDescription": "Merk tekst på en side for å fremheve den, eller fremhev et område på diagrammer og skannede sider.",
+      "searchPlaceholder": "Søk i markeringer og kommentarer…",
+      "clearSearch": "Tøm søk",
+      "filterByColorAria": "Filtrer etter farge",
+      "filterByColor": "Filtrer etter {color}",
+      "withComments": "Med kommentarer",
+      "showingCount": "Viser {shown} av {total}",
+      "clearFiltersShort": "Nullstill",
+      "noMatchesTitle": "Ingen treff",
+      "noMatchesDescription": "Ingen markeringer samsvarer med søket eller filtrene dine.",
+      "clearSearchAndFilters": "Tøm søk og filtre",
+      "goToPassage": "Gå til passasje",
+      "addToNote": "Legg til i notat",
+      "moreActions": "Flere handlinger"
+    },
+    "sourceNote": {
+      "openButton": "Kildenotat",
+      "backToPdf": "Tilbake til PDF",
+      "eyebrow": "Kildenotat",
+      "pageHeading": "Side {page}",
+      "jumpToPage": "s. {page} · Gå til passasje"
+    },
+    "area": {
+      "selectArea": "Velg område",
+      "selectingArea": "Tegner område…",
+      "scannedPageNotice": "Denne siden har ingen merkbar tekst. Fremhev et område i stedet.",
+      "confirmToolbarAria": "Valg for områdemarkering",
+      "save": "Lagre",
+      "badge": "Område",
+      "regionOnPage": "Område på side {page}",
+      "thumbnailAlt": "Markert område på side {page}",
+      "resizeHandleAria": "Håndtak for størrelsesendring av område {handle}"
     }
   }
 }

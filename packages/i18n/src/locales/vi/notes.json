@@ -2362,12 +2362,61 @@
       "draftCopied": "Đã sao chép bản nháp",
       "highlightDeleted": "Đã xóa đoạn nổi bật",
       "commentDeleted": "Đã xóa bình luận",
-      "undo": "Hoàn tác"
+      "undo": "Hoàn tác",
+      "citationCopied": "Đã sao chép trích dẫn đánh dấu"
     },
     "overlay": {
       "highlightAria": "Đoạn nổi bật màu {color} ở trang {page}",
       "highlightWithCommentAria": "Đoạn nổi bật màu {color} có bình luận ở trang {page}",
       "openComment": "Mở bình luận ở trang {page}"
+    },
+    "find": {
+      "toggleButton": "Tìm trong PDF",
+      "barAria": "Tìm trong PDF",
+      "placeholder": "Tìm trong PDF…",
+      "searching": "Đang tìm…",
+      "matchPosition": "{current} / {total}",
+      "noMatches": "Không có kết quả",
+      "previous": "Kết quả trước",
+      "next": "Kết quả tiếp theo",
+      "close": "Đóng tìm kiếm"
+    },
+    "inspector": {
+      "panelAria": "Đánh dấu và bình luận",
+      "close": "Đóng đánh dấu",
+      "emptyTitle": "Chưa có đánh dấu nào",
+      "emptyDescription": "Chọn văn bản trên bất kỳ trang nào để đánh dấu hoặc đánh dấu một vùng trên sơ đồ và trang quét.",
+      "searchPlaceholder": "Tìm kiếm đánh dấu và bình luận…",
+      "clearSearch": "Xóa tìm kiếm",
+      "filterByColorAria": "Lọc theo màu",
+      "filterByColor": "Lọc theo {color}",
+      "withComments": "Có bình luận",
+      "showingCount": "Hiển thị {shown} / {total}",
+      "clearFiltersShort": "Xóa",
+      "noMatchesTitle": "Không có kết quả",
+      "noMatchesDescription": "Không có đánh dấu nào khớp với tìm kiếm hoặc bộ lọc hiện tại.",
+      "clearSearchAndFilters": "Xóa tìm kiếm và bộ lọc",
+      "goToPassage": "Đi tới đoạn trích",
+      "addToNote": "Thêm vào ghi chú",
+      "moreActions": "Thao tác khác"
+    },
+    "sourceNote": {
+      "openButton": "Ghi chú nguồn",
+      "backToPdf": "Quay lại PDF",
+      "eyebrow": "Ghi chú nguồn",
+      "pageHeading": "Trang {page}",
+      "jumpToPage": "tr. {page} · Đi tới đoạn trích"
+    },
+    "area": {
+      "selectArea": "Chọn vùng",
+      "selectingArea": "Đang vẽ vùng…",
+      "scannedPageNotice": "Trang này không có văn bản để chọn. Hãy đánh dấu một vùng thay thế.",
+      "confirmToolbarAria": "Tùy chọn đánh dấu vùng",
+      "save": "Lưu",
+      "badge": "Vùng",
+      "regionOnPage": "Vùng ở trang {page}",
+      "thumbnailAlt": "Vùng được đánh dấu ở trang {page}",
+      "resizeHandleAria": "Tay cầm đổi kích thước vùng {handle}"
     }
   }
 }

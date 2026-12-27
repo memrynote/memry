@@ -1,6 +1,6 @@
 /**
  * Portal host for the active PDF annotation floating surface (selection toolbar,
- * independent comment composer, or click-highlight popover).
+ * area-draft confirm toolbar, independent comment composer, or click-highlight popover).
  *
  * Mounted on `document.body` so embedded `/pdf` scrollers (`overflow-y-auto
  * overflow-x-hidden`) and standalone panes never clip floating controls.
@@ -8,6 +8,7 @@
 
 import { useEffect } from 'react'
 import { createPortal } from 'react-dom'
+import { PdfAreaConfirmToolbar } from './pdf-area-confirm-toolbar'
 import { PdfCommentComposer } from './pdf-comment-composer'
 import { PdfHighlightPopover } from './pdf-highlight-popover'
 import { PdfSelectionToolbar } from './pdf-selection-toolbar'
@@ -29,6 +30,7 @@ export function PdfAnnotationPortals({
       if (!(target instanceof Element)) return
       if (target.closest('[data-pdf-annotation-ui="true"]')) return
       if (target.closest('[data-testid="pdf-highlight-rect"]')) return
+      if (target.closest('[data-testid="pdf-area-highlight-rect"]')) return
       if (target.closest('[data-testid="pdf-highlight-comment-badge"]')) return
       dismiss()
     }
@@ -52,12 +54,23 @@ export function PdfAnnotationPortals({
         onDismiss={dismiss}
       />
     )
+  } else if (interaction.kind === 'area-draft') {
+    content = (
+      <PdfAreaConfirmToolbar
+        color={interaction.color}
+        anchor={interaction.viewportAnchor}
+        onSelectColor={annotations.setAreaDraftColor}
+        onStartComment={annotations.startCommentFromAreaDraft}
+        onConfirm={() => void annotations.confirmAreaDraft()}
+        onCancel={dismiss}
+      />
+    )
   } else if (interaction.kind === 'composing-new') {
     content = (
       <PdfCommentComposer
         mode="new"
-        page={interaction.selection.page}
-        anchor={interaction.selection.viewportAnchor}
+        page={interaction.payload.page}
+        anchor={interaction.payload.viewportAnchor}
         draft={interaction.draft}
         hasSavedComment={false}
         saving={interaction.saving}

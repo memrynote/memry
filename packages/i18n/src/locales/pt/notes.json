@@ -2362,12 +2362,61 @@
       "draftCopied": "Rascunho copiado",
       "highlightDeleted": "Destaque excluído",
       "commentDeleted": "Comentário excluído",
-      "undo": "Desfazer"
+      "undo": "Desfazer",
+      "citationCopied": "Citação do destaque copiada"
     },
     "overlay": {
       "highlightAria": "Destaque em {color} na página {page}",
       "highlightWithCommentAria": "Destaque em {color} com comentário na página {page}",
       "openComment": "Abrir comentário na página {page}"
+    },
+    "find": {
+      "toggleButton": "Localizar no PDF",
+      "barAria": "Localizar no PDF",
+      "placeholder": "Localizar no PDF…",
+      "searching": "Pesquisando…",
+      "matchPosition": "{current} de {total}",
+      "noMatches": "Sem correspondências",
+      "previous": "Correspondência anterior",
+      "next": "Próxima correspondência",
+      "close": "Fechar busca"
+    },
+    "inspector": {
+      "panelAria": "Destaques e comentários",
+      "close": "Fechar destaques",
+      "emptyTitle": "Nenhum destaque ainda",
+      "emptyDescription": "Selecione texto em qualquer página para destacá-lo ou destaque uma área em diagramas e páginas digitalizadas.",
+      "searchPlaceholder": "Pesquisar destaques e comentários…",
+      "clearSearch": "Limpar busca",
+      "filterByColorAria": "Filtrar por cor",
+      "filterByColor": "Filtrar por {color}",
+      "withComments": "Com comentários",
+      "showingCount": "Mostrando {shown} de {total}",
+      "clearFiltersShort": "Limpar",
+      "noMatchesTitle": "Sem correspondências",
+      "noMatchesDescription": "Nenhum destaque corresponde à sua busca ou aos filtros atuais.",
+      "clearSearchAndFilters": "Limpar busca e filtros",
+      "goToPassage": "Ir para o trecho",
+      "addToNote": "Adicionar à nota",
+      "moreActions": "Mais ações"
+    },
+    "sourceNote": {
+      "openButton": "Nota de fonte",
+      "backToPdf": "Voltar ao PDF",
+      "eyebrow": "Nota de fonte",
+      "pageHeading": "Página {page}",
+      "jumpToPage": "p. {page} · Ir para o trecho"
+    },
+    "area": {
+      "selectArea": "Selecionar área",
+      "selectingArea": "Desenhando área…",
+      "scannedPageNotice": "Esta página não tem texto selecionável. Destaque uma região em vez disso.",
+      "confirmToolbarAria": "Opções de destaque de área",
+      "save": "Salvar",
+      "badge": "Área",
+      "regionOnPage": "Área na página {page}",
+      "thumbnailAlt": "Área destacada na página {page}",
+      "resizeHandleAria": "Alça de redimensionamento da área {handle}"
     }
   }
 }

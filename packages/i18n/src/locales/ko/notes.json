@@ -2362,12 +2362,61 @@
       "draftCopied": "초안 복사됨",
       "highlightDeleted": "하이라이트 삭제됨",
       "commentDeleted": "댓글 삭제됨",
-      "undo": "실행 취소"
+      "undo": "실행 취소",
+      "citationCopied": "하이라이트 인용이 복사되었습니다"
     },
     "overlay": {
       "highlightAria": "{page}쪽 {color} 하이라이트",
       "highlightWithCommentAria": "{page}쪽 댓글이 있는 {color} 하이라이트",
       "openComment": "{page}쪽 댓글 열기"
+    },
+    "find": {
+      "toggleButton": "PDF에서 찾기",
+      "barAria": "PDF에서 찾기",
+      "placeholder": "PDF에서 찾기…",
+      "searching": "검색 중…",
+      "matchPosition": "{current} / {total}",
+      "noMatches": "일치 항목 없음",
+      "previous": "이전 항목",
+      "next": "다음 항목",
+      "close": "찾기 닫기"
+    },
+    "inspector": {
+      "panelAria": "하이라이트 및 댓글",
+      "close": "하이라이트 닫기",
+      "emptyTitle": "아직 하이라이트가 없습니다",
+      "emptyDescription": "페이지에서 텍스트를 선택해 하이라이트하거나, 도표와 스캔된 페이지에서 영역을 지정해 보세요.",
+      "searchPlaceholder": "하이라이트 및 댓글 검색…",
+      "clearSearch": "검색 지우기",
+      "filterByColorAria": "색상별 필터",
+      "filterByColor": "{color} 색상으로 필터",
+      "withComments": "댓글 있음",
+      "showingCount": "전체 {total}개 중 {shown}개 표시",
+      "clearFiltersShort": "초기화",
+      "noMatchesTitle": "일치 항목 없음",
+      "noMatchesDescription": "현재 검색어나 필터와 일치하는 하이라이트가 없습니다.",
+      "clearSearchAndFilters": "검색 및 필터 지우기",
+      "goToPassage": "해당 위치로 이동",
+      "addToNote": "노트에 추가",
+      "moreActions": "더 보기"
+    },
+    "sourceNote": {
+      "openButton": "소스 노트",
+      "backToPdf": "PDF로 돌아가기",
+      "eyebrow": "소스 노트",
+      "pageHeading": "{page}페이지",
+      "jumpToPage": "p. {page} · 해당 위치로 이동"
+    },
+    "area": {
+      "selectArea": "영역 선택",
+      "selectingArea": "영역 그리는 중…",
+      "scannedPageNotice": "이 페이지에는 선택할 수 있는 텍스트가 없습니다. 대신 영역을 하이라이트하세요.",
+      "confirmToolbarAria": "영역 하이라이트 옵션",
+      "save": "저장",
+      "badge": "영역",
+      "regionOnPage": "{page}페이지의 영역",
+      "thumbnailAlt": "{page}페이지의 하이라이트 영역",
+      "resizeHandleAria": "영역 크기 조절 핸들 {handle}"
     }
   }
 }

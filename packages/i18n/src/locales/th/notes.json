@@ -2362,12 +2362,61 @@
       "draftCopied": "คัดลอกร่างแล้ว",
       "highlightDeleted": "ลบไฮไลต์แล้ว",
       "commentDeleted": "ลบความคิดเห็นแล้ว",
-      "undo": "เลิกทำ"
+      "undo": "เลิกทำ",
+      "citationCopied": "คัดลอกการอ้างอิงไฮไลต์แล้ว"
     },
     "overlay": {
       "highlightAria": "ไฮไลต์สี{color}บนหน้า {page}",
       "highlightWithCommentAria": "ไฮไลต์สี{color}พร้อมความคิดเห็นบนหน้า {page}",
       "openComment": "เปิดความคิดเห็นบนหน้า {page}"
+    },
+    "find": {
+      "toggleButton": "ค้นหาใน PDF",
+      "barAria": "ค้นหาใน PDF",
+      "placeholder": "ค้นหาใน PDF…",
+      "searching": "กำลังค้นหา…",
+      "matchPosition": "{current} จาก {total}",
+      "noMatches": "ไม่พบผลลัพธ์",
+      "previous": "รายการก่อนหน้า",
+      "next": "รายการถัดไป",
+      "close": "ปิดการค้นหา"
+    },
+    "inspector": {
+      "panelAria": "ไฮไลต์และความคิดเห็น",
+      "close": "ปิดไฮไลต์",
+      "emptyTitle": "ยังไม่มีไฮไลต์",
+      "emptyDescription": "เลือกข้อความในหน้าใดก็ได้เพื่อไฮไลต์ หรือไฮไลต์พื้นที่บนแผนภาพและหน้าที่สแกน",
+      "searchPlaceholder": "ค้นหาไฮไลต์และความคิดเห็น…",
+      "clearSearch": "ล้างการค้นหา",
+      "filterByColorAria": "กรองตามสี",
+      "filterByColor": "กรองตาม {color}",
+      "withComments": "มีความคิดเห็น",
+      "showingCount": "แสดง {shown} จาก {total}",
+      "clearFiltersShort": "ล้าง",
+      "noMatchesTitle": "ไม่พบผลลัพธ์",
+      "noMatchesDescription": "ไม่มีไฮไลต์ที่ตรงกับการค้นหาหรือตัวกรองปัจจุบันของคุณ",
+      "clearSearchAndFilters": "ล้างการค้นหาและตัวกรอง",
+      "goToPassage": "ไปยังข้อความ",
+      "addToNote": "เพิ่มลงในโน้ต",
+      "moreActions": "การดำเนินการเพิ่มเติม"
+    },
+    "sourceNote": {
+      "openButton": "โน้ตแหล่งที่มา",
+      "backToPdf": "กลับไปยัง PDF",
+      "eyebrow": "โน้ตแหล่งที่มา",
+      "pageHeading": "หน้า {page}",
+      "jumpToPage": "หน้า {page} · ไปยังข้อความ"
+    },
+    "area": {
+      "selectArea": "เลือกพื้นที่",
+      "selectingArea": "กำลังวาดพื้นที่…",
+      "scannedPageNotice": "หน้านี้ไม่มีข้อความที่เลือกได้ กรุณาไฮไลต์เป็นพื้นที่แทน",
+      "confirmToolbarAria": "ตัวเลือกไฮไลต์พื้นที่",
+      "save": "บันทึก",
+      "badge": "พื้นที่",
+      "regionOnPage": "พื้นที่ในหน้า {page}",
+      "thumbnailAlt": "พื้นที่ที่ไฮไลต์ในหน้า {page}",
+      "resizeHandleAria": "จุดปรับขนาดพื้นที่ {handle}"
     }
   }
 }

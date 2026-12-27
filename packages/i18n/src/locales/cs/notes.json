@@ -2362,12 +2362,61 @@
       "draftCopied": "Koncept zkopírován",
       "highlightDeleted": "Zvýraznění smazáno",
       "commentDeleted": "Komentář smazán",
-      "undo": "Zpět"
+      "undo": "Zpět",
+      "citationCopied": "Citace zvýraznění zkopírována"
     },
     "overlay": {
       "highlightAria": "Zvýraznění ({color}) na stránce {page}",
       "highlightWithCommentAria": "Zvýraznění ({color}) s komentářem na stránce {page}",
       "openComment": "Otevřít komentář na stránce {page}"
+    },
+    "find": {
+      "toggleButton": "Najít v PDF",
+      "barAria": "Najít v PDF",
+      "placeholder": "Najít v PDF…",
+      "searching": "Hledání…",
+      "matchPosition": "{current} z {total}",
+      "noMatches": "Žádné shody",
+      "previous": "Předchozí shoda",
+      "next": "Další shoda",
+      "close": "Zavřít hledání"
+    },
+    "inspector": {
+      "panelAria": "Zvýraznění a komentáře",
+      "close": "Zavřít zvýraznění",
+      "emptyTitle": "Zatím žádná zvýraznění",
+      "emptyDescription": "Vyberte text na libovolné stránce nebo zvýrazněte oblast v diagramech a naskenovaných stránkách.",
+      "searchPlaceholder": "Hledat ve zvýrazněních a komentářích…",
+      "clearSearch": "Vymazat hledání",
+      "filterByColorAria": "Filtrovat podle barvy",
+      "filterByColor": "Filtrovat podle {color}",
+      "withComments": "S komentáři",
+      "showingCount": "Zobrazeno {shown} z {total}",
+      "clearFiltersShort": "Vymazat",
+      "noMatchesTitle": "Žádné shody",
+      "noMatchesDescription": "Aktuálnímu hledání ani filtrům neodpovídá žádné zvýraznění.",
+      "clearSearchAndFilters": "Vymazat hledání a filtry",
+      "goToPassage": "Přejít na pasáž",
+      "addToNote": "Přidat do poznámky",
+      "moreActions": "Další akce"
+    },
+    "sourceNote": {
+      "openButton": "Zdrojová poznámka",
+      "backToPdf": "Zpět do PDF",
+      "eyebrow": "Zdrojová poznámka",
+      "pageHeading": "Strana {page}",
+      "jumpToPage": "str. {page} · Přejít na pasáž"
+    },
+    "area": {
+      "selectArea": "Vybrat oblast",
+      "selectingArea": "Kreslení oblasti…",
+      "scannedPageNotice": "Tato stránka neobsahuje vybratelný text. Zvýrazněte raději oblast.",
+      "confirmToolbarAria": "Možnosti zvýraznění oblasti",
+      "save": "Uložit",
+      "badge": "Oblast",
+      "regionOnPage": "Oblast na straně {page}",
+      "thumbnailAlt": "Zvýrazněná oblast na straně {page}",
+      "resizeHandleAria": "Úchyt pro změnu velikosti oblasti {handle}"
     }
   }
 }

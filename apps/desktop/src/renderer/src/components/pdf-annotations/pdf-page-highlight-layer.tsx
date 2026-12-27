@@ -1,15 +1,18 @@
 /**
- * Highlight overlay rendered atop a single pdf.js `<Page>` (Paper A3-A5, B1-B3, F6).
+ * Highlight overlay rendered atop a single pdf.js `<Page>` (Paper A3-A5, B1-B3, D3, F6).
  *
  * Sits outside any canvas inversion filter so highlight colors and margin comment
  * indicators keep calibrated light-paper (`mix-blend-multiply`) and night-paper
  * (Paper F6 dark/night contrast) tones without color inversion artifacts.
+ * Supports both text highlight bars and framed area highlights (`kind: 'area'`),
+ * plus jump-to-passage flash feedback respecting `prefers-reduced-motion`.
  */
 
+import { useEffect, useRef } from 'react'
 import { MessageCircle } from '@/lib/icons'
 import { cn } from '@/lib/utils'
 import { useT } from '@memry/i18n/renderer'
-import type { PdfHighlightRect } from '@memry/contracts/pdf-highlights-api'
+import type { PdfHighlightKind, PdfHighlightRect } from '@memry/contracts/pdf-highlights-api'
 import { PDF_HIGHLIGHT_PALETTE, type PdfHighlightColor } from './palette'
 import {
   rotateRectForViewer,
@@ -19,6 +22,7 @@ import {
 
 export interface RenderablePdfHighlight {
   readonly id: string
+  readonly kind?: PdfHighlightKind
   readonly page: number
   readonly color: PdfHighlightColor
   readonly rects: readonly PdfHighlightRect[]
@@ -29,11 +33,13 @@ interface PdfPageHighlightLayerProps {
   pageNumber: number
   highlights: readonly RenderablePdfHighlight[]
   selectedHighlightId: string | null
+  flashingHighlightId?: string | null
   viewerRotation?: number
   /** True when the PDF canvas itself is inverted for dark/night reading (Paper F6). */
   nightSurface?: boolean
   /** Preview rects shown while the new-comment composer is open before save (Paper A5). */
   draftPreview?: {
+    readonly kind?: PdfHighlightKind
     readonly color: PdfHighlightColor
     readonly rects: readonly PdfHighlightRect[]
   } | null
@@ -53,12 +59,32 @@ export function PdfPageHighlightLayer({
   pageNumber,
   highlights,
   selectedHighlightId,
+  flashingHighlightId = null,
   viewerRotation = 0,
   nightSurface = false,
   draftPreview = null,
   onClickHighlight
 }: PdfPageHighlightLayerProps): React.JSX.Element | null {
   const { t } = useT('notes')
+  const flashTargetRef = useRef<HTMLButtonElement>(null)
+
+  const hasFlashTarget =
+    flashingHighlightId !== null && highlights.some((h) => h.id === flashingHighlightId)
+
+  useEffect(() => {
+    if (!hasFlashTarget || !flashingHighlightId) return
+    const el = flashTargetRef.current
+    if (!el || typeof el.scrollIntoView !== 'function') return
+    const reducedMotion =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    el.scrollIntoView({
+      block: 'center',
+      inline: 'nearest',
+      behavior: reducedMotion ? 'auto' : 'smooth'
+    })
+  }, [hasFlashTarget, flashingHighlightId])
 
   if (highlights.length === 0 && !draftPreview) {
     return null
@@ -75,7 +101,9 @@ export function PdfPageHighlightLayer({
       {highlights.map((highlight) => {
         const tokens = PDF_HIGHLIGHT_PALETTE[highlight.color]
         const colorName = t(tokens.labelKey)
+        const isArea = highlight.kind === 'area'
         const isSelected = selectedHighlightId === highlight.id
+        const isFlashing = flashingHighlightId === highlight.id
         const hasComment = Boolean(highlight.comment && highlight.comment.trim().length > 0)
         const displayRects = highlight.rects.map((rect) =>
           rotateRectForViewer(rect, viewerRotation)
@@ -106,10 +134,13 @@ export function PdfPageHighlightLayer({
             {displayRects.map((rect, index) => (
               <button
                 key={`${highlight.id}-${rect.x}-${rect.y}-${rect.width}-${rect.height}`}
+                ref={isFlashing && index === 0 ? flashTargetRef : undefined}
                 type="button"
-                data-testid="pdf-highlight-rect"
+                data-testid={isArea ? 'pdf-area-highlight-rect' : 'pdf-highlight-rect'}
                 data-highlight-id={highlight.id}
+                data-highlight-kind={highlight.kind ?? 'text'}
                 data-highlight-color={highlight.color}
+                data-flashing={isFlashing ? 'true' : undefined}
                 aria-label={index === 0 ? ariaLabel : undefined}
                 tabIndex={index === 0 ? 0 : -1}
                 onClick={(event) => {
@@ -125,16 +156,26 @@ export function PdfPageHighlightLayer({
                   top: `${rect.y * 100}%`,
                   width: `${rect.width * 100}%`,
                   height: `${rect.height * 100}%`,
-                  backgroundColor: fill,
-                  boxShadow: isSelected
-                    ? `0 0 0 1.5px ${outlineColor}`
-                    : nightSurface
-                      ? `inset 0 0 0 1px ${tokens.nightBadgeBorder}`
-                      : undefined
+                  backgroundColor: isArea
+                    ? nightSurface
+                      ? tokens.nightFill
+                      : tokens.lightFill
+                    : fill,
+                  opacity: isArea ? (isSelected || isFlashing ? 0.55 : 0.35) : undefined,
+                  borderColor: isArea ? outlineColor : undefined,
+                  boxShadow: isFlashing
+                    ? `0 0 0 2.5px ${outlineColor}`
+                    : isSelected
+                      ? `0 0 0 1.5px ${outlineColor}`
+                      : nightSurface && !isArea
+                        ? `inset 0 0 0 1px ${tokens.nightBadgeBorder}`
+                        : undefined
                 }}
                 className={cn(
-                  'pointer-events-auto absolute z-[3] cursor-pointer rounded-[2px] border-0 p-0 transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground',
-                  nightSurface ? 'mix-blend-lighten' : 'mix-blend-multiply'
+                  'pointer-events-auto absolute z-[3] cursor-pointer p-0 transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground',
+                  isArea ? 'rounded-[3px] border-2' : 'rounded-[2px] border-0',
+                  !isArea && (nightSurface ? 'mix-blend-lighten' : 'mix-blend-multiply'),
+                  isFlashing && 'motion-safe:animate-pulse'
                 )}
               />
             ))}
@@ -176,6 +217,7 @@ export function PdfPageHighlightLayer({
         draftPreview.rects.map((rect) => {
           const display = rotateRectForViewer(rect, viewerRotation)
           const tokens = PDF_HIGHLIGHT_PALETTE[draftPreview.color]
+          const isAreaDraft = draftPreview.kind === 'area'
           return (
             <div
               key={`draft-${display.x}-${display.y}-${display.width}-${display.height}`}
@@ -185,11 +227,17 @@ export function PdfPageHighlightLayer({
                 top: `${display.y * 100}%`,
                 width: `${display.width * 100}%`,
                 height: `${display.height * 100}%`,
-                backgroundColor: nightSurface ? tokens.nightActiveFill : tokens.lightActiveFill
+                backgroundColor: nightSurface ? tokens.nightActiveFill : tokens.lightActiveFill,
+                borderColor: isAreaDraft
+                  ? nightSurface
+                    ? tokens.nightAccent
+                    : tokens.lightRing
+                  : undefined
               }}
               className={cn(
-                'pointer-events-none absolute z-[3] rounded-[2px]',
-                nightSurface ? 'mix-blend-lighten' : 'mix-blend-multiply'
+                'pointer-events-none absolute z-[3]',
+                isAreaDraft ? 'rounded-[3px] border-2 opacity-60' : 'rounded-[2px]',
+                !isAreaDraft && (nightSurface ? 'mix-blend-lighten' : 'mix-blend-multiply')
               )}
             />
           )

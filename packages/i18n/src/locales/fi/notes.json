@@ -2362,12 +2362,61 @@
       "draftCopied": "Luonnos kopioitu",
       "highlightDeleted": "Korostus poistettu",
       "commentDeleted": "Kommentti poistettu",
-      "undo": "Kumoa"
+      "undo": "Kumoa",
+      "citationCopied": "Korostusviite kopioitu"
     },
     "overlay": {
       "highlightAria": "Korostus ({color}) sivulla {page}",
       "highlightWithCommentAria": "Korostus ({color}) kommentilla sivulla {page}",
       "openComment": "Avaa kommentti sivulla {page}"
+    },
+    "find": {
+      "toggleButton": "Etsi PDF:stä",
+      "barAria": "Etsi PDF:stä",
+      "placeholder": "Etsi PDF:stä…",
+      "searching": "Etsitään…",
+      "matchPosition": "{current} / {total}",
+      "noMatches": "Ei osumia",
+      "previous": "Edellinen osuma",
+      "next": "Seuraava osuma",
+      "close": "Sulje haku"
+    },
+    "inspector": {
+      "panelAria": "Korostukset ja kommentit",
+      "close": "Sulje korostukset",
+      "emptyTitle": "Ei vielä korostuksia",
+      "emptyDescription": "Valitse tekstiä miltä tahansa sivulta korostaaksesi sen tai korosta alue kaavioista ja skannatuilta sivuilta.",
+      "searchPlaceholder": "Hae korostuksia ja kommentteja…",
+      "clearSearch": "Tyhjennä haku",
+      "filterByColorAria": "Suodata värin mukaan",
+      "filterByColor": "Suodata värillä {color}",
+      "withComments": "Kommenteilla",
+      "showingCount": "Näytetään {shown} / {total}",
+      "clearFiltersShort": "Tyhjennä",
+      "noMatchesTitle": "Ei osumia",
+      "noMatchesDescription": "Yksikään korostus ei vastaa nykyistä hakua tai suodattimia.",
+      "clearSearchAndFilters": "Tyhjennä haku ja suodattimet",
+      "goToPassage": "Siirry kohtaan",
+      "addToNote": "Lisää muistiinpanoon",
+      "moreActions": "Lisää toimintoja"
+    },
+    "sourceNote": {
+      "openButton": "Lähdemuistiinpano",
+      "backToPdf": "Takaisin PDF:ään",
+      "eyebrow": "Lähdemuistiinpano",
+      "pageHeading": "Sivu {page}",
+      "jumpToPage": "s. {page} · Siirry kohtaan"
+    },
+    "area": {
+      "selectArea": "Valitse alue",
+      "selectingArea": "Piirretään aluetta…",
+      "scannedPageNotice": "Tällä sivulla ei ole valittavaa tekstiä. Korosta sen sijaan alue.",
+      "confirmToolbarAria": "Aluekorostuksen asetukset",
+      "save": "Tallenna",
+      "badge": "Alue",
+      "regionOnPage": "Alue sivulla {page}",
+      "thumbnailAlt": "Korostettu alue sivulla {page}",
+      "resizeHandleAria": "Alueen koon muuttamisen kahva {handle}"
     }
   }
 }
