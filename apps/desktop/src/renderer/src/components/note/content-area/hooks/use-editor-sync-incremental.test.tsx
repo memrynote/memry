@@ -43,7 +43,14 @@ vi.mock('@/services/canvas-service', () => ({
   onCanvasUpdated: () => () => {},
   onCanvasDeleted: () => () => {}
 }))
+vi.mock('@/services/pdf-highlights-service', () => ({
+  pdfHighlightsService: {
+    resolveReference: vi.fn().mockResolvedValue({ status: 'not_found' })
+  },
+  onPdfHighlightChanged: () => () => {}
+}))
 vi.mock('@/services/tauri-event', () => ({
+  subscribeToEvent: () => () => {},
   subscribeToEvents: () => () => {}
 }))
 
