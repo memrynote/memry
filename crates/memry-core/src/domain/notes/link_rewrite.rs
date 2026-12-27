@@ -43,13 +43,16 @@
 use std::cell::Cell;
 
 use rusqlite::{Connection, OptionalExtension as _, params};
-use yrs::{ReadTxn as _, TransactionMut, Xml as _, XmlElementRef, XmlFragment as _, XmlOut};
+#[cfg(feature = "markdown")]
+use yrs::ReadTxn as _;
+use yrs::{TransactionMut, Xml as _, XmlElementRef, XmlFragment as _, XmlOut};
 
 use crate::api::errors::StorageError;
+#[cfg(feature = "markdown")]
+use crate::crdt::BODY_FRAGMENT;
+#[cfg(feature = "markdown")]
 use crate::crdt::errors::CrdtError;
-use crate::crdt::{BODY_FRAGMENT, update_log};
-use crate::domain::{body_write, journal, wiki_target};
-use crate::storage::nested_tx;
+use crate::domain::wiki_target;
 
 use super::failed;
 
@@ -57,6 +60,8 @@ use super::failed;
 mod document;
 #[cfg(feature = "markdown")]
 mod file;
+mod inbound;
+mod matcher;
 #[cfg(feature = "markdown")]
 pub use document::rewrite_in_document;
 #[cfg(feature = "markdown")]
@@ -162,100 +167,11 @@ pub(crate) fn rewrite_inbound(
     device_id: &str,
     now_ms: i64,
 ) {
-    let rules: Vec<Rule<'_>> = renamed
-        .iter()
-        .filter_map(|note| Rule::of(&note.note_id, &note.from, &note.to))
-        .collect();
-    if rules.is_empty() {
-        return;
-    }
-    let needles: Vec<String> = rules
-        .iter()
-        .flat_map(|rule| {
-            [
-                rule.title_changed().then(|| rule.from_title.to_lowercase()),
-                rule.stem_changed().then(|| rule.from_stem.to_lowercase()),
-            ]
-        })
-        .flatten()
-        .collect();
-
-    let sources = match sources(conn) {
-        Ok(sources) => sources,
-        Err(error) => {
-            eprintln!("memry-core: inbound wiki-link rewrite skipped, sources unreadable: {error}");
-            return;
-        }
-    };
-    for (id, item_type) in sources {
-        if let Err(error) =
-            rewrite_source(conn, &id, item_type, &rules, &needles, device_id, now_ms)
-        {
-            eprintln!(
-                "memry-core: inbound wiki-link rewrite skipped {item_type}/{id} after a rename or move: {error}"
-            );
-        }
-    }
-}
-
-/// Every live body a link can sit in: markdown notes and journal days.
-fn sources(conn: &Connection) -> Result<Vec<(String, &'static str)>, StorageError> {
-    let mut statement = conn
-        .prepare(&format!(
-            "SELECT id, 0 FROM notes WHERE deleted_at IS NULL AND file_type = 'markdown' \
-                 AND {} \
-                 UNION ALL SELECT id, 1 FROM journal_entries WHERE deleted_at IS NULL \
-                 ORDER BY 1",
-            journal::not_a_journal_day("id")
-        ))
-        .map_err(failed)?;
-    let rows = statement
-        .query_map([], |row| {
-            let kind = if row.get::<_, i64>(1)? == 0 {
-                super::ITEM_TYPE
-            } else {
-                journal::ITEM_TYPE
-            };
-            Ok((row.get::<_, String>(0)?, kind))
-        })
-        .map_err(failed)?;
-    rows.collect::<Result<_, _>>().map_err(failed)
-}
-
-fn rewrite_source(
-    conn: &Connection,
-    id: &str,
-    item_type: &str,
-    rules: &[Rule<'_>],
-    needles: &[String],
-    device_id: &str,
-    now_ms: i64,
-) -> Result<(), CrdtError> {
-    // A locked source keeps its links, as Electron's `landSourceRewrite` leaves it.
-    if body_write::is_locked(conn, id)? {
-        return Ok(());
-    }
-    let plan = update_log::load_plan(conn, id)?;
-    let may_link = plan.blobs().iter().any(|blob| {
-        let text = String::from_utf8_lossy(blob).to_lowercase();
-        needles.iter().any(|needle| text.contains(needle.as_str()))
-    });
-    if !may_link {
-        return Ok(());
-    }
-    let tx = nested_tx::begin(conn).map_err(failed)?;
-    let Some(update) = body_write::author_with(&tx, id, device_id, |document| {
-        document.write(|txn| rewrite_document(conn, txn, rules))?
-    })?
-    else {
-        return Ok(());
-    };
-    body_write::append_in(&tx, item_type, id, &update, now_ms)?;
-    tx.commit().map_err(failed)?;
-    Ok(())
+    inbound::rewrite_inbound(conn, renamed, device_id, now_ms);
 }
 
 /// Sets `target` on every `wikiLink` element a rule re-points.
+#[cfg(feature = "markdown")]
 fn rewrite_document(
     conn: &Connection,
     txn: &mut TransactionMut<'_>,
@@ -443,7 +359,7 @@ fn claimed(conn: &Connection, title: &str, renamed: &str) -> Result<bool, Storag
 fn rewrite_target(
     target: &str,
     rule: &Rule<'_>,
-    other_claims: impl Fn(&str) -> Result<bool, StorageError>,
+    mut other_claims: impl FnMut(&str) -> Result<bool, StorageError>,
 ) -> Result<Option<String>, StorageError> {
     let raw = target.trim();
     let (note, heading) = wiki_target::split(raw);
