@@ -1,7 +1,9 @@
 import { Plugin, PluginKey } from '@tiptap/pm/state'
+import type { Selection } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { scanFootnotes } from '@memry/shared/footnotes'
+import { expandToTextblocks, getTransactionChangedRange, isFullDocRange } from './pm-changed-range'
 
 /**
  * Footnotes stay plain text in the document (BBF-24): no node, no schema
@@ -15,11 +17,21 @@ interface FootnoteDefinitionView {
   text: string
 }
 
+interface FootnoteRefRange {
+  from: number
+  to: number
+  number: number
+  key: string
+}
+
 interface DocFootnotes {
   /** Keyed by lower-cased label. */
   definitions: Map<string, FootnoteDefinitionView>
-  references: Array<{ from: number; to: number; number: number; key: string }>
+  references: FootnoteRefRange[]
   definitionRanges: Array<{ from: number; to: number }>
+  hasFootnoteSyntax: boolean
+  decorations: DecorationSet
+  activeRefMask: string
 }
 
 export interface FootnoteHover {
@@ -33,12 +45,103 @@ export const FOOTNOTE_PLUGIN_KEY = new PluginKey<DocFootnotes>('footnotes')
 
 const OBJECT_REPLACEMENT = '\uFFFC'
 const DEFINITION_MARKER = /^\[\^[^\s[\]]+\]:[ \t]*/
+const CONTINUATION_BLOCK_INDENT = /^(?: {4}|\t)/
+const EMPTY_DEFINITIONS = new Map<string, FootnoteDefinitionView>()
+const EMPTY_REFERENCES: FootnoteRefRange[] = []
+const EMPTY_DEFINITION_RANGES: Array<{ from: number; to: number }> = []
+const EMPTY_FOOTNOTES: DocFootnotes = {
+  definitions: EMPTY_DEFINITIONS,
+  references: EMPTY_REFERENCES,
+  definitionRanges: EMPTY_DEFINITION_RANGES,
+  hasFootnoteSyntax: false,
+  decorations: DecorationSet.empty,
+  activeRefMask: ''
+}
 
 /** What an inline node reads as in the hover card: a wiki link as its label. */
 function leafText(node: ProseMirrorNode): string {
   if (node.type.name === 'hardBreak') return '\n'
   const { alias, target } = node.attrs as { alias?: string; target?: string }
   return alias || target || node.textContent
+}
+
+function rangeHasFootnoteSyntax(doc: ProseMirrorNode, from: number, to: number): boolean {
+  let found = false
+  doc.nodesBetween(from, to, (node) => {
+    if (found) return false
+    if (!node.isTextblock) return true
+    if (!node.type.spec.code && node.textContent.includes('[^')) {
+      found = true
+    }
+    return false
+  })
+  return found
+}
+
+function rangeHasIndentedContinuation(doc: ProseMirrorNode, from: number, to: number): boolean {
+  let found = false
+  doc.nodesBetween(from, to, (node) => {
+    if (found) return false
+    if (!node.isTextblock) return true
+    if (!node.type.spec.code && CONTINUATION_BLOCK_INDENT.test(node.textContent)) {
+      found = true
+    }
+    return false
+  })
+  return found
+}
+
+function docHasFootnoteSyntax(doc: ProseMirrorNode): boolean {
+  return rangeHasFootnoteSyntax(doc, 0, doc.content.size)
+}
+
+function computeActiveRefMask(
+  references: readonly FootnoteRefRange[],
+  selection: Selection
+): string {
+  if (references.length === 0) return ''
+  const { from: caretFrom, to: caretTo } = selection
+  let mask = ''
+  for (let i = 0; i < references.length; i++) {
+    const ref = references[i]
+    if (caretFrom <= ref.to && caretTo >= ref.from) {
+      mask += mask ? `,${i}` : String(i)
+    }
+  }
+  return mask
+}
+
+function buildFootnoteDecorations(
+  doc: ProseMirrorNode,
+  definitionRanges: readonly { from: number; to: number }[],
+  references: readonly FootnoteRefRange[],
+  selection: Selection
+): { decorations: DecorationSet; activeRefMask: string } {
+  if (definitionRanges.length === 0 && references.length === 0) {
+    return { decorations: DecorationSet.empty, activeRefMask: '' }
+  }
+  const { from: caretFrom, to: caretTo } = selection
+  const decorations: Decoration[] = []
+  for (const { from, to } of definitionRanges) {
+    decorations.push(Decoration.inline(from, to, { class: 'footnote-def' }))
+  }
+  let activeRefMask = ''
+  for (let i = 0; i < references.length; i++) {
+    const { from, to, number, key } = references[i]
+    const editing = caretFrom <= to && caretTo >= from
+    if (editing) activeRefMask += activeRefMask ? `,${i}` : String(i)
+    decorations.push(
+      Decoration.inline(from, to, {
+        class: editing ? 'footnote-ref footnote-ref-editing' : 'footnote-ref',
+        'data-footnote-number': String(number),
+        'data-footnote-label': key
+      })
+    )
+  }
+  return {
+    decorations: DecorationSet.create(doc, decorations),
+    activeRefMask
+  }
 }
 
 /**
@@ -73,7 +176,9 @@ function docText(doc: ProseMirrorNode): { text: string; positions: number[] } {
   return { text, positions }
 }
 
-function collect(doc: ProseMirrorNode): DocFootnotes {
+function collect(doc: ProseMirrorNode, selection: Selection): DocFootnotes {
+  if (!docHasFootnoteSyntax(doc)) return EMPTY_FOOTNOTES
+
   const { text, positions } = docText(doc)
   const { references, definitions } = scanFootnotes(text)
   const range = (start: number, end: number) => ({
@@ -92,14 +197,25 @@ function collect(doc: ProseMirrorNode): DocFootnotes {
       text: from < to ? doc.textBetween(from, to, '\n', leafText) : ''
     })
   }
+  const refRanges = references.map((ref) => ({
+    ...range(ref.start, ref.end),
+    number: ref.number,
+    key: ref.label.toLowerCase()
+  }))
+  const defRanges = definitions.map((definition) => range(definition.start, definition.end))
+  const { decorations, activeRefMask } = buildFootnoteDecorations(
+    doc,
+    defRanges,
+    refRanges,
+    selection
+  )
   return {
     definitions: byLabel,
-    references: references.map((ref) => ({
-      ...range(ref.start, ref.end),
-      number: ref.number,
-      key: ref.label.toLowerCase()
-    })),
-    definitionRanges: definitions.map((definition) => range(definition.start, definition.end))
+    references: refRanges,
+    definitionRanges: defRanges,
+    hasFootnoteSyntax: true,
+    decorations,
+    activeRefMask
   }
 }
 
@@ -107,28 +223,82 @@ export function createFootnotePlugin(onHover?: (hover: FootnoteHover | null) => 
   return new Plugin<DocFootnotes>({
     key: FOOTNOTE_PLUGIN_KEY,
     state: {
-      init: (_config, state) => collect(state.doc),
-      apply: (tr, value, _old, state) => (tr.docChanged ? collect(state.doc) : value)
+      init: (_config, state) => collect(state.doc, state.selection),
+      apply(tr, value, oldState, newState) {
+        if (!tr.docChanged) {
+          if (!value.hasFootnoteSyntax || value.references.length === 0) return value
+          const nextMask = computeActiveRefMask(value.references, newState.selection)
+          if (nextMask === value.activeRefMask) return value
+          const { decorations, activeRefMask } = buildFootnoteDecorations(
+            newState.doc,
+            value.definitionRanges,
+            value.references,
+            newState.selection
+          )
+          return { ...value, decorations, activeRefMask }
+        }
+
+        const changed = getTransactionChangedRange(tr, oldState.doc)
+        if (!changed || isFullDocRange(changed, newState.doc)) {
+          return collect(newState.doc, newState.selection)
+        }
+
+        const oldBounds = expandToTextblocks(oldState.doc, changed.oldFrom, changed.oldTo)
+        const newBounds = expandToTextblocks(newState.doc, changed.newFrom, changed.newTo)
+        const newHasSyntax = rangeHasFootnoteSyntax(newState.doc, newBounds.from, newBounds.to)
+
+        // Fast path: note has zero `[^` syntax and edited range still has none.
+        if (!value.hasFootnoteSyntax && !newHasSyntax) return value
+
+        const oldHasSyntax = rangeHasFootnoteSyntax(oldState.doc, oldBounds.from, oldBounds.to)
+        if (value.hasFootnoteSyntax && !oldHasSyntax && !newHasSyntax) {
+          const touchesDef = value.definitionRanges.some(
+            (def) => oldBounds.to > def.from && oldBounds.from < def.to
+          )
+          if (
+            !touchesDef &&
+            !rangeHasIndentedContinuation(newState.doc, newBounds.from, newBounds.to)
+          ) {
+            const mappedRefs = value.references.map((ref) => ({
+              ...ref,
+              from: tr.mapping.map(ref.from, 1),
+              to: tr.mapping.map(ref.to, -1)
+            }))
+            const mappedDefs = value.definitionRanges.map((def) => ({
+              from: tr.mapping.map(def.from, 1),
+              to: tr.mapping.map(def.to, -1)
+            }))
+            const nextMask = computeActiveRefMask(mappedRefs, newState.selection)
+            if (nextMask === value.activeRefMask) {
+              return {
+                ...value,
+                references: mappedRefs,
+                definitionRanges: mappedDefs,
+                decorations: value.decorations.map(tr.mapping, newState.doc)
+              }
+            }
+            const { decorations, activeRefMask } = buildFootnoteDecorations(
+              newState.doc,
+              mappedDefs,
+              mappedRefs,
+              newState.selection
+            )
+            return {
+              ...value,
+              references: mappedRefs,
+              definitionRanges: mappedDefs,
+              decorations,
+              activeRefMask
+            }
+          }
+        }
+
+        return collect(newState.doc, newState.selection)
+      }
     },
     props: {
       decorations(state) {
-        const footnotes = FOOTNOTE_PLUGIN_KEY.getState(state)
-        if (!footnotes) return null
-        const { from: caretFrom, to: caretTo } = state.selection
-        const decorations = [
-          ...footnotes.definitionRanges.map(({ from, to }) =>
-            Decoration.inline(from, to, { class: 'footnote-def' })
-          ),
-          ...footnotes.references.map(({ from, to, number, key }) => {
-            const editing = caretFrom <= to && caretTo >= from
-            return Decoration.inline(from, to, {
-              class: editing ? 'footnote-ref footnote-ref-editing' : 'footnote-ref',
-              'data-footnote-number': String(number),
-              'data-footnote-label': key
-            })
-          })
-        ]
-        return DecorationSet.create(state.doc, decorations)
+        return FOOTNOTE_PLUGIN_KEY.getState(state)?.decorations ?? null
       },
       handleDOMEvents: {
         mouseover(view, event) {

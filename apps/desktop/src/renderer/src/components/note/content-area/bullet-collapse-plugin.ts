@@ -33,6 +33,7 @@ import type { EditorView } from '@tiptap/pm/view'
 import {
   BULLET_COLLAPSE_PLUGIN_KEY,
   findCollapsibleBlocks,
+  findCollapsibleBlocksForDecorations,
   findCollapsedHeadingSection,
   findCollapsedHeadingSections,
   type BulletCollapseState,
@@ -41,6 +42,7 @@ import {
   type NodeRange
 } from './bullet-collapse-state'
 import { handleCollapsedHeadingDrop } from './collapsed-heading-drag'
+import { isSingleBlockTextEdit } from './pm-changed-range'
 
 export {
   BULLET_COLLAPSE_PLUGIN_KEY,
@@ -115,10 +117,12 @@ function renderToggle(
 function buildDecorations(
   doc: ProseMirrorNode,
   collapsed: ReadonlySet<string>,
-  labels: BulletCollapseLabels
+  labels: BulletCollapseLabels,
+  blocks?: readonly CollapsibleBlock[]
 ): DecorationSet {
   const decorations: Decoration[] = []
-  for (const block of findCollapsibleBlocks(doc)) {
+  const resolved = blocks ?? findCollapsibleBlocksForDecorations(doc, collapsed)
+  for (const block of resolved) {
     const isCollapsed = collapsed.has(block.id)
     decorations.push(
       // Anchored at the `blockGroup`'s open position with `side: -1`, so the
@@ -185,7 +189,7 @@ export function createBulletCollapsePlugin(labels: BulletCollapseLabels): Plugin
         return { collapsed, decorations: buildDecorations(state.doc, collapsed, labels) }
       },
 
-      apply(tr, value, _oldState, newState) {
+      apply(tr, value, oldState, newState) {
         const toggleMeta: unknown = tr.getMeta(TOGGLE_META)
         const toggledId = typeof toggleMeta === 'string' ? toggleMeta : undefined
         if (toggledId !== undefined) {
@@ -196,12 +200,35 @@ export function createBulletCollapsePlugin(labels: BulletCollapseLabels): Plugin
 
         if (!tr.docChanged) return value
 
+        // Plain inline text edits inside a single block cannot change block
+        // types, heading levels, nesting, or sibling structure: map existing
+        // widget and collapsed-section positions directly without rescanning.
+        if (isSingleBlockTextEdit(tr, oldState.doc)) {
+          return {
+            collapsed: value.collapsed,
+            decorations: value.decorations.map(tr.mapping, newState.doc)
+          }
+        }
+
         // A block that lost its children or section (or was deleted) has no
         // chevron left to un-fold it with, so its id must not linger — content
         // added under it later would otherwise come back mysteriously folded.
-        const live = new Set(findCollapsibleBlocks(newState.doc).map((block) => block.id))
-        const collapsed = new Set([...value.collapsed].filter((id) => live.has(id)))
-        return { collapsed, decorations: buildDecorations(newState.doc, collapsed, labels) }
+        const blocks = findCollapsibleBlocksForDecorations(newState.doc, value.collapsed)
+        let collapsed: ReadonlySet<string> = value.collapsed
+        if (value.collapsed.size > 0) {
+          const live = new Set(blocks.map((block) => block.id))
+          let pruned = false
+          for (const id of value.collapsed) {
+            if (!live.has(id)) {
+              pruned = true
+              break
+            }
+          }
+          if (pruned) {
+            collapsed = new Set([...value.collapsed].filter((id) => live.has(id)))
+          }
+        }
+        return { collapsed, decorations: buildDecorations(newState.doc, collapsed, labels, blocks) }
       }
     },
 
