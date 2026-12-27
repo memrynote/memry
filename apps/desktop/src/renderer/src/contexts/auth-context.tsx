@@ -430,7 +430,11 @@ export const AuthProvider = ({ children }: AuthProviderProps): React.JSX.Element
             )
           )
         }
-        return await applySignInOutcome(result, false, verification)
+        const outcome = await applySignInOutcome(result, false, verification)
+        if (outcome && activeVerification.current === verification) {
+          invalidateOtpAttempt()
+        }
+        return outcome
       } catch (err) {
         if (activeVerification.current !== verification) return null
         trackRendererError('auth_otp_verify_failed', err)
@@ -444,7 +448,7 @@ export const AuthProvider = ({ children }: AuthProviderProps): React.JSX.Element
         if (activeVerification.current === verification) activeVerification.current = null
       }
     },
-    [applySignInOutcome, state.email]
+    [applySignInOutcome, invalidateOtpAttempt, state.email]
   )
 
   const cancelOtp = useCallback(async () => {

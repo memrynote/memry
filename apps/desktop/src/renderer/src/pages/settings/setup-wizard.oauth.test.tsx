@@ -209,6 +209,66 @@ it.each(['success', 'failure'])(
   }
 )
 
+it.each(['success', 'failure'])(
+  'ignores a late resend %s that settles after OTP verification already succeeded',
+  async (outcome) => {
+    const user = userEvent.setup()
+    const pendingResend = Promise.withResolvers<{ expiresIn: number }>()
+    vi.mocked(commands.authRequestOtp).mockResolvedValueOnce({ expiresIn: 0 })
+    vi.mocked(commands.authResendOtp).mockReturnValueOnce(pendingResend.promise)
+    vi.mocked(commands.authVerifyOtp).mockResolvedValueOnce({
+      isNewUser: false,
+      needsSetup: false,
+      needsRecoveryInput: false,
+      deviceId: 'known-device',
+      isPaid: false,
+      encryptionState: 'ready'
+    })
+    renderSignIn()
+
+    await user.type(await screen.findByLabelText('Email address'), 'owner@example.invalid')
+    await user.click(screen.getByRole('button', { name: 'Continue' }))
+    await user.click(await screen.findByRole('button', { name: 'Resend code' }))
+    await user.type(screen.getByLabelText('6-digit verification code'), '123456')
+    await waitFor(() =>
+      expect(screen.getByLabelText('Authentication status')).toHaveTextContent(/^authenticated$/)
+    )
+
+    await act(async () => {
+      if (outcome === 'success') pendingResend.resolve({ expiresIn: 60 })
+      else pendingResend.reject(new Error('Late resend error'))
+    })
+
+    expect(screen.getByLabelText('Authentication status')).toHaveTextContent(/^authenticated$/)
+    expect(screen.queryByLabelText('6-digit verification code')).not.toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  }
+)
+
+it('keeps resend state consistent when cancelling OTP fails while a resend is in flight', async () => {
+  const user = userEvent.setup()
+  const pendingResend = Promise.withResolvers<{ expiresIn: number }>()
+  vi.mocked(commands.authRequestOtp).mockResolvedValueOnce({ expiresIn: 0 })
+  vi.mocked(commands.authResendOtp)
+    .mockReturnValueOnce(pendingResend.promise)
+    .mockResolvedValueOnce({ expiresIn: 45 })
+  vi.mocked(commands.authCancelOtp).mockRejectedValueOnce(new Error('Cancel failed'))
+  renderSignIn()
+
+  await user.type(await screen.findByLabelText('Email address'), 'owner@example.invalid')
+  await user.click(screen.getByRole('button', { name: 'Continue' }))
+  await user.click(await screen.findByRole('button', { name: 'Resend code' }))
+  await user.click(screen.getByRole('button', { name: 'Use a different email' }))
+
+  await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Cancel failed'))
+  await act(async () => {
+    pendingResend.resolve({ expiresIn: 30 })
+  })
+
+  expect(screen.getByLabelText('6-digit verification code')).toBeEnabled()
+  expect(screen.getByText(/Resend in/)).toBeInTheDocument()
+})
+
 describe('Google sign-in browser recovery', () => {
   beforeEach(() => {
     vi.clearAllMocks()
