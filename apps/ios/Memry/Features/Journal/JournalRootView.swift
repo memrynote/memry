@@ -77,7 +77,8 @@ extension JournalTabContent {
     static func context(
         vault: Vault,
         secureStore: any SecureStore,
-        filler: (any VaultFilling)?
+        filler: (any VaultFilling)?,
+        sharedSearch: SharedVaultSearch = .unshared
     ) -> JournalVaultContext {
         let executor = CoreExecutor.shared
         return JournalVaultContext(
@@ -86,7 +87,7 @@ extension JournalTabContent {
             writer: CoreNotesWriter(vault: vault, store: secureStore, executor: executor),
             editor: CoreBlockEditor(vault: vault, store: secureStore, executor: executor),
             metadataWriter: CoreNoteMetadataWriter(vault: vault, store: secureStore, executor: executor),
-            search: try? CoreVaultSearch(vault: vault, executor: executor),
+            search: sharedSearch.resolve(vault: vault, executor: executor),
             noteTasks: CoreNoteTasks(vault: vault, store: secureStore, executor: executor)
         )
     }

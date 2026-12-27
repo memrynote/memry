@@ -92,8 +92,8 @@ struct FolderScreen: View {
 
     var body: some View {
         Group {
-            if let node = model.outline?.node(at: route.path) {
-                contents(of: node)
+            if let outline = model.outline, let node = outline.node(at: route.path) {
+                contents(of: node, in: outline)
                     .navigationTitle(node.title)
                     .toolbar { toolbar(for: node) }
                     // Tap for a note in this folder, hold for a folder inside it.
@@ -127,7 +127,7 @@ struct FolderScreen: View {
     }
 
     @ViewBuilder
-    private func contents(of node: FolderNode) -> some View {
+    private func contents(of node: FolderNode, in outline: VaultOutline) -> some View {
         if node.children.isEmpty, node.notes.isEmpty {
             // The folder exists and holds nothing. Distinct from a vault with
             // no notes, and distinct from a read that failed.
@@ -142,7 +142,7 @@ struct FolderScreen: View {
                 // The same rows the vault root draws, so a folder's contents
                 // read as the root does: folders toggle in place, the selected
                 // one carries the arrow that opens it.
-                ForEach(node.browseRows(expanded: expanded, sort: sort)) { row in
+                ForEach(node.browseRows(expanded: expanded, sort: sort, cache: outline.rowCache)) { row in
                     BrowseRowView(
                         row: row,
                         toggle: toggle,
@@ -156,7 +156,7 @@ struct FolderScreen: View {
                 }
                 switch grouping {
                 case .none:
-                    ForEach(sort.sorted(node.notes), id: \.id) { note in
+                    ForEach(outline.sortedNotes(in: node, sort: sort), id: \.id) { note in
                         BrowseRowView(row: .note(note), toggle: toggle, model: model)
                             .notesSelection(.note(note))
                     }
