@@ -443,6 +443,30 @@ fn tag_queries_and_bonus_indexes_use_indexed_seeks_before_and_after_analyze() {
                 cal.iter().any(|s| s.contains("idx_calendar_events_parent")),
                 "{stage}: calendar_events plan: {cal:?}"
             );
+
+            for (label, sql) in [
+                (
+                    "reads::tags stream",
+                    "SELECT tag_folded, note_id, tag FROM note_tag_index
+                      WHERE note_live = 1 ORDER BY tag_folded, note_id",
+                ),
+                (
+                    "tag_admin::list docs stream",
+                    "SELECT tag_folded, note_id, sync_kind, tag FROM note_tag_index
+                      WHERE sync_kind > 0 ORDER BY tag_folded, note_id",
+                ),
+                (
+                    "tag_admin::list tasks stream",
+                    "SELECT tag_folded, task_id, tag FROM task_tags
+                      WHERE sync_live = 1 ORDER BY tag_folded, task_id",
+                ),
+            ] {
+                let steps = explain(conn, sql);
+                assert!(
+                    !steps.iter().any(|s| s.contains("TEMP B-TREE")),
+                    "{stage}: {label} unexpected sort: {steps:?}"
+                );
+            }
         };
 
         check_plans(conn, "before ANALYZE");
@@ -711,4 +735,257 @@ fn search_tag_rows_handles_adopted_headers_external_removals_and_descendants() {
     let mut men_ids: Vec<String> = mentions.rows.into_iter().map(|r| r.id).collect();
     men_ids.sort();
     assert_eq!(men_ids, vec!["i1", "n-normal", "t1"]);
+}
+
+#[test]
+fn dual_note_journal_carrier_and_nocase_updates_and_padded_tags_stay_exact() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let db = open_data(&dir.path().join("data.db")).expect("open");
+
+    db.call_blocking(|conn| {
+        // 1. Dual live `note` + `journal` sync_items for the same journal day (#5730).
+        apply_seed(
+            conn,
+            "journal",
+            "j2026-11-30",
+            json!({
+                "date": "2026-11-30",
+                "tags": ["dual"],
+                "clock": {"d": 1}
+            }),
+        );
+        apply_seed(
+            conn,
+            "note",
+            "j2026-11-30",
+            json!({
+                "title": "2026-11-30",
+                "tags": ["dual"],
+                "clock": {"d": 1}
+            }),
+        );
+        let sync_kind: i64 = conn
+            .query_row(
+                "SELECT sync_kind FROM note_tag_index WHERE note_id = 'j2026-11-30' AND tag_folded = 'dual'",
+                [],
+                |r| r.get(0),
+            )
+            .expect("sync_kind");
+        assert_eq!(sync_kind, 3, "dual live note+journal must set bitmask 3");
+
+        let listed = tag_admin::list(conn)?;
+        let dual = listed.iter().find(|t| t.name == "dual").expect("dual in list");
+        assert_eq!((dual.notes, dual.journals, dual.tasks), (0, 1, 0));
+
+        // Deleting `dual` must rewrite BOTH live sync_items payloads (journal + note).
+        let deleted = tag_admin::delete(conn, "dual", "dev-1", NOW_MS + 10)?;
+        assert_eq!(deleted, 2, "delete must rewrite both journal and note carriers");
+        for item_type in ["journal", "note"] {
+            let payload: String = conn
+                .query_row(
+                    "SELECT payload FROM sync_items WHERE item_type = ?1 AND item_id = 'j2026-11-30'",
+                    [item_type],
+                    |r| r.get(0),
+                )
+                .expect("payload");
+            let parsed: Value = serde_json::from_str(&payload).unwrap();
+            assert_eq!(parsed["tags"], json!([]), "{item_type} still carried dual");
+        }
+
+        // 2. ASCII case-only UPDATEs under COLLATE NOCASE must fire triggers and update spelling.
+        conn.execute_batch(
+            "INSERT INTO notes (id, title, created_at, modified_at) VALUES ('n-case', 'Case', 1, 1);
+             INSERT INTO note_tags (note_id, tag, position) VALUES ('n-case', 'Work', 0), ('n-case', 'aÜ', 1);
+             INSERT INTO note_body_tags (note_id, tag) VALUES ('n-case', 'Body');
+             INSERT INTO inbox_items (id, type, title, created_at) VALUES ('i-case', 'note', 'I', 1);
+             INSERT INTO inbox_item_tags (item_id, tag, created_at) VALUES ('i-case', 'Cap', 1);",
+        )
+        .expect("seed case");
+        migrations::run_data(conn)?;
+
+        conn.execute_batch(
+            "UPDATE note_tags SET tag = 'work' WHERE note_id = 'n-case' AND tag = 'Work';
+             UPDATE note_tags SET tag = 'AÜ' WHERE note_id = 'n-case' AND tag = 'aÜ';
+             UPDATE note_body_tags SET tag = 'body' WHERE note_id = 'n-case' AND tag = 'Body';
+             UPDATE inbox_item_tags SET tag = 'cap' WHERE item_id = 'i-case' AND tag = 'Cap';",
+        )
+        .expect("case-only updates");
+        migrations::run_data(conn)?;
+
+        let nt_tag: String = conn
+            .query_row(
+                "SELECT tag FROM note_tag_index WHERE note_id = 'n-case' AND source = 0 AND tag_folded = 'work'",
+                [],
+                |r| r.get(0),
+            )
+            .expect("nt work");
+        assert_eq!(nt_tag, "work");
+        let nt_uni: String = conn
+            .query_row(
+                "SELECT tag FROM note_tag_index WHERE note_id = 'n-case' AND source = 0 AND tag_folded = 'aü'",
+                [],
+                |r| r.get(0),
+            )
+            .expect("nt aü");
+        assert_eq!(nt_uni, "AÜ");
+        let bt_tag: String = conn
+            .query_row(
+                "SELECT tag FROM note_tag_index WHERE note_id = 'n-case' AND source = 1 AND tag_folded = 'body'",
+                [],
+                |r| r.get(0),
+            )
+            .expect("bt body");
+        assert_eq!(bt_tag, "body");
+        let inbox_tag: String = conn
+            .query_row(
+                "SELECT tag FROM inbox_item_tags_folded WHERE item_id = 'i-case' AND tag_folded = 'cap'",
+                [],
+                |r| r.get(0),
+            )
+            .expect("inbox cap");
+        assert_eq!(inbox_tag, "cap");
+
+        // 3. Whitespace-padded tag in `tag_admin::list` must not double-count with trimmed sibling.
+        apply_seed(
+            conn,
+            "project",
+            "p-pad",
+            json!({
+                "name": "Pad", "color": "#000", "position": 0, "isInbox": true,
+                "statuses": [], "links": [], "clock": {"d": 1},
+                "fieldClocks": {"name": {"d": 1}},
+                "createdAt": "2026-01-01T00:00:00Z", "modifiedAt": "2026-01-01T00:00:00Z"
+            }),
+        );
+        apply_seed(
+            conn,
+            "note",
+            "n-pad",
+            json!({"title": "PadNote", "tags": ["padtag", " padtag "], "clock": {"d": 1}}),
+        );
+        apply_seed(
+            conn,
+            "task",
+            "t-pad",
+            json!({
+                "title": "PadTask", "projectId": "p-pad", "priority": 0, "position": 0,
+                "tags": ["padtag", " padtag "], "fields": {},
+                "clock": {"d": 1}, "fieldClocks": {"title": {"d": 1}}
+            }),
+        );
+        let padded_cnt: i64 = conn
+            .query_row("SELECT COUNT(*) FROM tag_padded_rows", [], |r| r.get(0))
+            .expect("padded_cnt");
+        assert!(padded_cnt >= 2, "padded rows must be tracked: {padded_cnt}");
+
+        let admin = tag_admin::list(conn)?;
+        let pad = admin
+            .iter()
+            .find(|t| t.name.trim() == "padtag")
+            .expect("padtag in admin");
+        assert_eq!(
+            (pad.notes, pad.journals, pad.tasks),
+            (1, 0, 1),
+            "padded and trimmed tags on the same item must count once"
+        );
+
+        // Removing the padded tags clears `tag_padded_rows` so fast paths resume.
+        conn.execute(
+            "DELETE FROM note_tags WHERE note_id = 'n-pad' AND tag = ' padtag '",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "UPDATE tasks SET tags = '[\"padtag\"]' WHERE id = 't-pad'",
+            [],
+        )
+        .unwrap();
+        let remaining_padded: i64 = conn
+            .query_row("SELECT COUNT(*) FROM tag_padded_rows", [], |r| r.get(0))
+            .expect("remaining_padded");
+        assert_eq!(remaining_padded, 0, "clearing padded tags must empty tracker");
+
+        Ok(())
+    })
+    .expect("review fixes");
+}
+
+#[cfg(feature = "markdown")]
+#[test]
+fn search_tag_rows_finds_whitespace_padded_tags() {
+    use memry_core::api::vault::Vault;
+    use memry_core::domain::folder_view::ItemKind;
+
+    let dir = tempfile::tempdir().expect("tempdir");
+    let vault = Vault::open("v-padded".into(), dir.path().display().to_string()).unwrap();
+    let search = vault.search(None).unwrap();
+    let db = vault.db_handle();
+
+    db.call_blocking(|conn| {
+        let tx = conn.unchecked_transaction().unwrap();
+        apply_seed(
+            &tx,
+            "project",
+            "p1",
+            json!({
+                "name": "P1", "color": "#000", "position": 0, "isInbox": true,
+                "statuses": [], "links": [], "clock": {"d": 1},
+                "fieldClocks": {"name": {"d": 1}},
+                "createdAt": "2026-01-01T00:00:00Z", "modifiedAt": "2026-01-01T00:00:00Z"
+            }),
+        );
+        apply_seed(
+            &tx,
+            "note",
+            "n-space",
+            json!({"title": "SpaceNote", "tags": [" work "], "clock": {"d": 1}}),
+        );
+        apply_seed(
+            &tx,
+            "note",
+            "n-nbsp",
+            json!({"title": "NbspNote", "tags": ["\u{00A0}work\u{00A0}"], "clock": {"d": 1}}),
+        );
+        for id in ["n-space", "n-nbsp"] {
+            tx.execute(
+                "INSERT INTO note_files (note_id, path, file_type, indexed_at) VALUES (?1, ?2, 'markdown', ?3)",
+                params![id, format!("{id}.md"), NOW_MS],
+            )
+            .unwrap();
+        }
+        apply_seed(
+            &tx,
+            "task",
+            "t-space",
+            json!({
+                "title": "SpaceTask", "projectId": "p1", "priority": 0, "position": 0,
+                "tags": [" work "], "fields": {},
+                "clock": {"d": 1}, "fieldClocks": {"title": {"d": 1}}
+            }),
+        );
+        tx.commit().unwrap();
+        Ok(())
+    })
+    .unwrap();
+
+    let mut found: Vec<(String, Option<ItemKind>)> = search
+        .tag_rows("work", &[])
+        .unwrap()
+        .into_iter()
+        .map(|r| (r.id, r.kind))
+        .collect();
+    found.sort_by(|a, b| a.0.cmp(&b.0));
+    assert_eq!(
+        found,
+        vec![
+            ("n-nbsp".into(), Some(ItemKind::Note)),
+            ("n-space".into(), Some(ItemKind::Note)),
+            ("t-space".into(), Some(ItemKind::Task)),
+        ],
+        "Search::tag_rows must find both ASCII-padded and NBSP-padded tags"
+    );
+
+    let mut note_ids = search.tag_note_ids("work", &[]).unwrap();
+    note_ids.sort();
+    assert_eq!(note_ids, vec!["n-nbsp", "n-space"]);
 }

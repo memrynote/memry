@@ -159,7 +159,10 @@ impl Search {
         and_keys: &[String],
         include_tasks_and_inbox: bool,
     ) -> Result<Option<(Vec<TagItem>, HashMap<String, Vec<String>>)>, StorageError> {
-        if self.data.read_blocking(tag_folds::has_owed)? {
+        if self
+            .data
+            .read_blocking(|data| Ok(tag_folds::has_owed(data)? || tag_folds::has_padded(data)?))?
+        {
             return Ok(None);
         }
         let target_owned = target_keys.to_vec();

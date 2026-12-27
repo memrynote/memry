@@ -12,7 +12,8 @@
 -- 1. Unified pre-folded tag index for notes and journal days (both frontmatter
 -- `note_tags` [source = 0] and inline `#tags` `note_body_tags` [source = 1]).
 -- `note_live` is 1 iff the row belongs to a live non-journal note in `notes`;
--- `sync_kind` is 1 (live sync note), 2 (live sync journal), or 0 (otherwise).
+-- `sync_kind` is a 2-bit bitmask: 1 = live sync note, 2 = live sync journal,
+-- 3 = both live simultaneously (#5730), 0 = none.
 CREATE TABLE IF NOT EXISTS note_tag_index (
   tag_folded TEXT NOT NULL,
   note_id    TEXT NOT NULL,
@@ -57,6 +58,17 @@ CREATE TABLE IF NOT EXISTS tag_folds_owed (
   tag      TEXT NOT NULL
 );
 
+-- Tags carrying leading/trailing whitespace where `tags::tag_key` (which trims)
+-- differs from `tags::fold`. Empty on normal vaults so `EXISTS` is O(1); when
+-- non-empty, `tag_key`-based reads (`Search::tag_rows`, `tag_admin::list`) fall
+-- back to exact trimmed matching.
+CREATE TABLE IF NOT EXISTS tag_padded_rows (
+  source   TEXT NOT NULL,
+  owner_id TEXT NOT NULL,
+  tag      TEXT NOT NULL COLLATE BINARY,
+  PRIMARY KEY (source, owner_id, tag)
+) WITHOUT ROWID;
+
 -- 4. Projected filled custom-field names and unreadable payloads for tasks
 -- (`task_records::field_holders`), eliminating full `sync_items.payload` scans.
 CREATE TABLE IF NOT EXISTS task_field_names (
@@ -73,6 +85,7 @@ CREATE TABLE IF NOT EXISTS task_unreadable_payloads (
 CREATE TRIGGER IF NOT EXISTS note_tag_index_nt_insert AFTER INSERT ON note_tags
 BEGIN
   DELETE FROM note_tag_index WHERE note_id = new.note_id AND source = 0 AND tag = new.tag;
+  DELETE FROM tag_padded_rows WHERE source = 'note' AND owner_id = new.note_id AND tag = new.tag;
   INSERT INTO note_tag_index (tag_folded, note_id, source, tag, note_live, sync_kind)
   SELECT CASE WHEN length(new.tag) = octet_length(new.tag) THEN lower(new.tag) ELSE new.tag END,
          new.note_id,
@@ -82,24 +95,29 @@ BEGIN
                AND EXISTS(SELECT 1 FROM notes n WHERE n.id = new.note_id AND n.deleted_at IS NULL)
                AND NOT EXISTS(SELECT 1 FROM journal_entries j WHERE j.id = new.note_id)
               THEN 1 ELSE 0 END,
-         COALESCE((SELECT CASE s.item_type WHEN 'note' THEN 1 WHEN 'journal' THEN 2 ELSE 0 END
+         COALESCE((SELECT SUM(CASE s.item_type WHEN 'note' THEN 1 WHEN 'journal' THEN 2 ELSE 0 END)
                      FROM sync_items s
                     WHERE s.item_type IN ('note', 'journal') AND s.item_id = new.note_id
-                      AND s.deleted_at IS NULL AND s.payload IS NOT NULL
-                    LIMIT 1), 0)
+                      AND s.deleted_at IS NULL AND s.payload IS NOT NULL), 0)
    WHERE new.deleted_at IS NULL;
   INSERT INTO tag_folds_owed (source, owner_id, tag)
   SELECT 'note', new.note_id, new.tag
    WHERE new.deleted_at IS NULL AND length(new.tag) <> octet_length(new.tag);
+  INSERT INTO tag_padded_rows (source, owner_id, tag)
+  SELECT 'note', new.note_id, new.tag
+   WHERE new.deleted_at IS NULL
+     AND trim(new.tag, ' ' || char(9, 10, 11, 12, 13)) <> new.tag;
 END;
 
 CREATE TRIGGER IF NOT EXISTS note_tag_index_nt_update AFTER UPDATE ON note_tags
 WHEN old.note_id IS NOT new.note_id
-  OR old.tag IS NOT new.tag
+  OR old.tag COLLATE BINARY IS NOT new.tag
   OR old.deleted_at IS NOT new.deleted_at
 BEGIN
   DELETE FROM note_tag_index WHERE note_id = old.note_id AND source = 0 AND tag = old.tag;
   DELETE FROM note_tag_index WHERE note_id = new.note_id AND source = 0 AND tag = new.tag;
+  DELETE FROM tag_padded_rows WHERE source = 'note' AND owner_id = old.note_id AND tag = old.tag;
+  DELETE FROM tag_padded_rows WHERE source = 'note' AND owner_id = new.note_id AND tag = new.tag;
   INSERT INTO note_tag_index (tag_folded, note_id, source, tag, note_live, sync_kind)
   SELECT CASE WHEN length(new.tag) = octet_length(new.tag) THEN lower(new.tag) ELSE new.tag END,
          new.note_id,
@@ -109,26 +127,31 @@ BEGIN
                AND EXISTS(SELECT 1 FROM notes n WHERE n.id = new.note_id AND n.deleted_at IS NULL)
                AND NOT EXISTS(SELECT 1 FROM journal_entries j WHERE j.id = new.note_id)
               THEN 1 ELSE 0 END,
-         COALESCE((SELECT CASE s.item_type WHEN 'note' THEN 1 WHEN 'journal' THEN 2 ELSE 0 END
+         COALESCE((SELECT SUM(CASE s.item_type WHEN 'note' THEN 1 WHEN 'journal' THEN 2 ELSE 0 END)
                      FROM sync_items s
                     WHERE s.item_type IN ('note', 'journal') AND s.item_id = new.note_id
-                      AND s.deleted_at IS NULL AND s.payload IS NOT NULL
-                    LIMIT 1), 0)
+                      AND s.deleted_at IS NULL AND s.payload IS NOT NULL), 0)
    WHERE new.deleted_at IS NULL;
   INSERT INTO tag_folds_owed (source, owner_id, tag)
   SELECT 'note', new.note_id, new.tag
    WHERE new.deleted_at IS NULL AND length(new.tag) <> octet_length(new.tag);
+  INSERT INTO tag_padded_rows (source, owner_id, tag)
+  SELECT 'note', new.note_id, new.tag
+   WHERE new.deleted_at IS NULL
+     AND trim(new.tag, ' ' || char(9, 10, 11, 12, 13)) <> new.tag;
 END;
 
 CREATE TRIGGER IF NOT EXISTS note_tag_index_nt_delete AFTER DELETE ON note_tags
 BEGIN
   DELETE FROM note_tag_index WHERE note_id = old.note_id AND source = 0 AND tag = old.tag;
+  DELETE FROM tag_padded_rows WHERE source = 'note' AND owner_id = old.note_id AND tag = old.tag;
 END;
 
 -- Triggers: note_body_tags -> note_tag_index (source = 1)
 CREATE TRIGGER IF NOT EXISTS note_tag_index_bt_insert AFTER INSERT ON note_body_tags
 BEGIN
   DELETE FROM note_tag_index WHERE note_id = new.note_id AND source = 1 AND tag = new.tag;
+  DELETE FROM tag_padded_rows WHERE source = 'body' AND owner_id = new.note_id AND tag = new.tag;
   INSERT INTO note_tag_index (tag_folded, note_id, source, tag, note_live, sync_kind)
   VALUES (
     CASE WHEN length(new.tag) = octet_length(new.tag) THEN lower(new.tag) ELSE new.tag END,
@@ -139,22 +162,26 @@ BEGIN
           AND EXISTS(SELECT 1 FROM notes n WHERE n.id = new.note_id AND n.deleted_at IS NULL)
           AND NOT EXISTS(SELECT 1 FROM journal_entries j WHERE j.id = new.note_id)
          THEN 1 ELSE 0 END,
-    COALESCE((SELECT CASE s.item_type WHEN 'note' THEN 1 WHEN 'journal' THEN 2 ELSE 0 END
+    COALESCE((SELECT SUM(CASE s.item_type WHEN 'note' THEN 1 WHEN 'journal' THEN 2 ELSE 0 END)
                 FROM sync_items s
                WHERE s.item_type IN ('note', 'journal') AND s.item_id = new.note_id
-                 AND s.deleted_at IS NULL AND s.payload IS NOT NULL
-               LIMIT 1), 0)
+                 AND s.deleted_at IS NULL AND s.payload IS NOT NULL), 0)
   );
   INSERT INTO tag_folds_owed (source, owner_id, tag)
   SELECT 'body', new.note_id, new.tag
    WHERE length(new.tag) <> octet_length(new.tag);
+  INSERT INTO tag_padded_rows (source, owner_id, tag)
+  SELECT 'body', new.note_id, new.tag
+   WHERE trim(new.tag, ' ' || char(9, 10, 11, 12, 13)) <> new.tag;
 END;
 
 CREATE TRIGGER IF NOT EXISTS note_tag_index_bt_update AFTER UPDATE ON note_body_tags
-WHEN old.note_id IS NOT new.note_id OR old.tag IS NOT new.tag
+WHEN old.note_id IS NOT new.note_id OR old.tag COLLATE BINARY IS NOT new.tag
 BEGIN
   DELETE FROM note_tag_index WHERE note_id = old.note_id AND source = 1 AND tag = old.tag;
   DELETE FROM note_tag_index WHERE note_id = new.note_id AND source = 1 AND tag = new.tag;
+  DELETE FROM tag_padded_rows WHERE source = 'body' AND owner_id = old.note_id AND tag = old.tag;
+  DELETE FROM tag_padded_rows WHERE source = 'body' AND owner_id = new.note_id AND tag = new.tag;
   INSERT INTO note_tag_index (tag_folded, note_id, source, tag, note_live, sync_kind)
   VALUES (
     CASE WHEN length(new.tag) = octet_length(new.tag) THEN lower(new.tag) ELSE new.tag END,
@@ -165,20 +192,23 @@ BEGIN
           AND EXISTS(SELECT 1 FROM notes n WHERE n.id = new.note_id AND n.deleted_at IS NULL)
           AND NOT EXISTS(SELECT 1 FROM journal_entries j WHERE j.id = new.note_id)
          THEN 1 ELSE 0 END,
-    COALESCE((SELECT CASE s.item_type WHEN 'note' THEN 1 WHEN 'journal' THEN 2 ELSE 0 END
+    COALESCE((SELECT SUM(CASE s.item_type WHEN 'note' THEN 1 WHEN 'journal' THEN 2 ELSE 0 END)
                 FROM sync_items s
                WHERE s.item_type IN ('note', 'journal') AND s.item_id = new.note_id
-                 AND s.deleted_at IS NULL AND s.payload IS NOT NULL
-               LIMIT 1), 0)
+                 AND s.deleted_at IS NULL AND s.payload IS NOT NULL), 0)
   );
   INSERT INTO tag_folds_owed (source, owner_id, tag)
   SELECT 'body', new.note_id, new.tag
    WHERE length(new.tag) <> octet_length(new.tag);
+  INSERT INTO tag_padded_rows (source, owner_id, tag)
+  SELECT 'body', new.note_id, new.tag
+   WHERE trim(new.tag, ' ' || char(9, 10, 11, 12, 13)) <> new.tag;
 END;
 
 CREATE TRIGGER IF NOT EXISTS note_tag_index_bt_delete AFTER DELETE ON note_body_tags
 BEGIN
   DELETE FROM note_tag_index WHERE note_id = old.note_id AND source = 1 AND tag = old.tag;
+  DELETE FROM tag_padded_rows WHERE source = 'body' AND owner_id = old.note_id AND tag = old.tag;
 END;
 
 -- Triggers: keep `note_tag_index.note_live` current when notes or journal_entries change.
@@ -242,11 +272,10 @@ WHEN new.item_type IN ('note', 'journal')
 BEGIN
   UPDATE note_tag_index
      SET sync_kind = COALESCE(
-           (SELECT CASE s.item_type WHEN 'note' THEN 1 WHEN 'journal' THEN 2 ELSE 0 END
+           (SELECT SUM(CASE s.item_type WHEN 'note' THEN 1 WHEN 'journal' THEN 2 ELSE 0 END)
               FROM sync_items s
              WHERE s.item_type IN ('note', 'journal') AND s.item_id = new.item_id
-               AND s.deleted_at IS NULL AND s.payload IS NOT NULL
-             LIMIT 1), 0)
+               AND s.deleted_at IS NULL AND s.payload IS NOT NULL), 0)
    WHERE note_id = new.item_id;
 END;
 
@@ -259,19 +288,17 @@ WHEN (old.item_type IN ('note', 'journal') OR new.item_type IN ('note', 'journal
 BEGIN
   UPDATE note_tag_index
      SET sync_kind = COALESCE(
-           (SELECT CASE s.item_type WHEN 'note' THEN 1 WHEN 'journal' THEN 2 ELSE 0 END
+           (SELECT SUM(CASE s.item_type WHEN 'note' THEN 1 WHEN 'journal' THEN 2 ELSE 0 END)
               FROM sync_items s
              WHERE s.item_type IN ('note', 'journal') AND s.item_id = old.item_id
-               AND s.deleted_at IS NULL AND s.payload IS NOT NULL
-             LIMIT 1), 0)
+               AND s.deleted_at IS NULL AND s.payload IS NOT NULL), 0)
    WHERE note_id = old.item_id AND old.item_id IS NOT new.item_id;
   UPDATE note_tag_index
      SET sync_kind = COALESCE(
-           (SELECT CASE s.item_type WHEN 'note' THEN 1 WHEN 'journal' THEN 2 ELSE 0 END
+           (SELECT SUM(CASE s.item_type WHEN 'note' THEN 1 WHEN 'journal' THEN 2 ELSE 0 END)
               FROM sync_items s
              WHERE s.item_type IN ('note', 'journal') AND s.item_id = new.item_id
-               AND s.deleted_at IS NULL AND s.payload IS NOT NULL
-             LIMIT 1), 0)
+               AND s.deleted_at IS NULL AND s.payload IS NOT NULL), 0)
    WHERE note_id = new.item_id;
 END;
 
@@ -280,11 +307,10 @@ WHEN old.item_type IN ('note', 'journal')
 BEGIN
   UPDATE note_tag_index
      SET sync_kind = COALESCE(
-           (SELECT CASE s.item_type WHEN 'note' THEN 1 WHEN 'journal' THEN 2 ELSE 0 END
+           (SELECT SUM(CASE s.item_type WHEN 'note' THEN 1 WHEN 'journal' THEN 2 ELSE 0 END)
               FROM sync_items s
              WHERE s.item_type IN ('note', 'journal') AND s.item_id = old.item_id
-               AND s.deleted_at IS NULL AND s.payload IS NOT NULL
-             LIMIT 1), 0)
+               AND s.deleted_at IS NULL AND s.payload IS NOT NULL), 0)
    WHERE note_id = old.item_id;
 END;
 
@@ -292,6 +318,7 @@ END;
 CREATE TRIGGER IF NOT EXISTS task_tags_insert AFTER INSERT ON tasks
 BEGIN
   DELETE FROM task_tags WHERE task_id = new.id;
+  DELETE FROM tag_padded_rows WHERE source = 'task' AND owner_id = new.id;
   INSERT INTO task_tags (tag_folded, task_id, tag, occ, sync_live)
   SELECT CASE WHEN length(j.value) = octet_length(j.value) THEN lower(j.value) ELSE j.value END,
          new.id,
@@ -309,6 +336,11 @@ BEGIN
     FROM json_each(CASE WHEN new.deleted_at IS NULL AND json_valid(new.tags) THEN
                    CASE WHEN json_type(new.tags) = 'array' THEN new.tags END END) AS j
    WHERE j.type = 'text' AND length(j.value) <> octet_length(j.value);
+  INSERT INTO tag_padded_rows (source, owner_id, tag)
+  SELECT DISTINCT 'task', new.id, j.value
+    FROM json_each(CASE WHEN new.deleted_at IS NULL AND json_valid(new.tags) THEN
+                   CASE WHEN json_type(new.tags) = 'array' THEN new.tags END END) AS j
+   WHERE j.type = 'text' AND trim(j.value, ' ' || char(9, 10, 11, 12, 13)) <> j.value;
 END;
 
 CREATE TRIGGER IF NOT EXISTS task_tags_update AFTER UPDATE ON tasks
@@ -317,6 +349,7 @@ WHEN old.id IS NOT new.id
   OR old.deleted_at IS NOT new.deleted_at
 BEGIN
   DELETE FROM task_tags WHERE task_id = old.id OR task_id = new.id;
+  DELETE FROM tag_padded_rows WHERE source = 'task' AND (owner_id = old.id OR owner_id = new.id);
   INSERT INTO task_tags (tag_folded, task_id, tag, occ, sync_live)
   SELECT CASE WHEN length(j.value) = octet_length(j.value) THEN lower(j.value) ELSE j.value END,
          new.id,
@@ -334,11 +367,17 @@ BEGIN
     FROM json_each(CASE WHEN new.deleted_at IS NULL AND json_valid(new.tags) THEN
                    CASE WHEN json_type(new.tags) = 'array' THEN new.tags END END) AS j
    WHERE j.type = 'text' AND length(j.value) <> octet_length(j.value);
+  INSERT INTO tag_padded_rows (source, owner_id, tag)
+  SELECT DISTINCT 'task', new.id, j.value
+    FROM json_each(CASE WHEN new.deleted_at IS NULL AND json_valid(new.tags) THEN
+                   CASE WHEN json_type(new.tags) = 'array' THEN new.tags END END) AS j
+   WHERE j.type = 'text' AND trim(j.value, ' ' || char(9, 10, 11, 12, 13)) <> j.value;
 END;
 
 CREATE TRIGGER IF NOT EXISTS task_tags_delete AFTER DELETE ON tasks
 BEGIN
   DELETE FROM task_tags WHERE task_id = old.id;
+  DELETE FROM tag_padded_rows WHERE source = 'task' AND owner_id = old.id;
 END;
 
 -- Triggers: keep `task_tags.sync_live` current when task sync_items liveness changes.
@@ -376,6 +415,7 @@ END;
 CREATE TRIGGER IF NOT EXISTS inbox_item_tags_folded_insert AFTER INSERT ON inbox_item_tags
 BEGIN
   DELETE FROM inbox_item_tags_folded WHERE item_id = new.item_id AND tag = new.tag;
+  DELETE FROM tag_padded_rows WHERE source = 'inbox' AND owner_id = new.item_id AND tag = new.tag;
   INSERT INTO inbox_item_tags_folded (tag_folded, item_id, tag)
   VALUES (
     CASE WHEN length(new.tag) = octet_length(new.tag) THEN lower(new.tag) ELSE new.tag END,
@@ -385,13 +425,18 @@ BEGIN
   INSERT INTO tag_folds_owed (source, owner_id, tag)
   SELECT 'inbox', new.item_id, new.tag
    WHERE length(new.tag) <> octet_length(new.tag);
+  INSERT INTO tag_padded_rows (source, owner_id, tag)
+  SELECT 'inbox', new.item_id, new.tag
+   WHERE trim(new.tag, ' ' || char(9, 10, 11, 12, 13)) <> new.tag;
 END;
 
 CREATE TRIGGER IF NOT EXISTS inbox_item_tags_folded_update AFTER UPDATE ON inbox_item_tags
-WHEN old.item_id IS NOT new.item_id OR old.tag IS NOT new.tag
+WHEN old.item_id IS NOT new.item_id OR old.tag COLLATE BINARY IS NOT new.tag
 BEGIN
   DELETE FROM inbox_item_tags_folded WHERE item_id = old.item_id AND tag = old.tag;
   DELETE FROM inbox_item_tags_folded WHERE item_id = new.item_id AND tag = new.tag;
+  DELETE FROM tag_padded_rows WHERE source = 'inbox' AND owner_id = old.item_id AND tag = old.tag;
+  DELETE FROM tag_padded_rows WHERE source = 'inbox' AND owner_id = new.item_id AND tag = new.tag;
   INSERT INTO inbox_item_tags_folded (tag_folded, item_id, tag)
   VALUES (
     CASE WHEN length(new.tag) = octet_length(new.tag) THEN lower(new.tag) ELSE new.tag END,
@@ -401,11 +446,15 @@ BEGIN
   INSERT INTO tag_folds_owed (source, owner_id, tag)
   SELECT 'inbox', new.item_id, new.tag
    WHERE length(new.tag) <> octet_length(new.tag);
+  INSERT INTO tag_padded_rows (source, owner_id, tag)
+  SELECT 'inbox', new.item_id, new.tag
+   WHERE trim(new.tag, ' ' || char(9, 10, 11, 12, 13)) <> new.tag;
 END;
 
 CREATE TRIGGER IF NOT EXISTS inbox_item_tags_folded_delete AFTER DELETE ON inbox_item_tags
 BEGIN
   DELETE FROM inbox_item_tags_folded WHERE item_id = old.item_id AND tag = old.tag;
+  DELETE FROM tag_padded_rows WHERE source = 'inbox' AND owner_id = old.item_id AND tag = old.tag;
 END;
 
 -- Triggers: sync_items (task) -> task_field_names & task_unreadable_payloads.
@@ -483,11 +532,10 @@ SELECT CASE WHEN length(nt.tag) = octet_length(nt.tag) THEN lower(nt.tag) ELSE n
              AND EXISTS(SELECT 1 FROM notes n WHERE n.id = nt.note_id AND n.deleted_at IS NULL)
              AND NOT EXISTS(SELECT 1 FROM journal_entries j WHERE j.id = nt.note_id)
             THEN 1 ELSE 0 END,
-       COALESCE((SELECT CASE s.item_type WHEN 'note' THEN 1 WHEN 'journal' THEN 2 ELSE 0 END
+       COALESCE((SELECT SUM(CASE s.item_type WHEN 'note' THEN 1 WHEN 'journal' THEN 2 ELSE 0 END)
                    FROM sync_items s
                   WHERE s.item_type IN ('note', 'journal') AND s.item_id = nt.note_id
-                    AND s.deleted_at IS NULL AND s.payload IS NOT NULL
-                  LIMIT 1), 0)
+                    AND s.deleted_at IS NULL AND s.payload IS NOT NULL), 0)
   FROM note_tags nt
  WHERE nt.deleted_at IS NULL;
 
@@ -500,11 +548,10 @@ SELECT CASE WHEN length(bt.tag) = octet_length(bt.tag) THEN lower(bt.tag) ELSE b
              AND EXISTS(SELECT 1 FROM notes n WHERE n.id = bt.note_id AND n.deleted_at IS NULL)
              AND NOT EXISTS(SELECT 1 FROM journal_entries j WHERE j.id = bt.note_id)
             THEN 1 ELSE 0 END,
-       COALESCE((SELECT CASE s.item_type WHEN 'note' THEN 1 WHEN 'journal' THEN 2 ELSE 0 END
+       COALESCE((SELECT SUM(CASE s.item_type WHEN 'note' THEN 1 WHEN 'journal' THEN 2 ELSE 0 END)
                    FROM sync_items s
                   WHERE s.item_type IN ('note', 'journal') AND s.item_id = bt.note_id
-                    AND s.deleted_at IS NULL AND s.payload IS NOT NULL
-                  LIMIT 1), 0)
+                    AND s.deleted_at IS NULL AND s.payload IS NOT NULL), 0)
   FROM note_body_tags bt;
 
 DELETE FROM task_tags;
@@ -545,6 +592,24 @@ SELECT DISTINCT 'task', t.id, j.value
 UNION ALL
 SELECT 'inbox', item_id, tag FROM inbox_item_tags
  WHERE length(tag) <> octet_length(tag);
+
+DELETE FROM tag_padded_rows;
+INSERT INTO tag_padded_rows (source, owner_id, tag)
+SELECT 'note', note_id, tag FROM note_tags
+ WHERE deleted_at IS NULL AND trim(tag, ' ' || char(9, 10, 11, 12, 13)) <> tag
+UNION ALL
+SELECT 'body', note_id, tag FROM note_body_tags
+ WHERE trim(tag, ' ' || char(9, 10, 11, 12, 13)) <> tag
+UNION ALL
+SELECT DISTINCT 'task', t.id, j.value
+  FROM tasks AS t,
+       json_each(CASE WHEN json_valid(t.tags) THEN
+                 CASE WHEN json_type(t.tags) = 'array' THEN t.tags END END) AS j
+ WHERE t.deleted_at IS NULL AND j.type = 'text'
+   AND trim(j.value, ' ' || char(9, 10, 11, 12, 13)) <> j.value
+UNION ALL
+SELECT 'inbox', item_id, tag FROM inbox_item_tags
+ WHERE trim(tag, ' ' || char(9, 10, 11, 12, 13)) <> tag;
 
 DELETE FROM task_unreadable_payloads;
 INSERT INTO task_unreadable_payloads (task_id)

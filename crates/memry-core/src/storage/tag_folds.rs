@@ -28,6 +28,14 @@ pub(crate) fn has_owed(conn: &Connection) -> Result<bool, StorageError> {
         .map_err(failed)
 }
 
+/// Whether any tag carries leading or trailing whitespace (`tag != tag.trim()`),
+/// where `tags::tag_key` differs from `tags::fold`. O(1) when empty.
+pub(crate) fn has_padded(conn: &Connection) -> Result<bool, StorageError> {
+    conn.prepare_cached("SELECT EXISTS(SELECT 1 FROM tag_padded_rows)")
+        .and_then(|mut s| s.query_row([], |row| row.get(0)))
+        .map_err(failed)
+}
+
 /// Settles one non-ASCII tag in the caller's connection/transaction.
 /// No-op for ASCII tags (already folded identically by the SQLite trigger).
 pub(crate) fn settle_one(
@@ -104,5 +112,44 @@ fn rewrite_one(
     conn.prepare_cached(update_sql)
         .and_then(|mut s| s.execute(params![folded, owner_id, tag]))
         .map_err(failed)?;
+    // SQLite's `trim()` only strips ASCII whitespace; record Unicode-padded
+    // tags (e.g. NBSP) while settling non-ASCII rows if the row is still live.
+    if tag.trim() != tag {
+        let exists_sql = match source {
+            SOURCE_NOTE => {
+                "SELECT EXISTS(SELECT 1 FROM note_tag_index
+                  WHERE note_id = ?1 AND source = 0 AND tag COLLATE BINARY = ?2)"
+            }
+            SOURCE_BODY => {
+                "SELECT EXISTS(SELECT 1 FROM note_tag_index
+                  WHERE note_id = ?1 AND source = 1 AND tag COLLATE BINARY = ?2)"
+            }
+            SOURCE_TASK => {
+                "SELECT EXISTS(SELECT 1 FROM task_tags
+                  WHERE task_id = ?1 AND tag COLLATE BINARY = ?2)"
+            }
+            SOURCE_INBOX => {
+                "SELECT EXISTS(SELECT 1 FROM inbox_item_tags_folded
+                  WHERE item_id = ?1 AND tag COLLATE BINARY = ?2)"
+            }
+            _ => return Ok(()),
+        };
+        let live: bool = conn
+            .prepare_cached(exists_sql)
+            .and_then(|mut s| s.query_row(params![owner_id, tag], |row| row.get(0)))
+            .map_err(failed)?;
+        if live {
+            conn.prepare_cached(
+                "DELETE FROM tag_padded_rows WHERE source = ?1 AND owner_id = ?2 AND tag = ?3",
+            )
+            .and_then(|mut s| s.execute(params![source, owner_id, tag]))
+            .map_err(failed)?;
+            conn.prepare_cached(
+                "INSERT INTO tag_padded_rows (source, owner_id, tag) VALUES (?1, ?2, ?3)",
+            )
+            .and_then(|mut s| s.execute(params![source, owner_id, tag]))
+            .map_err(failed)?;
+        }
+    }
     Ok(())
 }

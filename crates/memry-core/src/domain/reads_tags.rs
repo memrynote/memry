@@ -40,7 +40,10 @@ pub(crate) fn tags(conn: &Connection) -> Result<Vec<TagSummary>, StorageError> {
         // SQLite temp B-trees.
         let mut statement = conn
             .prepare_cached(
-                "SELECT tag_folded, note_id, tag FROM note_tag_index WHERE note_live = 1",
+                "SELECT tag_folded, note_id, tag
+                   FROM note_tag_index
+                  WHERE note_live = 1
+                  ORDER BY tag_folded, note_id",
             )
             .map_err(failed)?;
         let mut rows = statement.query([]).map_err(failed)?;
