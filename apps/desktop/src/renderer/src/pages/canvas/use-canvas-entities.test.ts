@@ -706,4 +706,56 @@ describe('useCanvasEntities', () => {
       })
     )
   })
+
+  it('does not revert an earlier sibling updated or deleted before a slower sibling finishes the batch', async () => {
+    let resolveSlowN2!: (value: unknown) => void
+    mocks.notesGet.mockImplementation((id: string) => {
+      if (id === 'n-fast') {
+        return Promise.resolve({ title: 'Fast V1', emoji: null, content: 'v1' })
+      }
+      if (id === 'n-del') {
+        return Promise.resolve({ title: 'Del V1', emoji: null, content: 'v1' })
+      }
+      return new Promise((resolve) => {
+        resolveSlowN2 = resolve
+      })
+    })
+
+    const { result } = renderHook(() =>
+      useCanvasEntities([ref('note', 'n-fast'), ref('note', 'n-del'), ref('note', 'n-slow')])
+    )
+    await waitFor(() => expect(mocks.notesGet).toHaveBeenCalledTimes(3))
+
+    // Wait a tick so n-fast and n-del have already resolved inside Promise.all while n-slow is still pending.
+    await act(async () => {
+      await Promise.resolve()
+    })
+
+    // Mid-batch: n-fast is updated to V2 and n-del is deleted while n-slow is still pending.
+    mocks.notesGet.mockImplementationOnce(() =>
+      Promise.resolve({ title: 'Fast V2', emoji: null, content: 'v2' })
+    )
+    act(() => {
+      mocks.cb.noteUpdated?.({ id: 'n-fast' })
+      mocks.cb.noteDeleted?.({ id: 'n-del' })
+    })
+    await waitFor(() => {
+      expect(result.current.get(entityKey('note', 'n-fast'))).toMatchObject({ title: 'Fast V2' })
+      expect(result.current.get(entityKey('note', 'n-del'))).toEqual({ status: 'dangling' })
+    })
+
+    // Now the slower sibling n-slow finishes the initial Promise.all batch.
+    // The batch commit must keep Fast V2 and dangling n-del, never reverting either to V1.
+    await act(async () => {
+      resolveSlowN2({ title: 'Slow Ready', emoji: null, content: 'slow' })
+      await Promise.resolve()
+    })
+    await waitFor(() =>
+      expect(result.current.get(entityKey('note', 'n-slow'))).toMatchObject({
+        title: 'Slow Ready'
+      })
+    )
+    expect(result.current.get(entityKey('note', 'n-fast'))).toMatchObject({ title: 'Fast V2' })
+    expect(result.current.get(entityKey('note', 'n-del'))).toEqual({ status: 'dangling' })
+  })
 })

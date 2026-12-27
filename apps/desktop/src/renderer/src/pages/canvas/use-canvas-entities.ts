@@ -167,26 +167,41 @@ export function useCanvasEntities(visibleRefs: readonly CanvasCardRef[]): Entity
     if (toFetch.length === 0) return
 
     // Fetch missing entities in parallel and commit only still-current results
-    // in one batch, discarding any out-of-order stale response superseded by an
-    // update/delete/vault-switch while the request was in flight.
+    // in one batch, re-checking each key's fetch token at commit time so a key
+    // invalidated while a slower sibling was still in flight cannot revert.
     void Promise.all(
-      toFetch.map(async ({ key, entityType, entityId }): Promise<EntityEntry | null> => {
-        const token = getCanvasEntityFetchToken(key)
-        try {
-          const state = await loadCanvasEntity(entityType, entityId)
-          return isCanvasEntityFetchTokenCurrent(key, token) ? [key, state] : null
-        } catch (err: unknown) {
-          if (!isCanvasEntityFetchTokenCurrent(key, token)) return null
-          log.error('Failed to load canvas card entity', err)
-          return [key, DANGLING]
+      toFetch.map(
+        async ({
+          key,
+          entityType,
+          entityId
+        }): Promise<{
+          entry: EntityEntry
+          token: ReturnType<typeof getCanvasEntityFetchToken>
+        } | null> => {
+          const token = getCanvasEntityFetchToken(key)
+          try {
+            const state = await loadCanvasEntity(entityType, entityId)
+            return isCanvasEntityFetchTokenCurrent(key, token)
+              ? { entry: [key, state], token }
+              : null
+          } catch (err: unknown) {
+            if (!isCanvasEntityFetchTokenCurrent(key, token)) return null
+            log.error('Failed to load canvas card entity', err)
+            return { entry: [key, DANGLING], token }
+          }
         }
-      })
+      )
     ).then((resolved) => {
       if (!mountedRef.current) return
       const liveEntries: EntityEntry[] = []
-      for (const entry of resolved) {
-        if (entry && loadedRef.current.has(entry[0])) {
-          liveEntries.push(entry)
+      for (const item of resolved) {
+        if (
+          item &&
+          loadedRef.current.has(item.entry[0]) &&
+          isCanvasEntityFetchTokenCurrent(item.entry[0], item.token)
+        ) {
+          liveEntries.push(item.entry)
         }
       }
       if (liveEntries.length > 0) {

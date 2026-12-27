@@ -29,7 +29,7 @@ const SAFE_IMAGE_PROTOCOLS = new Set(['http:', 'https:', 'memry-file:'])
 const HTML_COMMENT_ONLY = /^\s*<!--[\s\S]*?-->\s*$/
 const CALLOUT_HEADER_RE = /^\[!([a-zA-Z0-9_-]+)\]([+-])?(?:\s+(.*))?$/
 const WIKI_LINK_RE = /(!?)\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g
-const LEADING_CHECKBOX_PREFIX_RE = /^\[[ xX]\]\s+/
+const LEADING_CHECKBOX_PREFIX_RE = /^\[[ xX]\](?:\s+|$)/
 const NAMED_ENTITY_RE = /&(lt|gt|quot|apos|#39|#x27|mdash|ndash|hellip|nbsp|amp);/gi
 const EMBED_ALT_KINDS = new Set(['bookmark', 'youtube'])
 

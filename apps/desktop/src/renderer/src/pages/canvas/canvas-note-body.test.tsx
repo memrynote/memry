@@ -166,6 +166,7 @@ describe('CanvasNoteBody', () => {
     expect(items[1]?.textContent).not.toContain('[x]')
     expect(items[1]?.textContent).toContain('Task B')
     expect(items[2]?.textContent).not.toContain('[ ]')
+    expect(items[2]?.textContent).toContain('Task C')
   })
 
   it('renders bookmark/youtube embeds as link pills, wiki embeds without stray bang, decoded entities, trimmed/internal links, and capped tables', () => {
