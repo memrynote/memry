@@ -24,9 +24,9 @@ import {
   type TimelineTaskRow,
   type TimelineWindow
 } from './timeline-model'
-import { TIMELINE_ROW_HEIGHT } from './timeline-virtual'
+import { TIMELINE_GROUP_HEADER_HEIGHT, TIMELINE_ROW_HEIGHT } from './timeline-virtual'
 
-export { TIMELINE_ROW_HEIGHT }
+export { TIMELINE_GROUP_HEADER_HEIGHT, TIMELINE_ROW_HEIGHT }
 export { useDayFormatter, useDescribeShape, type DayFormatter } from './timeline-row-parts'
 
 // Rough glyph width for 12px medium text. Only decides whether a title fits
@@ -61,12 +61,14 @@ function spanStyle(placement: TimelinePlacement, { dayWidth }: Geometry): React.
 interface GroupHeaderProps extends Geometry {
   group: TimelineGroup
   collapsed: boolean
+  ariaRowIndex?: number
   onToggle: (groupKey: string) => void
 }
 
 export const TimelineGroupHeader = memo(function TimelineGroupHeader({
   group,
   collapsed,
+  ariaRowIndex,
   onToggle,
   window,
   dayWidth
@@ -112,8 +114,14 @@ export const TimelineGroupHeader = memo(function TimelineGroupHeader({
     )
 
   return (
-    // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- div-based absolute-positioned grid; table elements would change layout
-    <div role="row" className="flex h-10 pt-2" data-testid="timeline-group">
+    <div
+      // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- div-based absolute-positioned grid; table elements would change layout
+      role="row"
+      aria-rowindex={ariaRowIndex}
+      className="flex pt-2"
+      style={{ height: TIMELINE_GROUP_HEADER_HEIGHT }}
+      data-testid="timeline-group"
+    >
       <div
         // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- div-based absolute-positioned grid; table elements would change layout
         role="rowheader"
@@ -172,6 +180,7 @@ export const TimelineGroupHeader = memo(function TimelineGroupHeader({
 
 interface RowFrameProps {
   id: string
+  ariaRowIndex?: number
   isSelected: boolean
   label: string
   testId: string
@@ -186,6 +195,7 @@ interface RowFrameProps {
 
 function RowFrame({
   id,
+  ariaRowIndex,
   isSelected,
   label,
   testId,
@@ -202,6 +212,7 @@ function RowFrame({
       id={id}
       // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- div-based absolute-positioned grid; table elements would change layout
       role="row"
+      aria-rowindex={ariaRowIndex}
       aria-selected={isSelected}
       aria-label={label}
       data-testid={testId}
@@ -269,6 +280,7 @@ function DatePill({
 export interface TaskRowProps extends Geometry {
   row: TimelineTaskRow
   domId: string
+  ariaRowIndex?: number
   today: string
   isSelected: boolean
   /** Whether this parent's subtasks are listed; ignored for rows without any. */
@@ -295,6 +307,7 @@ function previewShape(dates: TimelineDates): TimelineShape {
 export const TimelineTaskRowView = memo(function TimelineTaskRowView({
   row,
   domId,
+  ariaRowIndex,
   window,
   dayWidth,
   today,
@@ -544,6 +557,7 @@ export const TimelineTaskRowView = memo(function TimelineTaskRowView({
   return (
     <RowFrame
       id={domId}
+      ariaRowIndex={ariaRowIndex}
       isSelected={isSelected}
       label={`${title}, ${describe(row.shape, isOverdue)}`}
       testId="timeline-task-row"
@@ -642,6 +656,7 @@ export const TimelineTaskRowView = memo(function TimelineTaskRowView({
 export interface EventRowProps extends Geometry {
   row: TimelineEventRow
   domId: string
+  ariaRowIndex?: number
   isSelected: boolean
   formatDay: DayFormatter
   onSelect: (key: string) => void
@@ -651,6 +666,7 @@ export interface EventRowProps extends Geometry {
 export const TimelineEventRowView = memo(function TimelineEventRowView({
   row,
   domId,
+  ariaRowIndex,
   window,
   dayWidth,
   isSelected,
@@ -677,6 +693,7 @@ export const TimelineEventRowView = memo(function TimelineEventRowView({
   return (
     <RowFrame
       id={domId}
+      ariaRowIndex={ariaRowIndex}
       isSelected={isSelected}
       label={`${item.title}, ${range}`}
       testId="timeline-event-row"

@@ -596,4 +596,98 @@ describe('CalendarTimelineView', () => {
     fireEvent.keyDown(window, { key: 'Escape' })
     fireEvent.pointerUp(window, { clientX: 100 + DAY })
   })
+
+  it('keeps fixed pixel header height and exposes accurate aria-rowcount and aria-rowindex', () => {
+    workspace.tasks = Array.from({ length: 120 }, (_, i) =>
+      task(`Task ${String(i).padStart(3, '0')}`, '2026-03-03', '2026-03-10')
+    )
+    const { grid } = renderView()
+    // 1 group header + 120 task rows = 121 total rows in the virtualized grid.
+    expect(grid).toHaveAttribute('aria-rowcount', '121')
+
+    const header = screen.getByTestId('timeline-group')
+    expect(header.style.height).toBe('40px')
+    expect(header).toHaveAttribute('aria-rowindex', '1')
+    expect(row(/^Task 000/)).toHaveAttribute('aria-rowindex', '2')
+
+    grid.scrollTop = 3200
+    fireEvent.scroll(grid)
+    const mountedTask = screen.getAllByTestId('timeline-task-row')[0]
+    expect(Number(mountedTask.getAttribute('aria-rowindex'))).toBeGreaterThan(50)
+  })
+
+  it('commits the exact scheduled range when vertical scroll detaches the track mid-drag', () => {
+    const laterProject: Project = { ...launch, id: 'later', name: 'Later' }
+    workspace.projects = [launch, laterProject]
+    workspace.tasks = [
+      task('Unplanned 000', null, null),
+      ...Array.from({ length: 120 }, (_, i) =>
+        task(`Task ${String(i + 1).padStart(3, '0')}`, '2026-03-03', '2026-03-10', {
+          projectId: 'later'
+        })
+      )
+    ]
+    const { grid } = renderView()
+    // Simulate real laid-out scroller bounds (left=100, width=1200, listWidth=296).
+    vi.spyOn(grid, 'getBoundingClientRect').mockReturnValue({
+      left: 100,
+      right: 1300,
+      top: 40,
+      bottom: 840,
+      width: 1200,
+      height: 800,
+      x: 100,
+      y: 40,
+      toJSON: () => ({})
+    })
+    const track = within(row(/^Unplanned 000/)).getAllByRole('gridcell')[1]
+    const clientXFor = (date: string) => 100 + 296 - grid.scrollLeft + offsetOf(date) * DAY + 5
+
+    fireEvent.pointerDown(track, { button: 0, clientX: clientXFor('2026-03-12') })
+    // Scroll vertically past overscan so the row and its track detach from the DOM mid-drag.
+    grid.scrollTop = 3600
+    fireEvent.scroll(grid)
+    expect(track.isConnected).toBe(false)
+
+    fireEvent.pointerMove(window, { clientX: clientXFor('2026-03-16') })
+    fireEvent.pointerUp(window, { clientX: clientXFor('2026-03-16') })
+    expect(updateTask).toHaveBeenLastCalledWith('Unplanned 000', {
+      startDate: d('2026-03-12'),
+      dueDate: d('2026-03-16')
+    })
+  })
+
+  it('scrolls an off-screen selected row back and anchors to the viewport when opening with Enter', () => {
+    workspace.tasks = Array.from({ length: 120 }, (_, i) =>
+      task(`Task ${String(i).padStart(3, '0')}`, '2026-03-03', '2026-03-10')
+    )
+    const onOpenTask = vi.fn()
+    const { grid } = renderView({ onOpenTask })
+    Object.defineProperty(grid, 'clientHeight', { configurable: true, value: 800 })
+    Object.defineProperty(grid, 'scrollHeight', { configurable: true, value: 5000 })
+    vi.spyOn(grid, 'getBoundingClientRect').mockReturnValue({
+      left: 80,
+      right: 1280,
+      top: 60,
+      bottom: 860,
+      width: 1200,
+      height: 800,
+      x: 80,
+      y: 60,
+      toJSON: () => ({})
+    })
+
+    fireEvent.pointerDown(row(/^Task 000/), { button: 0 })
+    // Scroll Task 000 out of the virtual viewport, then press Enter.
+    grid.scrollTop = 3600
+    fireEvent.scroll(grid)
+    expect(screen.queryByRole('row', { name: /^Task 000/ })).not.toBeInTheDocument()
+
+    fireEvent.keyDown(grid, { key: 'Enter' })
+    expect(onOpenTask).toHaveBeenCalledWith(
+      'Task 000',
+      expect.objectContaining({ x: 80, y: 116, width: 296, height: 32 })
+    )
+    expect(screen.getByRole('row', { name: /^Task 000/ })).toBeInTheDocument()
+  })
 })

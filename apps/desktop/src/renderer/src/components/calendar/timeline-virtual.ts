@@ -6,6 +6,7 @@ import {
   type Virtualizer
 } from '@tanstack/react-virtual'
 import type { TimelineGroup, TimelineRow } from './timeline-model'
+import type { AnchorRect } from './types'
 
 /** Matches `h-10` on `TimelineGroupHeader`. */
 export const TIMELINE_GROUP_HEADER_HEIGHT = 40
@@ -43,9 +44,15 @@ export interface TimelineVirtualModel {
   eventRowCount: number
 }
 
+export interface VirtualGroupEntry {
+  item: TimelineVirtualItem
+  /** 1-based WAI-ARIA `aria-rowindex` in the full virtualized grid. */
+  rowIndex: number
+}
+
 export interface VirtualGroupRun {
   group: TimelineGroup
-  items: TimelineVirtualItem[]
+  items: VirtualGroupEntry[]
 }
 
 export function buildTimelineVirtualModel(
@@ -118,11 +125,12 @@ export function groupVirtualSlice(
   for (const vItem of virtualItems) {
     const item = flatItems[vItem.index]
     if (!item) continue
+    const entry: VirtualGroupEntry = { item, rowIndex: vItem.index + 1 }
     const last = runs[runs.length - 1]
     if (last && last.group.key === item.groupKey) {
-      last.items.push(item)
+      last.items.push(entry)
     } else {
-      runs.push({ group: item.group, items: [item] })
+      runs.push({ group: item.group, items: [entry] })
     }
   }
   return runs
@@ -144,6 +152,36 @@ export function observeTimelineRect(
 
 export function rowDomId(key: string): string {
   return `timeline-row-${key.replace(/[^a-zA-Z0-9_-]/g, '_')}`
+}
+
+export function isInteractiveTarget(target: EventTarget, root: Element): boolean {
+  if (!(target instanceof Element) || target === root) return false
+  return target.closest('button, input, textarea, select, [contenteditable="true"]') !== null
+}
+
+export function resolveTimelineRowRect(
+  rowKey: string,
+  scroller: HTMLDivElement | null,
+  rtl: boolean,
+  listWidth: number,
+  axisHeight: number
+): AnchorRect {
+  const el = document.getElementById(rowDomId(rowKey))
+  if (el) {
+    const target =
+      el.querySelector(
+        '[data-testid="timeline-task-bar"], [data-testid="timeline-task-milestone"], [data-testid="timeline-event-bar"]'
+      ) ??
+      el.querySelector('[role="gridcell"]') ??
+      el
+    const rect = target.getBoundingClientRect()
+    return { x: rect.left, y: rect.top, width: rect.width, height: rect.height }
+  }
+  if (!scroller) return { x: 0, y: 0, width: 0, height: 0 }
+  const rect = scroller.getBoundingClientRect()
+  const width = Math.min(listWidth, rect.width || listWidth)
+  const x = rtl ? rect.right - width : rect.left
+  return { x, y: rect.top + axisHeight, width, height: TIMELINE_ROW_HEIGHT }
 }
 
 export function groupLabel(group: TimelineGroup, t: (key: string) => string): string {

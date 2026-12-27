@@ -53,7 +53,9 @@ import {
   getInlineScroll,
   groupLabel,
   groupVirtualSlice,
+  isInteractiveTarget,
   observeTimelineRect,
+  resolveTimelineRowRect,
   rowDomId,
   scrollTimelineElement,
   setInlineScroll
@@ -79,15 +81,6 @@ interface CalendarTimelineViewProps {
   onSettingsChange?: (settings: TimelineSettings) => void
   onOpenTask?: (taskId: string, rect: AnchorRect) => void
   onOpenEvent?: (item: CalendarProjectionItem, rect: AnchorRect) => void
-}
-
-function toAnchorRect(rect: DOMRect): AnchorRect {
-  return { x: rect.left, y: rect.top, width: rect.width, height: rect.height }
-}
-
-function isInteractiveTarget(target: EventTarget, root: Element): boolean {
-  if (!(target instanceof Element) || target === root) return false
-  return target.closest('button, input, textarea, select, [contenteditable="true"]') !== null
 }
 
 /**
@@ -197,9 +190,25 @@ export function CalendarTimelineView({
   // anchor, the window slides, and the scroll offset is compensated so nothing
   // on screen jumps.
   // ---------------------------------------------------------------------------
-  const latestRef = useRef({ anchorDate, timelineWindow, dayWidth, zoom, weekStartsOn })
+  const latestRef = useRef({
+    anchorDate,
+    timelineWindow,
+    dayWidth,
+    zoom,
+    weekStartsOn,
+    rowVirtualIndex,
+    virtualizer
+  })
   useLayoutEffect(() => {
-    latestRef.current = { anchorDate, timelineWindow, dayWidth, zoom, weekStartsOn }
+    latestRef.current = {
+      anchorDate,
+      timelineWindow,
+      dayWidth,
+      zoom,
+      weekStartsOn,
+      rowVirtualIndex,
+      virtualizer
+    }
   })
   const emittedAnchorRef = useRef<string | null>(null)
   const focusDateRef = useRef(anchorDate)
@@ -433,18 +442,23 @@ export function CalendarTimelineView({
     if (bounds) revealDay(bounds.first)
   }
 
-  const rowRect = useCallback((row: TimelineRow): AnchorRect => {
-    const el = document.getElementById(rowDomId(row.key))
-    const target =
-      el?.querySelector(
-        '[data-testid="timeline-task-bar"], [data-testid="timeline-task-milestone"], [data-testid="timeline-event-bar"]'
-      ) ??
-      el?.querySelector('[role="gridcell"]') ??
-      el
-    return target
-      ? toAnchorRect(target.getBoundingClientRect())
-      : { x: 0, y: 0, width: 0, height: 0 }
-  }, [])
+  const rowRect = useCallback(
+    (row: TimelineRow): AnchorRect => {
+      if (!document.getElementById(rowDomId(row.key))) {
+        const { rowVirtualIndex: indexMap, virtualizer: currentVirtualizer } = latestRef.current
+        const flatIdx = indexMap.get(row.key)
+        if (flatIdx !== undefined) currentVirtualizer.scrollToIndex(flatIdx, { align: 'auto' })
+      }
+      return resolveTimelineRowRect(
+        row.key,
+        scrollRef.current,
+        isRtl(),
+        TIMELINE_LIST_WIDTH,
+        TIMELINE_AXIS_HEIGHT
+      )
+    },
+    [isRtl]
+  )
 
   const openRow = useCallback(
     (row: TimelineRow): void => {
@@ -636,6 +650,7 @@ export function CalendarTimelineView({
         role="grid"
         tabIndex={0}
         aria-label={t('timeline.label')}
+        aria-rowcount={flatItems.length}
         aria-activedescendant={selectedRow ? rowDomId(selectedRow.key) : undefined}
         data-calendar-scroll
         {...{ [LOCAL_COMMAND_MENU_ATTR]: '' }}
@@ -679,7 +694,7 @@ export function CalendarTimelineView({
                 {groupRuns.map((run) => (
                   // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- div-based absolute-positioned grid; table elements would change layout
                   <div key={run.group.key} role="rowgroup" aria-label={groupLabel(run.group, t)}>
-                    {run.items.map((item) => {
+                    {run.items.map(({ item, rowIndex }) => {
                       if (item.kind === 'group-header') {
                         return (
                           <TimelineGroupHeader
@@ -687,6 +702,7 @@ export function CalendarTimelineView({
                             {...geometry}
                             group={item.group}
                             collapsed={item.collapsed}
+                            ariaRowIndex={rowIndex}
                             onToggle={handleToggleGroup}
                           />
                         )
@@ -698,6 +714,7 @@ export function CalendarTimelineView({
                           {...geometry}
                           row={row}
                           domId={rowDomId(row.key)}
+                          ariaRowIndex={rowIndex}
                           today={today}
                           isSelected={isRowSelected(row)}
                           subtasksOpen={!foldedParents.has(row.task.id)}
@@ -717,6 +734,7 @@ export function CalendarTimelineView({
                           {...geometry}
                           row={row}
                           domId={rowDomId(row.key)}
+                          ariaRowIndex={rowIndex}
                           isSelected={isRowSelected(row)}
                           formatDay={formatDay}
                           onSelect={select}
