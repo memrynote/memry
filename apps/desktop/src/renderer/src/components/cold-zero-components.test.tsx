@@ -62,84 +62,66 @@ vi.mock('@/components/note/note-breadcrumb', () => ({
   SIDEBAR_REVEAL_FOLDER_EVENT: 'memry:reveal-folder'
 }))
 
-vi.mock('@/contexts/tabs', () => ({
-  useTabs: () => {
-    const createTab = (overrides: Record<string, unknown> = {}) => ({
-      id: 'tab-1',
-      type: 'note',
-      title: 'Tab',
-      path: '/Notes/Tab',
-      entityId: 'note-1',
-      icon: 'file-text',
-      emoji: undefined,
-      isPinned: false,
-      isPreview: false,
-      isModified: false,
-      isDeleted: false,
-      createdAt: 1,
-      lastAccessedAt: 1,
-      ...overrides
-    })
-    return {
+vi.mock('@/contexts/tabs', () => {
+  const createTab = (overrides: Record<string, unknown> = {}) => ({
+    id: 'tab-1',
+    type: 'note',
+    title: 'Tab',
+    path: '/Notes/Tab',
+    entityId: 'note-1',
+    icon: 'file-text',
+    emoji: undefined,
+    isPinned: false,
+    isPreview: false,
+    isModified: false,
+    isDeleted: false,
+    createdAt: 1,
+    lastAccessedAt: 1,
+    ...overrides
+  })
+  const tabGroups = {
+    'group-1': {
+      id: 'group-1',
+      activeTabId: 'tab-1',
+      tabs: [
+        createTab({ id: 'tab-1', title: 'Pinned', isPinned: true, isModified: true }),
+        createTab({ id: 'tab-2', title: 'Regular', isPreview: false }),
+        createTab({ id: 'tab-3', title: 'Other' })
+      ]
+    },
+    'group-2': {
+      id: 'group-2',
+      activeTabId: 'tab-4',
+      tabs: [createTab({ id: 'tab-4', title: 'Target' })]
+    }
+  }
+  const actions = {
+    setActiveTab: mocks.setActiveTab,
+    closeTab: mocks.closeTab,
+    closeOtherTabs: mocks.closeOtherTabs,
+    closeTabsToRight: mocks.closeTabsToRight,
+    closeAllTabs: mocks.closeAllTabs,
+    dispatch: mocks.dispatch,
+    getTabGroupSnapshot: (groupId: string) =>
+      tabGroups[groupId as keyof typeof tabGroups] ?? {
+        id: groupId,
+        activeTabId: 'tab-1',
+        tabs: []
+      }
+  }
+  return {
+    useTabs: () => ({
       state: {
         activeGroupId: 'group-1',
-        tabGroups: {
-          'group-1': {
-            id: 'group-1',
-            activeTabId: 'tab-1',
-            tabs: [
-              createTab({ id: 'tab-1', title: 'Pinned', isPinned: true, isModified: true }),
-              createTab({ id: 'tab-2', title: 'Regular', isPreview: false }),
-              createTab({ id: 'tab-3', title: 'Other' })
-            ]
-          },
-          'group-2': {
-            id: 'group-2',
-            activeTabId: 'tab-4',
-            tabs: [createTab({ id: 'tab-4', title: 'Target' })]
-          }
-        }
+        tabGroups
       },
-      setActiveTab: mocks.setActiveTab,
-      closeTab: mocks.closeTab,
-      closeOtherTabs: mocks.closeOtherTabs,
-      closeTabsToRight: mocks.closeTabsToRight,
-      closeAllTabs: mocks.closeAllTabs,
-      dispatch: mocks.dispatch
-    }
-  },
-  useTabGroup: (groupId: string) => {
-    const createTab = (overrides: Record<string, unknown> = {}) => ({
-      id: 'tab-1',
-      type: 'note',
-      title: 'Tab',
-      path: '/Notes/Tab',
-      entityId: 'note-1',
-      icon: 'file-text',
-      emoji: undefined,
-      isPinned: false,
-      isPreview: false,
-      isModified: false,
-      isDeleted: false,
-      createdAt: 1,
-      lastAccessedAt: 1,
-      ...overrides
-    })
-    return {
-      id: groupId,
-      activeTabId: 'tab-1',
-      tabs:
-        groupId === 'group-1'
-          ? [
-              createTab({ id: 'tab-1', title: 'Pinned', isPinned: true, isModified: true }),
-              createTab({ id: 'tab-2', title: 'Regular', isPreview: false }),
-              createTab({ id: 'tab-3', title: 'Other' })
-            ]
-          : []
-    }
-  },
-  useTabSettings: () => ({ tabCloseButton: 'always' })
-}))
+      ...actions
+    }),
+    useTabActions: () => actions,
+    useTabGroup: (groupId: string) => actions.getTabGroupSnapshot(groupId),
+    useTabSettings: () => ({ tabCloseButton: 'always' })
+  }
+})
 
 function tab(overrides: Partial<Tab> = {}): Tab {
   return {

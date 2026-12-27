@@ -73,30 +73,54 @@ export function stripMarkTags(text: string): string {
   return text.replace(/<\/?mark>/gi, '')
 }
 
+const MAX_HIGHLIGHT_PATTERN_CACHE = 32
+const highlightPatternCache = new Map<string, RegExp>()
+
+function getHighlightPattern(trimmedQuery: string): RegExp | null {
+  const cached = highlightPatternCache.get(trimmedQuery)
+  if (cached) return cached
+
+  const rawTerms = trimmedQuery.split(/\s+/)
+  const seen = new Set<string>()
+  const escapedTerms: string[] = []
+  for (const term of rawTerms) {
+    if (!term || seen.has(term)) continue
+    seen.add(term)
+    escapedTerms.push(term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+  }
+
+  if (escapedTerms.length === 0) return null
+
+  const pattern = new RegExp(`(${escapedTerms.join('|')})`, 'gi')
+  if (highlightPatternCache.size >= MAX_HIGHLIGHT_PATTERN_CACHE) {
+    const oldestKey = highlightPatternCache.keys().next().value
+    if (oldestKey !== undefined) {
+      highlightPatternCache.delete(oldestKey)
+    }
+  }
+  highlightPatternCache.set(trimmedQuery, pattern)
+  return pattern
+}
+
 export function highlightTerms(
   text: string,
   query: string
 ): Array<{ text: string; highlight: boolean }> {
-  if (!query.trim()) return [{ text, highlight: false }]
+  const trimmed = query.trim()
+  if (!trimmed) return [{ text, highlight: false }]
 
-  const terms = query
-    .split(/\s+/)
-    .filter(Boolean)
-    .map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+  const pattern = getHighlightPattern(trimmed)
+  if (!pattern) return [{ text, highlight: false }]
 
-  if (terms.length === 0) return [{ text, highlight: false }]
-
-  const pattern = new RegExp(`(${terms.join('|')})`, 'gi')
+  // Every term is non-empty and escaped, so capturing `split` places non-matches
+  // at even indices and matched terms at odd indices with no empty captures.
   const parts = text.split(pattern)
-
-  return parts
-    .filter(Boolean)
-    .map((part) => ({
-      text: part,
-      highlight: pattern.test(part)
-    }))
-    .map((segment) => {
-      pattern.lastIndex = 0
-      return { ...segment, highlight: terms.some((t) => new RegExp(t, 'i').test(segment.text)) }
-    })
+  const segments: Array<{ text: string; highlight: boolean }> = []
+  for (let i = 0; i < parts.length; i++) {
+    const part = parts[i]
+    if (part.length > 0) {
+      segments.push({ text: part, highlight: (i & 1) === 1 })
+    }
+  }
+  return segments
 }

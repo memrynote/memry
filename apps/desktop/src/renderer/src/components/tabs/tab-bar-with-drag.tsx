@@ -4,13 +4,14 @@
  * Uses parent DndContext from SplitViewContainer for cross-panel dragging
  */
 
-import { useRef, useState, useLayoutEffect, useCallback } from 'react'
+import { memo, useRef, useState, useLayoutEffect, useCallback, useSyncExternalStore } from 'react'
 import { AnimatePresence, LazyMotion, domAnimation, m, useReducedMotionConfig } from 'motion/react'
 import { useDndContext } from '@dnd-kit/core'
 import { SortableContext, horizontalListSortingStrategy } from '@dnd-kit/sortable'
 import { ChevronLeft, ChevronRight, LayoutAlignRightIcon } from '@/lib/icons'
 import { useDayPanel } from '@/contexts/day-panel-context'
 import { useTabGroup } from '@/contexts/tabs'
+import type { Tab, TabGroup } from '@/contexts/tabs/types'
 import { SortableTab } from './sortable-tab'
 import { PinnedTab } from './pinned-tab'
 import { TabBarAction } from './tab-bar-action'
@@ -20,6 +21,316 @@ import { TabContextMenu } from './tab-context-menu'
 import { cn } from '@/lib/utils'
 import { scrollBehavior } from '@/lib/scroll-behavior'
 import { useT } from '@memry/i18n/renderer'
+
+const REDUCED_TRANSITION = { duration: 0 } as const
+const TAB_ENTER_TRANSITION = { duration: 0.16, ease: 'easeOut' as const }
+const TAB_EXIT_TRANSITION = { duration: 0.13, ease: 'easeIn' as const }
+
+const PINNED_INITIAL = { width: 0, opacity: 0 } as const
+const PINNED_ANIMATE = { width: 36, opacity: 1, transition: TAB_ENTER_TRANSITION } as const
+const PINNED_ANIMATE_REDUCED = { width: 36, opacity: 1, transition: REDUCED_TRANSITION } as const
+const PINNED_EXIT = { width: 0, opacity: 0, transition: TAB_EXIT_TRANSITION } as const
+const PINNED_EXIT_REDUCED = { width: 0, opacity: 0, transition: REDUCED_TRANSITION } as const
+
+const REGULAR_INITIAL = { maxWidth: 0, minWidth: '0px', opacity: 0 } as const
+const REGULAR_ANIMATE = {
+  maxWidth: 240,
+  minWidth: '52px',
+  opacity: 1,
+  transition: TAB_ENTER_TRANSITION
+} as const
+const REGULAR_ANIMATE_REDUCED = {
+  maxWidth: 240,
+  minWidth: '52px',
+  opacity: 1,
+  transition: REDUCED_TRANSITION
+} as const
+const REGULAR_EXIT = {
+  maxWidth: 0,
+  minWidth: '0px',
+  opacity: 0,
+  transition: TAB_EXIT_TRANSITION
+} as const
+const REGULAR_EXIT_REDUCED = {
+  maxWidth: 0,
+  minWidth: '0px',
+  opacity: 0,
+  transition: REDUCED_TRANSITION
+} as const
+
+function areTabsVisuallyEqual(prevTab: Tab, nextTab: Tab): boolean {
+  if (prevTab === nextTab) return true
+  return (
+    prevTab.id === nextTab.id &&
+    prevTab.title === nextTab.title &&
+    prevTab.type === nextTab.type &&
+    prevTab.path === nextTab.path &&
+    prevTab.entityId === nextTab.entityId &&
+    prevTab.icon === nextTab.icon &&
+    prevTab.emoji === nextTab.emoji &&
+    prevTab.iconColor === nextTab.iconColor &&
+    prevTab.isPreview === nextTab.isPreview &&
+    prevTab.isModified === nextTab.isModified &&
+    prevTab.isPinned === nextTab.isPinned &&
+    prevTab.isDeleted === nextTab.isDeleted
+  )
+}
+
+interface ActiveTabStore {
+  getActiveTabId: () => string | null
+  setActiveTabId: (nextId: string | null) => void
+  subscribeTab: (tabId: string, listener: () => void) => () => void
+}
+
+/**
+ * Per-tab-bar active-tab store notifying only the two tabs whose active state
+ * flipped (previous active and newly active). Keeps `<AnimatePresence>` and
+ * `<SortableContext>` out of the active-tab-switch render path so switching
+ * tabs does not re-render N motion PresenceChild wrappers.
+ */
+function createActiveTabStore(initialActiveTabId: string | null): ActiveTabStore {
+  let activeTabId = initialActiveTabId
+  const listenersByTab = new Map<string, Set<() => void>>()
+
+  const notifyTab = (tabId: string | null): void => {
+    if (!tabId) return
+    const listeners = listenersByTab.get(tabId)
+    if (!listeners) return
+    for (const listener of listeners) {
+      listener()
+    }
+  }
+
+  return {
+    getActiveTabId: () => activeTabId,
+    setActiveTabId: (nextId: string | null) => {
+      if (nextId === activeTabId) return
+      const prevId = activeTabId
+      activeTabId = nextId
+      notifyTab(prevId)
+      notifyTab(nextId)
+    },
+    subscribeTab: (tabId: string, listener: () => void) => {
+      let listeners = listenersByTab.get(tabId)
+      if (!listeners) {
+        listeners = new Set()
+        listenersByTab.set(tabId, listeners)
+      }
+      listeners.add(listener)
+      return () => {
+        const current = listenersByTab.get(tabId)
+        if (!current) return
+        current.delete(listener)
+        if (current.size === 0) {
+          listenersByTab.delete(tabId)
+        }
+      }
+    }
+  }
+}
+
+function useIsTabActiveInStrip(store: ActiveTabStore, tabId: string): boolean {
+  const subscribe = useCallback(
+    (onStoreChange: () => void) => store.subscribeTab(tabId, onStoreChange),
+    [store, tabId]
+  )
+  const getSnapshot = useCallback(() => store.getActiveTabId() === tabId, [store, tabId])
+  return useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
+}
+
+function areTabListsVisuallyEqual(prev: Tab[], next: Tab[]): boolean {
+  if (prev.length !== next.length) return false
+  for (let i = 0; i < prev.length; i++) {
+    if (!areTabsVisuallyEqual(prev[i], next[i])) return false
+  }
+  return true
+}
+
+interface TabPartition {
+  sourceGroup: TabGroup | null
+  pinnedTabs: Tab[]
+  regularTabs: Tab[]
+  regularTabIds: string[]
+}
+
+function partitionGroupTabs(group: TabGroup | null): TabPartition {
+  const pinnedTabs: Tab[] = []
+  const regularTabs: Tab[] = []
+  const regularTabIds: string[] = []
+  if (group) {
+    for (const tab of group.tabs) {
+      if (tab.isPinned) {
+        pinnedTabs.push(tab)
+      } else {
+        regularTabs.push(tab)
+        regularTabIds.push(tab.id)
+      }
+    }
+  }
+  return { sourceGroup: group, pinnedTabs, regularTabs, regularTabIds }
+}
+
+function stabilizeTabPartition(prev: TabPartition, group: TabGroup | null): TabPartition {
+  const next = partitionGroupTabs(group)
+  const pinnedTabs = areTabListsVisuallyEqual(prev.pinnedTabs, next.pinnedTabs)
+    ? prev.pinnedTabs
+    : next.pinnedTabs
+  const regularTabs = areTabListsVisuallyEqual(prev.regularTabs, next.regularTabs)
+    ? prev.regularTabs
+    : next.regularTabs
+  const regularTabIds =
+    prev.regularTabIds.length === next.regularTabIds.length &&
+    next.regularTabIds.every((id, i) => prev.regularTabIds[i] === id)
+      ? prev.regularTabIds
+      : next.regularTabIds
+  return { sourceGroup: group, pinnedTabs, regularTabs, regularTabIds }
+}
+
+interface PinnedTabItemProps {
+  tab: Tab
+  groupId: string
+  activeTabStore: ActiveTabStore
+  prefersReducedMotion: boolean
+}
+
+const PinnedTabItem = memo(
+  function PinnedTabItem({
+    tab,
+    groupId,
+    activeTabStore,
+    prefersReducedMotion
+  }: PinnedTabItemProps): React.JSX.Element {
+    const isActive = useIsTabActiveInStrip(activeTabStore, tab.id)
+    return (
+      <m.div
+        className="overflow-hidden"
+        initial={PINNED_INITIAL}
+        animate={prefersReducedMotion ? PINNED_ANIMATE_REDUCED : PINNED_ANIMATE}
+        exit={prefersReducedMotion ? PINNED_EXIT_REDUCED : PINNED_EXIT}
+      >
+        <TabContextMenu tab={tab} groupId={groupId}>
+          <PinnedTab tab={tab} groupId={groupId} isActive={isActive} />
+        </TabContextMenu>
+      </m.div>
+    )
+  },
+  (prev, next) =>
+    prev.groupId === next.groupId &&
+    prev.activeTabStore === next.activeTabStore &&
+    prev.prefersReducedMotion === next.prefersReducedMotion &&
+    areTabsVisuallyEqual(prev.tab, next.tab)
+)
+
+const PinnedTabStrip = memo(function PinnedTabStrip({
+  pinnedTabs,
+  groupId,
+  activeTabStore,
+  prefersReducedMotion
+}: {
+  pinnedTabs: Tab[]
+  groupId: string
+  activeTabStore: ActiveTabStore
+  prefersReducedMotion: boolean
+}): React.JSX.Element {
+  return (
+    <AnimatePresence initial={false}>
+      {pinnedTabs.map((tab) => (
+        <PinnedTabItem
+          key={tab.id}
+          tab={tab}
+          groupId={groupId}
+          activeTabStore={activeTabStore}
+          prefersReducedMotion={prefersReducedMotion}
+        />
+      ))}
+    </AnimatePresence>
+  )
+})
+
+interface RegularTabItemProps {
+  tab: Tab
+  groupId: string
+  activeTabStore: ActiveTabStore
+  prefersReducedMotion: boolean
+  onRevealTab: (tabId: string) => void
+}
+
+const RegularTabItem = memo(
+  function RegularTabItem({
+    tab,
+    groupId,
+    activeTabStore,
+    prefersReducedMotion,
+    onRevealTab
+  }: RegularTabItemProps): React.JSX.Element {
+    const isActive = useIsTabActiveInStrip(activeTabStore, tab.id)
+    const handleAnimationComplete = useCallback(() => {
+      onRevealTab(tab.id)
+    }, [onRevealTab, tab.id])
+
+    return (
+      <m.div
+        className="no-drag @container flex-[1_1_var(--tab-w-max)] overflow-hidden"
+        // minWidth needs explicit px strings: motion's px value map covers
+        // maxWidth but not minWidth, so a bare 52 is written unitless,
+        // rejected by CSS, and the tab is left with min-width 0 — it then
+        // compresses forever instead of stopping at icon-only and scrolling.
+        // Under reduced motion the tab mounts at full size: motion finishes a
+        // 0s animation without tracking it, so onAnimationComplete fires before
+        // the tab grows and the reveal below never sees it clipped.
+        initial={prefersReducedMotion ? false : REGULAR_INITIAL}
+        animate={prefersReducedMotion ? REGULAR_ANIMATE_REDUCED : REGULAR_ANIMATE}
+        exit={prefersReducedMotion ? REGULAR_EXIT_REDUCED : REGULAR_EXIT}
+        onAnimationComplete={handleAnimationComplete}
+      >
+        <SortableTab tab={tab} groupId={groupId} isActive={isActive} />
+      </m.div>
+    )
+  },
+  (prev, next) =>
+    prev.groupId === next.groupId &&
+    prev.activeTabStore === next.activeTabStore &&
+    prev.prefersReducedMotion === next.prefersReducedMotion &&
+    prev.onRevealTab === next.onRevealTab &&
+    areTabsVisuallyEqual(prev.tab, next.tab)
+)
+
+const RegularTabStrip = memo(function RegularTabStrip({
+  regularTabs,
+  regularTabIds,
+  groupId,
+  activeTabStore,
+  prefersReducedMotion,
+  onRevealTab
+}: {
+  regularTabs: Tab[]
+  regularTabIds: string[]
+  groupId: string
+  activeTabStore: ActiveTabStore
+  prefersReducedMotion: boolean
+  onRevealTab: (tabId: string) => void
+}): React.JSX.Element {
+  return (
+    <SortableContext items={regularTabIds} strategy={horizontalListSortingStrategy}>
+      {/* The motion wrapper is the strip's flex item and the @container the
+        tab's compression tiers query against (moved off SortableTab).
+        Width animates through the min/max clamps so the flex share
+        sweeps open on enter and shut on exit while neighbours reflow. */}
+      <AnimatePresence initial={false}>
+        {regularTabs.map((tab) => (
+          <RegularTabItem
+            key={tab.id}
+            tab={tab}
+            groupId={groupId}
+            activeTabStore={activeTabStore}
+            prefersReducedMotion={prefersReducedMotion}
+            onRevealTab={onRevealTab}
+          />
+        ))}
+      </AnimatePresence>
+    </SortableContext>
+  )
+})
 
 interface TabBarWithDragProps {
   /** ID of the tab group to display */
@@ -87,13 +398,7 @@ export const TabBarWithDrag = ({
   // the wired version). Kept fast so the strip never feels laggy, and skipped
   // entirely under reduced motion: the OS query or the app's Reduce motion
   // setting, which app-managers.tsx passes to <MotionConfig reducedMotion>.
-  const prefersReducedMotion = useReducedMotionConfig()
-  const tabEnterTransition = prefersReducedMotion
-    ? { duration: 0 }
-    : { duration: 0.16, ease: 'easeOut' as const }
-  const tabExitTransition = prefersReducedMotion
-    ? { duration: 0 }
-    : { duration: 0.13, ease: 'easeIn' as const }
+  const prefersReducedMotion = Boolean(useReducedMotionConfig())
   const {
     toggle: toggleDayPanel,
     isOpen: isDayPanelOpen,
@@ -125,9 +430,37 @@ export const TabBarWithDrag = ({
     setCanScrollToEnd(offset + clientWidth < scrollWidth - 1)
   }, [])
 
-  // Compute tabs length safely before early return for useEffect dependency
-  const regularTabsLength = group?.tabs.filter((t) => !t.isPinned).length ?? 0
+  // Single-pass partition for pinned and regular tabs. Retains the previous
+  // array references when only activeTabId / lastAccessedAt changed so memoized
+  // strips skip re-rendering `<AnimatePresence>` and `<SortableContext>` across N tabs.
+  const [partition, setPartition] = useState<TabPartition>(() => partitionGroupTabs(group))
+  const resolvedPartition =
+    partition.sourceGroup === group ? partition : stabilizeTabPartition(partition, group)
+  if (partition.sourceGroup !== group) {
+    setPartition(resolvedPartition)
+  }
+  const { pinnedTabs, regularTabs, regularTabIds } = resolvedPartition
+
+  const regularTabsLength = regularTabs.length
   const activeTabId = group?.activeTabId ?? null
+
+  const [activeTabStore] = useState(() => createActiveTabStore(activeTabId))
+  useLayoutEffect(() => {
+    activeTabStore.setActiveTabId(activeTabId)
+  }, [activeTabStore, activeTabId])
+
+  const activeTabIdRef = useRef(activeTabId)
+  const activeDragItemRef = useRef(activeDragItem)
+  useLayoutEffect(() => {
+    activeTabIdRef.current = activeTabId
+    activeDragItemRef.current = activeDragItem
+  }, [activeTabId, activeDragItem])
+
+  const handleRevealTab = useCallback((tabId: string) => {
+    if (tabId === activeTabIdRef.current && !activeDragItemRef.current) {
+      revealTabIfClipped(scrollRef.current, tabId)
+    }
+  }, [])
 
   // Set up scroll listener - must be before early return (rules of hooks)
   useLayoutEffect(() => {
@@ -169,10 +502,6 @@ export const TabBarWithDrag = ({
 
   // If group doesn't exist, don't render (after all hooks)
   if (!group) return null
-
-  // Separate pinned and regular tabs
-  const pinnedTabs = group.tabs.filter((t) => t.isPinned)
-  const regularTabs = group.tabs.filter((t) => !t.isPinned)
 
   // Scroll handlers — scrollLeft runs negative in RTL, so flip the delta with the direction
   const scrollByLogical = (distance: number): void => {
@@ -216,25 +545,12 @@ export const TabBarWithDrag = ({
           {pinnedTabs.length > 0 && (
             <>
               <div className="no-drag flex items-end px-1.5 gap-0.5 pb-0">
-                <AnimatePresence initial={false}>
-                  {pinnedTabs.map((tab) => (
-                    <m.div
-                      key={tab.id}
-                      className="overflow-hidden"
-                      initial={{ width: 0, opacity: 0 }}
-                      animate={{ width: 36, opacity: 1, transition: tabEnterTransition }}
-                      exit={{ width: 0, opacity: 0, transition: tabExitTransition }}
-                    >
-                      <TabContextMenu tab={tab} groupId={groupId}>
-                        <PinnedTab
-                          tab={tab}
-                          groupId={groupId}
-                          isActive={tab.id === group.activeTabId}
-                        />
-                      </TabContextMenu>
-                    </m.div>
-                  ))}
-                </AnimatePresence>
+                <PinnedTabStrip
+                  pinnedTabs={pinnedTabs}
+                  groupId={groupId}
+                  activeTabStore={activeTabStore}
+                  prefersReducedMotion={prefersReducedMotion}
+                />
               </div>
 
               {/* Divider */}
@@ -280,56 +596,14 @@ export const TabBarWithDrag = ({
               canScrollToEnd && 'pe-7'
             )}
           >
-            <SortableContext
-              items={regularTabs.map((t) => t.id)}
-              strategy={horizontalListSortingStrategy}
-            >
-              {/* The motion wrapper is the strip's flex item and the @container the
-                tab's compression tiers query against (moved off SortableTab).
-                Width animates through the min/max clamps so the flex share
-                sweeps open on enter and shut on exit while neighbours reflow. */}
-              <AnimatePresence initial={false}>
-                {regularTabs.map((tab) => (
-                  <m.div
-                    key={tab.id}
-                    className="no-drag @container flex-[1_1_var(--tab-w-max)] overflow-hidden"
-                    // minWidth needs explicit px strings: motion's px value map covers
-                    // maxWidth but not minWidth, so a bare 52 is written unitless,
-                    // rejected by CSS, and the tab is left with min-width 0 — it then
-                    // compresses forever instead of stopping at icon-only and scrolling.
-                    // Under reduced motion the tab mounts at full size: motion finishes a
-                    // 0s animation without tracking it, so onAnimationComplete fires before
-                    // the tab grows and the reveal below never sees it clipped.
-                    initial={
-                      prefersReducedMotion ? false : { maxWidth: 0, minWidth: '0px', opacity: 0 }
-                    }
-                    animate={{
-                      maxWidth: 240,
-                      minWidth: '52px',
-                      opacity: 1,
-                      transition: tabEnterTransition
-                    }}
-                    exit={{
-                      maxWidth: 0,
-                      minWidth: '0px',
-                      opacity: 0,
-                      transition: tabExitTransition
-                    }}
-                    onAnimationComplete={() => {
-                      if (tab.id === activeTabId && !activeDragItem) {
-                        revealTabIfClipped(scrollRef.current, tab.id)
-                      }
-                    }}
-                  >
-                    <SortableTab
-                      tab={tab}
-                      groupId={groupId}
-                      isActive={tab.id === group.activeTabId}
-                    />
-                  </m.div>
-                ))}
-              </AnimatePresence>
-            </SortableContext>
+            <RegularTabStrip
+              regularTabs={regularTabs}
+              regularTabIds={regularTabIds}
+              groupId={groupId}
+              activeTabStore={activeTabStore}
+              prefersReducedMotion={prefersReducedMotion}
+              onRevealTab={handleRevealTab}
+            />
 
             {/* New tab — inline after last tab, Chrome-style. Once the strip overflows
               it is pinned outside the scroller instead, so it stays reachable. */}
