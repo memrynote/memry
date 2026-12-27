@@ -211,33 +211,132 @@ export function inspectDroppedPdfHighlight(dataTransfer: DataTransfer): DroppedP
   return { status: 'place', payload }
 }
 
+export type BlockedPdfHighlightPlacementReason = 'excluded' | 'local_only' | 'unavailable'
+
+export type CanvasCardPlacementCheck =
+  | { readonly allowed: true; readonly size: { readonly width: number; readonly height: number } }
+  | { readonly allowed: false; readonly reason: BlockedPdfHighlightPlacementReason }
+
+/** Surfaces the privacy or availability warning when a `pdf_highlight` card cannot be placed directly. */
+export function notifyBlockedPdfHighlightPlacement(
+  reason: BlockedPdfHighlightPlacementReason
+): void {
+  const tr = getI18n().getFixedT(null, 'notes')
+  if (reason === 'excluded') {
+    toast.warning(tr('pdfAnnotations.addToCanvas.excludedBlocked'))
+    return
+  }
+  if (reason === 'local_only') {
+    toast.warning(tr('pdfAnnotations.addToCanvas.localDragBlocked'))
+    return
+  }
+  toast.error(tr('pdfAnnotations.addToCanvas.addFailed'))
+}
+
 /**
- * Resolves the initial rectangle size for any new canvas card (`note` measures
- * its markdown, `pdf_highlight` distinguishes text vs area cards, others use
- * their fixed default).
+ * Checks whether a canvas card may be placed onto a canvas and resolves its
+ * initial size. For `pdf_highlight`, enforces `H6` / `E6` privacy boundaries
+ * before placement (`excluded` is blocked; `local_only` is blocked on direct
+ * pick/drag so the user confirms via the PDF's `Add to canvas…` dialog).
  */
-export async function resolveCanvasCardSize(
+export async function resolveCanvasCardPlacement(
   entityType: CanvasEntityType,
   entityId: string
-): Promise<{ width: number; height: number }> {
+): Promise<CanvasCardPlacementCheck> {
   if (entityType === 'pdf_highlight') {
     try {
       const resolved = await pdfHighlightsService.resolveReference(entityId)
-      if (resolved.status === 'active') {
-        return pdfHighlightCardSize(resolved.highlight.kind)
+      if (resolved.status === 'excluded') {
+        return { allowed: false, reason: 'excluded' }
       }
-    } catch {
-      // Fall back to default highlight card size.
+      if (resolved.status === 'active') {
+        if (resolved.privacy === 'excluded') {
+          return { allowed: false, reason: 'excluded' }
+        }
+        if (resolved.privacy === 'local_only') {
+          return { allowed: false, reason: 'local_only' }
+        }
+        return { allowed: true, size: pdfHighlightCardSize(resolved.highlight.kind) }
+      }
+      return { allowed: false, reason: 'unavailable' }
+    } catch (err) {
+      log.error('Failed to resolve PDF highlight before canvas placement', {
+        entityId,
+        error: err
+      })
+      return { allowed: false, reason: 'unavailable' }
     }
-    return cardDefaultSize('pdf_highlight')
   }
-  if (entityType !== 'note') return cardDefaultSize(entityType)
+  if (entityType !== 'note') return { allowed: true, size: cardDefaultSize(entityType) }
   try {
     const note = await notesService.get(entityId)
-    return cardDefaultSize('note', note?.content ?? '')
+    return { allowed: true, size: cardDefaultSize('note', note?.content ?? '') }
   } catch {
-    return cardDefaultSize('note')
+    return { allowed: true, size: cardDefaultSize('note') }
   }
+}
+
+/**
+ * Filters a multi-item canvas drop so `excluded` / `local_only` PDF highlights
+ * cannot bypass `H6` / `E6` privacy guards via batch drops.
+ */
+export async function filterAllowedDroppedCanvasRefs(
+  refs: readonly CanvasEntityRef[]
+): Promise<CanvasEntityRef[]> {
+  const allowed: CanvasEntityRef[] = []
+  let blockedReason: BlockedPdfHighlightPlacementReason | null = null
+  for (const ref of refs) {
+    if (ref.entityType !== 'pdf_highlight') {
+      allowed.push(ref)
+      continue
+    }
+    const placement = await resolveCanvasCardPlacement(ref.entityType, ref.entityId)
+    if (placement.allowed) {
+      allowed.push(ref)
+    } else if (!blockedReason) {
+      blockedReason = placement.reason
+    }
+  }
+  if (blockedReason) {
+    notifyBlockedPdfHighlightPlacement(blockedReason)
+  }
+  return allowed
+}
+
+/**
+ * Handles dropping `CANVAS_ITEM_DRAG_MIME` items (single or batch) onto a
+ * canvas, converting filed binaries and enforcing `H6`/`E6` privacy guards.
+ */
+export function handleCanvasItemDrop(
+  items: readonly CanvasEntityRef[],
+  scene: { readonly x: number; readonly y: number },
+  handlers: {
+    placeSingle: (
+      entityType: CanvasEntityType,
+      entityId: string,
+      x: number,
+      y: number,
+      size: { width: number; height: number }
+    ) => void
+    placeBatch: (refs: readonly CanvasEntityRef[], at: { x: number; y: number }) => void
+  }
+): void {
+  if (items.length > 1) {
+    void Promise.all(items.map(resolveDroppedCanvasRef))
+      .then(filterAllowedDroppedCanvasRefs)
+      .then((refs) => {
+        if (refs.length > 0) handlers.placeBatch(refs, { x: scene.x, y: scene.y })
+      })
+    return
+  }
+  void resolveDroppedCanvasRef(items[0]).then(async (ref) => {
+    const placement = await resolveCanvasCardPlacement(ref.entityType, ref.entityId)
+    if (!placement.allowed) {
+      notifyBlockedPdfHighlightPlacement(placement.reason)
+      return
+    }
+    handlers.placeSingle(ref.entityType, ref.entityId, scene.x, scene.y, placement.size)
+  })
 }
 
 /**
@@ -276,12 +375,7 @@ export function handlePdfHighlightCanvasDrop(
   const dropped = inspectDroppedPdfHighlight(dataTransfer)
   if (dropped.status === 'none') return false
   if (dropped.status === 'blocked') {
-    const tr = getI18n().getFixedT(null, 'notes')
-    toast.warning(
-      dropped.reason === 'excluded'
-        ? tr('pdfAnnotations.addToCanvas.excludedBlocked')
-        : tr('pdfAnnotations.addToCanvas.localDragBlocked')
-    )
+    notifyBlockedPdfHighlightPlacement(dropped.reason)
     return true
   }
   place(dropped.payload.id, pdfHighlightCardSize(dropped.payload.kind))

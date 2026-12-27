@@ -2,7 +2,9 @@ import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-li
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { CANVAS_ENTITY_TYPES, CanvasEntityRefSchema } from '@memry/contracts/canvas-api'
-import { FILE_VIEW_STATE_KEYS } from '@/pages/file-view-state'
+import { FILE_VIEW_STATE_KEYS, parsePdfPage } from '@/pages/file-view-state'
+import { TabIdentityProvider } from '@/contexts/tabs/tab-identity'
+import { useTabEntityViewState } from '@/hooks/use-tab-entity-view-state'
 import { MEMRY_PDF_HIGHLIGHT_DRAG_MIME } from '@/lib/drag-mime'
 import type {
   PdfHighlight,
@@ -35,7 +37,9 @@ import { CanvasAddCardDialog } from './canvas-add-card-dialog'
 import {
   applyCanvasReturnSnapshot,
   captureCanvasReturnSnapshot,
+  filterAllowedDroppedCanvasRefs,
   inspectDroppedPdfHighlight,
+  resolveCanvasCardPlacement,
   togglePdfCardDisplayModeElement
 } from './canvas-pdf-highlight-actions'
 import { useCanvasEntities } from './use-canvas-entities'
@@ -51,6 +55,7 @@ const mocks = vi.hoisted(() => ({
   canvasCreate: vi.fn(),
   addItemsToCanvas: vi.fn(),
   openTab: vi.fn(),
+  getTab: vi.fn(),
   toastSuccess: vi.fn(),
   toastError: vi.fn(),
   toastWarning: vi.fn(),
@@ -150,6 +155,10 @@ vi.mock('./canvas-write', () => ({
 }))
 
 vi.mock('@/contexts/tabs', () => ({
+  useTabActionsOptional: () => ({
+    dispatch: vi.fn(),
+    getTab: mocks.getTab
+  }),
   useTabsOptional: () => ({
     openTab: mocks.openTab,
     state: {
@@ -676,6 +685,55 @@ describe('PDF highlight canvas cards (#8043)', () => {
     })
   })
 
+  it('guards resolveCanvasCardPlacement and batch drops against local-only and excluded PDF highlights (H6)', async () => {
+    mocks.resolveReference.mockResolvedValueOnce({
+      status: 'active',
+      highlight: makeHighlight({ id: 'hl-local' }),
+      privacy: 'local_only'
+    })
+    await expect(resolveCanvasCardPlacement('pdf_highlight', 'hl-local')).resolves.toEqual({
+      allowed: false,
+      reason: 'local_only'
+    })
+
+    mocks.resolveReference.mockResolvedValueOnce({ status: 'excluded' })
+    await expect(resolveCanvasCardPlacement('pdf_highlight', 'hl-excl')).resolves.toEqual({
+      allowed: false,
+      reason: 'excluded'
+    })
+
+    mocks.resolveReference.mockResolvedValueOnce({
+      status: 'active',
+      highlight: makeHighlight({ id: 'hl-area', kind: 'area' }),
+      privacy: 'syncable'
+    })
+    await expect(resolveCanvasCardPlacement('pdf_highlight', 'hl-area')).resolves.toEqual({
+      allowed: true,
+      size: { width: 300, height: 248 }
+    })
+
+    mocks.resolveReference.mockImplementation(async (id: string) => {
+      if (id === 'hl-local') {
+        return { status: 'active', highlight: makeHighlight({ id }), privacy: 'local_only' }
+      }
+      if (id === 'hl-excl') {
+        return { status: 'excluded' }
+      }
+      return { status: 'active', highlight: makeHighlight({ id }), privacy: 'syncable' }
+    })
+    const allowed = await filterAllowedDroppedCanvasRefs([
+      { entityType: 'note', entityId: 'n-1' },
+      { entityType: 'pdf_highlight', entityId: 'hl-local' },
+      { entityType: 'pdf_highlight', entityId: 'hl-excl' },
+      { entityType: 'pdf_highlight', entityId: 'hl-sync' }
+    ])
+    expect(allowed).toEqual([
+      { entityType: 'note', entityId: 'n-1' },
+      { entityType: 'pdf_highlight', entityId: 'hl-sync' }
+    ])
+    expect(mocks.toastWarning).toHaveBeenCalled()
+  })
+
   it('jumps from canvas card to PDF passage and restores canvas zoom, scroll, and selection on return (G3)', async () => {
     const hl = makeHighlight()
     mocks.resolveReference.mockResolvedValue({
@@ -721,11 +779,64 @@ describe('PDF highlight canvas cards (#8043)', () => {
         type: 'file',
         entityId: 'pdf-1',
         viewState: expect.objectContaining({
-          [FILE_VIEW_STATE_KEYS.pdfPage]: 4,
-          [FILE_VIEW_STATE_KEYS.pdfFocusHighlightId]: 'hl-1'
+          [FILE_VIEW_STATE_KEYS.pdfPage]: { entityId: 'pdf-1', value: 4 },
+          [FILE_VIEW_STATE_KEYS.pdfFocusHighlightId]: { entityId: 'pdf-1', value: 'hl-1' },
+          [FILE_VIEW_STATE_KEYS.pdfFocusToken]: { entityId: 'pdf-1', value: expect.any(Number) }
         })
       })
     )
+
+    // Verify PdfViewer's exact useTabEntityViewState parsers accept the stamped viewState
+    // on the target PDF entity and reject it if reused by a different entity.
+    const openedTab = mocks.openTab.mock.calls[0]?.[0] as {
+      entityId: string
+      viewState: Record<string, unknown>
+    }
+    mocks.getTab.mockReturnValue({ id: 'tab-pdf-1', ...openedTab })
+
+    const usePdfJumpState = () => {
+      const [page] = useTabEntityViewState<number>({
+        key: FILE_VIEW_STATE_KEYS.pdfPage,
+        defaultValue: 1,
+        parse: parsePdfPage
+      })
+      const [focusHighlightId] = useTabEntityViewState<string | null>({
+        key: FILE_VIEW_STATE_KEYS.pdfFocusHighlightId,
+        defaultValue: null,
+        parse: (raw) => (typeof raw === 'string' && raw.length > 0 ? raw : undefined)
+      })
+      const [focusToken] = useTabEntityViewState<number>({
+        key: FILE_VIEW_STATE_KEYS.pdfFocusToken,
+        defaultValue: 0,
+        parse: (raw) => (typeof raw === 'number' && Number.isFinite(raw) ? raw : undefined)
+      })
+      return { page, focusHighlightId, focusToken }
+    }
+
+    const matchingTab = renderHook(() => usePdfJumpState(), {
+      wrapper: ({ children }) => (
+        <TabIdentityProvider tabId="tab-pdf-1" groupId="g1" entityId="pdf-1">
+          {children}
+        </TabIdentityProvider>
+      )
+    })
+    expect(matchingTab.result.current.page).toBe(4)
+    expect(matchingTab.result.current.focusHighlightId).toBe('hl-1')
+    expect(matchingTab.result.current.focusToken).toBeGreaterThan(0)
+
+    const otherEntityTab = renderHook(() => usePdfJumpState(), {
+      wrapper: ({ children }) => (
+        <TabIdentityProvider tabId="tab-pdf-1" groupId="g1" entityId="other-pdf">
+          {children}
+        </TabIdentityProvider>
+      )
+    })
+    expect(otherEntityTab.result.current).toEqual({
+      page: 1,
+      focusHighlightId: null,
+      focusToken: 0
+    })
+
     expect(getPdfHighlightBackOrigin()).toMatchObject({
       kind: 'canvas',
       canvasId: 'canvas-1',

@@ -60,10 +60,11 @@ import {
 import { buildMemryHref, tabFromMemryHref } from '@/lib/memry-links'
 import { MEMRY_PDF_HIGHLIGHT_DRAG_MIME } from '@/lib/drag-mime'
 import {
+  handleCanvasItemDrop,
   handlePdfHighlightCanvasDrop,
+  notifyBlockedPdfHighlightPlacement,
   openPdfHighlightFromCanvas,
-  resolveCanvasCardSize,
-  resolveDroppedCanvasRef,
+  resolveCanvasCardPlacement,
   togglePdfCardDisplayModeInScene
 } from './canvas-pdf-highlight-actions'
 import { frameAtPoint, placeInFrame, type FrameSceneElement } from './canvas-frame-binding'
@@ -672,20 +673,9 @@ export const CanvasCardLayer = ({
       if (items.length === 0) return
       e.preventDefault()
       e.stopPropagation()
-      if (items.length > 1) {
-        void Promise.all(items.map(resolveDroppedCanvasRef)).then((refs) =>
-          placeBatch(refs, { x: scene.x, y: scene.y })
-        )
-        return
-      }
-      void resolveDroppedCanvasRef(items[0]).then(async (ref) => {
-        createCardElement(
-          ref.entityType,
-          ref.entityId,
-          scene.x,
-          scene.y,
-          await resolveCanvasCardSize(ref.entityType, ref.entityId)
-        )
+      handleCanvasItemDrop(items, scene, {
+        placeSingle: createCardElement,
+        placeBatch
       })
     }
 
@@ -845,7 +835,12 @@ export const CanvasCardLayer = ({
 
   const placeCard = useCallback(
     async (entityType: CanvasCardRef['entityType'], entityId: string) => {
-      const size = await resolveCanvasCardSize(entityType, entityId)
+      const placement = await resolveCanvasCardPlacement(entityType, entityId)
+      if (!placement.allowed) {
+        notifyBlockedPdfHighlightPlacement(placement.reason)
+        return
+      }
+      const { size } = placement
       // Read the scene AFTER the size await, so a card added meanwhile counts.
       const { cards, appState } = readScene()
       const rect = viewportSceneRect(appState, {

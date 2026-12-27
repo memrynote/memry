@@ -20,6 +20,7 @@ import { useTabsOptional } from '@/contexts/tabs'
 import type { OpenTabOptions, Tab } from '@/contexts/tabs/types'
 import { getSiblingGroupId } from '@/components/split-view/layout-helpers'
 import { useGeneralSettings } from '@/hooks/use-general-settings'
+import type { StampedTabValue } from '@/hooks/use-tab-entity-view-state'
 import { createLogger } from '@/lib/logger'
 import { FILE_VIEW_STATE_KEYS } from '@/pages/file-view-state'
 import { notesService } from '@/services/notes-service'
@@ -377,6 +378,10 @@ export async function openPdfPageWithTab(
       toast.error(t('pdfAnnotations.broken.pdfNotFoundTitle'))
       return false
     }
+    const stamp = <T>(value: T): StampedTabValue<T> => ({
+      entityId: source.sourceId,
+      value
+    })
     dispatchTab(
       {
         type: 'file',
@@ -389,11 +394,11 @@ export async function openPdfPageWithTab(
         isPreview: false,
         isDeleted: false,
         viewState: {
-          [FILE_VIEW_STATE_KEYS.pdfPage]: source.page,
+          [FILE_VIEW_STATE_KEYS.pdfPage]: stamp(source.page),
           ...(source.highlightId
             ? {
-                [FILE_VIEW_STATE_KEYS.pdfFocusHighlightId]: source.highlightId,
-                [FILE_VIEW_STATE_KEYS.pdfFocusToken]: now
+                [FILE_VIEW_STATE_KEYS.pdfFocusHighlightId]: stamp(source.highlightId),
+                [FILE_VIEW_STATE_KEYS.pdfFocusToken]: stamp(now)
               }
             : {})
         }
