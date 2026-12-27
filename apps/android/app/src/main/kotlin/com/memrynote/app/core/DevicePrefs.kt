@@ -101,6 +101,27 @@ class DevicePrefs(
         val localVaultRefusedByLimit: Preferences.Key<Boolean> = booleanPreferencesKey("localVault.refusedByLimit")
         val localVaultKeptLocal: Preferences.Key<Boolean> = booleanPreferencesKey("localVault.keptLocal")
         val localVaultSeeded: Preferences.Key<Boolean> = booleanPreferencesKey("localVault.seeded")
+        val shellRailOrder: Preferences.Key<String> = stringPreferencesKey("shell.railOrder")
+        val settingsClockFormat: Preferences.Key<String> = stringPreferencesKey("settings.clockFormat")
+        val settingsDateFormat: Preferences.Key<String> = stringPreferencesKey("settings.dateFormat")
+        val settingsWeekStart: Preferences.Key<String> = stringPreferencesKey("settings.weekStart")
+        val settingsNewNotesFolder: Preferences.Key<String> = stringPreferencesKey("settings.newNotesFolder")
+        val settingsSpellCheck: Preferences.Key<Boolean> = booleanPreferencesKey("settings.spellCheck")
+        val settingsAttachmentDownload: Preferences.Key<String> = stringPreferencesKey("settings.attachmentDownload")
+        val settingsInboxImageFiling: Preferences.Key<String> = stringPreferencesKey("settings.inbox.imageFiling")
+        val settingsInboxAskEveryTime: Preferences.Key<Boolean> = booleanPreferencesKey("settings.inbox.askEveryTime")
+        val settingsJournalShowTasks: Preferences.Key<Boolean> = booleanPreferencesKey("settings.journal.showTasks")
+        val settingsJournalShowStatsFooter: Preferences.Key<Boolean> =
+            booleanPreferencesKey("settings.journal.showStatsFooter")
+        val settingsJournalFolder: Preferences.Key<String> = stringPreferencesKey("settings.journal.folder")
+        val settingsJournalDateFormat: Preferences.Key<String> = stringPreferencesKey("settings.journal.dateFormat")
+        val settingsJournalPerDay: Preferences.Key<Boolean> = booleanPreferencesKey("settings.journal.perDay")
+        val settingsJournalFullWidth: Preferences.Key<Boolean> = booleanPreferencesKey("settings.journal.fullWidth")
+        val settingsEditorWidth: Preferences.Key<String> = stringPreferencesKey("settings.editor.width")
+        val settingsWidgetContent: Preferences.Key<Boolean> = booleanPreferencesKey("settings.widgets.showContent")
+        val settingsLastSyncedAt: Preferences.Key<Long> = longPreferencesKey("settings.lastSyncedAt")
+
+        fun settingsFeature(id: String): Preferences.Key<Boolean> = booleanPreferencesKey("settings.features.$id")
     }
 
     companion object {

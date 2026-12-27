@@ -78,26 +78,40 @@ object DeepLinkTelemetry {
         )
     }
 
+    private val HOST_TARGETS: Set<String> =
+        setOf(
+            "calendar",
+            "task",
+            "project",
+            "note",
+            "notes",
+            "journal",
+            "inbox",
+            "tasks",
+            "search",
+            "capture",
+            "new",
+            "open",
+            "pair",
+            "oauth"
+        )
+
     internal fun target(host: String?, path: String?): String {
         val normalizedHost = host?.lowercase(Locale.ROOT)
         val normalizedPath = path.orEmpty()
-        return when (normalizedHost) {
-            "calendar" -> "calendar"
+        return when {
+            normalizedHost != null && normalizedHost in HOST_TARGETS -> normalizedHost
 
-            "open" -> "open"
-
-            "pair" -> "pair"
-
-            "oauth" -> "oauth"
-
-            "billing" ->
+            normalizedHost == "billing" ->
                 when (normalizedPath) {
                     "/start" -> "billing_start"
                     "/complete" -> "billing_complete"
                     else -> "billing"
                 }
 
-            else -> if (normalizedPath.startsWith("/oauth")) "oauth" else "unknown"
+            normalizedPath.startsWith("/oauth") -> "oauth"
+
+            else -> "unknown"
         }
     }
 }

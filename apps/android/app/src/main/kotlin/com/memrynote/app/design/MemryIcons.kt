@@ -42,6 +42,45 @@ object MemryIcons {
     val folder: ImageVector
         @Composable get() = ImageVector.vectorResource(R.drawable.ic_memry_folder)
 
+    val home: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_memry_home)
+
+    val notes: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_memry_notes)
+
+    val inbox: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_memry_inbox)
+
+    val tasks: ImageVector
+        @Composable get() = checkCircle
+
+    val journal: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_memry_journal)
+
+    val calendar: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_memry_calendar)
+
+    val menu: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_memry_menu)
+
+    val settings: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_memry_settings)
+
+    val switchVault: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_memry_switch_vault)
+
+    val quickCapture: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_memry_quick_capture)
+
+    val hourglass: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_memry_hourglass)
+
+    val visibilityOff: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_memry_visibility_off)
+
+    val editOff: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_memry_edit_off)
+
     val key: ImageVector
         @Composable get() = ImageVector.vectorResource(R.drawable.ic_memry_key)
 
