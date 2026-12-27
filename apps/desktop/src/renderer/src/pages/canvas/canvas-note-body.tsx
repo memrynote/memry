@@ -1,47 +1,19 @@
 /**
- * CanvasNoteBody — a note's body rendered exactly as the note editor renders it,
- * read-only, for an idle canvas card.
+ * CanvasNoteBody — read-only static preview of a note's markdown body for idle
+ * canvas cards (and journal past-years cards).
  *
- * Fidelity comes from reusing `editorSchema` (the note editor's own block +
- * inline specs: file, callout, youtubeEmbed, bookmark, taskBlock, wiki links,
- * hash tags, date mentions) with `@blocknote/shadcn`'s stylesheet, so images,
- * headings, lists and checkboxes look identical to the active card. A
- * hand-written markdown renderer cannot reproduce those custom blocks and would
- * drift from the editor on every schema change.
- *
- * This is deliberately NOT <ContentArea>: the active card owns editing (Yjs
- * binding, task auto-conversion, AI menus, upload handling). An idle card only
- * paints, so it mounts the light editor — the same reason
- * task-description-editor.tsx exists next to ContentArea.
- *
- * Markdown is re-parsed whenever the body changes, so a card stays live while
- * the same note is edited in a tab (use-canvas-entities pushes the new body).
+ * Idle cards never mount BlockNote or `TaskPrefetchProvider`, avoiding per-card
+ * ProseMirror/TipTap instantiation and N+1 task/settings IPCs. Activating a
+ * canvas card mounts `<EmbeddedNoteEditor>` (`<ContentArea>`) for live editing.
  */
-import React, { memo, useEffect, useRef } from 'react'
-import { useCreateBlockNote } from '@blocknote/react'
-import { useEditorTeardown } from '@/hooks/use-editor-teardown'
-import { BlockNoteView } from '@blocknote/shadcn'
-import { useTheme } from 'next-themes'
 
-import '@blocknote/shadcn/style.css'
-
-import { editorSchema } from '@/components/note/content-area/editor-schema'
-import {
-  parseMarkdownPreservingBlanks,
-  sanitizeBlockIds
-} from '@/components/note/content-area/markdown-utils'
-import { normalizeNoteBlocks } from '@/components/note/content-area/normalize-note-blocks'
-import { normalizeLoadedMarkdown } from '@/components/note/content-area/wiki-link-utils'
-import { TaskPrefetchProvider } from '@/components/note/content-area/task-block/task-prefetch-context'
-import { useEditorLinkClicks } from '@/components/note/content-area/editor-links'
-import { createLogger } from '@/lib/logger'
-
-const log = createLogger('CanvasNoteBody')
+import React, { memo, useMemo } from 'react'
+import { renderCanvasNotePreview } from './canvas-note-preview'
 
 interface CanvasNoteBodyProps {
   /** The note's markdown content. */
   markdown: string
-  /** Batches the linked-task fetch so every taskBlock resolves in one IPC. */
+  /** Note id, retained for surface callers and DOM diagnostics. */
   noteId: string
 }
 
@@ -49,55 +21,15 @@ export const CanvasNoteBody = memo(function CanvasNoteBody({
   markdown,
   noteId
 }: CanvasNoteBodyProps): React.JSX.Element {
-  const { resolvedTheme } = useTheme()
-  const editor = useCreateBlockNote({ schema: editorSchema })
-
-  // `useCreateBlockNote` never disposes what it builds.
-  useEditorTeardown(editor)
-  // Read-only, so BlockNote never opens a link here: the click is the one opener.
-  const containerRef = useRef<HTMLDivElement>(null)
-  useEditorLinkClicks(containerRef)
-
-  useEffect(() => {
-    let cancelled = false
-    async function load(): Promise<void> {
-      try {
-        // The editor's own load path, not a bare tryParseMarkdownToBlocks:
-        // callouts, embeds, bookmarks, files and blank lines come from
-        // parseMarkdownPreservingBlanks, and normalizeNoteBlocks turns the
-        // markdown markers back into real blocks — without it a
-        // `- [ ] Ship it {task:abc}` line renders as literal marker text
-        // instead of the task renderer.
-        const source = normalizeLoadedMarkdown(markdown)
-        const parsed = await parseMarkdownPreservingBlanks(editor, source)
-        const blocks = sanitizeBlockIds(normalizeNoteBlocks(parsed, source))
-        if (cancelled) return
-        editor.replaceBlocks(editor.document, blocks.length > 0 ? blocks : [{ type: 'paragraph' }])
-      } catch (error) {
-        log.error('Failed to render canvas note body', error)
-      }
-    }
-    void load()
-    return () => {
-      cancelled = true
-    }
-  }, [editor, markdown])
+  const nodes = useMemo(() => renderCanvasNotePreview(markdown), [markdown])
 
   return (
-    // Mirrors ContentArea's own wrapper chain (content-area → bn-container) so
-    // the idle card and the active editor pick up the same BlockNote layout
-    // rules. ContentArea's min-h-[300px] is intentionally dropped: on a card it
-    // would make every short note scrollable.
-    <TaskPrefetchProvider noteId={noteId}>
-      <div ref={containerRef} className="content-area relative flex w-full flex-col">
-        <div className="bn-container relative flex-1">
-          <BlockNoteView
-            editor={editor}
-            editable={false}
-            theme={resolvedTheme === 'dark' ? 'dark' : 'light'}
-          />
-        </div>
-      </div>
-    </TaskPrefetchProvider>
+    <div
+      data-canvas-note-preview=""
+      data-note-id={noteId}
+      className="content-area relative flex w-full flex-col gap-1 text-start text-[13px] leading-[1.45] text-foreground"
+    >
+      {nodes}
+    </div>
   )
 })

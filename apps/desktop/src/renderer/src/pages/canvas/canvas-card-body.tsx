@@ -12,16 +12,22 @@
  * through `editorSchema`, so the output matches.
  */
 
-import React from 'react'
+import React, { Suspense, lazy } from 'react'
 import { NoteIconDisplay } from '@/lib/render-note-icon'
 import { useT } from '@memry/i18n/renderer'
 import type { CanvasEntityState } from './use-canvas-entities'
 import { CanvasNoteBody } from './canvas-note-body'
-import { EmbeddedNoteEditor } from './embedded-note-editor'
 import { CanvasTaskEditor } from './canvas-task-editor'
 import { CanvasEventEditor } from './canvas-event-editor'
 import { ReferenceCardBody } from './canvas-reference-card'
 import { isEditableInPlace, type CanvasCardRef } from './canvas-cards'
+
+// Lazy-loaded so opening a canvas with idle note cards never pulls BlockNote,
+// ContentArea, Mermaid, or PDF chunks until the user actually activates a card.
+const LazyEmbeddedNoteEditor = lazy(async () => {
+  const mod = await import('./embedded-note-editor')
+  return { default: mod.EmbeddedNoteEditor }
+})
 
 interface NoteCardHeaderProps {
   emoji: string | null
@@ -88,7 +94,9 @@ const NoteCardBody = ({
         */}
       <div data-canvas-note-content="" className="flex min-h-0 flex-1 flex-col px-3 pb-3">
         {interactive ? (
-          <EmbeddedNoteEditor noteId={noteId} />
+          <Suspense fallback={<CanvasNoteBody markdown={note?.body ?? ''} noteId={noteId} />}>
+            <LazyEmbeddedNoteEditor noteId={noteId} />
+          </Suspense>
         ) : (
           <CanvasNoteBody markdown={note?.body ?? ''} noteId={noteId} />
         )}

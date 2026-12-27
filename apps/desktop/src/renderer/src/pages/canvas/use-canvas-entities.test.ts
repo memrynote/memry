@@ -349,4 +349,93 @@ describe('useCanvasEntities', () => {
     rerender({ refs: [] })
     await waitFor(() => expect(result.current.has(entityKey('note', 'n1'))).toBe(false))
   })
+
+  it('serves pan-back and remounted cards from the LRU cache without refetching', async () => {
+    mocks.notesGet.mockResolvedValue({ title: 'Cached Note', emoji: null, content: 'hello' })
+    const { result, rerender, unmount } = renderHook(({ refs }) => useCanvasEntities(refs), {
+      initialProps: { refs: [ref('note', 'n1')] }
+    })
+    await waitFor(() =>
+      expect(result.current.get(entityKey('note', 'n1'))).toMatchObject({ title: 'Cached Note' })
+    )
+    expect(mocks.notesGet).toHaveBeenCalledTimes(1)
+
+    // Pan offscreen -> pruned from returned map, kept warm in LRU cache.
+    rerender({ refs: [] })
+    await waitFor(() => expect(result.current.has(entityKey('note', 'n1'))).toBe(false))
+
+    // Pan back -> immediate cache hit, no second IPC.
+    rerender({ refs: [ref('note', 'n1')] })
+    await waitFor(() =>
+      expect(result.current.get(entityKey('note', 'n1'))).toMatchObject({ title: 'Cached Note' })
+    )
+    expect(mocks.notesGet).toHaveBeenCalledTimes(1)
+
+    // Unmount (tab switch) and remount -> still hits cache with 0 extra IPCs.
+    unmount()
+    const second = renderHook(() => useCanvasEntities([ref('note', 'n1')]))
+    await waitFor(() =>
+      expect(second.result.current.get(entityKey('note', 'n1'))).toMatchObject({
+        title: 'Cached Note'
+      })
+    )
+    expect(mocks.notesGet).toHaveBeenCalledTimes(1)
+  })
+
+  it('invalidates offscreen cached notes when note update events fire', async () => {
+    mocks.notesGet.mockResolvedValue({ title: 'V1', emoji: null, content: 'old body' })
+    const { result, rerender } = renderHook(({ refs }) => useCanvasEntities(refs), {
+      initialProps: { refs: [ref('note', 'n1')] }
+    })
+    await waitFor(() =>
+      expect(result.current.get(entityKey('note', 'n1'))).toMatchObject({ body: 'old body' })
+    )
+    expect(mocks.notesGet).toHaveBeenCalledTimes(1)
+
+    // Card pans offscreen.
+    rerender({ refs: [] })
+    await waitFor(() => expect(result.current.has(entityKey('note', 'n1'))).toBe(false))
+
+    // Note is edited elsewhere while offscreen: cache entry is evicted without background IPC.
+    mocks.notesGet.mockResolvedValue({ title: 'V2', emoji: null, content: 'new body' })
+    act(() => mocks.cb.noteUpdated?.({ id: 'n1' }))
+    expect(mocks.notesGet).toHaveBeenCalledTimes(1)
+
+    // Card pans back into view: fetches fresh V2 content.
+    rerender({ refs: [ref('note', 'n1')] })
+    await waitFor(() =>
+      expect(result.current.get(entityKey('note', 'n1'))).toMatchObject({
+        title: 'V2',
+        body: 'new body'
+      })
+    )
+    expect(mocks.notesGet).toHaveBeenCalledTimes(2)
+  })
+
+  it('deduplicates concurrent in-flight project and note fetches', async () => {
+    mocks.listProjects.mockResolvedValue({
+      projects: [project({ id: 'p1', name: 'Alpha' }), project({ id: 'p2', name: 'Beta' })]
+    })
+    mocks.notesGet.mockResolvedValue({ title: 'Shared', emoji: null, content: 'same' })
+
+    const first = renderHook(() =>
+      useCanvasEntities([ref('project', 'p1'), ref('project', 'p2'), ref('note', 'n-dup')])
+    )
+    const second = renderHook(() => useCanvasEntities([ref('note', 'n-dup')]))
+
+    await waitFor(() => {
+      expect(first.result.current.get(entityKey('project', 'p1'))).toMatchObject({
+        title: 'Alpha'
+      })
+      expect(first.result.current.get(entityKey('project', 'p2'))).toMatchObject({
+        title: 'Beta'
+      })
+      expect(second.result.current.get(entityKey('note', 'n-dup'))).toMatchObject({
+        title: 'Shared'
+      })
+    })
+
+    expect(mocks.listProjects).toHaveBeenCalledTimes(1)
+    expect(mocks.notesGet).toHaveBeenCalledTimes(1)
+  })
 })
