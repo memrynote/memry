@@ -16,6 +16,7 @@ enum VaultMediaCaches {
         InboxThumbnailMemoryCache.shared.removeAll()
         AttachmentIntegrityCache.shared.removeAll()
         TaskListOrders.clearCache()
+        HugeIconCatalog.clearCache()
     }
 }
 
