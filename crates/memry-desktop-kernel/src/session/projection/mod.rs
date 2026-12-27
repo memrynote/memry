@@ -31,17 +31,91 @@ pub use event::{
 /// `DEFAULT_STOP_DRAIN_TIMEOUT_MS`.
 pub const STOP_DRAIN_TIMEOUT: Duration = Duration::from_millis(5000);
 
-/// Set when the session closes; a long `reconcile` checks it and returns promptly.
-#[derive(Debug, Clone, Default)]
-pub struct CancelToken(Arc<AtomicBool>);
+struct CancelState {
+    cancelled: AtomicBool,
+    lock: Mutex<bool>,
+    changed: Condvar,
+    wakers: Mutex<Vec<Arc<dyn Fn() + Send + Sync>>>,
+}
+
+/// Set when the session closes; a long `reconcile` or background loop checks or waits on it and
+/// returns promptly.
+#[derive(Clone)]
+pub struct CancelToken(Arc<CancelState>);
+
+impl std::fmt::Debug for CancelToken {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_tuple("CancelToken")
+            .field(&self.is_cancelled())
+            .finish()
+    }
+}
+
+impl Default for CancelToken {
+    fn default() -> Self {
+        Self(Arc::new(CancelState {
+            cancelled: AtomicBool::new(false),
+            lock: Mutex::new(false),
+            changed: Condvar::new(),
+            wakers: Mutex::default(),
+        }))
+    }
+}
 
 impl CancelToken {
     pub fn cancel(&self) {
-        self.0.store(true, Ordering::SeqCst);
+        self.0.cancelled.store(true, Ordering::SeqCst);
+        {
+            let mut guard = lock(&self.0.lock);
+            *guard = true;
+            self.0.changed.notify_all();
+        }
+        let wakers: Vec<_> = lock(&self.0.wakers).drain(..).collect();
+        for wake in wakers {
+            wake();
+        }
+    }
+
+    /// Registers a callback invoked once when this token is cancelled (immediately if already
+    /// cancelled), so waiters on their own condvar wake without polling.
+    pub fn on_cancel(&self, wake: Arc<dyn Fn() + Send + Sync>) {
+        if self.is_cancelled() {
+            wake();
+            return;
+        }
+        let mut wakers = lock(&self.0.wakers);
+        if self.is_cancelled() {
+            drop(wakers);
+            wake();
+            return;
+        }
+        wakers.push(wake);
     }
 
     pub fn is_cancelled(&self) -> bool {
-        self.0.load(Ordering::SeqCst)
+        self.0.cancelled.load(Ordering::SeqCst)
+    }
+
+    /// Sleeps up to `duration`, returning `false` immediately once cancelled (before or during
+    /// the wait) or `true` once `duration` elapsed without cancellation.
+    pub fn wait_timeout(&self, duration: Duration) -> bool {
+        if self.is_cancelled() {
+            return false;
+        }
+        let deadline = Instant::now() + duration;
+        let mut cancelled = lock(&self.0.lock);
+        while !*cancelled {
+            let Some(left) = deadline.checked_duration_since(Instant::now()) else {
+                return true;
+            };
+            cancelled = self
+                .0
+                .changed
+                .wait_timeout(cancelled, left)
+                .unwrap_or_else(PoisonError::into_inner)
+                .0;
+        }
+        false
     }
 }
 

@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, renderHook, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { TEMPLATES_LIST_KEY, folderConfigQueryKey } from './note-cache-patch'
 import { useNoteFoldersQuery, useNoteTagsQuery } from './use-notes-query'
 import { useNoteMetadataEvents } from './use-note-metadata-events'
 
@@ -38,6 +39,12 @@ vi.mock('@/services/notes-service', () => ({
 vi.mock('@/services/tags-service', () => ({
   tagsService: { getAllWithCounts: () => mocks.getAllWithCounts() },
   onTagCategoriesChanged: subscription('categories')
+}))
+
+vi.mock('@/services/templates-service', () => ({
+  onTemplateCreated: subscription('templateCreated'),
+  onTemplateUpdated: subscription('templateUpdated'),
+  onTemplateDeleted: subscription('templateDeleted')
 }))
 
 const READERS = 5
@@ -149,6 +156,58 @@ describe('useNoteMetadataEvents', () => {
     await act(async () => answerFirst(['stale']))
 
     await waitFor(() => expect(result.current.folders).toEqual(['fresh']))
+  })
+
+  it('skips folder list refetch on same-folder rename and refetches on cross-folder rename', async () => {
+    const { wrapper } = renderReaders(() => useNoteFoldersQuery())
+    renderHook(() => useNoteMetadataEvents(), { wrapper })
+    await settle()
+    expect(mocks.getFolders).toHaveBeenCalledTimes(2)
+
+    await act(async () =>
+      mocks.handlers.renamed[0]({
+        oldPath: 'notes/area-00/old.md',
+        newPath: 'notes/area-00/new.md'
+      } as unknown as { source: string })
+    )
+    await settle()
+    expect(mocks.getFolders).toHaveBeenCalledTimes(2)
+
+    await act(async () =>
+      mocks.handlers.renamed[0]({
+        oldPath: 'area-00/new.md',
+        newPath: 'area-01/new.md'
+      } as unknown as { source: string })
+    )
+    await waitFor(() => expect(mocks.getFolders).toHaveBeenCalledTimes(3))
+  })
+
+  it('invalidates folder config and template caches on folder-config and template events', async () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const wrapper = ({ children }: { children: ReactNode }): React.JSX.Element => (
+      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+    )
+    const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries')
+
+    renderHook(() => useNoteMetadataEvents(), { wrapper })
+    await settle()
+    invalidateSpy.mockClear()
+
+    await act(async () =>
+      mocks.handlers.folderConfig[0]({ path: 'Work' } as unknown as { source: string })
+    )
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: folderConfigQueryKey('Work') })
+
+    await act(async () => mocks.handlers.templateCreated[0]())
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: TEMPLATES_LIST_KEY })
+
+    invalidateSpy.mockClear()
+    await act(async () => mocks.handlers.templateUpdated[0]())
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: TEMPLATES_LIST_KEY })
+
+    invalidateSpy.mockClear()
+    await act(async () => mocks.handlers.templateDeleted[0]())
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: TEMPLATES_LIST_KEY })
   })
 
   it('a first-sync stream of created notes reads the folders by cost, not once per note', async () => {

@@ -2,9 +2,10 @@
 //! request target (a query string is `404`, as Node's `req.url` compares). Every response is
 //! JSON with `Connection: close`, no CORS header and no OPTIONS handling.
 
+use std::borrow::Cow;
 use std::time::Duration;
 
-use axum::body::Body;
+use axum::body::{Body, HttpBody};
 use axum::http::{HeaderValue, Method, Request, Response, StatusCode, header};
 use http_body_util::BodyExt;
 use serde_json::{Value, json};
@@ -220,9 +221,13 @@ fn pair_request(shared: &Shared, asked: &Asked) -> Response<Body> {
 /// Discards what is left of a refused body frame by frame, up to the limit and the request's
 /// deadline, so the extension receives the answer instead of a reset connection
 /// (`req.resume()`, `server.ts:170`) and no frame is kept.
-async fn drain(mut body: Body, deadline: Instant) {
+async fn drain(body: Body, deadline: Instant) {
+    drain_from(body, 0, deadline).await;
+}
+
+async fn drain_from(mut body: Body, already_read: usize, deadline: Instant) {
     let discard = async {
-        let mut read = 0;
+        let mut read = already_read;
         while read <= BODY_LIMIT {
             match body.frame().await {
                 Some(Ok(frame)) => read += frame.data_ref().map_or(0, |data| data.len()),
@@ -232,6 +237,45 @@ async fn drain(mut body: Body, deadline: Instant) {
     };
     // Past the deadline the refusal goes out anyway and the connection closes after it.
     let _ = timeout_at(deadline, discard).await;
+}
+
+enum BodyReadErr {
+    TooLarge { body: Body, already_read: usize },
+    Stream,
+}
+
+/// Reads `body` up to `limit` bytes without `BytesMut` power-of-two oversizing when
+/// `Content-Length` is known, refusing immediately if the declared or streamed length exceeds
+/// `limit`.
+async fn read_body_capped(mut body: Body, limit: usize) -> Result<Vec<u8>, BodyReadErr> {
+    let hint = body
+        .size_hint()
+        .exact()
+        .map(|n| usize::try_from(n).unwrap_or(usize::MAX));
+    if let Some(exact) = hint
+        && exact > limit
+    {
+        return Err(BodyReadErr::TooLarge {
+            body,
+            already_read: 0,
+        });
+    }
+    let mut out = Vec::with_capacity(hint.unwrap_or(0).min(limit));
+    while let Some(frame) = body.frame().await {
+        let frame = frame.map_err(|_| BodyReadErr::Stream)?;
+        if let Some(data) = frame.data_ref() {
+            let next_len = out.len().saturating_add(data.len());
+            if next_len > limit {
+                drop(out);
+                return Err(BodyReadErr::TooLarge {
+                    body,
+                    already_read: next_len,
+                });
+            }
+            out.extend_from_slice(data);
+        }
+    }
+    Ok(out)
 }
 
 async fn capture(shared: &Shared, asked: &Asked, body: Body, deadline: Instant) -> Reply {
@@ -245,26 +289,39 @@ async fn capture(shared: &Shared, asked: &Asked, body: Body, deadline: Instant) 
         drain(body, deadline).await;
         return Ok(vault_closed());
     };
-    let Ok(read) = timeout_at(deadline, axum::body::to_bytes(body, BODY_LIMIT)).await else {
+    let Ok(read) = timeout_at(deadline, read_body_capped(body, BODY_LIMIT)).await else {
         return Ok(error(StatusCode::REQUEST_TIMEOUT, "request-timeout"));
     };
-    let Ok(bytes) = read else {
-        return Ok(error(StatusCode::PAYLOAD_TOO_LARGE, "payload-too-large"));
+    let bytes = match read {
+        Ok(bytes) => bytes,
+        Err(BodyReadErr::TooLarge { body, already_read }) => {
+            drain_from(body, already_read, deadline).await;
+            return Ok(error(StatusCode::PAYLOAD_TOO_LARGE, "payload-too-large"));
+        }
+        Err(BodyReadErr::Stream) => {
+            return Ok(error(StatusCode::PAYLOAD_TOO_LARGE, "payload-too-large"));
+        }
     };
     // `Buffer.toString()` then `JSON.parse`: invalid UTF-8 becomes U+FFFD, not an error, and so
-    // does a lone surrogate escape once the text reaches the vault.
-    let text = String::from_utf8_lossy(&bytes);
-    let parsed = serde_json::from_str::<Value>(&schema::to_well_formed(&text))
-        .ok()
-        .and_then(|value| schema::parse(&value));
-    drop(text);
-    drop(bytes);
+    // does a lone surrogate escape once the text reaches the vault. Single-pass typed
+    // deserialization borrows data URLs straight from `bytes` and drops `bytes` immediately.
+    let parsed = {
+        let text = String::from_utf8_lossy(&bytes);
+        match schema::to_well_formed(&text) {
+            Cow::Borrowed(s) => schema::parse_str_decoded(s),
+            Cow::Owned(owned) => {
+                drop(text);
+                drop(bytes);
+                schema::parse_str_decoded(&owned)
+            }
+        }
+    };
     let Some(capture) = parsed else {
         return Ok(error(StatusCode::UNPROCESSABLE_ENTITY, "invalid-capture"));
     };
     let (folder, vault_id) = (capture.folder.clone(), capture.vault_id.clone());
     // Inbox first, always: the clip is safe before any routing is attempted.
-    let ingested = ingest::ingest(
+    let ingested = ingest::ingest_parsed(
         open.clone(),
         shared.deps.store.clone(),
         shared.deps.hero.clone(),

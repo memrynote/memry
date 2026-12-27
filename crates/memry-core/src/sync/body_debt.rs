@@ -92,6 +92,7 @@ fn write(conn: &Connection, doc_id: &str, failures: u32, wait: u32) -> Result<()
 /// Records that `doc_id` is owed a body pull. Idempotent: an existing debt
 /// keeps its failure count.
 pub fn owe(conn: &Connection, doc_id: &str) -> Result<(), StorageError> {
+    super::fresh_body::clear(conn, doc_id)?;
     conn.execute(
         "INSERT INTO meta (key, value) VALUES (?1, '0:0') ON CONFLICT(key) DO NOTHING",
         params![key(doc_id)],

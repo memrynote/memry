@@ -1,4 +1,17 @@
 {
+  "invitation": {
+    "title": "Tvoj tjedan na prvi pogled",
+    "subtitle": "Prikaži sastanke uz zadatke.",
+    "compactTitle": "Poveži kalendar",
+    "compactSubtitle": "Ovdje vidiš sastanke dok pišeš.",
+    "dismiss": "Ne sada",
+    "apple": "Apple kalendar",
+    "appleHint": "Dopusti samo čitanje na ovom Macu",
+    "googleHint": "Prijavi se putem Googlea",
+    "caldavHint": "Prijavi se na poslužitelj kalendara",
+    "ics": "Poveznica kalendara (ICS)",
+    "icsHint": "Pretplati se putem URL-a samo za čitanje"
+  },
   "view": {
     "day": "Dan",
     "week": "Tjedan",
@@ -150,7 +163,6 @@
     "use-this-calendar": "Koristi ovaj kalendar"
   },
   "connect-prompt": {
-    "pill": "Poveži Google",
     "aria": "Poveži Google Calendar",
     "title": "Dovršite povezivanje s uslugom Google Calendar",
     "body": "Povežite svoj Google račun da učinite više sa svojim kalendarom:",

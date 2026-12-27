@@ -12,7 +12,7 @@ use memry_desktop::vault::paths::open_vault_file;
 use serde_json::{Value, json};
 
 use crate::CliError;
-use crate::context::VaultContext;
+use crate::context::{VaultContext, storage_error};
 use crate::folders::{node_error, normalize_path};
 
 /// The longest line returned, in UTF-16 units, as the app's large-file viewer cuts it (64 KB).
@@ -104,15 +104,14 @@ pub fn grep(vault: &VaultContext, id_or_path: &str, query: &str) -> Result<Value
 /// as given; `Note not found` when that is not a file.
 fn open(vault: &VaultContext, id_or_path: &str, action: &str) -> Result<File, CliError> {
     let files = vault.vault.note_files();
-    let fail = |error: memry_core::api::errors::StorageError| CliError(error.to_string());
     let normalized = normalize_path(id_or_path);
-    let row = match files.entry_by_id(id_or_path).map_err(fail)? {
+    let row = match files.entry_by_id(id_or_path).map_err(storage_error)? {
         Some(row) => Some(row),
-        None => match files.entry_by_path(&normalized).map_err(fail)? {
+        None => match files.entry_by_path(&normalized).map_err(storage_error)? {
             Some(row) => Some(row),
             None if !normalized.ends_with(".md") => files
                 .entry_by_path(&format!("{normalized}.md"))
-                .map_err(fail)?,
+                .map_err(storage_error)?,
             None => None,
         },
     };

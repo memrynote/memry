@@ -2256,6 +2256,9 @@
       "writing": "Writing…",
       "writtenBy": "Written by {agent}",
       "retry": "Last run failed · Retry",
+      "pausedFailures": "Paused after repeated errors · Resume",
+      "pausedRateLimit": "Paused (agent limit reached) · Resume",
+      "pausedBudget": "Paused (batch limit reached) · Resume",
       "captionOff": "Turn on Summarize long notes in Settings → AI",
       "captionNoAgent": "No agent connected · Settings → AI",
       "unknownAgent": "AI"

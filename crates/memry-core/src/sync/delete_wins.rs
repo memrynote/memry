@@ -24,6 +24,8 @@
 //! migration is needed: `sync.unattested_marker\0{type}\0{id}` holding
 //! `{deletedAt, serverCursor, clock}` as JSON. An older build never reads it.
 
+use std::collections::HashSet;
+
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 use serde_json::Value as Json;
@@ -41,6 +43,33 @@ use super::pull::PullLoop;
 use super::purged_markers;
 
 const MARKER_KEY_PREFIX: &str = "sync.unattested_marker\0";
+/// First key past every [`MARKER_KEY_PREFIX`] key (`\x01` follows `\0`).
+const MARKER_KEY_END: &str = "sync.unattested_marker\x01";
+
+/// All `(item_type, item_id)` pairs that have a remembered unattested marker,
+/// read in one range scan for batched push pre-flight.
+pub(crate) fn kept_marker_keys(
+    conn: &Connection,
+) -> Result<HashSet<(String, String)>, StorageError> {
+    let mut statement = conn
+        .prepare("SELECT key FROM meta WHERE key >= ?1 AND key < ?2")
+        .map_err(sqlite)?;
+    let rows = statement
+        .query_map(
+            rusqlite::params![MARKER_KEY_PREFIX, MARKER_KEY_END],
+            |row| row.get::<_, String>(0),
+        )
+        .map_err(sqlite)?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(sqlite)?;
+    Ok(rows
+        .into_iter()
+        .filter_map(|key| {
+            let (item_type, item_id) = key[MARKER_KEY_PREFIX.len()..].split_once('\0')?;
+            Some((item_type.to_owned(), item_id.to_owned()))
+        })
+        .collect())
+}
 
 /// A purged marker the reconcile refused for lack of an attestation.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

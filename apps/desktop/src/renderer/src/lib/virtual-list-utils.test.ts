@@ -10,12 +10,6 @@ vi.mock('@/lib/task-utils', async () => {
   }
 })
 
-vi.mock('@/lib/subtask-utils', () => ({
-  getTopLevelTasks: vi.fn((tasks: Task[]) => tasks.filter((t) => t.parentId === null)),
-  getSubtasks: vi.fn((id: string, tasks: Task[]) => tasks.filter((t) => t.parentId === id)),
-  hasSubtasks: vi.fn((task: Task) => task.subtaskIds?.length > 0)
-}))
-
 const PRIORITY_ORDER: Priority[] = ['urgent', 'high', 'medium', 'low', 'none']
 const PRIORITY_LABELS: Record<Priority, string> = {
   urgent: 'Urgent',
@@ -63,7 +57,6 @@ import {
 } from './virtual-list-utils'
 
 import { groupTasksByStatus } from '@/lib/task-utils'
-import { getTopLevelTasks, getSubtasks, hasSubtasks } from '@/lib/subtask-utils'
 
 // ============================================================================
 // MOCK FACTORIES
@@ -224,16 +217,6 @@ describe('virtual-list-utils', () => {
   describe('flattenTasksFlat', () => {
     const mockProject = createMockProject()
 
-    beforeEach(() => {
-      vi.mocked(getTopLevelTasks).mockImplementation((tasks: Task[]) =>
-        tasks.filter((t) => t.parentId === null)
-      )
-      vi.mocked(hasSubtasks).mockImplementation((task: Task) => task.subtaskIds?.length > 0)
-      vi.mocked(getSubtasks).mockImplementation((id: string, tasks: Task[]) =>
-        tasks.filter((t) => t.parentId === id)
-      )
-    })
-
     it('should return empty array for empty tasks', () => {
       const result = flattenTasksFlat([], [mockProject], [])
       expect(result).toEqual([])
@@ -322,16 +305,6 @@ describe('virtual-list-utils', () => {
     const mockProject = createMockProject()
     const emptyExpandedIds = new Set<string>()
 
-    beforeEach(() => {
-      vi.mocked(getTopLevelTasks).mockImplementation((tasks: Task[]) =>
-        tasks.filter((t) => t.parentId === null)
-      )
-      vi.mocked(hasSubtasks).mockImplementation((task: Task) => task.subtaskIds?.length > 0)
-      vi.mocked(getSubtasks).mockImplementation((id: string, tasks: Task[]) =>
-        tasks.filter((t) => t.parentId === id)
-      )
-    })
-
     it('should create status headers and tasks grouped by status', () => {
       const task = createMockTask({ id: 'task-1', statusId: 'status-todo' })
 
@@ -372,16 +345,6 @@ describe('virtual-list-utils', () => {
 
   describe('flattenTasksGrouped', () => {
     const mockProject = createMockProject()
-
-    beforeEach(() => {
-      vi.mocked(getTopLevelTasks).mockImplementation((tasks: Task[]) =>
-        tasks.filter((t) => t.parentId === null)
-      )
-      vi.mocked(hasSubtasks).mockImplementation((task: Task) => task.subtaskIds?.length > 0)
-      vi.mocked(getSubtasks).mockImplementation((id: string, tasks: Task[]) =>
-        tasks.filter((t) => t.parentId === id)
-      )
-    })
 
     it('should fall back to flat list for title sort', () => {
       // #given
@@ -605,16 +568,6 @@ describe('virtual-list-utils', () => {
   describe('getOrderedTasks param', () => {
     const mockProject = createMockProject()
 
-    beforeEach(() => {
-      vi.mocked(getTopLevelTasks).mockImplementation((tasks: Task[]) =>
-        tasks.filter((t) => t.parentId === null)
-      )
-      vi.mocked(hasSubtasks).mockImplementation((task: Task) => task.subtaskIds?.length > 0)
-      vi.mocked(getSubtasks).mockImplementation((id: string, tasks: Task[]) =>
-        tasks.filter((t) => t.parentId === id)
-      )
-    })
-
     it('flattenTasksFlat should reorder tasks via getOrderedTasks', () => {
       // #given
       const t1 = createMockTask({ id: 't1' })
@@ -741,6 +694,58 @@ describe('virtual-list-utils', () => {
       // #then
       expect((withCallback[0] as TaskItem).task.id).toBe((without[0] as TaskItem).task.id)
       expect((withCallback[1] as TaskItem).task.id).toBe((without[1] as TaskItem).task.id)
+    })
+  })
+
+  describe('O(N) scaling regression', () => {
+    const mockProject = createMockProject()
+
+    it('flattens tasks and estimates expanded heights in linear task-id inspections', () => {
+      const parentCount = 250
+      let idReads = 0
+      const trackTask = (overrides: Partial<Task>): Task => {
+        const task = createMockTask(overrides)
+        const id = task.id
+        Object.defineProperty(task, 'id', {
+          enumerable: true,
+          get: () => {
+            idReads++
+            return id
+          }
+        })
+        return task
+      }
+
+      const rawTasks: Task[] = []
+      const expandedIds = new Set<string>()
+      for (let i = 0; i < parentCount; i++) {
+        const subA = `sub-${i}-a`
+        const subB = `sub-${i}-b`
+        const parentId = `parent-${i}`
+        rawTasks.push(trackTask({ id: parentId, subtaskIds: [subB, subA] }))
+        rawTasks.push(trackTask({ id: subA, parentId }))
+        rawTasks.push(trackTask({ id: subB, parentId }))
+        expandedIds.add(parentId)
+      }
+
+      const items = flattenTasksFlat(rawTasks, [mockProject], rawTasks)
+
+      expect(items).toHaveLength(parentCount)
+      const firstParent = items[0] as ParentTaskItem
+      expect(firstParent.type).toBe('parent-task')
+      expect(firstParent.subtasks.map((s) => s.id)).toEqual(['sub-0-b', 'sub-0-a'])
+      // O(N) indexing reads task.id a small constant number of times; O(N^2) getSubtasks would read >150,000 times.
+      expect(idReads).toBeLessThan(rawTasks.length * 8)
+
+      const readsBeforeEstimate = idReads
+      const heights = items.map((item) => estimateItemHeight(item, expandedIds, rawTasks))
+      expect(
+        heights.every(
+          (h) => h === ITEM_HEIGHTS['parent-task-collapsed'] + 2 * ITEM_HEIGHTS['subtask-row']
+        )
+      ).toBe(true)
+      // estimateItemHeight reads only item.task.id once per expanded parent (no O(N) allTasks scan).
+      expect(idReads - readsBeforeEstimate).toBe(parentCount)
     })
   })
 })

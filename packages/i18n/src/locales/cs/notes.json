@@ -2256,6 +2256,9 @@
       "writing": "Psaní…",
       "writtenBy": "Napsal {agent}",
       "retry": "Poslední běh selhal · Zkusit znovu",
+      "pausedFailures": "Pozastaveno po opakovaných chybách · Pokračovat",
+      "pausedRateLimit": "Pozastaveno (dosažen limit agenta) · Pokračovat",
+      "pausedBudget": "Pozastaveno (dosažen limit dávky) · Pokračovat",
       "captionOff": "Zapněte Shrnovat dlouhé poznámky v Nastavení → AI",
       "captionNoAgent": "Není připojen žádný agent · Nastavení → AI",
       "unknownAgent": "AI"

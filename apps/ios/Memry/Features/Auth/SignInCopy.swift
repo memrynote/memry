@@ -35,10 +35,9 @@ enum SignInAction: Equatable, Sendable {
     case registerDevice
     /// `SetupExpired -> SetupPending`, or `-> SignedOut`.
     case renewSetup
-    /// `SessionExpired -> SignedOut` and `Revoked -> SignedOut`. §C.1 calls the
-    /// first "user re-authenticates", and `sign_out` is the only method that
-    /// draws it.
+    /// Only a revoked device starts over. Reconnect keeps the expired session.
     case startOver
+    case cancelReconnect
     /// T165. `SignedOut -> AwaitingProviderToken`, then the consent sheet,
     /// then `AwaitingProviderToken -> SetupPending`. One action because the
     /// user makes one decision; the three core calls behind it are the view
@@ -62,6 +61,7 @@ enum SignInAction: Equatable, Sendable {
         case .registerDevice: String(localized: "Finish setup")
         case .renewSetup: String(localized: "Continue")
         case .startOver: String(localized: "Sign in again")
+        case .cancelReconnect: String(localized: "Back")
         case .signInWithGoogle: String(localized: "Continue with Google")
         case .abandonProviderSignIn: String(localized: "Use an email code instead")
         }
@@ -84,7 +84,7 @@ enum SignInAction: Equatable, Sendable {
         case .renewSetup: String(localized: "Carrying on")
         case .startOver: String(localized: "Signing out")
         case .signInWithGoogle: String(localized: "Signing in with Google")
-        case .abandonProviderSignIn: String(localized: "Going back")
+        case .cancelReconnect, .abandonProviderSignIn: String(localized: "Going back")
         }
     }
 }
@@ -115,9 +115,11 @@ struct SignInStep: Equatable, Sendable {
     /// The total mapping. No `default:`, on purpose.
     init(_ state: AuthState) {
         switch state {
-        case .signedOut:
+        case .signedOut, .sessionExpired:
             self.init(
-                title: String(localized: "Sign in to Memry"),
+                title: state == .sessionExpired
+                    ? String(localized: "Your session has expired")
+                    : String(localized: "Sign in to Memry"),
                 detail: String(localized: "Memry emails you a six-digit code. There is no password to remember."),
                 // T165. The email code stays primary: it is the path that works
                 // in every build, and Google is offered beside it rather than
@@ -167,12 +169,6 @@ struct SignInStep: Equatable, Sendable {
                 title: String(localized: "Reconnecting"),
                 detail: Self.refreshingDetail,
                 field: .absent, primary: nil, secondary: nil
-            )
-        case .sessionExpired:
-            self.init(
-                title: String(localized: "Your session has expired"),
-                detail: String(localized: "Sign in again to keep using Memry on this \(ThisDevice.noun)."),
-                field: .absent, primary: .startOver, secondary: nil
             )
         // §C.1: local vault content is removed **before** this is shown. That
         // removal is T159's, and this screen never calls `mark_revoked`, so

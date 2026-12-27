@@ -18,7 +18,7 @@ use memry_desktop::notes::property_definitions::{
 use memry_desktop::session::HeadlessWriter;
 use serde_json::{Map, Value, json};
 
-use crate::context::VaultContext;
+use crate::context::{VaultContext, storage_error};
 use crate::note_record::record;
 use crate::notes::find;
 use crate::notes_write::{self, Edit};
@@ -406,5 +406,8 @@ impl Command<'_> {
 }
 
 pub fn definitions_error(error: DefinitionsError) -> CliError {
-    CliError(error.to_string())
+    match error {
+        DefinitionsError::Storage(error) => storage_error(error),
+        error => CliError(error.to_string()),
+    }
 }

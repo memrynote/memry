@@ -15,7 +15,8 @@ use super::colors::display_hex;
 use super::event_series::{self, IS_SERIES_SQL as IS_SERIES, Series, SeriesClock, ZoneBook};
 use super::projection::{
     Editability, EventOccurrence, ProjectionItem, RangeInput, bindings_by_source,
-    description_preview, event_colors, iso, local_all_day_span, native_source, overlaps_range,
+    description_preview, event_colors, iso, local_all_day_span, matches_search, native_source,
+    overlaps_range,
 };
 use super::projection_sources::own_response_status;
 use super::zone::LocalZone;
@@ -70,7 +71,7 @@ fn event_rows(
     values: &[&str],
 ) -> Result<Vec<EventRow>, StorageError> {
     let mut stmt = conn
-        .prepare(&format!("{EVENT_SELECT} WHERE {filter} ORDER BY start_at"))
+        .prepare(&format!("{EVENT_SELECT} WHERE {filter}"))
         .map_err(failed)?;
     stmt.query_map(params_from_iter(values.iter()), |row| {
         Ok(EventRow {
@@ -93,15 +94,19 @@ fn event_rows(
     .map_err(failed)
 }
 
+/// One expanded occurrence of a series: `(start_at, end_at, occurrence)`.
+type ProjectedOccurrence = (String, Option<String>, EventOccurrence);
+
 pub(super) fn memry_events(
     conn: &Connection,
     zone: &dyn LocalZone,
     input: &RangeInput,
+    search_needle: Option<&str>,
 ) -> Result<Vec<ProjectionItem>, StorageError> {
     let live = "deleted_at IS NULL AND archived_at IS NULL";
     let in_range = "start_at < ?1 AND coalesce(end_at, start_at) >= ?2";
     let range = [input.end_at.as_str(), input.start_at.as_str()];
-    let rows = match &input.event_zones {
+    let mut rows = match &input.event_zones {
         // Older readers (and the vectors) take a series as its first occurrence.
         None => event_rows(conn, &format!("{live} AND {in_range}"), &range)?,
         Some(_) => event_rows(
@@ -110,7 +115,7 @@ pub(super) fn memry_events(
             &range,
         )?,
     };
-    let series = match &input.event_zones {
+    let mut series = match &input.event_zones {
         Some(_) => event_rows(
             conn,
             &format!("{live} AND start_at < ?1 AND {IS_SERIES}"),
@@ -118,6 +123,14 @@ pub(super) fn memry_events(
         )?,
         None => Vec::new(),
     };
+    if let Some(needle) = search_needle {
+        let row_matches = |row: &EventRow| {
+            let preview = description_preview(row.description.as_deref());
+            matches_search(&row.title, preview.as_deref(), needle)
+        };
+        rows.retain(row_matches);
+        series.retain(row_matches);
+    }
     let ids: Vec<String> = rows.iter().chain(&series).map(|r| r.id.clone()).collect();
     let bindings = bindings_by_source(conn, "event", &ids)?;
     let colors = if ids.is_empty() {
@@ -180,14 +193,24 @@ pub(super) fn memry_events(
         .collect();
     if let Some(zones) = &input.event_zones {
         let overrides = overridden_starts(conn, &series)?;
+        let book = ZoneBook {
+            named: zones,
+            device: zone,
+            device_name: &input.local_timezone,
+        };
+        let mut active_series: Vec<(&str, Option<&str>)> = Vec::new();
+        let mut expanded: Vec<(&EventRow, Vec<ProjectedOccurrence>)> = Vec::new();
         for row in &series {
-            let book = ZoneBook {
-                named: zones,
-                device: zone,
-                device_name: &input.local_timezone,
-            };
-            let pushes = super::series_push::writes_to_provider(conn, &row.id)?;
-            for (start, end, mut occurrence) in occurrences(row, &book, &overrides, input) {
+            let occs = occurrences(row, &book, &overrides, input);
+            if !occs.is_empty() {
+                active_series.push((row.id.as_str(), row.target_calendar_id.as_deref()));
+                expanded.push((row, occs));
+            }
+        }
+        let pushes_map = super::series_push::writes_to_provider_batch(conn, &active_series)?;
+        for (row, occs) in expanded {
+            let pushes = pushes_map.get(&row.id).copied().unwrap_or(false);
+            for (start, end, mut occurrence) in occs {
                 occurrence.writes_to_provider = pushes;
                 let item = item(row, start, end, Some(occurrence));
                 if overlaps_range(&item, input) {
@@ -205,25 +228,24 @@ fn overridden_starts(
     series: &[EventRow],
 ) -> Result<HashMap<String, Vec<String>>, StorageError> {
     let mut out: HashMap<String, Vec<String>> = HashMap::new();
-    if series.is_empty() {
-        return Ok(out);
-    }
-    let placeholders = vec!["?"; series.len()].join(",");
-    let mut stmt = conn
-        .prepare(&format!(
-            "SELECT parent_event_id, original_start_time FROM calendar_events
-              WHERE deleted_at IS NULL AND original_start_time IS NOT NULL
-                AND parent_event_id IN ({placeholders})"
-        ))
-        .map_err(failed)?;
-    let rows = stmt
-        .query_map(params_from_iter(series.iter().map(|r| &r.id)), |row| {
-            Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
-        })
-        .map_err(failed)?;
-    for row in rows {
-        let (parent, start) = row.map_err(failed)?;
-        out.entry(parent).or_default().push(start);
+    for chunk in series.chunks(500) {
+        let placeholders = vec!["?"; chunk.len()].join(",");
+        let mut stmt = conn
+            .prepare(&format!(
+                "SELECT parent_event_id, original_start_time FROM calendar_events
+                  WHERE deleted_at IS NULL AND original_start_time IS NOT NULL
+                    AND parent_event_id IN ({placeholders})"
+            ))
+            .map_err(failed)?;
+        let rows = stmt
+            .query_map(params_from_iter(chunk.iter().map(|r| &r.id)), |row| {
+                Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+            })
+            .map_err(failed)?;
+        for row in rows {
+            let (parent, start) = row.map_err(failed)?;
+            out.entry(parent).or_default().push(start);
+        }
     }
     Ok(out)
 }
@@ -234,7 +256,7 @@ fn occurrences(
     book: &ZoneBook<'_>,
     overrides: &HashMap<String, Vec<String>>,
     input: &RangeInput,
-) -> Vec<(String, Option<String>, EventOccurrence)> {
+) -> Vec<ProjectedOccurrence> {
     let rule: Option<Value> = row
         .recurrence_rule
         .as_deref()

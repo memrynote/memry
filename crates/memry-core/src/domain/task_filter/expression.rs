@@ -41,6 +41,29 @@ const DUE_PRESETS: [&str; 7] = [
     "this-month",
 ];
 
+/// Whether evaluating `expression` can read `ExpressionContext::note_index`.
+pub(crate) fn expression_uses_location(expression: Option<&Value>) -> bool {
+    expression.is_some_and(|group| group_uses_field(group, "location"))
+}
+
+/// Whether evaluating `expression` can read `ExpressionContext::now`.
+pub(crate) fn expression_uses_due(expression: Option<&Value>) -> bool {
+    expression.is_some_and(|group| group_uses_field(group, "due"))
+}
+
+fn group_uses_field(group: &Value, field: &str) -> bool {
+    if !is_known_match(group) {
+        return false;
+    }
+    nodes(group).iter().any(|node| {
+        if is_group(node) {
+            group_uses_field(node, field)
+        } else {
+            node["field"].as_str() == Some(field)
+        }
+    })
+}
+
 /// `matchesTaskFilterExpression`.
 pub fn matches_expression(task: &FilterTask, expression: &Value, ctx: &ExpressionContext) -> bool {
     evaluate_group(task, expression, ctx).unwrap_or(true)

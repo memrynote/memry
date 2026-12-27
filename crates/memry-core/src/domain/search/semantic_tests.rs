@@ -195,26 +195,23 @@ fn scan_bench_ten_thousand_windows() {
     .unwrap();
 
     let runs = 20;
-    let (mut scanning, mut ranking) = (Duration::ZERO, Duration::ZERO);
+    let mut elapsed = Duration::ZERO;
     for _ in 0..runs {
         let started = Instant::now();
-        let rows = db
-            .call_blocking(|conn| VectorStore::new(conn).scan("bench"))
+        let hits = db
+            .call_blocking(|conn| nearest_in(&VectorStore::new(conn), "bench", &query()))
             .unwrap();
-        let scanned = Instant::now();
-        std::hint::black_box(nearest(&query(), rows).unwrap());
-        scanning += scanned - started;
-        ranking += scanned.elapsed();
+        std::hint::black_box(hits);
+        elapsed += started.elapsed();
     }
     drop(db);
     for suffix in ["", "-wal", "-shm"] {
         let _ = std::fs::remove_file(format!("{}{suffix}", path.display()));
     }
     println!(
-        "{} windows, per query: scan {:?}, nearest {:?}",
+        "{} windows, per query: {:?}",
         notes * windows,
-        scanning / runs,
-        ranking / runs
+        elapsed / runs
     );
 }
 
@@ -225,4 +222,46 @@ fn the_note_leg_floor_is_the_palette_floor() {
     let palette = crate::domain::search::grouped::semantic::QUERY_SIMILARITY_FLOOR;
     assert_eq!(QUERY_FLOOR.to_bits(), (palette as f32).to_bits());
     assert_eq!(QUERY_FLOOR.to_bits(), 0.725_f32.to_bits());
+}
+
+#[test]
+fn ties_at_the_top_k_boundary_pick_lexicographically_smaller_note_ids() {
+    // 40 distinct notes all tied at cosine 0.85, fed in reverse order so the
+    // min-heap must evict larger note ids in favor of smaller ones.
+    let rows: Vec<_> = (0..40)
+        .rev()
+        .map(|i| row(&format!("note-{i:02}"), 0, 0.85))
+        .collect();
+    let hits = nearest(&query(), rows).unwrap();
+    let expected: Vec<String> = (0..NEIGHBOURS).map(|i| format!("note-{i:02}")).collect();
+    let got: Vec<&str> = ids(&hits);
+    assert_eq!(got, expected.iter().map(String::as_str).collect::<Vec<_>>());
+}
+
+#[test]
+fn an_unreadable_vector_after_full_heap_still_fails_the_leg() {
+    let mut rows: Vec<_> = (0..NEIGHBOURS)
+        .map(|i| row(&format!("good-{i:02}"), 0, 0.95))
+        .collect();
+    let mut bad = at(0.1).to_le_bytes();
+    bad[..4].copy_from_slice(&f32::INFINITY.to_le_bytes());
+    rows.push(("bad".into(), 0, bad));
+    assert!(nearest(&query(), rows).is_err());
+}
+
+#[test]
+fn a_nan_dot_product_is_dropped_by_the_floor() {
+    // Finite components whose dot product overflows to +inf + (-inf) = NaN.
+    let mut q_bytes = [0u8; 1024];
+    let mut v_bytes = [0u8; 1024];
+    q_bytes[0..4].copy_from_slice(&f32::MAX.to_le_bytes());
+    q_bytes[4..8].copy_from_slice(&f32::MAX.to_le_bytes());
+    v_bytes[0..4].copy_from_slice(&f32::MAX.to_le_bytes());
+    v_bytes[4..8].copy_from_slice(&(-f32::MAX).to_le_bytes());
+    let extreme_q = Vector::from_le_bytes(&q_bytes).unwrap();
+    let extreme_v = Vector::from_le_bytes(&v_bytes).unwrap();
+    assert!(extreme_q.dot(&extreme_v).is_nan());
+
+    let hits = nearest(&extreme_q, vec![("nan-dot".into(), 0, v_bytes)]).unwrap();
+    assert!(hits.is_empty(), "NaN cosine must not pass QUERY_FLOOR");
 }

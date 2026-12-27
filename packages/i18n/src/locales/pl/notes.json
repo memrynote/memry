@@ -2256,6 +2256,9 @@
       "writing": "Pisanie…",
       "writtenBy": "Napisane przez {agent}",
       "retry": "Ostatnie uruchomienie nie powiodło się · Ponów",
+      "pausedFailures": "Wstrzymano po powtarzających się błędach · Wznów",
+      "pausedRateLimit": "Wstrzymano (osiągnięto limit agenta) · Wznów",
+      "pausedBudget": "Wstrzymano (osiągnięto limit partii) · Wznów",
       "captionOff": "Włącz „Podsumowuj długie notatki” w Ustawienia → AI",
       "captionNoAgent": "Brak połączonego agenta · Ustawienia → AI",
       "unknownAgent": "AI"

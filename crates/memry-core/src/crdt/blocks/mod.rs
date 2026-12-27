@@ -183,6 +183,16 @@ pub fn extract_blocks(document: &Document) -> Result<Vec<Block>, CrdtError> {
     })
 }
 
+/// Extracts the single block whose `blockContainer` carries `block_id`,
+/// matching `extract_blocks(document).into_iter().find(|b| b.id.as_deref() == Some(block_id))`
+/// without allocating blocks for the rest of the document.
+pub fn extract_block(document: &Document, block_id: &str) -> Result<Option<Block>, CrdtError> {
+    document.read(|txn| {
+        let fragment = txn.get_xml_fragment(BODY_FRAGMENT)?;
+        find_block(&fragment, txn, 0, block_id, true)
+    })
+}
+
 /// One table's structure, by the `blockContainer` id of the table block.
 ///
 /// `None` for an id this body does not hold **and** for an id that holds
@@ -373,11 +383,140 @@ fn walk_element<T: ReadTxn>(
     }
 }
 
+fn find_block<F, T>(node: &F, txn: &T, depth: u32, block_id: &str, at_root: bool) -> Option<Block>
+where
+    F: XmlFragment,
+    T: ReadTxn,
+{
+    for child in node.children(txn) {
+        if let XmlOut::Element(element) = child
+            && let Some(found) = find_block_in_element(&element, txn, depth, block_id, at_root)
+        {
+            return Some(found);
+        }
+    }
+    None
+}
+
+fn find_block_in_element<T: ReadTxn>(
+    element: &XmlElementRef,
+    txn: &T,
+    depth: u32,
+    block_id: &str,
+    at_root: bool,
+) -> Option<Block> {
+    let tag = element.tag().clone();
+    let name: &str = tag.as_ref();
+
+    if is_container(name) {
+        let deeper = if name == "blockGroup" && !at_root {
+            depth + 1
+        } else {
+            depth
+        };
+        if has_id(element, txn, block_id) {
+            let mut sub = Vec::new();
+            walk_first(element, txn, deeper, &mut sub);
+            if let Some(mut first) = sub.into_iter().next()
+                && first.id.is_none()
+            {
+                first.id = Some(block_id.to_owned());
+                return Some(first);
+            }
+        }
+        return find_block(element, txn, deeper, block_id, false);
+    }
+
+    for grandchild in element.children(txn) {
+        if let XmlOut::Element(inner) = grandchild {
+            let inner_tag = inner.tag().clone();
+            let inner_name: &str = inner_tag.as_ref();
+            if !is_inline_node(inner_name)
+                && let Some(found) = find_block_in_element(&inner, txn, depth + 1, block_id, false)
+            {
+                return Some(found);
+            }
+        }
+    }
+    None
+}
+
+fn walk_first<F, T>(node: &F, txn: &T, depth: u32, blocks: &mut Vec<Block>)
+where
+    F: XmlFragment,
+    T: ReadTxn,
+{
+    for child in node.children(txn) {
+        if !blocks.is_empty() {
+            return;
+        }
+        match child {
+            XmlOut::Element(element) => walk_first_element(&element, txn, depth, blocks),
+            XmlOut::Text(text) => {
+                let runs = runs_of_text(&text, txn);
+                if runs.iter().any(|run| !run.text.is_empty()) {
+                    blocks.push(Block {
+                        id: None,
+                        kind: "paragraph".to_owned(),
+                        depth,
+                        props: Vec::new(),
+                        inline: runs,
+                    });
+                }
+            }
+            XmlOut::Fragment(_) => {}
+        }
+    }
+}
+
+fn walk_first_element<T: ReadTxn>(
+    element: &XmlElementRef,
+    txn: &T,
+    depth: u32,
+    blocks: &mut Vec<Block>,
+) {
+    let tag = element.tag().clone();
+    let name: &str = tag.as_ref();
+
+    if is_container(name) {
+        let deeper = if name == "blockGroup" {
+            depth + 1
+        } else {
+            depth
+        };
+        let container_id = attribute(element, txn, "id");
+        let before = blocks.len();
+        walk_first(element, txn, deeper, blocks);
+        if let Some(id) = container_id
+            && let Some(first) = blocks.get_mut(before)
+            && first.id.is_none()
+        {
+            first.id = Some(id);
+        }
+        return;
+    }
+
+    blocks.push(Block {
+        id: None,
+        kind: name.to_owned(),
+        depth,
+        props: props_of(element, txn),
+        inline: inline_runs(element, txn),
+    });
+}
+
+fn has_id<T: ReadTxn>(element: &XmlElementRef, txn: &T, wanted: &str) -> bool {
+    match element.get_attribute(txn, "id") {
+        Some(Out::Any(Any::String(value))) => value.as_ref() == wanted,
+        Some(other) => other.to_string(txn) == wanted,
+        None => false,
+    }
+}
+
 fn attribute<T: ReadTxn>(element: &XmlElementRef, txn: &T, name: &str) -> Option<String> {
     element
-        .attributes(txn)
-        .find(|(key, _)| *key == name)
-        .map(|(_, value)| value.to_string(txn))
+        .get_attribute(txn, name)
+        .map(|value| value.to_string(txn))
 }
 
 fn props_of<T: ReadTxn>(element: &XmlElementRef, txn: &T) -> Vec<BlockProp> {

@@ -2256,6 +2256,9 @@
       "writing": "Pisanje…",
       "writtenBy": "Napisao: {agent}",
       "retry": "Zadnje pokretanje nije uspjelo · Pokušaj ponovno",
+      "pausedFailures": "Pauzirano nakon ponovljenih pogrešaka · Nastavi",
+      "pausedRateLimit": "Pauzirano (dosegnuto ograničenje agenta) · Nastavi",
+      "pausedBudget": "Pauzirano (dosegnuto ograničenje grupe) · Nastavi",
       "captionOff": "Uključite Sažimanje dugih bilješki u Postavke → AI",
       "captionNoAgent": "Nijedan agent nije povezan · Postavke → AI",
       "unknownAgent": "AI"

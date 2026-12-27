@@ -10,10 +10,11 @@
 
 use std::collections::{HashMap, HashSet};
 
-use rusqlite::Connection;
+use rusqlite::{Connection, params};
 use serde_json::{Map, Value};
 
 use crate::api::errors::StorageError;
+use crate::domain::note_list::ascii_prefix_bounds;
 use crate::domain::notes::failed;
 use crate::domain::property_values::indexed_value;
 use crate::domain::tag_objects::Resolved;
@@ -242,6 +243,161 @@ pub fn tasks_and_inbox(data: &Connection) -> Result<Vec<TagItem>, StorageError> 
     Ok(items)
 }
 
+/// Note and journal ids carrying any key in `keys` (or a `/` descendant) in
+/// `note_tag_index`, via covering index range seeks.
+pub fn matching_note_ids(
+    data: &Connection,
+    keys: &[String],
+) -> Result<HashSet<String>, StorageError> {
+    matching_ids_from_table(
+        data,
+        "SELECT note_id FROM note_tag_index
+          WHERE tag_folded = ?1 OR (tag_folded >= ?2 AND tag_folded < ?3)",
+        keys,
+    )
+}
+
+/// Indexed subset of [`tasks_and_inbox`]: only live tasks and inbox items
+/// carrying at least one key in `target_keys` (or a `/` descendant) AND every
+/// key in `and_keys` (or a `/` descendant).
+pub fn tasks_and_inbox_matching(
+    data: &Connection,
+    target_keys: &[String],
+    and_keys: &[String],
+) -> Result<Vec<TagItem>, StorageError> {
+    let mut task_ids = matching_ids_from_table(
+        data,
+        "SELECT task_id FROM task_tags
+          WHERE tag_folded = ?1 OR (tag_folded >= ?2 AND tag_folded < ?3)",
+        target_keys,
+    )?;
+    for extra in and_keys {
+        if task_ids.is_empty() {
+            break;
+        }
+        let next = matching_ids_from_table(
+            data,
+            "SELECT task_id FROM task_tags
+              WHERE tag_folded = ?1 OR (tag_folded >= ?2 AND tag_folded < ?3)",
+            std::slice::from_ref(extra),
+        )?;
+        task_ids.retain(|id| next.contains(id));
+    }
+
+    let mut inbox_ids = matching_ids_from_table(
+        data,
+        "SELECT item_id FROM inbox_item_tags_folded
+          WHERE tag_folded = ?1 OR (tag_folded >= ?2 AND tag_folded < ?3)",
+        target_keys,
+    )?;
+    for extra in and_keys {
+        if inbox_ids.is_empty() {
+            break;
+        }
+        let next = matching_ids_from_table(
+            data,
+            "SELECT item_id FROM inbox_item_tags_folded
+              WHERE tag_folded = ?1 OR (tag_folded >= ?2 AND tag_folded < ?3)",
+            std::slice::from_ref(extra),
+        )?;
+        inbox_ids.retain(|id| next.contains(id));
+    }
+
+    let mut items = Vec::with_capacity(task_ids.len() + inbox_ids.len());
+    if !task_ids.is_empty() {
+        let mut sorted: Vec<&str> = task_ids.iter().map(String::as_str).collect();
+        sorted.sort_unstable();
+        let ids_json = serde_json::to_string(&sorted).map_err(|error| StorageError::Failed {
+            what: error.to_string(),
+        })?;
+        let mut tasks = data
+            .prepare_cached(
+                "SELECT t.id, t.title, t.tags, p.name, t.created_at, t.modified_at FROM tasks t
+                 LEFT JOIN projects p ON p.id = t.project_id
+                 WHERE t.id IN (SELECT value FROM json_each(?1))
+                   AND t.deleted_at IS NULL AND t.tags IS NOT NULL AND t.tags NOT IN ('', '[]')",
+            )
+            .map_err(failed)?;
+        let rows = tasks
+            .query_map([&ids_json], |row| {
+                let tags: String = row.get(2)?;
+                Ok(TagItem {
+                    id: row.get(0)?,
+                    kind: ItemKind::Task,
+                    title: row.get(1)?,
+                    emoji: None,
+                    icon_color: None,
+                    path: None,
+                    tags: serde_json::from_str(&tags).unwrap_or_default(),
+                    container: row.get(3)?,
+                    created_at: row.get(4)?,
+                    modified_at: row.get(5)?,
+                    file_type: "markdown".to_owned(),
+                })
+            })
+            .map_err(failed)?;
+        for row in rows {
+            items.push(row.map_err(failed)?);
+        }
+    }
+    if !inbox_ids.is_empty() {
+        let mut sorted: Vec<&str> = inbox_ids.iter().map(String::as_str).collect();
+        sorted.sort_unstable();
+        let ids_json = serde_json::to_string(&sorted).map_err(|error| StorageError::Failed {
+            what: error.to_string(),
+        })?;
+        let mut inbox = data
+            .prepare_cached(
+                "SELECT i.id, i.title, json_group_array(g.tag), i.created_at, i.modified_at
+                 FROM inbox_items i JOIN inbox_item_tags g ON g.item_id = i.id
+                 WHERE i.id IN (SELECT value FROM json_each(?1))
+                   AND i.deleted_at IS NULL GROUP BY i.id",
+            )
+            .map_err(failed)?;
+        let rows = inbox
+            .query_map([&ids_json], |row| {
+                let tags: String = row.get(2)?;
+                Ok(TagItem {
+                    id: row.get(0)?,
+                    kind: ItemKind::Inbox,
+                    title: row.get(1)?,
+                    emoji: None,
+                    icon_color: None,
+                    path: None,
+                    tags: serde_json::from_str(&tags).unwrap_or_default(),
+                    container: None,
+                    created_at: row.get(3)?,
+                    modified_at: row.get(4)?,
+                    file_type: "markdown".to_owned(),
+                })
+            })
+            .map_err(failed)?;
+        for row in rows {
+            items.push(row.map_err(failed)?);
+        }
+    }
+    Ok(items)
+}
+
+fn matching_ids_from_table(
+    data: &Connection,
+    sql: &str,
+    keys: &[String],
+) -> Result<HashSet<String>, StorageError> {
+    let mut out = HashSet::new();
+    let mut stmt = data.prepare_cached(sql).map_err(failed)?;
+    for key in keys {
+        let (lo, hi) = ascii_prefix_bounds(key, b'/');
+        let rows = stmt
+            .query_map(params![key, lo, hi], |row| row.get::<_, String>(0))
+            .map_err(failed)?;
+        for row in rows {
+            out.insert(row.map_err(failed)?);
+        }
+    }
+    Ok(out)
+}
+
 /// Each note's properties as the note index holds them (`getPropertiesForNotes`), by id; `ids`
 /// is a JSON array.
 pub fn properties_of(
@@ -346,14 +502,18 @@ pub fn field_columns(tag: &str, resolved: &Resolved) -> Vec<(String, String)> {
 }
 
 /// The tasks among `ids` (a JSON array) with their tag fields (`listTaskFieldsForTags`), by id.
+/// Filters through `task_field_names` so tasks with no live custom fields skip
+/// `sync_items.payload` reads and JSON parsing.
 pub fn task_fields(
     data: &Connection,
     ids: &str,
 ) -> Result<HashMap<String, Map<String, Value>>, StorageError> {
     let mut statement = data
-        .prepare(
-            "SELECT item_id, payload FROM sync_items WHERE item_type = 'task' \
-             AND item_id IN (SELECT value FROM json_each(?1))",
+        .prepare_cached(
+            "SELECT s.item_id, s.payload FROM sync_items s \
+             WHERE s.item_type = 'task' \
+               AND s.item_id IN (SELECT value FROM json_each(?1)) \
+               AND EXISTS (SELECT 1 FROM task_field_names f WHERE f.task_id = s.item_id)",
         )
         .map_err(failed)?;
     let rows = statement

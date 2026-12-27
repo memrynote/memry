@@ -2256,6 +2256,9 @@
       "writing": "Scrittura…",
       "writtenBy": "Scritto da {agent}",
       "retry": "Ultima esecuzione non riuscita · Riprova",
+      "pausedFailures": "In pausa dopo errori ripetuti · Riprendi",
+      "pausedRateLimit": "In pausa (limite dell’agente raggiunto) · Riprendi",
+      "pausedBudget": "In pausa (limite del batch raggiunto) · Riprendi",
       "captionOff": "Attiva Riassumi note lunghe in Impostazioni → AI",
       "captionNoAgent": "Nessun agente collegato · Impostazioni → AI",
       "unknownAgent": "AI"

@@ -232,14 +232,37 @@ describe('Google sign-in browser recovery', () => {
 
       await waitFor(() => {
         expect(screen.getByRole('button', { name: 'Continue with Google' })).toBeEnabled()
-        for (const alert of screen.getAllByRole('alert')) {
-          expect(alert).toHaveTextContent(message)
-          expect(alert).not.toHaveTextContent('Failed to start Google sign-in')
-        }
+        expect(screen.getByRole('alert')).toHaveTextContent(message)
+        expect(screen.getByRole('alert')).not.toHaveTextContent('Failed to start Google sign-in')
       })
       expect(screen.getByRole('textbox', { name: 'Email address' })).toBeEnabled()
     }
   )
+
+  it('shows only the current method’s error when switching between email and Google', async () => {
+    const user = userEvent.setup()
+    vi.mocked(commands.authRequestOtp).mockRejectedValueOnce(new Error('Could not send code'))
+    initOAuth.mockRejectedValueOnce(new Error('Google unavailable'))
+    renderSignIn()
+    const email = await screen.findByLabelText('Email address')
+    const submit = screen.getByRole('button', { name: 'Continue' })
+    const google = screen.getByRole('button', { name: 'Continue with Google' })
+
+    await user.type(email, 'owner@example')
+    await user.click(submit)
+    expect(email).toHaveAccessibleDescription('Please enter a valid email address')
+    await user.click(google)
+    expect(email).not.toBeInvalid()
+    expect(screen.getByRole('alert')).toHaveTextContent('Google unavailable')
+
+    await user.type(email, '.invalid')
+    await user.click(submit)
+    expect(screen.getByRole('alert')).toHaveTextContent('Could not send code')
+    expect(email).toHaveAccessibleDescription('Could not send code')
+    await user.click(google)
+    await user.click(await screen.findByRole('button', { name: 'Use another sign-in method' }))
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
 
   it('does not show an error when a cancelled pending initiation settles', async () => {
     const user = userEvent.setup()

@@ -98,7 +98,7 @@ pub struct WikiMatch {
 }
 
 pub fn resolve(conn: &Connection, half: &str) -> Result<Option<WikiMatch>, StorageError> {
-    Ok(WikiNames::load(conn)?.resolve(half))
+    Ok(WikiNames::load_for(conn, [half])?.resolve(half))
 }
 
 pub struct WikiNames {
@@ -149,27 +149,46 @@ impl WikiNames {
         conn: &Connection,
         targets: impl IntoIterator<Item = &'a str>,
     ) -> Result<Self, StorageError> {
+        Self::load_for_with_ids(conn, targets, std::iter::empty())
+    }
+
+    /// As [`Self::load_for`], additionally including the rows for `extra_ids`
+    /// (used by incremental link re-resolution to read `link_keys` of changed notes).
+    pub fn load_for_with_ids<'a>(
+        conn: &Connection,
+        targets: impl IntoIterator<Item = &'a str>,
+        extra_ids: impl IntoIterator<Item = &'a str>,
+    ) -> Result<Self, StorageError> {
         let targets: Vec<&str> = targets.into_iter().collect();
         let keys: HashSet<String> = targets.iter().copied().flat_map(target_keys).collect();
         let files: HashSet<String> = targets.iter().copied().flat_map(file_paths).collect();
-        let (keys, files) = (to_json(&keys)?, to_json(&files)?);
+        let extra: HashSet<String> = extra_ids.into_iter().map(str::to_owned).collect();
         // Both reads in one snapshot, so a rename committed between them is not half seen.
         let snapshot = if conn.is_autocommit() {
-            Some(nested_tx::begin(conn).map_err(failed)?)
+            Some(nested_tx::begin_read(conn).map_err(failed)?)
         } else {
             None
         };
-        let mut statement = conn
-            .prepare(&format!(
-                "{CANDIDATES} UNION SELECT note_id FROM note_files \
-                 WHERE path IN (SELECT value FROM json_each(?2))"
-            ))
-            .map_err(failed)?;
-        let ids = statement
-            .query_map([keys, files], |row| row.get::<_, String>(0))
-            .map_err(failed)?
-            .collect::<Result<HashSet<_>, _>>()
-            .map_err(failed)?;
+        let mut ids = extra;
+        if !keys.is_empty() || !files.is_empty() {
+            let (keys, files) = (to_json(&keys)?, to_json(&files)?);
+            let mut statement = conn
+                .prepare_cached(&format!(
+                    "{CANDIDATES} UNION SELECT note_id FROM note_files \
+                     WHERE path IN (SELECT value FROM json_each(?2))"
+                ))
+                .map_err(failed)?;
+            let found = statement
+                .query_map([keys, files], |row| row.get::<_, String>(0))
+                .map_err(failed)?
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(failed)?;
+            ids.extend(found);
+        }
+        if ids.is_empty() {
+            drop(snapshot);
+            return Ok(Self::ranked(Vec::new()));
+        }
         let rows = rows(conn, Some(&to_json(&ids)?))?;
         drop(snapshot);
         Ok(Self::ranked(rows))

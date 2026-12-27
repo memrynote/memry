@@ -398,7 +398,8 @@
     "composer": {
       "currentNote": "Note actuelle",
       "removeAttachment": "Retirer {label}",
-      "placeholder": "Demandez n'importe quoi à memrynote… @ pour mentionner des notes, tâches et événements",
+      "placeholder": "Posez une question ou tapez @ pour mentionner",
+      "add": "Ajouter au message",
       "send": "Envoyer",
       "connectedTools": "Outils connectés",
       "connectTool": "Connecter {tool}",
@@ -431,7 +432,6 @@
         "local": "Local"
       },
       "access": {
-        "vaultOnly": "Coffre uniquement",
         "computerAccess": "Accès à l'ordinateur"
       },
       "webSearch": {
@@ -444,14 +444,13 @@
         "search": "Rechercher des modèles…",
         "useCustom": "Utiliser « {query} »",
         "localEmpty": "Aucun modèle trouvé – vérifiez les paramètres",
-        "localSetup": "Configurer dans les paramètres…",
         "cliSetup": "Non détecté – configurer dans les paramètres…",
-        "runtimeUnavailable": "Agent indisponible – ouvrir les paramètres…"
+        "runtimeUnavailable": "Agent indisponible – ouvrir les paramètres…",
+        "addProvider": "Connecter un autre fournisseur"
       },
       "settings": {
         "effort": "Effort"
       },
-      "includeCurrentNote": "Inclure la note actuelle",
       "chooseModel": "Choisir un modèle",
       "claudeSettings": {
         "reasoning": {
@@ -459,7 +458,6 @@
           "medium": "Moyen",
           "high": "Élevé",
           "extraHigh": "Très élevé",
-          "extraHighDefault": "Très élevé (par défaut)",
           "max": "Maximum"
         }
       },
@@ -467,21 +465,16 @@
         "reasoning": {
           "low": "Faible",
           "medium": "Moyen",
-          "mediumDefault": "Moyen (par défaut)",
           "high": "Élevé",
           "extraHigh": "Très élevé"
         }
       },
       "localSettings": {
         "reasoning": {
-          "defaultLabel": "Par défaut",
           "default": "Profondeur par défaut",
           "high": "Élevée",
           "max": "Maximale"
         }
-      },
-      "permissions": {
-        "access": "Accès"
       },
       "modelSettingsLabel": "Paramètres du modèle de l'agent : {model}, {settings}",
       "queue": {

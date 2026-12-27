@@ -21,7 +21,7 @@
 //! does not know shows the raw value rather than dropping the property, which
 //! is the same rule the block walker follows for unknown blocks.
 
-use rusqlite::Connection;
+use rusqlite::{Connection, OptionalExtension as _};
 use serde_json::{Map, Value};
 
 use crate::api::errors::StorageError;
@@ -98,11 +98,25 @@ pub struct NoteMetadata {
 /// - Returns: `None` when this vault holds no live note by that id — the same
 ///   answer the body read gives, so a deleted note is not a note with no tags.
 pub fn metadata(conn: &Connection, id: &str) -> Result<Option<NoteMetadata>, StorageError> {
-    if !super::reads::note_exists(conn, id) {
+    let mut statement = conn
+        .prepare_cached("SELECT aliases FROM notes WHERE id = ?1 AND deleted_at IS NULL")
+        .map_err(failed)?;
+    let Some(raw_aliases): Option<Option<String>> = statement
+        .query_row([id], |row| row.get(0))
+        .optional()
+        .map_err(failed)?
+    else {
         return Ok(None);
-    }
-    let tags = tags::list(conn, notes::ITEM_TYPE, id)?;
-    let values = properties::values(conn, notes::ITEM_TYPE, id)?;
+    };
+    let payload = note_payload(conn, id)?;
+    let tags = match &payload {
+        Some(object) => tags::read_tags(object, "tags", notes::ITEM_TYPE, id)?,
+        None => Vec::new(),
+    };
+    let values = match &payload {
+        Some(object) => properties::read_values(object, notes::ITEM_TYPE, id)?,
+        None => Map::new(),
+    };
     let definitions = properties::definitions(conn)?;
 
     let tag_fields = tag_fields::groups(conn, &tags, &values, &definitions)?;
@@ -122,11 +136,10 @@ pub fn metadata(conn: &Connection, id: &str) -> Result<Option<NoteMetadata>, Sto
     // The payload's key order is the property order the user set, on desktop
     // or here (`properties::reorder`), so it is kept rather than sorted.
 
-    let payload = note_payload(conn, id)?;
     Ok(Some(NoteMetadata {
         tags,
         properties,
-        aliases: aliases(conn, id)?,
+        aliases: parse_aliases(id, raw_aliases)?,
         icon: payload
             .as_ref()
             .and_then(|object| object.get("emoji"))
@@ -233,16 +246,7 @@ pub(crate) fn note_payload(
 /// Empty for a note that carries none. A row whose `aliases` is present but is
 /// not an array of strings is a **hard error** for the reason the tag reader
 /// gives: an empty answer would be written back as the truth by the next edit.
-fn aliases(conn: &Connection, id: &str) -> Result<Vec<String>, StorageError> {
-    let mut statement = conn
-        .prepare("SELECT aliases FROM notes WHERE id = ?1 AND deleted_at IS NULL")
-        .map_err(failed)?;
-    let raw: Option<String> = statement
-        .query_row([id], |row| row.get(0))
-        .or_else(|error| match error {
-            rusqlite::Error::QueryReturnedNoRows => Ok(None),
-            other => Err(failed(other)),
-        })?;
+fn parse_aliases(id: &str, raw: Option<String>) -> Result<Vec<String>, StorageError> {
     let Some(raw) = raw else {
         return Ok(Vec::new());
     };
@@ -289,7 +293,7 @@ pub fn resolve_wiki_target(
     conn: &Connection,
     target: &str,
 ) -> Result<Option<NoteLinkTarget>, StorageError> {
-    Ok(WikiNames::load(conn)?
+    Ok(WikiNames::load_for(conn, [target])?
         .resolve_target(target)
         .filter(|(found, _)| found.journal_date.is_none())
         .map(|(found, heading)| NoteLinkTarget {
@@ -322,7 +326,7 @@ pub fn resolve_wiki_target_kind(
     conn: &Connection,
     target: &str,
 ) -> Result<Option<WikiTargetMatch>, StorageError> {
-    wiki_target_kind(&WikiNames::load(conn)?, target)
+    wiki_target_kind(&WikiNames::load_for(conn, [target])?, target)
 }
 
 /// [`resolve_wiki_target_kind`] against names already loaded.

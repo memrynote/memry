@@ -38,7 +38,7 @@ impl StickyStore {
 
     /// Every live draft, most recently edited first.
     pub fn list(&self) -> Result<Vec<StickyDraft>, StorageError> {
-        self.data.call_blocking(|conn| {
+        self.data.read_blocking(|conn| {
             sticky_draft::list(conn)?
                 .into_iter()
                 .map(StickyDraft::try_from)

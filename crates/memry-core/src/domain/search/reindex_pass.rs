@@ -1,88 +1,61 @@
 //! A search reindex in short transactions (#5417).
 //!
-//! A full rebuild of a 17k-note vault takes about a minute. Run as one transaction, it held
-//! the `data.db` writer the whole time, so an editor save, a sync pass and the vault write-back
-//! waited behind it. A pass is now planned once, on readers, and worked in batches of at most
-//! [`BATCH_NOTES`] notes and tasks or [`BATCH_TIME`]: each batch takes the writers, commits
-//! both databases once, and lets go.
-//!
-//! **A batch commits a resume point.** `index_meta` [`RESUME_KEY`] records the pass (the
-//! versions it was planned against, full or not, the watermarks it started from and will set)
-//! and the last note and task committed. A pass stopped by a vault close, or a crash, loses
-//! only its open batch; the next pass goes on after them. A resume point that names another
-//! `data.db` or `index.db` version or stamps rule, or does not parse, is ignored. The
-//! watermarks move only when the last batch commits, so until then every row the pass has not
-//! reached is still owed.
-//!
-//! **The previous index stays visible until replaced.** Nothing is emptied up front: each
-//! note's (or task's) rows are replaced in the batch that indexes it, and a full pass drops
-//! the rows of notes and tasks it did not plan once it has indexed the rest. A note that fails
-//! to index keeps its old row; the pass finishes the others and then answers the first error,
-//! with no watermark moved, so the next pass tries again. Every row is indexed once per pass
-//! (the plan is sorted and the cursor committed with the rows), so none is doubled.
-//!
-//! **Rows are found by rowid.** `id` is UNINDEXED, so a delete by it scans every row of the
-//! FTS table; one per note made a pass over a large vault quadratic. A pass reads each table's
-//! `id -> rowid` once, from the FTS5 content table, and deletes by rowid.
-//!
-//! **Two passes never interleave their batches.** Each batch checks, in its transaction, that
-//! the resume point, the notes watermark and [`SEQ_KEY`] are what its pass last committed or
-//! planned from. Every batch commit counts [`SEQ_KEY`] up, so a pass that committed in between
-//! is seen even when it left the other two as they were: the rowids this pass planned are gone.
-//! A pass that finds them moved answers [`Step::Stale`] and is planned again.
+//! A pass is planned once on readers ([`super::reindex_plan`]) and worked in batches
+//! of at most [`BATCH_NOTES`] notes and tasks or [`BATCH_TIME`]: each batch takes the
+//! writers, commits both databases once, and lets go.
 
 use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use rusqlite::{Connection, OptionalExtension as _, params};
+use rusqlite::{Connection, params};
 use serde::{Deserialize, Serialize};
 
 use crate::api::errors::StorageError;
 use crate::domain::wiki_target::{WikiNames, settle_name_keys};
+use crate::storage::change_log::ChangeCursor;
 use crate::storage::nested_tx;
 use crate::sync::attachments::queue::VaultFiles;
 
 use super::failed;
+use super::inbox::INBOX_WATERMARK_KEY;
 use super::links::LinkChanges;
 use super::maintenance::{
     DATA_VERSION_KEY, NOTES_WATERMARK_KEY, Reindexed, STAMPS_KEY, STAMPS_VERSION,
-    TASKS_WATERMARK_KEY, index_note, index_task, meta_number, meta_set, note_candidates,
-    task_candidates,
+    TASKS_WATERMARK_KEY, index_note, index_task, meta_number, meta_raw, meta_set,
 };
+use super::pdf_highlights::{CANVAS_HIGHLIGHT_REFS_WATERMARK_KEY, PDF_HIGHLIGHTS_WATERMARK_KEY};
+use super::reindex_plan::{IndexState, SyncedAnchor};
+use super::watermarks::{CandidateSet, NOTES_TIE_KEY, TASKS_TIE_KEY, TieUpdate};
 
 /// `index_meta` key: the resume point of a pass that has committed a batch and not its last.
 pub const RESUME_KEY: &str = "reindex.resume";
 /// `index_meta` key: counts every batch commit, the last one of a pass included.
-const SEQ_KEY: &str = "reindex.seq";
+pub(super) const SEQ_KEY: &str = "reindex.seq";
 /// The most notes and tasks one batch indexes.
 pub const BATCH_NOTES: usize = 200;
 /// A batch that has run this long commits after the row it is on.
 pub const BATCH_TIME: Duration = Duration::from_millis(50);
+/// Incremental passes at or below this note count use targeted `WikiNames::load_for`
+/// instead of loading every note/journal name in the vault.
+const TARGETED_NAMES_MAX: usize = 32;
 
 /// What [`RESUME_KEY`] holds. Every version field is required: a key an older build wrote
 /// does not parse, and is ignored.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-struct Resume {
-    /// The `data.db` `user_version` the pass was planned against.
-    version: i64,
-    /// The `index.db` `user_version`: an index migration may drop the rows a cursor counts.
-    index_version: i64,
-    /// The [`STAMPS_VERSION`] the pass was planned under.
-    stamps: i64,
-    full: bool,
-    notes_from: i64,
-    /// The notes watermark the last batch sets.
-    notes_to: i64,
-    tasks_from: i64,
-    tasks_to: i64,
-    /// The last note committed.
-    notes_after: Option<String>,
-    notes_done: bool,
-    /// The last task committed.
-    tasks_after: Option<String>,
-    /// A row failed to index in a committed batch: the watermarks stay where they are.
-    failed: bool,
+pub(super) struct Resume {
+    pub(super) version: i64,
+    pub(super) index_version: i64,
+    pub(super) stamps: i64,
+    pub(super) full: bool,
+    pub(super) notes_from: i64,
+    pub(super) notes_to: i64,
+    pub(super) tasks_from: i64,
+    pub(super) tasks_to: i64,
+    pub(super) notes_after: Option<String>,
+    pub(super) notes_done: bool,
+    pub(super) tasks_after: Option<String>,
+    pub(super) failed: bool,
 }
 
 /// What one [`ReindexPass::batch`] did.
@@ -98,22 +71,16 @@ pub enum Step {
     Stale,
 }
 
-/// The notes or the tasks of a pass: what remains, and the rows the index held at the plan.
-struct Planned {
-    /// Ascending; `ids[next..]` remain.
+pub(super) struct Planned {
     ids: Vec<String>,
     next: usize,
-    /// A full pass: every id it planned, done or not. The rows of any other id are dropped.
     all: Option<BTreeSet<String>>,
-    /// The rowids that held each id when the pass was planned; an id loses its entry when
-    /// the pass replaces its rows.
     rows: HashMap<String, Vec<i64>>,
-    /// The rows of unplanned ids were dropped (a full pass), or there are none to drop.
     dropped: bool,
 }
 
 impl Planned {
-    fn new(
+    pub(super) fn new(
         candidates: BTreeSet<String>,
         after: Option<&str>,
         full: bool,
@@ -133,11 +100,20 @@ impl Planned {
         }
     }
 
+    pub(super) fn empty() -> Self {
+        Self {
+            ids: Vec::new(),
+            next: 0,
+            all: None,
+            rows: HashMap::new(),
+            dropped: true,
+        }
+    }
+
     fn remaining(&self) -> bool {
         self.next < self.ids.len()
     }
 
-    /// Deletes the rows of the ids the pass did not plan, once it planned the rest.
     fn drop_unplanned(&mut self, index: &Connection, table: &str) -> Result<(), StorageError> {
         if self.dropped || self.remaining() {
             return Ok(());
@@ -160,120 +136,93 @@ impl Planned {
 
 /// One reindex pass, planned and then worked in batches.
 pub struct ReindexPass {
-    /// The pass and its committed cursors, as the next batch writes them.
     resume: Resume,
     notes: Planned,
     tasks: Planned,
-    /// The `(resume point, notes watermark, batch commit count)` this pass expects to find, raw.
+    notes_tie: TieUpdate,
+    tasks_tie: TieUpdate,
+    inbox: Option<CandidateSet>,
+    pdf_highlights: Option<CandidateSet>,
+    canvases: Option<CandidateSet>,
     expect: (Option<String>, Option<String>, Option<String>),
-    /// Loaded before the first batch and again after names were settled: reading every name
-    /// per batch would cost a 17k-note vault seconds over a pass.
     names: Option<WikiNames>,
-    /// The first row that failed to index in this run of the pass.
     failure: Option<StorageError>,
     done: Reindexed,
-    /// The shell's vault files, which a note the app has not fed is read from (`unfed_file`).
     files: Option<Arc<dyn VaultFiles>>,
+    noop: bool,
+    planned_cursor: Option<ChangeCursor>,
+    saw_null_stamp: bool,
+    committed_index: Option<IndexState>,
 }
 
 impl ReindexPass {
-    /// Plans a pass, or the rest of a stopped one: reads only, so `data` and `index` may be
-    /// readers and no writer waits on the walk of the vault's changes. `files` is the shell's
-    /// vault, `None` where none is behind the database (iOS).
-    pub fn plan(
-        data: &Connection,
-        index: &Connection,
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn from_parts(
+        done: Reindexed,
+        resume: Resume,
+        notes: Planned,
+        tasks: Planned,
+        notes_tie: TieUpdate,
+        tasks_tie: TieUpdate,
+        inbox: Option<CandidateSet>,
+        pdf_highlights: Option<CandidateSet>,
+        canvases: Option<CandidateSet>,
+        expect: (Option<String>, Option<String>, Option<String>),
         files: Option<Arc<dyn VaultFiles>>,
-    ) -> Result<Self, StorageError> {
-        let version = user_version(data)?;
-        let index_version = user_version(index)?;
-        let expect = (
-            meta_raw(index, RESUME_KEY)?,
-            meta_raw(index, NOTES_WATERMARK_KEY)?,
-            meta_raw(index, SEQ_KEY)?,
-        );
-        let notes_watermark = meta_number(index, NOTES_WATERMARK_KEY)?;
-        let tasks_watermark = meta_number(index, TASKS_WATERMARK_KEY)?;
-        let needs_full = meta_number(index, DATA_VERSION_KEY)? != Some(version)
-            || meta_number(index, STAMPS_KEY)? != Some(STAMPS_VERSION)
-            || notes_watermark.is_none()
-            || tasks_watermark.is_none();
-        let resume = expect
-            .0
-            .as_deref()
-            .and_then(|raw| serde_json::from_str::<Resume>(raw).ok())
-            .filter(|resume| {
-                resume.version == version
-                    && resume.index_version == index_version
-                    && resume.stamps == STAMPS_VERSION
-                    && resume.full == needs_full
-                    && (resume.full
-                        || (notes_watermark == Some(resume.notes_from)
-                            && tasks_watermark == Some(resume.tasks_from)))
-            });
-        let (full, notes_from, tasks_from) = match &resume {
-            Some(resume) => (resume.full, resume.notes_from, resume.tasks_from),
-            None if needs_full => (true, 0, 0),
-            None => (
-                false,
-                notes_watermark.unwrap_or(0),
-                tasks_watermark.unwrap_or(0),
-            ),
-        };
-        let (note_ids, notes_high) = note_candidates(data, notes_from)?;
-        let (task_ids, tasks_high) = task_candidates(data, tasks_from)?;
-        let resume = resume.unwrap_or_else(|| Resume {
-            version,
-            index_version,
-            stamps: STAMPS_VERSION,
-            full,
-            notes_from,
-            notes_to: notes_high.unwrap_or(notes_from).max(notes_from),
-            tasks_from,
-            tasks_to: tasks_high.unwrap_or(tasks_from).max(tasks_from),
-            notes_after: None,
-            notes_done: false,
-            tasks_after: None,
-            failed: false,
-        });
-        let notes = if resume.notes_done {
-            Planned::new(BTreeSet::new(), None, false, HashMap::new())
-        } else {
-            Planned::new(
-                note_ids,
-                resume.notes_after.as_deref(),
-                resume.full,
-                fts_rows(index, "fts_notes_content")?,
-            )
-        };
-        let tasks = Planned::new(
-            task_ids,
-            resume.tasks_after.as_deref(),
-            resume.full,
-            fts_rows(index, "fts_tasks_content")?,
-        );
-        Ok(Self {
-            done: Reindexed {
-                full: resume.full,
-                ..Reindexed::default()
-            },
+        noop: bool,
+        planned_cursor: Option<ChangeCursor>,
+        saw_null_stamp: bool,
+        committed_index: Option<IndexState>,
+    ) -> Self {
+        Self {
             resume,
             notes,
             tasks,
+            notes_tie,
+            tasks_tie,
+            inbox,
+            pdf_highlights,
+            canvases,
             expect,
             names: None,
             failure: None,
+            done,
             files,
+            noop,
+            planned_cursor,
+            saw_null_stamp,
+            committed_index,
+        }
+    }
+
+    /// True when nothing changed and no metadata needs writing: caller can return immediately
+    /// without taking either database's writer lock.
+    pub(crate) fn is_noop(&self) -> bool {
+        self.noop
+    }
+
+    fn uses_full_names(&self) -> bool {
+        self.resume.full || self.notes.ids.len() > TARGETED_NAMES_MAX
+    }
+
+    /// The synchronized anchor to cache in `Search`'s `PassSlot` after a successful commit.
+    pub(crate) fn completed_anchor(&self) -> Option<SyncedAnchor> {
+        if self.saw_null_stamp || self.resume.failed {
+            return None;
+        }
+        Some(SyncedAnchor {
+            data_cursor: self.planned_cursor?,
+            index: self.committed_index.clone()?,
+            has_files: cfg!(feature = "markdown") && self.files.is_some(),
         })
     }
 
     /// Gives the wiki names changed since the last batch their lookup keys back, so a link
     /// lookup reads only its matches again (`wiki_target`); the loaded names are then stale.
-    /// Only the reindex settles them, so a batch that settled none keeps the names it has.
-    /// [`Self::batch`] settles first too; a caller that holds the writer per batch settles
-    /// in a take of its own and loads the names on a reader ([`Self::load_names`]), so
-    /// reading every name of a large vault never holds the writer.
     pub fn settle_names(&mut self, data: &Connection) -> Result<(), StorageError> {
+        if self.noop || !self.notes.remaining() {
+            return Ok(());
+        }
         if settle_name_keys(data)? > 0 {
             self.names = None;
         }
@@ -281,9 +230,9 @@ impl ReindexPass {
     }
 
     /// Loads the wiki names the next batch resolves links with, when it has none and notes
-    /// remain. `data` may be a reader: the names are read from committed rows.
+    /// remain. Small incremental batches skip this and resolve per-note via `WikiNames::load_for`.
     pub fn load_names(&mut self, data: &Connection) -> Result<(), StorageError> {
-        if self.names.is_none() && self.notes.remaining() {
+        if !self.noop && self.names.is_none() && self.notes.remaining() && self.uses_full_names() {
             self.names = Some(WikiNames::load(data)?);
         }
         Ok(())
@@ -295,11 +244,7 @@ impl ReindexPass {
         std::mem::take(&mut self.done.links)
     }
 
-    /// Indexes the next batch and commits it, `data.db` first. `data` and `index` are the
-    /// writers; the caller lets go of both before the next batch. `stop` can end the batch
-    /// between two rows, which rolls back that batch only. When `index` is in a transaction of
-    /// the caller's, the batch commits into it and the caller commits it, after it lets go of
-    /// `data` (#5468); a caller whose commit fails abandons this pass.
+    /// Indexes the next batch and commits it, `data.db` first.
     pub fn batch(
         &mut self,
         data: &Connection,
@@ -307,8 +252,10 @@ impl ReindexPass {
         now_ms: i64,
         stop: &dyn Fn() -> bool,
     ) -> Result<Step, StorageError> {
+        if self.noop {
+            return Ok(Step::Done(Reindexed::default()));
+        }
         let started = Instant::now();
-        // One `data.db` commit per batch: the body tags of each note are a savepoint in it.
         let data_tx = nested_tx::begin(data).map_err(failed)?;
         let transaction = nested_tx::begin(index).map_err(failed)?;
         let found = (
@@ -325,10 +272,10 @@ impl ReindexPass {
         let room =
             |count: usize| count < BATCH_NOTES && (count == 0 || started.elapsed() < BATCH_TIME);
         if self.notes.remaining() {
-            let names = match &mut self.names {
-                Some(names) => &*names,
-                None => &*self.names.insert(WikiNames::load(&data_tx)?),
-            };
+            let full_names = self.uses_full_names();
+            if full_names && self.names.is_none() {
+                self.names = Some(WikiNames::load(&data_tx)?);
+            }
             let mut batch = BTreeSet::new();
             while self.notes.remaining() && room(count) {
                 if stop() {
@@ -337,6 +284,7 @@ impl ReindexPass {
                 let id = self.notes.ids[self.notes.next].clone();
                 let old = self.notes.rows.get(&id).cloned().unwrap_or_default();
                 let files = self.files.as_deref();
+                let names = full_names.then_some(self.names.as_ref()).flatten();
                 let indexed = replaced(&transaction, "fts_notes", &old, || {
                     index_note(
                         &data_tx,
@@ -359,8 +307,17 @@ impl ReindexPass {
                 self.notes.next += 1;
                 count += 1;
             }
-            if !self.resume.full {
-                super::links::reresolve(names, &transaction, &batch, &mut self.done.links)?;
+            if !self.resume.full && !batch.is_empty() {
+                if let Some(names) = full_names.then_some(self.names.as_ref()).flatten() {
+                    super::links::reresolve(names, &transaction, &batch, &mut self.done.links)?;
+                } else {
+                    super::links::reresolve_targeted(
+                        &data_tx,
+                        &transaction,
+                        &batch,
+                        &mut self.done.links,
+                    )?;
+                }
             }
         }
         self.notes.drop_unplanned(&transaction, "fts_notes")?;
@@ -402,10 +359,20 @@ impl ReindexPass {
             return Ok(Step::More);
         }
 
-        // The inbox keeps its own watermark and is small: it is refilled in this transaction,
-        // so a query never sees it emptied.
-        super::inbox::reindex(&data_tx, &transaction, self.resume.full, &mut self.done)?;
-        super::pdf_highlights::reindex(&data_tx, &transaction, self.resume.full)?;
+        super::inbox::reindex(
+            &data_tx,
+            &transaction,
+            self.resume.full,
+            self.inbox.as_ref(),
+            &mut self.done,
+        )?;
+        super::pdf_highlights::reindex_preplanned(
+            &data_tx,
+            &transaction,
+            self.resume.full,
+            self.pdf_highlights.as_ref(),
+            self.canvases.as_ref(),
+        )?;
         if !self.resume.failed {
             meta_set(
                 &transaction,
@@ -423,11 +390,16 @@ impl ReindexPass {
                 TASKS_WATERMARK_KEY,
                 &self.resume.tasks_to.to_string(),
             )?;
+            self.notes_tie.apply(&transaction, NOTES_TIE_KEY)?;
+            self.tasks_tie.apply(&transaction, TASKS_TIE_KEY)?;
         }
         transaction
             .execute("DELETE FROM index_meta WHERE key = ?1", params![RESUME_KEY])
             .map_err(failed)?;
-        count_commit(&transaction)?;
+        let seq = count_commit(&transaction)?;
+        let inbox_wm = meta_number(&transaction, INBOX_WATERMARK_KEY)?;
+        let pdf_highlights_wm = meta_number(&transaction, PDF_HIGHLIGHTS_WATERMARK_KEY)?;
+        let canvas_refs_wm = meta_number(&transaction, CANVAS_HIGHLIGHT_REFS_WATERMARK_KEY)?;
         data_tx.commit().map_err(failed)?;
         transaction.commit().map_err(failed)?;
         if self.resume.failed {
@@ -437,11 +409,20 @@ impl ReindexPass {
                     .to_owned(),
             }));
         }
+        self.committed_index = Some(IndexState {
+            data_version: self.resume.version,
+            index_version: self.resume.index_version,
+            seq: Some(seq),
+            notes_watermark: Some(self.resume.notes_to),
+            tasks_watermark: Some(self.resume.tasks_to),
+            inbox_watermark: inbox_wm,
+            pdf_highlights_watermark: pdf_highlights_wm,
+            canvas_refs_watermark: canvas_refs_wm,
+        });
         Ok(Step::Done(std::mem::take(&mut self.done)))
     }
 }
 
-/// Counts this batch's commit in [`SEQ_KEY`] and gives the new count, raw.
 fn count_commit(index: &Connection) -> Result<String, StorageError> {
     let seq = meta_raw(index, SEQ_KEY)?
         .and_then(|raw| raw.parse::<u64>().ok())
@@ -452,14 +433,11 @@ fn count_commit(index: &Connection) -> Result<String, StorageError> {
     Ok(seq)
 }
 
-/// Notes a row that failed to index: the pass goes on, and its last batch answers the first.
 fn failed_row(resume: &mut Resume, failure: &mut Option<StorageError>, error: StorageError) {
     resume.failed = true;
     failure.get_or_insert(error);
 }
 
-/// Runs `index`, which writes one row's new rows, in a savepoint that first deletes `old`,
-/// the rowids that held it: a failure rolls back to the row's old state.
 fn replaced(
     index: &Connection,
     table: &str,
@@ -488,9 +466,6 @@ fn replaced(
 
 /// Brings `index.db` up to date with `data.db`, incrementally where it can,
 /// reading no vault file ([`ReindexPass::plan`]'s `files`).
-///
-/// Safe to call at any time and on any schedule: it is idempotent, and calling
-/// it against an empty `index.db` is the supported full rebuild.
 pub fn reindex(
     data: &Connection,
     index: &Connection,
@@ -500,8 +475,7 @@ pub fn reindex(
 }
 
 /// [`reindex`] that `stop` can end between two rows, on connections the caller holds for the
-/// whole pass. Each batch commits on its own ([`ReindexPass`]): a stopped pass keeps the
-/// batches it committed and the next pass goes on after them. `None` when stopped.
+/// whole pass.
 pub fn reindex_until(
     data: &Connection,
     index: &Connection,
@@ -512,6 +486,12 @@ pub fn reindex_until(
     let mut links = LinkChanges::default();
     loop {
         let mut pass = ReindexPass::plan(data, index, files.clone())?;
+        if pass.is_noop() {
+            return Ok(Some(Reindexed {
+                links,
+                ..Reindexed::default()
+            }));
+        }
         loop {
             match pass.batch(data, index, now_ms, stop)? {
                 Step::More => {}
@@ -528,40 +508,4 @@ pub fn reindex_until(
             }
         }
     }
-}
-
-/// `id -> rowids` of an FTS5 table, read from its content table, whose `c0` is the `id`
-/// column: a scan of the FTS table itself would read every row's text.
-fn fts_rows(index: &Connection, content: &str) -> Result<HashMap<String, Vec<i64>>, StorageError> {
-    let mut statement = index
-        .prepare(&format!("SELECT id, c0 FROM {content}"))
-        .map_err(failed)?;
-    let rows = statement
-        .query_map([], |row| {
-            Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?))
-        })
-        .map_err(failed)?;
-    let mut found: HashMap<String, Vec<i64>> = HashMap::new();
-    for row in rows {
-        let (rowid, id) = row.map_err(failed)?;
-        found.entry(id).or_default().push(rowid);
-    }
-    Ok(found)
-}
-
-fn user_version(conn: &Connection) -> Result<i64, StorageError> {
-    conn.query_row("PRAGMA user_version", [], |row| row.get(0))
-        .map_err(failed)
-}
-
-fn meta_raw(index: &Connection, key: &str) -> Result<Option<String>, StorageError> {
-    index
-        .query_row(
-            "SELECT value FROM index_meta WHERE key = ?1",
-            params![key],
-            |row| row.get::<_, Option<String>>(0),
-        )
-        .optional()
-        .map(Option::flatten)
-        .map_err(failed)
 }

@@ -565,9 +565,9 @@ fn deep(depth: usize) -> String {
 #[test]
 fn a_deep_capture_body_fails_closed_on_a_small_stack() {
     let parsed = on_small_stack(|| {
-        serde_json::from_str::<Value>(&deep(200_000))
-            .ok()
-            .and_then(|value| schema::parse(&value))
+        let root_deep = schema::parse_str(&deep(200_000));
+        let nested_deep = schema::parse_str(&format!(r#"{{"extra":{}}}"#, deep(200_000)));
+        root_deep.or(nested_deep)
     });
     assert_eq!(parsed, None);
 }
@@ -577,16 +577,15 @@ proptest! {
 
     #[test]
     fn the_schema_never_panics_on_any_json(text in "[\\[\\]{}\":,a-z0-9 .\\-]{0,200}") {
-        if let Ok(value) = serde_json::from_str::<Value>(&text) {
-            let _ = schema::parse(&value);
-        }
+        let _ = schema::parse_str(&text);
     }
 
     #[test]
     fn a_mutated_capture_parses_or_is_refused(key in "[a-zA-Z]{1,18}", value in any::<i64>()) {
         let mut body = article("https://example.com/p");
         body[key.as_str()] = json!(value);
-        let _ = schema::parse(&body);
+        let raw = body.to_string();
+        prop_assert_eq!(schema::parse_str(&raw), schema::parse(&body));
     }
 
     #[test]

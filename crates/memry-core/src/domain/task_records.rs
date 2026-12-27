@@ -9,7 +9,7 @@
 //! A payload that will not parse is an error, never a task that does not
 //! exist (FR-032's rule).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fmt;
 
 use rusqlite::{Connection, OptionalExtension, params};
@@ -115,6 +115,15 @@ impl TaskRecord {
 /// Every live task, in `position` then `id` order.
 pub fn all(conn: &Connection) -> Result<Vec<TaskRecord>, StorageError> {
     let status_types = status_types(conn)?;
+    all_with_status_types(conn, &status_types)
+}
+
+/// Every live task, in `position` then `id` order, reusing a preloaded
+/// `(project_id, status_id) -> StatusType` map.
+pub(crate) fn all_with_status_types(
+    conn: &Connection,
+    status_types: &HashMap<(String, String), StatusType>,
+) -> Result<Vec<TaskRecord>, StorageError> {
     let mut statement = conn
         .prepare(
             "SELECT s.item_id, s.payload
@@ -135,18 +144,18 @@ pub fn all(conn: &Connection) -> Result<Vec<TaskRecord>, StorageError> {
     let mut tasks = Vec::new();
     for row in rows {
         let (id, payload) = row.map_err(failed)?;
-        tasks.push(record(&id, &payload, &status_types)?);
+        tasks.push(record(&id, &payload, status_types)?);
     }
     Ok(tasks)
 }
 
 /// The live tasks among `ids`, in `ids` order; an id that is not a live task
-/// is skipped. One query for the rows, one for the statuses.
+/// is skipped. One query for the rows, one indexed query for their projects'
+/// statuses.
 pub fn by_ids(conn: &Connection, ids: &[String]) -> Result<Vec<TaskRecord>, StorageError> {
     if ids.is_empty() {
         return Ok(Vec::new());
     }
-    let status_types = status_types(conn)?;
     let wanted = serde_json::to_string(ids).map_err(|error| StorageError::Failed {
         what: format!("task ids will not encode: {error}"),
     })?;
@@ -167,18 +176,25 @@ pub fn by_ids(conn: &Connection, ids: &[String]) -> Result<Vec<TaskRecord>, Stor
             Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
         })
         .map_err(failed)?;
-    let mut found = HashMap::new();
+    let mut parsed = HashMap::new();
+    let mut project_ids = HashSet::new();
     for row in rows {
         let (id, payload) = row.map_err(failed)?;
-        found.insert(id, payload);
+        let object = read_keys(&id, &payload)?;
+        if let Some(project_id) = string(&object, "projectId") {
+            project_ids.insert(project_id);
+        }
+        parsed.insert(id, object);
     }
-    ids.iter()
+    let status_types = status_types_for_projects(conn, &project_ids)?;
+    Ok(ids
+        .iter()
         .filter_map(|id| {
-            found
+            parsed
                 .get(id)
-                .map(|payload| record(id, payload, &status_types))
+                .map(|object| record_from_object(id, object, &status_types))
         })
-        .collect()
+        .collect())
 }
 
 /// A live task's tags as stored, and the names of its fields that hold a value: a value removed
@@ -200,41 +216,7 @@ pub struct FieldHolders {
 
 /// Every live task's tags and filled fields, live as [`all`] reads it.
 pub fn field_holders(conn: &Connection) -> Result<FieldHolders, StorageError> {
-    let mut statement = conn
-        .prepare(
-            "SELECT s.item_id, s.payload
-               FROM sync_items s
-               JOIN tasks t ON t.id = s.item_id
-              WHERE s.item_type = 'task'
-                AND s.deleted_at IS NULL
-                AND t.deleted_at IS NULL
-                AND s.payload IS NOT NULL
-              ORDER BY t.position, t.id",
-        )
-        .map_err(failed)?;
-    let rows = statement
-        .query_map(params![], |row| {
-            Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
-        })
-        .map_err(failed)?;
-    let mut out = FieldHolders::default();
-    for row in rows {
-        let (id, payload) = row.map_err(failed)?;
-        let Ok(Value::Object(object)) = serde_json::from_str::<Value>(&payload) else {
-            out.unreadable.push(id);
-            continue;
-        };
-        let fields = versioned::plain(object.get("fields"))
-            .into_iter()
-            .map(|(name, _)| name)
-            .collect();
-        out.holders.push(TaskFieldHolder {
-            tags: strings(&object, "tags"),
-            fields,
-            id,
-        });
-    }
-    Ok(out)
+    crate::domain::task_field_holders::load(conn)
 }
 
 /// One live task, or `None`. Reads that one row and its own project's
@@ -278,16 +260,73 @@ pub fn get(conn: &Connection, task_id: &str) -> Result<Option<TaskRecord>, Stora
     record(task_id, &payload, &types).map(Some)
 }
 
-/// `(project_id, status_id) -> type` for every live status.
+/// `(project_id, status_id) -> type` for every live status in one query.
 fn status_types(conn: &Connection) -> Result<HashMap<(String, String), StatusType>, StorageError> {
+    let mut statement = conn
+        .prepare(
+            "SELECT s.project_id, s.id, s.position, COALESCE(s.is_default, 0),
+                    COALESCE(s.is_done, 0)
+               FROM project_statuses s
+               JOIN projects p ON p.id = s.project_id
+              WHERE p.deleted_at IS NULL
+                AND s.deleted_at IS NULL",
+        )
+        .map_err(failed)?;
+    collect_status_types(&mut statement, params![])
+}
+
+/// `(project_id, status_id) -> type` for only the live statuses belonging to
+/// `project_ids`, probing `idx_project_statuses_project` once per batch.
+fn status_types_for_projects(
+    conn: &Connection,
+    project_ids: &HashSet<String>,
+) -> Result<HashMap<(String, String), StatusType>, StorageError> {
+    if project_ids.is_empty() {
+        return Ok(HashMap::new());
+    }
+    let ids: Vec<&str> = project_ids.iter().map(String::as_str).collect();
+    let wanted = serde_json::to_string(&ids).map_err(|error| StorageError::Failed {
+        what: format!("project ids will not encode: {error}"),
+    })?;
+    let mut statement = conn
+        .prepare(
+            "SELECT s.project_id, s.id, s.position, COALESCE(s.is_default, 0),
+                    COALESCE(s.is_done, 0)
+               FROM project_statuses s
+               JOIN projects p ON p.id = s.project_id
+              WHERE s.project_id IN (SELECT value FROM json_each(?1))
+                AND s.deleted_at IS NULL
+                AND p.deleted_at IS NULL",
+        )
+        .map_err(failed)?;
+    collect_status_types(&mut statement, params![wanted])
+}
+
+fn collect_status_types(
+    statement: &mut rusqlite::Statement<'_>,
+    args: impl rusqlite::Params,
+) -> Result<HashMap<(String, String), StatusType>, StorageError> {
+    let rows = statement
+        .query_map(args, |row| {
+            let project_id: String = row.get(0)?;
+            let status_id: String = row.get(1)?;
+            let position: i64 = row.get(2)?;
+            let is_default = row.get::<_, i64>(3)? != 0;
+            let is_done = row.get::<_, i64>(4)? != 0;
+            let kind = if is_done {
+                StatusType::Done
+            } else if is_default && position == 0 {
+                StatusType::Todo
+            } else {
+                StatusType::InProgress
+            };
+            Ok(((project_id, status_id), kind))
+        })
+        .map_err(failed)?;
     let mut map = HashMap::new();
-    for project in projects::list(conn, true)? {
-        for status in projects::statuses(conn, &project.id)? {
-            map.insert(
-                (project.id.clone(), status.id.clone()),
-                status.status_type(),
-            );
-        }
+    for row in rows {
+        let (key, kind) = row.map_err(failed)?;
+        map.insert(key, kind);
     }
     Ok(map)
 }
@@ -373,44 +412,52 @@ fn record(
     status_types: &HashMap<(String, String), StatusType>,
 ) -> Result<TaskRecord, StorageError> {
     let object = read_keys(id, payload)?;
-    let project_id = string(&object, "projectId").unwrap_or_default();
-    let status_id = string(&object, "statusId");
+    Ok(record_from_object(id, &object, status_types))
+}
+
+fn record_from_object(
+    id: &str,
+    object: &Map<String, Value>,
+    status_types: &HashMap<(String, String), StatusType>,
+) -> TaskRecord {
+    let project_id = string(object, "projectId").unwrap_or_default();
+    let status_id = string(object, "statusId");
     let status_type = status_id
         .as_ref()
         .and_then(|status| status_types.get(&(project_id.clone(), status.clone())))
         .copied();
-    Ok(TaskRecord {
+    TaskRecord {
         id: id.to_owned(),
-        title: string(&object, "title").unwrap_or_default(),
-        description: string(&object, "description"),
+        title: string(object, "title").unwrap_or_default(),
+        description: string(object, "description"),
         project_id,
         status_id,
-        parent_id: string(&object, "parentId"),
-        priority: field(&object, "priority")
+        parent_id: string(object, "parentId"),
+        priority: field(object, "priority")
             .and_then(Value::as_i64)
             .unwrap_or(0),
-        position: field(&object, "position")
+        position: field(object, "position")
             .and_then(Value::as_i64)
             .unwrap_or(0),
-        due_date: string(&object, "dueDate"),
-        due_time: string(&object, "dueTime"),
-        duration_minutes: field(&object, "durationMinutes").and_then(Value::as_i64),
-        start_date: string(&object, "startDate"),
-        repeat_config: field(&object, "repeatConfig")
+        due_date: string(object, "dueDate"),
+        due_time: string(object, "dueTime"),
+        duration_minutes: field(object, "durationMinutes").and_then(Value::as_i64),
+        start_date: string(object, "startDate"),
+        repeat_config: field(object, "repeatConfig")
             .filter(|v| !v.is_null())
             .cloned(),
-        repeat_from: string(&object, "repeatFrom"),
-        source_note_id: string(&object, "sourceNoteId"),
-        completed_at: string(&object, "completedAt"),
-        archived_at: string(&object, "archivedAt"),
-        tags: strings(&object, "tags"),
-        linked_note_ids: strings(&object, "linkedNoteIds"),
-        linked_canvas_ids: strings(&object, "linkedCanvasIds"),
-        fields: versioned::plain(field(&object, "fields")),
-        created_at: timestamp(&object, "createdAt"),
-        modified_at: timestamp(&object, "modifiedAt"),
+        repeat_from: string(object, "repeatFrom"),
+        source_note_id: string(object, "sourceNoteId"),
+        completed_at: string(object, "completedAt"),
+        archived_at: string(object, "archivedAt"),
+        tags: strings(object, "tags"),
+        linked_note_ids: strings(object, "linkedNoteIds"),
+        linked_canvas_ids: strings(object, "linkedCanvasIds"),
+        fields: versioned::plain(field(object, "fields")),
+        created_at: timestamp(object, "createdAt"),
+        modified_at: timestamp(object, "modifiedAt"),
         status_type,
-    })
+    }
 }
 
 /// A key of the payload; [`read_keys`] kept only [`READ_KEYS`].

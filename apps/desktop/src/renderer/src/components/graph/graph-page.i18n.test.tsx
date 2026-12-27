@@ -236,7 +236,141 @@ describe('GraphPage i18n', () => {
         name: 'Knowledge graph with 1 node and 1 connection: 1 note.'
       })
     ).toBeInTheDocument()
-    expect(screen.getByRole('list', { name: 'Graph nodes' })).toBeInTheDocument()
+    const list = screen.getByRole('list', { name: 'Graph nodes' })
+    expect(list).toBeInTheDocument()
+    expect(list).not.toHaveAttribute('aria-describedby')
+  })
+
+  describe('accessible node list scaling', () => {
+    function buildNodes(count: number): GraphDataResponse['nodes'] {
+      return Array.from({ length: count }, (_, index) => ({
+        id: `note-${index}`,
+        type: 'note' as const,
+        label: index === count - 1 ? 'Deep Needle Note' : `Note ${index}`,
+        tags: [],
+        wordCount: 10,
+        connectionCount: 1,
+        emoji: null,
+        color: '#000000',
+        isOrphan: false,
+        isUnresolved: false
+      }))
+    }
+
+    it('bounds hidden sr-only list items on large graphs while keeping the full summary', () => {
+      graphHookMocks.useGraphData.mockReturnValue({
+        data: graphData({ nodes: buildNodes(2000), edges: [] }),
+        isLoading: false,
+        error: null,
+        refetch: vi.fn()
+      })
+
+      renderPage()
+
+      expect(
+        screen.getByRole('img', {
+          name: 'Knowledge graph with 2,000 nodes and 0 connections: 2000 notes.'
+        })
+      ).toBeInTheDocument()
+      const list = screen.getByRole('list', { name: 'Graph nodes' })
+      const items = list.querySelectorAll('li')
+      expect(items.length).toBeGreaterThan(0)
+      expect(items.length).toBeLessThanOrEqual(50)
+      expect(list).toHaveAccessibleDescription('50 of 2,000 items')
+    })
+
+    it('surfaces matching nodes beyond the cap when graph search is active and reports truncated match count', () => {
+      const filters = { ...defaultFilterState, searchQuery: 'needle' }
+      graphHookMocks.useGraphData.mockReturnValue({
+        data: graphData({ nodes: buildNodes(2000), edges: [] }),
+        isLoading: false,
+        error: null,
+        refetch: vi.fn()
+      })
+      graphHookMocks.useGraphFilters.mockReturnValue({
+        viewState: { ...GRAPH_VIEW_STATE_DEFAULTS, filters },
+        activeViewId: null,
+        filterState: filters,
+        dispatch: vi.fn(),
+        isFiltered: true,
+        setColorBy: vi.fn(),
+        toggleCollapsed: vi.fn(),
+        applyView: vi.fn()
+      })
+
+      const { rerender } = render(
+        <I18nextProvider i18n={i18nEn}>
+          <GraphPage />
+        </I18nextProvider>
+      )
+
+      const list = screen.getByRole('list', { name: 'Graph nodes' })
+      expect(list.querySelectorAll('li')).toHaveLength(1)
+      expect(list).toHaveTextContent('Deep Needle Note (note)')
+      expect(list).not.toHaveAttribute('aria-describedby')
+
+      // Broad search matching > 50 nodes reports shown-vs-total matched count.
+      const broadFilters = { ...defaultFilterState, searchQuery: 'note 1' }
+      graphHookMocks.useGraphFilters.mockReturnValue({
+        viewState: { ...GRAPH_VIEW_STATE_DEFAULTS, filters: broadFilters },
+        activeViewId: null,
+        filterState: broadFilters,
+        dispatch: vi.fn(),
+        isFiltered: true,
+        setColorBy: vi.fn(),
+        toggleCollapsed: vi.fn(),
+        applyView: vi.fn()
+      })
+
+      rerender(
+        <I18nextProvider i18n={i18nEn}>
+          <GraphPage />
+        </I18nextProvider>
+      )
+
+      const broadList = screen.getByRole('list', { name: 'Graph nodes' })
+      expect(broadList.querySelectorAll('li')).toHaveLength(50)
+      expect(broadList).toHaveAccessibleDescription('50 of 1,110 items')
+    })
+
+    it('does not re-translate all nodes when toggling a graph filter', () => {
+      const nodes = buildNodes(2000)
+      const data = graphData({ nodes, edges: [] })
+      graphHookMocks.useGraphData.mockReturnValue({
+        data,
+        isLoading: false,
+        error: null,
+        refetch: vi.fn()
+      })
+
+      const { rerender } = render(
+        <I18nextProvider i18n={i18nEn}>
+          <GraphPage />
+        </I18nextProvider>
+      )
+
+      const tSpy = vi.spyOn(i18nEn, 't')
+      const nextFilters = { ...defaultFilterState, showOrphans: false }
+      graphHookMocks.useGraphFilters.mockReturnValue({
+        viewState: { ...GRAPH_VIEW_STATE_DEFAULTS, filters: nextFilters },
+        activeViewId: null,
+        filterState: nextFilters,
+        dispatch: vi.fn(),
+        isFiltered: true,
+        setColorBy: vi.fn(),
+        toggleCollapsed: vi.fn(),
+        applyView: vi.fn()
+      })
+
+      rerender(
+        <I18nextProvider i18n={i18nEn}>
+          <GraphPage />
+        </I18nextProvider>
+      )
+
+      expect(tSpy.mock.calls.length).toBeLessThan(10)
+      tSpy.mockRestore()
+    })
   })
 
   describe('saved views wiring', () => {

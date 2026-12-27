@@ -1398,7 +1398,11 @@
       "description": "Pomocí připojeného agenta vytvoří kratší verze dlouhých poznámek, takže poznámku můžete sbalit na hlavní body. Běží na tomto zařízení.",
       "error": "Shrnování dlouhých poznámek se nepodařilo aktualizovat",
       "failed": "Poslední spuštění selhalo ·",
+      "pausedFailures": "Pozastaveno po opakovaných chybách ·",
+      "pausedRateLimit": "Pozastaveno (dosažen limit agenta) ·",
+      "pausedBudget": "Pozastaveno (dosažen limit dávky) ·",
       "retry": "Zkusit znovu",
+      "resume": "Pokračovat",
       "retryError": "Shrnutí se nepodařilo zopakovat",
       "noAgent": "Nenalezen žádný agent ·",
       "openProviders": "Open Providers"

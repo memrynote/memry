@@ -42,27 +42,27 @@
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
-use serde_json::{Value as Json, json};
+use serde_json::Value as Json;
 
 use rusqlite::Connection;
 
 use crate::api::errors::StorageError;
 use crate::crypto::agent_envelope::AtRestKey;
 use crate::protocol::envelope::{EnvelopeError, RecordEnvelope};
-use crate::protocol::http::{ApiRequest, Auth, HttpClient, SYNC_TYPES_HEADER, VAULT_ID_HEADER};
+use crate::protocol::http::HttpClient;
 use crate::protocol::types::Declaration;
 use crate::storage::Db;
 
 use super::apply::{self, Pending};
 use super::body_pull::CrdtCipher;
-use super::changes_page::{ChangesPage, read_changes_page, requested_ids, uncovered_ids};
+use super::changes_page::{requested_ids, uncovered_ids};
 use super::driver::Observers;
 use super::driver::observer::AppliedFeed;
 use super::feed_restart;
 use super::hardening::orphans::OrphanRepair;
 use super::hardening::purged::{self, SignerKeys};
 use super::hardening::stale_cursor::{self, StaleCursor};
-use super::note_body_feed::NOTE_BODY_SYNC_TYPE;
+use super::self_pushed::SelfPushedCursors;
 
 use super::store::{self, RECORD_CURSOR_SCOPE};
 
@@ -99,6 +99,7 @@ pub use super::pull_report::{PullError, PullReport};
 
 mod apply_step;
 mod items;
+mod self_echo;
 mod socket_items;
 pub use socket_items::{SOCKET_ITEMS_MAX, SocketApplied};
 
@@ -137,6 +138,8 @@ pub struct PullLoop {
     signer_keys: Option<Arc<dyn SignerKeys>>,
     /// The vault a delete reads a note's file in ([`PullLoop::with_vault_files`]).
     vault_files: Option<super::delete_keep::VaultFiles>,
+    /// Contiguous self-authored push cursors that need no `POST /sync/pull`.
+    self_pushed: Option<Arc<SelfPushedCursors>>,
 }
 
 impl PullLoop {
@@ -162,7 +165,15 @@ impl PullLoop {
             orphans: Arc::default(),
             signer_keys: None,
             vault_files: None,
+            self_pushed: None,
         }
+    }
+
+    /// Skips re-pulling provably self-authored contiguous pushes tracked by
+    /// `self_pushed`.
+    pub fn with_self_pushed(mut self, self_pushed: Arc<SelfPushedCursors>) -> Self {
+        self.self_pushed = Some(self_pushed);
+        self
     }
 
     /// Applies the purged tombstones the declaration makes visible, verified
@@ -352,17 +363,24 @@ impl PullLoop {
     pub async fn begin_run(&self) -> Result<bool, PullError> {
         let current = self.declaration.header_value();
         let reconnected = self.stale_cursor.as_ref().is_some_and(|stale| stale.take());
-        Ok(self
+        let (repairing, reset_cursor) = self
             .db
             .call(move |conn| {
                 let now = now_ms();
+                let before = store::read_cursor(conn, RECORD_CURSOR_SCOPE)?;
                 if reconnected {
                     stale_cursor::reset_if_stale(conn, now)?;
                 }
                 feed_restart::restart_on_new_declaration(conn, &current, now)?;
-                feed_restart::begin_cursor_skip_repair(conn, now)
+                let repairing = feed_restart::begin_cursor_skip_repair(conn, now)?;
+                let after = store::read_cursor(conn, RECORD_CURSOR_SCOPE)?;
+                Ok::<_, StorageError>((repairing, before.is_some() && after.is_none()))
             })
-            .await?)
+            .await?;
+        if reset_cursor && let Some(tracker) = &self.self_pushed {
+            tracker.reset();
+        }
+        Ok(repairing)
     }
 
     /// One page: refs, bodies, apply, advance.
@@ -403,11 +421,23 @@ impl PullLoop {
 
         let ids = requested_ids(&page);
         let mut pending: Vec<Pending> = Vec::with_capacity(ids.len());
+        let self_echo = self.plan_self_echoes(&page).await?;
+        report.skipped += self_echo.cursors.len();
 
-        let fetch = uncovered_ids(&page, &ids);
+        let fetch: Vec<String> = uncovered_ids(&page, &ids)
+            .into_iter()
+            .filter(|id| !self_echo.skip_ids.contains(id))
+            .collect();
 
         // Each chunk decodes while the next one's request is out (#5231).
-        let inline = std::mem::take(&mut page.inline);
+        let inline: Vec<Json> = std::mem::take(&mut page.inline)
+            .into_iter()
+            .filter(|item| {
+                item.get("id")
+                    .and_then(Json::as_str)
+                    .is_none_or(|id| !self_echo.skip_ids.contains(id))
+            })
+            .collect();
         let mut decoding = vec![self.start_items(inline, &mut report).await?];
         let mut markers = purged::Entries::default();
         for chunk in fetch.chunks(MAX_PULL_IDS) {
@@ -457,6 +487,7 @@ impl PullLoop {
         let advanced = page.next_cursor.clone().or(cursor);
         let advance = apply_step::Advance {
             bodies,
+            self_echoes: self_echo.cursors,
             cursor: advanced.clone(),
             at_head: !report.has_more,
         };
@@ -477,6 +508,7 @@ impl PullLoop {
         );
         report.advanced_documents = advanced_documents;
         report.cursor = advanced;
+        self.note_page_committed(&report);
         // Told after the page committed, never inside it: an observer reads the row.
         self.tell(feed).await;
         if let Some(observers) = &self.observers {
@@ -511,52 +543,6 @@ impl PullLoop {
         // (#5492).
         shared_apply::tally_unserved(&mut report, &answered, &pending, &named);
         self.apply_fetched(report, pending).await
-    }
-
-    async fn fetch_changes(
-        &self,
-        cursor: Option<&str>,
-        inline: bool,
-    ) -> Result<ChangesPage, PullError> {
-        let mut path = format!("/sync/changes?limit={PULL_PAGE_LIMIT}");
-        if let Some(cursor) = cursor {
-            path.push_str("&cursor=");
-            path.push_str(cursor);
-        }
-        if inline {
-            path.push_str("&inline=1");
-        }
-        let mut request = self.request("GET", &path);
-        if self.bodies.is_some() {
-            let declared = self
-                .declaration
-                .header_value_with(Some(NOTE_BODY_SYNC_TYPE));
-            request = request.header(SYNC_TYPES_HEADER, &declared);
-        }
-        let body: Json = self.http.send_json(request).await?;
-        Ok(read_changes_page(&body))
-    }
-
-    async fn fetch_bodies(&self, ids: &[String]) -> Result<Json, PullError> {
-        let request = self
-            .request("POST", "/sync/pull")
-            .json(&json!({ "itemIds": ids })); // §5.11.1, defect 50
-        Ok(self.http.send_json(request).await?)
-    }
-
-    /// The request every record call is built from: session auth plus §5.3's
-    /// negotiation header plus the vault. Public so the first-sync
-    /// sub-sequence ([`super::first_sync`]) drives `/sync/changes` with the
-    /// identical header set rather than a second, drifting copy of it.
-    pub fn request(&self, method: &str, path: &str) -> ApiRequest {
-        let mut request = ApiRequest::new(method, path)
-            .auth(Auth::Session)
-            // §5.3: negotiation is a header, not a query parameter.
-            .header(SYNC_TYPES_HEADER, &self.declaration.header_value());
-        if let Some(vault_id) = &self.vault_id {
-            request = request.header(VAULT_ID_HEADER, vault_id);
-        }
-        request
     }
 }
 

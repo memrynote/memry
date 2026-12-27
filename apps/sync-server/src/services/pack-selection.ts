@@ -1,7 +1,7 @@
 import { PACK_MAX_ENTRIES } from '@memry/contracts/pack-format'
 import type { CrdtUpdatePackEntryMeta } from '@memry/contracts/sync-api'
 
-import type { PackKindName } from './pack-format'
+import type { PackEntryMeta, PackKindName } from './pack-format'
 import type { Coverage, VaultScope } from './pack-index-write'
 import {
   recordEntryOf,
@@ -10,7 +10,11 @@ import {
   type RecordRow
 } from './pack-record-selection'
 import { PACK_TARGET_BYTES, packFillReady } from './pack-sizing'
-import { snapshotSelectionQuery } from './pack-snapshot-selection'
+import {
+  snapshotMetaOf,
+  snapshotSelectionQuery,
+  type SnapshotMetaRow
+} from './pack-snapshot-selection'
 import { updateMetaOf, updateSelectionQuery, type UpdateRow } from './pack-update-selection'
 
 /**
@@ -26,12 +30,11 @@ import { updateMetaOf, updateSelectionQuery, type UpdateRow } from './pack-updat
 //   collision check, the listing batch). A range that collides with a listed
 //   pack adds one R2 GET and one D1 read (its live entries), and a snapshot
 //   tie it cannot roll in adds one D1 read (its free slot, snapshotSlot)
-// + up to ⌈256/40⌉ = 7 D1 chunk reads loading snapshot freshness metadata
-// => ~269 subrequests per full 256-item pack (~27% of the ceiling). A record
-// pack reads its entry meta in the selection query itself, so it costs
-// ~262. An update pack makes no R2 GET: its bytes come from D1 in ⌈24MB/4MB⌉
-// reads, ~11. compactVault builds one pack per kind per queue message
-// (max_batch_size 1), ~542 together with ~350 of rollups (compactVault), and a large vault drains across
+// => ~262 subrequests per full 256-item pack (~26% of the ceiling). Record and
+// snapshot packs read their entry meta in the selection query itself. An update
+// pack makes no R2 GET: its bytes come from D1 in ⌈24MB/4MB⌉ reads, ~11.
+// compactVault builds one pack per kind per queue message (max_batch_size 1),
+// ~535 together with ~350 of rollups (compactVault), and a large vault drains across
 // invocations: each push nudges one more pack per kind, and the cron backfill
 // continues from the watermark.
 // A full retry doubles safely. The free plan's 50-subrequest ceiling cannot fit ANY pack;
@@ -61,6 +64,8 @@ export interface PackSelection {
     sizeBytes: number
     /** Record entries: the pull-item meta and the content hash of the same D1 row. */
     record?: RecordEntry
+    /** Snapshot entries: freshness metadata read in the selection query before any R2 byte fetch. */
+    snapshot?: PackEntryMeta
     update?: CrdtUpdatePackEntryMeta
   }>
   /** Progress marker AFTER the last candidate (composite, exclusive). */
@@ -135,6 +140,7 @@ export const selectCandidates = async (
         size_bytes: number
         row_time: number | null
       } & Partial<RecordRow> &
+        Partial<SnapshotMetaRow> &
         Partial<UpdateRow>
     >()
 
@@ -149,6 +155,12 @@ export const selectCandidates = async (
           recordEntryOf(scope, row as typeof row & RecordRow)
         : undefined
     if (record === null) continue
+    const snapshot =
+      kind === 'crdt_snapshot' &&
+      typeof row.sequence_num === 'number' &&
+      typeof row.revision === 'string'
+        ? snapshotMetaOf({ sequence_num: row.sequence_num, revision: row.revision })
+        : undefined
     const update =
       kind === 'crdt_update'
         ? // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the update query selects every UpdateRow column
@@ -166,6 +178,7 @@ export const selectCandidates = async (
       sourceKey: row.blob_key,
       sizeBytes: row.size_bytes,
       ...(record ? { record } : {}),
+      ...(snapshot ? { snapshot } : {}),
       ...(update ? { update } : {})
     })
   }

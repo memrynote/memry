@@ -55,13 +55,13 @@ extension KeyWindowSuites {
         }
 
         /// The block's text view, drawn into the window.
-        private func draw(_ text: String, in session: EditorSession) -> BlockField {
+        private func draw(_ text: String, in session: EditorSession, on page: UIView? = nil) -> BlockField {
             let style = BlockText.Style(font: .systemFont(ofSize: 17), ink: .label, titleExists: nil)
             let field = BlockField(block: paragraph(text), session: session, style: style, alignment: .natural)
             field.textView.delegate = field
             field.textView.frame = CGRect(x: 0, y: 0, width: 300, height: 40)
             field.render()
-            window.rootViewController?.view.addSubview(field.textView)
+            (page ?? window.rootViewController?.view)?.addSubview(field.textView)
             return field
         }
 
@@ -108,6 +108,85 @@ extension KeyWindowSuites {
             new.textView.resignFirstResponder()
             new.textView.removeFromSuperview()
             _ = newModel
+        }
+
+        @Test func a_row_returning_after_keyboard_layout_does_not_reopen_the_keyboard() async {
+            let memory = EditorFocusMemory()
+            let (model, session) = page("note-1", LandingEditor(), memory)
+            let field = draw("hello", in: session)
+            defer { field.textView.removeFromSuperview() }
+            #expect(field.textView.becomeFirstResponder())
+
+            // The keyboard shrinks the lazy stack past this row. When the
+            // keyboard closes, SwiftUI puts the same text view back.
+            field.textView.removeFromSuperview()
+            window.rootViewController?.view.addSubview(field.textView)
+            await session.tail?.value
+
+            #expect(!field.textView.isFirstResponder)
+            #expect(memory.titleMayAutofocus("note-1"))
+            _ = model
+        }
+
+        @Test(arguments: [false, true])
+        func typing_after_backspace_removes_a_bullet_goes_into_the_paragraph(clipped: Bool) async throws {
+            let editor = LandingEditor()
+            let (model, session) = page("note-1", editor, EditorFocusMemory())
+            let scroll = UIScrollView(frame: window.bounds)
+            scroll.contentSize = CGSize(width: 400, height: 800)
+            window.rootViewController?.view.addSubview(scroll)
+            defer { scroll.removeFromSuperview() }
+            let bullet = draw("hello", in: session, on: scroll)
+            bullet.block.kind = "bulletListItem"
+            #expect(bullet.textView.becomeFirstResponder())
+            bullet.textView.selectedRange = NSRange(location: 0, length: 0)
+            bullet.textView.deleteBackward()
+            await session.tail?.value
+            try #require(editor.all.contains(.turnInto(blockId: "a", kind: "paragraph")))
+
+            // A type change redraws the row without resizing the page.
+            if clipped {
+                let end = try #require(bullet.textView.selectedTextRange?.end)
+                let line = bullet.textView.convert(bullet.textView.caretRect(for: end), to: scroll)
+                bullet.textView.frame.origin.y += scroll.bounds.maxY - line.midY
+            }
+            bullet.textView.removeFromSuperview()
+            let paragraph = draw("hello", in: session, on: scroll)
+            paragraph.textView.frame = bullet.textView.frame
+            await session.tail?.value
+            try #require(paragraph.textView.isFirstResponder)
+            paragraph.textView.insertText("X")
+            #expect(paragraph.textView.text == "Xhello")
+            _ = model
+        }
+
+        @Test(arguments: [false, true])
+        func a_row_evicted_before_keyboard_notification_can_resume_inside_the_smaller_page(recreated: Bool) async throws {
+            let (model, session) = page("note-1", LandingEditor(), EditorFocusMemory())
+            let scroll = UIScrollView(frame: window.bounds)
+            scroll.contentSize = CGSize(width: 400, height: 800)
+            window.rootViewController?.view.addSubview(scroll)
+            defer { scroll.removeFromSuperview() }
+            let field = draw("hello", in: session, on: scroll)
+            field.textView.frame.origin.y = 300
+            #expect(field.textView.becomeFirstResponder())
+            field.textView.selectedRange = NSRange(location: 2, length: 0)
+
+            scroll.frame.size.height = 200
+            field.textView.removeFromSuperview()
+            scroll.frame.size.height = 400
+            let returned = recreated ? draw("hello", in: session, on: scroll) : field
+            if !recreated { scroll.addSubview(returned.textView) }
+            let row = returned.textView
+            row.frame.origin.y = 300
+            await session.tail?.value
+
+            #expect(row.isFirstResponder)
+            #expect(row.selectedRange == NSRange(location: 2, length: 0))
+            let caret = try #require(row.selectedTextRange?.end)
+            let line = row.convert(row.caretRect(for: caret), to: scroll)
+            #expect(line.maxY <= scroll.bounds.minY + 200)
+            _ = model
         }
 
         @Test(.timeLimit(.minutes(1))) func a_remembered_caret_stays_out_of_another_note_and_expires() async {

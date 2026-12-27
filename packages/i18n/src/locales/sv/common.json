@@ -398,7 +398,8 @@
     "composer": {
       "currentNote": "Aktuell anteckning",
       "removeAttachment": "Ta bort {label}",
-      "placeholder": "Gör vad du vill med memrynote… @ för att nämna anteckningar, uppgifter och händelser",
+      "placeholder": "Fråga, eller skriv @ för att nämna",
+      "add": "Lägg till i meddelandet",
       "send": "Skicka",
       "connectedTools": "Anslutna verktyg",
       "connectTool": "Anslut {tool}",
@@ -431,7 +432,6 @@
         "local": "Lokal"
       },
       "access": {
-        "vaultOnly": "Endast valv",
         "computerAccess": "Datoråtkomst"
       },
       "webSearch": {
@@ -444,14 +444,13 @@
         "search": "Sök modeller…",
         "useCustom": "Använd ”{query}”",
         "localEmpty": "Inga modeller hittades – kontrollera Inställningar",
-        "localSetup": "Konfigurera i Inställningar…",
         "cliSetup": "Hittades inte – konfigurera i Inställningar…",
-        "runtimeUnavailable": "Agenten är inte tillgänglig – öppna Inställningar…"
+        "runtimeUnavailable": "Agenten är inte tillgänglig – öppna Inställningar…",
+        "addProvider": "Anslut en annan leverantör"
       },
       "settings": {
         "effort": "Ansträngning"
       },
-      "includeCurrentNote": "Inkludera aktuell anteckning",
       "chooseModel": "Välj modell",
       "claudeSettings": {
         "reasoning": {
@@ -459,7 +458,6 @@
           "medium": "Medel",
           "high": "Hög",
           "extraHigh": "Extra hög",
-          "extraHighDefault": "Extra hög (standard)",
           "max": "Max"
         }
       },
@@ -467,21 +465,16 @@
         "reasoning": {
           "low": "Låg",
           "medium": "Medel",
-          "mediumDefault": "Medel (standard)",
           "high": "Hög",
           "extraHigh": "Extra hög"
         }
       },
       "localSettings": {
         "reasoning": {
-          "defaultLabel": "Standard",
           "default": "Standarddjup",
           "high": "Hög",
           "max": "Max"
         }
-      },
-      "permissions": {
-        "access": "Åtkomst"
       },
       "modelSettingsLabel": "Agentens modellinställningar: {model}, {settings}",
       "queue": {

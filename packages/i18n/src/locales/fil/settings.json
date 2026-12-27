@@ -1398,7 +1398,11 @@
       "description": "Gumagawa ng mas maiikling bersyon ng mahahabang tala gamit ang nakakonekta mong agent, para maitiklop mo ang tala sa mga pangunahing punto nito. Tumatakbo sa device na ito.",
       "error": "Hindi na-update ang pagbubuod ng mahahabang tala",
       "failed": "Nabigo ang huling takbo ·",
+      "pausedFailures": "Naka-pause dahil sa paulit-ulit na error ·",
+      "pausedRateLimit": "Naka-pause (naabot ang limit ng agent) ·",
+      "pausedBudget": "Naka-pause (naabot ang limit ng batch) ·",
       "retry": "Subukan ulit",
+      "resume": "Ipagpatuloy",
       "retryError": "Hindi masubukang ulitin ang pagbubuod",
       "noAgent": "Walang nahanap na agent ·",
       "openProviders": "Open Providers"

@@ -91,6 +91,8 @@ export interface CriticMarkupReviewController {
   resolveMark: (id: string) => void
   deleteMark: (id: string) => void
   undoLastReviewAction: () => boolean
+  /** Clears the review undo stack after a local body edit when live markdown tracking is paused. */
+  invalidateReviewUndo: () => void
   setHoveredMarkId: (id: string | null) => void
   setMarkPositions: (positions: Record<string, number>) => void
   replaceMarksFromYjs: (marks: CriticMarkupMark[]) => void
@@ -463,6 +465,10 @@ export function useCriticMarkupReview({
     return true
   }, [persist])
 
+  const invalidateReviewUndo = useCallback(() => {
+    undoStackRef.current.length = 0
+  }, [])
+
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent): void => {
       if (!isUndoKeyboardShortcut(event)) return
@@ -538,6 +544,7 @@ export function useCriticMarkupReview({
     resolveMark,
     deleteMark,
     undoLastReviewAction,
+    invalidateReviewUndo,
     setHoveredMarkId,
     setMarkPositions: updateMarkPositions,
     replaceMarksFromYjs,

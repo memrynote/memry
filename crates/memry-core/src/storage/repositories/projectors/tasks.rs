@@ -27,12 +27,13 @@
 use rusqlite::{Connection, params};
 
 use crate::api::errors::StorageError;
+use crate::storage::tag_folds;
 
 use super::super::instants;
 use super::super::schema::{Field, Kind, Object, ProjectionError, read_fields};
 use super::{
-    ItemContext, clock_text, failed, field_clocks_text, instant, json, number_or_default, text,
-    text_or_default,
+    ItemContext, clock_text, failed, field_clocks_text, instant, json, number_or_default, strings,
+    text, text_or_default,
 };
 
 /// §13.12: `TASK_ACTIVITY_RETENTION_DAYS`. An **age** rule, never a per-device
@@ -209,6 +210,11 @@ pub fn project_task(
             item.deleted_at,
         ])
         .map_err(failed)?;
+    if item.deleted_at.is_none() {
+        for tag in strings(view, "tags") {
+            tag_folds::settle_one(conn, tag_folds::SOURCE_TASK, item.item_id, &tag)?;
+        }
+    }
     Ok(())
 }
 

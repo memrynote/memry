@@ -170,12 +170,12 @@
     "linkCodeInactive": "Den tilkoblingskoden er ikke lenger aktiv. Den er brukt, avbrutt eller erstattet av en nyere. Vis en ny kode på den andre enheten din, og skann den.",
     "recoveryPhraseMismatch": "Gjenopprettingsfrasen stemmer ikke. Prøv igjen.",
     "cannotRemoveCurrentDevice": "Kan ikke fjerne enheten du bruker nå",
-    "initiateOAuthFailed": "Kunne ikke starte OAuth",
+    "initiateOAuthFailed": "Kunne ikke starte pålogging med Google. Prøv på nytt eller logg på med e-post.",
     "retryOAuthFailed": "Kunne ikke åpne innloggingsnettleseren på nytt. Start innloggingen på nytt.",
     "oauthExpired": "Innloggingen har utløpt. Prøv igjen.",
     "oauthInvalidResponse": "Kunne ikke hente en gyldig innloggingslenke. Prøv igjen.",
     "oauthCancelled": "Google-innloggingen ble avbrutt. Prøv igjen.",
-    "setupFirstDeviceOAuthFailed": "Kunne ikke sette opp den første enheten med OAuth"
+    "setupFirstDeviceOAuthFailed": "Kunne ikke fullføre pålogging med Google. Prøv på nytt eller logg på med e-post."
   },
   "bookmark": {
     "alreadyBookmarked": "Elementet har allerede et bokmerke",

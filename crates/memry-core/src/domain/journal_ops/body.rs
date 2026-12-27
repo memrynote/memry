@@ -51,6 +51,20 @@ pub fn edit_day(
     device_id: &str,
     now_ms: i64,
 ) -> Result<EditDayOutcome, CrdtError> {
+    let (outcome, _) = edit_day_with_before(conn, date, edit, device_id, now_ms, |_| ())?;
+    Ok(outcome)
+}
+
+/// [`edit_day`], running `inspect` against the checked-out document before
+/// `edit` mutates it so checkbox flip detection reuses the resident document.
+pub(crate) fn edit_day_with_before<T>(
+    conn: &Connection,
+    date: &str,
+    edit: &BlockEdit,
+    device_id: &str,
+    now_ms: i64,
+    inspect: impl FnOnce(&crate::crdt::Document) -> T,
+) -> Result<(EditDayOutcome, Option<T>), CrdtError> {
     // Opened first, so a revive's new body (#5351) is what the edit authors
     // on. Dropping `tx` before the commit rolls the day back with the edit.
     let tx = nested_tx::begin(conn).map_err(storage_failed)?;
@@ -58,23 +72,34 @@ pub fn edit_day(
     let id = opened.id;
     body_write::refuse_locked(&tx, &id)?;
 
-    let Some(update) = body_write::author(&tx, &id, edit, device_id)? else {
-        return Ok(EditDayOutcome {
-            id,
-            created: false,
-            revived: false,
-            changed: false,
-        });
+    let mut inspected = None;
+    let Some(update) = body_write::author_with(&tx, &id, device_id, |document| {
+        inspected = Some(inspect(document));
+        body_edit::apply(document, edit)
+    })?
+    else {
+        return Ok((
+            EditDayOutcome {
+                id,
+                created: false,
+                revived: false,
+                changed: false,
+            },
+            inspected,
+        ));
     };
     body_write::append_in(&tx, ITEM_TYPE, &id, &update, now_ms)?;
     tx.commit().map_err(storage_failed)?;
 
-    Ok(EditDayOutcome {
-        id,
-        created: opened.created,
-        revived: opened.revived,
-        changed: true,
-    })
+    Ok((
+        EditDayOutcome {
+            id,
+            created: opened.created,
+            revived: opened.revived,
+            changed: true,
+        },
+        inspected,
+    ))
 }
 
 /// Applies one block edit to the body of an already-live journal entry.

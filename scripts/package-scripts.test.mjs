@@ -107,3 +107,35 @@ describe('IPC bindings check', () => {
     assert.ok(rootPackage.scripts.typecheck.includes('--filter=@memry/desktop '))
   })
 })
+
+describe('android scripts', () => {
+  it('exposes the Android dev, check, unit test, and pinned connected suites', () => {
+    assert.equal(rootPackage.scripts['dev:android'], 'bash scripts/dev-android.sh')
+    assert.equal(
+      rootPackage.scripts['android:check'],
+      'cd apps/android && ./gradlew ktlintCheck detekt :app:lintDebug :app:testDebugUnitTest'
+    )
+    assert.equal(
+      rootPackage.scripts['android:test'],
+      'cd apps/android && ./gradlew :app:testDebugUnitTest'
+    )
+    assert.equal(
+      rootPackage.scripts['android:conformance'],
+      'bash apps/android/scripts/connected.sh conformance'
+    )
+    assert.equal(rootPackage.scripts['android:ui'], 'bash apps/android/scripts/connected.sh ui')
+    assert.equal(
+      rootPackage.scripts['android:spike:editor'],
+      'bash apps/android/scripts/connected.sh spike-editor'
+    )
+    assert.match(
+      rootPackage.scripts['android:conformance'],
+      /apps\/android\/scripts\/connected\.sh/
+    )
+    assert.match(rootPackage.scripts['android:ui'], /apps\/android\/scripts\/connected\.sh/)
+    assert.match(
+      rootPackage.scripts['android:spike:editor'],
+      /apps\/android\/scripts\/connected\.sh/
+    )
+  })
+})

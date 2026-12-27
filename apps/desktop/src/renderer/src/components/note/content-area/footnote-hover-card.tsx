@@ -1,18 +1,5 @@
-import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { createFootnotePlugin, type FootnoteHover } from './footnote-decorations'
-import { registerEditorPlugin } from './register-editor-plugin'
-
-/**
- * Footnote markers in the editor (BBF-24), and the marker under the pointer.
- * A hook, so the parent's effect registers the plugin after the editor view
- * has mounted: a child's effect can run first and register on no view.
- */
-export function useFootnotes(editor: unknown): FootnoteHover | null {
-  const [hover, setHover] = useState<FootnoteHover | null>(null)
-  useEffect(() => registerEditorPlugin(editor, createFootnotePlugin(setHover)), [editor])
-  return hover
-}
+import type { FootnoteHover } from './footnote-decorations'
 
 export function FootnoteHoverCard({ hover }: { hover: FootnoteHover | null }) {
   if (!hover) return null

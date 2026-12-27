@@ -41,6 +41,17 @@
 /// `truncateQuery`'s cap in UTF-16 units (`apps/desktop/src/main/lib/search-utils.ts:29-31`).
 const MAX_QUERY_UNITS: usize = 500;
 
+/// One positive term or phrase extracted from the parsed query for snippet
+/// highlighting (`NOT` operands are excluded).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct HighlightTerm {
+    /// Alphanumeric token runs in order.
+    pub(super) runs: Vec<String>,
+    /// True for unquoted terms (`"word"*`), where the last run matches as a
+    /// prefix; false for quoted phrases (`"exact phrase"`).
+    pub(super) prefix: bool,
+}
+
 /// The `MATCH` expressions for one query.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FtsQuery {
@@ -54,6 +65,8 @@ pub struct FtsQuery {
     /// by the index alone: a title fallback cannot honour `NOT`, which
     /// excludes rows by their body, and cannot tell a phrase from loose words.
     pub explicit: bool,
+    /// Positive terms and phrases for snippet windowing and highlighting.
+    pub(super) highlight_terms: Vec<HighlightTerm>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -108,6 +121,7 @@ pub fn parse(query: &str) -> Option<FtsQuery> {
     let tokens = tokenize(truncated(query));
 
     let mut expression = String::new();
+    let mut highlight_terms = Vec::new();
     let mut pending: Option<Operator> = None;
     for token in &tokens {
         let Some(operand) = token.operand() else {
@@ -120,6 +134,7 @@ pub fn parse(query: &str) -> Option<FtsQuery> {
             }
             continue;
         };
+        let excluded = pending == Some(Operator::Not);
         if !expression.is_empty() {
             expression.push(' ');
             if let Some(operator) = pending.take() {
@@ -128,6 +143,19 @@ pub fn parse(query: &str) -> Option<FtsQuery> {
             }
         }
         expression.push_str(&operand);
+        if !excluded {
+            match token {
+                Token::Term(runs) => highlight_terms.push(HighlightTerm {
+                    runs: runs.clone(),
+                    prefix: true,
+                }),
+                Token::Phrase(runs) => highlight_terms.push(HighlightTerm {
+                    runs: runs.clone(),
+                    prefix: false,
+                }),
+                Token::Operator(_) => {}
+            }
+        }
     }
     if expression.is_empty() {
         return None;
@@ -156,6 +184,7 @@ pub fn parse(query: &str) -> Option<FtsQuery> {
         expression,
         phrase,
         explicit,
+        highlight_terms,
     })
 }
 

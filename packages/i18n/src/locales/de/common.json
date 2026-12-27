@@ -398,7 +398,8 @@
     "composer": {
       "currentNote": "Aktuelle Notiz",
       "removeAttachment": "{label} entfernen",
-      "placeholder": "Alles mit memrynote erledigen… @ zum Erwähnen von Notizen, Aufgaben und Terminen",
+      "placeholder": "Frag etwas oder erwähne mit @",
+      "add": "Zur Nachricht hinzufügen",
       "send": "Senden",
       "connectedTools": "Verbundene Tools",
       "connectTool": "{tool} verbinden",
@@ -431,7 +432,6 @@
         "local": "Lokal"
       },
       "access": {
-        "vaultOnly": "Nur Tresor",
         "computerAccess": "Computerzugriff"
       },
       "webSearch": {
@@ -444,14 +444,13 @@
         "search": "Modelle durchsuchen…",
         "useCustom": "„{query}“ verwenden",
         "localEmpty": "Keine Modelle gefunden – prüfe die Einstellungen",
-        "localSetup": "In den Einstellungen einrichten…",
         "cliSetup": "Nicht erkannt – in den Einstellungen einrichten…",
-        "runtimeUnavailable": "Agent nicht verfügbar – Einstellungen öffnen…"
+        "runtimeUnavailable": "Agent nicht verfügbar – Einstellungen öffnen…",
+        "addProvider": "Weiteren Anbieter verbinden"
       },
       "settings": {
         "effort": "Aufwand"
       },
-      "includeCurrentNote": "Aktuelle Notiz einbeziehen",
       "chooseModel": "Modell auswählen",
       "claudeSettings": {
         "reasoning": {
@@ -459,7 +458,6 @@
           "medium": "Mittel",
           "high": "Hoch",
           "extraHigh": "Sehr hoch",
-          "extraHighDefault": "Sehr hoch (Standard)",
           "max": "Maximal"
         }
       },
@@ -467,21 +465,16 @@
         "reasoning": {
           "low": "Niedrig",
           "medium": "Mittel",
-          "mediumDefault": "Mittel (Standard)",
           "high": "Hoch",
           "extraHigh": "Sehr hoch"
         }
       },
       "localSettings": {
         "reasoning": {
-          "defaultLabel": "Standard",
           "default": "Standardtiefe",
           "high": "Hoch",
           "max": "Maximal"
         }
-      },
-      "permissions": {
-        "access": "Zugriff"
       },
       "modelSettingsLabel": "Agent-Modelleinstellungen: {model}, {settings}",
       "queue": {

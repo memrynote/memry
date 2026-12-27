@@ -11,6 +11,7 @@
 //! refused. An absent `vaultId` is empty text.
 
 use rusqlite::{Connection, params};
+use serde_json::Value;
 
 use crate::api::errors::StorageError;
 use crate::domain::canvas::folder_paths::normalize_stored_folder;
@@ -31,8 +32,46 @@ const CANVAS_FIELDS: &[Field] = &[
     Field::opt_null("deletedAt", Kind::Number),
 ];
 
+/// Modelled canvas fields copied into the projection view. `scene` is validated
+/// in [`read_canvas_for_projection`] without cloning its megabyte string into a
+/// view [`project_canvas`] never reads.
+const CANVAS_META_FIELDS: &[Field] = &[
+    Field::opt_null("id", Kind::Text),
+    Field::opt_null("vaultId", Kind::Text),
+    Field::opt_null("title", Kind::Text),
+    Field::opt_null("folder", Kind::Text),
+    Field::opt_null("icon", Kind::Text),
+    Field::opt_null("iconColor", Kind::Text),
+    Field::opt_null("ownerNoteId", Kind::Text),
+    Field::opt_null("clock", Kind::Clock),
+    Field::opt_null("deletedAt", Kind::Number),
+];
+
 pub fn read_canvas(parsed: &Object) -> Result<Object, ProjectionError> {
     read_fields("canvas", parsed, CANVAS_FIELDS)
+}
+
+pub(crate) fn read_canvas_for_projection(parsed: &Object) -> Result<Object, ProjectionError> {
+    let view = read_fields("canvas", parsed, CANVAS_META_FIELDS)?;
+    if let Some(scene) = parsed.get("scene")
+        && !scene.is_null()
+        && !scene.is_string()
+    {
+        return Err(ProjectionError::WrongType {
+            item_type: "canvas",
+            field: "scene",
+            expected: "a string",
+            found: match scene {
+                Value::Bool(_) => "a boolean",
+                Value::Number(_) => "a number",
+                Value::Array(_) => "an array",
+                Value::Object(_) => "an object",
+                Value::Null | Value::String(_) => unreachable!(),
+            }
+            .to_owned(),
+        });
+    }
+    Ok(view)
 }
 
 pub fn project_canvas(

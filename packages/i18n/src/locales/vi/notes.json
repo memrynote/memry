@@ -2256,6 +2256,9 @@
       "writing": "Đang viết…",
       "writtenBy": "Do {agent} viết",
       "retry": "Lần chạy gần nhất thất bại · Thử lại",
+      "pausedFailures": "Đã tạm dừng do lỗi lặp lại · Tiếp tục",
+      "pausedRateLimit": "Đã tạm dừng (đạt giới hạn tác nhân) · Tiếp tục",
+      "pausedBudget": "Đã tạm dừng (đạt giới hạn lô) · Tiếp tục",
       "captionOff": "Hãy bật Tóm tắt ghi chú dài trong Cài đặt → AI",
       "captionNoAgent": "Chưa kết nối tác nhân · Cài đặt → AI",
       "unknownAgent": "AI"

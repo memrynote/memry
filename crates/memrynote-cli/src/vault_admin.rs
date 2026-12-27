@@ -7,7 +7,7 @@ use memry_desktop::registry::vault_icon::{self, IconError};
 use memry_desktop::vault::activity::{self, ActivityFilter, ActivityLog};
 use serde_json::{Value, json};
 
-use crate::context::VaultContext;
+use crate::context::{VaultContext, storage_error};
 use crate::output::print;
 use crate::parse::ParsedCli;
 use crate::values::{parse_number, require_first};
@@ -156,11 +156,7 @@ fn run_activity(parsed: &ParsedCli, io: &mut dyn CliIo, vault: &VaultContext) ->
 fn run_locks(parsed: &ParsedCli, io: &mut dyn CliIo, vault: &VaultContext) -> CliResult {
     match parsed.positionals.first().map(String::as_str) {
         Some("list") => {
-            let state = vault
-                .vault
-                .locks()
-                .list()
-                .map_err(|error| CliError(error.to_string()))?;
+            let state = vault.vault.locks().list().map_err(storage_error)?;
             print(
                 io,
                 parsed.json,

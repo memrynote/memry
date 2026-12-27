@@ -887,6 +887,21 @@ public protocol AuthSessionProtocol: AnyObject, Sendable {
     func completeProviderSignIn(idToken: String) async throws  -> ProviderSignInOutcome
     
     /**
+     * The code screen stays open through setup. Back discards the email attempt, not
+     * the device keys or a provider's setup. A failed attempt may already have ended.
+     */
+    func abandonEmailSignIn() throws  -> AuthState
+    
+    /**
+     * Drops a first-device setup that has a setup token and no device yet
+     * (`SetupPending` or `SetupExpired`), so the user can sign in again
+     * without a restart. Only the setup token goes: the device key and any
+     * master key stay. It walks the drawn edges, `SetupTokenExpired` then
+     * `SetupNotRenewable`, rather than adding one.
+     */
+    func abandonSetup() throws  -> AuthState
+    
+    /**
      * Reads the secure store and applies §C.1's restore edge if there is a
      * session to restore.
      *
@@ -1536,6 +1551,35 @@ open func completeProviderSignIn(idToken: String)async throws  -> ProviderSignIn
             liftFunc: FfiConverterTypeProviderSignInOutcome_lift,
             errorHandler: FfiConverterTypeAuthError_lift
         )
+}
+    
+    /**
+     * The code screen stays open through setup. Back discards the email attempt, not
+     * the device keys or a provider's setup. A failed attempt may already have ended.
+     */
+open func abandonEmailSignIn()throws  -> AuthState  {
+    return try  FfiConverterTypeAuthState_lift(try rustCallWithError(FfiConverterTypeAuthError_lift) {
+        uniffiCallStatus in
+    uniffi_memry_core_fn_method_authsession_abandon_email_sign_in(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Drops a first-device setup that has a setup token and no device yet
+     * (`SetupPending` or `SetupExpired`), so the user can sign in again
+     * without a restart. Only the setup token goes: the device key and any
+     * master key stay. It walks the drawn edges, `SetupTokenExpired` then
+     * `SetupNotRenewable`, rather than adding one.
+     */
+open func abandonSetup()throws  -> AuthState  {
+    return try  FfiConverterTypeAuthState_lift(try rustCallWithError(FfiConverterTypeAuthError_lift) {
+        uniffiCallStatus in
+    uniffi_memry_core_fn_method_authsession_abandon_setup(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
 }
     
     /**
@@ -45995,6 +46039,12 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_memry_core_checksum_method_authsession_complete_provider_sign_in() != 35896) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_memry_core_checksum_method_authsession_abandon_email_sign_in() != 9187) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_memry_core_checksum_method_authsession_abandon_setup() != 9884) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_memry_core_checksum_method_authsession_restore() != 7035) {

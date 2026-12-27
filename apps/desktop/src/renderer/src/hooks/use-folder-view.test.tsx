@@ -4,7 +4,12 @@ import { act, renderHook, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type React from 'react'
 import { toast } from 'sonner'
-import { useFolderView, folderViewKeys, resolveViewIndex } from './use-folder-view'
+import {
+  FOLDER_VIEW_BULK_PAGE_SIZE,
+  useFolderView,
+  folderViewKeys,
+  resolveViewIndex
+} from './use-folder-view'
 import type { ViewConfig, ViewScope } from '@memry/contracts/folder-view-api'
 
 const workScope: ViewScope = { kind: 'folder', path: 'Work' }
@@ -754,6 +759,321 @@ describe('useFolderView', () => {
     await waitFor(() => expect(folder.listWithProperties).toHaveBeenCalled())
 
     expect(mocks.onTagNotesChanged).not.toHaveBeenCalled()
+  })
+
+  it('loadAll fetches remaining pages in bulk batches and commits them in one cache write', async () => {
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } }
+    })
+    const wrapper = ({ children }: { children: React.ReactNode }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    )
+    const makeRow = (i: number) => ({
+      id: `bulk-${i}`,
+      path: `notes/Work/note-${i}.md`,
+      title: `Note ${i}`,
+      emoji: null,
+      folder: 'Work',
+      tags: [],
+      created: '2026-01-01T00:00:00.000Z',
+      modified: '2026-01-02T00:00:00.000Z',
+      wordCount: 10,
+      properties: { status: 'draft' }
+    })
+    const allRows = Array.from({ length: 2150 }, (_, i) => makeRow(i))
+    mocks.evaluateFilter.mockReturnValue(true)
+    folder.listWithProperties.mockImplementation(async ({ limit, offset }) => {
+      const slice = allRows.slice(offset, offset + limit)
+      return {
+        notes: slice,
+        hasMore: offset + slice.length < allRows.length,
+        total: allRows.length
+      }
+    })
+
+    const { result } = renderHook(() => useFolderView({ scope: workScope, pageSize: 100 }), {
+      wrapper
+    })
+    await waitFor(() => expect(result.current.isLoading).toBe(false))
+    expect(result.current.notes).toHaveLength(100)
+    expect(result.current.serverTotal).toBe(2150)
+    expect(result.current.hasMore).toBe(true)
+
+    const setDataSpy = vi.spyOn(client, 'setQueryData')
+    await act(async () => {
+      await result.current.loadAll()
+    })
+
+    // 1 initial 100-row call + 3 bulk 1000-row calls (100..1100, 1100..2100, 2100..2150) = 4 total
+    expect(folder.listWithProperties).toHaveBeenCalledTimes(4)
+    expect(folder.listWithProperties).toHaveBeenNthCalledWith(2, {
+      scope: workScope,
+      properties: undefined,
+      limit: FOLDER_VIEW_BULK_PAGE_SIZE,
+      offset: 100
+    })
+    expect(setDataSpy).toHaveBeenCalledTimes(1)
+    expect(result.current.notes).toHaveLength(2150)
+    expect(result.current.hasMore).toBe(false)
+  })
+
+  it('resets isFetchingMore immediately when switching scopes mid-loadAll and returning', async () => {
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } }
+    })
+    const wrapper = ({ children }: { children: React.ReactNode }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    )
+    const otherScope: ViewScope = { kind: 'folder', path: 'Personal' }
+    let releaseBulk: (() => void) | null = null
+
+    folder.listWithProperties.mockImplementation(async ({ scope, offset }) => {
+      const folderPath = scope.kind === 'folder' ? scope.path : ''
+      if (folderPath === 'Work' && offset > 0) {
+        await new Promise<void>((resolve) => {
+          releaseBulk = resolve
+        })
+      }
+      return {
+        notes: [
+          {
+            id: `${folderPath}-${offset}`,
+            path: `${folderPath}/note-${offset}.md`,
+            title: `Note ${offset}`,
+            emoji: null,
+            folder: folderPath,
+            tags: [],
+            created: '2026-01-01T00:00:00.000Z',
+            modified: '2026-01-02T00:00:00.000Z',
+            wordCount: 10,
+            properties: {}
+          }
+        ],
+        hasMore: offset === 0,
+        total: 2
+      }
+    })
+
+    const { result, rerender } = renderHook(
+      ({ scope }: { scope: ViewScope }) => useFolderView({ scope, pageSize: 1 }),
+      { wrapper, initialProps: { scope: workScope } }
+    )
+    await waitFor(() => expect(result.current.isLoading).toBe(false))
+
+    let pendingLoad!: Promise<unknown>
+    act(() => {
+      pendingLoad = result.current.loadAll()
+    })
+    await waitFor(() => expect(result.current.isFetchingMore).toBe(true))
+
+    // Switching scopes while loadAll is in flight must immediately clear isFetchingMore.
+    rerender({ scope: otherScope })
+    await waitFor(() => expect(result.current.isLoading).toBe(false))
+    expect(result.current.isFetchingMore).toBe(false)
+
+    // Switching back before the old promise settles must NOT re-stick isFetchingMore.
+    rerender({ scope: workScope })
+    expect(result.current.isFetchingMore).toBe(false)
+
+    await act(async () => {
+      releaseBulk?.()
+      await pendingLoad
+    })
+    expect(result.current.isFetchingMore).toBe(false)
+  })
+
+  it('retries loadAll cleanly when a concurrent loadMore shifts the cache mid-flight', async () => {
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } }
+    })
+    const wrapper = ({ children }: { children: React.ReactNode }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    )
+    const allRows = Array.from({ length: 150 }, (_, i) => ({
+      id: `retry-${i}`,
+      path: `Work/note-${i}.md`,
+      title: `Note ${i}`,
+      emoji: null,
+      folder: 'Work',
+      tags: [],
+      created: '2026-01-01T00:00:00.000Z',
+      modified: '2026-01-02T00:00:00.000Z',
+      wordCount: 10,
+      properties: {}
+    }))
+    mocks.evaluateFilter.mockReturnValue(true)
+    let injectedConflict = false
+    let releaseFirstBulk: (() => void) | null = null
+
+    folder.listWithProperties.mockImplementation(async ({ limit, offset }) => {
+      if (limit === FOLDER_VIEW_BULK_PAGE_SIZE && !injectedConflict) {
+        injectedConflict = true
+        await new Promise<void>((resolve) => {
+          releaseFirstBulk = resolve
+        })
+      }
+      const slice = allRows.slice(offset, offset + limit)
+      return {
+        notes: slice,
+        hasMore: offset + slice.length < allRows.length,
+        total: allRows.length
+      }
+    })
+
+    const { result } = renderHook(() => useFolderView({ scope: workScope, pageSize: 50 }), {
+      wrapper
+    })
+    await waitFor(() => expect(result.current.isLoading).toBe(false))
+    expect(result.current.notes).toHaveLength(50)
+
+    let loadAllPromise!: Promise<unknown[]>
+    act(() => {
+      loadAllPromise = result.current.loadAll()
+    })
+    await waitFor(() => expect(releaseFirstBulk).not.toBeNull())
+
+    // Concurrent loadMore appends page 2 (50..100) while loadAll's first attempt is in flight.
+    await act(async () => {
+      await result.current.loadMore()
+    })
+    await waitFor(() => expect(result.current.notes).toHaveLength(100))
+
+    await act(async () => {
+      releaseFirstBulk?.()
+      await loadAllPromise
+    })
+
+    await waitFor(() => expect(result.current.notes).toHaveLength(150))
+    expect(result.current.hasMore).toBe(false)
+  })
+
+  it('deduplicates concurrent loadAll calls and keeps callback identity stable across fresh scope literals', async () => {
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } }
+    })
+    const wrapper = ({ children }: { children: React.ReactNode }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    )
+    const allRows = Array.from({ length: 150 }, (_, i) => ({
+      id: `dedup-${i}`,
+      path: `Work/note-${i}.md`,
+      title: `Note ${i}`,
+      emoji: null,
+      folder: 'Work',
+      tags: [],
+      created: '2026-01-01T00:00:00.000Z',
+      modified: '2026-01-02T00:00:00.000Z',
+      wordCount: 10,
+      properties: {}
+    }))
+    mocks.evaluateFilter.mockReturnValue(true)
+    let releaseBulk: (() => void) | null = null
+    folder.listWithProperties.mockImplementation(async ({ limit, offset }) => {
+      if (offset > 0) {
+        await new Promise<void>((resolve) => {
+          releaseBulk = resolve
+        })
+      }
+      const slice = allRows.slice(offset, offset + limit)
+      return {
+        notes: slice,
+        hasMore: offset + slice.length < allRows.length,
+        total: allRows.length
+      }
+    })
+
+    const { result, rerender } = renderHook(
+      ({ path }: { path: string }) =>
+        useFolderView({ scope: { kind: 'folder', path }, pageSize: 50 }),
+      { wrapper, initialProps: { path: 'Work' } }
+    )
+    await waitFor(() => expect(result.current.isLoading).toBe(false))
+    const firstLoadAllRef = result.current.loadAll
+
+    // Re-rendering with a fresh `{ kind: 'folder', path: 'Work' }` literal preserves loadAll identity.
+    rerender({ path: 'Work' })
+    expect(result.current.loadAll).toBe(firstLoadAllRef)
+
+    // Calling loadAll concurrently returns the exact same in-flight promise without cancelling itself.
+    let p1!: Promise<unknown[]>
+    let p2!: Promise<unknown[]>
+    act(() => {
+      p1 = result.current.loadAll()
+      p2 = result.current.loadAll()
+    })
+    expect(p2).toBe(p1)
+    await waitFor(() => expect(releaseBulk).not.toBeNull())
+
+    await act(async () => {
+      releaseBulk?.()
+      await p1
+    })
+
+    // Exactly 1 initial 50-row call + 1 bulk call (50..150) = 2 calls total.
+    expect(folder.listWithProperties).toHaveBeenCalledTimes(2)
+    await waitFor(() => expect(result.current.notes).toHaveLength(150))
+    expect(result.current.hasMore).toBe(false)
+  })
+
+  it('preserves andTags on multi-tag ViewScope in loadAll and cancels when andTags changes', async () => {
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } }
+    })
+    const wrapper = ({ children }: { children: React.ReactNode }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    )
+    const allRows = Array.from({ length: 150 }, (_, i) => ({
+      id: `andtag-${i}`,
+      path: `Work/note-${i}.md`,
+      title: `Note ${i}`,
+      emoji: null,
+      folder: 'Work',
+      tags: ['work', 'urgent'],
+      created: '2026-01-01T00:00:00.000Z',
+      modified: '2026-01-02T00:00:00.000Z',
+      wordCount: 10,
+      properties: {}
+    }))
+    mocks.evaluateFilter.mockReturnValue(true)
+    folder.listWithProperties.mockImplementation(async ({ limit, offset }) => {
+      const slice = allRows.slice(offset, offset + limit)
+      return {
+        notes: slice,
+        hasMore: offset + slice.length < allRows.length,
+        total: allRows.length
+      }
+    })
+
+    const { result, rerender } = renderHook(
+      ({ andTags }: { andTags?: string[] }) =>
+        useFolderView({ scope: { kind: 'tag', tag: 'work', andTags }, pageSize: 50 }),
+      { wrapper, initialProps: { andTags: ['urgent'] as string[] | undefined } }
+    )
+    await waitFor(() => expect(result.current.isLoading).toBe(false))
+    expect(result.current.notes).toHaveLength(50)
+    const loadAllRef = result.current.loadAll
+
+    // Re-rendering with equivalent fresh andTags array keeps loadAll identity stable.
+    rerender({ andTags: ['urgent'] })
+    expect(result.current.loadAll).toBe(loadAllRef)
+
+    await act(async () => {
+      await result.current.loadAll()
+    })
+
+    expect(folder.listWithProperties).toHaveBeenLastCalledWith({
+      scope: { kind: 'tag', tag: 'work', andTags: ['urgent'] },
+      properties: undefined,
+      limit: FOLDER_VIEW_BULK_PAGE_SIZE,
+      offset: 50
+    })
+    await waitFor(() => expect(result.current.notes).toHaveLength(150))
+    expect(result.current.hasMore).toBe(false)
+
+    // Dropping andTags switches scope key (`tag:work+urgent` -> `tag:work`) and updates loadAll identity.
+    rerender({ andTags: undefined })
+    expect(result.current.loadAll).not.toBe(loadAllRef)
+    expect(result.current.isFetchingMore).toBe(false)
   })
 })
 

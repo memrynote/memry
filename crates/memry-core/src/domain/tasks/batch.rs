@@ -25,9 +25,10 @@ use crate::sync::field_merge::TASK_SYNCABLE_FIELDS;
 use crate::sync::{outbox, versioned};
 
 use super::super::notes::{clock_in, failed, insert_local, iso, tombstone_local};
+use super::super::projects;
 use super::super::recreate::write_over_tombstone;
 use super::create::seeded;
-use super::model::{find_live, new_task_id};
+use super::model::{ProjectStatuses, find_live, new_task_id};
 use super::structure::{SubtaskDisposal, delete_in};
 use super::{ITEM_TYPE, UNCLOCKED_LISTS, edit_merged_in};
 
@@ -92,6 +93,8 @@ pub(super) struct Batch<'c> {
     device_id: String,
     now_ms: i64,
     write: TaskWrite,
+    statuses: HashMap<String, ProjectStatuses>,
+    all_statuses_loaded: bool,
 }
 
 impl<'c> Batch<'c> {
@@ -105,7 +108,41 @@ impl<'c> Batch<'c> {
             device_id: device_id.to_owned(),
             now_ms,
             write: TaskWrite::default(),
+            statuses: HashMap::new(),
+            all_statuses_loaded: false,
         })
+    }
+
+    /// Cached statuses for `project_id`. Loads one project on the first miss
+    /// and all live projects in one query if a batch spans multiple projects.
+    pub(super) fn project_statuses(
+        &mut self,
+        project_id: &str,
+    ) -> Result<ProjectStatuses, StorageError> {
+        if let Some(cached) = self.statuses.get(project_id) {
+            return Ok(cached.clone());
+        }
+        if self.all_statuses_loaded {
+            return Ok(ProjectStatuses::default());
+        }
+        if self.statuses.is_empty() {
+            let loaded = ProjectStatuses::load(&self.tx, project_id)?;
+            self.statuses.insert(project_id.to_owned(), loaded.clone());
+            return Ok(loaded);
+        }
+        let mut grouped: HashMap<String, Vec<projects::Status>> = HashMap::new();
+        for status in projects::all_statuses(&self.tx)? {
+            grouped
+                .entry(status.project_id.clone())
+                .or_default()
+                .push(status);
+        }
+        self.statuses = grouped
+            .into_iter()
+            .map(|(pid, list)| (pid, ProjectStatuses::from_list(list)))
+            .collect();
+        self.all_statuses_loaded = true;
+        Ok(self.statuses.get(project_id).cloned().unwrap_or_default())
     }
 
     pub(super) fn conn(&self) -> &Connection {

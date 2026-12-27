@@ -287,6 +287,7 @@ fn a_first_turn_titles_the_conversation_with_a_tool_free_claude_run() {
             "stream-json",
             "--include-partial-messages",
             "--verbose",
+            "--strict-mcp-config",
             "--no-session-persistence",
             "--tools",
             "",

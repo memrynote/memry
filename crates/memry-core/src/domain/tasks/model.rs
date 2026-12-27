@@ -64,11 +64,16 @@ pub fn status_kind(status: &Status) -> StatusKind {
 }
 
 /// One project's statuses in `position` order, with desktop's pickers.
+#[derive(Clone, Default)]
 pub(super) struct ProjectStatuses(Vec<Status>);
 
 impl ProjectStatuses {
     pub(super) fn load(conn: &Connection, project_id: &str) -> Result<Self, StorageError> {
         projects::statuses(conn, project_id).map(Self)
+    }
+
+    pub(super) fn from_list(statuses: Vec<Status>) -> Self {
+        Self(statuses)
     }
 
     pub(super) fn find(&self, status_id: &str) -> Option<&Status> {

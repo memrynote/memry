@@ -18,9 +18,9 @@
 //!   the next save writes a new document) where Electron reports it unreadable.
 //! - a scene that is not a JSON object is refused, not written as an empty board.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 use memry_core::api::canvas::Canvases;
 use memry_core::api::errors::{AuthError, StorageError};
@@ -37,12 +37,14 @@ use memry_core::seams::secure_store::SecureStore;
 use memry_core::storage::Db;
 use rusqlite::Connection;
 
+use super::cache::SaveCache;
+use super::file_hash::FileFingerprint;
 use super::files::{self, FileRow};
 use super::reconcile::now_ms;
 use super::scene_file::{
     CanvasDocument, Expect, ReadError, WriteError, allocate_canvas_path, folder_of_canvas_path,
     list_canvas_files, portable_canvas_folder, read_canvas_file, resolve_canvas_file,
-    write_canvas_file,
+    write_canvas_file_with_stat,
 };
 pub use super::views::{
     CanvasCreateInput, CanvasSummaryView, CanvasUpdateInput, CanvasView, Update, Written,
@@ -90,9 +92,7 @@ pub struct CanvasService {
     pub(super) canvases: Arc<Canvases>,
     pub(super) index: Db,
     pub(super) trash: Trash,
-    /// Maps `canvas_id -> (file_sha256, read_token)` so saves over an unchanged file skip
-    /// re-parsing the on-disk `.excalidraw` JSON to recompute `read_token`.
-    token_cache: Mutex<HashMap<String, (String, String)>>,
+    cache: SaveCache,
 }
 
 impl CanvasService {
@@ -102,29 +102,47 @@ impl CanvasService {
             canvases,
             index,
             trash,
-            token_cache: Mutex::new(HashMap::new()),
+            cache: SaveCache::default(),
         }
     }
 
     pub(super) fn cached_token(&self, canvas_id: &str, file_sha256: &str) -> Option<String> {
-        let guard = self.token_cache.lock().unwrap_or_else(|e| e.into_inner());
-        guard
-            .get(canvas_id)
-            .filter(|(sha, _)| sha == file_sha256)
-            .map(|(_, token)| token.clone())
+        self.cache.token(canvas_id, file_sha256)
     }
 
     pub(super) fn cache_token(&self, canvas_id: &str, file_sha256: &str, token: &str) {
-        let mut guard = self.token_cache.lock().unwrap_or_else(|e| e.into_inner());
-        guard.insert(
-            canvas_id.to_owned(),
-            (file_sha256.to_owned(), token.to_owned()),
-        );
+        self.cache.set_token(canvas_id, file_sha256, token);
+    }
+
+    pub(super) fn cached_file_fp(
+        &self,
+        canvas_id: &str,
+        path: &str,
+        file_sha256: &str,
+    ) -> Option<FileFingerprint> {
+        self.cache.file_fp(canvas_id, path, file_sha256)
+    }
+
+    pub(super) fn cached_record_sha(
+        &self,
+        canvas_id: &str,
+        stamp: &canvas::RecordStamp,
+    ) -> Option<String> {
+        self.cache.record_sha(canvas_id, stamp)
+    }
+
+    pub(super) fn cache_saved_state(
+        &self,
+        canvas_id: &str,
+        file: Option<(&str, &str, Option<FileFingerprint>)>,
+        token: Option<(&str, &str)>,
+        record: Option<(canvas::RecordStamp, &str)>,
+    ) {
+        self.cache.update(canvas_id, file, token, record);
     }
 
     pub(super) fn invalidate_token(&self, canvas_id: &str) {
-        let mut guard = self.token_cache.lock().unwrap_or_else(|e| e.into_inner());
-        guard.remove(canvas_id);
+        self.cache.invalidate(canvas_id);
     }
 
     /// The canvases of `open`, written under the device identity in `store`.
@@ -254,7 +272,8 @@ impl CanvasService {
         )?;
         let folder = folder_of_canvas_path(&path);
         let text = with_file_meta(&scene, &meta(&id, now_ms, now_ms));
-        let sha256 = write_canvas_file(&self.vault, &path, &text, Expect::New)?;
+        let (sha256, fp) =
+            write_canvas_file_with_stat(&self.vault, &path, &text, Expect::New, None)?;
         let record = NewCanvas {
             id: Some(&id),
             scene: Some(&scene),
@@ -269,16 +288,21 @@ impl CanvasService {
             now_ms,
         )
         .inspect_err(|_| self.discard(&path, &sha256))?;
+        let record_sha = files::scene_sha256(&saved.canvas.scene);
         let row = FileRow {
-            path,
+            path: path.clone(),
             sha256: sha256.clone(),
-            record_sha256: Some(files::scene_sha256(&saved.canvas.scene)),
+            record_sha256: Some(record_sha.clone()),
         };
         files::put(conn, &id, &row, now_ms)?;
+        let stamp = canvas::record_stamp(conn, &id)?;
         let out = written(saved.canvas, strip_file_meta(&text), saved.sync);
-        if let Some(token) = out.canvas.sha256.as_deref() {
-            self.cache_token(&id, &sha256, token);
-        }
+        self.cache_saved_state(
+            &id,
+            Some((&path, &sha256, fp)),
+            out.canvas.sha256.as_deref().map(|t| (sha256.as_str(), t)),
+            stamp.map(|s| (s, record_sha.as_str())),
+        );
         Ok(out)
     }
 
@@ -322,7 +346,8 @@ impl CanvasService {
             let title = source.title.as_ref().map(|_| file_stem(&path));
             let copy_id = canvas::new_id();
             let text = with_file_meta(&scene, &meta(&copy_id, now_ms, now_ms));
-            let sha256 = write_canvas_file(&self.vault, &path, &text, Expect::New)?;
+            let (sha256, fp) =
+                write_canvas_file_with_stat(&self.vault, &path, &text, Expect::New, None)?;
             let copy = CanvasCopy {
                 title: title.as_deref(),
                 id: Some(&copy_id),
@@ -341,16 +366,21 @@ impl CanvasService {
                 self.discard(&path, &sha256);
                 return Ok(None);
             };
+            let record_sha = files::scene_sha256(&saved.canvas.scene);
             let row = FileRow {
-                path,
+                path: path.clone(),
                 sha256: sha256.clone(),
-                record_sha256: Some(files::scene_sha256(&saved.canvas.scene)),
+                record_sha256: Some(record_sha.clone()),
             };
             files::put(conn, &copy_id, &row, now_ms)?;
+            let stamp = canvas::record_stamp(conn, &copy_id)?;
             let out = written(saved.canvas, strip_file_meta(&text), saved.sync);
-            if let Some(token) = out.canvas.sha256.as_deref() {
-                self.cache_token(&copy_id, &sha256, token);
-            }
+            self.cache_saved_state(
+                &copy_id,
+                Some((&path, &sha256, fp)),
+                out.canvas.sha256.as_deref().map(|t| (sha256.as_str(), t)),
+                stamp.map(|s| (s, record_sha.as_str())),
+            );
             Ok(Some(out))
         })?;
         if let Some(copy) = &copy {
@@ -464,10 +494,16 @@ impl CanvasService {
         id: &str,
         refs: &[CanvasEntityRef],
         edges_list: &[CanvasEntityEdge],
+        highlight_ids: &std::collections::BTreeSet<String>,
     ) -> Result<(), CanvasError> {
-        Ok(self
-            .index
-            .call_blocking(|index| edges::rewrite_extracted(index, id, refs, edges_list))?)
+        Ok(self.index.call_blocking(|index| {
+            edges::rewrite_extracted(index, id, refs, edges_list)?;
+            memry_core::domain::search::pdf_highlights::replace_canvas_refs_if_changed(
+                index,
+                id,
+                highlight_ids,
+            )
+        })?)
     }
 }
 

@@ -13,8 +13,14 @@ struct InboxDetailContent: View {
     let store: InboxStore
     let editable: Bool
 
+    @Environment(\.displayScale) private var displayScale
+    @State private var loadedHero: (url: URL, maxPixels: Int, image: UIImage?)?
+
     private var meta: [String: Any] { InboxMeta.metadata(item) }
     private var file: URL? { store.localFile(item.attachmentPath) }
+    private var heroMaxPixels: Int {
+        ImageDownsampler.pixelSize(points: Tokens.Size.reading, scale: displayScale)
+    }
 
     var body: some View {
         switch item.itemType {
@@ -35,13 +41,22 @@ struct InboxDetailContent: View {
 
     private var linkBody: some View {
         let article = ["full", "partial"].contains(meta["extractionStatus"] as? String ?? "")
+        let localHero = store.localFile(item.thumbnailPath)
+        let thumbnail: UIImage? = localHero.flatMap { url in
+            if let loadedHero, loadedHero.url == url, loadedHero.maxPixels == heroMaxPixels {
+                return loadedHero.image
+            }
+            return ImageThumbnailCache.shared.cached(url: url, maxPixelSize: heroMaxPixels)
+        }
+        let localFailed = localHero.map { url in
+            loadedHero?.url == url && loadedHero?.maxPixels == heroMaxPixels && loadedHero?.image == nil
+        } ?? false
+        // Desktop downloads the hero beside its own copy only; the
+        // synced `heroImage` address stands in on this device.
+        let remote = (meta["heroImage"] as? String).flatMap(URL.init(string:)).flatMap { $0.scheme == "https" ? $0 : nil }
+        let hasHero = (localHero != nil && !localFailed) || remote != nil
         return VStack(alignment: .leading, spacing: Tokens.Space.inset) {
             VStack(alignment: .leading, spacing: 0) {
-                let thumbnail = store.localFile(item.thumbnailPath).flatMap { UIImage(contentsOfFile: $0.path) }
-                // Desktop downloads the hero beside its own copy only; the
-                // synced `heroImage` address stands in on this device.
-                let remote = (meta["heroImage"] as? String).flatMap(URL.init(string:)).flatMap { $0.scheme == "https" ? $0 : nil }
-                let hasHero = thumbnail != nil || remote != nil
                 // Paper 10's hero: the page image with its headline. Without an
                 // image the headline moves into the card instead of sitting on
                 // an empty 180pt block.
@@ -52,7 +67,7 @@ struct InboxDetailContent: View {
                         .overlay {
                             if let thumbnail {
                                 Image(uiImage: thumbnail).resizable().scaledToFill()
-                            } else {
+                            } else if localHero == nil || localFailed {
                                 AsyncImage(url: remote) { $0.resizable().scaledToFill() } placeholder: { EmptyView() }
                             }
                         }
@@ -100,6 +115,15 @@ struct InboxDetailContent: View {
             .overlay {
                 RoundedRectangle(cornerRadius: Tokens.Radius.card).strokeBorder(Tokens.Line.border.color, lineWidth: Tokens.Size.hairline)
             }
+            .task(id: HeroTaskKey(url: localHero, maxPixels: heroMaxPixels)) {
+                guard let url = localHero else {
+                    loadedHero = nil
+                    return
+                }
+                let decoded = await ImageThumbnailCache.shared.load(url: url, maxPixelSize: heroMaxPixels)
+                guard !Task.isCancelled else { return }
+                loadedHero = (url, heroMaxPixels, decoded)
+            }
             if article, let text = item.content, !text.isEmpty {
                 Text(InboxCopy.savedArticle)
                     .font(Tokens.Typography.caption.font.weight(.semibold))
@@ -120,8 +144,10 @@ struct InboxDetailContent: View {
 
     private var imageBody: some View {
         VStack(alignment: .leading, spacing: Tokens.Space.inset) {
-            if let file, let image = UIImage(contentsOfFile: file.path) {
-                InboxZoomableImage(image: image)
+            if let file {
+                InboxLocalZoomableImage(file: file) {
+                    fileElsewhere
+                }
             } else {
                 fileElsewhere
             }
@@ -279,6 +305,10 @@ struct InboxDetailContent: View {
             }
         }
     }
+    private struct HeroTaskKey: Equatable {
+        let url: URL?
+        let maxPixels: Int
+    }
 }
 
 /// An image that zooms with a pinch and opens full screen on tap (Paper 12).
@@ -314,5 +344,40 @@ struct InboxZoomableImage: View {
                     .padding(Tokens.Space.inset)
                 }
             }
+    }
+}
+
+/// Decodes an inbox image attachment off `@MainActor` capped at zoomable screen
+/// resolution before handing it to ``InboxZoomableImage``.
+private struct InboxLocalZoomableImage<Fallback: View>: View {
+    let file: URL
+    @ViewBuilder let fallback: () -> Fallback
+
+    @State private var loaded: (url: URL, image: UIImage?)?
+
+    private var maxPixels: Int { ImageDownsampler.maxZoomablePixelSize }
+
+    var body: some View {
+        Group {
+            if let cached = currentImage {
+                InboxZoomableImage(image: cached)
+            } else if let loaded, loaded.url == file, loaded.image == nil {
+                fallback()
+            } else {
+                RoundedRectangle(cornerRadius: Tokens.Radius.card)
+                    .fill(Tokens.Canvas.surface.color)
+                    .frame(height: 200)
+            }
+        }
+        .task(id: file) {
+            let decoded = await ImageThumbnailCache.shared.load(url: file, maxPixelSize: maxPixels)
+            guard !Task.isCancelled else { return }
+            loaded = (file, decoded)
+        }
+    }
+
+    private var currentImage: UIImage? {
+        if let loaded, loaded.url == file { return loaded.image }
+        return ImageThumbnailCache.shared.cached(url: file, maxPixelSize: maxPixels)
     }
 }

@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { createRef } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { getI18n } from 'react-i18next'
 import { toast } from 'sonner'
 import type * as Bindings from '../../../../generated/bindings'
 import type * as IpcBinary from '@/lib/ipc-binary'
@@ -117,33 +118,41 @@ async function submitPrompt(): Promise<void> {
   })
 }
 
-async function openSettingsMenu(): Promise<void> {
-  // The composer schedules an editor focus on mount; let it land before the
-  // menu opens, or it fires mid-interaction and Radix closes the submenu.
-  await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 30))
-  })
-  fireEvent.pointerDown(screen.getByTestId('agent-model-trigger'))
-  await screen.findByRole('menuitem', { name: /web search/i })
-  // Opening also kicks off the model/local-provider loads; settle them before
-  // touching submenus so data landing mid-interaction can't detach content.
+// The composer schedules an editor focus on mount; let it land before a panel
+// opens, or it fires mid-interaction and Radix closes the panel.
+async function settleMountFocus(): Promise<void> {
+  await waitFor(() => expect(document.body).not.toHaveFocus())
+}
+
+async function openAddMenu(): Promise<void> {
+  await settleMountFocus()
+  fireEvent.pointerDown(screen.getByRole('button', { name: 'Add to message' }))
+  await screen.findByRole('menuitemcheckbox', { name: /web search/i })
+}
+
+async function openModelPicker(): Promise<void> {
+  await settleMountFocus()
+  fireEvent.click(screen.getByTestId('agent-model-trigger'))
+  await screen.findByTestId('agent-model-picker')
+  // Opening also loads the live catalogues; settle them before touching rows.
   await act(async () => {})
 }
 
-// Radix SubTrigger opens on click when the event carries no mouse pointerType,
-// which is exactly what jsdom produces (same trick as dropdown-menu.test.tsx).
-function openSubmenu(trigger: HTMLElement): void {
-  fireEvent.click(trigger)
+function pickProvider(name: string): void {
+  // Radix tabs select on mouse down.
+  fireEvent.mouseDown(screen.getByRole('tab', { name }))
 }
 
-async function openModelSubmenu(): Promise<void> {
-  await openSettingsMenu()
-  openSubmenu(screen.getByTestId('agent-model-submenu-trigger'))
-  await screen.findByPlaceholderText('Search models…')
+function pickModel(name: string): void {
+  fireEvent.click(screen.getByRole('radio', { name }))
 }
 
-function closeMenus(): void {
-  fireEvent.keyDown(document, { key: 'Escape' })
+function setEffort(...keys: string[]): void {
+  const slider = screen.getByRole('slider', { name: 'Effort' })
+  for (const key of keys) fireEvent.keyDown(slider, { key })
+}
+
+function closePanel(): void {
   fireEvent.keyDown(document, { key: 'Escape' })
 }
 
@@ -291,10 +300,8 @@ describe('Composer', () => {
 
     expect(container.firstElementChild).not.toHaveClass('border-t')
     expect(screen.getByRole('textbox')).toHaveClass('!min-h-9')
-    expect(screen.getByTestId('agent-model-trigger')).toHaveTextContent('Opus · Extra High')
-    expect(screen.getByRole('button', { name: 'Mention a note, task, or event' })).toHaveClass(
-      'size-7'
-    )
+    expect(screen.getByTestId('agent-model-trigger')).toHaveTextContent('OpusExtra High')
+    expect(screen.getByRole('button', { name: 'Add to message' })).toBeEnabled()
     // The send button only appears once the prompt has text; the mic owns the
     // slot at rest.
     expect(screen.queryByRole('button', { name: 'Send' })).not.toBeInTheDocument()
@@ -420,42 +427,28 @@ describe('Composer', () => {
     expect(await screen.findByRole('button', { name: 'Start voice dictation' })).toBeInTheDocument()
   })
 
-  it('opens the composer settings menu from the model summary', async () => {
+  it('shows only the content of the next message at rest', () => {
     renderComposer('conversation-1')
 
-    const trigger = screen.getByTestId('agent-model-trigger')
-    expect(trigger).not.toHaveClass('border')
-    expect(trigger).toHaveClass('hover:bg-accent')
-    expect(trigger).toHaveClass('rounded-md')
-    expect(trigger).toHaveClass('data-[state=open]:bg-accent')
-
-    await openSettingsMenu()
-
-    expect(screen.getByRole('menuitem', { name: /web search/i })).toBeInTheDocument()
-    expect(screen.getByRole('menuitem', { name: /include current note/i })).toBeInTheDocument()
-    expect(screen.getByRole('menuitem', { name: /^access/i })).toHaveTextContent('Vault only')
-    expect(screen.getByRole('menuitem', { name: /^effort/i })).toHaveTextContent('Extra High')
-    expect(screen.getByTestId('agent-model-submenu-trigger')).toHaveTextContent('Opus')
-    expect(screen.queryByText('Provider')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('agent-composer-chips')).not.toBeInTheDocument()
+    expect(screen.queryByText('Computer access')).not.toBeInTheDocument()
+    expect(screen.queryByText('Web search')).not.toBeInTheDocument()
   })
 
-  it('passes selected access mode and web search intent with the prompt', async () => {
+  it('shows granted access as chips, sends it, and takes it back from the chip', async () => {
     renderComposer('conversation-1')
 
-    await openSettingsMenu()
-    fireEvent.click(screen.getByRole('menuitem', { name: /web search/i }))
-    openSubmenu(screen.getByRole('menuitem', { name: /^access/i }))
-    fireEvent.click(await screen.findByRole('menuitem', { name: 'Computer access' }))
-    closeMenus()
-
-    await waitFor(() =>
-      expect(screen.queryByRole('menuitem', { name: /web search/i })).not.toBeInTheDocument()
-    )
+    await openAddMenu()
+    fireEvent.click(screen.getByRole('menuitemcheckbox', { name: /web search/i }))
+    await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument())
+    await openAddMenu()
+    fireEvent.click(screen.getByRole('menuitemcheckbox', { name: /computer access/i }))
+    await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument())
 
     await setPromptText('check the launch page')
     await submitPrompt()
 
-    expect(mockSendTurn).toHaveBeenCalledWith({
+    expect(mockSendTurn).toHaveBeenLastCalledWith({
       conversationId: 'conversation-1',
       sourceWindowId: 'window-1',
       text: 'check the launch page',
@@ -463,111 +456,93 @@ describe('Composer', () => {
       backendOptions: { backend: 'claude_cli', claudeEffort: 'xhigh', model: 'opus' },
       permissions: { accessMode: 'computer_access', webSearchEnabled: true }
     })
-  })
 
-  it('shows Claude effort options in the effort submenu and updates the summary', async () => {
-    renderComposer('conversation-1')
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Web search' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Computer access' }))
+    await setPromptText('stay in the vault')
+    await submitPrompt()
 
-    await openSettingsMenu()
-    openSubmenu(screen.getByRole('menuitem', { name: /^effort/i }))
-
-    expect(
-      await screen.findByRole('menuitem', { name: 'Extra High (default)' })
-    ).toBeInTheDocument()
-    expect(screen.queryByRole('menuitem', { name: 'Ultrathink' })).not.toBeInTheDocument()
-
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Low' }))
-    closeMenus()
-
-    await waitFor(() =>
-      expect(screen.getByTestId('agent-model-trigger')).toHaveTextContent('Opus · Low')
+    expect(mockSendTurn).toHaveBeenLastCalledWith(
+      expect.objectContaining({ text: 'stay in the vault', permissions: undefined })
     )
   })
 
-  it('passes the selected Claude effort with the prompt', async () => {
+  it('opens the mention picker from the add menu', async () => {
     renderComposer('conversation-1')
 
-    await openSettingsMenu()
-    openSubmenu(screen.getByRole('menuitem', { name: /^effort/i }))
-    fireEvent.click(await screen.findByRole('menuitem', { name: 'Low' }))
-    closeMenus()
+    await openAddMenu()
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Mention a note, task, or event' }))
 
-    await setPromptText('quick answer')
-    await submitPrompt()
-
-    expect(mockSendTurn).toHaveBeenCalledWith({
-      conversationId: 'conversation-1',
-      sourceWindowId: 'window-1',
-      text: 'quick answer',
-      attachments: [],
-      backendOptions: { backend: 'claude_cli', claudeEffort: 'low', model: 'opus' }
-    })
+    await waitFor(() => expect(screen.getByRole('textbox')).toHaveTextContent('@'))
+    await waitFor(() => expect(screen.getByRole('textbox')).toHaveFocus())
   })
 
-  it('persists the effort pick across composer instances', async () => {
+  it('names the Claude effort on the slider and in the summary, and sends it', async () => {
     const first = renderComposer('conversation-1')
 
-    await openSettingsMenu()
-    openSubmenu(screen.getByRole('menuitem', { name: /^effort/i }))
-    fireEvent.click(await screen.findByRole('menuitem', { name: 'Low' }))
-    closeMenus()
+    await openModelPicker()
+    expect(screen.getByRole('slider', { name: 'Effort' })).toHaveAttribute(
+      'aria-valuetext',
+      'Extra High'
+    )
+    setEffort('Home')
+    expect(screen.getByRole('slider', { name: 'Effort' })).toHaveAttribute('aria-valuetext', 'Low')
+    closePanel()
+
+    expect(screen.getByTestId('agent-model-trigger')).toHaveTextContent('OpusLow')
+    await setPromptText('quick answer')
+    await submitPrompt()
+    expect(mockSendTurn).toHaveBeenCalledWith(
+      expect.objectContaining({
+        backendOptions: { backend: 'claude_cli', claudeEffort: 'low', model: 'opus' }
+      })
+    )
+
     first.unmount()
-
     renderComposer('conversation-1')
-
-    expect(screen.getByTestId('agent-model-trigger')).toHaveTextContent('Opus · Low')
+    expect(screen.getByTestId('agent-model-trigger')).toHaveTextContent('OpusLow')
   })
 
   it('passes the selected Claude model with the prompt', async () => {
     renderComposer('conversation-1')
 
-    await openModelSubmenu()
-    expect(screen.queryByRole('menuitem', { name: 'Default' })).not.toBeInTheDocument()
-    fireEvent.click(await screen.findByRole('menuitem', { name: 'Sonnet' }))
+    await openModelPicker()
+    expect(screen.getByRole('radio', { name: 'Opus' })).toBeChecked()
+    pickModel('Sonnet')
+    expect(screen.getByRole('radio', { name: 'Sonnet' })).toBeChecked()
+    closePanel()
 
     await setPromptText('deep answer')
     await submitPrompt()
 
-    expect(mockSendTurn).toHaveBeenCalledWith({
-      conversationId: 'conversation-1',
-      sourceWindowId: 'window-1',
-      text: 'deep answer',
-      attachments: [],
-      backendOptions: { backend: 'claude_cli', claudeEffort: 'xhigh', model: 'sonnet' }
-    })
+    expect(mockSendTurn).toHaveBeenCalledWith(
+      expect.objectContaining({
+        backendOptions: { backend: 'claude_cli', claudeEffort: 'xhigh', model: 'sonnet' }
+      })
+    )
   })
 
-  it('shows a setup row instead of models for an unavailable CLI provider', async () => {
-    mockUseAgentOptional.mockReturnValue({
-      state: {
-        inFlight: {},
-        conversations: {},
-        backendStatuses: {
-          ...readyBackendStatuses,
-          codex_cli: {
-            backend: 'codex_cli',
-            available: false,
-            reason: 'missing_binary',
-            detail: 'Install Codex CLI.'
-          }
-        }
-      },
-      createConversation: mockCreateConversation,
-      sendTurn: mockSendTurn,
-      cancelTurn: mockCancelTurn
-    })
+  it('anchors the model picker to the composer box, so it opens above the draft', async () => {
+    renderComposer('conversation-1')
+    vi.spyOn(screen.getByTestId('agent-composer-box'), 'getBoundingClientRect').mockReturnValue(
+      new DOMRect(700, 500, 304, 136)
+    )
+
+    await openModelPicker()
+
+    const positioned = screen.getByTestId('agent-model-picker').parentElement
+    await waitFor(() =>
+      expect(positioned?.style.getPropertyValue('--radix-popper-anchor-width')).toBe('304px')
+    )
+  })
+
+  it('leaves an unavailable CLI out of the tabs and offers to connect it', async () => {
     renderComposer('conversation-1')
 
-    await openModelSubmenu()
+    await openModelPicker()
 
-    expect(await screen.findByRole('menuitem', { name: 'Sonnet' })).toBeInTheDocument()
-    expect(screen.getByText('Codex')).toBeInTheDocument()
-    // One row per undetected CLI: Codex here, plus Antigravity from the shared
-    // fixture.
-    expect(
-      screen.getAllByRole('menuitem', { name: 'Not detected — set up in Settings…' })
-    ).toHaveLength(2)
-    expect(screen.queryByRole('menuitem', { name: 'GPT-6.3-Astra' })).not.toBeInTheDocument()
+    expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['Claude', 'Codex'])
+    expect(screen.getByRole('button', { name: 'Connect another provider' })).toBeInTheDocument()
   })
 
   it('names the real cause when the agent runtime, not the CLI, is unavailable', async () => {
@@ -594,124 +569,125 @@ describe('Composer', () => {
       cancelTurn: mockCancelTurn
     })
     renderComposer('conversation-1')
+    expect(screen.getByTestId('agent-model-trigger')).toHaveTextContent('Choose model')
 
-    await openModelSubmenu()
+    await openModelPicker()
 
-    expect(
-      await screen.findAllByRole('menuitem', {
-        name: 'Agent unavailable — open Settings…'
-      })
-    ).toHaveLength(3)
-    expect(
-      screen.queryByRole('menuitem', { name: 'Not detected — set up in Settings…' })
-    ).not.toBeInTheDocument()
+    expect(screen.getByText('Agent unavailable — open Settings…')).toBeInTheDocument()
+    expect(screen.queryByText('Not detected — set up in Settings…')).not.toBeInTheDocument()
+    expect(screen.queryByRole('tab')).not.toBeInTheDocument()
   })
 
-  it('passes Codex backend options when a Codex model is picked', async () => {
-    renderComposer('conversation-1')
-
-    await openModelSubmenu()
-    fireEvent.click(await screen.findByRole('menuitem', { name: 'GPT-6.3-Astra' }))
-
-    await setPromptText('create a task')
-    await submitPrompt()
-
-    expect(mockSendTurn).toHaveBeenCalledWith({
-      conversationId: 'conversation-1',
-      sourceWindowId: 'window-1',
-      text: 'create a task',
-      attachments: [],
-      backendOptions: { backend: 'codex_cli', reasoningEffort: 'medium', model: 'gpt-6.3-astra' }
-    })
-  })
-
-  it('shows supported Codex reasoning options once a Codex model is selected', async () => {
-    renderComposer('conversation-1')
-
-    await openModelSubmenu()
-    fireEvent.click(await screen.findByRole('menuitem', { name: 'GPT-6.3-Astra' }))
-    await waitFor(() =>
-      expect(screen.getByTestId('agent-model-trigger')).toHaveTextContent('GPT-6.3-Astra · Medium')
-    )
-
-    await openSettingsMenu()
-    openSubmenu(screen.getByRole('menuitem', { name: /^effort/i }))
-
-    expect(await screen.findByRole('menuitem', { name: 'Medium (default)' })).toBeInTheDocument()
-    expect(screen.getByRole('menuitem', { name: 'Low' })).toBeInTheDocument()
-    expect(screen.getByRole('menuitem', { name: 'High' })).toBeInTheDocument()
-    expect(screen.getByRole('menuitem', { name: 'Extra High' })).toBeInTheDocument()
-    expect(screen.queryByRole('menuitem', { name: 'Max' })).not.toBeInTheDocument()
-  })
-
-  it('passes the selected Codex reasoning with the prompt', async () => {
-    renderComposer('conversation-1')
-
-    await openModelSubmenu()
-    fireEvent.click(await screen.findByRole('menuitem', { name: 'GPT-6.3-Astra' }))
-    await openSettingsMenu()
-    openSubmenu(screen.getByRole('menuitem', { name: /^effort/i }))
-    fireEvent.click(await screen.findByRole('menuitem', { name: 'High' }))
-    closeMenus()
-
-    await setPromptText('create a task')
-    await submitPrompt()
-
-    expect(mockSendTurn).toHaveBeenCalledWith({
-      conversationId: 'conversation-1',
-      sourceWindowId: 'window-1',
-      text: 'create a task',
-      attachments: [],
-      backendOptions: { backend: 'codex_cli', reasoningEffort: 'high', model: 'gpt-6.3-astra' }
-    })
-  })
-
-  it('sends an Antigravity model with no effort field, and offers no effort control', async () => {
-    mockUseAgentOptional.mockReturnValue({
-      state: {
-        inFlight: {},
-        conversations: {},
-        backendStatuses: {
-          ...readyBackendStatuses,
-          antigravity_cli: { backend: 'antigravity_cli', available: true }
-        }
-      },
-      createConversation: mockCreateConversation,
-      sendTurn: mockSendTurn,
-      cancelTurn: mockCancelTurn
-    })
+  it('shows only the newest Codex releases and sends the picked one with its effort', async () => {
     localProvider.agentListBackendModels.mockImplementation(async ({ backend }) => ({
       backend,
       supportsCustomModel: true,
       models:
-        backend === 'antigravity_cli'
-          ? [{ id: 'gemini-3.1-pro-high', label: 'Gemini 3.1 Pro (High)' }]
+        backend === 'codex_cli'
+          ? [
+              { id: 'gpt-6.3-astra', label: 'GPT-6.3-Astra' },
+              { id: 'gpt-6.2-astra', label: 'GPT-6.2-Astra' },
+              { id: 'gpt-6.2-sol', label: 'GPT-6.2-Sol' }
+            ]
           : []
     }))
     renderComposer('conversation-1')
 
-    await openModelSubmenu()
-    fireEvent.click(await screen.findByRole('menuitem', { name: 'Gemini 3.1 Pro (High)' }))
+    await openModelPicker()
+    pickProvider('Codex')
+    expect(screen.getAllByRole('radio').map((row) => row.textContent)).toEqual([
+      'GPT-6.3-Astra',
+      'GPT-6.2-Sol',
+      'Codex default'
+    ])
+    pickModel('GPT-6.3-Astra')
+    expect(screen.getByTestId('agent-model-trigger')).toHaveTextContent('GPT-6.3-AstraMedium')
+    setEffort('ArrowRight')
+    closePanel()
 
-    // The model id names its own reasoning tier, so a separate effort row
-    // would contradict the pick.
-    await waitFor(() =>
-      expect(screen.getByTestId('agent-model-trigger')).toHaveTextContent('Gemini 3.1 Pro (High)')
-    )
-    expect(screen.getByTestId('agent-model-trigger')).not.toHaveTextContent('·')
-    await openSettingsMenu()
-    expect(screen.queryByRole('menuitem', { name: /^effort/i })).not.toBeInTheDocument()
-    closeMenus()
-
-    await setPromptText('summarise my week')
+    await setPromptText('create a task')
     await submitPrompt()
 
-    expect(mockSendTurn).toHaveBeenCalledWith({
-      conversationId: 'conversation-1',
-      sourceWindowId: 'window-1',
-      text: 'summarise my week',
-      attachments: [],
-      backendOptions: { backend: 'antigravity_cli', model: 'gemini-3.1-pro-high' }
+    expect(mockSendTurn).toHaveBeenCalledWith(
+      expect.objectContaining({
+        backendOptions: { backend: 'codex_cli', reasoningEffort: 'high', model: 'gpt-6.3-astra' }
+      })
+    )
+  })
+
+  it('goes back to the model last used with a provider when its tab is picked', async () => {
+    renderComposer('conversation-1')
+
+    await openModelPicker()
+    pickModel('Sonnet')
+    pickProvider('Codex')
+    pickModel('GPT-6.2-Sol')
+    pickProvider('Claude')
+
+    expect(screen.getByTestId('agent-model-trigger')).toHaveTextContent('SonnetExtra High')
+  })
+
+  describe('with Antigravity', () => {
+    beforeEach(() => {
+      mockUseAgentOptional.mockReturnValue({
+        state: {
+          inFlight: {},
+          conversations: {},
+          backendStatuses: {
+            ...readyBackendStatuses,
+            antigravity_cli: { backend: 'antigravity_cli', available: true }
+          }
+        },
+        createConversation: mockCreateConversation,
+        sendTurn: mockSendTurn,
+        cancelTurn: mockCancelTurn
+      })
+    })
+
+    const listAntigravity = (...models: Array<{ id: string; label: string }>): void => {
+      localProvider.agentListBackendModels.mockImplementation(async ({ backend }) => ({
+        backend,
+        supportsCustomModel: true,
+        models: backend === 'antigravity_cli' ? models : []
+      }))
+    }
+
+    it('moves the effort of a model from its name to the slider, and sends the matching id', async () => {
+      listAntigravity(
+        { id: 'gemini-4-neon-high', label: 'Gemini Neon (High)' },
+        { id: 'gemini-4-neon-low', label: 'Gemini Neon (Low)' },
+        { id: 'gemini-4-neon-medium', label: 'Gemini Neon (Medium)' }
+      )
+      renderComposer('conversation-1')
+
+      await openModelPicker()
+      pickProvider('Antigravity')
+      expect(screen.queryByRole('slider')).not.toBeInTheDocument()
+      pickModel('Gemini Neon')
+      expect(screen.getByTestId('agent-model-trigger')).toHaveTextContent('Gemini NeonMedium')
+      setEffort('ArrowRight')
+      closePanel()
+
+      await setPromptText('summarise my week')
+      await submitPrompt()
+
+      expect(mockSendTurn).toHaveBeenCalledWith(
+        expect.objectContaining({
+          backendOptions: { backend: 'antigravity_cli', model: 'gemini-4-neon-high' }
+        })
+      )
+    })
+
+    it('offers no effort for a model with a single one', async () => {
+      listAntigravity({ id: 'gemini-3.1-pro-high', label: 'Gemini 3.1 Pro (High)' })
+      renderComposer('conversation-1')
+
+      await openModelPicker()
+      pickProvider('Antigravity')
+      pickModel('Gemini 3.1 Pro (High)')
+
+      expect(screen.getByTestId('agent-model-trigger')).toHaveTextContent('Gemini 3.1 Pro (High)')
+      expect(screen.queryByRole('slider')).not.toBeInTheDocument()
     })
   })
 
@@ -722,7 +698,7 @@ describe('Composer', () => {
     )
     renderComposer('conversation-1')
 
-    expect(screen.getByTestId('agent-model-trigger')).toHaveTextContent('Codex default · Medium')
+    expect(screen.getByTestId('agent-model-trigger')).toHaveTextContent('Codex defaultMedium')
 
     await setPromptText('create a task')
     await submitPrompt()
@@ -739,14 +715,16 @@ describe('Composer', () => {
   it('lets the user switch back to Codex default and refresh the live model list', async () => {
     renderComposer('conversation-1')
 
-    await openModelSubmenu()
-    fireEvent.click(await screen.findByRole('menuitem', { name: 'Codex default' }))
+    await openModelPicker()
+    pickProvider('Codex')
+    pickModel('GPT-6.3-Astra')
+    pickModel('Codex default')
 
     await waitFor(() =>
-      expect(screen.getByTestId('agent-model-trigger')).toHaveTextContent('Codex default · Medium')
+      expect(screen.getByTestId('agent-model-trigger')).toHaveTextContent('Codex defaultMedium')
     )
 
-    await openModelSubmenu()
+    fireEvent.click(screen.getByRole('button', { name: 'Search models…' }))
     fireEvent.click(screen.getByRole('button', { name: 'Refresh models' }))
     await waitFor(() =>
       expect(localProvider.agentListBackendModels).toHaveBeenCalledWith({
@@ -754,7 +732,8 @@ describe('Composer', () => {
         refresh: true
       })
     )
-    closeMenus()
+    closePanel()
+    closePanel()
 
     await setPromptText('use account default')
     await submitPrompt()
@@ -791,14 +770,14 @@ describe('Composer', () => {
 
   it('syncs an open empty composer when Default agent changes in Settings', async () => {
     renderComposer(null)
-    expect(screen.getByTestId('agent-model-trigger')).toHaveTextContent('Opus · Extra High')
+    expect(screen.getByTestId('agent-model-trigger')).toHaveTextContent('OpusExtra High')
 
     act(() => {
       persistAgentModelPreference({ provider: 'codex_cli', models: {} })
     })
 
     await waitFor(() =>
-      expect(screen.getByTestId('agent-model-trigger')).toHaveTextContent('Codex default · Medium')
+      expect(screen.getByTestId('agent-model-trigger')).toHaveTextContent('Codex defaultMedium')
     )
   })
 
@@ -808,10 +787,10 @@ describe('Composer', () => {
     })
     renderComposer('conversation-1')
 
-    await openModelSubmenu()
-
-    expect(await screen.findByRole('menuitem', { name: 'llama3' })).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('menuitem', { name: 'llama3' }))
+    await openModelPicker()
+    await screen.findByRole('tab', { name: 'Local' })
+    pickProvider('Local')
+    pickModel('llama3')
 
     await waitFor(() =>
       expect(screen.getByTestId('agent-model-trigger')).toHaveTextContent('llama3')
@@ -841,21 +820,17 @@ describe('Composer', () => {
     localProvider.agentListLocalModels.mockResolvedValue({ models: ['deepseek-chat'] })
     renderComposer('conversation-1')
 
-    await openModelSubmenu()
-    fireEvent.click(await screen.findByRole('menuitem', { name: 'deepseek-chat' }))
-    await waitFor(() =>
-      expect(screen.getByTestId('agent-model-trigger')).toHaveTextContent(
-        'deepseek-chat · Default depth'
-      )
+    await openModelPicker()
+    await screen.findByRole('tab', { name: 'Local' })
+    pickProvider('Local')
+    expect(screen.getByTestId('agent-model-trigger')).toHaveTextContent(
+      'deepseek-chatDefault depth'
     )
-
-    await openSettingsMenu()
-    openSubmenu(screen.getByRole('menuitem', { name: /^effort/i }))
-    expect(await screen.findByRole('menuitem', { name: 'Default' })).toBeInTheDocument()
-    expect(screen.getByRole('menuitem', { name: 'High' })).toBeInTheDocument()
-    expect(screen.queryByRole('menuitem', { name: 'Low' })).not.toBeInTheDocument()
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Max' }))
-    closeMenus()
+    setEffort('ArrowRight')
+    expect(screen.getByRole('slider', { name: 'Effort' })).toHaveAttribute('aria-valuetext', 'High')
+    setEffort('End')
+    expect(screen.getByRole('slider', { name: 'Effort' })).toHaveAttribute('aria-valuetext', 'Max')
+    closePanel()
 
     await setPromptText('plan my week')
     await submitPrompt()
@@ -909,28 +884,25 @@ describe('Composer', () => {
     localProvider.agentListLocalModels.mockResolvedValue({ models: ['deepseek-chat'] })
     renderComposer('conversation-1')
 
-    await openSettingsMenu()
-    fireEvent.click(screen.getByRole('menuitem', { name: /web search/i }))
-    expect(screen.getByRole('menuitem', { name: /^access/i })).toHaveTextContent('Computer access')
-    closeMenus()
+    await openAddMenu()
+    fireEvent.click(screen.getByRole('menuitemcheckbox', { name: /web search/i }))
+    expect(screen.getByRole('button', { name: 'Remove Computer access' })).toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument())
 
-    await openModelSubmenu()
-    fireEvent.click(await screen.findByRole('menuitem', { name: 'deepseek-chat' }))
-    await waitFor(() =>
-      expect(screen.getByTestId('agent-model-trigger')).toHaveTextContent('deepseek-chat')
-    )
+    await openModelPicker()
+    await screen.findByRole('tab', { name: 'Local' })
+    pickProvider('Local')
+    closePanel()
+    expect(screen.queryByTestId('agent-composer-chips')).not.toBeInTheDocument()
 
-    await openSettingsMenu()
-    const webSearch = screen.getByRole('menuitem', { name: /web search/i })
-    expect(webSearch).toHaveAttribute('aria-disabled', 'true')
-    expect(webSearch).toHaveTextContent('Vault tools only with this model')
-    expect(screen.getByRole('switch', { name: /web search/i })).not.toBeChecked()
-    openSubmenu(screen.getByRole('menuitem', { name: /^access/i }))
-    const computerAccess = await screen.findByRole('menuitem', { name: /computer access/i })
-    expect(computerAccess).toHaveAttribute('aria-disabled', 'true')
-    expect(computerAccess).toHaveTextContent('Vault tools only with this model')
-    expect(screen.getByRole('menuitem', { name: /^access/i })).toHaveTextContent('Vault only')
-    closeMenus()
+    await openAddMenu()
+    for (const name of [/web search/i, /computer access/i]) {
+      const item = screen.getByRole('menuitemcheckbox', { name })
+      expect(item).toHaveAttribute('aria-disabled', 'true')
+      expect(item).not.toBeChecked()
+      expect(item).toHaveTextContent('Vault tools only with this model')
+    }
+    closePanel()
 
     await setPromptText('read the log in Downloads')
     await submitPrompt()
@@ -949,30 +921,26 @@ describe('Composer', () => {
     expect(localProvider.agentSetPreferences).not.toHaveBeenCalled()
   })
 
-  it('offers Settings from the local section when no local setup exists', async () => {
-    renderComposer('conversation-1')
-
-    await openModelSubmenu()
-
-    expect(await screen.findByRole('menuitem', { name: 'Set up in Settings…' })).toBeInTheDocument()
-    expect(screen.queryByRole('menuitem', { name: 'llama3' })).not.toBeInTheDocument()
-  })
-
   it('filters models and offers the query as a custom model id', async () => {
     renderComposer('conversation-1')
 
-    await openModelSubmenu()
+    await openModelPicker()
+    fireEvent.click(screen.getByRole('button', { name: 'Search models…' }))
     const search = screen.getByPlaceholderText('Search models…')
 
-    fireEvent.change(search, { target: { value: 'sonn' } })
-    expect(screen.getByRole('menuitem', { name: 'Sonnet' })).toBeInTheDocument()
-    expect(screen.queryByRole('menuitem', { name: 'Opus' })).not.toBeInTheDocument()
+    // Every provider is searched, not only the open tab.
+    fireEvent.change(search, { target: { value: 'so' } })
+    expect(screen.getAllByRole('radio').map((row) => row.textContent)).toEqual([
+      'SonnetClaude',
+      'GPT-6.2-SolCodex'
+    ])
 
     fireEvent.change(search, { target: { value: 'opus-6' } })
-    fireEvent.click(await screen.findByRole('menuitem', { name: 'Use "opus-6"' }))
+    fireEvent.keyDown(search, { key: 'Enter' })
+    closePanel()
 
     await waitFor(() =>
-      expect(screen.getByTestId('agent-model-trigger')).toHaveTextContent('opus-6 · Extra High')
+      expect(screen.getByTestId('agent-model-trigger')).toHaveTextContent('opus-6Extra High')
     )
 
     await setPromptText('try the new model')
@@ -985,6 +953,51 @@ describe('Composer', () => {
       attachments: [],
       backendOptions: { backend: 'claude_cli', claudeEffort: 'xhigh', model: 'opus-6' }
     })
+  })
+
+  it('keeps focus in the model picker when Escape leaves its search', async () => {
+    renderComposer('conversation-1')
+
+    await openModelPicker()
+    fireEvent.click(screen.getByRole('button', { name: 'Search models…' }))
+    expect(screen.getByPlaceholderText('Search models…')).toHaveFocus()
+    fireEvent.keyDown(document, { key: 'Escape' })
+
+    expect(screen.queryByPlaceholderText('Search models…')).not.toBeInTheDocument()
+    expect(screen.getByTestId('agent-model-picker')).toHaveFocus()
+  })
+
+  it('switches to a connected provider when the saved one is no longer detected', async () => {
+    persistAgentModelPreference({ provider: 'antigravity_cli', models: {} })
+    renderComposer('conversation-1')
+
+    await openModelPicker()
+    expect(screen.getByTestId('agent-model-trigger')).toHaveTextContent('Choose model')
+    expect(screen.queryByRole('slider')).not.toBeInTheDocument()
+    pickProvider('Claude')
+
+    expect(screen.getByRole('tab', { name: 'Claude' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByTestId('agent-model-trigger')).toHaveTextContent('OpusExtra High')
+  })
+
+  it('fills the effort slider from the right in a right-to-left language', async () => {
+    await act(async () => {
+      await getI18n().changeLanguage('ar')
+    })
+    try {
+      renderComposer('conversation-1')
+      fireEvent.click(screen.getByTestId('agent-model-trigger'))
+      const slider = await screen.findByRole('slider')
+
+      // Claude's extra high is the fourth of five stops.
+      expect(slider).toHaveAttribute('aria-valuenow', '3')
+      fireEvent.keyDown(slider, { key: 'ArrowRight' })
+      expect(slider).toHaveAttribute('aria-valuenow', '2')
+    } finally {
+      await act(async () => {
+        await getI18n().changeLanguage('en')
+      })
+    }
   })
 
   it('creates a conversation before sending the first empty-chat prompt', async () => {
@@ -1011,8 +1024,9 @@ describe('Composer', () => {
   it('creates a new conversation with selected backend model metadata', async () => {
     renderComposer(null)
 
-    await openModelSubmenu()
-    fireEvent.click(await screen.findByRole('menuitem', { name: 'Sonnet' }))
+    await openModelPicker()
+    pickModel('Sonnet')
+    closePanel()
 
     await setPromptText('draft a plan')
     await submitPrompt()
@@ -1489,7 +1503,7 @@ describe('Composer', () => {
     })
   })
 
-  it('drops the current note attachment when the toggle is off', async () => {
+  it('drops the current note attachment when its chip is removed', async () => {
     mockUseActiveTab.mockReturnValue({
       id: 'tab-1',
       type: 'note',
@@ -1498,9 +1512,7 @@ describe('Composer', () => {
     })
     renderComposer('conversation-1')
 
-    await openSettingsMenu()
-    fireEvent.click(screen.getByRole('menuitem', { name: /include current note/i }))
-    closeMenus()
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Current brief' }))
 
     await setPromptText('summarize')
     await submitPrompt()
@@ -1512,6 +1524,10 @@ describe('Composer', () => {
       attachments: [],
       backendOptions: { backend: 'claude_cli', claudeEffort: 'xhigh', model: 'opus' }
     })
+
+    await openAddMenu()
+    fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Current note' }))
+    expect(screen.getByRole('button', { name: 'Remove Current brief' })).toBeInTheDocument()
   })
 
   it('replaces send with stop while a turn is in flight', () => {

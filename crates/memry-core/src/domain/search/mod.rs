@@ -75,6 +75,8 @@ use crate::sync::attachments::queue::VaultFiles;
 #[cfg(feature = "markdown")]
 pub mod block_refs;
 mod body_cache;
+mod boundary_hash;
+mod dirty_rowids;
 #[cfg(feature = "markdown")]
 mod embed_links;
 mod filter;
@@ -88,34 +90,42 @@ mod maintenance;
 mod names;
 pub mod opens;
 pub mod pdf_highlights;
+mod pdf_highlights_canvas;
 #[cfg(feature = "markdown")]
 pub mod portal_reads;
+mod porter;
 mod query;
 mod ranked;
 pub mod recents;
+mod refresh;
 mod reindex_pass;
+mod reindex_plan;
 pub mod semantic;
 mod snippet;
 pub(crate) mod source;
 #[cfg(feature = "markdown")]
 mod unfed_file;
+mod watermarks;
 
 pub use links::LinkChanges;
 #[doc(hidden)]
 pub use literal_links::steps as literal_link_steps;
 
-pub(crate) use body_cache::{body_document, body_version, crdt_failed};
+pub(crate) use body_cache::{
+    BodyVersions, NamespaceState, body_document, body_version, crdt_failed, hash_body_version,
+};
 pub use filter::{ModifiedRange, SearchFilter, SearchType};
 pub use inbox::{INBOX_RANK, INBOX_WATERMARK_KEY};
-#[cfg(feature = "markdown")]
-pub use maintenance::refresh_note_text;
 pub use maintenance::{
     DATA_VERSION_KEY, NOTES_WATERMARK_KEY, Reindexed, STAMPS_KEY, TASKS_WATERMARK_KEY,
-    refresh_note_fts, refresh_tasks,
 };
+#[cfg(feature = "markdown")]
+pub use refresh::refresh_note_text;
+pub use refresh::{refresh_note_fts, refresh_tasks};
 pub use reindex_pass::{
     BATCH_NOTES, BATCH_TIME, RESUME_KEY, ReindexPass, Step as ReindexStep, reindex, reindex_until,
 };
+pub(crate) use reindex_plan::SyncedAnchor;
 
 /// Refreshes a single note/journal or inbox capture's FTS row without touching
 /// `index_meta` watermarks.
@@ -133,6 +143,8 @@ pub fn refresh_owner_fts(
     }
 }
 pub use snippet::SnippetSegment;
+#[doc(hidden)]
+pub use snippet::snippet_tokens_scanned;
 
 /// The `fts_notes` ranking expression. Part of the contract (§A.5).
 pub const NOTES_RANK: &str = "bm25(fts_notes, 0.0, 2.0, 1.0, 1.0)";
@@ -224,20 +236,30 @@ pub fn search(
     limit: usize,
 ) -> Result<Groups, StorageError> {
     let mut groups = Groups::default();
-    for kind in SearchType::ALL
-        .into_iter()
-        .filter(|kind| filter.wants(*kind))
-    {
-        let hits = search_type(data, index, query, filter, kind, None, limit)?;
-        *match kind {
-            SearchType::Note => &mut groups.notes,
-            SearchType::Journal => &mut groups.journals,
-            SearchType::Task => &mut groups.tasks,
-            SearchType::Inbox => &mut groups.inbox,
-        } = hits;
+    let wants_notes = filter.wants(SearchType::Note);
+    let wants_journals = filter.wants(SearchType::Journal);
+    if wants_notes && wants_journals {
+        let (notes, journals) = ranked::search_notes_and_journals(
+            data, index, query, filter, None, None, limit, limit,
+        )?;
+        groups.notes = notes;
+        groups.journals = journals;
+    } else if wants_notes {
+        groups.notes = search_type(data, index, query, filter, SearchType::Note, None, limit)?;
+    } else if wants_journals {
+        groups.journals =
+            search_type(data, index, query, filter, SearchType::Journal, None, limit)?;
+    }
+    if filter.wants(SearchType::Task) {
+        groups.tasks = search_type(data, index, query, filter, SearchType::Task, None, limit)?;
+    }
+    if filter.wants(SearchType::Inbox) {
+        groups.inbox = search_type(data, index, query, filter, SearchType::Inbox, None, limit)?;
     }
     Ok(groups)
 }
+
+use ranked::search_notes_and_journals;
 
 /// One group: the index's hits the filter keeps, then fuzzy title matches
 /// when fewer than three are left, then, for notes and journals, alias
@@ -370,10 +392,11 @@ fn append_fuzzy(
     Ok(())
 }
 
-/// Every id and title in one FTS table.
+/// Every id and title in one FTS table, read directly from its shadow content
+/// table so SQLite skips the large `c2` body column and FTS5 virtual table overhead.
 fn titles(index: &Connection, table: &str) -> Result<Vec<(String, String)>, StorageError> {
     let mut statement = index
-        .prepare(&format!("SELECT id, title FROM {table}"))
+        .prepare(&format!("SELECT c0, c1 FROM {table}_content"))
         .map_err(failed)?;
     let rows = statement
         .query_map([], |row| {

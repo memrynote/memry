@@ -1,4 +1,17 @@
 {
+  "invitation": {
+    "title": "Xem nhanh cả tuần",
+    "subtitle": "Hiển thị cuộc họp bên cạnh công việc.",
+    "compactTitle": "Kết nối lịch",
+    "compactSubtitle": "Xem cuộc họp ở đây khi bạn viết.",
+    "dismiss": "Để sau",
+    "apple": "Lịch Apple",
+    "appleHint": "Cho phép chỉ đọc trên máy Mac này",
+    "googleHint": "Đăng nhập bằng Google",
+    "caldavHint": "Đăng nhập vào máy chủ lịch",
+    "ics": "Liên kết lịch (ICS)",
+    "icsHint": "Đăng ký qua URL lịch chỉ đọc"
+  },
   "view": {
     "day": "Ngày",
     "week": "Tuần",
@@ -150,7 +163,6 @@
     "use-this-calendar": "Sử dụng lịch này"
   },
   "connect-prompt": {
-    "pill": "Kết nối Google",
     "aria": "Kết nối Google Calendar",
     "title": "Hoàn tất kết nối với Google Calendar",
     "body": "Kết nối tài khoản Google để làm được nhiều hơn với lịch của bạn:",

@@ -398,7 +398,8 @@
     "composer": {
       "currentNote": "الملاحظة الحالية",
       "removeAttachment": "إزالة {label}",
-      "placeholder": "اطلب أي شيء من memrynote… @ للإشارة إلى الملاحظات والمهام والأحداث",
+      "placeholder": "اسأل، أو اكتب @ للإشارة",
+      "add": "إضافة إلى الرسالة",
       "send": "إرسال",
       "connectedTools": "الأدوات المتصلة",
       "connectTool": "توصيل {tool}",
@@ -431,7 +432,6 @@
         "local": "محلي"
       },
       "access": {
-        "vaultOnly": "الخزنة فقط",
         "computerAccess": "الوصول إلى الكمبيوتر"
       },
       "webSearch": {
@@ -444,14 +444,13 @@
         "search": "البحث في النماذج…",
         "useCustom": "استخدام «{query}»",
         "localEmpty": "لم يُعثر على نماذج — تحقق من الإعدادات",
-        "localSetup": "الضبط في الإعدادات…",
         "cliSetup": "لم يُكتشف — الضبط في الإعدادات…",
-        "runtimeUnavailable": "الوكيل غير متاح — فتح الإعدادات…"
+        "runtimeUnavailable": "الوكيل غير متاح — فتح الإعدادات…",
+        "addProvider": "ربط مزوّد آخر"
       },
       "settings": {
         "effort": "الجهد"
       },
-      "includeCurrentNote": "تضمين الملاحظة الحالية",
       "chooseModel": "اختيار النموذج",
       "claudeSettings": {
         "reasoning": {
@@ -459,7 +458,6 @@
           "medium": "متوسط",
           "high": "عالٍ",
           "extraHigh": "عالٍ جدًا",
-          "extraHighDefault": "عالٍ جدًا (افتراضي)",
           "max": "الأقصى"
         }
       },
@@ -467,21 +465,16 @@
         "reasoning": {
           "low": "منخفض",
           "medium": "متوسط",
-          "mediumDefault": "متوسط (افتراضي)",
           "high": "عالٍ",
           "extraHigh": "عالٍ جدًا"
         }
       },
       "localSettings": {
         "reasoning": {
-          "defaultLabel": "افتراضي",
           "default": "العمق الافتراضي",
           "high": "مرتفع",
           "max": "أقصى"
         }
-      },
-      "permissions": {
-        "access": "الوصول"
       },
       "modelSettingsLabel": "إعدادات نموذج الوكيل: {model}، {settings}",
       "queue": {

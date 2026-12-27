@@ -306,9 +306,7 @@ pub fn document_state(data_db: &Path, doc_id: &str) -> Result<Option<DocumentSta
     let read = || -> Result<DocumentState, CrdtError> {
         let document = DocumentRegistry::new("import", Arc::new(|_: &str, _: &[u8]| {}))
             .get_or_open(doc_id)?;
-        for blob in plan.blobs() {
-            document.apply_durable_update(blob)?;
-        }
+        document.apply_durable_updates(plan.blobs())?;
         Ok(DocumentState {
             state_vector: document.state_vector()?,
             text: canonical_fragment(&document)?,

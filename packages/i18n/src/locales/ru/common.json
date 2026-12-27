@@ -398,7 +398,8 @@
     "composer": {
       "currentNote": "Текущая заметка",
       "removeAttachment": "Убрать {label}",
-      "placeholder": "Поручите memrynote что угодно… @ — упомянуть заметку, задачу или событие",
+      "placeholder": "Спросите или введите @, чтобы упомянуть",
+      "add": "Добавить к сообщению",
       "send": "Отправить",
       "connectedTools": "Подключённые инструменты",
       "connectTool": "Подключить {tool}",
@@ -431,7 +432,6 @@
         "local": "Локальный"
       },
       "access": {
-        "vaultOnly": "Только хранилище",
         "computerAccess": "Доступ к компьютеру"
       },
       "webSearch": {
@@ -444,14 +444,13 @@
         "search": "Поиск моделей…",
         "useCustom": "Использовать «{query}»",
         "localEmpty": "Модели не найдены — проверьте настройки",
-        "localSetup": "Задать в настройках…",
         "cliSetup": "Не обнаружено — задать в настройках…",
-        "runtimeUnavailable": "Агент недоступен — открыть настройки…"
+        "runtimeUnavailable": "Агент недоступен — открыть настройки…",
+        "addProvider": "Подключить другого провайдера"
       },
       "settings": {
         "effort": "Уровень усилий"
       },
-      "includeCurrentNote": "Добавить текущую заметку",
       "chooseModel": "Выбрать модель",
       "claudeSettings": {
         "reasoning": {
@@ -459,7 +458,6 @@
           "medium": "Средний",
           "high": "Высокий",
           "extraHigh": "Очень высокий",
-          "extraHighDefault": "Очень высокий (по умолчанию)",
           "max": "Максимальный"
         }
       },
@@ -467,21 +465,16 @@
         "reasoning": {
           "low": "Низкий",
           "medium": "Средний",
-          "mediumDefault": "Средний (по умолчанию)",
           "high": "Высокий",
           "extraHigh": "Очень высокий"
         }
       },
       "localSettings": {
         "reasoning": {
-          "defaultLabel": "По умолчанию",
           "default": "Глубина по умолчанию",
           "high": "Высокая",
           "max": "Максимальная"
         }
-      },
-      "permissions": {
-        "access": "Доступ"
       },
       "modelSettingsLabel": "Настройки модели агента: {model}, {settings}",
       "queue": {

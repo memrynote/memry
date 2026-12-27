@@ -398,7 +398,8 @@
     "composer": {
       "currentNote": "Nykyinen muistiinpano",
       "removeAttachment": "Poista {label}",
-      "placeholder": "Tee mitä tahansa memrynotessa… Mainitse muistiinpanoja, tehtäviä ja tapahtumia @-merkillä",
+      "placeholder": "Kysy tai mainitse kirjoittamalla @",
+      "add": "Lisää viestiin",
       "send": "Lähetä",
       "connectedTools": "Yhdistetyt työkalut",
       "connectTool": "Yhdistä {tool}",
@@ -431,7 +432,6 @@
         "local": "Paikallinen"
       },
       "access": {
-        "vaultOnly": "Vain holvi",
         "computerAccess": "Tietokoneen käyttö"
       },
       "webSearch": {
@@ -444,14 +444,13 @@
         "search": "Hae malleja…",
         "useCustom": "Käytä mallia ”{query}”",
         "localEmpty": "Malleja ei löytynyt – tarkista asetukset",
-        "localSetup": "Määritä asetuksissa…",
         "cliSetup": "Ei havaittu – määritä asetuksissa…",
-        "runtimeUnavailable": "Agentti ei ole käytettävissä – avaa asetukset…"
+        "runtimeUnavailable": "Agentti ei ole käytettävissä – avaa asetukset…",
+        "addProvider": "Yhdistä toinen palveluntarjoaja"
       },
       "settings": {
         "effort": "Panostus"
       },
-      "includeCurrentNote": "Sisällytä nykyinen muistiinpano",
       "chooseModel": "Valitse malli",
       "claudeSettings": {
         "reasoning": {
@@ -459,7 +458,6 @@
           "medium": "Keskitaso",
           "high": "Korkea",
           "extraHigh": "Erittäin korkea",
-          "extraHighDefault": "Erittäin korkea (oletus)",
           "max": "Maksimi"
         }
       },
@@ -467,21 +465,16 @@
         "reasoning": {
           "low": "Matala",
           "medium": "Keskitaso",
-          "mediumDefault": "Keskitaso (oletus)",
           "high": "Korkea",
           "extraHigh": "Erittäin korkea"
         }
       },
       "localSettings": {
         "reasoning": {
-          "defaultLabel": "Oletus",
           "default": "Oletussyvyys",
           "high": "Korkea",
           "max": "Maksimi"
         }
-      },
-      "permissions": {
-        "access": "Käyttöoikeus"
       },
       "modelSettingsLabel": "Agentin malliasetukset: {model}, {settings}",
       "queue": {

@@ -14,7 +14,7 @@ use super::config::{
     SortField, TaskFilters, TaskSort,
 };
 use super::expression::{self, ExpressionContext};
-use super::{FilterProject, FilterTask, Priority, StatusType, TaskNoteInfo, find_status};
+use super::{FilterProject, FilterTask, Priority, StatusType, TaskNoteInfo};
 use crate::domain::calendar::{CivilDate, LocalDateTime};
 use crate::domain::tags::fold;
 use crate::domain::task_tree::{TaskTree, TreeNode};
@@ -183,6 +183,40 @@ pub fn filter_by_statuses<'a>(
     keep(tasks, |task| status_ids.contains(&task.status_id))
 }
 
+/// Fast project lookup: linear scan for small lists, first-match HashMap for
+/// large project lists (preserving `projects.iter().find(...)` semantics).
+enum ProjectLookup<'a> {
+    Slice(&'a [FilterProject]),
+    Map(HashMap<&'a str, &'a FilterProject>),
+}
+
+impl<'a> ProjectLookup<'a> {
+    fn new(projects: &'a [FilterProject]) -> Self {
+        if projects.len() <= 8 {
+            return Self::Slice(projects);
+        }
+        let mut map = HashMap::with_capacity(projects.len());
+        for project in projects {
+            map.entry(project.id.as_str()).or_insert(project);
+        }
+        Self::Map(map)
+    }
+
+    fn get(&self, project_id: &str) -> Option<&'a FilterProject> {
+        match self {
+            Self::Slice(projects) => projects.iter().find(|project| project.id == project_id),
+            Self::Map(map) => map.get(project_id).copied(),
+        }
+    }
+
+    fn find_status(&self, project_id: &str, status_id: &str) -> Option<&'a super::FilterStatus> {
+        self.get(project_id)?
+            .statuses
+            .iter()
+            .find(|status| status.id == status_id)
+    }
+}
+
 /// `filterByCompletion`. `archived` keeps only archived tasks; every other
 /// value drops them first. Complete means the status resolves, inside the
 /// task's own project, to a `done` status; an unknown value keeps all
@@ -195,8 +229,10 @@ pub fn filter_by_completion<'a>(
     if *completion == CompletionFilter::Archived {
         return keep(tasks, |task| task.archived_at.is_some());
     }
+    let lookup = ProjectLookup::new(projects);
     let is_complete = |task: &FilterTask| {
-        find_status(projects, &task.project_id, &task.status_id)
+        lookup
+            .find_status(&task.project_id, &task.status_id)
             .is_some_and(|status| status.status_type == StatusType::Done)
     };
     keep(tasks, |task| {
@@ -243,8 +279,10 @@ pub fn sort_tasks_advanced<'a>(
     projects: &[FilterProject],
 ) -> Vec<&'a FilterTask> {
     let mut sorted = tasks.to_vec();
+    let lookup = matches!(sort.field, SortField::Status | SortField::Project)
+        .then(|| ProjectLookup::new(projects));
     sorted.sort_by(|a, b| {
-        let comparison = compare_by_field(a, b, &sort.field, projects);
+        let comparison = compare_by_field(a, b, &sort.field, lookup.as_ref());
         if sort.direction == SortDirection::Desc {
             comparison.reverse()
         } else {
@@ -254,7 +292,7 @@ pub fn sort_tasks_advanced<'a>(
     sorted
 }
 
-fn apply_filter_chain<'a>(
+pub(crate) fn apply_filter_chain<'a>(
     tasks: &[&'a FilterTask],
     filters: &TaskFilters,
     projects: &[FilterProject],
@@ -289,7 +327,7 @@ fn apply_filter_chain<'a>(
 /// `hasNarrowingFilter`: a filter that picks tasks by what they are, as
 /// opposed to the completion and project scopes. Only these reach below the
 /// top level.
-fn has_narrowing_filter(filters: &TaskFilters) -> bool {
+pub(crate) fn has_narrowing_filter(filters: &TaskFilters) -> bool {
     !filters.search.trim().is_empty()
         || !filters.priorities.is_empty()
         || !filters.tags.is_empty()
@@ -441,7 +479,7 @@ fn compare_by_field(
     a: &FilterTask,
     b: &FilterTask,
     field: &SortField,
-    projects: &[FilterProject],
+    projects: Option<&ProjectLookup<'_>>,
 ) -> Ordering {
     match field {
         SortField::DueDate | SortField::Folder | SortField::Note => {
@@ -450,8 +488,9 @@ fn compare_by_field(
                     return Ordering::Equal;
                 }
                 // `compareNullable` tests truthiness: an empty time is missing.
-                let time = |task: &FilterTask| task.due_time.clone().filter(|t| !t.is_empty());
-                compare_nullable(time(a), time(b), |x, y| locale_compare(x, y))
+                let time_a = a.due_time.as_deref().filter(|t| !t.is_empty());
+                let time_b = b.due_time.as_deref().filter(|t| !t.is_empty());
+                compare_nullable(time_a, time_b, |x, y| locale_compare(x, y))
             })
         }
         SortField::Priority => priority_rank(a.priority).cmp(&priority_rank(b.priority)),
@@ -489,22 +528,23 @@ fn priority_rank(priority: Priority) -> u8 {
 }
 
 /// `statusTypeOrder[type] * 100 + order`, or 99 for an unresolved status.
-fn status_rank(task: &FilterTask, projects: &[FilterProject]) -> i64 {
-    find_status(projects, &task.project_id, &task.status_id).map_or(99, |status| {
-        let type_rank = match status.status_type {
-            StatusType::Todo => 0,
-            StatusType::InProgress => 1,
-            StatusType::Done => 2,
-        };
-        type_rank * 100 + status.order
-    })
+fn status_rank(task: &FilterTask, projects: Option<&ProjectLookup<'_>>) -> i64 {
+    projects
+        .and_then(|lookup| lookup.find_status(&task.project_id, &task.status_id))
+        .map_or(99, |status| {
+            let type_rank = match status.status_type {
+                StatusType::Todo => 0,
+                StatusType::InProgress => 1,
+                StatusType::Done => 2,
+            };
+            type_rank * 100 + status.order
+        })
 }
 
 /// `projects.find(...)?.name || ''`.
-fn project_name<'a>(task: &FilterTask, projects: &'a [FilterProject]) -> &'a str {
+fn project_name<'a>(task: &FilterTask, projects: Option<&ProjectLookup<'a>>) -> &'a str {
     projects
-        .iter()
-        .find(|project| project.id == task.project_id)
+        .and_then(|lookup| lookup.get(&task.project_id))
         .map_or("", |project| project.name.as_str())
 }
 

@@ -8,15 +8,13 @@
 //! ([`super::tasks_write::after`]). The notes whose header status a write refreshed go to the
 //! shell's follower ([`StatusFollow`]).
 
-use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
-
-use rusqlite::Connection;
 
 use crate::api::auth::LocalDevice;
 use crate::api::errors::{AuthError, StorageError};
 use crate::api::tasks_write::{after, now_ms, source_notes};
 use crate::domain::calendar::LocalDateTime;
+use crate::domain::notes::failed;
 use crate::domain::projects::{
     self, NewStatus, Status, StatusPatch, create_status, delete_status, reorder_statuses,
     update_status,
@@ -27,7 +25,7 @@ use crate::domain::tasks::stats::{self, TaskStats};
 use crate::domain::tasks::{self, TaskPatch, TaskUpdate, UpdateRefusal};
 use crate::domain::{task_links, task_settings};
 use crate::seams::secure_store::SecureStore;
-use crate::storage::Db;
+use crate::storage::{Db, nested_tx};
 
 mod project_writes;
 mod saved_filters;
@@ -101,20 +99,6 @@ impl TaskStore {
         }
     }
 
-    /// [`after`]'s bookkeeping for a write that committed. The notes whose header status it
-    /// refreshed in their records go to the vault's follower.
-    fn bookkeep(
-        &self,
-        conn: &Connection,
-        write: &tasks::TaskWrite,
-        before: &HashMap<String, (String, String)>,
-        device_id: &str,
-        now: i64,
-    ) {
-        let (_, notes) = after(conn, write, before, device_id, now);
-        self.follow.reached(notes);
-    }
-
     /// Desktop's `updateTask`: every field of `patch` in one transaction
     /// ([`tasks::update::apply`]). `Ok(Err(_))` is a refusal desktop answers
     /// with `{ success: false, error }`; nothing was written. `allow_nested`
@@ -129,12 +113,26 @@ impl TaskStore {
         let device_id = self.device_id.clone();
         self.db.call_blocking(move |conn| {
             let now = now_ms();
-            let before = source_notes(conn)?;
-            let update =
-                tasks::update::apply(conn, &id, &patch, local_now, allow_nested, &device_id, now)?;
-            if let Ok(update) = &update {
-                self.bookkeep(conn, &update.write, &before, &device_id, now);
-            }
+            let (update, notes) = {
+                let tx = nested_tx::begin(conn).map_err(failed)?;
+                let before = source_notes(&tx)?;
+                let update = tasks::update::apply(
+                    &tx,
+                    &id,
+                    &patch,
+                    local_now,
+                    allow_nested,
+                    &device_id,
+                    now,
+                )?;
+                let notes = match &update {
+                    Ok(update) => after(&tx, &update.write, &before, &device_id, now).1,
+                    Err(_) => Vec::new(),
+                };
+                tx.commit().map_err(failed)?;
+                (update, notes)
+            };
+            self.follow.reached(notes);
             Ok(update)
         })
     }

@@ -203,6 +203,7 @@ fn an_index_feat_numbered_before_file_text_moved_to_4_opens() {
             "embed_links",
             "fts_tasks_id",
             "note_frontmatter_hash",
+            "fts_notes_inbox_id",
             "pdf_highlights",
         ]
     );

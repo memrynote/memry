@@ -180,6 +180,7 @@ fn messages_reasoning_stops_and_errors() {
             json!({ "type": "error", "error": "network unavailable" }),
             json!({ "type": "error", "error": { "message": "model missing" } }),
             json!({ "type": "error", "error": {} }),
+            json!({ "type": "turn.failed", "error": { "message": "usage limit reached" } }),
         ]),
         json!([
             { "kind": "assistant_delta", "text": "Done" },
@@ -189,6 +190,7 @@ fn messages_reasoning_stops_and_errors() {
             { "kind": "error", "message": "network unavailable" },
             { "kind": "error", "message": "model missing" },
             { "kind": "error", "message": "Codex backend reported an error" },
+            { "kind": "error", "message": "usage limit reached" },
         ])
     );
 }

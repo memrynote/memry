@@ -33,6 +33,23 @@ pub struct NestedTx<'c> {
     open: bool,
 }
 
+/// Opens a read-only transaction (`BEGIN DEFERRED`), or a savepoint when one
+/// is already open. Never takes a write lock, so it works on both pooled
+/// readers and in-memory databases under `PRAGMA query_only = ON`.
+pub fn begin_read(conn: &Connection) -> rusqlite::Result<NestedTx<'_>> {
+    let savepoint = !conn.is_autocommit();
+    if savepoint {
+        conn.execute_batch(&format!("SAVEPOINT {SAVEPOINT}"))?;
+    } else {
+        conn.execute_batch("BEGIN DEFERRED")?;
+    }
+    Ok(NestedTx {
+        conn,
+        savepoint,
+        open: true,
+    })
+}
+
 /// Opens a transaction, or a savepoint when one is already open.
 pub fn begin(conn: &Connection) -> rusqlite::Result<NestedTx<'_>> {
     let savepoint = !conn.is_autocommit();
@@ -164,9 +181,10 @@ mod tests {
     /// `legacy_numbering.rs`) cannot be reached from a page's
     /// shared `&Connection`. The tests hold a lock or leave a transaction open
     /// on a second connection on purpose. `begin` is the one nesting opener.
-    const RAW_TRANSACTION_ALLOWED: [(&str, &str); 13] = [
+    const RAW_TRANSACTION_ALLOWED: [(&str, &str); 15] = [
         // First: the test module holds these headers as text.
         ("storage/nested_tx.rs", "#[cfg(test)]\nmod tests"),
+        ("storage/nested_tx.rs", "pub fn begin_read("),
         ("storage/nested_tx.rs", "pub fn begin("),
         ("crdt/compact.rs", "pub fn fold_compacted("),
         ("storage/migrations.rs", "pub fn run_atomic("),
@@ -175,12 +193,16 @@ mod tests {
             "pub(super) fn renumber(",
         ),
         (
-            "storage/connection.rs",
+            "storage/connection_tests.rs",
             "fn a_reader_never_sees_an_uncommitted_write_and_does_not_wait_for_it(",
         ),
         (
             "storage/guard.rs",
             "fn drizzle_guard_fails_closed_when_the_file_is_locked(",
+        ),
+        (
+            "storage/guard.rs",
+            "fn cancellable_check_integrity_aborts_immediately_when_cancelled_under_lock(",
         ),
         (
             "storage/pool.rs",
@@ -378,7 +400,8 @@ mod tests {
         let files = [
             (
                 "storage/nested_tx.rs",
-                "pub fn begin(conn: &Connection) {\n    conn.transaction_with_behavior(Immediate)\n}\n\
+                "pub fn begin_read(conn: &Connection) {\n    conn.execute_batch(\"BEGIN DEFERRED\");\n}\n\
+                 pub fn begin(conn: &Connection) {\n    conn.transaction_with_behavior(Immediate)\n}\n\
                  #[cfg(test)]\nmod tests {\n    fn t() {\n        conn.execute_batch(\"BEGIN\");\n    }\n}\n",
             ),
             (

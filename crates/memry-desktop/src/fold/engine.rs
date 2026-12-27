@@ -176,6 +176,8 @@ pub fn assemble<'a>(
             sections,
             ready,
             status: FoldStatus::Short,
+            pause_reason: None,
+            pause_detail: None,
             agent: None,
         },
         missing,

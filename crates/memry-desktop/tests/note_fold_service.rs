@@ -86,6 +86,7 @@ pub enum Reply {
     /// A reply of the chunk's shape.
     Valid,
     Fail,
+    Err(String),
     Raw(Value),
 }
 
@@ -164,6 +165,7 @@ impl FoldBackend for Fake {
         match self.replies.lock().unwrap().pop_front() {
             None | Some(Reply::Valid) => Ok(valid_reply(prompt)),
             Some(Reply::Fail) => Err("the model exited".into()),
+            Some(Reply::Err(msg)) => Err(msg),
             Some(Reply::Raw(value)) => Ok(value),
         }
     }
@@ -197,6 +199,27 @@ pub fn world_on(
     idle: Duration,
     backend: Option<Arc<dyn FoldBackend>>,
 ) -> World {
+    world_with(
+        files,
+        idle,
+        backend,
+        memry_desktop::fold::FoldLimits::default(),
+        Arc::new(|| {
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX))
+        }),
+    )
+}
+
+/// [`world`] with custom limits and clock for circuit-breaker and budget tests.
+pub fn world_with(
+    files: &[(&str, &str)],
+    idle: Duration,
+    backend: Option<Arc<dyn FoldBackend>>,
+    limits: memry_desktop::fold::FoldLimits,
+    clock: memry_desktop::fold::service::Clock,
+) -> World {
     let mut kept: Option<Arc<dyn SecureStore>> = None;
     let mut e = env(|store| {
         kept = Some(store.clone());
@@ -224,7 +247,7 @@ pub fn world_on(
         replied: replied_tx,
     });
     let (updated, updates) = unbounded_channel();
-    let fold = FoldService::with_idle(
+    let fold = FoldService::with_config(
         notes,
         store.clone(),
         settings.clone(),
@@ -234,6 +257,8 @@ pub fn world_on(
             let _ = updated.send(id.to_owned());
         }),
         idle,
+        limits,
+        clock,
     );
     fold.register(&e.session);
     e.open();

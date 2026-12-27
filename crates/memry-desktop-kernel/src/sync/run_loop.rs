@@ -23,7 +23,7 @@ use super::result::{SyncNowBlockedReason as Blocked, TriggerSyncResult};
 use super::signals::Signals;
 use super::status::{self, StatusFacts, SyncStatus};
 use super::supervisor::{Command, SupervisorParts};
-use super::triggers::{PUSH_DEBOUNCE, SNAPSHOT_TICK, STATUS_THROTTLE, TICK, Trigger, tick_pulls};
+use super::triggers::{PUSH_DEBOUNCE, STATUS_THROTTLE, TICK, Trigger, tick_pulls};
 use crate::shell::power::PowerEvent;
 
 #[path = "run_loop_pass.rs"]
@@ -126,6 +126,8 @@ pub(super) struct Loop {
     last_emit: Option<Instant>,
     emit_at: Option<Instant>,
     emitted: Option<SyncStatus>,
+    /// Next due snapshot push or CRDT cooldown resume, armed only when pending.
+    snapshot_at: Option<Instant>,
 }
 
 impl Loop {
@@ -194,13 +196,13 @@ impl Loop {
             last_emit: None,
             emit_at: None,
             emitted: None,
+            snapshot_at: None,
         }
     }
 
     pub(super) async fn run(mut self) {
         let mut tick = tokio::time::interval_at(Instant::now() + TICK, TICK);
         tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-        let mut snapshots = tokio::time::interval(SNAPSHOT_TICK);
         match blocking(&self.db, pause::read).await {
             Ok(paused) => {
                 self.paused = paused;
@@ -217,7 +219,7 @@ impl Loop {
                 () = sleep(self.push_at) => Event::PushDue,
                 () = sleep(self.blocked_until) => Event::RetryDue,
                 _ = tick.tick() => Event::Tick,
-                _ = snapshots.tick() => Event::SnapshotTick,
+                () = sleep(self.snapshot_at) => Event::SnapshotTick,
                 () = sleep(self.emit_at) => Event::Emit,
                 _ = self.gate_changes.changed() => Event::GateChanged,
                 power = recv(&mut self.power) => Event::Power(power),
@@ -321,9 +323,11 @@ impl Loop {
                     if online {
                         self.request(Trigger::Online);
                         self.ensure_socket();
+                        self.arm_snapshot_timer();
                     } else {
                         // `engine.ts` disconnects the socket when the network goes.
                         self.stop_socket();
+                        self.snapshot_at = None;
                     }
                 }
             }

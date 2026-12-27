@@ -1,5 +1,5 @@
 import type React from 'react'
-import { useTaskWorkspaceData } from '@/features/tasks/use-task-queries'
+import { useSharedTaskWorkspaceData } from '@/contexts/tasks'
 import { useSavedFilters } from '@/hooks/use-task-filters'
 import { useTaskNoteIndex } from '@/hooks/use-task-note-index'
 import {
@@ -91,7 +91,7 @@ export function TasksHeaderFilter({
 }
 
 export function TasksHeaderCount({ config }: WidgetComponentProps): React.JSX.Element | null {
-  const { tasks, projects, isLoading } = useTaskWorkspaceData({ enabled: true })
+  const { tasks, projects, isLoading } = useSharedTaskWorkspaceData()
   const { savedFilters } = useSavedFilters()
   const noteIndex = useTaskNoteIndex(widgetNeedsNoteIndex(savedFilters ?? [], config))
   if (isLoading) return null

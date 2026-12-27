@@ -398,7 +398,8 @@
     "composer": {
       "currentNote": "Geçerli not",
       "removeAttachment": "Kaldır: {label}",
-      "placeholder": "memrynote ile her şeyi yap… Not, görev ve etkinliklerden bahsetmek için @",
+      "placeholder": "Sor ya da bahsetmek için @ yaz",
+      "add": "Mesaja ekle",
       "send": "Gönder",
       "connectedTools": "Bağlı araçlar",
       "connectTool": "Bağla: {tool}",
@@ -431,7 +432,6 @@
         "local": "Yerel"
       },
       "access": {
-        "vaultOnly": "Yalnızca kasa",
         "computerAccess": "Bilgisayar erişimi"
       },
       "webSearch": {
@@ -444,14 +444,13 @@
         "search": "Modellerde ara…",
         "useCustom": "“{query}” kullan",
         "localEmpty": "Model bulunamadı — Ayarları kontrol edin",
-        "localSetup": "Ayarlarda kur…",
         "cliSetup": "Algılanmadı — Ayarlarda kur…",
-        "runtimeUnavailable": "Ajan kullanılamıyor — Ayarları aç…"
+        "runtimeUnavailable": "Ajan kullanılamıyor — Ayarları aç…",
+        "addProvider": "Başka bir sağlayıcı bağla"
       },
       "settings": {
         "effort": "Çaba"
       },
-      "includeCurrentNote": "Geçerli notu dahil et",
       "chooseModel": "Model seç",
       "claudeSettings": {
         "reasoning": {
@@ -459,7 +458,6 @@
           "medium": "Orta",
           "high": "Yüksek",
           "extraHigh": "Ekstra yüksek",
-          "extraHighDefault": "Ekstra yüksek (varsayılan)",
           "max": "Maks."
         }
       },
@@ -467,21 +465,16 @@
         "reasoning": {
           "low": "Düşük",
           "medium": "Orta",
-          "mediumDefault": "Orta (varsayılan)",
           "high": "Yüksek",
           "extraHigh": "Ekstra yüksek"
         }
       },
       "localSettings": {
         "reasoning": {
-          "defaultLabel": "Varsayılan",
           "default": "Varsayılan derinlik",
           "high": "Yüksek",
           "max": "En yüksek"
         }
-      },
-      "permissions": {
-        "access": "Erişim"
       },
       "modelSettingsLabel": "Ajan model ayarları: {model}, {settings}",
       "queue": {

@@ -71,6 +71,18 @@ impl Debouncer {
         std::mem::take(&mut self.overflowed)
     }
 
+    pub fn has_overflow(&self) -> bool {
+        self.overflowed
+    }
+
+    /// The earliest instant any pending path becomes due, or `None` when idle.
+    pub fn next_due(&self) -> Option<Instant> {
+        self.pending
+            .values()
+            .map(|&(first, last)| (last + self.quiet).min(first + self.max_hold))
+            .min()
+    }
+
     pub fn is_idle(&self) -> bool {
         self.pending.is_empty()
     }

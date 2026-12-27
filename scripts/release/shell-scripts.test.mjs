@@ -307,6 +307,14 @@ esac`
         assert.ok(existsSync(path.join(mount, 'MemryNote.app/Contents/MacOS/MemryNote')))
         assert.ok(lstatSync(path.join(mount, 'Applications')).isSymbolicLink())
         assert.equal(readlinkSync(path.join(mount, 'Applications')), '/Applications')
+        assert.deepEqual(
+          readFileSync(path.join(mount, '.background/background.tiff')),
+          readFileSync(path.join(here, 'dmg/background.tiff'))
+        )
+        assert.deepEqual(
+          readFileSync(path.join(mount, '.DS_Store')),
+          readFileSync(path.join(here, 'dmg/DS_Store'))
+        )
       } finally {
         spawnSync('hdiutil', ['detach', mount, '-force'])
       }

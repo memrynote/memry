@@ -2,13 +2,15 @@ import { createContext, useContext, useMemo, type ReactNode } from 'react'
 import type { Task } from '@/data/task-model'
 import type { Project } from '@/data/tasks-data'
 import type { TaskSelectionType } from '@/App'
-import { useTaskWorkspaceMutations } from '@/features/tasks/use-task-queries'
+import { useTaskWorkspaceData, useTaskWorkspaceMutations } from '@/features/tasks/use-task-queries'
 import { useTaskUiStore } from '@/features/tasks/use-task-ui-store'
 import type { TaskSubtasks } from '@/services/tasks-service'
 
 interface TasksContextValue {
   tasks: Task[]
   projects: Project[]
+  isLoading: boolean
+  error: Error | null
   taskSelectedId: string
   taskSelectedType: TaskSelectionType
   selectedTaskIds: Set<string>
@@ -31,6 +33,8 @@ interface TasksProviderProps {
   children: ReactNode
   tasks: Task[]
   projects: Project[]
+  isLoading?: boolean
+  error?: Error | null
   getOrderedTasks?: (sectionId: string, tasks: Task[]) => Task[]
 }
 
@@ -48,10 +52,41 @@ export const useTasksOptional = (): TasksContextValue | null => {
   return useContext(TasksContext)
 }
 
+/**
+ * Reads the shared vault task workspace from `TasksProvider` without mounting a
+ * duplicate `useTaskWorkspaceData` query/subscription. Falls back to the query
+ * hook only when rendered outside `TasksProvider` (e.g. isolated tests).
+ */
+export function useSharedTaskWorkspaceData(): {
+  tasks: Task[]
+  projects: Project[]
+  isLoading: boolean
+  error: Error | null
+} {
+  const context = useContext(TasksContext)
+  const fallback = useTaskWorkspaceData({ enabled: context === null })
+  if (context) {
+    return {
+      tasks: context.tasks,
+      projects: context.projects,
+      isLoading: context.isLoading,
+      error: context.error
+    }
+  }
+  return {
+    tasks: fallback.tasks,
+    projects: fallback.projects,
+    isLoading: fallback.isLoading,
+    error: fallback.error
+  }
+}
+
 export const TasksProvider = ({
   children,
   tasks,
   projects,
+  isLoading = false,
+  error = null,
   getOrderedTasks
 }: TasksProviderProps): React.JSX.Element => {
   const uiStore = useTaskUiStore()
@@ -70,6 +105,8 @@ export const TasksProvider = ({
     () => ({
       tasks,
       projects,
+      isLoading,
+      error,
       taskSelectedId: uiStore.taskSelectedId,
       taskSelectedType: uiStore.taskSelectedType,
       selectedTaskIds: uiStore.selectedTaskIds,
@@ -88,6 +125,8 @@ export const TasksProvider = ({
     [
       tasks,
       projects,
+      isLoading,
+      error,
       uiStore.taskSelectedId,
       uiStore.taskSelectedType,
       uiStore.selectedTaskIds,

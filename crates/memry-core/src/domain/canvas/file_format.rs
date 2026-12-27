@@ -10,13 +10,12 @@
 //! prints `0`, and numbers print the way `Number#toString` does.
 
 use std::borrow::Cow;
-use std::fmt::Write as _;
+use std::io::Write as _;
 
 use serde::de::{Deserialize, Deserializer, IgnoredAny, MapAccess, Visitor};
 use serde_json::{Map, Value};
 
 use crate::api::errors::StorageError;
-use crate::markdown::frontmatter::js::number_to_string;
 use crate::markdown::shared::block_colors::js_value::{js_parse, order_keys};
 
 /// The top-level key of Electron's sidecar inside a canvas file.
@@ -367,11 +366,99 @@ fn newline(depth: usize, out: &mut String) {
     }
 }
 
+fn push_u64(mut n: u64, out: &mut String) {
+    let mut buf = [0u8; 20];
+    let mut i = buf.len();
+    loop {
+        i -= 1;
+        buf[i] = b'0' + (n % 10) as u8;
+        n /= 10;
+        if n == 0 {
+            break;
+        }
+    }
+    // SAFETY: `buf[i..]` holds only ASCII digits `b'0'..=b'9'`.
+    out.push_str(std::str::from_utf8(&buf[i..]).expect("ascii digits"));
+}
+
+fn push_i64(n: i64, out: &mut String) {
+    if n < 0 {
+        out.push('-');
+        push_u64(n.unsigned_abs(), out);
+    } else {
+        push_u64(n as u64, out);
+    }
+}
+
+/// Zero-allocation ECMAScript `Number.prototype.toString(10)` for finite `f64`,
+/// byte-for-byte identical to `crate::markdown::frontmatter::js::number_to_string`.
+fn write_js_f64(x: f64, out: &mut String) {
+    if x == 0.0 {
+        out.push('0');
+        return;
+    }
+    // Exact safe integers (e.g. `100.0`, `60.0` in Excalidraw elements) print directly.
+    if x.fract() == 0.0 && (-MAX_SAFE_INT as f64..=MAX_SAFE_INT as f64).contains(&x) {
+        push_i64(x as i64, out);
+        return;
+    }
+    if x < 0.0 {
+        out.push('-');
+    }
+    let mut sci_buf = [0u8; 32];
+    let sci_len = {
+        let mut cursor = std::io::Cursor::new(&mut sci_buf[..]);
+        let _ = write!(cursor, "{:e}", x.abs());
+        cursor.position() as usize
+    };
+    let scientific = std::str::from_utf8(&sci_buf[..sci_len]).expect("ascii float");
+    let (mantissa, exponent) = scientific
+        .split_once('e')
+        .expect("LowerExp always has an exponent");
+    let mut digit_buf = [0u8; 24];
+    let mut k_usize = 0usize;
+    for &b in mantissa.as_bytes() {
+        if b != b'.' {
+            digit_buf[k_usize] = b;
+            k_usize += 1;
+        }
+    }
+    let digits = std::str::from_utf8(&digit_buf[..k_usize]).expect("ascii digits");
+    let n = exponent.parse::<i32>().expect("a decimal exponent") + 1;
+    let k = k_usize as i32;
+    if k <= n && n <= 21 {
+        out.push_str(digits);
+        for _ in 0..(n - k) {
+            out.push('0');
+        }
+    } else if 0 < n && n <= 21 {
+        out.push_str(&digits[..n as usize]);
+        out.push('.');
+        out.push_str(&digits[n as usize..]);
+    } else if -6 < n && n <= 0 {
+        out.push_str("0.");
+        for _ in 0..(-n) {
+            out.push('0');
+        }
+        out.push_str(digits);
+    } else {
+        let e = n - 1;
+        out.push_str(&digits[..1]);
+        if k > 1 {
+            out.push('.');
+            out.push_str(&digits[1..]);
+        }
+        out.push('e');
+        out.push(if e < 0 { '-' } else { '+' });
+        push_u64(e.unsigned_abs() as u64, out);
+    }
+}
+
 fn write_i64(n: i64, out: &mut String) {
     if (-MAX_SAFE_INT..=MAX_SAFE_INT).contains(&n) {
-        let _ = write!(out, "{n}");
+        push_i64(n, out);
     } else {
-        out.push_str(&number_to_string(n as f64));
+        write_js_f64(n as f64, out);
     }
 }
 
@@ -381,15 +468,15 @@ fn write_scalar(value: &Value, out: &mut String) {
         Value::Bool(flag) => out.push_str(if *flag { "true" } else { "false" }),
         Value::Number(number) => {
             if let Some(n) = number.as_u64().filter(|&n| n <= MAX_SAFE_UINT) {
-                let _ = write!(out, "{n}");
+                push_u64(n, out);
             } else if let Some(n) = number
                 .as_i64()
                 .filter(|&n| (-MAX_SAFE_INT..=MAX_SAFE_INT).contains(&n))
             {
-                let _ = write!(out, "{n}");
+                push_i64(n, out);
             } else {
                 match number.as_f64() {
-                    Some(x) if x.is_finite() => out.push_str(&number_to_string(x)),
+                    Some(x) if x.is_finite() => write_js_f64(x, out),
                     _ => out.push_str("null"),
                 }
             }

@@ -9,14 +9,14 @@
 //! state.
 
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex, Weak};
+use std::sync::{Arc, Mutex, OnceLock, Weak};
 use std::time::Duration;
 
 use futures_util::future::BoxFuture;
 use memry_core::api::search::Search;
 use memry_core::api::vault::Vault;
 use memry_core::domain::canvas;
-use memry_core::seams::reachability::Reachability;
+use memry_core::seams::reachability::{Reachability, ReachabilityObserver, Reachable};
 use memry_core::seams::secure_store::SecureStore;
 use memry_core::sync::driver::ApplyObserver;
 use tokio::sync::broadcast;
@@ -45,13 +45,33 @@ use crate::sync::supervisor::{SupervisorParts, SyncSupervisor};
 use crate::telemetry::Service;
 use crate::vault::consumer::VaultTier;
 
-/// `BINDING_RETRY_MS`: how long an `Unknown` binding waits before the next check.
+/// `BINDING_RETRY_MS`: initial wait before an `Unknown` binding retries; doubles up to
+/// [`MAX_BINDING_RETRY`] and resets when reachability returns online.
 pub const BINDING_RETRY: Duration = Duration::from_secs(60);
+/// Ceiling for exponential backoff when vault binding stays `Unknown`.
+pub const MAX_BINDING_RETRY: Duration = Duration::from_secs(30 * 60);
+
+pub(crate) fn binding_retry(attempt: u32) -> Duration {
+    BINDING_RETRY
+        .saturating_mul(1u32 << attempt.min(16))
+        .min(MAX_BINDING_RETRY)
+}
+
+struct OnlineSignal(broadcast::Sender<()>);
+
+impl ReachabilityObserver for OnlineSignal {
+    fn on_change(&self, reachable: Reachable) {
+        if reachable != Reachable::Offline {
+            let _ = self.0.send(());
+        }
+    }
+}
 
 /// The open vault's binding and the gate it was told to.
 #[derive(Default)]
 pub struct OpenVaultBinding {
     slot: Mutex<Option<Slot>>,
+    online: OnceLock<broadcast::Sender<()>>,
 }
 
 struct Slot {
@@ -102,6 +122,16 @@ impl OpenVaultBinding {
             gate: Arc::downgrade(gate),
             state: None,
         });
+    }
+
+    fn subscribe_online(&self, reachability: &dyn Reachability) -> broadcast::Receiver<()> {
+        self.online
+            .get_or_init(|| {
+                let tx = broadcast::Sender::new(4);
+                reachability.observe(Arc::new(OnlineSignal(tx.clone())));
+                tx
+            })
+            .subscribe()
     }
 
     /// Records `state` for `gate` and tells it; `false` when `gate` is no longer the open
@@ -384,9 +414,12 @@ impl SyncWiring {
         }
     }
 
-    /// Decides the vault's binding, tells its gate, and retries `Unknown` while the gate lives.
+    /// Decides the vault's binding, tells its gate, and retries `Unknown` with capped exponential
+    /// backoff while the gate lives (retrying immediately when reachability returns online).
     async fn bind(self: Arc<Self>, held: HeldOpen, gate: Weak<SyncStartGate>) {
+        let mut attempt: u32 = 0;
         loop {
+            let mut online = self.bindings.subscribe_online(self.reachability.as_ref());
             // A closed vault or a stopped sync (a sign-out detaches it) decides nothing.
             if gate.upgrade().is_none() {
                 return;
@@ -417,7 +450,12 @@ impl SyncWiring {
             if state != BindingState::Unknown {
                 return;
             }
-            tokio::time::sleep(BINDING_RETRY).await;
+            let retry = binding_retry(attempt);
+            attempt = attempt.saturating_add(1);
+            tokio::select! {
+                _ = online.recv() => { attempt = 0; }
+                () = tokio::time::sleep(retry) => {}
+            }
         }
     }
 
@@ -499,5 +537,11 @@ mod tests {
 
         assert!(bindings.publish(&bound, &BindingState::Bound));
         assert_eq!(bindings.state(), BindingState::Bound);
+    }
+
+    #[test]
+    fn binding_retry_backs_off_exponentially_to_thirty_minute_cap() {
+        let secs: Vec<u64> = (0..8).map(|n| binding_retry(n).as_secs()).collect();
+        assert_eq!(secs, [60, 120, 240, 480, 960, 1800, 1800, 1800]);
     }
 }

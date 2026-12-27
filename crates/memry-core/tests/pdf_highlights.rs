@@ -621,3 +621,106 @@ fn search_and_used_in_track_notes_and_canvases_and_field_clocks_merge_concurrent
     })
     .expect("merge");
 }
+
+#[test]
+fn incremental_search_reindex_tracks_new_highlights_and_canvas_refs_after_synced_anchor() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let vault = Vault::open("v1".into(), dir.path().to_string_lossy().into_owned()).expect("open");
+    let store = seeded_store();
+    let search_handle = vault.search(None).expect("search");
+    let highlights = vault.pdf_highlights(store.clone()).expect("pdf_highlights");
+
+    // Seed an initial note and run two reindexes so Search caches a SyncedAnchor.
+    vault
+        .db_handle()
+        .call_blocking(|conn| {
+            notes::create(
+                conn,
+                &NewNote {
+                    id: "pdf-inc-1",
+                    title: "Spec PDF",
+                    folder_path: None,
+                    content: "",
+                    tags: &[],
+                    properties: None,
+                    emoji: None,
+                },
+                "dev-1",
+                NOW,
+            )
+            .map(drop)
+        })
+        .expect("create note");
+    search_handle.reindex().expect("initial reindex");
+    search_handle.reindex().expect("warm anchor reindex");
+
+    // Create a highlight after SyncedAnchor is warm -> incremental reindex must index it.
+    let created = highlights
+        .create(CreatePdfHighlightInput {
+            id: None,
+            kind: HighlightKind::Text,
+            color: HighlightColor::Yellow,
+            source_kind: SourceKind::FileNote,
+            source_id: "pdf-inc-1".into(),
+            owner_note_id: None,
+            source_hash: None,
+            source_filename: "spec.pdf".into(),
+            page: 2,
+            quote: Some("zesty incremental anchor quote".into()),
+            prefix: None,
+            suffix: None,
+            rects: vec![sample_rect()],
+            anchor_state: AnchorState::Anchored,
+            comment: Some("findable after anchor".into()),
+        })
+        .expect("create highlight");
+
+    search_handle
+        .reindex()
+        .expect("incremental highlight reindex");
+    let hits = vault
+        .db_handle()
+        .read_blocking(|data| {
+            search_handle.index_handle().read_blocking(|index| {
+                search::pdf_highlights::search(data, index, &Default::default(), "zesty", 10)
+            })
+        })
+        .expect("search");
+    assert_eq!(hits.len(), 1);
+    assert_eq!(hits[0].id, created.id);
+
+    // Create a canvas referencing the highlight after SyncedAnchor is warm -> incremental reindex
+    // must populate pdf_highlight_refs for used_in.
+    let scene = json!({
+        "type": "excalidraw",
+        "elements": [{
+            "id": "card-1",
+            "type": "rectangle",
+            "customData": { "entityType": "pdf_highlight", "entityId": created.id }
+        }]
+    })
+    .to_string();
+    vault
+        .db_handle()
+        .call_blocking(|conn| {
+            canvas::create(
+                conn,
+                &NewCanvas {
+                    id: Some("canvas-inc-1"),
+                    title: Some("Incremental Board"),
+                    scene: Some(&scene),
+                    ..Default::default()
+                },
+                "v1",
+                "dev-1",
+                NOW + 100,
+            )
+            .map(drop)
+        })
+        .expect("create canvas");
+
+    search_handle.reindex().expect("incremental canvas reindex");
+    let usage = highlights.used_in(created.id.clone()).expect("used_in");
+    assert_eq!(usage.canvases.len(), 1);
+    assert_eq!(usage.canvases[0].canvas_id, "canvas-inc-1");
+}

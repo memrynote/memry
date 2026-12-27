@@ -1398,7 +1398,11 @@
       "description": "Schrijft kortere versies van lange notities met je verbonden agent, zodat je een notitie kunt inklappen tot de kernpunten. Draait op dit apparaat.",
       "error": "Kan de instelling voor lange notities samenvatten niet bijwerken",
       "failed": "Laatste poging mislukt ·",
+      "pausedFailures": "Gepauzeerd na herhaalde fouten ·",
+      "pausedRateLimit": "Gepauzeerd (agentlimiet bereikt) ·",
+      "pausedBudget": "Gepauzeerd (batchlimiet bereikt) ·",
       "retry": "Opnieuw proberen",
+      "resume": "Hervatten",
       "retryError": "Kan het samenvatten niet opnieuw proberen",
       "noAgent": "Geen agent gevonden ·",
       "openProviders": "Open Providers"

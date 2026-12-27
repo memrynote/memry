@@ -232,6 +232,7 @@ export interface ContentAreaProps {
     onPersistCurrentMarkdown?: () => void
     onPlainMarkdownChange?: (markdown: string) => string
     onLivePlainMarkdownChange?: (markdown: string, local: boolean) => void
+    onInvalidateReviewUndo?: () => void
     onHoveredMarkChange?: (id: string | null) => void
     onMarkPositionsChange?: (positions: Record<string, number>) => void
     onReplaceMarksFromYjs?: (marks: CriticMarkupMark[]) => void

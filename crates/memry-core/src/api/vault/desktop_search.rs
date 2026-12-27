@@ -49,13 +49,30 @@ impl Vault {
         &self,
         files: Option<Arc<dyn VaultFiles>>,
     ) -> Result<(Arc<Search>, Option<String>), StorageError> {
+        self.search_reporting_with(files, false)
+            .map(|(search, reason, _)| (search, reason))
+    }
+
+    /// [`Vault::search_reporting`] with explicit `trust_clean_close` for desktop's
+    /// session open, returning `(search, rebuild_reason, index_integrity_deferred)`.
+    pub fn search_reporting_with(
+        &self,
+        files: Option<Arc<dyn VaultFiles>>,
+        trust_clean_close: bool,
+    ) -> Result<(Arc<Search>, Option<String>, bool), StorageError> {
         // Desktop has no on-device semantic search (the `semantic` feature is iOS-only).
         let pass = Arc::clone(&self.reindexing);
-        let (search, reason) =
-            Search::over_reporting(self.db.clone(), pass, &self.directory, None, files)?;
+        let (search, reason, deferred) = Search::over_reporting_with(
+            self.db.clone(),
+            pass,
+            &self.directory,
+            None,
+            files,
+            trust_clean_close,
+        )?;
         let search = Arc::new(search);
         self.follow_tasks(&search)?;
-        Ok((search, reason))
+        Ok((search, reason, deferred))
     }
 
     /// Registers `search` as the observer that keeps `fts_tasks` in step with this vault's task

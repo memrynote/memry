@@ -398,7 +398,8 @@
     "composer": {
       "currentNote": "Huidige notitie",
       "removeAttachment": "{label} verwijderen",
-      "placeholder": "Vraag memrynote alles… @ om notities, taken en afspraken te vermelden",
+      "placeholder": "Stel een vraag of typ @ om te vermelden",
+      "add": "Toevoegen aan bericht",
       "send": "Verzenden",
       "connectedTools": "Verbonden tools",
       "connectTool": "{tool} verbinden",
@@ -431,7 +432,6 @@
         "local": "Lokaal"
       },
       "access": {
-        "vaultOnly": "Alleen kluis",
         "computerAccess": "Computertoegang"
       },
       "webSearch": {
@@ -444,14 +444,13 @@
         "search": "Modellen zoeken…",
         "useCustom": "“{query}” gebruiken",
         "localEmpty": "Geen modellen gevonden – controleer Instellingen",
-        "localSetup": "Configureren in Instellingen…",
         "cliSetup": "Niet gevonden – configureren in Instellingen…",
-        "runtimeUnavailable": "Agent niet beschikbaar – Instellingen openen…"
+        "runtimeUnavailable": "Agent niet beschikbaar – Instellingen openen…",
+        "addProvider": "Andere provider koppelen"
       },
       "settings": {
         "effort": "Inspanning"
       },
-      "includeCurrentNote": "Huidige notitie meenemen",
       "chooseModel": "Model kiezen",
       "claudeSettings": {
         "reasoning": {
@@ -459,7 +458,6 @@
           "medium": "Gemiddeld",
           "high": "Hoog",
           "extraHigh": "Extra hoog",
-          "extraHighDefault": "Extra hoog (standaard)",
           "max": "Maximaal"
         }
       },
@@ -467,21 +465,16 @@
         "reasoning": {
           "low": "Laag",
           "medium": "Gemiddeld",
-          "mediumDefault": "Gemiddeld (standaard)",
           "high": "Hoog",
           "extraHigh": "Extra hoog"
         }
       },
       "localSettings": {
         "reasoning": {
-          "defaultLabel": "Standaard",
           "default": "Standaarddiepte",
           "high": "Hoog",
           "max": "Max"
         }
-      },
-      "permissions": {
-        "access": "Toegang"
       },
       "modelSettingsLabel": "Modelinstellingen van de agent: {model}, {settings}",
       "queue": {

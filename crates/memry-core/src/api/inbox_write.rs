@@ -297,7 +297,14 @@ impl Inbox {
 
     /// The snooze scheduler's pass: due snoozes cleared and pushed.
     pub fn resurface_due(&self) -> Result<Vec<InboxItemRecord>, StorageError> {
-        self.write(|conn, device, now| {
+        let now = now_ms();
+        if !self
+            .db
+            .read_blocking(move |conn| crate::domain::inbox::has_due_snoozed(conn, now))?
+        {
+            return Ok(Vec::new());
+        }
+        self.write(move |conn, device, _| {
             Ok(write::resurface_due(conn, device, now)?
                 .into_iter()
                 .map(Into::into)
