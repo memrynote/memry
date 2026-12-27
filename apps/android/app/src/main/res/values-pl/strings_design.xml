@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="design_back">Wstecz</string>
+    <string name="design_continue_with_google">Kontynuuj z Google</string>
+    <string name="design_or">LUB</string>
+    <string name="design_brand_name">Memry</string>
+    <string name="design_emoji_sheet_title">Ikona</string>
+    <string name="design_emoji_remove">Usuń</string>
+    <string name="design_emoji_search_placeholder">Szukaj emoji</string>
+    <string name="design_emoji_clear_search">Wyczyść wyszukiwanie</string>
+    <string name="design_emoji_no_results">Brak emoji pasujących do „%1$s”.</string>
+    <string name="design_emoji_category_people">Buźki i ludzie</string>
+    <string name="design_emoji_category_nature">Zwierzęta i natura</string>
+    <string name="design_emoji_category_foods">Jedzenie i napoje</string>
+    <string name="design_emoji_category_activity">Aktywność</string>
+    <string name="design_emoji_category_places">Podróże i miejsca</string>
+    <string name="design_emoji_category_objects">Obiekty</string>
+    <string name="design_emoji_category_symbols">Symbole</string>
+    <string name="design_emoji_category_flags">Flagi</string>
+    <string name="design_undo">Cofnij</string>
+</resources>

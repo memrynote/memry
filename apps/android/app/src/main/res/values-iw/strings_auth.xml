@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="auth_launch_restoring">משחזר את ההפעלה שלך</string>
+    <string name="auth_unavailable_fallback_guidance">שום דבר במכשיר הזה לא השתנה. אפשר לפתוח את Memry שוב מאוחר יותר.</string>
+    <string name="auth_action_send_code">שליחת קוד</string>
+    <string name="auth_action_verify">אימות</string>
+    <string name="auth_action_resend">שליחת קוד חדש</string>
+    <string name="auth_action_register_device">סיום ההגדרה</string>
+    <string name="auth_action_renew_setup">המשך</string>
+    <string name="auth_action_start_over">התחברות מחדש</string>
+    <string name="auth_action_cancel_reconnect">חזרה</string>
+    <string name="auth_action_google">המשך עם Google</string>
+    <string name="auth_action_abandon_provider">שימוש בקוד באימייל במקום</string>
+    <string name="auth_progress_send_code">שולח את הקוד</string>
+    <string name="auth_progress_verify">בודק את הקוד</string>
+    <string name="auth_progress_resend">שולח קוד חדש</string>
+    <string name="auth_progress_register_device">מגדיר את המכשיר הזה</string>
+    <string name="auth_progress_renew_setup">ממשיך</string>
+    <string name="auth_progress_start_over">מתנתק</string>
+    <string name="auth_progress_google">מתחבר עם Google</string>
+    <string name="auth_progress_going_back">חוזר</string>
+    <string name="auth_field_email_label">אימייל</string>
+    <string name="auth_field_email_placeholder">you@example.com</string>
+    <string name="auth_field_code_label">קוד בן שש ספרות</string>
+    <string name="auth_field_code_placeholder">000000</string>
+    <string name="auth_step_signed_out_title">התחברות ל-Memry</string>
+    <string name="auth_step_session_expired_title">תוקף ההפעלה שלך פג</string>
+    <string name="auth_step_email_detail">Memry שולח לך באימייל קוד בן שש ספרות. אין סיסמה לזכור.</string>
+    <string name="auth_step_awaiting_otp_title">הזנת הקוד</string>
+    <string name="auth_step_awaiting_otp_detail">Memry שלח קוד בן שש ספרות אל %1$s. אפשר להדביק או להקליד אותו.</string>
+    <string name="auth_step_provider_title">ממתין ל-%1$s</string>
+    <string name="auth_step_provider_detail">יש לסיים את ההתחברות בחלון שנפתח, או לחזור ולהשתמש בקוד באימייל.</string>
+    <string name="auth_step_setup_pending_title">מגדיר את המכשיר הזה</string>
+    <string name="auth_step_setup_pending_detail">Memry רושם את המכשיר הזה בחשבון שלך.</string>
+    <string name="auth_step_setup_expired_title">ההתחברות לקחה קצת יותר מדי זמן</string>
+    <string name="auth_step_setup_expired_detail">Memry יכול להמשיך בלי לשלוח לך קוד נוסף באימייל.</string>
+    <string name="auth_step_registered_title">התחברת</string>
+    <string name="auth_step_registered_detail">השלב הבא הוא ביטול נעילת הכספת במכשיר הזה.</string>
+    <string name="auth_step_refreshing_title">מתחבר מחדש</string>
+    <string name="auth_step_refreshing_detail">Memry מחדש את ההפעלה של המכשיר הזה. שום דבר לא אובד בינתיים.</string>
+    <string name="auth_step_revoked_title">הגישה של המכשיר הזה בוטלה</string>
+    <string name="auth_step_revoked_detail">מישהו הסיר את המכשיר הזה מהחשבון שלך. יש להתחבר שוב כדי להשתמש ב-Memry כאן.</string>
+</resources>

@@ -25,12 +25,12 @@
     <string name="shell_link_missing_inbox_title">This inbox item is not in this vault</string>
     <string name="shell_link_missing_calendar_title">This event is not in this vault</string>
     <string name="shell_link_missing_vault_title">This link is for another vault</string>
-    <string name="shell_link_missing_other_vault_detail">Switch vaults to open it on this %1$s.</string>
-    <string name="shell_link_missing_page_off_title">%1$s is off on this %2$s</string>
+    <string name="shell_link_missing_other_vault_detail">Switch vaults to open it on this device.</string>
+    <string name="shell_link_missing_page_off_title">%1$s is off on this device</string>
     <string name="shell_link_missing_page_off_detail">Turn it on in Settings › Features to open it.</string>
     <string name="shell_link_missing_new_note_title">New notes are not available here</string>
     <string name="shell_link_missing_capture_title">Quick capture is not available here</string>
     <string name="shell_link_missing_new_task_title">New tasks are not available here</string>
-    <string name="shell_link_missing_write_unavailable_detail">This %1$s cannot write to this vault.</string>
+    <string name="shell_link_missing_write_unavailable_detail">This device cannot write to this vault.</string>
     <string name="shell_link_missing_done">Done</string>
 </resources>

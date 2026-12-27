@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="design_back">Terug</string>
+    <string name="design_continue_with_google">Doorgaan met Google</string>
+    <string name="design_or">OF</string>
+    <string name="design_brand_name">Memry</string>
+    <string name="design_emoji_sheet_title">Pictogram</string>
+    <string name="design_emoji_remove">Verwijderen</string>
+    <string name="design_emoji_search_placeholder">Zoek emoji</string>
+    <string name="design_emoji_clear_search">Zoekopdracht wissen</string>
+    <string name="design_emoji_no_results">Geen emoji gevonden voor “%1$s”.</string>
+    <string name="design_emoji_category_people">Smileys en mensen</string>
+    <string name="design_emoji_category_nature">Dieren en natuur</string>
+    <string name="design_emoji_category_foods">Eten en drinken</string>
+    <string name="design_emoji_category_activity">Activiteiten</string>
+    <string name="design_emoji_category_places">Reizen en plaatsen</string>
+    <string name="design_emoji_category_objects">Objecten</string>
+    <string name="design_emoji_category_symbols">Symbolen</string>
+    <string name="design_emoji_category_flags">Vlaggen</string>
+    <string name="design_undo">Ongedaan maken</string>
+</resources>

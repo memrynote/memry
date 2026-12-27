@@ -51,7 +51,7 @@ private const val CODE_MIN_LINES = 3
 private const val CODE_MAX_LINES = 6
 
 @Composable
-internal fun LinkHeader(deviceNoun: String) {
+internal fun LinkHeader() {
     Column(
         modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
         verticalArrangement = Arrangement.spacedBy(Tokens.Space.small)
@@ -68,7 +68,7 @@ internal fun LinkHeader(deviceNoun: String) {
             color = Tokens.Text.secondary.color
         )
         Text(
-            text = stringResource(R.string.unlock_link_plan_note, deviceNoun),
+            text = stringResource(R.string.unlock_link_plan_note),
             style = Tokens.Typography.supporting.style,
             color = Tokens.Text.secondary.color
         )

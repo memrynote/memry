@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="auth_launch_restoring">Відновлення сеансу</string>
+    <string name="auth_unavailable_fallback_guidance">На цьому пристрої нічого не змінено. Відкрийте Memry знову пізніше.</string>
+    <string name="auth_action_send_code">Надіслати код</string>
+    <string name="auth_action_verify">Підтвердження</string>
+    <string name="auth_action_resend">Надіслати новий код</string>
+    <string name="auth_action_register_device">Завершити налаштування</string>
+    <string name="auth_action_renew_setup">Продовжити</string>
+    <string name="auth_action_start_over">Увійти знову</string>
+    <string name="auth_action_cancel_reconnect">Назад</string>
+    <string name="auth_action_google">Продовжити з Google</string>
+    <string name="auth_action_abandon_provider">Використати код з електронної пошти</string>
+    <string name="auth_progress_send_code">Надсилання коду</string>
+    <string name="auth_progress_verify">Перевірка коду</string>
+    <string name="auth_progress_resend">Надсилання нового коду</string>
+    <string name="auth_progress_register_device">Налаштування цього пристрою</string>
+    <string name="auth_progress_renew_setup">Продовження</string>
+    <string name="auth_progress_start_over">Вихід</string>
+    <string name="auth_progress_google">Вхід через Google</string>
+    <string name="auth_progress_going_back">Повернення</string>
+    <string name="auth_field_email_label">Електронна пошта</string>
+    <string name="auth_field_email_placeholder">you@example.com</string>
+    <string name="auth_field_code_label">Шестизначний код</string>
+    <string name="auth_field_code_placeholder">000000</string>
+    <string name="auth_step_signed_out_title">Увійти в Memry</string>
+    <string name="auth_step_session_expired_title">Ваш сеанс завершився</string>
+    <string name="auth_step_email_detail">Memry надсилає вам шестизначний код електронною поштою. Пароль запам’ятовувати не потрібно.</string>
+    <string name="auth_step_awaiting_otp_title">Введіть код</string>
+    <string name="auth_step_awaiting_otp_detail">Memry надіслав шестизначний код на %1$s. Вставте або введіть його.</string>
+    <string name="auth_step_provider_title">Очікування %1$s</string>
+    <string name="auth_step_provider_detail">Завершіть вхід у вікні, що відкрилося, або поверніться й використайте код з електронної пошти.</string>
+    <string name="auth_step_setup_pending_title">Налаштування цього пристрою</string>
+    <string name="auth_step_setup_pending_detail">Memry реєструє цей пристрій у вашому обліковому записі.</string>
+    <string name="auth_step_setup_expired_title">Вхід тривав надто довго</string>
+    <string name="auth_step_setup_expired_detail">Memry може продовжити, не надсилаючи вам інший код.</string>
+    <string name="auth_step_registered_title">Ви ввійшли</string>
+    <string name="auth_step_registered_detail">Далі — розблокування вашого сховища на цьому пристрої.</string>
+    <string name="auth_step_refreshing_title">Повторне з’єднання</string>
+    <string name="auth_step_refreshing_detail">Memry поновлює сеанс цього пристрою. Тим часом нічого не втрачається.</string>
+    <string name="auth_step_revoked_title">Доступ цього пристрою відкликано</string>
+    <string name="auth_step_revoked_detail">Хтось вилучив цей пристрій з вашого облікового запису. Увійдіть знову, щоб користуватися Memry тут.</string>
+</resources>

@@ -92,6 +92,11 @@ jobs:
       - name: Check architecture boundaries
         run: pnpm check:architecture
 
+      - name: Check Android strings and locales
+        run: |
+          node apps/android/scripts/check-strings.mjs
+          node --test apps/android/scripts/check-strings.test.mjs
+
       - name: Check line ceilings
         run: node scripts/check-line-ceilings.mjs
 

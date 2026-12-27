@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="design_back">ย้อนกลับ</string>
+    <string name="design_continue_with_google">ดำเนินการต่อด้วย Google</string>
+    <string name="design_or">หรือ</string>
+    <string name="design_brand_name">Memry</string>
+    <string name="design_emoji_sheet_title">ไอคอน</string>
+    <string name="design_emoji_remove">ลบออก</string>
+    <string name="design_emoji_search_placeholder">ค้นหาอีโมจิ</string>
+    <string name="design_emoji_clear_search">ล้างการค้นหา</string>
+    <string name="design_emoji_no_results">ไม่พบอีโมจิที่ตรงกับ “%1$s”</string>
+    <string name="design_emoji_category_people">หน้ายิ้มและผู้คน</string>
+    <string name="design_emoji_category_nature">สัตว์และธรรมชาติ</string>
+    <string name="design_emoji_category_foods">อาหารและเครื่องดื่ม</string>
+    <string name="design_emoji_category_activity">ความเคลื่อนไหว</string>
+    <string name="design_emoji_category_places">การเดินทางและสถานที่</string>
+    <string name="design_emoji_category_objects">วัตถุ</string>
+    <string name="design_emoji_category_symbols">สัญลักษณ์</string>
+    <string name="design_emoji_category_flags">ธง</string>
+    <string name="design_undo">เลิกทำ</string>
+</resources>

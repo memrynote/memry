@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="vaults_unnamed">Θησαυροφυλάκιο χωρίς όνομα</string>
+    <string name="vaults_blank_name">Θησαυροφυλάκιο χωρίς όνομα</string>
+    <string name="vaults_loading">Αναζήτηση των θησαυροφυλακίων σας</string>
+    <string name="vaults_opening">Άνοιγμα %1$s</string>
+    <string name="vaults_choose_title">Επιλογή θησαυροφυλακίου</string>
+    <string name="vaults_choose_detail">Αυτός ο λογαριασμός έχει περισσότερες από μία. Το Memry ανοίγει σε αυτή τη συσκευή αυτήν που θα επιλέξετε.</string>
+    <string name="vaults_open_click_label">Ανοίγει αυτό το θησαυροφυλάκιο σε αυτή τη συσκευή.</string>
+    <string name="vaults_empty_title">Δεν ήταν δυνατό το άνοιγμα του θησαυροφυλακίου σας</string>
+    <string name="vaults_offline_title">Συνδεθείτε στο διαδίκτυο για να φορτωθούν τα θησαυροφυλάκιά σας</string>
+    <string name="vaults_offline_detail">Αυτή η συσκευή δεν έχει ακόμη κρύπτη. Το Memry χρειάζεται σύνδεση για να τη λάβει την πρώτη φορά.</string>
+    <string name="vaults_unreadable_title">Δεν ήταν δυνατή η φόρτωση των θησαυροφυλακίων σας</string>
+    <string name="vaults_failed_title">Δεν ήταν δυνατό να ανοίξει το %1$s</string>
+    <string name="vaults_try_again">Δοκιμάστε ξανά</string>
+    <string name="vaults_checking">Έλεγχος…</string>
+    <string name="vaults_choose_another">Επιλογή άλλου θησαυροφυλακίου</string>
+    <string name="vaults_session_expired">Η συνεδρία σας έληξε.</string>
+    <string name="vaults_sign_in_again">Συνδεθείτε ξανά</string>
+    <string name="vaults_removed_detail">Αυτό το θησαυροφυλάκιο αφαιρέθηκε από τον λογαριασμό σας. Το αντίγραφό του παραμένει σε αυτή τη συσκευή.</string>
+    <string name="vaults_removed_dismiss">Απόρριψη</string>
+    <string name="vaults_local_prompt_title">Η «%1$s» δεν υπάρχει στον λογαριασμό σας</string>
+    <string name="vaults_local_prompt_detail_named_plan">Το θησαυροφυλάκιο «%1$s» σε αυτή τη συσκευή περιέχει σημειώσεις που δεν βρίσκονται στον λογαριασμό σας. Το πρόγραμμα %2$s συγχρονίζει %3$s και το «%4$s» το χρησιμοποιεί ήδη. Τίποτα δεν φεύγει από αυτή τη συσκευή μέχρι να επιλέξετε.</string>
+    <string name="vaults_local_prompt_detail_unnamed_plan">Το θησαυροφυλάκιο «%1$s» σε αυτή τη συσκευή περιέχει σημειώσεις που δεν βρίσκονται στον λογαριασμό σας. Το πρόγραμμά σας συγχρονίζει %2$s και το «%3$s» το χρησιμοποιεί ήδη. Τίποτα δεν φεύγει από αυτή τη συσκευή μέχρι να επιλέξετε.</string>
+    <string name="vaults_local_prompt_detail_no_billing">Το θησαυροφυλάκιο «%1$s» σε αυτή τη συσκευή περιέχει σημειώσεις που δεν βρίσκονται στον λογαριασμό σας. Το πρόγραμμά σας δεν έχει χώρο για άλλο συγχρονισμένο θησαυροφυλάκιο. Τίποτα δεν φεύγει από αυτή τη συσκευή μέχρι να επιλέξετε.</string>
+    <plurals name="vaults_count">
+        <item quantity="one">%1$d κρύπτη</item>
+        <item quantity="other">%1$d κρύπτες</item>
+    </plurals>
+    <string name="vaults_local_prompt_merge">Συγχώνευση στο «%1$s»</string>
+    <string name="vaults_local_prompt_merge_detail">Οι σημειώσεις της μετακινούνται στην «%1$s» και συγχρονίζονται με τις άλλες συσκευές σας.</string>
+    <string name="vaults_local_prompt_keep">Διατήρηση σε αυτή τη συσκευή</string>
+    <string name="vaults_local_prompt_keep_detail">Μένει εδώ και δεν συγχρονίζεται. Μεταβείτε σε αυτήν από την εναλλαγή κρυπτών.</string>
+    <string name="vaults_local_prompt_plans">Δείτε προγράμματα με περισσότερα θησαυροφυλάκια</string>
+    <string name="vaults_local_prompt_not_now">Όχι τώρα</string>
+    <string name="vaults_local_card_detail">Αυτή η κρύπτη μένει σε αυτή τη συσκευή. Το πρόγραμμά σας %1$s συγχρονίζει %2$s και είναι σε χρήση.</string>
+    <string name="vaults_plans_sheet_title">Προγράμματα με περισσότερα θησαυροφυλάκια</string>
+    <string name="vaults_plans_sheet_detail">Διαχειριστείτε το πρόγραμμά σας στις Ρυθμίσεις μόλις γίνουν διαθέσιμα τα προγράμματα σε αυτή την έκδοση, ή στο memrynote.com.</string>
+    <string name="vaults_plans_sheet_done">Τέλος</string>
+</resources>

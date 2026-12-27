@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="shell_tab_home">Início</string>
+    <string name="shell_tab_notes">Notas</string>
+    <string name="shell_tab_inbox">Caixa de entrada</string>
+    <string name="shell_tab_tasks">Tarefas</string>
+    <string name="shell_tab_journal">Diário</string>
+    <string name="shell_tab_calendar">Calendário</string>
+    <string name="shell_tab_more">Menu</string>
+    <string name="shell_settings_title">Configurações</string>
+    <string name="shell_switch_vault">Trocar de cofre</string>
+    <string name="shell_quick_capture">Captura rápida</string>
+    <string name="shell_page_limitation_detail">%1$s ainda não está pronto no Android. Funciona no computador e no iPhone.</string>
+    <string name="shell_link_missing_note_title">Esta nota não está neste cofre</string>
+    <string name="shell_link_missing_task_title">Esta tarefa não está neste cofre</string>
+    <string name="shell_link_missing_journal_title">Este dia não está neste cofre</string>
+    <string name="shell_link_missing_project_title">Este projeto não está neste cofre</string>
+    <string name="shell_link_missing_inbox_title">Este item da caixa de entrada não está neste cofre</string>
+    <string name="shell_link_missing_calendar_title">Este evento não está neste cofre</string>
+    <string name="shell_link_missing_vault_title">Este link é de outro cofre</string>
+    <string name="shell_link_missing_other_vault_detail">Troque de cofre para abri-lo neste dispositivo.</string>
+    <string name="shell_link_missing_page_off_title">%1$s está desativado neste dispositivo</string>
+    <string name="shell_link_missing_page_off_detail">Ative em Configurações › Recursos para abrir.</string>
+    <string name="shell_link_missing_new_note_title">Novas notas não estão disponíveis aqui</string>
+    <string name="shell_link_missing_capture_title">A captura rápida não está disponível aqui</string>
+    <string name="shell_link_missing_new_task_title">Novas tarefas não estão disponíveis aqui</string>
+    <string name="shell_link_missing_write_unavailable_detail">Este dispositivo não pode gravar neste cofre.</string>
+    <string name="shell_link_missing_done">OK</string>
+</resources>

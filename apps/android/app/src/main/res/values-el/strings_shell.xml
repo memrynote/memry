@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="shell_tab_home">Αρχική</string>
+    <string name="shell_tab_notes">Σημειώσεις</string>
+    <string name="shell_tab_inbox">Εισερχόμενα</string>
+    <string name="shell_tab_tasks">Εργασίες</string>
+    <string name="shell_tab_journal">Ημερολόγιο</string>
+    <string name="shell_tab_calendar">Ημερολόγιο</string>
+    <string name="shell_tab_more">Μενού</string>
+    <string name="shell_settings_title">Ρυθμίσεις</string>
+    <string name="shell_switch_vault">Αλλαγή θησαυροφυλακίου</string>
+    <string name="shell_quick_capture">Γρήγορη καταγραφή</string>
+    <string name="shell_page_limitation_detail">Το %1$s δεν είναι ακόμη έτοιμο στο Android. Λειτουργεί σε υπολογιστή και iPhone.</string>
+    <string name="shell_link_missing_note_title">Αυτή η σημείωση δεν βρίσκεται σε αυτό το θησαυροφυλάκιο</string>
+    <string name="shell_link_missing_task_title">Αυτή η εργασία δεν βρίσκεται σε αυτό το θησαυροφυλάκιο</string>
+    <string name="shell_link_missing_journal_title">Αυτή η ημέρα δεν βρίσκεται σε αυτό το θησαυροφυλάκιο</string>
+    <string name="shell_link_missing_project_title">Αυτό το έργο δεν βρίσκεται σε αυτό το θησαυροφυλάκιο</string>
+    <string name="shell_link_missing_inbox_title">Αυτό το στοιχείο Εισερχομένων δεν βρίσκεται σε αυτό το θησαυροφυλάκιο</string>
+    <string name="shell_link_missing_calendar_title">Αυτό το συμβάν δεν βρίσκεται σε αυτό το θησαυροφυλάκιο</string>
+    <string name="shell_link_missing_vault_title">Αυτός ο σύνδεσμος είναι για άλλο θησαυροφυλάκιο</string>
+    <string name="shell_link_missing_other_vault_detail">Αλλάξτε θησαυροφυλάκιο για να το ανοίξετε σε αυτή τη συσκευή.</string>
+    <string name="shell_link_missing_page_off_title">Το %1$s είναι απενεργοποιημένο σε αυτή τη συσκευή</string>
+    <string name="shell_link_missing_page_off_detail">Ενεργοποιήστε το στις Ρυθμίσεις › Λειτουργίες για να το ανοίξετε.</string>
+    <string name="shell_link_missing_new_note_title">Οι νέες σημειώσεις δεν είναι διαθέσιμες εδώ</string>
+    <string name="shell_link_missing_capture_title">Η γρήγορη καταγραφή δεν είναι διαθέσιμη εδώ</string>
+    <string name="shell_link_missing_new_task_title">Οι νέες εργασίες δεν είναι διαθέσιμες εδώ</string>
+    <string name="shell_link_missing_write_unavailable_detail">Αυτή η συσκευή δεν μπορεί να γράψει σε αυτό το θησαυροφυλάκιο.</string>
+    <string name="shell_link_missing_done">Τέλος</string>
+</resources>

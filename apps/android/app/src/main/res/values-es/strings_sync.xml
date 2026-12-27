@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_strip_notes_count">Descargando notas · %1$s</string>
+    <string name="sync_strip_notes_of">Descargando notas · %1$s de %2$s</string>
+    <string name="sync_strip_bodies_count">Descargando contenido de notas · %1$s</string>
+    <string name="sync_strip_bodies_of">Descargando contenido de notas · %1$s de %2$s</string>
+    <string name="sync_strip_still_working_count">Todavía trabajando · %1$s</string>
+    <string name="sync_strip_still_working_of">Todavía trabajando · %1$s de %2$s</string>
+    <string name="sync_progress_percent">%1$d%%</string>
+    <string name="sync_failure_arrived_below">Lo que ya ha llegado está abajo.</string>
+    <string name="sync_failure_continue">Seguir configurando</string>
+    <string name="sync_refusal_untitled">Sin título</string>
+    <string name="sync_refusal_title">Un archivo de «%1$s» no se pudo sincronizar</string>
+    <string name="sync_refusal_storage_full">Tu almacenamiento está lleno. El archivo se queda en este dispositivo y se sincroniza cuando liberes espacio.</string>
+    <string name="sync_refusal_too_large">Este archivo es demasiado grande para sincronizarlo. Se queda en este dispositivo hasta que lo quites de la nota.</string>
+    <string name="sync_refusal_not_allowed">Tu cuenta no puede subir este archivo. Se queda en este dispositivo hasta que lo quites de la nota.</string>
+    <string name="sync_refusal_plan_inactive">Tu plan de sincronización no está activo. El archivo se queda en este dispositivo y se sincroniza cuando lo renueves.</string>
+    <string name="sync_refusal_local_frame">Este dispositivo no pudo preparar el archivo para sincronizarlo. Se queda en este dispositivo hasta que lo quites de la nota.</string>
+    <string name="sync_refusal_server_rejected">El servidor rechazó este archivo. Se queda en este dispositivo hasta que lo quites de la nota.</string>
+    <string name="sync_refusal_open_note">Abrir nota</string>
+    <string name="sync_refusal_free_up_space">Liberar espacio</string>
+    <string name="sync_refusal_dismiss">OK</string>
+</resources>

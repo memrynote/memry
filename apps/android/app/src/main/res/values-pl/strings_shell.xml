@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="shell_tab_home">Strona główna</string>
+    <string name="shell_tab_notes">Notatki</string>
+    <string name="shell_tab_inbox">Skrzynka odbiorcza</string>
+    <string name="shell_tab_tasks">Zadania</string>
+    <string name="shell_tab_journal">Dziennik</string>
+    <string name="shell_tab_calendar">Kalendarz</string>
+    <string name="shell_tab_more">Menu</string>
+    <string name="shell_settings_title">Ustawienia</string>
+    <string name="shell_switch_vault">Zmień sejf</string>
+    <string name="shell_quick_capture">Szybkie dodawanie</string>
+    <string name="shell_page_limitation_detail">%1$s nie jest jeszcze gotowe na Androidzie. Działa na komputerze i iPhonie.</string>
+    <string name="shell_link_missing_note_title">Tej notatki nie ma w tym sejfie</string>
+    <string name="shell_link_missing_task_title">Tego zadania nie ma w tym sejfie</string>
+    <string name="shell_link_missing_journal_title">Tego dnia nie ma w tym sejfie</string>
+    <string name="shell_link_missing_project_title">Tego projektu nie ma w tym sejfie</string>
+    <string name="shell_link_missing_inbox_title">Tego elementu Skrzynki nie ma w tym sejfie</string>
+    <string name="shell_link_missing_calendar_title">Tego wydarzenia nie ma w tym sejfie</string>
+    <string name="shell_link_missing_vault_title">Ten link dotyczy innego sejfu</string>
+    <string name="shell_link_missing_other_vault_detail">Zmień sejf, aby otworzyć to na urządzeniu.</string>
+    <string name="shell_link_missing_page_off_title">%1$s jest wyłączone na urządzeniu</string>
+    <string name="shell_link_missing_page_off_detail">Włącz to w Ustawienia › Funkcje, aby otworzyć.</string>
+    <string name="shell_link_missing_new_note_title">Nowe notatki nie są tu dostępne</string>
+    <string name="shell_link_missing_capture_title">Szybkie zapisywanie nie jest tu dostępne</string>
+    <string name="shell_link_missing_new_task_title">Nowe zadania nie są tutaj dostępne</string>
+    <string name="shell_link_missing_write_unavailable_detail">To urządzenie nie może zapisywać w tym sejfie.</string>
+    <string name="shell_link_missing_done">Gotowe</string>
+</resources>

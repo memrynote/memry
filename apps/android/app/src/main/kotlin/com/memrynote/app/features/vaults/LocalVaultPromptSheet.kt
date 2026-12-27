@@ -39,12 +39,11 @@ import com.memrynote.core.BillingStatus
 
 object LocalVaultCopy {
     @Composable
-    fun detail(localName: String, targetName: String, deviceNoun: String, billing: BillingStatus?): String {
+    fun detail(localName: String, targetName: String, billing: BillingStatus?): String {
         if (billing == null) {
             return stringResource(
                 R.string.vaults_local_prompt_detail_no_billing,
-                localName,
-                deviceNoun
+                localName
             )
         }
         val plan = EncryptionGateState.displayPlanName(billing.plan)
@@ -53,7 +52,6 @@ object LocalVaultCopy {
             stringResource(
                 R.string.vaults_local_prompt_detail_named_plan,
                 localName,
-                deviceNoun,
                 plan,
                 count,
                 targetName
@@ -62,7 +60,6 @@ object LocalVaultCopy {
             stringResource(
                 R.string.vaults_local_prompt_detail_unnamed_plan,
                 localName,
-                deviceNoun,
                 count,
                 targetName
             )
@@ -70,10 +67,10 @@ object LocalVaultCopy {
     }
 
     @Composable
-    fun cardDetail(billing: BillingStatus, deviceNoun: String): String {
+    fun cardDetail(billing: BillingStatus): String {
         val plan = EncryptionGateState.displayPlanName(billing.plan) ?: billing.plan
         val count = pluralStringResource(R.plurals.vaults_count, billing.maxVaults.toInt(), billing.maxVaults.toInt())
-        return stringResource(R.string.vaults_local_card_detail, deviceNoun, plan, count)
+        return stringResource(R.string.vaults_local_card_detail, plan, count)
     }
 }
 
@@ -84,7 +81,6 @@ fun LocalVaultPromptSheet(
     prompt: LocalVaultPrompt,
     billing: BillingStatus?,
     isMerging: Boolean,
-    deviceNoun: String,
     onMerge: () -> Unit,
     onKeep: () -> Unit,
     onSeePlans: () -> Unit,
@@ -112,7 +108,6 @@ fun LocalVaultPromptSheet(
         PromptSheetBody(
             localName = localName,
             targetName = targetName,
-            deviceNoun = deviceNoun,
             billing = billing,
             failure = prompt.failure,
             isMerging = isMerging,
@@ -152,7 +147,6 @@ private fun PromptSheetHeader(isMerging: Boolean, onDismiss: () -> Unit) {
 private fun PromptSheetBody(
     localName: String,
     targetName: String,
-    deviceNoun: String,
     billing: BillingStatus?,
     failure: com.memrynote.app.core.UserFacingError?,
     isMerging: Boolean,
@@ -181,7 +175,7 @@ private fun PromptSheetBody(
                 modifier = Modifier.semantics { heading() }
             )
             Text(
-                text = LocalVaultCopy.detail(localName, targetName, deviceNoun, billing),
+                text = LocalVaultCopy.detail(localName, targetName, billing),
                 style = Tokens.Typography.body.style,
                 color = Tokens.Text.secondary.color
             )
@@ -201,7 +195,7 @@ private fun PromptSheetBody(
         )
 
         PromptChoice(
-            title = stringResource(R.string.vaults_local_prompt_keep, deviceNoun),
+            title = stringResource(R.string.vaults_local_prompt_keep),
             detail = stringResource(R.string.vaults_local_prompt_keep_detail),
             kind = MemryButtonKind.SECONDARY,
             enabled = !isMerging,

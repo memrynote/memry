@@ -27,6 +27,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -174,7 +175,8 @@ private fun VaultFillHeader(
 
 @Composable
 fun FirstSyncStrip(progress: SyncProgress, quiet: Boolean, modifier: Modifier = Modifier) {
-    val formatter = remember { NumberFormat.getIntegerInstance() }
+    val locale = LocalLocale.current.platformLocale
+    val formatter = remember(locale) { NumberFormat.getIntegerInstance(locale) }
     val doneText = formatter.format(progress.completed.toLong())
     val totalValue = progress.total
     val totalText = totalValue?.let { formatter.format(it.toLong()) }

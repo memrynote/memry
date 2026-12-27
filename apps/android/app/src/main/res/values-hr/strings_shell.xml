@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="shell_tab_home">Početna</string>
+    <string name="shell_tab_notes">Bilješke</string>
+    <string name="shell_tab_inbox">Ulazni pretinac</string>
+    <string name="shell_tab_tasks">Zadaci</string>
+    <string name="shell_tab_journal">Dnevnik</string>
+    <string name="shell_tab_calendar">Kalendar</string>
+    <string name="shell_tab_more">Izbornik</string>
+    <string name="shell_settings_title">Postavke</string>
+    <string name="shell_switch_vault">Promijeni trezor</string>
+    <string name="shell_quick_capture">Brzo bilježenje</string>
+    <string name="shell_page_limitation_detail">%1$s još nije spreman na Androidu. Radi na računalu i iPhoneu.</string>
+    <string name="shell_link_missing_note_title">Ova bilješka nije u ovom trezoru</string>
+    <string name="shell_link_missing_task_title">Ovaj zadatak nije u ovom trezoru</string>
+    <string name="shell_link_missing_journal_title">Ovaj dan nije u ovom trezoru</string>
+    <string name="shell_link_missing_project_title">Ovaj projekt nije u ovom trezoru</string>
+    <string name="shell_link_missing_inbox_title">Ova stavka ulaznog pretinca nije u ovom trezoru</string>
+    <string name="shell_link_missing_calendar_title">Ovaj događaj nije u ovom trezoru</string>
+    <string name="shell_link_missing_vault_title">Ova je poveznica za drugi trezor</string>
+    <string name="shell_link_missing_other_vault_detail">Promijenite trezor da biste ga otvorili na ovom uređaju.</string>
+    <string name="shell_link_missing_page_off_title">%1$s je isključeno na ovom uređaju</string>
+    <string name="shell_link_missing_page_off_detail">Uključite ga u Postavke › Značajke da biste ga otvorili.</string>
+    <string name="shell_link_missing_new_note_title">Nove bilješke ovdje nisu dostupne</string>
+    <string name="shell_link_missing_capture_title">Brzo bilježenje ovdje nije dostupno</string>
+    <string name="shell_link_missing_new_task_title">Novi zadaci nisu dostupni ovdje</string>
+    <string name="shell_link_missing_write_unavailable_detail">Ovaj uređaj ne može pisati u ovaj trezor.</string>
+    <string name="shell_link_missing_done">Gotovo</string>
+</resources>

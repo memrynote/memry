@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="shell_tab_home">Start</string>
+    <string name="shell_tab_notes">Anteckningar</string>
+    <string name="shell_tab_inbox">Inkorg</string>
+    <string name="shell_tab_tasks">Uppgifter</string>
+    <string name="shell_tab_journal">Dagbok</string>
+    <string name="shell_tab_calendar">Kalender</string>
+    <string name="shell_tab_more">Meny</string>
+    <string name="shell_settings_title">Inställningar</string>
+    <string name="shell_switch_vault">Byt valv</string>
+    <string name="shell_quick_capture">Snabbfångst</string>
+    <string name="shell_page_limitation_detail">%1$s är inte redo på Android än. Det fungerar på dator och iPhone.</string>
+    <string name="shell_link_missing_note_title">Anteckningen finns inte i det här valvet</string>
+    <string name="shell_link_missing_task_title">Den här uppgiften finns inte i det här valvet</string>
+    <string name="shell_link_missing_journal_title">Den här dagen finns inte i valvet</string>
+    <string name="shell_link_missing_project_title">Projektet finns inte i valvet</string>
+    <string name="shell_link_missing_inbox_title">Inkorgsobjektet finns inte i valvet</string>
+    <string name="shell_link_missing_calendar_title">Händelsen finns inte i valvet</string>
+    <string name="shell_link_missing_vault_title">Länken gäller ett annat valv</string>
+    <string name="shell_link_missing_other_vault_detail">Byt valv för att öppna det på den här enheten.</string>
+    <string name="shell_link_missing_page_off_title">%1$s är avstängt på den här enheten</string>
+    <string name="shell_link_missing_page_off_detail">Slå på det i Inställningar › Funktioner för att öppna det.</string>
+    <string name="shell_link_missing_new_note_title">Nya anteckningar är inte tillgängliga här</string>
+    <string name="shell_link_missing_capture_title">Snabbfångst är inte tillgängligt här</string>
+    <string name="shell_link_missing_new_task_title">Nya uppgifter är inte tillgängliga här</string>
+    <string name="shell_link_missing_write_unavailable_detail">Den här enheten kan inte skriva till valvet.</string>
+    <string name="shell_link_missing_done">Klar</string>
+</resources>

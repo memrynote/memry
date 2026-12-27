@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="design_back">戻る</string>
+    <string name="design_continue_with_google">Google で続行</string>
+    <string name="design_or">OR</string>
+    <string name="design_brand_name">Memry</string>
+    <string name="design_emoji_sheet_title">アイコン</string>
+    <string name="design_emoji_remove">削除</string>
+    <string name="design_emoji_search_placeholder">絵文字を検索</string>
+    <string name="design_emoji_clear_search">検索をクリア</string>
+    <string name="design_emoji_no_results">「%1$s」に一致する絵文字はありません。</string>
+    <string name="design_emoji_category_people">スマイリーと人々</string>
+    <string name="design_emoji_category_nature">動物と自然</string>
+    <string name="design_emoji_category_foods">食べ物と飲み物</string>
+    <string name="design_emoji_category_activity">アクティビティ</string>
+    <string name="design_emoji_category_places">旅行と場所</string>
+    <string name="design_emoji_category_objects">物</string>
+    <string name="design_emoji_category_symbols">記号</string>
+    <string name="design_emoji_category_flags">旗</string>
+    <string name="design_undo">元に戻す</string>
+</resources>

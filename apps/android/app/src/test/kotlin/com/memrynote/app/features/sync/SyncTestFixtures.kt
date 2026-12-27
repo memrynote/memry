@@ -4,7 +4,6 @@ import com.memrynote.app.core.ErrorMapping
 import com.memrynote.app.core.ErrorStrings
 import com.memrynote.app.core.Log
 import com.memrynote.app.core.LogLevel
-import com.memrynote.app.core.ThisDevice
 import com.memrynote.app.core.telemetry.Telemetry
 import com.memrynote.app.core.telemetry.TelemetryContext
 import com.memrynote.app.core.telemetry.TelemetryEvent
@@ -34,7 +33,6 @@ internal fun testErrorMapping(log: Log = Log.capturing { _, _ -> }): ErrorMappin
         ErrorStrings { id, args ->
             if (args.isEmpty()) "res:$id" else "res:$id(${args.joinToString(",")})"
         },
-    device = ThisDevice(isTablet = false),
     log = log
 )
 

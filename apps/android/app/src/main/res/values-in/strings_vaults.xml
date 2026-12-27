@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="vaults_unnamed">Brankas tanpa nama</string>
+    <string name="vaults_blank_name">Brankas tanpa nama</string>
+    <string name="vaults_loading">Mencari brankas Anda</string>
+    <string name="vaults_opening">Membuka %1$s</string>
+    <string name="vaults_choose_title">Pilih brankas</string>
+    <string name="vaults_choose_detail">Akun ini memiliki lebih dari satu. Memry membuka yang Anda pilih di perangkat ini.</string>
+    <string name="vaults_open_click_label">Membuka brankas ini di perangkat ini.</string>
+    <string name="vaults_empty_title">Brankas Anda tidak dapat dibuka</string>
+    <string name="vaults_offline_title">Sambungkan ke internet untuk memuat brankas Anda</string>
+    <string name="vaults_offline_detail">Perangkat ini belum memiliki vault. Memry memerlukan koneksi untuk mengunduhnya pertama kali.</string>
+    <string name="vaults_unreadable_title">Brankas Anda tidak dapat dimuat</string>
+    <string name="vaults_failed_title">%1$s tidak dapat dibuka</string>
+    <string name="vaults_try_again">Coba lagi</string>
+    <string name="vaults_checking">Memeriksa…</string>
+    <string name="vaults_choose_another">Pilih brankas lain</string>
+    <string name="vaults_session_expired">Sesi Anda telah berakhir.</string>
+    <string name="vaults_sign_in_again">Masuk lagi</string>
+    <string name="vaults_removed_detail">Brankas itu dihapus dari akun Anda. Salinannya tetap ada di perangkat ini.</string>
+    <string name="vaults_removed_dismiss">Tutup</string>
+    <string name="vaults_local_prompt_title">“%1$s” tidak ada di akun Anda</string>
+    <string name="vaults_local_prompt_detail_named_plan">Brankas “%1$s” di perangkat ini memiliki catatan yang belum ada di akun Anda. Paket %2$s Anda menyinkronkan %3$s, dan “%4$s” sudah menggunakannya. Tidak ada yang meninggalkan perangkat ini hingga Anda memilih.</string>
+    <string name="vaults_local_prompt_detail_unnamed_plan">Brankas “%1$s” di perangkat ini memiliki catatan yang belum ada di akun Anda. Paket Anda menyinkronkan %2$s, dan “%3$s” sudah menggunakannya. Tidak ada yang meninggalkan perangkat ini hingga Anda memilih.</string>
+    <string name="vaults_local_prompt_detail_no_billing">Brankas “%1$s” di perangkat ini memiliki catatan yang belum ada di akun Anda. Paket Anda tidak memiliki ruang untuk brankas tersinkronisasi lainnya. Tidak ada yang meninggalkan perangkat ini hingga Anda memilih.</string>
+    <plurals name="vaults_count">
+        <item quantity="other">%1$d vault</item>
+    </plurals>
+    <string name="vaults_local_prompt_merge">Gabungkan ke “%1$s”</string>
+    <string name="vaults_local_prompt_merge_detail">Catatannya pindah ke “%1$s” dan disinkronkan ke perangkat Anda yang lain.</string>
+    <string name="vaults_local_prompt_keep">Simpan di perangkat ini</string>
+    <string name="vaults_local_prompt_keep_detail">Vault ini tetap di sini dan tidak disinkronkan. Beralih ke vault ini dari pengalih vault.</string>
+    <string name="vaults_local_prompt_plans">Lihat paket dengan lebih banyak brankas</string>
+    <string name="vaults_local_prompt_not_now">Nanti saja</string>
+    <string name="vaults_local_card_detail">Vault ini tetap di perangkat ini. Paket %1$s Anda menyinkronkan %2$s, dan sudah terpakai.</string>
+    <string name="vaults_plans_sheet_title">Paket dengan lebih banyak brankas</string>
+    <string name="vaults_plans_sheet_detail">Kelola paket Anda di Pengaturan setelah paket tersedia di versi ini, atau di memrynote.com.</string>
+    <string name="vaults_plans_sheet_done">Selesai</string>
+</resources>

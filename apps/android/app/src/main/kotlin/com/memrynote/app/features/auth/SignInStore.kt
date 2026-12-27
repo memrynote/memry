@@ -36,7 +36,6 @@ class SignInStore(
     private val google: GoogleSignInFlow?,
     private val telemetry: Telemetry,
     private val scope: CoroutineScope,
-    private val deviceNoun: String = "device",
     private val log: Log = Log.auth
 ) {
     private val startedExpired: Boolean = initial is AuthState.SessionExpired
@@ -44,7 +43,7 @@ class SignInStore(
     private val _state = MutableStateFlow(initial)
     val state: StateFlow<AuthState> = _state.asStateFlow()
 
-    private val _step = MutableStateFlow(SignInStep.of(initial, deviceNoun))
+    private val _step = MutableStateFlow(SignInStep.of(initial))
     val step: StateFlow<SignInStep> = _step.asStateFlow()
 
     private val _rootState = MutableStateFlow(computeRootState(initial))
@@ -350,7 +349,7 @@ class SignInStore(
 
     private fun setState(next: AuthState) {
         _state.value = next
-        _step.value = SignInStep.of(next, deviceNoun)
+        _step.value = SignInStep.of(next)
         _rootState.value = computeRootState(next)
         val reported = TelemetryAuthState.from(next)
         scope.launch { telemetry.setAuthState(reported) }

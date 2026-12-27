@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="vaults_unnamed">Hvelv uten navn</string>
+    <string name="vaults_blank_name">Hvelv uten navn</string>
+    <string name="vaults_loading">Ser etter hvelvene dine</string>
+    <string name="vaults_opening">Åpner %1$s</string>
+    <string name="vaults_choose_title">Velg et hvelv</string>
+    <string name="vaults_choose_detail">Denne kontoen har mer enn ett. Memry åpner det du velger på denne enheten.</string>
+    <string name="vaults_open_click_label">Åpner dette hvelvet på denne enheten.</string>
+    <string name="vaults_empty_title">Hvelvet ditt kunne ikke åpnes</string>
+    <string name="vaults_offline_title">Koble til Internett for å laste inn hvelvene dine</string>
+    <string name="vaults_offline_detail">Denne enheten har ikke noe hvelv ennå. Memry trenger en tilkobling for å laste ned et første gang.</string>
+    <string name="vaults_unreadable_title">Hvelvene dine kunne ikke lastes inn</string>
+    <string name="vaults_failed_title">%1$s kunne ikke åpnes</string>
+    <string name="vaults_try_again">Prøv igjen</string>
+    <string name="vaults_checking">Sjekker …</string>
+    <string name="vaults_choose_another">Velg et annet hvelv</string>
+    <string name="vaults_session_expired">Økten din er utløpt.</string>
+    <string name="vaults_sign_in_again">Logg på igjen</string>
+    <string name="vaults_removed_detail">Det hvelvet ble fjernet fra kontoen din. Kopien blir værende på denne enheten.</string>
+    <string name="vaults_removed_dismiss">Lukk</string>
+    <string name="vaults_local_prompt_title">«%1$s» finnes ikke i kontoen din</string>
+    <string name="vaults_local_prompt_detail_named_plan">Hvelvet «%1$s» på denne enheten har notater som ikke er på kontoen din. %2$s-abonnementet ditt synkroniserer %3$s, og «%4$s» bruker det allerede. Ingenting forlater denne enheten før du velger.</string>
+    <string name="vaults_local_prompt_detail_unnamed_plan">Hvelvet «%1$s» på denne enheten har notater som ikke er på kontoen din. Abonnementet ditt synkroniserer %2$s, og «%3$s» bruker det allerede. Ingenting forlater denne enheten før du velger.</string>
+    <string name="vaults_local_prompt_detail_no_billing">Hvelvet «%1$s» på denne enheten har notater som ikke er på kontoen din. Abonnementet ditt har ikke plass til enda et synkronisert hvelv. Ingenting forlater denne enheten før du velger.</string>
+    <plurals name="vaults_count">
+        <item quantity="one">%1$d hvelv</item>
+        <item quantity="other">%1$d hvelv</item>
+    </plurals>
+    <string name="vaults_local_prompt_merge">Slå sammen med «%1$s»</string>
+    <string name="vaults_local_prompt_merge_detail">Notatene flyttes til «%1$s» og synkroniseres til de andre enhetene dine.</string>
+    <string name="vaults_local_prompt_keep">Behold på denne enheten</string>
+    <string name="vaults_local_prompt_keep_detail">Det blir her og synkroniseres ikke. Bytt til det fra hvelvvelgeren.</string>
+    <string name="vaults_local_prompt_plans">Se abonnementer med flere hvelv</string>
+    <string name="vaults_local_prompt_not_now">Ikke nå</string>
+    <string name="vaults_local_card_detail">Dette hvelvet blir på denne enheten. %1$s-abonnementet ditt synkroniserer %2$s, og det er i bruk.</string>
+    <string name="vaults_plans_sheet_title">Abonnementer med flere hvelv</string>
+    <string name="vaults_plans_sheet_detail">Administrer abonnementet ditt i Innstillinger når abonnementer blir tilgjengelige i denne versjonen, eller på memrynote.com.</string>
+    <string name="vaults_plans_sheet_done">Ferdig</string>
+</resources>

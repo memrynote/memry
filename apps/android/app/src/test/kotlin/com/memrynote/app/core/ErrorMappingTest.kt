@@ -35,7 +35,6 @@ class ErrorMappingTest {
     private val mapping =
         ErrorMapping(
             strings = fakeStrings,
-            device = ThisDevice(isTablet = false),
             log = Log.capturing { level, line -> logged.add(level to line) }
         )
 

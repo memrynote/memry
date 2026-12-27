@@ -38,8 +38,8 @@ class SignInStepTest {
         val awaitingOther = SignInStep.of(AuthState.AwaitingProviderToken("custom"))
         assertEquals(UiText(R.string.auth_step_provider_title, "custom"), awaitingOther.title)
 
-        val setupPending = SignInStep.of(AuthState.SetupPending, deviceNoun = "device")
-        assertEquals(UiText(R.string.auth_step_setup_pending_title, "device"), setupPending.title)
+        val setupPending = SignInStep.of(AuthState.SetupPending)
+        assertEquals(UiText(R.string.auth_step_setup_pending_title), setupPending.title)
         assertEquals(SignInField.ABSENT, setupPending.field)
         assertEquals(SignInAction.REGISTER_DEVICE, setupPending.primary)
         assertNull(setupPending.secondary)
@@ -50,20 +50,20 @@ class SignInStepTest {
         assertEquals(SignInAction.RENEW_SETUP, setupExpired.primary)
         assertNull(setupExpired.secondary)
 
-        val registered = SignInStep.of(AuthState.Registered, deviceNoun = "device")
+        val registered = SignInStep.of(AuthState.Registered)
         assertEquals(UiText(R.string.auth_step_registered_title), registered.title)
         assertEquals(SignInField.ABSENT, registered.field)
         assertNull(registered.primary)
         assertNull(registered.secondary)
 
-        val refreshing = SignInStep.of(AuthState.Refreshing, deviceNoun = "device")
+        val refreshing = SignInStep.of(AuthState.Refreshing)
         assertEquals(UiText(R.string.auth_step_refreshing_title), refreshing.title)
         assertEquals(SignInField.ABSENT, refreshing.field)
         assertNull(refreshing.primary)
         assertNull(refreshing.secondary)
 
-        val revoked = SignInStep.of(AuthState.Revoked, deviceNoun = "device")
-        assertEquals(UiText(R.string.auth_step_revoked_title, "device"), revoked.title)
+        val revoked = SignInStep.of(AuthState.Revoked)
+        assertEquals(UiText(R.string.auth_step_revoked_title), revoked.title)
         assertEquals(SignInField.ABSENT, revoked.field)
         assertEquals(SignInAction.START_OVER, revoked.primary)
         assertNull(revoked.secondary)
@@ -71,20 +71,20 @@ class SignInStepTest {
 
     @Test
     fun mapsEveryActionProgressLabel() {
-        assertEquals(UiText(R.string.auth_progress_send_code), SignInAction.SEND_CODE.progressText("device"))
-        assertEquals(UiText(R.string.auth_progress_verify), SignInAction.VERIFY.progressText("device"))
-        assertEquals(UiText(R.string.auth_progress_resend), SignInAction.RESEND.progressText("device"))
+        assertEquals(UiText(R.string.auth_progress_send_code), SignInAction.SEND_CODE.progressText())
+        assertEquals(UiText(R.string.auth_progress_verify), SignInAction.VERIFY.progressText())
+        assertEquals(UiText(R.string.auth_progress_resend), SignInAction.RESEND.progressText())
         assertEquals(
-            UiText(R.string.auth_progress_register_device, "device"),
-            SignInAction.REGISTER_DEVICE.progressText("device")
+            UiText(R.string.auth_progress_register_device),
+            SignInAction.REGISTER_DEVICE.progressText()
         )
-        assertEquals(UiText(R.string.auth_progress_renew_setup), SignInAction.RENEW_SETUP.progressText("device"))
-        assertEquals(UiText(R.string.auth_progress_start_over), SignInAction.START_OVER.progressText("device"))
-        assertEquals(UiText(R.string.auth_progress_google), SignInAction.SIGN_IN_WITH_GOOGLE.progressText("device"))
-        assertEquals(UiText(R.string.auth_progress_going_back), SignInAction.CANCEL_RECONNECT.progressText("device"))
+        assertEquals(UiText(R.string.auth_progress_renew_setup), SignInAction.RENEW_SETUP.progressText())
+        assertEquals(UiText(R.string.auth_progress_start_over), SignInAction.START_OVER.progressText())
+        assertEquals(UiText(R.string.auth_progress_google), SignInAction.SIGN_IN_WITH_GOOGLE.progressText())
+        assertEquals(UiText(R.string.auth_progress_going_back), SignInAction.CANCEL_RECONNECT.progressText())
         assertEquals(
             UiText(R.string.auth_progress_going_back),
-            SignInAction.ABANDON_PROVIDER_SIGN_IN.progressText("device")
+            SignInAction.ABANDON_PROVIDER_SIGN_IN.progressText()
         )
     }
 }

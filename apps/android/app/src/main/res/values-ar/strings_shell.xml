@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="shell_tab_home">الرئيسية</string>
+    <string name="shell_tab_notes">ملاحظات</string>
+    <string name="shell_tab_inbox">صندوق الوارد</string>
+    <string name="shell_tab_tasks">المهام</string>
+    <string name="shell_tab_journal">اليوميات</string>
+    <string name="shell_tab_calendar">التقويم</string>
+    <string name="shell_tab_more">القائمة</string>
+    <string name="shell_settings_title">الإعدادات</string>
+    <string name="shell_switch_vault">تبديل الخزنة</string>
+    <string name="shell_quick_capture">التقاط سريع</string>
+    <string name="shell_page_limitation_detail">%1$s غير جاهز على Android بعد. إنه يعمل على سطح المكتب وiPhone.</string>
+    <string name="shell_link_missing_note_title">هذه الملاحظة ليست في هذه الخزنة</string>
+    <string name="shell_link_missing_task_title">هذه المهمة ليست في هذه الخزنة</string>
+    <string name="shell_link_missing_journal_title">هذا اليوم ليس في هذه الخزنة</string>
+    <string name="shell_link_missing_project_title">هذا المشروع ليس في هذه الخزنة</string>
+    <string name="shell_link_missing_inbox_title">عنصر صندوق الوارد هذا ليس في هذه الخزنة</string>
+    <string name="shell_link_missing_calendar_title">هذا الحدث ليس في هذه الخزنة</string>
+    <string name="shell_link_missing_vault_title">هذا الرابط لخزنة أخرى</string>
+    <string name="shell_link_missing_other_vault_detail">بدّل الخزائن لفتحه على هذا الجهاز.</string>
+    <string name="shell_link_missing_page_off_title">%1$s متوقف على هذا الجهاز</string>
+    <string name="shell_link_missing_page_off_detail">فعّله في الإعدادات › الميزات لفتحه.</string>
+    <string name="shell_link_missing_new_note_title">الملاحظات الجديدة غير متاحة هنا</string>
+    <string name="shell_link_missing_capture_title">الالتقاط السريع غير متاح هنا</string>
+    <string name="shell_link_missing_new_task_title">المهام الجديدة غير متاحة هنا</string>
+    <string name="shell_link_missing_write_unavailable_detail">لا يمكن لـ هذا الجهاز الكتابة إلى هذه الخزنة.</string>
+    <string name="shell_link_missing_done">تم</string>
+</resources>

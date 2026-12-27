@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="design_back">Bumalik</string>
+    <string name="design_continue_with_google">Magpatuloy gamit ang Google</string>
+    <string name="design_or">O</string>
+    <string name="design_brand_name">Memry</string>
+    <string name="design_emoji_sheet_title">Icon</string>
+    <string name="design_emoji_remove">Alisin</string>
+    <string name="design_emoji_search_placeholder">Maghanap ng emoji</string>
+    <string name="design_emoji_clear_search">I-clear ang paghahanap</string>
+    <string name="design_emoji_no_results">Walang emoji na tumutugma sa “%1$s”.</string>
+    <string name="design_emoji_category_people">Mga smiley at tao</string>
+    <string name="design_emoji_category_nature">Hayop at kalikasan</string>
+    <string name="design_emoji_category_foods">Pagkain at inumin</string>
+    <string name="design_emoji_category_activity">Aktibidad</string>
+    <string name="design_emoji_category_places">Paglalakbay at mga lugar</string>
+    <string name="design_emoji_category_objects">Mga bagay</string>
+    <string name="design_emoji_category_symbols">Mga simbolo</string>
+    <string name="design_emoji_category_flags">Mga watawat</string>
+    <string name="design_undo">I-undo</string>
+</resources>

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_strip_notes_count">Notlar indiriliyor · %1$s</string>
+    <string name="sync_strip_notes_of">Notlar indiriliyor · %1$s / %2$s</string>
+    <string name="sync_strip_bodies_count">Not içeriği indiriliyor · %1$s</string>
+    <string name="sync_strip_bodies_of">Not içeriği indiriliyor · %1$s / %2$s</string>
+    <string name="sync_strip_still_working_count">Hâlâ çalışıyor · %1$s</string>
+    <string name="sync_strip_still_working_of">Hâlâ çalışıyor · %1$s / %2$s</string>
+    <string name="sync_progress_percent">%1$d%%</string>
+    <string name="sync_failure_arrived_below">Şimdiye kadar gelenler aşağıda.</string>
+    <string name="sync_failure_continue">Kuruluma devam et</string>
+    <string name="sync_refusal_untitled">Başlıksız</string>
+    <string name="sync_refusal_title">“%1$s” içindeki bir dosya eşitlenemedi</string>
+    <string name="sync_refusal_storage_full">Depolama alanınız dolu. Dosya bu cihaz üzerinde kalır ve yer açtığınızda eşitlenir.</string>
+    <string name="sync_refusal_too_large">Bu dosya eşitlemek için çok büyük. Siz nottan kaldırana kadar bu cihaz üzerinde kalır.</string>
+    <string name="sync_refusal_not_allowed">Hesabınız bu dosyayı yükleyemiyor. Siz nottan kaldırana kadar bu cihaz üzerinde kalır.</string>
+    <string name="sync_refusal_plan_inactive">Eşitleme planınız etkin değil. Dosya bu cihaz üzerinde kalır ve planı yenilediğinizde eşitlenir.</string>
+    <string name="sync_refusal_local_frame">Bu cihaz dosyayı eşitlemeye hazırlayamadı. Siz nottan kaldırana kadar bu cihaz üzerinde kalır.</string>
+    <string name="sync_refusal_server_rejected">Sunucu bu dosyayı reddetti. Siz nottan kaldırana kadar bu cihaz üzerinde kalır.</string>
+    <string name="sync_refusal_open_note">Notu aç</string>
+    <string name="sync_refusal_free_up_space">Yer aç</string>
+    <string name="sync_refusal_dismiss">Tamam</string>
+</resources>

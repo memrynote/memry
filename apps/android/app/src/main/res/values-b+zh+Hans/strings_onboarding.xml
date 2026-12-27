@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="onboarding_welcome_title">你的一切想法，安放在一个安静的地方。</string>
+    <string name="onboarding_welcome_detail">笔记、任务和日记始终属于你。无需账户——直接在此设备上开始写作。</string>
+    <string name="onboarding_welcome_get_started">开始使用</string>
+    <string name="onboarding_welcome_continue">继续</string>
+    <string name="onboarding_welcome_sign_in">已有账户？登录</string>
+    <string name="onboarding_welcome_open_source">Memry 是开源的。你可以随时阅读代码。</string>
+    <string name="onboarding_trust_title">Memry 如何保护隐私</string>
+    <string name="onboarding_trust_detail">开始之前值得了解的三件事。</string>
+    <string name="onboarding_fact_encrypted_title">离开设备前即已加密</string>
+    <string name="onboarding_fact_encrypted_detail">你的密钥永远不会到达我们的服务器，因此我们无法读取任何一篇笔记。</string>
+    <string name="onboarding_fact_offline_title">无网络也能用</string>
+    <string name="onboarding_fact_offline_detail">所有内容先保存在此设备上。恢复联网后会自动同步。</string>
+    <string name="onboarding_fact_sync_title">需要时再同步</string>
+    <string name="onboarding_fact_sync_detail">随时添加账户，让你的所有设备保持同步。</string>
+    <string name="onboarding_choice_title">你想如何开始？</string>
+    <string name="onboarding_choice_detail">在此设备上免费开始，或带上你已有的仓库。</string>
+    <string name="onboarding_choice_local_title">在此设备上开始</string>
+    <string name="onboarding_choice_free_badge">免费</string>
+    <string name="onboarding_choice_local_detail">无需账户，无需邮箱。你的笔记就留在这里。</string>
+    <string name="onboarding_choice_sync_title">登录并同步</string>
+    <string name="onboarding_choice_sync_detail">在其他设备上从上次离开的地方继续。端到端加密。</string>
+    <string name="onboarding_choice_start_writing">开始写作</string>
+    <string name="onboarding_choice_continue">继续</string>
+    <string name="onboarding_choice_footnote">之后可在“设置”中开启同步——不会丢失任何内容。</string>
+    <string name="onboarding_choice_card_with_badge">%1$s, %2$s</string>
+</resources>

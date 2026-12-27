@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="shell_tab_home">홈</string>
+    <string name="shell_tab_notes">노트</string>
+    <string name="shell_tab_inbox">수신함</string>
+    <string name="shell_tab_tasks">작업</string>
+    <string name="shell_tab_journal">저널</string>
+    <string name="shell_tab_calendar">캘린더</string>
+    <string name="shell_tab_more">메뉴</string>
+    <string name="shell_settings_title">설정</string>
+    <string name="shell_switch_vault">볼트 전환</string>
+    <string name="shell_quick_capture">빠른 캡처</string>
+    <string name="shell_page_limitation_detail">%1$s은(는) 아직 Android에서 준비되지 않았습니다. 데스크톱과 iPhone에서 작동합니다.</string>
+    <string name="shell_link_missing_note_title">이 노트는 이 볼트에 없습니다</string>
+    <string name="shell_link_missing_task_title">이 할 일은 이 볼트에 없습니다</string>
+    <string name="shell_link_missing_journal_title">이 날은 이 볼트에 없습니다</string>
+    <string name="shell_link_missing_project_title">이 프로젝트는 이 볼트에 없습니다</string>
+    <string name="shell_link_missing_inbox_title">이 수신함 항목은 이 볼트에 없습니다</string>
+    <string name="shell_link_missing_calendar_title">이 일정은 이 볼트에 없습니다</string>
+    <string name="shell_link_missing_vault_title">이 링크는 다른 볼트용입니다</string>
+    <string name="shell_link_missing_other_vault_detail">이 기기에서 열려면 볼트를 전환하세요.</string>
+    <string name="shell_link_missing_page_off_title">이 기기에서 %1$s이(가) 꺼져 있습니다</string>
+    <string name="shell_link_missing_page_off_detail">열려면 설정 › 기능에서 켜세요.</string>
+    <string name="shell_link_missing_new_note_title">여기서는 새 노트를 사용할 수 없습니다</string>
+    <string name="shell_link_missing_capture_title">여기서는 빠른 기록을 사용할 수 없습니다</string>
+    <string name="shell_link_missing_new_task_title">여기서는 새 할 일을 사용할 수 없습니다</string>
+    <string name="shell_link_missing_write_unavailable_detail">이 기기는(는) 이 볼트에 쓸 수 없습니다.</string>
+    <string name="shell_link_missing_done">완료</string>
+</resources>

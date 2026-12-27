@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="design_back">رجوع</string>
+    <string name="design_continue_with_google">المتابعة باستخدام Google</string>
+    <string name="design_or">أو</string>
+    <string name="design_brand_name">Memry</string>
+    <string name="design_emoji_sheet_title">الأيقونة</string>
+    <string name="design_emoji_remove">إزالة</string>
+    <string name="design_emoji_search_placeholder">البحث في الرموز التعبيرية</string>
+    <string name="design_emoji_clear_search">مسح البحث</string>
+    <string name="design_emoji_no_results">لا توجد رموز تعبيرية تطابق “%1$s”.</string>
+    <string name="design_emoji_category_people">الوجوه والأشخاص</string>
+    <string name="design_emoji_category_nature">الحيوانات والطبيعة</string>
+    <string name="design_emoji_category_foods">الطعام والشراب</string>
+    <string name="design_emoji_category_activity">الأنشطة</string>
+    <string name="design_emoji_category_places">السفر والأماكن</string>
+    <string name="design_emoji_category_objects">الأشياء</string>
+    <string name="design_emoji_category_symbols">الرموز</string>
+    <string name="design_emoji_category_flags">الأعلام</string>
+    <string name="design_undo">تراجع</string>
+</resources>

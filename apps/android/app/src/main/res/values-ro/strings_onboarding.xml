@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="onboarding_welcome_title">Tot ce gândiți, într-un singur loc liniștit.</string>
+    <string name="onboarding_welcome_detail">Notițe, sarcini și jurnale care rămân ale dvs. Fără cont — începeți să scrieți pe acest dispozitiv.</string>
+    <string name="onboarding_welcome_get_started">Începeți</string>
+    <string name="onboarding_welcome_continue">Continuă</string>
+    <string name="onboarding_welcome_sign_in">Aveți deja un cont? Conectați-vă</string>
+    <string name="onboarding_welcome_open_source">Memry este open source. Citiți codul oricând.</string>
+    <string name="onboarding_trust_title">Cum păstrează Memry confidențialitatea</string>
+    <string name="onboarding_trust_detail">Trei lucruri bune de știut înainte să începeți.</string>
+    <string name="onboarding_fact_encrypted_title">Criptat înainte să plece</string>
+    <string name="onboarding_fact_encrypted_detail">Cheia dvs. nu ajunge niciodată pe serverele noastre, așa că nu putem citi nicio notiță.</string>
+    <string name="onboarding_fact_offline_title">Funcționează fără semnal</string>
+    <string name="onboarding_fact_offline_detail">Totul se stochează mai întâi pe acest dispozitiv. Sincronizarea recuperează când reveniți online.</string>
+    <string name="onboarding_fact_sync_title">Sincronizare când doriți</string>
+    <string name="onboarding_fact_sync_detail">Adăugați un cont oricând pentru a menține toate dispozitivele sincronizate.</string>
+    <string name="onboarding_choice_title">Cum doriți să începeți?</string>
+    <string name="onboarding_choice_detail">Începeți gratuit pe acest dispozitiv sau aduceți seiful pe care îl aveți deja.</string>
+    <string name="onboarding_choice_local_title">Începeți pe acest dispozitiv</string>
+    <string name="onboarding_choice_free_badge">GRATUIT</string>
+    <string name="onboarding_choice_local_detail">Fără cont, fără e-mail. Notițele rămân chiar aici.</string>
+    <string name="onboarding_choice_sync_title">Conectare și sincronizare</string>
+    <string name="onboarding_choice_sync_detail">Continuați de unde ați rămas pe celelalte dispozitive. Criptare end-to-end.</string>
+    <string name="onboarding_choice_start_writing">Începeți să scrieți</string>
+    <string name="onboarding_choice_continue">Continuă</string>
+    <string name="onboarding_choice_footnote">Activați sincronizarea mai târziu în Setări — nu se pierde nimic.</string>
+    <string name="onboarding_choice_card_with_badge">%1$s, %2$s</string>
+</resources>

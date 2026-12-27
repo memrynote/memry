@@ -83,7 +83,7 @@ fun AppContent(
                 title = phase.error.title,
                 detail =
                     phase.error.guidance
-                        ?: stringResource(R.string.auth_unavailable_fallback_guidance, device.noun),
+                        ?: stringResource(R.string.auth_unavailable_fallback_guidance),
                 modifier = modifier.testTag("auth.unavailable"),
                 actions = {}
             )
@@ -166,7 +166,6 @@ private fun ReadyContent(
     if (reconnecting && visibleAccountVaults != null) {
         ReconnectSignInDialog(
             store = signIn,
-            deviceNoun = device.noun,
             onDismiss = { flow.dismissReconnect(signIn) }
         )
     }
@@ -218,7 +217,6 @@ private fun ReadySlotContent(
                 unlockFlow = unlockFlow,
                 accountVaults = accountVaults,
                 openVaultGraph = openVaultGraph,
-                deviceNoun = device.noun,
                 onSeePlans = flow::requestPlans
             )
 
@@ -226,7 +224,6 @@ private fun ReadySlotContent(
             ExpiredVaultSlot(
                 visibleAccountVaults = visibleAccountVaults,
                 openVaultGraph = openVaultGraph,
-                deviceNoun = device.noun,
                 onReconnect = flow::openReconnect,
                 onSeePlans = flow::requestPlans
             )
@@ -250,7 +247,6 @@ private fun ReadySlotContent(
             val canGoBack = (entryRoute as? EntryRoute.SignIn)?.canGoBack == true
             BoundSignInScreen(
                 store = signIn,
-                deviceNoun = device.noun,
                 onBack = if (canGoBack) flow::cancelSignIn else null
             )
         }
@@ -260,7 +256,6 @@ private fun ReadySlotContent(
                 localVaultId = localVaultId,
                 localVaults = localVaults,
                 openVaultGraph = openVaultGraph,
-                deviceNoun = device.noun,
                 onEnsureLocalVaults = flow::ensureLocalVaults,
                 onSeePlans = flow::requestPlans
             )
@@ -272,7 +267,6 @@ private fun RegisteredSlot(
     unlockFlow: UnlockFlow?,
     accountVaults: VaultSelectionStore?,
     openVaultGraph: VaultGraph?,
-    deviceNoun: String,
     onSeePlans: () -> Unit
 ) {
     if (unlockFlow == null) {
@@ -281,13 +275,11 @@ private fun RegisteredSlot(
     }
     UnlockGate(
         flow = unlockFlow,
-        deviceNoun = deviceNoun,
         unlocked = { _, gateState, onRequestGate ->
             if (accountVaults != null) {
                 VaultListScreen(
                     store = accountVaults,
                     openVaultGraph = openVaultGraph,
-                    deviceNoun = deviceNoun,
                     gateState = gateState,
                     onRequestGate = onRequestGate,
                     onSeePlans = onSeePlans
@@ -303,7 +295,6 @@ private fun RegisteredSlot(
 private fun ExpiredVaultSlot(
     visibleAccountVaults: VaultSelectionStore?,
     openVaultGraph: VaultGraph?,
-    deviceNoun: String,
     onReconnect: () -> Unit,
     onSeePlans: () -> Unit
 ) {
@@ -311,7 +302,6 @@ private fun ExpiredVaultSlot(
         VaultListScreen(
             store = visibleAccountVaults,
             openVaultGraph = openVaultGraph,
-            deviceNoun = deviceNoun,
             onReconnect = onReconnect,
             onSeePlans = onSeePlans
         )
@@ -320,13 +310,11 @@ private fun ExpiredVaultSlot(
     }
 }
 
-@Suppress("LongParameterList")
 @Composable
 private fun LocalVaultSlot(
     localVaultId: String?,
     localVaults: VaultSelectionStore?,
     openVaultGraph: VaultGraph?,
-    deviceNoun: String,
     onEnsureLocalVaults: () -> Unit,
     onSeePlans: () -> Unit
 ) {
@@ -337,7 +325,6 @@ private fun LocalVaultSlot(
         VaultListScreen(
             store = localVaults,
             openVaultGraph = openVaultGraph,
-            deviceNoun = deviceNoun,
             onSeePlans = onSeePlans
         )
     } else {
@@ -346,7 +333,7 @@ private fun LocalVaultSlot(
 }
 
 @Composable
-private fun BoundSignInScreen(store: SignInStore, deviceNoun: String, onBack: (() -> Unit)?) {
+private fun BoundSignInScreen(store: SignInStore, onBack: (() -> Unit)?) {
     val state by store.state.collectAsStateWithLifecycle()
     val step by store.step.collectAsStateWithLifecycle()
     val runningAction by store.runningAction.collectAsStateWithLifecycle()
@@ -359,7 +346,6 @@ private fun BoundSignInScreen(store: SignInStore, deviceNoun: String, onBack: ((
         error = error,
         visibleCode = store.visibleErrorCode(),
         isReconnecting = store.isReconnectingState(state),
-        deviceNoun = deviceNoun,
         isEnabled = store::isEnabled,
         onEmail = { store.email = it },
         onCode = { store.code = it },
@@ -369,7 +355,7 @@ private fun BoundSignInScreen(store: SignInStore, deviceNoun: String, onBack: ((
 }
 
 @Composable
-private fun ReconnectSignInDialog(store: SignInStore, deviceNoun: String, onDismiss: () -> Unit) {
+private fun ReconnectSignInDialog(store: SignInStore, onDismiss: () -> Unit) {
     val runningAction by store.runningAction.collectAsStateWithLifecycle()
     val canDismiss = runningAction == null
     Dialog(
@@ -383,7 +369,6 @@ private fun ReconnectSignInDialog(store: SignInStore, deviceNoun: String, onDism
     ) {
         BoundSignInScreen(
             store = store,
-            deviceNoun = deviceNoun,
             onBack = { if (canDismiss) onDismiss() }
         )
     }

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="design_back">뒤로</string>
+    <string name="design_continue_with_google">Google로 계속하기</string>
+    <string name="design_or">또는</string>
+    <string name="design_brand_name">Memry</string>
+    <string name="design_emoji_sheet_title">아이콘</string>
+    <string name="design_emoji_remove">제거</string>
+    <string name="design_emoji_search_placeholder">이모지 검색</string>
+    <string name="design_emoji_clear_search">검색 지우기</string>
+    <string name="design_emoji_no_results">“%1$s”와(과) 일치하는 이모지가 없습니다.</string>
+    <string name="design_emoji_category_people">스마일리 및 사람</string>
+    <string name="design_emoji_category_nature">동물 및 자연</string>
+    <string name="design_emoji_category_foods">음식 및 음료</string>
+    <string name="design_emoji_category_activity">활동</string>
+    <string name="design_emoji_category_places">여행 및 장소</string>
+    <string name="design_emoji_category_objects">사물</string>
+    <string name="design_emoji_category_symbols">기호</string>
+    <string name="design_emoji_category_flags">깃발</string>
+    <string name="design_undo">실행 취소</string>
+</resources>

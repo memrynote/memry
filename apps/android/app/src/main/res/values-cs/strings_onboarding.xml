@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="onboarding_welcome_title">Vše, co vás napadne, na jednom klidném místě.</string>
+    <string name="onboarding_welcome_detail">Poznámky, úkoly a deníky, které zůstanou vaše. Účet není potřeba — začněte psát v zařízení.</string>
+    <string name="onboarding_welcome_get_started">Začít</string>
+    <string name="onboarding_welcome_continue">Pokračovat</string>
+    <string name="onboarding_welcome_sign_in">Už máte účet? Přihlaste se</string>
+    <string name="onboarding_welcome_open_source">Memry je open source. Kód si můžete kdykoli přečíst.</string>
+    <string name="onboarding_trust_title">Jak Memry chrání vaše soukromí</string>
+    <string name="onboarding_trust_detail">Tři věci, které stojí za to vědět, než začnete.</string>
+    <string name="onboarding_fact_encrypted_title">Šifrováno dřív, než odejde</string>
+    <string name="onboarding_fact_encrypted_detail">Váš klíč se nikdy nedostane na naše servery, takže nemůžeme přečíst ani jednu poznámku.</string>
+    <string name="onboarding_fact_offline_title">Funguje i bez signálu</string>
+    <string name="onboarding_fact_offline_detail">Vše se nejprve ukládá na toto zařízení. Synchronizace se dorovná, až budete znovu online.</string>
+    <string name="onboarding_fact_sync_title">Synchronizace, když ji chcete</string>
+    <string name="onboarding_fact_sync_detail">Účet můžete přidat kdykoli a mít všechna zařízení v souladu.</string>
+    <string name="onboarding_choice_title">Jak chcete začít?</string>
+    <string name="onboarding_choice_detail">Začněte zdarma v zařízení, nebo přineste trezor, který už máte.</string>
+    <string name="onboarding_choice_local_title">Začít v zařízení</string>
+    <string name="onboarding_choice_free_badge">ZDARMA</string>
+    <string name="onboarding_choice_local_detail">Žádný účet, žádný e-mail. Vaše poznámky zůstanou přímo tady.</string>
+    <string name="onboarding_choice_sync_title">Přihlásit se a synchronizovat</string>
+    <string name="onboarding_choice_sync_detail">Pokračujte tam, kde jste skončili na svých dalších zařízeních. Koncově šifrováno.</string>
+    <string name="onboarding_choice_start_writing">Začít psát</string>
+    <string name="onboarding_choice_continue">Pokračovat</string>
+    <string name="onboarding_choice_footnote">Synchronizaci zapnete později v Nastavení — nic se neztratí.</string>
+    <string name="onboarding_choice_card_with_badge">%1$s, %2$s</string>
+</resources>

@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="onboarding_welcome_title">Semua yang anda fikirkan, di satu tempat yang tenang.</string>
+    <string name="onboarding_welcome_detail">Nota, tugas dan jurnal yang kekal milik anda. Tiada akaun diperlukan — mula menulis pada peranti ini.</string>
+    <string name="onboarding_welcome_get_started">Mulakan</string>
+    <string name="onboarding_welcome_continue">Teruskan</string>
+    <string name="onboarding_welcome_sign_in">Sudah ada akaun? Log masuk</string>
+    <string name="onboarding_welcome_open_source">Memry ialah sumber terbuka. Baca kodnya bila-bila masa.</string>
+    <string name="onboarding_trust_title">Cara Memry memastikannya peribadi</string>
+    <string name="onboarding_trust_detail">Tiga perkara yang patut diketahui sebelum anda bermula.</string>
+    <string name="onboarding_fact_encrypted_title">Disulitkan sebelum ia keluar</string>
+    <string name="onboarding_fact_encrypted_detail">Kunci anda tidak pernah sampai ke pelayan kami, jadi kami tidak boleh membaca walau satu nota pun.</string>
+    <string name="onboarding_fact_offline_title">Berfungsi tanpa isyarat</string>
+    <string name="onboarding_fact_offline_detail">Semuanya disimpan pada peranti ini dahulu. Segerak akan menyusul apabila anda kembali dalam talian.</string>
+    <string name="onboarding_fact_sync_title">Segerakkan apabila anda mahu</string>
+    <string name="onboarding_fact_sync_detail">Tambah akaun bila-bila masa untuk memastikan semua peranti anda seiring.</string>
+    <string name="onboarding_choice_title">Bagaimana anda mahu bermula?</string>
+    <string name="onboarding_choice_detail">Mula secara percuma pada peranti ini, atau bawa bilik kebal yang sudah anda miliki.</string>
+    <string name="onboarding_choice_local_title">Mula pada peranti ini</string>
+    <string name="onboarding_choice_free_badge">PERCUMA</string>
+    <string name="onboarding_choice_local_detail">Tiada akaun, tiada e-mel. Nota anda kekal di sini.</string>
+    <string name="onboarding_choice_sync_title">Log masuk dan segerakkan</string>
+    <string name="onboarding_choice_sync_detail">Sambung dari tempat anda berhenti pada peranti lain. Disulitkan hujung ke hujung.</string>
+    <string name="onboarding_choice_start_writing">Mula menulis</string>
+    <string name="onboarding_choice_continue">Teruskan</string>
+    <string name="onboarding_choice_footnote">Hidupkan penyegerakan kemudian dalam Tetapan — tiada apa-apa yang hilang.</string>
+    <string name="onboarding_choice_card_with_badge">%1$s, %2$s</string>
+</resources>

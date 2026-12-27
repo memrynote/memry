@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="vaults_unnamed">Seif fără nume</string>
+    <string name="vaults_blank_name">Seif cu nume gol</string>
+    <string name="vaults_loading">Se caută seifurile</string>
+    <string name="vaults_opening">Se deschide %1$s</string>
+    <string name="vaults_choose_title">Alegeți un seif</string>
+    <string name="vaults_choose_detail">Acest cont conține mai multe. Memry îl deschide pe cel ales pe acest dispozitiv.</string>
+    <string name="vaults_open_click_label">Deschide acest seif pe acest dispozitiv.</string>
+    <string name="vaults_empty_title">Seiful nu a putut fi deschis</string>
+    <string name="vaults_offline_title">Conectați-vă la internet pentru a încărca seifurile</string>
+    <string name="vaults_offline_detail">Acest dispozitiv nu are încă un seif. Memry are nevoie de conexiune pentru a descărca unul prima dată.</string>
+    <string name="vaults_unreadable_title">Seifurile nu au putut fi încărcate</string>
+    <string name="vaults_failed_title">%1$s nu a putut fi deschis</string>
+    <string name="vaults_try_again">Reîncearcă</string>
+    <string name="vaults_checking">Se verifică…</string>
+    <string name="vaults_choose_another">Alege alt seif</string>
+    <string name="vaults_session_expired">Sesiunea a expirat.</string>
+    <string name="vaults_sign_in_again">Conectați-vă din nou</string>
+    <string name="vaults_removed_detail">Acel seif a fost eliminat din cont. Copia sa rămâne pe acest dispozitiv.</string>
+    <string name="vaults_removed_dismiss">Închide</string>
+    <string name="vaults_local_prompt_title">„%1$s” nu se află în contul dvs.</string>
+    <string name="vaults_local_prompt_detail_named_plan">Seiful „%1$s” de pe acest dispozitiv are notițe care nu sunt în contul dvs. Planul dvs. %2$s sincronizează %3$s, iar „%4$s” îl folosește deja. Nimic nu părăsește acest dispozitiv până nu alegeți.</string>
+    <string name="vaults_local_prompt_detail_unnamed_plan">Seiful „%1$s” de pe acest dispozitiv are notițe care nu sunt în contul dvs. Planul dvs. sincronizează %2$s, iar „%3$s” îl folosește deja. Nimic nu părăsește acest dispozitiv până nu alegeți.</string>
+    <string name="vaults_local_prompt_detail_no_billing">Seiful „%1$s” de pe acest dispozitiv are notițe care nu sunt în contul dvs. Planul dvs. nu are loc pentru un alt seif sincronizat. Nimic nu părăsește acest dispozitiv până nu alegeți.</string>
+    <plurals name="vaults_count">
+        <item quantity="one">%1$d seif</item>
+        <item quantity="few">%1$d seifuri</item>
+        <item quantity="other">%1$d de seifuri</item>
+    </plurals>
+    <string name="vaults_local_prompt_merge">Combină cu „%1$s”</string>
+    <string name="vaults_local_prompt_merge_detail">Notițele sale se mută în „%1$s” și se sincronizează pe celelalte dispozitive.</string>
+    <string name="vaults_local_prompt_keep">Păstrează pe acest dispozitiv</string>
+    <string name="vaults_local_prompt_keep_detail">Rămâne aici și nu se sincronizează. Comutați la el din selectorul de seifuri.</string>
+    <string name="vaults_local_prompt_plans">Vezi planurile cu mai multe seifuri</string>
+    <string name="vaults_local_prompt_not_now">Nu acum</string>
+    <string name="vaults_local_card_detail">Acest seif rămâne pe acest dispozitiv. Planul %1$s sincronizează %2$s și este folosit.</string>
+    <string name="vaults_plans_sheet_title">Planuri cu mai multe seifuri</string>
+    <string name="vaults_plans_sheet_detail">Gestionați-vă planul în Setări odată ce planurile sunt disponibile în această versiune sau pe memrynote.com.</string>
+    <string name="vaults_plans_sheet_done">Gata</string>
+</resources>

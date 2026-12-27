@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="shell_tab_home">首页</string>
+    <string name="shell_tab_notes">笔记</string>
+    <string name="shell_tab_inbox">收件箱</string>
+    <string name="shell_tab_tasks">任务</string>
+    <string name="shell_tab_journal">日记</string>
+    <string name="shell_tab_calendar">日历</string>
+    <string name="shell_tab_more">菜单</string>
+    <string name="shell_settings_title">设置</string>
+    <string name="shell_switch_vault">切换仓库</string>
+    <string name="shell_quick_capture">快速收集</string>
+    <string name="shell_page_limitation_detail">%1$s 在 Android 上尚未就绪。它可在桌面端和 iPhone 上使用。</string>
+    <string name="shell_link_missing_note_title">此笔记不在此仓库中</string>
+    <string name="shell_link_missing_task_title">此任务不在此仓库中</string>
+    <string name="shell_link_missing_journal_title">这一天不在此仓库中</string>
+    <string name="shell_link_missing_project_title">此项目不在此仓库中</string>
+    <string name="shell_link_missing_inbox_title">此收件箱项目不在此仓库中</string>
+    <string name="shell_link_missing_calendar_title">此日程不在此仓库中</string>
+    <string name="shell_link_missing_vault_title">此链接属于另一个仓库</string>
+    <string name="shell_link_missing_other_vault_detail">切换仓库以在此设备上打开它。</string>
+    <string name="shell_link_missing_page_off_title">%1$s 在此设备上已关闭</string>
+    <string name="shell_link_missing_page_off_detail">请在“设置 › 功能”中开启以打开它。</string>
+    <string name="shell_link_missing_new_note_title">此处无法新建笔记</string>
+    <string name="shell_link_missing_capture_title">此处无法使用快速收集</string>
+    <string name="shell_link_missing_new_task_title">此处无法新建任务</string>
+    <string name="shell_link_missing_write_unavailable_detail">此设备无法写入此仓库。</string>
+    <string name="shell_link_missing_done">完成</string>
+</resources>

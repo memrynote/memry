@@ -138,7 +138,7 @@ private fun StartChoiceBody(
                 modifier = Modifier.semantics { heading() }
             )
             Text(
-                text = stringResource(R.string.onboarding_choice_detail, device.noun),
+                text = stringResource(R.string.onboarding_choice_detail),
                 style = Tokens.Typography.body.style,
                 color = Tokens.Text.secondary.color
             )
@@ -150,7 +150,7 @@ private fun StartChoiceBody(
         ) {
             StartChoiceCard(
                 icon = ThisDeviceIcons.device(device),
-                title = stringResource(R.string.onboarding_choice_local_title, device.noun),
+                title = stringResource(R.string.onboarding_choice_local_title),
                 badge = stringResource(R.string.onboarding_choice_free_badge),
                 detail = stringResource(R.string.onboarding_choice_local_detail),
                 selected = choice == StartChoice.LOCAL,

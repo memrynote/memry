@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="onboarding_welcome_title">Όλα όσα σκέφτεστε, σε ένα ήσυχο μέρος.</string>
+    <string name="onboarding_welcome_detail">Σημειώσεις, εργασίες και ημερολόγια γραφής που μένουν δικά σας. Χωρίς λογαριασμό — ξεκινήστε να γράφετε σε αυτή τη συσκευή.</string>
+    <string name="onboarding_welcome_get_started">Ξεκινήστε</string>
+    <string name="onboarding_welcome_continue">Συνέχεια</string>
+    <string name="onboarding_welcome_sign_in">Έχετε ήδη λογαριασμό; Σύνδεση</string>
+    <string name="onboarding_welcome_open_source">Το Memry είναι ανοιχτού κώδικα. Διαβάστε τον κώδικα οποιαδήποτε στιγμή.</string>
+    <string name="onboarding_trust_title">Πώς το Memry τα κρατά ιδιωτικά</string>
+    <string name="onboarding_trust_detail">Τρία πράγματα που αξίζει να ξέρετε πριν ξεκινήσετε.</string>
+    <string name="onboarding_fact_encrypted_title">Κρυπτογραφείται πριν φύγει</string>
+    <string name="onboarding_fact_encrypted_detail">Το κλειδί σας δεν φτάνει ποτέ στους διακομιστές μας, οπότε δεν μπορούμε να διαβάσουμε ούτε μία σημείωση.</string>
+    <string name="onboarding_fact_offline_title">Λειτουργεί χωρίς σήμα</string>
+    <string name="onboarding_fact_offline_detail">Όλα αποθηκεύονται πρώτα σε αυτή τη συσκευή. Ο συγχρονισμός ολοκληρώνεται όταν συνδεθείτε ξανά.</string>
+    <string name="onboarding_fact_sync_title">Συγχρονισμός όταν τον θέλετε</string>
+    <string name="onboarding_fact_sync_detail">Προσθέστε λογαριασμό οποιαδήποτε στιγμή για να είναι όλες οι συσκευές σας συγχρονισμένες.</string>
+    <string name="onboarding_choice_title">Πώς θέλετε να ξεκινήσετε;</string>
+    <string name="onboarding_choice_detail">Ξεκινήστε δωρεάν σε αυτή τη συσκευή ή φέρτε το θησαυροφυλάκιο που ήδη έχετε.</string>
+    <string name="onboarding_choice_local_title">Έναρξη σε αυτή τη συσκευή</string>
+    <string name="onboarding_choice_free_badge">ΔΩΡΕΑΝ</string>
+    <string name="onboarding_choice_local_detail">Χωρίς λογαριασμό, χωρίς email. Οι σημειώσεις σας μένουν εδώ.</string>
+    <string name="onboarding_choice_sync_title">Σύνδεση και συγχρονισμός</string>
+    <string name="onboarding_choice_sync_detail">Συνεχίστε από εκεί που σταματήσατε στις άλλες συσκευές σας. Κρυπτογράφηση από άκρο σε άκρο.</string>
+    <string name="onboarding_choice_start_writing">Ξεκινήστε να γράφετε</string>
+    <string name="onboarding_choice_continue">Συνέχεια</string>
+    <string name="onboarding_choice_footnote">Ενεργοποιήστε τον συγχρονισμό αργότερα στις Ρυθμίσεις — δεν χάνεται τίποτα.</string>
+    <string name="onboarding_choice_card_with_badge">%1$s, %2$s</string>
+</resources>

@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="vaults_unnamed">Unbenannter Tresor</string>
+    <string name="vaults_blank_name">Tresor ohne Namen</string>
+    <string name="vaults_loading">Deine Tresore werden gesucht</string>
+    <string name="vaults_opening">%1$s wird geöffnet</string>
+    <string name="vaults_choose_title">Tresor auswählen</string>
+    <string name="vaults_choose_detail">Dieses Konto enthält mehrere. Memry öffnet auf diesem Gerät den, den du auswählst.</string>
+    <string name="vaults_open_click_label">Öffnet diesen Tresor auf diesem Gerät.</string>
+    <string name="vaults_empty_title">Dein Tresor konnte nicht geöffnet werden</string>
+    <string name="vaults_offline_title">Verbinde dich mit dem Internet, um deine Tresore zu laden</string>
+    <string name="vaults_offline_detail">Dieses Gerät hat noch keinen Tresor. Memry benötigt beim ersten Mal eine Verbindung, um einen herunterzuladen.</string>
+    <string name="vaults_unreadable_title">Deine Tresore konnten nicht geladen werden</string>
+    <string name="vaults_failed_title">%1$s konnte nicht geöffnet werden</string>
+    <string name="vaults_try_again">Erneut versuchen</string>
+    <string name="vaults_checking">Wird geprüft…</string>
+    <string name="vaults_choose_another">Anderen Tresor wählen</string>
+    <string name="vaults_session_expired">Deine Sitzung ist abgelaufen.</string>
+    <string name="vaults_sign_in_again">Erneut anmelden</string>
+    <string name="vaults_removed_detail">Dieser Tresor wurde aus deinem Konto entfernt. Seine Kopie bleibt auf diesem Gerät.</string>
+    <string name="vaults_removed_dismiss">Ausblenden</string>
+    <string name="vaults_local_prompt_title">„%1$s“ ist nicht in deinem Konto</string>
+    <string name="vaults_local_prompt_detail_named_plan">Der Tresor „%1$s“ auf diesem Gerät enthält Notizen, die nicht in deinem Konto sind. Dein Tarif %2$s synchronisiert %3$s, und „%4$s“ nutzt ihn bereits. Nichts verlässt dieses Gerät, bis du dich entscheidest.</string>
+    <string name="vaults_local_prompt_detail_unnamed_plan">Der Tresor „%1$s“ auf diesem Gerät enthält Notizen, die nicht in deinem Konto sind. Dein Tarif synchronisiert %2$s, und „%3$s“ nutzt ihn bereits. Nichts verlässt dieses Gerät, bis du dich entscheidest.</string>
+    <string name="vaults_local_prompt_detail_no_billing">Der Tresor „%1$s“ auf diesem Gerät enthält Notizen, die nicht in deinem Konto sind. Dein Tarif hat keinen Platz für einen weiteren synchronisierten Tresor. Nichts verlässt dieses Gerät, bis du dich entscheidest.</string>
+    <plurals name="vaults_count">
+        <item quantity="one">%1$d Tresor</item>
+        <item quantity="other">%1$d Tresore</item>
+    </plurals>
+    <string name="vaults_local_prompt_merge">Mit „%1$s“ zusammenführen</string>
+    <string name="vaults_local_prompt_merge_detail">Seine Notizen werden nach „%1$s“ verschoben und auf deine anderen Geräte synchronisiert.</string>
+    <string name="vaults_local_prompt_keep">Auf diesem Gerät behalten</string>
+    <string name="vaults_local_prompt_keep_detail">Er bleibt hier und wird nicht synchronisiert. Wechsle über die Tresorauswahl zu ihm.</string>
+    <string name="vaults_local_prompt_plans">Pläne mit mehr Tresoren ansehen</string>
+    <string name="vaults_local_prompt_not_now">Nicht jetzt</string>
+    <string name="vaults_local_card_detail">Dieser Tresor bleibt auf diesem Gerät. Dein Tarif %1$s synchronisiert %2$s, und dieses Kontingent ist belegt.</string>
+    <string name="vaults_plans_sheet_title">Tarife mit mehr Tresoren</string>
+    <string name="vaults_plans_sheet_detail">Verwalte deinen Tarif in den Einstellungen, sobald Tarife in dieser Version verfügbar sind, oder auf memrynote.com.</string>
+    <string name="vaults_plans_sheet_done">Fertig</string>
+</resources>

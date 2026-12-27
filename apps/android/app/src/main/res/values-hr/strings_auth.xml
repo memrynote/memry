@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="auth_launch_restoring">Vraćanje sesije</string>
+    <string name="auth_unavailable_fallback_guidance">Na ovom uređaju ništa nije promijenjeno. Ponovno otvorite Memry kasnije.</string>
+    <string name="auth_action_send_code">Pošalji kôd</string>
+    <string name="auth_action_verify">Potvrda</string>
+    <string name="auth_action_resend">Pošalji novi kôd</string>
+    <string name="auth_action_register_device">Dovršite postavljanje</string>
+    <string name="auth_action_renew_setup">Nastavi</string>
+    <string name="auth_action_start_over">Prijavite se ponovno</string>
+    <string name="auth_action_cancel_reconnect">Natrag</string>
+    <string name="auth_action_google">Nastavi s Googleom</string>
+    <string name="auth_action_abandon_provider">Umjesto toga upotrijebite kôd iz e-pošte</string>
+    <string name="auth_progress_send_code">Slanje kôda</string>
+    <string name="auth_progress_verify">Provjera kôda</string>
+    <string name="auth_progress_resend">Slanje novog kôda</string>
+    <string name="auth_progress_register_device">Postavljanje uređaja</string>
+    <string name="auth_progress_renew_setup">Nastavlja se</string>
+    <string name="auth_progress_start_over">Odjava</string>
+    <string name="auth_progress_google">Prijava putem Googlea</string>
+    <string name="auth_progress_going_back">Povratak</string>
+    <string name="auth_field_email_label">E-pošta</string>
+    <string name="auth_field_email_placeholder">you@example.com</string>
+    <string name="auth_field_code_label">Šesteroznamenkasti kôd</string>
+    <string name="auth_field_code_placeholder">000000</string>
+    <string name="auth_step_signed_out_title">Prijava u Memry</string>
+    <string name="auth_step_session_expired_title">Vaša je sesija istekla</string>
+    <string name="auth_step_email_detail">Memry vam e-poštom šalje šesteroznamenkasti kôd. Ne morate pamtiti lozinku.</string>
+    <string name="auth_step_awaiting_otp_title">Unesite kôd</string>
+    <string name="auth_step_awaiting_otp_detail">Memry je poslao šesteroznamenkasti kôd na %1$s. Zalijepite ga ili upišite.</string>
+    <string name="auth_step_provider_title">Čekanje: %1$s</string>
+    <string name="auth_step_provider_detail">Dovršite prijavu u prozoru koji se otvorio ili se vratite i upotrijebite kôd iz e-pošte.</string>
+    <string name="auth_step_setup_pending_title">Postavljanje uređaja</string>
+    <string name="auth_step_setup_pending_detail">Memry registrira ovaj uređaj na vašem računu.</string>
+    <string name="auth_step_setup_expired_title">Prijava je trajala predugo</string>
+    <string name="auth_step_setup_expired_detail">Memry može nastaviti bez slanja novog kôda e-poštom.</string>
+    <string name="auth_step_registered_title">Prijavljeni ste</string>
+    <string name="auth_step_registered_detail">Sljedeće je otključavanje trezora na ovom uređaju.</string>
+    <string name="auth_step_refreshing_title">Ponovno povezivanje</string>
+    <string name="auth_step_refreshing_detail">Memry obnavlja sesiju na ovom uređaju. Ništa se ne gubi tijekom toga.</string>
+    <string name="auth_step_revoked_title">Pristup ovom uređaju opozvan je</string>
+    <string name="auth_step_revoked_detail">Netko je uklonio ovaj uređaj s vašeg računa. Prijavite se ponovno kako biste ovdje koristili Memry.</string>
+</resources>

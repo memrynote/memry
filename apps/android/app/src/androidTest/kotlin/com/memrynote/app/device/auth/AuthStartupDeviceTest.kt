@@ -106,11 +106,10 @@ class AuthStartupDeviceTest {
                 )
             },
             executor = CoreExecutor(threadName = "device-test-auth-startup"),
-            errorMapping = ErrorMapping(strings, thisDevice),
+            errorMapping = ErrorMapping(strings),
             shellErrors = ShellErrors(strings),
             telemetry = Telemetry(store = MemoryQueue(), scope = scope),
             scope = scope,
-            deviceNoun = thisDevice.noun,
             google = { null }
         )
     }

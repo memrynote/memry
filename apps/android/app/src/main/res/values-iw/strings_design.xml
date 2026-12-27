@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="design_back">חזרה</string>
+    <string name="design_continue_with_google">המשך עם Google</string>
+    <string name="design_or">או</string>
+    <string name="design_brand_name">Memry</string>
+    <string name="design_emoji_sheet_title">סמל</string>
+    <string name="design_emoji_remove">הסרה</string>
+    <string name="design_emoji_search_placeholder">חיפוש אמוג׳י</string>
+    <string name="design_emoji_clear_search">ניקוי החיפוש</string>
+    <string name="design_emoji_no_results">אין אמוג׳י שתואם ל-„%1$s”.</string>
+    <string name="design_emoji_category_people">סמיילים ואנשים</string>
+    <string name="design_emoji_category_nature">חיות וטבע</string>
+    <string name="design_emoji_category_foods">אוכל ושתייה</string>
+    <string name="design_emoji_category_activity">פעילות</string>
+    <string name="design_emoji_category_places">נסיעות ומקומות</string>
+    <string name="design_emoji_category_objects">חפצים</string>
+    <string name="design_emoji_category_symbols">סמלים</string>
+    <string name="design_emoji_category_flags">דגלים</string>
+    <string name="design_undo">ביטול</string>
+</resources>

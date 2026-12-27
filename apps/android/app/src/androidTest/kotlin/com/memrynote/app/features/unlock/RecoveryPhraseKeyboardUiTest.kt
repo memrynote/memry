@@ -69,12 +69,11 @@ class RecoveryPhraseKeyboardUiTest {
                     error = null,
                     visibleCode = null,
                     highlightedWord = null,
-                    deviceNoun = "phone",
                     onPhraseChange = {},
                     onSubmit = {}
                 )
 
-            "setup-phrase" -> PhraseScreen(words = (1..24).map { "word$it" }, deviceNoun = "phone", onWrittenDown = {})
+            "setup-phrase" -> PhraseScreen(words = (1..24).map { "word$it" }, onWrittenDown = {})
 
             "setup-confirm" ->
                 ConfirmWordsScreen(
@@ -99,7 +98,6 @@ class RecoveryPhraseKeyboardUiTest {
                     visibleCode = null,
                     surfaceRequest = null,
                     interruption = null,
-                    deviceNoun = "phone",
                     onTypedPayloadChange = {},
                     onScanCamera = {},
                     onStopScanning = {},
@@ -134,7 +132,6 @@ class RecoveryPhraseKeyboardUiTest {
                     error = null,
                     visibleCode = null,
                     highlightedWord = null,
-                    deviceNoun = "phone",
                     onPhraseChange = { phrase = it },
                     onSubmit = { submitCount += 1 }
                 )

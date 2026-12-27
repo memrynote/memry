@@ -30,7 +30,7 @@ import com.memrynote.app.design.Tokens
 import com.memrynote.app.design.measuredColumn
 
 @Composable
-fun SetupIntroScreen(planName: String?, deviceNoun: String, onCreate: () -> Unit, modifier: Modifier = Modifier) {
+fun SetupIntroScreen(planName: String?, onCreate: () -> Unit, modifier: Modifier = Modifier) {
     val headline =
         if (!planName.isNullOrEmpty()) {
             stringResource(R.string.unlock_setup_intro_plan_title, planName)
@@ -61,7 +61,7 @@ fun SetupIntroScreen(planName: String?, deviceNoun: String, onCreate: () -> Unit
         ) {
             Spacer(modifier = Modifier.height(Tokens.Space.section))
             SetupIntroBadge()
-            SetupIntroCopy(headline = headline, summary = summary, deviceNoun = deviceNoun)
+            SetupIntroCopy(headline = headline, summary = summary)
             MemryButton(
                 kind = MemryButtonKind.PRIMARY,
                 onClick = onCreate,
@@ -94,7 +94,7 @@ private fun SetupIntroBadge() {
 }
 
 @Composable
-private fun SetupIntroCopy(headline: String, summary: String, deviceNoun: String) {
+private fun SetupIntroCopy(headline: String, summary: String) {
     Column(
         modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
         verticalArrangement = Arrangement.spacedBy(Tokens.Space.small)
@@ -111,7 +111,7 @@ private fun SetupIntroCopy(headline: String, summary: String, deviceNoun: String
             color = Tokens.Text.secondary.color
         )
         Text(
-            text = stringResource(R.string.unlock_setup_intro_detail, deviceNoun),
+            text = stringResource(R.string.unlock_setup_intro_detail),
             style = Tokens.Typography.supporting.style,
             color = Tokens.Text.secondary.color
         )

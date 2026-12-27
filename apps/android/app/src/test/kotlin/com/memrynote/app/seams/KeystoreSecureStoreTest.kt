@@ -9,7 +9,6 @@ import com.memrynote.app.core.ErrorMapping
 import com.memrynote.app.core.ErrorStrings
 import com.memrynote.app.core.Log
 import com.memrynote.app.core.LogLevel
-import com.memrynote.app.core.ThisDevice
 import com.memrynote.core.SecureStoreException
 import com.memrynote.core.SecureStoreKey
 import java.io.IOException
@@ -314,7 +313,7 @@ class KeystoreSecureStoreTest {
 
     @Test
     fun keystoreProbeReportsReadableLockedAndUndeterminedWithLog() {
-        val mapping = ErrorMapping(ErrorStrings { _, _ -> "msg" }, ThisDevice(isTablet = false))
+        val mapping = ErrorMapping(ErrorStrings { _, _ -> "msg" })
         val logs = mutableListOf<Pair<LogLevel, String>>()
         val log = Log.capturing { level, line -> logs.add(level to line) }
 

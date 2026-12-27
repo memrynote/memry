@@ -55,7 +55,7 @@ private val MARKED_WORD_ICON_SIZE = 16.dp
 private const val LEGACY_EXTRA_IS_SENSITIVE = "android.content.extra.IS_SENSITIVE"
 
 @Composable
-fun PhraseScreen(words: List<String>, deviceNoun: String, onWrittenDown: () -> Unit, modifier: Modifier = Modifier) {
+fun PhraseScreen(words: List<String>, onWrittenDown: () -> Unit, modifier: Modifier = Modifier) {
     SecureWindow()
     val context = LocalContext.current
     var didCopy by remember(words) { mutableStateOf(false) }
@@ -90,7 +90,6 @@ fun PhraseScreen(words: List<String>, deviceNoun: String, onWrittenDown: () -> U
             }
             PhraseCopySection(
                 didCopy = didCopy,
-                deviceNoun = deviceNoun,
                 onCopy = {
                     copySensitivePhrase(context, words.joinToString(" "))
                     didCopy = true
@@ -128,7 +127,7 @@ private fun PhraseScreenHeader() {
 }
 
 @Composable
-private fun PhraseCopySection(didCopy: Boolean, deviceNoun: String, onCopy: () -> Unit) {
+private fun PhraseCopySection(didCopy: Boolean, onCopy: () -> Unit) {
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(Tokens.Space.small)
@@ -153,7 +152,7 @@ private fun PhraseCopySection(didCopy: Boolean, deviceNoun: String, onCopy: () -
             )
         }
         Text(
-            text = stringResource(R.string.unlock_setup_copy_caveat, deviceNoun),
+            text = stringResource(R.string.unlock_setup_copy_caveat),
             style = Tokens.Typography.caption.style,
             color = Tokens.Text.secondary.color
         )

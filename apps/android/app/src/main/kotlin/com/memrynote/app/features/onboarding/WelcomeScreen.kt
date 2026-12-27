@@ -117,7 +117,7 @@ fun WelcomeScreen(
                 modifier = Modifier.fillMaxWidth().weight(1f)
             ) { page ->
                 when (page) {
-                    PAGE_PROMISE -> PromisePage(deviceNoun = device.noun)
+                    PAGE_PROMISE -> PromisePage()
                     else -> TrustPage(device = device)
                 }
             }
@@ -163,7 +163,7 @@ private fun WelcomeHeader(showBack: Boolean, onBack: () -> Unit) {
 }
 
 @Composable
-private fun PromisePage(deviceNoun: String) {
+private fun PromisePage() {
     Column(
         modifier =
             Modifier
@@ -183,7 +183,7 @@ private fun PromisePage(deviceNoun: String) {
         )
         Spacer(modifier = Modifier.height(Tokens.Space.inset))
         Text(
-            text = stringResource(R.string.onboarding_welcome_detail, deviceNoun),
+            text = stringResource(R.string.onboarding_welcome_detail),
             style = Tokens.Typography.body.style,
             color = Tokens.Text.secondary.color
         )
@@ -232,7 +232,7 @@ private fun TrustPage(device: ThisDevice) {
                 icon = ThisDeviceIcons.device(device),
                 tinted = false,
                 title = stringResource(R.string.onboarding_fact_offline_title),
-                detail = stringResource(R.string.onboarding_fact_offline_detail, device.noun)
+                detail = stringResource(R.string.onboarding_fact_offline_detail)
             )
             HorizontalDivider(thickness = Tokens.Size.hairline, color = Tokens.Line.border.color)
             FactRow(

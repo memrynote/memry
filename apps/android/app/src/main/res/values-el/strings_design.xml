@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="design_back">Πίσω</string>
+    <string name="design_continue_with_google">Συνέχεια με Google</string>
+    <string name="design_or">Ή</string>
+    <string name="design_brand_name">Memry</string>
+    <string name="design_emoji_sheet_title">Εικονίδιο</string>
+    <string name="design_emoji_remove">Αφαίρεση</string>
+    <string name="design_emoji_search_placeholder">Αναζήτηση emoji</string>
+    <string name="design_emoji_clear_search">Εκκαθάριση αναζήτησης</string>
+    <string name="design_emoji_no_results">Κανένα emoji δεν ταιριάζει με «%1$s».</string>
+    <string name="design_emoji_category_people">Φατσούλες και άνθρωποι</string>
+    <string name="design_emoji_category_nature">Ζώα και φύση</string>
+    <string name="design_emoji_category_foods">Φαγητό και ποτό</string>
+    <string name="design_emoji_category_activity">Δραστηριότητες</string>
+    <string name="design_emoji_category_places">Ταξίδια και μέρη</string>
+    <string name="design_emoji_category_objects">Αντικείμενα</string>
+    <string name="design_emoji_category_symbols">Σύμβολα</string>
+    <string name="design_emoji_category_flags">Σημαίες</string>
+    <string name="design_undo">Αναίρεση</string>
+</resources>

@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="shell_tab_home">Domov</string>
+    <string name="shell_tab_notes">Poznámky</string>
+    <string name="shell_tab_inbox">Prijaté</string>
+    <string name="shell_tab_tasks">Úlohy</string>
+    <string name="shell_tab_journal">Denník</string>
+    <string name="shell_tab_calendar">Kalendár</string>
+    <string name="shell_tab_more">Ponuka</string>
+    <string name="shell_settings_title">Nastavenia</string>
+    <string name="shell_switch_vault">Prepnúť trezor</string>
+    <string name="shell_quick_capture">Rýchly záznam</string>
+    <string name="shell_page_limitation_detail">%1$s ešte nie je na Androide pripravené. Funguje na počítači a iPhone.</string>
+    <string name="shell_link_missing_note_title">Táto poznámka nie je v tomto trezore</string>
+    <string name="shell_link_missing_task_title">Táto úloha nie je v tomto trezore</string>
+    <string name="shell_link_missing_journal_title">Tento deň nie je v tomto trezore</string>
+    <string name="shell_link_missing_project_title">Tento projekt nie je v tomto trezore</string>
+    <string name="shell_link_missing_inbox_title">Táto položka Prijatých nie je v tomto trezore</string>
+    <string name="shell_link_missing_calendar_title">Táto udalosť nie je v tomto trezore</string>
+    <string name="shell_link_missing_vault_title">Tento odkaz je pre iný trezor</string>
+    <string name="shell_link_missing_other_vault_detail">Prepnite trezor, aby ste ho otvorili na tomto zariadení.</string>
+    <string name="shell_link_missing_page_off_title">%1$s je na tomto zariadení vypnuté</string>
+    <string name="shell_link_missing_page_off_detail">Zapnite to v Nastavenia › Funkcie, aby ste to mohli otvoriť.</string>
+    <string name="shell_link_missing_new_note_title">Nové poznámky tu nie sú k dispozícii</string>
+    <string name="shell_link_missing_capture_title">Rýchly záznam tu nie je k dispozícii</string>
+    <string name="shell_link_missing_new_task_title">Nové úlohy tu nie sú k dispozícii</string>
+    <string name="shell_link_missing_write_unavailable_detail">Toto zariadenie nemôže zapisovať do tohto trezoru.</string>
+    <string name="shell_link_missing_done">Hotovo</string>
+</resources>

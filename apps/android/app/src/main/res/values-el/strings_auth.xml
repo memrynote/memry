@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="auth_launch_restoring">Επαναφορά της περιόδου λειτουργίας σας</string>
+    <string name="auth_unavailable_fallback_guidance">Δεν άλλαξε τίποτα σε αυτή τη συσκευή. Ανοίξτε ξανά το Memry αργότερα.</string>
+    <string name="auth_action_send_code">Αποστολή κωδικού</string>
+    <string name="auth_action_verify">Επαλήθευση</string>
+    <string name="auth_action_resend">Αποστολή νέου κωδικού</string>
+    <string name="auth_action_register_device">Ολοκλήρωση ρύθμισης</string>
+    <string name="auth_action_renew_setup">Συνέχεια</string>
+    <string name="auth_action_start_over">Συνδεθείτε ξανά</string>
+    <string name="auth_action_cancel_reconnect">Πίσω</string>
+    <string name="auth_action_google">Συνέχεια με Google</string>
+    <string name="auth_action_abandon_provider">Χρήση κωδικού email</string>
+    <string name="auth_progress_send_code">Αποστολή κωδικού</string>
+    <string name="auth_progress_verify">Έλεγχος κωδικού</string>
+    <string name="auth_progress_resend">Αποστολή νέου κωδικού</string>
+    <string name="auth_progress_register_device">Ρύθμιση αυτής της συσκευής</string>
+    <string name="auth_progress_renew_setup">Συνέχεια</string>
+    <string name="auth_progress_start_over">Αποσύνδεση</string>
+    <string name="auth_progress_google">Σύνδεση με Google</string>
+    <string name="auth_progress_going_back">Επιστροφή</string>
+    <string name="auth_field_email_label">Email</string>
+    <string name="auth_field_email_placeholder">you@example.com</string>
+    <string name="auth_field_code_label">Εξαψήφιος κωδικός</string>
+    <string name="auth_field_code_placeholder">000000</string>
+    <string name="auth_step_signed_out_title">Σύνδεση στο Memry</string>
+    <string name="auth_step_session_expired_title">Η συνεδρία σας έληξε</string>
+    <string name="auth_step_email_detail">Το Memry σας στέλνει με email έναν εξαψήφιο κωδικό. Δεν χρειάζεται να θυμάστε κωδικό πρόσβασης.</string>
+    <string name="auth_step_awaiting_otp_title">Εισαγάγετε τον κωδικό</string>
+    <string name="auth_step_awaiting_otp_detail">Το Memry έστειλε εξαψήφιο κωδικό στο %1$s. Επικολλήστε ή πληκτρολογήστε τον.</string>
+    <string name="auth_step_provider_title">Αναμονή για %1$s</string>
+    <string name="auth_step_provider_detail">Ολοκληρώστε τη σύνδεση στο παράθυρο που άνοιξε ή επιστρέψτε και χρησιμοποιήστε κωδικό email.</string>
+    <string name="auth_step_setup_pending_title">Ρύθμιση αυτής της συσκευής</string>
+    <string name="auth_step_setup_pending_detail">Το Memry καταχωρίζει αυτή τη συσκευή στον λογαριασμό σας.</string>
+    <string name="auth_step_setup_expired_title">Η σύνδεση άργησε λίγο περισσότερο από όσο έπρεπε</string>
+    <string name="auth_step_setup_expired_detail">Το Memry μπορεί να συνεχίσει χωρίς να σας στείλει νέο κωδικό.</string>
+    <string name="auth_step_registered_title">Συνδεθήκατε</string>
+    <string name="auth_step_registered_detail">Στη συνέχεια ξεκλειδώνεται η κρύπτη σας σε αυτή τη συσκευή.</string>
+    <string name="auth_step_refreshing_title">Επανασύνδεση</string>
+    <string name="auth_step_refreshing_detail">Το Memry ανανεώνει τη συνεδρία αυτής της συσκευής. Δεν χάνεται τίποτα στο μεταξύ.</string>
+    <string name="auth_step_revoked_title">Η πρόσβαση αυτής της συσκευής ανακλήθηκε</string>
+    <string name="auth_step_revoked_detail">Κάποιος αφαίρεσε αυτή τη συσκευή από τον λογαριασμό σας. Συνδεθείτε ξανά για να χρησιμοποιήσετε το Memry εδώ.</string>
+</resources>

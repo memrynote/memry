@@ -6,7 +6,6 @@ import com.memrynote.app.core.DevicePrefs
 import com.memrynote.app.core.ErrorMapping
 import com.memrynote.app.core.ErrorStrings
 import com.memrynote.app.core.Log
-import com.memrynote.app.core.ThisDevice
 import com.memrynote.app.core.telemetry.Telemetry
 import com.memrynote.app.core.telemetry.TelemetryEvent
 import com.memrynote.app.core.telemetry.TelemetryQueueStorage
@@ -132,7 +131,6 @@ class LocalVaultAttachTest {
 
     private fun testMapping(): ErrorMapping = ErrorMapping(
         strings = ErrorStrings { id, _ -> "res:$id" },
-        device = ThisDevice(isTablet = false),
         log = testLog
     )
 

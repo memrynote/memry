@@ -62,7 +62,6 @@ data class VaultListActions(
 fun VaultListScreen(
     store: VaultSelectionStore,
     openVaultGraph: VaultGraph?,
-    deviceNoun: String,
     modifier: Modifier = Modifier,
     gateState: EncryptionGateState? = null,
     onRequestGate: (() -> Unit)? = null,
@@ -119,7 +118,6 @@ fun VaultListScreen(
         state = state,
         actions = actions,
         openVaultGraph = openVaultGraph,
-        deviceNoun = deviceNoun,
         gateState = gateState,
         promptBilling = promptBilling,
         modifier = modifier,
@@ -133,7 +131,6 @@ fun VaultListContent(
     state: VaultListUiState,
     actions: VaultListActions,
     openVaultGraph: VaultGraph?,
-    deviceNoun: String,
     modifier: Modifier = Modifier,
     gateState: EncryptionGateState? = null,
     promptBilling: BillingStatus? = null,
@@ -145,7 +142,6 @@ fun VaultListContent(
             graph = openVaultGraph,
             state = state,
             actions = actions,
-            deviceNoun = deviceNoun,
             gateState = gateState,
             promptBilling = promptBilling,
             modifier = modifier,
@@ -155,7 +151,6 @@ fun VaultListContent(
         VaultSelectionContent(
             state = state,
             actions = actions,
-            deviceNoun = deviceNoun,
             modifier = modifier
         )
     }
@@ -167,7 +162,6 @@ private fun OpenedVaultContainer(
     graph: VaultGraph,
     state: VaultListUiState,
     actions: VaultListActions,
-    deviceNoun: String,
     gateState: EncryptionGateState?,
     promptBilling: BillingStatus?,
     modifier: Modifier,
@@ -184,7 +178,7 @@ private fun OpenedVaultContainer(
     ) {
         if (hasBanners) {
             Column(modifier = Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars)) {
-                OpenedVaultBanners(state = state, actions = actions, deviceNoun = deviceNoun, gateState = gateState)
+                OpenedVaultBanners(state = state, actions = actions, gateState = gateState)
             }
         }
         Box(
@@ -204,7 +198,7 @@ private fun OpenedVaultContainer(
                 if (opened != null) {
                     opened(graph)
                 } else {
-                    VaultShell(graph = graph, deviceNoun = deviceNoun, switchVault = switchVault)
+                    VaultShell(graph = graph, switchVault = switchVault)
                 }
             }
         }
@@ -213,7 +207,6 @@ private fun OpenedVaultContainer(
         graph = graph,
         state = state,
         actions = actions,
-        deviceNoun = deviceNoun,
         promptBilling = promptBilling
     )
 }
@@ -223,13 +216,11 @@ private fun OpenedVaultOverlays(
     graph: VaultGraph,
     state: VaultListUiState,
     actions: VaultListActions,
-    deviceNoun: String,
     promptBilling: BillingStatus?
 ) {
     AttachmentRefusalHost(
         refusals = graph.app.attachmentRefusals,
         vaultId = graph.vaultId,
-        deviceNoun = deviceNoun,
         onOpenNote = { noteId ->
             if (graph.navigator.canOpen(ShellDestination.NOTE)) {
                 graph.navigator.openNote(noteId)
@@ -242,7 +233,6 @@ private fun OpenedVaultOverlays(
             prompt = prompt,
             billing = promptBilling,
             isMerging = state.isMergingLocalVault,
-            deviceNoun = deviceNoun,
             onMerge = { actions.onMergeLocalVault(prompt) },
             onKeep = actions.onKeepLocalVault,
             onSeePlans = actions.onSeePlans,
@@ -261,18 +251,12 @@ private fun hasOpenedVaultBanners(
     state.registryNotice != null
 
 @Composable
-private fun OpenedVaultBanners(
-    state: VaultListUiState,
-    actions: VaultListActions,
-    deviceNoun: String,
-    gateState: EncryptionGateState?
-) {
+private fun OpenedVaultBanners(state: VaultListUiState, actions: VaultListActions, gateState: EncryptionGateState?) {
     if (gateState != null && gateState.isPending && actions.onRequestGate != null) {
         EncryptionGateNotice(state = gateState, onAction = actions.onRequestGate)
     }
     if (state.removedVault != null) {
         RemovedVaultBanner(
-            deviceNoun = deviceNoun,
             onDismiss = actions.onDismissRemovedVault,
             modifier =
                 Modifier

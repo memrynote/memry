@@ -46,7 +46,6 @@ class AuthStartup internal constructor(
     private val shellErrors: ShellErrors,
     private val telemetry: Telemetry,
     private val scope: CoroutineScope,
-    private val deviceNoun: String,
     private val google: () -> GoogleSignInFlow?,
     private val awaitPrefsLoaded: suspend () -> Unit = {},
     private val clearKeyConfirmation: () -> Unit = {},
@@ -68,7 +67,6 @@ class AuthStartup internal constructor(
         shellErrors = app.shellErrors,
         telemetry = app.telemetry,
         scope = app.scope,
-        deviceNoun = app.thisDevice.noun,
         google = google,
         awaitPrefsLoaded = { app.prefs.loaded.await() },
         clearKeyConfirmation = { app.keyConfirmation.clear() },
@@ -138,8 +136,7 @@ class AuthStartup internal constructor(
                 initial = state,
                 google = googleFlow,
                 telemetry = telemetry,
-                scope = scope,
-                deviceNoun = deviceNoun
+                scope = scope
             )
         _phase.value = AuthPhase.Ready(signIn)
         watchSignInState(signIn, currentSession)

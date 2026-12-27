@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="vaults_unnamed">名前のない保管庫</string>
+    <string name="vaults_blank_name">名前のない保管庫</string>
+    <string name="vaults_loading">保管庫を検索中</string>
+    <string name="vaults_opening">%1$s を開いています</string>
+    <string name="vaults_choose_title">保管庫を選択</string>
+    <string name="vaults_choose_detail">このアカウントには複数あります。Memry はこのデバイスで選択したものを開きます。</string>
+    <string name="vaults_open_click_label">このデバイスでこの保管庫を開きます。</string>
+    <string name="vaults_empty_title">保管庫を開けませんでした</string>
+    <string name="vaults_offline_title">保管庫を読み込むにはインターネットに接続してください</string>
+    <string name="vaults_offline_detail">このデバイスにはまだ保管庫がありません。初回は保管庫をダウンロードするためにインターネット接続が必要です。</string>
+    <string name="vaults_unreadable_title">保管庫を読み込めませんでした</string>
+    <string name="vaults_failed_title">%1$s を開けませんでした</string>
+    <string name="vaults_try_again">再試行</string>
+    <string name="vaults_checking">確認中…</string>
+    <string name="vaults_choose_another">別の保管庫を選択</string>
+    <string name="vaults_session_expired">セッションの有効期限が切れました。</string>
+    <string name="vaults_sign_in_again">再度サインイン</string>
+    <string name="vaults_removed_detail">その保管庫はアカウントから削除されました。コピーはこのデバイスに残ります。</string>
+    <string name="vaults_removed_dismiss">閉じる</string>
+    <string name="vaults_local_prompt_title">「%1$s」はアカウントにありません</string>
+    <string name="vaults_local_prompt_detail_named_plan">このデバイスの保管庫「%1$s」にはアカウントにないメモがあります。%2$s プランでは %3$s を同期でき、「%4$s」がすでに使用しています。選択するまでこのデバイスからデータは送信されません。</string>
+    <string name="vaults_local_prompt_detail_unnamed_plan">このデバイスの保管庫「%1$s」にはアカウントにないメモがあります。現在のプランでは %2$s を同期でき、「%3$s」がすでに使用しています。選択するまでこのデバイスからデータは送信されません。</string>
+    <string name="vaults_local_prompt_detail_no_billing">このデバイスの保管庫「%1$s」にはアカウントにないメモがあります。現在のプランではこれ以上同期できる保管庫がありません。選択するまでこのデバイスからデータは送信されません。</string>
+    <plurals name="vaults_count">
+        <item quantity="other">%1$d 個の保管庫</item>
+    </plurals>
+    <string name="vaults_local_prompt_merge">「%1$s」に統合</string>
+    <string name="vaults_local_prompt_merge_detail">ノートは「%1$s」に移動し、他のデバイスに同期されます。</string>
+    <string name="vaults_local_prompt_keep">このデバイスに残す</string>
+    <string name="vaults_local_prompt_keep_detail">このデバイスに残り、同期されません。保管庫スイッチャーから切り替えられます。</string>
+    <string name="vaults_local_prompt_plans">保管庫数の多いプランを見る</string>
+    <string name="vaults_local_prompt_not_now">今はしない</string>
+    <string name="vaults_local_card_detail">この保管庫はこのデバイスに残ります。%1$s プランで同期できるのは %2$s で、すでに使用中です。</string>
+    <string name="vaults_plans_sheet_title">より多くの保管庫が使えるプラン</string>
+    <string name="vaults_plans_sheet_detail">このビルドでプランが利用可能になったら設定から管理するか、memrynote.com で管理してください。</string>
+    <string name="vaults_plans_sheet_done">完了</string>
+</resources>
