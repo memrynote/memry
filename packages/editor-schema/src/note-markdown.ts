@@ -119,7 +119,10 @@ export async function parseNoteMarkdown<B extends NoteBlock<B>>(
   const blocks = await parseMaskedMarkdown(host, text)
 
   const colored = applyInlineColorTokens(blocks, spans, legacy)
-  const tokened = mayProduceMaskedBytes(text) && hasMaskedBytes(colored)
+  // Check original `markdown`, not `text`: `maskInlineColorSpans` can move a
+  // pre-masked comment token inside `<span style="color:…">` out of `text` into
+  // `spans`, after which `applyInlineColorTokens` restores it into `colored`.
+  const tokened = mayProduceMaskedBytes(markdown) && hasMaskedBytes(colored)
   return asBlocks<B>(tokened ? withMaskedBytes(colored) : colored)
 }
 

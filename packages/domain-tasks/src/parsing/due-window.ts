@@ -406,7 +406,7 @@ export const getTaskTabCounts = (
   let hasArchivedWithParent = false
 
   for (const task of tasks) {
-    if (scopeProjectId !== null && task.projectId !== scopeProjectId) continue
+    if (scopeProjectId && task.projectId !== scopeProjectId) continue
     scopedTasks.push(task)
     if (task.archivedAt) {
       if (task.parentId === null) archived++

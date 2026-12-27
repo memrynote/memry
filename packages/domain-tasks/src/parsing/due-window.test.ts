@@ -233,5 +233,7 @@ describe('due-window single-pass views and tab counts', () => {
 
     // First matching project + first matching status is 'todo', so t1 stays open.
     expect(getTaskTabCounts(tasks, duplicateProjects, null, NOW).all).toBe(1)
+    // Empty scope string matches `scopeTasksByProject('')` by keeping all projects.
+    expect(getTaskTabCounts(tasks, duplicateProjects, '', NOW).all).toBe(1)
   })
 })

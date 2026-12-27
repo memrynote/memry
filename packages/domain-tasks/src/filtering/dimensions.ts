@@ -137,7 +137,7 @@ export const filterByDueDateRange = <T extends FilterTask>(
     case 'overdue': {
       const todayStartMs = startOfDay(now).getTime()
       return tasks.filter(
-        (t) => t.dueDate !== null && t.dueDate.getTime() < todayStartMs && !t.completedAt
+        (t) => t.dueDate != null && t.dueDate.getTime() < todayStartMs && !t.completedAt
       )
     }
 

@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { encodeHtmlCommentToken, hasHtmlCommentToken } from '@memry/shared/html-comments'
+import {
+  encodeHtmlCommentToken,
+  hasHtmlCommentToken,
+  maskHtmlComments
+} from '@memry/shared/html-comments'
 import { escapePrefixedDetailsMarkup, hasDetailsMarkupToken } from './blocks/markdown'
 import { parseNoteMarkdown, type NoteMarkdownHost } from './note-markdown'
 
@@ -87,6 +91,25 @@ describe('parseNoteMarkdown masked-byte restoration gate', () => {
     const emptyLinkBlocks = await parseNoteMarkdown(tokenizingHost, 'See [](https://example.com)')
     expect(hasHtmlCommentToken(JSON.stringify(emptyLinkBlocks))).toBe(false)
     expect(JSON.stringify(emptyLinkBlocks)).toContain('[](https://example.com)')
+  })
+
+  it('decodes comment tokens carried through inline color spans without leaking per-process tokens', async () => {
+    const cases: Array<[string, string, string]> = [
+      ['<span style="color:<!-- hi -->">hello</span>', 'textColor', '<!-- hi -->'],
+      ['<span style="color:%% hi %%">hello</span>', 'textColor', '%% hi %%'],
+      ['<span style="background-color:<!-- bg -->">hello</span>', 'backgroundColor', '<!-- bg -->']
+    ]
+
+    for (const [raw, styleProp, expectedValue] of cases) {
+      const masked = maskHtmlComments(raw)
+      expect(hasHtmlCommentToken(masked)).toBe(true)
+
+      const blocks = await parseNoteMarkdown(makeHost(), masked)
+      const serialized = JSON.stringify(blocks)
+      expect(hasHtmlCommentToken(serialized)).toBe(false)
+      expect(serialized).not.toContain('MEMRYCMT')
+      expect(blocks[0]?.content?.[0]?.styles?.[styleProp]).toBe(expectedValue)
+    }
   })
 
   it('skips post-parse token scanning on plain markdown notes without comments or details', async () => {
