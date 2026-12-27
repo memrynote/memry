@@ -40,6 +40,8 @@ export interface AgentState {
   sourceWindowId: string | null
   activeConversationId: string | null
   conversations: Record<string, Conversation>
+  /** Conversation ids ordered most-recently-active first, matching main's list order. */
+  conversationIds: string[]
   messagesByConversation: Record<string, Message[]>
   /**
    * Conversation ids whose transcript was hydrated from main, least recently
@@ -123,6 +125,7 @@ export const initialAgentState: AgentState = {
   sourceWindowId: null,
   activeConversationId: null,
   conversations: {},
+  conversationIds: [],
   messagesByConversation: {},
   hydratedConversationIds: [],
   pendingApprovals: [],
@@ -130,6 +133,41 @@ export const initialAgentState: AgentState = {
   queuedTurns: {},
   hasStreamingMessage: false,
   error: null
+}
+
+/**
+ * Returns live conversations ordered most-recently-active first. Prefers
+ * `state.conversationIds` (populated from main's recency-ordered list and bumped
+ * on new messages) and appends any unindexed entries sorted by `updatedAt` so
+ * partial mock states in tests work seamlessly.
+ */
+export function selectOrderedConversations(
+  state: Pick<AgentState, 'conversations'> & Partial<Pick<AgentState, 'conversationIds'>>
+): Conversation[] {
+  const ids = state.conversationIds
+  if (!ids || ids.length === 0) {
+    return Object.values(state.conversations).toSorted(
+      (left, right) => right.updatedAt - left.updatedAt
+    )
+  }
+  const seen = new Set<string>()
+  const ordered: Conversation[] = []
+  for (const id of ids) {
+    const conversation = state.conversations[id]
+    if (conversation && !seen.has(id)) {
+      seen.add(id)
+      ordered.push(conversation)
+    }
+  }
+  const rest = Object.values(state.conversations)
+    .filter((conversation) => !seen.has(conversation.id))
+    .toSorted((left, right) => right.updatedAt - left.updatedAt)
+  return rest.length > 0 ? [...ordered, ...rest] : ordered
+}
+
+function promoteConversationId(ids: string[], id: string): string[] {
+  if (ids[0] === id) return ids
+  return [id, ...ids.filter((existing) => existing !== id)]
 }
 
 /**
@@ -550,13 +588,15 @@ function reduceAgentState(state: AgentState, action: AgentAction): AgentState {
         ...state,
         conversations: Object.fromEntries(
           action.conversations.map((conversation) => [conversation.id, conversation])
-        )
+        ),
+        conversationIds: action.conversations.map((conversation) => conversation.id)
       }
     case 'set_active_conversation': {
       if (!action.conversation) {
         return { ...state, activeConversationId: null }
       }
       const conversationId = action.conversation.id
+      const isNew = !(conversationId in state.conversations)
       return {
         ...state,
         activeConversationId: conversationId,
@@ -564,6 +604,9 @@ function reduceAgentState(state: AgentState, action: AgentAction): AgentState {
           ...state.conversations,
           [conversationId]: action.conversation
         },
+        conversationIds: isNew
+          ? promoteConversationId(state.conversationIds, conversationId)
+          : state.conversationIds,
         ...retainHydratedTranscripts(state, {
           hydratedConversationId: conversationId,
           activeConversationId: conversationId,
@@ -716,9 +759,13 @@ function reduceAgentState(state: AgentState, action: AgentAction): AgentState {
                 [conversationId]: { ...existing, updatedAt: event.message.createdAt }
               }
             : state.conversations
+        const conversationIds = existing
+          ? promoteConversationId(state.conversationIds, conversationId)
+          : state.conversationIds
         return {
           ...state,
           conversations,
+          conversationIds,
           messagesByConversation: {
             ...state.messagesByConversation,
             [conversationId]: upsertMessage(

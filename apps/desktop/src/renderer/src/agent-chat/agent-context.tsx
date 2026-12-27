@@ -153,6 +153,7 @@ export function AgentProvider({
   const [drafts] = useState(createAgentDraftStore)
 
   const userSelectedConversationRef = useRef(false)
+  const selectionSeqRef = useRef(0)
   const activeConversationIdRef = useRef<string | null>(state.activeConversationId)
   const backendStatusesRef = useRef(state.backendStatuses)
 
@@ -204,17 +205,17 @@ export function AgentProvider({
 
   const loadConversation = useCallback(
     async (id: string, options?: { activate?: boolean }) => {
+      const activate = options?.activate !== false
+      const seq = activate ? ++selectionSeqRef.current : null
+      if (activate) userSelectedConversationRef.current = true
       try {
         const { conversation, messages } = await agentService.loadConversation({ id })
-        if (options?.activate !== false) {
-          userSelectedConversationRef.current = true
-          if (conversation) {
-            writePersistedActiveConversationId(vaultPath, conversation.id)
-          }
+        const stillCurrent = activate && selectionSeqRef.current === seq
+        if (stillCurrent && conversation) {
+          writePersistedActiveConversationId(vaultPath, conversation.id)
         }
         dispatch({
-          type:
-            options?.activate === false ? 'set_conversation_messages' : 'set_active_conversation',
+          type: stillCurrent ? 'set_active_conversation' : 'set_conversation_messages',
           conversation,
           messages
         })
@@ -264,6 +265,7 @@ export function AgentProvider({
   }, [t, maybeRestoreActiveConversation])
 
   const clearActiveConversation = useCallback(() => {
+    selectionSeqRef.current += 1
     userSelectedConversationRef.current = true
     writePersistedActiveConversationId(vaultPath, null)
     dispatch({ type: 'clear_active_conversation' })
@@ -271,18 +273,26 @@ export function AgentProvider({
 
   const createConversation = useCallback(
     async (input?: { backend?: AgentBackendId; backendModel?: string | null }) => {
+      const seq = ++selectionSeqRef.current
+      userSelectedConversationRef.current = true
       try {
         const conversation = await agentService.createConversation(input)
-        userSelectedConversationRef.current = true
-        writePersistedActiveConversationId(vaultPath, conversation.id)
-        // The composer sends the first turn as soon as this resolves, before the effect below
-        // reports the new conversation. Main streams to a window that reported its conversation,
-        // so a provider's first chunk could then reach no window, and a reply held open after
-        // that chunk showed nothing at all.
-        await agentService
-          .setStreamTarget({ conversationId: conversation.id }, applyAgentEvent)
-          .catch((error: unknown) => trackRendererError('agent_set_stream_target', error))
-        dispatch({ type: 'set_active_conversation', conversation, messages: [] })
+        const stillCurrent = selectionSeqRef.current === seq
+        if (stillCurrent) {
+          writePersistedActiveConversationId(vaultPath, conversation.id)
+          // The composer sends the first turn as soon as this resolves, before the effect below
+          // reports the new conversation. Main streams to a window that reported its conversation,
+          // so a provider's first chunk could then reach no window, and a reply held open after
+          // that chunk showed nothing at all.
+          await agentService
+            .setStreamTarget({ conversationId: conversation.id }, applyAgentEvent)
+            .catch((error: unknown) => trackRendererError('agent_set_stream_target', error))
+        }
+        dispatch({
+          type: stillCurrent ? 'set_active_conversation' : 'set_conversation_messages',
+          conversation,
+          messages: []
+        })
         return conversation
       } catch (error) {
         trackRendererError('agent_create_conversation', error)

@@ -773,5 +773,50 @@ describe('AgentProvider', () => {
         expect(reopened.result.current.state.activeConversationId).toBe(conversation.id)
       })
     })
+
+    it('does not let an in-flight auto-restore hijack a newer selection or fire twice', async () => {
+      const vaultWrapper = ({ children }: { children: ReactNode }) => (
+        <VaultScopeProvider vaultPath="/vault/one">
+          <AgentProvider>{children}</AgentProvider>
+        </VaultScopeProvider>
+      )
+
+      localStorage.setItem('memry:agent-active-conversation:/vault/one', conversation.id)
+
+      let resolveRestore: (value: {
+        conversation: Conversation
+        messages: Message[]
+      }) => void = () => {}
+      const pendingRestore = new Promise<{ conversation: Conversation; messages: Message[] }>(
+        (resolve) => {
+          resolveRestore = resolve
+        }
+      )
+      agentApi.loadConversation.mockReturnValueOnce(pendingRestore)
+
+      const reopened = renderHook(() => useAgent(), { wrapper: vaultWrapper })
+      await waitFor(() => expect(agentApi.loadConversation).toHaveBeenCalledTimes(1))
+
+      // An overlapping refresh while auto-restore is pending must not trigger a duplicate restore.
+      await act(async () => {
+        await reopened.result.current.refreshConversations()
+      })
+      expect(agentApi.loadConversation).toHaveBeenCalledTimes(1)
+
+      // User clears the active conversation while auto-restore is still in flight.
+      act(() => {
+        reopened.result.current.clearActiveConversation()
+      })
+      expect(localStorage.getItem('memry:agent-active-conversation:/vault/one')).toBeNull()
+
+      // When the stale auto-restore finally resolves, it must not hijack activeConversationId or localStorage.
+      await act(async () => {
+        resolveRestore({ conversation, messages: [message] })
+        await pendingRestore
+      })
+
+      expect(reopened.result.current.state.activeConversationId).toBeNull()
+      expect(localStorage.getItem('memry:agent-active-conversation:/vault/one')).toBeNull()
+    })
   })
 })

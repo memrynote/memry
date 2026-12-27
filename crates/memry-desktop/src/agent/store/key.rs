@@ -3,7 +3,8 @@
 //! one that does not match the vault's verifier; this module never mints one. A keychain that does
 //! not answer (`Locked`, a timeout) is retried when it recovers, and the store then moves to disk
 //! with what it kept in memory. An absent master key or a refused key leaves the store in memory
-//! for the session. The retry holds neither the store nor the vault, and ends with the store.
+//! until a new master key becomes available (`AtRestKeys::subscribe_key_changed`). The retry holds
+//! neither the store nor the vault, and ends with the store.
 //! A key the account's recovery phrase can restore asks for recovery, as Electron's agent does
 //! (`agent/bootstrap.ts:82-93`): Agent Chat can be the only part of a session that reads the key.
 
@@ -65,6 +66,9 @@ impl AgentStore {
             device_id,
             gate,
         };
+        // Subscribe before `acquire` so a concurrent master-key installation cannot notify
+        // between a failed acquire and starting the retry task.
+        let key_changed = keys.subscribe_key_changed();
         let error = match keys.acquire(&vault) {
             Ok(guard) => {
                 let disk = Records::Disk(sealed.with(&vault, guard));
@@ -74,7 +78,6 @@ impl AgentStore {
         };
         raise_if_recoverable(&keys, &error, &vault_recovery);
         let store = Arc::new(Self::over(Records::Memory(Ephemeral::default()), backfill));
-        let key_changed = keys.subscribe_key_changed();
         match error {
             KeyError::SecureStore(_) => {
                 tracing::warn!(%error, "agent chat history kept in memory until the keychain answers");

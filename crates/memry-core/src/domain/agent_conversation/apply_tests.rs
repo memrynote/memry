@@ -181,14 +181,8 @@ fn a_follow_up_message_moves_its_conversation_to_the_top_of_the_list() {
         let listed = list(conn, &key, "vault-1").map_err(storage)?;
         let ids: Vec<&str> = listed.iter().map(|c| c.id.as_str()).collect();
         assert_eq!(ids, vec![older.id.as_str(), newer.id.as_str()]);
-        assert_eq!(listed[0].updated_at, NOW + 50);
-        assert_eq!(
-            get(conn, &key, &older.id)
-                .map_err(storage)?
-                .expect("live")
-                .updated_at,
-            NOW + 50
-        );
+        // Stored conversation updated_at stays unchanged (no sync clock mutation).
+        assert_eq!(listed[0].updated_at, NOW);
         Ok(())
     })
     .expect("follow-up ordering");

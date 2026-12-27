@@ -20,6 +20,7 @@ import { Bot, CalendarDays, Expand, MoreHorizontal, PlusSignIcon, X } from '@/li
 import { cn } from '@/lib/utils'
 import { useCaptionButtonsVisible } from '@/lib/window-chrome'
 import { useAgentOptional } from './agent-context'
+import { selectOrderedConversations } from './agent-context.reducer'
 import { preferredConversationDefaults } from './agent-model-preference'
 import { ConversationList } from './conversation-list'
 
@@ -244,9 +245,7 @@ function useOpenActiveConversationInTab(agent: AgentState | null): (() => void) 
 }
 
 function sortedConversations(agent: AgentState): Conversation[] {
-  return Object.values(agent.state.conversations).toSorted((left, right) => {
-    return right.updatedAt - left.updatedAt
-  })
+  return selectOrderedConversations(agent.state)
 }
 
 /** The conversation actions folded into one menu (Windows, see SidebarTabs). */

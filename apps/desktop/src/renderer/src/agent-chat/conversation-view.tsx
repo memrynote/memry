@@ -5,6 +5,7 @@ import { useT } from '@memry/i18n/renderer'
 import { Composer, type ComposerHandle } from './composer'
 import { ConversationHeader } from './conversation-header'
 import { useAgentOptional } from './agent-context'
+import { selectOrderedConversations } from './agent-context.reducer'
 import { MessageStream } from './message-stream'
 import { cn } from '@/lib/utils'
 
@@ -52,11 +53,7 @@ export function ConversationView({
   const messages = conversationId ? (state.messagesByConversation[conversationId] ?? []) : []
   const inFlight = conversationId ? state.inFlight[conversationId] === true : false
   const recentConversations =
-    conversationId === null
-      ? Object.values(state.conversations)
-          .toSorted((left, right) => right.updatedAt - left.updatedAt)
-          .slice(0, 5)
-      : []
+    conversationId === null ? selectOrderedConversations(state).slice(0, 5) : []
   const currentAgent = agent
 
   function cancelTurn(): void {

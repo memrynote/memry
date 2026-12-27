@@ -242,8 +242,7 @@ pub fn soft_delete(
     Ok(true)
 }
 
-/// One live conversation by id. `updated_at` reflects the latest live message in the
-/// conversation so follow-up turns advance its recency without dirtying sync clocks.
+/// One live conversation by id.
 pub fn get(
     conn: &Connection,
     key: &AtRestKey,
@@ -252,52 +251,49 @@ pub fn get(
     if !is_live(conn, id)? {
         return Ok(None);
     }
-    let Some(payload) = opened(conn, ITEM_TYPE, id, key)? else {
-        return Ok(None);
-    };
-    let mut conversation = from_payload(id, &payload);
-    conversation.updated_at = conversation.updated_at.max(latest_message_at(conn, id)?);
-    Ok(Some(conversation))
+    Ok(opened(conn, ITEM_TYPE, id, key)?.map(|payload| from_payload(id, &payload)))
 }
 
 /// Every live conversation of the vault whose local id is `vault_id`, most
-/// recently active first (`listByVault`): every one once the vault is bound
-/// ([`RecordVault::lists_every_record`]), else those stating its local id.
+/// recently active first (`listByVault`): ordered by the latest of the
+/// conversation's own `updated_at` and its live messages' `created_at`. Every
+/// one once the vault is bound ([`RecordVault::lists_every_record`]), else
+/// those stating its local id.
 pub fn list(
     conn: &Connection,
     key: &AtRestKey,
     vault_id: &str,
 ) -> Result<Vec<Conversation>, AgentError> {
     let vault = RecordVault::read(conn, vault_id)?;
-    let rows: Vec<(String, i64)> = {
+    let ids: Vec<String> = {
         let mut statement = conn
             .prepare_cached(
-                "SELECT c.id,
-                        COALESCE(
-                            (SELECT MAX(m.created_at) FROM agent_messages m
-                             WHERE m.conversation_id = c.id AND m.deleted_at IS NULL),
-                            0
-                        ) AS latest_message_at
+                "SELECT c.id
                  FROM agent_conversations c
                  WHERE (?3 OR c.vault_id IN (?1, ?2)) AND c.deleted_at IS NULL
-                 ORDER BY MAX(COALESCE(c.updated_at, 0), latest_message_at) DESC, c.id",
+                 ORDER BY MAX(
+                     COALESCE(c.updated_at, 0),
+                     COALESCE(
+                         (SELECT MAX(m.created_at) FROM agent_messages m
+                          WHERE m.conversation_id = c.id AND m.deleted_at IS NULL),
+                         0
+                     )
+                 ) DESC, c.id",
             )
             .map_err(failed)?;
         statement
             .query_map(
                 params![vault.stamp(), vault.local(), vault.lists_every_record()],
-                |row| Ok((row.get(0)?, row.get(1)?)),
+                |row| row.get(0),
             )
             .map_err(failed)?
             .collect::<Result<_, _>>()
             .map_err(failed)?
     };
-    let mut conversations = Vec::with_capacity(rows.len());
-    for (id, latest) in rows {
+    let mut conversations = Vec::with_capacity(ids.len());
+    for id in ids {
         if let Some(payload) = opened(conn, ITEM_TYPE, &id, key)? {
-            let mut conversation = from_payload(&id, &payload);
-            conversation.updated_at = conversation.updated_at.max(latest);
-            conversations.push(conversation);
+            conversations.push(from_payload(&id, &payload));
         }
     }
     Ok(conversations)
@@ -354,16 +350,6 @@ fn is_live(conn: &Connection, id: &str) -> Result<bool, StorageError> {
         |row| row.get::<_, i64>(0),
     )
     .map(|count| count > 0)
-    .map_err(failed)
-}
-
-fn latest_message_at(conn: &Connection, conversation_id: &str) -> Result<i64, StorageError> {
-    conn.query_row(
-        "SELECT COALESCE(MAX(created_at), 0) FROM agent_messages
-         WHERE conversation_id = ?1 AND deleted_at IS NULL",
-        params![conversation_id],
-        |row| row.get(0),
-    )
     .map_err(failed)
 }
 

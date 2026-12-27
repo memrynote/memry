@@ -109,8 +109,10 @@ fn start(app: &AppHandle<Wry>) -> Result<(), CommandError> {
             },
             &runtime,
         );
+        // Subscribe before checking `history_persisted()` so a background transition that
+        // finishes between the check and the subscribe cannot be missed.
+        let mut persisted = store.subscribe_persisted();
         if !store.history_persisted() {
-            let mut persisted = store.subscribe_persisted();
             let persisted_app = events_app.clone();
             runtime.spawn(async move {
                 if persisted.recv().await.is_ok() {
