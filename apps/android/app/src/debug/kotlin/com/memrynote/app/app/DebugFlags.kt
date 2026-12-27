@@ -14,6 +14,9 @@ object DebugFlags {
                     graph.prefs.set(DevicePrefs.Keys.debugTelemetry, true)
                     graph.scope.launch { graph.telemetry.setAllowed(true) }
                 }
+            },
+            Flag("syncEnvironment") { intent, graph ->
+                graph.syncEnvironmentOverride = intent.getStringExtra("memry.syncEnvironment")
             }
         )
 

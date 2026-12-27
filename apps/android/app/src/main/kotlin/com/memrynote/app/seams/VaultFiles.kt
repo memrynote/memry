@@ -96,6 +96,11 @@ class VaultFiles(
 
     fun vaultsDirectory(): File = paths.vaults
 
+    fun signOutMarker(): File {
+        hardenDirectory(paths.root)
+        return File(paths.root, SIGN_OUT_MARKER_NAME)
+    }
+
     fun vaultDirectory(vaultId: String): File {
         if (vaultId in INVALID_VAULT_IDS || '/' in vaultId || '\u0000' in vaultId) {
             throw failure("the vault identifier is not a usable path component")
@@ -163,6 +168,7 @@ class VaultFiles(
         const val INDEX_DATABASE_NAME = "index.db"
         const val VECTOR_DATABASE_NAME = "vectors.db"
         const val IMAGES_DIRECTORY_NAME = "images"
+        const val SIGN_OUT_MARKER_NAME = "signed-out"
         private val INVALID_VAULT_IDS = setOf("", ".", "..")
 
         private fun failure(what: String): StorageException.Failed = StorageException.Failed(what)

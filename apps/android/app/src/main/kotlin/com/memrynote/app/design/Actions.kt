@@ -128,9 +128,10 @@ private fun MemrySecondaryButton(
 }
 
 @Composable
-fun BackNavigationIcon(onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun BackNavigationIcon(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
     IconButton(
         onClick = onClick,
+        enabled = enabled,
         modifier =
             modifier.sizeIn(
                 minWidth = Tokens.Size.minimumHitArea,
@@ -140,7 +141,7 @@ fun BackNavigationIcon(onClick: () -> Unit, modifier: Modifier = Modifier) {
         Icon(
             imageVector = MemryIcons.back,
             contentDescription = stringResource(R.string.design_back),
-            tint = Tokens.Text.primary.color
+            tint = if (enabled) Tokens.Text.primary.color else Tokens.Text.tertiary.color
         )
     }
 }

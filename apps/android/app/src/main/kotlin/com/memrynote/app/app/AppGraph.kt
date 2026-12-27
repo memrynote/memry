@@ -8,7 +8,6 @@ import android.os.UserManager
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ProcessLifecycleOwner
 import com.memrynote.app.BuildConfig
-import com.memrynote.app.app.scaffold.ScaffoldStore
 import com.memrynote.app.core.AndroidErrorStrings
 import com.memrynote.app.core.CoreExecutor
 import com.memrynote.app.core.DevicePrefs
@@ -22,7 +21,10 @@ import com.memrynote.app.core.telemetry.Telemetry
 import com.memrynote.app.core.telemetry.TelemetryLaunch
 import com.memrynote.app.core.telemetry.TelemetryQueueStore
 import com.memrynote.app.design.AppearanceState
+import com.memrynote.app.features.auth.AuthStartup
+import com.memrynote.app.features.auth.ShellErrors
 import com.memrynote.app.seams.AtomicSecretFiles
+import com.memrynote.app.seams.CredentialManagerGoogleSignIn
 import com.memrynote.app.seams.DefaultNetworkSource
 import com.memrynote.app.seams.KeystoreProbe
 import com.memrynote.app.seams.KeystoreSecretBox
@@ -36,7 +38,6 @@ import com.memrynote.app.seams.StoragePaths
 import com.memrynote.app.seams.SystemFileAttributes
 import com.memrynote.app.seams.VaultFiles
 import com.memrynote.core.RuntimeHost
-import com.memrynote.core.coreVersion
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CoroutineDispatcher
@@ -51,11 +52,17 @@ import kotlinx.coroutines.launch
 class AppGraph(application: Application, private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO) {
     val appContext: Context = application.applicationContext
     val syncEnvironmentName: String = BuildConfig.MEMRY_SYNC_ENVIRONMENT
+
+    @Volatile
+    var syncEnvironmentOverride: String? = null
+
+    val activityHost: ActivityHost = ActivityHost(fallbackContext = appContext)
     val executor: CoreExecutor = CoreExecutor()
     val appearance: AppearanceState = AppearanceState()
 
     val thisDevice: ThisDevice by lazy { ThisDevice(appContext) }
     val errorMapping: ErrorMapping by lazy { ErrorMapping(AndroidErrorStrings(appContext), thisDevice) }
+    val shellErrors: ShellErrors by lazy { ShellErrors(AndroidErrorStrings(appContext)) }
     val exceptionHandler: CoroutineExceptionHandler = coreExceptionHandler(mapping = { errorMapping })
     val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate + exceptionHandler)
 
@@ -128,11 +135,18 @@ class AppGraph(application: Application, private val ioDispatcher: CoroutineDisp
             executor.run { RuntimeHost() }
         }
     }
-    val scaffoldStore: ScaffoldStore =
-        ScaffoldStore(
-            readVersion = ::coreVersion,
-            runWork = executor::run
+    val authStartup: AuthStartup by lazy {
+        AuthStartup(
+            app = this,
+            google = {
+                CredentialManagerGoogleSignIn.create(
+                    appContext = appContext,
+                    serverClientId = BuildConfig.MEMRY_GOOGLE_SERVER_CLIENT_ID,
+                    host = activityHost
+                )
+            }
         )
+    }
 
     private val started = AtomicBoolean(false)
 

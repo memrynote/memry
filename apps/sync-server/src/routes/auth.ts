@@ -140,13 +140,13 @@ const handleOtpRequest = async (c: Parameters<typeof otpIpRateLimit>[0]): Promis
 
 const validateGoogleIdToken = async (
   idToken: string,
-  expectedClientId: string
+  expectedAudience: string | string[]
 ): Promise<{ email: string; sub: string; name?: string }> => {
   const JWKS = createRemoteJWKSet(new URL('https://www.googleapis.com/oauth2/v3/certs'))
 
   const { payload } = await jwtVerify(idToken, JWKS, {
     issuer: ['https://accounts.google.com', 'accounts.google.com'],
-    audience: expectedClientId
+    audience: expectedAudience
   })
 
   if (!payload.email || payload.email_verified !== true) {
@@ -448,19 +448,23 @@ auth.post('/oauth/:provider/callback', async (c) => {
 
 // POST /oauth/:provider/native
 //
-// The mobile counterpart of the callback below. The app signs in with Google's
-// own iOS SDK and posts the resulting ID token, so this route skips the code
-// exchange and picks the flow up at validation. Everything after that — user
-// lookup, entitlement, setup token, analytics — is the same path the browser
-// flow takes, deliberately: two ways in must not become two account models.
+// The mobile counterpart of the callback above. The iOS app obtains an ID
+// token through an authorization-code exchange with PKCE, the Android app
+// through Credential Manager; each token's audience is that platform's client,
+// and either is accepted. The audience is not chosen by `x-memry-client`,
+// because chapter 11 §11.3 reads a malformed header as absent and a sign-in
+// must not depend on it.
 auth.post('/oauth/:provider/native', async (c) => {
   const provider = c.req.param('provider')
   if (provider !== 'google') {
     throw new AppError(ErrorCodes.AUTH_INVALID_PROVIDER, 'Unsupported OAuth provider', 400)
   }
 
-  const clientId = c.env.GOOGLE_IOS_CLIENT_ID
-  if (!clientId) {
+  const audiences = [c.env.GOOGLE_IOS_CLIENT_ID, c.env.GOOGLE_ANDROID_SERVER_CLIENT_ID].filter(
+    (id): id is string => Boolean(id)
+  )
+
+  if (audiences.length === 0) {
     // Loud rather than falling back to the web client: validating against the
     // wrong audience would accept a token minted for a different app.
     throw new AppError(
@@ -477,7 +481,8 @@ auth.post('/oauth/:provider/native', async (c) => {
   }
 
   const { idToken, sessionNonce, devicePublicKey } = parsed.data
-  const claims = await validateGoogleIdToken(idToken, clientId)
+  const expectedAudience = audiences.length === 1 ? audiences[0] : audiences
+  const claims = await validateGoogleIdToken(idToken, expectedAudience)
 
   const { user, isNewUser } = await getOrCreateUserByEmail(c.env.DB, claims.email, {
     authMethod: 'oauth',
