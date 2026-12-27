@@ -112,6 +112,15 @@ The S09 editor architecture spike outcome is `undecided`: Candidate A (`BasicTex
 - Font scaling to 200 percent, 48 dp minimum touch targets, TalkBack labels, reduced motion, and WCAG AA contrast are baseline requirements.
 - Attach gallery or screen screenshots in light mode, dark mode, and at font scale 2.0 to every UI PR.
 
+## Shell
+
+- Every navigation destination implements `ShellRoute`, is `@Serializable`, and adds one `subclass(...)` line to `ShellRoutes.module` in `app/shell/ShellRoute.kt`. Keep closed polymorphism so R8 strips nothing and unknown routes from newer builds fall back cleanly to the page root.
+- Feature pages register their root content, initial stack, destinations, and close hooks on `VaultGraph.shell` (`ShellContributions`). Never register `VaultTab.HOME`; Home is hidden.
+- Screens receive state and action lambdas, never `ShellNavigator`. Notes toolbar actions (`SwitchVaultToolbarButton`, `QuickCaptureToolbarButton`) read `LocalShellToolbarActions` owned by `VaultShell`.
+- Scroll restoration uses `rememberRestoredLazyListState(name)` or `rememberRestoredScrollState(name)` with `name = "<tab id>.<screen>"` (plus `".<id>"` for a per-item screen); a note page uses `"note.<id>"` so `LaunchSnapshot` prunes note scroll offsets first.
+- Observe process lifecycle at the app or vault scope (`AppGraph` / `VaultGraph`), never inside a page composable, because hidden pages miss lifecycle transitions.
+- Every `memry://` deep link and vault-scoped continuation enters through `AppGraph.appLinks` (`AppLink` parser and guarded `VaultAppLinkRouting`). Do not add a second parser or advertise unwired routes.
+
 ## Large screens
 
 Layouts are phone layouts. Tablets, foldables and split screen get the phone layout at whatever size the window has (ADR 0002, decision 2).
