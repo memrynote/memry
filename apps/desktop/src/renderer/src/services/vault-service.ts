@@ -263,11 +263,17 @@ export function onVaultListChanged(callback: () => void): () => void {
 
 /**
  * Subscribe to vault status events only, without issuing an extra `vault_get_status` read
- * on registration. Used by the shared `useVault` store which deduplicates initial reads.
+ * on registration. Used by the shared `useVault` store which awaits listener readiness
+ * before issuing its single deduplicated `vault_get_status` read.
  */
-export function onVaultStatusEvent(callback: (status: VaultStatus) => void): () => void {
-  return subscribeToEvent(events.vaultStatusChangedEvent, (status) =>
-    callback(newestStatus(status))
+export function onVaultStatusEvent(
+  callback: (status: VaultStatus) => void,
+  onListening?: () => void
+): () => void {
+  return subscribeToEvent(
+    events.vaultStatusChangedEvent,
+    (status) => callback(newestStatus(status)),
+    onListening
   )
 }
 

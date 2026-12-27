@@ -245,4 +245,62 @@ describe('InboxArchivedView', () => {
     await user.click(sectionBtn!)
     expect(sectionBtn?.getAttribute('aria-expanded')).toBe('false')
   })
+
+  it('does not hijack modifier shortcuts, interactive button Enter/Space, or collapsed focused items', async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    mocks.archivedState.items = [
+      makeItem('item-1', 'First archived'),
+      makeItem('item-2', 'Second archived')
+    ]
+    mocks.detailState.item = makeItem('item-1', 'First archived detail')
+
+    const { container } = render(<InboxArchivedView />)
+
+    // Modifier shortcuts (Cmd+K, Ctrl+K, Cmd+J, Cmd+ArrowDown) must pass through unprevented.
+    for (const init of [
+      { key: 'k', metaKey: true },
+      { key: 'k', ctrlKey: true },
+      { key: 'j', metaKey: true },
+      { key: 'ArrowDown', metaKey: true }
+    ]) {
+      const event = new KeyboardEvent('keydown', { ...init, bubbles: true, cancelable: true })
+      document.dispatchEvent(event)
+      expect(event.defaultPrevented).toBe(false)
+    }
+
+    // Focus first item via plain ArrowDown.
+    act(() => {
+      document.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true })
+      )
+    })
+
+    // Enter/Space fired while focused on an interactive button must not open preview.
+    const restoreBtn = within(screen.getAllByRole('listitem')[0]).getByRole('button', {
+      name: /restore to inbox/i
+    })
+    restoreBtn.focus()
+    const enterOnBtn = new KeyboardEvent('keydown', {
+      key: 'Enter',
+      bubbles: true,
+      cancelable: true
+    })
+    restoreBtn.dispatchEvent(enterOnBtn)
+    expect(enterOnBtn.defaultPrevented).toBe(false)
+    expect(screen.queryByLabelText('detail panel')).not.toBeInTheDocument()
+
+    // Collapse the section so the focused item is no longer visible (currentPos < 0).
+    const sectionBtn = container.querySelector('button[aria-expanded="true"]')!
+    await user.click(sectionBtn)
+    expect(sectionBtn.getAttribute('aria-expanded')).toBe('false')
+
+    const enterHidden = new KeyboardEvent('keydown', {
+      key: 'Enter',
+      bubbles: true,
+      cancelable: true
+    })
+    document.dispatchEvent(enterHidden)
+    expect(enterHidden.defaultPrevented).toBe(false)
+    expect(screen.queryByLabelText('detail panel')).not.toBeInTheDocument()
+  })
 })

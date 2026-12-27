@@ -134,7 +134,9 @@ export function useInboxItem(id: string | null): UseInboxItemResult {
     queryKey: inboxKeys.item(id ?? ''),
     queryFn: () => inboxService.get(id!),
     enabled: !!id,
-    staleTime: ITEM_STALE_TIME
+    // A `null` sentinel planted when an open item is archived must never serve stale
+    // for 30s if the user immediately opens the archived item or undoes the archive.
+    staleTime: (q) => (q.state.data === null ? 0 : ITEM_STALE_TIME)
   })
 
   useEffect(() => {

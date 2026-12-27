@@ -5,8 +5,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { commands, events, type InboxItemView } from '../../../generated/bindings'
 import {
   useInboxArchived,
+  useInboxItem,
   useInboxJobs,
   useInboxList,
+  useArchiveInboxItem,
   useDeletePermanentInboxItem,
   useUnarchiveInboxItem
 } from './use-inbox'
@@ -106,8 +108,16 @@ describe('Inbox archive storm prevention and cache patching', () => {
       oldestItemDays: 1,
       currentStreak: 3
     })
+    vi.mocked(commands.inboxArchive).mockResolvedValue({ success: true, error: null })
     vi.mocked(commands.inboxUnarchive).mockResolvedValue({ success: true, error: null })
     vi.mocked(commands.inboxDeletePermanent).mockResolvedValue({ success: true, error: null })
+    vi.mocked(commands.inboxGet).mockImplementation(async (id) => {
+      return (
+        archivedItems.find((item) => item.id === id) ??
+        activeItems.find((item) => item.id === id) ??
+        null
+      )
+    })
   })
 
   it('dedupes default and includeSnoozed=false list queries and fires <= 2 IPCs on archive event with 11 archived pages loaded', async () => {
@@ -174,15 +184,23 @@ describe('Inbox archive storm prevention and cache patching', () => {
     expect(commands.inboxGetSnoozed).not.toHaveBeenCalled()
     expect(totalIpcOnArchive).toBeLessThanOrEqual(2)
 
-    // Re-emitting the same archived id is idempotent (no duplicate prepend or double decrement).
-    act(() => {
-      emitInboxArchived('active-1')
+    // Re-emitting the same archived id after local mutation is idempotent (no duplicate prepend or double decrement).
+    vi.mocked(commands.inboxGet).mockClear()
+    const archiveHook = renderHook(() => useArchiveInboxItem(), { wrapper })
+    await act(async () => {
+      await archiveHook.result.current.mutateAsync('active-2')
     })
-    expect(result.current.archived.items).toHaveLength(551)
-    expect(result.current.archived.items.filter((i) => i.id === 'active-1')).toHaveLength(1)
+    act(() => {
+      emitInboxArchived('active-2')
+    })
+    await waitFor(() => {
+      expect(result.current.archived.items).toHaveLength(552)
+    })
+    expect(result.current.archived.items.filter((i) => i.id === 'active-2')).toHaveLength(1)
+    expect(commands.inboxGet).not.toHaveBeenCalled()
   })
 
-  it('fetches only a single limit=1 head item when archiving an item outside loaded active pages', async () => {
+  it('fetches by ID for multi-item remote archive bursts and prunes synced permanent deletes of already-archived items', async () => {
     const { result } = renderHook(
       () => {
         const list = useInboxList()
@@ -209,23 +227,78 @@ describe('Inbox archive storm prevention and cache patching', () => {
 
     vi.mocked(commands.inboxList).mockClear()
     vi.mocked(commands.inboxListArchived).mockClear()
+    vi.mocked(commands.inboxGet).mockClear()
 
-    // Simulate a remote archive of an item not present in active page 0.
-    const remoteArchived = makeInboxView('remote-999', -1)
-    archivedItems = [remoteArchived, ...archivedItems]
+    // 2-item out-of-order remote archive burst (neither in loaded active pages).
+    const remoteA = makeInboxView('remote-a', -1)
+    const remoteB = makeInboxView('remote-b', -2)
+    archivedItems = [remoteB, remoteA, ...archivedItems]
 
     act(() => {
-      emitInboxArchived('remote-999')
+      emitInboxArchived('remote-a')
+      emitInboxArchived('remote-b')
     })
 
     await waitFor(() => {
-      expect(result.current.archived.items[0]?.id).toBe('remote-999')
+      expect(result.current.archived.items.some((i) => i.id === 'remote-a')).toBe(true)
+      expect(result.current.archived.items.some((i) => i.id === 'remote-b')).toBe(true)
     })
 
     expect(commands.inboxList).not.toHaveBeenCalled()
-    expect(commands.inboxListArchived).toHaveBeenCalledTimes(1)
-    expect(commands.inboxListArchived).toHaveBeenCalledWith({ offset: 0, limit: 1 })
+    expect(commands.inboxListArchived).not.toHaveBeenCalled()
+    expect(commands.inboxGet).toHaveBeenCalledWith('remote-a')
+    expect(commands.inboxGet).toHaveBeenCalledWith('remote-b')
+    expect(result.current.archived.items).toHaveLength(152)
+
+    // Synced permanent delete of an already-archived item emits `inbox-archived-event` and
+    // `inbox_get` returns `null` — the ghost row must be pruned from archived caches.
+    archivedItems = archivedItems.filter((item) => item.id !== 'arch-0')
+    vi.mocked(commands.inboxGet).mockClear()
+
+    act(() => {
+      emitInboxArchived('arch-0')
+    })
+
+    await waitFor(() => {
+      expect(result.current.archived.items.some((i) => i.id === 'arch-0')).toBe(false)
+    })
+    expect(commands.inboxGet).toHaveBeenCalledWith('arch-0')
+    expect(commands.inboxListArchived).not.toHaveBeenCalled()
     expect(result.current.archived.items).toHaveLength(151)
+  })
+
+  it('does not cache stale null for 30s when opening a just-archived item detail panel', async () => {
+    const detailed = makeInboxView('active-0', 0)
+    detailed.attachmentUrl = 'memry://attachments/doc.pdf'
+    detailed.sourceTitle = 'Full source title'
+    vi.mocked(commands.inboxGet).mockResolvedValue(detailed)
+
+    const { result, rerender } = renderHook(
+      ({ detailId }: { detailId: string | null }) => {
+        const list = useInboxList()
+        const archived = useInboxArchived()
+        const detail = useInboxItem(detailId)
+        return { list, archived, detail }
+      },
+      { wrapper, initialProps: { detailId: null as string | null } }
+    )
+
+    await waitFor(() => {
+      expect(result.current.list.items).toHaveLength(50)
+      expect(result.current.archived.items).toHaveLength(50)
+    })
+
+    act(() => {
+      emitInboxArchived('active-0')
+    })
+    await waitFor(() => expect(result.current.archived.items[0]?.id).toBe('active-0'))
+
+    // Immediately open the just-archived item detail within 30s — must fetch full details.
+    rerender({ detailId: 'active-0' })
+    await waitFor(() => {
+      expect(result.current.detail.item?.attachmentUrl).toBe('memry://attachments/doc.pdf')
+      expect(result.current.detail.item?.sourceTitle).toBe('Full source title')
+    })
   })
 
   it('patches archived pages in place on unarchive and permanent delete without refetching all pages', async () => {

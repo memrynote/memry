@@ -5,6 +5,14 @@ import { useEditorSettings } from '@/hooks/use-editor-settings'
 import { useTaskPreferences } from '@/hooks/use-task-preferences'
 import { useNoteEditorSettings } from '@/hooks/use-note-editor-settings'
 import { useVault } from '@/hooks/use-vault'
+import { getVaultReadSnapshot, getVaultStoreCount } from '@/hooks/use-vault-store'
+import { getCachedVaultStatus } from '@/lib/vault-status-cache'
+import {
+  beginVaultSwitch,
+  endVaultSwitch,
+  holdVaultReveal,
+  resetVaultSwitchState
+} from '@/lib/vault-switch-state'
 import { commands, events, type Value } from '../../../generated/bindings'
 
 let revision = 0
@@ -158,5 +166,69 @@ describe('Shared settings and vault hooks deduplication & invalidation', () => {
     })
     expect(screen.getByTestId('vault-4')).toHaveTextContent('true|/vault-a|Journal')
     expect(commands.vaultGetConfig).toHaveBeenCalledTimes(2)
+  })
+
+  it('never lets an outgoing scoped VaultScopeStore overwrite global vault-status-cache on switch flush and evicts unmounted scoped stores', async () => {
+    resetVaultSwitchState()
+
+    // Pure snapshot read before mount must not mutate the stores registry.
+    const snap1 = getVaultReadSnapshot('/vault-a')
+    const snap2 = getVaultReadSnapshot('/vault-a')
+    expect(snap1).toBe(snap2)
+    expect(getVaultStoreCount()).toBe(0)
+
+    function Shell({ showVaultA }: { showVaultA: boolean }) {
+      return (
+        <>
+          <VaultConsumer index={0} />
+          {showVaultA && (
+            <VaultScopeProvider vaultPath="/vault-a">
+              <VaultConsumer index={1} />
+            </VaultScopeProvider>
+          )}
+        </>
+      )
+    }
+
+    const { rerender } = render(<Shell showVaultA />)
+    await waitFor(() => {
+      expect(screen.getByTestId('vault-0')).toHaveTextContent('true|/vault-a|Journal')
+      expect(screen.getByTestId('vault-1')).toHaveTextContent('true|/vault-a|Journal')
+    })
+    expect(getCachedVaultStatus()?.path).toBe('/vault-a')
+    expect(getVaultStoreCount()).toBe(2)
+
+    // Switch /vault-a -> /vault-b while both unscoped and scoped /vault-a are mounted,
+    // including a pager reveal hold that flushes all stores on release.
+    let releaseReveal: () => void = () => {}
+    vi.mocked(commands.vaultGetConfig).mockResolvedValueOnce({
+      ...baseConfig,
+      journalFolder: 'DailyB'
+    })
+
+    act(() => {
+      releaseReveal = holdVaultReveal()
+      beginVaultSwitch({ path: '/vault-b', name: 'Vault B' }, 'next')
+    })
+    act(() => emitVaultStatus(null, false))
+    act(() => emitVaultStatus('/vault-b', true))
+    act(() => {
+      endVaultSwitch(true)
+      releaseReveal()
+    })
+
+    await waitFor(() => {
+      expect(screen.getByTestId('vault-0')).toHaveTextContent('true|/vault-b|DailyB')
+    })
+    // Global cache MUST point to /vault-b, never reverted to /vault-a by the scoped store.
+    expect(getCachedVaultStatus()?.path).toBe('/vault-b')
+    expect(screen.getByTestId('vault-1')).toHaveTextContent('true|/vault-a|Journal')
+
+    // Unmounting the outgoing scoped workspace evicts its scoped store even while App's unscoped store stays mounted.
+    rerender(<Shell showVaultA={false} />)
+    await act(async () => {
+      await Promise.resolve()
+    })
+    expect(getVaultStoreCount()).toBe(1)
   })
 })

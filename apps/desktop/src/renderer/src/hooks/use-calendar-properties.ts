@@ -52,11 +52,13 @@ class CalendarPropertiesStore {
   private snapshot: ReadonlySet<string> = EMPTY_NAMES
   private readonly listeners = new Set<() => void>()
   private loaded = false
+  private loadFailed = false
   private stale = false
   private detachedByVaultSwitch = false
   private loadedVaultPath: string | null = null
   private pending: Map<string, boolean> | null = null
   private mutationSeq = new Map<string, number>()
+  private vaultEpoch = 0
   private stopChanges: (() => void) | null = null
   private detachToken = 0
 
@@ -83,6 +85,8 @@ class CalendarPropertiesStore {
       if ((!this.loaded || this.stale) && !this.pending) {
         void this.load(this.scope)
       }
+    } else if (!this.loaded && !this.pending && this.loadFailed) {
+      void this.load(this.scope)
     }
 
     return () => {
@@ -104,6 +108,7 @@ class CalendarPropertiesStore {
   }
 
   setEnabled = async (name: string, show: boolean): Promise<void> => {
+    const epoch = this.vaultEpoch
     const seq = (this.mutationSeq.get(name) ?? 0) + 1
     this.mutationSeq.set(name, seq)
     const hadBefore = this.snapshot.has(name)
@@ -118,7 +123,7 @@ class CalendarPropertiesStore {
       await notesService.setCalendarPropertyVisibility(name, show)
     } catch (err) {
       log.error('Failed to set calendar property visibility', err)
-      if (this.mutationSeq.get(name) !== seq) return
+      if (this.vaultEpoch !== epoch || this.mutationSeq.get(name) !== seq) return
       if (this.pending) this.pending.set(name, hadBefore)
       const rolledBack = new Set(this.snapshot)
       if (hadBefore) rolledBack.add(name)
@@ -129,15 +134,20 @@ class CalendarPropertiesStore {
 
   onVaultStatus(isOpen: boolean, path: string | null): void {
     if (!isOpen) {
+      this.vaultEpoch++
+      this.mutationSeq.clear()
       this.stale = true
       this.detachedByVaultSwitch = true
       this.pending = null
       this.detachChangeListener()
+      this.emit(EMPTY_NAMES)
       if (this.listeners.size === 0) evictStore(this.key, this)
       return
     }
     if (this.scope !== null) {
       if (path !== this.scope) {
+        this.vaultEpoch++
+        this.mutationSeq.clear()
         this.stale = true
         this.detachedByVaultSwitch = true
         this.pending = null
@@ -153,6 +163,8 @@ class CalendarPropertiesStore {
       return
     }
     if (this.loadedVaultPath !== path || this.stale) {
+      this.vaultEpoch++
+      this.mutationSeq.clear()
       if (this.listeners.size > 0) {
         this.detachedByVaultSwitch = false
         this.attachChangeListener()
@@ -203,6 +215,7 @@ class CalendarPropertiesStore {
       if (this.pending !== changes) return
       this.pending = null
       this.loaded = true
+      this.loadFailed = false
       this.loadedVaultPath = openPath ?? getCachedVaultStatus()?.path ?? null
       const merged = new Set(list)
       for (const [name, show] of changes) {
@@ -214,6 +227,7 @@ class CalendarPropertiesStore {
       if (this.pending !== changes) return
       this.pending = null
       this.loaded = false
+      this.loadFailed = true
       log.error('Failed to load calendar property names', err)
     }
   }

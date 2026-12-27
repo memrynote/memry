@@ -152,4 +152,55 @@ describe('useCalendarProperties shared vault-scoped cache', () => {
     })
     expect(getCalendarPropertiesStoreCount()).toBe(1)
   })
+
+  it('clears snapshot on vault close, retries on sibling mount after transient error, and ignores cross-vault rejection rollbacks', async () => {
+    vi.mocked(commands.notesGetCalendarPropertyNames).mockRejectedValueOnce(new Error('transient'))
+
+    function Shell({ showSibling }: { showSibling: boolean }) {
+      return (
+        <>
+          <PropertyConsumer index={0} propName="due_date" />
+          {showSibling && <PropertyConsumer index={1} propName="due_date" />}
+        </>
+      )
+    }
+
+    const { rerender } = render(<Shell showSibling={false} />)
+    await waitFor(() => expect(commands.notesGetCalendarPropertyNames).toHaveBeenCalledTimes(1))
+    expect(screen.getByTestId('prop-0')).toHaveTextContent('false')
+
+    // Mounting a sibling retries cleanly after initial transient error.
+    vi.mocked(commands.notesGetCalendarPropertyNames).mockResolvedValueOnce(['due_date'])
+    rerender(<Shell showSibling />)
+    await waitFor(() => {
+      expect(screen.getByTestId('prop-0')).toHaveTextContent('true')
+      expect(screen.getByTestId('prop-1')).toHaveTextContent('true')
+    })
+
+    // Start a slow failing mutation on Vault A, then switch to Vault B before it rejects.
+    const slowToggle = Promise.withResolvers<null>()
+    vi.mocked(commands.notesSetCalendarPropertyVisibility).mockReturnValueOnce(slowToggle.promise)
+    act(() => {
+      screen.getByTestId('prop-0').click()
+    })
+
+    vi.mocked(commands.notesGetCalendarPropertyNames).mockResolvedValueOnce(['due_date'])
+    await act(async () => {
+      emitVaultStatus('/vault-b', true)
+    })
+    await waitFor(() => expect(screen.getByTestId('prop-0')).toHaveTextContent('true'))
+
+    // Vault A rejection must NOT roll back Vault B's state.
+    await act(async () => {
+      slowToggle.reject(new Error('vault-a closed'))
+      await Promise.resolve()
+    })
+    expect(screen.getByTestId('prop-0')).toHaveTextContent('true')
+
+    // Closing the vault clears snapshot to empty immediately.
+    await act(async () => {
+      emitVaultStatus(null, false)
+    })
+    expect(screen.getByTestId('prop-0')).toHaveTextContent('false')
+  })
 })

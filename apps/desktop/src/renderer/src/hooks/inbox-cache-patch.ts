@@ -1,5 +1,5 @@
 import type { InfiniteData, QueryClient, QueryKey } from '@tanstack/react-query'
-import type { InboxItemListItem, InboxListResponse } from '@/lib/inbox-client'
+import type { InboxItem, InboxItemListItem, InboxListResponse } from '@/lib/inbox-client'
 import {
   inboxService,
   onInboxArchived,
@@ -14,6 +14,59 @@ import {
 import { inboxKeys } from './inbox-query-keys'
 
 type ArchivedListItem = InboxItemListItem & { archivedAt?: Date | string }
+
+const LOCAL_ARCHIVE_DEDUPE_MS = 5_000
+const recentlyArchivedLocally = new WeakMap<QueryClient, Map<string, number>>()
+
+function getLocalArchiveMap(queryClient: QueryClient): Map<string, number> {
+  let map = recentlyArchivedLocally.get(queryClient)
+  if (!map) {
+    map = new Map()
+    recentlyArchivedLocally.set(queryClient, map)
+  }
+  return map
+}
+
+function markLocallyArchived(queryClient: QueryClient, id: string): void {
+  const map = getLocalArchiveMap(queryClient)
+  const now = Date.now()
+  for (const [key, expiresAt] of map) {
+    if (expiresAt <= now) map.delete(key)
+  }
+  map.set(id, now + LOCAL_ARCHIVE_DEDUPE_MS)
+}
+
+function consumeLocallyArchived(queryClient: QueryClient, id: string): boolean {
+  const map = recentlyArchivedLocally.get(queryClient)
+  if (!map) return false
+  const expiresAt = map.get(id)
+  if (expiresAt === undefined) return false
+  map.delete(id)
+  return expiresAt > Date.now()
+}
+
+function toArchivedListItem(item: InboxItem): ArchivedListItem {
+  return {
+    id: item.id,
+    type: item.type,
+    title: item.title,
+    content: item.content,
+    createdAt: item.createdAt,
+    archivedAt: new Date(),
+    thumbnailUrl: item.thumbnailUrl,
+    sourceUrl: item.sourceUrl,
+    tags: item.tags,
+    isStale: item.isStale,
+    processingStatus: item.processingStatus,
+    transcription: item.transcription,
+    transcriptionStatus: item.transcriptionStatus,
+    snoozedUntil: item.snoozedUntil ?? undefined,
+    snoozeReason: item.snoozeReason ?? undefined,
+    viewedAt: item.viewedAt ?? undefined,
+    captureSource: item.captureSource,
+    metadata: item.metadata ?? undefined
+  }
+}
 
 function removeItemFromInfinitePages(
   data: InfiniteData<InboxListResponse>,
@@ -104,15 +157,28 @@ export function removeItemFromInboxInfiniteQueries(
 /**
  * Patches active list and archived list caches in place when a single item is archived.
  * Avoids invalidating multi-page infinite queries (which would refetch every loaded page).
- * When the archived item was not present in any loaded active list page (e.g. archived on
- * another device or from an unloaded page), refreshes only the first archived item via a
- * single `limit: 1` query instead of refetching all loaded pages.
+ *
+ * Local mutations mark `source: 'local'` so the echoed `inbox-archived-event` is an
+ * idempotent no-op. Remote events (or synced permanent deletes of already-archived items,
+ * which also emit `inbox-archived-event`) fetch the single item by ID via `inboxService.get(id)`:
+ * a `null` response prunes deleted items from archived caches, and a live item is inserted
+ * accurately even across multi-item out-of-order remote bursts.
  */
-export function patchInboxArchivedInCache(queryClient: QueryClient, id: string): void {
+export function patchInboxArchivedInCache(
+  queryClient: QueryClient,
+  id: string,
+  source: 'local' | 'event' = 'event'
+): void {
   if (typeof queryClient.getQueriesData !== 'function') return
 
   const removedItem = removeItemFromInboxInfiniteQueries(queryClient, inboxKeys.lists(), id)
-  queryClient.setQueryData(inboxKeys.item(id), null)
+  // Remove (do not plant `null`) so opening the archived item or undoing within 30s still
+  // fetches full item details (`attachmentUrl`, `attachmentPath`, `sourceTitle`).
+  queryClient.removeQueries?.({ queryKey: inboxKeys.item(id), exact: true })
+
+  if (source === 'local') {
+    markLocallyArchived(queryClient, id)
+  }
 
   const archivedEntries = queryClient.getQueriesData<InfiniteData<InboxListResponse>>({
     queryKey: inboxKeys.archivedAll()
@@ -133,13 +199,10 @@ export function patchInboxArchivedInCache(queryClient: QueryClient, id: string):
     return
   }
 
-  // If the item is already in an archived query cache (e.g. local mutation patched it before
-  // the Tauri event arrived), treat the event as an idempotent no-op.
-  const alreadyArchived = archivedEntries.some(
-    ([, data]) => data !== undefined && hasItemInInfinitePages(data, id)
-  )
-  if (alreadyArchived) return
+  // Event echo of a local archive mutation whose item was already patched above.
+  if (source === 'event' && consumeLocallyArchived(queryClient, id)) return
 
+  const activeArchivedKeys: QueryKey[] = []
   for (const [queryKey, data] of archivedEntries) {
     if (!data) continue
     const query = queryClient.getQueryCache?.().find({ queryKey })
@@ -147,38 +210,59 @@ export function patchInboxArchivedInCache(queryClient: QueryClient, id: string):
       void queryClient.invalidateQueries({ queryKey, refetchType: 'none' })
       continue
     }
-    const search = extractArchivedSearch(queryKey)
-    void inboxService
-      .listArchived({ ...(search ? { search } : {}), offset: 0, limit: 1 })
-      .then((head) => {
-        const newest = head.items[0]
-        if (newest?.id === id) {
-          queryClient.setQueryData<InfiniteData<InboxListResponse>>(queryKey, (current) =>
-            current ? prependItemToInfinitePages(current, newest) : current
-          )
-        } else {
-          // A synced permanent delete also emits `inbox-archived-event`; prune if present.
+    activeArchivedKeys.push(queryKey)
+  }
+  if (activeArchivedKeys.length === 0) return
+
+  // Fetch the single item by ID once for all active archived views so synced deletes (`null`)
+  // prune ghost rows and multi-item remote archive bursts never drop entries.
+  void inboxService
+    .get(id)
+    .then((item) => {
+      if (!item) {
+        for (const queryKey of activeArchivedKeys) {
           queryClient.setQueryData<InfiniteData<InboxListResponse>>(queryKey, (current) =>
             current ? removeItemFromInfinitePages(current, id).nextData : current
           )
         }
-      })
-      .catch(() => {
+        return item
+      }
+      const archivedItem = toArchivedListItem(item)
+      for (const queryKey of activeArchivedKeys) {
+        const search = extractArchivedSearch(queryKey)
+        if (!matchesArchivedSearch(archivedItem, search)) continue
+        queryClient.setQueryData<InfiniteData<InboxListResponse>>(queryKey, (current) =>
+          current ? prependItemToInfinitePages(current, archivedItem) : current
+        )
+      }
+      return item
+    })
+    .catch(() => {
+      for (const queryKey of activeArchivedKeys) {
         void queryClient.invalidateQueries({ queryKey })
-      })
-  }
+      }
+    })
 }
 
 export function patchInboxUnarchivedInCache(queryClient: QueryClient, id: string): void {
-  removeItemFromInboxInfiniteQueries(queryClient, inboxKeys.archivedAll(), id)
+  queryClient.removeQueries?.({ queryKey: inboxKeys.item(id), exact: true })
+  if (typeof queryClient.getQueriesData === 'function') {
+    removeItemFromInboxInfiniteQueries(queryClient, inboxKeys.archivedAll(), id)
+  } else {
+    void queryClient.invalidateQueries({ queryKey: inboxKeys.archivedAll() })
+  }
   void queryClient.invalidateQueries({ queryKey: inboxKeys.lists() })
   void queryClient.invalidateQueries({ queryKey: inboxKeys.stats() })
 }
 
 export function patchInboxDeletedInCache(queryClient: QueryClient, id: string): void {
-  queryClient.removeQueries({ queryKey: inboxKeys.item(id) })
-  removeItemFromInboxInfiniteQueries(queryClient, inboxKeys.archivedAll(), id)
-  removeItemFromInboxInfiniteQueries(queryClient, inboxKeys.lists(), id)
+  queryClient.removeQueries?.({ queryKey: inboxKeys.item(id) })
+  if (typeof queryClient.getQueriesData === 'function') {
+    removeItemFromInboxInfiniteQueries(queryClient, inboxKeys.archivedAll(), id)
+    removeItemFromInboxInfiniteQueries(queryClient, inboxKeys.lists(), id)
+  } else {
+    void queryClient.invalidateQueries({ queryKey: inboxKeys.archivedAll() })
+  }
   void queryClient.invalidateQueries({ queryKey: inboxKeys.stats() })
 }
 
@@ -257,7 +341,7 @@ function syncHubSubscriptions(queryClient: QueryClient, hub: InboxEventHub): voi
     onInboxArchived((event) => {
       const eventId = event?.id
       if (eventId && typeof queryClient.getQueriesData === 'function') {
-        patchInboxArchivedInCache(queryClient, eventId)
+        patchInboxArchivedInCache(queryClient, eventId, 'event')
         if (hub.counts.list > 0 || hub.counts.stats > 0) {
           void queryClient.invalidateQueries({ queryKey: inboxKeys.stats() })
         }
@@ -268,7 +352,7 @@ function syncHubSubscriptions(queryClient: QueryClient, hub: InboxEventHub): voi
         void queryClient.invalidateQueries({ queryKey: inboxKeys.stats() })
       }
       if (hub.counts.list > 0 || hub.counts.archived > 0) {
-        void queryClient.invalidateQueries({ queryKey: inboxKeys.archived({}) })
+        void queryClient.invalidateQueries({ queryKey: inboxKeys.archivedAll() })
       }
     })
   )

@@ -339,6 +339,8 @@ export function InboxArchivedView({
       return row.kind === 'header' ? `header-${row.period}` : row.item.id
     },
     overscan: 8,
+    paddingStart: 46,
+    scrollPaddingStart: 46,
     initialRect: VIRTUAL_INITIAL_RECT,
     observeElementRect: observeScrollElementRect
   })
@@ -433,6 +435,7 @@ export function InboxArchivedView({
   useEffect(() => {
     if (visibleItemRows.length === 0) return undefined
     const handleKeyDown = (e: KeyboardEvent): void => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return
       if (isDetailPanelOpen || isInputFocused()) return
       const currentPos = visibleItemRows.findIndex((entry) => entry.id === focusedItemId)
       let targetPos = -1
@@ -444,7 +447,13 @@ export function InboxArchivedView({
         targetPos = 0
       } else if (e.key === 'End') {
         targetPos = visibleItemRows.length - 1
-      } else if ((e.key === 'Enter' || e.key === ' ') && focusedItemId) {
+      } else if ((e.key === 'Enter' || e.key === ' ') && focusedItemId && currentPos >= 0) {
+        if (
+          e.target instanceof Element &&
+          e.target.closest('button, a, [role="button"], input, textarea, select, [contenteditable]')
+        ) {
+          return
+        }
         e.preventDefault()
         handlePreview(focusedItemId)
         return
@@ -476,10 +485,10 @@ export function InboxArchivedView({
         ref={scrollRef}
         data-inbox-scroll
         data-archived-loaded-count={sortedItems.length}
-        className="flex flex-col flex-1 min-w-0 h-full px-4 lg:px-6 pt-[46px] pb-4 lg:pb-6 overflow-y-auto"
+        className="flex flex-col flex-1 min-w-0 h-full px-4 lg:px-6 pb-4 lg:pb-6 overflow-y-auto"
       >
         {sortedItems.length === 0 && !isLoading ? (
-          <div className="flex flex-col items-center justify-center py-16 text-center">
+          <div className="flex flex-col items-center justify-center pt-[46px] py-16 text-center">
             <Archive className="size-6 text-muted-foreground/30 mb-3" strokeWidth={1.5} />
             <p className="text-sm text-muted-foreground/50">
               {searchQuery ? t('empty.archivedNoMatches') : t('empty.archivedNone')}

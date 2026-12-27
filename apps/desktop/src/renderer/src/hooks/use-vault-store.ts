@@ -33,6 +33,33 @@ export interface VaultSnapshot {
   recoveryInfo: IndexRecoveredEvent | null
 }
 
+const DEFAULT_VAULT_SNAPSHOT: VaultSnapshot = {
+  status: null,
+  config: null,
+  isLoading: true,
+  error: null,
+  recoveryInfo: null
+}
+
+// Referentially stable read-only snapshots keyed by cached VaultStatus object so
+// `getSnapshot` never mutates `stores` or allocates a new object per render call.
+const seededStatusSnapshots = new WeakMap<VaultStatus, VaultSnapshot>()
+
+function getSeededSnapshot(status: VaultStatus): VaultSnapshot {
+  let snapshot = seededStatusSnapshots.get(status)
+  if (!snapshot) {
+    snapshot = {
+      status,
+      config: null,
+      isLoading: false,
+      error: null,
+      recoveryInfo: null
+    }
+    seededStatusSnapshots.set(status, snapshot)
+  }
+  return snapshot
+}
+
 function storeKey(scope: string | null): string {
   return scope ?? UNSCOPED_KEY
 }
@@ -46,6 +73,7 @@ let inFlightConfig: { promise: Promise<VaultConfig>; revision: number } | null =
 let configRevision = 0
 
 let backendCleanups: Array<() => void> | null = null
+let statusListenerReady: Promise<void> | null = null
 let recoveryClearTimer: ReturnType<typeof setTimeout> | undefined
 let globalDetachToken = 0
 
@@ -57,20 +85,33 @@ function activeSubscriberCount(): number {
   return total
 }
 
+function syncGlobalCachedStatus(candidate: VaultStatus | null): void {
+  if (!candidate) return
+  if (isVaultRevealHeld()) return
+  if (!candidate.isOpen && getVaultSwitchState().pending) return
+  setCachedVaultStatus(candidate)
+}
+
 function detachBackendListeners(): void {
   if (!backendCleanups) return
   for (const stop of backendCleanups) stop()
   backendCleanups = null
+  statusListenerReady = null
   clearTimeout(recoveryClearTimer)
   recoveryClearTimer = undefined
 }
 
 function attachBackendListeners(): void {
   if (backendCleanups) return
+  const ready = Promise.withResolvers<void>()
+  statusListenerReady = ready.promise
   backendCleanups = [
-    onVaultStatusEvent((next) => {
-      broadcastStatus(next)
-    }),
+    onVaultStatusEvent(
+      (next) => {
+        broadcastStatus(next)
+      },
+      () => ready.resolve()
+    ),
     onVaultIndexProgress(() => {
       // Progress is tracked in status.indexProgress
     }),
@@ -107,6 +148,9 @@ function attachBackendListeners(): void {
       }, 10000)
     }),
     subscribeVaultSwitchState(() => {
+      // Update the global vault-status-cache from `liveStatus` only, never from
+      // an outgoing scoped store (whose `latestStatus` still holds the previous vault).
+      syncGlobalCachedStatus(liveStatus)
       for (const store of stores.values()) {
         store.flushHeldStatus()
       }
@@ -146,6 +190,7 @@ function broadcastStatus(next: VaultStatus): void {
   const previous = liveStatus
   liveStatus = next
   liveStatusLoaded = true
+  syncGlobalCachedStatus(next)
 
   if (previous && previous.path !== next.path) {
     if (next.isOpen) {
@@ -157,6 +202,12 @@ function broadcastStatus(next: VaultStatus): void {
       inFlightConfig = null
       liveConfig = { path: null, config: null, revision: configRevision }
       stores.get(UNSCOPED_KEY)?.setConfig(null)
+    }
+    // Evict unobserved scoped stores belonging to vaults we just left.
+    for (const [key, store] of Array.from(stores.entries())) {
+      if (store.scope !== null && store.scope !== next.path && store.listenerCount === 0) {
+        stores.delete(key)
+      }
     }
   } else if (next.isOpen && next.path && liveConfig?.path === null) {
     // Config resolved before initial status; bind it to the opened vault path and deliver
@@ -176,8 +227,9 @@ function broadcastStatus(next: VaultStatus): void {
 
 function ensureSharedStatus(): Promise<VaultStatus> {
   if (inFlightStatus) return inFlightStatus
-  const promise = vaultService
-    .getStatus()
+  const waitForListener = statusListenerReady ?? Promise.resolve()
+  const promise = waitForListener
+    .then(() => vaultService.getStatus())
     .then((vaultStatus) => {
       if (inFlightStatus === promise) inFlightStatus = null
       broadcastStatus(vaultStatus)
@@ -203,6 +255,7 @@ export class VaultScopeStore {
   readonly scope: string | null
   private snapshot: VaultSnapshot
   private readonly listeners = new Set<() => void>()
+  private detachToken = 0
   latestStatus: VaultStatus | null = null
 
   constructor(key: string, scope: string | null) {
@@ -282,7 +335,6 @@ export class VaultScopeStore {
       if (options?.setErrorFromStatus) this.emit(errorPatch)
       return
     }
-    setCachedVaultStatus(next)
     this.emit({ status: next, ...errorPatch })
   }
 
@@ -290,12 +342,12 @@ export class VaultScopeStore {
     const latest = this.latestStatus
     if (!latest || isVaultRevealHeld()) return
     if (!latest.isOpen && getVaultSwitchState().pending) return
-    setCachedVaultStatus(latest)
     this.emit({ status: latest })
   }
 
   subscribe = (listener: () => void): (() => void) => {
     globalDetachToken++
+    this.detachToken++
     const wasEmpty = this.listeners.size === 0
     this.listeners.add(listener)
     attachBackendListeners()
@@ -305,6 +357,13 @@ export class VaultScopeStore {
 
     return () => {
       this.listeners.delete(listener)
+      if (this.listeners.size === 0 && this.scope !== null) {
+        const localToken = ++this.detachToken
+        queueMicrotask(() => {
+          if (this.detachToken !== localToken || this.listeners.size > 0) return
+          if (stores.get(this.key) === this) stores.delete(this.key)
+        })
+      }
       if (activeSubscriberCount() === 0) {
         const token = ++globalDetachToken
         queueMicrotask(() => {
@@ -384,26 +443,18 @@ export function getVaultScopeStore(scope: string | null): VaultScopeStore {
   return created
 }
 
-export function getVaultDefaultSnapshot(scope: string | null): VaultSnapshot {
+/**
+ * Pure read-only snapshot getter for `useSyncExternalStore` — never mutates `stores`
+ * during render and always returns a referentially stable snapshot.
+ */
+export function getVaultReadSnapshot(scope: string | null): VaultSnapshot {
   const existing = stores.get(storeKey(scope))
   if (existing) return existing.getSnapshot()
   const cached = liveStatus ?? getCachedVaultStatus()
-  const initialStatus = cached && (scope === null || cached.path === scope) ? cached : null
-  const initialConfig =
-    liveConfig &&
-    liveConfig.config !== null &&
-    (scope === null ||
-      liveConfig.path === scope ||
-      (initialStatus !== null && liveConfig.path === null))
-      ? liveConfig.config
-      : null
-  return {
-    status: initialStatus,
-    config: initialConfig,
-    isLoading: initialStatus === null,
-    error: null,
-    recoveryInfo: null
+  if (cached && (scope === null || cached.path === scope)) {
+    return getSeededSnapshot(cached)
   }
+  return DEFAULT_VAULT_SNAPSHOT
 }
 
 export function clearVaultConfigInStore(scope: string | null): void {

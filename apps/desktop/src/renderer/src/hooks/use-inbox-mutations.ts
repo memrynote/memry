@@ -114,7 +114,7 @@ export function useArchiveInboxItem() {
     mutationFn: (id: string) => inboxService.archive(id),
     onSuccess: (_, id) => {
       queryClient.removeQueries({ queryKey: inboxKeys.item(id) })
-      patchInboxArchivedInCache(queryClient, id)
+      patchInboxArchivedInCache(queryClient, id, 'local')
       void queryClient.invalidateQueries({ queryKey: inboxKeys.stats() })
     }
   })

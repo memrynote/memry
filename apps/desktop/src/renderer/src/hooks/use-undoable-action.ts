@@ -92,7 +92,7 @@ export function useUndoableAction(): UseUndoableActionResult {
     async (id: string, title: string) => {
       const result = await inboxService.archive(id)
       if (!result.success) throw new Error(result.error || 'Failed to archive')
-      patchInboxArchivedInCache(queryClient, id)
+      patchInboxArchivedInCache(queryClient, id, 'local')
       void queryClient.invalidateQueries({ queryKey: inboxKeys.stats() })
       enqueue(id, title, 'archive')
     },

@@ -30,6 +30,7 @@ import {
   clearVaultConfigInStore,
   clearVaultRecoveryInStore,
   getLatestVaultPath,
+  getVaultReadSnapshot,
   getVaultScopeStore,
   updateVaultConfigInStore
 } from './use-vault-store'
@@ -87,7 +88,7 @@ export function useVault() {
     [scope]
   )
 
-  const getSnapshot = useCallback(() => getVaultScopeStore(scope).getSnapshot(), [scope])
+  const getSnapshot = useCallback(() => getVaultReadSnapshot(scope), [scope])
 
   const snapshot = useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
   const { status, config, error, recoveryInfo } = snapshot
