@@ -98,17 +98,44 @@ function parseGradleLocaleFilters(source) {
   return Array.from(match[1].matchAll(/"([^"]+)"/g), ([, code]) => code)
 }
 
-function stripXmlComments(xml) {
-  return xml.replace(/<!--[\s\S]*?-->/g, '')
+export function stripXmlComments(xml) {
+  let result = ''
+  let cursor = 0
+  while (cursor < xml.length) {
+    const start = xml.indexOf('<!--', cursor)
+    if (start === -1) {
+      result += xml.slice(cursor)
+      break
+    }
+    result += xml.slice(cursor, start)
+    const end = xml.indexOf('-->', start + 4)
+    if (end === -1) break
+    cursor = end + 3
+  }
+  return result
 }
 
-function decodeXmlEntities(text) {
-  return text
-    .replaceAll('&amp;', '&')
-    .replaceAll('&lt;', '<')
-    .replaceAll('&gt;', '>')
-    .replaceAll('&quot;', '"')
-    .replaceAll('&apos;', "'")
+const XML_NAMED_ENTITIES = Object.freeze({
+  amp: '&',
+  lt: '<',
+  gt: '>',
+  quot: '"',
+  apos: "'"
+})
+
+export function decodeXmlEntities(text) {
+  return text.replace(/&(amp|lt|gt|quot|apos|#x[0-9a-fA-F]+|#[0-9]+);/g, (match, entity) => {
+    if (Object.hasOwn(XML_NAMED_ENTITIES, entity)) {
+      return XML_NAMED_ENTITIES[entity]
+    }
+    const codePoint = entity.startsWith('#x')
+      ? Number.parseInt(entity.slice(2), 16)
+      : Number.parseInt(entity.slice(1), 10)
+    if (Number.isNaN(codePoint) || codePoint < 0 || codePoint > 0x10ffff) {
+      return match
+    }
+    return String.fromCodePoint(codePoint)
+  })
 }
 
 export function extractFormatPlaceholders(rawValue) {

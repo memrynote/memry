@@ -4,7 +4,12 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { describe, it } from 'node:test'
 
-import { checkAndroidStrings, extractFormatPlaceholders } from './check-strings.mjs'
+import {
+  checkAndroidStrings,
+  decodeXmlEntities,
+  extractFormatPlaceholders,
+  stripXmlComments
+} from './check-strings.mjs'
 
 function writeFixtureFile(root, relPath, content) {
   const full = join(root, relPath)
@@ -110,6 +115,21 @@ ${pluralBody}
 
   return root
 }
+
+describe('decodeXmlEntities and stripXmlComments', () => {
+  it('decodes XML entities in a single pass without double-unescaping', () => {
+    assert.equal(
+      decodeXmlEntities('&amp;lt; &lt;tag&gt; &quot;hi&quot; &apos;ok&apos;'),
+      '&lt; <tag> "hi" \'ok\''
+    )
+    assert.equal(decodeXmlEntities('&#37; &#x25;'), '% %')
+  })
+
+  it('strips XML comments including multiple and unclosed comments', () => {
+    assert.equal(stripXmlComments('before<!-- one -->mid<!-- two -->after'), 'beforemidafter')
+    assert.equal(stripXmlComments('keep<!-- unclosed'), 'keep')
+  })
+})
 
 describe('extractFormatPlaceholders', () => {
   it('normalizes reordered positional placeholders and ignores escaped percent signs', () => {
