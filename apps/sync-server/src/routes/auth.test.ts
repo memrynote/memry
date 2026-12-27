@@ -1607,8 +1607,8 @@ describe('auth routes', () => {
       platform: 'macos',
       osVersion: '14.0',
       appVersion: '1.0.0',
-      authPublicKey: btoa('mock-public-key-bytes'),
-      challengeSignature: btoa('mock-signature-bytes'),
+      authPublicKey: btoa('k'.repeat(32)),
+      challengeSignature: btoa('s'.repeat(64)),
       challengeNonce: 'test-nonce'
     }
 
