@@ -200,8 +200,8 @@ native right-click editing work like other text fields.
 
 ### Attaching a text file
 
-To ask about a file without importing it into the vault, click the paperclip in the prompt bar or
-drop the file onto the prompt box. Agent Chat accepts `.txt`, `.md`, `.log`, `.csv`, `.tsv`,
+To ask about a file without importing it into the vault, choose **+** and then **Attach a text file**,
+or drop the file onto the prompt box. Agent Chat accepts `.txt`, `.md`, `.log`, `.csv`, `.tsv`,
 `.json`, `.yaml` and `.yml` files that are UTF-8 text, up to 100 KB in total per message. Each file
 shows as a chip with its name and size, and the chip's remove button takes it off the message. A
 binary file, a file of another type, a file that takes the message over the limit, or a file that

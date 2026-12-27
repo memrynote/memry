@@ -41,8 +41,9 @@ it to the vault tools.
   prompts too, so a tool its own permission settings do not allow is refused rather than asked
   about.
 - memrynote sets no step limit. A turn runs until the CLI finishes or you press Stop.
-- Claude Code and Codex take a reasoning effort from the prompt bar. Antigravity model ids carry
-  their own tier, such as `gemini-3.1-pro-high`.
+- The **Effort** slider in the prompt bar sets the reasoning effort. Claude Code and Codex take it as
+  a setting. Antigravity names it in the model id, such as `gemini-4-neon-high`, so the slider picks
+  the id, and a model with a single effort shows no slider.
 
 ### Built-in model connection
 

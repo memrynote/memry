@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { createRef } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { getI18n } from 'react-i18next'
 import { toast } from 'sonner'
 import type * as Bindings from '../../../../generated/bindings'
 import type * as IpcBinary from '@/lib/ipc-binary'
@@ -952,6 +953,51 @@ describe('Composer', () => {
       attachments: [],
       backendOptions: { backend: 'claude_cli', claudeEffort: 'xhigh', model: 'opus-6' }
     })
+  })
+
+  it('keeps focus in the model picker when Escape leaves its search', async () => {
+    renderComposer('conversation-1')
+
+    await openModelPicker()
+    fireEvent.click(screen.getByRole('button', { name: 'Search models…' }))
+    expect(screen.getByPlaceholderText('Search models…')).toHaveFocus()
+    fireEvent.keyDown(document, { key: 'Escape' })
+
+    expect(screen.queryByPlaceholderText('Search models…')).not.toBeInTheDocument()
+    expect(screen.getByTestId('agent-model-picker')).toHaveFocus()
+  })
+
+  it('switches to a connected provider when the saved one is no longer detected', async () => {
+    persistAgentModelPreference({ provider: 'antigravity_cli', models: {} })
+    renderComposer('conversation-1')
+
+    await openModelPicker()
+    expect(screen.getByTestId('agent-model-trigger')).toHaveTextContent('Choose model')
+    expect(screen.queryByRole('slider')).not.toBeInTheDocument()
+    pickProvider('Claude')
+
+    expect(screen.getByRole('tab', { name: 'Claude' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByTestId('agent-model-trigger')).toHaveTextContent('OpusExtra High')
+  })
+
+  it('fills the effort slider from the right in a right-to-left language', async () => {
+    await act(async () => {
+      await getI18n().changeLanguage('ar')
+    })
+    try {
+      renderComposer('conversation-1')
+      fireEvent.click(screen.getByTestId('agent-model-trigger'))
+      const slider = await screen.findByRole('slider')
+
+      // Claude's extra high is the fourth of five stops.
+      expect(slider).toHaveAttribute('aria-valuenow', '3')
+      fireEvent.keyDown(slider, { key: 'ArrowRight' })
+      expect(slider).toHaveAttribute('aria-valuenow', '2')
+    } finally {
+      await act(async () => {
+        await getI18n().changeLanguage('en')
+      })
+    }
   })
 
   it('creates a conversation before sending the first empty-chat prompt', async () => {

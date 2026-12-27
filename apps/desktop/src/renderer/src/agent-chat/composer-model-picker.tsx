@@ -1,8 +1,9 @@
-import { type ReactNode, type RefObject, useState } from 'react'
+import { type ReactNode, type RefObject, useRef, useState } from 'react'
 import * as RadioGroupPrimitive from '@radix-ui/react-radio-group'
 import * as SliderPrimitive from '@radix-ui/react-slider'
 
 import { useT } from '@memry/i18n/renderer'
+import { localeDirection } from '@memry/i18n/shared/direction'
 
 import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -97,7 +98,13 @@ function IconButton({
   )
 }
 
-function EffortSlider({ control }: { control: EffortControl }): React.JSX.Element {
+function EffortSlider({
+  control,
+  dir
+}: {
+  control: EffortControl
+  dir: 'ltr' | 'rtl'
+}): React.JSX.Element {
   const { t } = useT('common')
   const { labelKeys, index, onChange } = control
   const last = labelKeys.length - 1
@@ -109,6 +116,7 @@ function EffortSlider({ control }: { control: EffortControl }): React.JSX.Elemen
         <span className="font-medium text-foreground">{label}</span>
       </div>
       <SliderPrimitive.Root
+        dir={dir}
         min={0}
         max={last}
         step={1}
@@ -144,26 +152,39 @@ function EffortSlider({ control }: { control: EffortControl }): React.JSX.Elemen
 }
 
 export function ComposerModelPicker(props: ComposerModelPickerProps): React.JSX.Element {
-  const { t } = useT('common')
-  const { providers, selectedProvider, selectedModel, effort } = props
+  const { t, i18n } = useT('common')
+  // Radix reads neither `<html dir>` nor the locale, so each control is told the direction.
+  const dir = localeDirection(i18n.language)
+  const { providers, selectedProvider, selectedModel } = props
   const [open, setOpen] = useState(false)
   /** Null while the provider tabs show; a string, even an empty one, while the search box does. */
   const [query, setQuery] = useState<string | null>(null)
+  const contentRef = useRef<HTMLDivElement>(null)
 
   const handleOpenChange = (nextOpen: boolean): void => {
     setOpen(nextOpen)
     if (nextOpen) setQuery(null)
     props.onOpenChange(nextOpen)
   }
+  /** Back to the tabs. Focus moves off the search box first, or it would fall out of the picker. */
+  const closeSearch = (): void => {
+    if (query === null) return
+    contentRef.current?.focus()
+    setQuery(null)
+  }
   const openSettings = (): void => {
     handleOpenChange(false)
     props.onOpenProviderSettings()
   }
 
-  const shown = providers.find((provider) => provider.id === selectedProvider) ?? providers[0]
-  const selectedRow = providers
-    .find((provider) => provider.id === selectedProvider)
-    ?.rows.find((row) => selectedModel !== null && rowHasModel(row, selectedModel))
+  // Undefined when the saved provider is not connected any more. The first one's models show then,
+  // with no tab selected, so picking that tab still switches to it.
+  const selected = providers.find((provider) => provider.id === selectedProvider)
+  const shown = selected ?? providers[0]
+  const effort = selected ? props.effort : null
+  const selectedRow = selected?.rows.find(
+    (row) => selectedModel !== null && rowHasModel(row, selectedModel)
+  )
   const effortLabel = effort ? t(effort.labelKeys[effort.index] ?? '') : null
 
   const choicesOf = (provider: PickerProvider): Choice[] => [
@@ -212,7 +233,7 @@ export function ComposerModelPicker(props: ComposerModelPickerProps): React.JSX.
   const pick = (choice: Choice | undefined): void => {
     if (!choice) return
     choice.pick()
-    setQuery(null)
+    closeSearch()
   }
   const emptyLabel = !shown
     ? props.setupLabel
@@ -248,6 +269,7 @@ export function ComposerModelPicker(props: ComposerModelPickerProps): React.JSX.
       {/* oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Radix types virtualRef as a non-null ref; the box is mounted whenever the picker can open */}
       <PopoverAnchor virtualRef={props.boxRef as RefObject<HTMLDivElement>} />
       <PopoverContent
+        ref={contentRef}
         side="top"
         align="end"
         sideOffset={COMPOSER_PANEL_GAP}
@@ -257,7 +279,7 @@ export function ComposerModelPicker(props: ComposerModelPickerProps): React.JSX.
           // Escape leaves the search first; a second one closes the picker.
           if (query === null) return
           event.preventDefault()
-          setQuery(null)
+          closeSearch()
         }}
         className="flex w-[300px] max-w-[var(--radix-popover-content-available-width)] flex-col rounded-xl p-1.5 shadow-[var(--shadow-card-hover)]"
       >
@@ -266,7 +288,11 @@ export function ComposerModelPicker(props: ComposerModelPickerProps): React.JSX.
             <>
               <Tabs
                 className="min-w-0"
-                value={shown?.id ?? ''}
+                dir={dir}
+                // A tab switches the provider, so focus alone, which the opening picker gives it,
+                // must not pick one.
+                activationMode="manual"
+                value={selected?.id ?? ''}
                 onValueChange={(value) => {
                   const provider = providers.find((candidate) => candidate.id === value)
                   if (provider) props.onSelectProvider(provider.id)
@@ -331,7 +357,7 @@ export function ComposerModelPicker(props: ComposerModelPickerProps): React.JSX.
                   aria-hidden="true"
                 />
               </IconButton>
-              <IconButton label={t('button.close')} onClick={() => setQuery(null)}>
+              <IconButton label={t('button.close')} onClick={closeSearch}>
                 <X className="size-3.5" aria-hidden="true" />
               </IconButton>
             </>
@@ -342,6 +368,7 @@ export function ComposerModelPicker(props: ComposerModelPickerProps): React.JSX.
             which shows that a longer list scrolls. */}
         <div className="flex h-[241px] flex-col">
           <RadioGroupPrimitive.Root
+            dir={dir}
             aria-label={t('agentChat.composer.models.label')}
             value={rowKey(selectedProvider, selectedRow?.id ?? null)}
             onValueChange={(key) => pick(choices.find((choice) => choice.key === key))}
@@ -376,7 +403,7 @@ export function ComposerModelPicker(props: ComposerModelPickerProps): React.JSX.
               </RadioGroupPrimitive.Item>
             ))}
           </RadioGroupPrimitive.Root>
-          {effort && <EffortSlider control={effort} />}
+          {effort && <EffortSlider control={effort} dir={dir} />}
         </div>
       </PopoverContent>
     </Popover>
