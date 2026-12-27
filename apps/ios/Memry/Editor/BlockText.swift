@@ -24,6 +24,8 @@ extension NSAttributedString.Key {
     static let memryDate = NSAttributedString.Key("memry.date")
     /// On a `wikiLink` chip or a `[[...]]` typed as text: the target a tap opens.
     static let memryWikiTarget = NSAttributedString.Key("memry.wikiTarget")
+    /// On a `link` run targeting `memry://pdf-highlight/<id>`: the highlight id a tap opens.
+    static let memryPdfHighlight = NSAttributedString.Key("memry.pdfHighlight")
 }
 
 @MainActor
@@ -361,6 +363,10 @@ enum BlockText {
             case "link", "href":
                 attrs[.foregroundColor] = UIColor(Tokens.Text.tint.color)
                 attrs[.underlineStyle] = NSUnderlineStyle.single.rawValue
+                if let target = run.target ?? run.markAttrs["link.href"] ?? run.markAttrs["href"],
+                   let highlightId = PdfAnchorBridge.parseHighlightId(from: target) {
+                    attrs[.memryPdfHighlight] = highlightId
+                }
             default: break
             }
         }

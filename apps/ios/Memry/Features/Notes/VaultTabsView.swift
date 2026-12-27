@@ -247,6 +247,7 @@ struct VaultTabsView<Notes: View, Tasks: View, Journal: View, More: View>: View 
                         showsSearch: $showsSearch, capturing: $capturing, handoffMissing: $handoffMissing,
                         openSearch: openSearch, newNote: { newNote() })
         .handoffMissingSheet($handoffMissing)
+        .pdfHighlightJumpPresenter()
         .attachmentRefusalAlert(openNote: openNote, openStorage: { router.openSettings(.storage) })
         // A tapped inbox notification or a Share hand-off opens the Inbox.
         .onChange(of: inboxLinks.pending, initial: true) {

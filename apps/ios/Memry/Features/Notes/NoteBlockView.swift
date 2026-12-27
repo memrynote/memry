@@ -137,6 +137,7 @@ struct NoteBlockView: View {
         guard block.id != nil, Self.editableKinds.contains(block.kind), !isAnsweredView,
               ReadwiseMarker.of(block) == nil,
               NoteLinkDisplay.card(in: block) == nil,
+              PdfCitationBlock.of(block) == nil,
               !block.inline.contains(where: { $0.marks.contains("inlineImage") || $0.marks.contains("inlineCheckbox") }),
               !reviewMarks.contains(where: { plainText.contains($0.visibleText) })
         else { return nil }
@@ -215,6 +216,8 @@ struct NoteBlockView: View {
                         ? { editing?.session.requestMoveToJournal(id) } : nil
                 }
             )
+        case "quote" where PdfCitationBlock.of(block) != nil:
+            if let citation = PdfCitationBlock.of(block) { PdfHighlightCitationCard(citation: citation) }
         case "quote":
             QuoteRow(text: inline)
         case "callout":
@@ -319,6 +322,8 @@ struct NoteBlockView: View {
                 resolve: attachment,
                 remove: removeAttachment
             )
+        case "paragraph" where PdfCitationBlock.of(block) != nil:
+            if let citation = PdfCitationBlock.of(block) { PdfHighlightCitationCard(citation: citation) }
         case "paragraph" where NoteLinkDisplay.card(in: block) != nil:
             // A link alone on its line, drawn as its settings ask (#2845).
             if let card = NoteLinkDisplay.card(in: block) {

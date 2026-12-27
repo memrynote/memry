@@ -62,6 +62,8 @@ final class VaultBrowseViewModel {
     /// The task writes a note screen makes (TP054), `nil` without an
     /// identity to sign with, like ``writer``.
     let noteTasks: (any NoteTaskWriting)?
+    /// Canonical PDF highlight store, `nil` without an identity to sign with.
+    let pdfHighlights: (any PdfHighlightsStoring)?
 
     /// The last failed write, for the screen to show and dismiss. Separate
     /// from ``phase`` because a failed write leaves the vault readable: the
@@ -92,10 +94,12 @@ final class VaultBrowseViewModel {
         search: (any VaultSearching)? = nil,
         recents: (any SearchRecentsStoring)? = nil,
         opens: (any NoteOpensStoring)? = nil,
-        noteTasks: (any NoteTaskWriting)? = nil
+        noteTasks: (any NoteTaskWriting)? = nil,
+        pdfHighlights: (any PdfHighlightsStoring)? = nil
     ) {
         self.reader = reader
         self.noteTasks = noteTasks
+        self.pdfHighlights = pdfHighlights
         self.filler = filler
         self.writer = writer
         self.editor = editor
@@ -130,7 +134,8 @@ final class VaultBrowseViewModel {
             search: try? CoreVaultSearch(vault: vault, executor: executor, semantic: semantic),
             recents: CoreSearchRecents(vault: vault, executor: executor),
             opens: CoreNoteOpens(vault: vault, executor: executor),
-            noteTasks: store.map { CoreNoteTasks(vault: vault, store: $0, executor: executor) }
+            noteTasks: store.map { CoreNoteTasks(vault: vault, store: $0, executor: executor) },
+            pdfHighlights: store.map { CorePdfHighlightsStore(vault: vault, store: $0, executor: executor) }
         )
     }
 

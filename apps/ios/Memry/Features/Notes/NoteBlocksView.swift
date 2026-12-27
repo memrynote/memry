@@ -83,6 +83,10 @@ struct NoteBlocksView: View {
         // tap gesture over styled text would never have reached. This is the
         // handler that turns one back into a note.
         .environment(\.openURL, OpenURLAction { url in
+            if let highlightId = PdfAnchorBridge.parseHighlightId(from: url) {
+                PdfHighlightJumpRouter.shared.open(highlightId: highlightId)
+                return .handled
+            }
             if let tag = NoteInline.tagTarget(of: url) {
                 guard let openTag else {
                     // Marked but not going anywhere, which is the honest

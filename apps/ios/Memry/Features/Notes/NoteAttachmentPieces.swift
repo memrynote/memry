@@ -93,24 +93,23 @@ struct AudioCard: View {
     }
 }
 
-/// A PDF, laid out for reading inside the note.
-struct PDFPreview: UIViewRepresentable {
+/// A PDF, laid out for reading inside the note with optional highlights and
+/// dark/night reading support.
+struct PDFPreview: View {
     let url: URL
+    var highlights: [ResolvedPdfHighlight] = []
+    var nightMode = false
 
-    func makeUIView(context: Context) -> PDFView {
-        let view = PDFView()
-        view.autoScales = true
-        view.displayMode = .singlePageContinuous
-        view.displayDirection = .vertical
-        view.backgroundColor = .clear
-        view.document = PDFDocument(url: url)
-        return view
-    }
-
-    func updateUIView(_ view: PDFView, context: Context) {
-        if view.document?.documentURL != url {
-            view.document = PDFDocument(url: url)
-        }
+    var body: some View {
+        PdfKitCanvasView(
+            url: url,
+            highlights: highlights,
+            selectedHighlightId: nil,
+            flashedHighlightId: nil,
+            nightMode: nightMode,
+            interactive: false,
+            jumpTarget: nil
+        )
     }
 }
 

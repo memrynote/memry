@@ -52,7 +52,7 @@ extension AppLink {
     /// built `browse` and `capture` on a cold start.
     var waitsForSettingsScope: Bool {
         switch destination {
-        case .search, .capture, .newNote: true
+        case .search, .capture, .newNote, .pdfHighlight: true
         default: false
         }
     }
@@ -75,7 +75,7 @@ extension AppLink {
     private var otherVaultMissing: HandoffMissing {
         switch destination {
         case .task: .otherVault(.task)
-        case .note: .otherVault(.note)
+        case .note, .pdfHighlight: .otherVault(.note)
         case .journalDay, .journalToday: .otherVault(.journal)
         case .project: .otherVaultDestination(.project)
         case .inboxItem: .otherVaultDestination(.inbox)
@@ -103,7 +103,7 @@ extension AppLink {
             return shell.canCapture ? nil : .writeUnavailable(.capture)
         case .newNote:
             return shell.canCreateNote ? nil : .writeUnavailable(.newNote)
-        case .note, .notes, .search:
+        case .note, .pdfHighlight, .notes, .search:
             return nil
         }
     }
@@ -116,6 +116,9 @@ extension AppLink {
         case let .note(id):
             shell.tasks.selectedTab = .notes
             shell.notes.open(id)
+        case let .pdfHighlight(id):
+            shell.tasks.selectedTab = .notes
+            PdfHighlightJumpRouter.shared.open(highlightId: id)
         case let .journalDay(date):
             shell.journal.tabs = shell.tasks
             shell.journal.openDay(date)
@@ -147,7 +150,7 @@ extension AppLink {
         case let .capture(kind): shell.openCapture(kind?.captureKind)
         case .newTask: shell.tasks.newTask()
         case .newNote: shell.newNote()
-        case .task, .project, .note, .journalDay, .journalToday, .inboxItem, .inbox, .calendar:
+        case .task, .project, .note, .pdfHighlight, .journalDay, .journalToday, .inboxItem, .inbox, .calendar:
             break
         }
     }

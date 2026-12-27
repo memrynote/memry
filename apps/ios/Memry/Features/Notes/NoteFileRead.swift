@@ -54,6 +54,7 @@ extension NoteReadViewModel {
 
 /// A binary note's file, in place of a body.
 struct NoteFileView: View {
+    let noteId: String
     let file: NoteFile
     let fetch: NoteReadViewModel.Fetch
     let retry: () -> Void
@@ -68,9 +69,14 @@ struct NoteFileView: View {
                     url: name,
                     name: name,
                     size: nil,
-                    mimeType: file.mimeType ?? file.attachment?.mimeType,
+                    mimeType: file.mimeType ?? file.attachment?.mimeType ?? (file.fileType == "pdf" ? "application/pdf" : nil),
                     caption: nil,
-                    resolve: resolve
+                    resolve: resolve,
+                    pdfSourceKind: .fileNote,
+                    pdfSourceId: noteId,
+                    pdfAttachmentId: file.attachmentId,
+                    pdfRemoteSize: file.attachment?.remoteSize,
+                    pdfDownload: retry
                 )
             }
             switch fetch {

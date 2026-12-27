@@ -606,6 +606,7 @@ final class BlockField: NSObject, UITextViewDelegate, UIGestureRecognizerDelegat
     func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
         let point = gestureRecognizer.location(in: textView)
         if date(at: point) != nil { return true }
+        if session?.openPdfHighlight != nil, pdfHighlight(at: point) != nil { return true }
         if session?.openWikiTarget != nil, wikiTarget(at: point) != nil { return true }
         return session?.openTag != nil && tag(at: point) != nil
     }
@@ -624,6 +625,8 @@ final class BlockField: NSObject, UITextViewDelegate, UIGestureRecognizerDelegat
         let point = gesture.location(in: textView)
         if let date = date(at: point) {
             session?.requestDateEdit(date, in: self)
+        } else if let highlightId = pdfHighlight(at: point) {
+            session?.openPdfHighlight?(highlightId)
         } else if let target = wikiTarget(at: point) {
             // ⌘-click opens the link beside this pane, as on desktop.
             if gesture.modifierFlags.contains(.command), let side = session?.openWikiTargetToSide {
@@ -642,6 +645,10 @@ final class BlockField: NSObject, UITextViewDelegate, UIGestureRecognizerDelegat
 
     func wikiTarget(at point: CGPoint) -> String? {
         attribute(.memryWikiTarget, at: point)
+    }
+
+    func pdfHighlight(at point: CGPoint) -> String? {
+        attribute(.memryPdfHighlight, at: point)
     }
 
     private func date(at point: CGPoint) -> DateMentionChip? {

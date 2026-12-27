@@ -104,9 +104,15 @@ struct NoteAttachmentView: View {
     var blockId: String?
     var resolve: ((String) -> BlockAttachment)?
     var remove: ((String) async -> Void)?
+    var pdfSourceKind: SourceKind = .attachment
+    var pdfSourceId: String? = nil
+    var pdfAttachmentId: String? = nil
+    var pdfRemoteSize: Int64? = nil
+    var pdfDownload: (() -> Void)? = nil
 
     @State private var previewing: URL?
     @State private var previewWidth: CGFloat = 0
+    @Environment(\.pdfOwnerNoteId) private var pdfOwnerNoteId
 
     var body: some View {
         let binding = NoteAttachmentBinding.of(url, resolve)
@@ -124,7 +130,7 @@ struct NoteAttachmentView: View {
     @ViewBuilder
     private func content(_ binding: NoteAttachmentBinding) -> some View {
         switch binding {
-        case let .file(path, filename, _):
+        case let .file(path, filename, attachmentId):
             if let media {
                 let type = mimeType ?? UTType(filenameExtension: (filename as NSString).pathExtension)?.preferredMIMEType
                 if media == "audio" {
@@ -134,26 +140,17 @@ struct NoteAttachmentView: View {
                         .accessibilityLabel(spoken(String(localized: "video", comment: "Spoken attachment type")))
                 }
             } else if isPDF(path) {
-                // Read in place, as desktop shows it: a PDF in a note is
-                // there to be read, and a card that only opens it hides the
-                // one thing the reader came for. Full screen stays a tap away.
-                VStack(alignment: .leading, spacing: Tokens.Space.small) {
-                    PDFPreview(url: path)
-                        .frame(height: PreviewMeasure.height(forWidth: previewWidth))
-                        .clipShape(.rect(cornerRadius: Tokens.Radius.card))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: Tokens.Radius.card)
-                                .stroke(Tokens.Line.border.color, lineWidth: Tokens.Size.hairline)
-                        )
-                        .accessibilityLabel(spoken("PDF"))
-                        .frame(maxWidth: Tokens.Size.reading)
-                        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { previewWidth = $0 }
-                    Button { previewing = path } label: {
-                        Label("Open \(label)", systemImage: "arrow.up.left.and.arrow.down.right")
-                            .font(Tokens.Typography.caption.font)
-                    }
-                    .quickLookPreview($previewing)
-                }
+                let source = PdfHighlightSource(
+                    kind: pdfSourceKind,
+                    sourceId: pdfSourceId ?? attachmentId,
+                    ownerNoteId: pdfSourceKind == .attachment ? pdfOwnerNoteId : nil,
+                    attachmentId: attachmentId,
+                    filename: filename.isEmpty ? label : filename,
+                    fileURL: path,
+                    remoteSize: size.flatMap(Int64.init)
+                )
+                EmbeddedPdfCard(source: source, previewWidth: previewWidth)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { previewWidth = $0 }
             } else {
                 Button { previewing = path } label: {
                     AttachmentCard(
@@ -169,13 +166,31 @@ struct NoteAttachmentView: View {
         case let .remote(address):
             LinkCardRowPublic(url: address, title: label, subtitle: measured, symbol: symbol)
         case .waiting, .waitingFor:
-            WaitingAttachment(
-                id: binding.attachmentId,
-                symbol: symbol,
-                label: label,
-                detail: measured.map { String(localized: "\($0) · not downloaded yet") }
-                    ?? String(localized: "Not downloaded yet")
-            )
+            let detailText = measured.map { String(localized: "\($0) · not downloaded yet") }
+                ?? String(localized: "Not downloaded yet")
+            if isPDFName, let resolvedSourceId = pdfSourceId ?? pdfAttachmentId ?? binding.attachmentId {
+                WaitingPdfAttachmentCard(
+                    source: PdfHighlightSource(
+                        kind: pdfSourceKind,
+                        sourceId: resolvedSourceId,
+                        ownerNoteId: pdfSourceKind == .attachment ? pdfOwnerNoteId : nil,
+                        attachmentId: pdfAttachmentId ?? binding.attachmentId,
+                        filename: label,
+                        fileURL: nil,
+                        remoteSize: pdfRemoteSize ?? size.flatMap(Int64.init)
+                    ),
+                    label: label,
+                    detail: detailText,
+                    onDownload: pdfDownload
+                )
+            } else {
+                WaitingAttachment(
+                    id: binding.attachmentId,
+                    symbol: symbol,
+                    label: label,
+                    detail: detailText
+                )
+            }
         case .ambiguous:
             AttachmentPlaceholder(
                 symbol: "questionmark.square.dashed",
@@ -192,8 +207,13 @@ struct NoteAttachmentView: View {
     }
 
     private func isPDF(_ path: URL) -> Bool {
-        path.pathExtension.lowercased() == "pdf"
-            || (name ?? "").lowercased().hasSuffix(".pdf")
+        path.pathExtension.lowercased() == "pdf" || isPDFName
+    }
+
+    private var isPDFName: Bool {
+        (name ?? "").lowercased().hasSuffix(".pdf")
+            || (url ?? "").lowercased().hasSuffix(".pdf")
+            || mimeType?.lowercased() == "application/pdf"
     }
 
     private var media: String? { AttachmentBlock.media(kind: kind, mimeType: mimeType) }
