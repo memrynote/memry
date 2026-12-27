@@ -39,7 +39,7 @@ export default function App() {
   const refresh = useCallback(
     () =>
       browser.runtime
-        .sendMessage({ type: 'GET_STATUS' })
+        .sendMessage({ type: 'GET_STATUS', fresh: true })
         .then((r: StatusResponse) => setConnection(r.connection))
         .catch(() => setConnection('app-closed')),
     []
