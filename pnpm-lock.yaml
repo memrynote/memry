@@ -70,6 +70,7 @@ overrides:
 patchedDependencies:
   '@blocknote/core@0.54.2': bb212f896717f26212ef2ea8b7309ee13bee06ebd98a54491ce384e22a486ca2
   gray-matter@4.0.3: 1c5e485ac499286a641ec32c84fbec4d967d138d8ac5bf9a0aa00e09d19814de
+  prosemirror-highlight@0.15.3: a490627c9874bcfd966451505aa4e8b8c05e31582194c6945ddb92780b8e879f
   y-prosemirror@1.3.7: b65d5ed02e34ea80e1462c923b2a65c913ad38680d241deabf233743d0100ab9
 
 importers:
@@ -12883,7 +12884,7 @@ snapshots:
       emoji-mart: 5.6.0
       fast-deep-equal: 3.1.3
       lib0: 1.0.0-rc.22
-      prosemirror-highlight: 0.15.3(@shikijs/types@4.4.3)(@types/hast@3.0.5)(prosemirror-model@1.25.11)(prosemirror-state@1.4.4)(prosemirror-transform@1.12.1)(prosemirror-view@1.42.4)
+      prosemirror-highlight: 0.15.3(patch_hash=a490627c9874bcfd966451505aa4e8b8c05e31582194c6945ddb92780b8e879f)(@shikijs/types@4.4.3)(@types/hast@3.0.5)(prosemirror-model@1.25.11)(prosemirror-state@1.4.4)(prosemirror-transform@1.12.1)(prosemirror-view@1.42.4)
       prosemirror-model: 1.25.11
       prosemirror-state: 1.4.4
       prosemirror-tables: 1.8.5
@@ -22439,7 +22440,7 @@ snapshots:
       prosemirror-state: 1.4.4
       prosemirror-view: 1.42.4
 
-  prosemirror-highlight@0.15.3(@shikijs/types@4.4.3)(@types/hast@3.0.5)(prosemirror-model@1.25.11)(prosemirror-state@1.4.4)(prosemirror-transform@1.12.1)(prosemirror-view@1.42.4):
+  prosemirror-highlight@0.15.3(patch_hash=a490627c9874bcfd966451505aa4e8b8c05e31582194c6945ddb92780b8e879f)(@shikijs/types@4.4.3)(@types/hast@3.0.5)(prosemirror-model@1.25.11)(prosemirror-state@1.4.4)(prosemirror-transform@1.12.1)(prosemirror-view@1.42.4):
     optionalDependencies:
       '@shikijs/types': 4.4.3
       '@types/hast': 3.0.5
