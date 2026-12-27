@@ -39,6 +39,7 @@ import com.memrynote.core.RuntimeHost
 import com.memrynote.core.coreVersion
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
@@ -47,7 +48,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 
-class AppGraph(application: Application) {
+class AppGraph(application: Application, private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO) {
     val appContext: Context = application.applicationContext
     val syncEnvironmentName: String = BuildConfig.MEMRY_SYNC_ENVIRONMENT
     val executor: CoreExecutor = CoreExecutor()
@@ -140,20 +141,20 @@ class AppGraph(application: Application) {
 
         // Read smallestScreenWidthDp on the main thread once at launch.
         thisDevice
-        // Start network reachability tracking and register the background exchange hold observer.
-        reachability
+        // Register the background exchange hold observer (ProcessLifecycleOwner requires main thread).
         ProcessLifecycleOwner.get().lifecycle.addObserver(exchangeHold)
         Log.attachTelemetry { message, code, subsystem ->
             telemetry.logged(message, code, subsystem)
         }
         // Start loading the native library and tokio runtime off the main thread.
         runtimeHost.start()
-        // Start the single event-hub consumer.
-        scope.launch { shell.consume() }
+        // Start network reachability tracking and the event-hub consumer off the main thread
+        // so ConnectivityManager IPC, HandlerThread startup, and StoragePaths do not block onCreate.
+        scope.launch(ioDispatcher) { reachability }
+        scope.launch(ioDispatcher) { shell.consume() }
 
-        // Kick off DevicePrefs load, then launch telemetry and report prior exits.
-        prefs.loaded.start()
-        scope.launch {
+        // Load DevicePrefs, restore launch snapshot, start telemetry, and report prior exits off the main thread.
+        scope.launch(ioDispatcher) {
             prefs.loaded.await()
             launchSnapshot.reload()
             TelemetryLaunch.start(

@@ -40,7 +40,9 @@ object AccentColor {
     private const val BLACK = 0x00_00_00L
     private const val WHITE = 0xFF_FF_FFL
     private const val HEX_LENGTH = 7
-    private const val HEX_RADIX = 16
+    private const val HEX_DIGITS = 6
+    private const val HEX_SHIFT = 4
+    private const val HEX_LETTER_OFFSET = 10
     private const val SHADE_CONTRAST_TARGET = 4.8
     private const val SHADE_MAX_STEPS = 20
     private const val SHADE_STEP_SIZE = 0.05
@@ -71,7 +73,36 @@ object AccentColor {
         return if (valid) prefixed else null
     }
 
-    fun rgb(hex: String): Long = normalized(hex)?.substring(1)?.toLongOrNull(HEX_RADIX) ?: DEFAULT_RGB
+    fun rgb(hex: String): Long = parseRgbOrNull(hex) ?: DEFAULT_RGB
+
+    internal fun parseRgbOrNull(value: String): Long? {
+        var start = 0
+        var end = value.length
+        while (start < end && value[start].isWhitespace()) start += 1
+        while (end > start && value[end - 1].isWhitespace()) end -= 1
+        if (start < end && value[start] == '#') start += 1
+        if (end - start != HEX_DIGITS) return null
+        var rgb = 0L
+        var valid = true
+        var index = start
+        while (index < end && valid) {
+            val digit = hexDigit(value[index])
+            if (digit < 0) {
+                valid = false
+            } else {
+                rgb = (rgb shl HEX_SHIFT) or digit.toLong()
+                index += 1
+            }
+        }
+        return if (valid) rgb else null
+    }
+
+    private fun hexDigit(ch: Char): Int = when (ch) {
+        in '0'..'9' -> ch - '0'
+        in 'a'..'f' -> ch - 'a' + HEX_LETTER_OFFSET
+        in 'A'..'F' -> ch - 'A' + HEX_LETTER_OFFSET
+        else -> -1
+    }
 
     fun hex(color: Color): String {
         val r = (color.red.coerceIn(0f, 1f) * CHANNEL_MAX).roundToInt()
