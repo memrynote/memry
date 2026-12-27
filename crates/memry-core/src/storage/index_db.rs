@@ -131,7 +131,7 @@ pub fn open_or_rebuild_with(
 pub fn open_keeping(path: &Path) -> Result<OpenedIndex, StorageError> {
     #[cfg(feature = "vec")]
     super::vec::register()?;
-    let mut opened = open_tables(path, false, true)?;
+    let opened = open_tables(path, false, true)?;
     opened.db.arm_clean_close();
     Ok(opened)
 }

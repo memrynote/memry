@@ -57,11 +57,11 @@ pub struct Db {
     /// `data.db-wal` outlives the handle holding every recent write.
     readers: Option<Arc<ReaderPool>>,
     writer: Arc<Shared>,
-    /// Declared after `readers` and `writer` so the last `Db` clone records a
-    /// clean-close sentinel only after every SQLite handle has closed and WAL
-    /// has checkpointed cleanly.
+    /// On-disk path and optional clean-close sentinel recorder for file-backed
+    /// databases (`None` for in-memory databases). Declared after `readers` and
+    /// `writer` so the last `Db` clone records a clean-close sentinel only after
+    /// every SQLite handle has closed and WAL has checkpointed cleanly.
     clean_close: Option<Arc<CleanCloseGuard>>,
-    path: Option<PathBuf>,
     /// Calls blocked on `writer` right now ([`Db::writers_waiting`]).
     waiting: Arc<AtomicUsize>,
     observer: Arc<OnceLock<Weak<dyn BodyObserver>>>,
@@ -174,8 +174,10 @@ impl Db {
         Ok(Self {
             writer,
             readers,
-            clean_close: None,
-            path: Some(path.to_path_buf()),
+            clean_close: Some(Arc::new(CleanCloseGuard {
+                path: path.to_path_buf(),
+                armed: AtomicBool::new(false),
+            })),
             waiting: Arc::default(),
             observer: Arc::default(),
             tasks: Arc::default(),
@@ -204,7 +206,6 @@ impl Db {
             }),
             readers: None,
             clean_close: None,
-            path: None,
             waiting: Arc::default(),
             observer: Arc::default(),
             tasks: Arc::default(),
@@ -216,18 +217,17 @@ impl Db {
 
     /// The on-disk path this database was opened at, or `None` for an in-memory database.
     pub fn path(&self) -> Option<&Path> {
-        self.path.as_deref()
+        self.clean_close
+            .as_deref()
+            .map(|guard| guard.path.as_path())
     }
 
     /// Arms recording `<db>.clean-close` once the last `Db` clone closes cleanly
     /// without panicking or observing `SQLITE_CORRUPT`. Used by `index_db::open_keeping`
     /// so headless CLI opens preserve the verified clean-close sentinel contract.
-    pub(crate) fn arm_clean_close(&mut self) {
-        if let Some(path) = self.path.clone() {
-            self.clean_close = Some(Arc::new(CleanCloseGuard {
-                path,
-                armed: AtomicBool::new(true),
-            }));
+    pub(crate) fn arm_clean_close(&self) {
+        if let Some(guard) = &self.clean_close {
+            guard.armed.store(true, Ordering::SeqCst);
         }
     }
 
