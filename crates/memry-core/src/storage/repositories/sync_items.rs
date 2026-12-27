@@ -461,23 +461,26 @@ pub fn mark_corrupt(
     Ok(())
 }
 
+pub(crate) const UNKNOWN_SIGNER_ROWS_SQL: &str = "SELECT item_type, item_id FROM sync_items
+ WHERE corrupt_at IS NOT NULL
+   AND substr(corrupt_reason, -length(?1)) = ?1";
+
 /// The `(item_type, item_id)` of the rows held corrupt because their signer
 /// was not in the device directory (chapter 01 §1.4.0), by the reason's fixed
 /// ending ([`crate::protocol::account::UNKNOWN_SIGNER`]).
 pub fn unknown_signer_rows(conn: &Connection) -> Result<Vec<(String, String)>, StorageError> {
     let mut statement = conn
-        .prepare(
-            "SELECT item_type, item_id FROM sync_items
-             WHERE substr(corrupt_reason, -length(?1)) = ?1 ORDER BY item_type, item_id",
-        )
+        .prepare_cached(UNKNOWN_SIGNER_ROWS_SQL)
         .map_err(failed)?;
-    statement
+    let mut rows = statement
         .query_map([crate::protocol::account::UNKNOWN_SIGNER], |row| {
             Ok((row.get(0)?, row.get(1)?))
         })
         .map_err(failed)?
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(failed)
+        .collect::<Result<Vec<(String, String)>, _>>()
+        .map_err(failed)?;
+    rows.sort();
+    Ok(rows)
 }
 
 /// Clears the row's unknown-signer flag once a verified record of it arrived:
