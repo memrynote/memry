@@ -22,6 +22,7 @@ import {
   useExtensionState
 } from '@blocknote/react'
 import { SideMenuExtension } from '@blocknote/core/extensions'
+import { updateBlocksBatch } from './block-batch-ops'
 import { getMarqueeSelectedBlocks } from './marquee-block-registry'
 
 type ColorProp = 'textColor' | 'backgroundColor'
@@ -73,9 +74,11 @@ export function BlockColorsItem({ children }: { children: ReactNode }) {
   // selection; one transaction, so one undo reverts every block.
   const setColor = (prop: ColorProp, color: string): void => {
     const targets = colorTargets(editor, block).filter((each) => hasColorProp(editor, each, prop))
-    editor.transact(() => {
-      for (const each of targets) editor.updateBlock(each.id, { props: { [prop]: color } })
-    })
+    updateBlocksBatch(
+      editor,
+      targets.map((each) => each.id),
+      { props: { [prop]: color } }
+    )
   }
 
   return (

@@ -24,11 +24,12 @@
 /* oxlint-disable typescript/no-explicit-any -- Memry's editors carry
    different block schemas; the menu types them as `<any, any, any>`. */
 
-import { getNodeById, type Block } from '@blocknote/core'
+import { nodeToBlock, type Block } from '@blocknote/core'
 import { Fragment, Slice, type Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { stripTaskBlockSuffixes } from '@memry/shared/task-block'
 import type { PastedAttachmentSource } from '../../../../../generated/bindings'
 import { createLogger } from '@/lib/logger'
+import { collectBlockNodesById } from './block-batch-ops'
 import { serializeBlocksPreservingBlanks } from './markdown-utils'
 import { attachmentSourceOf, writeAttachmentSource } from './paste-attachments'
 import { getBlockSelection } from './marquee-block-registry'
@@ -73,12 +74,16 @@ export async function buildBlockClipboard(
   const view: ClipboardView | undefined = editor.prosemirrorView
   if (!view) return null
 
-  const blocks = blockIds
-    .map((id): Block | undefined => editor.getBlock(id))
-    .filter((block): block is Block => block !== undefined)
-  const nodes = blockIds
-    .map((id) => getNodeById(id, view.state.doc)?.node)
-    .filter((node): node is ProseMirrorNode => node !== undefined)
+  const doc = view.state.doc
+  const matches = collectBlockNodesById(doc, blockIds)
+  const blocks: Block[] = []
+  const nodes: ProseMirrorNode[] = []
+  for (const id of blockIds) {
+    const match = matches.get(id)
+    if (!match) continue
+    nodes.push(match.node)
+    blocks.push(nodeToBlock(match.node, doc))
+  }
   if (blocks.length === 0 || nodes.length === 0) return null
 
   // A closed slice of whole block nodes: what a NodeSelection on one block

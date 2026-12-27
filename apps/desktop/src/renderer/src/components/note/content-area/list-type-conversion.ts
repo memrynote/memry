@@ -1,4 +1,5 @@
 import type { Block, BlockNoteEditor } from '@blocknote/core'
+import { updateBlocksBatch } from './block-batch-ops'
 import { getBlockSelection, getMarqueeSelectedBlocks } from './marquee-block-registry'
 
 /* oxlint-disable typescript/no-explicit-any */
@@ -53,11 +54,7 @@ export function toggleListType(editor: AnyEditor, type: ListBlockType): void {
   const nextType = blocks.every((block) => block.type === type) ? 'paragraph' : type
 
   editor.focus()
-  editor.transact(() => {
-    for (const block of blocks) {
-      editor.updateBlock(block, { type: nextType })
-    }
-  })
+  updateBlocksBatch(editor, blocks, { type: nextType })
   // Retyped blocks change height, so the marquee highlights would be stale.
   getBlockSelection(editor)?.clear()
 }
