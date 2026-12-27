@@ -556,5 +556,29 @@ async fn disable_during_a_step_leaves_no_vectors_db_behind() {
     assert_eq!(s.step().await, stopped(StepStop::ModelNotReady));
 }
 
+#[tokio::test]
+async fn release_shrinks_cached_vectors_db_without_dropping_the_handle() {
+    let s = setup().await;
+    s.write("a", "Alpha", "the first note body");
+    s.finish().await;
+    assert_eq!(s.semantic.status(s.vault.clone()).embedded_notes, 1);
+    assert_eq!(
+        lock(&s.semantic.vectors).len(),
+        1,
+        "active vault holds a cached vectors.db handle"
+    );
+
+    // Idle Background and MemoryWarning shrink SQLite caches in place while
+    // keeping the single-connection handle cached (avoiding a main-thread WAL
+    // checkpoint and avoiding a full `PRAGMA quick_check` reopen on foreground).
+    s.semantic.release(ReleaseReason::Background);
+    assert_eq!(lock(&s.semantic.vectors).len(), 1);
+    assert_eq!(s.semantic.status(s.vault.clone()).embedded_notes, 1);
+
+    s.semantic.release(ReleaseReason::MemoryWarning);
+    assert_eq!(lock(&s.semantic.vectors).len(), 1);
+    assert_eq!(s.semantic.status(s.vault.clone()).embedded_notes, 1);
+}
+
 #[path = "semantic_step_attempt_tests.rs"]
 mod attempt;

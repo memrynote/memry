@@ -167,6 +167,23 @@ impl SemanticSearch {
     /// always unloads, and the next step stops with `MemoryPressure`.
     pub fn release(&self, reason: ReleaseReason) {
         self.host.release(reason);
+        // Reclaim clean SQLite page caches when idle or under memory pressure
+        // without blocking the caller thread (iOS invokes this on @MainActor)
+        // and without closing cached `vectors.db` handles, which would run a
+        // WAL checkpoint/fsync on the main thread, race with `disable()`, and
+        // trigger a full `PRAGMA quick_check` on the next foreground reopen.
+        let shrink_caches = match reason {
+            ReleaseReason::MemoryWarning => true,
+            ReleaseReason::Background => self.host.is_idle(),
+        };
+        if shrink_caches {
+            if let Ok(handles) = self.vectors.try_lock() {
+                for db in handles.values() {
+                    db.try_shrink_memory();
+                }
+            }
+            crate::storage::release_sqlite_memory();
+        }
     }
 }
 
