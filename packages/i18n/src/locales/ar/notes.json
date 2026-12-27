@@ -2362,12 +2362,61 @@
       "draftCopied": "تم نسخ المسودة",
       "highlightDeleted": "تم حذف التمييز",
       "commentDeleted": "تم حذف التعليق",
-      "undo": "تراجع"
+      "undo": "تراجع",
+      "citationCopied": "تم نسخ اقتباس التمييز"
     },
     "overlay": {
       "highlightAria": "تمييز باللون {color} في الصفحة {page}",
       "highlightWithCommentAria": "تمييز باللون {color} مع تعليق في الصفحة {page}",
       "openComment": "فتح التعليق في الصفحة {page}"
+    },
+    "find": {
+      "toggleButton": "البحث في PDF",
+      "barAria": "البحث في PDF",
+      "placeholder": "البحث في PDF…",
+      "searching": "جارٍ البحث…",
+      "matchPosition": "{current} من {total}",
+      "noMatches": "لا توجد نتائج",
+      "previous": "النتيجة السابقة",
+      "next": "النتيجة التالية",
+      "close": "إغلاق البحث"
+    },
+    "inspector": {
+      "panelAria": "التمييزات والتعليقات",
+      "close": "إغلاق التمييزات",
+      "emptyTitle": "لا توجد تمييزات بعد",
+      "emptyDescription": "حدد نصاً في أي صفحة لتمييزه، أو حدد منطقة في الرسوم التوضيحية والصفحات الممسوحة ضوئياً.",
+      "searchPlaceholder": "البحث في التمييزات والتعليقات…",
+      "clearSearch": "مسح البحث",
+      "filterByColorAria": "تصفية حسب اللون",
+      "filterByColor": "تصفية حسب {color}",
+      "withComments": "مع تعليقات",
+      "showingCount": "عرض {shown} من {total}",
+      "clearFiltersShort": "مسح",
+      "noMatchesTitle": "لا توجد نتائج",
+      "noMatchesDescription": "لا توجد تمييزات تطابق البحث أو عوامل التصفية الحالية.",
+      "clearSearchAndFilters": "مسح البحث وعوامل التصفية",
+      "goToPassage": "الانتقال إلى المقطع",
+      "addToNote": "إضافة إلى ملاحظة",
+      "moreActions": "مزيد من الإجراءات"
+    },
+    "sourceNote": {
+      "openButton": "ملاحظة المصدر",
+      "backToPdf": "العودة إلى PDF",
+      "eyebrow": "ملاحظة المصدر",
+      "pageHeading": "الصفحة {page}",
+      "jumpToPage": "ص. {page} · الانتقال إلى المقطع"
+    },
+    "area": {
+      "selectArea": "تحديد منطقة",
+      "selectingArea": "جارٍ رسم المنطقة…",
+      "scannedPageNotice": "لا تحتوي هذه الصفحة على نص قابل للتحديد. قم بتمييز منطقة بدلاً من ذلك.",
+      "confirmToolbarAria": "خيارات تمييز المنطقة",
+      "save": "حفظ",
+      "badge": "منطقة",
+      "regionOnPage": "منطقة في الصفحة {page}",
+      "thumbnailAlt": "منطقة مميزة في الصفحة {page}",
+      "resizeHandleAria": "مقبض تغيير حجم المنطقة {handle}"
     }
   }
 }

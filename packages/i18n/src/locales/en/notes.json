@@ -2362,12 +2362,61 @@
       "draftCopied": "Draft copied",
       "highlightDeleted": "Highlight deleted",
       "commentDeleted": "Comment deleted",
-      "undo": "Undo"
+      "undo": "Undo",
+      "citationCopied": "Highlight citation copied"
     },
     "overlay": {
       "highlightAria": "{color} highlight on page {page}",
       "highlightWithCommentAria": "{color} highlight with comment on page {page}",
       "openComment": "Open comment on page {page}"
+    },
+    "find": {
+      "toggleButton": "Find in PDF",
+      "barAria": "Find in PDF",
+      "placeholder": "Find in PDF…",
+      "searching": "Searching…",
+      "matchPosition": "{current} of {total}",
+      "noMatches": "No matches",
+      "previous": "Previous match",
+      "next": "Next match",
+      "close": "Close find"
+    },
+    "inspector": {
+      "panelAria": "Highlights and comments",
+      "close": "Close highlights",
+      "emptyTitle": "No highlights yet",
+      "emptyDescription": "Select text on any page to highlight it, or highlight an area on diagrams and scanned pages.",
+      "searchPlaceholder": "Search highlights and comments…",
+      "clearSearch": "Clear search",
+      "filterByColorAria": "Filter by color",
+      "filterByColor": "Filter by {color}",
+      "withComments": "With comments",
+      "showingCount": "Showing {shown} of {total}",
+      "clearFiltersShort": "Clear",
+      "noMatchesTitle": "No matches",
+      "noMatchesDescription": "No highlights match your current search or filters.",
+      "clearSearchAndFilters": "Clear search and filters",
+      "goToPassage": "Go to passage",
+      "addToNote": "Add to note",
+      "moreActions": "More actions"
+    },
+    "sourceNote": {
+      "openButton": "Source note",
+      "backToPdf": "Back to PDF",
+      "eyebrow": "Source note",
+      "pageHeading": "Page {page}",
+      "jumpToPage": "p. {page} · Go to passage"
+    },
+    "area": {
+      "selectArea": "Select area",
+      "selectingArea": "Drawing area…",
+      "scannedPageNotice": "This page has no selectable text. Highlight a region instead.",
+      "confirmToolbarAria": "Area highlight options",
+      "save": "Save",
+      "badge": "Area",
+      "regionOnPage": "Area on page {page}",
+      "thumbnailAlt": "Highlighted area on page {page}",
+      "resizeHandleAria": "Resize area handle {handle}"
     }
   }
 }

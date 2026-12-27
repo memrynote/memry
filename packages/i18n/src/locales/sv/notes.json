@@ -2362,12 +2362,61 @@
       "draftCopied": "Utkast kopierat",
       "highlightDeleted": "Markering borttagen",
       "commentDeleted": "Kommentar borttagen",
-      "undo": "Ångra"
+      "undo": "Ångra",
+      "citationCopied": "Markeringscitat kopierat"
     },
     "overlay": {
       "highlightAria": "{color} markering på sida {page}",
       "highlightWithCommentAria": "{color} markering med kommentar på sida {page}",
       "openComment": "Öppna kommentar på sida {page}"
+    },
+    "find": {
+      "toggleButton": "Sök i PDF",
+      "barAria": "Sök i PDF",
+      "placeholder": "Sök i PDF…",
+      "searching": "Söker…",
+      "matchPosition": "{current} av {total}",
+      "noMatches": "Inga träffar",
+      "previous": "Föregående träff",
+      "next": "Nästa träff",
+      "close": "Stäng sökning"
+    },
+    "inspector": {
+      "panelAria": "Markeringar och kommentarer",
+      "close": "Stäng markeringar",
+      "emptyTitle": "Inga markeringar än",
+      "emptyDescription": "Markera text på valfri sida för att överstryka den, eller markera ett område på diagram och skannade sidor.",
+      "searchPlaceholder": "Sök i markeringar och kommentarer…",
+      "clearSearch": "Rensa sökning",
+      "filterByColorAria": "Filtrera efter färg",
+      "filterByColor": "Filtrera efter {color}",
+      "withComments": "Med kommentarer",
+      "showingCount": "Visar {shown} av {total}",
+      "clearFiltersShort": "Rensa",
+      "noMatchesTitle": "Inga träffar",
+      "noMatchesDescription": "Inga markeringar matchar din nuvarande sökning eller dina filter.",
+      "clearSearchAndFilters": "Rensa sökning och filter",
+      "goToPassage": "Gå till avsnitt",
+      "addToNote": "Lägg till i anteckning",
+      "moreActions": "Fler åtgärder"
+    },
+    "sourceNote": {
+      "openButton": "Källanteckning",
+      "backToPdf": "Tillbaka till PDF",
+      "eyebrow": "Källanteckning",
+      "pageHeading": "Sida {page}",
+      "jumpToPage": "s. {page} · Gå till avsnitt"
+    },
+    "area": {
+      "selectArea": "Välj område",
+      "selectingArea": "Ritar område…",
+      "scannedPageNotice": "Den här sidan saknar markerbar text. Markera ett område i stället.",
+      "confirmToolbarAria": "Alternativ för områdesmarkering",
+      "save": "Spara",
+      "badge": "Område",
+      "regionOnPage": "Område på sida {page}",
+      "thumbnailAlt": "Markerat område på sida {page}",
+      "resizeHandleAria": "Handtag för storleksändring av område {handle}"
     }
   }
 }

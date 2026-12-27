@@ -2362,12 +2362,61 @@
       "draftCopied": "Nacrt kopiran",
       "highlightDeleted": "Isticanje izbrisano",
       "commentDeleted": "Komentar izbrisan",
-      "undo": "Poništi"
+      "undo": "Poništi",
+      "citationCopied": "Citat isticanja kopiran"
     },
     "overlay": {
       "highlightAria": "Isticanje ({color}) na stranici {page}",
       "highlightWithCommentAria": "Isticanje ({color}) s komentarom na stranici {page}",
       "openComment": "Otvori komentar na stranici {page}"
+    },
+    "find": {
+      "toggleButton": "Pronađi u PDF-u",
+      "barAria": "Pronađi u PDF-u",
+      "placeholder": "Pronađi u PDF-u…",
+      "searching": "Pretraživanje…",
+      "matchPosition": "{current} od {total}",
+      "noMatches": "Nema podudaranja",
+      "previous": "Prethodno podudaranje",
+      "next": "Sljedeće podudaranje",
+      "close": "Zatvori pretragu"
+    },
+    "inspector": {
+      "panelAria": "Isticanja i komentari",
+      "close": "Zatvori isticanja",
+      "emptyTitle": "Još nema isticanja",
+      "emptyDescription": "Odaberite tekst na bilo kojoj stranici da biste ga istaknuli ili istaknite područje na dijagramima i skeniranim stranicama.",
+      "searchPlaceholder": "Pretraži isticanja i komentare…",
+      "clearSearch": "Očisti pretragu",
+      "filterByColorAria": "Filtriraj po boji",
+      "filterByColor": "Filtriraj po {color}",
+      "withComments": "S komentarima",
+      "showingCount": "Prikazano {shown} od {total}",
+      "clearFiltersShort": "Očisti",
+      "noMatchesTitle": "Nema podudaranja",
+      "noMatchesDescription": "Nijedno isticanje ne odgovara trenutačnoj pretrazi ili filtrima.",
+      "clearSearchAndFilters": "Očisti pretragu i filtre",
+      "goToPassage": "Idi na odlomak",
+      "addToNote": "Dodaj u bilješku",
+      "moreActions": "Više radnji"
+    },
+    "sourceNote": {
+      "openButton": "Izvorna bilješka",
+      "backToPdf": "Natrag na PDF",
+      "eyebrow": "Izvorna bilješka",
+      "pageHeading": "Stranica {page}",
+      "jumpToPage": "str. {page} · Idi na odlomak"
+    },
+    "area": {
+      "selectArea": "Odaberi područje",
+      "selectingArea": "Crtanje područja…",
+      "scannedPageNotice": "Ova stranica nema teksta koji se može odabrati. Umjesto toga istaknite područje.",
+      "confirmToolbarAria": "Mogućnosti isticanja područja",
+      "save": "Spremi",
+      "badge": "Područje",
+      "regionOnPage": "Područje na stranici {page}",
+      "thumbnailAlt": "Istaknuto područje na stranici {page}",
+      "resizeHandleAria": "Ručica za promjenu veličine područja {handle}"
     }
   }
 }

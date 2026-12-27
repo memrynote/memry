@@ -2362,12 +2362,61 @@
       "draftCopied": "Borrador copiado",
       "highlightDeleted": "Resaltado eliminado",
       "commentDeleted": "Comentario eliminado",
-      "undo": "Deshacer"
+      "undo": "Deshacer",
+      "citationCopied": "Cita de resaltado copiada"
     },
     "overlay": {
       "highlightAria": "Resaltado en {color} en la página {page}",
       "highlightWithCommentAria": "Resaltado en {color} con comentario en la página {page}",
       "openComment": "Abrir comentario en la página {page}"
+    },
+    "find": {
+      "toggleButton": "Buscar en el PDF",
+      "barAria": "Buscar en el PDF",
+      "placeholder": "Buscar en el PDF…",
+      "searching": "Buscando…",
+      "matchPosition": "{current} de {total}",
+      "noMatches": "Sin coincidencias",
+      "previous": "Coincidencia anterior",
+      "next": "Siguiente coincidencia",
+      "close": "Cerrar búsqueda"
+    },
+    "inspector": {
+      "panelAria": "Resaltados y comentarios",
+      "close": "Cerrar resaltados",
+      "emptyTitle": "Aún no hay resaltados",
+      "emptyDescription": "Selecciona texto en cualquier página para resaltarlo o resalta un área en diagramas y páginas escaneadas.",
+      "searchPlaceholder": "Buscar resaltados y comentarios…",
+      "clearSearch": "Borrar búsqueda",
+      "filterByColorAria": "Filtrar por color",
+      "filterByColor": "Filtrar por {color}",
+      "withComments": "Con comentarios",
+      "showingCount": "Mostrando {shown} de {total}",
+      "clearFiltersShort": "Limpiar",
+      "noMatchesTitle": "Sin coincidencias",
+      "noMatchesDescription": "Ningún resaltado coincide con tu búsqueda o filtros actuales.",
+      "clearSearchAndFilters": "Limpiar búsqueda y filtros",
+      "goToPassage": "Ir al pasaje",
+      "addToNote": "Añadir a una nota",
+      "moreActions": "Más acciones"
+    },
+    "sourceNote": {
+      "openButton": "Nota de fuente",
+      "backToPdf": "Volver al PDF",
+      "eyebrow": "Nota de fuente",
+      "pageHeading": "Página {page}",
+      "jumpToPage": "p. {page} · Ir al pasaje"
+    },
+    "area": {
+      "selectArea": "Seleccionar área",
+      "selectingArea": "Dibujando área…",
+      "scannedPageNotice": "Esta página no tiene texto seleccionable. Resalta una región en su lugar.",
+      "confirmToolbarAria": "Opciones de resaltado de área",
+      "save": "Guardar",
+      "badge": "Área",
+      "regionOnPage": "Área en la página {page}",
+      "thumbnailAlt": "Área resaltada en la página {page}",
+      "resizeHandleAria": "Control de tamaño de área {handle}"
     }
   }
 }

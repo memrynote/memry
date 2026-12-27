@@ -2362,12 +2362,61 @@
       "draftCopied": "Ciorna a fost copiată",
       "highlightDeleted": "Evidențierea a fost ștearsă",
       "commentDeleted": "Comentariul a fost șters",
-      "undo": "Anulează"
+      "undo": "Anulează",
+      "citationCopied": "Citatul evidențierii a fost copiat"
     },
     "overlay": {
       "highlightAria": "Evidențiere ({color}) la pagina {page}",
       "highlightWithCommentAria": "Evidențiere ({color}) cu comentariu la pagina {page}",
       "openComment": "Deschide comentariul de la pagina {page}"
+    },
+    "find": {
+      "toggleButton": "Caută în PDF",
+      "barAria": "Caută în PDF",
+      "placeholder": "Caută în PDF…",
+      "searching": "Se caută…",
+      "matchPosition": "{current} din {total}",
+      "noMatches": "Nicio potrivire",
+      "previous": "Potrivirea anterioară",
+      "next": "Potrivirea următoare",
+      "close": "Închide căutarea"
+    },
+    "inspector": {
+      "panelAria": "Evidențieri și comentarii",
+      "close": "Închide evidențierile",
+      "emptyTitle": "Nicio evidențiere încă",
+      "emptyDescription": "Selectează text pe orice pagină pentru a-l evidenția sau evidențiază o zonă pe diagrame și pagini scanate.",
+      "searchPlaceholder": "Caută evidențieri și comentarii…",
+      "clearSearch": "Șterge căutarea",
+      "filterByColorAria": "Filtrează după culoare",
+      "filterByColor": "Filtrează după {color}",
+      "withComments": "Cu comentarii",
+      "showingCount": "Se afișează {shown} din {total}",
+      "clearFiltersShort": "Șterge",
+      "noMatchesTitle": "Nicio potrivire",
+      "noMatchesDescription": "Nicio evidențiere nu corespunde căutării sau filtrelor curente.",
+      "clearSearchAndFilters": "Șterge căutarea și filtrele",
+      "goToPassage": "Mergi la pasaj",
+      "addToNote": "Adaugă în notă",
+      "moreActions": "Mai multe acțiuni"
+    },
+    "sourceNote": {
+      "openButton": "Notă sursă",
+      "backToPdf": "Înapoi la PDF",
+      "eyebrow": "Notă sursă",
+      "pageHeading": "Pagina {page}",
+      "jumpToPage": "p. {page} · Mergi la pasaj"
+    },
+    "area": {
+      "selectArea": "Selectează zonă",
+      "selectingArea": "Se desenează zona…",
+      "scannedPageNotice": "Această pagină nu conține text selectabil. Evidențiază o regiune în schimb.",
+      "confirmToolbarAria": "Opțiuni de evidențiere a zonei",
+      "save": "Salvează",
+      "badge": "Zonă",
+      "regionOnPage": "Zonă pe pagina {page}",
+      "thumbnailAlt": "Zonă evidențiată pe pagina {page}",
+      "resizeHandleAria": "Mâner de redimensionare zonă {handle}"
     }
   }
 }

@@ -2362,12 +2362,61 @@
       "draftCopied": "Kladde kopieret",
       "highlightDeleted": "Fremhævning slettet",
       "commentDeleted": "Kommentar slettet",
-      "undo": "Fortryd"
+      "undo": "Fortryd",
+      "citationCopied": "Fremhævningscitat kopieret"
     },
     "overlay": {
       "highlightAria": "{color} fremhævning på side {page}",
       "highlightWithCommentAria": "{color} fremhævning med kommentar på side {page}",
       "openComment": "Åbn kommentar på side {page}"
+    },
+    "find": {
+      "toggleButton": "Find i PDF",
+      "barAria": "Find i PDF",
+      "placeholder": "Find i PDF…",
+      "searching": "Søger…",
+      "matchPosition": "{current} af {total}",
+      "noMatches": "Ingen resultater",
+      "previous": "Forrige resultat",
+      "next": "Næste resultat",
+      "close": "Luk søgning"
+    },
+    "inspector": {
+      "panelAria": "Fremhævninger og kommentarer",
+      "close": "Luk fremhævninger",
+      "emptyTitle": "Ingen fremhævninger endnu",
+      "emptyDescription": "Markér tekst på en side for at fremhæve den, eller fremhæv et område på diagrammer og scannede sider.",
+      "searchPlaceholder": "Søg i fremhævninger og kommentarer…",
+      "clearSearch": "Ryd søgning",
+      "filterByColorAria": "Filtrer efter farve",
+      "filterByColor": "Filtrer efter {color}",
+      "withComments": "Med kommentarer",
+      "showingCount": "Viser {shown} af {total}",
+      "clearFiltersShort": "Ryd",
+      "noMatchesTitle": "Ingen resultater",
+      "noMatchesDescription": "Ingen fremhævninger matcher din nuværende søgning eller dine filtre.",
+      "clearSearchAndFilters": "Ryd søgning og filtre",
+      "goToPassage": "Gå til passage",
+      "addToNote": "Tilføj til note",
+      "moreActions": "Flere handlinger"
+    },
+    "sourceNote": {
+      "openButton": "Kildenote",
+      "backToPdf": "Tilbage til PDF",
+      "eyebrow": "Kildenote",
+      "pageHeading": "Side {page}",
+      "jumpToPage": "s. {page} · Gå til passage"
+    },
+    "area": {
+      "selectArea": "Vælg område",
+      "selectingArea": "Tegner område…",
+      "scannedPageNotice": "Denne side har ingen markerbar tekst. Fremhæv et område i stedet.",
+      "confirmToolbarAria": "Indstillinger for områdefremhævning",
+      "save": "Gem",
+      "badge": "Område",
+      "regionOnPage": "Område på side {page}",
+      "thumbnailAlt": "Fremhævet område på side {page}",
+      "resizeHandleAria": "Håndtag til ændring af områdestørrelse {handle}"
     }
   }
 }

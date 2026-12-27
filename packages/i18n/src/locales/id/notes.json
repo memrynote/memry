@@ -2362,12 +2362,61 @@
       "draftCopied": "Draf disalin",
       "highlightDeleted": "Sorotan dihapus",
       "commentDeleted": "Komentar dihapus",
-      "undo": "Urungkan"
+      "undo": "Urungkan",
+      "citationCopied": "Kutipan sorotan disalin"
     },
     "overlay": {
       "highlightAria": "Sorotan {color} di halaman {page}",
       "highlightWithCommentAria": "Sorotan {color} dengan komentar di halaman {page}",
       "openComment": "Buka komentar di halaman {page}"
+    },
+    "find": {
+      "toggleButton": "Cari di PDF",
+      "barAria": "Cari di PDF",
+      "placeholder": "Cari di PDF…",
+      "searching": "Mencari…",
+      "matchPosition": "{current} dari {total}",
+      "noMatches": "Tidak ada hasil",
+      "previous": "Hasil sebelumnya",
+      "next": "Hasil berikutnya",
+      "close": "Tutup pencarian"
+    },
+    "inspector": {
+      "panelAria": "Sorotan dan komentar",
+      "close": "Tutup sorotan",
+      "emptyTitle": "Belum ada sorotan",
+      "emptyDescription": "Pilih teks di halaman mana pun untuk menyorotnya, atau sorot area pada diagram dan halaman hasil pindai.",
+      "searchPlaceholder": "Cari sorotan dan komentar…",
+      "clearSearch": "Hapus pencarian",
+      "filterByColorAria": "Filter menurut warna",
+      "filterByColor": "Filter menurut {color}",
+      "withComments": "Dengan komentar",
+      "showingCount": "Menampilkan {shown} dari {total}",
+      "clearFiltersShort": "Hapus",
+      "noMatchesTitle": "Tidak ada hasil",
+      "noMatchesDescription": "Tidak ada sorotan yang cocok dengan pencarian atau filter saat ini.",
+      "clearSearchAndFilters": "Hapus pencarian dan filter",
+      "goToPassage": "Buka bagian",
+      "addToNote": "Tambahkan ke catatan",
+      "moreActions": "Tindakan lainnya"
+    },
+    "sourceNote": {
+      "openButton": "Catatan sumber",
+      "backToPdf": "Kembali ke PDF",
+      "eyebrow": "Catatan sumber",
+      "pageHeading": "Halaman {page}",
+      "jumpToPage": "hlm. {page} · Buka bagian"
+    },
+    "area": {
+      "selectArea": "Pilih area",
+      "selectingArea": "Menggambar area…",
+      "scannedPageNotice": "Halaman ini tidak memiliki teks yang dapat dipilih. Sorot sebuah area sebagai gantinya.",
+      "confirmToolbarAria": "Opsi sorotan area",
+      "save": "Simpan",
+      "badge": "Area",
+      "regionOnPage": "Area di halaman {page}",
+      "thumbnailAlt": "Area tersorot di halaman {page}",
+      "resizeHandleAria": "Pegangan ubah ukuran area {handle}"
     }
   }
 }

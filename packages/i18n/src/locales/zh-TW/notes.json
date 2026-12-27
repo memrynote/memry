@@ -2362,12 +2362,61 @@
       "draftCopied": "已複製草稿",
       "highlightDeleted": "已刪除標註",
       "commentDeleted": "已刪除留言",
-      "undo": "復原"
+      "undo": "復原",
+      "citationCopied": "已複製螢光筆引用"
     },
     "overlay": {
       "highlightAria": "第 {page} 頁的{color}標註",
       "highlightWithCommentAria": "第 {page} 頁附有留言的{color}標註",
       "openComment": "開啟第 {page} 頁的留言"
+    },
+    "find": {
+      "toggleButton": "在 PDF 中尋找",
+      "barAria": "在 PDF 中尋找",
+      "placeholder": "在 PDF 中尋找…",
+      "searching": "搜尋中…",
+      "matchPosition": "{current} / {total}",
+      "noMatches": "無符合項目",
+      "previous": "上一個符合項目",
+      "next": "下一個符合項目",
+      "close": "關閉尋找"
+    },
+    "inspector": {
+      "panelAria": "螢光筆與註解",
+      "close": "關閉螢光筆面板",
+      "emptyTitle": "尚無螢光筆標記",
+      "emptyDescription": "在任意頁面選取文字即可標記，或在圖表與掃描頁面上框選區域。",
+      "searchPlaceholder": "搜尋螢光筆標記與註解…",
+      "clearSearch": "清除搜尋",
+      "filterByColorAria": "依顏色篩選",
+      "filterByColor": "依{color}篩選",
+      "withComments": "含註解",
+      "showingCount": "顯示 {shown} / {total}",
+      "clearFiltersShort": "清除",
+      "noMatchesTitle": "無符合項目",
+      "noMatchesDescription": "沒有符合目前搜尋或篩選條件的標記。",
+      "clearSearchAndFilters": "清除搜尋與篩選",
+      "goToPassage": "跳至原文",
+      "addToNote": "加入筆記",
+      "moreActions": "更多動作"
+    },
+    "sourceNote": {
+      "openButton": "來源筆記",
+      "backToPdf": "返回 PDF",
+      "eyebrow": "來源筆記",
+      "pageHeading": "第 {page} 頁",
+      "jumpToPage": "第 {page} 頁 · 跳至原文"
+    },
+    "area": {
+      "selectArea": "框選區域",
+      "selectingArea": "正在繪製區域…",
+      "scannedPageNotice": "此頁面沒有可選取的文字，請改為框選區域標記。",
+      "confirmToolbarAria": "區域標記選項",
+      "save": "儲存",
+      "badge": "區域",
+      "regionOnPage": "第 {page} 頁的區域",
+      "thumbnailAlt": "第 {page} 頁的標記區域",
+      "resizeHandleAria": "調整區域大小控制點 {handle}"
     }
   }
 }

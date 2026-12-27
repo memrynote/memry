@@ -2362,12 +2362,61 @@
       "draftCopied": "Brouillon copié",
       "highlightDeleted": "Surlignage supprimé",
       "commentDeleted": "Commentaire supprimé",
-      "undo": "Annuler"
+      "undo": "Annuler",
+      "citationCopied": "Citation de surlignage copiée"
     },
     "overlay": {
       "highlightAria": "Surlignage {color} à la page {page}",
       "highlightWithCommentAria": "Surlignage {color} avec commentaire à la page {page}",
       "openComment": "Ouvrir le commentaire à la page {page}"
+    },
+    "find": {
+      "toggleButton": "Rechercher dans le PDF",
+      "barAria": "Rechercher dans le PDF",
+      "placeholder": "Rechercher dans le PDF…",
+      "searching": "Recherche…",
+      "matchPosition": "{current} sur {total}",
+      "noMatches": "Aucun résultat",
+      "previous": "Résultat précédent",
+      "next": "Résultat suivant",
+      "close": "Fermer la recherche"
+    },
+    "inspector": {
+      "panelAria": "Surlignages et commentaires",
+      "close": "Fermer les surlignages",
+      "emptyTitle": "Aucun surlignage pour le moment",
+      "emptyDescription": "Sélectionnez du texte sur n’importe quelle page pour le surligner, ou surlignez une zone sur des schémas et des pages numérisées.",
+      "searchPlaceholder": "Rechercher dans les surlignages et commentaires…",
+      "clearSearch": "Effacer la recherche",
+      "filterByColorAria": "Filtrer par couleur",
+      "filterByColor": "Filtrer par {color}",
+      "withComments": "Avec commentaires",
+      "showingCount": "{shown} sur {total} affichés",
+      "clearFiltersShort": "Effacer",
+      "noMatchesTitle": "Aucun résultat",
+      "noMatchesDescription": "Aucun surlignage ne correspond à votre recherche ou à vos filtres actuels.",
+      "clearSearchAndFilters": "Effacer la recherche et les filtres",
+      "goToPassage": "Aller au passage",
+      "addToNote": "Ajouter à une note",
+      "moreActions": "Plus d’actions"
+    },
+    "sourceNote": {
+      "openButton": "Note source",
+      "backToPdf": "Retour au PDF",
+      "eyebrow": "Note source",
+      "pageHeading": "Page {page}",
+      "jumpToPage": "p. {page} · Aller au passage"
+    },
+    "area": {
+      "selectArea": "Sélectionner une zone",
+      "selectingArea": "Tracé de la zone…",
+      "scannedPageNotice": "Cette page ne contient pas de texte sélectionnable. Surlignez plutôt une zone.",
+      "confirmToolbarAria": "Options de surlignage de zone",
+      "save": "Enregistrer",
+      "badge": "Zone",
+      "regionOnPage": "Zone sur la page {page}",
+      "thumbnailAlt": "Zone surlignée sur la page {page}",
+      "resizeHandleAria": "Poignée de redimensionnement de zone {handle}"
     }
   }
 }

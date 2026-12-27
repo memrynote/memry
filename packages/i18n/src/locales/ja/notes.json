@@ -2362,12 +2362,61 @@
       "draftCopied": "下書きをコピーしました",
       "highlightDeleted": "ハイライトを削除しました",
       "commentDeleted": "コメントを削除しました",
-      "undo": "元に戻す"
+      "undo": "元に戻す",
+      "citationCopied": "ハイライトの引用をコピーしました"
     },
     "overlay": {
       "highlightAria": "{page} ページの{color}ハイライト",
       "highlightWithCommentAria": "{page} ページのコメント付き{color}ハイライト",
       "openComment": "{page} ページのコメントを開く"
+    },
+    "find": {
+      "toggleButton": "PDF内を検索",
+      "barAria": "PDF内を検索",
+      "placeholder": "PDF内を検索…",
+      "searching": "検索中…",
+      "matchPosition": "{current} / {total}",
+      "noMatches": "一致なし",
+      "previous": "前の一致",
+      "next": "次の一致",
+      "close": "検索を閉じる"
+    },
+    "inspector": {
+      "panelAria": "ハイライトとコメント",
+      "close": "ハイライトを閉じる",
+      "emptyTitle": "ハイライトはまだありません",
+      "emptyDescription": "任意のページでテキストを選択してハイライトするか、図やスキャンページで範囲を選択してください。",
+      "searchPlaceholder": "ハイライトとコメントを検索…",
+      "clearSearch": "検索をクリア",
+      "filterByColorAria": "色で絞り込み",
+      "filterByColor": "{color}で絞り込み",
+      "withComments": "コメントあり",
+      "showingCount": "{total}件中{shown}件を表示",
+      "clearFiltersShort": "クリア",
+      "noMatchesTitle": "一致なし",
+      "noMatchesDescription": "現在の検索条件やフィルターに一致するハイライトはありません。",
+      "clearSearchAndFilters": "検索とフィルターをクリア",
+      "goToPassage": "該当箇所へ移動",
+      "addToNote": "ノートに追加",
+      "moreActions": "その他の操作"
+    },
+    "sourceNote": {
+      "openButton": "ソースノート",
+      "backToPdf": "PDFに戻る",
+      "eyebrow": "ソースノート",
+      "pageHeading": "ページ {page}",
+      "jumpToPage": "p. {page} · 該当箇所へ移動"
+    },
+    "area": {
+      "selectArea": "範囲を選択",
+      "selectingArea": "範囲を描画中…",
+      "scannedPageNotice": "このページには選択可能なテキストがありません。代わりに領域をハイライトしてください。",
+      "confirmToolbarAria": "範囲ハイライトのオプション",
+      "save": "保存",
+      "badge": "範囲",
+      "regionOnPage": "ページ {page} の範囲",
+      "thumbnailAlt": "ページ {page} のハイライト範囲",
+      "resizeHandleAria": "範囲リサイズハンドル {handle}"
     }
   }
 }

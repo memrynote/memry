@@ -2362,12 +2362,61 @@
       "draftCopied": "Bozza copiata",
       "highlightDeleted": "Evidenziazione eliminata",
       "commentDeleted": "Commento eliminato",
-      "undo": "Annulla"
+      "undo": "Annulla",
+      "citationCopied": "Citazione dell’evidenziazione copiata"
     },
     "overlay": {
       "highlightAria": "Evidenziazione {color} a pagina {page}",
       "highlightWithCommentAria": "Evidenziazione {color} con commento a pagina {page}",
       "openComment": "Apri commento a pagina {page}"
+    },
+    "find": {
+      "toggleButton": "Trova nel PDF",
+      "barAria": "Trova nel PDF",
+      "placeholder": "Trova nel PDF…",
+      "searching": "Ricerca…",
+      "matchPosition": "{current} di {total}",
+      "noMatches": "Nessuna corrispondenza",
+      "previous": "Corrispondenza precedente",
+      "next": "Corrispondenza successiva",
+      "close": "Chiudi ricerca"
+    },
+    "inspector": {
+      "panelAria": "Evidenziazioni e commenti",
+      "close": "Chiudi evidenziazioni",
+      "emptyTitle": "Nessuna evidenziazione",
+      "emptyDescription": "Seleziona del testo in qualsiasi pagina per evidenziarlo oppure evidenzia un’area su diagrammi e pagine scansionate.",
+      "searchPlaceholder": "Cerca evidenziazioni e commenti…",
+      "clearSearch": "Cancella ricerca",
+      "filterByColorAria": "Filtra per colore",
+      "filterByColor": "Filtra per {color}",
+      "withComments": "Con commenti",
+      "showingCount": "Visualizzate {shown} di {total}",
+      "clearFiltersShort": "Cancella",
+      "noMatchesTitle": "Nessuna corrispondenza",
+      "noMatchesDescription": "Nessuna evidenziazione corrisponde alla ricerca o ai filtri attuali.",
+      "clearSearchAndFilters": "Cancella ricerca e filtri",
+      "goToPassage": "Vai al passaggio",
+      "addToNote": "Aggiungi alla nota",
+      "moreActions": "Altre azioni"
+    },
+    "sourceNote": {
+      "openButton": "Nota sorgente",
+      "backToPdf": "Torna al PDF",
+      "eyebrow": "Nota sorgente",
+      "pageHeading": "Pagina {page}",
+      "jumpToPage": "p. {page} · Vai al passaggio"
+    },
+    "area": {
+      "selectArea": "Seleziona area",
+      "selectingArea": "Disegno area…",
+      "scannedPageNotice": "Questa pagina non contiene testo selezionabile. Evidenzia invece una regione.",
+      "confirmToolbarAria": "Opzioni di evidenziazione area",
+      "save": "Salva",
+      "badge": "Area",
+      "regionOnPage": "Area a pagina {page}",
+      "thumbnailAlt": "Area evidenziata a pagina {page}",
+      "resizeHandleAria": "Maniglia ridimensionamento area {handle}"
     }
   }
 }

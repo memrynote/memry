@@ -2362,12 +2362,61 @@
       "draftCopied": "Piszkozat másolva",
       "highlightDeleted": "Kiemelés törölve",
       "commentDeleted": "Megjegyzés törölve",
-      "undo": "Visszavonás"
+      "undo": "Visszavonás",
+      "citationCopied": "Kiemelési idézet másolva"
     },
     "overlay": {
       "highlightAria": "{color} kiemelés a(z) {page}. oldalon",
       "highlightWithCommentAria": "{color} kiemelés megjegyzéssel a(z) {page}. oldalon",
       "openComment": "Megjegyzés megnyitása a(z) {page}. oldalon"
+    },
+    "find": {
+      "toggleButton": "Keresés a PDF-ben",
+      "barAria": "Keresés a PDF-ben",
+      "placeholder": "Keresés a PDF-ben…",
+      "searching": "Keresés…",
+      "matchPosition": "{current} / {total}",
+      "noMatches": "Nincs találat",
+      "previous": "Előző találat",
+      "next": "Következő találat",
+      "close": "Keresés bezárása"
+    },
+    "inspector": {
+      "panelAria": "Kiemelések és megjegyzések",
+      "close": "Kiemelések bezárása",
+      "emptyTitle": "Még nincsenek kiemelések",
+      "emptyDescription": "Jelölj ki szöveget bármelyik oldalon a kiemeléshez, vagy emelj ki egy területet ábrákon és szkennelt oldalakon.",
+      "searchPlaceholder": "Keresés a kiemelések és megjegyzések között…",
+      "clearSearch": "Keresés törlése",
+      "filterByColorAria": "Szűrés szín szerint",
+      "filterByColor": "Szűrés erre: {color}",
+      "withComments": "Megjegyzéssel",
+      "showingCount": "{shown} / {total} megjelenítve",
+      "clearFiltersShort": "Törlés",
+      "noMatchesTitle": "Nincs találat",
+      "noMatchesDescription": "Egyetlen kiemelés sem egyezik a jelenlegi kereséssel vagy szűrőkkel.",
+      "clearSearchAndFilters": "Keresés és szűrők törlése",
+      "goToPassage": "Ugrás a részhez",
+      "addToNote": "Hozzáadás jegyzethez",
+      "moreActions": "További műveletek"
+    },
+    "sourceNote": {
+      "openButton": "Forrásjegyzet",
+      "backToPdf": "Vissza a PDF-hez",
+      "eyebrow": "Forrásjegyzet",
+      "pageHeading": "{page}. oldal",
+      "jumpToPage": "{page}. o. · Ugrás a részhez"
+    },
+    "area": {
+      "selectArea": "Terület kijelölése",
+      "selectingArea": "Terület rajzolása…",
+      "scannedPageNotice": "Ez az oldal nem tartalmaz kijelölhető szöveget. Emelj ki inkább egy területet.",
+      "confirmToolbarAria": "Területkiemelés beállításai",
+      "save": "Mentés",
+      "badge": "Terület",
+      "regionOnPage": "Terület a(z) {page}. oldalon",
+      "thumbnailAlt": "Kiemelt terület a(z) {page}. oldalon",
+      "resizeHandleAria": "Terület átméretező fogantyú {handle}"
     }
   }
 }

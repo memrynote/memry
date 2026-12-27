@@ -13,6 +13,7 @@ import '@/lib/pdfjs-worker'
 import 'react-pdf/dist/Page/AnnotationLayer.css'
 import 'react-pdf/dist/Page/TextLayer.css'
 import {
+  Crop,
   FileText,
   Loader2,
   LeftToRightBlockQuote,
@@ -116,6 +117,18 @@ export function EmbeddedPdfPreview({
   }, [noteId, rawUrl, url, name])
 
   const annotations = usePdfAnnotations(annotationSource)
+
+  useEffect(() => {
+    if (!annotations.areaMode || annotations.interaction.kind !== 'idle') return undefined
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        annotations.setAreaMode(false)
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [annotations])
 
   // --- Paging ---------------------------------------------------------------
   const [numPages, setNumPages] = useState(0)
@@ -402,9 +415,39 @@ export function EmbeddedPdfPreview({
           </div>
         )}
 
-        {/* Alignment controls — hover reveal, top-inline-end */}
+        {/* Alignment & area-select controls — hover reveal (stays visible in area mode), top-inline-end */}
         {!loading && !error && (
-          <div className="absolute top-2 end-2 z-10 flex items-center gap-px rounded-md border border-border bg-background/90 p-0.5 opacity-0 shadow-sm transition-opacity group-hover:opacity-100 focus-within:opacity-100">
+          <div
+            className={cn(
+              'absolute top-2 end-2 z-10 flex items-center gap-px rounded-md border border-border bg-background/90 p-0.5 shadow-sm transition-opacity focus-within:opacity-100',
+              annotations.areaMode ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
+            )}
+          >
+            {annotations.resolvedSource && (
+              <>
+                <button
+                  type="button"
+                  data-testid="pdf-embed-select-area-btn"
+                  aria-label={tPhaseF('pdfAnnotations.area.selectArea')}
+                  title={tPhaseF('pdfAnnotations.area.selectArea')}
+                  aria-pressed={annotations.areaMode}
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onClick={annotations.toggleAreaMode}
+                  className={cn(
+                    'flex h-5 items-center gap-1 rounded px-1.5 text-[11px] font-medium transition-colors',
+                    annotations.areaMode
+                      ? 'bg-[var(--tint)] text-[var(--tint-foreground)]'
+                      : 'text-muted-foreground hover:bg-accent/50 hover:text-foreground'
+                  )}
+                >
+                  <Crop className="h-3.5 w-3.5" />
+                  <span className="hidden sm:inline">
+                    {tPhaseF('pdfAnnotations.area.selectArea')}
+                  </span>
+                </button>
+                <div className="mx-0.5 h-4 w-px bg-border" />
+              </>
+            )}
             {PDF_ALIGN_VALUES.map((value) => {
               const Icon = PDF_ALIGN_ICONS[value]
               return (

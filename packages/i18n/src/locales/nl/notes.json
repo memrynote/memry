@@ -2362,12 +2362,61 @@
       "draftCopied": "Concept gekopieerd",
       "highlightDeleted": "Markering verwijderd",
       "commentDeleted": "Opmerking verwijderd",
-      "undo": "Ongedaan maken"
+      "undo": "Ongedaan maken",
+      "citationCopied": "Markeringscitaat gekopieerd"
     },
     "overlay": {
       "highlightAria": "Markering in {color} op pagina {page}",
       "highlightWithCommentAria": "Markering in {color} met opmerking op pagina {page}",
       "openComment": "Opmerking op pagina {page} openen"
+    },
+    "find": {
+      "toggleButton": "Zoeken in PDF",
+      "barAria": "Zoeken in PDF",
+      "placeholder": "Zoeken in PDF…",
+      "searching": "Zoeken…",
+      "matchPosition": "{current} van {total}",
+      "noMatches": "Geen resultaten",
+      "previous": "Vorige resultaat",
+      "next": "Volgende resultaat",
+      "close": "Zoeken sluiten"
+    },
+    "inspector": {
+      "panelAria": "Markeringen en opmerkingen",
+      "close": "Markeringen sluiten",
+      "emptyTitle": "Nog geen markeringen",
+      "emptyDescription": "Selecteer tekst op een pagina om te markeren, of markeer een gebied op diagrammen en gescande pagina’s.",
+      "searchPlaceholder": "Zoek markeringen en opmerkingen…",
+      "clearSearch": "Zoekopdracht wissen",
+      "filterByColorAria": "Filteren op kleur",
+      "filterByColor": "Filteren op {color}",
+      "withComments": "Met opmerkingen",
+      "showingCount": "{shown} van {total} weergegeven",
+      "clearFiltersShort": "Wissen",
+      "noMatchesTitle": "Geen resultaten",
+      "noMatchesDescription": "Geen enkele markering komt overeen met je huidige zoekopdracht of filters.",
+      "clearSearchAndFilters": "Zoekopdracht en filters wissen",
+      "goToPassage": "Ga naar passage",
+      "addToNote": "Toevoegen aan notitie",
+      "moreActions": "Meer acties"
+    },
+    "sourceNote": {
+      "openButton": "Bronnotitie",
+      "backToPdf": "Terug naar PDF",
+      "eyebrow": "Bronnotitie",
+      "pageHeading": "Pagina {page}",
+      "jumpToPage": "p. {page} · Ga naar passage"
+    },
+    "area": {
+      "selectArea": "Gebied selecteren",
+      "selectingArea": "Gebied tekenen…",
+      "scannedPageNotice": "Deze pagina bevat geen selecteerbare tekst. Markeer in plaats daarvan een gebied.",
+      "confirmToolbarAria": "Opties voor gebiedsmarkering",
+      "save": "Opslaan",
+      "badge": "Gebied",
+      "regionOnPage": "Gebied op pagina {page}",
+      "thumbnailAlt": "Gemarkeerd gebied op pagina {page}",
+      "resizeHandleAria": "Greep voor formaatwijziging van gebied {handle}"
     }
   }
 }

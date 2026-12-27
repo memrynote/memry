@@ -2362,12 +2362,61 @@
       "draftCopied": "Nakopya ang draft",
       "highlightDeleted": "Nabura ang highlight",
       "commentDeleted": "Nabura ang komento",
-      "undo": "I-undo"
+      "undo": "I-undo",
+      "citationCopied": "Nakopya ang sipi ng highlight"
     },
     "overlay": {
       "highlightAria": "{color} na highlight sa pahina {page}",
       "highlightWithCommentAria": "{color} na highlight na may komento sa pahina {page}",
       "openComment": "Buksan ang komento sa pahina {page}"
+    },
+    "find": {
+      "toggleButton": "Hanapin sa PDF",
+      "barAria": "Hanapin sa PDF",
+      "placeholder": "Hanapin sa PDF…",
+      "searching": "Naghahanap…",
+      "matchPosition": "{current} ng {total}",
+      "noMatches": "Walang tugma",
+      "previous": "Nakaraang tugma",
+      "next": "Susunod na tugma",
+      "close": "Isara ang paghahanap"
+    },
+    "inspector": {
+      "panelAria": "Mga highlight at komento",
+      "close": "Isara ang mga highlight",
+      "emptyTitle": "Wala pang mga highlight",
+      "emptyDescription": "Pumili ng teksto sa anumang pahina upang i-highlight ito, o mag-highlight ng bahagi sa mga diagram at na-scan na pahina.",
+      "searchPlaceholder": "Maghanap sa mga highlight at komento…",
+      "clearSearch": "Burahin ang paghahanap",
+      "filterByColorAria": "I-filter ayon sa kulay",
+      "filterByColor": "I-filter ayon sa {color}",
+      "withComments": "May komento",
+      "showingCount": "Ipinapakita ang {shown} sa {total}",
+      "clearFiltersShort": "Burahin",
+      "noMatchesTitle": "Walang tugma",
+      "noMatchesDescription": "Walang highlight na tumutugma sa kasalukuyang paghahanap o mga filter.",
+      "clearSearchAndFilters": "Burahin ang paghahanap at mga filter",
+      "goToPassage": "Pumunta sa sipi",
+      "addToNote": "Idagdag sa tala",
+      "moreActions": "Higit pang aksyon"
+    },
+    "sourceNote": {
+      "openButton": "Tala ng pinagmulan",
+      "backToPdf": "Bumalik sa PDF",
+      "eyebrow": "Tala ng pinagmulan",
+      "pageHeading": "Pahina {page}",
+      "jumpToPage": "p. {page} · Pumunta sa sipi"
+    },
+    "area": {
+      "selectArea": "Pumili ng bahagi",
+      "selectingArea": "Gumuguhit ng bahagi…",
+      "scannedPageNotice": "Walang mapipiling teksto sa pahinang ito. Mag-highlight na lang ng rehiyon.",
+      "confirmToolbarAria": "Mga opsyon sa highlight ng bahagi",
+      "save": "I-save",
+      "badge": "Bahagi",
+      "regionOnPage": "Bahagi sa pahina {page}",
+      "thumbnailAlt": "Na-highlight na bahagi sa pahina {page}",
+      "resizeHandleAria": "Hawakan para baguhin ang laki ng bahagi {handle}"
     }
   }
 }

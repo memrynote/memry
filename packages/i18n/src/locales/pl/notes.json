@@ -2362,12 +2362,61 @@
       "draftCopied": "Skopiowano szkic",
       "highlightDeleted": "Usunięto zakreślenie",
       "commentDeleted": "Usunięto komentarz",
-      "undo": "Cofnij"
+      "undo": "Cofnij",
+      "citationCopied": "Skopiowano cytat wyróżnienia"
     },
     "overlay": {
       "highlightAria": "Zakreślenie ({color}) na stronie {page}",
       "highlightWithCommentAria": "Zakreślenie ({color}) z komentarzem na stronie {page}",
       "openComment": "Otwórz komentarz na stronie {page}"
+    },
+    "find": {
+      "toggleButton": "Znajdź w PDF",
+      "barAria": "Znajdź w PDF",
+      "placeholder": "Znajdź w PDF…",
+      "searching": "Szukanie…",
+      "matchPosition": "{current} z {total}",
+      "noMatches": "Brak wyników",
+      "previous": "Poprzedni wynik",
+      "next": "Następny wynik",
+      "close": "Zamknij wyszukiwanie"
+    },
+    "inspector": {
+      "panelAria": "Wyróżnienia i komentarze",
+      "close": "Zamknij wyróżnienia",
+      "emptyTitle": "Brak wyróżnień",
+      "emptyDescription": "Zaznacz tekst na dowolnej stronie, aby go wyróżnić, lub zaznacz obszar na diagramach i zeskanowanych stronach.",
+      "searchPlaceholder": "Szukaj wyróżnień i komentarzy…",
+      "clearSearch": "Wyczyść wyszukiwanie",
+      "filterByColorAria": "Filtruj według koloru",
+      "filterByColor": "Filtruj według {color}",
+      "withComments": "Z komentarzami",
+      "showingCount": "Wyświetlono {shown} z {total}",
+      "clearFiltersShort": "Wyczyść",
+      "noMatchesTitle": "Brak wyników",
+      "noMatchesDescription": "Żadne wyróżnienie nie pasuje do bieżącego wyszukiwania ani filtrów.",
+      "clearSearchAndFilters": "Wyczyść wyszukiwanie i filtry",
+      "goToPassage": "Przejdź do fragmentu",
+      "addToNote": "Dodaj do notatki",
+      "moreActions": "Więcej działań"
+    },
+    "sourceNote": {
+      "openButton": "Notatka źródłowa",
+      "backToPdf": "Powrót do PDF",
+      "eyebrow": "Notatka źródłowa",
+      "pageHeading": "Strona {page}",
+      "jumpToPage": "str. {page} · Przejdź do fragmentu"
+    },
+    "area": {
+      "selectArea": "Zaznacz obszar",
+      "selectingArea": "Rysowanie obszaru…",
+      "scannedPageNotice": "Ta strona nie zawiera tekstu do zaznaczenia. Wyróżnij zamiast tego obszar.",
+      "confirmToolbarAria": "Opcje wyróżnienia obszaru",
+      "save": "Zapisz",
+      "badge": "Obszar",
+      "regionOnPage": "Obszar na stronie {page}",
+      "thumbnailAlt": "Wyróżniony obszar na stronie {page}",
+      "resizeHandleAria": "Uchwyt zmiany rozmiaru obszaru {handle}"
     }
   }
 }

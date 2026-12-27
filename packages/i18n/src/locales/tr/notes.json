@@ -2362,12 +2362,61 @@
       "draftCopied": "Taslak kopyalandı",
       "highlightDeleted": "İşaret silindi",
       "commentDeleted": "Yorum silindi",
-      "undo": "Geri al"
+      "undo": "Geri al",
+      "citationCopied": "Vurgu alıntısı kopyalandı"
     },
     "overlay": {
       "highlightAria": "Sayfa {page} üzerinde {color} işaret",
       "highlightWithCommentAria": "Sayfa {page} üzerinde yorumlu {color} işaret",
       "openComment": "Sayfa {page} üzerindeki yorumu aç"
+    },
+    "find": {
+      "toggleButton": "PDF içinde bul",
+      "barAria": "PDF içinde bul",
+      "placeholder": "PDF içinde ara…",
+      "searching": "Aranıyor…",
+      "matchPosition": "{current} / {total}",
+      "noMatches": "Eşleşme yok",
+      "previous": "Önceki eşleşme",
+      "next": "Sonraki eşleşme",
+      "close": "Aramayı kapat"
+    },
+    "inspector": {
+      "panelAria": "Vurgular ve yorumlar",
+      "close": "Vurguları kapat",
+      "emptyTitle": "Henüz vurgu yok",
+      "emptyDescription": "Vurgulamak için herhangi bir sayfada metin seçin veya diyagramlar ile taranmış sayfalarda bir alan seçin.",
+      "searchPlaceholder": "Vurgularda ve yorumlarda ara…",
+      "clearSearch": "Aramayı temizle",
+      "filterByColorAria": "Renge göre filtrele",
+      "filterByColor": "{color} rengine göre filtrele",
+      "withComments": "Yorumlu",
+      "showingCount": "{total} vurgudan {shown} tanesi gösteriliyor",
+      "clearFiltersShort": "Temizle",
+      "noMatchesTitle": "Eşleşme yok",
+      "noMatchesDescription": "Mevcut arama veya filtrelerle eşleşen vurgu bulunamadı.",
+      "clearSearchAndFilters": "Aramayı ve filtreleri temizle",
+      "goToPassage": "Bölüme git",
+      "addToNote": "Nota ekle",
+      "moreActions": "Diğer işlemler"
+    },
+    "sourceNote": {
+      "openButton": "Kaynak not",
+      "backToPdf": "PDF’ye dön",
+      "eyebrow": "Kaynak not",
+      "pageHeading": "Sayfa {page}",
+      "jumpToPage": "s. {page} · Bölüme git"
+    },
+    "area": {
+      "selectArea": "Alan seç",
+      "selectingArea": "Alan çiziliyor…",
+      "scannedPageNotice": "Bu sayfada seçilebilir metin yok. Bunun yerine bir bölge vurgulayın.",
+      "confirmToolbarAria": "Alan vurgusu seçenekleri",
+      "save": "Kaydet",
+      "badge": "Alan",
+      "regionOnPage": "Sayfa {page} üzerindeki alan",
+      "thumbnailAlt": "Sayfa {page} üzerindeki vurgulanan alan",
+      "resizeHandleAria": "{handle} alan boyutlandırma tutamacı"
     }
   }
 }

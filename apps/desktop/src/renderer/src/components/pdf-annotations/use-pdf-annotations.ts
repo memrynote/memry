@@ -1,12 +1,13 @@
 /**
  * Shared hook owning canonical PDF highlight state, persistence, undo toasts,
- * and floating interaction transitions for both embedded `/pdf` blocks and the
- * standalone `PdfViewer` (#1726, #6322).
+ * area selection mode, bidirectional inspector selection, flash feedback, and
+ * floating interaction transitions for both embedded `/pdf` blocks and the
+ * standalone `PdfViewer` (#1726, #6322, #8041).
  */
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
-import { pdfHighlightUri } from '@memry/contracts/pdf-highlights-api'
+import { pdfHighlightUri, type PdfHighlightRect } from '@memry/contracts/pdf-highlights-api'
 import { useT } from '@memry/i18n/renderer'
 import { extractErrorMessage } from '@/lib/ipc-error'
 import { createLogger } from '@/lib/logger'
@@ -16,21 +17,27 @@ import {
   type PdfHighlight,
   type PdfHighlightResolvedSourceView
 } from '@/services/pdf-highlights-service'
+import { formatHighlightCitation, sortHighlightsInReadingOrder } from './inspector-filter'
 import type { PdfHighlightColor } from './palette'
 import { extractSelectionFromPage, type FloatingAnchorRect } from './selection-geometry'
 import {
+  beginAreaDraft,
   beginEditComment,
   beginInspect,
+  beginNewAreaComment,
   beginNewComment,
   beginSelection,
   IDLE_INTERACTION,
   markSaveError,
   markSaving,
+  recolorAreaDraft,
+  updateAreaDraft,
   updateDraft,
   type PdfAnnotationInteraction
 } from './state'
 
 const log = createLogger('PdfAnnotations')
+const FLASH_DURATION_MS = 1400
 
 export type PdfAnnotationSourceInput =
   | { readonly kind: 'file_note'; readonly fileId: string; readonly filename?: string }
@@ -50,13 +57,11 @@ function sourceInputKey(source: PdfAnnotationSourceInput | null | undefined): st
 function upsertHighlight(list: readonly PdfHighlight[], item: PdfHighlight): PdfHighlight[] {
   const index = list.findIndex((existing) => existing.id === item.id)
   if (index === -1) {
-    return [...list, item].toSorted((a, b) =>
-      a.page !== b.page ? a.page - b.page : a.createdAt - b.createdAt
-    )
+    return sortHighlightsInReadingOrder([...list, item])
   }
   const next = list.slice()
   next[index] = item
-  return next
+  return sortHighlightsInReadingOrder(next)
 }
 
 function clearBrowserSelection(): void {
@@ -84,6 +89,14 @@ export interface UsePdfAnnotationsResult {
   readonly interaction: PdfAnnotationInteraction
   readonly selectedHighlight: PdfHighlight | null
   readonly selectedHighlightId: string | null
+  readonly focusedHighlightId: string | null
+  readonly flashingHighlightId: string | null
+  readonly areaMode: boolean
+  readonly lastColor: PdfHighlightColor
+  readonly setAreaMode: (enabled: boolean) => void
+  readonly toggleAreaMode: () => void
+  readonly focusHighlight: (highlightId: string | null) => void
+  readonly flashHighlight: (highlightId: string) => void
   readonly captureSelection: (
     pageElement: HTMLElement,
     pageNumber: number,
@@ -92,20 +105,38 @@ export interface UsePdfAnnotationsResult {
   readonly selectColor: (color: PdfHighlightColor) => Promise<void>
   readonly startCommentFromSelection: () => void
   readonly copySelectedText: () => Promise<void>
+  readonly startAreaDraft: (
+    page: number,
+    rect: PdfHighlightRect,
+    viewportAnchor: FloatingAnchorRect
+  ) => void
+  readonly updateAreaDraftRect: (rect: PdfHighlightRect, viewportAnchor: FloatingAnchorRect) => void
+  readonly setAreaDraftColor: (color: PdfHighlightColor) => void
+  readonly confirmAreaDraft: () => Promise<void>
+  readonly startCommentFromAreaDraft: () => void
   readonly openHighlightPopover: (
     highlightId: string,
     page: number,
     anchor: FloatingAnchorRect
   ) => void
   readonly recolorHighlight: (color: PdfHighlightColor) => Promise<void>
+  readonly recolorHighlightById: (highlightId: string, color: PdfHighlightColor) => Promise<void>
   readonly openCommentEditor: () => void
+  readonly openCommentEditorById: (highlightId: string, anchor: FloatingAnchorRect) => void
   readonly setComposerDraft: (value: string) => void
   readonly submitComposer: () => Promise<void>
   readonly deleteComment: () => Promise<void>
   readonly copyComposerDraft: () => Promise<void>
   readonly copyHighlightQuote: () => Promise<void>
+  readonly copyHighlightQuoteById: (highlightId: string) => Promise<void>
   readonly copyHighlightLink: () => Promise<void>
+  readonly copyHighlightLinkById: (highlightId: string) => Promise<void>
+  readonly addHighlightToNote: (
+    highlight: PdfHighlight,
+    customHandler?: (highlight: PdfHighlight) => void
+  ) => Promise<void>
   readonly deleteHighlight: () => Promise<void>
+  readonly deleteHighlightById: (highlightId: string) => Promise<void>
   readonly dismiss: () => void
 }
 
@@ -120,6 +151,16 @@ export function usePdfAnnotations(
     useState<PdfHighlightResolvedSourceView | null>(null)
   const [highlightsState, setHighlightsState] = useState<PdfHighlight[]>([])
   const [lastColor, setLastColor] = useState<PdfHighlightColor>('yellow')
+  const [areaModeState, setAreaModeState] = useState<{ key: string | null; active: boolean }>({
+    key: null,
+    active: false
+  })
+  const [focusedState, setFocusedState] = useState<{ key: string | null; id: string | null }>({
+    key: null,
+    id: null
+  })
+  const [flashingHighlightId, setFlashingHighlightId] = useState<string | null>(null)
+  const flashTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [interactionState, setInteractionState] = useState<{
     key: string | null
     value: PdfAnnotationInteraction
@@ -129,6 +170,8 @@ export function usePdfAnnotations(
   const resolvedSource = isCurrent ? resolvedSourceState : null
   const highlights = useMemo(() => (isCurrent ? highlightsState : []), [isCurrent, highlightsState])
   const interaction = interactionState.key === key ? interactionState.value : IDLE_INTERACTION
+  const areaMode = areaModeState.key === key && areaModeState.active
+  const focusedHighlightId = focusedState.key === key ? focusedState.id : null
 
   const setInteraction = useCallback(
     (
@@ -144,6 +187,44 @@ export function usePdfAnnotations(
     },
     [key]
   )
+
+  const setAreaMode = useCallback(
+    (enabled: boolean) => {
+      clearBrowserSelection()
+      setAreaModeState({ key, active: enabled })
+      if (!enabled) {
+        setInteraction((prev) => (prev.kind === 'area-draft' ? IDLE_INTERACTION : prev))
+      } else {
+        setInteraction(IDLE_INTERACTION)
+      }
+    },
+    [key, setInteraction]
+  )
+
+  const toggleAreaMode = useCallback(() => {
+    setAreaMode(!areaMode)
+  }, [areaMode, setAreaMode])
+
+  const focusHighlight = useCallback(
+    (highlightId: string | null) => {
+      setFocusedState({ key, id: highlightId })
+    },
+    [key]
+  )
+
+  const flashHighlight = useCallback((highlightId: string) => {
+    if (flashTimerRef.current) clearTimeout(flashTimerRef.current)
+    setFlashingHighlightId(highlightId)
+    flashTimerRef.current = setTimeout(() => {
+      setFlashingHighlightId((current) => (current === highlightId ? null : current))
+    }, FLASH_DURATION_MS)
+  }, [])
+
+  useEffect(() => {
+    return () => {
+      if (flashTimerRef.current) clearTimeout(flashTimerRef.current)
+    }
+  }, [])
 
   const resolvedRef = useRef<PdfHighlightResolvedSourceView | null>(null)
   const sourceRef = useRef<PdfAnnotationSourceInput | null | undefined>(source)
@@ -181,7 +262,7 @@ export function usePdfAnnotations(
         if (!cancelled) {
           setLoadedKey(key)
           setResolvedSourceState(resolved)
-          setHighlightsState(list)
+          setHighlightsState(sortHighlightsInReadingOrder(list))
         }
       })
       .catch((error: unknown) => {
@@ -209,7 +290,7 @@ export function usePdfAnnotations(
       void pdfHighlightsService
         .list({ sourceKind: targetKind, sourceId: targetId })
         .then((list) => {
-          if (!cancelled) setHighlightsState(list)
+          if (!cancelled) setHighlightsState(sortHighlightsInReadingOrder(list))
         })
         .catch((error: unknown) => {
           if (!cancelled) log.warn('failed to refresh PDF highlights', error)
@@ -256,7 +337,7 @@ export function usePdfAnnotations(
 
   const captureSelection = useCallback(
     (pageElement: HTMLElement, pageNumber: number, viewerRotation = 0) => {
-      if (!resolvedRef.current) return
+      if (!resolvedRef.current || areaMode) return
       const extracted = extractSelectionFromPage(
         window.getSelection(),
         pageElement,
@@ -266,7 +347,7 @@ export function usePdfAnnotations(
       if (!extracted) return
       setInteraction(beginSelection(extracted))
     },
-    [setInteraction]
+    [areaMode, setInteraction]
   )
 
   const selectColor = useCallback(
@@ -295,12 +376,13 @@ export function usePdfAnnotations(
           rects: [...current.selection.rects]
         })
         setHighlightsState((prev) => upsertHighlight(prev, created))
+        focusHighlight(created.id)
       } catch (error) {
         log.error('failed to create PDF highlight', error)
         toast.error(extractErrorMessage(error, t('pdfAnnotations.composer.saveFailedTitle')))
       }
     },
-    [t, setInteraction]
+    [t, setInteraction, focusHighlight]
   )
 
   const startCommentFromSelection = useCallback(() => {
@@ -321,22 +403,85 @@ export function usePdfAnnotations(
     }
   }, [t, setInteraction])
 
-  const openHighlightPopover = useCallback(
-    (highlightId: string, page: number, anchor: FloatingAnchorRect) => {
+  const startAreaDraft = useCallback(
+    (page: number, rect: PdfHighlightRect, viewportAnchor: FloatingAnchorRect) => {
+      if (!resolvedRef.current) return
       clearBrowserSelection()
-      setInteraction(beginInspect(highlightId, page, anchor))
+      setInteraction(beginAreaDraft(page, rect, lastColor, viewportAnchor))
+    },
+    [lastColor, setInteraction]
+  )
+
+  const updateAreaDraftRect = useCallback(
+    (rect: PdfHighlightRect, viewportAnchor: FloatingAnchorRect) => {
+      setInteraction((prev) => updateAreaDraft(prev, rect, viewportAnchor))
     },
     [setInteraction]
   )
 
-  const recolorHighlight = useCallback(
-    async (color: PdfHighlightColor) => {
-      const current = interactionRef.current
-      if (current.kind !== 'inspecting') return
+  const setAreaDraftColor = useCallback(
+    (color: PdfHighlightColor) => {
+      setLastColor(color)
+      setInteraction((prev) => recolorAreaDraft(prev, color))
+    },
+    [setInteraction]
+  )
+
+  const confirmAreaDraft = useCallback(async () => {
+    const current = interactionRef.current
+    const target = resolvedRef.current
+    if (current.kind !== 'area-draft' || !target) return
+
+    setLastColor(current.color)
+    setInteraction(IDLE_INTERACTION)
+    setAreaModeState({ key, active: false })
+
+    try {
+      const created = await pdfHighlightsService.create({
+        kind: 'area',
+        color: current.color,
+        sourceKind: target.sourceKind,
+        sourceId: target.sourceId,
+        ownerNoteId: target.ownerNoteId,
+        sourceHash: target.sourceHash,
+        sourceFilename: target.sourceFilename,
+        page: current.page,
+        quote: null,
+        prefix: null,
+        suffix: null,
+        rects: [current.rect]
+      })
+      setHighlightsState((prev) => upsertHighlight(prev, created))
+      focusHighlight(created.id)
+    } catch (error) {
+      log.error('failed to create PDF area highlight', error)
+      toast.error(extractErrorMessage(error, t('pdfAnnotations.composer.saveFailedTitle')))
+    }
+  }, [key, t, setInteraction, focusHighlight])
+
+  const startCommentFromAreaDraft = useCallback(() => {
+    const current = interactionRef.current
+    if (current.kind !== 'area-draft') return
+    setInteraction(
+      beginNewAreaComment(current.page, current.rect, current.color, current.viewportAnchor)
+    )
+  }, [setInteraction])
+
+  const openHighlightPopover = useCallback(
+    (highlightId: string, page: number, anchor: FloatingAnchorRect) => {
+      clearBrowserSelection()
+      focusHighlight(highlightId)
+      setInteraction(beginInspect(highlightId, page, anchor))
+    },
+    [focusHighlight, setInteraction]
+  )
+
+  const recolorHighlightById = useCallback(
+    async (highlightId: string, color: PdfHighlightColor) => {
       setLastColor(color)
       try {
         const updated = await pdfHighlightsService.recolor({
-          id: current.highlightId,
+          id: highlightId,
           color
         })
         setHighlightsState((prev) => upsertHighlight(prev, updated))
@@ -348,15 +493,30 @@ export function usePdfAnnotations(
     [t]
   )
 
+  const recolorHighlight = useCallback(
+    async (color: PdfHighlightColor) => {
+      const current = interactionRef.current
+      if (current.kind !== 'inspecting') return
+      await recolorHighlightById(current.highlightId, color)
+    },
+    [recolorHighlightById]
+  )
+
+  const openCommentEditorById = useCallback(
+    (highlightId: string, anchor: FloatingAnchorRect) => {
+      const existing = highlightsRef.current.find((item) => item.id === highlightId)
+      if (!existing) return
+      focusHighlight(existing.id)
+      setInteraction(beginEditComment(existing.id, existing.page, anchor, existing.comment ?? null))
+    },
+    [focusHighlight, setInteraction]
+  )
+
   const openCommentEditor = useCallback(() => {
     const current = interactionRef.current
     if (current.kind !== 'inspecting') return
-    const existing = highlightsRef.current.find((item) => item.id === current.highlightId)
-    if (!existing) return
-    setInteraction(
-      beginEditComment(existing.id, current.page, current.anchor, existing.comment ?? null)
-    )
-  }, [setInteraction])
+    openCommentEditorById(current.highlightId, current.anchor)
+  }, [openCommentEditorById])
 
   const setComposerDraft = useCallback(
     (value: string) => {
@@ -374,21 +534,23 @@ export function usePdfAnnotations(
       setInteraction((prev) => markSaving(prev))
       try {
         const created = await pdfHighlightsService.create({
-          kind: 'text',
+          kind: current.payload.highlightKind,
           color: current.color,
           sourceKind: target.sourceKind,
           sourceId: target.sourceId,
           ownerNoteId: target.ownerNoteId,
           sourceHash: target.sourceHash,
           sourceFilename: target.sourceFilename,
-          page: current.selection.page,
-          quote: current.selection.quote,
-          prefix: current.selection.prefix,
-          suffix: current.selection.suffix,
-          rects: [...current.selection.rects],
+          page: current.payload.page,
+          quote: current.payload.highlightKind === 'area' ? null : current.payload.quote,
+          prefix: current.payload.highlightKind === 'area' ? null : current.payload.prefix,
+          suffix: current.payload.highlightKind === 'area' ? null : current.payload.suffix,
+          rects: [...current.payload.rects],
           comment: trimmed
         })
         setHighlightsState((prev) => upsertHighlight(prev, created))
+        focusHighlight(created.id)
+        setAreaModeState({ key, active: false })
         setInteraction(IDLE_INTERACTION)
       } catch (error) {
         log.error('failed to save highlight with comment', error)
@@ -415,7 +577,7 @@ export function usePdfAnnotations(
         setInteraction((prev) => markSaveError(prev, message))
       }
     }
-  }, [t, setInteraction])
+  }, [key, t, setInteraction, focusHighlight])
 
   const deleteComment = useCallback(async () => {
     const current = interactionRef.current
@@ -465,62 +627,100 @@ export function usePdfAnnotations(
     }
   }, [t])
 
+  const copyHighlightQuoteById = useCallback(
+    async (highlightId: string) => {
+      const existing = highlightsRef.current.find((item) => item.id === highlightId)
+      if (!existing?.quote) return
+      if (await writeClipboard(existing.quote)) {
+        toast.success(t('pdfAnnotations.toast.textCopied'))
+      }
+    },
+    [t]
+  )
+
   const copyHighlightQuote = useCallback(async () => {
     const current = interactionRef.current
     if (current.kind !== 'inspecting') return
-    const existing = highlightsRef.current.find((item) => item.id === current.highlightId)
-    if (!existing?.quote) return
-    if (await writeClipboard(existing.quote)) {
-      toast.success(t('pdfAnnotations.toast.textCopied'))
-    }
+    await copyHighlightQuoteById(current.highlightId)
     setInteraction(IDLE_INTERACTION)
-  }, [t, setInteraction])
+  }, [copyHighlightQuoteById, setInteraction])
+
+  const copyHighlightLinkById = useCallback(
+    async (highlightId: string) => {
+      if (await writeClipboard(pdfHighlightUri(highlightId))) {
+        toast.success(t('pdfAnnotations.toast.linkCopied'))
+      }
+    },
+    [t]
+  )
 
   const copyHighlightLink = useCallback(async () => {
     const current = interactionRef.current
     if (current.kind !== 'inspecting') return
-    if (await writeClipboard(pdfHighlightUri(current.highlightId))) {
-      toast.success(t('pdfAnnotations.toast.linkCopied'))
-    }
+    await copyHighlightLinkById(current.highlightId)
     setInteraction(IDLE_INTERACTION)
-  }, [t, setInteraction])
+  }, [copyHighlightLinkById, setInteraction])
+
+  const addHighlightToNote = useCallback(
+    async (highlight: PdfHighlight, customHandler?: (highlight: PdfHighlight) => void) => {
+      if (customHandler) {
+        customHandler(highlight)
+        return
+      }
+      if (await writeClipboard(formatHighlightCitation(highlight))) {
+        toast.success(t('pdfAnnotations.toast.citationCopied'))
+      }
+    },
+    [t]
+  )
+
+  const deleteHighlightById = useCallback(
+    async (id: string) => {
+      setInteraction((prev) =>
+        (prev.kind === 'inspecting' || prev.kind === 'editing-comment') && prev.highlightId === id
+          ? IDLE_INTERACTION
+          : prev
+      )
+      setFocusedState((prev) => (prev.id === id ? { key, id: null } : prev))
+      try {
+        await pdfHighlightsService.softDelete(id)
+        setHighlightsState((prev) => prev.filter((item) => item.id !== id))
+        toast(t('pdfAnnotations.toast.highlightDeleted'), {
+          action: {
+            label: t('pdfAnnotations.toast.undo'),
+            onClick: () => {
+              void pdfHighlightsService
+                .undoDelete(id)
+                .then((restored) => {
+                  setHighlightsState((prev) => upsertHighlight(prev, restored))
+                })
+                .catch((error: unknown) => {
+                  log.error('failed to undo PDF highlight delete', error)
+                  toast.error(
+                    extractErrorMessage(error, t('pdfAnnotations.composer.saveFailedTitle'))
+                  )
+                })
+            }
+          }
+        })
+      } catch (error) {
+        log.error('failed to delete PDF highlight', error)
+        toast.error(extractErrorMessage(error, t('pdfAnnotations.composer.saveFailedTitle')))
+      }
+    },
+    [key, t, setInteraction]
+  )
 
   const deleteHighlight = useCallback(async () => {
     const current = interactionRef.current
     if (current.kind !== 'inspecting') return
-    const id = current.highlightId
-    setInteraction(IDLE_INTERACTION)
-    try {
-      await pdfHighlightsService.softDelete(id)
-      setHighlightsState((prev) => prev.filter((item) => item.id !== id))
-      toast(t('pdfAnnotations.toast.highlightDeleted'), {
-        action: {
-          label: t('pdfAnnotations.toast.undo'),
-          onClick: () => {
-            void pdfHighlightsService
-              .undoDelete(id)
-              .then((restored) => {
-                setHighlightsState((prev) => upsertHighlight(prev, restored))
-              })
-              .catch((error: unknown) => {
-                log.error('failed to undo PDF highlight delete', error)
-                toast.error(
-                  extractErrorMessage(error, t('pdfAnnotations.composer.saveFailedTitle'))
-                )
-              })
-          }
-        }
-      })
-    } catch (error) {
-      log.error('failed to delete PDF highlight', error)
-      toast.error(extractErrorMessage(error, t('pdfAnnotations.composer.saveFailedTitle')))
-    }
-  }, [t, setInteraction])
+    await deleteHighlightById(current.highlightId)
+  }, [deleteHighlightById])
 
   const selectedHighlightId =
     interaction.kind === 'inspecting' || interaction.kind === 'editing-comment'
       ? interaction.highlightId
-      : null
+      : focusedHighlightId
 
   return {
     resolvedSource,
@@ -529,20 +729,39 @@ export function usePdfAnnotations(
     interaction,
     selectedHighlight,
     selectedHighlightId,
+    focusedHighlightId,
+    flashingHighlightId,
+    areaMode,
+    lastColor,
+    setAreaMode,
+    toggleAreaMode,
+    focusHighlight,
+    flashHighlight,
     captureSelection,
     selectColor,
     startCommentFromSelection,
     copySelectedText,
+    startAreaDraft,
+    updateAreaDraftRect,
+    setAreaDraftColor,
+    confirmAreaDraft,
+    startCommentFromAreaDraft,
     openHighlightPopover,
     recolorHighlight,
+    recolorHighlightById,
     openCommentEditor,
+    openCommentEditorById,
     setComposerDraft,
     submitComposer,
     deleteComment,
     copyComposerDraft,
     copyHighlightQuote,
+    copyHighlightQuoteById,
     copyHighlightLink,
+    copyHighlightLinkById,
+    addHighlightToNote,
     deleteHighlight,
+    deleteHighlightById,
     dismiss
   }
 }

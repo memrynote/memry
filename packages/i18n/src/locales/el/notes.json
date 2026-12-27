@@ -2362,12 +2362,61 @@
       "draftCopied": "Το πρόχειρο αντιγράφηκε",
       "highlightDeleted": "Η επισήμανση διαγράφηκε",
       "commentDeleted": "Το σχόλιο διαγράφηκε",
-      "undo": "Αναίρεση"
+      "undo": "Αναίρεση",
+      "citationCopied": "Η παραπομπή επισήμανσης αντιγράφηκε"
     },
     "overlay": {
       "highlightAria": "Επισήμανση ({color}) στη σελίδα {page}",
       "highlightWithCommentAria": "Επισήμανση ({color}) με σχόλιο στη σελίδα {page}",
       "openComment": "Άνοιγμα σχολίου στη σελίδα {page}"
+    },
+    "find": {
+      "toggleButton": "Εύρεση στο PDF",
+      "barAria": "Εύρεση στο PDF",
+      "placeholder": "Εύρεση στο PDF…",
+      "searching": "Αναζήτηση…",
+      "matchPosition": "{current} από {total}",
+      "noMatches": "Κανένα αποτέλεσμα",
+      "previous": "Προηγούμενο αποτέλεσμα",
+      "next": "Επόμενο αποτέλεσμα",
+      "close": "Κλείσιμο εύρεσης"
+    },
+    "inspector": {
+      "panelAria": "Επισημάνσεις και σχόλια",
+      "close": "Κλείσιμο επισημάνσεων",
+      "emptyTitle": "Δεν υπάρχουν επισημάνσεις ακόμη",
+      "emptyDescription": "Επιλέξτε κείμενο σε οποιαδήποτε σελίδα για επισήμανση ή επισημάνετε μια περιοχή σε διαγράμματα και σαρωμένες σελίδες.",
+      "searchPlaceholder": "Αναζήτηση σε επισημάνσεις και σχόλια…",
+      "clearSearch": "Εκκαθάριση αναζήτησης",
+      "filterByColorAria": "Φιλτράρισμα κατά χρώμα",
+      "filterByColor": "Φιλτράρισμα κατά {color}",
+      "withComments": "Με σχόλια",
+      "showingCount": "Εμφάνιση {shown} από {total}",
+      "clearFiltersShort": "Εκκαθάριση",
+      "noMatchesTitle": "Κανένα αποτέλεσμα",
+      "noMatchesDescription": "Καμία επισήμανση δεν ταιριάζει με την τρέχουσα αναζήτηση ή τα φίλτρα.",
+      "clearSearchAndFilters": "Εκκαθάριση αναζήτησης και φίλτρων",
+      "goToPassage": "Μετάβαση στο απόσπασμα",
+      "addToNote": "Προσθήκη σε σημείωση",
+      "moreActions": "Περισσότερες ενέργειες"
+    },
+    "sourceNote": {
+      "openButton": "Σημείωση πηγής",
+      "backToPdf": "Επιστροφή στο PDF",
+      "eyebrow": "Σημείωση πηγής",
+      "pageHeading": "Σελίδα {page}",
+      "jumpToPage": "σ. {page} · Μετάβαση στο απόσπασμα"
+    },
+    "area": {
+      "selectArea": "Επιλογή περιοχής",
+      "selectingArea": "Σχεδίαση περιοχής…",
+      "scannedPageNotice": "Αυτή η σελίδα δεν έχει επιλέξιμο κείμενο. Επισημάνετε μια περιοχή αντ’ αυτού.",
+      "confirmToolbarAria": "Επιλογές επισήμανσης περιοχής",
+      "save": "Αποθήκευση",
+      "badge": "Περιοχή",
+      "regionOnPage": "Περιοχή στη σελίδα {page}",
+      "thumbnailAlt": "Επισημασμένη περιοχή στη σελίδα {page}",
+      "resizeHandleAria": "Λαβή αλλαγής μεγέθους περιοχής {handle}"
     }
   }
 }
