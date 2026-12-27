@@ -655,6 +655,8 @@ struct T165WiringTests {
             let startup = try await phone.launch(key)
             try phone.store.set(key: .refreshToken, value: Data(token("owner").utf8))
             let model = try await phone.expire(startup)
+            let root = AuthRootView(startup: startup)
+            let vaults = try phone.picker(startup, state: model.state)
             T165StubURLProtocol.reset(status: 200, body: #"{"success":true,"expiresIn":300}"#)
             model.email = "owner@example.com"
             await model.run(.sendCode)
@@ -666,8 +668,10 @@ struct T165WiringTests {
             await model.run(.verify)
             if sameAccount {
                 try #require(model.state == .setupPending)
-                #expect(model.rootState == .sessionExpired)
+                #expect(root.accountShell(for: model, vaults: nil).state == .setupPending)
+                #expect(root.accountShell(for: model, vaults: vaults).state == .sessionExpired)
                 await model.run(.cancelReconnect)
+                #expect(root.accountShell(for: model, vaults: nil).state == .sessionExpired)
             }
             #expect(model.state == .sessionExpired)
             #expect(try phone.store.get(key: .setupToken) == nil)

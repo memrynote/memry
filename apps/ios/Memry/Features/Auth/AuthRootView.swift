@@ -47,20 +47,7 @@ struct AuthRootView: View {
             case .starting:
                 LaunchView()
             case let .ready(model):
-                // T159. The account's own affordances, wrapped around whatever
-                // is on screen: the way out under everything, the revoked
-                // screen instead of everything.
-                AccountShell(state: model.rootState, account: startup.account) {
-                    if model.state == .registered {
-                        registeredContent(for: model)
-                    } else if let vaults = Self.shownVaults(vaults, in: model.rootState) {
-                        VaultListView(model: vaults, reconnect: model.rootState == .sessionExpired ? {
-                            reconnecting = true
-                        } : nil)
-                    } else {
-                        entry(model)
-                    }
-                }
+                accountShell(for: model, vaults: vaults)
                 .sheet(isPresented: $reconnecting, onDismiss: {
                     if model.isReconnecting { Task { await model.run(.cancelReconnect) } }
                 }) {
@@ -103,6 +90,19 @@ struct AuthRootView: View {
         // In-app feedback sends through the session, signed in or not.
         .environment(\.feedbackSession, startup.session)
         .task { await startup.begin() }
+    }
+
+    func accountShell(for model: SignInViewModel, vaults: VaultSelectionViewModel?) -> AccountShell<some View> {
+        let visibleVaults = Self.shownVaults(vaults, in: model.rootState)
+        return AccountShell(state: model.rootState, account: startup.account) {
+            if model.state == .registered {
+                registeredContent(for: model)
+            } else if let visibleVaults {
+                VaultListView(model: visibleVaults, reconnect: { reconnecting = true })
+            } else {
+                entry(model)
+            }
+        }
     }
 
     @ViewBuilder
