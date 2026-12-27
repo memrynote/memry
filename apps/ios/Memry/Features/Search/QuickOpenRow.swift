@@ -4,7 +4,12 @@ import SwiftUI
 struct QuickOpenRow: View {
     let hit: SearchResult
     let query: String
+    var queryTerms: [String]? = nil
     let stamp: Int64?
+
+    static func queryTerms(for query: String) -> [String] {
+        query.split(whereSeparator: \.isWhitespace).map(String.init)
+    }
 
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -78,9 +83,11 @@ struct QuickOpenRow: View {
 
     private func matchingTitle(_ title: String) -> AttributedString {
         var result = AttributedString(title)
-        for word in query.split(whereSeparator: \.isWhitespace) {
+        let terms = queryTerms ?? Self.queryTerms(for: query)
+        guard !terms.isEmpty else { return result }
+        for word in terms {
             var start = title.startIndex
-            while let match = title.range(of: String(word), options: [.caseInsensitive, .diacriticInsensitive],
+            while let match = title.range(of: word, options: [.caseInsensitive, .diacriticInsensitive],
                                           range: start..<title.endIndex),
                   let range = Range(match, in: result), match.upperBound > start {
                 result[range].inlinePresentationIntent = .stronglyEmphasized

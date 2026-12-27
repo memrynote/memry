@@ -15,6 +15,7 @@ enum VaultMediaCaches {
         PDFThumbnailCache.shared.removeAll()
         InboxThumbnailMemoryCache.shared.removeAll()
         AttachmentIntegrityCache.shared.removeAll()
+        TaskListOrders.clearCache()
     }
 }
 
