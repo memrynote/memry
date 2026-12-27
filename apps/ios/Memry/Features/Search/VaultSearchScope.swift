@@ -78,6 +78,7 @@ final class VaultSearchSession {
         if let existing = browse, browseKey == nextBrowseKey {
             return (search, existing)
         }
+        browse?.linkIndexStore.clear()
         let created = VaultBrowseViewModel(
             vault: vault,
             executor: executor,

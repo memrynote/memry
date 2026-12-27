@@ -152,7 +152,8 @@ enum CodeHighlighter {
             return true
         }
         if ran == nil {
-            let contiguous = String(code)
+            var contiguous = code
+            contiguous.makeContiguousUTF8()
             contiguous.utf8.withContiguousStorageIfAvailable { bytes in
                 scanASCIIBytes(code: contiguous, bytes: bytes, rules: rules, emit: emit)
             }
@@ -207,7 +208,11 @@ enum CodeHighlighter {
                     if b != 0x60, bytes[end] == 0x0A || bytes[end] == 0x0D { break }
                     end += 1
                 }
-                end = min(count, end + 1)
+                if end + 1 < count, bytes[end] == 0x0D, bytes[end + 1] == 0x0A {
+                    end += 2
+                } else {
+                    end = min(count, end + 1)
+                }
                 emit(index, end, .string)
                 index = end
                 continue
@@ -310,7 +315,7 @@ enum CodeHighlighter {
                 index = end
                 continue
             }
-            if char.isNumber, !(previousChar.map { $0.isLetter || $0 == "_" } ?? false) {
+            if char.isASCII, char.isNumber, !(previousChar.map { $0.isLetter || $0 == "_" } ?? false) {
                 var end = index
                 while end < endOfCode {
                     let c = code[end]

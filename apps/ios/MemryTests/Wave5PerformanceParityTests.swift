@@ -19,6 +19,8 @@ import UIKit
 
 // MARK: - Helpers
 
+private struct TransientReadFailure: Error {}
+
 private final class CountingVaultReader: NotesReading, @unchecked Sendable {
     private struct State {
         var notes: [NoteSummary]
@@ -26,41 +28,47 @@ private final class CountingVaultReader: NotesReading, @unchecked Sendable {
         var listCalls = 0
         var tagsCalls = 0
         var delayNs: UInt64
+        var failList = false
+        var failTags = false
     }
 
     private let state: Mutex<State>
 
-    init(notes: [NoteSummary], tags: [TagSummary], delayNs: UInt64 = 0) {
-        self.state = Mutex(State(notes: notes, tags: tags, delayNs: delayNs))
+    init(notes: [NoteSummary], tags: [TagSummary], delayNs: UInt64 = 0, failList: Bool = false, failTags: Bool = false) {
+        self.state = Mutex(State(notes: notes, tags: tags, delayNs: delayNs, failList: failList, failTags: failTags))
     }
 
     var listCalls: Int { state.withLock { $0.listCalls } }
     var tagsCalls: Int { state.withLock { $0.tagsCalls } }
 
-    func update(notes: [NoteSummary], tags: [TagSummary]) {
+    func update(notes: [NoteSummary], tags: [TagSummary], failList: Bool = false, failTags: Bool = false) {
         state.withLock {
             $0.notes = notes
             $0.tags = tags
+            $0.failList = failList
+            $0.failTags = failTags
         }
     }
 
     func folders() async throws -> [FolderSummary] { [] }
 
     func list() async throws -> [NoteSummary] {
-        let delay = state.withLock { s -> UInt64 in
+        let (delay, shouldFail) = state.withLock { s -> (UInt64, Bool) in
             s.listCalls += 1
-            return s.delayNs
+            return (s.delayNs, s.failList)
         }
         if delay > 0 { try await Task.sleep(nanoseconds: delay) }
+        if shouldFail { throw TransientReadFailure() }
         return state.withLock { $0.notes }
     }
 
     func tags() async throws -> [TagSummary] {
-        let delay = state.withLock { s -> UInt64 in
+        let (delay, shouldFail) = state.withLock { s -> (UInt64, Bool) in
             s.tagsCalls += 1
-            return s.delayNs
+            return (s.delayNs, s.failTags)
         }
         if delay > 0 { try await Task.sleep(nanoseconds: delay) }
+        if shouldFail { throw TransientReadFailure() }
         return state.withLock { $0.tags }
     }
 
@@ -296,6 +304,55 @@ struct VaultLinkIndexTests {
         storeA.clear()
         #expect(storeA.current == nil)
     }
+
+    @Test("invalidate mid-flight during load retries cleanly and publish cancels superseded in-flight task")
+    func inFlightInvalidationRetriesAndPublishCancelsStale() async {
+        let staleNotes = [makeNote("n1", title: "Stale")]
+        let freshNotes = [makeNote("n1", title: "Fresh")]
+        let tags = [TagSummary(name: "work", noteCount: 1, color: "blue")]
+        let reader = CountingVaultReader(notes: staleNotes, tags: tags, delayNs: 40_000_000)
+        let store = VaultLinkIndexStore(vaultId: "vault-race")
+
+        let loadTask = Task { await store.load(using: reader, force: false) }
+        try? await Task.sleep(nanoseconds: 10_000_000)
+        reader.update(notes: freshNotes, tags: tags)
+        store.invalidate()
+
+        let result = await loadTask.value
+        #expect(result != nil, "load must retry after mid-flight invalidation rather than returning nil")
+        #expect(result?.index.titles == ["fresh"])
+        #expect(store.current?.titles == ["fresh"])
+
+        // Superseded in-flight load started before publish(equal) must be cancelled, not overwrite current.
+        let readerStale = CountingVaultReader(notes: staleNotes, tags: tags, delayNs: 50_000_000)
+        let raceLoad = Task { await store.load(using: readerStale, force: true) }
+        try? await Task.sleep(nanoseconds: 10_000_000)
+        store.publish(notes: freshNotes, tags: tags)
+        let raceResult = await raceLoad.value
+        #expect(raceResult?.index.titles == ["fresh"])
+        #expect(store.current?.titles == ["fresh"])
+    }
+
+    @Test("transient list or tags failure does not permanently latch vaultNotesLoaded or vaultTagsLoaded")
+    func transientFailureDoesNotLatch() async {
+        let notes = [makeNote("n1", title: "Alpha")]
+        let tags = [TagSummary(name: "work", noteCount: 1, color: "blue")]
+        let reader = CountingVaultReader(notes: notes, tags: tags, failList: true, failTags: true)
+        let store = VaultLinkIndexStore(vaultId: "vault-transient")
+
+        let model = NoteReadViewModel(route: NoteRoute(id: "n1"), reader: reader, linkIndexStore: store)
+        await model.loadIfNeeded()
+        #expect(!model.vaultNotesLoaded)
+        #expect(!model.vaultTagsLoaded)
+        #expect(store.current == nil)
+
+        reader.update(notes: notes, tags: tags, failList: false, failTags: false)
+        await model.reload()
+        #expect(model.vaultNotesLoaded)
+        #expect(model.vaultTagsLoaded)
+        #expect(model.vaultTitles == ["alpha"])
+        #expect(model.tagColors["work"] == "blue")
+    }
 }
 
 // MARK: - 2. CodeHighlighter Parity & Bounded Cache
@@ -362,6 +419,34 @@ struct CodeHighlighterTests {
         let trailingSlash = "const s = \"unterminated\\"
         let slashTokens = CodeHighlighter.tokens(trailingSlash, language: "ts")
         #expect(slashTokens.map(\.text).joined() == trailingSlash)
+
+        // Non-hex Unicode numbers at index 0 and mid-string must never crash or infinite-loop.
+        for sample in [
+            "½ + 1",
+            "٣ + 42",
+            "1️⃣ first",
+            "const x = ½ + ² + ٣ + ① + 1️⃣ + Ⅻ + 99"
+        ] {
+            let toks = CodeHighlighter.tokens(sample, language: "ts")
+            #expect(toks.map(\.text).joined() == sample)
+            let attr = CodeHighlighter.attributed(sample, language: "ts")
+            #expect(String(attr.characters) == sample)
+        }
+
+        // Unterminated CRLF string advances identically in ASCII and Unicode paths.
+        let asciiUnterminated = "\"abc\r\nconst x = 1"
+        let unicodeUnterminated = "\"abé\r\nconst x = 1"
+        let asciiToks = CodeHighlighter.tokens(asciiUnterminated, language: "ts")
+        let unicodeToks = CodeHighlighter.tokens(unicodeUnterminated, language: "ts")
+        #expect(asciiToks.map(\.kind) == unicodeToks.map(\.kind))
+        #expect(asciiToks.first?.text == "\"abc\r\n")
+        #expect(unicodeToks.first?.text == "\"abé\r\n")
+
+        // Non-contiguous Cocoa-bridged NSString produces full tokens, not 0.
+        let bridged = (NSString(string: "const bridged = 42") as String)
+        let bridgedTokens = CodeHighlighter.tokens(bridged, language: "ts")
+        #expect(bridgedTokens.map(\.text).joined() == "const bridged = 42")
+        #expect(bridgedTokens.contains { $0.text == "const" && $0.kind == .keyword })
     }
 
     @Test("light and dark color schemes cache independently and VaultMediaCaches.clearAll clears cache")
@@ -472,6 +557,57 @@ struct JournalStoreRefreshTests {
         store.releaseActiveDays(owner: dayLease)
         store.releaseActiveReminders(owner: dayLease)
         store.releaseActiveMonths(owner: railLease)
+    }
+
+    @Test("JournalDayPages restores evicted store.days after cover, refresh, and reappear")
+    func dayPagesRestoreEvictedDaysOnReappear() async throws {
+        let vault = try JournalTestVault()
+        let day = JournalTestVault.today
+        try vault.write("hello journal world", on: day)
+        let reader = CountingVaultReader(notes: [], tags: [])
+        vault.store.context = JournalVaultContext(
+            reader: reader,
+            filler: nil,
+            writer: nil,
+            editor: nil,
+            metadataWriter: nil,
+            search: nil,
+            noteTasks: nil
+        )
+
+        let pages = JournalDayPages()
+        let lease = UUID()
+        let window = JournalDayScreen.window(around: day)
+        vault.store.setActiveDays(Set(window), owner: lease)
+        for d in window { await pages.build(d, store: vault.store) }
+        #expect(pages.model(for: day) != nil)
+        #expect(vault.store.cachedDay(day)?.wordCount == 3)
+
+        // Simulate pushing a linked note / covering JournalDayScreen while another
+        // surface (e.g. Day Panel rail) holds an active month lease -> onDisappear
+        // releases day leases, and refresh evicts all 3 days.
+        let railLease = UUID()
+        vault.store.setActiveMonths(["2099-06"], owner: railLease)
+        vault.store.releaseActiveDays(owner: lease)
+        await vault.store.refresh()
+        #expect(!vault.store.hasRead(day), "covered day should be evicted when lease is released")
+        #expect(vault.store.cachedDay(day) == nil)
+        #expect(pages.model(for: day) != nil, "pages still holds the existing page model")
+
+        // Reappear: re-register lease and restore evicted days via both restoreEvicted and build.
+        vault.store.setActiveDays(Set(window), owner: lease)
+        await pages.restoreEvicted(in: window, store: vault.store)
+        #expect(vault.store.hasRead(day))
+        #expect(vault.store.cachedDay(day)?.wordCount == 3)
+
+        // Also verify pages.build reloads when models[day] already exists but store evicted it.
+        vault.store.releaseActiveDays(owner: lease)
+        await vault.store.refresh()
+        #expect(!vault.store.hasRead(day))
+        await pages.build(day, store: vault.store)
+        #expect(vault.store.hasRead(day))
+        #expect(vault.store.cachedDay(day)?.wordCount == 3)
+        vault.store.releaseActiveMonths(owner: railLease)
     }
 }
 

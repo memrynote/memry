@@ -75,6 +75,11 @@ extension JournalStore {
     /// Re-reads only the active visible keys in one core-queue batch and evicts
     /// off-screen cached keys so revisiting them reloads fresh data on demand.
     func refresh() async {
+        await refresh(remainingRetries: 1)
+    }
+
+    private func refresh(remainingRetries: Int) async {
+        let startWriteSequence = writeSequence
         let targets = activeRefreshTargets()
         let refreshSettings = settings != nil
         if targets.isEmpty, !refreshSettings {
@@ -130,6 +135,15 @@ extension JournalStore {
         } catch {
             guard !Task.isCancelled else { return }
             report(error)
+            return
+        }
+
+        // A `perform()` write landed while this refresh was in flight: do not
+        // overwrite the newer local state with a pre-write snapshot.
+        if writeSequence != startWriteSequence {
+            if remainingRetries > 0, !Task.isCancelled {
+                await refresh(remainingRetries: remainingRetries - 1)
+            }
             return
         }
 

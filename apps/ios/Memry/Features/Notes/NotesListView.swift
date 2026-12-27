@@ -234,6 +234,7 @@ struct NotesListView: View {
                 guard let id = await model.createNote(in: nil) else { return keys.failed() }
                 keys.made(id) { [writer = model.writer, model] id, title in
                     try await writer?.rename(id: id, title: title)
+                    await model.markVaultListsStale()
                     await model.refresh()
                 }
                 if router.isSplit { router.created(id) }
@@ -257,6 +258,7 @@ struct NotesListView: View {
             guard let vaultId, let writer = model.writer,
                   await NewNoteSeeds.shared.recover(vault: vaultId, reader: model.reader, writer: writer)
             else { return }
+            model.markVaultListsStale()
             requestVaultSync?()
             await model.refresh()
         }

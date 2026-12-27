@@ -91,6 +91,7 @@ final class JournalStore {
     @ObservationIgnored var lastLoadedReminder: String?
     @ObservationIgnored private var monthStamps: [String: (generation: Int, today: String)] = [:]
     @ObservationIgnored private var yearStamps: [Int64: (generation: Int, today: String)] = [:]
+    @ObservationIgnored var writeSequence = 0
 
     // MARK: State
 
@@ -306,12 +307,17 @@ final class JournalStore {
         let core = core
         do {
             let value = try await executor.run { try work(core) }
+            writeSequence += 1
             failure = nil
             var refreshed: (month: String?, year: Int64?) = (nil, nil)
             if let date { refreshed = await afterWrite(date) }
             generation += 1
-            if let monthKey = refreshed.month { monthStamps[monthKey] = (generation, today) }
-            if let yearKey = refreshed.year { yearStamps[yearKey] = (generation, today) }
+            if let monthKey = refreshed.month, let stamp = monthStamps[monthKey] {
+                monthStamps[monthKey] = (generation, stamp.today)
+            }
+            if let yearKey = refreshed.year, let stamp = yearStamps[yearKey] {
+                yearStamps[yearKey] = (generation, stamp.today)
+            }
             requestSync?()
             return value
         } catch {

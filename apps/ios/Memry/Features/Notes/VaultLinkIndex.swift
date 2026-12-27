@@ -154,6 +154,12 @@ final class VaultLinkIndex: Sendable {
     }
 }
 
+struct VaultLinkLoadResult: Sendable {
+    let index: VaultLinkIndex
+    let notesLoaded: Bool
+    let tagsLoaded: Bool
+}
+
 /// Vault-scoped shared store for one opened vault's `VaultLinkIndex`.
 ///
 /// Never a process-global singleton: each opened vault owns its own instance
@@ -164,7 +170,7 @@ final class VaultLinkIndexStore {
     let vaultId: String?
     private(set) var current: VaultLinkIndex?
     private(set) var revision = 0
-    private var inFlight: (revision: Int, task: Task<VaultLinkIndex?, Never>)?
+    private var inFlight: (revision: Int, task: Task<VaultLinkLoadResult?, Never>)?
 
     init(vaultId: String? = nil) {
         self.vaultId = vaultId
@@ -184,38 +190,59 @@ final class VaultLinkIndexStore {
     /// Builds and caches a `VaultLinkIndex` off `@MainActor` from notes and
     /// tags already read by `VaultBrowseViewModel`.
     func publish(notes: [NoteSummary], tags: [TagSummary]) {
-        if let existing = current, existing.notes == notes, existing.tags == tags {
+        if inFlight == nil, let existing = current, existing.notes == notes, existing.tags == tags {
             return
         }
         revision += 1
         let targetRevision = revision
         inFlight?.task.cancel()
-        let task = Task<VaultLinkIndex?, Never> { [weak self] in
-            let built = await Task.detached(priority: .userInitiated) {
-                VaultLinkIndex.build(notes: notes, tags: tags)
-            }.value
+        let task = Task<VaultLinkLoadResult?, Never> { [weak self] in
+            let built = await Self.buildDetached(notes: notes, tags: tags, fallback: nil)
             guard !Task.isCancelled, let self, self.revision == targetRevision else { return nil }
+            let result = VaultLinkLoadResult(index: built, notesLoaded: true, tagsLoaded: true)
             self.current = built
             if self.inFlight?.revision == targetRevision { self.inFlight = nil }
-            return built
+            return result
         }
         inFlight = (targetRevision, task)
     }
 
     /// Returns the warm index in O(1), coalesces onto an in-flight build/fetch,
-    /// or fetches once via `reader` and indexes off `@MainActor`.
-    func load(using reader: any NotesReading, force: Bool) async -> VaultLinkIndex? {
-        let fallback = current
-        if force {
-            invalidate()
-        } else {
-            if let current { return current }
-            if let existing = inFlight, existing.revision == revision {
-                return await existing.task.value
+    /// or fetches once via `reader` and indexes off `@MainActor`. Retries
+    /// automatically if an invalidation superseded an in-flight load.
+    func load(using reader: any NotesReading, force: Bool) async -> VaultLinkLoadResult? {
+        var mustForce = force
+        while !Task.isCancelled {
+            let fallback = current
+            if mustForce {
+                invalidate()
+                mustForce = false
+            } else if let current {
+                return VaultLinkLoadResult(index: current, notesLoaded: true, tagsLoaded: true)
             }
+
+            let startRevision = revision
+            if let existing = inFlight, existing.revision == startRevision {
+                if let result = await existing.task.value { return result }
+                if revision != startRevision { continue }
+                return nil
+            }
+
+            let task = makeLoadTask(reader: reader, targetRevision: startRevision, fallback: fallback)
+            inFlight = (startRevision, task)
+            if let result = await task.value { return result }
+            if revision != startRevision { continue }
+            return nil
         }
-        let targetRevision = revision
-        let task = Task<VaultLinkIndex?, Never> { [weak self] in
+        return nil
+    }
+
+    private func makeLoadTask(
+        reader: any NotesReading,
+        targetRevision: Int,
+        fallback: VaultLinkIndex?
+    ) -> Task<VaultLinkLoadResult?, Never> {
+        Task<VaultLinkLoadResult?, Never> { [weak self] in
             let notes: [NoteSummary]
             var notesOk = true
             do {
@@ -226,7 +253,7 @@ final class VaultLinkIndexStore {
                 notes = []
                 notesOk = false
             }
-            guard !Task.isCancelled else { return nil }
+            guard !Task.isCancelled, let self, self.revision == targetRevision else { return nil }
 
             let tags: [TagSummary]?
             do {
@@ -236,27 +263,38 @@ final class VaultLinkIndexStore {
                 Log.storage.error("the vault's tag colours could not be read")
                 tags = nil
             }
-            guard !Task.isCancelled else { return nil }
+            guard !Task.isCancelled, self.revision == targetRevision else { return nil }
 
-            let built = await Task.detached(priority: .userInitiated) {
-                if let tags {
-                    return VaultLinkIndex.build(notes: notes, tags: tags)
-                }
-                if let fallback {
-                    return fallback.replacingNotes(notes)
-                }
-                return VaultLinkIndex.build(notes: notes, tags: [])
-            }.value
-            guard !Task.isCancelled, let self else { return built }
-            if self.revision == targetRevision {
-                if notesOk, tags != nil {
-                    self.current = built
-                }
-                if self.inFlight?.revision == targetRevision { self.inFlight = nil }
+            let built = await Self.buildDetached(notes: notes, tags: tags, fallback: fallback)
+            guard !Task.isCancelled, self.revision == targetRevision else { return nil }
+
+            let result = VaultLinkLoadResult(index: built, notesLoaded: notesOk, tagsLoaded: tags != nil)
+            if notesOk, tags != nil {
+                self.current = built
             }
-            return built
+            if self.inFlight?.revision == targetRevision { self.inFlight = nil }
+            return result
         }
-        inFlight = (targetRevision, task)
-        return await task.value
+    }
+
+    private static func buildDetached(
+        notes: [NoteSummary],
+        tags: [TagSummary]?,
+        fallback: VaultLinkIndex?
+    ) async -> VaultLinkIndex {
+        let detached = Task.detached(priority: .userInitiated) {
+            if let tags {
+                return VaultLinkIndex.build(notes: notes, tags: tags)
+            }
+            if let fallback {
+                return fallback.replacingNotes(notes)
+            }
+            return VaultLinkIndex.build(notes: notes, tags: [])
+        }
+        return await withTaskCancellationHandler {
+            await detached.value
+        } onCancel: {
+            detached.cancel()
+        }
     }
 }

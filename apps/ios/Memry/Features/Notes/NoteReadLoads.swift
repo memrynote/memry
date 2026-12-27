@@ -137,9 +137,9 @@ extension NoteReadViewModel {
         if let linkIndexStore {
             guard force || !vaultNotesLoaded || !vaultTagsLoaded else { return }
             guard let fresh = await linkIndexStore.load(using: reader, force: force) else { return }
-            linkIndex = fresh
-            vaultNotesLoaded = true
-            vaultTagsLoaded = true
+            linkIndex = fresh.index
+            vaultNotesLoaded = fresh.notesLoaded
+            vaultTagsLoaded = fresh.tagsLoaded
             return
         }
         if force || !vaultNotesLoaded {

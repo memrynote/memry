@@ -193,7 +193,11 @@ struct LensSavePipeline {
         let saved = await saveToExistingNote(
             id: noteId, destination: destination, payload: payload, detachAllOnFailure: true
         )
-        if case .failure = saved { try? await notes.deleteNote(id: noteId) }
+        if case .failure = saved {
+            try? await notes.deleteNote(id: noteId)
+        } else {
+            NotificationCenter.default.post(name: NoteReadViewModel.vaultChanged, object: nil)
+        }
         return saved
     }
 }

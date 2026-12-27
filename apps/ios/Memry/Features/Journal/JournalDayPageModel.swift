@@ -225,13 +225,26 @@ final class JournalDayPages {
 
     func model(for date: String) -> JournalDayPageModel? { models[date] }
 
-    /// Builds `date`'s page once.
+    /// Builds `date`'s page once, and reloads `store.days[date]` if the day
+    /// was evicted while the screen was covered.
     func build(_ date: String, store: JournalStore) async {
-        guard models[date] == nil, !building.contains(date) else { return }
+        if models[date] != nil {
+            if !store.hasRead(date) { _ = await store.loadDay(date) }
+            return
+        }
+        guard !building.contains(date) else { return }
         building.insert(date)
         defer { building.remove(date) }
         if let model = await JournalDayPageModel.make(store: store, date: date) {
             models[date] = model
+        }
+    }
+
+    /// Reloads any day in `window` that was evicted from `store.days` while
+    /// the Day screen was covered by another route, tab switch, or modal.
+    func restoreEvicted(in window: [String], store: JournalStore) async {
+        for day in window where !store.hasRead(day) {
+            _ = await store.loadDay(day)
         }
     }
 

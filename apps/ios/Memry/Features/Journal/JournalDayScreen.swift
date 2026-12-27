@@ -71,10 +71,22 @@ struct JournalDayScreen: View {
         .onChange(of: date) { _, day in
             selection = day
             titleCollapsed = false
-            pages.keep(Self.window(around: day))
+            let window = Self.window(around: day)
+            pages.keep(window)
             registerActiveWindow(around: day)
+            Task { await pages.restoreEvicted(in: window, store: store) }
         }
-        .onAppear { registerActiveWindow(around: date) }
+        .onAppear {
+            registerActiveWindow(around: date)
+            let window = Self.window(around: date)
+            let currentDate = date
+            Task {
+                await pages.restoreEvicted(in: window, store: store)
+                if store.reminders[currentDate] == nil {
+                    await store.loadReminders(currentDate)
+                }
+            }
+        }
         .onDisappear {
             store.releaseActiveDays(owner: leaseId)
             store.releaseActiveReminders(owner: leaseId)
