@@ -231,4 +231,34 @@ describe('Shared settings and vault hooks deduplication & invalidation', () => {
     })
     expect(getVaultStoreCount()).toBe(1)
   })
+
+  it('does not block initial load when status listener never goes live, and catches up if it goes live after initial read', async () => {
+    let resolveListen: ((unlisten: () => void) => void) | null = null
+    vi.mocked(events.vaultStatusChangedEvent.listen).mockImplementationOnce(
+      () =>
+        new Promise<() => void>((resolve) => {
+          resolveListen = resolve
+        })
+    )
+    vi.mocked(commands.vaultGetStatus)
+      .mockResolvedValueOnce(makeStatus(null, false))
+      .mockResolvedValueOnce(makeStatus('/vault-after-gap', true))
+
+    render(<VaultConsumer index={0} />)
+
+    // Initial load settles immediately even though `listen()` has not resolved yet.
+    await waitFor(() => {
+      expect(screen.getByTestId('vault-0')).toHaveTextContent('false|none|Journal')
+    })
+    expect(commands.vaultGetStatus).toHaveBeenCalledTimes(1)
+
+    // Once `listen()` finally goes live, a single catch-up read picks up the missed transition.
+    await act(async () => {
+      resolveListen?.(() => {})
+    })
+    await waitFor(() => {
+      expect(screen.getByTestId('vault-0')).toHaveTextContent('true|/vault-after-gap|Journal')
+    })
+    expect(commands.vaultGetStatus).toHaveBeenCalledTimes(2)
+  })
 })

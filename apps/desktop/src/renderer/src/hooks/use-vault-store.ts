@@ -73,7 +73,9 @@ let inFlightConfig: { promise: Promise<VaultConfig>; revision: number } | null =
 let configRevision = 0
 
 let backendCleanups: Array<() => void> | null = null
-let statusListenerReady: Promise<void> | null = null
+let statusListenerLive = false
+let statusReadCompletedBeforeListenerLive = false
+let statusEventReceived = false
 let recoveryClearTimer: ReturnType<typeof setTimeout> | undefined
 let globalDetachToken = 0
 
@@ -96,21 +98,36 @@ function detachBackendListeners(): void {
   if (!backendCleanups) return
   for (const stop of backendCleanups) stop()
   backendCleanups = null
-  statusListenerReady = null
+  statusListenerLive = false
+  statusReadCompletedBeforeListenerLive = false
+  statusEventReceived = false
   clearTimeout(recoveryClearTimer)
   recoveryClearTimer = undefined
 }
 
 function attachBackendListeners(): void {
   if (backendCleanups) return
-  const ready = Promise.withResolvers<void>()
-  statusListenerReady = ready.promise
+  statusListenerLive = false
+  statusReadCompletedBeforeListenerLive = false
+  statusEventReceived = false
   backendCleanups = [
     onVaultStatusEvent(
       (next) => {
+        statusEventReceived = true
         broadcastStatus(next)
       },
-      () => ready.resolve()
+      () => {
+        statusListenerLive = true
+        if (statusReadCompletedBeforeListenerLive && !statusEventReceived) {
+          statusReadCompletedBeforeListenerLive = false
+          void vaultService
+            .getStatus()
+            .then((vaultStatus) => {
+              if (backendCleanups) broadcastStatus(vaultStatus)
+            })
+            .catch((err: unknown) => log.warn('Post-listen vault status refresh failed', err))
+        }
+      }
     ),
     onVaultIndexProgress(() => {
       // Progress is tracked in status.indexProgress
@@ -227,11 +244,13 @@ function broadcastStatus(next: VaultStatus): void {
 
 function ensureSharedStatus(): Promise<VaultStatus> {
   if (inFlightStatus) return inFlightStatus
-  const waitForListener = statusListenerReady ?? Promise.resolve()
-  const promise = waitForListener
-    .then(() => vaultService.getStatus())
+  const promise = vaultService
+    .getStatus()
     .then((vaultStatus) => {
       if (inFlightStatus === promise) inFlightStatus = null
+      if (!statusListenerLive) {
+        statusReadCompletedBeforeListenerLive = true
+      }
       broadcastStatus(vaultStatus)
       return vaultStatus
     })
