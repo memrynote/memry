@@ -8,7 +8,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
-use memry_core::api::errors::{StorageError, TransportError};
+use memry_core::api::errors::{ApiError, StorageError, TransportError};
 use memry_core::protocol::envelope::EnvelopeError;
 use memry_core::protocol::http::{ClientIdentity, HttpClient};
 use memry_core::protocol::types::Declaration;
@@ -19,10 +19,13 @@ use memry_core::storage::migrations::{self, DATA_MIGRATIONS};
 use memry_core::sync::body_debt;
 use memry_core::sync::body_heal;
 use memry_core::sync::body_pull::{BodyPull, CrdtCipher, PackEntrySeed, PackSeed, PackedUpdate};
-use memry_core::sync::first_sync::{FirstSync, FirstSyncLimits, META_FIRST_SYNC_RECONCILED};
+use memry_core::sync::first_sync::{
+    FirstSync, FirstSyncError, FirstSyncLimits, META_FIRST_SYNC_COMPLETED,
+    META_FIRST_SYNC_RECONCILED,
+};
 use memry_core::sync::first_sync_store::read_meta;
 use memry_core::sync::outbox::{self, Change};
-use memry_core::sync::pull::{PullLoop, RecordCipher};
+use memry_core::sync::pull::{PullError, PullLoop, RecordCipher};
 use memry_core::sync::store::BARE_TOMBSTONE_ITEM_TYPE;
 use rusqlite::trace::{TraceEvent, TraceEventCodes};
 use rusqlite::{Connection, StatementStatus, params};
@@ -146,6 +149,24 @@ fn crdt_docs_without_delete_uses_outbox_item_index_and_scopes_by_item_type() {
         .expect("crdt journal dead");
         outbox::enqueue(&tx, &Change::delete("journal", "j2026-01-02"), NOW_MS)
             .expect("del journal");
+        // Dual-carrier journal days (#5730): cross-spelling note/journal deletes must also
+        // exclude the document so a delete can never overtake its body updates (§A.2).
+        outbox::enqueue(
+            &tx,
+            &Change::crdt_update("note", "j2026-01-03", vec![7]),
+            NOW_MS,
+        )
+        .expect("crdt note on dual-carrier day");
+        outbox::enqueue(&tx, &Change::delete("journal", "j2026-01-03"), NOW_MS)
+            .expect("del journal on dual-carrier day");
+        outbox::enqueue(
+            &tx,
+            &Change::crdt_update("journal", "j2026-01-04", vec![8]),
+            NOW_MS,
+        )
+        .expect("crdt journal on dual-carrier day");
+        outbox::enqueue(&tx, &Change::delete("note", "j2026-01-04"), NOW_MS)
+            .expect("del note on dual-carrier day");
         tx.commit().expect("commit");
     }
 
@@ -172,6 +193,14 @@ fn crdt_docs_without_delete_uses_outbox_item_index_and_scopes_by_item_type() {
         assert!(
             !docs.iter().any(|id| id == "j2026-01-02"),
             "deleted journal excluded"
+        );
+        assert!(
+            !docs.iter().any(|id| id == "j2026-01-03"),
+            "dual-carrier note CRDT + journal delete excluded (#5730)"
+        );
+        assert!(
+            !docs.iter().any(|id| id == "j2026-01-04"),
+            "dual-carrier journal CRDT + note delete excluded (#5730)"
         );
 
         let plan = &plans[0].1;
@@ -735,14 +764,17 @@ impl RecordCipher for DummyRecordCipher {
     }
 }
 
+#[derive(Clone, Copy)]
 enum ManifestMode {
     PaginatedWithCrossPageUpdate,
     LegacySinglePageNoNextCursor,
     StalledCursor,
+    MalformedNonIntegerNextCursor,
+    InfiniteAdvancingCursor,
 }
 
 struct ManifestReconcileTransport {
-    mode: ManifestMode,
+    mode: Mutex<ManifestMode>,
     urls: Mutex<Vec<String>>,
     pulled_ids: Mutex<Vec<String>>,
 }
@@ -775,7 +807,8 @@ impl Transport for ManifestReconcileTransport {
                 .find_map(|p| p.strip_prefix("cursor="))
                 .and_then(|v| v.parse().ok())
                 .unwrap_or(0);
-            let resp = match self.mode {
+            let mode = *self.mode.lock().unwrap();
+            let resp = match mode {
                 ManifestMode::PaginatedWithCrossPageUpdate => match cursor {
                     0 => {
                         let items: Vec<Json> = (1..=1000)
@@ -784,7 +817,7 @@ impl Transport for ManifestReconcileTransport {
                         json!({ "items": items, "serverTime": 1, "nextCursor": 1000 })
                     }
                     1000 => {
-                        // n5 was updated between pages (new cursor 2005 > 5); n2001 is brand new.
+                        // n5 was updated between pages (new cursor 2005 > 5).
                         let mut items: Vec<Json> = (1001..=2000)
                             .map(|c| json!({"id": format!("n{c}"), "type": "note", "version": 1, "modifiedAt": c, "serverCursor": c}))
                             .collect();
@@ -803,8 +836,16 @@ impl Transport for ManifestReconcileTransport {
                     let items = vec![
                         json!({"id": "n1", "type": "note", "version": 1, "modifiedAt": 1, "serverCursor": 1}),
                     ];
-                    // nextCursor == 0 fails to advance past cursor 0!
                     json!({ "items": items, "serverTime": 1, "nextCursor": 0 })
+                }
+                ManifestMode::MalformedNonIntegerNextCursor => {
+                    let items = vec![
+                        json!({"id": "n1", "type": "note", "version": 1, "modifiedAt": 1, "serverCursor": 1}),
+                    ];
+                    json!({ "items": items, "serverTime": 1, "nextCursor": "not-an-int" })
+                }
+                ManifestMode::InfiniteAdvancingCursor => {
+                    json!({ "items": [], "serverTime": 1, "nextCursor": cursor + 1 })
                 }
             };
             return Ok(json_ok(&resp));
@@ -831,11 +872,15 @@ fn json_ok(body: &Json) -> HttpResponse {
     }
 }
 
-async fn run_reconcile_case(
+fn build_reconcile_fixture(
     mode: ManifestMode,
     held_count: usize,
     extra_held: &[(&str, i64)],
-) -> (Vec<String>, Vec<String>, Option<String>, usize) {
+) -> (
+    crate::support::ScratchDb,
+    Arc<ManifestReconcileTransport>,
+    FirstSync,
+) {
     let db = scratch_data_db("reconcile-paginated");
     let extras: Vec<(String, i64)> = extra_held
         .iter()
@@ -866,10 +911,16 @@ async fn run_reconcile_case(
             )
             .map_err(sf)?;
         }
-        tx.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('first_sync.record_packs', '1')", [])
-            .map_err(sf)?;
-        tx.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('first_sync.body_packs', '1')", [])
-            .map_err(sf)?;
+        tx.execute(
+            "INSERT OR REPLACE INTO meta (key, value) VALUES ('first_sync.record_packs', '1')",
+            [],
+        )
+        .map_err(sf)?;
+        tx.execute(
+            "INSERT OR REPLACE INTO meta (key, value) VALUES ('first_sync.body_packs', '1')",
+            [],
+        )
+        .map_err(sf)?;
         tx.execute(
             "INSERT OR REPLACE INTO sync_cursors (scope, cursor, updated_at) VALUES ('record', '2500', ?1)",
             params![NOW_MS],
@@ -881,7 +932,7 @@ async fn run_reconcile_case(
     .expect("seed held");
 
     let transport = Arc::new(ManifestReconcileTransport {
-        mode,
+        mode: Mutex::new(mode),
         urls: Mutex::new(Vec::new()),
         pulled_ids: Mutex::new(Vec::new()),
     });
@@ -903,20 +954,16 @@ async fn run_reconcile_case(
         Arc::new(DummyCrdtCipher),
     ));
     let fs = FirstSync::new(pull, bodies, db.clone()).with_limits(FirstSyncLimits::ALL);
-    let report = fs.run(NOW_MS).await.expect("reconcile run");
-    let reconciled = db
-        .call_blocking(|conn| read_meta(conn, META_FIRST_SYNC_RECONCILED))
-        .expect("read meta");
-    let urls = transport.urls.lock().unwrap().clone();
-    let pulled = transport.pulled_ids.lock().unwrap().clone();
-    (urls, pulled, reconciled, report.reconcile_requests)
+    (db, transport, fs)
 }
 
 #[tokio::test]
-async fn reconcile_paginates_manifest_dedups_cross_page_updates_and_handles_legacy_and_stall() {
+async fn reconcile_paginates_manifest_dedups_cross_page_updates_and_fails_closed_on_bad_cursors() {
     // 1. Multi-page with cross-page update of n5 (cursor 5 -> 2005): only n5 must be pulled.
-    let (urls, pulled, reconciled, reqs) =
-        run_reconcile_case(ManifestMode::PaginatedWithCrossPageUpdate, 2000, &[]).await;
+    let (db, transport, fs) =
+        build_reconcile_fixture(ManifestMode::PaginatedWithCrossPageUpdate, 2000, &[]);
+    let report = fs.run(NOW_MS).await.expect("paginated reconcile");
+    let urls = transport.urls.lock().unwrap().clone();
     let manifest_urls: Vec<&String> = urls
         .iter()
         .filter(|u| u.contains("/sync/manifest"))
@@ -924,35 +971,138 @@ async fn reconcile_paginates_manifest_dedups_cross_page_updates_and_handles_lega
     assert_eq!(manifest_urls.len(), 2);
     assert!(manifest_urls[0].ends_with("/sync/manifest?limit=1000&cursor=0"));
     assert!(manifest_urls[1].ends_with("/sync/manifest?limit=1000&cursor=1000"));
-    assert_eq!(pulled, vec!["n5"]);
-    assert_eq!(reconciled.as_deref(), Some("1"));
-    assert_eq!(reqs, 3); // 2 manifest pages + 1 pull for n5
+    assert_eq!(*transport.pulled_ids.lock().unwrap(), vec!["n5"]);
+    assert_eq!(
+        db.call_blocking(|c| read_meta(c, META_FIRST_SYNC_RECONCILED))
+            .unwrap()
+            .as_deref(),
+        Some("1")
+    );
+    assert!(
+        db.call_blocking(|c| read_meta(c, META_FIRST_SYNC_COMPLETED))
+            .unwrap()
+            .is_some()
+    );
+    assert_eq!(report.reconcile_requests, 3); // 2 manifest pages + 1 pull for n5
 
     // 2. Legacy server omitting nextCursor finishes in 1 page with zero pulls.
-    let (urls, pulled, reconciled, reqs) =
-        run_reconcile_case(ManifestMode::LegacySinglePageNoNextCursor, 3, &[]).await;
-    let manifest_urls: Vec<&String> = urls
+    let (db, transport, fs) =
+        build_reconcile_fixture(ManifestMode::LegacySinglePageNoNextCursor, 3, &[]);
+    let report = fs.run(NOW_MS).await.expect("legacy reconcile");
+    let manifest_count = transport
+        .urls
+        .lock()
+        .unwrap()
         .iter()
         .filter(|u| u.contains("/sync/manifest"))
-        .collect();
-    assert_eq!(manifest_urls.len(), 1);
-    assert!(pulled.is_empty());
-    assert_eq!(reconciled.as_deref(), Some("1"));
-    assert_eq!(reqs, 1);
-
-    // 3. Stalled cursor does not loop, does not mark unseen held rows stale, and leaves
-    //    META_FIRST_SYNC_RECONCILED unset so a later pass retries.
-    let (urls, pulled, reconciled, reqs) =
-        run_reconcile_case(ManifestMode::StalledCursor, 1, &[("unseen_pack_row", 99)]).await;
-    let manifest_urls: Vec<&String> = urls
-        .iter()
-        .filter(|u| u.contains("/sync/manifest"))
-        .collect();
-    assert_eq!(manifest_urls.len(), 1);
-    assert!(
-        pulled.is_empty(),
-        "stalled manifest must not treat unseen rows as stale"
+        .count();
+    assert_eq!(manifest_count, 1);
+    assert!(transport.pulled_ids.lock().unwrap().is_empty());
+    assert_eq!(
+        db.call_blocking(|c| read_meta(c, META_FIRST_SYNC_RECONCILED))
+            .unwrap()
+            .as_deref(),
+        Some("1")
     );
-    assert_eq!(reconciled, None, "stalled reconcile must stay due");
-    assert_eq!(reqs, 1);
+    assert_eq!(report.reconcile_requests, 1);
+
+    // 3. Stalled cursor fails closed: neither META_FIRST_SYNC_RECONCILED nor
+    //    META_FIRST_SYNC_COMPLETED is written, and a resumed run completes cleanly.
+    let (db, transport, fs) =
+        build_reconcile_fixture(ManifestMode::StalledCursor, 3, &[("unseen_pack_row", 99)]);
+    let err = fs.run(NOW_MS).await.expect_err("stalled cursor must fail");
+    assert!(
+        matches!(
+            err,
+            FirstSyncError::Pull {
+                source: PullError::Api {
+                    source: ApiError::MalformedResponse { .. }
+                }
+            }
+        ),
+        "expected MalformedResponse, got {err:?}"
+    );
+    assert!(transport.pulled_ids.lock().unwrap().is_empty());
+    assert_eq!(
+        db.call_blocking(|c| read_meta(c, META_FIRST_SYNC_RECONCILED))
+            .unwrap(),
+        None,
+        "reconcile must stay due after stalled cursor"
+    );
+    assert_eq!(
+        db.call_blocking(|c| read_meta(c, META_FIRST_SYNC_COMPLETED))
+            .unwrap(),
+        None,
+        "first sync must NOT mark completed after stalled manifest"
+    );
+    // Once server recovers, resuming first sync retries reconcile and completes.
+    *transport.mode.lock().unwrap() = ManifestMode::LegacySinglePageNoNextCursor;
+    fs.run(NOW_MS).await.expect("resumed reconcile succeeds");
+    assert_eq!(
+        db.call_blocking(|c| read_meta(c, META_FIRST_SYNC_RECONCILED))
+            .unwrap()
+            .as_deref(),
+        Some("1")
+    );
+    assert!(
+        db.call_blocking(|c| read_meta(c, META_FIRST_SYNC_COMPLETED))
+            .unwrap()
+            .is_some()
+    );
+
+    // 4. Malformed non-integer nextCursor fails closed without marking completed.
+    let (db, _transport, fs) =
+        build_reconcile_fixture(ManifestMode::MalformedNonIntegerNextCursor, 1, &[]);
+    let err = fs
+        .run(NOW_MS)
+        .await
+        .expect_err("malformed nextCursor must fail");
+    assert!(
+        matches!(
+            err,
+            FirstSyncError::Pull {
+                source: PullError::Api {
+                    source: ApiError::MalformedResponse { .. }
+                }
+            }
+        ),
+        "expected MalformedResponse, got {err:?}"
+    );
+    assert_eq!(
+        db.call_blocking(|c| read_meta(c, META_FIRST_SYNC_COMPLETED))
+            .unwrap(),
+        None
+    );
+
+    // 5. Never-ending advancing cursor hits MAX_MANIFEST_PAGES cap and fails closed.
+    let (db, transport, fs) =
+        build_reconcile_fixture(ManifestMode::InfiniteAdvancingCursor, 1, &[]);
+    let err = fs
+        .run(NOW_MS)
+        .await
+        .expect_err("infinite pagination must hit page cap");
+    assert!(
+        matches!(
+            err,
+            FirstSyncError::Pull {
+                source: PullError::Api {
+                    source: ApiError::MalformedResponse { .. }
+                }
+            }
+        ),
+        "expected MalformedResponse, got {err:?}"
+    );
+    let manifest_calls = transport
+        .urls
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|u| u.contains("/sync/manifest"))
+        .count();
+    assert_eq!(manifest_calls, 10_000);
+    assert_eq!(
+        db.call_blocking(|c| read_meta(c, META_FIRST_SYNC_COMPLETED))
+            .unwrap(),
+        None
+    );
 }

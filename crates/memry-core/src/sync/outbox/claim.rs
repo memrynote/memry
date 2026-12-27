@@ -266,13 +266,18 @@ pub fn crdt_docs(conn: &Connection) -> Result<Vec<String>, StorageError> {
 
 /// Every document with a CRDT row queued and no delete row queued: those a
 /// flush may hold back without its delete overtaking its body (§A.2).
+///
+/// Matches both `note` and `journal` delete spellings so dual-carrier journal
+/// days (#5730) cannot push a `journal` delete ahead of a `note`-typed body
+/// update (or vice versa), while ignoring unrelated non-document types that
+/// share an `item_id`.
 pub fn crdt_docs_without_delete(conn: &Connection) -> Result<Vec<String>, StorageError> {
     let mut statement = conn
         .prepare_cached(
             "SELECT DISTINCT body.item_id FROM outbox body
               WHERE body.op = ?1 AND NOT EXISTS (
                     SELECT 1 FROM outbox gone
-                     WHERE gone.item_type = body.item_type
+                     WHERE gone.item_type IN ('note', 'journal')
                        AND gone.item_id = body.item_id
                        AND gone.op = ?2)",
         )

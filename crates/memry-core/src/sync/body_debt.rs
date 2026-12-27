@@ -297,7 +297,7 @@ fn stored(conn: &Connection) -> Result<Vec<(String, Backoff)>, StorageError> {
 /// its body must not come back (§7.15).
 pub(crate) fn is_deleted_document(conn: &Connection, doc_id: &str) -> Result<bool, StorageError> {
     conn.prepare_cached(
-        "SELECT 1 FROM sync_items WHERE item_id = ?1 AND deleted_at IS NOT NULL
+        "SELECT 1 FROM sync_items WHERE item_id = ?1 AND +deleted_at IS NOT NULL
            AND item_type IN ('note', 'journal', ?2)",
     )
     .and_then(|mut stmt| stmt.query_row(params![doc_id, BARE_TOMBSTONE_ITEM_TYPE], |_| Ok(())))
