@@ -19,9 +19,9 @@
  */
 
 import type React from 'react'
-import { useEffect, useReducer } from 'react'
+import { cloneElement, isValidElement, useEffect, useReducer } from 'react'
 import { describe, it, expect, vi, beforeEach, beforeAll } from 'vitest'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query'
 import { I18nextProvider } from 'react-i18next'
@@ -179,13 +179,30 @@ vi.mock('@/components/note-tree-dialogs', () => ({
 }))
 
 // Radix renders menu content only once opened through a real pointer stack.
-// Flattening it keeps every row's menu in the DOM, so a row can be located and
-// its own items clicked directly. Both trees import this same module.
+// Forwarding onContextMenu lets both the per-row plain tree and the hoisted
+// virtualized tree resolve the right-clicked row cleanly.
 vi.mock('@/components/ui/context-menu', () => ({
   ContextMenu: ({ children }: { children: React.ReactNode }) => (
-    <div data-testid="row">{children}</div>
+    <div data-testid="context-menu-root">{children}</div>
   ),
-  ContextMenuTrigger: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+  ContextMenuTrigger: ({
+    children,
+    onContextMenu
+  }: {
+    children: React.ReactNode
+    onContextMenu?: (e: React.MouseEvent) => void
+  }) => {
+    if (isValidElement<{ onContextMenu?: (e: React.MouseEvent) => void }>(children)) {
+      const existing = children.props.onContextMenu
+      return cloneElement(children, {
+        onContextMenu: (e: React.MouseEvent) => {
+          onContextMenu?.(e)
+          existing?.(e)
+        }
+      })
+    }
+    return <>{children}</>
+  },
   ContextMenuContent: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
   ContextMenuItem: ({ children, onClick }: { children: React.ReactNode; onClick?: () => void }) => (
     <button type="button" onClick={onClick}>
@@ -318,8 +335,16 @@ const renderTree = () =>
 const folderRows = (name: string): HTMLElement[] =>
   screen
     .queryAllByText(name)
-    .map((el) => el.closest('[data-testid="row"]'))
+    .map((el) => el.closest('[data-tree-node-id]'))
     .filter((el): el is HTMLElement => el !== null)
+
+const openRowMenu = (row: HTMLElement): HTMLElement => {
+  const triggerTarget = row.querySelector<HTMLElement>('[data-row-id]') ?? row
+  fireEvent.contextMenu(triggerTarget)
+  const menuRoot = row.closest('[data-testid="context-menu-root"]')
+  expect(menuRoot).not.toBeNull()
+  return menuRoot as HTMLElement
+}
 
 /** Open the inline rename input on `name`'s row and commit `nextName`. */
 const renameFolderTo = async (name: string, nextName: string): Promise<void> => {
@@ -327,7 +352,8 @@ const renameFolderTo = async (name: string, nextName: string): Promise<void> => 
   const rows = folderRows(name)
   expect(rows).toHaveLength(1)
 
-  await user.click(within(rows[0]).getByRole('button', { name: /^rename$/i }))
+  const menuRoot = openRowMenu(rows[0])
+  await user.click(within(menuRoot).getByRole('button', { name: /^rename$/i }))
 
   const input = screen.getByRole('textbox', { name: /rename/i })
   // The input focuses itself a frame after mounting; typing before that lands
@@ -345,7 +371,8 @@ const deleteFolderNamed = async (name: string): Promise<void> => {
   const rows = folderRows(name)
   expect(rows).toHaveLength(1)
 
-  await user.click(within(rows[0]).getByRole('button', { name: /^delete$/i }))
+  const menuRoot = openRowMenu(rows[0])
+  await user.click(within(menuRoot).getByRole('button', { name: /^delete$/i }))
   await user.click(await screen.findByTestId('confirm-delete'))
   await waitFor(() => expect(screen.queryByTestId('confirm-delete')).toBeNull())
 }
@@ -470,7 +497,8 @@ describe('folder rename → rename → delete', () => {
       })
       const user = userEvent.setup()
 
-      await user.click(within(folderRows('Projcts')[0]).getByRole('button', { name: /^delete$/i }))
+      const menuRoot = openRowMenu(folderRows('Projcts')[0])
+      await user.click(within(menuRoot).getByRole('button', { name: /^delete$/i }))
       await user.click(await screen.findByTestId('confirm-delete'))
 
       await waitFor(() => expect(mocks.toastError).toHaveBeenCalledWith('Failed to delete folder'))

@@ -76,11 +76,23 @@ export function orderFolderEntries(
   folders: FolderNode[],
   notes: NoteListItem[]
 ): FolderEntry[] {
-  const folderEntries = folders.map((folder): FolderEntry => ({ type: 'folder', folder }))
-  const noteEntries = notes.map((note): FolderEntry => ({ type: 'note', note }))
-  const grouped = tree.notesFirst
-    ? [...noteEntries, ...folderEntries]
-    : [...folderEntries, ...noteEntries]
+  const grouped: FolderEntry[] = []
+
+  if (tree.notesFirst) {
+    for (let i = 0; i < notes.length; i++) {
+      grouped.push({ type: 'note', note: notes[i] })
+    }
+    for (let i = 0; i < folders.length; i++) {
+      grouped.push({ type: 'folder', folder: folders[i] })
+    }
+  } else {
+    for (let i = 0; i < folders.length; i++) {
+      grouped.push({ type: 'folder', folder: folders[i] })
+    }
+    for (let i = 0; i < notes.length; i++) {
+      grouped.push({ type: 'note', note: notes[i] })
+    }
+  }
 
   const mixed = tree.mixedOrder
   if (!mixed?.levels.has(parentPath)) return grouped
@@ -96,6 +108,10 @@ interface BaseVirtualItem {
   id: string
   level: number
   isLast: boolean
+  /** Total sibling items at this item's level (1-indexed ARIA `aria-setsize`). */
+  setSize: number
+  /** 1-indexed position among siblings at this level (ARIA `aria-posinset`). */
+  posInSet: number
 }
 
 /**
@@ -174,46 +190,114 @@ export function countTreeItems(tree: TreeStructure): number {
  */
 export function flattenTree(tree: TreeStructure, expandedIds: Set<string>): TreeVirtualItem[] {
   const items: TreeVirtualItem[] = []
+  const mixedLevels = tree.mixedOrder?.levels
+  const notesFirst = Boolean(tree.notesFirst)
 
   /**
    * Recursively process a folder and its contents
    */
-  function processFolder(folder: FolderNode, level: number, isLast: boolean): void {
+  function processFolder(
+    folder: FolderNode,
+    level: number,
+    isLast: boolean,
+    setSize: number,
+    posInSet: number
+  ): void {
     const folderId = `folder-${folder.path}`
     const hasChildren = folder.children.length > 0 || folder.notes.length > 0
     const isExpanded = expandedIds.has(folderId)
 
-    // Add the folder item
     items.push({
       id: folderId,
       type: 'folder',
       folder,
       level,
       isLast,
+      setSize,
+      posInSet,
       hasChildren,
       isExpanded
     })
 
     if (isExpanded && hasChildren) {
-      processEntries(
-        orderFolderEntries(tree, folder.path, folder.children, folder.notes),
-        level + 1
-      )
+      processLevel(folder.path, folder.children, folder.notes, level + 1)
     }
   }
 
-  function processEntries(entries: FolderEntry[], level: number): void {
-    entries.forEach((entry, index) => {
-      const isLast = index === entries.length - 1
-      if (entry.type === 'folder') {
-        processFolder(entry.folder, level, isLast)
-      } else {
-        items.push({ id: entry.note.id, type: 'note', note: entry.note, level, isLast })
+  function processLevel(
+    parentPath: string,
+    folders: FolderNode[],
+    notes: NoteListItem[],
+    level: number
+  ): void {
+    const setSize = folders.length + notes.length
+    if (setSize === 0) return
+
+    if (mixedLevels?.has(parentPath)) {
+      const entries = orderFolderEntries(tree, parentPath, folders, notes)
+      for (let i = 0; i < entries.length; i++) {
+        const entry = entries[i]
+        const isLast = i === entries.length - 1
+        const posInSet = i + 1
+        if (entry.type === 'folder') {
+          processFolder(entry.folder, level, isLast, setSize, posInSet)
+        } else {
+          items.push({
+            id: entry.note.id,
+            type: 'note',
+            note: entry.note,
+            level,
+            isLast,
+            setSize,
+            posInSet
+          })
+        }
       }
-    })
+      return
+    }
+
+    if (notesFirst) {
+      const lastNoteIndex = notes.length - 1
+      const noFolders = folders.length === 0
+      for (let i = 0; i < notes.length; i++) {
+        const note = notes[i]
+        items.push({
+          id: note.id,
+          type: 'note',
+          note,
+          level,
+          isLast: noFolders && i === lastNoteIndex,
+          setSize,
+          posInSet: i + 1
+        })
+      }
+      const lastFolderIndex = folders.length - 1
+      for (let i = 0; i < folders.length; i++) {
+        processFolder(folders[i], level, i === lastFolderIndex, setSize, notes.length + i + 1)
+      }
+    } else {
+      const lastFolderIndex = folders.length - 1
+      const noNotes = notes.length === 0
+      for (let i = 0; i < folders.length; i++) {
+        processFolder(folders[i], level, noNotes && i === lastFolderIndex, setSize, i + 1)
+      }
+      const lastNoteIndex = notes.length - 1
+      for (let i = 0; i < notes.length; i++) {
+        const note = notes[i]
+        items.push({
+          id: note.id,
+          type: 'note',
+          note,
+          level,
+          isLast: i === lastNoteIndex,
+          setSize,
+          posInSet: folders.length + i + 1
+        })
+      }
+    }
   }
 
-  processEntries(orderFolderEntries(tree, '', tree.folders, tree.rootNotes), 0)
+  processLevel('', tree.folders, tree.rootNotes, 0)
 
   return items
 }
