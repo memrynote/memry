@@ -128,6 +128,10 @@ describe('android scripts', () => {
       rootPackage.scripts['android:spike:editor'],
       'bash apps/android/scripts/connected.sh spike-editor'
     )
+    assert.equal(
+      rootPackage.scripts['android:ios-drift'],
+      'node apps/android/scripts/ios-drift.mjs'
+    )
     assert.match(
       rootPackage.scripts['android:conformance'],
       /apps\/android\/scripts\/connected\.sh/

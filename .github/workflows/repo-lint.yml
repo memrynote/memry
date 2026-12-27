@@ -9,6 +9,7 @@ name: Repo lint
 on:
   pull_request:
     paths:
+      - 'apps/android/**'
       - 'apps/sync-server/**'
       - 'apps/marketing-emails/**'
       - 'apps/docs/**'

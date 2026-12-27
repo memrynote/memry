@@ -1,6 +1,6 @@
 # Android guide
 
-This directory owns the native Android app, a Jetpack Compose shell over the Rust core in [crates](../../crates/AGENTS.md). [ADR 0002](./0002-android-app.md) records the decision. The app targets parity with the iOS app at commit `c7b590c2f6`. When Android and iOS disagree on product behavior, iOS is right. When iOS and desktop disagree, desktop is right until Kaan says otherwise. `DESIGN.md` outranks the current code of any app.
+This directory owns the native Android app, a Jetpack Compose shell over the Rust core in [crates](../../crates/AGENTS.md). [ADR 0002](./0002-android-app.md) and its dated amendment [ADR 0003](./0003-android-phone-parity.md) record the architecture and phone parity baseline. The app targets compact phone parity with the iOS app at baseline commit `1e78c36f61de14c1502a6d155df30e3d4d88edd3` (`c7b590c2f6` is the historical reference for older step notes). That baseline is a target, not a claim of verified parity. When Android and iOS disagree on product behavior, compact iOS is right. When iOS and desktop disagree, desktop is right until Kaan says otherwise. `DESIGN.md` outranks the current code of any app.
 
 ## Ownership
 
@@ -38,9 +38,17 @@ This directory owns the native Android app, a Jetpack Compose shell over the Rus
 
 The S09 editor architecture spike outcome is `undecided`: Candidate A (`BasicTextField` over `TextFieldState` with leading `U+200B` sentinel) passed contract rules 1–7 and M1/M2/M4/M5/M6/M7/M8/M9(c,d,f)/M10 on API 31 and API 37 but failed M3 due to Compose `1.12.1`'s `AndroidPlatformTextInputSession` `StopInput`/`SessionMutex` vsync race, while Candidate B (`EditText` in `AndroidView`) passed M3 with zero IME drops but crashed Rule 7 and M6 in Compose `1.12.1`'s `SlotWriter.moveSlotGapTo` when `LazyColumn`'s `contentType = { block.kind }` changed in place (and failed M2 and M9(c) on API 31), and both hit debug emulator fling jank in M9(b) under host load. Step 18 (#4568) remains blocked pending Kaan's choice between relaxing a gate or testing Compose `1.13.0`; see [apps/android/SpikeEvidence/S09-editor/S09-editor-architecture.md](./SpikeEvidence/S09-editor/S09-editor-architecture.md).
 
+## Parity tracking
+
+- [apps/android/parity/phone-inventory.md](./parity/phone-inventory.md) is the single reviewable inventory of compact phone entry points and reconciled drift from `c7b590c2f6` through `1e78c36f61`. Do not turn it into a second progress board; GitHub sub-issues of #4550 hold task state.
+- Before landing any Android feature PR, run `pnpm android:ios-drift -- --base 1e78c36f61 --target <pr-base-sha> --out /tmp/ios-drift.md` (requiring full git history), recheck the paths your feature touches, update the matching rows in `apps/android/parity/phone-inventory.md` with the Android entry point and state, and link the matching parity tests or walkthrough evidence in the PR.
+- Split mixed commits by behavior. Exclude a tablet-only branch only with source evidence of a width or size-class guard, and never skip an epic by label.
+- Keep sync protocol references on `apps/docs/src/architecture/sync-protocol.md` and `packages/contracts`; never create or reference a root `docs/` directory.
+
 ## Play internal testing
 
-- Debug builds talk to staging and release builds talk to production. A release build signs in to real accounts and reads production data, so agents build and run debug only. The one exception is Step 52 (#4602)'s end-to-end proof on the Play build, which Kaan approves each time.
+- Android uses two backend environments across three build types. `debug` (`com.memrynote.app.debug`) and minified `staging` (`com.memrynote.app.staging`) talk to staging, while the Play-signed `release` build (`com.memrynote.app`) talks to production.
+- A release build signs in to real accounts and reads production data, so agents build and run staging builds (`debug` and `staging`) only and keep staging billing tests separate from Play installs. The one exception is Step 52 (#4602)'s end-to-end proof on the Play build, which Kaan approves each time.
 - An upload to any Play track counts as a release: ask Kaan before each one.
 - A change the Android app depends on in the sync server reaches Play testers only after a production sync-server deploy.
 
