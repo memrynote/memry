@@ -398,7 +398,8 @@
     "composer": {
       "currentNote": "โน้ตปัจจุบัน",
       "removeAttachment": "นำ {label} ออก",
-      "placeholder": "สั่ง memrynote ได้ทุกเรื่อง… พิมพ์ @ เพื่อกล่าวถึงโน้ต งาน และกิจกรรม",
+      "placeholder": "ถามได้เลย หรือพิมพ์ @ เพื่อกล่าวถึง",
+      "add": "เพิ่มในข้อความ",
       "send": "ส่ง",
       "connectedTools": "เครื่องมือที่เชื่อมต่อ",
       "connectTool": "เชื่อมต่อ {tool}",
@@ -431,7 +432,6 @@
         "local": "ในเครื่อง"
       },
       "access": {
-        "vaultOnly": "เฉพาะคลังข้อมูล",
         "computerAccess": "เข้าถึงคอมพิวเตอร์"
       },
       "webSearch": {
@@ -444,14 +444,13 @@
         "search": "ค้นหาโมเดล…",
         "useCustom": "ใช้ “{query}”",
         "localEmpty": "ไม่พบโมเดล ตรวจสอบการตั้งค่า",
-        "localSetup": "ตั้งค่าในหน้าการตั้งค่า…",
         "cliSetup": "ตรวจไม่พบ ตั้งค่าในหน้าการตั้งค่า…",
-        "runtimeUnavailable": "เอเจนต์ใช้งานไม่ได้ เปิดการตั้งค่า…"
+        "runtimeUnavailable": "เอเจนต์ใช้งานไม่ได้ เปิดการตั้งค่า…",
+        "addProvider": "เชื่อมต่อผู้ให้บริการรายอื่น"
       },
       "settings": {
         "effort": "ระดับความพยายาม"
       },
-      "includeCurrentNote": "รวมโน้ตปัจจุบัน",
       "chooseModel": "เลือกโมเดล",
       "claudeSettings": {
         "reasoning": {
@@ -459,7 +458,6 @@
           "medium": "ปานกลาง",
           "high": "สูง",
           "extraHigh": "สูงพิเศษ",
-          "extraHighDefault": "สูงพิเศษ (ค่าเริ่มต้น)",
           "max": "สูงสุด"
         }
       },
@@ -467,21 +465,16 @@
         "reasoning": {
           "low": "ต่ำ",
           "medium": "ปานกลาง",
-          "mediumDefault": "ปานกลาง (ค่าเริ่มต้น)",
           "high": "สูง",
           "extraHigh": "สูงพิเศษ"
         }
       },
       "localSettings": {
         "reasoning": {
-          "defaultLabel": "ค่าเริ่มต้น",
           "default": "ความลึกเริ่มต้น",
           "high": "สูง",
           "max": "สูงสุด"
         }
-      },
-      "permissions": {
-        "access": "การเข้าถึง"
       },
       "modelSettingsLabel": "การตั้งค่าโมเดลของเอเจนต์: {model} {settings}",
       "queue": {

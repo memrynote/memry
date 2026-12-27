@@ -55,16 +55,13 @@ async function proposeEdit(page: Page): Promise<NoteView> {
 }
 
 /**
- * Turns off "Include current note": with it on, the open note rides along as an attachment, and
+ * Removes the open note's chip: with it on, the note rides along as an attachment, and
  * `agent_send_turn` still refuses attachments (`src-tauri/src/commands/agent_chat.rs`, #3545).
  */
 async function excludeCurrentNote(page: Page): Promise<void> {
-  await page.getByTestId('agent-model-trigger').click()
-  const item = page.getByRole('menuitem', { name: /Include current note/ })
-  await item.click()
-  await expect(item.getByRole('switch')).toHaveAttribute('aria-checked', 'false')
-  await item.press('Escape')
-  await expect(item).toHaveCount(0)
+  const chips = page.getByTestId('agent-composer-chips')
+  await chips.getByRole('button', { name: 'Remove Agent review note' }).click()
+  await expect(chips).toHaveCount(0)
 }
 
 function diffMark(kind: 'add' | 'del'): string {

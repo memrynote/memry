@@ -398,7 +398,8 @@
     "composer": {
       "currentNote": "Kasalukuyang tala",
       "removeAttachment": "Alisin ang {label}",
-      "placeholder": "Gawin ang kahit ano gamit ang memrynote… @ para banggitin ang mga tala, gawain, at kaganapan",
+      "placeholder": "Magtanong, o i-type ang @ para magbanggit",
+      "add": "Idagdag sa mensahe",
       "send": "Ipadala",
       "connectedTools": "Mga nakakonektang tool",
       "connectTool": "Ikonekta ang {tool}",
@@ -431,7 +432,6 @@
         "local": "Lokal"
       },
       "access": {
-        "vaultOnly": "Vault lang",
         "computerAccess": "Access sa computer"
       },
       "webSearch": {
@@ -444,14 +444,13 @@
         "search": "Maghanap ng mga modelo…",
         "useCustom": "Gamitin ang “{query}”",
         "localEmpty": "Walang nakitang modelo — tingnan ang Mga setting",
-        "localSetup": "I-set up sa Mga setting…",
         "cliSetup": "Hindi nakita — i-set up sa Mga setting…",
-        "runtimeUnavailable": "Hindi available ang agent — buksan ang Mga setting…"
+        "runtimeUnavailable": "Hindi available ang agent — buksan ang Mga setting…",
+        "addProvider": "Magkonekta ng ibang provider"
       },
       "settings": {
         "effort": "Lalim ng pag-iisip"
       },
-      "includeCurrentNote": "Isama ang kasalukuyang tala",
       "chooseModel": "Pumili ng modelo",
       "claudeSettings": {
         "reasoning": {
@@ -459,7 +458,6 @@
           "medium": "Katamtaman",
           "high": "Mataas",
           "extraHigh": "Napakataas",
-          "extraHighDefault": "Napakataas (default)",
           "max": "Pinakamataas"
         }
       },
@@ -467,21 +465,16 @@
         "reasoning": {
           "low": "Mababa",
           "medium": "Katamtaman",
-          "mediumDefault": "Katamtaman (default)",
           "high": "Mataas",
           "extraHigh": "Napakataas"
         }
       },
       "localSettings": {
         "reasoning": {
-          "defaultLabel": "Default",
           "default": "Default na lalim",
           "high": "Mataas",
           "max": "Max"
         }
-      },
-      "permissions": {
-        "access": "Pag-access"
       },
       "modelSettingsLabel": "Mga setting ng modelo ng agent: {model}, {settings}",
       "queue": {

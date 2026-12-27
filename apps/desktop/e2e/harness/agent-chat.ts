@@ -69,16 +69,20 @@ export async function sendAgentPrompt(page: Page, text: string): Promise<void> {
   await expect(composer).toHaveText('')
 }
 
-/** Picks a model from the composer's settings menu, narrowed by the model search box. */
+/** Picks a model with the search box of the composer's model picker, then closes the picker. */
 export async function selectAgentModel(
   page: Page,
   query: string,
   name: RegExp | string
 ): Promise<void> {
-  await page.getByTestId('agent-model-trigger').click()
-  await page.getByTestId('agent-model-submenu-trigger').click()
-  await page.getByRole('textbox', { name: /search models/i }).fill(query)
-  await page.getByRole('menuitem', { name }).first().click()
+  const trigger = page.getByTestId('agent-model-trigger')
+  await trigger.click()
+  const picker = page.getByTestId('agent-model-picker')
+  await picker.getByRole('button', { name: /search models/i }).click()
+  await picker.getByRole('textbox', { name: /search models/i }).fill(query)
+  await picker.getByRole('radio', { name }).first().click()
+  await trigger.click()
+  await expect(picker).toBeHidden()
 }
 
 export async function enableManualAgentToolApproval(page: Page): Promise<void> {

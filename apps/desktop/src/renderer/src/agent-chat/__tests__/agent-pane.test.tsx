@@ -122,9 +122,7 @@ describe('AgentPane', () => {
 
     renderPane()
 
-    expect(screen.getByRole('textbox')).toHaveAccessibleName(
-      'Do anything with memrynote... @ to mention notes, tasks, and events'
-    )
+    expect(screen.getByRole('textbox')).toHaveAccessibleName('Ask, or type @ to mention')
     expect(screen.queryByText('Start chatting with your vault')).not.toBeInTheDocument()
     expect(screen.queryByText(/claude .*detected and ready/)).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'New conversation' })).not.toBeInTheDocument()
@@ -158,9 +156,7 @@ describe('AgentPane', () => {
 
     renderPane()
 
-    expect(screen.getByRole('textbox')).toHaveAccessibleName(
-      'Do anything with memrynote... @ to mention notes, tasks, and events'
-    )
+    expect(screen.getByRole('textbox')).toHaveAccessibleName('Ask, or type @ to mention')
     expect(screen.queryByText(/claude not found/)).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'New conversation' })).not.toBeInTheDocument()
   })
