@@ -217,6 +217,8 @@ mod crdt_snapshot_batch;
 mod crdt_snapshot_covers_through;
 #[path = "crdt_snapshots.rs"]
 mod crdt_snapshots;
+#[path = "crdt_snapshots_mru_parallel_decode.rs"]
+mod crdt_snapshots_mru_parallel_decode;
 #[path = "crdt_vectors.rs"]
 mod crdt_vectors;
 #[path = "delete_attestation_vectors.rs"]
