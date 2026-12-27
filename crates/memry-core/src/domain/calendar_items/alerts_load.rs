@@ -29,6 +29,11 @@ pub(super) fn load_native_events(
     lower_iso: Option<&str>,
     upper_iso: Option<&str>,
 ) -> Result<Vec<EventCandidate>, StorageError> {
+    let upper_clause = if upper_iso.is_some() {
+        "AND start_at <= ?1"
+    } else {
+        "AND ?1 IS NULL"
+    };
     let mut stmt = conn
         .prepare(&format!(
             "SELECT id, title, location, start_at, end_at, is_all_day, timezone,
@@ -37,7 +42,7 @@ pub(super) fn load_native_events(
                     recurrence_exceptions
                FROM calendar_events
               WHERE deleted_at IS NULL AND archived_at IS NULL AND reminders IS NOT NULL
-                AND (?1 IS NULL OR start_at <= ?1)
+                {upper_clause}
                 AND (?2 IS NULL OR start_at >= ?2 OR end_at >= ?2 OR {IS_SERIES_SQL})"
         ))
         .map_err(failed)?;

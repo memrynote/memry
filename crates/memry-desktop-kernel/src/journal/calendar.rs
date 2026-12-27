@@ -86,7 +86,7 @@ pub fn heatmap(
     journal: &Journal,
     year: u32,
 ) -> Result<Vec<HeatmapEntryView>, NotesError> {
-    let days = measured(open, journal, &year_bounds(year)?)?;
+    let days = measured(open, journal, &year_bounds(year)?, false)?;
     Ok(days
         .into_iter()
         .map(|it| {
@@ -116,7 +116,7 @@ pub fn month_entries(
         format!("{year}-{month:02}-31"),
     );
     let mut entries = Vec::new();
-    for it in measured(open, journal, &bounds)?.into_iter().rev() {
+    for it in measured(open, journal, &bounds, true)?.into_iter().rev() {
         let (preview, tags) = match &it.day.held {
             DayHeld::File(path) => {
                 let file = it.file.unwrap_or_default();
@@ -151,7 +151,7 @@ pub fn year_stats(
     journal: &Journal,
     year: u32,
 ) -> Result<Vec<MonthStatsView>, NotesError> {
-    let counts: Vec<JournalDayCounts> = measured(open, journal, &year_bounds(year)?)?
+    let counts: Vec<JournalDayCounts> = measured(open, journal, &year_bounds(year)?, false)?
         .into_iter()
         .map(|it| JournalDayCounts {
             date: it.day.date,
@@ -192,24 +192,25 @@ pub fn streak_at(
 }
 
 /// The live days in `bounds`, each measured where it is held (the module docs).
+/// Batches every file-backed day's `note_stats` read into one reader-pool query.
 fn measured(
     open: &OpenVault,
     journal: &Journal,
     (from, to): &(String, String),
+    include_tags: bool,
 ) -> Result<Vec<Measured>, NotesError> {
-    let mut out = Vec::new();
-    for day in journal.calendar_days(from, to)? {
+    let days = journal.calendar_days(from, to)?;
+    let file_ids: Vec<String> = days
+        .iter()
+        .filter(|day| matches!(day.held, DayHeld::File(_)))
+        .map(|day| day.id.clone())
+        .collect();
+    let mut stats_by_id = open.search.note_day_stats(file_ids, include_tags)?;
+    let mut out = Vec::with_capacity(days.len());
+    for day in days {
         let (word_count, character_count, file) = match &day.held {
-            DayHeld::File(_) => match open.search.note_stats(&day.id)? {
-                Some(stored) => (
-                    stored.stats.word_count,
-                    stored.stats.character_count,
-                    Some(FileTags {
-                        header_tags: stored.stats.header_tags,
-                        word_count: stored.stats.word_count,
-                        file_hash: stored.file_hash,
-                    }),
-                ),
+            DayHeld::File(_) => match stats_by_id.remove(&day.id) {
+                Some(stored) => (stored.word_count, stored.character_count, stored.file),
                 None => (0, 0, None),
             },
             DayHeld::Record { text } => (

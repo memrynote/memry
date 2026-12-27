@@ -403,15 +403,12 @@ pub struct LargeNoteCandidate {
     meta: NoteMeta,
 }
 
-/// The markdown notes that sync, for [`large_notes`] to measure outside the
-/// database lock. Attachments ride the blob routes, which the plan's per-file
-/// limit governs (`large-notes.ts:36`).
+/// The markdown notes that sync and may meet or exceed the warning threshold
+/// (`file_size IS NULL` or `file_size >= warn_bytes()`), for [`large_notes`]
+/// to measure on disk outside the database lock. Attachments ride the blob
+/// routes, which the plan's per-file limit governs (`large-notes.ts:36`).
 pub fn large_note_candidates(conn: &Connection) -> Result<Vec<LargeNoteCandidate>, StorageError> {
-    Ok(queries::all_notes(conn)?
-        .into_iter()
-        .filter(|(_, meta)| meta.file_type == "markdown" && !meta.local_only)
-        .map(|(id, meta)| LargeNoteCandidate { id, meta })
-        .collect())
+    queries::large_note_candidates(conn, crate::api::large_notes::warn_bytes())
 }
 
 /// `listLargeNotes`: `measure` answers a vault-relative path's file size, or

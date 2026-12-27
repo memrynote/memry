@@ -5,9 +5,50 @@ use std::collections::HashMap;
 
 use rusqlite::{Connection, params};
 
-use super::{NoteMeta, Pushes, Waiting, failed};
+use super::{LargeNoteCandidate, NoteMeta, Pushes, Waiting, failed};
 use crate::api::errors::StorageError;
 use crate::sync::outbox::OP_CRDT_UPDATE;
+
+/// Live syncing markdown notes whose cached `file_size` is `NULL` (unmeasured)
+/// or at least `min_file_size`, read via two disjoint range seeks on
+/// `idx_note_files_md_size` so healthy vaults avoid scanning `note_files` or
+/// `stat()`ing thousands of small markdown files.
+pub(super) fn large_note_candidates(
+    conn: &Connection,
+    min_file_size: i64,
+) -> Result<Vec<LargeNoteCandidate>, StorageError> {
+    let mut statement = conn
+        .prepare_cached(
+            "SELECT f.note_id, COALESCE(n.title, j.date, ''), f.path
+               FROM note_files f
+               LEFT JOIN notes n ON n.id = f.note_id
+               LEFT JOIN journal_entries j ON j.id = f.note_id
+              WHERE f.file_type = 'markdown' AND f.local_only = 0 AND f.file_size IS NULL
+                AND n.deleted_at IS NULL AND j.deleted_at IS NULL
+             UNION ALL
+             SELECT f.note_id, COALESCE(n.title, j.date, ''), f.path
+               FROM note_files f
+               LEFT JOIN notes n ON n.id = f.note_id
+               LEFT JOIN journal_entries j ON j.id = f.note_id
+              WHERE f.file_type = 'markdown' AND f.local_only = 0 AND f.file_size >= ?1
+                AND n.deleted_at IS NULL AND j.deleted_at IS NULL",
+        )
+        .map_err(failed)?;
+    let rows = statement
+        .query_map(params![min_file_size], |row| {
+            Ok(LargeNoteCandidate {
+                id: row.get(0)?,
+                meta: NoteMeta {
+                    title: row.get(1)?,
+                    path: row.get(2)?,
+                    file_type: "markdown".to_owned(),
+                    local_only: false,
+                },
+            })
+        })
+        .map_err(failed)?;
+    rows.collect::<Result<_, _>>().map_err(failed)
+}
 
 /// Live notes and journal days with a file row.
 pub(super) fn all_notes(conn: &Connection) -> Result<HashMap<String, NoteMeta>, StorageError> {
