@@ -61,7 +61,7 @@
 
 use std::fs;
 use std::io::{self, ErrorKind};
-use std::path::{Component, Path};
+use std::path::Path;
 
 use memry_core::domain::app_settings::SettingsChange;
 use memry_core::domain::folders::valid_path;
@@ -70,7 +70,7 @@ use memry_core::domain::notes::app_move::AppMoved;
 use super::error::{NotesError, SCOPE};
 use super::folders::{respells_a_sibling, tree_filter, vault_folder};
 use super::moves::{Named, OnDisk, disk_spelling, folder_on_disk, identity_failed, plain_folders};
-use super::owed_moves::keeps_kind_followed;
+use super::owed_moves::keeps_kind_followed_for;
 use super::service::NotesService;
 use crate::journal::folder_follow::follow_moved_journal;
 use crate::journal::folder_follow::followed_journal_folder;
@@ -80,7 +80,6 @@ use crate::vault::app_move::on_disk;
 use crate::vault::config::settings::JournalFollow;
 use crate::vault::config::{VaultConfig, read_vault_config, read_vault_config_strict};
 use crate::vault::consumer::identity::IdentityCtx;
-use crate::vault::consumer::rows::Lane;
 use crate::vault::consumer::{Applied, MoveKind};
 use crate::vault::embeds::Relocated;
 use crate::vault::file_types::FileType;
@@ -88,24 +87,25 @@ use crate::vault::journal_format::JournalDays;
 use crate::vault::journal_format::normalize_journal_folder;
 use crate::vault::journal_rename::{JournalVault, finish_journal_change};
 use crate::vault::move_dir::{self, IncompleteRollback, Step};
-use crate::vault::move_journal::STAGING_PREFIX;
 use crate::vault::path_key::folded_key;
 use crate::vault::watch::filter::WatchFilter;
 
 mod echo;
 pub mod readwise;
 mod shortcuts;
+mod undo;
 
 use echo::TreeRecord;
+use undo::Undo;
 
 /// A note the folder carries, vault-relative paths with `/`.
-struct Carried {
-    note_id: String,
-    old: String,
-    new: String,
-    title: String,
-    markdown: bool,
-    keeps_kind: bool,
+pub(super) struct Carried {
+    pub(super) note_id: String,
+    pub(super) old: String,
+    pub(super) new: String,
+    pub(super) title: String,
+    pub(super) markdown: bool,
+    pub(super) keeps_kind: bool,
 }
 
 impl Carried {
@@ -278,42 +278,57 @@ impl NotesService {
             search: &open.search,
         };
         let mut lane = rows.lane_of(session)?;
-        let mut carried = Vec::new();
-        for (note_id, old) in lane.files().list_paths()? {
-            let Some(rest) = old
+        let rows_under = lane.files().list_folder_move_info(from)?;
+        let mut candidates = Vec::with_capacity(rows_under.len());
+        for info in rows_under {
+            let Some(rest) = info
+                .path
                 .strip_prefix(from)
                 .and_then(|rest| rest.strip_prefix('/'))
             else {
                 continue;
             };
             let new = format!("{to}/{rest}");
-            if lane.check(&note_id, &new).is_err() {
+            if lane.check(&info.note_id, &new).is_err() {
                 return Err(NotesError::NameConflict);
             }
-            let Some(row) = lane.files().by_id(&note_id)? else {
-                continue;
-            };
-            let title = lane
-                .files()
-                .listed_by_id(&note_id)?
-                .map(|listed| listed.title)
-                .unwrap_or_default();
-            let keeps_kind = match follow {
-                Some(Follow { days, .. }) => {
-                    keeps_kind_followed(days, &writer, &note_id, (&old, &new))
-                }
-                None => identity.keeps_kind(&ctx, &note_id, &new),
-            }
-            .map_err(identity_failed)?;
-            carried.push(Carried {
-                markdown: row.file_type == FileType::Markdown.as_str(),
-                note_id,
-                old,
-                new,
-                title,
-                keeps_kind,
-            });
+            candidates.push((info, new));
         }
+        let keeps = match follow {
+            Some(Follow { days, .. }) => candidates
+                .iter()
+                .map(|(info, new)| {
+                    keeps_kind_followed_for(days, info.journal_date.as_deref(), (&info.path, new))
+                })
+                .collect(),
+            None => {
+                let batch: Vec<(&str, &str, Option<&str>)> = candidates
+                    .iter()
+                    .map(|(info, new)| {
+                        (
+                            info.note_id.as_str(),
+                            new.as_str(),
+                            info.journal_date.as_deref(),
+                        )
+                    })
+                    .collect();
+                identity
+                    .keeps_kinds(&ctx, &batch)
+                    .map_err(identity_failed)?
+            }
+        };
+        let carried: Vec<Carried> = candidates
+            .into_iter()
+            .zip(keeps)
+            .map(|((info, new), keeps_kind)| Carried {
+                markdown: info.file_type == FileType::Markdown.as_str(),
+                note_id: info.note_id,
+                old: info.path,
+                new,
+                title: info.title,
+                keeps_kind,
+            })
+            .collect();
         // A pattern with a slash (`vendor/cache`) can ignore a note's new path below a target it
         // does not ignore: the next open would drop that note.
         let filter = WatchFilter::new(read_vault_config(root).exclude_patterns);
@@ -425,93 +440,6 @@ impl NotesService {
     }
 }
 
-/// What a move that did not happen undoes, under the lane.
-struct Undo<'a, 'l> {
-    lane: &'a mut Lane<'l>,
-    writer: &'a memry_core::api::notes_write::NotesWriter,
-    root: &'a Path,
-}
-
-impl Undo<'_, '_> {
-    /// Forgets the folder's and each note's record of the move.
-    fn forget(&mut self, (from, to): (&str, &str), moves: &[(&str, AppMoved<'_>)]) {
-        if let Err(error) = self.lane.forget_folder_move(self.writer, from, to) {
-            tracing::warn!(
-                scope = SCOPE,
-                "the record of an undone folder move waits for the next open: {error}"
-            );
-        }
-        for (note_id, moved) in moves {
-            if let Err(error) =
-                self.lane
-                    .forget_move(self.writer, note_id, moved.old_path, moved.new_path)
-            {
-                tracing::warn!(
-                    scope = SCOPE,
-                    note_id,
-                    "the record of an undone folder move waits for the next open: {error}"
-                );
-            }
-        }
-    }
-
-    /// A rollback that left files in the visible `<name> (incomplete move)` folder: each note
-    /// whose file waits there follows it, so the file is not taken for a new note and the note
-    /// for a removed one. What waits in the hidden staging folder is put back by the next
-    /// open's sweep, its rows untouched.
-    fn keep_aside(
-        &mut self,
-        ctx: &IdentityCtx<'_>,
-        identity: &dyn crate::vault::consumer::identity::NoteIdentity,
-        from: &str,
-        carried: &[Carried],
-        incomplete: &IncompleteRollback,
-    ) {
-        let visible = incomplete.kept.iter().filter(|kept| {
-            kept.file_name()
-                .and_then(|name| name.to_str())
-                .is_some_and(|name| !name.starts_with(STAGING_PREFIX))
-        });
-        let Some(kept) = visible.filter_map(|kept| vault_rel(self.root, kept)).next() else {
-            return;
-        };
-        for note in carried {
-            if fs::symlink_metadata(on_disk(self.root, &note.old)).is_ok() {
-                continue;
-            }
-            let new = format!("{kept}{}", &note.old[from.len()..]);
-            if fs::symlink_metadata(on_disk(self.root, &new)).is_err() {
-                continue;
-            }
-            let keeps_kind = identity
-                .keeps_kind(ctx, &note.note_id, &new)
-                .unwrap_or(false);
-            let moved = AppMoved {
-                old_path: &note.old,
-                new_path: &new,
-                title: None,
-                keeps_kind,
-            };
-            match self
-                .lane
-                .move_by_app(self.writer, &note.note_id, moved.at(self.root))
-            {
-                Ok(()) => self.lane.publish(Applied::Renamed {
-                    note_id: note.note_id.clone(),
-                    old_path: note.old.clone(),
-                    new_path: new,
-                    kind: MoveKind::Moved,
-                }),
-                Err(error) => tracing::error!(
-                    scope = SCOPE,
-                    note_id = note.note_id,
-                    "a note whose file a failed folder move left aside did not follow it: {error}"
-                ),
-            }
-        }
-    }
-}
-
 /// The checks before anything moves (module doc).
 fn check(root: &Path, from: &str, to: &str) -> Result<(), NotesError> {
     if from.is_empty() || to.is_empty() {
@@ -572,18 +500,4 @@ pub(super) fn within(path: &str, root: &str) -> bool {
         || path
             .strip_prefix(root)
             .is_some_and(|rest| rest.starts_with('/'))
-}
-
-/// `path` under `root`, vault-relative with `/`; `None` for one that is not, or not UTF-8.
-fn vault_rel(root: &Path, path: &Path) -> Option<String> {
-    let segments: Option<Vec<&str>> = path
-        .strip_prefix(root)
-        .ok()?
-        .components()
-        .map(|component| match component {
-            Component::Normal(name) => name.to_str(),
-            _ => None,
-        })
-        .collect();
-    segments.map(|segments| segments.join("/"))
 }

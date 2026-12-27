@@ -33,7 +33,7 @@ use crate::shell::file_open::is_plain_segment;
 use crate::vault::config::read_vault_config;
 use crate::vault::file_types::FileType;
 use crate::vault::journal_format::JournalDays;
-use crate::vault::note_file::read_note;
+use crate::vault::note_file::read_note_text;
 
 const SCOPE: &str = "note_links";
 
@@ -222,9 +222,9 @@ impl NoteLinks {
     /// file that cannot be read keeps its backlink with no text: the panel still names the note,
     /// and the log says why.
     fn contexts(&self, path: &str, title: &str, source: &IncomingLink) -> LinkContexts {
-        match read_note(&self.root, path) {
-            Ok(Some(file)) => {
-                let body = split_frontmatter_block(&file.raw).body;
+        match read_note_text(&self.root, path) {
+            Ok(Some(raw)) => {
+                let body = split_frontmatter_block(&raw).body;
                 link_contexts(&strip_markdown_comments(body), title)
             }
             Ok(None) => LinkContexts::default(),

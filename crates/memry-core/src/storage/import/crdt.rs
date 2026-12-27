@@ -2,16 +2,17 @@
 //! queued body pushes, the body sync state and the body debts, and the `note_files` hash that
 //! lets the first write-back put a body that is ahead of its file on disk.
 
+use std::collections::HashSet;
 use std::path::Path;
 use std::sync::Arc;
 
-use rusqlite::{Connection, OpenFlags, OptionalExtension, params};
+use rusqlite::{Connection, OpenFlags, OptionalExtension, params, params_from_iter};
 
 use super::{ImportWriter, failed};
 use crate::api::errors::StorageError;
 use crate::crdt::errors::CrdtError;
 use crate::crdt::{DocumentRegistry, canonical_fragment, update_log};
-use crate::domain::note_files::{self, NoteFileStat, StampMark};
+use crate::domain::note_files::{self, StampMark};
 use crate::domain::owed_file_body;
 use crate::storage::nested_tx;
 use crate::sync::store::RECORD_CURSOR_SCOPE;
@@ -121,45 +122,107 @@ impl ImportWriter {
         rows: &[ImportFileHash],
         now_ms: i64,
     ) -> Result<(), StorageError> {
-        for ahead in [true, false] {
-            let mut stats = Vec::new();
-            for row in rows.iter().filter(|row| row.ahead == ahead) {
-                let file = note_files::by_id(&self.data, &row.note_id)?
-                    .filter(|file| file.file_type == "markdown")
-                    .ok_or_else(|| StorageError::NotFound {
-                        what: format!("markdown note_files row {}", row.note_id),
-                    })?;
-                stats.push(NoteFileStat {
-                    note_id: file.note_id,
-                    path: file.path,
-                    file_type: file.file_type,
-                    mime_type: file.mime_type,
-                    file_size: file.file_size,
-                    content_hash: Some(row.content_hash.clone()),
-                    file_hash: row.file_hash.clone(),
-                    indexed_at: if ahead { now_ms - 1 } else { now_ms },
-                });
+        if rows.is_empty() {
+            return Ok(());
+        }
+        const CHUNK: usize = 500;
+        let tx = nested_tx::begin(&self.data).map_err(failed)?;
+        let mut markdown_ids: HashSet<String> = HashSet::with_capacity(rows.len());
+        let unique_ids: Vec<&str> = {
+            let mut ids: Vec<&str> = rows.iter().map(|row| row.note_id.as_str()).collect();
+            ids.sort_unstable();
+            ids.dedup();
+            ids
+        };
+        for chunk in unique_ids.chunks(CHUNK) {
+            let placeholders = in_placeholders(chunk.len());
+            let mut stmt = tx
+                .prepare(&format!(
+                    "SELECT note_id FROM note_files
+                      WHERE note_id IN ({placeholders}) AND file_type = 'markdown'"
+                ))
+                .map_err(failed)?;
+            let mut found = stmt.query(params_from_iter(chunk.iter())).map_err(failed)?;
+            while let Some(r) = found.next().map_err(failed)? {
+                markdown_ids.insert(r.get(0).map_err(failed)?);
             }
-            let mark = if ahead {
-                StampMark::Kept
-            } else {
-                StampMark::Now
-            };
-            note_files::upsert_stats_as(&self.data, &stats, mark)?;
-            if ahead {
-                // The note_metadata import marked the row at `now_ms`: a later write that put
-                // the stamp back there would make that mark count again.
-                for stat in &stats {
-                    self.data
-                        .execute(
-                            "DELETE FROM note_file_marks WHERE note_id = ?1",
-                            params![stat.note_id],
-                        )
-                        .map_err(failed)?;
+        }
+        for ahead in [true, false] {
+            for row in rows.iter().filter(|row| row.ahead == ahead) {
+                if !markdown_ids.contains(&row.note_id) {
+                    return Err(StorageError::NotFound {
+                        what: format!("markdown note_files row {}", row.note_id),
+                    });
                 }
             }
         }
-        Ok(())
+        {
+            let mut update_file = tx
+                .prepare_cached(
+                    "UPDATE note_files
+                        SET content_hash = ?2, indexed_at = ?3
+                      WHERE note_id = ?1",
+                )
+                .map_err(failed)?;
+            let mut upsert_file_hash = tx
+                .prepare_cached(
+                    "INSERT INTO note_file_hashes (note_id, file_hash) VALUES (?1, ?2)
+                     ON CONFLICT(note_id) DO UPDATE SET file_hash = excluded.file_hash",
+                )
+                .map_err(failed)?;
+            let mut delete_file_hash = tx
+                .prepare_cached("DELETE FROM note_file_hashes WHERE note_id = ?1")
+                .map_err(failed)?;
+            for ahead in [true, false] {
+                let batch: Vec<&ImportFileHash> =
+                    rows.iter().filter(|row| row.ahead == ahead).collect();
+                if batch.is_empty() {
+                    continue;
+                }
+                if ahead {
+                    // Delete marks first: while `content_hash` is still NULL from `put_note_files`,
+                    // migration 0063's `AFTER DELETE` trigger short-circuits without scanning
+                    // `yjs_updates`, and the `UPDATE note_files` below populates `note_body_dirty`
+                    // in a single pass.
+                    for chunk in batch.chunks(CHUNK) {
+                        let placeholders = in_placeholders(chunk.len());
+                        tx.execute(
+                            &format!(
+                                "DELETE FROM note_file_marks WHERE note_id IN ({placeholders})"
+                            ),
+                            params_from_iter(chunk.iter().map(|r| r.note_id.as_str())),
+                        )
+                        .map_err(failed)?;
+                    }
+                    let stamp = now_ms - 1;
+                    for row in &batch {
+                        update_file
+                            .execute(params![row.note_id, row.content_hash, stamp])
+                            .map_err(failed)?;
+                        match row.file_hash.as_deref() {
+                            Some(hash) => upsert_file_hash.execute(params![row.note_id, hash]),
+                            None => delete_file_hash.execute(params![row.note_id]),
+                        }
+                        .map_err(failed)?;
+                    }
+                } else {
+                    // Upsert marks before setting `content_hash` so migration 0063's triggers run
+                    // once against the final mark instead of twice per row.
+                    for row in &batch {
+                        note_files::write_mark(&tx, &row.note_id, now_ms, StampMark::Now)?;
+                        update_file
+                            .execute(params![row.note_id, row.content_hash, now_ms])
+                            .map_err(failed)?;
+                        match row.file_hash.as_deref() {
+                            Some(hash) => upsert_file_hash.execute(params![row.note_id, hash]),
+                            None => delete_file_hash.execute(params![row.note_id]),
+                        }
+                        .map_err(failed)?;
+                    }
+                }
+            }
+        }
+        tx.commit().map_err(failed)
     }
 
     pub fn put_note_body_sync(&mut self, rows: &[ImportBodySync]) -> Result<(), StorageError> {
@@ -313,6 +376,17 @@ pub fn document_state(data_db: &Path, doc_id: &str) -> Result<Option<DocumentSta
         })
     };
     read().map(Some).map_err(crdt_failed)
+}
+
+fn in_placeholders(len: usize) -> String {
+    let mut out = String::with_capacity(len.saturating_mul(2).saturating_sub(1));
+    for i in 0..len {
+        if i > 0 {
+            out.push(',');
+        }
+        out.push('?');
+    }
+    out
 }
 
 fn crdt_failed(error: CrdtError) -> StorageError {
