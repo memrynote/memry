@@ -84,6 +84,12 @@ export interface NoteBodyOptions {
   showVersionHistory: () => void
   /** The note was deleted: typing is not saved. */
   deleted?: boolean
+  /**
+   * True when the live CRDT document owns the editor body (`crdt_open_doc`), so redundant
+   * startup-gap markdown re-reads via `notes_get` are skipped while metadata/fallback paths
+   * stay intact.
+   */
+  crdtBacked?: boolean
   /** A save of the editor's text landed. */
   onSaved?: () => void
 }
@@ -117,7 +123,7 @@ export interface NoteBody {
  * refused save writes nothing: its typing stays pending, and the user is told.
  */
 export function useNoteBody(noteId: string | undefined, options: NoteBodyOptions): NoteBody {
-  const { surface, showVersionHistory, deleted = false } = options
+  const { surface, showVersionHistory, deleted = false, crdtBacked = false } = options
   const { t } = useT('notes')
   const query = useNote(noteId ?? null, { readOnMount: true })
   const { note, isFetching, isFetchedAfterMount } = query
@@ -542,12 +548,16 @@ export function useNoteBody(noteId: string | undefined, options: NoteBodyOptions
 
     // Missed events: dropped ones, and those sent before the listeners went live, after the
     // note's first read (#4270). Before that read answers, the editor has no text to compare.
+    // Skip the startup-gap markdown re-read when CRDT owns the editor body (`crdt_open_doc`
+    // reconciles external edits directly into the Y.Doc, while `onNoteEventsDropped` still
+    // triggers `readAgain('dropped')`).
     const stop = subscribeToEvents(
       [
         (live) => onNoteUpdated(onUpdated, live),
         (live) => onNoteEventsDropped(() => readAgain('dropped'), live)
       ],
       () => {
+        if (crdtBacked) return
         if (seededRef.current?.noteId === noteId) readAgain('startup-gap')
         else readAgainOnSeedRef.current = () => readAgain('startup-gap')
       }
@@ -557,7 +567,7 @@ export function useNoteBody(noteId: string | undefined, options: NoteBodyOptions
       stop()
       readAgainOnSeedRef.current = null
     }
-  }, [noteId, takeContent, outsideText])
+  }, [noteId, crdtBacked, takeContent, outsideText])
 
   // Debounced save on markdown content change
   const onMarkdownChange = useCallback(

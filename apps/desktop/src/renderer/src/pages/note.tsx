@@ -166,6 +166,7 @@ import { useHasOwnNoteLock } from '@/lib/vault-locks-store'
 import { LockedNoteNotice } from '@/components/note/locked-note-notice'
 import { NoteFilesDownloadNotice } from '@/components/note/note-files-download-notice'
 import type { DocReadOnly } from '@/sync/yjs-ipc-provider'
+import { isLocalCrdtDocLive } from '@/sync/collaboration-status'
 import { createLogger } from '@/lib/logger'
 import { markLaunchNoteReadable } from '@/lib/launch-restore'
 import { LocalGraphPanel } from '@/components/graph/local-graph-panel'
@@ -262,6 +263,7 @@ export function NotePage({ noteId }: NotePageProps) {
     surface: 'note-page',
     showVersionHistory: () => dialog.show('versionHistory'),
     deleted: isDeleted,
+    crdtBacked: isLocalCrdtDocLive(noteId),
     onSaved: () => {
       if (isLocalGraphOpen && noteId) {
         void queryClient.invalidateQueries({ queryKey: graphKeys.local(noteId) })

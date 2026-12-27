@@ -26,6 +26,7 @@ import {
 } from './portal/anchor-visibility-plugin'
 import { WIKI_LINK_BROKEN_PLUGIN_KEY, createWikiLinkBrokenPlugin } from './wiki-link-broken-plugin'
 import {
+  CARD_BLOCK_ATTRIBUTE,
   WIKI_LINK_CARD_PLUGIN_KEY,
   SOLE_LINK_ATTRIBUTE,
   createWikiLinkCardPlugin
@@ -418,7 +419,7 @@ describe('incremental wikiLinkBroken and wikiLinkCard plugins', () => {
     )
 
     expect(WIKI_LINK_BROKEN_PLUGIN_KEY.getState(state)?.decorations.find()).toHaveLength(1)
-    expect(WIKI_LINK_CARD_PLUGIN_KEY.getState(state)?.find()).toHaveLength(1)
+    expect(WIKI_LINK_CARD_PLUGIN_KEY.getState(state)?.find()).toHaveLength(2)
 
     // Typing in an unrelated paragraph triggers 0 DecorationSet.create and 0 doc.descendants calls.
     const p40 = findTextPos(state.doc, 'Paragraph line 40')
@@ -444,9 +445,14 @@ describe('incremental wikiLinkBroken and wikiLinkCard plugins', () => {
 
     state = applyTr(state, (tr) => tr.delete(cardLinkPos + 1, cardLinkPos + 7))
     const cardDecos = WIKI_LINK_CARD_PLUGIN_KEY.getState(state)?.find() ?? []
-    expect(cardDecos).toHaveLength(1)
+    expect(cardDecos).toHaveLength(2)
     expect(
       (cardDecos[0] as unknown as { type: { attrs: Record<string, string> } }).type.attrs[
+        CARD_BLOCK_ATTRIBUTE
+      ]
+    ).toBe('medium')
+    expect(
+      (cardDecos[1] as unknown as { type: { attrs: Record<string, string> } }).type.attrs[
         SOLE_LINK_ATTRIBUTE
       ]
     ).toBe('medium')
@@ -459,8 +465,14 @@ describe('incremental wikiLinkBroken and wikiLinkCard plugins', () => {
       })
     )
     const resizedDecos = WIKI_LINK_CARD_PLUGIN_KEY.getState(state)?.find() ?? []
+    expect(resizedDecos).toHaveLength(2)
     expect(
       (resizedDecos[0] as unknown as { type: { attrs: Record<string, string> } }).type.attrs[
+        CARD_BLOCK_ATTRIBUTE
+      ]
+    ).toBe('small')
+    expect(
+      (resizedDecos[1] as unknown as { type: { attrs: Record<string, string> } }).type.attrs[
         SOLE_LINK_ATTRIBUTE
       ]
     ).toBe('small')
