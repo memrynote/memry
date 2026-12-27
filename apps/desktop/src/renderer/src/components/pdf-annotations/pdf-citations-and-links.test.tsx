@@ -1,17 +1,20 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { PdfAnchorMatchResult } from '@memry/contracts/pdf-highlight-anchor'
+import { MEMRY_PDF_HIGHLIGHT_DRAG_MIME } from '@/lib/drag-mime'
 import type {
   PdfHighlight,
   PdfHighlightChangedEvent,
   PdfHighlightReference,
   PdfHighlightUsageView
 } from '@/services/pdf-highlights-service'
+import { useEditorFileUpload } from '@/components/note/content-area/hooks/use-editor-file-upload'
 import { PdfHighlightBlockRenderer } from '@/components/note/content-area/pdf-highlight-block'
 import { PdfHighlightEditorContext } from '@/components/note/content-area/pdf-highlight-editor-context'
 import { PdfHighlightHoverCard } from '@/components/note/content-area/pdf-highlight-hover-card'
 import { PdfAddToNoteDialog } from './pdf-add-to-note-dialog'
+import { PdfHighlightCard } from './pdf-highlight-card'
 import {
   formatPdfHighlightShortCitation,
   parsePdfHighlightBlock,
@@ -39,6 +42,7 @@ const mocks = vi.hoisted(() => ({
   openSettings: vi.fn(),
   toastSuccess: vi.fn(),
   toastError: vi.fn(),
+  toastWarning: vi.fn(),
   resolveReference: vi.fn<(id: string) => Promise<PdfHighlightReference>>(),
   usedIn: vi.fn<(id: string) => Promise<PdfHighlightUsageView>>(),
   relocate: vi.fn(),
@@ -53,6 +57,12 @@ const mocks = vi.hoisted(() => ({
   changedListeners: [] as Array<(event: PdfHighlightChangedEvent) => void>
 }))
 
+vi.mock('react-pdf', () => ({
+  pdfjs: { GlobalWorkerOptions: {} },
+  Document: () => null,
+  Page: () => null
+}))
+
 vi.mock('@memry/i18n/renderer', () => ({
   useT: () => ({
     t: (key: string, params?: Record<string, unknown>) =>
@@ -63,7 +73,8 @@ vi.mock('@memry/i18n/renderer', () => ({
 vi.mock('sonner', () => ({
   toast: Object.assign(vi.fn(), {
     success: mocks.toastSuccess,
-    error: mocks.toastError
+    error: mocks.toastError,
+    warning: mocks.toastWarning
   })
 }))
 
@@ -300,7 +311,7 @@ describe('Linked PDF highlight block (A6, C2, E1, H2, H4, H6)', () => {
     expect(removeBlocks).toHaveBeenCalledWith(['blk-1'])
   })
 
-  it('renders H4 State 1 (Missing PDF) with Locate PDF and Open source note actions', async () => {
+  it('renders H4 State 1 (Missing PDF) when attachment resolves with exists: false or lacks ownerNoteId', async () => {
     const attachmentHighlight = makeHighlight({
       sourceKind: 'attachment',
       sourceId: 'attachments/note-src/missing.pdf',
@@ -312,9 +323,14 @@ describe('Linked PDF highlight block (A6, C2, E1, H2, H4, H6)', () => {
       privacy: 'syncable',
       highlight: attachmentHighlight
     })
-    mocks.notesResolveAttachment.mockResolvedValue(null)
+    // Real AttachmentLocation contract from notes_attachment_resolve when file is absent on disk.
+    mocks.notesResolveAttachment.mockResolvedValue({
+      absolutePath: '/vault/attachments/note-src/missing.pdf',
+      storedFilename: 'missing.pdf',
+      exists: false
+    })
 
-    renderBlock(false)
+    const { unmount } = renderBlock(false)
 
     await screen.findByTestId('pdf-block-missing-pdf')
     expect(screen.getByTestId('pdf-block-locate-pdf-btn')).toBeInTheDocument()
@@ -323,6 +339,21 @@ describe('Linked PDF highlight block (A6, C2, E1, H2, H4, H6)', () => {
     expect(mocks.openTab).toHaveBeenCalledWith(
       expect.objectContaining({ type: 'note', entityId: 'note-src' })
     )
+    unmount()
+
+    // Attachment highlight without an ownerNoteId also enters H4 State 1 instead of claiming active.
+    mocks.resolveReference.mockResolvedValue({
+      status: 'active',
+      privacy: 'syncable',
+      highlight: makeHighlight({
+        sourceKind: 'attachment',
+        sourceId: 'attachments/orphan/missing.pdf',
+        ownerNoteId: null,
+        sourceFilename: 'missing.pdf'
+      })
+    })
+    renderBlock(false)
+    await screen.findByTestId('pdf-block-missing-pdf')
   })
 
   it('renders H4 State 2 (Deleted highlight) without reconstructing deleted text', async () => {
@@ -568,6 +599,7 @@ describe('Deletion impact (E2), privacy controls (H6), Used in (C4), anchor reco
     const { rerender } = render(<PdfUsedInSection highlightId="hl-alpha" variant="popover" />)
 
     const noteBtn = await screen.findByText('Literature Review')
+    expect(screen.getByTestId('pdf-popover-used-in')).toBeInTheDocument()
     expect(screen.getByText('Concept Board')).toBeInTheDocument()
     fireEvent.click(noteBtn)
     expect(mocks.openTab).toHaveBeenCalledWith(
@@ -582,8 +614,84 @@ describe('Deletion impact (E2), privacy controls (H6), Used in (C4), anchor reco
     })
     rerender(<PdfUsedInSection highlightId="hl-secret" variant="popover" />)
     await waitFor(() => {
-      expect(screen.queryByTestId('pdf-used-in-popover')).not.toBeInTheDocument()
+      expect(screen.queryByTestId('pdf-popover-used-in')).not.toBeInTheDocument()
     })
+  })
+
+  it('disables dragging on excluded PDF highlight cards and blocks excluded drops into notes (E6, H6)', () => {
+    const hl = makeHighlight({ sourceFilename: 'Excluded Secrets.pdf', page: 4 })
+    mocks.usedIn.mockResolvedValue({ notes: [], canvases: [], totalCount: 0, redacted: true })
+    const cardBase = {
+      highlight: hl,
+      isSelected: false,
+      pdfDocument: null,
+      sourceKey: 'pdf-1',
+      onJumpToPassage: vi.fn(),
+      onAddToNote: vi.fn(),
+      onRecolor: vi.fn(),
+      onEditComment: vi.fn(),
+      onCopyQuote: vi.fn(),
+      onCopyLink: vi.fn(),
+      onDelete: vi.fn()
+    }
+
+    const { rerender } = render(<PdfHighlightCard {...cardBase} sourcePrivacy="excluded" />)
+    expect(screen.getByTestId('pdf-inspector-card')).toHaveAttribute('draggable', 'false')
+
+    rerender(<PdfHighlightCard {...cardBase} sourcePrivacy="syncable" />)
+    expect(screen.getByTestId('pdf-inspector-card')).toHaveAttribute('draggable', 'true')
+
+    // Even if a drag payload with privacy: 'excluded' reaches the note drop handler, it is rejected
+    // without calling editor.insertBlocks (no filename/page/sourceId leak into CRDT/markdown).
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    const insertBlocks = vi.fn()
+    const editor = {
+      insertBlocks,
+      getTextCursorPosition: () => ({ block: { id: 'blk-target' } })
+    }
+    const { unmount } = renderHook(() =>
+      useEditorFileUpload({
+        editor,
+        noteId: 'note-synced',
+        noteLocalOnly: false,
+        editable: true,
+        containerRef: { current: container },
+        noteIdRef: { current: 'note-synced' },
+        dropTarget: { blockId: 'blk-target', position: 'after' },
+        onDragReset: vi.fn(),
+        fetchNotePath: vi.fn(async () => 'notes/Synced.md')
+      })
+    )
+
+    const excludedPayload = JSON.stringify({
+      id: hl.id,
+      kind: hl.kind,
+      color: hl.color,
+      sourceKind: hl.sourceKind,
+      sourceId: hl.sourceId,
+      ownerNoteId: hl.ownerNoteId,
+      sourceFilename: hl.sourceFilename,
+      page: hl.page,
+      quote: hl.quote,
+      privacy: 'excluded'
+    })
+    const dropEvent = new Event('drop', { bubbles: true, cancelable: true })
+    Object.defineProperty(dropEvent, 'dataTransfer', {
+      value: {
+        files: [],
+        types: [MEMRY_PDF_HIGHLIGHT_DRAG_MIME],
+        getData: (mime: string) => (mime === MEMRY_PDF_HIGHLIGHT_DRAG_MIME ? excludedPayload : '')
+      }
+    })
+    act(() => {
+      container.dispatchEvent(dropEvent)
+    })
+
+    expect(insertBlocks).not.toHaveBeenCalled()
+    expect(mocks.toastWarning).toHaveBeenCalledTimes(1)
+    unmount()
+    container.remove()
   })
 
   it('lets the user confirm an ambiguous anchor candidate or keep unplaced (E4/E5)', async () => {

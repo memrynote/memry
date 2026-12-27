@@ -891,5 +891,40 @@ describe('useWikiLinkSuggestions', () => {
 
       expect(editor.insertInlineContent).not.toHaveBeenCalled()
     })
+
+    it('blocks inserting an excluded PDF highlight even into a local-only note (H6)', async () => {
+      mocks.searchHighlights.mockResolvedValue([
+        {
+          id: 'hl-excluded',
+          kind: 'text',
+          color: 'yellow',
+          sourceKind: 'file_note',
+          sourceId: 'pdf-excluded',
+          ownerNoteId: null,
+          sourceFilename: 'Excluded.pdf',
+          page: 3,
+          quote: 'Excluded text',
+          comment: null
+        }
+      ])
+      mocks.resolveHighlightRef.mockResolvedValue({ status: 'excluded' })
+
+      const editor = { insertInlineContent: vi.fn() }
+      const { result } = renderHook(() =>
+        useWikiLinkSuggestions(editor, undefined, { noteLocalOnly: true })
+      )
+
+      let items = [] as Awaited<ReturnType<typeof result.current.getWikiLinkItems>>
+      await act(async () => {
+        items = await result.current.getWikiLinkItems('Excluded')
+      })
+      const pdfRow = items.find((item) => item.type === 'pdfHighlight')!
+
+      await act(async () => {
+        await result.current.handleWikiLinkSelect(pdfRow)
+      })
+
+      expect(editor.insertInlineContent).not.toHaveBeenCalled()
+    })
   })
 })

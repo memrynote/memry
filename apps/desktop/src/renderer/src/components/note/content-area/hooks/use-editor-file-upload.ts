@@ -384,7 +384,13 @@ export function useEditorFileUpload({
         const insertTarget = dropTarget
         onDragReset()
         if (!editable) return
-        if (highlightPayload.localOnly && !noteLocalOnly) {
+        if (highlightPayload.privacy === 'excluded') {
+          toast.warning(
+            getI18n().getFixedT(null, 'notes')('pdfAnnotations.privacy.excludedReuseBlocked')
+          )
+          return
+        }
+        if (highlightPayload.privacy === 'local_only' && !noteLocalOnly) {
           toast.warning(
             getI18n().getFixedT(null, 'notes')('pdfAnnotations.privacy.localDragBlocked')
           )

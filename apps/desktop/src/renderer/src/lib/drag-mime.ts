@@ -44,6 +44,8 @@ export const MEMRY_TAB_DRAG_MIME = 'application/x-memry-tab'
  */
 export const MEMRY_PDF_HIGHLIGHT_DRAG_MIME = 'application/x-memry-pdf-highlight'
 
+export type PdfHighlightDragPrivacy = 'syncable' | 'local_only' | 'excluded'
+
 export interface PdfHighlightDragPayload {
   readonly id: string
   readonly kind: 'text' | 'area'
@@ -54,7 +56,7 @@ export interface PdfHighlightDragPayload {
   readonly sourceFilename: string
   readonly page: number
   readonly quote: string | null
-  readonly localOnly: boolean
+  readonly privacy: PdfHighlightDragPrivacy
 }
 
 export function setPdfHighlightDragData(
@@ -81,6 +83,16 @@ function parseDragHighlightColor(value: unknown): PdfHighlightDragPayload['color
   }
 }
 
+function parseDragHighlightPrivacy(
+  value: unknown,
+  legacyLocalOnly: unknown
+): PdfHighlightDragPrivacy {
+  if (value === 'excluded' || value === 'local_only' || value === 'syncable') {
+    return value
+  }
+  return legacyLocalOnly === true ? 'local_only' : 'syncable'
+}
+
 export function readPdfHighlightDragData(
   dataTransfer: DataTransfer
 ): PdfHighlightDragPayload | null {
@@ -99,6 +111,7 @@ export function readPdfHighlightDragData(
       sourceFilename,
       page,
       quote,
+      privacy,
       localOnly
     } = parsed
     if (
@@ -120,7 +133,7 @@ export function readPdfHighlightDragData(
       sourceFilename,
       page,
       quote: typeof quote === 'string' ? quote : null,
-      localOnly: localOnly === true
+      privacy: parseDragHighlightPrivacy(privacy, localOnly)
     }
   } catch {
     return null

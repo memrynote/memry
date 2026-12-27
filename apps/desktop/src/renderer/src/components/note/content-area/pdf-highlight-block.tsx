@@ -102,13 +102,13 @@ async function checkBackingPdfExists(highlight: PdfHighlight): Promise<boolean> 
       const file = await notesService.getFile(highlight.sourceId)
       return file !== null
     }
-    if (highlight.ownerNoteId) {
-      const resolved = await notesService
-        .resolveAttachment(highlight.ownerNoteId, highlight.sourceId)
-        .catch(() => null)
-      return resolved !== null
+    if (!highlight.ownerNoteId) {
+      return false
     }
-    return true
+    const resolved = await notesService
+      .resolveAttachment(highlight.ownerNoteId, highlight.sourceId)
+      .catch(() => null)
+    return Boolean(resolved?.exists)
   } catch {
     return false
   }

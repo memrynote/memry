@@ -16,7 +16,7 @@ import { BookOpen, Check, Crop, MessageCircle, Search, X } from '@/lib/icons'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { useT } from '@memry/i18n/renderer'
-import type { PdfHighlight } from '@/services/pdf-highlights-service'
+import type { PdfHighlight, PdfHighlightSourcePrivacyView } from '@/services/pdf-highlights-service'
 import {
   EMPTY_INSPECTOR_FILTER,
   filterHighlights,
@@ -35,7 +35,7 @@ interface PdfHighlightsInspectorProps {
   sourceKey: string
   adaptToTheme?: boolean
   isDarkTheme?: boolean
-  isLocalOnly?: boolean
+  sourcePrivacy?: PdfHighlightSourcePrivacyView | null
   onJumpToPassage: (highlight: PdfHighlight) => void
   onAddToNote: (highlight: PdfHighlight) => void
   onRecoverAnchor?: (highlight: PdfHighlight) => void
@@ -56,7 +56,7 @@ export function PdfHighlightsInspector({
   sourceKey,
   adaptToTheme = false,
   isDarkTheme = false,
-  isLocalOnly = false,
+  sourcePrivacy = null,
   onJumpToPassage,
   onAddToNote,
   onRecoverAnchor,
@@ -316,7 +316,7 @@ export function PdfHighlightsInspector({
                   sourceKey={sourceKey}
                   adaptToTheme={adaptToTheme}
                   isDarkTheme={isDarkTheme}
-                  isLocalOnly={isLocalOnly}
+                  sourcePrivacy={sourcePrivacy}
                   onJumpToPassage={onJumpToPassage}
                   onAddToNote={onAddToNote}
                   onRecoverAnchor={onRecoverAnchor}

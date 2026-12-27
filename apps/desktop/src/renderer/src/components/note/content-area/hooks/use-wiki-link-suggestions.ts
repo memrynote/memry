@@ -444,6 +444,8 @@ export function useWikiLinkSuggestions(
     [editor]
   )
 
+  const noteLocalOnly = options?.noteLocalOnly ?? false
+
   const handleWikiLinkSelect = useCallback(
     async (item: WikiLinkSuggestionItem) => {
       if (!item.target) return
@@ -453,10 +455,16 @@ export function useWikiLinkSuggestions(
         return
       }
 
-      if (item.type === 'pdfHighlight' && !options?.noteLocalOnly) {
+      if (item.type === 'pdfHighlight') {
         try {
           const ref = await pdfHighlightsService.resolveReference(item.highlightId)
-          if (ref.status === 'active' && ref.privacy === 'local_only') {
+          if (ref.status === 'excluded') {
+            toast.warning(
+              getI18n().getFixedT(null, 'notes')('pdfAnnotations.privacy.excludedReuseBlocked')
+            )
+            return
+          }
+          if (ref.status === 'active' && ref.privacy === 'local_only' && !noteLocalOnly) {
             toast.warning(
               getI18n().getFixedT(null, 'notes')('pdfAnnotations.privacy.localWikiLinkBlocked')
             )
@@ -503,7 +511,7 @@ export function useWikiLinkSuggestions(
 
       insertWikiLink(item)
     },
-    [editor, insertWikiLink, onAddName, options?.noteLocalOnly]
+    [editor, insertWikiLink, onAddName, noteLocalOnly]
   )
 
   return { getWikiLinkItems, handleWikiLinkSelect }

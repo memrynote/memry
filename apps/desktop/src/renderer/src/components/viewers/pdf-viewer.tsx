@@ -668,7 +668,7 @@ export function PdfViewer({
               sourceKey={sourceKey}
               adaptToTheme={adaptToTheme}
               isDarkTheme={isDarkTheme}
-              isLocalOnly={controls.sourcePrivacy === 'local_only'}
+              sourcePrivacy={controls.sourcePrivacy}
               onJumpToPassage={handleJumpToHighlight}
               onAddToNote={handleAddHighlightToNote}
               onRecoverAnchor={(highlight) =>

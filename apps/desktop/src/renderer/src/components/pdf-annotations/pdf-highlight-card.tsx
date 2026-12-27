@@ -31,7 +31,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/utils'
 import { useT } from '@memry/i18n/renderer'
-import type { PdfHighlight } from '@/services/pdf-highlights-service'
+import type { PdfHighlight, PdfHighlightSourcePrivacyView } from '@/services/pdf-highlights-service'
 import { PDF_HIGHLIGHT_COLORS, PDF_HIGHLIGHT_PALETTE, type PdfHighlightColor } from './palette'
 import { PdfAreaThumbnail } from './pdf-area-thumbnail'
 import { PdfUsedInSection } from './pdf-used-in-section'
@@ -44,7 +44,7 @@ interface PdfHighlightCardProps {
   sourceKey: string
   adaptToTheme?: boolean
   isDarkTheme?: boolean
-  isLocalOnly?: boolean
+  sourcePrivacy?: PdfHighlightSourcePrivacyView | null
   onJumpToPassage: (highlight: PdfHighlight) => void
   onAddToNote: (highlight: PdfHighlight) => void
   onRecoverAnchor?: (highlight: PdfHighlight) => void
@@ -71,7 +71,7 @@ export function PdfHighlightCard({
   sourceKey,
   adaptToTheme = false,
   isDarkTheme = false,
-  isLocalOnly = false,
+  sourcePrivacy = null,
   onJumpToPassage,
   onAddToNote,
   onRecoverAnchor,
@@ -87,8 +87,13 @@ export function PdfHighlightCard({
   const hasComment = Boolean(highlight.comment && highlight.comment.trim().length > 0)
   const isArea = highlight.kind === 'area'
   const needsRecovery = highlight.anchorState !== 'anchored'
+  const isExcluded = sourcePrivacy === 'excluded'
 
   const handleDragStart = (event: React.DragEvent<HTMLDivElement>) => {
+    if (isExcluded) {
+      event.preventDefault()
+      return
+    }
     setPdfHighlightDragData(event.dataTransfer, {
       id: highlight.id,
       kind: highlight.kind,
@@ -99,7 +104,7 @@ export function PdfHighlightCard({
       sourceFilename: highlight.sourceFilename,
       page: highlight.page,
       quote: highlight.quote,
-      localOnly: isLocalOnly
+      privacy: sourcePrivacy ?? 'syncable'
     })
     event.dataTransfer.setData('text/plain', pdfHighlightUri(highlight.id))
     event.dataTransfer.effectAllowed = 'copy'
@@ -115,15 +120,16 @@ export function PdfHighlightCard({
   return (
     /* oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- draggable card forwards Shift+Enter shortcut to Add-to-note while inner buttons remain focusable */
     <div
-      draggable
-      onDragStart={handleDragStart}
+      draggable={!isExcluded}
+      onDragStart={isExcluded ? undefined : handleDragStart}
       onKeyDown={handleCardKeyDown}
       data-testid="pdf-inspector-card"
       data-highlight-id={highlight.id}
       data-highlight-kind={highlight.kind}
       data-selected={isSelected ? 'true' : 'false'}
       className={cn(
-        'group rounded-lg border p-3 transition-colors cursor-grab active:cursor-grabbing',
+        'group rounded-lg border p-3 transition-colors',
+        !isExcluded && 'cursor-grab active:cursor-grabbing',
         isSelected
           ? 'border-foreground/50 bg-surface-active/70'
           : 'border-border bg-card hover:bg-surface-active/40'
