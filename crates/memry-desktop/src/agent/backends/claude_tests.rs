@@ -73,7 +73,7 @@ fn web_search_adds_the_web_tools_and_keeps_the_vault_scope() {
 }
 
 #[test]
-fn computer_access_takes_the_default_tools_without_an_allow_list() {
+fn computer_access_keeps_vault_tools_allowed_under_dont_ask() {
     let permissions = AgentTurnPermissions {
         access_mode: AgentAccessMode::ComputerAccess,
         web_search_enabled: false,
@@ -94,9 +94,32 @@ fn computer_access_takes_the_default_tools_without_an_allow_list() {
             "/",
             "--permission-mode",
             "dontAsk",
+            "--allowed-tools",
+            "mcp__memry__vault_read_note",
             "--effort",
             "low"
         ]
+    );
+}
+
+#[test]
+fn computer_access_with_web_search_allows_vault_and_web_tools_under_dont_ask() {
+    let permissions = AgentTurnPermissions {
+        access_mode: AgentAccessMode::ComputerAccess,
+        web_search_enabled: true,
+    };
+    let args = strings(claude_args(
+        "low",
+        None,
+        permissions,
+        Some((Path::new("/c.json"), "mcp__memry__vault_read_note")),
+    ));
+    let after = |flag: &str| args[args.iter().position(|arg| arg == flag).unwrap() + 1].clone();
+    assert_eq!(after("--tools"), "default");
+    assert_eq!(after("--permission-mode"), "dontAsk");
+    assert_eq!(
+        after("--allowed-tools"),
+        "mcp__memry__vault_read_note,WebSearch,WebFetch"
     );
 }
 
