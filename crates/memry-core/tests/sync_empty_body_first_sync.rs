@@ -110,13 +110,14 @@ async fn a_server_refusing_every_body_read_holds_the_pass_for_one_pause_budget()
         .await
         .expect_err("every body read is refused");
 
-    // The first probe chunk waits out the whole budget and gives up on the
-    // next refusal; the second chunk and the one document pull find it spent
-    // and give up on their first request. A pass that never waits sends 3.
+    // Streaming bodies_pass probes one chunk before draining it: chunk 1 waits
+    // out the whole budget and gives up on the next refusal (`pauses + 1`
+    // probes), then its first document pull finds the budget spent and fails
+    // immediately without wasting a probe on chunk 2.
     let pauses = MAX_RATE_LIMIT_PAUSES as usize;
     assert_eq!(
         routes.count("/sync/crdt/updates/batch"),
-        pauses + 2,
+        pauses + 1,
         "probes"
     );
     assert_eq!(routes.count("/sync/crdt/snapshot/"), 1, "document pulls");

@@ -672,6 +672,14 @@ impl Server {
             }
             return Some(response(200, &body.to_string()));
         }
+        if url.contains("/sync/crdt/snapshots/batch") {
+            // Simulates a pre-batch server so existing route-batch tests verify
+            // the 404 fallback latch to single-note GET /sync/crdt/snapshot/:id.
+            return Some(response(
+                404,
+                r#"{"error":{"code":"NOT_FOUND","message":"not found"}}"#,
+            ));
+        }
         if let Some(id) = url.split("/sync/crdt/snapshot/").nth(1) {
             if self.snapshot_rate_limits > 0 {
                 self.snapshot_rate_limits -= 1;

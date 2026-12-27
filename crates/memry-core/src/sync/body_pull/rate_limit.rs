@@ -6,9 +6,13 @@
 //! ([`super::BodyPull::wait`], or the bodies pass's queue), so a paused driver
 //! cuts it as it cuts a retry's sleep, and the next request answers the pause.
 
+use std::sync::Mutex;
 use std::time::Duration;
 
+use tokio::time::Instant;
+
 use crate::api::errors::ApiError;
+use crate::protocol::http::HttpClient;
 
 /// The longest `Retry-After` a body read waits out itself. `crdt_pull` is a
 /// sixty-second fixed window, so anything longer is not this limiter and is
@@ -58,6 +62,77 @@ impl RateLimitPauses {
 /// rounded up so the wait never ends early.
 pub(in crate::sync) fn ceil_ms(wait: Duration) -> u64 {
     u64::try_from(wait.as_micros().div_ceil(1_000)).unwrap_or(u64::MAX)
+}
+
+/// Shared 429 cooldown across concurrent body workers (probes, snapshot
+/// batches, and per-doc pulls alike). One worker's 429 pauses every worker
+/// until the window turns and counts once against the pass's `cap`.
+pub(in crate::sync) struct SharedRateLimit {
+    state: Mutex<SharedRateState>,
+    http: std::sync::Arc<HttpClient>,
+}
+
+struct SharedRateState {
+    pauses: RateLimitPauses,
+    paused_until: Option<Instant>,
+}
+
+impl SharedRateLimit {
+    pub(in crate::sync) fn new(cap: u32, http: std::sync::Arc<HttpClient>) -> Self {
+        Self {
+            state: Mutex::new(SharedRateState {
+                pauses: RateLimitPauses::new(cap),
+                paused_until: None,
+            }),
+            http,
+        }
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, SharedRateState> {
+        self.state
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    pub(in crate::sync) fn answered(&self) {
+        self.lock().pauses.answered();
+    }
+
+    /// Waits out any active cooldown set by a sibling worker before issuing a
+    /// request. Sleeps through `HttpClient::sleep_ms` so a paused driver cuts
+    /// the wait immediately.
+    pub(in crate::sync) async fn wait_if_paused(&self) {
+        let mut waited = None;
+        loop {
+            let until = self.lock().paused_until;
+            match until {
+                Some(until) if until > Instant::now() && waited != Some(until) => {
+                    waited = Some(until);
+                    let wait = until.saturating_duration_since(Instant::now());
+                    self.http.sleep_ms(ceil_ms(wait)).await;
+                }
+                _ => return,
+            }
+        }
+    }
+
+    /// Records a 429's cooldown if the pass still has pause budget. Returns
+    /// `true` when the caller should retry after [`Self::wait_if_paused`].
+    pub(in crate::sync) fn record_429(&self, error: &ApiError) -> bool {
+        let mut state = self.lock();
+        let Some(wait) = state.pauses.take(error) else {
+            return false;
+        };
+        let now = Instant::now();
+        let until = now + wait;
+        let held_until = state.paused_until.filter(|held| *held > now);
+        let paused_until = held_until.map_or(until, |held| held.max(until));
+        state.paused_until = Some(paused_until);
+        let waited = paused_until.duration_since(held_until.unwrap_or(now));
+        self.http
+            .paused(u64::try_from(waited.as_millis()).unwrap_or(u64::MAX));
+        true
+    }
 }
 
 #[cfg(test)]
