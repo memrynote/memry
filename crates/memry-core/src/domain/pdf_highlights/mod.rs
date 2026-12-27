@@ -7,6 +7,7 @@
 pub mod anchor;
 pub mod merge;
 pub mod privacy;
+pub mod rebind;
 mod rows;
 pub mod sidecar;
 pub mod types;
@@ -38,6 +39,7 @@ pub use privacy::{
     cancel_pending_for_note, enqueue_active_for_note, is_highlight_local_only, resolve_reference,
     resolve_source_privacy, set_source_local_only, sync_enable_scope_summary,
 };
+pub use rebind::rebind_orphaned_file_note_by_hash;
 pub(crate) use rows::{load_row_raw, row_to_highlight};
 pub use sidecar::{
     PdfSidecarReconcileReport, reconcile_sidecars, resolve_sidecar_dir, source_key,

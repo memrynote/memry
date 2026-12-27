@@ -212,6 +212,28 @@ impl PdfHighlights {
         pdf_highlights::resolve_sidecar_dir(Path::new(&self.directory))
     }
 
+    /// Rebinds sidecar-restored orphaned `file_note` highlights matching
+    /// `source_hash` to the freshly indexed `new_file_id` (desktop-only, not on
+    /// the UniFFI surface).
+    pub fn rebind_orphaned_file_note_by_hash(
+        &self,
+        source_hash: &str,
+        new_file_id: &str,
+    ) -> Result<u32, StorageError> {
+        let sidecar_dir = self.sidecar_dir();
+        let hash = source_hash.to_owned();
+        let file_id = new_file_id.to_owned();
+        self.db.call_blocking(move |conn| {
+            pdf_highlights::rebind_orphaned_file_note_by_hash(
+                conn,
+                Some(&sidecar_dir),
+                &hash,
+                &file_id,
+                now_ms(),
+            )
+        })
+    }
+
     fn refresh_fts_if_index_present(&self, id: &str) {
         let index_path = Path::new(&self.directory).join("index.db");
         if !index_path.is_file() {
