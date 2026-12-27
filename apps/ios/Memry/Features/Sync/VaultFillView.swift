@@ -49,12 +49,8 @@ struct VaultFillView<Content: View>: View {
         self.content = content
     }
 
-    init(
-        model: VaultFillViewModel,
-        registryOutage: Bool? = nil,
-        @ViewBuilder content: @escaping () -> Content
-    ) {
-        self.registryOutage = registryOutage ?? model.registryOutage
+    init(model: VaultFillViewModel, @ViewBuilder content: @escaping () -> Content) {
+        self.registryOutage = model.registryOutage
         _model = State(initialValue: model)
         self.content = content
     }

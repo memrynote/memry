@@ -469,6 +469,46 @@ struct OfflineLaunchTests {
         #expect(filler.attempts == 1)
         #expect(fill.banner == .failure(shown))
     }
+
+    @Test("#8099: outage clearing while firstSync is in flight auto-retries a stale transient failure once")
+    func outageClearingMidFillRetriesTransientFailureOnce() async throws {
+        let filler = GatedFirstSyncFiller()
+        let fill = VaultFillViewModel(filler: filler, registryOutage: true)
+
+        let started = Task { await fill.begin() }
+        await filler.waitForAttempt(1)
+        // Connectivity returns and RegistryNotice clears before the stale offline firstSync returns.
+        await fill.setRegistryOutage(false)
+        filler.release(.failure(SyncError.Api(source: .Transport(source: .Offline))))
+
+        // Stale transient failure auto-retries once and finishes cleanly.
+        await filler.waitForAttempt(2)
+        filler.release(.success(.applied(2)))
+        await started.value
+
+        #expect(filler.attempts == 2)
+        #expect(fill.phase == .filled)
+        #expect(fill.banner == .none)
+    }
+
+    @Test("#8099: outage clearing while firstSync is in flight does not auto-retry a non-outage failure")
+    func outageClearingMidFillDoesNotRetryNonOutageFailure() async throws {
+        let filler = GatedFirstSyncFiller()
+        let fill = VaultFillViewModel(filler: filler, registryOutage: true)
+
+        let started = Task { await fill.begin() }
+        await filler.waitForAttempt(1)
+        await fill.setRegistryOutage(false)
+        filler.release(.failure(SyncError.Locked))
+        await started.value
+
+        #expect(filler.attempts == 1)
+        guard case let .failure(shown) = fill.banner else {
+            Issue.record("expected non-outage failure banner after mid-fill clear")
+            return
+        }
+        #expect(shown.code == ErrorMapping.locked.code)
+    }
 }
 
 /// A registry whose reads wait to be answered, one at a time in the order
@@ -550,6 +590,46 @@ private final class SwitchableFirstSyncFiller: VaultFilling, @unchecked Sendable
             return value.answer
         }
         return try current.get()
+    }
+
+    func pullNoteBody(noteId: String) async throws -> BodyFetchSummary {
+        BodyFetchSummary(updates: 0, baselines: 0, stopped: false)
+    }
+}
+
+private final class GatedFirstSyncFiller: VaultFilling, @unchecked Sendable {
+    private let state = Mutex<(attempts: Int, waiting: CheckedContinuation<Result<FirstSyncSummary, any Error>, Never>?)>((0, nil))
+
+    var attempts: Int { state.withLock { $0.attempts } }
+
+    func waitForAttempt(_ expected: Int) async {
+        for _ in 0..<200 {
+            let ready = state.withLock { $0.attempts >= expected && $0.waiting != nil }
+            if ready { return }
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+    }
+
+    func release(_ result: Result<FirstSyncSummary, any Error>) {
+        state.withLock { current -> CheckedContinuation<Result<FirstSyncSummary, any Error>, Never>? in
+            let next = current.waiting
+            current.waiting = nil
+            return next
+        }?.resume(returning: result)
+    }
+
+    func isFirstSyncComplete() async throws -> Bool { false }
+
+    func firstSync(
+        progress: @escaping @MainActor @Sendable (SyncProgress) -> Void
+    ) async throws -> FirstSyncSummary {
+        let result = await withCheckedContinuation { continuation in
+            state.withLock { current in
+                current.attempts += 1
+                current.waiting = continuation
+            }
+        }
+        return try result.get()
     }
 
     func pullNoteBody(noteId: String) async throws -> BodyFetchSummary {
