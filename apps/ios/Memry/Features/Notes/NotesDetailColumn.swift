@@ -157,7 +157,9 @@ struct NotesDetailColumn: View {
             search: model.searcher,
             open: { router.follow($0, in: slot) },
             openTag: { router.show(.tag($0)) },
-            noteTasks: model.noteTasks
+            noteTasks: model.noteTasks,
+            initialNotes: model.outline?.allNotes ?? [],
+            initialTags: model.tags
         )
         .environment(\.noteInspectorFits, inspectorFits)
         .environment(\.notesPane, NotesPaneContext(router: router, slot: slot))

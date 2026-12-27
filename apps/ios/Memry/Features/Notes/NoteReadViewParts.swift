@@ -288,7 +288,7 @@ struct NotePageLoad: ViewModifier {
             }
             .onReceive(NotificationCenter.default.publisher(for: NoteReadViewModel.titleSaved)) { note in
                 guard note.object as? String == model.route.id else { return }
-                Task { await model.reload() }
+                Task { await model.reload(refreshVault: true) }
             }
             // Another page on this note wrote its body (#4377: a second pane).
             .onReceive(NotificationCenter.default.publisher(for: AnnouncedEdits.bodyChanged)) { note in

@@ -140,7 +140,9 @@ struct NotesListView: View {
                                 search: model.searcher,
                                 open: { path.append($0) },
                                 openTag: { path.append(TagRoute(name: $0)) },
-                                noteTasks: model.noteTasks
+                                noteTasks: model.noteTasks,
+                                initialNotes: model.outline?.allNotes ?? [],
+                                initialTags: model.tags
                             )
                             // A note opened over an open one replaces the path at
                             // the same depth: without its own identity the old

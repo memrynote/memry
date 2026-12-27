@@ -111,6 +111,10 @@ struct JournalNoteBridge: NotesReading, BlockEditing {
         try await reader?.resolveWikiTarget(target)
     }
 
+    func wikiLinkCandidates(query: String, limit: UInt32) async throws -> WikiLinkCandidates? {
+        try await reader?.wikiLinkCandidates(query: query, limit: limit)
+    }
+
     func blocks(id: String) async throws -> [Block]? {
         try await reader?.blocks(id: await dayId(id))
     }

@@ -61,80 +61,48 @@ final class NoteReadViewModel {
 
     private(set) var phase: Phase = .loading
     private(set) var fetch: Fetch = .idle
-    /// A binary note's own file (#5668), or `nil` for a note with a body.
-    /// Read and fetched in `NoteFileRead.swift`.
     var file: NoteFile?
     var fileFetch: Fetch = .idle
-    /// The rendered body. Empty means "nothing to draw", which the screen
-    /// resolves against `preview`: a body that is present and empty, a body
-    /// that was never pulled, and a reader that cannot walk blocks are three
-    /// different facts and only the first two are the note's.
     private(set) var blocks: [Block] = []
-    /// The page editor's `EditorSession.landedWrites`, set by the page.
     @ObservationIgnored var landedWrites: () -> Int = { 0 }
-    /// Promotes the body's text mention tokens after a pull, set by an
-    /// editable page (`NoteEditorViewModel.promoteMentionTokens`); answers
-    /// whether the body changed.
     @ObservationIgnored var promoteMentionTokens: () async -> Bool = { false }
-    /// The writes `blocks` includes: `landedWrites` as it was read (#4738).
     @ObservationIgnored private(set) var blocksGeneration = 0
-    /// The first walk of the blocks has finished, whatever it found.
     private(set) var blocksRead = false
-    /// A walk of the body on screen has answered, present or not (#5507).
     private(set) var blocksWalked = false
-    /// Each table in the body, by the block id of its `table` block.
-    ///
-    /// Read eagerly once the blocks land, rather than lazily while drawing:
-    /// the reader is async and a SwiftUI body is not, and a table that
-    /// appeared a frame late would reflow the note under the reader's eyes.
-    /// A note holds few tables, so the cost is a few local reads.
     private(set) var tables: [String: TableContent] = [:]
-    /// What each attachment-bearing block's `url` binds to.
-    ///
-    /// Keyed by the url the block carries, because that is what the block has
-    /// — an attachment id is what the binding *produces*. Re-read after a
-    /// download so a picture becomes visible **without the note being
-    /// recreated**, which is what FR-045 asks for in as many words.
     private(set) var attachments: [String: BlockAttachment] = [:]
-    /// On-open downloads running or failed, by id; `fetchWaitingAttachments` writes it (#5644).
     var attachmentFetches: [String: AttachmentFetchState] = [:]
-    /// The note's tags and typed properties, or `nil` while they are unread.
-    ///
-    /// `nil` and "read, and it has none" are different: the first draws
-    /// nothing because the answer has not arrived, the second draws nothing
-    /// because there is nothing — and only the first may change on its own.
     private(set) var metadata: NoteMetadata?
-    /// The note's review comments and suggestions (N604), read only, as the
-    /// core read them. Private, so every screen shows `shownComments`.
     private var comments: [ReviewComment] = []
-    /// The review marks as this note shows them, each `visibleText` resolved
-    /// against its text (`ReviewMarkStyle.resolved`): what the Review list
-    /// lists and the body draws. A note with no marks reads no text, so a
-    /// view showing them does not redraw on every body change.
     var shownComments: [ReviewComment] {
         guard !comments.isEmpty else { return [] }
         return ReviewMarkStyle.resolved(comments, in: exportText)
     }
-    /// Each task block's task, by task id, for the row desktop draws.
     private(set) var taskCards: [String: TaskCard] = [:]
     private var hasLoaded = false
-    /// The open's read and walk, which a sync pass's refresh joins rather than
-    /// restarts, which held a large note on `.loading` (#5247). Leaving cancels it.
     @ObservationIgnored private var opening: Task<Void, Never>?
-    /// `opening` has not had the page's own refresh, whose pull follows the
-    /// open's read. A later refresh may follow a pass that applied after it.
     @ObservationIgnored private var openAwaitsRefresh = false
 
     init(
         route: NoteRoute, reader: any NotesReading,
         filler: (any VaultFilling)? = nil, reachability: (any Reachability)? = nil,
-        attachmentURL: @escaping @Sendable (String) -> URL = AttachmentPaths.url(for:)
+        attachmentURL: @escaping @Sendable (String) -> URL = AttachmentPaths.url(for:),
+        initialNotes: [NoteSummary] = [],
+        initialTags: [TagSummary] = []
     ) {
         self.route = route
         self.reader = reader
         self.filler = filler
         self.reachability = reachability
         self.attachmentURL = attachmentURL
+        if !initialNotes.isEmpty {
+            applyVaultNotes(initialNotes)
+            vaultNotesLoaded = true
+        }
+        if !initialTags.isEmpty {
+            applyVaultTags(initialTags)
+            vaultTagsLoaded = true
+        }
     }
 
     /// Fetches this note's body, then re-reads it.
@@ -199,7 +167,7 @@ final class NoteReadViewModel {
         // A binary note has no body to pull: its file is the content.
         if let shown = file?.attachmentId {
             if fileFetch == .idle { await fetchFile() }
-            if stale { await load(quietly: true) }
+            if stale { await load(quietly: true, refreshVault: true) }
             // A peer replaced the file while it was open: fetch the new one now.
             if let now = file?.attachmentId, now != shown { fileFetch = .idle; await fetchFile() }
             return stale
@@ -221,7 +189,7 @@ final class NoteReadViewModel {
                 Log.sync.debug("a note body could not be pulled")
             }
         }
-        if stale { await load(quietly: true) }
+        if stale { await load(quietly: true, refreshVault: true) }
         return stale
     }
 
@@ -303,29 +271,20 @@ final class NoteReadViewModel {
         }
     }
 
-    /// The row's placeholder, matched exactly. An id identifies content and
-    /// reads as noise, so an untitled note says so in words on both screens.
-    /// Every note in this vault, for the wiki-link search (N602).
-    ///
-    /// Read once when the note opens rather than on every keystroke in the
-    /// search field: a vault can hold thousands and the list does not change
-    /// while a menu is open.
-    private(set) var vaultNotes: [NoteSummary] = [] {
-        didSet {
-            vaultTitles = Set(vaultNotes.map { $0.title.lowercased() })
-            vaultPaths = Set(vaultNotes.map { WikiTarget.pathKey(of: $0) })
-        }
-    }
-    private(set) var vaultTitles: Set<String> = []
+    /// Every note in this vault, for link validation and pickers (N602).
+    var vaultNotes: [NoteSummary] = []
+    var vaultTitles: Set<String> = []
     /// Each note's case-folded `folder/title` path, for path-form links.
-    private(set) var vaultPaths: Set<String> = []
+    var vaultPaths: Set<String> = []
+    /// Each note's emoji by lowercased title, cached when `vaultNotes` updates.
+    var vaultNoteIcons: [String: String] = [:]
 
-    /// Every tag's chosen colour, lowercased name to palette name or hex, so
-    /// a chip is the colour desktop draws it. Empty until read, which draws
-    /// each tag in the colour its name hashes to — desktop's own default.
-    private(set) var tagColors: [String: String] = [:]
+    /// Every tag's chosen colour, lowercased name to palette name or hex.
+    var tagColors: [String: String] = [:]
     /// Every tag in the vault, most used first, for the tag field's search.
-    private(set) var vaultTagNames: [String] = []
+    var vaultTagNames: [String] = []
+    @ObservationIgnored var vaultNotesLoaded = false
+    @ObservationIgnored var vaultTagsLoaded = false
 
     /// Loads once per screen. `.task` fires again whenever the view is
     /// re-identified, and re-reading a body costs an FFI crossing and a CRDT
@@ -338,21 +297,59 @@ final class NoteReadViewModel {
     /// What the retry button and every post-edit refresh call. A note already
     /// on screen re-reads in place: dropping to `.loading` would tear down the
     /// page, and with it any sheet open on it (a date picker, the link sheet).
-    func reload() async {
+    /// Plain body edits pass `refreshVault: false` so Return/blur skips
+    /// re-fetching the entire vault's notes and tags.
+    func reload(refreshVault: Bool = false) async {
         if case .ready = phase {
-            await load(quietly: true)
+            await load(quietly: true, refreshVault: refreshVault)
         } else {
-            await load()
+            await load(refreshVault: refreshVault)
         }
     }
 
     /// `quietly` keeps the page on screen, so a post-sync refresh does not flash.
-    private func load(quietly: Bool = false) async {
+    private func load(quietly: Bool = false, refreshVault: Bool = false) async {
         hasLoaded = true
         if !quietly {
             phase = .loading
             // A body that just downloaded waits for its own walk (#5247).
             blocksWalked = false
+        }
+        let generation = landedWrites()
+        do {
+            switch try await reader.openBundle(id: route.id) {
+            case let .loaded(bundle):
+                Log.storage.info("read one note")
+                file = bundle.file
+                phase = .ready(bundle.detail)
+                blocksGeneration = generation
+                blocks = bundle.blocks
+                blocksWalked = true
+                blocksRead = bundle.detail.body.present
+                tables = bundle.tables
+                comments = bundle.comments
+                metadata = bundle.metadata
+                attachments = bundle.attachments
+                taskCards = bundle.taskCards
+                await refreshVaultListsIfNeeded(force: refreshVault)
+                return
+            case .missing:
+                Log.storage.info("a note route resolved to no note")
+                phase = .missing
+                return
+            case .unsupported:
+                break
+            }
+        } catch {
+            if Task.isCancelled {
+                if phase == .loading { hasLoaded = false }
+                return
+            }
+            let mapped = ErrorMapping.userFacing(error)
+            Log.storage.error("this note could not be read", .code(mapped.code))
+            hasLoaded = false
+            phase = .unreadable(mapped)
+            return
         }
         let detail: NoteDetail?
         do {
@@ -377,20 +374,12 @@ final class NoteReadViewModel {
             phase = .missing
             return
         }
-        // No detail at all. A character count is not text, but it is a
-        // measurement of one, and `LogDetail` has no shape that says "the body
-        // was present" without also saying how long it is.
         Log.storage.info("read one note")
         // Before `.ready`, so a binary note never draws as a missing body.
         await loadFile()
         phase = .ready(detail)
         await loadBlocks()
         await loadMetadata()
-        guard let notes = await readVaultNotes() else { return }
-        vaultNotes = notes
-        if let tags = await readVaultTags() {
-            tagColors = tags.colors
-            vaultTagNames = tags.names
-        }
+        await refreshVaultListsIfNeeded(force: refreshVault)
     }
 }

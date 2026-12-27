@@ -29,6 +29,17 @@ import Observation
 // II). There is nowhere to put one: `Log` takes a `StaticString` and a closed
 // `LogDetail`, so a count is the only thing that can be said.
 
+/// Outcome of a single-pass note open bundle read.
+///
+/// Readers backed by the core (`CoreNotesReader`) return `.loaded` or `.missing`
+/// from one CRDT replay; journal bridges and test fakes inherit `.unsupported`
+/// and fall back to individual `read`/`blocks`/`metadata` calls.
+enum NoteBundleRead: Sendable {
+    case unsupported
+    case missing
+    case loaded(NoteReadBundle)
+}
+
 /// One vault's read-only content surface.
 ///
 /// A two-method dependency rather than `Notes` itself, so a test can script an
@@ -119,6 +130,12 @@ protocol NotesReading: Sendable {
     /// The blocks a `memry-portal` definition shows from its source note, and
     /// why it shows none when it cannot. The core resolves; the shell draws.
     func portalSlice(id: String, definitionJson: String) async throws -> PortalSlice
+    /// Single-pass note read bundle: summary, body, file, blocks, tables,
+    /// comments, metadata, attachments and task cards from one CRDT replay.
+    func openBundle(id: String) async throws -> NoteBundleRead
+    /// Vault-backed `[[` wiki-link candidates, matching `wikiLinkCandidates`
+    /// without crossing all vault notes over FFI. `nil` falls back to local ranking.
+    func wikiLinkCandidates(query: String, limit: UInt32) async throws -> WikiLinkCandidates?
 }
 
 extension NotesReading {
@@ -136,6 +153,10 @@ extension NotesReading {
     func portalSlice(id: String, definitionJson: String) async throws -> PortalSlice {
         PortalSlice(status: .missingNote, blocks: [])
     }
+
+    func openBundle(id: String) async throws -> NoteBundleRead { .unsupported }
+
+    func wikiLinkCandidates(query: String, limit: UInt32) async throws -> WikiLinkCandidates? { nil }
 }
 
 /// The production reader: the core's own `Notes`, over the shell's one serial
@@ -269,5 +290,18 @@ struct CoreNotesReader: NotesReading {
     func listDetails() async throws -> [NoteListDetail] {
         let vault = vault
         return try await executor.run { try vault.notes().listDetails() }
+    }
+
+    func openBundle(id: String) async throws -> NoteBundleRead {
+        let vault = vault
+        guard let bundle = try await executor.run({ try vault.notes().openBundle(id: id) }) else {
+            return .missing
+        }
+        return .loaded(bundle)
+    }
+
+    func wikiLinkCandidates(query: String, limit: UInt32) async throws -> WikiLinkCandidates? {
+        let vault = vault
+        return try await executor.run { try vault.notes().wikiLinkCandidates(query: query, limit: limit) }
     }
 }

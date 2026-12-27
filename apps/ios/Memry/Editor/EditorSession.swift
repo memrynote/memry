@@ -37,6 +37,11 @@ final class EditorSession {
     @ObservationIgnored var reload: () async -> Void = {}
     /// Notes for the `[[` and `@` menus, most recently modified first.
     @ObservationIgnored var linkNotes: [NoteSummary] = []
+    /// Vault-backed off-`@MainActor` `[[` candidate lookup. `nil` falls back
+    /// to ranking `linkNotes` synchronously (unit tests with scripted arrays).
+    @ObservationIgnored var wikiCandidates: ((String, UInt32) async throws -> WikiLinkCandidates?)?
+    @ObservationIgnored private var wikiSuggestionTask: Task<Void, Never>?
+    @ObservationIgnored private var wikiSuggestionGeneration = 0
     /// Each note's emoji by lowercased title, for the `[[` / `@` rows.
     @ObservationIgnored var icons: [String: String] = [:]
     @ObservationIgnored var titleExists: ((String) -> Bool)?
@@ -659,6 +664,7 @@ final class EditorSession {
             // A caret back over a selection brings the format slide back
             // (`selectionChanged`), as after the Link prompt (#4667).
             hasSelection = false
+            cancelWikiSuggestions()
             trigger = nil
             suggestions = []
             tagTrigger = nil
@@ -740,13 +746,42 @@ final class EditorSession {
         if typedMenu != openedMenu, typedTagMenu != openedMenu { openedMenu = nil }
         let next = typedMenu == openedMenu ? typed : nil
         if next != trigger {
-            let leftWiki: Bool = if case .wiki = trigger { next == nil } else { false }
+            let wasWiki: Bool = if case .wiki = trigger { true } else { false }
+            let leftWiki = wasWiki && next == nil
+            cancelWikiSuggestions()
             trigger = next
-            suggestions = switch next {
-            case let .wiki(_, query): EditorSuggestions.wiki(query: query, notes: linkNotes)
-            case let .mention(_, query): EditorSuggestions.mention(query: query, titles: linkNotes.map(\.title))
-            case let .slash(_, query): slashSuggestions(query: query)
-            case nil: []
+            switch next {
+            case let .wiki(_, query):
+                if let fetch = wikiCandidates {
+                    if !wasWiki { suggestions = [] }
+                    let generation = wikiSuggestionGeneration
+                    let (search, _) = WikiLinkText.parseQuery(query)
+                    wikiSuggestionTask = Task { [weak self] in
+                        do {
+                            let ranked = try await fetch(search, UInt32(EditorSuggestions.limit))
+                            guard !Task.isCancelled, let self,
+                                  self.wikiSuggestionGeneration == generation,
+                                  case let .wiki(_, active) = self.trigger, active == query
+                            else { return }
+                            if let ranked {
+                                self.suggestions = EditorSuggestions.wiki(query: query, ranked: ranked)
+                            } else {
+                                self.suggestions = EditorSuggestions.wiki(query: query, notes: self.linkNotes)
+                            }
+                        } catch {
+                            if Task.isCancelled { return }
+                            Log.storage.error("wiki link candidates could not be queried")
+                        }
+                    }
+                } else {
+                    suggestions = EditorSuggestions.wiki(query: query, notes: linkNotes)
+                }
+            case let .mention(_, query):
+                suggestions = EditorSuggestions.mention(query: query, titles: linkNotes.map(\.title))
+            case let .slash(_, query):
+                suggestions = slashSuggestions(query: query)
+            case nil:
+                suggestions = []
             }
             // A `@` query nothing answers closes the menu, as desktop's does.
             if case .mention = next, suggestions.isEmpty { trigger = nil }
@@ -768,11 +803,18 @@ final class EditorSession {
 
     /// Esc over an open menu: it closes until its trigger is typed again.
     func closeMenu() {
+        cancelWikiSuggestions()
         openedMenu = nil
         trigger = nil
         suggestions = []
         tagTrigger = nil
         tagSuggestions = []
+    }
+
+    private func cancelWikiSuggestions() {
+        wikiSuggestionTask?.cancel()
+        wikiSuggestionTask = nil
+        wikiSuggestionGeneration += 1
     }
 
     private static func anchor(_ trigger: InlineTrigger) -> MenuAnchor {
@@ -841,7 +883,8 @@ final class EditorSession {
         typing: String? = nil,
         over: [EditorUndoStep.TextNode] = [],
         drawing: ((Int) -> Int) -> Void = { _ in },
-        inserting nodes: (@MainActor (NoteEditorViewModel) async -> [EditorUndoStep.PlacedNode])? = nil
+        inserting nodes: (@MainActor (NoteEditorViewModel) async -> [EditorUndoStep.PlacedNode])? = nil,
+        reload: Bool = true
     ) -> (Int) -> Int {
         guard !pendingTaskCommands.contains(field.blockId) else { return { $0 } }
         // Keys held for a Return's new block commit here instead (Tab, ⌘B,
@@ -947,7 +990,7 @@ final class EditorSession {
             }
             await then?()
             if dirty || !overText.isEmpty || nodes != nil || then != nil {
-                await self.didChange()
+                if reload { await self.didChange() }
                 self.caughtUp(blockId)
             }
         }
