@@ -2,6 +2,7 @@ import type { NoteBodyChange } from '@memry/contracts/sync-api'
 import { getBlob } from './blob'
 import type { FeedSourceBuilder } from './change-feed'
 import { reserveCursors } from './cursor'
+import { markPackKindDirty } from './pack-dirty'
 import { adjustStorageUsed, reserveStorage } from './quota'
 import type { ClientIdentity } from '../lib/client-identity'
 import { safeBase64Encode } from '../lib/encoding'
@@ -194,7 +195,9 @@ export const storeUpdatesWithCursor = async (
 
   let results: D1Result[]
   try {
-    results = await db.batch(cursors.batch(statements))
+    results = await db.batch(
+      cursors.batch([...statements, markPackKindDirty(db, { userId, vaultId }, 'crdt_update', now)])
+    )
   } catch (error) {
     await refundReservation(db, userId, reservedBytes, {
       operation: 'storeUpdates',
@@ -204,7 +207,8 @@ export const storeUpdatesWithCursor = async (
     throw error
   }
 
-  const writeResults = results.slice(results.length - statements.length)
+  // Reserve cursors occupies slots 0..1, followed by `statements`, then the dirty mark.
+  const writeResults = results.slice(2, 2 + statements.length)
   let storedBytes = 0
   let cursor: number | undefined
   const sequences = updates.map((update, position) => {

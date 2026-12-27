@@ -140,14 +140,14 @@ describe('cleanup services', () => {
     })
     const selectBind = vi.fn().mockReturnValue({ all: selectAll })
 
-    const chunkFirst = vi.fn().mockResolvedValue({
-      id: 'chunk-1',
-      ref_count: 1,
-      r2_key: 'user-1/vaults/vault-1/chunks/hash-0'
-    })
-    const chunkBind = vi.fn().mockReturnValue({ first: chunkFirst })
-    const deleteChunkRun = vi.fn().mockResolvedValue({ meta: { changes: 1 } })
-    const deleteChunkBind = vi.fn().mockReturnValue({ run: deleteChunkRun })
+    const lookupStmt = { bind: vi.fn() }
+    lookupStmt.bind.mockReturnValue(lookupStmt)
+    const deleteChunkStmt = { bind: vi.fn() }
+    deleteChunkStmt.bind.mockReturnValue(deleteChunkStmt)
+    const decrementStmt = { bind: vi.fn() }
+    decrementStmt.bind.mockReturnValue(decrementStmt)
+    const recheckStmt = { bind: vi.fn() }
+    recheckStmt.bind.mockReturnValue(recheckStmt)
 
     const deleteRun = vi.fn().mockResolvedValue({ meta: { changes: 1 } })
     const deleteBind = vi.fn().mockReturnValue({ run: deleteRun })
@@ -158,12 +158,33 @@ describe('cleanup services', () => {
       prepare: vi
         .fn()
         .mockReturnValueOnce({ bind: selectBind })
-        .mockReturnValueOnce({ bind: chunkBind })
-        .mockReturnValueOnce({ bind: deleteChunkBind })
+        .mockReturnValueOnce(lookupStmt)
+        .mockReturnValueOnce(deleteChunkStmt)
+        .mockReturnValueOnce(decrementStmt)
+        .mockReturnValueOnce(recheckStmt)
         .mockReturnValueOnce({ bind: deleteBind })
         .mockReturnValueOnce({ bind: releaseBind })
         .mockReturnValueOnce({ bind: deleteBind })
-        .mockReturnValueOnce({ bind: releaseBind })
+        .mockReturnValueOnce({ bind: releaseBind }),
+      batch: vi
+        .fn()
+        .mockResolvedValueOnce([
+          {
+            results: [
+              {
+                id: 'chunk-1',
+                ref_count: 1,
+                r2_key: 'user-1/vaults/vault-1/chunks/hash-0',
+                held: 0
+              }
+            ]
+          }
+        ])
+        .mockResolvedValueOnce([
+          { results: [{ r2_key: 'user-1/vaults/vault-1/chunks/hash-0' }] },
+          { results: [] },
+          { results: [] }
+        ])
     } as unknown as D1Database
 
     // #when
@@ -176,10 +197,8 @@ describe('cleanup services', () => {
         'SELECT id, user_id, vault_id, total_size, chunk_count, encrypted_size'
       )
     )
-    expect(db.prepare).toHaveBeenCalledWith(
-      'SELECT id, ref_count, r2_key FROM blob_chunks WHERE user_id = ? AND vault_id = ? AND hash = ?'
-    )
-    expect(storage.delete).toHaveBeenCalledWith('user-1/vaults/vault-1/chunks/hash-0')
+    expect(db.prepare).toHaveBeenCalledWith(expect.stringContaining('SELECT id, ref_count, r2_key'))
+    expect(storage.delete).toHaveBeenCalledWith(['user-1/vaults/vault-1/chunks/hash-0'])
     expect(db.prepare).toHaveBeenCalledWith(
       'DELETE FROM upload_sessions WHERE id = ? AND user_id = ? AND vault_id = ?'
     )

@@ -43,6 +43,13 @@ const createStatement = (sql: string, state: MockDbState) => {
     }),
     first: vi.fn(async () => {
       if (sql.includes('FROM users u')) return state.entitlementRow?.() ?? null
+      if (sql.includes('DELETE FROM upload_sessions') && sql.includes('expires_at >= ?')) {
+        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- test double or fixture typed by hand; the real type cannot be constructed here
+        const now = stmt.bindings[3] as number
+        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- test double or fixture typed by hand; the real type cannot be constructed here
+        if (!state.session || (state.session.expires_at as number) < now) return null
+        return state.session
+      }
       if (sql.includes('FROM upload_sessions')) return state.session ?? null
       if (sql.includes('UPDATE blob_chunks SET ref_count = ref_count - 1')) {
         const row = Object.values(state.chunksByHash ?? {}).find(
@@ -68,6 +75,27 @@ const createStatement = (sql: string, state: MockDbState) => {
     // membership in chunksByHash encodes the user/vault scoping — a foreign
     // vault's or user's hash is simply absent from the map.
     all: vi.fn(async () => {
+      if (sql.includes('DELETE FROM blob_chunks') && sql.includes('id IN (')) {
+        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- test double or fixture typed by hand; the real type cannot be constructed here
+        const ids = new Set(stmt.bindings as string[])
+        const rows = state.chunksByHash
+          ? Object.values(state.chunksByHash).filter((r): r is Record<string, unknown> => !!r)
+          : state.chunk
+            ? [state.chunk]
+            : []
+        const results = rows
+          // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- test double or fixture typed by hand; the real type cannot be constructed here
+          .filter((row) => ids.has(row.id as string) && (row.ref_count as number) <= 1)
+          // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- test double or fixture typed by hand; the real type cannot be constructed here
+          .map((row) => ({ r2_key: row.r2_key as string }))
+        return { success: true, results, meta: { changes: results.length } }
+      }
+      if (
+        sql.includes('UPDATE blob_chunks SET ref_count = ref_count - 1') &&
+        sql.includes('id IN (')
+      ) {
+        return { success: true, results: [], meta: { changes: stmt.bindings.length } }
+      }
       if (
         sql.includes('UPDATE blob_chunks SET ref_count = ref_count - 1') &&
         sql.includes('hash IN (')
@@ -94,9 +122,13 @@ const createStatement = (sql: string, state: MockDbState) => {
       if (sql.includes('FROM blob_chunks') && sql.includes('hash IN (')) {
         // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- test double or fixture typed by hand; the real type cannot be constructed here
         const hashes = stmt.bindings.slice(2) as string[]
-        const results = hashes
-          .map((hash) => state.chunksByHash?.[hash])
-          .filter((row): row is Record<string, unknown> => !!row)
+        const results = state.chunksByHash
+          ? hashes
+              .map((hash) => state.chunksByHash?.[hash])
+              .filter((row): row is Record<string, unknown> => !!row)
+          : state.chunk
+            ? [state.chunk]
+            : []
         return { results }
       }
       return { results: [] }

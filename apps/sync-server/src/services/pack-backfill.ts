@@ -2,6 +2,7 @@ import { PACK_LIST_MAX_PACKS_PER_VAULT } from '@memry/contracts/sync-api'
 
 import { createLogger } from '../lib/logger'
 import { PACKED_KINDS, compactOneRange, type PackBuildOutcome } from './pack-compaction'
+import { clearDirtyScope, deferDirtyScope, readDirtySeq } from './pack-dirty'
 import type { PackKindName } from './pack-format'
 import type { VaultScope } from './pack-index-write'
 import type { PackBackfillStep, PackCompactionMessageBody } from './pack-queue'
@@ -10,37 +11,38 @@ import { deleteReplacedPackObjects } from './pack-replaced-objects'
 import { ROLLUP_SUBREQUESTS, rollupKind } from './pack-rollup'
 import { MAX_PACKED_ITEM_BYTES } from './pack-selection'
 import { healSnapshotRemainder } from './pack-snapshot-heal'
-import { PACK_COUNT_BOUND_SQL, PACK_MIN_FILL_ROWS, PACK_SETTLE_SECONDS } from './pack-sizing'
+import { snapshotRemainderQuery } from './pack-snapshot-selection'
+import {
+  PACK_COUNT_BOUND_SQL,
+  PACK_MIN_FILL_ROWS,
+  PACK_SETTLE_SECONDS,
+  PACK_TARGET_BYTES
+} from './pack-sizing'
 
 const logger = createLogger('PackBackfill')
 
 /**
  * Backfill of historical items into packs (#1839), fanned out over the pack
- * queue (#5278).
+ * queue (#5278) and driven by dirty-vault tracking (migration 0033).
  *
- * The 6-hourly cron builds nothing itself. It enqueues one backfill message per
- * vault and kind with work left: a build backlog that meets the minimum fill,
- * or more packs listed than the kind's bound. Each message runs in its own
- * consumer invocation with its own subrequest budget, rolls up and builds until
- * the kind is drained or the budget is spent, and re-enqueues itself while work
- * may remain. Messages ride their own queue (PACK_BACKFILL_QUEUE), so a push
- * nudge or a purge's delayed retry never waits behind a backfill. The two
- * consumers can run one message each for the same vault at once: builds take
- * the watermark by compare-and-swap and a rollup swap applies only while its
- * inputs are still listed, so neither lists a range twice. A vault's backlog drains in minutes instead of 3 packs per tick.
+ * The 6-hourly cron builds nothing itself. It inspects only vaults marked in
+ * `pack_backfill_dirty` whose `ready_at <= now` (plus rollup scopes from
+ * `pack_index`), enqueues one backfill message per vault and kind with work
+ * left, and clears or defers dirty rows that are already drained, unsettled,
+ * or at the listing cap. Each message runs in its own consumer invocation with
+ * its own subrequest budget, rolls up and builds until the kind is drained or
+ * the budget is spent, and re-enqueues itself while work may remain.
  *
  * Bounds:
  * - Fan-out: at most BACKFILL_MESSAGES_PER_SOURCE messages per source (the
  *   rollup scopes and each kind's backlog), BACKFILL_MESSAGES_PER_TICK in all,
  *   one sendBatch (Queues takes at most 100 per call).
+ * - Inspection: at most MAX_DIRTY_INSPECT_PER_KIND dirty rows inspected per
+ *   kind per tick, in batched pages of DIRTY_INSPECT_PAGE.
  * - Chain: a message re-enqueues itself unless a build ended the chain
  *   (ENDS_CHAIN: below the fill, the listing cap, a held range), and at most
  *   BACKFILL_MAX_HOPS messages follow one cron message.
  * - Per message: SUBREQUEST_BUDGET_PER_MESSAGE, 3 builds or 12 rollups.
- *
- * Watermarks remember where each user+vault+kind left off, and every build
- * takes its watermark with a compare-and-swap, so a duplicate or redelivered
- * message never lists a range twice; a dropped chain resumes on the next tick.
  */
 
 // Each source (the rollup scopes, and each kind's build backlog) gets its own
@@ -53,106 +55,348 @@ export const BACKFILL_MAX_HOPS = 64
 // interleave with a long chain instead of queueing behind it.
 export const BACKFILL_HOP_DELAY_SECONDS = 10
 
-// SUBREQUEST ARITHMETIC (see pack-compaction.ts): one pack costs ~269
-// subrequests (budgeted at 300), one rollup ROLLUP_SUBREQUESTS (72). A message
-// owns its invocation: the Workers Paid plan allows 10,000 subrequests per
-// invocation (developers.cloudflare.com/workers/platform/limits), and the
-// budget stays at 900 of the 1000 compaction has always planned around, so a
-// message's CPU and memory stay those of a compaction nudge.
 const SUBREQUESTS_PER_PACK = 300
 const SUBREQUEST_BUDGET_PER_MESSAGE = 900
+const DIRTY_INSPECT_PAGE = 50
+const MAX_DIRTY_INSPECT_PER_KIND = 200
 
-interface BacklogVaultRow {
+interface DirtyScopeRow {
   user_id: string
   vault_id: string
-  oldest_pending: number
+  dirty_at: number
+  dirty_seq: number
+}
+
+interface FirstPendingRow {
+  pack_count: number
+  wm_sort: number | null
+  wm_tiebreak: string | null
+  first_time: number | null
+}
+
+interface FillCheckRow {
+  cnt: number
+  min_time: number | null
+  total_bytes: number
 }
 
 /**
- * Vaults with un-packed rows above their watermark, oldest backlog first.
- * The GROUP BY rides the existing (user_id, vault_id, server_cursor) index
- * for records, updates ride the partial server_cursor index from 0011 (a NULL
- * cursor never packs, so it is no backlog), and snapshots use the additive
- * created_at index from 0007. A full
- * index scan every 6 hours is acceptable for an admin-paced maintenance job;
- * LIMIT keeps the result bounded regardless of account count. A vault at the
- * listing cap is left out, and a backlog counts only once it meets the
- * minimum fill (pack-sizing.ts), so the tick spends no budget on a vault whose
- * build would be a noop.
+ * One-time post-migration bootstrap: seeds `pack_backfill_dirty` with every
+ * existing vault that already holds rows or a watermark, covering both
+ * pre-migration vaults and any writes that landed during the migrate-then-deploy
+ * window. Guarded by the single-row `pack_backfill_state` sentinel so every
+ * subsequent cron tick pays a 1-row primary-key lookup and never globally scans
+ * `sync_items`, `crdt_updates`, or `crdt_snapshots`.
  */
-const findBacklogVaults = async (
+const ensureDirtyScopesBootstrapped = async (db: D1Database, now: number): Promise<void> => {
+  const state = await db
+    .prepare('SELECT bootstrapped_at FROM pack_backfill_state WHERE id = 1')
+    .first<{ bootstrapped_at: number }>()
+  if (state) return
+
+  await db.batch([
+    db.prepare(
+      `INSERT OR IGNORE INTO pack_backfill_dirty (user_id, vault_id, item_kind, ready_at, dirty_at, dirty_seq)
+       SELECT user_id, vault_id, 'record', 0, MIN(updated_at), 1
+       FROM sync_items WHERE server_cursor IS NOT NULL
+       GROUP BY user_id, vault_id`
+    ),
+    db.prepare(
+      `INSERT OR IGNORE INTO pack_backfill_dirty (user_id, vault_id, item_kind, ready_at, dirty_at, dirty_seq)
+       SELECT user_id, vault_id, 'crdt_update', 0, MIN(created_at), 1
+       FROM crdt_updates WHERE server_cursor IS NOT NULL
+       GROUP BY user_id, vault_id`
+    ),
+    db.prepare(
+      `INSERT OR IGNORE INTO pack_backfill_dirty (user_id, vault_id, item_kind, ready_at, dirty_at, dirty_seq)
+       SELECT user_id, vault_id, 'crdt_snapshot', 0, MIN(created_at), 1
+       FROM crdt_snapshots WHERE created_at IS NOT NULL
+       GROUP BY user_id, vault_id`
+    ),
+    db.prepare(
+      `INSERT OR IGNORE INTO pack_backfill_dirty (user_id, vault_id, item_kind, ready_at, dirty_at, dirty_seq)
+       SELECT user_id, vault_id, item_kind, 0, updated_at, 1
+       FROM pack_watermarks`
+    ),
+    db
+      .prepare('INSERT OR IGNORE INTO pack_backfill_state (id, bootstrapped_at) VALUES (1, ?)')
+      .bind(now)
+  ])
+}
+
+/**
+ * Single-vault probe: pack count, watermark (for snapshots), and the first
+ * unpacked row above the watermark (LIMIT 1). Reads at most 1 source row per
+ * dirty vault; if that row is already older than PACK_SETTLE_SECONDS, the
+ * vault is immediately ready without scanning its fill window.
+ */
+const firstPendingStatement = (
+  db: D1Database,
+  scope: VaultScope,
+  kind: PackKindName
+): D1PreparedStatement => {
+  if (kind === 'crdt_snapshot') {
+    return db
+      .prepare(
+        `SELECT
+           (SELECT COUNT(*) FROM pack_index p WHERE p.user_id = ? AND p.vault_id = ?) AS pack_count,
+           w.last_sort_value AS wm_sort,
+           w.last_sort_tiebreak AS wm_tiebreak,
+           (SELECT s.created_at FROM crdt_snapshots s
+            WHERE s.user_id = ? AND s.vault_id = ?
+              AND (s.created_at, s.note_id) > (COALESCE(w.last_sort_value, 0), COALESCE(w.last_sort_tiebreak, ''))
+            ORDER BY s.created_at ASC, s.note_id ASC
+            LIMIT 1) AS first_time
+         FROM (SELECT 1) AS _
+         LEFT JOIN pack_watermarks w
+           ON w.user_id = ? AND w.vault_id = ? AND w.item_kind = 'crdt_snapshot'`
+      )
+      .bind(scope.userId, scope.vaultId, scope.userId, scope.vaultId, scope.userId, scope.vaultId)
+  }
+  const source = kind === 'record' ? 'sync_items' : 'crdt_updates'
+  const timeCol = kind === 'record' ? 'updated_at' : 'created_at'
+  const cursorNotNull = kind === 'crdt_update' ? 'AND si.server_cursor IS NOT NULL' : ''
+  return db
+    .prepare(
+      `SELECT
+         (SELECT COUNT(*) FROM pack_index p WHERE p.user_id = ? AND p.vault_id = ?) AS pack_count,
+         NULL AS wm_sort,
+         NULL AS wm_tiebreak,
+         (SELECT si.${timeCol} FROM ${source} si
+          WHERE si.user_id = ? AND si.vault_id = ?
+            ${cursorNotNull}
+            AND si.server_cursor > COALESCE(w.last_sort_value, 0)
+          ORDER BY si.server_cursor ASC
+          LIMIT 1) AS first_time
+       FROM (SELECT 1) AS _
+       LEFT JOIN pack_watermarks w
+         ON w.user_id = ? AND w.vault_id = ? AND w.item_kind = ?`
+    )
+    .bind(
+      scope.userId,
+      scope.vaultId,
+      scope.userId,
+      scope.vaultId,
+      scope.userId,
+      scope.vaultId,
+      kind
+    )
+}
+
+/**
+ * Bounded fill-readiness probe for a dirty vault whose first unpacked row is
+ * younger than PACK_SETTLE_SECONDS: checks at most PACK_MIN_FILL_ROWS rows
+ * above the watermark for row count, byte target, and oldest timestamp.
+ */
+const fillCheckStatement = (
+  db: D1Database,
+  scope: VaultScope,
+  kind: PackKindName
+): D1PreparedStatement => {
+  if (kind === 'crdt_snapshot') {
+    return db
+      .prepare(
+        `SELECT COUNT(*) AS cnt, MIN(row_time) AS min_time, COALESCE(SUM(row_bytes), 0) AS total_bytes
+         FROM (
+           SELECT s.created_at AS row_time, s.size_bytes AS row_bytes
+           FROM crdt_snapshots s
+           WHERE s.user_id = ? AND s.vault_id = ?
+             AND (s.created_at, s.note_id) > (
+               COALESCE((SELECT last_sort_value FROM pack_watermarks WHERE user_id = ? AND vault_id = ? AND item_kind = 'crdt_snapshot'), 0),
+               COALESCE((SELECT last_sort_tiebreak FROM pack_watermarks WHERE user_id = ? AND vault_id = ? AND item_kind = 'crdt_snapshot'), '')
+             )
+           ORDER BY s.created_at ASC, s.note_id ASC
+           LIMIT ?
+         )`
+      )
+      .bind(
+        scope.userId,
+        scope.vaultId,
+        scope.userId,
+        scope.vaultId,
+        scope.userId,
+        scope.vaultId,
+        PACK_MIN_FILL_ROWS
+      )
+  }
+  const source = kind === 'record' ? 'sync_items' : 'crdt_updates'
+  const timeCol = kind === 'record' ? 'updated_at' : 'created_at'
+  const bytesExpr = kind === 'record' ? 'size_bytes' : 'LENGTH(update_data)'
+  const cursorNotNull = kind === 'crdt_update' ? 'AND server_cursor IS NOT NULL' : ''
+  return db
+    .prepare(
+      `SELECT COUNT(*) AS cnt, MIN(row_time) AS min_time, COALESCE(SUM(row_bytes), 0) AS total_bytes
+       FROM (
+         SELECT ${timeCol} AS row_time, ${bytesExpr} AS row_bytes
+         FROM ${source}
+         WHERE user_id = ? AND vault_id = ?
+           ${cursorNotNull}
+           AND server_cursor > COALESCE(
+             (SELECT last_sort_value FROM pack_watermarks WHERE user_id = ? AND vault_id = ? AND item_kind = ?),
+             0
+           )
+         ORDER BY server_cursor ASC
+         LIMIT ?
+       )`
+    )
+    .bind(scope.userId, scope.vaultId, scope.userId, scope.vaultId, kind, PACK_MIN_FILL_ROWS)
+}
+
+/**
+ * Dirty vaults for `kind` whose backlog or snapshot remainder is ready to pack,
+ * oldest `dirty_at` first. Only touches rows in `pack_backfill_dirty` with
+ * `ready_at <= now` via `idx_pack_backfill_dirty_kind_ready`, clearing drained
+ * rows and deferring unsettled or capped rows with CAS on `dirty_seq`.
+ */
+const findDirtyBacklogVaults = async (
   db: D1Database,
   kind: PackKindName,
-  limit: number
-): Promise<BacklogVaultRow[]> => {
-  const source =
-    kind === 'record'
-      ? 'sync_items si'
-      : kind === 'crdt_update'
-        ? 'crdt_updates si'
-        : 'crdt_snapshots si'
-  const sortColumn = kind === 'crdt_snapshot' ? 'si.created_at' : 'si.server_cursor'
-  const timeColumn = kind === 'record' ? 'si.updated_at' : 'si.created_at'
-  // A vault at the listing cap (§8.14) builds nothing, so it is no backlog:
-  // left in, it sorts first every tick and spends the budget of every vault.
-  const room = {
-    sql: '(SELECT COUNT(*) FROM pack_index p WHERE p.user_id = si.user_id AND p.vault_id = si.vault_id) < ?',
-    bind: [PACK_LIST_MAX_PACKS_PER_VAULT]
-  }
-  const fill = {
-    sql: ` AND (COUNT(*) >= ? OR MIN(${timeColumn}) <= ?)`,
-    bind: [PACK_MIN_FILL_ROWS, Math.floor(Date.now() / 1000) - PACK_SETTLE_SECONDS]
-  }
-  const result = await db
-    .prepare(
-      `SELECT si.user_id, si.vault_id, MIN(${sortColumn}) AS oldest_pending
-       FROM ${source}
-       LEFT JOIN pack_watermarks w
-         ON w.user_id = si.user_id AND w.vault_id = si.vault_id AND w.item_kind = ?
-       WHERE ${sortColumn} IS NOT NULL AND (w.user_id IS NULL OR ${sortColumn} > w.last_sort_value)
-       GROUP BY si.user_id, si.vault_id
-       HAVING ${room.sql}${fill.sql}
-       ORDER BY oldest_pending ASC
-       LIMIT ?`
-    )
-    .bind(kind, ...room.bind, ...fill.bind, limit)
-    .all<BacklogVaultRow>()
-  return result.results ?? []
-}
-
-/**
- * Vaults holding a snapshot row at or below the watermark that no listed pack
- * holds (healSnapshotRemainder), with room to list one more pack. One pass
- * over the vaults' snapshot rows against the document ids their packs hold,
- * every 6 hours like findBacklogVaults. A vault with a pack built before
- * migration 0024 is left out: D1 does not know what that pack holds.
- */
-const findSnapshotRemainderVaults = async (
-  db: D1Database,
-  limit: number
+  limit: number,
+  now: number
 ): Promise<Array<{ user_id: string; vault_id: string }>> => {
-  const result = await db
-    .prepare(
-      `WITH packed AS MATERIALIZED (
-         SELECT DISTINCT p.user_id, p.vault_id, d.value AS note_id
-         FROM pack_index p, json_each(p.documents) d WHERE p.item_kind = 'crdt_snapshot')
-       SELECT DISTINCT s.user_id, s.vault_id
-       FROM pack_watermarks w
-       JOIN crdt_snapshots s ON s.user_id = w.user_id AND s.vault_id = w.vault_id
-       LEFT JOIN packed k ON k.user_id = s.user_id AND k.vault_id = s.vault_id AND k.note_id = s.note_id
-       WHERE w.item_kind = 'crdt_snapshot' AND k.note_id IS NULL
-         AND (s.created_at < w.last_sort_value
-           OR (s.created_at = w.last_sort_value AND s.note_id <= w.last_sort_tiebreak))
-         AND s.size_bytes <= ?
-         AND NOT EXISTS (SELECT 1 FROM pack_index n WHERE n.user_id = s.user_id
-           AND n.vault_id = s.vault_id AND n.item_kind = 'crdt_snapshot' AND n.documents IS NULL)
-         AND (SELECT COUNT(*) FROM pack_index c WHERE c.user_id = s.user_id
-           AND c.vault_id = s.vault_id) < ?
-       LIMIT ?`
+  const cutoff = now - PACK_SETTLE_SECONDS
+  const ready: Array<{ user_id: string; vault_id: string }> = []
+  let inspected = 0
+  let cursor: { dirtyAt: number; userId: string; vaultId: string } | null = null
+
+  while (ready.length < limit && inspected < MAX_DIRTY_INSPECT_PER_KIND) {
+    const pageLimit = Math.min(DIRTY_INSPECT_PAGE, MAX_DIRTY_INSPECT_PER_KIND - inspected)
+    const dirtyResult: D1Result<DirtyScopeRow> = await (
+      cursor
+        ? db
+            .prepare(
+              `SELECT user_id, vault_id, dirty_at, dirty_seq
+             FROM pack_backfill_dirty
+             WHERE item_kind = ? AND ready_at <= ?
+               AND (dirty_at, user_id, vault_id) > (?, ?, ?)
+             ORDER BY dirty_at ASC, user_id ASC, vault_id ASC
+             LIMIT ?`
+            )
+            .bind(kind, now, cursor.dirtyAt, cursor.userId, cursor.vaultId, pageLimit)
+        : db
+            .prepare(
+              `SELECT user_id, vault_id, dirty_at, dirty_seq
+             FROM pack_backfill_dirty
+             WHERE item_kind = ? AND ready_at <= ?
+             ORDER BY dirty_at ASC, user_id ASC, vault_id ASC
+             LIMIT ?`
+            )
+            .bind(kind, now, pageLimit)
+    ).all<DirtyScopeRow>()
+
+    const dirtyRows: DirtyScopeRow[] = dirtyResult.results ?? []
+    if (dirtyRows.length === 0) break
+    inspected += dirtyRows.length
+    const lastDirty = dirtyRows[dirtyRows.length - 1]
+    cursor = {
+      dirtyAt: lastDirty.dirty_at,
+      userId: lastDirty.user_id,
+      vaultId: lastDirty.vault_id
+    }
+
+    const firstProbes = await db.batch<FirstPendingRow>(
+      dirtyRows.map((row) =>
+        firstPendingStatement(db, { userId: row.user_id, vaultId: row.vault_id }, kind)
+      )
     )
-    .bind(MAX_PACKED_ITEM_BYTES, PACK_LIST_MAX_PACKS_PER_VAULT, limit)
-    .all<{ user_id: string; vault_id: string }>()
-  return result.results ?? []
+
+    const mutations: D1PreparedStatement[] = []
+    const secondaryStatements: D1PreparedStatement[] = []
+    const secondaryTargets: Array<{
+      row: DirtyScopeRow
+      fillIdx: number | null
+      remainderIdx: number | null
+    }> = []
+
+    for (let i = 0; i < dirtyRows.length; i++) {
+      const row = dirtyRows[i]
+      const scope: VaultScope = { userId: row.user_id, vaultId: row.vault_id }
+      const probe = firstProbes[i]?.results?.[0]
+      if (!probe) continue
+
+      if (probe.pack_count >= PACK_LIST_MAX_PACKS_PER_VAULT) {
+        mutations.push(deferDirtyScope(db, scope, kind, now + PACK_SETTLE_SECONDS, row.dirty_seq))
+        continue
+      }
+
+      if (probe.first_time !== null && probe.first_time <= cutoff) {
+        if (ready.length < limit) ready.push({ user_id: row.user_id, vault_id: row.vault_id })
+        continue
+      }
+
+      const needsFill = probe.first_time !== null
+      const needsRemainder = kind === 'crdt_snapshot' && probe.wm_sort !== null
+      if (!needsFill && !needsRemainder) {
+        mutations.push(clearDirtyScope(db, scope, kind, row.dirty_seq))
+        continue
+      }
+
+      let fillIdx: number | null = null
+      let remainderIdx: number | null = null
+      if (needsFill) {
+        fillIdx = secondaryStatements.length
+        secondaryStatements.push(fillCheckStatement(db, scope, kind))
+      }
+      if (kind === 'crdt_snapshot' && probe.wm_sort !== null) {
+        remainderIdx = secondaryStatements.length
+        const rem = snapshotRemainderQuery(
+          scope,
+          { last_sort_value: probe.wm_sort, last_sort_tiebreak: probe.wm_tiebreak ?? '' },
+          MAX_PACKED_ITEM_BYTES,
+          1
+        )
+        secondaryStatements.push(db.prepare(rem.sql).bind(...rem.bind))
+      }
+      secondaryTargets.push({ row, fillIdx, remainderIdx })
+    }
+
+    if (secondaryStatements.length > 0) {
+      const secondaryResults = await db.batch(secondaryStatements)
+      for (const target of secondaryTargets) {
+        const scope: VaultScope = { userId: target.row.user_id, vaultId: target.row.vault_id }
+        const fill =
+          target.fillIdx === null
+            ? null
+            : // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- D1 rows are untyped; shape is fixed by fillCheckStatement
+              ((secondaryResults[target.fillIdx]?.results?.[0] as FillCheckRow | undefined) ?? null)
+        const hasRemainder =
+          target.remainderIdx !== null &&
+          (secondaryResults[target.remainderIdx]?.results?.length ?? 0) > 0
+
+        const fillReady =
+          fill !== null &&
+          (fill.cnt >= PACK_MIN_FILL_ROWS ||
+            fill.total_bytes >= PACK_TARGET_BYTES ||
+            (fill.min_time !== null && fill.min_time <= cutoff))
+
+        if (fillReady || hasRemainder) {
+          if (ready.length < limit) {
+            ready.push({ user_id: target.row.user_id, vault_id: target.row.vault_id })
+          }
+        } else if (fill !== null && fill.cnt > 0 && fill.min_time !== null) {
+          mutations.push(
+            deferDirtyScope(
+              db,
+              scope,
+              kind,
+              fill.min_time + PACK_SETTLE_SECONDS,
+              target.row.dirty_seq
+            )
+          )
+        } else {
+          mutations.push(clearDirtyScope(db, scope, kind, target.row.dirty_seq))
+        }
+      }
+    }
+
+    if (mutations.length > 0) {
+      await db.batch(mutations)
+    }
+
+    if (dirtyRows.length < pageLimit) break
+  }
+
+  return ready
 }
 
 /** Kinds that list more packs than their bound (pack-sizing.ts), most packs first. */
@@ -190,6 +434,9 @@ export const runPackBackfill = async (
       error: error instanceof Error ? error.message : String(error)
     })
   }
+  const now = Math.floor(Date.now() / 1000)
+  await ensureDirtyScopesBootstrapped(db, now)
+
   const bodies = new Map<string, PackCompactionMessageBody>()
   const add = (userId: string, vaultId: string, kind: PackKindName): void => {
     bodies.set(JSON.stringify([userId, vaultId, kind]), {
@@ -202,18 +449,7 @@ export const runPackBackfill = async (
     add(row.user_id, row.vault_id, row.item_kind)
   }
   for (const kind of PACKED_KINDS) {
-    const vaults: Array<{ user_id: string; vault_id: string }> = await findBacklogVaults(
-      db,
-      kind,
-      BACKFILL_MESSAGES_PER_SOURCE
-    )
-    // A snapshot remainder below the watermark shares the kind's share of the
-    // tick (D-TIE-REMAINDER): its chain runs the heal once the backlog is gone.
-    if (kind === 'crdt_snapshot' && vaults.length < BACKFILL_MESSAGES_PER_SOURCE) {
-      vaults.push(
-        ...(await findSnapshotRemainderVaults(db, BACKFILL_MESSAGES_PER_SOURCE - vaults.length))
-      )
-    }
+    const vaults = await findDirtyBacklogVaults(db, kind, BACKFILL_MESSAGES_PER_SOURCE, now)
     for (const row of vaults) add(row.user_id, row.vault_id, kind)
   }
   if (!queue) {
@@ -260,6 +496,39 @@ const rolledUp = async (
 // lost a race, so the next build may still list.
 const ENDS_CHAIN: ReadonlySet<PackBuildOutcome> = new Set(['not_ready', 'cap', 'held', 'abandoned'])
 
+const settleDrainedDirtyScope = async (
+  db: D1Database,
+  scope: VaultScope,
+  kind: PackKindName,
+  dirtySeq: number,
+  lastOutcome: PackBuildOutcome | null,
+  lastHealOutcome: PackBuildOutcome | null,
+  now: number
+): Promise<void> => {
+  // Snapshots whose heal ran out of budget before checking remainder, or hit a
+  // hole-only remainder ('skipped'), stay ready for the next cron tick.
+  if (kind === 'crdt_snapshot' && (lastHealOutcome === 'skipped' || lastHealOutcome === null)) {
+    return
+  }
+  if (
+    lastOutcome === 'cap' ||
+    lastOutcome === 'held' ||
+    lastOutcome === 'abandoned' ||
+    lastHealOutcome === 'cap'
+  ) {
+    await deferDirtyScope(db, scope, kind, now + PACK_SETTLE_SECONDS, dirtySeq).run()
+    return
+  }
+  const tail = await fillCheckStatement(db, scope, kind).first<FillCheckRow>()
+  if (!tail || tail.cnt === 0) {
+    await clearDirtyScope(db, scope, kind, dirtySeq).run()
+    return
+  }
+  if (tail.min_time !== null && tail.min_time > now - PACK_SETTLE_SECONDS) {
+    await deferDirtyScope(db, scope, kind, tail.min_time + PACK_SETTLE_SECONDS, dirtySeq).run()
+  }
+}
+
 /**
  * One backfill message: roll the kind up while it is above its bound and build
  * while its backlog meets the minimum fill, within one invocation's budget,
@@ -279,6 +548,9 @@ export const runBackfillMessage = async (
   let packsBuilt = 0
   let drained = false
   let healing = false
+  let lastOutcome: PackBuildOutcome | null = null
+  let lastHealOutcome: PackBuildOutcome | null = null
+  const dirtySeq = await readDirtySeq(db, scope, step.kind)
   // Pending purge rewrites do not fail a backfill message: the purge's own
   // delayed message owns the deadline (pack-replaced-objects.ts), and a
   // redelivery here would drop the chain (VERIFY-5283 V2).
@@ -293,6 +565,7 @@ export const runBackfillMessage = async (
       }
       if (budget < SUBREQUESTS_PER_PACK) return
       const result = await compactOneRange(db, storage, scope, step.kind)
+      lastOutcome = result.reason
       budget -= SUBREQUESTS_PER_PACK
       if (result.built) packsBuilt++
       else if (ENDS_CHAIN.has(result.reason)) {
@@ -312,6 +585,7 @@ export const runBackfillMessage = async (
           return
         }
         const healed = await healSnapshotRemainder(db, storage, scope)
+        lastHealOutcome = healed.reason
         budget -= SUBREQUESTS_PER_PACK
         if (healed.built) {
           packsBuilt++
@@ -323,6 +597,18 @@ export const runBackfillMessage = async (
       }
     }
   })
+
+  if (drained && dirtySeq !== null) {
+    await settleDrainedDirtyScope(
+      db,
+      scope,
+      step.kind,
+      dirtySeq,
+      lastOutcome,
+      lastHealOutcome,
+      Math.floor(Date.now() / 1000)
+    )
+  }
 
   const hop = step.hop + 1
   const continued = !drained && hop < BACKFILL_MAX_HOPS && queue !== undefined
