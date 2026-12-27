@@ -1,4 +1,4 @@
-import { type DragEvent, useRef, useState } from 'react'
+import { type DragEvent, useEffect, useRef, useState } from 'react'
 
 import { toast } from 'sonner'
 
@@ -32,18 +32,25 @@ interface Refusal {
   reason: PromptFileRefusal
 }
 
-type ComposerFile = PromptFile & { id: string }
+export type ComposerFile = PromptFile & { id: string }
 
 export interface ComposerFiles {
   files: ComposerFile[]
   refusal: Refusal | null
+  getFiles: () => ComposerFile[]
   add: (incoming: Iterable<File>) => Promise<void>
   remove: (id: string) => void
+  replace: (next: ComposerFile[]) => void
   clear: () => void
   dropHandlers: {
     onDragOver: (event: DragEvent) => void
     onDropCapture: (event: DragEvent) => void
   }
+}
+
+interface UseComposerFilesOptions {
+  initialFiles?: ComposerFile[]
+  onFilesChange?: (files: ComposerFile[]) => void
 }
 
 // WebKitGTK offers an OS file drag as `text/uri-list` alone (`dropSource`).
@@ -75,39 +82,64 @@ async function readOsDrop(): Promise<File[]> {
   })
 }
 
-export function useComposerFiles(disabled: boolean): ComposerFiles {
-  const [files, setFiles] = useState<ComposerFile[]>([])
+export function useComposerFiles(
+  disabled: boolean,
+  options?: UseComposerFilesOptions
+): ComposerFiles {
+  const [files, setFiles] = useState<ComposerFile[]>(() => options?.initialFiles ?? [])
   const [refusal, setRefusal] = useState<Refusal | null>(null)
   // `add` awaits file reads, so it measures the running total from here, not a stale render.
-  const filesRef = useRef<ComposerFile[]>([])
-  const replaceFiles = (next: ComposerFile[]): void => {
+  const filesRef = useRef<ComposerFile[]>(files)
+  const generationRef = useRef(0)
+  const onFilesChangeRef = useRef(options?.onFilesChange)
+
+  useEffect(() => {
+    onFilesChangeRef.current = options?.onFilesChange
+  }, [options?.onFilesChange])
+
+  const setFilesState = (next: ComposerFile[]): void => {
     filesRef.current = next
     setFiles(next)
   }
 
+  const commitFiles = (next: ComposerFile[]): void => {
+    setFilesState(next)
+    onFilesChangeRef.current?.(next)
+  }
+
   const add = async (incoming: Iterable<File>): Promise<void> => {
+    const generation = generationRef.current
     const accepted = [...filesRef.current]
     let lastRefusal: Refusal | null = null
     for (const file of incoming) {
       const used = accepted.reduce((total, current) => total + current.bytes, 0)
       const result = await readPromptFile(file, used)
+      if (generationRef.current !== generation) return
       if (result.ok) accepted.push({ ...result.file, id: crypto.randomUUID() })
       else lastRefusal = { name: file.name, reason: result.reason }
     }
-    replaceFiles(accepted)
+    if (generationRef.current !== generation) return
+    commitFiles(accepted)
     setRefusal(lastRefusal)
   }
 
   return {
     files,
     refusal,
+    getFiles: () => filesRef.current,
     add,
     remove: (id) => {
-      replaceFiles(filesRef.current.filter((file) => file.id !== id))
+      commitFiles(filesRef.current.filter((file) => file.id !== id))
+      setRefusal(null)
+    },
+    replace: (next) => {
+      generationRef.current += 1
+      setFilesState(next)
       setRefusal(null)
     },
     clear: () => {
-      replaceFiles([])
+      generationRef.current += 1
+      setFilesState([])
       setRefusal(null)
     },
     dropHandlers: {
@@ -127,8 +159,10 @@ export function useComposerFiles(disabled: boolean): ComposerFiles {
           void add(source.files)
           return
         }
+        const generation = generationRef.current
         readOsDrop().then(
           (dropped) => {
+            if (generationRef.current !== generation) return
             if (dropped.length > 0) {
               void add(dropped)
               return
@@ -137,6 +171,7 @@ export function useComposerFiles(disabled: boolean): ComposerFiles {
             toast.error(dropErrorMessage({ code: 'drop_not_dropped' }))
           },
           (error: unknown) => {
+            if (generationRef.current !== generation) return
             log.error('could not read the files of the OS drop', error)
             toast.error(dropErrorMessage(error))
           }

@@ -1,4 +1,12 @@
-import { type Ref, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react'
+import {
+  type Ref,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useLayoutEffect,
+  useRef,
+  useState
+} from 'react'
 
 import type { AgentAccessMode, AttachmentInput } from '@memry/contracts/ipc-agent'
 import { AGENT_BACKEND_CAPABILITIES, effectiveTurnPermissions } from '@memry/contracts/ipc-agent'
@@ -14,7 +22,7 @@ import { ComposerAddMenu } from './composer-add-menu'
 import { ComposerChips } from './composer-chips'
 import { ComposerModelPicker } from './composer-model-picker'
 import { VoiceDictationButton } from './voice-dictation-button'
-import { ComposerFileRefusal, useComposerFiles } from './composer-files'
+import { ComposerFileRefusal, type ComposerFile, useComposerFiles } from './composer-files'
 import { appendMemryFileBlocks } from './memry-file-block'
 import {
   AgentPromptEditor,
@@ -23,6 +31,11 @@ import {
 } from './agent-prompt-editor'
 import { useAgentOptional } from './agent-context'
 import { isConversationBusy } from './agent-context.reducer'
+import {
+  type AgentComposerDraft,
+  type AgentDraftStore,
+  isAgentDraftEmpty
+} from './agent-draft-store'
 import type { MentionAttachment } from './mention-icons'
 import { QueuedTurns } from './queued-turns'
 import { RefPicker } from './ref-picker'
@@ -42,6 +55,11 @@ interface ComposerProps {
 }
 
 const DEFAULT_ACCESS_MODE: AgentAccessMode = 'vault_only'
+const EMPTY_PROMPT_VALUE: AgentPromptValue = {
+  text: '',
+  attachments: [],
+  formatRanges: []
+}
 
 export function Composer({
   conversationId,
@@ -50,16 +68,22 @@ export function Composer({
 }: ComposerProps): React.JSX.Element {
   const { t } = useT('common')
   const agent = useAgentOptional()
+  const drafts = agent?.drafts
   const activeTab = useActiveTab()
   const { open: openSettings } = useSettingsModal()
   const model = useComposerModel(conversationId)
   const promptEditorRef = useRef<AgentPromptEditorHandle>(null)
   const composerBoxRef = useRef<HTMLDivElement>(null)
-  const [promptValue, setPromptValue] = useState<AgentPromptValue>({
-    text: '',
-    attachments: [],
-    formatRanges: []
-  })
+  const [composerInstanceId] = useState(() => Symbol('agent-composer'))
+  const [initialDraft] = useState<AgentComposerDraft | null>(
+    () => drafts?.get(conversationId) ?? null
+  )
+  const [promptValue, setPromptValue] = useState<AgentPromptValue>(
+    () => initialDraft?.value ?? EMPTY_PROMPT_VALUE
+  )
+  const promptValueRef = useRef<AgentPromptValue>(promptValue)
+  const conversationIdRef = useRef<string | null>(conversationId)
+  const pendingNewConversationSubmitRef = useRef(false)
   const [currentNoteAttachment, setCurrentNoteAttachment] = useState<AttachmentInput | null>(null)
   const [mentionQuery, setMentionQuery] = useState<string | null>(null)
   const [pickerOpen, setPickerOpen] = useState(false)
@@ -70,7 +94,36 @@ export function Composer({
   const [webSearchEnabled, setWebSearchEnabled] = useState(false)
   const [includeCurrentNote, setIncludeCurrentNote] = useState(true)
   const [dictationBusy, setDictationBusy] = useState(false)
-  const promptFiles = useComposerFiles(submitting || !agent)
+  const handleFilesChange = useCallback(
+    (nextFiles: ComposerFile[]): void => {
+      if (!drafts) return
+      const currentValue = promptValueRef.current
+      if (isAgentDraftEmpty(currentValue, nextFiles)) {
+        drafts.clear(conversationIdRef.current, composerInstanceId)
+        return
+      }
+      drafts.set(
+        conversationIdRef.current,
+        {
+          doc: promptEditorRef.current?.getDoc() ?? null,
+          value: currentValue,
+          files: nextFiles
+        },
+        composerInstanceId
+      )
+    },
+    [composerInstanceId, drafts]
+  )
+  const promptFiles = useComposerFiles(submitting || !agent, {
+    initialFiles: initialDraft?.files,
+    onFilesChange: handleFilesChange
+  })
+  const promptFilesRef = useRef(promptFiles)
+
+  useLayoutEffect(() => {
+    conversationIdRef.current = conversationId
+    promptFilesRef.current = promptFiles
+  }, [conversationId, promptFiles])
 
   useEffect(() => {
     let cancelled = false
@@ -140,6 +193,66 @@ export function Composer({
     setPickerItems([])
     setSelectedPickerIndex(-1)
   }, [])
+  const applyDraft = useCallback(
+    (draft: AgentComposerDraft | null): void => {
+      const nextValue =
+        promptEditorRef.current?.setDoc(draft?.doc ?? null) ?? draft?.value ?? EMPTY_PROMPT_VALUE
+      promptValueRef.current = nextValue
+      setPromptValue(nextValue)
+      promptFilesRef.current.replace(draft?.files ?? [])
+      closePicker()
+    },
+    [closePicker]
+  )
+  const handlePromptValueChange = useCallback(
+    (nextValue: AgentPromptValue): void => {
+      promptValueRef.current = nextValue
+      setPromptValue(nextValue)
+      if (!drafts) return
+      const currentFiles = promptFilesRef.current.getFiles()
+      if (isAgentDraftEmpty(nextValue, currentFiles)) {
+        drafts.clear(conversationIdRef.current, composerInstanceId)
+        return
+      }
+      drafts.set(
+        conversationIdRef.current,
+        {
+          doc: promptEditorRef.current?.getDoc() ?? null,
+          value: nextValue,
+          files: currentFiles
+        },
+        composerInstanceId
+      )
+    },
+    [composerInstanceId, drafts]
+  )
+  const getRestoreDoc = useCallback(
+    () => drafts?.get(conversationIdRef.current)?.doc ?? null,
+    [drafts]
+  )
+
+  const syncedDraftTargetRef = useRef<{
+    drafts: AgentDraftStore | undefined
+    conversationId: string | null
+  }>({ drafts, conversationId })
+
+  useEffect(() => {
+    const previous = syncedDraftTargetRef.current
+    if (previous.drafts !== drafts || previous.conversationId !== conversationId) {
+      const midNewChatSubmit =
+        pendingNewConversationSubmitRef.current &&
+        previous.conversationId === null &&
+        conversationId !== null
+      syncedDraftTargetRef.current = { drafts, conversationId }
+      // Submitting a brand-new chat creates a conversation before `sendTurn` finishes;
+      // keep the editor intact here and let `submit()` move/clear the draft once resolved.
+      if (!midNewChatSubmit) {
+        // oxlint-disable-next-line react/set-state-in-effect, react-you-might-not-need-an-effect/no-pass-live-state-to-parent -- swaps local editor, prompt state, and attached files to the new conversation's stored draft
+        applyDraft(drafts?.get(conversationId) ?? null)
+      }
+    }
+    return drafts?.subscribe(conversationId, applyDraft, composerInstanceId)
+  }, [applyDraft, composerInstanceId, conversationId, drafts])
   const pickMention = useCallback((attachment: MentionAttachment): void => {
     promptEditorRef.current?.insertMention(attachment)
     setMentionQuery(null)
@@ -197,12 +310,13 @@ export function Composer({
       ...editorValue.attachments,
       ...(includeCurrentNote && currentNoteAttachment ? [currentNoteAttachment] : [])
     ])
-    if (queueing && conversationId) {
+    const originConversationId = conversationId
+    if (queueing && originConversationId) {
       agent.dispatch({
         type: 'queue_turn',
         turn: {
           id: crypto.randomUUID(),
-          conversationId,
+          conversationId: originConversationId,
           sourceWindowId,
           text: currentText,
           attachments: currentAttachments,
@@ -211,22 +325,28 @@ export function Composer({
           status: 'queued'
         }
       })
-      promptEditorRef.current?.clear()
+      drafts?.clear(originConversationId, composerInstanceId)
       promptFiles.clear()
-      setPromptValue({ text: '', attachments: [], formatRanges: [] })
+      promptEditorRef.current?.setDoc(null)
+      promptValueRef.current = EMPTY_PROMPT_VALUE
+      setPromptValue(EMPTY_PROMPT_VALUE)
       closePicker()
       return
     }
     setSubmitting(true)
+    pendingNewConversationSubmitRef.current = originConversationId === null
     try {
       const targetConversationId =
-        conversationId ??
+        originConversationId ??
         (
           await agent.createConversation({
             backend: model.provider,
             ...(model.modelId ? { backendModel: model.modelId } : {})
           })
         ).id
+      if (originConversationId === null) {
+        drafts?.move(null, targetConversationId, composerInstanceId)
+      }
       await agent.sendTurn({
         conversationId: targetConversationId,
         sourceWindowId,
@@ -235,13 +355,21 @@ export function Composer({
         permissions: turnPermissions(),
         attachments: currentAttachments
       })
-      promptEditorRef.current?.clear()
-      promptFiles.clear()
-      setPromptValue({ text: '', attachments: [], formatRanges: [] })
-      closePicker()
+      drafts?.clear(targetConversationId, composerInstanceId)
+      const stillOnSubmittedConversation =
+        conversationIdRef.current === targetConversationId ||
+        conversationIdRef.current === originConversationId
+      if (stillOnSubmittedConversation) {
+        promptFiles.clear()
+        promptEditorRef.current?.setDoc(null)
+        promptValueRef.current = EMPTY_PROMPT_VALUE
+        setPromptValue(EMPTY_PROMPT_VALUE)
+        closePicker()
+      }
     } catch {
       // Agent context owns the user-facing error; leave the draft text in place.
     } finally {
+      pendingNewConversationSubmitRef.current = false
       setSubmitting(false)
     }
   }
@@ -349,6 +477,8 @@ export function Composer({
             <AgentPromptEditor
               ref={promptEditorRef}
               disabled={submitting || !agent}
+              initialDoc={initialDraft?.doc ?? null}
+              getRestoreDoc={getRestoreDoc}
               editorClassName="!min-h-9 max-h-[180px] p-1 text-[13px] leading-[18px] [&_.is-editor-empty:first-child::before]:text-[13px]"
               placeholder={t('agentChat.composer.placeholder')}
               onEscape={closePicker}
@@ -362,7 +492,7 @@ export function Composer({
                 }
               }}
               onSubmit={() => void submit()}
-              onValueChange={setPromptValue}
+              onValueChange={handlePromptValueChange}
             />
           </div>
           <ComposerFileRefusal refusal={promptFiles.refusal} />

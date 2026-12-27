@@ -5,7 +5,8 @@ import {
   useEffect,
   useMemo,
   useReducer,
-  useRef
+  useRef,
+  useState
 } from 'react'
 import type { ReactNode } from 'react'
 
@@ -27,6 +28,7 @@ import { registerVaultLeaveFlush } from '@/lib/vault-workspace-lifecycle'
 import { agentService } from '@/services/agent-service'
 
 import { invokeWhenAgentReady } from './agent-runtime-ready'
+import { createAgentDraftStore, type AgentDraftStore } from './agent-draft-store'
 import {
   agentReducer,
   initialAgentState,
@@ -37,6 +39,7 @@ import {
 
 interface AgentContextValue {
   state: AgentState
+  drafts: AgentDraftStore
   dispatch: React.Dispatch<AgentAction>
   refreshConversations: () => Promise<void>
   createConversation: (input?: {
@@ -118,6 +121,7 @@ export function AgentProvider({
 }): React.JSX.Element {
   const { t } = useT('common')
   const [state, dispatch] = useReducer(agentReducer, initialAgentState)
+  const [drafts] = useState(createAgentDraftStore)
 
   // Streamed text is buffered here and committed once per animation frame. A
   // hidden window gets no frames, so a background window stops re-rendering
@@ -539,6 +543,7 @@ export function AgentProvider({
   const value = useMemo<AgentContextValue>(
     () => ({
       state,
+      drafts,
       dispatch,
       refreshConversations,
       createConversation,
@@ -552,6 +557,7 @@ export function AgentProvider({
     }),
     [
       state,
+      drafts,
       refreshConversations,
       createConversation,
       loadConversation,
