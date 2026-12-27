@@ -3,6 +3,7 @@ package com.memrynote.app.core.telemetry
 import android.app.ApplicationExitInfo
 import com.memrynote.app.core.DevicePrefs
 import com.memrynote.app.core.Log
+import com.memrynote.app.seams.StoragePaths
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
@@ -30,7 +31,7 @@ class ExitReporterTest {
     @Test
     fun reportsNewCrashNativeCrashAndAnrAndAdvancesStoredTimestamp() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
-        val prefs = DevicePrefs.create(tempFolder.newFolder("no_backup"), backgroundScope)
+        val prefs = DevicePrefs.create(StoragePaths(tempFolder.newFolder("no_backup")), backgroundScope)
         prefs.loaded.await()
         prefs.set(DevicePrefs.Keys.telemetryLastExitTimestamp, 1_000L)
 

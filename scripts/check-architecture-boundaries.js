@@ -126,25 +126,11 @@ function formatViolation(filePath, specifier, reason) {
 }
 
 function isNodeBuiltinSpecifier(specifier) {
-  if (specifier.startsWith('node:')) {
-    return true
-  }
-
-  const packageName = specifier.split('/')[0]
-  return nodeBuiltins.has(packageName)
+  return specifier.startsWith('node:') || nodeBuiltins.has(specifier.split('/')[0])
 }
-
-function isElectronSpecifier(specifier) {
-  return specifier === 'electron' || specifier.startsWith('electron/')
-}
-
-function isBetterSqliteSpecifier(specifier) {
-  return specifier === 'better-sqlite3' || specifier.startsWith('better-sqlite3/')
-}
-
-function isTauriApiSpecifier(specifier) {
-  return specifier === '@tauri-apps/api' || specifier.startsWith('@tauri-apps/api/')
-}
+const isElectronSpecifier = (s) => s === 'electron' || s.startsWith('electron/')
+const isBetterSqliteSpecifier = (s) => s === 'better-sqlite3' || s.startsWith('better-sqlite3/')
+const isTauriApiSpecifier = (s) => s === '@tauri-apps/api' || s.startsWith('@tauri-apps/api/')
 
 let workspacePackageDirsCache = null
 
@@ -614,37 +600,29 @@ function scanAndroidLoggingIssues(source, isLogFile = false) {
   return issues
 }
 
-const androidNetworkPatterns = [
-  'HttpsURLConnection',
-  'HttpURLConnection',
-  'openConnection',
-  'okhttp3'
-]
-  .toSorted((a, b) => b.length - a.length)
-  .map((symbol) => ({ symbol, pattern: new RegExp(`(?<![A-Za-z0-9_])${symbol}(?![A-Za-z0-9_])`) }))
+const wordPatterns = (symbols, dotted = false) =>
+  symbols
+    .toSorted((a, b) => b.length - a.length)
+    .map((symbol) => ({
+      symbol,
+      pattern: new RegExp(
+        `(?<![A-Za-z0-9_${dotted ? '.' : ''}])${symbol.replaceAll('.', '\\.')}(?![A-Za-z0-9_])`
+      )
+    }))
 
-const androidGooglePatterns = [
-  'com.google.android.gms',
-  'com.google.mlkit',
-  'com.android.billingclient',
-  'com.google.android.libraries.identity',
-  'com.google.android.play',
-  'androidx.credentials'
-]
-  .toSorted((a, b) => b.length - a.length)
-  .map((prefix) => ({
-    symbol: prefix,
-    pattern: new RegExp(`(?<![A-Za-z0-9_.])${prefix.replaceAll('.', '\\.')}(?![A-Za-z0-9_])`)
-  }))
-
-const androidStoragePatterns = [
-  'EncryptedSharedPreferences',
-  'getSharedPreferences',
-  'SharedPreferences',
-  'PreferenceManager'
-]
-  .toSorted((a, b) => b.length - a.length)
-  .map((symbol) => ({ symbol, pattern: new RegExp(`(?<![A-Za-z0-9_])${symbol}(?![A-Za-z0-9_])`) }))
+const androidNetworkPatterns = wordPatterns(
+  'HttpsURLConnection HttpURLConnection openConnection okhttp3'.split(' ')
+)
+const androidGooglePatterns = wordPatterns(
+  'com.google.android.gms com.google.mlkit com.android.billingclient com.google.android.libraries.identity com.google.android.play androidx.credentials'.split(
+    ' '
+  ),
+  true
+)
+const androidStoragePatterns = wordPatterns(
+  'EncryptedSharedPreferences getSharedPreferences SharedPreferences PreferenceManager'.split(' ')
+)
+const androidDirectBootPatterns = wordPatterns(['createDeviceProtectedStorageContext'])
 
 const androidDesignRules = [
   [
@@ -694,15 +672,24 @@ function assertAndroidMatcher() {
     ['val c: okhttp3.Call', androidNetworkPatterns, 'okhttp3'],
     ['URL(u).openConnection() as HttpURLConnection', androidNetworkPatterns, 'HttpURLConnection'],
     ['import com.google.android.gms.tasks.Task', androidGooglePatterns, 'com.google.android.gms'],
-    ['context.getSharedPreferences("x", 0)', androidStoragePatterns, 'getSharedPreferences']
+    ['context.getSharedPreferences("x", 0)', androidStoragePatterns, 'getSharedPreferences'],
+    [
+      'ctx.createDeviceProtectedStorageContext()',
+      androidDirectBootPatterns,
+      'createDeviceProtectedStorageContext'
+    ]
   ]
   for (const [line, patterns, expected] of mustCatch) {
     const actual = androidMatchFor(line, patterns)
-    if (actual !== expected) {
+    if (actual !== expected)
       failSelfTest(`expected ${expected} in ${JSON.stringify(line)}, got ${actual}`)
-    }
   }
-  const allAndroidPatterns = [androidNetworkPatterns, androidGooglePatterns, androidStoragePatterns]
+  const allAndroidPatterns = [
+    androidNetworkPatterns,
+    androidGooglePatterns,
+    androidStoragePatterns,
+    androidDirectBootPatterns
+  ]
   for (const line of [
     'OkHttpTransport(hold)',
     '// OkHttp lives in seams/',
@@ -789,6 +776,11 @@ const androidLineRules = [
     androidStoragePatterns,
     false,
     "SharedPreferences in apps/android: use core/DevicePrefs.kt or the feature's DataStore"
+  ],
+  [
+    androidDirectBootPatterns,
+    false,
+    'createDeviceProtectedStorageContext in apps/android: use credential encrypted storage via StoragePaths'
   ]
 ]
 

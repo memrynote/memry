@@ -1,6 +1,7 @@
 package com.memrynote.app.app
 
 import com.memrynote.app.core.DevicePrefs
+import com.memrynote.app.seams.StoragePaths
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -16,7 +17,7 @@ class LaunchSnapshotTest {
 
     @Test
     fun scopesWritesToOpenVaultAndRestoresAcrossInstances() = runTest {
-        val prefs = DevicePrefs.create(tempFolder.newFolder("no_backup"), backgroundScope)
+        val prefs = DevicePrefs.create(StoragePaths(tempFolder.newFolder("no_backup")), backgroundScope)
         prefs.loaded.await()
 
         val snapshot = LaunchSnapshot(prefs)
@@ -69,7 +70,7 @@ class LaunchSnapshotTest {
 
     @Test
     fun dropsNoteScrollKeysAt33rdEntry() = runTest {
-        val prefs = DevicePrefs.create(tempFolder.newFolder("no_backup"), backgroundScope)
+        val prefs = DevicePrefs.create(StoragePaths(tempFolder.newFolder("no_backup")), backgroundScope)
         prefs.loaded.await()
 
         val snapshot = LaunchSnapshot(prefs)
@@ -92,7 +93,7 @@ class LaunchSnapshotTest {
 
     @Test
     fun undecodableStoredStringStartsEmptyWithoutCrashing() = runTest {
-        val prefs = DevicePrefs.create(tempFolder.newFolder("no_backup"), backgroundScope)
+        val prefs = DevicePrefs.create(StoragePaths(tempFolder.newFolder("no_backup")), backgroundScope)
         prefs.loaded.await()
         prefs.set(DevicePrefs.Keys.launchSnapshot, "{corrupt json")
 

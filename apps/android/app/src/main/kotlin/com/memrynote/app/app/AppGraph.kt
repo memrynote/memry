@@ -4,6 +4,9 @@ import android.app.Activity
 import android.app.Application
 import android.content.Context
 import android.os.Bundle
+import android.os.UserManager
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.ProcessLifecycleOwner
 import com.memrynote.app.BuildConfig
 import com.memrynote.app.app.scaffold.ScaffoldStore
 import com.memrynote.app.core.AndroidErrorStrings
@@ -19,6 +22,19 @@ import com.memrynote.app.core.telemetry.Telemetry
 import com.memrynote.app.core.telemetry.TelemetryLaunch
 import com.memrynote.app.core.telemetry.TelemetryQueueStore
 import com.memrynote.app.design.AppearanceState
+import com.memrynote.app.seams.AtomicSecretFiles
+import com.memrynote.app.seams.DefaultNetworkSource
+import com.memrynote.app.seams.KeystoreProbe
+import com.memrynote.app.seams.KeystoreSecretBox
+import com.memrynote.app.seams.KeystoreSecureStore
+import com.memrynote.app.seams.OkHttpTransport
+import com.memrynote.app.seams.PathReachability
+import com.memrynote.app.seams.ProcessExchangeHold
+import com.memrynote.app.seams.SecretBox
+import com.memrynote.app.seams.SecretFiles
+import com.memrynote.app.seams.StoragePaths
+import com.memrynote.app.seams.SystemFileAttributes
+import com.memrynote.app.seams.VaultFiles
 import com.memrynote.core.RuntimeHost
 import com.memrynote.core.coreVersion
 import java.io.File
@@ -42,17 +58,66 @@ class AppGraph(application: Application) {
     val exceptionHandler: CoroutineExceptionHandler = coreExceptionHandler(mapping = { errorMapping })
     val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate + exceptionHandler)
 
-    val prefs: DevicePrefs by lazy { DevicePrefs.create(appContext.noBackupFilesDir, scope) }
+    val paths: StoragePaths by lazy { StoragePaths(appContext) }
+    val prefs: DevicePrefs by lazy { DevicePrefs.create(paths, scope) }
     val telemetry: Telemetry by lazy {
         Telemetry(
-            store = TelemetryQueueStore.inNoBackup(appContext.noBackupFilesDir),
+            store = TelemetryQueueStore.inPaths(paths),
             scope = scope
         )
     }
+
+    private val secretBox: SecretBox by lazy { KeystoreSecretBox() }
+    private val secretFiles: SecretFiles by lazy { AtomicSecretFiles(paths.secureStore) }
+    private val userUnlocked: () -> Boolean = {
+        appContext.getSystemService(UserManager::class.java)?.isUserUnlocked ?: false
+    }
+
     val shell: ShellState by lazy {
         ShellState(
-            probe = SecureStoreProbe { SecureStoreAvailability.UNDETERMINED },
+            probe =
+                KeystoreProbe(
+                    box = secretBox,
+                    files = secretFiles,
+                    userUnlocked = userUnlocked,
+                    mapping = errorMapping
+                ),
             mapping = errorMapping
+        )
+    }
+    val secureStore: KeystoreSecureStore by lazy {
+        KeystoreSecureStore(
+            emitter = shell.emitter,
+            box = secretBox,
+            files = secretFiles,
+            userUnlocked = userUnlocked
+        )
+    }
+    val vaultFiles: VaultFiles by lazy {
+        VaultFiles(
+            emitter = shell.emitter,
+            paths = paths,
+            attributes = SystemFileAttributes(appContext)
+        )
+    }
+    val reachability: PathReachability by lazy {
+        PathReachability(
+            emitter = shell.emitter,
+            source = DefaultNetworkSource(appContext)
+        )
+    }
+    val exchangeHold: ProcessExchangeHold by lazy {
+        ProcessExchangeHold(
+            context = appContext,
+            isForeground = {
+                ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+            }
+        )
+    }
+    val transport: OkHttpTransport by lazy {
+        OkHttpTransport(
+            emitter = shell.emitter,
+            exchangeHold = exchangeHold
         )
     }
     val launchSnapshot: LaunchSnapshot by lazy { LaunchSnapshot(prefs) }
@@ -75,6 +140,9 @@ class AppGraph(application: Application) {
 
         // Read smallestScreenWidthDp on the main thread once at launch.
         thisDevice
+        // Start network reachability tracking and register the background exchange hold observer.
+        reachability
+        ProcessLifecycleOwner.get().lifecycle.addObserver(exchangeHold)
         Log.attachTelemetry { message, code, subsystem ->
             telemetry.logged(message, code, subsystem)
         }

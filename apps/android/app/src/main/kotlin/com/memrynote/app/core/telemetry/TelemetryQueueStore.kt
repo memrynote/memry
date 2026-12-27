@@ -2,6 +2,7 @@ package com.memrynote.app.core.telemetry
 
 import androidx.core.util.AtomicFile
 import com.memrynote.app.core.Log
+import com.memrynote.app.seams.StoragePaths
 import java.io.File
 import java.io.IOException
 import kotlinx.serialization.SerializationException
@@ -61,10 +62,8 @@ class TelemetryQueueStore(private val file: File, private val log: Log = Log.sto
     }
 
     companion object {
-        private const val TELEMETRY_DIR = "telemetry"
         private const val QUEUE_FILE = "telemetry-queue.json"
 
-        fun inNoBackup(noBackupFilesDir: File): TelemetryQueueStore =
-            TelemetryQueueStore(File(File(noBackupFilesDir, TELEMETRY_DIR), QUEUE_FILE))
+        fun inPaths(paths: StoragePaths): TelemetryQueueStore = TelemetryQueueStore(File(paths.telemetry, QUEUE_FILE))
     }
 }
