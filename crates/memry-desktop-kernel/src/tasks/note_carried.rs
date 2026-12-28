@@ -133,7 +133,6 @@ fn carrier_markdown(open: &OpenVault, path: &str) -> Result<Option<String>, Note
 
 #[cfg(test)]
 mod tests {
-    use std::path::Path;
     use std::sync::Arc;
 
     use memry_core::api::auth::LocalDevice;
@@ -405,7 +404,6 @@ mod tests {
         assert!(!got.contains(&t_linked_surviving));
         assert!(!got.contains(&t_deleted));
         assert!(!got.contains(&t_sibling));
-        let _ = Path::new("");
     }
 
     #[test]

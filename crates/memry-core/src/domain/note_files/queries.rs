@@ -163,6 +163,9 @@ pub fn resolve_delete_targets(
             .map_err(failed)?;
         for folder in folder_paths {
             let trimmed = folder.trim_end_matches('/');
+            if trimmed.is_empty() {
+                continue;
+            }
             let low = format!("{trimmed}/");
             let high = format!("{trimmed}0");
             let rows = statement

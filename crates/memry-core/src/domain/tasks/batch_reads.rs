@@ -129,7 +129,7 @@ pub fn note_refs_for_tasks(
                 .prepare(&format!(
                     "SELECT t.parent_id, t.id, t.source_note_id, t.linked_note_ids
                      {LIVE} AND t.parent_id IN ({ph})
-                     ORDER BY t.position, t.id"
+                     ORDER BY t.parent_id, t.position, t.id"
                 ))
                 .map_err(failed)?;
             let rows = statement

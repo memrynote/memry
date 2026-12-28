@@ -211,10 +211,11 @@ fn cli_task_bookmark_and_carried_plans_hold_pre_and_post_analyze() {
             } else {
                 None
             };
+            let parent = (i % 5 == 0 && i >= 5).then(|| format!("t-{:04}", i - 5));
             tx.execute(
-                "INSERT INTO tasks (id, title, project_id, position, due_date, linked_note_ids)
-                 VALUES (?1, 'task', ?2, ?3, ?4, ?5)",
-                rusqlite::params![id, proj, i, due, format!("[\"n-{:04}\"]", i % 600)],
+                "INSERT INTO tasks (id, title, project_id, parent_id, position, due_date, linked_note_ids)
+                 VALUES (?1, 'task', ?2, ?3, ?4, ?5, ?6)",
+                rusqlite::params![id, proj, parent, i, due, format!("[\"n-{:04}\"]", i % 600)],
             )
             .map_err(crate::domain::notes::failed)?;
             tx.execute(
@@ -288,6 +289,15 @@ fn cli_task_bookmark_and_carried_plans_hold_pre_and_post_analyze() {
         let existing_sql = format!("SELECT t.id {LIVE} AND t.id IN ('t-0001', 't-0002', 't-0003')");
         let carried_tasks_sql =
             format!("SELECT t.id, t.linked_note_ids {LIVE} AND t.id IN ('t-0001', 't-0002')");
+        let parent_list: String = (0..50)
+            .map(|k| format!("'t-{:04}'", k * 5))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let subtask_refs_sql = format!(
+            "SELECT t.parent_id, t.id, t.source_note_id, t.linked_note_ids
+             {LIVE} AND t.parent_id IN ({parent_list})
+             ORDER BY t.parent_id, t.position, t.id"
+        );
         let note_files_ids_sql =
             "SELECT note_id, path FROM note_files WHERE note_id IN ('n-0001', 'n-0002')";
         let note_files_exist_sql =
@@ -354,6 +364,26 @@ fn cli_task_bookmark_and_carried_plans_hold_pre_and_post_analyze() {
                     "{phase} {name} must probe sync_items_live: {steps:?}"
                 );
             }
+
+            let subtask_steps = plan_on(conn, &subtask_refs_sql);
+            assert!(
+                subtask_steps
+                    .iter()
+                    .any(|s| s.contains("SEARCH t USING INDEX tasks_parent")),
+                "{phase} note_refs_for_tasks subtasks must seek tasks_parent: {subtask_steps:?}"
+            );
+            assert!(
+                subtask_steps.iter().any(|s| s.contains("sync_items_live")),
+                "{phase} note_refs_for_tasks subtasks must probe sync_items_live: {subtask_steps:?}"
+            );
+            assert!(
+                !subtask_steps.iter().any(|s| s.starts_with("SCAN t")),
+                "{phase} note_refs_for_tasks subtasks must not scan tasks: {subtask_steps:?}"
+            );
+            assert!(
+                !subtask_steps.iter().any(|s| s.contains("TEMP B-TREE")),
+                "{phase} note_refs_for_tasks subtasks must not temp-sort: {subtask_steps:?}"
+            );
 
             let nf_ids_steps = plan_on(conn, note_files_ids_sql);
             assert!(
