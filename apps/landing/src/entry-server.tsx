@@ -13,6 +13,7 @@ import { MarkdownShortcutsPage } from '@/pages/MarkdownShortcuts'
 import { CodeBlockPage } from '@/pages/CodeBlock'
 import { BuildDiagramPage } from '@/pages/BuildDiagram'
 import { NoteWhiteboardPage } from '@/pages/NoteWhiteboard'
+import { EmbedViewInNotePage } from '@/pages/EmbedViewInNote'
 import { CreateNotePage } from '@/pages/CreateNote'
 import { NotesFeaturePage } from '@/pages/Notes'
 import { InboxFeaturePage } from '@/pages/Inbox'
@@ -98,6 +99,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/features/add-a-code-block': () => <CodeBlockPage />,
   '/features/build-a-diagram': () => <BuildDiagramPage />,
   '/features/draw-on-a-whiteboard-inside-a-note': () => <NoteWhiteboardPage />,
+  '/features/embed-a-view-in-a-note': () => <EmbedViewInNotePage />,
   '/features/create-a-note': () => <CreateNotePage />,
   '/features/notes': () => <NotesFeaturePage />,
   '/features/inbox': () => <InboxFeaturePage />,

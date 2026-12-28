@@ -83,6 +83,12 @@ export const PAGE_META: Record<string, PageMeta> = {
       'Use /whiteboard to sketch a bookshop route inside a desktop note, then save it or open the same drawing in its own tab.',
     path: '/features/draw-on-a-whiteboard-inside-a-note'
   },
+  embedViewInNote: {
+    title: 'Embed a view in a note — memrynote desktop guide',
+    description:
+      'Use /view in a desktop note to show a live list from an existing folder and open the original notes from its rows.',
+    path: '/features/embed-a-view-in-a-note'
+  },
   createNote: {
     title: 'Create a note — memrynote desktop guide',
     description:
