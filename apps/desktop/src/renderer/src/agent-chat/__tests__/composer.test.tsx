@@ -28,7 +28,8 @@ const mockGetProviderStatus = vi.hoisted(() => vi.fn())
 const mockGetVoiceRecordingReadiness = vi.hoisted(() => vi.fn())
 
 vi.mock('../agent-context', () => ({
-  useAgentOptional: mockUseAgentOptional
+  useAgentActionsOptional: () => mockUseAgentOptional(),
+  useAgentMetaOptional: () => mockUseAgentOptional()?.state ?? null
 }))
 
 vi.mock('@/contexts/tabs', () => ({

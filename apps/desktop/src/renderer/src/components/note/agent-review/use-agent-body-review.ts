@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { AgentReviewTarget } from '@memry/contracts/ipc-agent'
 import { useT } from '@memry/i18n/renderer'
 
-import { useAgentOptional } from '@/agent-chat/agent-context'
+import { useAgentActionsOptional, useAgentApprovalsOptional } from '@/agent-chat/agent-context'
 import type { PendingToolApproval } from '@/agent-chat/agent-context.reducer'
 import { editedArgsWithCandidate } from '@/agent-chat/approval-args'
 import { buildBodyChunks } from '@/agent-chat/messages/change-preview'
@@ -97,13 +97,12 @@ function sameTarget(
  */
 export function useAgentBodyReview(target: AgentReviewTarget | null): AgentBodyReview | null {
   const { t } = useT('common')
-  const agent = useAgentOptional()
-  const approveTool = agent?.approveTool
+  const actions = useAgentActionsOptional()
+  const pendingApprovals = useAgentApprovalsOptional()
+  const approveTool = actions?.approveTool
   const pending = useMemo(
-    () =>
-      agent?.state.pendingApprovals.find((approval) => sameTarget(approval.reviewTarget, target)) ??
-      null,
-    [agent?.state.pendingApprovals, target]
+    () => pendingApprovals?.find((approval) => sameTarget(approval.reviewTarget, target)) ?? null,
+    [pendingApprovals, target]
   )
   const toolCallId = pending?.toolCallId ?? null
 

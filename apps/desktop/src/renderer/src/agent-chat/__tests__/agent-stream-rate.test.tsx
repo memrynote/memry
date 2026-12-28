@@ -25,7 +25,7 @@ vi.mock('@/services/agent-service', () => ({
   }
 }))
 
-import { AgentProvider, useAgent } from '../agent-context'
+import { AgentProvider, useAgentActions, useAgentMessages, useAgentMeta } from '../agent-context'
 
 const DELTAS = 2000
 const TURN_MS = 2000
@@ -101,13 +101,17 @@ describe('agent stream update rate', () => {
     const { result } = renderHook(
       () => {
         renders.count += 1
-        return useAgent()
+        return {
+          actions: useAgentActions(),
+          meta: useAgentMeta(),
+          messagesByConversation: useAgentMessages()
+        }
       },
       { wrapper }
     )
-    await waitFor(() => expect(result.current.state.sourceWindowId).toBe('window-1'))
+    await waitFor(() => expect(result.current.meta.sourceWindowId).toBe('window-1'))
     await act(async () => {
-      await result.current.loadConversation(conversation.id)
+      await result.current.actions.loadConversation(conversation.id)
     })
     await waitFor(() =>
       expect(setStreamTarget).toHaveBeenLastCalledWith(
@@ -154,7 +158,7 @@ describe('agent stream update rate', () => {
       })
     }
 
-    const streamed = result.current.state.messagesByConversation[conversation.id]?.find(
+    const streamed = result.current.messagesByConversation[conversation.id]?.find(
       (candidate) => candidate.id === message.id
     )
     const text = streamed?.content.role === 'assistant' ? streamed.content.data.text : null

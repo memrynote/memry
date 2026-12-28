@@ -19,7 +19,10 @@ const readyBackendStatuses = {
 }
 
 vi.mock('../agent-context', () => ({
-  useAgentOptional: mockUseAgentOptional
+  useAgentActionsOptional: () => mockUseAgentOptional(),
+  useAgentMetaOptional: () => mockUseAgentOptional()?.state ?? null,
+  useAgentApprovalsOptional: () => mockUseAgentOptional()?.state?.pendingApprovals ?? null,
+  useAgentMessagesOptional: () => mockUseAgentOptional()?.state?.messagesByConversation ?? null
 }))
 
 vi.mock('@/contexts/tabs', () => ({
