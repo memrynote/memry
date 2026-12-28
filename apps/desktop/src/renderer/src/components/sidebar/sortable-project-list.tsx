@@ -150,7 +150,7 @@ function VirtualizedProjectRows({
           return (
             <div
               key={project.id}
-              // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- virtualized row wrapper; SortableProjectItem renders <li>
+              // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- virtualized row wrapper owns listitem because useSortable sets role="button" on the inner <li>
               role="listitem"
               aria-setsize={projects.length}
               aria-posinset={virtualRow.index + 1}

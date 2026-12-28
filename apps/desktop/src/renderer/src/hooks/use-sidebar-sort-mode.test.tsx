@@ -344,4 +344,146 @@ describe('useSidebarSortMode', () => {
     unmount()
     expect(mocks.settingsListeners.size).toBe(0)
   })
+
+  it('rolls back overlapping failed writes to the last confirmed server value', async () => {
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } }
+    })
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    )
+
+    const { result } = renderHook(() => useSidebarSortMode('collections'), { wrapper })
+    await waitFor(() => expect(result.current.isLoaded).toBe(true))
+    expect(result.current.mode).toBe('modified-desc')
+
+    let resolveFirst!: (res: { success: boolean; error?: string }) => void
+    let resolveSecond!: (res: { success: boolean; error?: string }) => void
+    mocks.setSidebarSortMode
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveFirst = resolve
+          })
+      )
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveSecond = resolve
+          })
+      )
+
+    let firstPromise!: Promise<void>
+    let secondPromise!: Promise<void>
+    act(() => {
+      firstPromise = result.current.setMode('name-asc')
+      secondPromise = result.current.setMode('name-desc')
+    })
+
+    await waitFor(() => expect(result.current.mode).toBe('name-desc'))
+
+    // First write fails while second is still pending: second remains visible.
+    await act(async () => {
+      resolveFirst({ success: false, error: 'first failed' })
+      await firstPromise
+    })
+    expect(result.current.mode).toBe('name-desc')
+
+    // Second write also fails: must restore confirmed server mode ('modified-desc'), NOT unconfirmed 'name-asc'.
+    await act(async () => {
+      resolveSecond({ success: false, error: 'second failed' })
+      await secondPromise
+    })
+    await waitFor(() => expect(result.current.mode).toBe('modified-desc'))
+    expect(result.current.error).toBe('second failed')
+  })
+
+  it('restores the loaded server value when a pre-load write fails after initial load resolves', async () => {
+    let resolveInitial!: (modes: Record<SidebarSortSurface, SidebarSortMode>) => void
+    mocks.getSidebarSortModes.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveInitial = resolve
+        })
+    )
+
+    let resolveWrite!: (res: { success: boolean; error?: string }) => void
+    mocks.setSidebarSortMode.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveWrite = resolve
+        })
+    )
+
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } }
+    })
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    )
+
+    const { result } = renderHook(() => useSidebarSortMode('projects'), { wrapper })
+    expect(result.current.isLoaded).toBe(false)
+
+    let writePromise!: Promise<void>
+    act(() => {
+      writePromise = result.current.setMode('name-desc')
+    })
+    await waitFor(() => expect(result.current.mode).toBe('name-desc'))
+    expect(result.current.isLoaded).toBe(false)
+
+    // Initial load lands with server value 'created-asc' while the optimistic write is still pending.
+    await act(async () => {
+      resolveInitial({ ...DEFAULT_MODES, projects: 'created-asc' })
+    })
+    await waitFor(() => expect(result.current.isLoaded).toBe(true))
+    expect(result.current.mode).toBe('name-desc')
+
+    // Now the pre-load write fails: must restore server value 'created-asc', not pre-load default 'manual'.
+    await act(async () => {
+      resolveWrite({ success: false, error: 'write failed' })
+      await writePromise
+    })
+    await waitFor(() => expect(result.current.mode).toBe('created-asc'))
+    expect(result.current.isLoaded).toBe(true)
+    expect(result.current.error).toBe('write failed')
+  })
+
+  it('keeps isLoaded true when setMode runs after an initial load error', async () => {
+    mocks.getSidebarSortModes.mockRejectedValueOnce(new Error('vault not ready'))
+
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } }
+    })
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    )
+
+    const { result } = renderHook(() => useSidebarSortMode('bookmarks'), { wrapper })
+    await waitFor(() => expect(result.current.isLoaded).toBe(true))
+    expect(result.current.mode).toBe('manual')
+
+    let resolveWrite!: (res: { success: boolean; error?: string }) => void
+    mocks.setSidebarSortMode.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveWrite = resolve
+        })
+    )
+
+    let writePromise!: Promise<void>
+    act(() => {
+      writePromise = result.current.setMode('name-asc')
+    })
+    await waitFor(() => expect(result.current.mode).toBe('name-asc'))
+    expect(result.current.isLoaded).toBe(true)
+
+    await act(async () => {
+      resolveWrite({ success: false, error: 'still unavailable' })
+      await writePromise
+    })
+    await waitFor(() => expect(result.current.mode).toBe('manual'))
+    expect(result.current.isLoaded).toBe(true)
+    expect(result.current.error).toBe('still unavailable')
+  })
 })

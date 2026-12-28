@@ -3,6 +3,7 @@ import { QueryClient, QueryClientContext, useQuery } from '@tanstack/react-query
 import { onSettingsChanged, settingsService } from '@/services/settings-service'
 import {
   SIDEBAR_SORT_DEFAULTS,
+  SIDEBAR_SORT_SURFACES,
   resolveSortMode,
   type SidebarSortMode,
   type SidebarSortSurface
@@ -44,6 +45,12 @@ interface PendingWrite {
   token: number
 }
 
+interface ScopeSortState {
+  confirmed: ResolvedSidebarSortModes
+  confirmedTokens: Partial<Record<SidebarSortSurface, number>>
+  pending: Map<SidebarSortSurface, PendingWrite>
+}
+
 interface ClientInvalidationEntry {
   count: number
   scopes: Map<string | null, number>
@@ -53,10 +60,7 @@ interface ClientInvalidationEntry {
 
 const clientSubscriptions = new WeakMap<QueryClient, ClientInvalidationEntry>()
 const activeSubscriptions = new Set<ClientInvalidationEntry>()
-const pendingWritesByClient = new WeakMap<
-  QueryClient,
-  Map<string | null, Map<SidebarSortSurface, PendingWrite>>
->()
+const scopeStateByClient = new WeakMap<QueryClient, Map<string | null, ScopeSortState>>()
 let nextWriteToken = 1
 
 function resetSidebarSortModeSubscriptions(): void {
@@ -80,34 +84,66 @@ function resolveAllSortModes(
   }
 }
 
-function getScopePendingWrites(
+function getScopeSortState(
   queryClient: QueryClient,
   scope: string | null,
   create: boolean
-): Map<SidebarSortSurface, PendingWrite> | undefined {
-  let byScope = pendingWritesByClient.get(queryClient)
+): ScopeSortState | undefined {
+  let byScope = scopeStateByClient.get(queryClient)
   if (!byScope) {
     if (!create) return undefined
     byScope = new Map()
-    pendingWritesByClient.set(queryClient, byScope)
+    scopeStateByClient.set(queryClient, byScope)
   }
-  let bySurface = byScope.get(scope)
-  if (!bySurface && create) {
-    bySurface = new Map()
-    byScope.set(scope, bySurface)
+  let state = byScope.get(scope)
+  if (!state && create) {
+    state = {
+      confirmed: { ...SIDEBAR_SORT_DEFAULTS },
+      confirmedTokens: {},
+      pending: new Map()
+    }
+    byScope.set(scope, state)
   }
-  return bySurface
+  return state
+}
+
+function recordConfirmedSnapshot(
+  queryClient: QueryClient,
+  scope: string | null,
+  modes: ResolvedSidebarSortModes,
+  token: number
+): ResolvedSidebarSortModes {
+  const state = getScopeSortState(queryClient, scope, true)!
+  for (const surface of SIDEBAR_SORT_SURFACES) {
+    if ((state.confirmedTokens[surface] ?? 0) < token) {
+      state.confirmed[surface] = modes[surface]
+      state.confirmedTokens[surface] = token
+    }
+  }
+  return applyPendingWrites(state, state.confirmed)
+}
+
+function recordConfirmedSurface(
+  queryClient: QueryClient,
+  scope: string | null,
+  surface: SidebarSortSurface,
+  mode: SidebarSortMode,
+  token: number
+): void {
+  const state = getScopeSortState(queryClient, scope, true)!
+  if ((state.confirmedTokens[surface] ?? 0) < token) {
+    state.confirmed[surface] = mode
+    state.confirmedTokens[surface] = token
+  }
 }
 
 function applyPendingWrites(
-  queryClient: QueryClient,
-  scope: string | null,
+  state: ScopeSortState | undefined,
   modes: ResolvedSidebarSortModes
 ): ResolvedSidebarSortModes {
-  const pending = getScopePendingWrites(queryClient, scope, false)
-  if (!pending || pending.size === 0) return modes
+  if (!state || state.pending.size === 0) return { ...modes }
   const merged = { ...modes }
-  for (const [surface, write] of pending.entries()) {
+  for (const [surface, write] of state.pending.entries()) {
     merged[surface] = write.mode
   }
   return merged
@@ -134,6 +170,7 @@ function subscribeClientInvalidation(queryClient: QueryClient, scope: string | n
         // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- settings-changed IPC event value is untyped; resolveAllSortModes validates each entry
         const raw = event.value as Partial<Record<SidebarSortSurface, SidebarSortMode>> | null
         const resolved = resolveAllSortModes(raw)
+        const broadcastToken = nextWriteToken++
         for (const registeredScope of created.scopes.keys()) {
           const scopeKey = sidebarSortModesQueryKey(registeredScope)
           if (
@@ -141,8 +178,14 @@ function subscribeClientInvalidation(queryClient: QueryClient, scope: string | n
             created.activeVaultPath === null ||
             registeredScope === created.activeVaultPath
           ) {
+            const merged = recordConfirmedSnapshot(
+              queryClient,
+              registeredScope,
+              resolved,
+              broadcastToken
+            )
             queryClient.setQueryData<SidebarSortModesCacheEntry>(scopeKey, {
-              modes: applyPendingWrites(queryClient, registeredScope, resolved),
+              modes: merged,
               loaded: true
             })
           } else {
@@ -219,11 +262,13 @@ async function fetchSidebarSortModes(
   queryClient: QueryClient,
   scope: string | null
 ): Promise<SidebarSortModesCacheEntry> {
+  const fetchToken = nextWriteToken++
   try {
     const modes = await trackWorkspaceLoad(settingsService.getSidebarSortModes())
     const resolved = resolveAllSortModes(modes)
+    const merged = recordConfirmedSnapshot(queryClient, scope, resolved, fetchToken)
     return {
-      modes: applyPendingWrites(queryClient, scope, resolved),
+      modes: merged,
       loaded: true
     }
   } catch (err) {
@@ -300,37 +345,38 @@ export function useSidebarSortMode(surface: SidebarSortSurface): UseSidebarSortM
 
   const setMode = useCallback(
     async (next: SidebarSortMode): Promise<void> => {
-      const currentEntry = queryClient.getQueryData<SidebarSortModesCacheEntry>(queryKey)
-      const previous = resolveSortMode(surface, currentEntry?.modes[surface])
       const failureMessage = getI18n().getFixedT(
         null,
         'common'
       )('phaseF.componentsAppSidebar.sortSaveFailed')
+      const settledOnError = queryClient.getQueryState(queryKey)?.status === 'error'
 
       const token = nextWriteToken++
-      const pending = getScopePendingWrites(queryClient, scope, true)!
-      pending.set(surface, { mode: next, token })
+      const state = getScopeSortState(queryClient, scope, true)!
+      state.pending.set(surface, { mode: next, token })
 
       // Optimistic: every consumer of this surface reorders immediately, not on
       // the IPC round-trip. Keep `loaded` unchanged when the initial read has
-      // not settled yet.
+      // not settled yet, while preserving `loaded: true` after a failed load.
       queryClient.setQueryData<SidebarSortModesCacheEntry>(queryKey, (prev) => ({
         modes: {
-          ...(prev?.modes ?? SIDEBAR_SORT_DEFAULTS),
+          ...(prev?.modes ?? state.confirmed),
           [surface]: next
         },
-        loaded: prev?.loaded ?? false
+        loaded: prev?.loaded ?? settledOnError
       }))
       setError(null)
 
       const rollbackIfCurrent = (message: string): void => {
-        if (pending.get(surface)?.token === token) {
+        if (state.pending.get(surface)?.token === token) {
+          state.pending.delete(surface)
+          const confirmedMode = state.confirmed[surface]
           queryClient.setQueryData<SidebarSortModesCacheEntry>(queryKey, (prev) => ({
             modes: {
-              ...(prev?.modes ?? SIDEBAR_SORT_DEFAULTS),
-              [surface]: previous
+              ...(prev?.modes ?? state.confirmed),
+              [surface]: confirmedMode
             },
-            loaded: prev?.loaded ?? false
+            loaded: prev?.loaded ?? settledOnError
           }))
           setError(message)
         }
@@ -340,12 +386,14 @@ export function useSidebarSortMode(surface: SidebarSortSurface): UseSidebarSortM
         const result = await settingsService.setSidebarSortMode(surface, next)
         if (!result.success) {
           rollbackIfCurrent(result.error ?? failureMessage)
+          return
         }
+        recordConfirmedSurface(queryClient, scope, surface, next, token)
       } catch (err) {
         rollbackIfCurrent(extractErrorMessage(err, failureMessage))
       } finally {
-        if (pending.get(surface)?.token === token) {
-          pending.delete(surface)
+        if (state.pending.get(surface)?.token === token) {
+          state.pending.delete(surface)
         }
       }
     },

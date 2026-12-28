@@ -146,6 +146,12 @@ describe('SortableProjectList virtualization, hoisted menu, DnD pinning, and too
     expect(mountedRows.length).toBeGreaterThan(0)
     expect(mountedRows.length).toBeLessThan(PROJECT_VIRTUALIZE_THRESHOLD)
 
+    // Strictly one ARIA listitem per mounted row (useSortable sets role="button" on the inner <li>,
+    // so there are no nested listitem roles).
+    const listItems = within(virtualScroll).getAllByRole('listitem')
+    expect(listItems).toHaveLength(mountedRows.length)
+    expect(within(listItems[0]).queryAllByRole('listitem')).toHaveLength(0)
+
     const wrapper0 = virtualScroll.querySelector<HTMLElement>('[data-index="0"]')
     const wrapper1 = virtualScroll.querySelector<HTMLElement>('[data-index="1"]')
     expect(wrapper0).toHaveAttribute('role', 'listitem')
