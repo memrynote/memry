@@ -14,6 +14,7 @@ import { CodeBlockPage } from '@/pages/CodeBlock'
 import { BuildDiagramPage } from '@/pages/BuildDiagram'
 import { NoteWhiteboardPage } from '@/pages/NoteWhiteboard'
 import { EmbedViewInNotePage } from '@/pages/EmbedViewInNote'
+import { ChartAPropertyOverTimePage } from '@/pages/ChartAPropertyOverTime'
 import { CreateNotePage } from '@/pages/CreateNote'
 import { NotesFeaturePage } from '@/pages/Notes'
 import { InboxFeaturePage } from '@/pages/Inbox'
@@ -100,6 +101,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/features/build-a-diagram': () => <BuildDiagramPage />,
   '/features/draw-on-a-whiteboard-inside-a-note': () => <NoteWhiteboardPage />,
   '/features/embed-a-view-in-a-note': () => <EmbedViewInNotePage />,
+  '/features/chart-a-property-over-time': () => <ChartAPropertyOverTimePage />,
   '/features/create-a-note': () => <CreateNotePage />,
   '/features/notes': () => <NotesFeaturePage />,
   '/features/inbox': () => <InboxFeaturePage />,
