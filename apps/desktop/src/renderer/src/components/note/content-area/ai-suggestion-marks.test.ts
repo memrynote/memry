@@ -123,4 +123,47 @@ describe('aiSuggestionMarksExtension', () => {
     expect(editor.pmSchema.marks.insertion).toBeDefined()
     expect(() => ai.rejectChanges()).not.toThrow()
   })
+
+  it('survives StrictMode / Activity unmount-and-remount only when AIExtension is not baked into construction', () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+
+    // Regression proof: passing AIExtension() at construction bakes
+    // `blocknote-ai-plugin$` into Tiptap's immutable extensionManager.plugins.
+    // Unregistering + unmounting + remounting (React StrictMode or <Activity>
+    // hide/reveal) resurrects the first plugin instance on mount, so the
+    // follow-up registerExtension crashes ProseMirror with a keyed-plugin error.
+    const baked = BlockNoteEditor.create({
+      extensions: [aiSuggestionMarksExtension, AIExtension()]
+    })
+    const bakedEl = document.createElement('div')
+    document.body.appendChild(bakedEl)
+    baked.mount(bakedEl)
+    mounted.push({ editor: baked, el: bakedEl })
+
+    baked.unregisterExtension('ai')
+    baked.unmount()
+    baked.mount(bakedEl)
+    expect(() => baked.registerExtension(AIExtension())).toThrow(
+      /Adding different instances of a keyed plugin \(blocknote-ai-plugin\$\)/
+    )
+
+    // Sole-owner path: only the marks extension is registered at construction;
+    // useBlockNoteSetup registers/unregisters AIExtension dynamically.
+    const dynamic = BlockNoteEditor.create({
+      extensions: [aiSuggestionMarksExtension]
+    })
+    const dynamicEl = document.createElement('div')
+    document.body.appendChild(dynamicEl)
+    dynamic.mount(dynamicEl)
+    mounted.push({ editor: dynamic, el: dynamicEl })
+
+    registerAI(dynamic)
+    dynamic.unregisterExtension('ai')
+    dynamic.unmount()
+    dynamic.mount(dynamicEl)
+
+    const ai = registerAI(dynamic)
+    expect(dynamic.pmSchema.marks.insertion).toBeDefined()
+    expect(() => ai.rejectChanges()).not.toThrow()
+  })
 })
