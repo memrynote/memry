@@ -75,6 +75,7 @@ interface VirtualizedTemplateSectionItemsProps {
   resetScrollOnMount: boolean
   navScrollSeq: number
   isBuiltInSection?: boolean
+  precedingCount?: number
 }
 
 function VirtualizedTemplateSectionItems({
@@ -84,7 +85,8 @@ function VirtualizedTemplateSectionItems({
   scrollRef,
   resetScrollOnMount,
   navScrollSeq,
-  isBuiltInSection = false
+  isBuiltInSection = false,
+  precedingCount = 0
 }: VirtualizedTemplateSectionItemsProps): React.JSX.Element {
   const containerRef = useRef<HTMLDivElement>(null)
   const [scrollMargin, setScrollMargin] = useState(0)
@@ -106,7 +108,7 @@ function VirtualizedTemplateSectionItems({
 
   useLayoutEffect(() => {
     measureScrollMargin()
-  }, [measureScrollMargin, search, templates.length])
+  }, [measureScrollMargin, search, templates.length, precedingCount])
 
   useEffect(() => {
     if (typeof ResizeObserver === 'undefined') return undefined
@@ -116,6 +118,7 @@ function VirtualizedTemplateSectionItems({
     const observer = new ResizeObserver(measureScrollMargin)
     observer.observe(container)
     observer.observe(scroller)
+    if (scroller.firstElementChild) observer.observe(scroller.firstElementChild)
     if (container.parentElement) observer.observe(container.parentElement)
     return () => observer.disconnect()
   }, [scrollRef, measureScrollMargin])
@@ -182,11 +185,12 @@ function VirtualizedTemplateSectionItems({
     if (selectedIndex >= 0 && selectedIndex < templates.length) {
       if (selectedIndex === 0 && !isBuiltInSection) {
         virtualizer.scrollToOffset(0)
+        if (scrollRef.current) scrollRef.current.scrollTop = 0
       } else {
         virtualizer.scrollToIndex(selectedIndex, { align: 'auto' })
       }
     }
-  }, [navScrollSeq, selectedIndex, templates.length, isBuiltInSection, virtualizer])
+  }, [navScrollSeq, selectedIndex, templates.length, isBuiltInSection, virtualizer, scrollRef])
 
   return (
     <div
@@ -279,33 +283,52 @@ export function TemplateSelector({
   const resetCustomScrollOnMount = useSearchScrollReset(scrollRef, search, virtualizeCustom)
   const resetBuiltInScrollOnMount = useSearchScrollReset(scrollRef, search, virtualizeBuiltIn)
 
+  const prevNonVirtNavSeqRef = useRef(navScrollSeq)
+  useLayoutEffect(() => {
+    if (prevNonVirtNavSeqRef.current === navScrollSeq) return
+    prevNonVirtNavSeqRef.current = navScrollSeq
+    const scroller = scrollRef.current
+    if (!scroller) return
+    if (selectedId && customTemplates[0]?.id === selectedId) {
+      scroller.scrollTop = 0
+    }
+    const selectedEl = scroller.querySelector<HTMLElement>('[data-selected="true"]')
+    if (
+      selectedEl &&
+      !selectedEl.closest('[data-testid="template-selector-virtual"]') &&
+      typeof selectedEl.scrollIntoView === 'function'
+    ) {
+      selectedEl.scrollIntoView({ block: 'nearest' })
+    }
+  }, [navScrollSeq, selectedId, customTemplates])
+
+  const commitSelect = useCallback(
+    (targetId: string | null) => {
+      onSelect(targetId)
+
+      // Set as folder default if checkbox is checked
+      if (setAsFolderDefault && targetId && onSetFolderDefault) {
+        onSetFolderDefault(targetId)
+      }
+
+      // Set as journal default if checkbox is checked
+      if (setAsJournalDefault && targetId && onSetJournalDefault) {
+        onSetJournalDefault(targetId)
+      }
+
+      // Reset state
+      setSearch('')
+      setSelectedId('blank')
+      setSetAsFolderDefault(false)
+      setSetAsJournalDefault(false)
+      setBuiltInCollapsed(true)
+    },
+    [setAsFolderDefault, setAsJournalDefault, onSelect, onSetFolderDefault, onSetJournalDefault]
+  )
+
   const handleSelect = useCallback(() => {
-    onSelect(selectedId)
-
-    // Set as folder default if checkbox is checked
-    if (setAsFolderDefault && selectedId && onSetFolderDefault) {
-      onSetFolderDefault(selectedId)
-    }
-
-    // Set as journal default if checkbox is checked
-    if (setAsJournalDefault && selectedId && onSetJournalDefault) {
-      onSetJournalDefault(selectedId)
-    }
-
-    // Reset state
-    setSearch('')
-    setSelectedId('blank')
-    setSetAsFolderDefault(false)
-    setSetAsJournalDefault(false)
-    setBuiltInCollapsed(true)
-  }, [
-    selectedId,
-    setAsFolderDefault,
-    setAsJournalDefault,
-    onSelect,
-    onSetFolderDefault,
-    onSetJournalDefault
-  ])
+    commitSelect(selectedId)
+  }, [commitSelect, selectedId])
 
   const handleClose = useCallback(() => {
     setSearch('')
@@ -320,8 +343,9 @@ export function TemplateSelector({
     (e: React.KeyboardEvent<HTMLDivElement>): void => {
       if (e.defaultPrevented || e.nativeEvent.isComposing || e.key === 'Process') return
       const count = navigableTemplates.length
+      const hasModifier = e.altKey || e.ctrlKey || e.metaKey
 
-      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      if (!hasModifier && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
         if (count === 0) return
         e.preventDefault()
         const currentIndex = selectedId
@@ -340,7 +364,7 @@ export function TemplateSelector({
         return
       }
 
-      if ((e.key === 'Home' || e.key === 'End') && !ownsArrowKeys(e.target)) {
+      if (!hasModifier && (e.key === 'Home' || e.key === 'End') && !ownsArrowKeys(e.target)) {
         if (count === 0) return
         e.preventDefault()
         setSelectedId(navigableTemplates[e.key === 'Home' ? 0 : count - 1].id)
@@ -354,10 +378,15 @@ export function TemplateSelector({
         e.target.type !== 'checkbox'
       ) {
         e.preventDefault()
-        handleSelect()
+        if (count === 0) return
+        const resolvedId =
+          selectedId && navigableTemplates.some((tpl) => tpl.id === selectedId)
+            ? selectedId
+            : navigableTemplates[0].id
+        commitSelect(resolvedId)
       }
     },
-    [navigableTemplates, selectedId, handleSelect]
+    [navigableTemplates, selectedId, commitSelect]
   )
 
   return (
@@ -477,6 +506,7 @@ export function TemplateSelector({
                   onSelect={setSelectedId}
                   collapsible
                   defaultCollapsed
+                  collapsed={builtInCollapsed}
                   onCollapsedChange={setBuiltInCollapsed}
                 >
                   {virtualizeBuiltIn ? (
@@ -488,6 +518,7 @@ export function TemplateSelector({
                       resetScrollOnMount={resetBuiltInScrollOnMount}
                       navScrollSeq={navScrollSeq}
                       isBuiltInSection
+                      precedingCount={customTemplates.length}
                     />
                   ) : (
                     builtInTemplates.map((template) => (

@@ -156,6 +156,7 @@ function VirtualizedFilingFolders({
     const observer = new ResizeObserver(measureScrollMargin)
     observer.observe(container)
     observer.observe(scroller)
+    if (scroller.firstElementChild) observer.observe(scroller.firstElementChild)
     if (container.parentElement) observer.observe(container.parentElement)
     return () => observer.disconnect()
   }, [scrollRef, measureScrollMargin])
@@ -295,7 +296,11 @@ export function FilingFolderPicker({
 }: FilingFolderPickerProps): React.JSX.Element {
   const { t } = useT('inbox')
   const scrollRef = useRef<HTMLDivElement>(null)
-  const [activeIndex, setActiveIndex] = useState(-1)
+  const navResetKey = `${open ? '1' : '0'}:${folderSearch}`
+  const [activeNav, setActiveNav] = useState({ key: navResetKey, index: -1 })
+  if (activeNav.key !== navResetKey) {
+    setActiveNav({ key: navResetKey, index: -1 })
+  }
   const [navScrollSeq, setNavScrollSeq] = useState(0)
 
   const visibleSuggested = useMemo(
@@ -303,6 +308,10 @@ export function FilingFolderPicker({
     [folderSearch, suggestedFolders]
   )
   const totalNavItems = visibleSuggested.length + filteredFolders.length + (canCreateFolder ? 1 : 0)
+  const activeIndex =
+    activeNav.key === navResetKey && activeNav.index >= 0 && activeNav.index < totalNavItems
+      ? activeNav.index
+      : -1
 
   const isVirtualized = filteredFolders.length >= FILING_FOLDER_VIRTUALIZE_THRESHOLD
   const resetScrollOnMount = useSearchScrollReset(scrollRef, folderSearch, isVirtualized)
@@ -312,7 +321,7 @@ export function FilingFolderPicker({
       onOpenChange(nextOpen)
       if (!nextOpen) {
         onFolderSearchChange('')
-        setActiveIndex(-1)
+        setActiveNav({ key: '0:', index: -1 })
       }
     },
     [onOpenChange, onFolderSearchChange]
@@ -321,9 +330,9 @@ export function FilingFolderPicker({
   const handleSearchChange = useCallback(
     (nextValue: string) => {
       onFolderSearchChange(nextValue)
-      setActiveIndex(-1)
+      setActiveNav({ key: `${open ? '1' : '0'}:${nextValue}`, index: -1 })
     },
-    [onFolderSearchChange]
+    [onFolderSearchChange, open]
   )
 
   const handleSelectFolder = useCallback(
@@ -361,29 +370,39 @@ export function FilingFolderPicker({
   const handlePopoverKeyDown = useCallback(
     (e: React.KeyboardEvent<HTMLDivElement>): void => {
       if (e.defaultPrevented || e.nativeEvent.isComposing || e.key === 'Process') return
+      const hasModifier = e.altKey || e.ctrlKey || e.metaKey
 
-      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      if (!hasModifier && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
         if (totalNavItems === 0) return
         e.preventDefault()
-        setActiveIndex((prev) => {
-          if (e.key === 'ArrowDown') {
-            return prev < 0 ? 0 : (prev + 1) % totalNavItems
-          }
-          return prev < 0 ? totalNavItems - 1 : (prev - 1 + totalNavItems) % totalNavItems
+        setActiveNav((prev) => {
+          const current =
+            prev.key === navResetKey && prev.index >= 0 && prev.index < totalNavItems
+              ? prev.index
+              : -1
+          const next =
+            e.key === 'ArrowDown'
+              ? current < 0
+                ? 0
+                : (current + 1) % totalNavItems
+              : current < 0
+                ? totalNavItems - 1
+                : (current - 1 + totalNavItems) % totalNavItems
+          return { key: navResetKey, index: next }
         })
         setNavScrollSeq((seq) => seq + 1)
         return
       }
 
-      if ((e.key === 'Home' || e.key === 'End') && !ownsArrowKeys(e.target)) {
+      if (!hasModifier && (e.key === 'Home' || e.key === 'End') && !ownsArrowKeys(e.target)) {
         if (totalNavItems === 0) return
         e.preventDefault()
-        setActiveIndex(e.key === 'Home' ? 0 : totalNavItems - 1)
+        setActiveNav({ key: navResetKey, index: e.key === 'Home' ? 0 : totalNavItems - 1 })
         setNavScrollSeq((seq) => seq + 1)
         return
       }
 
-      if (e.key === 'Enter') {
+      if (e.key === 'Enter' && !(e.target instanceof HTMLButtonElement)) {
         const createIndex = visibleSuggested.length + filteredFolders.length
         if (canCreateFolder && (activeIndex === -1 || activeIndex === createIndex)) {
           e.preventDefault()
@@ -402,6 +421,7 @@ export function FilingFolderPicker({
       }
     },
     [
+      navResetKey,
       totalNavItems,
       visibleSuggested,
       filteredFolders,

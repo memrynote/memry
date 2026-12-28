@@ -532,4 +532,52 @@ describe('FilingSection', () => {
       expect.objectContaining({ id: 'Folder-137', path: 'Folder-137' })
     )
   })
+
+  it('ignores modified arrow keys and does not hijack Enter on focused folder buttons', async () => {
+    vi.mocked(commands.notesGetFolders).mockResolvedValue([
+      { path: 'Alpha', iconColor: null, icon: null },
+      { path: 'Beta', iconColor: null, icon: null }
+    ])
+    vi.mocked(commands.inboxGetSuggestions).mockResolvedValue({ suggestions: [] })
+
+    const onFolderSelect = vi.fn()
+
+    renderWithProviders(
+      <FilingSection
+        item={item}
+        selectedFolder={{ id: 'Alpha', name: 'Alpha', path: 'Alpha' }}
+        tags={[]}
+        linkedNotes={[]}
+        onFolderSelect={onFolderSelect}
+        onTagsChange={vi.fn()}
+        onLinkedNotesChange={vi.fn()}
+      />
+    )
+
+    const betaButtons = await screen.findAllByRole('button', { name: 'Beta' })
+    const searchInput = screen.getByPlaceholderText('searchOrCreateFolder')
+    // Cmd+ArrowDown must not be intercepted
+    const metaDown = new KeyboardEvent('keydown', {
+      key: 'ArrowDown',
+      metaKey: true,
+      bubbles: true,
+      cancelable: true
+    })
+    searchInput.dispatchEvent(metaDown)
+    expect(metaDown.defaultPrevented).toBe(false)
+
+    // Activate first item via ArrowDown, then move focus to Beta button and press Enter:
+    // popover must NOT hijack Enter away from the focused button.
+    fireEvent.keyDown(searchInput, { key: 'ArrowDown' })
+    const betaButton = betaButtons[betaButtons.length - 1]
+    betaButton.focus()
+    const enterEvent = new KeyboardEvent('keydown', {
+      key: 'Enter',
+      bubbles: true,
+      cancelable: true
+    })
+    betaButton.dispatchEvent(enterEvent)
+    expect(enterEvent.defaultPrevented).toBe(false)
+    expect(onFolderSelect).not.toHaveBeenCalled()
+  })
 })

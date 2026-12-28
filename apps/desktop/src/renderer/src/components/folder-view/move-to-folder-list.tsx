@@ -157,6 +157,7 @@ export function VirtualizedRegularFolders({
     const observer = new ResizeObserver(measureScrollMargin)
     observer.observe(container)
     observer.observe(scroller)
+    if (scroller.firstElementChild) observer.observe(scroller.firstElementChild)
     if (container.parentElement) observer.observe(container.parentElement)
     return () => observer.disconnect()
   }, [scrollRef, measureScrollMargin])

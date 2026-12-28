@@ -104,4 +104,95 @@ describe('TemplateSelector', () => {
     fireEvent.keyDown(searchInput, { key: 'Enter' })
     expect(onSelect).toHaveBeenCalledWith('custom-42')
   })
+
+  it('keeps Essentials expanded across search hide/clear cycles and preserves ArrowDown parity', () => {
+    mocks.templates = [
+      { id: 'custom-1', name: 'Project Spec', description: '', icon: null, isBuiltIn: false },
+      { id: 'builtin-1', name: 'Daily Standup', description: '', icon: null, isBuiltIn: true }
+    ]
+    const onSelect = vi.fn()
+
+    render(<TemplateSelector isOpen onClose={vi.fn()} onSelect={onSelect} />)
+
+    // Expand Essentials section
+    fireEvent.click(screen.getByRole('button', { name: /essentials/i }))
+    expect(screen.getByText('Daily Standup')).toBeInTheDocument()
+
+    // Filter out built-ins so Essentials unmounts, then clear search
+    const searchInput = screen.getByRole('textbox')
+    fireEvent.change(searchInput, { target: { value: 'Project Spec' } })
+    expect(screen.queryByText('Daily Standup')).not.toBeInTheDocument()
+
+    fireEvent.change(searchInput, { target: { value: '' } })
+    // Essentials must remain expanded in sync with builtInCollapsed state
+    expect(screen.getByText('Daily Standup')).toBeInTheDocument()
+
+    // ArrowDown twice moves from custom-1 -> builtin-1, Enter submits builtin-1
+    fireEvent.keyDown(searchInput, { key: 'ArrowDown' })
+    fireEvent.keyDown(searchInput, { key: 'ArrowDown' })
+    fireEvent.keyDown(searchInput, { key: 'Enter' })
+    expect(onSelect).toHaveBeenCalledWith('builtin-1')
+  })
+
+  it('scrolls expanded non-virtualized built-ins on cross-section keyboard nav from 100 virtualized custom templates', () => {
+    mocks.templates = [
+      ...buildCustomTemplates(100),
+      { id: 'builtin-a', name: 'Meeting Brief', description: '', icon: null, isBuiltIn: true },
+      { id: 'builtin-b', name: 'Retro Notes', description: '', icon: null, isBuiltIn: true }
+    ]
+    const scrollIntoViewSpy = vi.fn()
+    const origScrollIntoView = HTMLElement.prototype.scrollIntoView
+    HTMLElement.prototype.scrollIntoView = scrollIntoViewSpy
+
+    try {
+      const onSelect = vi.fn()
+      render(<TemplateSelector isOpen onClose={vi.fn()} onSelect={onSelect} />)
+
+      fireEvent.click(screen.getByRole('button', { name: /essentials/i }))
+      expect(screen.getByText('Retro Notes')).toBeInTheDocument()
+
+      const searchInput = screen.getByRole('textbox')
+      // ArrowUp wraps to the last expanded built-in row (non-virtualized) and scrolls it into view
+      fireEvent.keyDown(searchInput, { key: 'ArrowUp' })
+      expect(scrollIntoViewSpy).toHaveBeenCalledWith({ block: 'nearest' })
+
+      // ArrowDown wraps back to custom-0 across sections
+      fireEvent.keyDown(searchInput, { key: 'ArrowDown' })
+      fireEvent.keyDown(searchInput, { key: 'Enter' })
+      expect(onSelect).toHaveBeenCalledWith('custom-0')
+    } finally {
+      HTMLElement.prototype.scrollIntoView = origScrollIntoView
+    }
+  })
+
+  it('ignores modified arrow keys and never submits hidden blank on empty search Enter', () => {
+    mocks.templates = [
+      { id: 'custom-1', name: 'Alpha Spec', description: '', icon: null, isBuiltIn: false },
+      { id: 'custom-2', name: 'Beta Spec', description: '', icon: null, isBuiltIn: false }
+    ]
+    const onSelect = vi.fn()
+
+    render(<TemplateSelector isOpen onClose={vi.fn()} onSelect={onSelect} />)
+
+    const searchInput = screen.getByRole('textbox')
+    // Cmd+ArrowDown should not be intercepted as list nav
+    const metaEvent = new KeyboardEvent('keydown', {
+      key: 'ArrowDown',
+      metaKey: true,
+      bubbles: true,
+      cancelable: true
+    })
+    searchInput.dispatchEvent(metaEvent)
+    expect(metaEvent.defaultPrevented).toBe(false)
+
+    // Empty search results: pressing Enter must NOT submit hidden 'blank'
+    fireEvent.change(searchInput, { target: { value: 'does-not-exist' } })
+    fireEvent.keyDown(searchInput, { key: 'Enter' })
+    expect(onSelect).not.toHaveBeenCalled()
+
+    // Non-empty match where initial 'blank' is hidden: Enter submits visible match
+    fireEvent.change(searchInput, { target: { value: 'Beta' } })
+    fireEvent.keyDown(searchInput, { key: 'Enter' })
+    expect(onSelect).toHaveBeenCalledWith('custom-2')
+  })
 })
