@@ -140,9 +140,10 @@ vi.mock('@/hooks/use-sidebar-navigation', () => ({
 vi.mock('@/contexts/day-panel-context', () => ({
   useDayPanel: () => ({
     isOpen: mocks.dayPanelOpen,
-    width: mocks.dayPanelWidth,
     isResizing: mocks.dayPanelResizing,
-    toggle: mocks.toggleDayPanel
+    toggle: mocks.toggleDayPanel,
+    getWidth: () => mocks.dayPanelWidth,
+    subscribeWidth: () => () => {}
   })
 }))
 

@@ -13,20 +13,32 @@ const log = createLogger('Sidebar')
  * lives in localStorage; `liveWidth` carries the width while a resize drag is
  * in progress, which is only persisted once it ends.
  */
-const layoutListeners = new Set<() => void>()
+const openListeners = new Set<() => void>()
+const widthListeners = new Set<() => void>()
 let liveWidth: number | null = null
 /** The open flag when storage refused it, so the toggle still works this session. */
 let unpersistedOpen: boolean | null = null
 
-export function subscribeSidebarLayout(listener: () => void): () => void {
-  layoutListeners.add(listener)
+export function subscribeSidebarOpen(listener: () => void): () => void {
+  openListeners.add(listener)
   return () => {
-    layoutListeners.delete(listener)
+    openListeners.delete(listener)
   }
 }
 
-function emitSidebarLayout(): void {
-  for (const listener of Array.from(layoutListeners)) listener()
+export function subscribeSidebarWidth(listener: () => void): () => void {
+  widthListeners.add(listener)
+  return () => {
+    widthListeners.delete(listener)
+  }
+}
+
+function emitSidebarOpen(): void {
+  for (const listener of Array.from(openListeners)) listener()
+}
+
+function emitSidebarWidth(): void {
+  for (const listener of Array.from(widthListeners)) listener()
 }
 
 /** The stored open flag, or null when none was ever stored. */
@@ -49,14 +61,15 @@ export function writeSidebarOpen(open: boolean): void {
     log.error('Failed to persist the sidebar open state', error)
     unpersistedOpen = open
   }
-  emitSidebarLayout()
+  emitSidebarOpen()
 }
 
 export function getSidebarWidth(): number {
   if (liveWidth !== null) return liveWidth
   try {
     const stored = localStorage.getItem(SIDEBAR_STORAGE_KEY)
-    return stored ? Number(stored) : SIDEBAR_WIDTH_DEFAULT_PX
+    const parsed = stored ? Number(stored) : Number.NaN
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : SIDEBAR_WIDTH_DEFAULT_PX
   } catch {
     return SIDEBAR_WIDTH_DEFAULT_PX
   }
@@ -65,7 +78,7 @@ export function getSidebarWidth(): number {
 export function setLiveSidebarWidth(width: number): void {
   if (width === getSidebarWidth()) return
   liveWidth = width
-  emitSidebarLayout()
+  emitSidebarWidth()
 }
 
 export function persistSidebarWidth(): void {

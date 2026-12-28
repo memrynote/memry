@@ -153,8 +153,7 @@ export const TabContent = React.memo(function TabContent({
 
   // FolderViewPage's `useFolderView` keys its live-refresh subscriptions off
   // scope identity — memoized here (independent of the broader `content`
-  // memo below, whose deps include `tasksContext` and can recompute more
-  // often) so scope stays referentially stable across renders that don't
+  // memo below) so scope stays referentially stable across renders that don't
   // actually change the folder/tag.
   const folderScope = useMemo<ViewScope>(
     () => ({ kind: 'folder', path: tab.entityId ?? '' }),

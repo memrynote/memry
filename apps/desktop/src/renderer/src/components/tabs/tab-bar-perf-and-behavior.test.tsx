@@ -57,7 +57,13 @@ vi.mock('@dnd-kit/core', async (importOriginal) => {
 })
 
 vi.mock('@/contexts/day-panel-context', () => ({
-  useDayPanel: () => ({ isOpen: false, width: 320, isResizing: false, toggle: vi.fn() })
+  useDayPanel: () => ({
+    isOpen: false,
+    isResizing: false,
+    toggle: vi.fn(),
+    getWidth: () => 320,
+    subscribeWidth: () => () => {}
+  })
 }))
 
 vi.mock('@/hooks/use-create-new-note', () => ({

@@ -11,8 +11,9 @@ import { GlobalDayPanel } from '@/components/day-panel/global-day-panel'
 const dayPanel = vi.hoisted(() => ({
   isOpen: true,
   selectedDate: '2026-05-10',
-  width: 360,
   isResizing: false,
+  getWidth: vi.fn(() => 360),
+  subscribeWidth: vi.fn(() => () => {}),
   setDate: vi.fn(),
   setWidth: vi.fn(),
   setIsResizing: vi.fn()
@@ -46,8 +47,8 @@ vi.mock('@/contexts/day-panel-context', () => ({
 }))
 
 vi.mock('@/contexts/tabs', () => ({
-  useTabs: () => ({ openTab: tabs.openTab }),
   useTabActions: () => ({ openTab: tabs.openTab }),
+  useTabs: () => ({ openTab: tabs.openTab }),
   useActiveTab: () => tabs.activeTab
 }))
 
@@ -138,7 +139,7 @@ describe('calendar lightweight surfaces', () => {
     vi.clearAllMocks()
     dayPanel.isOpen = true
     dayPanel.selectedDate = '2026-05-10'
-    dayPanel.width = 360
+    dayPanel.getWidth.mockReturnValue(360)
     dayPanel.isResizing = false
     tabs.activeTab = { type: 'journal' }
     calendarPreferences.settings = { dayCellClickBehavior: 'journal' }

@@ -23,7 +23,12 @@ const mocks = vi.hoisted(() => ({
     activeTabId: string
     tabs: Array<Record<string, unknown>>
   },
-  dayPanel: { isOpen: false, width: 0, isResizing: false }
+  dayPanel: {
+    isOpen: false,
+    isResizing: false,
+    getWidth: (): number => 0,
+    subscribeWidth: () => () => {}
+  }
 }))
 
 vi.mock('@memry/i18n/renderer', () => ({
@@ -92,8 +97,8 @@ vi.mock('@/contexts/day-panel-context', () => ({
 
 vi.mock('@/contexts/tabs', () => ({
   useTabGroup: () => mocks.tabGroup,
-  useTabs: () => ({ dispatch: mocks.dispatch }),
-  useTabActions: () => ({ dispatch: mocks.dispatch })
+  useTabActions: () => ({ dispatch: mocks.dispatch }),
+  useTabs: () => ({ dispatch: mocks.dispatch })
 }))
 
 vi.mock('@/components/tabs', () => ({
@@ -113,7 +118,12 @@ vi.mock('./split-view/tab-content', () => ({
 beforeEach(() => {
   vi.clearAllMocks()
   mocks.tabGroup = null
-  mocks.dayPanel = { isOpen: false, width: 0, isResizing: false }
+  mocks.dayPanel = {
+    isOpen: false,
+    isResizing: false,
+    getWidth: () => 0,
+    subscribeWidth: () => () => {}
+  }
 })
 
 describe('small zero-line renderer surfaces', () => {
@@ -126,7 +136,12 @@ describe('small zero-line renderer surfaces', () => {
       activeTabId: 'tab-1',
       tabs: [{ id: 'tab-1', title: 'Note' }]
     }
-    mocks.dayPanel = { isOpen: true, width: 320, isResizing: false }
+    mocks.dayPanel = {
+      isOpen: true,
+      isResizing: false,
+      getWidth: () => 320,
+      subscribeWidth: () => () => {}
+    }
     rerender(<TabPane groupId="group-1" isActive={false} />)
     fireEvent.click(screen.getByTestId('tab-pane'))
 

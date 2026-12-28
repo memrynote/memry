@@ -402,10 +402,28 @@ export const TabBarWithDrag = ({
   const {
     toggle: toggleDayPanel,
     isOpen: isDayPanelOpen,
-    width: dayPanelWidth,
-    isResizing: isDayPanelResizing
+    isResizing: isDayPanelResizing,
+    getWidth: getDayPanelWidth,
+    subscribeWidth: subscribeDayPanelWidth
   } = useDayPanel()
   const shouldReserveDayPanelSpace = reserveDayPanelSpace && isDayPanelOpen
+  const tabBarRef = useRef<HTMLDivElement>(null)
+  const hasGroup = Boolean(group)
+
+  useLayoutEffect(() => {
+    if (!hasGroup) return undefined
+    const el = tabBarRef.current
+    if (!el) return undefined
+    if (!shouldReserveDayPanelSpace) {
+      el.style.marginInlineEnd = '0px'
+      return undefined
+    }
+    const sync = (width: number): void => {
+      el.style.marginInlineEnd = `${width}px`
+    }
+    sync(getDayPanelWidth())
+    return subscribeDayPanelWidth(sync)
+  }, [hasGroup, shouldReserveDayPanelSpace, getDayPanelWidth, subscribeDayPanelWidth])
   // Only the top-right tab bar shows the day-panel toggle (and reserves room for it).
   // It owns the window's top-end corner while the panel is closed, so it also
   // clears the Windows caption buttons (--caption-reserve-end, 0 elsewhere).
@@ -520,6 +538,7 @@ export const TabBarWithDrag = ({
     <LazyMotion features={domAnimation}>
       <TabBarContextMenu groupId={groupId}>
         <div
+          ref={tabBarRef}
           className={cn(
             'drag-region flex items-end shrink-0',
             'bg-transparent',
@@ -531,7 +550,7 @@ export const TabBarWithDrag = ({
             className
           )}
           style={{
-            marginInlineEnd: shouldReserveDayPanelSpace ? `${dayPanelWidth}px` : 0,
+            marginInlineEnd: shouldReserveDayPanelSpace ? `${getDayPanelWidth()}px` : 0,
             paddingInlineEnd: showDayPanelToggleButton ? 'var(--caption-reserve-end)' : undefined
           }}
           role="tablist"
