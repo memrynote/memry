@@ -27,6 +27,9 @@ const log = createLogger('Hook:PropertyDefinitions')
 
 export const PROPERTY_DEFINITIONS_QUERY_KEY = ['property-definitions'] as const
 
+export const propertyDefinitionsQueryKey = (scope: string | null) =>
+  ['property-definitions', scope] as const
+
 const PROPERTY_DEFINITIONS_STALE_TIME_MS = 30_000
 const EMPTY_DEFINITIONS: PropertyDefinition[] = []
 
@@ -40,7 +43,7 @@ const clientSubscriptions = new WeakMap<QueryClient, ClientInvalidationEntry>()
 const activeSubscriptions = new Set<ClientInvalidationEntry>()
 
 function resetPropertyDefinitionSubscriptions(): void {
-  for (const entry of activeSubscriptions) {
+  for (const entry of Array.from(activeSubscriptions)) {
     entry.stop()
   }
   activeSubscriptions.clear()
@@ -52,6 +55,7 @@ function subscribeClientInvalidation(queryClient: QueryClient, scope: string | n
   let entry = clientSubscriptions.get(queryClient)
   if (!entry) {
     const scopes = new Map<string | null, number>()
+    let stopped = false
     const stopDefChanges = onPropertyDefinitionChanged(() => {
       void queryClient.invalidateQueries({ queryKey: PROPERTY_DEFINITIONS_QUERY_KEY })
     })
@@ -65,13 +69,13 @@ function subscribeClientInvalidation(queryClient: QueryClient, scope: string | n
           })
           return
         }
-        if (scopes.has(null) || (path !== null && scopes.has(path))) {
-          void queryClient.invalidateQueries({ queryKey: PROPERTY_DEFINITIONS_QUERY_KEY })
-        } else {
-          void queryClient.invalidateQueries({
-            queryKey: PROPERTY_DEFINITIONS_QUERY_KEY,
-            refetchType: 'none'
-          })
+        for (const registeredScope of scopes.keys()) {
+          const scopeKey = propertyDefinitionsQueryKey(registeredScope)
+          if (registeredScope === null || (path !== null && registeredScope === path)) {
+            void queryClient.invalidateQueries({ queryKey: scopeKey })
+          } else {
+            void queryClient.invalidateQueries({ queryKey: scopeKey, refetchType: 'none' })
+          }
         }
       }
     )
@@ -79,9 +83,13 @@ function subscribeClientInvalidation(queryClient: QueryClient, scope: string | n
       count: 0,
       scopes,
       stop: () => {
+        if (stopped) return
+        stopped = true
         stopDefChanges()
         stopVaultChanges()
-        clientSubscriptions.delete(queryClient)
+        if (clientSubscriptions.get(queryClient) === created) {
+          clientSubscriptions.delete(queryClient)
+        }
         activeSubscriptions.delete(created)
       }
     }
@@ -94,7 +102,10 @@ function subscribeClientInvalidation(queryClient: QueryClient, scope: string | n
   entry.scopes.set(scope, (entry.scopes.get(scope) ?? 0) + 1)
 
   const currentEntry = entry
+  let cleanedUp = false
   return () => {
+    if (cleanedUp) return
+    cleanedUp = true
     const nextScopeCount = (currentEntry.scopes.get(scope) ?? 1) - 1
     if (nextScopeCount <= 0) {
       currentEntry.scopes.delete(scope)
@@ -140,12 +151,13 @@ export interface UsePropertyDefinitionsReturn {
 /**
  * Hook for managing vault-wide property definitions.
  *
- * Backed by a shared TanStack Query entry (`['property-definitions']`) so
- * mounting many property editors simultaneously issues a single cold IPC read
+ * Backed by a vault-scoped shared TanStack Query entry (`['property-definitions', scope]`)
+ * so mounting many property editors simultaneously issues a single cold IPC read
  * and zero warm reads, with an O(1) name-indexed lookup map.
  */
 export function usePropertyDefinitions(): UsePropertyDefinitionsReturn {
   const scope = useVaultScope()
+  const queryKey = useMemo(() => propertyDefinitionsQueryKey(scope), [scope])
   const contextClient = useContext(QueryClientContext)
   // Standalone callers/tests rendered outside QueryClientProvider still work
   // through an isolated per-hook QueryClient with zero overhead when provided.
@@ -174,7 +186,7 @@ export function usePropertyDefinitions(): UsePropertyDefinitionsReturn {
 
   const query = useQuery(
     {
-      queryKey: PROPERTY_DEFINITIONS_QUERY_KEY,
+      queryKey,
       queryFn: fetchPropertyDefinitions,
       staleTime: PROPERTY_DEFINITIONS_STALE_TIME_MS,
       retry: false
@@ -192,8 +204,8 @@ export function usePropertyDefinitions(): UsePropertyDefinitionsReturn {
     : null
 
   const refresh = useCallback(async () => {
-    await queryClient.refetchQueries({ queryKey: PROPERTY_DEFINITIONS_QUERY_KEY })
-  }, [queryClient])
+    await queryClient.refetchQueries({ queryKey })
+  }, [queryClient, queryKey])
 
   // Create a new definition
   const createDefinition = useCallback(
@@ -204,12 +216,10 @@ export function usePropertyDefinitions(): UsePropertyDefinitionsReturn {
           throw new Error(result.error ?? 'Failed to create property definition')
         }
         const created = result.definition
-        queryClient.setQueryData<PropertyDefinition[]>(
-          PROPERTY_DEFINITIONS_QUERY_KEY,
-          (prev = []) =>
-            prev.some((def) => def.name === created.name)
-              ? prev.map((def) => (def.name === created.name ? created : def))
-              : [...prev, created]
+        queryClient.setQueryData<PropertyDefinition[]>(queryKey, (prev = []) =>
+          prev.some((def) => def.name === created.name)
+            ? prev.map((def) => (def.name === created.name ? created : def))
+            : [...prev, created]
         )
         setMutationTick((tick) => tick + 1)
         return created
@@ -218,7 +228,7 @@ export function usePropertyDefinitions(): UsePropertyDefinitionsReturn {
         throw err
       }
     },
-    [queryClient]
+    [queryClient, queryKey]
   )
 
   // Update an existing definition
@@ -236,9 +246,8 @@ export function usePropertyDefinitions(): UsePropertyDefinitionsReturn {
           throw new Error(result.error ?? 'Failed to update property definition')
         }
         const updated = result.definition
-        queryClient.setQueryData<PropertyDefinition[]>(
-          PROPERTY_DEFINITIONS_QUERY_KEY,
-          (prev = []) => prev.map((def) => (def.name === name ? updated : def))
+        queryClient.setQueryData<PropertyDefinition[]>(queryKey, (prev) =>
+          prev === undefined ? undefined : prev.map((def) => (def.name === name ? updated : def))
         )
         setMutationTick((tick) => tick + 1)
         return updated
@@ -247,7 +256,7 @@ export function usePropertyDefinitions(): UsePropertyDefinitionsReturn {
         throw err
       }
     },
-    [queryClient]
+    [queryClient, queryKey]
   )
 
   // O(1) lookup by exact case-sensitive name, preserving first-match semantics.

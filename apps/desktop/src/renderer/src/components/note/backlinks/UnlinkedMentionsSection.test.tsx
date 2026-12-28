@@ -151,5 +151,15 @@ describe('UnlinkedMentionsSection', () => {
     await screen.findByRole('button', { name: 'Beta Note 0' })
     expect(screen.getAllByRole('group')).toHaveLength(UNLINKED_MENTIONS_INITIAL_COUNT)
     expect(screen.getByRole('button', { name: 'showMore' })).toBeInTheDocument()
+
+    // Returning to target-a must not resurrect the previous 25-item expansion.
+    rerender(
+      <QueryClientProvider client={client}>
+        <UnlinkedMentionsSection noteId="target-a" onOpen={vi.fn()} />
+      </QueryClientProvider>
+    )
+    await screen.findByRole('button', { name: 'Alpha Note 0' })
+    expect(screen.getAllByRole('group')).toHaveLength(UNLINKED_MENTIONS_INITIAL_COUNT)
+    expect(screen.getByRole('button', { name: 'showMore' })).toBeInTheDocument()
   })
 })

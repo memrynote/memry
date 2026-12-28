@@ -426,6 +426,165 @@ describe('T512: TagsRow - tag add and autocomplete', () => {
     await user.type(screen.getByRole('textbox'), 'brand-new-tag{Enter}')
     expect(onCreateTag).toHaveBeenCalledWith('brand-new-tag', expect.any(String))
   })
+
+  it('re-measures scrollMargin when async SuggestedTags mount above virtualized chips', async () => {
+    const user = userEvent.setup()
+    const manyTags: Tag[] = Array.from({ length: 80 }, (_, i) =>
+      createTag(`tag-${i}`, `topic-${String(i).padStart(3, '0')}`, 'blue')
+    )
+    suggestions.tags = []
+
+    const rectSpy = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockImplementation(function (this: HTMLElement) {
+        if (this.dataset.slot === 'picker-list') {
+          return {
+            x: 0,
+            y: 0,
+            top: 0,
+            left: 0,
+            right: 280,
+            bottom: 260,
+            width: 280,
+            height: 260,
+            toJSON: () => ({})
+          }
+        }
+        if (this.dataset.testid === 'tag-input-virtual-list') {
+          const hasSuggested = Boolean(document.querySelector('[data-testid="suggested-tags"]'))
+          const top = hasSuggested ? 96 : 24
+          return {
+            x: 0,
+            y: top,
+            top,
+            left: 0,
+            right: 272,
+            bottom: top + 600,
+            width: 272,
+            height: 600,
+            toJSON: () => ({})
+          }
+        }
+        return {
+          x: 0,
+          y: 0,
+          top: 0,
+          left: 0,
+          right: 0,
+          bottom: 0,
+          width: 0,
+          height: 0,
+          toJSON: () => ({})
+        }
+      })
+
+    try {
+      const { rerender } = renderWithI18n(
+        <TagsRow
+          tags={[]}
+          availableTags={manyTags}
+          recentTags={[]}
+          noteId="note-1"
+          onAddTag={vi.fn()}
+          onCreateTag={vi.fn()}
+          onRemoveTag={vi.fn()}
+        />
+      )
+      await user.click(screen.getByRole('button', { name: /add tag/i }))
+      const virtualList = screen.getByTestId('tag-input-virtual-list')
+      const firstRowBefore = virtualList.querySelector<HTMLElement>('[data-index="0"]')
+      expect(firstRowBefore?.style.transform).toBe('translateY(0px)')
+
+      // Simulate async suggestions arriving while the popup is open.
+      suggestions.tags = [{ tag: 'topic-001', confidence: 0.9, support: 4 }]
+      rerender(
+        <I18nextProvider i18n={i18nEn}>
+          <TagsRow
+            tags={[]}
+            availableTags={manyTags}
+            recentTags={[]}
+            noteId="note-1"
+            onAddTag={vi.fn()}
+            onCreateTag={vi.fn()}
+            onRemoveTag={vi.fn()}
+          />
+        </I18nextProvider>
+      )
+
+      expect(screen.getByTestId('suggested-tags')).toBeInTheDocument()
+      // Wait for MutationObserver microtask to re-measure scrollMargin.
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      const firstRowAfter = virtualList.querySelector<HTMLElement>('[data-index="0"]')
+      // virtualRow.start (96) - scrollMargin (96) must stay aligned at 0px relative to container.
+      expect(firstRowAfter?.style.transform).toBe('translateY(0px)')
+    } finally {
+      suggestions.tags = []
+      rectSpy.mockRestore()
+    }
+  })
+
+  it('scrolls back to top when wrapping from virtualized chips into FieldTagRow', async () => {
+    const user = userEvent.setup()
+    const onAddTag = vi.fn()
+    const project = {
+      name: 'project',
+      key: 'project',
+      color: 'sky',
+      icon: null,
+      editable: true,
+      ownFields: [],
+      inherited: [],
+      effectiveFields: [
+        { name: 'Owner', type: 'text' as const, relation: null, definedBy: 'project' }
+      ],
+      hasFields: true,
+      extends: null,
+      ancestors: [],
+      template: null,
+      preset: null,
+      ownPreset: null
+    }
+    const manyTags: Tag[] = [
+      createTag('project', 'project', 'sky'),
+      ...Array.from({ length: 60 }, (_, i) =>
+        createTag(`proj-${i}`, `project-${String(i).padStart(3, '0')}`, 'blue')
+      )
+    ]
+
+    renderWithI18n(
+      <TagsRow
+        tags={[]}
+        availableTags={manyTags}
+        recentTags={[]}
+        onAddTag={onAddTag}
+        onCreateTag={vi.fn()}
+        onRemoveTag={vi.fn()}
+        fieldHints={{ bodyEmpty: false, tags: { project } }}
+      />
+    )
+
+    await user.click(screen.getByRole('button', { name: /add tag/i }))
+    await user.type(screen.getByRole('textbox'), 'proj')
+    expect(screen.getByTestId('tag-input-virtual-list')).toBeInTheDocument()
+
+    const listEl = document.querySelector<HTMLElement>('[data-slot="picker-list"]')!
+    // ArrowUp wraps from FieldTagRow[0] to the last virtualized chip and scrolls down.
+    await user.keyboard('{ArrowUp}')
+    listEl.scrollTop = 420
+
+    // ArrowDown wraps back from the last virtualized chip to FieldTagRow[0] at the top.
+    await user.keyboard('{ArrowDown}')
+    expect(listEl.scrollTop).toBe(0)
+
+    const fieldListbox = document.querySelector<HTMLElement>(
+      '[data-slot="picker-list"] [role="listbox"]'
+    )!
+    const fieldOption = within(fieldListbox).getByRole('option')
+    expect(fieldOption).toHaveAttribute('aria-selected', 'true')
+
+    await user.keyboard('{Enter}')
+    expect(onAddTag).toHaveBeenCalledWith('project')
+  })
 })
 
 // ============================================================================

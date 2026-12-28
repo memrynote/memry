@@ -285,6 +285,88 @@ describe('usePropertyDefinitions', () => {
         expect(commands.notesGetPropertyDefinitions).toHaveBeenCalledTimes(3)
       })
     })
+
+    it('isolates cached definitions across VaultScopeProvider switches under a shared QueryClient', async () => {
+      const vaultADefs: PropertyDefinitionView[] = [
+        {
+          name: 'vaultAOnly',
+          type: 'text',
+          options: null,
+          defaultValue: null,
+          createdAt: '',
+          color: '#111111'
+        }
+      ]
+      const vaultBDefs: PropertyDefinitionView[] = [
+        {
+          name: 'vaultBOnly',
+          type: 'text',
+          options: null,
+          defaultValue: null,
+          createdAt: '',
+          color: '#222222'
+        }
+      ]
+      vi.mocked(commands.notesGetPropertyDefinitions)
+        .mockResolvedValueOnce(vaultADefs)
+        .mockResolvedValueOnce(vaultBDefs)
+
+      const client = new QueryClient({
+        defaultOptions: { queries: { retry: false } }
+      })
+      let currentScope = '/vault-a'
+      const wrapper = ({ children }: { children: ReactNode }) => (
+        <QueryClientProvider client={client}>
+          <VaultScopeProvider vaultPath={currentScope}>{children}</VaultScopeProvider>
+        </QueryClientProvider>
+      )
+
+      const { result, rerender } = renderHook(() => usePropertyDefinitions(), { wrapper })
+      await waitFor(() => expect(result.current.isLoading).toBe(false))
+      expect(result.current.getDefinition('vaultAOnly')?.color).toBe('#111111')
+      expect(result.current.getDefinition('vaultBOnly')).toBeUndefined()
+
+      // Switch to vault B under the exact same QueryClient: must fetch vault B and never show vault A data.
+      currentScope = '/vault-b'
+      rerender()
+
+      expect(result.current.getDefinition('vaultAOnly')).toBeUndefined()
+      await waitFor(() => expect(result.current.getDefinition('vaultBOnly')?.color).toBe('#222222'))
+      expect(result.current.getDefinition('vaultAOnly')).toBeUndefined()
+      expect(commands.notesGetPropertyDefinitions).toHaveBeenCalledTimes(2)
+    })
+
+    it('does not flip isLoading to false with empty cache when updateDefinition runs before initial load settles', async () => {
+      let resolveFetch!: (defs: PropertyDefinitionView[]) => void
+      vi.mocked(commands.notesGetPropertyDefinitions).mockImplementationOnce(
+        () =>
+          new Promise<PropertyDefinitionView[]>((resolve) => {
+            resolveFetch = resolve
+          })
+      )
+
+      const client = new QueryClient({
+        defaultOptions: { queries: { retry: false } }
+      })
+      const wrapper = ({ children }: { children: ReactNode }) => (
+        <QueryClientProvider client={client}>{children}</QueryClientProvider>
+      )
+
+      const { result } = renderHook(() => usePropertyDefinitions(), { wrapper })
+      expect(result.current.isLoading).toBe(true)
+
+      await act(async () => {
+        await result.current.updateDefinition('status', { color: '#FF0000' })
+      })
+
+      expect(result.current.isLoading).toBe(true)
+
+      await act(async () => {
+        resolveFetch(mockDefinitions)
+      })
+      await waitFor(() => expect(result.current.isLoading).toBe(false))
+      expect(result.current.definitions).toHaveLength(mockDefinitions.length)
+    })
   })
 
   // ==========================================================================

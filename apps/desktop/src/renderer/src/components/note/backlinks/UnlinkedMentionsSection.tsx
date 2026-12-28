@@ -54,6 +54,19 @@ export function UnlinkedMentionsSection({
     visibleCount: initialCount
   })
 
+  if (
+    pagination.noteId !== noteId ||
+    pagination.filter !== filter ||
+    pagination.initialCount !== initialCount
+  ) {
+    setPagination({
+      noteId,
+      filter,
+      initialCount,
+      visibleCount: initialCount
+    })
+  }
+
   const shown = useMemo(
     () => mentions.filter((source) => matchesReferenceFilter(source, filter)),
     [mentions, filter]
@@ -82,6 +95,11 @@ export function UnlinkedMentionsSection({
       void queryClient.invalidateQueries({ queryKey: unlinkedMentionsKey(noteId) })
       void queryClient.invalidateQueries({ queryKey: notesKeys.links(noteId) })
     }
+  }
+
+  const handleFilterChange = (nextFilter: ReferenceFilterValue) => {
+    setFilter(nextFilter)
+    setPagination({ noteId, filter: nextFilter, initialCount, visibleCount: initialCount })
   }
 
   const handleToggle = () => {
@@ -124,7 +142,7 @@ export function UnlinkedMentionsSection({
           </span>
         </button>
         {isOpen && !isLoading && (
-          <ReferenceFilter sources={mentions} value={filter} onChange={setFilter} />
+          <ReferenceFilter sources={mentions} value={filter} onChange={handleFilterChange} />
         )}
       </div>
 

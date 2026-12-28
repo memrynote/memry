@@ -380,4 +380,41 @@ describe('TemplatesSettings — virtualization and hoisted single menu safety', 
     rerender(<TemplatesSettings />)
     expect(screen.queryByRole('menu')).toBeNull()
   })
+
+  it('activates the closed actions button and open menu items via keyboard without selecting the row', async () => {
+    const user = userEvent.setup()
+    templatesState = [
+      {
+        id: 'custom',
+        name: 'Meeting Notes',
+        description: 'Agenda and decisions',
+        icon: null,
+        isBuiltIn: false
+      }
+    ]
+    render(<TemplatesSettings />)
+
+    const actionsBtn = screen.getByRole('button', { name: 'Actions for Meeting Notes' })
+    actionsBtn.focus()
+    await user.keyboard('{Enter}')
+    expect(await screen.findByRole('menu')).toBeInTheDocument()
+    expect(openTab).not.toHaveBeenCalled()
+
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
+
+    const actionsBtnAgain = screen.getByRole('button', { name: 'Actions for Meeting Notes' })
+    actionsBtnAgain.focus()
+    await user.keyboard(' ')
+    const menu = await screen.findByRole('menu')
+    expect(openTab).not.toHaveBeenCalled()
+
+    const duplicateItem = within(menu).getByRole('menuitem', {
+      name: /templates.actions.duplicate/
+    })
+    duplicateItem.focus()
+    await user.keyboard('{Enter}')
+    expect(screen.getByRole('alertdialog')).toBeInTheDocument()
+    expect(openTab).not.toHaveBeenCalled()
+  })
 })

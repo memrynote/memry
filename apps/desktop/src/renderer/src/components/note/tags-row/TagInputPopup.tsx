@@ -116,6 +116,7 @@ export function TagInputPopup({
   const [focusedIndex, setFocusedIndex] = useState(-1)
   const [internalOpen, setInternalOpen] = useState(false)
   const listRef = useRef<HTMLDivElement>(null)
+  const fieldRowsRef = useRef<HTMLDivElement>(null)
   const open = controlledOpen ?? internalOpen
 
   const currentTagIdSet = useMemo(() => new Set(currentTagIds), [currentTagIds])
@@ -245,6 +246,17 @@ export function TagInputPopup({
   const isVirtualized = chipTags.length >= TAG_INPUT_VIRTUALIZE_THRESHOLD
   const activeChipIndex = activeIndex >= fieldRows.length ? activeIndex - fieldRows.length : -1
 
+  useLayoutEffect(() => {
+    if (activeIndex < 0 || activeIndex >= fieldRows.length) return
+    if (activeIndex === 0 && listRef.current) {
+      listRef.current.scrollTop = 0
+    }
+    const rowEl = fieldRowsRef.current?.children[activeIndex]
+    if (rowEl instanceof HTMLElement && typeof rowEl.scrollIntoView === 'function') {
+      rowEl.scrollIntoView({ block: 'nearest' })
+    }
+  }, [activeIndex, fieldRows.length])
+
   return (
     <Picker open={open} onOpenChange={handleOpenChange} closeOnSelect={false}>
       <Picker.Trigger asChild disabled={disabled}>
@@ -279,7 +291,7 @@ export function TagInputPopup({
 
           {fieldRows.length > 0 && (
             // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- ARIA widget pattern; native tag would change styling or behavior
-            <div className="flex flex-col gap-0.5 px-1 pb-1" role="listbox">
+            <div ref={fieldRowsRef} className="flex flex-col gap-0.5 px-1 pb-1" role="listbox">
               {fieldRows.map((row, index) => (
                 <FieldTagRow
                   key={row.tag.id}
@@ -299,6 +311,9 @@ export function TagInputPopup({
                 <VirtualizedTagChipGrid
                   tags={chipTags}
                   searchQuery={searchQuery}
+                  fieldRowsCount={fieldRows.length}
+                  recentCount={filteredRecentTags.length}
+                  activeIndex={activeIndex}
                   activeChipIndex={activeChipIndex}
                   listRef={listRef}
                   popupWidth={popupWidth}
@@ -346,6 +361,9 @@ export function TagInputPopup({
 interface VirtualizedTagChipGridProps {
   tags: readonly Tag[]
   searchQuery: string
+  fieldRowsCount: number
+  recentCount: number
+  activeIndex: number
   activeChipIndex: number
   listRef: React.RefObject<HTMLDivElement | null>
   popupWidth: number
@@ -355,6 +373,9 @@ interface VirtualizedTagChipGridProps {
 function VirtualizedTagChipGrid({
   tags,
   searchQuery,
+  fieldRowsCount,
+  recentCount,
+  activeIndex,
   activeChipIndex,
   listRef,
   popupWidth,
@@ -387,17 +408,55 @@ function VirtualizedTagChipGrid({
 
   useLayoutEffect(() => {
     measureGeometry()
-  }, [measureGeometry])
+  }, [measureGeometry, searchQuery, fieldRowsCount, recentCount, tags.length])
 
   useEffect(() => {
-    if (typeof ResizeObserver === 'undefined') return undefined
     const container = containerRef.current
     const scroller = listRef.current
     if (!container || !scroller) return undefined
-    const observer = new ResizeObserver(measureGeometry)
-    observer.observe(container)
-    observer.observe(scroller)
-    return () => observer.disconnect()
+
+    let resizeObserver: ResizeObserver | null = null
+    const observed = new Set<Element>()
+
+    const syncObservedSections = () => {
+      if (!resizeObserver) return
+      const targets = new Set<Element>([container, scroller])
+      for (const child of Array.from(scroller.children)) {
+        if (child.contains(container)) break
+        targets.add(child)
+      }
+      for (const el of Array.from(observed)) {
+        if (!targets.has(el)) {
+          resizeObserver.unobserve(el)
+          observed.delete(el)
+        }
+      }
+      for (const el of targets) {
+        if (!observed.has(el)) {
+          resizeObserver.observe(el)
+          observed.add(el)
+        }
+      }
+    }
+
+    if (typeof ResizeObserver !== 'undefined') {
+      resizeObserver = new ResizeObserver(measureGeometry)
+      syncObservedSections()
+    }
+
+    let mutationObserver: MutationObserver | null = null
+    if (typeof MutationObserver !== 'undefined') {
+      mutationObserver = new MutationObserver(() => {
+        syncObservedSections()
+        measureGeometry()
+      })
+      mutationObserver.observe(scroller, { childList: true })
+    }
+
+    return () => {
+      resizeObserver?.disconnect()
+      mutationObserver?.disconnect()
+    }
   }, [listRef, measureGeometry])
 
   const { rows, rowIndexByChipIndex } = useMemo(
@@ -470,6 +529,15 @@ function VirtualizedTagChipGrid({
     observeElementRect: observeScrollElementRect
   })
 
+  const didMountMeasureRef = useRef(false)
+  useLayoutEffect(() => {
+    if (!didMountMeasureRef.current) {
+      didMountMeasureRef.current = true
+      return
+    }
+    virtualizer.measure()
+  }, [contentWidth, rows, virtualizer])
+
   const prevQueryRef = useRef(searchQuery)
   useLayoutEffect(() => {
     if (prevQueryRef.current === searchQuery) return
@@ -478,10 +546,14 @@ function VirtualizedTagChipGrid({
   }, [searchQuery, virtualizer])
 
   useLayoutEffect(() => {
+    if (activeIndex === 0 && fieldRowsCount > 0) {
+      virtualizer.scrollToOffset(0)
+      return
+    }
     if (activeRowIndex >= 0 && activeRowIndex < rows.length) {
       virtualizer.scrollToIndex(activeRowIndex, { align: 'auto' })
     }
-  }, [activeRowIndex, rows.length, virtualizer])
+  }, [activeIndex, fieldRowsCount, activeRowIndex, rows.length, virtualizer])
 
   return (
     <div

@@ -575,6 +575,7 @@ function TemplateActionsMenu({
       <DropdownMenuContent
         align="end"
         onClick={(e) => e.stopPropagation()}
+        onKeyDown={(e) => e.stopPropagation()}
         onInteractOutside={(e) => {
           if (!(e.target instanceof Node && triggerRef.current?.contains(e.target))) {
             interactedOutsideRef.current = true
@@ -643,6 +644,7 @@ const TemplateRow = memo(function TemplateRow({
       aria-label={template.name}
       onClick={() => onSelect(template.id, template.name)}
       onKeyDown={(e) => {
+        if (e.target !== e.currentTarget) return
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault()
           onSelect(template.id, template.name)
