@@ -660,6 +660,13 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
       'Link notes as you think, with instant autocomplete, aliases and automatic rename tracking.',
     pillar: 'notes',
     tag: '[['
+  },
+  {
+    id: 'write-equations-in-latex',
+    title: 'Write equations in LaTeX',
+    description: 'Typeset editable LaTeX equations on their own lines in desktop notes.',
+    pillar: 'notes',
+    guide: '/features/write-equations-in-latex'
   }
 ] as const
 
