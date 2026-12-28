@@ -44,10 +44,9 @@ const test = base.extend<{ page: Page }>({
 })
 
 /**
- * The "Connect Google" pill renders once the Google status read returns, and its width moves the
- * view switcher: a click aimed at a view before that lands on its neighbour (`calendar-marquee`'s
- * `openCalendar`; run 47537630564 stayed on week). Whether the pill shows depends on that status,
- * so the click repeats until the view holds.
+ * The Google refresh control renders once the calendar sources query returns, and its width moves
+ * the view switcher: a click aimed at a view before that can land on its neighbour (run
+ * 47537630564 stayed on week), so the click repeats until the view holds.
  */
 async function openCalendarView(page: Page, name: 'Day' | 'Week'): Promise<void> {
   await page.getByRole('button', { name: 'Calendar', exact: true }).click()

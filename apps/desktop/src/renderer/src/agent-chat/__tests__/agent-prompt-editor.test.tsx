@@ -1,4 +1,4 @@
-import { createRef, useLayoutEffect, type RefObject } from 'react'
+import { Activity, createRef, useLayoutEffect, type RefObject } from 'react'
 
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -283,6 +283,75 @@ describe('AgentPromptEditor', () => {
         text: 'initial comment',
         attachments: [],
         formatRanges: [{ start: 8, end: 15, marks: ['bold'] }]
+      })
+      expect(screen.getByRole('textbox')).toHaveFocus()
+    })
+  })
+
+  it('re-applies layout-effect seed and focus when revealed after an Activity hide', async () => {
+    const ref = createRef<AgentPromptEditorHandle>()
+    const onValueChange = vi.fn()
+
+    function LayoutSeededComposer() {
+      useLayoutEffect(() => {
+        ref.current?.seed([
+          { kind: 'text', text: 'edited ' },
+          { kind: 'text', text: 'reply', marks: ['italic'] }
+        ])
+        ref.current?.focus()
+      }, [])
+
+      return (
+        <AgentPromptEditor
+          ref={ref}
+          disabled={false}
+          placeholder="Add a comment..."
+          richTextMarks
+          onEscape={vi.fn()}
+          onMentionKeyDown={vi.fn(() => false)}
+          onMentionQueryChange={vi.fn()}
+          onSubmit={vi.fn()}
+          onValueChange={onValueChange}
+        />
+      )
+    }
+
+    const { rerender } = render(
+      <Activity mode="visible">
+        <LayoutSeededComposer />
+      </Activity>
+    )
+
+    await waitFor(() => {
+      expect(ref.current?.getValue()).toEqual({
+        text: 'edited reply',
+        attachments: [],
+        formatRanges: [{ start: 7, end: 12, marks: ['italic'] }]
+      })
+      expect(screen.getByRole('textbox')).toHaveFocus()
+    })
+
+    rerender(
+      <Activity mode="hidden">
+        <LayoutSeededComposer />
+      </Activity>
+    )
+    // Wait past Tiptap's 1 ms scheduleDestroy timer so the hidden editor instance is torn down.
+    await act(async () => {
+      await new Promise((done) => setTimeout(done, 15))
+    })
+
+    rerender(
+      <Activity mode="visible">
+        <LayoutSeededComposer />
+      </Activity>
+    )
+
+    await waitFor(() => {
+      expect(ref.current?.getValue()).toEqual({
+        text: 'edited reply',
+        attachments: [],
+        formatRanges: [{ start: 7, end: 12, marks: ['italic'] }]
       })
       expect(screen.getByRole('textbox')).toHaveFocus()
     })

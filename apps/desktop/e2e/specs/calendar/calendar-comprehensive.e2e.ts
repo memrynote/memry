@@ -54,9 +54,7 @@ const chip = (page: Page, title: string | RegExp) =>
 /**
  * The Google refresh button renders once the seed's imported calendar is read, and its width moves
  * the view switcher left: a click aimed at a view before then lands on its right-hand neighbour
- * (Windows runs ended on "timeline" after Year and "year" after Month), as `calendar-marquee`'s
- * `openCalendar` found for the "Connect Google" pill. The seeded account is connected, so that pill
- * never shows here.
+ * (Windows runs ended on "timeline" after Year and "year" after Month).
  */
 async function openCalendar(page: Page): Promise<void> {
   await page.getByRole('button', { name: 'Calendar', exact: true }).click()

@@ -610,29 +610,29 @@ export const AgentPromptEditor = forwardRef<AgentPromptEditorHandle, AgentPrompt
         }
       },
       onMount: ({ editor: mountedEditor }) => {
-        if (!hasMountedOnceRef.current) {
-          hasMountedOnceRef.current = true
-          const pendingSeed = pendingSeedRef.current
-          if (pendingSeed) {
-            pendingSeedRef.current = null
-            mountedEditor.commands.setContent(buildSeedDoc(pendingSeed))
-            activeMentionRef.current = null
-            onMentionQueryChangeRef.current(null)
-            onValueChangeRef.current(readEditorValue(mountedEditor))
+        const isFirstMount = !hasMountedOnceRef.current
+        hasMountedOnceRef.current = true
+        const pendingSeed = pendingSeedRef.current
+        if (pendingSeed) {
+          pendingSeedRef.current = null
+          mountedEditor.commands.setContent(buildSeedDoc(pendingSeed))
+          activeMentionRef.current = null
+          onMentionQueryChangeRef.current(null)
+          onValueChangeRef.current(readEditorValue(mountedEditor))
+        } else if (!isFirstMount) {
+          const getRestoreDocFn = getRestoreDocRef.current
+          if (getRestoreDocFn) {
+            const restored = getRestoreDocFn()
+            if (restored) {
+              mountedEditor.commands.setContent(restored, { emitUpdate: false })
+            } else {
+              mountedEditor.commands.clearContent(false)
+            }
           }
-          if (pendingFocusRef.current) {
-            pendingFocusRef.current = false
-            mountedEditor.commands.focus('end')
-          }
-          return
         }
-        const getRestoreDocFn = getRestoreDocRef.current
-        if (!getRestoreDocFn) return
-        const restored = getRestoreDocFn()
-        if (restored) {
-          mountedEditor.commands.setContent(restored, { emitUpdate: false })
-        } else {
-          mountedEditor.commands.clearContent(false)
+        if (pendingFocusRef.current) {
+          pendingFocusRef.current = false
+          mountedEditor.commands.focus('end')
         }
       },
       onUpdate: ({ editor: updatedEditor }) => {
@@ -649,6 +649,14 @@ export const AgentPromptEditor = forwardRef<AgentPromptEditorHandle, AgentPrompt
     })
 
     const liveEditor = editor && !editor.isDestroyed ? editor : null
+
+    useEffect(
+      () => () => {
+        pendingSeedRef.current = null
+        pendingFocusRef.current = false
+      },
+      []
+    )
 
     useEffect(() => {
       // Tiptap exposes editable state through the editor instance after initialization.
