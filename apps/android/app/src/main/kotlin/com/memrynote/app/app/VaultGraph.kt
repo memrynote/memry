@@ -8,6 +8,8 @@ import com.memrynote.app.app.shell.ShellNavigator
 import com.memrynote.app.app.shell.VaultTabLayout
 import com.memrynote.app.core.ErrorMapping
 import com.memrynote.app.core.Log
+import com.memrynote.app.core.LogDetail
+import com.memrynote.app.core.UserFacingError
 import com.memrynote.app.features.notes.CoreNotesReader
 import com.memrynote.app.features.notes.CoreNotesWriter
 import com.memrynote.app.features.notes.CoreTagAdmin
@@ -35,6 +37,13 @@ import com.memrynote.app.features.sync.VaultFilling
 import com.memrynote.app.features.sync.VaultSignals
 import com.memrynote.app.features.sync.VaultSyncScheduler
 import com.memrynote.app.features.sync.VaultWorkScheduler
+import com.memrynote.app.features.tasks.VaultGraphTasksSync
+import com.memrynote.app.features.tasks.observeTasksSignals
+import com.memrynote.app.features.tasks.registerTasksFeature
+import com.memrynote.app.features.tasks.registerTasksNavigatorDestinations
+import com.memrynote.app.features.tasks.store.DataStoreTasksViewStateStorage
+import com.memrynote.app.features.tasks.store.TasksStore
+import com.memrynote.app.features.tasks.store.TasksTelemetry
 import com.memrynote.app.seams.VaultFiles
 import com.memrynote.core.AppPhase
 import com.memrynote.core.Reachable
@@ -233,6 +242,38 @@ class VaultGraph(
         }
     }
 
+    private val tasksHandle: Pair<TasksStore?, UserFacingError?> by lazy {
+        @Suppress("TooGenericExceptionCaught")
+        try {
+            val core = vault.tasks(app.secureStore)
+            shell.onClose { core.close() }
+            val store =
+                TasksStore(
+                    core = core,
+                    executor = app.executor,
+                    sync = VaultGraphTasksSync(this),
+                    storage = DataStoreTasksViewStateStorage(app.tasksPrefs),
+                    vaultId = vaultId,
+                    scope = scope,
+                    mapping = errorMappingProvider,
+                    telemetry = TasksTelemetry(telemetry = app.telemetry),
+                    log = coreLog
+                )
+            observeTasksSignals(this, store)
+            store to null
+        } catch (error: Throwable) {
+            val mapped = errorMappingProvider().userFacing(error)
+            coreLog.error("tasks store failed to open", LogDetail.Code(mapped.code))
+            null to mapped
+        }
+    }
+
+    val tasksStore: TasksStore?
+        get() = tasksHandle.first
+
+    val tasksInitFailure: UserFacingError?
+        get() = tasksHandle.second
+
     val navigator: ShellNavigator by lazy {
         ShellNavigator(
             snapshot = app.launchSnapshot,
@@ -243,11 +284,13 @@ class VaultGraph(
             scope = scope
         ).also { nav ->
             registerNotesNavigatorDestinations(nav)
+            registerTasksNavigatorDestinations(nav, this)
         }
     }
 
     init {
         registerNotesFeature(this)
+        registerTasksFeature(this)
         workScheduler?.enqueuePeriodic()
         if (wireLifecycleTriggers) {
             startVaultSyncWiring()

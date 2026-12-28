@@ -145,6 +145,14 @@ The S09 editor architecture spike outcome is `undecided`: Candidate A (`BasicTex
 - `NotePageSlots` (`title`, `metadata`, `belowBody`, `afterBody`, `renderers`, `layout`, `textSlot`, `rowDecorator`, `inlineTransform`, and menu groups) is the single extension surface for Steps 17–33 so later features plug in without rewiring `NotePageScreen`.
 - `DefaultNoteBodyLayout` keys every rendered block row by `"b:<block.id>"` when unique (falling back to `"i:<index>"`) with `contentType = block.kind`, keeping `LazyColumn` scroll offsets and focus pinning stable when blocks are inserted above.
 
+## Tasks
+
+- `TasksStore` (`features/tasks/store/`, owned by `VaultGraph`) is the single owner for task snapshots, view state (`tasks.preferences_pb` DataStore), undo/toast state, prompts, and mutations. Every write runs on `TasksStore.scope` (`VaultGraph.scope`) — never `rememberCoroutineScope()` — and calls `VaultGraph.requestSync()`.
+- Every task completion checkbox and delete control routes through `TasksStore.requestComplete` and `TasksStore.requestDelete` so parent/subtask prompts (`CompleteParent`, `AllSubtasksDone`, `DeleteParent`) fire consistently across lists, detail, branch screens, and swipes.
+- Detail title and description edits commit through one `DraftCommits` owner (`design/DraftCommits.kt`): stale reloads never clobber an active draft, a failed write retains the typed draft and re-arms the base for retry, and `DisposableEffect` flushes on `TasksStore.scope` so rapid Back never drops edits.
+- `TaskMonthCalendar` (`features/tasks/dates/`) honors `LocalSettings.weekStart` independently of display locale while formatting labels with `LocalLocale.current` and storing ISO `YYYY-MM-DD` keys.
+- `TasksStore` observes `firstSyncLanded`, `syncPasses`, `LocalSettings.weekStart`, and `AppLifecycle.phase` (`FOREGROUND` -> `refreshIfDayOrZoneChanged()`), and secondary routes (`TaskDetailRoute`, `TaskBranchRoute`) call `ensureTaskLoaded` for cold process-death restore.
+
 ## Large screens
 
 Layouts are phone layouts. Tablets, foldables and split screen get the phone layout at whatever size the window has (ADR 0002, decision 2).
