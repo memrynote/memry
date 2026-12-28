@@ -71,6 +71,12 @@ export const PAGE_META: Record<string, PageMeta> = {
       'Insert a code block with /code, add a snippet and choose its language for syntax highlighting in a desktop note.',
     path: '/features/add-a-code-block'
   },
+  buildDiagram: {
+    title: 'Build a diagram — memrynote desktop guide',
+    description:
+      'Insert a Mermaid diagram in a desktop note and turn a travel plan into a flowchart with two branches.',
+    path: '/features/build-a-diagram'
+  },
   createNote: {
     title: 'Create a note — memrynote desktop guide',
     description:
