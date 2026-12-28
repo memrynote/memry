@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import { createSqliteD1 } from '../__tests__/d1-sqlite'
 
@@ -114,6 +114,38 @@ describe('Paddle webhook support', () => {
       status: 'active',
       source: 'paddle'
     })
+  })
+
+  it('does not publish an active entitlement if cancellation finishes during recomputation', async () => {
+    const { db, entitlement } = createDb({
+      existingEntitlement: { user_id: 'user-1', plan: 'plus' }
+    })
+    const prepare = db.prepare.bind(db)
+    const intercept = vi.spyOn(db, 'prepare').mockImplementation((sql) => {
+      const statement = prepare(sql)
+      if (sql.includes('INSERT INTO sync_entitlements') && sql.includes('version_history_days')) {
+        intercept.mockRestore()
+        const run = statement.run.bind(statement)
+        statement.run = async () => {
+          await applyPaddleWebhook(db, {
+            event_id: 'evt_cancel',
+            event_type: 'subscription.canceled',
+            occurred_at: '2026-01-02T00:00:00Z',
+            data: { id: 'sub_1' }
+          })
+          return run()
+        }
+      }
+      return statement
+    })
+
+    await applyPaddleWebhook(db, {
+      event_id: 'evt_payment',
+      event_type: 'transaction.completed',
+      occurred_at: '2026-01-01T00:00:00Z',
+      data: { id: 'txn_1', subscription_id: 'sub_1' }
+    })
+    expect(entitlement()).toMatchObject({ status: 'canceled' })
   })
 
   it('pauses sync access when Paddle sends a past_due subscription update', async () => {

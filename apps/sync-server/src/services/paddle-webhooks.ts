@@ -4,6 +4,8 @@ import { type SyncCadence, type SyncEntitlementStatus, type SyncPlan } from './e
 interface PaddleEvent {
   event_id?: string
   event_type?: string
+  occurred_at?: string
+  occurredAt?: string
   eventId?: string
   eventType?: string
   data?: Record<string, unknown>
@@ -102,7 +104,8 @@ export async function applyPaddleWebhook(
     return { processed: false, userId: null }
   }
 
-  await writePaddleGrant(db, {
+  const applied = await writePaddleGrant(db, {
+    eventAtUs: eventMicroseconds(event.occurred_at ?? event.occurredAt),
     userId: target.userId,
     plan: target.plan,
     cadence: target.cadence ?? cadenceFromBillingCycle(data),
@@ -110,17 +113,19 @@ export async function applyPaddleWebhook(
     paddleCustomerId: asString(data.customer_id ?? data.customerId),
     paddleSubscriptionId: asString(data.subscription_id ?? data.subscriptionId ?? data.id),
     paddleTransactionId: eventType.startsWith('transaction.') ? asString(data.id) : null,
-    expiresAt: parseTimestamp(readBillingPeriodEndsAt(data))
+    expiresAt: parseTimestamp(readBillingPeriodEndsAt(eventType, data))
   })
 
   if (eventId) {
     await db
-      .prepare('INSERT INTO paddle_webhook_events (id, event_type, processed_at) VALUES (?, ?, ?)')
+      .prepare(
+        'INSERT INTO paddle_webhook_events (id, event_type, processed_at) VALUES (?, ?, ?) ON CONFLICT(id) DO NOTHING'
+      )
       .bind(eventId, eventType, Math.floor(Date.now() / 1000))
       .run()
   }
 
-  return { processed: true, userId: target.userId }
+  return { processed: applied, userId: applied ? target.userId : null }
 }
 
 async function resolveEntitlementTarget(
@@ -221,8 +226,20 @@ function parseTimestamp(value: unknown): number | null {
   return Number.isNaN(timestamp) ? null : Math.floor(timestamp / 1000)
 }
 
-function readBillingPeriodEndsAt(data: Record<string, unknown>): string | null {
-  const value = data.current_billing_period ?? data.currentBillingPeriod
+function eventMicroseconds(value: unknown): number | null {
+  if (typeof value !== 'string') return null
+  const ms = Date.parse(value)
+  if (!Number.isFinite(ms)) return null
+  // Paddle can emit multiple events in one millisecond. Date.parse drops digits after the third.
+  const fraction = value.match(/\.(\d+)/)?.[1] ?? ''
+  return ms * 1000 + Number(fraction.slice(3, 6).padEnd(3, '0'))
+}
+
+function readBillingPeriodEndsAt(eventType: string, data: Record<string, unknown>): string | null {
+  const value =
+    eventType === 'transaction.completed'
+      ? (data.billing_period ?? data.billingPeriod)
+      : (data.current_billing_period ?? data.currentBillingPeriod)
   if (!value || typeof value !== 'object') return null
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- narrowing cast at a trust boundary; the type cannot express the runtime value without a behavior-changing parser
   const period = value as Record<string, unknown>

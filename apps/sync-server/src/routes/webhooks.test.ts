@@ -1,7 +1,9 @@
 import { Hono } from 'hono'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { createSqliteD1 } from '../__tests__/d1-sqlite'
 import { errorHandler } from '../lib/errors'
+import { getSyncEntitlement, isPaidSyncEntitlementActive } from '../services/entitlements'
 import { hashChannelToken } from '../services/google-webhooks'
 import { hashTelemetryId } from '../services/telemetry'
 import type { AppContext } from '../types'
@@ -145,6 +147,73 @@ async function signPaddleBody(secret: string, timestamp: number, rawBody: string
 describe('POST /webhooks/paddle', () => {
   afterEach(() => {
     vi.unstubAllGlobals()
+  })
+
+  it.each([
+    ['subscription.canceled', 'transaction.completed', 'canceled'],
+    ['transaction.completed', 'subscription.past_due', 'active']
+  ])('keeps %s when an older %s arrives later', async (latest, late, status) => {
+    const sqlite = createSqliteD1()
+    const app = createApp()
+    const env = { ...createEnv({}).env, DB: sqlite.db, TELEMETRY_HMAC_KEY }
+    sqlite.raw
+      .exec(`INSERT INTO users (id, email, email_verified, auth_method, created_at, updated_at)
+      VALUES ('user-1', 'user-1@example.com', 1, 'otp', 0, 0)`)
+    const endsAt = '2099-02-01T00:00:00Z'
+    async function deliver(eventType: string, occurredAt: string) {
+      const transaction = eventType === 'transaction.completed'
+      const body = JSON.stringify({
+        event_id: `evt_${eventType}`,
+        event_type: eventType,
+        occurred_at: occurredAt,
+        data: {
+          ...(transaction
+            ? { id: 'txn_1', subscription_id: 'sub_1', billing_period: { ends_at: endsAt } }
+            : {
+                id: 'sub_1',
+                status: eventType === 'subscription.updated' ? 'active' : eventType.split('.')[1],
+                current_billing_period:
+                  eventType === 'subscription.canceled' ? null : { ends_at: endsAt }
+              }),
+          custom_data: { app: 'memry', entitlement: 'sync', plan: 'plus', userId: 'user-1' }
+        }
+      })
+      const ts = Math.floor(Date.now() / 1000)
+      const signature = await signPaddleBody(PADDLE_WEBHOOK_SECRET, ts, body)
+      const res = await app.request(
+        '/webhooks/paddle',
+        {
+          method: 'POST',
+          body,
+          headers: { 'Paddle-Signature': `ts=${ts};h1=${signature}` }
+        },
+        env,
+        createExecutionCtx()
+      )
+      expect(res.status).toBe(200)
+      return res.json()
+    }
+    try {
+      expect(await deliver(latest, '2026-01-01T00:00:00.123456Z')).toMatchObject({
+        processed: true
+      })
+      const expected = {
+        status,
+        expires_at: status === 'active' ? Date.parse(endsAt) / 1000 : null
+      }
+      expect(await getSyncEntitlement(sqlite.db, 'user-1')).toMatchObject(expected)
+      const result = await deliver(late, '2026-01-01T00:00:00.123455Z')
+      const entitlement = await getSyncEntitlement(sqlite.db, 'user-1')
+      expect(entitlement).toMatchObject(expected)
+      expect(isPaidSyncEntitlementActive(entitlement)).toBe(status === 'active')
+      expect(result).toMatchObject({ processed: false })
+      expect(await deliver('subscription.updated', '2026-01-01T00:00:01Z')).toMatchObject({
+        processed: true
+      })
+      expect(await getSyncEntitlement(sqlite.db, 'user-1')).toMatchObject({ status: 'active' })
+    } finally {
+      sqlite.close()
+    }
   })
 
   it('hashes paddle_customer_id before it reaches the PostHog wire', async () => {

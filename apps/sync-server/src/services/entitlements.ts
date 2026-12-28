@@ -36,6 +36,8 @@ export interface SyncEntitlement {
 }
 
 export interface UpsertSyncEntitlementParams {
+  /** Only publish a computed winner while its Paddle snapshot is current. */
+  expectedPaddleEventAtUs?: number | null
   userId: string
   plan: SyncPlan
   /** Omit (or pass null) to keep whatever cadence is already stored. */
@@ -302,7 +304,8 @@ export async function upsertSyncEntitlement(
          will_renew,
          updated_at
        )
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+       WHERE ? = 1 OR (SELECT last_event_at_us FROM paddle_grants WHERE user_id = ?) IS ?
        ON CONFLICT(user_id) DO UPDATE SET
          plan = excluded.plan,
          cadence = COALESCE(excluded.cadence, sync_entitlements.cadence),
@@ -334,12 +337,19 @@ export async function upsertSyncEntitlement(
       params.paddleTransactionId ?? null,
       params.expiresAt ?? null,
       params.willRenew === undefined || params.willRenew === null ? null : params.willRenew ? 1 : 0,
-      now
+      now,
+      params.expectedPaddleEventAtUs === undefined ? 1 : 0,
+      params.userId,
+      params.expectedPaddleEventAtUs ?? null
     )
     .run()
 
   await db
-    .prepare('UPDATE users SET storage_limit = ?, updated_at = ? WHERE id = ?')
-    .bind(limits.storageLimit, now, params.userId)
+    .prepare(
+      `UPDATE users SET storage_limit = (
+         SELECT storage_limit FROM sync_entitlements WHERE user_id = users.id
+       ), updated_at = ? WHERE id = ?`
+    )
+    .bind(now, params.userId)
     .run()
 }

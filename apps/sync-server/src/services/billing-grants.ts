@@ -44,6 +44,8 @@ interface AppStoreGrantRow extends PaddleGrantRow {
 }
 
 export interface PaddleGrantParams {
+  /** Omitted for direct API writes. Undated webhooks cannot supersede dated ones. */
+  eventAtUs?: number | null
   userId: string
   plan: SyncPlan
   /** `null` keeps the stored cadence. */
@@ -94,10 +96,10 @@ export async function recomputeEntitlement(db: D1Database, userId: string): Prom
       .first<EntitlementRow>(),
     db
       .prepare(
-        'SELECT plan, cadence, status, expires_at, updated_at FROM paddle_grants WHERE user_id = ?'
+        'SELECT plan, cadence, status, expires_at, updated_at, last_event_at_us FROM paddle_grants WHERE user_id = ?'
       )
       .bind(userId)
-      .first<PaddleGrantRow>(),
+      .first<PaddleGrantRow & { last_event_at_us: number | null }>(),
     db
       .prepare(
         'SELECT plan, cadence, status, expires_at, will_renew, updated_at FROM app_store_grants WHERE user_id = ?'
@@ -129,6 +131,7 @@ export async function recomputeEntitlement(db: D1Database, userId: string): Prom
 
   await upsertSyncEntitlement(db, {
     userId,
+    expectedPaddleEventAtUs: paddle?.last_event_at_us ?? null,
     plan: winner.plan,
     cadence: winner.cadence,
     status: winner.status,
@@ -154,15 +157,18 @@ function toGrant(source: Grant['source'], row: PaddleGrantRow, willRenew: boolea
  * Stores Paddle's view of the user's billing, then recomputes the entitlement. The Paddle ids
  * also land on `sync_entitlements`, where the portal, invoices, and webhook lookup read them.
  */
-export async function writePaddleGrant(db: D1Database, params: PaddleGrantParams): Promise<void> {
+export async function writePaddleGrant(
+  db: D1Database,
+  params: PaddleGrantParams
+): Promise<boolean> {
   const now = nowSeconds()
-  await db
+  const result = await db
     .prepare(
       `INSERT INTO paddle_grants (
          user_id, plan, cadence, status, expires_at,
-         paddle_customer_id, paddle_subscription_id, paddle_transaction_id, updated_at
+         paddle_customer_id, paddle_subscription_id, paddle_transaction_id, updated_at, last_event_at_us
        )
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(user_id) DO UPDATE SET
          plan = excluded.plan,
          cadence = COALESCE(excluded.cadence, paddle_grants.cadence),
@@ -171,7 +177,10 @@ export async function writePaddleGrant(db: D1Database, params: PaddleGrantParams
          paddle_customer_id = COALESCE(excluded.paddle_customer_id, paddle_grants.paddle_customer_id),
          paddle_subscription_id = COALESCE(excluded.paddle_subscription_id, paddle_grants.paddle_subscription_id),
          paddle_transaction_id = COALESCE(excluded.paddle_transaction_id, paddle_grants.paddle_transaction_id),
-         updated_at = excluded.updated_at`
+         updated_at = excluded.updated_at,
+         last_event_at_us = COALESCE(excluded.last_event_at_us, paddle_grants.last_event_at_us)
+       WHERE ? = 1 OR paddle_grants.last_event_at_us IS NULL
+          OR excluded.last_event_at_us >= paddle_grants.last_event_at_us`
     )
     .bind(
       params.userId,
@@ -182,29 +191,28 @@ export async function writePaddleGrant(db: D1Database, params: PaddleGrantParams
       params.paddleCustomerId ?? null,
       params.paddleSubscriptionId ?? null,
       params.paddleTransactionId ?? null,
-      now
+      now,
+      params.eventAtUs ?? null,
+      params.eventAtUs === undefined ? 1 : 0
     )
     .run()
+  if (result.meta.changes === 0) return false
 
   await db
     .prepare(
       `INSERT INTO sync_entitlements (
          user_id, paddle_customer_id, paddle_subscription_id, paddle_transaction_id, updated_at
        )
-       VALUES (?, ?, ?, ?, ?)
+       SELECT user_id, paddle_customer_id, paddle_subscription_id, paddle_transaction_id, updated_at - 1
+       FROM paddle_grants WHERE user_id = ?
        ON CONFLICT(user_id) DO UPDATE SET
          paddle_customer_id = COALESCE(excluded.paddle_customer_id, sync_entitlements.paddle_customer_id),
          paddle_subscription_id = COALESCE(excluded.paddle_subscription_id, sync_entitlements.paddle_subscription_id),
          paddle_transaction_id = COALESCE(excluded.paddle_transaction_id, sync_entitlements.paddle_transaction_id)`
     )
-    .bind(
-      params.userId,
-      params.paddleCustomerId ?? null,
-      params.paddleSubscriptionId ?? null,
-      params.paddleTransactionId ?? null,
-      now - 1
-    )
+    .bind(params.userId)
     .run()
 
   await recomputeEntitlement(db, params.userId)
+  return true
 }
