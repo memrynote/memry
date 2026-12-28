@@ -134,19 +134,16 @@ describe('NoteIconDisplay badge mode', () => {
     }
   }
 
-  it('renders a default gray rounded-square badge when iconColor is omitted or null', () => {
+  it('leaves library icons unfilled when no color is selected', () => {
     const { container, getByTestId } = render(
       <NoteIconDisplay value="icon:StarIcon" badge iconColor={null} />
     )
 
     const badge = container.querySelector<HTMLElement>('[data-icon-badge]')
-    const expected = serializeStyle(null)
     expect(badge).not.toBeNull()
-    expect(badge?.getAttribute('data-icon-color')).toBe('default')
-    expect(badge?.style.backgroundColor).toBe(expected.backgroundColor)
-    expect(badge?.style.borderColor).toBe(expected.borderColor)
-    expect(badge?.style.color).toBe(expected.color)
-    expect(getByTestId('huge-icon').className).toContain('h-[65%] w-[65%]')
+    expect(badge?.style.backgroundColor).toBe('')
+    expect(badge?.style.borderColor).toBe('')
+    expect(getByTestId('huge-icon').className).toContain('size-full')
   })
 
   it('applies named color styles for library icons, emojis, and custom icons', () => {
@@ -167,11 +164,12 @@ describe('NoteIconDisplay badge mode', () => {
     expect(img?.className).toContain('object-contain')
   })
 
-  it('normalizes unknown color ids back to default gray', () => {
+  it('leaves emoji unfilled for unknown color ids', () => {
     const { container } = render(<NoteIconDisplay value="📚" badge iconColor="not-a-real-color" />)
 
     const badge = container.querySelector<HTMLElement>('[data-icon-badge]')
     expect(badge?.getAttribute('data-icon-color')).toBe('default')
-    expect(badge?.style.backgroundColor).toBe(serializeStyle('default').backgroundColor)
+    expect(badge?.style.backgroundColor).toBe('')
+    expect(badge?.querySelector('span')?.className).toContain('text-[1.25em]')
   })
 })

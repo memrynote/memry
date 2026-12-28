@@ -46,7 +46,7 @@ describe('FolderIconButton custom icons', () => {
     const badge = container.querySelector('[data-icon-badge]')
     expect(badge?.getAttribute('data-icon-color')).toBe('default')
     const placeholder = badge?.querySelector(':scope > span > span')
-    expect(placeholder?.className).toBe('h-[72%] w-[72%]')
+    expect(placeholder?.className).toBe('size-full')
   })
 
   it('falls back to the built-in folder glyph when the folder has no icon', () => {

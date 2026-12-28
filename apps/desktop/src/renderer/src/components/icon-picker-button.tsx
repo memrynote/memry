@@ -25,9 +25,9 @@ interface IconPickerButtonProps {
   allowColor?: boolean
   /** Current icon/emoji value for the picker's color preview and quick-recolor button. */
   currentIcon?: string | null
-  /** Current icon color id, or null/undefined for default gray. */
+  /** Current icon color id, or null/undefined for no background. */
   iconColor?: string | null
-  /** Persists a chosen color id, or `null` for default gray. */
+  /** Persists a chosen color id, or `null` for no background. */
   onColorChange?: (color: string | null) => void
 }
 

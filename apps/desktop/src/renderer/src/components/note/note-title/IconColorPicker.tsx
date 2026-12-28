@@ -11,6 +11,15 @@ import { ArrowLeft, Check, Search, X } from '@/lib/icons'
 import { NoteIconDisplay } from '@/lib/render-note-icon'
 import { cn } from '@/lib/utils'
 
+export function NoBackgroundMark() {
+  return (
+    <span
+      aria-hidden="true"
+      className="block h-0.5 w-full -rotate-45 rounded-full bg-destructive"
+    />
+  )
+}
+
 const COLOR_LABEL_KEYS = {
   default: 'menus.emoji.colors.default',
   coral: 'menus.emoji.colors.coral',
@@ -175,14 +184,21 @@ export function IconColorPicker({
                   aria-label={label}
                   title={label}
                   data-color-id={id}
-                  style={getIconSwatchCss(id)}
+                  style={id === DEFAULT_ICON_COLOR ? undefined : getIconSwatchCss(id)}
                   onClick={() => onSelectColor(id === DEFAULT_ICON_COLOR ? null : id)}
                   className={cn(
                     'flex h-9 w-9 items-center justify-center rounded-[10px] border transition-transform duration-100 hover:scale-105 active:scale-95 motion-reduce:transition-none motion-reduce:hover:scale-100',
+                    id === DEFAULT_ICON_COLOR &&
+                      isSelected &&
+                      'ring-2 ring-foreground/60 ring-offset-1',
                     FOCUS_RING_CLASS
                   )}
                 >
-                  {isSelected && <Check className="size-4" strokeWidth={2.5} aria-hidden="true" />}
+                  {id === DEFAULT_ICON_COLOR ? (
+                    <NoBackgroundMark />
+                  ) : (
+                    isSelected && <Check className="size-4" strokeWidth={2.5} aria-hidden="true" />
+                  )}
                 </button>
               )
             })}

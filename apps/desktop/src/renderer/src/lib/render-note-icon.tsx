@@ -85,21 +85,21 @@ export function NoteIconDisplay({
   customIconClassName?: string
   /** Wrap the icon in a theme-aware tinted rounded-square badge (notes, folders, canvases). */
   badge?: boolean
-  /** Named color id from `@memry/contracts/icon-colors`; null/undefined renders default gray. */
+  /** Named color id from `@memry/contracts/icon-colors`; null/undefined renders no background. */
   iconColor?: string | null
   /** Optional class overrides for the badge wrapper (defaults to `size-5 rounded-[6px] text-[12px]`). */
   badgeClassName?: string
 }): React.JSX.Element {
   if (badge) {
     const colorId = normalizeIconColor(iconColor) ?? DEFAULT_ICON_COLOR
-    const colorStyle = getIconColorCss(iconColor)
+    const colorStyle = colorId === DEFAULT_ICON_COLOR ? undefined : getIconColorCss(colorId)
 
     let inner: React.JSX.Element
     if (isIconValue(value)) {
       inner = (
         <HugeIconByName
           name={parseIconName(value)}
-          className={cn(BADGE_LIBRARY_ICON_CLASS, className)}
+          className={cn(colorStyle ? BADGE_LIBRARY_ICON_CLASS : 'size-full', className)}
         />
       )
     } else if (isCustomIconValue(value)) {
@@ -107,7 +107,9 @@ export function NoteIconDisplay({
         <CustomIconImage
           id={parseCustomIconId(value)}
           className={cn('h-full w-full', className)}
-          customIconClassName={customIconClassName ?? BADGE_CUSTOM_ICON_CLASS}
+          customIconClassName={
+            customIconClassName ?? (colorStyle ? BADGE_CUSTOM_ICON_CLASS : 'size-full')
+          }
         />
       )
     } else {
@@ -115,7 +117,7 @@ export function NoteIconDisplay({
         <span
           className={cn(
             'inline-flex items-center justify-center font-emoji leading-none',
-            BADGE_EMOJI_CLASS,
+            colorStyle ? BADGE_EMOJI_CLASS : 'text-[1.25em]',
             className
           )}
         >
@@ -130,7 +132,8 @@ export function NoteIconDisplay({
         data-icon-color={colorId}
         style={colorStyle}
         className={cn(
-          'inline-flex shrink-0 items-center justify-center overflow-hidden rounded-[6px] border leading-none size-5 text-[12px]',
+          'inline-flex shrink-0 items-center justify-center leading-none size-5 text-[12px]',
+          colorStyle && 'overflow-hidden rounded-[6px] border',
           badgeClassName
         )}
       >

@@ -12,11 +12,11 @@ const LazyEmojiPicker = lazy(async () => ({
 interface FolderEmojiChipProps {
   /** Current folder icon (raw emoji "📚" or "icon:StarIcon"), or null for default */
   icon: string | null
-  /** Current pastel badge color ID, or null for default gray */
+  /** Current pastel badge color ID, or null for no background */
   iconColor?: string | null
   /** Persist a new icon, or null to clear back to the default folder glyph */
   onIconChange: (icon: string | null) => void
-  /** Persist a new badge color ID, or null for default gray */
+  /** Persist a new badge color ID, or null for no background */
   onColorChange?: (color: string | null) => void
 }
 
