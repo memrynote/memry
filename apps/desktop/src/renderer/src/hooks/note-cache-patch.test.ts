@@ -9,8 +9,10 @@ import {
   pairedFolderPathOf,
   patchNoteCreatedInLists,
   patchNoteDeletedInLists,
+  patchNoteInCache,
   patchNoteMovedInLists,
   patchNoteRenamedInLists,
+  patchNoteUpdatedInLists,
   tagScopeMatchesTags
 } from './note-cache-patch'
 
@@ -461,5 +463,384 @@ describe('note-cache-patch', () => {
     expect(isKnownFolderForNotePath(client, 'Work/Note.md')).toBe(true)
     expect(isKnownFolderForNotePath(client, 'Work/Specs/Doc.md')).toBe(true)
     expect(isKnownFolderForNotePath(client, 'BrandNew/Doc.md')).toBe(false)
+  })
+
+  it('patches note updates in place across tree/full lists, re-sorts modified/title/created, and preserves identity on no-ops', () => {
+    const client = new QueryClient()
+    const t1 = new Date('2026-12-27T10:00:00.000Z')
+    const t2 = new Date('2026-12-27T11:00:00.000Z')
+    const t3 = new Date('2026-12-27T12:00:00.000Z')
+    const t4 = new Date('2026-12-27T13:00:00.000Z')
+
+    const treeKey = ['notes', 'list', { fields: 'tree', limit: 10000 }] as const
+    const fullKey = ['notes', 'list', { sortBy: 'title', sortOrder: 'asc' }] as const
+    const createdKey = ['notes', 'list', { sortBy: 'created', sortOrder: 'desc' }] as const
+
+    const a: NoteListItem = { ...makeItem('n1', 'Alpha', 'Work/Alpha.md'), modified: t2 }
+    const b: NoteListItem = { ...makeItem('n2', 'Beta', 'Work/Beta.md'), modified: t1 }
+    const c: NoteListItem = { ...makeItem('n3', 'Gamma', 'Work/Gamma.md'), modified: t3 }
+
+    client.setQueryData<NoteListResponse>(treeKey, {
+      notes: [c, a, b],
+      total: 3,
+      hasMore: false
+    })
+    client.setQueryData<NoteListResponse>(fullKey, {
+      notes: [a, b, c],
+      total: 3,
+      hasMore: false
+    })
+    client.setQueryData<NoteListResponse>(createdKey, {
+      notes: [a, b, c],
+      total: 3,
+      hasMore: false
+    })
+
+    // Updating n2 with newer modified, new title, tags, emoji, iconColor, snippet, aliases.
+    expect(
+      patchNoteUpdatedInLists(client, {
+        id: 'n2',
+        source: 'internal',
+        changes: {
+          title: 'Zeta',
+          tags: ['focus'],
+          modified: t4,
+          wordCount: 42,
+          emoji: '🔥',
+          iconColor: 'amber',
+          localOnly: true,
+          snippet: 'New preview',
+          aliases: ['Z']
+        }
+      })
+    ).toBe(true)
+
+    const treeAfter = client.getQueryData<NoteListResponse>(treeKey)!
+    expect(treeAfter.notes.map((n) => n.id)).toEqual(['n2', 'n3', 'n1'])
+    expect(treeAfter.notes[0]).toMatchObject({
+      id: 'n2',
+      title: 'Zeta',
+      tags: ['focus'],
+      modified: t4,
+      wordCount: 42,
+      emoji: '🔥',
+      iconColor: 'amber',
+      localOnly: true
+    })
+    // Tree lists must never receive non-tree fields.
+    expect(treeAfter.notes[0].snippet).toBeUndefined()
+    expect(treeAfter.notes[0].aliases).toBeUndefined()
+
+    // Full title-sorted list re-places n2 at tail and keeps snippet/aliases.
+    const fullAfter = client.getQueryData<NoteListResponse>(fullKey)!
+    expect(fullAfter.notes.map((n) => n.id)).toEqual(['n1', 'n3', 'n2'])
+    expect(fullAfter.notes[2].snippet).toBe('New preview')
+    expect(fullAfter.notes[2].aliases).toEqual(['Z'])
+
+    // Created-sorted list keeps exact order.
+    expect(client.getQueryData<NoteListResponse>(createdKey)?.notes.map((n) => n.id)).toEqual([
+      'n1',
+      'n2',
+      'n3'
+    ])
+
+    // Exact idempotent replay returns the exact same object references (zero churn).
+    expect(
+      patchNoteUpdatedInLists(client, {
+        id: 'n2',
+        source: 'internal',
+        changes: {
+          title: 'Zeta',
+          tags: ['focus'],
+          modified: t4,
+          wordCount: 42,
+          emoji: '🔥',
+          iconColor: 'amber',
+          localOnly: true,
+          snippet: 'New preview',
+          aliases: ['Z']
+        }
+      })
+    ).toBe(true)
+    expect(client.getQueryData<NoteListResponse>(treeKey)).toBe(treeAfter)
+    expect(client.getQueryData<NoteListResponse>(fullKey)).toBe(fullAfter)
+
+    // Sync update moving modified backward re-places in exact descending order with id ASC tie-break.
+    expect(
+      patchNoteUpdatedInLists(client, {
+        id: 'n2',
+        source: 'sync',
+        changes: {
+          title: 'Zeta',
+          tags: ['focus'],
+          modified: t2,
+          wordCount: 42,
+          emoji: '🔥',
+          iconColor: 'amber'
+        }
+      })
+    ).toBe(true)
+    // t3 (n3), then t2 tie: n1 < n2 by id ASC.
+    expect(client.getQueryData<NoteListResponse>(treeKey)?.notes.map((n) => n.id)).toEqual([
+      'n3',
+      'n1',
+      'n2'
+    ])
+  })
+
+  it('falls back on tag-filter enter/leave, pagination boundary drift, unsupported filters, offset, and external edits', () => {
+    const t1 = new Date('2026-12-27T10:00:00.000Z')
+    const t2 = new Date('2026-12-27T11:00:00.000Z')
+    const t3 = new Date('2026-12-27T12:00:00.000Z')
+
+    // 1. Tag filter enter & leave must fall back to refetch.
+    const tagClient = new QueryClient()
+    const tagKey = ['notes', 'list', { tags: ['urgent'] }] as const
+    const treeKey = ['notes', 'list', { fields: 'tree' }] as const
+    tagClient.setQueryData<NoteListResponse>(treeKey, {
+      notes: [
+        { ...makeItem('n1', 'A', 'Work/A.md'), tags: ['urgent'], modified: t2 },
+        { ...makeItem('n2', 'B', 'Work/B.md'), tags: ['other'], modified: t1 }
+      ],
+      total: 2,
+      hasMore: false
+    })
+    tagClient.setQueryData<NoteListResponse>(tagKey, {
+      notes: [{ ...makeItem('n1', 'A', 'Work/A.md'), tags: ['urgent'], modified: t2 }],
+      total: 1,
+      hasMore: false
+    })
+
+    // Unrelated note staying out of tag filter patches in place.
+    expect(
+      patchNoteUpdatedInLists(tagClient, {
+        id: 'n2',
+        source: 'internal',
+        changes: { title: 'B', tags: ['other'], modified: t3, wordCount: 12 }
+      })
+    ).toBe(true)
+    // Note leaving tag filter returns false.
+    expect(
+      patchNoteUpdatedInLists(tagClient, {
+        id: 'n1',
+        source: 'internal',
+        changes: { title: 'A', tags: [], modified: t3, wordCount: 12 }
+      })
+    ).toBe(false)
+    // Note entering tag filter returns false.
+    expect(
+      patchNoteUpdatedInLists(tagClient, {
+        id: 'n2',
+        source: 'internal',
+        changes: { title: 'B', tags: ['Urgent'], modified: t3, wordCount: 12 }
+      })
+    ).toBe(false)
+
+    // 2. Paginated (hasMore: true) boundary safety.
+    const pagedClient = new QueryClient()
+    const pagedDescKey = [
+      'notes',
+      'list',
+      { sortBy: 'modified', sortOrder: 'desc', limit: 2 }
+    ] as const
+    pagedClient.setQueryData<NoteListResponse>(pagedDescKey, {
+      notes: [
+        { ...makeItem('n1', 'One', 'Work/One.md'), modified: t2 },
+        { ...makeItem('n2', 'Two', 'Work/Two.md'), modified: t1 }
+      ],
+      total: 50,
+      hasMore: true
+    })
+    // In-page note moving newer stays on page 1 -> safe.
+    expect(
+      patchNoteUpdatedInLists(pagedClient, {
+        id: 'n2',
+        source: 'internal',
+        changes: { title: 'Two', tags: [], modified: t3, wordCount: 15 }
+      })
+    ).toBe(true)
+    expect(
+      pagedClient.getQueryData<NoteListResponse>(pagedDescKey)?.notes.map((n) => n.id)
+    ).toEqual(['n2', 'n1'])
+    // In-page note moving older could cross page boundary -> false.
+    expect(
+      patchNoteUpdatedInLists(pagedClient, {
+        id: 'n1',
+        source: 'sync',
+        changes: { title: 'One', tags: [], modified: new Date('2026-12-26T00:00:00.000Z') }
+      })
+    ).toBe(false)
+    // Off-page note now newer than page tail -> enters page 1 -> false.
+    expect(
+      patchNoteUpdatedInLists(pagedClient, {
+        id: 'n-off',
+        source: 'internal',
+        changes: { title: 'Off', tags: [], modified: new Date('2026-12-27T14:00:00.000Z') }
+      })
+    ).toBe(false)
+    // Off-page note strictly older than page tail -> stays off-page -> true.
+    expect(
+      patchNoteUpdatedInLists(pagedClient, {
+        id: 'n-old',
+        source: 'sync',
+        changes: { title: 'Old', tags: [], modified: new Date('2026-12-25T00:00:00.000Z') }
+      })
+    ).toBe(true)
+
+    // 3. Offset > 0, unsupported filter key (search/pinned), and external source -> false.
+    const edgeClient = new QueryClient()
+    edgeClient.setQueryData<NoteListResponse>(['notes', 'list', { offset: 10, limit: 10 }], {
+      notes: [{ ...makeItem('n1', 'One', 'Work/One.md'), modified: t2 }],
+      total: 20,
+      hasMore: false
+    })
+    expect(
+      patchNoteUpdatedInLists(edgeClient, {
+        id: 'n1',
+        source: 'internal',
+        changes: { title: 'One', tags: [], modified: t3 }
+      })
+    ).toBe(false)
+
+    const searchClient = new QueryClient()
+    searchClient.setQueryData<NoteListResponse>(['notes', 'list', { search: 'spec' }], {
+      notes: [{ ...makeItem('n1', 'Spec', 'Work/Spec.md'), modified: t2 }],
+      total: 1,
+      hasMore: false
+    })
+    expect(
+      patchNoteUpdatedInLists(searchClient, {
+        id: 'n1',
+        source: 'internal',
+        changes: { title: 'Spec', tags: [], modified: t3 }
+      })
+    ).toBe(false)
+
+    const extClient = new QueryClient()
+    extClient.setQueryData<NoteListResponse>(['notes', 'list', { fields: 'tree' }], {
+      notes: [{ ...makeItem('n1', 'Spec', 'Work/Spec.md'), modified: t2 }],
+      total: 1,
+      hasMore: false
+    })
+    expect(
+      patchNoteUpdatedInLists(extClient, {
+        id: 'n1',
+        source: 'external',
+        changes: { title: 'Spec', tags: [], modified: t3 }
+      })
+    ).toBe(false)
+  })
+
+  it('patches cached single note in place only for safe internal saves and rejects external/sync/property/large-file updates', () => {
+    const client = new QueryClient()
+    const key = ['notes', 'note', 'n1'] as const
+    const t1 = new Date('2026-12-27T10:00:00.000Z')
+    const t2 = new Date('2026-12-27T11:00:00.000Z')
+    const initial = {
+      id: 'n1',
+      path: 'Work/Spec.md',
+      title: 'Spec',
+      content: 'Old body',
+      frontmatter: { cover: 'wash:sage' },
+      created: t1,
+      modified: t1,
+      tags: ['work'],
+      headerTags: ['work'],
+      aliases: ['S'],
+      wordCount: 2,
+      properties: { status: 'draft' },
+      emoji: '📝',
+      iconColor: 'sage',
+      localOnly: false
+    }
+    client.setQueryData(key, initial)
+
+    // External and sync updates must fall back to invalidation.
+    expect(
+      patchNoteInCache(client, 'n1', {
+        id: 'n1',
+        source: 'external',
+        changes: { title: 'Spec', content: 'Outside', tags: ['work'], modified: t2 }
+      })
+    ).toBe(false)
+    expect(
+      patchNoteInCache(client, 'n1', {
+        id: 'n1',
+        source: 'sync',
+        changes: { title: 'Spec', tags: ['work'], modified: t2 }
+      })
+    ).toBe(false)
+
+    // Property change must fall back so frontmatter stays synced.
+    expect(
+      patchNoteInCache(client, 'n1', {
+        id: 'n1',
+        source: 'internal',
+        changes: {
+          title: 'Spec',
+          content: 'New body',
+          tags: ['work'],
+          properties: { status: 'done' },
+          modified: t2
+        }
+      })
+    ).toBe(false)
+
+    // Safe internal save patches in place and preserves frontmatter/aliases.
+    expect(
+      patchNoteInCache(client, 'n1', {
+        id: 'n1',
+        source: 'internal',
+        changes: {
+          title: 'Spec',
+          content: 'New body words',
+          tags: ['work', 'inline'],
+          headerTags: ['work'],
+          properties: { status: 'draft' },
+          modified: t2,
+          wordCount: 3,
+          emoji: '🔥',
+          iconColor: 'amber'
+        }
+      })
+    ).toBe(true)
+
+    const patched = client.getQueryData<typeof initial>(key)!
+    expect(patched.content).toBe('New body words')
+    expect(patched.tags).toEqual(['work', 'inline'])
+    expect(patched.wordCount).toBe(3)
+    expect(patched.emoji).toBe('🔥')
+    expect(patched.iconColor).toBe('amber')
+    expect(patched.frontmatter).toBe(initial.frontmatter)
+    expect(patched.aliases).toBe(initial.aliases)
+
+    // Idempotent replay keeps the exact cached object reference.
+    expect(
+      patchNoteInCache(client, 'n1', {
+        id: 'n1',
+        source: 'internal',
+        changes: {
+          title: 'Spec',
+          content: 'New body words',
+          tags: ['work', 'inline'],
+          headerTags: ['work'],
+          properties: { status: 'draft' },
+          modified: t2,
+          wordCount: 3,
+          emoji: '🔥',
+          iconColor: 'amber'
+        }
+      })
+    ).toBe(true)
+    expect(client.getQueryData(key)).toBe(patched)
+
+    // Missing content (large-file transition) must fall back to invalidation.
+    expect(
+      patchNoteInCache(client, 'n1', {
+        id: 'n1',
+        source: 'internal',
+        changes: { title: 'Spec', tags: ['work'], modified: t2 }
+      })
+    ).toBe(false)
   })
 })

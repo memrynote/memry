@@ -53,8 +53,10 @@ import {
   folderConfigQueryKey,
   patchNoteCreatedInLists,
   patchNoteDeletedInLists,
+  patchNoteInCache,
   patchNoteMovedInLists,
-  patchNoteRenamedInLists
+  patchNoteRenamedInLists,
+  patchNoteUpdatedInLists
 } from './note-cache-patch'
 
 /**
@@ -275,7 +277,13 @@ function createNoteListTriggers(queryClient: QueryClient): RefreshTriggers {
               event.source !== 'sync'
             )
           }, live),
-        (live) => onNoteUpdated(bySource(request), live),
+        (live) =>
+          onNoteUpdated((event) => {
+            tryInlinePatch(
+              () => patchNoteUpdatedInLists(queryClient, event),
+              event.source !== 'sync'
+            )
+          }, live),
         (live) =>
           onNoteRenamed((event) => {
             tryInlinePatch(() => patchNoteRenamedInLists(queryClient, event), true)
@@ -463,7 +471,8 @@ export function useNote(id: string | null, options: UseNoteOptions = {}): UseNot
           }, live),
         (live) =>
           onNoteUpdated((event) => {
-            if (event.id === id) invalidate()
+            if (event.id !== id) return
+            if (!patchNoteInCache(queryClient, id, event)) invalidate()
           }, live),
         (live) =>
           onNoteRenamed((event) => {
@@ -554,7 +563,10 @@ export function useNotesList(options: UseNotesListOptions = {}): UseNotesListRes
     queryFn: () => notesService.list(listOptions),
     enabled,
     staleTime: NOTE_STALE_TIME,
-    gcTime: NOTES_LIST_GC_TIME
+    gcTime: NOTES_LIST_GC_TIME,
+    // Each row carries fresh `Date` instances so TanStack's `replaceEqualDeep` can never reuse
+    // IPC rows, and on inline patches that shift index 0 it otherwise deep-walks all 15k rows.
+    structuralSharing: false
   })
 
   // One shared refresher re-reads every mounted list on note events (`noteListTriggers`).
@@ -910,8 +922,23 @@ export function useNoteMutations() {
       if (result.success && result.note) {
         // Update single note cache
         queryClient.setQueryData(notesKeys.note(variables.id), result.note)
-        // Invalidate lists in background
-        void queryClient.invalidateQueries({ queryKey: notesKeys.lists() })
+        const patched = patchNoteUpdatedInLists(queryClient, {
+          id: result.note.id,
+          changes: {
+            title: result.note.title,
+            tags: result.note.tags,
+            modified: result.note.modified,
+            wordCount: result.note.wordCount,
+            emoji: result.note.emoji,
+            iconColor: result.note.iconColor,
+            localOnly: result.note.localOnly,
+            aliases: result.note.aliases
+          },
+          source: 'internal'
+        })
+        if (!patched) {
+          void queryClient.invalidateQueries({ queryKey: notesKeys.lists() })
+        }
       }
     }
   })

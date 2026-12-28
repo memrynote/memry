@@ -1,6 +1,25 @@
 import { foldTag } from '@memry/shared/tag-fold'
 import type { QueryClient } from '@tanstack/react-query'
 import type { NoteListItem, NoteListResponse } from '@/services/notes-service'
+import {
+  NOTES_LISTS_KEY,
+  compareTitle,
+  isJournalPath,
+  matchesExactNoteListTags,
+  normalizeVaultPath,
+  noteListFolderMatchesPath,
+  parentFolderOf,
+  parseNoteListOptions,
+  toValidDate,
+  type NoteListQueryOptions
+} from './note-cache-patch-helpers'
+
+export {
+  isJournalPath,
+  normalizeVaultPath,
+  parentFolderOf,
+  type NoteListQueryOptions
+} from './note-cache-patch-helpers'
 
 export interface NoteRenamePatchInput {
   id?: string
@@ -8,16 +27,6 @@ export interface NoteRenamePatchInput {
   newPath?: string
   newTitle?: string
   modified?: Date
-}
-
-export interface NoteListQueryOptions {
-  folder?: string
-  tags?: string[]
-  sortBy?: 'modified' | 'created' | 'title'
-  sortOrder?: 'asc' | 'desc'
-  limit?: number
-  offset?: number
-  includeJournals?: boolean
 }
 
 export interface NoteCreatePatchInput {
@@ -38,24 +47,11 @@ export interface NoteMovePatchInput {
   modified?: Date
 }
 
-const NOTES_LISTS_KEY = ['notes', 'list'] as const
 export const FOLDER_CONFIGS_KEY = ['notes', 'folder-config'] as const
 export const TEMPLATES_LIST_KEY = ['templates', 'list'] as const
 
 export function folderConfigQueryKey(folderPath: string): readonly [string, string, string] {
   return [...FOLDER_CONFIGS_KEY, folderPath] as const
-}
-
-/** Normalize separators and strip leading slashes from a vault-relative path. */
-export function normalizeVaultPath(path: string): string {
-  return path.replaceAll('\\', '/').replace(/^\/+/, '')
-}
-
-/** Directory portion of a vault-relative path (empty string at root). */
-export function parentFolderOf(path: string): string {
-  const normalized = normalizeVaultPath(path)
-  const slash = normalized.lastIndexOf('/')
-  return slash >= 0 ? normalized.slice(0, slash) : ''
 }
 
 /** True when both paths exist and stay in the same directory. */
@@ -68,12 +64,6 @@ export function isSameFolderRename(
     typeof newPath === 'string' &&
     parentFolderOf(oldPath) === parentFolderOf(newPath)
   )
-}
-
-/** True when a vault-relative path lives under the journal folder. */
-export function isJournalPath(path: string): boolean {
-  const normalized = normalizeVaultPath(path)
-  return normalized === 'journal' || normalized.startsWith('journal/')
 }
 
 /**
@@ -121,44 +111,6 @@ export function tagScopeMatchesTags(scopeKeyStr: string, tags: readonly string[]
   )
 }
 
-function parseNoteListOptions(raw: unknown): NoteListQueryOptions | undefined {
-  if (typeof raw !== 'object' || raw === null) return undefined
-  const folder = 'folder' in raw && typeof raw.folder === 'string' ? raw.folder : undefined
-  const tags =
-    'tags' in raw && Array.isArray(raw.tags)
-      ? raw.tags.filter((tag): tag is string => typeof tag === 'string' && tag.length > 0)
-      : undefined
-  const rawSortBy = 'sortBy' in raw ? raw.sortBy : undefined
-  const sortBy =
-    rawSortBy === 'modified' || rawSortBy === 'created' || rawSortBy === 'title'
-      ? rawSortBy
-      : undefined
-  const rawSortOrder = 'sortOrder' in raw ? raw.sortOrder : undefined
-  const sortOrder = rawSortOrder === 'asc' || rawSortOrder === 'desc' ? rawSortOrder : undefined
-  const limit = 'limit' in raw && typeof raw.limit === 'number' ? raw.limit : undefined
-  const offset = 'offset' in raw && typeof raw.offset === 'number' ? raw.offset : undefined
-  const includeJournals =
-    'includeJournals' in raw && typeof raw.includeJournals === 'boolean'
-      ? raw.includeJournals
-      : undefined
-  return { folder, tags, sortBy, sortOrder, limit, offset, includeJournals }
-}
-
-function compareTitle(a: NoteListItem, b: NoteListItem, desc: boolean): number {
-  const cmp = a.title.localeCompare(b.title)
-  if (cmp !== 0) return desc ? -cmp : cmp
-  return a.id.localeCompare(b.id)
-}
-
-function toValidDate(value: unknown, fallback: Date): Date {
-  if (value instanceof Date && !Number.isNaN(value.getTime())) return value
-  if (typeof value === 'string' || typeof value === 'number') {
-    const parsed = new Date(value)
-    if (!Number.isNaN(parsed.getTime())) return parsed
-  }
-  return fallback
-}
-
 function normalizeListItem(raw: NoteListItem): NoteListItem {
   const now = new Date()
   return {
@@ -168,25 +120,6 @@ function normalizeListItem(raw: NoteListItem): NoteListItem {
     created: toValidDate(raw.created, now),
     modified: toValidDate(raw.modified, now)
   }
-}
-
-/** Strict folder-prefix check matching Rust `note_list::list` (excludes paired `Work.md`). */
-function noteListFolderMatchesPath(folder: string, notePath: string): boolean {
-  const scope = normalizeVaultPath(folder).replace(/\/+$/, '')
-  const rel = normalizeVaultPath(notePath)
-  if (scope === '') return !isJournalPath(rel)
-  return rel.startsWith(`${scope}/`)
-}
-
-/** Exact folded tag equality matching Rust `note_list::list` (`tag_folded = ?`). */
-function matchesExactNoteListTags(
-  noteTags: readonly string[] | undefined,
-  requiredTags: readonly string[] | undefined
-): boolean {
-  if (!requiredTags || requiredTags.length === 0) return true
-  if (!noteTags || noteTags.length === 0) return false
-  const folded = new Set(noteTags.map((tag) => foldTag(tag)))
-  return requiredTags.every((req) => folded.has(foldTag(req)))
 }
 
 function matchesNoteListFilters(
@@ -786,3 +719,9 @@ export function diffNotesForPositions(
     affectedFolders: [...affectedFolders]
   }
 }
+
+export {
+  patchNoteInCache,
+  patchNoteUpdatedInLists,
+  type NoteUpdatePatchInput
+} from './note-cache-patch-update'

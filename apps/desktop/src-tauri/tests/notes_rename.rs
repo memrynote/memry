@@ -21,6 +21,7 @@ use memry_desktop::notes::create::NewNoteFile;
 use memry_desktop::notes::identity::NotesIdentity;
 use memry_desktop::notes::index::NoteIndex;
 use memry_desktop::notes::links::NoteLinks;
+use memry_desktop::notes::read;
 use memry_desktop::notes::service::NotesService;
 use memry_desktop::notes::update::{HeaderTagEditInput, NoteUpdateInput};
 use memry_desktop::notes::view::NoteCreateInput;
@@ -767,4 +768,67 @@ fn the_create_command_refuses_more_than_50_tags_and_a_tag_past_50_units() {
     );
     assert_eq!(create("Fifty", fifty), Ok(50));
     assert_eq!(create("At", vec![at]), Ok(1));
+}
+
+#[test]
+fn sync_update_meta_matches_full_read_changes_and_handles_missing_files() {
+    let f = opened();
+    let open = f.app.state::<Session>().current().unwrap();
+    let mut properties = serde_json::Map::new();
+    properties.insert("status".into(), json!("in-progress"));
+    properties.insert("priority".into(), json!(2));
+    properties.insert("cover".into(), json!("wash:sage"));
+
+    let created = f
+        .notes
+        .create(
+            &open,
+            NewNoteFile {
+                title: "Synced Spec".into(),
+                content: "Alpha beta gamma delta epsilon.".into(),
+                folder: Some("work".into()),
+                tags: vec!["roadmap".into(), "q3".into()],
+                properties,
+                emoji: Some(Some("🧭".into())),
+                icon_color: Some(Some("sage".into())),
+                ..NewNoteFile::default()
+            },
+        )
+        .unwrap();
+
+    // Wait until the background index writes `note_stats` so `wordCount` is measured.
+    let deadline = Instant::now() + WAIT;
+    while open.search.note_stats(&created.id).unwrap().is_none() {
+        assert!(Instant::now() < deadline, "note_stats was not indexed");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+
+    let full = read::get(&open, &created.id, None).unwrap().unwrap();
+    let mut expected = full.changes();
+    expected.remove("content");
+    expected.remove("snippet");
+    expected.insert("emoji".into(), json!(full.emoji));
+    expected.insert("iconColor".into(), json!(full.icon_color));
+
+    let meta = read::sync_update_meta(&open, &created.id).unwrap().unwrap();
+    let actual = meta.changes();
+    assert_eq!(actual, expected);
+    assert!(!actual.contains_key("content"));
+    assert!(!actual.contains_key("snippet"));
+    assert_eq!(actual["wordCount"], json!(5));
+    assert_eq!(actual["emoji"], json!("🧭"));
+    assert_eq!(actual["iconColor"], json!("sage"));
+    assert_eq!(
+        actual["properties"],
+        json!({ "status": "in-progress", "priority": 2 })
+    );
+
+    // A missing file on disk returns None from both `read::get` and `sync_update_meta`.
+    fs::remove_file(f.vault.join(&created.path)).unwrap();
+    assert!(
+        read::sync_update_meta(&open, &created.id)
+            .unwrap()
+            .is_none()
+    );
+    assert!(read::get(&open, &created.id, None).unwrap().is_none());
 }

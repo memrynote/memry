@@ -1089,4 +1089,238 @@ describe('use-notes-query', () => {
     await waitFor(() => expect(mocks.notesService.list).toHaveBeenCalledTimes(callsAfterBoot + 1))
     await waitFor(() => expect(result.current.notes).toHaveLength(6))
   })
+
+  it('patches note updates in place with zero list refetches, falls back on tag-filter exit and >4 bursts', async () => {
+    const t1 = new Date('2026-12-27T10:00:00.000Z')
+    const t2 = new Date('2026-12-27T11:00:00.000Z')
+    const t3 = new Date('2026-12-27T12:00:00.000Z')
+    const seedA: NoteListItem = {
+      id: 'n1',
+      title: 'Alpha',
+      path: 'Work/Alpha.md',
+      tags: ['urgent'],
+      created: t1,
+      modified: t2,
+      wordCount: 5,
+      emoji: null,
+      iconColor: null,
+      localOnly: false
+    }
+    const seedB: NoteListItem = {
+      id: 'n2',
+      title: 'Beta',
+      path: 'Work/Beta.md',
+      tags: [],
+      created: t1,
+      modified: t1,
+      wordCount: 3,
+      emoji: null,
+      iconColor: null,
+      localOnly: false
+    }
+    mocks.notesService.list.mockResolvedValue({
+      notes: [seedA, seedB],
+      total: 2,
+      hasMore: false
+    } satisfies NoteListResponse)
+
+    const { result } = renderHook(() => useNotesList({ fields: 'tree', limit: 10000 }), { wrapper })
+    await waitFor(() => expect(result.current.notes).toHaveLength(2))
+    const callsAfterBoot = mocks.notesService.list.mock.calls.length
+
+    // Routine internal autosave patches in place and moves n2 to head with 0 list IPCs.
+    act(() => {
+      mocks.handlers.updated[0]({
+        id: 'n2',
+        source: 'internal',
+        changes: {
+          title: 'Beta',
+          tags: ['draft'],
+          modified: t3,
+          wordCount: 12,
+          emoji: '✏️',
+          iconColor: null
+        } as unknown as NoteEvent['changes']
+      })
+    })
+    await waitFor(() => expect(result.current.notes[0]?.id).toBe('n2'))
+    expect(result.current.notes[0]?.tags).toEqual(['draft'])
+    expect(result.current.notes[0]?.emoji).toBe('✏️')
+    expect(mocks.notesService.list).toHaveBeenCalledTimes(callsAfterBoot)
+
+    // 4 more updates inside the same burst window push count to 5 -> coalesced list refetch.
+    mocks.notesService.list.mockResolvedValueOnce({
+      notes: [seedA, seedB],
+      total: 2,
+      hasMore: false
+    } satisfies NoteListResponse)
+    act(() => {
+      for (let i = 0; i < 4; i += 1) {
+        mocks.handlers.updated[0]({
+          id: 'n1',
+          source: 'sync',
+          changes: {
+            title: 'Alpha',
+            tags: ['urgent'],
+            modified: new Date(t3.getTime() + (i + 1) * 1000),
+            wordCount: 5 + i
+          } as unknown as NoteEvent['changes']
+        })
+      }
+    })
+    await waitFor(() => expect(mocks.notesService.list).toHaveBeenCalledTimes(callsAfterBoot + 1))
+  })
+
+  it('patches useNote in place on internal saves with zero notes_get IPCs, and invalidates on external/sync updates', async () => {
+    const t1 = new Date('2026-12-27T10:00:00.000Z')
+    const t2 = new Date('2026-12-27T11:00:00.000Z')
+    const initial: Note = {
+      id: 'n1',
+      path: 'Work/First.md',
+      title: 'First',
+      content: 'Initial body',
+      frontmatter: {},
+      created: t1,
+      modified: t1,
+      tags: ['work'],
+      headerTags: ['work'],
+      aliases: [],
+      wordCount: 2,
+      properties: { status: 'open' },
+      emoji: null,
+      iconColor: null,
+      localOnly: false
+    }
+    mocks.notesService.get.mockResolvedValueOnce(initial)
+
+    const { result } = renderHook(() => useNote('n1'), { wrapper })
+    await waitFor(() => expect(result.current.note?.content).toBe('Initial body'))
+    expect(mocks.notesService.get).toHaveBeenCalledTimes(1)
+
+    // Internal save patches cached Note in place -> 0 redundant notes_get IPCs.
+    act(() => {
+      mocks.handlers.updated[0]({
+        id: 'n1',
+        source: 'internal',
+        changes: {
+          title: 'First',
+          content: 'Saved body',
+          tags: ['work'],
+          headerTags: ['work'],
+          properties: { status: 'open' },
+          modified: t2,
+          wordCount: 2,
+          emoji: '📝',
+          iconColor: 'sage'
+        } as unknown as NoteEvent['changes']
+      })
+    })
+    await waitFor(() => expect(result.current.note?.content).toBe('Saved body'))
+    expect(result.current.note?.emoji).toBe('📝')
+    expect(mocks.notesService.get).toHaveBeenCalledTimes(1)
+
+    // Sync update must invalidate and refetch so body/frontmatter are never stale.
+    mocks.notesService.get.mockResolvedValueOnce({ ...initial, content: 'Synced body' })
+    act(() => {
+      mocks.handlers.updated[0]({
+        id: 'n1',
+        source: 'sync',
+        changes: {
+          title: 'First',
+          tags: ['work'],
+          modified: new Date(t2.getTime() + 1000)
+        } as unknown as NoteEvent['changes']
+      })
+    })
+    await waitFor(() => expect(result.current.note?.content).toBe('Synced body'))
+    expect(mocks.notesService.get).toHaveBeenCalledTimes(2)
+
+    // External update must also invalidate and refetch.
+    mocks.notesService.get.mockResolvedValueOnce({ ...initial, content: 'External body' })
+    act(() => {
+      mocks.handlers.updated[0]({
+        id: 'n1',
+        source: 'external',
+        changes: {
+          title: 'First',
+          content: 'External body',
+          tags: ['work'],
+          modified: new Date(t2.getTime() + 2000)
+        } as unknown as NoteEvent['changes']
+      })
+    })
+    await waitFor(() => expect(result.current.note?.content).toBe('External body'))
+    expect(mocks.notesService.get).toHaveBeenCalledTimes(3)
+  })
+
+  it('updateNote mutation patches cached note lists in place with zero notes_list IPC refetches', async () => {
+    const t1 = new Date('2026-12-27T10:00:00.000Z')
+    const t2 = new Date('2026-12-27T11:00:00.000Z')
+    const t3 = new Date('2026-12-27T12:00:00.000Z')
+    const listResponse: NoteListResponse = {
+      notes: [
+        {
+          id: 'n1',
+          title: 'Alpha',
+          path: 'Work/Alpha.md',
+          tags: ['work'],
+          created: t1,
+          modified: t2,
+          wordCount: 5,
+          emoji: null,
+          iconColor: null,
+          localOnly: false
+        },
+        {
+          id: 'n2',
+          title: 'Beta',
+          path: 'Work/Beta.md',
+          tags: [],
+          created: t1,
+          modified: t1,
+          wordCount: 2,
+          emoji: null,
+          iconColor: null,
+          localOnly: false
+        }
+      ],
+      total: 2,
+      hasMore: false
+    }
+    mocks.notesService.list.mockResolvedValue(listResponse)
+    mocks.notesService.update.mockResolvedValueOnce({
+      success: true,
+      note: {
+        id: 'n2',
+        path: 'Work/Beta.md',
+        title: 'Beta',
+        content: 'Updated text',
+        frontmatter: {},
+        created: t1,
+        modified: t3,
+        tags: ['draft'],
+        headerTags: ['draft'],
+        aliases: [],
+        wordCount: 2,
+        properties: {},
+        emoji: '📝',
+        iconColor: null,
+        localOnly: false
+      }
+    })
+
+    const listHook = renderHook(() => useNotesList({ fields: 'tree', limit: 10000 }), { wrapper })
+    const mutHook = renderHook(() => useNoteMutations(), { wrapper })
+    await waitFor(() => expect(listHook.result.current.notes).toHaveLength(2))
+    const callsAfterBoot = mocks.notesService.list.mock.calls.length
+
+    await act(async () => {
+      await mutHook.result.current.updateNote.mutateAsync({ id: 'n2', content: 'Updated text' })
+    })
+
+    await waitFor(() => expect(listHook.result.current.notes[0]?.id).toBe('n2'))
+    expect(listHook.result.current.notes[0]?.tags).toEqual(['draft'])
+    expect(listHook.result.current.notes[0]?.emoji).toBe('📝')
+    expect(mocks.notesService.list).toHaveBeenCalledTimes(callsAfterBoot)
+  })
 })
