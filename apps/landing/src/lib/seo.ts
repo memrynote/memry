@@ -77,6 +77,12 @@ export const PAGE_META: Record<string, PageMeta> = {
       'Insert a Mermaid diagram in a desktop note and turn a travel plan into a flowchart with two branches.',
     path: '/features/build-a-diagram'
   },
+  noteWhiteboard: {
+    title: 'Draw on a whiteboard inside a note — memrynote desktop guide',
+    description:
+      'Use /whiteboard to sketch a bookshop route inside a desktop note, then save it or open the same drawing in its own tab.',
+    path: '/features/draw-on-a-whiteboard-inside-a-note'
+  },
   createNote: {
     title: 'Create a note — memrynote desktop guide',
     description:
