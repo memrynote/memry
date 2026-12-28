@@ -100,6 +100,7 @@ fn every_project_and_status_write_asks_lands_and_is_announced() {
     assert_eq!(project(&tasks, &id)["position"], 0);
     assert_eq!(project(&tasks, "inbox")["position"], 1);
 
+    let updates_before = ids(&updated_heard).len();
     let added = write(
         &chat,
         &conversation,
@@ -110,7 +111,12 @@ fn every_project_and_status_write_asks_lands_and_is_announced() {
     assert_eq!(added, status(&tasks, &id, &status_id));
     assert_eq!(added["projectId"], id.as_str());
     assert_eq!(added["color"], "#6b7280");
+    chat.wait("project update after create status", |_| {
+        let heard_ids = ids(&updated_heard);
+        heard_ids.len() > updates_before && heard_ids.last() == Some(&json!(id))
+    });
 
+    let updates_before = ids(&updated_heard).len();
     let renamed = write(
         &chat,
         &conversation,
@@ -119,7 +125,12 @@ fn every_project_and_status_write_asks_lands_and_is_announced() {
     );
     assert_eq!(renamed["name"], "Waiting");
     assert_eq!(renamed, status(&tasks, &id, &status_id));
+    chat.wait("project update after update status", |_| {
+        let heard_ids = ids(&updated_heard);
+        heard_ids.len() > updates_before && heard_ids.last() == Some(&json!(id))
+    });
 
+    let updates_before = ids(&updated_heard).len();
     let first = tasks.statuses(&id).unwrap()[0].id.clone();
     let order = [status_id.as_str(), first.as_str()];
     let reordered = write(
@@ -134,7 +145,12 @@ fn every_project_and_status_write_asks_lands_and_is_announced() {
         json!([status(&tasks, &id, &status_id), status(&tasks, &id, &first)])
     );
     assert_eq!(status(&tasks, &id, &status_id)["position"], 0);
+    chat.wait("project update after reorder statuses", |_| {
+        let heard_ids = ids(&updated_heard);
+        heard_ids.len() > updates_before && heard_ids.last() == Some(&json!(id))
+    });
 
+    let updates_before = ids(&updated_heard).len();
     let gone = write(
         &chat,
         &conversation,
@@ -149,6 +165,10 @@ fn every_project_and_status_write_asks_lands_and_is_announced() {
             .iter()
             .all(|status| status.id != status_id)
     );
+    chat.wait("project update after delete status", |_| {
+        let heard_ids = ids(&updated_heard);
+        heard_ids.len() > updates_before && heard_ids.last() == Some(&json!(id))
+    });
 
     let archived = write(
         &chat,

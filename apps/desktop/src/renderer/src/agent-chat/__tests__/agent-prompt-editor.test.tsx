@@ -1,4 +1,4 @@
-import { createRef, type RefObject } from 'react'
+import { createRef, useLayoutEffect, type RefObject } from 'react'
 
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -246,5 +246,45 @@ describe('AgentPromptEditor', () => {
 
     act(() => ref.current?.seed(parts))
     expect(ref.current?.getValue()).toEqual(first)
+  })
+
+  it('queues seed and focus called from a parent useLayoutEffect before the editor mounts', async () => {
+    const ref = createRef<AgentPromptEditorHandle>()
+    const onValueChange = vi.fn()
+
+    function LayoutSeededComposer() {
+      useLayoutEffect(() => {
+        ref.current?.seed([
+          { kind: 'text', text: 'initial ' },
+          { kind: 'text', text: 'comment', marks: ['bold'] }
+        ])
+        ref.current?.focus()
+      }, [])
+
+      return (
+        <AgentPromptEditor
+          ref={ref}
+          disabled={false}
+          placeholder="Add a comment..."
+          richTextMarks
+          onEscape={vi.fn()}
+          onMentionKeyDown={vi.fn(() => false)}
+          onMentionQueryChange={vi.fn()}
+          onSubmit={vi.fn()}
+          onValueChange={onValueChange}
+        />
+      )
+    }
+
+    render(<LayoutSeededComposer />)
+
+    await waitFor(() => {
+      expect(ref.current?.getValue()).toEqual({
+        text: 'initial comment',
+        attachments: [],
+        formatRanges: [{ start: 8, end: 15, marks: ['bold'] }]
+      })
+      expect(screen.getByRole('textbox')).toHaveFocus()
+    })
   })
 })

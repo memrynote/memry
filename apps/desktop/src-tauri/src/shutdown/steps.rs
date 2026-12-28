@@ -100,6 +100,20 @@ pub fn register(app: &AppHandle<Wry>) -> Result<(), CommandError> {
 /// Renderer edits still sitting in an editor reach main. Every window is asked at once.
 async fn flush_windows(app: AppHandle<Wry>, deadline: Deadline) -> Result<(), String> {
     crate::flush::flush_app_windows(&app, deadline).await;
+    // On Windows WebView2 batches `localStorage` commits to LevelDB on a 5 s timer until the
+    // controller closes cleanly. Destroying every open webview right after the flush finishes
+    // triggers `ICoreWebView2Controller::Close()` while the remaining shutdown steps run,
+    // preventing `app.exit(0)` from dropping quit-time tab state writes.
+    #[cfg(target_os = "windows")]
+    for window in app.webview_windows().values() {
+        if let Err(error) = window.destroy() {
+            tracing::warn!(
+                scope = "Shutdown",
+                label = window.label(),
+                "could not destroy webview during shutdown: {error}"
+            );
+        }
+    }
     Ok(())
 }
 

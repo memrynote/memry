@@ -258,7 +258,10 @@ impl TasksService {
 
     /// `tasks:status-create`. A project no vault holds is Electron's fallback key, as its
     /// foreign key throws there.
-    pub fn create_status(&self, input: StatusCreateInput) -> Result<StatusMutation, StorageError> {
+    pub fn create_status(
+        &self,
+        input: StatusCreateInput,
+    ) -> Result<TaskWritten<StatusMutation>, StorageError> {
         let status = NewStatus {
             project_id: &input.project_id,
             name: &input.name,
@@ -266,14 +269,25 @@ impl TasksService {
             is_done: input.is_done.unwrap_or(false),
         };
         match self.store.create_status(status) {
-            Ok(status) => Ok(StatusMutation::ok(Some(status.into()))),
-            Err(StorageError::NotFound { .. }) => Ok(StatusMutation::refused(STATUS_CREATE_FAILED)),
+            Ok(status) => {
+                let project_id = status.project_id.clone();
+                Ok(TaskWritten {
+                    mutation: StatusMutation::ok(Some(status.into())),
+                    events: vec![TaskEvent::ProjectUpdated(project_id)],
+                })
+            }
+            Err(StorageError::NotFound { .. }) => Ok(TaskWritten::quiet(StatusMutation::refused(
+                STATUS_CREATE_FAILED,
+            ))),
             Err(error) => Err(error),
         }
     }
 
     /// `tasks:status-update`.
-    pub fn update_status(&self, input: StatusUpdateInput) -> Result<StatusMutation, StorageError> {
+    pub fn update_status(
+        &self,
+        input: StatusUpdateInput,
+    ) -> Result<TaskWritten<StatusMutation>, StorageError> {
         let patch = StatusPatch {
             name: input.name.as_deref(),
             color: input.color.as_deref(),
@@ -282,26 +296,53 @@ impl TasksService {
             is_done: input.is_done,
         };
         match self.store.update_status(&input.id, patch) {
-            Ok(status) => Ok(StatusMutation::ok(Some(status.into()))),
-            Err(StorageError::NotFound { .. }) => Ok(StatusMutation::refused(STATUS_NOT_FOUND)),
+            Ok(status) => {
+                let project_id = status.project_id.clone();
+                Ok(TaskWritten {
+                    mutation: StatusMutation::ok(Some(status.into())),
+                    events: vec![TaskEvent::ProjectUpdated(project_id)],
+                })
+            }
+            Err(StorageError::NotFound { .. }) => Ok(TaskWritten::quiet(StatusMutation::refused(
+                STATUS_NOT_FOUND,
+            ))),
             Err(error) => Err(error),
         }
     }
 
     /// `tasks:status-delete`: succeeds for an id no project holds, as Electron does.
-    pub fn delete_status(&self, id: &str) -> Result<StatusMutation, StorageError> {
-        self.store.delete_status(id)?;
-        Ok(StatusMutation::ok(None))
+    pub fn delete_status(&self, id: &str) -> Result<TaskWritten<StatusMutation>, StorageError> {
+        let events = self
+            .store
+            .delete_status(id)?
+            .into_iter()
+            .map(TaskEvent::ProjectUpdated)
+            .collect();
+        Ok(TaskWritten {
+            mutation: StatusMutation::ok(None),
+            events,
+        })
     }
 
     /// `tasks:status-reorder`.
     pub fn reorder_statuses(
         &self,
         input: StatusReorderInput,
-    ) -> Result<StatusMutation, StorageError> {
+    ) -> Result<TaskWritten<StatusMutation>, StorageError> {
         let ids: Vec<&str> = input.status_ids.iter().map(String::as_str).collect();
-        self.store.reorder_statuses(&ids, &input.positions)?;
-        Ok(StatusMutation::ok(None))
+        let moved = self.store.reorder_statuses(&ids, &input.positions)?;
+        let mut seen = HashSet::new();
+        let events = moved
+            .into_iter()
+            .filter_map(|status| {
+                seen.insert(status.project_id.clone())
+                    .then_some(TaskEvent::ProjectUpdated(status.project_id))
+            })
+            .collect();
+        Ok(TaskWritten {
+            mutation: StatusMutation::ok(None),
+            events,
+        })
     }
 }
 

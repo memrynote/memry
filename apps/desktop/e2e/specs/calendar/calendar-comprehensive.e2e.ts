@@ -59,7 +59,7 @@ const chip = (page: Page, title: string | RegExp) =>
  * never shows here.
  */
 async function openCalendar(page: Page): Promise<void> {
-  await page.getByRole('button', { name: 'Calendar' }).click()
+  await page.getByRole('button', { name: 'Calendar', exact: true }).click()
   await expect(root(page)).toBeVisible()
   await expect(
     root(page).getByRole('button', { name: 'Refresh Google calendars', exact: true })

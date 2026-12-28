@@ -50,7 +50,7 @@ const test = base.extend<{ page: Page }>({
  * so the click repeats until the view holds.
  */
 async function openCalendarView(page: Page, name: 'Day' | 'Week'): Promise<void> {
-  await page.getByRole('button', { name: 'Calendar' }).click()
+  await page.getByRole('button', { name: 'Calendar', exact: true }).click()
   await expect(page.getByTestId('calendar-page')).toBeVisible()
   const view = page.getByTestId('calendar-view')
   const want = name.toLowerCase()

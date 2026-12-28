@@ -36,7 +36,7 @@ const test = base.extend<{ page: Page }>({
         snoozeTitle: 'Review investor email'
       }
     })
-    await page.getByRole('button', { name: 'Calendar' }).click()
+    await page.getByRole('button', { name: 'Calendar', exact: true }).click()
     const calendarPage = page.getByTestId('calendar-page')
     await expect(calendarPage).toBeVisible()
     await calendarPage.getByRole('button', { name: 'Day', exact: true }).click()

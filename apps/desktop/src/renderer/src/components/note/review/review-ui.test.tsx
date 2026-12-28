@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { lazy, Suspense } from 'react'
 import { act, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -1055,5 +1056,35 @@ describe('review UI', () => {
     expect(review.cancelCommentDraft).toHaveBeenCalled()
 
     toolbar.remove()
+  })
+
+  it('opens and submits the comment composer cleanly when ReviewRail mounts via React.lazy and Suspense', async () => {
+    const user = userEvent.setup()
+    const LazyRail = lazy(async () => {
+      // Simulate a chunk load gap (> 1 ms) so Tiptap's mount lifecycle runs after Suspense resolves.
+      await new Promise((done) => setTimeout(done, 15))
+      return { default: ReviewRail }
+    })
+    const review = createReview({ activeDraft: { text: 'lazy target', top: 48 } })
+
+    const { container } = render(
+      <Suspense fallback={null}>
+        <LazyRail review={review} />
+      </Suspense>
+    )
+
+    const input = await screen.findByLabelText('comments.commentPlaceholder')
+    expect(container.querySelector('.critic-comment-composer')).not.toBeNull()
+    await waitFor(() => expect(input).toHaveFocus())
+
+    await user.type(input, 'Suspense safe')
+    await user.click(screen.getByLabelText('comments.sendAria'))
+
+    expect(review.submitComment).toHaveBeenCalledWith({
+      body: 'Suspense safe',
+      mentions: [],
+      attachments: [],
+      formatRanges: []
+    })
   })
 })

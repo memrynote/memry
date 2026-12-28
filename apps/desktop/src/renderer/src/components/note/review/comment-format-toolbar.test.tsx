@@ -215,7 +215,34 @@ describe('CommentFormatToolbar mounted on a real editor', () => {
     expect(value?.formatRanges).toEqual([{ start: 8, end: 14, marks: ['bold'] }])
     expect(value?.text.slice(8, 14)).toBe('source')
 
+    // Escape collapses the selection while the bubble is mounted.
+    fireEvent.keyDown(editorForHandle().view.dom, { key: 'Escape' })
+    expect(editorForHandle().state.selection.empty).toBe(true)
+
     vi.unstubAllGlobals()
     vi.restoreAllMocks()
+  })
+
+  it.each([
+    { label: 'unmounted', isDestroyed: false },
+    { label: 'destroyed', isDestroyed: true }
+  ])('does not crash when editor.view.dom throws while $label', ({ isDestroyed }) => {
+    const editor = {
+      isDestroyed,
+      isActive: vi.fn(() => false),
+      registerPlugin: vi.fn(),
+      unregisterPlugin: vi.fn(),
+      get view() {
+        throw new Error(
+          "[tiptap error]: The editor view is not available. Cannot access view['dom']. The editor may not be mounted yet."
+        )
+      },
+      on: vi.fn(),
+      off: vi.fn()
+    } as unknown as Editor
+
+    const { unmount } = render(<CommentFormatToolbar editor={editor} suppressed={false} />)
+    expect(document.querySelector('body > [data-comment-format-toolbar]')).toBeNull()
+    unmount()
   })
 })

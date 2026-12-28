@@ -4,12 +4,11 @@
 //!
 //! The registry has validated the arguments, filled their defaults, and the write gate has
 //! approved the call. Every write is one call of [`TasksService`], the owner the app's
-//! `tasks_project_*` and `tasks_status_*` commands use. A project write sends the events those
-//! commands send ([`TaskWriteEvents`]), and a rename or delete writes the project's name into or
-//! out of its linked markdown notes through the notes owner, in the commands' order
-//! ([`ProjectWrite::finish`]). A status write sends none, as `tasks_status_*` sends none. A
-//! write the service refuses answers `INTERNAL` with its error, or the handle's fallback text,
-//! as `assertSuccess` does.
+//! `tasks_project_*` and `tasks_status_*` commands use. Project and status writes send the events
+//! those commands send ([`TaskWriteEvents`]), and a rename or delete writes the project's name
+//! into or out of its linked markdown notes through the notes owner, in the commands' order
+//! ([`ProjectWrite::finish`]). A write the service refuses answers `INTERNAL` with its error, or
+//! the handle's fallback text, as `assertSuccess` does.
 
 use std::sync::Arc;
 
@@ -24,11 +23,11 @@ use crate::agent::mcp::{ToolError, ToolErrorCode};
 use crate::notes::service::NotesService;
 use crate::session::OpenVault;
 use crate::tasks::contract::{
-    StatusCreateInput, StatusMutation, StatusReorderInput, StatusUpdateInput, StatusView,
+    StatusCreateInput, StatusMutation, StatusReorderInput, StatusUpdateInput,
 };
 use crate::tasks::project_contract::{ProjectMutation, ProjectReorderInput};
 use crate::tasks::project_notes::ProjectWrite;
-use crate::tasks::service::TasksService;
+use crate::tasks::service::{TaskWritten, TasksService};
 
 /// In Electron's tool list order.
 pub const TOOLS: [&str; 9] = [
@@ -69,6 +68,14 @@ pub fn call(
     };
     let quiet = |written: Result<_, StorageError>, fallback| {
         project(written.map(ProjectWrite::without_notes), fallback)
+    };
+    let status = |written: Result<TaskWritten<StatusMutation>, StorageError>, fallback: &str| {
+        let written = written.map_err(internal)?;
+        if !written.mutation.success {
+            return Err(refused(written.mutation.error, fallback));
+        }
+        writes.events.task_written(&written.events);
+        Ok(written.mutation.status)
     };
     match tool {
         "vault_create_project" => {
@@ -169,17 +176,6 @@ fn landed(mutation: ProjectMutation, fallback: &str) -> Result<ProjectMutation, 
         return Err(refused(mutation.error, fallback));
     }
     Ok(mutation)
-}
-
-fn status(
-    written: Result<StatusMutation, StorageError>,
-    fallback: &str,
-) -> Result<Option<StatusView>, ToolError> {
-    let mutation = written.map_err(internal)?;
-    if !mutation.success {
-        return Err(refused(mutation.error, fallback));
-    }
-    Ok(mutation.status)
 }
 
 /// `assertSuccess`: the service's error, or `fallback`. An `errors:` key is the envelope text
