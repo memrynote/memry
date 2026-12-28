@@ -94,10 +94,27 @@ export function parseNoteListOptions(raw: unknown): NoteListQueryOptions | undef
   }
 }
 
+/**
+ * Lexicographic UTF-8 byte order, identical to SQLite `BINARY` collation across ASCII,
+ * BMP, and supplementary Unicode (where UTF-16 `<` diverges for `U+E000..U+FFFF` vs `>= U+10000`).
+ */
+export function compareUtf8Binary(a: string, b: string): number {
+  let i = 0
+  let j = 0
+  while (i < a.length && j < b.length) {
+    const ca = a.codePointAt(i) ?? 0
+    const cb = b.codePointAt(j) ?? 0
+    if (ca !== cb) return ca - cb
+    i += ca > 0xffff ? 2 : 1
+    j += cb > 0xffff ? 2 : 1
+  }
+  return a.length - b.length
+}
+
 export function compareTitle(a: NoteListItem, b: NoteListItem, desc: boolean): number {
-  const cmp = a.title.localeCompare(b.title)
+  const cmp = compareUtf8Binary(a.title, b.title)
   if (cmp !== 0) return desc ? -cmp : cmp
-  return a.id < b.id ? -1 : a.id > b.id ? 1 : 0
+  return compareUtf8Binary(a.id, b.id)
 }
 
 export function toValidDate(value: unknown, fallback: Date): Date {

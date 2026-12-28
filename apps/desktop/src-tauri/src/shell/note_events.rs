@@ -35,7 +35,7 @@ use memry_desktop::notes::read;
 use memry_desktop::notes::view::{NoteView, SyncNoteMeta};
 use memry_desktop::session::Session;
 use memry_desktop::vault::consumer::{Applied, ChangeSource, MoveKind};
-use serde_json::json;
+use serde_json::{Value, json};
 use tauri::{AppHandle, Manager, Runtime};
 use tokio::sync::broadcast::Receiver;
 use tokio::sync::broadcast::error::RecvError;
@@ -192,6 +192,10 @@ fn updated(note: &NoteView, source: NoteEventSource) -> NoteUpdatedEvent {
     match source {
         NoteEventSource::Internal => {
             changes.insert("headerTags".into(), json!(note.header_tags));
+            changes.insert(
+                "frontmatter".into(),
+                Value::Object(note.frontmatter.clone()),
+            );
             changes.insert("emoji".into(), json!(note.emoji));
             changes.insert("iconColor".into(), json!(note.icon_color));
         }
@@ -481,7 +485,7 @@ mod tests {
             tags: note.tags.clone(),
             properties: note.properties.clone(),
             modified: note.modified,
-            word_count: note.word_count,
+            word_count: Some(note.word_count),
             emoji: note.emoji.clone(),
             icon_color: note.icon_color.clone(),
         };
@@ -489,6 +493,17 @@ mod tests {
             updated_sync(&sync_meta),
             updated(&note, NoteEventSource::Sync)
         );
+        let unindexed_meta = SyncNoteMeta {
+            word_count: None,
+            ..sync_meta
+        };
+        assert!(
+            !updated_sync(&unindexed_meta)
+                .changes
+                .contains_key("wordCount")
+        );
+        let internal = updated(&note, NoteEventSource::Internal).changes;
+        assert_eq!(internal["frontmatter"], json!({}));
         let outside = updated(&note, NoteEventSource::External).changes;
         assert_eq!(outside["content"], "Some text");
         assert!(outside.contains_key("snippet"));

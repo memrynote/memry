@@ -3,6 +3,7 @@ import type { Note, NoteListItem, NoteListResponse } from '@/services/notes-serv
 import {
   NOTES_LISTS_KEY,
   compareTitle,
+  compareUtf8Binary,
   isJournalPath,
   matchesExactNoteListTags,
   noteListFolderMatchesPath,
@@ -74,7 +75,7 @@ function compareModified(a: NoteListItem, b: NoteListItem, asc: boolean): number
   const aMs = toValidDate(a.modified, EPOCH_DATE).getTime()
   const bMs = toValidDate(b.modified, EPOCH_DATE).getTime()
   if (aMs !== bMs) return asc ? aMs - bMs : bMs - aMs
-  return a.id < b.id ? -1 : a.id > b.id ? 1 : 0
+  return compareUtf8Binary(a.id, b.id)
 }
 
 function repositionNoteInSortedList(
@@ -346,7 +347,8 @@ export function patchNoteUpdatedInLists(
  *
  * Returns `true` when the cache entry was safely verified or patched in place (zero `notes_get`
  * IPC), or `false` when the caller must invalidate (external/sync source, missing cache entry,
- * in-flight read, large-file / omitted content, or property change that can affect `frontmatter`).
+ * in-flight read, large-file / omitted content, missing `frontmatter`, or unprovided `aliases`
+ * change inside `frontmatter`).
  */
 export function patchNoteInCache(
   queryClient: QueryClient,
@@ -363,7 +365,8 @@ export function patchNoteInCache(
   if (
     typeof changes.content !== 'string' ||
     typeof changes.title !== 'string' ||
-    !isStringArray(changes.tags)
+    !isStringArray(changes.tags) ||
+    !isPlainRecord(changes.frontmatter)
   ) {
     return false
   }
@@ -386,11 +389,17 @@ export function patchNoteInCache(
   if ('path' in changes && typeof changes.path === 'string' && changes.path !== cached.path) {
     return false
   }
-  if ('properties' in changes && changes.properties !== undefined) {
-    if (!isPlainRecord(changes.properties) || !deepEqual(cached.properties, changes.properties)) {
-      return false
-    }
+  const nextFrontmatter = changes.frontmatter
+  const hasAliases = 'aliases' in changes && isStringArray(changes.aliases)
+  if (!hasAliases && !deepEqual(cached.frontmatter.aliases, nextFrontmatter.aliases)) {
+    return false
   }
+  const hasProperties = 'properties' in changes && changes.properties !== undefined
+  if (hasProperties && !isPlainRecord(changes.properties)) {
+    return false
+  }
+  const nextProperties =
+    hasProperties && isPlainRecord(changes.properties) ? changes.properties : undefined
 
   const nextTitle = changes.title
   const nextContent = changes.content
@@ -398,6 +407,7 @@ export function patchNoteInCache(
   const nextModifiedMs = nextModified.getTime()
   const hasHeaderTags = 'headerTags' in changes && isStringArray(changes.headerTags)
   const nextHeaderTags = hasHeaderTags ? changes.headerTags : undefined
+  const nextAliases = hasAliases ? changes.aliases : undefined
   const hasWordCount = typeof changes.wordCount === 'number'
   const nextWordCount = hasWordCount ? changes.wordCount : undefined
   const hasEmoji =
@@ -416,6 +426,11 @@ export function patchNoteInCache(
     const tagsChanged = !sameStringArray(current.tags, nextTags)
     const headerTagsChanged =
       nextHeaderTags !== undefined && !sameStringArray(current.headerTags, nextHeaderTags)
+    const aliasesChanged =
+      nextAliases !== undefined && !sameStringArray(current.aliases, nextAliases)
+    const frontmatterChanged = !deepEqual(current.frontmatter, nextFrontmatter)
+    const propertiesChanged =
+      nextProperties !== undefined && !deepEqual(current.properties, nextProperties)
     const prevMs = toValidDate(current.modified, EPOCH_DATE).getTime()
     const modifiedChanged = prevMs !== nextModifiedMs
     const wordCountChanged = nextWordCount !== undefined && current.wordCount !== nextWordCount
@@ -428,6 +443,9 @@ export function patchNoteInCache(
       !contentChanged &&
       !tagsChanged &&
       !headerTagsChanged &&
+      !aliasesChanged &&
+      !frontmatterChanged &&
+      !propertiesChanged &&
       !modifiedChanged &&
       !wordCountChanged &&
       !emojiChanged &&
@@ -443,6 +461,9 @@ export function patchNoteInCache(
       ...(contentChanged ? { content: nextContent } : {}),
       ...(tagsChanged ? { tags: nextTags } : {}),
       ...(headerTagsChanged ? { headerTags: nextHeaderTags } : {}),
+      ...(aliasesChanged ? { aliases: nextAliases } : {}),
+      ...(frontmatterChanged ? { frontmatter: nextFrontmatter } : {}),
+      ...(propertiesChanged ? { properties: nextProperties } : {}),
       ...(modifiedChanged ? { modified: nextModified } : {}),
       ...(wordCountChanged ? { wordCount: nextWordCount } : {}),
       ...(emojiChanged ? { emoji: nextEmoji } : {}),

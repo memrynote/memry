@@ -731,7 +731,134 @@ describe('note-cache-patch', () => {
     ).toBe(false)
   })
 
-  it('patches cached single note in place only for safe internal saves and rejects external/sync/property/large-file updates', () => {
+  it('orders titles by SQLite UTF-8 BINARY collation across mixed-case and supplementary Unicode during repositioning and pagination', () => {
+    const t1 = new Date('2026-12-27T10:00:00.000Z')
+    const t2 = new Date('2026-12-27T11:00:00.000Z')
+
+    // Mixed-case UTF-8 BINARY order: 'Alpha' (65) < 'Zebra' (90) < 'apple' (97) < 'beta' (98).
+    const client = new QueryClient()
+    const titleAscKey = ['notes', 'list', { sortBy: 'title', sortOrder: 'asc' }] as const
+    const titleDescKey = ['notes', 'list', { sortBy: 'title', sortOrder: 'desc' }] as const
+    const seed = [
+      makeItem('n1', 'Alpha', 'Work/Alpha.md'),
+      makeItem('n2', 'Zebra', 'Work/Zebra.md'),
+      makeItem('n3', 'apple', 'Work/apple.md'),
+      makeItem('n4', 'beta', 'Work/beta.md')
+    ]
+    client.setQueryData<NoteListResponse>(titleAscKey, {
+      notes: seed,
+      total: 4,
+      hasMore: false
+    })
+    client.setQueryData<NoteListResponse>(titleDescKey, {
+      notes: seed.toReversed(),
+      total: 4,
+      hasMore: false
+    })
+
+    // Renaming/updating 'beta' -> 'Zoo' must land between 'Alpha' and 'Zebra' in BINARY order
+    // (NOT after 'apple', where localeCompare would put it).
+    expect(
+      patchNoteUpdatedInLists(client, {
+        id: 'n4',
+        source: 'sync',
+        changes: { title: 'Zoo', tags: [], modified: t2 }
+      })
+    ).toBe(true)
+    expect(client.getQueryData<NoteListResponse>(titleAscKey)?.notes.map((n) => n.title)).toEqual([
+      'Alpha',
+      'Zebra',
+      'Zoo',
+      'apple'
+    ])
+    expect(client.getQueryData<NoteListResponse>(titleDescKey)?.notes.map((n) => n.title)).toEqual([
+      'apple',
+      'Zoo',
+      'Zebra',
+      'Alpha'
+    ])
+    // Omitted `wordCount` on sync update preserves existing wordCount.
+    expect(
+      client.getQueryData<NoteListResponse>(titleAscKey)?.notes.find((n) => n.id === 'n4')
+        ?.wordCount
+    ).toBe(10)
+
+    // Supplementary-plane Unicode: U+FF21 ('Ａ', UTF-8 EF BC A1) < U+1F600 ('😀', UTF-8 F0 9F 98 80)
+    // in SQLite BINARY (UTF-8), even though UTF-16 code-unit `<` reverses them (0xFF21 > 0xD83D).
+    const uniClient = new QueryClient()
+    const uniKey = ['notes', 'list', { sortBy: 'title', sortOrder: 'asc' }] as const
+    uniClient.setQueryData<NoteListResponse>(uniKey, {
+      notes: [
+        makeItem('u1', 'alpha', 'Work/u1.md'),
+        makeItem('u2', 'Ａ', 'Work/u2.md'),
+        makeItem('u3', '😀', 'Work/u3.md')
+      ],
+      total: 3,
+      hasMore: false
+    })
+    expect(
+      patchNoteUpdatedInLists(uniClient, {
+        id: 'u1',
+        source: 'sync',
+        changes: { title: '😀-next', tags: [], modified: t2 }
+      })
+    ).toBe(true)
+    expect(uniClient.getQueryData<NoteListResponse>(uniKey)?.notes.map((n) => n.id)).toEqual([
+      'u2',
+      'u3',
+      'u1'
+    ])
+
+    // Paginated `hasMore: true` boundary entry in SQLite BINARY order:
+    // Page 1 ends at 'alpha'. An off-page note renamed to 'Zoo' sorts BEFORE 'alpha' in BINARY
+    // ('Z' = 90 < 'a' = 97), so it MUST return false to refetch.
+    const pagedMixed = new QueryClient()
+    const pagedKey = ['notes', 'list', { sortBy: 'title', sortOrder: 'asc', limit: 2 }] as const
+    pagedMixed.setQueryData<NoteListResponse>(pagedKey, {
+      notes: [
+        { ...makeItem('p1', 'Alpha', 'Work/p1.md'), modified: t1 },
+        { ...makeItem('p2', 'alpha', 'Work/p2.md'), modified: t1 }
+      ],
+      total: 10,
+      hasMore: true
+    })
+    expect(
+      patchNoteUpdatedInLists(pagedMixed, {
+        id: 'p-off',
+        source: 'sync',
+        changes: { title: 'Zoo', tags: [], modified: t2 }
+      })
+    ).toBe(false)
+
+    // Paginated supplementary boundary: page 1 ends at '😀' (U+1F600).
+    // Off-page note titled 'Ａ' (U+FF21) sorts BEFORE '😀' in UTF-8 BINARY -> must return false.
+    const pagedUni = new QueryClient()
+    pagedUni.setQueryData<NoteListResponse>(pagedKey, {
+      notes: [
+        { ...makeItem('p1', 'alpha', 'Work/p1.md'), modified: t1 },
+        { ...makeItem('p2', '😀', 'Work/p2.md'), modified: t1 }
+      ],
+      total: 10,
+      hasMore: true
+    })
+    expect(
+      patchNoteUpdatedInLists(pagedUni, {
+        id: 'p-off',
+        source: 'sync',
+        changes: { title: 'Ａ', tags: [], modified: t2 }
+      })
+    ).toBe(false)
+    // Off-page note titled '😀-tail' sorts strictly AFTER '😀' -> stays off-page -> true.
+    expect(
+      patchNoteUpdatedInLists(pagedUni, {
+        id: 'p-off-2',
+        source: 'sync',
+        changes: { title: '😀-tail', tags: [], modified: t2 }
+      })
+    ).toBe(true)
+  })
+
+  it('patches cached single note in place for internal saves including reserved frontmatter and headerTags, and rejects external/sync/missing-frontmatter/large-file updates', () => {
     const client = new QueryClient()
     const key = ['notes', 'note', 'n1'] as const
     const t1 = new Date('2026-12-27T10:00:00.000Z')
@@ -741,7 +868,7 @@ describe('note-cache-patch', () => {
       path: 'Work/Spec.md',
       title: 'Spec',
       content: 'Old body',
-      frontmatter: { cover: 'wash:sage' },
+      frontmatter: { cover: 'wash:sage', tags: ['work'] },
       created: t1,
       modified: t1,
       tags: ['work'],
@@ -760,7 +887,13 @@ describe('note-cache-patch', () => {
       patchNoteInCache(client, 'n1', {
         id: 'n1',
         source: 'external',
-        changes: { title: 'Spec', content: 'Outside', tags: ['work'], modified: t2 }
+        changes: {
+          title: 'Spec',
+          content: 'Outside',
+          tags: ['work'],
+          frontmatter: { cover: 'wash:sage', tags: ['work'] },
+          modified: t2
+        }
       })
     ).toBe(false)
     expect(
@@ -771,7 +904,7 @@ describe('note-cache-patch', () => {
       })
     ).toBe(false)
 
-    // Property change must fall back so frontmatter stays synced.
+    // Missing `frontmatter` on internal event must fall back to invalidation.
     expect(
       patchNoteInCache(client, 'n1', {
         id: 'n1',
@@ -780,13 +913,30 @@ describe('note-cache-patch', () => {
           title: 'Spec',
           content: 'New body',
           tags: ['work'],
-          properties: { status: 'done' },
+          properties: { status: 'draft' },
           modified: t2
         }
       })
     ).toBe(false)
 
-    // Safe internal save patches in place and preserves frontmatter/aliases.
+    // Unprovided `aliases` change inside `frontmatter.aliases` must fall back to invalidation.
+    expect(
+      patchNoteInCache(client, 'n1', {
+        id: 'n1',
+        source: 'internal',
+        changes: {
+          title: 'Spec',
+          content: 'Old body',
+          tags: ['work'],
+          frontmatter: { cover: 'wash:sage', tags: ['work'], aliases: ['RenamedAlias'] },
+          properties: { status: 'draft' },
+          modified: t2
+        }
+      })
+    ).toBe(false)
+
+    // Reserved frontmatter changes (`cover`, `coverFocus`, `writing`) and `headerTags` /
+    // `frontmatter.tags` updates patch in place without dropping frontmatter.
     expect(
       patchNoteInCache(client, 'n1', {
         id: 'n1',
@@ -794,9 +944,15 @@ describe('note-cache-patch', () => {
         changes: {
           title: 'Spec',
           content: 'New body words',
-          tags: ['work', 'inline'],
-          headerTags: ['work'],
-          properties: { status: 'draft' },
+          tags: ['work', 'pinned', 'inline'],
+          headerTags: ['work', 'pinned'],
+          frontmatter: {
+            cover: 'wash:rose',
+            coverFocus: 35,
+            writing: { mode: 'focus' },
+            tags: ['work', 'pinned']
+          },
+          properties: { status: 'done' },
           modified: t2,
           wordCount: 3,
           emoji: '🔥',
@@ -807,11 +963,18 @@ describe('note-cache-patch', () => {
 
     const patched = client.getQueryData<typeof initial>(key)!
     expect(patched.content).toBe('New body words')
-    expect(patched.tags).toEqual(['work', 'inline'])
+    expect(patched.tags).toEqual(['work', 'pinned', 'inline'])
+    expect(patched.headerTags).toEqual(['work', 'pinned'])
+    expect(patched.frontmatter).toEqual({
+      cover: 'wash:rose',
+      coverFocus: 35,
+      writing: { mode: 'focus' },
+      tags: ['work', 'pinned']
+    })
+    expect(patched.properties).toEqual({ status: 'done' })
     expect(patched.wordCount).toBe(3)
     expect(patched.emoji).toBe('🔥')
     expect(patched.iconColor).toBe('amber')
-    expect(patched.frontmatter).toBe(initial.frontmatter)
     expect(patched.aliases).toBe(initial.aliases)
 
     // Idempotent replay keeps the exact cached object reference.
@@ -822,9 +985,15 @@ describe('note-cache-patch', () => {
         changes: {
           title: 'Spec',
           content: 'New body words',
-          tags: ['work', 'inline'],
-          headerTags: ['work'],
-          properties: { status: 'draft' },
+          tags: ['work', 'pinned', 'inline'],
+          headerTags: ['work', 'pinned'],
+          frontmatter: {
+            cover: 'wash:rose',
+            coverFocus: 35,
+            writing: { mode: 'focus' },
+            tags: ['work', 'pinned']
+          },
+          properties: { status: 'done' },
           modified: t2,
           wordCount: 3,
           emoji: '🔥',
@@ -839,7 +1008,12 @@ describe('note-cache-patch', () => {
       patchNoteInCache(client, 'n1', {
         id: 'n1',
         source: 'internal',
-        changes: { title: 'Spec', tags: ['work'], modified: t2 }
+        changes: {
+          title: 'Spec',
+          tags: ['work'],
+          frontmatter: { cover: 'wash:rose' },
+          modified: t2
+        }
       })
     ).toBe(false)
   })

@@ -1197,7 +1197,8 @@ describe('use-notes-query', () => {
     await waitFor(() => expect(result.current.note?.content).toBe('Initial body'))
     expect(mocks.notesService.get).toHaveBeenCalledTimes(1)
 
-    // Internal save patches cached Note in place -> 0 redundant notes_get IPCs.
+    // Internal save (including reserved cover frontmatter and headerTags) patches cached Note
+    // in place -> 0 redundant notes_get IPCs.
     act(() => {
       mocks.handlers.updated[0]({
         id: 'n1',
@@ -1205,8 +1206,9 @@ describe('use-notes-query', () => {
         changes: {
           title: 'First',
           content: 'Saved body',
-          tags: ['work'],
-          headerTags: ['work'],
+          tags: ['work', 'pinned'],
+          headerTags: ['work', 'pinned'],
+          frontmatter: { cover: 'wash:rose', coverFocus: 40, tags: ['work', 'pinned'] },
           properties: { status: 'open' },
           modified: t2,
           wordCount: 2,
@@ -1217,7 +1219,35 @@ describe('use-notes-query', () => {
     })
     await waitFor(() => expect(result.current.note?.content).toBe('Saved body'))
     expect(result.current.note?.emoji).toBe('📝')
+    expect(result.current.note?.headerTags).toEqual(['work', 'pinned'])
+    expect(result.current.note?.frontmatter).toEqual({
+      cover: 'wash:rose',
+      coverFocus: 40,
+      tags: ['work', 'pinned']
+    })
     expect(mocks.notesService.get).toHaveBeenCalledTimes(1)
+
+    // Internal event missing `frontmatter` must fall back to invalidation.
+    mocks.notesService.get.mockResolvedValueOnce({
+      ...initial,
+      content: 'Refetched after missing frontmatter'
+    })
+    act(() => {
+      mocks.handlers.updated[0]({
+        id: 'n1',
+        source: 'internal',
+        changes: {
+          title: 'First',
+          content: 'Partial',
+          tags: ['work'],
+          modified: new Date(t2.getTime() + 500)
+        } as unknown as NoteEvent['changes']
+      })
+    })
+    await waitFor(() =>
+      expect(result.current.note?.content).toBe('Refetched after missing frontmatter')
+    )
+    expect(mocks.notesService.get).toHaveBeenCalledTimes(2)
 
     // Sync update must invalidate and refetch so body/frontmatter are never stale.
     mocks.notesService.get.mockResolvedValueOnce({ ...initial, content: 'Synced body' })
@@ -1233,7 +1263,7 @@ describe('use-notes-query', () => {
       })
     })
     await waitFor(() => expect(result.current.note?.content).toBe('Synced body'))
-    expect(mocks.notesService.get).toHaveBeenCalledTimes(2)
+    expect(mocks.notesService.get).toHaveBeenCalledTimes(3)
 
     // External update must also invalidate and refetch.
     mocks.notesService.get.mockResolvedValueOnce({ ...initial, content: 'External body' })
@@ -1250,7 +1280,7 @@ describe('use-notes-query', () => {
       })
     })
     await waitFor(() => expect(result.current.note?.content).toBe('External body'))
-    expect(mocks.notesService.get).toHaveBeenCalledTimes(3)
+    expect(mocks.notesService.get).toHaveBeenCalledTimes(4)
   })
 
   it('updateNote mutation patches cached note lists in place with zero notes_list IPC refetches', async () => {

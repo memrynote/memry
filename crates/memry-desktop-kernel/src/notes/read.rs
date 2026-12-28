@@ -279,8 +279,7 @@ pub fn sync_update_meta(
         }
     };
     let (_, modified) = dates(&listed);
-    let word_count = stats.as_ref().map_or(0, |stored| stored.stats.word_count);
-    let tags = match stats {
+    let (word_count, tags) = match stats {
         Some(stored) if stored.file_hash.is_some() => {
             let on_disk_hash = open
                 .vault
@@ -288,14 +287,16 @@ pub fn sync_update_meta(
                 .by_id(&listed.id)?
                 .and_then(|file| file.file_hash);
             if on_disk_hash.is_some() && stored.file_hash == on_disk_hash {
-                open.search
+                let tags = open
+                    .search
                     .note_tags(&listed.id, stored.stats.header_tags, stored.file_hash)?
-                    .unwrap_or(listed.tags)
+                    .unwrap_or(listed.tags);
+                (Some(stored.stats.word_count), tags)
             } else {
-                listed.tags
+                (None, listed.tags)
             }
         }
-        _ => listed.tags,
+        _ => (None, listed.tags),
     };
     listed
         .properties
