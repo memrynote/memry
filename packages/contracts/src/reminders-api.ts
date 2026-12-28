@@ -10,6 +10,7 @@
 import { z } from 'zod'
 
 import { ReminderChannels } from './ipc-channels'
+import { UtcTimestampSchema } from './utc-timestamp'
 import {
   reminderTargetType,
   reminderStatus,
@@ -37,14 +38,14 @@ export const CreateReminderSchema = z.discriminatedUnion('targetType', [
   z.object({
     targetType: z.literal('note'),
     targetId: z.string().min(1),
-    remindAt: z.iso.datetime(),
+    remindAt: UtcTimestampSchema,
     title: z.string().max(200).optional(),
     note: z.string().max(1000).optional()
   }),
   z.object({
     targetType: z.literal('journal'),
     targetId: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-    remindAt: z.iso.datetime(),
+    remindAt: UtcTimestampSchema,
     title: z.string().max(200).optional(),
     note: z.string().max(1000).optional()
   }),
@@ -54,14 +55,14 @@ export const CreateReminderSchema = z.discriminatedUnion('targetType', [
     highlightText: z.string().min(1).max(5000),
     highlightStart: z.number().int().min(0),
     highlightEnd: z.number().int().min(0),
-    remindAt: z.iso.datetime(),
+    remindAt: UtcTimestampSchema,
     title: z.string().max(200).optional(),
     note: z.string().max(1000).optional()
   }),
   z.object({
     targetType: z.literal('task'),
     targetId: z.string().min(1),
-    remindAt: z.iso.datetime(),
+    remindAt: UtcTimestampSchema,
     title: z.string().max(200).optional(),
     note: z.string().max(1000).optional()
   }),
@@ -69,7 +70,7 @@ export const CreateReminderSchema = z.discriminatedUnion('targetType', [
     targetType: z.literal('note_date'),
     targetId: z.string().min(1),
     anchorId: z.string().min(1),
-    remindAt: z.iso.datetime(),
+    remindAt: UtcTimestampSchema,
     title: z.string().max(200).optional(),
     note: z.string().max(1000).optional()
   })
@@ -80,7 +81,7 @@ export const CreateReminderSchema = z.discriminatedUnion('targetType', [
  */
 export const UpdateReminderSchema = z.object({
   id: z.string().min(1),
-  remindAt: z.iso.datetime().optional(),
+  remindAt: UtcTimestampSchema.optional(),
   title: z.string().max(200).optional().nullable(),
   note: z.string().max(1000).optional().nullable()
 })
@@ -90,7 +91,7 @@ export const UpdateReminderSchema = z.object({
  */
 export const SnoozeReminderSchema = z.object({
   id: z.string().min(1),
-  snoozeUntil: z.iso.datetime()
+  snoozeUntil: UtcTimestampSchema
 })
 
 /**
@@ -100,8 +101,8 @@ export const ListRemindersSchema = z.object({
   targetType: ReminderTargetTypeSchema.optional(),
   targetId: z.string().optional(),
   status: z.union([ReminderStatusSchema, z.array(ReminderStatusSchema)]).optional(),
-  fromDate: z.iso.datetime().optional(),
-  toDate: z.iso.datetime().optional(),
+  fromDate: UtcTimestampSchema.optional(),
+  toDate: UtcTimestampSchema.optional(),
   limit: z.number().int().min(1).max(200).default(50),
   offset: z.number().int().min(0).default(0)
 })
