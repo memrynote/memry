@@ -1,5 +1,5 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
-import type { ReactNode } from 'react'
+import { useMemo, type ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type {
@@ -24,7 +24,31 @@ vi.mock('@/services/agent-service', () => ({
 }))
 
 import { VaultScopeProvider } from '@/contexts/vault-scope'
-import { AgentProvider, useAgent } from '../agent-context'
+import {
+  AgentProvider,
+  useAgentActions,
+  useAgentApprovals,
+  useAgentMessages,
+  useAgentMeta
+} from '../agent-context'
+
+function useAgent() {
+  const actions = useAgentActions()
+  const meta = useAgentMeta()
+  const pendingApprovals = useAgentApprovals()
+  const messagesByConversation = useAgentMessages()
+  return useMemo(
+    () => ({
+      ...actions,
+      state: {
+        ...meta,
+        pendingApprovals,
+        messagesByConversation
+      }
+    }),
+    [actions, meta, pendingApprovals, messagesByConversation]
+  )
+}
 
 const claudeStatus: AgentBackendStatus = {
   backend: 'claude_cli',
@@ -455,8 +479,87 @@ describe('AgentProvider', () => {
     await waitFor(() => expect(result.current.state.error).toBe('conversation load failed'))
   })
 
+  it('preserves concurrent streamed messages and unhydrated state when editing trust list', async () => {
+    const { result } = renderHook(() => useAgent(), { wrapper })
+
+    await waitFor(() => expect(result.current.state.sourceWindowId).toBe('window-1'))
+
+    // Unhydrated conversation: editTrustList updates trustList without fabricating an empty transcript.
+    expect(result.current.state.messagesByConversation[conversation.id]).toBeUndefined()
+    expect(result.current.state.hydratedConversationIds).not.toContain(conversation.id)
+
+    await act(async () => {
+      await result.current.editTrustList({
+        conversationId: conversation.id,
+        add: ['vault_create_task']
+      })
+    })
+
+    expect(result.current.state.conversations[conversation.id].trustList).toEqual([
+      'vault_create_task'
+    ])
+    expect(result.current.state.messagesByConversation[conversation.id]).toBeUndefined()
+    expect(result.current.state.hydratedConversationIds).not.toContain(conversation.id)
+
+    // Hydrated conversation with concurrent streamed message arriving while editTrustList is in flight.
+    await act(async () => {
+      await result.current.loadConversation(conversation.id)
+    })
+
+    let resolveTrust!: (value: Conversation) => void
+    agentApi.editTrustList.mockReturnValueOnce(
+      new Promise<Conversation>((resolve) => {
+        resolveTrust = resolve
+      })
+    )
+
+    let trustPromise!: Promise<void>
+    act(() => {
+      trustPromise = result.current.editTrustList({
+        conversationId: conversation.id,
+        add: ['vault_update_note']
+      })
+    })
+
+    const concurrentMessage: Message = {
+      ...message,
+      id: 'message-concurrent',
+      content: { role: 'assistant', data: { text: 'Streamed while saving trust list' } },
+      createdAt: 200,
+      updatedAt: 200
+    }
+    act(() => {
+      eventHandler?.({ kind: 'message_upserted', message: concurrentMessage })
+    })
+
+    await act(async () => {
+      resolveTrust({ ...conversation, trustList: ['vault_create_task', 'vault_update_note'] })
+      await trustPromise
+    })
+
+    expect(result.current.state.conversations[conversation.id].trustList).toEqual([
+      'vault_create_task',
+      'vault_update_note'
+    ])
+    expect(result.current.state.messagesByConversation[conversation.id]).toEqual([
+      message,
+      concurrentMessage
+    ])
+  })
+
   it('requires an AgentProvider', () => {
-    expect(() => renderHook(() => useAgent())).toThrow('useAgent must be used within AgentProvider')
+    expect(() => renderHook(() => useAgentActions())).toThrow(
+      'useAgentActions must be used within AgentProvider'
+    )
+    expect(() => renderHook(() => useAgentMeta())).toThrow(
+      'useAgentMeta must be used within AgentProvider'
+    )
+    expect(() => renderHook(() => useAgentApprovals())).toThrow(
+      'useAgentApprovals must be used within AgentProvider'
+    )
+    expect(() => renderHook(() => useAgentMessages())).toThrow(
+      'useAgentMessages must be used within AgentProvider'
+    )
   })
 
   describe('assistant text streaming', () => {

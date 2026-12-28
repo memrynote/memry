@@ -1,4 +1,4 @@
-import { createContext, useContext, useMemo } from 'react'
+import { createContext, useContext } from 'react'
 
 import type {
   AgentBackendId,
@@ -58,10 +58,6 @@ export type AgentMetaState = Pick<
 
 export type AgentMessagesByConversation = Record<string, Message[]>
 
-export interface AgentContextValue extends AgentActionsContextValue {
-  state: AgentState
-}
-
 export const AgentActionsContext = createContext<AgentActionsContextValue | null>(null)
 export const AgentMetaContext = createContext<AgentMetaState | null>(null)
 export const AgentApprovalsContext = createContext<PendingToolApproval[] | null>(null)
@@ -105,25 +101,4 @@ export function useAgentMessages(): AgentMessagesByConversation {
 
 export function useAgentMessagesOptional(): AgentMessagesByConversation | null {
   return useContext(AgentMessagesContext)
-}
-
-export function useAgent(): AgentContextValue {
-  const actions = useAgentActionsOptional()
-  const meta = useAgentMetaOptional()
-  const pendingApprovals = useAgentApprovalsOptional()
-  const messagesByConversation = useAgentMessagesOptional()
-  if (!actions || !meta || !pendingApprovals || !messagesByConversation) {
-    throw new Error('useAgent must be used within AgentProvider')
-  }
-  return useMemo<AgentContextValue>(
-    () => ({
-      ...actions,
-      state: {
-        ...meta,
-        pendingApprovals,
-        messagesByConversation
-      }
-    }),
-    [actions, meta, pendingApprovals, messagesByConversation]
-  )
 }

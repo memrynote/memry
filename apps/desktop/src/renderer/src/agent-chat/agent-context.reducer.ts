@@ -67,7 +67,7 @@ export type AgentAction =
   | {
       type: 'set_active_conversation'
       conversation: Conversation | null
-      messages: Message[]
+      messages?: Message[]
     }
   | {
       type: 'set_conversation_messages'
@@ -611,14 +611,16 @@ function reduceAgentState(state: AgentState, action: AgentAction): AgentState {
         conversationIds: isNew
           ? promoteConversationId(state.conversationIds, conversationId)
           : state.conversationIds,
-        ...retainHydratedTranscripts(state, {
-          hydratedConversationId: conversationId,
-          activeConversationId: conversationId,
-          messagesByConversation: {
-            ...state.messagesByConversation,
-            [conversationId]: action.messages
-          }
-        })
+        ...(action.messages !== undefined
+          ? retainHydratedTranscripts(state, {
+              hydratedConversationId: conversationId,
+              activeConversationId: conversationId,
+              messagesByConversation: {
+                ...state.messagesByConversation,
+                [conversationId]: action.messages
+              }
+            })
+          : {})
       }
     }
     case 'set_conversation_messages': {

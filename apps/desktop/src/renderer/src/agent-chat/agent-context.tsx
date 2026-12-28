@@ -32,7 +32,6 @@ import {
 } from './agent-contexts'
 
 export {
-  useAgent,
   useAgentActions,
   useAgentActionsOptional,
   useAgentApprovals,
@@ -42,7 +41,6 @@ export {
   useAgentMeta,
   useAgentMetaOptional,
   type AgentActionsContextValue,
-  type AgentContextValue,
   type AgentMessagesByConversation,
   type AgentMetaState
 } from './agent-contexts'
@@ -134,7 +132,6 @@ export function AgentProvider({
   const selectionSeqRef = useRef(0)
   const activeConversationIdRef = useRef<string | null>(state.activeConversationId)
   const backendStatusesRef = useRef(state.backendStatuses)
-  const messagesByConversationRef = useRef(state.messagesByConversation)
 
   useEffect(() => {
     activeConversationIdRef.current = state.activeConversationId
@@ -143,10 +140,6 @@ export function AgentProvider({
   useEffect(() => {
     backendStatusesRef.current = state.backendStatuses
   }, [state.backendStatuses])
-
-  useEffect(() => {
-    messagesByConversationRef.current = state.messagesByConversation
-  }, [state.messagesByConversation])
 
   // Streamed text is buffered here and committed once per animation frame. A
   // hidden window gets no frames, so a background window stops re-rendering
@@ -475,8 +468,7 @@ export function AgentProvider({
         if (conversation) {
           dispatch({
             type: 'set_active_conversation',
-            conversation,
-            messages: messagesByConversationRef.current[conversation.id] ?? []
+            conversation
           })
         }
       } catch (error) {
