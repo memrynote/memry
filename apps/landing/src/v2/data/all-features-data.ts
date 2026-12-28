@@ -145,6 +145,14 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     pillar: 'workspace'
   },
   {
+    id: 'build-a-diagram',
+    title: 'Build a diagram',
+    description:
+      'Insert a Mermaid diagram in a desktop note and turn a travel plan into a flowchart with two branches.',
+    pillar: 'notes',
+    guide: '/features/build-a-diagram'
+  },
+  {
     id: 'bulk-actions',
     title: 'Bulk actions',
     description:
