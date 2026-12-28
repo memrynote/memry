@@ -19,8 +19,11 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 sealed interface BrowsePhase {
@@ -69,6 +72,12 @@ class NotesBrowseStore(
 
     val outline: VaultOutline?
         get() = (_phase.value as? BrowsePhase.Ready)?.outline
+
+    val outlineFlow: StateFlow<VaultOutline?> by lazy {
+        phase
+            .map { (it as? BrowsePhase.Ready)?.outline }
+            .stateIn(scope = scope, started = SharingStarted.Eagerly, initialValue = outline)
+    }
 
     fun detail(
         noteId: String,

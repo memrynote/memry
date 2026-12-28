@@ -189,6 +189,87 @@ object MemryIcons {
     val tabletWithComputer: ImageVector
         @Composable get() = ImageVector.vectorResource(R.drawable.ic_memry_tablet_with_computer)
 
+    val info: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_memry_info)
+
+    val cancel: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_memry_cancel)
+
+    val article: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_memry_article)
+
+    val checklist: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_memry_checklist)
+
+    val lightbulb: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_memry_lightbulb)
+
+    val flag: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_memry_flag)
+
+    val help: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_memry_help)
+
+    val list: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_memry_list)
+
+    val formatQuote: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_memry_format_quote)
+
+    val bugReport: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_memry_bug_report)
+
+    val checkboxUnchecked: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_memry_checkbox_unchecked)
+
+    val checkboxChecked: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_memry_checkbox_checked)
+
+    val checkboxCanceled: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_memry_checkbox_canceled)
+
+    val star: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_memry_star)
+
+    val starOutline: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_memry_star_outline)
+
+    val fileDownload: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_memry_file_download)
+
+    val photo: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_memry_photo)
+
+    val audio: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_memry_audio)
+
+    val video: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_memry_video)
+
+    val file: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_memry_file)
+
+    val playArrow: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_memry_play_arrow)
+
+    val globe: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_memry_public)
+
+    val cloudDownload: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_memry_cloud_download)
+
+    val widthFull: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_memry_width_full)
+
+    val arrowUp: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_memry_arrow_up)
+
+    val mood: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_memry_mood)
+
+    val duplicate: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_memry_duplicate)
+
     @Composable
     fun emojiCategory(id: String): ImageVector = when (id) {
         "people" -> emojiPeople
