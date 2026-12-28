@@ -1,0 +1,104 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="reminders_channel_reminders_name">Påminnelser</string>
+    <string name="reminders_channel_inbox_name">Inkorg</string>
+    <string name="reminders_notification_default">Påminnelse</string>
+    <string name="reminders_notification_due">Förfaller %1$s</string>
+    <string name="reminders_notification_due_date_time">%1$s, %2$s</string>
+    <string name="reminders_notification_context_join">%1$s · %2$s</string>
+    <string name="reminders_notification_body_task">Uppgiftspåminnelse</string>
+    <string name="reminders_notification_body_note">Anteckningspåminnelse</string>
+    <string name="reminders_notification_body_journal">Dagbokspåminnelse</string>
+    <string name="reminders_notification_body_highlight">Påminnelse om överstrykning</string>
+    <string name="reminders_notification_body_default">Dags för påminnelse</string>
+    <string name="reminders_notification_journal_title">Dagbokspåminnelse</string>
+    <string name="reminders_notification_journal_body">Återbesök %1$s</string>
+    <string name="reminders_notification_action_dismiss">Stäng</string>
+    <string name="reminders_notification_action_snooze_15m">Snooza 15 min</string>
+    <string name="reminders_notification_action_snooze_5m">Snooza 5 min</string>
+    <string name="reminders_notification_test_title">Testpåminnelse</string>
+    <string name="reminders_notification_test_body">Så här kommer dina påminnelseaviseringar från Memry att se ut.</string>
+    <string name="reminders_calendar_fallback_title">Kalender</string>
+    <string name="reminders_calendar_starting_now">Börjar nu</string>
+    <string name="reminders_calendar_in_progress">Pågår</string>
+    <string name="reminders_calendar_all_day_today">Hela dagen idag</string>
+    <string name="reminders_calendar_all_day_upcoming">Heldagshändelse</string>
+    <string name="reminders_calendar_starts_in_minutes" tools:ignore="PluralsCandidate">Börjar om %1$d min</string>
+    <string name="reminders_inbox_review_body">Gå igenom dagens fångster i ett lugnt svep.</string>
+    <string name="reminders_inbox_test_title">Dags att gå igenom inkorgen</string>
+    <string name="reminders_inbox_test_body">Det här är ett test – dina dagliga påminnelser om genomgång kommer att se ut så här.</string>
+    <string name="reminders_set_title">Ställ in påminnelse</string>
+    <string name="reminders_edit_title">Redigera påminnelse</string>
+    <string name="reminders_save">Spara</string>
+    <string name="reminders_cancel">Avbryt</string>
+    <string name="reminders_ok">OK</string>
+    <string name="reminders_close">Stäng</string>
+    <string name="reminders_remind_me">Påminn mig</string>
+    <string name="reminders_pick_date_time">Välj datum &amp; tid</string>
+    <string name="reminders_note_placeholder">Lägg till en anteckning (valfritt)</string>
+    <string name="reminders_note_label">Anteckning (valfritt)</string>
+    <string name="reminders_note_hint">Varför ställer du in den här påminnelsen?</string>
+    <string name="reminders_back_to_presets">Tillbaka till förinställningar</string>
+    <string name="reminders_date">Datum</string>
+    <string name="reminders_time">Tid</string>
+    <string name="reminders_preset_later_today">Senare idag</string>
+    <string name="reminders_preset_tomorrow">Imorgon</string>
+    <string name="reminders_preset_tomorrow_detail">I morgon kl. 9</string>
+    <string name="reminders_preset_next_week">Nästa vecka</string>
+    <string name="reminders_preset_next_week_detail">Måndag kl. 9</string>
+    <string name="reminders_preset_in_one_month">Om 1 månad</string>
+    <string name="reminders_preset_same_day_next_month">Samma dag nästa månad</string>
+    <string name="reminders_snooze_tomorrow_morning">Imorgon bitti</string>
+    <string name="reminders_today_at">Idag kl. %1$s</string>
+    <string name="reminders_tomorrow_at">Imorgon kl. %1$s</string>
+    <string name="reminders_date_at">%1$s kl. %2$s</string>
+    <string name="reminders_open_settings">Öppna inställningar</string>
+    <string name="reminders_note_section_title">Påminnelser</string>
+    <string name="reminders_note_menu_item">Påminnelse</string>
+    <string name="reminders_note_add_title">Lägg till en påminnelse</string>
+    <string name="reminders_note_add_button">Lägg till</string>
+    <string name="reminders_note_remind_me_at">Påminn mig kl.</string>
+    <string name="reminders_note_anchored_date">Satt av ett datum i anteckningen</string>
+    <string name="reminders_note_dismiss">Stäng</string>
+    <string name="reminders_channel_reminders_description">Påminnelser för uppgifter, anteckningar och dagbok</string>
+    <string name="reminders_channel_inbox_description">Daglig genomgång och snoozade objekt som kommer tillbaka</string>
+    <string name="reminders_notifications_off">Notiser är avstängda för Memry, så påminnelser kommer inte att varna på den här enheten.</string>
+    <string name="reminders_exact_alarms_off">Påminnelser kan komma för sent på den här enheten. Tillåt Alarm och påminnelser för Memry så att de varnar i tid.</string>
+    <string name="reminders_exact_alarms_action">Alarm och påminnelser</string>
+    <plurals name="reminders_calendar_starts_in_hours" tools:ignore="ImpliedQuantity">
+        <item quantity="one">Börjar om 1 timme</item>
+        <item quantity="other">Börjar om %1$d timmar</item>
+    </plurals>
+    <plurals name="reminders_calendar_starts_in_days" tools:ignore="ImpliedQuantity">
+        <item quantity="one">Börjar om 1 dag</item>
+        <item quantity="other">Börjar om %1$d dagar</item>
+    </plurals>
+    <plurals name="reminders_inbox_review_title" tools:ignore="ImpliedQuantity">
+        <item quantity="one">Dags att gå igenom 1 objekt</item>
+        <item quantity="other">Dags att gå igenom %1$d objekt</item>
+    </plurals>
+    <plurals name="reminders_inbox_snooze_title" tools:ignore="ImpliedQuantity">
+        <item quantity="one">1 snoozat objekt</item>
+        <item quantity="other">%1$d snoozade objekt</item>
+    </plurals>
+    <plurals name="reminders_inbox_snooze_body" tools:ignore="ImpliedQuantity">
+        <item quantity="one">Ditt snoozade objekt är redo att gås igenom</item>
+        <item quantity="other">Dina snoozade objekt är redo</item>
+    </plurals>
+    <plurals name="reminders_preset_in_hours" tools:ignore="ImpliedQuantity">
+        <item quantity="one">Om 1 timme</item>
+        <item quantity="other">Om %1$d timmar</item>
+    </plurals>
+    <plurals name="reminders_snooze_in_minutes">
+        <item quantity="one">Om %1$d minut</item>
+        <item quantity="other">Om %1$d minuter</item>
+    </plurals>
+    <plurals name="reminders_snooze_in_hours" tools:ignore="ImpliedQuantity">
+        <item quantity="one">Om 1 timme</item>
+        <item quantity="other">Om %1$d timmar</item>
+    </plurals>
+    <plurals name="reminders_window_limit">
+        <item quantity="one">Den här enheten håller de nästa %1$d påminnelserna åt gången. %2$d senare schemaläggs allteftersom tidigare utlöses, varje gång Memry öppnas.</item>
+        <item quantity="other">Den här enheten håller de nästa %1$d påminnelserna åt gången. %2$d senare schemaläggs allteftersom tidigare utlöses, varje gång Memry öppnas.</item>
+    </plurals>
+</resources>

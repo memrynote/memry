@@ -49,6 +49,10 @@ interface NotesWriting {
     suspend fun fullWidth(id: String): Boolean? = null
 
     suspend fun setFullWidth(id: String, fullWidth: Boolean) = Unit
+
+    suspend fun addReminder(noteId: String, remindAt: String, title: String?): String = ""
+
+    suspend fun dismissReminder(id: String) = Unit
 }
 
 @Suppress("TooManyFunctions")
@@ -142,5 +146,12 @@ class CoreNotesWriter(
 
     override suspend fun setFullWidth(id: String, fullWidth: Boolean) {
         executor.run { writer().setFullWidth(id = id, fullWidth = fullWidth) }
+    }
+
+    override suspend fun addReminder(noteId: String, remindAt: String, title: String?): String =
+        executor.run { writer().addReminder(noteId = noteId, remindAt = remindAt, title = title) }
+
+    override suspend fun dismissReminder(id: String) {
+        executor.run { writer().dismissReminder(id = id) }
     }
 }

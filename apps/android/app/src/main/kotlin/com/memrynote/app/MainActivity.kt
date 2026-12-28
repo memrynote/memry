@@ -14,6 +14,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.memrynote.app.app.AppRoot
 import com.memrynote.app.app.DebugFlags
 import com.memrynote.app.design.MemryTheme
+import com.memrynote.app.seams.AndroidNotificationCenter
 
 class MainActivity : ComponentActivity() {
     private val graph
@@ -26,7 +27,7 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) {
             DebugFlags.apply(intent, graph)
             if ((intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0) {
-                intent.data?.let { graph.appLinks.accept(it) }
+                routeIncomingIntent(intent)
             }
         }
         setContent {
@@ -43,7 +44,16 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         DebugFlags.apply(intent, graph)
-        intent.data?.let { graph.appLinks.accept(it) }
+        routeIncomingIntent(intent)
+    }
+
+    private fun routeIncomingIntent(intent: Intent) {
+        val notificationTap = AndroidNotificationCenter.parseTapFromIntent(intent)
+        if (notificationTap != null) {
+            graph.handleNotificationTap(notificationTap)
+        } else {
+            intent.data?.let { graph.appLinks.accept(it) }
+        }
     }
 
     override fun onDestroy() {

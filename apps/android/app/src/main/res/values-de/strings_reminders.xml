@@ -1,0 +1,104 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="reminders_channel_reminders_name">Erinnerungen</string>
+    <string name="reminders_channel_inbox_name">Eingang</string>
+    <string name="reminders_notification_default">Erinnerung</string>
+    <string name="reminders_notification_due">Fällig: %1$s</string>
+    <string name="reminders_notification_due_date_time">%1$s, %2$s</string>
+    <string name="reminders_notification_context_join">%1$s · %2$s</string>
+    <string name="reminders_notification_body_task">Aufgabenerinnerung</string>
+    <string name="reminders_notification_body_note">Notizerinnerung</string>
+    <string name="reminders_notification_body_journal">Journalerinnerung</string>
+    <string name="reminders_notification_body_highlight">Erinnerung zur Hervorhebung</string>
+    <string name="reminders_notification_body_default">Erinnerung fällig</string>
+    <string name="reminders_notification_journal_title">Journalerinnerung</string>
+    <string name="reminders_notification_journal_body">%1$s erneut ansehen</string>
+    <string name="reminders_notification_action_dismiss">Ausblenden</string>
+    <string name="reminders_notification_action_snooze_15m">15 Min. schlummern</string>
+    <string name="reminders_notification_action_snooze_5m">5 Min. schlummern</string>
+    <string name="reminders_notification_test_title">Testerinnerung</string>
+    <string name="reminders_notification_test_body">So werden deine Memry-Erinnerungsmitteilungen angezeigt.</string>
+    <string name="reminders_calendar_fallback_title">Kalender</string>
+    <string name="reminders_calendar_starting_now">Beginnt jetzt</string>
+    <string name="reminders_calendar_in_progress">In Arbeit</string>
+    <string name="reminders_calendar_all_day_today">Heute ganztägig</string>
+    <string name="reminders_calendar_all_day_upcoming">Ganztägiges Ereignis</string>
+    <string name="reminders_calendar_starts_in_minutes" tools:ignore="PluralsCandidate">Beginnt in %1$d Min.</string>
+    <string name="reminders_inbox_review_body">Bearbeite die heutigen Einträge in einem ruhigen Durchgang.</string>
+    <string name="reminders_inbox_test_title">Zeit, deinen Eingang durchzusehen</string>
+    <string name="reminders_inbox_test_body">Das ist ein Test – so sehen deine täglichen Erinnerungen zur Durchsicht aus.</string>
+    <string name="reminders_set_title">Erinnerung festlegen</string>
+    <string name="reminders_edit_title">Erinnerung bearbeiten</string>
+    <string name="reminders_save">Speichern</string>
+    <string name="reminders_cancel">Abbrechen</string>
+    <string name="reminders_ok">OK</string>
+    <string name="reminders_close">Schließen</string>
+    <string name="reminders_remind_me">Erinnern</string>
+    <string name="reminders_pick_date_time">Datum und Uhrzeit auswählen</string>
+    <string name="reminders_note_placeholder">Notiz hinzufügen (optional)</string>
+    <string name="reminders_note_label">Notiz (optional)</string>
+    <string name="reminders_note_hint">Warum legst du diese Erinnerung an?</string>
+    <string name="reminders_back_to_presets">Zurück zu den Voreinstellungen</string>
+    <string name="reminders_date">Datum</string>
+    <string name="reminders_time">Uhrzeit</string>
+    <string name="reminders_preset_later_today">Später heute</string>
+    <string name="reminders_preset_tomorrow">Morgen</string>
+    <string name="reminders_preset_tomorrow_detail">Morgen um 9 Uhr</string>
+    <string name="reminders_preset_next_week">Nächste Woche</string>
+    <string name="reminders_preset_next_week_detail">Montag um 9 Uhr</string>
+    <string name="reminders_preset_in_one_month">In 1 Monat</string>
+    <string name="reminders_preset_same_day_next_month">Gleicher Tag im nächsten Monat</string>
+    <string name="reminders_snooze_tomorrow_morning">Morgen früh</string>
+    <string name="reminders_today_at">Heute um %1$s</string>
+    <string name="reminders_tomorrow_at">Morgen um %1$s</string>
+    <string name="reminders_date_at">%1$s um %2$s</string>
+    <string name="reminders_open_settings">Einstellungen öffnen</string>
+    <string name="reminders_note_section_title">Erinnerungen</string>
+    <string name="reminders_note_menu_item">Erinnerung</string>
+    <string name="reminders_note_add_title">Erinnerung hinzufügen</string>
+    <string name="reminders_note_add_button">Hinzufügen</string>
+    <string name="reminders_note_remind_me_at">Erinnern um</string>
+    <string name="reminders_note_anchored_date">Durch ein Datum in dieser Notiz festgelegt</string>
+    <string name="reminders_note_dismiss">Ausblenden</string>
+    <string name="reminders_channel_reminders_description">Erinnerungen für Aufgaben, Notizen und Journal</string>
+    <string name="reminders_channel_inbox_description">Tägliche Durchsicht und zurückkehrende zurückgestellte Einträge</string>
+    <string name="reminders_notifications_off">Mitteilungen für Memry sind aus, daher melden sich Erinnerungen auf diesem Gerät nicht.</string>
+    <string name="reminders_exact_alarms_off">Erinnerungen können auf diesem Gerät verspätet ankommen. Erlaube Wecker &amp; Erinnerungen für Memry, damit sie pünktlich auslösen.</string>
+    <string name="reminders_exact_alarms_action">Wecker &amp; Erinnerungen</string>
+    <plurals name="reminders_calendar_starts_in_hours" tools:ignore="ImpliedQuantity">
+        <item quantity="one">Beginnt in 1 Stunde</item>
+        <item quantity="other">Beginnt in %1$d Stunden</item>
+    </plurals>
+    <plurals name="reminders_calendar_starts_in_days" tools:ignore="ImpliedQuantity">
+        <item quantity="one">Beginnt in 1 Tag</item>
+        <item quantity="other">Beginnt in %1$d Tagen</item>
+    </plurals>
+    <plurals name="reminders_inbox_review_title" tools:ignore="ImpliedQuantity">
+        <item quantity="one">Zeit, 1 Element durchzusehen</item>
+        <item quantity="other">Zeit, %1$d Elemente durchzusehen</item>
+    </plurals>
+    <plurals name="reminders_inbox_snooze_title" tools:ignore="ImpliedQuantity">
+        <item quantity="one">1 zurückgestelltes Element</item>
+        <item quantity="other">%1$d zurückgestellte Elemente</item>
+    </plurals>
+    <plurals name="reminders_inbox_snooze_body" tools:ignore="ImpliedQuantity">
+        <item quantity="one">Dein zurückgestelltes Element ist bereit zur Durchsicht</item>
+        <item quantity="other">Deine zurückgestellten Elemente sind bereit</item>
+    </plurals>
+    <plurals name="reminders_preset_in_hours" tools:ignore="ImpliedQuantity">
+        <item quantity="one">In 1 Stunde</item>
+        <item quantity="other">In %1$d Stunden</item>
+    </plurals>
+    <plurals name="reminders_snooze_in_minutes">
+        <item quantity="one">In %1$d Minute</item>
+        <item quantity="other">In %1$d Minuten</item>
+    </plurals>
+    <plurals name="reminders_snooze_in_hours" tools:ignore="ImpliedQuantity">
+        <item quantity="one">In 1 Stunde</item>
+        <item quantity="other">In %1$d Stunden</item>
+    </plurals>
+    <plurals name="reminders_window_limit">
+        <item quantity="one">Dieses Gerät hält jeweils die nächsten %1$d Erinnerungen bereit. %2$d spätere wird eingeplant, sobald frühere auslösen, jedes Mal wenn Memry geöffnet wird.</item>
+        <item quantity="other">Dieses Gerät hält jeweils die nächsten %1$d Erinnerungen bereit. %2$d spätere werden eingeplant, sobald frühere auslösen, jedes Mal wenn Memry geöffnet wird.</item>
+    </plurals>
+</resources>

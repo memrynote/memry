@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="reminders_channel_reminders_name">リマインダー</string>
+    <string name="reminders_channel_inbox_name">インボックス</string>
+    <string name="reminders_notification_default">リマインダー</string>
+    <string name="reminders_notification_due">期限：%1$s</string>
+    <string name="reminders_notification_due_date_time">%1$s, %2$s</string>
+    <string name="reminders_notification_context_join">%1$s · %2$s</string>
+    <string name="reminders_notification_body_task">タスクのリマインダー</string>
+    <string name="reminders_notification_body_note">ノートのリマインダー</string>
+    <string name="reminders_notification_body_journal">ジャーナルのリマインダー</string>
+    <string name="reminders_notification_body_highlight">ハイライトのリマインダー</string>
+    <string name="reminders_notification_body_default">リマインダーの時刻です</string>
+    <string name="reminders_notification_journal_title">ジャーナルのリマインダー</string>
+    <string name="reminders_notification_journal_body">%1$sを振り返る</string>
+    <string name="reminders_notification_action_dismiss">閉じる</string>
+    <string name="reminders_notification_action_snooze_15m">15分スヌーズ</string>
+    <string name="reminders_notification_action_snooze_5m">5分スヌーズ</string>
+    <string name="reminders_notification_test_title">テストリマインダー</string>
+    <string name="reminders_notification_test_body">Memryのリマインダー通知はこのように表示されます。</string>
+    <string name="reminders_calendar_fallback_title">カレンダー</string>
+    <string name="reminders_calendar_starting_now">まもなく開始</string>
+    <string name="reminders_calendar_in_progress">進行中</string>
+    <string name="reminders_calendar_all_day_today">今日終日</string>
+    <string name="reminders_calendar_all_day_upcoming">終日イベント</string>
+    <string name="reminders_calendar_starts_in_minutes" tools:ignore="PluralsCandidate">%1$d分後に開始</string>
+    <string name="reminders_inbox_review_body">今日のキャプチャを一度に落ち着いて処理しましょう。</string>
+    <string name="reminders_inbox_test_title">インボックスを確認する時間です</string>
+    <string name="reminders_inbox_test_body">これはテストです。毎日の確認リマインダーはこのように表示されます。</string>
+    <string name="reminders_set_title">リマインダーを設定</string>
+    <string name="reminders_edit_title">リマインダーを編集</string>
+    <string name="reminders_save">保存</string>
+    <string name="reminders_cancel">キャンセル</string>
+    <string name="reminders_ok">OK</string>
+    <string name="reminders_close">閉じる</string>
+    <string name="reminders_remind_me">リマインド</string>
+    <string name="reminders_pick_date_time">日時を選択</string>
+    <string name="reminders_note_placeholder">メモを追加（任意）</string>
+    <string name="reminders_note_label">メモ（任意）</string>
+    <string name="reminders_note_hint">このリマインダーを設定する理由は？</string>
+    <string name="reminders_back_to_presets">プリセットに戻る</string>
+    <string name="reminders_date">日付</string>
+    <string name="reminders_time">時刻</string>
+    <string name="reminders_preset_later_today">今日の後ほど</string>
+    <string name="reminders_preset_tomorrow">明日</string>
+    <string name="reminders_preset_tomorrow_detail">明日の午前9時</string>
+    <string name="reminders_preset_next_week">来週</string>
+    <string name="reminders_preset_next_week_detail">月曜日の午前9時</string>
+    <string name="reminders_preset_in_one_month">1 か月後</string>
+    <string name="reminders_preset_same_day_next_month">翌月の同じ日</string>
+    <string name="reminders_snooze_tomorrow_morning">明日の朝</string>
+    <string name="reminders_today_at">今日 %1$s</string>
+    <string name="reminders_tomorrow_at">明日 %1$s</string>
+    <string name="reminders_date_at">%1$s %2$s</string>
+    <string name="reminders_open_settings">設定を開く</string>
+    <string name="reminders_note_section_title">リマインダー</string>
+    <string name="reminders_note_menu_item">リマインダー</string>
+    <string name="reminders_note_add_title">リマインダーを追加</string>
+    <string name="reminders_note_add_button">追加</string>
+    <string name="reminders_note_remind_me_at">リマインド日時</string>
+    <string name="reminders_note_anchored_date">このノート内の日付で設定</string>
+    <string name="reminders_note_dismiss">閉じる</string>
+    <string name="reminders_channel_reminders_description">タスク、ノート、ジャーナルのリマインダー</string>
+    <string name="reminders_channel_inbox_description">毎日の見直しとスヌーズから戻る項目</string>
+    <string name="reminders_notifications_off">Memryの通知がオフのため、このデバイスではリマインダーが通知されません。</string>
+    <string name="reminders_exact_alarms_off">このデバイスではリマインダーが遅れて届くことがあります。時間どおりに通知するには、Memryにアラームとリマインダーを許可してください。</string>
+    <string name="reminders_exact_alarms_action">アラームとリマインダー</string>
+    <plurals name="reminders_calendar_starts_in_hours" tools:ignore="ImpliedQuantity">
+        <item quantity="other">%1$d時間後に開始</item>
+    </plurals>
+    <plurals name="reminders_calendar_starts_in_days" tools:ignore="ImpliedQuantity">
+        <item quantity="other">%1$d日後に開始</item>
+    </plurals>
+    <plurals name="reminders_inbox_review_title" tools:ignore="ImpliedQuantity">
+        <item quantity="other">%1$d 件をレビューする時間です</item>
+    </plurals>
+    <plurals name="reminders_inbox_snooze_title" tools:ignore="ImpliedQuantity">
+        <item quantity="other">スヌーズ中の %1$d 件</item>
+    </plurals>
+    <plurals name="reminders_inbox_snooze_body" tools:ignore="ImpliedQuantity">
+        <item quantity="other">スヌーズした項目の準備ができました</item>
+    </plurals>
+    <plurals name="reminders_preset_in_hours" tools:ignore="ImpliedQuantity">
+        <item quantity="other">%1$d 時間後</item>
+    </plurals>
+    <plurals name="reminders_snooze_in_minutes">
+        <item quantity="other">%1$d 分後</item>
+    </plurals>
+    <plurals name="reminders_snooze_in_hours" tools:ignore="ImpliedQuantity">
+        <item quantity="other">%1$d 時間後</item>
+    </plurals>
+    <plurals name="reminders_window_limit">
+        <item quantity="other">このデバイスには一度に次の %1$d 件のリマインダーが保持されます。残りの %2$d 件は、Memryを開くたびに先のリマインダーが通知されるのに合わせて登録されます。</item>
+    </plurals>
+</resources>

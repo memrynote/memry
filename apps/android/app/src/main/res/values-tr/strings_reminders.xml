@@ -1,0 +1,104 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="reminders_channel_reminders_name">Hatırlatıcılar</string>
+    <string name="reminders_channel_inbox_name">Gelen kutusu</string>
+    <string name="reminders_notification_default">Hatırlatıcı</string>
+    <string name="reminders_notification_due">Son tarih: %1$s</string>
+    <string name="reminders_notification_due_date_time">%1$s, %2$s</string>
+    <string name="reminders_notification_context_join">%1$s · %2$s</string>
+    <string name="reminders_notification_body_task">Görev hatırlatıcısı</string>
+    <string name="reminders_notification_body_note">Not hatırlatıcısı</string>
+    <string name="reminders_notification_body_journal">Günlük hatırlatıcısı</string>
+    <string name="reminders_notification_body_highlight">Vurgu hatırlatıcısı</string>
+    <string name="reminders_notification_body_default">Hatırlatma zamanı</string>
+    <string name="reminders_notification_journal_title">Günlük hatırlatıcısı</string>
+    <string name="reminders_notification_journal_body">%1$s tarihini yeniden ziyaret et</string>
+    <string name="reminders_notification_action_dismiss">Kapat</string>
+    <string name="reminders_notification_action_snooze_15m">15 dk ertele</string>
+    <string name="reminders_notification_action_snooze_5m">5 dk ertele</string>
+    <string name="reminders_notification_test_title">Test hatırlatıcısı</string>
+    <string name="reminders_notification_test_body">Memry hatırlatıcı bildirimleriniz böyle görünecek.</string>
+    <string name="reminders_calendar_fallback_title">Takvim</string>
+    <string name="reminders_calendar_starting_now">Şimdi başlıyor</string>
+    <string name="reminders_calendar_in_progress">Devam ediyor</string>
+    <string name="reminders_calendar_all_day_today">Bugün tüm gün</string>
+    <string name="reminders_calendar_all_day_upcoming">Tüm gün süren etkinlik</string>
+    <string name="reminders_calendar_starts_in_minutes" tools:ignore="PluralsCandidate">%1$d dk içinde başlıyor</string>
+    <string name="reminders_inbox_review_body">Bugünün kayıtlarını tek ve sakin bir geçişte işleyin.</string>
+    <string name="reminders_inbox_test_title">Gelen kutunuzu gözden geçirme zamanı</string>
+    <string name="reminders_inbox_test_body">Bu bir testtir — günlük gözden geçirme hatırlatıcılarınız böyle görünecek.</string>
+    <string name="reminders_set_title">Hatırlatıcı ayarla</string>
+    <string name="reminders_edit_title">Hatırlatıcıyı düzenle</string>
+    <string name="reminders_save">Kaydet</string>
+    <string name="reminders_cancel">İptal</string>
+    <string name="reminders_ok">Tamam</string>
+    <string name="reminders_close">Kapat</string>
+    <string name="reminders_remind_me">Bana hatırlat</string>
+    <string name="reminders_pick_date_time">Tarih ve saat seç</string>
+    <string name="reminders_note_placeholder">Not ekleyin (isteğe bağlı)</string>
+    <string name="reminders_note_label">Not (isteğe bağlı)</string>
+    <string name="reminders_note_hint">Bu hatırlatıcıyı neden ayarlıyorsunuz?</string>
+    <string name="reminders_back_to_presets">Ön ayarlara geri dön</string>
+    <string name="reminders_date">Tarih</string>
+    <string name="reminders_time">Saat</string>
+    <string name="reminders_preset_later_today">Bugün daha sonra</string>
+    <string name="reminders_preset_tomorrow">Yarın</string>
+    <string name="reminders_preset_tomorrow_detail">Yarın 09.00</string>
+    <string name="reminders_preset_next_week">Gelecek hafta</string>
+    <string name="reminders_preset_next_week_detail">Pazartesi 09.00</string>
+    <string name="reminders_preset_in_one_month">1 ay sonra</string>
+    <string name="reminders_preset_same_day_next_month">Gelecek ay aynı gün</string>
+    <string name="reminders_snooze_tomorrow_morning">Yarın sabah</string>
+    <string name="reminders_today_at">Bugün saat %1$s</string>
+    <string name="reminders_tomorrow_at">Yarın saat %1$s</string>
+    <string name="reminders_date_at">%1$s, %2$s</string>
+    <string name="reminders_open_settings">Ayarları aç</string>
+    <string name="reminders_note_section_title">Hatırlatıcılar</string>
+    <string name="reminders_note_menu_item">Hatırlatıcı</string>
+    <string name="reminders_note_add_title">Hatırlatıcı ekle</string>
+    <string name="reminders_note_add_button">Ekle</string>
+    <string name="reminders_note_remind_me_at">Şu saatte hatırlat</string>
+    <string name="reminders_note_anchored_date">Bu nottaki bir tarihle ayarlandı</string>
+    <string name="reminders_note_dismiss">Kapat</string>
+    <string name="reminders_channel_reminders_description">Görev, not ve günlük hatırlatıcıları</string>
+    <string name="reminders_channel_inbox_description">Günlük gözden geçirme ve geri dönen ertelenmiş öğeler</string>
+    <string name="reminders_notifications_off">Memry için bildirimler kapalı, bu yüzden hatırlatıcılar bu cihazda uyarı vermeyecek.</string>
+    <string name="reminders_exact_alarms_off">Hatırlatıcılar bu cihazda geç ulaşabilir. Zamanında uyarı vermesi için Memry için Alarmlar ve hatırlatıcılar iznini verin.</string>
+    <string name="reminders_exact_alarms_action">Alarmlar ve hatırlatıcılar</string>
+    <plurals name="reminders_calendar_starts_in_hours" tools:ignore="ImpliedQuantity">
+        <item quantity="one">1 saat içinde başlıyor</item>
+        <item quantity="other">%1$d saat içinde başlıyor</item>
+    </plurals>
+    <plurals name="reminders_calendar_starts_in_days" tools:ignore="ImpliedQuantity">
+        <item quantity="one">1 gün içinde başlıyor</item>
+        <item quantity="other">%1$d gün içinde başlıyor</item>
+    </plurals>
+    <plurals name="reminders_inbox_review_title" tools:ignore="ImpliedQuantity">
+        <item quantity="one">1 öğeyi gözden geçirme zamanı</item>
+        <item quantity="other">%1$d öğeyi gözden geçirme zamanı</item>
+    </plurals>
+    <plurals name="reminders_inbox_snooze_title" tools:ignore="ImpliedQuantity">
+        <item quantity="one">1 ertelenen öğe</item>
+        <item quantity="other">%1$d ertelenen öğe</item>
+    </plurals>
+    <plurals name="reminders_inbox_snooze_body" tools:ignore="ImpliedQuantity">
+        <item quantity="one">Ertelenen öğeniz gözden geçirilmeye hazır</item>
+        <item quantity="other">Ertelenen öğeleriniz hazır</item>
+    </plurals>
+    <plurals name="reminders_preset_in_hours" tools:ignore="ImpliedQuantity">
+        <item quantity="one">1 saat sonra</item>
+        <item quantity="other">%1$d saat içinde</item>
+    </plurals>
+    <plurals name="reminders_snooze_in_minutes">
+        <item quantity="one">%1$d Dakika İçinde</item>
+        <item quantity="other">%1$d Dakika İçinde</item>
+    </plurals>
+    <plurals name="reminders_snooze_in_hours" tools:ignore="ImpliedQuantity">
+        <item quantity="one">1 saat sonra</item>
+        <item quantity="other">%1$d saat sonra</item>
+    </plurals>
+    <plurals name="reminders_window_limit">
+        <item quantity="one">Bu cihaz aynı anda sonraki %1$d hatırlatıcıyı tutar. Sonraki %2$d hatırlatıcı, öncekiler çaldıkça ve Memry her açıldığında planlanır.</item>
+        <item quantity="other">Bu cihaz aynı anda sonraki %1$d hatırlatıcıyı tutar. Sonraki %2$d hatırlatıcı, öncekiler çaldıkça ve Memry her açıldığında planlanır.</item>
+    </plurals>
+</resources>

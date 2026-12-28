@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="reminders_channel_reminders_name">การเตือน</string>
+    <string name="reminders_channel_inbox_name">กล่องขาเข้า</string>
+    <string name="reminders_notification_default">การเตือน</string>
+    <string name="reminders_notification_due">ครบกำหนด %1$s</string>
+    <string name="reminders_notification_due_date_time">%1$s, %2$s</string>
+    <string name="reminders_notification_context_join">%1$s · %2$s</string>
+    <string name="reminders_notification_body_task">การเตือนงาน</string>
+    <string name="reminders_notification_body_note">การเตือนโน้ต</string>
+    <string name="reminders_notification_body_journal">การเตือนบันทึกประจำวัน</string>
+    <string name="reminders_notification_body_highlight">การเตือนไฮไลต์</string>
+    <string name="reminders_notification_body_default">การเตือนครบกำหนด</string>
+    <string name="reminders_notification_journal_title">การเตือนบันทึกประจำวัน</string>
+    <string name="reminders_notification_journal_body">กลับมาดู %1$s</string>
+    <string name="reminders_notification_action_dismiss">ปิด</string>
+    <string name="reminders_notification_action_snooze_15m">เลื่อน 15 นาที</string>
+    <string name="reminders_notification_action_snooze_5m">เลื่อน 5 นาที</string>
+    <string name="reminders_notification_test_title">การเตือนทดสอบ</string>
+    <string name="reminders_notification_test_body">การแจ้งเตือนของ Memry จะแสดงในลักษณะนี้</string>
+    <string name="reminders_calendar_fallback_title">ปฏิทิน</string>
+    <string name="reminders_calendar_starting_now">กำลังเริ่มตอนนี้</string>
+    <string name="reminders_calendar_in_progress">กำลังทำ</string>
+    <string name="reminders_calendar_all_day_today">ตลอดทั้งวันวันนี้</string>
+    <string name="reminders_calendar_all_day_upcoming">กิจกรรมตลอดวัน</string>
+    <string name="reminders_calendar_starts_in_minutes" tools:ignore="PluralsCandidate">เริ่มในอีก %1$d นาที</string>
+    <string name="reminders_inbox_review_body">จัดการรายการที่เก็บวันนี้ในรอบเดียวอย่างสบายๆ</string>
+    <string name="reminders_inbox_test_title">ถึงเวลาทบทวนกล่องขาเข้าแล้ว</string>
+    <string name="reminders_inbox_test_body">นี่คือการทดสอบ การเตือนทบทวนประจำวันจะมีหน้าตาแบบนี้</string>
+    <string name="reminders_set_title">ตั้งการเตือน</string>
+    <string name="reminders_edit_title">แก้ไขการเตือน</string>
+    <string name="reminders_save">บันทึก</string>
+    <string name="reminders_cancel">ยกเลิก</string>
+    <string name="reminders_ok">ตกลง</string>
+    <string name="reminders_close">ปิด</string>
+    <string name="reminders_remind_me">เตือนฉัน</string>
+    <string name="reminders_pick_date_time">เลือกวันที่และเวลา</string>
+    <string name="reminders_note_placeholder">เพิ่มโน้ต (ไม่บังคับ)</string>
+    <string name="reminders_note_label">โน้ต (ไม่บังคับ)</string>
+    <string name="reminders_note_hint">ตั้งการเตือนนี้เพื่ออะไร?</string>
+    <string name="reminders_back_to_presets">กลับไปที่ตัวเลือกสำเร็จรูป</string>
+    <string name="reminders_date">วันที่</string>
+    <string name="reminders_time">เวลา</string>
+    <string name="reminders_preset_later_today">ช่วงหลังของวันนี้</string>
+    <string name="reminders_preset_tomorrow">พรุ่งนี้</string>
+    <string name="reminders_preset_tomorrow_detail">พรุ่งนี้ 9:00 น.</string>
+    <string name="reminders_preset_next_week">สัปดาห์หน้า</string>
+    <string name="reminders_preset_next_week_detail">วันจันทร์ 9:00 น.</string>
+    <string name="reminders_preset_in_one_month">ใน 1 เดือน</string>
+    <string name="reminders_preset_same_day_next_month">วันเดียวกันในเดือนหน้า</string>
+    <string name="reminders_snooze_tomorrow_morning">พรุ่งนี้เช้า</string>
+    <string name="reminders_today_at">วันนี้ เวลา %1$s</string>
+    <string name="reminders_tomorrow_at">พรุ่งนี้ เวลา %1$s</string>
+    <string name="reminders_date_at">%1$s เวลา %2$s</string>
+    <string name="reminders_open_settings">เปิดการตั้งค่า</string>
+    <string name="reminders_note_section_title">การเตือน</string>
+    <string name="reminders_note_menu_item">การเตือน</string>
+    <string name="reminders_note_add_title">เพิ่มการเตือน</string>
+    <string name="reminders_note_add_button">เพิ่ม</string>
+    <string name="reminders_note_remind_me_at">เตือนฉันเวลา</string>
+    <string name="reminders_note_anchored_date">ตั้งตามวันที่ในโน้ตนี้</string>
+    <string name="reminders_note_dismiss">ปิด</string>
+    <string name="reminders_channel_reminders_description">การเตือนสำหรับงาน บันทึก และบันทึกประจำวัน</string>
+    <string name="reminders_channel_inbox_description">การทบทวนรายวันและรายการที่เลื่อนไว้ซึ่งกลับมาแสดง</string>
+    <string name="reminders_notifications_off">การแจ้งเตือนของ Memry ปิดอยู่ การเตือนจึงจะไม่แจ้งบนอุปกรณ์นี้</string>
+    <string name="reminders_exact_alarms_off">การเตือนอาจมาถึงช้ากว่ากำหนดบนอุปกรณ์นี้ อนุญาตการตั้งปลุกและการเตือนสำหรับ Memry เพื่อให้แจ้งเตือนตรงเวลา</string>
+    <string name="reminders_exact_alarms_action">การตั้งปลุกและการเตือน</string>
+    <plurals name="reminders_calendar_starts_in_hours" tools:ignore="ImpliedQuantity">
+        <item quantity="other">เริ่มในอีก %1$d ชั่วโมง</item>
+    </plurals>
+    <plurals name="reminders_calendar_starts_in_days" tools:ignore="ImpliedQuantity">
+        <item quantity="other">เริ่มในอีก %1$d วัน</item>
+    </plurals>
+    <plurals name="reminders_inbox_review_title" tools:ignore="ImpliedQuantity">
+        <item quantity="other">ได้เวลาทบทวน %1$d รายการ</item>
+    </plurals>
+    <plurals name="reminders_inbox_snooze_title" tools:ignore="ImpliedQuantity">
+        <item quantity="other">รายการที่เลื่อนไว้ %1$d รายการ</item>
+    </plurals>
+    <plurals name="reminders_inbox_snooze_body" tools:ignore="ImpliedQuantity">
+        <item quantity="other">รายการที่คุณเลื่อนไว้พร้อมแล้ว</item>
+    </plurals>
+    <plurals name="reminders_preset_in_hours" tools:ignore="ImpliedQuantity">
+        <item quantity="other">ใน %1$d ชั่วโมง</item>
+    </plurals>
+    <plurals name="reminders_snooze_in_minutes">
+        <item quantity="other">ใน %1$d นาที</item>
+    </plurals>
+    <plurals name="reminders_snooze_in_hours" tools:ignore="ImpliedQuantity">
+        <item quantity="other">ใน %1$d ชั่วโมง</item>
+    </plurals>
+    <plurals name="reminders_window_limit">
+        <item quantity="other">อุปกรณ์นี้เก็บการเตือนถัดไปได้ครั้งละ %1$d รายการ การเตือนที่ตามมาอีก %2$d รายการจะถูกตั้งเวลาเมื่อการเตือนก่อนหน้าทำงาน ทุกครั้งที่เปิด Memry</item>
+    </plurals>
+</resources>
