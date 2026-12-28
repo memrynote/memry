@@ -29,7 +29,8 @@ import {
   getStoredSidebarOpen,
   persistSidebarWidth,
   setLiveSidebarWidth,
-  subscribeSidebarLayout,
+  subscribeSidebarOpen,
+  subscribeSidebarWidth,
   writeSidebarOpen
 } from './sidebar-layout-store'
 
@@ -37,6 +38,7 @@ const SIDEBAR_WIDTH_MOBILE = '18rem'
 const SIDEBAR_WIDTH_ICON = '3rem'
 const SIDEBAR_WIDTH_MIN_PX = 171
 const SIDEBAR_WIDTH_MAX_PX = 480
+const SIDEBAR_KEYBOARD_STEP_PX = 16
 
 const log = createLogger('Sidebar')
 
@@ -67,8 +69,6 @@ type SidebarContextProps = {
   setOpenMobile: (open: boolean) => void
   isMobile: boolean
   toggleSidebar: () => void
-  sidebarWidth: number
-  setSidebarWidth: React.Dispatch<React.SetStateAction<number>>
   isResizing: boolean
   setIsResizing: React.Dispatch<React.SetStateAction<boolean>>
 }
@@ -91,6 +91,7 @@ function SidebarProvider({
   className,
   style,
   children,
+  ref,
   ...props
 }: React.ComponentProps<'div'> & {
   defaultOpen?: boolean
@@ -99,9 +100,22 @@ function SidebarProvider({
 }): React.JSX.Element {
   const isMobile = useIsMobile()
   const [openMobile, setOpenMobile] = React.useState(false)
+  const wrapperRef = React.useRef<HTMLDivElement | null>(null)
+
+  const setWrapperNode = React.useCallback(
+    (node: HTMLDivElement | null) => {
+      wrapperRef.current = node
+      if (typeof ref === 'function') {
+        ref(node)
+      } else if (ref) {
+        ref.current = node
+      }
+    },
+    [ref]
+  )
 
   const storedOpen = React.useSyncExternalStore(
-    subscribeSidebarLayout,
+    subscribeSidebarOpen,
     getStoredSidebarOpen,
     () => null
   )
@@ -124,26 +138,17 @@ function SidebarProvider({
     [setOpenProp, open]
   )
 
-  const sidebarWidth = React.useSyncExternalStore(
-    subscribeSidebarLayout,
-    getSidebarWidth,
-    () => SIDEBAR_WIDTH_DEFAULT_PX
-  )
-  const setSidebarWidth = React.useCallback<React.Dispatch<React.SetStateAction<number>>>(
-    (action) =>
-      setLiveSidebarWidth(typeof action === 'function' ? action(getSidebarWidth()) : action),
-    []
-  )
   const [isResizing, setIsResizing] = React.useState(false)
 
-  // Width and the resizing flag are both settable through context by any
-  // consumer, so persisting on the settled value is the one place that sees
-  // every path.
-  React.useEffect(() => {
-    // oxlint-disable-next-line react-you-might-not-need-an-effect/no-event-handler -- see above
-    if (!isResizing) persistSidebarWidth()
-    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- sidebarWidth is read from the external store by persistSidebarWidth; it is the re-run trigger
-  }, [sidebarWidth, isResizing])
+  // Drive --sidebar-width directly on the wrapper element so resize drags do not
+  // broadcast context updates across the sidebar tree on every mousemove pixel.
+  React.useLayoutEffect(() => {
+    const syncWidth = (): void => {
+      wrapperRef.current?.style.setProperty('--sidebar-width', `${getSidebarWidth()}px`)
+    }
+    syncWidth()
+    return subscribeSidebarWidth(syncWidth)
+  }, [])
 
   const toggleSidebar = React.useCallback(() => {
     return isMobile ? setOpenMobile((wasOpen) => !wasOpen) : setOpen((wasOpen) => !wasOpen)
@@ -163,33 +168,21 @@ function SidebarProvider({
       openMobile,
       setOpenMobile,
       toggleSidebar,
-      sidebarWidth,
-      setSidebarWidth,
       isResizing,
       setIsResizing
     }),
-    [
-      state,
-      open,
-      setOpen,
-      isMobile,
-      openMobile,
-      setOpenMobile,
-      toggleSidebar,
-      sidebarWidth,
-      setSidebarWidth,
-      isResizing
-    ]
+    [state, open, setOpen, isMobile, openMobile, setOpenMobile, toggleSidebar, isResizing]
   )
 
   return (
     <SidebarContext.Provider value={contextValue}>
       <TooltipProvider delayDuration={0}>
         <div
+          ref={setWrapperNode}
           data-slot="sidebar-wrapper"
           style={
             {
-              '--sidebar-width': `${sidebarWidth}px`,
+              '--sidebar-width': `${getSidebarWidth()}px`,
               '--sidebar-width-icon': SIDEBAR_WIDTH_ICON,
               ...style
             } as React.CSSProperties
@@ -340,18 +333,26 @@ function SidebarTrigger({ className, onClick, ...props }: React.ComponentProps<t
   )
 }
 
-function SidebarRail({ className, ...props }: React.ComponentProps<'button'>) {
+function SidebarRail({ className, onKeyDown, ...props }: React.ComponentProps<'button'>) {
   const { t: tPhaseF } = useT('common')
-  const { toggleSidebar, sidebarWidth, setSidebarWidth, setOpen, setIsResizing } = useSidebar()
+  const { toggleSidebar, setOpen, setIsResizing } = useSidebar()
   const startXRef = React.useRef(0)
   const startWidthRef = React.useRef(0)
   const hasDraggedRef = React.useRef(false)
+  const cleanupResizeRef = React.useRef<(() => void) | null>(null)
+
+  React.useEffect(() => {
+    return () => {
+      cleanupResizeRef.current?.()
+    }
+  }, [])
 
   const handleMouseDown = React.useCallback(
     (e: React.MouseEvent) => {
       e.preventDefault()
+      cleanupResizeRef.current?.()
       startXRef.current = e.clientX
-      startWidthRef.current = sidebarWidth
+      startWidthRef.current = getSidebarWidth()
       hasDraggedRef.current = false
       setIsResizing(true)
 
@@ -365,11 +366,14 @@ function SidebarRail({ className, ...props }: React.ComponentProps<'button'>) {
       function finishResize(): void {
         if (didFinish) return
         didFinish = true
-        setIsResizing(false)
+        cleanupResizeRef.current = null
         document.removeEventListener('mousemove', onMouseMove)
         document.removeEventListener('mouseup', onMouseUp)
+        window.removeEventListener('blur', onWindowBlur)
         document.body.style.cursor = ''
         document.body.style.userSelect = ''
+        persistSidebarWidth()
+        setIsResizing(false)
       }
 
       const onMouseMove = (moveEvent: MouseEvent): void => {
@@ -379,26 +383,32 @@ function SidebarRail({ className, ...props }: React.ComponentProps<'button'>) {
         const proposedWidth = startWidthRef.current + delta * direction
 
         if (maxWidth < SIDEBAR_WIDTH_MIN_PX || proposedWidth < SIDEBAR_WIDTH_MIN_PX) {
-          setSidebarWidth(SIDEBAR_WIDTH_MIN_PX)
+          setLiveSidebarWidth(SIDEBAR_WIDTH_MIN_PX)
           setOpen(false)
           finishResize()
           return
         }
 
         const newWidth = Math.min(maxWidth, proposedWidth)
-        setSidebarWidth(newWidth)
+        setLiveSidebarWidth(newWidth)
       }
 
       const onMouseUp = (): void => {
         finishResize()
       }
 
+      const onWindowBlur = (): void => {
+        finishResize()
+      }
+
+      cleanupResizeRef.current = finishResize
       document.body.style.cursor = 'col-resize'
       document.body.style.userSelect = 'none'
       document.addEventListener('mousemove', onMouseMove)
       document.addEventListener('mouseup', onMouseUp)
+      window.addEventListener('blur', onWindowBlur)
     },
-    [sidebarWidth, setSidebarWidth, setOpen, setIsResizing]
+    [setOpen, setIsResizing]
   )
 
   const handleClick = React.useCallback(
@@ -413,8 +423,38 @@ function SidebarRail({ className, ...props }: React.ComponentProps<'button'>) {
   )
 
   const handleDoubleClick = React.useCallback(() => {
-    setSidebarWidth(SIDEBAR_WIDTH_DEFAULT_PX)
-  }, [setSidebarWidth])
+    setLiveSidebarWidth(SIDEBAR_WIDTH_DEFAULT_PX)
+    persistSidebarWidth()
+  }, [])
+
+  const handleKeyDown = React.useCallback(
+    (e: React.KeyboardEvent<HTMLButtonElement>) => {
+      onKeyDown?.(e)
+      if (e.defaultPrevented) return
+      if (e.key === 'Home') {
+        e.preventDefault()
+        setLiveSidebarWidth(SIDEBAR_WIDTH_DEFAULT_PX)
+        persistSidebarWidth()
+        return
+      }
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
+      e.preventDefault()
+      const side = e.currentTarget.closest('[data-side]')?.getAttribute('data-side') || 'left'
+      const direction = (side === 'left') !== (getI18n().dir() === 'rtl') ? 1 : -1
+      const delta = e.key === 'ArrowRight' ? SIDEBAR_KEYBOARD_STEP_PX : -SIDEBAR_KEYBOARD_STEP_PX
+      const maxWidth = Math.max(
+        SIDEBAR_WIDTH_MIN_PX,
+        Math.min(SIDEBAR_WIDTH_MAX_PX, window.innerWidth * 0.5)
+      )
+      const nextWidth = Math.min(
+        maxWidth,
+        Math.max(SIDEBAR_WIDTH_MIN_PX, getSidebarWidth() + delta * direction)
+      )
+      setLiveSidebarWidth(nextWidth)
+      persistSidebarWidth()
+    },
+    [onKeyDown]
+  )
 
   return (
     <button
@@ -426,6 +466,7 @@ function SidebarRail({ className, ...props }: React.ComponentProps<'button'>) {
       onMouseDown={handleMouseDown}
       onClick={handleClick}
       onDoubleClick={handleDoubleClick}
+      onKeyDown={handleKeyDown}
       title={tPhaseF('phaseF.componentsUiSidebar.dragToResizeDoubleClickToReset')}
       className={cn(
         'hover:after:bg-sidebar-border absolute inset-y-0 z-20 hidden w-4 -translate-x-1/2 rtl:translate-x-1/2 transition-all ease-linear group-data-[side=left]:-end-4 group-data-[side=right]:start-0 after:absolute after:inset-y-0 after:start-1/2 after:w-[2px] sm:flex',
