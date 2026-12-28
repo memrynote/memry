@@ -92,6 +92,7 @@ fn template_counts_match_the_generator() {
         ("tags", rows("tag_definitions")),
         ("task activity", rows("task_activity")),
         ("versions", manifest.index["note_snapshots"].len() as u64),
+        ("pdf highlights", rows("pdf_highlights")),
     ] {
         assert_eq!(info.count(name), Some(expected), "{name}");
     }

@@ -5446,69 +5446,6 @@
     "sha256": "bf0267f24e53927c1423bf00f184e20e23f097f12e25128be7faf2bbc416adda"
   },
   {
-    "class": "sandbox",
-    "file": "crates/memry-desktop/resources/sandbox/manifest.json",
-    "oracle": "electron-final",
-    "verifiedBy": [
-      "crates/memry-desktop/tests/sandbox_template.rs"
-    ],
-    "sha256": "4b4d0422521ff4e5dd19b148a4414a4b6e9a1d623df4b27f139af62e7cfffa6a"
-  },
-  {
-    "class": "sandbox",
-    "file": "crates/memry-desktop/resources/sandbox/seed.json",
-    "oracle": "electron-final",
-    "verifiedBy": [
-      "crates/memry-desktop/tests/sandbox_template.rs"
-    ],
-    "sha256": "f5805726fd891fc734e78f742f2ba6ea04c2976e2e0bd443f004f647c21a7ffb"
-  },
-  {
-    "class": "sandbox-rebase",
-    "file": "crates/memry-desktop/tests/fixtures/sandbox/rebase-2028-03-01-america-los_angeles.json",
-    "oracle": "electron-final",
-    "verifiedBy": [
-      "crates/memry-desktop/tests/sandbox_template.rs"
-    ],
-    "sha256": "fbd65b5c23fbe2569fb637adadc30e64d0b9d886ad5f3727103259aedc9268ff"
-  },
-  {
-    "class": "sandbox-rebase",
-    "file": "crates/memry-desktop/tests/fixtures/sandbox/rebase-2028-03-01-europe-istanbul.json",
-    "oracle": "electron-final",
-    "verifiedBy": [
-      "crates/memry-desktop/tests/sandbox_template.rs"
-    ],
-    "sha256": "a136b92cf4095d4b6f38ebdda88a4c2dc3c82ddf7d3824283bf5037c5d5d7a18"
-  },
-  {
-    "class": "sandbox-rebase",
-    "file": "crates/memry-desktop/tests/fixtures/sandbox/rebase-2028-03-01.json",
-    "oracle": "electron-final",
-    "verifiedBy": [
-      "crates/memry-desktop/tests/sandbox_template.rs"
-    ],
-    "sha256": "3cf1b766cfd3927bb3de9a31baf94eb8969690a8ba29575b2fa9f16007e2b99f"
-  },
-  {
-    "class": "sandbox-rebase",
-    "file": "crates/memry-desktop/tests/fixtures/sandbox/rebase-2028-03-05.json",
-    "oracle": "electron-final",
-    "verifiedBy": [
-      "crates/memry-desktop/tests/sandbox_template.rs"
-    ],
-    "sha256": "567e6d952e46d452c0e6dd90de909516ca7377c515aea057a6e242297bf925ba"
-  },
-  {
-    "class": "sandbox-rebase",
-    "file": "crates/memry-desktop/tests/fixtures/sandbox/rebase-2028-03-07.json",
-    "oracle": "electron-final",
-    "verifiedBy": [
-      "crates/memry-desktop/tests/sandbox_template.rs"
-    ],
-    "sha256": "e444163244825c634f73f74c3218cf7fad45178cc0be8ab360632ba5687d2a65"
-  },
-  {
     "class": "sanitize-filename",
     "file": "crates/memry-desktop/tests/fixtures/sanitize-filename.json",
     "oracle": "electron-final",

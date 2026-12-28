@@ -115,6 +115,8 @@ pub struct SeedCounts {
     pub tasks_with_fields: usize,
     /// Note version history entries (`note_snapshots`).
     pub versions: usize,
+    /// Canonical PDF highlights (`pdf_highlights`).
+    pub pdf_highlights: usize,
 }
 
 /// Replays `template` into `target`, which is created or (with `replace`) replaced. The
@@ -165,6 +167,9 @@ fn build(
     let core =
         prepare_core_dir(staging, None).map_err(|error| SandboxError::Core(error.to_string()))?;
     rows.write(&core, options.now.timestamp_millis())?;
+    if counts.pdf_highlights > 0 {
+        rows.write_pdf_sidecars(&core)?;
+    }
     notes::create(staging, store, &plan.notes)?;
     vault_icon::adopt(
         staging,

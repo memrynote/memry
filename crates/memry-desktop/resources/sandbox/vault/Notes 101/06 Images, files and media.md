@@ -29,7 +29,7 @@ A web image works the same, by link:
 
 ## PDFs
 
-A PDF shows inline, with page controls. Drag a bottom corner to resize it, and use the toolbar to align it. Its text is searchable, and a scanned PDF with no text goes through OCR (more in [[Search, OCR and AI]]).
+A PDF shows inline, with page controls, five-color text and area highlights, and comments right inside the block (see [[15 PDF annotations]] for linked citations, inspector, and canvas cards). Drag a bottom corner to resize it, and use the toolbar to align it. Its text is searchable, and a scanned PDF with no text goes through OCR (more in [[Search, OCR and AI]]).
 
 <!-- file:{"url":"../attachments/note_nEGRDo_hP8sQ/file_fe6mDF2ac0A8-paper-note-taking-gestures.pdf","name":"paper-note-taking-gestures.pdf","size":1828310,"mimeType":"application/pdf"} -->
 

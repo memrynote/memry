@@ -60,6 +60,7 @@ pub const DATA_TABLES: &[&str] = &[
     "home_pages",
     "recently_opened",
     "vault_locks",
+    "pdf_highlights",
 ];
 
 /// Tables of `index.db` a template may carry rows for (the exporter's `INDEX_TABLES`).

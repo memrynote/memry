@@ -288,6 +288,10 @@
         {
           "type": "arrow",
           "id": "arrow-capcom-safire"
+        },
+        {
+          "type": "arrow",
+          "id": "arrow-safire-hl"
         }
       ],
       "updated": 0,
@@ -845,6 +849,98 @@
       },
       "endBinding": {
         "elementId": "card-safire",
+        "focus": 0,
+        "gap": 4
+      },
+      "startArrowhead": null,
+      "endArrowhead": "arrow",
+      "elbowed": false
+    },
+    {
+      "id": "card-pdfhl-safire",
+      "type": "rectangle",
+      "x": 1740,
+      "y": 580,
+      "width": 320,
+      "height": 210,
+      "angle": 0,
+      "strokeColor": "#ced4da",
+      "backgroundColor": "#ffffff",
+      "fillStyle": "solid",
+      "strokeWidth": 1,
+      "strokeStyle": "solid",
+      "roughness": 0,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 3
+      },
+      "seed": 111,
+      "version": 1,
+      "versionNonce": 111,
+      "isDeleted": false,
+      "boundElements": [
+        {
+          "type": "arrow",
+          "id": "arrow-safire-hl"
+        }
+      ],
+      "updated": 0,
+      "link": null,
+      "locked": false,
+      "customData": {
+        "entityType": "pdf_highlight",
+        "entityId": "pdfhl_07safireArea",
+        "displayMode": "excerpt"
+      }
+    },
+    {
+      "id": "arrow-safire-hl",
+      "type": "arrow",
+      "x": 1560,
+      "y": 482,
+      "width": 220,
+      "height": 94,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 0,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 2
+      },
+      "seed": 112,
+      "version": 1,
+      "versionNonce": 112,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 0,
+      "link": null,
+      "locked": false,
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          220,
+          94
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": {
+        "elementId": "card-safire",
+        "focus": 0,
+        "gap": 4
+      },
+      "endBinding": {
+        "elementId": "card-pdfhl-safire",
         "focus": 0,
         "gap": 4
       },

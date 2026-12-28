@@ -24,6 +24,7 @@ use std::path::Path;
 
 use memry_core::domain::inbox::write::mint_id;
 use memry_core::domain::journal_rules::day_identity::canonical_journal_id;
+use memry_core::domain::pdf_highlights::{SourceKind, resolve_sidecar_dir, write_source_sidecar};
 use memry_core::domain::projects::INBOX_ID;
 use memry_core::domain::tasks::model::new_task_id;
 use memry_core::storage::import::{ImportInboxTag, ImportNoteSnapshot, ImportRecord, ImportWriter};
@@ -61,6 +62,9 @@ const JSON_COLUMNS: &[&str] = &[
     "cover",
     "views",
     "schema",
+    "rects",
+    "clock",
+    "field_clocks",
 ];
 
 pub(super) struct Rows {
@@ -94,6 +98,7 @@ pub(super) fn mint_ids(manifest: &Manifest) -> HashMap<String, String> {
     mint("task_activity", mint_id, |_| false);
     mint("calendar_events", mint_id, |_| false);
     mint("inbox_items", mint_id, |_| false);
+    mint("pdf_highlights", mint_id, |_| false);
     extra::mint_ids(manifest, &mut ids);
     ids
 }
@@ -176,6 +181,11 @@ pub(super) fn plan(
     for row in table("inbox_items") {
         record("inbox", row, Value::Object(wire("inbox_items", row)?));
     }
+    for row in table("pdf_highlights") {
+        let mut payload = wire("pdf_highlights", row)?;
+        payload.remove("id");
+        record("pdf_highlight", row, Value::Object(payload));
+    }
 
     let mut tags = Vec::new();
     for row in table("inbox_item_tags") {
@@ -194,6 +204,7 @@ pub(super) fn plan(
     counts.task_activity = table("task_activity").len();
     counts.calendar_events = table("calendar_events").len();
     counts.inbox_items = table("inbox_items").len();
+    counts.pdf_highlights = table("pdf_highlights").len();
     let (extra, snapshots) = extra::plan(manifest, ids, counts)?;
     records.extend(extra);
     Ok(Rows {
@@ -218,6 +229,34 @@ impl Rows {
         writer
             .put_note_snapshots(&self.snapshots)
             .map_err(|error| core_error(&error))?;
+        Ok(())
+    }
+
+    /// Mirrors every replayed `pdf_highlights` source into `<vault>/.memry/pdf-annotations/`
+    /// so the sandbox vault is portable even without its SQLite databases.
+    pub fn write_pdf_sidecars(&self, core_dir: &Path) -> Result<(), SandboxError> {
+        let core_error = |error: &dyn std::fmt::Display| SandboxError::Core(error.to_string());
+        let conn = rusqlite::Connection::open(core_dir.join("data.db"))
+            .map_err(|error| core_error(&error))?;
+        let mut stmt = conn
+            .prepare(
+                "SELECT DISTINCT source_kind, source_id
+                 FROM pdf_highlights
+                 WHERE deleted_at IS NULL
+                 ORDER BY source_kind ASC, source_id ASC",
+            )
+            .map_err(|error| core_error(&error))?;
+        let sources: Vec<(String, String)> = stmt
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+            .map_err(|error| core_error(&error))?
+            .collect::<Result<_, _>>()
+            .map_err(|error| core_error(&error))?;
+        let sidecar_dir = resolve_sidecar_dir(core_dir);
+        for (source_kind, source_id) in sources {
+            let kind = SourceKind::parse(&source_kind).map_err(|error| core_error(&error))?;
+            write_source_sidecar(&conn, &sidecar_dir, kind, &source_id)
+                .map_err(|error| core_error(&error))?;
+        }
         Ok(())
     }
 }

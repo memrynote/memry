@@ -115,6 +115,7 @@ fn replayed_rows_hold_together(vault: &Path, template: &Template, counts: &SeedC
         ("task_activity", counts.task_activity),
         ("calendar_events", counts.calendar_events),
         ("inbox_items", counts.inbox_items),
+        ("pdf_highlights", counts.pdf_highlights),
     ] {
         assert_eq!(
             count(&format!("SELECT count(*) FROM {table}")),
@@ -169,7 +170,12 @@ fn replayed_rows_hold_together(vault: &Path, template: &Template, counts: &SeedC
     // desktop vault shares (`projects::ensure_inbox`).
     let template_ids: BTreeSet<&str> = ["projects", "statuses", "tasks", "task_activity"]
         .into_iter()
-        .chain(["calendar_events", "inbox_items", "project_links"])
+        .chain([
+            "calendar_events",
+            "inbox_items",
+            "project_links",
+            "pdf_highlights",
+        ])
         .flat_map(|table| data[table].iter())
         .filter(|row| row["id"] != "inbox" && row.get("project_id") != Some(&json!("inbox")))
         .map(|row| row["id"].as_str().unwrap())
@@ -199,6 +205,70 @@ fn replayed_rows_hold_together(vault: &Path, template: &Template, counts: &SeedC
             assert!(!text.contains(id), "{rel} keeps the template id {id}");
         }
     }
+    // Every attachment PDF highlight names an existing note and PDF file on disk, and every
+    // `memry://pdf-highlight/<id>` URI and canvas `pdf_highlight` card resolves to a live row.
+    assert_eq!(
+        count(
+            "SELECT count(*) FROM pdf_highlights h WHERE h.source_kind = 'attachment' \
+             AND (h.owner_note_id IS NULL OR NOT EXISTS (SELECT 1 FROM notes n WHERE n.id = h.owner_note_id))"
+        ),
+        0,
+        "attachment PDF highlight has dangling owner_note_id"
+    );
+    let mut stmt = db
+        .prepare("SELECT id, source_kind, source_id FROM pdf_highlights WHERE deleted_at IS NULL")
+        .unwrap();
+    let pdf_hl_rows: Vec<(String, String, String)> = stmt
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
+        .unwrap()
+        .collect::<Result<_, _>>()
+        .unwrap();
+    let pdf_hl_ids: BTreeSet<&str> = pdf_hl_rows.iter().map(|(id, _, _)| id.as_str()).collect();
+    for (_, kind, source_id) in &pdf_hl_rows {
+        if kind == "attachment" {
+            assert!(
+                vault.join(source_id).is_file(),
+                "attachment PDF highlight target {source_id} is missing"
+            );
+        }
+    }
+    let hl_uri = Regex::new(r"memry://pdf-highlight/([A-Za-z0-9_-]+)").unwrap();
+    let mut hl_uri_count = 0;
+    for rel in files(vault).iter().filter(|rel| rel.ends_with(".md")) {
+        let text = fs::read_to_string(vault.join(rel)).unwrap();
+        for cap in hl_uri.captures_iter(&text) {
+            hl_uri_count += 1;
+            assert!(
+                pdf_hl_ids.contains(&cap[1]),
+                "{rel} links missing pdf highlight {}",
+                &cap[1]
+            );
+        }
+    }
+    assert!(
+        hl_uri_count >= 7,
+        "expected >= 7 PDF highlight note citations, got {hl_uri_count}"
+    );
+    let mut canvas_hl_cards = 0;
+    for rel in files(vault)
+        .iter()
+        .filter(|rel| rel.ends_with(".excalidraw"))
+    {
+        let scene: Value =
+            serde_json::from_str(&fs::read_to_string(vault.join(rel)).unwrap()).unwrap();
+        for el in scene["elements"].as_array().into_iter().flatten() {
+            if el["customData"]["entityType"] == "pdf_highlight" {
+                canvas_hl_cards += 1;
+                let id = el["customData"]["entityId"].as_str().unwrap();
+                assert!(
+                    pdf_hl_ids.contains(id),
+                    "{rel} card references missing {id}"
+                );
+            }
+        }
+    }
+    assert_eq!(canvas_hl_cards, 3, "expected 3 pdf_highlight canvas cards");
+
     // The local columns the Inbox view reads from the payload survive.
     assert_eq!(
         count("SELECT count(*) FROM inbox_view WHERE viewed_at_raw IS NOT NULL"),
@@ -414,6 +484,7 @@ fn replayed_notes_keep_their_core_ids_through_the_first_open() {
             tags_with_fields: count("tags with fields"),
             tasks_with_fields: count("tasks with fields"),
             versions: count("versions"),
+            pdf_highlights: count("pdf highlights"),
         }
     );
     let created = core_notes(&e.vault);
@@ -425,7 +496,7 @@ fn replayed_notes_keep_their_core_ids_through_the_first_open() {
             "SELECT count(*) FROM outbox WHERE item_type IN \
              ('project', 'task', 'task_activity', 'calendar_event', 'inbox', 'reminder', \
               'bookmark', 'template', 'filter', 'home_page', 'tag_category', \
-              'tag_definition', 'property_definition', 'folder_config')",
+              'tag_definition', 'property_definition', 'folder_config', 'pdf_highlight')",
             [],
             |row| row.get(0),
         )
@@ -512,7 +583,8 @@ fn a_rebased_replay_writes_the_generators_paths_for_that_day() {
         device_key::with_device_key(),
     )
     .unwrap();
-    // The vector leaves out `attachments/`, whose folders and file names carry per-run ids.
+    // The vector leaves out `attachments/` and `.memry/pdf-annotations/`, whose paths carry
+    // per-run minted ids.
     let expected: BTreeSet<String> = vector["paths"]
         .as_array()
         .unwrap()
@@ -521,9 +593,16 @@ fn a_rebased_replay_writes_the_generators_paths_for_that_day() {
         .collect();
     let written: BTreeSet<String> = files(&target)
         .into_iter()
-        .filter(|path| !path.starts_with("attachments/"))
+        .filter(|path| {
+            !path.starts_with("attachments/") && !path.starts_with(".memry/pdf-annotations/")
+        })
         .collect();
     assert_eq!(written, expected);
+    let sidecars: Vec<String> = files(&target)
+        .into_iter()
+        .filter(|path| path.starts_with(".memry/pdf-annotations/") && path.ends_with(".json"))
+        .collect();
+    assert_eq!(sidecars.len(), 3, "expected 3 PDF annotation sidecar files");
 }
 
 #[test]

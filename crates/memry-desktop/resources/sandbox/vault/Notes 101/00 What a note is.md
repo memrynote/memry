@@ -46,6 +46,7 @@ Read in order, or jump to what you need. Each part says how to insert a block (s
 12. [[12 Bookmarks and reminders]]
 13. [[13 Locks and version history]]
 14. [[14 Portals]]
+15. [[15 PDF annotations]]
 
 Click **Notes 101** in the sidebar to open this folder as a table, with each part's level and a one-line summary.
 
