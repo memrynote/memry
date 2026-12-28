@@ -59,7 +59,8 @@ export {
   useTabActions,
   useTabActionsOptional,
   useActiveTabIdentity,
-  useTabSelector
+  useTabSelector,
+  useTabSelectorOptional
 } from './context'
 
 export type { ActiveTabIdentity } from './context'

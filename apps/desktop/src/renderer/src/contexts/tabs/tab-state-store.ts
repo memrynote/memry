@@ -1,14 +1,14 @@
 /**
- * External store backing selective tab-state subscriptions.
+ * Single-owner external store for `TabProvider` state and selective subscriptions.
  *
- * `TabProvider` commits new reducer states into one stable store instance in
- * `useLayoutEffect`. Callers that only need active-item identity (sidebar
- * highlight) or a single primitive slice (such as a tab's view-state key)
- * subscribe via `useSyncExternalStore` and skip re-renders on unrelated tab
- * mutations (`setTabModified`, title edits, scroll saves, other-pane churn).
+ * `dispatch` runs `tabReducer` synchronously so every reader (`getState`,
+ * `useSyncExternalStore` selectors, child layout effects, and multi-dispatch
+ * event handlers) observes the exact same committed state without tearing or a
+ * one-commit lag.
  */
 
-import type { TabSystemState } from './types'
+import { createContext, useContext, useSyncExternalStore } from 'react'
+import type { TabAction, TabSystemState } from './types'
 
 export interface ActiveTabIdentity {
   type: string
@@ -41,13 +41,16 @@ export function isSameActiveTabIdentity(
 
 export interface TabStateStore {
   getState: () => TabSystemState
+  dispatch: (action: TabAction) => void
   subscribe: (listener: () => void) => () => void
   getActiveTabIdentity: () => ActiveTabIdentity | null
   subscribeActiveTabIdentity: (listener: () => void) => () => void
-  commit: (nextState: TabSystemState) => void
 }
 
-export function createTabStateStore(initialState: TabSystemState): TabStateStore {
+export function createTabStateStore(
+  initialState: TabSystemState,
+  reducer: (state: TabSystemState, action: TabAction) => TabSystemState
+): TabStateStore {
   let currentState = initialState
   let currentActiveIdentity = extractActiveTabIdentity(initialState)
   const stateListeners = new Set<() => void>()
@@ -55,20 +58,8 @@ export function createTabStateStore(initialState: TabSystemState): TabStateStore
 
   return {
     getState: () => currentState,
-    subscribe: (listener) => {
-      stateListeners.add(listener)
-      return () => {
-        stateListeners.delete(listener)
-      }
-    },
-    getActiveTabIdentity: () => currentActiveIdentity,
-    subscribeActiveTabIdentity: (listener) => {
-      activeIdentityListeners.add(listener)
-      return () => {
-        activeIdentityListeners.delete(listener)
-      }
-    },
-    commit: (nextState) => {
+    dispatch: (action) => {
+      const nextState = reducer(currentState, action)
       if (nextState === currentState) return
       currentState = nextState
 
@@ -83,6 +74,40 @@ export function createTabStateStore(initialState: TabSystemState): TabStateStore
       for (const listener of stateListeners) {
         listener()
       }
+    },
+    subscribe: (listener) => {
+      stateListeners.add(listener)
+      return () => {
+        stateListeners.delete(listener)
+      }
+    },
+    getActiveTabIdentity: () => currentActiveIdentity,
+    subscribeActiveTabIdentity: (listener) => {
+      activeIdentityListeners.add(listener)
+      return () => {
+        activeIdentityListeners.delete(listener)
+      }
     }
   }
+}
+
+/**
+ * Stable external store context backing selective subscriptions
+ * (`useActiveTabIdentity`, `useTabSelector`, `useTabSelectorOptional`).
+ */
+export const TabStateStoreContext = createContext<TabStateStore | null>(null)
+
+const noopSubscribe = (): (() => void) => () => {}
+
+/**
+ * Subscribe to a narrow slice of `TabSystemState` when inside a `TabProvider`,
+ * falling back to `fallback()` outside a provider (dialogs, previews, mocked tests).
+ */
+export function useTabSelectorOptional<T>(
+  selector: (state: TabSystemState) => T,
+  fallback: () => T
+): T {
+  const store = useContext(TabStateStoreContext)
+  const subscribe = store ? store.subscribe : noopSubscribe
+  return useSyncExternalStore(subscribe, () => (store ? selector(store.getState()) : fallback()))
 }

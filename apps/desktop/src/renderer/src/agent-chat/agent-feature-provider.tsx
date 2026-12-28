@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useState, type ReactNode } from 'react'
 
 import { useAISettingsContext } from '@/contexts/ai-settings-context'
 import { useDayPanel } from '@/contexts/day-panel-context'
@@ -21,7 +21,7 @@ function AgentActivationObserver({ onActivate }: { onActivate: () => void }): nu
     activeTab?.type === 'agent-chat' ||
     (isDayPanelOpen && readPersistedRightSidebarTab() === 'agent')
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     // oxlint-disable-next-line react-you-might-not-need-an-effect/no-pass-live-state-to-parent -- one-shot activation latch so the observer can unmount once an agent surface opens
     if (shouldActivate) onActivate()
   }, [shouldActivate, onActivate])
