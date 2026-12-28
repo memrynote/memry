@@ -8,6 +8,7 @@ import { SiteShell } from '@/components/layout/SiteShell'
 import { Home } from '@/pages/Home'
 import { TestimonialsPage } from '@/pages/Testimonials'
 import { FeaturesPage } from '@/pages/Features'
+import { CreateNotePage } from '@/pages/CreateNote'
 import { NotesFeaturePage } from '@/pages/Notes'
 import { InboxFeaturePage } from '@/pages/Inbox'
 import { JournalFeaturePage } from '@/pages/Journal'
@@ -87,6 +88,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/': () => <Home />,
   '/testimonials': () => <TestimonialsPage />,
   '/features': () => <FeaturesPage />,
+  '/features/create-a-note': () => <CreateNotePage />,
   '/features/notes': () => <NotesFeaturePage />,
   '/features/inbox': () => <InboxFeaturePage />,
   '/features/journal': () => <JournalFeaturePage />,

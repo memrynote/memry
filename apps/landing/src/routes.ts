@@ -1,5 +1,7 @@
 import { lazy, type ComponentType } from 'react'
 import { Home } from '@/pages/Home'
+// Prerender links boot styles before the browser positions deep links to guide sections.
+import '@/v2/pages/guides/guide.css'
 
 /**
  * The route table, and the reason it exists as data rather than as JSX inside App.
@@ -78,6 +80,10 @@ const BlogPages = {
 export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] = [
   { path: '/', Component: HomePage },
   { path: '/features', Component: lazyPage(() => import('@/pages/Features'), 'FeaturesPage') },
+  {
+    path: '/features/create-a-note',
+    Component: lazyPage(() => import('@/pages/CreateNote'), 'CreateNotePage')
+  },
   {
     path: '/testimonials',
     Component: lazyPage(() => import('@/pages/Testimonials'), 'TestimonialsPage')

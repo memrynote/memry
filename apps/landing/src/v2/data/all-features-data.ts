@@ -24,6 +24,7 @@ export type AllFeatureItem = {
   readonly description: string
   readonly pillar: FeaturePillarId
   readonly tag?: string
+  readonly guide?: `/features/${string}`
 }
 
 export const ALPHABET_LETTERS = [
@@ -187,6 +188,14 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
       'Press ⌘P to run any action by name, with commands for your active tab listed first.',
     pillar: 'workspace',
     tag: '⌘P'
+  },
+
+  {
+    id: 'create-a-note',
+    title: 'Create a note',
+    description: 'Start a new note, give it a title and find the Markdown file in your vault.',
+    pillar: 'notes',
+    guide: '/features/create-a-note'
   },
 
   // D

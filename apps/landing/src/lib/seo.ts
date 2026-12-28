@@ -50,8 +50,14 @@ export const PAGE_META: Record<string, PageMeta> = {
   features: {
     title: 'All Features A–Z — Notes, Tasks, Journal, Calendar & Local AI | memrynote',
     description:
-      'Every shipped memrynote feature listed alphabetically: 61 local-first capabilities across notes, inbox, tasks, journal, calendar, canvas and optional AI.',
+      'Browse memrynote features and step-by-step guides for notes, inbox, tasks, journal, calendar, canvas and optional AI.',
     path: '/features'
+  },
+  createNote: {
+    title: 'Create a note — memrynote desktop guide',
+    description:
+      'Create a note on Mac, Windows or Linux, choose its folder and find the Markdown file that memrynote saves on your computer.',
+    path: '/features/create-a-note'
   },
   notes: {
     title: 'Markdown Notes App with Wiki-Links & Backlinks — memrynote',

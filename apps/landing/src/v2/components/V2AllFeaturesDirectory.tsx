@@ -425,7 +425,16 @@ export function V2AllFeaturesDirectory() {
                           <div className="flex items-start justify-between gap-2 sm:gap-3">
                             <div className="flex min-w-0 flex-wrap items-center gap-2">
                               <h3 className="text-[16px] font-semibold leading-[22px] tracking-[-0.015em] text-[var(--v2-ink)]">
-                                {feature.title}
+                                {feature.guide ? (
+                                  <Link
+                                    to={feature.guide}
+                                    className="underline decoration-[var(--v2-accent)] underline-offset-4 hover:decoration-2 focus-visible:outline-2 focus-visible:outline-offset-4"
+                                  >
+                                    {feature.title} <span aria-hidden="true">→</span>
+                                  </Link>
+                                ) : (
+                                  feature.title
+                                )}
                               </h3>
                               {feature.tag && (
                                 <span className="v2-font-mono inline-flex h-5 shrink-0 items-center rounded-[5px] border border-[var(--v2-rule)] bg-[var(--v2-paper-sunk)] px-1.5 text-[11px] leading-[14px] text-[var(--v2-ink-soft)]">
