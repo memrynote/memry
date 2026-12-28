@@ -9,6 +9,7 @@ import { primaryDownloadForOS } from '../data/download-options'
 import { OSBrandGlyph } from './V2DownloadSplitButton'
 import { MemryMark } from './V2Primitives'
 import { V2NavLinks } from './V2NavLinks'
+import './eclipse.css'
 
 export function V2Nav({
   theme,
@@ -58,7 +59,7 @@ export function V2Nav({
       className="sticky top-0 z-50 w-full border-b border-[var(--v2-rule)] before:absolute before:inset-0 before:-z-10 before:bg-[color-mix(in_oklab,var(--v2-paper)_80%,transparent)] before:backdrop-blur-xl before:backdrop-saturate-150"
     >
       <motion.div style={barStyle} className="mx-auto w-full max-w-[1176px] sm:px-6">
-        <div className="flex h-12 items-center justify-between gap-3 px-4 sm:gap-4 sm:px-6">
+        <div className="flex h-12 items-center justify-between gap-3 px-4 max-[400px]:gap-1 max-[400px]:px-2 sm:gap-4 sm:px-6">
           <Link
             to="/"
             onClick={() => {
@@ -85,41 +86,19 @@ export function V2Nav({
 
             <button
               type="button"
-              onClick={onToggleTheme}
+              onClick={() => {
+                if (
+                  !document.startViewTransition ||
+                  matchMedia('(prefers-reduced-motion: reduce)').matches
+                ) {
+                  onToggleTheme()
+                  return
+                }
+                document.startViewTransition(onToggleTheme)
+              }}
               aria-label={theme === 'light' ? 'Switch to dark mode' : 'Switch to light mode'}
-              className="inline-flex size-8 cursor-pointer items-center justify-center rounded-[8px] text-[var(--v2-ink-soft)] transition-[background-color,color,transform] duration-150 hover:bg-[color-mix(in_oklab,var(--v2-ink)_6%,transparent)] hover:text-[var(--v2-ink)] active:scale-[0.94] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--v2-green)] focus-visible:ring-offset-2"
-            >
-              {theme === 'light' ? (
-                <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">
-                  <path
-                    d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.75"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                </svg>
-              ) : (
-                <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">
-                  <circle
-                    cx="12"
-                    cy="12"
-                    r="4"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.75"
-                  />
-                  <path
-                    d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.75"
-                    strokeLinecap="round"
-                  />
-                </svg>
-              )}
-            </button>
+              className="v2-eclipse"
+            />
 
             <Link to={primary.to} className="v2-btn v2-btn-primary v2-btn-sm">
               <OSBrandGlyph kind={primary.logo} compact />
