@@ -21,7 +21,7 @@ import {
   filterByStatuses,
   filterByTags
 } from './dimensions.ts'
-import { countTaskFilterRules, matchesTaskFilterExpression } from './expression.ts'
+import { compileTaskFilterExpression, countTaskFilterRules } from './expression.ts'
 import type { FilterProject, FilterTask, TaskFilters, TaskNoteIndex, TaskSort } from './types.ts'
 
 const PRIORITY_ORDER = {
@@ -179,8 +179,8 @@ const applyFilterChain = <T extends FilterTask>(
 
   const expression = filters.expression
   if (expression) {
-    const ctx = { now, weekStartsOn, noteIndex }
-    result = result.filter((task) => matchesTaskFilterExpression(task, expression, ctx))
+    const matches = compileTaskFilterExpression(expression, { now, weekStartsOn, noteIndex })
+    result = result.filter(matches)
   }
 
   return result

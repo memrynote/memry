@@ -129,7 +129,7 @@ export const TaskDetailDrawer = memo(function TaskDetailDrawer({
     infoByKey: displayedRelatedNames,
     remember: rememberRelatedItem,
     forget: forgetRelatedItem
-  } = useRelatedItemInfo(task?.linkedNoteIds, task?.linkedCanvasIds, untitledCanvasLabel)
+  } = useRelatedItemInfo(task?.linkedNoteIds, task?.linkedCanvasIds, untitledCanvasLabel, isOpen)
 
   const [isLinkingNote, setIsLinkingNote] = useState(false)
   const [noteSearchQuery, setNoteSearchQuery] = useState('')
