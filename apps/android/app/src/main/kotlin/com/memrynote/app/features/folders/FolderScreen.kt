@@ -89,6 +89,7 @@ fun FolderScreen(
     var activeSubTitle by rememberSaveable(folderPath) { mutableStateOf("") }
     var folderDialog by rememberSaveable(folderPath) { mutableStateOf(FolderActionDialog.NONE) }
 
+    val expandedSet = remember(expandedPaths) { expandedPaths.toSet() }
     val activeNote = remember(outline, activeNoteId) {
         activeNoteId?.let { id -> outline?.allNotes?.firstOrNull { it.id == id } }
     }
@@ -163,7 +164,7 @@ fun FolderScreen(
                     grouping = grouping,
                     rowStyle = rowStyle,
                     detailsRevision = detailsRevision,
-                    expandedSet = expandedPaths.toSet(),
+                    expandedSet = expandedSet,
                     selectedFolder = selectedFolder,
                     canWrite = canWrite,
                     store = store,

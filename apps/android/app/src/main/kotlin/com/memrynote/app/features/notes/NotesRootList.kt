@@ -14,6 +14,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -182,9 +183,11 @@ private fun NotesOutlineList(
     val listState = rememberRestoredLazyListState("notes.root")
     val isDark = LocalMemryDark.current
     val accent = LocalAccentPalette.current
+    val locale = LocalLocale.current.platformLocale
     val hasShortcuts = bookmarks.isNotEmpty() || tags.isNotEmpty()
-    val treeRows = remember(outline, expandedSet, sort) { outline.browseRows(expanded = expandedSet, sort = sort) }
-    val unplacedRows = remember(outline, sort) { outline.unplacedRows(sort = sort) }
+    val treeRows =
+        remember(outline, expandedSet, sort, locale) { outline.browseRows(expanded = expandedSet, sort = sort) }
+    val unplacedRows = remember(outline, sort, locale) { outline.unplacedRows(sort = sort) }
 
     LazyColumn(
         state = listState,

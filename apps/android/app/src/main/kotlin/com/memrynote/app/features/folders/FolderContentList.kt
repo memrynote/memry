@@ -13,6 +13,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
@@ -31,6 +32,7 @@ import com.memrynote.app.features.notes.BrowseSort
 import com.memrynote.app.features.notes.NoteRowStyle
 import com.memrynote.app.features.notes.NotesBrowseStore
 import com.memrynote.app.features.notes.browseRows
+import com.memrynote.app.features.notes.sortedNotes
 import com.memrynote.core.NoteSummary
 
 private val FAB_BOTTOM_CLEARANCE = 88.dp
@@ -68,7 +70,12 @@ internal fun FolderNodeContent(
     }
     val isDark = LocalMemryDark.current
     val accent = LocalAccentPalette.current
-    val childRows = remember(node, expandedSet, sort) { node.browseRows(expanded = expandedSet, sort = sort) }
+    val locale = LocalLocale.current.platformLocale
+    val childRows = remember(node, expandedSet, sort, locale) { node.browseRows(expanded = expandedSet, sort = sort) }
+    val directNotes =
+        remember(node, sort, grouping, locale) {
+            if (grouping == FolderNoteGrouping.NONE) node.sortedNotes(sort = sort) else emptyList()
+        }
 
     LazyColumn(
         modifier = modifier.testTag("folder.list"),
@@ -103,8 +110,7 @@ internal fun FolderNodeContent(
         }
         when (grouping) {
             FolderNoteGrouping.NONE -> {
-                val sortedNotes = sort.sorted(node.notes)
-                items(items = sortedNotes, key = { "note:${it.id}" }, contentType = { "note" }) { note ->
+                items(items = directNotes, key = { "note:${it.id}" }, contentType = { "note" }) { note ->
                     val detail =
                         if (rowStyle == NoteRowStyle.DETAILED) {
                             remember(note.id, detailsRevision, isDark, accent) { store.detail(note.id, isDark, accent) }

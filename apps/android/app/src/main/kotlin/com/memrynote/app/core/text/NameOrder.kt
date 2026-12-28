@@ -5,7 +5,13 @@ import android.icu.text.RuleBasedCollator
 import java.util.Locale
 
 object NameOrder {
-    val finder: Comparator<String> by lazy { buildFinderComparator() }
+    private data class CachedFinder(val locale: Locale, val comparator: Comparator<String>)
+
+    @Volatile
+    private var cachedFinder: CachedFinder? = null
+
+    val finder: Comparator<String> =
+        Comparator { a, b -> finderFor(Locale.getDefault()).compare(a, b) }
 
     /**
      * Pure-JVM natural/case-insensitive comparator used as fallback on JVM unit tests
@@ -14,10 +20,18 @@ object NameOrder {
     val naturalJvm: Comparator<String> =
         Comparator { left, right -> compareNatural(left, right) }
 
-    private fun buildFinderComparator(): Comparator<String> {
+    internal fun finderFor(locale: Locale = Locale.getDefault()): Comparator<String> {
+        val current = cachedFinder
+        if (current != null && current.locale == locale) return current.comparator
+        val built = buildFinderComparator(locale)
+        cachedFinder = CachedFinder(locale, built)
+        return built
+    }
+
+    private fun buildFinderComparator(locale: Locale): Comparator<String> {
         val icu =
             try {
-                val base = Collator.getInstance(Locale.getDefault()) as? RuleBasedCollator
+                val base = Collator.getInstance(locale) as? RuleBasedCollator
                 base?.cloneAsThawed()?.apply {
                     strength = Collator.SECONDARY
                     setNumericCollation(true)
