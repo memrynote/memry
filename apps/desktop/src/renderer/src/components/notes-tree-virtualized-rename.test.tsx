@@ -33,18 +33,20 @@ vi.mock('@/lib/ipc-error', () => ({
   extractErrorMessage: (_err: unknown, fallback: string) => fallback
 }))
 
-// `useOpenTarget` reads layout/activeGroupId off the state, so the stub has to
-// be a believable single-pane layout rather than an empty object. Which pane the
-// tab lands in is proved against the real reducer in
+// `useOpenTarget` reads layout/activeGroupId off `getState()`, so the stub has
+// to be a believable single-pane layout rather than an empty object. Which pane
+// the tab lands in is proved against the real reducer in
 // use-sidebar-navigation.split.test.tsx; here we only care that the rows exist
 // and are wired, in both renderers.
+const mockTabState = {
+  tabGroups: { 'pane-1': { id: 'pane-1', tabs: [], activeTabId: null } },
+  layout: { type: 'leaf', tabGroupId: 'pane-1' },
+  activeGroupId: 'pane-1'
+}
+
 vi.mock('@/contexts/tabs', () => ({
   useTabs: () => ({
-    state: {
-      tabGroups: { 'pane-1': { id: 'pane-1', tabs: [], activeTabId: null } },
-      layout: { type: 'leaf', tabGroupId: 'pane-1' },
-      activeGroupId: 'pane-1'
-    },
+    state: mockTabState,
     openTab: mocks.openTab,
     closeTab: vi.fn()
   }),
@@ -52,7 +54,8 @@ vi.mock('@/contexts/tabs', () => ({
     openTab: mocks.openTab,
     closeTab: vi.fn(),
     updateTabTitleByEntityId: vi.fn(),
-    splitView: mocks.splitView
+    splitView: mocks.splitView,
+    getState: () => mockTabState
   })
 }))
 

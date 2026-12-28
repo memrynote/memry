@@ -54,6 +54,7 @@ import { SidebarDrillDownContainer } from '@/components/sidebar/sidebar-drill-do
 import { useSelectedFolder } from '@/contexts/selected-folder-context'
 import { useSidebarRailOrder, useSidebarSectionOrder } from '@/hooks/use-sidebar-section-order'
 import { useSidebarNavigation } from '@/hooks/use-sidebar-navigation'
+import { useIsItemActive } from '@/hooks/use-is-item-active'
 import { useNavigateToPage } from '@/hooks/use-navigate-to-page'
 import { useSidebarTreeCommands } from '@/components/sidebar/use-sidebar-tree-commands'
 import { useOpenPage } from '@/hooks/use-open-target'
@@ -188,7 +189,8 @@ function AppSidebarInner({ currentPage: _currentPage, viewCounts, ...props }: Ap
   const inboxCount = useInboxBadgeCount()
 
   // Tab navigation hook
-  const { openSidebarItem, isActiveItem } = useSidebarNavigation()
+  const { openSidebarItem } = useSidebarNavigation()
+  const isActiveItem = useIsItemActive()
   const { updateTabTitleByEntityId } = useTabActions()
   // Plain opens/creations honour the "clicking a page opens a new tab"
   // preference (#1644); openSidebarItem carries it internally for its rows.

@@ -102,9 +102,19 @@ vi.mock('@/contexts/tabs', () => ({
   useTabs: () => ({
     openTab: mocks.openTab,
     state: {
-      tabGroups: { 'group-1': { tabs: [{ id: 'tab-1', ...mocks.activeTab }] } }
+      activeGroupId: 'group-1',
+      tabGroups: {
+        'group-1': { activeTabId: 'tab-1', tabs: [{ id: 'tab-1', ...mocks.activeTab }] }
+      }
     }
   }),
+  useTabSelector: (selector: (state: unknown) => unknown) =>
+    selector({
+      activeGroupId: 'group-1',
+      tabGroups: {
+        'group-1': { activeTabId: 'tab-1', tabs: [{ id: 'tab-1', ...mocks.activeTab }] }
+      }
+    }),
   useActiveTab: () => mocks.activeTab,
   useTabActions: () => ({ openTab: mocks.openTab }),
   useTabActionsOptional: () => mocks.tabActions

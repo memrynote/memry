@@ -225,7 +225,8 @@ vi.mock('@/contexts/tabs', () => ({
   SavedSettingsTabProvider: ({ children }: { children: React.ReactNode }) => <>{children}</>,
   useTabs: () => ({ openTab }),
   useTabActions: () => tabActions,
-  useActiveTab: () => ({ type: 'inbox' })
+  useActiveTab: () => ({ type: 'inbox' }),
+  useActiveTabIdentity: () => ({ type: 'inbox', entityId: '', path: '/inbox' })
 }))
 
 vi.mock('@/contexts/tabs/tabs-command-bridge', () => ({
