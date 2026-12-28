@@ -1,0 +1,104 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="reminders_channel_reminders_name">Herinneringen</string>
+    <string name="reminders_channel_inbox_name">Inbox</string>
+    <string name="reminders_notification_default">Herinnering</string>
+    <string name="reminders_notification_due">Vervalt %1$s</string>
+    <string name="reminders_notification_due_date_time">%1$s, %2$s</string>
+    <string name="reminders_notification_context_join">%1$s · %2$s</string>
+    <string name="reminders_notification_body_task">Taakherinnering</string>
+    <string name="reminders_notification_body_note">Notitieherinnering</string>
+    <string name="reminders_notification_body_journal">Dagboekherinnering</string>
+    <string name="reminders_notification_body_highlight">Herinnering voor markering</string>
+    <string name="reminders_notification_body_default">Herinnering</string>
+    <string name="reminders_notification_journal_title">Dagboekherinnering</string>
+    <string name="reminders_notification_journal_body">%1$s terugzien</string>
+    <string name="reminders_notification_action_dismiss">Negeren</string>
+    <string name="reminders_notification_action_snooze_15m">Snooze 15m</string>
+    <string name="reminders_notification_action_snooze_5m">Snooze 5m</string>
+    <string name="reminders_notification_test_title">Test reminder</string>
+    <string name="reminders_notification_test_body">This is how your Memry reminder notifications will look.</string>
+    <string name="reminders_calendar_fallback_title">Agenda</string>
+    <string name="reminders_calendar_starting_now">Starting now</string>
+    <string name="reminders_calendar_in_progress">Bezig</string>
+    <string name="reminders_calendar_all_day_today">All day today</string>
+    <string name="reminders_calendar_all_day_upcoming">All-day event</string>
+    <string name="reminders_calendar_starts_in_minutes" tools:ignore="PluralsCandidate">Starts in %1$d min</string>
+    <string name="reminders_inbox_review_body">Verwerk de items van vandaag in één rustige ronde.</string>
+    <string name="reminders_inbox_test_title">Tijd om je inbox door te nemen</string>
+    <string name="reminders_inbox_test_body">Dit is een test – zo zien je dagelijkse herinneringen eruit.</string>
+    <string name="reminders_set_title">Herinnering instellen</string>
+    <string name="reminders_edit_title">Herinnering bewerken</string>
+    <string name="reminders_save">Bewaar</string>
+    <string name="reminders_cancel">Annuleren</string>
+    <string name="reminders_ok">OK</string>
+    <string name="reminders_close">Sluit</string>
+    <string name="reminders_remind_me">Herinner me</string>
+    <string name="reminders_pick_date_time">Datum en tijd kiezen</string>
+    <string name="reminders_note_placeholder">Notitie toevoegen (optioneel)</string>
+    <string name="reminders_note_label">Notitie (optioneel)</string>
+    <string name="reminders_note_hint">Waarom stel je deze herinnering in?</string>
+    <string name="reminders_back_to_presets">Terug naar voorinstellingen</string>
+    <string name="reminders_date">Datum</string>
+    <string name="reminders_time">Tijd</string>
+    <string name="reminders_preset_later_today">Later vandaag</string>
+    <string name="reminders_preset_tomorrow">Morgen</string>
+    <string name="reminders_preset_tomorrow_detail">Morgen om 9:00</string>
+    <string name="reminders_preset_next_week">Volgende week</string>
+    <string name="reminders_preset_next_week_detail">Maandag om 9:00</string>
+    <string name="reminders_preset_in_one_month">Over 1 maand</string>
+    <string name="reminders_preset_same_day_next_month">Zelfde dag volgende maand</string>
+    <string name="reminders_snooze_tomorrow_morning">Morgenochtend</string>
+    <string name="reminders_today_at">Vandaag om %1$s</string>
+    <string name="reminders_tomorrow_at">Morgen om %1$s</string>
+    <string name="reminders_date_at">%1$s om %2$s</string>
+    <string name="reminders_open_settings">Instellingen openen</string>
+    <string name="reminders_note_section_title">Herinneringen</string>
+    <string name="reminders_note_menu_item">Herinnering</string>
+    <string name="reminders_note_add_title">Herinnering toevoegen</string>
+    <string name="reminders_note_add_button">Toevoegen</string>
+    <string name="reminders_note_remind_me_at">Herinner me om</string>
+    <string name="reminders_note_anchored_date">Ingesteld via een datum in deze notitie</string>
+    <string name="reminders_note_dismiss">Negeren</string>
+    <string name="reminders_channel_reminders_description">Herinneringen voor taken, notities en dagboek</string>
+    <string name="reminders_channel_inbox_description">Dagelijks overzicht en uitgestelde items die terugkomen</string>
+    <string name="reminders_notifications_off">Meldingen staan uit voor Memry, dus herinneringen geven geen melding op dit apparaat.</string>
+    <string name="reminders_exact_alarms_off">Herinneringen kunnen op dit apparaat te laat aankomen. Sta Wekkers en herinneringen toe voor Memry zodat ze op tijd afgaan.</string>
+    <string name="reminders_exact_alarms_action">Wekkers en herinneringen</string>
+    <plurals name="reminders_calendar_starts_in_hours" tools:ignore="ImpliedQuantity">
+        <item quantity="one">Starts in 1 hour</item>
+        <item quantity="other">Starts in %1$d hours</item>
+    </plurals>
+    <plurals name="reminders_calendar_starts_in_days" tools:ignore="ImpliedQuantity">
+        <item quantity="one">Starts in 1 day</item>
+        <item quantity="other">Starts in %1$d days</item>
+    </plurals>
+    <plurals name="reminders_inbox_review_title" tools:ignore="ImpliedQuantity">
+        <item quantity="one">Tijd om 1 item te reviewen</item>
+        <item quantity="other">Tijd om %1$d items te reviewen</item>
+    </plurals>
+    <plurals name="reminders_inbox_snooze_title" tools:ignore="ImpliedQuantity">
+        <item quantity="one">1 uitgesteld item</item>
+        <item quantity="other">%1$d uitgestelde items</item>
+    </plurals>
+    <plurals name="reminders_inbox_snooze_body" tools:ignore="ImpliedQuantity">
+        <item quantity="one">Je uitgestelde item is klaar voor review</item>
+        <item quantity="other">Je uitgestelde items zijn klaar</item>
+    </plurals>
+    <plurals name="reminders_preset_in_hours" tools:ignore="ImpliedQuantity">
+        <item quantity="one">Over 1 uur</item>
+        <item quantity="other">Over %1$d uur</item>
+    </plurals>
+    <plurals name="reminders_snooze_in_minutes">
+        <item quantity="one">Over %1$d minuut</item>
+        <item quantity="other">Over %1$d minuten</item>
+    </plurals>
+    <plurals name="reminders_snooze_in_hours" tools:ignore="ImpliedQuantity">
+        <item quantity="one">Over 1 uur</item>
+        <item quantity="other">Over %1$d uur</item>
+    </plurals>
+    <plurals name="reminders_window_limit">
+        <item quantity="one">Dit apparaat bewaart telkens de volgende %1$d herinneringen. %2$d latere wordt ingepland zodra eerdere afgaan, elke keer dat Memry wordt geopend.</item>
+        <item quantity="other">Dit apparaat bewaart telkens de volgende %1$d herinneringen. %2$d latere worden ingepland zodra eerdere afgaan, elke keer dat Memry wordt geopend.</item>
+    </plurals>
+</resources>

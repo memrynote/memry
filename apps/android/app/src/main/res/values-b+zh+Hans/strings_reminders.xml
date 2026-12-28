@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="reminders_channel_reminders_name">提醒</string>
+    <string name="reminders_channel_inbox_name">收件箱</string>
+    <string name="reminders_notification_default">提醒</string>
+    <string name="reminders_notification_due">%1$s 截止</string>
+    <string name="reminders_notification_due_date_time">%1$s, %2$s</string>
+    <string name="reminders_notification_context_join">%1$s · %2$s</string>
+    <string name="reminders_notification_body_task">任务提醒</string>
+    <string name="reminders_notification_body_note">笔记提醒</string>
+    <string name="reminders_notification_body_journal">日记提醒</string>
+    <string name="reminders_notification_body_highlight">高亮提醒</string>
+    <string name="reminders_notification_body_default">提醒到期</string>
+    <string name="reminders_notification_journal_title">日记提醒</string>
+    <string name="reminders_notification_journal_body">回顾%1$s</string>
+    <string name="reminders_notification_action_dismiss">忽略</string>
+    <string name="reminders_notification_action_snooze_15m">Snooze 15m</string>
+    <string name="reminders_notification_action_snooze_5m">Snooze 5m</string>
+    <string name="reminders_notification_test_title">Test reminder</string>
+    <string name="reminders_notification_test_body">This is how your Memry reminder notifications will look.</string>
+    <string name="reminders_calendar_fallback_title">日历</string>
+    <string name="reminders_calendar_starting_now">Starting now</string>
+    <string name="reminders_calendar_in_progress">进行中</string>
+    <string name="reminders_calendar_all_day_today">All day today</string>
+    <string name="reminders_calendar_all_day_upcoming">All-day event</string>
+    <string name="reminders_calendar_starts_in_minutes" tools:ignore="PluralsCandidate">Starts in %1$d min</string>
+    <string name="reminders_inbox_review_body">一次从容处理完今天的收集。</string>
+    <string name="reminders_inbox_test_title">该回顾你的收件箱了</string>
+    <string name="reminders_inbox_test_body">这是一条测试通知——每日回顾提醒将以这种形式显示。</string>
+    <string name="reminders_set_title">设置提醒</string>
+    <string name="reminders_edit_title">编辑提醒</string>
+    <string name="reminders_save">保存</string>
+    <string name="reminders_cancel">取消</string>
+    <string name="reminders_ok">好</string>
+    <string name="reminders_close">关闭</string>
+    <string name="reminders_remind_me">提醒我</string>
+    <string name="reminders_pick_date_time">选择日期和时间</string>
+    <string name="reminders_note_placeholder">添加备注（可选）</string>
+    <string name="reminders_note_label">备注（可选）</string>
+    <string name="reminders_note_hint">为什么要设置这个提醒？</string>
+    <string name="reminders_back_to_presets">返回预设</string>
+    <string name="reminders_date">日期</string>
+    <string name="reminders_time">时间</string>
+    <string name="reminders_preset_later_today">今天晚些时候</string>
+    <string name="reminders_preset_tomorrow">明天</string>
+    <string name="reminders_preset_tomorrow_detail">明天上午 9 点</string>
+    <string name="reminders_preset_next_week">下周</string>
+    <string name="reminders_preset_next_week_detail">周一上午 9 点</string>
+    <string name="reminders_preset_in_one_month">1 个月后</string>
+    <string name="reminders_preset_same_day_next_month">下个月的同一天</string>
+    <string name="reminders_snooze_tomorrow_morning">明天早上</string>
+    <string name="reminders_today_at">今天 %1$s</string>
+    <string name="reminders_tomorrow_at">明天 %1$s</string>
+    <string name="reminders_date_at">%1$s %2$s</string>
+    <string name="reminders_open_settings">打开设置</string>
+    <string name="reminders_note_section_title">提醒</string>
+    <string name="reminders_note_menu_item">提醒</string>
+    <string name="reminders_note_add_title">添加提醒</string>
+    <string name="reminders_note_add_button">添加</string>
+    <string name="reminders_note_remind_me_at">提醒时间</string>
+    <string name="reminders_note_anchored_date">由此笔记中的日期设置</string>
+    <string name="reminders_note_dismiss">忽略</string>
+    <string name="reminders_channel_reminders_description">任务、笔记和日记提醒</string>
+    <string name="reminders_channel_inbox_description">每日整理以及重新回到收件箱的延后项目</string>
+    <string name="reminders_notifications_off">Memry 的通知已关闭，因此提醒不会在此设备上弹出。</string>
+    <string name="reminders_exact_alarms_off">此设备上的提醒可能会延迟到达。请为 Memry 允许“闹钟和提醒”权限，以便准时提醒。</string>
+    <string name="reminders_exact_alarms_action">闹钟和提醒</string>
+    <plurals name="reminders_calendar_starts_in_hours" tools:ignore="ImpliedQuantity">
+        <item quantity="other">Starts in %1$d hours</item>
+    </plurals>
+    <plurals name="reminders_calendar_starts_in_days" tools:ignore="ImpliedQuantity">
+        <item quantity="other">Starts in %1$d days</item>
+    </plurals>
+    <plurals name="reminders_inbox_review_title" tools:ignore="ImpliedQuantity">
+        <item quantity="other">该回顾 %1$d 项了</item>
+    </plurals>
+    <plurals name="reminders_inbox_snooze_title" tools:ignore="ImpliedQuantity">
+        <item quantity="other">%1$d 个已延后项</item>
+    </plurals>
+    <plurals name="reminders_inbox_snooze_body" tools:ignore="ImpliedQuantity">
+        <item quantity="other">你延后的项目已就绪</item>
+    </plurals>
+    <plurals name="reminders_preset_in_hours" tools:ignore="ImpliedQuantity">
+        <item quantity="other">%1$d 小时后</item>
+    </plurals>
+    <plurals name="reminders_snooze_in_minutes">
+        <item quantity="other">%1$d 分钟后</item>
+    </plurals>
+    <plurals name="reminders_snooze_in_hours" tools:ignore="ImpliedQuantity">
+        <item quantity="other">%1$d 小时后</item>
+    </plurals>
+    <plurals name="reminders_window_limit">
+        <item quantity="other">此设备一次保留接下来的 %1$d 个提醒。之后的 %2$d 个提醒会在前面的提醒触发后、每次打开 Memry 时安排。</item>
+    </plurals>
+</resources>

@@ -90,6 +90,8 @@ class DevicePrefs(
         val telemetryLastExitTimestamp: Preferences.Key<Long> = longPreferencesKey("telemetry.lastExitTimestamp")
         val debugTelemetry: Preferences.Key<Boolean> = booleanPreferencesKey("debug.telemetry")
         val captureCameraAsked: Preferences.Key<Boolean> = booleanPreferencesKey("capture.cameraAsked")
+        val remindersNotificationsAsked: Preferences.Key<Boolean> =
+            booleanPreferencesKey("reminders.notificationsAsked")
         val encryptionKeyConfirmed: Preferences.Key<Boolean> = booleanPreferencesKey("encryptionKey.confirmed")
         val encryptionKeyVerifier: Preferences.Key<String> = stringPreferencesKey("encryptionKey.verifier")
         val encryptionKeyAccountEmail: Preferences.Key<String> = stringPreferencesKey("encryptionKey.accountEmail")

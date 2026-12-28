@@ -1,5 +1,6 @@
 package com.memrynote.app.app
 
+import android.text.format.DateFormat
 import androidx.annotation.MainThread
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -27,6 +28,17 @@ import com.memrynote.app.features.notes.page.SearchFindRequests
 import com.memrynote.app.features.notes.page.VaultLinkIndexStore
 import com.memrynote.app.features.notes.registerNotesFeature
 import com.memrynote.app.features.notes.registerNotesNavigatorDestinations
+import com.memrynote.app.features.notes.reminders.registerNoteRemindersSlots
+import com.memrynote.app.features.reminders.AndroidReminderNotificationStrings
+import com.memrynote.app.features.reminders.CoreReminderSettingsSource
+import com.memrynote.app.features.reminders.InboxNotifications
+import com.memrynote.app.features.reminders.ReminderActionStore
+import com.memrynote.app.features.reminders.ReminderNotificationStrings
+import com.memrynote.app.features.reminders.ReminderScheduler
+import com.memrynote.app.features.reminders.ReminderSettingsSource
+import com.memrynote.app.features.reminders.TasksStoreReminderActionStore
+import com.memrynote.app.features.reminders.startReminderScheduling
+import com.memrynote.app.features.settings.AppFeature
 import com.memrynote.app.features.settings.AttachmentDownload
 import com.memrynote.app.features.sync.AttachmentRedriver
 import com.memrynote.app.features.sync.BackgroundTasks
@@ -50,6 +62,7 @@ import com.memrynote.core.Reachable
 import com.memrynote.core.Vault
 import com.memrynote.core.VaultSummary
 import java.io.File
+import java.time.Clock
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -81,7 +94,8 @@ class VaultGraph(
     syncTelemetryProvider: () -> SyncTelemetry = { app.syncTelemetry },
     syncLog: Log = Log.sync,
     coreLog: Log = Log.core,
-    private val wireLifecycleTriggers: Boolean = filler != null || phaseFlow != null || reachabilityFlow != null
+    private val wireLifecycleTriggers: Boolean = filler != null || phaseFlow != null || reachabilityFlow != null,
+    private val wireReminderScheduling: Boolean = app.isStarted
 ) : AutoCloseable {
     val vaultId: String
         get() = summary.id
@@ -274,6 +288,49 @@ class VaultGraph(
     val tasksInitFailure: UserFacingError?
         get() = tasksHandle.second
 
+    val reminderNotificationStrings: ReminderNotificationStrings by lazy {
+        AndroidReminderNotificationStrings(app.appContext)
+    }
+
+    val reminderSettingsSource: ReminderSettingsSource by lazy {
+        CoreReminderSettingsSource(
+            vault = vault,
+            store = app.secureStore,
+            executor = app.executor,
+            mapping = errorMappingProvider,
+            log = coreLog
+        )
+    }
+
+    val reminderScheduler: ReminderScheduler by lazy {
+        ReminderScheduler(
+            due = { tasksStore?.read { it.dueReminders(null) } },
+            center = app.notificationCenter,
+            access = app.notificationAccess,
+            tasksOn = { app.localSettings.isOn(AppFeature.TASKS) },
+            clock = Clock.systemDefaultZone(),
+            scope = scope,
+            vaultId = vaultId,
+            settings = reminderSettingsSource,
+            strings = reminderNotificationStrings,
+            is24HourProvider = { DateFormat.is24HourFormat(app.appContext) }
+        )
+    }
+
+    val inboxNotifications: InboxNotifications by lazy {
+        InboxNotifications(
+            center = app.notificationCenter,
+            access = app.notificationAccess,
+            clock = Clock.systemDefaultZone(),
+            scope = scope,
+            vaultId = vaultId,
+            strings = reminderNotificationStrings
+        )
+    }
+
+    internal val reminderActionStore: ReminderActionStore?
+        get() = tasksStore?.let(::TasksStoreReminderActionStore)
+
     val navigator: ShellNavigator by lazy {
         ShellNavigator(
             snapshot = app.launchSnapshot,
@@ -290,7 +347,11 @@ class VaultGraph(
 
     init {
         registerNotesFeature(this)
+        registerNoteRemindersSlots(this)
         registerTasksFeature(this)
+        if (wireReminderScheduling) {
+            startReminderScheduling(this)
+        }
         workScheduler?.enqueuePeriodic()
         if (wireLifecycleTriggers) {
             startVaultSyncWiring()

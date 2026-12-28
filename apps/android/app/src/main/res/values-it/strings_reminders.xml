@@ -1,0 +1,113 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="reminders_channel_reminders_name">Promemoria</string>
+    <string name="reminders_channel_inbox_name">Posta in arrivo</string>
+    <string name="reminders_notification_default">Promemoria</string>
+    <string name="reminders_notification_due">Scade %1$s</string>
+    <string name="reminders_notification_due_date_time">%1$s, %2$s</string>
+    <string name="reminders_notification_context_join">%1$s · %2$s</string>
+    <string name="reminders_notification_body_task">Promemoria dell\'attività</string>
+    <string name="reminders_notification_body_note">Promemoria della nota</string>
+    <string name="reminders_notification_body_journal">Promemoria del diario</string>
+    <string name="reminders_notification_body_highlight">Promemoria dell\'evidenziazione</string>
+    <string name="reminders_notification_body_default">Promemoria</string>
+    <string name="reminders_notification_journal_title">Promemoria del diario</string>
+    <string name="reminders_notification_journal_body">Rivedi %1$s</string>
+    <string name="reminders_notification_action_dismiss">Ignora</string>
+    <string name="reminders_notification_action_snooze_15m">Snooze 15m</string>
+    <string name="reminders_notification_action_snooze_5m">Snooze 5m</string>
+    <string name="reminders_notification_test_title">Test reminder</string>
+    <string name="reminders_notification_test_body">This is how your Memry reminder notifications will look.</string>
+    <string name="reminders_calendar_fallback_title">Calendario</string>
+    <string name="reminders_calendar_starting_now">Starting now</string>
+    <string name="reminders_calendar_in_progress">In corso</string>
+    <string name="reminders_calendar_all_day_today">All day today</string>
+    <string name="reminders_calendar_all_day_upcoming">All-day event</string>
+    <string name="reminders_calendar_starts_in_minutes" tools:ignore="PluralsCandidate">Starts in %1$d min</string>
+    <string name="reminders_inbox_review_body">Elabora le catture di oggi in un unico passaggio tranquillo.</string>
+    <string name="reminders_inbox_test_title">È ora di rivedere la posta in arrivo</string>
+    <string name="reminders_inbox_test_body">Questa è una prova: i tuoi promemoria di revisione giornaliera avranno questo aspetto.</string>
+    <string name="reminders_set_title">Imposta promemoria</string>
+    <string name="reminders_edit_title">Modifica promemoria</string>
+    <string name="reminders_save">Salva</string>
+    <string name="reminders_cancel">Annulla</string>
+    <string name="reminders_ok">OK</string>
+    <string name="reminders_close">Chiudi</string>
+    <string name="reminders_remind_me">Ricordamelo</string>
+    <string name="reminders_pick_date_time">Scegli data e ora</string>
+    <string name="reminders_note_placeholder">Aggiungi una nota (facoltativa)</string>
+    <string name="reminders_note_label">Nota (facoltativa)</string>
+    <string name="reminders_note_hint">Perché stai impostando questo promemoria?</string>
+    <string name="reminders_back_to_presets">Torna alle preimpostazioni</string>
+    <string name="reminders_date">Data</string>
+    <string name="reminders_time">Ora</string>
+    <string name="reminders_preset_later_today">Più tardi oggi</string>
+    <string name="reminders_preset_tomorrow">Domani</string>
+    <string name="reminders_preset_tomorrow_detail">Domani alle 9</string>
+    <string name="reminders_preset_next_week">Settimana prossima</string>
+    <string name="reminders_preset_next_week_detail">Lunedì alle 9</string>
+    <string name="reminders_preset_in_one_month">Tra 1 mese</string>
+    <string name="reminders_preset_same_day_next_month">Stesso giorno del mese prossimo</string>
+    <string name="reminders_snooze_tomorrow_morning">Domani mattina</string>
+    <string name="reminders_today_at">Oggi alle %1$s</string>
+    <string name="reminders_tomorrow_at">Domani alle %1$s</string>
+    <string name="reminders_date_at">%1$s alle %2$s</string>
+    <string name="reminders_open_settings">Apri Impostazioni</string>
+    <string name="reminders_note_section_title">Promemoria</string>
+    <string name="reminders_note_menu_item">Promemoria</string>
+    <string name="reminders_note_add_title">Aggiungi un promemoria</string>
+    <string name="reminders_note_add_button">Aggiungi</string>
+    <string name="reminders_note_remind_me_at">Ricordamelo alle</string>
+    <string name="reminders_note_anchored_date">Impostato da una data in questa nota</string>
+    <string name="reminders_note_dismiss">Ignora</string>
+    <string name="reminders_channel_reminders_description">Promemoria per attività, note e diario</string>
+    <string name="reminders_channel_inbox_description">Revisione giornaliera ed elementi posticipati in ritorno</string>
+    <string name="reminders_notifications_off">Le notifiche per Memry sono disattivate, quindi i promemoria non avviseranno su questo dispositivo.</string>
+    <string name="reminders_exact_alarms_off">I promemoria potrebbero arrivare in ritardo su questo dispositivo. Consenti Sveglie e promemoria per Memry affinché avvisino in orario.</string>
+    <string name="reminders_exact_alarms_action">Sveglie e promemoria</string>
+    <plurals name="reminders_calendar_starts_in_hours" tools:ignore="ImpliedQuantity">
+        <item quantity="one">Starts in 1 hour</item>
+        <item quantity="many">Starts in %1$d hours</item>
+        <item quantity="other">Starts in %1$d hours</item>
+    </plurals>
+    <plurals name="reminders_calendar_starts_in_days" tools:ignore="ImpliedQuantity">
+        <item quantity="one">Starts in 1 day</item>
+        <item quantity="many">Starts in %1$d days</item>
+        <item quantity="other">Starts in %1$d days</item>
+    </plurals>
+    <plurals name="reminders_inbox_review_title" tools:ignore="ImpliedQuantity">
+        <item quantity="one">È ora di rivedere 1 elemento</item>
+        <item quantity="many">È ora di rivedere %1$d elementi</item>
+        <item quantity="other">È ora di rivedere %1$d elementi</item>
+    </plurals>
+    <plurals name="reminders_inbox_snooze_title" tools:ignore="ImpliedQuantity">
+        <item quantity="one">1 elemento posticipato</item>
+        <item quantity="many">%1$d elementi posticipati</item>
+        <item quantity="other">%1$d elementi posticipati</item>
+    </plurals>
+    <plurals name="reminders_inbox_snooze_body" tools:ignore="ImpliedQuantity">
+        <item quantity="one">L\'elemento posticipato è pronto per la revisione</item>
+        <item quantity="many">Gli elementi posticipati sono pronti</item>
+        <item quantity="other">Gli elementi posticipati sono pronti</item>
+    </plurals>
+    <plurals name="reminders_preset_in_hours" tools:ignore="ImpliedQuantity">
+        <item quantity="one">Tra 1 ora</item>
+        <item quantity="many">Tra %1$d ore</item>
+        <item quantity="other">Tra %1$d ore</item>
+    </plurals>
+    <plurals name="reminders_snooze_in_minutes">
+        <item quantity="one">Tra %1$d minuto</item>
+        <item quantity="many">Tra %1$d minuti</item>
+        <item quantity="other">Tra %1$d minuti</item>
+    </plurals>
+    <plurals name="reminders_snooze_in_hours" tools:ignore="ImpliedQuantity">
+        <item quantity="one">Tra 1 ora</item>
+        <item quantity="many">Tra %1$d ore</item>
+        <item quantity="other">Tra %1$d ore</item>
+    </plurals>
+    <plurals name="reminders_window_limit">
+        <item quantity="one">Questo dispositivo gestisce i prossimi %1$d promemoria alla volta. %2$d successivo viene programmato man mano che i precedenti scattano, ogni volta che apri Memry.</item>
+        <item quantity="many">Questo dispositivo gestisce i prossimi %1$d promemoria alla volta. %2$d successivi vengono programmati man mano che i precedenti scattano, ogni volta che apri Memry.</item>
+        <item quantity="other">Questo dispositivo gestisce i prossimi %1$d promemoria alla volta. %2$d successivi vengono programmati man mano che i precedenti scattano, ogni volta che apri Memry.</item>
+    </plurals>
+</resources>

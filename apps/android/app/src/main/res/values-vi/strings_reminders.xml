@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="reminders_channel_reminders_name">Lời nhắc</string>
+    <string name="reminders_channel_inbox_name">Hộp thư đến</string>
+    <string name="reminders_notification_default">Lời nhắc</string>
+    <string name="reminders_notification_due">Đến hạn %1$s</string>
+    <string name="reminders_notification_due_date_time">%1$s, %2$s</string>
+    <string name="reminders_notification_context_join">%1$s · %2$s</string>
+    <string name="reminders_notification_body_task">Lời nhắc công việc</string>
+    <string name="reminders_notification_body_note">Lời nhắc ghi chú</string>
+    <string name="reminders_notification_body_journal">Lời nhắc nhật ký</string>
+    <string name="reminders_notification_body_highlight">Lời nhắc đoạn tô sáng</string>
+    <string name="reminders_notification_body_default">Đến giờ nhắc</string>
+    <string name="reminders_notification_journal_title">Lời nhắc nhật ký</string>
+    <string name="reminders_notification_journal_body">Xem lại %1$s</string>
+    <string name="reminders_notification_action_dismiss">Bỏ qua</string>
+    <string name="reminders_notification_action_snooze_15m">Snooze 15m</string>
+    <string name="reminders_notification_action_snooze_5m">Snooze 5m</string>
+    <string name="reminders_notification_test_title">Test reminder</string>
+    <string name="reminders_notification_test_body">This is how your Memry reminder notifications will look.</string>
+    <string name="reminders_calendar_fallback_title">Lịch</string>
+    <string name="reminders_calendar_starting_now">Starting now</string>
+    <string name="reminders_calendar_in_progress">Đang thực hiện</string>
+    <string name="reminders_calendar_all_day_today">All day today</string>
+    <string name="reminders_calendar_all_day_upcoming">All-day event</string>
+    <string name="reminders_calendar_starts_in_minutes" tools:ignore="PluralsCandidate">Starts in %1$d min</string>
+    <string name="reminders_inbox_review_body">Xử lý các mục ghi lại hôm nay trong một lượt nhẹ nhàng.</string>
+    <string name="reminders_inbox_test_title">Đã đến lúc xem lại hộp thư đến</string>
+    <string name="reminders_inbox_test_body">Đây là bản thử — lời nhắc xem lại hằng ngày của bạn sẽ trông như thế này.</string>
+    <string name="reminders_set_title">Đặt lời nhắc</string>
+    <string name="reminders_edit_title">Chỉnh sửa lời nhắc</string>
+    <string name="reminders_save">Lưu</string>
+    <string name="reminders_cancel">Hủy</string>
+    <string name="reminders_ok">OK</string>
+    <string name="reminders_close">Đóng</string>
+    <string name="reminders_remind_me">Nhắc tôi</string>
+    <string name="reminders_pick_date_time">Chọn ngày &amp; giờ</string>
+    <string name="reminders_note_placeholder">Thêm ghi chú (tùy chọn)</string>
+    <string name="reminders_note_label">Ghi chú (tùy chọn)</string>
+    <string name="reminders_note_hint">Vì sao bạn đặt lời nhắc này?</string>
+    <string name="reminders_back_to_presets">Quay lại tùy chọn có sẵn</string>
+    <string name="reminders_date">Ngày</string>
+    <string name="reminders_time">Giờ</string>
+    <string name="reminders_preset_later_today">Cuối ngày hôm nay</string>
+    <string name="reminders_preset_tomorrow">Ngày mai</string>
+    <string name="reminders_preset_tomorrow_detail">Ngày mai lúc 9 giờ sáng</string>
+    <string name="reminders_preset_next_week">Tuần tới</string>
+    <string name="reminders_preset_next_week_detail">Thứ Hai lúc 9 giờ sáng</string>
+    <string name="reminders_preset_in_one_month">Sau 1 tháng</string>
+    <string name="reminders_preset_same_day_next_month">Cùng ngày tháng sau</string>
+    <string name="reminders_snooze_tomorrow_morning">Sáng mai</string>
+    <string name="reminders_today_at">Hôm nay lúc %1$s</string>
+    <string name="reminders_tomorrow_at">Ngày mai lúc %1$s</string>
+    <string name="reminders_date_at">%1$s lúc %2$s</string>
+    <string name="reminders_open_settings">Mở cài đặt</string>
+    <string name="reminders_note_section_title">Lời nhắc</string>
+    <string name="reminders_note_menu_item">Lời nhắc</string>
+    <string name="reminders_note_add_title">Thêm lời nhắc</string>
+    <string name="reminders_note_add_button">Thêm</string>
+    <string name="reminders_note_remind_me_at">Nhắc tôi lúc</string>
+    <string name="reminders_note_anchored_date">Được đặt theo một ngày trong ghi chú này</string>
+    <string name="reminders_note_dismiss">Bỏ qua</string>
+    <string name="reminders_channel_reminders_description">Lời nhắc công việc, ghi chú và nhật ký</string>
+    <string name="reminders_channel_inbox_description">Xem lại hằng ngày và các mục đã tạm ẩn quay trở lại</string>
+    <string name="reminders_notifications_off">Thông báo đã tắt cho Memry nên lời nhắc sẽ không báo trên thiết bị này.</string>
+    <string name="reminders_exact_alarms_off">Lời nhắc có thể đến trễ trên thiết bị này. Hãy cho phép Báo thức &amp; lời nhắc cho Memry để báo đúng giờ.</string>
+    <string name="reminders_exact_alarms_action">Báo thức &amp; lời nhắc</string>
+    <plurals name="reminders_calendar_starts_in_hours" tools:ignore="ImpliedQuantity">
+        <item quantity="other">Starts in %1$d hours</item>
+    </plurals>
+    <plurals name="reminders_calendar_starts_in_days" tools:ignore="ImpliedQuantity">
+        <item quantity="other">Starts in %1$d days</item>
+    </plurals>
+    <plurals name="reminders_inbox_review_title" tools:ignore="ImpliedQuantity">
+        <item quantity="other">Đến lúc xem lại %1$d mục</item>
+    </plurals>
+    <plurals name="reminders_inbox_snooze_title" tools:ignore="ImpliedQuantity">
+        <item quantity="other">%1$d mục đã tạm ẩn</item>
+    </plurals>
+    <plurals name="reminders_inbox_snooze_body" tools:ignore="ImpliedQuantity">
+        <item quantity="other">Các mục đã tạm ẩn của bạn đã sẵn sàng</item>
+    </plurals>
+    <plurals name="reminders_preset_in_hours" tools:ignore="ImpliedQuantity">
+        <item quantity="other">Sau %1$d giờ</item>
+    </plurals>
+    <plurals name="reminders_snooze_in_minutes">
+        <item quantity="other">Sau %1$d phút</item>
+    </plurals>
+    <plurals name="reminders_snooze_in_hours" tools:ignore="ImpliedQuantity">
+        <item quantity="other">Sau %1$d giờ</item>
+    </plurals>
+    <plurals name="reminders_window_limit">
+        <item quantity="other">Thiết bị này giữ tối đa %1$d lời nhắc tiếp theo cùng lúc. %2$d lời nhắc sau đó sẽ được lên lịch khi các lời nhắc trước đó báo, mỗi khi Memry mở.</item>
+    </plurals>
+</resources>

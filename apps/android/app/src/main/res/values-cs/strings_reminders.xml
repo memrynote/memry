@@ -1,0 +1,122 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="reminders_channel_reminders_name">Připomenutí</string>
+    <string name="reminders_channel_inbox_name">Doručené</string>
+    <string name="reminders_notification_default">Připomenutí</string>
+    <string name="reminders_notification_due">Termín: %1$s</string>
+    <string name="reminders_notification_due_date_time">%1$s, %2$s</string>
+    <string name="reminders_notification_context_join">%1$s · %2$s</string>
+    <string name="reminders_notification_body_task">Připomenutí úkolu</string>
+    <string name="reminders_notification_body_note">Připomenutí poznámky</string>
+    <string name="reminders_notification_body_journal">Připomenutí deníku</string>
+    <string name="reminders_notification_body_highlight">Připomenutí zvýraznění</string>
+    <string name="reminders_notification_body_default">Připomenutí</string>
+    <string name="reminders_notification_journal_title">Připomenutí deníku</string>
+    <string name="reminders_notification_journal_body">Připomenout %1$s</string>
+    <string name="reminders_notification_action_dismiss">Zavřít</string>
+    <string name="reminders_notification_action_snooze_15m">Snooze 15m</string>
+    <string name="reminders_notification_action_snooze_5m">Snooze 5m</string>
+    <string name="reminders_notification_test_title">Test reminder</string>
+    <string name="reminders_notification_test_body">This is how your Memry reminder notifications will look.</string>
+    <string name="reminders_calendar_fallback_title">Kalendář</string>
+    <string name="reminders_calendar_starting_now">Starting now</string>
+    <string name="reminders_calendar_in_progress">Probíhá</string>
+    <string name="reminders_calendar_all_day_today">All day today</string>
+    <string name="reminders_calendar_all_day_upcoming">All-day event</string>
+    <string name="reminders_calendar_starts_in_minutes" tools:ignore="PluralsCandidate">Starts in %1$d min</string>
+    <string name="reminders_inbox_review_body">Zpracujte dnešní záznamy v jednom klidném průchodu.</string>
+    <string name="reminders_inbox_test_title">Čas projít Doručené</string>
+    <string name="reminders_inbox_test_body">Toto je test – takto budou vypadat vaše připomenutí denní kontroly.</string>
+    <string name="reminders_set_title">Nastavit připomenutí</string>
+    <string name="reminders_edit_title">Upravit připomenutí</string>
+    <string name="reminders_save">Uložit</string>
+    <string name="reminders_cancel">Zrušit</string>
+    <string name="reminders_ok">OK</string>
+    <string name="reminders_close">Zavřít</string>
+    <string name="reminders_remind_me">Připomenout</string>
+    <string name="reminders_pick_date_time">Vybrat datum a čas</string>
+    <string name="reminders_note_placeholder">Přidat poznámku (volitelné)</string>
+    <string name="reminders_note_label">Poznámka (volitelné)</string>
+    <string name="reminders_note_hint">Proč nastavujete toto připomenutí?</string>
+    <string name="reminders_back_to_presets">Zpět k předvolbám</string>
+    <string name="reminders_date">Datum</string>
+    <string name="reminders_time">Čas</string>
+    <string name="reminders_preset_later_today">Později dnes</string>
+    <string name="reminders_preset_tomorrow">Zítra</string>
+    <string name="reminders_preset_tomorrow_detail">Zítra v 9:00</string>
+    <string name="reminders_preset_next_week">Příští týden</string>
+    <string name="reminders_preset_next_week_detail">Pondělí v 9:00</string>
+    <string name="reminders_preset_in_one_month">Za 1 měsíc</string>
+    <string name="reminders_preset_same_day_next_month">Stejný den příští měsíc</string>
+    <string name="reminders_snooze_tomorrow_morning">Zítra ráno</string>
+    <string name="reminders_today_at">Dnes v %1$s</string>
+    <string name="reminders_tomorrow_at">Zítra v %1$s</string>
+    <string name="reminders_date_at">%1$s v %2$s</string>
+    <string name="reminders_open_settings">Otevřít Nastavení</string>
+    <string name="reminders_note_section_title">Připomenutí</string>
+    <string name="reminders_note_menu_item">Připomenutí</string>
+    <string name="reminders_note_add_title">Přidat připomínku</string>
+    <string name="reminders_note_add_button">Přidat</string>
+    <string name="reminders_note_remind_me_at">Připomenout v</string>
+    <string name="reminders_note_anchored_date">Nastaveno podle data v této poznámce</string>
+    <string name="reminders_note_dismiss">Zavřít</string>
+    <string name="reminders_channel_reminders_description">Připomínky úkolů, poznámek a deníku</string>
+    <string name="reminders_channel_inbox_description">Denní přehled a vracející se odložené položky</string>
+    <string name="reminders_notifications_off">Oznámení jsou pro Memry vypnutá, takže připomínky na tomto zařízení nebudou upozorňovat.</string>
+    <string name="reminders_exact_alarms_off">Připomínky mohou na tomto zařízení přicházet pozdě. Povolte pro Memry Budíky a připomenutí, aby chodily včas.</string>
+    <string name="reminders_exact_alarms_action">Budíky a připomenutí</string>
+    <plurals name="reminders_calendar_starts_in_hours" tools:ignore="ImpliedQuantity">
+        <item quantity="one">Starts in 1 hour</item>
+        <item quantity="few">Starts in %1$d hours</item>
+        <item quantity="many">Starts in %1$d hours</item>
+        <item quantity="other">Starts in %1$d hours</item>
+    </plurals>
+    <plurals name="reminders_calendar_starts_in_days" tools:ignore="ImpliedQuantity">
+        <item quantity="one">Starts in 1 day</item>
+        <item quantity="few">Starts in %1$d days</item>
+        <item quantity="many">Starts in %1$d days</item>
+        <item quantity="other">Starts in %1$d days</item>
+    </plurals>
+    <plurals name="reminders_inbox_review_title" tools:ignore="ImpliedQuantity">
+        <item quantity="one">Čas zkontrolovat 1 položku</item>
+        <item quantity="few">Čas zkontrolovat %1$d položky</item>
+        <item quantity="many">Čas zkontrolovat %1$d položek</item>
+        <item quantity="other">Čas zkontrolovat %1$d položek</item>
+    </plurals>
+    <plurals name="reminders_inbox_snooze_title" tools:ignore="ImpliedQuantity">
+        <item quantity="one">1 odložená položka</item>
+        <item quantity="few">%1$d odložené položky</item>
+        <item quantity="many">%1$d odložených položek</item>
+        <item quantity="other">%1$d odložených položek</item>
+    </plurals>
+    <plurals name="reminders_inbox_snooze_body" tools:ignore="ImpliedQuantity">
+        <item quantity="one">Vaše odložená položka je připravena ke kontrole</item>
+        <item quantity="few">Vaše odložené položky jsou připraveny</item>
+        <item quantity="many">Vaše odložené položky jsou připraveny</item>
+        <item quantity="other">Vaše odložené položky jsou připraveny</item>
+    </plurals>
+    <plurals name="reminders_preset_in_hours" tools:ignore="ImpliedQuantity">
+        <item quantity="one">Za 1 hodinu</item>
+        <item quantity="few">Za %1$d hodiny</item>
+        <item quantity="many">Za %1$d hodin</item>
+        <item quantity="other">Za %1$d hodin</item>
+    </plurals>
+    <plurals name="reminders_snooze_in_minutes">
+        <item quantity="one">Za %1$d minutu</item>
+        <item quantity="few">Za %1$d minuty</item>
+        <item quantity="many">Za %1$d minut</item>
+        <item quantity="other">Za %1$d minut</item>
+    </plurals>
+    <plurals name="reminders_snooze_in_hours" tools:ignore="ImpliedQuantity">
+        <item quantity="one">Za 1 hodinu</item>
+        <item quantity="few">Za %1$d hodiny</item>
+        <item quantity="many">Za %1$d hodin</item>
+        <item quantity="other">Za %1$d hodin</item>
+    </plurals>
+    <plurals name="reminders_window_limit">
+        <item quantity="one">Toto zařízení drží vždy nejbližších %1$d připomínek. %2$d pozdější se naplánuje po spuštění dřívějších při každém otevření Memry.</item>
+        <item quantity="few">Toto zařízení drží vždy nejbližších %1$d připomínek. %2$d pozdějších se naplánuje po spuštění dřívějších při každém otevření Memry.</item>
+        <item quantity="many">Toto zařízení drží vždy nejbližších %1$d připomínek. %2$d pozdějších se naplánuje po spuštění dřívějších při každém otevření Memry.</item>
+        <item quantity="other">Toto zařízení drží vždy nejbližších %1$d připomínek. %2$d pozdějších se naplánuje po spuštění dřívějších při každém otevření Memry.</item>
+    </plurals>
+</resources>

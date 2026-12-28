@@ -1,0 +1,113 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="reminders_channel_reminders_name">Mementouri</string>
+    <string name="reminders_channel_inbox_name">Inbox</string>
+    <string name="reminders_notification_default">Memento</string>
+    <string name="reminders_notification_due">Termen: %1$s</string>
+    <string name="reminders_notification_due_date_time">%1$s, %2$s</string>
+    <string name="reminders_notification_context_join">%1$s · %2$s</string>
+    <string name="reminders_notification_body_task">Memento pentru sarcină</string>
+    <string name="reminders_notification_body_note">Memento pentru notiță</string>
+    <string name="reminders_notification_body_journal">Memento pentru jurnal</string>
+    <string name="reminders_notification_body_highlight">Memento pentru evidențiere</string>
+    <string name="reminders_notification_body_default">A sosit un memento</string>
+    <string name="reminders_notification_journal_title">Memento pentru jurnal</string>
+    <string name="reminders_notification_journal_body">Revezi %1$s</string>
+    <string name="reminders_notification_action_dismiss">Închide</string>
+    <string name="reminders_notification_action_snooze_15m">Snooze 15m</string>
+    <string name="reminders_notification_action_snooze_5m">Snooze 5m</string>
+    <string name="reminders_notification_test_title">Test reminder</string>
+    <string name="reminders_notification_test_body">This is how your Memry reminder notifications will look.</string>
+    <string name="reminders_calendar_fallback_title">Calendar</string>
+    <string name="reminders_calendar_starting_now">Starting now</string>
+    <string name="reminders_calendar_in_progress">În curs</string>
+    <string name="reminders_calendar_all_day_today">All day today</string>
+    <string name="reminders_calendar_all_day_upcoming">All-day event</string>
+    <string name="reminders_calendar_starts_in_minutes" tools:ignore="PluralsCandidate">Starts in %1$d min</string>
+    <string name="reminders_inbox_review_body">Procesați capturile de azi într-o singură trecere liniștită.</string>
+    <string name="reminders_inbox_test_title">Este timpul să revizuiți inboxul</string>
+    <string name="reminders_inbox_test_body">Acesta este un test – așa vor arăta mementourile zilnice pentru revizuire.</string>
+    <string name="reminders_set_title">Setează un memento</string>
+    <string name="reminders_edit_title">Editează mementoul</string>
+    <string name="reminders_save">Salvează</string>
+    <string name="reminders_cancel">Anulează</string>
+    <string name="reminders_ok">OK</string>
+    <string name="reminders_close">Închide</string>
+    <string name="reminders_remind_me">Amintește-mi</string>
+    <string name="reminders_pick_date_time">Alege data și ora</string>
+    <string name="reminders_note_placeholder">Adaugă o notiță (opțional)</string>
+    <string name="reminders_note_label">Notiță (opțional)</string>
+    <string name="reminders_note_hint">De ce setați acest memento?</string>
+    <string name="reminders_back_to_presets">Înapoi la presetări</string>
+    <string name="reminders_date">Dată</string>
+    <string name="reminders_time">Oră</string>
+    <string name="reminders_preset_later_today">Mai târziu astăzi</string>
+    <string name="reminders_preset_tomorrow">Mâine</string>
+    <string name="reminders_preset_tomorrow_detail">Mâine la 9:00</string>
+    <string name="reminders_preset_next_week">Săptămâna viitoare</string>
+    <string name="reminders_preset_next_week_detail">Luni la 9:00</string>
+    <string name="reminders_preset_in_one_month">Peste 1 lună</string>
+    <string name="reminders_preset_same_day_next_month">Aceeași zi luna viitoare</string>
+    <string name="reminders_snooze_tomorrow_morning">Mâine dimineață</string>
+    <string name="reminders_today_at">Astăzi la %1$s</string>
+    <string name="reminders_tomorrow_at">Mâine la %1$s</string>
+    <string name="reminders_date_at">%1$s la %2$s</string>
+    <string name="reminders_open_settings">Deschide Setări</string>
+    <string name="reminders_note_section_title">Mementouri</string>
+    <string name="reminders_note_menu_item">Memento</string>
+    <string name="reminders_note_add_title">Adaugă un memento</string>
+    <string name="reminders_note_add_button">Adaugă</string>
+    <string name="reminders_note_remind_me_at">Amintește-mi la</string>
+    <string name="reminders_note_anchored_date">Setat de o dată din această notiță</string>
+    <string name="reminders_note_dismiss">Închide</string>
+    <string name="reminders_channel_reminders_description">Memento-uri pentru sarcini, note și jurnal</string>
+    <string name="reminders_channel_inbox_description">Revizuire zilnică și elemente amânate care revin</string>
+    <string name="reminders_notifications_off">Notificările sunt dezactivate pentru Memry, așa că memento-urile nu vor alerta pe acest dispozitiv.</string>
+    <string name="reminders_exact_alarms_off">Memento-urile pot ajunge cu întârziere pe acest dispozitiv. Permite Alarme și mementouri pentru Memry ca să alerteze la timp.</string>
+    <string name="reminders_exact_alarms_action">Alarme și mementouri</string>
+    <plurals name="reminders_calendar_starts_in_hours" tools:ignore="ImpliedQuantity">
+        <item quantity="one">Starts in 1 hour</item>
+        <item quantity="few">Starts in %1$d hours</item>
+        <item quantity="other">Starts in %1$d hours</item>
+    </plurals>
+    <plurals name="reminders_calendar_starts_in_days" tools:ignore="ImpliedQuantity">
+        <item quantity="one">Starts in 1 day</item>
+        <item quantity="few">Starts in %1$d days</item>
+        <item quantity="other">Starts in %1$d days</item>
+    </plurals>
+    <plurals name="reminders_inbox_review_title" tools:ignore="ImpliedQuantity">
+        <item quantity="one">E timpul să revizuiți 1 element</item>
+        <item quantity="few">E timpul să revizuiți %1$d elemente</item>
+        <item quantity="other">E timpul să revizuiți %1$d de elemente</item>
+    </plurals>
+    <plurals name="reminders_inbox_snooze_title" tools:ignore="ImpliedQuantity">
+        <item quantity="one">1 element amânat</item>
+        <item quantity="few">%1$d elemente amânate</item>
+        <item quantity="other">%1$d de elemente amânate</item>
+    </plurals>
+    <plurals name="reminders_inbox_snooze_body" tools:ignore="ImpliedQuantity">
+        <item quantity="one">Elementul amânat este gata de revizuire</item>
+        <item quantity="few">Elementele amânate sunt gata</item>
+        <item quantity="other">Elementele amânate sunt gata</item>
+    </plurals>
+    <plurals name="reminders_preset_in_hours" tools:ignore="ImpliedQuantity">
+        <item quantity="one">Peste 1 oră</item>
+        <item quantity="few">Peste %1$d ore</item>
+        <item quantity="other">Peste %1$d de ore</item>
+    </plurals>
+    <plurals name="reminders_snooze_in_minutes">
+        <item quantity="one">Peste %1$d minut</item>
+        <item quantity="few">Peste %1$d minute</item>
+        <item quantity="other">Peste %1$d de minute</item>
+    </plurals>
+    <plurals name="reminders_snooze_in_hours" tools:ignore="ImpliedQuantity">
+        <item quantity="one">Peste 1 oră</item>
+        <item quantity="few">Peste %1$d ore</item>
+        <item quantity="other">Peste %1$d de ore</item>
+    </plurals>
+    <plurals name="reminders_window_limit">
+        <item quantity="one">Acest dispozitiv păstrează următoarele %1$d memento-uri odată. %2$d ulterior este programat pe măsură ce cele anterioare se declanșează, de fiecare dată când se deschide Memry.</item>
+        <item quantity="few">Acest dispozitiv păstrează următoarele %1$d memento-uri odată. %2$d ulterioare sunt programate pe măsură ce cele anterioare se declanșează, de fiecare dată când se deschide Memry.</item>
+        <item quantity="other">Acest dispozitiv păstrează următoarele %1$d memento-uri odată. %2$d ulterioare sunt programate pe măsură ce cele anterioare se declanșează, de fiecare dată când se deschide Memry.</item>
+    </plurals>
+</resources>

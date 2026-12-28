@@ -1,0 +1,113 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="reminders_channel_reminders_name">Podsjetnici</string>
+    <string name="reminders_channel_inbox_name">Ulazni pretinac</string>
+    <string name="reminders_notification_default">Podsjetnik</string>
+    <string name="reminders_notification_due">Rok: %1$s</string>
+    <string name="reminders_notification_due_date_time">%1$s, %2$s</string>
+    <string name="reminders_notification_context_join">%1$s · %2$s</string>
+    <string name="reminders_notification_body_task">Podsjetnik za zadatak</string>
+    <string name="reminders_notification_body_note">Podsjetnik za bilješku</string>
+    <string name="reminders_notification_body_journal">Podsjetnik za dnevnik</string>
+    <string name="reminders_notification_body_highlight">Podsjetnik za istaknuti tekst</string>
+    <string name="reminders_notification_body_default">Vrijeme za podsjetnik</string>
+    <string name="reminders_notification_journal_title">Podsjetnik za dnevnik</string>
+    <string name="reminders_notification_journal_body">Ponovno pogledaj %1$s</string>
+    <string name="reminders_notification_action_dismiss">Odbaci</string>
+    <string name="reminders_notification_action_snooze_15m">Snooze 15m</string>
+    <string name="reminders_notification_action_snooze_5m">Snooze 5m</string>
+    <string name="reminders_notification_test_title">Test reminder</string>
+    <string name="reminders_notification_test_body">This is how your Memry reminder notifications will look.</string>
+    <string name="reminders_calendar_fallback_title">Kalendar</string>
+    <string name="reminders_calendar_starting_now">Starting now</string>
+    <string name="reminders_calendar_in_progress">U tijeku</string>
+    <string name="reminders_calendar_all_day_today">All day today</string>
+    <string name="reminders_calendar_all_day_upcoming">All-day event</string>
+    <string name="reminders_calendar_starts_in_minutes" tools:ignore="PluralsCandidate">Starts in %1$d min</string>
+    <string name="reminders_inbox_review_body">Obradite današnje zapise u jednom mirnom prolazu.</string>
+    <string name="reminders_inbox_test_title">Vrijeme je za pregled ulaznog pretinca</string>
+    <string name="reminders_inbox_test_body">Ovo je test – ovako će izgledati vaši dnevni podsjetnici na pregled.</string>
+    <string name="reminders_set_title">Postavi podsjetnik</string>
+    <string name="reminders_edit_title">Uredi podsjetnik</string>
+    <string name="reminders_save">Spremi</string>
+    <string name="reminders_cancel">Odustani</string>
+    <string name="reminders_ok">U redu</string>
+    <string name="reminders_close">Zatvori</string>
+    <string name="reminders_remind_me">Podsjeti me</string>
+    <string name="reminders_pick_date_time">Odaberi datum i vrijeme</string>
+    <string name="reminders_note_placeholder">Dodaj napomenu (nije obavezno)</string>
+    <string name="reminders_note_label">Napomena (nije obavezno)</string>
+    <string name="reminders_note_hint">Zašto postavljate ovaj podsjetnik?</string>
+    <string name="reminders_back_to_presets">Natrag na gotove postavke</string>
+    <string name="reminders_date">Datum</string>
+    <string name="reminders_time">Vrijeme</string>
+    <string name="reminders_preset_later_today">Kasnije danas</string>
+    <string name="reminders_preset_tomorrow">Sutra</string>
+    <string name="reminders_preset_tomorrow_detail">Sutra u 9:00</string>
+    <string name="reminders_preset_next_week">Sljedeći tjedan</string>
+    <string name="reminders_preset_next_week_detail">Ponedjeljak u 9:00</string>
+    <string name="reminders_preset_in_one_month">Za 1 mjesec</string>
+    <string name="reminders_preset_same_day_next_month">Isti dan sljedećeg mjeseca</string>
+    <string name="reminders_snooze_tomorrow_morning">Sutra ujutro</string>
+    <string name="reminders_today_at">Danas u %1$s</string>
+    <string name="reminders_tomorrow_at">Sutra u %1$s</string>
+    <string name="reminders_date_at">%1$s u %2$s</string>
+    <string name="reminders_open_settings">Otvori postavke</string>
+    <string name="reminders_note_section_title">Podsjetnici</string>
+    <string name="reminders_note_menu_item">Podsjetnik</string>
+    <string name="reminders_note_add_title">Dodaj podsjetnik</string>
+    <string name="reminders_note_add_button">Dodaj</string>
+    <string name="reminders_note_remind_me_at">Podsjeti me u</string>
+    <string name="reminders_note_anchored_date">Postavljeno datumom u ovoj bilješci</string>
+    <string name="reminders_note_dismiss">Odbaci</string>
+    <string name="reminders_channel_reminders_description">Podsjetnici za zadatke, bilješke i dnevnik</string>
+    <string name="reminders_channel_inbox_description">Dnevni pregled i odgođene stavke koje se vraćaju</string>
+    <string name="reminders_notifications_off">Obavijesti su isključene za Memry, pa podsjetnici neće upozoravati na ovom uređaju.</string>
+    <string name="reminders_exact_alarms_off">Podsjetnici mogu kasniti na ovom uređaju. Dopustite Alarme i podsjetnike za Memry kako bi se oglašavali na vrijeme.</string>
+    <string name="reminders_exact_alarms_action">Alarmi i podsjetnici</string>
+    <plurals name="reminders_calendar_starts_in_hours" tools:ignore="ImpliedQuantity">
+        <item quantity="one">Starts in 1 hour</item>
+        <item quantity="few">Starts in %1$d hours</item>
+        <item quantity="other">Starts in %1$d hours</item>
+    </plurals>
+    <plurals name="reminders_calendar_starts_in_days" tools:ignore="ImpliedQuantity">
+        <item quantity="one">Starts in 1 day</item>
+        <item quantity="few">Starts in %1$d days</item>
+        <item quantity="other">Starts in %1$d days</item>
+    </plurals>
+    <plurals name="reminders_inbox_review_title" tools:ignore="ImpliedQuantity">
+        <item quantity="one">Vrijeme je za pregled 1 stavke</item>
+        <item quantity="few">Vrijeme je za pregled %1$d stavke</item>
+        <item quantity="other">Vrijeme je za pregled %1$d stavki</item>
+    </plurals>
+    <plurals name="reminders_inbox_snooze_title" tools:ignore="ImpliedQuantity">
+        <item quantity="one">1 odgođena stavka</item>
+        <item quantity="few">%1$d odgođene stavke</item>
+        <item quantity="other">%1$d odgođenih stavki</item>
+    </plurals>
+    <plurals name="reminders_inbox_snooze_body" tools:ignore="ImpliedQuantity">
+        <item quantity="one">Vaša odgođena stavka spremna je za pregled</item>
+        <item quantity="few">Vaše odgođene stavke su spremne</item>
+        <item quantity="other">Vaše odgođene stavke su spremne</item>
+    </plurals>
+    <plurals name="reminders_preset_in_hours" tools:ignore="ImpliedQuantity">
+        <item quantity="one">Za 1 sat</item>
+        <item quantity="few">Za %1$d sata</item>
+        <item quantity="other">Za %1$d sati</item>
+    </plurals>
+    <plurals name="reminders_snooze_in_minutes">
+        <item quantity="one">Za %1$d minutu</item>
+        <item quantity="few">Za %1$d minute</item>
+        <item quantity="other">Za %1$d minuta</item>
+    </plurals>
+    <plurals name="reminders_snooze_in_hours" tools:ignore="ImpliedQuantity">
+        <item quantity="one">Za 1 sat</item>
+        <item quantity="few">Za %1$d sata</item>
+        <item quantity="other">Za %1$d sati</item>
+    </plurals>
+    <plurals name="reminders_window_limit">
+        <item quantity="one">Ovaj uređaj čuva sljedećih %1$d podsjetnika odjednom. %2$d kasniji zakazuje se kako se raniji oglašavaju, svaki put kad se Memry otvori.</item>
+        <item quantity="few">Ovaj uređaj čuva sljedećih %1$d podsjetnika odjednom. %2$d kasnijih zakazuje se kako se raniji oglašavaju, svaki put kad se Memry otvori.</item>
+        <item quantity="other">Ovaj uređaj čuva sljedećih %1$d podsjetnika odjednom. %2$d kasnijih zakazuje se kako se raniji oglašavaju, svaki put kad se Memry otvori.</item>
+    </plurals>
+</resources>

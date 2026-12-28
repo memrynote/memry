@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="reminders_channel_reminders_name">Pengingat</string>
+    <string name="reminders_channel_inbox_name">Kotak masuk</string>
+    <string name="reminders_notification_default">Pengingat</string>
+    <string name="reminders_notification_due">Tenggat %1$s</string>
+    <string name="reminders_notification_due_date_time">%1$s, %2$s</string>
+    <string name="reminders_notification_context_join">%1$s · %2$s</string>
+    <string name="reminders_notification_body_task">Pengingat tugas</string>
+    <string name="reminders_notification_body_note">Pengingat catatan</string>
+    <string name="reminders_notification_body_journal">Pengingat jurnal</string>
+    <string name="reminders_notification_body_highlight">Pengingat sorotan</string>
+    <string name="reminders_notification_body_default">Waktunya pengingat</string>
+    <string name="reminders_notification_journal_title">Pengingat jurnal</string>
+    <string name="reminders_notification_journal_body">Kunjungi lagi %1$s</string>
+    <string name="reminders_notification_action_dismiss">Tutup</string>
+    <string name="reminders_notification_action_snooze_15m">Snooze 15m</string>
+    <string name="reminders_notification_action_snooze_5m">Snooze 5m</string>
+    <string name="reminders_notification_test_title">Test reminder</string>
+    <string name="reminders_notification_test_body">This is how your Memry reminder notifications will look.</string>
+    <string name="reminders_calendar_fallback_title">Kalender</string>
+    <string name="reminders_calendar_starting_now">Starting now</string>
+    <string name="reminders_calendar_in_progress">Sedang dikerjakan</string>
+    <string name="reminders_calendar_all_day_today">All day today</string>
+    <string name="reminders_calendar_all_day_upcoming">All-day event</string>
+    <string name="reminders_calendar_starts_in_minutes" tools:ignore="PluralsCandidate">Starts in %1$d min</string>
+    <string name="reminders_inbox_review_body">Proses tangkapan hari ini dalam satu putaran yang tenang.</string>
+    <string name="reminders_inbox_test_title">Waktunya meninjau kotak masuk Anda</string>
+    <string name="reminders_inbox_test_body">Ini uji coba — pengingat tinjauan harian Anda akan tampak seperti ini.</string>
+    <string name="reminders_set_title">Atur pengingat</string>
+    <string name="reminders_edit_title">Edit pengingat</string>
+    <string name="reminders_save">Simpan</string>
+    <string name="reminders_cancel">Batal</string>
+    <string name="reminders_ok">OK</string>
+    <string name="reminders_close">Tutup</string>
+    <string name="reminders_remind_me">Ingatkan saya</string>
+    <string name="reminders_pick_date_time">Pilih tanggal &amp; waktu</string>
+    <string name="reminders_note_placeholder">Tambahkan catatan (opsional)</string>
+    <string name="reminders_note_label">Catatan (opsional)</string>
+    <string name="reminders_note_hint">Mengapa Anda mengatur pengingat ini?</string>
+    <string name="reminders_back_to_presets">Kembali ke preset</string>
+    <string name="reminders_date">Tanggal</string>
+    <string name="reminders_time">Waktu</string>
+    <string name="reminders_preset_later_today">Nanti hari ini</string>
+    <string name="reminders_preset_tomorrow">Besok</string>
+    <string name="reminders_preset_tomorrow_detail">Besok pukul 09.00</string>
+    <string name="reminders_preset_next_week">Minggu depan</string>
+    <string name="reminders_preset_next_week_detail">Senin pukul 09.00</string>
+    <string name="reminders_preset_in_one_month">Dalam 1 bulan</string>
+    <string name="reminders_preset_same_day_next_month">Hari yang sama bulan depan</string>
+    <string name="reminders_snooze_tomorrow_morning">Besok pagi</string>
+    <string name="reminders_today_at">Hari ini pukul %1$s</string>
+    <string name="reminders_tomorrow_at">Besok pukul %1$s</string>
+    <string name="reminders_date_at">%1$s pukul %2$s</string>
+    <string name="reminders_open_settings">Buka pengaturan</string>
+    <string name="reminders_note_section_title">Pengingat</string>
+    <string name="reminders_note_menu_item">Pengingat</string>
+    <string name="reminders_note_add_title">Tambahkan pengingat</string>
+    <string name="reminders_note_add_button">Tambahkan</string>
+    <string name="reminders_note_remind_me_at">Ingatkan saya pada</string>
+    <string name="reminders_note_anchored_date">Diatur oleh tanggal di catatan ini</string>
+    <string name="reminders_note_dismiss">Tutup</string>
+    <string name="reminders_channel_reminders_description">Pengingat tugas, catatan, dan jurnal</string>
+    <string name="reminders_channel_inbox_description">Tinjauan harian dan item yang ditunda kembali muncul</string>
+    <string name="reminders_notifications_off">Notifikasi untuk Memry nonaktif, sehingga pengingat tidak akan berbunyi di perangkat ini.</string>
+    <string name="reminders_exact_alarms_off">Pengingat mungkin datang terlambat di perangkat ini. Izinkan Alarm &amp; pengingat untuk Memry agar berbunyi tepat waktu.</string>
+    <string name="reminders_exact_alarms_action">Alarm &amp; pengingat</string>
+    <plurals name="reminders_calendar_starts_in_hours" tools:ignore="ImpliedQuantity">
+        <item quantity="other">Starts in %1$d hours</item>
+    </plurals>
+    <plurals name="reminders_calendar_starts_in_days" tools:ignore="ImpliedQuantity">
+        <item quantity="other">Starts in %1$d days</item>
+    </plurals>
+    <plurals name="reminders_inbox_review_title" tools:ignore="ImpliedQuantity">
+        <item quantity="other">Saatnya meninjau %1$d item</item>
+    </plurals>
+    <plurals name="reminders_inbox_snooze_title" tools:ignore="ImpliedQuantity">
+        <item quantity="other">%1$d item ditunda</item>
+    </plurals>
+    <plurals name="reminders_inbox_snooze_body" tools:ignore="ImpliedQuantity">
+        <item quantity="other">Item yang Anda tunda sudah siap</item>
+    </plurals>
+    <plurals name="reminders_preset_in_hours" tools:ignore="ImpliedQuantity">
+        <item quantity="other">Dalam %1$d jam</item>
+    </plurals>
+    <plurals name="reminders_snooze_in_minutes">
+        <item quantity="other">Dalam %1$d Menit</item>
+    </plurals>
+    <plurals name="reminders_snooze_in_hours" tools:ignore="ImpliedQuantity">
+        <item quantity="other">Dalam %1$d jam</item>
+    </plurals>
+    <plurals name="reminders_window_limit">
+        <item quantity="other">Perangkat ini menyimpan %1$d pengingat berikutnya sekaligus. %2$d pengingat berikutnya akan dijadwalkan saat yang lebih awal berbunyi, setiap kali Memry dibuka.</item>
+    </plurals>
+</resources>

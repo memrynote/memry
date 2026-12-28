@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="reminders_channel_reminders_name">리마인더</string>
+    <string name="reminders_channel_inbox_name">수신함</string>
+    <string name="reminders_notification_default">리마인더</string>
+    <string name="reminders_notification_due">마감: %1$s</string>
+    <string name="reminders_notification_due_date_time">%1$s, %2$s</string>
+    <string name="reminders_notification_context_join">%1$s · %2$s</string>
+    <string name="reminders_notification_body_task">작업 리마인더</string>
+    <string name="reminders_notification_body_note">노트 리마인더</string>
+    <string name="reminders_notification_body_journal">저널 리마인더</string>
+    <string name="reminders_notification_body_highlight">하이라이트 리마인더</string>
+    <string name="reminders_notification_body_default">리마인더 시간입니다</string>
+    <string name="reminders_notification_journal_title">저널 리마인더</string>
+    <string name="reminders_notification_journal_body">%1$s 다시 보기</string>
+    <string name="reminders_notification_action_dismiss">닫기</string>
+    <string name="reminders_notification_action_snooze_15m">Snooze 15m</string>
+    <string name="reminders_notification_action_snooze_5m">Snooze 5m</string>
+    <string name="reminders_notification_test_title">Test reminder</string>
+    <string name="reminders_notification_test_body">This is how your Memry reminder notifications will look.</string>
+    <string name="reminders_calendar_fallback_title">캘린더</string>
+    <string name="reminders_calendar_starting_now">Starting now</string>
+    <string name="reminders_calendar_in_progress">진행 중</string>
+    <string name="reminders_calendar_all_day_today">All day today</string>
+    <string name="reminders_calendar_all_day_upcoming">All-day event</string>
+    <string name="reminders_calendar_starts_in_minutes" tools:ignore="PluralsCandidate">Starts in %1$d min</string>
+    <string name="reminders_inbox_review_body">오늘의 기록을 차분하게 한 번에 처리하세요.</string>
+    <string name="reminders_inbox_test_title">수신함을 검토할 시간입니다</string>
+    <string name="reminders_inbox_test_body">테스트입니다 — 매일 오는 검토 알림은 이렇게 표시됩니다.</string>
+    <string name="reminders_set_title">리마인더 설정</string>
+    <string name="reminders_edit_title">리마인더 편집</string>
+    <string name="reminders_save">저장</string>
+    <string name="reminders_cancel">취소</string>
+    <string name="reminders_ok">확인</string>
+    <string name="reminders_close">닫기</string>
+    <string name="reminders_remind_me">리마인더 설정</string>
+    <string name="reminders_pick_date_time">날짜 및 시간 선택</string>
+    <string name="reminders_note_placeholder">노트 추가(선택 사항)</string>
+    <string name="reminders_note_label">노트(선택 사항)</string>
+    <string name="reminders_note_hint">이 리마인더를 설정하는 이유는?</string>
+    <string name="reminders_back_to_presets">프리셋으로 돌아가기</string>
+    <string name="reminders_date">날짜</string>
+    <string name="reminders_time">시간</string>
+    <string name="reminders_preset_later_today">오늘 나중에</string>
+    <string name="reminders_preset_tomorrow">내일</string>
+    <string name="reminders_preset_tomorrow_detail">내일 오전 9시</string>
+    <string name="reminders_preset_next_week">다음 주</string>
+    <string name="reminders_preset_next_week_detail">월요일 오전 9시</string>
+    <string name="reminders_preset_in_one_month">1개월 후</string>
+    <string name="reminders_preset_same_day_next_month">다음 달 같은 날</string>
+    <string name="reminders_snooze_tomorrow_morning">내일 아침</string>
+    <string name="reminders_today_at">오늘 %1$s</string>
+    <string name="reminders_tomorrow_at">내일 %1$s</string>
+    <string name="reminders_date_at">%1$s %2$s</string>
+    <string name="reminders_open_settings">설정 열기</string>
+    <string name="reminders_note_section_title">리마인더</string>
+    <string name="reminders_note_menu_item">리마인더</string>
+    <string name="reminders_note_add_title">리마인더 추가</string>
+    <string name="reminders_note_add_button">추가</string>
+    <string name="reminders_note_remind_me_at">리마인더 시각</string>
+    <string name="reminders_note_anchored_date">이 노트의 날짜로 설정됨</string>
+    <string name="reminders_note_dismiss">닫기</string>
+    <string name="reminders_channel_reminders_description">할 일, 노트 및 저널 알림</string>
+    <string name="reminders_channel_inbox_description">매일 검토 및 다시 알림이 돌아오는 항목</string>
+    <string name="reminders_notifications_off">Memry 알림이 꺼져 있어 이 기기에서 리마인더 알림이 울리지 않습니다.</string>
+    <string name="reminders_exact_alarms_off">이 기기에서는 알림이 늦게 도착할 수 있습니다. 제시간에 알림을 받으려면 Memry에 알람 및 리마인더 권한을 허용하세요.</string>
+    <string name="reminders_exact_alarms_action">알람 및 리마인더</string>
+    <plurals name="reminders_calendar_starts_in_hours" tools:ignore="ImpliedQuantity">
+        <item quantity="other">Starts in %1$d hours</item>
+    </plurals>
+    <plurals name="reminders_calendar_starts_in_days" tools:ignore="ImpliedQuantity">
+        <item quantity="other">Starts in %1$d days</item>
+    </plurals>
+    <plurals name="reminders_inbox_review_title" tools:ignore="ImpliedQuantity">
+        <item quantity="other">검토할 항목 %1$d개가 있습니다</item>
+    </plurals>
+    <plurals name="reminders_inbox_snooze_title" tools:ignore="ImpliedQuantity">
+        <item quantity="other">다시 알림 항목 %1$d개</item>
+    </plurals>
+    <plurals name="reminders_inbox_snooze_body" tools:ignore="ImpliedQuantity">
+        <item quantity="other">다시 알림 항목이 준비되었습니다</item>
+    </plurals>
+    <plurals name="reminders_preset_in_hours" tools:ignore="ImpliedQuantity">
+        <item quantity="other">%1$d시간 후</item>
+    </plurals>
+    <plurals name="reminders_snooze_in_minutes">
+        <item quantity="other">%1$d분 후</item>
+    </plurals>
+    <plurals name="reminders_snooze_in_hours" tools:ignore="ImpliedQuantity">
+        <item quantity="other">%1$d시간 후</item>
+    </plurals>
+    <plurals name="reminders_window_limit">
+        <item quantity="other">이 기기는 한 번에 다음 %1$d개의 리마인더를 유지합니다. 이후 %2$d개는 이전 알림이 울릴 때 Memry를 열 때마다 예약됩니다.</item>
+    </plurals>
+</resources>

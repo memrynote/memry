@@ -153,6 +153,15 @@ The S09 editor architecture spike outcome is `undecided`: Candidate A (`BasicTex
 - `TaskMonthCalendar` (`features/tasks/dates/`) honors `LocalSettings.weekStart` independently of display locale while formatting labels with `LocalLocale.current` and storing ISO `YYYY-MM-DD` keys.
 - `TasksStore` observes `firstSyncLanded`, `syncPasses`, `LocalSettings.weekStart`, and `AppLifecycle.phase` (`FOREGROUND` -> `refreshIfDayOrZoneChanged()`), and secondary routes (`TaskDetailRoute`, `TaskBranchRoute`) call `ensureTaskLoaded` for cold process-death restore.
 
+## Notifications
+
+- Notification text sits in plaintext outside the vault: task and calendar event titles plus due/project or relative-timing context may appear, and note body, reminder note, journal entry, capture, or event description text never appears in a notification body or payload.
+- Ask `POST_NOTIFICATIONS` only on the first reminder add (or Inbox review/test action), never at app launch; track the prompt in `DevicePrefs.Keys.remindersNotificationsAsked`.
+- Every reminder write calls `ReminderScheduler.forget(id)` (cancelling primary and `.r1`–`.r3` follow-ups plus delivered banners) and `ReminderScheduler.scheduleRefill()`.
+- Only `seams/LocalNotifications.kt` touches `AlarmManager` or `NotificationManagerCompat`. Declare `SCHEDULE_EXACT_ALARM` only and never `USE_EXACT_ALARM`; fall back to inexact `setAndAllowWhileIdle` when exact access is absent or revoked.
+- `StoragePaths.notificationLedger` (`noBackupFilesDir/notifications/armed.json`) is a device-local, unbacked-up cache rebuilt on refill and re-armed on boot, update, time/time-zone change, and exact-alarm permission changes.
+- Keep live event status (#8151) separate from reminder/calendar alerts; calendar alerts attach via `CalendarAlertSource` on `ReminderScheduler` without adding a second scheduler.
+
 ## Large screens
 
 Layouts are phone layouts. Tablets, foldables and split screen get the phone layout at whatever size the window has (ADR 0002, decision 2).
