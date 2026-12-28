@@ -170,15 +170,19 @@ describe('FolderSelector', () => {
     const searchOptions = screen.getAllByRole('option')
     expect(searchOptions.length).toBeLessThan(45)
 
-    // End in search mode focuses the "Create new folder" footer option; ArrowUp returns to the last folder.
+    // End in search mode focuses the "Create new folder" footer option; pressing End again stays on the footer.
     const firstSearchOption = container.querySelector<HTMLElement>('[data-folder-key="folder-000"]')
     expect(firstSearchOption).not.toBeNull()
     firstSearchOption!.focus()
     fireEvent.keyDown(firstSearchOption!, { key: 'End' })
-    expect(document.activeElement?.textContent).toContain('Area')
-    expect(document.activeElement?.hasAttribute('data-folder-key')).toBe(false)
+    const footerOption = document.activeElement
+    expect(footerOption?.textContent).toContain('Area')
+    expect(footerOption?.hasAttribute('data-folder-key')).toBe(false)
 
-    fireEvent.keyDown(document.activeElement!, { key: 'ArrowUp' })
+    fireEvent.keyDown(footerOption!, { key: 'End' })
+    expect(document.activeElement).toBe(footerOption)
+
+    fireEvent.keyDown(footerOption!, { key: 'ArrowUp' })
     expect(document.activeElement).toBe(
       container.querySelector<HTMLElement>('[data-folder-key="folder-199"]')
     )
@@ -187,5 +191,90 @@ describe('FolderSelector', () => {
     fireEvent.change(searchInput, { target: { value: 'Folder 042' } })
     expect(screen.queryByTestId('folder-selector-virtual')).not.toBeInTheDocument()
     expect(screen.getByText('Area/Folder 042')).toBeInTheDocument()
+  })
+
+  it('does not steal focus on folders refresh and respects scrollMargin on Home navigation', () => {
+    const folders = makeFolders(120)
+    const suggested = [folder('sug-1', 'Suggested/Alpha')]
+    const recent = [folder('rec-1', 'Recent/Beta')]
+
+    const { container, rerender } = render(
+      <FolderSelector
+        folders={folders}
+        suggestedFolders={suggested}
+        recentFolders={recent}
+        selectedFolder={null}
+        onSelect={vi.fn()}
+      />
+    )
+
+    const scroller = container.querySelector<HTMLElement>('.overflow-y-auto')!
+    Object.defineProperty(scroller, 'scrollHeight', { value: 5000, configurable: true })
+    Object.defineProperty(scroller, 'clientHeight', { value: 280, configurable: true })
+    const scrollToSpy = vi.fn()
+    scroller.scrollTo = scrollToSpy
+    vi.spyOn(scroller, 'getBoundingClientRect').mockReturnValue({
+      top: 100,
+      bottom: 380,
+      left: 0,
+      right: 320,
+      width: 320,
+      height: 280,
+      x: 0,
+      y: 100,
+      toJSON: () => ({})
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: /allFolders/ }))
+    const virtualContainer = screen.getByTestId('folder-selector-virtual')
+    vi.spyOn(virtualContainer, 'getBoundingClientRect').mockReturnValue({
+      top: 240,
+      bottom: 520,
+      left: 0,
+      right: 320,
+      width: 320,
+      height: 280,
+      x: 0,
+      y: 240,
+      toJSON: () => ({})
+    })
+
+    // Trigger scrollMargin measurement (140px offset below scroller top).
+    rerender(
+      <FolderSelector
+        folders={[...folders, folder('folder-120', 'Area/Folder 120')]}
+        suggestedFolders={suggested}
+        recentFolders={recent}
+        selectedFolder={null}
+        onSelect={vi.fn()}
+      />
+    )
+
+    const firstOption = container.querySelector<HTMLElement>('[data-folder-key="folder-000"]')!
+    firstOption.focus()
+    fireEvent.keyDown(firstOption, { key: 'End' })
+    const lastOption = container.querySelector<HTMLElement>('[data-folder-key="folder-120"]')!
+    expect(document.activeElement).toBe(lastOption)
+
+    // Pressing Home scrolls to scrollMargin (140), not 0.
+    scrollToSpy.mockClear()
+    fireEvent.keyDown(lastOption, { key: 'Home' })
+    expect(scrollToSpy).toHaveBeenCalledWith(expect.objectContaining({ top: 140 }))
+
+    // Moving focus to the search input and refreshing folders must not steal focus back.
+    const searchInput = screen.getByRole('textbox', { name: 'searchFolders2' })
+    searchInput.focus()
+    expect(document.activeElement).toBe(searchInput)
+
+    rerender(
+      <FolderSelector
+        folders={[...folders]}
+        suggestedFolders={suggested}
+        recentFolders={recent}
+        selectedFolder={null}
+        onSelect={vi.fn()}
+      />
+    )
+    expect(document.activeElement).toBe(searchInput)
   })
 })

@@ -188,6 +188,7 @@ function VirtualizedCustomIconList({
   onDelete
 }: VirtualizedCustomIconListProps): React.JSX.Element {
   const listRef = useRef<HTMLUListElement>(null)
+  const lastAppliedFocusSeqRef = useRef(0)
   const [focusRequest, setFocusRequest] = useVirtualFocusRequest(search)
 
   const indexById = useMemo(() => {
@@ -259,12 +260,17 @@ function VirtualizedCustomIconList({
   }, [search, virtualizer])
 
   useLayoutEffect(() => {
-    if (focusRequest.seq === 0 || !focusRequest.key) return
+    if (focusRequest.seq === 0 || !focusRequest.key) {
+      lastAppliedFocusSeqRef.current = 0
+      return
+    }
+    if (lastAppliedFocusSeqRef.current === focusRequest.seq) return
     const listEl = listRef.current
     if (!listEl) return
     const buttons = listEl.querySelectorAll<HTMLButtonElement>('button[data-custom-icon-id]')
     for (const button of buttons) {
       if (button.getAttribute('data-custom-icon-id') === focusRequest.key) {
+        lastAppliedFocusSeqRef.current = focusRequest.seq
         button.focus()
         return
       }

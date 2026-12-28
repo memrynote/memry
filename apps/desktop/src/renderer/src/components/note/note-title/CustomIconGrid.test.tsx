@@ -168,4 +168,31 @@ describe('CustomIconGrid virtualization', () => {
     expect(screen.queryByTestId('custom-icon-list-virtual')).not.toBeInTheDocument()
     expect(screen.getByText('Badge 123')).toBeInTheDocument()
   })
+
+  it('does not steal focus when icons refresh after keyboard navigation', () => {
+    iconsState.current = makeIcons(120)
+    const { container, rerender } = renderGrid()
+
+    const firstBtn = container.querySelector<HTMLButtonElement>(
+      'button[data-custom-icon-id="icon-000"]'
+    )!
+    firstBtn.focus()
+    fireEvent.keyDown(firstBtn, { key: 'ArrowDown' })
+    expect(document.activeElement).toBe(
+      container.querySelector<HTMLButtonElement>('button[data-custom-icon-id="icon-001"]')
+    )
+
+    const urlInput = screen.getByLabelText('Image link')
+    urlInput.focus()
+    expect(document.activeElement).toBe(urlInput)
+
+    // Simulate store refresh with a fresh icons array reference.
+    iconsState.current = [...iconsState.current]
+    rerender(
+      <I18nextProvider i18n={i18n}>
+        <CustomIconGrid onSelect={vi.fn()} />
+      </I18nextProvider>
+    )
+    expect(document.activeElement).toBe(urlInput)
+  })
 })

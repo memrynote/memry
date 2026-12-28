@@ -177,6 +177,7 @@ export function VirtualizedFolderRows({
   hasFooterOption = false
 }: VirtualizedFolderRowsProps): React.JSX.Element {
   const containerRef = useRef<HTMLDivElement>(null)
+  const lastAppliedFocusSeqRef = useRef(0)
   const [scrollMargin, setScrollMargin] = useState(0)
   const [focusRequest, setFocusRequest] = useVirtualFocusRequest(searchQuery)
 
@@ -207,7 +208,9 @@ export function VirtualizedFolderRows({
     const observer = new ResizeObserver(measureScrollMargin)
     observer.observe(container)
     observer.observe(scroller)
-    if (scroller.firstElementChild) observer.observe(scroller.firstElementChild)
+    for (const child of scroller.children) {
+      observer.observe(child)
+    }
     if (container.parentElement) observer.observe(container.parentElement)
     return () => observer.disconnect()
   }, [scrollRef, measureScrollMargin])
@@ -282,12 +285,17 @@ export function VirtualizedFolderRows({
   }, [searchQuery, virtualizer])
 
   useLayoutEffect(() => {
-    if (focusRequest.seq === 0 || !focusRequest.key) return
+    if (focusRequest.seq === 0 || !focusRequest.key) {
+      lastAppliedFocusSeqRef.current = 0
+      return
+    }
+    if (lastAppliedFocusSeqRef.current === focusRequest.seq) return
     const container = containerRef.current
     if (!container) return
     const options = container.querySelectorAll<HTMLElement>('[role="option"][data-folder-key]')
     for (const option of options) {
       if (option.getAttribute('data-folder-key') === focusRequest.key) {
+        lastAppliedFocusSeqRef.current = focusRequest.seq
         option.focus()
         return
       }
@@ -355,11 +363,12 @@ export function VirtualizedFolderRows({
       const onFooter = footerEl !== null && active === footerEl
 
       if (onFooter) {
+        if (event.key === 'End') return
         const targetIndex = event.key === 'ArrowUp' ? items.length - 1 : 0
         const targetFolder = items[targetIndex]
         if (!targetFolder) return
         if (targetIndex === 0) {
-          v.scrollToOffset(0)
+          v.scrollToIndex(0, { align: 'start' })
         } else {
           v.scrollToIndex(targetIndex, { align: 'auto' })
         }
@@ -411,7 +420,7 @@ export function VirtualizedFolderRows({
       if (!targetFolder) return
 
       if (nextPos === 0) {
-        v.scrollToOffset(0)
+        v.scrollToIndex(0, { align: 'start' })
       } else {
         v.scrollToIndex(nextPos, { align: 'auto' })
       }
