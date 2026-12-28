@@ -1,5 +1,6 @@
 package com.memrynote.app.features.notes
 
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.memrynote.app.app.VaultGraph
@@ -42,7 +43,9 @@ private fun registerNotesRoot(graph: VaultGraph) {
 private fun registerNotesEntries(graph: VaultGraph) {
     graph.shell.entries { navigator ->
         entry<NoteRoute> { route ->
-            val phase by graph.notesBrowseStore.phase.collectAsStateWithLifecycle()
+            val browseStore = graph.notesBrowseStore
+            LaunchedEffect(browseStore) { browseStore.loadIfNeeded() }
+            val phase by browseStore.phase.collectAsStateWithLifecycle()
             val title = (phase as? BrowsePhase.Ready)?.outline?.allNotes?.firstOrNull { it.id == route.id }?.title
             NoteStubScreen(noteTitle = title, onBack = { navigator.back() })
         }
@@ -56,19 +59,23 @@ private fun registerNotesEntries(graph: VaultGraph) {
             )
         }
         entry<TagListRoute> {
-            val tags by graph.notesBrowseStore.tags.collectAsStateWithLifecycle()
+            val browseStore = graph.notesBrowseStore
+            LaunchedEffect(browseStore) { browseStore.loadIfNeeded() }
+            val tags by browseStore.tags.collectAsStateWithLifecycle()
             TagListScreen(
                 tags = tags,
-                onRefresh = { graph.notesBrowseStore.launchAction { refresh() } },
+                onRefresh = { browseStore.launchAction { refreshOrLoad() } },
                 onBack = { navigator.back() },
                 onOpenTag = { name -> navigator.push(TagRoute(name)) }
             )
         }
         entry<BookmarkListRoute> {
-            val bookmarks by graph.notesBrowseStore.bookmarks.collectAsStateWithLifecycle()
+            val browseStore = graph.notesBrowseStore
+            LaunchedEffect(browseStore) { browseStore.loadIfNeeded() }
+            val bookmarks by browseStore.bookmarks.collectAsStateWithLifecycle()
             BookmarkListScreen(
                 bookmarks = bookmarks,
-                onRefresh = { graph.notesBrowseStore.launchAction { refresh() } },
+                onRefresh = { browseStore.launchAction { refreshOrLoad() } },
                 onBack = { navigator.back() },
                 onOpenNote = { id -> navigator.push(NoteRoute(id)) },
                 onOpenFolder = { path -> navigator.push(FolderRoute(path)) },

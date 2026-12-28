@@ -77,7 +77,10 @@ fun TaggedNotesScreen(
         }
     val currentItem = remember(allTags, currentTag) { store.currentItem() }
 
-    LaunchedEffect(store) { store.loadIfNeeded() }
+    LaunchedEffect(store, browse) {
+        browse.loadIfNeeded()
+        store.loadIfNeeded()
+    }
     LifecycleResumeEffect(store, browse) {
         store.launchAction { refresh() }
         browse.launchAction { refresh() }

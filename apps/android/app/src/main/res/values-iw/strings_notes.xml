@@ -2,7 +2,7 @@
 <resources>
     <string name="notes_loading">קורא את הכספת</string>
     <string name="notes_empty_title">אין פתקים בכספת הזו</string>
-    <string name="notes_empty_body">במכשיר זה עדיין אין הערות או תיקיות עבור כספת זו.</string>
+    <string name="notes_empty_body">במכשיר זה עדיין אין פתקים או תיקיות עבור כספת זו.</string>
     <string name="notes_try_again">ניסיון חוזר</string>
     <string name="notes_untitled">פתק ללא כותרת</string>
     <string name="notes_bookmark_untitled">ללא כותרת</string>

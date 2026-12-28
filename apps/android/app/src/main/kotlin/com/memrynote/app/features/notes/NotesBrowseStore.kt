@@ -104,6 +104,14 @@ class NotesBrowseStore(
         load()
     }
 
+    suspend fun refreshOrLoad() {
+        if (!hasLoaded) {
+            load()
+        } else {
+            refresh()
+        }
+    }
+
     suspend fun reload() {
         load()
     }
@@ -160,9 +168,6 @@ class NotesBrowseStore(
     fun notifyVaultChanged() {
         scope.launch {
             refresh()
-            if (prefs.rowStyle.value == NoteRowStyle.DETAILED) {
-                loadDetails()
-            }
         }
     }
 

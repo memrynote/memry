@@ -179,6 +179,67 @@ class VaultBrowseTest {
         assertEquals(1, syncCalls)
     }
 
+    @Test
+    fun refreshOrLoadLoadsFreshStoreAndNotifyVaultChangedLoadsDetailsOnce() = runTest {
+        val reader =
+            FakeNotesReader(
+                folders = listOf(sampleFolder("work")),
+                notes = listOf(sampleNote("n1", "Cold Note", folderPath = "work")),
+                bookmarks =
+                    listOf(
+                        BookmarkEntry(
+                            id = "b1",
+                            itemType = "note",
+                            itemId = "n1",
+                            title = "Cold Note",
+                            emoji = null,
+                            iconColor = null,
+                            journalDate = null,
+                            position = 0L
+                        )
+                    ),
+                tags = listOf(TagSummary(name = "work", noteCount = 1u, color = "blue")),
+                details =
+                    listOf(
+                        NoteListDetail(
+                            noteId = "n1",
+                            tags = listOf("work"),
+                            preview =
+                                listOf(
+                                    InlineRun(
+                                        text = "Preview",
+                                        marks = emptyList(),
+                                        target = null,
+                                        markAttrs = emptyMap()
+                                    )
+                                )
+                        )
+                    )
+            )
+        val prefs = InMemoryNotesBrowsePreferences().apply { setRowStyle(NoteRowStyle.DETAILED) }
+        val store =
+            NotesBrowseStore(
+                reader = reader,
+                writer = FakeNotesWriter(),
+                mapping = { notesTestErrorMapping() },
+                prefs = prefs,
+                scope = this,
+                nameComparator = NameOrder.naturalJvm,
+                storageLog = Log.capturing { _, _ -> }
+            )
+
+        assertEquals(BrowsePhase.Loading, store.phase.value)
+        store.refreshOrLoad()
+        assertTrue(store.phase.value is BrowsePhase.Ready)
+        assertEquals(1, store.bookmarks.value.size)
+        assertEquals(1, store.tags.value.size)
+        assertEquals(1, reader.detailCalls)
+
+        store.notifyVaultChanged()
+        advanceUntilIdle()
+        assertEquals(2, reader.detailCalls)
+    }
+
     private fun createStore(
         reader: FakeNotesReader,
         writer: FakeNotesWriter? = FakeNotesWriter(),
