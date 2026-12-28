@@ -172,7 +172,7 @@ export function UnlinkedMentionsSection({
                   'transition-colors duration-150 cursor-pointer',
                   'focus:outline-none focus-visible:ring-1 focus-visible:ring-border'
                 )}
-                aria-label={tCommon('search.showMore', { count: remainingCount })}
+                aria-label={tCommon('searchPalette.showMore', { count: remainingCount })}
               >
                 {t('backlinks.more', { count: remainingCount })}
               </button>
